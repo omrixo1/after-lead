@@ -10,6 +10,9 @@ import { PackPickModule } from '../pack-pick/pack-pick.module'
 
 import { ShopifyController } from './shopify.controller'
 import { ShopifyAdminController } from './shopify-admin.controller'
+import { ShopifyComplianceService } from './shopify-compliance.service'
+import { ShopifyWebhookAuthService } from './shopify-webhook-auth.service'
+import { ShopifyWebhooksController } from './shopify-webhooks.controller'
 import { OrdersCodController } from './orders-cod.controller'
 import { OrderLifecycleService } from './order-lifecycle.service'
 import { ShopifyService } from './shopify.service'
@@ -24,10 +27,17 @@ import { ShopifyWebhookRegistrationService } from './shopify-webhook-registratio
     forwardRef(() => ChannelsModule),
     forwardRef(() => PackPickModule),
   ],
-  controllers: [ShopifyController, ShopifyAdminController, OrdersCodController],
+  controllers: [
+    ShopifyController,
+    ShopifyAdminController,
+    OrdersCodController,
+    ShopifyWebhooksController,
+  ],
   providers: [
     ShopifyService,
     ShopifyWebhookRegistrationService,
+    ShopifyComplianceService,
+    ShopifyWebhookAuthService,
     OrderLifecycleService,
     SuperAdminGuard,
   ],

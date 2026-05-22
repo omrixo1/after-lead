@@ -20,13 +20,31 @@ import type {
 
 const FETCH_TIMEOUT_MS = 25_000
 
-/** Topics requis pour la synchro commandes temps réel (tous POST vers la même URL ERP). */
-export const REQUIRED_SHOPIFY_WEBHOOK_TOPICS = [
+/** Topics Shopify → chemin public ERP (suffixe après BACKEND_PUBLIC_URL). */
+export const SHOPIFY_WEBHOOK_ROUTES = [
+  { topic: 'orders/create', path: '/webhooks/shopify' },
+  { topic: 'orders/updated', path: '/webhooks/shopify' },
+  { topic: 'orders/cancelled', path: '/webhooks/shopify' },
+  { topic: 'orders/fulfilled', path: '/webhooks/shopify' },
+  { topic: 'customers/data_request', path: '/shopify/webhooks/customers/data_request' },
+  { topic: 'customers/redact', path: '/shopify/webhooks/customers/redact' },
+  { topic: 'shop/redact', path: '/shopify/webhooks/shop/redact' },
+  { topic: 'app/uninstalled', path: '/shopify/webhooks/app/uninstalled' },
+] as const
+
+/** @deprecated Utiliser `SHOPIFY_WEBHOOK_ROUTES`. */
+export const REQUIRED_SHOPIFY_WEBHOOK_TOPICS = SHOPIFY_WEBHOOK_ROUTES.map(
+  (r) => r.topic,
+) as unknown as readonly [
   'orders/create',
   'orders/updated',
   'orders/cancelled',
   'orders/fulfilled',
-] as const
+  'customers/data_request',
+  'customers/redact',
+  'shop/redact',
+  'app/uninstalled',
+]
 
 export type ShopifyWebhookRecord = {
   id: number
@@ -534,8 +552,6 @@ export class ShopifyAdapter extends BaseChannelAdapter {
 
     const host = this.normalizeShopDomainForWebhooks(shopRaw)
     const base = rawBackend.replace(/\/$/, '')
-    const targetAddress = `${base}/webhooks/shopify`
-    const targetNorm = normalizeWebhookAddress(targetAddress)
 
     let existing: ShopifyWebhookRecord[] = []
     try {
@@ -547,7 +563,9 @@ export class ShopifyAdapter extends BaseChannelAdapter {
       return { registered, skipped, failed: [...failed, 'LIST_FAILED'] }
     }
 
-    for (const topic of REQUIRED_SHOPIFY_WEBHOOK_TOPICS) {
+    for (const { topic, path } of SHOPIFY_WEBHOOK_ROUTES) {
+      const targetAddress = `${base}${path}`
+      const targetNorm = normalizeWebhookAddress(targetAddress)
       const ours = existing.filter(
         (w) => w.topic === topic && normalizeWebhookAddress(w.address) === targetNorm,
       )
