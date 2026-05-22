@@ -1,5 +1,9 @@
 FROM node:20-alpine AS builder
 WORKDIR /app
+ARG VITE_API_URL=https://api.afterlead.io
+ARG VITE_API_KEY
+ENV VITE_API_URL=$VITE_API_URL
+ENV VITE_API_KEY=$VITE_API_KEY
 COPY package*.json ./
 COPY .env ./
 RUN npm ci

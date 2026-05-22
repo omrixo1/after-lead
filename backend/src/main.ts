@@ -2,16 +2,27 @@ import { ValidationPipe } from '@nestjs/common'
 import { NestFactory } from '@nestjs/core'
 
 import { AppModule } from './app.module'
+import { resolveCorsOrigins } from './cors-origins'
 
 async function bootstrap() {
   const app = await NestFactory.create(AppModule, { rawBody: true })
+  const corsOrigins = resolveCorsOrigins()
   app.enableCors({
-    origin: [
-      'http://localhost:3000',
-      'http://localhost:3003',
-      'https://app.afterlead.io',
-      process.env.FRONTEND_PUBLIC_URL,
-    ].filter(Boolean),
+    origin: (
+      origin: string | undefined,
+      callback: (err: Error | null, allow?: boolean) => void,
+    ) => {
+      if (!origin) {
+        callback(null, true)
+        return
+      }
+      const normalized = origin.replace(/\/$/, '')
+      if (corsOrigins.includes(normalized)) {
+        callback(null, true)
+        return
+      }
+      callback(null, false)
+    },
     credentials: true,
     methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
     allowedHeaders: ['Content-Type', 'Authorization', 'x-api-key'],

@@ -174,14 +174,6 @@ function buildPackPickPurchaseOrderHtml(row: PackPickOrder, context?: PackPickPr
       <meta charset="utf-8" />
       <title>${escapeHtml(brandName)} — Bon de commande ${escapeHtml(number)}</title>
       <style>
-        @font-face {
-          font-family: 'ABC Favorit';
-          font-style: normal;
-          font-weight: 500;
-          font-display: swap;
-          src: url('/fonts/ABCFavorit-Medium.woff2') format('woff2'),
-               url('/fonts/ABCFavorit-Medium.woff') format('woff');
-        }
         @page { size: A4; margin: 14mm; }
         * { box-sizing: border-box; }
         body {

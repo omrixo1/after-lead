@@ -1,38 +1,45 @@
 /**
- * Base URL du backend ERP (sans slash final).
- * Définir `VITE_API_URL` dans `frontend/.env` (local et build prod / Docker).
- * Doit être une URL absolue (ex. http://127.0.0.1:5002), pas `/api` — requis pour OAuth Meta.
+ * URL absolue du backend (OAuth Meta, médias Drive, redirections).
+ * `VITE_API_URL` dans `frontend/.env` — ex. http://localhost:5002 en local.
  */
 export function getApiBase(): string {
   const fromEnv = (import.meta.env.VITE_API_URL as string | undefined)?.trim()
   if (fromEnv) {
     if (fromEnv.startsWith('/')) {
       console.warn(
-        '[ERP] VITE_API_URL doit être une URL absolue du backend (ex. http://127.0.0.1:5002), pas un chemin relatif.',
+        '[ERP] VITE_API_URL doit être une URL absolue du backend (ex. http://localhost:5002), pas un chemin relatif.',
       )
     }
     return fromEnv.replace(/\/$/, '')
   }
 
   if (import.meta.env.DEV) {
-    return 'http://127.0.0.1:5002'
+    return 'http://localhost:5002'
   }
 
-  console.warn(
-    '[ERP] VITE_API_URL manquant au build — repli http://localhost:5002. Définir VITE_API_URL dans frontend/.env.',
-  )
-  return 'http://localhost:5002'
+  return 'https://api.afterlead.io'
 }
 
-/** Préfixe pour les appels `fetch` : en dev, `/api` passe par le proxy Vite si vous préférez éviter le CORS. */
+/**
+ * Base pour `apiFetch` et la plupart des `fetch` applicatifs.
+ * Par défaut `/api` (proxy Vite en dev, nginx en prod) — pas de CORS.
+ * Pour forcer une URL absolue : `VITE_API_FETCH_PREFIX=http://localhost:5002`
+ */
 export function getApiFetchBase(): string {
-  const base = getApiBase()
-  if (!import.meta.env.DEV) return base
-
-  const proxyPath = (import.meta.env.VITE_API_FETCH_PREFIX as string | undefined)?.trim()
-  if (proxyPath?.startsWith('/')) {
-    return proxyPath.replace(/\/$/, '')
+  const explicit = (import.meta.env.VITE_API_FETCH_PREFIX as string | undefined)?.trim()
+  if (explicit) {
+    if (explicit.startsWith('/')) {
+      return explicit.replace(/\/$/, '')
+    }
+    if (/^https?:\/\//i.test(explicit)) {
+      return explicit.replace(/\/$/, '')
+    }
   }
 
-  return base
+  return '/api'
+}
+
+/** Même origine que les fetch API (évite CORS sur blobs / médias authentifiés). */
+export function getApiMediaBase(): string {
+  return getApiFetchBase()
 }

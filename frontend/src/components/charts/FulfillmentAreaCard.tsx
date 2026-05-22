@@ -1,14 +1,8 @@
 import { ArrowDownRight, ArrowUpRight } from 'lucide-react'
 import { useId } from 'react'
-import {
-  Area,
-  AreaChart,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from 'recharts'
+import { Area, AreaChart, Tooltip, XAxis, YAxis } from 'recharts'
 
+import { ChartBox } from '@/components/charts/ChartBox'
 import { ACADEMY } from '@/lib/academy-ui'
 import type { FunnelMetric } from '@/lib/placeholder-data'
 
@@ -50,8 +44,7 @@ export function FulfillmentAreaCard({
             <p className="text-sm text-[#6B7280] dark:text-muted-foreground">{sublabel}</p>
           ) : null}
         </div>
-        <div className="h-[84px] w-[168px] min-w-[150px] shrink-0">
-          <ResponsiveContainer width="100%" height="100%">
+        <ChartBox className="h-[84px] w-[168px] min-w-[150px] shrink-0">
             <AreaChart data={sparkline} margin={{ top: 6, right: 0, left: -32, bottom: 0 }}>
               <defs>
                 <linearGradient id={gradId} x1="0" y1="0" x2="0" y2="1">
@@ -76,8 +69,7 @@ export function FulfillmentAreaCard({
                 fill={`url(#${gradId})`}
               />
             </AreaChart>
-          </ResponsiveContainer>
-        </div>
+        </ChartBox>
       </div>
       <ul className="flex flex-col gap-3.5 border-t border-[#E5E7EB] pt-4 dark:border-border">
         {metrics.map((m) => (

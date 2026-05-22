@@ -1,6 +1,7 @@
 import { useState } from 'react'
-import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
+import { Bar, BarChart, CartesianGrid, Tooltip, XAxis, YAxis } from 'recharts'
 
+import { ChartBox } from '@/components/charts/ChartBox'
 import { ACADEMY } from '@/lib/academy-ui'
 import {
   Tabs,
@@ -18,9 +19,8 @@ type PerfTab = 'orders' | 'revenue' | 'warehouse'
 
 function MiniPerfBars({ data }: { data: PerfPoint[] }) {
   return (
-    <div className="h-[172px] w-full min-w-0 pt-1">
-      <ResponsiveContainer width="100%" height="100%">
-        <BarChart data={data} margin={{ top: 10, right: 8, left: -20, bottom: 0 }}>
+    <ChartBox className="h-[172px] pt-1">
+      <BarChart data={data} margin={{ top: 10, right: 8, left: -20, bottom: 0 }}>
           <CartesianGrid strokeDasharray="3 3" vertical={false} stroke={ACADEMY.gridLine} />
           <XAxis
             dataKey="x"
@@ -43,8 +43,7 @@ function MiniPerfBars({ data }: { data: PerfPoint[] }) {
             maxBarSize={42}
           />
         </BarChart>
-      </ResponsiveContainer>
-    </div>
+    </ChartBox>
   )
 }
 

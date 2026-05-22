@@ -1,13 +1,6 @@
-import {
-  CartesianGrid,
-  Line,
-  LineChart,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from 'recharts'
+import { CartesianGrid, Line, LineChart, Tooltip, XAxis, YAxis } from 'recharts'
 
+import { ChartBox } from '@/components/charts/ChartBox'
 import { ACADEMY } from '@/lib/academy-ui'
 import type { RevenuePoint } from '@/lib/placeholder-data'
 
@@ -23,9 +16,8 @@ type RevenueLineChartProps = {
 
 export function RevenueLineChart({ data }: RevenueLineChartProps) {
   return (
-    <div className="h-[320px] w-full min-w-0">
-      <ResponsiveContainer width="100%" height="100%">
-        <LineChart data={data} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
+    <ChartBox className="h-[320px]">
+      <LineChart data={data} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
           <CartesianGrid strokeDasharray="3 3" stroke={ACADEMY.gridLine} />
           <XAxis
             dataKey="month"
@@ -59,7 +51,6 @@ export function RevenueLineChart({ data }: RevenueLineChartProps) {
             activeDot={{ r: 4, fill: ACADEMY.teal }}
           />
         </LineChart>
-      </ResponsiveContainer>
-    </div>
+    </ChartBox>
   )
 }

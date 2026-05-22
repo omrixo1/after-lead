@@ -1,5 +1,5 @@
 import { apiFetch } from '@/lib/api'
-import { getApiBase } from '@/lib/api-base'
+import { getApiMediaBase } from '@/lib/api-base'
 import type {
   IdeaDumpStorage,
   IdeaDumpTrash,
@@ -13,7 +13,7 @@ export type IdeaNoteRecord = IdeaDumpWorkspace['notes'][number]
 /** URL absolue pour affichage (S3 public ou proxy API). */
 export function resolveIdeaDumpMediaUrl(url: string): string {
   if (/^https?:\/\//i.test(url) || url.startsWith('data:')) return url
-  const base = getApiBase()
+  const base = getApiMediaBase()
   return `${base}${url.startsWith('/') ? url : `/${url}`}`
 }
 

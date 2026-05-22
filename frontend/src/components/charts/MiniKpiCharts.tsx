@@ -4,12 +4,12 @@ import {
   CartesianGrid,
   Line,
   LineChart,
-  ResponsiveContainer,
   Tooltip,
   XAxis,
   YAxis,
 } from 'recharts'
 
+import { ChartBox } from '@/components/charts/ChartBox'
 import { ACADEMY } from '@/lib/academy-ui'
 
 type DualBarRow = { week: string; actual: number; plan: number }
@@ -18,9 +18,8 @@ type SingleBarRow = { w: string; v: number }
 
 export function MiniRevenueDualBars({ data }: { data: DualBarRow[] }) {
   return (
-    <div className="h-[80px] w-full min-w-0 shrink-0">
-      <ResponsiveContainer width="100%" height="100%">
-        <BarChart
+    <ChartBox className="h-[80px] shrink-0">
+      <BarChart
           data={data}
           barGap={2}
           margin={{ top: 6, right: 2, left: -28, bottom: 0 }}
@@ -53,16 +52,14 @@ export function MiniRevenueDualBars({ data }: { data: DualBarRow[] }) {
             maxBarSize={10}
           />
         </BarChart>
-      </ResponsiveContainer>
-    </div>
+    </ChartBox>
   )
 }
 
 export function MiniTealBars({ data }: { data: SingleBarRow[] }) {
   return (
-    <div className="h-[80px] w-full min-w-0 shrink-0">
-      <ResponsiveContainer width="100%" height="100%">
-        <BarChart data={data} margin={{ top: 6, right: 2, left: -28, bottom: 0 }}>
+    <ChartBox className="h-[80px] shrink-0">
+      <BarChart data={data} margin={{ top: 6, right: 2, left: -28, bottom: 0 }}>
           <CartesianGrid
             vertical={false}
             strokeDasharray="3 3"
@@ -85,16 +82,14 @@ export function MiniTealBars({ data }: { data: SingleBarRow[] }) {
             maxBarSize={11}
           />
         </BarChart>
-      </ResponsiveContainer>
-    </div>
+    </ChartBox>
   )
 }
 
 export function MiniOrangeSparkline({ data }: { data: SparkRow[] }) {
   return (
-    <div className="h-[92px] w-full min-w-0 shrink-0">
-      <ResponsiveContainer width="100%" height="100%">
-        <LineChart data={data} margin={{ top: 10, right: 4, left: -28, bottom: 0 }}>
+    <ChartBox className="h-[92px] shrink-0">
+      <LineChart data={data} margin={{ top: 10, right: 4, left: -28, bottom: 0 }}>
           <XAxis dataKey="i" hide />
           <YAxis hide domain={['auto', 'auto']} />
           <Tooltip
@@ -113,7 +108,6 @@ export function MiniOrangeSparkline({ data }: { data: SparkRow[] }) {
             activeDot={{ r: 3, fill: ACADEMY.orange }}
           />
         </LineChart>
-      </ResponsiveContainer>
-    </div>
+    </ChartBox>
   )
 }

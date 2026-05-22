@@ -47,6 +47,7 @@ import { SyncModule } from './sync/sync.module'
 import { UsersModule } from './users/users.module'
 import { ReturnsModule } from './returns/returns.module'
 import { WalletModule } from './wallet/wallet.module'
+import { HealthModule } from './health/health.module'
 
 @Module({
   imports: [
@@ -85,6 +86,7 @@ import { WalletModule } from './wallet/wallet.module'
     WorkPurchasesModule,
     WalletModule,
     ReturnsModule,
+    HealthModule,
   ],
   providers: [
     {

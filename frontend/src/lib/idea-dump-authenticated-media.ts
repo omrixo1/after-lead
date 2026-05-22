@@ -1,4 +1,4 @@
-import { getApiBase } from '@/lib/api-base'
+import { getApiMediaBase } from '@/lib/api-base'
 import { resolveIdeaDumpMediaUrl } from '@/lib/idea-dump-api'
 
 /** blob: URLs (fetch S3/API). */
@@ -19,7 +19,7 @@ export function canonicalIdeaDumpAssetPath(src: string): string {
   if (!src) return src
   if (src.startsWith('/idea-dump/')) return src.split('?')[0] ?? src
   try {
-    const base = getApiBase()
+    const base = getApiMediaBase()
     const absolute = src.startsWith('http')
       ? src
       : `${window.location.origin}${resolveIdeaDumpMediaUrl(src)}`

@@ -9,14 +9,21 @@ services:
     restart: unless-stopped
     env_file:
       - ./backend/.env
+    environment:
+      # Doit correspondre au port exposé du conteneur (mapping hôte 5002 → 5001).
+      PORT: "5001"
     ports:
       - "127.0.0.1:5002:5001"
 
   after-lead-frontend:
-    # Build : `frontend/.env` requis (VITE_API_URL prod, ex. https://api.afterlead.io).
+    # Build : `frontend/.env` pour VITE_API_KEY ; VITE_API_URL prod via build-arg ci-dessous.
     build:
       context: ./frontend
       dockerfile: Dockerfile
+      args:
+        VITE_API_URL: https://api.afterlead.io
     restart: unless-stopped
+    depends_on:
+      - after-lead-backend
     ports:
       - "127.0.0.1:3003:80"

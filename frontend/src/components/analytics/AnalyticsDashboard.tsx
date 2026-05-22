@@ -10,7 +10,9 @@ import {
 } from 'lucide-react'
 import { jsPDF } from 'jspdf'
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { Cell, Pie, PieChart, ResponsiveContainer, Tooltip } from 'recharts'
+import { Cell, Pie, PieChart, Tooltip } from 'recharts'
+
+import { ChartBox } from '@/components/charts/ChartBox'
 import { Link } from 'react-router-dom'
 
 import { useAuth } from '@/auth/auth-context'
@@ -822,8 +824,7 @@ export function AnalyticsDashboard({ title = 'Analytics' }: AnalyticsDashboardPr
             <AnalyticsCard accent="violet">
               <SectionTitle>Répartition par statut</SectionTitle>
               <SectionDesc>Part du revenu par statut commande</SectionDesc>
-              <div className="mt-4 h-[260px]">
-                <ResponsiveContainer width="100%" height="100%">
+              <ChartBox className="mt-4 h-[260px]">
                   <PieChart>
                     <Pie
                       data={donutData}
@@ -843,8 +844,7 @@ export function AnalyticsDashboard({ title = 'Analytics' }: AnalyticsDashboardPr
                       formatter={(v) => formatSalaryTnd(typeof v === 'number' ? v : Number(v) || 0)}
                     />
                   </PieChart>
-                </ResponsiveContainer>
-              </div>
+              </ChartBox>
               <ul className="mt-2 flex flex-wrap justify-center gap-3 text-xs text-[#6B7280]">
                 {donutData.map((d) => (
                   <li key={d.status} className="flex items-center gap-1.5">

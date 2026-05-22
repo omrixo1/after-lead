@@ -1,5 +1,5 @@
 import { ApiError, NETWORK_ERROR_STATUS, apiFetch } from '@/lib/api'
-import { getApiBase } from '@/lib/api-base'
+import { getApiFetchBase } from '@/lib/api-base'
 
 export type WorkPurchaseRow = {
   id: string
@@ -38,7 +38,7 @@ export async function createWorkPurchase(
   fd.set('amountTnd', String(input.amountTnd))
   if (input.receiptFile) fd.set('receipt', input.receiptFile)
 
-  const base = getApiBase()
+  const base = getApiFetchBase()
   const headers = new Headers()
   headers.set('Authorization', `Bearer ${token}`)
   const apiKey = import.meta.env.VITE_API_KEY as string | undefined
@@ -88,7 +88,7 @@ export async function updateWorkPurchase(
   fd.set('amountTnd', String(input.amountTnd))
   if (input.receiptFile) fd.set('receipt', input.receiptFile)
 
-  const base = getApiBase()
+  const base = getApiFetchBase()
   const headers = new Headers()
   headers.set('Authorization', `Bearer ${token}`)
   const apiKey = import.meta.env.VITE_API_KEY as string | undefined
@@ -140,7 +140,7 @@ function authHeaders(token: string): Headers {
 }
 
 export async function fetchWorkPurchaseReceiptBlob(token: string, id: string): Promise<Blob> {
-  const base = getApiBase()
+  const base = getApiFetchBase()
   let res: Response
   try {
     res = await fetch(`${base}/work-purchases/${encodeURIComponent(id)}/receipt`, {

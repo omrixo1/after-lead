@@ -3,12 +3,12 @@ import {
   BarChart,
   Cell,
   LabelList,
-  ResponsiveContainer,
   Tooltip,
   XAxis,
   YAxis,
 } from 'recharts'
 
+import { ChartBox } from '@/components/charts/ChartBox'
 import { ACADEMY } from '@/lib/academy-ui'
 import type { CategoryBarRow } from '@/lib/placeholder-data'
 
@@ -30,8 +30,7 @@ export function TopCategoriesBarChart({ data }: TopCategoriesBarChartProps) {
   return (
     <div className="flex min-h-[248px] flex-col gap-6 lg:flex-row lg:items-stretch">
       {/* Hauteur explicite : % sur ResponsiveContainer ne se résout pas avec min-height seul */}
-      <div className="h-[228px] min-h-[228px] w-full min-w-0 flex-1">
-        <ResponsiveContainer width="100%" height="100%">
+      <ChartBox className="h-[228px] min-h-[228px] flex-1">
           <BarChart
             layout="vertical"
             data={data}
@@ -66,8 +65,7 @@ export function TopCategoriesBarChart({ data }: TopCategoriesBarChartProps) {
               />
             </Bar>
           </BarChart>
-        </ResponsiveContainer>
-      </div>
+      </ChartBox>
       <div className="grid shrink-0 grid-cols-2 gap-x-10 gap-y-4 border-t border-[#E5E7EB] pt-6 lg:w-[300px] lg:border-l lg:border-t-0 lg:pl-8 lg:pt-0 dark:border-border">
         {data.map((row, i) => (
           <div key={row.name} className="flex items-start gap-2.5">

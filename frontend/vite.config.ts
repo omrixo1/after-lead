@@ -10,7 +10,7 @@ export default defineConfig(({ mode }) => {
   const apiProxyTarget = (
     apiUrl && /^https?:\/\//i.test(apiUrl)
       ? apiUrl
-      : env.VITE_DEV_API_PROXY || 'http://127.0.0.1:5002'
+      : env.VITE_DEV_API_PROXY || 'http://localhost:5002'
   ).replace(/\/$/, '')
 
   return {

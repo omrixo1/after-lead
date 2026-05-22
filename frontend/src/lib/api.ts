@@ -125,12 +125,15 @@ export async function apiFetch<T>(
       ? `Délai d'attente dépassé (${Math.round(CLIENT_FETCH_TIMEOUT_MS / 1000)}s)`
       : asErr.message || 'Erreur réseau'
     const relativeProxy = !/^https?:\/\//i.test(base)
-    const hint =
-      import.meta.env.DEV && relativeProxy
-        ? ' Le backend Nest doit être démarré : cd backend puis npm run start:dev (port dans backend/.env).'
-        : import.meta.env.DEV && /^https?:\/\//i.test(base)
-          ? ' Si vous appelez l’API en URL absolue, vérifiez CORS et que le serveur écoute.'
+    const hint = import.meta.env.DEV
+      ? relativeProxy
+        ? ' Démarrez le backend : `cd backend && npm run start:dev` (port dans backend/.env, ex. 5002). Les appels passent par /api (proxy Vite).'
+        : /^https?:\/\//i.test(base)
+          ? ' Appel direct au backend : vérifiez qu’il écoute et que CORS autorise cette page, ou retirez VITE_API_FETCH_PREFIX pour utiliser /api.'
           : ''
+      : relativeProxy
+        ? ' Vérifiez que le conteneur backend tourne et que nginx proxy /api est actif (docker compose prod).'
+        : ' Vérifiez api.afterlead.io, CORS (FRONTEND_PUBLIC_URL) et que le backend écoute sur le port 5001 du conteneur.'
     throw new ApiError(NETWORK_ERROR_STATUS, `${reason}.${hint}`.trim(), undefined)
   } finally {
     if (detachUpstreamAbort) detachUpstreamAbort()
@@ -166,7 +169,7 @@ export async function apiFetch<T>(
 
       if (trivial502503) {
         msg = import.meta.env.DEV
-          ? '502/503 — Proxy Vite : backend injoignable (Nest arrêté ou VITE_DEV_API_PROXY incorrect, ex. http://127.0.0.1:5002). cd backend && npm run start:dev.'
+          ? '502/503 — Proxy Vite : backend injoignable (Nest arrêté ou VITE_DEV_API_PROXY incorrect, ex. http://localhost:5002). cd backend && npm run start:dev.'
           : 'Service temporairement indisponible. Réessayez dans un instant.'
       }
     }
