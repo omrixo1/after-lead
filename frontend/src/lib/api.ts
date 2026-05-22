@@ -1,4 +1,4 @@
-import { getApiBase } from '@/lib/api-base'
+import { getApiFetchBase } from '@/lib/api-base'
 import { refreshAccessToken } from '@/lib/auth-refresh'
 
 /** Connexion / réseau impossible (pas de réponse HTTP). */
@@ -69,7 +69,7 @@ export async function apiFetch<T>(
   path: string,
   options?: RequestInit & { token?: string | null },
 ): Promise<T> {
-  const base = getApiBase()
+  const base = getApiFetchBase()
   const urlPath = path.startsWith('/') ? path : `/${path}`
   const url = `${base}${urlPath}`
 

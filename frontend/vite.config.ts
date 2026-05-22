@@ -6,10 +6,12 @@ import tailwindcss from '@tailwindcss/vite'
 // https://vite.dev/config/
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), '')
-  const apiProxyTarget = (env.VITE_DEV_API_PROXY || 'http://127.0.0.1:5002').replace(
-    /\/$/,
-    '',
-  )
+  const apiUrl = env.VITE_API_URL?.trim()
+  const apiProxyTarget = (
+    apiUrl && /^https?:\/\//i.test(apiUrl)
+      ? apiUrl
+      : env.VITE_DEV_API_PROXY || 'http://127.0.0.1:5002'
+  ).replace(/\/$/, '')
 
   return {
   plugins: [react(), tailwindcss()],
