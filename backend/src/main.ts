@@ -7,12 +7,16 @@ async function bootstrap() {
   const app = await NestFactory.create(AppModule, { rawBody: true })
   app.enableCors({
     origin: [
+      'http://localhost:3000',
       'http://localhost:3003',
+      'http://localhost:5173',
       'https://app.afterlead.io',
       process.env.FRONTEND_URL,
       process.env.FRONTEND_PUBLIC_URL,
     ].filter((v): v is string => Boolean(v?.trim())),
     credentials: true,
+    methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+    allowedHeaders: ['Content-Type', 'Authorization', 'x-api-key'],
   })
   app.useGlobalPipes(
     new ValidationPipe({
