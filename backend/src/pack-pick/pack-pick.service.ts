@@ -16,8 +16,13 @@ import { findDefaultWarehouseId, levelAvailable } from '../inventory/inventory-l
 import { InventoryService } from '../inventory/inventory.service'
 import { HrEarningsService } from '../hr-earnings/hr-earnings.service'
 import { OrderLifecycleService } from '../shopify/order-lifecycle.service'
+import { effectiveFulfillmentTypeFromOrder } from '../shopify/resolve-execution-fulfillment-type'
 import { PrismaService } from '../prisma/prisma.service'
-import { extractOrderLines } from '../channels/order-line-refs'
+import {
+  extractOrderLines,
+  normalizeChannelSourceVariantId,
+  type OrderLineRef,
+} from '../channels/order-line-refs'
 
 import type {
   AssignDriverDto,
@@ -42,6 +47,48 @@ const CHANNEL_TYPES: ReadonlySet<string> = new Set<ChannelType>([
 function asChannelType(raw: string | undefined | null): ChannelType | null {
   const s = raw?.trim().toUpperCase() ?? ''
   return CHANNEL_TYPES.has(s) ? (s as ChannelType) : null
+}
+
+export type PreparationWarehouseOptionDto = {
+  warehouseId: string
+  name: string
+  sufficient: boolean
+  /** true = liste de repli (tous les entrepôts tenant) sans calcul stock par ligne. */
+  fallback?: boolean
+}
+
+async function resolveInventoryMappingForOrderLine(
+  prisma: Pick<PrismaService, 'channelProductMapping'>,
+  tenantId: string,
+  line: OrderLineRef,
+  channelType: ChannelType,
+  channelIntegrationId?: string | null,
+) {
+  const variantKey = normalizeChannelSourceVariantId(line.sourceVariantId)
+  if (variantKey) {
+    const byVariant = await prisma.channelProductMapping.findUnique({
+      where: {
+        tenantId_channelType_sourceVariantId: {
+          tenantId,
+          channelType,
+          sourceVariantId: variantKey,
+        },
+      },
+    })
+    if (byVariant?.isActive) return byVariant
+  }
+  const sku = line.sku?.trim()
+  if (!sku) return null
+  return prisma.channelProductMapping.findFirst({
+    where: {
+      tenantId,
+      channelType,
+      isActive: true,
+      channelSku: { equals: sku, mode: 'insensitive' },
+      ...(channelIntegrationId ? { channelIntegrationId } : {}),
+    },
+    orderBy: { updatedAt: 'desc' },
+  })
 }
 
 /** Ligne COD (champs sélectionnés) pour jointure liste pack-pick. */
@@ -124,6 +171,17 @@ export class PackPickService {
     private readonly lifecycle: OrderLifecycleService,
   ) {}
 
+  /** Commandes Pack & Pick encore actives (hors statuts terminaux). */
+  async hasActiveOrders(tenantId: string): Promise<boolean> {
+    const count = await this.prisma.packPickOrder.count({
+      where: {
+        tenantId,
+        status: { notIn: ['DELIVERED', 'CANCELLED', 'HANDED_TO_CARRIER'] },
+      },
+    })
+    return count > 0
+  }
+
   async ensureForConfirmedOrder(orderId: string, tenantId: string | null): Promise<void> {
     const order = await this.prisma.universalOrder.findUnique({
       where: { id: orderId },
@@ -133,13 +191,14 @@ export class PackPickService {
         status: true,
         warehouseId: true,
         executionFulfillmentType: true,
+        fulfillmentActiveModesSnapshot: true,
         fulfillmentConfig: { select: { type: true } },
       },
     })
     if (!order || order.status !== 'CONFIRMED') return
 
     const effectiveTenantId = tenantId ?? order.tenantId
-    const executionType = order.executionFulfillmentType ?? order.fulfillmentConfig?.type ?? null
+    const executionType = effectiveFulfillmentTypeFromOrder(order)
     if (
       !effectiveTenantId ||
       executionType === 'FULFILLMENT_CENTER' ||
@@ -184,13 +243,13 @@ export class PackPickService {
         status: true,
         warehouseId: true,
         executionFulfillmentType: true,
+        fulfillmentActiveModesSnapshot: true,
         fulfillmentConfig: { select: { type: true } },
       },
     })
     if (!order || order.status !== 'SHIPPED') return
 
-    const executionType =
-      order.executionFulfillmentType ?? order.fulfillmentConfig?.type ?? null
+    const executionType = effectiveFulfillmentTypeFromOrder(order)
     if (
       !executionType ||
       executionType === 'FULFILLMENT_CENTER' ||
@@ -223,19 +282,67 @@ export class PackPickService {
     return this.computePreparationWarehouseOptionsForRow(row)
   }
 
-  private async computePreparationWarehouseOptionsForRow(row: PackPickRow) {
-    const tenantId = row.tenantId
-    const u = row.universalOrder
-    const channelType = asChannelType(u.channelIntegration.type)
-    if (!channelType) return { options: [] as Array<{ warehouseId: string; name: string; sufficient: boolean }> }
-
-    let rawPayload: unknown = null
-    const lineItemsOnly = extractOrderLines({
-      rawPayload: null,
-      lineItems: u.lineItems,
-      channelIntegration: u.channelIntegration,
+  /** Options entrepôt pour confirmation COD (commande universelle, sans ligne Pack & Pick). */
+  async preparationWarehouseOptionsForUniversalOrder(
+    tenantId: string,
+    universalOrderId: string,
+    currentWarehouseId?: string | null,
+  ) {
+    const u = await this.prisma.universalOrder.findFirst({
+      where: { id: universalOrderId, tenantId },
+      select: {
+        id: true,
+        tenantId: true,
+        lineItems: true,
+        rawPayload: true,
+        channelIntegration: {
+          select: { id: true, name: true, shopDomain: true, type: true },
+        },
+      },
     })
-    if (lineItemsOnly.length === 0) {
+    if (!u) return { options: [] as PreparationWarehouseOptionDto[] }
+    const result = await this.computePreparationWarehouseOptionsForUniversalOrder(u, tenantId)
+    const hint = currentWarehouseId?.trim()
+    if (hint && !result.options.some((o) => o.warehouseId === hint)) {
+      const wh = await this.prisma.warehouse.findFirst({
+        where: { id: hint, tenantId },
+        select: { id: true, name: true },
+      })
+      if (wh) {
+        result.options.unshift({
+          warehouseId: wh.id,
+          name: wh.name.trim() || wh.id,
+          sufficient: true,
+        })
+      }
+    }
+    return result
+  }
+
+  private async computePreparationWarehouseOptionsForRow(row: PackPickRow) {
+    return this.computePreparationWarehouseOptionsForUniversalOrder(
+      row.universalOrder,
+      row.tenantId,
+    )
+  }
+
+  private async computePreparationWarehouseOptionsForUniversalOrder(
+    u: {
+      id: string
+      tenantId: string
+      lineItems: unknown
+      rawPayload?: unknown | null
+      channelIntegration: { id: string; type: string }
+    },
+    tenantId: string,
+  ): Promise<{ options: PreparationWarehouseOptionDto[] }> {
+    const channelType = asChannelType(u.channelIntegration.type)
+    if (!channelType) return { options: [] }
+    const channelIntegration = { type: channelType }
+    const channelIntegrationId = u.channelIntegration.id?.trim() || null
+
+    let rawPayload: unknown = u.rawPayload ?? null
+    if (rawPayload == null) {
       const extra = await this.prisma.universalOrder.findUnique({
         where: { id: u.id },
         select: { rawPayload: true },
@@ -245,32 +352,49 @@ export class PackPickService {
     const merged = extractOrderLines({
       rawPayload,
       lineItems: u.lineItems,
-      channelIntegration: u.channelIntegration,
+      channelIntegration,
     })
-    const linesResolved: { inventoryItemId: string; quantity: number }[] = []
-    for (const line of merged) {
-      const lineChannelType = line.channelType ?? channelType
-      if (!lineChannelType) continue
-      const mapping = await this.prisma.channelProductMapping.findUnique({
-        where: {
-          tenantId_channelType_sourceVariantId: {
-            tenantId,
-            channelType: lineChannelType,
-            sourceVariantId: line.sourceVariantId,
-          },
-        },
-      })
-      if (!mapping?.isActive) continue
-      linesResolved.push({ inventoryItemId: mapping.inventoryItemId, quantity: line.quantity })
-    }
-    if (linesResolved.length === 0) return { options: [] }
 
-    const levelsActive = await this.inventory.inventoryLevelsActive(this.prisma)
+    const qtyByItem = new Map<string, number>()
+    for (const line of merged) {
+      const lineChannelType = asChannelType(line.channelType ?? channelType)
+      if (!lineChannelType) continue
+      const mapping = await resolveInventoryMappingForOrderLine(
+        this.prisma,
+        tenantId,
+        line,
+        lineChannelType,
+        channelIntegrationId,
+      )
+      if (!mapping?.inventoryItemId || !mapping.isActive) continue
+      const prev = qtyByItem.get(mapping.inventoryItemId) ?? 0
+      qtyByItem.set(mapping.inventoryItemId, prev + line.quantity)
+    }
+    const linesResolved = [...qtyByItem.entries()].map(([inventoryItemId, quantity]) => ({
+      inventoryItemId,
+      quantity,
+    }))
+
     const warehouses = await this.prisma.warehouse.findMany({
       where: { tenantId },
-      orderBy: [{ name: 'asc' }],
+      orderBy: [{ isDefault: 'desc' }, { name: 'asc' }],
       select: { id: true, name: true },
     })
+    if (warehouses.length === 0) return { options: [] }
+
+    /** Commande universelle sans liaison inventaire : tous les entrepôts du tenant. */
+    if (linesResolved.length === 0) {
+      return {
+        options: warehouses.map((w) => ({
+          warehouseId: w.id,
+          name: w.name.trim() || w.id,
+          sufficient: false,
+          fallback: true,
+        })),
+      }
+    }
+
+    const levelsActive = await this.inventory.inventoryLevelsActive(this.prisma)
 
     if (!levelsActive) {
       let sufficient = true
@@ -283,11 +407,25 @@ export class PackPickService {
         if (avail < ln.quantity) sufficient = false
       }
       const defaultWh = await findDefaultWarehouseId(this.prisma, tenantId)
-      if (!defaultWh) return { options: [] }
-      const whRow = warehouses.find((w) => w.id === defaultWh)
-      const name = whRow?.name?.trim() || defaultWh
+      if (defaultWh) {
+        const whRow = warehouses.find((w) => w.id === defaultWh)
+        return {
+          options: [
+            {
+              warehouseId: defaultWh,
+              name: whRow?.name?.trim() || defaultWh,
+              sufficient,
+            },
+          ],
+        }
+      }
       return {
-        options: [{ warehouseId: defaultWh, name, sufficient }],
+        options: warehouses.map((w) => ({
+          warehouseId: w.id,
+          name: w.name.trim() || w.id,
+          sufficient: false,
+          fallback: true,
+        })),
       }
     }
 
@@ -308,24 +446,36 @@ export class PackPickService {
       availByWarehouse.get(l.warehouseId)!.set(l.inventoryItemId, av)
     }
 
-    const options: Array<{ warehouseId: string; name: string; sufficient: boolean }> = []
+    const options: PreparationWarehouseOptionDto[] = []
     for (const w of warehouses) {
       const perItem = availByWarehouse.get(w.id)
-      let hasAny = false
+      let hasLevelRow = false
       let sufficient = true
       for (const ln of linesResolved) {
-        const av = perItem?.get(ln.inventoryItemId) ?? 0
-        if (av > 0) hasAny = true
+        if (!perItem?.has(ln.inventoryItemId)) continue
+        hasLevelRow = true
+        const av = perItem.get(ln.inventoryItemId) ?? 0
         if (av < ln.quantity) sufficient = false
       }
-      if (!hasAny) continue
+      if (!hasLevelRow) continue
       options.push({
         warehouseId: w.id,
         name: w.name.trim() || w.id,
         sufficient,
       })
     }
-    return { options }
+
+    if (options.length > 0) return { options }
+
+    /** Stock par niveau absent ou nul partout : repli multi-entrepôt (ERP universel). */
+    return {
+      options: warehouses.map((w) => ({
+        warehouseId: w.id,
+        name: w.name.trim() || w.id,
+        sufficient: false,
+        fallback: true,
+      })),
+    }
   }
 
   async setPreparationWarehouse(tenantId: string, packPickOrderId: string, warehouseIdRaw: string) {
@@ -364,15 +514,18 @@ export class PackPickService {
       assignedDriverId?: string
       fulfillmentType?: FulfillmentType
       shopDomain?: string
+      warehouseId?: string
     },
   ): Prisma.PackPickOrderWhereInput {
     const statuses = this.statusesForView(view)
     const shop = opts?.shopDomain?.trim()
+    const warehouseId = opts?.warehouseId?.trim()
     return {
       tenantId,
       status: { in: statuses },
       ...(opts?.fulfillmentType ? { fulfillmentType: opts.fulfillmentType } : {}),
       ...(opts?.assignedDriverId ? { assignedDriverId: opts.assignedDriverId } : {}),
+      ...(warehouseId ? { warehouseId } : {}),
       ...(shop
         ? {
             universalOrder: {
@@ -391,6 +544,7 @@ export class PackPickService {
       shopDomain?: string
       fulfillmentType?: FulfillmentType
       assignedDriverId?: string
+      warehouseId?: string
     },
   ): Promise<Record<PackPickView, number>> {
     const views: PackPickView[] = ['to-pack', 'ready', 'in-progress', 'completed', 'all']
@@ -412,6 +566,7 @@ export class PackPickService {
       assignedDriverId?: string
       fulfillmentType?: FulfillmentType
       shopDomain?: string
+      warehouseId?: string
       limit?: number
       cursor?: string
     },
@@ -532,6 +687,89 @@ export class PackPickService {
       actorUserId: user.sub,
     })
     return this.serialize(updated as PackPickRow, await this.codMapForRow(updated as PackPickRow))
+  }
+
+  async switchDeliveryMode(
+    tenantId: string,
+    id: string,
+    fulfillmentType: 'LIVRAISON_INTERNE' | 'LIVRAISON_EXTERNE',
+    opts?: { carrierName?: string },
+  ) {
+    const row = await this.getOwned(tenantId, id)
+    const presetCarrier = opts?.carrierName?.trim() || null
+    if (
+      row.fulfillmentType === fulfillmentType &&
+      (fulfillmentType !== 'LIVRAISON_EXTERNE' ||
+        (presetCarrier == null && !row.carrierName?.trim()) ||
+        row.carrierName?.trim() === presetCarrier)
+    ) {
+      return this.serialize(row, await this.codMapForRow(row))
+    }
+    this.expectStatus(row, ['PACKED', 'READY_FOR_PICKUP'])
+    const nextStatus = fulfillmentType === 'LIVRAISON_EXTERNE' ? 'READY_FOR_PICKUP' : 'PACKED'
+    const updated = await this.prisma.$transaction(async (tx) => {
+      const pack = await tx.packPickOrder.update({
+        where: { id },
+        data: {
+          fulfillmentType,
+          status: nextStatus,
+          ...(fulfillmentType === 'LIVRAISON_INTERNE'
+            ? {
+                carrierName: null,
+                trackingNumber: null,
+              }
+            : {
+                assignedDriverId: null,
+                assignedDriverName: null,
+                assignedAt: null,
+                ...(presetCarrier ? { carrierName: presetCarrier } : {}),
+              }),
+        },
+        include: this.packPickOrderInclude(),
+      })
+      await tx.universalOrder.update({
+        where: { id: row.universalOrderId },
+        data: { executionFulfillmentType: fulfillmentType },
+      })
+      return pack
+    })
+    await this.syncCodDeliveryModeFromPackPick(updated as PackPickRow, fulfillmentType)
+    return this.serialize(updated as PackPickRow, await this.codMapForRow(updated as PackPickRow))
+  }
+
+  private async syncCodDeliveryModeFromPackPick(
+    row: PackPickRow,
+    fulfillmentType: 'LIVRAISON_INTERNE' | 'LIVRAISON_EXTERNE',
+  ) {
+    const channelId = row.universalOrder.channelIntegration.id?.trim()
+    const shopDomain = row.universalOrder.channelIntegration.shopDomain?.trim()
+    const orderId = row.universalOrder.sourceOrderId?.trim()
+    if (!orderId || (!channelId && !shopDomain)) return
+
+    const deliveryType = fulfillmentType === 'LIVRAISON_INTERNE' ? 'internal' : 'shipper'
+    const scope: Prisma.CodOrderConfirmationWhereInput = {
+      orderId,
+      ...(channelId
+        ? {
+            OR: [
+              { channelIntegrationId: channelId },
+              ...(shopDomain ? [{ shopDomain }] : []),
+            ],
+          }
+        : shopDomain
+          ? { shopDomain }
+          : {}),
+    }
+
+    await this.prisma.codOrderConfirmation.updateMany({
+      where: scope,
+      data: {
+        tenantId: row.tenantId,
+        deliveryType,
+        internalDeliveryStatus: deliveryType === 'internal' ? 'pending' : null,
+        ...(channelId ? { channelIntegrationId: channelId } : {}),
+      },
+    })
   }
 
   async assignDriver(tenantId: string, id: string, dto: AssignDriverDto) {
@@ -731,12 +969,19 @@ export class PackPickService {
           : {}),
     }
 
+    const isExternal = row.fulfillmentType === 'LIVRAISON_EXTERNE'
+    const codDeliveryType = isExternal ? 'shipper' : 'internal'
+    const codInternalStatus =
+      isExternal && (internalDeliveryStatus === 'returned' || internalDeliveryStatus === 'cancelled')
+        ? null
+        : internalDeliveryStatus
+
     await this.prisma.codOrderConfirmation.updateMany({
       where: scope,
       data: {
         tenantId: row.tenantId,
-        deliveryType: 'internal',
-        internalDeliveryStatus,
+        deliveryType: codDeliveryType,
+        internalDeliveryStatus: codInternalStatus,
         ...(channelId ? { channelIntegrationId: channelId } : {}),
         ...(internalDeliveryStatus === 'returned' ? { status: 'returned' } : {}),
         ...(internalDeliveryStatus === 'cancelled' ? { status: 'cancelled' } : {}),
@@ -782,9 +1027,11 @@ export class PackPickService {
         'HANDED_TO_CARRIER',
       ]
     }
-    if (view === 'ready') return ['PACKED', 'READY_FOR_PICKUP']
-    if (view === 'in-progress') return ['ASSIGNED', 'OUT_FOR_DELIVERY']
-    if (view === 'completed') return ['DELIVERED', 'HANDED_TO_CARRIER']
+    if (view === 'ready') return ['PACKED']
+    if (view === 'in-progress') {
+      return ['ASSIGNED', 'OUT_FOR_DELIVERY', 'READY_FOR_PICKUP', 'HANDED_TO_CARRIER']
+    }
+    if (view === 'completed') return ['DELIVERED']
     return ['PENDING_PACK']
   }
 

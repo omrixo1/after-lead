@@ -113,6 +113,7 @@ export function listPackPickOrders(
   opts?: {
     fulfillmentType?: PackFulfillmentType
     shopDomain?: string
+    warehouseId?: string
     /** Vue livreur : uniquement les commandes assignées à l’utilisateur connecté. */
     assignedToMe?: boolean
     limit?: number
@@ -123,6 +124,7 @@ export function listPackPickOrders(
   params.set('view', view)
   if (opts?.fulfillmentType) params.set('fulfillmentType', opts.fulfillmentType)
   if (opts?.shopDomain) params.set('shopDomain', opts.shopDomain)
+  if (opts?.warehouseId?.trim()) params.set('warehouseId', opts.warehouseId.trim())
   if (opts?.assignedToMe) params.set('assignedToMe', '1')
   if (opts?.limit != null) params.set('limit', String(opts.limit))
   if (opts?.cursor?.trim()) params.set('cursor', opts.cursor.trim())
@@ -159,12 +161,14 @@ export function listPackPickViewCounts(
   opts?: {
     fulfillmentType?: PackFulfillmentType
     shopDomain?: string
+    warehouseId?: string
     assignedToMe?: boolean
   },
 ) {
   const params = new URLSearchParams()
   if (opts?.fulfillmentType) params.set('fulfillmentType', opts.fulfillmentType)
   if (opts?.shopDomain) params.set('shopDomain', opts.shopDomain)
+  if (opts?.warehouseId?.trim()) params.set('warehouseId', opts.warehouseId.trim())
   if (opts?.assignedToMe) params.set('assignedToMe', '1')
   const qs = params.toString()
   return apiFetch<PackPickViewCounts>(`/pack-pick/counts${qs ? `?${qs}` : ''}`, { token })
@@ -175,6 +179,22 @@ export function markPackPickPacked(token: string, id: string, packingNotes?: str
     method: 'PATCH',
     token,
     body: JSON.stringify({ packingNotes }),
+  })
+}
+
+export function setPackPickDeliveryMode(
+  token: string,
+  id: string,
+  fulfillmentType: 'LIVRAISON_INTERNE' | 'LIVRAISON_EXTERNE',
+  opts?: { carrierName?: string },
+) {
+  return apiFetch<PackPickOrder>(`/pack-pick/${id}/delivery-mode`, {
+    method: 'PATCH',
+    token,
+    body: JSON.stringify({
+      fulfillmentType,
+      ...(opts?.carrierName ? { carrierName: opts.carrierName } : {}),
+    }),
   })
 }
 
@@ -284,4 +304,9 @@ export function setPackPickPreparationWarehouse(
       body: JSON.stringify({ warehouseId }),
     },
   )
+}
+
+export function getPackPickHasActive(token: string, tenantId?: string | null) {
+  const q = tenantId?.trim() ? `?tenantId=${encodeURIComponent(tenantId.trim())}` : ''
+  return apiFetch<{ hasActive: boolean }>(`/pack-pick/has-active${q}`, { token })
 }

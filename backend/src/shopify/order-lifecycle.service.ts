@@ -12,6 +12,7 @@ import { PrismaService } from '../prisma/prisma.service'
 import { extractOrderLines } from '../channels/order-line-refs'
 import { CrmService } from '../crm/crm.service'
 import { PackPickService } from '../pack-pick/pack-pick.service'
+import { effectiveFulfillmentTypeFromOrder } from './resolve-execution-fulfillment-type'
 
 type LifecycleStatus =
   | 'ORDER_CONFIRMED'
@@ -215,10 +216,16 @@ export class OrderLifecycleService {
         return
       }
       if (lifecycle === 'ORDER_SHIPPED' && currentOrderStatus === 'SHIPPED') {
+        const alreadyOutbound = await this.orderWasPhysicallyShipped(row.id, tx)
+        if (alreadyOutbound) {
+          this.logger.warn(
+            `[INV-LIFE] UniversalOrder ${orderId} already SHIPPED with OUTBOUND, skipping lifecycle replay (idempotent)`,
+          )
+          return
+        }
         this.logger.warn(
-          `[INV-LIFE] UniversalOrder ${orderId} already SHIPPED, skipping lifecycle inventory/status replay (idempotent)`,
+          `[INV-LIFE] UniversalOrder ${orderId} already SHIPPED but no OUTBOUND — applying stock deduction`,
         )
-        return
       }
       if (lifecycle === 'ORDER_RETURNED' && currentOrderStatus === 'RETURNED') {
         this.logger.warn(
@@ -227,8 +234,7 @@ export class OrderLifecycleService {
         return
       }
 
-      const executionType =
-        row.executionFulfillmentType ?? row.fulfillmentConfig?.type ?? null
+      const executionType = effectiveFulfillmentTypeFromOrder(row)
       const shouldUpdateInventory = executionType !== 'FULFILLMENT_CENTER'
 
       this.logger.log(
@@ -425,8 +431,7 @@ export class OrderLifecycleService {
       const effectiveTenantId = tenantId ?? row.tenantId ?? null
       if (!effectiveTenantId) return
 
-      const executionType =
-        row.executionFulfillmentType ?? row.fulfillmentConfig?.type ?? null
+      const executionType = effectiveFulfillmentTypeFromOrder(row)
       if (executionType === 'FULFILLMENT_CENTER') {
         this.logger.log(
           `[INV-LIFE] applyReturnStockReceived SKIP inventory order=${orderId} FULFILLMENT_CENTER`,
@@ -442,11 +447,12 @@ export class OrderLifecycleService {
       })
 
       const wasShipped = await this.orderWasPhysicallyShipped(row.id, tx)
-      const receiveLifecycle = !wasShipped
-        ? 'RETURN_RECEIVED_RELEASE_AT_WAREHOUSE'
-        : condition === 'DAMAGED'
+      const receiveLifecycle =
+        condition === 'DAMAGED'
           ? 'RETURN_RECEIVED_DAMAGED_AT_WAREHOUSE'
-          : 'RETURN_RECEIVED_AT_WAREHOUSE'
+          : !wasShipped
+            ? 'RETURN_RECEIVED_RELEASE_AT_WAREHOUSE'
+            : 'RETURN_RECEIVED_AT_WAREHOUSE'
       this.logger.log(
         `[INV-LIFE] applyReturnStockReceived order=${orderId} wasShipped=${wasShipped} condition=${condition} movement=${receiveLifecycle}`,
       )
@@ -518,6 +524,8 @@ export class OrderLifecycleService {
               universalOrderId: row.id,
               note: `Order lifecycle ${receiveLifecycle}`,
               inventoryItemIdHint: mapping.inventoryItemId,
+              damagedQuarantineFromStock:
+                movement.movementType === 'RETURN_DAMAGED' ? !wasShipped : undefined,
             },
             tx,
           )

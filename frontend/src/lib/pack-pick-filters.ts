@@ -6,6 +6,26 @@ import {
   type PackStatus,
 } from '@/lib/pack-pick-api'
 
+/** Vue « Prêt à livrer » — choix livreur ou transporteur (interne + externe actifs). */
+export function packPickRowEligibleForReadyDeliveryChoice(
+  row: PackPickOrder,
+  view: PackPickView,
+): boolean {
+  return view === 'ready' && row.status === 'PACKED'
+}
+
+/** Externe : sortie transporteur (vue En cours, statut prêt transporteur). */
+export function packPickRowEligibleForCarrierDeparture(
+  row: PackPickOrder,
+  view: PackPickView,
+): boolean {
+  return (
+    view === 'in-progress' &&
+    row.status === 'READY_FOR_PICKUP' &&
+    row.fulfillmentType === 'LIVRAISON_EXTERNE'
+  )
+}
+
 /** Livraison interne, vue « Prêt à livrer » — éligible à l’assignation livreur. */
 export function packPickRowEligibleForDriverAssign(
   row: PackPickOrder,
@@ -22,9 +42,17 @@ export function packPickRowEligibleForOutForDelivery(
   return view === 'in-progress' && row.status === 'ASSIGNED'
 }
 
-export function packPickRowSelectable(row: PackPickOrder, view: PackPickView): boolean {
+export function packPickRowSelectable(
+  row: PackPickOrder,
+  view: PackPickView,
+  multiDeliveryModes = false,
+): boolean {
   if (view === 'to-pack') return true
+  if (multiDeliveryModes && packPickRowEligibleForReadyDeliveryChoice(row, view)) {
+    return true
+  }
   if (packPickRowEligibleForDriverAssign(row, view)) return true
+  if (packPickRowEligibleForCarrierDeparture(row, view)) return true
   return packPickRowEligibleForOutForDelivery(row, view)
 }
 
@@ -105,6 +133,8 @@ export function packPickFulfillmentFilterTriggerLabel(filter: PackPickFulfillmen
   if (filter === 'all') return 'Livraison'
   return FULFILLMENT_LABELS[filter] ?? 'Livraison'
 }
+
+export { warehouseFilterTriggerLabel as packPickWarehouseFilterTriggerLabel } from '@/lib/warehouse-filter-label'
 
 export function filterPackPickRows(
   rows: PackPickOrder[],

@@ -416,11 +416,14 @@ export type FulfillmentChangeImpact = {
 
 export function getFulfillmentChangeImpact(
   token: string,
-  options?: { channelIntegrationId?: string },
+  options?: { channelIntegrationId?: string; mode?: FulfillmentMode },
 ) {
   const q = new URLSearchParams()
   if (options?.channelIntegrationId?.trim()) {
     q.set('channelIntegrationId', options.channelIntegrationId.trim())
+  }
+  if (options?.mode) {
+    q.set('mode', options.mode)
   }
   const suffix = q.toString() ? `?${q}` : ''
   return apiFetch<FulfillmentChangeImpact>(`/app-settings/fulfillment/impact${suffix}`, { token })

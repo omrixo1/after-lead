@@ -367,6 +367,8 @@ model UniversalOrder {
   customerId           String?
   fulfillmentConfigId  String?
   fulfillmentConfig    FulfillmentConfig? @relation(fields: [fulfillmentConfigId], references: [id], onDelete: SetNull)
+  /// Modes fulfillment actifs au moment de la création (figés pour commandes en cours).
+  fulfillmentActiveModesSnapshot String[] @default([])
   warehouseId          String?
   warehouse            Warehouse?         @relation(fields: [warehouseId], references: [id], onDelete: SetNull)
   stockWarning         Boolean            @default(false)

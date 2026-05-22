@@ -8,6 +8,10 @@ export class ListReturnsOrdersDto {
 
   @IsOptional()
   @IsString()
+  warehouseId?: string
+
+  @IsOptional()
+  @IsString()
   search?: string
 
   /** pending = en attente réception entrepôt ; received = stock réintégré. */

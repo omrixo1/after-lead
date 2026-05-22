@@ -57,14 +57,14 @@ export class MetaService {
     const explicit = this.config.get<string>('META_REDIRECT_URI')?.trim()
     if (explicit) return explicit
     const backend =
-      this.config.get<string>('BACKEND_PUBLIC_URL')?.trim() || 'http://localhost:5001'
+      this.config.get<string>('BACKEND_PUBLIC_URL')?.trim() || 'http://localhost:5002'
     return `${backend.replace(/\/$/, '')}/meta/callback`
   }
 
   private get frontendUrl(): string {
     return (
       this.config.get<string>('FRONTEND_PUBLIC_URL')?.trim() ||
-      'http://localhost:3000'
+      'http://localhost:3003'
     ).replace(/\/$/, '')
   }
 

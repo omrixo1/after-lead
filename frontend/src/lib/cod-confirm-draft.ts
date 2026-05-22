@@ -1,7 +1,12 @@
 import { codThirdPartyDeliveryUiLabel } from '@/lib/cod-delivery-ui-labels'
 import type { CodAppSettings, FulfillmentAppSettings } from '@/lib/app-settings-api'
 import { deriveCodPurchaseReasonsForUi } from '@/lib/cod-purchase-reasons-ui'
-import { deliveryUiOptionsForOrderFulfillmentConfig } from '@/lib/order-fulfillment-delivery-options'
+import {
+  codConfirmDeliveryUiOptionsForOrder,
+  codConfirmForcedUiOptionForOrder,
+  orderFulfillmentDeliveryContext,
+  tenantDefersInterneExterneChoiceToPackPick,
+} from '@/lib/order-fulfillment-delivery-options'
 import type { CodDeliveryType, CodOrderConfirmation } from '@/lib/shopify-api'
 import { customerLabel, phoneFromOrder, type ShopifyOrder } from '@/lib/shopify-api'
 
@@ -21,12 +26,42 @@ export function deliveryOptionLabel(
   return codThirdPartyDeliveryUiLabel(fulfillmentSettings)
 }
 
+export type CodPreparationWarehouseOption = {
+  warehouseId: string
+  name: string
+  sufficient: boolean
+  /** Liste de repli sans calcul stock par ligne (liaisons manquantes / commande universelle). */
+  fallback?: boolean
+}
+
+/** Choix possible dans la modale (stock OK ou repli sans calcul). */
+export function isCodPreparationWarehouseSelectable(o: CodPreparationWarehouseOption): boolean {
+  return o.sufficient || o.fallback === true
+}
+
+export function defaultCodPreparationWarehouseId(
+  options: CodPreparationWarehouseOption[],
+  preferredId?: string | null,
+): string {
+  if (options.length === 0) return ''
+  const pref = preferredId?.trim()
+  if (pref) {
+    const hit = options.find((o) => o.warehouseId === pref && isCodPreparationWarehouseSelectable(o))
+    if (hit) return hit.warehouseId
+  }
+  return (
+    options.find(isCodPreparationWarehouseSelectable)?.warehouseId ?? options[0]!.warehouseId
+  )
+}
+
 export type CodConfirmDraft = {
   customerName: string
   customerPhone: string
   secondaryPhone: string
   deliveryType: CodDeliveryType | null
   deliveryUiOption: DeliveryUiOption | null
+  /** Livraison interne : entrepôt de préparation. */
+  warehouseId: string
   deliveryAvailableFrom: string
   deliveryAvailableTo: string
   addressLine2: string
@@ -40,6 +75,7 @@ export const emptyCodConfirmDraft = (): CodConfirmDraft => ({
   secondaryPhone: '',
   deliveryType: null,
   deliveryUiOption: null,
+  warehouseId: '',
   deliveryAvailableFrom: '',
   deliveryAvailableTo: '',
   addressLine2: '',
@@ -65,6 +101,7 @@ export function buildCodConfirmDraft(
   codSettings: CodAppSettings | null,
   codDeliveryUiOptions: DeliveryUiOption[],
   codDeliveryForcedOption: DeliveryUiOption | null,
+  warehouseOptions: CodPreparationWarehouseOption[] = [],
 ): CodConfirmDraft {
   const shopPhone = phoneFromOrder(order)
   const primary = conf?.customerPhone?.trim() || (shopPhone === '—' ? '' : shopPhone)
@@ -77,36 +114,49 @@ export function buildCodConfirmDraft(
   const storedDt = conf?.deliveryType
   const resolvedFromStored =
     storedDt === 'internal' || storedDt === 'shipper' ? storedDt : null
-  const orderOpts = deliveryUiOptionsForOrderFulfillmentConfig(
-    order.fulfillmentConfigType ?? conf?.fulfillmentConfigType,
-    codDeliveryUiOptions,
-  )
-  const orderForced = orderOpts.length === 1 ? orderOpts[0] : null
+  const orderFc = orderFulfillmentDeliveryContext({
+    fulfillmentActiveModesSnapshot: order.fulfillmentActiveModesSnapshot,
+    fulfillmentConfigType: order.fulfillmentConfigType ?? conf?.fulfillmentConfigType,
+  })
+  const deferPackPick = tenantDefersInterneExterneChoiceToPackPick(codDeliveryUiOptions)
+  const orderOpts = codConfirmDeliveryUiOptionsForOrder(orderFc, codDeliveryUiOptions)
+  const orderForced = codConfirmForcedUiOptionForOrder(orderFc, codDeliveryUiOptions)
   const effectiveForced = orderForced ?? codDeliveryForcedOption
   const inferredOptionFromStored: DeliveryUiOption | null =
-    resolvedFromStored === 'internal'
-      ? 'internal'
-      : resolvedFromStored === 'shipper'
-        ? orderOpts.includes('externe')
-          ? 'externe'
-          : orderOpts.includes('fulfillment')
-            ? 'fulfillment'
-            : null
-        : null
-  const selectedOption =
-    effectiveForced ?? inferredOptionFromStored ?? orderOpts[0] ?? null
+    deferPackPick || resolvedFromStored == null
+      ? null
+      : resolvedFromStored === 'internal'
+        ? 'internal'
+        : resolvedFromStored === 'shipper'
+          ? orderOpts.includes('externe')
+            ? 'externe'
+            : orderOpts.includes('fulfillment')
+              ? 'fulfillment'
+              : null
+          : null
+  const selectedOption = deferPackPick
+    ? effectiveForced ?? null
+    : effectiveForced ?? inferredOptionFromStored ?? orderOpts[0] ?? null
   const effectiveDelivery =
     selectedOption != null ? deliveryOptionToType(selectedOption) : null
+  const prepInternalAtConfirm =
+    deferPackPick && codDeliveryUiOptions.includes('internal')
+  let warehouseId = defaultCodPreparationWarehouseId(warehouseOptions, order.warehouseId)
   return {
     customerName: conf?.customerName?.trim() || customerLabel(order),
     customerPhone: primary,
     secondaryPhone: conf?.secondaryPhone?.trim() ?? '',
     deliveryType: effectiveDelivery,
     deliveryUiOption: selectedOption,
+    warehouseId,
     deliveryAvailableFrom:
-      effectiveDelivery === 'internal' ? (conf?.deliveryAvailableFrom?.trim() ?? '') : '',
+      effectiveDelivery === 'internal' || prepInternalAtConfirm
+        ? (conf?.deliveryAvailableFrom?.trim() ?? '')
+        : '',
     deliveryAvailableTo:
-      effectiveDelivery === 'internal' ? (conf?.deliveryAvailableTo?.trim() ?? '') : '',
+      effectiveDelivery === 'internal' || prepInternalAtConfirm
+        ? (conf?.deliveryAvailableTo?.trim() ?? '')
+        : '',
     addressLine2: conf?.addressLine2?.trim() ?? order.shipping_address?.address2?.trim() ?? '',
     notes: conf?.notes ?? '',
     purchaseReasonId: matchId,

@@ -1,17 +1,13 @@
 import { Dialog as DialogPrimitive } from 'radix-ui'
-import { FileText, Loader2, Package, Warehouse as WarehouseIcon, X } from 'lucide-react'
+import { FileText, Package, Warehouse as WarehouseIcon, X } from 'lucide-react'
 import type { ReactNode } from 'react'
-import { useCallback, useEffect, useMemo, useState } from 'react'
 
-import { useAuth } from '@/auth/auth-context'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import {
-  listPackPickPreparationWarehouses,
-  setPackPickPreparationWarehouse,
-  type PackPickOrder,
-  type PackPickPreparationWarehouseOption,
-} from '@/lib/pack-pick-api'
+import { codDeliveryTypeUiLabel } from '@/lib/cod-delivery-ui-labels'
+import type { FulfillmentAppSettings } from '@/lib/app-settings-api'
+import type { PackPickOrder } from '@/lib/pack-pick-api'
+import type { CodDeliveryType } from '@/lib/shopify-api'
 import { cn } from '@/lib/utils'
 
 const dtf = new Intl.DateTimeFormat('fr-FR', { dateStyle: 'short', timeStyle: 'short' })
@@ -36,7 +32,25 @@ function formatMoney(amount: number, currency: string) {
 }
 
 function fulfillmentTypeLabel(type: PackPickOrder['fulfillmentType']) {
-  return type === 'LIVRAISON_INTERNE' ? 'Livraison interne' : 'Livraison externe'
+  if (type === 'LIVRAISON_INTERNE') return 'Livraison interne'
+  if (type === 'LIVRAISON_EXTERNE') return 'Livraison externe'
+  return 'Fulfillment center'
+}
+
+function codDeliveryModeDetailLabel(
+  order: PackPickOrder,
+  deliveryType: string | null,
+  fulfillmentSettings?: FulfillmentAppSettings | null,
+): string {
+  if (deliveryType == null) return 'Pack & Pick'
+  if (deliveryType === 'internal' || deliveryType === 'shipper') {
+    return codDeliveryTypeUiLabel(
+      deliveryType as CodDeliveryType,
+      fulfillmentSettings,
+      order.fulfillmentType,
+    )
+  }
+  return deliveryType
 }
 
 function statusLabel(status: PackPickOrder['status']) {
@@ -110,71 +124,24 @@ type PackPickOrderDetailsDialogProps = {
   open: boolean
   onOpenChange: (open: boolean) => void
   order: PackPickOrder | null
+  fulfillmentSettings?: FulfillmentAppSettings | null
   onPrint?: (order: PackPickOrder) => void
-  onWarehouseUpdated?: (order: PackPickOrder) => void
+}
+
+function assignedWarehouseLabel(order: PackPickOrder): string {
+  const name = order.warehouseName?.trim()
+  if (name) return name
+  const id = order.warehouseId?.trim()
+  return id || '—'
 }
 
 export function PackPickOrderDetailsDialog({
   open,
   onOpenChange,
   order,
+  fulfillmentSettings = null,
   onPrint,
-  onWarehouseUpdated,
 }: PackPickOrderDetailsDialogProps) {
-  const { token } = useAuth()
-  const [whOpts, setWhOpts] = useState<PackPickPreparationWarehouseOption[]>([])
-  const [whLoading, setWhLoading] = useState(false)
-  const [whSaving, setWhSaving] = useState(false)
-
-  const mergedWarehouseOptions = useMemo(() => {
-    if (!order?.warehouseId?.trim()) return whOpts
-    if (whOpts.some((o) => o.warehouseId === order.warehouseId)) return whOpts
-    return [
-      {
-        warehouseId: order.warehouseId,
-        name: (order.warehouseName ?? order.warehouseId).trim(),
-        sufficient: true,
-      },
-      ...whOpts,
-    ]
-  }, [order?.warehouseId, order?.warehouseName, whOpts])
-
-  useEffect(() => {
-    if (!open || !order || !token) {
-      setWhOpts([])
-      return
-    }
-    let cancelled = false
-    setWhLoading(true)
-    void listPackPickPreparationWarehouses(token, order.id)
-      .then((res) => {
-        if (!cancelled) setWhOpts(Array.isArray(res.options) ? res.options : [])
-      })
-      .catch(() => {
-        if (!cancelled) setWhOpts([])
-      })
-      .finally(() => {
-        if (!cancelled) setWhLoading(false)
-      })
-    return () => {
-      cancelled = true
-    }
-  }, [open, order?.id, token])
-
-  const handleWarehouseChange = useCallback(
-    async (warehouseId: string) => {
-      if (!order || !token || !warehouseId.trim()) return
-      setWhSaving(true)
-      try {
-        const updated = await setPackPickPreparationWarehouse(token, order.id, warehouseId.trim())
-        onWarehouseUpdated?.(updated)
-      } finally {
-        setWhSaving(false)
-      }
-    },
-    [order, token, onWarehouseUpdated],
-  )
-
   const number = order ? orderNumber(order) : ''
   const shipLines = order ? addressLines(order.order.shippingAddress) : []
   const lineItems = order ? parseLineItems(order.order.lineItems) : []
@@ -299,61 +266,13 @@ export function PackPickOrderDetailsDialog({
                 )}
               </Section>
 
-              {order.fulfillmentType !== 'FULFILLMENT_CENTER' &&
-              ['PENDING_PACK', 'PACKED', 'ASSIGNED', 'OUT_FOR_DELIVERY'].includes(order.status) ? (
-                <Section title="Préparation entrepôt">
-                  <div className="flex items-start gap-2 text-muted-foreground">
+              {order.fulfillmentType === 'LIVRAISON_INTERNE' ? (
+                <Section title="Entrepôt de préparation">
+                  <div className="flex items-start gap-2">
                     <WarehouseIcon className="mt-0.5 size-4 shrink-0 text-foreground/70" aria-hidden />
-                    <div className="min-w-0 flex-1 space-y-2">
-                      <p className="text-xs leading-snug text-muted-foreground">
-                        Choisissez l&apos;entrepôt opérationnel pour cette commande (aligne{' '}
-                        <span className="font-medium text-foreground">UniversalOrder</span> et{' '}
-                        <span className="font-medium text-foreground">Pack&nbsp;&amp;&nbsp;Pick</span>). Les entrepôts sans
-                        aucune quantité sur les lignes commandées sont masqués ; un libellé « stock partiel » signifie que
-                        cet entrepôt seul ne couvre pas toutes les lignes.
-                      </p>
-                      {whLoading ? (
-                        <p className="flex items-center gap-2 text-xs text-muted-foreground">
-                          <Loader2 className="size-3.5 animate-spin" aria-hidden />
-                          Chargement des entrepôts…
-                        </p>
-                      ) : mergedWarehouseOptions.length === 0 ? (
-                        <p className="text-xs text-amber-900 dark:text-amber-100">
-                          Aucun entrepôt avec du stock détecté pour les lignes de cette commande (vérifiez les liaisons
-                          canal → inventaire).
-                        </p>
-                      ) : (
-                        <label className="block space-y-1.5">
-                          <span className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
-                            Préparer depuis
-                          </span>
-                          <select
-                            className={cn(
-                              'h-9 w-full max-w-md rounded-md border border-input bg-background px-2 text-sm shadow-xs outline-none',
-                              'focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/35',
-                              'disabled:cursor-not-allowed disabled:opacity-60 dark:bg-input/30',
-                            )}
-                            disabled={whSaving}
-                            value={order.warehouseId ?? ''}
-                            onChange={(e) => void handleWarehouseChange(e.target.value)}
-                          >
-                            <option value="">— Choisir —</option>
-                            {mergedWarehouseOptions.map((o) => (
-                              <option key={o.warehouseId} value={o.warehouseId}>
-                                {o.name}
-                                {!o.sufficient ? ' — stock partiel' : ''}
-                              </option>
-                            ))}
-                          </select>
-                          {whSaving ? (
-                            <span className="flex items-center gap-1 text-[11px] text-muted-foreground">
-                              <Loader2 className="size-3 animate-spin" aria-hidden />
-                              Enregistrement…
-                            </span>
-                          ) : null}
-                        </label>
-                      )}
-                    </div>
+                    <p className="min-w-0 flex-1 text-sm font-medium text-foreground">
+                      {assignedWarehouseLabel(order)}
+                    </p>
                   </div>
                 </Section>
               ) : null}
@@ -381,7 +300,9 @@ export function PackPickOrderDetailsDialog({
                 <Section title="Confirmation COD">
                   <dl className="space-y-2">
                     <DetailRow label="Statut COD">{cod.status}</DetailRow>
-                    {cod.deliveryType ? <DetailRow label="Type livraison">{cod.deliveryType}</DetailRow> : null}
+                    <DetailRow label="Mode livraison">
+                      {codDeliveryModeDetailLabel(order, cod.deliveryType, fulfillmentSettings)}
+                    </DetailRow>
                     {cod.internalDeliveryStatus ? (
                       <DetailRow label="Statut livraison">{cod.internalDeliveryStatus}</DetailRow>
                     ) : null}

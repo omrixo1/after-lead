@@ -23,7 +23,6 @@ import { useVirtualizer } from '@tanstack/react-virtual'
 import { useAuth } from '@/auth/auth-context'
 import { useFulfillmentNavigation } from '@/context/fulfillment-navigation-context'
 import { Button } from '@/components/ui/button'
-import { InventoryChannelMappingsPanel } from '@/components/inventory/inventory-channel-mappings'
 import { StoreConnectionCallout } from '@/components/ui/store-connection-callout'
 import {
   DropdownMenu,
@@ -36,7 +35,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { Input } from '@/components/ui/input'
-import { SkeletonTable } from '@/components/ui/Skeleton'
+import { SkeletonTable, SkeletonText } from '@/components/ui/Skeleton'
 import {
   Table,
   TableBody,
@@ -57,13 +56,11 @@ import {
   listInventoryChannelIntegrations,
   getInventoryStockSummary,
   listInventoryLevels,
-  listInventoryMovements,
   listWarehouses,
   syncInventoryFromChannel,
   transferInventoryFromFulfillment,
   upsertReorderRule,
   type InventoryLevelRow,
-  type InventoryMovementRow,
   type InventorySourceStatus,
   type InventoryWarehouseStockRow,
   type WarehouseRow,
@@ -75,6 +72,7 @@ import {
   academySuccessSolid,
   academySuccessText,
 } from '@/lib/academy-ui'
+import { InventoryMovementsDialog } from '@/components/inventory/inventory-movements-dialog'
 import { WarehousesPanel } from '@/components/warehouses/warehouses-panel'
 import {
   getInventoryLevelsSessionCache,
@@ -156,7 +154,6 @@ const INVENTORY_STATUS_LABELS: Record<'all' | 'ok' | 'low' | 'out', string> = {
 }
 
 type InventoryColumnId =
-  | 'sku'
   | 'name'
   | 'internal'
   | 'reserved'
@@ -168,7 +165,6 @@ type InventoryColumnId =
   | 'updated'
 
 const INVENTORY_COLUMN_ORDER: InventoryColumnId[] = [
-  'sku',
   'name',
   'internal',
   'reserved',
@@ -181,7 +177,6 @@ const INVENTORY_COLUMN_ORDER: InventoryColumnId[] = [
 ]
 
 const INVENTORY_COLUMN_META: Record<InventoryColumnId, { label: string }> = {
-  sku: { label: 'SKU' },
   name: { label: 'Désignation' },
   internal: { label: 'Stock ERP' },
   reserved: { label: 'Réservé' },
@@ -260,9 +255,9 @@ export function InventoryPage() {
   const [busy, setBusy] = useState(false)
   const [formError, setFormError] = useState<string | null>(null)
   const [movementRow, setMovementRow] = useState<InventoryLevelRow | null>(null)
-  const [movementRows, setMovementRows] = useState<InventoryMovementRow[]>([])
   const [detailsRow, setDetailsRow] = useState<InventoryLevelRow | null>(null)
-  const [movementLoading, setMovementLoading] = useState(false)
+  const [detailsWhStock, setDetailsWhStock] = useState<InventoryWarehouseStockRow[] | null>(null)
+  const [detailsWhLoading, setDetailsWhLoading] = useState(false)
   const [ruleRow, setRuleRow] = useState<InventoryLevelRow | null>(null)
   const [ruleMin, setRuleMin] = useState('5')
   const [ruleBusy, setRuleBusy] = useState(false)
@@ -413,20 +408,6 @@ export function InventoryPage() {
     [token, viewTab, levelsCacheKey, debouncedSearch, statusFilter, warehouseFilter],
   )
 
-  const openMovementHistory = useCallback(
-    async (row: InventoryLevelRow) => {
-      setMovementRow(row)
-      setMovementLoading(true)
-      try {
-        if (!token) return
-        setMovementRows(await listInventoryMovements(token, row.id, 20))
-      } finally {
-        setMovementLoading(false)
-      }
-    },
-    [token],
-  )
-
   const resolveShopifyChannelIntegrationId = useCallback(async () => {
     if (!token) throw new ApiError(400, 'Session requise.')
     const integrations = await listInventoryChannelIntegrations(token)
@@ -527,6 +508,40 @@ export function InventoryPage() {
       cancelled = true
     }
   }, [modalKind, modalRow?.id, modalRow?.warehouseId, token, warehouseFilter])
+
+  useEffect(() => {
+    if (!detailsRow || !token) {
+      setDetailsWhStock(null)
+      setDetailsWhLoading(false)
+      return
+    }
+    let cancelled = false
+    setDetailsWhLoading(true)
+    setDetailsWhStock(null)
+    void getInventoryItemWarehouseStock(token, detailsRow.id)
+      .then((data) => {
+        if (!cancelled) setDetailsWhStock(data.warehouses)
+      })
+      .catch(() => {
+        if (!cancelled) setDetailsWhStock([])
+      })
+      .finally(() => {
+        if (!cancelled) setDetailsWhLoading(false)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [detailsRow?.id, token])
+
+  const detailsWhStockVisible = useMemo(() => {
+    if (!detailsWhStock?.length) return []
+    return detailsWhStock.filter(
+      (w) =>
+        w.quantityInternal > 0 ||
+        w.quantityReserved > 0 ||
+        (w.quantityDamaged ?? 0) > 0,
+    )
+  }, [detailsWhStock])
 
   const stockAtAdjustWarehouse = useMemo(() => {
     if (!adjustWhStock?.length || !adjustWarehouseId) return null
@@ -1313,13 +1328,6 @@ export function InventoryPage() {
                         />
                       </TableCell>
                       {visibleColumnIds.map((colId) => {
-                        if (colId === 'sku') {
-                          return (
-                            <TableCell key={colId} className="font-mono text-sm font-medium">
-                              {displaySku(row.sku)}
-                            </TableCell>
-                          )
-                        }
                         if (colId === 'name') {
                           return (
                             <TableCell key={colId} className="max-w-[252px] text-sm">
@@ -1428,7 +1436,7 @@ export function InventoryPage() {
                             variant="outline"
                             size="sm"
                             className="h-8 shrink-0 rounded-lg px-2 text-xs"
-                            onClick={() => void openMovementHistory(row)}
+                            onClick={() => setMovementRow(row)}
                           >
                             <History className="size-3.5" aria-hidden />
                             Historique
@@ -1446,7 +1454,7 @@ export function InventoryPage() {
                                   Ajuster stock…
                                 </DropdownMenuItem>
                               ) : null}
-                              <DropdownMenuItem onSelect={() => void openMovementHistory(row)}>
+                              <DropdownMenuItem onSelect={() => setMovementRow(row)}>
                                 <History className="size-4" aria-hidden />
                                 Historique
                               </DropdownMenuItem>
@@ -1504,7 +1512,7 @@ export function InventoryPage() {
             role="dialog"
             aria-modal="true"
             aria-labelledby={`${modalId}-inv-details-title`}
-            className="relative z-10 w-full max-w-md overflow-hidden rounded-lg border border-[#E5E7EB] bg-white shadow-xl dark:border-border dark:bg-card"
+            className="relative z-10 w-full max-w-lg overflow-hidden rounded-lg border border-[#E5E7EB] bg-white shadow-xl dark:border-border dark:bg-card"
           >
             <div className="flex items-start justify-between gap-3 border-b border-[#E5E7EB] px-5 py-4 dark:border-border">
               <div className="min-w-0">
@@ -1569,20 +1577,101 @@ export function InventoryPage() {
                 ) : null}
                 <dt className="text-[#6B7280] dark:text-muted-foreground">Seuil mini</dt>
                 <dd className="text-right font-medium">{detailsRow.minQuantity ?? '—'}</dd>
-                <dt className="text-[#6B7280] dark:text-muted-foreground">Entrepôt</dt>
-                <dd className="max-w-[55%] text-right font-medium leading-snug">
-                  {detailsRow.warehouseId
-                    ? warehouses.find((w) => w.id === detailsRow.warehouseId)?.name ?? detailsRow.warehouseId
-                    : '—'}
+                <dt className="text-[#6B7280] dark:text-muted-foreground">Endommagé</dt>
+                <dd
+                  className={cn(
+                    'text-right font-medium',
+                    (detailsRow.quantityDamaged ?? 0) > 0
+                      ? 'font-semibold text-orange-700 dark:text-orange-300'
+                      : 'text-muted-foreground',
+                  )}
+                >
+                  {detailsRow.quantityDamaged ?? 0}
                 </dd>
                 <dt className="text-[#6B7280] dark:text-muted-foreground">Mis à jour</dt>
                 <dd className="text-right text-xs font-normal text-[#6B7280] dark:text-muted-foreground">
                   {formatUpdated(detailsRow.updatedAt)}
                 </dd>
               </dl>
-              {token ? (
-                <InventoryChannelMappingsPanel token={token} inventoryItemId={detailsRow.id} />
-              ) : null}
+              <div className="space-y-2 border-t border-[#E5E7EB] pt-3 dark:border-border">
+                <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                  Stock par entrepôt
+                </p>
+                {detailsWhLoading ? (
+                  <SkeletonText lines={3} className="py-1" />
+                ) : detailsWhStockVisible.length === 0 ? (
+                  <p className="text-xs text-muted-foreground">
+                    {detailsRow.warehouseId
+                      ? `Aucune quantité enregistrée dans les entrepôts (vue agrégée : ${
+                          warehouses.find((w) => w.id === detailsRow.warehouseId)?.name ?? '—'
+                        }).`
+                      : 'Aucune quantité répartie sur un entrepôt pour cet article.'}
+                  </p>
+                ) : (
+                  <div className="max-h-48 overflow-auto rounded-lg ring-1 ring-[#E5E7EB]/80 dark:ring-border">
+                    <Table className="w-full text-xs">
+                      <TableHeader>
+                        <TableRow className="border-[#E5E7EB] hover:bg-transparent dark:border-border">
+                          <TableHead className="h-8 px-2 text-[#6B7280] dark:text-muted-foreground">
+                            Entrepôt
+                          </TableHead>
+                          <TableHead className="h-8 px-2 text-right text-[#6B7280] dark:text-muted-foreground">
+                            ERP
+                          </TableHead>
+                          <TableHead className="h-8 px-2 text-right text-[#6B7280] dark:text-muted-foreground">
+                            Rés.
+                          </TableHead>
+                          <TableHead className="h-8 px-2 text-right text-[#6B7280] dark:text-muted-foreground">
+                            Endom.
+                          </TableHead>
+                          <TableHead className="h-8 px-2 text-right text-[#6B7280] dark:text-muted-foreground">
+                            Dispo.
+                          </TableHead>
+                        </TableRow>
+                      </TableHeader>
+                      <TableBody>
+                        {detailsWhStockVisible.map((wh) => {
+                          const available =
+                            wh.quantityAvailable ??
+                            Math.max(0, wh.quantityInternal - wh.quantityReserved)
+                          const damaged = wh.quantityDamaged ?? 0
+                          return (
+                            <TableRow key={wh.warehouseId} className="border-[#E5E7EB] dark:border-border">
+                              <TableCell className="max-w-[8rem] truncate px-2 py-1.5 font-medium">
+                                {wh.name}
+                              </TableCell>
+                              <TableCell className="px-2 py-1.5 text-right tabular-nums">
+                                {wh.quantityInternal}
+                              </TableCell>
+                              <TableCell className="px-2 py-1.5 text-right tabular-nums text-muted-foreground">
+                                {wh.quantityReserved}
+                              </TableCell>
+                              <TableCell
+                                className={cn(
+                                  'px-2 py-1.5 text-right tabular-nums',
+                                  damaged > 0
+                                    ? 'font-semibold text-orange-700 dark:text-orange-300'
+                                    : 'text-muted-foreground',
+                                )}
+                              >
+                                {damaged}
+                              </TableCell>
+                              <TableCell
+                                className={cn(
+                                  'px-2 py-1.5 text-right tabular-nums font-semibold',
+                                  available <= 0 ? 'text-red-600' : academySuccessText,
+                                )}
+                              >
+                                {available}
+                              </TableCell>
+                            </TableRow>
+                          )
+                        })}
+                      </TableBody>
+                    </Table>
+                  </div>
+                )}
+              </div>
               <div className="flex flex-wrap justify-end gap-2 border-t border-[#E5E7EB] pt-4 dark:border-border">
                 <Button type="button" variant="outline" size="sm" className="rounded-lg" onClick={() => setDetailsRow(null)}>
                   Fermer
@@ -1595,7 +1684,7 @@ export function InventoryPage() {
                   onClick={() => {
                     const row = detailsRow
                     setDetailsRow(null)
-                    void openMovementHistory(row)
+                    setMovementRow(row)
                   }}
                 >
                   <History className="size-4" aria-hidden />
@@ -1606,33 +1695,11 @@ export function InventoryPage() {
           </div>
         </div>
       ) : null}
-      {movementRow ? (
-        <div className="fixed inset-0 z-50 flex items-end justify-center p-4 sm:items-center" role="presentation">
-          <button type="button" className="absolute inset-0 bg-black/45 backdrop-blur-[1px]" onClick={() => setMovementRow(null)} />
-          <div className="relative z-10 w-full max-w-lg rounded-lg border border-[#E5E7EB] bg-white p-5 shadow-xl dark:border-border dark:bg-card">
-            <h3 className="text-base font-semibold">Historique mouvements — {displaySku(movementRow.sku)}</h3>
-            <div className="mt-3 max-h-[360px] space-y-2 overflow-y-auto text-sm">
-              {movementLoading ? (
-                <div className="py-6 text-center text-muted-foreground">Chargement...</div>
-              ) : movementRows.length === 0 ? (
-                <div className="py-6 text-center text-muted-foreground">Aucun mouvement.</div>
-              ) : (
-                movementRows.map((m) => (
-                  <div key={m.id} className="rounded-lg border border-border px-3 py-2">
-                    <div className="font-medium">{m.type}</div>
-                    <div className="text-xs text-muted-foreground">
-                      {m.quantity} · {m.reason} · {formatUpdated(m.date)}
-                    </div>
-                  </div>
-                ))
-              )}
-            </div>
-            <div className="mt-4 flex justify-end">
-              <Button type="button" variant="outline" onClick={() => setMovementRow(null)}>Fermer</Button>
-            </div>
-          </div>
-        </div>
-      ) : null}
+      <InventoryMovementsDialog
+        row={movementRow}
+        token={token}
+        onClose={() => setMovementRow(null)}
+      />
       {ruleRow ? (
         <div className="fixed inset-0 z-50 flex items-end justify-center p-4 sm:items-center" role="presentation">
           <button type="button" className="absolute inset-0 bg-black/45 backdrop-blur-[1px]" onClick={() => setRuleRow(null)} />

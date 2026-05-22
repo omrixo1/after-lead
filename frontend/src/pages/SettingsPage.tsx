@@ -101,6 +101,7 @@ import {
 } from '@/lib/me-api'
 import { listAdmins } from '@/lib/users-api'
 import { academyCard, academyPrimarySolidButtonClass } from '@/lib/academy-ui'
+import { deliveryCompanyDisplayName, deliveryCompanyOptions } from '@/lib/fulfillment-partner-labels'
 import { emitFulfillmentChanged } from '@/lib/fulfillment-events'
 import { listInventoryChannelIntegrations, type ChannelIntegrationSummary } from '@/lib/inventory-api'
 import { persistUiPreferences } from '@/lib/ui-preferences'
@@ -251,6 +252,20 @@ type FulfillmentModeId =
   | 'ERP_FULL_SERVICE'
 
 const FULFILLMENT_SELECTION_LIMIT = 2
+
+function buildFulfillmentDeactivateBlockMessage(
+  label: string,
+  orders: number,
+  pack: number,
+): string {
+  const packHint =
+    pack > 0 ? ` Dont ${pack} flux pick-pack encore actif(s).` : ''
+  return (
+    `Impossible de désactiver « ${label} » : ${orders} commande(s) en cours utilisent encore ce mode.${packHint} ` +
+    'Finalisez ou annulez ces commandes avant de désactiver la configuration.'
+  )
+}
+
 const fulfillmentModeDisplayLabels: Record<FulfillmentModeId, string> = {
   FULFILLMENT_CENTER: 'Fulfillment',
   LIVRAISON_EXTERNE: 'Externe',
@@ -301,14 +316,6 @@ const fulfillmentCenterOptions = [
   { id: 'fc_tunis', name: 'Shipper' },
   { id: 'dhl_france', name: 'First Delivery' },
   { id: 'aramex_casa', name: 'Aramex' },
-]
-
-const deliveryCompanyOptions = [
-  { id: 'first_delivery', name: 'First Delivery' },
-  { id: 'aramex', name: 'Aramex' },
-  { id: 'nvex', name: 'Nvex' },
-  { id: 'intigo', name: 'Intigo' },
-  { id: 'welcome_tn', name: 'Welcome.tn' },
 ]
 
 const fcConfirmationHandlingOptions = [
@@ -528,6 +535,45 @@ export function SettingsPage(props: SettingsPageProps = {}) {
     async (next: Set<FulfillmentModeId>, headlineModeLabel: string, focusModeId?: FulfillmentModeId) => {
       if (!token) return
       const cid = selectedFulfillmentChannelIntegrationId.trim()
+      const removed = [...selectedFulfillmentModes].filter(
+        (m) => !next.has(m) && m !== 'ERP_FULL_SERVICE',
+      )
+
+      if (cid && removed.length > 0) {
+        for (const mode of removed) {
+          try {
+            const impact = await getFulfillmentChangeImpact(token, {
+              channelIntegrationId: cid,
+              mode: mode as FulfillmentMode,
+            })
+            if (impact.hasImpact) {
+              setFulfillmentSelectionError(
+                buildFulfillmentDeactivateBlockMessage(
+                  fulfillmentModeDisplayLabels[mode],
+                  impact.inProgressOrders,
+                  impact.pendingPackOrders,
+                ),
+              )
+              return
+            }
+          } catch (e) {
+            setFulfillmentSelectionError(
+              e instanceof ApiError ? e.message : 'Vérification des commandes en cours impossible.',
+            )
+            return
+          }
+        }
+        setFulfillmentSelectionError(null)
+        await persistModesFromSet(next)
+        startTransition(() => {
+          setActiveConfigMode((prev) => {
+            if (focusModeId && next.has(focusModeId)) return focusModeId
+            return next.has(prev) ? prev : (Array.from(next)[0] ?? 'FULFILLMENT_CENTER')
+          })
+        })
+        return
+      }
+
       let impact: FulfillmentChangeImpact | null = null
       if (cid) {
         try {
@@ -545,6 +591,7 @@ export function SettingsPage(props: SettingsPageProps = {}) {
         })
         return
       }
+      setFulfillmentSelectionError(null)
       await persistModesFromSet(next)
       startTransition(() => {
         setActiveConfigMode((prev) => {
@@ -553,7 +600,7 @@ export function SettingsPage(props: SettingsPageProps = {}) {
         })
       })
     },
-    [token, selectedFulfillmentChannelIntegrationId, persistModesFromSet],
+    [token, selectedFulfillmentChannelIntegrationId, persistModesFromSet, selectedFulfillmentModes],
   )
 
   const loadInternalDeliveryTeamStatus = useCallback(
@@ -759,6 +806,7 @@ export function SettingsPage(props: SettingsPageProps = {}) {
         setFulfillmentSelectionError('Au moins un modele logistique doit rester actif.')
         return
       }
+      setFulfillmentSelectionError(null)
       next.delete(mode)
       setFulfillmentModesBusy(true)
       try {
@@ -1088,21 +1136,6 @@ export function SettingsPage(props: SettingsPageProps = {}) {
     }
   }
 
-  async function handleRevokeSessionGroup(groupKey: string, ids: string[]) {
-    if (!token || ids.length === 0) return
-    setSessionBusyId(groupKey)
-    try {
-      for (const id of ids) {
-        await revokeSession(token, id)
-      }
-      await loadSessions(true)
-    } catch (e) {
-      setSessionsError(e instanceof ApiError ? e.message : 'Erreur')
-    } finally {
-      setSessionBusyId(null)
-    }
-  }
-
   async function handleRevokeOthers() {
     if (!token) return
     if (
@@ -1402,43 +1435,10 @@ export function SettingsPage(props: SettingsPageProps = {}) {
     { id: 'appearance', label: 'Apparence & langue', icon: <Palette className="size-4" aria-hidden /> },
     { id: 'developer', label: 'Developpeurs', icon: <CodeXml className="size-4" aria-hidden /> },
   ]
-  const sessionGroups = useMemo(() => {
-    const map = new Map<
-      string,
-      {
-        key: string
-        sessions: SessionRow[]
-        uaSummary: string
-        ipLabel: string | null
-        current: boolean
-        latestAt: string
-      }
-    >()
-    for (const session of sessions) {
-      const uaSummary = summarizeUserAgent(session.userAgent)
-      const ipLabel = formatSessionIp(session.ip)
-      const key = `${uaSummary}::${ipLabel ?? 'unknown'}`
-      const existing = map.get(key)
-      if (existing) {
-        existing.sessions.push(session)
-        existing.current ||= session.current
-        if (new Date(session.createdAt).getTime() > new Date(existing.latestAt).getTime()) {
-          existing.latestAt = session.createdAt
-        }
-      } else {
-        map.set(key, {
-          key,
-          sessions: [session],
-          uaSummary,
-          ipLabel,
-          current: session.current,
-          latestAt: session.createdAt,
-        })
-      }
-    }
-    return [...map.values()].sort((a, b) => {
+  const sortedSessions = useMemo(() => {
+    return [...sessions].sort((a, b) => {
       if (a.current !== b.current) return a.current ? -1 : 1
-      return new Date(b.latestAt).getTime() - new Date(a.latestAt).getTime()
+      return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
     })
   }, [sessions])
   return (
@@ -2054,75 +2054,56 @@ export function SettingsPage(props: SettingsPageProps = {}) {
               </div>
             ) : (
               <ul className="mt-3 space-y-2">
-                {sessionGroups.map((group) => {
-                  const revokeIds = group.sessions.filter((s) => !s.current).map((s) => s.id)
-                  const sessionCount = group.sessions.length
-                  const currentSession = group.sessions.find((s) => s.current)
-                  const title = group.sessions.map((s) => s.userAgent).find(Boolean) ?? undefined
+                {sortedSessions.map((session) => {
+                  const uaSummary = summarizeUserAgent(session.userAgent)
+                  const ipLabel = formatSessionIp(session.ip)
+                  const title = session.userAgent ?? undefined
                   return (
-                  <li
-                    key={group.key}
-                    className="rounded-lg border border-[#E5E7EB] bg-[#FAFAFA] px-3 py-2 text-sm dark:border-border dark:bg-muted/30"
-                  >
-                    <div className="flex items-center justify-between gap-3">
-                      <div className="min-w-0 flex-1">
-                        <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
-                          <span className="font-medium tabular-nums text-[#1F2937] dark:text-foreground">
-                            {formatSessionWhenCompact(group.latestAt)}
-                          </span>
-                          {group.current ? (
-                            <Badge className="border-0 bg-[#26A69A]/15 text-[10px] font-semibold text-[#1F2937] dark:bg-primary/15 dark:text-foreground">
-                              Ici
-                            </Badge>
-                          ) : null}
-                          {sessionCount > 1 ? (
-                            <Badge variant="secondary" className="border-0 text-[10px]">
-                              {sessionCount} sessions
-                            </Badge>
-                          ) : null}
-                        </div>
-                        <p
-                          className="mt-0.5 truncate text-xs text-[#6B7280] dark:text-muted-foreground"
-                          title={title}
-                        >
-                          {group.uaSummary}
-                          {group.ipLabel ? (
-                            <span className="text-[#9CA3AF]"> · {group.ipLabel}</span>
-                          ) : null}
-                        </p>
-                        {sessionCount > 1 ? (
-                          <p className="mt-1 text-[11px] text-[#9CA3AF] dark:text-muted-foreground">
-                            Dernières connexions :{' '}
-                            {group.sessions
-                              .slice(0, 3)
-                              .map((s) => formatSessionWhenCompact(s.createdAt))
-                              .join(' · ')}
+                    <li
+                      key={session.id}
+                      className="rounded-lg border border-[#E5E7EB] bg-[#FAFAFA] px-3 py-2 text-sm dark:border-border dark:bg-muted/30"
+                    >
+                      <div className="flex items-center justify-between gap-3">
+                        <div className="min-w-0 flex-1">
+                          <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                            <span className="font-medium tabular-nums text-[#1F2937] dark:text-foreground">
+                              {formatSessionWhenCompact(session.createdAt)}
+                            </span>
+                            {session.current ? (
+                              <Badge className="border-0 bg-[#26A69A]/15 text-[10px] font-semibold text-[#1F2937] dark:bg-primary/15 dark:text-foreground">
+                                Ici
+                              </Badge>
+                            ) : null}
+                          </div>
+                          <p
+                            className="mt-0.5 truncate text-xs text-[#6B7280] dark:text-muted-foreground"
+                            title={title}
+                          >
+                            {uaSummary}
+                            {ipLabel ? (
+                              <span className="text-[#9CA3AF]"> · {ipLabel}</span>
+                            ) : null}
                           </p>
+                        </div>
+                        {!session.current ? (
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            className="shrink-0 gap-1 rounded-lg text-destructive hover:bg-destructive/10"
+                            disabled={sessionBusyId !== null}
+                            onClick={() => void handleRevoke(session.id)}
+                          >
+                            {sessionBusyId === session.id ? (
+                              <Loader2 className="size-3.5 animate-spin" aria-hidden />
+                            ) : (
+                              <Trash2 className="size-3.5" aria-hidden />
+                            )}
+                            Révoquer
+                          </Button>
                         ) : null}
                       </div>
-                      {revokeIds.length > 0 ? (
-                        <Button
-                          type="button"
-                          variant="outline"
-                          size="sm"
-                          className="shrink-0 gap-1 rounded-lg text-destructive hover:bg-destructive/10"
-                          disabled={sessionBusyId !== null}
-                          onClick={() =>
-                            revokeIds.length === 1
-                              ? handleRevoke(revokeIds[0])
-                              : handleRevokeSessionGroup(group.key, revokeIds)
-                          }
-                        >
-                          {sessionBusyId === group.key || sessionBusyId === revokeIds[0] ? (
-                            <Loader2 className="size-3.5 animate-spin" aria-hidden />
-                          ) : (
-                            <Trash2 className="size-3.5" aria-hidden />
-                          )}
-                          {revokeIds.length > 1 || currentSession ? 'Révoquer autres' : 'Révoquer'}
-                        </Button>
-                      ) : null}
-                    </div>
-                  </li>
+                    </li>
                   )
                 })}
               </ul>
@@ -2391,6 +2372,14 @@ export function SettingsPage(props: SettingsPageProps = {}) {
                   const isEditing = isSelected && isConfigActive
                   const isActiveElsewhere = isSelected && !isConfigActive
                   const isConfiguringOff = !isSelected && isConfigActive
+                  const externeCompanyLabel =
+                    mode.id === 'LIVRAISON_EXTERNE' && selectedDeliveryCompanyId
+                      ? deliveryCompanyDisplayName(selectedDeliveryCompanyId)
+                      : null
+                  const cardTitle =
+                    externeCompanyLabel && externeCompanyLabel !== 'Transporteur externe'
+                      ? externeCompanyLabel
+                      : mode.title
                   return (
                     <button
                       key={mode.id}
@@ -2430,9 +2419,16 @@ export function SettingsPage(props: SettingsPageProps = {}) {
                       <div className="flex items-center justify-between gap-2">
                         <div className="flex min-w-0 flex-1 items-center gap-2">
                           {mode.icon}
-                          <p className="truncate text-sm font-semibold text-[#1F2937] dark:text-foreground">
-                            {mode.title}
-                          </p>
+                          <div className="min-w-0">
+                            <p className="truncate text-sm font-semibold text-[#1F2937] dark:text-foreground">
+                              {cardTitle}
+                            </p>
+                            {externeCompanyLabel && cardTitle !== mode.title ? (
+                              <p className="truncate text-[10px] font-medium text-muted-foreground">
+                                {mode.title}
+                              </p>
+                            ) : null}
+                          </div>
                         </div>
                         <span
                           className={cn(

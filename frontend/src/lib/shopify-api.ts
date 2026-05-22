@@ -80,6 +80,11 @@ export type ShopifyOrder = {
   risky_customer?: boolean
   /** Type logistique ERP (`FulfillmentConfig.type`) pour cette commande. */
   fulfillmentConfigType?: 'FULFILLMENT_CENTER' | 'LIVRAISON_INTERNE' | 'LIVRAISON_EXTERNE' | null
+  executionFulfillmentType?: 'FULFILLMENT_CENTER' | 'LIVRAISON_INTERNE' | 'LIVRAISON_EXTERNE' | null
+  /** Modes fulfillment figés à la création (ne pas confondre avec la config boutique actuelle). */
+  fulfillmentActiveModesSnapshot?: string[] | null
+  /** Modes actifs sur la config liée (repli page COD si snapshot absent). */
+  fulfillmentActiveModes?: string[]
   warehouseId?: string | null
   warehouseName?: string | null
   warehouseUnresolvedSplit?: boolean
@@ -158,6 +163,9 @@ export type CodOrderConfirmation = {
   statusHistory?: { at: string; byName: string; status: string }[]
   /** Type de config ERP liée à la commande (aligné sur `UniversalOrder.fulfillmentConfig`). */
   fulfillmentConfigType?: 'FULFILLMENT_CENTER' | 'LIVRAISON_INTERNE' | 'LIVRAISON_EXTERNE' | null
+  executionFulfillmentType?: 'FULFILLMENT_CENTER' | 'LIVRAISON_INTERNE' | 'LIVRAISON_EXTERNE' | null
+  /** Modes fulfillment figés à la création (ne pas confondre avec la config boutique actuelle). */
+  fulfillmentActiveModesSnapshot?: string[]
   /** Motif si statut « annulée ». Absent si API ancienne. */
   disqualifiedReasonSlug?: string | null
   /** Commande manuelle créée déjà confirmée : masquée de la table Confirmation COD. */
@@ -405,6 +413,30 @@ export function codFulfillmentErrorCodeFromBody(body: unknown): string | null {
   return null
 }
 
+export type CodPreparationWarehouseOption = {
+  warehouseId: string
+  name: string
+  sufficient: boolean
+  fallback?: boolean
+}
+
+/** Entrepôts éligibles pour préparation (livraison interne) avant confirmation. */
+export function listCodPreparationWarehouses(
+  token: string,
+  shopDomain: string,
+  orderId: number,
+  tenantId?: string | null,
+) {
+  const q = new URLSearchParams()
+  q.set('shopDomain', shopDomain)
+  q.set('orderId', String(orderId))
+  if (tenantId?.trim()) q.set('tenantId', tenantId.trim())
+  return apiFetch<{ options: CodPreparationWarehouseOption[] }>(
+    `/orders/cod-confirmations/preparation-warehouses?${q.toString()}`,
+    { token, headers: shopifyHeaders(shopDomain) },
+  )
+}
+
 /** Précontrôle stock (même logique que la confirmation) sans enregistrer — à l’ouverture de la modale COD. */
 export function previewCodConfirmationStock(
   token: string,
@@ -455,6 +487,8 @@ export function upsertCodConfirmation(
     deliveryUiOption?: 'internal' | 'externe' | 'fulfillment'
     /** Contournement liste noire (confirmation uniquement). */
     force?: boolean
+    /** Livraison interne : entrepôt de préparation. */
+    warehouseId?: string | null
   },
 ) {
   return apiFetch<CodOrderConfirmation>('/orders/cod-confirmations', {

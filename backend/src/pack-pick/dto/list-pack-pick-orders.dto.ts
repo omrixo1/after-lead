@@ -19,6 +19,11 @@ export class ListPackPickOrdersDto {
   @IsString()
   shopDomain?: string
 
+  /** Entrepôt de préparation (`PackPickOrder.warehouseId`). */
+  @IsOptional()
+  @IsString()
+  warehouseId?: string
+
   @IsOptional()
   @IsString()
   tenantId?: string

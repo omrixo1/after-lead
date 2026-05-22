@@ -1,0 +1,21 @@
+# Production: host ports 5002 (API) and 3003 (UI) to avoid conflicts with other services on the server.
+# Container internal ports stay 5001 (Nest) and 80 (nginx static frontend).
+
+services:
+  after-lead-backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    env_file:
+      - ./backend/.env
+    ports:
+      - "127.0.0.1:5002:5001"
+
+  after-lead-frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:3003:80"

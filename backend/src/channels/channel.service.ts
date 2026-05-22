@@ -13,6 +13,7 @@ import { AppSettingsService } from '../app-settings/app-settings.service'
 import { CrmService } from '../crm/crm.service'
 import { InventoryService } from '../inventory/inventory.service'
 import { PrismaService } from '../prisma/prisma.service'
+import { buildFulfillmentModesSnapshot } from '../shopify/resolve-execution-fulfillment-type'
 import { OrderLifecycleService } from '../shopify/order-lifecycle.service'
 
 import { ManualAdapter } from './adapters/manual.adapter'
@@ -88,7 +89,7 @@ export class ChannelService {
   private backendPublicUrl(): string {
     const raw =
       this.config.get<string>('BACKEND_PUBLIC_URL')?.trim() ||
-      `http://localhost:${this.config.get<string>('PORT')?.trim() || '5001'}`
+      `http://localhost:${this.config.get<string>('PORT')?.trim() || '5002'}`
     return raw.replace(/\/$/, '')
   }
 
@@ -300,8 +301,29 @@ export class ChannelService {
         ],
       },
       orderBy: [{ channelIntegrationId: 'desc' }, { isDefault: 'desc' }],
-      select: { id: true },
+      select: { id: true, fulfillmentActiveModes: true, type: true },
     })
+
+    const appSettingsRow = await this.prisma.appSettings.findUnique({
+      where: { tenantId: integration.tenantId },
+      select: { fulfillmentActiveModes: true },
+    })
+    const appModesRaw = appSettingsRow?.fulfillmentActiveModes
+    const appModesFromJson = Array.isArray(appModesRaw)
+      ? (appModesRaw as string[]).map((m) => String(m))
+      : []
+    const fulfillmentSettings = await this.appSettings.getFulfillmentSettings(
+      integration.tenantId,
+      integration.id,
+    )
+    const tenantActiveModes =
+      appModesFromJson.length > 0
+        ? appModesFromJson
+        : fulfillmentSettings.fulfillmentActiveModes
+    const fulfillmentModesSnapshot = buildFulfillmentModesSnapshot(
+      tenantActiveModes,
+      fulfillmentConfig?.type ?? null,
+    )
 
     const row = await this.prisma.universalOrder.upsert({
       where: {
@@ -334,6 +356,7 @@ export class ChannelService {
         paymentMethod: marketingAndPayment.paymentMethod,
         isCod: marketingAndPayment.isCod,
         fulfillmentConfigId: fulfillmentConfig?.id ?? null,
+        fulfillmentActiveModesSnapshot: fulfillmentModesSnapshot,
         rawPayload: normalized.rawPayload as Prisma.InputJsonValue,
       },
       update: {

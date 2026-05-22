@@ -6,7 +6,7 @@ import tailwindcss from '@tailwindcss/vite'
 // https://vite.dev/config/
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), '')
-  const apiProxyTarget = (env.VITE_DEV_API_PROXY || 'http://127.0.0.1:5001').replace(
+  const apiProxyTarget = (env.VITE_DEV_API_PROXY || 'http://127.0.0.1:5002').replace(
     /\/$/,
     '',
   )
@@ -25,7 +25,7 @@ export default defineConfig(({ mode }) => {
     include: ['react', 'react-dom', 'react/jsx-runtime', 'react-dom/client'],
   },
   server: {
-    port: 3000,
+    port: 3003,
     proxy: {
       '/api': {
         target: apiProxyTarget,

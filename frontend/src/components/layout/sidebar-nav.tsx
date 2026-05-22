@@ -284,9 +284,10 @@ export function SidebarNav({ collapsed, onNavigate, searchInputRef }: SidebarNav
           <button
             type="button"
             className={cn(
-              'flex size-9 shrink-0 items-center justify-center rounded-lg bg-[#121212] text-white shadow-sm ring-1 ring-black/10 transition-colors',
-              'hover:bg-[#252525] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#121212]/35 focus-visible:ring-offset-2 focus-visible:ring-offset-white',
-              'dark:bg-[#121212] dark:ring-white/15 dark:hover:bg-[#2a2a2a] dark:focus-visible:ring-offset-card',
+              sidebarNavRailClass(false),
+              'size-9 shrink-0 border border-[#E8EAED] bg-[#FAFAFA] shadow-sm',
+              'hover:border-[#10B981]/30 hover:text-[#047857] dark:border-border dark:bg-muted/30',
+              'dark:hover:border-primary/35 dark:hover:text-primary',
             )}
             aria-label="Retour au menu principal"
             onClick={() => {
@@ -294,7 +295,7 @@ export function SidebarNav({ collapsed, onNavigate, searchInputRef }: SidebarNav
               onNavigate?.()
             }}
           >
-            <ChevronLeft className="size-4 stroke-[1.75]" aria-hidden />
+            <ChevronLeft className={cn('size-4 stroke-[1.75]', academyNavIconClass)} aria-hidden />
           </button>
           <div className="flex min-w-0 flex-1 items-center gap-2">
             <Gear

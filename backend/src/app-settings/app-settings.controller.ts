@@ -76,9 +76,16 @@ export class AppSettingsController {
     @Req() req: { user: JwtPayloadUser },
     @Query('tenantId') tenantId: string | undefined,
     @Query('channelIntegrationId') channelIntegrationId?: string,
+    @Query('mode') mode?: string,
   ) {
     const t = resolveRequestTenantId(req.user, tenantId)
-    return this.appSettings.getFulfillmentChangeImpact(t, channelIntegrationId)
+    const modeFilter =
+      mode === 'FULFILLMENT_CENTER' ||
+      mode === 'LIVRAISON_EXTERNE' ||
+      mode === 'LIVRAISON_INTERNE'
+        ? mode
+        : undefined
+    return this.appSettings.getFulfillmentChangeImpact(t, channelIntegrationId, modeFilter)
   }
 
   @Get('fulfillment')
@@ -101,6 +108,17 @@ export class AppSettingsController {
   ) {
     const t = resolveRequestTenantId(req.user, tenantId)
     return this.appSettings.updateFulfillmentSettings(t, dto, channelIntegrationId)
+  }
+
+  @Delete('fulfillment')
+  @UseGuards(SuperAdminGuard)
+  deleteFulfillmentSettings(
+    @Req() req: { user: JwtPayloadUser },
+    @Query('tenantId') tenantId: string | undefined,
+    @Query('channelIntegrationId') channelIntegrationId?: string,
+  ) {
+    const t = resolveRequestTenantId(req.user, tenantId)
+    return this.appSettings.deleteFulfillmentSettings(t, channelIntegrationId)
   }
 
   @Get('fulfillment/all')

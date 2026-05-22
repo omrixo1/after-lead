@@ -25,14 +25,21 @@ import { ReturnsService } from './returns.service'
 export class ReturnsController {
   constructor(private readonly returns: ReturnsService) {}
 
+  @Get('has-active')
+  hasActive(@Req() req: { user: JwtPayloadUser }, @Query('tenantId') tenantIdHint?: string) {
+    const tenantId = resolveRequestTenantId(req.user, tenantIdHint)
+    return this.returns.hasActiveReturns(tenantId).then((hasActive) => ({ hasActive }))
+  }
+
   @Get('summary')
   summary(
     @Req() req: { user: JwtPayloadUser },
     @Query('shopDomain') shopDomain?: string,
+    @Query('warehouseId') warehouseId?: string,
     @Query('tenantId') tenantIdHint?: string,
   ) {
     const tenantId = resolveRequestTenantId(req.user, tenantIdHint)
-    return this.returns.getSummary(tenantId, shopDomain)
+    return this.returns.getSummary(tenantId, shopDomain, warehouseId)
   }
 
   @Get('orders')

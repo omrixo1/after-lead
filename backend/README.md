@@ -1,6 +1,6 @@
 # ERP — API NestJS
 
-API sur le port **5001** avec **PostgreSQL (Supabase)** via Prisma.
+API Nest — dev **5002**, UI dev **3003** ; prod Docker mappe hôte **5002→5001** (API) et **3003→80** (UI). PostgreSQL (Supabase) via Prisma.
 
 ## Sécurité
 

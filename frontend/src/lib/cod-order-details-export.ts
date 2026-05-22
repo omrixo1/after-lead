@@ -1,3 +1,4 @@
+import { formatOrderPreparationWarehouse } from '@/lib/order-preparation-warehouse-label'
 import type { FulfillmentAppSettings } from '@/lib/app-settings-api'
 import { codDeliveryTypeUiLabel } from '@/lib/cod-delivery-ui-labels'
 import {
@@ -135,6 +136,7 @@ function buildPrintableHtml(
     `<tr><td style="padding:4px 8px 4px 0;color:#666;vertical-align:top;">${escapeHtml(k)}</td><td style="padding:4px 0;">${escapeHtml(v)}</td></tr>`
   blocks.push(row('Paiement', shopifyFinancialLabel(order.financial_status)))
   blocks.push(row('Préparation', shopifyFulfillmentLabel(order.fulfillment_status)))
+  blocks.push(row('Entrepôt', formatOrderPreparationWarehouse(order)))
   blocks.push(row('Total', formatOrderTotal(order)))
   blocks.push(row('E-mail', email))
   blocks.push('</table>')
@@ -185,6 +187,11 @@ function buildPrintableHtml(
     if (conf.deliveryType != null) {
       blocks.push(
         `<p><strong>Livraison</strong> ${escapeHtml(codDeliveryTypeUiLabel(conf.deliveryType, fulfillmentSettings, order.fulfillmentConfigType ?? conf.fulfillmentConfigType))}</p>`,
+      )
+    }
+    if (order.warehouseId?.trim() || order.warehouseName?.trim()) {
+      blocks.push(
+        `<p><strong>Entrepôt de préparation</strong> ${escapeHtml(formatOrderPreparationWarehouse(order))}</p>`,
       )
     }
     if (conf.scheduledCallAt) {
@@ -274,6 +281,7 @@ export async function downloadOrderDetailsPdf(
   addHeading('COMMANDE SHOPIFY')
   addParagraph(`Paiement : ${shopifyFinancialLabel(order.financial_status)}`)
   addParagraph(`Préparation : ${shopifyFulfillmentLabel(order.fulfillment_status)}`)
+  addParagraph(`Entrepôt : ${formatOrderPreparationWarehouse(order)}`)
   addParagraph(`Total : ${formatOrderTotal(order)}`)
   const email = order.email?.trim() || order.customer?.email?.trim() || '—'
   addParagraph(`E-mail : ${email}`)
@@ -330,6 +338,9 @@ export async function downloadOrderDetailsPdf(
     }
     if (conf.deliveryType != null) {
       addParagraph(`Livraison : ${codDeliveryTypeUiLabel(conf.deliveryType, fulfillmentSettings, order.fulfillmentConfigType ?? conf.fulfillmentConfigType)}`)
+    }
+    if (order.warehouseId?.trim() || order.warehouseName?.trim()) {
+      addParagraph(`Entrepôt de préparation : ${formatOrderPreparationWarehouse(order)}`)
     }
     if (conf.scheduledCallAt) addParagraph(`Rappel prévu : ${dtf.format(new Date(conf.scheduledCallAt))}`)
     if (conf.customerName?.trim()) addParagraph(`Nom (fiche) : ${conf.customerName.trim()}`)

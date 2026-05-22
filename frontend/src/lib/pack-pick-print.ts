@@ -1,4 +1,5 @@
 import type { FulfillmentAppSettings } from '@/lib/app-settings-api'
+import { deliveryCompanyDisplayName } from '@/lib/fulfillment-partner-labels'
 import { codDeliveryTypeUiLabel } from '@/lib/cod-delivery-ui-labels'
 import type { PackPickOrder } from '@/lib/pack-pick-api'
 
@@ -102,7 +103,7 @@ function deliveryCompanyLabel(
     if (row.assignedDriverName?.trim()) return `Livreur — ${row.assignedDriverName.trim()}`
     return settings?.deliveryCompanyPartner?.trim() || 'Livraison interne'
   }
-  return settings?.deliveryCompanyPartner?.trim() || 'Transporteur externe'
+  return deliveryCompanyDisplayName(settings?.deliveryCompanyPartner)
 }
 
 function availabilityLabel(

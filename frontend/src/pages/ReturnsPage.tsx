@@ -8,6 +8,8 @@ import {
   PackageCheck,
   RefreshCw,
   Search,
+  Truck,
+  Warehouse,
 } from 'lucide-react'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Link, useOutletContext } from 'react-router-dom'
@@ -29,6 +31,7 @@ import { StoreConnectionCallout } from '@/components/ui/store-connection-callout
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { useFulfillmentNavigation } from '@/context/fulfillment-navigation-context'
 import { getActiveShopifyShopDomain, setActiveShopifyShopDomain } from '@/lib/active-shopify-shop'
+import { listWarehouses, type WarehouseRow } from '@/lib/inventory-api'
 import {
   academyPrimarySolidButtonClass,
   academySuccessInternalTriggerDelivered,
@@ -58,6 +61,12 @@ import {
 } from '@/lib/returns-session-cache'
 import { listShopifyStores, type ShopifyStore } from '@/lib/shopify-api'
 import { getShopifyStoresSessionCache, setShopifyStoresSessionCache } from '@/lib/shopify-stores-session-cache'
+import {
+  getStoredPreparationWarehouseId,
+  resolvePreparationWarehouseId,
+  setStoredPreparationWarehouseId,
+} from '@/lib/warehouse-filter-prefs'
+import { warehouseFilterTriggerLabel } from '@/lib/warehouse-filter-label'
 import { cn } from '@/lib/utils'
 
 const dtf = new Intl.DateTimeFormat('fr-FR', { dateStyle: 'short', timeStyle: 'short' })
@@ -112,6 +121,8 @@ const returnsViewTabClass = (active: boolean) =>
       : 'text-muted-foreground hover:text-foreground',
   )
 
+const EMPTY_WAREHOUSES: readonly WarehouseRow[] = []
+
 export function ReturnsPage() {
   const { token } = useAuth()
   const { setPageHeaderEnd } = useOutletContext<AppLayoutOutletContext>()
@@ -126,6 +137,9 @@ export function ReturnsPage() {
 
   const [stores, setStores] = useState<ShopifyStore[]>([])
   const [shopDomain, setShopDomain] = useState<string | null>(null)
+  const [warehouseFilterId, setWarehouseFilterId] = useState(
+    () => getStoredPreparationWarehouseId() ?? '',
+  )
   const [loadingStores, setLoadingStores] = useState(true)
   const [search, setSearch] = useState('')
   const [searchDebounced, setSearchDebounced] = useState('')
@@ -254,49 +268,81 @@ export function ReturnsPage() {
     setSelectedIds(new Set())
     receiptActionLockRef.current.clear()
     setLockedReceiptIds(new Set())
-  }, [receiptTab, page, searchDebounced, shopDomain])
+  }, [receiptTab, page, searchDebounced, shopDomain, warehouseFilterId])
+
+  const warehousesQuery = useQuery({
+    queryKey: ['returns', 'warehouses'],
+    queryFn: () => listWarehouses(token!),
+    enabled: returnsEnabled && !!token,
+    staleTime: 5 * 60_000,
+  })
+  const warehouses = useMemo(
+    () => warehousesQuery.data ?? EMPTY_WAREHOUSES,
+    [warehousesQuery.data],
+  )
+
+  const selectedWarehouseId = useMemo(
+    () => resolvePreparationWarehouseId(warehouses, warehouseFilterId),
+    [warehouseFilterId, warehouses],
+  )
+
+  useEffect(() => {
+    if (warehouses.length === 0) return
+    const resolved = resolvePreparationWarehouseId(warehouses, warehouseFilterId)
+    if (resolved !== warehouseFilterId) {
+      setWarehouseFilterId(resolved)
+    }
+  }, [warehouses, warehouseFilterId])
+
+  const warehouseFilterKey = selectedWarehouseId
 
   const summaryQ = useQuery({
-    queryKey: ['returns', 'summary', shopDomain],
+    queryKey: ['returns', 'summary', shopDomain, warehouseFilterKey],
     queryFn: async () => {
-      const data = await getReturnsSummary(token!, shopDomain ?? undefined)
-      setReturnsSummaryCache(shopDomain, data)
+      const data = await getReturnsSummary(
+        token!,
+        shopDomain ?? undefined,
+        warehouseFilterKey || undefined,
+      )
+      setReturnsSummaryCache(shopDomain, data, warehouseFilterKey)
       return data
     },
-    enabled: Boolean(token) && returnsEnabled && Boolean(shopDomain),
+    enabled: Boolean(token) && returnsEnabled && Boolean(shopDomain) && !!warehouseFilterKey,
     staleTime: 60_000,
     gcTime: 10 * 60_000,
     refetchOnWindowFocus: false,
-    placeholderData: () => getReturnsSummaryCache(shopDomain) ?? undefined,
+    placeholderData: () => getReturnsSummaryCache(shopDomain, warehouseFilterKey) ?? undefined,
   })
 
   const ordersQ = useQuery({
-    queryKey: ['returns', 'orders', shopDomain, receiptTab, searchDebounced, page],
+    queryKey: ['returns', 'orders', shopDomain, receiptTab, searchDebounced, page, warehouseFilterKey],
     queryFn: async () => {
       const data = await listReturnsOrders(token!, {
         shopDomain: shopDomain ?? undefined,
+        warehouseId: warehouseFilterKey || undefined,
         search: searchDebounced || undefined,
         received: receiptTab,
         page,
         limit: 40,
       })
-      setReturnsOrdersCache(shopDomain, receiptTab, searchDebounced, page, data)
+      setReturnsOrdersCache(shopDomain, receiptTab, searchDebounced, page, data, warehouseFilterKey)
       return data
     },
-    enabled: Boolean(token) && returnsEnabled && Boolean(shopDomain),
+    enabled: Boolean(token) && returnsEnabled && Boolean(shopDomain) && !!warehouseFilterKey,
     staleTime: 45_000,
     gcTime: 10 * 60_000,
     refetchOnWindowFocus: false,
     placeholderData: () =>
-      getReturnsOrdersCache(shopDomain, receiptTab, searchDebounced, page) ?? undefined,
+      getReturnsOrdersCache(shopDomain, receiptTab, searchDebounced, page, warehouseFilterKey) ??
+      undefined,
   })
 
   const syncReturnsQueries = useCallback(() => {
-    void queryClient.refetchQueries({ queryKey: ['returns', 'summary', shopDomain] })
+    void queryClient.refetchQueries({ queryKey: ['returns', 'summary', shopDomain, warehouseFilterKey] })
     void queryClient.refetchQueries({
-      queryKey: ['returns', 'orders', shopDomain, receiptTab, searchDebounced, page],
+      queryKey: ['returns', 'orders', shopDomain, receiptTab, searchDebounced, page, warehouseFilterKey],
     })
-  }, [queryClient, shopDomain, receiptTab, searchDebounced, page])
+  }, [queryClient, shopDomain, receiptTab, searchDebounced, page, warehouseFilterKey])
 
   const confirmM = useMutation({
     mutationFn: ({ orderId, condition }: { orderId: string; condition: ReturnReceiptCondition }) =>
@@ -309,6 +355,7 @@ export function ReturnsPage() {
           searchDebounced,
           page,
           [orderId],
+          warehouseFilterKey,
         )
       }
     },
@@ -388,6 +435,52 @@ export function ReturnsPage() {
           <DropdownMenuTrigger asChild>
             <button
               type="button"
+              id="returns-warehouse-filter"
+              disabled={warehousesQuery.isLoading || warehouses.length === 0}
+              className={deliveryToolbarShopTriggerClass(
+                warehousesQuery.isLoading || warehouses.length === 0,
+              )}
+              aria-label="Filtrer par entrepôt"
+            >
+              <span className="flex min-w-0 items-center gap-1.5 truncate">
+                <Warehouse className="size-3.5 shrink-0 opacity-80" aria-hidden />
+                {warehouseFilterTriggerLabel(selectedWarehouseId, warehouses)}
+              </span>
+              <ChevronDown className="size-3.5 shrink-0 opacity-70" aria-hidden />
+            </button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent
+            align="end"
+            className={cn(
+              'min-w-[var(--radix-dropdown-menu-trigger-width)] max-w-[300px]',
+              DELIVERY_TOOLBAR_MENU_CONTENT_CLASS,
+            )}
+          >
+            <DropdownMenuRadioGroup
+              value={selectedWarehouseId}
+              onValueChange={(v) => {
+                setWarehouseFilterId(v)
+                setStoredPreparationWarehouseId(v)
+                setPage(0)
+                setSelectedIds(new Set())
+              }}
+            >
+              {warehouses.map((w) => (
+                <DropdownMenuRadioItem
+                  key={w.id}
+                  value={w.id}
+                  className="mb-1 rounded-lg border border-transparent px-2 py-2 transition-colors last:mb-0 hover:border-[#1F2937]/15 hover:bg-[#1F2937]/10 data-[state=checked]:border-[#1F2937]/20 data-[state=checked]:bg-[#1F2937]/10"
+                >
+                  {w.name.trim() || w.id}
+                </DropdownMenuRadioItem>
+              ))}
+            </DropdownMenuRadioGroup>
+          </DropdownMenuContent>
+        </DropdownMenu>
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <button
+              type="button"
               id="returns-shop-domain"
               disabled={loadingStores || stores.length === 0}
               className={deliveryToolbarShopTriggerClass(loadingStores || stores.length === 0)}
@@ -443,9 +536,12 @@ export function ReturnsPage() {
     loadingStores,
     stores,
     shopDomain,
-    setPageHeaderEnd,
     loadingOrders,
     refetchReturns,
+    warehouseFilterId,
+    selectedWarehouseId,
+    warehousesQuery.data,
+    warehousesQuery.isLoading,
   ])
 
   function switchTab(tab: ReceiptTab) {
@@ -502,7 +598,14 @@ export function ReturnsPage() {
       return next
     })
     if (receiptTab === 'pending') {
-      optimisticRemovePendingReturns(queryClient, shopDomain, searchDebounced, page, ids)
+      optimisticRemovePendingReturns(
+        queryClient,
+        shopDomain,
+        searchDebounced,
+        page,
+        ids,
+        warehouseFilterKey,
+      )
     }
     try {
       const { results } = await confirmReturnReceivedBulk(token, ids, condition)
@@ -637,55 +740,77 @@ export function ReturnsPage() {
           </div>
 
           {receiptTab === 'pending' ? (
-            <Card className="rounded-lg border border-dashed border-[#E5E7EB] bg-[#FAFAFA]/60 shadow-none dark:border-border dark:bg-muted/15">
-              <CardHeader className="pb-2">
-                <p className="text-sm font-semibold text-foreground">Marquer une commande comme retournée</p>
-                <p className="text-xs text-muted-foreground">
-                  Si le retour n&apos;est pas passé par le livreur ou Shopify (CONFIRMED / SHIPPED uniquement).
-                </p>
-              </CardHeader>
-              <CardContent className="space-y-3 pt-0">
-                <div className="relative max-w-md">
-                  <Search
-                    className="pointer-events-none absolute left-2.5 top-1/2 size-[15px] -translate-y-1/2 text-muted-foreground"
-                    aria-hidden
-                  />
-                  <Input
-                    type="search"
-                    value={markReturnSearch}
-                    onChange={(e) => setMarkReturnSearch(e.target.value)}
-                    placeholder="Nº commande, client ou téléphone…"
-                    className="h-9 pl-9"
-                    autoComplete="off"
-                  />
+            <Card
+              size="sm"
+              className="gap-2 rounded-lg border border-dashed border-[#E5E7EB] bg-[#FAFAFA]/60 shadow-none dark:border-border dark:bg-muted/15"
+            >
+              <CardContent className="space-y-2 py-2">
+                <div className="flex flex-wrap items-center gap-2 sm:gap-3">
+                  <p
+                    className="shrink-0 text-xs font-semibold text-foreground"
+                    title="Retour manuel : livraison interne, colis chez transporteur (SHIPPED), ou autre commande CONFIRMED / SHIPPED."
+                  >
+                    Marquer retournée
+                    <span className="ml-1.5 hidden font-normal text-muted-foreground md:inline">
+                      · livreur, transporteur, CONFIRMED / SHIPPED
+                    </span>
+                  </p>
+                  <div className="relative min-w-[min(100%,12rem)] flex-1 sm:max-w-sm">
+                    <Search
+                      className="pointer-events-none absolute left-2.5 top-1/2 size-[14px] -translate-y-1/2 text-muted-foreground"
+                      aria-hidden
+                    />
+                    <Input
+                      type="search"
+                      value={markReturnSearch}
+                      onChange={(e) => setMarkReturnSearch(e.target.value)}
+                      placeholder="Nº commande, client, téléphone…"
+                      className="h-8 pl-8 text-sm"
+                      autoComplete="off"
+                      aria-describedby="mark-return-hint"
+                    />
+                  </div>
+                  {markReturnLoading ? (
+                    <Loader2
+                      className="size-3.5 shrink-0 animate-spin text-muted-foreground"
+                      aria-label="Recherche en cours"
+                    />
+                  ) : markReturnDebounced.length >= 2 && markReturnCandidates.length === 0 ? (
+                    <span id="mark-return-hint" className="text-[11px] text-muted-foreground">
+                      Aucune commande éligible
+                    </span>
+                  ) : null}
                 </div>
-                {markReturnLoading ? (
-                  <p className="text-xs text-muted-foreground">Recherche…</p>
-                ) : markReturnDebounced.length >= 2 && markReturnCandidates.length === 0 ? (
-                  <p className="text-xs text-muted-foreground">Aucune commande éligible.</p>
-                ) : (
-                  <ul className="flex flex-wrap gap-2">
+                {markReturnCandidates.length > 0 ? (
+                  <ul className="flex flex-wrap gap-1.5">
                     {markReturnCandidates.map((c) => (
                       <li key={c.id}>
                         <Button
                           type="button"
                           size="sm"
                           variant="outline"
-                          className="h-8 font-mono text-xs"
+                          className="h-7 gap-1 font-mono text-[11px]"
                           onClick={() => {
                             setMarkReturnModal(c)
                             setMarkReturnReason('')
                           }}
                         >
+                          {c.isExternalCarrier ? (
+                            <Truck className="size-3 shrink-0 opacity-70" aria-hidden />
+                          ) : null}
                           {c.sourceOrderNumber ?? c.sourceOrderId}
-                          <span className="ml-1.5 font-sans text-muted-foreground">
-                            {c.status}
+                          <span className="font-sans text-muted-foreground">
+                            {c.isExternalCarrier
+                              ? c.carrierName
+                                ? `· ${c.carrierName}`
+                                : '· transporteur'
+                              : `· ${c.status}`}
                           </span>
                         </Button>
                       </li>
                     ))}
                   </ul>
-                )}
+                ) : null}
               </CardContent>
             </Card>
           ) : null}
@@ -823,7 +948,7 @@ export function ReturnsPage() {
                           <TableHead>Client</TableHead>
                           <TableHead>Téléphone</TableHead>
                           <TableHead>Motif</TableHead>
-                          <TableHead>Livreur</TableHead>
+                          <TableHead>Livreur / transporteur</TableHead>
                           <TableHead>Enregistré par</TableHead>
                           <TableHead className="text-right">Total</TableHead>
                           <TableHead>Date retour</TableHead>
@@ -1016,6 +1141,16 @@ export function ReturnsPage() {
               <h2 className="text-base font-semibold">Motif du retour</h2>
               <p className="mt-1 font-mono text-xs text-muted-foreground">
                 {markReturnModal.sourceOrderNumber ?? markReturnModal.sourceOrderId}
+                {markReturnModal.isExternalCarrier ? (
+                  <span className="mt-0.5 block font-sans text-[11px] text-muted-foreground">
+                    {markReturnModal.carrierName
+                      ? `Société de livraison : ${markReturnModal.carrierName}`
+                      : 'Livraison externe (transporteur)'}
+                    {markReturnModal.packPickStatus
+                      ? ` · ${markReturnModal.packPickStatus}`
+                      : null}
+                  </span>
+                ) : null}
               </p>
             </div>
             <div className="space-y-3 px-5 py-4">

@@ -10,7 +10,7 @@ export const COD_FULFILLMENT_ERROR_CODES = {
 export type CodFulfillmentErrorCode =
   (typeof COD_FULFILLMENT_ERROR_CODES)[keyof typeof COD_FULFILLMENT_ERROR_CODES]
 
-function badCod(code: CodFulfillmentErrorCode, message: string): BadRequestException {
+export function badCod(code: CodFulfillmentErrorCode, message: string): BadRequestException {
   return new BadRequestException({ code, message })
 }
 
@@ -132,7 +132,8 @@ export function inferPreviewCodDeliveryWhenUnset(args: {
 }):
   | { kind: 'ok'; codDeliveryType: CodDeliveryTypeLite; deliveryUiOption: CodDeliveryUiOption | null }
   | { kind: 'NEED_DELIVERY_UI_OPTION' }
-  | { kind: 'FULFILLMENT_CENTER_ONLY' } {
+  | { kind: 'FULFILLMENT_CENTER_ONLY' }
+  | { kind: 'DEFERRED_TO_PACK_PICK' } {
   const hasInt = args.modes.includes('LIVRAISON_INTERNE')
   const hasExt = args.modes.includes('LIVRAISON_EXTERNE')
   const hasFc = args.modes.includes('FULFILLMENT_CENTER')
@@ -154,11 +155,18 @@ export function inferPreviewCodDeliveryWhenUnset(args: {
   }
 
   if (hasInt && hasExt && !hasFc) {
-    return { kind: 'ok', codDeliveryType: 'internal', deliveryUiOption: 'internal' }
+    return { kind: 'DEFERRED_TO_PACK_PICK' }
   }
 
   if (hasInt && hasFc && !hasExt) {
-    return { kind: 'ok', codDeliveryType: 'internal', deliveryUiOption: 'internal' }
+    const ui = args.deliveryUiOption
+    if (ui === 'internal') {
+      return { kind: 'ok', codDeliveryType: 'internal', deliveryUiOption: 'internal' }
+    }
+    if (ui === 'fulfillment') {
+      return { kind: 'ok', codDeliveryType: 'shipper', deliveryUiOption: 'fulfillment' }
+    }
+    return { kind: 'NEED_DELIVERY_UI_OPTION' }
   }
 
   if (hasExt && hasFc && !hasInt) {
@@ -171,11 +179,8 @@ export function inferPreviewCodDeliveryWhenUnset(args: {
 
   if (hasInt && hasExt && hasFc) {
     const ui = args.deliveryUiOption
-    if (ui === 'internal') {
-      return { kind: 'ok', codDeliveryType: 'internal', deliveryUiOption: 'internal' }
-    }
-    if (ui === 'externe' || ui === 'fulfillment') {
-      return { kind: 'ok', codDeliveryType: 'shipper', deliveryUiOption: ui }
+    if (ui === 'fulfillment') {
+      return { kind: 'ok', codDeliveryType: 'shipper', deliveryUiOption: 'fulfillment' }
     }
     return { kind: 'NEED_DELIVERY_UI_OPTION' }
   }
@@ -185,4 +190,128 @@ export function inferPreviewCodDeliveryWhenUnset(args: {
   }
 
   return { kind: 'NEED_DELIVERY_UI_OPTION' }
+}
+
+/** Interne + externe sans FC : pas de type COD à la confirmation, choix dans Pack & Pick. */
+export function shouldDeferInterneExterneChoiceToPackPick(modes: FulfillmentType[]): boolean {
+  const has = (t: FulfillmentType) => modes.includes(t)
+  return has('LIVRAISON_INTERNE') && has('LIVRAISON_EXTERNE')
+}
+
+/** Modes actifs pour la confirmation COD : priorité aux modes stockés sur la config commande, sinon boutique. */
+export function fulfillmentModesForCodConfirm(args: {
+  orderFulfillmentActiveModes: string[] | null | undefined
+  orderConfigType: FulfillmentType | null | undefined
+  storeFulfillmentActiveModes: string[] | null | undefined
+}): FulfillmentType[] {
+  const fromOrder = normalizeFulfillmentModesFromConfig({
+    fulfillmentActiveModes: args.orderFulfillmentActiveModes,
+    configType: args.orderConfigType,
+  })
+  const fromStore = normalizeFulfillmentModesFromConfig({
+    fulfillmentActiveModes: args.storeFulfillmentActiveModes,
+    configType: null,
+  })
+  if ((args.orderFulfillmentActiveModes?.length ?? 0) > 0) return fromOrder
+  if (fromStore.length > 0) return fromStore
+  return fromOrder
+}
+
+/** Modes logistiques effectifs pour une commande (snapshot figé > config live > boutique). */
+export function fulfillmentModesForUniversalOrder(args: {
+  fulfillmentActiveModesSnapshot?: string[] | null | undefined
+  orderFulfillmentActiveModes?: string[] | null | undefined
+  orderConfigType?: FulfillmentType | null | undefined
+  storeFulfillmentActiveModes?: string[] | null | undefined
+}): FulfillmentType[] {
+  const snap = args.fulfillmentActiveModesSnapshot?.filter((m) => String(m).trim()) ?? []
+  if (snap.length > 0) {
+    return normalizeFulfillmentModesFromConfig({
+      fulfillmentActiveModes: snap,
+      configType: null,
+    })
+  }
+  return fulfillmentModesForCodConfirm({
+    orderFulfillmentActiveModes: args.orderFulfillmentActiveModes,
+    orderConfigType: args.orderConfigType ?? null,
+    storeFulfillmentActiveModes: args.storeFulfillmentActiveModes,
+  })
+}
+
+export function buildFulfillmentModesSnapshot(
+  fulfillmentActiveModes: string[] | null | undefined,
+  configType: FulfillmentType | null | undefined,
+): string[] {
+  return normalizeFulfillmentModesFromConfig({
+    fulfillmentActiveModes,
+    configType,
+  })
+}
+
+/** Type logistique effectif : execution figé → snapshot ingest → config live (dernier recours). */
+export function effectiveFulfillmentTypeFromOrder(row: {
+  executionFulfillmentType?: FulfillmentType | null
+  fulfillmentActiveModesSnapshot?: string[] | null
+  fulfillmentConfig?: { type: FulfillmentType | string | null } | null
+}): FulfillmentType | null {
+  if (row.executionFulfillmentType) return row.executionFulfillmentType
+  const snap = row.fulfillmentActiveModesSnapshot?.filter((m) => String(m).trim()) ?? []
+  if (snap.length > 0) {
+    const modes = normalizeFulfillmentModesFromConfig({
+      fulfillmentActiveModes: snap,
+      configType: null,
+    })
+    return modes[0] ?? null
+  }
+  const legacy = row.fulfillmentConfig?.type
+  if (legacy && FULFILLMENT_TYPE_SET.has(legacy as FulfillmentType)) {
+    return legacy as FulfillmentType
+  }
+  return null
+}
+
+/** Type exposé à l’API (libellés COD) : priorité à execution figé après confirmation. */
+export function fulfillmentConfigTypeForApi(row: {
+  executionFulfillmentType?: FulfillmentType | null
+  fulfillmentConfig?: { type: FulfillmentType | string | null } | null
+}): FulfillmentType | null {
+  if (row.executionFulfillmentType) return row.executionFulfillmentType
+  const legacy = row.fulfillmentConfig?.type
+  if (legacy && FULFILLMENT_TYPE_SET.has(legacy as FulfillmentType)) {
+    return legacy as FulfillmentType
+  }
+  return null
+}
+
+export function defaultPackPickExecutionWhenDeferred(modes: FulfillmentType[]): FulfillmentType {
+  if (modes.includes('LIVRAISON_INTERNE')) return 'LIVRAISON_INTERNE'
+  if (modes.includes('LIVRAISON_EXTERNE')) return 'LIVRAISON_EXTERNE'
+  return 'LIVRAISON_INTERNE'
+}
+
+/** Plusieurs modes actifs : le type d’exécution est choisi dans Pack & Pick, pas à la confirmation COD. */
+export function shouldDeferExecutionFulfillmentUntilPackPick(
+  modes: FulfillmentType[] | string[] | null | undefined,
+): boolean {
+  const normalized = normalizeFulfillmentModesFromConfig({
+    fulfillmentActiveModes: modes ?? [],
+    configType: null,
+  })
+  return normalized.length > 1
+}
+
+/** Type d’exécution à persister sur `UniversalOrder` au moment de la confirmation COD. */
+export function executionFulfillmentTypeAtCodConfirm(args: {
+  activeModes: FulfillmentType[] | string[]
+  resolvedFromDelivery: FulfillmentType | null
+}): FulfillmentType | null {
+  const normalized = normalizeFulfillmentModesFromConfig({
+    fulfillmentActiveModes: args.activeModes,
+    configType: null,
+  })
+  if (shouldDeferExecutionFulfillmentUntilPackPick(normalized)) {
+    return null
+  }
+  if (normalized.length === 1) return normalized[0]!
+  return args.resolvedFromDelivery
 }

@@ -166,7 +166,7 @@ export async function apiFetch<T>(
 
       if (trivial502503) {
         msg = import.meta.env.DEV
-          ? '502/503 — Proxy Vite : backend injoignable (Nest arrêté ou PORT différent de VITE_DEV_API_PROXY / 5001). cd backend && npm run start:dev.'
+          ? '502/503 — Proxy Vite : backend injoignable (Nest arrêté ou VITE_DEV_API_PROXY incorrect, ex. http://127.0.0.1:5002). cd backend && npm run start:dev.'
           : 'Service temporairement indisponible. Réessayez dans un instant.'
       }
     }

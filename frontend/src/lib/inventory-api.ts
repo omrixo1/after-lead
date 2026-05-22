@@ -35,6 +35,8 @@ export type InventoryWarehouseStockRow = {
   name: string
   quantityInternal: number
   quantityReserved: number
+  quantityDamaged?: number
+  quantityAvailable?: number
 }
 
 export type InventoryItemWarehouseStockResponse = {
@@ -88,6 +90,7 @@ export type WarehouseProductRow = {
   designation: string
   quantityInternal: number
   quantityReserved: number
+  quantityDamaged?: number
   quantityAvailable: number
 }
 

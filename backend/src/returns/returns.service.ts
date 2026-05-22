@@ -6,6 +6,8 @@ import {
 } from '@nestjs/common'
 import { Prisma } from '@prisma/client'
 
+import { PackPickService } from '../pack-pick/pack-pick.service'
+import { effectiveFulfillmentTypeFromOrder } from '../shopify/resolve-execution-fulfillment-type'
 import { PrismaService } from '../prisma/prisma.service'
 import { OrderLifecycleService } from '../shopify/order-lifecycle.service'
 
@@ -54,6 +56,7 @@ const ORDER_INCLUDE = {
       status: true,
       fulfillmentType: true,
       assignedDriverName: true,
+      carrierName: true,
       deliveryNotes: true,
       updatedAt: true,
     },
@@ -62,10 +65,16 @@ const ORDER_INCLUDE = {
 
 function isFulfillmentCenterOrder(row: {
   executionFulfillmentType: string | null
+  fulfillmentActiveModesSnapshot?: string[] | null
   fulfillmentConfig: { type: string | null } | null
   packPickOrder: { fulfillmentType: string } | null
 }): boolean {
-  const exec = row.executionFulfillmentType ?? row.fulfillmentConfig?.type ?? row.packPickOrder?.fulfillmentType
+  const exec =
+    effectiveFulfillmentTypeFromOrder({
+      executionFulfillmentType: row.executionFulfillmentType as never,
+      fulfillmentActiveModesSnapshot: row.fulfillmentActiveModesSnapshot,
+      fulfillmentConfig: row.fulfillmentConfig,
+    }) ?? row.packPickOrder?.fulfillmentType
   return exec === 'FULFILLMENT_CENTER'
 }
 
@@ -76,13 +85,27 @@ export class ReturnsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly lifecycle: OrderLifecycleService,
+    private readonly packPick: PackPickService,
   ) {}
+
+  /** Retours en attente de réception entrepôt. */
+  async hasActiveReturns(tenantId: string): Promise<boolean> {
+    const count = await this.prisma.universalOrder.count({
+      where: {
+        tenantId,
+        status: 'RETURNED',
+        returnReceivedAt: null,
+      },
+    })
+    return count > 0
+  }
 
   private returnedOrdersWhere(
     tenantId: string,
     shop?: string,
     search?: string,
     received?: 'pending' | 'received' | 'all',
+    warehouseId?: string,
   ): Prisma.UniversalOrderWhereInput {
     const receivedFilter =
       received === 'pending'
@@ -90,12 +113,14 @@ export class ReturnsService {
         : received === 'received'
           ? { returnReceivedAt: { not: null } }
           : {}
+    const wh = warehouseId?.trim()
 
     return {
       tenantId,
       status: 'RETURNED',
       ...receivedFilter,
       ...(shop ? { channelIntegration: { is: { shopDomain: shop } } } : {}),
+      ...(wh ? { warehouseId: wh } : {}),
       ...(search
         ? {
             OR: [
@@ -114,9 +139,10 @@ export class ReturnsService {
     }
   }
 
-  async getSummary(tenantId: string, shop?: string) {
+  async getSummary(tenantId: string, shop?: string, warehouseId?: string) {
     const shopKey = shop?.trim()
-    const base = this.returnedOrdersWhere(tenantId, shopKey)
+    const whKey = warehouseId?.trim()
+    const base = this.returnedOrdersWhere(tenantId, shopKey, undefined, undefined, whKey)
     const [returnedCount, returnedSum, pendingCount, receivedCount] = await Promise.all([
       this.prisma.universalOrder.count({ where: base }),
       this.prisma.universalOrder.aggregate({
@@ -124,10 +150,10 @@ export class ReturnsService {
         _sum: { totalPrice: true },
       }),
       this.prisma.universalOrder.count({
-        where: this.returnedOrdersWhere(tenantId, shopKey, undefined, 'pending'),
+        where: this.returnedOrdersWhere(tenantId, shopKey, undefined, 'pending', whKey),
       }),
       this.prisma.universalOrder.count({
-        where: this.returnedOrdersWhere(tenantId, shopKey, undefined, 'received'),
+        where: this.returnedOrdersWhere(tenantId, shopKey, undefined, 'received', whKey),
       }),
     ])
     return {
@@ -147,7 +173,8 @@ export class ReturnsService {
     const shop = query.shopDomain?.trim()
     const search = query.search?.trim()
     const received = query.received ?? 'all'
-    const where = this.returnedOrdersWhere(tenantId, shop, search, received)
+    const warehouseId = query.warehouseId?.trim()
+    const where = this.returnedOrdersWhere(tenantId, shop, search, received, warehouseId)
 
     const [rows, total] = await Promise.all([
       this.prisma.universalOrder.findMany({
@@ -183,7 +210,10 @@ export class ReturnsService {
         returnedAt: (packPick?.updatedAt ?? row.lastSeenAt).toISOString(),
         returnReason: parseReturnReason(cod?.notes, packPick?.deliveryNotes),
         markedByName: cod?.updatedByName ?? null,
-        driverName: packPick?.assignedDriverName ?? null,
+        driverName:
+          packPick?.fulfillmentType === 'LIVRAISON_EXTERNE'
+            ? packPick.carrierName?.trim() || 'Transporteur externe'
+            : packPick?.assignedDriverName ?? null,
         channel: row.channelIntegration
           ? {
               type: row.channelIntegration.type,
@@ -263,7 +293,7 @@ export class ReturnsService {
     return map
   }
 
-  /** Commandes éligibles au marquage retour manuel (CONFIRMED / SHIPPED). */
+  /** Commandes éligibles au marquage retour manuel (CONFIRMED / SHIPPED, interne ou transporteur). */
   async findMarkReturnable(
     tenantId: string,
     shop: string,
@@ -291,26 +321,44 @@ export class ReturnsService {
         sourceOrderId: true,
         sourceOrderNumber: true,
         status: true,
+        executionFulfillmentType: true,
         customerName: true,
         customerPhone: true,
         totalPrice: true,
         currency: true,
+        packPickOrder: {
+          select: {
+            status: true,
+            fulfillmentType: true,
+            carrierName: true,
+          },
+        },
       },
     })
-    return rows.map((r) => ({
-      id: r.id,
-      sourceOrderId: r.sourceOrderId,
-      sourceOrderNumber: r.sourceOrderNumber,
-      status: r.status,
-      customerName: r.customerName,
-      customerPhone: r.customerPhone,
-      totalPriceTnd: decimalToNumber(r.totalPrice),
-      currency: r.currency,
-    }))
+    return rows.map((r) => {
+      const pack = r.packPickOrder
+      const fulfillmentType =
+        r.executionFulfillmentType ?? pack?.fulfillmentType ?? null
+      const isExternalCarrier = fulfillmentType === 'LIVRAISON_EXTERNE'
+      return {
+        id: r.id,
+        sourceOrderId: r.sourceOrderId,
+        sourceOrderNumber: r.sourceOrderNumber,
+        status: r.status,
+        customerName: r.customerName,
+        customerPhone: r.customerPhone,
+        totalPriceTnd: decimalToNumber(r.totalPrice),
+        currency: r.currency,
+        fulfillmentType,
+        packPickStatus: pack?.status ?? null,
+        carrierName: pack?.carrierName?.trim() || null,
+        isExternalCarrier,
+      }
+    })
   }
 
   /**
-   * Marque une commande CONFIRMED/SHIPPED comme retournée (hors flux livreur).
+   * Marque une commande CONFIRMED/SHIPPED comme retournée (livreur, transporteur ou autre).
    */
   async markAsReturned(
     tenantId: string,
@@ -327,8 +375,14 @@ export class ReturnsService {
         id: true,
         status: true,
         sourceOrderId: true,
+        executionFulfillmentType: true,
+        fulfillmentActiveModesSnapshot: true,
+        fulfillmentConfig: { select: { type: true } },
         channelIntegrationId: true,
         channelIntegration: { select: { id: true, shopDomain: true } },
+        packPickOrder: {
+          select: { id: true, status: true, fulfillmentType: true },
+        },
       },
     })
     if (!row) {
@@ -341,12 +395,28 @@ export class ReturnsService {
       )
     }
     const note = `Retour - ${trimmedReason}`
-    await this.prisma.packPickOrder.updateMany({
-      where: { universalOrderId: orderId },
-      data: { deliveryNotes: note, status: 'CANCELLED' },
-    })
+    const pack = row.packPickOrder
+    const effectiveType =
+      effectiveFulfillmentTypeFromOrder(row) ?? pack?.fulfillmentType ?? null
+    const isExternal = effectiveType === 'LIVRAISON_EXTERNE'
+
+    if (pack?.fulfillmentType === 'LIVRAISON_EXTERNE' && pack.status === 'HANDED_TO_CARRIER') {
+      await this.packPick.cancel(tenantId, pack.id, {
+        deliveryNotes: note,
+        internalDeliveryStatus: 'returned',
+      })
+      return { orderId, status: 'RETURNED' }
+    }
+
+    if (pack) {
+      await this.prisma.packPickOrder.updateMany({
+        where: { universalOrderId: orderId },
+        data: { deliveryNotes: note, status: 'CANCELLED' },
+      })
+    }
+
     await this.lifecycle.safeOnOrderStatusChange(orderId, 'ORDER_RETURNED', tenantId)
-    await this.syncCodReturnedConfirmation(tenantId, row, note)
+    await this.syncCodReturnedConfirmation(tenantId, row, note, isExternal)
     return { orderId, status: 'RETURNED' }
   }
 
@@ -358,6 +428,7 @@ export class ReturnsService {
       channelIntegration: { id: string; shopDomain: string | null } | null
     },
     note: string,
+    externalCarrier = false,
   ): Promise<void> {
     const orderId = order.sourceOrderId?.trim()
     const channelId = order.channelIntegrationId?.trim()
@@ -389,7 +460,9 @@ export class ReturnsService {
       where: { id: existing.id },
       data: {
         status: 'returned',
-        internalDeliveryStatus: 'returned',
+        ...(externalCarrier
+          ? { deliveryType: 'shipper', internalDeliveryStatus: null }
+          : { deliveryType: 'internal', internalDeliveryStatus: 'returned' }),
         notes: mergedNotes,
         updatedAt: new Date(),
       },
@@ -397,7 +470,8 @@ export class ReturnsService {
   }
 
   /**
-   * Réception physique en entrepôt : RELEASE si jamais expédié, RETURN si OUTBOUND existant.
+   * Réception physique en entrepôt : ENDOMMAGÉ → stock endommagé ;
+   * vendable sans OUTBOUND → libération réservation ; vendable expédié → réintégration stock.
    */
   async confirmReturnReceived(
     tenantId: string,

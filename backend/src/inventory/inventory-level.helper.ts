@@ -13,8 +13,17 @@ export type InventoryLevelRow = InventoryLevelQuantities & {
   warehouseId: string
 }
 
+/** Quantité vendable = stock ERP interne moins réservations (hors stock endommagé). */
 export function levelAvailable(level: Pick<InventoryLevelQuantities, 'quantityInternal' | 'quantityReserved'>): number {
-  return level.quantityInternal - level.quantityReserved
+  return Math.max(0, level.quantityInternal - level.quantityReserved)
+}
+
+export type ApplyMovementOptions = {
+  /**
+   * Retour endommagé : les unités quittent le stock vendable (internal) pour le stock endommagé.
+   * False si un OUTBOUND a déjà sorti ces unités du stock interne (retour colis expédié).
+   */
+  damagedQuarantineFromStock?: boolean
 }
 
 export function aggregateInventoryLevels(
@@ -37,6 +46,7 @@ export function applyMovementToLevelQuantities(
   movementType: string,
   quantity: number,
   deltaForAdjustment?: number,
+  options?: ApplyMovementOptions,
 ): InventoryLevelQuantities {
   const q = Math.max(0, Math.trunc(quantity || 0))
   let nextInternal = level.quantityInternal
@@ -71,8 +81,11 @@ export function applyMovementToLevelQuantities(
     }
     case 'RETURN_DAMAGED': {
       nextDamaged += q
-      const reservedRelease = Math.min(nextReserved, q)
-      nextReserved -= reservedRelease
+      if (options?.damagedQuarantineFromStock) {
+        const fromReserved = Math.min(nextReserved, q)
+        nextReserved -= fromReserved
+        nextInternal -= q
+      }
       break
     }
     case 'INBOUND':

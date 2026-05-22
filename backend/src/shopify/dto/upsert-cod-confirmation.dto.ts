@@ -1,4 +1,5 @@
 import {
+  Allow,
   IsBoolean,
   IsDateString,
   IsIn,
@@ -62,8 +63,10 @@ export class UpsertCodConfirmationDto {
   @MaxLength(200)
   purchaseReason?: string | null
 
-  /** null = effacer le choix ; omis = ne pas modifier (mise à jour partielle côté service). */
+  /** null = effacer le choix (report Pack & Pick) ; omis = ne pas modifier. */
   @IsOptional()
+  @Allow()
+  @ValidateIf((_, v) => v !== null && v !== undefined)
   @IsIn(['internal', 'shipper'])
   deliveryType?: 'internal' | 'shipper' | null
 
@@ -126,4 +129,10 @@ export class UpsertCodConfirmationDto {
   @IsOptional()
   @IsBoolean()
   force?: boolean
+
+  /** Livraison interne : entrepôt de préparation (requis si plusieurs entrepôts éligibles). */
+  @IsOptional()
+  @IsString()
+  @MaxLength(64)
+  warehouseId?: string | null
 }

@@ -40,6 +40,28 @@ export class OrdersCodController {
     return this.shopify.listCodOrdersTablePage(dto, shopAccess(req, dto.tenantId))
   }
 
+  @Get('cod-confirmations/preparation-warehouses')
+  codPreparationWarehouseOptions(
+    @Req() req: { user: JwtPayloadUser },
+    @Query('shopDomain') shopDomain?: string,
+    @Query('orderId') orderIdRaw?: string,
+    @Query('tenantId') tenantId?: string,
+  ) {
+    const domain = (shopDomain || '').trim()
+    if (!domain) {
+      throw new BadRequestException('shopDomain requis.')
+    }
+    const orderId = Number.parseInt(String(orderIdRaw ?? ''), 10)
+    if (!Number.isFinite(orderId)) {
+      throw new BadRequestException('orderId invalide.')
+    }
+    return this.shopify.codPreparationWarehouseOptions({
+      shopDomain: domain,
+      orderId,
+      access: shopAccess(req, tenantId),
+    })
+  }
+
   @Get('cod-confirmations/stock-preview')
   previewCodConfirmationStock(
     @Req() req: { user: JwtPayloadUser },
@@ -123,6 +145,7 @@ export class OrdersCodController {
       access: shopAccess(req, tenantId),
       force: dto.force === true,
       deliveryUiOption: dto.deliveryUiOption,
+      warehouseId: dto.warehouseId,
     })
   }
 }

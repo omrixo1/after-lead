@@ -59,15 +59,19 @@ export type ReturnsOrdersResponse = {
   limit: number
 }
 
-export function getReturnsSummary(token: string, shopDomain?: string) {
-  const q = shopDomain?.trim() ? `?shopDomain=${encodeURIComponent(shopDomain.trim())}` : ''
-  return apiFetch<ReturnsSummary>(`/returns/summary${q}`, { token })
+export function getReturnsSummary(token: string, shopDomain?: string, warehouseId?: string) {
+  const q = new URLSearchParams()
+  if (shopDomain?.trim()) q.set('shopDomain', shopDomain.trim())
+  if (warehouseId?.trim()) q.set('warehouseId', warehouseId.trim())
+  const suffix = q.toString() ? `?${q}` : ''
+  return apiFetch<ReturnsSummary>(`/returns/summary${suffix}`, { token })
 }
 
 export function listReturnsOrders(
   token: string,
   params?: {
     shopDomain?: string
+    warehouseId?: string
     search?: string
     received?: 'pending' | 'received' | 'all'
     page?: number
@@ -76,6 +80,7 @@ export function listReturnsOrders(
 ) {
   const q = new URLSearchParams()
   if (params?.shopDomain) q.set('shopDomain', params.shopDomain)
+  if (params?.warehouseId?.trim()) q.set('warehouseId', params.warehouseId.trim())
   if (params?.search?.trim()) q.set('search', params.search.trim())
   if (params?.received && params.received !== 'all') q.set('received', params.received)
   if (params?.page != null) q.set('page', String(params.page))
@@ -123,6 +128,10 @@ export type MarkReturnableOrder = {
   customerPhone: string | null
   totalPriceTnd: number
   currency: string
+  fulfillmentType: string | null
+  packPickStatus: string | null
+  carrierName: string | null
+  isExternalCarrier: boolean
 }
 
 export function findMarkReturnableOrders(
@@ -139,4 +148,9 @@ export function markOrderReturned(token: string, orderId: string, reason: string
     `/returns/orders/${encodeURIComponent(orderId)}/mark-returned`,
     { token, method: 'POST', body: JSON.stringify({ reason }) },
   )
+}
+
+export function getReturnsHasActive(token: string, tenantId?: string | null) {
+  const q = tenantId?.trim() ? `?tenantId=${encodeURIComponent(tenantId.trim())}` : ''
+  return apiFetch<{ hasActive: boolean }>(`/returns/has-active${q}`, { token })
 }

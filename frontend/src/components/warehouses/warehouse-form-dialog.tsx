@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { SkeletonText } from '@/components/ui/Skeleton'
 import {
   Table,
@@ -43,6 +44,30 @@ type StockLine = {
   designation: string
   channelName: string | null
   quantity: string
+  quantityReserved: number
+  quantityDamaged: number
+  quantityAvailable: number
+}
+
+function warehouseReservedBlockMessage(designation: string, quantityReserved: number): string {
+  const units =
+    quantityReserved === 1
+      ? '1 unité est réservée'
+      : `${quantityReserved} unités sont réservées`
+  return (
+    `Impossible de retirer « ${designation} » : ${units} pour des commandes en cours ` +
+    `(confirmation, préparation ou expédition). Traitez ou annulez ces commandes avant de retirer le produit de l'entrepôt.`
+  )
+}
+
+function findBlockedWarehouseStockChange(lines: StockLine[]): string | null {
+  for (const line of lines) {
+    const qty = Math.max(0, Math.trunc(Number.parseInt(line.quantity, 10) || 0))
+    if (qty === 0 && line.quantityReserved > 0) {
+      return warehouseReservedBlockMessage(line.designation, line.quantityReserved)
+    }
+  }
+  return null
 }
 
 const emptyForm: WarehouseInput = {
@@ -75,12 +100,17 @@ function linesFromWarehouseProducts(
 ): StockLine[] {
   return products.map((p) => {
     const meta = catalog.find((c) => c.id === p.id)
+    const available =
+      p.quantityAvailable ?? Math.max(0, p.quantityInternal - p.quantityReserved)
     return {
       itemId: p.id,
       sku: p.sku,
       designation: p.designation,
       channelName: meta?.channelName ?? null,
       quantity: String(p.quantityInternal),
+      quantityReserved: p.quantityReserved,
+      quantityDamaged: p.quantityDamaged ?? 0,
+      quantityAvailable: available,
     }
   })
 }
@@ -237,12 +267,21 @@ export function WarehouseFormDialog({
         designation: item.designation,
         channelName: item.channelName,
         quantity: item.inCurrentWarehouse ? String(item.quantityInternal) : '0',
+        quantityReserved: item.inCurrentWarehouse ? item.quantityReserved : 0,
+        quantityDamaged: 0,
+        quantityAvailable: item.inCurrentWarehouse ? item.quantityAvailable : 0,
       },
     ])
     setPickId('')
   }
 
   function removeLine(itemId: string) {
+    const line = stockLines.find((l) => l.itemId === itemId)
+    if (line && line.quantityReserved > 0) {
+      setError(warehouseReservedBlockMessage(line.designation, line.quantityReserved))
+      return
+    }
+    setError(null)
     setStockLines((prev) => prev.filter((l) => l.itemId !== itemId))
   }
 
@@ -282,6 +321,11 @@ export function WarehouseFormDialog({
         targetId = created.id
       }
       if (targetId) {
+        const stockBlock = findBlockedWarehouseStockChange(stockLines)
+        if (stockBlock) {
+          setError(stockBlock)
+          return
+        }
         const assignments = buildAssignments()
         if (assignments.length > 0) {
           await setWarehouseStock(token, targetId, assignments)
@@ -563,7 +607,10 @@ export function WarehouseFormDialog({
                                 <TableHeader>
                                   <TableRow>
                                     <TableHead>Produit</TableHead>
-                                    <TableHead className="w-[7rem] text-right">Quantité</TableHead>
+                                    <TableHead className="w-12 text-right">Rés.</TableHead>
+                                    <TableHead className="w-12 text-right">Endom.</TableHead>
+                                    <TableHead className="w-12 text-right">Dispo.</TableHead>
+                                    <TableHead className="w-[7rem] text-right">Stock ERP</TableHead>
                                     <TableHead className="w-10" />
                                   </TableRow>
                                 </TableHeader>
@@ -577,15 +624,44 @@ export function WarehouseFormDialog({
                                           {line.channelName ? ` · ${line.channelName}` : ''}
                                         </p>
                                       </TableCell>
+                                      <TableCell
+                                        className={cn(
+                                          'text-right tabular-nums',
+                                          line.quantityReserved > 0
+                                            ? 'font-semibold text-amber-700 dark:text-amber-300'
+                                            : 'text-muted-foreground',
+                                        )}
+                                        title={
+                                          line.quantityReserved > 0
+                                            ? 'Réservé pour des commandes en cours'
+                                            : undefined
+                                        }
+                                      >
+                                        {line.quantityReserved}
+                                      </TableCell>
+                                      <TableCell
+                                        className={cn(
+                                          'text-right tabular-nums',
+                                          line.quantityDamaged > 0
+                                            ? 'font-semibold text-orange-700 dark:text-orange-300'
+                                            : 'text-muted-foreground',
+                                        )}
+                                      >
+                                        {line.quantityDamaged}
+                                      </TableCell>
+                                      <TableCell className="text-right tabular-nums font-medium">
+                                        {line.quantityAvailable}
+                                      </TableCell>
                                       <TableCell>
                                         <Input
                                           type="number"
-                                          min={0}
+                                          min={line.quantityReserved > 0 ? line.quantityReserved : 0}
                                           step={1}
                                           inputMode="numeric"
                                           className="h-9 text-right tabular-nums"
                                           value={line.quantity}
-                                          onChange={(e) =>
+                                          onChange={(e) => {
+                                            setError(null)
                                             setStockLines((prev) =>
                                               prev.map((l) =>
                                                 l.itemId === line.itemId
@@ -593,23 +669,67 @@ export function WarehouseFormDialog({
                                                   : l,
                                               ),
                                             )
-                                          }
+                                          }}
+                                          onBlur={() => {
+                                            const qty = Math.max(
+                                              0,
+                                              Math.trunc(Number.parseInt(line.quantity, 10) || 0),
+                                            )
+                                            if (qty === 0 && line.quantityReserved > 0) {
+                                              setError(
+                                                warehouseReservedBlockMessage(
+                                                  line.designation,
+                                                  line.quantityReserved,
+                                                ),
+                                              )
+                                            }
+                                          }}
                                           disabled={saving}
                                           aria-label={`Quantité pour ${line.designation}`}
+                                          title={
+                                            line.quantityReserved > 0
+                                              ? `Minimum ${line.quantityReserved} (réservations en cours)`
+                                              : undefined
+                                          }
                                         />
                                       </TableCell>
                                       <TableCell>
-                                        <Button
-                                          type="button"
-                                          size="icon"
-                                          variant="ghost"
-                                          className="size-8 text-destructive hover:bg-destructive/10"
-                                          aria-label={`Retirer ${line.designation}`}
-                                          disabled={saving}
-                                          onClick={() => removeLine(line.itemId)}
-                                        >
-                                          <Trash2 className="size-4" />
-                                        </Button>
+                                        {line.quantityReserved > 0 ? (
+                                          <Tooltip>
+                                            <TooltipTrigger asChild>
+                                              <span className="inline-flex">
+                                                <Button
+                                                  type="button"
+                                                  size="icon"
+                                                  variant="ghost"
+                                                  className="size-8 text-muted-foreground"
+                                                  aria-label={`Retirer ${line.designation} (bloqué — réservations en cours)`}
+                                                  disabled
+                                                >
+                                                  <Trash2 className="size-4" />
+                                                </Button>
+                                              </span>
+                                            </TooltipTrigger>
+                                            <TooltipContent side="left" className="max-w-xs">
+                                              {warehouseReservedBlockMessage(
+                                                line.designation,
+                                                line.quantityReserved,
+                                              )}
+                                            </TooltipContent>
+                                          </Tooltip>
+                                        ) : (
+                                          <Button
+                                            type="button"
+                                            size="icon"
+                                            variant="ghost"
+                                            className="size-8 text-destructive hover:bg-destructive/10"
+                                            aria-label={`Retirer ${line.designation}`}
+                                            disabled={saving}
+                                            onClick={() => removeLine(line.itemId)}
+                                          >
+                                            <Trash2 className="size-4" />
+                                          </Button>
+                                        )}
                                       </TableCell>
                                     </TableRow>
                                   ))}

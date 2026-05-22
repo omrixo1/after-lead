@@ -25,7 +25,7 @@ import {
   DropdownMenuRadioItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
-import { Skeleton } from '@/components/ui/Skeleton'
+import { SkeletonTable, SkeletonText } from '@/components/ui/Skeleton'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { ApiError } from '@/lib/api'
@@ -48,6 +48,21 @@ import {
   type ShopifyStore,
 } from '@/lib/shopify-api'
 import { getShopifyStoresSessionCache, setShopifyStoresSessionCache } from '@/lib/shopify-stores-session-cache'
+import {
+  getDriverDeliveryOrdersFromLocalStorage,
+  getDriverDeliveryOrdersSession,
+  hydrateDeliveryPackPickQueues,
+  invalidateDeliveryPackPickCache,
+  invalidateDriverDeliveryCache,
+  persistDeliveryPackPickQueues,
+  persistDriverDeliveryOrders,
+} from '@/lib/delivery-pack-pick-cache'
+import {
+  deliveryReasonsCacheKey,
+  hydrateDeliveryReasons,
+  invalidateDeliveryReasonsCache,
+  persistDeliveryReasons,
+} from '@/lib/delivery-reasons-cache'
 import { isDriverMode } from '@/lib/user-utils'
 import {
   createDeliveryReason,
@@ -118,51 +133,32 @@ type DriverReasonAction = { row: PackPickOrder }
 
 type AdminReasonAction = { row: PackPickOrder }
 
-type ReturnConditionPreview = 'UNKNOWN' | 'SELLABLE' | 'DAMAGED'
-
-function formatReturnDeliveryNotes(reason: string, condition: ReturnConditionPreview): string {
-  const trimmed = reason.trim()
-  const base = `Retour - ${trimmed}`
-  if (condition === 'SELLABLE') return `${base} [Vendable]`
-  if (condition === 'DAMAGED') return `${base} [Endommagé]`
-  return base
+function formatReturnDeliveryNotes(reason: string): string {
+  return `Retour - ${reason.trim()}`
 }
 
-function ReturnConditionPreviewPicker({
-  value,
-  onChange,
+const INTERNAL_QUEUE_COL_COUNT = 11
+const EXTERNAL_QUEUE_COL_COUNT = 8
+const DRIVER_QUEUE_COL_COUNT = 8
+
+function DeliveryQueueEmptyRow({
+  colSpan,
+  title,
+  description,
 }: {
-  value: ReturnConditionPreview
-  onChange: (v: ReturnConditionPreview) => void
+  colSpan: number
+  title: string
+  description?: string
 }) {
-  const options: Array<{ value: ReturnConditionPreview; label: string }> = [
-    { value: 'UNKNOWN', label: 'Inconnu' },
-    { value: 'SELLABLE', label: 'Vendable' },
-    { value: 'DAMAGED', label: 'Endommagé' },
-  ]
   return (
-    <div className="space-y-2 px-5 pb-1">
-      <p className="text-xs font-medium text-muted-foreground">État du colis (optionnel)</p>
-      <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="État du colis">
-        {options.map((opt) => (
-          <button
-            key={opt.value}
-            type="button"
-            role="radio"
-            aria-checked={value === opt.value}
-            className={cn(
-              'rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors',
-              value === opt.value
-                ? 'border-[#1F2937] bg-[#1F2937]/10 text-[#1F2937] dark:border-primary dark:bg-primary/15 dark:text-primary'
-                : 'border-[#E5E7EB] bg-white text-muted-foreground hover:border-[#1F2937]/25 dark:border-border dark:bg-card',
-            )}
-            onClick={() => onChange(opt.value)}
-          >
-            {opt.label}
-          </button>
-        ))}
-      </div>
-    </div>
+    <TableRow>
+      <TableCell colSpan={colSpan} className="py-10 text-center align-middle">
+        <p className="text-sm font-medium text-foreground">{title}</p>
+        {description ? (
+          <p className="mx-auto mt-1 max-w-md text-xs text-muted-foreground">{description}</p>
+        ) : null}
+      </TableCell>
+    </TableRow>
   )
 }
 
@@ -362,6 +358,8 @@ export function DeliveryPage() {
   const [shopDomain, setShopDomain] = useState<string | null>(null)
   const [agentInternalRows, setAgentInternalRows] = useState<PackPickOrder[]>([])
   const [agentExternalRows, setAgentExternalRows] = useState<PackPickOrder[]>([])
+  const showInternalSection = showInternalQueue || agentInternalRows.length > 0
+  const showExternalSection = showExternalQueue || agentExternalRows.length > 0
   const [loadingAgentQueues, setLoadingAgentQueues] = useState(false)
   const [carrierDrafts, setCarrierDrafts] = useState<Record<string, { carrierName: string; trackingNumber: string }>>({})
   const [loadingStores, setLoadingStores] = useState(true)
@@ -370,11 +368,10 @@ export function DeliveryPage() {
   const [loadingDriverOrders, setLoadingDriverOrders] = useState(false)
   const [driverReasonAction, setDriverReasonAction] = useState<DriverReasonAction | null>(null)
   const [driverReason, setDriverReason] = useState('')
-  const [driverReturnCondition, setDriverReturnCondition] = useState<ReturnConditionPreview>('UNKNOWN')
   const [adminReasonAction, setAdminReasonAction] = useState<AdminReasonAction | null>(null)
   const [adminReason, setAdminReason] = useState('')
-  const [adminReturnCondition, setAdminReturnCondition] = useState<ReturnConditionPreview>('UNKNOWN')
   const [deliveryReasons, setDeliveryReasons] = useState<DeliveryFailureReason[]>([])
+  const [loadingDeliveryReasons, setLoadingDeliveryReasons] = useState(false)
   const [reasonDraft, setReasonDraft] = useState('')
   const [reasonEditId, setReasonEditId] = useState<string | null>(null)
   const [reasonBusy, setReasonBusy] = useState(false)
@@ -411,17 +408,40 @@ export function DeliveryPage() {
     })
   }, [])
 
-  const loadDeliveryReasons = useCallback(async () => {
-    if (!token) return
-    try {
-      setDeliveryReasons(await listDeliveryReasons(token))
-    } catch {
-      setDeliveryReasons([])
-    }
-  }, [token])
+  const reasonsCacheKey = user ? deliveryReasonsCacheKey(user) : null
 
-  const loadDriverOrders = useCallback(async () => {
+  const loadDeliveryReasons = useCallback(
+    async (force = false) => {
+      if (!token || !reasonsCacheKey) return
+      if (!force) {
+        const cached = hydrateDeliveryReasons(reasonsCacheKey)
+        if (cached?.length) setDeliveryReasons(cached)
+      } else {
+        invalidateDeliveryReasonsCache(reasonsCacheKey)
+      }
+      setLoadingDeliveryReasons(true)
+      try {
+        const rows = await listDeliveryReasons(token)
+        setDeliveryReasons(rows)
+        persistDeliveryReasons(reasonsCacheKey, rows)
+      } catch {
+        if (force) setDeliveryReasons([])
+      } finally {
+        setLoadingDeliveryReasons(false)
+      }
+    },
+    [token, reasonsCacheKey],
+  )
+
+  const loadDriverOrders = useCallback(async (force = false) => {
     if (!token) return
+    if (!force) {
+      const cached =
+        getDriverDeliveryOrdersSession() ?? getDriverDeliveryOrdersFromLocalStorage()
+      if (cached?.length) setDriverOrders(cached)
+    } else {
+      invalidateDriverDeliveryCache()
+    }
     setLoadingDriverOrders(true)
     setError(null)
     try {
@@ -430,6 +450,7 @@ export function DeliveryPage() {
         assignedToMe: true,
       })
       setDriverOrders(rows)
+      persistDriverDeliveryOrders(rows)
     } catch (e) {
       setDriverOrders([])
       setError(e instanceof ApiError ? e.message : 'Chargement des livraisons impossible.')
@@ -438,46 +459,53 @@ export function DeliveryPage() {
     }
   }, [token])
 
-  const loadAgentQueues = useCallback(async () => {
-    if (!token || !shopDomain) return
-    if (!showInternalQueue && !showExternalQueue) return
-    setLoadingAgentQueues(true)
-    setError(null)
-    try {
-      const tasks: Promise<void>[] = []
-      if (showInternalQueue) {
-        tasks.push(
+  const loadAgentQueues = useCallback(
+    async (force = false) => {
+      if (!token || !shopDomain) return
+      if (!force) {
+        const cached = hydrateDeliveryPackPickQueues(shopDomain)
+        if (cached) {
+          setAgentInternalRows(cached.internal)
+          setAgentExternalRows(cached.external)
+        }
+      } else {
+        invalidateDeliveryPackPickCache(shopDomain)
+      }
+      setLoadingAgentQueues(true)
+      setError(null)
+      let nextInternal: PackPickOrder[] = []
+      let nextExternal: PackPickOrder[] = []
+      try {
+        const [internalRows, externalRows] = await Promise.all([
           loadAllPackPickOrders(token, 'all', {
             fulfillmentType: 'LIVRAISON_INTERNE',
             shopDomain,
-          }).then((rows) => {
-            setAgentInternalRows(rows)
           }),
-        )
-      } else {
-        setAgentInternalRows([])
-      }
-      if (showExternalQueue) {
-        tasks.push(
           loadAllPackPickOrders(token, 'all', {
             fulfillmentType: 'LIVRAISON_EXTERNE',
             shopDomain,
-          }).then((rows) => {
-            setAgentExternalRows(rows)
           }),
-        )
-      } else {
-        setAgentExternalRows([])
+        ])
+        nextInternal = internalRows
+        nextExternal = externalRows
+        setAgentInternalRows(internalRows)
+        setAgentExternalRows(externalRows)
+        persistDeliveryPackPickQueues(shopDomain, {
+          internal: nextInternal,
+          external: nextExternal,
+        })
+      } catch (e) {
+        if (force) {
+          setAgentInternalRows([])
+          setAgentExternalRows([])
+        }
+        setError(e instanceof ApiError ? e.message : 'Chargement des livraisons impossible.')
+      } finally {
+        setLoadingAgentQueues(false)
       }
-      await Promise.all(tasks)
-    } catch (e) {
-      setAgentInternalRows([])
-      setAgentExternalRows([])
-      setError(e instanceof ApiError ? e.message : 'Chargement des livraisons impossible.')
-    } finally {
-      setLoadingAgentQueues(false)
-    }
-  }, [token, shopDomain, showInternalQueue, showExternalQueue])
+    },
+    [token, shopDomain],
+  )
 
   const loadStores = useCallback(async (force = false) => {
     if (!token) return
@@ -531,7 +559,7 @@ export function DeliveryPage() {
           size="lg"
           className="h-9 w-9 shrink-0 border-[#E5E7EB] bg-white px-0 shadow-xs dark:border-border dark:bg-card"
           aria-label="Actualiser mes livraisons"
-          onClick={() => void loadDriverOrders()}
+          onClick={() => void loadDriverOrders(true)}
           disabled={loadingDriverOrders}
         >
           <RefreshCw className={cn('size-4', loadingDriverOrders && 'animate-spin')} aria-hidden />
@@ -597,7 +625,7 @@ export function DeliveryPage() {
           size="lg"
           className="h-9 w-9 shrink-0 border-[#E5E7EB] bg-white px-0 shadow-xs dark:border-border dark:bg-card"
           aria-label="Actualiser les livraisons"
-          onClick={() => void loadAgentQueues()}
+          onClick={() => void loadAgentQueues(true)}
           disabled={loadingAgentQueues || !shopDomain}
         >
           <RefreshCw className={cn('size-4', loadingAgentQueues && 'animate-spin')} aria-hidden />
@@ -671,7 +699,12 @@ export function DeliveryPage() {
     if (!showDeliveryPage || !shopDomain) return
     setActiveShopifyShopDomain(shopDomain)
     setSelectedInternalIds(new Set())
-    void loadAgentQueues()
+    const cached = hydrateDeliveryPackPickQueues(shopDomain)
+    if (cached) {
+      setAgentInternalRows(cached.internal)
+      setAgentExternalRows(cached.external)
+    }
+    void loadAgentQueues(false)
   }, [driverView, shopDomain, loadAgentQueues, showDeliveryPage])
 
   useEffect(() => {
@@ -680,9 +713,20 @@ export function DeliveryPage() {
   }, [driverView, loadDriverOrders])
 
   useEffect(() => {
-    if (driverReasonAction || adminReasonAction) {
-      void loadDeliveryReasons()
-    }
+    if (!token || !reasonsCacheKey) return
+    const cached = hydrateDeliveryReasons(reasonsCacheKey)
+    if (cached?.length) setDeliveryReasons(cached)
+  }, [token, reasonsCacheKey])
+
+  useEffect(() => {
+    if (!token || !reasonsCacheKey) return
+    if (!driverView && !showDeliveryPage) return
+    void loadDeliveryReasons(false)
+  }, [token, reasonsCacheKey, driverView, showDeliveryPage, loadDeliveryReasons])
+
+  useEffect(() => {
+    if (!driverReasonAction && !adminReasonAction) return
+    void loadDeliveryReasons(false)
   }, [adminReasonAction, driverReasonAction, loadDeliveryReasons])
 
   useEffect(() => {
@@ -757,7 +801,6 @@ export function DeliveryPage() {
     if (next === 'returned') {
       setAdminReasonAction({ row })
       setAdminReason('')
-      setAdminReturnCondition('UNKNOWN')
       setError(null)
       return
     }
@@ -837,12 +880,11 @@ export function DeliveryPage() {
       await cancelPackPickOrder(
         token,
         row.id,
-        formatReturnDeliveryNotes(adminReason, adminReturnCondition),
+        formatReturnDeliveryNotes(adminReason),
         'returned',
       )
       setAdminReasonAction(null)
       setAdminReason('')
-      setAdminReturnCondition('UNKNOWN')
       await loadAgentQueues()
     } catch (e) {
       setError(e instanceof ApiError ? e.message : 'Mise à jour du statut impossible.')
@@ -863,7 +905,9 @@ export function DeliveryPage() {
           : await createDeliveryReason(token, label)
       setDeliveryReasons((prev) => {
         const exists = prev.some((item) => item.id === row.id)
-        return exists ? prev.map((item) => (item.id === row.id ? row : item)) : [...prev, row]
+        const next = exists ? prev.map((item) => (item.id === row.id ? row : item)) : [...prev, row]
+        if (reasonsCacheKey) persistDeliveryReasons(reasonsCacheKey, next)
+        return next
       })
       setDriverReason((prev) => prev || row.label)
       setAdminReason((prev) => prev || row.label)
@@ -882,7 +926,11 @@ export function DeliveryPage() {
     setError(null)
     try {
       await deleteDeliveryReason(token, id)
-      setDeliveryReasons((prev) => prev.filter((item) => item.id !== id))
+      setDeliveryReasons((prev) => {
+        const next = prev.filter((item) => item.id !== id)
+        if (reasonsCacheKey) persistDeliveryReasons(reasonsCacheKey, next)
+        return next
+      })
     } catch (e) {
       setError(e instanceof ApiError ? e.message : 'Suppression du motif impossible.')
     } finally {
@@ -897,8 +945,13 @@ export function DeliveryPage() {
     value: string
     onChange: (value: string) => void
   }) {
+    const showReasonSkeleton = loadingDeliveryReasons && deliveryReasons.length === 0
+
     return (
       <div className="space-y-3 px-5 py-4">
+        {showReasonSkeleton ? (
+          <SkeletonText lines={5} className="py-1" />
+        ) : (
         <div className="space-y-2">
           {deliveryReasons.map((reason) => (
             <div
@@ -960,7 +1013,13 @@ export function DeliveryPage() {
             <p className="text-xs text-muted-foreground">Aucun motif enregistré.</p>
           ) : null}
         </div>
-        <div className="flex gap-2">
+        )}
+        <div
+          className={cn(
+            'flex gap-2',
+            loadingDeliveryReasons && deliveryReasons.length > 0 && 'opacity-70',
+          )}
+        >
           <input
             value={reasonDraft}
             onChange={(e) => {
@@ -969,12 +1028,13 @@ export function DeliveryPage() {
             }}
             className="h-9 min-w-0 flex-1 rounded-lg border border-[#E5E7EB] bg-white px-3 text-sm outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 dark:border-input dark:bg-input/30"
             placeholder="Ajouter un autre motif..."
+            disabled={showReasonSkeleton}
           />
           <Button
             type="button"
             variant="outline"
             onClick={() => void saveReasonDraft()}
-            disabled={!reasonDraft.trim() || reasonBusy}
+            disabled={!reasonDraft.trim() || reasonBusy || showReasonSkeleton}
           >
             {reasonEditId ? 'Modifier' : 'Ajouter'}
           </Button>
@@ -995,7 +1055,6 @@ export function DeliveryPage() {
     if (next === 'returned') {
       setDriverReasonAction({ row })
       setDriverReason('')
-      setDriverReturnCondition('UNKNOWN')
       setError(null)
       return
     }
@@ -1026,12 +1085,11 @@ export function DeliveryPage() {
       await cancelPackPickOrder(
         token,
         row.id,
-        formatReturnDeliveryNotes(driverReason, driverReturnCondition),
+        formatReturnDeliveryNotes(driverReason),
         'returned',
       )
       setDriverReasonAction(null)
       setDriverReason('')
-      setDriverReturnCondition('UNKNOWN')
       await loadDriverOrders()
     } catch (e) {
       setError(e instanceof ApiError ? e.message : 'Mise à jour du statut impossible.')
@@ -1109,6 +1167,15 @@ export function DeliveryPage() {
     </div>
   ) : null
 
+  const showDriverTableSkeleton = loadingDriverOrders && driverOrders.length === 0
+  const driverTableRefreshing = loadingDriverOrders && driverOrders.length > 0
+  const showInternalTableSkeleton =
+    Boolean(shopDomain) && loadingAgentQueues && agentInternalRows.length === 0
+  const showExternalTableSkeleton =
+    Boolean(shopDomain) && loadingAgentQueues && agentExternalRows.length === 0
+  const internalTableRefreshing = loadingAgentQueues && agentInternalRows.length > 0
+  const externalTableRefreshing = loadingAgentQueues && agentExternalRows.length > 0
+
   if (driverView) {
     return (
       <div className="space-y-6">
@@ -1119,19 +1186,20 @@ export function DeliveryPage() {
                 {error}
               </p>
             ) : null}
-            {loadingDriverOrders ? (
-              <div className="rounded-lg border border-border/70 p-4">
-                <Skeleton className="h-4 w-48" />
-                <div className="mt-3 space-y-2">
-                  <Skeleton className="h-8 w-full" />
-                  <Skeleton className="h-8 w-full" />
-                  <Skeleton className="h-8 w-full" />
-                </div>
-              </div>
-            ) : driverOrders.length === 0 ? (
-              <p className="text-sm text-muted-foreground">Aucune livraison assignée pour le moment.</p>
+            {showDriverTableSkeleton ? (
+              <SkeletonTable
+                rows={5}
+                columns={DRIVER_QUEUE_COL_COUNT}
+                minWidth={1020}
+                cellKinds={['short', 'medium', 'short', 'long', 'long', 'medium', 'money', 'badge']}
+              />
             ) : (
-              <div className="overflow-x-auto rounded-lg ring-1 ring-slate-900/[0.06] dark:ring-border">
+              <div
+                className={cn(
+                  'overflow-x-auto rounded-lg ring-1 ring-slate-900/[0.06] transition-opacity duration-150 dark:ring-border',
+                  driverTableRefreshing && 'opacity-70',
+                )}
+              >
                 <Table className="w-full min-w-[1020px] text-xs">
                   <TableHeader>
                     <TableRow className="border-b border-slate-200/90 bg-slate-50/90 dark:border-border dark:bg-muted/35">
@@ -1146,6 +1214,13 @@ export function DeliveryPage() {
                     </TableRow>
                   </TableHeader>
                   <TableBody>
+                    {driverOrders.length === 0 ? (
+                      <DeliveryQueueEmptyRow
+                        colSpan={DRIVER_QUEUE_COL_COUNT}
+                        title="Aucune livraison assignée pour le moment."
+                        description="Les commandes qui vous sont affectées en livraison interne apparaîtront ici."
+                      />
+                    ) : null}
                     {driverOrders.map((row) => {
                       const st = packDeliveryStatus(row)
                       return (
@@ -1249,10 +1324,6 @@ export function DeliveryPage() {
                 </p>
               </div>
               <ReasonPicker value={driverReason} onChange={setDriverReason} />
-              <ReturnConditionPreviewPicker
-                value={driverReturnCondition}
-                onChange={setDriverReturnCondition}
-              />
               <div className="flex justify-end gap-2 border-t border-[#E5E7EB] bg-[#FAFAFA] px-5 py-4 dark:border-border dark:bg-muted/30">
                 <Button
                   type="button"
@@ -1260,7 +1331,6 @@ export function DeliveryPage() {
                   onClick={() => {
                     setDriverReasonAction(null)
                     setDriverReason('')
-                    setDriverReturnCondition('UNKNOWN')
                   }}
                   disabled={Boolean(savingPackId)}
                 >
@@ -1366,34 +1436,31 @@ export function DeliveryPage() {
             <StoreConnectionCallout className="mx-0" />
           ) : null}
 
-          {!shopDomain && stores.length > 1 ? (
-            <p className="text-sm text-muted-foreground">
-              Sélectionnez une boutique pour afficher les files de livraison.
-            </p>
-          ) : null}
-
-          {!shopDomain ? null : loadingAgentQueues && agentInternalRows.length === 0 && agentExternalRows.length === 0 ? (
-            <div className="rounded-lg border border-border/70 p-4">
-              <Skeleton className="h-4 w-48" />
-              <div className="mt-3 space-y-2">
-                <Skeleton className="h-8 w-full" />
-                <Skeleton className="h-8 w-full" />
-                <Skeleton className="h-8 w-full" />
-              </div>
-            </div>
-          ) : null}
-
-          {showInternalQueue ? (
+          {showInternalSection ? (
             <div className="space-y-3">
               <h3 className="text-sm font-semibold text-foreground">Livraison interne</h3>
-              {!shopDomain && stores.length > 1 ? null : !shopDomain ? null : !loadingAgentQueues &&
-              agentInternalRows.length === 0 ? (
-                <p className="text-sm text-muted-foreground">
-                  Aucune commande en file pour cette boutique. Les commandes confirmées en livraison interne
-                  apparaissent ici (Pack &amp; Pick).
-                </p>
-              ) : agentInternalRows.length > 0 ? (
+              {showInternalTableSkeleton ? (
+                <SkeletonTable
+                  rows={5}
+                  columns={INTERNAL_QUEUE_COL_COUNT}
+                  minWidth={980}
+                  cellKinds={[
+                    'icon',
+                    'short',
+                    'badge',
+                    'medium',
+                    'short',
+                    'long',
+                    'medium',
+                    'long',
+                    'money',
+                    'date',
+                    'badge',
+                  ]}
+                />
+              ) : (
                 <>
+                {shopDomain && agentInternalRows.length > 0 ? (
                 <div
                   className={cn(
                     'flex flex-col gap-2 rounded-xl border border-[#E5E7EB] bg-[#FAFAFA]/90 px-3 py-2.5 dark:border-border dark:bg-muted/15 sm:flex-row sm:flex-wrap sm:items-center',
@@ -1446,7 +1513,13 @@ export function DeliveryPage() {
                     </Button>
                   </div>
                 </div>
-                <div className="overflow-x-auto rounded-lg ring-1 ring-slate-900/[0.06] dark:ring-border">
+                ) : null}
+                <div
+                  className={cn(
+                    'overflow-x-auto rounded-lg ring-1 ring-slate-900/[0.06] transition-opacity duration-150 dark:ring-border',
+                    internalTableRefreshing && 'opacity-70',
+                  )}
+                >
                   <Table className="w-full min-w-[980px] text-xs">
                     <TableHeader>
                       <TableRow className="border-b border-slate-200/90 bg-slate-50/90 dark:border-border dark:bg-muted/35">
@@ -1480,6 +1553,24 @@ export function DeliveryPage() {
                       </TableRow>
                     </TableHeader>
                     <TableBody>
+                      {!shopDomain && stores.length > 1 ? (
+                        <DeliveryQueueEmptyRow
+                          colSpan={INTERNAL_QUEUE_COL_COUNT}
+                          title="Sélectionnez une boutique"
+                          description="Choisissez une boutique dans la barre d’outils pour afficher la file de livraison interne."
+                        />
+                      ) : !shopDomain ? (
+                        <DeliveryQueueEmptyRow
+                          colSpan={INTERNAL_QUEUE_COL_COUNT}
+                          title="Boutique non sélectionnée"
+                        />
+                      ) : agentInternalRows.length === 0 ? (
+                        <DeliveryQueueEmptyRow
+                          colSpan={INTERNAL_QUEUE_COL_COUNT}
+                          title="File vide"
+                          description="Aucune commande en file pour cette boutique. Les commandes confirmées en livraison interne apparaissent ici (Pack & Pick)."
+                        />
+                      ) : null}
                       {agentInternalRows.map((row) => {
                         const st = packDeliveryStatus(row)
                         const conf = row.codConfirmation
@@ -1598,18 +1689,27 @@ export function DeliveryPage() {
                   </Table>
                 </div>
                 </>
-              ) : null}
+              )}
             </div>
           ) : null}
 
-          {showExternalQueue ? (
+          {showExternalSection ? (
             <div className="space-y-3">
               <h3 className="text-sm font-semibold text-foreground">Livraison externe</h3>
-              {!shopDomain && stores.length > 1 ? null : !shopDomain ? null : !loadingAgentQueues &&
-              agentExternalRows.length === 0 ? (
-                <p className="text-sm text-muted-foreground">Aucune commande externe en file pour cette boutique.</p>
-              ) : agentExternalRows.length > 0 ? (
-                <div className="overflow-x-auto rounded-lg ring-1 ring-slate-900/[0.06] dark:ring-border">
+              {showExternalTableSkeleton ? (
+                <SkeletonTable
+                  rows={5}
+                  columns={EXTERNAL_QUEUE_COL_COUNT}
+                  minWidth={860}
+                  cellKinds={['short', 'medium', 'long', 'long', 'money', 'badge', 'medium']}
+                />
+              ) : (
+                <div
+                  className={cn(
+                    'overflow-x-auto rounded-lg ring-1 ring-slate-900/[0.06] transition-opacity duration-150 dark:ring-border',
+                    externalTableRefreshing && 'opacity-70',
+                  )}
+                >
                   <Table className="w-full min-w-[860px] text-xs">
                     <TableHeader>
                       <TableRow className="border-b border-slate-200/90 bg-slate-50/90 dark:border-border dark:bg-muted/35">
@@ -1623,6 +1723,24 @@ export function DeliveryPage() {
                       </TableRow>
                     </TableHeader>
                     <TableBody>
+                      {!shopDomain && stores.length > 1 ? (
+                        <DeliveryQueueEmptyRow
+                          colSpan={EXTERNAL_QUEUE_COL_COUNT}
+                          title="Sélectionnez une boutique"
+                          description="Choisissez une boutique dans la barre d’outils pour afficher la file de livraison externe."
+                        />
+                      ) : !shopDomain ? (
+                        <DeliveryQueueEmptyRow
+                          colSpan={EXTERNAL_QUEUE_COL_COUNT}
+                          title="Boutique non sélectionnée"
+                        />
+                      ) : agentExternalRows.length === 0 ? (
+                        <DeliveryQueueEmptyRow
+                          colSpan={EXTERNAL_QUEUE_COL_COUNT}
+                          title="File vide"
+                          description="Aucune commande externe en file pour cette boutique."
+                        />
+                      ) : null}
                       {agentExternalRows.map((row) => {
                         const draft = carrierDrafts[row.id] ?? { carrierName: '', trackingNumber: '' }
                         const busy = savingPackId === row.id
@@ -1725,7 +1843,7 @@ export function DeliveryPage() {
                     </TableBody>
                   </Table>
                 </div>
-              ) : null}
+              )}
             </div>
           ) : null}
         </CardContent>
@@ -1742,10 +1860,6 @@ export function DeliveryPage() {
               </p>
             </div>
             <ReasonPicker value={adminReason} onChange={setAdminReason} />
-            <ReturnConditionPreviewPicker
-              value={adminReturnCondition}
-              onChange={setAdminReturnCondition}
-            />
             <div className="flex justify-end gap-2 border-t border-[#E5E7EB] bg-[#FAFAFA] px-5 py-4 dark:border-border dark:bg-muted/30">
               <Button
                 type="button"
@@ -1753,7 +1867,6 @@ export function DeliveryPage() {
                 onClick={() => {
                   setAdminReasonAction(null)
                   setAdminReason('')
-                  setAdminReturnCondition('UNKNOWN')
                 }}
                 disabled={Boolean(savingPackId)}
               >

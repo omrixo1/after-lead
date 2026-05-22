@@ -1,5 +1,5 @@
-import { ChevronDown, Eye, FileText, Loader2, PackageOpen } from 'lucide-react'
-import { memo, useState } from 'react'
+import { Check, ChevronDown, Eye, FileText, Loader2, PackageOpen, Truck, UserRound } from 'lucide-react'
+import { memo, useState, type SyntheticEvent } from 'react'
 
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -54,11 +54,23 @@ function statusLabel(status: PackPickOrder['status']) {
   return labels[status]
 }
 
+function inProgressWaitingLabel(row: PackPickOrder, externalCarrierLabel: string): string {
+  if (row.fulfillmentType === 'LIVRAISON_EXTERNE') {
+    const carrier = row.carrierName?.trim() || externalCarrierLabel
+    return carrier ? `En attente ${carrier}` : 'En attente transporteur'
+  }
+  return 'En attente livreur'
+}
+
 function badgeClass(status: PackPickOrder['status']) {
-  if (status === 'DELIVERED' || status === 'HANDED_TO_CARRIER') {
+  if (status === 'DELIVERED') {
     return academySuccessOutlineBadge
   }
-  if (status === 'ASSIGNED' || status === 'OUT_FOR_DELIVERY') {
+  if (
+    status === 'HANDED_TO_CARRIER' ||
+    status === 'ASSIGNED' ||
+    status === 'OUT_FOR_DELIVERY'
+  ) {
     return 'border-blue-200 bg-blue-50 text-blue-700 dark:border-blue-900 dark:bg-blue-950/30 dark:text-blue-300'
   }
   if (status === 'PACKED') {
@@ -77,16 +89,73 @@ function driverDisplayName(user: AdminUserRow) {
 type PackPickCarrierFieldsProps = {
   row: PackPickOrder
   busy: boolean
+  defaultCarrierName?: string
   onHandoff: (payload: { carrierName: string; trackingNumber: string }) => void
+}
+
+function stopMenuCloseFromField(e: SyntheticEvent) {
+  e.stopPropagation()
 }
 
 const PackPickCarrierFields = memo(function PackPickCarrierFields({
   row,
   busy,
+  defaultCarrierName = '',
   onHandoff,
-}: PackPickCarrierFieldsProps) {
-  const [carrierName, setCarrierName] = useState(row.carrierName ?? '')
+  layout = 'inline',
+}: PackPickCarrierFieldsProps & { layout?: 'inline' | 'menu' }) {
+  const [carrierName, setCarrierName] = useState(
+    () => row.carrierName?.trim() || defaultCarrierName.trim() || '',
+  )
   const [trackingNumber, setTrackingNumber] = useState(row.trackingNumber ?? '')
+
+  if (layout === 'menu') {
+    const presetCarrier = defaultCarrierName.trim()
+    return (
+      <div
+        className="grid gap-2 px-2 pb-2"
+        onPointerDown={stopMenuCloseFromField}
+        onClick={stopMenuCloseFromField}
+      >
+        {presetCarrier ? (
+          <p className="px-0.5 text-xs text-muted-foreground">
+            Remise à <span className="font-medium text-foreground">{presetCarrier}</span>
+          </p>
+        ) : (
+          <Input
+            value={carrierName}
+            onChange={(e) => setCarrierName(e.target.value)}
+            placeholder="Transporteur"
+            className="h-8"
+            disabled={busy}
+            onKeyDown={stopMenuCloseFromField}
+          />
+        )}
+        <Input
+          value={trackingNumber}
+          onChange={(e) => setTrackingNumber(e.target.value)}
+          placeholder="N° de suivi (optionnel)"
+          className="h-8"
+          disabled={busy}
+          onKeyDown={stopMenuCloseFromField}
+        />
+        <Button
+          size="sm"
+          className="w-full"
+          disabled={busy}
+          onClick={() =>
+            onHandoff({
+              carrierName: presetCarrier || carrierName,
+              trackingNumber,
+            })
+          }
+        >
+          {busy ? <Loader2 className="size-4 animate-spin" aria-hidden /> : null}
+          Remettre au transporteur
+        </Button>
+      </div>
+    )
+  }
 
   return (
     <div className="grid min-w-[252px] gap-2 sm:grid-cols-[1fr_1fr_auto]">
@@ -116,6 +185,126 @@ const PackPickCarrierFields = memo(function PackPickCarrierFields({
   )
 })
 
+type PackPickReadyDeliveryMenuProps = {
+  row: PackPickOrder
+  rowDisabled: boolean
+  drivers: AdminUserRow[]
+  driversLoading: boolean
+  externalCarrierLabel: string
+  showExternalOption: boolean
+  onPickDriver: (id: string, name: string, driverId: string) => void
+  onPickExternalCarrier: (id: string, carrierLabel: string) => void
+  onHandToCarrier: (id: string, payload: { carrierName: string; trackingNumber: string }) => void
+}
+
+export function readyDeliveryTriggerLabel(
+  row: PackPickOrder,
+  externalCarrierLabel: string,
+): string {
+  const isInternal = row.fulfillmentType === 'LIVRAISON_INTERNE'
+  const assigned = row.assignedDriverName?.trim()
+  const carrier = row.carrierName?.trim()
+  if (isInternal && assigned) return assigned
+  if (isInternal) return 'Choisir un livreur'
+  if (carrier) return carrier
+  return externalCarrierLabel
+}
+
+const PackPickReadyDeliveryMenu = memo(function PackPickReadyDeliveryMenu({
+  row,
+  rowDisabled,
+  drivers,
+  driversLoading,
+  externalCarrierLabel,
+  showExternalOption,
+  onPickDriver,
+  onPickExternalCarrier,
+  onHandToCarrier,
+}: PackPickReadyDeliveryMenuProps) {
+  const isInternal = row.fulfillmentType === 'LIVRAISON_INTERNE'
+  const assignedLabel = row.assignedDriverName?.trim()
+  const triggerLabel = readyDeliveryTriggerLabel(row, externalCarrierLabel)
+  const externalActive =
+    !isInternal &&
+    (row.carrierName?.trim() === externalCarrierLabel ||
+      (!row.carrierName?.trim() && !row.trackingNumber?.trim()))
+
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button
+          size="sm"
+          variant="outline"
+          disabled={rowDisabled || driversLoading}
+          className="min-w-[168px] max-w-[min(100%,280px)] justify-between gap-1.5 rounded-lg"
+          aria-label={`Livraison : ${triggerLabel}`}
+        >
+          {rowDisabled || driversLoading ? (
+            <Loader2 className="size-4 shrink-0 animate-spin" aria-hidden />
+          ) : isInternal ? (
+            <UserRound className="size-3.5 shrink-0 opacity-70" aria-hidden />
+          ) : (
+            <Truck className="size-3.5 shrink-0 opacity-70" aria-hidden />
+          )}
+          <span className="min-w-0 truncate">{triggerLabel}</span>
+          <ChevronDown className="size-4 shrink-0 opacity-60" aria-hidden />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="min-w-56">
+        <DropdownMenuLabel className="text-[10px] font-normal uppercase tracking-wide text-muted-foreground">
+          Livreurs
+        </DropdownMenuLabel>
+        {drivers.length === 0 ? (
+          <DropdownMenuItem disabled>Aucun livreur configuré</DropdownMenuItem>
+        ) : (
+          drivers.map((driver) => {
+            const name = driverDisplayName(driver)
+            const isAssigned = isInternal && assignedLabel === name
+            return (
+              <DropdownMenuItem
+                key={driver.id}
+                className="gap-2"
+                disabled={rowDisabled}
+                onSelect={() => onPickDriver(row.id, name, driver.id)}
+              >
+                <UserRound className="size-4 shrink-0 opacity-70" aria-hidden />
+                <span className="flex-1 truncate">{name}</span>
+                {isAssigned ? <Check className="size-4 shrink-0 text-primary" aria-hidden /> : null}
+              </DropdownMenuItem>
+            )
+          })
+        )}
+        {showExternalOption ? (
+          <>
+            <DropdownMenuSeparator />
+            <DropdownMenuLabel className="text-[10px] font-normal uppercase tracking-wide text-muted-foreground">
+              Transporteur
+            </DropdownMenuLabel>
+            <DropdownMenuItem
+              className="gap-2"
+              disabled={rowDisabled}
+              onSelect={() => onPickExternalCarrier(row.id, externalCarrierLabel)}
+            >
+              <Truck className="size-4 shrink-0 opacity-70" aria-hidden />
+              <span className="flex-1 truncate">{externalCarrierLabel}</span>
+              {externalActive ? <Check className="size-4 shrink-0 text-primary" aria-hidden /> : null}
+            </DropdownMenuItem>
+            {!isInternal ? (
+              <PackPickCarrierFields
+                row={row}
+                busy={rowDisabled}
+                layout="menu"
+                defaultCarrierName={externalCarrierLabel}
+                onHandoff={(payload) => onHandToCarrier(row.id, payload)}
+              />
+            ) : null}
+          </>
+        ) : null}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  )
+})
+
 const packPickRowCheckboxClass =
   'size-4 shrink-0 cursor-pointer rounded border-slate-300 align-middle accent-[#1F2937] disabled:cursor-not-allowed disabled:opacity-50'
 
@@ -134,6 +323,10 @@ type PackPickOrderRowProps = {
   driversLoading: boolean
   onPrint: (row: PackPickOrder) => void
   onMarkPacked: (id: string) => void
+  multiDeliveryModes?: boolean
+  externalCarrierLabel?: string
+  onPickDriver?: (id: string, name: string, driverId: string) => void
+  onPickExternalCarrier?: (id: string, carrierLabel: string) => void
   onAssignDriver: (id: string, name: string, driverId: string) => void
   onHandToCarrier: (id: string, payload: { carrierName: string; trackingNumber: string }) => void
   onOutForDelivery: (id: string) => void
@@ -153,6 +346,10 @@ export const PackPickOrderRow = memo(function PackPickOrderRow({
   driversLoading,
   onPrint,
   onMarkPacked,
+  multiDeliveryModes = false,
+  externalCarrierLabel = 'Transporteur externe',
+  onPickDriver,
+  onPickExternalCarrier,
   onAssignDriver,
   onHandToCarrier,
   onOutForDelivery,
@@ -194,50 +391,96 @@ export const PackPickOrderRow = memo(function PackPickOrderRow({
         </Button>
       </div>
     )
-  } else if (view === 'ready' && row.fulfillmentType === 'LIVRAISON_INTERNE') {
-    const assignedLabel = row.assignedDriverName?.trim()
+  } else if (view === 'ready' && row.status === 'PACKED') {
+    const isInternal = row.fulfillmentType === 'LIVRAISON_INTERNE'
+    if (multiDeliveryModes && onPickDriver && onPickExternalCarrier) {
+      action = (
+        <PackPickReadyDeliveryMenu
+          row={row}
+          rowDisabled={rowDisabled}
+          drivers={drivers}
+          driversLoading={driversLoading}
+          externalCarrierLabel={externalCarrierLabel}
+          showExternalOption
+          onPickDriver={onPickDriver}
+          onPickExternalCarrier={onPickExternalCarrier}
+          onHandToCarrier={onHandToCarrier}
+        />
+      )
+    } else if (isInternal) {
+      const assignedLabel = row.assignedDriverName?.trim()
+      action = (
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={rowDisabled || driversLoading}
+              className="min-w-[150px] justify-between gap-1.5 rounded-lg"
+            >
+              {rowDisabled || driversLoading ? (
+                <Loader2 className="size-4 animate-spin" aria-hidden />
+              ) : (
+                <UserRound className="size-3.5 shrink-0 opacity-70" aria-hidden />
+              )}
+              <span className="truncate">{assignedLabel || 'Choisir un livreur'}</span>
+              <ChevronDown className="size-4" aria-hidden />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" className="min-w-56">
+            <DropdownMenuLabel>Livreurs</DropdownMenuLabel>
+            <DropdownMenuSeparator />
+            {drivers.length === 0 ? (
+              <DropdownMenuItem disabled>Aucun livreur configuré</DropdownMenuItem>
+            ) : (
+              drivers.map((driver) => {
+                const name = driverDisplayName(driver)
+                const isAssigned = assignedLabel === name
+                return (
+                  <DropdownMenuItem
+                    key={driver.id}
+                    className="gap-2"
+                    onSelect={() => onAssignDriver(row.id, name, driver.id)}
+                  >
+                    <span className="flex-1 truncate">{name}</span>
+                    {isAssigned ? <Check className="size-4 shrink-0 text-primary" aria-hidden /> : null}
+                  </DropdownMenuItem>
+                )
+              })
+            )}
+          </DropdownMenuContent>
+        </DropdownMenu>
+      )
+    } else {
+      action = (
+        <div className="flex flex-col items-end gap-1.5">
+          <span className="text-xs font-medium text-muted-foreground">{externalCarrierLabel}</span>
+          <PackPickCarrierFields
+            row={row}
+            busy={rowDisabled}
+            defaultCarrierName={externalCarrierLabel}
+            onHandoff={(payload) => onHandToCarrier(row.id, payload)}
+          />
+        </div>
+      )
+    }
+  } else if (view === 'in-progress' && row.status === 'READY_FOR_PICKUP') {
+    const carrier = row.carrierName?.trim() || externalCarrierLabel
     action = (
-      <DropdownMenu>
-        <DropdownMenuTrigger asChild>
-          <Button
-            size="sm"
-            variant="outline"
-            disabled={busy || driversLoading}
-            className="min-w-[150px] justify-between gap-1.5 rounded-lg"
-          >
-            {busy || driversLoading ? <Loader2 className="size-4 animate-spin" aria-hidden /> : null}
-            <span className="truncate">{assignedLabel || 'Assigner livreur'}</span>
-            <ChevronDown className="size-4" aria-hidden />
-          </Button>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" className="min-w-56">
-          <DropdownMenuLabel>Livreur</DropdownMenuLabel>
-          <DropdownMenuSeparator />
-          {drivers.length === 0 ? (
-            <DropdownMenuItem disabled>Aucun livreur disponible</DropdownMenuItem>
-          ) : (
-            drivers.map((driver) => {
-              const name = driverDisplayName(driver)
-              return (
-                <DropdownMenuItem
-                  key={driver.id}
-                  onSelect={() => onAssignDriver(row.id, name, driver.id)}
-                >
-                  <span className="truncate">{name}</span>
-                </DropdownMenuItem>
-              )
-            })
-          )}
-        </DropdownMenuContent>
-      </DropdownMenu>
-    )
-  } else if (view === 'ready' && row.fulfillmentType === 'LIVRAISON_EXTERNE') {
-    action = (
-      <PackPickCarrierFields
-        row={row}
-        busy={busy}
-        onHandoff={(payload) => onHandToCarrier(row.id, payload)}
-      />
+      <Button
+        size="sm"
+        disabled={busy}
+        title={carrier ? `Remise à ${carrier}` : undefined}
+        onClick={() =>
+          onHandToCarrier(row.id, {
+            carrierName: carrier,
+            trackingNumber: row.trackingNumber?.trim() ?? '',
+          })
+        }
+      >
+        {busy ? <Loader2 className="size-4 animate-spin" aria-hidden /> : null}
+        Sortie transporteur
+      </Button>
     )
   } else if (view === 'in-progress' && row.status === 'ASSIGNED') {
     action = (
@@ -246,8 +489,15 @@ export const PackPickOrderRow = memo(function PackPickOrderRow({
         Sortie livreur
       </Button>
     )
-  } else if (view === 'in-progress' && row.status === 'OUT_FOR_DELIVERY') {
-    action = <span className="text-xs text-muted-foreground">En attente livreur</span>
+  } else if (
+    view === 'in-progress' &&
+    (row.status === 'OUT_FOR_DELIVERY' || row.status === 'HANDED_TO_CARRIER')
+  ) {
+    action = (
+      <span className="text-xs text-muted-foreground">
+        {inProgressWaitingLabel(row, externalCarrierLabel)}
+      </span>
+    )
   }
 
   return (

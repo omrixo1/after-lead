@@ -11,8 +11,11 @@ import {
 const NS = 'returns'
 export const RETURNS_SESSION_CACHE_TTL_MS = 5 * 60 * 1000
 
-export function returnsSummaryCacheKey(shopDomain: string | null | undefined): string {
-  return `summary\u0000${shopDomain?.trim() ?? ''}`
+export function returnsSummaryCacheKey(
+  shopDomain: string | null | undefined,
+  warehouseId?: string | null,
+): string {
+  return `summary\u0000${shopDomain?.trim() ?? ''}\u0000${warehouseId?.trim() ?? ''}`
 }
 
 export function returnsOrdersCacheKey(
@@ -20,22 +23,25 @@ export function returnsOrdersCacheKey(
   received: string,
   search: string,
   page: number,
+  warehouseId?: string | null,
 ): string {
-  return `orders\u0000${shopDomain?.trim() ?? ''}\u0000${received}\u0000${search}\u0000${page}`
+  return `orders\u0000${shopDomain?.trim() ?? ''}\u0000${warehouseId?.trim() ?? ''}\u0000${received}\u0000${search}\u0000${page}`
 }
 
 export function getReturnsSummaryCache(
   shopDomain: string | null | undefined,
+  warehouseId?: string | null,
   ttlMs = RETURNS_SESSION_CACHE_TTL_MS,
 ): ReturnsSummary | null {
-  return sessionCacheGet<ReturnsSummary>(NS, returnsSummaryCacheKey(shopDomain), ttlMs)
+  return sessionCacheGet<ReturnsSummary>(NS, returnsSummaryCacheKey(shopDomain, warehouseId), ttlMs)
 }
 
 export function setReturnsSummaryCache(
   shopDomain: string | null | undefined,
   value: ReturnsSummary,
+  warehouseId?: string | null,
 ): void {
-  sessionCacheSet(NS, returnsSummaryCacheKey(shopDomain), { ...value })
+  sessionCacheSet(NS, returnsSummaryCacheKey(shopDomain, warehouseId), { ...value })
 }
 
 export function getReturnsOrdersCache(
@@ -43,11 +49,12 @@ export function getReturnsOrdersCache(
   received: string,
   search: string,
   page: number,
+  warehouseId?: string | null,
   ttlMs = RETURNS_SESSION_CACHE_TTL_MS,
 ): ReturnsOrdersResponse | null {
   return sessionCacheGet<ReturnsOrdersResponse>(
     NS,
-    returnsOrdersCacheKey(shopDomain, received, search, page),
+    returnsOrdersCacheKey(shopDomain, received, search, page, warehouseId),
     ttlMs,
   )
 }
@@ -58,8 +65,9 @@ export function setReturnsOrdersCache(
   search: string,
   page: number,
   value: ReturnsOrdersResponse,
+  warehouseId?: string | null,
 ): void {
-  sessionCacheSet(NS, returnsOrdersCacheKey(shopDomain, received, search, page), {
+  sessionCacheSet(NS, returnsOrdersCacheKey(shopDomain, received, search, page, warehouseId), {
     ...value,
     items: value.items.map((row) => ({ ...row })),
   })
@@ -81,12 +89,14 @@ export function optimisticRemovePendingReturns(
   search: string,
   page: number,
   orderIds: string[],
+  warehouseId?: string | null,
 ): void {
   const n = orderIds.length
   if (n === 0) return
   const idSet = new Set(orderIds)
+  const wh = warehouseId?.trim() ?? ''
 
-  queryClient.setQueryData<ReturnsSummary>(['returns', 'summary', shopDomain], (prev) => {
+  queryClient.setQueryData<ReturnsSummary>(['returns', 'summary', shopDomain, wh], (prev) => {
     if (!prev) return prev
     return {
       ...prev,
@@ -96,7 +106,7 @@ export function optimisticRemovePendingReturns(
   })
 
   queryClient.setQueryData<ReturnsOrdersResponse>(
-    ['returns', 'orders', shopDomain, 'pending', search, page],
+    ['returns', 'orders', shopDomain, 'pending', search, page, wh],
     (prev) => {
       if (!prev) return prev
       return {
@@ -107,7 +117,7 @@ export function optimisticRemovePendingReturns(
     },
   )
 
-  patchReturnsAfterConfirm(shopDomain, 'pending', search, page, orderIds)
+  patchReturnsAfterConfirm(shopDomain, 'pending', search, page, orderIds, warehouseId)
 }
 
 export function patchReturnsAfterConfirm(
@@ -116,12 +126,13 @@ export function patchReturnsAfterConfirm(
   search: string,
   page: number,
   orderIds: string[],
+  warehouseId?: string | null,
 ): void {
   const idSet = new Set(orderIds)
   const n = orderIds.length
   if (n === 0) return
 
-  sessionCacheUpdate<ReturnsSummary>(NS, returnsSummaryCacheKey(shopDomain), (prev) => ({
+  sessionCacheUpdate<ReturnsSummary>(NS, returnsSummaryCacheKey(shopDomain, warehouseId), (prev) => ({
     ...prev,
     pendingReceiptCount: Math.max(0, prev.pendingReceiptCount - n),
     receivedAtWarehouseCount: prev.receivedAtWarehouseCount + n,
@@ -130,7 +141,7 @@ export function patchReturnsAfterConfirm(
   if (received === 'pending') {
     sessionCacheUpdate<ReturnsOrdersResponse>(
       NS,
-      returnsOrdersCacheKey(shopDomain, received, search, page),
+      returnsOrdersCacheKey(shopDomain, received, search, page, warehouseId),
       (prev) => ({
         ...prev,
         total: Math.max(0, prev.total - n),

@@ -5,10 +5,12 @@ import {
   ForbiddenException,
   HttpException,
   HttpStatus,
+  Inject,
   Injectable,
   Logger,
   NotFoundException,
   ServiceUnavailableException,
+  forwardRef,
 } from '@nestjs/common'
 import { ConfigService } from '@nestjs/config'
 import { HrTaskEventType } from '@prisma/client'
@@ -34,9 +36,17 @@ import {
   type CodConfirmationKey,
 } from '../cod/cod-order-confirmation.repository'
 import { PrismaService } from '../prisma/prisma.service'
+import { PackPickService } from '../pack-pick/pack-pick.service'
 import { OrderLifecycleService } from './order-lifecycle.service'
 import {
+  badCod,
   COD_FULFILLMENT_ERROR_CODES,
+  defaultPackPickExecutionWhenDeferred,
+  buildFulfillmentModesSnapshot,
+  effectiveFulfillmentTypeFromOrder,
+  executionFulfillmentTypeAtCodConfirm,
+  fulfillmentConfigTypeForApi,
+  fulfillmentModesForUniversalOrder,
   inferPreviewCodDeliveryWhenUnset,
   isBadRequestWithCodCode,
   normalizeFulfillmentModesFromConfig,
@@ -145,6 +155,12 @@ export interface ShopifyOrder {
   isCod?: boolean
   /** Type logistique de la config ERP liée à la commande (si jointure disponible). */
   fulfillmentConfigType?: 'FULFILLMENT_CENTER' | 'LIVRAISON_INTERNE' | 'LIVRAISON_EXTERNE' | null
+  /** Chemin logistique figé après confirmation (source de vérité pour libellés). */
+  executionFulfillmentType?: 'FULFILLMENT_CENTER' | 'LIVRAISON_INTERNE' | 'LIVRAISON_EXTERNE' | null
+  /** Modes fulfillment figés à la création (évite conflit si la config boutique change). */
+  fulfillmentActiveModesSnapshot?: string[] | null
+  /** Modes actifs live sur la config liée (repli si snapshot absent). */
+  fulfillmentActiveModes?: string[]
   /** Doublon téléphone détecté (autre commande récente même phone1 normalisé). */
   is_doublon?: boolean
   /** Commande saisie hors Shopify (réseaux sociaux, etc.) : identifiant négatif. */
@@ -257,7 +273,22 @@ export class ShopifyService {
     private readonly inventoryService: InventoryService,
     private readonly crm: CrmService,
     private readonly hrEarnings: HrEarningsService,
+    @Inject(forwardRef(() => PackPickService))
+    private readonly packPick: PackPickService,
   ) {}
+
+  /** Modes logistiques effectifs pour une commande (snapshot figé à la création). */
+  private codOrderFulfillmentModes(
+    order: CodUniversalOrderResolved,
+    storeModes?: string[],
+  ) {
+    return fulfillmentModesForUniversalOrder({
+      fulfillmentActiveModesSnapshot: order.fulfillmentActiveModesSnapshot,
+      orderFulfillmentActiveModes: order.fulfillmentConfig?.fulfillmentActiveModes,
+      orderConfigType: order.fulfillmentConfig?.type ?? null,
+      storeFulfillmentActiveModes: storeModes,
+    })
+  }
 
   private requireTenant(access: ShopAccessContext | undefined): string {
     const t = access?.tenantId?.trim()
@@ -358,14 +389,14 @@ export class ShopifyService {
   private get backendPublicUrl(): string {
     const raw =
       this.config.get<string>('BACKEND_PUBLIC_URL')?.trim() ||
-      `http://localhost:${this.config.get<string>('PORT')?.trim() || '5001'}`
+      `http://localhost:${this.config.get<string>('PORT')?.trim() || '5002'}`
     return raw.replace(/\/$/, '')
   }
 
   private get frontendPublicUrl(): string {
     return (
       this.config.get<string>('FRONTEND_PUBLIC_URL')?.trim() ||
-      'http://localhost:3000'
+      'http://localhost:3003'
     ).replace(/\/$/, '')
   }
 
@@ -1465,6 +1496,8 @@ export class ShopifyService {
         firstSeenAt: true,
         lastSeenAt: true,
         lineItems: true,
+        executionFulfillmentType: true,
+        fulfillmentActiveModesSnapshot: true,
         fulfillmentConfig: { select: { type: true } },
       },
     })
@@ -1541,7 +1574,9 @@ export class ShopifyService {
         utmCampaign: r.utmCampaign,
         paymentMethod: r.paymentMethod,
         isCod: r.isCod,
-        fulfillmentConfigType: r.fulfillmentConfig?.type ?? null,
+        fulfillmentConfigType: fulfillmentConfigTypeForApi(r),
+        executionFulfillmentType: r.executionFulfillmentType ?? null,
+        fulfillmentActiveModesSnapshot: r.fulfillmentActiveModesSnapshot ?? [],
       }
     })
 
@@ -2125,10 +2160,12 @@ export class ShopifyService {
 
     const mergedDeliveryType = this.normalizeCodDeliveryType(input.deliveryType)
     const fcRow = codLifecycleResolved.fulfillmentConfig
-    let resolvedExecutionForConfirm: FulfillmentType
+    const confirmModesManual = this.codOrderFulfillmentModes(codLifecycleResolved)
+    const modesForResolve = confirmModesManual.map(String)
+    let resolvedExecutionForConfirm: FulfillmentType | null
     try {
       resolvedExecutionForConfirm = resolveExecutionFulfillmentType({
-        fulfillmentActiveModes: fcRow?.fulfillmentActiveModes ?? [],
+        fulfillmentActiveModes: modesForResolve,
         configType: fcRow?.type ?? null,
         codDeliveryType: mergedDeliveryType,
         deliveryUiOption: null,
@@ -2147,6 +2184,11 @@ export class ShopifyService {
         'Configuration de livraison incohérente pour cette commande manuelle.',
       )
     }
+
+    resolvedExecutionForConfirm = executionFulfillmentTypeAtCodConfirm({
+      activeModes: confirmModesManual,
+      resolvedFromDelivery: resolvedExecutionForConfirm,
+    })
 
     if (resolvedExecutionForConfirm !== 'FULFILLMENT_CENTER') {
       const stock = await this.inventoryService.checkStockAvailability(
@@ -2188,7 +2230,7 @@ export class ShopifyService {
       where: { id: codLifecycleResolved.id },
       select: { executionFulfillmentType: true },
     })
-    if (existingExec?.executionFulfillmentType == null) {
+    if (existingExec?.executionFulfillmentType == null && resolvedExecutionForConfirm) {
       await this.prisma.universalOrder.update({
         where: { id: codLifecycleResolved.id },
         data: { executionFulfillmentType: resolvedExecutionForConfirm },
@@ -2360,6 +2402,8 @@ export class ShopifyService {
     force?: boolean
     /** Disambiguate shipper when both LIVRAISON_EXTERNE and FULFILLMENT_CENTER are active (must match COD UI). */
     deliveryUiOption?: CodDeliveryUiOption | null
+    /** Livraison interne : entrepôt de préparation (obligatoire si plusieurs entrepôts éligibles). */
+    warehouseId?: string | null
   }): Promise<CodOrderConfirmation> {
     const normalized = this.normalizeShopDomain(input.shopDomain)
     const channelApi = await this.getShopifyChannelIntegrationForApi(
@@ -2563,7 +2607,13 @@ export class ShopifyService {
     let mergedDeliveryAvailableFrom: string | null = null
     let mergedDeliveryAvailableTo: string | null = null
     let mergedDeliveryAvailableNote: string | null = null
-    if (mergedDeliveryType === 'internal') {
+    const internalAvailHintsOnConfirm =
+      effectiveStatus === 'confirmed' &&
+      mergedDeliveryType === null &&
+      (input.warehouseId?.trim() ||
+        input.deliveryAvailableFrom !== undefined ||
+        input.deliveryAvailableTo !== undefined)
+    if (mergedDeliveryType === 'internal' || internalAvailHintsOnConfirm) {
       mergedDeliveryAvailableFrom = mergeText(
         input.deliveryAvailableFrom,
         existing?.deliveryAvailableFrom,
@@ -2742,27 +2792,53 @@ export class ShopifyService {
       mergedDeliveryType === 'internal' &&
       (mergedInternal === 'returned' || mergedInternal === 'cancelled')
 
+    const confirmFcRow =
+      transitioningToConfirmed && codLifecycleResolved
+        ? codLifecycleResolved.fulfillmentConfig
+        : null
+    let confirmModes: FulfillmentType[] = []
+    let packPickDeferredAtConfirm = false
+    if (transitioningToConfirmed && codLifecycleResolved) {
+      const storeFulfillment = await this.appSettings.getFulfillmentSettings(
+        tenantIdCtx,
+        codLifecycleResolved.channelIntegrationId ?? undefined,
+      )
+      confirmModes = this.codOrderFulfillmentModes(
+        codLifecycleResolved,
+        storeFulfillment.fulfillmentActiveModes,
+      )
+      if (mergedDeliveryType === null) {
+        packPickDeferredAtConfirm =
+          inferPreviewCodDeliveryWhenUnset({
+            modes: confirmModes,
+            deliveryUiOption: input.deliveryUiOption ?? null,
+          }).kind === 'DEFERRED_TO_PACK_PICK'
+      }
+    }
+
+    if (
+      transitioningToConfirmed &&
+      codLifecycleResolved &&
+      !skipConfirmBecauseDeliveryReturn &&
+      (mergedDeliveryType === 'internal' || packPickDeferredAtConfirm)
+    ) {
+      codLifecycleResolved = await this.applyCodInternalWarehouseChoice(
+        tenantIdCtx,
+        codLifecycleResolved,
+        input.warehouseId,
+      )
+    }
+
     if (transitioningToConfirmed && codLifecycleResolved && !skipConfirmBecauseDeliveryReturn) {
       const fcRow = codLifecycleResolved.fulfillmentConfig
-      try {
-        resolvedExecutionForConfirm = resolveExecutionFulfillmentType({
-          fulfillmentActiveModes: fcRow?.fulfillmentActiveModes ?? [],
-          configType: fcRow?.type ?? null,
-          codDeliveryType: mergedDeliveryType,
-          deliveryUiOption: input.deliveryUiOption ?? null,
-        })
-      } catch (e) {
-        if (e instanceof BadRequestException) throw e
-        this.logger.error(
-          `[COD] resolveExecutionFulfillmentType unexpected shop=${normalized} orderId=${input.orderId}`,
-          e,
-        )
-        throw new BadRequestException(
-          'Configuration de livraison incohérente pour cette commande.',
-        )
-      }
-      const shouldUpdateInventory = resolvedExecutionForConfirm !== 'FULFILLMENT_CENTER'
-      if (shouldUpdateInventory) {
+      const modes =
+        confirmModes.length > 0
+          ? confirmModes
+          : this.codOrderFulfillmentModes(codLifecycleResolved)
+      const modesForResolve = modes.map(String)
+
+      const runStockReserveIfNeeded = async (execution: FulfillmentType) => {
+        if (execution === 'FULFILLMENT_CENTER') return
         const stock = await this.inventoryService.checkStockAvailability(
           codLifecycleResolved,
           tenantIdCtx,
@@ -2789,6 +2865,77 @@ export class ShopifyService {
           )
         }
       }
+
+      if (mergedDeliveryType === null) {
+        const inferred = inferPreviewCodDeliveryWhenUnset({
+          modes,
+          deliveryUiOption: input.deliveryUiOption ?? null,
+        })
+        if (inferred.kind === 'DEFERRED_TO_PACK_PICK') {
+          resolvedExecutionForConfirm = defaultPackPickExecutionWhenDeferred(modes)
+          if (modes.includes('LIVRAISON_INTERNE')) {
+            await runStockReserveIfNeeded(resolvedExecutionForConfirm)
+          }
+        } else if (inferred.kind === 'ok') {
+          try {
+            resolvedExecutionForConfirm = resolveExecutionFulfillmentType({
+              fulfillmentActiveModes: modesForResolve,
+              configType: fcRow?.type ?? null,
+              codDeliveryType: inferred.codDeliveryType,
+              deliveryUiOption: inferred.deliveryUiOption,
+            })
+          } catch (e) {
+            if (e instanceof BadRequestException) throw e
+            throw new BadRequestException(
+              'Configuration de livraison incohérente pour cette commande.',
+            )
+          }
+          await runStockReserveIfNeeded(resolvedExecutionForConfirm)
+        } else if (inferred.kind === 'FULFILLMENT_CENTER_ONLY') {
+          try {
+            resolvedExecutionForConfirm = resolveExecutionFulfillmentType({
+              fulfillmentActiveModes: modesForResolve,
+              configType: fcRow?.type ?? null,
+              codDeliveryType: 'shipper',
+              deliveryUiOption: 'fulfillment',
+            })
+          } catch (e) {
+            if (e instanceof BadRequestException) throw e
+            throw new BadRequestException(
+              'Configuration de livraison incohérente pour cette commande.',
+            )
+          }
+        } else {
+          throw badCod(
+            COD_FULFILLMENT_ERROR_CODES.DELIVERY_TYPE_REQUIRED,
+            'Indiquez le mode de livraison avant de confirmer.',
+          )
+        }
+      } else {
+        try {
+          resolvedExecutionForConfirm = resolveExecutionFulfillmentType({
+            fulfillmentActiveModes: modesForResolve,
+            configType: fcRow?.type ?? null,
+            codDeliveryType: mergedDeliveryType,
+            deliveryUiOption: input.deliveryUiOption ?? null,
+          })
+        } catch (e) {
+          if (e instanceof BadRequestException) throw e
+          this.logger.error(
+            `[COD] resolveExecutionFulfillmentType unexpected shop=${normalized} orderId=${input.orderId}`,
+            e,
+          )
+          throw new BadRequestException(
+            'Configuration de livraison incohérente pour cette commande.',
+          )
+        }
+        await runStockReserveIfNeeded(resolvedExecutionForConfirm)
+      }
+
+      resolvedExecutionForConfirm = executionFulfillmentTypeAtCodConfirm({
+        activeModes: modes,
+        resolvedFromDelivery: resolvedExecutionForConfirm,
+      })
     }
 
     const codUpdateData: Prisma.CodOrderConfirmationUpdateInput = {
@@ -3483,10 +3630,37 @@ export class ShopifyService {
       })
     }
 
+    /** Externe confirmé puis remis transporteur : `handToCarrier` passe la commande en SHIPPED — on la garde visible ici jusqu’à livraison / API transporteur. */
+    const carrierPipelineRows = await this.prisma.codOrderConfirmation.findMany({
+      where: codConfirmationScopedWhere(integration.tenantId, normalized, integration.id, {
+        status: 'confirmed',
+        deliveryType: 'shipper',
+        excludeFromCodConfirmationList: false,
+      }),
+      select: { orderId: true },
+    })
+    const carrierPipelineOrderIds = carrierPipelineRows
+      .map((r) => r.orderId)
+      .filter((id) => /^\d+$/.test(id))
+
+    const universalStatusWhere: Prisma.UniversalOrderWhereInput =
+      carrierPipelineOrderIds.length > 0
+        ? {
+            OR: [
+              { status: { in: ['OPEN', 'CONFIRMED'] } },
+              {
+                status: 'SHIPPED',
+                sourceOrderId: { in: carrierPipelineOrderIds },
+                executionFulfillmentType: 'LIVRAISON_EXTERNE',
+              },
+            ],
+          }
+        : { status: { in: ['OPEN', 'CONFIRMED'] } }
+
     const where: Prisma.UniversalOrderWhereInput = {
       tenantId: integration.tenantId,
       channelIntegrationId: integration.id,
-      status: { in: ['OPEN', 'CONFIRMED'] },
+      ...universalStatusWhere,
       financialStatus: { in: financialStatuses },
       ...(Object.keys(createdAtWhere).length > 0 ? { firstSeenAt: createdAtWhere } : {}),
       ...(excludedOrderIds.length > 0 ? { sourceOrderId: { notIn: excludedOrderIds } } : {}),
@@ -3533,8 +3707,11 @@ export class ShopifyService {
           blacklistedCustomer: true,
           warehouseId: true,
           executionFulfillmentType: true,
+          fulfillmentActiveModesSnapshot: true,
           lineItems: true,
-          fulfillmentConfig: { select: { type: true } },
+          fulfillmentConfig: {
+            select: { type: true, fulfillmentActiveModes: true },
+          },
           warehouse: { select: { name: true } },
         },
     })
@@ -3635,13 +3812,16 @@ export class ShopifyService {
         isCod: r.isCod,
         blacklisted_customer: r.blacklistedCustomer === true,
         risky_customer: risky,
-        fulfillmentConfigType: r.fulfillmentConfig?.type ?? null,
+        fulfillmentConfigType: fulfillmentConfigTypeForApi(r),
+        executionFulfillmentType: r.executionFulfillmentType ?? null,
+        fulfillmentActiveModesSnapshot: r.fulfillmentActiveModesSnapshot ?? null,
+        fulfillmentActiveModes: r.fulfillmentConfig?.fulfillmentActiveModes ?? [],
         warehouseId: r.warehouseId ?? null,
         warehouseName: r.warehouse?.name ?? null,
         warehouseUnresolvedSplit:
           r.status === 'CONFIRMED' &&
           r.warehouseId == null &&
-          (r.executionFulfillmentType ?? r.fulfillmentConfig?.type) === 'LIVRAISON_INTERNE',
+          effectiveFulfillmentTypeFromOrder(r) === 'LIVRAISON_INTERNE',
       }
     }),
     )
@@ -3936,9 +4116,15 @@ export class ShopifyService {
         OR: [{ channelIntegrationId: integrationRow.id }, { isDefault: true }],
       },
       orderBy: [{ channelIntegrationId: 'desc' }, { isDefault: 'desc' }],
-      select: { id: true },
+      select: { id: true, fulfillmentActiveModes: true, type: true },
     })
     const resolvedConfigId = fulfillmentConfig?.id ?? null
+    const fulfillmentModesSnapshot = fulfillmentConfig
+      ? buildFulfillmentModesSnapshot(
+          fulfillmentConfig.fulfillmentActiveModes,
+          fulfillmentConfig.type,
+        )
+      : []
 
     const parsedLines = this.parseManualCodStoredLineItems(manual.lineItems)
     const lineItemsJson = parsedLines.map((li) => ({
@@ -4009,6 +4195,7 @@ export class ShopifyService {
         paymentMethod: 'cod',
         isCod: true,
         fulfillmentConfigId: resolvedConfigId,
+        fulfillmentActiveModesSnapshot: fulfillmentModesSnapshot,
         rawPayload: rawPayload as unknown as Prisma.InputJsonValue,
       },
       update: {
@@ -4031,6 +4218,75 @@ export class ShopifyService {
     )
 
     return universalOrder
+  }
+
+  /** Entrepôts éligibles pour préparation (livraison interne) avant confirmation agent. */
+  async codPreparationWarehouseOptions(input: {
+    shopDomain: string
+    orderId: number
+    access: ShopAccessContext
+  }): Promise<{ options: Array<{ warehouseId: string; name: string; sufficient: boolean }> }> {
+    const normalized = this.normalizeShopDomain(input.shopDomain)
+    const tenantIdCtx = this.requireTenant(input.access)
+    if (input.orderId < 0) return { options: [] }
+    const resolved = await this.resolveUniversalOrderForCodLifecycle(
+      input.orderId,
+      normalized,
+      tenantIdCtx,
+    )
+    if (!resolved) {
+      throw new NotFoundException('Commande introuvable pour ce magasin.')
+    }
+    return this.packPick.preparationWarehouseOptionsForUniversalOrder(
+      tenantIdCtx,
+      resolved.id,
+      resolved.warehouseId,
+    )
+  }
+
+  /**
+   * Fixe l’entrepôt sur UniversalOrder (+ PackPick si présent) avant réservation stock.
+   */
+  private async applyCodInternalWarehouseChoice(
+    tenantId: string,
+    order: CodUniversalOrderResolved,
+    warehouseIdInput?: string | null,
+  ): Promise<CodUniversalOrderResolved> {
+    const { options } = await this.packPick.preparationWarehouseOptionsForUniversalOrder(
+      tenantId,
+      order.id,
+      order.warehouseId ?? warehouseIdInput,
+    )
+    if (options.length === 0) return order
+
+    let chosen = warehouseIdInput?.trim() || order.warehouseId?.trim() || ''
+    if (options.length === 1) {
+      chosen = options[0]!.warehouseId
+    } else if (!chosen || !options.some((o) => o.warehouseId === chosen)) {
+      throw new BadRequestException(
+        'Choisissez l’entrepôt de préparation avant de confirmer (plusieurs entrepôts disponibles).',
+      )
+    } else {
+      const pick = options.find((o) => o.warehouseId === chosen)
+      if (!pick?.sufficient && !pick?.fallback) {
+        throw new BadRequestException(
+          'Stock insuffisant dans l’entrepôt sélectionné pour toutes les lignes.',
+        )
+      }
+    }
+
+    await this.prisma.$transaction([
+      this.prisma.universalOrder.update({
+        where: { id: order.id },
+        data: { warehouseId: chosen },
+      }),
+      this.prisma.packPickOrder.updateMany({
+        where: { universalOrderId: order.id },
+        data: { warehouseId: chosen },
+      }),
+    ])
+
+    return { ...order, warehouseId: chosen }
   }
 
   /**
@@ -4097,10 +4353,8 @@ export class ShopifyService {
 
       const fcRow = codLifecycleResolved.fulfillmentConfig
 
-      const modes = normalizeFulfillmentModesFromConfig({
-        fulfillmentActiveModes: fcRow?.fulfillmentActiveModes ?? [],
-        configType: fcRow?.type ?? null,
-      })
+      const modes = this.codOrderFulfillmentModes(codLifecycleResolved)
+      const modesForResolve = modes.map(String)
 
       /**
        * Précontrôle à l’ouverture de la modale COD : quand le client demande explicitement
@@ -4175,6 +4429,33 @@ export class ShopifyService {
         if (inferred.kind === 'FULFILLMENT_CENTER_ONLY') {
           return { checked: false, reason: 'FULFILLMENT_CENTER' }
         }
+        if (inferred.kind === 'DEFERRED_TO_PACK_PICK') {
+          if (!modes.includes('LIVRAISON_INTERNE')) {
+            return { checked: false, reason: 'FULFILLMENT_CENTER' }
+          }
+          const stockDeferred = await this.inventoryService.checkStockAvailability(
+            codLifecycleResolved,
+            tenantIdCtx,
+          )
+          if (stockDeferred.ok) {
+            return { checked: true, ok: true }
+          }
+          return {
+            checked: true,
+            ok: false,
+            failures: stockDeferred.failures.map((f) => ({
+              ...(f.sku ? { sku: f.sku } : {}),
+              designation: f.designation,
+              requested: f.requested,
+              available: f.available,
+              reason: f.reason ?? 'INSUFFICIENT_STOCK',
+              ...(f.availableInBestWarehouse != null
+                ? { availableInBestWarehouse: f.availableInBestWarehouse }
+                : {}),
+              ...(f.warehouses?.length ? { warehouses: f.warehouses } : {}),
+            })),
+          }
+        }
         codForResolve = {
           type: inferred.codDeliveryType,
           ui: inferred.deliveryUiOption,
@@ -4182,7 +4463,7 @@ export class ShopifyService {
       }
 
       const resolvedExecution = resolveExecutionFulfillmentType({
-        fulfillmentActiveModes: fcRow?.fulfillmentActiveModes ?? [],
+        fulfillmentActiveModes: modesForResolve,
         configType: fcRow?.type ?? null,
         codDeliveryType: codForResolve.type,
         deliveryUiOption: codForResolve.ui,

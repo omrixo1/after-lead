@@ -12,6 +12,7 @@ import {
   Search,
   Truck,
   UserRound,
+  Warehouse,
 } from 'lucide-react'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useState } from 'react'
 import { Link, useOutletContext } from 'react-router-dom'
@@ -19,9 +20,23 @@ import { Link, useOutletContext } from 'react-router-dom'
 import type { AppLayoutOutletContext } from '@/components/layout/AppLayout'
 import { CodPeriodRangePicker } from '@/components/cod-period-range-picker'
 import { PackPickOrderDetailsDialog } from '@/components/pack-pick/pack-pick-order-details-dialog'
-import { PackPickOrderRow } from '@/components/pack-pick/pack-pick-order-row'
+import {
+  PackPickOrderRow,
+  readyDeliveryTriggerLabel,
+} from '@/components/pack-pick/pack-pick-order-row'
 import { useAuth } from '@/auth/auth-context'
 import { useFulfillmentNavigation } from '@/context/fulfillment-navigation-context'
+import {
+  deliveryCompanyDisplayName,
+  resolveShopifyChannelIntegrationId,
+} from '@/lib/fulfillment-partner-labels'
+import {
+  getChannelIntegrationsSessionCache,
+  setChannelIntegrationsSessionCache,
+} from '@/lib/inventory-session-cache'
+import { listInventoryChannelIntegrations } from '@/lib/inventory-api'
+import { onFulfillmentChanged } from '@/lib/fulfillment-events'
+import { tenantDefersInterneExterneChoiceToPackPick } from '@/lib/order-fulfillment-delivery-options'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader } from '@/components/ui/card'
 import {
@@ -40,6 +55,7 @@ import { StoreConnectionCallout } from '@/components/ui/store-connection-callout
 import { Table, TableBody, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { getActiveShopifyShopDomain, setActiveShopifyShopDomain } from '@/lib/active-shopify-shop'
 import { getFulfillmentAppSettings } from '@/lib/app-settings-api'
+import { listWarehouses, type WarehouseRow } from '@/lib/inventory-api'
 import { ApiError } from '@/lib/api'
 import { listShopifyStores, type ShopifyStore } from '@/lib/shopify-api'
 import {
@@ -51,12 +67,21 @@ import {
   handPackPickToCarrier,
   markPackPickOutForDelivery,
   markPackPickPacked,
+  setPackPickDeliveryMode,
   type PackPickOrder,
   type PackPickView,
 } from '@/lib/pack-pick-api'
 import {
+  getStoredPreparationWarehouseId,
+  resolvePreparationWarehouseId,
+  setStoredPreparationWarehouseId,
+} from '@/lib/warehouse-filter-prefs'
+import {
   filterPackPickRows,
   packPickFulfillmentFilterTriggerLabel,
+  packPickWarehouseFilterTriggerLabel,
+  packPickRowEligibleForCarrierDeparture,
+  packPickRowEligibleForOutForDelivery,
   packPickRowSelectable,
   packPickStatusFilterOptions,
   packPickStatusFilterTriggerLabel,
@@ -107,6 +132,8 @@ const packPickViewTabClass = (active: boolean) =>
 const PACK_PICK_TOOLBAR_MENU_CLASS =
   'max-h-[min(420px,calc(100vh-8rem))] overflow-y-auto rounded-xl border border-slate-200/80 bg-white/95 p-1.5 text-popover-foreground shadow-xl backdrop-blur-sm dark:border-border dark:bg-popover dark:shadow-2xl'
 
+const EMPTY_WAREHOUSES: readonly WarehouseRow[] = []
+
 function packPickToolbarShopTriggerClass(disabled: boolean): string {
   return cn(
     'inline-flex h-9 min-w-[180px] max-w-[260px] items-center justify-between gap-1.5 rounded-lg border px-2.5 text-left text-sm font-medium leading-none shadow-xs outline-none transition-all duration-200',
@@ -147,8 +174,14 @@ export function PackPickPage() {
   const { token } = useAuth()
   const { setPageHeaderEnd } = useOutletContext<AppLayoutOutletContext>()
   const queryClient = useQueryClient()
-  const { isReady: fulfillmentNavReady, hasConnectedStore, showDeliveryPage } = useFulfillmentNavigation()
+  const {
+    isReady: fulfillmentNavReady,
+    hasConnectedStore,
+    showDeliveryPage,
+    deliveryDropdownOptions,
+  } = useFulfillmentNavigation()
   const packPickEnabled = fulfillmentNavReady && hasConnectedStore && showDeliveryPage
+  const multiDeliveryModes = tenantDefersInterneExterneChoiceToPackPick(deliveryDropdownOptions)
 
   const [stores, setStores] = useState<ShopifyStore[]>([])
   const [shopDomain, setShopDomain] = useState<string | null>(null)
@@ -164,6 +197,9 @@ export function PackPickPage() {
   const [periodFrom, setPeriodFrom] = useState('')
   const [periodTo, setPeriodTo] = useState('')
   const [fulfillmentFilter, setFulfillmentFilter] = useState<PackPickFulfillmentFilter>('all')
+  const [warehouseFilterId, setWarehouseFilterId] = useState(
+    () => getStoredPreparationWarehouseId() ?? '',
+  )
   const [statusFilter, setStatusFilter] = useState<PackPickStatusFilter>('all')
   const [page, setPage] = useState(0)
   const [pageSize, setPageSize] = useState<PackPickPageSize>(() => getStoredPackPickPageSize(25))
@@ -217,15 +253,86 @@ export function PackPickPage() {
     setActiveShopifyShopDomain(shopDomain)
   }, [shopDomain])
 
-  const ordersQuery = usePackPickOrders(token, view, packPickEnabled, shopDomain)
-  const viewCountsQuery = usePackPickViewCounts(token, packPickEnabled, shopDomain)
-  const driversQuery = usePackPickDrivers(token, packPickEnabled && view === 'ready' && !!shopDomain)
-  const fulfillmentSettingsQuery = useQuery({
-    queryKey: ['pack-pick-fulfillment-settings', token],
-    queryFn: () => getFulfillmentAppSettings(token!),
+  const warehousesQuery = useQuery({
+    queryKey: ['pack-pick', 'warehouses'],
+    queryFn: () => listWarehouses(token!),
     enabled: packPickEnabled && !!token,
+    staleTime: 5 * 60_000,
+  })
+  const warehouses = useMemo(
+    () => warehousesQuery.data ?? EMPTY_WAREHOUSES,
+    [warehousesQuery.data],
+  )
+
+  const selectedWarehouseId = useMemo(
+    () => resolvePreparationWarehouseId(warehouses, warehouseFilterId),
+    [warehouseFilterId, warehouses],
+  )
+
+  useEffect(() => {
+    if (warehouses.length === 0) return
+    const resolved = resolvePreparationWarehouseId(warehouses, warehouseFilterId)
+    if (resolved !== warehouseFilterId) {
+      setWarehouseFilterId(resolved)
+    }
+  }, [warehouses, warehouseFilterId])
+
+  const ordersQuery = usePackPickOrders(
+    token,
+    view,
+    packPickEnabled && !!selectedWarehouseId,
+    shopDomain,
+    selectedWarehouseId,
+  )
+  const viewCountsQuery = usePackPickViewCounts(
+    token,
+    packPickEnabled && !!selectedWarehouseId,
+    shopDomain,
+    selectedWarehouseId,
+  )
+  const driversQuery = usePackPickDrivers(
+    token,
+    packPickEnabled && (view === 'ready' || view === 'in-progress') && !!shopDomain,
+  )
+  const channelIntegrationsQuery = useQuery({
+    queryKey: ['pack-pick', 'channel-integrations', token],
+    queryFn: async () => {
+      const rows = await listInventoryChannelIntegrations(token!)
+      setChannelIntegrationsSessionCache(rows)
+      return rows
+    },
+    enabled: packPickEnabled && !!token,
+    initialData: () => getChannelIntegrationsSessionCache() ?? undefined,
+    staleTime: 5 * 60_000,
+  })
+  const packPickChannelIntegrationId = useMemo(
+    () =>
+      resolveShopifyChannelIntegrationId(shopDomain, channelIntegrationsQuery.data ?? []),
+    [shopDomain, channelIntegrationsQuery.data],
+  )
+  const fulfillmentSettingsQuery = useQuery({
+    queryKey: ['pack-pick-fulfillment-settings', token, packPickChannelIntegrationId ?? ''],
+    queryFn: () =>
+      getFulfillmentAppSettings(token!, {
+        channelIntegrationId: packPickChannelIntegrationId,
+        force: true,
+      }),
+    enabled: packPickEnabled && !!token && !!packPickChannelIntegrationId,
     staleTime: 120_000,
   })
+  const externalCarrierLabel = useMemo(
+    () => deliveryCompanyDisplayName(fulfillmentSettingsQuery.data?.deliveryCompanyPartner),
+    [fulfillmentSettingsQuery.data?.deliveryCompanyPartner],
+  )
+
+  useEffect(() => {
+    if (!packPickEnabled || !token) return
+    return onFulfillmentChanged(() => {
+      void queryClient.invalidateQueries({
+        queryKey: ['pack-pick-fulfillment-settings', token],
+      })
+    })
+  }, [packPickEnabled, token, queryClient])
 
   const handlePrintPurchaseOrder = useCallback(
     (row: PackPickOrder) => {
@@ -249,7 +356,7 @@ export function PackPickPage() {
 
   useEffect(() => {
     setPage(0)
-  }, [searchQuery, periodFrom, periodTo, fulfillmentFilter, statusFilter])
+  }, [searchQuery, periodFrom, periodTo, fulfillmentFilter, statusFilter, selectedWarehouseId])
 
   const statusFilterOptions = useMemo(() => packPickStatusFilterOptions(view), [view])
 
@@ -275,8 +382,8 @@ export function PackPickPage() {
   }, [filteredRows, safePage, pageSize])
 
   const selectableOnPageIds = useMemo(
-    () => pagedRows.filter((r) => packPickRowSelectable(r, view)).map((r) => r.id),
-    [pagedRows, view],
+    () => pagedRows.filter((r) => packPickRowSelectable(r, view, multiDeliveryModes)).map((r) => r.id),
+    [pagedRows, view, multiDeliveryModes],
   )
   const allPageSelected =
     showSelectionColumn &&
@@ -292,6 +399,34 @@ export function PackPickPage() {
     [filteredRows, selectedIds],
   )
   const selectedCount = selectedRows.length
+
+  const bulkReadyTargets = useMemo(
+    () => selectedRows.filter((r) => packPickRowSelectable(r, view, multiDeliveryModes)),
+    [selectedRows, view, multiDeliveryModes],
+  )
+  const bulkDriverDepartureTargets = useMemo(
+    () => selectedRows.filter((r) => packPickRowEligibleForOutForDelivery(r, view)),
+    [selectedRows, view],
+  )
+  const bulkCarrierDepartureTargets = useMemo(
+    () => selectedRows.filter((r) => packPickRowEligibleForCarrierDeparture(r, view)),
+    [selectedRows, view],
+  )
+
+  const bulkDeliveryButtonLabel = useMemo(() => {
+    if (bulkReadyTargets.length === 1) {
+      return readyDeliveryTriggerLabel(bulkReadyTargets[0]!, externalCarrierLabel)
+    }
+    if (bulkReadyTargets.length > 1) {
+      return `Choisir un livreur (${bulkReadyTargets.length})`
+    }
+    return 'Choisir un livreur'
+  }, [bulkReadyTargets, externalCarrierLabel])
+
+  const bulkDeliveryButtonInternal = useMemo(() => {
+    if (bulkReadyTargets.length !== 1) return true
+    return bulkReadyTargets[0]!.fulfillmentType === 'LIVRAISON_INTERNE'
+  }, [bulkReadyTargets])
 
   const printContext = useMemo(
     () => ({ fulfillmentSettings: fulfillmentSettingsQuery.data ?? null }),
@@ -319,21 +454,29 @@ export function PackPickPage() {
     try {
       for (const row of selectedRows) {
         const updated = await markPackPickPacked(token, row.id)
-        patchPackPickOrderInCache(queryClient, view, shopDomain, updated)
+        patchPackPickOrderInCache(queryClient, view, shopDomain, updated, selectedWarehouseId)
       }
-      refreshPackPickSiblingViews(queryClient, view, shopDomain)
+      refreshPackPickSiblingViews(queryClient, view, shopDomain, selectedWarehouseId)
       setSelectedIds(new Set())
     } catch (e) {
       setError(e instanceof ApiError ? e.message : 'Action groupée impossible.')
     } finally {
       setBulkBusy(false)
     }
-  }, [queryClient, selectedRows, token, view])
+  }, [queryClient, selectedRows, token, view, shopDomain, selectedWarehouseId])
 
-  const handleBulkAssignDriver = useCallback(
-    async (driverId: string, driverName: string) => {
-      if (!token || selectedRows.length === 0) return
-      const targets = selectedRows.filter((r) => packPickRowSelectable(r, view))
+  const bulkReadyDeliveryTargets = useCallback(
+    () => bulkReadyTargets,
+    [bulkReadyTargets],
+  )
+
+  const runBulkReadyDelivery = useCallback(
+    async (
+      runOne: (row: PackPickOrder) => Promise<PackPickOrder>,
+      errorLabel: string,
+    ) => {
+      if (!token) return
+      const targets = bulkReadyDeliveryTargets()
       if (targets.length === 0) return
       setBulkBusy(true)
       setError(null)
@@ -341,8 +484,8 @@ export function PackPickPage() {
       try {
         for (const row of targets) {
           try {
-            const updated = await assignPackPickDriver(token, row.id, driverName, driverId)
-            patchPackPickOrderInCache(queryClient, view, shopDomain, updated)
+            const updated = await runOne(row)
+            patchPackPickOrderInCache(queryClient, view, shopDomain, updated, selectedWarehouseId)
           } catch {
             failures += 1
           }
@@ -352,21 +495,42 @@ export function PackPickPage() {
             `${failures} échec${failures > 1 ? 's' : ''} sur ${targets.length} commande${targets.length > 1 ? 's' : ''}.`,
           )
         }
-        refreshPackPickSiblingViews(queryClient, view, shopDomain)
+        refreshPackPickSiblingViews(queryClient, view, shopDomain, selectedWarehouseId)
         setSelectedIds(new Set())
       } catch (e) {
-        setError(e instanceof ApiError ? e.message : 'Assignation groupée impossible.')
+        setError(e instanceof ApiError ? e.message : errorLabel)
       } finally {
         setBulkBusy(false)
       }
     },
-    [queryClient, selectedRows, token, view],
+    [bulkReadyDeliveryTargets, queryClient, token, view, shopDomain, selectedWarehouseId],
   )
 
+  const handleBulkPickDriver = useCallback(
+    (driverId: string, driverName: string) => {
+      void runBulkReadyDelivery(async (row) => {
+        if (row.fulfillmentType !== 'LIVRAISON_INTERNE') {
+          await setPackPickDeliveryMode(token!, row.id, 'LIVRAISON_INTERNE')
+        }
+        return assignPackPickDriver(token!, row.id, driverName, driverId)
+      }, 'Assignation groupée impossible.')
+    },
+    [runBulkReadyDelivery, token],
+  )
+
+  const handleBulkPickExternalCarrier = useCallback(() => {
+    void runBulkReadyDelivery(
+      (row) =>
+        setPackPickDeliveryMode(token!, row.id, 'LIVRAISON_EXTERNE', {
+          carrierName: externalCarrierLabel,
+        }),
+      'Passage transporteur groupé impossible.',
+    )
+  }, [externalCarrierLabel, runBulkReadyDelivery, token])
+
   const handleBulkOutForDelivery = useCallback(async () => {
-    if (!token || selectedRows.length === 0) return
-    const targets = selectedRows.filter((r) => packPickRowSelectable(r, view))
-    if (targets.length === 0) return
+    if (!token || bulkDriverDepartureTargets.length === 0) return
+    const targets = bulkDriverDepartureTargets
     setBulkBusy(true)
     setError(null)
     let failures = 0
@@ -374,7 +538,7 @@ export function PackPickPage() {
       for (const row of targets) {
         try {
           const updated = await markPackPickOutForDelivery(token, row.id)
-          patchPackPickOrderInCache(queryClient, view, shopDomain, updated)
+          patchPackPickOrderInCache(queryClient, view, shopDomain, updated, selectedWarehouseId)
         } catch {
           failures += 1
         }
@@ -384,14 +548,63 @@ export function PackPickPage() {
           `${failures} échec${failures > 1 ? 's' : ''} sur ${targets.length} commande${targets.length > 1 ? 's' : ''}.`,
         )
       }
-      refreshPackPickSiblingViews(queryClient, view, shopDomain)
+      refreshPackPickSiblingViews(queryClient, view, shopDomain, selectedWarehouseId)
       setSelectedIds(new Set())
     } catch (e) {
       setError(e instanceof ApiError ? e.message : 'Sortie livreur groupée impossible.')
     } finally {
       setBulkBusy(false)
     }
-  }, [queryClient, selectedRows, token, view])
+  }, [
+    bulkDriverDepartureTargets,
+    queryClient,
+    token,
+    view,
+    shopDomain,
+    selectedWarehouseId,
+  ])
+
+  const handleBulkCarrierDeparture = useCallback(async () => {
+    if (!token || bulkCarrierDepartureTargets.length === 0) return
+    const targets = bulkCarrierDepartureTargets
+    setBulkBusy(true)
+    setError(null)
+    let failures = 0
+    try {
+      for (const row of targets) {
+        try {
+          const carrier =
+            row.carrierName?.trim() || externalCarrierLabel
+          const updated = await handPackPickToCarrier(token, row.id, {
+            carrierName: carrier,
+            trackingNumber: row.trackingNumber?.trim() ?? '',
+          })
+          patchPackPickOrderInCache(queryClient, view, shopDomain, updated, selectedWarehouseId)
+        } catch {
+          failures += 1
+        }
+      }
+      if (failures > 0) {
+        setError(
+          `${failures} échec${failures > 1 ? 's' : ''} sur ${targets.length} commande${targets.length > 1 ? 's' : ''}.`,
+        )
+      }
+      refreshPackPickSiblingViews(queryClient, view, shopDomain, selectedWarehouseId)
+      setSelectedIds(new Set())
+    } catch (e) {
+      setError(e instanceof ApiError ? e.message : 'Sortie transporteur groupée impossible.')
+    } finally {
+      setBulkBusy(false)
+    }
+  }, [
+    bulkCarrierDepartureTargets,
+    externalCarrierLabel,
+    queryClient,
+    token,
+    view,
+    shopDomain,
+    selectedWarehouseId,
+  ])
 
   const runAction = useCallback(
     async (id: string, action: () => Promise<PackPickOrder>) => {
@@ -404,8 +617,8 @@ export function PackPickPage() {
       setError(null)
       try {
         const updated = await action()
-        patchPackPickOrderInCache(queryClient, view, shopDomain, updated)
-        refreshPackPickSiblingViews(queryClient, view, shopDomain)
+        patchPackPickOrderInCache(queryClient, view, shopDomain, updated, selectedWarehouseId)
+        refreshPackPickSiblingViews(queryClient, view, shopDomain, selectedWarehouseId)
       } catch (e) {
         setError(e instanceof ApiError ? e.message : 'Action impossible.')
       } finally {
@@ -416,23 +629,23 @@ export function PackPickPage() {
         })
       }
     },
-    [queryClient, token, view],
+    [queryClient, token, view, shopDomain, selectedWarehouseId],
   )
 
   const handlePrefetchView = useCallback(
     (v: PackPickView) => {
       if (!token || !packPickEnabled || !shopDomain) return
-      void prefetchPackPickView(queryClient, token, v, shopDomain)
+      void prefetchPackPickView(queryClient, token, v, shopDomain, selectedWarehouseId)
     },
-    [packPickEnabled, queryClient, shopDomain, token],
+    [packPickEnabled, queryClient, shopDomain, token, selectedWarehouseId],
   )
 
   useEffect(() => {
     if (!token || !packPickEnabled || !shopDomain) return
     for (const v of PACK_PICK_PIPELINE_VIEWS) {
-      void prefetchPackPickView(queryClient, token, v, shopDomain)
+      void prefetchPackPickView(queryClient, token, v, shopDomain, selectedWarehouseId)
     }
-  }, [token, packPickEnabled, shopDomain, queryClient])
+  }, [token, packPickEnabled, shopDomain, selectedWarehouseId, queryClient])
 
   const refetchOrders = ordersQuery.refetch
   const refetchPackPick = useCallback(() => {
@@ -452,6 +665,52 @@ export function PackPickPage() {
 
     setPageHeaderEnd(
       <div className="flex items-center gap-2">
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <button
+              type="button"
+              id="pack-pick-warehouse-filter"
+              disabled={warehousesQuery.isLoading || warehouses.length === 0}
+              className={packPickToolbarShopTriggerClass(
+                warehousesQuery.isLoading || warehouses.length === 0,
+              )}
+              aria-label="Filtrer par entrepôt"
+            >
+              <span className="flex min-w-0 items-center gap-1.5 truncate">
+                <Warehouse className="size-3.5 shrink-0 opacity-80" aria-hidden />
+                {packPickWarehouseFilterTriggerLabel(selectedWarehouseId, warehouses)}
+              </span>
+              <ChevronDown className="size-3.5 shrink-0 opacity-70" aria-hidden />
+            </button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent
+            align="end"
+            className={cn(
+              'min-w-[var(--radix-dropdown-menu-trigger-width)] max-w-[300px]',
+              PACK_PICK_TOOLBAR_MENU_CLASS,
+            )}
+          >
+            <DropdownMenuRadioGroup
+              value={selectedWarehouseId}
+              onValueChange={(v) => {
+                setWarehouseFilterId(v)
+                setStoredPreparationWarehouseId(v)
+                setPage(0)
+                setSelectedIds(new Set())
+              }}
+            >
+              {warehouses.map((w) => (
+                <DropdownMenuRadioItem
+                  key={w.id}
+                  value={w.id}
+                  className="mb-1 rounded-lg border border-transparent px-2 py-2 transition-colors last:mb-0 hover:border-[#1F2937]/15 hover:bg-[#1F2937]/10 data-[state=checked]:border-[#1F2937]/20 data-[state=checked]:bg-[#1F2937]/10"
+                >
+                  {w.name.trim() || w.id}
+                </DropdownMenuRadioItem>
+              ))}
+            </DropdownMenuRadioGroup>
+          </DropdownMenuContent>
+        </DropdownMenu>
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <button
@@ -512,9 +771,12 @@ export function PackPickPage() {
     loadingStores,
     stores,
     shopDomain,
-    setPageHeaderEnd,
     ordersQuery.isFetching,
     refetchPackPick,
+    warehouseFilterId,
+    selectedWarehouseId,
+    warehousesQuery.data,
+    warehousesQuery.isLoading,
   ])
 
   if (!fulfillmentNavReady) {
@@ -798,20 +1060,18 @@ export function PackPickPage() {
                           className="h-9 min-w-[148px] justify-between gap-1.5"
                           disabled={
                             bulkBusy ||
-                            selectedCount === 0 ||
-                            driversQuery.isLoading ||
-                            (driversQuery.data?.length ?? 0) === 0
+                            bulkReadyTargets.length === 0 ||
+                            driversQuery.isLoading
                           }
                         >
                           {bulkBusy || driversQuery.isLoading ? (
                             <Loader2 className="size-4 shrink-0 animate-spin" aria-hidden />
-                          ) : (
+                          ) : bulkDeliveryButtonInternal ? (
                             <UserRound className="size-4 shrink-0" aria-hidden />
+                          ) : (
+                            <Truck className="size-4 shrink-0" aria-hidden />
                           )}
-                          <span className="truncate">
-                            Assigner livreur
-                            {selectedCount > 0 ? ` (${selectedCount})` : ''}
-                          </span>
+                          <span className="truncate">{bulkDeliveryButtonLabel}</span>
                           <ChevronDown className="size-4 shrink-0 opacity-60" aria-hidden />
                         </Button>
                       </DropdownMenuTrigger>
@@ -819,42 +1079,82 @@ export function PackPickPage() {
                         align="end"
                         className={cn('min-w-56', PACK_PICK_TOOLBAR_MENU_CLASS)}
                       >
-                        <DropdownMenuLabel>Livreur</DropdownMenuLabel>
-                        <DropdownMenuSeparator />
+                        <DropdownMenuLabel className="text-[10px] font-normal uppercase tracking-wide text-muted-foreground">
+                          Livreurs
+                        </DropdownMenuLabel>
                         {(driversQuery.data?.length ?? 0) === 0 ? (
-                          <DropdownMenuItem disabled>Aucun livreur disponible</DropdownMenuItem>
+                          <DropdownMenuItem disabled>Aucun livreur configuré</DropdownMenuItem>
                         ) : (
                           driversQuery.data!.map((driver) => {
                             const name = packPickDriverDisplayName(driver)
                             return (
                               <DropdownMenuItem
                                 key={driver.id}
-                                onSelect={() => void handleBulkAssignDriver(driver.id, name)}
+                                className="gap-2"
+                                onSelect={() => handleBulkPickDriver(driver.id, name)}
                               >
-                                <span className="truncate">{name}</span>
+                                <UserRound className="size-4 shrink-0 opacity-70" aria-hidden />
+                                <span className="flex-1 truncate">{name}</span>
                               </DropdownMenuItem>
                             )
                           })
                         )}
+                        {multiDeliveryModes ? (
+                          <>
+                            <DropdownMenuSeparator />
+                            <DropdownMenuLabel className="text-[10px] font-normal uppercase tracking-wide text-muted-foreground">
+                              Transporteur
+                            </DropdownMenuLabel>
+                            <DropdownMenuItem
+                              className="gap-2"
+                              onSelect={() => handleBulkPickExternalCarrier()}
+                            >
+                              <Truck className="size-4 shrink-0 opacity-70" aria-hidden />
+                              <span className="flex-1 truncate">{externalCarrierLabel}</span>
+                            </DropdownMenuItem>
+                          </>
+                        ) : null}
                       </DropdownMenuContent>
                     </DropdownMenu>
                   ) : null}
                   {bulkOutForDeliveryActions ? (
-                    <Button
-                      type="button"
-                      size="sm"
-                      className="h-9 gap-1.5"
-                      disabled={bulkBusy || selectedCount === 0}
-                      onClick={() => void handleBulkOutForDelivery()}
-                    >
-                      {bulkBusy ? (
-                        <Loader2 className="size-4 shrink-0 animate-spin" aria-hidden />
-                      ) : (
-                        <Truck className="size-4 shrink-0" aria-hidden />
-                      )}
-                      Sortie livreur
-                      {selectedCount > 0 && !bulkBusy ? ` (${selectedCount})` : ''}
-                    </Button>
+                    <>
+                      <Button
+                        type="button"
+                        size="sm"
+                        className="h-9 gap-1.5"
+                        disabled={bulkBusy || bulkDriverDepartureTargets.length === 0}
+                        onClick={() => void handleBulkOutForDelivery()}
+                      >
+                        {bulkBusy ? (
+                          <Loader2 className="size-4 shrink-0 animate-spin" aria-hidden />
+                        ) : (
+                          <Truck className="size-4 shrink-0" aria-hidden />
+                        )}
+                        Sortie livreur
+                        {bulkDriverDepartureTargets.length > 0 && !bulkBusy
+                          ? ` (${bulkDriverDepartureTargets.length})`
+                          : ''}
+                      </Button>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        className="h-9 gap-1.5"
+                        disabled={bulkBusy || bulkCarrierDepartureTargets.length === 0}
+                        onClick={() => void handleBulkCarrierDeparture()}
+                      >
+                        {bulkBusy ? (
+                          <Loader2 className="size-4 shrink-0 animate-spin" aria-hidden />
+                        ) : (
+                          <Truck className="size-4 shrink-0" aria-hidden />
+                        )}
+                        Sortie transporteur
+                        {bulkCarrierDepartureTargets.length > 0 && !bulkBusy
+                          ? ` (${bulkCarrierDepartureTargets.length})`
+                          : ''}
+                      </Button>
+                    </>
                   ) : null}
                 </>
               ) : null}
@@ -947,13 +1247,31 @@ export function PackPickPage() {
                           busy={busyIds.has(row.id)}
                           bulkBusy={bulkBusy}
                           selectionColumnVisible={showSelectionColumn}
-                          selectionEnabled={packPickRowSelectable(row, view)}
+                          selectionEnabled={packPickRowSelectable(row, view, multiDeliveryModes)}
                           selected={selectedIds.has(row.id)}
                           onToggleSelect={toggleRowSelection}
                           drivers={driversQuery.data ?? []}
                           driversLoading={driversQuery.isLoading}
                           onPrint={handlePrintPurchaseOrder}
                           onMarkPacked={(id) => runAction(id, () => markPackPickPacked(token!, id))}
+                          multiDeliveryModes={multiDeliveryModes}
+                          externalCarrierLabel={externalCarrierLabel}
+                          onPickDriver={(id, name, driverId) =>
+                            runAction(id, async () => {
+                              const current = rows.find((r) => r.id === id)
+                              if (current?.fulfillmentType !== 'LIVRAISON_INTERNE') {
+                                await setPackPickDeliveryMode(token!, id, 'LIVRAISON_INTERNE')
+                              }
+                              return assignPackPickDriver(token!, id, name, driverId)
+                            })
+                          }
+                          onPickExternalCarrier={(id, carrierLabel) =>
+                            runAction(id, () =>
+                              setPackPickDeliveryMode(token!, id, 'LIVRAISON_EXTERNE', {
+                                carrierName: carrierLabel,
+                              }),
+                            )
+                          }
                           onAssignDriver={(id, name, driverId) =>
                             runAction(id, () => assignPackPickDriver(token!, id, name, driverId))
                           }
@@ -1080,12 +1398,8 @@ export function PackPickPage() {
             if (!open) setDetailsOrder(null)
           }}
           order={detailsOrder}
+          fulfillmentSettings={fulfillmentSettingsQuery.data ?? null}
           onPrint={handlePrintPurchaseOrder}
-          onWarehouseUpdated={(updated) => {
-            patchPackPickOrderInCache(queryClient, view, shopDomain, updated)
-            refreshPackPickSiblingViews(queryClient, view, shopDomain)
-            setDetailsOrder(updated)
-          }}
         />
       ) : null}
     </div>

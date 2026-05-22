@@ -1120,6 +1120,8 @@ export class InventoryService {
       name: string
       quantityInternal: number
       quantityReserved: number
+      quantityDamaged: number
+      quantityAvailable: number
     }>
   }> {
     await this.assertInventoryEnabled(tenantId)
@@ -1144,31 +1146,48 @@ export class InventoryService {
     if (!(await this.usesInventoryLevels(this.prisma))) {
       const primaryId =
         item.warehouseId ?? whRows.find((w) => w.isDefault)?.id ?? whRows[0]?.id ?? null
-      return {
-        inventoryItemId: item.id,
-        warehouses: whRows.map((w) => ({
+      const mapLegacy = (w: (typeof whRows)[0]) => {
+        const isPrimary = primaryId && w.id === primaryId
+        const quantityInternal = isPrimary ? item.quantityInternal : 0
+        const quantityReserved = isPrimary ? item.quantityReserved : 0
+        return {
           warehouseId: w.id,
           name: w.name,
-          quantityInternal: primaryId && w.id === primaryId ? item.quantityInternal : 0,
-          quantityReserved: primaryId && w.id === primaryId ? item.quantityReserved : 0,
-        })),
+          quantityInternal,
+          quantityReserved,
+          quantityDamaged: 0,
+          quantityAvailable: Math.max(0, quantityInternal - quantityReserved),
+        }
+      }
+      return {
+        inventoryItemId: item.id,
+        warehouses: whRows.map(mapLegacy),
       }
     }
 
     const levels = await this.prisma.inventoryLevel.findMany({
       where: { inventoryItemId: itemId, tenantId },
-      select: { warehouseId: true, quantityInternal: true, quantityReserved: true },
+      select: {
+        warehouseId: true,
+        quantityInternal: true,
+        quantityReserved: true,
+        quantityDamaged: true,
+      },
     })
     const levelByWh = new Map(levels.map((l) => [l.warehouseId, l]))
     return {
       inventoryItemId: item.id,
       warehouses: whRows.map((w) => {
         const l = levelByWh.get(w.id)
+        const quantityInternal = l?.quantityInternal ?? 0
+        const quantityReserved = l?.quantityReserved ?? 0
         return {
           warehouseId: w.id,
           name: w.name,
-          quantityInternal: l?.quantityInternal ?? 0,
-          quantityReserved: l?.quantityReserved ?? 0,
+          quantityInternal,
+          quantityReserved,
+          quantityDamaged: l?.quantityDamaged ?? 0,
+          quantityAvailable: Math.max(0, quantityInternal - quantityReserved),
         }
       }),
     }
@@ -1595,6 +1614,7 @@ export class InventoryService {
       deltaForAdjustment?: number
       inventoryItemIdHint?: string
       strict?: boolean
+      damagedQuarantineFromStock?: boolean
     },
     prisma: PrismaClient,
   ): Promise<{
@@ -1659,6 +1679,12 @@ export class InventoryService {
       case 'PO_RECEIVED':
         nextInternal += q
         break
+      case 'RETURN_DAMAGED':
+        if (input.damagedQuarantineFromStock) {
+          nextReserved = Math.max(0, nextReserved - Math.min(nextReserved, q))
+          nextInternal -= q
+        }
+        break
       case 'ADJUSTMENT':
       case 'SYNC_ADJUSTMENT':
         nextInternal += adj
@@ -1722,6 +1748,7 @@ export class InventoryService {
       deltaForAdjustment?: number
       inventoryItemIdHint?: string
       strict?: boolean
+      damagedQuarantineFromStock?: boolean
     },
     txClient?: PrismaClient,
   ): Promise<{
@@ -1838,7 +1865,9 @@ export class InventoryService {
       }
     }
 
-    const next = applyMovementToLevelQuantities(before, movementType, q, adj)
+    const next = applyMovementToLevelQuantities(before, movementType, q, adj, {
+      damagedQuarantineFromStock: input.damagedQuarantineFromStock,
+    })
 
     if (next.quantityInternal < 0) {
       const msg = `Stock interne insuffisant pour ${movementType} (${before.quantityInternal} en entrepôt).`
@@ -2266,20 +2295,59 @@ export class InventoryService {
     }
   }
 
-  private mapWarehouseListRow(r: {
-    id: string
-    name: string
-    addressLine1?: string | null
-    addressLine2?: string | null
-    city?: string | null
-    zip?: string | null
-    province?: string | null
-    country?: string | null
-    isDefault: boolean
-    createdAt: Date
-    updatedAt: Date
-    _count: { inventoryItems: number }
-  }) {
+  /**
+   * Nombre de références (SKU) avec stock dans chaque entrepôt — basé sur `InventoryLevel`, pas `InventoryItem.warehouseId`.
+   */
+  private async warehouseItemCountsByWarehouse(tenantId: string): Promise<Map<string, number>> {
+    const counts = new Map<string, number>()
+    if (!(await this.usesInventoryLevels(this.prisma))) {
+      return counts
+    }
+    const levels = await this.prisma.inventoryLevel.findMany({
+      where: {
+        tenantId,
+        OR: [
+          { quantityInternal: { gt: 0 } },
+          { quantityReserved: { gt: 0 } },
+          { quantityDamaged: { gt: 0 } },
+        ],
+      },
+      select: { warehouseId: true, inventoryItemId: true },
+    })
+    const byWarehouse = new Map<string, Set<string>>()
+    for (const level of levels) {
+      let set = byWarehouse.get(level.warehouseId)
+      if (!set) {
+        set = new Set()
+        byWarehouse.set(level.warehouseId, set)
+      }
+      set.add(level.inventoryItemId)
+    }
+    for (const [warehouseId, itemIds] of byWarehouse) {
+      counts.set(warehouseId, itemIds.size)
+    }
+    return counts
+  }
+
+  private mapWarehouseListRow(
+    r: {
+      id: string
+      name: string
+      addressLine1?: string | null
+      addressLine2?: string | null
+      city?: string | null
+      zip?: string | null
+      province?: string | null
+      country?: string | null
+      isDefault: boolean
+      createdAt: Date
+      updatedAt: Date
+      _count: { inventoryItems: number }
+    },
+    itemCountFromLevels?: number,
+  ) {
+    const itemCount =
+      itemCountFromLevels !== undefined ? itemCountFromLevels : r._count.inventoryItems
     return {
       id: r.id,
       name: r.name,
@@ -2290,7 +2358,7 @@ export class InventoryService {
       province: r.province ?? null,
       country: r.country ?? null,
       isDefault: r.isDefault,
-      itemCount: r._count.inventoryItems,
+      itemCount,
       createdAt: this.coerceDateIso(r.createdAt),
       updatedAt: this.coerceDateIso(r.updatedAt),
     }
@@ -2333,7 +2401,11 @@ export class InventoryService {
     }
 
     const rows = await this.warehouseFindManySafe(tenantId)
-    return rows.map((r) => this.mapWarehouseListRow(r))
+    const useLevels = await this.usesInventoryLevels(this.prisma)
+    const levelCounts = useLevels ? await this.warehouseItemCountsByWarehouse(tenantId) : null
+    return rows.map((r) =>
+      this.mapWarehouseListRow(r, levelCounts ? (levelCounts.get(r.id) ?? 0) : undefined),
+    )
   }
 
   async getWarehouse(tenantId: string, id: string) {
@@ -2393,11 +2465,16 @@ export class InventoryService {
         where: {
           tenantId,
           warehouseId: id,
-          OR: [{ quantityInternal: { gt: 0 } }, { quantityReserved: { gt: 0 } }],
+          OR: [
+            { quantityInternal: { gt: 0 } },
+            { quantityReserved: { gt: 0 } },
+            { quantityDamaged: { gt: 0 } },
+          ],
         },
         select: {
           quantityInternal: true,
           quantityReserved: true,
+          quantityDamaged: true,
           inventoryItem: {
             select: { id: true, sku: true, designation: true },
           },
@@ -2405,16 +2482,19 @@ export class InventoryService {
         orderBy: { inventoryItem: { designation: 'asc' } },
         take: 100,
       })
+      const products = levels.map((level) => ({
+        id: level.inventoryItem.id,
+        sku: level.inventoryItem.sku,
+        designation: level.inventoryItem.designation,
+        quantityInternal: level.quantityInternal,
+        quantityReserved: level.quantityReserved,
+        quantityDamaged: level.quantityDamaged ?? 0,
+        quantityAvailable: Math.max(0, level.quantityInternal - level.quantityReserved),
+      }))
       return {
         ...base,
-        products: levels.map((level) => ({
-          id: level.inventoryItem.id,
-          sku: level.inventoryItem.sku,
-          designation: level.inventoryItem.designation,
-          quantityInternal: level.quantityInternal,
-          quantityReserved: level.quantityReserved,
-          quantityAvailable: Math.max(0, level.quantityInternal - level.quantityReserved),
-        })),
+        itemCount: products.length,
+        products,
       }
     }
     return {
@@ -2772,7 +2852,7 @@ export class InventoryService {
           for (const item of linked) {
             if (item.quantityReserved > 0) {
               throw new BadRequestException(
-                `Impossible de retirer ${item.sku ?? item.id} : stock réservé en cours.`,
+                `Impossible de retirer ${item.sku ?? item.id} : ${item.quantityReserved} unité(s) réservée(s) pour des commandes en cours. Traitez ou annulez ces commandes avant de retirer le produit de l'entrepôt.`,
               )
             }
             await tx.inventoryItem.update({
@@ -2807,7 +2887,7 @@ export class InventoryService {
         const level = await getOrCreateInventoryLevel(tx, tenantId, inventoryItemId, warehouseId)
         if (quantity < level.quantityReserved) {
           throw new BadRequestException(
-            `Stock insuffisant pour ${item.sku ?? item.id} : ${level.quantityReserved} unité(s) réservée(s) dans cet entrepôt.`,
+            `Stock insuffisant pour ${item.sku ?? item.id} : ${level.quantityReserved} unité(s) réservée(s) pour des commandes en cours dans cet entrepôt. Traitez ou annulez ces commandes avant de réduire le stock.`,
           )
         }
 
@@ -2882,7 +2962,7 @@ export class InventoryService {
         for (const level of levelsToClear) {
           if (level.quantityReserved > 0) {
             throw new BadRequestException(
-              `Impossible de retirer ${level.inventoryItem.sku ?? level.inventoryItemId} : stock réservé dans cet entrepôt.`,
+              `Impossible de retirer ${level.inventoryItem.sku ?? level.inventoryItemId} : ${level.quantityReserved} unité(s) réservée(s) pour des commandes en cours dans cet entrepôt. Traitez ou annulez ces commandes avant de retirer le produit.`,
             )
           }
           await tx.inventoryLevel.deleteMany({

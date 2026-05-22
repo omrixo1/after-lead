@@ -6,7 +6,12 @@ import { AppModule } from './app.module'
 async function bootstrap() {
   const app = await NestFactory.create(AppModule, { rawBody: true })
   app.enableCors({
-    origin: true,
+    origin: [
+      'http://localhost:3003',
+      'https://app.afterlead.io',
+      process.env.FRONTEND_URL,
+      process.env.FRONTEND_PUBLIC_URL,
+    ].filter((v): v is string => Boolean(v?.trim())),
     credentials: true,
   })
   app.useGlobalPipes(
@@ -16,7 +21,7 @@ async function bootstrap() {
       transform: true,
     }),
   )
-  const port = Number(process.env.PORT) || 5001
+  const port = Number(process.env.PORT) || 5002
   try {
     await app.listen(port)
   } catch (err) {

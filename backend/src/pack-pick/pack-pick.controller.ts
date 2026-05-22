@@ -14,6 +14,7 @@ import { JwtAuthGuard } from '../common/guards/jwt-auth.guard'
 import { resolveRequestTenantId } from '../common/request-tenant.util'
 
 import { ListPackPickOrdersDto } from './dto/list-pack-pick-orders.dto'
+import { SetPackPickDeliveryModeDto } from './dto/set-pack-pick-delivery-mode.dto'
 import { SetPackPickPreparationWarehouseDto } from './dto/set-pack-pick-preparation-warehouse.dto'
 import {
   AssignDriverDto,
@@ -30,6 +31,12 @@ import { PackPickService } from './pack-pick.service'
 export class PackPickController {
   constructor(private readonly packPick: PackPickService) {}
 
+  @Get('has-active')
+  hasActive(@Req() req: { user: JwtPayloadUser }, @Query('tenantId') tenantIdHint?: string) {
+    const tenantId = resolveRequestTenantId(req.user, tenantIdHint)
+    return this.packPick.hasActiveOrders(tenantId).then((hasActive) => ({ hasActive }))
+  }
+
   @Get('counts')
   counts(@Query() query: ListPackPickOrdersDto, @Req() req: { user: JwtPayloadUser }) {
     const tenantId = resolveRequestTenantId(req.user, query.tenantId)
@@ -39,6 +46,7 @@ export class PackPickController {
       assignedDriverId: restrictToAssignedDriver ? req.user.sub : undefined,
       fulfillmentType: query.fulfillmentType,
       shopDomain: query.shopDomain?.trim() || undefined,
+      warehouseId: query.warehouseId?.trim() || undefined,
     })
   }
 
@@ -51,6 +59,7 @@ export class PackPickController {
       assignedDriverId: restrictToAssignedDriver ? req.user.sub : undefined,
       fulfillmentType: query.fulfillmentType,
       shopDomain: query.shopDomain?.trim() || undefined,
+      warehouseId: query.warehouseId?.trim() || undefined,
       limit: query.limit,
       cursor: query.cursor?.trim() || undefined,
     })
@@ -86,6 +95,19 @@ export class PackPickController {
   ) {
     const tenantId = resolveRequestTenantId(req.user, tenantIdHint)
     return this.packPick.markPacked(tenantId, id, req.user, dto)
+  }
+
+  @Patch(':id/delivery-mode')
+  setDeliveryMode(
+    @Param('id') id: string,
+    @Body() dto: SetPackPickDeliveryModeDto,
+    @Req() req: { user: JwtPayloadUser },
+    @Query('tenantId') tenantIdHint?: string,
+  ) {
+    const tenantId = resolveRequestTenantId(req.user, tenantIdHint)
+    return this.packPick.switchDeliveryMode(tenantId, id, dto.fulfillmentType, {
+      carrierName: dto.carrierName,
+    })
   }
 
   @Patch(':id/assign-driver')

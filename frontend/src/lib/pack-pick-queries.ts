@@ -15,10 +15,13 @@ import {
 import { listAdmins } from '@/lib/users-api'
 import { isDriverMode } from '@/lib/user-utils'
 
-export const packPickOrdersKey = (view: PackPickView, shopDomain: string | null) =>
-  ['pack-pick', 'orders', view, shopDomain ?? ''] as const
-export const packPickCountsKey = (shopDomain: string | null) =>
-  ['pack-pick', 'counts', shopDomain ?? ''] as const
+export const packPickOrdersKey = (
+  view: PackPickView,
+  shopDomain: string | null,
+  warehouseId?: string | null,
+) => ['pack-pick', 'orders', view, shopDomain ?? '', warehouseId?.trim() ?? ''] as const
+export const packPickCountsKey = (shopDomain: string | null, warehouseId?: string | null) =>
+  ['pack-pick', 'counts', shopDomain ?? '', warehouseId?.trim() ?? ''] as const
 export const packPickDriversKey = ['pack-pick', 'drivers'] as const
 
 export const PACK_PICK_PIPELINE_VIEWS = [
@@ -42,13 +45,16 @@ export function usePackPickOrders(
   view: PackPickView,
   enabled: boolean,
   shopDomain: string | null,
+  warehouseId?: string | null,
 ) {
+  const wh = warehouseId?.trim() || undefined
   return useInfiniteQuery({
-    queryKey: packPickOrdersKey(view, shopDomain),
+    queryKey: packPickOrdersKey(view, shopDomain, wh),
     enabled: enabled && !!token && !!shopDomain,
     queryFn: ({ pageParam }) =>
       fetchPackPickOrdersPage(token!, view, {
         shopDomain: shopDomain!,
+        warehouseId: wh,
         cursor: pageParam as string | undefined,
       }),
     initialPageParam: undefined as string | undefined,
@@ -63,10 +69,12 @@ export function usePackPickViewCounts(
   token: string | null,
   enabled: boolean,
   shopDomain: string | null,
+  warehouseId?: string | null,
 ) {
+  const wh = warehouseId?.trim() || undefined
   return useQuery({
-    queryKey: packPickCountsKey(shopDomain),
-    queryFn: () => listPackPickViewCounts(token!, { shopDomain: shopDomain! }),
+    queryKey: packPickCountsKey(shopDomain, wh),
+    queryFn: () => listPackPickViewCounts(token!, { shopDomain: shopDomain!, warehouseId: wh }),
     enabled: enabled && !!token && !!shopDomain,
     staleTime: ORDERS_STALE_MS,
     gcTime: 10 * 60_000,
@@ -79,7 +87,13 @@ export function usePackPickDrivers(token: string | null, enabled: boolean) {
     enabled: enabled && !!token,
     queryFn: async () => {
       const users = await listAdmins(token!)
-      return users.filter((u) => isDriverMode(u))
+      const seen = new Set<string>()
+      return users.filter((u) => {
+        if (!isDriverMode(u)) return false
+        if (seen.has(u.id)) return false
+        seen.add(u.id)
+        return true
+      })
     },
     staleTime: 5 * 60_000,
     gcTime: 15 * 60_000,
@@ -91,12 +105,15 @@ export function prefetchPackPickView(
   token: string,
   view: PackPickView,
   shopDomain: string,
+  warehouseId?: string | null,
 ) {
+  const wh = warehouseId?.trim() || undefined
   return queryClient.prefetchInfiniteQuery({
-    queryKey: packPickOrdersKey(view, shopDomain),
+    queryKey: packPickOrdersKey(view, shopDomain, wh),
     queryFn: ({ pageParam }) =>
       fetchPackPickOrdersPage(token, view, {
         shopDomain,
+        warehouseId: wh,
         cursor: pageParam as string | undefined,
       }),
     initialPageParam: undefined as string | undefined,
@@ -109,9 +126,10 @@ export function patchPackPickOrderInCache(
   view: PackPickView,
   shopDomain: string | null,
   updated: PackPickOrder,
+  warehouseId?: string | null,
 ) {
   queryClient.setQueryData<InfiniteData<PackPickListResponse>>(
-    packPickOrdersKey(view, shopDomain),
+    packPickOrdersKey(view, shopDomain, warehouseId),
     (prev) => {
       if (!prev) return prev
       const pages = prev.pages.map((page) => {
@@ -135,12 +153,12 @@ export function patchPackPickOrderInCache(
 /** Rafraîchit les autres onglets en arrière-plan après une transition de statut. */
 export function refreshPackPickSiblingViews(
   queryClient: QueryClient,
-  currentView: PackPickView,
+  _currentView: PackPickView,
   shopDomain: string | null,
+  warehouseId?: string | null,
 ) {
   for (const v of PACK_PICK_PIPELINE_VIEWS) {
-    if (v === currentView) continue
-    void queryClient.invalidateQueries({ queryKey: packPickOrdersKey(v, shopDomain) })
+    void queryClient.invalidateQueries({ queryKey: packPickOrdersKey(v, shopDomain, warehouseId) })
   }
-  void queryClient.invalidateQueries({ queryKey: packPickCountsKey(shopDomain) })
+  void queryClient.invalidateQueries({ queryKey: packPickCountsKey(shopDomain, warehouseId) })
 }

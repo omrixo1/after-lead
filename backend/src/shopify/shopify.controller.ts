@@ -294,6 +294,28 @@ export class ShopifyController {
     return this.shopify.getOrder(id, shopDomain, access)
   }
 
+  @Get('cod-confirmations/preparation-warehouses')
+  codPreparationWarehouseOptions(
+    @Req() req: { user: JwtPayloadUser },
+    @Query('shopDomain') shopDomain?: string,
+    @Query('orderId') orderIdRaw?: string,
+    @Query('tenantId') tenantId?: string,
+  ) {
+    const domain = (shopDomain || '').trim()
+    if (!domain) {
+      throw new BadRequestException('shopDomain requis.')
+    }
+    const orderId = Number.parseInt(String(orderIdRaw ?? ''), 10)
+    if (!Number.isFinite(orderId)) {
+      throw new BadRequestException('orderId invalide.')
+    }
+    return this.shopify.codPreparationWarehouseOptions({
+      shopDomain: domain,
+      orderId,
+      access: shopAccess(req, tenantId),
+    })
+  }
+
   /** Précontrôle inventaire pour la modale COD (sans persister). Limite = défaut global (tenant). */
   @Get('cod-confirmations/stock-preview')
   previewCodConfirmationStock(
@@ -409,6 +431,7 @@ export class ShopifyController {
       access: shopAccess(req, tenantId),
       force: dto.force === true,
       deliveryUiOption: dto.deliveryUiOption,
+      warehouseId: dto.warehouseId,
     })
   }
 

@@ -23,6 +23,8 @@ import {
   setChannelIntegrationsSessionCache,
 } from '@/lib/inventory-session-cache'
 import { listInventoryChannelIntegrations } from '@/lib/inventory-api'
+import { getPackPickHasActive } from '@/lib/pack-pick-api'
+import { getReturnsHasActive } from '@/lib/returns-api'
 
 /** Alimente les pages (ex. Delivery) pour afficher un état « module désactivé » sans masquer la navigation. */
 export type FulfillmentNavigationValue = {
@@ -119,33 +121,43 @@ export function FulfillmentNavigationProvider({ children }: { children: ReactNod
                   (i.shopDomain ?? '').trim().toLowerCase() === activeDomain,
               )?.id
             : undefined
-        const s = await getFulfillmentAppSettings(token, {
-          force: refreshTick > 0,
-          channelIntegrationId: selectedIntegrationId,
-        })
+        const [s, packActive, returnsActive] = await Promise.all([
+          getFulfillmentAppSettings(token, {
+            force: refreshTick > 0,
+            channelIntegrationId: selectedIntegrationId,
+          }),
+          getPackPickHasActive(token).catch(() => ({ hasActive: false })),
+          getReturnsHasActive(token).catch(() => ({ hasActive: false })),
+        ])
         if (cancelled) return
         const activeModes = s.fulfillmentActiveModes ?? []
         const active = new Set(activeModes)
         const fcConfMode = s.fulfillmentCenterConfirmationMode
+        const hasActivePackPickOrders = packActive.hasActive
+        const hasActiveReturns = returnsActive.hasActive
+        const deliveryModesActive =
+          active.has('LIVRAISON_INTERNE') || active.has('LIVRAISON_EXTERNE')
 
         const showConfirmationPage =
           active.has('LIVRAISON_INTERNE') ||
           active.has('LIVRAISON_EXTERNE') ||
           (active.has('FULFILLMENT_CENTER') && fcConfMode === 'INTERNAL_TEAM')
 
-        const showInventoryPage =
-          active.has('LIVRAISON_INTERNE') || active.has('LIVRAISON_EXTERNE')
+        const showInventoryPage = deliveryModesActive
 
         const showDeliveryPage =
-          active.has('LIVRAISON_INTERNE') || active.has('LIVRAISON_EXTERNE')
+          deliveryModesActive || hasActivePackPickOrders || hasActiveReturns
 
         const deliveryDropdownOptions: Array<
           'internal' | 'externe' | 'fulfillment'
         > = []
-        if (active.has('LIVRAISON_INTERNE')) deliveryDropdownOptions.push('internal')
-        if (active.has('LIVRAISON_EXTERNE')) deliveryDropdownOptions.push('externe')
-        if (active.has('FULFILLMENT_CENTER'))
-          deliveryDropdownOptions.push('fulfillment')
+        if (active.has('LIVRAISON_INTERNE') || hasActivePackPickOrders) {
+          deliveryDropdownOptions.push('internal')
+        }
+        if (active.has('LIVRAISON_EXTERNE') || hasActivePackPickOrders) {
+          deliveryDropdownOptions.push('externe')
+        }
+        if (active.has('FULFILLMENT_CENTER')) deliveryDropdownOptions.push('fulfillment')
 
         const next: FulfillmentNavigationPayload = {
           hasConnectedStore: true,

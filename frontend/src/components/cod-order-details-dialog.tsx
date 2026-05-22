@@ -3,6 +3,7 @@ import { AlertTriangle, FileDown, Info, Loader2, Printer, X } from 'lucide-react
 import { useCallback, useState, type ReactNode } from 'react'
 
 import { CodOrderDetailsSections } from '@/components/cod-order-details-sections'
+import { formatOrderPreparationWarehouse } from '@/lib/order-preparation-warehouse-label'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import type { FulfillmentAppSettings } from '@/lib/app-settings-api'
@@ -150,6 +151,15 @@ export function CodOrderDetailsDialog({
                         >
                           {shopifyFulfillmentLabel(order.fulfillment_status)}
                         </Badge>
+                        {order.warehouseId?.trim() || order.warehouseName?.trim() ? (
+                          <Badge
+                            variant="secondary"
+                            className="border-0 bg-white/90 px-2 py-0.5 text-[11px] font-medium shadow-sm dark:bg-muted"
+                            title="Entrepôt de préparation"
+                          >
+                            {formatOrderPreparationWarehouse(order)}
+                          </Badge>
+                        ) : null}
                         <span className="text-sm font-semibold tabular-nums text-foreground">
                           {formatOrderTotal(order)}
                         </span>

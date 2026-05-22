@@ -29,7 +29,9 @@ export function MetaCallbackPage() {
       return
     }
 
-    setError('Paramètres OAuth manquants. Utilisez META_REDIRECT_URI=http://localhost:5001/meta/callback')
+    setError(
+      'Paramètres OAuth manquants. Configurez META_REDIRECT_URI (ex. https://api.afterlead.io/meta/callback en prod).',
+    )
   }, [searchParams])
 
   if (error) {

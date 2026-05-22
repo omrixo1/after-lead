@@ -16,9 +16,11 @@ export function codThirdPartyDeliveryUiLabel(settings: FulfillmentAppSettings | 
 export function codShipperUiLabelForOrderContext(
   fulfillmentSettings: FulfillmentAppSettings | null | undefined,
   orderFulfillmentConfigType?: string | null,
+  orderExecutionFulfillmentType?: string | null,
 ): string {
-  if (orderFulfillmentConfigType === 'FULFILLMENT_CENTER') return 'Fulfillment'
-  if (orderFulfillmentConfigType === 'LIVRAISON_EXTERNE') return 'Externe'
+  const frozen = orderExecutionFulfillmentType ?? orderFulfillmentConfigType
+  if (frozen === 'FULFILLMENT_CENTER') return 'Fulfillment'
+  if (frozen === 'LIVRAISON_EXTERNE') return 'Externe'
   return codThirdPartyDeliveryUiLabel(fulfillmentSettings ?? null)
 }
 
@@ -26,8 +28,15 @@ export function codDeliveryTypeUiLabel(
   d: CodDeliveryType | null | undefined,
   fulfillmentSettings?: FulfillmentAppSettings | null,
   orderFulfillmentConfigType?: string | null,
+  orderExecutionFulfillmentType?: string | null,
 ): string {
   if (d === 'internal') return 'Interne'
-  if (d === 'shipper') return codShipperUiLabelForOrderContext(fulfillmentSettings ?? null, orderFulfillmentConfigType)
+  if (d === 'shipper') {
+    return codShipperUiLabelForOrderContext(
+      fulfillmentSettings ?? null,
+      orderFulfillmentConfigType,
+      orderExecutionFulfillmentType,
+    )
+  }
   return '—'
 }

@@ -1,5 +1,5 @@
 import { BadRequestException, Injectable } from '@nestjs/common'
-import { Prisma, type OrderStatus, type PackStatus } from '@prisma/client'
+import { Prisma, type FulfillmentType, type OrderStatus, type PackStatus } from '@prisma/client'
 import { createHash, randomBytes } from 'node:crypto'
 
 import { isPrismaMissingColumn } from '../common/prisma-compat'
@@ -1016,10 +1016,115 @@ export class AppSettingsService {
     }
   }
 
+  private fulfillmentModeLabelFr(mode: FulfillmentType | FulfillmentMode): string {
+    switch (mode) {
+      case 'FULFILLMENT_CENTER':
+        return 'Fulfillment'
+      case 'LIVRAISON_EXTERNE':
+        return 'Externe'
+      case 'LIVRAISON_INTERNE':
+        return 'Interne'
+      default:
+        return String(mode)
+    }
+  }
+
+  /** Commandes / pick-pack en cours pour un mode logistique précis (boutique liée). */
+  private async countInProgressForFulfillmentMode(
+    tenantId: string,
+    channelIntegrationId: string | undefined,
+    mode: FulfillmentType,
+  ): Promise<{ inProgressOrders: number; pendingPackOrders: number }> {
+    const ORDER_DONE: OrderStatus[] = ['SHIPPED', 'CANCELLED', 'RETURNED']
+    const PACK_DONE: PackStatus[] = ['DELIVERED', 'CANCELLED', 'HANDED_TO_CARRIER']
+
+    const row = await this.resolveFulfillmentConfigRow(tenantId, channelIntegrationId)
+    if (!row) {
+      return { inProgressOrders: 0, pendingPackOrders: 0 }
+    }
+    const configId = row.id
+    const shopIntegrationId = row.channelIntegrationId?.trim() || channelIntegrationId?.trim() || null
+
+    const orderWhereBase: Prisma.UniversalOrderWhereInput = {
+      tenantId,
+      fulfillmentConfigId: configId,
+      status: { notIn: ORDER_DONE },
+      ...(shopIntegrationId ? { channelIntegrationId: shopIntegrationId } : {}),
+    }
+
+    const inProgressOrders = await this.prisma.universalOrder.count({
+      where: {
+        ...orderWhereBase,
+        OR: [
+          { executionFulfillmentType: mode },
+          {
+            packPickOrder: {
+              fulfillmentType: mode,
+              status: { notIn: PACK_DONE },
+            },
+          },
+        ],
+      },
+    })
+
+    const pendingPackOrders = await this.prisma.packPickOrder.count({
+      where: {
+        tenantId,
+        fulfillmentType: mode,
+        status: { notIn: PACK_DONE },
+        universalOrder: {
+          fulfillmentConfigId: configId,
+          status: { notIn: ORDER_DONE },
+          ...(shopIntegrationId ? { channelIntegrationId: shopIntegrationId } : {}),
+        },
+      },
+    })
+
+    return { inProgressOrders, pendingPackOrders }
+  }
+
+  /** Bloque la suppression d’une config tant qu’il reste des commandes actives liées. */
+  async assertFulfillmentConfigDeletable(tenantId: string, configId: string): Promise<void> {
+    const activeOrders = await this.prisma.universalOrder.count({
+      where: {
+        tenantId,
+        fulfillmentConfigId: configId,
+        status: { in: ['OPEN', 'CONFIRMED', 'SHIPPED'] },
+      },
+    })
+    if (activeOrders > 0) {
+      throw new BadRequestException(
+        `Impossible de supprimer cette configuration : ${activeOrders} commande(s) active(s) y sont encore liées. Finalisez ou annulez ces commandes avant suppression.`,
+      )
+    }
+  }
+
+  private async assertNoInProgressOrdersForMode(
+    tenantId: string,
+    channelIntegrationId: string | undefined,
+    mode: FulfillmentType,
+  ): Promise<void> {
+    const { inProgressOrders, pendingPackOrders } = await this.countInProgressForFulfillmentMode(
+      tenantId,
+      channelIntegrationId,
+      mode,
+    )
+    if (inProgressOrders <= 0 && pendingPackOrders <= 0) return
+    const label = this.fulfillmentModeLabelFr(mode)
+    const packHint =
+      pendingPackOrders > 0
+        ? ` Dont ${pendingPackOrders} flux pick-pack encore actif(s).`
+        : ''
+    throw new BadRequestException(
+      `Impossible de désactiver « ${label} » : ${inProgressOrders} commande(s) en cours utilisent encore ce mode.${packHint} Finalisez ou annulez ces commandes avant de désactiver la configuration.`,
+    )
+  }
+
   /** Commandes / file pick-pack encore actives pour la config fulfillment liée à la boutique. */
   async getFulfillmentChangeImpact(
     tenantId: string,
     channelIntegrationId?: string,
+    modeFilter?: FulfillmentType,
   ): Promise<{
     inProgressOrders: number
     pendingPackOrders: number
@@ -1038,6 +1143,23 @@ export class AppSettingsService {
         hasImpact: false,
       }
     }
+
+    if (modeFilter) {
+      const scoped = await this.countInProgressForFulfillmentMode(
+        tenantId,
+        channelIntegrationId,
+        modeFilter,
+      )
+      const hasImpact = scoped.inProgressOrders > 0 || scoped.pendingPackOrders > 0
+      return {
+        inProgressOrders: scoped.inProgressOrders,
+        pendingPackOrders: scoped.pendingPackOrders,
+        fulfillmentCenterInProgress:
+          modeFilter === 'FULFILLMENT_CENTER' ? scoped.inProgressOrders : 0,
+        hasImpact,
+      }
+    }
+
     const configId = row.id
     const shopIntegrationId = row.channelIntegrationId?.trim() || channelIntegrationId?.trim() || null
 
@@ -1122,6 +1244,20 @@ export class AppSettingsService {
 
     if (fulfillmentActiveModes.length === 0) {
       throw new BadRequestException('Au moins un mode logistique doit rester actif.')
+    }
+
+    if (dto.fulfillmentActiveModes !== undefined) {
+      const removed = current.fulfillmentActiveModes.filter(
+        (m) => !fulfillmentActiveModes.includes(m),
+      )
+      for (const mode of removed) {
+        if (mode === 'ERP_FULL_SERVICE') continue
+        await this.assertNoInProgressOrdersForMode(
+          tenantId,
+          integrationId ?? undefined,
+          mode as FulfillmentType,
+        )
+      }
     }
 
     if (
@@ -1209,7 +1345,37 @@ export class AppSettingsService {
         await this.prisma.fulfillmentConfig.create({ data })
       }
     }
+
+    await this.syncAppSettingsFulfillmentActiveModes(tenantId, fulfillmentActiveModes)
+
     return this.getFulfillmentSettings(tenantId, integrationId ?? undefined)
+  }
+
+  /** Miroir JSON pour ingest / scripts (évite `AppSettings` vide alors que FulfillmentConfig est à jour). */
+  private async syncAppSettingsFulfillmentActiveModes(
+    tenantId: string,
+    modes: FulfillmentMode[],
+  ): Promise<void> {
+    await this.prisma.appSettings.update({
+      where: { tenantId },
+      data: {
+        fulfillmentActiveModes: modes as unknown as Prisma.InputJsonValue,
+      },
+    })
+  }
+
+  async deleteFulfillmentSettings(
+    tenantId: string,
+    channelIntegrationId?: string,
+  ): Promise<{ ok: true }> {
+    const integrationId = channelIntegrationId?.trim() || null
+    const row = await this.resolveFulfillmentConfigRow(tenantId, integrationId ?? undefined)
+    if (!row) {
+      throw new BadRequestException('Configuration fulfillment introuvable.')
+    }
+    await this.assertFulfillmentConfigDeletable(tenantId, row.id)
+    await this.prisma.fulfillmentConfig.delete({ where: { id: row.id } })
+    return { ok: true }
   }
 
   async listFulfillmentSettingsForTenant(tenantId: string): Promise<

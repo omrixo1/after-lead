@@ -12,7 +12,10 @@ import {
   type ShopifyOrder,
 } from '@/lib/shopify-api'
 import { academySuccessBgSoft } from '@/lib/academy-ui'
+import { formatOrderPreparationWarehouse } from '@/lib/order-preparation-warehouse-label'
 import { cn } from '@/lib/utils'
+
+export { formatOrderPreparationWarehouse } from '@/lib/order-preparation-warehouse-label'
 
 const dtf = new Intl.DateTimeFormat('fr-FR', { dateStyle: 'short', timeStyle: 'short' })
 
@@ -247,6 +250,8 @@ export function CodOrderDetailsSections({
           <dd>{shopifyFinancialLabel(order.financial_status)}</dd>
           <dt className="text-muted-foreground">Préparation</dt>
           <dd>{shopifyFulfillmentLabel(order.fulfillment_status)}</dd>
+          <dt className="text-muted-foreground">Entrepôt</dt>
+          <dd className="font-medium">{formatOrderPreparationWarehouse(order)}</dd>
           <dt className="text-muted-foreground">Total</dt>
           <dd className="font-medium tabular-nums">{formatOrderTotal(order)}</dd>
           <dt className="text-muted-foreground">E-mail</dt>
@@ -365,6 +370,12 @@ export function CodOrderDetailsSections({
             <p>
               <span className="text-muted-foreground">Livraison (ERP) </span>
               {codDeliveryTypeUiLabel(conf.deliveryType, fulfillmentSettings, order.fulfillmentConfigType ?? conf?.fulfillmentConfigType)}
+            </p>
+          ) : null}
+          {order.warehouseId?.trim() || order.warehouseName?.trim() ? (
+            <p>
+              <span className="text-muted-foreground">Entrepôt de préparation </span>
+              {formatOrderPreparationWarehouse(order)}
             </p>
           ) : null}
           {conf?.scheduledCallAt ? (
