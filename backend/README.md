@@ -10,10 +10,7 @@ API Nest — dev **5002**, UI dev **3003** ; prod Docker mappe hôte **5002→50
 
 ## Configuration
 
-```bash
-cp .env.example .env
-# Renseigner DATABASE_URL, DIRECT_URL, API_KEY, JWT_SECRET
-```
+Créer `backend/.env` (non versionné) avec au minimum :
 
 Exemple de variables (noms uniquement) :
 

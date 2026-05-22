@@ -1,6 +1,6 @@
 /**
  * Base URL du backend ERP (sans slash final).
- * Définir `VITE_API_URL` dans `.env` (dev) ou `.env.production` (build prod).
+ * Définir `VITE_API_URL` dans `frontend/.env` (local et build prod / Docker).
  * Doit être une URL absolue (ex. http://127.0.0.1:5002), pas `/api` — requis pour OAuth Meta.
  */
 export function getApiBase(): string {
@@ -19,7 +19,7 @@ export function getApiBase(): string {
   }
 
   console.warn(
-    '[ERP] VITE_API_URL manquant au build — repli http://localhost:5002. Définir VITE_API_URL dans .env.production.',
+    '[ERP] VITE_API_URL manquant au build — repli http://localhost:5002. Définir VITE_API_URL dans frontend/.env.',
   )
   return 'http://localhost:5002'
 }

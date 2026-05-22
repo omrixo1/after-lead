@@ -13,6 +13,7 @@ services:
       - "127.0.0.1:5002:5001"
 
   after-lead-frontend:
+    # Build : `frontend/.env` requis (VITE_API_URL prod, ex. https://api.afterlead.io).
     build:
       context: ./frontend
       dockerfile: Dockerfile
