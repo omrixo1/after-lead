@@ -1,0 +1,474 @@
+import {
+  Injectable,
+  Logger,
+  NotImplementedException,
+  UnauthorizedException,
+} from '@nestjs/common'
+import { ConfigService } from '@nestjs/config'
+import * as crypto from 'crypto'
+import type { ChannelType, UniversalOrder } from '@prisma/client'
+import { Prisma } from '@prisma/client'
+
+import { AppSettingsService } from '../app-settings/app-settings.service'
+import { CrmService } from '../crm/crm.service'
+import { InventoryService } from '../inventory/inventory.service'
+import { PrismaService } from '../prisma/prisma.service'
+import { OrderLifecycleService } from '../shopify/order-lifecycle.service'
+
+import { ManualAdapter } from './adapters/manual.adapter'
+import { ShopifyAdapter } from './adapters/shopify.adapter'
+import { WoocommerceAdapter } from './adapters/woocommerce.adapter'
+import type { ChannelIntegrationForAdapter } from './base-channel.adapter'
+import { BaseChannelAdapter } from './base-channel.adapter'
+import { FulfillmentCenterAutoRoutingService } from './fulfillment-center-auto-routing.service'
+import { WebhookReplayService } from './webhook-replay.service'
+
+@Injectable()
+export class ChannelService {
+  private readonly logger = new Logger(ChannelService.name)
+
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly config: ConfigService,
+    private readonly appSettings: AppSettingsService,
+    private readonly shopifyAdapter: ShopifyAdapter,
+    private readonly woocommerceAdapter: WoocommerceAdapter,
+    private readonly manualAdapter: ManualAdapter,
+    private readonly orderLifecycle: OrderLifecycleService,
+    private readonly crm: CrmService,
+    private readonly fulfillmentCenterAutoRouting: FulfillmentCenterAutoRoutingService,
+    private readonly inventory: InventoryService,
+    private readonly webhookReplay: WebhookReplayService,
+  ) {}
+
+  resolveAdapter(channelType: ChannelType): BaseChannelAdapter {
+    if (channelType === 'SHOPIFY') return this.shopifyAdapter
+    if (channelType === 'WOOCOMMERCE') return this.woocommerceAdapter
+    if (channelType === 'MANUAL') return this.manualAdapter
+    throw new NotImplementedException(
+      `No adapter implemented for channel type ${channelType}`,
+    )
+  }
+
+  private toIntegrationForAdapter(row: {
+    id: string
+    tenantId: string
+    type: ChannelType
+    shopDomain: string | null
+    accessToken: string | null
+    webhookSecret?: string | null
+  }): ChannelIntegrationForAdapter {
+    return {
+      id: row.id,
+      tenantId: row.tenantId,
+      type: row.type,
+      shopDomain: row.shopDomain,
+      accessToken: row.accessToken,
+      webhookSecret: row.webhookSecret ?? null,
+    }
+  }
+
+  /**
+   * Secret pour vérifier `X-Shopify-Hmac-Sha256` (aligné sur l’ancien flux webhook).
+   */
+  async resolveShopifyWebhookVerificationSecret(
+    tenantId: string,
+    integrationWebhookSecret: string | null,
+  ): Promise<{ secret: string; usedRandomFallback: boolean }> {
+    const fromEnv = this.config.get<string>('SHOPIFY_WEBHOOK_SECRET')?.trim()
+    if (fromEnv) return { secret: fromEnv, usedRandomFallback: false }
+    const fromRow = integrationWebhookSecret?.trim()
+    if (fromRow) return { secret: fromRow, usedRandomFallback: false }
+    const oauth = await this.appSettings.getShopifyOAuthStored(tenantId)
+    const fromOauth = oauth.clientSecret?.trim()
+    if (fromOauth) return { secret: fromOauth, usedRandomFallback: false }
+    return { secret: crypto.randomBytes(32).toString('hex'), usedRandomFallback: true }
+  }
+
+  private backendPublicUrl(): string {
+    const raw =
+      this.config.get<string>('BACKEND_PUBLIC_URL')?.trim() ||
+      `http://localhost:${this.config.get<string>('PORT')?.trim() || '5001'}`
+    return raw.replace(/\/$/, '')
+  }
+
+  /**
+   * Enregistre les webhooks du canal via l’adaptateur (Shopify, WooCommerce à terme, no-op manuel).
+   */
+  async registerWebhooksForIntegration(
+    integrationId: string,
+    options?: { webhookSecret?: string },
+  ): Promise<{ registered: string[]; skipped: string[]; failed: string[] }> {
+    const row = await this.prisma.channelIntegration.findUnique({
+      where: { id: integrationId },
+      select: {
+        id: true,
+        tenantId: true,
+        type: true,
+        shopDomain: true,
+        accessToken: true,
+        webhookSecret: true,
+        status: true,
+      },
+    })
+    if (!row || row.status !== 'CONNECTED' || !row.accessToken?.trim()) {
+      return { registered: [], skipped: [], failed: ['INVALID_INTEGRATION'] }
+    }
+    const adapter = this.resolveAdapter(row.type)
+    const backendUrl = this.backendPublicUrl()
+    let secret = options?.webhookSecret?.trim()
+    if (!secret && row.type === 'SHOPIFY') {
+      const r = await this.resolveShopifyWebhookVerificationSecret(
+        row.tenantId,
+        row.webhookSecret,
+      )
+      secret = r.secret
+      if (r.usedRandomFallback) {
+        this.logger.warn(
+          `[WEBHOOK-REG] ${row.shopDomain ?? row.id}: aucun SHOPIFY_WEBHOOK_SECRET / secret stocké / secret OAuth — secret aléatoire ; le HMAC Shopify échouera tant que SHOPIFY_WEBHOOK_SECRET n’est pas défini (secret client API de l’app).`,
+        )
+      }
+    }
+    if (!secret) {
+      secret = crypto.randomBytes(16).toString('hex')
+    }
+    const result = await adapter.registerWebhooks({
+      integration: this.toIntegrationForAdapter({
+        ...row,
+        accessToken: row.accessToken,
+      }),
+      backendPublicUrl: backendUrl,
+      webhookSecret: secret,
+    })
+    await this.prisma.channelIntegration.update({
+      where: { id: row.id },
+      data: { webhookSecret: secret },
+    })
+    return result
+  }
+
+  async syncWebhooksForAllStores(): Promise<{
+    registered: number
+    failed: number
+    stores: Array<{ shopDomain: string; ok: boolean; error?: string }>
+  }> {
+    const rows = await this.prisma.channelIntegration.findMany({
+      where: {
+        status: 'CONNECTED',
+        accessToken: { not: null },
+      },
+      select: {
+        id: true,
+        shopDomain: true,
+        type: true,
+      },
+    })
+
+    let registered = 0
+    let failed = 0
+    const stores: Array<{ shopDomain: string; ok: boolean; error?: string }> = []
+
+    for (const row of rows) {
+      const shop = row.shopDomain?.trim() ?? ''
+      if (!shop) {
+        failed += 1
+        stores.push({
+          shopDomain: '(missing)',
+          ok: false,
+          error: 'missing shopDomain',
+        })
+        continue
+      }
+      try {
+        const res = await this.registerWebhooksForIntegration(row.id)
+        if (res.failed.includes('INVALID_INTEGRATION')) {
+          failed += 1
+          stores.push({ shopDomain: shop, ok: false, error: 'invalid integration' })
+          continue
+        }
+        registered += 1
+        stores.push({ shopDomain: shop, ok: true })
+      } catch (e) {
+        failed += 1
+        const msg = e instanceof Error ? e.message : String(e)
+        this.logger.warn(`[WEBHOOK-REG] sync failed for ${shop}: ${msg}`)
+        stores.push({ shopDomain: shop, ok: false, error: msg })
+      }
+    }
+
+    return { registered, failed, stores }
+  }
+
+  private extractMarketingAndPaymentFields(rawOrder: Record<string, unknown>): {
+    utmSource: string | null
+    utmMedium: string | null
+    utmCampaign: string | null
+    paymentMethod: string | null
+    isCod: boolean
+  } {
+    const attrsRaw = rawOrder.note_attributes
+    const attrs = Array.isArray(attrsRaw) ? attrsRaw : []
+    const attrMap = new Map<string, string>()
+    for (const entry of attrs) {
+      if (!entry || typeof entry !== 'object') continue
+      const row = entry as Record<string, unknown>
+      const name =
+        typeof row.name === 'string' ? row.name.trim().toLowerCase() : ''
+      const value = typeof row.value === 'string' ? row.value.trim() : ''
+      if (!name || !value) continue
+      attrMap.set(name, value)
+    }
+    const paymentNamesRaw = rawOrder.payment_gateway_names
+    const paymentNames = Array.isArray(paymentNamesRaw) ? paymentNamesRaw : []
+    const paymentMethodFirst = paymentNames.find(
+      (p) => typeof p === 'string' && p.trim(),
+    ) as string | undefined
+    const paymentMethod = paymentMethodFirst?.trim() ?? null
+    const isCod =
+      paymentMethod != null
+        ? paymentMethod.toLowerCase().includes('cod')
+        : false
+    let utmSource = attrMap.get('utm_source') ?? null
+    let utmMedium = attrMap.get('utm_medium') ?? null
+    let utmCampaign =
+      attrMap.get('utm_campaign') ??
+      attrMap.get('fb_campaign_id') ??
+      attrMap.get('campaign_id') ??
+      null
+
+    const landingRaw = rawOrder.landing_site
+    if (typeof landingRaw === 'string' && landingRaw.trim()) {
+      try {
+        const landingUrl = landingRaw.startsWith('http')
+          ? landingRaw
+          : `https://${landingRaw}`
+        const parsed = new URL(landingUrl)
+        utmSource = utmSource ?? parsed.searchParams.get('utm_source')
+        utmMedium = utmMedium ?? parsed.searchParams.get('utm_medium')
+        utmCampaign =
+          utmCampaign ??
+          parsed.searchParams.get('utm_campaign') ??
+          parsed.searchParams.get('campaign_id')
+      } catch {
+        /* URL landing invalide */
+      }
+    }
+
+    return {
+      utmSource,
+      utmMedium,
+      utmCampaign,
+      paymentMethod,
+      isCod,
+    }
+  }
+
+  async ingestOrder(
+    integrationId: string,
+    rawOrder: Record<string, unknown>,
+    channelType: ChannelType,
+    tenantId?: string,
+  ): Promise<UniversalOrder> {
+    const integration = await this.prisma.channelIntegration.findFirst({
+      where: {
+        id: integrationId,
+        ...(tenantId ? { tenantId } : {}),
+      },
+      select: { id: true, tenantId: true, type: true },
+    })
+    if (!integration) throw new UnauthorizedException('Integration not found')
+    const adapter = this.resolveAdapter(channelType)
+    const normalized = adapter.normalizeOrder(rawOrder)
+
+    const existing = await this.prisma.universalOrder.findUnique({
+      where: {
+        channelIntegrationId_sourceOrderId: {
+          channelIntegrationId: integration.id,
+          sourceOrderId: normalized.sourceOrderId,
+        },
+      },
+      select: { id: true, status: true },
+    })
+
+    const marketingAndPayment = this.extractMarketingAndPaymentFields(rawOrder)
+    const fulfillmentConfig = await this.prisma.fulfillmentConfig.findFirst({
+      where: {
+        tenantId: integration.tenantId,
+        OR: [
+          { channelIntegrationId: integration.id },
+          { isDefault: true },
+        ],
+      },
+      orderBy: [{ channelIntegrationId: 'desc' }, { isDefault: 'desc' }],
+      select: { id: true },
+    })
+
+    const row = await this.prisma.universalOrder.upsert({
+      where: {
+        channelIntegrationId_sourceOrderId: {
+          channelIntegrationId: integration.id,
+          sourceOrderId: normalized.sourceOrderId,
+        },
+      },
+      create: {
+        tenantId: integration.tenantId,
+        channelIntegrationId: integration.id,
+        sourceOrderId: normalized.sourceOrderId,
+        sourceOrderNumber: normalized.sourceOrderNumber,
+        status: normalized.status,
+        fulfillmentStatus: normalized.fulfillmentStatus,
+        financialStatus: normalized.financialStatus,
+        customerName: normalized.customerName,
+        customerPhone: normalized.customerPhone,
+        customerEmail: normalized.customerEmail,
+        shippingAddress:
+          normalized.shippingAddress == null
+            ? Prisma.JsonNull
+            : (normalized.shippingAddress as Prisma.InputJsonValue),
+        totalPrice: normalized.totalPrice,
+        currency: normalized.currency,
+        lineItems: normalized.lineItems as unknown as Prisma.InputJsonValue,
+        utmSource: marketingAndPayment.utmSource,
+        utmMedium: marketingAndPayment.utmMedium,
+        utmCampaign: marketingAndPayment.utmCampaign,
+        paymentMethod: marketingAndPayment.paymentMethod,
+        isCod: marketingAndPayment.isCod,
+        fulfillmentConfigId: fulfillmentConfig?.id ?? null,
+        rawPayload: normalized.rawPayload as Prisma.InputJsonValue,
+      },
+      update: {
+        sourceOrderNumber: normalized.sourceOrderNumber,
+        status: normalized.status,
+        fulfillmentStatus: normalized.fulfillmentStatus,
+        financialStatus: normalized.financialStatus,
+        customerName: normalized.customerName,
+        customerPhone: normalized.customerPhone,
+        customerEmail: normalized.customerEmail,
+        shippingAddress:
+          normalized.shippingAddress == null
+            ? Prisma.JsonNull
+            : (normalized.shippingAddress as Prisma.InputJsonValue),
+        totalPrice: normalized.totalPrice,
+        currency: normalized.currency,
+        lineItems: normalized.lineItems as unknown as Prisma.InputJsonValue,
+        utmSource: marketingAndPayment.utmSource,
+        utmMedium: marketingAndPayment.utmMedium,
+        utmCampaign: marketingAndPayment.utmCampaign,
+        paymentMethod: marketingAndPayment.paymentMethod,
+        isCod: marketingAndPayment.isCod,
+        rawPayload: normalized.rawPayload as Prisma.InputJsonValue,
+      },
+    })
+
+    await this.inventory.ensureChannelMappingsFromOrderLines(
+      integration.tenantId,
+      integration.type,
+      normalized.lineItems,
+    )
+
+    if (!existing && channelType === 'SHOPIFY') {
+      await this.fulfillmentCenterAutoRouting.safeEnqueueNewShopifyOrderForFulfillmentCenter(
+        row.id,
+        row.sourceOrderId,
+        integration.tenantId,
+        integration.id,
+      )
+    }
+
+    if (existing && existing.status !== row.status) {
+      await this.orderLifecycle.safeOnOrderStatusChange(
+        row.id,
+        row.status,
+        row.tenantId,
+      )
+    }
+
+    const crmCustomer = await this.crm.upsertCustomerByPhone({
+      tenantId: integration.tenantId,
+      phone: row.customerPhone ?? null,
+      name: row.customerName,
+      email: row.customerEmail,
+      orderDate: row.lastSeenAt,
+    })
+
+    const blacklist = crmCustomer?.status === 'BLACKLISTED'
+    if (blacklist !== row.blacklistedCustomer) {
+      await this.prisma.universalOrder.update({
+        where: { id: row.id },
+        data: { blacklistedCustomer: blacklist },
+      })
+    }
+
+    return row
+  }
+
+  async syncOrders(
+    integrationId: string,
+    params: Record<string, string | number | boolean | null | undefined>,
+  ): Promise<void> {
+    const integration = await this.prisma.channelIntegration.findUnique({
+      where: { id: integrationId },
+      select: {
+        id: true,
+        tenantId: true,
+        type: true,
+        shopDomain: true,
+        accessToken: true,
+        webhookSecret: true,
+      },
+    })
+    if (!integration) throw new UnauthorizedException('Integration not found')
+    const adapter = this.resolveAdapter(integration.type)
+    const rows = await adapter.fetchOrders(this.toIntegrationForAdapter(integration), params)
+    for (const rawOrder of rows) {
+      await this.ingestOrder(integration.id, rawOrder, integration.type, integration.tenantId)
+    }
+    await this.prisma.channelIntegration.update({
+      where: { id: integration.id },
+      data: { lastSyncAt: new Date() },
+    })
+  }
+
+  async handleWebhook(
+    channelType: ChannelType,
+    payload: Record<string, unknown>,
+    headers: Record<string, string | string[] | undefined>,
+    tenantId: string,
+    rawBody?: string | Buffer,
+  ): Promise<void> {
+    const adapter = this.resolveAdapter(channelType)
+    const shopDomainHeader = headers['x-shopify-shop-domain']
+    const shopDomain = Array.isArray(shopDomainHeader)
+      ? shopDomainHeader[0]
+      : shopDomainHeader
+    const integration = await this.prisma.channelIntegration.findFirst({
+      where: {
+        tenantId,
+        type: channelType,
+        ...(shopDomain ? { shopDomain: String(shopDomain).trim().toLowerCase() } : {}),
+      },
+      orderBy: { createdAt: 'asc' },
+    })
+    if (!adapter.verifyWebhookSignature(payload, headers, integration, rawBody)) {
+      throw new UnauthorizedException('Invalid webhook signature')
+    }
+
+    const webhookIdHeader = headers['x-shopify-webhook-id']
+    const webhookId = (Array.isArray(webhookIdHeader) ? webhookIdHeader[0] : webhookIdHeader)?.trim()
+    if (webhookId && this.webhookReplay.isDuplicate(webhookId)) {
+      this.webhookReplay.logDuplicate(webhookId, channelType)
+      return
+    }
+    if (webhookId) {
+      this.webhookReplay.markProcessed(webhookId)
+    }
+    const result = await adapter.handleWebhook({ payload, headers })
+    if (!result || !integration) return
+    await this.ingestOrder(
+      result.integrationId ?? integration.id,
+      result.order,
+      channelType,
+      tenantId,
+    )
+  }
+}

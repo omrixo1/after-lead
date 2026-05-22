@@ -1,0 +1,166 @@
+/* Export print / PDF / Word — rendu aligné sur l’éditeur TipTap */
+@import './idea-dump-editor-fonts.css';
+
+.idea-dump-export-root {
+  box-sizing: border-box;
+  --idea-prose-border: #e8eaed;
+  --idea-prose-blockquote-border: #e5e7eb;
+  --idea-prose-link: #6b8fc7;
+  --idea-prose-table-header: #f5f6f8;
+  width: 100%;
+  background: #ffffff;
+  color: #121212;
+  font-family: 'Nunito Variable', Nunito, system-ui, sans-serif;
+}
+
+.idea-dump-export-root *,
+.idea-dump-export-root *::before,
+.idea-dump-export-root *::after {
+  box-sizing: border-box;
+}
+
+.idea-dump-export-title {
+  font-family: 'Nunito Variable', Nunito, system-ui, sans-serif;
+  font-size: 1.75rem;
+  font-weight: 700;
+  line-height: 1.25;
+  margin: 0 0 1rem;
+  padding: 2rem 2.5rem 0;
+  color: #121212;
+}
+
+.idea-dump-export-body.idea-dump-prose {
+  padding: 1.5rem 1.5rem 2rem;
+  font-size: 1rem;
+  line-height: 1.9;
+  font-family: 'Nunito Variable', Nunito, system-ui, sans-serif;
+  color: #121212;
+}
+
+@media (min-width: 640px) {
+  .idea-dump-export-body.idea-dump-prose {
+    padding: 2rem 2.5rem 2.5rem;
+    font-size: 1.0625rem;
+  }
+}
+
+.idea-dump-export-body.idea-dump-prose p {
+  margin: 0 0 1em;
+}
+
+.idea-dump-export-body.idea-dump-prose p:last-child {
+  margin-bottom: 0;
+}
+
+.idea-dump-export-body.idea-dump-prose h1 {
+  font-size: 1.75rem;
+  font-weight: 700;
+  margin: 0 0 0.5em;
+  line-height: 1.25;
+}
+
+.idea-dump-export-body.idea-dump-prose h2 {
+  font-size: 1.375rem;
+  font-weight: 700;
+  margin: 0.75em 0 0.4em;
+  line-height: 1.3;
+}
+
+.idea-dump-export-body.idea-dump-prose h3 {
+  font-size: 1.125rem;
+  font-weight: 600;
+  margin: 0.65em 0 0.35em;
+  line-height: 1.35;
+}
+
+.idea-dump-export-body.idea-dump-prose ul,
+.idea-dump-export-body.idea-dump-prose ol {
+  margin: 0 0 1em;
+  padding-left: 1.5em;
+  line-height: 1.9;
+}
+
+.idea-dump-export-body.idea-dump-prose li {
+  margin-bottom: 0.35em;
+}
+
+.idea-dump-export-body.idea-dump-prose li:last-child {
+  margin-bottom: 0;
+}
+
+.idea-dump-export-body.idea-dump-prose blockquote {
+  margin: 0.5em 0;
+  padding-left: 1em;
+  border-left: 3px solid var(--idea-prose-blockquote-border);
+  color: inherit;
+  opacity: 0.85;
+}
+
+.idea-dump-export-body.idea-dump-prose hr {
+  margin: 1.25em 0;
+  border: none;
+  border-top: 1px solid var(--idea-prose-border);
+}
+
+.idea-dump-export-body.idea-dump-prose hr.idea-dump-import-separator {
+  margin: 2em 0;
+  opacity: 0.9;
+}
+
+.idea-dump-export-body.idea-dump-prose a.idea-dump-editor-link {
+  color: var(--idea-prose-link);
+  text-decoration: underline;
+}
+
+.idea-dump-export-body.idea-dump-prose img.idea-dump-editor-image {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  border-radius: 8px;
+  margin: 0.75em 0;
+}
+
+.idea-dump-export-body.idea-dump-prose img.idea-dump-editor-image[width]:not([height]) {
+  height: auto;
+}
+
+.idea-dump-export-body.idea-dump-prose p:has(> img.idea-dump-editor-image:only-child) {
+  margin: 0.75em 0;
+}
+
+.idea-dump-export-body.idea-dump-prose table {
+  width: 100%;
+  margin: 1em 0;
+  border-collapse: collapse;
+  table-layout: fixed;
+}
+
+.idea-dump-export-body.idea-dump-prose th,
+.idea-dump-export-body.idea-dump-prose td {
+  border: 1px solid var(--idea-prose-border);
+  padding: 0.5rem 0.65rem;
+  vertical-align: top;
+  min-width: 4rem;
+}
+
+.idea-dump-export-body.idea-dump-prose th {
+  background-color: var(--idea-prose-table-header);
+  font-weight: 600;
+  text-align: left;
+}
+
+.idea-dump-export-body.idea-dump-prose mark {
+  border-radius: 2px;
+}
+
+@media print {
+  .idea-dump-export-root {
+    background: #fff;
+  }
+  .idea-dump-export-body.idea-dump-prose {
+    padding: 12mm 14mm;
+  }
+  .idea-dump-export-title {
+    padding: 12mm 14mm 0;
+  }
+}

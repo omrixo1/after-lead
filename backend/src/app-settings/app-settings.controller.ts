@@ -1,0 +1,145 @@
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  Param,
+  Patch,
+  Post,
+  Query,
+  Req,
+  UseGuards,
+} from '@nestjs/common'
+
+import type { JwtPayloadUser } from '../auth/strategies/jwt.strategy'
+import { JwtAuthGuard } from '../common/guards/jwt-auth.guard'
+import { resolveRequestTenantId } from '../common/request-tenant.util'
+import { SuperAdminGuard } from '../common/guards/super-admin.guard'
+
+import { AppSettingsService } from './app-settings.service'
+import { PatchCodSettingsDto } from './dto/patch-cod-settings.dto'
+import { PatchFulfillmentSettingsDto } from './dto/patch-fulfillment-settings.dto'
+import { PatchShopifyOAuthSettingsDto } from './dto/patch-shopify-oauth-settings.dto'
+
+// Guards: JwtAuthGuard + TenantGuard
+// All endpoints scoped by req.user.tenantId
+
+@Controller('app-settings')
+@UseGuards(JwtAuthGuard)
+export class AppSettingsController {
+  constructor(private readonly appSettings: AppSettingsService) {}
+
+  /** Lecture pour tout utilisateur connecté (filtre du menu Marquer). La modification reste super-admin. */
+  @Get('cod')
+  getCodSettings(
+    @Req() req: { user: JwtPayloadUser },
+    @Query('tenantId') tenantId?: string,
+  ) {
+    const t = resolveRequestTenantId(req.user, tenantId)
+    return this.appSettings.getCodSettings(t)
+  }
+
+  @Patch('cod')
+  @UseGuards(SuperAdminGuard)
+  patchCodSettings(
+    @Req() req: { user: JwtPayloadUser },
+    @Query('tenantId') tenantId: string | undefined,
+    @Body() dto: PatchCodSettingsDto,
+  ) {
+    const t = resolveRequestTenantId(req.user, tenantId)
+    return this.appSettings.updateCodSettings(t, dto)
+  }
+
+  @Get('shopify-oauth')
+  @UseGuards(SuperAdminGuard)
+  getShopifyOAuthSettings(
+    @Req() req: { user: JwtPayloadUser },
+    @Query('tenantId') tenantId?: string,
+  ) {
+    const t = resolveRequestTenantId(req.user, tenantId)
+    return this.appSettings.getShopifyOAuthSettings(t)
+  }
+
+  @Patch('shopify-oauth')
+  @UseGuards(SuperAdminGuard)
+  patchShopifyOAuthSettings(
+    @Req() req: { user: JwtPayloadUser },
+    @Query('tenantId') tenantId: string | undefined,
+    @Body() dto: PatchShopifyOAuthSettingsDto,
+  ) {
+    const t = resolveRequestTenantId(req.user, tenantId)
+    return this.appSettings.updateShopifyOAuthSettings(t, dto)
+  }
+
+  @Get('fulfillment/impact')
+  getFulfillmentChangeImpact(
+    @Req() req: { user: JwtPayloadUser },
+    @Query('tenantId') tenantId: string | undefined,
+    @Query('channelIntegrationId') channelIntegrationId?: string,
+  ) {
+    const t = resolveRequestTenantId(req.user, tenantId)
+    return this.appSettings.getFulfillmentChangeImpact(t, channelIntegrationId)
+  }
+
+  @Get('fulfillment')
+  getFulfillmentSettings(
+    @Req() req: { user: JwtPayloadUser },
+    @Query('tenantId') tenantId?: string,
+    @Query('channelIntegrationId') channelIntegrationId?: string,
+  ) {
+    const t = resolveRequestTenantId(req.user, tenantId)
+    return this.appSettings.getFulfillmentSettings(t, channelIntegrationId)
+  }
+
+  @Patch('fulfillment')
+  @UseGuards(SuperAdminGuard)
+  patchFulfillmentSettings(
+    @Req() req: { user: JwtPayloadUser },
+    @Query('tenantId') tenantId: string | undefined,
+    @Body() dto: PatchFulfillmentSettingsDto,
+    @Query('channelIntegrationId') channelIntegrationId?: string,
+  ) {
+    const t = resolveRequestTenantId(req.user, tenantId)
+    return this.appSettings.updateFulfillmentSettings(t, dto, channelIntegrationId)
+  }
+
+  @Get('fulfillment/all')
+  getFulfillmentSettingsForAllStores(
+    @Req() req: { user: JwtPayloadUser },
+    @Query('tenantId') tenantId?: string,
+  ) {
+    const t = resolveRequestTenantId(req.user, tenantId)
+    return this.appSettings.listFulfillmentSettingsForTenant(t)
+  }
+
+  @Get('developer-api-credentials')
+  @UseGuards(SuperAdminGuard)
+  getDeveloperApiCredentials(
+    @Req() req: { user: JwtPayloadUser },
+    @Query('tenantId') tenantId?: string,
+  ) {
+    const t = resolveRequestTenantId(req.user, tenantId)
+    return this.appSettings.getDeveloperApiCredentials(t)
+  }
+
+  @Post('developer-api-credentials')
+  @UseGuards(SuperAdminGuard)
+  createDeveloperApiCredential(
+    @Req() req: { user: JwtPayloadUser },
+    @Query('tenantId') tenantId?: string,
+  ) {
+    const t = resolveRequestTenantId(req.user, tenantId)
+    return this.appSettings.createDeveloperApiCredential(t)
+  }
+
+  @Delete('developer-api-credentials/:id')
+  @UseGuards(SuperAdminGuard)
+  deleteDeveloperApiCredential(
+    @Req() req: { user: JwtPayloadUser },
+    @Query('tenantId') tenantId: string | undefined,
+    @Param('id') id: string,
+  ) {
+    const t = resolveRequestTenantId(req.user, tenantId)
+    return this.appSettings.deleteDeveloperApiCredential(t, id)
+  }
+}

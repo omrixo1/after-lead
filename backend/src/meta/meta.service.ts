@@ -1,0 +1,655 @@
+import * as crypto from 'crypto'
+
+import {
+  BadRequestException,
+  BadGatewayException,
+  Injectable,
+  Logger,
+  ServiceUnavailableException,
+  UnauthorizedException,
+} from '@nestjs/common'
+import { ConfigService } from '@nestjs/config'
+import { MetaMetricLevel, OrderStatus, Prisma, type MetaIntegration } from '@prisma/client'
+
+import { PrismaService } from '../prisma/prisma.service'
+
+import type {
+  MetaAdAccountDto,
+  MetaIntegrationPublicDto,
+  MetaIntegrationStatus,
+} from './meta.types'
+import type { SelectMetaAccountDto } from './dto/select-meta-account.dto'
+import { MetaGraphApiService } from './meta-graph-api.service'
+import { MetaSyncService } from './meta-sync.service'
+import { MetaTokenService } from './meta-token.service'
+
+@Injectable()
+export class MetaService {
+  private readonly logger = new Logger(MetaService.name)
+
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly config: ConfigService,
+    private readonly graph: MetaGraphApiService,
+    private readonly metaToken: MetaTokenService,
+    private readonly metaSync: MetaSyncService,
+  ) {}
+
+  private requireMetaConfig(key: string): string {
+    const value = this.config.get<string>(key)?.trim()
+    if (!value) {
+      throw new ServiceUnavailableException(
+        `Meta OAuth non configuré : définissez ${key} dans backend/.env puis redémarrez le serveur.`,
+      )
+    }
+    return value
+  }
+
+  private get appId(): string {
+    return this.requireMetaConfig('META_APP_ID')
+  }
+
+  private get appSecret(): string {
+    return this.requireMetaConfig('META_APP_SECRET')
+  }
+
+  private get redirectUri(): string {
+    const explicit = this.config.get<string>('META_REDIRECT_URI')?.trim()
+    if (explicit) return explicit
+    const backend =
+      this.config.get<string>('BACKEND_PUBLIC_URL')?.trim() || 'http://localhost:5001'
+    return `${backend.replace(/\/$/, '')}/meta/callback`
+  }
+
+  private get frontendUrl(): string {
+    return (
+      this.config.get<string>('FRONTEND_PUBLIC_URL')?.trim() ||
+      'http://localhost:3000'
+    ).replace(/\/$/, '')
+  }
+
+  isTokenExpired(integration: MetaIntegration): boolean {
+    if (!integration.tokenExpiresAt) return false
+    return new Date() > new Date(integration.tokenExpiresAt)
+  }
+
+  isTokenNearExpiry(integration: MetaIntegration): boolean {
+    if (!integration.tokenExpiresAt) return false
+    const sevenDaysFromNow = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000)
+    return new Date(integration.tokenExpiresAt) < sevenDaysFromNow
+  }
+
+  toPublicDto(row: MetaIntegration): MetaIntegrationPublicDto {
+    return {
+      status: row.status as MetaIntegrationStatus,
+      metaUserId: row.metaUserId,
+      metaUserName: row.metaUserName,
+      adAccountId: row.adAccountId,
+      adAccountName: row.adAccountName,
+      adAccountCurrency: row.adAccountCurrency,
+      businessId: row.businessId,
+      businessName: row.businessName,
+      tokenExpiresAt: row.tokenExpiresAt?.toISOString() ?? null,
+      lastSyncAt: row.lastSyncAt?.toISOString() ?? null,
+      errorMessage: row.errorMessage,
+    }
+  }
+
+  async assertTenantExists(tenantId: string): Promise<void> {
+    const t = await this.prisma.tenant.findUnique({ where: { id: tenantId } })
+    if (!t) throw new BadRequestException('Organisation introuvable.')
+  }
+
+  private static readonly OAUTH_STATE_TTL_MS = 10 * 60 * 1000
+
+  private signOAuthStatePayload(payload: string): string {
+    return crypto.createHmac('sha256', this.appSecret).update(payload).digest('hex')
+  }
+
+  generateOAuthState(tenantId: string): string {
+    const timestamp = String(Date.now())
+    const payload = `${tenantId}:${timestamp}`
+    const sig = this.signOAuthStatePayload(payload)
+    return Buffer.from(`${payload}:${sig}`, 'utf8').toString('base64url')
+  }
+
+  verifyOAuthState(state: string): string {
+    let decoded: string
+    try {
+      decoded = Buffer.from(state, 'base64url').toString('utf8')
+    } catch {
+      throw new UnauthorizedException('Invalid OAuth state')
+    }
+    const parts = decoded.split(':')
+    if (parts.length !== 3) {
+      throw new UnauthorizedException('Invalid OAuth state')
+    }
+    const [tenantId, timestamp, sig] = parts
+    if (!tenantId?.trim() || !timestamp?.trim() || !sig?.trim()) {
+      throw new UnauthorizedException('Invalid OAuth state')
+    }
+    const ts = Number.parseInt(timestamp, 10)
+    if (!Number.isFinite(ts) || Date.now() - ts > MetaService.OAUTH_STATE_TTL_MS) {
+      throw new UnauthorizedException('OAuth state expired')
+    }
+    const payload = `${tenantId}:${timestamp}`
+    const expected = this.signOAuthStatePayload(payload)
+    const sigBuf = Buffer.from(sig, 'utf8')
+    const expectedBuf = Buffer.from(expected, 'utf8')
+    if (
+      sigBuf.length !== expectedBuf.length ||
+      !crypto.timingSafeEqual(sigBuf, expectedBuf)
+    ) {
+      throw new UnauthorizedException('Invalid OAuth state')
+    }
+    return tenantId
+  }
+
+  buildAuthUrl(tenantId: string): { url: string } {
+    const scope = ['ads_read', 'business_management'].join(',')
+    const params = new URLSearchParams({
+      client_id: this.appId,
+      redirect_uri: this.redirectUri,
+      scope,
+      state: this.generateOAuthState(tenantId),
+      response_type: 'code',
+    })
+    return {
+      url: `https://www.facebook.com/${this.graph.apiVersion()}/dialog/oauth?${params.toString()}`,
+    }
+  }
+
+  private frontendRedirect(query: Record<string, string>): string {
+    const base = `${this.frontendUrl}/integrations/meta`
+    const qs = new URLSearchParams(query).toString()
+    return qs ? `${base}?${qs}` : base
+  }
+
+  /** OAuth callback backend-only : échange le code, chiffre le token, redirige le frontend. */
+  async handleOAuthCallback(code: string | undefined, state: string | undefined): Promise<string> {
+    if (!code?.trim() || !state?.trim()) {
+      return this.frontendRedirect({ meta: 'error', reason: 'missing_params' })
+    }
+
+    let tenantId: string
+    try {
+      tenantId = this.verifyOAuthState(state.trim())
+    } catch {
+      return this.frontendRedirect({ meta: 'error', reason: 'invalid_state' })
+    }
+    try {
+      await this.assertTenantExists(tenantId)
+      const longLived = await this.exchangeCodeForLongLivedToken(code.trim())
+      const user = await this.fetchMetaUser(longLived.accessToken)
+
+      const tokenExpiresAt = new Date(
+        Date.now() + (longLived.expiresInSec ?? 60 * 24 * 60 * 60) * 1000,
+      )
+      const encryptedToken = this.metaToken.encryptForStorage(longLived.accessToken)
+
+      await this.prisma.metaIntegration.upsert({
+        where: { tenantId },
+        create: {
+          tenantId,
+          accessToken: encryptedToken,
+          tokenExpiresAt,
+          metaUserId: user.id,
+          metaUserName: user.name,
+          status: 'CONNECTED',
+          errorMessage: null,
+        },
+        update: {
+          accessToken: encryptedToken,
+          tokenExpiresAt,
+          metaUserId: user.id,
+          metaUserName: user.name,
+          status: 'CONNECTED',
+          errorMessage: null,
+        },
+      })
+
+      return this.frontendRedirect({ meta: 'connected' })
+    } catch (err) {
+      this.logger.warn(`Meta OAuth callback failed: ${err instanceof Error ? err.message : err}`)
+      const reason =
+        err instanceof BadRequestException ? 'expired' : 'api_error'
+      try {
+        await this.prisma.metaIntegration.upsert({
+          where: { tenantId },
+          create: {
+            tenantId,
+            accessToken: '',
+            status: 'ERROR',
+            errorMessage: err instanceof Error ? err.message : 'Erreur OAuth Meta',
+          },
+          update: {
+            status: 'ERROR',
+            errorMessage: err instanceof Error ? err.message : 'Erreur OAuth Meta',
+          },
+        })
+      } catch {
+        /* tenant may be invalid */
+      }
+      return this.frontendRedirect({ meta: 'error', reason })
+    }
+  }
+
+  private async exchangeCodeForLongLivedToken(code: string): Promise<{
+    accessToken: string
+    expiresInSec?: number
+  }> {
+    const shortParams = new URLSearchParams({
+      client_id: this.appId,
+      client_secret: this.appSecret,
+      redirect_uri: this.redirectUri,
+      code,
+    })
+    const shortUrl = `${this.graph.graphBase()}/oauth/access_token?${shortParams.toString()}`
+    const short = await this.graph.fetchAbsoluteUrl<{ access_token?: string }>(shortUrl)
+    if (!short.access_token) {
+      throw new BadRequestException('Code OAuth Meta invalide ou expiré.')
+    }
+
+    const longParams = new URLSearchParams({
+      grant_type: 'fb_exchange_token',
+      client_id: this.appId,
+      client_secret: this.appSecret,
+      fb_exchange_token: short.access_token,
+    })
+    const longUrl = `${this.graph.graphBase()}/oauth/access_token?${longParams.toString()}`
+    const long = await this.graph.fetchAbsoluteUrl<{
+      access_token?: string
+      expires_in?: number
+    }>(longUrl)
+    if (!long.access_token) {
+      throw new BadGatewayException('Échange token longue durée Meta impossible.')
+    }
+    return {
+      accessToken: long.access_token,
+      expiresInSec: long.expires_in,
+    }
+  }
+
+  private async fetchMetaUser(accessToken: string): Promise<{ id: string; name: string }> {
+    const data = await this.graph.getWithAccessToken<{ id?: string; name?: string }>(
+      'me',
+      accessToken,
+      { fields: 'id,name' },
+    )
+    return { id: data.id ?? '', name: data.name ?? 'Meta User' }
+  }
+
+  private async findIntegrationByTenant(tenantId: string): Promise<MetaIntegration | null> {
+    try {
+      return await this.prisma.metaIntegration.findUnique({ where: { tenantId } })
+    } catch (e) {
+      if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2021') {
+        this.logger.error(
+          'Table MetaIntegration absente — exécuter les migrations Meta.',
+        )
+        return null
+      }
+      throw e
+    }
+  }
+
+  async getStatus(tenantId: string): Promise<MetaIntegrationPublicDto | null> {
+    const row = await this.findIntegrationByTenant(tenantId)
+    if (!row) return null
+    if (this.isTokenExpired(row) && row.status === 'CONNECTED') {
+      const updated = await this.prisma.metaIntegration.update({
+        where: { tenantId },
+        data: { status: 'TOKEN_EXPIRED' },
+      })
+      return this.toPublicDto(updated)
+    }
+    return this.toPublicDto(row)
+  }
+
+  private async getIntegrationForTenant(tenantId: string): Promise<MetaIntegration> {
+    const row = await this.prisma.metaIntegration.findUnique({ where: { tenantId } })
+    if (!row || row.status === 'DISCONNECTED' || !row.accessToken) {
+      throw new UnauthorizedException({
+        error: 'NOT_CONNECTED',
+        message: 'Connectez votre compte Meta dans les paramètres.',
+      })
+    }
+    if (this.isTokenExpired(row)) {
+      await this.metaToken.markTokenExpired(tenantId)
+      throw new UnauthorizedException({
+        error: 'TOKEN_EXPIRED',
+        message: 'Reconnectez votre compte Meta',
+      })
+    }
+    if (this.isTokenNearExpiry(row)) {
+      try {
+        await this.refreshTokenInternal(row)
+      } catch (e) {
+        this.logger.warn(`Meta token refresh failed: ${e}`)
+      }
+    }
+    return (
+      (await this.prisma.metaIntegration.findUnique({ where: { tenantId } })) ?? row
+    )
+  }
+
+  private async refreshTokenInternal(row: MetaIntegration): Promise<void> {
+    const plain = this.metaToken.decryptIntegration(row)
+    const params = new URLSearchParams({
+      grant_type: 'fb_exchange_token',
+      client_id: this.appId,
+      client_secret: this.appSecret,
+      fb_exchange_token: plain,
+    })
+    const url = `${this.graph.graphBase()}/oauth/access_token?${params.toString()}`
+    const data = await this.graph.fetchAbsoluteUrl<{
+      access_token?: string
+      expires_in?: number
+    }>(url, row.tenantId)
+    if (!data.access_token) return
+    const tokenExpiresAt = new Date(
+      Date.now() + (data.expires_in ?? 60 * 24 * 60 * 60) * 1000,
+    )
+    await this.prisma.metaIntegration.update({
+      where: { tenantId: row.tenantId },
+      data: {
+        accessToken: this.metaToken.encryptForStorage(data.access_token),
+        tokenExpiresAt,
+        status: 'CONNECTED',
+        errorMessage: null,
+      },
+    })
+  }
+
+  async refreshToken(tenantId: string): Promise<MetaIntegrationPublicDto> {
+    const row = await this.getIntegrationForTenant(tenantId)
+    await this.refreshTokenInternal(row)
+    const updated = await this.prisma.metaIntegration.findUniqueOrThrow({
+      where: { tenantId },
+    })
+    return this.toPublicDto(updated)
+  }
+
+  async listAdAccounts(tenantId: string): Promise<MetaAdAccountDto[]> {
+    const row = await this.getIntegrationForTenant(tenantId)
+    const accessToken = this.metaToken.decryptIntegration(row)
+    const data = await this.graph.getForTenant<{
+      data?: Array<{
+        id?: string
+        name?: string
+        currency?: string
+        account_status?: number
+        business?: { id?: string; name?: string }
+      }>
+    }>(tenantId, 'me/adaccounts', accessToken, {
+      fields: 'id,name,currency,account_status,business{id,name}',
+    })
+
+    return (data.data ?? [])
+      .filter((a) => a.account_status === 1 && a.id)
+      .map((a) => ({
+        id: a.id!,
+        name: a.name ?? a.id!,
+        currency: a.currency ?? 'TND',
+        accountStatus: a.account_status ?? 1,
+        businessId: a.business?.id ?? null,
+        businessName: a.business?.name ?? null,
+      }))
+  }
+
+  async selectAccount(
+    tenantId: string,
+    dto: SelectMetaAccountDto,
+  ): Promise<MetaIntegrationPublicDto> {
+    await this.getIntegrationForTenant(tenantId)
+    const updated = await this.prisma.metaIntegration.update({
+      where: { tenantId },
+      data: {
+        adAccountId: dto.adAccountId,
+        adAccountName: dto.adAccountName,
+        adAccountCurrency: dto.adAccountCurrency?.trim() || 'TND',
+        businessId: dto.businessId?.trim() || null,
+        businessName: dto.businessName?.trim() || null,
+        status: 'CONNECTED',
+        errorMessage: null,
+      },
+    })
+    return this.toPublicDto(updated)
+  }
+
+  async disconnect(tenantId: string): Promise<MetaIntegrationPublicDto> {
+    const row = await this.prisma.metaIntegration.findUnique({ where: { tenantId } })
+    if (!row) {
+      return {
+        status: 'DISCONNECTED',
+        metaUserId: null,
+        metaUserName: null,
+        adAccountId: null,
+        adAccountName: null,
+        adAccountCurrency: null,
+        businessId: null,
+        businessName: null,
+        tokenExpiresAt: null,
+        lastSyncAt: null,
+        errorMessage: null,
+      }
+    }
+    const updated = await this.prisma.metaIntegration.update({
+      where: { tenantId },
+      data: {
+        accessToken: '',
+        tokenExpiresAt: null,
+        metaUserId: null,
+        metaUserName: null,
+        status: 'DISCONNECTED',
+        errorMessage: null,
+      },
+    })
+    return this.toPublicDto(updated)
+  }
+
+  async manualSync(tenantId: string): Promise<{ rowsUpserted: number; lastSyncAt: string }> {
+    await this.getIntegrationForTenant(tenantId)
+    const result = await this.metaSync.syncTenant(tenantId, { days: 35 })
+    const row = await this.prisma.metaIntegration.findUniqueOrThrow({ where: { tenantId } })
+    return {
+      rowsUpserted: result.rowsUpserted,
+      lastSyncAt: row.lastSyncAt?.toISOString() ?? new Date().toISOString(),
+    }
+  }
+
+  private parseDateRange(from: string, to: string) {
+    const fromDate = new Date(`${from}T00:00:00.000Z`)
+    const toDate = new Date(`${to}T23:59:59.999Z`)
+    if (Number.isNaN(fromDate.getTime()) || Number.isNaN(toDate.getTime())) {
+      throw new BadRequestException('Plage de dates invalide (from / to).')
+    }
+    return { fromDate, toDate }
+  }
+
+  /** Lecture DB uniquement — jamais d’appel Insights Meta depuis le frontend. */
+  async getMetricsSummary(tenantId: string, from: string, to: string) {
+    await this.getIntegrationForTenant(tenantId)
+    const { fromDate, toDate } = this.parseDateRange(from, to)
+    const row = await this.prisma.metaIntegration.findUniqueOrThrow({ where: { tenantId } })
+
+    const rows = await this.prisma.metaDailyMetric.findMany({
+      where: {
+        tenantId,
+        level: MetaMetricLevel.ACCOUNT,
+        date: { gte: fromDate, lte: toDate },
+      },
+    })
+
+    type SummaryAgg = {
+      totalSpend: number
+      totalImpressions: number
+      totalClicks: number
+      totalPurchases: number
+      cpm: number
+      cpc: number
+      ctr: number
+    }
+    const initial: SummaryAgg = {
+      totalSpend: 0,
+      totalImpressions: 0,
+      totalClicks: 0,
+      totalPurchases: 0,
+      cpm: 0,
+      cpc: 0,
+      ctr: 0,
+    }
+    const agg = rows.reduce<SummaryAgg>((acc, r) => {
+      acc.totalSpend += r.spend
+      acc.totalImpressions += r.impressions
+      acc.totalClicks += r.clicks
+      acc.totalPurchases += r.purchases
+      if (r.cpm) acc.cpm = r.cpm
+      if (r.cpc) acc.cpc = r.cpc
+      if (r.ctr) acc.ctr = r.ctr
+      return acc
+    }, initial)
+
+    return {
+      ...agg,
+      currency: row.adAccountCurrency ?? 'TND',
+      cached: true,
+      lastSyncAt: row.lastSyncAt?.toISOString() ?? null,
+      hasData: rows.length > 0,
+    }
+  }
+
+  async getMetricsCampaigns(tenantId: string, from: string, to: string) {
+    await this.getIntegrationForTenant(tenantId)
+    const { fromDate, toDate } = this.parseDateRange(from, to)
+
+    const rows = await this.prisma.metaDailyMetric.findMany({
+      where: {
+        tenantId,
+        level: MetaMetricLevel.CAMPAIGN,
+        date: { gte: fromDate, lte: toDate },
+      },
+    })
+
+    const byCampaign = new Map<
+      string,
+      {
+        campaignId: string
+        campaignName: string
+        spend: number
+        impressions: number
+        clicks: number
+        purchases: number
+        purchaseValue: number
+        cpm: number
+        cpc: number
+        ctr: number
+      }
+    >()
+
+    for (const r of rows) {
+      const existing = byCampaign.get(r.campaignId) ?? {
+        campaignId: r.campaignId,
+        campaignName: r.campaignName ?? r.campaignId,
+        spend: 0,
+        impressions: 0,
+        clicks: 0,
+        purchases: 0,
+        purchaseValue: 0,
+        cpm: 0,
+        cpc: 0,
+        ctr: 0,
+      }
+      existing.spend += r.spend
+      existing.impressions += r.impressions
+      existing.clicks += r.clicks
+      existing.purchases += r.purchases
+      existing.purchaseValue += r.purchaseValue
+      if (r.campaignName) existing.campaignName = r.campaignName
+      if (r.cpm) existing.cpm = r.cpm
+      if (r.cpc) existing.cpc = r.cpc
+      if (r.ctr) existing.ctr = r.ctr
+      byCampaign.set(r.campaignId, existing)
+    }
+
+    return [...byCampaign.values()].map((c) => ({
+      campaignId: c.campaignId,
+      campaignName: c.campaignName,
+      spend: c.spend,
+      impressions: c.impressions,
+      clicks: c.clicks,
+      cpm: c.cpm,
+      cpc: c.cpc,
+      ctr: c.ctr,
+      purchases: c.purchases,
+      costPerPurchase: c.purchases > 0 ? c.spend / c.purchases : 0,
+      metaRoas: c.spend > 0 ? c.purchaseValue / c.spend : 0,
+    }))
+  }
+
+  private async computeBeRoas(tenantId: string): Promise<number> {
+    const orders = await this.prisma.universalOrder.findMany({
+      where: {
+        tenantId,
+        status: { in: [OrderStatus.CONFIRMED, OrderStatus.SHIPPED] },
+        isCod: true,
+      },
+      select: { totalPrice: true },
+      take: 500,
+      orderBy: { firstSeenAt: 'desc' },
+    })
+    if (orders.length === 0) return 1
+    const aov = orders.reduce((s, o) => s + o.totalPrice, 0) / orders.length
+    const unitCost = aov * 0.35
+    const aovMinusUnit = aov - unitCost
+    return aovMinusUnit > 0 ? aov / aovMinusUnit : 1
+  }
+
+  /**
+   * ROAS ERP (métrique principale) = revenu commandes confirmées / dépenses Meta.
+   * Dépend de UniversalOrder.utmCampaign renseigné à la création commande.
+   */
+  async getMetricsCrossReference(tenantId: string, from: string, to: string) {
+    const campaigns = await this.getMetricsCampaigns(tenantId, from, to)
+    const beRoas = await this.computeBeRoas(tenantId)
+    const { fromDate, toDate } = this.parseDateRange(from, to)
+
+    const result = []
+    for (const c of campaigns) {
+      const orders = await this.prisma.universalOrder.findMany({
+        where: {
+          tenantId,
+          OR: [{ utmCampaign: c.campaignId }, { utmCampaign: c.campaignName }],
+          firstSeenAt: { gte: fromDate, lte: toDate },
+        },
+        select: { status: true, totalPrice: true },
+      })
+      const erpOrders = orders.length
+      const erpConfirmed = orders.filter(
+        (o) => o.status === OrderStatus.CONFIRMED || o.status === OrderStatus.SHIPPED,
+      ).length
+      const erpRevenue = orders
+        .filter(
+          (o) => o.status === OrderStatus.CONFIRMED || o.status === OrderStatus.SHIPPED,
+        )
+        .reduce((s, o) => s + o.totalPrice, 0)
+      const realROAS = c.spend > 0 ? erpRevenue / c.spend : 0
+      const metaRoas = c.metaRoas
+      const costPerConfirmedOrder = erpConfirmed > 0 ? c.spend / erpConfirmed : 0
+      result.push({
+        campaignId: c.campaignId,
+        campaignName: c.campaignName,
+        metaSpend: c.spend,
+        metaPurchases: c.purchases,
+        metaRoas,
+        erpOrders,
+        erpConfirmed,
+        erpRevenue,
+        realROAS,
+        costPerConfirmedOrder,
+        roasVsBreakeven: beRoas > 0 ? realROAS / beRoas : 0,
+      })
+    }
+    return result
+  }
+}

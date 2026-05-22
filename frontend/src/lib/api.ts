@@ -1,0 +1,178 @@
+import { getApiBase } from '@/lib/api-base'
+import { refreshAccessToken } from '@/lib/auth-refresh'
+
+/** Connexion / réseau impossible (pas de réponse HTTP). */
+export const NETWORK_ERROR_STATUS = 0
+const CLIENT_FETCH_TIMEOUT_MS = 30_000
+
+export class ApiError extends Error {
+  readonly status: number
+  readonly body?: unknown
+
+  constructor(status: number, message: string, body?: unknown) {
+    super(message)
+    this.name = 'ApiError'
+    this.status = status
+    this.body = body
+  }
+}
+
+function parseBody(text: string): unknown {
+  if (!text) return null
+  try {
+    return JSON.parse(text) as unknown
+  } catch {
+    return text
+  }
+}
+
+function messageFromBody(body: unknown): string | undefined {
+  if (!body || typeof body !== 'object') return undefined
+  const o = body as Record<string, unknown>
+  const msg = o.message
+
+  if (typeof msg === 'string') return msg
+  if (Array.isArray(msg)) {
+    const parts = msg.map((item) => {
+      if (typeof item === 'string') return item
+      if (
+        item &&
+        typeof item === 'object' &&
+        'constraints' in item &&
+        typeof (item as { constraints: unknown }).constraints === 'object' &&
+        (item as { constraints: Record<string, string> }).constraints
+      ) {
+        return Object.values((item as { constraints: Record<string, string> }).constraints).join(
+          ', ',
+        )
+      }
+      return ''
+    })
+    const joined = parts.filter(Boolean).join(' ')
+    return joined || undefined
+  }
+
+  if (typeof o.error === 'string') return o.error
+  return undefined
+}
+
+function resolveErrorMessage(body: unknown, statusText: string): string {
+  return (
+    messageFromBody(body) ??
+    (typeof body === 'string' ? body : undefined) ??
+    (statusText?.trim() || undefined) ??
+    'Request failed'
+  )
+}
+
+export async function apiFetch<T>(
+  path: string,
+  options?: RequestInit & { token?: string | null },
+): Promise<T> {
+  const base = getApiBase()
+  const urlPath = path.startsWith('/') ? path : `/${path}`
+  const url = `${base}${urlPath}`
+
+  const headers = new Headers(options?.headers)
+  if (
+    options?.body !== undefined &&
+    !(options.body instanceof FormData) &&
+    !headers.has('Content-Type')
+  ) {
+    headers.set('Content-Type', 'application/json')
+  }
+
+  const token = options?.token
+  if (token) headers.set('Authorization', `Bearer ${token}`)
+
+  const apiKey = import.meta.env.VITE_API_KEY as string | undefined
+  if (apiKey?.trim() && !headers.has('x-api-key')) {
+    headers.set('x-api-key', apiKey.trim())
+  }
+
+  const { token: _omit, ...rest } = options ?? {}
+
+  let res: Response
+  const timeoutController = new AbortController()
+  const upstreamSignal = options?.signal
+  let detachUpstreamAbort: (() => void) | null = null
+  if (upstreamSignal) {
+    const forwardAbort = () => timeoutController.abort()
+    if (upstreamSignal.aborted) {
+      forwardAbort()
+    } else {
+      upstreamSignal.addEventListener('abort', forwardAbort, { once: true })
+      detachUpstreamAbort = () =>
+        upstreamSignal.removeEventListener('abort', forwardAbort)
+    }
+  }
+  const timeoutId = setTimeout(() => {
+    timeoutController.abort(
+      new DOMException(
+        `Request timeout after ${Math.round(CLIENT_FETCH_TIMEOUT_MS / 1000)}s`,
+        'AbortError',
+      ),
+    )
+  }, CLIENT_FETCH_TIMEOUT_MS)
+  try {
+    res = await fetch(url, { ...rest, headers, signal: timeoutController.signal })
+  } catch (e) {
+    const asErr = e as Error
+    const isTimeout =
+      asErr?.name === 'AbortError' ||
+      /timeout/i.test(asErr?.message || '')
+    const reason = isTimeout
+      ? `Délai d'attente dépassé (${Math.round(CLIENT_FETCH_TIMEOUT_MS / 1000)}s)`
+      : asErr.message || 'Erreur réseau'
+    const relativeProxy = !/^https?:\/\//i.test(base)
+    const hint =
+      import.meta.env.DEV && relativeProxy
+        ? ' Le backend Nest doit être démarré : cd backend puis npm run start:dev (port dans backend/.env).'
+        : import.meta.env.DEV && /^https?:\/\//i.test(base)
+          ? ' Si vous appelez l’API en URL absolue, vérifiez CORS et que le serveur écoute.'
+          : ''
+    throw new ApiError(NETWORK_ERROR_STATUS, `${reason}.${hint}`.trim(), undefined)
+  } finally {
+    if (detachUpstreamAbort) detachUpstreamAbort()
+    clearTimeout(timeoutId)
+  }
+
+  const text = await res.text()
+  const body = parseBody(text)
+
+  if (
+    res.status === 401 &&
+    token &&
+    !urlPath.includes('/auth/login') &&
+    !urlPath.includes('/auth/register') &&
+    !urlPath.includes('/auth/refresh')
+  ) {
+    const newToken = await refreshAccessToken()
+    if (newToken) {
+      return apiFetch<T>(path, { ...options, token: newToken })
+    }
+  }
+
+  if (!res.ok) {
+    let msg = resolveErrorMessage(body, res.statusText)
+
+    if (res.status === 502 || res.status === 503) {
+      const fromBody = messageFromBody(body)
+      const trivial502503 =
+        typeof fromBody !== 'string' ||
+        !fromBody.trim() ||
+        fromBody === 'Bad Gateway' ||
+        fromBody === 'Service Unavailable'
+
+      if (trivial502503) {
+        msg = import.meta.env.DEV
+          ? '502/503 — Proxy Vite : backend injoignable (Nest arrêté ou PORT différent de VITE_DEV_API_PROXY / 5001). cd backend && npm run start:dev.'
+          : 'Service temporairement indisponible. Réessayez dans un instant.'
+      }
+    }
+
+    throw new ApiError(res.status, msg, body)
+  }
+
+  return body as T
+}

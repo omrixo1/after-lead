@@ -1,0 +1,27 @@
+import { QueryClientProvider } from '@tanstack/react-query'
+import { StrictMode } from 'react'
+import { createRoot } from 'react-dom/client'
+
+import { ErrorBoundary } from '@/components/ErrorBoundary'
+import { TooltipProvider } from '@/components/ui/tooltip'
+import { queryClient } from '@/lib/query-client'
+import { initTheme } from '@/lib/theme'
+import { applyStoredUiPreferences } from '@/lib/ui-preferences'
+
+import './index.css'
+import App from './router'
+
+initTheme()
+applyStoredUiPreferences()
+
+createRoot(document.getElementById('root')!).render(
+  <StrictMode>
+    <QueryClientProvider client={queryClient}>
+      <TooltipProvider delayDuration={200}>
+        <ErrorBoundary>
+          <App />
+        </ErrorBoundary>
+      </TooltipProvider>
+    </QueryClientProvider>
+  </StrictMode>,
+)

@@ -1,0 +1,1160 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+enum FulfillmentType {
+  FULFILLMENT_CENTER
+  LIVRAISON_EXTERNE
+  LIVRAISON_INTERNE
+}
+
+enum InventoryMovementType {
+  RESERVE
+  OUTBOUND
+  RELEASE
+  RETURN
+  RETURN_DAMAGED
+  INBOUND
+  ADJUSTMENT
+  TRANSFER_OUT
+  TRANSFER_IN
+  IMPORT
+  SYNC_ADJUSTMENT
+  PO_RESERVED
+  PO_RECEIVED
+}
+
+/// État du colis à la réception entrepôt (page Retours).
+enum ReturnReceiptCondition {
+  SELLABLE
+  DAMAGED
+}
+
+enum ChannelType {
+  SHOPIFY
+  WOOCOMMERCE
+  TIKTOK_SHOP
+  INSTAGRAM
+  FACEBOOK_SHOP
+  MANUAL
+  API
+}
+
+/// Source de vérité stock : ERP (import initial Shopify puis autonome) ou synchro canal (bientôt).
+enum InventorySourceMode {
+  ERP_MANAGED
+  CHANNEL_SYNC
+}
+
+enum IntegrationStatus {
+  PENDING
+  CONNECTED
+  ERROR
+  DISCONNECTED
+}
+
+enum OrderStatus {
+  PENDING
+  OPEN
+  CONFIRMED
+  SHIPPED
+  CANCELLED
+  RETURNED
+}
+
+enum PackStatus {
+  PENDING_PACK
+  PACKED
+  ASSIGNED
+  OUT_FOR_DELIVERY
+  DELIVERED
+  READY_FOR_PICKUP
+  HANDED_TO_CARRIER
+  CANCELLED
+}
+
+enum HrTaskEventType {
+  ORDER_CREATED
+  ORDER_CONFIRMED
+  ORDER_DELIVERED
+  ORDER_SHIPPED
+  ORDER_PACKED
+  ORDER_CANCELLED
+  DELIVERY_ATTEMPT_FAILED
+  RETURN_HANDLED
+}
+
+enum HrTaskEarningStatus {
+  PENDING
+  PAID
+  VOID
+}
+
+enum CrmCustomerStatus {
+  ACTIVE
+  BLACKLISTED
+}
+
+/// Tâche tarifée (RH) — libellé et prix en TND pour missions / grilles de rémunération.
+model HrTask {
+  id        String   @id @default(uuid())
+  name      String   @db.VarChar(200)
+  priceTnd  Decimal  @db.Decimal(12, 3)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  tenantId  String?
+  tenant    Tenant?  @relation(fields: [tenantId], references: [id], onDelete: SetNull)
+  rules     HrTaskRule[]
+  earnings  HrTaskEarning[]
+
+  @@index([tenantId])
+  @@index([updatedAt])
+}
+
+/// Accès futurs « modules » ERP — une ligne = un rôle assignable aux admins.
+model Role {
+  id          String     @id @default(uuid())
+  slug        String     @unique
+  name        String
+  description String?
+  /// Type de rémunération par défaut pour ce poste (paramètre RH) : per_task | monthly | weekly
+  hrDefaultPaymentType String? @db.VarChar(20)
+  createdAt   DateTime   @default(now())
+  updatedAt   DateTime   @updatedAt
+  users       UserRole[]
+  hrTaskRules HrTaskRule[]
+  hrTaskEarnings HrTaskEarning[]
+  tenantId    String?
+  tenant      Tenant?    @relation(fields: [tenantId], references: [id], onDelete: SetNull)
+
+  @@index([tenantId])
+}
+
+model Tenant {
+  id        String        @id @default(cuid())
+  name      String
+  slug      String        @unique
+  createdAt DateTime      @default(now())
+  updatedAt DateTime      @updatedAt
+  users     User[]
+  shops     ShopifyStore[]
+  codConfirmations CodOrderConfirmation[]
+  manualCodOrders ManualCodOrder[]
+  appSettings AppSettings[]
+  inventoryItems InventoryItem[]
+  inventoryLevels InventoryLevel[]
+  inventoryMovements InventoryMovement[]
+  channelIntegrations ChannelIntegration[]
+  universalOrders UniversalOrder[]
+  crmCustomers CrmCustomer[]
+  warehouses Warehouse[]
+  reorderRules ReorderRule[]
+  hrTasks HrTask[]
+  roles Role[]
+  auditLogs AuditLog[]
+  fulfillmentConfigs FulfillmentConfig[]
+  channelProductMappings ChannelProductMapping[]
+  packPickOrders PackPickOrder[]
+  deliveryFailureReasons DeliveryFailureReason[]
+  calendarEvents CalendarEvent[]
+  ideaDumpFolders IdeaDumpFolder[]
+  ideaDumpNotes IdeaDumpNote[]
+  ideaDumpAssets IdeaDumpAsset[]
+  driveFolders DriveFolder[]
+  driveFiles DriveFile[]
+  hrTaskRules HrTaskRule[]
+  hrTaskEarnings HrTaskEarning[]
+  metaIntegration MetaIntegration?
+  metaDailyMetrics MetaDailyMetric[]
+  wallet            TenantWallet?
+  walletTransactions WalletTransaction[]
+  platformWalletTransactions PlatformWalletTransaction[]
+}
+
+/// Solde universel super admin (une seule caisse plateforme).
+model PlatformWallet {
+  id          String   @id @default("platform")
+  balanceTnd  Decimal  @default(0) @db.Decimal(14, 3)
+  currency    String   @default("TND") @db.VarChar(8)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  transactions PlatformWalletTransaction[]
+}
+
+model PlatformWalletTransaction {
+  id              String                     @id @default(cuid())
+  walletId        String                     @default("platform")
+  wallet          PlatformWallet             @relation(fields: [walletId], references: [id], onDelete: Cascade)
+  tenantId        String?
+  tenant          Tenant?                    @relation(fields: [tenantId], references: [id], onDelete: SetNull)
+  type            WalletTransactionType
+  direction       WalletTransactionDirection
+  amountTnd       Decimal                    @db.Decimal(14, 3)
+  balanceAfterTnd Decimal                    @db.Decimal(14, 3)
+  note            String?                    @db.VarChar(500)
+  createdById     String?
+  createdBy       User?                      @relation(fields: [createdById], references: [id], onDelete: SetNull)
+  createdAt       DateTime                   @default(now())
+
+  @@index([tenantId, createdAt(sort: Desc)])
+  @@index([walletId, createdAt(sort: Desc)])
+  @@index([createdAt(sort: Desc)])
+}
+
+enum WalletTransactionType {
+  TOP_UP
+  ADJUSTMENT
+  SUBSCRIPTION_CHARGE
+  REFUND
+  OTHER
+}
+
+enum WalletTransactionDirection {
+  CREDIT
+  DEBIT
+}
+
+/// Solde prépayé / crédit par tenant (gestion super admin).
+model TenantWallet {
+  id          String   @id @default(cuid())
+  tenantId    String   @unique
+  tenant      Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  balanceTnd  Decimal  @default(0) @db.Decimal(14, 3)
+  currency    String   @default("TND") @db.VarChar(8)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  transactions WalletTransaction[]
+
+  @@index([updatedAt])
+}
+
+model WalletTransaction {
+  id              String                     @id @default(cuid())
+  tenantId        String
+  tenant          Tenant                     @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  walletId        String
+  wallet          TenantWallet               @relation(fields: [walletId], references: [id], onDelete: Cascade)
+  type            WalletTransactionType
+  direction       WalletTransactionDirection
+  amountTnd       Decimal                    @db.Decimal(14, 3)
+  balanceAfterTnd Decimal                    @db.Decimal(14, 3)
+  note            String?                    @db.VarChar(500)
+  createdById     String?
+  createdBy       User?                      @relation(fields: [createdById], references: [id], onDelete: SetNull)
+  createdAt       DateTime                   @default(now())
+
+  @@index([tenantId, createdAt(sort: Desc)])
+  @@index([walletId, createdAt(sort: Desc)])
+}
+
+enum MetaMetricLevel {
+  ACCOUNT
+  CAMPAIGN
+}
+
+model MetaDailyMetric {
+  id           String          @id @default(cuid())
+  tenantId     String
+  tenant       Tenant          @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  date         DateTime        @db.Date
+  level        MetaMetricLevel
+  campaignId   String          @default("")
+  campaignName String?
+  spend        Float           @default(0)
+  impressions  Int             @default(0)
+  clicks       Int             @default(0)
+  purchases     Int             @default(0)
+  purchaseValue Float           @default(0)
+  cpm          Float           @default(0)
+  cpc          Float           @default(0)
+  ctr          Float           @default(0)
+  currency     String          @default("TND")
+  syncedAt     DateTime        @default(now())
+  createdAt    DateTime        @default(now())
+  updatedAt    DateTime        @updatedAt
+
+  @@unique([tenantId, date, level, campaignId])
+  @@index([tenantId, date])
+  @@index([tenantId, level, date])
+}
+
+model MetaIntegration {
+  id                String    @id @default(cuid())
+  tenantId          String    @unique
+  tenant            Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  accessToken       String
+  tokenExpiresAt    DateTime?
+
+  metaUserId        String?
+  metaUserName      String?
+
+  adAccountId       String?
+  adAccountName     String?
+  adAccountCurrency String?   @default("TND")
+
+  businessId        String?
+  businessName      String?
+
+  status            String    @default("PENDING")
+  lastSyncAt        DateTime?
+  errorMessage      String?
+
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  @@index([tenantId])
+}
+
+model ChannelIntegration {
+  id            String            @id @default(cuid())
+  tenantId      String
+  tenant        Tenant            @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  type          ChannelType
+  name          String
+  shopDomain    String?
+  apiKey        String?
+  apiSecret     String?
+  accessToken   String?
+  webhookSecret String?
+  status        IntegrationStatus @default(PENDING)
+  lastSyncAt    DateTime?
+  config        Json?
+  orders        UniversalOrder[]
+  codConfirmations CodOrderConfirmation[]
+  fulfillmentConfig FulfillmentConfig?
+  channelProductMappings ChannelProductMapping[]
+  createdAt     DateTime          @default(now())
+
+  @@unique([tenantId, type, shopDomain])
+  @@index([tenantId])
+}
+
+model UniversalOrder {
+  id                   String             @id @default(cuid())
+  tenantId             String
+  tenant               Tenant             @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  channelIntegrationId String
+  channelIntegration   ChannelIntegration @relation(fields: [channelIntegrationId], references: [id], onDelete: Cascade)
+
+  sourceOrderId        String
+  sourceOrderNumber    String?
+
+  status               OrderStatus
+  fulfillmentStatus    String?
+  financialStatus      String?
+
+  customerName         String?
+  customerPhone        String?
+  customerEmail        String?
+  shippingAddress      Json?
+
+  totalPrice           Float
+  currency             String             @default("TND")
+  lineItems            Json
+  utmSource            String?
+  utmMedium            String?
+  utmCampaign          String?
+  paymentMethod        String?
+  isCod                Boolean            @default(false)
+
+  customerId           String?
+  fulfillmentConfigId  String?
+  fulfillmentConfig    FulfillmentConfig? @relation(fields: [fulfillmentConfigId], references: [id], onDelete: SetNull)
+  warehouseId          String?
+  warehouse            Warehouse?         @relation(fields: [warehouseId], references: [id], onDelete: SetNull)
+  stockWarning         Boolean            @default(false)
+  blacklistedCustomer  Boolean            @default(false)
+  /// Chemin logistique choisi à la confirmation COD (interne / externe / FC). Null = hériter de `fulfillmentConfig.type` (rétrocompat).
+  executionFulfillmentType FulfillmentType?
+  inventoryMovements   InventoryMovement[]
+  packPickOrder        PackPickOrder?
+  hrTaskEarnings       HrTaskEarning[]
+
+  rawPayload           Json
+
+  firstSeenAt          DateTime           @default(now())
+  lastSeenAt           DateTime           @updatedAt
+  /// Réception physique du colis retour en entrepôt → stock réintégré ou mis en endommagé.
+  returnReceivedAt       DateTime?
+  returnReceivedById     String?
+  returnReceiptCondition ReturnReceiptCondition?
+  /// True si un mouvement RETURN / RETURN_DAMAGED / RELEASE a été appliqué à la réception.
+  returnStockApplied     Boolean            @default(false)
+
+  @@unique([channelIntegrationId, sourceOrderId])
+  @@index([tenantId])
+  @@index([tenantId, status])
+  @@index([fulfillmentConfigId])
+  @@index([warehouseId])
+}
+
+model PackPickOrder {
+  id                 String          @id @default(cuid())
+  tenantId           String
+  tenant             Tenant          @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  universalOrderId   String          @unique
+  universalOrder     UniversalOrder  @relation(fields: [universalOrderId], references: [id], onDelete: Cascade)
+  fulfillmentType    FulfillmentType
+  status             PackStatus      @default(PENDING_PACK)
+
+  packedAt           DateTime?
+  packedById         String?
+  packedByName       String?
+  packingNotes       String?
+
+  assignedDriverId   String?
+  assignedDriverName String?
+  assignedAt         DateTime?
+
+  warehouseId        String?
+  warehouse          Warehouse?      @relation(fields: [warehouseId], references: [id], onDelete: SetNull)
+
+  pickedUpAt         DateTime?
+  scheduledDeliveryAt DateTime?
+
+  deliveredAt        DateTime?
+  deliverySignature  String?
+  deliveryNotes      String?
+
+  carrierName        String?
+  trackingNumber     String?
+  handedToCarrierAt  DateTime?
+
+  createdAt          DateTime        @default(now())
+  updatedAt          DateTime        @updatedAt
+
+  @@index([tenantId])
+  @@index([tenantId, status])
+  @@index([assignedDriverId])
+  @@index([warehouseId])
+}
+
+model DeliveryFailureReason {
+  id          String   @id @default(cuid())
+  tenantId    String
+  tenant      Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  label       String   @db.VarChar(200)
+  createdById String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@unique([tenantId, label])
+  @@index([tenantId])
+  @@index([updatedAt])
+}
+
+/// Événements manuels du calendrier ERP (par tenant).
+model CalendarEvent {
+  id          String   @id @default(cuid())
+  tenantId    String
+  tenant      Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  title       String   @db.VarChar(300)
+  notes       String?  @db.Text
+  startAt     DateTime
+  endAt       DateTime
+  allDay      Boolean  @default(false)
+  /// Palette UI : blue | pink | purple | green | orange | yellow | gray
+  color       String   @default("blue") @db.VarChar(20)
+  archived    Boolean  @default(false)
+  createdById String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([tenantId, startAt])
+  @@index([tenantId, endAt])
+  @@index([tenantId, archived])
+}
+
+/// Dossier Idea Dump (par utilisateur et tenant).
+model IdeaDumpFolder {
+  id        String         @id @default(uuid())
+  tenantId  String
+  tenant    Tenant         @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  userId    String
+  user      User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name      String         @db.VarChar(200)
+  /// none | yellow | pink | blue | mint | lavender | peach
+  color     String         @default("blue") @db.VarChar(20)
+  createdAt DateTime       @default(now())
+  updatedAt DateTime       @updatedAt
+  deletedAt DateTime?
+  notes     IdeaDumpNote[]
+
+  @@index([tenantId, userId])
+  @@index([tenantId, userId, deletedAt])
+  @@index([updatedAt])
+}
+
+/// Note Idea Dump (corps HTML riche, images via S3).
+model IdeaDumpNote {
+  id         String          @id @default(uuid())
+  tenantId   String
+  tenant     Tenant          @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  userId     String
+  user       User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  folderId   String?
+  folder     IdeaDumpFolder? @relation(fields: [folderId], references: [id], onDelete: SetNull)
+  body       String          @db.Text
+  color      String          @default("none") @db.VarChar(20)
+  reminderAt DateTime?
+  pinned     Boolean         @default(false)
+  createdAt  DateTime        @default(now())
+  updatedAt  DateTime        @updatedAt
+  deletedAt  DateTime?
+  assets     IdeaDumpAsset[]
+
+  @@index([tenantId, userId])
+  @@index([tenantId, userId, deletedAt])
+  @@index([folderId])
+  @@index([updatedAt])
+  @@index([reminderAt])
+}
+
+/// Fichier image Idea Dump stocké sur S3.
+model IdeaDumpAsset {
+  id        String        @id @default(uuid())
+  tenantId  String
+  tenant    Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  userId    String
+  user      User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  noteId    String?
+  note      IdeaDumpNote? @relation(fields: [noteId], references: [id], onDelete: SetNull)
+  s3Key     String
+  mime      String        @db.VarChar(100)
+  sizeBytes Int
+  createdAt DateTime      @default(now())
+
+  @@index([tenantId, userId])
+  @@index([noteId])
+}
+
+/// Dossier Drive (par utilisateur et tenant).
+model DriveFolder {
+  id             String        @id @default(uuid())
+  tenantId       String
+  tenant         Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  userId         String
+  user           User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  parentFolderId String?
+  parentFolder   DriveFolder?  @relation("DriveFolderTree", fields: [parentFolderId], references: [id], onDelete: Cascade)
+  childFolders   DriveFolder[] @relation("DriveFolderTree")
+  name           String        @db.VarChar(200)
+  color          String        @default("blue") @db.VarChar(20)
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+  deletedAt      DateTime?
+  files          DriveFile[]
+
+  @@index([tenantId, userId])
+  @@index([tenantId, userId, deletedAt])
+  @@index([parentFolderId])
+  @@index([updatedAt])
+}
+
+/// Fichier Drive stocké sur S3.
+model DriveFile {
+  id        String       @id @default(uuid())
+  tenantId  String
+  tenant    Tenant       @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  userId    String
+  user      User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  folderId  String?
+  folder    DriveFolder? @relation(fields: [folderId], references: [id], onDelete: SetNull)
+  name      String       @db.VarChar(500)
+  s3Key     String
+  mime      String       @db.VarChar(100)
+  sizeBytes Int
+  createdAt DateTime     @default(now())
+  updatedAt DateTime     @updatedAt
+  deletedAt DateTime?
+
+  @@index([tenantId, userId])
+  @@index([tenantId, userId, deletedAt])
+  @@index([folderId])
+  @@index([updatedAt])
+  @@index([deletedAt])
+}
+
+model User {
+  id           String     @id @default(uuid())
+  email        String     @unique
+  passwordHash String
+  fullName     String?
+  phone        String?
+  /// Montant en TND — unité selon `salaryPaymentType` (mensuel, hebdomadaire, par tâche).
+  salaryTnd          Decimal? @db.Decimal(12, 3)
+  /// monthly | weekly | per_task — sémantique de `salaryTnd`.
+  salaryPaymentType  String?
+  /// Routes/modules frontend autorisés pour cet utilisateur non super-admin.
+  moduleAccess       String[]  @default([])
+  /// Super administrateur — peut créer des admins et attribuer des rôles (modules).
+  isSuperAdmin Boolean    @default(false)
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
+  createdById  String?
+  creator      User?      @relation("CreatedUsers", fields: [createdById], references: [id])
+  createdUsers User[]     @relation("CreatedUsers")
+  roles        UserRole[]
+  preference   UserPreference?
+  sessions     AuthSession[]
+  /// Sociétés dont ce super admin est propriétaire (plusieurs sociétés possibles).
+  ownedCompanies Company[] @relation("CompanyOwner")
+  /// Boutiques Shopify auxquelles cet administrateur a accès (hors super admin).
+  shopifyStoreAccess UserShopifyStore[]
+  /// Achats / notes de frais professionnels déclarés par l’utilisateur.
+  workPurchases WorkPurchase[]
+  ideaDumpFolders IdeaDumpFolder[]
+  ideaDumpNotes IdeaDumpNote[]
+  ideaDumpAssets IdeaDumpAsset[]
+  driveFolders DriveFolder[]
+  driveFiles DriveFile[]
+  hrTaskEarnings HrTaskEarning[]
+  walletTransactionsCreated WalletTransaction[]
+  platformWalletTransactionsCreated PlatformWalletTransaction[]
+  tenantId      String?
+  tenant        Tenant?    @relation(fields: [tenantId], references: [id], onDelete: SetNull)
+
+  @@index([tenantId])
+}
+
+/// Préférences UI / notifications par utilisateur.
+model UserPreference {
+  userId         String   @id
+  weeklyDigest   Boolean  @default(true)
+  securityAlerts Boolean  @default(true)
+  locale         String   @default("fr")
+  timezone       String   @default("Europe/Paris")
+  fontScale      String   @default("normal")
+  cardDensity    String   @default("comfortable")
+  sidebarSize    String   @default("normal")
+  contentWidth   String   @default("wide")
+  updatedAt      DateTime @updatedAt
+  user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+/// Sessions de connexion (JWT révocable).
+model AuthSession {
+  id               String    @id @default(uuid())
+  userId           String
+  user             User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt        DateTime  @default(now())
+  userAgent        String?
+  ip               String?
+  refreshTokenHash String?
+  revokedAt        DateTime?
+
+  @@index([userId])
+  @@index([refreshTokenHash])
+}
+
+/// Société — créée et gérée par un super admin (plusieurs par super admin).
+model Company {
+  id           String   @id @default(uuid())
+  name         String
+  description  String?
+  /// URL publique du logo (CDN / S3) pour affichage documents.
+  logo         String?
+  logoS3Key    String?
+  logoMime     String?
+  phone        String?
+  email        String?
+  /// Matricule fiscal (MF).
+  taxId        String?
+  addressLine1 String?
+  addressLine2 String?
+  city         String?
+  zip          String?
+  province     String?
+  country      String?
+  ownerId      String
+  owner        User     @relation("CompanyOwner", fields: [ownerId], references: [id], onDelete: Restrict)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+}
+
+model UserRole {
+  userId String
+  roleId String
+  user   User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role   Role @relation(fields: [roleId], references: [id], onDelete: Cascade)
+
+  @@id([userId, roleId])
+}
+
+model HrTaskRule {
+  id        String          @id @default(cuid())
+  tenantId  String
+  tenant    Tenant          @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  roleId    String
+  role      Role            @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  hrTaskId  String
+  hrTask    HrTask          @relation(fields: [hrTaskId], references: [id], onDelete: Cascade)
+  eventType HrTaskEventType
+  priceTnd  Decimal         @db.Decimal(12, 3)
+  isActive  Boolean         @default(true)
+  createdAt DateTime        @default(now())
+  updatedAt DateTime        @updatedAt
+  earnings  HrTaskEarning[]
+
+  @@unique([tenantId, roleId, hrTaskId, eventType])
+  @@index([tenantId])
+  @@index([tenantId, eventType, isActive])
+  @@index([roleId])
+  @@index([hrTaskId])
+}
+
+model HrTaskEarning {
+  id               String              @id @default(cuid())
+  tenantId         String
+  tenant           Tenant              @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  userId           String
+  user             User                @relation(fields: [userId], references: [id], onDelete: Cascade)
+  roleId           String
+  role             Role                @relation(fields: [roleId], references: [id], onDelete: Restrict)
+  hrTaskId         String
+  hrTask           HrTask              @relation(fields: [hrTaskId], references: [id], onDelete: Restrict)
+  hrTaskRuleId     String
+  hrTaskRule       HrTaskRule          @relation(fields: [hrTaskRuleId], references: [id], onDelete: Cascade)
+  universalOrderId String
+  universalOrder   UniversalOrder      @relation(fields: [universalOrderId], references: [id], onDelete: Cascade)
+  eventType        HrTaskEventType
+  amountTnd        Decimal             @db.Decimal(12, 3)
+  status           HrTaskEarningStatus @default(PENDING)
+  earnedAt         DateTime            @default(now())
+  paidAt           DateTime?
+  voidedAt         DateTime?
+  createdAt        DateTime            @default(now())
+  updatedAt        DateTime            @updatedAt
+
+  @@unique([hrTaskRuleId, universalOrderId, userId, eventType])
+  @@index([tenantId])
+  @@index([tenantId, earnedAt])
+  @@index([userId, earnedAt])
+  @@index([universalOrderId])
+  @@index([status])
+}
+
+/// @deprecated Préférer `ChannelIntegration` (type SHOPIFY). Conservé pour OAuth boutique et droits utilisateur (`UserShopifyStore`) le temps de la migration.
+model ShopifyStore {
+  id          String   @id @default(cuid())
+  shopDomain  String   @unique
+  accessToken String
+  storeName   String?
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  userAccess  UserShopifyStore[]
+  tenantId    String?
+  tenant      Tenant?  @relation(fields: [tenantId], references: [id], onDelete: SetNull)
+  /// Phase migration: nullable first, puis required + default(LIVRAISON_INTERNE).
+  fulfillmentType FulfillmentType?
+
+  @@index([tenantId])
+}
+
+model CrmCustomer {
+  id           String            @id @default(cuid())
+  tenantId     String
+  tenant       Tenant            @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  phone        String
+  status       CrmCustomerStatus @default(ACTIVE)
+  name         String?
+  email        String?
+  firstOrderAt DateTime?
+  lastOrderAt  DateTime?
+  returnCount  Int               @default(0)
+  cancelCount  Int               @default(0)
+  tags         String[]          @default([])
+  notes        String?           @db.Text
+  createdAt    DateTime          @default(now())
+  updatedAt    DateTime          @updatedAt
+
+  @@unique([tenantId, phone])
+  @@index([tenantId])
+}
+
+model FulfillmentConfig {
+  id            String           @id @default(cuid())
+  tenantId      String
+  channelIntegrationId String?   @unique
+  name          String
+  isDefault     Boolean          @default(false)
+  fulfillmentCenterConfirmationMode String? @default("FULFILLMENT_CENTER")
+  fulfillmentActiveModes String[] @default([])
+  fulfillmentCenterPartner String?
+  deliveryCompanyPartner String?
+  type          FulfillmentType  @default(LIVRAISON_INTERNE)
+  inventorySourceMode InventorySourceMode @default(ERP_MANAGED)
+  /// Import unique des quantités Shopify → ERP (`ERP_MANAGED`). Ensuite l’ERP ignore les niveaux Shopify.
+  shopifyInitialStockImportedAt DateTime?
+  // for FULFILLMENT_CENTER
+  fcName        String?
+  fcApiUrl      String?
+  fcApiKey      String?
+  // for LIVRAISON_EXTERNE
+  carrierName   String?
+  carrierApiKey String?
+  // for LIVRAISON_INTERNE
+  driverCount   Int?
+  /// Coûts logistique (TND) — livraison interne
+  internalDeliveryCostTnd Decimal? @db.Decimal(12, 3)
+  internalReturnCostTnd   Decimal? @db.Decimal(12, 3)
+  /// Coûts transporteur — livraison externe
+  externalDeliveryCostTnd Decimal? @db.Decimal(12, 3)
+  externalReturnCostTnd   Decimal? @db.Decimal(12, 3)
+  /// Préparation / emballage (stock interne + transporteur)
+  externalPackagingFeeTnd Decimal? @db.Decimal(12, 3)
+  /// INCLUDED = frais inclus dans le prix produit ; SEPARATE = frais facturé client à part
+  deliveryPricingModel   String?  @default("INCLUDED") @db.VarChar(20)
+  deliveryFeeChargedTnd  Decimal? @db.Decimal(12, 3)
+  /// Grille FC (TND par commande ou unité/mois stockage)
+  fcHandlingFeeTnd   Decimal? @db.Decimal(12, 3)
+  fcPackagingFeeTnd  Decimal? @db.Decimal(12, 3)
+  /// Frais par confirmation COD lorsque le FC gère les appels
+  fcConfirmationFeeTnd Decimal? @db.Decimal(12, 3)
+  fcDeliveryFeeTnd   Decimal? @db.Decimal(12, 3)
+  fcReturnFeeTnd     Decimal? @db.Decimal(12, 3)
+  fcStorageFeeTnd    Decimal? @db.Decimal(12, 3)
+
+  channelIntegration ChannelIntegration? @relation(fields: [channelIntegrationId], references: [id], onDelete: SetNull)
+  tenant        Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  universalOrders UniversalOrder[]
+  inventoryItems InventoryItem[]
+
+  @@index([tenantId])
+  @@index([tenantId, isDefault])
+  @@index([type])
+}
+
+/// Accès d’un administrateur à une boutique Shopify (scope par boutique).
+model UserShopifyStore {
+  userId         String
+  shopifyStoreId String
+  user           User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  shopifyStore   ShopifyStore @relation(fields: [shopifyStoreId], references: [id], onDelete: Cascade)
+
+  @@id([userId, shopifyStoreId])
+  @@index([shopifyStoreId])
+}
+
+/// Suivi des confirmations d'appels COD par commande (Shopify, WooCommerce, manuel, etc.).
+model CodOrderConfirmation {
+  id            String   @id @default(cuid())
+  tenantId      String?
+  tenant        Tenant?  @relation(fields: [tenantId], references: [id], onDelete: SetNull)
+  /// Canal commerce (préféré pour résolution universelle ; nullable pour historique).
+  channelIntegrationId String?
+  channelIntegration   ChannelIntegration? @relation(fields: [channelIntegrationId], references: [id], onDelete: SetNull)
+  /// Legacy Shopify / identifiant boutique affiché ; conservé pour @@unique([shopDomain, orderId]).
+  shopDomain    String
+  orderId       String
+  status        String   @default("pending")
+  /// internal = livreur maison ; shipper = transporteur tiers
+  deliveryType  String?
+  /// Créneaux de disponibilité client (livraison interne), format HH:MM.
+  deliveryAvailableFrom String?
+  deliveryAvailableTo   String?
+  deliveryAvailableNote String?  @db.VarChar(500)
+  /// Statut tournée livreur interne (si deliveryType = internal)
+  internalDeliveryStatus String?
+  /// Date/heure de livraison reprogrammée (statut interne `scheduled`).
+  scheduledDeliveryAt DateTime?
+  customerName  String?
+  customerPhone String?
+  /// Téléphone secondaire (ex. autre contact après confirmation).
+  secondaryPhone String?
+  /// Complément d’adresse (ex. étage, résidence).
+  addressLine2  String?
+  notes         String?
+  /// Nombre de fois où le statut « appelé » a été enregistré (passage vers `called`).
+  callAttempts  Int      @default(0)
+  /// Liste `{ "at": ISO-8601, "byName": string }` pour chaque enregistrement « appelé ».
+  callHistory   Json     @default("[]")
+  /// Historique des changements de statut COD : `{ at, byName, status }` (ordre chronologique ancien → récent).
+  statusHistory Json    @default("[]")
+  /// Motif enregistré lors du passage en statut annulée / `disqualified` (slug prédéfini paramétrable).
+  disqualifiedReasonSlug String?
+  /// Motif d’achat (libellé) enregistré à la confirmation, si des motifs sont paramétrés.
+  purchaseReason String?
+  calledAt      DateTime?
+  /// Date/heure pour laquelle le client demande un rappel (statut `callback_scheduled`).
+  scheduledCallAt DateTime?
+  confirmedAt   DateTime?
+  updatedById   String?
+  updatedByName String?
+  /// Commande manuelle créée « déjà confirmée » : exclue de la table Confirmation COD, mais listée dans Commandes.
+  excludeFromCodConfirmationList Boolean @default(false)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@unique([shopDomain, orderId])
+  @@index([tenantId])
+  @@index([channelIntegrationId])
+  @@index([shopDomain, status])
+}
+
+/// Commande COD saisie manuellement (réseaux sociaux, téléphone, etc.) — identifiant négatif par boutique.
+model ManualCodOrder {
+  id                 String   @id @default(cuid())
+  tenantId           String?
+  tenant             Tenant?  @relation(fields: [tenantId], references: [id], onDelete: SetNull)
+  shopDomain         String
+  /// Strictement négatif, unique par boutique (ex. -1, -2…).
+  syntheticOrderId   Int
+  /// Libellé source libre : Instagram, Facebook, WhatsApp…
+  sourceLabel        String?  @db.VarChar(120)
+  customerFirstName  String?  @db.VarChar(120)
+  customerLastName   String?  @db.VarChar(120)
+  email              String?  @db.VarChar(255)
+  phone              String?  @db.VarChar(60)
+  address1           String?  @db.VarChar(500)
+  city               String?  @db.VarChar(120)
+  zip                String?  @db.VarChar(32)
+  totalPriceTnd      Decimal  @db.Decimal(12, 3)
+  currency           String   @default("TND") @db.VarChar(8)
+  /// `{ "title": string, "quantity": number }[]`
+  lineItems          Json
+  /// Créée comme « déjà confirmée » (hors file COD) — sinon parcours agent (pending → …).
+  insertedAsPreConfirmed Boolean @default(false)
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  @@unique([shopDomain, syntheticOrderId])
+  @@index([tenantId])
+  @@index([shopDomain, createdAt])
+}
+
+/// Article physique en entrepôt — source unique de vérité stock pour tous les canaux.
+model InventoryItem {
+  id                   String   @id @default(cuid())
+  tenantId             String?
+  tenant               Tenant?  @relation(fields: [tenantId], references: [id], onDelete: SetNull)
+  fulfillmentConfigId  String?
+  fulfillmentConfig    FulfillmentConfig? @relation(fields: [fulfillmentConfigId], references: [id], onDelete: SetNull)
+  /// Référence marchand ; unicité par tenant si renseignée (index unique partiel SQL).
+  sku                  String?
+  /// Désignation produit dans l’ERP.
+  designation          String
+  /// @deprecated Migrer vers `InventoryLevel` — miroir agrégé pendant la transition.
+  quantityInternal     Int      @default(0)
+  /// @deprecated Migrer vers `InventoryLevel`.
+  quantityReserved     Int      @default(0)
+  /// @deprecated Migrer vers `InventoryLevel`.
+  quantityIncoming     Int      @default(0)
+  /// Coût unitaire (TND) pour valorisation du stock.
+  costPrice            Decimal  @default(0) @db.Decimal(12, 3)
+  /// @deprecated Utiliser `InventoryLevel.warehouseId` — entrepôt principal miroir.
+  warehouseId          String?
+  warehouse            Warehouse? @relation(fields: [warehouseId], references: [id], onDelete: SetNull)
+  /// @deprecated Migrer vers `InventoryLevel`.
+  quantityFulfillment  Int      @default(0)
+  createdAt            DateTime @default(now())
+  updatedAt            DateTime @updatedAt
+  inventoryLevels      InventoryLevel[]
+  movements            InventoryMovement[]
+  reorderRule          ReorderRule?
+  channelMappings      ChannelProductMapping[]
+
+  @@unique([tenantId, sku], map: "InventoryItem_tenantId_sku_unique")
+  @@index([tenantId])
+  @@index([fulfillmentConfigId])
+  @@index([warehouseId])
+  @@index([updatedAt])
+}
+
+/// Associe une variante de canal commerce à un `InventoryItem` physique.
+model ChannelProductMapping {
+  id              String   @id @default(cuid())
+  tenantId        String
+  tenant          Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  channelIntegrationId String?
+  channelIntegration ChannelIntegration? @relation(fields: [channelIntegrationId], references: [id], onDelete: SetNull)
+  inventoryItemId String
+  inventoryItem   InventoryItem @relation(fields: [inventoryItemId], references: [id], onDelete: Cascade)
+  channelType     ChannelType
+  /// Identifiant variante dans le canal (ex. Shopify `variant_id`).
+  sourceVariantId String
+  sourceProductId String?
+  channelSku      String?
+  channelName     String?
+  isActive        Boolean  @default(true)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@unique([tenantId, channelType, sourceVariantId])
+  @@index([tenantId])
+  @@index([channelIntegrationId])
+  @@index([inventoryItemId])
+}
+
+model Warehouse {
+  id           String   @id @default(cuid())
+  tenantId     String?
+  tenant       Tenant?  @relation(fields: [tenantId], references: [id], onDelete: SetNull)
+  name         String
+  addressLine1 String?
+  addressLine2 String?
+  city         String?
+  zip          String?
+  province     String?
+  country      String?
+  isDefault    Boolean  @default(false)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+  inventoryItems InventoryItem[]
+  inventoryLevels InventoryLevel[]
+  universalOrders UniversalOrder[]
+  packPickOrders PackPickOrder[]
+
+  @@index([tenantId])
+  @@index([tenantId, isDefault])
+}
+
+/// Stock par entrepôt — source de vérité progressive (SKU = `InventoryItem`).
+model InventoryLevel {
+  id                  String        @id @default(cuid())
+  tenantId            String
+  tenant              Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  inventoryItemId     String
+  inventoryItem       InventoryItem @relation(fields: [inventoryItemId], references: [id], onDelete: Cascade)
+  warehouseId         String
+  warehouse           Warehouse     @relation(fields: [warehouseId], references: [id], onDelete: Cascade)
+  quantityInternal    Int           @default(0)
+  quantityReserved    Int           @default(0)
+  quantityIncoming    Int           @default(0)
+  quantityFulfillment Int           @default(0)
+  /// Colis retour endommagé — non disponible à la vente.
+  quantityDamaged     Int           @default(0)
+  createdAt           DateTime      @default(now())
+  updatedAt           DateTime      @updatedAt
+
+  @@unique([inventoryItemId, warehouseId])
+  @@index([tenantId])
+  @@index([warehouseId])
+  @@index([tenantId, warehouseId])
+}
+
+model ReorderRule {
+  id              String   @id @default(cuid())
+  tenantId        String?
+  tenant          Tenant?  @relation(fields: [tenantId], references: [id], onDelete: SetNull)
+  inventoryItemId String   @unique
+  inventoryItem   InventoryItem @relation(fields: [inventoryItemId], references: [id], onDelete: Cascade)
+  minQuantity     Int
+  reorderQuantity Int      @default(0)
+  supplierId      String?
+  autoCreatePO    Boolean  @default(false)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@index([tenantId])
+}
+
+model InventoryMovement {
+  id                   String               @id @default(cuid())
+  tenantId             String?
+  tenant               Tenant?              @relation(fields: [tenantId], references: [id], onDelete: SetNull)
+  inventoryItemId      String?
+  inventoryItem        InventoryItem?       @relation(fields: [inventoryItemId], references: [id], onDelete: SetNull)
+  universalOrderId     String?
+  universalOrder       UniversalOrder?      @relation(fields: [universalOrderId], references: [id], onDelete: SetNull)
+  movementType         InventoryMovementType
+  trigger              String
+  sku                  String
+  quantity             Int
+  warehouseId          String?
+  note                 String?
+  createdAt            DateTime             @default(now())
+
+  @@index([tenantId])
+  @@index([inventoryItemId, createdAt])
+  @@index([universalOrderId])
+  @@index([movementType, createdAt])
+  @@index([universalOrderId, trigger, movementType, inventoryItemId])
+}
+
+/// Achat professionnel (déplacement, fourniture…) — visible par l’auteur ; super admin voit tout.
+model WorkPurchase {
+  id               String   @id @default(cuid())
+  userId           String
+  user             User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// Motif court (objet de la dépense).
+  motive           String   @db.VarChar(200)
+  description      String?  @db.Text
+  /// Date et heure de l’achat (saisie utilisateur).
+  spentAt          DateTime
+  /// Montant en espèces (TND).
+  amountTnd        Decimal  @db.Decimal(12, 3)
+  /// Clé objet S3 (ex. `work-purchases/{userId}/{id}/file.ext`).
+  receiptS3Key     String?
+  receiptMime      String?
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  @@index([userId, spentAt])
+}
+
+/// Paramètres ERP — une ligne par tenant.
+model AppSettings {
+  id                  String   @id @default(cuid())
+  tenantId            String   @unique
+  tenant              Tenant     @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  /// Après ce nombre d’enregistrements « appelé », la commande COD passe en « annulée » (statut disqualified). 0 = pas de limite.
+  codMaxCallAttempts  Int      @default(5)
+  /// Slugs des statuts proposés dans le menu « Marquer » (JSON array, ordre cohérent avec le client).
+  codEnabledMarkStatuses Json @default("[\"called\",\"callback_scheduled\",\"unreachable\",\"busy\",\"wrong_number\",\"other\",\"disqualified\",\"duplicate\"]")
+  /// Motifs proposés pour le passage en annulée (modale agent) — JSON array de slugs prédéfinis.
+  codDisqualificationReasonSlugs Json @default("[\"contre_indication\",\"commande_test\",\"client_annule_commande\",\"produit_hors_stock\",\"client_non_serieux\",\"client_change_davis\",\"produit_non_conforme\",\"tentatives_appel_max\"]")
+  /// Motifs d’achat (modale Confirmer) — JSON `{ id, label }[]`, configurable super-admin.
+  codPurchaseReasons Json @default("[]")
+  /// Libellés « source » pour commandes manuelles (réseaux sociaux, etc.) — JSON `string[]`.
+  codManualOrderSources Json @default("[\"Instagram\",\"Facebook\",\"WhatsApp\",\"TikTok\",\"Téléphone\"]")
+  /// Frais de livraison par défaut (TND) préremplis à la création d’une commande manuelle.
+  codManualOrderDefaultDeliveryFeeTnd Decimal @default(0) @db.Decimal(12, 3)
+  /// Frais de retour par défaut (TND) — inclus au total suggéré des commandes manuelles.
+  codManualOrderDefaultReturnFeeTnd Decimal @default(0) @db.Decimal(12, 3)
+  /// Custom app — Client ID (surcharge SHOPIFY_CLIENT_ID si renseigné).
+  shopifyClientId     String?
+  /// Custom app — secret (surcharge SHOPIFY_CLIENT_SECRET si renseigné).
+  shopifyClientSecret String?
+  /// Modes fulfillment actifs pour le tenant (max 2). Vide jusqu'a configuration explicite.
+  fulfillmentActiveModes Json @default("[]")
+  /// Partenaire fulfillment center choisi (requis si FULFILLMENT_CENTER actif).
+  fulfillmentCenterPartner String?
+  /// Qui confirme les commandes quand FULFILLMENT_CENTER est actif.
+  fulfillmentCenterConfirmationMode String?
+  /// Societe de livraison choisie (requise si LIVRAISON_EXTERNE actif).
+  deliveryCompanyPartner String?
+  /// Cles API developpeur generees (JSON `{ id, apiKey, secretKey, createdAt }[]`, max 5).
+  developerApiCredentials Json @default("[]")
+  updatedAt           DateTime @updatedAt
+
+  @@index([tenantId])
+}
+
+/// Journal d'audit global: connexions et modifications utilisateurs.
+model AuditLog {
+  id          String   @id @default(cuid())
+  tenantId    String?
+  tenant      Tenant?  @relation(fields: [tenantId], references: [id], onDelete: SetNull)
+  userId      String?
+  userEmail   String?
+  action      String
+  description String
+  method      String
+  path        String
+  entityType  String?
+  entityId    String?
+  metadata    Json?
+  createdAt   DateTime @default(now())
+
+  @@index([tenantId])
+  @@index([createdAt])
+  @@index([userId, createdAt])
+}

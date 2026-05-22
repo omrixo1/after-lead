@@ -1,0 +1,116 @@
+/* Page After Lead AI : remplit main sans scroll document */
+.ask-ai-page-root {
+  height: 100%;
+  max-height: 100%;
+  min-height: 0;
+}
+
+/* —— Thème clair (défaut, aligné ERP) —— */
+.ask-ai-shell {
+  --ask-ai-bg: #f5f6f8;
+  --ask-ai-sidebar: #fafbfc;
+  --ask-ai-surface: #ffffff;
+  --ask-ai-input: #ffffff;
+  --ask-ai-input-hover: #ffffff;
+  --ask-ai-border: #e8eaed;
+  --ask-ai-chip-border: #e5e7eb;
+  --ask-ai-chip-hover: #f3f4f6;
+  --ask-ai-text: #1f2937;
+  --ask-ai-muted: #6b7280;
+  --ask-ai-hover: #eef0f2;
+  --ask-ai-active: #ffffff;
+  --ask-ai-active-shadow: 0 1px 3px rgba(15, 23, 42, 0.08);
+  --ask-ai-primary: #1f2937;
+  --ask-ai-primary-fg: #ffffff;
+  --ask-ai-primary-hover: #111827;
+  --ask-ai-send-idle: #e5e7eb;
+  --ask-ai-send-idle-fg: #9ca3af;
+  --ask-ai-code-inline: rgba(15, 23, 42, 0.07);
+  --ask-ai-input-shadow: 0 1px 3px rgba(15, 23, 42, 0.06);
+  --ask-ai-avatar-ring: #ffffff;
+  --ask-ai-user-bubble: #eef0f2;
+
+  min-height: 0;
+  background: var(--ask-ai-bg);
+  color: var(--ask-ai-text);
+}
+
+/* —— Thème sombre —— */
+.dark .ask-ai-shell {
+  --ask-ai-bg: #0d0d0d;
+  --ask-ai-sidebar: #171717;
+  --ask-ai-surface: #212121;
+  --ask-ai-input: #2f2f2f;
+  --ask-ai-input-hover: #383838;
+  --ask-ai-border: #ffffff14;
+  --ask-ai-chip-border: #ffffff26;
+  --ask-ai-chip-hover: #ffffff0d;
+  --ask-ai-text: #ececec;
+  --ask-ai-muted: #9b9b9b;
+  --ask-ai-hover: #2f2f2f;
+  --ask-ai-active: #343434;
+  --ask-ai-active-shadow: none;
+  --ask-ai-primary: #ececec;
+  --ask-ai-primary-fg: #0d0d0d;
+  --ask-ai-primary-hover: #ffffff;
+  --ask-ai-send-idle: #343434;
+  --ask-ai-send-idle-fg: #9b9b9b;
+  --ask-ai-code-inline: #ffffff14;
+  --ask-ai-input-shadow: 0 0 0 1px var(--ask-ai-border);
+  --ask-ai-avatar-ring: var(--ask-ai-bg);
+  --ask-ai-user-bubble: #2f2f2f;
+}
+
+.ask-ai-messages-scroll,
+.ask-ai-sidebar-scroll {
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+}
+
+html.ask-ai-route-lock,
+html.ask-ai-route-lock body {
+  overflow: hidden;
+  height: 100%;
+}
+
+.ask-ai-shell .ask-ai-composer textarea {
+  scrollbar-width: thin;
+  scrollbar-color: #9ca3af transparent;
+}
+
+.dark .ask-ai-shell .ask-ai-composer textarea {
+  scrollbar-color: #555 transparent;
+}
+
+.ask-ai-composer [data-slot='button'] {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.ask-ai-composer .ask-ai-input-pill {
+  box-shadow: var(--ask-ai-input-shadow);
+}
+
+.ask-ai-prose {
+  color: var(--ask-ai-text);
+}
+
+.ask-ai-prose strong {
+  font-weight: 600;
+  color: var(--ask-ai-text);
+}
+
+.ask-ai-prose ul li::marker {
+  color: var(--ask-ai-muted);
+}
+
+.ask-ai-prose pre {
+  border-color: var(--ask-ai-border) !important;
+  background: var(--ask-ai-surface) !important;
+  color: var(--ask-ai-text) !important;
+}
+
+.ask-ai-prose code {
+  background: var(--ask-ai-code-inline) !important;
+}

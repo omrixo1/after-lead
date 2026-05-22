@@ -1,0 +1,244 @@
+/* Zone scrollable sous la barre d’outils (compose et autres vues plein écran) */
+@import '../../styles/idea-dump-editor-fonts.css';
+
+.idea-dump-editor-scroll {
+  min-height: 0;
+  flex: 1 1 0%;
+  -webkit-overflow-scrolling: touch;
+  touch-action: pan-y;
+  overscroll-behavior: contain;
+}
+
+/* Barre d’outils compose : reste au-dessus du contenu qui défile */
+.idea-dump-compose-toolbar {
+  position: relative;
+}
+
+.idea-dump-editor-surface {
+  --idea-prose-border: #e8eaed;
+  --idea-prose-blockquote-border: #e5e7eb;
+  --idea-prose-link: #6b8fc7;
+  --idea-prose-table-header: #f5f6f8;
+  --idea-prose-selection: rgb(31 41 55 / 8%);
+  --idea-prose-outline: rgb(31 41 55 / 22%);
+  --idea-prose-outline-strong: rgb(31 41 55 / 35%);
+  --idea-prose-image-outline: rgb(31 41 55 / 28%);
+}
+
+.dark .idea-dump-editor-surface {
+  --idea-prose-border: rgba(255, 255, 255, 0.12);
+  --idea-prose-blockquote-border: rgba(255, 255, 255, 0.18);
+  --idea-prose-link: #8ab4f0;
+  --idea-prose-table-header: rgba(255, 255, 255, 0.06);
+  --idea-prose-selection: rgba(255, 255, 255, 0.1);
+  --idea-prose-outline: rgba(250, 250, 250, 0.2);
+  --idea-prose-outline-strong: rgba(250, 250, 250, 0.32);
+  --idea-prose-image-outline: rgba(250, 250, 250, 0.28);
+}
+
+.idea-dump-editor-surface .idea-dump-prose {
+  color: inherit;
+}
+
+.idea-dump-editor-root {
+  min-height: 100%;
+  display: flex;
+  flex-direction: column;
+}
+
+.idea-dump-editor-root .tiptap {
+  flex: 1 1 auto;
+  min-height: 100%;
+  height: auto;
+}
+
+.idea-dump-editor-scroll .idea-dump-editor-root {
+  min-height: 100%;
+}
+
+/* Compose plein écran : pas de déduction topbar (overlay fixed inset-0). */
+.idea-dump-compose-shell .idea-dump-editor-surface--compose.idea-dump-editor-scroll,
+.idea-dump-compose-shell .idea-dump-compose-skeleton-scroll {
+  flex: 1 1 0%;
+  min-height: calc(100dvh - var(--idea-dump-compose-chrome-height, 6.5rem));
+}
+
+.idea-dump-compose-shell .idea-dump-editor-surface--compose .idea-dump-editor-root .tiptap {
+  min-height: calc(100dvh - var(--idea-dump-compose-chrome-height, 6.5rem));
+}
+
+.idea-dump-prose {
+  padding: 1.5rem 1.5rem 2rem;
+  font-size: 1rem;
+  line-height: 1.9;
+}
+
+@media (min-width: 640px) {
+  .idea-dump-prose {
+    padding: 2rem 2.5rem 2.5rem;
+    font-size: 1.0625rem;
+  }
+}
+
+.idea-dump-prose p {
+  margin: 0 0 1em;
+}
+
+.idea-dump-prose p:last-child {
+  margin-bottom: 0;
+}
+
+.idea-dump-prose h1 {
+  font-size: 1.75rem;
+  font-weight: 700;
+  margin: 0 0 0.5em;
+  line-height: 1.25;
+}
+
+.idea-dump-prose h2 {
+  font-size: 1.375rem;
+  font-weight: 700;
+  margin: 0.75em 0 0.4em;
+  line-height: 1.3;
+}
+
+.idea-dump-prose h3 {
+  font-size: 1.125rem;
+  font-weight: 600;
+  margin: 0.65em 0 0.35em;
+  line-height: 1.35;
+}
+
+.idea-dump-prose ul,
+.idea-dump-prose ol {
+  margin: 0 0 1em;
+  padding-left: 1.5em;
+  line-height: 1.9;
+}
+
+.idea-dump-prose li {
+  margin-bottom: 0.35em;
+}
+
+.idea-dump-prose li:last-child {
+  margin-bottom: 0;
+}
+
+.idea-dump-prose blockquote {
+  margin: 0.5em 0;
+  padding-left: 1em;
+  border-left: 3px solid var(--idea-prose-blockquote-border);
+  color: inherit;
+  opacity: 0.85;
+}
+
+.idea-dump-prose hr {
+  margin: 1.25em 0;
+  border: none;
+  border-top: 1px solid var(--idea-prose-border);
+}
+
+.idea-dump-prose hr.idea-dump-import-separator {
+  margin: 2em 0;
+  opacity: 0.9;
+}
+
+.idea-dump-prose a.idea-dump-editor-link {
+  color: var(--idea-prose-link);
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.idea-dump-image-node {
+  margin: 0.75em 0;
+  touch-action: pan-y;
+}
+
+.idea-dump-prose img.idea-dump-editor-image,
+.idea-dump-image-node img.idea-dump-editor-image {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  border-radius: 8px;
+  cursor: default;
+  user-select: none;
+}
+
+.idea-dump-image-node:has(> img.idea-dump-editor-image[width]:not([height])) img {
+  height: auto;
+}
+
+/* Sans dimensions explicites : taille intrinsèque, limitée au conteneur */
+.idea-dump-prose img.idea-dump-editor-image:not([width]) {
+  width: auto;
+  height: auto;
+}
+
+/* Ne pas forcer height:auto quand width+height sont définis (redimensionnement) */
+.idea-dump-prose img.idea-dump-editor-image[width]:not([height]) {
+  height: auto;
+}
+
+.idea-dump-prose img.idea-dump-editor-image.idea-dump-image-hovered,
+.idea-dump-prose .ProseMirror-selectednode img.idea-dump-editor-image,
+.idea-dump-prose img.idea-dump-editor-image.ProseMirror-selectednode {
+  outline: 2px solid var(--idea-prose-image-outline);
+  outline-offset: 2px;
+}
+
+.idea-dump-prose p:has(> img.idea-dump-editor-image:only-child) {
+  margin: 0.75em 0;
+}
+
+.idea-dump-prose table {
+  width: 100%;
+  margin: 1em 0;
+  border-collapse: collapse;
+  table-layout: fixed;
+  overflow: hidden;
+}
+
+.idea-dump-prose table.idea-dump-table-hovered {
+  outline: 2px solid var(--idea-prose-outline);
+  outline-offset: 2px;
+}
+
+.idea-dump-prose table.idea-dump-editor-table.ProseMirror-selectednode {
+  outline: 2px solid var(--idea-prose-outline-strong);
+  outline-offset: 2px;
+}
+
+.idea-dump-prose th,
+.idea-dump-prose td {
+  border: 1px solid var(--idea-prose-border);
+  padding: 0.5rem 0.65rem;
+  vertical-align: top;
+  min-width: 4rem;
+}
+
+.idea-dump-prose th {
+  background-color: var(--idea-prose-table-header);
+  font-weight: 600;
+  text-align: left;
+}
+
+.idea-dump-prose .selectedCell::after {
+  background: var(--idea-prose-selection);
+}
+
+.idea-dump-prose p.is-editor-empty:first-child::before {
+  color: var(--idea-placeholder, #b8bcc4);
+  content: attr(data-placeholder);
+  float: left;
+  height: 0;
+  pointer-events: none;
+}
+
+.dark .idea-dump-prose p.is-editor-empty:first-child::before {
+  color: var(--idea-placeholder, #737373);
+}
+
+/* Marqueurs TipTap / surlignage : lisibles en sombre */
+.dark .idea-dump-prose mark {
+  border-radius: 2px;
+}

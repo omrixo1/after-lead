@@ -1,0 +1,1 @@
+ALTER TABLE "CrmCustomer" ADD COLUMN IF NOT EXISTS "notes" TEXT;
