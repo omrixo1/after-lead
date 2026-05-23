@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common'
 
+import { AnalyticsModule } from '../analytics/analytics.module'
 import { TokenEncryptionService } from '../common/crypto/token-encryption.service'
 
 import { MetaController } from './meta.controller'
@@ -10,7 +11,7 @@ import { MetaSyncService } from './meta-sync.service'
 import { MetaTokenService } from './meta-token.service'
 
 @Module({
-  imports: [],
+  imports: [AnalyticsModule],
   controllers: [MetaController],
   providers: [
     TokenEncryptionService,

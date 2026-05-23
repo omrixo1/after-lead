@@ -11,6 +11,8 @@ import { Prisma } from '@prisma/client'
 
 import { AppSettingsService } from '../app-settings/app-settings.service'
 import { CrmService } from '../crm/crm.service'
+import { FxService } from '../currency/fx.service'
+import { normalizeMoneyAmount } from '../currency/money.util'
 import { InventoryService } from '../inventory/inventory.service'
 import { PrismaService } from '../prisma/prisma.service'
 import { buildFulfillmentModesSnapshot } from '../shopify/resolve-execution-fulfillment-type'
@@ -40,6 +42,7 @@ export class ChannelService {
     private readonly fulfillmentCenterAutoRouting: FulfillmentCenterAutoRoutingService,
     private readonly inventory: InventoryService,
     private readonly webhookReplay: WebhookReplayService,
+    private readonly fx: FxService,
   ) {}
 
   resolveAdapter(channelType: ChannelType): BaseChannelAdapter {
@@ -325,6 +328,13 @@ export class ChannelService {
       fulfillmentConfig?.type ?? null,
     )
 
+    const usdToTnd = await this.fx.getRate('USD', 'TND')
+    const normalizedMoney = normalizeMoneyAmount(
+      normalized.totalPrice,
+      normalized.currency,
+      usdToTnd,
+    )
+
     const row = await this.prisma.universalOrder.upsert({
       where: {
         channelIntegrationId_sourceOrderId: {
@@ -349,6 +359,9 @@ export class ChannelService {
             : (normalized.shippingAddress as Prisma.InputJsonValue),
         totalPrice: normalized.totalPrice,
         currency: normalized.currency,
+        amountUsd: normalizedMoney.amountUsd,
+        amountTnd: normalizedMoney.amountTnd,
+        fxRateUsed: normalizedMoney.fxRateUsed,
         lineItems: normalized.lineItems as unknown as Prisma.InputJsonValue,
         utmSource: marketingAndPayment.utmSource,
         utmMedium: marketingAndPayment.utmMedium,
@@ -373,6 +386,9 @@ export class ChannelService {
             : (normalized.shippingAddress as Prisma.InputJsonValue),
         totalPrice: normalized.totalPrice,
         currency: normalized.currency,
+        amountUsd: normalizedMoney.amountUsd,
+        amountTnd: normalizedMoney.amountTnd,
+        fxRateUsed: normalizedMoney.fxRateUsed,
         lineItems: normalized.lineItems as unknown as Prisma.InputJsonValue,
         utmSource: marketingAndPayment.utmSource,
         utmMedium: marketingAndPayment.utmMedium,

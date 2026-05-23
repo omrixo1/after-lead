@@ -313,12 +313,12 @@ export function CreateManualCodOrderActions({
         size="lg"
         className={cn(
           academyPrimaryToolbarButtonClass,
-          'h-9 shrink-0 gap-2 px-3 text-sm leading-none',
+          'h-9 shrink-0 gap-2 px-3 text-sm leading-none text-white [&_svg]:text-white',
         )}
         onClick={openCreateDialog}
         disabled={disabled || !shopDomain}
       >
-        <Plus className="size-4 shrink-0" aria-hidden />
+        <Plus className="size-4 shrink-0 text-white" aria-hidden />
         Créer commande
       </Button>
     <DialogPrimitive.Root

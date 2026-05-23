@@ -12,6 +12,9 @@ import { ConfigService } from '@nestjs/config'
 import { MetaMetricLevel, OrderStatus, Prisma, type MetaIntegration } from '@prisma/client'
 
 import { PrismaService } from '../prisma/prisma.service'
+import { AnalyticsService } from '../analytics/analytics.service'
+import type { ReportingCurrency } from '../currency/money.util'
+import { reportingSpendField } from '../currency/money.util'
 
 import type {
   MetaAdAccountDto,
@@ -37,6 +40,7 @@ export class MetaService {
     private readonly graph: MetaGraphApiService,
     private readonly metaToken: MetaTokenService,
     private readonly metaSync: MetaSyncService,
+    private readonly analytics: AnalyticsService,
   ) {}
 
   private requireMetaConfig(key: string): string {
@@ -486,10 +490,16 @@ export class MetaService {
   }
 
   /** Lecture DB uniquement — jamais d’appel Insights Meta depuis le frontend. */
-  async getMetricsSummary(tenantId: string, from: string, to: string) {
+  async getMetricsSummary(
+    tenantId: string,
+    from: string,
+    to: string,
+    reportingCurrency: ReportingCurrency = 'TND',
+  ) {
     await this.getIntegrationForTenant(tenantId)
     const { fromDate, toDate } = this.parseDateRange(from, to)
     const row = await this.prisma.metaIntegration.findUniqueOrThrow({ where: { tenantId } })
+    const spendField = reportingSpendField(reportingCurrency)
 
     const rows = await this.prisma.metaDailyMetric.findMany({
       where: {
@@ -518,7 +528,8 @@ export class MetaService {
       ctr: 0,
     }
     const agg = rows.reduce<SummaryAgg>((acc, r) => {
-      acc.totalSpend += r.spend
+      const normalized = r[spendField] > 0 ? r[spendField] : r.currency.toUpperCase() === reportingCurrency ? r.spend : 0
+      acc.totalSpend += normalized
       acc.totalImpressions += r.impressions
       acc.totalClicks += r.clicks
       acc.totalPurchases += r.purchases
@@ -530,7 +541,8 @@ export class MetaService {
 
     return {
       ...agg,
-      currency: row.adAccountCurrency ?? 'TND',
+      currency: reportingCurrency,
+      accountCurrency: row.adAccountCurrency ?? 'USD',
       cached: true,
       lastSyncAt: row.lastSyncAt?.toISOString() ?? null,
       hasData: rows.length > 0,
@@ -555,6 +567,9 @@ export class MetaService {
         campaignId: string
         campaignName: string
         spend: number
+        spendUsd: number
+        spendTnd: number
+        currency: string
         impressions: number
         clicks: number
         purchases: number
@@ -570,6 +585,9 @@ export class MetaService {
         campaignId: r.campaignId,
         campaignName: r.campaignName ?? r.campaignId,
         spend: 0,
+        spendUsd: 0,
+        spendTnd: 0,
+        currency: r.currency,
         impressions: 0,
         clicks: 0,
         purchases: 0,
@@ -579,6 +597,8 @@ export class MetaService {
         ctr: 0,
       }
       existing.spend += r.spend
+      existing.spendUsd += r.spendUsd
+      existing.spendTnd += r.spendTnd
       existing.impressions += r.impressions
       existing.clicks += r.clicks
       existing.purchases += r.purchases
@@ -594,6 +614,9 @@ export class MetaService {
       campaignId: c.campaignId,
       campaignName: c.campaignName,
       spend: c.spend,
+      spendUsd: c.spendUsd,
+      spendTnd: c.spendTnd,
+      currency: c.currency,
       impressions: c.impressions,
       clicks: c.clicks,
       cpm: c.cpm,
@@ -605,32 +628,30 @@ export class MetaService {
     }))
   }
 
-  private async computeBeRoas(tenantId: string): Promise<number> {
-    const orders = await this.prisma.universalOrder.findMany({
-      where: {
-        tenantId,
-        status: { in: [OrderStatus.CONFIRMED, OrderStatus.SHIPPED] },
-        isCod: true,
-      },
-      select: { totalPrice: true },
-      take: 500,
-      orderBy: { firstSeenAt: 'desc' },
-    })
-    if (orders.length === 0) return 1
-    const aov = orders.reduce((s, o) => s + o.totalPrice, 0) / orders.length
-    const unitCost = aov * 0.35
-    const aovMinusUnit = aov - unitCost
-    return aovMinusUnit > 0 ? aov / aovMinusUnit : 1
+  private async computeBeRoas(
+    tenantId: string,
+    from: string,
+    to: string,
+    reporting: ReportingCurrency = 'TND',
+  ): Promise<number> {
+    const { fromDate, toDate } = this.parseDateRange(from, to)
+    return this.analytics.computeBeRoasForPeriod(tenantId, fromDate, toDate, reporting)
   }
 
   /**
    * ROAS ERP (métrique principale) = revenu commandes confirmées / dépenses Meta.
    * Dépend de UniversalOrder.utmCampaign renseigné à la création commande.
    */
-  async getMetricsCrossReference(tenantId: string, from: string, to: string) {
+  async getMetricsCrossReference(
+    tenantId: string,
+    from: string,
+    to: string,
+    reportingCurrency: ReportingCurrency = 'TND',
+  ) {
     const campaigns = await this.getMetricsCampaigns(tenantId, from, to)
-    const beRoas = await this.computeBeRoas(tenantId)
+    const beRoas = await this.computeBeRoas(tenantId, from, to, reportingCurrency)
     const { fromDate, toDate } = this.parseDateRange(from, to)
+    const moneyField = reportingCurrency === 'USD' ? 'amountUsd' : 'amountTnd'
 
     const result = []
     for (const c of campaigns) {
@@ -640,7 +661,7 @@ export class MetaService {
           OR: [{ utmCampaign: c.campaignId }, { utmCampaign: c.campaignName }],
           firstSeenAt: { gte: fromDate, lte: toDate },
         },
-        select: { status: true, totalPrice: true },
+        select: { status: true, totalPrice: true, amountUsd: true, amountTnd: true, currency: true },
       })
       const erpOrders = orders.length
       const erpConfirmed = orders.filter(
@@ -650,14 +671,31 @@ export class MetaService {
         .filter(
           (o) => o.status === OrderStatus.CONFIRMED || o.status === OrderStatus.SHIPPED,
         )
-        .reduce((s, o) => s + o.totalPrice, 0)
-      const realROAS = c.spend > 0 ? erpRevenue / c.spend : 0
+        .reduce((s, o) => {
+          const v = o[moneyField]
+          if (v != null && v > 0) return s + v
+          if (o.currency.toUpperCase() === reportingCurrency) return s + o.totalPrice
+          return s
+        }, 0)
+      const campaignSpend =
+        reportingCurrency === 'USD'
+          ? c.spendUsd > 0
+            ? c.spendUsd
+            : c.currency.toUpperCase() === 'USD'
+              ? c.spend
+              : 0
+          : c.spendTnd > 0
+            ? c.spendTnd
+            : c.currency.toUpperCase() === 'TND'
+              ? c.spend
+              : 0
+      const realROAS = campaignSpend > 0 ? erpRevenue / campaignSpend : 0
       const metaRoas = c.metaRoas
-      const costPerConfirmedOrder = erpConfirmed > 0 ? c.spend / erpConfirmed : 0
+      const costPerConfirmedOrder = erpConfirmed > 0 ? campaignSpend / erpConfirmed : 0
       result.push({
         campaignId: c.campaignId,
         campaignName: c.campaignName,
-        metaSpend: c.spend,
+        metaSpend: campaignSpend,
         metaPurchases: c.purchases,
         metaRoas,
         erpOrders,

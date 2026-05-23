@@ -109,7 +109,7 @@
   --popover: #ffffff;
   --popover-foreground: var(--brand-black);
   --primary: var(--brand-orange);
-  --primary-foreground: var(--brand-white);
+  --primary-foreground: #ffffff;
   --secondary: #eef2f6;
   --secondary-foreground: var(--brand-black);
   --muted: #eef2f6;
@@ -150,15 +150,15 @@
   --brand-canvas: var(--brand-black);
   --background: var(--brand-black);
   --foreground: var(--brand-white);
-  --card: var(--brand-navy);
+  --card: var(--brand-black);
   --card-foreground: var(--brand-white);
-  --popover: var(--brand-navy);
+  --popover: #111111;
   --popover-foreground: var(--brand-white);
   --primary: var(--brand-orange);
-  --primary-foreground: var(--brand-white);
-  --secondary: #252638;
+  --primary-foreground: #ffffff;
+  --secondary: #161616;
   --secondary-foreground: var(--brand-white);
-  --muted: #252638;
+  --muted: #161616;
   --muted-foreground: var(--brand-muted);
   --accent: rgba(252, 90, 49, 0.14);
   --accent-foreground: var(--brand-white);
@@ -177,7 +177,7 @@
   --sidebar-foreground: var(--brand-white);
   --sidebar-primary: var(--brand-orange);
   --sidebar-primary-foreground: var(--brand-white);
-  --sidebar-accent: var(--brand-navy);
+  --sidebar-accent: #161616;
   --sidebar-accent-foreground: var(--brand-white);
   --sidebar-border: rgba(248, 250, 252, 0.08);
   --sidebar-ring: rgba(252, 90, 49, 0.35);

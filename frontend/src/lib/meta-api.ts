@@ -123,9 +123,11 @@ export function getMetaMetricsSummary(
   from: string,
   to: string,
   tenantId?: string,
+  reportingCurrency?: 'USD' | 'TND',
 ) {
   const q = new URLSearchParams({ from, to })
   if (tenantId) q.set('tenantId', tenantId)
+  if (reportingCurrency) q.set('reportingCurrency', reportingCurrency)
   return apiFetch<MetaMetricsSummary>(`/meta/metrics/summary?${q.toString()}`, { token })
 }
 

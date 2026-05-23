@@ -19,12 +19,31 @@ export async function sumOutboundCogsAggregate(
     channelIntegrationId?: string
     /** Si true : uniquement OUTBOUND rattachés à une commande `SHIPPED`. */
     shippedOrdersOnly?: boolean
+    /** Si true avec shippedOrdersOnly : filtre sur firstSeenAt commande (cohort analytics). */
+    cohortFirstSeenAt?: boolean
   },
 ): Promise<OutboundCogsAggregate> {
   const cid = args.channelIntegrationId?.trim() || null
   if (args.shippedOrdersOnly) {
-    const rows = await prisma.$queryRaw<Array<{ cogs: unknown; units: unknown }>>(
-      Prisma.sql`
+    const rows = args.cohortFirstSeenAt
+      ? await prisma.$queryRaw<Array<{ cogs: unknown; units: unknown }>>(
+          Prisma.sql`
+        SELECT
+          COALESCE(SUM(ABS(im.quantity) * ii."costPrice"), 0) AS cogs,
+          COALESCE(SUM(ABS(im.quantity)), 0) AS units
+        FROM "InventoryMovement" im
+        INNER JOIN "InventoryItem" ii ON im."inventoryItemId" = ii.id
+        INNER JOIN "UniversalOrder" uo ON im."universalOrderId" = uo.id
+        WHERE im."tenantId" = ${args.tenantId}
+          AND im."movementType" = 'OUTBOUND'
+          AND uo."firstSeenAt" >= ${args.from}
+          AND uo."firstSeenAt" <= ${args.to}
+          AND uo.status = 'SHIPPED'
+          AND (${cid}::text IS NULL OR uo."channelIntegrationId" = ${cid})
+      `,
+        )
+      : await prisma.$queryRaw<Array<{ cogs: unknown; units: unknown }>>(
+          Prisma.sql`
         SELECT
           COALESCE(SUM(ABS(im.quantity) * ii."costPrice"), 0) AS cogs,
           COALESCE(SUM(ABS(im.quantity)), 0) AS units
@@ -38,7 +57,7 @@ export async function sumOutboundCogsAggregate(
           AND uo.status = 'SHIPPED'
           AND (${cid}::text IS NULL OR uo."channelIntegrationId" = ${cid})
       `,
-    )
+        )
     return { cogsTnd: num(rows[0]?.cogs), unitsSold: Math.round(num(rows[0]?.units)) }
   }
 

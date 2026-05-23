@@ -1,14 +1,28 @@
 import { apiFetch } from '@/lib/api'
+import type { DisplayCurrency } from '@/lib/format-money'
 
 export type AnalyticsStatusBreakdown = {
   status: string
   count: number
-  revenue: number
+  revenue: number | null
 }
 
-export type AnalyticsSummaryResponse = {
+export type CurrencyBreakdownRow = {
+  currency: string
+  orderCount: number
+  leadsValue: number
+  deliveredRevenue: number
+}
+
+export type AnalyticsSummaryMetrics = {
   period: { from: string; to: string }
+  periodDays: number
+  cohortField: 'firstSeenAt'
   channelIntegrationId: string | null
+  primaryCurrency: string
+  adSpendCurrency: string
+  currencyBreakdown: CurrencyBreakdownRow[]
+  warnings: string[]
 
   totalLeads: number
   confirmedLeads: number
@@ -17,30 +31,37 @@ export type AnalyticsSummaryResponse = {
   returnedOrders: number
   unitsSold: number
 
-  leadsValue: number
-  confirmedRevenue: number
-  deliveredRevenue: number
-  cogs: number
-  grossMargin: number
-  grossMarginPct: number
+  leadsValue: number | null
+  confirmedRevenue: number | null
+  deliveredRevenue: number | null
+  cogs: number | null
+  grossMargin: number | null
+  grossMarginPct: number | null
 
   confirmationRate: number
   cancellationRate: number
   deliveryRate: number
   returnRate: number
 
-  adSpend: number
-  roas: number
-  aov: number
-  cac: number
+  adSpend: number | null
+  roas: number | null
+  aov: number | null
+  cac: number | null
 
-  beRoas: number
-  fcrPct: number
-  cogsPerOrder: number
-  unitCost: number
+  beRoas: number | null
+  fcrPct: number | null
+  cogsPerOrder: number | null
+  unitCost: number | null
 
   metaConnected: boolean
   statusBreakdown: AnalyticsStatusBreakdown[]
+}
+
+export type AnalyticsSummaryResponse = {
+  reportingCurrency: DisplayCurrency
+  fxRate: number
+  fxRateDate: string
+  metrics: AnalyticsSummaryMetrics
 }
 
 export function getAnalyticsSummary(
@@ -50,6 +71,7 @@ export function getAnalyticsSummary(
     from?: string
     to?: string
     adSpend?: number
+    reportingCurrency?: DisplayCurrency
   },
 ) {
   const q = new URLSearchParams()
@@ -59,6 +81,7 @@ export function getAnalyticsSummary(
   if (params?.adSpend != null && Number.isFinite(params.adSpend)) {
     q.set('adSpend', String(params.adSpend))
   }
+  if (params?.reportingCurrency) q.set('reportingCurrency', params.reportingCurrency)
   const suffix = q.toString() ? `?${q}` : ''
   return apiFetch<AnalyticsSummaryResponse>(`/analytics/summary${suffix}`, { token })
 }

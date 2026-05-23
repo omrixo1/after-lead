@@ -253,6 +253,20 @@ model WalletTransaction {
   @@index([walletId, createdAt(sort: Desc)])
 }
 
+/// Taux de change journalier (cache DB — pas de fetch par requête analytics).
+model FxRateDaily {
+  id           String   @id @default(cuid())
+  fromCurrency String   @db.VarChar(8)
+  toCurrency   String   @db.VarChar(8)
+  rate         Float
+  rateDate     DateTime @db.Date
+  source       String   @db.VarChar(64)
+  fetchedAt    DateTime @default(now())
+
+  @@unique([fromCurrency, toCurrency, rateDate])
+  @@index([fromCurrency, toCurrency, rateDate(sort: Desc)])
+}
+
 enum MetaMetricLevel {
   ACCOUNT
   CAMPAIGN
@@ -267,6 +281,9 @@ model MetaDailyMetric {
   campaignId   String          @default("")
   campaignName String?
   spend        Float           @default(0)
+  spendUsd     Float           @default(0)
+  spendTnd     Float           @default(0)
+  fxRateUsed   Float?
   impressions  Int             @default(0)
   clicks       Int             @default(0)
   purchases     Int             @default(0)
@@ -357,6 +374,10 @@ model UniversalOrder {
 
   totalPrice           Float
   currency             String             @default("TND")
+  /// Montant normalisé à l’ingestion (devise boutique → USD/TND figés).
+  amountUsd            Float?
+  amountTnd            Float?
+  fxRateUsed           Float?
   lineItems            Json
   utmSource            String?
   utmMedium            String?
@@ -949,8 +970,9 @@ model InventoryItem {
   quantityReserved     Int      @default(0)
   /// @deprecated Migrer vers `InventoryLevel`.
   quantityIncoming     Int      @default(0)
-  /// Coût unitaire (TND) pour valorisation du stock.
+  /// Coût unitaire pour valorisation du stock (toujours en TND).
   costPrice            Decimal  @default(0) @db.Decimal(12, 3)
+  costPriceCurrency    String   @default("TND") @db.VarChar(8)
   /// @deprecated Utiliser `InventoryLevel.warehouseId` — entrepôt principal miroir.
   warehouseId          String?
   warehouse            Warehouse? @relation(fields: [warehouseId], references: [id], onDelete: SetNull)

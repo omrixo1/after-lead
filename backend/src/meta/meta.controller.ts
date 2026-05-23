@@ -102,9 +102,15 @@ export class MetaController {
     @Req() req: { user: JwtPayloadUser },
     @Query('from') from: string,
     @Query('to') to: string,
+    @Query('reportingCurrency') reportingCurrency?: 'USD' | 'TND',
     @Query('tenantId') tenantId?: string,
   ) {
-    return this.meta.getMetricsSummary(tenantFromReq(req, tenantId), from, to)
+    return this.meta.getMetricsSummary(
+      tenantFromReq(req, tenantId),
+      from,
+      to,
+      reportingCurrency === 'USD' ? 'USD' : 'TND',
+    )
   }
 
   @Get('metrics/campaigns')

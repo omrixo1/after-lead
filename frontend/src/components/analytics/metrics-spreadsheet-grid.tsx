@@ -19,10 +19,11 @@ import {
   XCircle,
 } from 'lucide-react'
 
-import { getAnalyticsSummary, type AnalyticsSummaryResponse } from '@/lib/analytics-api'
+import { getAnalyticsSummary, type AnalyticsSummaryMetrics } from '@/lib/analytics-api'
+import { formatMoney, type DisplayCurrency } from '@/lib/format-money'
 import { cn } from '@/lib/utils'
 
-import { PASTEL } from '@/components/analytics/analytics-dashboard-shared'
+import { KPI_ROW_THEMES, type KpiRowTheme } from '@/components/analytics/analytics-dashboard-shared'
 
 function formatPct(rate: number): string {
   return `${(rate * 100).toFixed(1)} %`
@@ -33,12 +34,8 @@ function formatRoas(v: number): string {
   return `×${v.toFixed(2)}`
 }
 
-function formatTndSpreadsheet(value: number): string {
-  const n = Math.round(value)
-  const formatted = Math.abs(n)
-    .toString()
-    .replace(/\B(?=(\d{3})+(?!\d))/g, '.')
-  return `TND ${n < 0 ? '-' : ''}${formatted}`
+function formatMoneySpreadsheet(value: number, currency: DisplayCurrency): string {
+  return formatMoney(value, currency)
 }
 
 function formatCountSpreadsheet(value: number): string {
@@ -107,41 +104,16 @@ type MetricKey =
   | 'cac'
   | 'grossMarginPct'
 
-type MetricPastel = keyof typeof PASTEL
-
 type MetricNoticeTone = 'excellent' | 'good' | 'average' | 'poor' | 'critical'
 
 type MetricNotice = { label: string; tone: MetricNoticeTone }
 
-const CARD_ACCENT: Record<MetricPastel, { iconWrap: string; iconColor: string }> = {
-  sky: {
-    iconWrap: 'bg-indigo-50 dark:bg-indigo-950/40',
-    iconColor: 'text-indigo-500 dark:text-indigo-400',
-  },
-  violet: {
-    iconWrap: 'bg-violet-50 dark:bg-violet-950/40',
-    iconColor: 'text-violet-500 dark:text-violet-400',
-  },
-  mint: {
-    iconWrap: 'bg-emerald-50 dark:bg-emerald-950/40',
-    iconColor: 'text-emerald-600 dark:text-emerald-400',
-  },
-  amber: {
-    iconWrap: 'bg-orange-50 dark:bg-orange-950/40',
-    iconColor: 'text-orange-500 dark:text-orange-400',
-  },
-  rose: {
-    iconWrap: 'bg-red-50 dark:bg-red-950/40',
-    iconColor: 'text-red-500 dark:text-red-400',
-  },
-  indigo: {
-    iconWrap: 'bg-blue-50 dark:bg-blue-950/40',
-    iconColor: 'text-blue-500 dark:text-blue-400',
-  },
-  peach: {
-    iconWrap: 'bg-rose-50 dark:bg-rose-950/40',
-    iconColor: 'text-rose-500 dark:text-rose-400',
-  },
+type SpreadsheetMetric = {
+  metricKey: MetricKey
+  title: string
+  subtitle: string
+  value: number
+  format: (n: number) => string
 }
 
 const METRIC_ICONS: Record<MetricKey, ComponentType<{ className?: string }>> = {
@@ -186,14 +158,14 @@ function computeTrendDelta(
 function metricInsight(
   metricKey: MetricKey,
   value: number,
-  summary: AnalyticsSummaryResponse,
+  summary: AnalyticsSummaryMetrics,
   notice: MetricNotice,
 ): string | null {
   if (notice.label === '—' || notice.label.startsWith('Stable')) return null
   switch (metricKey) {
     case 'roas':
-      return summary.beRoas > 0
-        ? `${formatRoas(value)} · objectif ${formatRoas(summary.beRoas)}`
+      return (summary.beRoas ?? 0) > 0
+        ? `${formatRoas(value)} · objectif ${formatRoas(summary.beRoas ?? 0)}`
         : null
     case 'grossMarginPct':
       return `${formatPct(value)} marge · ${notice.label}`
@@ -205,16 +177,16 @@ function metricInsight(
   }
 }
 
-function metricValueFromSummary(metricKey: MetricKey, s: AnalyticsSummaryResponse): number {
+function metricValueFromSummary(metricKey: MetricKey, s: AnalyticsSummaryMetrics): number {
   switch (metricKey) {
     case 'totalLeads':
       return s.totalLeads
     case 'leadsValue':
-      return s.leadsValue
+      return s.leadsValue ?? 0
     case 'unitsSold':
       return s.unitsSold
     case 'cogs':
-      return s.cogs
+      return s.cogs ?? 0
     case 'confirmedLeads':
       return s.confirmedLeads
     case 'confirmationRate':
@@ -222,7 +194,7 @@ function metricValueFromSummary(metricKey: MetricKey, s: AnalyticsSummaryRespons
     case 'cancellationRate':
       return s.cancellationRate
     case 'confirmedRevenue':
-      return s.confirmedRevenue
+      return s.confirmedRevenue ?? 0
     case 'deliveredOrders':
       return s.deliveredOrders
     case 'deliveryRate':
@@ -230,15 +202,15 @@ function metricValueFromSummary(metricKey: MetricKey, s: AnalyticsSummaryRespons
     case 'returnRate':
       return s.returnRate
     case 'deliveredRevenue':
-      return s.deliveredRevenue
+      return s.deliveredRevenue ?? 0
     case 'roas':
-      return s.roas
+      return s.roas ?? 0
     case 'aov':
-      return s.aov
+      return s.aov ?? 0
     case 'cac':
-      return s.cac
+      return s.cac ?? 0
     case 'grossMarginPct':
-      return s.grossMarginPct
+      return s.grossMarginPct ?? 0
   }
 }
 
@@ -254,7 +226,7 @@ function noticeFromScore(score: number, higherIsBetter: boolean): MetricNotice {
 function evaluateMetricNotice(
   metricKey: MetricKey,
   value: number,
-  summary: AnalyticsSummaryResponse,
+  summary: AnalyticsSummaryMetrics,
   trend: number[],
 ): MetricNotice {
   switch (metricKey) {
@@ -269,18 +241,22 @@ function evaluateMetricNotice(
     case 'grossMarginPct':
       return noticeFromScore(Math.min(1, value / 0.5), true)
     case 'roas': {
-      if (value >= summary.beRoas * 1.2) return { label: 'Excellent', tone: 'excellent' }
-      if (value >= summary.beRoas) return { label: 'Bon', tone: 'good' }
-      if (value >= summary.beRoas * 0.7) return { label: 'Moyen', tone: 'average' }
-      if (value >= summary.beRoas * 0.4) return { label: 'Faible', tone: 'poor' }
+      const be = summary.beRoas ?? 0
+      if (be <= 0) return noticeFromScore(value > 0 ? 0.5 : 0, true)
+      if (value >= be * 1.2) return { label: 'Excellent', tone: 'excellent' }
+      if (value >= be) return { label: 'Bon', tone: 'good' }
+      if (value >= be * 0.7) return { label: 'Moyen', tone: 'average' }
+      if (value >= be * 0.4) return { label: 'Faible', tone: 'poor' }
       return { label: 'Critique', tone: 'critical' }
     }
     case 'cac': {
-      const ratio = summary.aov > 0 ? value / summary.aov : 1
+      const aov = summary.aov ?? 0
+      const ratio = aov > 0 ? value / aov : 1
       return noticeFromScore(1 - Math.min(1, ratio), true)
     }
     case 'cogs': {
-      const ratio = summary.deliveredRevenue > 0 ? value / summary.deliveredRevenue : 0.5
+      const rev = summary.deliveredRevenue ?? 0
+      const ratio = rev > 0 ? value / rev : 0.5
       return noticeFromScore(1 - Math.min(1, ratio), true)
     }
     default:
@@ -318,15 +294,6 @@ function periodBuckets(fromYmd: string, toYmd: string, count = 6): { from: strin
   return buckets
 }
 
-type SpreadsheetMetric = {
-  metricKey: MetricKey
-  title: string
-  subtitle: string
-  value: number
-  format: (n: number) => string
-  pastel: MetricPastel
-}
-
 function AnimatedNumber({
   value,
   format,
@@ -347,19 +314,19 @@ function SpreadsheetMetricCard({
   subtitle,
   value,
   format,
-  pastel,
+  rowTheme,
   animateReady,
   notice,
   trend,
   metricKey,
   summary,
 }: SpreadsheetMetric & {
+  rowTheme: KpiRowTheme
   animateReady: boolean
   notice: MetricNotice
   trend: number[]
-  summary: AnalyticsSummaryResponse
+  summary: AnalyticsSummaryMetrics
 }) {
-  const theme = CARD_ACCENT[pastel]
   const Icon = METRIC_ICONS[metricKey]
   const higherIsBetter = metricHigherIsBetter(metricKey)
   const trendDelta = computeTrendDelta(trend, higherIsBetter)
@@ -369,22 +336,22 @@ function SpreadsheetMetricCard({
     <article
       aria-label={`${title} — ${subtitle}`}
       className={cn(
-        'flex flex-col overflow-hidden rounded-2xl border border-[#E8ECF0] bg-white p-4',
-        'shadow-[0_1px_4px_rgba(15,23,42,0.06)] transition-shadow hover:shadow-[0_4px_14px_rgba(15,23,42,0.08)]',
-        'dark:border-border dark:bg-card',
+        'flex flex-col overflow-hidden rounded-2xl border p-4',
+        'shadow-[0_1px_4px_rgba(15,23,42,0.05)] transition-shadow hover:shadow-[0_4px_14px_rgba(15,23,42,0.08)]',
+        rowTheme.card,
       )}
     >
       <div className="flex items-start justify-between gap-2">
-        <p className="text-[10px] font-semibold uppercase tracking-[0.1em] text-[#94A3B8] dark:text-muted-foreground">
+        <p className={cn('text-[10px] font-semibold uppercase tracking-[0.1em]', rowTheme.label)}>
           {title}
         </p>
         <span
           className={cn(
             'flex size-8 shrink-0 items-center justify-center rounded-lg',
-            theme.iconWrap,
+            rowTheme.iconWrap,
           )}
         >
-          <Icon className={cn('size-4', theme.iconColor)} aria-hidden />
+          <Icon className={cn('size-4', rowTheme.iconColor)} aria-hidden />
         </span>
       </div>
 
@@ -416,7 +383,7 @@ function SpreadsheetMetricCard({
       ) : null}
 
       {insight ? (
-        <p className="mt-1.5 flex items-center gap-1 text-[11px] font-medium text-emerald-600 dark:text-emerald-400">
+        <p className={cn('mt-1.5 flex items-center gap-1 text-[11px] font-medium', rowTheme.insight)}>
           <CheckCircle2 className="size-3 shrink-0" aria-hidden />
           <span className="truncate">{insight}</span>
         </p>
@@ -425,7 +392,11 @@ function SpreadsheetMetricCard({
   )
 }
 
-function buildSpreadsheetMetrics(summary: AnalyticsSummaryResponse): SpreadsheetMetric[] {
+function buildSpreadsheetMetrics(
+  summary: AnalyticsSummaryMetrics,
+  currency: DisplayCurrency,
+): SpreadsheetMetric[] {
+  const money = (value: number) => formatMoneySpreadsheet(value, currency)
   return [
     {
       metricKey: 'totalLeads',
@@ -433,15 +404,13 @@ function buildSpreadsheetMetrics(summary: AnalyticsSummaryResponse): Spreadsheet
       subtitle: 'Commandes créées sur la période',
       value: summary.totalLeads,
       format: formatCountSpreadsheet,
-      pastel: 'sky',
     },
     {
       metricKey: 'leadsValue',
       title: 'Valeur leads',
       subtitle: 'Valeur totale des leads',
-      value: summary.leadsValue,
-      format: formatTndSpreadsheet,
-      pastel: 'violet',
+      value: summary.leadsValue ?? 0,
+      format: money,
     },
     {
       metricKey: 'unitsSold',
@@ -449,15 +418,13 @@ function buildSpreadsheetMetrics(summary: AnalyticsSummaryResponse): Spreadsheet
       subtitle: 'Quantité totale vendue',
       value: summary.unitsSold,
       format: formatCountSpreadsheet,
-      pastel: 'peach',
     },
     {
       metricKey: 'cogs',
       title: 'COGS',
       subtitle: 'Coût des unités vendues',
-      value: summary.cogs,
-      format: formatTndSpreadsheet,
-      pastel: 'rose',
+      value: summary.cogs ?? 0,
+      format: money,
     },
     {
       metricKey: 'confirmedLeads',
@@ -465,7 +432,6 @@ function buildSpreadsheetMetrics(summary: AnalyticsSummaryResponse): Spreadsheet
       subtitle: 'Commandes confirmées',
       value: summary.confirmedLeads,
       format: formatCountSpreadsheet,
-      pastel: 'mint',
     },
     {
       metricKey: 'confirmationRate',
@@ -473,7 +439,6 @@ function buildSpreadsheetMetrics(summary: AnalyticsSummaryResponse): Spreadsheet
       subtitle: 'Confirmés / total',
       value: summary.confirmationRate,
       format: (n) => formatPct(n),
-      pastel: 'mint',
     },
     {
       metricKey: 'cancellationRate',
@@ -481,15 +446,13 @@ function buildSpreadsheetMetrics(summary: AnalyticsSummaryResponse): Spreadsheet
       subtitle: 'Annulés / total',
       value: summary.cancellationRate,
       format: (n) => formatPct(n),
-      pastel: 'rose',
     },
     {
       metricKey: 'confirmedRevenue',
       title: 'Revenu confirmé',
-      subtitle: 'Valeur des leads confirmés',
-      value: summary.confirmedRevenue,
-      format: formatTndSpreadsheet,
-      pastel: 'amber',
+      subtitle: '(valeur leads / total) × confirmés',
+      value: summary.confirmedRevenue ?? 0,
+      format: money,
     },
     {
       metricKey: 'deliveredOrders',
@@ -497,7 +460,6 @@ function buildSpreadsheetMetrics(summary: AnalyticsSummaryResponse): Spreadsheet
       subtitle: 'Total livré sur la période',
       value: summary.deliveredOrders,
       format: formatCountSpreadsheet,
-      pastel: 'mint',
     },
     {
       metricKey: 'deliveryRate',
@@ -505,55 +467,48 @@ function buildSpreadsheetMetrics(summary: AnalyticsSummaryResponse): Spreadsheet
       subtitle: 'Livrés / confirmés',
       value: summary.deliveryRate,
       format: (n) => formatPct(n),
-      pastel: 'mint',
     },
     {
       metricKey: 'returnRate',
-      title: 'Taux retour',
+      title: 'Taux RTO',
       subtitle: 'Retours / confirmés',
       value: summary.returnRate,
       format: (n) => formatPct(n),
-      pastel: 'rose',
     },
     {
       metricKey: 'deliveredRevenue',
       title: 'Revenu livré',
       subtitle: 'Valeur des commandes livrées',
-      value: summary.deliveredRevenue,
-      format: formatTndSpreadsheet,
-      pastel: 'amber',
+      value: summary.deliveredRevenue ?? 0,
+      format: money,
     },
     {
       metricKey: 'roas',
       title: 'ROAS',
       subtitle: 'Retour sur dépenses pub',
-      value: summary.roas,
+      value: summary.roas ?? 0,
       format: formatRoas,
-      pastel: 'indigo',
     },
     {
       metricKey: 'aov',
       title: 'AOV',
       subtitle: 'Panier moyen',
-      value: summary.aov,
-      format: formatTndSpreadsheet,
-      pastel: 'peach',
+      value: summary.aov ?? 0,
+      format: money,
     },
     {
       metricKey: 'cac',
       title: 'CAC',
       subtitle: 'Coût d’acquisition client',
-      value: summary.cac,
-      format: formatTndSpreadsheet,
-      pastel: 'rose',
+      value: summary.cac ?? 0,
+      format: money,
     },
     {
       metricKey: 'grossMarginPct',
       title: 'Marge brute %',
       subtitle: 'Marge sur revenu livré',
-      value: summary.grossMarginPct,
+      value: summary.grossMarginPct ?? 0,
       format: (n) => formatPct(n),
-      pastel: 'indigo',
     },
   ]
 }
@@ -566,19 +521,30 @@ export function MetricsSpreadsheetGrid({
   periodTo,
   channelIntegrationId,
   adSpend,
+  reportingCurrency,
 }: {
-  summary: AnalyticsSummaryResponse
+  summary: AnalyticsSummaryMetrics
   animateReady: boolean
   token: string
   periodFrom: string
   periodTo: string
   channelIntegrationId: string
   adSpend: number
+  reportingCurrency: DisplayCurrency
 }) {
-  const metrics = buildSpreadsheetMetrics(summary)
+  const currency = reportingCurrency
+  const metrics = buildSpreadsheetMetrics(summary, currency)
 
   const trendQ = useQuery({
-    queryKey: ['analytics', 'metric-trends', periodFrom, periodTo, channelIntegrationId, adSpend],
+    queryKey: [
+      'analytics',
+      'metric-trends',
+      periodFrom,
+      periodTo,
+      channelIntegrationId,
+      adSpend,
+      reportingCurrency,
+    ],
     queryFn: async () => {
       const buckets = periodBuckets(periodFrom, periodTo, 6)
       return Promise.all(
@@ -589,6 +555,7 @@ export function MetricsSpreadsheetGrid({
             from: range.fromIso,
             to: range.toIso,
             adSpend,
+            reportingCurrency,
           })
         }),
       )
@@ -602,7 +569,7 @@ export function MetricsSpreadsheetGrid({
     for (const metric of metrics) {
       map.set(
         metric.metricKey,
-        rows.map((row) => metricValueFromSummary(metric.metricKey, row)),
+        rows.map((row) => metricValueFromSummary(metric.metricKey, row.metrics)),
       )
     }
     return map
@@ -610,7 +577,9 @@ export function MetricsSpreadsheetGrid({
 
   return (
     <div className="space-y-3 md:space-y-4">
-      {[0, 1, 2, 3].map((rowIndex) => (
+      {[0, 1, 2, 3].map((rowIndex) => {
+        const rowTheme = KPI_ROW_THEMES[rowIndex]!
+        return (
         <div key={rowIndex} className="grid grid-cols-2 gap-3 md:grid-cols-4 md:gap-4">
           {metrics.slice(rowIndex * 4, rowIndex * 4 + 4).map((metric) => {
             const trend = trendByKey.get(metric.metricKey) ?? []
@@ -619,6 +588,7 @@ export function MetricsSpreadsheetGrid({
               <SpreadsheetMetricCard
                 key={metric.metricKey}
                 {...metric}
+                rowTheme={rowTheme}
                 animateReady={animateReady}
                 notice={notice}
                 trend={trend}
@@ -627,7 +597,8 @@ export function MetricsSpreadsheetGrid({
             )
           })}
         </div>
-      ))}
+        )
+      })}
     </div>
   )
 }

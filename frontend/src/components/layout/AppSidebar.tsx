@@ -57,7 +57,7 @@ export function AppSidebar({
           collapsed ? 'items-stretch' : '',
         )}
       >
-        <div className="flex min-h-0 flex-1 flex-col overflow-hidden border-r border-[#E8EAED] bg-white dark:border-border dark:bg-card">
+        <div className="flex min-h-0 flex-1 flex-col overflow-hidden border-r border-[#E8EAED] bg-white dark:border-border dark:bg-sidebar">
           {!isSettingsRoute ? (
             <div
               className={cn(

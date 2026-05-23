@@ -40,7 +40,7 @@ export function IdeaDumpAddMenuButton({
           className={workspaceHubAddMenuTriggerClass(className)}
           aria-label="Ajouter"
         >
-          <Plus className="size-5 stroke-[2.75]" aria-hidden />
+          <Plus className="size-5 stroke-[2.75] text-white" aria-hidden />
         </button>
       </DropdownMenuTrigger>
       <DropdownMenuContent

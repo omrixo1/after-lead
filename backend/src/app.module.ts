@@ -48,6 +48,7 @@ import { UsersModule } from './users/users.module'
 import { ReturnsModule } from './returns/returns.module'
 import { WalletModule } from './wallet/wallet.module'
 import { HealthModule } from './health/health.module'
+import { CurrencyModule } from './currency/currency.module'
 
 @Module({
   imports: [
@@ -63,6 +64,7 @@ import { HealthModule } from './health/health.module'
       },
     ]),
     PrismaModule,
+    CurrencyModule,
     AppSettingsModule,
     AuditModule,
     AuthModule,

@@ -2,6 +2,8 @@ import { BadRequestException, Injectable, Logger } from '@nestjs/common'
 import { MetaMetricLevel, type MetaIntegration } from '@prisma/client'
 
 import { PrismaService } from '../prisma/prisma.service'
+import { FxService } from '../currency/fx.service'
+import { normalizeMetaSpend } from '../currency/money.util'
 
 import { MetaGraphApiService } from './meta-graph-api.service'
 import { MetaTokenService } from './meta-token.service'
@@ -24,6 +26,7 @@ export class MetaSyncService {
     private readonly prisma: PrismaService,
     private readonly graph: MetaGraphApiService,
     private readonly metaToken: MetaTokenService,
+    private readonly fx: FxService,
   ) {}
 
   private parseInsightsRow(raw: Record<string, unknown>) {
@@ -86,8 +89,9 @@ export class MetaSyncService {
     const days = options?.days ?? 7
     const to = formatYmd(new Date())
     const from = formatYmd(addDays(new Date(), -(days - 1)))
-    const currency = row.adAccountCurrency ?? 'TND'
+    const currency = row.adAccountCurrency ?? 'USD'
     const adAccountId = row.adAccountId!.trim()
+    const usdToTnd = await this.fx.getRate('USD', 'TND')
 
     const [accountRows, campaignRows] = await Promise.all([
       this.graph.fetchInsights(tenantId, adAccountId, accessToken, from, to, 'account'),
@@ -101,6 +105,7 @@ export class MetaSyncService {
       const dateStr = String(raw.date_start ?? '').slice(0, 10)
       if (!dateStr) continue
       const metrics = this.parseInsightsRow(raw)
+      const spendNorm = normalizeMetaSpend(metrics.spend, currency, usdToTnd)
       await this.prisma.metaDailyMetric.upsert({
         where: {
           tenantId_date_level_campaignId: {
@@ -116,6 +121,9 @@ export class MetaSyncService {
           level: MetaMetricLevel.ACCOUNT,
           campaignId: '',
           spend: metrics.spend,
+          spendUsd: spendNorm.spendUsd,
+          spendTnd: spendNorm.spendTnd,
+          fxRateUsed: spendNorm.fxRateUsed,
           impressions: metrics.impressions,
           clicks: metrics.clicks,
           purchases: metrics.purchases,
@@ -128,6 +136,9 @@ export class MetaSyncService {
         },
         update: {
           spend: metrics.spend,
+          spendUsd: spendNorm.spendUsd,
+          spendTnd: spendNorm.spendTnd,
+          fxRateUsed: spendNorm.fxRateUsed,
           impressions: metrics.impressions,
           clicks: metrics.clicks,
           purchases: metrics.purchases,
@@ -148,6 +159,7 @@ export class MetaSyncService {
       if (!dateStr || !campaignId) continue
       const metrics = this.parseInsightsRow(raw)
       const campaignName = String(raw.campaign_name ?? campaignId)
+      const spendNorm = normalizeMetaSpend(metrics.spend, currency, usdToTnd)
       await this.prisma.metaDailyMetric.upsert({
         where: {
           tenantId_date_level_campaignId: {
@@ -164,6 +176,9 @@ export class MetaSyncService {
           campaignId,
           campaignName,
           spend: metrics.spend,
+          spendUsd: spendNorm.spendUsd,
+          spendTnd: spendNorm.spendTnd,
+          fxRateUsed: spendNorm.fxRateUsed,
           impressions: metrics.impressions,
           clicks: metrics.clicks,
           purchases: metrics.purchases,
@@ -177,6 +192,9 @@ export class MetaSyncService {
         update: {
           campaignName,
           spend: metrics.spend,
+          spendUsd: spendNorm.spendUsd,
+          spendTnd: spendNorm.spendTnd,
+          fxRateUsed: spendNorm.fxRateUsed,
           impressions: metrics.impressions,
           clicks: metrics.clicks,
           purchases: metrics.purchases,

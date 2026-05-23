@@ -1,5 +1,5 @@
 import { Type } from 'class-transformer'
-import { IsNumber, IsOptional, IsString, Min } from 'class-validator'
+import { IsIn, IsNumber, IsOptional, IsString, Min } from 'class-validator'
 
 export class AnalyticsSummaryQueryDto {
   @IsOptional()
@@ -19,4 +19,9 @@ export class AnalyticsSummaryQueryDto {
   @IsNumber()
   @Min(0)
   adSpend?: number
+
+  /** Devise d’affichage des KPI monétaires (USD = Meta/Shopify, TND = reporting local). */
+  @IsOptional()
+  @IsIn(['USD', 'TND'])
+  reportingCurrency?: 'USD' | 'TND'
 }

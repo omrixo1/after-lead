@@ -22,7 +22,7 @@ export const erpTopbarStickyOffsetClass = 'top-[52px]'
 export const academyCanvas = 'bg-[var(--brand-canvas)] dark:bg-[var(--brand-black)]'
 
 export const academyCard =
-  'rounded-lg border border-[#E2E8F0] bg-white text-[var(--brand-black)] shadow-[0_1px_3px_rgba(252,90,49,0.08)] ring-0 dark:border-border dark:bg-card dark:text-[var(--brand-white)] dark:shadow-none'
+  'rounded-lg border border-[#E2E8F0] bg-white text-[var(--brand-black)] shadow-[0_1px_3px_rgba(252,90,49,0.08)] ring-0 dark:border-border dark:bg-[var(--brand-black)] dark:text-[var(--brand-white)] dark:shadow-none'
 
 export const academyCardHeader =
   'flex flex-row items-start justify-between gap-2 border-0 px-4 pb-0 pt-4'
@@ -40,10 +40,10 @@ export const academyNavIconClass = 'text-[#525866] dark:text-muted-foreground'
  * (évite `text-white` qui reste blanc en sombre sur fond `primary` clair).
  */
 export const academyPrimaryToolbarButtonClass =
-  'border-[var(--brand-orange)]/20 bg-[var(--brand-orange)] text-primary-foreground shadow-xs hover:bg-[var(--brand-orange-light)] dark:border-[var(--brand-orange)]/30 dark:bg-primary dark:hover:bg-[var(--brand-orange-light)]'
+  'border-[var(--brand-orange)]/20 bg-[var(--brand-orange)] text-white shadow-xs hover:bg-[var(--brand-orange-light)] hover:text-white [&_svg]:text-white dark:border-[var(--brand-orange)]/30 dark:bg-primary dark:hover:bg-[var(--brand-orange-light)]'
 
 export const academyPrimarySolidButtonClass =
-  'rounded-lg bg-[var(--brand-orange)] text-primary-foreground hover:bg-[var(--brand-orange-light)] dark:bg-primary dark:hover:bg-[var(--brand-orange-light)]'
+  'rounded-lg bg-[var(--brand-orange)] text-white hover:bg-[var(--brand-orange-light)] hover:text-white [&_svg]:text-white dark:bg-primary dark:hover:bg-[var(--brand-orange-light)]'
 
 /**
  * Badges / surfaces « positif » — pastels vert menthe / émeraude clair.
