@@ -20,6 +20,10 @@ import type {
 } from './meta.types'
 import type { SelectMetaAccountDto } from './dto/select-meta-account.dto'
 import { MetaGraphApiService } from './meta-graph-api.service'
+import {
+  metaUserIdFromSignedPayload,
+  parseMetaSignedRequest,
+} from './meta-signed-request.util'
 import { MetaSyncService } from './meta-sync.service'
 import { MetaTokenService } from './meta-token.service'
 
@@ -651,5 +655,71 @@ export class MetaService {
       })
     }
     return result
+  }
+
+  /** Callback Meta Deauthorize — utilisateur retire l’app Facebook. */
+  async handleDeauthorizeSignedRequest(signedRequest: string): Promise<void> {
+    const payload = parseMetaSignedRequest(signedRequest, this.appSecret)
+    const metaUserId = metaUserIdFromSignedPayload(payload)
+    await this.deauthorizeByMetaUserId(metaUserId)
+  }
+
+  /** Callback Meta Data Deletion — suppression des données utilisateur. */
+  async handleDataDeletionSignedRequest(signedRequest: string): Promise<{
+    url: string
+    confirmation_code: string
+  }> {
+    const payload = parseMetaSignedRequest(signedRequest, this.appSecret)
+    const metaUserId = metaUserIdFromSignedPayload(payload)
+    return this.deleteIntegrationByMetaUserId(metaUserId)
+  }
+
+  private async deauthorizeByMetaUserId(metaUserId: string): Promise<void> {
+    const row = await this.prisma.metaIntegration.findFirst({
+      where: { metaUserId },
+    })
+    if (!row) {
+      this.logger.log(`[META] deauthorize: aucune intégration pour metaUserId=${metaUserId}`)
+      return
+    }
+
+    await this.prisma.metaIntegration.update({
+      where: { id: row.id },
+      data: {
+        status: 'DISCONNECTED',
+        accessToken: '',
+        tokenExpiresAt: null,
+        lastSyncAt: null,
+        errorMessage: null,
+      },
+    })
+
+    this.logger.log(
+      `[META] deauthorize: tenant=${row.tenantId} metaUserId=${metaUserId} → DISCONNECTED`,
+    )
+  }
+
+  private async deleteIntegrationByMetaUserId(metaUserId: string): Promise<{
+    url: string
+    confirmation_code: string
+  }> {
+    const confirmation_code = crypto.randomBytes(16).toString('hex')
+    const url = `${this.frontendUrl}/integrations/meta?deletion=${encodeURIComponent(confirmation_code)}`
+
+    const row = await this.prisma.metaIntegration.findFirst({
+      where: { metaUserId },
+    })
+
+    if (row) {
+      await this.prisma.metaDailyMetric.deleteMany({ where: { tenantId: row.tenantId } })
+      await this.prisma.metaIntegration.delete({ where: { id: row.id } })
+      this.logger.log(
+        `[META] data-deletion: tenant=${row.tenantId} metaUserId=${metaUserId} supprimé`,
+      )
+    } else {
+      this.logger.log(`[META] data-deletion: aucune intégration pour metaUserId=${metaUserId}`)
+    }
+
+    return { url, confirmation_code }
   }
 }

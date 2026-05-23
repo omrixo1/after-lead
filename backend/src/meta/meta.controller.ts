@@ -10,12 +10,14 @@ import {
   UseGuards,
 } from '@nestjs/common'
 import type { Response } from 'express'
+import { SkipThrottle } from '@nestjs/throttler'
 
 import type { JwtPayloadUser } from '../auth/strategies/jwt.strategy'
 import { Public } from '../common/decorators/public.decorator'
 import { JwtAuthGuard } from '../common/guards/jwt-auth.guard'
 import { resolveRequestTenantId } from '../common/request-tenant.util'
 
+import { MetaSignedRequestDto } from './dto/meta-signed-request.dto'
 import { SelectMetaAccountDto } from './dto/select-meta-account.dto'
 import { MetaService } from './meta.service'
 
@@ -43,6 +45,21 @@ export class MetaController {
   ) {
     const redirectUrl = await this.meta.handleOAuthCallback(code, state)
     return res.redirect(redirectUrl)
+  }
+
+  @Public()
+  @SkipThrottle()
+  @Post('deauthorize')
+  async deauthorize(@Body() dto: MetaSignedRequestDto) {
+    await this.meta.handleDeauthorizeSignedRequest(dto.signed_request)
+    return { ok: true }
+  }
+
+  @Public()
+  @SkipThrottle()
+  @Post('data-deletion')
+  async dataDeletion(@Body() dto: MetaSignedRequestDto) {
+    return this.meta.handleDataDeletionSignedRequest(dto.signed_request)
   }
 
   @Get('status')
