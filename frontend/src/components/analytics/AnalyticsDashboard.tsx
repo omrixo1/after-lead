@@ -1,19 +1,20 @@
 import { useQuery } from '@tanstack/react-query'
 import {
-  BarChart3,
   ChevronLeft,
   ChevronRight,
   FileDown,
   Loader2,
   Pencil,
-  Settings,
 } from 'lucide-react'
 import { jsPDF } from 'jspdf'
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Cell, Pie, PieChart, Tooltip } from 'recharts'
 
 import { ChartBox } from '@/components/charts/ChartBox'
 import { Link } from 'react-router-dom'
+
+import { PASTEL } from '@/components/analytics/analytics-dashboard-shared'
+import { MetricsSpreadsheetGrid } from '@/components/analytics/metrics-spreadsheet-grid'
 
 import { useAuth } from '@/auth/auth-context'
 import { useFulfillmentNavigation } from '@/context/fulfillment-navigation-context'
@@ -31,21 +32,10 @@ import {
 } from '@/lib/meta-api'
 import {
   academyCard,
-  academySuccessIconTile,
   academySuccessText,
   academyTrendDown,
 } from '@/lib/academy-ui'
 import { cn } from '@/lib/utils'
-
-const PASTEL = {
-  sky: 'bg-[#E0F2FE] text-[#0369A1] ring-1 ring-[#BAE6FD]/80',
-  violet: 'bg-[#EDE9FE] text-[#6D28D9] ring-1 ring-[#DDD6FE]/80',
-  mint: 'bg-[#D1FAE5] text-[#047857] ring-1 ring-[#A7F3D0]/80',
-  amber: 'bg-[#FEF3C7] text-[#B45309] ring-1 ring-[#FDE68A]/80',
-  rose: 'bg-[#FFE4E6] text-[#BE123C] ring-1 ring-[#FECDD3]/80',
-  indigo: 'bg-[#EEF2FF] text-[#4338CA] ring-1 ring-[#C7D2FE]/80',
-  peach: 'bg-[#FFEDD5] text-[#C2410C] ring-1 ring-[#FED7AA]/80',
-} as const
 
 function startOfMonthYmd(d = new Date()): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-01`
@@ -112,261 +102,9 @@ function saveAdSpend(key: string, value: number) {
   }
 }
 
-function formatPct(rate: number): string {
-  return `${(rate * 100).toFixed(1)} %`
-}
-
 function formatRoas(v: number): string {
   if (!v) return '—'
   return `×${v.toFixed(2)}`
-}
-
-/** Format monétaire type spreadsheet (TND 60.000) */
-function formatTndSpreadsheet(value: number): string {
-  const n = Math.round(value)
-  const formatted = Math.abs(n)
-    .toString()
-    .replace(/\B(?=(\d{3})+(?!\d))/g, '.')
-  return `TND ${n < 0 ? '-' : ''}${formatted}`
-}
-
-function formatCountSpreadsheet(value: number): string {
-  return Math.round(value).toLocaleString('fr-FR')
-}
-
-type MetricTheme = 'navy' | 'teal' | 'purple'
-
-const METRIC_HEADER: Record<MetricTheme, string> = {
-  navy: 'bg-[#5B7294] text-white dark:bg-[#4A6280]',
-  teal: 'bg-[#4DA394] text-white dark:bg-[#3D8A7D]',
-  purple: 'bg-[#8B7EC8] text-white dark:bg-[#7568B5]',
-}
-
-type SpreadsheetMetric = {
-  title: string
-  subtitle: string
-  value: number
-  format: (n: number) => string
-  theme: MetricTheme
-}
-
-function SpreadsheetMetricCard({
-  title,
-  subtitle,
-  value,
-  format,
-  theme,
-  animateReady,
-}: SpreadsheetMetric & { animateReady: boolean }) {
-  return (
-    <article
-      className={cn(
-        academyCard,
-        'flex min-h-[148px] flex-col overflow-hidden border-[#E5E7EB] p-0 shadow-sm dark:border-border',
-      )}
-    >
-      <div className={cn('px-2 py-2.5 text-center text-sm font-bold leading-tight', METRIC_HEADER[theme])}>
-        {title}
-      </div>
-      <div className="border-b border-[#E5E7EB] bg-[#FAFBFC] px-2 py-1.5 text-center text-[11px] leading-snug text-[#6B7280] dark:border-border dark:bg-muted/40">
-        {subtitle}
-      </div>
-      <div className="flex flex-1 items-center justify-center bg-white px-2 py-4 dark:bg-card">
-        <AnimatedNumber
-          value={value}
-          format={format}
-          enabled={animateReady}
-          className="text-center text-2xl font-bold tabular-nums tracking-tight text-[#1F2937] sm:text-[1.65rem] dark:text-foreground"
-        />
-      </div>
-    </article>
-  )
-}
-
-function buildSpreadsheetMetrics(summary: AnalyticsSummaryResponse): SpreadsheetMetric[] {
-  return [
-    {
-      title: 'Total leads',
-      subtitle: 'Total Number of Created leads',
-      value: summary.totalLeads,
-      format: formatCountSpreadsheet,
-      theme: 'navy',
-    },
-    {
-      title: 'Leads Value',
-      subtitle: 'Actual value of total leads',
-      value: summary.leadsValue,
-      format: formatTndSpreadsheet,
-      theme: 'navy',
-    },
-    {
-      title: 'Units sold',
-      subtitle: 'Total Number of SOLD UNITS',
-      value: summary.unitsSold,
-      format: formatCountSpreadsheet,
-      theme: 'navy',
-    },
-    {
-      title: 'COGS',
-      subtitle: 'Total Cost of SOLD UNITS',
-      value: summary.cogs,
-      format: formatTndSpreadsheet,
-      theme: 'navy',
-    },
-    {
-      title: 'Confirmed Leads',
-      subtitle: 'Total Confirmed Leads',
-      value: summary.confirmedLeads,
-      format: formatCountSpreadsheet,
-      theme: 'teal',
-    },
-    {
-      title: 'Confirmation rate',
-      subtitle: 'Confirmed / total',
-      value: summary.confirmationRate,
-      format: (n) => formatPct(n),
-      theme: 'teal',
-    },
-    {
-      title: 'Cancelation rate',
-      subtitle: 'canceled / total',
-      value: summary.cancellationRate,
-      format: (n) => formatPct(n),
-      theme: 'teal',
-    },
-    {
-      title: 'Confirmed revenue',
-      subtitle: 'Confirmed Leads Value',
-      value: summary.confirmedRevenue,
-      format: formatTndSpreadsheet,
-      theme: 'teal',
-    },
-    {
-      title: 'Delivered Orders',
-      subtitle: 'Total Delivered orders',
-      value: summary.deliveredOrders,
-      format: formatCountSpreadsheet,
-      theme: 'teal',
-    },
-    {
-      title: 'Delivery rate',
-      subtitle: 'Delivered / confirmed',
-      value: summary.deliveryRate,
-      format: (n) => formatPct(n),
-      theme: 'teal',
-    },
-    {
-      title: 'Return rate',
-      subtitle: 'Returned / Confirmed',
-      value: summary.returnRate,
-      format: (n) => formatPct(n),
-      theme: 'teal',
-    },
-    {
-      title: 'Delivered Revenue',
-      subtitle: 'Delivered Value',
-      value: summary.deliveredRevenue,
-      format: formatTndSpreadsheet,
-      theme: 'teal',
-    },
-    {
-      title: 'ROAS',
-      subtitle: 'Return on Ad spend',
-      value: summary.roas,
-      format: formatRoas,
-      theme: 'purple',
-    },
-    {
-      title: 'AOV',
-      subtitle: 'Average order value',
-      value: summary.aov,
-      format: formatTndSpreadsheet,
-      theme: 'purple',
-    },
-    {
-      title: 'CAC',
-      subtitle: 'Customer Acquisition Cost',
-      value: summary.cac,
-      format: formatTndSpreadsheet,
-      theme: 'purple',
-    },
-    {
-      title: 'GM %',
-      subtitle: 'Gross Margin %',
-      value: summary.grossMarginPct,
-      format: (n) => formatPct(n),
-      theme: 'purple',
-    },
-  ]
-}
-
-function MetricsSpreadsheetGrid({
-  summary,
-  animateReady,
-}: {
-  summary: AnalyticsSummaryResponse
-  animateReady: boolean
-}) {
-  const metrics = buildSpreadsheetMetrics(summary)
-
-  return (
-    <div className="space-y-3 md:space-y-4">
-      {[0, 1, 2, 3].map((rowIndex) => (
-        <div key={rowIndex} className="grid grid-cols-2 gap-3 md:grid-cols-4 md:gap-4">
-          {metrics.slice(rowIndex * 4, rowIndex * 4 + 4).map((metric) => (
-            <SpreadsheetMetricCard key={metric.title} {...metric} animateReady={animateReady} />
-          ))}
-        </div>
-      ))}
-    </div>
-  )
-}
-
-
-function useCountUp(value: number, durationMs = 800, enabled = true) {
-  const [display, setDisplay] = useState(enabled ? 0 : value)
-  const prev = useRef(value)
-
-  useEffect(() => {
-    if (!enabled) {
-      setDisplay(value)
-      return
-    }
-    const from = prev.current
-    const to = value
-    prev.current = value
-    if (from === to) {
-      setDisplay(to)
-      return
-    }
-    const start = performance.now()
-    let raf = 0
-    const tick = (now: number) => {
-      const t = Math.min(1, (now - start) / durationMs)
-      const eased = 1 - (1 - t) ** 3
-      setDisplay(from + (to - from) * eased)
-      if (t < 1) raf = requestAnimationFrame(tick)
-    }
-    raf = requestAnimationFrame(tick)
-    return () => cancelAnimationFrame(raf)
-  }, [value, durationMs, enabled])
-
-  return display
-}
-
-function AnimatedNumber({
-  value,
-  format,
-  className,
-  enabled = true,
-}: {
-  value: number
-  format: (n: number) => string
-  className?: string
-  enabled?: boolean
-}) {
-  const n = useCountUp(value, 800, enabled)
-  return <span className={className}>{format(n)}</span>
 }
 
 function AnalyticsCard({
@@ -380,19 +118,19 @@ function AnalyticsCard({
 }) {
   const stripeClass =
     accent === 'sky'
-      ? 'bg-[#BAE6FD]'
+      ? 'bg-[color-mix(in_srgb,var(--brand-navy)_22%,white)]'
       : accent === 'violet'
-        ? 'bg-[#DDD6FE]'
+        ? 'bg-[color-mix(in_srgb,var(--brand-navy)_28%,white)]'
         : accent === 'mint'
-          ? 'bg-[#A7F3D0]'
+          ? 'bg-[color-mix(in_srgb,var(--brand-green)_35%,white)]'
           : accent === 'amber'
-            ? 'bg-[#FDE68A]'
+            ? 'bg-[color-mix(in_srgb,var(--brand-orange)_30%,white)]'
             : accent === 'rose'
-              ? 'bg-[#FECDD3]'
+              ? 'bg-[color-mix(in_srgb,var(--brand-red)_28%,white)]'
               : accent === 'indigo'
-                ? 'bg-[#C7D2FE]'
+                ? 'bg-[color-mix(in_srgb,var(--brand-orange)_24%,white)]'
                 : accent === 'peach'
-                  ? 'bg-[#FED7AA]'
+                  ? 'bg-[color-mix(in_srgb,var(--brand-orange-light)_32%,white)]'
                   : null
 
   return (
@@ -476,12 +214,7 @@ function exportAnalyticsPdf(summary: AnalyticsSummaryResponse, periodLabel: stri
   doc.save(`analytics-${periodLabel.replace(/\s+/g, '-')}.pdf`)
 }
 
-type AnalyticsDashboardProps = {
-  /** Titre affiché dans l’en-tête (la topbar utilise le handle de route). */
-  title?: string
-}
-
-export function AnalyticsDashboard({ title = 'Analytics' }: AnalyticsDashboardProps) {
+export function AnalyticsDashboard() {
   const { token, user } = useAuth()
   const tenantId = user?.tenantId ?? undefined
   const { isReady: fulfillmentNavReady, hasConnectedStore } = useFulfillmentNavigation()
@@ -577,20 +310,7 @@ export function AnalyticsDashboard({ title = 'Analytics' }: AnalyticsDashboardPr
 
   if (!hasConnectedStore) {
     return (
-      <div className="space-y-6">
-        <StoreConnectionCallout />
-        <AnalyticsCard className="max-w-lg text-center">
-          <p className="text-sm text-[#6B7280] dark:text-muted-foreground">
-            Connectez une boutique pour voir vos analytics.
-          </p>
-          <Button asChild className="mt-4" variant="outline">
-            <Link to="/settings">
-              <Settings className="mr-2 size-4" />
-              Paramètres
-            </Link>
-          </Button>
-        </AnalyticsCard>
-      </div>
+      <StoreConnectionCallout description="Connectez une boutique pour voir vos analytics." />
     )
   }
 
@@ -615,84 +335,54 @@ export function AnalyticsDashboard({ title = 'Analytics' }: AnalyticsDashboardPr
       : 0
 
   return (
-    <div className="mx-auto w-full min-w-0 space-y-6">
-      {/* Header */}
+    <div className="mx-auto w-full min-w-0 space-y-4">
       <header
         className={cn(
           academyCard,
-          'relative overflow-hidden border-[#E5E7EB] px-6 py-8 sm:px-8',
-          'bg-gradient-to-br from-[#EEF2FF] via-white to-[#ECFDF5]',
-          'dark:from-indigo-950/40 dark:via-card dark:to-emerald-950/25',
+          'border-[#E2E8F0] px-3 py-2.5 sm:px-4',
+          'bg-[color-mix(in_srgb,var(--brand-orange)_4%,white)] dark:bg-card',
         )}
       >
-        <div className="pointer-events-none absolute -right-16 -top-16 size-56 rounded-full bg-[#C4B5FD]/30 blur-3xl" />
-        <div className="pointer-events-none absolute -bottom-12 left-8 size-40 rounded-full bg-[#A7F3D0]/35 blur-3xl" />
-
-        <div className="relative flex flex-wrap items-start justify-between gap-4">
-          <div>
-            <div className="flex items-center gap-3">
-              <span className={cn('flex size-11 items-center justify-center rounded-xl', academySuccessIconTile)}>
-                <BarChart3 className="size-6" aria-hidden />
-              </span>
-              <div>
-                <h1 className="text-2xl font-bold tracking-tight text-[#1F2937] dark:text-foreground">
-                  {title}
-                </h1>
-                <p className="text-sm text-[#6B7280] dark:text-muted-foreground">
-                  Vue d&apos;ensemble de vos performances
-                </p>
-              </div>
-            </div>
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5">
+          <div className="flex items-center gap-0.5">
+            <Button
+              type="button"
+              size="icon"
+              variant="ghost"
+              className="size-7 text-muted-foreground"
+              onClick={() => {
+                const p = shiftMonth(periodFrom, -1)
+                setPeriodFrom(p.from)
+                setPeriodTo(p.to)
+                setPreset('month')
+              }}
+              aria-label="Mois précédent"
+            >
+              <ChevronLeft className="size-4" />
+            </Button>
+            <span className="min-w-[7.5rem] text-center text-sm font-medium tabular-nums">
+              {monthLabel(periodFrom)}
+            </span>
+            <Button
+              type="button"
+              size="icon"
+              variant="ghost"
+              className="size-7 text-muted-foreground"
+              onClick={() => {
+                const p = shiftMonth(periodFrom, 1)
+                setPeriodFrom(p.from)
+                setPeriodTo(p.to)
+                setPreset('month')
+              }}
+              aria-label="Mois suivant"
+            >
+              <ChevronRight className="size-4" />
+            </Button>
           </div>
-          <Button
-            type="button"
-            variant="outline"
-            className="rounded-lg border-[#E5E7EB] bg-white/90 shadow-sm hover:bg-[#F0FDF4] dark:border-border dark:bg-card"
-            disabled={!summary}
-            onClick={() => summary && exportAnalyticsPdf(summary, monthLabel(periodFrom))}
-          >
-            <FileDown className="mr-2 size-4" />
-            Export PDF
-          </Button>
-        </div>
 
-        <div className="relative mt-6 flex flex-wrap items-center gap-3">
-          <Button
-            type="button"
-            size="icon"
-            variant="ghost"
-            className="text-[#525866] hover:bg-[#EEF2FF] dark:text-muted-foreground"
-            onClick={() => {
-              const p = shiftMonth(periodFrom, -1)
-              setPeriodFrom(p.from)
-              setPeriodTo(p.to)
-              setPreset('month')
-            }}
-            aria-label="Mois précédent"
-          >
-            <ChevronLeft className="size-5" />
-          </Button>
-          <span className="min-w-[140px] text-center text-lg font-semibold text-[#1F2937] dark:text-foreground">
-            {monthLabel(periodFrom)}
-          </span>
-          <Button
-            type="button"
-            size="icon"
-            variant="ghost"
-            className="text-[#525866] hover:bg-[#EEF2FF] dark:text-muted-foreground"
-            onClick={() => {
-              const p = shiftMonth(periodFrom, 1)
-              setPeriodFrom(p.from)
-              setPeriodTo(p.to)
-              setPreset('month')
-            }}
-            aria-label="Mois suivant"
-          >
-            <ChevronRight className="size-5" />
-          </Button>
-        </div>
+          <span className="hidden h-4 w-px bg-border sm:block" aria-hidden />
 
-        <div className="relative mt-4 flex flex-wrap gap-2">
+          <div className="flex flex-wrap items-center gap-1">
           {(
             [
               ['month', 'Ce mois', () => ({ from: startOfMonthYmd(), to: endOfMonthYmd() })],
@@ -706,9 +396,9 @@ export function AnalyticsDashboard({ title = 'Analytics' }: AnalyticsDashboardPr
               size="sm"
               variant={preset === key ? 'secondary' : 'ghost'}
               className={cn(
-                preset === key
-                  ? 'bg-[#1F2937] text-white hover:bg-[#111827] dark:bg-primary dark:text-primary-foreground'
-                  : 'bg-white/70 text-[#6B7280] hover:bg-[#EEF2FF] hover:text-[#1F2937] dark:bg-muted/50',
+                'h-7 rounded-md px-2 text-xs',
+                preset === key &&
+                  'bg-[var(--brand-orange)] text-white hover:bg-[var(--brand-orange)]/90',
               )}
               onClick={() => {
                 const r = range()
@@ -730,38 +420,37 @@ export function AnalyticsDashboard({ title = 'Analytics' }: AnalyticsDashboardPr
             }}
             ariaSummaryPrefix="Période analytics"
           />
-        </div>
+          </div>
 
-        <div className="relative mt-6 flex flex-wrap items-end gap-4 border-t border-[#E5E7EB]/80 pt-6 dark:border-border">
-          <label className="text-xs font-medium text-[#6B7280] dark:text-muted-foreground">
-            Boutique
+          <span className="hidden h-4 w-px bg-border md:block" aria-hidden />
+
+          <label className="flex items-center gap-1.5 text-xs text-muted-foreground">
+            <span className="shrink-0">Boutique</span>
             <select
-              className="mt-1 flex h-10 min-w-[180px] rounded-lg border border-[#E5E7EB] bg-white px-3 text-sm text-[#1F2937] shadow-sm dark:border-border dark:bg-card dark:text-foreground"
+              className="h-7 min-w-[7rem] max-w-[10rem] rounded-md border border-input bg-background px-2 text-xs text-foreground"
               value={channelIntegrationId}
               onChange={(e) => setChannelIntegrationId(e.target.value)}
             >
-              <option value="" className="text-slate-900">
-                Toutes les boutiques
-              </option>
+              <option value="">Toutes</option>
               {channels.map((c) => (
-                <option key={c.id} value={c.id} className="text-slate-900">
+                <option key={c.id} value={c.id}>
                   {c.name}
                 </option>
               ))}
             </select>
           </label>
 
-          <label className="text-xs font-medium text-[#6B7280] dark:text-muted-foreground">
-            Budget pub
+          <label className="flex items-center gap-1.5 text-xs text-muted-foreground">
+            <span className="shrink-0">Pub</span>
             {metaLiveConnected ? (
-              <span className="mt-1 flex h-10 items-center gap-2 rounded-lg border border-[#DDD6FE] bg-[#EDE9FE] px-4 text-sm font-semibold tabular-nums text-[#6D28D9]">
+              <span className="inline-flex h-7 items-center gap-1 rounded-md border border-[#DDD6FE] bg-[#EDE9FE] px-2 text-xs font-semibold tabular-nums text-[#6D28D9]">
                 {metaMetricsQ.isLoading ? (
-                  <Loader2 className="size-4 animate-spin opacity-70" />
+                  <Loader2 className="size-3 animate-spin opacity-70" />
                 ) : (
                   effectiveAdSpend.toLocaleString('fr-FR')
                 )}{' '}
                 TND
-                <span className="text-xs font-normal opacity-80">(Meta live)</span>
+                <span className="font-normal opacity-70">Meta</span>
               </span>
             ) : editingAdSpend ? (
               <input
@@ -769,7 +458,7 @@ export function AnalyticsDashboard({ title = 'Analytics' }: AnalyticsDashboardPr
                 min={0}
                 step={1}
                 autoFocus
-                className="mt-1 flex h-10 w-32 rounded-lg border border-[#E5E7EB] bg-white px-3 text-sm text-[#1F2937] shadow-sm dark:border-border dark:bg-card"
+                className="h-7 w-24 rounded-md border border-input bg-background px-2 text-xs"
                 value={adSpendInput}
                 onChange={(e) => setAdSpendInput(e.target.value)}
                 onBlur={commitAdSpend}
@@ -781,17 +470,29 @@ export function AnalyticsDashboard({ title = 'Analytics' }: AnalyticsDashboardPr
             ) : (
               <button
                 type="button"
-                className="mt-1 flex h-10 items-center gap-2 rounded-lg border border-[#DDD6FE] bg-[#EDE9FE] px-4 text-sm font-semibold tabular-nums text-[#6D28D9] hover:bg-[#DDD6FE]/80"
+                className="inline-flex h-7 items-center gap-1 rounded-md border border-[#DDD6FE] bg-[#EDE9FE] px-2 text-xs font-semibold tabular-nums text-[#6D28D9] hover:bg-[#DDD6FE]/80"
                 onClick={() => {
                   setAdSpendInput(String(adSpend))
                   setEditingAdSpend(true)
                 }}
               >
                 {adSpend.toLocaleString('fr-FR')} TND
-                <Pencil className="size-3.5 opacity-70" />
+                <Pencil className="size-3 opacity-70" />
               </button>
             )}
           </label>
+
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            className="ml-auto h-7 shrink-0 rounded-md px-2.5 text-xs"
+            disabled={!summary}
+            onClick={() => summary && exportAnalyticsPdf(summary, monthLabel(periodFrom))}
+          >
+            <FileDown className="mr-1.5 size-3.5" />
+            PDF
+          </Button>
         </div>
       </header>
 
@@ -820,7 +521,15 @@ export function AnalyticsDashboard({ title = 'Analytics' }: AnalyticsDashboardPr
 
       {summary && summary.totalLeads > 0 ? (
         <>
-          <MetricsSpreadsheetGrid summary={summary} animateReady={animateReady} />
+          <MetricsSpreadsheetGrid
+            summary={summary}
+            animateReady={animateReady}
+            token={token!}
+            periodFrom={periodFrom}
+            periodTo={periodTo}
+            channelIntegrationId={channelIntegrationId}
+            adSpend={effectiveAdSpend}
+          />
 
           {/* Revenue + Donut */}
           <section className="grid gap-6 lg:grid-cols-2">

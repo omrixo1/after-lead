@@ -1,13 +1,13 @@
 /**
- * Charte visuelle ERP : chrome neutre (icônes nav) + succès en verts pastels / émeraude clair.
+ * Charte visuelle AfterLead : orange marque, surfaces navy/noir, succès vert.
  */
 
 export const academyShell =
-  'academy-shell min-h-svh font-sans text-[#1F2937] antialiased dark:text-foreground'
+  'academy-shell min-h-svh font-sans text-[var(--brand-black)] antialiased dark:text-[var(--brand-white)]'
 
-/** Nom produit (sidebar) — ABC Favorit, plus grand que le corps UI */
+/** Nom produit (sidebar) */
 export const erpAppBrandNameClass =
-  'truncate font-brand text-xl font-medium leading-none tracking-tight text-[#121212] dark:text-foreground'
+  'truncate font-brand text-xl font-medium leading-none tracking-tight text-[var(--brand-black)] dark:text-[var(--brand-white)]'
 
 /** Bandeau chrome (sidebar marque + topbar) — hauteur et padding alignés */
 export const erpShellChromeHeaderRowClass =
@@ -19,10 +19,10 @@ export const erpMainScrollStickyTopClass = 'top-0'
 /** Offset sticky depuis le viewport (uniquement si le scroll est sur `body`, pas sur `main`) */
 export const erpTopbarStickyOffsetClass = 'top-[52px]'
 
-export const academyCanvas = 'bg-[#F5F6F8] dark:bg-background'
+export const academyCanvas = 'bg-[var(--brand-canvas)] dark:bg-[var(--brand-black)]'
 
 export const academyCard =
-  'rounded-lg border border-[#E5E7EB] bg-white text-[#1F2937] shadow-[0_1px_3px_rgba(16,185,129,0.07)] ring-0 dark:border-border dark:bg-card dark:text-foreground dark:shadow-none'
+  'rounded-lg border border-[#E2E8F0] bg-white text-[var(--brand-black)] shadow-[0_1px_3px_rgba(252,90,49,0.08)] ring-0 dark:border-border dark:bg-card dark:text-[var(--brand-white)] dark:shadow-none'
 
 export const academyCardHeader =
   'flex flex-row items-start justify-between gap-2 border-0 px-4 pb-0 pt-4'
@@ -40,94 +40,94 @@ export const academyNavIconClass = 'text-[#525866] dark:text-muted-foreground'
  * (évite `text-white` qui reste blanc en sombre sur fond `primary` clair).
  */
 export const academyPrimaryToolbarButtonClass =
-  'border-[#1F2937]/15 bg-[#1F2937] text-primary-foreground shadow-xs hover:bg-[#111827] dark:border-primary/30 dark:bg-primary dark:hover:bg-primary/90'
+  'border-[var(--brand-orange)]/20 bg-[var(--brand-orange)] text-primary-foreground shadow-xs hover:bg-[var(--brand-orange-light)] dark:border-[var(--brand-orange)]/30 dark:bg-primary dark:hover:bg-[var(--brand-orange-light)]'
 
 export const academyPrimarySolidButtonClass =
-  'rounded-lg bg-[#1F2937] text-primary-foreground hover:bg-[#111827] dark:bg-primary dark:hover:bg-primary/90'
+  'rounded-lg bg-[var(--brand-orange)] text-primary-foreground hover:bg-[var(--brand-orange-light)] dark:bg-primary dark:hover:bg-[var(--brand-orange-light)]'
 
 /**
  * Badges / surfaces « positif » — pastels vert menthe / émeraude clair.
  */
 export const academySuccessBadge =
-  'inline-flex rounded-md border border-[#6EE7B7]/75 bg-[#ECFDF5] px-2 py-0.5 text-xs font-medium text-[#166534] shadow-[inset_0_1px_0_rgba(255,255,255,0.75)] dark:border-[#34D399]/35 dark:bg-[#064e3b]/55 dark:text-[#A7F3D0] dark:shadow-none'
+  'inline-flex rounded-md border border-[var(--brand-green)]/45 bg-[color-mix(in_srgb,var(--brand-green)_12%,white)] px-2 py-0.5 text-xs font-medium text-[#1f7a4f] shadow-[inset_0_1px_0_rgba(255,255,255,0.75)] dark:border-[var(--brand-green)]/35 dark:bg-[color-mix(in_srgb,var(--brand-green)_18%,var(--brand-navy))] dark:text-[color-mix(in_srgb,var(--brand-green)_70%,white)] dark:shadow-none'
 
 export const academySuccessBgSoft =
-  'bg-[#D1FAE5] text-[#166534] dark:bg-[#065f46]/45 dark:text-[#D1FAE5]'
+  'bg-[color-mix(in_srgb,var(--brand-green)_18%,white)] text-[#1f7a4f] dark:bg-[color-mix(in_srgb,var(--brand-green)_22%,var(--brand-navy))] dark:text-[color-mix(in_srgb,var(--brand-green)_75%,white)]'
 
 export const academySuccessBorderStrong =
-  'border-[#6EE7B7] bg-[#ECFDF5] text-[#14532D] dark:border-[#34D399]/40 dark:bg-[#064e3b]/50 dark:text-[#ECFDF5]'
+  'border-[var(--brand-green)]/55 bg-[color-mix(in_srgb,var(--brand-green)_10%,white)] text-[#1f7a4f] dark:border-[var(--brand-green)]/40 dark:bg-[color-mix(in_srgb,var(--brand-green)_16%,var(--brand-navy))] dark:text-[color-mix(in_srgb,var(--brand-green)_80%,white)]'
 
 export const academySuccessBorderMid =
-  'border-[#86EFAC] bg-[#DCFCE7] text-[#166534] dark:border-[#34D399]/30 dark:bg-[#047857]/40 dark:text-[#F0FDF4]'
+  'border-[var(--brand-green)]/40 bg-[color-mix(in_srgb,var(--brand-green)_14%,white)] text-[#1f7a4f] dark:border-[var(--brand-green)]/30 dark:bg-[color-mix(in_srgb,var(--brand-green)_14%,var(--brand-navy))] dark:text-[color-mix(in_srgb,var(--brand-green)_75%,white)]'
 
 export const academySuccessBorderSoft =
-  'border-[#BBF7D0] bg-[#F0FDF4] text-[#15803D] dark:border-[#6EE7B7]/28 dark:bg-[#022c22] dark:text-[#BBF7D0]'
+  'border-[var(--brand-green)]/30 bg-[color-mix(in_srgb,var(--brand-green)_8%,white)] text-[#1f7a4f] dark:border-[var(--brand-green)]/28 dark:bg-[color-mix(in_srgb,var(--brand-green)_12%,var(--brand-black))] dark:text-[color-mix(in_srgb,var(--brand-green)_70%,white)]'
 
 export const academySuccessItemInteractive =
-  'border-[#86EFAC] bg-[#DCFCE7]/95 text-[#166534] hover:bg-[#BBF7D0] dark:border-[#34D399]/28 dark:bg-[#065f46]/50 dark:text-[#ECFDF5] dark:hover:bg-[#047857]/45'
+  'border-[var(--brand-green)]/40 bg-[color-mix(in_srgb,var(--brand-green)_14%,white)] text-[#1f7a4f] hover:bg-[color-mix(in_srgb,var(--brand-green)_22%,white)] dark:border-[var(--brand-green)]/28 dark:bg-[color-mix(in_srgb,var(--brand-green)_18%,var(--brand-navy))] dark:text-[color-mix(in_srgb,var(--brand-green)_80%,white)] dark:hover:bg-[color-mix(in_srgb,var(--brand-green)_26%,var(--brand-navy))]'
 
-/** CTA succès — émeraude saturée (lisible), léger en impression grâce au contraste blanc */
 export const academySuccessSolid =
-  'bg-[#059669] text-white hover:bg-[#047857] dark:bg-[#10B981] dark:text-[#022c22] dark:hover:bg-[#34D399]'
+  'bg-[var(--brand-green)] text-[var(--brand-white)] hover:brightness-95 dark:bg-[var(--brand-green)] dark:text-[var(--brand-white)] dark:hover:brightness-110'
 
 export const academySuccessTint =
-  'bg-[#D1FAE5] text-[#166534] ring-1 ring-inset ring-[#6EE7B7]/55 dark:bg-[#064e3b]/40 dark:text-[#A7F3D0] dark:ring-[#34D399]/35'
+  'bg-[color-mix(in_srgb,var(--brand-green)_16%,white)] text-[#1f7a4f] ring-1 ring-inset ring-[var(--brand-green)]/35 dark:bg-[color-mix(in_srgb,var(--brand-green)_18%,var(--brand-navy))] dark:text-[color-mix(in_srgb,var(--brand-green)_75%,white)] dark:ring-[var(--brand-green)]/30'
 
 export const academySuccessIconTile =
-  'bg-[#A7F3D0]/55 text-[#047857] dark:bg-[#059669]/30 dark:text-[#6EE7B7]'
+  'bg-[color-mix(in_srgb,var(--brand-green)_22%,white)] text-[#1f7a4f] dark:bg-[color-mix(in_srgb,var(--brand-green)_24%,var(--brand-navy))] dark:text-[var(--brand-green)]'
 
-export const academySuccessText = 'text-[#15803D] dark:text-[#86EFAC]'
+export const academySuccessText = 'text-[#1f7a4f] dark:text-[var(--brand-green)]'
 
-export const academySuccessTextMuted = 'text-[#166534]/88 dark:text-[#BBF7D0]/92'
+export const academySuccessTextMuted = 'text-[#1f7a4f]/88 dark:text-[color-mix(in_srgb,var(--brand-green)_75%,white)]/92'
 
 export const academySuccessRowAccent =
-  'border-l-[3px] border-l-[#34D399] bg-[#ECFDF5] text-[#14532D] dark:border-l-[#6EE7B7] dark:bg-[#064e3b]/45 dark:text-[#ECFDF5]'
+  'border-l-[3px] border-l-[var(--brand-green)] bg-[color-mix(in_srgb,var(--brand-green)_10%,white)] text-[#1f7a4f] dark:border-l-[var(--brand-green)] dark:bg-[color-mix(in_srgb,var(--brand-green)_16%,var(--brand-navy))] dark:text-[color-mix(in_srgb,var(--brand-green)_80%,white)]'
 
 export const academySuccessOutlineBadge =
-  'border-[#86EFAC] bg-[#F0FDF4] text-[#166534] dark:border-[#34D399]/35 dark:bg-[#047857]/35 dark:text-[#D1FAE5]'
+  'border-[var(--brand-green)]/40 bg-[color-mix(in_srgb,var(--brand-green)_8%,white)] text-[#1f7a4f] dark:border-[var(--brand-green)]/35 dark:bg-[color-mix(in_srgb,var(--brand-green)_18%,var(--brand-navy))] dark:text-[color-mix(in_srgb,var(--brand-green)_75%,white)]'
 
 export const academySuccessInternalMenuDelivered =
-  'border-[#34D399]/55 bg-[#DCFCE7]/92 text-[#166534] hover:bg-[#BBF7D0] dark:border-[#10B981]/45 dark:bg-[#064e3b]/48 dark:text-[#D1FAE5] dark:hover:bg-[#047857]/48'
+  'border-[var(--brand-green)]/55 bg-[color-mix(in_srgb,var(--brand-green)_14%,white)] text-[#1f7a4f] hover:bg-[color-mix(in_srgb,var(--brand-green)_22%,white)] dark:border-[var(--brand-green)]/45 dark:bg-[color-mix(in_srgb,var(--brand-green)_18%,var(--brand-navy))] dark:text-[color-mix(in_srgb,var(--brand-green)_80%,white)] dark:hover:bg-[color-mix(in_srgb,var(--brand-green)_26%,var(--brand-navy))]'
 
 export const academySuccessInternalTriggerDelivered = academySuccessRowAccent
 
 export const academySuccessFocusRing =
-  'focus-visible:ring-2 focus-visible:ring-[#34D399]/50 focus-visible:ring-offset-2 focus-visible:ring-offset-background'
+  'focus-visible:ring-2 focus-visible:ring-[var(--brand-green)]/50 focus-visible:ring-offset-2 focus-visible:ring-offset-background'
 
 export const academySuccessInteractiveChip =
-  'inline-flex w-auto max-w-full min-w-0 shrink-0 cursor-pointer items-center justify-center gap-1.5 border-2 border-[#86EFAC] bg-card px-2.5 text-[11px] font-semibold text-[#166534] shadow-sm transition-[background-color,box-shadow,transform] hover:bg-[#ECFDF5] hover:shadow-md active:translate-y-px dark:border-[#34D399]/42 dark:bg-card dark:text-[#A7F3D0] dark:hover:bg-[#064e3b]/45'
+  'inline-flex w-auto max-w-full min-w-0 shrink-0 cursor-pointer items-center justify-center gap-1.5 border-2 border-[var(--brand-green)]/40 bg-card px-2.5 text-[11px] font-semibold text-[#1f7a4f] shadow-sm transition-[background-color,box-shadow,transform] hover:bg-[color-mix(in_srgb,var(--brand-green)_10%,white)] hover:shadow-md active:translate-y-px dark:border-[var(--brand-green)]/42 dark:bg-card dark:text-[color-mix(in_srgb,var(--brand-green)_75%,white)] dark:hover:bg-[color-mix(in_srgb,var(--brand-green)_16%,var(--brand-navy))]'
 
 /** Badge menu latéral (pastille) */
 export const academyNavBadge =
   'inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-md bg-[#F3F4F6] px-1 text-[10px] font-semibold tabular-nums text-[#6B7280] dark:bg-muted dark:text-muted-foreground'
 
 export const academyPill =
-  'inline-flex w-fit rounded-md border-0 bg-[#ECFDF5] px-3 py-1 text-xs font-normal text-[#166534] dark:bg-[#064e3b]/35 dark:text-[#D1FAE5]'
+  'inline-flex w-fit rounded-md border-0 bg-[color-mix(in_srgb,var(--brand-green)_12%,white)] px-3 py-1 text-xs font-normal text-[#1f7a4f] dark:bg-[color-mix(in_srgb,var(--brand-green)_18%,var(--brand-navy))] dark:text-[color-mix(in_srgb,var(--brand-green)_75%,white)]'
 
-export const academyTrendUp = 'text-[#059669]'
-export const academyTrendDown = 'text-[#E53935]'
+export const academyTrendUp = 'text-[var(--brand-green)]'
+export const academyTrendDown = 'text-[var(--brand-red)]'
 
 export const ACADEMY = {
   canvas: '#F5F6F8',
-  orange: '#059669',
-  turquoise: '#10B981',
-  blue: '#047857',
-  navy: '#14532D',
-  pale: '#F0FDF4',
-  gray: '#6B7280',
-  teal: '#34D399',
-  orangeVivid: '#6EE7B7',
-  yellow: '#CA8A04',
-  navyDark: '#022C22',
-  brandDark: '#047857',
-  salmon: '#FB923C',
-  positive: '#10B981',
-  negative: '#E53935',
-  bellDot: '#34D399',
-  text: '#1F2937',
-  textMuted: '#6B7280',
-  border: '#E5E7EB',
-  pillBg: '#ECFDF5',
-  pillText: '#166534',
-  gridLine: '#E5E7EB',
+  orange: '#FC5A31',
+  orangeLight: '#F07A5F',
+  turquoise: '#3EBF7A',
+  blue: '#1A1B2E',
+  navy: '#1A1B2E',
+  pale: '#F8FAFC',
+  gray: '#94A3B8',
+  teal: '#3EBF7A',
+  orangeVivid: '#FC5A31',
+  yellow: '#F07A5F',
+  navyDark: '#0D0D0D',
+  brandDark: '#0D0D0D',
+  salmon: '#F07A5F',
+  positive: '#3EBF7A',
+  negative: '#E84040',
+  bellDot: '#FC5A31',
+  text: '#0D0D0D',
+  textMuted: '#94A3B8',
+  border: '#E2E8F0',
+  pillBg: 'color-mix(in srgb, var(--brand-green) 12%, white)',
+  pillText: '#1f7a4f',
+  gridLine: '#E2E8F0',
 } as const

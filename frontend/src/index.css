@@ -62,6 +62,16 @@
   --color-card: var(--card);
   --color-foreground: var(--foreground);
   --color-background: var(--background);
+  --color-brand-orange: var(--brand-orange);
+  --color-brand-orange-light: var(--brand-orange-light);
+  --color-brand-black: var(--brand-black);
+  --color-brand-navy: var(--brand-navy);
+  --color-brand-white: var(--brand-white);
+  --color-brand-muted: var(--brand-muted);
+  --color-brand-green: var(--brand-green);
+  --color-brand-red: var(--brand-red);
+  --color-success: var(--success);
+  --color-success-foreground: var(--success-foreground);
   --radius-sm: calc(var(--radius) * 0.65);
   --radius-md: calc(var(--radius) * 0.85);
   --radius-lg: var(--radius);
@@ -74,6 +84,17 @@
 }
 
 :root {
+  /* AfterLead brand palette */
+  --brand-orange: #fc5a31;
+  --brand-black: #0d0d0d;
+  --brand-navy: #1a1b2e;
+  --brand-orange-light: #f07a5f;
+  --brand-white: #f8fafc;
+  --brand-muted: #94a3b8;
+  --brand-green: #3ebf7a;
+  --brand-red: #e84040;
+  --brand-canvas: #f5f6f8;
+
   /* AppTopbar — erpShellChromeHeaderRowClass (min-h-[52px] + py-2) */
   --topbar-height: 52px;
   /* AppSidebar — largeurs pilotées par applyUiPreferences (Settings → taille sidebar) */
@@ -81,38 +102,40 @@
   --sidebar-width-collapsed: var(--erp-sidebar-collapsed-width);
   /* Idea dump compose : en-tête titre (~56px) + barre d’outils (~48px) */
   --idea-dump-compose-chrome-height: 6.5rem;
-  --background: #fafafa;
-  --foreground: #1f2937;
+  --background: var(--brand-canvas);
+  --foreground: var(--brand-black);
   --card: #ffffff;
-  --card-foreground: #1f2937;
+  --card-foreground: var(--brand-black);
   --popover: #ffffff;
-  --popover-foreground: #1f2937;
-  --primary: #1f2937;
-  --primary-foreground: #ffffff;
-  --secondary: #f1f5f9;
-  --secondary-foreground: #1f2937;
-  --muted: #f3f4f6;
-  --muted-foreground: #64748b;
-  --accent: rgba(15, 23, 42, 0.06);
-  --accent-foreground: #1f2937;
-  --destructive: #e53935;
-  --border: #e5e7eb;
-  --input: #e5e7eb;
-  --ring: rgba(15, 23, 42, 0.28);
-  --chart-1: #1f2937;
-  --chart-2: #475569;
-  --chart-3: #64748b;
-  --chart-4: #ca8a04;
-  --chart-5: #0f172a;
+  --popover-foreground: var(--brand-black);
+  --primary: var(--brand-orange);
+  --primary-foreground: var(--brand-white);
+  --secondary: #eef2f6;
+  --secondary-foreground: var(--brand-black);
+  --muted: #eef2f6;
+  --muted-foreground: var(--brand-muted);
+  --accent: rgba(252, 90, 49, 0.08);
+  --accent-foreground: var(--brand-black);
+  --destructive: var(--brand-red);
+  --success: var(--brand-green);
+  --success-foreground: var(--brand-white);
+  --border: #e2e8f0;
+  --input: #e2e8f0;
+  --ring: rgba(252, 90, 49, 0.35);
+  --chart-1: var(--brand-orange);
+  --chart-2: var(--brand-green);
+  --chart-3: var(--brand-muted);
+  --chart-4: #f07a5f;
+  --chart-5: var(--brand-navy);
   --radius: 0.5rem;
   --sidebar: #ffffff;
-  --sidebar-foreground: #1f2937;
-  --sidebar-primary: #1f2937;
-  --sidebar-primary-foreground: #ffffff;
-  --sidebar-accent: #f1f5f9;
-  --sidebar-accent-foreground: #1f2937;
-  --sidebar-border: #e8eaed;
-  --sidebar-ring: rgba(15, 23, 42, 0.22);
+  --sidebar-foreground: var(--brand-black);
+  --sidebar-primary: var(--brand-orange);
+  --sidebar-primary-foreground: var(--brand-white);
+  --sidebar-accent: #eef2f6;
+  --sidebar-accent-foreground: var(--brand-black);
+  --sidebar-border: #e2e8f0;
+  --sidebar-ring: rgba(252, 90, 49, 0.28);
   /* ~10 % plus compact : typo (rem), espacements Tailwind, zone utile élargie. */
   --erp-font-scale: 0.9;
   --erp-sidebar-expanded-width: 240px;
@@ -120,44 +143,46 @@
   --erp-content-max-width: 1642px;
   /* Duotone Lucide */
   --erp-icon-fill-mix: 5%;
-  --erp-icon-stroke-from: #1f2937;
+  --erp-icon-stroke-from: var(--brand-black);
 }
 
 .dark {
-  /* Noir / zinc neutre — pas de fond slate bleuté */
-  --background: #0a0a0a;
-  --foreground: #fafafa;
-  --card: #141414;
-  --card-foreground: #fafafa;
-  --popover: #141414;
-  --popover-foreground: #fafafa;
-  --primary: #e5e5e5;
-  --primary-foreground: #0a0a0a;
-  --secondary: #262626;
-  --secondary-foreground: #fafafa;
-  --muted: #1a1a1a;
-  --muted-foreground: #a3a3a3;
-  --accent: rgba(255, 255, 255, 0.06);
-  --accent-foreground: #fafafa;
-  --destructive: oklch(0.704 0.191 22.216);
-  --border: rgba(255, 255, 255, 0.09);
-  --input: rgba(255, 255, 255, 0.11);
-  --ring: rgba(250, 250, 250, 0.22);
-  --chart-1: #f5f5f5;
-  --chart-2: #a3a3a3;
-  --chart-3: #737373;
-  --chart-4: #fbbf24;
-  --chart-5: #fafafa;
-  --sidebar: #0a0a0a;
-  --sidebar-foreground: #fafafa;
-  --sidebar-primary: #e5e5e5;
-  --sidebar-primary-foreground: #0a0a0a;
-  --sidebar-accent: #171717;
-  --sidebar-accent-foreground: #fafafa;
-  --sidebar-border: rgba(255, 255, 255, 0.08);
-  --sidebar-ring: rgba(250, 250, 250, 0.2);
+  --brand-canvas: var(--brand-black);
+  --background: var(--brand-black);
+  --foreground: var(--brand-white);
+  --card: var(--brand-navy);
+  --card-foreground: var(--brand-white);
+  --popover: var(--brand-navy);
+  --popover-foreground: var(--brand-white);
+  --primary: var(--brand-orange);
+  --primary-foreground: var(--brand-white);
+  --secondary: #252638;
+  --secondary-foreground: var(--brand-white);
+  --muted: #252638;
+  --muted-foreground: var(--brand-muted);
+  --accent: rgba(252, 90, 49, 0.14);
+  --accent-foreground: var(--brand-white);
+  --destructive: var(--brand-red);
+  --success: var(--brand-green);
+  --success-foreground: var(--brand-white);
+  --border: rgba(248, 250, 252, 0.1);
+  --input: rgba(248, 250, 252, 0.12);
+  --ring: rgba(252, 90, 49, 0.45);
+  --chart-1: var(--brand-orange);
+  --chart-2: var(--brand-green);
+  --chart-3: var(--brand-muted);
+  --chart-4: var(--brand-orange-light);
+  --chart-5: var(--brand-white);
+  --sidebar: var(--brand-black);
+  --sidebar-foreground: var(--brand-white);
+  --sidebar-primary: var(--brand-orange);
+  --sidebar-primary-foreground: var(--brand-white);
+  --sidebar-accent: var(--brand-navy);
+  --sidebar-accent-foreground: var(--brand-white);
+  --sidebar-border: rgba(248, 250, 252, 0.08);
+  --sidebar-ring: rgba(252, 90, 49, 0.35);
   --erp-icon-fill-mix: 4%;
-  --erp-icon-stroke-from: #a3a3a3;
+  --erp-icon-stroke-from: var(--brand-muted);
 }
 
 @layer base {

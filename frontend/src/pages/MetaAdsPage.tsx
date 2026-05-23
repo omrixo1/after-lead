@@ -137,9 +137,12 @@ export function MetaAdsPage() {
     setRefreshing(true)
     setError(null)
     try {
-      await triggerMetaManualSync(token, tenantId)
+      await triggerMetaManualSync(token, tenantId).catch(() => {
+        /* le cron rattrapera si l’appel échoue */
+      })
+      await new Promise((resolve) => setTimeout(resolve, 3000))
       await loadMetricsFromCache()
-      showSuccess('Métriques Meta synchronisées.')
+      showSuccess('Données Meta actualisées.')
     } catch (e) {
       const msg =
         e instanceof ApiError ? e.message : 'Synchronisation Meta impossible.'
@@ -233,19 +236,41 @@ export function MetaAdsPage() {
           <BarChart3 className="size-5 text-[#0081FB]" aria-hidden />
           <h1 className="text-lg font-semibold">Meta Ads</h1>
         </div>
-        <div className="flex flex-wrap gap-2" role="group" aria-label="Période">
-          {PRESETS.map((p) => (
-            <Button
-              key={p.id}
-              type="button"
-              size="sm"
-              variant={preset === p.id ? 'default' : 'outline'}
-              className="rounded-lg"
-              onClick={() => setPreset(p.id)}
-            >
-              {p.label}
-            </Button>
-          ))}
+        <div className="flex flex-wrap items-center gap-2">
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className="rounded-lg"
+            disabled={refreshing}
+            onClick={() => void handleManualRefresh()}
+          >
+            {refreshing ? (
+              <>
+                <Loader2 className="size-4 animate-spin" aria-hidden />
+                Actualisation…
+              </>
+            ) : (
+              <>
+                <RefreshCw className="mr-1 size-4" aria-hidden />
+                Actualiser les données
+              </>
+            )}
+          </Button>
+          <div className="flex flex-wrap gap-2" role="group" aria-label="Période">
+            {PRESETS.map((p) => (
+              <Button
+                key={p.id}
+                type="button"
+                size="sm"
+                variant={preset === p.id ? 'default' : 'outline'}
+                className="rounded-lg"
+                onClick={() => setPreset(p.id)}
+              >
+                {p.label}
+              </Button>
+            ))}
+          </div>
         </div>
       </div>
 
@@ -278,7 +303,14 @@ export function MetaAdsPage() {
             disabled={refreshing}
             onClick={() => void handleManualRefresh()}
           >
-            Synchroniser depuis Meta
+            {refreshing ? (
+              <>
+                <Loader2 className="mr-2 size-4 animate-spin" aria-hidden />
+                Actualisation…
+              </>
+            ) : (
+              'Actualiser les données'
+            )}
           </Button>
         </div>
       ) : null}
@@ -380,12 +412,12 @@ export function MetaAdsPage() {
           {refreshing ? (
             <>
               <Loader2 className="size-4 animate-spin" aria-hidden />
-              Synchronisation…
+              Actualisation…
             </>
           ) : (
             <>
               <RefreshCw className="mr-1 size-4" aria-hidden />
-              Synchroniser depuis Meta
+              Actualiser les données
             </>
           )}
         </Button>
