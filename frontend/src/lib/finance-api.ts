@@ -33,7 +33,7 @@ export type FinanceSummaryResponse = {
     damagedReturnsCostTnd: number
     staffTnd: number
     procurementTnd: number
-    metaAdsTnd: number | null
+    metaAdsTnd: number
     totalTnd: number
   }
   topProducts: Array<{ name: string; revenueTnd: number }>

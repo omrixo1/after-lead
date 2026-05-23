@@ -25,6 +25,11 @@ import { getAnalyticsSummary, type AnalyticsSummaryResponse } from '@/lib/analyt
 import { formatSalaryTnd } from '@/lib/hr-earnings-display'
 import { listInventoryChannelIntegrations } from '@/lib/inventory-api'
 import {
+  getMetaMetricsSummary,
+  getMetaStatus,
+  isMetaFullyConnected,
+} from '@/lib/meta-api'
+import {
   academyCard,
   academySuccessIconTile,
   academySuccessText,
@@ -477,7 +482,8 @@ type AnalyticsDashboardProps = {
 }
 
 export function AnalyticsDashboard({ title = 'Analytics' }: AnalyticsDashboardProps) {
-  const { token } = useAuth()
+  const { token, user } = useAuth()
+  const tenantId = user?.tenantId ?? undefined
   const { isReady: fulfillmentNavReady, hasConnectedStore } = useFulfillmentNavigation()
   const [periodFrom, setPeriodFrom] = useState(startOfMonthYmd)
   const [periodTo, setPeriodTo] = useState(endOfMonthYmd)
@@ -507,16 +513,40 @@ export function AnalyticsDashboard({ title = 'Analytics' }: AnalyticsDashboardPr
     enabled: queriesEnabled,
   })
 
+  const metaStatusQ = useQuery({
+    queryKey: ['meta', 'status', tenantId],
+    queryFn: () => getMetaStatus(token!, tenantId),
+    enabled: Boolean(token),
+  })
+
+  const metaLiveConnected = isMetaFullyConnected(metaStatusQ.data)
+
+  const metaMetricsQ = useQuery({
+    queryKey: ['meta', 'metrics', 'summary', tenantId, periodFrom, periodTo],
+    queryFn: () => getMetaMetricsSummary(token!, periodFrom, periodTo, tenantId),
+    enabled: queriesEnabled && metaLiveConnected,
+  })
+
+  const effectiveAdSpend = metaLiveConnected ? (metaMetricsQ.data?.totalSpend ?? 0) : adSpend
+
   const summaryQ = useQuery({
-    queryKey: ['analytics', 'summary', channelIntegrationId, fromIso, toIso, adSpend],
+    queryKey: [
+      'analytics',
+      'summary',
+      channelIntegrationId,
+      fromIso,
+      toIso,
+      effectiveAdSpend,
+      metaLiveConnected,
+    ],
     queryFn: () =>
       getAnalyticsSummary(token!, {
         channelIntegrationId: channelIntegrationId || undefined,
         from: fromIso,
         to: toIso,
-        adSpend,
+        adSpend: effectiveAdSpend,
       }),
-    enabled: queriesEnabled,
+    enabled: queriesEnabled && (!metaLiveConnected || !metaMetricsQ.isLoading),
   })
 
   const summary = summaryQ.data
@@ -581,7 +611,7 @@ export function AnalyticsDashboard({ title = 'Analytics' }: AnalyticsDashboardPr
 
   const totalCostPerOrder =
     summary && summary.deliveredOrders
-      ? (summary.cogs + summary.adSpend) / summary.deliveredOrders
+      ? (summary.cogs + effectiveAdSpend) / summary.deliveredOrders
       : 0
 
   return (
@@ -723,7 +753,17 @@ export function AnalyticsDashboard({ title = 'Analytics' }: AnalyticsDashboardPr
 
           <label className="text-xs font-medium text-[#6B7280] dark:text-muted-foreground">
             Budget pub
-            {editingAdSpend ? (
+            {metaLiveConnected ? (
+              <span className="mt-1 flex h-10 items-center gap-2 rounded-lg border border-[#DDD6FE] bg-[#EDE9FE] px-4 text-sm font-semibold tabular-nums text-[#6D28D9]">
+                {metaMetricsQ.isLoading ? (
+                  <Loader2 className="size-4 animate-spin opacity-70" />
+                ) : (
+                  effectiveAdSpend.toLocaleString('fr-FR')
+                )}{' '}
+                TND
+                <span className="text-xs font-normal opacity-80">(Meta live)</span>
+              </span>
+            ) : editingAdSpend ? (
               <input
                 type="number"
                 min={0}
@@ -928,26 +968,42 @@ export function AnalyticsDashboard({ title = 'Analytics' }: AnalyticsDashboardPr
               <div className="flex items-center justify-between">
                 <div>
                   <SectionTitle>Publicité Meta</SectionTitle>
-                  <SectionDesc>Saisie manuelle du budget</SectionDesc>
+                  <SectionDesc>
+                    {metaLiveConnected
+                      ? 'Dépenses synchronisées depuis Meta Ads'
+                      : 'Saisie manuelle du budget'}
+                  </SectionDesc>
                 </div>
-                <Button
-                  type="button"
-                  size="icon"
-                  variant="ghost"
-                  className="size-8"
-                  onClick={() => {
-                    setAdSpendInput(String(adSpend))
-                    setEditingAdSpend(true)
-                  }}
-                >
-                  <Pencil className="size-4" />
-                </Button>
+                {!metaLiveConnected ? (
+                  <Button
+                    type="button"
+                    size="icon"
+                    variant="ghost"
+                    className="size-8"
+                    onClick={() => {
+                      setAdSpendInput(String(adSpend))
+                      setEditingAdSpend(true)
+                    }}
+                  >
+                    <Pencil className="size-4" />
+                  </Button>
+                ) : null}
               </div>
               <p className="mt-4 text-3xl font-bold tabular-nums text-[#1F2937] dark:text-foreground">
-                {adSpend.toLocaleString('fr-FR')}{' '}
-                <span className="text-lg font-medium text-[#6B7280]">TND</span>
+                {metaLiveConnected && metaMetricsQ.isLoading ? (
+                  <Loader2 className="inline size-8 animate-spin text-[#6D28D9]" />
+                ) : (
+                  <>
+                    {effectiveAdSpend.toLocaleString('fr-FR')}{' '}
+                    <span className="text-lg font-medium text-[#6B7280]">TND</span>
+                  </>
+                )}
               </p>
-              <p className="text-xs text-[#6B7280]">Budget ce mois (saisie manuelle)</p>
+              <p className="text-xs text-[#6B7280]">
+                {metaLiveConnected
+                  ? `Période ${periodFrom} → ${periodTo} (Meta live)`
+                  : 'Budget ce mois (saisie manuelle)'}
+              </p>
               <div className={cn('mt-6 grid grid-cols-2 gap-4 rounded-xl p-4', PASTEL.indigo)}>
                 <div>
                   <p className="text-xs opacity-80">ROAS</p>
@@ -958,15 +1014,28 @@ export function AnalyticsDashboard({ title = 'Analytics' }: AnalyticsDashboardPr
                   <p className="text-xl font-bold tabular-nums">{formatSalaryTnd(summary.cac)}</p>
                 </div>
               </div>
-              <p className="mt-6 text-center text-xs text-[#6B7280]">— Meta API non connectée —</p>
-              <Button
-                type="button"
-                variant="outline"
-                className="mt-3 w-full border-[#C7D2FE] bg-[#EEF2FF]/50 hover:bg-[#EEF2FF]"
-                disabled
-              >
-                Connecter Meta Ads pour données live →
-              </Button>
+              {metaLiveConnected ? (
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="mt-6 w-full border-[#C7D2FE] bg-[#EEF2FF]/50 hover:bg-[#EEF2FF]"
+                  asChild
+                >
+                  <Link to="/meta-ads">Voir le détail Meta Ads →</Link>
+                </Button>
+              ) : (
+                <>
+                  <p className="mt-6 text-center text-xs text-[#6B7280]">— Meta API non connectée —</p>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    className="mt-3 w-full border-[#C7D2FE] bg-[#EEF2FF]/50 hover:bg-[#EEF2FF]"
+                    asChild
+                  >
+                    <Link to="/integrations/meta">Connecter Meta Ads pour données live →</Link>
+                  </Button>
+                </>
+              )}
             </AnalyticsCard>
           </section>
         </>

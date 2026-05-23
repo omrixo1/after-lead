@@ -473,8 +473,9 @@ function CostsSection({ summary, loading }: { summary: FinanceSummaryResponse | 
           <p className="font-semibold">Achats / dépenses</p>
           <p className="text-muted-foreground">{formatMoney(c.procurementTnd)} TND</p>
         </div>
-        <div className="rounded-lg border border-dashed border-border bg-muted/20 px-3 py-2 text-muted-foreground">
-          Publicité (Meta — bientôt) : connectez Meta pour voir les dépenses pub.
+        <div>
+          <p className="font-semibold">Publicité Meta</p>
+          <p className="text-muted-foreground tabular-nums">{formatMoney(c.metaAdsTnd)} TND</p>
         </div>
         <div className="flex justify-between border-t border-border pt-3 font-semibold">
           <span>Total coûts</span>

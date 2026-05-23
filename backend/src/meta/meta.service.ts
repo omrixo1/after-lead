@@ -191,7 +191,7 @@ export class MetaService {
       )
       const encryptedToken = this.metaToken.encryptForStorage(longLived.accessToken)
 
-      await this.prisma.metaIntegration.upsert({
+      const integration = await this.prisma.metaIntegration.upsert({
         where: { tenantId },
         create: {
           tenantId,
@@ -211,6 +211,10 @@ export class MetaService {
           errorMessage: null,
         },
       })
+
+      if (integration.adAccountId?.trim()) {
+        this.triggerInitialSync(tenantId)
+      }
 
       return this.frontendRedirect({ meta: 'connected' })
     } catch (err) {
@@ -418,7 +422,17 @@ export class MetaService {
         errorMessage: null,
       },
     })
+    this.triggerInitialSync(tenantId)
     return this.toPublicDto(updated)
+  }
+
+  /** Sync immédiate après OAuth / sélection compte (ne pas attendre le cron horaire). */
+  private triggerInitialSync(tenantId: string): void {
+    void this.metaSync.syncTenant(tenantId, { days: 35 }).catch((err) => {
+      this.logger.warn(
+        `[META] Initial sync failed: ${err instanceof Error ? err.message : String(err)}`,
+      )
+    })
   }
 
   async disconnect(tenantId: string): Promise<MetaIntegrationPublicDto> {

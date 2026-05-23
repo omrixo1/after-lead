@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common'
-import type { OrderStatus, Prisma } from '@prisma/client'
+import { MetaMetricLevel, type OrderStatus, type Prisma } from '@prisma/client'
 
 import { PrismaService } from '../prisma/prisma.service'
 
@@ -176,8 +176,25 @@ export class FinanceService {
       damagedReturnsCostTnd = Math.round(damagedReturnsCostTnd * 1000) / 1000
     }
 
+    const metaSpend = await this.prisma.metaDailyMetric.aggregate({
+      where: {
+        tenantId,
+        level: MetaMetricLevel.ACCOUNT,
+        date: { gte: from, lte: to },
+      },
+      _sum: { spend: true },
+    })
+    const metaAdsTnd = num(metaSpend._sum.spend ?? 0)
+
     const totalCostsTnd = Math.round(
-      (fcCostTnd + logisticsApprox + cogsTnd + staffTnd + purchasesTnd + damagedReturnsCostTnd) * 1000,
+      (fcCostTnd +
+        logisticsApprox +
+        cogsTnd +
+        staffTnd +
+        purchasesTnd +
+        damagedReturnsCostTnd +
+        metaAdsTnd) *
+        1000,
     ) / 1000
     const netMarginTnd = Math.round((netRevenueTnd - totalCostsTnd) * 1000) / 1000
     const marginPct =
@@ -224,7 +241,7 @@ export class FinanceService {
         damagedReturnsCostTnd,
         staffTnd,
         procurementTnd: purchasesTnd,
-        metaAdsTnd: null as number | null,
+        metaAdsTnd,
         totalTnd: totalCostsTnd,
       },
       topProducts: [] as Array<{ name: string; revenueTnd: number }>,
