@@ -79,6 +79,8 @@ export type CodPeriodRangePickerProps = {
   onApply: (from: string, to: string) => void
   /** Préfixe du libellé d’accessibilité du bouton (défaut : plage liée à la création). */
   ariaSummaryPrefix?: string
+  /** Taille du déclencheur (défaut : default). */
+  size?: 'default' | 'sm'
 }
 
 export function CodPeriodRangePicker({
@@ -86,6 +88,7 @@ export function CodPeriodRangePicker({
   periodTo,
   onApply,
   ariaSummaryPrefix = 'Plage de dates de création',
+  size = 'default',
 }: CodPeriodRangePickerProps) {
   const [open, setOpen] = useState(false)
   const [draftFrom, setDraftFrom] = useState(periodFrom)
@@ -153,16 +156,22 @@ export function CodPeriodRangePicker({
           type="button"
           aria-label={`${ariaSummaryPrefix} : ${summarizeRange(periodFrom, periodTo)}`}
           className={cn(
-            'group inline-flex h-8 min-w-0 max-w-[min(100%,252px)] basis-[min(100%,180px)] flex-1 shrink-0 items-center gap-1.5 rounded-lg border border-[#E5E7EB] bg-gradient-to-b from-white to-slate-50/90 px-2 text-left leading-none shadow-sm ring-1 ring-black/[0.04] transition-all duration-200',
-            'hover:border-[#1F2937]/28 hover:shadow-md hover:ring-[#1F2937]/10',
-            'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1F2937]/25',
-            'dark:border-border dark:from-card dark:to-muted/30 dark:ring-white/10',
+            'group inline-flex min-w-0 shrink-0 items-center gap-1.5 rounded-md border border-input bg-background text-left leading-none shadow-sm transition-colors',
+            'hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40',
+            size === 'sm'
+              ? 'h-7 max-w-[11rem] px-2 text-xs'
+              : 'h-8 max-w-[min(100%,252px)] basis-[min(100%,180px)] flex-1 rounded-lg border-[#E5E7EB] bg-gradient-to-b from-white to-slate-50/90 px-2 ring-1 ring-black/[0.04] hover:border-[#1F2937]/28 hover:shadow-md hover:ring-[#1F2937]/10 dark:from-card dark:to-muted/30 dark:ring-white/10',
           )}
         >
-          <span className="flex size-5 shrink-0 items-center justify-center rounded-md bg-[#1F2937]/10 text-[#1F2937] transition-colors group-hover:bg-[#1F2937]/14 dark:bg-primary/15 dark:text-primary">
-            <CalendarRange className="size-3.5" aria-hidden />
+          <span
+            className={cn(
+              'flex shrink-0 items-center justify-center rounded-md text-muted-foreground',
+              size === 'sm' ? 'size-4' : 'size-5 bg-[#1F2937]/10 text-[#1F2937] group-hover:bg-[#1F2937]/14 dark:bg-primary/15 dark:text-primary',
+            )}
+          >
+            <CalendarRange className={size === 'sm' ? 'size-3' : 'size-3.5'} aria-hidden />
           </span>
-          <span className="min-w-0 flex-1 truncate text-xs font-semibold tabular-nums text-foreground">
+          <span className="min-w-0 flex-1 truncate font-medium tabular-nums text-foreground">
             {summarizeRange(periodFrom, periodTo)}
           </span>
           <ChevronDown

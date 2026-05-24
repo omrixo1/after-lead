@@ -1,18 +1,18 @@
 import type { AnalyticsSummaryMetrics } from '@/lib/analytics-api'
-import { formatMoney, type DisplayCurrency } from '@/lib/format-money'
 import { academySuccessText, academyTrendDown } from '@/lib/academy-ui'
 import { cn } from '@/lib/utils'
 
+import { DualMoney } from '@/components/analytics/dual-money'
 import { AnalyticsCard, SectionDesc, SectionTitle, formatRoas } from '@/components/analytics/analytics-dashboard-ui'
 
 export default function AnalyticsBeRoasPanel({
   summary,
-  reportingCurrency,
+  fxRate,
   animateReady,
   beRoasDisplay,
 }: {
   summary: AnalyticsSummaryMetrics
-  reportingCurrency: DisplayCurrency
+  fxRate: number | null
   animateReady: boolean
   beRoasDisplay: number | null
 }) {
@@ -73,9 +73,11 @@ export default function AnalyticsBeRoasPanel({
       <div className="mt-6 grid grid-cols-2 gap-4 text-sm">
         <div>
           <p className="text-[#6B7280]">COGS / commande</p>
-          <p className="font-semibold tabular-nums">{formatMoney(summary.cogsPerOrder, reportingCurrency)}</p>
+          <p className="font-semibold tabular-nums">
+            <DualMoney value={summary.cogsPerOrder} fxRate={fxRate} />
+          </p>
         </div>
-        <TotalCostBlock summary={summary} reportingCurrency={reportingCurrency} />
+        <TotalCostBlock summary={summary} fxRate={fxRate} />
       </div>
     </AnalyticsCard>
   )
@@ -112,16 +114,16 @@ function RoasActualBlock({
 
 function TotalCostBlock({
   summary,
-  reportingCurrency,
+  fxRate,
 }: {
   summary: AnalyticsSummaryMetrics
-  reportingCurrency: DisplayCurrency
+  fxRate: number | null
 }) {
   return (
     <div>
       <p className="text-[#6B7280]">Coût total / cmd</p>
       <p className="font-semibold tabular-nums">
-        {formatMoney(summary.totalCostPerOrder, reportingCurrency)}
+        <DualMoney value={summary.totalCostPerOrder} fxRate={fxRate} />
       </p>
     </div>
   )

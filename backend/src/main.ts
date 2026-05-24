@@ -2,6 +2,7 @@ import { ValidationPipe } from '@nestjs/common'
 import { NestFactory } from '@nestjs/core'
 
 import { AppModule } from './app.module'
+import { ThrottlerExceptionFilter } from './common/filters/throttler-exception.filter'
 import { resolveCorsOrigins } from './cors-origins'
 
 async function bootstrap() {
@@ -34,6 +35,7 @@ async function bootstrap() {
       transform: true,
     }),
   )
+  app.useGlobalFilters(new ThrottlerExceptionFilter())
   const port = Number(process.env.PORT) || 5002
   try {
     await app.listen(port)

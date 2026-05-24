@@ -1,13 +1,13 @@
 import { Package, Truck, Warehouse } from 'lucide-react'
-import type { ComponentType } from 'react'
+import type { ComponentType, ReactNode } from 'react'
 
 import type {
   AnalyticsFulfillmentBreakdownRow,
   AnalyticsFulfillmentConfigWarning,
 } from '@/lib/analytics-api'
-import { formatMoney, type DisplayCurrency } from '@/lib/format-money'
 import { cn } from '@/lib/utils'
 
+import { DualMoney } from '@/components/analytics/dual-money'
 import { KPI_ROW_THEMES, KPI_CARD_HOVER_SHELL } from '@/components/analytics/analytics-dashboard-shared'
 
 const FULFILLMENT_TYPE_LABEL: Record<AnalyticsFulfillmentBreakdownRow['type'], string> = {
@@ -43,7 +43,7 @@ function MetricRow({
   strong,
 }: {
   label: string
-  value: string
+  value: ReactNode
   muted?: boolean
   strong?: boolean
 }) {
@@ -64,16 +64,15 @@ function MetricRow({
 
 function FulfillmentTypeColumn({
   row,
-  currency,
+  fxRate,
   themeIndex,
 }: {
   row: AnalyticsFulfillmentBreakdownRow
-  currency: DisplayCurrency
+  fxRate: number | null
   themeIndex: number
 }) {
   const theme = KPI_ROW_THEMES[themeIndex % KPI_ROW_THEMES.length]!
   const Icon = TYPE_ICON[row.type]
-  const money = (v: number) => formatMoney(v, currency)
 
   return (
     <div className={KPI_CARD_HOVER_SHELL}>
@@ -82,20 +81,37 @@ function FulfillmentTypeColumn({
         <ColumnHeader row={row} theme={theme} Icon={Icon} />
       </div>
       <dl className="mt-4 space-y-2.5">
-        <MetricRow label="Revenu livré" value={money(row.deliveredRevenue)} />
-        <MetricRow label="COGS produit" value={money(row.productCogs)} muted />
-        <MetricRow label="Coût fulfillment" value={money(row.fulfillmentCost)} muted />
-        <MetricRow label="Coût total" value={money(row.totalCost)} strong />
+        <MetricRow label="Revenu livré" value={<DualMoney value={row.deliveredRevenue} fxRate={fxRate} />} />
+        <MetricRow
+          label="Taux livraison"
+          value={`${formatPct(row.deliveryRate)} (livrés / confirmés)`}
+          muted
+        />
+        <MetricRow label="COGS produit" value={<DualMoney value={row.productCogs} fxRate={fxRate} />} muted />
+        <MetricRow label="Coût fulfillment" value={<DualMoney value={row.fulfillmentCost} fxRate={fxRate} />} muted />
+        {row.confirmationCost > 0 ? (
+          <MetricRow label="Coût confirmation" value={<DualMoney value={row.confirmationCost} fxRate={fxRate} />} muted />
+        ) : null}
+        <MetricRow label="Coût total" value={<DualMoney value={row.totalCost} fxRate={fxRate} />} strong />
         <MetricRow
           label="Marge brute"
-          value={`${money(row.grossMargin)} (${formatPct(row.grossMarginPct)})`}
+          value={
+            <>
+              <DualMoney value={row.grossMargin} fxRate={fxRate} /> ({formatPct(row.grossMarginPct)})
+            </>
+          }
           strong
         />
         <MetricRow label="BE ROAS" value={formatRoas(row.beRoas)} />
         {row.returnCount > 0 ? (
           <>
+            <MetricRow
+              label="Taux RTO"
+              value={`${formatPct(row.returnRate)} (retours / livrés)`}
+              muted
+            />
             <MetricRow label="Retours" value={String(row.returnCount)} muted />
-            <MetricRow label="Coût retours" value={money(row.returnCost)} muted />
+            <MetricRow label="Coût retours" value={<DualMoney value={row.returnCost} fxRate={fxRate} />} muted />
           </>
         ) : null}
       </dl>
@@ -119,7 +135,10 @@ function ColumnHeader({
         <p className={cn('text-[10px] font-semibold uppercase tracking-[0.1em]', theme.label)}>
           {TYPE_LABEL[row.type]}
         </p>
-        <p className="mt-1 text-xs text-muted-foreground">{row.orderCount} livrées</p>
+        <p className="mt-1 text-xs text-muted-foreground">{row.deliveryOwnerLabel}</p>
+        <p className="mt-0.5 text-xs text-muted-foreground">
+          {row.orderCount} livrées · {row.confirmedOrders} confirmées
+        </p>
       </div>
       <span
         className={cn(
@@ -135,12 +154,12 @@ function ColumnHeader({
 
 export default function FulfillmentBreakdownSection({
   rows,
-  currency,
+  fxRate,
   ordersWithoutFulfillmentType = 0,
   fulfillmentConfigWarnings = [],
 }: {
   rows: AnalyticsFulfillmentBreakdownRow[]
-  currency: DisplayCurrency
+  fxRate: number | null
   ordersWithoutFulfillmentType?: number
   fulfillmentConfigWarnings?: AnalyticsFulfillmentConfigWarning[]
 }) {
@@ -172,7 +191,7 @@ export default function FulfillmentBreakdownSection({
           </div>
           <div className={cn('grid gap-3', gridClass)}>
             {rows.map((row, i) => (
-              <FulfillmentTypeColumn key={row.type} row={row} currency={currency} themeIndex={i} />
+              <FulfillmentTypeColumn key={row.type} row={row} fxRate={fxRate} themeIndex={i} />
             ))}
           </div>
         </>

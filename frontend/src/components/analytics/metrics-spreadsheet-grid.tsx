@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ComponentType } from 'react'
+import { memo, useEffect, useMemo, useRef, useState, type ComponentType } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import {
   Banknote,
@@ -15,14 +15,14 @@ import {
   TrendingDown,
   TrendingUp,
   Truck,
-  UserPlus,
   Users,
   Wallet,
   XCircle,
 } from 'lucide-react'
 
-import { getAnalyticsSummary, type AnalyticsSummaryMetrics } from '@/lib/analytics-api'
-import { formatMoney, type DisplayCurrency } from '@/lib/format-money'
+import { getAnalyticsTrends, type AnalyticsAppliedFilters, type AnalyticsReadiness, type AnalyticsSummaryMetrics, type AnalyticsFulfillmentBreakdownRow } from '@/lib/analytics-api'
+import { ApiError } from '@/lib/api'
+import { AnimatedDualMoney, DualMoney } from '@/components/analytics/dual-money'
 import { cn } from '@/lib/utils'
 
 import { KPI_ROW_THEMES, KPI_CARD_HOVER_SHELL, type KpiRowTheme } from '@/components/analytics/analytics-dashboard-shared'
@@ -40,25 +40,32 @@ function formatRoas(v: number): string {
   return `×${v.toFixed(2)}`
 }
 
-function formatMoneySpreadsheet(value: number, currency: DisplayCurrency): string {
-  return formatMoney(value, currency)
+const FULFILLMENT_RTO_SHORT: Record<AnalyticsFulfillmentBreakdownRow['type'], string> = {
+  LIVRAISON_INTERNE: 'interne',
+  LIVRAISON_EXTERNE: 'externe',
+  FULFILLMENT_CENTER: 'FC',
+}
+
+function returnRateBreakdownInsight(summary: AnalyticsSummaryMetrics): string | null {
+  const rows = summary.fulfillmentBreakdown ?? []
+  if (rows.length < 2) return null
+  const parts = rows
+    .filter((row) => row.orderCount > 0 || row.returnCount > 0)
+    .map((row) => `${FULFILLMENT_RTO_SHORT[row.type]} ${formatPct(row.returnRate)}`)
+  return parts.length >= 2 ? `RTO ${parts.join(' · ')}` : null
+}
+
+function confirmationRateInsight(summary: AnalyticsSummaryMetrics): string | null {
+  if (!summary.confirmationWorkflowActive) return null
+  if (summary.codLeads <= 0) return 'File confirmation active — aucun lead COD sur la période'
+  if (summary.nonCodLeads > 0) {
+    return `${summary.codLeads.toLocaleString('fr-FR')} leads COD · ${summary.nonCodLeads.toLocaleString('fr-FR')} commandes directes`
+  }
+  return 'Taux basé sur les confirmations agents COD'
 }
 
 function formatCountSpreadsheet(value: number): string {
   return Math.round(value).toLocaleString('fr-FR')
-}
-
-function formatYmd(d: Date): string {
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
-}
-
-function toIsoRange(fromYmd: string, toYmd: string) {
-  const from = new Date(fromYmd + 'T00:00:00')
-  const to = new Date(toYmd + 'T23:59:59.999')
-  return {
-    fromIso: Number.isNaN(from.getTime()) ? undefined : from.toISOString(),
-    toIso: Number.isNaN(to.getTime()) ? undefined : to.toISOString(),
-  }
 }
 
 function useCountUp(value: number, durationMs = 800, enabled = true) {
@@ -96,7 +103,7 @@ type MetricKey =
   | 'totalLeads'
   | 'leadsValue'
   | 'costPerLead'
-  | 'cac'
+  | 'costPerDelivery'
   | 'confirmedLeads'
   | 'confirmationRate'
   | 'cancelledOrders'
@@ -125,13 +132,16 @@ type SpreadsheetMetric = {
   subtitle: string
   value: number
   format: (n: number) => string
+  isMoney?: boolean
+  unavailable?: boolean
+  displayOverride?: string
 }
 
 const METRIC_ICONS: Record<MetricKey, ComponentType<{ className?: string }>> = {
   totalLeads: Users,
   leadsValue: CircleDollarSign,
   costPerLead: Coins,
-  cac: UserPlus,
+  costPerDelivery: Truck,
   confirmedLeads: CheckCircle2,
   confirmationRate: Percent,
   cancelledOrders: XCircle,
@@ -152,23 +162,57 @@ const METRIC_ICONS: Record<MetricKey, ComponentType<{ className?: string }>> = {
 }
 
 function metricHigherIsBetter(metricKey: MetricKey): boolean {
-  return !['cancellationRate', 'returnRate', 'cac', 'costPerLead', 'cogs'].includes(metricKey)
+  return !['cancellationRate', 'returnRate', 'costPerLead', 'costPerDelivery', 'cogs'].includes(metricKey)
+}
+
+const TREND_NA_THRESHOLD_PCT = 300
+const TREND_NA_TOOLTIP = 'Données insuffisantes pour la tendance'
+
+type TrendDelta = {
+  rawPct: number
+  isPositive: boolean
+  hasData: boolean
+  insufficientData: boolean
+  displayText: string
+}
+
+function formatTrendDisplayText(rawPct: number): { displayText: string; insufficientData: boolean } {
+  if (Math.abs(rawPct) > TREND_NA_THRESHOLD_PCT) {
+    return { displayText: 'N/A', insufficientData: true }
+  }
+  return {
+    displayText: `${rawPct >= 0 ? '+' : ''}${rawPct.toFixed(1)}%`,
+    insufficientData: false,
+  }
 }
 
 function computeTrendDelta(
   trend: number[],
   higherIsBetter: boolean,
-): { rawPct: number; isPositive: boolean; hasData: boolean } {
-  if (trend.length < 2) return { rawPct: 0, isPositive: true, hasData: false }
+): TrendDelta {
+  if (trend.length < 2) {
+    return { rawPct: 0, isPositive: true, hasData: false, insufficientData: false, displayText: '' }
+  }
   const mid = Math.floor(trend.length / 2)
   const first =
     trend.slice(0, mid).reduce((a, b) => a + b, 0) / Math.max(1, mid)
   const last =
     trend.slice(mid).reduce((a, b) => a + b, 0) / Math.max(1, trend.length - mid)
-  if (first === 0 && last === 0) return { rawPct: 0, isPositive: true, hasData: false }
+  if (first === 0 && last === 0) {
+    return { rawPct: 0, isPositive: true, hasData: false, insufficientData: false, displayText: '' }
+  }
   const rawPct = first > 0 ? ((last - first) / first) * 100 : last > 0 ? 100 : 0
   const isPositive = higherIsBetter ? rawPct >= 0 : rawPct <= 0
-  return { rawPct, isPositive, hasData: true }
+  const { displayText, insufficientData } = formatTrendDisplayText(rawPct)
+  return { rawPct, isPositive, hasData: true, insufficientData, displayText }
+}
+
+function deliveryRateCodSampleNotice(summary: AnalyticsSummaryMetrics): string | null {
+  const codFunnel = summary.confirmationWorkflowActive && summary.codLeads > 0
+  if (!codFunnel) return null
+  if (summary.codLeads >= 20) return null
+  if (summary.nonCodDeliveredOrders <= summary.codDeliveredOrders) return null
+  return `Taux basé sur ${summary.codLeads} leads COD uniquement · ${summary.nonCodDeliveredOrders.toLocaleString('fr-FR')} livraisons directes non incluses`
 }
 
 function metricInsight(
@@ -176,19 +220,46 @@ function metricInsight(
   value: number,
   summary: AnalyticsSummaryMetrics,
   notice: MetricNotice,
+  appliedFilters?: AnalyticsAppliedFilters,
 ): string | null {
+  if (
+    metricKey === 'cogs' &&
+    (!summary.cogsReliable ||
+      ((summary.totalCogs ?? summary.cogs ?? 0) === 0 && summary.deliveredOrders > 0))
+  ) {
+    return null
+  }
+  if (metricKey === 'returnRate') {
+    const breakdown = returnRateBreakdownInsight(summary)
+    if (breakdown) return breakdown
+  }
+  if (metricKey === 'confirmationRate') {
+    const codNotice = confirmationRateInsight(summary)
+    if (codNotice) return codNotice
+  }
   if (notice.label === '—' || notice.label.startsWith('Stable')) return null
   switch (metricKey) {
-    case 'roas':
-      return summary.cogsReliable && summary.beRoas != null && summary.beRoas > 0
-        ? `${formatRoas(value)} · objectif ${formatRoas(summary.beRoas)}`
-        : null
+    case 'roas': {
+      const campaignLabel = appliedFilters?.campaignNames?.filter(Boolean).join(', ')
+      const roasStr = formatRoas(value)
+      if (campaignLabel && summary.cogsReliable && summary.beRoas != null && summary.beRoas > 0) {
+        return `${campaignLabel} · ${roasStr} · objectif ${formatRoas(summary.beRoas)}`
+      }
+      if (summary.cogsReliable && summary.beRoas != null && summary.beRoas > 0) {
+        return `${roasStr} · objectif ${formatRoas(summary.beRoas)}`
+      }
+      return campaignLabel ? `${campaignLabel} · ${roasStr}` : null
+    }
     case 'grossMarginPct':
       return summary.cogsReliable ? `${formatPct(value)} marge · ${notice.label}` : null
     case 'fcrPct':
       return `${formatPct(value)} collecté · ${notice.label}`
     case 'confirmationRate':
+      if (summary.confirmationRate == null) return null
+      return `${formatPct(summary.confirmationRate)} · ${notice.label}`
     case 'deliveryRate':
+      return `${formatPct(value)} · ${notice.label}`
+    case 'returnRate':
       return `${formatPct(value)} · ${notice.label}`
     default:
       return notice.tone === 'excellent' || notice.tone === 'good' ? notice.label : null
@@ -203,8 +274,8 @@ function metricValueFromSummary(metricKey: MetricKey, s: AnalyticsSummaryMetrics
       return s.leadsValue ?? 0
     case 'costPerLead':
       return s.costPerLead ?? 0
-    case 'cac':
-      return s.cac ?? 0
+    case 'costPerDelivery':
+      return s.costPerDelivery ?? 0
     case 'unitsSold':
       return s.unitsSold
     case 'cogs':
@@ -212,11 +283,11 @@ function metricValueFromSummary(metricKey: MetricKey, s: AnalyticsSummaryMetrics
     case 'confirmedLeads':
       return s.confirmedLeads
     case 'confirmationRate':
-      return s.confirmationRate
+      return s.confirmationRate ?? 0
     case 'cancelledOrders':
       return s.cancelledOrders
     case 'cancellationRate':
-      return s.cancellationRate
+      return s.cancellationRate ?? 0
     case 'confirmedRevenue':
       return s.confirmedRevenue ?? 0
     case 'deliveredOrders':
@@ -259,13 +330,19 @@ function evaluateMetricNotice(
 ): MetricNotice {
   switch (metricKey) {
     case 'confirmationRate':
-      return noticeFromScore(value, true)
+      if (!summary.confirmationWorkflowActive || summary.confirmationRate == null) {
+        return { label: 'Non applicable', tone: 'average' }
+      }
+      return noticeFromScore(summary.confirmationRate, true)
     case 'deliveryRate':
       return noticeFromScore(value, true)
     case 'returnRate':
       return noticeFromScore(1 - value, true)
     case 'cancellationRate':
-      return noticeFromScore(1 - value, true)
+      if (!summary.confirmationWorkflowActive || summary.cancellationRate == null) {
+        return { label: 'Non applicable', tone: 'average' }
+      }
+      return noticeFromScore(1 - summary.cancellationRate, true)
     case 'grossMarginPct':
       if (!summary.cogsReliable) return { label: 'COGS manquant', tone: 'critical' }
       return noticeFromScore(Math.min(1, value / 0.5), true)
@@ -288,13 +365,19 @@ function evaluateMetricNotice(
       if (value >= be * 0.4) return { label: 'Faible', tone: 'poor' }
       return { label: 'Critique', tone: 'critical' }
     }
-    case 'cac':
-    case 'costPerLead': {
+    case 'costPerLead':
+    case 'costPerDelivery': {
       const aov = summary.aov ?? 0
       const ratio = aov > 0 ? value / aov : 1
       return noticeFromScore(1 - Math.min(1, ratio), true)
     }
     case 'cogs': {
+      if (
+        !summary.cogsReliable ||
+        ((summary.totalCogs ?? summary.cogs ?? 0) === 0 && summary.deliveredOrders > 0)
+      ) {
+        return { label: '—', tone: 'average' }
+      }
       const rev = summary.deliveredRevenue ?? 0
       const total = summary.totalCogs ?? summary.cogs ?? 0
       const ratio = rev > 0 ? total / rev : 0.5
@@ -308,7 +391,7 @@ function evaluateMetricNotice(
     const first = trend.slice(0, Math.ceil(trend.length / 2)).reduce((a, b) => a + b, 0)
     const last = trend.slice(Math.floor(trend.length / 2)).reduce((a, b) => a + b, 0)
     const delta = first > 0 ? (last - first) / first : last > 0 ? 1 : 0
-    const higherIsBetter = !['cancellationRate', 'returnRate', 'cac', 'costPerLead', 'cogs'].includes(metricKey)
+    const higherIsBetter = !['cancellationRate', 'returnRate', 'costPerLead', 'costPerDelivery', 'cogs'].includes(metricKey)
     const signed = higherIsBetter ? delta : -delta
     if (signed >= 0.15) return { label: 'En hausse', tone: 'excellent' }
     if (signed >= 0.03) return { label: 'Stable +', tone: 'good' }
@@ -318,21 +401,6 @@ function evaluateMetricNotice(
   }
 
   return { label: '—', tone: 'average' }
-}
-
-function periodBuckets(fromYmd: string, toYmd: string, count = 6): { from: string; to: string }[] {
-  const from = new Date(fromYmd + 'T00:00:00')
-  const to = new Date(toYmd + 'T23:59:59.999')
-  const totalMs = to.getTime() - from.getTime()
-  if (totalMs <= 0 || Number.isNaN(totalMs)) return [{ from: fromYmd, to: toYmd }]
-  const buckets: { from: string; to: string }[] = []
-  const step = totalMs / count
-  for (let i = 0; i < count; i++) {
-    const bStart = new Date(from.getTime() + step * i)
-    const bEnd = i === count - 1 ? to : new Date(from.getTime() + step * (i + 1) - 1)
-    buckets.push({ from: formatYmd(bStart), to: formatYmd(bEnd) })
-  }
-  return buckets
 }
 
 function AnimatedNumber({
@@ -350,11 +418,14 @@ function AnimatedNumber({
   return <span className={className}>{format(n)}</span>
 }
 
-function SpreadsheetMetricCard({
+const SpreadsheetMetricCard = memo(function SpreadsheetMetricCard({
   title,
   subtitle,
   value,
   format,
+  isMoney,
+  unavailable,
+  displayOverride,
   rowTheme,
   animateReady,
   notice,
@@ -362,7 +433,8 @@ function SpreadsheetMetricCard({
   metricKey,
   summary,
   trendLoading = false,
-  reportingCurrency,
+  fxRate,
+  appliedFilters,
 }: SpreadsheetMetric & {
   rowTheme: KpiRowTheme
   animateReady: boolean
@@ -370,12 +442,15 @@ function SpreadsheetMetricCard({
   trend: number[]
   summary: AnalyticsSummaryMetrics
   trendLoading?: boolean
-  reportingCurrency: DisplayCurrency
+  fxRate: number | null
+  appliedFilters?: AnalyticsAppliedFilters
 }) {
   const Icon = METRIC_ICONS[metricKey]
   const higherIsBetter = metricHigherIsBetter(metricKey)
   const trendDelta = computeTrendDelta(trend, higherIsBetter)
-  const insight = metricInsight(metricKey, value, summary, notice)
+  const insight = metricInsight(metricKey, value, summary, notice, appliedFilters)
+  const codSampleNotice =
+    metricKey === 'deliveryRate' ? deliveryRateCodSampleNotice(summary) : null
   const showSparkline = trend.length >= 2 || trendLoading
 
   return (
@@ -414,43 +489,69 @@ function SpreadsheetMetricCard({
           </div>
         </div>
 
+      {unavailable && displayOverride ? (
+        <p className="mt-3 text-left text-[1.65rem] font-bold leading-none tabular-nums tracking-tight text-muted-foreground">
+          {displayOverride}
+        </p>
+      ) : isMoney ? (
+        <AnimatedDualMoney
+          value={value}
+          fxRate={fxRate}
+          enabled={animateReady}
+          className="mt-3 text-left text-[1.65rem] font-bold leading-none tabular-nums tracking-tight text-[var(--brand-black)] dark:text-[var(--brand-white)]"
+        />
+      ) : (
         <AnimatedNumber
-        value={value}
-        format={format}
-        enabled={animateReady}
-        className="mt-3 text-left text-[1.65rem] font-bold leading-none tabular-nums tracking-tight text-[var(--brand-black)] dark:text-[var(--brand-white)]"
-      />
+          value={value}
+          format={format}
+          enabled={animateReady}
+          className="mt-3 text-left text-[1.65rem] font-bold leading-none tabular-nums tracking-tight text-[var(--brand-black)] dark:text-[var(--brand-white)]"
+        />
+      )}
+
+      <p className="mt-1.5 text-[11px] leading-snug text-muted-foreground">{subtitle}</p>
 
       {metricKey === 'cogs' &&
       (summary.cogs != null || summary.fulfillmentCost != null || summary.totalCogs != null) ? (
         <p className="mt-2 space-y-0.5 text-[10px] leading-snug text-muted-foreground">
           <span className="block tabular-nums">
-            Produit {formatMoney(summary.cogs ?? 0, reportingCurrency)}
+            Produit <DualMoney value={summary.cogs ?? 0} fxRate={fxRate} />
           </span>
           <span className="block tabular-nums">
-            Fulfillment {formatMoney(summary.fulfillmentCost ?? 0, reportingCurrency)}
+            Fulfillment <DualMoney value={summary.fulfillmentCost ?? 0} fxRate={fxRate} />
           </span>
+          {(summary.confirmationCost ?? 0) > 0 ? (
+            <span className="block tabular-nums">
+              Confirmation <DualMoney value={summary.confirmationCost ?? 0} fxRate={fxRate} />
+            </span>
+          ) : null}
           <span className="block font-medium tabular-nums text-[var(--brand-black)] dark:text-[var(--brand-white)]">
-            = {formatMoney(summary.totalCogs ?? value, reportingCurrency)}
+            = <DualMoney value={summary.totalCogs ?? value} fxRate={fxRate} />
           </span>
         </p>
       ) : null}
 
       {trendDelta.hasData ? (
         <div className="mt-2 flex flex-wrap items-center gap-1 text-xs">
-          {trendDelta.isPositive ? (
-            <TrendingUp className="size-3.5 shrink-0 text-emerald-500" aria-hidden />
-          ) : (
-            <TrendingDown className="size-3.5 shrink-0 text-red-500" aria-hidden />
-          )}
+          {!trendDelta.insufficientData ? (
+            trendDelta.isPositive ? (
+              <TrendingUp className="size-3.5 shrink-0 text-emerald-500" aria-hidden />
+            ) : (
+              <TrendingDown className="size-3.5 shrink-0 text-red-500" aria-hidden />
+            )
+          ) : null}
           <span
             className={cn(
               'font-semibold tabular-nums',
-              trendDelta.isPositive ? 'text-emerald-600 dark:text-emerald-400' : 'text-red-600 dark:text-red-400',
+              trendDelta.insufficientData
+                ? 'text-muted-foreground'
+                : trendDelta.isPositive
+                  ? 'text-emerald-600 dark:text-emerald-400'
+                  : 'text-red-600 dark:text-red-400',
             )}
+            title={trendDelta.insufficientData ? TREND_NA_TOOLTIP : undefined}
           >
-            {trendDelta.rawPct >= 0 ? '+' : ''}
-            {trendDelta.rawPct.toFixed(1)}%
+            {trendDelta.displayText}
           </span>
           <span className="text-[#94A3B8] dark:text-muted-foreground">vs début période</span>
         </div>
@@ -462,22 +563,74 @@ function SpreadsheetMetricCard({
           <span className="truncate">{insight}</span>
         </p>
       ) : null}
+      {codSampleNotice ? (
+        <p
+          className="mt-1 text-[10px] leading-snug text-amber-800 dark:text-amber-200"
+          role="note"
+        >
+          {codSampleNotice}
+        </p>
+      ) : null}
         </div>
       </article>
     </div>
   )
+})
+
+const LEAD_METRIC_KEYS = new Set<MetricKey>([
+  'totalLeads',
+  'leadsValue',
+  'costPerLead',
+  'costPerDelivery',
+  'confirmedLeads',
+  'confirmationRate',
+  'cancelledOrders',
+  'cancellationRate',
+])
+
+const MONEY_METRIC_KEYS = new Set<MetricKey>([
+  'leadsValue',
+  'costPerLead',
+  'costPerDelivery',
+  'confirmedRevenue',
+  'deliveredRevenue',
+  'roas',
+  'aov',
+  'cogs',
+  'grossMarginPct',
+  'contributionMarginPct',
+])
+
+function filterDisplayMetrics(
+  metrics: SpreadsheetMetric[],
+  summary: AnalyticsSummaryMetrics,
+  hideMoney: boolean,
+): SpreadsheetMetric[] {
+  if (summary.deliveredOrders > 0) {
+    return hideMoney
+      ? metrics.filter((m) => !MONEY_METRIC_KEYS.has(m.metricKey))
+      : metrics
+  }
+  return metrics.filter((m) => LEAD_METRIC_KEYS.has(m.metricKey))
 }
 
-function buildSpreadsheetMetrics(
-  summary: AnalyticsSummaryMetrics,
-  currency: DisplayCurrency,
-): SpreadsheetMetric[] {
-  const money = (value: number) => formatMoneySpreadsheet(value, currency)
+function buildSpreadsheetMetrics(summary: AnalyticsSummaryMetrics): SpreadsheetMetric[] {
+  const workflowActive = summary.confirmationWorkflowActive
+  const codRatesAvailable =
+    workflowActive && summary.codLeads > 0 && summary.confirmationRate != null
+
+  const codFunnel = workflowActive && summary.codLeads > 0
+
+  const totalLeadsSubtitle =
+    summary.codLeads > 0
+      ? `${summary.codLeads.toLocaleString('fr-FR')} leads COD · ${summary.nonCodLeads.toLocaleString('fr-FR')} commandes directes`
+      : 'Commandes créées sur la période'
+
   return [
     {
       metricKey: 'totalLeads',
       title: 'Total leads',
-      subtitle: 'Commandes créées sur la période',
+      subtitle: totalLeadsSubtitle,
       value: summary.totalLeads,
       format: formatCountSpreadsheet,
     },
@@ -486,75 +639,101 @@ function buildSpreadsheetMetrics(
       title: 'Valeur leads',
       subtitle: 'Valeur totale des leads',
       value: summary.leadsValue ?? 0,
-      format: money,
+      format: () => '',
+      isMoney: true,
     },
     {
       metricKey: 'costPerLead',
       title: 'Coût / lead',
       subtitle: 'Pub / total leads',
       value: summary.costPerLead ?? 0,
-      format: money,
+      format: () => '',
+      isMoney: true,
     },
     {
-      metricKey: 'cac',
-      title: 'CAC',
-      subtitle: 'Pub / total leads',
-      value: summary.cac ?? 0,
-      format: money,
+      metricKey: 'costPerDelivery',
+      title: 'Coût / livraison',
+      subtitle: '(Pub + fulfillment) / livrées',
+      value: summary.costPerDelivery ?? 0,
+      format: () => '',
+      isMoney: true,
     },
     {
       metricKey: 'confirmedLeads',
-      title: 'Leads confirmés',
-      subtitle: 'Commandes confirmées',
+      title: workflowActive && summary.codLeads > 0 ? 'Leads confirmés' : 'Commandes confirmées',
+      subtitle:
+        workflowActive && summary.codLeads > 0
+          ? 'Confirmés via module COD'
+          : workflowActive
+            ? 'File confirmation active — pas de lead COD sur la période'
+            : 'Statut commande confirmé ou livré',
       value: summary.confirmedLeads,
       format: formatCountSpreadsheet,
     },
     {
       metricKey: 'confirmationRate',
       title: 'Taux confirmation',
-      subtitle: 'Confirmés / total',
-      value: summary.confirmationRate,
+      subtitle: codRatesAvailable
+        ? 'Confirmés COD / leads COD'
+        : 'Module confirmation non actif',
+      value: summary.confirmationRate ?? 0,
       format: (n) => formatPct(n),
+      unavailable: !codRatesAvailable,
+      displayOverride: 'N/A',
     },
     {
       metricKey: 'cancelledOrders',
-      title: 'Annulations',
-      subtitle: 'Commandes annulées',
+      title: workflowActive && summary.codLeads > 0 ? 'Annulations COD' : 'Annulations',
+      subtitle:
+        workflowActive && summary.codLeads > 0
+          ? 'Leads disqualifiés par les agents'
+          : 'Commandes annulées',
       value: summary.cancelledOrders,
       format: formatCountSpreadsheet,
     },
     {
       metricKey: 'cancellationRate',
-      title: 'Taux annulation',
-      subtitle: 'Annulés / confirmés',
-      value: summary.cancellationRate,
+      title:
+        workflowActive && summary.codLeads > 0
+          ? 'Taux annulation leads'
+          : 'Taux annulation',
+      subtitle: codRatesAvailable
+        ? 'Annulés COD / leads COD'
+        : 'Module confirmation non actif',
+      value: summary.cancellationRate ?? 0,
       format: (n) => formatPct(n),
+      unavailable: !codRatesAvailable,
+      displayOverride: 'N/A',
     },
     {
       metricKey: 'deliveredOrders',
       title: 'Commandes livrées',
-      subtitle: 'Total livré sur la période',
+      subtitle: codFunnel
+        ? `${summary.deliveredOrders.toLocaleString('fr-FR')} livrées total · ${summary.codDeliveredOrders.toLocaleString('fr-FR')} via COD · ${summary.nonCodDeliveredOrders.toLocaleString('fr-FR')} directes`
+        : 'Total livré sur la période',
       value: summary.deliveredOrders,
       format: formatCountSpreadsheet,
     },
     {
       metricKey: 'deliveryRate',
       title: 'Taux livraison',
-      subtitle: 'Livrés / confirmés',
+      subtitle: codFunnel ? 'Livrés COD / leads COD' : 'Livrés / confirmés',
       value: summary.deliveryRate,
       format: (n) => formatPct(n),
     },
     {
       metricKey: 'returnedOrders',
       title: 'Retours',
-      subtitle: 'Commandes retournées',
+      subtitle: codFunnel
+        ? `${summary.returnedOrders.toLocaleString('fr-FR')} retours total · ${summary.codReturnedOrders.toLocaleString('fr-FR')} via COD`
+        : 'Commandes retournées',
       value: summary.returnedOrders,
       format: formatCountSpreadsheet,
     },
     {
       metricKey: 'returnRate',
       title: 'Taux RTO',
-      subtitle: 'Retours / livrés',
+      subtitle: codFunnel ? 'Retours COD / livrés COD' : 'Retours / livrés',
       value: summary.returnRate,
       format: (n) => formatPct(n),
     },
@@ -563,14 +742,16 @@ function buildSpreadsheetMetrics(
       title: 'Revenu livré',
       subtitle: 'Valeur des commandes livrées',
       value: summary.deliveredRevenue ?? 0,
-      format: money,
+      format: () => '',
+      isMoney: true,
     },
     {
       metricKey: 'confirmedRevenue',
       title: 'Revenu confirmé',
-      subtitle: 'Somme confirmés + livrés',
+      subtitle: 'Confirmés + livrés (incl. non expédiés)',
       value: summary.confirmedRevenue ?? 0,
-      format: money,
+      format: () => '',
+      isMoney: true,
     },
     {
       metricKey: 'fcrPct',
@@ -591,7 +772,8 @@ function buildSpreadsheetMetrics(
       title: 'AOV',
       subtitle: 'Panier moyen livré',
       value: summary.aov ?? 0,
-      format: money,
+      format: () => '',
+      isMoney: true,
     },
     {
       metricKey: 'unitsSold',
@@ -603,9 +785,13 @@ function buildSpreadsheetMetrics(
     {
       metricKey: 'cogs',
       title: 'COGS total',
-      subtitle: 'Produit + fulfillment',
+      subtitle:
+        !summary.cogsReliable && summary.deliveredOrders > 0
+          ? 'Coûts non configurés — vérifiez l\'inventaire'
+          : 'Produit + fulfillment',
       value: summary.totalCogs ?? summary.cogs ?? 0,
-      format: money,
+      format: () => '',
+      isMoney: true,
     },
     {
       metricKey: 'grossMarginPct',
@@ -628,86 +814,151 @@ export function MetricsSpreadsheetGrid({
   summary,
   animateReady,
   token,
-  periodFrom,
-  periodTo,
+  fromIso,
+  toIso,
   channelIntegrationId,
   adSpend,
-  reportingCurrency,
+  fxRate,
+  appliedFilters,
+  campaignIds = [],
+  skus = [],
+  fulfillmentType,
+  readiness,
 }: {
   summary: AnalyticsSummaryMetrics
   animateReady: boolean
   token: string
-  periodFrom: string
-  periodTo: string
+  fromIso: string
+  toIso: string
   channelIntegrationId: string
   adSpend: number
-  reportingCurrency: DisplayCurrency
+  fxRate: number | null
+  appliedFilters?: AnalyticsAppliedFilters
+  campaignIds?: string[]
+  skus?: string[]
+  fulfillmentType?: AnalyticsFulfillmentBreakdownRow['type']
+  readiness?: AnalyticsReadiness
 }) {
-  const currency = reportingCurrency
-  const metrics = buildSpreadsheetMetrics(summary, currency)
+  const hideMoney = Boolean(readiness?.hasOrders && !readiness.hasCurrencyNormalized)
+  const metrics = useMemo(
+    () => filterDisplayMetrics(buildSpreadsheetMetrics(summary), summary, hideMoney),
+    [summary, hideMoney],
+  )
+  const showNoDeliveryPlaceholder =
+    summary.totalLeads > 0 && summary.deliveredOrders === 0
 
   const trendQ = useQuery({
     queryKey: [
       'analytics',
       'metric-trends',
-      periodFrom,
-      periodTo,
+      fromIso,
+      toIso,
       channelIntegrationId,
       adSpend,
-      reportingCurrency,
+      campaignIds,
+      skus,
+      fulfillmentType,
     ],
-    queryFn: async () => {
-      const buckets = periodBuckets(periodFrom, periodTo, 6)
-      return Promise.all(
-        buckets.map((b) => {
-          const range = toIsoRange(b.from, b.to)
-          return getAnalyticsSummary(token, {
-            channelIntegrationId: channelIntegrationId || undefined,
-            from: range.fromIso,
-            to: range.toIso,
-            adSpend,
-            reportingCurrency,
-          })
-        }),
-      )
+    queryFn: () =>
+      getAnalyticsTrends(token, {
+        from: fromIso,
+        to: toIso,
+        buckets: 6,
+        channelIntegrationId: channelIntegrationId || undefined,
+        adSpend:
+          campaignIds.length > 0 || fulfillmentType ? undefined : adSpend,
+        campaignIds: campaignIds.length > 0 ? campaignIds : undefined,
+        skus: skus.length > 0 ? skus : undefined,
+        fulfillmentType,
+      }),
+    staleTime: 2 * 60 * 1000,
+    refetchOnWindowFocus: false,
+    retry: (failureCount, error) => {
+      if (error instanceof ApiError && error.status === 429) return false
+      return failureCount < 1
     },
-    staleTime: 60_000,
   })
 
+  const sparklinesUnavailable =
+    trendQ.error instanceof ApiError && trendQ.error.status === 429
+
   const trendByKey = useMemo(() => {
-    const rows = trendQ.data ?? []
+    const rows = trendQ.data?.buckets ?? []
+    const displayMetrics = filterDisplayMetrics(buildSpreadsheetMetrics(summary), summary, hideMoney)
     const map = new Map<MetricKey, number[]>()
-    for (const metric of metrics) {
+    for (const metric of displayMetrics) {
       map.set(
         metric.metricKey,
-        rows.map((row) => metricValueFromSummary(metric.metricKey, row.metrics)),
+        rows.map((row) => metricValueFromSummary(metric.metricKey, row)),
       )
     }
     return map
-  }, [trendQ.data, metrics])
+  }, [summary, trendQ.data, hideMoney])
+
+  const noticesByKey = useMemo(() => {
+    const map = new Map<MetricKey, MetricNotice>()
+    for (const metric of metrics) {
+      map.set(
+        metric.metricKey,
+        evaluateMetricNotice(
+          metric.metricKey,
+          metric.value,
+          summary,
+          trendByKey.get(metric.metricKey) ?? [],
+        ),
+      )
+    }
+    return map
+  }, [metrics, summary, trendByKey])
 
   const rowCount = Math.ceil(metrics.length / 4)
 
   return (
     <div className="space-y-3 md:space-y-4">
+      {sparklinesUnavailable ? (
+        <p className="text-xs text-muted-foreground" role="status">
+          Tendances temporairement indisponibles (limite de requêtes). Les KPI ci-dessous restent à jour.
+        </p>
+      ) : null}
+      {showNoDeliveryPlaceholder ? (
+        <div
+          className="rounded-xl border border-dashed border-[#CBD5E1] bg-[#F8FAFC] px-4 py-6 text-center dark:border-border dark:bg-muted/20"
+          role="status"
+        >
+          <p className="text-sm font-medium text-[#1F2937] dark:text-foreground">
+            Aucune livraison sur cette période
+          </p>
+          <p className="mt-1 text-xs text-muted-foreground">
+            Les métriques de confirmation et de leads restent affichées ci-dessous.
+          </p>
+        </div>
+      ) : null}
       {Array.from({ length: rowCount }, (_, rowIndex) => {
         const rowTheme = KPI_ROW_THEMES[rowIndex % KPI_ROW_THEMES.length]!
         return (
         <div key={rowIndex} className="grid grid-cols-2 gap-3 py-1.5 md:grid-cols-4 md:gap-4">
           {metrics.slice(rowIndex * 4, rowIndex * 4 + 4).map((metric) => {
             const trend = trendByKey.get(metric.metricKey) ?? []
-            const notice = evaluateMetricNotice(metric.metricKey, metric.value, summary, trend)
+            const notice = noticesByKey.get(metric.metricKey) ?? { label: '—', tone: 'average' as const }
             return (
               <SpreadsheetMetricCard
                 key={metric.metricKey}
-                {...metric}
+                metricKey={metric.metricKey}
+                title={metric.title}
+                subtitle={metric.subtitle}
+                value={metric.value}
+                format={metric.format}
+                isMoney={metric.isMoney}
+                unavailable={metric.unavailable}
+                displayOverride={metric.displayOverride}
                 rowTheme={rowTheme}
                 animateReady={animateReady}
                 notice={notice}
                 trend={trend}
                 summary={summary}
-                trendLoading={trendQ.isLoading}
-                reportingCurrency={reportingCurrency}
+                trendLoading={trendQ.isLoading && !sparklinesUnavailable}
+                fxRate={fxRate}
+                appliedFilters={appliedFilters}
               />
             )
           })}

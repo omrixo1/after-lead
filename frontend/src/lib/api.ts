@@ -17,6 +17,16 @@ export class ApiError extends Error {
   }
 }
 
+/** Seconds until retry, from a 429 response body `{ retryAfter }`. */
+export function parseApiRetryAfter(err: unknown): number | null {
+  if (!(err instanceof ApiError) || err.status !== 429) return null
+  if (err.body && typeof err.body === 'object' && err.body !== null && 'retryAfter' in err.body) {
+    const n = Number((err.body as { retryAfter: unknown }).retryAfter)
+    if (Number.isFinite(n) && n > 0) return Math.ceil(n)
+  }
+  return 30
+}
+
 function parseBody(text: string): unknown {
   if (!text) return null
   try {

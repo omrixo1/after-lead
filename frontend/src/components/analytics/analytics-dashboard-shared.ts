@@ -75,10 +75,10 @@ export const KPI_ROW_THEMES = [
 /** Outer shell: transform + drop-shadow only — never combine with backdrop-blur on same node. */
 export const KPI_CARD_HOVER_SHELL = [
   'rounded-2xl',
-  'transform-gpu transition-[transform,filter] duration-[420ms] ease-[cubic-bezier(0.16,1,0.3,1)]',
-  'motion-safe:hover:-translate-y-1',
-  'motion-safe:hover:drop-shadow-[0_14px_32px_rgba(15,23,42,0.14)]',
-  'dark:motion-safe:hover:drop-shadow-[0_14px_36px_rgba(0,0,0,0.42)]',
+  'transform-gpu transition-[transform,filter] duration-500 ease-[cubic-bezier(0.22,1,0.36,1)]',
+  'motion-safe:hover:-translate-y-0.5',
+  'motion-safe:hover:drop-shadow-[0_8px_20px_rgba(15,23,42,0.1)]',
+  'dark:motion-safe:hover:drop-shadow-[0_10px_24px_rgba(0,0,0,0.28)]',
   'motion-reduce:transition-none motion-reduce:hover:translate-y-0 motion-reduce:hover:drop-shadow-none',
 ].join(' ')
 

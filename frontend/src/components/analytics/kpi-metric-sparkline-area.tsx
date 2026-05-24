@@ -1,7 +1,5 @@
-import { useId, useMemo } from 'react'
-import { Area, AreaChart, YAxis } from 'recharts'
+import { memo, useId } from 'react'
 
-import { ChartBox } from '@/components/charts/ChartBox'
 import { cn } from '@/lib/utils'
 
 type KpiMetricSparklineAreaProps = {
@@ -12,22 +10,68 @@ type KpiMetricSparklineAreaProps = {
   heightClass?: string
 }
 
-function buildChartModel(data: number[]) {
+function MiniSparkline({
+  data,
+  color,
+  gradientId,
+}: {
+  data: number[]
+  color: string
+  gradientId: string
+}) {
+  const w = 120
+  const h = 40
   const values = data.map((v) => (Number.isFinite(v) ? v : 0))
   if (values.length < 2) return null
+
   const min = Math.min(...values)
   const max = Math.max(...values)
   const span = max - min
   const pad = span > 0 ? span * 0.14 : Math.max(Math.abs(max) * 0.08, 1)
-  return {
-    points: values.map((value, i) => ({ i, value })),
-    yMin: min - pad,
-    yMax: max + pad,
-  }
+  const yMin = min - pad
+  const yMax = max + pad
+  const range = yMax - yMin || 1
+
+  const pts = values.map((v, i) => [
+    (i / (values.length - 1)) * w,
+    h - ((v - yMin) / range) * h,
+  ] as const)
+
+  const linePath = pts
+    .map((p, i) => `${i === 0 ? 'M' : 'L'}${p[0].toFixed(1)},${p[1].toFixed(1)}`)
+    .join(' ')
+
+  const fillPath =
+    linePath + ` L${w},${h} L0,${h} Z`
+
+  const last = pts[pts.length - 1]!
+
+  return (
+    <svg width={w} height={h} viewBox={`0 0 ${w} ${h}`} aria-hidden className="h-full w-full">
+      <defs>
+        <linearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stopColor={color} stopOpacity={0.28} />
+          <stop offset="55%" stopColor={color} stopOpacity={0.1} />
+          <stop offset="100%" stopColor={color} stopOpacity={0} />
+        </linearGradient>
+      </defs>
+      <path d={fillPath} fill={`url(#${gradientId})`} />
+      <path d={linePath} fill="none" stroke={color} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
+      <circle
+        cx={last[0]}
+        cy={last[1]}
+        r={2.25}
+        fill={color}
+        stroke="var(--brand-white, #fff)"
+        strokeWidth={1.25}
+        className="dark:stroke-[var(--brand-black,#0a0a0a)]"
+      />
+    </svg>
+  )
 }
 
-/** Mini area chart (style shadcn/ui) — sparkline KPI compact et lisible. */
-export function KpiMetricSparklineArea({
+/** Mini sparkline SVG — remplace Recharts AreaChart pour les KPI. */
+export const KpiMetricSparklineArea = memo(function KpiMetricSparklineArea({
   data,
   stroke,
   positive = true,
@@ -35,69 +79,25 @@ export function KpiMetricSparklineArea({
   heightClass = 'h-[30px]',
 }: KpiMetricSparklineAreaProps) {
   const uid = useId().replace(/:/g, '')
-  const fillGradId = `kpi-fill-${uid}`
-  const strokeGradId = `kpi-stroke-${uid}`
-
-  const model = useMemo(() => buildChartModel(data), [data])
-  if (!model) return null
-
+  const gradientId = `kpi-spark-fill-${uid}`
   const lineStroke = positive ? stroke : '#EF4444'
-  const lastIndex = model.points.length - 1
+
+  if (!data || data.length < 2) return null
 
   return (
     <div
       className={cn(
         'relative w-full overflow-hidden',
+        heightClass,
         '[mask-image:linear-gradient(to_right,transparent_0%,black_12%,black_88%,transparent_100%)]',
         className,
       )}
       aria-hidden
     >
-      <ChartBox className={cn('pointer-events-none w-full select-none', heightClass)}>
-        <AreaChart data={model.points} margin={{ top: 4, right: 3, left: 3, bottom: 2 }}>
-          <defs>
-            <linearGradient id={fillGradId} x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor={lineStroke} stopOpacity={0.28} />
-              <stop offset="55%" stopColor={lineStroke} stopOpacity={0.1} />
-              <stop offset="100%" stopColor={lineStroke} stopOpacity={0} />
-            </linearGradient>
-            <linearGradient id={strokeGradId} x1="0" y1="0" x2="1" y2="0">
-              <stop offset="0%" stopColor={lineStroke} stopOpacity={0.35} />
-              <stop offset="50%" stopColor={lineStroke} stopOpacity={0.95} />
-              <stop offset="100%" stopColor={lineStroke} stopOpacity={1} />
-            </linearGradient>
-          </defs>
-          <YAxis hide domain={[model.yMin, model.yMax]} />
-          <Area
-            type="monotone"
-            dataKey="value"
-            stroke={`url(#${strokeGradId})`}
-            strokeWidth={2}
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            fill={`url(#${fillGradId})`}
-            isAnimationActive={false}
-            dot={(props) => {
-              if (props.index !== lastIndex || props.cx == null || props.cy == null) return null
-              return (
-                <circle
-                  cx={props.cx}
-                  cy={props.cy}
-                  r={2.25}
-                  fill={lineStroke}
-                  stroke="var(--brand-white, #fff)"
-                  strokeWidth={1.25}
-                  className="dark:stroke-[var(--brand-black,#0a0a0a)]"
-                />
-              )
-            }}
-            activeDot={false}
-          />
-        </AreaChart>
-      </ChartBox>
+      <MiniSparkline data={data} color={lineStroke} gradientId={gradientId} />
     </div>
   )
-}
+})
 
 /** Placeholder courbe pour le skeleton de chargement. */
 export function KpiMetricSparklineSkeleton({ className }: { className?: string }) {

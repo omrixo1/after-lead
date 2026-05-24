@@ -68,7 +68,9 @@ export function AppSidebar({
             >
               <AfterLeadLogo
                 markOnly={collapsed}
-                className={cn(collapsed ? 'h-4 w-4' : 'h-4 min-w-0 max-w-full')}
+                className={cn(
+                  collapsed ? 'h-6 w-auto max-w-full' : 'h-[1.375rem] min-w-0 max-w-full',
+                )}
               />
             </div>
           ) : null}

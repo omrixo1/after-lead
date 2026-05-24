@@ -12,6 +12,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { getWalletOverview } from '@/lib/wallet-api'
+import { academyNavIconClass } from '@/lib/academy-ui'
 import { cn } from '@/lib/utils'
 
 function formatTnd(value: number) {
@@ -47,16 +48,13 @@ export function WalletTopbarChip() {
           type="button"
           variant="ghost"
           size="icon"
-          className={cn(
-            'size-8 rounded-md text-[var(--brand-orange)] hover:bg-[color-mix(in_srgb,var(--brand-orange)_10%,transparent)] dark:hover:bg-[color-mix(in_srgb,var(--brand-orange)_14%,transparent)]',
-            'data-[state=open]:bg-[color-mix(in_srgb,var(--brand-orange)_12%,transparent)] dark:data-[state=open]:bg-[color-mix(in_srgb,var(--brand-orange)_16%,transparent)]',
-          )}
+          className="size-8 rounded-md text-slate-600 hover:bg-slate-100 dark:text-muted-foreground dark:hover:bg-muted"
           aria-label="Wallet plateforme"
         >
           {loading ? (
-            <Loader2 className="size-4 animate-spin text-[var(--brand-orange)]" aria-hidden />
+            <Loader2 className={cn('size-4 animate-spin', academyNavIconClass)} aria-hidden />
           ) : (
-            <Wallet className="size-4 text-[var(--brand-orange)]" strokeWidth={1.75} aria-hidden />
+            <Wallet className={cn('size-4', academyNavIconClass)} strokeWidth={1.75} aria-hidden />
           )}
         </Button>
       </DropdownMenuTrigger>

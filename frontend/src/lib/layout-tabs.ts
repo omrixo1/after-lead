@@ -14,6 +14,13 @@ export const LAYOUT_TABS_STORAGE_KEY = 'erp_layout_tabs_v1'
 export const LAYOUT_TAB_RECENTS_KEY = 'erp_layout_tab_recents_v1'
 export const LAYOUT_BLANK_SESSION_KEY = 'erp_layout_blank_workspace_v1'
 export const MAX_TAB_RECENTS = 28
+export const MAX_OPEN_TABS = 7
+
+/** Garde les onglets les plus récents ; supprime les plus anciens en tête de liste. */
+export function capOpenTabs(tabs: LayoutTab[]): LayoutTab[] {
+  if (tabs.length <= MAX_OPEN_TABS) return tabs
+  return tabs.slice(tabs.length - MAX_OPEN_TABS)
+}
 
 export function loadStoredTabs(): LayoutTab[] {
   try {
@@ -30,6 +37,7 @@ export function loadStoredTabs(): LayoutTab[] {
       .filter((tab) => tab.href.startsWith('/'))
       .map(normalizeTab)
       .filter((tab, index, all) => all.findIndex((t) => t.href === tab.href) === index)
+      .slice(-MAX_OPEN_TABS)
   } catch {
     return []
   }

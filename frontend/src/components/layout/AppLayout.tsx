@@ -1,6 +1,6 @@
 import { Plus } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
-import { createElement, useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react'
+import { createElement, lazy, Suspense, useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react'
 import { Link, Navigate, Outlet, useLocation, useMatches, useNavigate } from 'react-router-dom'
 
 import { useAuth } from '@/auth/auth-context'
@@ -10,7 +10,9 @@ import { AfterLeadLogo } from '@/components/layout/after-lead-logo'
 import { AppFooter } from '@/components/layout/AppFooter'
 import { AppSidebar } from '@/components/layout/AppSidebar'
 import { AppTopbar } from '@/components/layout/AppTopbar'
-import { LayoutTabStrip } from '@/components/layout/LayoutTabStrip'
+const LayoutTabStrip = lazy(() =>
+  import('@/components/layout/LayoutTabStrip').then((m) => ({ default: m.LayoutTabStrip })),
+)
 import { SidebarNav } from '@/components/layout/sidebar-nav'
 import { UserMenu } from '@/components/layout/user-menu'
 import { Button } from '@/components/ui/button'
@@ -54,6 +56,7 @@ import { applyLocaleAndTimezoneFromPrefs } from '@/lib/user-reading-preferences'
 import { applyUiPreferences, persistUiPreferences } from '@/lib/ui-preferences'
 import { cn } from '@/lib/utils'
 import {
+  capOpenTabs,
   loadStoredTabs,
   persistBlankWorkspaceSession,
   persistTabs,
@@ -188,7 +191,7 @@ export function AppLayout() {
         ? filtered.map((tab) =>
             tab.href === layoutTabHref && tab.title !== nextTab.title ? nextTab : tab,
           )
-        : [...filtered, nextTab]
+        : capOpenTabs([...filtered, nextTab])
       persistTabs(next)
       rememberTabVisit(nextTab)
       return next
@@ -322,15 +325,17 @@ export function AppLayout() {
           tabsToolbar={
             <>
               {tabs.length > 0 ? (
-                <LayoutTabStrip
-                  tabs={tabs}
-                  currentHref={layoutTabHref}
-                  onReorder={(next) => {
-                    setTabs(next)
-                    persistTabs(next)
-                  }}
-                  onCloseTab={closeTab}
-                />
+                <Suspense fallback={null}>
+                  <LayoutTabStrip
+                    tabs={tabs}
+                    currentHref={layoutTabHref}
+                    onReorder={(next) => {
+                      setTabs(next)
+                      persistTabs(next)
+                    }}
+                    onCloseTab={closeTab}
+                  />
+                </Suspense>
               ) : (
                 <div className="min-w-0 flex-1 shrink" aria-hidden />
               )}

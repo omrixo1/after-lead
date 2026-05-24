@@ -25,6 +25,7 @@ import type { ChannelIntegrationForAdapter } from './base-channel.adapter'
 import { BaseChannelAdapter } from './base-channel.adapter'
 import { FulfillmentCenterAutoRoutingService } from './fulfillment-center-auto-routing.service'
 import { WebhookReplayService } from './webhook-replay.service'
+import { backfillTenantOrderCurrencies } from '../currency/fx-order-backfill.util'
 
 @Injectable()
 export class ChannelService {
@@ -328,7 +329,7 @@ export class ChannelService {
       fulfillmentConfig?.type ?? null,
     )
 
-    const usdToTnd = await this.fx.getRate('USD', 'TND')
+    const usdToTnd = await this.fx.ensureTodayRate('USD', 'TND')
     const normalizedMoney = normalizeMoneyAmount(
       normalized.totalPrice,
       normalized.currency,
@@ -457,10 +458,22 @@ export class ChannelService {
       },
     })
     if (!integration) throw new UnauthorizedException('Integration not found')
+    await this.fx.ensureTodayRate('USD', 'TND')
     const adapter = this.resolveAdapter(integration.type)
     const rows = await adapter.fetchOrders(this.toIntegrationForAdapter(integration), params)
     for (const rawOrder of rows) {
       await this.ingestOrder(integration.id, rawOrder, integration.type, integration.tenantId)
+    }
+    const rate = await this.fx.getRate('USD', 'TND')
+    const backfilled = await backfillTenantOrderCurrencies(
+      this.prisma,
+      integration.tenantId,
+      rate,
+    )
+    if (backfilled > 0) {
+      this.logger.log(
+        `[FX] Backfilled ${backfilled} order(s) for tenant ${integration.tenantId} after sync`,
+      )
     }
     await this.prisma.channelIntegration.update({
       where: { id: integration.id },

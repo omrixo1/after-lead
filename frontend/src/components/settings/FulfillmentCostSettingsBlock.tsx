@@ -129,14 +129,17 @@ export function FulfillmentCostSettingsBlock({
         if (fc !== undefined) body.deliveryFeeChargedTnd = fc
       }
       if (activeModes.has('FULFILLMENT_CENTER')) {
-        for (const [draft, key, label] of [
+        const fcFields: Array<[string, keyof Parameters<typeof patchFulfillmentAppSettings>[1], string]> = [
           [fcH, 'fcHandlingFeeTnd', 'Traitement'],
           [fcP, 'fcPackagingFeeTnd', 'Emballage'],
-          [fcConf, 'fcConfirmationFeeTnd', 'Confirmation COD'],
           [fcD, 'fcDeliveryFeeTnd', 'Livraison'],
           [fcR, 'fcReturnFeeTnd', 'Retour'],
           [fcS, 'fcStorageFeeTnd', 'Stockage'],
-        ] as const) {
+        ]
+        if (fcConfirmsOrders) {
+          fcFields.splice(2, 0, [fcConf, 'fcConfirmationFeeTnd', 'Confirmation COD'])
+        }
+        for (const [draft, key, label] of fcFields) {
           const v = parseDraft(draft)
           if (draft.trim() && v === undefined) throw new Error(`Montant FC invalide (${label}).`)
           if (v !== undefined) (body as Record<string, number>)[key] = v
@@ -217,20 +220,26 @@ export function FulfillmentCostSettingsBlock({
       {activeModes.has('FULFILLMENT_CENTER') ? (
         <div className="space-y-2 rounded-lg border border-[#E5E7EB] bg-white p-3 dark:border-border dark:bg-card">
           <p className="text-xs font-semibold text-[#1F2937] dark:text-foreground">Entrepôt externe (fulfillment)</p>
-          <p className="text-[11px] text-muted-foreground">
-            {fcConfirmsOrders
-              ? 'Confirmation COD gérée par le centre — renseignez le frais par appel confirmé.'
-              : 'Confirmation par votre équipe — le frais « confirmation » peut rester vide.'}
-          </p>
+          {fcConfirmsOrders ? (
+            <p className="text-[11px] text-muted-foreground">
+              Confirmation COD gérée par le centre — renseignez le frais par appel confirmé.
+            </p>
+          ) : (
+            <p className="text-[11px] text-muted-foreground">
+              Confirmation par votre équipe — les frais COD ne s&apos;appliquent pas ici.
+            </p>
+          )}
           <div className="grid gap-2 sm:grid-cols-2">
             <CostField label="Traitement / commande" value={fcH} onChange={setFcH} />
             <CostField label="Emballage / commande" value={fcP} onChange={setFcP} />
-            <CostField
-              label="Confirmation COD"
-              hint={fcConfirmsOrders ? 'Par commande confirmée par le FC' : 'Non utilisé (équipe interne)'}
-              value={fcConf}
-              onChange={setFcConf}
-            />
+            {fcConfirmsOrders ? (
+              <CostField
+                label="Confirmation COD"
+                hint="Par commande confirmée par le FC"
+                value={fcConf}
+                onChange={setFcConf}
+              />
+            ) : null}
             <CostField label="Livraison / commande" value={fcD} onChange={setFcD} />
             <CostField label="Retour / commande" value={fcR} onChange={setFcR} />
             <div className="sm:col-span-2">

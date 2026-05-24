@@ -36,8 +36,8 @@ type AuthContextValue = {
   token: string | null
   user: AuthUser | null
   status: AuthStatus
-  login: (email: string, password: string, rememberMe?: boolean) => Promise<void>
-  register: (input: RegisterInput, rememberMe?: boolean) => Promise<void>
+  login: (email: string, password: string, cfTurnstileToken: string, rememberMe?: boolean) => Promise<void>
+  register: (input: RegisterInput, cfTurnstileToken: string, rememberMe?: boolean) => Promise<void>
   logout: () => void
   refreshUser: () => Promise<void>
 }
@@ -108,10 +108,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [])
 
   const login = useCallback(
-    async (email: string, password: string, rememberMe = true) => {
+    async (email: string, password: string, cfTurnstileToken: string, rememberMe = true) => {
       const res = await apiFetch<LoginResponse>('/auth/login', {
         method: 'POST',
-        body: JSON.stringify({ email, password }),
+        body: JSON.stringify({ email, password, cfTurnstileToken }),
       })
       applySessionFromLoginResponse(res, rememberMe)
     },
@@ -119,11 +119,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   )
 
   const register = useCallback(
-    async (input: RegisterInput, rememberMe = true) => {
+    async (input: RegisterInput, cfTurnstileToken: string, rememberMe = true) => {
       const body: Record<string, string | undefined> = {
         email: input.email.trim().toLowerCase(),
         password: input.password,
         tenantName: input.tenantName.trim(),
+        cfTurnstileToken,
       }
       const slug = input.tenantSlug?.trim()
       if (slug && slug.length >= 2) body.tenantSlug = slug

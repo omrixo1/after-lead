@@ -8,14 +8,13 @@ import {
   SectionTitle,
   formatRoas,
 } from '@/components/analytics/analytics-dashboard-ui'
+import { DualMoney } from '@/components/analytics/dual-money'
 import { Button } from '@/components/ui/button'
 import type { AnalyticsSummaryMetrics } from '@/lib/analytics-api'
-import { formatMoney, type DisplayCurrency } from '@/lib/format-money'
 import { cn } from '@/lib/utils'
 
 export default function AnalyticsMetaPanel({
   summary,
-  reportingCurrency,
   effectiveAdSpend,
   metaLiveConnected,
   metaMetricsLoading,
@@ -23,17 +22,18 @@ export default function AnalyticsMetaPanel({
   periodTo,
   fxRate,
   fxRateDate,
+  utmCoverageRate = 0,
   onEditAdSpend,
 }: {
   summary: AnalyticsSummaryMetrics
-  reportingCurrency: DisplayCurrency
   effectiveAdSpend: number
   metaLiveConnected: boolean
   metaMetricsLoading: boolean
   periodFrom: string
   periodTo: string
-  fxRate: number
+  fxRate: number | null
   fxRateDate: string
+  utmCoverageRate?: number
   onEditAdSpend: () => void
 }) {
   return (
@@ -57,17 +57,19 @@ export default function AnalyticsMetaPanel({
         {metaLiveConnected && metaMetricsLoading ? (
           <Loader2 className="inline size-8 animate-spin text-[#6D28D9]" />
         ) : (
-          formatMoney(effectiveAdSpend, reportingCurrency)
+          <DualMoney value={effectiveAdSpend} fxRate={fxRate} />
         )}
       </p>
       <p className="text-xs text-[#6B7280]">
         {metaLiveConnected
           ? `Période ${periodFrom} → ${periodTo} (Meta live)`
-          : 'Budget ce mois (saisie manuelle)'}
+          : 'Budget ce mois (saisie manuelle, USD)'}
       </p>
-      <p className="mt-1 text-[10px] text-muted-foreground">
-        Taux USD→TND {fxRate} · {fxRateDate}
-      </p>
+      {fxRate != null && fxRate > 0 ? (
+        <p className="mt-1 text-[10px] text-muted-foreground">
+          Taux USD→TND {fxRate} · {fxRateDate}
+        </p>
+      ) : null}
       <div className={cn('mt-6 grid grid-cols-2 gap-4 rounded-xl p-4', PASTEL.indigo)}>
         <div>
           <p className="text-xs opacity-80">ROAS</p>
@@ -76,10 +78,28 @@ export default function AnalyticsMetaPanel({
         <div>
           <p className="text-xs opacity-80">Coût / lead</p>
           <p className="text-xl font-bold tabular-nums">
-            {formatMoney(summary.costPerLead ?? summary.cac, reportingCurrency)}
+            <DualMoney value={summary.costPerLead} fxRate={fxRate} />
           </p>
         </div>
       </div>
+      {metaLiveConnected && utmCoverageRate < 0.1 ? (
+        <div
+          className="mt-4 rounded-lg border border-[#C7D2FE] bg-[#EEF2FF]/80 px-3 py-2.5 dark:border-indigo-900/50 dark:bg-indigo-950/30"
+          role="status"
+        >
+          <p className="text-xs text-[#4338CA] dark:text-indigo-200">
+            Activez le tracking UTM sur vos publicités Meta pour voir le ROAS par campagne.{' '}
+            <a
+              href="https://developers.facebook.com/docs/marketing-api/tracking-specs"
+              target="_blank"
+              rel="noreferrer"
+              className="font-medium underline underline-offset-2"
+            >
+              Guide d&apos;installation UTM
+            </a>
+          </p>
+        </div>
+      ) : null}
       {metaLiveConnected ? (
         <Button
           type="button"

@@ -1,9 +1,15 @@
-import { Building2, Eye, EyeOff, ImageIcon, Loader2 } from 'lucide-react'
-import { useState } from 'react'
-import { Navigate, useLocation, useNavigate } from 'react-router-dom'
+import { Eye, EyeOff, ImageIcon, Loader2 } from 'lucide-react'
+import { useRef, useState } from 'react'
+import { Navigate, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 
 import { useAuth } from '@/auth/auth-context'
+import {
+  AuthTurnstileField,
+  type AuthTurnstileFieldHandle,
+} from '@/components/auth/auth-turnstile-field'
+import { AfterLeadLogo } from '@/components/layout/after-lead-logo'
 import { ApiError } from '@/lib/api'
+import { getApiBase } from '@/lib/api-base'
 import { academyCanvas, academyShell } from '@/lib/academy-ui'
 import { Button } from '@/components/ui/button'
 import { Skeleton, SkeletonText } from '@/components/ui/Skeleton'
@@ -11,6 +17,44 @@ import { Input } from '@/components/ui/input'
 import { cn } from '@/lib/utils'
 
 type Screen = 'login' | 'register'
+
+const TURNSTILE_SITE_KEY = import.meta.env.VITE_TURNSTILE_SITE_KEY as string | undefined
+
+function isTurnstileFailure(err: unknown): boolean {
+  if (!(err instanceof ApiError)) return false
+  const msg = err.message.toLowerCase()
+  return msg.includes('vérification bot') || msg.includes('vérification de sécurité')
+}
+
+function isTurnstileUnavailable(err: unknown): boolean {
+  if (!(err instanceof ApiError)) return false
+  return (
+    err.status === 503 ||
+    err.message.includes('Service de vérification indisponible')
+  )
+}
+
+function authSubmitError(err: unknown, fallback: string): {
+  turnstileError: string | null
+  error: string | null
+} {
+  if (isTurnstileUnavailable(err)) {
+    return {
+      turnstileError: 'Service de vérification indisponible. Réessayez dans un instant.',
+      error: null,
+    }
+  }
+  if (isTurnstileFailure(err)) {
+    return {
+      turnstileError: 'Vérification de sécurité échouée. Veuillez réessayer.',
+      error: null,
+    }
+  }
+  return {
+    turnstileError: null,
+    error: err instanceof ApiError ? err.message : fallback,
+  }
+}
 
 function GoogleIcon() {
   return (
@@ -44,12 +88,17 @@ function AppleLogoIcon() {
 }
 
 function SocialAuthButtons({ action }: { action: 'Sign in' | 'Sign up' }) {
+  function handleGoogle() {
+    window.location.href = `${getApiBase()}/auth/google`
+  }
+
   return (
     <div className="space-y-3">
       <div className="grid gap-2.5">
         <Button
           type="button"
           variant="outline"
+          onClick={handleGoogle}
           className="h-10 gap-3 border-white/15 bg-white/[0.04] text-sm font-medium text-white hover:bg-white/[0.08] hover:text-white"
         >
           <GoogleIcon />
@@ -77,6 +126,7 @@ export function LoginPage() {
   const { login, register, status } = useAuth()
   const navigate = useNavigate()
   const location = useLocation()
+  const [searchParams] = useSearchParams()
   const from = (location.state as { from?: { pathname: string } } | null)?.from?.pathname
 
   const [screen, setScreen] = useState<Screen>('login')
@@ -88,11 +138,21 @@ export function LoginPage() {
   const [rememberMe, setRememberMe] = useState(true)
   const [showPassword, setShowPassword] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [turnstileToken, setTurnstileToken] = useState<string | null>(null)
+  const [turnstileError, setTurnstileError] = useState<string | null>(null)
   const [submitting, setSubmitting] = useState(false)
+  const turnstileRef = useRef<AuthTurnstileFieldHandle>(null)
+
+  function resetTurnstile() {
+    setTurnstileToken(null)
+    turnstileRef.current?.reset()
+  }
 
   function switchScreen(next: Screen) {
     setScreen(next)
     setError(null)
+    setTurnstileError(null)
+    resetTurnstile()
   }
 
   if (status === 'loading') {
@@ -123,22 +183,29 @@ export function LoginPage() {
   async function onLogin(e: React.FormEvent) {
     e.preventDefault()
     setError(null)
+    setTurnstileError(null)
+    if (!turnstileToken) {
+      setTurnstileError('Vérification de sécurité échouée. Veuillez réessayer.')
+      return
+    }
     setSubmitting(true)
     try {
-      await login(email.trim(), password, rememberMe)
+      await login(email.trim(), password, turnstileToken, rememberMe)
       navigate(from && from !== '/login' ? from : '/dashboard', { replace: true })
     } catch (err) {
-      const msg =
-        err instanceof ApiError ? err.message : 'Connexion impossible. Réessayez.'
-      setError(msg)
+      const feedback = authSubmitError(err, 'Connexion impossible. Réessayez.')
+      setTurnstileError(feedback.turnstileError)
+      setError(feedback.error)
     } finally {
       setSubmitting(false)
+      resetTurnstile()
     }
   }
 
   async function onRegister(e: React.FormEvent) {
     e.preventDefault()
     setError(null)
+    setTurnstileError(null)
 
     const org = tenantName.trim()
     if (!org) {
@@ -153,6 +220,10 @@ export function LoginPage() {
       setError('Le mot de passe doit contenir au moins 8 caractères.')
       return
     }
+    if (!turnstileToken) {
+      setTurnstileError('Vérification de sécurité échouée. Veuillez réessayer.')
+      return
+    }
 
     setSubmitting(true)
     try {
@@ -163,19 +234,21 @@ export function LoginPage() {
           tenantName: org,
           ...(fullName.trim() ? { fullName: fullName.trim() } : {}),
         },
+        turnstileToken,
         rememberMe,
       )
       navigate(from && from !== '/login' ? from : '/dashboard', { replace: true })
     } catch (err) {
-      const msg =
-        err instanceof ApiError
-          ? err.message
-          : 'Création du compte impossible. Réessayez.'
-      setError(msg)
+      const feedback = authSubmitError(err, 'Création du compte impossible. Réessayez.')
+      setTurnstileError(feedback.turnstileError)
+      setError(feedback.error)
     } finally {
       setSubmitting(false)
+      resetTurnstile()
     }
   }
+
+  const canSubmit = Boolean(turnstileToken && TURNSTILE_SITE_KEY) && !submitting
 
   const isLogin = screen === 'login'
 
@@ -187,36 +260,47 @@ export function LoginPage() {
     'focus-visible:text-white focus-visible:decoration-white/70 focus-visible:ring-2 focus-visible:ring-white/25 focus-visible:ring-offset-2 focus-visible:ring-offset-[#080808]',
   )
 
+  const legalLinkClass = cn(
+    'font-medium text-white/75 underline decoration-white/45 decoration-2 underline-offset-[4px]',
+    'outline-none transition-[color,text-decoration-color,text-underline-offset] duration-200',
+    'hover:text-white hover:decoration-white/80 hover:underline-offset-[6px]',
+    'focus-visible:text-white focus-visible:decoration-white/80 focus-visible:ring-2 focus-visible:ring-white/25 focus-visible:ring-offset-2 focus-visible:ring-offset-[#080808]',
+  )
+
+  const authSubmitButtonClass = cn(
+    'h-11 w-full border border-transparent bg-[var(--brand-orange)] text-white transition-colors duration-200',
+    'hover:border-[var(--brand-orange-light)] hover:bg-[var(--brand-orange-light)] hover:text-white hover:[&_svg]:text-white',
+    'focus-visible:ring-[var(--brand-orange)]/40',
+  )
+
   return (
     <div className="min-h-svh bg-[#080808] text-white lg:h-svh lg:overflow-hidden">
       <div className="grid min-h-svh items-center gap-10 px-6 py-8 lg:h-svh lg:min-h-0 lg:grid-cols-[0.82fr_1.18fr] lg:items-stretch lg:pl-24 lg:pr-8">
         <main className="mx-auto flex w-full max-w-[420px] flex-col justify-center lg:self-center">
-          <div className="mb-5 flex size-9 items-center justify-center rounded-md border border-white/20 bg-white/[0.03]">
-            <Building2 className="size-5 text-white" aria-hidden />
-          </div>
-
           <div
             key={screen}
             className={cn(
-              'origin-top will-change-transform',
+              'origin-top -mt-5 will-change-transform',
               'motion-reduce:animate-none motion-reduce:opacity-100',
               'motion-safe:animate-in motion-safe:fade-in-0 motion-safe:zoom-in-[0.988] motion-safe:slide-in-from-bottom-2',
               'motion-safe:duration-[560ms] motion-safe:ease-[cubic-bezier(0.16,1,0.3,1)]',
             )}
           >
-            <div className="space-y-2">
-              <h1 className="text-3xl font-semibold tracking-[-0.03em]">
+            <header className="mb-8">
+              <AfterLeadLogo className="h-8 w-auto [&_g]:fill-white" />
+              <h1 className="mt-5 text-[1.375rem] font-medium leading-tight tracking-[-0.02em] text-white/95 sm:text-2xl">
                 {isLogin ? 'Sign in' : 'Create an account'}
               </h1>
-              <p className="max-w-sm text-sm leading-6 text-white/55">
-                {isLogin
-                  ? 'Welcome back. Enter your details below to access your workspace.'
-                  : "Let's get started. Fill in the details below to create your account."}
+            </header>
+
+            {searchParams.get('error') === 'google_failed' ? (
+              <p className="mb-4 text-center text-sm text-red-400" role="alert">
+                Connexion Google échouée. Veuillez réessayer.
               </p>
-            </div>
+            ) : null}
 
             {isLogin ? (
-              <form onSubmit={onLogin} className="mt-6 space-y-4">
+              <form onSubmit={onLogin} className="mt-0 space-y-4">
               <SocialAuthButtons action="Sign in" />
 
               <div className="space-y-2">
@@ -292,10 +376,19 @@ export function LoginPage() {
                 </p>
               ) : null}
 
+              <AuthTurnstileField
+                ref={turnstileRef}
+                onTokenChange={(token) => {
+                  setTurnstileToken(token)
+                  if (token) setTurnstileError(null)
+                }}
+                error={turnstileError}
+              />
+
               <Button
                 type="submit"
-                className="h-11 w-full border border-transparent bg-white text-[#080808] transition-colors duration-200 hover:border-white/20 hover:bg-[#080808] hover:text-white hover:[&_svg]:text-white"
-                disabled={submitting}
+                className={authSubmitButtonClass}
+                disabled={!canSubmit}
               >
                 {submitting ? (
                   <>
@@ -319,7 +412,7 @@ export function LoginPage() {
               </p>
               </form>
             ) : (
-              <form onSubmit={onRegister} className="mt-5 space-y-3">
+              <form onSubmit={onRegister} className="mt-0 space-y-3">
               <SocialAuthButtons action="Sign up" />
 
               <div className="grid gap-3 sm:grid-cols-2">
@@ -453,10 +546,19 @@ export function LoginPage() {
                 </p>
               ) : null}
 
+              <AuthTurnstileField
+                ref={turnstileRef}
+                onTokenChange={(token) => {
+                  setTurnstileToken(token)
+                  if (token) setTurnstileError(null)
+                }}
+                error={turnstileError}
+              />
+
               <Button
                 type="submit"
-                className="h-11 w-full bg-white text-[#080808] hover:bg-white/90"
-                disabled={submitting}
+                className={authSubmitButtonClass}
+                disabled={!canSubmit}
               >
                 {submitting ? (
                   <>
@@ -481,6 +583,22 @@ export function LoginPage() {
               </form>
             )}
           </div>
+
+          <p className="mt-8 text-center text-xs leading-relaxed text-white/45">
+            By continuing, I agree to After Lead&apos;s{' '}
+            <a href="#" className={legalLinkClass}>
+              terms
+            </a>
+            ,{' '}
+            <a href="#" className={legalLinkClass}>
+              privacy policy
+            </a>
+            , and{' '}
+            <a href="#" className={legalLinkClass}>
+              cookie policy
+            </a>
+            .
+          </p>
         </main>
 
         <aside className="hidden min-h-[calc(100svh-4rem)] rounded-3xl bg-[#d9d9d9] p-8 text-[#8a8a8a] lg:flex lg:items-center lg:justify-center">

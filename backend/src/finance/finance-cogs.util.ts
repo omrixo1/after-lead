@@ -17,13 +17,23 @@ export async function sumOutboundCogsAggregate(
     from: Date
     to: Date
     channelIntegrationId?: string
-    /** Si true : uniquement OUTBOUND rattachés à une commande `SHIPPED`. */
+    /** If true : uniquement OUTBOUND rattachés à une commande `SHIPPED`. */
     shippedOrdersOnly?: boolean
-    /** Si true avec shippedOrdersOnly : filtre sur firstSeenAt commande (cohort analytics). */
+    /** If true avec shippedOrdersOnly : filtre sur firstSeenAt commande (cohort analytics). */
     cohortFirstSeenAt?: boolean
+    /** Limit COGS to these inventory SKUs. */
+    skus?: string[]
+    /** Limit COGS to movements linked to these orders. */
+    orderIds?: string[]
   },
 ): Promise<OutboundCogsAggregate> {
   const cid = args.channelIntegrationId?.trim() || null
+  const skus = args.skus?.filter(Boolean) ?? []
+  const orderIds = args.orderIds?.filter(Boolean) ?? []
+  const skuFilter = skus.length > 0 ? Prisma.sql`AND ii.sku = ANY(${skus})` : Prisma.sql``
+  const orderFilter =
+    orderIds.length > 0 ? Prisma.sql`AND uo.id = ANY(${orderIds})` : Prisma.sql``
+
   if (args.shippedOrdersOnly) {
     const rows = args.cohortFirstSeenAt
       ? await prisma.$queryRaw<Array<{ cogs: unknown; units: unknown }>>(
@@ -40,6 +50,8 @@ export async function sumOutboundCogsAggregate(
           AND uo."firstSeenAt" <= ${args.to}
           AND uo.status = 'SHIPPED'
           AND (${cid}::text IS NULL OR uo."channelIntegrationId" = ${cid})
+          ${skuFilter}
+          ${orderFilter}
       `,
         )
       : await prisma.$queryRaw<Array<{ cogs: unknown; units: unknown }>>(
@@ -56,6 +68,8 @@ export async function sumOutboundCogsAggregate(
           AND im."createdAt" <= ${args.to}
           AND uo.status = 'SHIPPED'
           AND (${cid}::text IS NULL OR uo."channelIntegrationId" = ${cid})
+          ${skuFilter}
+          ${orderFilter}
       `,
         )
     return { cogsTnd: num(rows[0]?.cogs), unitsSold: Math.round(num(rows[0]?.units)) }
@@ -75,7 +89,8 @@ export async function sumOutboundCogsAggregate(
         AND (${cid}::text IS NULL OR im."universalOrderId" IS NULL OR EXISTS (
           SELECT 1 FROM "UniversalOrder" uo
           WHERE uo.id = im."universalOrderId"
-            AND uo."channelIntegrationId" = ${cid}
+            AND uo."tenantId" = ${args.tenantId}
+            AND (${cid}::text IS NULL OR uo."channelIntegrationId" = ${cid})
         ))
     `,
   )

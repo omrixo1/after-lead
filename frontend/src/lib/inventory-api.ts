@@ -235,6 +235,11 @@ export function listInventoryChannelIntegrations(token: string, tenantId?: strin
   return apiFetch<ChannelIntegrationSummary[]>(`/inventory/channel-integrations${suffix}`, { token })
 }
 
+/** Clé React Query partagée — fulfillment nav + dashboard analytics. */
+export function channelIntegrationsQueryKey(tenantId?: string) {
+  return ['channels', 'integrations', tenantId ?? ''] as const
+}
+
 export function getInventorySourceStatus(token: string, tenantId?: string) {
   const q = new URLSearchParams()
   if (tenantId?.trim()) q.set('tenantId', tenantId.trim())

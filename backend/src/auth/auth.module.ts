@@ -9,6 +9,8 @@ import { TenantModule } from '../tenant/tenant.module'
 
 import { AuthController } from './auth.controller'
 import { AuthService } from './auth.service'
+import { TurnstileService } from './turnstile.service'
+import { GoogleStrategy } from './strategies/google.strategy'
 import { JwtStrategy } from './strategies/jwt.strategy'
 
 @Module({
@@ -30,7 +32,7 @@ import { JwtStrategy } from './strategies/jwt.strategy'
     }),
   ],
   controllers: [AuthController],
-  providers: [AuthService, JwtStrategy],
+  providers: [AuthService, TurnstileService, JwtStrategy, GoogleStrategy],
   exports: [AuthService, JwtModule],
 })
 export class AuthModule {}

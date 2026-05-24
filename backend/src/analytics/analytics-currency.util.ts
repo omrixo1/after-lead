@@ -84,11 +84,5 @@ export function buildAnalyticsWarnings(args: {
     )
   }
 
-  if (args.cogsUnreliable) {
-    warnings.push(
-      'COGS indisponible ou nul malgré des livraisons — marge brute % et BE ROAS masqués. Vérifiez les sorties stock (OUTBOUND).',
-    )
-  }
-
   return warnings
 }

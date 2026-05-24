@@ -53,6 +53,14 @@ const FULFILLMENT_MODE_SET = new Set<FulfillmentMode>([
   'ERP_FULL_SERVICE',
 ])
 const FC_CONFIRMATION_MODE_SET = new Set(['INTERNAL_TEAM', 'FULFILLMENT_CENTER'])
+
+function normalizeFcConfirmationMode(raw: string | null | undefined): string | null {
+  const v = raw?.trim()
+  if (!v) return null
+  if (v === 'INTERNAL' || v === 'INTERNAL_TEAM') return 'INTERNAL_TEAM'
+  if (v === 'FULFILLMENT_CENTER') return 'FULFILLMENT_CENTER'
+  return v
+}
 const MAX_DEVELOPER_API_CREDENTIALS = 5
 
 export type DeveloperApiCredentialRow = {
@@ -1235,8 +1243,8 @@ export class AppSettingsService {
         : current.fulfillmentCenterPartner
     const fulfillmentCenterConfirmationMode =
       dto.fulfillmentCenterConfirmationMode !== undefined
-        ? dto.fulfillmentCenterConfirmationMode.trim() || null
-        : current.fulfillmentCenterConfirmationMode
+        ? normalizeFcConfirmationMode(dto.fulfillmentCenterConfirmationMode.trim() || null)
+        : normalizeFcConfirmationMode(current.fulfillmentCenterConfirmationMode)
     const deliveryCompanyPartner =
       dto.deliveryCompanyPartner !== undefined
         ? dto.deliveryCompanyPartner.trim() || null

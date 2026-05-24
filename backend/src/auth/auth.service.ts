@@ -13,6 +13,7 @@ import { TenantProvisioningService } from '../tenant/tenant-provisioning.service
 
 import type { RegisterDto } from './dto/register.dto'
 import type { JwtPayloadUser } from './strategies/jwt.strategy'
+import type { GoogleOAuthProfile } from './strategies/google.strategy'
 
 const REFRESH_TOKEN_TTL_MS = 30 * 24 * 60 * 60 * 1000
 
@@ -141,6 +142,124 @@ export class AuthService {
       metadata: {
         ip: ipLabel,
         userAgent: meta?.userAgent ? String(meta.userAgent).slice(0, 256) : null,
+      },
+    })
+
+    return {
+      access_token: accessToken,
+      refresh_token: refreshToken,
+      expiresIn,
+      user: {
+        ...this.sanitizeUser(user),
+        assignedShopifyStores: this.mapAssignedShopifyStores(user),
+        sessionId: session.id,
+      },
+    }
+  }
+
+  async loginWithGoogle(
+    googleUser: GoogleOAuthProfile,
+    meta?: { userAgent?: string; ip?: string },
+  ) {
+    const email = googleUser.email.toLowerCase().trim()
+    const userSelect = {
+      id: true,
+      email: true,
+      passwordHash: true,
+      googleId: true,
+      isSuperAdmin: true,
+      tenantId: true,
+      fullName: true,
+      phone: true,
+      salaryTnd: true,
+      salaryPaymentType: true,
+      moduleAccess: true,
+      roles: {
+        include: { role: true },
+      },
+      shopifyStoreAccess: {
+        include: {
+          shopifyStore: {
+            select: { id: true, shopDomain: true, storeName: true },
+          },
+        },
+      },
+    } as const
+
+    let user = await this.prisma.user.findFirst({
+      where: {
+        OR: [{ googleId: googleUser.googleId }, { email }],
+      },
+      select: userSelect,
+    })
+
+    if (!user) {
+      user = await this.prisma.user.create({
+        data: {
+          email,
+          fullName: googleUser.fullName?.trim() || null,
+          googleId: googleUser.googleId,
+          passwordHash: '',
+        },
+        select: userSelect,
+      })
+    } else if (!user.googleId) {
+      user = await this.prisma.user.update({
+        where: { id: user.id },
+        data: { googleId: googleUser.googleId },
+        select: userSelect,
+      })
+    }
+
+    const refreshToken = crypto.randomBytes(32).toString('base64url')
+    const refreshTokenHash = this.hashRefreshToken(refreshToken)
+
+    const userAgent = meta?.userAgent ? meta.userAgent.slice(0, 512) : null
+    const ip = meta?.ip ? meta.ip.slice(0, 128) : null
+
+    await this.prisma.authSession.updateMany({
+      where: {
+        userId: user.id,
+        revokedAt: null,
+        ip,
+        userAgent,
+      },
+      data: { revokedAt: new Date(), refreshTokenHash: null },
+    })
+
+    const session = await this.prisma.authSession.create({
+      data: {
+        userId: user.id,
+        userAgent,
+        ip,
+        refreshTokenHash,
+      },
+    })
+
+    const { accessToken, expiresIn } = await this.issueAccessToken({
+      sub: user.id,
+      email: user.email,
+      isSuperAdmin: user.isSuperAdmin,
+      sid: session.id,
+      tenantId: user.tenantId ?? null,
+    })
+
+    const ipLabel = meta?.ip ? String(meta.ip).slice(0, 128) : null
+    await this.audit.log({
+      userId: user.id,
+      userEmail: user.email,
+      action: 'AUTH_LOGIN',
+      description: ipLabel
+        ? `Connexion Google réussie · ${user.email} · IP ${ipLabel}`
+        : `Connexion Google réussie · ${user.email}`,
+      method: 'GET',
+      path: '/auth/google/callback',
+      entityType: 'auth',
+      entityId: session.id,
+      metadata: {
+        ip: ipLabel,
+        userAgent: meta?.userAgent ? String(meta.userAgent).slice(0, 256) : null,
+        provider: 'google',
       },
     })
 

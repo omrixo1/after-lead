@@ -1,3 +1,4 @@
+import { useQuery } from '@tanstack/react-query'
 import {
   createContext,
   useContext,
@@ -19,10 +20,9 @@ import {
   writeFulfillmentNavigationCache,
 } from '@/lib/fulfillment-navigation-cache'
 import {
-  getChannelIntegrationsSessionCache,
-  setChannelIntegrationsSessionCache,
-} from '@/lib/inventory-session-cache'
-import { listInventoryChannelIntegrations } from '@/lib/inventory-api'
+  channelIntegrationsQueryKey,
+  listInventoryChannelIntegrations,
+} from '@/lib/inventory-api'
 import { getPackPickHasActive } from '@/lib/pack-pick-api'
 import { getReturnsHasActive } from '@/lib/returns-api'
 
@@ -50,7 +50,8 @@ const FulfillmentNavigationContext = createContext<FulfillmentNavigationValue>({
 })
 
 export function FulfillmentNavigationProvider({ children }: { children: ReactNode }) {
-  const { token } = useAuth()
+  const { token, user } = useAuth()
+  const tenantId = user?.tenantId
   const [activeShopDomain, setActiveShopDomain] = useState<string | null>(
     getActiveShopifyShopDomain(),
   )
@@ -59,6 +60,13 @@ export function FulfillmentNavigationProvider({ children }: { children: ReactNod
   )
   const [hydrated, setHydrated] = useState(false)
   const [refreshTick, setRefreshTick] = useState(0)
+
+  const integrationsQ = useQuery({
+    queryKey: channelIntegrationsQueryKey(tenantId),
+    queryFn: () => listInventoryChannelIntegrations(token!, tenantId),
+    enabled: Boolean(token),
+    staleTime: 60_000,
+  })
 
   useEffect(() => {
     const sync = () => setActiveShopDomain(getActiveShopifyShopDomain())
@@ -77,6 +85,12 @@ export function FulfillmentNavigationProvider({ children }: { children: ReactNod
   }, [])
 
   useEffect(() => {
+    if (refreshTick > 0) {
+      void integrationsQ.refetch()
+    }
+  }, [refreshTick, integrationsQ.refetch])
+
+  useEffect(() => {
     if (!token) {
       setValueState(null)
       setHydrated(true)
@@ -90,15 +104,19 @@ export function FulfillmentNavigationProvider({ children }: { children: ReactNod
     } else {
       setHydrated(false)
     }
+
+    const integrations = integrationsQ.data
+    if (integrations === undefined) {
+      if (!integrationsQ.isLoading && integrationsQ.isError) {
+        if (!cancelled && !cachedNav) setValueState(null)
+        if (!cancelled) setHydrated(true)
+      }
+      return
+    }
+
     ;(async () => {
       try {
         const activeDomain = activeShopDomain?.trim().toLowerCase() ?? null
-        let integrations =
-          refreshTick > 0 ? null : getChannelIntegrationsSessionCache()
-        if (!integrations) {
-          integrations = await listInventoryChannelIntegrations(token)
-          setChannelIntegrationsSessionCache(integrations)
-        }
         const hasConnectedStore = integrations.length > 0
         if (!hasConnectedStore) {
           if (cancelled) return
@@ -177,7 +195,14 @@ export function FulfillmentNavigationProvider({ children }: { children: ReactNod
     return () => {
       cancelled = true
     }
-  }, [activeShopDomain, refreshTick, token])
+  }, [
+    activeShopDomain,
+    integrationsQ.data,
+    integrationsQ.isError,
+    integrationsQ.isLoading,
+    refreshTick,
+    token,
+  ])
 
   const value = useMemo<FulfillmentNavigationValue>(
     () => ({

@@ -1,4 +1,4 @@
-import { IsEmail, IsOptional, IsString, MaxLength, MinLength } from 'class-validator'
+import { IsEmail, IsNotEmpty, IsOptional, IsString, MaxLength, MinLength } from 'class-validator'
 
 export class RegisterDto {
   @IsEmail()
@@ -26,4 +26,8 @@ export class RegisterDto {
   @IsString()
   @MaxLength(200)
   fullName?: string
+
+  @IsString()
+  @IsNotEmpty()
+  cfTurnstileToken!: string
 }

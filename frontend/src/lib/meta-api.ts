@@ -142,6 +142,26 @@ export function getMetaMetricsSummary(
   return apiFetch<MetaMetricsSummary>(`/meta/metrics/summary?${q.toString()}`, { token })
 }
 
+export type MetaCampaignFilterOption = {
+  campaignId: string
+  campaignName: string
+  totalSpend: number
+  level: 'CAMPAIGN'
+}
+
+export function getMetaCampaignsForFilter(
+  token: string,
+  from: string,
+  to: string,
+  tenantId?: string,
+  reportingCurrency?: 'USD' | 'TND',
+) {
+  const q = new URLSearchParams({ from, to })
+  if (tenantId) q.set('tenantId', tenantId)
+  if (reportingCurrency) q.set('reportingCurrency', reportingCurrency)
+  return apiFetch<MetaCampaignFilterOption[]>(`/meta/campaigns?${q.toString()}`, { token })
+}
+
 export function getMetaMetricsCampaigns(
   token: string,
   from: string,

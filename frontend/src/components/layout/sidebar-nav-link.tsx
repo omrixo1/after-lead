@@ -39,7 +39,7 @@ type SidebarNavItemGroupProps = {
 export function SidebarNavItemGroup({ children, className, layoutKey }: SidebarNavItemGroupProps) {
   const containerRef = useRef<HTMLDivElement>(null)
   const location = useLocation()
-  const [indicator, setIndicator] = useState({ top: 0, height: 0, opacity: 0 })
+  const [indicator, setIndicator] = useState({ top: 0, left: 0, width: 0, height: 0, opacity: 0 })
 
   useLayoutEffect(() => {
     const container = containerRef.current
@@ -53,9 +53,13 @@ export function SidebarNavItemGroup({ children, className, layoutKey }: SidebarN
         setIndicator((prev) => (prev.opacity === 0 ? prev : { ...prev, opacity: 0 }))
         return
       }
+      const containerRect = container.getBoundingClientRect()
+      const activeRect = activeEl.getBoundingClientRect()
       setIndicator({
-        top: activeEl.offsetTop,
-        height: activeEl.offsetHeight,
+        top: activeRect.top - containerRect.top + container.scrollTop,
+        left: activeRect.left - containerRect.left + container.scrollLeft,
+        width: activeRect.width,
+        height: activeRect.height,
         opacity: 1,
       })
     }
@@ -63,6 +67,9 @@ export function SidebarNavItemGroup({ children, className, layoutKey }: SidebarN
     update()
     const observer = new ResizeObserver(update)
     observer.observe(container)
+    for (const child of container.querySelectorAll('a, button')) {
+      observer.observe(child)
+    }
     return () => observer.disconnect()
   }, [location.pathname, location.search, layoutKey])
 
@@ -71,11 +78,13 @@ export function SidebarNavItemGroup({ children, className, layoutKey }: SidebarN
       <div
         aria-hidden
         className={cn(
-          'pointer-events-none absolute inset-x-0 rounded-lg bg-[#E5E8EC] dark:bg-white/10',
-          'transition-[top,height,opacity] duration-200 ease-[cubic-bezier(0.32,0.72,0,1)] motion-reduce:transition-none',
+          'pointer-events-none absolute rounded-lg bg-[#E5E8EC] dark:bg-white/10',
+          'transition-[top,left,width,height,opacity] duration-200 ease-[cubic-bezier(0.32,0.72,0,1)] motion-reduce:transition-none',
         )}
         style={{
           top: indicator.top,
+          left: indicator.left,
+          width: indicator.width,
           height: indicator.height,
           opacity: indicator.opacity,
         }}

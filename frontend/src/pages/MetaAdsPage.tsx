@@ -359,18 +359,19 @@ export function MetaAdsPage() {
                 <th className="px-4 py-2.5 font-medium">Revenu ERP</th>
                 <th className="px-4 py-2.5 font-medium">ROAS réel</th>
                 <th className="px-4 py-2.5 font-medium">Coût/cmd</th>
+                <th className="px-4 py-2.5 font-medium" aria-hidden />
               </tr>
             </thead>
             <tbody className="divide-y divide-[#E5E7EB] dark:divide-border">
               {refreshing && campaigns.length === 0 ? (
                 <tr>
-                  <td colSpan={8} className="px-4 py-8 text-center text-muted-foreground">
+                  <td colSpan={9} className="px-4 py-8 text-center text-muted-foreground">
                     <Loader2 className="mx-auto size-5 animate-spin" aria-hidden />
                   </td>
                 </tr>
               ) : campaigns.length === 0 ? (
                 <tr>
-                  <td colSpan={8} className="px-4 py-8 text-center text-muted-foreground">
+                  <td colSpan={9} className="px-4 py-8 text-center text-muted-foreground">
                     Aucune campagne sur cette période.
                   </td>
                 </tr>
@@ -403,6 +404,13 @@ export function MetaAdsPage() {
                             row.costPerConfirmedOrderTnd ?? 0,
                           )
                         : '—'}
+                    </td>
+                    <td className="px-4 py-2.5 text-right">
+                      <Button type="button" variant="ghost" size="sm" className="h-7 text-xs" asChild>
+                        <Link to={`/dashboard?campaignIds=${encodeURIComponent(row.campaignId)}`}>
+                          Voir métriques →
+                        </Link>
+                      </Button>
                     </td>
                   </tr>
                 ))

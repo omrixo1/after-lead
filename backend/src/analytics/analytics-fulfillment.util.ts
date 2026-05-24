@@ -14,6 +14,9 @@ export const FULFILLMENT_TYPES: FulfillmentType[] = [
 
 export type FulfillmentCostConfig = {
   type?: FulfillmentType
+  fulfillmentCenterConfirmationMode?: string | null
+  fcName?: string | null
+  carrierName?: string | null
   internalDeliveryCostTnd: unknown
   internalReturnCostTnd: unknown
   externalDeliveryCostTnd: unknown
@@ -29,6 +32,9 @@ export type FulfillmentCostConfig = {
 
 export const FULFILLMENT_COST_CONFIG_SELECT = {
   type: true,
+  fulfillmentCenterConfirmationMode: true,
+  fcName: true,
+  carrierName: true,
   internalDeliveryCostTnd: true,
   internalReturnCostTnd: true,
   externalDeliveryCostTnd: true,
@@ -103,11 +109,41 @@ export function orderDeliveryCostTnd(
       return (
         num(fc.fcHandlingFeeTnd) +
         num(fc.fcPackagingFeeTnd) +
-        num(fc.fcDeliveryFeeTnd) +
-        num(fc.fcConfirmationFeeTnd)
+        num(fc.fcDeliveryFeeTnd)
       )
     default:
       return 0
+  }
+}
+
+/** FC confirmation fee — only when the FC handles COD confirmation calls. */
+export function orderConfirmationCostTnd(
+  type: FulfillmentType,
+  fc: FulfillmentCostConfig | null | undefined,
+): number {
+  if (type !== 'FULFILLMENT_CENTER' || !fc) return 0
+  const mode = (fc.fulfillmentCenterConfirmationMode ?? 'FULFILLMENT_CENTER').trim()
+  if (mode !== 'FULFILLMENT_CENTER') return 0
+  return num(fc.fcConfirmationFeeTnd)
+}
+
+export function deliveryOwnerLabel(
+  type: FulfillmentType,
+  fc: FulfillmentCostConfig | null | undefined,
+): string {
+  switch (type) {
+    case 'LIVRAISON_INTERNE':
+      return 'Livreurs internes'
+    case 'LIVRAISON_EXTERNE': {
+      const name = fc?.carrierName?.trim()
+      return name ? `Transporteur: ${name}` : 'Transporteur externe'
+    }
+    case 'FULFILLMENT_CENTER': {
+      const name = fc?.fcName?.trim()
+      return name ? `FC: ${name}` : 'Fulfillment center'
+    }
+    default:
+      return ''
   }
 }
 
@@ -145,34 +181,45 @@ export function orderFulfillmentCostTnd(
 
 type TypeAccumulator = {
   orderCount: number
+  confirmedCount: number
   productCogsTnd: number
   fulfillmentCostTnd: number
+  confirmationCostTnd: number
   returnCount: number
   returnCostTnd: number
+  partnerLabel: string | null
 }
 
 function emptyAccumulator(): TypeAccumulator {
   return {
     orderCount: 0,
+    confirmedCount: 0,
     productCogsTnd: 0,
     fulfillmentCostTnd: 0,
+    confirmationCostTnd: 0,
     returnCount: 0,
     returnCostTnd: 0,
+    partnerLabel: null,
   }
 }
 
 export type FulfillmentBreakdownRow = {
   type: FulfillmentType
   orderCount: number
+  confirmedOrders: number
   deliveredRevenue: number
   productCogs: number
   fulfillmentCost: number
+  confirmationCost: number
   totalCost: number
   grossMargin: number
   grossMarginPct: number
   beRoas: number
   returnCost: number
   returnCount: number
+  deliveryRate: number
+  returnRate: number
+  deliveryOwnerLabel: string
 }
 
 export type FulfillmentConfigWarning = {
@@ -184,6 +231,7 @@ export type FulfillmentConfigWarning = {
 
 export type FulfillmentAnalyticsAggregate = {
   fulfillmentCostTnd: number
+  confirmationCostTnd: number
   returnCostTnd: number
   productCogsByTypeTnd: Map<FulfillmentType, number>
   breakdown: FulfillmentBreakdownRow[]
@@ -198,11 +246,22 @@ function moneySqlExpr(reporting: ReportingCurrency): Prisma.Sql {
   return Prisma.sql`COALESCE("amountTnd", CASE WHEN UPPER("currency") = 'TND' THEN "totalPrice" END)`
 }
 
+function requiredCostFieldsForType(
+  type: FulfillmentType,
+  fc: FulfillmentCostConfig | null | undefined,
+): (keyof FulfillmentCostConfig)[] {
+  const required = REQUIRED_COST_FIELDS[type]
+  if (type !== 'FULFILLMENT_CENTER') return required
+  const mode = (fc?.fulfillmentCenterConfirmationMode ?? 'FULFILLMENT_CENTER').trim()
+  if (mode === 'FULFILLMENT_CENTER') return required
+  return required.filter((field) => field !== 'fcConfirmationFeeTnd')
+}
+
 function missingCostFieldsForType(
   type: FulfillmentType,
   fc: FulfillmentCostConfig | null | undefined,
 ): string[] {
-  const required = REQUIRED_COST_FIELDS[type]
+  const required = requiredCostFieldsForType(type, fc)
   if (!fc) return [...required]
   return required.filter((field) => !isCostConfigured(fc[field]))
 }
@@ -307,14 +366,19 @@ export async function aggregateFulfillmentAnalytics(
     fxRate: number
     adSpend: number
     totalDeliveredRevenue: number
+    orderIds?: string[]
   },
 ): Promise<FulfillmentAnalyticsAggregate> {
   const cid = args.channelIntegrationId?.trim()
+  const orderIds = args.orderIds?.filter(Boolean) ?? []
   const orderWhere = {
     tenantId: args.tenantId,
     firstSeenAt: { gte: args.from, lte: args.to },
-    status: { in: ['SHIPPED', 'RETURNED'] satisfies OrderStatus[] },
+    status: {
+      in: ['CONFIRMED', 'SHIPPED', 'RETURNED'] satisfies OrderStatus[],
+    },
     ...(cid ? { channelIntegrationId: cid } : {}),
+    ...(orderIds.length > 0 ? { id: { in: orderIds } } : {}),
   }
 
   const [orders, productCogsByTypeTnd, revenueByType] = await Promise.all([
@@ -334,6 +398,7 @@ export async function aggregateFulfillmentAnalytics(
   for (const t of FULFILLMENT_TYPES) byType.set(t, emptyAccumulator())
 
   let fulfillmentCostTnd = 0
+  let confirmationCostTnd = 0
   let returnCostTnd = 0
   let ordersWithoutFulfillmentType = 0
   const typesWithOrders = new Set<FulfillmentType>()
@@ -354,6 +419,19 @@ export async function aggregateFulfillmentAnalytics(
     }
 
     const acc = byType.get(type) ?? emptyAccumulator()
+  if (!acc.partnerLabel) {
+      acc.partnerLabel = deliveryOwnerLabel(type, fc)
+    }
+
+    const isConfirmedStatus =
+      order.status === 'CONFIRMED' || order.status === 'SHIPPED' || order.status === 'RETURNED'
+
+    if (isConfirmedStatus) {
+      acc.confirmedCount += 1
+      const confirmCost = orderConfirmationCostTnd(type, fc)
+      acc.confirmationCostTnd += confirmCost
+      confirmationCostTnd += confirmCost
+    }
 
     if (order.status === 'SHIPPED') {
       acc.orderCount += 1
@@ -391,10 +469,13 @@ export async function aggregateFulfillmentAnalytics(
     const deliveredRevenue = revenueByType.get(type) ?? 0
     const productCogs = round3(toReporting(acc.productCogsTnd))
     const fulfillmentCost = round3(toReporting(acc.fulfillmentCostTnd))
+    const confirmationCost = round3(toReporting(acc.confirmationCostTnd))
     const returnCost = round3(toReporting(acc.returnCostTnd))
-    const totalCost = round3(productCogs + fulfillmentCost)
+    const totalCost = round3(productCogs + fulfillmentCost + confirmationCost)
     const grossMargin = round3(deliveredRevenue - totalCost)
     const grossMarginPct = safeDiv(grossMargin, deliveredRevenue)
+    const deliveryRate = safeDiv(acc.orderCount, acc.confirmedCount)
+    const returnRate = safeDiv(acc.returnCount, acc.orderCount)
 
     const adSpendShare =
       args.adSpend > 0 && args.totalDeliveredRevenue > 0
@@ -406,20 +487,26 @@ export async function aggregateFulfillmentAnalytics(
     breakdown.push({
       type,
       orderCount: acc.orderCount,
+      confirmedOrders: acc.confirmedCount,
       deliveredRevenue: round3(deliveredRevenue),
       productCogs,
       fulfillmentCost,
+      confirmationCost,
       totalCost,
       grossMargin,
       grossMarginPct,
       beRoas,
       returnCost,
       returnCount: acc.returnCount,
+      deliveryRate,
+      returnRate,
+      deliveryOwnerLabel: acc.partnerLabel ?? deliveryOwnerLabel(type, null),
     })
   }
 
   return {
     fulfillmentCostTnd: round3(fulfillmentCostTnd),
+    confirmationCostTnd: round3(confirmationCostTnd),
     returnCostTnd: round3(returnCostTnd),
     productCogsByTypeTnd,
     breakdown,

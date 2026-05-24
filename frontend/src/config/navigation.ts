@@ -70,10 +70,7 @@ export const navSections: NavSection[] = [
   },
   {
     label: 'Network',
-    items: [
-      { title: 'CRM', href: '/clients', icon: Users },
-      { title: 'Suppliers', href: '/suppliers', icon: Truck },
-    ],
+    items: [{ title: 'CRM', href: '/clients', icon: Users }],
   },
   {
     label: 'Corporate',

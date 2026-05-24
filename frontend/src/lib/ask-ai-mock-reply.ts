@@ -46,7 +46,7 @@ Utilisez **Corporate → Finance** pour les chiffres actuels. Précisez période
   if (includesAny(q, ['fournisseur', 'supplier', 'crm', 'client'])) {
     return `**CRM / Fournisseurs** — recherche contacts, historique achats et retards à venir.
 
-**Network → CRM** et **Suppliers** couvrent ces données aujourd’hui. Décrivez le fournisseur ou le client recherché.`
+**Network → CRM** couvre ces données aujourd’hui. Décrivez le fournisseur ou le client recherché.`
   }
 
   if (includesAny(q, ['bonjour', 'salut', 'hello', 'aide', 'help'])) {

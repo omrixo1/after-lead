@@ -15,12 +15,33 @@ export default defineConfig(({ mode }) => {
 
   return {
   plugins: [react(), tailwindcss()],
+  define: {
+    'process.env.NODE_ENV': JSON.stringify(mode === 'production' ? 'production' : 'development'),
+  },
   resolve: {
-    alias: {
-      '@': path.resolve(__dirname, './src'),
-      react: path.resolve(__dirname, 'node_modules/react'),
-      'react-dom': path.resolve(__dirname, 'node_modules/react-dom'),
-    },
+    alias: [
+      { find: '@', replacement: path.resolve(__dirname, './src') },
+      { find: 'react', replacement: path.resolve(__dirname, 'node_modules/react') },
+      { find: 'react-dom', replacement: path.resolve(__dirname, 'node_modules/react-dom') },
+      ...(mode === 'production'
+        ? ([
+            {
+              find: /^react-router$/,
+              replacement: path.resolve(
+                __dirname,
+                'node_modules/react-router/dist/production/index.mjs',
+              ),
+            },
+            {
+              find: /^react-router\/dom$/,
+              replacement: path.resolve(
+                __dirname,
+                'node_modules/react-router/dist/production/dom-export.mjs',
+              ),
+            },
+          ] as const)
+        : []),
+    ],
     dedupe: ['react', 'react-dom'],
   },
   optimizeDeps: {

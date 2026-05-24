@@ -38,7 +38,7 @@ export function AskAiFullscreenModal({
 
   return createPortal(
     <div
-      className="ask-ai-fullscreen-root fixed inset-0 z-[200] flex items-stretch justify-center p-2.5 sm:p-4 md:p-5 lg:p-6"
+      className="ask-ai-fullscreen-root fixed inset-0 z-[200] flex items-center justify-center p-[clamp(10px,2.5vmin,32px)]"
       role="dialog"
       aria-modal="true"
       aria-label="After Lead AI"
@@ -50,8 +50,8 @@ export function AskAiFullscreenModal({
       />
       <div
         className={cn(
-          'ask-ai-fullscreen-panel ask-ai-shell relative z-10 flex h-full w-full min-h-0 max-w-[min(100%,1440px)] flex-col overflow-hidden',
-          'rounded-[18px] border border-[var(--ask-ai-border)] sm:rounded-[22px]',
+          'ask-ai-fullscreen-panel ask-ai-shell relative z-10 flex h-[92svh] w-[min(94vw,1440px)] min-h-0 flex-col overflow-hidden',
+          'rounded-[12px] border border-[var(--ask-ai-border)] sm:rounded-[14px]',
           'bg-[var(--ask-ai-bg)] text-[var(--ask-ai-text)]',
           'shadow-[0_28px_90px_rgba(0,0,0,0.42),0_0_0_1px_rgba(255,255,255,0.04)_inset]',
           'dark:shadow-[0_32px_100px_rgba(0,0,0,0.72),0_0_0_1px_rgba(255,255,255,0.06)_inset]',

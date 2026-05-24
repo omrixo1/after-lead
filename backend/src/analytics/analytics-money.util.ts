@@ -85,15 +85,36 @@ export async function sumMetaSpend(
     /** Fenêtre cohorte commandes (firstSeenAt) — les dates Meta sont bornées identiquement. */
     cohortFrom: Date
     cohortTo: Date
+    /** When set, sums CAMPAIGN-level rows for these campaign IDs only. */
+    campaignIds?: string[]
   },
 ): Promise<number> {
   const field = args.reporting === 'USD' ? 'spendUsd' : 'spendTnd'
+  const campaignIds = args.campaignIds?.filter(Boolean) ?? []
+  const useCampaignLevel = campaignIds.length > 0
+  const spendCol = field === 'spendUsd' ? Prisma.sql`"spendUsd"` : Prisma.sql`"spendTnd"`
+
   const rows = await prisma.$queryRaw<Array<{ total: unknown }>>(
-    Prisma.sql`
+    useCampaignLevel
+      ? Prisma.sql`
       SELECT COALESCE(SUM(
         CASE
-          WHEN ${field === 'spendUsd' ? Prisma.sql`"spendUsd"` : Prisma.sql`"spendTnd"`} > 0
-            THEN ${field === 'spendUsd' ? Prisma.sql`"spendUsd"` : Prisma.sql`"spendTnd"`}
+          WHEN ${spendCol} > 0 THEN ${spendCol}
+          WHEN UPPER("currency") = ${args.reporting} THEN "spend"
+          ELSE 0
+        END
+      ), 0)::float AS total
+      FROM "MetaDailyMetric"
+      WHERE "tenantId" = ${args.tenantId}
+        AND "level" = 'CAMPAIGN'
+        AND "campaignId" = ANY(${campaignIds})
+        AND "date" >= ${args.cohortFrom}::date
+        AND "date" <= ${args.cohortTo}::date
+    `
+      : Prisma.sql`
+      SELECT COALESCE(SUM(
+        CASE
+          WHEN ${spendCol} > 0 THEN ${spendCol}
           WHEN UPPER("currency") = ${args.reporting} THEN "spend"
           ELSE 0
         END

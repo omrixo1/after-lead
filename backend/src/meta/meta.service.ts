@@ -686,6 +686,54 @@ export class MetaService {
     }))
   }
 
+  /** Dashboard campaign filter dropdown. */
+  async listCampaignsForFilter(
+    tenantId: string,
+    from: string,
+    to: string,
+    reporting: ReportingCurrency = 'TND',
+  ) {
+    const campaigns = await this.getMetricsCampaigns(tenantId, from, to)
+    const spendField = reportingSpendField(reporting)
+    return campaigns
+      .filter((c) => {
+        const spend =
+          spendField === 'spendUsd'
+            ? c.spendUsd > 0
+              ? c.spendUsd
+              : c.currency.toUpperCase() === 'USD'
+                ? c.spend
+                : 0
+            : c.spendTnd > 0
+              ? c.spendTnd
+              : c.currency.toUpperCase() === 'TND'
+                ? c.spend
+                : 0
+        return spend > 0
+      })
+      .map((c) => {
+        const totalSpend =
+          spendField === 'spendUsd'
+            ? c.spendUsd > 0
+              ? c.spendUsd
+              : c.currency.toUpperCase() === 'USD'
+                ? c.spend
+                : 0
+            : c.spendTnd > 0
+              ? c.spendTnd
+              : c.currency.toUpperCase() === 'TND'
+                ? c.spend
+                : 0
+        return {
+          campaignId: c.campaignId,
+          campaignName: c.campaignName,
+          totalSpend: Math.round(totalSpend * 1000) / 1000,
+          level: 'CAMPAIGN' as const,
+        }
+      })
+      .sort((a, b) => b.totalSpend - a.totalSpend)
+  }
+
   private async computeBeRoas(
     tenantId: string,
     from: string,

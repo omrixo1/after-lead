@@ -1,25 +1,19 @@
 import { useQuery } from '@tanstack/react-query'
-import {
-  ChevronLeft,
-  ChevronRight,
-  FileDown,
-  Loader2,
-  Pencil,
-} from 'lucide-react'
-import { jsPDF } from 'jspdf'
+import { Loader2 } from 'lucide-react'
 import { lazy, Suspense, useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
-import { Cell, Pie, PieChart, Tooltip } from 'recharts'
-
-import { ChartBox } from '@/components/charts/ChartBox'
+import { useSearchParams } from 'react-router-dom'
 
 import { PASTEL } from '@/components/analytics/analytics-dashboard-shared'
 import {
   AnalyticsDashboardBodySkeleton,
   AnalyticsPanelSkeleton,
-  AnalyticsToolbarPubSkeleton,
   FulfillmentBreakdownSkeleton,
 } from '@/components/analytics/analytics-dashboard-skeleton'
+import { AnalyticsDashboardToolbar, type PeriodPresetKey } from '@/components/analytics/analytics-dashboard-toolbar'
+import { formatDualMoneyLabel } from '@/components/analytics/dual-money'
 import { MetricsSpreadsheetGrid } from '@/components/analytics/metrics-spreadsheet-grid'
+import { StatusDonut } from '@/components/analytics/status-donut'
+import { AnalyticsSetupCards } from '@/components/analytics/analytics-setup-cards'
 
 const AnalyticsRevenueCascade = lazy(() => import('@/components/analytics/analytics-revenue-cascade'))
 const FulfillmentBreakdownSection = lazy(
@@ -30,22 +24,16 @@ const AnalyticsMetaPanel = lazy(() => import('@/components/analytics/analytics-m
 
 import { useAuth } from '@/auth/auth-context'
 import { useFulfillmentNavigation } from '@/context/fulfillment-navigation-context'
-import { CodPeriodRangePicker } from '@/components/cod-period-range-picker'
 import { Button } from '@/components/ui/button'
 import { StoreConnectionCallout } from '@/components/ui/store-connection-callout'
-import { ApiError } from '@/lib/api'
-import { getAnalyticsSummary, type AnalyticsSummaryMetrics } from '@/lib/analytics-api'
-import {
-  formatMoney,
-  loadReportingCurrency,
-  reportingCurrencyLabel,
-  saveReportingCurrency,
-  type DisplayCurrency,
-} from '@/lib/format-money'
-import { listInventoryChannelIntegrations } from '@/lib/inventory-api'
+import { ApiError, parseApiRetryAfter } from '@/lib/api'
+import { getAnalyticsSummary, getAnalyticsProducts, type AnalyticsAppliedFilters, type AnalyticsSummaryMetrics, FULFILLMENT_TYPE_FILTER_LABELS, type AnalyticsFulfillmentBreakdownRow } from '@/lib/analytics-api'
+import { useDebounce } from '@/hooks/use-debounce'
+import { listInventoryChannelIntegrations, channelIntegrationsQueryKey } from '@/lib/inventory-api'
 import {
   getMetaMetricsSummary,
   getMetaStatus,
+  getMetaCampaignsForFilter,
   isMetaFullyConnected,
 } from '@/lib/meta-api'
 import {
@@ -53,15 +41,6 @@ import {
   academyTrendDown,
 } from '@/lib/academy-ui'
 import { cn } from '@/lib/utils'
-
-function startOfMonthYmd(d = new Date()): string {
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-01`
-}
-
-function endOfMonthYmd(d = new Date()): string {
-  const last = new Date(d.getFullYear(), d.getMonth() + 1, 0)
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(last.getDate()).padStart(2, '0')}`
-}
 
 function ymdDaysAgo(days: number): string {
   const d = new Date()
@@ -79,12 +58,6 @@ function monthLabel(fromYmd: string): string {
     new Date(y, m - 1, 1),
   )
   return raw.charAt(0).toUpperCase() + raw.slice(1)
-}
-
-function shiftMonth(fromYmd: string, delta: number): { from: string; to: string } {
-  const [y, m] = fromYmd.split('-').map(Number)
-  const d = new Date(y, m - 1 + delta, 1)
-  return { from: startOfMonthYmd(d), to: endOfMonthYmd(d) }
 }
 
 function toIsoRange(fromYmd: string, toYmd: string) {
@@ -207,38 +180,58 @@ const STATUS_LABEL: Record<string, string> = {
   RETURNED: 'Retournée',
 }
 
+function buildDonutData(
+  statusBreakdown: AnalyticsSummaryMetrics['statusBreakdown'] | undefined,
+) {
+  return (
+    statusBreakdown
+      ?.filter((s) => s.count > 0)
+      .map((s) => ({
+        name: STATUS_LABEL[s.status] ?? s.status,
+        value: s.revenue ?? 0,
+        status: s.status,
+      })) ?? []
+  )
+}
 
-function exportAnalyticsPdf(
+async function exportAnalyticsPdf(
   metrics: AnalyticsSummaryMetrics,
   periodLabel: string,
-  currency: DisplayCurrency,
-  fxRate: number,
+  fxRate: number | null,
   fxRateDate: string,
 ) {
+  const { jsPDF } = await import('jspdf')
   const doc = new jsPDF()
   doc.setFontSize(16)
   doc.text('Analytics — Rapport', 14, 20)
   doc.setFontSize(10)
   doc.text(periodLabel, 14, 28)
-  doc.text(`Devise: ${currency} · FX USD→TND ${fxRate} (${fxRateDate})`, 14, 34)
+  doc.text(
+    fxRate != null && fxRate > 0
+      ? `Devise: USD (TND via FX ${fxRate}, ${fxRateDate})`
+      : 'Devise: USD',
+    14,
+    34,
+  )
+  const money = (value: number | null | undefined) => formatDualMoneyLabel(value, fxRate)
   const lines = [
     `Leads: ${metrics.totalLeads}`,
     `Confirmés: ${metrics.confirmedLeads}`,
     `Livrés: ${metrics.deliveredOrders}`,
-    `Revenu livré: ${formatMoney(metrics.deliveredRevenue, currency)}`,
+    `Revenu livré: ${money(metrics.deliveredRevenue)}`,
     `ROAS: ${(metrics.roas ?? 0).toFixed(2)}`,
-    `AOV: ${formatMoney(metrics.aov, currency)}`,
-    `Marge brute: ${formatMoney(metrics.grossMargin, currency)}${
+    `AOV: ${money(metrics.aov)}`,
+    `Marge brute: ${money(metrics.grossMargin)}${
       metrics.cogsReliable && metrics.grossMarginPct != null
         ? ` (${(metrics.grossMarginPct * 100).toFixed(1)} %)`
         : ' (COGS non fiable)'
     }`,
-    `Marge contributive: ${formatMoney(metrics.contributionMargin, currency)}${
+    `Marge contributive: ${money(metrics.contributionMargin)}${
       metrics.contributionMarginPct != null
         ? ` (${(metrics.contributionMarginPct * 100).toFixed(1)} %)`
         : ''
     }`,
-    `Coût / lead: ${formatMoney(metrics.costPerLead, currency)}`,
+    `Coût / lead: ${money(metrics.costPerLead)}`,
     `BE ROAS: ${
       metrics.cogsReliable && metrics.beRoas != null ? formatRoas(metrics.beRoas) : '— (COGS non fiable)'
     }`,
@@ -251,18 +244,98 @@ function exportAnalyticsPdf(
   doc.save(`analytics-${periodLabel.replace(/\s+/g, '-')}.pdf`)
 }
 
+function parseUrlArrayParam(raw: string | null): string[] {
+  if (!raw?.trim()) return []
+  return [...new Set(raw.split(',').map((s) => s.trim()).filter(Boolean))]
+}
+
+function formatUtmPct(rate: number): string {
+  return `${(rate * 100).toFixed(1).replace(/\.0$/, '')}%`
+}
+
 export function AnalyticsDashboard() {
   const { token, user } = useAuth()
   const tenantId = user?.tenantId ?? undefined
+  const [searchParams, setSearchParams] = useSearchParams()
   const { isReady: fulfillmentNavReady, hasConnectedStore } = useFulfillmentNavigation()
-  const [periodFrom, setPeriodFrom] = useState(startOfMonthYmd)
-  const [periodTo, setPeriodTo] = useState(endOfMonthYmd)
+  const todayYmd = formatYmd(new Date())
+  const [periodFrom, setPeriodFrom] = useState(() => ymdDaysAgo(6))
+  const [periodTo, setPeriodTo] = useState(() => todayYmd)
   const [channelIntegrationId, setChannelIntegrationId] = useState('')
-  const [preset, setPreset] = useState<'month' | '7d' | '30d' | 'custom'>('month')
+  const [preset, setPreset] = useState<PeriodPresetKey>('7d')
   const [editingAdSpend, setEditingAdSpend] = useState(false)
   const [adSpendInput, setAdSpendInput] = useState('')
-  const [reportingCurrency, setReportingCurrency] = useState<DisplayCurrency>(() =>
-    loadReportingCurrency(),
+  const [selectedCampaignIds, setSelectedCampaignIds] = useState<string[]>(() =>
+    parseUrlArrayParam(searchParams.get('campaignIds')),
+  )
+  const [selectedSkus, setSelectedSkus] = useState<string[]>(() =>
+    parseUrlArrayParam(searchParams.get('skus')),
+  )
+  const [selectedFulfillmentType, setSelectedFulfillmentType] = useState<
+    AnalyticsFulfillmentBreakdownRow['type'] | ''
+  >(() => {
+    const raw = searchParams.get('fulfillmentType')
+    if (
+      raw === 'LIVRAISON_INTERNE' ||
+      raw === 'LIVRAISON_EXTERNE' ||
+      raw === 'FULFILLMENT_CENTER'
+    ) {
+      return raw
+    }
+    return ''
+  })
+
+  useEffect(() => {
+    setSelectedCampaignIds(parseUrlArrayParam(searchParams.get('campaignIds')))
+    setSelectedSkus(parseUrlArrayParam(searchParams.get('skus')))
+    const raw = searchParams.get('fulfillmentType')
+    if (
+      raw === 'LIVRAISON_INTERNE' ||
+      raw === 'LIVRAISON_EXTERNE' ||
+      raw === 'FULFILLMENT_CENTER'
+    ) {
+      setSelectedFulfillmentType(raw)
+    } else {
+      setSelectedFulfillmentType('')
+    }
+  }, [searchParams])
+
+  const syncFilterParams = useCallback(
+    (campaignIds: string[], skus: string[], fulfillmentType: AnalyticsFulfillmentBreakdownRow['type'] | '') => {
+      const next = new URLSearchParams(searchParams)
+      if (campaignIds.length > 0) next.set('campaignIds', campaignIds.join(','))
+      else next.delete('campaignIds')
+      if (skus.length > 0) next.set('skus', skus.join(','))
+      else next.delete('skus')
+      if (fulfillmentType) next.set('fulfillmentType', fulfillmentType)
+      else next.delete('fulfillmentType')
+      setSearchParams(next, { replace: true })
+    },
+    [searchParams, setSearchParams],
+  )
+
+  const onCampaignFilterChange = useCallback(
+    (next: string[]) => {
+      setSelectedCampaignIds(next)
+      syncFilterParams(next, selectedSkus, selectedFulfillmentType)
+    },
+    [selectedSkus, selectedFulfillmentType, syncFilterParams],
+  )
+
+  const onProductFilterChange = useCallback(
+    (next: string[]) => {
+      setSelectedSkus(next)
+      syncFilterParams(selectedCampaignIds, next, selectedFulfillmentType)
+    },
+    [selectedCampaignIds, selectedFulfillmentType, syncFilterParams],
+  )
+
+  const onFulfillmentTypeChange = useCallback(
+    (next: AnalyticsFulfillmentBreakdownRow['type'] | '') => {
+      setSelectedFulfillmentType(next)
+      syncFilterParams(selectedCampaignIds, selectedSkus, next)
+    },
+    [selectedCampaignIds, selectedSkus, syncFilterParams],
   )
 
   const storageKey = adSpendStorageKey(channelIntegrationId, periodFrom)
@@ -281,8 +354,8 @@ export function AnalyticsDashboard() {
   const queriesEnabled = Boolean(token && fulfillmentNavReady && hasConnectedStore && fromIso && toIso)
 
   const channelsQ = useQuery({
-    queryKey: ['analytics', 'channels'],
-    queryFn: () => listInventoryChannelIntegrations(token!),
+    queryKey: channelIntegrationsQueryKey(tenantId),
+    queryFn: () => listInventoryChannelIntegrations(token!, tenantId),
     enabled: queriesEnabled,
   })
 
@@ -294,40 +367,107 @@ export function AnalyticsDashboard() {
 
   const metaLiveConnected = isMetaFullyConnected(metaStatusQ.data)
 
-  const metaMetricsQ = useQuery({
-    queryKey: ['meta', 'metrics', 'summary', tenantId, periodFrom, periodTo, reportingCurrency],
+  const campaignsQ = useQuery({
+    queryKey: ['meta', 'campaigns', 'filter', tenantId, periodFrom, periodTo],
     queryFn: () =>
-      getMetaMetricsSummary(token!, periodFrom, periodTo, tenantId, reportingCurrency),
+      getMetaCampaignsForFilter(token!, periodFrom, periodTo, tenantId, 'USD'),
+    enabled: Boolean(token && metaLiveConnected && fromIso && toIso),
+  })
+
+  const productsQ = useQuery({
+    queryKey: ['analytics', 'products', channelIntegrationId, periodFrom, periodTo],
+    queryFn: () =>
+      getAnalyticsProducts(token!, {
+        from: fromIso,
+        to: toIso,
+        channelIntegrationId: channelIntegrationId || undefined,
+      }),
+    enabled: queriesEnabled,
+  })
+
+  const metaMetricsQ = useQuery({
+    queryKey: ['meta', 'metrics', 'summary', tenantId, periodFrom, periodTo],
+    queryFn: () =>
+      getMetaMetricsSummary(token!, periodFrom, periodTo, tenantId, 'USD'),
     enabled: queriesEnabled && metaLiveConnected,
   })
 
   const effectiveAdSpend = metaLiveConnected ? (metaMetricsQ.data?.totalSpend ?? 0) : adSpend
 
+  const analyticsFilters = useMemo(
+    () => ({
+      periodFrom,
+      periodTo,
+      channelIntegrationId,
+      selectedCampaignIds,
+      selectedSkus,
+      selectedFulfillmentType,
+      effectiveAdSpend,
+    }),
+    [
+      periodFrom,
+      periodTo,
+      channelIntegrationId,
+      selectedCampaignIds,
+      selectedSkus,
+      selectedFulfillmentType,
+      effectiveAdSpend,
+    ],
+  )
+
+  const debouncedFilters = useDebounce(analyticsFilters, 400)
+
+  const debouncedRange = useMemo(
+    () => toIsoRange(debouncedFilters.periodFrom, debouncedFilters.periodTo),
+    [debouncedFilters.periodFrom, debouncedFilters.periodTo],
+  )
+
   const summaryQ = useQuery({
     queryKey: [
       'analytics',
       'summary',
-      channelIntegrationId,
-      fromIso,
-      toIso,
-      effectiveAdSpend,
+      debouncedFilters.channelIntegrationId,
+      debouncedRange.fromIso,
+      debouncedRange.toIso,
+      debouncedFilters.effectiveAdSpend,
       metaLiveConnected,
-      reportingCurrency,
+      debouncedFilters.selectedCampaignIds,
+      debouncedFilters.selectedSkus,
+      debouncedFilters.selectedFulfillmentType,
     ],
     queryFn: () =>
       getAnalyticsSummary(token!, {
-        channelIntegrationId: channelIntegrationId || undefined,
-        from: fromIso,
-        to: toIso,
-        adSpend: effectiveAdSpend,
-        reportingCurrency,
+        channelIntegrationId: debouncedFilters.channelIntegrationId || undefined,
+        from: debouncedRange.fromIso,
+        to: debouncedRange.toIso,
+        adSpend:
+          debouncedFilters.selectedCampaignIds.length > 0 || debouncedFilters.selectedFulfillmentType
+            ? undefined
+            : debouncedFilters.effectiveAdSpend,
+        campaignIds:
+          debouncedFilters.selectedCampaignIds.length > 0
+            ? debouncedFilters.selectedCampaignIds
+            : undefined,
+        skus: debouncedFilters.selectedSkus.length > 0 ? debouncedFilters.selectedSkus : undefined,
+        fulfillmentType: debouncedFilters.selectedFulfillmentType || undefined,
       }),
-    enabled: queriesEnabled && (!metaLiveConnected || !metaMetricsQ.isLoading),
+    enabled:
+      queriesEnabled &&
+      Boolean(debouncedRange.fromIso && debouncedRange.toIso) &&
+      (!metaLiveConnected || !metaMetricsQ.isLoading),
+    staleTime: 2 * 60 * 1000,
+    refetchOnWindowFocus: false,
   })
 
   const summaryPayload = summaryQ.data
   const summary = summaryPayload?.metrics
-  const fxRate = summaryPayload?.fxRate ?? 0
+  const appliedFilters: AnalyticsAppliedFilters | undefined = summaryPayload?.appliedFilters
+  const analyticsReadiness = summaryPayload?.analyticsReadiness
+  const dashboardWarnings = useMemo(
+    () => [...new Set(summary?.warnings ?? [])],
+    [summary?.warnings],
+  )
+  const fxRate = summaryPayload?.fxRate ?? null
   const fxRateDate = summaryPayload?.fxRateDate ?? ''
   const showDashboardSkeleton =
     summaryQ.isPending || (summaryQ.isFetching && !summary)
@@ -337,13 +477,6 @@ export function AnalyticsDashboard() {
   const channels = channelsQ.data ?? []
   const animateReady = Boolean(summary && !summaryQ.isFetching)
 
-  const displayCurrency = reportingCurrency
-
-  const setReporting = useCallback((currency: DisplayCurrency) => {
-    setReportingCurrency(currency)
-    saveReportingCurrency(currency)
-  }, [])
-
   const commitAdSpend = useCallback(() => {
     const n = Number(adSpendInput.replace(',', '.'))
     const val = Number.isFinite(n) && n >= 0 ? n : 0
@@ -352,11 +485,95 @@ export function AnalyticsDashboard() {
     setEditingAdSpend(false)
   }, [adSpendInput, storageKey])
 
-  const errMsg = summaryQ.error
-    ? summaryQ.error instanceof ApiError
+  const [retryIn, setRetryIn] = useState<number | null>(null)
+
+  useEffect(() => {
+    if (!(summaryQ.error instanceof ApiError) || summaryQ.error.status !== 429) {
+      setRetryIn(null)
+      return
+    }
+    const initial = parseApiRetryAfter(summaryQ.error) ?? 30
+    setRetryIn(initial)
+    const interval = setInterval(() => {
+      setRetryIn((prev) => {
+        if (prev === null) return null
+        if (prev <= 1) {
+          void summaryQ.refetch()
+          return null
+        }
+        return prev - 1
+      })
+    }, 1000)
+    return () => clearInterval(interval)
+  }, [summaryQ.error, summaryQ.refetch])
+
+  const errMsg = useMemo(() => {
+    if (!summaryQ.error) return null
+    if (summaryQ.error instanceof ApiError && summaryQ.error.status === 429) {
+      if (retryIn != null && retryIn > 0) {
+        return `Trop de requêtes — réessai dans ${retryIn}s`
+      }
+      return 'Trop de requêtes — patientez quelques secondes avant de changer les filtres.'
+    }
+    return summaryQ.error instanceof ApiError
       ? summaryQ.error.message
       : 'Analytics indisponibles.'
-    : null
+  }, [summaryQ.error, retryIn])
+
+  const beRoasDisplay = summary?.cogsReliable && summary.beRoas != null ? summary.beRoas : null
+
+  const campaignFilterOptions = useMemo(
+    () =>
+      (campaignsQ.data ?? []).map((c) => ({
+        value: c.campaignId,
+        label: c.campaignName || c.campaignId,
+        hint: formatDualMoneyLabel(c.totalSpend, fxRate),
+      })),
+    [campaignsQ.data, fxRate],
+  )
+
+  const productFilterOptions = useMemo(
+    () =>
+      (productsQ.data?.products ?? []).map((p) => ({
+        value: p.sku,
+        label: p.designation,
+        hint: `${p.sku} · ${p.unitsSold.toLocaleString('fr-FR')} u. · ${formatDualMoneyLabel(p.revenue, fxRate)}`,
+      })),
+    [productsQ.data?.products, fxRate],
+  )
+
+  const filtersActive =
+    (appliedFilters?.campaignIds?.length ?? 0) > 0 ||
+    (appliedFilters?.skus?.length ?? 0) > 0 ||
+    appliedFilters?.fulfillmentType != null
+
+  const fulfillmentFilterOptions = useMemo(() => {
+    const types = summary?.activeFulfillmentTypes ?? []
+    return types.map((type) => ({
+      value: type,
+      label: FULFILLMENT_TYPE_FILTER_LABELS[type],
+    }))
+  }, [summary?.activeFulfillmentTypes])
+
+  const donutData = useMemo(
+    () => buildDonutData(summary?.statusBreakdown),
+    [summary?.statusBreakdown],
+  )
+
+  const donutSlices = useMemo(
+    () =>
+      donutData.map((d) => ({
+        label: d.name,
+        value: d.value,
+        color: DONUT_COLORS[d.status] ?? '#94a3b8',
+      })),
+    [donutData],
+  )
+
+  const donutCenterValue = useMemo(() => {
+    const totalRevenue = donutData.reduce((s, d) => s + d.value, 0)
+    return formatDualMoneyLabel(totalRevenue, fxRate)
+  }, [donutData, fxRate])
 
   if (!fulfillmentNavReady) {
     return (
@@ -372,199 +589,108 @@ export function AnalyticsDashboard() {
     )
   }
 
-  const beRoasDisplay = summary?.cogsReliable && summary.beRoas != null ? summary.beRoas : null
-
-  const donutData =
-    summary?.statusBreakdown
-      .filter((s) => s.count > 0)
-      .map((s) => ({
-        name: STATUS_LABEL[s.status] ?? s.status,
-        value: s.revenue ?? 0,
-        status: s.status,
-      })) ?? []
-
   return (
     <div className="mx-auto w-full min-w-0 space-y-4">
-      <header
-        className={cn(
-          academyCard,
-          'border-[#E2E8F0] px-3 py-2.5 sm:px-4',
-          'bg-[color-mix(in_srgb,var(--brand-orange)_4%,white)] dark:bg-[var(--brand-black)]',
-        )}
-      >
-        <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5">
-          <div className="flex items-center gap-0.5">
-            <Button
-              type="button"
-              size="icon"
-              variant="ghost"
-              className="size-7 text-muted-foreground"
-              onClick={() => {
-                const p = shiftMonth(periodFrom, -1)
-                setPeriodFrom(p.from)
-                setPeriodTo(p.to)
-                setPreset('month')
-              }}
-              aria-label="Mois précédent"
-            >
-              <ChevronLeft className="size-4" />
-            </Button>
-            <span className="min-w-[7.5rem] text-center text-sm font-medium tabular-nums">
-              {monthLabel(periodFrom)}
-            </span>
-            <Button
-              type="button"
-              size="icon"
-              variant="ghost"
-              className="size-7 text-muted-foreground"
-              onClick={() => {
-                const p = shiftMonth(periodFrom, 1)
-                setPeriodFrom(p.from)
-                setPeriodTo(p.to)
-                setPreset('month')
-              }}
-              aria-label="Mois suivant"
-            >
-              <ChevronRight className="size-4" />
-            </Button>
-          </div>
+      <AnalyticsDashboardToolbar
+        periodFrom={periodFrom}
+        periodTo={periodTo}
+        onPeriodApply={(from, to) => {
+          setPeriodFrom(from)
+          setPeriodTo(to)
+          setPreset('custom')
+        }}
+        preset={preset}
+        onPresetApply={(key) => {
+          const today = formatYmd(new Date())
+          const ranges = {
+            today: { from: today, to: today },
+            '2d': { from: ymdDaysAgo(1), to: today },
+            '7d': { from: ymdDaysAgo(6), to: today },
+            '30d': { from: ymdDaysAgo(29), to: today },
+          }
+          const r = ranges[key]
+          setPeriodFrom(r.from)
+          setPeriodTo(r.to)
+          setPreset(key)
+        }}
+        exportDisabled={!summary}
+        onExportPdf={() => {
+          if (summary) {
+            void exportAnalyticsPdf(summary, monthLabel(periodFrom), fxRate, fxRateDate)
+          }
+        }}
+        channels={channels}
+        channelIntegrationId={channelIntegrationId}
+        onChannelChange={setChannelIntegrationId}
+        campaignOptions={campaignFilterOptions}
+        selectedCampaignIds={selectedCampaignIds}
+        onCampaignChange={onCampaignFilterChange}
+        campaignsLoading={campaignsQ.isLoading}
+        metaLiveConnected={metaLiveConnected}
+        productOptions={productFilterOptions}
+        selectedSkus={selectedSkus}
+        onProductChange={onProductFilterChange}
+        productsLoading={productsQ.isLoading}
+        fulfillmentOptions={fulfillmentFilterOptions}
+        selectedFulfillmentType={selectedFulfillmentType}
+        onFulfillmentChange={onFulfillmentTypeChange}
+        showPubSkeleton={showPubSkeleton}
+        effectiveAdSpend={effectiveAdSpend}
+        editingAdSpend={editingAdSpend}
+        adSpendInput={adSpendInput}
+        onAdSpendInputChange={setAdSpendInput}
+        onCommitAdSpend={commitAdSpend}
+        onStartEditAdSpend={() => {
+          setAdSpendInput(String(adSpend))
+          setEditingAdSpend(true)
+        }}
+        onCancelEditAdSpend={() => setEditingAdSpend(false)}
+        manualAdSpend={adSpend}
+        fxRate={fxRate}
+      />
 
-          <span className="hidden h-4 w-px bg-border sm:block" aria-hidden />
-
-          <div className="flex flex-wrap items-center gap-1">
-          {(
-            [
-              ['month', 'Ce mois', () => ({ from: startOfMonthYmd(), to: endOfMonthYmd() })],
-              ['7d', '7 jours', () => ({ from: ymdDaysAgo(6), to: formatYmd(new Date()) })],
-              ['30d', '30 jours', () => ({ from: ymdDaysAgo(29), to: formatYmd(new Date()) })],
-            ] as const
-          ).map(([key, label, range]) => (
-            <Button
-              key={key}
-              type="button"
-              size="sm"
-              variant={preset === key ? 'secondary' : 'ghost'}
-              className={cn(
-                'h-7 rounded-md px-2 text-xs',
-                preset === key &&
-                  'bg-[var(--brand-orange)] text-white hover:bg-[var(--brand-orange)]/90',
-              )}
-              onClick={() => {
-                const r = range()
-                setPeriodFrom(r.from)
-                setPeriodTo(r.to)
-                setPreset(key)
-              }}
-            >
-              {label}
-            </Button>
-          ))}
-          <CodPeriodRangePicker
-            periodFrom={periodFrom}
-            periodTo={periodTo}
-            onApply={(from, to) => {
-              setPeriodFrom(from)
-              setPeriodTo(to)
-              setPreset('custom')
-            }}
-            ariaSummaryPrefix="Période analytics"
-          />
-          </div>
-
-          <span className="hidden h-4 w-px bg-border md:block" aria-hidden />
-
-          <div className="flex items-center rounded-md border border-input p-0.5">
-            {(['USD', 'TND'] as const).map((cur) => (
-              <Button
-                key={cur}
-                type="button"
-                size="sm"
-                variant={reportingCurrency === cur ? 'secondary' : 'ghost'}
-                className={cn(
-                  'h-7 rounded px-2.5 text-xs font-medium',
-                  reportingCurrency === cur &&
-                    'bg-[var(--brand-navy)] text-white hover:bg-[var(--brand-navy)]/90',
-                )}
-                onClick={() => setReporting(cur)}
-              >
-                {reportingCurrencyLabel(cur)}
-              </Button>
-            ))}
-          </div>
-
-          <span className="hidden h-4 w-px bg-border md:block" aria-hidden />
-
-          <label className="flex items-center gap-1.5 text-xs text-muted-foreground">
-            <span className="shrink-0">Boutique</span>
-            <select
-              className="h-7 min-w-[7rem] max-w-[10rem] rounded-md border border-input bg-background px-2 text-xs text-foreground"
-              value={channelIntegrationId}
-              onChange={(e) => setChannelIntegrationId(e.target.value)}
-            >
-              <option value="">Toutes</option>
-              {channels.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name}
-                </option>
-              ))}
-            </select>
-          </label>
-
-          <label className="flex items-center gap-1.5 text-xs text-muted-foreground">
-            <span className="shrink-0">Pub</span>
-            {showPubSkeleton ? (
-              <AnalyticsToolbarPubSkeleton />
-            ) : metaLiveConnected ? (
-              <span className="inline-flex h-7 items-center gap-1 rounded-md border border-[#DDD6FE] bg-[#EDE9FE] px-2 text-xs font-semibold tabular-nums text-[#6D28D9]">
-                {formatMoney(effectiveAdSpend, reportingCurrency)}
-                <span className="font-normal opacity-70">Meta</span>
-              </span>
-            ) : editingAdSpend ? (
-              <input
-                type="number"
-                min={0}
-                step={1}
-                autoFocus
-                className="h-7 w-24 rounded-md border border-input bg-background px-2 text-xs"
-                value={adSpendInput}
-                onChange={(e) => setAdSpendInput(e.target.value)}
-                onBlur={commitAdSpend}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter') commitAdSpend()
-                  if (e.key === 'Escape') setEditingAdSpend(false)
-                }}
-              />
-            ) : (
-              <button
-                type="button"
-                className="inline-flex h-7 items-center gap-1 rounded-md border border-[#DDD6FE] bg-[#EDE9FE] px-2 text-xs font-semibold tabular-nums text-[#6D28D9] hover:bg-[#DDD6FE]/80"
-                onClick={() => {
-                  setAdSpendInput(String(adSpend))
-                  setEditingAdSpend(true)
-                }}
-              >
-                {adSpend.toLocaleString('fr-FR')} {displayCurrency}
-                <Pencil className="size-3 opacity-70" />
-              </button>
-            )}
-          </label>
-
-          <Button
-            type="button"
-            size="sm"
-            variant="outline"
-            className="ml-auto h-7 shrink-0 rounded-md px-2.5 text-xs"
-            disabled={!summary}
-            onClick={() =>
-              summary &&
-              exportAnalyticsPdf(summary, monthLabel(periodFrom), reportingCurrency, fxRate, fxRateDate)
-            }
-          >
-            <FileDown className="mr-1.5 size-3.5" />
-            PDF
-          </Button>
+      {filtersActive && appliedFilters ? (
+        <div
+          className="rounded-lg border border-[#C7D2FE] bg-[#EEF2FF]/80 px-3 py-2 dark:border-indigo-900/50 dark:bg-indigo-950/30"
+          role="status"
+        >
+          <p className="text-xs font-medium text-[#4338CA] dark:text-indigo-200">
+            Métriques filtrées sur :{' '}
+            {[
+              appliedFilters.campaignNames?.length
+                ? appliedFilters.campaignNames.join(', ')
+                : null,
+              appliedFilters.skus?.length
+                ? appliedFilters.skus
+                    .map((sku) => productFilterOptions.find((o) => o.value === sku)?.label ?? sku)
+                    .join(', ')
+                : null,
+              appliedFilters.fulfillmentTypeLabel,
+            ]
+              .filter(Boolean)
+              .join(' · ') || '—'}
+            {' · '}
+            {appliedFilters.ordersMatched} commande{appliedFilters.ordersMatched > 1 ? 's' : ''} sur{' '}
+            {appliedFilters.ordersTotal} · Couverture UTM : {formatUtmPct(appliedFilters.utmCoverageRate)}
+          </p>
+          {appliedFilters.adSpendAllocationMethod === 'proportional' &&
+          appliedFilters.adSpendAllocationSharePct != null ? (
+            <p className="mt-1 text-xs text-amber-800 dark:text-amber-200">
+              Pub allouée proportionnellement au revenu du mode sélectionné (
+              {appliedFilters.adSpendAllocationSharePct.toLocaleString('fr-FR', {
+                maximumFractionDigits: 1,
+              })}
+              % du total). Filtrez par campagne pour un ROAS exact.
+            </p>
+          ) : null}
+          {appliedFilters.campaignIds?.length && appliedFilters.utmCoverageRate < 0.5 ? (
+            <p className="mt-1 text-xs text-amber-800 dark:text-amber-200">
+              Moins de 50% des commandes ont des données UTM — les métriques de cette campagne sont
+              partielles.
+            </p>
+          ) : null}
         </div>
-      </header>
+      ) : null}
 
       {summary && !summary.cogsReliable && summary.deliveredOrders > 0 ? (
         <div
@@ -578,9 +704,9 @@ export function AnalyticsDashboard() {
         </div>
       ) : null}
 
-      {summary?.warnings?.length ? (
+      {dashboardWarnings.length ? (
         <div className="space-y-1 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 dark:border-amber-900/50 dark:bg-amber-950/30">
-          {summary.warnings.map((w) => (
+          {dashboardWarnings.map((w) => (
             <p key={w} className="text-xs text-amber-900 dark:text-amber-200">
               {w}
             </p>
@@ -602,28 +728,92 @@ export function AnalyticsDashboard() {
             Aucune commande sur cette période
           </p>
           <p className="mt-2 text-sm text-[#6B7280] dark:text-muted-foreground">
-            Essayez un autre mois ou élargissez la plage de dates.
+            Essayez une période plus large ou vérifiez la connexion de votre boutique.
           </p>
+          <div className="mt-6 flex flex-wrap justify-center gap-2">
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              onClick={() => {
+                const today = formatYmd(new Date())
+                setPeriodFrom(today)
+                setPeriodTo(today)
+                setPreset('today')
+              }}
+            >
+              Aujourd&apos;hui
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              onClick={() => {
+                const today = formatYmd(new Date())
+                setPeriodFrom(ymdDaysAgo(1))
+                setPeriodTo(today)
+                setPreset('2d')
+              }}
+            >
+              2 jours
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              onClick={() => {
+                const today = formatYmd(new Date())
+                setPeriodFrom(ymdDaysAgo(6))
+                setPeriodTo(today)
+                setPreset('7d')
+              }}
+            >
+              7 jours
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              onClick={() => {
+                const today = formatYmd(new Date())
+                setPeriodFrom(ymdDaysAgo(29))
+                setPeriodTo(today)
+                setPreset('30d')
+              }}
+            >
+              30 jours
+            </Button>
+          </div>
         </AnalyticsCard>
       ) : null}
 
       {!showDashboardSkeleton && summary && summary.totalLeads > 0 ? (
         <>
+          <AnalyticsSetupCards
+            tenantId={tenantId}
+            readiness={analyticsReadiness}
+            summary={summary}
+          />
           <MetricsSpreadsheetGrid
             summary={summary}
             animateReady={animateReady}
             token={token!}
-            periodFrom={periodFrom}
-            periodTo={periodTo}
-            channelIntegrationId={channelIntegrationId}
-            adSpend={effectiveAdSpend}
-            reportingCurrency={reportingCurrency}
+            fromIso={debouncedRange.fromIso!}
+            toIso={debouncedRange.toIso!}
+            channelIntegrationId={debouncedFilters.channelIntegrationId}
+            adSpend={debouncedFilters.effectiveAdSpend}
+            fxRate={fxRate}
+            appliedFilters={appliedFilters}
+            campaignIds={debouncedFilters.selectedCampaignIds}
+            skus={debouncedFilters.selectedSkus}
+            fulfillmentType={debouncedFilters.selectedFulfillmentType || undefined}
+            readiness={analyticsReadiness}
           />
 
           <Suspense fallback={<FulfillmentBreakdownSkeleton />}>
             <FulfillmentBreakdownSection
               rows={summary.fulfillmentBreakdown ?? []}
-              currency={reportingCurrency}
+              fxRate={fxRate}
               ordersWithoutFulfillmentType={summary.ordersWithoutFulfillmentType ?? 0}
               fulfillmentConfigWarnings={summary.fulfillmentConfigWarnings ?? []}
             />
@@ -640,35 +830,19 @@ export function AnalyticsDashboard() {
                 />
               }
             >
-              <AnalyticsRevenueCascade summary={summary} reportingCurrency={reportingCurrency} />
+              <AnalyticsRevenueCascade summary={summary} fxRate={fxRate} />
             </Suspense>
 
             <AnalyticsCard accent="violet">
               <SectionTitle>Répartition par statut</SectionTitle>
               <SectionDesc>Part du revenu par statut commande</SectionDesc>
-              <ChartBox className="mt-4 h-[260px]">
-                  <PieChart>
-                    <Pie
-                      data={donutData}
-                      dataKey="value"
-                      nameKey="name"
-                      cx="50%"
-                      cy="50%"
-                      innerRadius={60}
-                      outerRadius={90}
-                      paddingAngle={2}
-                    >
-                      {donutData.map((entry) => (
-                        <Cell key={entry.status} fill={DONUT_COLORS[entry.status] ?? '#94a3b8'} />
-                      ))}
-                    </Pie>
-                    <Tooltip
-                      formatter={(v) =>
-                        formatMoney(typeof v === 'number' ? v : Number(v) || 0, reportingCurrency)
-                      }
-                    />
-                  </PieChart>
-              </ChartBox>
+              <div className="mt-4 flex min-h-[200px] items-center justify-center">
+                <StatusDonut
+                  data={donutSlices}
+                  centerValue={donutCenterValue}
+                  centerSubLabel="revenu"
+                />
+              </div>
               <ul className="mt-2 flex flex-wrap justify-center gap-3 text-xs text-[#6B7280]">
                 {donutData.map((d) => (
                   <li key={d.status} className="flex items-center gap-1.5">
@@ -695,7 +869,7 @@ export function AnalyticsDashboard() {
             >
               <AnalyticsBeRoasPanel
                 summary={summary}
-                reportingCurrency={reportingCurrency}
+                fxRate={fxRate}
                 animateReady={animateReady}
                 beRoasDisplay={beRoasDisplay}
               />
@@ -711,7 +885,6 @@ export function AnalyticsDashboard() {
             >
               <AnalyticsMetaPanel
                 summary={summary}
-                reportingCurrency={reportingCurrency}
                 effectiveAdSpend={effectiveAdSpend}
                 metaLiveConnected={metaLiveConnected}
                 metaMetricsLoading={metaMetricsQ.isLoading}
@@ -719,6 +892,7 @@ export function AnalyticsDashboard() {
                 periodTo={periodTo}
                 fxRate={fxRate}
                 fxRateDate={fxRateDate}
+                utmCoverageRate={appliedFilters?.utmCoverageRate ?? 0}
                 onEditAdSpend={() => {
                   setAdSpendInput(String(adSpend))
                   setEditingAdSpend(true)

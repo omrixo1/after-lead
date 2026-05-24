@@ -609,6 +609,7 @@ model User {
   id           String     @id @default(uuid())
   email        String     @unique
   passwordHash String
+  googleId     String?    @unique
   fullName     String?
   phone        String?
   /// Montant en TND — unité selon `salaryPaymentType` (mensuel, hebdomadaire, par tâche).

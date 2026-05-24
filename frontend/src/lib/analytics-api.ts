@@ -17,15 +17,20 @@ export type CurrencyBreakdownRow = {
 export type AnalyticsFulfillmentBreakdownRow = {
   type: 'LIVRAISON_INTERNE' | 'LIVRAISON_EXTERNE' | 'FULFILLMENT_CENTER'
   orderCount: number
+  confirmedOrders: number
   deliveredRevenue: number
   productCogs: number
   fulfillmentCost: number
+  confirmationCost: number
   totalCost: number
   grossMargin: number
   grossMarginPct: number
   beRoas: number
   returnCost: number
   returnCount: number
+  deliveryRate: number
+  returnRate: number
+  deliveryOwnerLabel: string
 }
 
 export type AnalyticsFulfillmentConfigWarning = {
@@ -52,6 +57,12 @@ export type AnalyticsSummaryMetrics = {
   cancelledOrders: number
   returnedOrders: number
   unitsSold: number
+  codLeads: number
+  nonCodLeads: number
+  confirmationWorkflowActive: boolean
+  codDeliveredOrders: number
+  nonCodDeliveredOrders: number
+  codReturnedOrders: number
 
   leadsValue: number | null
   confirmedRevenue: number | null
@@ -61,6 +72,7 @@ export type AnalyticsSummaryMetrics = {
   netRevenue: number | null
   cogs: number | null
   fulfillmentCost: number | null
+  confirmationCost: number | null
   totalCogs: number | null
   returnCost: number | null
   grossMargin: number | null
@@ -69,8 +81,8 @@ export type AnalyticsSummaryMetrics = {
   contributionMarginPct: number | null
   cogsReliable: boolean
 
-  confirmationRate: number
-  cancellationRate: number
+  confirmationRate: number | null
+  cancellationRate: number | null
   deliveryRate: number
   returnRate: number
 
@@ -79,6 +91,7 @@ export type AnalyticsSummaryMetrics = {
   aov: number | null
   cac: number | null
   costPerLead: number | null
+  costPerDelivery: number | null
   totalCostPerOrder: number | null
 
   beRoas: number | null
@@ -91,13 +104,95 @@ export type AnalyticsSummaryMetrics = {
   fulfillmentBreakdown: AnalyticsFulfillmentBreakdownRow[]
   ordersWithoutFulfillmentType: number
   fulfillmentConfigWarnings: AnalyticsFulfillmentConfigWarning[]
+  fcConfirmationMode: 'FULFILLMENT_CENTER' | 'INTERNAL_TEAM' | null
+  fcName: string | null
+  activeFulfillmentTypes: AnalyticsFulfillmentBreakdownRow['type'][]
+}
+
+export type AdSpendAllocationMethod = 'proportional' | 'campaign_direct'
+
+export type AnalyticsAppliedFilters = {
+  campaignIds: string[] | null
+  campaignNames: string[] | null
+  skus: string[] | null
+  fulfillmentType: AnalyticsFulfillmentBreakdownRow['type'] | null
+  fulfillmentTypeLabel: string | null
+  adSpendAllocationMethod: AdSpendAllocationMethod | null
+  adSpendAllocationSharePct: number | null
+  utmCoverageRate: number
+  ordersMatched: number
+  ordersTotal: number
+}
+
+export const FULFILLMENT_TYPE_FILTER_LABELS: Record<
+  AnalyticsFulfillmentBreakdownRow['type'],
+  string
+> = {
+  LIVRAISON_INTERNE: 'Livraison interne',
+  LIVRAISON_EXTERNE: 'Livraison externe',
+  FULFILLMENT_CENTER: 'Fulfillment center',
+}
+
+export type AnalyticsReadiness = {
+  hasOrders: boolean
+  hasCurrencyNormalized: boolean
+  hasFulfillmentCostsConfigured: boolean
+  hasInventoryCosts: boolean
+  hasMetaConnected: boolean
+  hasUtmCoverage: boolean
+  fulfillmentModesConfigured: AnalyticsFulfillmentBreakdownRow['type'][]
+  confirmationWorkflowActive: boolean
+}
+
+export type AnalyticsProductOption = {
+  sku: string
+  designation: string
+  unitsSold: number
+  revenue: number
 }
 
 export type AnalyticsSummaryResponse = {
   reportingCurrency: DisplayCurrency
-  fxRate: number
+  fxRate: number | null
   fxRateDate: string
+  appliedFilters?: AnalyticsAppliedFilters
+  analyticsReadiness?: AnalyticsReadiness
   metrics: AnalyticsSummaryMetrics
+}
+
+function appendArrayParams(q: URLSearchParams, key: string, values?: string[]) {
+  if (!values?.length) return
+  for (const v of values) {
+    if (v.trim()) q.append(key, v.trim())
+  }
+}
+
+export type AnalyticsTrendsResponse = {
+  buckets: AnalyticsSummaryMetrics[]
+}
+
+function appendAnalyticsSummaryParams(
+  q: URLSearchParams,
+  params?: {
+    channelIntegrationId?: string
+    from?: string
+    to?: string
+    adSpend?: number
+    campaignIds?: string[]
+    skus?: string[]
+    fulfillmentType?: AnalyticsFulfillmentBreakdownRow['type']
+  },
+) {
+  if (params?.channelIntegrationId) q.set('channelIntegrationId', params.channelIntegrationId)
+  if (params?.from) q.set('from', params.from)
+  if (params?.to) q.set('to', params.to)
+  if (params?.adSpend != null && Number.isFinite(params.adSpend)) {
+    q.set('adSpend', String(params.adSpend))
+  }
+  q.set('reportingCurrency', 'USD')
+  appendArrayParams(q, 'campaignIds', params?.campaignIds)
+  appendArrayParams(q, 'skus', params?.skus)
+  if (params?.fulfillmentType) q.set('fulfillmentType', params.fulfillmentType)
 }
 
 export function getAnalyticsSummary(
@@ -107,17 +202,58 @@ export function getAnalyticsSummary(
     from?: string
     to?: string
     adSpend?: number
-    reportingCurrency?: DisplayCurrency
+    campaignIds?: string[]
+    skus?: string[]
+    fulfillmentType?: AnalyticsFulfillmentBreakdownRow['type']
   },
 ) {
   const q = new URLSearchParams()
-  if (params?.channelIntegrationId) q.set('channelIntegrationId', params.channelIntegrationId)
-  if (params?.from) q.set('from', params.from)
-  if (params?.to) q.set('to', params.to)
-  if (params?.adSpend != null && Number.isFinite(params.adSpend)) {
-    q.set('adSpend', String(params.adSpend))
-  }
-  if (params?.reportingCurrency) q.set('reportingCurrency', params.reportingCurrency)
+  appendAnalyticsSummaryParams(q, params)
   const suffix = q.toString() ? `?${q}` : ''
   return apiFetch<AnalyticsSummaryResponse>(`/analytics/summary${suffix}`, { token })
+}
+
+export function getAnalyticsTrends(
+  token: string,
+  params: {
+    from?: string
+    to?: string
+    buckets?: number
+    channelIntegrationId?: string
+    adSpend?: number
+    campaignIds?: string[]
+    skus?: string[]
+    fulfillmentType?: AnalyticsFulfillmentBreakdownRow['type']
+  },
+) {
+  const q = new URLSearchParams()
+  appendAnalyticsSummaryParams(q, params)
+  if (params.buckets != null) q.set('buckets', String(params.buckets))
+  const suffix = q.toString() ? `?${q}` : ''
+  return apiFetch<{ buckets: { metrics: AnalyticsSummaryMetrics }[] }>(
+    `/analytics/trends${suffix}`,
+    { token },
+  ).then((res) => ({
+    buckets: res.buckets.map((bucket) => bucket.metrics),
+  }))
+}
+
+export function getAnalyticsProducts(
+  token: string,
+  params?: {
+    from?: string
+    to?: string
+    channelIntegrationId?: string
+  },
+) {
+  const q = new URLSearchParams()
+  if (params?.from) q.set('from', params.from)
+  if (params?.to) q.set('to', params.to)
+  if (params?.channelIntegrationId) q.set('channelIntegrationId', params.channelIntegrationId)
+  q.set('reportingCurrency', 'USD')
+  const suffix = q.toString() ? `?${q}` : ''
+  return apiFetch<{ reportingCurrency: DisplayCurrency; products: AnalyticsProductOption[] }>(
+    `/analytics/products${suffix}`,
+    { token },
+  )
 }

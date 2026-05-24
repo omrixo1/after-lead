@@ -124,6 +124,35 @@ export class MetaController {
     return this.meta.getMetricsCampaigns(tenantFromReq(req, tenantId), from, to)
   }
 
+  /** Distinct campaigns with spend in period (dashboard filter). */
+  @Get('campaigns')
+  @UseGuards(JwtAuthGuard)
+  listCampaigns(
+    @Req() req: { user: JwtPayloadUser },
+    @Query('from') from: string,
+    @Query('to') to: string,
+    @Query('reportingCurrency') reportingCurrency?: 'USD' | 'TND',
+    @Query('tenantId') tenantId?: string,
+  ) {
+    return this.meta.listCampaignsForFilter(
+      tenantFromReq(req, tenantId),
+      from,
+      to,
+      reportingCurrency === 'USD' ? 'USD' : 'TND',
+    )
+  }
+
+  /** Ad sets — requires Meta ad-set level sync (not yet enabled). */
+  @Get('adsets')
+  @UseGuards(JwtAuthGuard)
+  listAdsets(
+    @Query('campaignId') _campaignId: string | undefined,
+    @Query('from') _from: string | undefined,
+    @Query('to') _to: string | undefined,
+  ) {
+    return []
+  }
+
   @Get('metrics/cross-reference')
   @UseGuards(JwtAuthGuard)
   metricsCrossReference(
