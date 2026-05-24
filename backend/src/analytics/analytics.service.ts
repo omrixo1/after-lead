@@ -21,6 +21,7 @@ import {
   buildCurrencyBreakdown,
   mergeDeliveredByCurrency,
 } from './analytics-currency.util'
+import { aggregateFulfillmentAnalytics } from './analytics-fulfillment.util'
 import type { AnalyticsSummaryQueryDto } from './dto/analytics-summary-query.dto'
 
 function dateBounds(fromIso?: string, toIso?: string): { from: Date; to: Date } {
@@ -59,17 +60,28 @@ type MonetaryMetrics = {
   leadsValue: number | null
   confirmedRevenue: number | null
   deliveredRevenue: number | null
+  notDeliveredRevenue: number | null
+  returnsRevenue: number | null
+  netRevenue: number | null
   cogs: number | null
+  fulfillmentCost: number | null
+  totalCogs: number | null
+  returnCost: number | null
   grossMargin: number | null
   grossMarginPct: number | null
+  contributionMargin: number | null
+  contributionMarginPct: number | null
   adSpend: number | null
   roas: number | null
   aov: number | null
   cac: number | null
+  costPerLead: number | null
+  totalCostPerOrder: number | null
   beRoas: number | null
   fcrPct: number | null
   cogsPerOrder: number | null
   unitCost: number | null
+  cogsReliable: boolean
 }
 
 function nullMonetaryMetrics(): MonetaryMetrics {
@@ -77,17 +89,28 @@ function nullMonetaryMetrics(): MonetaryMetrics {
     leadsValue: null,
     confirmedRevenue: null,
     deliveredRevenue: null,
+    notDeliveredRevenue: null,
+    returnsRevenue: null,
+    netRevenue: null,
     cogs: null,
+    fulfillmentCost: null,
+    totalCogs: null,
+    returnCost: null,
     grossMargin: null,
     grossMarginPct: null,
+    contributionMargin: null,
+    contributionMarginPct: null,
     adSpend: null,
     roas: null,
     aov: null,
     cac: null,
+    costPerLead: null,
+    totalCostPerOrder: null,
     beRoas: null,
     fcrPct: null,
     cogsPerOrder: null,
     unitCost: null,
+    cogsReliable: true,
   }
 }
 
@@ -141,6 +164,8 @@ export class AnalyticsService {
       unconvertedCount,
       leadsValueRaw,
       deliveredRevenueRaw,
+      confirmedRevenueRaw,
+      returnsRevenueRaw,
       metaSpendFromDb,
     ] = await Promise.all([
       this.prisma.universalOrder.count({ where: cohortWhere }),
@@ -204,16 +229,40 @@ export class AnalyticsService {
         status: 'SHIPPED',
         reporting,
       }),
+      sumOrderMoney(this.prisma, {
+        tenantId,
+        from,
+        to,
+        channelIntegrationId: cid,
+        status: CONFIRMED_STATUSES,
+        reporting,
+      }),
+      sumOrderMoney(this.prisma, {
+        tenantId,
+        from,
+        to,
+        channelIntegrationId: cid,
+        status: 'RETURNED',
+        reporting,
+      }),
       metaCtxPromise.then((ctx) =>
         ctx.metaConnected
-          ? sumMetaSpend(this.prisma, { tenantId, from, to, reporting })
+          ? sumMetaSpend(this.prisma, {
+              tenantId,
+              from,
+              to,
+              reporting,
+              cohortFrom: from,
+              cohortTo: to,
+            })
           : Promise.resolve(0),
       ),
     ])
 
     const unitsSold = outboundCogs.unitsSold
-    const cogsTnd = outboundCogs.cogsTnd
-    const cogs = cogsInReporting(cogsTnd, reporting, fxMeta.rate)
+    const productCogsTnd = outboundCogs.cogsTnd
+    const productCogs = cogsInReporting(productCogsTnd, reporting, fxMeta.rate)
+    const cogsReliable = !(deliveredOrders > 0 && productCogs <= 0)
 
     const currencyBreakdown = mergeDeliveredByCurrency(
       buildCurrencyBreakdown(byCurrencyLeads),
@@ -241,50 +290,89 @@ export class AnalyticsService {
       periodDays,
       reportingCurrency: reporting,
       unconvertedOrderCount: unconvertedCount,
+      cogsUnreliable: !cogsReliable,
     })
 
     const mixedWithoutReporting =
       !query.reportingCurrency && revenueCurrencies.length > 1
 
+    const adSpendForFulfillment = round3(adSpendResolved)
+    const deliveredRevenueForFulfillment = round3(deliveredRevenueRaw)
+
+    const fulfillmentAgg = await aggregateFulfillmentAnalytics(this.prisma, {
+      tenantId,
+      from,
+      to,
+      channelIntegrationId: cid,
+      reporting,
+      fxRate: fxMeta.rate,
+      adSpend: adSpendForFulfillment,
+      totalDeliveredRevenue: deliveredRevenueForFulfillment,
+    })
+
     let monetary: MonetaryMetrics
+    let fulfillmentBreakdown = mixedWithoutReporting ? [] : fulfillmentAgg.breakdown
+
     if (mixedWithoutReporting) {
       warnings.push(
-        'Devises sources multiples sans reportingCurrency — KPI monétaires masqués. Choisissez USD ou XTND.',
+        'Devises sources multiples sans reportingCurrency — KPI monétaires masqués. Choisissez USD ou TND.',
       )
       monetary = nullMonetaryMetrics()
     } else {
       const leadsValue = round3(leadsValueRaw)
       const deliveredRevenue = round3(deliveredRevenueRaw)
-      const adSpend = round3(adSpendResolved)
+      const confirmedRevenue = round3(confirmedRevenueRaw)
+      const returnsRevenue = round3(returnsRevenueRaw)
+      const notDeliveredRevenue = round3(Math.max(0, leadsValue - deliveredRevenue))
+      const adSpend = adSpendForFulfillment
 
-      const confirmationRate = safeDiv(confirmedLeads, totalLeads)
-      const confirmedRevenue = round3(safeDiv(leadsValue, totalLeads) * confirmedLeads)
+      const fulfillmentCost = round3(
+        cogsInReporting(fulfillmentAgg.fulfillmentCostTnd, reporting, fxMeta.rate),
+      )
+      const returnCost = round3(
+        cogsInReporting(fulfillmentAgg.returnCostTnd, reporting, fxMeta.rate),
+      )
+      const totalCogs = round3(productCogs + fulfillmentCost)
+      const netRevenue = round3(deliveredRevenue - returnsRevenue - returnCost)
 
-      const grossMargin = round3(deliveredRevenue - cogs - adSpend)
-      const grossMarginPct = safeDiv(grossMargin, deliveredRevenue)
+      const grossMargin = round3(deliveredRevenue - totalCogs)
+      const grossMarginPct = cogsReliable ? safeDiv(grossMargin, deliveredRevenue) : null
+      const contributionMargin = round3(deliveredRevenue - totalCogs - adSpend)
+      const contributionMarginPct = safeDiv(contributionMargin, deliveredRevenue)
 
       monetary = {
         leadsValue,
         confirmedRevenue,
         deliveredRevenue,
-        cogs,
+        notDeliveredRevenue,
+        returnsRevenue,
+        netRevenue,
+        cogs: round3(productCogs),
+        fulfillmentCost,
+        totalCogs,
+        returnCost,
         grossMargin,
         grossMarginPct,
+        contributionMargin,
+        contributionMarginPct,
         adSpend,
         roas: adSpend > 0 ? safeDiv(deliveredRevenue, adSpend) : 0,
         aov: safeDiv(deliveredRevenue, deliveredOrders),
-        cac: adSpend > 0 ? safeDiv(adSpend, deliveredOrders) : 0,
-        beRoas: computeBeRoas(deliveredRevenue, cogs),
+        cac: adSpend > 0 ? safeDiv(adSpend, totalLeads) : 0,
+        costPerLead: adSpend > 0 ? safeDiv(adSpend, totalLeads) : 0,
+        totalCostPerOrder: safeDiv(totalCogs + adSpend, deliveredOrders),
+        beRoas: cogsReliable ? computeBeRoas(totalCogs, adSpend) : null,
         fcrPct: safeDiv(deliveredRevenue, leadsValue),
-        cogsPerOrder: safeDiv(cogs, deliveredOrders),
-        unitCost: safeDiv(cogs, unitsSold),
+        cogsPerOrder: safeDiv(totalCogs, deliveredOrders),
+        unitCost: safeDiv(productCogs, unitsSold),
+        cogsReliable,
       }
     }
 
     const confirmationRate = safeDiv(confirmedLeads, totalLeads)
-    const cancellationRate = safeDiv(cancelledOrders, totalLeads)
+    const cancellationRate = safeDiv(cancelledOrders, confirmedLeads)
     const deliveryRate = safeDiv(deliveredOrders, confirmedLeads)
-    const returnRate = safeDiv(returnedOrders, confirmedLeads)
+    const returnRate = safeDiv(returnedOrders, deliveredOrders)
 
     const statusBreakdown = byStatus.map((row) => {
       const sumField = row._sum[moneyField]
@@ -325,9 +413,18 @@ export class AnalyticsService {
         leadsValue: monetary.leadsValue,
         confirmedRevenue: monetary.confirmedRevenue,
         deliveredRevenue: monetary.deliveredRevenue,
+        notDeliveredRevenue: monetary.notDeliveredRevenue,
+        returnsRevenue: monetary.returnsRevenue,
+        netRevenue: monetary.netRevenue,
         cogs: monetary.cogs,
+        fulfillmentCost: monetary.fulfillmentCost,
+        totalCogs: monetary.totalCogs,
+        returnCost: monetary.returnCost,
         grossMargin: monetary.grossMargin,
         grossMarginPct: monetary.grossMarginPct,
+        contributionMargin: monetary.contributionMargin,
+        contributionMarginPct: monetary.contributionMarginPct,
+        cogsReliable: monetary.cogsReliable,
 
         confirmationRate,
         cancellationRate,
@@ -338,6 +435,8 @@ export class AnalyticsService {
         roas: monetary.roas,
         aov: monetary.aov,
         cac: monetary.cac,
+        costPerLead: monetary.costPerLead,
+        totalCostPerOrder: monetary.totalCostPerOrder,
 
         beRoas: monetary.beRoas,
         fcrPct: monetary.fcrPct,
@@ -345,8 +444,12 @@ export class AnalyticsService {
         unitCost: monetary.unitCost,
 
         metaConnected: metaCtx.metaConnected,
+        adSpendCohortField: 'firstSeenAt' as const,
 
         statusBreakdown,
+        fulfillmentBreakdown,
+        ordersWithoutFulfillmentType: fulfillmentAgg.ordersWithoutFulfillmentType,
+        fulfillmentConfigWarnings: fulfillmentAgg.fulfillmentConfigWarnings,
       },
     }
   }
@@ -358,14 +461,7 @@ export class AnalyticsService {
     to: Date,
     reporting: ReportingCurrency = 'TND',
   ): Promise<number> {
-    const [deliveredRevenue, outboundCogs, fxMeta] = await Promise.all([
-      sumOrderMoney(this.prisma, {
-        tenantId,
-        from,
-        to,
-        status: 'SHIPPED',
-        reporting,
-      }),
+    const [outboundCogs, fxMeta, adSpendFromDb, deliveredRevenueRaw] = await Promise.all([
       sumOutboundCogsAggregate(this.prisma, {
         tenantId,
         from,
@@ -374,8 +470,47 @@ export class AnalyticsService {
         cohortFirstSeenAt: true,
       }),
       this.fx.getLatestRateMeta('USD', 'TND'),
+      sumMetaSpend(this.prisma, {
+        tenantId,
+        from,
+        to,
+        reporting,
+        cohortFrom: from,
+        cohortTo: to,
+      }),
+      sumOrderMoney(this.prisma, {
+        tenantId,
+        from,
+        to,
+        status: 'SHIPPED',
+        reporting,
+      }),
     ])
-    const cogs = cogsInReporting(outboundCogs.cogsTnd, reporting, fxMeta.rate)
-    return computeBeRoas(deliveredRevenue, cogs)
+    const productCogs = cogsInReporting(outboundCogs.cogsTnd, reporting, fxMeta.rate)
+    const deliveredOrders = await this.prisma.universalOrder.count({
+      where: {
+        tenantId,
+        firstSeenAt: { gte: from, lte: to },
+        status: 'SHIPPED',
+      },
+    })
+    if (deliveredOrders > 0 && productCogs <= 0) return 0
+
+    const fulfillmentAgg = await aggregateFulfillmentAnalytics(this.prisma, {
+      tenantId,
+      from,
+      to,
+      reporting,
+      fxRate: fxMeta.rate,
+      adSpend: adSpendFromDb,
+      totalDeliveredRevenue: deliveredRevenueRaw,
+    })
+    const fulfillmentCost = cogsInReporting(
+      fulfillmentAgg.fulfillmentCostTnd,
+      reporting,
+      fxMeta.rate,
+    )
+    const totalCogs = productCogs + fulfillmentCost
+    return computeBeRoas(totalCogs, adSpendFromDb)
   }
 }

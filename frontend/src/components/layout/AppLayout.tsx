@@ -1,10 +1,12 @@
-import { Building2, Plus } from 'lucide-react'
+import { Plus } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { createElement, useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react'
 import { Link, Navigate, Outlet, useLocation, useMatches, useNavigate } from 'react-router-dom'
 
 import { useAuth } from '@/auth/auth-context'
 import { FulfillmentNavigationProvider } from '@/context/fulfillment-navigation-context'
+import { AskAiHostProvider } from '@/components/ask-ai/ask-ai-host-context'
+import { AfterLeadLogo } from '@/components/layout/after-lead-logo'
 import { AppFooter } from '@/components/layout/AppFooter'
 import { AppSidebar } from '@/components/layout/AppSidebar'
 import { AppTopbar } from '@/components/layout/AppTopbar'
@@ -24,7 +26,6 @@ import {
   academyCanvas,
   academyNavIconClass,
   academyShell,
-  erpAppBrandNameClass,
   erpShellChromeHeaderRowClass,
 } from '@/lib/academy-ui'
 import {
@@ -275,8 +276,12 @@ export function AppLayout() {
   )
 
   return (
+    <AskAiHostProvider>
     <FulfillmentNavigationProvider>
-    <div className={cn(academyShell, academyCanvas, 'flex min-h-svh w-full')} style={shellStyle}>
+    <div
+      className={cn(academyShell, academyCanvas, 'flex h-svh min-h-0 w-full overflow-hidden')}
+      style={shellStyle}
+    >
       <AppSidebar
         collapsed={collapsed}
         onToggleCollapsed={() => setCollapsed((c) => !c)}
@@ -289,16 +294,11 @@ export function AppLayout() {
           className={cn(academyCanvas, 'w-[252px] border-r border-slate-200/80 p-0 shadow-xl dark:border-border/70 lg:hidden')}
         >
           <div className="flex h-full flex-col">
-            <div className={cn(academyCanvas, erpShellChromeHeaderRowClass, 'gap-3')}>
-              <div className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-slate-900 shadow-sm ring-1 ring-slate-900/10 dark:bg-[#171717] dark:ring-white/10">
-                <Building2 className={cn('size-[18px] stroke-[1.75]', academyNavIconClass)} aria-hidden />
-              </div>
-              <div className="min-w-0 flex-1 leading-none">
-                <p className={erpAppBrandNameClass}>After Lead</p>
-                <p className="mt-0.5 truncate text-xs font-medium text-slate-500 dark:text-muted-foreground">
-                  Menu
-                </p>
-              </div>
+            <div className={cn(academyCanvas, erpShellChromeHeaderRowClass, 'flex-col items-start gap-1 px-4')}>
+              <AfterLeadLogo className="h-4 min-w-0 max-w-full" />
+              <p className="truncate text-xs font-medium text-slate-500 dark:text-muted-foreground">
+                Menu
+              </p>
             </div>
             <ScrollArea className="min-h-0 flex-1">
               <SidebarNav
@@ -368,14 +368,14 @@ export function AppLayout() {
         />
         <main
           className={cn(
-            'min-h-0 flex-1 overscroll-contain',
+            'min-h-0 flex-1',
             isSettingsLayout
-              ? 'overflow-y-auto px-4 py-5 sm:px-6 sm:py-6'
+              ? 'overflow-y-auto overscroll-y-auto px-4 py-5 sm:px-6 sm:py-6'
               : isFullContentChrome
                 ? 'relative flex min-h-0 flex-1 flex-col overflow-hidden px-0 py-0'
                 : isRecentWorkspaceView
-                  ? 'relative flex min-h-0 flex-1 flex-col overflow-y-auto px-0 py-0'
-                  : 'overflow-y-auto px-4 py-4 md:px-5 lg:px-6 xl:px-8',
+                  ? 'relative flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-y-auto px-0 py-0'
+                  : 'overflow-y-auto overscroll-y-auto px-4 py-4 md:px-5 lg:px-6 xl:px-8',
           )}
         >
           <div
@@ -438,5 +438,6 @@ export function AppLayout() {
       </div>
     </div>
     </FulfillmentNavigationProvider>
+    </AskAiHostProvider>
   )
 }

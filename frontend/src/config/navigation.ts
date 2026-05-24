@@ -11,7 +11,6 @@ import {
   Receipt,
   Repeat,
   Megaphone,
-  Sparkles,
   Settings,
   ShoppingCart,
   Truck,
@@ -47,7 +46,6 @@ export const navSections: NavSection[] = [
     label: 'Overview',
     items: [
       { title: 'Dashboard', href: '/dashboard', icon: LayoutDashboard },
-      { title: 'After Lead AI', href: '/ask-ai', icon: Sparkles },
       { title: 'Calendrier', href: '/calendar', icon: CalendarDays },
       { title: WORKSPACE_HUB_TITLE, href: WORKSPACE_HUB_NAV_HREF, icon: HardDrive },
     ],
@@ -103,7 +101,7 @@ export const RECENT_WORKSPACE_HREF = '/recent' as const
 
 const REPORTS_HREFS = new Set(['/analytics', '/reports', '/dashboard'])
 const INVENTORY_HREFS = new Set(['/inventory', '/warehouses'])
-const OVERVIEW_EXTRA_HREFS = new Set([WORKSPACE_HUB_PATH_PREFIX, '/drive', '/ask-ai'])
+const OVERVIEW_EXTRA_HREFS = new Set([WORKSPACE_HUB_PATH_PREFIX, '/drive'])
 
 function hasReportsModuleAccess(
   moduleAccess: string[] | undefined,

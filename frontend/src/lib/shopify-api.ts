@@ -88,6 +88,8 @@ export type ShopifyOrder = {
   warehouseId?: string | null
   warehouseName?: string | null
   warehouseUnresolvedSplit?: boolean
+  /** Statut ERP (`UniversalOrder.status`) — pipeline livraison externe. */
+  erp_order_status?: string | null
 }
 
 export type ShopifyOrdersResponse = {

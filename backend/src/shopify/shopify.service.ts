@@ -3789,6 +3789,7 @@ export class ShopifyService {
         updated_at: r.lastSeenAt.toISOString(),
         financial_status: r.financialStatus ?? cod?.status ?? null,
         fulfillment_status: r.fulfillmentStatus ?? null,
+        erp_order_status: r.status,
         currency: r.currency || 'TND',
         total_price: String(r.totalPrice ?? 0),
         customer: r.customerName

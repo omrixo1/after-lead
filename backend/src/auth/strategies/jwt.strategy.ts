@@ -43,7 +43,7 @@ export class JwtStrategy extends PassportStrategy(Strategy, 'jwt') {
     const session = await this.prisma.authSession.findFirst({
       where: { id: payload.sid, userId: user.id },
     })
-    if (!session) {
+    if (!session || session.revokedAt) {
       throw new UnauthorizedException('Session révoquée ou expirée — reconnectez-vous.')
     }
 

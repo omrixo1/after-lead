@@ -53,6 +53,7 @@ export function buildAnalyticsWarnings(args: {
   periodDays: number
   reportingCurrency?: 'USD' | 'TND'
   unconvertedOrderCount?: number
+  cogsUnreliable?: boolean
 }): string[] {
   const warnings: string[] = []
 
@@ -67,7 +68,7 @@ export function buildAnalyticsWarnings(args: {
     args.revenueCurrencies.length > 1
   ) {
     warnings.push(
-      `Revenus multi-devises sources (${args.revenueCurrencies.join(', ')}). Sélectionnez USD ou XTND pour agréger correctement.`,
+      `Revenus multi-devises sources (${args.revenueCurrencies.join(', ')}). Sélectionnez USD ou TND pour agréger correctement.`,
     )
   }
 
@@ -80,6 +81,12 @@ export function buildAnalyticsWarnings(args: {
   if (args.periodDays > 0 && args.periodDays < 7 && args.totalLeads < 30) {
     warnings.push(
       'Période courte ou faible volume : les taux (%) et tendances sont instables.',
+    )
+  }
+
+  if (args.cogsUnreliable) {
+    warnings.push(
+      'COGS indisponible ou nul malgré des livraisons — marge brute % et BE ROAS masqués. Vérifiez les sorties stock (OUTBOUND).',
     )
   }
 

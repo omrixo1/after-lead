@@ -19,16 +19,16 @@ export function saveReportingCurrency(currency: DisplayCurrency): void {
   }
 }
 
-/** USD → "$12,400" · TND → "12,400 XTND" */
+/** USD → "$12,400" · TND → "12,400 TND" */
 export function formatMoney(amount: number | null | undefined, currency: DisplayCurrency): string {
   if (amount == null || !Number.isFinite(amount)) return '—'
   const n = Math.round(amount)
   const abs = Math.abs(n)
   const formatted = abs.toLocaleString('en-US')
   if (currency === 'USD') return `${n < 0 ? '-' : ''}$${formatted}`
-  return `${n < 0 ? '-' : ''}${formatted} XTND`
+  return `${n < 0 ? '-' : ''}${formatted} TND`
 }
 
 export function reportingCurrencyLabel(currency: DisplayCurrency): string {
-  return currency === 'USD' ? '$ USD' : 'XTND'
+  return currency === 'USD' ? '$ USD' : 'TND'
 }

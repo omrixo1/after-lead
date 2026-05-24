@@ -82,6 +82,9 @@ export async function sumMetaSpend(
     from: Date
     to: Date
     reporting: ReportingCurrency
+    /** Fenêtre cohorte commandes (firstSeenAt) — les dates Meta sont bornées identiquement. */
+    cohortFrom: Date
+    cohortTo: Date
   },
 ): Promise<number> {
   const field = args.reporting === 'USD' ? 'spendUsd' : 'spendTnd'
@@ -98,8 +101,8 @@ export async function sumMetaSpend(
       FROM "MetaDailyMetric"
       WHERE "tenantId" = ${args.tenantId}
         AND "level" = 'ACCOUNT'
-        AND "date" >= ${args.from}
-        AND "date" <= ${args.to}
+        AND "date" >= ${args.cohortFrom}::date
+        AND "date" <= ${args.cohortTo}::date
     `,
   )
   const n = Number(rows[0]?.total ?? 0)

@@ -470,12 +470,43 @@ function codShowsInternalDeliveryPipeline(
   return codStatus === 'confirmed' || codStatus === 'shipped' || codStatus === 'returned'
 }
 
+/** Livraison externe (transporteur) — pas FC. */
+function isExternalCarrierPipeline(
+  orderFulfillmentConfigType?: string | null,
+  orderExecutionFulfillmentType?: string | null,
+): boolean {
+  return (
+    orderExecutionFulfillmentType === 'LIVRAISON_EXTERNE' ||
+    orderFulfillmentConfigType === 'LIVRAISON_EXTERNE'
+  )
+}
+
+/** Colis remis au transporteur depuis Pack & Pick (`handToCarrier` → ERP SHIPPED). */
+function externalHandedToCarrier(erpOrderStatus?: string | null): boolean {
+  return erpOrderStatus === 'SHIPPED'
+}
+
 function deliveryStatusBadgeClass(
   deliveryType: CodDeliveryType | null | undefined,
   internalStatus: CodInternalDeliveryStatus | null | undefined,
   codStatus?: CodConfirmationStatus | null,
+  opts?: {
+    erpOrderStatus?: string | null
+    orderFulfillmentConfigType?: string | null
+    orderExecutionFulfillmentType?: string | null
+  },
 ): string {
   if (deliveryType === 'shipper') {
+    if (
+      isExternalCarrierPipeline(
+        opts?.orderFulfillmentConfigType,
+        opts?.orderExecutionFulfillmentType,
+      ) &&
+      !externalHandedToCarrier(opts?.erpOrderStatus) &&
+      codShowsInternalDeliveryPipeline(codStatus)
+    ) {
+      return 'bg-amber-100 text-amber-950 dark:bg-amber-950/35 dark:text-amber-100'
+    }
     return 'bg-sky-100 text-sky-900 dark:bg-sky-950/35 dark:text-sky-100'
   }
   if (deliveryType !== 'internal') {
@@ -499,16 +530,39 @@ function deliveryStatusLabel(
   fulfillmentSettings: FulfillmentAppSettings | null,
   orderFulfillmentConfigType?: string | null,
   codStatus?: CodConfirmationStatus | null,
+  opts?: {
+    erpOrderStatus?: string | null
+    orderExecutionFulfillmentType?: string | null
+  },
 ): string {
   if (deliveryType === 'internal') {
     if (!codShowsInternalDeliveryPipeline(codStatus)) return '—'
     return internalDeliveryPipelineLabel(internalStatus)
   }
   if (deliveryType === 'shipper') {
-    if (codStatus === 'confirmed') {
-      return 'Chez transporteur'
+    if (
+      isExternalCarrierPipeline(
+        orderFulfillmentConfigType,
+        opts?.orderExecutionFulfillmentType,
+      )
+    ) {
+      if (externalHandedToCarrier(opts?.erpOrderStatus)) {
+        return 'Chez transporteur'
+      }
+      if (codShowsInternalDeliveryPipeline(codStatus)) {
+        return 'À préparer'
+      }
+      return '—'
     }
-    return codDeliveryTypeUiLabel(deliveryType, fulfillmentSettings, orderFulfillmentConfigType)
+    if (codStatus === 'shipped') {
+      return 'Expédié'
+    }
+    return codDeliveryTypeUiLabel(
+      deliveryType,
+      fulfillmentSettings,
+      orderFulfillmentConfigType,
+      opts?.orderExecutionFulfillmentType,
+    )
   }
   return '—'
 }
@@ -1738,6 +1792,10 @@ export function CodConfirmationsPage() {
             fulfillmentSettings,
             orderFc,
             conf?.status,
+            {
+              erpOrderStatus: order.erp_order_status,
+              orderExecutionFulfillmentType: order.executionFulfillmentType,
+            },
           ),
           Creee: dtf.format(new Date(order.created_at)),
         }
@@ -1767,6 +1825,10 @@ export function CodConfirmationsPage() {
             fulfillmentSettings,
             orderFc,
             conf?.status,
+            {
+              erpOrderStatus: order.erp_order_status,
+              orderExecutionFulfillmentType: order.executionFulfillmentType,
+            },
           ),
           Creee: dtf.format(new Date(order.created_at)),
         }
@@ -4200,6 +4262,11 @@ export function CodConfirmationsPage() {
                                     conf?.deliveryType,
                                     conf?.internalDeliveryStatus,
                                     status,
+                                    {
+                                      erpOrderStatus: order.erp_order_status,
+                                      orderFulfillmentConfigType: orderFulfillmentCtx,
+                                      orderExecutionFulfillmentType: order.executionFulfillmentType,
+                                    },
                                   ),
                                 )}
                               >
@@ -4209,6 +4276,10 @@ export function CodConfirmationsPage() {
                                   fulfillmentSettings,
                                   orderFulfillmentCtx,
                                   status,
+                                  {
+                                    erpOrderStatus: order.erp_order_status,
+                                    orderExecutionFulfillmentType: order.executionFulfillmentType,
+                                  },
                                 )}
                               </Badge>
                               {codShowsInternalDeliveryPipeline(status) &&

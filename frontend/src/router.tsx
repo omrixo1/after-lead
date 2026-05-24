@@ -44,7 +44,6 @@ import { PurchasesPage } from '@/pages/PurchasesPage'
 import { CrmPage } from '@/pages/CrmPage'
 import { SectionPlaceholderPage } from '@/pages/SectionPlaceholderPage'
 import { ShopifyOrdersPage } from '@/pages/ShopifyOrdersPage'
-import { AskAiPage } from '@/pages/AskAiPage'
 import { FinancePage } from '@/pages/FinancePage'
 import { ReturnsPage } from '@/pages/ReturnsPage'
 import { WalletPage } from '@/pages/WalletPage'
@@ -138,8 +137,7 @@ const router = createBrowserRouter([
               },
               {
                 path: 'ask-ai',
-                element: <AskAiPage />,
-                handle: h('After Lead AI'),
+                element: <Navigate to="/dashboard" replace />,
               },
               {
                 path: 'calendar',

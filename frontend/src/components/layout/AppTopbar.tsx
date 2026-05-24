@@ -1,13 +1,15 @@
-import { Bell, Menu, PanelLeft, Search } from 'lucide-react'
+import { Bell, Menu, PanelLeft, Search, Sparkles } from 'lucide-react'
 import { useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { useNavigate } from 'react-router-dom'
 
 import { useAuth } from '@/auth/auth-context'
+import { useAskAiHost } from '@/components/ask-ai/ask-ai-host-context'
 import { LanguageMenu } from '@/components/layout/language-menu'
 import { ThemeToggle } from '@/components/layout/theme-toggle'
 import { UserMenu } from '@/components/layout/user-menu'
 import { WalletTopbarChip } from '@/components/layout/wallet-topbar-chip'
 import { getAllowedNavSections } from '@/config/navigation'
+import { AFTER_LEAD_AI_PRODUCT_NAME } from '@/lib/after-lead-ai-brand'
 import {
   academyCanvas,
   academyNavIconClass,
@@ -48,6 +50,7 @@ export function AppTopbar({
   const [query, setQuery] = useState('')
   const [searchOpen, setSearchOpen] = useState(false)
   const [activeIndex, setActiveIndex] = useState(0)
+  const { openPanel } = useAskAiHost()
 
   const searchablePages = useMemo(
     () =>
@@ -227,6 +230,16 @@ export function AppTopbar({
       </div>
 
       <div className="ml-auto flex shrink-0 items-center gap-0.5 sm:gap-1">
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon"
+          className="size-8 rounded-lg text-slate-600 hover:bg-slate-100 dark:hover:bg-muted"
+          onClick={() => openPanel()}
+          aria-label={`Ouvrir ${AFTER_LEAD_AI_PRODUCT_NAME}`}
+        >
+          <Sparkles className="size-4 text-[var(--brand-orange)]" aria-hidden />
+        </Button>
         <WalletTopbarChip />
         <LanguageMenu />
         <ThemeToggle />

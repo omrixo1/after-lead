@@ -63,9 +63,8 @@ function roundMoney(n: number): number {
   return Math.round(n * 1000) / 1000
 }
 
-/** BE ROAS = delivered_revenue / (delivered_revenue - cogs) */
-export function computeBeRoas(deliveredRevenue: number, cogs: number): number {
-  const grossBeforeAds = deliveredRevenue - cogs
-  if (grossBeforeAds <= 0) return 0
-  return roundMoney(deliveredRevenue / grossBeforeAds)
+/** BE ROAS minimum = (COGS + pub) / pub — ROAS où la pub ne perd plus d’argent. */
+export function computeBeRoas(cogs: number, adSpend: number): number {
+  if (adSpend <= 0) return 0
+  return roundMoney((cogs + adSpend) / adSpend)
 }

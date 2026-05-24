@@ -353,6 +353,7 @@ export function MetaIntegrationsPage() {
       const updated = await disconnectMeta(token, tenantId)
       setStatus(updated)
       setAccounts([])
+      setSelectedAccountId('')
       setShowAccountSwitcher(false)
       showSuccess('Meta Ads déconnecté.')
     } catch (e) {

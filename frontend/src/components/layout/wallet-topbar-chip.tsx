@@ -11,7 +11,6 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
-import { academyNavIconClass } from '@/lib/academy-ui'
 import { getWalletOverview } from '@/lib/wallet-api'
 import { cn } from '@/lib/utils'
 
@@ -49,15 +48,15 @@ export function WalletTopbarChip() {
           variant="ghost"
           size="icon"
           className={cn(
-            'size-8 rounded-md text-slate-600 hover:bg-slate-100 dark:hover:bg-muted',
-            'data-[state=open]:bg-slate-100 dark:data-[state=open]:bg-muted',
+            'size-8 rounded-md text-[var(--brand-orange)] hover:bg-[color-mix(in_srgb,var(--brand-orange)_10%,transparent)] dark:hover:bg-[color-mix(in_srgb,var(--brand-orange)_14%,transparent)]',
+            'data-[state=open]:bg-[color-mix(in_srgb,var(--brand-orange)_12%,transparent)] dark:data-[state=open]:bg-[color-mix(in_srgb,var(--brand-orange)_16%,transparent)]',
           )}
           aria-label="Wallet plateforme"
         >
           {loading ? (
-            <Loader2 className={cn('size-4 animate-spin', academyNavIconClass)} aria-hidden />
+            <Loader2 className="size-4 animate-spin text-[var(--brand-orange)]" aria-hidden />
           ) : (
-            <Wallet className={cn('size-4', academyNavIconClass)} strokeWidth={1.75} aria-hidden />
+            <Wallet className="size-4 text-[var(--brand-orange)]" strokeWidth={1.75} aria-hidden />
           )}
         </Button>
       </DropdownMenuTrigger>
@@ -67,18 +66,17 @@ export function WalletTopbarChip() {
       >
         <div
           className={cn(
-            'border-b border-border/80 px-4 py-3',
-            'bg-gradient-to-br from-[#1F2937] to-[#374151] text-white',
-            'dark:border-border dark:bg-gradient-to-br dark:from-primary/10 dark:via-muted/35 dark:to-card dark:text-foreground',
+            'border-b border-[color-mix(in_srgb,var(--brand-orange)_35%,transparent)] px-4 py-3',
+            'bg-gradient-to-br from-[var(--brand-orange)] to-[var(--brand-orange-light)] text-white',
           )}
         >
-          <p className="text-[10px] font-medium uppercase tracking-[0.14em] text-white/70 dark:text-muted-foreground">
+          <p className="text-[10px] font-medium uppercase tracking-[0.14em] text-white/80">
             Solde universel
           </p>
-          <p className="mt-1 text-2xl font-semibold tabular-nums tracking-tight text-white dark:text-foreground">
+          <p className="mt-1 text-2xl font-semibold tabular-nums tracking-tight text-white">
             {loading ? '…' : failed ? '—' : `${formatTnd(balance ?? 0)} TND`}
           </p>
-          <p className="mt-1 text-xs text-white/75 dark:text-muted-foreground">
+          <p className="mt-1 text-xs text-white/85">
             {loading
               ? 'Chargement…'
               : failed

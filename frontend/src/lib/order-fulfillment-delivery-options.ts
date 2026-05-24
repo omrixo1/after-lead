@@ -84,15 +84,27 @@ function normalizeOrderCtx(
   return orderCtx
 }
 
+/** Options modale COD quand interne+externe sont reportés à Pack & Pick (tenant, pas snapshot seul). */
+function codConfirmOptionsWhenDeferredToPackPick(
+  ctx: OrderFulfillmentDeliveryContext,
+  tenantNavOptions: DeliveryUiOption[],
+): DeliveryUiOption[] {
+  const deferred = codConfirmDeliveryUiOptions(tenantNavOptions)
+  const snap = ctx.fulfillmentActiveModesSnapshot?.filter(Boolean) ?? []
+  if (snap.length === 0) return deferred
+  const orderNav = orderDeliveryNavOptions(ctx, tenantNavOptions)
+  return deferred.filter((o) => orderNav.includes(o))
+}
+
 export function codConfirmDeliveryUiOptionsForOrder(
   orderCtx: OrderFulfillmentDeliveryContext | string | null | undefined,
   tenantNavOptions: DeliveryUiOption[],
 ): DeliveryUiOption[] {
   const ctx = normalizeOrderCtx(orderCtx)
-  const orderNav = orderDeliveryNavOptions(ctx, tenantNavOptions)
-  if (tenantDefersInterneExterneChoiceToPackPick(orderNav)) {
-    return codConfirmDeliveryUiOptions(orderNav)
+  if (tenantDefersInterneExterneChoiceToPackPick(tenantNavOptions)) {
+    return codConfirmOptionsWhenDeferredToPackPick(ctx, tenantNavOptions)
   }
+  const orderNav = orderDeliveryNavOptions(ctx, tenantNavOptions)
   if ((ctx.fulfillmentActiveModesSnapshot?.length ?? 0) > 0) {
     return orderNav.length > 0 ? orderNav : tenantNavOptions
   }
@@ -113,10 +125,10 @@ export function codDeliveryForcedUiOptionForOrder(
   tenantNavOptions: DeliveryUiOption[],
 ): DeliveryUiOption | null {
   const ctx = normalizeOrderCtx(orderCtx)
-  const orderNav = orderDeliveryNavOptions(ctx, tenantNavOptions)
-  if (tenantDefersInterneExterneChoiceToPackPick(orderNav)) {
+  if (tenantDefersInterneExterneChoiceToPackPick(tenantNavOptions)) {
     return codConfirmForcedUiOptionForOrder(ctx, tenantNavOptions)
   }
+  const orderNav = orderDeliveryNavOptions(ctx, tenantNavOptions)
   const opts =
     (ctx.fulfillmentActiveModesSnapshot?.length ?? 0) > 0
       ? orderNav

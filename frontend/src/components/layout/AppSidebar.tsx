@@ -1,4 +1,4 @@
-import { Asterisk, Building2, CircleHelp, Settings } from 'lucide-react'
+import { CircleHelp, Settings } from 'lucide-react'
 import { useRef, type RefObject } from 'react'
 import { NavLink, useLocation } from 'react-router-dom'
 
@@ -10,11 +10,11 @@ import {
 import {
   academyCanvas,
   academyNavIconClass,
-  erpAppBrandNameClass,
   erpShellChromeHeaderRowClass,
 } from '@/lib/academy-ui'
 import { cn } from '@/lib/utils'
 
+import { AfterLeadLogo } from '@/components/layout/after-lead-logo'
 import {
   getCollapsedRailFooterClass,
   SidebarNav,
@@ -63,26 +63,13 @@ export function AppSidebar({
               className={cn(
                 academyCanvas,
                 erpShellChromeHeaderRowClass,
-                collapsed && 'flex-col justify-center px-2 sm:px-2 md:px-2',
+                collapsed ? 'justify-center px-2 sm:px-2 md:px-2' : 'gap-2',
               )}
             >
-              <div
-                className={cn(
-                  'flex shrink-0 items-center justify-center rounded-lg bg-[#121212] text-white shadow-sm ring-1 ring-black/10 dark:bg-[#121212] dark:ring-white/15',
-                  'size-9',
-                )}
-              >
-                {collapsed ? (
-                  <Asterisk className="size-[18px]" strokeWidth={2} aria-hidden />
-                ) : (
-                  <Building2 className="size-[18px]" strokeWidth={2} aria-hidden />
-                )}
-              </div>
-              {!collapsed ? (
-                <div className="min-w-0 flex-1 leading-none">
-                  <p className={erpAppBrandNameClass}>After Lead</p>
-                </div>
-              ) : null}
+              <AfterLeadLogo
+                markOnly={collapsed}
+                className={cn(collapsed ? 'h-4 w-4' : 'h-4 min-w-0 max-w-full')}
+              />
             </div>
           ) : null}
 

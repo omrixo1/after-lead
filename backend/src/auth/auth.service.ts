@@ -95,11 +95,25 @@ export class AuthService {
     const refreshToken = crypto.randomBytes(32).toString('base64url')
     const refreshTokenHash = this.hashRefreshToken(refreshToken)
 
+    const userAgent = meta?.userAgent ? meta.userAgent.slice(0, 512) : null
+    const ip = meta?.ip ? meta.ip.slice(0, 128) : null
+
+    // Une seule session active par couple IP + appareil (évite les doublons à chaque reconnexion).
+    await this.prisma.authSession.updateMany({
+      where: {
+        userId: user.id,
+        revokedAt: null,
+        ip,
+        userAgent,
+      },
+      data: { revokedAt: new Date(), refreshTokenHash: null },
+    })
+
     const session = await this.prisma.authSession.create({
       data: {
         userId: user.id,
-        userAgent: meta?.userAgent ? meta.userAgent.slice(0, 512) : null,
-        ip: meta?.ip ? meta.ip.slice(0, 128) : null,
+        userAgent,
+        ip,
         refreshTokenHash,
       },
     })

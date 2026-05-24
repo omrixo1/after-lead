@@ -149,9 +149,9 @@ function ToggleSwitch({
       disabled={disabled}
       onClick={() => onCheckedChange(!checked)}
       className={cn(
-        'relative inline-flex h-7 w-14 shrink-0 cursor-pointer items-center rounded-full border transition-all duration-200 focus-visible:ring-2 focus-visible:ring-[#26A69A]/40 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50',
+        'relative inline-flex h-7 w-14 shrink-0 cursor-pointer items-center rounded-full border transition-all duration-200 focus-visible:ring-2 focus-visible:ring-[var(--brand-orange)]/40 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50',
         checked
-          ? 'border-[#22C55E] bg-[#22C55E]'
+          ? 'border-[var(--brand-orange)] bg-[var(--brand-orange)]'
           : 'border-[#D1D5DB] bg-[#D1D5DB] dark:border-[#4B5563] dark:bg-[#4B5563]',
       )}
     >
@@ -202,8 +202,8 @@ function summarizeUserAgent(ua: string | null): string {
   return os ? `${browser} · ${os}` : browser
 }
 
-function formatSessionIp(ip: string | null | undefined): string | null {
-  if (!ip?.trim()) return null
+function formatSessionIp(ip: string | null | undefined): string {
+  if (!ip?.trim()) return 'local'
   const t = ip.trim()
   if (t === '::1' || t === '127.0.0.1' || t === '::ffff:127.0.0.1') return 'local'
   return t
@@ -913,6 +913,11 @@ export function SettingsPage(props: SettingsPageProps = {}) {
     }
     void loadShopifyStores(false)
   }, [token, loadPrefs, loadSessions, loadShopifyStores, shopifyOAuthConnected])
+
+  useEffect(() => {
+    if (activeSection !== 'sessions' || !token) return
+    void loadSessions(true)
+  }, [activeSection, token, loadSessions])
 
   useEffect(() => {
     if (!prefs) return
@@ -2004,20 +2009,22 @@ export function SettingsPage(props: SettingsPageProps = {}) {
                   {pwdFeedback.text}
                 </p>
               ) : null}
-              <Button
-                type="submit"
-                className={cn(academyPrimarySolidButtonClass)}
-                disabled={pwdSubmitting}
-              >
-                {pwdSubmitting ? (
-                  <>
-                    <Loader2 className="size-4 animate-spin" aria-hidden />
-                    Mise à jour…
-                  </>
-                ) : (
-                  'Mettre à jour le mot de passe'
-                )}
-              </Button>
+              <div className="flex justify-end">
+                <Button
+                  type="submit"
+                  className={cn(academyPrimarySolidButtonClass)}
+                  disabled={pwdSubmitting}
+                >
+                  {pwdSubmitting ? (
+                    <>
+                      <Loader2 className="size-4 animate-spin" aria-hidden />
+                      Mise à jour…
+                    </>
+                  ) : (
+                    'Mettre à jour le mot de passe'
+                  )}
+                </Button>
+              </div>
             </form>
           </article>
           ) : null}
@@ -2039,7 +2046,7 @@ export function SettingsPage(props: SettingsPageProps = {}) {
               </Button>
             </div>
             <p className="mt-2 text-xs leading-snug text-[#6B7280] dark:text-muted-foreground">
-              Chaque connexion = une session révocable sur cet appareil.
+              Une session active par adresse IP et appareil. Les reconnexions depuis le même poste remplacent la session précédente.
             </p>
             {sessionsError ? (
               <p className="mt-3 text-sm text-destructive" role="alert">
@@ -2066,11 +2073,11 @@ export function SettingsPage(props: SettingsPageProps = {}) {
                       <div className="flex items-center justify-between gap-3">
                         <div className="min-w-0 flex-1">
                           <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
-                            <span className="font-medium tabular-nums text-[#1F2937] dark:text-foreground">
-                              {formatSessionWhenCompact(session.createdAt)}
+                            <span className="font-semibold tabular-nums text-[#1F2937] dark:text-foreground">
+                              {ipLabel}
                             </span>
                             {session.current ? (
-                              <Badge className="border-0 bg-[#26A69A]/15 text-[10px] font-semibold text-[#1F2937] dark:bg-primary/15 dark:text-foreground">
+                              <Badge className="border-0 bg-[color-mix(in_srgb,var(--brand-orange)_14%,white)] text-[10px] font-semibold text-[var(--brand-orange)] dark:bg-primary/15 dark:text-primary">
                                 Ici
                               </Badge>
                             ) : null}
@@ -2080,9 +2087,10 @@ export function SettingsPage(props: SettingsPageProps = {}) {
                             title={title}
                           >
                             {uaSummary}
-                            {ipLabel ? (
-                              <span className="text-[#9CA3AF]"> · {ipLabel}</span>
-                            ) : null}
+                            <span className="text-[#9CA3AF]">
+                              {' '}
+                              · {formatSessionWhenCompact(session.createdAt)}
+                            </span>
                           </p>
                         </div>
                         {!session.current ? (
@@ -2566,7 +2574,7 @@ export function SettingsPage(props: SettingsPageProps = {}) {
                                     className={cn(
                                       'relative inline-flex h-7 w-14 shrink-0 items-center rounded-full border transition-all duration-200',
                                       active
-                                        ? 'border-[#22C55E] bg-[#22C55E]'
+                                        ? 'border-[var(--brand-orange)] bg-[var(--brand-orange)]'
                                         : 'border-[#D1D5DB] bg-[#D1D5DB] dark:border-[#4B5563] dark:bg-[#4B5563]',
                                     )}
                                   >

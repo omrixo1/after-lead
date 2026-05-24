@@ -294,7 +294,7 @@ export function LoginPage() {
 
               <Button
                 type="submit"
-                className="h-11 w-full bg-white text-[#080808] hover:bg-white/90"
+                className="h-11 w-full border border-transparent bg-white text-[#080808] transition-colors duration-200 hover:border-white/20 hover:bg-[#080808] hover:text-white hover:[&_svg]:text-white"
                 disabled={submitting}
               >
                 {submitting ? (

@@ -7,18 +7,26 @@ import {
   Pencil,
 } from 'lucide-react'
 import { jsPDF } from 'jspdf'
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Cell, Pie, PieChart, Tooltip } from 'recharts'
 
 import { ChartBox } from '@/components/charts/ChartBox'
-import { Link } from 'react-router-dom'
 
 import { PASTEL } from '@/components/analytics/analytics-dashboard-shared'
 import {
   AnalyticsDashboardBodySkeleton,
+  AnalyticsPanelSkeleton,
   AnalyticsToolbarPubSkeleton,
+  FulfillmentBreakdownSkeleton,
 } from '@/components/analytics/analytics-dashboard-skeleton'
 import { MetricsSpreadsheetGrid } from '@/components/analytics/metrics-spreadsheet-grid'
+
+const AnalyticsRevenueCascade = lazy(() => import('@/components/analytics/analytics-revenue-cascade'))
+const FulfillmentBreakdownSection = lazy(
+  () => import('@/components/analytics/fulfillment-breakdown-section'),
+)
+const AnalyticsBeRoasPanel = lazy(() => import('@/components/analytics/analytics-be-roas-panel'))
+const AnalyticsMetaPanel = lazy(() => import('@/components/analytics/analytics-meta-panel'))
 
 import { useAuth } from '@/auth/auth-context'
 import { useFulfillmentNavigation } from '@/context/fulfillment-navigation-context'
@@ -42,7 +50,6 @@ import {
 } from '@/lib/meta-api'
 import {
   academyCard,
-  academySuccessText,
   academyTrendDown,
 } from '@/lib/academy-ui'
 import { cn } from '@/lib/utils'
@@ -221,7 +228,20 @@ function exportAnalyticsPdf(
     `Revenu livré: ${formatMoney(metrics.deliveredRevenue, currency)}`,
     `ROAS: ${(metrics.roas ?? 0).toFixed(2)}`,
     `AOV: ${formatMoney(metrics.aov, currency)}`,
-    `Marge brute: ${formatMoney(metrics.grossMargin, currency)} (${((metrics.grossMarginPct ?? 0) * 100).toFixed(1)} %)`,
+    `Marge brute: ${formatMoney(metrics.grossMargin, currency)}${
+      metrics.cogsReliable && metrics.grossMarginPct != null
+        ? ` (${(metrics.grossMarginPct * 100).toFixed(1)} %)`
+        : ' (COGS non fiable)'
+    }`,
+    `Marge contributive: ${formatMoney(metrics.contributionMargin, currency)}${
+      metrics.contributionMarginPct != null
+        ? ` (${(metrics.contributionMarginPct * 100).toFixed(1)} %)`
+        : ''
+    }`,
+    `Coût / lead: ${formatMoney(metrics.costPerLead, currency)}`,
+    `BE ROAS: ${
+      metrics.cogsReliable && metrics.beRoas != null ? formatRoas(metrics.beRoas) : '— (COGS non fiable)'
+    }`,
   ]
   let y = 44
   for (const line of lines) {
@@ -352,16 +372,7 @@ export function AnalyticsDashboard() {
     )
   }
 
-  const notDeliveredRevenue = summary
-    ? Math.max(0, (summary.leadsValue ?? 0) - (summary.deliveredRevenue ?? 0))
-    : 0
-  const returnsRevenue =
-    summary?.statusBreakdown.find((s) => s.status === 'RETURNED')?.revenue ?? 0
-
-  const totalCostPerOrder =
-    summary && summary.deliveredOrders
-      ? ((summary.cogs ?? 0) + effectiveAdSpend) / summary.deliveredOrders
-      : 0
+  const beRoasDisplay = summary?.cogsReliable && summary.beRoas != null ? summary.beRoas : null
 
   const donutData =
     summary?.statusBreakdown
@@ -555,6 +566,18 @@ export function AnalyticsDashboard() {
         </div>
       </header>
 
+      {summary && !summary.cogsReliable && summary.deliveredOrders > 0 ? (
+        <div
+          className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 dark:border-rose-900/50 dark:bg-rose-950/30"
+          role="alert"
+        >
+          <p className="text-xs font-medium text-rose-900 dark:text-rose-200">
+            COGS manquant — les métriques marge brute % et BE ROAS ne sont pas fiables. Vérifiez les
+            mouvements stock OUTBOUND.
+          </p>
+        </div>
+      ) : null}
+
       {summary?.warnings?.length ? (
         <div className="space-y-1 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 dark:border-amber-900/50 dark:bg-amber-950/30">
           {summary.warnings.map((w) => (
@@ -597,44 +620,28 @@ export function AnalyticsDashboard() {
             reportingCurrency={reportingCurrency}
           />
 
+          <Suspense fallback={<FulfillmentBreakdownSkeleton />}>
+            <FulfillmentBreakdownSection
+              rows={summary.fulfillmentBreakdown ?? []}
+              currency={reportingCurrency}
+              ordersWithoutFulfillmentType={summary.ordersWithoutFulfillmentType ?? 0}
+              fulfillmentConfigWarnings={summary.fulfillmentConfigWarnings ?? []}
+            />
+          </Suspense>
+
           {/* Revenue + Donut */}
           <section className="grid gap-6 lg:grid-cols-2">
-            <AnalyticsCard accent="mint">
-              <SectionTitle>Cascade revenus</SectionTitle>
-              <SectionDesc>De la valeur leads à la marge nette</SectionDesc>
-              <ul className="mt-5 space-y-3 text-sm text-[#1F2937] dark:text-foreground">
-                <li className="flex justify-between">
-                  <span>Valeur leads</span>
-                  <span className="font-semibold tabular-nums">{formatMoney(summary.leadsValue, reportingCurrency)}</span>
-                </li>
-                <li className="flex justify-between text-[#BE123C]">
-                  <span>▼ Non livrés</span>
-                  <span className="tabular-nums">-{formatMoney(notDeliveredRevenue, reportingCurrency)}</span>
-                </li>
-                <li className="flex justify-between text-[#B45309]">
-                  <span>▼ Retours</span>
-                  <span className="tabular-nums">-{formatMoney(returnsRevenue, reportingCurrency)}</span>
-                </li>
-                <li className="flex justify-between border-t border-[#E5E7EB] pt-3 font-semibold dark:border-border">
-                  <span>Revenu net</span>
-                  <span className={cn('tabular-nums', academySuccessText)}>
-                    {formatMoney(summary.deliveredRevenue, reportingCurrency)}
-                  </span>
-                </li>
-                <li className="flex justify-between text-[#6B7280]">
-                  <span>▼ COGS</span>
-                  <span className="tabular-nums">-{formatMoney(summary.cogs, reportingCurrency)}</span>
-                </li>
-                <li className="flex justify-between text-[#6B7280]">
-                  <span>▼ Pub Meta</span>
-                  <span className="tabular-nums">-{formatMoney(summary.adSpend, reportingCurrency)}</span>
-                </li>
-                <li className="flex justify-between border-t border-[#E5E7EB] pt-3 text-lg font-bold dark:border-border">
-                  <span>Marge brute</span>
-                  <span className="tabular-nums text-[#4338CA]">{formatMoney(summary.grossMargin, reportingCurrency)}</span>
-                </li>
-              </ul>
-            </AnalyticsCard>
+            <Suspense
+              fallback={
+                <AnalyticsPanelSkeleton
+                  accentClass="bg-[color-mix(in_srgb,var(--brand-green)_35%,white)]"
+                  lineCount={11}
+                  variant="list"
+                />
+              }
+            >
+              <AnalyticsRevenueCascade summary={summary} reportingCurrency={reportingCurrency} />
+            </Suspense>
 
             <AnalyticsCard accent="violet">
               <SectionTitle>Répartition par statut</SectionTitle>
@@ -678,146 +685,46 @@ export function AnalyticsDashboard() {
 
           {/* Breakeven + Ad */}
           <section className="grid gap-6 lg:grid-cols-2">
-            <AnalyticsCard accent="amber">
-              <SectionTitle>Analyse seuil de rentabilité</SectionTitle>
-              <SectionDesc>ROAS actuel vs point mort</SectionDesc>
-              <div className="mt-4 grid gap-2 sm:grid-cols-2">
-                <div>
-                  <p className="text-xs text-[#6B7280]">BE ROAS</p>
-                  <p className="text-2xl font-bold tabular-nums">{formatRoas(summary.beRoas ?? 0)}</p>
-                  <p className="text-xs text-[#6B7280]/80">seuil minimum</p>
-                </div>
-                <div>
-                  <p className="text-xs text-[#6B7280]">ROAS actuel</p>
-                  <p
-                    className={cn(
-                      'text-2xl font-bold tabular-nums',
-                      (summary.roas ?? 0) >= (summary.beRoas ?? 0)
-                        ? academySuccessText
-                        : academyTrendDown,
-                    )}
-                  >
-                    {formatRoas(summary.roas ?? 0)}
-                  </p>
-                  {(summary.beRoas ?? 0) > 0 && (summary.roas ?? 0) >= (summary.beRoas ?? 0) ? (
-                    <p className={cn('text-xs', academySuccessText)}>
-                      ✅ {((summary.roas ?? 0) / (summary.beRoas ?? 1)).toFixed(1)}× au-dessus du seuil
-                    </p>
-                  ) : null}
-                </div>
-              </div>
-              <div className="mt-6">
-                <div className="relative h-3 rounded-full bg-[#F3F4F6] dark:bg-muted">
-                  <div
-                    className={cn(
-                      'absolute top-0 h-full rounded-full bg-gradient-to-r from-[#FCD34D] via-[#A7F3D0] to-[#6EE7B7] transition-all duration-700',
-                      animateReady
-                        ? `w-[${Math.min(100, Math.round(((summary.roas ?? 0) / Math.max(summary.roas ?? 0, summary.beRoas ?? 0, 0.01)) * 100))}%]`
-                        : 'w-0',
-                    )}
-                  />
-                  <div
-                    className={cn(
-                      'absolute top-1/2 size-3 -translate-y-1/2 rounded-full border-2 border-white bg-[#F59E0B] shadow transition-all duration-700',
-                      animateReady
-                        ? `left-[${Math.min(95, Math.round(((summary.beRoas ?? 0) / Math.max(summary.roas ?? 0, summary.beRoas ?? 0, 0.01)) * 100))}%]`
-                        : 'left-0',
-                    )}
-                    title="Seuil BE"
-                  />
-                </div>
-                <div className="mt-2 flex justify-between text-xs text-[#6B7280]">
-                  <span>BE {formatRoas(summary.beRoas ?? 0)}</span>
-                  <span>Actuel {formatRoas(summary.roas ?? 0)}</span>
-                </div>
-              </div>
-              <div className="mt-6 grid grid-cols-2 gap-4 text-sm">
-                <div>
-                  <p className="text-[#6B7280]">COGS / commande</p>
-                  <p className="font-semibold tabular-nums">{formatMoney(summary.cogsPerOrder, reportingCurrency)}</p>
-                </div>
-                <div>
-                  <p className="text-[#6B7280]">Coût total / cmd</p>
-                  <p className="font-semibold tabular-nums">{formatMoney(totalCostPerOrder, reportingCurrency)}</p>
-                </div>
-              </div>
-            </AnalyticsCard>
+            <Suspense
+              fallback={
+                <AnalyticsPanelSkeleton
+                  accentClass="bg-[color-mix(in_srgb,var(--brand-orange)_30%,white)]"
+                  variant="metrics"
+                />
+              }
+            >
+              <AnalyticsBeRoasPanel
+                summary={summary}
+                reportingCurrency={reportingCurrency}
+                animateReady={animateReady}
+                beRoasDisplay={beRoasDisplay}
+              />
+            </Suspense>
 
-            <AnalyticsCard accent="indigo">
-              <div className="flex items-center justify-between">
-                <div>
-                  <SectionTitle>Publicité Meta</SectionTitle>
-                  <SectionDesc>
-                    {metaLiveConnected
-                      ? 'Dépenses synchronisées depuis Meta Ads'
-                      : 'Saisie manuelle du budget'}
-                  </SectionDesc>
-                </div>
-                {!metaLiveConnected ? (
-                  <Button
-                    type="button"
-                    size="icon"
-                    variant="ghost"
-                    className="size-8"
-                    onClick={() => {
-                      setAdSpendInput(String(adSpend))
-                      setEditingAdSpend(true)
-                    }}
-                  >
-                    <Pencil className="size-4" />
-                  </Button>
-                ) : null}
-              </div>
-              <p className="mt-4 text-3xl font-bold tabular-nums text-[#1F2937] dark:text-foreground">
-                {metaLiveConnected && metaMetricsQ.isLoading ? (
-                  <Loader2 className="inline size-8 animate-spin text-[#6D28D9]" />
-                ) : (
-                  formatMoney(effectiveAdSpend, reportingCurrency)
-                )}
-              </p>
-              <p className="text-xs text-[#6B7280]">
-                {metaLiveConnected
-                  ? `Période ${periodFrom} → ${periodTo} (Meta live)`
-                  : 'Budget ce mois (saisie manuelle)'}
-              </p>
-              {summaryPayload ? (
-                <p className="mt-1 text-[10px] text-muted-foreground">
-                  Taux USD→TND {fxRate} · {fxRateDate}
-                </p>
-              ) : null}
-              <div className={cn('mt-6 grid grid-cols-2 gap-4 rounded-xl p-4', PASTEL.indigo)}>
-                <div>
-                  <p className="text-xs opacity-80">ROAS</p>
-                  <p className="text-xl font-bold">{formatRoas(summary.roas ?? 0)}</p>
-                </div>
-                <div>
-                  <p className="text-xs opacity-80">Coût / cmd</p>
-                  <p className="text-xl font-bold tabular-nums">{formatMoney(summary.cac, reportingCurrency)}</p>
-                </div>
-              </div>
-              {metaLiveConnected ? (
-                <Button
-                  type="button"
-                  variant="outline"
-                  className="mt-6 w-full border-[#C7D2FE] bg-[#EEF2FF]/50 hover:bg-[#EEF2FF]"
-                  asChild
-                >
-                  <Link to="/meta-ads">Voir le détail Meta Ads →</Link>
-                </Button>
-              ) : (
-                <>
-                  <p className="mt-6 text-center text-xs text-[#6B7280]">— Meta API non connectée —</p>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    className="mt-3 w-full border-[#C7D2FE] bg-[#EEF2FF]/50 hover:bg-[#EEF2FF]"
-                    asChild
-                  >
-                    <Link to="/integrations/meta">Connecter Meta Ads pour données live →</Link>
-                  </Button>
-                </>
-              )}
-            </AnalyticsCard>
+            <Suspense
+              fallback={
+                <AnalyticsPanelSkeleton
+                  accentClass="bg-[color-mix(in_srgb,var(--brand-orange)_24%,white)]"
+                  variant="metrics"
+                />
+              }
+            >
+              <AnalyticsMetaPanel
+                summary={summary}
+                reportingCurrency={reportingCurrency}
+                effectiveAdSpend={effectiveAdSpend}
+                metaLiveConnected={metaLiveConnected}
+                metaMetricsLoading={metaMetricsQ.isLoading}
+                periodFrom={periodFrom}
+                periodTo={periodTo}
+                fxRate={fxRate}
+                fxRateDate={fxRateDate}
+                onEditAdSpend={() => {
+                  setAdSpendInput(String(adSpend))
+                  setEditingAdSpend(true)
+                }}
+              />
+            </Suspense>
           </section>
         </>
       ) : null}

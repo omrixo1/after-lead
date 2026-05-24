@@ -189,6 +189,10 @@ function CodConfirmOrderDialogInner(props: CodConfirmOrderDialogProps) {
   const deferInterneExterneToPackPick = tenantDefersInterneExterneChoiceToPackPick(
     tenantDeliveryUiOptions,
   )
+  const visibleDeliveryUiOptions = useMemo(() => {
+    if (!deferInterneExterneToPackPick) return codDeliveryUiOptions
+    return codDeliveryUiOptions.filter((o) => o !== 'internal' && o !== 'externe')
+  }, [codDeliveryUiOptions, deferInterneExterneToPackPick])
   const tenantHasInternalMode = tenantDeliveryUiOptions.includes('internal')
   const selectedDeliveryUi = codDeliveryForcedOption ?? draft.deliveryUiOption
   const isInternalDelivery =
@@ -527,7 +531,7 @@ function CodConfirmOrderDialogInner(props: CodConfirmOrderDialogProps) {
                         <InsufficientStockNotice failures={realStockFailures} />
                       ) : null}
                     </div>
-                  ) : deferInterneExterneToPackPick && codDeliveryUiOptions.length === 0 ? null : codDeliveryUiOptions.length === 0 ? (
+                  ) : deferInterneExterneToPackPick && visibleDeliveryUiOptions.length === 0 ? null : visibleDeliveryUiOptions.length === 0 ? (
                     <p className="text-sm text-destructive" role="alert">
                       Configurez un mode de livraison dans Paramètres → Fulfillment.
                     </p>
@@ -547,7 +551,7 @@ function CodConfirmOrderDialogInner(props: CodConfirmOrderDialogProps) {
                         </span>
                       </p>
                       <div className="flex flex-col gap-2">
-                        {codDeliveryUiOptions.map((opt) => {
+                        {visibleDeliveryUiOptions.map((opt) => {
                           const internalBlocked = opt === 'internal' && insufficientStock
                           const internalChecking = opt === 'internal' && stockPreviewLoading
                           const rowSavingLocked = savingThisOrder && !internalBlocked

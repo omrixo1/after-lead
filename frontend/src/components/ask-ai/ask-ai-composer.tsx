@@ -1,4 +1,4 @@
-import { ArrowUp, Mic, Plus, Square } from 'lucide-react'
+import { ArrowUp, Plus, Square } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from 'react'
 
 import { AskAiSuggestionChips } from '@/components/ask-ai/ask-ai-suggestion-chips'
@@ -18,6 +18,7 @@ export function AskAiComposer({
   layout = 'bottom',
   showSuggestions = false,
   placeholder = 'Posez votre question',
+  docked = false,
 }: {
   disabled?: boolean
   isGenerating: boolean
@@ -27,6 +28,8 @@ export function AskAiComposer({
   layout?: 'bottom' | 'centered'
   showSuggestions?: boolean
   placeholder?: string
+  /** Panneau latéral : pas de padding externe (géré par le footer fixe). */
+  docked?: boolean
 }) {
   const [value, setValue] = useState('')
   const textareaRef = useRef<HTMLTextAreaElement>(null)
@@ -66,13 +69,17 @@ export function AskAiComposer({
     <div
       className={cn(
         'ask-ai-composer w-full',
-        layout === 'centered' ? 'max-w-3xl px-4' : 'mx-auto max-w-3xl shrink-0 px-4 pb-4 pt-2 sm:px-6',
+        layout === 'centered'
+          ? 'max-w-3xl px-4'
+          : docked
+            ? 'max-w-none shrink-0 px-0 pb-0 pt-0'
+            : 'mx-auto max-w-3xl shrink-0 px-4 pb-4 pt-2 sm:px-6',
       )}
     >
       <div
         className={cn(
           'ask-ai-input-pill flex min-h-[52px] items-center gap-0.5 rounded-[26px] border border-[var(--ask-ai-border)]',
-          'bg-[var(--ask-ai-input)] px-1.5 py-1.5 transition-colors focus-within:border-[var(--ask-ai-muted)]/40 focus-within:bg-[var(--ask-ai-input-hover)]',
+          'bg-[var(--ask-ai-input)] px-1.5 py-1.5',
         )}
       >
         <Button
@@ -100,52 +107,45 @@ export function AskAiComposer({
           )}
         />
         <div className="flex shrink-0 items-center gap-0.5 self-center">
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon"
-            className="size-9 shrink-0 rounded-full p-0 text-[var(--ask-ai-muted)] hover:bg-[var(--ask-ai-hover)] hover:text-[var(--ask-ai-text)] active:translate-y-0"
-            aria-label="Saisie vocale (bientôt)"
-            disabled
-          >
-            <Mic className="size-5 shrink-0" strokeWidth={1.75} aria-hidden />
-          </Button>
           {isGenerating ? (
             <Button
               type="button"
               size="icon"
               variant="ghost"
-              className="size-9 shrink-0 rounded-full bg-[var(--ask-ai-primary)] p-0 text-[var(--ask-ai-primary-fg)] hover:bg-[var(--ask-ai-primary-hover)] active:translate-y-0"
+              className="ask-ai-stop-btn size-9 shrink-0 rounded-full bg-[var(--ask-ai-accent)] p-0 text-white hover:bg-[var(--ask-ai-accent-hover)] hover:text-white active:translate-y-0 [&_svg]:stroke-white [&_svg]:text-white"
               onClick={onStop}
               aria-label="Arrêter la génération"
             >
-              <Square className="size-3.5 shrink-0 fill-current" aria-hidden />
+              <Square className="size-3.5 shrink-0" aria-hidden />
             </Button>
           ) : (
             <Button
               type="button"
               size="icon"
+              variant="ghost"
               disabled={!canSend}
+              data-active={canSend ? 'true' : undefined}
               className={cn(
-                'size-9 shrink-0 rounded-full p-0 transition-all active:translate-y-0',
+                'ask-ai-send-btn size-9 shrink-0 rounded-full p-0 transition-all active:translate-y-0',
                 canSend
-                  ? 'bg-[var(--ask-ai-primary)] text-[var(--ask-ai-primary-fg)] hover:bg-[var(--ask-ai-primary-hover)]'
+                  ? 'bg-[var(--ask-ai-accent)] text-white hover:bg-[var(--ask-ai-accent-hover)] hover:text-white [&_svg]:stroke-white [&_svg]:text-white'
                   : 'bg-[var(--ask-ai-send-idle)] text-[var(--ask-ai-send-idle-fg)]',
               )}
               onClick={submit}
               aria-label="Envoyer le message"
             >
-              <ArrowUp className="size-5 shrink-0" strokeWidth={2.25} aria-hidden />
+              <ArrowUp
+                className="size-5 shrink-0"
+                color={canSend ? '#ffffff' : 'currentColor'}
+                strokeWidth={2.25}
+                aria-hidden
+              />
             </Button>
           )}
         </div>
       </div>
       {showSuggestions && onSuggestion ? (
         <AskAiSuggestionChips onSelect={onSuggestion} />
-      ) : layout === 'bottom' ? (
-        <p className="mt-2 text-center text-[11px] text-[var(--ask-ai-muted)]">
-          {AFTER_LEAD_AI_PRODUCT_NAME} peut faire des erreurs. Vérifiez les données critiques dans l’ERP.
-        </p>
       ) : null}
     </div>
   )

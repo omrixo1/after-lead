@@ -14,6 +14,27 @@ export type CurrencyBreakdownRow = {
   deliveredRevenue: number
 }
 
+export type AnalyticsFulfillmentBreakdownRow = {
+  type: 'LIVRAISON_INTERNE' | 'LIVRAISON_EXTERNE' | 'FULFILLMENT_CENTER'
+  orderCount: number
+  deliveredRevenue: number
+  productCogs: number
+  fulfillmentCost: number
+  totalCost: number
+  grossMargin: number
+  grossMarginPct: number
+  beRoas: number
+  returnCost: number
+  returnCount: number
+}
+
+export type AnalyticsFulfillmentConfigWarning = {
+  type: 'LIVRAISON_INTERNE' | 'LIVRAISON_EXTERNE' | 'FULFILLMENT_CENTER'
+  hasOrders: boolean
+  costsConfigured: boolean
+  missingFields: string[]
+}
+
 export type AnalyticsSummaryMetrics = {
   period: { from: string; to: string }
   periodDays: number
@@ -21,6 +42,7 @@ export type AnalyticsSummaryMetrics = {
   channelIntegrationId: string | null
   primaryCurrency: string
   adSpendCurrency: string
+  adSpendCohortField: 'firstSeenAt'
   currencyBreakdown: CurrencyBreakdownRow[]
   warnings: string[]
 
@@ -34,9 +56,18 @@ export type AnalyticsSummaryMetrics = {
   leadsValue: number | null
   confirmedRevenue: number | null
   deliveredRevenue: number | null
+  notDeliveredRevenue: number | null
+  returnsRevenue: number | null
+  netRevenue: number | null
   cogs: number | null
+  fulfillmentCost: number | null
+  totalCogs: number | null
+  returnCost: number | null
   grossMargin: number | null
   grossMarginPct: number | null
+  contributionMargin: number | null
+  contributionMarginPct: number | null
+  cogsReliable: boolean
 
   confirmationRate: number
   cancellationRate: number
@@ -47,6 +78,8 @@ export type AnalyticsSummaryMetrics = {
   roas: number | null
   aov: number | null
   cac: number | null
+  costPerLead: number | null
+  totalCostPerOrder: number | null
 
   beRoas: number | null
   fcrPct: number | null
@@ -55,6 +88,9 @@ export type AnalyticsSummaryMetrics = {
 
   metaConnected: boolean
   statusBreakdown: AnalyticsStatusBreakdown[]
+  fulfillmentBreakdown: AnalyticsFulfillmentBreakdownRow[]
+  ordersWithoutFulfillmentType: number
+  fulfillmentConfigWarnings: AnalyticsFulfillmentConfigWarning[]
 }
 
 export type AnalyticsSummaryResponse = {

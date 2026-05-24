@@ -195,6 +195,18 @@ export class MetaService {
       )
       const encryptedToken = this.metaToken.encryptForStorage(longLived.accessToken)
 
+      const existing = await this.prisma.metaIntegration.findUnique({ where: { tenantId } })
+      const metaUserChanged =
+        existing?.metaUserId != null && existing.metaUserId !== user.id
+      const shouldClearAdAccount =
+        metaUserChanged ||
+        existing?.status === 'DISCONNECTED' ||
+        !existing?.adAccountId?.trim()
+
+      if (shouldClearAdAccount) {
+        await this.clearCachedMetrics(tenantId)
+      }
+
       const integration = await this.prisma.metaIntegration.upsert({
         where: { tenantId },
         create: {
@@ -213,6 +225,15 @@ export class MetaService {
           metaUserName: user.name,
           status: 'CONNECTED',
           errorMessage: null,
+          ...(shouldClearAdAccount
+            ? {
+                adAccountId: null,
+                adAccountName: null,
+                adAccountCurrency: null,
+                businessId: null,
+                businessName: null,
+              }
+            : {}),
         },
       })
 
@@ -413,7 +434,11 @@ export class MetaService {
     tenantId: string,
     dto: SelectMetaAccountDto,
   ): Promise<MetaIntegrationPublicDto> {
-    await this.getIntegrationForTenant(tenantId)
+    const row = await this.getIntegrationForTenant(tenantId)
+    const adAccountChanged = row.adAccountId?.trim() !== dto.adAccountId.trim()
+    if (adAccountChanged) {
+      await this.clearCachedMetrics(tenantId)
+    }
     const updated = await this.prisma.metaIntegration.update({
       where: { tenantId },
       data: {
@@ -439,6 +464,14 @@ export class MetaService {
     })
   }
 
+  /** Supprime le cache MetaDailyMetric (compte pub. ou déconnexion changés). */
+  private async clearCachedMetrics(tenantId: string): Promise<void> {
+    const { count } = await this.prisma.metaDailyMetric.deleteMany({ where: { tenantId } })
+    if (count > 0) {
+      this.logger.log(`[META] Cleared ${count} cached metric row(s) for tenant=${tenantId}`)
+    }
+  }
+
   async disconnect(tenantId: string): Promise<MetaIntegrationPublicDto> {
     const row = await this.prisma.metaIntegration.findUnique({ where: { tenantId } })
     if (!row) {
@@ -456,6 +489,7 @@ export class MetaService {
         errorMessage: null,
       }
     }
+    await this.clearCachedMetrics(tenantId)
     const updated = await this.prisma.metaIntegration.update({
       where: { tenantId },
       data: {
@@ -463,8 +497,14 @@ export class MetaService {
         tokenExpiresAt: null,
         metaUserId: null,
         metaUserName: null,
+        adAccountId: null,
+        adAccountName: null,
+        adAccountCurrency: null,
+        businessId: null,
+        businessName: null,
         status: 'DISCONNECTED',
         errorMessage: null,
+        lastSyncAt: null,
       },
     })
     return this.toPublicDto(updated)
@@ -527,21 +567,39 @@ export class MetaService {
       cpc: 0,
       ctr: 0,
     }
-    const agg = rows.reduce<SummaryAgg>((acc, r) => {
-      const normalized = r[spendField] > 0 ? r[spendField] : r.currency.toUpperCase() === reportingCurrency ? r.spend : 0
-      acc.totalSpend += normalized
-      acc.totalImpressions += r.impressions
-      acc.totalClicks += r.clicks
-      acc.totalPurchases += r.purchases
-      if (r.cpm) acc.cpm = r.cpm
-      if (r.cpc) acc.cpc = r.cpc
-      if (r.ctr) acc.ctr = r.ctr
-      return acc
-    }, initial)
+    const agg = rows.reduce<
+      SummaryAgg & { totalSpendUsd: number; totalSpendTnd: number }
+    >(
+      (acc, r) => {
+        const spendUsd =
+          r.spendUsd > 0 ? r.spendUsd : r.currency.toUpperCase() === 'USD' ? r.spend : 0
+        const spendTnd =
+          r.spendTnd > 0 ? r.spendTnd : r.currency.toUpperCase() === 'TND' ? r.spend : 0
+        const normalized =
+          r[spendField] > 0
+            ? r[spendField]
+            : r.currency.toUpperCase() === reportingCurrency
+              ? r.spend
+              : 0
+        acc.totalSpend += normalized
+        acc.totalSpendUsd += spendUsd
+        acc.totalSpendTnd += spendTnd
+        acc.totalImpressions += r.impressions
+        acc.totalClicks += r.clicks
+        acc.totalPurchases += r.purchases
+        if (r.cpm) acc.cpm = r.cpm
+        if (r.cpc) acc.cpc = r.cpc
+        if (r.ctr) acc.ctr = r.ctr
+        return acc
+      },
+      { ...initial, totalSpendUsd: 0, totalSpendTnd: 0 },
+    )
 
     return {
       ...agg,
       currency: reportingCurrency,
+      totalSpendUsd: agg.totalSpendUsd,
+      totalSpendTnd: agg.totalSpendTnd,
       accountCurrency: row.adAccountCurrency ?? 'USD',
       cached: true,
       lastSyncAt: row.lastSyncAt?.toISOString() ?? null,
@@ -649,9 +707,9 @@ export class MetaService {
     reportingCurrency: ReportingCurrency = 'TND',
   ) {
     const campaigns = await this.getMetricsCampaigns(tenantId, from, to)
-    const beRoas = await this.computeBeRoas(tenantId, from, to, reportingCurrency)
+    const beRoasUsd = await this.computeBeRoas(tenantId, from, to, 'USD')
+    const beRoasTnd = await this.computeBeRoas(tenantId, from, to, 'TND')
     const { fromDate, toDate } = this.parseDateRange(from, to)
-    const moneyField = reportingCurrency === 'USD' ? 'amountUsd' : 'amountTnd'
 
     const result = []
     for (const c of campaigns) {
@@ -667,42 +725,68 @@ export class MetaService {
       const erpConfirmed = orders.filter(
         (o) => o.status === OrderStatus.CONFIRMED || o.status === OrderStatus.SHIPPED,
       ).length
-      const erpRevenue = orders
-        .filter(
-          (o) => o.status === OrderStatus.CONFIRMED || o.status === OrderStatus.SHIPPED,
-        )
-        .reduce((s, o) => {
-          const v = o[moneyField]
+      const confirmed = orders.filter(
+        (o) => o.status === OrderStatus.CONFIRMED || o.status === OrderStatus.SHIPPED,
+      )
+
+      const sumRevenue = (field: 'amountUsd' | 'amountTnd', fallback: 'USD' | 'TND') =>
+        confirmed.reduce((s, o) => {
+          const v = o[field]
           if (v != null && v > 0) return s + v
-          if (o.currency.toUpperCase() === reportingCurrency) return s + o.totalPrice
+          if (o.currency.toUpperCase() === fallback) return s + o.totalPrice
           return s
         }, 0)
+
+      const erpRevenueUsd = sumRevenue('amountUsd', 'USD')
+      const erpRevenueTnd = sumRevenue('amountTnd', 'TND')
+
+      const campaignSpendUsd =
+        c.spendUsd > 0
+          ? c.spendUsd
+          : c.currency.toUpperCase() === 'USD'
+            ? c.spend
+            : 0
+      const campaignSpendTnd =
+        c.spendTnd > 0
+          ? c.spendTnd
+          : c.currency.toUpperCase() === 'TND'
+            ? c.spend
+            : 0
+
       const campaignSpend =
-        reportingCurrency === 'USD'
-          ? c.spendUsd > 0
-            ? c.spendUsd
-            : c.currency.toUpperCase() === 'USD'
-              ? c.spend
-              : 0
-          : c.spendTnd > 0
-            ? c.spendTnd
-            : c.currency.toUpperCase() === 'TND'
-              ? c.spend
-              : 0
+        reportingCurrency === 'USD' ? campaignSpendUsd : campaignSpendTnd
+      const erpRevenue = reportingCurrency === 'USD' ? erpRevenueUsd : erpRevenueTnd
+
+      const realROASUsd = campaignSpendUsd > 0 ? erpRevenueUsd / campaignSpendUsd : 0
+      const realROASTnd = campaignSpendTnd > 0 ? erpRevenueTnd / campaignSpendTnd : 0
       const realROAS = campaignSpend > 0 ? erpRevenue / campaignSpend : 0
       const metaRoas = c.metaRoas
+      const costPerConfirmedOrderUsd =
+        erpConfirmed > 0 ? campaignSpendUsd / erpConfirmed : 0
+      const costPerConfirmedOrderTnd =
+        erpConfirmed > 0 ? campaignSpendTnd / erpConfirmed : 0
       const costPerConfirmedOrder = erpConfirmed > 0 ? campaignSpend / erpConfirmed : 0
+      const beRoas = reportingCurrency === 'USD' ? beRoasUsd : beRoasTnd
+
       result.push({
         campaignId: c.campaignId,
         campaignName: c.campaignName,
         metaSpend: campaignSpend,
+        metaSpendUsd: campaignSpendUsd,
+        metaSpendTnd: campaignSpendTnd,
         metaPurchases: c.purchases,
         metaRoas,
         erpOrders,
         erpConfirmed,
         erpRevenue,
+        erpRevenueUsd,
+        erpRevenueTnd,
         realROAS,
+        realROASUsd,
+        realROASTnd,
         costPerConfirmedOrder,
+        costPerConfirmedOrderUsd,
+        costPerConfirmedOrderTnd,
         roasVsBreakeven: beRoas > 0 ? realROAS / beRoas : 0,
       })
     }
@@ -735,12 +819,20 @@ export class MetaService {
       return
     }
 
+    await this.clearCachedMetrics(row.tenantId)
     await this.prisma.metaIntegration.update({
       where: { id: row.id },
       data: {
         status: 'DISCONNECTED',
         accessToken: '',
         tokenExpiresAt: null,
+        metaUserId: null,
+        metaUserName: null,
+        adAccountId: null,
+        adAccountName: null,
+        adAccountCurrency: null,
+        businessId: null,
+        businessName: null,
         lastSyncAt: null,
         errorMessage: null,
       },
@@ -763,7 +855,7 @@ export class MetaService {
     })
 
     if (row) {
-      await this.prisma.metaDailyMetric.deleteMany({ where: { tenantId: row.tenantId } })
+      await this.clearCachedMetrics(row.tenantId)
       await this.prisma.metaIntegration.delete({ where: { id: row.id } })
       this.logger.log(
         `[META] data-deletion: tenant=${row.tenantId} metaUserId=${metaUserId} supprimé`,

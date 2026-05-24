@@ -29,6 +29,11 @@
   --ask-ai-input-shadow: 0 1px 3px rgba(15, 23, 42, 0.06);
   --ask-ai-avatar-ring: #ffffff;
   --ask-ai-user-bubble: #eef0f2;
+  --ask-ai-accent: #fc5a31;
+  --ask-ai-accent-hover: #f07a5f;
+  --ask-ai-accent-fg: #ffffff;
+  --ask-ai-input-focus: color-mix(in srgb, var(--ask-ai-accent) 7%, var(--ask-ai-input));
+  --ask-ai-focus-ring: color-mix(in srgb, var(--ask-ai-accent) 28%, transparent);
 
   min-height: 0;
   background: var(--ask-ai-bg);
@@ -59,6 +64,66 @@
   --ask-ai-input-shadow: 0 0 0 1px var(--ask-ai-border);
   --ask-ai-avatar-ring: var(--ask-ai-bg);
   --ask-ai-user-bubble: #2f2f2f;
+  --ask-ai-accent: #fc5a31;
+  --ask-ai-accent-hover: #f07a5f;
+  --ask-ai-accent-fg: #ffffff;
+  --ask-ai-input-focus: color-mix(in srgb, var(--ask-ai-accent) 10%, var(--ask-ai-input));
+  --ask-ai-focus-ring: color-mix(in srgb, var(--ask-ai-accent) 32%, transparent);
+}
+
+.ask-ai-panel-sheet {
+  padding: 0;
+}
+
+.ask-ai-panel-sheet[data-side='right'] {
+  border-left-color: var(--ask-ai-border);
+  width: min(100vw, 680px) !important;
+  max-width: min(100vw, 680px) !important;
+}
+
+.ask-ai-panel-sheet > [data-slot='sheet-close'] {
+  display: none;
+}
+
+html.ask-ai-fullscreen-lock,
+html.ask-ai-fullscreen-lock body {
+  overflow: hidden;
+  height: 100%;
+}
+
+.ask-ai-fullscreen-backdrop {
+  animation: ask-ai-backdrop-in 0.28s ease-out;
+}
+
+.ask-ai-fullscreen-panel {
+  animation: ask-ai-panel-float-in 0.42s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes ask-ai-backdrop-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes ask-ai-panel-float-in {
+  from {
+    opacity: 0;
+    transform: scale(0.96) translateY(16px);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ask-ai-fullscreen-backdrop,
+  .ask-ai-fullscreen-panel {
+    animation: none;
+  }
 }
 
 .ask-ai-messages-scroll,
@@ -88,8 +153,41 @@ html.ask-ai-route-lock body {
   justify-content: center;
 }
 
+.ask-ai-composer .ask-ai-send-btn[data-active='true'] svg.lucide,
+.ask-ai-composer .ask-ai-stop-btn svg.lucide {
+  opacity: 1;
+  color: #ffffff;
+}
+
+.ask-ai-composer .ask-ai-send-btn[data-active='true'] svg.lucide path,
+.ask-ai-composer .ask-ai-send-btn[data-active='true'] svg.lucide line,
+.ask-ai-composer .ask-ai-send-btn[data-active='true'] svg.lucide polyline,
+.ask-ai-composer .ask-ai-stop-btn svg.lucide path,
+.ask-ai-composer .ask-ai-stop-btn svg.lucide line,
+.ask-ai-composer .ask-ai-stop-btn svg.lucide polyline,
+.ask-ai-composer .ask-ai-stop-btn svg.lucide rect {
+  stroke: #ffffff !important;
+  fill: none !important;
+}
+
+.ask-ai-composer .ask-ai-stop-btn svg.lucide rect {
+  fill: #ffffff !important;
+}
+
 .ask-ai-composer .ask-ai-input-pill {
   box-shadow: var(--ask-ai-input-shadow);
+  transition:
+    border-color 0.2s ease,
+    background-color 0.2s ease,
+    box-shadow 0.2s ease;
+}
+
+.ask-ai-composer .ask-ai-input-pill:focus-within {
+  border-color: color-mix(in srgb, var(--ask-ai-accent) 55%, var(--ask-ai-border));
+  background: var(--ask-ai-input-focus);
+  box-shadow:
+    0 0 0 3px var(--ask-ai-focus-ring),
+    var(--ask-ai-input-shadow);
 }
 
 .ask-ai-prose {

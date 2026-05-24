@@ -1,4 +1,5 @@
 import { KPI_ROW_THEMES, type KpiRowTheme } from '@/components/analytics/analytics-dashboard-shared'
+import { KpiMetricSparklineSkeleton } from '@/components/analytics/kpi-metric-sparkline-area'
 import { academyCard } from '@/lib/academy-ui'
 import { cn } from '@/lib/utils'
 import { Skeleton } from '@/components/ui/Skeleton'
@@ -18,21 +19,27 @@ function KpiSpreadsheetCardSkeleton({
     <article
       aria-hidden
       className={cn(
-        'flex flex-col overflow-hidden rounded-2xl border p-4',
-        'shadow-[0_1px_4px_rgba(15,23,42,0.05)]',
+        'relative flex flex-col rounded-2xl border p-4',
         rowTheme.card,
       )}
     >
-      <div className="flex items-start justify-between gap-2">
-        <Skeleton className="h-2.5 w-[4.5rem] rounded-sm opacity-60" />
-        <Skeleton className={cn('size-8 shrink-0 rounded-lg opacity-50', rowTheme.iconWrap)} />
-      </div>
+      <div className="relative z-[1] flex flex-col">
+        <div className="flex items-start justify-between gap-2">
+          <Skeleton className="h-2.5 w-[4.5rem] rounded-sm opacity-60" />
+          <div className="flex shrink-0 items-start gap-2">
+            <div className="w-[4.75rem] pt-0.5">
+              <KpiMetricSparklineSkeleton />
+            </div>
+            <Skeleton className={cn('size-8 shrink-0 rounded-lg opacity-50', rowTheme.iconWrap)} />
+          </div>
+        </div>
       <Skeleton className={cn('mt-3 h-7 rounded-md', valueWidth)} />
       <div className="mt-2 flex items-center gap-1.5">
         <Skeleton className="size-3.5 shrink-0 rounded-full" />
         <Skeleton className="h-3 w-28 rounded-sm" />
       </div>
       {showInsight ? <Skeleton className="mt-1.5 h-2.5 w-16 rounded-sm opacity-80" /> : null}
+      </div>
     </article>
   )
 }
@@ -59,7 +66,7 @@ export function MetricsSpreadsheetGridSkeleton() {
   )
 }
 
-function AnalyticsPanelSkeleton({
+export function AnalyticsPanelSkeleton({
   accentClass,
   lineCount = 6,
   variant = 'list',
@@ -130,6 +137,22 @@ function AnalyticsPanelSkeleton({
         ) : null}
       </div>
     </article>
+  )
+}
+
+export function FulfillmentBreakdownSkeleton() {
+  return (
+    <section className="space-y-3" aria-busy="true" aria-label="Chargement fulfillment">
+      <div>
+        <Skeleton className="h-4 w-56 rounded-md" />
+        <Skeleton className="mt-1.5 h-3 w-72 max-w-full rounded-md opacity-70" />
+      </div>
+      <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
+        {[0, 1, 2].map((i) => (
+          <Skeleton key={i} className="h-52 rounded-2xl" />
+        ))}
+      </div>
+    </section>
   )
 }
 

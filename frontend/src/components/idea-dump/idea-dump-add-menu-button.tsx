@@ -8,7 +8,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { TOOLBAR_DROPDOWN_MENU_CONTENT_CLASS } from '@/lib/toolbar-dropdown-ui'
-import { workspaceHubAddMenuTriggerClass } from '@/lib/workspace-hub-add-menu-ui'
+import { workspaceHubAddMenuPlusIconClass, workspaceHubAddMenuTriggerClass } from '@/lib/workspace-hub-add-menu-ui'
 import { cn } from '@/lib/utils'
 
 export type IdeaDumpAddMenuButtonProps = {
@@ -40,7 +40,7 @@ export function IdeaDumpAddMenuButton({
           className={workspaceHubAddMenuTriggerClass(className)}
           aria-label="Ajouter"
         >
-          <Plus className="size-5 stroke-[2.75] text-white" aria-hidden />
+          <Plus className={workspaceHubAddMenuPlusIconClass} aria-hidden />
         </button>
       </DropdownMenuTrigger>
       <DropdownMenuContent

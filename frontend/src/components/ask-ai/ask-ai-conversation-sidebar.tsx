@@ -1,4 +1,4 @@
-import { MoreHorizontal, Pencil, Plus, Search, Trash2 } from 'lucide-react'
+import { MoreHorizontal, PanelLeftClose, PanelLeftOpen, Pencil, Plus, Search, Trash2 } from 'lucide-react'
 import { useState } from 'react'
 
 import { Button } from '@/components/ui/button'
@@ -23,6 +23,7 @@ export function AskAiConversationSidebar({
   onDelete,
   onRename,
   collapsed,
+  onToggleCollapse,
   className,
 }: {
   groups: AskAiConversationGroup[]
@@ -34,6 +35,7 @@ export function AskAiConversationSidebar({
   onDelete: (id: string) => void
   onRename: (id: string, title: string) => void
   collapsed?: boolean
+  onToggleCollapse?: () => void
   className?: string
 }) {
   const [renamingId, setRenamingId] = useState<string | null>(null)
@@ -55,10 +57,22 @@ export function AskAiConversationSidebar({
     return (
       <div
         className={cn(
-          'flex h-full min-h-0 w-[52px] shrink-0 flex-col items-center gap-3 overflow-hidden bg-[var(--ask-ai-sidebar)] py-3',
+          'flex h-full min-h-0 w-[52px] shrink-0 flex-col items-center gap-2 overflow-hidden bg-[var(--ask-ai-sidebar)] py-3 transition-[width] duration-200 ease-out',
           className,
         )}
       >
+        {onToggleCollapse ? (
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            className="size-9 rounded-lg text-[var(--ask-ai-muted)] hover:bg-[var(--ask-ai-hover)] hover:text-[var(--ask-ai-text)]"
+            onClick={onToggleCollapse}
+            aria-label="Afficher l'historique"
+          >
+            <PanelLeftOpen className="size-4" aria-hidden />
+          </Button>
+        ) : null}
         <Button
           type="button"
           variant="ghost"
@@ -76,10 +90,24 @@ export function AskAiConversationSidebar({
   return (
     <aside
       className={cn(
-        'flex h-full min-h-0 w-[260px] shrink-0 flex-col overflow-hidden bg-[var(--ask-ai-sidebar)]',
+        'flex h-full min-h-0 w-[260px] shrink-0 flex-col overflow-hidden bg-[var(--ask-ai-sidebar)] transition-[width] duration-200 ease-out',
         className,
       )}
     >
+      {onToggleCollapse ? (
+        <div className="flex shrink-0 items-center justify-end border-b border-[var(--ask-ai-border)] px-2 py-1.5">
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            className="size-8 rounded-lg text-[var(--ask-ai-muted)] hover:bg-[var(--ask-ai-hover)] hover:text-[var(--ask-ai-text)]"
+            onClick={onToggleCollapse}
+            aria-label="Masquer l'historique"
+          >
+            <PanelLeftClose className="size-4" aria-hidden />
+          </Button>
+        </div>
+      ) : null}
       <div className="flex shrink-0 flex-col gap-1 p-2">
         <Button
           type="button"

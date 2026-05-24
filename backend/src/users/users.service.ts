@@ -499,13 +499,39 @@ export class UsersService {
     return { ok: true as const }
   }
 
+  private sessionIdentityKey(ip: string | null, userAgent: string | null): string {
+    const ipKey = (ip ?? '').trim().toLowerCase() || '__local__'
+    const uaKey = (userAgent ?? '').trim()
+    return `${ipKey}\0${uaKey}`
+  }
+
   async listSessions(userId: string, currentSessionId: string) {
     const rows = await this.prisma.authSession.findMany({
-      where: { userId },
+      where: { userId, revokedAt: null },
       orderBy: { createdAt: 'desc' },
-      take: 50,
+      take: 100,
     })
-    return rows.map((s) => ({
+
+    const byIdentity = new Map<string, (typeof rows)[number]>()
+    for (const row of rows) {
+      const key = this.sessionIdentityKey(row.ip, row.userAgent)
+      if (!byIdentity.has(key)) {
+        byIdentity.set(key, row)
+      }
+    }
+
+    const currentRow = rows.find((r) => r.id === currentSessionId)
+    if (currentRow) {
+      byIdentity.set(this.sessionIdentityKey(currentRow.ip, currentRow.userAgent), currentRow)
+    }
+
+    const picked = [...byIdentity.values()].sort((a, b) => {
+      if (a.id === currentSessionId) return -1
+      if (b.id === currentSessionId) return 1
+      return b.createdAt.getTime() - a.createdAt.getTime()
+    })
+
+    return picked.slice(0, 50).map((s) => ({
       id: s.id,
       createdAt: s.createdAt.toISOString(),
       userAgent: s.userAgent,

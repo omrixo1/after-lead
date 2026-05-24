@@ -4,7 +4,6 @@ import { Link } from 'react-router-dom'
 
 import { useAuth } from '@/auth/auth-context'
 import { MetaBrandBadge } from '@/components/icons/MetaLogo'
-import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { SkeletonCard, SkeletonTable } from '@/components/ui/Skeleton'
 import { AppToastBanner, useAppToast } from '@/hooks/use-app-toast'
@@ -20,6 +19,7 @@ import {
   type MetaMetricsSummary,
 } from '@/lib/meta-api'
 import { metaRangeFromPreset, type MetaDatePresetId } from '@/lib/meta-date-range'
+import { formatMoney } from '@/lib/format-money'
 import { ApiError } from '@/lib/api'
 import { academyCard, academyPrimarySolidButtonClass } from '@/lib/academy-ui'
 import { cn } from '@/lib/utils'
@@ -31,35 +31,23 @@ const PRESETS: { id: MetaDatePresetId; label: string }[] = [
   { id: 'last_month', label: 'Mois dernier' },
 ]
 
-function formatMoney(n: number, currency: string) {
-  try {
-    return new Intl.NumberFormat('fr-FR', {
-      style: 'currency',
-      currency: currency.length === 3 ? currency : 'TND',
-      maximumFractionDigits: 0,
-    }).format(n)
-  } catch {
-    return `${Math.round(n)} ${currency}`
-  }
+function formatDualMoney(usd: number, tnd: number) {
+  return `${formatMoney(usd, 'USD')} · ${formatMoney(tnd, 'TND')}`
+}
+
+function pickSpendUsd(summary: MetaMetricsSummary | null, fallback = 0) {
+  if (!summary) return fallback
+  return summary.totalSpendUsd ?? (summary.currency === 'USD' ? summary.totalSpend : fallback)
+}
+
+function pickSpendTnd(summary: MetaMetricsSummary | null, fallback = 0) {
+  if (!summary) return fallback
+  return summary.totalSpendTnd ?? (summary.currency === 'TND' ? summary.totalSpend : fallback)
 }
 
 function formatRoas(n: number) {
   if (!Number.isFinite(n) || n <= 0) return '—'
   return `×${n.toFixed(1)}`
-}
-
-function RoasBadge({ roas }: { roas: number }) {
-  const cls =
-    roas >= 3
-      ? 'border-[#86EFAC] bg-[#F0FDF4] text-[#166534] dark:border-[#166534] dark:bg-[#14532D]/30'
-      : roas >= 1
-        ? 'border-amber-200 bg-amber-50 text-amber-900 dark:border-amber-800 dark:bg-amber-950/40'
-        : 'border-red-200 bg-red-50 text-red-800 dark:border-red-900 dark:bg-red-950/40'
-  return (
-    <Badge variant="outline" className={cn('tabular-nums', cls)}>
-      {formatRoas(roas)}
-    </Badge>
-  )
 }
 
 function relativeSync(iso: string | null | undefined): string {
@@ -161,6 +149,9 @@ export function MetaAdsPage() {
         const row = await loadStatus()
         if (cancelled) return
         if (!isMetaFullyConnected(row)) {
+          setSummary(null)
+          setCampaigns([])
+          setNoCachedData(false)
           setLoading(false)
         }
       } catch {
@@ -178,11 +169,15 @@ export function MetaAdsPage() {
   }, [token, connected, preset, range.from, range.to, loadMetricsFromCache])
 
   const totalErpConfirmed = campaigns.reduce((s, c) => s + c.erpConfirmed, 0)
-  const totalErpRevenue = campaigns.reduce((s, c) => s + c.erpRevenue, 0)
-  const totalSpend = summary?.totalSpend ?? 0
-  const avgRoas = totalSpend > 0 ? totalErpRevenue / totalSpend : 0
-  const costPerOrder = totalErpConfirmed > 0 ? totalSpend / totalErpConfirmed : 0
-  const currency = summary?.currency ?? status?.adAccountCurrency ?? 'TND'
+  const totalSpendUsd = pickSpendUsd(summary)
+  const totalSpendTnd = pickSpendTnd(summary)
+  const totalErpRevenueUsd = campaigns.reduce((s, c) => s + (c.erpRevenueUsd ?? 0), 0)
+  const totalErpRevenueTnd = campaigns.reduce((s, c) => s + (c.erpRevenueTnd ?? 0), 0)
+  const avgRoasUsd = totalSpendUsd > 0 ? totalErpRevenueUsd / totalSpendUsd : 0
+  const avgRoasTnd = totalSpendTnd > 0 ? totalErpRevenueTnd / totalSpendTnd : 0
+  const costPerOrderUsd = totalErpConfirmed > 0 ? totalSpendUsd / totalErpConfirmed : 0
+  const costPerOrderTnd = totalErpConfirmed > 0 ? totalSpendTnd / totalErpConfirmed : 0
+  const accountCurrency = status?.adAccountCurrency ?? summary?.accountCurrency ?? 'USD'
 
   if (loading) {
     return (
@@ -317,14 +312,27 @@ export function MetaAdsPage() {
 
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         {[
-          { label: 'Dépenses Meta', value: formatMoney(totalSpend, currency) },
-          { label: 'ROAS ERP réel', value: formatRoas(avgRoas) },
+          {
+            label: 'Dépenses Meta',
+            value: formatDualMoney(totalSpendUsd, totalSpendTnd),
+          },
+          {
+            label: 'ROAS ERP réel',
+            value: `${formatRoas(avgRoasUsd)} / ${formatRoas(avgRoasTnd)}`,
+            hint: 'USD · TND',
+          },
           { label: 'Cmd ERP confirmées', value: String(totalErpConfirmed) },
-          { label: 'Coût / cmd confirmée', value: formatMoney(costPerOrder, currency) },
+          {
+            label: 'Coût / cmd confirmée',
+            value: formatDualMoney(costPerOrderUsd, costPerOrderTnd),
+          },
         ].map((kpi) => (
           <article key={kpi.label} className={cn(academyCard, 'px-4 py-4')}>
             <p className="text-xs font-medium text-muted-foreground">{kpi.label}</p>
-            <p className="mt-1 text-2xl font-bold tabular-nums">{kpi.value}</p>
+            <p className="mt-1 text-lg font-bold tabular-nums leading-snug sm:text-xl">{kpi.value}</p>
+            {'hint' in kpi && kpi.hint ? (
+              <p className="mt-0.5 text-[10px] text-muted-foreground">{kpi.hint}</p>
+            ) : null}
           </article>
         ))}
       </div>
@@ -372,17 +380,28 @@ export function MetaAdsPage() {
                     <td className="max-w-[200px] truncate px-4 py-2.5 font-medium" title={row.campaignName}>
                       {row.campaignName}
                     </td>
-                    <td className="px-4 py-2.5 tabular-nums">{formatMoney(row.metaSpend, currency)}</td>
+                    <td className="px-4 py-2.5 tabular-nums text-xs leading-relaxed sm:text-sm">
+                      {formatDualMoney(row.metaSpendUsd ?? 0, row.metaSpendTnd ?? 0)}
+                    </td>
                     <td className="px-4 py-2.5 tabular-nums">{row.metaClicks ?? '—'}</td>
                     <td className="px-4 py-2.5 tabular-nums">{row.erpOrders}</td>
                     <td className="px-4 py-2.5 tabular-nums">{row.erpConfirmed}</td>
-                    <td className="px-4 py-2.5 tabular-nums">{formatMoney(row.erpRevenue, currency)}</td>
-                    <td className="px-4 py-2.5">
-                      <RoasBadge roas={row.realROAS} />
+                    <td className="px-4 py-2.5 tabular-nums text-xs leading-relaxed sm:text-sm">
+                      {formatDualMoney(row.erpRevenueUsd ?? 0, row.erpRevenueTnd ?? 0)}
                     </td>
-                    <td className="px-4 py-2.5 tabular-nums">
-                      {row.costPerConfirmedOrder > 0
-                        ? formatMoney(row.costPerConfirmedOrder, currency)
+                    <td className="px-4 py-2.5 text-xs tabular-nums">
+                      <span className="text-muted-foreground">$</span>{' '}
+                      {formatRoas(row.realROASUsd ?? row.realROAS)}
+                      <span className="mx-1 text-muted-foreground">·</span>
+                      <span className="text-muted-foreground">TND</span>{' '}
+                      {formatRoas(row.realROASTnd ?? row.realROAS)}
+                    </td>
+                    <td className="px-4 py-2.5 tabular-nums text-xs leading-relaxed sm:text-sm">
+                      {row.erpConfirmed > 0
+                        ? formatDualMoney(
+                            row.costPerConfirmedOrderUsd ?? 0,
+                            row.costPerConfirmedOrderTnd ?? 0,
+                          )
                         : '—'}
                     </td>
                   </tr>
@@ -397,7 +416,9 @@ export function MetaAdsPage() {
         <p>
           Compte : <span className="font-medium text-foreground">{status?.adAccountName}</span>
           {' · '}
-          Devise : {currency}
+          Devise compte : {accountCurrency}
+          {' · '}
+          Affichage : $ USD + TND
           {' · '}
           Dernière sync : {relativeSync(status?.lastSyncAt)}
         </p>

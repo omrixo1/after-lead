@@ -32,6 +32,8 @@ export type MetaAdAccount = {
 
 export type MetaMetricsSummary = {
   totalSpend: number
+  totalSpendUsd?: number
+  totalSpendTnd?: number
   totalImpressions: number
   totalClicks: number
   totalPurchases: number
@@ -39,6 +41,7 @@ export type MetaMetricsSummary = {
   cpc: number
   ctr: number
   currency: string
+  accountCurrency?: string
   cached?: boolean
   lastSyncAt?: string | null
   hasData?: boolean
@@ -61,13 +64,21 @@ export type MetaCrossReferenceRow = {
   campaignId: string
   campaignName: string
   metaSpend: number
+  metaSpendUsd?: number
+  metaSpendTnd?: number
   metaPurchases: number
   metaRoas: number
   erpOrders: number
   erpConfirmed: number
   erpRevenue: number
+  erpRevenueUsd?: number
+  erpRevenueTnd?: number
   realROAS: number
+  realROASUsd?: number
+  realROASTnd?: number
   costPerConfirmedOrder: number
+  costPerConfirmedOrderUsd?: number
+  costPerConfirmedOrderTnd?: number
   roasVsBreakeven: number
 }
 
