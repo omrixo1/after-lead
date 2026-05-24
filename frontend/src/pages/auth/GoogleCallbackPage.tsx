@@ -3,6 +3,7 @@ import { useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
 
 import type { AuthUser } from '@/auth/types'
+import { isPendingWorkspaceUser, clearSessionAndRedirectToLogin } from '@/auth/access'
 import {
   setStoredAuthUser,
   setStoredRefreshToken,
@@ -30,6 +31,10 @@ export default function GoogleCallbackPage() {
 
     apiFetch<AuthUser>('/auth/me', { token: access_token })
       .then((user) => {
+        if (isPendingWorkspaceUser(user)) {
+          clearSessionAndRedirectToLogin('google_no_tenant')
+          return
+        }
         setStoredAuthUser(user, true)
         window.location.replace('/dashboard')
       })

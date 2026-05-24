@@ -9,6 +9,7 @@ import {
 } from 'react'
 
 import type { AuthUser, LoginResponse } from '@/auth/types'
+import { isPendingWorkspaceUser, clearSessionAndRedirectToLogin } from '@/auth/access'
 import { ApiError } from '@/lib/api'
 import {
   clearStoredAuthUser,
@@ -75,6 +76,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       try {
         const me = await apiFetch<AuthUser>('/auth/me', { token: t })
         if (cancelled) return
+        if (isPendingWorkspaceUser(me)) {
+          clearSessionAndRedirectToLogin('google_no_tenant')
+          return
+        }
         setUser(me)
         setStoredAuthUserForCurrentSession(me)
         setStatus('authenticated')
