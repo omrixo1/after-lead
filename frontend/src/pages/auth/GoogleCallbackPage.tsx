@@ -8,7 +8,7 @@ import {
   setStoredRefreshToken,
   setStoredToken,
 } from '@/auth/token-storage'
-import { apiFetch } from '@/lib/api'
+import { apiFetch, ApiError } from '@/lib/api'
 
 export default function GoogleCallbackPage() {
   const navigate = useNavigate()
@@ -33,7 +33,11 @@ export default function GoogleCallbackPage() {
         setStoredAuthUser(user, true)
         window.location.replace('/dashboard')
       })
-      .catch(() => {
+      .catch((err) => {
+        if (err instanceof ApiError && err.status === 403) {
+          navigate('/login?error=google_no_tenant', { replace: true })
+          return
+        }
         navigate('/login?error=google_failed', { replace: true })
       })
   }, [navigate])

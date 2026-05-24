@@ -24,7 +24,14 @@ export class TenantGuard implements CanActivate {
     ])
     if (isPublic) return true
 
-    const req = context.switchToHttp().getRequest<{ user?: JwtPayloadUser }>()
+    const req = context.switchToHttp().getRequest<{
+      user?: JwtPayloadUser
+      url?: string
+    }>()
+    const path = req.url?.split('?')[0] ?? ''
+    // Profil / déconnexion : JWT suffit (ex. compte Google sans tenant assigné).
+    if (path === '/auth/me' || path === '/auth/logout') return true
+
     const user = req.user
     if (!user) return true
 

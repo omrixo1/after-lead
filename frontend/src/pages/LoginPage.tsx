@@ -79,14 +79,6 @@ function GoogleIcon() {
   )
 }
 
-function AppleLogoIcon() {
-  return (
-    <svg className="size-4" viewBox="0 0 24 24" fill="currentColor" aria-hidden>
-      <path d="M17.05 12.52c-.03-3.14 2.56-4.65 2.68-4.73-1.46-2.13-3.74-2.43-4.55-2.46-1.94-.2-3.78 1.14-4.76 1.14-.98 0-2.5-1.11-4.11-1.08-2.12.03-4.07 1.23-5.16 3.13-2.2 3.82-.56 9.47 1.58 12.56 1.05 1.52 2.3 3.23 3.95 3.17 1.58-.06 2.18-1.02 4.09-1.02 1.91 0 2.45 1.02 4.12.99 1.7-.03 2.78-1.55 3.82-3.08 1.21-1.77 1.7-3.48 1.73-3.57-.04-.02-3.34-1.28-3.39-5.05zM13.91 3.29C14.78 2.23 15.37.76 15.21-.7c-1.25.05-2.76.83-3.66 1.88-.8.93-1.5 2.42-1.31 3.85 1.39.11 2.8-.71 3.67-1.74z" />
-    </svg>
-  )
-}
-
 function SocialAuthButtons({ action }: { action: 'Sign in' | 'Sign up' }) {
   function handleGoogle() {
     window.location.href = `${getApiBase()}/auth/google`
@@ -94,25 +86,15 @@ function SocialAuthButtons({ action }: { action: 'Sign in' | 'Sign up' }) {
 
   return (
     <div className="space-y-3">
-      <div className="grid gap-2.5">
-        <Button
-          type="button"
-          variant="outline"
-          onClick={handleGoogle}
-          className="h-10 gap-3 border-white/15 bg-white/[0.04] text-sm font-medium text-white hover:bg-white/[0.08] hover:text-white"
-        >
-          <GoogleIcon />
-          {action} with Google
-        </Button>
-        <Button
-          type="button"
-          variant="outline"
-          className="h-10 gap-3 border-white/15 bg-white/[0.04] text-sm font-medium text-white hover:bg-white/[0.08] hover:text-white"
-        >
-          <AppleLogoIcon />
-          {action} with Apple
-        </Button>
-      </div>
+      <Button
+        type="button"
+        variant="outline"
+        onClick={handleGoogle}
+        className="h-10 w-full gap-3 border-white/15 bg-white/[0.04] text-sm font-medium text-white hover:bg-white/[0.08] hover:text-white"
+      >
+        <GoogleIcon />
+        {action} with Google
+      </Button>
       <div className="flex items-center gap-4 text-sm font-medium text-white/45">
         <div className="h-px flex-1 bg-white/10" />
         <span>OR</span>
@@ -293,7 +275,12 @@ export function LoginPage() {
               </h1>
             </header>
 
-            {searchParams.get('error') === 'google_failed' ? (
+            {searchParams.get('error') === 'google_no_tenant' ? (
+              <p className="mb-4 text-center text-sm text-red-400" role="alert">
+                Votre compte Google a été créé mais n&apos;a pas encore accès à un espace de travail.
+                Contactez votre administrateur.
+              </p>
+            ) : searchParams.get('error') === 'google_failed' ? (
               <p className="mb-4 text-center text-sm text-red-400" role="alert">
                 Connexion Google échouée. Veuillez réessayer.
               </p>
