@@ -266,10 +266,6 @@ export function AppLayout() {
     }
   }, [token])
 
-  if (user && !hasRouteAccess && firstAllowedHref !== location.pathname) {
-    return <Navigate to={firstAllowedHref} replace />
-  }
-
   const shellStyle = useMemo(
     () =>
       ({
@@ -282,6 +278,10 @@ export function AppLayout() {
 
   if (isNoWorkspaceUser(user)) {
     return <Navigate to="/no-workspace" replace />
+  }
+
+  if (user && !hasRouteAccess && firstAllowedHref !== location.pathname) {
+    return <Navigate to={firstAllowedHref} replace />
   }
 
   return (

@@ -11,6 +11,7 @@ import {
 import { ConfigService } from '@nestjs/config'
 import { AuthGuard } from '@nestjs/passport'
 import type { Request, Response } from 'express'
+import * as passport from 'passport'
 
 import { Public } from '../common/decorators/public.decorator'
 import { getClientIp } from '../common/http/client-ip.util'
@@ -34,6 +35,14 @@ export class AuthController {
     private readonly turnstile: TurnstileService,
     private readonly config: ConfigService,
   ) {}
+
+  private frontendPublicUrl(): string {
+    return (
+      this.config.get<string>('FRONTEND_PUBLIC_URL')?.trim() ||
+      this.config.get<string>('FRONTEND_URL')?.trim() ||
+      'http://localhost:3003'
+    )
+  }
 
   private async assertTurnstileToken(token: string, req: Request): Promise<void> {
     const valid = await this.turnstile.verifyTurnstileToken(token, getClientIp(req))
@@ -77,29 +86,40 @@ export class AuthController {
 
   @Public()
   @Get('google/callback')
-  @UseGuards(AuthGuard('google'))
-  async googleCallback(
-    @Req() req: Request & { user: GoogleOAuthProfile },
-    @Res() res: Response,
-  ) {
-    const ip = getClientIp(req)
-    const result = await this.auth.loginWithGoogle(req.user, {
-      userAgent: req.headers['user-agent'],
-      ip,
-    })
+  googleCallback(@Req() req: Request, @Res() res: Response) {
+    const oauthError = req.query?.error
+    const errorCode = Array.isArray(oauthError) ? oauthError[0] : oauthError
+    if (errorCode) {
+      return res.redirect(`${this.frontendPublicUrl()}/login?error=google_cancelled`)
+    }
 
-    const params = new URLSearchParams({
-      at: result.access_token,
-      rt: result.refresh_token,
-      ei: String(result.expiresIn),
-    })
+    const frontendUrl = this.frontendPublicUrl()
+    return passport.authenticate(
+      'google',
+      { session: false },
+      (err: Error | null, user?: GoogleOAuthProfile) => {
+        if (err || !user) {
+          return res.redirect(`${frontendUrl}/login?error=google_failed`)
+        }
 
-    const frontendUrl =
-      this.config.get<string>('FRONTEND_PUBLIC_URL')?.trim() ||
-      this.config.get<string>('FRONTEND_URL')?.trim() ||
-      'http://localhost:3003'
-
-    return res.redirect(`${frontendUrl}/auth/google/callback?${params}`)
+        void (async () => {
+          try {
+            const result = await this.auth.loginWithGoogle(user, {
+              userAgent: req.headers['user-agent'],
+              ip: getClientIp(req),
+            })
+            const params = new URLSearchParams({
+              at: result.access_token,
+              rt: result.refresh_token,
+              ei: String(result.expiresIn),
+            })
+            res.redirect(`${frontendUrl}/auth/google/callback?${params}`)
+          } catch {
+            res.redirect(`${frontendUrl}/login?error=google_failed`)
+          }
+        })()
+      },
+    )(req, res, () => undefined)
   }
 
   @UseGuards(JwtAuthGuard)

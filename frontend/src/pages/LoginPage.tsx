@@ -275,7 +275,11 @@ export function LoginPage() {
               </h1>
             </header>
 
-            {searchParams.get('error') === 'google_no_tenant' ? (
+            {searchParams.get('error') === 'google_cancelled' ? (
+              <p className="mb-4 text-center text-sm text-muted-foreground" role="status">
+                Connexion annulée.
+              </p>
+            ) : searchParams.get('error') === 'google_no_tenant' ? (
               <p className="mb-4 text-center text-sm text-red-400" role="alert">
                 Votre compte Google a été créé mais n&apos;a pas encore accès à un espace de travail.
                 Contactez votre administrateur.
