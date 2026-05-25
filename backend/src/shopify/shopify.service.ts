@@ -552,6 +552,10 @@ export class ShopifyService {
         'La boutique sélectionnée n’est pas disponible pour cet espace. Ouvrez Settings → Boutique pour la connecter ou la sélectionner.',
       )
     }
+    const requestTenantId = access?.tenantId?.trim()
+    if (requestTenantId && row.tenantId && row.tenantId !== requestTenantId) {
+      throw new ForbiddenException('Accès à cette boutique non autorisé.')
+    }
     if (access && !access.isSuperAdmin) {
       const ok = await this.prisma.userShopifyStore.findUnique({
         where: {
@@ -566,11 +570,15 @@ export class ShopifyService {
         throw new ForbiddenException('Accès à cette boutique non autorisé.')
       }
     }
+    const integrationTenantId = row.tenantId?.trim() ?? requestTenantId
+    if (!integrationTenantId) {
+      throw new ForbiddenException('Contexte tenant requis pour cette boutique.')
+    }
     const ci = await this.prisma.channelIntegration.findFirst({
       where: {
         type: 'SHOPIFY',
         shopDomain: normalized,
-        ...(row.tenantId ? { tenantId: row.tenantId } : {}),
+        tenantId: integrationTenantId,
       },
       select: {
         id: true,
@@ -944,6 +952,7 @@ export class ShopifyService {
   async listStoresForUser(
     userId: string,
     isSuperAdmin: boolean,
+    tenantId: string,
   ): Promise<
     Array<{
       id: string
@@ -954,9 +963,10 @@ export class ShopifyService {
       tenantId: string | null
     }>
   > {
+    const tid = tenantId.trim()
     if (isSuperAdmin) {
       const rows = await this.prisma.shopifyStore.findMany({
-        where: { isActive: true },
+        where: { isActive: true, tenantId: tid },
         orderBy: { createdAt: 'desc' },
         select: {
           id: true,
@@ -974,7 +984,7 @@ export class ShopifyService {
     }
 
     const links = await this.prisma.userShopifyStore.findMany({
-      where: { userId },
+      where: { userId, shopifyStore: { isActive: true, tenantId: tid } },
       include: {
         shopifyStore: {
           select: {
@@ -989,7 +999,7 @@ export class ShopifyService {
       },
     })
     return links
-      .filter((l) => l.shopifyStore.isActive)
+      .filter((l) => l.shopifyStore.isActive && l.shopifyStore.tenantId === tid)
       .map((l) => ({
         id: l.shopifyStore.id,
         shopDomain: l.shopifyStore.shopDomain,

@@ -10,8 +10,8 @@ import type { JwtPayloadUser } from '../../auth/strategies/jwt.strategy'
 import { IS_PUBLIC_KEY } from '../decorators/public.decorator'
 
 /**
- * Hors routes @Public(), exige une organisation ERP pour tout utilisateur non super-admin.
- * Les super-admins peuvent encore agir avec `tenantId` passé aux services (voir resolveRequestTenantId).
+ * Hors routes @Public(), exige `tenantId` dans le JWT pour toute route données
+ * (y compris super-admin org). Seuls /auth/me et /auth/logout acceptent tenantId null.
  */
 @Injectable()
 export class TenantGuard implements CanActivate {
@@ -34,8 +34,6 @@ export class TenantGuard implements CanActivate {
 
     const user = req.user
     if (!user) return true
-
-    if (user.isSuperAdmin) return true
 
     if (!user.tenantId?.trim()) {
       throw new ForbiddenException(

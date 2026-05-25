@@ -127,6 +127,7 @@ const IdeaDumpFolderPage = lazy(() =>
   import('@/pages/idea-dump/IdeaDumpFolderPage').then((m) => ({ default: m.IdeaDumpFolderPage })),
 )
 const GoogleCallbackPage = lazy(() => import('@/pages/auth/GoogleCallbackPage'))
+const NoWorkspacePage = lazy(() => import('@/pages/auth/NoWorkspacePage'))
 
 const h = (title: string) => ({ title })
 
@@ -210,6 +211,20 @@ const router = createBrowserRouter([
       {
         element: <RequireAuth />,
         children: [
+          {
+            path: '/no-workspace',
+            element: (
+              <Suspense
+                fallback={
+                  <div className="flex min-h-svh items-center justify-center bg-[#080808] text-white/60">
+                    Chargement…
+                  </div>
+                }
+              >
+                <NoWorkspacePage />
+              </Suspense>
+            ),
+          },
           {
             path: '/',
             element: <AppLayout />,

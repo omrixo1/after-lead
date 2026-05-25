@@ -9,7 +9,7 @@ import * as crypto from 'crypto'
 
 import { AuditService } from '../audit/audit.service'
 import { PrismaService } from '../prisma/prisma.service'
-import { TenantProvisioningService } from '../tenant/tenant-provisioning.service'
+import { TenantProvisioningService, slugifyTenantName } from '../tenant/tenant-provisioning.service'
 
 import type { RegisterDto } from './dto/register.dto'
 import type { JwtPayloadUser } from './strategies/jwt.strategy'
@@ -162,29 +162,7 @@ export class AuthService {
     meta?: { userAgent?: string; ip?: string },
   ) {
     const email = googleUser.email.toLowerCase().trim()
-    const userSelect = {
-      id: true,
-      email: true,
-      passwordHash: true,
-      googleId: true,
-      isSuperAdmin: true,
-      tenantId: true,
-      fullName: true,
-      phone: true,
-      salaryTnd: true,
-      salaryPaymentType: true,
-      moduleAccess: true,
-      roles: {
-        include: { role: true },
-      },
-      shopifyStoreAccess: {
-        include: {
-          shopifyStore: {
-            select: { id: true, shopDomain: true, storeName: true },
-          },
-        },
-      },
-    } as const
+    const userSelect = this.googleAuthUserSelect()
 
     let user = await this.prisma.user.findFirst({
       where: {
@@ -194,21 +172,15 @@ export class AuthService {
     })
 
     if (!user) {
-      user = await this.prisma.user.create({
-        data: {
-          email,
-          fullName: googleUser.fullName?.trim() || null,
-          googleId: googleUser.googleId,
-          passwordHash: '',
-        },
-        select: userSelect,
-      })
+      user = await this.createGoogleSuperAdminAccount(googleUser, email)
     } else if (!user.googleId) {
       user = await this.prisma.user.update({
         where: { id: user.id },
         data: { googleId: googleUser.googleId },
         select: userSelect,
       })
+    } else if (!user.tenantId?.trim() && user.passwordHash === '') {
+      user = await this.upgradeGoogleSuperAdminAccount(user.id, googleUser, email)
     }
 
     const refreshToken = crypto.randomBytes(32).toString('base64url')
@@ -273,6 +245,95 @@ export class AuthService {
         sessionId: session.id,
       },
     }
+  }
+
+  private googleAuthUserSelect() {
+    return {
+      id: true,
+      email: true,
+      passwordHash: true,
+      googleId: true,
+      isSuperAdmin: true,
+      tenantId: true,
+      fullName: true,
+      phone: true,
+      salaryTnd: true,
+      salaryPaymentType: true,
+      moduleAccess: true,
+      roles: {
+        include: { role: true },
+      },
+      shopifyStoreAccess: {
+        include: {
+          shopifyStore: {
+            select: { id: true, shopDomain: true, storeName: true },
+          },
+        },
+      },
+    } as const
+  }
+
+  private googleSignupTenantName(googleUser: GoogleOAuthProfile, email: string): string {
+    const fromName = googleUser.fullName?.trim()
+    if (fromName) return fromName
+    const local = email.split('@')[0]?.trim()
+    return local || 'Mon organisation'
+  }
+
+  private async createGoogleSuperAdminAccount(
+    googleUser: GoogleOAuthProfile,
+    email: string,
+  ) {
+    const fullName = googleUser.fullName?.trim() || null
+    const tenantName = this.googleSignupTenantName(googleUser, email)
+
+    await this.prisma.$transaction(async (tx) => {
+      const u = await tx.user.create({
+        data: {
+          email,
+          fullName,
+          googleId: googleUser.googleId,
+          passwordHash: '',
+          isSuperAdmin: true,
+        },
+      })
+      await this.tenantProvisioning.provisionTenant(tx, {
+        tenantName,
+        tenantSlug: slugifyTenantName(tenantName),
+        adminUserId: u.id,
+      })
+    })
+
+    return this.prisma.user.findUniqueOrThrow({
+      where: { email },
+      select: this.googleAuthUserSelect(),
+    })
+  }
+
+  /** Comptes Google créés avant le provisionnement auto (super-admin + tenant). */
+  private async upgradeGoogleSuperAdminAccount(
+    userId: string,
+    googleUser: GoogleOAuthProfile,
+    email: string,
+  ) {
+    const tenantName = this.googleSignupTenantName(googleUser, email)
+
+    await this.prisma.$transaction(async (tx) => {
+      await tx.user.update({
+        where: { id: userId },
+        data: { isSuperAdmin: true },
+      })
+      await this.tenantProvisioning.provisionTenant(tx, {
+        tenantName,
+        tenantSlug: slugifyTenantName(tenantName),
+        adminUserId: userId,
+      })
+    })
+
+    return this.prisma.user.findUniqueOrThrow({
+      where: { id: userId },
+      select: this.googleAuthUserSelect(),
+    })
   }
 
   private hashRefreshToken(token: string): string {

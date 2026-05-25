@@ -81,22 +81,32 @@ export class ShopifyController {
   async status(
     @Query('shopDomain') shopDomain: string | undefined,
     @Req() req: { user: JwtPayloadUser },
+    @Query('tenantId') tenantId?: string,
   ) {
-    const access = {
-      userId: req.user.sub,
-      isSuperAdmin: req.user.isSuperAdmin,
-    }
+    const access = shopAccess(req, tenantId)
     if (shopDomain?.trim()) {
       await this.shopify.assertShopifyStoreAccessForUser(shopDomain.trim(), access)
       return { connected: true, shopDomain: shopDomain.trim() }
     }
-    const stores = await this.shopify.listStoresForUser(req.user.sub, req.user.isSuperAdmin)
+    const stores = await this.shopify.listStoresForUser(
+      req.user.sub,
+      req.user.isSuperAdmin,
+      access.tenantId,
+    )
     return { connected: stores.length > 0, storesCount: stores.length }
   }
 
   @Get('stores')
-  listStores(@Req() req: { user: JwtPayloadUser }) {
-    return this.shopify.listStoresForUser(req.user.sub, req.user.isSuperAdmin)
+  listStores(
+    @Req() req: { user: JwtPayloadUser },
+    @Query('tenantId') tenantId?: string,
+  ) {
+    const access = shopAccess(req, tenantId)
+    return this.shopify.listStoresForUser(
+      req.user.sub,
+      req.user.isSuperAdmin,
+      access.tenantId,
+    )
   }
 
   @Delete('stores/:id')
@@ -215,10 +225,7 @@ export class ShopifyController {
       )
     }
     const lim = limit ? Number.parseInt(limit, 10) : undefined
-    const access = {
-      userId: req.user.sub,
-      isSuperAdmin: req.user.isSuperAdmin,
-    }
+    const access = shopAccess(req)
     try {
       const result = await this.shopify.listOrders(
         {
@@ -267,11 +274,7 @@ export class ShopifyController {
         'shopDomain requis (query `shopDomain` ou en-tête `x-shopify-shop-domain`).',
       )
     }
-    const access = {
-      userId: req.user.sub,
-      isSuperAdmin: req.user.isSuperAdmin,
-    }
-    return this.shopify.listProductsCatalog(shopDomain, access)
+    return this.shopify.listProductsCatalog(shopDomain, shopAccess(req))
   }
 
   @Get('orders/:id')
@@ -287,11 +290,7 @@ export class ShopifyController {
         'shopDomain requis (query `shopDomain` ou en-tête `x-shopify-shop-domain`).',
       )
     }
-    const access = {
-      userId: req.user.sub,
-      isSuperAdmin: req.user.isSuperAdmin,
-    }
-    return this.shopify.getOrder(id, shopDomain, access)
+    return this.shopify.getOrder(id, shopDomain, shopAccess(req))
   }
 
   @Get('cod-confirmations/preparation-warehouses')

@@ -8,13 +8,19 @@ export function hasAppAccess(user: Pick<AuthUser, 'isSuperAdmin' | 'moduleAccess
   return (user.moduleAccess?.length ?? 0) > 0
 }
 
-/** Compte Google (ou autre) créé sans organisation — en attente d’invitation admin. */
-export function isPendingWorkspaceUser(
-  user: Pick<AuthUser, 'isSuperAdmin' | 'moduleAccess' | 'tenantId'> | null | undefined,
+/** Compte sans organisation ERP — redirection vers /no-workspace. */
+export function isNoWorkspaceUser(
+  user: Pick<AuthUser, 'isSuperAdmin' | 'tenantId'> | null | undefined,
 ): boolean {
   if (!user || user.isSuperAdmin) return false
-  if ((user.moduleAccess?.length ?? 0) > 0) return false
   return !user.tenantId?.trim()
+}
+
+/** @deprecated Utiliser isNoWorkspaceUser */
+export const isPendingWorkspaceUser = isNoWorkspaceUser
+
+export function redirectToNoWorkspace() {
+  window.location.replace('/no-workspace')
 }
 
 export function clearSessionAndRedirectToLogin(error: string) {

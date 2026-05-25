@@ -4,6 +4,7 @@ import { createElement, lazy, Suspense, useEffect, useMemo, useRef, useState, ty
 import { Link, Navigate, Outlet, useLocation, useMatches, useNavigate } from 'react-router-dom'
 
 import { useAuth } from '@/auth/auth-context'
+import { isNoWorkspaceUser } from '@/auth/access'
 import { FulfillmentNavigationProvider } from '@/context/fulfillment-navigation-context'
 import { AskAiHostProvider } from '@/components/ask-ai/ask-ai-host-context'
 import { AfterLeadLogo } from '@/components/layout/after-lead-logo'
@@ -82,6 +83,7 @@ function routeTitle(matches: ReturnType<typeof useMatches>) {
 
 export function AppLayout() {
   const { token, user } = useAuth()
+
   const [collapsed, setCollapsed] = useState(false)
   const [mobileOpen, setMobileOpen] = useState(false)
   const [pageHeaderEnd, setPageHeaderEnd] = useState<ReactNode | null>(null)
@@ -277,6 +279,10 @@ export function AppLayout() {
       }) as React.CSSProperties,
     [collapsed],
   )
+
+  if (isNoWorkspaceUser(user)) {
+    return <Navigate to="/no-workspace" replace />
+  }
 
   return (
     <AskAiHostProvider>
