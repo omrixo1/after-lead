@@ -5,6 +5,7 @@ import {
   WalletTransactionType,
 } from '@prisma/client'
 
+import { requireTenantId } from '../common/require-tenant.util'
 import { PrismaService } from '../prisma/prisma.service'
 
 import type { CreateWalletTransactionDto } from './dto/create-wallet-transaction.dto'
@@ -77,9 +78,10 @@ export class WalletService {
     }
   }
 
-  async listTransactions(tenantId?: string, limit = 50) {
+  async listTransactions(tenantId: string, limit = 50) {
+    const tid = requireTenantId(tenantId)
     const rows = await this.prisma.platformWalletTransaction.findMany({
-      where: tenantId ? { tenantId } : undefined,
+      where: { tenantId: tid },
       orderBy: { createdAt: 'desc' },
       take: limit,
       include: {

@@ -9,6 +9,7 @@ import * as crypto from 'crypto'
 import type { ChannelType, UniversalOrder } from '@prisma/client'
 import { Prisma } from '@prisma/client'
 
+import { requireTenantId } from '../common/require-tenant.util'
 import { AppSettingsService } from '../app-settings/app-settings.service'
 import { CrmService } from '../crm/crm.service'
 import { FxService } from '../currency/fx.service'
@@ -272,12 +273,13 @@ export class ChannelService {
     integrationId: string,
     rawOrder: Record<string, unknown>,
     channelType: ChannelType,
-    tenantId?: string,
+    tenantId: string,
   ): Promise<UniversalOrder> {
+    const tid = requireTenantId(tenantId)
     const integration = await this.prisma.channelIntegration.findFirst({
       where: {
         id: integrationId,
-        ...(tenantId ? { tenantId } : {}),
+        tenantId: tid,
       },
       select: { id: true, tenantId: true, type: true },
     })

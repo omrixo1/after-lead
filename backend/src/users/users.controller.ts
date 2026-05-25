@@ -11,9 +11,10 @@ import {
   UseGuards,
 } from '@nestjs/common'
 
+import type { JwtPayloadUser } from '../auth/strategies/jwt.strategy'
 import { JwtAuthGuard } from '../common/guards/jwt-auth.guard'
 import { SuperAdminGuard } from '../common/guards/super-admin.guard'
-import type { JwtPayloadUser } from '../auth/strategies/jwt.strategy'
+import { resolveRequestTenantId } from '../common/request-tenant.util'
 
 import { CreateAdminDto } from './dto/create-admin.dto'
 import { UpdateAdminDto } from './dto/update-admin.dto'
@@ -21,7 +22,7 @@ import { UpdateUserRolesDto } from './dto/update-user-roles.dto'
 import { UsersService } from './users.service'
 
 // Guards: JwtAuthGuard + TenantGuard
-// Routes admin : SuperAdminGuard ; création/màj admins avec contrôle métier côté service.
+// SuperAdminGuard = propriétaire du tenant (gestion équipe), pas accès cross-tenant.
 
 @Controller('users')
 @UseGuards(JwtAuthGuard)
@@ -30,8 +31,8 @@ export class UsersController {
 
   @Get()
   @UseGuards(SuperAdminGuard)
-  list() {
-    return this.users.listAdmins()
+  list(@Req() req: { user: JwtPayloadUser }) {
+    return this.users.listAdmins(resolveRequestTenantId(req.user))
   }
 
   @Post('admins')
@@ -48,14 +49,18 @@ export class UsersController {
   updateAdmin(
     @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: UpdateAdminDto,
+    @Req() req: { user: JwtPayloadUser },
   ) {
-    return this.users.updateAdmin(id, dto)
+    return this.users.updateAdmin(id, dto, resolveRequestTenantId(req.user))
   }
 
   @Delete('admins/:id')
   @UseGuards(SuperAdminGuard)
-  deleteAdmin(@Param('id', ParseUUIDPipe) id: string) {
-    return this.users.deleteAdmin(id)
+  deleteAdmin(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Req() req: { user: JwtPayloadUser },
+  ) {
+    return this.users.deleteAdmin(id, resolveRequestTenantId(req.user))
   }
 
   @Patch(':id/roles')
@@ -63,7 +68,8 @@ export class UsersController {
   setRoles(
     @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: UpdateUserRolesDto,
+    @Req() req: { user: JwtPayloadUser },
   ) {
-    return this.users.setRoles(id, dto)
+    return this.users.setRoles(id, dto, resolveRequestTenantId(req.user))
   }
 }

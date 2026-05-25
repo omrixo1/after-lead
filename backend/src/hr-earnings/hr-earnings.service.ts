@@ -13,12 +13,13 @@ const EARNING_STATUSES_FOR_AGG: HrTaskEarningStatus[] = ['PENDING', 'PAID']
 export class HrEarningsService {
   constructor(private readonly prisma: PrismaService) {}
 
-  /** Super-admin : liste des tenants ERP pour sélection (query `tenantId` sur les routes /hr). */
-  async listTenantsForSuperAdmin() {
-    return this.prisma.tenant.findMany({
+  /** Tenants accessibles depuis le JWT (un seul tenant pour les routes /hr métier). */
+  async listTenantsForRequester(tenantId: string) {
+    const row = await this.prisma.tenant.findUnique({
+      where: { id: tenantId },
       select: { id: true, name: true, slug: true },
-      orderBy: { name: 'asc' },
     })
+    return row ? [row] : []
   }
 
   async listRules(tenantId: string) {

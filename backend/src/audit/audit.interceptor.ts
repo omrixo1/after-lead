@@ -259,6 +259,7 @@ export class AuditLogInterceptor implements NestInterceptor {
     return next.handle().pipe(
       tap(() => {
         void this.audit.log({
+          tenantId: user.tenantId ?? null,
           userId: user.sub,
           userEmail: user.email,
           action,

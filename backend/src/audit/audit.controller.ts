@@ -2,11 +2,12 @@ import { Controller, Get, Query, Req, UseGuards } from '@nestjs/common'
 
 import type { JwtPayloadUser } from '../auth/strategies/jwt.strategy'
 import { JwtAuthGuard } from '../common/guards/jwt-auth.guard'
+import { resolveRequestTenantId } from '../common/request-tenant.util'
 
 import { AuditService } from './audit.service'
 
 // Guards: JwtAuthGuard + TenantGuard
-// Journaux filtrés par utilisateur (super-admin peut cibler userId).
+// Journaux toujours limités au tenant du JWT (filtre userId optionnel dans le tenant).
 
 @Controller('audit')
 @UseGuards(JwtAuthGuard)
@@ -35,8 +36,7 @@ export class AuditController {
       : 0
 
     return this.audit.listLogs({
-      requesterId: req.user.sub,
-      requesterIsSuperAdmin: req.user.isSuperAdmin,
+      tenantId: resolveRequestTenantId(req.user),
       limit,
       offset,
       userId,

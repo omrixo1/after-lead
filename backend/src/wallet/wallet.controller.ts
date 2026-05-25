@@ -3,6 +3,7 @@ import { Body, Controller, Get, Post, Query, Req, UseGuards } from '@nestjs/comm
 import type { JwtPayloadUser } from '../auth/strategies/jwt.strategy'
 import { JwtAuthGuard } from '../common/guards/jwt-auth.guard'
 import { SuperAdminGuard } from '../common/guards/super-admin.guard'
+import { resolveRequestTenantId } from '../common/request-tenant.util'
 
 import { CreateWalletTransactionDto } from './dto/create-wallet-transaction.dto'
 import { ListWalletTransactionsDto } from './dto/list-wallet-transactions.dto'
@@ -25,8 +26,12 @@ export class WalletController {
   }
 
   @Get('transactions')
-  listTransactions(@Query() query: ListWalletTransactionsDto) {
-    return this.wallet.listTransactions(query.tenantId, query.limit ?? 50)
+  listTransactions(
+    @Req() req: { user: JwtPayloadUser },
+    @Query() query: ListWalletTransactionsDto,
+  ) {
+    const tenantId = resolveRequestTenantId(req.user, query.tenantId)
+    return this.wallet.listTransactions(tenantId, query.limit ?? 50)
   }
 
   @Post('transactions')

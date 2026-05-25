@@ -1,31 +1,21 @@
-import { BadRequestException, ForbiddenException } from '@nestjs/common'
+import { ForbiddenException } from '@nestjs/common'
 
 import type { JwtPayloadUser } from '../auth/strategies/jwt.strategy'
 
 /**
- * Détermine l’identifiant tenant pour une requête authentifiée.
- * Les utilisateurs classiques ont toujours `user.tenantId` dans le jeton (JWT stratégie + login).
- * Un super-admin sans tenant assigné doit fournir `tenantId` (query ou body selon endpoint).
+ * Tenant ERP pour une requête utilisateur classique : toujours celui du JWT.
+ * Ne pas utiliser de `tenantId` passé en query/body sur les routes métier
+ * (accès cross-tenant réservé à de futures routes `/admin/*`).
  */
 export function resolveRequestTenantId(
   user: JwtPayloadUser,
-  tenantIdHint?: string | null,
+  _tenantIdHint?: string | null,
 ): string {
   const fromUser = user.tenantId?.trim()
-  if (fromUser) return fromUser
-
-  if (!user.isSuperAdmin) {
+  if (!fromUser) {
     throw new ForbiddenException(
       'Aucune organisation assignée à ce compte — contactez un administrateur.',
     )
   }
-
-  const q = tenantIdHint?.trim()
-  if (!q) {
-    throw new BadRequestException(
-      'Super-admin sans tenant dans le jeton : renseignez le query param `tenantId` (identifiant du tenant ERP).',
-    )
-  }
-
-  return q
+  return fromUser
 }

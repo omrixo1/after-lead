@@ -129,6 +129,7 @@ export class AuthService {
 
     const ipLabel = meta?.ip ? String(meta.ip).slice(0, 128) : null
     await this.audit.log({
+      tenantId: user.tenantId ?? null,
       userId: user.id,
       userEmail: user.email,
       action: 'AUTH_LOGIN',
@@ -218,6 +219,7 @@ export class AuthService {
 
     const ipLabel = meta?.ip ? String(meta.ip).slice(0, 128) : null
     await this.audit.log({
+      tenantId: user.tenantId ?? null,
       userId: user.id,
       userEmail: user.email,
       action: 'AUTH_LOGIN',

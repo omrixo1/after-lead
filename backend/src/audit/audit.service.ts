@@ -1,6 +1,7 @@
-import { Injectable, Logger } from '@nestjs/common'
+import { ForbiddenException, Injectable, Logger } from '@nestjs/common'
 import type { Prisma } from '@prisma/client'
 
+import { requireTenantId } from '../common/require-tenant.util'
 import { PrismaService } from '../prisma/prisma.service'
 
 function parseYmdBoundary(ymd: string, endOfDay: boolean): Date | null {
@@ -13,6 +14,7 @@ function parseYmdBoundary(ymd: string, endOfDay: boolean): Date | null {
 }
 
 export type AuditLogInput = {
+  tenantId?: string | null
   userId?: string | null
   userEmail?: string | null
   action: string
@@ -34,6 +36,7 @@ export class AuditService {
     try {
       await this.prisma.auditLog.create({
         data: {
+          tenantId: input.tenantId?.trim() || null,
           userId: input.userId ?? null,
           userEmail: input.userEmail ?? null,
           action: input.action,
@@ -55,8 +58,7 @@ export class AuditService {
   }
 
   async listLogs(params: {
-    requesterId: string
-    requesterIsSuperAdmin: boolean
+    tenantId: string
     limit: number
     offset: number
     userId?: string
@@ -66,11 +68,19 @@ export class AuditService {
     dateFrom?: string
     dateTo?: string
   }) {
-    const scopeParts: Prisma.AuditLogWhereInput[] = []
-    if (params.requesterIsSuperAdmin) {
-      if (params.userId?.trim()) scopeParts.push({ userId: params.userId.trim() })
-    } else {
-      scopeParts.push({ userId: params.requesterId })
+    const tenantId = requireTenantId(params.tenantId)
+
+    const scopeParts: Prisma.AuditLogWhereInput[] = [{ tenantId }]
+    if (params.userId?.trim()) {
+      const uid = params.userId.trim()
+      const inTenant = await this.prisma.user.findFirst({
+        where: { id: uid, tenantId },
+        select: { id: true },
+      })
+      if (!inTenant) {
+        throw new ForbiddenException('Utilisateur hors de votre organisation.')
+      }
+      scopeParts.push({ userId: uid })
     }
 
     const filterParts: Prisma.AuditLogWhereInput[] = []

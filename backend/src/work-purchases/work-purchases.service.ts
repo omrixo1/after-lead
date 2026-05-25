@@ -18,6 +18,7 @@ import { extname } from 'path'
 import type { Readable } from 'stream'
 
 import type { JwtPayloadUser } from '../auth/strategies/jwt.strategy'
+import { requireTenantFromUser } from '../common/require-tenant.util'
 import { PrismaService } from '../prisma/prisma.service'
 
 import type { CreateWorkPurchaseDto } from './dto/create-work-purchase.dto'
@@ -107,9 +108,19 @@ export class WorkPurchasesService {
     return `${this.publicBaseUrl}/${key}`
   }
 
-  private assertOwnerOrSuper(user: JwtPayloadUser, row: { userId: string }): void {
-    if (user.isSuperAdmin) return
-    if (row.userId !== user.sub) {
+  private async assertPurchaseAccess(
+    user: JwtPayloadUser,
+    row: { userId: string },
+  ): Promise<void> {
+    const tenantId = requireTenantFromUser(user)
+    const owner = await this.prisma.user.findUnique({
+      where: { id: row.userId },
+      select: { tenantId: true },
+    })
+    if (!owner || owner.tenantId !== tenantId) {
+      throw new ForbiddenException('Accès refusé à cette dépense.')
+    }
+    if (!user.isSuperAdmin && row.userId !== user.sub) {
       throw new ForbiddenException('Accès refusé à cette dépense.')
     }
   }
@@ -119,8 +130,12 @@ export class WorkPurchasesService {
   }
 
   async list(user: JwtPayloadUser): Promise<WorkPurchaseRow[]> {
+    const tenantId = requireTenantFromUser(user)
+    // isSuperAdmin = propriétaire du tenant : toutes les dépenses de l'organisation.
     const rows = await this.prisma.workPurchase.findMany({
-      where: user.isSuperAdmin ? {} : { userId: user.sub },
+      where: user.isSuperAdmin
+        ? { user: { tenantId } }
+        : { userId: user.sub, user: { tenantId } },
       include: { user: { select: { email: true, fullName: true } } },
       orderBy: { spentAt: 'desc' },
     })
@@ -199,7 +214,7 @@ export class WorkPurchasesService {
   ): Promise<{ stream: Readable; mime: string }> {
     const row = await this.prisma.workPurchase.findUnique({ where: { id } })
     if (!row) throw new NotFoundException('Dépense introuvable.')
-    this.assertOwnerOrSuper(user, row)
+    await this.assertPurchaseAccess(user, row)
     if (!row.receiptS3Key || !row.receiptMime) {
       throw new NotFoundException('Aucun reçu pour cette dépense.')
     }
@@ -269,7 +284,7 @@ export class WorkPurchasesService {
       include: { user: { select: { email: true, fullName: true } } },
     })
     if (!existing) throw new NotFoundException('Dépense introuvable.')
-    this.assertOwnerOrSuper(user, existing)
+    await this.assertPurchaseAccess(user, existing)
 
     const hasMeta =
       dto.motive !== undefined ||
@@ -363,7 +378,7 @@ export class WorkPurchasesService {
   async remove(user: JwtPayloadUser, id: string): Promise<void> {
     const row = await this.prisma.workPurchase.findUnique({ where: { id } })
     if (!row) throw new NotFoundException('Dépense introuvable.')
-    this.assertOwnerOrSuper(user, row)
+    await this.assertPurchaseAccess(user, row)
 
     const key = row.receiptS3Key
     if (key && this.s3 && this.bucket) {

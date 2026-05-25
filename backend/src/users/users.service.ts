@@ -30,8 +30,18 @@ export class UsersService {
     private readonly authService: AuthService,
   ) {}
 
-  async listAdmins() {
+  private assertUserInTenant(
+    target: { tenantId: string | null },
+    tenantId: string,
+  ): void {
+    if (target.tenantId !== tenantId) {
+      throw new ForbiddenException('Utilisateur hors de votre organisation.')
+    }
+  }
+
+  async listAdmins(tenantId: string) {
     const users = await this.prisma.user.findMany({
+      where: { tenantId },
       orderBy: { createdAt: 'desc' },
       include: {
         roles: { include: { role: true } },
@@ -117,7 +127,7 @@ export class UsersService {
       const roleIds = dto.roleIds ?? []
       if (roleIds.length > 0) {
         const roles = await tx.role.findMany({
-          where: { id: { in: roleIds } },
+          where: { id: { in: roleIds }, tenantId: creator.tenantId },
         })
         if (roles.length !== roleIds.length) {
           throw new NotFoundException('Un ou plusieurs rôles sont introuvables')
@@ -129,7 +139,11 @@ export class UsersService {
 
       const storeIds = dto.shopifyStoreIds
       const stores = await tx.shopifyStore.findMany({
-        where: { id: { in: storeIds }, isActive: true },
+        where: {
+          id: { in: storeIds },
+          isActive: true,
+          tenantId: creator.tenantId,
+        },
         select: { id: true },
       })
       if (stores.length !== storeIds.length) {
@@ -166,9 +180,10 @@ export class UsersService {
     }
   }
 
-  async updateAdmin(userId: string, dto: UpdateAdminDto) {
+  async updateAdmin(userId: string, dto: UpdateAdminDto, requesterTenantId: string) {
     const target = await this.prisma.user.findUnique({ where: { id: userId } })
     if (!target) throw new NotFoundException('User not found')
+    this.assertUserInTenant(target, requesterTenantId)
     if (target.isSuperAdmin) {
       throw new ConflictException('Cannot edit a super admin account')
     }
@@ -252,7 +267,7 @@ export class UsersService {
 
       if (dto.roleIds !== undefined) {
         const roles = await tx.role.findMany({
-          where: { id: { in: dto.roleIds } },
+          where: { id: { in: dto.roleIds }, tenantId: requesterTenantId },
         })
         if (roles.length !== dto.roleIds.length) {
           throw new NotFoundException('Un ou plusieurs rôles sont introuvables')
@@ -268,7 +283,11 @@ export class UsersService {
       if (dto.shopifyStoreIds !== undefined) {
         const storeIds = dto.shopifyStoreIds
         const stores = await tx.shopifyStore.findMany({
-          where: { id: { in: storeIds }, isActive: true },
+          where: {
+            id: { in: storeIds },
+            isActive: true,
+            tenantId: requesterTenantId,
+          },
           select: { id: true },
         })
         if (stores.length !== storeIds.length) {
@@ -306,12 +325,13 @@ export class UsersService {
     }
   }
 
-  async deleteAdmin(userId: string) {
+  async deleteAdmin(userId: string, requesterTenantId: string) {
     const target = await this.prisma.user.findUnique({
       where: { id: userId },
-      select: { id: true, isSuperAdmin: true, email: true },
+      select: { id: true, isSuperAdmin: true, email: true, tenantId: true },
     })
     if (!target) throw new NotFoundException('User not found')
+    this.assertUserInTenant(target, requesterTenantId)
     if (target.isSuperAdmin) {
       throw new ConflictException('Cannot delete a super admin account')
     }
@@ -320,15 +340,16 @@ export class UsersService {
     return { ok: true as const }
   }
 
-  async setRoles(userId: string, dto: UpdateUserRolesDto) {
+  async setRoles(userId: string, dto: UpdateUserRolesDto, requesterTenantId: string) {
     const target = await this.prisma.user.findUnique({ where: { id: userId } })
     if (!target) throw new NotFoundException('User not found')
+    this.assertUserInTenant(target, requesterTenantId)
     if (target.isSuperAdmin) {
       throw new ConflictException('Cannot change roles of a super admin')
     }
 
     const roles = await this.prisma.role.findMany({
-      where: { id: { in: dto.roleIds } },
+      where: { id: { in: dto.roleIds }, tenantId: requesterTenantId },
     })
     if (roles.length !== dto.roleIds.length) {
       throw new NotFoundException('One or more roles not found')

@@ -270,8 +270,8 @@ export class ReturnsService {
     const orderIds = [...new Set(orders.map((o) => o.sourceOrderId))]
     const rows = await this.prisma.codOrderConfirmation.findMany({
       where: {
+        tenantId,
         orderId: { in: orderIds },
-        OR: [{ tenantId }, { tenantId: null }],
       },
       select: {
         shopDomain: true,

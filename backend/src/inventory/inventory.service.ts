@@ -23,6 +23,7 @@ import type {
 import { extractOrderLines } from '../channels/order-line-refs'
 import { AppSettingsService } from '../app-settings/app-settings.service'
 import { isPrismaMissingColumn } from '../common/prisma-compat'
+import { requireTenantId } from '../common/require-tenant.util'
 import { PrismaService } from '../prisma/prisma.service'
 
 import type { CreateChannelProductMappingDto } from './dto/create-channel-product-mapping.dto'
@@ -1628,16 +1629,20 @@ export class InventoryService {
     const q = Math.max(0, Math.trunc(input.quantity || 0))
     const movementType = input.movementType
     const strict = input.strict === true
+    const scopedTenantId = requireTenantId(
+      input.tenantId,
+      'Contexte tenant requis pour le mouvement inventaire.',
+    )
     const hintId = input.inventoryItemIdHint?.trim()
     let item = hintId
       ? await prisma.inventoryItem.findFirst({
-          where: { id: hintId, ...(input.tenantId ? { tenantId: input.tenantId } : {}) },
+          where: { id: hintId, tenantId: scopedTenantId },
         })
       : null
     if (!item && input.sku?.trim()) {
       const skuNorm = normalizeSku(input.sku)
       item = await prisma.inventoryItem.findFirst({
-        where: input.tenantId ? { sku: skuNorm, tenantId: input.tenantId } : { sku: skuNorm },
+        where: { sku: skuNorm, tenantId: scopedTenantId },
       })
     }
     if (!item) {
@@ -1705,7 +1710,7 @@ export class InventoryService {
     })
     await prisma.inventoryMovement.create({
       data: {
-        tenantId: input.tenantId ?? item.tenantId ?? null,
+        tenantId: scopedTenantId,
         inventoryItemId: item.id,
         universalOrderId: input.universalOrderId ?? null,
         movementType,
@@ -1719,7 +1724,7 @@ export class InventoryService {
 
     if (movementType === 'OUTBOUND') {
       void this.checkReorderRules(
-        input.tenantId ?? item.tenantId ?? null,
+        scopedTenantId,
         movementSku,
         input.warehouseId ?? item.warehouseId ?? null,
         updated.quantityInternal - (updated.quantityReserved ?? 0),
@@ -1771,12 +1776,16 @@ export class InventoryService {
       return this.applyMovementLegacy(input, prisma)
     }
 
+    const scopedTenantId = requireTenantId(
+      input.tenantId,
+      'Contexte tenant requis pour le mouvement inventaire.',
+    )
     const hintId = input.inventoryItemIdHint?.trim()
     let item = hintId
       ? await prisma.inventoryItem.findFirst({
           where: {
             id: hintId,
-            ...(input.tenantId ? { tenantId: input.tenantId } : {}),
+            tenantId: scopedTenantId,
           },
         })
       : null
@@ -1784,9 +1793,7 @@ export class InventoryService {
     if (!item && input.sku?.trim()) {
       const skuNorm = normalizeSku(input.sku)
       item = await prisma.inventoryItem.findFirst({
-        where: input.tenantId
-          ? { sku: skuNorm, tenantId: input.tenantId }
-          : { sku: skuNorm },
+        where: { sku: skuNorm, tenantId: scopedTenantId },
       })
     }
 
@@ -1794,15 +1801,12 @@ export class InventoryService {
 
     if (!item) {
       this.logger.warn(
-        `[INV-LIFE][5] applyMovement lookup NOT_FOUND tenant=${input.tenantId ?? 'none'} sku=${lookupSku} movement=${movementType} trigger=${input.trigger}`,
+        `[INV-LIFE][5] applyMovement lookup NOT_FOUND tenant=${scopedTenantId} sku=${lookupSku} movement=${movementType} trigger=${input.trigger}`,
       )
       return { ok: false, warning: `Article non trouvé (SKU ou id).`, movementType }
     }
 
-    const tenantId = (input.tenantId ?? item.tenantId)?.trim()
-    if (!tenantId) {
-      return { ok: false, warning: 'Tenant manquant pour le mouvement inventaire.', movementType }
-    }
+    const tenantId = scopedTenantId
 
     const movementSku = skuForMovementLog(item)
 

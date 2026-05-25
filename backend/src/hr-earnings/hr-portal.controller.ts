@@ -28,8 +28,8 @@ export class HrPortalController {
 
   @Get('tenants')
   @UseGuards(SuperAdminGuard)
-  listTenantsForHr() {
-    return this.hrEarnings.listTenantsForSuperAdmin()
+  listTenantsForHr(@Req() req: { user: JwtPayloadUser }) {
+    return this.hrEarnings.listTenantsForRequester(resolveRequestTenantId(req.user))
   }
 
   @Get('task-rules')
