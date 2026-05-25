@@ -15,7 +15,8 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { Input } from '@/components/ui/input'
-import { Skeleton, SkeletonText } from '@/components/ui/Skeleton'
+import { ErpPageLoadingCard } from '@/components/shared/after-lead-loading'
+import { SkeletonText } from '@/components/ui/Skeleton'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { ApiError } from '@/lib/api'
 import { getActiveShopifyShopDomain, setActiveShopifyShopDomain } from '@/lib/active-shopify-shop'
@@ -258,12 +259,7 @@ export function ProductsPage() {
   return (
     <div className="space-y-6">
       {loadingStores ? (
-        <Card className="rounded-lg border-0 bg-card shadow-sm ring-1 ring-black/[0.04] dark:ring-white/10">
-          <CardContent className="space-y-3 pt-2">
-            <Skeleton className="h-10 w-64 rounded-lg" />
-            <SkeletonText lines={6} />
-          </CardContent>
-        </Card>
+        <ErpPageLoadingCard />
       ) : stores.length === 0 ? (
         <StoreConnectionCallout />
       ) : (

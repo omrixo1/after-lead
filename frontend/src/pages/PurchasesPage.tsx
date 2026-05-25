@@ -35,7 +35,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { Input } from '@/components/ui/input'
-import { SkeletonTable, SkeletonText } from '@/components/ui/Skeleton'
+import { PageLogoLoader } from '@/components/shared/after-lead-loading'
 import {
   Table,
   TableBody,
@@ -549,18 +549,6 @@ export function PurchasesPage() {
     }
   }
 
-  const visibleColCount = useMemo(() => {
-    let n = 0
-    if (isSuper && !hiddenCols.has('employee')) n += 1
-    if (!hiddenCols.has('motive')) n += 1
-    if (!hiddenCols.has('description')) n += 1
-    if (!hiddenCols.has('spent')) n += 1
-    if (!hiddenCols.has('amount')) n += 1
-    if (!hiddenCols.has('receipt')) n += 1
-    if (isSuper && !hiddenCols.has('actions')) n += 1
-    return n
-  }, [hiddenCols, isSuper])
-
   useLayoutEffect(() => {
     setPageHeaderEnd(
       <div className="flex min-w-0 shrink-0 flex-wrap items-center justify-end gap-2">
@@ -797,10 +785,7 @@ export function PurchasesPage() {
             </p>
           ) : null}
           {loading ? (
-            <div className="space-y-3">
-              <SkeletonText lines={1} className="max-w-md" />
-              <SkeletonTable rows={5} columns={Math.max(visibleColCount, 1)} />
-            </div>
+            <PageLogoLoader variant="inline" />
           ) : rows.length === 0 ? (
             <p className="text-sm text-muted-foreground">Aucune dépense enregistrée.</p>
           ) : filteredRows.length === 0 ? (

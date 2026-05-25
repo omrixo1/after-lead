@@ -30,7 +30,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { Input } from '@/components/ui/input'
-import { SkeletonTable } from '@/components/ui/Skeleton'
+import { PageLogoLoader } from '@/components/shared/after-lead-loading'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { ApiError } from '@/lib/api'
 import {
@@ -626,14 +626,7 @@ export function HistoryPage() {
           ) : null}
 
           {loadingFetch && rows.length === 0 ? (
-            <SkeletonTable
-              rows={8}
-              columns={Math.max(3, visibleColumnIds.length)}
-              columnWidths={Array.from({ length: Math.max(3, visibleColumnIds.length) }, () => '1fr')}
-              cellKinds={Array.from({ length: Math.max(3, visibleColumnIds.length) }, (_, i) =>
-                i === 0 ? 'date' : 'long',
-              )}
-            />
+            <PageLogoLoader variant="inline" />
           ) : rows.length === 0 ? (
             <p className="text-sm text-muted-foreground">
               {filtersActive

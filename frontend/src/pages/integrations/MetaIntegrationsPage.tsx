@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 
 import { useAuth } from '@/auth/auth-context'
+import { ErpPageLoadingCard } from '@/components/shared/after-lead-loading'
 import { IntegrationAppCardHeader } from '@/components/integrations/integration-app-card-header'
 import { MetaBrandBadge } from '@/components/icons/MetaLogo'
 import { Badge } from '@/components/ui/badge'
@@ -20,7 +21,6 @@ import {
   type MetaIntegrationStatusDto,
 } from '@/lib/meta-api'
 import {
-  IntegrationAppPageSkeleton,
   IntegrationAppStatusSkeleton,
 } from '@/pages/integrations/integration-app-page-skeleton'
 import { AppToastBanner, useAppToast } from '@/hooks/use-app-toast'
@@ -427,7 +427,7 @@ export function MetaIntegrationsPage() {
           ) : null}
 
           {loading ? (
-            <IntegrationAppPageSkeleton showConnectForm />
+            <ErpPageLoadingCard />
           ) : !oauthConnected && !tokenExpired ? (
             <>
               <ul className="grid gap-3">

@@ -9,9 +9,9 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import {
-  IntegrationAppPageSkeleton,
   IntegrationAppStatusSkeleton,
 } from '@/pages/integrations/integration-app-page-skeleton'
+import { ErpPageLoadingCard } from '@/components/shared/after-lead-loading'
 import { AppToastBanner, useAppToast } from '@/hooks/use-app-toast'
 import { ApiError } from '@/lib/api'
 import {
@@ -353,7 +353,7 @@ export function ShopifyIntegrationsPage() {
           ) : null}
 
           {loading ? (
-            <IntegrationAppPageSkeleton showConnectForm showStoresSection storeRowCount={2} />
+            <ErpPageLoadingCard />
           ) : (
             <>
               <ul className="grid gap-3">

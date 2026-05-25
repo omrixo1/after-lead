@@ -19,6 +19,7 @@ import { WarehouseFormDialog } from '@/components/warehouses/warehouse-form-dial
 import { useFulfillmentNavigation } from '@/context/fulfillment-navigation-context'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { ErpPageLoadingCard, PageLogoLoader } from '@/components/shared/after-lead-loading'
 import { Card, CardContent } from '@/components/ui/card'
 import {
   DropdownMenu,
@@ -28,7 +29,6 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { Input } from '@/components/ui/input'
 import { StoreConnectionCallout } from '@/components/ui/store-connection-callout'
-import { SkeletonTable } from '@/components/ui/Skeleton'
 import {
   Table,
   TableBody,
@@ -241,11 +241,7 @@ export function WarehousesPanel({ variant = 'page' }: WarehousesPanelProps) {
   const isRefreshing = warehousesQ.isFetching && allRows.length > 0
 
   if (!fulfillmentNavReady) {
-    return (
-      <div className="flex justify-center py-16">
-        <Loader2 className="size-7 animate-spin text-[#1F2937] dark:text-primary" aria-hidden />
-      </div>
-    )
+    return <ErpPageLoadingCard />
   }
 
   if (!hasConnectedStore) {
@@ -344,14 +340,7 @@ export function WarehousesPanel({ variant = 'page' }: WarehousesPanelProps) {
           ) : null}
 
           {showInitialSkeleton ? (
-            <div className="py-2">
-              <SkeletonTable
-                rows={4}
-                columns={5}
-                columnWidths={['1.4fr', '2fr', '80px', '120px', '140px']}
-                cellKinds={['medium', 'long', 'short', 'date', 'icon']}
-              />
-            </div>
+            <PageLogoLoader variant="inline" />
           ) : allRows.length === 0 ? (
             <div className="rounded-lg border border-dashed border-[#E5E7EB] px-6 py-12 text-center dark:border-border">
               <Boxes className="mx-auto size-10 text-[#9CA3AF]" aria-hidden />

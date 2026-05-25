@@ -18,6 +18,7 @@ import {
 } from '@/lib/workspace-hub-tabs'
 import { AuthProvider } from '@/auth/auth-context'
 import { RequireAuth } from '@/auth/RequireAuth'
+import { PageLogoLoader } from '@/components/shared/after-lead-loading'
 import { AppLayout, type AppLayoutOutletContext } from '@/components/layout/AppLayout'
 import { LoginPage } from '@/pages/LoginPage'
 import { IdeaDumpFolderRouteFallback } from '@/pages/idea-dump/IdeaDumpFolderRouteFallback'
@@ -132,17 +133,7 @@ const NoWorkspacePage = lazy(() => import('@/pages/auth/NoWorkspacePage'))
 const h = (title: string) => ({ title })
 
 function AppPageSkeleton() {
-  return (
-    <div
-      className="mx-auto flex min-h-[min(42vh,360px)] w-full max-w-[var(--erp-content-max-width,1642px)] flex-col gap-4 px-4 py-12"
-      aria-busy="true"
-      aria-label="Chargement"
-    >
-      <div className="h-[42px] w-full animate-pulse rounded-xl bg-[#ECEEF2] dark:bg-muted" />
-      <div className="h-[104px] w-full max-w-md animate-pulse rounded-xl bg-[#ECEEF2] dark:bg-muted" />
-      <div className="h-[280px] w-full animate-pulse rounded-xl bg-[#ECEEF2] dark:bg-muted" />
-    </div>
-  )
+  return <PageLogoLoader />
 }
 
 function DriveLegacyFolderRedirect() {
@@ -158,16 +149,7 @@ function WorkspaceHubLegacyRedirect() {
 }
 
 function WorkspaceHubRouteFallback() {
-  return (
-    <div
-      className="mx-auto w-full min-w-0 max-w-[var(--erp-content-max-width,1642px)] space-y-6 pb-10"
-      aria-busy="true"
-      aria-label="Chargement"
-    >
-      <div className="h-[42px] w-full animate-pulse rounded-xl bg-[#ECEEF2] dark:bg-muted" />
-      <div className="h-[104px] w-full max-w-md animate-pulse rounded-xl bg-[#ECEEF2] dark:bg-muted" />
-    </div>
-  )
+  return <PageLogoLoader className="pb-10" />
 }
 
 /** Suspense unique pour toutes les pages authentifiées (shell AppLayout). */

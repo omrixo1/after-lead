@@ -22,7 +22,6 @@ import type { AppLayoutOutletContext } from '@/components/layout/AppLayout'
 import { HrPerformancePanel } from '@/components/hr/HrPerformancePanel'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { Card, CardContent } from '@/components/ui/card'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -40,6 +39,7 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table'
+import { ErpPageLoadingCard, PageLogoLoader } from '@/components/shared/after-lead-loading'
 import { StoreConnectionCallout } from '@/components/ui/store-connection-callout'
 import { ApiError } from '@/lib/api'
 import { listAuditLogs } from '@/lib/audit-api'
@@ -837,17 +837,7 @@ export function HrPage() {
   }
 
   if (!fulfillmentNavReady) {
-    return (
-      <div className="space-y-6">
-        <Card className="rounded-lg border-0 bg-card shadow-sm ring-1 ring-black/[0.04] dark:ring-white/10">
-          <CardContent className="px-6 py-10">
-            <div className="mx-auto flex max-w-2xl items-center justify-center py-6">
-              <Loader2 className="size-7 animate-spin text-[#1F2937] dark:text-primary" aria-hidden />
-            </div>
-          </CardContent>
-        </Card>
-      </div>
-    )
+    return <ErpPageLoadingCard />
   }
 
   if (!hasConnectedStore) {
@@ -1600,14 +1590,7 @@ export function HrPage() {
               {listError}
             </p>
           ) : loading ? (
-            <div className="py-2">
-              <SkeletonTable
-                rows={7}
-                columns={10}
-                columnWidths={['1fr', '1.3fr', '0.9fr', '0.75fr', '0.8fr', '1.2fr', '1.1fr', '1fr', '1fr', '72px']}
-                cellKinds={['short', 'long', 'medium', 'medium', 'badge', 'long', 'long', 'date', 'medium', 'icon']}
-              />
-            </div>
+            <PageLogoLoader variant="inline" />
           ) : (
               <Table>
                 <TableHeader>

@@ -17,6 +17,7 @@ import { useFulfillmentNavigation } from '@/context/fulfillment-navigation-conte
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
+import { ErpPageLoadingCard, PageLogoLoader } from '@/components/shared/after-lead-loading'
 import { StoreConnectionCallout } from '@/components/ui/store-connection-callout'
 import {
   DropdownMenu,
@@ -25,7 +26,7 @@ import {
   DropdownMenuRadioItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
-import { SkeletonTable, SkeletonText } from '@/components/ui/Skeleton'
+import { SkeletonText } from '@/components/ui/Skeleton'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { ApiError } from '@/lib/api'
@@ -1187,12 +1188,7 @@ export function DeliveryPage() {
               </p>
             ) : null}
             {showDriverTableSkeleton ? (
-              <SkeletonTable
-                rows={5}
-                columns={DRIVER_QUEUE_COL_COUNT}
-                minWidth={1020}
-                cellKinds={['short', 'medium', 'short', 'long', 'long', 'medium', 'money', 'badge']}
-              />
+              <PageLogoLoader variant="inline" />
             ) : (
               <div
                 className={cn(
@@ -1357,17 +1353,11 @@ export function DeliveryPage() {
   }
 
   if (!fulfillmentNavReady) {
-    return (
-      <div className="space-y-6">
-        <Card className="rounded-lg border-0 bg-card shadow-sm ring-1 ring-black/[0.04] dark:ring-white/10">
-          <CardContent className="px-6 py-10">
-            <div className="mx-auto flex max-w-2xl items-center justify-center py-6">
-              <Loader2 className="size-7 animate-spin text-[#1F2937] dark:text-primary" aria-hidden />
-            </div>
-          </CardContent>
-        </Card>
-      </div>
-    )
+    return <ErpPageLoadingCard />
+  }
+
+  if (loadingStores) {
+    return <ErpPageLoadingCard />
   }
 
   if (!showDeliveryPage) {
@@ -1440,24 +1430,7 @@ export function DeliveryPage() {
             <div className="space-y-3">
               <h3 className="text-sm font-semibold text-foreground">Livraison interne</h3>
               {showInternalTableSkeleton ? (
-                <SkeletonTable
-                  rows={5}
-                  columns={INTERNAL_QUEUE_COL_COUNT}
-                  minWidth={980}
-                  cellKinds={[
-                    'icon',
-                    'short',
-                    'badge',
-                    'medium',
-                    'short',
-                    'long',
-                    'medium',
-                    'long',
-                    'money',
-                    'date',
-                    'badge',
-                  ]}
-                />
+                <PageLogoLoader variant="inline" />
               ) : (
                 <>
                 {shopDomain && agentInternalRows.length > 0 ? (
@@ -1697,12 +1670,7 @@ export function DeliveryPage() {
             <div className="space-y-3">
               <h3 className="text-sm font-semibold text-foreground">Livraison externe</h3>
               {showExternalTableSkeleton ? (
-                <SkeletonTable
-                  rows={5}
-                  columns={EXTERNAL_QUEUE_COL_COUNT}
-                  minWidth={860}
-                  cellKinds={['short', 'medium', 'long', 'long', 'money', 'badge', 'medium']}
-                />
+                <PageLogoLoader variant="inline" />
               ) : (
                 <div
                   className={cn(

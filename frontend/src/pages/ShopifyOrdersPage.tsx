@@ -38,7 +38,8 @@ import {
   DropdownMenuRadioItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
-import { Skeleton, SkeletonTable, SkeletonText } from '@/components/ui/Skeleton'
+import { ErpPageLoadingCard, PageLogoLoader } from '@/components/shared/after-lead-loading'
+import { SkeletonTable } from '@/components/ui/Skeleton'
 import {
   Table,
   TableBody,
@@ -855,23 +856,7 @@ export function ShopifyOrdersPage() {
     <>
     <div className="space-y-6">
       {loadingStores ? (
-        <Card className="rounded-lg border-0 bg-card shadow-sm ring-1 ring-black/[0.04] dark:ring-white/10">
-          <CardHeader className="space-y-2 border-b border-slate-100 pb-2 dark:border-border/80">
-            <div className="space-y-2">
-              <SkeletonText lines={1} className="max-w-sm" />
-              <Skeleton className="h-9 w-72" />
-            </div>
-          </CardHeader>
-          <CardContent className="px-3 pt-2 sm:px-4">
-            <SkeletonTable
-              rows={6}
-              columns={visibleColumnOrder.length}
-              columnWidths={skeletonColumnWidths}
-              cellKinds={visibleColumnOrder.map((id) => ORDERS_SKELETON_KIND[id])}
-              doubleLineColumns={doubleLineColumns}
-            />
-          </CardContent>
-        </Card>
+        <ErpPageLoadingCard />
       ) : !hasConnectedStore ? (
         <StoreConnectionCallout />
       ) : (
@@ -1193,13 +1178,7 @@ export function ShopifyOrdersPage() {
           ) : null}
 
           {!selectedShopDomain ? null : loadingOrders && (pageOrders?.length ?? 0) === 0 ? (
-            <SkeletonTable
-              rows={6}
-              columns={visibleColumnOrder.length}
-              columnWidths={skeletonColumnWidths}
-              cellKinds={visibleColumnOrder.map((id) => ORDERS_SKELETON_KIND[id])}
-              doubleLineColumns={doubleLineColumns}
-            />
+            <PageLogoLoader variant="inline" />
           ) : (pageOrders?.length ?? 0) === 0 && !loadingOrders ? (
             <p className="text-sm text-muted-foreground">Aucune commande sur cette page.</p>
           ) : filteredOrders.length === 0 && (pageOrders?.length ?? 0) > 0 ? (

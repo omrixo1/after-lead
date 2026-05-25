@@ -9,7 +9,6 @@ import { useFulfillmentNavigation } from '@/context/fulfillment-navigation-conte
 import { CodPeriodRangePicker } from '@/components/cod-period-range-picker'
 import { FinancePayrollSection } from '@/components/finance/finance-payroll-section'
 import { Button } from '@/components/ui/button'
-import { Card, CardContent } from '@/components/ui/card'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -17,6 +16,7 @@ import {
   DropdownMenuRadioItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
+import { ErpPageLoadingCard } from '@/components/shared/after-lead-loading'
 import { StoreConnectionCallout } from '@/components/ui/store-connection-callout'
 import { ApiError } from '@/lib/api'
 import { academyCard } from '@/lib/academy-ui'
@@ -299,17 +299,7 @@ export function FinancePage() {
   }
 
   if (!fulfillmentNavReady) {
-    return (
-      <div className="space-y-6">
-        <Card className="rounded-lg border-0 bg-card shadow-sm ring-1 ring-black/[0.04] dark:ring-white/10">
-          <CardContent className="px-6 py-10">
-            <div className="mx-auto flex max-w-2xl items-center justify-center py-6">
-              <Loader2 className="size-7 animate-spin text-[#1F2937] dark:text-primary" aria-hidden />
-            </div>
-          </CardContent>
-        </Card>
-      </div>
-    )
+    return <ErpPageLoadingCard />
   }
 
   if (!hasConnectedStore) {

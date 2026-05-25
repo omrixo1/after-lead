@@ -3,6 +3,7 @@ import { Loader2 } from 'lucide-react'
 import { useMemo, useState } from 'react'
 
 import { useAuth } from '@/auth/auth-context'
+import { AfterLeadLoadingMark } from '@/components/shared/after-lead-loading'
 import { Button } from '@/components/ui/button'
 import {
   Table,
@@ -123,7 +124,7 @@ export function PayrollLedgerPanel({ tenantId, period }: PayrollLedgerPanelProps
           </p>
         ) : ledgerQ.isPending ? (
           <div className="flex justify-center py-10">
-            <Loader2 className="size-7 animate-spin text-muted-foreground" aria-hidden />
+            <AfterLeadLoadingMark />
           </div>
         ) : (
           <>

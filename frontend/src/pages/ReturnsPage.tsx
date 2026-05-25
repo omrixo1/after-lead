@@ -26,7 +26,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { Input } from '@/components/ui/input'
-import { SkeletonText } from '@/components/ui/Skeleton'
+import { ErpPageLoadingCard, PageLogoLoader } from '@/components/shared/after-lead-loading'
 import { StoreConnectionCallout } from '@/components/ui/store-connection-callout'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { useFulfillmentNavigation } from '@/context/fulfillment-navigation-context'
@@ -634,17 +634,11 @@ export function ReturnsPage() {
   }
 
   if (!fulfillmentNavReady) {
-    return (
-      <div className="space-y-6">
-        <Card className="rounded-lg border-0 bg-card shadow-sm ring-1 ring-black/[0.04] dark:ring-white/10">
-          <CardContent className="px-6 py-10">
-            <div className="mx-auto flex max-w-2xl items-center justify-center py-6">
-              <Loader2 className="size-7 animate-spin text-[#1F2937] dark:text-primary" aria-hidden />
-            </div>
-          </CardContent>
-        </Card>
-      </div>
-    )
+    return <ErpPageLoadingCard />
+  }
+
+  if (loadingStores) {
+    return <ErpPageLoadingCard />
   }
 
   if (!showDeliveryPage) {
@@ -886,9 +880,7 @@ export function ReturnsPage() {
             </CardHeader>
             <CardContent className="px-3 py-4 sm:px-4">
               {showInitialSkeleton ? (
-                <div className="rounded-xl border border-[#E5E7EB] p-4 dark:border-border">
-                  <SkeletonText lines={5} />
-                </div>
+                <PageLogoLoader variant="inline" />
               ) : items.length === 0 ? (
                 <div className="rounded-xl border border-dashed border-[#E5E7EB] bg-[#FAFAFA]/80 px-4 py-10 text-center dark:border-border dark:bg-muted/20">
                   <PackageCheck className="mx-auto mb-3 size-8 text-muted-foreground" aria-hidden />

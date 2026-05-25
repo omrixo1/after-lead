@@ -1,5 +1,4 @@
 import { useQuery } from '@tanstack/react-query'
-import { Loader2 } from 'lucide-react'
 import { lazy, Suspense, useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { useSearchParams } from 'react-router-dom'
 
@@ -25,6 +24,7 @@ const AnalyticsMetaPanel = lazy(() => import('@/components/analytics/analytics-m
 import { useAuth } from '@/auth/auth-context'
 import { useFulfillmentNavigation } from '@/context/fulfillment-navigation-context'
 import { Button } from '@/components/ui/button'
+import { ErpPageLoadingCard } from '@/components/shared/after-lead-loading'
 import { StoreConnectionCallout } from '@/components/ui/store-connection-callout'
 import { ApiError, parseApiRetryAfter } from '@/lib/api'
 import { getAnalyticsSummary, getAnalyticsProducts, type AnalyticsAppliedFilters, type AnalyticsSummaryMetrics, FULFILLMENT_TYPE_FILTER_LABELS, type AnalyticsFulfillmentBreakdownRow } from '@/lib/analytics-api'
@@ -576,11 +576,7 @@ export function AnalyticsDashboard() {
   }, [donutData, fxRate])
 
   if (!fulfillmentNavReady) {
-    return (
-      <div className="flex min-h-[40vh] items-center justify-center">
-        <Loader2 className="size-8 animate-spin text-[#059669]" aria-hidden />
-      </div>
-    )
+    return <ErpPageLoadingCard />
   }
 
   if (!hasConnectedStore) {

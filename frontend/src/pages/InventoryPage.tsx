@@ -23,6 +23,7 @@ import { useVirtualizer } from '@tanstack/react-virtual'
 import { useAuth } from '@/auth/auth-context'
 import { useFulfillmentNavigation } from '@/context/fulfillment-navigation-context'
 import { Button } from '@/components/ui/button'
+import { ErpPageLoadingCard, PageLogoLoader } from '@/components/shared/after-lead-loading'
 import { StoreConnectionCallout } from '@/components/ui/store-connection-callout'
 import {
   DropdownMenu,
@@ -35,7 +36,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { Input } from '@/components/ui/input'
-import { SkeletonTable, SkeletonText } from '@/components/ui/Skeleton'
+import { SkeletonText } from '@/components/ui/Skeleton'
 import {
   Table,
   TableBody,
@@ -670,22 +671,7 @@ export function InventoryPage() {
   const modalOpen = modalKind !== 'closed'
 
   if (!fulfillmentNavReady) {
-    return (
-      <div className="space-y-6">
-        <article className={cn(academyCard, 'px-6 py-12')}>
-          <div
-            className="flex justify-center py-10"
-            aria-busy="true"
-            aria-live="polite"
-          >
-            <Loader2
-              className="size-8 animate-spin text-[#1F2937] dark:text-primary"
-              aria-hidden
-            />
-          </div>
-        </article>
-      </div>
-    )
+    return <ErpPageLoadingCard />
   }
 
   if (!inventoryEnabled) {
@@ -1216,14 +1202,7 @@ export function InventoryPage() {
             </p>
           ) : null}
           {loading && levels.length === 0 ? (
-            <div className="py-2">
-              <SkeletonTable
-                rows={6}
-                columns={6}
-                columnWidths={['1fr', '2fr', '100px', '100px', '140px', '56px']}
-                cellKinds={['short', 'long', 'short', 'short', 'date', 'icon']}
-              />
-            </div>
+            <PageLogoLoader variant="inline" />
           ) : levels.length === 0 ? (
             <div className="rounded-lg border border-dashed border-[#E5E7EB] px-6 py-12 text-center dark:border-border">
               <Package className="mx-auto size-10 text-[#9CA3AF]" aria-hidden />

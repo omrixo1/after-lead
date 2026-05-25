@@ -56,6 +56,7 @@ import { Badge } from '@/components/ui/badge'
 import { CodPeriodRangePicker } from '@/components/cod-period-range-picker'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader } from '@/components/ui/card'
+import { ErpPageLoadingCard } from '@/components/shared/after-lead-loading'
 import { StoreConnectionCallout } from '@/components/ui/store-connection-callout'
 import { Input } from '@/components/ui/input'
 import {
@@ -2958,17 +2959,11 @@ export function CodConfirmationsPage() {
   ])
 
   if (!fulfillmentNavReady || fulfillmentSettingsLoading) {
-    return (
-      <div className="space-y-6">
-        <Card className="rounded-lg border-0 bg-card shadow-sm ring-1 ring-black/[0.04] dark:ring-white/10">
-          <CardContent className="px-6 py-10">
-            <div className="mx-auto flex max-w-2xl items-center justify-center py-6">
-              <Loader2 className="size-7 animate-spin text-[#1F2937] dark:text-primary" aria-hidden />
-            </div>
-          </CardContent>
-        </Card>
-      </div>
-    )
+    return <ErpPageLoadingCard />
+  }
+
+  if (loadingStores) {
+    return <ErpPageLoadingCard />
   }
 
   if (!showConfirmationPage) {
@@ -3035,12 +3030,7 @@ export function CodConfirmationsPage() {
       <div className="space-y-6">
         <Card className="rounded-lg border-0 bg-card shadow-sm ring-1 ring-black/[0.04] dark:ring-white/10">
         <CardHeader className="space-y-2 border-b border-slate-100 pb-2 dark:border-border/80">
-          {loadingStores ? (
-            <div className="space-y-2">
-              <SkeletonText lines={1} className="max-w-sm" />
-              <Skeleton className="h-9 w-72" />
-            </div>
-          ) : stores.length === 0 ? (
+          {stores.length === 0 ? (
             <StoreConnectionCallout className="mx-0" />
           ) : (
             <div

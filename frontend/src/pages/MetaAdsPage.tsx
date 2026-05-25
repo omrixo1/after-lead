@@ -5,7 +5,7 @@ import { Link } from 'react-router-dom'
 import { useAuth } from '@/auth/auth-context'
 import { MetaBrandBadge } from '@/components/icons/MetaLogo'
 import { Button } from '@/components/ui/button'
-import { SkeletonCard, SkeletonTable } from '@/components/ui/Skeleton'
+import { ErpPageLoadingCard } from '@/components/shared/after-lead-loading'
 import { AppToastBanner, useAppToast } from '@/hooks/use-app-toast'
 import {
   getMetaMetricsCampaigns,
@@ -180,17 +180,7 @@ export function MetaAdsPage() {
   const accountCurrency = status?.adAccountCurrency ?? summary?.accountCurrency ?? 'USD'
 
   if (loading) {
-    return (
-      <div className="mx-auto w-full max-w-6xl space-y-6">
-        <SkeletonCard />
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          {Array.from({ length: 4 }).map((_, i) => (
-            <SkeletonCard key={i} />
-          ))}
-        </div>
-        <SkeletonTable rows={6} columns={8} minWidth={880} />
-      </div>
-    )
+    return <ErpPageLoadingCard />
   }
 
   if (!connected) {
