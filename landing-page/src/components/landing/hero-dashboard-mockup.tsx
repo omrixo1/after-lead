@@ -62,12 +62,12 @@ const pageTitles: Record<MockPage, string> = {
 }
 
 const kpis = [
-  { title: 'Total leads', subtitle: 'Leads Shopify sur la période', value: '12 438', nav: 'commandes' as MockPage },
-  { title: 'ROAS', subtitle: 'Revenu livré / dépenses pub', value: '×3,42' },
-  { title: 'Taux confirmation', subtitle: 'Leads confirmés / leads COD', value: '68,2 %', nav: 'confirmations' as MockPage },
-  { title: 'Taux livraison', subtitle: 'Livrées / expédiées', value: '91,4 %', nav: 'livraison' as MockPage },
-  { title: 'Revenu livré', subtitle: 'CA des commandes livrées', value: '48 200 TND' },
-  { title: 'Coût / lead', subtitle: 'Pub / total leads', value: '1,24 TND' },
+  { label: 'Leads', title: 'Total leads', subtitle: 'Leads Shopify sur la période', value: '12 438', nav: 'commandes' as MockPage },
+  { label: 'ROAS', title: 'ROAS', subtitle: 'Revenu livré / dépenses pub', value: '×3,42' },
+  { label: 'Confirmation', title: 'Taux confirmation', subtitle: 'Leads confirmés / leads COD', value: '68,2 %', nav: 'confirmations' as MockPage },
+  { label: 'Livraison', title: 'Taux livraison', subtitle: 'Livrées / expédiées', value: '91,4 %', nav: 'livraison' as MockPage },
+  { label: 'Revenu', title: 'Revenu livré', subtitle: 'CA des commandes livrées', value: '48,2K' },
+  { label: 'CPL', title: 'Coût / lead', subtitle: 'Pub / total leads', value: '1,24 TND' },
 ]
 
 const orders = [
@@ -211,11 +211,13 @@ function SidebarNavButton({
 }
 
 function KpiCard({
+  label,
   title,
   subtitle,
   value,
   onClick,
 }: {
+  label: string
   title: string
   subtitle: string
   value: string
@@ -227,18 +229,19 @@ function KpiCard({
     <Tag
       type={onClick ? 'button' : undefined}
       onClick={onClick}
-      className={`rounded-lg border border-[var(--mock-border)] bg-[var(--mock-card)] p-2 text-left sm:p-2.5 ${
-        onClick ? 'cursor-pointer transition-colors hover:border-[var(--mock-border-strong)] hover:bg-[var(--mock-surface-hover)]' : ''
+      title={`${title} — ${subtitle}`}
+      aria-label={`${title} — ${subtitle}`}
+      className={`flex h-[52px] min-w-0 flex-col justify-between rounded-xl border border-[var(--mock-border)] bg-[var(--mock-card)] px-2 py-1.5 text-left shadow-[0_1px_2px_rgba(15,23,42,0.04),inset_0_1px_0_rgba(255,255,255,0.6)] sm:h-[56px] sm:px-2.5 sm:py-2 dark:shadow-[0_1px_2px_rgba(0,0,0,0.2),inset_0_1px_0_rgba(255,255,255,0.04)] ${
+        onClick
+          ? 'cursor-pointer transition-[border-color,box-shadow,transform] duration-200 hover:-translate-y-px hover:border-[color-mix(in_srgb,var(--brand)_28%,var(--mock-border))] hover:shadow-[0_4px_14px_rgba(252,90,49,0.08)]'
+          : ''
       }`}
     >
-      <p className="truncate text-[8px] font-medium uppercase tracking-[0.08em] text-[var(--mock-t-muted)] sm:text-[9px]">
-        {title}
+      <p className="truncate text-[7px] font-semibold uppercase tracking-[0.14em] text-[var(--mock-t-muted)] sm:text-[8px]">
+        {label}
       </p>
-      <p className="mt-1 text-sm font-semibold tabular-nums tracking-tight text-[var(--mock-t-strong)] sm:mt-1.5 sm:text-base">
+      <p className="truncate text-[13px] font-bold leading-none tabular-nums tracking-tight text-[var(--mock-t-strong)] sm:text-[15px]">
         {value}
-      </p>
-      <p className="mt-0.5 truncate text-[8px] leading-snug text-[var(--mock-t-faint)] sm:text-[9px]">
-        {subtitle}
       </p>
     </Tag>
   )
@@ -323,11 +326,12 @@ function RevenueChartMock() {
 
 function DashboardPanel({ onNavigate }: { onNavigate: (page: MockPage) => void }) {
   return (
-    <div className="flex h-full min-h-0 flex-col gap-2 overflow-hidden">
-      <div className="grid shrink-0 grid-cols-2 gap-1.5 sm:grid-cols-3 sm:gap-2">
+    <div className="flex h-full min-h-0 flex-col gap-1.5 overflow-hidden sm:gap-2">
+      <div className="grid shrink-0 grid-cols-2 gap-1 sm:grid-cols-3 sm:gap-1.5 md:grid-cols-6 md:gap-1.5">
         {kpis.map((kpi, index) => (
-          <div key={kpi.title} className={index >= 4 ? 'hidden sm:block' : undefined}>
+          <div key={kpi.title} className={`min-w-0 ${index >= 4 ? 'hidden sm:block' : ''}`}>
             <KpiCard
+              label={kpi.label}
               title={kpi.title}
               subtitle={kpi.subtitle}
               value={kpi.value}
@@ -336,7 +340,7 @@ function DashboardPanel({ onNavigate }: { onNavigate: (page: MockPage) => void }
           </div>
         ))}
       </div>
-      <div className="hidden min-h-0 flex-1 grid-cols-[1.35fr_1fr] gap-2 sm:grid">
+      <div className="hidden min-h-0 flex-1 grid-cols-[1.35fr_1fr] gap-1.5 sm:grid sm:gap-2">
         <RevenueChartMock />
         <button
           type="button"
