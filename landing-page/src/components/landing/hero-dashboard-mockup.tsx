@@ -2,51 +2,6 @@
 
 import { AfterLeadLogo } from '@/components/landing/after-lead-logo'
 
-type KpiTheme = {
-  card: string
-  label: string
-  iconWrap: string
-  iconColor: string
-  chartStroke: string
-  insight: string
-}
-
-/** Aligné sur frontend/src/components/analytics/analytics-dashboard-shared.ts */
-const KPI_THEMES: KpiTheme[] = [
-  {
-    card: 'border-[#DDD6FE] bg-[#F5F3FF] ring-1 ring-violet-100/80 shadow-[0_1px_2px_rgba(99,102,241,0.08),0_8px_22px_rgba(99,102,241,0.12),inset_0_1px_0_rgba(255,255,255,0.85)] dark:border-indigo-900/45 dark:bg-indigo-950/30 dark:ring-indigo-400/12',
-    label: 'text-[#6D5BD0] dark:text-indigo-300',
-    iconWrap: 'bg-[#EDE9FE] ring-1 ring-violet-200/70 dark:bg-indigo-900/55 dark:ring-indigo-400/20',
-    iconColor: 'text-[#6366F1] dark:text-indigo-400',
-    chartStroke: '#6366F1',
-    insight: 'text-[#5B51C8] dark:text-indigo-300',
-  },
-  {
-    card: 'border-[#A7F3D0] bg-[#ECFDF5] ring-1 ring-emerald-100/80 shadow-[0_1px_2px_rgba(16,185,129,0.08),0_8px_22px_rgba(16,185,129,0.12),inset_0_1px_0_rgba(255,255,255,0.85)] dark:border-emerald-900/45 dark:bg-emerald-950/30 dark:ring-emerald-400/12',
-    label: 'text-[#059669] dark:text-emerald-300',
-    iconWrap: 'bg-[#D1FAE5] ring-1 ring-emerald-200/70 dark:bg-emerald-900/55 dark:ring-emerald-400/20',
-    iconColor: 'text-emerald-600 dark:text-emerald-400',
-    chartStroke: '#059669',
-    insight: 'text-[#047857] dark:text-emerald-300',
-  },
-  {
-    card: 'border-[#BFDBFE] bg-[#EFF6FF] ring-1 ring-sky-100/80 shadow-[0_1px_2px_rgba(59,130,246,0.08),0_8px_22px_rgba(59,130,246,0.12),inset_0_1px_0_rgba(255,255,255,0.85)] dark:border-sky-900/45 dark:bg-sky-950/30 dark:ring-sky-400/12',
-    label: 'text-[#2563EB] dark:text-sky-300',
-    iconWrap: 'bg-[#DBEAFE] ring-1 ring-sky-200/70 dark:bg-sky-900/55 dark:ring-sky-400/20',
-    iconColor: 'text-sky-600 dark:text-sky-400',
-    chartStroke: '#2563EB',
-    insight: 'text-[#1D4ED8] dark:text-sky-300',
-  },
-  {
-    card: 'border-[#A5F3FC] bg-[#ECFEFF] ring-1 ring-cyan-100/80 shadow-[0_1px_2px_rgba(6,182,212,0.08),0_8px_22px_rgba(6,182,212,0.12),inset_0_1px_0_rgba(255,255,255,0.85)] dark:border-cyan-900/45 dark:bg-cyan-950/30 dark:ring-cyan-400/12',
-    label: 'text-[#0891B2] dark:text-cyan-300',
-    iconWrap: 'bg-[#CFFAFE] ring-1 ring-cyan-200/70 dark:bg-cyan-900/55 dark:ring-cyan-400/20',
-    iconColor: 'text-cyan-600 dark:text-cyan-400',
-    chartStroke: '#0891B2',
-    insight: 'text-[#0E7490] dark:text-cyan-300',
-  },
-]
-
 type NavItem = {
   label: string
   active?: boolean
@@ -85,49 +40,31 @@ const kpis = [
     title: 'Total leads',
     subtitle: 'Leads Shopify sur la période',
     value: '12 438',
-    insight: 'En hausse',
-    sparkline: 'M0,28 L24,24 L48,26 L72,18 L96,20 L120,12 L144,14',
-    icon: <IconUsers />,
   },
   {
     title: 'ROAS',
     subtitle: 'Revenu livré / dépenses pub',
     value: '×3,42',
-    insight: 'ROAS élevé',
-    sparkline: 'M0,30 L24,26 L48,22 L72,18 L96,14 L120,10 L144,6',
-    icon: <IconTarget />,
   },
   {
     title: 'Taux confirmation',
     subtitle: 'Leads confirmés / leads COD',
     value: '68,2 %',
-    insight: 'Bon',
-    sparkline: 'M0,22 L24,20 L48,24 L72,16 L96,18 L120,14 L144,12',
-    icon: <IconCheckCircle />,
   },
   {
     title: 'Taux livraison',
     subtitle: 'Livrées / expédiées',
     value: '91,4 %',
-    insight: 'Excellent',
-    sparkline: 'M0,26 L24,22 L48,20 L72,16 L96,12 L120,10 L144,8',
-    icon: <IconTruck />,
   },
   {
     title: 'Revenu livré',
     subtitle: 'CA des commandes livrées',
     value: '48 200 TND',
-    insight: 'Stable +',
-    sparkline: 'M0,32 L24,28 L48,26 L72,20 L96,22 L120,16 L144,12',
-    icon: <IconBanknote />,
   },
   {
     title: 'Coût / lead',
     subtitle: 'Pub / total leads',
     value: '1,24 TND',
-    insight: 'Moyen',
-    sparkline: 'M0,8 L24,12 L48,10 L72,16 L96,14 L120,18 L144,22',
-    icon: <IconCoins />,
   },
 ]
 
@@ -197,55 +134,6 @@ function IconTruck() {
   )
 }
 
-function IconUsers() {
-  return (
-    <svg viewBox="0 0 24 24" className="size-3.5" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden>
-      <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
-      <circle cx="9" cy="7" r="4" />
-      <path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75" />
-    </svg>
-  )
-}
-
-function IconTarget() {
-  return (
-    <svg viewBox="0 0 24 24" className="size-3.5" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden>
-      <circle cx="12" cy="12" r="10" />
-      <circle cx="12" cy="12" r="6" />
-      <circle cx="12" cy="12" r="2" />
-    </svg>
-  )
-}
-
-function IconCheckCircle() {
-  return (
-    <svg viewBox="0 0 24 24" className="size-3.5" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden>
-      <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14" />
-      <path d="m9 11 3 3L22 4" />
-    </svg>
-  )
-}
-
-function IconBanknote() {
-  return (
-    <svg viewBox="0 0 24 24" className="size-3.5" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden>
-      <rect width="20" height="12" x="2" y="6" rx="2" />
-      <circle cx="12" cy="12" r="2" />
-      <path d="M6 12h.01M18 12h.01" />
-    </svg>
-  )
-}
-
-function IconCoins() {
-  return (
-    <svg viewBox="0 0 24 24" className="size-3.5" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden>
-      <circle cx="8" cy="8" r="6" />
-      <path d="M18.09 10.37A6 6 0 1 1 6.34 18.34" />
-      <path d="M7 6h1v4M9.5 8H6.5" />
-    </svg>
-  )
-}
-
 function IconSearch() {
   return (
     <svg viewBox="0 0 24 24" className="size-3 shrink-0 opacity-40" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden>
@@ -259,56 +147,22 @@ function KpiCard({
   title,
   subtitle,
   value,
-  insight,
-  sparkline,
-  icon,
-  theme,
 }: {
   title: string
   subtitle: string
   value: string
-  insight: string
-  sparkline: string
-  icon: React.ReactNode
-  theme: KpiTheme
 }) {
   return (
-    <article
-      className={`relative overflow-hidden rounded-xl border p-2 sm:rounded-2xl sm:p-2.5 ${theme.card}`}
-    >
-      <div className="pointer-events-none absolute inset-0 rounded-[inherit] bg-gradient-to-br from-white/35 via-white/5 to-transparent opacity-70 dark:from-white/[0.07] dark:via-transparent dark:opacity-100" />
-      <div className="relative flex items-start justify-between gap-1">
-        <div className="min-w-0 flex-1">
-          <p className={`truncate text-[9px] font-medium sm:text-[10px] ${theme.label}`}>{title}</p>
-          <p className="mt-0.5 truncate text-[8px] text-[var(--mock-t-muted)] sm:text-[9px]">{subtitle}</p>
-        </div>
-        <div className={`flex size-6 shrink-0 items-center justify-center rounded-md sm:size-7 sm:rounded-lg ${theme.iconWrap} ${theme.iconColor}`}>
-          {icon}
-        </div>
-      </div>
-      <p className="relative mt-1.5 text-sm font-semibold tabular-nums tracking-tight text-[var(--mock-t-strong)] sm:mt-2 sm:text-base">
+    <article className="rounded-lg border border-[var(--mock-border)] bg-white p-2 dark:bg-[var(--mock-sidebar)] sm:p-2.5">
+      <p className="truncate text-[8px] font-medium uppercase tracking-[0.08em] text-[var(--mock-t-muted)] sm:text-[9px]">
+        {title}
+      </p>
+      <p className="mt-1 text-sm font-semibold tabular-nums tracking-tight text-[var(--mock-t-strong)] sm:mt-1.5 sm:text-base">
         {value}
       </p>
-      <div className="relative mt-1 flex items-end justify-between gap-1">
-        <span className={`text-[8px] font-medium sm:text-[9px] ${theme.insight}`}>{insight}</span>
-        <svg viewBox="0 0 144 32" className="h-5 w-[52%] shrink-0 sm:h-6" preserveAspectRatio="none" aria-hidden>
-          <defs>
-            <linearGradient id={`spark-${title}`} x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor={theme.chartStroke} stopOpacity="0.22" />
-              <stop offset="100%" stopColor={theme.chartStroke} stopOpacity="0" />
-            </linearGradient>
-          </defs>
-          <path d={`${sparkline} L144,32 L0,32 Z`} fill={`url(#spark-${title})`} />
-          <path
-            d={sparkline}
-            fill="none"
-            stroke={theme.chartStroke}
-            strokeWidth="1.5"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          />
-        </svg>
-      </div>
+      <p className="mt-0.5 truncate text-[8px] leading-snug text-[var(--mock-t-faint)] sm:text-[9px]">
+        {subtitle}
+      </p>
     </article>
   )
 }
@@ -484,8 +338,8 @@ export function DashboardMockup() {
         <div className="min-h-0 flex-1 overflow-hidden p-2 sm:p-3">
           <div className="grid h-full grid-rows-[auto_1fr] gap-2">
             <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-3 sm:gap-2">
-              {kpis.map((kpi, index) => (
-                <KpiCard key={kpi.title} {...kpi} theme={KPI_THEMES[index % KPI_THEMES.length]!} />
+              {kpis.map((kpi) => (
+                <KpiCard key={kpi.title} {...kpi} />
               ))}
             </div>
 
