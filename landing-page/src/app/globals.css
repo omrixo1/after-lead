@@ -17,6 +17,8 @@
   --card-hover: rgba(255, 255, 255, 0.025);
   --marquee-fade: #050505;
   --mock-bg: #080808;
+  --mock-sidebar: #0c0c0c;
+  --mock-canvas: #050505;
   --mock-border: rgba(255, 255, 255, 0.08);
   --mock-border-strong: rgba(255, 255, 255, 0.12);
   --mock-surface: rgba(255, 255, 255, 0.03);
@@ -89,6 +91,8 @@ html.light {
   --card-hover: rgba(0, 0, 0, 0.03);
   --marquee-fade: #fafafa;
   --mock-bg: #ffffff;
+  --mock-sidebar: #ffffff;
+  --mock-canvas: #f5f6f8;
   --mock-border: rgba(0, 0, 0, 0.08);
   --mock-border-strong: rgba(0, 0, 0, 0.14);
   --mock-surface: rgba(0, 0, 0, 0.02);
