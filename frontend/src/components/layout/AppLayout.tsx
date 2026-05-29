@@ -1,3 +1,4 @@
+import { useQuery } from '@tanstack/react-query'
 import { Plus } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { createElement, lazy, Suspense, useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react'
@@ -51,8 +52,7 @@ import {
   resolveLayoutTabHref,
   WORKSPACE_HUB_NAV_HREF,
 } from '@/lib/workspace-hub-tabs'
-import { getPreferences, type UserPreferences } from '@/lib/me-api'
-import { sessionCacheGet, sessionCacheSet } from '@/lib/session-data-cache'
+import { getPreferences, USER_PREFERENCES_STALE_MS, userPreferencesQueryKey } from '@/lib/me-api'
 import { applyLocaleAndTimezoneFromPrefs } from '@/lib/user-reading-preferences'
 import { applyUiPreferences, persistUiPreferences } from '@/lib/ui-preferences'
 import { cn } from '@/lib/utils'
@@ -229,42 +229,31 @@ export function AppLayout() {
     })
   }
 
+  const prefsQ = useQuery({
+    queryKey: userPreferencesQueryKey,
+    queryFn: () => getPreferences(token!),
+    enabled: Boolean(token),
+    staleTime: USER_PREFERENCES_STALE_MS,
+    refetchOnWindowFocus: false,
+  })
+
   useEffect(() => {
-    let cancelled = false
-    async function syncPrefs() {
-      if (!token) return
-      try {
-        const cached = sessionCacheGet<UserPreferences>('settings-prefs', 'me')
-        if (cached && !cancelled) {
-          persistUiPreferences({
-            fontScale: cached.fontScale,
-            cardDensity: cached.cardDensity,
-            sidebarSize: cached.sidebarSize,
-            contentWidth: cached.contentWidth,
-          })
-          applyLocaleAndTimezoneFromPrefs(cached)
-          return
-        }
-        const prefs = await getPreferences(token)
-        if (cancelled) return
-        sessionCacheSet('settings-prefs', 'me', prefs)
-        persistUiPreferences({
-          fontScale: prefs.fontScale,
-          cardDensity: prefs.cardDensity,
-          sidebarSize: prefs.sidebarSize,
-          contentWidth: prefs.contentWidth,
-        })
-        applyLocaleAndTimezoneFromPrefs(prefs)
-      } catch {
-        // Keep last local prefs if API is unavailable.
-        applyUiPreferences(null)
-      }
+    if (!prefsQ.data) return
+    persistUiPreferences({
+      fontScale: prefsQ.data.fontScale,
+      cardDensity: prefsQ.data.cardDensity,
+      sidebarSize: prefsQ.data.sidebarSize,
+      contentWidth: prefsQ.data.contentWidth,
+    })
+    applyLocaleAndTimezoneFromPrefs(prefsQ.data)
+  }, [prefsQ.data])
+
+  useEffect(() => {
+    if (!token) return
+    if (prefsQ.isError) {
+      applyUiPreferences(null)
     }
-    void syncPrefs()
-    return () => {
-      cancelled = true
-    }
-  }, [token])
+  }, [token, prefsQ.isError])
 
   const shellStyle = useMemo(
     () =>

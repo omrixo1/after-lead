@@ -46,6 +46,7 @@ import { deliveryCompanyDisplayName, deliveryCompanyOptions } from '@/lib/fulfil
 import { emitFulfillmentChanged } from '@/lib/fulfillment-events'
 import { INTEGRATIONS_SHOPIFY_PATH } from '@/lib/integrations-platforms'
 import {
+  CHANNEL_INTEGRATIONS_STALE_MS,
   channelIntegrationsQueryKey,
   listInventoryChannelIntegrations,
 } from '@/lib/inventory-api'
@@ -122,7 +123,8 @@ export function SettingsFulfillmentTab({
     queryKey: channelIntegrationsQueryKey(tenantId),
     queryFn: () => listInventoryChannelIntegrations(token!, tenantId),
     enabled: Boolean(token),
-    staleTime: 60_000,
+    staleTime: CHANNEL_INTEGRATIONS_STALE_MS,
+    refetchOnWindowFocus: false,
   })
   const channelIntegrations = integrationsQ.data ?? []
 

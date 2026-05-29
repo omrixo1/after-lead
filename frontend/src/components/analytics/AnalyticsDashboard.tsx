@@ -29,7 +29,7 @@ import { StoreConnectionCallout } from '@/components/ui/store-connection-callout
 import { ApiError, parseApiRetryAfter } from '@/lib/api'
 import { getAnalyticsSummary, getAnalyticsProducts, type AnalyticsAppliedFilters, type AnalyticsSummaryMetrics, FULFILLMENT_TYPE_FILTER_LABELS, type AnalyticsFulfillmentBreakdownRow } from '@/lib/analytics-api'
 import { useDebounce } from '@/hooks/use-debounce'
-import { listInventoryChannelIntegrations, channelIntegrationsQueryKey } from '@/lib/inventory-api'
+import { listInventoryChannelIntegrations, channelIntegrationsQueryKey, CHANNEL_INTEGRATIONS_STALE_MS } from '@/lib/inventory-api'
 import {
   getMetaMetricsSummary,
   getMetaStatus,
@@ -41,6 +41,9 @@ import {
   academyTrendDown,
 } from '@/lib/academy-ui'
 import { cn } from '@/lib/utils'
+
+const META_STATUS_STALE_MS = 10 * 60 * 1000
+const ANALYTICS_REFETCH_OPTS = { refetchOnWindowFocus: false as const }
 
 function ymdDaysAgo(days: number): string {
   const d = new Date()
@@ -357,12 +360,16 @@ export function AnalyticsDashboard() {
     queryKey: channelIntegrationsQueryKey(tenantId),
     queryFn: () => listInventoryChannelIntegrations(token!, tenantId),
     enabled: queriesEnabled,
+    staleTime: CHANNEL_INTEGRATIONS_STALE_MS,
+    ...ANALYTICS_REFETCH_OPTS,
   })
 
   const metaStatusQ = useQuery({
     queryKey: ['meta', 'status', tenantId],
     queryFn: () => getMetaStatus(token!, tenantId),
     enabled: Boolean(token),
+    staleTime: META_STATUS_STALE_MS,
+    ...ANALYTICS_REFETCH_OPTS,
   })
 
   const metaLiveConnected = isMetaFullyConnected(metaStatusQ.data)
@@ -372,6 +379,7 @@ export function AnalyticsDashboard() {
     queryFn: () =>
       getMetaCampaignsForFilter(token!, periodFrom, periodTo, tenantId, 'USD'),
     enabled: Boolean(token && metaLiveConnected && fromIso && toIso),
+    ...ANALYTICS_REFETCH_OPTS,
   })
 
   const productsQ = useQuery({
@@ -383,6 +391,7 @@ export function AnalyticsDashboard() {
         channelIntegrationId: channelIntegrationId || undefined,
       }),
     enabled: queriesEnabled,
+    ...ANALYTICS_REFETCH_OPTS,
   })
 
   const metaMetricsQ = useQuery({
@@ -390,6 +399,7 @@ export function AnalyticsDashboard() {
     queryFn: () =>
       getMetaMetricsSummary(token!, periodFrom, periodTo, tenantId, 'USD'),
     enabled: queriesEnabled && metaLiveConnected,
+    ...ANALYTICS_REFETCH_OPTS,
   })
 
   const effectiveAdSpend = metaLiveConnected ? (metaMetricsQ.data?.totalSpend ?? 0) : adSpend

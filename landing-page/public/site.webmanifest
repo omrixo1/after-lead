@@ -1,0 +1,18 @@
+{
+  "name": "AfterLead — ERP e-commerce COD",
+  "short_name": "AfterLead",
+  "description": "ERP e-commerce pour confirmations COD, livraisons et analytics — MENA.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#050505",
+  "theme_color": "#fc5a31",
+  "lang": "fr",
+  "icons": [
+    {
+      "src": "/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}

@@ -300,6 +300,20 @@ export function shouldDeferExecutionFulfillmentUntilPackPick(
   return normalized.length > 1
 }
 
+/** Interne + externe sans FC : le choix interne/externe se fait dans Pack & Pick. */
+export function shouldDeferInterneExterneExecutionToPackPick(
+  modes: FulfillmentType[] | string[] | null | undefined,
+): boolean {
+  const normalized = normalizeFulfillmentModesFromConfig({
+    fulfillmentActiveModes: modes ?? [],
+    configType: null,
+  })
+  const hasInt = normalized.includes('LIVRAISON_INTERNE')
+  const hasExt = normalized.includes('LIVRAISON_EXTERNE')
+  const hasFc = normalized.includes('FULFILLMENT_CENTER')
+  return hasInt && hasExt && !hasFc
+}
+
 /** Type d’exécution à persister sur `UniversalOrder` au moment de la confirmation COD. */
 export function executionFulfillmentTypeAtCodConfirm(args: {
   activeModes: FulfillmentType[] | string[]
@@ -309,9 +323,42 @@ export function executionFulfillmentTypeAtCodConfirm(args: {
     fulfillmentActiveModes: args.activeModes,
     configType: null,
   })
-  if (shouldDeferExecutionFulfillmentUntilPackPick(normalized)) {
+  const resolved = args.resolvedFromDelivery
+
+  if (shouldDeferInterneExterneExecutionToPackPick(normalized)) {
     return null
   }
+
+  if (resolved === 'LIVRAISON_INTERNE' || resolved === 'LIVRAISON_EXTERNE') {
+    return resolved
+  }
+  if (resolved === 'FULFILLMENT_CENTER') return resolved
   if (normalized.length === 1) return normalized[0]!
-  return args.resolvedFromDelivery
+  return resolved
+}
+
+/** Type logistique Pack & Pick pour une commande confirmée (non FC). */
+export function resolvePackPickFulfillmentTypeForOrder(row: {
+  executionFulfillmentType?: FulfillmentType | null
+  fulfillmentActiveModesSnapshot?: string[] | null
+  fulfillmentConfig?: { type: FulfillmentType | string | null } | null
+}): FulfillmentType | null {
+  const execution = row.executionFulfillmentType
+  if (execution === 'LIVRAISON_INTERNE' || execution === 'LIVRAISON_EXTERNE') {
+    return execution
+  }
+  if (execution === 'FULFILLMENT_CENTER') return null
+
+  const fromOrder = effectiveFulfillmentTypeFromOrder(row)
+  if (fromOrder === 'LIVRAISON_INTERNE' || fromOrder === 'LIVRAISON_EXTERNE') {
+    return fromOrder
+  }
+
+  const modes = normalizeFulfillmentModesFromConfig({
+    fulfillmentActiveModes: row.fulfillmentActiveModesSnapshot,
+    configType: (row.fulfillmentConfig?.type ?? null) as FulfillmentType | null,
+  })
+  const deliveryModes = modes.filter((m) => m !== 'FULFILLMENT_CENTER')
+  if (deliveryModes.length === 0) return null
+  return defaultPackPickExecutionWhenDeferred(deliveryModes)
 }

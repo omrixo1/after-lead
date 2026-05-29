@@ -34,7 +34,11 @@ import {
   getChannelIntegrationsSessionCache,
   setChannelIntegrationsSessionCache,
 } from '@/lib/inventory-session-cache'
-import { listInventoryChannelIntegrations } from '@/lib/inventory-api'
+import {
+  CHANNEL_INTEGRATIONS_STALE_MS,
+  channelIntegrationsQueryKey,
+  listInventoryChannelIntegrations,
+} from '@/lib/inventory-api'
 import { onFulfillmentChanged } from '@/lib/fulfillment-events'
 import { tenantDefersInterneExterneChoiceToPackPick } from '@/lib/order-fulfillment-delivery-options'
 import { Button } from '@/components/ui/button'
@@ -171,7 +175,7 @@ function packPickToolbarFilterPillClass(active: boolean): string {
 }
 
 export function PackPickPage() {
-  const { token } = useAuth()
+  const { token, user } = useAuth()
   const { setPageHeaderEnd } = useOutletContext<AppLayoutOutletContext>()
   const queryClient = useQueryClient()
   const {
@@ -294,16 +298,19 @@ export function PackPickPage() {
     token,
     packPickEnabled && (view === 'ready' || view === 'in-progress') && !!shopDomain,
   )
+  const tenantId = user?.tenantId?.trim() || undefined
+
   const channelIntegrationsQuery = useQuery({
-    queryKey: ['pack-pick', 'channel-integrations', token],
+    queryKey: channelIntegrationsQueryKey(tenantId),
     queryFn: async () => {
-      const rows = await listInventoryChannelIntegrations(token!)
+      const rows = await listInventoryChannelIntegrations(token!, tenantId)
       setChannelIntegrationsSessionCache(rows)
       return rows
     },
     enabled: packPickEnabled && !!token,
     initialData: () => getChannelIntegrationsSessionCache() ?? undefined,
-    staleTime: 5 * 60_000,
+    staleTime: CHANNEL_INTEGRATIONS_STALE_MS,
+    refetchOnWindowFocus: false,
   })
   const packPickChannelIntegrationId = useMemo(
     () =>

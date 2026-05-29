@@ -13,6 +13,7 @@ import { listFulfillmentAppSettingsAll, type FulfillmentAppSettingsPerStore } fr
 import { academyCard, academyPrimarySolidButtonClass } from '@/lib/academy-ui'
 import { emitFulfillmentChanged } from '@/lib/fulfillment-events'
 import {
+  CHANNEL_INTEGRATIONS_STALE_MS,
   channelIntegrationsQueryKey,
   listInventoryChannelIntegrations,
 } from '@/lib/inventory-api'
@@ -75,7 +76,8 @@ export function SettingsIntegrationsTab({
     queryKey: channelIntegrationsQueryKey(tenantId),
     queryFn: () => listInventoryChannelIntegrations(token!, tenantId),
     enabled: Boolean(token),
-    staleTime: 60_000,
+    staleTime: CHANNEL_INTEGRATIONS_STALE_MS,
+    refetchOnWindowFocus: false,
     refetchInterval: 60_000,
   })
   const channelIntegrations = integrationsQ.data ?? []

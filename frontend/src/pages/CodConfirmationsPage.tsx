@@ -161,6 +161,7 @@ import {
   tenantDefersInterneExterneChoiceToPackPick,
 } from '@/lib/order-fulfillment-delivery-options'
 import { cn } from '@/lib/utils'
+import { invalidatePackPickAfterCodConfirm } from '@/lib/pack-pick-queries'
 import { CodConfirmOrderDialog } from '@/components/cod-confirm-order-dialog'
 import {
   isCodRealInsufficientStockFailure,
@@ -2881,6 +2882,7 @@ export function CodConfirmationsPage() {
             patchOrderWarehouseInCodCache(order.id, whId, whName)
           }
           invalidateCodStockPreview(order.id, selectedShopDomain)
+          invalidatePackPickAfterCodConfirm(queryClient)
         } catch (e) {
           handleConfirmModalPersistError(e, order, prevSnapshot, deliveryOut, force)
         } finally {

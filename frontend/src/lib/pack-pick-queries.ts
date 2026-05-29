@@ -150,6 +150,11 @@ export function patchPackPickOrderInCache(
   )
 }
 
+/** Après confirmation COD : rafraîchir toutes les vues Pack & Pick (tous entrepôts / boutiques). */
+export function invalidatePackPickAfterCodConfirm(queryClient: QueryClient) {
+  void queryClient.invalidateQueries({ queryKey: ['pack-pick'] })
+}
+
 /** Rafraîchit les autres onglets en arrière-plan après une transition de statut. */
 export function refreshPackPickSiblingViews(
   queryClient: QueryClient,

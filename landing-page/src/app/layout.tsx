@@ -1,33 +1,39 @@
-import type { Metadata } from "next";
-import { Geist, Geist_Mono } from "next/font/google";
-import "./globals.css";
+import type { Metadata, Viewport } from 'next'
+import Script from 'next/script'
 
-const geistSans = Geist({
-  variable: "--font-geist-sans",
-  subsets: ["latin"],
-});
+import { JsonLd } from '@/components/landing/json-ld'
+import { ThemeShell } from '@/components/landing/theme-toggle'
+import { preferencesInitScript } from '@/lib/preferences'
+import { organizationJsonLd, rootMetadata } from '@/lib/seo'
 
-const geistMono = Geist_Mono({
-  variable: "--font-geist-mono",
-  subsets: ["latin"],
-});
+import './globals.css'
 
-export const metadata: Metadata = {
-  title: "AfterLead — ERP e-commerce",
-  description: "Commandes COD, stock et fulfillment pour marques e-commerce.",
-};
+export const viewport: Viewport = {
+  width: 'device-width',
+  initialScale: 1,
+  viewportFit: 'cover',
+  themeColor: [
+    { media: '(prefers-color-scheme: light)', color: '#fafafa' },
+    { media: '(prefers-color-scheme: dark)', color: '#050505' },
+  ],
+}
+
+export const metadata: Metadata = rootMetadata
 
 export default function RootLayout({
   children,
 }: Readonly<{
-  children: React.ReactNode;
+  children: React.ReactNode
 }>) {
   return (
-    <html
-      lang="fr"
-      className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
-    >
-      <body className="min-h-full flex flex-col">{children}</body>
+    <html lang="fr" className="h-full scroll-smooth" suppressHydrationWarning>
+      <body className="min-h-full bg-background font-sans text-foreground antialiased">
+        <JsonLd data={organizationJsonLd()} />
+        <Script id="prefs-init" strategy="beforeInteractive">
+          {preferencesInitScript}
+        </Script>
+        <ThemeShell>{children}</ThemeShell>
+      </body>
     </html>
-  );
+  )
 }

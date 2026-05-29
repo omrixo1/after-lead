@@ -41,11 +41,11 @@ import { ApiError } from '@/lib/api'
 import {
   clearWarehousesLocalCache,
   getWarehousesSessionCache,
-  INVENTORY_SESSION_CACHE_TTL_MS,
   invalidateInventoryLevelsSessionCache,
   invalidateWarehousesSessionCache,
   readWarehousesLocalCache,
   setWarehousesSessionCache,
+  WAREHOUSES_QUERY_STALE_MS,
   writeWarehousesLocalCache,
 } from '@/lib/inventory-session-cache'
 import {
@@ -131,8 +131,7 @@ export function WarehousesPanel({ variant = 'page' }: WarehousesPanelProps) {
     },
     enabled: Boolean(token && inventoryEnabled),
     initialData: warehousesInitial,
-    staleTime: INVENTORY_SESSION_CACHE_TTL_MS,
-    refetchOnMount: 'always',
+    staleTime: WAREHOUSES_QUERY_STALE_MS,
   })
 
   const invalidate = () => {

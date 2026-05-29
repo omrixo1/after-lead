@@ -1,4 +1,5 @@
 import { getApiFetchBase } from '@/lib/api-base'
+import { clearSessionAndRedirectToLogin } from '@/auth/access'
 import { refreshAccessToken } from '@/lib/auth-refresh'
 
 /** Connexion / réseau impossible (pas de réponse HTTP). */
@@ -164,6 +165,8 @@ export async function apiFetch<T>(
     if (newToken) {
       return apiFetch<T>(path, { ...options, token: newToken })
     }
+    clearSessionAndRedirectToLogin('session_expired')
+    throw new ApiError(401, 'Session expirée', body)
   }
 
   if (!res.ok) {

@@ -16,7 +16,10 @@ import { findDefaultWarehouseId, levelAvailable } from '../inventory/inventory-l
 import { InventoryService } from '../inventory/inventory.service'
 import { HrEarningsService } from '../hr-earnings/hr-earnings.service'
 import { OrderLifecycleService } from '../shopify/order-lifecycle.service'
-import { effectiveFulfillmentTypeFromOrder } from '../shopify/resolve-execution-fulfillment-type'
+import {
+  effectiveFulfillmentTypeFromOrder,
+  resolvePackPickFulfillmentTypeForOrder,
+} from '../shopify/resolve-execution-fulfillment-type'
 import { PrismaService } from '../prisma/prisma.service'
 import {
   extractOrderLines,
@@ -198,12 +201,17 @@ export class PackPickService {
     if (!order || order.status !== 'CONFIRMED') return
 
     const effectiveTenantId = tenantId ?? order.tenantId
-    const executionType = effectiveFulfillmentTypeFromOrder(order)
+    const executionType = resolvePackPickFulfillmentTypeForOrder(order)
     if (
       !effectiveTenantId ||
-      executionType === 'FULFILLMENT_CENTER' ||
+      !executionType ||
       (executionType !== 'LIVRAISON_INTERNE' && executionType !== 'LIVRAISON_EXTERNE')
     ) {
+      if (order.status === 'CONFIRMED' && !executionType) {
+        this.logger.warn(
+          `[PackPick] Could not resolve fulfillment type for order ${order.id} tenant ${order.tenantId} — no PackPickOrder created. Modes: ${JSON.stringify(order.fulfillmentActiveModesSnapshot ?? [])}`,
+        )
+      }
       return
     }
 
@@ -525,7 +533,11 @@ export class PackPickService {
       status: { in: statuses },
       ...(opts?.fulfillmentType ? { fulfillmentType: opts.fulfillmentType } : {}),
       ...(opts?.assignedDriverId ? { assignedDriverId: opts.assignedDriverId } : {}),
-      ...(warehouseId ? { warehouseId } : {}),
+      ...(warehouseId
+        ? {
+            OR: [{ warehouseId }, { warehouseId: null }],
+          }
+        : {}),
       ...(shop
         ? {
             universalOrder: {

@@ -1,6 +1,10 @@
 import type { AuthUser } from '@/auth/types'
 import { apiFetch } from '@/lib/api'
 
+export const USER_PREFERENCES_STALE_MS = 5 * 60 * 1000
+
+export const userPreferencesQueryKey = ['users', 'me', 'preferences'] as const
+
 export type UserPreferences = {
   weeklyDigest: boolean
   securityAlerts: boolean

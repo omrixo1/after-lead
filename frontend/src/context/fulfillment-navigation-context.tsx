@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   createContext,
   useContext,
@@ -20,11 +20,14 @@ import {
   writeFulfillmentNavigationCache,
 } from '@/lib/fulfillment-navigation-cache'
 import {
+  CHANNEL_INTEGRATIONS_STALE_MS,
   channelIntegrationsQueryKey,
   listInventoryChannelIntegrations,
 } from '@/lib/inventory-api'
 import { getPackPickHasActive } from '@/lib/pack-pick-api'
 import { getReturnsHasActive } from '@/lib/returns-api'
+
+const FULFILLMENT_HAS_ACTIVE_STALE_MS = 2 * 60 * 1000
 
 /** Alimente les pages (ex. Delivery) pour afficher un état « module désactivé » sans masquer la navigation. */
 export type FulfillmentNavigationValue = {
@@ -50,6 +53,7 @@ const FulfillmentNavigationContext = createContext<FulfillmentNavigationValue>({
 })
 
 export function FulfillmentNavigationProvider({ children }: { children: ReactNode }) {
+  const queryClient = useQueryClient()
   const { token, user } = useAuth()
   const tenantId = user?.tenantId
   const [activeShopDomain, setActiveShopDomain] = useState<string | null>(
@@ -65,7 +69,28 @@ export function FulfillmentNavigationProvider({ children }: { children: ReactNod
     queryKey: channelIntegrationsQueryKey(tenantId),
     queryFn: () => listInventoryChannelIntegrations(token!, tenantId),
     enabled: Boolean(token),
-    staleTime: 60_000,
+    staleTime: CHANNEL_INTEGRATIONS_STALE_MS,
+    refetchOnWindowFocus: false,
+  })
+
+  const hasActiveQueriesEnabled = Boolean(
+    token && integrationsQ.data !== undefined && integrationsQ.data.length > 0,
+  )
+
+  const packPickActiveQ = useQuery({
+    queryKey: ['fulfillment', 'pack-pick-has-active', tenantId ?? ''],
+    queryFn: () => getPackPickHasActive(token!, tenantId).catch(() => ({ hasActive: false })),
+    enabled: hasActiveQueriesEnabled,
+    staleTime: FULFILLMENT_HAS_ACTIVE_STALE_MS,
+    refetchOnWindowFocus: false,
+  })
+
+  const returnsActiveQ = useQuery({
+    queryKey: ['fulfillment', 'returns-has-active', tenantId ?? ''],
+    queryFn: () => getReturnsHasActive(token!, tenantId).catch(() => ({ hasActive: false })),
+    enabled: hasActiveQueriesEnabled,
+    staleTime: FULFILLMENT_HAS_ACTIVE_STALE_MS,
+    refetchOnWindowFocus: false,
   })
 
   useEffect(() => {
@@ -87,8 +112,14 @@ export function FulfillmentNavigationProvider({ children }: { children: ReactNod
   useEffect(() => {
     if (refreshTick > 0) {
       void integrationsQ.refetch()
+      void queryClient.invalidateQueries({
+        queryKey: ['fulfillment', 'pack-pick-has-active', tenantId ?? ''],
+      })
+      void queryClient.invalidateQueries({
+        queryKey: ['fulfillment', 'returns-has-active', tenantId ?? ''],
+      })
     }
-  }, [refreshTick, integrationsQ.refetch])
+  }, [refreshTick, integrationsQ.refetch, queryClient, tenantId])
 
   useEffect(() => {
     if (!token) {
@@ -114,23 +145,33 @@ export function FulfillmentNavigationProvider({ children }: { children: ReactNod
       return
     }
 
+    if (integrations.length === 0) {
+      if (cancelled) return
+      const empty: FulfillmentNavigationPayload = {
+        hasConnectedStore: false,
+        showConfirmationPage: false,
+        showInventoryPage: false,
+        showDeliveryPage: false,
+        deliveryDropdownOptions: [],
+      }
+      setValueState(empty)
+      writeFulfillmentNavigationCache(token, activeShopDomain, empty)
+      setHydrated(true)
+      return
+    }
+
+    if (
+      hasActiveQueriesEnabled &&
+      (packPickActiveQ.isLoading || returnsActiveQ.isLoading) &&
+      !packPickActiveQ.data &&
+      !returnsActiveQ.data
+    ) {
+      return
+    }
+
     ;(async () => {
       try {
         const activeDomain = activeShopDomain?.trim().toLowerCase() ?? null
-        const hasConnectedStore = integrations.length > 0
-        if (!hasConnectedStore) {
-          if (cancelled) return
-          const empty: FulfillmentNavigationPayload = {
-            hasConnectedStore: false,
-            showConfirmationPage: false,
-            showInventoryPage: false,
-            showDeliveryPage: false,
-            deliveryDropdownOptions: [],
-          }
-          setValueState(empty)
-          writeFulfillmentNavigationCache(token, activeShopDomain, empty)
-          return
-        }
         const selectedIntegrationId =
           activeDomain
             ? integrations.find(
@@ -139,15 +180,13 @@ export function FulfillmentNavigationProvider({ children }: { children: ReactNod
                   (i.shopDomain ?? '').trim().toLowerCase() === activeDomain,
               )?.id
             : undefined
-        const [s, packActive, returnsActive] = await Promise.all([
-          getFulfillmentAppSettings(token, {
-            force: refreshTick > 0,
-            channelIntegrationId: selectedIntegrationId,
-          }),
-          getPackPickHasActive(token).catch(() => ({ hasActive: false })),
-          getReturnsHasActive(token).catch(() => ({ hasActive: false })),
-        ])
+        const s = await getFulfillmentAppSettings(token, {
+          force: refreshTick > 0,
+          channelIntegrationId: selectedIntegrationId,
+        })
         if (cancelled) return
+        const packActive = packPickActiveQ.data ?? { hasActive: false }
+        const returnsActive = returnsActiveQ.data ?? { hasActive: false }
         const activeModes = s.fulfillmentActiveModes ?? []
         const active = new Set(activeModes)
         const fcConfMode = s.fulfillmentCenterConfirmationMode
@@ -197,10 +236,15 @@ export function FulfillmentNavigationProvider({ children }: { children: ReactNod
     }
   }, [
     activeShopDomain,
+    hasActiveQueriesEnabled,
     integrationsQ.data,
     integrationsQ.isError,
     integrationsQ.isLoading,
+    packPickActiveQ.data,
+    packPickActiveQ.isLoading,
     refreshTick,
+    returnsActiveQ.data,
+    returnsActiveQ.isLoading,
     token,
   ])
 

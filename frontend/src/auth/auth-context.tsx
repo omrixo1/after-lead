@@ -1,3 +1,4 @@
+import { useQueryClient } from '@tanstack/react-query'
 import {
   createContext,
   useCallback,
@@ -11,6 +12,12 @@ import {
 import type { AuthUser, LoginResponse } from '@/auth/types'
 import { isNoWorkspaceUser, redirectToNoWorkspace } from '@/auth/access'
 import { ApiError } from '@/lib/api'
+import {
+  authMeQueryKey,
+  authMeQueryOptions,
+  AUTH_ME_STALE_MS,
+  useAuthMeQuery,
+} from '@/lib/auth-queries'
 import {
   clearStoredAuthUser,
   clearStoredToken,
@@ -46,6 +53,7 @@ type AuthContextValue = {
 const AuthContext = createContext<AuthContextValue | null>(null)
 
 export function AuthProvider({ children }: { children: ReactNode }) {
+  const queryClient = useQueryClient()
   const initialToken = getStoredToken()
   const initialUser = initialToken ? getStoredAuthUser() : null
   const [token, setToken] = useState<string | null>(initialToken)
@@ -54,65 +62,48 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     initialToken ? 'authenticated' : 'unauthenticated',
   )
 
+  const meQ = useAuthMeQuery(token)
+
   useEffect(() => {
-    let cancelled = false
-
-    async function bootstrap() {
-      const t = getStoredToken()
-      if (!t) {
-        if (!cancelled) {
-          setToken(null)
-          setUser(null)
-          setStatus('unauthenticated')
-          clearStoredAuthUser()
-        }
-        return
-      }
-      if (!cancelled) {
-        setToken(t)
-        // Keep app visible during token re-validation; component loaders handle data fetches.
-        setStatus('authenticated')
-      }
-      try {
-        const me = await apiFetch<AuthUser>('/auth/me', { token: t })
-        if (cancelled) return
-        if (isNoWorkspaceUser(me)) {
-          setUser(me)
-          setStoredAuthUserForCurrentSession(me)
-          redirectToNoWorkspace()
-          return
-        }
-        setUser(me)
-        setStoredAuthUserForCurrentSession(me)
-        setStatus('authenticated')
-      } catch (err) {
-        // Strict Mode runs this effect twice; an aborted-in-spirit first request
-        // must not wipe storage while the second request is still valid.
-        if (cancelled) return
-        if (err instanceof ApiError && (err.status === 401 || err.status === 403)) {
-          clearStoredToken()
-          clearStoredAuthUser()
-        }
-        setToken(null)
-        setUser(null)
-        setStatus('unauthenticated')
-      }
+    if (!token) {
+      setUser(null)
+      setStatus('unauthenticated')
+      return
     }
-
-    bootstrap()
-    return () => {
-      cancelled = true
-    }
-  }, [])
-
-  const applySessionFromLoginResponse = useCallback((res: LoginResponse, rememberMe: boolean) => {
-    setStoredToken(res.access_token, rememberMe)
-    if (res.refresh_token) setStoredRefreshToken(res.refresh_token, rememberMe)
-    setStoredAuthUser(res.user, rememberMe)
-    setToken(res.access_token)
-    setUser(res.user)
     setStatus('authenticated')
-  }, [])
+    if (meQ.data) {
+      setUser(meQ.data)
+      setStoredAuthUserForCurrentSession(meQ.data)
+      if (isNoWorkspaceUser(meQ.data)) {
+        redirectToNoWorkspace()
+      }
+    }
+  }, [token, meQ.data])
+
+  useEffect(() => {
+    if (!meQ.error) return
+    if (meQ.error instanceof ApiError && (meQ.error.status === 401 || meQ.error.status === 403)) {
+      queryClient.removeQueries({ queryKey: ['auth', 'me'] })
+      clearStoredToken()
+      clearStoredAuthUser()
+      setToken(null)
+      setUser(null)
+      setStatus('unauthenticated')
+    }
+  }, [meQ.error, queryClient])
+
+  const applySessionFromLoginResponse = useCallback(
+    (res: LoginResponse, rememberMe: boolean) => {
+      setStoredToken(res.access_token, rememberMe)
+      if (res.refresh_token) setStoredRefreshToken(res.refresh_token, rememberMe)
+      setStoredAuthUser(res.user, rememberMe)
+      queryClient.setQueryData(authMeQueryKey(res.access_token), res.user)
+      setToken(res.access_token)
+      setUser(res.user)
+      setStatus('authenticated')
+    },
+    [queryClient],
+  )
 
   const login = useCallback(
     async (email: string, password: string, cfTurnstileToken: string, rememberMe = true) => {
@@ -152,24 +143,29 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (t) {
       void apiFetch('/auth/logout', { method: 'POST', token: t }).catch(() => undefined)
     }
+    queryClient.removeQueries({ queryKey: ['auth', 'me'] })
+    queryClient.clear()
     clearStoredToken()
     clearStoredAuthUser()
     setToken(null)
     setUser(null)
     setStatus('unauthenticated')
-  }, [token])
+  }, [token, queryClient])
 
   const refreshUser = useCallback(async () => {
     const t = token ?? getStoredToken()
     if (!t) return
     try {
-      const me = await apiFetch<AuthUser>('/auth/me', { token: t })
+      const me = await queryClient.fetchQuery({
+        ...authMeQueryOptions(queryClient, t),
+        staleTime: AUTH_ME_STALE_MS,
+      })
       setUser(me)
       setStoredAuthUserForCurrentSession(me)
     } catch {
       /* Garde l’utilisateur affiché ; la prochaine navigation déclenchera /auth/me si besoin. */
     }
-  }, [token])
+  }, [token, queryClient])
 
   const value = useMemo(
     () => ({ token, user, status, login, register, logout, refreshUser }),

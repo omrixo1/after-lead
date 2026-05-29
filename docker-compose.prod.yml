@@ -27,3 +27,14 @@ services:
       - after-lead-backend
     ports:
       - "127.0.0.1:3003:80"
+
+  after-lead-landing:
+    build:
+      context: ./landing-page
+      dockerfile: Dockerfile
+      args:
+        NEXT_PUBLIC_SITE_URL: https://afterlead.io
+        NEXT_PUBLIC_APP_URL: https://app.afterlead.io
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:3004:3000"

@@ -146,3 +146,6 @@ export function setInventorySourceStatusSessionCache(status: InventorySourceStat
 }
 
 export { SESSION_DATA_CACHE_TTL_MS as INVENTORY_SESSION_CACHE_TTL_MS }
+
+/** staleTime React Query pour la liste entrepôts (rarement modifiée en session). */
+export const WAREHOUSES_QUERY_STALE_MS = 10 * 60 * 1000

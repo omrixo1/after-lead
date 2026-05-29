@@ -235,7 +235,10 @@ export function listInventoryChannelIntegrations(token: string, tenantId?: strin
   return apiFetch<ChannelIntegrationSummary[]>(`/inventory/channel-integrations${suffix}`, { token })
 }
 
-/** Clé React Query partagée — fulfillment nav + dashboard analytics. */
+/** Intégrations canal — changent surtout à la connexion/déconnexion boutique. */
+export const CHANNEL_INTEGRATIONS_STALE_MS = 5 * 60 * 1000
+
+/** Clé React Query partagée — fulfillment nav, pack-pick, finance, analytics, settings. */
 export function channelIntegrationsQueryKey(tenantId?: string) {
   return ['channels', 'integrations', tenantId ?? ''] as const
 }

@@ -27,10 +27,10 @@ jobs:
             git pull origin main
             
             echo "=== Building new images (app stays up) ==="
-            docker compose -f docker-compose.prod.yml build --no-cache
+            docker compose -f docker-compose.prod.yml build --no-cache after-lead-backend after-lead-frontend after-lead-landing
             
             echo "=== Restarting with new images (minimal downtime) ==="
-            docker compose -f docker-compose.prod.yml up -d --remove-orphans
+            docker compose -f docker-compose.prod.yml up -d --remove-orphans after-lead-backend after-lead-frontend after-lead-landing
             
             echo "=== Cleaning old images ==="
             docker image prune -f
@@ -39,5 +39,6 @@ jobs:
             sleep 15
             curl -f http://localhost:3003 > /dev/null 2>&1 && echo "Frontend OK" || echo "Frontend WARNING"
             curl -f http://localhost:5002/health > /dev/null 2>&1 && echo "Backend OK" || echo "Backend WARNING"
+            curl -f http://localhost:3004 > /dev/null 2>&1 && echo "Landing OK" || echo "Landing WARNING"
             
             echo "=== Deploy Complete ==="

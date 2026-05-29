@@ -1,0 +1,17 @@
+export {
+  DEFAULT_PREFERENCES,
+  PREFS_STORAGE_KEY,
+  THEME_STORAGE_KEY,
+  applyPreferences,
+  applyPreferences as applyThemePreference,
+  getSystemTheme,
+  preferencesInitScript,
+  preferencesInitScript as themeInitScript,
+  readInitialPreferences,
+  readPreferences,
+  resolveTheme,
+  writePreferences,
+  type Preferences,
+  type Theme,
+  type ThemePreference,
+} from '@/lib/preferences'

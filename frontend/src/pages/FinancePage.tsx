@@ -21,7 +21,7 @@ import { StoreConnectionCallout } from '@/components/ui/store-connection-callout
 import { ApiError } from '@/lib/api'
 import { academyCard } from '@/lib/academy-ui'
 import { getFinanceSummary, type FinanceSummaryResponse } from '@/lib/finance-api'
-import { listInventoryChannelIntegrations, type ChannelIntegrationSummary } from '@/lib/inventory-api'
+import { listInventoryChannelIntegrations, channelIntegrationsQueryKey, CHANNEL_INTEGRATIONS_STALE_MS, type ChannelIntegrationSummary } from '@/lib/inventory-api'
 import {
   TOOLBAR_DROPDOWN_MENU_CONTENT_CLASS,
   TOOLBAR_DROPDOWN_RADIO_ITEM_CLASS,
@@ -132,10 +132,14 @@ export function FinancePage() {
     return Number.isNaN(d.getTime()) ? undefined : d.toISOString()
   }, [periodTo])
 
+  const tenantId = user?.tenantId?.trim() || undefined
+
   const channelsQ = useQuery({
-    queryKey: ['finance', 'channels'],
-    queryFn: () => listInventoryChannelIntegrations(token!),
+    queryKey: channelIntegrationsQueryKey(tenantId),
+    queryFn: () => listInventoryChannelIntegrations(token!, tenantId),
     enabled: financeQueriesEnabled && viewTab === 'overview',
+    staleTime: CHANNEL_INTEGRATIONS_STALE_MS,
+    refetchOnWindowFocus: false,
   })
 
   const summaryQ = useQuery({
