@@ -62,7 +62,7 @@ export function Hero() {
   const mockupRotateX = useTransform(progress, [0, 1], [0, enableParallax ? 15 : 0])
 
   const mockupShell = (
-    <div className="rounded-xl border border-border bg-gradient-to-b from-foreground/[0.04] to-transparent p-0.5 shadow-[0_24px_80px_rgba(0,0,0,0.15),0_0_60px_rgba(252,90,49,0.1)] sm:rounded-2xl sm:p-1">
+    <div className="h-full overflow-hidden rounded-xl border border-border bg-gradient-to-b from-foreground/[0.04] to-transparent p-0.5 shadow-[0_24px_80px_rgba(0,0,0,0.15),0_0_60px_rgba(252,90,49,0.1)] sm:rounded-2xl sm:p-1">
       <DashboardMockup />
     </div>
   )
@@ -102,23 +102,23 @@ export function Hero() {
           >
             <motion.div
               variants={fadeUpBlur}
-              className="relative mx-auto h-[300px] max-w-[980px] md:h-[460px] md:[perspective:1600px]"
+              className="relative mx-auto h-[320px] max-w-[980px] overflow-hidden md:h-[460px] md:[perspective:1600px]"
             >
               <motion.div
                 style={{ y: mockupY, scale: mockupScale, rotateX: mockupRotateX }}
-                className="origin-center will-change-transform md:[transform-style:preserve-3d]"
+                className="h-full origin-center will-change-transform md:[transform-style:preserve-3d]"
               >
                 {mockupShell}
               </motion.div>
             </motion.div>
           </motion.div>
         ) : (
-          <div className="relative mx-auto mt-8 h-[280px] max-w-[980px] sm:mt-10 sm:h-[340px] md:mt-14 md:h-[400px]">
+          <div className="relative mx-auto mt-8 h-[320px] max-w-[980px] overflow-hidden sm:mt-10 sm:h-[340px] md:mt-14 md:h-[400px]">
             {mockupShell}
           </div>
         )}
 
-        <p className="relative z-10 mx-auto mt-10 max-w-2xl px-1 text-center text-[15px] leading-relaxed text-muted-foreground sm:mt-16 sm:px-0 sm:text-lg md:mt-24">
+        <p className="relative mx-auto mt-10 max-w-2xl px-1 text-center text-[15px] leading-relaxed text-muted-foreground sm:mt-16 sm:px-0 sm:text-lg md:mt-24">
           {t.hero.footnote}
         </p>
       </div>

@@ -81,9 +81,9 @@ export function applyPreferences(prefs: Preferences) {
   if (typeof document === 'undefined') return
 
   const root = document.documentElement
+  const resolved = resolveTheme(prefs.theme)
   root.classList.remove('light', 'dark')
-  if (prefs.theme === 'light') root.classList.add('light')
-  else if (prefs.theme === 'dark') root.classList.add('dark')
+  root.classList.add(resolved)
 
   root.lang = prefs.locale
   root.dir = prefs.locale === 'ar' ? 'rtl' : 'ltr'
@@ -145,4 +145,4 @@ export function readInitialPreferences(): Preferences {
   return DEFAULT_PREFERENCES
 }
 
-export const preferencesInitScript = `(function(){try{var k='${PREFS_STORAGE_KEY}';var d=null;try{d=JSON.parse(localStorage.getItem(k)||'null')}catch(e){}var theme='system',locale='${DEFAULT_LOCALE}';if(d&&typeof d==='object'){if(d.theme==='light'||d.theme==='dark'||d.theme==='system')theme=d.theme;if(d.locale==='en'||d.locale==='ar'||d.locale==='fr')locale=d.locale}else{var ot=localStorage.getItem('${THEME_STORAGE_KEY}');if(ot==='light'||ot==='dark'||ot==='system')theme=ot;var ol=localStorage.getItem('${LOCALE_STORAGE_KEY}');if(ol==='en'||ol==='ar'||ol==='fr')locale=ol;var merged=JSON.stringify({theme:theme,locale:locale});localStorage.setItem(k,merged);if(ot)localStorage.removeItem('${THEME_STORAGE_KEY}');if(ol)localStorage.removeItem('${LOCALE_STORAGE_KEY}')}window.__AFTERLEAD_PREFS__={theme:theme,locale:locale};var r=document.documentElement;r.classList.remove('light','dark');if(theme==='light')r.classList.add('light');else if(theme==='dark')r.classList.add('dark');r.lang=locale;r.dir=locale==='ar'?'rtl':'ltr'}catch(e){}})();`
+export const preferencesInitScript = `(function(){try{var k='${PREFS_STORAGE_KEY}';var d=null;try{d=JSON.parse(localStorage.getItem(k)||'null')}catch(e){}var theme='system',locale='${DEFAULT_LOCALE}';if(d&&typeof d==='object'){if(d.theme==='light'||d.theme==='dark'||d.theme==='system')theme=d.theme;if(d.locale==='en'||d.locale==='ar'||d.locale==='fr')locale=d.locale}else{var ot=localStorage.getItem('${THEME_STORAGE_KEY}');if(ot==='light'||ot==='dark'||ot==='system')theme=ot;var ol=localStorage.getItem('${LOCALE_STORAGE_KEY}');if(ol==='en'||ol==='ar'||ol==='fr')locale=ol;var merged=JSON.stringify({theme:theme,locale:locale});localStorage.setItem(k,merged);if(ot)localStorage.removeItem('${THEME_STORAGE_KEY}');if(ol)localStorage.removeItem('${LOCALE_STORAGE_KEY}')}window.__AFTERLEAD_PREFS__={theme:theme,locale:locale};var r=document.documentElement;r.classList.remove('light','dark');var resolved=theme==='system'?(window.matchMedia('(prefers-color-scheme: light)').matches?'light':'dark'):theme;r.classList.add(resolved);r.lang=locale;r.dir=locale==='ar'?'rtl':'ltr'}catch(e){}})();`

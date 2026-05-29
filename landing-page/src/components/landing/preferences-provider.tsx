@@ -18,6 +18,7 @@ import {
   type Locale,
 } from '@/lib/i18n'
 import {
+  applyPreferences,
   getSystemTheme,
   readInitialPreferences,
   readPreferences,
@@ -68,10 +69,16 @@ export function PreferencesProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     const mq = window.matchMedia('(prefers-color-scheme: light)')
-    const onChange = () => setSystemTheme(getSystemTheme())
+    const onChange = () => {
+      setSystemTheme(getSystemTheme())
+    }
     mq.addEventListener('change', onChange)
     return () => mq.removeEventListener('change', onChange)
   }, [])
+
+  useEffect(() => {
+    applyPreferences({ theme: preference, locale })
+  }, [preference, systemTheme, locale])
 
   const setTheme = useCallback((next: ThemePreference) => {
     setPreferenceState(next)
