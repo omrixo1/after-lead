@@ -81,13 +81,13 @@ export function Navbar() {
           </nav>
 
           <div className="hidden items-center justify-self-end gap-2.5 md:flex">
-            <LangSwitcher />
             <a href={APP_LOGIN_URL} className={btnOutlineClass}>
               {t.nav.login}
             </a>
             <a href={demoUrl} className={btnPrimaryClass}>
               {t.nav.demo}
             </a>
+            <LangSwitcher />
           </div>
 
           <button
