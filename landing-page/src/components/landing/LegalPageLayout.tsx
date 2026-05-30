@@ -92,11 +92,17 @@ export function LegalCallout({ children }: { children: ReactNode }) {
   )
 }
 
-export function LegalTableOfContents({ items }: { items: { id: string; label: string }[] }) {
+export function LegalTableOfContents({
+  items,
+  title = 'Sommaire',
+}: {
+  items: { id: string; label: string }[]
+  title?: string
+}) {
   return (
-    <nav aria-label="Sommaire" className="rounded-xl border border-border bg-surface/40 p-4 sm:p-5">
+    <nav aria-label={title} className="rounded-xl border border-border bg-surface/40 p-4 sm:p-5">
       <p className="text-xs font-semibold uppercase tracking-[0.12em] text-foreground sm:text-sm">
-        Sommaire
+        {title}
       </p>
       <ol className="mt-3 list-decimal space-y-1.5 pl-5 text-sm">
         {items.map((item) => (

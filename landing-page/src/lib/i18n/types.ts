@@ -96,6 +96,7 @@ export type Dictionary = {
     careers: string
     privacy: string
     terms: string
+    dataDeletion: string
     copyright: string
   }
   theme: {

@@ -152,6 +152,7 @@ export const en: Dictionary = {
     careers: 'Careers',
     privacy: 'Privacy',
     terms: 'Terms',
+    dataDeletion: 'Data deletion',
     copyright: '© 2026 AfterLead',
   },
   theme: {

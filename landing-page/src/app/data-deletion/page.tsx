@@ -1,7 +1,7 @@
 import type { Metadata } from 'next'
 
 import { DataDeletionContent } from '@/components/legal/data-deletion-content'
-import { LegalPageLayout } from '@/components/landing/LegalPageLayout'
+import { LegalPageShell } from '@/components/legal/legal-page-shell'
 import { JsonLd } from '@/components/landing/json-ld'
 import { LEGAL } from '@/lib/legal'
 import { pageMetadata, webPageJsonLd } from '@/lib/seo'
@@ -20,9 +20,9 @@ export default function DataDeletionPage() {
   return (
     <>
       <JsonLd data={webPageJsonLd(title, description, '/data-deletion')} />
-      <LegalPageLayout title="Suppression des données" lastUpdated={LEGAL.lastUpdated}>
+      <LegalPageShell page="dataDeletion">
         <DataDeletionContent />
-      </LegalPageLayout>
+      </LegalPageShell>
     </>
   )
 }

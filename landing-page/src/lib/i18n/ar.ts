@@ -152,6 +152,7 @@ export const ar: Dictionary = {
     careers: 'الوظائف',
     privacy: 'الخصوصية',
     terms: 'الشروط',
+    dataDeletion: 'حذف البيانات',
     copyright: '© 2026 AfterLead',
   },
   theme: {

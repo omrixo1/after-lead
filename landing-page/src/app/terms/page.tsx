@@ -1,7 +1,7 @@
 import type { Metadata } from 'next'
 
 import { TermsOfServiceContent } from '@/components/legal/terms-of-service-content'
-import { LegalPageLayout } from '@/components/landing/LegalPageLayout'
+import { LegalPageShell } from '@/components/legal/legal-page-shell'
 import { JsonLd } from '@/components/landing/json-ld'
 import { LEGAL } from '@/lib/legal'
 import { pageMetadata, webPageJsonLd } from '@/lib/seo'
@@ -19,9 +19,9 @@ export default function TermsPage() {
   return (
     <>
       <JsonLd data={webPageJsonLd(title, description, '/terms')} />
-      <LegalPageLayout title="Conditions générales d'utilisation" lastUpdated={LEGAL.lastUpdated}>
+      <LegalPageShell page="terms">
         <TermsOfServiceContent />
-      </LegalPageLayout>
+      </LegalPageShell>
     </>
   )
 }

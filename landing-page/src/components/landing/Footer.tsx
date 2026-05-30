@@ -69,6 +69,7 @@ export function Footer() {
         links: [
           { label: t.footer.privacy, href: '/privacy' },
           { label: t.footer.terms, href: '/terms' },
+          { label: t.footer.dataDeletion, href: '/data-deletion' },
         ],
       },
     ],
