@@ -58,6 +58,7 @@ export class MetaController {
   @Public()
   @SkipThrottle()
   @Post('data-deletion')
+  @Post('gdpr/deletion')
   async dataDeletion(@Body() dto: MetaSignedRequestDto) {
     return this.meta.handleDataDeletionSignedRequest(dto.signed_request)
   }
