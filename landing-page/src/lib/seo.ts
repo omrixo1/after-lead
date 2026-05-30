@@ -6,31 +6,33 @@ export const SITE_URL =
 export const APP_URL =
   process.env.NEXT_PUBLIC_APP_URL?.replace(/\/$/, '') ?? 'https://app.afterlead.io'
 
-export const SITE_NAME = 'AfterLead'
+export const SITE_NAME = 'After Lead'
+
+export const OG_IMAGE = {
+  url: '/opengraph-image',
+  width: 1200,
+  height: 630,
+  alt: 'After Lead — ERP e-commerce COD',
+} as const
 
 export const SEO = {
   siteName: SITE_NAME,
-  defaultTitle: 'AfterLead — ERP e-commerce COD pour le MENA',
-  titleTemplate: '%s · AfterLead',
+  defaultTitle: 'After Lead — Plateforme ERP e-commerce COD pour le MENA',
+  titleTemplate: '%s · After Lead',
   defaultDescription:
-    'Plateforme ERP tout-en-un pour e-commerçants Cash on Delivery : confirmations COD, livraisons, analytics ROAS/FCR, intégrations Shopify & Meta. Conçue pour le Maghreb et le MENA.',
+    'After Lead unifie vos commandes, confirmations COD, livraisons et analytics en une seule plateforme. Intégration Shopify et Meta Ads. Conçu pour les marchands MENA.',
   keywords: [
-    'AfterLead',
-    'ERP e-commerce',
-    'COD',
+    'ERP ecommerce',
     'cash on delivery',
-    'e-commerce MENA',
-    'Maghreb',
-    'Tunisie',
-    'confirmation commandes',
-    'fulfillment',
-    'ROAS',
-    'FCR Meta',
-    'Shopify',
-    'Meta Ads',
-    'logistique e-commerce',
+    'COD Tunisie',
+    'gestion commandes',
+    'confirmation COD',
+    'Shopify MENA',
+    'analytics ecommerce',
+    'afterlead',
+    'After Lead',
   ],
-  locale: 'fr_FR',
+  locale: 'fr_TN',
   alternateLocales: ['en_US', 'ar_TN'],
   twitterHandle: '@afterlead',
   contactEmail: 'contact@afterlead.io',
@@ -50,7 +52,7 @@ export function pageMetadata({ title, description, path, noIndex }: PageMetaInpu
     title: path === '/' ? { absolute: title } : title,
     description,
     alternates: {
-      canonical: url,
+      canonical: path,
     },
     openGraph: {
       title,
@@ -60,11 +62,28 @@ export function pageMetadata({ title, description, path, noIndex }: PageMetaInpu
       locale: SEO.locale,
       alternateLocale: [...SEO.alternateLocales],
       type: 'website',
+      ...(path === '/'
+        ? {
+            images: [
+              {
+                url: OG_IMAGE.url,
+                width: OG_IMAGE.width,
+                height: OG_IMAGE.height,
+                alt: OG_IMAGE.alt,
+              },
+            ],
+          }
+        : {}),
     },
     twitter: {
       card: 'summary_large_image',
       title,
       description,
+      ...(path === '/'
+        ? {
+            images: [OG_IMAGE.url],
+          }
+        : {}),
     },
     ...(noIndex
       ? { robots: { index: false, follow: false } }
@@ -122,13 +141,22 @@ export const rootMetadata: Metadata = {
     alternateLocale: [...SEO.alternateLocales],
     url: '/',
     siteName: SEO.siteName,
-    title: SEO.defaultTitle,
-    description: SEO.defaultDescription,
+    title: 'After Lead — ERP e-commerce COD',
+    description: 'La plateforme tout-en-un pour les e-commerçants COD du MENA.',
+    images: [
+      {
+        url: OG_IMAGE.url,
+        width: OG_IMAGE.width,
+        height: OG_IMAGE.height,
+        alt: OG_IMAGE.alt,
+      },
+    ],
   },
   twitter: {
     card: 'summary_large_image',
-    title: SEO.defaultTitle,
-    description: SEO.defaultDescription,
+    title: 'After Lead — ERP e-commerce COD',
+    description: 'La plateforme tout-en-un pour les e-commerçants COD du MENA.',
+    images: [OG_IMAGE.url],
     creator: SEO.twitterHandle,
   },
   icons: {

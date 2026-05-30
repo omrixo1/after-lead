@@ -13,6 +13,7 @@ export const metadata: Metadata = pageMetadata({
   title,
   description,
   path: '/data-deletion',
+  noIndex: true,
 })
 
 export default function DataDeletionPage() {

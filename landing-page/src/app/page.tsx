@@ -13,11 +13,39 @@ import { StatsBar } from '@/components/landing/StatsBar'
 import { Testimonial } from '@/components/landing/Testimonial'
 import { pageMetadata, SEO, webPageJsonLd } from '@/lib/seo'
 
-export const metadata: Metadata = pageMetadata({
-  title: SEO.defaultTitle,
-  description: SEO.defaultDescription,
-  path: '/',
-})
+export const metadata: Metadata = {
+  ...pageMetadata({
+    title: SEO.defaultTitle,
+    description: SEO.defaultDescription,
+    path: '/',
+  }),
+  keywords: [...SEO.keywords],
+  openGraph: {
+    title: 'After Lead — ERP e-commerce COD',
+    description: 'La plateforme tout-en-un pour les e-commerçants COD du MENA.',
+    url: 'https://afterlead.io',
+    siteName: SEO.siteName,
+    locale: SEO.locale,
+    type: 'website',
+    images: [
+      {
+        url: '/opengraph-image',
+        width: 1200,
+        height: 630,
+        alt: 'After Lead — ERP e-commerce COD',
+      },
+    ],
+  },
+  twitter: {
+    card: 'summary_large_image',
+    title: 'After Lead — ERP e-commerce COD',
+    description: 'La plateforme tout-en-un pour les e-commerçants COD du MENA.',
+    images: ['/opengraph-image'],
+  },
+  alternates: {
+    canonical: 'https://afterlead.io',
+  },
+}
 
 export default function Home() {
   return (

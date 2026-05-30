@@ -1,35 +1,34 @@
 import type { MetadataRoute } from 'next'
 
 import { LEGAL } from '@/lib/legal'
-import { SITE_URL } from '@/lib/seo'
+
+const LAST_MODIFIED = LEGAL.lastUpdatedIso
 
 export default function sitemap(): MetadataRoute.Sitemap {
-  const lastModified = new Date(LEGAL.lastUpdatedIso)
-
   return [
     {
-      url: SITE_URL,
-      lastModified,
+      url: 'https://afterlead.io',
+      lastModified: LAST_MODIFIED,
       changeFrequency: 'weekly',
-      priority: 1,
+      priority: 1.0,
     },
     {
-      url: `${SITE_URL}/terms`,
-      lastModified,
-      changeFrequency: 'monthly',
-      priority: 0.4,
-    },
-    {
-      url: `${SITE_URL}/privacy`,
-      lastModified,
-      changeFrequency: 'monthly',
-      priority: 0.4,
-    },
-    {
-      url: `${SITE_URL}/data-deletion`,
-      lastModified,
+      url: 'https://afterlead.io/terms',
+      lastModified: LAST_MODIFIED,
       changeFrequency: 'monthly',
       priority: 0.3,
+    },
+    {
+      url: 'https://afterlead.io/privacy',
+      lastModified: LAST_MODIFIED,
+      changeFrequency: 'monthly',
+      priority: 0.3,
+    },
+    {
+      url: 'https://afterlead.io/data-deletion',
+      lastModified: LAST_MODIFIED,
+      changeFrequency: 'yearly',
+      priority: 0.2,
     },
   ]
 }
