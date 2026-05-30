@@ -261,6 +261,14 @@ export class ShopifyController {
     }
   }
 
+  @Post('orders/:universalOrderId/mark-fc-shipped')
+  markFulfillmentCenterOrderShipped(
+    @Param('universalOrderId') universalOrderId: string,
+    @Req() req: { user: JwtPayloadUser },
+  ) {
+    return this.shopify.markFulfillmentCenterOrderShipped(universalOrderId, shopAccess(req))
+  }
+
   /** Catalogue produits actifs (pagination Shopify agrégée côté serveur). */
   @Get('products')
   listProductsCatalog(

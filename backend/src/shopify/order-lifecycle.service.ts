@@ -1,6 +1,6 @@
 import { Inject, Injectable, Logger, forwardRef } from '@nestjs/common'
 import type { ChannelType, FulfillmentType } from '@prisma/client'
-import { PrismaClient } from '@prisma/client'
+import { HrTaskEventType, PrismaClient } from '@prisma/client'
 
 import {
   InventoryService,
@@ -11,8 +11,15 @@ import { UNIVERSAL_ORDER_COD_LIFECYCLE_INCLUDE } from '../common/prisma-compat'
 import { PrismaService } from '../prisma/prisma.service'
 import { extractOrderLines } from '../channels/order-line-refs'
 import { CrmService } from '../crm/crm.service'
+import { HrEarningsService } from '../hr-earnings/hr-earnings.service'
 import { PackPickService } from '../pack-pick/pack-pick.service'
 import { effectiveFulfillmentTypeFromOrder } from './resolve-execution-fulfillment-type'
+
+export type OrderLifecycleChangeOptions = {
+  actorUserId?: string | null
+  /** Note Pack & Pick lors d’annulation COD automatique. */
+  packPickCancellationNote?: string | null
+}
 
 type LifecycleStatus =
   | 'ORDER_CONFIRMED'
@@ -58,6 +65,7 @@ export class OrderLifecycleService {
     private readonly prisma: PrismaService,
     private readonly inventory: InventoryService,
     private readonly crm: CrmService,
+    private readonly hrEarnings: HrEarningsService,
     @Inject(forwardRef(() => PackPickService))
     private readonly packPick: PackPickService,
   ) {}
@@ -146,6 +154,7 @@ export class OrderLifecycleService {
           `[INV-LIFE][4] pas de ChannelProductMapping pour tenant=${effectiveTenantId} ` +
             `channel=${mappingChannelType} variant=${line.sourceVariantId} — ligne ignorée`,
         )
+        nextStockWarning = true
         continue
       }
 
@@ -181,7 +190,28 @@ export class OrderLifecycleService {
     return { stockWarning: nextStockWarning, resolvedOrderWarehouseId: warehouseId }
   }
 
-  async onOrderStatusChange(orderId: string, newStatus: string, tenantId: string | null): Promise<void> {
+  private async orderHasReserveMovement(orderId: string, tx: PrismaClient): Promise<boolean> {
+    const row = await tx.inventoryMovement.findFirst({
+      where: { universalOrderId: orderId, movementType: 'RESERVE' },
+      select: { id: true },
+    })
+    return row != null
+  }
+
+  private async orderHasReleaseMovement(orderId: string, tx: PrismaClient): Promise<boolean> {
+    const row = await tx.inventoryMovement.findFirst({
+      where: { universalOrderId: orderId, movementType: 'RELEASE', trigger: 'ORDER_CANCELLED' },
+      select: { id: true },
+    })
+    return row != null
+  }
+
+  async onOrderStatusChange(
+    orderId: string,
+    newStatus: string,
+    tenantId: string | null,
+    options?: OrderLifecycleChangeOptions,
+  ): Promise<void> {
     const lifecycle = this.toLifecycleStatus(newStatus)
     this.logger.log(
       `[INV-LIFE][3b] onOrderStatusChange ENTRY orderId=${orderId} newStatus=${newStatus} lifecycle=${lifecycle ?? 'none'}`,
@@ -210,10 +240,17 @@ export class OrderLifecycleService {
         return
       }
       if (lifecycle === 'ORDER_CANCELLED' && currentOrderStatus === 'CANCELLED') {
+        const hasOutbound = await this.orderWasPhysicallyShipped(row.id, tx)
+        const hasRelease = await this.orderHasReleaseMovement(row.id, tx)
+        if (hasOutbound || hasRelease) {
+          this.logger.warn(
+            `[INV-LIFE] UniversalOrder ${orderId} already CANCELLED with inventory settled — skipping lifecycle replay (idempotent)`,
+          )
+          return
+        }
         this.logger.warn(
-          `[INV-LIFE] UniversalOrder ${orderId} already CANCELLED, skipping lifecycle inventory/status replay (idempotent)`,
+          `[INV-LIFE] UniversalOrder ${orderId} already CANCELLED but RELEASE missing — applying stock release`,
         )
-        return
       }
       if (lifecycle === 'ORDER_SHIPPED' && currentOrderStatus === 'SHIPPED') {
         const alreadyOutbound = await this.orderWasPhysicallyShipped(row.id, tx)
@@ -309,18 +346,47 @@ export class OrderLifecycleService {
         effectiveTenantId &&
         lifecycle !== 'ORDER_RETURNED'
       ) {
-        const applied = await this.applyInventoryForLifecycle(
-          tx,
-          row,
-          merged,
-          effectiveTenantId,
-          lifecycle,
-          headerChannelType,
-          resolvedOrderWarehouseId,
-          resolvedWarehouses,
-        )
-        nextStockWarning = applied.stockWarning
-        resolvedOrderWarehouseId = applied.resolvedOrderWarehouseId
+        if (lifecycle === 'ORDER_CANCELLED') {
+          const hasOutbound = await this.orderWasPhysicallyShipped(row.id, tx)
+          if (hasOutbound) {
+            this.logger.log(
+              `[INV-LIFE] SKIP RELEASE for order ${orderId} — OUTBOUND already exists (stock left warehouse)`,
+            )
+          } else {
+            const hasReserve = await this.orderHasReserveMovement(row.id, tx)
+            if (hasReserve) {
+              const applied = await this.applyInventoryForLifecycle(
+                tx,
+                row,
+                merged,
+                effectiveTenantId,
+                lifecycle,
+                headerChannelType,
+                resolvedOrderWarehouseId,
+                resolvedWarehouses,
+              )
+              nextStockWarning = applied.stockWarning
+              resolvedOrderWarehouseId = applied.resolvedOrderWarehouseId
+            } else {
+              this.logger.log(
+                `[INV-LIFE] SKIP RELEASE for order ${orderId} — no prior RESERVE movement`,
+              )
+            }
+          }
+        } else {
+          const applied = await this.applyInventoryForLifecycle(
+            tx,
+            row,
+            merged,
+            effectiveTenantId,
+            lifecycle,
+            headerChannelType,
+            resolvedOrderWarehouseId,
+            resolvedWarehouses,
+          )
+          nextStockWarning = applied.stockWarning
+          resolvedOrderWarehouseId = applied.resolvedOrderWarehouseId
+        }
       } else if (!shouldUpdateInventory) {
         this.logger.log(
           `[INV-LIFE] SKIP inventory for order ${orderId} reason: FULFILLMENT_CENTER execution path`,
@@ -379,6 +445,32 @@ export class OrderLifecycleService {
         }
       }
     }
+    if (lifecycle === 'ORDER_CANCELLED') {
+      await this.packPick.cancelActiveForUniversalOrderOnLifecycle(
+        orderId,
+        options?.packPickCancellationNote ?? null,
+      )
+      const actorUserId = options?.actorUserId?.trim()
+      if (actorUserId) {
+        const tid = effectiveTenantIdForPackPick ?? tenantId
+        if (tid) {
+          try {
+            await this.hrEarnings.recordOrderEvent({
+              tenantId: tid,
+              eventType: HrTaskEventType.ORDER_CANCELLED,
+              universalOrderId: orderId,
+              actorUserId,
+            })
+          } catch (e) {
+            this.logger.warn(
+              `[INV-LIFE] ORDER_CANCELLED hrEarnings non bloquant order=${orderId}: ${
+                e instanceof Error ? e.message : String(e)
+              }`,
+            )
+          }
+        }
+      }
+    }
     this.logger.log(`[INV-LIFE][3b] onOrderStatusChange DONE orderId=${orderId}`)
   }
 
@@ -392,12 +484,17 @@ export class OrderLifecycleService {
     return row != null
   }
 
-  async safeOnOrderStatusChange(orderId: string, newStatus: string, tenantId: string | null): Promise<void> {
+  async safeOnOrderStatusChange(
+    orderId: string,
+    newStatus: string,
+    tenantId: string | null,
+    options?: OrderLifecycleChangeOptions,
+  ): Promise<void> {
     this.logger.log(
       `[INV-LIFE][3] safeOnOrderStatusChange ENTRY orderId=${orderId} newStatus=${newStatus} tenantIdHint=${tenantId ?? 'null'}`,
     )
     try {
-      await this.onOrderStatusChange(orderId, newStatus, tenantId)
+      await this.onOrderStatusChange(orderId, newStatus, tenantId, options)
     } catch (e) {
       this.logger.warn(
         `Lifecycle non bloquant order=${orderId} status=${newStatus}: ${e instanceof Error ? e.message : String(e)}`,

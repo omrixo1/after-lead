@@ -36,6 +36,7 @@ import {
   handPackPickToCarrier,
   loadAllPackPickOrders,
   markPackPickDelivered,
+  markPackPickDeliveryFailed,
   markPackPickOutForDelivery,
   markPackPickReadyForPickup,
   schedulePackPickDelivery,
@@ -133,6 +134,8 @@ const DELIVERY_STATUS_MENU_ITEM_BASE =
 type DriverReasonAction = { row: PackPickOrder }
 
 type AdminReasonAction = { row: PackPickOrder }
+
+type DeliveryFailureAction = { row: PackPickOrder }
 
 function formatReturnDeliveryNotes(reason: string): string {
   return `Retour - ${reason.trim()}`
@@ -371,6 +374,9 @@ export function DeliveryPage() {
   const [driverReason, setDriverReason] = useState('')
   const [adminReasonAction, setAdminReasonAction] = useState<AdminReasonAction | null>(null)
   const [adminReason, setAdminReason] = useState('')
+  const [deliveryFailureAction, setDeliveryFailureAction] = useState<DeliveryFailureAction | null>(null)
+  const [deliveryFailureReasonId, setDeliveryFailureReasonId] = useState('')
+  const [deliveryFailureNotes, setDeliveryFailureNotes] = useState('')
   const [deliveryReasons, setDeliveryReasons] = useState<DeliveryFailureReason[]>([])
   const [loadingDeliveryReasons, setLoadingDeliveryReasons] = useState(false)
   const [reasonDraft, setReasonDraft] = useState('')
@@ -726,9 +732,9 @@ export function DeliveryPage() {
   }, [token, reasonsCacheKey, driverView, showDeliveryPage, loadDeliveryReasons])
 
   useEffect(() => {
-    if (!driverReasonAction && !adminReasonAction) return
+    if (!driverReasonAction && !adminReasonAction && !deliveryFailureAction) return
     void loadDeliveryReasons(false)
-  }, [adminReasonAction, driverReasonAction, loadDeliveryReasons])
+  }, [adminReasonAction, driverReasonAction, deliveryFailureAction, loadDeliveryReasons])
 
   useEffect(() => {
     if (!showDeliveryPage || !highlightOrderId || loadingAgentQueues) return
@@ -867,6 +873,76 @@ export function DeliveryPage() {
       await (driverView ? loadDriverOrders() : loadAgentQueues())
     } catch (e) {
       setScheduleError(e instanceof ApiError ? e.message : 'Planification impossible.')
+    } finally {
+      setSavingPackId(null)
+    }
+  }
+
+  async function submitDeliveryFailure() {
+    if (!token || !deliveryFailureAction || !deliveryFailureReasonId.trim()) return
+    const { row } = deliveryFailureAction
+    setSavingPackId(row.id)
+    setError(null)
+    try {
+      await markPackPickDeliveryFailed(token, row.id, {
+        reasonId: deliveryFailureReasonId.trim(),
+        notes: deliveryFailureNotes.trim() || undefined,
+      })
+      setDeliveryFailureAction(null)
+      setDeliveryFailureReasonId('')
+      setDeliveryFailureNotes('')
+      await (driverView ? loadDriverOrders() : loadAgentQueues())
+    } catch (e) {
+      setError(e instanceof ApiError ? e.message : 'Enregistrement de l’échec impossible.')
+    } finally {
+      setSavingPackId(null)
+    }
+  }
+
+  function renderDeliveryFailureActions(row: PackPickOrder) {
+    if (row.status !== 'ASSIGNED' && row.status !== 'OUT_FOR_DELIVERY') return null
+    return (
+      <div className="mt-1.5 flex flex-wrap gap-1">
+        {row.status === 'OUT_FOR_DELIVERY' ? (
+          <Button
+            type="button"
+            size="sm"
+            className={cn('h-7 px-2 text-[10px]', academyPrimarySolidButtonClass)}
+            disabled={savingPackId === row.id}
+            onClick={() => void markRowDeliveredQuick(row)}
+          >
+            Livré
+          </Button>
+        ) : null}
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          className="h-7 px-2 text-[10px]"
+          disabled={savingPackId === row.id}
+          onClick={() => {
+            setDeliveryFailureAction({ row })
+            setDeliveryFailureReasonId('')
+            setDeliveryFailureNotes('')
+            setError(null)
+          }}
+        >
+          Échec livraison
+        </Button>
+      </div>
+    )
+  }
+
+  async function markRowDeliveredQuick(row: PackPickOrder) {
+    if (!token || row.status !== 'OUT_FOR_DELIVERY') return
+    setSavingPackId(row.id)
+    setError(null)
+    try {
+      const updated = await markPackPickDelivered(token, row.id)
+      await syncCodAfterPackAction(updated, { internalDeliveryStatus: 'delivered' })
+      await (driverView ? loadDriverOrders() : loadAgentQueues())
+    } catch (e) {
+      setError(e instanceof ApiError ? e.message : 'Mise à jour du statut impossible.')
     } finally {
       setSavingPackId(null)
     }
@@ -1298,6 +1374,7 @@ export function DeliveryPage() {
                                 </DropdownMenuRadioGroup>
                               </DropdownMenuContent>
                             </DropdownMenu>
+                            {renderDeliveryFailureActions(row)}
                           </TableCell>
                         </TableRow>
                       )
@@ -1342,6 +1419,75 @@ export function DeliveryPage() {
                     <Loader2 className="size-4 animate-spin" aria-hidden />
                   ) : null}
                   Valider
+                </Button>
+              </div>
+            </div>
+          </div>
+        ) : null}
+        {deliveryFailureAction ? (
+          <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/35 p-4 sm:items-center">
+            <div className="w-full max-w-md overflow-hidden rounded-lg border border-[#E5E7EB] bg-white shadow-xl dark:border-border dark:bg-card">
+              <div className="border-b border-[#E5E7EB] px-5 py-4 dark:border-border">
+                <h2 className="text-base font-semibold text-[#1F2937] dark:text-foreground">
+                  Échec livraison
+                </h2>
+                <p className="mt-1 text-xs text-muted-foreground">
+                  Commande {packOrderNumber(deliveryFailureAction.row)}
+                </p>
+              </div>
+              <div className="px-5 py-4">
+                <div className="space-y-2">
+                  {deliveryReasons.map((reason) => (
+                    <label
+                      key={reason.id}
+                      className="flex cursor-pointer items-center gap-2 rounded-lg border border-border/70 px-3 py-2 text-sm"
+                    >
+                      <input
+                        type="radio"
+                        name="delivery-failure-reason-id"
+                        value={reason.id}
+                        checked={deliveryFailureReasonId === reason.id}
+                        onChange={() => setDeliveryFailureReasonId(reason.id)}
+                        className="size-4 accent-[var(--brand-orange)]"
+                      />
+                      <span className="min-w-0 flex-1">{reason.label}</span>
+                    </label>
+                  ))}
+                  {deliveryReasons.length === 0 ? (
+                    <p className="text-xs text-muted-foreground">Aucun motif configuré.</p>
+                  ) : null}
+                </div>
+                <textarea
+                  value={deliveryFailureNotes}
+                  onChange={(e) => setDeliveryFailureNotes(e.target.value)}
+                  rows={2}
+                  placeholder="Notes (optionnel)"
+                  className="mt-3 w-full rounded-lg border border-border bg-background px-3 py-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
+                />
+              </div>
+              <div className="flex justify-end gap-2 border-t border-[#E5E7EB] bg-[#FAFAFA] px-5 py-4 dark:border-border dark:bg-muted/30">
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => {
+                    setDeliveryFailureAction(null)
+                    setDeliveryFailureReasonId('')
+                    setDeliveryFailureNotes('')
+                  }}
+                  disabled={Boolean(savingPackId)}
+                >
+                  Annuler
+                </Button>
+                <Button
+                  type="button"
+                  className={cn(academyPrimarySolidButtonClass)}
+                  onClick={() => void submitDeliveryFailure()}
+                  disabled={!deliveryFailureReasonId || savingPackId === deliveryFailureAction.row.id}
+                >
+                  {savingPackId === deliveryFailureAction.row.id ? (
+                    <Loader2 className="size-4 animate-spin" aria-hidden />
+                  ) : null}
+                  Enregistrer
                 </Button>
               </div>
             </div>
@@ -1654,6 +1800,7 @@ export function DeliveryPage() {
                                   </DropdownMenuRadioGroup>
                                 </DropdownMenuContent>
                               </DropdownMenu>
+                              {renderDeliveryFailureActions(row)}
                             </TableCell>
                           </TableRow>
                         )
@@ -1850,6 +1997,75 @@ export function DeliveryPage() {
                   <Loader2 className="size-4 animate-spin" aria-hidden />
                 ) : null}
                 Valider
+              </Button>
+            </div>
+          </div>
+        </div>
+      ) : null}
+      {deliveryFailureAction ? (
+        <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/35 p-4 sm:items-center">
+          <div className="w-full max-w-md overflow-hidden rounded-lg border border-[#E5E7EB] bg-white shadow-xl dark:border-border dark:bg-card">
+            <div className="border-b border-[#E5E7EB] px-5 py-4 dark:border-border">
+              <h2 className="text-base font-semibold text-[#1F2937] dark:text-foreground">
+                Échec livraison
+              </h2>
+              <p className="mt-1 text-xs text-muted-foreground">
+                Commande {packOrderNumber(deliveryFailureAction.row)}
+              </p>
+            </div>
+            <div className="px-5 py-4">
+              <div className="space-y-2">
+                {deliveryReasons.map((reason) => (
+                  <label
+                    key={reason.id}
+                    className="flex cursor-pointer items-center gap-2 rounded-lg border border-border/70 px-3 py-2 text-sm"
+                  >
+                    <input
+                      type="radio"
+                      name="delivery-failure-reason-id-admin"
+                      value={reason.id}
+                      checked={deliveryFailureReasonId === reason.id}
+                      onChange={() => setDeliveryFailureReasonId(reason.id)}
+                      className="size-4 accent-[var(--brand-orange)]"
+                    />
+                    <span className="min-w-0 flex-1">{reason.label}</span>
+                  </label>
+                ))}
+                {deliveryReasons.length === 0 ? (
+                  <p className="text-xs text-muted-foreground">Aucun motif configuré.</p>
+                ) : null}
+              </div>
+              <textarea
+                value={deliveryFailureNotes}
+                onChange={(e) => setDeliveryFailureNotes(e.target.value)}
+                rows={2}
+                placeholder="Notes (optionnel)"
+                className="mt-3 w-full rounded-lg border border-border bg-background px-3 py-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
+              />
+            </div>
+            <div className="flex justify-end gap-2 border-t border-[#E5E7EB] bg-[#FAFAFA] px-5 py-4 dark:border-border dark:bg-muted/30">
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => {
+                  setDeliveryFailureAction(null)
+                  setDeliveryFailureReasonId('')
+                  setDeliveryFailureNotes('')
+                }}
+                disabled={Boolean(savingPackId)}
+              >
+                Annuler
+              </Button>
+              <Button
+                type="button"
+                className={cn(academyPrimarySolidButtonClass)}
+                onClick={() => void submitDeliveryFailure()}
+                disabled={!deliveryFailureReasonId || savingPackId === deliveryFailureAction.row.id}
+              >
+                {savingPackId === deliveryFailureAction.row.id ? (
+                  <Loader2 className="size-4 animate-spin" aria-hidden />
+                ) : null}
+                Enregistrer
               </Button>
             </div>
           </div>

@@ -396,7 +396,7 @@ export function TermsContentFr() {
       </LegalSection>
 
       <LegalSection id="section-11" title="11. Suspension et résiliation">
-        <LegalSubsection title="a) Suspension par After Lead">
+        <LegalSubsection title={`a) Suspension par ${companyName}`}>
           <p>
             {companyName}{' '}peut suspendre ou limiter l&apos;accès au Service en cas de violation des CGU,
             de non-paiement après expiration du délai de grâce, de risque avéré pour la sécurité du

@@ -153,7 +153,8 @@ export const en: Dictionary = {
     privacy: 'Privacy',
     terms: 'Terms',
     dataDeletion: 'Data deletion',
-    copyright: '© 2026 AfterLead',
+    copyright: '© 2026 Flow creative',
+    productBy: 'After Lead is published by',
   },
   theme: {
     light: 'Switch to light theme',

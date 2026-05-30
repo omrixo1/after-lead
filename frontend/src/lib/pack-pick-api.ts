@@ -226,6 +226,18 @@ export function markPackPickDelivered(token: string, id: string, deliveryNotes?:
   })
 }
 
+export function markPackPickDeliveryFailed(
+  token: string,
+  id: string,
+  payload: { reasonId: string; notes?: string },
+) {
+  return apiFetch<PackPickOrder>(`/pack-pick/${id}/delivery-failed`, {
+    method: 'POST',
+    token,
+    body: JSON.stringify(payload),
+  })
+}
+
 export function schedulePackPickDelivery(
   token: string,
   id: string,

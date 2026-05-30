@@ -62,3 +62,14 @@ export class ScheduleDeliveryDto {
   @MaxLength(1000)
   deliveryNotes?: string
 }
+
+export class MarkDeliveryFailedDto {
+  @IsString()
+  @MaxLength(120)
+  reasonId!: string
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(1000)
+  notes?: string
+}

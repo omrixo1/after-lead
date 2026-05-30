@@ -90,6 +90,8 @@ export type ShopifyOrder = {
   warehouseUnresolvedSplit?: boolean
   /** Statut ERP (`UniversalOrder.status`) — pipeline livraison externe. */
   erp_order_status?: string | null
+  /** Identifiant interne UniversalOrder (actions ERP). */
+  erp_universal_order_id?: string | null
 }
 
 export type ShopifyOrdersResponse = {
@@ -172,6 +174,8 @@ export type CodOrderConfirmation = {
   disqualifiedReasonSlug?: string | null
   /** Commande manuelle créée déjà confirmée : masquée de la table Confirmation COD. */
   excludeFromCodConfirmationList?: boolean
+  /** SKUs / variantes sans mapping inventaire actif après confirmation. */
+  unmappedSkus?: string[]
   createdAt: string
   updatedAt: string
 }
@@ -513,6 +517,13 @@ export function patchShopifyOrderStatusBySource(
       headers: shopifyHeaders(body.shopDomain),
       body: JSON.stringify(body),
     },
+  )
+}
+
+export function markFcOrderShipped(token: string, universalOrderId: string) {
+  return apiFetch<{ ok: true } | { ok: true; skipped: string }>(
+    `/shopify/orders/${encodeURIComponent(universalOrderId)}/mark-fc-shipped`,
+    { method: 'POST', token },
   )
 }
 

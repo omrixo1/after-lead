@@ -373,7 +373,7 @@ export function TermsContentEn() {
       </LegalSection>
 
       <LegalSection id="section-11" title="11. Suspension and Termination">
-        <LegalSubsection title="a) Suspension by After Lead">
+        <LegalSubsection title={`a) Suspension by ${companyName}`}>
           <p>
             {companyName}{' '}may suspend or limit access to the Service in the event of a violation of these
             Terms, non-payment after expiration of the grace period, a proven risk to Service security,

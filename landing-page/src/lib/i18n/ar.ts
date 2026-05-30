@@ -153,7 +153,8 @@ export const ar: Dictionary = {
     privacy: 'الخصوصية',
     terms: 'الشروط',
     dataDeletion: 'حذف البيانات',
-    copyright: '© 2026 AfterLead',
+    copyright: '© 2026 Flow creative',
+    productBy: 'After Lead منشور من قبل',
   },
   theme: {
     light: 'تفعيل الوضع الفاتح',

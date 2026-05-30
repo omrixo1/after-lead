@@ -1,5 +1,7 @@
 import type { Metadata } from 'next'
 
+import { LEGAL } from '@/lib/legal'
+
 export const SITE_URL =
   process.env.NEXT_PUBLIC_SITE_URL?.replace(/\/$/, '') ?? 'https://afterlead.io'
 
@@ -111,9 +113,9 @@ export const rootMetadata: Metadata = {
   },
   description: SEO.defaultDescription,
   applicationName: SEO.siteName,
-  authors: [{ name: SEO.siteName, url: SITE_URL }],
-  creator: SEO.siteName,
-  publisher: SEO.siteName,
+  authors: [{ name: LEGAL.companyName, url: SITE_URL }],
+  creator: LEGAL.companyName,
+  publisher: LEGAL.companyName,
   category: 'technology',
   keywords: [...SEO.keywords],
   formatDetection: {
@@ -177,10 +179,19 @@ export function organizationJsonLd() {
       {
         '@type': 'Organization',
         '@id': `${SITE_URL}/#organization`,
-        name: SEO.siteName,
+        name: LEGAL.companyName,
+        legalName: LEGAL.companyName,
         url: SITE_URL,
         logo: `${SITE_URL}/favicon.svg`,
         email: SEO.contactEmail,
+        address: {
+          '@type': 'PostalAddress',
+          streetAddress: "L'Aouina, Cité Aziza",
+          addressLocality: 'La Marsa',
+          addressRegion: 'Tunis',
+          postalCode: '2046',
+          addressCountry: 'TN',
+        },
         sameAs: [],
       },
       {

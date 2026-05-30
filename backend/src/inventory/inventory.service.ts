@@ -1209,7 +1209,7 @@ export class InventoryService {
     order: UniversalOrderForStockCheck,
     tenantId: string,
     options?: { reserveOnConfirm?: boolean },
-  ): Promise<{ ok: boolean; failures: StockFailure[] }> {
+  ): Promise<{ ok: boolean; failures: StockFailure[]; unmappedSkus: string[] }> {
     const mapTenant =
       order.tenantId && order.tenantId.trim() !== '' ? order.tenantId.trim() : tenantId
     const merged = extractOrderLines({
@@ -1218,8 +1218,9 @@ export class InventoryService {
       channelIntegration: order.channelIntegration,
     })
     const failures: StockFailure[] = []
+    const unmappedSkus: string[] = []
     if (merged.length === 0) {
-      return { ok: true, failures }
+      return { ok: true, failures, unmappedSkus }
     }
 
     this.logger.debug(
@@ -1242,7 +1243,7 @@ export class InventoryService {
     }
 
     if (resolvedLines.length === 0) {
-      return { ok: true, failures }
+      return { ok: true, failures, unmappedSkus }
     }
 
     const mappingKey = (channelType: ChannelType, sourceVariantId: string) =>
@@ -1302,16 +1303,19 @@ export class InventoryService {
 
     for (const line of resolvedLines) {
       const mapping = mappingByKey.get(mappingKey(line.channelType, line.sourceVariantId))
+      const lineLabel = line.sku?.trim() || line.sourceVariantId
       if (!mapping) {
         this.logger.warn(
           `[STOCK-CHECK] No mapping for variant ${line.sourceVariantId} channelType=${line.channelType} tenantId=${mapTenant} — skipping`,
         )
+        if (!unmappedSkus.includes(lineLabel)) unmappedSkus.push(lineLabel)
         continue
       }
       if (!mapping.isActive) {
         this.logger.warn(
           `[STOCK-CHECK] Inactive mapping for variant ${line.sourceVariantId} channelType=${line.channelType} — skipping`,
         )
+        if (!unmappedSkus.includes(lineLabel)) unmappedSkus.push(lineLabel)
         continue
       }
 
@@ -1319,6 +1323,7 @@ export class InventoryService {
         this.logger.warn(
           `[STOCK-CHECK] Mapping ${mapping.id} has no inventoryItemId for variant ${line.sourceVariantId} — skipping`,
         )
+        if (!unmappedSkus.includes(lineLabel)) unmappedSkus.push(lineLabel)
         continue
       }
 
@@ -1381,7 +1386,7 @@ export class InventoryService {
       this.logger.warn(
         `[STOCK-CHECK] ${failures.length} insufficient line(s) for order ${order.id ?? 'n/a'}`,
       )
-      return { ok: false, failures }
+      return { ok: false, failures, unmappedSkus }
     }
 
     const orderId = order.id?.trim()
@@ -1405,7 +1410,14 @@ export class InventoryService {
       this.logger.log(`[STOCK-CHECK] OK for order ${order.id ?? 'n/a'} (${merged.length} line(s))`)
     }
 
-    return { ok: true, failures }
+    if (unmappedSkus.length > 0 && order.id?.trim()) {
+      await this.prisma.universalOrder.update({
+        where: { id: order.id.trim() },
+        data: { stockWarning: true },
+      })
+    }
+
+    return { ok: true, failures, unmappedSkus }
   }
 
   /**

@@ -4,6 +4,7 @@ import {
   Get,
   Param,
   Patch,
+  Post,
   Query,
   Req,
   UseGuards,
@@ -21,6 +22,7 @@ import {
   CancelPackPickOrderDto,
   HandToCarrierDto,
   MarkDeliveredDto,
+  MarkDeliveryFailedDto,
   MarkPackedDto,
   ScheduleDeliveryDto,
 } from './dto/update-pack-pick-order.dto'
@@ -140,6 +142,17 @@ export class PackPickController {
   ) {
     const tenantId = resolveRequestTenantId(req.user, tenantIdHint)
     return this.packPick.markDelivered(tenantId, id, dto)
+  }
+
+  @Post(':id/delivery-failed')
+  markDeliveryFailed(
+    @Param('id') id: string,
+    @Body() dto: MarkDeliveryFailedDto,
+    @Req() req: { user: JwtPayloadUser },
+    @Query('tenantId') tenantIdHint?: string,
+  ) {
+    const tenantId = resolveRequestTenantId(req.user, tenantIdHint)
+    return this.packPick.markDeliveryFailed(tenantId, id, dto, req.user.sub)
   }
 
   @Patch(':id/scheduled')

@@ -512,12 +512,21 @@ export class ReturnsService {
       }
     }
 
-    const receiptTrigger =
-      condition === 'DAMAGED'
-        ? 'RETURN_RECEIVED_DAMAGED_AT_WAREHOUSE'
-        : 'RETURN_RECEIVED_AT_WAREHOUSE'
+    const priorReturnLikeMovement = await this.prisma.inventoryMovement.findFirst({
+      where: {
+        universalOrderId: orderId,
+        movementType: { in: ['RETURN', 'RELEASE', 'RETURN_DAMAGED'] },
+      },
+      select: { id: true, movementType: true, trigger: true },
+    })
 
-    const priorMovement = await this.prisma.inventoryMovement.findFirst({
+    const legacyReturnMovement =
+      priorReturnLikeMovement?.movementType === 'RETURN' &&
+      priorReturnLikeMovement.trigger === 'ORDER_RETURNED'
+        ? priorReturnLikeMovement
+        : null
+
+    const priorReceiptMovement = await this.prisma.inventoryMovement.findFirst({
       where: {
         universalOrderId: orderId,
         trigger: { in: ['RETURN_RECEIVED_AT_WAREHOUSE', 'RETURN_RECEIVED_DAMAGED_AT_WAREHOUSE'] },
@@ -525,33 +534,34 @@ export class ReturnsService {
       select: { id: true, trigger: true },
     })
 
-    const legacyReturnMovement =
-      priorMovement == null
-        ? await this.prisma.inventoryMovement.findFirst({
-            where: {
-              universalOrderId: orderId,
-              trigger: 'ORDER_RETURNED',
-              movementType: 'RETURN',
-            },
-            select: { id: true },
-          })
-        : null
-
     let stockWarning = false
     let stockApplied = false
-    if (!priorMovement) {
-      if (legacyReturnMovement) {
+    if (!priorReceiptMovement) {
+      if (legacyReturnMovement && condition !== 'DAMAGED') {
         this.logger.warn(
-          `[RETURNS] Legacy ORDER_RETURNED found for order=${orderId}, applying ${receiptTrigger} anyway`,
+          `[RETURNS] RETURN already applied via lifecycle for order=${orderId}, skipping duplicate stock movement`,
         )
+        stockApplied = true
+      } else if (legacyReturnMovement && condition === 'DAMAGED') {
+        this.logger.warn(
+          `[RETURNS] Legacy ORDER_RETURNED found for order=${orderId}, applying RETURN_DAMAGED at warehouse receipt`,
+        )
+        const applied = await this.lifecycle.applyReturnStockReceived(
+          orderId,
+          tenantId,
+          condition,
+        )
+        stockWarning = applied.stockWarning
+        stockApplied = true
+      } else {
+        const applied = await this.lifecycle.applyReturnStockReceived(
+          orderId,
+          tenantId,
+          condition,
+        )
+        stockWarning = applied.stockWarning
+        stockApplied = true
       }
-      const applied = await this.lifecycle.applyReturnStockReceived(
-        orderId,
-        tenantId,
-        condition,
-      )
-      stockWarning = applied.stockWarning
-      stockApplied = true
     }
 
     const now = new Date()

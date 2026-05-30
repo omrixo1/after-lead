@@ -1,8 +1,8 @@
 export const LEGAL = {
   appName: 'After Lead',
-  companyName: 'After Lead',
-  companyAddress: "L'Aouina, Tunis, Tunisie 2045",
-  companyContactLine: 'After Lead · contact@afterlead.io · afterlead.io',
+  companyName: 'Flow creative',
+  companyAddress: "L'Aouina, Cité Aziza, La Marsa, Tunis 2046",
+  companyContactLine: 'Flow creative · contact@afterlead.io · afterlead.io',
   contactEmail: 'contact@afterlead.io',
   privacyEmail: 'privacy@afterlead.io',
   legalEmail: 'legal@afterlead.io',
@@ -12,5 +12,3 @@ export const LEGAL = {
   governingLaw: 'Tunisie',
   siteUrl: 'https://afterlead.io',
 } as const
-
-export { SITE_URL } from '@/lib/seo'

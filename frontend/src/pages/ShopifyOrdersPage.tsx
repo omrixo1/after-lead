@@ -81,6 +81,7 @@ import {
   type ShopifyOrdersResponse,
   type ShopifyStore,
   listShopifyStores,
+  markFcOrderShipped,
 } from '@/lib/shopify-api'
 import { createdAtRangeForApi } from '@/lib/shopify-created-at-range'
 import {
@@ -433,6 +434,7 @@ export function ShopifyOrdersPage() {
   const [loadingStores, setLoadingStores] = useState(true)
   const [loadingOrders, setLoadingOrders] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [fcShipBusyUniversalId, setFcShipBusyUniversalId] = useState<string | null>(null)
   const [cursorStack, setCursorStack] = useState<(string | null)[]>([])
   const [pageCursor, setPageCursor] = useState<string | null>(null)
   const [searchQuery, setSearchQuery] = useState('')
@@ -743,6 +745,21 @@ export function ShopifyOrdersPage() {
       setPageCursor(prevCursor)
       return rest
     })
+  }
+
+  async function handleMarkFcShipped(order: ShopifyOrder) {
+    const universalOrderId = order.erp_universal_order_id?.trim()
+    if (!token || !universalOrderId) return
+    setFcShipBusyUniversalId(universalOrderId)
+    setError(null)
+    try {
+      await markFcOrderShipped(token, universalOrderId)
+      await loadOrders(false)
+    } catch (e) {
+      setError(e instanceof ApiError ? e.message : 'Marquage expédition FC impossible.')
+    } finally {
+      setFcShipBusyUniversalId(null)
+    }
   }
 
   async function toggleCustomerBlacklist(order: ShopifyOrder, phone: string, next: boolean) {
@@ -1530,8 +1547,30 @@ export function ShopifyOrdersPage() {
                                     return df.format(new Date(row.created_at))
                                   case 'admin': {
                                     const isManualOrderRow = row.id < 0
+                                    const fcUniversalId = row.erp_universal_order_id?.trim()
+                                    const showFcShipped =
+                                      row.executionFulfillmentType === 'FULFILLMENT_CENTER' &&
+                                      (row.erp_order_status === 'CONFIRMED' ||
+                                        row.erp_order_status === 'OPEN') &&
+                                      Boolean(fcUniversalId)
                                     return (
                                       <div className="flex justify-end gap-0.5 py-0.5">
+                                        {showFcShipped ? (
+                                          <Button
+                                            type="button"
+                                            variant="outline"
+                                            size="sm"
+                                            className="h-8 px-2 text-[10px] leading-tight"
+                                            disabled={fcShipBusyUniversalId === fcUniversalId}
+                                            onClick={() => void handleMarkFcShipped(row)}
+                                          >
+                                            {fcShipBusyUniversalId === fcUniversalId ? (
+                                              <Loader2 className="size-3.5 animate-spin" aria-hidden />
+                                            ) : (
+                                              'Expédié FC'
+                                            )}
+                                          </Button>
+                                        ) : null}
                                         {isManualOrderRow ? (
                                           <Tooltip>
                                             <TooltipTrigger asChild>

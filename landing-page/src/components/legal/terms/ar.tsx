@@ -358,7 +358,7 @@ export function TermsContentAr() {
       </LegalSection>
 
       <LegalSection id="section-11" title="11. التعليق والإنهاء">
-        <LegalSubsection title="a) التعليق من قبل After Lead">
+        <LegalSubsection title={`a) التعليق من قبل ${companyName}`}>
           <p>
             يجوز لـ {companyName}{' '}تعليق أو تقييد الوصول إلى الخدمة في حال انتهاك هذه الشروط، أو عدم
             السداد بعد انتهاء مهلة السماح، أو وجود خطر مثبت على أمان الخدمة، أو بناءً على طلب سلطة

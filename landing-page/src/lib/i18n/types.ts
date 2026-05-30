@@ -98,6 +98,7 @@ export type Dictionary = {
     terms: string
     dataDeletion: string
     copyright: string
+    productBy: string
   }
   theme: {
     light: string

@@ -1262,6 +1262,7 @@ export function CodConfirmationsPage() {
   /** Menu « Marquer… » (colonne statut) : contrôlé pour se fermer tout de suite au clic (moins de sensation de blocage). */
   const [markStatusMenuOrderId, setMarkStatusMenuOrderId] = useState<number | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [stockMappingWarning, setStockMappingWarning] = useState<string | null>(null)
   const [pageSize, setPageSize] = useState<CodPageSize>(() => getStoredCodPageSize(25))
   const [page, setPage] = useState(0)
   const [cursorStack, setCursorStack] = useState<(string | null)[]>([])
@@ -2883,6 +2884,13 @@ export function CodConfirmationsPage() {
           }
           invalidateCodStockPreview(order.id, selectedShopDomain)
           invalidatePackPickAfterCodConfirm(queryClient)
+          if (row.unmappedSkus?.length) {
+            setStockMappingWarning(
+              `Stock non tracé pour: ${row.unmappedSkus.join(', ')} — configurez le mapping produit dans Inventaire.`,
+            )
+          } else {
+            setStockMappingWarning(null)
+          }
         } catch (e) {
           handleConfirmModalPersistError(e, order, prevSnapshot, deliveryOut, force)
         } finally {
@@ -3332,6 +3340,14 @@ export function CodConfirmationsPage() {
             ) : (
               <p className="mb-4 rounded-lg bg-destructive/10 px-4 py-3 text-sm text-destructive">{tableErrorBanner}</p>
             )
+          ) : null}
+          {stockMappingWarning ? (
+            <p
+              className="mb-4 rounded-lg border border-amber-200/80 bg-amber-50 px-4 py-3 text-sm text-amber-950 dark:border-amber-900/50 dark:bg-amber-950/30 dark:text-amber-100"
+              role="status"
+            >
+              {stockMappingWarning}
+            </p>
           ) : null}
           {!selectedShopDomain ? null : ordersQuery.isPending && !ordersQuery.data ? (
             <SkeletonTable

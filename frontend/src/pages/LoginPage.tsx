@@ -7,6 +7,11 @@ import {
   AuthTurnstileField,
   type AuthTurnstileFieldHandle,
 } from '@/components/auth/auth-turnstile-field'
+import {
+  LoginLegalModal,
+  loginLegalDocLabel,
+  type LoginLegalDoc,
+} from '@/components/auth/login-legal-modal'
 import { AfterLeadLogo } from '@/components/layout/after-lead-logo'
 import { ApiError } from '@/lib/api'
 import { getApiBase } from '@/lib/api-base'
@@ -123,6 +128,7 @@ export function LoginPage() {
   const [turnstileToken, setTurnstileToken] = useState<string | null>(null)
   const [turnstileError, setTurnstileError] = useState<string | null>(null)
   const [submitting, setSubmitting] = useState(false)
+  const [legalDoc, setLegalDoc] = useState<LoginLegalDoc | null>(null)
   const turnstileRef = useRef<AuthTurnstileFieldHandle>(null)
 
   function resetTurnstile() {
@@ -347,18 +353,29 @@ export function LoginPage() {
                 </div>
               </div>
 
-              <div className="flex items-center gap-2">
-                <input
-                  id="login-remember"
-                  type="checkbox"
-                  checked={rememberMe}
-                  onChange={(e) => setRememberMe(e.target.checked)}
-                  disabled={submitting}
-                  className="size-4 rounded border-white/15 bg-white/[0.06] accent-white"
-                />
-                <label htmlFor="login-remember" className="cursor-pointer text-sm text-white/60">
-                  Remember me
-                </label>
+              <div className="flex items-center justify-between gap-3">
+                <div className="flex items-center gap-2">
+                  <input
+                    id="login-remember"
+                    type="checkbox"
+                    checked={rememberMe}
+                    onChange={(e) => setRememberMe(e.target.checked)}
+                    disabled={submitting}
+                    className="size-4 rounded border-white/15 bg-white/[0.06] accent-white"
+                  />
+                  <label htmlFor="login-remember" className="cursor-pointer text-sm text-white/60">
+                    Remember me
+                  </label>
+                </div>
+                <a
+                  href="mailto:contact@afterlead.io?subject=After%20Lead%20-%20Password%20reset"
+                  className={cn(
+                    authSwitchLinkClass,
+                    'shrink-0 text-sm text-white/60 hover:text-white/90',
+                  )}
+                >
+                  Forgot password?
+                </a>
               </div>
 
               {error ? (
@@ -577,20 +594,28 @@ export function LoginPage() {
 
           <p className="mt-8 text-center text-xs leading-relaxed text-white/45">
             By continuing, I agree to After Lead&apos;s{' '}
-            <a href="#" className={legalLinkClass}>
-              terms
-            </a>
-            ,{' '}
-            <a href="#" className={legalLinkClass}>
-              privacy policy
-            </a>
-            , and{' '}
-            <a href="#" className={legalLinkClass}>
-              cookie policy
-            </a>
+            {(['terms', 'privacy'] as const).map((doc, index) => (
+              <span key={doc}>
+                {index > 0 ? ' and ' : null}
+                <button
+                  type="button"
+                  className={legalLinkClass}
+                  onClick={() => setLegalDoc(doc)}
+                >
+                  {loginLegalDocLabel(doc)}
+                </button>
+              </span>
+            ))}
             .
           </p>
         </main>
+
+        <LoginLegalModal
+          doc={legalDoc}
+          onOpenChange={(open) => {
+            if (!open) setLegalDoc(null)
+          }}
+        />
 
         <aside className="hidden min-h-[calc(100svh-4rem)] rounded-3xl bg-[#d9d9d9] p-8 text-[#8a8a8a] lg:flex lg:items-center lg:justify-center">
           <div className="relative flex size-36 items-center justify-center">

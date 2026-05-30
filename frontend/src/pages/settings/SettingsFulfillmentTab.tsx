@@ -1120,26 +1120,19 @@ export function SettingsFulfillmentTab({
                                         <div className="flex items-center gap-3">
                                           <span
                                             className={cn(
-                                              'relative inline-flex h-7 w-14 shrink-0 items-center rounded-full border transition-all duration-200',
+                                              'inline-flex h-6 w-11 shrink-0 items-center rounded-full p-[3px] transition-colors duration-200',
                                               active
-                                                ? 'border-[var(--brand-orange)] bg-[var(--brand-orange)]'
-                                                : 'border-[#D1D5DB] bg-[#D1D5DB] dark:border-[#4B5563] dark:bg-[#4B5563]',
+                                                ? 'bg-[var(--brand-orange)]'
+                                                : 'bg-[#D1D5DB] dark:bg-[#4B5563]',
                                             )}
+                                            aria-hidden
                                           >
                                             <span
                                               className={cn(
-                                                'absolute top-1/2 size-6 -translate-y-1/2 rounded-full bg-white shadow-[0_2px_6px_rgba(0,0,0,0.25)] transition-transform duration-200',
-                                                active ? 'translate-x-7' : 'translate-x-0.5',
+                                                'block size-[18px] shrink-0 rounded-full bg-white shadow-[0_1px_3px_rgba(0,0,0,0.22)] transition-transform duration-200 ease-out',
+                                                active ? 'translate-x-5' : 'translate-x-0',
                                               )}
                                             />
-                                            <span
-                                              className={cn(
-                                                'w-full px-2 text-[10px] font-bold uppercase tracking-wide',
-                                                active ? 'text-white' : 'text-white/85',
-                                              )}
-                                            >
-                                              {active ? 'ON' : 'OFF'}
-                                            </span>
                                           </span>
                                           <span className="min-w-0 text-xs font-semibold leading-tight">
                                             {item.name}

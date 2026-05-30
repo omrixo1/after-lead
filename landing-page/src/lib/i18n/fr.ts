@@ -153,7 +153,8 @@ export const fr: Dictionary = {
     privacy: 'Confidentialité',
     terms: 'CGU',
     dataDeletion: 'Suppression des données',
-    copyright: '© 2026 AfterLead',
+    copyright: '© 2026 Flow creative',
+    productBy: 'After Lead est édité par',
   },
   theme: {
     light: 'Activer le thème clair',

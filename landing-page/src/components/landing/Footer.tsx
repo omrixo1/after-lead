@@ -5,6 +5,7 @@ import { useMemo } from 'react'
 
 import { fadeUp } from '@/lib/motion'
 import { NAV_HREFS } from '@/lib/landing'
+import { LEGAL } from '@/lib/legal'
 
 import { useLocale } from './locale-provider'
 import { Logo } from './Logo'
@@ -87,6 +88,11 @@ export function Footer() {
             <p className="mt-3 max-w-[260px] text-sm leading-relaxed text-muted-foreground sm:mt-4">
               {t.footer.tagline}
             </p>
+            <p className="mt-4 max-w-[280px] text-xs leading-relaxed text-muted-foreground/90">
+              <span className="font-medium text-muted-foreground">{LEGAL.companyName}</span>
+              <br />
+              {LEGAL.companyAddress}
+            </p>
             <div className="mt-5 flex items-center gap-3 lg:hidden">
               {socials.map((s) => (
                 <a
@@ -119,22 +125,27 @@ export function Footer() {
           ))}
         </div>
 
-        <div className="mt-8 flex flex-col gap-5 border-t border-border pt-6 sm:mt-12 sm:flex-row sm:items-center sm:justify-between sm:pt-8">
-          <p className="text-center text-xs leading-relaxed text-muted-foreground sm:text-left sm:text-sm">
-            {t.footer.copyright}
-            <span className="mx-2 hidden sm:inline">·</span>
-            <span className="mt-1 flex items-center justify-center gap-3 sm:mt-0 sm:inline-flex">
+        <div className="mt-8 flex flex-col gap-5 border-t border-border pt-6 sm:mt-12 sm:flex-row sm:items-end sm:justify-between sm:pt-8">
+          <div className="text-center text-xs leading-relaxed text-muted-foreground sm:text-left sm:text-sm">
+            <p>{t.footer.copyright}</p>
+            <p className="mt-1 text-[11px] text-muted-foreground/80 sm:text-xs">
+              {t.footer.productBy}{' '}
+              <span className="font-medium text-muted-foreground">{LEGAL.companyName}</span>
+              {' · '}
+              {LEGAL.companyAddress}
+            </p>
+            <p className="mt-2 flex items-center justify-center gap-3 sm:justify-start">
               <Link href="/privacy" className="hover:text-brand">
                 {t.footer.privacy}
               </Link>
-              <span className="text-white/20" aria-hidden>
+              <span className="text-border" aria-hidden>
                 ·
               </span>
               <Link href="/terms" className="hover:text-brand">
                 {t.footer.terms}
               </Link>
-            </span>
-          </p>
+            </p>
+          </div>
           <div className="hidden items-center gap-3 lg:flex">
             {socials.map((s) => (
               <a

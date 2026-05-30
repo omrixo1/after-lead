@@ -244,6 +244,8 @@ export interface CodOrderConfirmation {
   disqualifiedReasonSlug: string | null
   /** Commande manuelle saisie déjà « confirmée » : masquée de la table Confirmation COD. */
   excludeFromCodConfirmationList: boolean
+  /** SKUs / variantes sans mapping inventaire actif après confirmation. */
+  unmappedSkus?: string[]
   createdAt: string
   updatedAt: string
 }
@@ -1587,6 +1589,8 @@ export class ShopifyService {
         fulfillmentConfigType: fulfillmentConfigTypeForApi(r),
         executionFulfillmentType: r.executionFulfillmentType ?? null,
         fulfillmentActiveModesSnapshot: r.fulfillmentActiveModesSnapshot ?? [],
+        erp_universal_order_id: r.id,
+        erp_order_status: r.status,
       }
     })
 
@@ -1613,6 +1617,42 @@ export class ShopifyService {
     }
     await this.orderLifecycle.safeOnOrderStatusChange(row.id, newStatus, tenantId)
     return { ok: true as const }
+  }
+
+  /** Marquage manuel expédition FC (sans intégration API partenaire). */
+  async markFulfillmentCenterOrderShipped(
+    universalOrderId: string,
+    access: ShopAccessContext,
+  ): Promise<{ ok: true } | { ok: true; skipped: string }> {
+    const tenantId = this.requireTenant(access)
+    const order = await this.prisma.universalOrder.findFirst({
+      where: { id: universalOrderId.trim(), tenantId },
+      select: {
+        id: true,
+        tenantId: true,
+        status: true,
+        executionFulfillmentType: true,
+      },
+    })
+    if (!order) {
+      throw new NotFoundException('Commande introuvable ou hors de votre organisation.')
+    }
+    if (order.executionFulfillmentType !== 'FULFILLMENT_CENTER') {
+      throw new BadRequestException(
+        'Seules les commandes Fulfillment Center peuvent être marquées expédiées via cette action.',
+      )
+    }
+    const st = String(order.status ?? '').trim().toUpperCase()
+    if (st === 'SHIPPED') {
+      return { ok: true, skipped: 'already_shipped' }
+    }
+    if (st !== 'CONFIRMED' && st !== 'OPEN') {
+      throw new BadRequestException(
+        `Statut ERP incompatible (${order.status ?? 'null'}) — attendu CONFIRMED ou OPEN.`,
+      )
+    }
+    await this.orderLifecycle.safeOnOrderStatusChange(order.id, 'ORDER_SHIPPED', order.tenantId)
+    return { ok: true }
   }
 
   async changeOrderStatusByExternalId(
@@ -2738,6 +2778,8 @@ export class ShopifyService {
       effectiveStatus === 'confirmed' && prevStatus !== 'confirmed'
     const transitioningToCancelled =
       effectiveStatus === 'cancelled' && prevStatus !== 'cancelled'
+    const transitioningToDisqualified =
+      effectiveStatus === 'disqualified' && prevStatus !== 'disqualified'
     const transitioningToReturned =
       effectiveStatus === 'returned' && prevStatus !== 'returned'
     const transitioningToShippedCod =
@@ -2756,9 +2798,12 @@ export class ShopifyService {
     const needsUniversalOrder =
       transitioningToConfirmed ||
       transitioningToCancelled ||
+      transitioningToDisqualified ||
       transitioningToReturned ||
       transitioningToDelivered ||
       transitioningToShippedCod
+
+    let confirmationUnmappedSkus: string[] = []
 
     let codLifecycleResolved: CodUniversalOrderResolved | null = null
     if (needsUniversalOrder) {
@@ -2854,6 +2899,11 @@ export class ShopifyService {
           tenantIdCtx,
           { reserveOnConfirm: true },
         )
+        if (stock.unmappedSkus.length > 0) {
+          confirmationUnmappedSkus = [
+            ...new Set([...confirmationUnmappedSkus, ...stock.unmappedSkus]),
+          ]
+        }
         if (!stock.ok) {
           throw new HttpException(
             {
@@ -3089,6 +3139,7 @@ export class ShopifyService {
     if (
       (transitioningToConfirmed ||
         transitioningToCancelled ||
+        transitioningToDisqualified ||
         transitioningToReturned) &&
       codLifecycleResolved?.id
     ) {
@@ -3099,13 +3150,23 @@ export class ShopifyService {
       const lifecycleStatus =
         effectiveStatus === 'confirmed'
           ? 'ORDER_CONFIRMED'
-          : effectiveStatus === 'cancelled'
+          : effectiveStatus === 'cancelled' || effectiveStatus === 'disqualified'
             ? 'ORDER_CANCELLED'
             : 'ORDER_RETURNED'
+      const cancellationNote =
+        lifecycleStatus === 'ORDER_CANCELLED'
+          ? effectiveStatus === 'disqualified'
+            ? `Annulé automatiquement — commande disqualifiée le ${now.toLocaleDateString('fr-FR')}`
+            : `Annulé automatiquement — commande COD annulée le ${now.toLocaleDateString('fr-FR')}`
+          : null
       await this.orderLifecycle.safeOnOrderStatusChange(
         codLifecycleResolved.id,
         lifecycleStatus,
         codLifecycleResolved.tenantId ?? null,
+        {
+          actorUserId: input.updatedById,
+          packPickCancellationNote: cancellationNote,
+        },
       )
       if (lifecycleStatus === 'ORDER_CONFIRMED') {
         try {
@@ -3221,6 +3282,9 @@ export class ShopifyService {
       statusHistory: this.parseCodStatusHistory(row.statusHistory),
       disqualifiedReasonSlug: row.disqualifiedReasonSlug ?? null,
       excludeFromCodConfirmationList: row.excludeFromCodConfirmationList,
+      ...(confirmationUnmappedSkus.length > 0
+        ? { unmappedSkus: confirmationUnmappedSkus }
+        : {}),
       createdAt: this.safeDateToIsoRequired(row.createdAt),
       updatedAt: this.safeDateToIsoRequired(row.updatedAt),
     }

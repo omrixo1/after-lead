@@ -32,6 +32,7 @@ import type {
   CancelPackPickOrderDto,
   HandToCarrierDto,
   MarkDeliveredDto,
+  MarkDeliveryFailedDto,
   MarkPackedDto,
   ScheduleDeliveryDto,
 } from './dto/update-pack-pick-order.dto'
@@ -1146,5 +1147,99 @@ export class PackPickService {
         shopDomain: order.channelIntegration.shopDomain,
       },
     }
+  }
+
+  /**
+   * Annule les lignes Pack & Pick actives quand la commande universelle passe en CANCELLED (COD).
+   */
+  async cancelActiveForUniversalOrderOnLifecycle(
+    universalOrderId: string,
+    cancellationNote?: string | null,
+  ): Promise<void> {
+    const activeRows = await this.prisma.packPickOrder.findMany({
+      where: {
+        universalOrderId,
+        status: { notIn: ['DELIVERED', 'CANCELLED'] },
+      },
+      select: { id: true, packingNotes: true },
+    })
+    if (activeRows.length === 0) return
+
+    const dateLabel = new Date().toLocaleDateString('fr-FR', {
+      day: '2-digit',
+      month: '2-digit',
+      year: 'numeric',
+    })
+    const autoNote =
+      cancellationNote?.trim() ||
+      `Annulé automatiquement — commande COD annulée le ${dateLabel}`
+
+    for (const row of activeRows) {
+      const prior = row.packingNotes?.trim()
+      await this.prisma.packPickOrder.update({
+        where: { id: row.id },
+        data: {
+          status: 'CANCELLED',
+          assignedDriverId: null,
+          assignedDriverName: null,
+          assignedAt: null,
+          scheduledDeliveryAt: null,
+          packingNotes: prior ? `${prior}\n${autoNote}` : autoNote,
+        },
+      })
+    }
+    this.logger.log(
+      `[PackPick] Cancelled ${activeRows.length} active row(s) for universalOrderId=${universalOrderId}`,
+    )
+  }
+
+  async markDeliveryFailed(
+    tenantId: string,
+    id: string,
+    dto: MarkDeliveryFailedDto,
+    actorUserId: string,
+  ) {
+    const row = await this.getOwned(tenantId, id)
+    this.expectFulfillmentType(row, 'LIVRAISON_INTERNE')
+    if (!['ASSIGNED', 'OUT_FOR_DELIVERY'].includes(row.status)) {
+      throw new ConflictException(
+        'Échec livraison : statut requis « Assigné » ou « En livraison ».',
+      )
+    }
+    const reasonId = dto.reasonId.trim()
+    const reason = await this.prisma.deliveryFailureReason.findFirst({
+      where: { id: reasonId, tenantId },
+      select: { id: true, label: true },
+    })
+    if (!reason) {
+      throw new BadRequestException('Motif d’échec de livraison inconnu.')
+    }
+    const extra = dto.notes?.trim()
+    const noteText = extra
+      ? `Échec livraison — ${reason.label}: ${extra}`
+      : `Échec livraison — ${reason.label}`
+
+    const updated = await this.prisma.packPickOrder.update({
+      where: { id },
+      data: { deliveryNotes: noteText },
+      include: this.packPickOrderInclude(),
+    })
+
+    try {
+      await this.hrEarnings.recordOrderEvent({
+        tenantId,
+        eventType: HrTaskEventType.DELIVERY_ATTEMPT_FAILED,
+        universalOrderId: row.universalOrderId,
+        actorUserId: row.assignedDriverId ?? actorUserId,
+      })
+    } catch (err) {
+      this.logger.warn(
+        `[PackPick] DELIVERY_ATTEMPT_FAILED non bloquant order=${row.universalOrderId}: ${
+          err instanceof Error ? err.message : String(err)
+        }`,
+      )
+    }
+
+    return this.serialize(updated as PackPickRow, await this.codMapForRow(updated as PackPickRow))
   }
 }
