@@ -191,7 +191,7 @@ function SidebarNavButton({
       <button
         type="button"
         onClick={() => onSelect(item.id)}
-        className={`relative flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-[10px] font-medium transition-colors ${
+        className={`relative flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-[10px] font-medium transition-colors pointer-events-auto ${
           active
             ? 'text-[var(--mock-t-strong)]'
             : 'text-[var(--mock-t-muted)] hover:bg-[var(--mock-nav-hover)]'
@@ -232,6 +232,8 @@ function KpiCard({
       title={`${title} — ${subtitle}`}
       aria-label={`${title} — ${subtitle}`}
       className={`flex h-[52px] min-w-0 flex-col justify-between rounded-xl border border-[var(--mock-border)] bg-[var(--mock-card)] px-2 py-1.5 text-left shadow-[0_1px_2px_rgba(15,23,42,0.04),inset_0_1px_0_rgba(255,255,255,0.6)] sm:h-[56px] sm:px-2.5 sm:py-2 dark:shadow-[0_1px_2px_rgba(0,0,0,0.2),inset_0_1px_0_rgba(255,255,255,0.04)] ${
+        onClick ? 'pointer-events-auto ' : ''
+      }${
         onClick
           ? 'cursor-pointer transition-[border-color,box-shadow,transform] duration-200 hover:-translate-y-px hover:border-[color-mix(in_srgb,var(--brand)_28%,var(--mock-border))] hover:shadow-[0_4px_14px_rgba(252,90,49,0.08)]'
           : ''
@@ -345,7 +347,7 @@ function DashboardPanel({ onNavigate }: { onNavigate: (page: MockPage) => void }
         <button
           type="button"
           onClick={() => onNavigate('confirmations')}
-          className="min-h-0 cursor-pointer text-left transition-opacity hover:opacity-90"
+          className="pointer-events-auto min-h-0 cursor-pointer text-left transition-opacity hover:opacity-90"
         >
           <StatusDonutMock />
         </button>
@@ -539,14 +541,14 @@ export function DashboardMockup() {
   const showPeriodPresets = page === 'dashboard' || page === 'meta-ads'
 
   return (
-    <div className="dashboard-mockup pointer-events-auto flex h-full min-h-0 flex-col overflow-hidden rounded-xl select-none">
+    <div className="dashboard-mockup pointer-events-none flex h-full min-h-0 flex-col overflow-hidden rounded-xl select-none">
       <div className="flex shrink-0 gap-1 overflow-x-auto border-b border-[var(--mock-border)] bg-[var(--mock-sidebar)] p-2 [-ms-overflow-style:none] [scrollbar-width:none] sm:hidden [&::-webkit-scrollbar]:hidden">
         {mobileNavItems.map((item) => (
           <button
             key={item.id}
             type="button"
             onClick={() => setPage(item.id)}
-            className={`shrink-0 rounded-full px-3 py-1 text-[10px] font-medium transition-colors ${
+            className={`pointer-events-auto shrink-0 rounded-full px-3 py-1 text-[10px] font-medium transition-colors ${
               page === item.id
                 ? 'bg-[color-mix(in_srgb,var(--brand)_14%,transparent)] text-[var(--mock-t-strong)] ring-1 ring-[color-mix(in_srgb,var(--brand)_20%,transparent)]'
                 : 'text-[var(--mock-t-muted)] hover:text-[var(--mock-t-body)]'

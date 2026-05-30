@@ -46,9 +46,24 @@ export function Navbar() {
   }, [])
 
   useEffect(() => {
-    document.body.style.overflow = mobileOpen ? 'hidden' : ''
+    const mobileQuery = window.matchMedia('(max-width: 767px)')
+
+    const syncScrollLock = () => {
+      document.body.style.overflow = mobileOpen && mobileQuery.matches ? 'hidden' : ''
+    }
+
+    const closeOnDesktop = () => {
+      if (!mobileQuery.matches) setMobileOpen(false)
+    }
+
+    syncScrollLock()
+    mobileQuery.addEventListener('change', syncScrollLock)
+    mobileQuery.addEventListener('change', closeOnDesktop)
+
     return () => {
       document.body.style.overflow = ''
+      mobileQuery.removeEventListener('change', syncScrollLock)
+      mobileQuery.removeEventListener('change', closeOnDesktop)
     }
   }, [mobileOpen])
 
