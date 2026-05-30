@@ -61,9 +61,19 @@ export function Hero() {
   const mockupScale = useTransform(progress, [0, 1], [1, enableParallax ? 0.95 : 1])
   const mockupRotateX = useTransform(progress, [0, 1], [0, enableParallax ? 15 : 0])
 
-  const mockupShell = (
-    <div className="h-full overflow-hidden rounded-xl border border-border bg-gradient-to-b from-foreground/[0.04] to-transparent p-0.5 shadow-[0_24px_80px_rgba(0,0,0,0.15),0_0_60px_rgba(252,90,49,0.1)] sm:rounded-2xl sm:p-1">
+  const mockupFrame = (
+    <div className="relative h-full overflow-hidden rounded-xl border border-border/70 bg-gradient-to-b from-foreground/[0.03] to-transparent p-0.5 shadow-[0_1px_2px_rgba(15,23,42,0.05),0_12px_32px_-12px_rgba(15,23,42,0.12)] ring-1 ring-foreground/[0.04] dark:shadow-[0_1px_2px_rgba(0,0,0,0.3),0_16px_40px_-12px_rgba(0,0,0,0.5)] sm:rounded-2xl sm:p-1">
       <DashboardMockup />
+    </div>
+  )
+
+  const mockupShell = (
+    <div className="relative h-full">
+      <div
+        aria-hidden
+        className="pointer-events-none absolute inset-x-[6%] -bottom-5 h-10 rounded-[100%] bg-[radial-gradient(ellipse_at_center,rgba(15,23,42,0.14)_0%,transparent_72%)] blur-2xl dark:bg-[radial-gradient(ellipse_at_center,rgba(0,0,0,0.55)_0%,transparent_72%)] sm:-bottom-6 sm:h-14 sm:blur-3xl"
+      />
+      {mockupFrame}
     </div>
   )
 
@@ -102,19 +112,19 @@ export function Hero() {
           >
             <motion.div
               variants={fadeUpBlur}
-              className="relative mx-auto h-[320px] max-w-[980px] overflow-hidden md:h-[460px] md:[perspective:1600px]"
+              className="relative mx-auto max-w-[980px] pb-6 md:pb-8 md:[perspective:1600px]"
             >
               <motion.div
                 style={{ y: mockupY, scale: mockupScale, rotateX: mockupRotateX }}
-                className="h-full origin-center will-change-transform md:[transform-style:preserve-3d]"
+                className="relative h-[320px] origin-center will-change-transform md:h-[460px] md:[transform-style:preserve-3d]"
               >
                 {mockupShell}
               </motion.div>
             </motion.div>
           </motion.div>
         ) : (
-          <div className="relative mx-auto mt-8 h-[320px] max-w-[980px] overflow-hidden sm:mt-10 sm:h-[340px] md:mt-14 md:h-[400px]">
-            {mockupShell}
+          <div className="relative mx-auto mt-8 max-w-[980px] pb-6 sm:mt-10 md:mt-14 md:pb-8">
+            <div className="relative h-[320px] sm:h-[340px] md:h-[400px]">{mockupShell}</div>
           </div>
         )}
 
