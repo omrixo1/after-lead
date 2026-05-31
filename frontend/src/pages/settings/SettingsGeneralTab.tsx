@@ -16,9 +16,8 @@ import { UiPreferenceField } from '@/components/settings/ui-preference-field'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { Skeleton, SkeletonListRow, SkeletonText } from '@/components/ui/Skeleton'
 import { ApiError } from '@/lib/api'
-import { academyCard, academyPrimarySolidButtonClass } from '@/lib/academy-ui'
+import { academyPrimarySolidButtonClass } from '@/lib/academy-ui'
 import { applyLocaleAndTimezoneFromPrefs, notifyLocalePrefsChanged } from '@/lib/locale-preferences'
 import {
   getPreferences,
@@ -40,6 +39,18 @@ import { cn } from '@/lib/utils'
 import {
   formatSessionIp,
   formatSessionWhenCompact,
+  settingsCardBodyClass,
+  settingsCardHeaderClass,
+  settingsCardHeaderTextClass,
+  settingsFieldClass,
+  settingsFieldLabelClass,
+  settingsFormShellClass,
+  settingsFormShellWideClass,
+  settingsInputClass,
+  settingsPanelClass,
+  settingsPanelWideClass,
+  settingsToggleRowClass,
+  SettingsSectionLoader,
   summarizeUserAgent,
   ToggleSwitch,
 } from './settings-shared'
@@ -149,7 +160,7 @@ export function SettingsGeneralTab({ activeSection }: SettingsGeneralTabProps) {
   }, [token, loadPrefs, loadSessions])
 
   useEffect(() => {
-    if (activeSection !== 'sessions' || !token) return
+    if (activeSection !== 'security' || !token) return
     void loadSessions(true)
   }, [activeSection, token, loadSessions])
 
@@ -342,7 +353,18 @@ export function SettingsGeneralTab({ activeSection }: SettingsGeneralTabProps) {
   }
 
   const sortedSessions = useMemo(() => {
-    return [...sessions].sort((a, b) => {
+    const ordered = [...sessions].sort((a, b) => {
+      if (a.current !== b.current) return a.current ? -1 : 1
+      return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+    })
+    const byIp = new Map<string, SessionRow>()
+    for (const session of ordered) {
+      const key = formatSessionIp(session.ip)
+      if (!byIp.has(key)) byIp.set(key, session)
+    }
+    const current = sessions.find((s) => s.current)
+    if (current) byIp.set(formatSessionIp(current.ip), current)
+    return [...byIp.values()].sort((a, b) => {
       if (a.current !== b.current) return a.current ? -1 : 1
       return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
     })
@@ -351,19 +373,20 @@ export function SettingsGeneralTab({ activeSection }: SettingsGeneralTabProps) {
   return (
     <>
       {activeSection === 'profile' ? (
-        <article className={cn(academyCard)}>
-                    <header className={cn('border-b border-[#E5E7EB] px-5 py-4 dark:border-border')}>
-                      <p className="min-w-0 text-sm leading-relaxed text-[#6B7280] dark:text-muted-foreground">
+        <article className={settingsPanelClass}>
+                    <header className={settingsCardHeaderClass}>
+                      <p className={settingsCardHeaderTextClass}>
                         {user?.isSuperAdmin
-                          ? 'Super admin : vous pouvez mettre a jour votre nom et votre adresse e-mail (mot de passe actuel requis).'
-                          : 'Identifiant synchronisé avec votre compte ERP.'}
+                          ? 'Super admin : mettez à jour votre nom, votre e-mail et vos préférences de notification.'
+                          : 'Identifiant synchronisé avec votre compte ERP et préférences de notification.'}
                       </p>
                     </header>
-                    <div className="space-y-5 px-5 py-5">
+                    <div className={settingsCardBodyClass}>
                       {user?.isSuperAdmin ? (
-                        <form onSubmit={handleEmailSubmit} className="space-y-4">
-                          <div className="space-y-2">
-                            <label htmlFor={`${emailId}-fullname`} className="text-sm font-medium text-[#1F2937] dark:text-foreground">
+                        <form onSubmit={handleEmailSubmit} className={settingsFormShellClass}>
+                          <div className="grid gap-3 sm:grid-cols-2">
+                          <div className={cn(settingsFieldClass, 'sm:col-span-2')}>
+                            <label htmlFor={`${emailId}-fullname`} className={settingsFieldLabelClass}>
                               Nom complet
                             </label>
                             <Input
@@ -372,33 +395,33 @@ export function SettingsGeneralTab({ activeSection }: SettingsGeneralTabProps) {
                               autoComplete="name"
                               value={fullNameDraft}
                               onChange={(e) => setFullNameDraft(e.target.value)}
-                              className="h-10 rounded-lg border-[#E5E7EB] bg-white dark:border-border dark:bg-background"
+                              className={settingsInputClass}
                               placeholder="Ex: Ahmed Ben Ali"
                             />
                           </div>
-                          <div className="space-y-2">
-                            <label htmlFor={emailId} className="text-sm font-medium text-[#1F2937] dark:text-foreground">
+                          <div className={settingsFieldClass}>
+                            <label htmlFor={emailId} className={settingsFieldLabelClass}>
                               Adresse e-mail
                             </label>
                             <div className="relative">
-                              <Mail className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-[#9CA3AF]" aria-hidden />
+                              <Mail className="pointer-events-none absolute left-3 top-1/2 size-3.5 -translate-y-1/2 text-[#9CA3AF]" aria-hidden />
                               <Input
                                 id={emailId}
                                 type="email"
                                 autoComplete="email"
                                 value={emailDraft}
                                 onChange={(e) => setEmailDraft(e.target.value)}
-                                className="h-10 rounded-lg border-[#E5E7EB] bg-white pl-10 dark:border-border dark:bg-background"
+                                className={cn(settingsInputClass, 'pl-9')}
                                 required
                               />
                             </div>
                           </div>
-                          <div className="space-y-2">
+                          <div className={settingsFieldClass}>
                             <label
                               htmlFor={`${emailId}-pwd`}
-                              className="text-sm font-medium text-[#1F2937] dark:text-foreground"
+                              className={settingsFieldLabelClass}
                             >
-                              Mot de passe actuel (confirmation)
+                              Mot de passe actuel
                             </label>
                             <Input
                               id={`${emailId}-pwd`}
@@ -406,10 +429,11 @@ export function SettingsGeneralTab({ activeSection }: SettingsGeneralTabProps) {
                               autoComplete="current-password"
                               value={emailPwd}
                               onChange={(e) => setEmailPwd(e.target.value)}
-                              className="h-10 rounded-lg"
+                              className={settingsInputClass}
                               required
-                              placeholder="Requis pour valider le changement"
+                              placeholder="Confirmation requise"
                             />
+                          </div>
                           </div>
                           {emailFeedback ? (
                             <p
@@ -422,34 +446,35 @@ export function SettingsGeneralTab({ activeSection }: SettingsGeneralTabProps) {
                               {emailFeedback.text}
                             </p>
                           ) : null}
-                          <Button
-                            type="submit"
-                            variant="outline"
-                            className="rounded-lg"
-                            disabled={emailSaving}
-                          >
-                            {emailSaving ? (
-                              <>
-                                <Loader2 className="size-4 animate-spin" aria-hidden />
-                                Enregistrement…
-                              </>
-                            ) : (
-                              'Mettre a jour le profil'
-                            )}
-                          </Button>
+                          <div className="flex justify-end">
+                            <Button
+                              type="submit"
+                              className={cn(academyPrimarySolidButtonClass, 'rounded-lg')}
+                              disabled={emailSaving}
+                            >
+                              {emailSaving ? (
+                                <>
+                                  <Loader2 className="size-4 animate-spin" aria-hidden />
+                                  Enregistrement…
+                                </>
+                              ) : (
+                                'Mettre à jour le profil'
+                              )}
+                            </Button>
+                          </div>
                         </form>
                       ) : (
-                        <div className="space-y-2">
-                          <label htmlFor={`${emailId}-ro`} className="text-sm font-medium text-[#1F2937] dark:text-foreground">
+                        <div className={cn(settingsFormShellClass, settingsFieldClass)}>
+                          <label htmlFor={`${emailId}-ro`} className={settingsFieldLabelClass}>
                             Adresse e-mail
                           </label>
                           <div className="relative">
-                            <Mail className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-[#9CA3AF]" aria-hidden />
+                            <Mail className="pointer-events-none absolute left-3 top-1/2 size-3.5 -translate-y-1/2 text-[#9CA3AF]" aria-hidden />
                             <Input
                               id={`${emailId}-ro`}
                               readOnly
                               value={user?.email ?? ''}
-                              className="h-10 rounded-lg border-[#E5E7EB] bg-[#F9FAFB] pl-10 dark:border-border dark:bg-muted/40"
+                              className={cn(settingsInputClass, 'bg-[#F9FAFB] pl-9 dark:bg-muted/40')}
                             />
                           </div>
                           <p className="text-xs text-[#6B7280] dark:text-muted-foreground">
@@ -458,50 +483,124 @@ export function SettingsGeneralTab({ activeSection }: SettingsGeneralTabProps) {
                           </p>
                         </div>
                       )}
+
+                      <div className="mt-5 border-t border-[#E5E7EB] pt-5 dark:border-border">
+                        <p className="mb-3 text-xs font-semibold uppercase tracking-[0.08em] text-[#6B7280] dark:text-muted-foreground">
+                          Notifications
+                        </p>
+                        <div className={cn(settingsFormShellClass, 'divide-y divide-[#E5E7EB] dark:divide-border')}>
+                          {prefsError ? (
+                            <div className="flex flex-wrap items-center gap-3 py-2.5">
+                              <p className="text-sm text-destructive">{prefsError}</p>
+                              <Button type="button" variant="outline" size="sm" className="rounded-lg" onClick={() => void loadPrefs(true)}>
+                                Réessayer
+                              </Button>
+                            </div>
+                          ) : null}
+                          {prefsLoading || !prefs ? (
+                            <SettingsSectionLoader className="min-h-[min(16vh,120px)]" />
+                          ) : (
+                            <>
+                              <div className={settingsToggleRowClass}>
+                                <div className="min-w-0">
+                                  <p id={`${emailId}-digest`} className="text-sm font-medium text-[#1F2937] dark:text-foreground">
+                                    Résumé hebdomadaire
+                                  </p>
+                                  <p className="text-xs text-[#6B7280] dark:text-muted-foreground">
+                                    Synthèse activité et indicateurs clés par e-mail.
+                                  </p>
+                                </div>
+                                <ToggleSwitch
+                                  labelledBy={`${emailId}-digest`}
+                                  checked={prefs.weeklyDigest}
+                                  disabled={prefsLoading}
+                                  onCheckedChange={async (v) => {
+                                    setPrefs((p) => (p ? { ...p, weeklyDigest: v } : p))
+                                    try {
+                                      await persistPartial({ weeklyDigest: v })
+                                      setPrefsError(null)
+                                    } catch {
+                                      setPrefs((p) => (p ? { ...p, weeklyDigest: !v } : p))
+                                    }
+                                  }}
+                                />
+                              </div>
+                              <div className={settingsToggleRowClass}>
+                                <div className="min-w-0">
+                                  <p id={`${emailId}-sec`} className="text-sm font-medium text-[#1F2937] dark:text-foreground">
+                                    Alertes sécurité
+                                  </p>
+                                  <p className="text-xs text-[#6B7280] dark:text-muted-foreground">
+                                    Connexions inhabituelles et changements de rôle.
+                                  </p>
+                                </div>
+                                <ToggleSwitch
+                                  labelledBy={`${emailId}-sec`}
+                                  checked={prefs.securityAlerts}
+                                  disabled={prefsLoading}
+                                  onCheckedChange={async (v) => {
+                                    setPrefs((p) => (p ? { ...p, securityAlerts: v } : p))
+                                    try {
+                                      await persistPartial({ securityAlerts: v })
+                                      setPrefsError(null)
+                                    } catch {
+                                      setPrefs((p) => (p ? { ...p, securityAlerts: !v } : p))
+                                    }
+                                  }}
+                                />
+                              </div>
+                            </>
+                          )}
+                        </div>
+                      </div>
                     </div>
                   </article>
       ) : null}
 
       {activeSection === 'security' ? (
-        <article className={cn(academyCard)}>
-                    <header className={cn('border-b border-[#E5E7EB] px-5 py-4 dark:border-border')}>
-                      <p className="min-w-0 text-sm leading-relaxed text-[#6B7280] dark:text-muted-foreground">
-                        Changez votre mot de passe ; la session reste valide après mise à jour.
+        <article className={settingsPanelClass}>
+                    <header className={settingsCardHeaderClass}>
+                      <p className={settingsCardHeaderTextClass}>
+                        Mot de passe et sessions actives de votre compte.
                       </p>
                     </header>
-                    <form onSubmit={handlePasswordSubmit} className="space-y-4 px-5 py-5">
-                      <div className="grid gap-4 sm:grid-cols-2">
-                        <div className="space-y-2 sm:col-span-2">
-                          <span className="text-sm font-medium text-[#1F2937] dark:text-foreground">Mot de passe actuel</span>
+                    <div className={settingsCardBodyClass}>
+                    <form onSubmit={handlePasswordSubmit} className={settingsFormShellClass}>
+                      <p className="text-xs font-semibold uppercase tracking-[0.08em] text-[#6B7280] dark:text-muted-foreground">
+                        Mot de passe
+                      </p>
+                      <div className="grid gap-3 sm:grid-cols-2">
+                        <div className={cn(settingsFieldClass, 'sm:col-span-2')}>
+                          <span className={settingsFieldLabelClass}>Mot de passe actuel</span>
                           <Input
                             type="password"
                             autoComplete="current-password"
                             value={currentPassword}
                             onChange={(e) => setCurrentPassword(e.target.value)}
-                            className="h-10 rounded-lg"
+                            className={settingsInputClass}
                             required
                           />
                         </div>
-                        <div className="space-y-2">
-                          <span className="text-sm font-medium text-[#1F2937] dark:text-foreground">Nouveau mot de passe</span>
+                        <div className={settingsFieldClass}>
+                          <span className={settingsFieldLabelClass}>Nouveau mot de passe</span>
                           <Input
                             type="password"
                             autoComplete="new-password"
                             value={newPassword}
                             onChange={(e) => setNewPassword(e.target.value)}
-                            className="h-10 rounded-lg"
+                            className={settingsInputClass}
                             required
                             minLength={8}
                           />
                         </div>
-                        <div className="space-y-2">
-                          <span className="text-sm font-medium text-[#1F2937] dark:text-foreground">Confirmer</span>
+                        <div className={settingsFieldClass}>
+                          <span className={settingsFieldLabelClass}>Confirmer</span>
                           <Input
                             type="password"
                             autoComplete="new-password"
                             value={confirmPassword}
                             onChange={(e) => setConfirmPassword(e.target.value)}
-                            className="h-10 rounded-lg"
+                            className={settingsInputClass}
                             required
                             minLength={8}
                           />
@@ -535,210 +634,129 @@ export function SettingsGeneralTab({ activeSection }: SettingsGeneralTabProps) {
                         </Button>
                       </div>
                     </form>
-                  </article>
-      ) : null}
 
-      {activeSection === 'sessions' ? (
-        <article className={cn(academyCard, 'p-6')}>
-                    <div className="flex items-center justify-between gap-2">
-                      <div className="text-sm font-semibold text-[#1F2937] dark:text-foreground">Sessions actives</div>
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="icon-sm"
-                        className="shrink-0 rounded-lg"
-                        onClick={() => void loadSessions(true)}
-                        disabled={sessionsLoading}
-                        aria-label="Rafraîchir les sessions"
-                      >
-                        <RefreshCw className={cn('size-4', sessionsLoading && 'animate-spin')} aria-hidden />
-                      </Button>
-                    </div>
-                    <p className="mt-2 text-xs leading-snug text-[#6B7280] dark:text-muted-foreground">
-                      Une session active par adresse IP et appareil. Les reconnexions depuis le même poste remplacent la session précédente.
-                    </p>
-                    {sessionsError ? (
-                      <p className="mt-3 text-sm text-destructive" role="alert">
-                        {sessionsError}
-                      </p>
-                    ) : null}
-                    {sessionsLoading ? (
-                      <div className="mt-4 space-y-3 py-2">
-                        <SkeletonText lines={2} />
-                        <SkeletonListRow />
-                        <SkeletonListRow />
-                      </div>
-                    ) : (
-                      <ul className="mt-3 space-y-2">
-                        {sortedSessions.map((session) => {
-                          const uaSummary = summarizeUserAgent(session.userAgent)
-                          const ipLabel = formatSessionIp(session.ip)
-                          const title = session.userAgent ?? undefined
-                          return (
-                            <li
-                              key={session.id}
-                              className="rounded-lg border border-[#E5E7EB] bg-[#FAFAFA] px-3 py-2 text-sm dark:border-border dark:bg-muted/30"
-                            >
-                              <div className="flex items-center justify-between gap-3">
-                                <div className="min-w-0 flex-1">
-                                  <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
-                                    <span className="font-semibold tabular-nums text-[#1F2937] dark:text-foreground">
-                                      {ipLabel}
-                                    </span>
-                                    {session.current ? (
-                                      <Badge className="border-0 bg-[color-mix(in_srgb,var(--brand-orange)_14%,white)] text-[10px] font-semibold text-[var(--brand-orange)] dark:bg-primary/15 dark:text-primary">
-                                        Ici
-                                      </Badge>
-                                    ) : null}
-                                  </div>
-                                  <p
-                                    className="mt-0.5 truncate text-xs text-[#6B7280] dark:text-muted-foreground"
-                                    title={title}
-                                  >
-                                    {uaSummary}
-                                    <span className="text-[#9CA3AF]">
-                                      {' '}
-                                      · {formatSessionWhenCompact(session.createdAt)}
-                                    </span>
-                                  </p>
-                                </div>
-                                {!session.current ? (
-                                  <Button
-                                    type="button"
-                                    variant="outline"
-                                    size="sm"
-                                    className="shrink-0 gap-1 rounded-lg text-destructive hover:bg-destructive/10"
-                                    disabled={sessionBusyId !== null}
-                                    onClick={() => void handleRevoke(session.id)}
-                                  >
-                                    {sessionBusyId === session.id ? (
-                                      <Loader2 className="size-3.5 animate-spin" aria-hidden />
-                                    ) : (
-                                      <Trash2 className="size-3.5" aria-hidden />
-                                    )}
-                                    Révoquer
-                                  </Button>
-                                ) : null}
-                              </div>
-                            </li>
-                          )
-                        })}
-                      </ul>
-                    )}
-                    <Button
-                      type="button"
-                      variant="outline"
-                      className="mt-4 w-full rounded-lg"
-                      disabled={
-                        revokingOthers ||
-                        sessionsLoading ||
-                        sessions.filter((x) => !x.current).length === 0
-                      }
-                      onClick={handleRevokeOthers}
-                    >
-                      {revokingOthers ? (
-                        <>
-                          <Loader2 className="size-4 animate-spin" aria-hidden />
-                          Révocation…
-                        </>
-                      ) : (
-                        'Révoquer les autres sessions'
-                      )}
-                    </Button>
-                  </article>
-      ) : null}
-
-      {activeSection === 'notifications' ? (
-        <article className={cn(academyCard)}>
-                    <header className={cn('border-b border-[#E5E7EB] px-5 py-4 dark:border-border')}>
-                      <p className="min-w-0 text-sm leading-relaxed text-[#6B7280] dark:text-muted-foreground">
-                        Préférences stockées sur le serveur pour votre utilisateur.
-                      </p>
-                    </header>
-                    <div className="divide-y divide-[#E5E7EB] px-5 dark:divide-border">
-                      {prefsError ? (
-                        <div className="flex flex-wrap items-center gap-3 py-4">
-                          <p className="text-sm text-destructive">{prefsError}</p>
-                          <Button type="button" variant="outline" size="sm" className="rounded-lg" onClick={() => void loadPrefs(true)}>
-                            Réessayer
+                      <div className="mt-5 border-t border-[#E5E7EB] pt-5 dark:border-border">
+                        <div className="mb-3 flex items-start justify-between gap-2">
+                          <div className="min-w-0">
+                            <p className="text-xs font-semibold uppercase tracking-[0.08em] text-[#6B7280] dark:text-muted-foreground">
+                              Sessions actives
+                            </p>
+                            <p className={cn(settingsCardHeaderTextClass, 'mt-1')}>
+                              Une session par adresse IP. Reconnexion depuis la même IP remplace la précédente.
+                            </p>
+                          </div>
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon-sm"
+                            className="shrink-0 rounded-lg"
+                            onClick={() => void loadSessions(true)}
+                            disabled={sessionsLoading}
+                            aria-label="Rafraîchir les sessions"
+                          >
+                            <RefreshCw className={cn('size-4', sessionsLoading && 'animate-spin')} aria-hidden />
                           </Button>
                         </div>
-                      ) : null}
-                      {prefsLoading || !prefs ? (
-                        <div className="space-y-4 py-6">
-                          <div className="flex items-center justify-between">
-                            <SkeletonText lines={2} className="w-2/3" />
-                            <Skeleton className="h-8 w-[52px] rounded-full" />
-                          </div>
-                          <div className="flex items-center justify-between">
-                            <SkeletonText lines={2} className="w-2/3" />
-                            <Skeleton className="h-8 w-[52px] rounded-full" />
-                          </div>
+                        {sessionsError ? (
+                          <p className="text-sm text-destructive" role="alert">
+                            {sessionsError}
+                          </p>
+                        ) : null}
+                        {sessionsLoading ? (
+                          <SettingsSectionLoader className="min-h-[min(16vh,120px)]" />
+                        ) : (
+                          <ul className="space-y-1.5">
+                            {sortedSessions.map((session) => {
+                              const uaSummary = summarizeUserAgent(session.userAgent)
+                              const ipLabel = formatSessionIp(session.ip)
+                              const title = session.userAgent ?? undefined
+                              return (
+                                <li
+                                  key={session.id}
+                                  className="rounded-lg border border-[#E5E7EB] bg-[#FAFAFA] px-3 py-1.5 text-sm dark:border-border dark:bg-muted/30"
+                                >
+                                  <div className="flex items-center justify-between gap-3">
+                                    <div className="min-w-0 flex-1">
+                                      <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                                        <span className="font-semibold tabular-nums text-[#1F2937] dark:text-foreground">
+                                          {ipLabel}
+                                        </span>
+                                        {session.current ? (
+                                          <Badge className="border-0 bg-[color-mix(in_srgb,var(--brand-orange)_14%,white)] text-[10px] font-semibold text-[var(--brand-orange)] dark:bg-primary/15 dark:text-primary">
+                                            Ici
+                                          </Badge>
+                                        ) : null}
+                                      </div>
+                                      <p
+                                        className="mt-0.5 truncate text-xs text-[#6B7280] dark:text-muted-foreground"
+                                        title={title}
+                                      >
+                                        {uaSummary}
+                                        <span className="text-[#9CA3AF]">
+                                          {' '}
+                                          · {formatSessionWhenCompact(session.createdAt)}
+                                        </span>
+                                      </p>
+                                    </div>
+                                    {!session.current ? (
+                                      <Button
+                                        type="button"
+                                        variant="outline"
+                                        size="sm"
+                                        className="shrink-0 gap-1 rounded-lg text-destructive hover:bg-destructive/10"
+                                        disabled={sessionBusyId !== null}
+                                        onClick={() => void handleRevoke(session.id)}
+                                      >
+                                        {sessionBusyId === session.id ? (
+                                          <Loader2 className="size-3.5 animate-spin" aria-hidden />
+                                        ) : (
+                                          <Trash2 className="size-3.5" aria-hidden />
+                                        )}
+                                        Révoquer
+                                      </Button>
+                                    ) : null}
+                                  </div>
+                                </li>
+                              )
+                            })}
+                          </ul>
+                        )}
+                        <div className="flex justify-end pt-2">
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            className="rounded-lg"
+                            disabled={
+                              revokingOthers ||
+                              sessionsLoading ||
+                              sessions.filter((x) => !x.current).length === 0
+                            }
+                            onClick={handleRevokeOthers}
+                          >
+                            {revokingOthers ? (
+                              <>
+                                <Loader2 className="size-4 animate-spin" aria-hidden />
+                                Révocation…
+                              </>
+                            ) : (
+                              'Révoquer les autres sessions'
+                            )}
+                          </Button>
                         </div>
-                      ) : (
-                        <>
-                          <div className="flex items-center justify-between gap-4 py-4">
-                            <div className="min-w-0">
-                              <p id={`${emailId}-digest`} className="text-sm font-medium text-[#1F2937] dark:text-foreground">
-                                Résumé hebdomadaire
-                              </p>
-                              <p className="text-xs text-[#6B7280] dark:text-muted-foreground">
-                                Synthèse activité et indicateurs clés par e-mail.
-                              </p>
-                            </div>
-                            <ToggleSwitch
-                              labelledBy={`${emailId}-digest`}
-                              checked={prefs.weeklyDigest}
-                              disabled={prefsLoading}
-                              onCheckedChange={async (v) => {
-                                setPrefs((p) => (p ? { ...p, weeklyDigest: v } : p))
-                                try {
-                                  await persistPartial({ weeklyDigest: v })
-                                  setPrefsError(null)
-                                } catch {
-                                  setPrefs((p) => (p ? { ...p, weeklyDigest: !v } : p))
-                                }
-                              }}
-                            />
-                          </div>
-                          <div className="flex items-center justify-between gap-4 py-4">
-                            <div className="min-w-0">
-                              <p id={`${emailId}-sec`} className="text-sm font-medium text-[#1F2937] dark:text-foreground">
-                                Alertes sécurité
-                              </p>
-                              <p className="text-xs text-[#6B7280] dark:text-muted-foreground">
-                                Connexions inhabituelles et changements de rôle.
-                              </p>
-                            </div>
-                            <ToggleSwitch
-                              labelledBy={`${emailId}-sec`}
-                              checked={prefs.securityAlerts}
-                              disabled={prefsLoading}
-                              onCheckedChange={async (v) => {
-                                setPrefs((p) => (p ? { ...p, securityAlerts: v } : p))
-                                try {
-                                  await persistPartial({ securityAlerts: v })
-                                  setPrefsError(null)
-                                } catch {
-                                  setPrefs((p) => (p ? { ...p, securityAlerts: !v } : p))
-                                }
-                              }}
-                            />
-                          </div>
-                        </>
-                      )}
+                      </div>
                     </div>
                   </article>
       ) : null}
 
       {activeSection === 'company' ? (
-        <article className={cn(academyCard)}>
-                      <header className={cn('border-b border-[#E5E7EB] px-5 py-4 dark:border-border')}>
-                        <p className="min-w-0 text-sm leading-snug text-[#6B7280] dark:text-muted-foreground">
+        <article className={settingsPanelWideClass}>
+                      <header className={settingsCardHeaderClass}>
+                        <p className={settingsCardHeaderTextClass}>
                           Identité légale et coordonnées de votre société (matricule fiscal, adresse, contacts).
                         </p>
                       </header>
-                      <div className="px-5 py-5">
+                      <div className={cn(settingsCardBodyClass, settingsFormShellWideClass)}>
                         {user?.isSuperAdmin && token ? (
                           <CompanySettingsBlock token={token} />
                         ) : (
@@ -751,13 +769,16 @@ export function SettingsGeneralTab({ activeSection }: SettingsGeneralTabProps) {
       ) : null}
 
       {activeSection === 'appearance' ? (
-        <article className={cn(academyCard)}>
-                    <header className={cn('border-b border-[#E5E7EB] px-5 py-4 dark:border-border')}>
-                      <p className="min-w-0 text-sm leading-relaxed text-[#6B7280] dark:text-muted-foreground">
-                        Personnalisez la lecture de l'interface: police, densite des cartes, largeur du contenu et taille de la sidebar.
+        <article className={settingsPanelWideClass}>
+                    <header className={settingsCardHeaderClass}>
+                      <p className={settingsCardHeaderTextClass}>
+                        Police, densité des cartes, largeur du contenu et taille de la sidebar.
                       </p>
                     </header>
-                    <div className="grid gap-5 px-5 py-5 sm:grid-cols-2 xl:grid-cols-3">
+                    {prefsLoading || !prefs ? (
+                      <SettingsSectionLoader className="min-h-[min(20vh,160px)]" />
+                    ) : (
+                    <div className="grid gap-3 px-4 py-4 sm:grid-cols-2">
                       <UiPreferenceField
                         label="Langue de l’interface"
                         icon={Globe}
@@ -859,6 +880,7 @@ export function SettingsGeneralTab({ activeSection }: SettingsGeneralTabProps) {
                         }}
                       />
                     </div>
+                    )}
                   </article>
       ) : null}
     </>

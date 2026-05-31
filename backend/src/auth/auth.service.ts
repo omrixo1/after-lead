@@ -8,6 +8,7 @@ import * as bcrypt from 'bcrypt'
 import * as crypto from 'crypto'
 
 import { AuditService } from '../audit/audit.service'
+import { normalizeSessionIp } from '../common/http/session-ip.util'
 import { PrismaService } from '../prisma/prisma.service'
 import { TenantProvisioningService, slugifyTenantName } from '../tenant/tenant-provisioning.service'
 
@@ -99,16 +100,8 @@ export class AuthService {
     const userAgent = meta?.userAgent ? meta.userAgent.slice(0, 512) : null
     const ip = meta?.ip ? meta.ip.slice(0, 128) : null
 
-    // Une seule session active par couple IP + appareil (évite les doublons à chaque reconnexion).
-    await this.prisma.authSession.updateMany({
-      where: {
-        userId: user.id,
-        revokedAt: null,
-        ip,
-        userAgent,
-      },
-      data: { revokedAt: new Date(), refreshTokenHash: null },
-    })
+    // Une seule session active par adresse IP (évite les doublons multi-appareils / onglets).
+    await this.revokeActiveSessionsForIp(user.id, ip)
 
     const session = await this.prisma.authSession.create({
       data: {
@@ -190,15 +183,7 @@ export class AuthService {
     const userAgent = meta?.userAgent ? meta.userAgent.slice(0, 512) : null
     const ip = meta?.ip ? meta.ip.slice(0, 128) : null
 
-    await this.prisma.authSession.updateMany({
-      where: {
-        userId: user.id,
-        revokedAt: null,
-        ip,
-        userAgent,
-      },
-      data: { revokedAt: new Date(), refreshTokenHash: null },
-    })
+    await this.revokeActiveSessionsForIp(user.id, ip)
 
     const session = await this.prisma.authSession.create({
       data: {
@@ -413,6 +398,20 @@ export class AuthService {
         sessionId: session.id,
       },
     }
+  }
+
+  private async revokeActiveSessionsForIp(userId: string, ip: string | null): Promise<void> {
+    const targetKey = normalizeSessionIp(ip)
+    const active = await this.prisma.authSession.findMany({
+      where: { userId, revokedAt: null },
+      select: { id: true, ip: true },
+    })
+    const ids = active.filter((s) => normalizeSessionIp(s.ip) === targetKey).map((s) => s.id)
+    if (!ids.length) return
+    await this.prisma.authSession.updateMany({
+      where: { id: { in: ids } },
+      data: { revokedAt: new Date(), refreshTokenHash: null },
+    })
   }
 
   async revokeSession(sessionId: string, userId: string): Promise<void> {

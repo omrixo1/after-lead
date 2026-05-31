@@ -1,15 +1,29 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Loader2, Save } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { Loader2, Lock, Save } from 'lucide-react'
+import { useEffect, useMemo, useState } from 'react'
 
+import { PageLogoLoader } from '@/components/shared/after-lead-loading'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { ApiError } from '@/lib/api'
-import { getFulfillmentAppSettings, patchFulfillmentAppSettings, type FulfillmentMode } from '@/lib/app-settings-api'
+import {
+  getFulfillmentAppSettings,
+  listFulfillmentPartnerRateCards,
+  patchFulfillmentAppSettings,
+  type FulfillmentMode,
+  type FulfillmentPartnerRateCard,
+} from '@/lib/app-settings-api'
+import { deliveryCompanyDisplayName } from '@/lib/fulfillment-partner-labels'
 import { emitFulfillmentChanged } from '@/lib/fulfillment-events'
 import { cn } from '@/lib/utils'
+import { fulfillmentCenterDisplayName } from '@/pages/settings/settings-types'
 
 type FulfillmentModeId = FulfillmentMode
+
+function fmtTnd(n: number | null | undefined): string {
+  if (n == null || !Number.isFinite(n)) return '—'
+  return `${n.toLocaleString('fr-FR', { minimumFractionDigits: 0, maximumFractionDigits: 3 })} TND`
+}
 
 function fmtDraft(n: number | null | undefined): string {
   if (n == null || !Number.isFinite(n)) return ''
@@ -24,254 +38,272 @@ function parseDraft(raw: string): number | undefined {
   return Math.round(n * 1000) / 1000
 }
 
+function partnerDisplayName(partnerId: string | null | undefined, fallback: string): string {
+  const id = partnerId?.trim()
+  if (!id) return fallback
+  const fcName = fulfillmentCenterDisplayName(id)
+  if (fcName !== id) return fcName
+  return deliveryCompanyDisplayName(id)
+}
+
+function RateMetric({ label, hint, value }: { label: string; hint?: string; value: string }) {
+  return (
+    <div
+      className="rounded-lg border border-border/50 bg-muted/25 px-3 py-2 dark:bg-muted/15"
+      title={hint}
+    >
+      <p className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">{label}</p>
+      <p className="mt-0.5 font-mono text-sm font-semibold tabular-nums text-foreground">{value}</p>
+      {hint ? <p className="mt-0.5 text-[10px] leading-snug text-muted-foreground/80">{hint}</p> : null}
+    </div>
+  )
+}
+
+function SectionDivider() {
+  return <div className="border-t border-border/60" role="presentation" />
+}
+
 type Props = {
   token: string
   channelIntegrationId: string
-  activeModes: Set<FulfillmentModeId>
+  configMode: FulfillmentModeId
   fulfillmentCenterConfirmationMode?: 'INTERNAL_TEAM' | 'FULFILLMENT_CENTER' | null
-}
-
-function CostField({
-  label,
-  hint,
-  value,
-  onChange,
-}: {
-  label: string
-  hint?: string
-  value: string
-  onChange: (v: string) => void
-}) {
-  return (
-    <label className="text-xs text-muted-foreground">
-      {label}
-      {hint ? <span className="mt-0.5 block font-normal text-[11px] text-muted-foreground/80">{hint}</span> : null}
-      <Input className="mt-1 h-9 font-mono" value={value} onChange={(e) => onChange(e.target.value)} inputMode="decimal" />
-    </label>
-  )
+  selectedFulfillmentCenterId?: string | null
+  selectedDeliveryCompanyId?: string | null
 }
 
 export function FulfillmentCostSettingsBlock({
   token,
   channelIntegrationId,
-  activeModes,
+  configMode,
   fulfillmentCenterConfirmationMode,
+  selectedFulfillmentCenterId,
+  selectedDeliveryCompanyId,
 }: Props) {
   const qc = useQueryClient()
-  const q = useQuery({
+
+  const rateCardsQ = useQuery({
+    queryKey: ['fulfillment-partner-rate-cards'],
+    queryFn: () => listFulfillmentPartnerRateCards(token),
+    enabled: Boolean(token) && (configMode === 'LIVRAISON_EXTERNE' || configMode === 'FULFILLMENT_CENTER'),
+    staleTime: 5 * 60 * 1000,
+  })
+
+  const settingsQ = useQuery({
     queryKey: ['fulfillment-costs', channelIntegrationId],
     queryFn: () => getFulfillmentAppSettings(token, { channelIntegrationId, force: true }),
     enabled: Boolean(token && channelIntegrationId),
   })
 
-  const [intDel, setIntDel] = useState('')
-  const [intRet, setIntRet] = useState('')
-  const [extDel, setExtDel] = useState('')
-  const [extRet, setExtRet] = useState('')
-  const [extPack, setExtPack] = useState('')
   const [pricing, setPricing] = useState<'INCLUDED' | 'SEPARATE'>('INCLUDED')
   const [feeCharged, setFeeCharged] = useState('')
-  const [fcH, setFcH] = useState('')
-  const [fcP, setFcP] = useState('')
-  const [fcConf, setFcConf] = useState('')
-  const [fcD, setFcD] = useState('')
-  const [fcR, setFcR] = useState('')
-  const [fcS, setFcS] = useState('')
-  const [err, setErr] = useState<string | null>(null)
-
-  const fcConfirmsOrders = fulfillmentCenterConfirmationMode === 'FULFILLMENT_CENTER'
+  const [pricingErr, setPricingErr] = useState<string | null>(null)
 
   useEffect(() => {
-    const d = q.data
+    const d = settingsQ.data
     if (!d) return
-    setIntDel(fmtDraft(d.internalDeliveryCostTnd ?? undefined))
-    setIntRet(fmtDraft(d.internalReturnCostTnd ?? undefined))
-    setExtDel(fmtDraft(d.externalDeliveryCostTnd ?? undefined))
-    setExtRet(fmtDraft(d.externalReturnCostTnd ?? undefined))
-    setExtPack(fmtDraft(d.externalPackagingFeeTnd ?? undefined))
     setPricing(d.deliveryPricingModel === 'SEPARATE' ? 'SEPARATE' : 'INCLUDED')
     setFeeCharged(fmtDraft(d.deliveryFeeChargedTnd ?? undefined))
-    setFcH(fmtDraft(d.fcHandlingFeeTnd ?? undefined))
-    setFcP(fmtDraft(d.fcPackagingFeeTnd ?? undefined))
-    setFcConf(fmtDraft(d.fcConfirmationFeeTnd ?? undefined))
-    setFcD(fmtDraft(d.fcDeliveryFeeTnd ?? undefined))
-    setFcR(fmtDraft(d.fcReturnFeeTnd ?? undefined))
-    setFcS(fmtDraft(d.fcStorageFeeTnd ?? undefined))
-  }, [q.data])
+  }, [settingsQ.data])
 
-  const save = useMutation({
+  const byPartnerId = useMemo(() => {
+    const map = new Map<string, FulfillmentPartnerRateCard>()
+    for (const row of rateCardsQ.data ?? []) {
+      map.set(row.partnerId, row)
+    }
+    return map
+  }, [rateCardsQ.data])
+
+  const fcPartnerId = selectedFulfillmentCenterId?.trim() || ''
+  const fcCard = fcPartnerId ? byPartnerId.get(fcPartnerId) : undefined
+  const carrierPartnerId = selectedDeliveryCompanyId?.trim() || ''
+  const carrierCard = carrierPartnerId ? byPartnerId.get(carrierPartnerId) : undefined
+
+  const fcConfirmsOrders = fulfillmentCenterConfirmationMode === 'FULFILLMENT_CENTER'
+  const showPartnerRateCards =
+    configMode === 'LIVRAISON_EXTERNE' || configMode === 'FULFILLMENT_CENTER'
+  const showDeliveryPricing =
+    configMode === 'LIVRAISON_INTERNE' ||
+    configMode === 'LIVRAISON_EXTERNE' ||
+    configMode === 'FULFILLMENT_CENTER'
+
+  const savePricing = useMutation({
     mutationFn: async () => {
-      setErr(null)
-      const body: Parameters<typeof patchFulfillmentAppSettings>[1] = {}
-      if (activeModes.has('LIVRAISON_INTERNE')) {
-        const a = parseDraft(intDel)
-        const b = parseDraft(intRet)
-        if (intDel.trim() && a === undefined) throw new Error('Coût livraison interne invalide.')
-        if (intRet.trim() && b === undefined) throw new Error('Coût retour interne invalide.')
-        if (a !== undefined) body.internalDeliveryCostTnd = a
-        if (b !== undefined) body.internalReturnCostTnd = b
+      setPricingErr(null)
+      const body: Parameters<typeof patchFulfillmentAppSettings>[1] = {
+        deliveryPricingModel: pricing,
       }
-      if (activeModes.has('LIVRAISON_EXTERNE')) {
-        const a = parseDraft(extDel)
-        const b = parseDraft(extRet)
-        const c = parseDraft(extPack)
-        if (extDel.trim() && a === undefined) throw new Error('Frais transporteur livraison invalides.')
-        if (extRet.trim() && b === undefined) throw new Error('Frais transporteur retour invalides.')
-        if (extPack.trim() && c === undefined) throw new Error('Frais emballage (transporteur) invalides.')
-        if (a !== undefined) body.externalDeliveryCostTnd = a
-        if (b !== undefined) body.externalReturnCostTnd = b
-        if (c !== undefined) body.externalPackagingFeeTnd = c
-      }
-      if (activeModes.has('LIVRAISON_INTERNE') || activeModes.has('LIVRAISON_EXTERNE')) {
-        body.deliveryPricingModel = pricing
-        const fc = parseDraft(feeCharged)
-        if (feeCharged.trim() && fc === undefined) throw new Error('Frais client invalides.')
-        if (fc !== undefined) body.deliveryFeeChargedTnd = fc
-      }
-      if (activeModes.has('FULFILLMENT_CENTER')) {
-        const fcFields: Array<[string, keyof Parameters<typeof patchFulfillmentAppSettings>[1], string]> = [
-          [fcH, 'fcHandlingFeeTnd', 'Traitement'],
-          [fcP, 'fcPackagingFeeTnd', 'Emballage'],
-          [fcD, 'fcDeliveryFeeTnd', 'Livraison'],
-          [fcR, 'fcReturnFeeTnd', 'Retour'],
-          [fcS, 'fcStorageFeeTnd', 'Stockage'],
-        ]
-        if (fcConfirmsOrders) {
-          fcFields.splice(2, 0, [fcConf, 'fcConfirmationFeeTnd', 'Confirmation COD'])
-        }
-        for (const [draft, key, label] of fcFields) {
-          const v = parseDraft(draft)
-          if (draft.trim() && v === undefined) throw new Error(`Montant FC invalide (${label}).`)
-          if (v !== undefined) (body as Record<string, number>)[key] = v
-        }
-      }
+      const fc = parseDraft(feeCharged)
+      if (feeCharged.trim() && fc === undefined) throw new Error('Frais client invalides.')
+      if (fc !== undefined) body.deliveryFeeChargedTnd = fc
       await patchFulfillmentAppSettings(token, body, { channelIntegrationId })
       emitFulfillmentChanged()
       await qc.invalidateQueries({ queryKey: ['fulfillment-costs', channelIntegrationId] })
     },
     onError: (e) => {
-      setErr(
+      setPricingErr(
         e instanceof ApiError ? e.message : e instanceof Error ? e.message : 'Enregistrement impossible.',
       )
     },
   })
 
-  if (q.isPending) {
+  if ((showPartnerRateCards && rateCardsQ.isPending) || settingsQ.isPending) {
     return (
-      <div className="flex items-center gap-2 rounded-lg border border-[#E5E7EB] bg-white px-3 py-3 text-sm text-muted-foreground dark:border-border dark:bg-card">
-        <Loader2 className="size-4 animate-spin" aria-hidden />
-        Chargement des coûts…
-      </div>
+      <PageLogoLoader variant="inline" className="mt-4 min-h-[min(20vh,160px)] rounded-xl border border-border/70 bg-card" />
     )
   }
 
+  if (showPartnerRateCards && rateCardsQ.isError) {
+    return (
+      <p className="mt-4 text-xs text-destructive" role="alert">
+        Impossible de charger les grilles tarifaires partenaires.
+      </p>
+    )
+  }
+
+  const partnerSectionTitle =
+    configMode === 'LIVRAISON_EXTERNE'
+      ? `Transporteur · ${partnerDisplayName(carrierPartnerId, 'Non sélectionné')}`
+      : `Fulfillment center · ${partnerDisplayName(fcPartnerId, 'Non sélectionné')}`
+
   return (
-    <div className="mt-4 space-y-4 rounded-xl border border-[#E5E7EB] bg-[#FAFAFA]/60 p-4 dark:border-border dark:bg-muted/15">
-      <div>
-        <h3 className="text-sm font-semibold text-[#1F2937] dark:text-foreground">Coûts (TND) — boutique sélectionnée</h3>
-        <p className="mt-1 text-xs text-[#6B7280] dark:text-muted-foreground">
-          Estimation finance &amp; marges. Laisser un champ vide conserve la valeur actuelle côté serveur pour les montants non saisis.
-        </p>
-      </div>
-
-      {activeModes.has('LIVRAISON_INTERNE') ? (
-        <div className="space-y-2 rounded-lg border border-[#E5E7EB] bg-white p-3 dark:border-border dark:bg-card">
-          <p className="text-xs font-semibold text-[#1F2937] dark:text-foreground">Livraison interne</p>
-          <div className="grid gap-2 sm:grid-cols-2">
-            <CostField label="Coût / livraison" value={intDel} onChange={setIntDel} />
-            <CostField label="Coût / retour" value={intRet} onChange={setIntRet} />
+    <div className="mt-4 overflow-hidden rounded-xl border border-border/70 bg-card shadow-[0_1px_2px_rgba(31,41,55,0.04)] dark:shadow-none">
+      {showPartnerRateCards ? (
+        <section className="px-4 py-3.5 sm:px-5">
+          <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+            <div className="min-w-0">
+              <h3 className="text-sm font-semibold text-foreground">{partnerSectionTitle}</h3>
+              <p className="text-[11px] text-muted-foreground">Grille After Lead · TND</p>
+            </div>
+            <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-border/60 bg-muted/30 px-2 py-0.5 text-[10px] font-medium text-muted-foreground">
+              <Lock className="size-3" aria-hidden />
+              Lecture seule
+            </span>
           </div>
-        </div>
-      ) : null}
 
-      {activeModes.has('LIVRAISON_EXTERNE') ? (
-        <div className="space-y-2 rounded-lg border border-[#E5E7EB] bg-white p-3 dark:border-border dark:bg-card">
-          <p className="text-xs font-semibold text-[#1F2937] dark:text-foreground">Transporteur (stock ERP)</p>
-          <div className="grid gap-2 sm:grid-cols-2">
-            <CostField label="Frais livraison" value={extDel} onChange={setExtDel} />
-            <CostField label="Frais retour" value={extRet} onChange={setExtRet} />
-            <CostField
-              label="Emballage / commande"
-              hint="Préparation avant remise au transporteur"
-              value={extPack}
-              onChange={setExtPack}
-            />
-          </div>
-        </div>
-      ) : null}
-
-      {(activeModes.has('LIVRAISON_INTERNE') || activeModes.has('LIVRAISON_EXTERNE')) && (
-        <div className="space-y-2 rounded-lg border border-[#E5E7EB] bg-white p-3 dark:border-border dark:bg-card">
-          <p className="text-xs font-semibold">Modèle de prix livraison</p>
-          <label className="flex items-center gap-2 text-xs">
-            <input type="radio" checked={pricing === 'INCLUDED'} onChange={() => setPricing('INCLUDED')} />
-            Incluse dans le prix produit
-          </label>
-          <label className="flex items-center gap-2 text-xs">
-            <input type="radio" checked={pricing === 'SEPARATE'} onChange={() => setPricing('SEPARATE')} />
-            Facturée séparément au client
-          </label>
-          {pricing === 'SEPARATE' ? (
-            <CostField label="Frais client (TND)" value={feeCharged} onChange={setFeeCharged} />
-          ) : null}
-        </div>
-      )}
-
-      {activeModes.has('FULFILLMENT_CENTER') ? (
-        <div className="space-y-2 rounded-lg border border-[#E5E7EB] bg-white p-3 dark:border-border dark:bg-card">
-          <p className="text-xs font-semibold text-[#1F2937] dark:text-foreground">Entrepôt externe (fulfillment)</p>
-          {fcConfirmsOrders ? (
-            <p className="text-[11px] text-muted-foreground">
-              Confirmation COD gérée par le centre — renseignez le frais par appel confirmé.
-            </p>
+          {configMode === 'LIVRAISON_EXTERNE' ? (
+            carrierCard ? (
+              <div className="mt-3 grid gap-2 sm:grid-cols-2">
+                <RateMetric label="Livraison" value={fmtTnd(carrierCard.externalDeliveryCostTnd)} />
+                <RateMetric label="Retour" value={fmtTnd(carrierCard.externalReturnCostTnd)} />
+              </div>
+            ) : (
+              <p className="mt-2 text-[11px] text-muted-foreground">
+                Sélectionnez un transporteur pour afficher sa grille.
+              </p>
+            )
+          ) : fcCard ? (
+            <>
+              <p className="mt-2 text-[11px] leading-snug text-muted-foreground">
+                {fcConfirmsOrders
+                  ? 'Confirmation COD gérée par le centre.'
+                  : 'Confirmation par votre équipe — pas de frais COD partenaire.'}
+              </p>
+              <div className="mt-2.5 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+                <RateMetric label="Traitement" value={fmtTnd(fcCard.fcHandlingFeeTnd)} />
+                <RateMetric label="Emballage" value={fmtTnd(fcCard.fcPackagingFeeTnd)} />
+                {fcConfirmsOrders ? (
+                  <RateMetric
+                    label="Confirmation COD"
+                    hint="Par commande confirmée"
+                    value={fmtTnd(fcCard.fcConfirmationFeeTnd)}
+                  />
+                ) : null}
+                <RateMetric label="Livraison" value={fmtTnd(fcCard.fcDeliveryFeeTnd)} />
+                <RateMetric label="Retour" value={fmtTnd(fcCard.fcReturnFeeTnd)} />
+                <RateMetric
+                  label="Stockage"
+                  hint="Par unité / mois"
+                  value={fmtTnd(fcCard.fcStorageFeeTnd)}
+                />
+              </div>
+            </>
           ) : (
-            <p className="text-[11px] text-muted-foreground">
-              Confirmation par votre équipe — les frais COD ne s&apos;appliquent pas ici.
+            <p className="mt-2 text-[11px] text-muted-foreground">
+              Sélectionnez un fulfillment center pour afficher sa grille.
             </p>
           )}
-          <div className="grid gap-2 sm:grid-cols-2">
-            <CostField label="Traitement / commande" value={fcH} onChange={setFcH} />
-            <CostField label="Emballage / commande" value={fcP} onChange={setFcP} />
-            {fcConfirmsOrders ? (
-              <CostField
-                label="Confirmation COD"
-                hint="Par commande confirmée par le FC"
-                value={fcConf}
-                onChange={setFcConf}
-              />
-            ) : null}
-            <CostField label="Livraison / commande" value={fcD} onChange={setFcD} />
-            <CostField label="Retour / commande" value={fcR} onChange={setFcR} />
-            <div className="sm:col-span-2">
-              <CostField
-                label="Stockage"
-                hint="Par unité et par mois"
-                value={fcS}
-                onChange={setFcS}
-              />
+        </section>
+      ) : null}
+
+      {showDeliveryPricing ? (
+        <>
+          {showPartnerRateCards ? <SectionDivider /> : null}
+          <section className="px-4 py-3.5 sm:px-5">
+            <div className="flex flex-wrap items-start justify-between gap-2">
+              <div>
+                <h3 className="text-sm font-semibold text-foreground">Facturation livraison</h3>
+                <p className="text-[11px] text-muted-foreground">Paramètre boutique</p>
+              </div>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                className="h-7 shrink-0 gap-1.5 px-2.5 text-xs"
+                disabled={savePricing.isPending}
+                onClick={() => void savePricing.mutateAsync().catch(() => null)}
+              >
+                {savePricing.isPending ? (
+                  <Loader2 className="size-3.5 animate-spin" aria-hidden />
+                ) : (
+                  <Save className="size-3.5" aria-hidden />
+                )}
+                Enregistrer
+              </Button>
             </div>
-          </div>
-        </div>
-      ) : null}
 
-      {err ? (
-        <p className="text-xs text-destructive" role="alert">
-          {err}
-        </p>
-      ) : null}
+            <div className="mt-3 flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center">
+              <div
+                className="inline-flex w-full max-w-md rounded-lg border border-input bg-muted/20 p-0.5 sm:w-auto"
+                role="group"
+                aria-label="Modèle de prix livraison"
+              >
+                {(
+                  [
+                    ['INCLUDED', 'Incluse au produit'],
+                    ['SEPARATE', 'Facturée à part'],
+                  ] as const
+                ).map(([value, label]) => (
+                  <button
+                    key={value}
+                    type="button"
+                    aria-pressed={pricing === value}
+                    className={cn(
+                      'flex-1 rounded-md px-3 py-1.5 text-xs font-medium transition-colors sm:flex-none',
+                      pricing === value
+                        ? 'bg-background text-foreground shadow-sm'
+                        : 'text-muted-foreground hover:text-foreground',
+                    )}
+                    onClick={() => setPricing(value)}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
 
-      <div className="flex justify-end">
-        <Button
-          type="button"
-          size="sm"
-          className={cn('gap-2')}
-          disabled={save.isPending}
-          onClick={() => void save.mutateAsync().catch(() => null)}
-        >
-          {save.isPending ? <Loader2 className="size-4 animate-spin" aria-hidden /> : <Save className="size-4" aria-hidden />}
-          Enregistrer les coûts
-        </Button>
-      </div>
+              {pricing === 'SEPARATE' ? (
+                <label className="flex min-w-[9rem] flex-1 items-center gap-2 sm:max-w-[12rem]">
+                  <span className="shrink-0 text-[11px] font-medium text-muted-foreground">Frais client</span>
+                  <Input
+                    className="h-8 font-mono text-sm"
+                    value={feeCharged}
+                    onChange={(e) => setFeeCharged(e.target.value)}
+                    inputMode="decimal"
+                    placeholder="0"
+                    aria-label="Frais client en TND"
+                  />
+                </label>
+              ) : null}
+            </div>
+
+            {pricingErr ? (
+              <p className="mt-2 text-xs text-destructive" role="alert">
+                {pricingErr}
+              </p>
+            ) : null}
+          </section>
+        </>
+      ) : null}
     </div>
   )
 }

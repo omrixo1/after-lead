@@ -1,16 +1,14 @@
 import type { LucideIcon } from 'lucide-react'
-import { Bell, Building2, CodeXml, KeyRound, Laptop, Palette, Plug2, Truck, UserRound } from 'lucide-react'
+import { Building2, CodeXml, History, Palette, Plug2, Shield, Truck, UserRound } from 'lucide-react'
 
 
 /** Slug `?section=` — aligné sur `SettingsPage` (`SETTINGS_SECTION_SLUG_BY_ID`). */
 export type SettingsSidebarSlug =
   | 'profil'
-  | 'mot-de-passe'
+  | 'securite'
   | 'societe'
   | 'boutique'
   | 'fulfillment'
-  | 'sessions'
-  | 'notifications'
   | 'apparence-langue'
   | 'developpeurs'
 
@@ -37,9 +35,7 @@ export const settingsSidebarGroups: SettingsSidebarGroup[] = [
     title: 'Mon compte',
     items: [
       { slug: 'profil', title: 'Profil', icon: UserRound },
-      { slug: 'mot-de-passe', title: 'Mot de passe', icon: KeyRound },
-      { slug: 'notifications', title: 'Notifications', icon: Bell },
-      { slug: 'sessions', title: 'Sessions', icon: Laptop },
+      { slug: 'securite', title: 'Sécurité', icon: Shield },
     ],
   },
   {
@@ -56,20 +52,26 @@ export const settingsSidebarGroups: SettingsSidebarGroup[] = [
     title: 'Technique',
     items: [
       { href: '/integrations', title: 'Apps', icon: Plug2 },
+      { href: '/history', title: 'History', icon: History },
       { slug: 'developpeurs', title: 'Développeurs', icon: CodeXml, superAdminOnly: true },
     ],
   },
 ]
 
 export const INTEGRATIONS_PAGE_PATH = '/integrations' as const
+export const HISTORY_PAGE_PATH = '/history' as const
 
 export function isIntegrationsPath(pathname: string): boolean {
   return pathname === INTEGRATIONS_PAGE_PATH || pathname.startsWith(`${INTEGRATIONS_PAGE_PATH}/`)
 }
 
-/** Shell latéral Paramètres : réglages + hub intégrations (`/integrations/*`). */
+export function isHistoryPath(pathname: string): boolean {
+  return pathname === HISTORY_PAGE_PATH || pathname.startsWith(`${HISTORY_PAGE_PATH}/`)
+}
+
+/** Shell latéral Paramètres : réglages + hub intégrations + historique audit. */
 export function isSettingsShellPath(pathname: string): boolean {
-  return pathname.startsWith('/settings') || isIntegrationsPath(pathname)
+  return pathname.startsWith('/settings') || isIntegrationsPath(pathname) || isHistoryPath(pathname)
 }
 
 export function settingsSearchPath(slug: SettingsSidebarSlug): string {
@@ -94,6 +96,9 @@ export function isSettingsSidebarItemActive(
   if (item.href) {
     if (item.href === INTEGRATIONS_PAGE_PATH) {
       return isIntegrationsPath(pathname)
+    }
+    if (item.href === HISTORY_PAGE_PATH) {
+      return isHistoryPath(pathname)
     }
     return pathname === item.href || pathname.startsWith(`${item.href}/`)
   }
@@ -125,6 +130,7 @@ export function settingsPageTitleFromSearch(search: string): string {
 /** Titre page autonome liée au shell Paramètres. */
 export function settingsShellPageTitle(pathname: string): string | null {
   if (isIntegrationsPath(pathname)) return 'Apps'
+  if (isHistoryPath(pathname)) return 'History'
   return null
 }
 
@@ -140,5 +146,6 @@ export function settingsPageIconFromSearch(search: string): LucideIcon | undefin
 
 export function settingsShellPageIcon(pathname: string): LucideIcon | undefined {
   if (isIntegrationsPath(pathname)) return Plug2
+  if (isHistoryPath(pathname)) return History
   return undefined
 }

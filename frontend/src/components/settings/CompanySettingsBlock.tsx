@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ImageIcon, Loader2, Trash2, X } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 
+import { PageLogoLoader } from '@/components/shared/after-lead-loading'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { ApiError } from '@/lib/api'
@@ -15,6 +16,8 @@ import {
 } from '@/lib/companies-api'
 import { academyPrimarySolidButtonClass } from '@/lib/academy-ui'
 import { cn } from '@/lib/utils'
+
+import { settingsInputClass } from '@/pages/settings/settings-shared'
 
 type Props = { token: string }
 
@@ -99,8 +102,7 @@ function Field({
   )
 }
 
-const inputClass =
-  'h-10 rounded-lg border-[#E5E7EB] text-sm dark:border-border'
+const inputClass = settingsInputClass
 
 export function CompanySettingsBlock({ token }: Props) {
   const qc = useQueryClient()
@@ -203,20 +205,15 @@ export function CompanySettingsBlock({ token }: Props) {
   }
 
   if (companiesQ.isPending) {
-    return (
-      <div className="flex items-center justify-center py-10 text-sm text-muted-foreground">
-        <Loader2 className="mr-2 size-5 animate-spin" aria-hidden />
-        Chargement…
-      </div>
-    )
+    return <PageLogoLoader variant="inline" className="min-h-[min(28vh,220px)]" />
   }
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-4">
       <div className="min-w-0">
         <p className="text-sm font-semibold text-[#1F2937] dark:text-foreground">Fiche société</p>
         <p className="text-xs text-[#6B7280] dark:text-muted-foreground">
-          Raison sociale, matricule fiscal et coordonnées utilisées sur les documents (bons de commande, etc.).
+          Coordonnées utilisées sur les documents (bons de commande, etc.).
         </p>
       </div>
 
@@ -232,13 +229,13 @@ export function CompanySettingsBlock({ token }: Props) {
       ) : null}
 
       <form
-        className="space-y-5 rounded-xl border border-[#E5E7EB] bg-white p-4 shadow-[0_1px_2px_rgba(31,41,55,0.04)] sm:p-5 dark:border-border dark:bg-card dark:shadow-none"
+        className="space-y-4 rounded-lg border border-[#E5E7EB] bg-white p-4 dark:border-border dark:bg-card"
         onSubmit={(e) => {
           e.preventDefault()
           saveMut.mutate()
         }}
       >
-        <div className="grid gap-4 sm:grid-cols-2">
+        <div className="grid gap-3 sm:grid-cols-2">
           <Field id="company-name" label="Raison sociale *" className="sm:col-span-2">
             <Input
               id="company-name"

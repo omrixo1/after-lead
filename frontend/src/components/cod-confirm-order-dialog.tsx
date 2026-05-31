@@ -26,7 +26,7 @@ import {
   type CodPreparationWarehouseOption,
   type DeliveryUiOption,
 } from '@/lib/cod-confirm-draft'
-import { tenantDefersInterneExterneChoiceToPackPick } from '@/lib/order-fulfillment-delivery-options'
+import { tenantDefersInterneExterneChoiceToPackPick, codConfirmRequiresInternalPrep } from '@/lib/order-fulfillment-delivery-options'
 import { shopifyAddressLines, type CodOrderConfirmation, type ShopifyOrder } from '@/lib/shopify-api'
 import { Dialog as DialogPrimitive } from 'radix-ui'
 
@@ -193,11 +193,12 @@ function CodConfirmOrderDialogInner(props: CodConfirmOrderDialogProps) {
     if (!deferInterneExterneToPackPick) return codDeliveryUiOptions
     return codDeliveryUiOptions.filter((o) => o !== 'internal' && o !== 'externe')
   }, [codDeliveryUiOptions, deferInterneExterneToPackPick])
-  const tenantHasInternalMode = tenantDeliveryUiOptions.includes('internal')
   const selectedDeliveryUi = codDeliveryForcedOption ?? draft.deliveryUiOption
-  const isInternalDelivery =
-    selectedDeliveryUi === 'internal' ||
-    (deferInterneExterneToPackPick && tenantHasInternalMode)
+  const isInternalDelivery = codConfirmRequiresInternalPrep(
+    selectedDeliveryUi,
+    visibleDeliveryUiOptions,
+    tenantDeliveryUiOptions,
+  )
 
   useEffect(() => {
     if (!isInternalDelivery || preparationWarehouseOptions.length === 0) return

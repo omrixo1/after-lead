@@ -4,6 +4,7 @@ import { deriveCodPurchaseReasonsForUi } from '@/lib/cod-purchase-reasons-ui'
 import {
   codConfirmDeliveryUiOptionsForOrder,
   codConfirmForcedUiOptionForOrder,
+  codConfirmRequiresInternalPrep,
   orderFulfillmentDeliveryContext,
   tenantDefersInterneExterneChoiceToPackPick,
 } from '@/lib/order-fulfillment-delivery-options'
@@ -139,8 +140,11 @@ export function buildCodConfirmDraft(
     : effectiveForced ?? inferredOptionFromStored ?? orderOpts[0] ?? null
   const effectiveDelivery =
     selectedOption != null ? deliveryOptionToType(selectedOption) : null
-  const prepInternalAtConfirm =
-    deferPackPick && codDeliveryUiOptions.includes('internal')
+  const prepInternalAtConfirm = codConfirmRequiresInternalPrep(
+    selectedOption,
+    orderOpts,
+    codDeliveryUiOptions,
+  )
   let warehouseId = defaultCodPreparationWarehouseId(warehouseOptions, order.warehouseId)
   return {
     customerName: conf?.customerName?.trim() || customerLabel(order),

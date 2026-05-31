@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Loader2 } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 
+import { AfterLeadLoadingMark, PageLogoLoader } from '@/components/shared/after-lead-loading'
 import { useAuth } from '@/auth/auth-context'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -157,7 +158,7 @@ export function HrRemunerationSettingsBlock({ token }: Props) {
         <div className="flex flex-wrap items-center gap-3 rounded-lg border border-[#E5E7EB] bg-[#FAFAFA]/60 px-3 py-2 text-xs dark:border-border dark:bg-muted/20">
           <span className="font-medium text-foreground">Organisation ERP</span>
           {tenantsPickQ.isPending ? (
-            <Loader2 className="size-4 animate-spin text-muted-foreground" aria-hidden />
+            <AfterLeadLoadingMark size="sm" />
           ) : (
             <select
               className="h-8 max-w-xs rounded-md border border-input bg-background px-2 text-xs"
@@ -177,10 +178,7 @@ export function HrRemunerationSettingsBlock({ token }: Props) {
         <p className="text-sm text-muted-foreground">Impossible de déterminer l&apos;organisation (tenant).</p>
       ) : null}
       {busy ? (
-        <div className="flex items-center gap-2 text-sm text-muted-foreground">
-          <Loader2 className="size-4 animate-spin" aria-hidden />
-          Chargement…
-        </div>
+        <PageLogoLoader variant="inline" className="min-h-[min(28vh,220px)]" />
       ) : null}
       {roles.map((role) => {
         const kind = roleKind(role)

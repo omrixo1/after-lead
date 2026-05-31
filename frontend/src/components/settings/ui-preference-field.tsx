@@ -30,7 +30,7 @@ type UiPreferenceFieldProps<T extends string> = {
 
 function settingsPreferenceTriggerClass(disabled: boolean) {
   return cn(
-    'flex h-10 w-full items-center justify-between gap-2 rounded-lg border px-3 text-left text-sm font-medium shadow-xs outline-none transition-all duration-200',
+    'flex h-9 w-full items-center justify-between gap-2 rounded-lg border px-3 text-left text-sm font-medium shadow-xs outline-none transition-all duration-200',
     'border-[#E5E7EB] bg-white text-[#1F2937] hover:border-[#1F2937]/25 hover:shadow-sm',
     'focus-visible:border-[#1F2937]/35 focus-visible:ring-2 focus-visible:ring-[#1F2937]/20',
     'dark:border-border dark:bg-background dark:text-foreground dark:hover:border-primary/30',
@@ -49,9 +49,9 @@ export function UiPreferenceField<T extends string>({
   const selectedLabel = options.find((o) => o.value === value)?.label ?? value
 
   return (
-    <div className="space-y-2">
-      <span className="flex items-center gap-2 text-sm font-medium text-[#1F2937] dark:text-foreground">
-        {Icon ? <Icon className="size-4 text-[#6B7280]" aria-hidden /> : null}
+    <div className="space-y-1.5">
+      <span className="flex items-center gap-1.5 text-xs font-medium text-[#1F2937] dark:text-foreground">
+        {Icon ? <Icon className="size-3.5 text-[#6B7280]" aria-hidden /> : null}
         {label}
       </span>
       <DropdownMenu>

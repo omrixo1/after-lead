@@ -2,7 +2,6 @@ import {
   Briefcase,
   CalendarDays,
   CircleHelp,
-  History,
   LayoutDashboard,
   HardDrive,
   Landmark,
@@ -84,7 +83,6 @@ export const navSections: NavSection[] = [
     label: 'System',
     items: [
       { title: 'Wallet', href: '/wallet', icon: Wallet, superAdminOnly: true },
-      { title: 'History', href: '/history', icon: History },
       { title: 'Settings', href: '/settings', icon: Settings },
       { title: 'Help', href: '/help', icon: CircleHelp },
     ],
@@ -161,6 +159,9 @@ export function isLayoutTabHrefAllowed(
   if (allowedMainNavHrefs.has(href)) return true
   if (href === '/integrations' || href.startsWith('/integrations/')) {
     return canAccessHref('/settings', moduleAccess, isSuperAdmin)
+  }
+  if (href === '/history' || href.startsWith('/history/')) {
+    return canAccessHref('/history', moduleAccess, isSuperAdmin)
   }
   return false
 }

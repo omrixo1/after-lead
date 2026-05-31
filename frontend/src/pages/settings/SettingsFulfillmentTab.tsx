@@ -1,12 +1,14 @@
 import {
   Check,
   ChevronDown,
-  Loader2,
+  MoreHorizontal,
   Package,
   ShieldCheck,
   ShoppingBag,
   Store,
+  Truck,
   UserRound,
+  Warehouse,
 } from 'lucide-react'
 import {
   startTransition,
@@ -22,6 +24,7 @@ import { Link } from 'react-router-dom'
 import { useAuth } from '@/auth/auth-context'
 import { FulfillmentCostSettingsBlock } from '@/components/settings/FulfillmentCostSettingsBlock'
 import { HrRemunerationSettingsBlock } from '@/components/settings/HrRemunerationSettingsBlock'
+import { AfterLeadLoadingMark } from '@/components/shared/after-lead-loading'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import {
@@ -30,7 +33,6 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
-import { Skeleton, SkeletonCard, SkeletonText } from '@/components/ui/Skeleton'
 import { ApiError } from '@/lib/api'
 import {
   getFulfillmentChangeImpact,
@@ -42,7 +44,7 @@ import {
   type FulfillmentAppSettingsPerStore,
 } from '@/lib/app-settings-api'
 import { academyCard, academyPrimarySolidButtonClass } from '@/lib/academy-ui'
-import { deliveryCompanyDisplayName, deliveryCompanyOptions } from '@/lib/fulfillment-partner-labels'
+import { deliveryCompanyOptions, resolveDeliveryCompanyPartnerId } from '@/lib/fulfillment-partner-labels'
 import { emitFulfillmentChanged } from '@/lib/fulfillment-events'
 import { INTEGRATIONS_SHOPIFY_PATH } from '@/lib/integrations-platforms'
 import {
@@ -60,12 +62,14 @@ import {
   fcConfirmationHandlingOptions,
   FULFILLMENT_SELECTION_LIMIT,
   fulfillmentCenterOptions,
+  resolveFulfillmentCenterPartnerId,
   fulfillmentModeDisplayLabels,
   SETTINGS_FULFILLMENT_CHANNEL_PREFILL_KEY,
   SETTINGS_INTERNAL_DELIVERY_TEAM_CACHE_NS,
   type FulfillmentModeId,
   type SettingsSection,
 } from './settings-types'
+import { SettingsSectionLoader } from './settings-shared'
 
 const fulfillmentModeCards: Array<{
   id: FulfillmentModeId
@@ -158,6 +162,10 @@ export function SettingsFulfillmentTab({
   const [internalDeliveryTeamLoading, setInternalDeliveryTeamLoading] = useState(false)
   const [selectedFulfillmentChannelIntegrationId, setSelectedFulfillmentChannelIntegrationId] =
     useState<string>('')
+  const selectedFulfillmentIntegration = useMemo(
+    () => channelIntegrations.find((i) => i.id === selectedFulfillmentChannelIntegrationId),
+    [channelIntegrations, selectedFulfillmentChannelIntegrationId],
+  )
   const [, setFulfillmentSettingsByStore] = useState<
     FulfillmentAppSettingsPerStore[]
   >([])
@@ -410,9 +418,9 @@ export function SettingsFulfillmentTab({
         ) as FulfillmentModeId[]
         setSelectedFulfillmentModes(new Set(nextModes))
         setActiveConfigMode(nextModes[0] ?? 'FULFILLMENT_CENTER')
-        setSelectedFulfillmentCenterId(cfg.fulfillmentCenterPartner ?? fulfillmentCenterOptions[0]?.id ?? '')
+        setSelectedFulfillmentCenterId(resolveFulfillmentCenterPartnerId(cfg.fulfillmentCenterPartner))
         setSelectedFcConfirmationMode(cfg.fulfillmentCenterConfirmationMode ?? 'INTERNAL_TEAM')
-        setSelectedDeliveryCompanyId(cfg.deliveryCompanyPartner ?? '')
+        setSelectedDeliveryCompanyId(resolveDeliveryCompanyPartnerId(cfg.deliveryCompanyPartner))
       } catch (e) {
         if (e instanceof DOMException && e.name === 'AbortError') return
         if (loadId !== fulfillmentStoreLoadGenRef.current) return
@@ -545,12 +553,12 @@ export function SettingsFulfillmentTab({
                         Confirmer le changement
                       </h3>
                       <p className="mt-1 text-sm text-[#6B7280] dark:text-muted-foreground">
-                        Voulez-vous vraiment changer le mode de confirmation des commandes ?
+                        Voulez-vous vraiment changer qui confirme les commandes COD ?
                       </p>
                       <p className="mt-2 text-xs text-[#4B5563] dark:text-muted-foreground">
                         {pendingFcConfirmationMode === 'INTERNAL_TEAM'
-                          ? 'Equipe interne: vos agents confirment les commandes, puis la preparation/expedition reste geree via le fulfillment center.'
-                          : 'Fulfillment center: chaque commande est envoyee automatiquement au fulfillment center pour confirmation et expedition.'}
+                          ? 'Votre équipe passe les appels de confirmation COD, puis transmet les commandes confirmées au fulfillment center.'
+                          : 'Le fulfillment center passe les appels de confirmation COD pour vos commandes.'}
                       </p>
                     </div>
                     <div className="flex justify-end gap-2 px-5 py-4">
@@ -772,11 +780,6 @@ export function SettingsFulfillmentTab({
 
       {activeSection === 'fulfillment' ? (
         <article className={cn(academyCard)}>
-                    <header className={cn('border-b border-[#E5E7EB] px-5 py-4 dark:border-border')}>
-                      <p className="min-w-0 text-sm leading-relaxed text-[#6B7280] dark:text-muted-foreground">
-                        Configuration du modèle logistique par tenant et par flux commande.
-                      </p>
-                    </header>
                     <div className="space-y-5 px-5 py-5">
                       {fulfillmentFcBannerCount != null && fulfillmentFcBannerCount > 0 ? (
                         <div className="flex flex-col gap-2 rounded-xl border border-sky-200/80 bg-sky-50/90 px-4 py-3 text-sm text-sky-950 dark:border-sky-800/60 dark:bg-sky-950/30 dark:text-sky-100">
@@ -815,66 +818,56 @@ export function SettingsFulfillmentTab({
                         </div>
                       ) : (
                         <>
-                      <div className="overflow-hidden rounded-xl border border-[#E5E7EB] bg-white shadow-sm dark:border-border dark:bg-card dark:shadow-none">
-                        <label
-                          htmlFor="fulfillment-store-picker"
-                          className="block border-b border-[#E5E7EB] bg-[#F9FAFB] px-3 py-2 text-xs font-semibold text-[#1F2937] dark:border-border dark:bg-muted/25 dark:text-foreground"
-                        >
+                      <div className="inline-flex max-w-full items-center gap-2 rounded-lg border border-border/70 bg-muted/10 px-2 py-1 dark:bg-muted/15">
+                        <span className="shrink-0 text-[11px] font-medium text-muted-foreground">
                           Configurer pour
-                        </label>
+                        </span>
                         <DropdownMenu>
                           <DropdownMenuTrigger asChild>
                             <button
                               id="fulfillment-store-picker"
                               type="button"
                               className={cn(
-                                'flex w-full min-w-0 items-center gap-2.5 px-3 py-2.5 text-left text-sm font-medium text-[#1F2937] transition-colors',
-                                'min-h-[48px] rounded-none border-0 bg-white hover:bg-[#FAFAFA]',
-                                'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#1F2937]/18 dark:bg-card dark:text-foreground dark:hover:bg-muted/20 dark:focus-visible:ring-primary/25',
+                                'inline-flex h-7 max-w-full min-w-0 items-center gap-1.5 rounded-md px-2 text-left text-sm font-medium text-foreground transition-colors',
+                                'hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40',
                                 'disabled:cursor-not-allowed disabled:opacity-60',
                               )}
                               disabled={channelIntegrations.length === 0 || fulfillmentStoreConfigLoading}
                             >
-                              <span className="flex min-w-0 flex-1 items-center gap-2.5">
-                                <span className="flex size-8 shrink-0 items-center justify-center rounded-md border border-[#E5E7EB] bg-[#F3F4F6] text-[#1F2937] dark:border-border dark:bg-muted/40 dark:text-foreground">
-                                  <Store className="size-3.5" aria-hidden />
-                                </span>
-                                <span className="min-w-0 flex-1 leading-tight">
-                                  <span className="block truncate">
-                                    {channelIntegrations.find((i) => i.id === selectedFulfillmentChannelIntegrationId)?.name ||
-                                      'Aucune boutique connectée'}
-                                  </span>
-                                  <span className="mt-0.5 block truncate font-mono text-[11px] font-normal text-[#6B7280] dark:text-muted-foreground">
-                                    {channelIntegrations.find((i) => i.id === selectedFulfillmentChannelIntegrationId)?.shopDomain ||
-                                      'Connectez une boutique pour configurer'}
-                                  </span>
-                                </span>
+                              <Store className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
+                              <span className="min-w-0 truncate">
+                                {selectedFulfillmentIntegration?.name || 'Aucune boutique'}
                               </span>
-                              <ChevronDown className="size-4 shrink-0 text-[#6B7280] dark:text-muted-foreground" aria-hidden />
+                              {selectedFulfillmentIntegration?.shopDomain ? (
+                                <span className="hidden truncate font-mono text-[10px] font-normal text-muted-foreground sm:inline">
+                                  · {selectedFulfillmentIntegration.shopDomain}
+                                </span>
+                              ) : null}
+                              <ChevronDown className="size-3.5 shrink-0 opacity-60" aria-hidden />
                             </button>
                           </DropdownMenuTrigger>
                           <DropdownMenuContent
                             align="start"
-                            className="w-[var(--radix-dropdown-menu-trigger-width)] rounded-xl border border-slate-200/80 bg-white/95 p-1.5 shadow-xl backdrop-blur-sm dark:border-border dark:bg-card/95"
+                            className="w-[var(--radix-dropdown-menu-trigger-width)] min-w-[14rem] rounded-lg border border-slate-200/80 bg-white/95 p-1 shadow-lg backdrop-blur-sm dark:border-border dark:bg-card/95"
                           >
                             {channelIntegrations.map((integration) => {
                               const active = integration.id === selectedFulfillmentChannelIntegrationId
                               return (
                                 <DropdownMenuItem
                                   key={integration.id}
-                                  className="mb-0.5 rounded-lg border border-transparent px-2 py-2 last:mb-0 focus:border-[#1F2937]/15 focus:bg-[#1F2937]/10"
+                                  className="rounded-md px-2 py-1.5"
                                   onSelect={() => setSelectedFulfillmentChannelIntegrationId(integration.id)}
                                 >
-                                  <Store className="size-4 text-[#1F2937] dark:text-primary" aria-hidden />
+                                  <Store className="size-3.5 text-muted-foreground" aria-hidden />
                                   <span className="min-w-0 flex-1">
                                     <span className="block truncate text-sm font-medium">{integration.name}</span>
                                     {integration.shopDomain ? (
-                                      <span className="block truncate font-mono text-[11px] text-muted-foreground">
+                                      <span className="block truncate font-mono text-[10px] text-muted-foreground">
                                         {integration.shopDomain}
                                       </span>
                                     ) : null}
                                   </span>
-                                  {active ? <Check className="size-4 text-[#1F2937] dark:text-primary" aria-hidden /> : null}
+                                  {active ? <Check className="size-3.5 text-primary" aria-hidden /> : null}
                                 </DropdownMenuItem>
                               )
                             })}
@@ -882,20 +875,7 @@ export function SettingsFulfillmentTab({
                         </DropdownMenu>
                       </div>
                       {fulfillmentStoreConfigLoading ? (
-                        <div className="space-y-6" role="status" aria-live="polite" aria-busy="true">
-                          <div className="rounded-xl border border-[#E5E7EB] bg-gradient-to-b from-[#FAFAFA] to-white p-4 dark:border-border dark:from-muted/20 dark:to-card">
-                            <SkeletonText lines={2} className="max-w-lg" />
-                            <div className="mt-3 flex justify-end">
-                              <Skeleton className="h-6 w-28 rounded-full" />
-                            </div>
-                          </div>
-                          <div className="grid items-stretch gap-4 sm:grid-cols-2 xl:grid-cols-4">
-                            {[0, 1, 2, 3].map((i) => (
-                              <Skeleton key={i} className="min-h-[148px] rounded-xl" />
-                            ))}
-                          </div>
-                          <SkeletonCard className="border-[#E5E7EB] bg-[#FAFAFA]/40 dark:border-border dark:bg-muted/10" />
-                        </div>
+                        <SettingsSectionLoader className="min-h-[min(48vh,360px)]" />
                       ) : (
                         <div className="relative flex min-h-[120px] flex-col gap-6">
                       <div className="rounded-xl border border-[#E5E7EB] bg-gradient-to-b from-[#FAFAFA] to-white p-4 dark:border-border dark:from-muted/20 dark:to-card">
@@ -928,39 +908,21 @@ export function SettingsFulfillmentTab({
                           const isEditing = isSelected && isConfigActive
                           const isActiveElsewhere = isSelected && !isConfigActive
                           const isConfiguringOff = !isSelected && isConfigActive
-                          const externeCompanyLabel =
-                            mode.id === 'LIVRAISON_EXTERNE' && selectedDeliveryCompanyId
-                              ? deliveryCompanyDisplayName(selectedDeliveryCompanyId)
-                              : null
-                          const cardTitle =
-                            externeCompanyLabel && externeCompanyLabel !== 'Transporteur externe'
-                              ? externeCompanyLabel
-                              : mode.title
+                          const modeCardClass = cn(
+                            'relative flex h-full min-h-[148px] flex-col overflow-hidden rounded-xl border-2 bg-white shadow-sm transition-all duration-200 dark:bg-card',
+                            Boolean(mode.disabled) && 'opacity-60',
+                            isEditing &&
+                              'border-emerald-500 bg-gradient-to-b from-emerald-50/95 to-white shadow-[0_10px_36px_-12px_rgba(16,185,129,0.45)] ring-0 dark:border-emerald-500/70 dark:from-emerald-950/50 dark:to-card dark:shadow-[0_12px_40px_-14px_rgba(16,185,129,0.35)]',
+                            isActiveElsewhere &&
+                              'border-emerald-400/85 bg-emerald-50/35 shadow-[0_2px_12px_-4px_rgba(16,185,129,0.2)] hover:border-emerald-500 dark:border-emerald-600/45 dark:bg-emerald-950/25 dark:hover:border-emerald-500/80',
+                            isConfiguringOff &&
+                              'border-sky-400 bg-gradient-to-b from-sky-50/90 to-white shadow-[0_8px_28px_-10px_rgba(14,165,233,0.35)] dark:border-sky-500/55 dark:from-sky-950/40 dark:to-card dark:shadow-[0_10px_32px_-12px_rgba(14,165,233,0.25)]',
+                            !isSelected &&
+                              !isConfigActive &&
+                              'border-[#E5E7EB] hover:-translate-y-0.5 hover:border-slate-300 hover:shadow-md dark:border-border dark:hover:border-muted-foreground/30',
+                          )
                           return (
-                            <button
-                              key={mode.id}
-                              type="button"
-                              aria-pressed={isSelected}
-                              aria-current={isConfigActive ? 'step' : undefined}
-                              onClick={() => {
-                                startTransition(() => {
-                                  setActiveConfigMode(mode.id)
-                                })
-                              }}
-                              disabled={Boolean(mode.disabled) || fulfillmentStoreConfigLoading || fulfillmentModesBusy}
-                              className={cn(
-                                'relative flex h-full min-h-[148px] flex-col overflow-hidden rounded-xl border-2 bg-white p-4 pt-5 text-left shadow-sm transition-all duration-200 dark:bg-card',
-                                Boolean(mode.disabled) && 'cursor-not-allowed opacity-60',
-                                isEditing &&
-                                  'border-emerald-500 bg-gradient-to-b from-emerald-50/95 to-white shadow-[0_10px_36px_-12px_rgba(16,185,129,0.45)] ring-0 dark:border-emerald-500/70 dark:from-emerald-950/50 dark:to-card dark:shadow-[0_12px_40px_-14px_rgba(16,185,129,0.35)]',
-                                isActiveElsewhere &&
-                                  'border-emerald-400/85 bg-emerald-50/35 shadow-[0_2px_12px_-4px_rgba(16,185,129,0.2)] hover:border-emerald-500 dark:border-emerald-600/45 dark:bg-emerald-950/25 dark:hover:border-emerald-500/80',
-                                isConfiguringOff &&
-                                  'border-sky-400 bg-gradient-to-b from-sky-50/90 to-white shadow-[0_8px_28px_-10px_rgba(14,165,233,0.35)] dark:border-sky-500/55 dark:from-sky-950/40 dark:to-card dark:shadow-[0_10px_32px_-12px_rgba(14,165,233,0.25)]',
-                                !isSelected && !isConfigActive &&
-                                  'border-[#E5E7EB] hover:-translate-y-0.5 hover:border-slate-300 hover:shadow-md dark:border-border dark:hover:border-muted-foreground/30',
-                              )}
-                            >
+                            <div key={mode.id} className={modeCardClass}>
                               <span
                                 className={cn(
                                   'pointer-events-none absolute inset-x-0 top-0 h-1.5 rounded-t-[10px]',
@@ -972,18 +934,70 @@ export function SettingsFulfillmentTab({
                                 )}
                                 aria-hidden
                               />
+                              {!mode.disabled ? (
+                                <DropdownMenu>
+                                  <DropdownMenuTrigger asChild>
+                                    <Button
+                                      type="button"
+                                      variant="ghost"
+                                      size="icon"
+                                      className="absolute right-2 top-2 z-10 h-7 w-7 shrink-0 text-muted-foreground hover:bg-background/80 dark:hover:bg-muted/40"
+                                      disabled={fulfillmentStoreConfigLoading || fulfillmentModesBusy}
+                                      aria-label={`Actions — ${mode.title}`}
+                                    >
+                                      <MoreHorizontal className="size-4" aria-hidden />
+                                    </Button>
+                                  </DropdownMenuTrigger>
+                                  <DropdownMenuContent align="end" className="w-44">
+                                    {isSelected ? (
+                                      <DropdownMenuItem
+                                        disabled={
+                                          fulfillmentModesBusy || selectedFulfillmentModes.size <= 1
+                                        }
+                                        onSelect={() => void deactivateFulfillmentMode(mode.id)}
+                                      >
+                                        Désactiver ce mode
+                                      </DropdownMenuItem>
+                                    ) : (
+                                      <DropdownMenuItem
+                                        disabled={
+                                          fulfillmentModesBusy ||
+                                          selectedFulfillmentModes.size >= FULFILLMENT_SELECTION_LIMIT
+                                        }
+                                        onSelect={() => void activateFulfillmentMode(mode.id)}
+                                      >
+                                        Activer ce mode
+                                      </DropdownMenuItem>
+                                    )}
+                                  </DropdownMenuContent>
+                                </DropdownMenu>
+                              ) : null}
+                              <button
+                                type="button"
+                                aria-pressed={isSelected}
+                                aria-current={isConfigActive ? 'step' : undefined}
+                                onClick={() => {
+                                  startTransition(() => {
+                                    setActiveConfigMode(mode.id)
+                                  })
+                                }}
+                                disabled={
+                                  Boolean(mode.disabled) ||
+                                  fulfillmentStoreConfigLoading ||
+                                  fulfillmentModesBusy
+                                }
+                                className={cn(
+                                  'flex h-full min-h-[148px] w-full flex-col p-4 pt-5 pr-10 text-left transition-all duration-200',
+                                  Boolean(mode.disabled) && 'cursor-not-allowed',
+                                )}
+                              >
                               <div className="flex items-center justify-between gap-2">
                                 <div className="flex min-w-0 flex-1 items-center gap-2">
                                   {mode.icon}
                                   <div className="min-w-0">
                                     <p className="truncate text-sm font-semibold text-[#1F2937] dark:text-foreground">
-                                      {cardTitle}
+                                      {mode.title}
                                     </p>
-                                    {externeCompanyLabel && cardTitle !== mode.title ? (
-                                      <p className="truncate text-[10px] font-medium text-muted-foreground">
-                                        {mode.title}
-                                      </p>
-                                    ) : null}
                                   </div>
                                 </div>
                                 <span
@@ -1027,278 +1041,329 @@ export function SettingsFulfillmentTab({
                               ) : null}
                               {mode.id === 'FULFILLMENT_CENTER' && selectedFcConfirmationMode ? (
                                 <p className="mt-1 text-[11px] font-medium text-[#6B7280] dark:text-muted-foreground">
-                                  Confirmation: {selectedFcConfirmationMode === 'INTERNAL_TEAM' ? 'Equipe interne' : 'Fulfillment center'}
+                                  Confirmation COD :{' '}
+                                  {selectedFcConfirmationMode === 'INTERNAL_TEAM' ? 'Votre équipe' : 'Fulfillment center'}
                                 </p>
                               ) : null}
-                            </button>
+                              </button>
+                            </div>
                           )
                         })}
                       </div>
-                      <div className="rounded-xl border border-[#E5E7EB] bg-[#FAFAFA]/70 p-4 dark:border-border dark:bg-muted/20">
-                        <div className="flex items-center justify-between gap-2 border-b border-[#E5E7EB] pb-3 dark:border-border">
-                          <p className="text-sm font-semibold text-[#1F2937] dark:text-foreground">
-                            Configuration du mode
-                          </p>
-                          <Badge variant="secondary" className="text-[10px]">
-                            {fulfillmentModeDisplayLabels[activeConfigMode]}
-                          </Badge>
-                        </div>
+                      <div className="overflow-hidden rounded-xl border border-border/70 bg-card shadow-[0_1px_2px_rgba(31,41,55,0.04)] dark:shadow-none">
                         {fulfillmentInactivePreviewLocked ? (
                           <div
-                            className="mt-3 rounded-lg border border-amber-200/90 bg-amber-50/95 px-3 py-2.5 text-xs text-amber-950 dark:border-amber-800/50 dark:bg-amber-950/30 dark:text-amber-100"
+                            className="border-b border-amber-200/80 bg-amber-50/90 px-4 py-2 text-xs leading-snug text-amber-950 dark:border-amber-800/50 dark:bg-amber-950/30 dark:text-amber-100"
                             role="status"
                           >
-                            <p className="font-semibold text-amber-950 dark:text-amber-50">
-                              Limite de {FULFILLMENT_SELECTION_LIMIT} modeles actifs atteinte
-                            </p>
-                            <p className="mt-1.5 leading-relaxed text-amber-900/95 dark:text-amber-100/90">
-                              Ce mode n&apos;est pas activé. Les choix ci-dessous sont indisponibles tant que vous n&apos;avez
-                              pas libéré une place en desactivant un mode depuis les cartes ci-dessus. Pour modifier un mode
-                              deja actif, selectionnez sa carte puis ajustez les options ici.
-                            </p>
+                            Limite de {FULFILLMENT_SELECTION_LIMIT} modèles actifs — désactivez un mode ci-dessus pour
+                            en configurer un autre.
                           </div>
                         ) : null}
                         {activeConfigMode === 'FULFILLMENT_CENTER' ? (
-                          <div className="mt-3 space-y-2">
-                            <label className="text-xs font-medium text-[#1F2937] dark:text-foreground">
-                              Fulfillment center partenaire (requis)
-                            </label>
-                            <div className="grid gap-2 sm:grid-cols-3">
-                              {fulfillmentCenterOptions.map((center) => {
-                                const active = selectedFulfillmentCenterId === center.id
-                                return (
-                                  <button
-                                    key={center.id}
-                                    type="button"
-                                    aria-pressed={active}
-                                    disabled={fulfillmentInactivePreviewLocked || fulfillmentModesBusy}
-                                    onClick={() => {
-                                      if (center.id === selectedFulfillmentCenterId) return
-                                      setPendingFulfillmentCenterId(center.id)
-                                    }}
-                                    className={cn(
-                                      'rounded-lg border px-3 py-2 text-left text-xs font-semibold transition-all duration-200',
-                                      active
-                                        ? 'border-[#86EFAC] bg-[#ECFDF5] text-[#166534] shadow-[0_2px_8px_rgba(34,197,94,0.14)] dark:border-[#166534] dark:bg-[#14532D]/25 dark:text-[#86EFAC]'
-                                        : 'border-[#E5E7EB] bg-white text-[#4B5563] hover:border-[#1F2937]/25 hover:bg-[#F9FAFB] dark:border-border dark:bg-background dark:text-muted-foreground dark:hover:bg-muted/30',
-                                      (fulfillmentInactivePreviewLocked || fulfillmentModesBusy) &&
-                                        'cursor-not-allowed opacity-50 hover:border-[#E5E7EB] hover:bg-white dark:hover:border-border dark:hover:bg-background',
-                                    )}
-                                  >
-                                    {center.name}
-                                  </button>
-                                )
-                              })}
-                            </div>
-                            <div className="pt-1 space-y-2">
-                              <label className="text-xs font-medium text-[#1F2937] dark:text-foreground">
-                                Confirmation des commandes
-                              </label>
-                              <div className="rounded-xl border border-[#E5E7EB] bg-white p-2 shadow-[0_1px_2px_rgba(31,41,55,0.06)] dark:border-border dark:bg-background dark:shadow-none">
-                                <div className="grid gap-2 sm:grid-cols-2">
+                          <>
+                            <div className="grid gap-5 p-4 sm:grid-cols-2 sm:gap-6">
+                              <section className="min-w-0 space-y-2.5">
+                                <h4 className="text-xs font-semibold tracking-tight text-foreground">
+                                  Partenaire fulfillment
+                                </h4>
+                                <div className="grid grid-cols-2 gap-2">
+                                  {fulfillmentCenterOptions.map((center) => {
+                                    const active = selectedFulfillmentCenterId === center.id
+                                    const isComingSoon = Boolean(center.comingSoon)
+                                    return (
+                                      <button
+                                        key={center.id}
+                                        type="button"
+                                        aria-pressed={active}
+                                        disabled={
+                                          isComingSoon ||
+                                          fulfillmentInactivePreviewLocked ||
+                                          fulfillmentModesBusy
+                                        }
+                                        onClick={() => {
+                                          if (isComingSoon || center.id === selectedFulfillmentCenterId) return
+                                          setPendingFulfillmentCenterId(center.id)
+                                        }}
+                                        className={cn(
+                                          'relative flex flex-col items-center justify-center gap-2.5 rounded-lg border px-3 py-4 text-center transition-all duration-200',
+                                          isComingSoon &&
+                                            'cursor-not-allowed border-dashed border-border/80 bg-muted/15 text-muted-foreground',
+                                          !isComingSoon &&
+                                            active &&
+                                            'border-emerald-500/80 bg-emerald-50/90 shadow-[0_0_0_1px_rgba(16,185,129,0.25)] dark:border-emerald-600/60 dark:bg-emerald-950/35',
+                                          !isComingSoon &&
+                                            !active &&
+                                            'border-border/80 bg-background hover:border-foreground/15 hover:bg-muted/25',
+                                          !isComingSoon &&
+                                            (fulfillmentInactivePreviewLocked || fulfillmentModesBusy) &&
+                                            'cursor-not-allowed opacity-50',
+                                        )}
+                                      >
+                                        {active && !isComingSoon ? (
+                                          <Check
+                                            className="absolute right-1.5 top-1.5 size-3.5 text-emerald-600 dark:text-emerald-400"
+                                            aria-hidden
+                                          />
+                                        ) : null}
+                                        {center.logoSrc ? (
+                                          <img
+                                            src={center.logoSrc}
+                                            alt={center.logoWide ? center.name : ''}
+                                            className={cn(
+                                              center.logoWide
+                                                ? 'h-10 w-full max-w-[11rem] object-contain object-center sm:h-11 sm:max-w-[12rem]'
+                                                : 'size-9 rounded-lg object-contain',
+                                              isComingSoon && 'opacity-40 grayscale',
+                                            )}
+                                            aria-hidden={!center.logoWide}
+                                          />
+                                        ) : (
+                                          <span className="flex size-9 items-center justify-center rounded-lg bg-muted/40">
+                                            <Package className="size-4 text-muted-foreground" aria-hidden />
+                                          </span>
+                                        )}
+                                        {!center.logoWide ? (
+                                          <span className="text-xs font-semibold leading-tight text-foreground">
+                                            {center.name}
+                                          </span>
+                                        ) : null}
+                                        {isComingSoon ? (
+                                          <span className="rounded-full bg-muted px-1.5 py-0.5 text-[9px] font-medium uppercase tracking-wide text-muted-foreground">
+                                            Bientôt
+                                          </span>
+                                        ) : null}
+                                      </button>
+                                    )
+                                  })}
+                                </div>
+                              </section>
+
+                              <section className="min-w-0 space-y-2.5">
+                                <h4 className="text-xs font-semibold tracking-tight text-foreground">
+                                  Confirmation COD
+                                </h4>
+                                <div className="space-y-2">
                                   {fcConfirmationHandlingOptions.map((item) => {
                                     const active = selectedFcConfirmationMode === item.id
+                                    const Icon = item.id === 'INTERNAL_TEAM' ? UserRound : Package
                                     return (
                                       <button
                                         key={item.id}
                                         type="button"
                                         disabled={fulfillmentInactivePreviewLocked || fulfillmentModesBusy}
+                                        aria-pressed={active}
+                                        title={item.name}
                                         onClick={() => {
                                           if (item.id === selectedFcConfirmationMode) return
                                           setPendingFcConfirmationMode(item.id)
                                         }}
                                         className={cn(
-                                          'rounded-xl border px-3 py-2.5 text-left transition-all duration-200',
+                                          'flex w-full items-start gap-3 rounded-lg border px-3 py-2.5 text-left transition-all duration-200',
                                           active
-                                            ? 'border-[#86EFAC] bg-[#ECFDF5] text-[#065F46] shadow-[0_2px_8px_rgba(34,197,94,0.16)] dark:border-[#166534] dark:bg-[#14532D]/20 dark:text-[#86EFAC]'
-                                            : 'border-[#E5E7EB] bg-[#F9FAFB] text-[#4B5563] hover:border-[#D1D5DB] dark:border-border dark:bg-muted/20 dark:text-muted-foreground',
+                                            ? 'border-emerald-500/80 bg-emerald-50/90 shadow-[0_0_0_1px_rgba(16,185,129,0.2)] dark:border-emerald-600/60 dark:bg-emerald-950/35'
+                                            : 'border-border/80 bg-background hover:border-foreground/15 hover:bg-muted/20',
                                           (fulfillmentInactivePreviewLocked || fulfillmentModesBusy) &&
-                                            'cursor-not-allowed opacity-50 hover:border-[#E5E7EB] dark:hover:border-border',
+                                            'cursor-not-allowed opacity-50',
                                         )}
-                                        aria-pressed={active}
                                       >
-                                        <div className="flex items-center gap-3">
-                                          <span
-                                            className={cn(
-                                              'inline-flex h-6 w-11 shrink-0 items-center rounded-full p-[3px] transition-colors duration-200',
-                                              active
-                                                ? 'bg-[var(--brand-orange)]'
-                                                : 'bg-[#D1D5DB] dark:bg-[#4B5563]',
-                                            )}
+                                        <span
+                                          className={cn(
+                                            'mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-md',
+                                            active
+                                              ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/50 dark:text-emerald-300'
+                                              : 'bg-muted/50 text-muted-foreground',
+                                          )}
+                                        >
+                                          <Icon className="size-3.5" aria-hidden />
+                                        </span>
+                                        <span className="min-w-0 flex-1">
+                                          <span className="block text-xs font-semibold text-foreground">
+                                            {item.shortName}
+                                          </span>
+                                          <span className="mt-0.5 block text-[11px] leading-snug text-muted-foreground">
+                                            {item.description}
+                                          </span>
+                                        </span>
+                                        {active ? (
+                                          <Check
+                                            className="mt-0.5 size-3.5 shrink-0 text-emerald-600 dark:text-emerald-400"
                                             aria-hidden
-                                          >
-                                            <span
-                                              className={cn(
-                                                'block size-[18px] shrink-0 rounded-full bg-white shadow-[0_1px_3px_rgba(0,0,0,0.22)] transition-transform duration-200 ease-out',
-                                                active ? 'translate-x-5' : 'translate-x-0',
-                                              )}
-                                            />
-                                          </span>
-                                          <span className="min-w-0 text-xs font-semibold leading-tight">
-                                            {item.name}
-                                          </span>
-                                        </div>
+                                          />
+                                        ) : null}
                                       </button>
                                     )
                                   })}
                                 </div>
-                              </div>
+                              </section>
                             </div>
-                            <p className="text-xs text-[#6B7280] dark:text-muted-foreground">
-                              Ce mode externalise la preparation et le stock.
-                            </p>
-                            <div className="flex flex-wrap justify-end gap-2 pt-2">
-                              {selectedFulfillmentModes.has('FULFILLMENT_CENTER') ? (
-                                <Button
-                                  type="button"
-                                  variant="outline"
-                                  className="rounded-lg"
-                                  disabled={fulfillmentModesBusy}
-                                  onClick={() => void deactivateFulfillmentMode('FULFILLMENT_CENTER')}
-                                >
-                                  Desactiver ce mode
-                                </Button>
-                              ) : (
-                                <Button
-                                  type="button"
-                                  className={cn(academyPrimarySolidButtonClass)}
-                                  disabled={fulfillmentModesBusy || fulfillmentInactivePreviewLocked}
-                                  title={
-                                    fulfillmentInactivePreviewLocked
-                                      ? 'Desactivez un mode actif pour en activer un autre.'
-                                      : undefined
-                                  }
-                                  onClick={() => void activateFulfillmentMode('FULFILLMENT_CENTER')}
-                                >
-                                  Activer ce mode
-                                </Button>
-                              )}
-                            </div>
-                          </div>
+                          </>
                         ) : null}
                         {activeConfigMode === 'LIVRAISON_EXTERNE' ? (
-                          <div className="mt-3 space-y-2">
-                            <div className="rounded-lg border border-[#E5E7EB] bg-white px-3 py-2 text-xs text-[#4B5563] dark:border-border dark:bg-background dark:text-muted-foreground">
-                              <span className="font-semibold text-[#1F2937] dark:text-foreground">Source stock ERP.</span>{' '}
-                              Vos quantités sont gérées dans Inventaire : création d&apos;articles, ajustements et corrections. Shopify sert au catalogue/import initial,
-                              pas comme référence continue des niveaux.
+                          <>
+                            <div className="grid gap-5 p-4 sm:grid-cols-2 sm:gap-6">
+                              <section className="min-w-0 space-y-2.5">
+                                <h4 className="text-xs font-semibold tracking-tight text-foreground">
+                                  Transporteur
+                                </h4>
+                                <div className="grid grid-cols-2 gap-2">
+                                  {deliveryCompanyOptions.map((company) => {
+                                    const active = selectedDeliveryCompanyId === company.id
+                                    const isComingSoon = Boolean(company.comingSoon)
+                                    return (
+                                      <button
+                                        key={company.id}
+                                        type="button"
+                                        aria-pressed={active}
+                                        disabled={
+                                          isComingSoon ||
+                                          fulfillmentInactivePreviewLocked ||
+                                          fulfillmentModesBusy
+                                        }
+                                        onClick={() => {
+                                          if (isComingSoon || company.id === selectedDeliveryCompanyId) return
+                                          setPendingDeliveryCompanyId(company.id)
+                                        }}
+                                        className={cn(
+                                          'relative flex flex-col items-center justify-center gap-2.5 rounded-lg border px-3 py-4 text-center transition-all duration-200',
+                                          isComingSoon &&
+                                            'cursor-not-allowed border-dashed border-border/80 bg-muted/15 text-muted-foreground',
+                                          !isComingSoon &&
+                                            active &&
+                                            'border-emerald-500/80 bg-emerald-50/90 shadow-[0_0_0_1px_rgba(16,185,129,0.25)] dark:border-emerald-600/60 dark:bg-emerald-950/35',
+                                          !isComingSoon &&
+                                            !active &&
+                                            'border-border/80 bg-background hover:border-foreground/15 hover:bg-muted/25',
+                                          !isComingSoon &&
+                                            (fulfillmentInactivePreviewLocked || fulfillmentModesBusy) &&
+                                            'cursor-not-allowed opacity-50',
+                                        )}
+                                      >
+                                        {active && !isComingSoon ? (
+                                          <Check
+                                            className="absolute right-1.5 top-1.5 size-3.5 text-emerald-600 dark:text-emerald-400"
+                                            aria-hidden
+                                          />
+                                        ) : null}
+                                        {company.logoSrc ? (
+                                          <img
+                                            src={company.logoSrc}
+                                            alt={company.logoWide ? company.name : ''}
+                                            className={cn(
+                                              company.logoWide
+                                                ? 'h-11 w-full max-w-[12rem] object-contain object-center sm:h-12 sm:max-w-[13rem]'
+                                                : 'h-11 w-full max-w-[6.5rem] object-contain object-center sm:h-12 sm:max-w-[7rem]',
+                                              isComingSoon && 'opacity-40 grayscale',
+                                            )}
+                                            aria-hidden={!company.logoWide}
+                                          />
+                                        ) : (
+                                          <span className="flex size-12 items-center justify-center rounded-lg bg-muted/40 text-muted-foreground">
+                                            {isComingSoon ? (
+                                              <Package className="size-4" aria-hidden />
+                                            ) : (
+                                              <Truck className="size-4" aria-hidden />
+                                            )}
+                                          </span>
+                                        )}
+                                        {!company.logoWide ? (
+                                          <span className="text-[11px] font-semibold leading-tight text-foreground">
+                                            {company.name}
+                                          </span>
+                                        ) : null}
+                                        {isComingSoon ? (
+                                          <span className="rounded-full bg-muted px-1.5 py-0.5 text-[9px] font-medium uppercase tracking-wide text-muted-foreground">
+                                            Bientôt
+                                          </span>
+                                        ) : null}
+                                      </button>
+                                    )
+                                  })}
+                                </div>
+                              </section>
+
+                              <section className="min-w-0 space-y-2.5">
+                                <h4 className="text-xs font-semibold tracking-tight text-foreground">
+                                  Stock &amp; préparation
+                                </h4>
+                                <div className="flex gap-3 rounded-lg border border-border/80 bg-background px-3 py-2.5">
+                                  <span className="flex size-7 shrink-0 items-center justify-center rounded-md bg-muted/50 text-muted-foreground">
+                                    <Warehouse className="size-3.5" aria-hidden />
+                                  </span>
+                                  <p className="text-[11px] leading-snug text-muted-foreground">
+                                    <span className="font-semibold text-foreground">Stock géré dans l&apos;ERP.</span>{' '}
+                                    Inventaire pour les quantités ; Shopify sert au catalogue. La préparation reste
+                                    interne avant remise au transporteur.
+                                  </p>
+                                </div>
+                              </section>
                             </div>
-                            <label className="text-xs font-medium text-[#1F2937] dark:text-foreground">
-                              Societe de livraison (requis)
-                            </label>
-                            <div className="grid gap-2 sm:grid-cols-3">
-                              {deliveryCompanyOptions.map((company) => {
-                                const active = selectedDeliveryCompanyId === company.id
-                                return (
-                                  <button
-                                    key={company.id}
-                                    type="button"
-                                    aria-pressed={active}
-                                    disabled={fulfillmentInactivePreviewLocked || fulfillmentModesBusy}
-                                    onClick={() => {
-                                      if (company.id === selectedDeliveryCompanyId) return
-                                      setPendingDeliveryCompanyId(company.id)
-                                    }}
-                                    className={cn(
-                                      'rounded-lg border px-3 py-2 text-left text-xs font-semibold transition-all duration-200',
-                                      active
-                                        ? 'border-[#86EFAC] bg-[#ECFDF5] text-[#166534] shadow-[0_2px_8px_rgba(34,197,94,0.14)] dark:border-[#166534] dark:bg-[#14532D]/25 dark:text-[#86EFAC]'
-                                        : 'border-[#E5E7EB] bg-white text-[#4B5563] hover:border-[#1F2937]/25 hover:bg-[#F9FAFB] dark:border-border dark:bg-background dark:text-muted-foreground dark:hover:bg-muted/30',
-                                      (fulfillmentInactivePreviewLocked || fulfillmentModesBusy) &&
-                                        'cursor-not-allowed opacity-50 hover:border-[#E5E7EB] hover:bg-white dark:hover:border-border dark:hover:bg-background',
-                                    )}
-                                  >
-                                    {company.name}
-                                  </button>
-                                )
-                              })}
-                            </div>
-                            <p className="text-xs text-[#6B7280] dark:text-muted-foreground">
-                              Le stock reste chez vous, la livraison est confiee au partenaire.
-                            </p>
-                            <div className="flex flex-wrap justify-end gap-2 pt-2">
-                              {selectedFulfillmentModes.has('LIVRAISON_EXTERNE') ? (
-                                <Button
-                                  type="button"
-                                  variant="outline"
-                                  className="rounded-lg"
-                                  disabled={fulfillmentModesBusy}
-                                  onClick={() => void deactivateFulfillmentMode('LIVRAISON_EXTERNE')}
-                                >
-                                  Desactiver ce mode
-                                </Button>
-                              ) : (
-                                <Button
-                                  type="button"
-                                  className={cn(academyPrimarySolidButtonClass)}
-                                  disabled={fulfillmentModesBusy || fulfillmentInactivePreviewLocked}
-                                  title={
-                                    fulfillmentInactivePreviewLocked
-                                      ? 'Desactivez un mode actif pour en activer un autre.'
-                                      : undefined
-                                  }
-                                  onClick={() => void activateFulfillmentMode('LIVRAISON_EXTERNE')}
-                                >
-                                  Activer ce mode
-                                </Button>
-                              )}
-                            </div>
-                          </div>
+                          </>
                         ) : null}
                         {activeConfigMode === 'LIVRAISON_INTERNE' ? (
-                          <div className="mt-3 space-y-2">
-                            {internalDeliveryTeamLoading ? (
-                              <div className="rounded-lg border border-[#E5E7EB] bg-[#F9FAFB] px-3 py-2 text-xs text-[#4B5563] dark:border-border dark:bg-muted/20 dark:text-muted-foreground">
-                                Verification de vos livreurs en cours...
-                              </div>
-                            ) : internalDeliveryTeamAssigned === false ? (
-                              <div className="rounded-lg border border-[#FDE68A] bg-[#FFFBEB] px-3 py-2 text-xs text-[#92400E] dark:border-[#78350F] dark:bg-[#78350F]/20 dark:text-[#FCD34D]">
-                                Aucun livreur n&apos;est assigne pour le moment. Ajoutez des livreurs a votre equipe pour
-                                demarrer LIVRAISON_INTERNE.
-                              </div>
-                            ) : (
-                              <div className="rounded-lg border border-[#D1FAE5] bg-[#ECFDF5] px-3 py-2 text-xs text-[#065F46] dark:border-[#065F46] dark:bg-[#064E3B]/20 dark:text-[#6EE7B7]">
-                                Vos livreurs sont assignes. Vos equipes gerent preparation et livraison.
-                              </div>
-                            )}
-                            <div className="flex flex-wrap justify-end gap-2 pt-2">
-                              {selectedFulfillmentModes.has('LIVRAISON_INTERNE') ? (
-                                <Button
-                                  type="button"
-                                  variant="outline"
-                                  className="rounded-lg"
-                                  disabled={fulfillmentModesBusy}
-                                  onClick={() => void deactivateFulfillmentMode('LIVRAISON_INTERNE')}
-                                >
-                                  Desactiver ce mode
-                                </Button>
-                              ) : (
-                                <Button
-                                  type="button"
-                                  className={cn(academyPrimarySolidButtonClass)}
-                                  disabled={fulfillmentModesBusy || fulfillmentInactivePreviewLocked}
-                                  title={
-                                    fulfillmentInactivePreviewLocked
-                                      ? 'Desactivez un mode actif pour en activer un autre.'
-                                      : undefined
-                                  }
-                                  onClick={() => void activateFulfillmentMode('LIVRAISON_INTERNE')}
-                                >
-                                  Activer ce mode
-                                </Button>
-                              )}
+                          <>
+                            <div className="grid gap-5 p-4 sm:grid-cols-2 sm:gap-6">
+                              <section className="min-w-0 space-y-2.5">
+                                <h4 className="text-xs font-semibold tracking-tight text-foreground">
+                                  Équipe livraison
+                                </h4>
+                                {internalDeliveryTeamLoading ? (
+                                  <div className="flex items-center gap-3 rounded-lg border border-border/80 bg-background px-3 py-2.5">
+                                    <AfterLeadLoadingMark size="sm" aria-hidden />
+                                    <p className="text-[11px] text-muted-foreground">
+                                      Vérification de vos livreurs…
+                                    </p>
+                                  </div>
+                                ) : internalDeliveryTeamAssigned === false ? (
+                                  <div className="flex gap-3 rounded-lg border border-amber-300/80 bg-amber-50/90 px-3 py-2.5 dark:border-amber-800/50 dark:bg-amber-950/30">
+                                    <span className="flex size-7 shrink-0 items-center justify-center rounded-md bg-amber-100 text-amber-800 dark:bg-amber-900/50 dark:text-amber-200">
+                                      <UserRound className="size-3.5" aria-hidden />
+                                    </span>
+                                    <p className="text-[11px] leading-snug text-amber-950 dark:text-amber-100">
+                                      <span className="font-semibold">Aucun livreur assigné.</span>{' '}
+                                      Ajoutez des livreurs à votre équipe pour activer la livraison interne.
+                                    </p>
+                                  </div>
+                                ) : (
+                                  <div className="flex gap-3 rounded-lg border border-emerald-500/80 bg-emerald-50/90 px-3 py-2.5 dark:border-emerald-600/60 dark:bg-emerald-950/35">
+                                    <span className="flex size-7 shrink-0 items-center justify-center rounded-md bg-emerald-100 text-emerald-700 dark:bg-emerald-900/50 dark:text-emerald-300">
+                                      <Check className="size-3.5" aria-hidden />
+                                    </span>
+                                    <p className="text-[11px] leading-snug text-emerald-950 dark:text-emerald-100">
+                                      <span className="font-semibold">Livreurs assignés.</span>{' '}
+                                      Vos équipes gèrent préparation et livraison.
+                                    </p>
+                                  </div>
+                                )}
+                              </section>
+
+                              <section className="min-w-0 space-y-2.5">
+                                <h4 className="text-xs font-semibold tracking-tight text-foreground">
+                                  Fonctionnement
+                                </h4>
+                                <div className="flex gap-3 rounded-lg border border-border/80 bg-background px-3 py-2.5">
+                                  <span className="flex size-7 shrink-0 items-center justify-center rounded-md bg-muted/50 text-muted-foreground">
+                                    <UserRound className="size-3.5" aria-hidden />
+                                  </span>
+                                  <p className="text-[11px] leading-snug text-muted-foreground">
+                                    <span className="font-semibold text-foreground">100 % interne.</span>{' '}
+                                    Stock, préparation et tournées de livraison sont opérés par vos équipes, sans
+                                    partenaire externe.
+                                  </p>
+                                </div>
+                              </section>
                             </div>
-                          </div>
+                          </>
                         ) : null}
                         {activeConfigMode === 'ERP_FULL_SERVICE' ? (
-                          <div className="mt-3 rounded-lg border border-dashed border-[#E5E7EB] bg-white px-3 py-2 text-xs text-[#6B7280] dark:border-border dark:bg-background dark:text-muted-foreground">
-                            Ce mode sera active prochainement avec un onboarding dedie.
+                          <div className="rounded-lg border border-dashed border-border/80 bg-muted/10 p-4 text-xs text-muted-foreground">
+                            Ce mode sera activé prochainement avec un onboarding dédié.
                           </div>
                         ) : null}
                       </div>
                           {fulfillmentModesBusy ? (
-                            <div className="absolute inset-0 z-[2] flex flex-col items-center justify-center gap-2 rounded-xl bg-white/80 backdrop-blur-[1px] dark:bg-background/80">
-                              <Loader2 className="size-9 animate-spin text-[#1F2937] dark:text-primary" aria-hidden />
+                            <div className="absolute inset-0 z-[2] flex flex-col items-center justify-center rounded-xl bg-white/80 backdrop-blur-[1px] dark:bg-background/80">
+                              <AfterLeadLoadingMark size="lg" />
                               <span className="sr-only">Enregistrement fulfillment en cours</span>
                             </div>
                           ) : null}
@@ -1309,14 +1374,14 @@ export function SettingsFulfillmentTab({
                           {fulfillmentSelectionError}
                         </div>
                       ) : null}
-                      {token &&
-                      selectedFulfillmentChannelIntegrationId.trim() &&
-                      activeConfigMode !== 'LIVRAISON_INTERNE' ? (
+                      {token && selectedFulfillmentChannelIntegrationId.trim() ? (
                         <FulfillmentCostSettingsBlock
                           token={token}
-                          channelIntegrationId={selectedFulfillmentChannelIntegrationId.trim()}
-                          activeModes={selectedFulfillmentModes}
+                          channelIntegrationId={selectedFulfillmentChannelIntegrationId}
+                          configMode={activeConfigMode}
                           fulfillmentCenterConfirmationMode={selectedFcConfirmationMode || null}
+                          selectedFulfillmentCenterId={selectedFulfillmentCenterId}
+                          selectedDeliveryCompanyId={selectedDeliveryCompanyId}
                         />
                       ) : null}
                         </>

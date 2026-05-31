@@ -1,14 +1,28 @@
+export type DeliveryCompanyOption = {
+  id: string
+  name: string
+  logoSrc?: string
+  logoWide?: boolean
+  comingSoon?: boolean
+}
+
 /** Partenaires transporteur (IDs stockés dans `deliveryCompanyPartner`). */
-export const deliveryCompanyOptions = [
-  { id: 'first_delivery', name: 'First Delivery' },
-  { id: 'aramex', name: 'Aramex' },
-  { id: 'nvex', name: 'Nvex' },
-  { id: 'intigo', name: 'Intigo' },
-  { id: 'welcome_tn', name: 'Welcome.tn' },
-] as const
+export const deliveryCompanyOptions: DeliveryCompanyOption[] = [
+  { id: 'first_delivery', name: 'First Delivery', logoSrc: '/logos/first-delivery-logo.png' },
+  { id: 'aramex', name: 'Aramex', logoSrc: '/logos/aramex-logo.webp' },
+  { id: 'intigo', name: 'Intigo', logoSrc: '/logos/intigo-logo.png' },
+  { id: '_other', name: 'Autre', comingSoon: true },
+]
 
 /** @deprecated Alias — utiliser `deliveryCompanyOptions`. */
 export const DELIVERY_COMPANY_PARTNERS = deliveryCompanyOptions
+
+export function resolveDeliveryCompanyPartnerId(raw: string | null | undefined): string {
+  const selectable = deliveryCompanyOptions.filter((c) => !c.comingSoon)
+  const id = raw?.trim()
+  if (id && selectable.some((c) => c.id === id)) return id
+  return selectable[0]?.id ?? 'first_delivery'
+}
 
 export function deliveryCompanyDisplayName(partnerId: string | null | undefined): string {
   const id = partnerId?.trim()

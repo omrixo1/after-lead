@@ -156,6 +156,7 @@ import { createdAtRangeForApi, defaultCodPeriodYmd } from '@/lib/shopify-created
 import {
   codConfirmDeliveryUiOptionsForOrder,
   codConfirmForcedUiOptionForOrder,
+  codConfirmRequiresInternalPrep,
   codDeliveryForcedUiOptionForOrder,
   orderFulfillmentDeliveryContext,
   tenantDefersInterneExterneChoiceToPackPick,
@@ -2645,9 +2646,18 @@ export function CodConfirmationsPage() {
     }
     stockPreviewSeqRef.current += 1
     const seq = stockPreviewSeqRef.current
+    const modalOpts = codConfirmDeliveryUiOptionsForOrder(
+      orderFulfillmentDeliveryContext(order),
+      codDeliveryUiOptions,
+    )
+    const forcedOpt = codConfirmForcedUiOptionForOrder(
+      orderFulfillmentDeliveryContext(order),
+      codDeliveryUiOptions,
+    )
+    const initialSelected = forcedOpt ?? modalOpts[0] ?? null
     const needsStockPreview =
       order.id > 0 &&
-      (deferInterneExterneToPackPick || codDeliveryUiOptions.includes('internal'))
+      codConfirmRequiresInternalPrep(initialSelected, modalOpts, codDeliveryUiOptions)
     const previewOpts = {
       deliveryUiOption: 'internal' as const,
       deliveryType: 'internal' as const,
@@ -2785,12 +2795,11 @@ export function CodConfirmationsPage() {
       setConfirmError('Choisissez un mode de livraison.')
       return
     }
-    const deliveryOutEarly = selectedDeliveryOption
-      ? deliveryOptionToType(selectedDeliveryOption)
-      : null
-    const internalPrepAtConfirm =
-      deliveryOutEarly === 'internal' ||
-      (deferInterneExterneToPackPick && codDeliveryUiOptions.includes('internal'))
+    const internalPrepAtConfirm = codConfirmRequiresInternalPrep(
+      selectedDeliveryOption,
+      confirmModalDeliveryUiOptions,
+      codDeliveryUiOptions,
+    )
     if (
       internalPrepAtConfirm &&
       confirmInsufficientStock != null &&

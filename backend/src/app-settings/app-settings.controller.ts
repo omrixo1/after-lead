@@ -130,6 +130,11 @@ export class AppSettingsController {
     return this.appSettings.listFulfillmentSettingsForTenant(t)
   }
 
+  @Get('fulfillment/rate-cards')
+  listFulfillmentPartnerRateCards() {
+    return this.appSettings.listFulfillmentPartnerRateCards()
+  }
+
   @Get('developer-api-credentials')
   @UseGuards(SuperAdminGuard)
   getDeveloperApiCredentials(

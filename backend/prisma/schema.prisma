@@ -803,6 +803,28 @@ model CrmCustomer {
   @@index([tenantId])
 }
 
+/// Grille tarifaire plateforme par partenaire (FC, transporteur, interne) — éditée côté After Lead.
+model FulfillmentPartnerRateCard {
+  id          String   @id @default(cuid())
+  partnerId   String   @unique
+  partnerKind String   @db.VarChar(32)
+  displayName String
+  internalDeliveryCostTnd Decimal? @db.Decimal(12, 3)
+  internalReturnCostTnd   Decimal? @db.Decimal(12, 3)
+  externalDeliveryCostTnd Decimal? @db.Decimal(12, 3)
+  externalReturnCostTnd   Decimal? @db.Decimal(12, 3)
+  externalPackagingFeeTnd Decimal? @db.Decimal(12, 3)
+  deliveryPricingModel   String?  @default("INCLUDED") @db.VarChar(20)
+  deliveryFeeChargedTnd  Decimal? @db.Decimal(12, 3)
+  fcHandlingFeeTnd   Decimal? @db.Decimal(12, 3)
+  fcPackagingFeeTnd  Decimal? @db.Decimal(12, 3)
+  fcConfirmationFeeTnd Decimal? @db.Decimal(12, 3)
+  fcDeliveryFeeTnd   Decimal? @db.Decimal(12, 3)
+  fcReturnFeeTnd     Decimal? @db.Decimal(12, 3)
+  fcStorageFeeTnd    Decimal? @db.Decimal(12, 3)
+  updatedAt DateTime @updatedAt
+}
+
 model FulfillmentConfig {
   id            String           @id @default(cuid())
   tenantId      String

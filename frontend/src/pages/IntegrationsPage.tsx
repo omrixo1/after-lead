@@ -4,7 +4,12 @@ import { useMemo, useState } from 'react'
 import { IntegrationPlatformRow } from '@/components/integrations/integration-platform-row'
 import { Input } from '@/components/ui/input'
 import { INTEGRATION_PLATFORM_CARDS } from '@/lib/integrations-platforms'
-import { academyCard } from '@/lib/academy-ui'
+import {
+  settingsCardHeaderClass,
+  settingsCardHeaderTextClass,
+  settingsInputClass,
+  settingsPanelWideClass,
+} from '@/pages/settings/settings-shared'
 import { cn } from '@/lib/utils'
 
 function normalizeSearchQuery(value: string) {
@@ -26,21 +31,21 @@ export function IntegrationsPage() {
   }, [search])
 
   return (
-    <div className="w-full space-y-6">
+    <div className="w-full space-y-4">
       <article
         className={cn(
-          academyCard,
+          settingsPanelWideClass,
           'motion-safe:animate-in motion-safe:fade-in-0 motion-safe:duration-300 motion-reduce:animate-none',
         )}
       >
-        <header className="space-y-4 border-b border-[#E5E7EB] px-5 py-4 dark:border-border">
-          <p className="text-sm leading-relaxed text-[#6B7280] dark:text-muted-foreground">
+        <header className={cn(settingsCardHeaderClass, 'space-y-3')}>
+          <p className={settingsCardHeaderTextClass}>
             Connectez vos canaux commerciaux et services tiers à l&apos;ERP. Choisissez une application pour la
             configurer.
           </p>
-          <div className="relative w-full sm:max-w-sm">
+          <div className="relative max-w-xs">
             <Search
-              className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-[#9CA3AF] dark:text-muted-foreground"
+              className="pointer-events-none absolute left-3 top-1/2 size-3.5 -translate-y-1/2 text-[#9CA3AF] dark:text-muted-foreground"
               aria-hidden
             />
             <Input
@@ -48,15 +53,15 @@ export function IntegrationsPage() {
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Rechercher une application…"
-              className="h-9 rounded-lg border-[#E5E7EB] bg-[#F9FAFB] pl-9 dark:border-border dark:bg-muted/30"
+              className={cn(settingsInputClass, 'bg-[#F9FAFB] pl-9 dark:bg-muted/30')}
               aria-label="Rechercher une application"
               autoComplete="off"
             />
           </div>
         </header>
-        <ul className="overflow-hidden">
+        <ul className="grid gap-2 p-4 sm:grid-cols-2">
           {filteredPlatforms.length === 0 ? (
-            <li className="px-5 py-10 text-center text-sm text-[#6B7280] motion-safe:animate-in motion-safe:fade-in-0 motion-safe:duration-200 motion-reduce:animate-none dark:text-muted-foreground">
+            <li className="col-span-full px-2 py-8 text-center text-sm text-[#6B7280] motion-safe:animate-in motion-safe:fade-in-0 motion-safe:duration-200 motion-reduce:animate-none dark:text-muted-foreground">
               Aucune application ne correspond à votre recherche.
             </li>
           ) : (
@@ -66,7 +71,7 @@ export function IntegrationsPage() {
                 className="motion-safe:animate-in motion-safe:fade-in-0 motion-safe:slide-in-from-top-1 motion-safe:duration-200 motion-reduce:animate-none"
                 style={{ animationDelay: `${Math.min(index, 6) * 35}ms` }}
               >
-                <IntegrationPlatformRow platform={platform} />
+                <IntegrationPlatformRow platform={platform} variant="card" />
               </li>
             ))
           )}

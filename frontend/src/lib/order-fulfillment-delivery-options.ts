@@ -79,6 +79,25 @@ export function tenantDefersInterneExterneChoiceToPackPick(
   return tenantNavOptions.includes('internal') && tenantNavOptions.includes('externe')
 }
 
+/**
+ * Entrepôt / stock interne à la confirmation COD.
+ * Fulfillment center et livraison externe n’utilisent pas l’entrepôt tenant.
+ */
+export function codConfirmRequiresInternalPrep(
+  selectedDeliveryUi: DeliveryUiOption | null | undefined,
+  modalDeliveryUiOptions: DeliveryUiOption[],
+  tenantDeliveryUiOptions: DeliveryUiOption[],
+): boolean {
+  const selected = selectedDeliveryUi ?? null
+  if (selected === 'fulfillment' || selected === 'externe') return false
+  if (selected === 'internal') return true
+  return (
+    tenantDefersInterneExterneChoiceToPackPick(tenantDeliveryUiOptions) &&
+    modalDeliveryUiOptions.length === 0 &&
+    tenantDeliveryUiOptions.includes('internal')
+  )
+}
+
 /** @deprecated Alias — préférer tenantDefersInterneExterneChoiceToPackPick */
 export function tenantHasMultipleCodDeliveryChoices(tenantNavOptions: DeliveryUiOption[]): boolean {
   return tenantDefersInterneExterneChoiceToPackPick(tenantNavOptions)

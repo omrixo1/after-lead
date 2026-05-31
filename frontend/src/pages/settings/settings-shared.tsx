@@ -1,5 +1,58 @@
-import { SkeletonCard, SkeletonListRow, SkeletonText } from '@/components/ui/Skeleton'
+import { PageLogoLoader } from '@/components/shared/after-lead-loading'
+import { academyCard } from '@/lib/academy-ui'
 import { cn } from '@/lib/utils'
+
+/** Layout compact partagé — pages Paramètres / Intégrations. */
+
+/** Carte — formulaires profil / mot de passe / notifications. */
+export const settingsPanelNarrowClass = cn(academyCard, 'mx-auto w-full max-w-xl')
+
+/** Carte standard (sessions, API, boutique). */
+export const settingsPanelClass = cn(academyCard, 'mx-auto w-full max-w-2xl')
+
+/** Carte élargie (société, apparence, grille apps). */
+export const settingsPanelWideClass = cn(academyCard, 'mx-auto w-full max-w-3xl')
+
+export const settingsCardHeaderClass =
+  'border-b border-[#E5E7EB] px-4 py-2.5 dark:border-border'
+
+export const settingsCardHeaderTextClass =
+  'min-w-0 text-xs leading-snug text-[#6B7280] dark:text-muted-foreground'
+
+export const settingsCardBodyClass = 'px-4 py-4'
+
+/** Contenu formulaire / liste (largeur portée par la carte parente). */
+export const settingsFormShellClass = 'space-y-3'
+
+export const settingsFormShellWideClass = 'space-y-3'
+
+export const settingsFieldClass = 'space-y-1.5'
+
+export const settingsFieldLabelClass = 'text-xs font-medium text-[#1F2937] dark:text-foreground'
+
+export const settingsInputClass =
+  'h-9 rounded-lg border-[#E5E7EB] bg-white text-sm dark:border-border dark:bg-background'
+
+export const settingsToggleRowClass =
+  'flex items-center justify-between gap-4 py-2.5 first:pt-0 last:pb-0'
+
+export function SettingsTabSkeleton() {
+  return (
+    <div className={settingsPanelClass}>
+      <PageLogoLoader variant="inline" className="min-h-[min(40vh,320px)]" />
+    </div>
+  )
+}
+
+/** Chargement d'une section settings (sessions, prefs, listes…). */
+export function SettingsSectionLoader({ className }: { className?: string }) {
+  return (
+    <PageLogoLoader
+      variant="inline"
+      className={cn('min-h-[min(28vh,220px)]', className)}
+    />
+  )
+}
 
 /** Libellé français pour `ChannelIntegration.lastSyncAt` (Boutique). */
 export function formatShopifyLastSyncLabelFr(lastSyncAt: string | null | undefined): string {
@@ -100,17 +153,4 @@ export function formatSessionIp(ip: string | null | undefined): string {
   const t = ip.trim()
   if (t === '::1' || t === '127.0.0.1' || t === '::ffff:127.0.0.1') return 'local'
   return t
-}
-
-export function SettingsTabSkeleton() {
-  return (
-    <article className="rounded-xl border border-[#E5E7EB] bg-white p-6 dark:border-border dark:bg-card">
-      <SkeletonText lines={2} className="max-w-md" />
-      <div className="mt-6 space-y-4">
-        <SkeletonCard />
-        <SkeletonListRow />
-        <SkeletonListRow />
-      </div>
-    </article>
-  )
 }

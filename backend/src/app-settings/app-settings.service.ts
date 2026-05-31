@@ -1452,4 +1452,68 @@ export class AppSettingsService {
       ...this.costFieldsFromFulfillmentRow(row),
     }))
   }
+
+  async listFulfillmentPartnerRateCards(): Promise<
+    Array<{
+      partnerId: string
+      partnerKind: string
+      displayName: string
+      internalDeliveryCostTnd: number | null
+      internalReturnCostTnd: number | null
+      externalDeliveryCostTnd: number | null
+      externalReturnCostTnd: number | null
+      externalPackagingFeeTnd: number | null
+      deliveryPricingModel: string | null
+      deliveryFeeChargedTnd: number | null
+      fcHandlingFeeTnd: number | null
+      fcPackagingFeeTnd: number | null
+      fcConfirmationFeeTnd: number | null
+      fcDeliveryFeeTnd: number | null
+      fcReturnFeeTnd: number | null
+      fcStorageFeeTnd: number | null
+    }>
+  > {
+    const rows = await this.prisma.fulfillmentPartnerRateCard.findMany({
+      orderBy: [{ partnerKind: 'asc' }, { displayName: 'asc' }],
+    })
+    return rows.map((row) => this.rateCardFromRow(row))
+  }
+
+  private rateCardFromRow(row: {
+    partnerId: string
+    partnerKind: string
+    displayName: string
+    internalDeliveryCostTnd: unknown
+    internalReturnCostTnd: unknown
+    externalDeliveryCostTnd: unknown
+    externalReturnCostTnd: unknown
+    externalPackagingFeeTnd: unknown
+    deliveryPricingModel: string | null
+    deliveryFeeChargedTnd: unknown
+    fcHandlingFeeTnd: unknown
+    fcPackagingFeeTnd: unknown
+    fcConfirmationFeeTnd: unknown
+    fcDeliveryFeeTnd: unknown
+    fcReturnFeeTnd: unknown
+    fcStorageFeeTnd: unknown
+  }) {
+    return {
+      partnerId: row.partnerId,
+      partnerKind: row.partnerKind,
+      displayName: row.displayName,
+      internalDeliveryCostTnd: this.decimalToNumber(row.internalDeliveryCostTnd),
+      internalReturnCostTnd: this.decimalToNumber(row.internalReturnCostTnd),
+      externalDeliveryCostTnd: this.decimalToNumber(row.externalDeliveryCostTnd),
+      externalReturnCostTnd: this.decimalToNumber(row.externalReturnCostTnd),
+      externalPackagingFeeTnd: this.decimalToNumber(row.externalPackagingFeeTnd),
+      deliveryPricingModel: row.deliveryPricingModel?.trim() || null,
+      deliveryFeeChargedTnd: this.decimalToNumber(row.deliveryFeeChargedTnd),
+      fcHandlingFeeTnd: this.decimalToNumber(row.fcHandlingFeeTnd),
+      fcPackagingFeeTnd: this.decimalToNumber(row.fcPackagingFeeTnd),
+      fcConfirmationFeeTnd: this.decimalToNumber(row.fcConfirmationFeeTnd),
+      fcDeliveryFeeTnd: this.decimalToNumber(row.fcDeliveryFeeTnd),
+      fcReturnFeeTnd: this.decimalToNumber(row.fcReturnFeeTnd),
+      fcStorageFeeTnd: this.decimalToNumber(row.fcStorageFeeTnd),
+    }
+  }
 }

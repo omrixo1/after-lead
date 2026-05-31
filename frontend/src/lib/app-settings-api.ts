@@ -407,6 +407,29 @@ export function listFulfillmentAppSettingsAll(token: string) {
   return apiFetch<FulfillmentAppSettingsPerStore[]>('/app-settings/fulfillment/all', { token })
 }
 
+export type FulfillmentPartnerRateCard = {
+  partnerId: string
+  partnerKind: 'INTERNAL' | 'FULFILLMENT_CENTER' | 'DELIVERY_COMPANY' | string
+  displayName: string
+  internalDeliveryCostTnd: number | null
+  internalReturnCostTnd: number | null
+  externalDeliveryCostTnd: number | null
+  externalReturnCostTnd: number | null
+  externalPackagingFeeTnd: number | null
+  deliveryPricingModel: string | null
+  deliveryFeeChargedTnd: number | null
+  fcHandlingFeeTnd: number | null
+  fcPackagingFeeTnd: number | null
+  fcConfirmationFeeTnd: number | null
+  fcDeliveryFeeTnd: number | null
+  fcReturnFeeTnd: number | null
+  fcStorageFeeTnd: number | null
+}
+
+export function listFulfillmentPartnerRateCards(token: string) {
+  return apiFetch<FulfillmentPartnerRateCard[]>('/app-settings/fulfillment/rate-cards', { token })
+}
+
 export type FulfillmentChangeImpact = {
   inProgressOrders: number
   pendingPackOrders: number

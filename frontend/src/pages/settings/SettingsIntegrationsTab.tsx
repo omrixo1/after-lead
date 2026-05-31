@@ -7,10 +7,9 @@ import { useAuth } from '@/auth/auth-context'
 import { ShopifyLogo } from '@/components/icons/ShopifyLogo'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { SkeletonCard } from '@/components/ui/Skeleton'
 import { ApiError } from '@/lib/api'
 import { listFulfillmentAppSettingsAll, type FulfillmentAppSettingsPerStore } from '@/lib/app-settings-api'
-import { academyCard, academyPrimarySolidButtonClass } from '@/lib/academy-ui'
+import { academyPrimarySolidButtonClass } from '@/lib/academy-ui'
 import { emitFulfillmentChanged } from '@/lib/fulfillment-events'
 import {
   CHANNEL_INTEGRATIONS_STALE_MS,
@@ -31,7 +30,7 @@ import {
 } from '@/lib/shopify-stores-session-cache'
 import { cn } from '@/lib/utils'
 
-import { formatShopifyLastSyncLabelFr } from './settings-shared'
+import { formatShopifyLastSyncLabelFr, SettingsSectionLoader, settingsCardBodyClass, settingsCardHeaderClass, settingsCardHeaderTextClass, settingsFormShellWideClass, settingsInputClass, settingsPanelClass } from './settings-shared'
 import {
   fulfillmentModeDisplayLabels,
   SETTINGS_FULFILLMENT_CHANNEL_PREFILL_KEY,
@@ -358,20 +357,20 @@ export function SettingsIntegrationsTab({
           </div>
         </div>
       ) : null}
-<article className={cn(academyCard)}>
-            <header className={cn('border-b border-[#E5E7EB] px-5 py-4 dark:border-border')}>
-              <p className="min-w-0 text-sm leading-snug text-[#6B7280] dark:text-muted-foreground">
+<article className={settingsPanelClass}>
+            <header className={settingsCardHeaderClass}>
+              <p className={settingsCardHeaderTextClass}>
                 Configuration des boutiques connectees a l&apos;ERP.
               </p>
             </header>
-            <div className="space-y-5 px-5 py-5">
+            <div className={cn(settingsCardBodyClass, settingsFormShellWideClass, 'space-y-4')}>
               <>
                   <section
                     className="space-y-2"
                     aria-labelledby="integrations-platform-heading"
                   >
                     <div id="integrations-platform-heading" />
-                    <div className="grid gap-2 sm:grid-cols-2 lg:max-w-2xl" role="group" aria-label="Plateformes disponibles">
+                    <div className="grid gap-2 sm:grid-cols-2" role="group" aria-label="Plateformes disponibles">
                       <button
                         type="button"
                         aria-pressed
@@ -414,12 +413,12 @@ export function SettingsIntegrationsTab({
 
               {integrationsPlatform === 'shopify' ? (
                 <section
-                  className="space-y-4 rounded-xl border border-[#E5E7EB] bg-white p-4 shadow-[0_1px_2px_rgba(31,41,55,0.04)] sm:p-5 dark:border-border dark:bg-card dark:shadow-none"
+                  className="space-y-3 rounded-lg border border-[#E5E7EB] bg-white p-4 dark:border-border dark:bg-card"
                   aria-label="Connexion boutique Shopify"
                 >
-                  <form onSubmit={handleShopifyConnect} className="flex flex-col gap-2.5 sm:flex-row sm:items-end">
+                  <form onSubmit={handleShopifyConnect} className="flex flex-col gap-2 sm:flex-row sm:items-end">
                     <div className="min-w-0 flex-1 space-y-1.5">
-                      <label className="text-[11px] font-medium text-[#1F2937] dark:text-foreground" htmlFor="shopify-domain">
+                      <label className="text-xs font-medium text-[#1F2937] dark:text-foreground" htmlFor="shopify-domain">
                         Domaine
                       </label>
                       <Input
@@ -427,14 +426,14 @@ export function SettingsIntegrationsTab({
                         placeholder="ex. ma-boutique.myshopify.com"
                         value={shopDomainDraft}
                         onChange={(e) => setShopDomainDraft(e.target.value)}
-                        className="h-10 rounded-lg border-[#E5E7EB] font-mono text-sm dark:border-border"
+                        className={cn(settingsInputClass, 'font-mono')}
                         autoComplete="off"
                         required
                       />
                     </div>
                     <Button
                       type="submit"
-                      className={cn(academyPrimarySolidButtonClass, 'h-10 shrink-0 px-5 font-medium')}
+                      className={cn(academyPrimarySolidButtonClass, 'h-9 shrink-0 px-4 font-medium')}
                       disabled={shopifyBusy || !shopDomainDraft.trim()}
                     >
                       {shopifyBusy ? (
@@ -460,11 +459,7 @@ export function SettingsIntegrationsTab({
                       Liées
                     </p>
                     {shopifyLoading ? (
-                      <div className="grid gap-2 py-1 sm:grid-cols-3">
-                        <SkeletonCard />
-                        <SkeletonCard />
-                        <SkeletonCard />
-                      </div>
+                      <SettingsSectionLoader className="min-h-[min(20vh,160px)]" />
                     ) : channelIntegrations.filter((i) => i.type === 'SHOPIFY').length === 0 ? (
                       <p className="rounded-lg border border-dashed border-[#E5E7EB] bg-[#FAFAFA]/80 px-3 py-4 text-center text-xs text-[#6B7280] dark:border-border dark:bg-muted/20 dark:text-muted-foreground">
                         Aucune boutique liée.

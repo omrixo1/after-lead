@@ -100,8 +100,8 @@ export function AnalyticsDashboardToolbar({
         'bg-[color-mix(in_srgb,var(--brand-orange)_4%,white)] dark:bg-[var(--brand-black)]',
       )}
     >
-      <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 sm:px-4">
-        <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+      <div className="flex items-center gap-1.5 overflow-x-auto px-3 py-2 sm:px-4 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+        <div className="flex shrink-0 items-center gap-1.5">
           <CodPeriodRangePicker
             size="sm"
             periodFrom={periodFrom}
@@ -109,8 +109,12 @@ export function AnalyticsDashboardToolbar({
             onApply={onPeriodApply}
             ariaSummaryPrefix="Période analytics"
           />
+          <span className="inline-flex shrink-0 items-center gap-1 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+            <Filter className="size-3" aria-hidden />
+            <span className="hidden sm:inline">Filtres</span>
+          </span>
           <div
-            className="flex rounded-md border border-input bg-background p-0.5"
+            className="flex shrink-0 rounded-md border border-input bg-background p-0.5"
             role="group"
             aria-label="Raccourcis de période"
           >
@@ -134,27 +138,7 @@ export function AnalyticsDashboardToolbar({
           </div>
         </div>
 
-        <div className="flex shrink-0 items-center gap-1.5">
-          <Button
-            type="button"
-            size="sm"
-            variant="outline"
-            className="h-7 rounded-md px-2.5 text-xs"
-            disabled={exportDisabled}
-            onClick={onExportPdf}
-          >
-            <FileDown className="mr-1 size-3.5" aria-hidden />
-            <span className="hidden sm:inline">Exporter</span>
-            <span className="sm:hidden">PDF</span>
-          </Button>
-        </div>
-      </div>
-
-      <div className="flex items-center gap-1.5 overflow-x-auto border-t border-border/50 px-3 py-1.5 sm:px-4 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-        <span className="inline-flex shrink-0 items-center gap-1 pr-0.5 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
-          <Filter className="size-3" aria-hidden />
-          Filtres
-        </span>
+        <div className="mx-0.5 h-5 w-px shrink-0 bg-border/60" aria-hidden />
 
         {channels.length > 1 ? (
           <label className="inline-flex shrink-0 items-center">
@@ -218,7 +202,7 @@ export function AnalyticsDashboardToolbar({
         </label>
 
         <div className="ml-auto flex shrink-0 items-center gap-1.5 pl-1">
-          <span className="hidden text-[10px] font-medium text-muted-foreground lg:inline">
+          <span className="hidden text-[10px] font-medium text-muted-foreground xl:inline">
             Dépenses pub
           </span>
           {showPubSkeleton ? (
@@ -255,6 +239,19 @@ export function AnalyticsDashboardToolbar({
               <Pencil className="size-3 opacity-70" aria-hidden />
             </button>
           )}
+
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            className="h-7 shrink-0 rounded-md px-2.5 text-xs"
+            disabled={exportDisabled}
+            onClick={onExportPdf}
+          >
+            <FileDown className="mr-1 size-3.5" aria-hidden />
+            <span className="hidden sm:inline">Exporter</span>
+            <span className="sm:hidden">PDF</span>
+          </Button>
         </div>
       </div>
     </header>

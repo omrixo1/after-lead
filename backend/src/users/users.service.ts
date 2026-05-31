@@ -11,6 +11,7 @@ import * as bcrypt from 'bcrypt'
 import { Prisma } from '@prisma/client'
 
 import { AuthService } from '../auth/auth.service'
+import { normalizeSessionIp } from '../common/http/session-ip.util'
 import { PrismaService } from '../prisma/prisma.service'
 
 import type { CreateAdminDto } from './dto/create-admin.dto'
@@ -520,10 +521,8 @@ export class UsersService {
     return { ok: true as const }
   }
 
-  private sessionIdentityKey(ip: string | null, userAgent: string | null): string {
-    const ipKey = (ip ?? '').trim().toLowerCase() || '__local__'
-    const uaKey = (userAgent ?? '').trim()
-    return `${ipKey}\0${uaKey}`
+  private sessionIpKey(ip: string | null): string {
+    return normalizeSessionIp(ip)
   }
 
   async listSessions(userId: string, currentSessionId: string) {
@@ -533,20 +532,20 @@ export class UsersService {
       take: 100,
     })
 
-    const byIdentity = new Map<string, (typeof rows)[number]>()
+    const byIp = new Map<string, (typeof rows)[number]>()
     for (const row of rows) {
-      const key = this.sessionIdentityKey(row.ip, row.userAgent)
-      if (!byIdentity.has(key)) {
-        byIdentity.set(key, row)
+      const key = this.sessionIpKey(row.ip)
+      if (!byIp.has(key)) {
+        byIp.set(key, row)
       }
     }
 
     const currentRow = rows.find((r) => r.id === currentSessionId)
     if (currentRow) {
-      byIdentity.set(this.sessionIdentityKey(currentRow.ip, currentRow.userAgent), currentRow)
+      byIp.set(this.sessionIpKey(currentRow.ip), currentRow)
     }
 
-    const picked = [...byIdentity.values()].sort((a, b) => {
+    const picked = [...byIp.values()].sort((a, b) => {
       if (a.id === currentSessionId) return -1
       if (b.id === currentSessionId) return 1
       return b.createdAt.getTime() - a.createdAt.getTime()
@@ -565,10 +564,23 @@ export class UsersService {
     if (sessionId === currentSessionId) {
       throw new BadRequestException('Impossible de révoquer la session active depuis cet écran')
     }
-    const r = await this.prisma.authSession.deleteMany({
+    const target = await this.prisma.authSession.findFirst({
       where: { id: sessionId, userId },
+      select: { ip: true },
     })
-    if (r.count === 0) throw new NotFoundException('Session introuvable')
+    if (!target) throw new NotFoundException('Session introuvable')
+
+    const ipKey = this.sessionIpKey(target.ip)
+    const active = await this.prisma.authSession.findMany({
+      where: { userId, revokedAt: null, id: { not: currentSessionId } },
+      select: { id: true, ip: true },
+    })
+    const ids = active.filter((s) => this.sessionIpKey(s.ip) === ipKey).map((s) => s.id)
+    if (!ids.length) throw new NotFoundException('Session introuvable')
+
+    await this.prisma.authSession.deleteMany({
+      where: { userId, id: { in: ids } },
+    })
     return { ok: true as const }
   }
 

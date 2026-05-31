@@ -5,8 +5,6 @@ export type SettingsSection =
   | 'profile'
   | 'security'
   | 'developer'
-  | 'sessions'
-  | 'notifications'
   | 'company'
   | 'fulfillment'
   | 'hr_remuneration'
@@ -15,20 +13,24 @@ export type SettingsSection =
 
 export const SETTINGS_SECTION_SLUG_BY_ID: Record<SettingsSection, string> = {
   profile: 'profil',
-  security: 'mot-de-passe',
+  security: 'securite',
   company: 'societe',
   integrations: 'boutique',
   fulfillment: 'fulfillment',
   hr_remuneration: 'hr-remuneration',
-  sessions: 'sessions',
-  notifications: 'notifications',
   appearance: 'apparence-langue',
   developer: 'developpeurs',
 }
 
-export const SETTINGS_SECTION_ID_BY_SLUG: Record<string, SettingsSection> = Object.fromEntries(
-  Object.entries(SETTINGS_SECTION_SLUG_BY_ID).map(([id, slug]) => [slug, id as SettingsSection]),
-)
+export const SETTINGS_SECTION_ID_BY_SLUG: Record<string, SettingsSection> = {
+  ...Object.fromEntries(
+    Object.entries(SETTINGS_SECTION_SLUG_BY_ID).map(([id, slug]) => [slug, id as SettingsSection]),
+  ),
+  /** Anciens slugs — fusionnés dans Profil / Sécurité. */
+  notifications: 'profile',
+  'mot-de-passe': 'security',
+  sessions: 'security',
+}
 
 export type SettingsPageProps = {
   singleSection?: SettingsSection
@@ -64,28 +66,62 @@ export function buildFulfillmentDeactivateBlockMessage(
 }
 
 export const fulfillmentModeDisplayLabels: Record<FulfillmentModeId, string> = {
-  FULFILLMENT_CENTER: 'Fulfillment',
+  FULFILLMENT_CENTER: 'Fulfillment center',
   LIVRAISON_EXTERNE: 'Externe',
   LIVRAISON_INTERNE: 'Interne',
   ERP_FULL_SERVICE: 'Complet',
 }
 
-export const fulfillmentCenterOptions = [
-  { id: 'fc_tunis', name: 'Shipper' },
-  { id: 'dhl_france', name: 'First Delivery' },
-  { id: 'aramex_casa', name: 'Aramex' },
-] as const
+export type FulfillmentCenterOption = {
+  id: string
+  name: string
+  logoSrc?: string
+  /** Logo horizontal (wordmark) — occupe la largeur de la carte sans label dupliqué. */
+  logoWide?: boolean
+  comingSoon?: boolean
+}
+
+export const fulfillmentCenterOptions: FulfillmentCenterOption[] = [
+  {
+    id: 'fc_tunis',
+    name: 'Shipper',
+    logoSrc: '/logos/shipper.market-logo-1.svg',
+    logoWide: true,
+  },
+  { id: '_other', name: 'Autre', comingSoon: true },
+]
+
+export function resolveFulfillmentCenterPartnerId(raw: string | null | undefined): string {
+  const selectable = fulfillmentCenterOptions.filter((c) => !c.comingSoon)
+  const id = raw?.trim()
+  if (id && selectable.some((c) => c.id === id)) return id
+  return selectable[0]?.id ?? 'fc_tunis'
+}
+
+export function fulfillmentCenterDisplayName(partnerId: string | null | undefined): string {
+  const id = partnerId?.trim()
+  if (!id) return 'Non sélectionné'
+  return fulfillmentCenterOptions.find((c) => c.id === id)?.name ?? id
+}
 
 export const fcConfirmationHandlingOptions = [
-  { id: 'INTERNAL_TEAM', name: 'Confirmation par equipe interne' },
-  { id: 'FULFILLMENT_CENTER', name: 'Confirmation geree par le fulfillment center' },
+  {
+    id: 'INTERNAL_TEAM',
+    name: 'Votre équipe — confirmation COD',
+    shortName: 'Votre équipe',
+    description: 'Vos agents passent les appels de confirmation COD.',
+  },
+  {
+    id: 'FULFILLMENT_CENTER',
+    name: 'Fulfillment center — confirmation COD',
+    shortName: 'Fulfillment center',
+    description: 'Le centre partenaire confirme les commandes COD.',
+  },
 ] as const
 
 export const GENERAL_SETTINGS_SECTIONS = [
   'profile',
   'security',
-  'sessions',
-  'notifications',
   'appearance',
   'company',
 ] as const satisfies readonly SettingsSection[]

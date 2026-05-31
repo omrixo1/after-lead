@@ -1,11 +1,9 @@
 import {
-  Bell,
   Briefcase,
   ChevronRight,
   CodeXml,
-  KeyRound,
-  Laptop,
   Palette,
+  Shield,
   Store,
   Truck,
   UserRound,
@@ -57,8 +55,21 @@ export function SettingsPage(props: SettingsPageProps = {}) {
       next.delete('section')
       const qs = next.toString()
       navigate(`${INTEGRATIONS_SHOPIFY_PATH}${qs ? `?${qs}` : ''}`, { replace: true })
+      return
     }
-  }, [singleSection, searchParams, navigate])
+    if (searchParams.get('section') === 'notifications') {
+      const next = new URLSearchParams(searchParams)
+      next.set('section', 'profil')
+      setSearchParams(next, { replace: true })
+      return
+    }
+    const legacySecurity = searchParams.get('section')
+    if (legacySecurity === 'mot-de-passe' || legacySecurity === 'sessions') {
+      const next = new URLSearchParams(searchParams)
+      next.set('section', 'securite')
+      setSearchParams(next, { replace: true })
+    }
+  }, [singleSection, searchParams, navigate, setSearchParams])
 
   useEffect(() => {
     if (searchParams.get('connected') === 'true' || searchParams.get('oauth_error')) {
@@ -103,12 +114,10 @@ export function SettingsPage(props: SettingsPageProps = {}) {
 
   const menuItems: Array<{ id: SettingsSection; label: string; icon: ReactNode }> = [
     { id: 'profile', label: 'Profil', icon: <UserRound className="size-4" aria-hidden /> },
-    { id: 'security', label: 'Mot de passe', icon: <KeyRound className="size-4" aria-hidden /> },
+    { id: 'security', label: 'Sécurité', icon: <Shield className="size-4" aria-hidden /> },
     { id: 'integrations', label: 'Boutique', icon: <Store className="size-4" aria-hidden /> },
     { id: 'fulfillment', label: 'Fulfillment', icon: <Truck className="size-4" aria-hidden /> },
     { id: 'hr_remuneration', label: 'RH & Rémunération', icon: <Briefcase className="size-4" aria-hidden /> },
-    { id: 'sessions', label: 'Sessions', icon: <Laptop className="size-4" aria-hidden /> },
-    { id: 'notifications', label: 'Notifications', icon: <Bell className="size-4" aria-hidden /> },
     { id: 'appearance', label: 'Apparence & langue', icon: <Palette className="size-4" aria-hidden /> },
     { id: 'developer', label: 'Developpeurs', icon: <CodeXml className="size-4" aria-hidden /> },
   ]
@@ -116,8 +125,8 @@ export function SettingsPage(props: SettingsPageProps = {}) {
   const isGeneralSection = (GENERAL_SETTINGS_SECTIONS as readonly string[]).includes(activeSection)
 
   return (
-    <div className="space-y-5 pb-8">
-      <div className={cn('grid grid-cols-1 gap-6 lg:items-start', !singleSection && 'lg:grid-cols-12')}>
+    <div className="space-y-5 pb-6">
+      <div className={cn('grid grid-cols-1 gap-4 lg:items-start', !singleSection && 'lg:grid-cols-12')}>
         {!singleSection ? (
           <aside className="space-y-6 lg:hidden">
             <article className={cn(academyCard, 'p-3')}>
@@ -144,7 +153,7 @@ export function SettingsPage(props: SettingsPageProps = {}) {
           </aside>
         ) : null}
 
-        <div className={cn('space-y-6', !singleSection && 'lg:col-span-12')}>
+        <div className={cn('space-y-4', !singleSection && 'lg:col-span-12')}>
           <Suspense fallback={<SettingsTabSkeleton />}>
             {activeSection === 'fulfillment' || activeSection === 'hr_remuneration' ? (
               <SettingsFulfillmentTab
