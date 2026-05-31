@@ -1,136 +1,136 @@
 'use client'
 
-import {
-  motion,
-  useReducedMotion,
-  useScroll,
-  useSpring,
-  useTransform,
-} from 'framer-motion'
-import { useRef } from 'react'
+import { useEffect, useRef } from 'react'
 
-import { fadeUpBlur, staggerContainer } from '@/lib/motion'
 import { APP_LOGIN_URL } from '@/lib/landing'
-import { useMediaQuery } from '@/lib/use-media-query'
 
+import { HeroDashboardPanel } from './HeroDashboard'
 import { useLocale } from './locale-provider'
-import { GlowButton } from './motion-ui'
-import { DashboardMockup } from './hero-dashboard-mockup'
 
-const heroCopyClass =
-  'relative z-10 mx-auto max-w-4xl px-1 text-center font-sans sm:px-0'
+import './hero-sui.css'
 
-function HeroCopy() {
+const GRAIN_BG = `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='1.45' numOctaves='6' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E")`
+
+const GRAIN_BG_COARSE = `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='280' height='280'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.95' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E")`
+
+const HERO_HEADLINE = 'Scaling\u00A0e-commerce'
+
+function HeroBackground() {
+  return (
+    <div className="hero-sui__bg" aria-hidden>
+      <div className="hero-sui__color-overlay" />
+      <div className="hero-sui__stage">
+        <div className="hero-sui__ball hero-sui__ball--light" />
+        <div className="hero-sui__ball hero-sui__ball--brand" />
+        <div className="hero-sui__ball hero-sui__ball--dark" />
+      </div>
+      <div
+        className="hero-sui__grain hero-sui__grain--fine"
+        style={{
+          backgroundImage: GRAIN_BG,
+          backgroundSize: '64px 64px',
+        }}
+      />
+      <div
+        className="hero-sui__grain hero-sui__grain--coarse"
+        style={{
+          backgroundImage: GRAIN_BG_COARSE,
+          backgroundSize: '112px 112px',
+        }}
+      />
+    </div>
+  )
+}
+
+function HeroImpactCopy() {
   const { t } = useLocale()
 
   return (
-    <>
-      <p className="mb-4 text-[10px] font-medium uppercase tracking-[0.2em] text-[var(--hero-badge)] font-display sm:mb-6 sm:text-xs sm:tracking-[0.24em]">
-        {t.hero.badge}
+    <div className="hero-sui__content mx-auto flex w-full max-w-5xl flex-col items-center overflow-visible px-2 text-center sm:px-4">
+      <p
+        className="mb-8 font-display uppercase sm:mb-10"
+        style={{
+          fontSize: '11px',
+          letterSpacing: '0.3em',
+          color: 'rgba(255,255,255,0.45)',
+        }}
+      >
+        Plateforme ERP · COD · MENA
       </p>
-      <h1 className="text-[1.75rem] font-normal leading-[1.08] tracking-[-0.04em] text-foreground sm:text-[2.75rem] md:text-[3.5rem] lg:text-[4rem]">
-        {t.hero.titleLine1}
-        <br />
-        <span className="font-medium text-brand">{t.hero.titleLine2}</span>
-      </h1>
-      <p className="mx-auto mt-4 max-w-2xl text-[15px] leading-relaxed text-[var(--hero-muted)] sm:mt-6 sm:text-lg">
+
+      <h1 className="hero-sui__headline">{HERO_HEADLINE}</h1>
+
+      <p className="mx-auto mt-8 max-w-3xl text-[15px] leading-relaxed text-white/85 sm:mt-10 sm:text-base md:text-[17px]">
         {t.hero.subtitle}
       </p>
-    </>
+
+      <div className="mt-10 flex w-full max-w-md flex-col items-stretch gap-3 sm:mt-12 sm:max-w-none sm:flex-row sm:items-center sm:justify-center sm:gap-4">
+        <a
+          href={APP_LOGIN_URL}
+          className="inline-flex min-h-11 items-center justify-center rounded-[6px] bg-[#0a0a0a] px-8 text-[15px] font-semibold text-white transition-opacity duration-200 hover:opacity-90 sm:w-auto"
+        >
+          {t.hero.ctaPrimary}
+        </a>
+        <a
+          href="#demo"
+          className="inline-flex min-h-11 items-center justify-center rounded-[6px] bg-white px-8 text-[15px] font-semibold text-[#0a0a0a] transition-opacity duration-200 hover:opacity-90 sm:w-auto"
+        >
+          {t.hero.ctaSecondary}
+        </a>
+      </div>
+    </div>
   )
 }
 
 export function Hero() {
-  const { t } = useLocale()
   const sectionRef = useRef<HTMLElement>(null)
-  const reduceMotion = useReducedMotion()
-  const isMobile = useMediaQuery('(max-width: 639px)')
-  const enableParallax = !reduceMotion && !isMobile
-  const { scrollYProgress } = useScroll({
-    target: sectionRef,
-    offset: ['start start', 'end start'],
-  })
-  const smoothProgress = useSpring(scrollYProgress, {
-    stiffness: 58,
-    damping: 24,
-    mass: 0.9,
-    restDelta: 0.001,
-  })
-  const progress = enableParallax ? smoothProgress : scrollYProgress
-  const mockupY = useTransform(progress, [0, 1], [0, enableParallax ? 36 : 0])
-  const mockupScale = useTransform(progress, [0, 1], [1, enableParallax ? 0.95 : 1])
-  const mockupRotateX = useTransform(progress, [0, 1], [0, enableParallax ? 15 : 0])
+  const demoRef = useRef<HTMLDivElement>(null)
 
-  const mockupFrame = (
-    <div className="pointer-events-none relative h-full overflow-hidden rounded-xl border border-border/70 bg-gradient-to-b from-foreground/[0.03] to-transparent p-0.5 shadow-[0_1px_2px_rgba(15,23,42,0.05),0_12px_32px_-12px_rgba(15,23,42,0.12)] ring-1 ring-foreground/[0.04] dark:shadow-[0_1px_2px_rgba(0,0,0,0.3),0_16px_40px_-12px_rgba(0,0,0,0.5)] sm:rounded-2xl sm:p-1">
-      <DashboardMockup />
-    </div>
-  )
+  useEffect(() => {
+    const section = sectionRef.current
+    const demo = demoRef.current
+    if (!section || !demo) return
 
-  const mockupShell = (
-    <div className="pointer-events-none relative h-full">
-      <div
-        aria-hidden
-        className="pointer-events-none absolute inset-x-[6%] -bottom-5 h-10 rounded-[100%] bg-[radial-gradient(ellipse_at_center,rgba(15,23,42,0.14)_0%,transparent_72%)] blur-2xl dark:bg-[radial-gradient(ellipse_at_center,rgba(0,0,0,0.55)_0%,transparent_72%)] sm:-bottom-6 sm:h-14 sm:blur-3xl"
-      />
-      {mockupFrame}
-    </div>
-  )
+    const syncGradientEnd = () => {
+      const sectionTop = section.getBoundingClientRect().top + window.scrollY
+      const demoMid = demo.getBoundingClientRect().top + window.scrollY + demo.offsetHeight / 2
+      section.style.setProperty('--hero-gradient-end', `${Math.max(demoMid - sectionTop, 0)}px`)
+    }
+
+    syncGradientEnd()
+
+    const observer = new ResizeObserver(syncGradientEnd)
+    observer.observe(demo)
+    observer.observe(section)
+    window.addEventListener('resize', syncGradientEnd)
+
+    return () => {
+      observer.disconnect()
+      window.removeEventListener('resize', syncGradientEnd)
+    }
+  }, [])
 
   return (
     <section
       ref={sectionRef}
-      className="relative overflow-hidden bg-background px-4 pb-16 pt-6 sm:px-6 sm:pb-24 sm:pt-10 md:pb-32 md:pt-14"
+      className="hero-sui relative -mt-[calc(3rem+0.75rem)] overflow-x-clip pt-[calc(3rem+0.75rem)] sm:-mt-[calc(3.5rem+1rem)] sm:pt-[calc(3.5rem+1rem)]"
     >
-      {enableParallax ? (
-        <motion.div
-          className="pointer-events-none absolute left-1/2 top-0 z-0 size-[min(700px,120vw)] -translate-x-1/2 rounded-full bg-brand/8 blur-[120px]"
-          aria-hidden
-          animate={{ scale: [1, 1.1, 1], opacity: [0.3, 0.5, 0.3] }}
-          transition={{ duration: 10, repeat: Infinity, ease: 'easeInOut' }}
-        />
-      ) : null}
+      <HeroBackground />
 
-      <div className="relative z-10 mx-auto max-w-[1200px]">
-        <div className={heroCopyClass}>
-          <HeroCopy />
-        </div>
-
-        <div className="relative z-10 mt-7 flex flex-col items-center gap-2.5 sm:mt-9 sm:flex-row sm:justify-center sm:gap-3">
-          <GlowButton href={APP_LOGIN_URL}>{t.hero.ctaPrimary}</GlowButton>
-          <GlowButton href="#showcase" variant="secondary">
-            {t.hero.ctaSecondary}
-          </GlowButton>
-        </div>
-
-        {enableParallax ? (
-          <motion.div
-            className="relative mx-auto mt-8 max-w-[980px] sm:mt-14 md:mt-20"
-            variants={staggerContainer}
-            initial="hidden"
-            animate="show"
-          >
-            <motion.div
-              variants={fadeUpBlur}
-              className="relative mx-auto max-w-[980px] pb-6 md:pb-8 md:[perspective:1600px]"
-            >
-              <motion.div
-                style={{ y: mockupY, scale: mockupScale, rotateX: mockupRotateX }}
-                className="relative h-[320px] origin-center will-change-transform md:h-[460px] md:[transform-style:preserve-3d]"
-              >
-                {mockupShell}
-              </motion.div>
-            </motion.div>
-          </motion.div>
-        ) : (
-          <div className="relative mx-auto mt-8 max-w-[980px] pb-6 sm:mt-10 md:mt-14 md:pb-8">
-            <div className="relative h-[320px] sm:h-[340px] md:h-[400px]">{mockupShell}</div>
+      <div className="hero-sui__gradient-zone relative z-10 mx-auto max-w-[1200px] overflow-visible px-4 sm:px-6">
+        <div className="relative z-10 flex min-h-[78svh] flex-col items-center justify-center overflow-visible text-center sm:min-h-[80svh]">
+          <div className="-translate-y-[5vh] sm:-translate-y-[6vh]">
+            <HeroImpactCopy />
           </div>
-        )}
+        </div>
 
-        <p className="relative mx-auto mt-10 max-w-2xl px-1 text-center text-[15px] leading-relaxed text-muted-foreground sm:mt-16 sm:px-0 sm:text-lg md:mt-24">
-          {t.hero.footnote}
-        </p>
+        <div
+          ref={demoRef}
+          id="demo"
+          className="hero-sui__dashboard relative z-10 -mt-20 pb-16 pt-0 sm:-mt-28 sm:pb-24 md:-mt-32 md:pb-32"
+        >
+          <HeroDashboardPanel scrollTargetRef={sectionRef} />
+        </div>
       </div>
     </section>
   )

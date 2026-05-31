@@ -17,14 +17,47 @@ export const en: Dictionary = {
   },
   hero: {
     badge: 'E-commerce · Scaling · MENA',
-    titleLine1: 'E-commerce infrastructure',
-    titleLine2: 'built to scale.',
+    titleLine1: 'Scaling e-commerce',
+    titleLine2: '',
     subtitle:
       'AfterLead unifies orders, operations, analytics, and finance — a rigorous stack for brands moving to the next level.',
     ctaPrimary: 'Start for free',
     ctaSecondary: 'See the demo',
     footnote:
       'Growing e-commerce brands deserve a stack as rigorous as a SaaS company. Confirmations, deliveries, Shopify & Meta integrations — one system built for the Maghreb and beyond.',
+  },
+  askAi: {
+    eyebrow: 'After Lead AI',
+    title: 'What can After Lead AI help with?',
+    subtitle:
+      'Ask in plain language — ROAS, COD confirmations, deliveries, margin. After Lead AI reads your operational data.',
+    inputLabel: 'Ask After Lead AI a question',
+    placeholders: [
+      'Compare my Meta ROAS to actual deliveries over 30 days…',
+      'Prioritize my COD queue — which orders should I confirm first?',
+      'Which carrier costs me the most per delivered parcel?',
+      'Summarize margin by Meta campaign this week',
+    ],
+    submitLabel: 'Send question',
+    hint: 'Enter to send · Shift+Enter for a new line',
+    chips: [
+      {
+        label: 'ROAS & Meta',
+        prompt: 'Compare my Meta ROAS to actual deliveries over 30 days…',
+      },
+      {
+        label: 'COD queue',
+        prompt: 'Prioritize my COD queue — which orders should I confirm first?',
+      },
+      {
+        label: 'Carriers',
+        prompt: 'Which carrier costs me the most per delivered parcel?',
+      },
+      {
+        label: 'Margin',
+        prompt: 'Summarize margin by Meta campaign this week',
+      },
+    ],
   },
   features: {
     subtitle: 'Features',

@@ -1,0 +1,83 @@
+'use client'
+
+import {
+  motion,
+  useReducedMotion,
+  useScroll,
+  useTransform,
+} from 'framer-motion'
+import { type RefObject } from 'react'
+
+import { fadeUpBlur, staggerContainer } from '@/lib/motion'
+import { useMediaQuery } from '@/lib/use-media-query'
+
+import { DashboardMockup } from './hero-dashboard-mockup'
+import { useLocale } from './locale-provider'
+
+type HeroDashboardPanelProps = {
+  scrollTargetRef: RefObject<HTMLElement | null>
+}
+
+export function HeroDashboardPanel({ scrollTargetRef }: HeroDashboardPanelProps) {
+  const { t } = useLocale()
+  const reduceMotion = useReducedMotion()
+  const isMobile = useMediaQuery('(max-width: 639px)')
+  const enableParallax = !reduceMotion && !isMobile
+  const { scrollYProgress } = useScroll({
+    target: scrollTargetRef,
+    offset: ['start end', 'end start'],
+  })
+  const mockupY = useTransform(scrollYProgress, [0, 1], [24, enableParallax ? -12 : 24])
+  const mockupScale = useTransform(scrollYProgress, [0, 0.5, 1], [0.96, 1, enableParallax ? 0.98 : 1])
+  const mockupRotateX = useTransform(scrollYProgress, [0, 1], [8, enableParallax ? 0 : 8])
+
+  const mockupFrame = (
+    <div className="pointer-events-none relative h-full overflow-hidden rounded-xl border border-border/70 bg-gradient-to-b from-foreground/[0.03] to-transparent p-0.5 shadow-[0_1px_2px_rgba(15,23,42,0.05),0_12px_32px_-12px_rgba(15,23,42,0.12)] ring-1 ring-foreground/[0.04] dark:shadow-[0_1px_2px_rgba(0,0,0,0.3),0_16px_40px_-12px_rgba(0,0,0,0.5)] sm:rounded-2xl sm:p-1">
+      <DashboardMockup />
+    </div>
+  )
+
+  const mockupShell = (
+    <div className="pointer-events-none relative h-full">
+      <div
+        aria-hidden
+        className="pointer-events-none absolute inset-x-[6%] -bottom-5 h-10 rounded-[100%] bg-[radial-gradient(ellipse_at_center,rgba(15,23,42,0.14)_0%,transparent_72%)] blur-2xl dark:bg-[radial-gradient(ellipse_at_center,rgba(0,0,0,0.55)_0%,transparent_72%)] sm:-bottom-6 sm:h-14 sm:blur-3xl"
+      />
+      {mockupFrame}
+    </div>
+  )
+
+  return (
+    <>
+      {enableParallax ? (
+        <motion.div
+          className="pointer-events-none relative mx-auto max-w-[980px]"
+          variants={staggerContainer}
+          initial="hidden"
+          whileInView="show"
+          viewport={{ once: true, margin: '-80px' }}
+        >
+          <motion.div
+            variants={fadeUpBlur}
+            className="pointer-events-none relative mx-auto max-w-[980px] md:[perspective:1600px]"
+          >
+            <motion.div
+              style={{ y: mockupY, scale: mockupScale, rotateX: mockupRotateX }}
+              className="pointer-events-none relative h-[320px] origin-center will-change-transform md:h-[460px] md:[transform-style:preserve-3d]"
+            >
+              {mockupShell}
+            </motion.div>
+          </motion.div>
+        </motion.div>
+      ) : (
+        <div className="pointer-events-none relative mx-auto max-w-[980px]">
+          <div className="relative h-[320px] sm:h-[340px] md:h-[400px]">{mockupShell}</div>
+        </div>
+      )}
+
+      <p className="relative mx-auto mt-10 max-w-2xl px-1 text-center text-[15px] leading-relaxed text-muted-foreground sm:mt-14 sm:px-0 sm:text-lg md:mt-16">
+        {t.hero.footnote}
+      </p>
+    </>
+  )
+}

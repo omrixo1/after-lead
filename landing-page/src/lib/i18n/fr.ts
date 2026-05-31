@@ -17,14 +17,47 @@ export const fr: Dictionary = {
   },
   hero: {
     badge: 'E-commerce · Scaling · MENA',
-    titleLine1: "L'infrastructure e-commerce",
-    titleLine2: 'conçue pour scaler.',
+    titleLine1: 'Scaling e-commerce',
+    titleLine2: '',
     subtitle:
       'AfterLead unifie commandes, opérations, analytics et finance — une stack rigoureuse pour les marques qui passent à l’échelle.',
     ctaPrimary: 'Démarrer gratuitement',
     ctaSecondary: 'Voir la démo',
     footnote:
       'Nous croyons qu’un e-commerce en croissance mérite une stack aussi rigoureuse qu’une entreprise SaaS. Confirmations, livraisons, intégrations Shopify & Meta — un seul système, pensé pour le Maghreb et au-delà.',
+  },
+  askAi: {
+    eyebrow: 'After Lead AI',
+    title: 'Comment After Lead AI peut vous aider ?',
+    subtitle:
+      'Posez une question en langage naturel — ROAS, confirmations COD, livraisons, marge. After Lead AI lit vos données opérationnelles.',
+    inputLabel: 'Posez une question à After Lead AI',
+    placeholders: [
+      'Compare mon ROAS Meta à mes livraisons réelles sur 30 jours…',
+      'Priorise ma file COD : quelles commandes confirmer en premier ?',
+      'Quel transporteur me coûte le plus cher par colis livré ?',
+      'Résume la marge par campagne Meta cette semaine',
+    ],
+    submitLabel: 'Envoyer la question',
+    hint: 'Entrée pour envoyer · Shift+Entrée pour un retour à la ligne',
+    chips: [
+      {
+        label: 'ROAS & Meta',
+        prompt: 'Compare mon ROAS Meta à mes livraisons réelles sur 30 jours…',
+      },
+      {
+        label: 'File COD',
+        prompt: 'Priorise ma file COD : quelles commandes confirmer en premier ?',
+      },
+      {
+        label: 'Transporteurs',
+        prompt: 'Quel transporteur me coûte le plus cher par colis livré ?',
+      },
+      {
+        label: 'Marge',
+        prompt: 'Résume la marge par campagne Meta cette semaine',
+      },
+    ],
   },
   features: {
     subtitle: 'Fonctionnalités',

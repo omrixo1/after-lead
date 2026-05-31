@@ -1,5 +1,6 @@
 import type { Metadata } from 'next'
 
+import { AskAfterLeadAi } from '@/components/landing/AskAfterLeadAi'
 import { CtaSection } from '@/components/landing/CtaSection'
 import { Faq } from '@/components/landing/Faq'
 import { Features } from '@/components/landing/Features'
@@ -57,6 +58,7 @@ export default function Home() {
       <main>
         <Hero />
         <SocialProof />
+        <AskAfterLeadAi />
         <Features />
         <span id="integrations" className="sr-only" />
         <StatsBar />

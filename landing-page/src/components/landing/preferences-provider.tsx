@@ -19,8 +19,8 @@ import {
 } from '@/lib/i18n'
 import {
   applyPreferences,
+  DEFAULT_PREFERENCES,
   getSystemTheme,
-  readInitialPreferences,
   readPreferences,
   resolveTheme,
   writePreferences,
@@ -41,11 +41,10 @@ type PreferencesContextValue = {
 const PreferencesContext = createContext<PreferencesContextValue | null>(null)
 
 export function PreferencesProvider({ children }: { children: ReactNode }) {
-  const initial = readInitialPreferences()
-  const [preference, setPreferenceState] = useState<ThemePreference>(initial.theme)
-  const [locale, setLocaleState] = useState<Locale>(initial.locale)
-  const [systemTheme, setSystemTheme] = useState<Theme>(() => getSystemTheme())
-  const [t, setT] = useState<Dictionary>(() => getDictionary(initial.locale))
+  const [preference, setPreferenceState] = useState<ThemePreference>(DEFAULT_PREFERENCES.theme)
+  const [locale, setLocaleState] = useState<Locale>(DEFAULT_PREFERENCES.locale)
+  const [systemTheme, setSystemTheme] = useState<Theme>('dark')
+  const [t, setT] = useState<Dictionary>(() => getDictionary(DEFAULT_PREFERENCES.locale))
 
   const theme = useMemo(
     () => (preference === 'system' ? systemTheme : resolveTheme(preference)),
@@ -56,6 +55,7 @@ export function PreferencesProvider({ children }: { children: ReactNode }) {
     const prefs = readPreferences()
     setPreferenceState(prefs.theme)
     setLocaleState(prefs.locale)
+    setSystemTheme(getSystemTheme())
 
     if (prefs.locale === 'fr') {
       setT(getDictionary('fr'))

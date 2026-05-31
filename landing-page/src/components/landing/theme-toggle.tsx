@@ -1,21 +1,32 @@
 'use client'
 
+import { useEffect, useState } from 'react'
+
 import { LangSwitcher } from './lang-switcher'
 import { PreferencesProvider, useLocale, useTheme } from './preferences-provider'
 
 function ThemeToggleButton() {
   const { theme, toggleTheme } = useTheme()
   const { t } = useLocale()
+  const [mounted, setMounted] = useState(false)
+
+  useEffect(() => {
+    setMounted(true)
+  }, [])
+
   const isDark = theme === 'dark'
 
   return (
     <button
       type="button"
       onClick={toggleTheme}
-      aria-label={isDark ? t.theme.light : t.theme.dark}
+      aria-label={mounted ? (isDark ? t.theme.light : t.theme.dark) : t.theme.dark}
+      suppressHydrationWarning
       className="flex size-12 items-center justify-center rounded-full border border-border bg-surface-elevated text-foreground shadow-[0_8px_32px_rgba(0,0,0,0.18)] transition-colors duration-200 hover:border-brand/30 hover:text-brand"
     >
-      {isDark ? (
+      {!mounted ? (
+        <span className="size-5" aria-hidden />
+      ) : isDark ? (
         <svg viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth={1.5} aria-hidden>
           <path
             strokeLinecap="round"

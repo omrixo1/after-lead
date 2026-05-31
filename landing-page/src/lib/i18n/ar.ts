@@ -17,14 +17,47 @@ export const ar: Dictionary = {
   },
   hero: {
     badge: 'التجارة الإلكترونية · التوسع · MENA',
-    titleLine1: 'بنية تحتية للتجارة الإلكترونية',
-    titleLine2: 'مصمّمة للنمو.',
+    titleLine1: 'Scaling e-commerce',
+    titleLine2: '',
     subtitle:
       'AfterLead يوحّد الطلبات والعمليات والتحليلات والمالية — منظومة متكاملة للعلامات التي تتوسع.',
     ctaPrimary: 'ابدأ مجاناً',
     ctaSecondary: 'شاهد العرض',
     footnote:
       'التجارة الإلكترونية النامية تستحق منظومة بمستوى SaaS. التأكيدات، التسليم، تكامل Shopify وMeta — نظام واحد للمغرب العربي وما بعده.',
+  },
+  askAi: {
+    eyebrow: 'After Lead AI',
+    title: 'كيف يمكن لـ After Lead AI مساعدتك؟',
+    subtitle:
+      'اطرح سؤالك بلغة طبيعية — ROAS، تأكيد COD، التسليم، الهامش. After Lead AI يقرأ بياناتك التشغيلية.',
+    inputLabel: 'اطرح سؤالاً على After Lead AI',
+    placeholders: [
+      'قارن ROAS Meta مع التسليمات الفعلية خلال 30 يوماً…',
+      'رتّب أولويات COD — أي الطلبات أؤكدها أولاً؟',
+      'أي ناقل يكلّفني أكثر لكل طرد مُسلّم؟',
+      'لخّص الهامش حسب حملة Meta هذا الأسبوع',
+    ],
+    submitLabel: 'إرسال السؤال',
+    hint: 'Enter للإرسال · Shift+Enter لسطر جديد',
+    chips: [
+      {
+        label: 'ROAS & Meta',
+        prompt: 'قارن ROAS Meta مع التسليمات الفعلية خلال 30 يوماً…',
+      },
+      {
+        label: 'قائمة COD',
+        prompt: 'رتّب أولويات COD — أي الطلبات أؤكدها أولاً؟',
+      },
+      {
+        label: 'الناقلون',
+        prompt: 'أي ناقل يكلّفني أكثر لكل طرد مُسلّم؟',
+      },
+      {
+        label: 'الهامش',
+        prompt: 'لخّص الهامش حسب حملة Meta هذا الأسبوع',
+      },
+    ],
   },
   features: {
     subtitle: 'الميزات',

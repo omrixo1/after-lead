@@ -28,6 +28,16 @@ export type Dictionary = {
     ctaSecondary: string
     footnote: string
   }
+  askAi: {
+    eyebrow: string
+    title: string
+    subtitle: string
+    inputLabel: string
+    placeholders: string[]
+    submitLabel: string
+    hint: string
+    chips: { label: string; prompt: string }[]
+  }
   features: {
     subtitle: string
     title: string

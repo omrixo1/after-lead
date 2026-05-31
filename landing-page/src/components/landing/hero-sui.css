@@ -1,0 +1,163 @@
+/* Sui.io hero — boules floues + overlay couleur */
+
+.hero-sui {
+  --hero-brand: #fc5a31;
+  --hero-surface: var(--background, #fafafa);
+  --hero-gradient-end: calc(100svh + clamp(13rem, 34vh, 19rem));
+  position: relative;
+  isolation: isolate;
+  background-color: var(--hero-surface);
+}
+
+.hero-sui__gradient-zone {
+  position: relative;
+}
+
+.hero-sui__bg {
+  pointer-events: none;
+  position: absolute;
+  top: 0;
+  left: 50%;
+  z-index: 0;
+  width: 100vw;
+  height: var(--hero-gradient-end);
+  transform: translateX(-50%);
+  overflow: hidden;
+}
+
+.hero-sui__bg::after {
+  content: '';
+  pointer-events: none;
+  position: absolute;
+  inset: auto 0 0;
+  height: 32%;
+  background: linear-gradient(
+    180deg,
+    transparent 0%,
+    color-mix(in srgb, var(--hero-surface) 45%, transparent) 42%,
+    var(--hero-surface) 100%
+  );
+}
+
+.hero-sui__color-overlay {
+  z-index: 10;
+  pointer-events: none;
+  position: absolute;
+  inset: 0;
+  opacity: 0.68;
+  mix-blend-mode: color;
+  background-color: var(--hero-brand);
+  transform: translateZ(0);
+  -webkit-mask-image: linear-gradient(
+    180deg,
+    #000 0%,
+    #000 32%,
+    rgba(0, 0, 0, 0.72) 52%,
+    rgba(0, 0, 0, 0.28) 72%,
+    transparent 100%
+  );
+  mask-image: linear-gradient(
+    180deg,
+    #000 0%,
+    #000 32%,
+    rgba(0, 0, 0, 0.72) 52%,
+    rgba(0, 0, 0, 0.28) 72%,
+    transparent 100%
+  );
+}
+
+.hero-sui__stage {
+  container-type: inline-size;
+  z-index: 0;
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background-color: #010102;
+}
+
+.hero-sui__ball {
+  border-radius: 50%;
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+}
+
+.hero-sui__ball--light {
+  background-color: color-mix(in srgb, var(--hero-surface) 82%, #fff5f0);
+  width: 210%;
+  height: 175%;
+  top: -52%;
+  filter: blur(clamp(80px, 16cqw, 220px));
+}
+
+.hero-sui__ball--brand {
+  background-color: var(--hero-brand);
+  width: 195%;
+  height: 180%;
+  top: -98%;
+  filter: blur(clamp(80px, 16cqw, 220px));
+}
+
+.hero-sui__ball--dark {
+  background-color: #010102;
+  width: 225%;
+  height: 180%;
+  top: -126%;
+  filter: blur(clamp(104px, 20cqw, 280px));
+}
+
+.hero-sui__grain {
+  z-index: 11;
+  pointer-events: none;
+  position: absolute;
+  inset: 0;
+}
+
+.hero-sui__grain--fine {
+  opacity: 0.54;
+  mix-blend-mode: soft-light;
+  -webkit-mask-image: linear-gradient(180deg, #000 0%, #000 78%, transparent 100%);
+  mask-image: linear-gradient(180deg, #000 0%, #000 78%, transparent 100%);
+}
+
+.hero-sui__grain--coarse {
+  opacity: 0.34;
+  mix-blend-mode: overlay;
+  -webkit-mask-image: linear-gradient(180deg, #000 0%, #000 72%, transparent 100%);
+  mask-image: linear-gradient(180deg, #000 0%, #000 72%, transparent 100%);
+}
+
+.hero-sui__dashboard {
+  position: relative;
+  z-index: 20;
+}
+
+@media (min-width: 640px) {
+  .hero-sui {
+    --hero-gradient-end: calc(100svh + clamp(14rem, 36vh, 20rem));
+  }
+}
+
+@media (min-width: 768px) {
+  .hero-sui {
+    --hero-gradient-end: calc(100svh + clamp(15rem, 38vh, 21rem));
+  }
+}
+
+.hero-sui__content {
+  position: relative;
+  z-index: 20;
+}
+
+.hero-sui__headline {
+  margin: 0;
+  text-align: center;
+  white-space: nowrap;
+  font-weight: 500;
+  line-height: 1.1;
+  letter-spacing: -0.04em;
+  font-size: clamp(2.75rem, 8vw, 8rem);
+  font-family: var(--font-sans);
+  color: #fff;
+}

@@ -12,7 +12,7 @@ export function SocialProof() {
 
   return (
     <ScrollReveal>
-      <section className="overflow-hidden border-y border-border bg-background py-8 sm:py-12 md:py-16">
+      <section className="overflow-hidden border-y border-border bg-background py-5 sm:py-6 md:py-8">
         <div className="relative">
           <div
             className="pointer-events-none absolute inset-y-0 left-0 z-10 w-10 bg-gradient-to-r from-[var(--marquee-fade)] to-transparent sm:w-24"

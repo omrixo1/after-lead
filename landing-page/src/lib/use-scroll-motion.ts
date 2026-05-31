@@ -3,25 +3,10 @@
 import {
   useReducedMotion,
   useScroll,
-  useSpring,
   useTransform,
   type MotionValue,
 } from 'framer-motion'
 import type { RefObject } from 'react'
-
-const REVEAL_SPRING = {
-  stiffness: 62,
-  damping: 26,
-  mass: 0.85,
-  restDelta: 0.001,
-} as const
-
-const PARALLAX_SPRING = {
-  stiffness: 50,
-  damping: 22,
-  mass: 0.95,
-  restDelta: 0.001,
-} as const
 
 type ScrollOffset = NonNullable<Parameters<typeof useScroll>[0]>['offset']
 
@@ -32,10 +17,8 @@ export function useSmoothScroll(
   target: RefObject<HTMLElement | null>,
   offset: ScrollOffset = SCROLL_REVEAL_OFFSET,
 ): MotionValue<number> {
-  const reduceMotion = useReducedMotion()
   const { scrollYProgress } = useScroll({ target, offset })
-  const smooth = useSpring(scrollYProgress, REVEAL_SPRING)
-  return reduceMotion ? scrollYProgress : smooth
+  return scrollYProgress
 }
 
 export function useScrollReveal(
@@ -63,7 +46,5 @@ export function useScrollParallax(
 ): MotionValue<number> {
   const reduceMotion = useReducedMotion()
   const { scrollYProgress } = useScroll({ target, offset })
-  const smooth = useSpring(scrollYProgress, PARALLAX_SPRING)
-  const progress = reduceMotion ? scrollYProgress : smooth
-  return useTransform(progress, [0, 1], reduceMotion ? [0, 0] : outputRange)
+  return useTransform(scrollYProgress, [0, 1], reduceMotion ? [0, 0] : outputRange)
 }
