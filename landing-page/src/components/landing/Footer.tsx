@@ -88,11 +88,6 @@ export function Footer() {
             <p className="mt-3 max-w-[260px] text-sm leading-relaxed text-muted-foreground sm:mt-4">
               {t.footer.tagline}
             </p>
-            <p className="mt-4 max-w-[280px] text-xs leading-relaxed text-muted-foreground/90">
-              <span className="font-medium text-muted-foreground">{LEGAL.companyName}</span>
-              <br />
-              {LEGAL.companyAddress}
-            </p>
             <div className="mt-5 flex items-center gap-3 lg:hidden">
               {socials.map((s) => (
                 <a

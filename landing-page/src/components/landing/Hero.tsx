@@ -62,7 +62,7 @@ function HeroImpactCopy() {
   return (
     <div className="hero-sui__content mx-auto flex w-full max-w-5xl flex-col items-center overflow-visible px-2 text-center sm:px-4">
       <p
-        className="mb-8 font-display uppercase sm:mb-10"
+        className="hero-sui__copy-badge hero-sui__copy-item mb-8 font-display uppercase sm:mb-10"
         style={{
           fontSize: '11px',
           letterSpacing: '0.3em',
@@ -72,22 +72,22 @@ function HeroImpactCopy() {
         Plateforme ERP · COD · MENA
       </p>
 
-      <h1 className="hero-sui__headline">{HERO_HEADLINE}</h1>
+      <h1 className="hero-sui__copy-headline hero-sui__copy-item hero-sui__headline">{HERO_HEADLINE}</h1>
 
-      <p className="mx-auto mt-8 max-w-3xl text-[15px] leading-relaxed text-white/85 sm:mt-10 sm:text-base md:text-[17px]">
+      <p className="hero-sui__copy-sub hero-sui__copy-item mx-auto mt-8 max-w-3xl text-[15px] leading-relaxed text-white/85 sm:mt-10 sm:text-base md:text-[17px]">
         {t.hero.subtitle}
       </p>
 
-      <div className="mt-10 flex w-full max-w-md flex-col items-stretch gap-3 sm:mt-12 sm:max-w-none sm:flex-row sm:items-center sm:justify-center sm:gap-4">
+      <div className="hero-sui__copy-cta mt-10 flex w-full max-w-md flex-col items-stretch gap-3 sm:mt-12 sm:max-w-none sm:flex-row sm:items-center sm:justify-center sm:gap-4">
         <a
           href={APP_LOGIN_URL}
-          className="inline-flex min-h-11 items-center justify-center rounded-[6px] bg-[#0a0a0a] px-8 text-[15px] font-semibold text-white transition-opacity duration-200 hover:opacity-90 sm:w-auto"
+          className="hero-sui__copy-cta-btn inline-flex min-h-11 items-center justify-center rounded-[6px] bg-[#0a0a0a] px-8 text-[15px] font-semibold text-white transition-opacity duration-200 hover:opacity-90 sm:w-auto"
         >
           {t.hero.ctaPrimary}
         </a>
         <a
           href="#demo"
-          className="inline-flex min-h-11 items-center justify-center rounded-[6px] bg-white px-8 text-[15px] font-semibold text-[#0a0a0a] transition-opacity duration-200 hover:opacity-90 sm:w-auto"
+          className="hero-sui__copy-cta-btn inline-flex min-h-11 items-center justify-center rounded-[6px] bg-white px-8 text-[15px] font-semibold text-[#0a0a0a] transition-opacity duration-200 hover:opacity-90 sm:w-auto"
         >
           {t.hero.ctaSecondary}
         </a>
@@ -110,8 +110,10 @@ export function Hero() {
 
   useEffect(() => {
     if (waveState !== 'playing') return
-    const paint = sectionRef.current?.querySelector('.hero-sui__paint')
-    if (!(paint instanceof HTMLElement)) return
+    const waveTarget = safariWave
+      ? sectionRef.current?.querySelector('.hero-sui__paint-wrap')
+      : sectionRef.current?.querySelector('.hero-sui__paint')
+    if (!(waveTarget instanceof HTMLElement)) return
 
     const finishWave = () => {
       /* Laisse le navigateur peindre la dernière frame avant le swap de classes */
@@ -122,7 +124,10 @@ export function Hero() {
 
     const onWaveEnd = (event: AnimationEvent) => {
       const name = event.animationName
-      if (name === 'hero-sui-wave-in' || name === 'hero-sui-wave-transform') {
+      if (
+        name === 'hero-sui-wave-in' ||
+        name === 'hero-sui-wrap-reveal'
+      ) {
         finishWave()
       }
     }
@@ -130,12 +135,12 @@ export function Hero() {
     const fallbackMs = safariWave ? 1600 : 1500
     const fallback = window.setTimeout(finishWave, fallbackMs)
 
-    paint.addEventListener('animationend', onWaveEnd)
-    paint.addEventListener('webkitAnimationEnd', onWaveEnd as EventListener)
+    waveTarget.addEventListener('animationend', onWaveEnd)
+    waveTarget.addEventListener('webkitAnimationEnd', onWaveEnd as EventListener)
     return () => {
       window.clearTimeout(fallback)
-      paint.removeEventListener('animationend', onWaveEnd)
-      paint.removeEventListener('webkitAnimationEnd', onWaveEnd as EventListener)
+      waveTarget.removeEventListener('animationend', onWaveEnd)
+      waveTarget.removeEventListener('webkitAnimationEnd', onWaveEnd as EventListener)
     }
   }, [waveState, safariWave])
 
@@ -175,7 +180,7 @@ export function Hero() {
 
       <div className="hero-sui__gradient-zone hero-sui__foreground relative z-10 mx-auto max-w-[1200px] overflow-visible px-4 sm:px-6">
         <div className="relative z-10 flex min-h-[78svh] flex-col items-center justify-center overflow-visible text-center sm:min-h-[80svh]">
-          <div className={`hero-sui__copy-lift${wavePlaying ? ' hero-sui__copy-lift--intro' : ''}`}>
+          <div className="hero-sui__copy-lift">
             <HeroImpactCopy />
           </div>
         </div>
