@@ -13,16 +13,25 @@
   position: relative;
 }
 
+.hero-sui--intro-ready:not(.hero-sui--intro-done) {
+  /* Évite la ligne claire (surface) en haut pendant / à la fin de la vague */
+  background-color: #010102;
+}
+
 .hero-sui__bg {
   pointer-events: none;
   position: absolute;
-  top: 0;
+  top: -6px;
   left: 50%;
   z-index: 0;
   width: 100vw;
-  height: var(--hero-gradient-end);
+  height: calc(var(--hero-gradient-end) + 6px);
   transform: translateX(-50%);
   overflow: hidden;
+}
+
+.hero-sui--intro-ready:not(.hero-sui--intro-done) .hero-sui__bg {
+  background-color: #010102;
 }
 
 .hero-sui__bg::after {
@@ -74,6 +83,63 @@
   height: 100%;
   overflow: hidden;
   background-color: #010102;
+}
+
+.hero-sui__paint-wrap {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+}
+
+.hero-sui--intro:not(.hero-sui--intro-done) .hero-sui__paint-wrap {
+  background-color: #010102;
+}
+
+.hero-sui--intro-done .hero-sui__paint-wrap {
+  background-color: transparent;
+}
+
+.hero-sui__paint {
+  position: absolute;
+  top: -8px;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  height: calc(100% + 8px);
+  transform: translateZ(0);
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+}
+
+.hero-sui--wave-simple.hero-sui--intro .hero-sui__paint-wrap {
+  /* Le clip du wrap créait une ligne dure pendant le slide Safari */
+  overflow: visible;
+}
+
+.hero-sui--wave-simple.hero-sui--intro .hero-sui__paint::after {
+  content: '';
+  z-index: 12;
+  pointer-events: none;
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: min(36vh, 320px);
+  background: linear-gradient(
+    180deg,
+    #010102 0%,
+    rgba(1, 1, 2, 0.96) 12%,
+    rgba(1, 1, 2, 0.72) 28%,
+    rgba(1, 1, 2, 0.38) 48%,
+    rgba(1, 1, 2, 0.12) 68%,
+    transparent 100%
+  );
+  transform: translateZ(0);
+  animation: hero-sui-wave-feather-fade 1.45s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.hero-sui--wave-simple.hero-sui--intro-done .hero-sui__paint::after {
+  content: none;
 }
 
 .hero-sui__ball {
@@ -160,4 +226,232 @@
   font-size: clamp(2.75rem, 8vw, 8rem);
   font-family: var(--font-sans);
   color: #fff;
+}
+
+/* ── First-load : vague depuis le haut (dégradé inchangé) ── */
+
+.hero-sui__copy-lift {
+  transform: translate3d(0, -5vh, 0);
+}
+
+@media (min-width: 640px) {
+  .hero-sui__copy-lift {
+    transform: translate3d(0, -6vh, 0);
+  }
+}
+
+.hero-sui:not(.hero-sui--intro-ready) .hero-sui__bg,
+.hero-sui:not(.hero-sui--intro-ready) .hero-sui__foreground {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.hero-sui--intro-ready .hero-sui__bg {
+  opacity: 1;
+}
+
+.hero-sui--intro .hero-sui__foreground {
+  opacity: 0;
+  pointer-events: none;
+  animation: hero-sui-foreground-unlock 0.55s cubic-bezier(0.22, 1, 0.36, 1) 0.42s forwards;
+}
+
+@keyframes hero-sui-foreground-unlock {
+  to {
+    opacity: 1;
+    pointer-events: auto;
+  }
+}
+
+.hero-sui--intro-done .hero-sui__foreground {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.hero-sui__foreground {
+  position: relative;
+}
+
+.hero-sui--intro .hero-sui__dashboard {
+  opacity: 0;
+  pointer-events: none;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .hero-sui--intro .hero-sui__dashboard {
+    animation: hero-sui-dashboard-in 0.52s cubic-bezier(0.22, 1, 0.36, 1) 0.88s forwards;
+  }
+}
+
+.hero-sui--intro-done .hero-sui__dashboard {
+  opacity: 1;
+  pointer-events: auto;
+  transform: translate3d(0, 0, 0);
+}
+
+@keyframes hero-sui-dashboard-in {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 20px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+.hero-sui__copy-lift--intro {
+  opacity: 0;
+  transform: translate3d(0, calc(-5vh + 12px), 0);
+}
+
+@media (min-width: 640px) {
+  .hero-sui__copy-lift--intro {
+    transform: translate3d(0, calc(-6vh + 12px), 0);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  /* Safari : transform + masque statique (pas d'anim mask-position) */
+  .hero-sui--wave-simple.hero-sui--intro .hero-sui__paint {
+    transform: translate3d(0, -100%, 0);
+    -webkit-mask-image: linear-gradient(
+      180deg,
+      transparent 0%,
+      rgba(0, 0, 0, 0.08) 2%,
+      rgba(0, 0, 0, 0.38) 6%,
+      rgba(0, 0, 0, 0.72) 11%,
+      rgba(0, 0, 0, 0.92) 16%,
+      #000 22%,
+      #000 100%
+    );
+    mask-image: linear-gradient(
+      180deg,
+      transparent 0%,
+      rgba(0, 0, 0, 0.08) 2%,
+      rgba(0, 0, 0, 0.38) 6%,
+      rgba(0, 0, 0, 0.72) 11%,
+      rgba(0, 0, 0, 0.92) 16%,
+      #000 22%,
+      #000 100%
+    );
+    -webkit-mask-size: 100% 100%;
+    mask-size: 100% 100%;
+    animation: hero-sui-wave-transform 1.45s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  }
+
+  .hero-sui--wave-simple.hero-sui--intro-done .hero-sui__paint {
+    transform: translate3d(0, 0, 0);
+    -webkit-mask-image: linear-gradient(180deg, #000 0%, #000 100%);
+    mask-image: linear-gradient(180deg, #000 0%, #000 100%);
+    animation: none;
+  }
+
+  /* Chrome / Firefox : masque doux */
+  .hero-sui:not(.hero-sui--wave-simple).hero-sui--intro .hero-sui__paint {
+    -webkit-mask-image: linear-gradient(
+      to bottom,
+      #000 0%,
+      #000 58%,
+      rgba(0, 0, 0, 0.82) 72%,
+      rgba(0, 0, 0, 0.48) 84%,
+      rgba(0, 0, 0, 0.16) 94%,
+      transparent 100%
+    );
+    mask-image: linear-gradient(
+      to bottom,
+      #000 0%,
+      #000 58%,
+      rgba(0, 0, 0, 0.82) 72%,
+      rgba(0, 0, 0, 0.48) 84%,
+      rgba(0, 0, 0, 0.16) 94%,
+      transparent 100%
+    );
+    -webkit-mask-size: 100% 340%;
+    mask-size: 100% 340%;
+    -webkit-mask-repeat: no-repeat;
+    mask-repeat: no-repeat;
+    -webkit-mask-position: center 126%;
+    mask-position: center 126%;
+    transform: translate3d(0, -34%, 0);
+    animation: hero-sui-wave-in 1.45s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  }
+
+  .hero-sui:not(.hero-sui--wave-simple).hero-sui--intro-done .hero-sui__paint {
+    transform: translate3d(0, 0, 0);
+    -webkit-mask-image: linear-gradient(180deg, #000 0%, #000 100%);
+    mask-image: linear-gradient(180deg, #000 0%, #000 100%);
+    -webkit-mask-size: 100% 100%;
+    mask-size: 100% 100%;
+    -webkit-mask-position: center 0%;
+    mask-position: center 0%;
+    animation: none;
+  }
+
+  .hero-sui--intro .hero-sui__copy-lift--intro {
+    animation: hero-sui-copy-in 0.75s cubic-bezier(0.22, 1, 0.36, 1) 0.5s forwards;
+  }
+
+  .hero-sui--intro-done .hero-sui__copy-lift--intro,
+  .hero-sui--intro-done .hero-sui__copy-lift {
+    opacity: 1;
+    transform: translate3d(0, -5vh, 0);
+  }
+
+  @keyframes hero-sui-wave-feather-fade {
+    0%,
+    72% {
+      opacity: 1;
+    }
+    100% {
+      opacity: 0;
+    }
+  }
+
+  @keyframes hero-sui-wave-transform {
+    0% {
+      transform: translate3d(0, -100%, 0);
+    }
+    100% {
+      transform: translate3d(0, 0, 0);
+    }
+  }
+
+  @keyframes hero-sui-wave-in {
+    0% {
+      transform: translate3d(0, -34%, 0);
+      -webkit-mask-position: center 126%;
+      mask-position: center 126%;
+    }
+    100% {
+      transform: translate3d(0, 0, 0);
+      -webkit-mask-size: 100% 100%;
+      mask-size: 100% 100%;
+      -webkit-mask-image: linear-gradient(180deg, #000 0%, #000 100%);
+      mask-image: linear-gradient(180deg, #000 0%, #000 100%);
+      -webkit-mask-position: center 0%;
+      mask-position: center 0%;
+    }
+  }
+
+  @keyframes hero-sui-copy-in {
+    to {
+      opacity: 1;
+      transform: translate3d(0, -5vh, 0);
+    }
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) and (min-width: 640px) {
+  .hero-sui--intro-done .hero-sui__copy-lift--intro,
+  .hero-sui--intro-done .hero-sui__copy-lift {
+    transform: translate3d(0, -6vh, 0);
+  }
+
+  @keyframes hero-sui-copy-in {
+    to {
+      opacity: 1;
+      transform: translate3d(0, -6vh, 0);
+    }
+  }
 }

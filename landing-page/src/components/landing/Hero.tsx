@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useRef } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 
 import { APP_LOGIN_URL } from '@/lib/landing'
 
@@ -18,28 +18,42 @@ const HERO_HEADLINE = 'Scaling\u00A0e-commerce'
 function HeroBackground() {
   return (
     <div className="hero-sui__bg" aria-hidden>
-      <div className="hero-sui__color-overlay" />
-      <div className="hero-sui__stage">
-        <div className="hero-sui__ball hero-sui__ball--light" />
-        <div className="hero-sui__ball hero-sui__ball--brand" />
-        <div className="hero-sui__ball hero-sui__ball--dark" />
+      <div className="hero-sui__paint-wrap">
+        <div className="hero-sui__paint">
+          <div className="hero-sui__color-overlay" />
+          <div className="hero-sui__stage">
+            <div className="hero-sui__ball hero-sui__ball--light" />
+            <div className="hero-sui__ball hero-sui__ball--brand" />
+            <div className="hero-sui__ball hero-sui__ball--dark" />
+          </div>
+          <div
+            className="hero-sui__grain hero-sui__grain--fine"
+            style={{
+              backgroundImage: GRAIN_BG,
+              backgroundSize: '64px 64px',
+            }}
+          />
+          <div
+            className="hero-sui__grain hero-sui__grain--coarse"
+            style={{
+              backgroundImage: GRAIN_BG_COARSE,
+              backgroundSize: '112px 112px',
+            }}
+          />
+        </div>
       </div>
-      <div
-        className="hero-sui__grain hero-sui__grain--fine"
-        style={{
-          backgroundImage: GRAIN_BG,
-          backgroundSize: '64px 64px',
-        }}
-      />
-      <div
-        className="hero-sui__grain hero-sui__grain--coarse"
-        style={{
-          backgroundImage: GRAIN_BG_COARSE,
-          backgroundSize: '112px 112px',
-        }}
-      />
     </div>
   )
+}
+
+function prefersSimpleWave(): boolean {
+  if (typeof navigator === 'undefined') return false
+  const ua = navigator.userAgent
+  const isIOS =
+    /iPad|iPhone|iPod/i.test(ua) ||
+    (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)
+  const isSafari = /Safari/i.test(ua) && !/Chrome|CriOS|Chromium|Edg|OPR|FxiOS|Android/i.test(ua)
+  return isIOS || isSafari
 }
 
 function HeroImpactCopy() {
@@ -85,6 +99,45 @@ function HeroImpactCopy() {
 export function Hero() {
   const sectionRef = useRef<HTMLElement>(null)
   const demoRef = useRef<HTMLDivElement>(null)
+  const [waveState, setWaveState] = useState<'pending' | 'playing' | 'done'>('pending')
+  const [safariWave, setSafariWave] = useState(false)
+
+  useLayoutEffect(() => {
+    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    setSafariWave(prefersSimpleWave())
+    setWaveState(reducedMotion ? 'done' : 'playing')
+  }, [])
+
+  useEffect(() => {
+    if (waveState !== 'playing') return
+    const paint = sectionRef.current?.querySelector('.hero-sui__paint')
+    if (!(paint instanceof HTMLElement)) return
+
+    const finishWave = () => {
+      /* Laisse le navigateur peindre la dernière frame avant le swap de classes */
+      requestAnimationFrame(() => {
+        requestAnimationFrame(() => setWaveState('done'))
+      })
+    }
+
+    const onWaveEnd = (event: AnimationEvent) => {
+      const name = event.animationName
+      if (name === 'hero-sui-wave-in' || name === 'hero-sui-wave-transform') {
+        finishWave()
+      }
+    }
+
+    const fallbackMs = safariWave ? 1600 : 1500
+    const fallback = window.setTimeout(finishWave, fallbackMs)
+
+    paint.addEventListener('animationend', onWaveEnd)
+    paint.addEventListener('webkitAnimationEnd', onWaveEnd as EventListener)
+    return () => {
+      window.clearTimeout(fallback)
+      paint.removeEventListener('animationend', onWaveEnd)
+      paint.removeEventListener('webkitAnimationEnd', onWaveEnd as EventListener)
+    }
+  }, [waveState, safariWave])
 
   useEffect(() => {
     const section = sectionRef.current
@@ -110,16 +163,19 @@ export function Hero() {
     }
   }, [])
 
+  const wavePlaying = waveState === 'playing'
+  const waveReady = waveState !== 'pending'
+
   return (
     <section
       ref={sectionRef}
-      className="hero-sui relative -mt-[calc(3rem+0.75rem)] overflow-x-clip pt-[calc(3rem+0.75rem)] sm:-mt-[calc(3.5rem+1rem)] sm:pt-[calc(3.5rem+1rem)]"
+      className={`hero-sui relative -mt-[calc(3rem+0.75rem)] overflow-x-clip pt-[calc(3rem+0.75rem)] sm:-mt-[calc(3.5rem+1rem)] sm:pt-[calc(3.5rem+1rem)]${wavePlaying ? ' hero-sui--intro' : ''}${waveState === 'done' ? ' hero-sui--intro-done' : ''}${waveReady ? ' hero-sui--intro-ready' : ''}${safariWave ? ' hero-sui--wave-simple' : ''}`}
     >
       <HeroBackground />
 
-      <div className="hero-sui__gradient-zone relative z-10 mx-auto max-w-[1200px] overflow-visible px-4 sm:px-6">
+      <div className="hero-sui__gradient-zone hero-sui__foreground relative z-10 mx-auto max-w-[1200px] overflow-visible px-4 sm:px-6">
         <div className="relative z-10 flex min-h-[78svh] flex-col items-center justify-center overflow-visible text-center sm:min-h-[80svh]">
-          <div className="-translate-y-[5vh] sm:-translate-y-[6vh]">
+          <div className={`hero-sui__copy-lift${wavePlaying ? ' hero-sui__copy-lift--intro' : ''}`}>
             <HeroImpactCopy />
           </div>
         </div>

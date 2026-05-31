@@ -24,7 +24,6 @@ const AnalyticsMetaPanel = lazy(() => import('@/components/analytics/analytics-m
 import { useAuth } from '@/auth/auth-context'
 import { useFulfillmentNavigation } from '@/context/fulfillment-navigation-context'
 import { Button } from '@/components/ui/button'
-import { ErpPageLoadingCard } from '@/components/shared/after-lead-loading'
 import { StoreConnectionCallout } from '@/components/ui/store-connection-callout'
 import { ApiError, parseApiRetryAfter } from '@/lib/api'
 import { getAnalyticsSummary, getAnalyticsProducts, type AnalyticsAppliedFilters, type AnalyticsSummaryMetrics, FULFILLMENT_TYPE_FILTER_LABELS, type AnalyticsFulfillmentBreakdownRow } from '@/lib/analytics-api'
@@ -371,7 +370,7 @@ export function AnalyticsDashboard() {
     ],
   )
 
-  const debouncedFilters = useDebounce(analyticsFilters, 400)
+  const debouncedFilters = useDebounce(analyticsFilters, 250)
 
   const debouncedRange = useMemo(
     () => toIsoRange(debouncedFilters.periodFrom, debouncedFilters.periodTo),
@@ -409,8 +408,7 @@ export function AnalyticsDashboard() {
       }),
     enabled:
       queriesEnabled &&
-      Boolean(debouncedRange.fromIso && debouncedRange.toIso) &&
-      (!metaLiveConnected || !metaMetricsQ.isLoading),
+      Boolean(debouncedRange.fromIso && debouncedRange.toIso),
     staleTime: 2 * 60 * 1000,
     refetchOnWindowFocus: false,
   })
@@ -512,7 +510,11 @@ export function AnalyticsDashboard() {
   }, [summary?.activeFulfillmentTypes])
 
   if (!fulfillmentNavReady) {
-    return <ErpPageLoadingCard />
+    return (
+      <div className="mx-auto w-full min-w-0 space-y-4">
+        <AnalyticsDashboardBodySkeleton />
+      </div>
+    )
   }
 
   if (!hasConnectedStore) {
