@@ -11,7 +11,7 @@ import {
 import { AnalyticsDashboardToolbar, type PeriodPresetKey } from '@/components/analytics/analytics-dashboard-toolbar'
 import { formatDualMoneyLabel } from '@/components/analytics/dual-money'
 import { MetricsSpreadsheetGrid } from '@/components/analytics/metrics-spreadsheet-grid'
-import { StatusDonut } from '@/components/analytics/status-donut'
+import { StatusBreakdownCard } from '@/components/analytics/status-breakdown-card'
 import { AnalyticsSetupCards } from '@/components/analytics/analytics-setup-cards'
 
 const AnalyticsRevenueCascade = lazy(() => import('@/components/analytics/analytics-revenue-cascade'))
@@ -140,60 +140,6 @@ function AnalyticsCard({
       />
       <div className="px-5 py-5 sm:px-6 sm:py-6">{children}</div>
     </article>
-  )
-}
-
-function SectionTitle({ children }: { children: ReactNode }) {
-  return (
-    <h2 className="text-base font-semibold tracking-tight text-[#1F2937] dark:text-foreground">
-      {children}
-    </h2>
-  )
-}
-
-function SectionDesc({ children }: { children: ReactNode }) {
-  return <p className="mt-0.5 text-sm text-[#6B7280] dark:text-muted-foreground">{children}</p>
-}
-
-
-const DONUT_COLORS: Record<string, string> = {
-  CONFIRMED: '#C4B5FD',
-  SHIPPED: '#6EE7B7',
-  CANCELLED: '#FDA4AF',
-  RETURNED: '#FCD34D',
-  PENDING: '#93C5FD',
-  OPEN: '#A5B4FC',
-}
-
-const DONUT_DOT_CLASS: Record<string, string> = {
-  CONFIRMED: 'bg-[#C4B5FD]',
-  SHIPPED: 'bg-[#6EE7B7]',
-  CANCELLED: 'bg-[#FDA4AF]',
-  RETURNED: 'bg-[#FCD34D]',
-  PENDING: 'bg-[#93C5FD]',
-  OPEN: 'bg-[#A5B4FC]',
-}
-
-const STATUS_LABEL: Record<string, string> = {
-  PENDING: 'En attente',
-  OPEN: 'Ouverte',
-  CONFIRMED: 'Confirmée',
-  SHIPPED: 'Livrée',
-  CANCELLED: 'Annulée',
-  RETURNED: 'Retournée',
-}
-
-function buildDonutData(
-  statusBreakdown: AnalyticsSummaryMetrics['statusBreakdown'] | undefined,
-) {
-  return (
-    statusBreakdown
-      ?.filter((s) => s.count > 0)
-      .map((s) => ({
-        name: STATUS_LABEL[s.status] ?? s.status,
-        value: s.revenue ?? 0,
-        status: s.status,
-      })) ?? []
   )
 }
 
@@ -565,26 +511,6 @@ export function AnalyticsDashboard() {
     }))
   }, [summary?.activeFulfillmentTypes])
 
-  const donutData = useMemo(
-    () => buildDonutData(summary?.statusBreakdown),
-    [summary?.statusBreakdown],
-  )
-
-  const donutSlices = useMemo(
-    () =>
-      donutData.map((d) => ({
-        label: d.name,
-        value: d.value,
-        color: DONUT_COLORS[d.status] ?? '#94a3b8',
-      })),
-    [donutData],
-  )
-
-  const donutCenterValue = useMemo(() => {
-    const totalRevenue = donutData.reduce((s, d) => s + d.value, 0)
-    return formatDualMoneyLabel(totalRevenue, fxRate)
-  }, [donutData, fxRate])
-
   if (!fulfillmentNavReady) {
     return <ErpPageLoadingCard />
   }
@@ -839,27 +765,11 @@ export function AnalyticsDashboard() {
               <AnalyticsRevenueCascade summary={summary} fxRate={fxRate} />
             </Suspense>
 
-            <AnalyticsCard accent="violet">
-              <SectionTitle>Répartition par statut</SectionTitle>
-              <SectionDesc>Part du revenu par statut commande</SectionDesc>
-              <div className="mt-4 flex min-h-[200px] items-center justify-center">
-                <StatusDonut
-                  data={donutSlices}
-                  centerValue={donutCenterValue}
-                  centerSubLabel="revenu"
-                />
-              </div>
-              <ul className="mt-2 flex flex-wrap justify-center gap-3 text-xs text-[#6B7280]">
-                {donutData.map((d) => (
-                  <li key={d.status} className="flex items-center gap-1.5">
-                    <span
-                      className={cn('size-2 rounded-full', DONUT_DOT_CLASS[d.status] ?? 'bg-slate-400')}
-                    />
-                    {d.name}
-                  </li>
-                ))}
-              </ul>
-            </AnalyticsCard>
+            <StatusBreakdownCard
+              statusBreakdown={summary.statusBreakdown}
+              fxRate={fxRate}
+              animateReady={animateReady}
+            />
           </section>
 
 

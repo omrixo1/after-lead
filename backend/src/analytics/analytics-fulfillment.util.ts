@@ -12,9 +12,22 @@ export const FULFILLMENT_TYPES: FulfillmentType[] = [
   'FULFILLMENT_CENTER',
 ]
 
+export type FulfillmentPartnerSelection = {
+  type?: FulfillmentType
+  fulfillmentCenterConfirmationMode?: string | null
+  fulfillmentCenterPartner?: string | null
+  deliveryCompanyPartner?: string | null
+  fcName?: string | null
+  carrierName?: string | null
+}
+
+export type FulfillmentCostInput = FulfillmentCostConfig | FulfillmentPartnerSelection
+
 export type FulfillmentCostConfig = {
   type?: FulfillmentType
   fulfillmentCenterConfirmationMode?: string | null
+  fulfillmentCenterPartner?: string | null
+  deliveryCompanyPartner?: string | null
   fcName?: string | null
   carrierName?: string | null
   internalDeliveryCostTnd: unknown
@@ -30,9 +43,45 @@ export type FulfillmentCostConfig = {
   fcStorageFeeTnd: unknown
 }
 
+export type FulfillmentPartnerRateCardRow = {
+  partnerId: string
+  internalDeliveryCostTnd: unknown
+  internalReturnCostTnd: unknown
+  externalDeliveryCostTnd: unknown
+  externalReturnCostTnd: unknown
+  externalPackagingFeeTnd: unknown
+  fcHandlingFeeTnd: unknown
+  fcPackagingFeeTnd: unknown
+  fcConfirmationFeeTnd: unknown
+  fcDeliveryFeeTnd: unknown
+  fcReturnFeeTnd: unknown
+  fcStorageFeeTnd: unknown
+  deliveryPricingModel?: string | null
+  deliveryFeeChargedTnd?: unknown
+}
+
+export const FULFILLMENT_PARTNER_RATE_CARD_SELECT = {
+  partnerId: true,
+  internalDeliveryCostTnd: true,
+  internalReturnCostTnd: true,
+  externalDeliveryCostTnd: true,
+  externalReturnCostTnd: true,
+  externalPackagingFeeTnd: true,
+  fcHandlingFeeTnd: true,
+  fcPackagingFeeTnd: true,
+  fcConfirmationFeeTnd: true,
+  fcDeliveryFeeTnd: true,
+  fcReturnFeeTnd: true,
+  fcStorageFeeTnd: true,
+  deliveryPricingModel: true,
+  deliveryFeeChargedTnd: true,
+} as const
+
 export const FULFILLMENT_COST_CONFIG_SELECT = {
   type: true,
   fulfillmentCenterConfirmationMode: true,
+  fulfillmentCenterPartner: true,
+  deliveryCompanyPartner: true,
   fcName: true,
   carrierName: true,
   internalDeliveryCostTnd: true,
@@ -47,6 +96,10 @@ export const FULFILLMENT_COST_CONFIG_SELECT = {
   fcReturnFeeTnd: true,
   fcStorageFeeTnd: true,
 } as const
+
+const INTERNAL_FULFILLMENT_PARTNER_ID = 'livraison_interne'
+const DEFAULT_DELIVERY_COMPANY_PARTNER_ID = 'first_delivery'
+const DEFAULT_FULFILLMENT_CENTER_PARTNER_ID = 'fc_tunis'
 
 const REQUIRED_COST_FIELDS: Record<FulfillmentType, (keyof FulfillmentCostConfig)[]> = {
   LIVRAISON_INTERNE: ['internalDeliveryCostTnd', 'internalReturnCostTnd'],
@@ -82,6 +135,106 @@ function isCostConfigured(value: unknown): boolean {
   if (value == null) return false
   const n = Number(value)
   return Number.isFinite(n) && n > 0
+}
+
+export async function loadFulfillmentPartnerRateCardMap(
+  prisma: PrismaService,
+): Promise<Map<string, FulfillmentPartnerRateCardRow>> {
+  const rows = await prisma.fulfillmentPartnerRateCard.findMany({
+    select: FULFILLMENT_PARTNER_RATE_CARD_SELECT,
+  })
+  return new Map(rows.map((row) => [row.partnerId, row]))
+}
+
+function resolvePartnerIdForType(
+  type: FulfillmentType,
+  fc: FulfillmentCostInput | null | undefined,
+): string {
+  switch (type) {
+    case 'LIVRAISON_INTERNE':
+      return INTERNAL_FULFILLMENT_PARTNER_ID
+    case 'LIVRAISON_EXTERNE': {
+      const id = fc?.deliveryCompanyPartner?.trim() || fc?.carrierName?.trim()
+      if (id && id !== '_other') return id
+      return DEFAULT_DELIVERY_COMPANY_PARTNER_ID
+    }
+    case 'FULFILLMENT_CENTER': {
+      const id = fc?.fulfillmentCenterPartner?.trim() || fc?.fcName?.trim()
+      if (id && id !== '_other') return id
+      return DEFAULT_FULFILLMENT_CENTER_PARTNER_ID
+    }
+    default:
+      return INTERNAL_FULFILLMENT_PARTNER_ID
+  }
+}
+
+/** Grille plateforme + éventuels overrides tenant (ex. facturation livraison). */
+export function effectiveFulfillmentCostConfig(
+  type: FulfillmentType,
+  fc: FulfillmentCostInput | null | undefined,
+  rateCards: Map<string, FulfillmentPartnerRateCardRow>,
+): FulfillmentCostConfig | null {
+  const partnerId = resolvePartnerIdForType(type, fc)
+  const card = rateCards.get(partnerId)
+  if (!fc && !card) return null
+
+  const base: FulfillmentCostConfig = {
+    type,
+    fulfillmentCenterConfirmationMode: fc?.fulfillmentCenterConfirmationMode ?? null,
+    fulfillmentCenterPartner: fc?.fulfillmentCenterPartner ?? null,
+    deliveryCompanyPartner: fc?.deliveryCompanyPartner ?? null,
+    fcName: fc?.fcName ?? null,
+    carrierName: fc?.carrierName ?? null,
+    internalDeliveryCostTnd:
+      'internalDeliveryCostTnd' in (fc ?? {}) ? (fc as FulfillmentCostConfig).internalDeliveryCostTnd : null,
+    internalReturnCostTnd:
+      'internalReturnCostTnd' in (fc ?? {}) ? (fc as FulfillmentCostConfig).internalReturnCostTnd : null,
+    externalDeliveryCostTnd:
+      'externalDeliveryCostTnd' in (fc ?? {}) ? (fc as FulfillmentCostConfig).externalDeliveryCostTnd : null,
+    externalReturnCostTnd:
+      'externalReturnCostTnd' in (fc ?? {}) ? (fc as FulfillmentCostConfig).externalReturnCostTnd : null,
+    externalPackagingFeeTnd:
+      'externalPackagingFeeTnd' in (fc ?? {}) ? (fc as FulfillmentCostConfig).externalPackagingFeeTnd : null,
+    fcHandlingFeeTnd:
+      'fcHandlingFeeTnd' in (fc ?? {}) ? (fc as FulfillmentCostConfig).fcHandlingFeeTnd : null,
+    fcPackagingFeeTnd:
+      'fcPackagingFeeTnd' in (fc ?? {}) ? (fc as FulfillmentCostConfig).fcPackagingFeeTnd : null,
+    fcConfirmationFeeTnd:
+      'fcConfirmationFeeTnd' in (fc ?? {}) ? (fc as FulfillmentCostConfig).fcConfirmationFeeTnd : null,
+    fcDeliveryFeeTnd:
+      'fcDeliveryFeeTnd' in (fc ?? {}) ? (fc as FulfillmentCostConfig).fcDeliveryFeeTnd : null,
+    fcReturnFeeTnd: 'fcReturnFeeTnd' in (fc ?? {}) ? (fc as FulfillmentCostConfig).fcReturnFeeTnd : null,
+    fcStorageFeeTnd:
+      'fcStorageFeeTnd' in (fc ?? {}) ? (fc as FulfillmentCostConfig).fcStorageFeeTnd : null,
+  }
+
+  if (!card) return base
+
+  return {
+    ...base,
+    internalDeliveryCostTnd: card.internalDeliveryCostTnd ?? base.internalDeliveryCostTnd,
+    internalReturnCostTnd: card.internalReturnCostTnd ?? base.internalReturnCostTnd,
+    externalDeliveryCostTnd: card.externalDeliveryCostTnd ?? base.externalDeliveryCostTnd,
+    externalReturnCostTnd: card.externalReturnCostTnd ?? base.externalReturnCostTnd,
+    externalPackagingFeeTnd: card.externalPackagingFeeTnd ?? base.externalPackagingFeeTnd,
+    fcHandlingFeeTnd: card.fcHandlingFeeTnd ?? base.fcHandlingFeeTnd,
+    fcPackagingFeeTnd: card.fcPackagingFeeTnd ?? base.fcPackagingFeeTnd,
+    fcConfirmationFeeTnd: card.fcConfirmationFeeTnd ?? base.fcConfirmationFeeTnd,
+    fcDeliveryFeeTnd: card.fcDeliveryFeeTnd ?? base.fcDeliveryFeeTnd,
+    fcReturnFeeTnd: card.fcReturnFeeTnd ?? base.fcReturnFeeTnd,
+    fcStorageFeeTnd: card.fcStorageFeeTnd ?? base.fcStorageFeeTnd,
+  }
+}
+
+export function platformFulfillmentCostsAvailable(
+  mode: FulfillmentType,
+  fc: FulfillmentCostInput | null | undefined,
+  rateCards: Map<string, FulfillmentPartnerRateCardRow>,
+): boolean {
+  const effective = effectiveFulfillmentCostConfig(mode, fc, rateCards)
+  if (!effective) return false
+  const missing = missingCostFieldsForType(mode, effective)
+  return missing.length === 0
 }
 
 export function resolveOrderFulfillmentType(order: {
@@ -381,7 +534,7 @@ export async function aggregateFulfillmentAnalytics(
     ...(orderIds.length > 0 ? { id: { in: orderIds } } : {}),
   }
 
-  const [orders, productCogsByTypeTnd, revenueByType] = await Promise.all([
+  const [orders, productCogsByTypeTnd, revenueByType, rateCards] = await Promise.all([
     prisma.universalOrder.findMany({
       where: orderWhere,
       select: {
@@ -392,6 +545,7 @@ export async function aggregateFulfillmentAnalytics(
     }),
     productCogsByFulfillmentType(prisma, args),
     deliveredRevenueByFulfillmentType(prisma, args),
+    loadFulfillmentPartnerRateCardMap(prisma),
   ])
 
   const byType = new Map<FulfillmentType, TypeAccumulator>()
@@ -412,7 +566,7 @@ export async function aggregateFulfillmentAnalytics(
     }
 
     typesWithOrders.add(type)
-    const fc = order.fulfillmentConfig
+    const fc = effectiveFulfillmentCostConfig(type, order.fulfillmentConfig, rateCards)
     for (const field of missingCostFieldsForType(type, fc)) {
       if (!missingByType.has(type)) missingByType.set(type, new Set())
       missingByType.get(type)!.add(field)

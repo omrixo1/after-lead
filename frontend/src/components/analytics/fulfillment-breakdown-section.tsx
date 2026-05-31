@@ -219,8 +219,8 @@ export default function FulfillmentBreakdownSection({
             role="alert"
           >
             <p className="text-xs text-amber-900 dark:text-amber-200">
-              Les coûts fulfillment pour {FULFILLMENT_TYPE_LABEL[w.type]} ne sont pas configurés — COGS
-              et marge peuvent être sous-estimés. Configurez-les dans Paramètres &gt; Fulfillment.
+              Tarifs fulfillment indisponibles pour {FULFILLMENT_TYPE_LABEL[w.type]} — vérifiez le
+              partenaire sélectionné dans Paramètres &gt; Fulfillment.
             </p>
           </div>
         ))}

@@ -2,6 +2,10 @@ import type { FulfillmentType } from '@prisma/client'
 
 import type { PrismaService } from '../prisma/prisma.service'
 import type { FulfillmentConfigWarning } from './analytics-fulfillment.util'
+import {
+  loadFulfillmentPartnerRateCardMap,
+  platformFulfillmentCostsAvailable,
+} from './analytics-fulfillment.util'
 import { countCohortCurrencyNormalizationGaps } from '../currency/fx-order-backfill.util'
 
 export type AnalyticsReadiness = {
@@ -15,19 +19,27 @@ export type AnalyticsReadiness = {
   confirmationWorkflowActive: boolean
 }
 
-const DELIVERY_COST_FIELD: Record<FulfillmentType, keyof {
-  internalDeliveryCostTnd: unknown
-  externalDeliveryCostTnd: unknown
-  fcDeliveryFeeTnd: unknown
-}> = {
-  LIVRAISON_INTERNE: 'internalDeliveryCostTnd',
-  LIVRAISON_EXTERNE: 'externalDeliveryCostTnd',
-  FULFILLMENT_CENTER: 'fcDeliveryFeeTnd',
+type FulfillmentConfigReadinessRow = {
+  type: FulfillmentType
+  isDefault: boolean
+  fulfillmentActiveModes: string[]
+  fulfillmentCenterPartner: string | null
+  deliveryCompanyPartner: string | null
+  fcName: string | null
+  carrierName: string | null
+  fulfillmentCenterConfirmationMode: string | null
 }
 
-function costConfigured(value: unknown): boolean {
-  const n = Number(value)
-  return Number.isFinite(n) && n > 0
+function pickFulfillmentConfigForMode(
+  mode: FulfillmentType,
+  configs: FulfillmentConfigReadinessRow[],
+) {
+  return (
+    configs.find((c) => c.type === mode) ??
+    configs.find((c) => c.fulfillmentActiveModes?.includes(mode)) ??
+    configs.find((c) => c.isDefault) ??
+    configs[0]
+  )
 }
 
 export async function computeAnalyticsReadiness(
@@ -46,7 +58,7 @@ export async function computeAnalyticsReadiness(
 ): Promise<AnalyticsReadiness> {
   const cid = args.channelIntegrationId?.trim()
 
-  const [normalizationGaps, inventoryCostCount, fulfillmentConfigs, appSettings] =
+  const [normalizationGaps, inventoryCostCount, fulfillmentConfigs, appSettings, rateCards] =
     await Promise.all([
       args.ordersInPeriod > 0
         ? countCohortCurrencyNormalizationGaps(prisma, {
@@ -66,16 +78,20 @@ export async function computeAnalyticsReadiness(
         },
         select: {
           type: true,
+          isDefault: true,
           fulfillmentActiveModes: true,
-          internalDeliveryCostTnd: true,
-          externalDeliveryCostTnd: true,
-          fcDeliveryFeeTnd: true,
+          fulfillmentCenterPartner: true,
+          deliveryCompanyPartner: true,
+          fcName: true,
+          carrierName: true,
+          fulfillmentCenterConfirmationMode: true,
         },
       }),
       prisma.appSettings.findUnique({
         where: { tenantId: args.tenantId },
         select: { fulfillmentActiveModes: true },
       }),
+      loadFulfillmentPartnerRateCardMap(prisma),
     ])
 
   const activeModesRaw = appSettings?.fulfillmentActiveModes
@@ -92,11 +108,8 @@ export async function computeAnalyticsReadiness(
 
   const fulfillmentModesConfigured: FulfillmentType[] = []
   for (const mode of modesToCheck) {
-    const cfg =
-      fulfillmentConfigs.find((c) => c.type === mode) ??
-      fulfillmentConfigs.find((c) => c.fulfillmentActiveModes?.includes(mode))
-    const field = DELIVERY_COST_FIELD[mode]
-    if (cfg && costConfigured(cfg[field])) {
+    const cfg = pickFulfillmentConfigForMode(mode, fulfillmentConfigs)
+    if (platformFulfillmentCostsAvailable(mode, cfg ?? null, rateCards)) {
       fulfillmentModesConfigured.push(mode)
     }
   }
