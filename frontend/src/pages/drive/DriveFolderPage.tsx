@@ -3,7 +3,6 @@ import { ArrowLeft, Folder, MoreVertical } from 'lucide-react'
 import { useLocation, useNavigate, useParams } from 'react-router-dom'
 
 import { DriveDropZone, type DriveDropZoneHandle } from '@/components/drive/drive-drop-zone'
-import { DriveFileCardSkeleton } from '@/components/drive/drive-file-card'
 import { DriveFileSortableList } from '@/components/drive/drive-file-sortable-list'
 import { DriveFolderBreadcrumbs } from '@/components/drive/drive-folder-breadcrumbs'
 import { DriveFolderItem } from '@/components/drive/drive-folder-item'
@@ -248,33 +247,21 @@ export function DriveFolderPage() {
             )}
 
             <div className={cn(childFolders.length > 0 ? 'mt-4' : 'mt-6', 'space-y-6')}>
-              {pendingFolderUploads.length > 0 ? (
-                <div className="idea-dump-stagger-item" style={ideaDumpStaggerStyle(0)}>
-                  <h4 className="mb-3 text-xs font-semibold uppercase tracking-wide text-[#868C98] dark:text-muted-foreground">
-                    Import en cours
-                  </h4>
-                  <ul className={filesListClass}>
-                    {pendingFolderUploads.map((pending) => (
-                      <li key={pending.id}>
-                        <DriveFileCardSkeleton pending={pending} />
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              ) : null}
-              {folderFiles.length > 0 ? (
+              {(folderFiles.length > 0 || pendingFolderUploads.length > 0) ? (
                 <div>
-                  <p className="mb-3 text-xs text-[#868C98] dark:text-muted-foreground">
-                    Glissez un fichier sur un sous-dossier pour le déplacer, ou ⋮⋮ pour réorganiser.
-                  </p>
+                  {folderFiles.length > 0 ? (
+                    <p className="mb-3 text-xs text-[#868C98] dark:text-muted-foreground">
+                      Glissez un fichier sur un sous-dossier pour le déplacer, ou ⋮⋮ pour réorganiser.
+                    </p>
+                  ) : null}
                   <DriveFileSortableList
                     folderId={folder.id}
                     files={folderFiles}
+                    pendingUploads={pendingFolderUploads}
                     listClassName={filesListClass}
                     view={view}
                     previewScope={playerScope}
                     onDelete={openDeleteFileConfirm}
-                    staggerOffset={pendingFolderUploads.length > 0 ? 1 : 0}
                   />
                 </div>
               ) : null}

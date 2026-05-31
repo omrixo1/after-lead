@@ -26,41 +26,48 @@ export const CALENDAR_COLOR_OPTIONS: { id: EventColor; label: string }[] = [
 
 export const EVENT_COLOR_CLASS: Record<
   EventColor,
-  { card: string; title: string; dot: string }
+  { card: string; title: string; dot: string; stripe: string }
 > = {
   blue: {
-    card: 'bg-[#EFF6FF] border-[#BFDBFE]/90 hover:border-[#93C5FD]',
-    title: 'text-[#1D4ED8]',
-    dot: 'bg-[#3B82F6]',
+    card: 'bg-[#E8F0FE] border-[#D2E3FC] hover:bg-[#D2E3FC]/80',
+    title: 'text-[#1A73E8]',
+    dot: 'bg-[#1A73E8]',
+    stripe: 'border-l-[#1A73E8]',
   },
   pink: {
-    card: 'bg-[#FDF2F8] border-[#FBCFE8]/90 hover:border-[#F9A8D4]',
-    title: 'text-[#BE185D]',
-    dot: 'bg-[#EC4899]',
+    card: 'bg-[#FCE8F3] border-[#FAD2E8] hover:bg-[#FAD2E8]/80',
+    title: 'text-[#D01884]',
+    dot: 'bg-[#D01884]',
+    stripe: 'border-l-[#D01884]',
   },
   purple: {
-    card: 'bg-[#F5F3FF] border-[#DDD6FE]/90 hover:border-[#C4B5FD]',
-    title: 'text-[#6D28D9]',
-    dot: 'bg-[#8B5CF6]',
+    card: 'bg-[#F3E8FD] border-[#E9D2FD] hover:bg-[#E9D2FD]/80',
+    title: 'text-[#9334E6]',
+    dot: 'bg-[#9334E6]',
+    stripe: 'border-l-[#9334E6]',
   },
   green: {
-    card: 'bg-[#ECFDF5] border-[#A7F3D0]/90 hover:border-[#6EE7B7]',
-    title: 'text-[#047857]',
-    dot: 'bg-[#10B981]',
+    card: 'bg-[#E6F4EA] border-[#CEEAD6] hover:bg-[#CEEAD6]/80',
+    title: 'text-[#137333]',
+    dot: 'bg-[#137333]',
+    stripe: 'border-l-[#137333]',
   },
   orange: {
-    card: 'bg-[#FFF7ED] border-[#FED7AA]/90 hover:border-[#FDBA74]',
-    title: 'text-[#C2410C]',
-    dot: 'bg-[#F97316]',
+    card: 'bg-[#FEEFC3] border-[#FEEFC3] hover:bg-[#FEEFC3]/90',
+    title: 'text-[#E37400]',
+    dot: 'bg-[#E37400]',
+    stripe: 'border-l-[#E37400]',
   },
   yellow: {
-    card: 'bg-[#FEFCE8] border-[#FEF08A]/90 hover:border-[#FDE047]',
-    title: 'text-[#A16207]',
-    dot: 'bg-[#EAB308]',
+    card: 'bg-[#FEF7E0] border-[#FEEFC3] hover:bg-[#FEEFC3]/80',
+    title: 'text-[#B06000]',
+    dot: 'bg-[#B06000]',
+    stripe: 'border-l-[#B06000]',
   },
   gray: {
-    card: 'bg-[#F9FAFB] border-[#E5E7EB] hover:border-[#D1D5DB]',
-    title: 'text-[#374151]',
-    dot: 'bg-[#9CA3AF]',
+    card: 'bg-[#F1F3F4] border-[#E8EAED] hover:bg-[#E8EAED]/80',
+    title: 'text-[#3C4043]',
+    dot: 'bg-[#5F6368]',
+    stripe: 'border-l-[#5F6368]',
   },
 }

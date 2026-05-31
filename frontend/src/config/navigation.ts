@@ -1,9 +1,7 @@
 import {
   Briefcase,
-  CalendarDays,
   CircleHelp,
   LayoutDashboard,
-  HardDrive,
   Landmark,
   Package,
   PackageCheck,
@@ -21,6 +19,7 @@ import type { LucideIcon } from 'lucide-react'
 
 import {
   hasWorkspaceHubModuleAccess,
+  WORKSPACE_HUB_ICON,
   WORKSPACE_HUB_LEGACY_PATH_PREFIX,
   WORKSPACE_HUB_NAV_HREF,
   WORKSPACE_HUB_PATH_PREFIX,
@@ -45,8 +44,7 @@ export const navSections: NavSection[] = [
     label: 'Overview',
     items: [
       { title: 'Dashboard', href: '/dashboard', icon: LayoutDashboard },
-      { title: 'Calendrier', href: '/calendar', icon: CalendarDays },
-      { title: WORKSPACE_HUB_TITLE, href: WORKSPACE_HUB_NAV_HREF, icon: HardDrive },
+      { title: WORKSPACE_HUB_TITLE, href: WORKSPACE_HUB_NAV_HREF, icon: WORKSPACE_HUB_ICON },
     ],
   },
   {
@@ -179,6 +177,9 @@ export function canAccessHref(href: string, moduleAccess: string[] | undefined, 
   const access = moduleAccess ?? []
   if (href === '/dashboard') {
     return access.includes('/dashboard') || access.some((h) => REPORTS_HREFS.has(h))
+  }
+  if (href === '/calendar' || href.startsWith('/calendar/')) {
+    return hasWorkspaceHubModuleAccess(access) || access.includes('/calendar')
   }
   if (
     href === WORKSPACE_HUB_PATH_PREFIX ||

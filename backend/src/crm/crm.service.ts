@@ -38,6 +38,15 @@ export type CrmCustomerStats = {
   active: number
   blacklisted: number
   risky: number
+  totalReturns: number
+  totalCancellations: number
+  clientsWithReturns: number
+  activeLast30Days: number
+  newThisMonth: number
+  totalLinkedOrders: number
+  totalRevenueTnd: number
+  avgOrdersPerClient: number
+  clientReturnRatePct: number
 }
 
 @Injectable()
@@ -284,6 +293,11 @@ export class CrmService {
   }
 
   async getCustomerStats(tenantId: string): Promise<CrmCustomerStats> {
+    const now = new Date()
+    const thirtyDaysAgo = new Date(now)
+    thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30)
+    const monthStart = new Date(now.getFullYear(), now.getMonth(), 1)
+
     const riskyWhere: Prisma.CrmCustomerWhereInput = {
       tenantId,
       OR: [
@@ -292,13 +306,60 @@ export class CrmService {
         { cancelCount: { gte: 3 } },
       ],
     }
-    const [total, active, blacklisted, risky] = await Promise.all([
+
+    const [
+      total,
+      active,
+      blacklisted,
+      risky,
+      returnCancelAgg,
+      clientsWithReturns,
+      activeLast30Days,
+      newThisMonth,
+      orderAgg,
+    ] = await Promise.all([
       this.prisma.crmCustomer.count({ where: { tenantId } }),
       this.prisma.crmCustomer.count({ where: { tenantId, status: 'ACTIVE' } }),
       this.prisma.crmCustomer.count({ where: { tenantId, status: 'BLACKLISTED' } }),
       this.prisma.crmCustomer.count({ where: riskyWhere }),
+      this.prisma.crmCustomer.aggregate({
+        where: { tenantId },
+        _sum: { returnCount: true, cancelCount: true },
+      }),
+      this.prisma.crmCustomer.count({ where: { tenantId, returnCount: { gt: 0 } } }),
+      this.prisma.crmCustomer.count({
+        where: { tenantId, lastOrderAt: { gte: thirtyDaysAgo } },
+      }),
+      this.prisma.crmCustomer.count({
+        where: { tenantId, firstOrderAt: { gte: monthStart } },
+      }),
+      this.prisma.universalOrder.aggregate({
+        where: { tenantId, customerPhone: { not: null } },
+        _count: { _all: true },
+        _sum: { totalPrice: true },
+      }),
     ])
-    return { total, active, blacklisted, risky }
+
+    const totalLinkedOrders = orderAgg._count._all ?? 0
+    const totalRevenueTnd = Number(orderAgg._sum.totalPrice ?? 0)
+    const totalReturns = returnCancelAgg._sum.returnCount ?? 0
+    const totalCancellations = returnCancelAgg._sum.cancelCount ?? 0
+
+    return {
+      total,
+      active,
+      blacklisted,
+      risky,
+      totalReturns,
+      totalCancellations,
+      clientsWithReturns,
+      activeLast30Days,
+      newThisMonth,
+      totalLinkedOrders,
+      totalRevenueTnd,
+      avgOrdersPerClient: total > 0 ? totalLinkedOrders / total : 0,
+      clientReturnRatePct: total > 0 ? (clientsWithReturns / total) * 100 : 0,
+    }
   }
 
   private decodeListCursor(raw: string | undefined): { updatedAt: Date; id: string } | null {

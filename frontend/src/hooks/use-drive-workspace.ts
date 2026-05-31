@@ -27,6 +27,11 @@ import {
   scheduleCachedDriveWorkspace,
 } from '@/lib/drive-workspace-cache'
 import {
+  flushCachedWorkspaceHubTrash,
+  loadCachedDriveTrash,
+  scheduleCachedDriveTrash,
+} from '@/lib/workspace-hub-trash-cache'
+import {
   createDrivePendingUpload,
   type DrivePendingUpload,
 } from '@/lib/drive-pending-upload'
@@ -53,6 +58,11 @@ const EMPTY_TRASH: DriveTrash = { retentionDays: 15, folders: [], files: [] }
 
 export type DriveTrashStatus = 'idle' | 'loading' | 'ready' | 'error'
 
+function readInitialTrash(tenantId: string | undefined, userId: string) {
+  if (!userId) return null
+  return loadCachedDriveTrash(tenantId, userId)
+}
+
 function readInitialWorkspace(tenantId: string | undefined, userId: string) {
   if (!userId) return EMPTY_WORKSPACE
   return readDriveCacheSnapshot(tenantId, userId) ?? EMPTY_WORKSPACE
@@ -70,8 +80,13 @@ export function useDriveWorkspace() {
   const [loadError, setLoadError] = useState<string | null>(null)
   const [usingLocalFallback, setUsingLocalFallback] = useState(false)
   const [pendingUploads, setPendingUploads] = useState<DrivePendingUpload[]>([])
-  const [trash, setTrash] = useState<DriveTrash>(EMPTY_TRASH)
-  const [trashStatus, setTrashStatus] = useState<DriveTrashStatus>('idle')
+  const [trash, setTrash] = useState<DriveTrash>(() => readInitialTrash(tenantId, userId) ?? EMPTY_TRASH)
+  const [trashStatus, setTrashStatus] = useState<DriveTrashStatus>(() =>
+    readInitialTrash(tenantId, userId) ? 'ready' : 'idle',
+  )
+  const [hasTrashCache, setHasTrashCache] = useState(
+    () => readInitialTrash(tenantId, userId) !== null,
+  )
   const [trashError, setTrashError] = useState<string | null>(null)
   const [trashBusyId, setTrashBusyId] = useState<string | null>(null)
   const [notesStorageBytes, setNotesStorageBytes] = useState(0)
@@ -94,12 +109,23 @@ export function useDriveWorkspace() {
     [tenantId, userId],
   )
 
+  const applyTrash = useCallback(
+    (next: DriveTrash, options?: { persistCache?: boolean }) => {
+      setTrash(next)
+      if (options?.persistCache !== false && userId) {
+        scheduleCachedDriveTrash(tenantId, userId, next)
+      }
+    },
+    [tenantId, userId],
+  )
+
   const refreshTrash = useCallback(async (options?: { silent?: boolean }) => {
     if (!token) {
       trashRequestIdRef.current += 1
-      setTrash(EMPTY_TRASH)
+      applyTrash(EMPTY_TRASH, { persistCache: false })
       setTrashStatus('ready')
       setTrashError(null)
+      setHasTrashCache(false)
       return
     }
 
@@ -112,28 +138,33 @@ export function useDriveWorkspace() {
     try {
       const next = await fetchDriveTrash(token)
       if (requestId !== trashRequestIdRef.current) return
-      setTrash(next)
+      applyTrash(next)
       setTrashStatus('ready')
       setTrashError(null)
+      setHasTrashCache(true)
     } catch {
       if (requestId !== trashRequestIdRef.current) return
       if (options?.silent) return
       setTrashError('Impossible de charger la corbeille. Vérifiez votre connexion.')
       setTrashStatus('error')
     }
-  }, [token])
+  }, [token, applyTrash])
 
   useEffect(() => {
     trashRequestIdRef.current += 1
     if (!token) {
-      setTrash(EMPTY_TRASH)
+      applyTrash(EMPTY_TRASH, { persistCache: false })
       setTrashStatus('ready')
       setTrashError(null)
+      setHasTrashCache(false)
       return
     }
-    setTrashStatus('idle')
+    const cached = readInitialTrash(tenantId, userId)
+    applyTrash(cached ?? EMPTY_TRASH, { persistCache: false })
+    setTrashStatus(cached ? 'ready' : 'idle')
     setTrashError(null)
-  }, [token])
+    setHasTrashCache(cached !== null)
+  }, [token, tenantId, userId, applyTrash])
 
   useEffect(() => {
     if (!userId) {
@@ -202,7 +233,10 @@ export function useDriveWorkspace() {
     }
   }, [token])
 
-  useEffect(() => () => flushCachedDriveWorkspace(), [])
+  useEffect(() => () => {
+    flushCachedDriveWorkspace()
+    flushCachedWorkspaceHubTrash()
+  }, [])
 
   const folderFileCounts = useMemo(() => {
     const counts = new Map<string, number>()
@@ -480,11 +514,11 @@ export function useDriveWorkspace() {
       setTrashBusyId(id)
       try {
         await purgeDriveFolder(token, id)
-        setTrash((prev) => ({
-          ...prev,
-          folders: prev.folders.filter((f) => f.id !== id),
-          files: prev.files.filter((f) => f.folderId !== id),
-        }))
+        applyTrash({
+          ...trashRef.current,
+          folders: trashRef.current.folders.filter((f) => f.id !== id),
+          files: trashRef.current.files.filter((f) => f.folderId !== id),
+        })
         return true
       } catch {
         return false
@@ -492,7 +526,7 @@ export function useDriveWorkspace() {
         setTrashBusyId(null)
       }
     },
-    [token],
+    [token, applyTrash],
   )
 
   const handlePurgeFile = useCallback(
@@ -501,10 +535,10 @@ export function useDriveWorkspace() {
       setTrashBusyId(id)
       try {
         await purgeDriveFile(token, id)
-        setTrash((prev) => ({
-          ...prev,
-          files: prev.files.filter((f) => f.id !== id),
-        }))
+        applyTrash({
+          ...trashRef.current,
+          files: trashRef.current.files.filter((f) => f.id !== id),
+        })
         return true
       } catch {
         return false
@@ -512,7 +546,7 @@ export function useDriveWorkspace() {
         setTrashBusyId(null)
       }
     },
-    [token],
+    [token, applyTrash],
   )
 
   const hasCache = hasDriveWorkspaceContent(workspace)
@@ -537,6 +571,7 @@ export function useDriveWorkspace() {
     trashStatus,
     trashError,
     trashBusyId,
+    hasTrashCache,
     syncing,
     hasCache,
     loadError,

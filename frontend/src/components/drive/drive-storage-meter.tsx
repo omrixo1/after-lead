@@ -3,6 +3,7 @@ import {
   formatDriveStorageSummary,
   type DriveStorageUsage,
 } from '@/lib/drive-storage-quota'
+import { WORKSPACE_HUB_TITLE } from '@/lib/workspace-hub-tabs'
 import { cn } from '@/lib/utils'
 
 type DriveStorageMeterProps = {
@@ -50,7 +51,7 @@ export function DriveStorageMeter({
               ? `${summary} (Drive + Notes) — espace bientôt saturé`
               : `${summary} (Drive + Notes)`
         }
-        aria-label={`${summary} — Drive et Notes`}
+        aria-label={`${summary} — ${WORKSPACE_HUB_TITLE}`}
       >
         <div className="min-w-0 flex-1">
           <div

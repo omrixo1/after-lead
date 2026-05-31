@@ -5,7 +5,6 @@ import {
   type DriveDropZoneHandle,
 } from '@/components/drive/drive-drop-zone'
 import { DriveAddMenuButton } from '@/components/drive/drive-add-menu-button'
-import { DriveFileCardSkeleton } from '@/components/drive/drive-file-card'
 import { DriveFileSortableList } from '@/components/drive/drive-file-sortable-list'
 import { DriveFolderItem } from '@/components/drive/drive-folder-item'
 import { drivePendingUploadsForFolder } from '@/lib/drive-pending-upload'
@@ -174,33 +173,21 @@ export function DriveHomePage() {
             </ul>
           ) : (
             <>
-              {pendingRootUploads.length > 0 ? (
-                <div className="idea-dump-stagger-item" style={ideaDumpStaggerStyle(0)}>
-                  <h3 className="mb-3 text-xs font-semibold uppercase tracking-wide text-[#868C98] dark:text-muted-foreground">
-                    Import en cours
-                  </h3>
-                  <ul className={filesListClass}>
-                    {pendingRootUploads.map((pending) => (
-                      <li key={pending.id}>
-                        <DriveFileCardSkeleton pending={pending} />
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              ) : null}
-              {orphanFiles.length > 0 ? (
+              {(orphanFiles.length > 0 || pendingRootUploads.length > 0) ? (
                 <div>
-                  <p className="mb-3 text-xs text-[#868C98] dark:text-muted-foreground">
-                    Glissez un fichier sur un dossier pour le ranger, ou ⋮⋮ pour réorganiser.
-                  </p>
+                  {orphanFiles.length > 0 ? (
+                    <p className="mb-3 text-xs text-[#868C98] dark:text-muted-foreground">
+                      Glissez un fichier sur un dossier pour le ranger, ou ⋮⋮ pour réorganiser.
+                    </p>
+                  ) : null}
                   <DriveFileSortableList
                     folderId={null}
                     files={orphanFiles}
+                    pendingUploads={pendingRootUploads}
                     listClassName={filesListClass}
                     view={view}
                     previewScope={playerScope}
                     onDelete={openDeleteFileConfirm}
-                    staggerOffset={pendingRootUploads.length > 0 ? 1 : 0}
                   />
                 </div>
               ) : null}

@@ -11,6 +11,7 @@ import {
 
 import {
   mapLegacyWorkspaceHubPath,
+  WORKSPACE_HUB_CALENDAR_HREF,
   WORKSPACE_HUB_NAV_HREF,
   WORKSPACE_HUB_PATH_PREFIX,
   WORKSPACE_HUB_SLUG,
@@ -226,8 +227,7 @@ const router = createBrowserRouter([
                   },
                   {
                     path: 'calendar',
-                    element: <CalendarPage />,
-                    handle: h('Calendrier'),
+                    element: <Navigate to={WORKSPACE_HUB_CALENDAR_HREF} replace />,
                   },
                   {
                     path: 'drive',
@@ -312,6 +312,14 @@ const router = createBrowserRouter([
                             ),
                           },
                         ],
+                      },
+                      {
+                        path: 'calendar',
+                        element: (
+                          <Suspense fallback={<WorkspaceHubRouteFallback />}>
+                            <CalendarPage />
+                          </Suspense>
+                        ),
                       },
                     ],
                   },

@@ -1,4 +1,4 @@
-import { resolveDriveFileUrl } from '@/lib/drive-api'
+import { resolveDriveFileContentUrl } from '@/lib/drive-api'
 import { resolveDriveBlobMime } from '@/lib/drive-mime'
 import type { DriveFile } from '@/lib/drive-storage'
 
@@ -27,10 +27,10 @@ function driveAuthHeaders(token: string): Headers {
 }
 
 export async function fetchAuthenticatedDriveFileBuffer(
-  file: Pick<DriveFile, 'url'>,
+  file: Pick<DriveFile, 'id'>,
   token: string,
 ): Promise<ArrayBuffer> {
-  const url = resolveDriveFileUrl(file.url)
+  const url = resolveDriveFileContentUrl(file.id)
   const res = await fetch(url, { headers: driveAuthHeaders(token) })
   if (!res.ok) {
     throw new Error(`Fichier inaccessible (${res.status})`)
@@ -51,7 +51,7 @@ export async function getAuthenticatedDriveFileBlobUrl(
   if (pending) return pending
 
   const load = (async () => {
-    const url = resolveDriveFileUrl(file.url)
+    const url = resolveDriveFileContentUrl(file.id)
     const res = await fetch(url, { headers: driveAuthHeaders(token) })
     if (!res.ok) {
       throw new Error(`Fichier inaccessible (${res.status})`)

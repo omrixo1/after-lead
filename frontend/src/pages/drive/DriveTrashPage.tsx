@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { AlertCircle, Info, RefreshCw, Trash2 } from 'lucide-react'
+import { useNavigate } from 'react-router-dom'
+import { AlertCircle, ArrowLeft, Info, RefreshCw, Trash2 } from 'lucide-react'
 
 import { DriveTrashPageSkeleton } from '@/components/drive/drive-trash-skeleton'
 import { DriveTrashSection } from '@/components/drive/drive-trash-section'
@@ -16,6 +17,12 @@ import {
 } from '@/lib/idea-dump-api'
 import type { IdeaDumpTrash } from '@/lib/idea-dump-storage'
 import { countWorkspaceHubTrashItems } from '@/lib/workspace-hub-trash-count'
+import {
+  hasWorkspaceHubTrashCache,
+  loadCachedIdeaDumpTrash,
+  scheduleCachedIdeaDumpTrash,
+} from '@/lib/workspace-hub-trash-cache'
+import { WORKSPACE_HUB_NAV_HREF } from '@/lib/workspace-hub-tabs'
 import { useReportWorkspaceHubTrashCount } from '@/pages/workspace/workspace-hub-drive-header-bridge'
 import { useWorkspaceHubView } from '@/pages/workspace/workspace-hub-view-context'
 import { cn } from '@/lib/utils'
@@ -30,7 +37,10 @@ const EMPTY_IDEA_TRASH: IdeaDumpTrash = {
 }
 
 export function DriveTrashPage() {
-  const { token } = useAuth()
+  const navigate = useNavigate()
+  const { token, user } = useAuth()
+  const userId = user?.id ?? ''
+  const tenantId = user?.tenantId
   const { view: driveView } = useWorkspaceHubView('drive')
   const { view: notesView } = useWorkspaceHubView('notes')
   const {
@@ -38,6 +48,7 @@ export function DriveTrashPage() {
     trashStatus: driveTrashStatus,
     trashError: driveTrashError,
     trashBusyId: driveBusyId,
+    hasTrashCache: hasDriveTrashCache,
     refreshTrash: refreshDriveTrash,
     handleRestoreFolder,
     handleRestoreFile,
@@ -45,39 +56,79 @@ export function DriveTrashPage() {
     handlePurgeFile,
   } = useDriveContext()
 
-  const [ideaTrash, setIdeaTrash] = useState<IdeaDumpTrash>(EMPTY_IDEA_TRASH)
+  const initialIdeaTrashCache = useMemo(
+    () => (userId ? loadCachedIdeaDumpTrash(tenantId, userId) : null),
+    [tenantId, userId],
+  )
+
+  const [ideaTrash, setIdeaTrash] = useState<IdeaDumpTrash>(
+    () => initialIdeaTrashCache ?? EMPTY_IDEA_TRASH,
+  )
   const [ideaTrashStatus, setIdeaTrashStatus] = useState<'idle' | 'loading' | 'ready' | 'error'>(
-    'idle',
+    () => (initialIdeaTrashCache ? 'ready' : 'idle'),
   )
   const [ideaTrashError, setIdeaTrashError] = useState<string | null>(null)
   const [ideaBusyId, setIdeaBusyId] = useState<string | null>(null)
   const [refreshing, setRefreshing] = useState(false)
 
-  const refreshIdeaTrash = useCallback(async () => {
+  const hasHubTrashCache = useMemo(
+    () =>
+      hasDriveTrashCache ||
+      (userId ? hasWorkspaceHubTrashCache(tenantId, userId) : false),
+    [hasDriveTrashCache, tenantId, userId],
+  )
+
+  const applyIdeaTrash = useCallback(
+    (next: IdeaDumpTrash, options?: { persistCache?: boolean }) => {
+      setIdeaTrash(next)
+      if (options?.persistCache !== false && userId) {
+        scheduleCachedIdeaDumpTrash(tenantId, userId, next)
+      }
+    },
+    [tenantId, userId],
+  )
+
+  const refreshIdeaTrash = useCallback(async (options?: { silent?: boolean }) => {
     if (!token) {
-      setIdeaTrash(EMPTY_IDEA_TRASH)
+      applyIdeaTrash(EMPTY_IDEA_TRASH, { persistCache: false })
       setIdeaTrashStatus('ready')
       return
     }
-    setIdeaTrashStatus((s) => (s === 'idle' ? 'loading' : s))
-    setIdeaTrashError(null)
+    if (!options?.silent) {
+      setIdeaTrashStatus('loading')
+      setIdeaTrashError(null)
+    }
     try {
       const data = await fetchIdeaDumpTrash(token)
-      setIdeaTrash(data)
+      applyIdeaTrash(data)
       setIdeaTrashStatus('ready')
+      setIdeaTrashError(null)
     } catch {
+      if (options?.silent) return
       setIdeaTrashError('Impossible de charger les notes supprimées.')
       setIdeaTrashStatus('error')
     }
-  }, [token])
+  }, [token, applyIdeaTrash])
 
-  const refreshAll = useCallback(async () => {
-    await Promise.all([refreshDriveTrash(), refreshIdeaTrash()])
-  }, [refreshDriveTrash, refreshIdeaTrash])
+  const refreshAll = useCallback(
+    async (options?: { silent?: boolean }) => {
+      await Promise.all([refreshDriveTrash(options), refreshIdeaTrash(options)])
+    },
+    [refreshDriveTrash, refreshIdeaTrash],
+  )
 
   useEffect(() => {
-    void refreshAll()
-  }, [refreshAll])
+    const cached = userId ? loadCachedIdeaDumpTrash(tenantId, userId) : null
+    applyIdeaTrash(cached ?? EMPTY_IDEA_TRASH, { persistCache: false })
+    setIdeaTrashStatus(cached ? 'ready' : 'idle')
+    setIdeaTrashError(null)
+  }, [token, tenantId, userId, applyIdeaTrash])
+
+  useEffect(() => {
+    if (!token) return
+    const silent = hasWorkspaceHubTrashCache(tenantId, userId)
+    void refreshAll({ silent })
+  }, [token, tenantId, userId, refreshAll])
 
   const driveLoading = driveTrashStatus === 'idle' || driveTrashStatus === 'loading'
   const ideaLoading = ideaTrashStatus === 'idle' || ideaTrashStatus === 'loading'
@@ -116,7 +167,7 @@ export function DriveTrashPage() {
     setIdeaBusyId(id)
     try {
       await action()
-      await refreshIdeaTrash()
+      await refreshIdeaTrash({ silent: true })
     } finally {
       setIdeaBusyId(null)
     }
@@ -125,7 +176,7 @@ export function DriveTrashPage() {
   async function handleRefreshClick() {
     setRefreshing(true)
     try {
-      await refreshAll()
+      await refreshAll({ silent: false })
     } finally {
       setRefreshing(false)
     }
@@ -136,12 +187,35 @@ export function DriveTrashPage() {
     (driveTrashStatus === 'error' && ideaReady) || (ideaTrashStatus === 'error' && driveReady)
 
   return (
-    <section aria-labelledby="drive-trash-page-heading" className="idea-dump-section-enter min-w-0">
-      <h1 id="drive-trash-page-heading" className="sr-only">
-        Corbeille
-      </h1>
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="min-w-0 text-sm text-[#868C98] dark:text-muted-foreground">{subtitle}</p>
+    <section
+      aria-labelledby="drive-trash-page-heading"
+      className={cn(
+        'idea-dump-section-enter min-w-0 transition-opacity duration-200',
+        hasHubTrashCache && (isLoading || refreshing) && 'opacity-[0.98]',
+      )}
+    >
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <div className="flex min-w-0 flex-1 items-start gap-3">
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-sm"
+            className="mt-0.5 shrink-0"
+            aria-label="Retour au Drive"
+            onClick={() => navigate(WORKSPACE_HUB_NAV_HREF)}
+          >
+            <ArrowLeft className="size-4" aria-hidden />
+          </Button>
+          <div className="min-w-0 flex-1">
+            <h1
+              id="drive-trash-page-heading"
+              className="text-lg font-bold text-[#121212] dark:text-foreground"
+            >
+              Corbeille
+            </h1>
+            <p className="mt-1 text-sm text-[#868C98] dark:text-muted-foreground">{subtitle}</p>
+          </div>
+        </div>
         <Button
           type="button"
           variant="outline"

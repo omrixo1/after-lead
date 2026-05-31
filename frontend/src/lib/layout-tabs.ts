@@ -1,4 +1,10 @@
-import { normalizeLayoutTabHref } from '@/lib/workspace-hub-tabs'
+import {
+  normalizeLayoutTabHref,
+  WORKSPACE_HUB_NAV_HREF,
+  WORKSPACE_HUB_TITLE,
+} from '@/lib/workspace-hub-tabs'
+
+const LEGACY_WORKSPACE_HUB_TITLES = new Set(['Drive et Notes', 'Idea Dump'])
 
 export type LayoutTab = {
   href: string
@@ -7,7 +13,12 @@ export type LayoutTab = {
 
 function normalizeTab(tab: LayoutTab): LayoutTab {
   const href = normalizeLayoutTabHref(tab.href)
-  return href === tab.href ? tab : { ...tab, href }
+  const title =
+    href === WORKSPACE_HUB_NAV_HREF && LEGACY_WORKSPACE_HUB_TITLES.has(tab.title)
+      ? WORKSPACE_HUB_TITLE
+      : tab.title
+  if (href === tab.href && title === tab.title) return tab
+  return { href, title }
 }
 
 export const LAYOUT_TABS_STORAGE_KEY = 'erp_layout_tabs_v1'

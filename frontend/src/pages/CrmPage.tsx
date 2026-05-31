@@ -1,19 +1,16 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
-  Ban,
   ChevronDown,
   Loader2,
   RefreshCw,
   Search,
-  ShieldAlert,
-  User,
 } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useState, type ChangeEvent } from 'react'
 
 import { useAuth } from '@/auth/auth-context'
+import { CrmMetricsGrid } from '@/components/crm/crm-metrics-grid'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -33,6 +30,7 @@ import {
 import { SkeletonText } from '@/components/ui/Skeleton'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { ApiError } from '@/lib/api'
+import { academyCard } from '@/lib/academy-ui'
 import {
   getCrmCustomer,
   getCrmCustomerStats,
@@ -213,66 +211,22 @@ export function CrmPage() {
   const detail = detailQuery.data
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-4 p-4 md:p-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-xl font-semibold tracking-tight text-foreground">CRM</h1>
-          <p className="text-sm text-muted-foreground">
-            Clients, retours, blacklist et historique commandes.
-          </p>
-        </div>
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          disabled={listQuery.isFetching}
-          onClick={() => {
-            setCursor(undefined)
-            setAccumulated([])
-            invalidateCrm()
-          }}
-        >
-          <RefreshCw className={cn('mr-2 size-4', listQuery.isFetching && 'animate-spin')} />
-          Actualiser
-        </Button>
-      </div>
-
+    <div className="mx-auto flex min-h-0 w-full max-w-[var(--erp-content-max-width,1642px)] flex-1 flex-col gap-5">
       {error ? (
-        <p className="rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2 text-sm text-destructive">
+        <p className="rounded-xl border border-destructive/30 bg-destructive/5 px-3 py-2 text-sm text-destructive">
           {error}
         </p>
       ) : null}
 
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        {(
-          [
-            { label: 'Total clients', value: statsQuery.data?.total, icon: User },
-            { label: 'Actifs', value: statsQuery.data?.active, icon: User },
-            { label: 'Blacklistés', value: statsQuery.data?.blacklisted, icon: Ban },
-            { label: 'Risqués', value: statsQuery.data?.risky, icon: ShieldAlert },
-          ] as const
-        ).map(({ label, value, icon: Icon }) => (
-          <Card key={label}>
-            <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-              <CardTitle className="text-sm font-medium">{label}</CardTitle>
-              <Icon className="size-4 text-muted-foreground" aria-hidden />
-            </CardHeader>
-            <CardContent>
-              <p className="text-2xl font-semibold tabular-nums">
-                {statsQuery.isPending ? '…' : (value ?? 0)}
-              </p>
-            </CardContent>
-          </Card>
-        ))}
-      </div>
+      <CrmMetricsGrid stats={statsQuery.data} loading={statsQuery.isPending} />
 
-      <Card>
-        <CardHeader className="space-y-3 border-b border-border/70 pb-4">
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="relative min-w-[200px] flex-1">
+      <article className={cn(academyCard, 'overflow-hidden p-0')}>
+        <div className="space-y-3 border-b border-[#E8EAED]/80 px-4 py-4 dark:border-border sm:px-5">
+          <div className="flex flex-nowrap items-center gap-2 overflow-x-auto pb-0.5">
+            <div className="relative min-w-[200px] flex-1 sm:max-w-xs">
               <Search className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
               <Input
-                className="pl-9"
+                className="h-9 border-[#E8EAED] pl-9 dark:border-border"
                 placeholder="Rechercher nom / téléphone / email"
                 value={searchInput}
                 onChange={(e) => setSearchInput(e.target.value)}
@@ -280,7 +234,7 @@ export function CrmPage() {
             </div>
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
-                <Button variant="outline" size="sm" className="gap-1">
+                <Button variant="outline" size="sm" className="shrink-0 gap-1">
                   Statut: {statusFilter === 'all' ? 'Tous' : statusFilter === 'ACTIVE' ? 'Actifs' : 'Blacklistés'}
                   <ChevronDown className="size-4" />
                 </Button>
@@ -298,13 +252,9 @@ export function CrmPage() {
             </DropdownMenu>
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
-                <Button variant="outline" size="sm" className="gap-1">
+                <Button variant="outline" size="sm" className="shrink-0 gap-1">
                   Risqué:{' '}
-                  {riskyFilter === 'all'
-                    ? 'Tous'
-                    : riskyFilter === 'risky'
-                      ? 'Oui'
-                      : 'Non'}
+                  {riskyFilter === 'all' ? 'Tous' : riskyFilter === 'risky' ? 'Oui' : 'Non'}
                   <ChevronDown className="size-4" />
                 </Button>
               </DropdownMenuTrigger>
@@ -321,7 +271,7 @@ export function CrmPage() {
             </DropdownMenu>
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
-                <Button variant="outline" size="sm" className="gap-1">
+                <Button variant="outline" size="sm" className="shrink-0 gap-1">
                   Blacklist:{' '}
                   {blacklistFilter === 'all'
                     ? 'Tous'
@@ -342,13 +292,47 @@ export function CrmPage() {
                 </DropdownMenuRadioGroup>
               </DropdownMenuContent>
             </DropdownMenu>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="ml-auto shrink-0"
+              disabled={listQuery.isFetching || statsQuery.isFetching}
+              onClick={() => {
+                setCursor(undefined)
+                setAccumulated([])
+                invalidateCrm()
+              }}
+            >
+              <RefreshCw
+                className={cn('size-4', (listQuery.isFetching || statsQuery.isFetching) && 'animate-spin')}
+              />
+              <span className="sr-only sm:not-sr-only sm:ml-2">Actualiser</span>
+            </Button>
           </div>
-          <p className="text-xs text-muted-foreground tabular-nums">
-            {total} client{total !== 1 ? 's' : ''} au total
-            {rows.length > 0 ? ` · ${rows.length} affiché${rows.length > 1 ? 's' : ''}` : ''}
-          </p>
-        </CardHeader>
-        <CardContent className="p-0">
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
+            <p className="tabular-nums">
+              {total} client{total !== 1 ? 's' : ''} correspondant aux filtres
+              {rows.length > 0 ? ` · ${rows.length} affiché${rows.length > 1 ? 's' : ''}` : ''}
+            </p>
+            {(statusFilter !== 'all' || riskyFilter !== 'all' || blacklistFilter !== 'all' || search) && (
+              <button
+                type="button"
+                className="font-medium text-[var(--brand-orange)] hover:underline"
+                onClick={() => {
+                  setSearchInput('')
+                  setSearch('')
+                  setStatusFilter('all')
+                  setRiskyFilter('all')
+                  setBlacklistFilter('all')
+                }}
+              >
+                Réinitialiser les filtres
+              </button>
+            )}
+          </div>
+        </div>
+        <div className="p-0">
           {loading ? (
             <div className="space-y-2 p-4">
               <SkeletonText className="h-8 w-full" />
@@ -428,8 +412,8 @@ export function CrmPage() {
               </Button>
             </div>
           ) : null}
-        </CardContent>
-      </Card>
+        </div>
+      </article>
 
       <Sheet open={selectedId != null} onOpenChange={(open) => !open && setSelectedId(null)}>
         <SheetContent side="right" className="flex w-full flex-col gap-0 sm:max-w-lg">

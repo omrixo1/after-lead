@@ -37,6 +37,15 @@ export type CrmCustomerStats = {
   active: number
   blacklisted: number
   risky: number
+  totalReturns: number
+  totalCancellations: number
+  clientsWithReturns: number
+  activeLast30Days: number
+  newThisMonth: number
+  totalLinkedOrders: number
+  totalRevenueTnd: number
+  avgOrdersPerClient: number
+  clientReturnRatePct: number
 }
 
 export type CrmCustomersListResponse = {

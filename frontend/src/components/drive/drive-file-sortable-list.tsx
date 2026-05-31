@@ -19,18 +19,22 @@ import { CSS } from '@dnd-kit/utilities'
 import { GripVertical } from 'lucide-react'
 
 import { DriveFileItem } from '@/components/drive/drive-file-item'
+import { DriveFileUploadSkeleton } from '@/components/drive/drive-file-card'
 import {
   mergeDriveFolderFileOrder,
   persistDriveFolderFileOrder,
   sortDriveFilesByOrder,
 } from '@/lib/drive-folder-file-order'
 import { ideaDumpStaggerStyle } from '@/lib/idea-dump-motion'
+import type { DrivePendingUpload } from '@/lib/drive-pending-upload'
 import type { DriveFile } from '@/lib/drive-storage'
 import type { WorkspaceHubViewMode } from '@/lib/workspace-hub-view'
 import { cn } from '@/lib/utils'
 
 type DriveFileSortableListProps = {
   files: DriveFile[]
+  /** Uploads en cours pour ce dossier (affichés en tête de liste). */
+  pendingUploads?: DrivePendingUpload[]
   /** Dossier courant (`null` = fichiers à la racine). */
   folderId: string | null
   listClassName: string
@@ -114,6 +118,7 @@ function SortableFileRow({
 
 export function DriveFileSortableList({
   files,
+  pendingUploads = [],
   folderId,
   listClassName,
   view,
@@ -151,12 +156,21 @@ export function DriveFileSortableList({
     persistDriveFolderFileOrder(folderId, nextOrder)
   }
 
-  if (orderedFiles.length === 0) return null
+  if (orderedFiles.length === 0 && pendingUploads.length === 0) return null
 
   return (
     <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={onDragEnd}>
       <SortableContext items={order} strategy={rectSortingStrategy}>
         <ul className={listClassName}>
+          {pendingUploads.map((pending, pendingIndex) => (
+            <li
+              key={pending.id}
+              className="relative min-w-0 idea-dump-stagger-item"
+              style={ideaDumpStaggerStyle(pendingIndex, staggerOffset)}
+            >
+              <DriveFileUploadSkeleton pending={pending} view={view} />
+            </li>
+          ))}
           {orderedFiles.map((file, fileIndex) => (
             <SortableFileRow
               key={file.id}
@@ -164,7 +178,7 @@ export function DriveFileSortableList({
               view={view}
               previewScope={previewScope}
               onDelete={() => onDelete(file)}
-              style={ideaDumpStaggerStyle(fileIndex, staggerOffset)}
+              style={ideaDumpStaggerStyle(fileIndex, staggerOffset + pendingUploads.length)}
             />
           ))}
         </ul>

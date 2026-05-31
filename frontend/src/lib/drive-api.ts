@@ -11,6 +11,11 @@ export function resolveDriveFileUrl(url: string): string {
   return `${base}${url.startsWith('/') ? url : `/${url}`}`
 }
 
+/** Flux authentifié via l’API (évite CORS / signatures S3 sur les URLs présignées). */
+export function resolveDriveFileContentUrl(fileId: string): string {
+  return resolveDriveFileUrl(`/drive/files/${fileId}/content`)
+}
+
 export function fetchDriveWorkspace(token: string) {
   return apiFetch<DriveWorkspace>('/drive/workspace', { token })
 }
@@ -116,10 +121,13 @@ export function purgeDriveFile(token: string, id: string) {
 }
 
 export async function downloadDriveFile(token: string, file: DriveFileRecord) {
-  const url = resolveDriveFileUrl(file.url)
-  const res = await fetch(url, {
-    headers: { Authorization: `Bearer ${token}` },
-  })
+  const url = resolveDriveFileContentUrl(file.id)
+  const headers = new Headers()
+  headers.set('Authorization', `Bearer ${token}`)
+  const apiKey = import.meta.env.VITE_API_KEY as string | undefined
+  if (apiKey?.trim()) headers.set('x-api-key', apiKey.trim())
+
+  const res = await fetch(url, { headers })
   if (!res.ok) {
     throw new Error('Téléchargement impossible')
   }

@@ -369,3 +369,16 @@ svg.lucide[class*='lucide-loader'] circle {
     transparent 100%
   );
 }
+
+@keyframes drive-upload-progress {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(350%);
+  }
+}
+
+.drive-upload-progress-bar {
+  animation: drive-upload-progress 1.35s ease-in-out infinite;
+}

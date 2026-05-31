@@ -1,5 +1,5 @@
 import { useEffect, useState, type DragEvent, type ReactNode } from 'react'
-import { MoreVertical, Upload } from 'lucide-react'
+import { Loader2, MoreVertical, Upload } from 'lucide-react'
 
 import {
   DriveFileContextMenu,
@@ -27,6 +27,7 @@ import { isDriveDocxFile, isDrivePowerpointFile } from '@/lib/drive-file-icons'
 import { drivePreviewKind } from '@/lib/drive-preview'
 import type { DrivePendingUpload } from '@/lib/drive-pending-upload'
 import type { DriveFile } from '@/lib/drive-storage'
+import type { WorkspaceHubViewMode } from '@/lib/workspace-hub-view'
 import { cn } from '@/lib/utils'
 
 /** Hauteur carte grille — vignette + pied sans espace intermédiaire */
@@ -135,7 +136,13 @@ export function DriveFileCardThumbnail({ mime, name, file, token }: DriveFileCar
   const brandKind = getDriveFileBrandKind(mime, name)
 
   const showBrandPlate =
-    brandKind !== null && !showPdfThumb && !showImage && !showVideo && !showDoc && !showPptx
+    brandKind !== null &&
+    !loading &&
+    !showPdfThumb &&
+    !showImage &&
+    !showVideo &&
+    !showDoc &&
+    !showPptx
 
   const showGenericLoadingPulse =
     loading && !showBrandPlate && !showImage && !showVideo && !showDoc && !showPptx
@@ -288,7 +295,7 @@ export function DriveFileCard({
       onDragEnd={fileDrag.onDragEnd}
       className={cn(
         DRIVE_FILE_CARD_CLASS,
-        'group relative grid min-w-0 grid-rows-[minmax(0,1fr)_auto] overflow-hidden rounded-xl border border-[#DADCE0] bg-white',
+        'group relative flex min-w-0 flex-col overflow-hidden rounded-xl border border-[#DADCE0] bg-white',
         'shadow-[0_1px_2px_rgba(60,64,67,0.08)] transition-shadow duration-150',
         'hover:shadow-[0_1px_3px_rgba(60,64,67,0.16),0_4px_12px_rgba(60,64,67,0.08)]',
         'dark:border-border dark:bg-card',
@@ -296,7 +303,7 @@ export function DriveFileCard({
         className,
       )}
     >
-      <div className="relative isolate min-h-0">
+      <div className="relative min-h-0 flex-1">
         {sortHandle}
         <div className="absolute inset-0 overflow-hidden rounded-t-xl">
           <DriveFileCardThumbnail mime={file.mime} name={file.name} file={file} token={token} />
@@ -357,37 +364,161 @@ type DriveFileCardSkeletonProps = {
   className?: string
 }
 
+function DriveUploadProgressBar({ className }: { className?: string }) {
+  return (
+    <div
+      className={cn('absolute inset-x-0 bottom-0 h-1 overflow-hidden bg-black/[0.06] dark:bg-white/10', className)}
+      aria-hidden
+    >
+      <div className="drive-upload-progress-bar h-full w-1/3 rounded-full bg-[var(--brand-orange)]" />
+    </div>
+  )
+}
+
+function DriveUploadStatusLabel({ className }: { className?: string }) {
+  return (
+    <span
+      className={cn(
+        'inline-flex items-center gap-1 text-[10px] font-medium text-[var(--brand-orange)]',
+        className,
+      )}
+    >
+      <Loader2 className="size-3 shrink-0 animate-spin" aria-hidden />
+      Importation…
+    </span>
+  )
+}
+
 export function DriveFileCardSkeleton({ pending, className }: DriveFileCardSkeletonProps) {
+  const previewKind = drivePreviewKind(pending.mime, pending.name)
+  const theme = driveFileCardTheme(pending.mime, pending.name, previewKind)
+  const brandKind = getDriveFileBrandKind(pending.mime, pending.name)
+
+  return (
+    <article
+      className={cn(
+        DRIVE_FILE_CARD_CLASS,
+        'relative flex flex-col overflow-hidden rounded-xl border border-dashed border-[#DADCE0]/90 bg-white',
+        'shadow-[0_1px_2px_rgba(60,64,67,0.06)] ring-1 ring-[var(--brand-orange)]/20',
+        'dark:border-border dark:bg-card',
+        className,
+      )}
+      aria-busy="true"
+      aria-label={`Import de ${pending.name} en cours`}
+    >
+      <div className={cn('relative min-h-0 flex-1 overflow-hidden', theme.thumbBg)}>
+        <div className="absolute inset-0 skeleton-shimmer bg-[#ECEEF2]/70 dark:bg-muted/60" aria-hidden />
+        <div className="pointer-events-none absolute inset-0 flex items-center justify-center px-3 py-2">
+          <span
+            className={cn(
+              'flex items-center justify-center opacity-45',
+              brandKind !== null ? 'h-11 w-10' : 'size-[52px] rounded-xl',
+              brandKind === null && theme.iconWrapper,
+            )}
+          >
+            <DriveFileTypeIcon
+              mime={pending.mime}
+              name={pending.name}
+              className={cn(
+                brandKind !== null ? 'h-11 w-10' : 'size-7',
+                brandKind === null && theme.icon,
+              )}
+            />
+          </span>
+        </div>
+        <DriveUploadProgressBar />
+      </div>
+      <footer
+        className={cn(
+          DRIVE_FILE_CARD_FOOTER_CLASS,
+          'flex w-full min-w-0 max-w-full items-center justify-between gap-2 overflow-hidden border-t border-[#E8EAED] bg-white px-2.5 dark:border-border dark:bg-card',
+        )}
+        title={pending.name}
+      >
+        <p className="min-w-0 flex-1 truncate text-[12px] leading-none text-[#202124] dark:text-foreground">
+          {truncateDriveFileName(pending.name)}
+        </p>
+        <DriveUploadStatusLabel className="shrink-0" />
+      </footer>
+    </article>
+  )
+}
+
+type DriveFileListRowSkeletonProps = {
+  pending: DrivePendingUpload
+  view: WorkspaceHubViewMode
+  className?: string
+}
+
+export function DriveFileListRowSkeleton({
+  pending,
+  view,
+  className,
+}: DriveFileListRowSkeletonProps) {
+  const compact = view === 'compact'
   const previewKind = drivePreviewKind(pending.mime, pending.name)
   const theme = driveFileCardTheme(pending.mime, pending.name, previewKind)
 
   return (
     <article
       className={cn(
-        DRIVE_FILE_CARD_CLASS,
-        'relative grid grid-rows-[minmax(0,1fr)_auto] overflow-hidden rounded-xl border border-[#DADCE0] bg-white',
-        'shadow-[0_1px_2px_rgba(60,64,67,0.08)] dark:border-border dark:bg-card',
+        'relative flex min-w-0 items-center gap-3 overflow-hidden rounded-xl border border-dashed border-[#E8EAED]/90 bg-white',
+        'ring-1 ring-[var(--brand-orange)]/15 dark:border-border dark:bg-card',
+        compact ? 'px-2 py-1.5' : 'px-3 py-2',
         className,
       )}
       aria-busy="true"
       aria-label={`Import de ${pending.name} en cours`}
     >
-      <div className={cn('relative min-h-0 overflow-hidden', theme.thumbBg)}>
-        <div className="absolute inset-0 animate-pulse bg-[#E8EAED]/80 dark:bg-muted/70" aria-hidden />
-      </div>
-      <footer
+      <div
         className={cn(
-          DRIVE_FILE_CARD_FOOTER_CLASS,
-          'flex w-full min-w-0 max-w-full items-center overflow-hidden border-t border-[#E8EAED] bg-white px-2.5 dark:border-border dark:bg-card',
+          'relative shrink-0 overflow-hidden rounded-lg skeleton-shimmer',
+          theme.thumbBg,
+          compact ? 'size-8' : 'size-11',
         )}
-        title={pending.name}
       >
-        <p className="w-full min-w-0 truncate text-[12px] leading-none text-[#202124]/60 dark:text-foreground/60">
+        <div className="absolute inset-0 flex items-center justify-center opacity-40">
+          <DriveFileTypeIcon
+            mime={pending.mime}
+            name={pending.name}
+            className={cn(compact ? 'size-4' : 'size-5', theme.icon)}
+          />
+        </div>
+      </div>
+      <span className="min-w-0 flex-1">
+        <span
+          className={cn(
+            'block truncate font-medium text-[#202124] dark:text-foreground',
+            compact ? 'text-[13px] leading-tight' : 'text-sm',
+          )}
+          title={pending.name}
+        >
           {truncateDriveFileName(pending.name)}
-        </p>
-      </footer>
+        </span>
+        <span
+          className={cn(
+            'mt-0.5 block truncate text-[#868C98] dark:text-muted-foreground',
+            compact ? 'text-[11px]' : 'text-xs',
+          )}
+        >
+          {formatFileSize(pending.sizeBytes)}
+        </span>
+      </span>
+      <DriveUploadStatusLabel />
     </article>
   )
+}
+
+/** Skeleton d’import — grille ou liste selon la vue hub. */
+export function DriveFileUploadSkeleton({
+  pending,
+  view,
+  className,
+}: DriveFileCardSkeletonProps & { view: WorkspaceHubViewMode }) {
+  if (view === 'grid') {
+    return <DriveFileCardSkeleton pending={pending} className={className} />
+  }
+  return <DriveFileListRowSkeleton pending={pending} view={view} className={className} />
 }
 
 export function DriveUploadFileCard({

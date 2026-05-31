@@ -1,7 +1,12 @@
+import { Layers, type LucideIcon } from 'lucide-react'
+
 import { cn } from '@/lib/utils'
 
 /** Titre hub (sidebar, en-tête de page, handle route). */
-export const WORKSPACE_HUB_TITLE = 'Drive et Notes'
+export const WORKSPACE_HUB_TITLE = 'Espace de travail'
+
+/** Icône hub (sidebar, en-tête de page, lancement). */
+export const WORKSPACE_HUB_ICON: LucideIcon = Layers
 
 /** Segment URL public (sans « idea-dump »). */
 export const WORKSPACE_HUB_SLUG = 'drive-et-notes' as const
@@ -14,6 +19,8 @@ export const WORKSPACE_HUB_LEGACY_PATH_PREFIX = '/idea-dump' as const
 
 /** Entrée menu / route par défaut (onglet fichiers). */
 export const WORKSPACE_HUB_NAV_HREF = `${WORKSPACE_HUB_PATH_PREFIX}/drive` as const
+
+export const WORKSPACE_HUB_CALENDAR_HREF = `${WORKSPACE_HUB_PATH_PREFIX}/calendar` as const
 
 export function workspaceHubNotesFolderPath(folderId: string): string {
   return `${WORKSPACE_HUB_PATH_PREFIX}/folder/${folderId}`
@@ -83,6 +90,7 @@ export function hasWorkspaceHubModuleAccess(access: string[] | undefined): boole
     allowed.has(WORKSPACE_HUB_PATH_PREFIX) ||
     allowed.has(WORKSPACE_HUB_LEGACY_PATH_PREFIX) ||
     allowed.has('/drive') ||
+    allowed.has('/calendar') ||
     allowed.has('/dashboard')
   )
 }
@@ -94,20 +102,25 @@ export function mapLegacyWorkspaceHubPath(pathname: string): string | null {
   return `${WORKSPACE_HUB_PATH_PREFIX}${rest}`
 }
 
-export type WorkspaceHubTab = 'notes' | 'drive'
+export type WorkspaceHubTab = 'notes' | 'drive' | 'calendar'
 
 export const WORKSPACE_HUB_TAB_META: Array<{ id: WorkspaceHubTab; label: string }> = [
-  { id: 'notes', label: 'Notes & Docs' },
   { id: 'drive', label: 'Drive' },
+  { id: 'notes', label: 'Notes & Docs' },
+  { id: 'calendar', label: 'Calendrier' },
 ]
 
 export function workspaceHubTabFromPath(pathname: string): WorkspaceHubTab {
   const normalized = pathname.replace(WORKSPACE_HUB_LEGACY_PATH_PREFIX, WORKSPACE_HUB_PATH_PREFIX)
-  return normalized.includes(`${WORKSPACE_HUB_PATH_PREFIX}/drive`) ? 'drive' : 'notes'
+  if (normalized.includes(`${WORKSPACE_HUB_PATH_PREFIX}/drive`)) return 'drive'
+  if (normalized.includes(`${WORKSPACE_HUB_PATH_PREFIX}/calendar`)) return 'calendar'
+  return 'notes'
 }
 
 export function workspaceHubHomePath(tab: WorkspaceHubTab): string {
-  return tab === 'drive' ? WORKSPACE_HUB_NAV_HREF : WORKSPACE_HUB_PATH_PREFIX
+  if (tab === 'drive') return WORKSPACE_HUB_NAV_HREF
+  if (tab === 'calendar') return WORKSPACE_HUB_CALENDAR_HREF
+  return WORKSPACE_HUB_PATH_PREFIX
 }
 
 export const workspaceHubTabClass = (active: boolean) =>

@@ -51,7 +51,7 @@ function WorkspaceHubTabBar({
       </div>
       {activeTab === 'notes' && !onTrashPage ? (
         <WorkspaceHubViewToggle value={notesView} onChange={setNotesView} />
-      ) : (
+      ) : activeTab === 'drive' ? (
         <WorkspaceHubViewToggle
           value={driveView}
           onChange={(mode) => {
@@ -59,7 +59,7 @@ function WorkspaceHubTabBar({
             if (onTrashPage) setNotesView(mode)
           }}
         />
-      )}
+      ) : null}
     </div>
   )
 }
