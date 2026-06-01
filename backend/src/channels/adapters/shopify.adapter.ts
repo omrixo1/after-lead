@@ -4,6 +4,12 @@ import * as crypto from 'crypto'
 
 import { AppSettingsService } from '../../app-settings/app-settings.service'
 import {
+  isHttpsPublicBackendUrl,
+  resolveBackendPublicUrl,
+} from '../../common/backend-public-url'
+import { MANDATORY_SHOPIFY_GDPR_WEBHOOKS } from '../../shopify/shopify-mandatory-webhooks'
+import { verifyShopifyWebhookHmac } from '../../shopify/shopify-webhook-hmac'
+import {
   BaseChannelAdapter,
   type ChannelCatalogVariant,
   type ChannelIntegrationForAdapter,
@@ -54,6 +60,19 @@ export type ShopifyWebhookRecord = {
   created_at?: string
   updated_at?: string
   fields?: string[]
+}
+
+function isWebhookAlreadyExists(status: number, text: string): boolean {
+  if (status === 409) return true
+  if (status === 422) {
+    const t = text.toLowerCase()
+    return (
+      t.includes('already') ||
+      t.includes('duplicate') ||
+      t.includes('has already been taken')
+    )
+  }
+  return false
 }
 
 function normalizeWebhookAddress(a: string): string {
@@ -405,10 +424,10 @@ export class ShopifyAdapter extends BaseChannelAdapter {
   ): boolean {
     const headerValue = headers['x-shopify-hmac-sha256']
     const provided = Array.isArray(headerValue) ? headerValue[0] : headerValue
-    if (!provided) return false
-    const fromIntegration = integration?.webhookSecret?.trim()
-    const fromEnv = this.config.get<string>('SHOPIFY_WEBHOOK_SECRET')?.trim()
-    const secret = fromIntegration || fromEnv
+    const secret =
+      this.config.get<string>('SHOPIFY_CLIENT_SECRET')?.trim() ||
+      this.config.get<string>('SHOPIFY_WEBHOOK_SECRET')?.trim() ||
+      integration?.webhookSecret?.trim()
     if (!secret) return false
     const body =
       rawBody != null
@@ -416,15 +435,7 @@ export class ShopifyAdapter extends BaseChannelAdapter {
           ? rawBody
           : rawBody.toString('utf8')
         : JSON.stringify(payload)
-    const digest = crypto
-      .createHmac('sha256', secret)
-      .update(body, 'utf8')
-      .digest('base64')
-    try {
-      return crypto.timingSafeEqual(Buffer.from(digest), Buffer.from(provided))
-    } catch {
-      return false
-    }
+    return verifyShopifyWebhookHmac(body, provided, secret)
   }
 
   getOAuthUrl(params: ChannelOAuthUrlParams): string {
@@ -527,35 +538,74 @@ export class ShopifyAdapter extends BaseChannelAdapter {
     }
   }
 
+  async registerMandatoryComplianceWebhooks(
+    integration: ChannelIntegrationForAdapter,
+    backendPublicUrl?: string,
+  ): Promise<ChannelWebhookRegistrationResult> {
+    const base = (backendPublicUrl?.trim() || resolveBackendPublicUrl(this.config)).replace(
+      /\/$/,
+      '',
+    )
+    if (!isHttpsPublicBackendUrl(base)) {
+      this.logger.warn(
+        `[WEBHOOK-REG] BACKEND_URL / BACKEND_PUBLIC_URL not set or not HTTPS — skipping mandatory GDPR webhook registration.`,
+      )
+      return { registered: [], skipped: [], failed: ['BACKEND_NOT_HTTPS'] }
+    }
+
+    const topics = MANDATORY_SHOPIFY_GDPR_WEBHOOKS.map(({ topic, path }) => ({
+      topic,
+      address: `${base}${path}`,
+    }))
+    return this.ensureWebhooksRegistered(integration, topics)
+  }
+
   async registerWebhooks(params: {
     integration: ChannelIntegrationForAdapter
     backendPublicUrl: string
     webhookSecret: string
   }): Promise<ChannelWebhookRegistrationResult> {
-    const registered: string[] = []
-    const skipped: string[] = []
-    const failed: string[] = []
-    const rawBackend = this.config.get<string>('BACKEND_PUBLIC_URL')?.trim() ?? ''
-    const isPublicHttps = rawBackend.toLowerCase().startsWith('https://')
-    if (!isPublicHttps) {
+    const base = params.backendPublicUrl.trim().replace(/\/$/, '')
+    if (!isHttpsPublicBackendUrl(base)) {
       this.logger.warn(
-        `[WEBHOOK-REG] BACKEND_PUBLIC_URL not set or not HTTPS — skipping webhook registration.`,
+        `[WEBHOOK-REG] BACKEND_URL / BACKEND_PUBLIC_URL not set or not HTTPS — skipping webhook registration.`,
       )
-      return { registered, skipped, failed: [...failed, 'BACKEND_NOT_HTTPS'] }
+      return { registered: [], skipped: [], failed: ['BACKEND_NOT_HTTPS'] }
     }
 
     const token = params.integration.accessToken?.trim()
     const shopRaw = params.integration.shopDomain?.trim()
     if (!token || !shopRaw) {
+      return { registered: [], skipped: [], failed: ['MISSING_TOKEN_OR_SHOP'] }
+    }
+
+    const topics = SHOPIFY_WEBHOOK_ROUTES.map(({ topic, path }) => ({
+      topic,
+      address: `${base}${path}`,
+    }))
+    void params.webhookSecret
+    return this.ensureWebhooksRegistered(params.integration, topics)
+  }
+
+  private async ensureWebhooksRegistered(
+    integration: ChannelIntegrationForAdapter,
+    topics: ReadonlyArray<{ topic: string; address: string }>,
+  ): Promise<ChannelWebhookRegistrationResult> {
+    const registered: string[] = []
+    const skipped: string[] = []
+    const failed: string[] = []
+
+    const token = integration.accessToken?.trim()
+    const shopRaw = integration.shopDomain?.trim()
+    if (!token || !shopRaw) {
       return { registered, skipped, failed: [...failed, 'MISSING_TOKEN_OR_SHOP'] }
     }
 
     const host = this.normalizeShopDomainForWebhooks(shopRaw)
-    const base = rawBackend.replace(/\/$/, '')
 
     let existing: ShopifyWebhookRecord[] = []
     try {
-      existing = (await this.getRegisteredWebhooks(params.integration)) as ShopifyWebhookRecord[]
+      existing = (await this.getRegisteredWebhooks(integration)) as ShopifyWebhookRecord[]
     } catch (e) {
       this.logger.warn(
         `[WEBHOOK-REG] Failed to list webhooks for ${host}: ${e instanceof Error ? e.message : String(e)}`,
@@ -563,8 +613,7 @@ export class ShopifyAdapter extends BaseChannelAdapter {
       return { registered, skipped, failed: [...failed, 'LIST_FAILED'] }
     }
 
-    for (const { topic, path } of SHOPIFY_WEBHOOK_ROUTES) {
-      const targetAddress = `${base}${path}`
+    for (const { topic, address: targetAddress } of topics) {
       const targetNorm = normalizeWebhookAddress(targetAddress)
       const ours = existing.filter(
         (w) => w.topic === topic && normalizeWebhookAddress(w.address) === targetNorm,
@@ -602,12 +651,17 @@ export class ShopifyAdapter extends BaseChannelAdapter {
         })
         const text = await res.text()
         if (!res.ok) {
+          if (isWebhookAlreadyExists(res.status, text)) {
+            this.logger.log(`[WEBHOOK-REG] Already exists ${topic} for ${host} (${res.status})`)
+            skipped.push(topic)
+            continue
+          }
           throw new Error(`${res.status}: ${text.slice(0, 500)}`)
         }
-        this.logger.log(`[WEBHOOK-REG] Registered ${topic} for ${host}`)
+        this.logger.log(`[WEBHOOK-REG] Registered ${topic} for ${host} → ${targetAddress}`)
         registered.push(topic)
         try {
-          existing = (await this.getRegisteredWebhooks(params.integration)) as ShopifyWebhookRecord[]
+          existing = (await this.getRegisteredWebhooks(integration)) as ShopifyWebhookRecord[]
         } catch {
           /* ignore */
         }
@@ -619,7 +673,6 @@ export class ShopifyAdapter extends BaseChannelAdapter {
       }
     }
 
-    void params.webhookSecret
     return { registered, skipped, failed }
   }
 

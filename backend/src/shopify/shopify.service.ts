@@ -23,6 +23,7 @@ import {
   isPrismaMissingColumn,
   UNIVERSAL_ORDER_COD_LIFECYCLE_INCLUDE,
 } from '../common/prisma-compat'
+import { resolveBackendPublicUrl } from '../common/backend-public-url'
 import type { NormalizedOrderLineItem } from '../channels/base-channel.adapter'
 import type { ChannelIntegrationForAdapter } from '../channels/channel-api.types'
 import { CrmService } from '../crm/crm.service'
@@ -389,10 +390,7 @@ export class ShopifyService {
   }
 
   private get backendPublicUrl(): string {
-    const raw =
-      this.config.get<string>('BACKEND_PUBLIC_URL')?.trim() ||
-      `http://localhost:${this.config.get<string>('PORT')?.trim() || '5002'}`
-    return raw.replace(/\/$/, '')
+    return resolveBackendPublicUrl(this.config)
   }
 
   private get frontendPublicUrl(): string {
@@ -840,6 +838,19 @@ export class ShopifyService {
         select: { id: true, webhookSecret: true },
       })
       try {
+        const mandatory = await this.channelService.registerMandatoryShopifyComplianceWebhooks(
+          integration.id,
+        )
+        if (mandatory.failed.length > 0) {
+          this.logger.error(
+            `[WEBHOOK-REG] mandatory GDPR webhooks failed for ${normalized}: ${mandatory.failed.join(', ')}`,
+          )
+        } else {
+          this.logger.log(
+            `[WEBHOOK-REG] mandatory GDPR webhooks OK for ${normalized} ` +
+              `(registered=${mandatory.registered.join(',') || '—'} skipped=${mandatory.skipped.join(',') || '—'})`,
+          )
+        }
         await this.channelService.registerWebhooksForIntegration(integration.id)
       } catch (e) {
         this.logger.warn(

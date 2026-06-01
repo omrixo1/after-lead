@@ -10,6 +10,7 @@ import type { ChannelType, UniversalOrder } from '@prisma/client'
 import { Prisma } from '@prisma/client'
 
 import { requireTenantId } from '../common/require-tenant.util'
+import { resolveBackendPublicUrl } from '../common/backend-public-url'
 import { AppSettingsService } from '../app-settings/app-settings.service'
 import { CrmService } from '../crm/crm.service'
 import { FxService } from '../currency/fx.service'
@@ -92,10 +93,33 @@ export class ChannelService {
   }
 
   private backendPublicUrl(): string {
-    const raw =
-      this.config.get<string>('BACKEND_PUBLIC_URL')?.trim() ||
-      `http://localhost:${this.config.get<string>('PORT')?.trim() || '5002'}`
-    return raw.replace(/\/$/, '')
+    return resolveBackendPublicUrl(this.config)
+  }
+
+  /**
+   * Enregistre les 3 webhooks GDPR obligatoires (révision App Store Shopify).
+   */
+  async registerMandatoryShopifyComplianceWebhooks(
+    integrationId: string,
+  ): Promise<{ registered: string[]; skipped: string[]; failed: string[] }> {
+    const row = await this.prisma.channelIntegration.findUnique({
+      where: { id: integrationId },
+      select: {
+        id: true,
+        tenantId: true,
+        type: true,
+        shopDomain: true,
+        accessToken: true,
+        status: true,
+      },
+    })
+    if (!row || row.type !== 'SHOPIFY' || row.status !== 'CONNECTED' || !row.accessToken?.trim()) {
+      return { registered: [], skipped: [], failed: ['INVALID_INTEGRATION'] }
+    }
+    return this.shopifyAdapter.registerMandatoryComplianceWebhooks(
+      this.toIntegrationForAdapter({ ...row, accessToken: row.accessToken }),
+      this.backendPublicUrl(),
+    )
   }
 
   /**

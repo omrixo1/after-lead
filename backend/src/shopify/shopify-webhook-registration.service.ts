@@ -6,6 +6,7 @@ import { ChannelService } from '../channels/channel.service'
 import { PrismaService } from '../prisma/prisma.service'
 
 export { REQUIRED_SHOPIFY_WEBHOOK_TOPICS, SHOPIFY_WEBHOOK_ROUTES } from '../channels/adapters/shopify.adapter'
+export { MANDATORY_SHOPIFY_GDPR_WEBHOOKS } from './shopify-mandatory-webhooks'
 export type { ShopifyWebhookRecord } from '../channels/adapters/shopify.adapter'
 
 function normalizeShopDomain(input: string): string {

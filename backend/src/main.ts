@@ -1,12 +1,48 @@
 import { ValidationPipe } from '@nestjs/common'
 import { NestFactory } from '@nestjs/core'
+import { NestExpressApplication } from '@nestjs/platform-express'
+import express, { type NextFunction, type Request, type Response } from 'express'
 
 import { AppModule } from './app.module'
+import type { RequestWithRawBody } from './common/raw-body'
 import { ThrottlerExceptionFilter } from './common/filters/throttler-exception.filter'
 import { resolveCorsOrigins } from './cors-origins'
 
 async function bootstrap() {
-  const app = await NestFactory.create(AppModule, { rawBody: true })
+  const app = await NestFactory.create<NestExpressApplication>(AppModule, {
+    bodyParser: false,
+  })
+
+  // Shopify compliance webhooks: corps brut requis pour HMAC-SHA256 (shopify.dev privacy-law-compliance).
+  app.use(
+    '/shopify/webhooks',
+    express.raw({ type: 'application/json' }),
+    (req: Request, _res: Response, next: NextFunction) => {
+      const r = req as RequestWithRawBody
+      if (Buffer.isBuffer(req.body)) {
+        r.rawBody = req.body
+        const text = req.body.toString('utf8')
+        try {
+          req.body = text.length > 0 ? JSON.parse(text) : {}
+        } catch {
+          req.body = {}
+        }
+      }
+      next()
+    },
+  )
+
+  app.use(
+    express.json({
+      verify: (req, _res, buf) => {
+        const r = req as RequestWithRawBody
+        if (!r.rawBody && buf?.length) {
+          r.rawBody = Buffer.from(buf)
+        }
+      },
+    }),
+  )
+  app.use(express.urlencoded({ extended: true }))
   const corsOrigins = resolveCorsOrigins()
   app.enableCors({
     origin: (

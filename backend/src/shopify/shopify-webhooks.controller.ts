@@ -2,6 +2,8 @@ import {
   Body,
   Controller,
   Headers,
+  HttpCode,
+  HttpStatus,
   Logger,
   Post,
   Req,
@@ -26,6 +28,7 @@ export class ShopifyWebhooksController {
 
   @Public()
   @SkipThrottle()
+  @HttpCode(HttpStatus.OK)
   @Post('customers/data_request')
   async customerDataRequest(
     @Body() payload: Record<string, unknown>,
@@ -39,6 +42,7 @@ export class ShopifyWebhooksController {
 
   @Public()
   @SkipThrottle()
+  @HttpCode(HttpStatus.OK)
   @Post('customers/redact')
   async customerRedact(
     @Body() payload: Record<string, unknown>,
@@ -52,6 +56,7 @@ export class ShopifyWebhooksController {
 
   @Public()
   @SkipThrottle()
+  @HttpCode(HttpStatus.OK)
   @Post('shop/redact')
   async shopRedact(
     @Body() payload: Record<string, unknown>,
@@ -65,6 +70,7 @@ export class ShopifyWebhooksController {
 
   @Public()
   @SkipThrottle()
+  @HttpCode(HttpStatus.OK)
   @Post('app/uninstalled')
   async appUninstalled(
     @Body() payload: Record<string, unknown>,
