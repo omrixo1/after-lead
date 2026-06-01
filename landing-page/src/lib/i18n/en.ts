@@ -14,11 +14,14 @@ export const en: Dictionary = {
     closeMenu: 'Close menu',
     mainNav: 'Main navigation',
     mobileNav: 'Mobile navigation',
+    exploreSection: 'Explore',
+    languageSection: 'Language',
+    getStartedSection: 'Get started',
   },
   hero: {
     badge: 'E-commerce · Scaling · MENA',
-    titleLine1: 'Scaling e-commerce',
-    titleLine2: '',
+    titleLine1: 'Scaling',
+    titleLine2: 'e-commerce',
     subtitle:
       'AfterLead unifies orders, operations, analytics, and finance — a rigorous stack for brands moving to the next level.',
     ctaPrimary: 'Start for free',
@@ -198,5 +201,6 @@ export const en: Dictionary = {
     fr: 'Français',
     en: 'English',
     ar: 'العربية',
+    floatingBar: 'Language and theme',
   },
 }

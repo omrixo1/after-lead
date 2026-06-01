@@ -32,6 +32,16 @@ const CalendarPage = lazy(() =>
 const DashboardPage = lazy(() =>
   import('@/pages/DashboardPage').then((m) => ({ default: m.DashboardPage })),
 )
+const DashboardJustMetricPlaceholderPage = lazy(() =>
+  import('@/pages/DashboardJustMetricPlaceholderPage').then((m) => ({
+    default: m.DashboardJustMetricPlaceholderPage,
+  })),
+)
+const DashboardConfirmationKpisPage = lazy(() =>
+  import('@/pages/DashboardConfirmationKpisPage').then((m) => ({
+    default: m.DashboardConfirmationKpisPage,
+  })),
+)
 const WorkspaceHubLayout = lazy(() =>
   import('@/pages/workspace/WorkspaceHubLayout').then((m) => ({
     default: m.WorkspaceHubLayout,
@@ -226,8 +236,29 @@ const router = createBrowserRouter([
                   { index: true, element: <Navigate to="/dashboard" replace /> },
                   {
                     path: 'dashboard',
-                    element: <DashboardPage />,
-                    handle: h('Dashboard'),
+                    children: [
+                      {
+                        index: true,
+                        element: <DashboardPage />,
+                        handle: h('KPIs Globaux'),
+                      },
+                      {
+                        path: 'livraison',
+                        element: <DashboardJustMetricPlaceholderPage title="KPIs Livraison" />,
+                        handle: h('KPIs Livraison'),
+                      },
+                      {
+                        path: 'confirmation',
+                        element: <DashboardConfirmationKpisPage />,
+                        handle: h('KPIs Confirmation'),
+                      },
+                      {
+                        path: 'confirmation-interne',
+                        element: (
+                          <Navigate to="/dashboard/confirmation?vue=externe" replace />
+                        ),
+                      },
+                    ],
                   },
                   {
                     path: 'ask-ai',

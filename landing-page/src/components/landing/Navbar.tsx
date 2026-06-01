@@ -4,10 +4,13 @@ import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
 import Link from 'next/link'
 import { useEffect, useMemo, useState } from 'react'
 
+import { getAppLoginUrl } from '@/lib/app-url'
+import { NAV_HREFS, demoRequestUrl } from '@/lib/landing'
 import { EASE_OUT_EXPO } from '@/lib/motion'
-import { APP_LOGIN_URL, NAV_HREFS, demoRequestUrl } from '@/lib/landing'
 
+import { AppNavLink } from './app-nav-link'
 import { LangSwitcher } from './lang-switcher'
+import { MobileNavMenu } from './mobile-nav-menu'
 import { useLocale, useTheme } from './preferences-provider'
 import { Logo } from './Logo'
 
@@ -21,17 +24,11 @@ function navLinkClass(isDark: boolean) {
     : 'text-[13px] font-medium text-foreground/50 transition-colors duration-200 hover:text-foreground/90'
 }
 
-function mobileNavLinkClass(isDark: boolean) {
-  return isDark
-    ? 'border-b border-border py-4 text-[15px] font-medium text-white/75 transition-colors hover:text-white'
-    : 'border-b border-border py-4 text-[15px] font-medium text-foreground/50 transition-colors hover:text-foreground/90'
-}
-
 const btnOutlineClass =
-  'rounded-[6px] border border-border px-4 py-2.5 text-[13px] font-medium text-foreground/70 transition-colors duration-200 hover:border-foreground/20 hover:text-foreground sm:px-5 sm:py-2'
+  'rounded-[6px] border border-border px-4 py-2.5 text-[13px] font-medium text-foreground/70 hover:border-foreground/20 hover:text-foreground active:scale-[0.98] sm:px-5 sm:py-2'
 
 const btnPrimaryClass =
-  'rounded-[6px] bg-brand px-4 py-2.5 text-[13px] font-medium text-white shadow-[0_2px_16px_rgba(252,90,49,0.25)] transition-opacity duration-200 hover:opacity-90 sm:px-5 sm:py-2'
+  'rounded-[6px] bg-brand px-4 py-2.5 text-[13px] font-medium text-white shadow-[0_2px_16px_rgba(252,90,49,0.25)] hover:brightness-105 active:scale-[0.98] sm:px-5 sm:py-2'
 
 export function Navbar() {
   const { t } = useLocale()
@@ -52,6 +49,7 @@ export function Navbar() {
   )
 
   const demoUrl = demoRequestUrl(t.demoMailSubject)
+  const loginUrl = getAppLoginUrl()
 
   useEffect(() => {
     const onScroll = () => setScrolled(window.scrollY > 12)
@@ -84,12 +82,7 @@ export function Navbar() {
 
   return (
     <>
-      <motion.header
-        initial={reduceMotion ? false : { y: -12, opacity: 0 }}
-        animate={{ y: 0, opacity: 1 }}
-        transition={{ duration: 0.5, ease: EASE_OUT_EXPO }}
-        className="pointer-events-none fixed inset-x-0 top-0 z-50 px-3 pt-3 sm:px-5 sm:pt-4"
-      >
+      <header className="pointer-events-none fixed inset-x-0 top-0 z-50 px-3 pt-3 sm:px-5 sm:pt-4 landing-nav-enter">
         <div
           className={`pointer-events-auto relative mx-auto max-w-[1200px] overflow-visible rounded-[6px] transition-[box-shadow] duration-300 ${
             scrolled || mobileOpen
@@ -103,7 +96,7 @@ export function Navbar() {
         >
           <div
             aria-hidden
-            className={`pointer-events-none absolute inset-0 rounded-[6px] backdrop-blur-2xl backdrop-saturate-150 transition-[background-color] duration-300 ${
+            className={`pointer-events-none absolute inset-0 rounded-[6px] backdrop-blur-md transition-[background-color] duration-200 ${
               isDark
                 ? scrolled || mobileOpen
                   ? 'bg-[#0a0a0a]/82'
@@ -134,18 +127,22 @@ export function Navbar() {
             </nav>
 
             <div className="relative hidden items-center justify-self-end gap-2.5 overflow-visible md:flex">
-              <a href={APP_LOGIN_URL} className={btnOutlineClass}>
+              <AppNavLink href={loginUrl} className={btnOutlineClass}>
                 {t.nav.login}
-              </a>
-              <a href={demoUrl} className={btnPrimaryClass}>
+              </AppNavLink>
+              <AppNavLink href={demoUrl} className={btnPrimaryClass}>
                 {t.nav.demo}
-              </a>
+              </AppNavLink>
               <LangSwitcher />
             </div>
 
             <button
               type="button"
-              className="inline-flex size-10 items-center justify-center justify-self-end rounded-full border border-border text-foreground/70 sm:col-start-3 md:hidden"
+              className={`inline-flex size-10 items-center justify-center justify-self-end rounded-lg border sm:col-start-3 md:hidden ${
+                isDark
+                  ? 'border-white/15 bg-white/[0.06] text-white/90'
+                  : 'border-border text-foreground/70'
+              } ${mobileOpen ? (isDark ? 'bg-white/10' : 'bg-foreground/[0.04]') : ''}`}
               aria-expanded={mobileOpen}
               aria-label={mobileOpen ? t.nav.closeMenu : t.nav.openMenu}
               onClick={() => setMobileOpen((o) => !o)}
@@ -167,37 +164,23 @@ export function Navbar() {
                 animate={{ opacity: 1, height: 'auto' }}
                 exit={{ opacity: 0, height: 0 }}
                 transition={{ duration: 0.22, ease: EASE_OUT_EXPO }}
-                className="overflow-hidden border-t border-border md:hidden"
+                className={`overflow-hidden border-t md:hidden ${
+                  isDark ? 'border-white/10 bg-[#0a0a0a]/96' : 'border-border bg-white/96'
+                }`}
               >
-                <nav className="flex flex-col px-4 py-5" aria-label={t.nav.mobileNav}>
-                  {navLinks.map((link) => (
-                    <a
-                      key={link.href}
-                      href={link.href}
-                      className={mobileNavLinkClass(isDark)}
-                      onClick={() => setMobileOpen(false)}
-                    >
-                      {link.label}
-                    </a>
-                  ))}
-                  <div className="mt-5 flex justify-center">
-                    <LangSwitcher />
-                  </div>
-                  <div className="mt-5 flex flex-col gap-2.5">
-                    <a href={APP_LOGIN_URL} className={`py-2.5 text-center ${btnOutlineClass}`}>
-                      {t.nav.login}
-                    </a>
-                    <a href={demoUrl} className={`py-2.5 text-center ${btnPrimaryClass}`}>
-                      {t.nav.demo}
-                    </a>
-                  </div>
-                </nav>
+                <MobileNavMenu
+                  links={navLinks}
+                  loginUrl={loginUrl}
+                  demoUrl={demoUrl}
+                  isDark={isDark}
+                  onNavigate={() => setMobileOpen(false)}
+                />
               </motion.div>
             ) : null}
           </AnimatePresence>
           </div>
         </div>
-      </motion.header>
+      </header>
 
       <motion.button
         type="button"

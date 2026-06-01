@@ -354,8 +354,29 @@ h6,
   transition: box-shadow 0.25s ease;
 }
 
+@media (prefers-reduced-motion: no-preference) {
+  @keyframes landing-nav-enter {
+    from {
+      opacity: 0;
+      transform: translateY(-8px);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
+
+  .landing-nav-enter {
+    animation: landing-nav-enter 0.4s cubic-bezier(0.16, 1, 0.3, 1) both;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .marquee-track {
+    animation: none;
+  }
+
+  .landing-nav-enter {
     animation: none;
   }
 

@@ -24,7 +24,21 @@ import {
 } from '@/components/ui/collapsible'
 import { useAuth } from '@/auth/auth-context'
 import { Separator } from '@/components/ui/separator'
-import { getAllowedNavSections } from '@/config/navigation'
+import {
+  getAllowedNavSections,
+  isNavChildHrefActive,
+  type NavIcon,
+  type NavItem,
+} from '@/config/navigation'
+
+type SidebarSearchHit = {
+  title: string
+  href: string
+  icon: NavIcon
+  brandIcon?: boolean
+  section: string
+  haystack: string
+}
 import {
   isSettingsShellPath,
   isSettingsSidebarItemActive,
@@ -38,6 +52,7 @@ import {
   sidebarNavExpandedClass,
   sidebarNavIconClass,
   sidebarNavRailClass,
+  sidebarNavSubLinkClass,
 } from '@/components/layout/sidebar-nav-link'
 import { academyNavIconClass } from '@/lib/academy-ui'
 import { cn } from '@/lib/utils'
@@ -56,6 +71,67 @@ export function getCollapsedRailClass(isActive: boolean) {
 
 export function getCollapsedRailFooterClass(isActive: boolean) {
   return sidebarNavRailClass(isActive)
+}
+
+function SidebarNavHubItem({
+  item,
+  onNavigate,
+}: {
+  item: NavItem
+  onNavigate?: () => void
+}) {
+  const location = useLocation()
+  const children = item.children ?? []
+  const Icon = item.icon
+  const hubActive = children.some((child) =>
+    isNavChildHrefActive(child.href, location.pathname),
+  )
+  const defaultOpen = hubActive
+
+  return (
+    <Collapsible defaultOpen={defaultOpen} key={item.href}>
+      <CollapsibleTrigger
+        className={cn(
+          'group flex w-full items-center gap-3 rounded-lg px-2 py-2 text-left text-sm font-medium outline-none',
+          'transition-[background-color,color] duration-200 ease-out motion-reduce:transition-none',
+          'hover:bg-[#F5F5F5]/90 dark:hover:bg-white/5',
+          'focus-visible:ring-2 focus-visible:ring-slate-300/50',
+          'text-[#525866] dark:text-muted-foreground',
+          '[&[data-state=open]>svg:last-child]:rotate-180',
+        )}
+      >
+        <Icon className={resolveSidebarNavIconClass(hubActive, item.brandIcon)} aria-hidden />
+        <span className="min-w-0 flex-1 truncate">{item.title}</span>
+        <ChevronDown
+          className={cn(
+            'size-4 shrink-0 transition-transform duration-200 ease-out motion-reduce:transition-none',
+            academyNavIconClass,
+          )}
+          aria-hidden
+        />
+      </CollapsibleTrigger>
+      <CollapsibleContent className="overflow-hidden space-y-px pt-0.5">
+        <SidebarNavItemGroup className="space-y-px" layoutKey={`${item.href}-children`}>
+          {children.map((child) => {
+            const active = isNavChildHrefActive(child.href, location.pathname)
+            return (
+              <NavLink
+                key={child.href}
+                to={child.href}
+                end={child.href === '/dashboard'}
+                onClick={onNavigate}
+                aria-current={active ? 'page' : undefined}
+                data-sidebar-nav-active={active ? 'true' : undefined}
+                className={sidebarNavSubLinkClass(active)}
+              >
+                <span className="min-w-0 flex-1 truncate">{child.title}</span>
+              </NavLink>
+            )
+          })}
+        </SidebarNavItemGroup>
+      </CollapsibleContent>
+    </Collapsible>
+  )
 }
 
 function normalizeSearchText(value: string): string {
@@ -90,17 +166,37 @@ export function SidebarNav({ collapsed, onNavigate, searchInputRef }: SidebarNav
     }
   }, [location.pathname, location.search])
 
-  const searchablePages = useMemo(
-    () =>
-      navSections.flatMap((section) =>
-        section.items.map((item) => ({
-          ...item,
-          section: section.label,
-          haystack: normalizeSearchText(`${item.title} ${item.href} ${section.label}`),
-        })),
-      ),
-    [navSections],
-  )
+  const searchablePages = useMemo((): SidebarSearchHit[] => {
+    const hits: SidebarSearchHit[] = []
+    for (const section of navSections) {
+      for (const item of section.items) {
+        if (item.children?.length) {
+          for (const child of item.children) {
+            hits.push({
+              title: child.title,
+              href: child.href,
+              icon: item.icon,
+              brandIcon: item.brandIcon,
+              section: section.label,
+              haystack: normalizeSearchText(
+                `${child.title} ${child.href} ${item.title} ${section.label}`,
+              ),
+            })
+          }
+        } else {
+          hits.push({
+            title: item.title,
+            href: item.href,
+            icon: item.icon,
+            brandIcon: item.brandIcon,
+            section: section.label,
+            haystack: normalizeSearchText(`${item.title} ${item.href} ${section.label}`),
+          })
+        }
+      }
+    }
+    return hits
+  }, [navSections])
 
   const searchHits = useMemo(() => {
     const term = normalizeSearchText(searchQuery)
@@ -483,6 +579,9 @@ export function SidebarNav({ collapsed, onNavigate, searchInputRef }: SidebarNav
               <CollapsibleContent className="overflow-hidden space-y-px pt-1">
                 <SidebarNavItemGroup className="space-y-px" layoutKey={section.label}>
                   {items.map((item) => {
+                    if (item.children?.length) {
+                      return <SidebarNavHubItem key={item.href} item={item} onNavigate={onNavigate} />
+                    }
                     const Icon = item.icon
                     return (
                       <NavLink

@@ -14,11 +14,14 @@ export const ar: Dictionary = {
     closeMenu: 'إغلاق القائمة',
     mainNav: 'التنقل الرئيسي',
     mobileNav: 'التنقل على الجوال',
+    exploreSection: 'استكشف',
+    languageSection: 'اللغة',
+    getStartedSection: 'ابدأ الآن',
   },
   hero: {
     badge: 'التجارة الإلكترونية · التوسع · MENA',
-    titleLine1: 'Scaling e-commerce',
-    titleLine2: '',
+    titleLine1: 'Scaling',
+    titleLine2: 'e-commerce',
     subtitle:
       'AfterLead يوحّد الطلبات والعمليات والتحليلات والمالية — منظومة متكاملة للعلامات التي تتوسع.',
     ctaPrimary: 'ابدأ مجاناً',
@@ -198,5 +201,6 @@ export const ar: Dictionary = {
     fr: 'Français',
     en: 'English',
     ar: 'العربية',
+    floatingBar: 'اللغة والمظهر',
   },
 }

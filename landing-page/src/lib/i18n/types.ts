@@ -18,6 +18,9 @@ export type Dictionary = {
     closeMenu: string
     mainNav: string
     mobileNav: string
+    exploreSection: string
+    languageSection: string
+    getStartedSection: string
   }
   hero: {
     badge: string
@@ -119,6 +122,7 @@ export type Dictionary = {
     fr: string
     en: string
     ar: string
+    floatingBar: string
   }
 }
 

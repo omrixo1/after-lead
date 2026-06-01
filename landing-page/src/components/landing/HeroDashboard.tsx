@@ -71,11 +71,13 @@ export function HeroDashboardPanel({ scrollTargetRef }: HeroDashboardPanelProps)
         </motion.div>
       ) : (
         <div className="pointer-events-none relative mx-auto max-w-[980px]">
-          <div className="relative h-[320px] sm:h-[340px] md:h-[400px]">{mockupShell}</div>
+          <div className="relative h-[min(52vw,240px)] min-h-[200px] sm:h-[340px] md:h-[400px]">
+            {mockupShell}
+          </div>
         </div>
       )}
 
-      <p className="relative mx-auto mt-10 max-w-2xl px-1 text-center text-[15px] leading-relaxed text-muted-foreground sm:mt-14 sm:px-0 sm:text-lg md:mt-16">
+      <p className="relative mx-auto mt-8 max-w-[22rem] px-2 text-center text-[13px] leading-[1.55] text-muted-foreground sm:mt-14 sm:max-w-2xl sm:px-0 sm:text-lg md:mt-16">
         {t.hero.footnote}
       </p>
     </>

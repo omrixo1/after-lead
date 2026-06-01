@@ -8,10 +8,7 @@ export const BRAND = {
   textMuted: '#9ca3af',
 } as const
 
-const appOrigin =
-  process.env.NEXT_PUBLIC_APP_URL?.replace(/\/$/, '') ?? 'https://app.afterlead.io'
-
-export const APP_LOGIN_URL = `${appOrigin}/login`
+export { APP_LOGIN_URL, APP_ORIGIN_FOR_PRECONNECT, getAppLoginUrl, getAppOrigin } from '@/lib/app-url'
 
 export function demoRequestUrl(subject: string) {
   return `mailto:contact@afterlead.io?subject=${encodeURIComponent(subject)}`

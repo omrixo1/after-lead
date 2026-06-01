@@ -48,6 +48,18 @@ import {
   type AnalyticsReadiness,
 } from './analytics-readiness.util'
 import { resolveConfirmationAnalytics } from './analytics-confirmation.util'
+import {
+  computeDashboardConfirmationKpis,
+  listConfirmationKpiAgents,
+  type ConfirmationKpiAgentOption,
+  type ConfirmationKpiScope,
+  type DashboardConfirmationKpis,
+} from './dashboard-confirmation-kpis.util'
+import type {
+  ConfirmationKpiFiltersQueryDto,
+  ConfirmationKpisQueryDto,
+  ConfirmationKpisTrendsQueryDto,
+} from './dto/confirmation-kpis-query.dto'
 
 function dateBounds(fromIso?: string, toIso?: string): { from: Date; to: Date } {
   const now = new Date()
@@ -1180,5 +1192,66 @@ export class AnalyticsService {
     )
     const totalCogs = productCogs + fulfillmentCost + confirmationCost
     return computeBeRoas(totalCogs, adSpendFromDb)
+  }
+
+  async getConfirmationKpis(
+    tenantId: string,
+    query: ConfirmationKpisQueryDto,
+  ): Promise<DashboardConfirmationKpis> {
+    const { from, to } = dateBounds(query.from, query.to)
+    return computeDashboardConfirmationKpis(
+      this.prisma,
+      this.confirmationKpisQueryArgs(tenantId, query, from, to),
+    )
+  }
+
+  async listConfirmationKpiAgents(
+    tenantId: string,
+    query: ConfirmationKpiFiltersQueryDto,
+  ): Promise<{ agents: ConfirmationKpiAgentOption[] }> {
+    const { from, to } = dateBounds(query.from, query.to)
+    const agents = await listConfirmationKpiAgents(this.prisma, {
+      tenantId,
+      from,
+      to,
+      channelIntegrationId: query.channelIntegrationId,
+      scope: query.scope as ConfirmationKpiScope,
+    })
+    return { agents }
+  }
+
+  private confirmationKpisQueryArgs(
+    tenantId: string,
+    query: ConfirmationKpisQueryDto,
+    from: Date,
+    to: Date,
+  ) {
+    return {
+      tenantId,
+      from,
+      to,
+      channelIntegrationId: query.channelIntegrationId,
+      scope: query.scope as ConfirmationKpiScope,
+      agentUserId: query.agentUserId,
+      fulfillmentType: query.fulfillmentType,
+    }
+  }
+
+  async getConfirmationKpisTrends(
+    tenantId: string,
+    query: ConfirmationKpisTrendsQueryDto,
+  ): Promise<{ buckets: DashboardConfirmationKpis[] }> {
+    const { from, to } = dateBounds(query.from, query.to)
+    const bucketCount = query.buckets ?? 6
+    const slices = periodBucketsIso(from.toISOString(), to.toISOString(), bucketCount)
+    const buckets = await Promise.all(
+      slices.map((slice) =>
+        computeDashboardConfirmationKpis(
+          this.prisma,
+          this.confirmationKpisQueryArgs(tenantId, query, new Date(slice.from), new Date(slice.to)),
+        ),
+      ),
+    )
+    return { buckets }
   }
 }

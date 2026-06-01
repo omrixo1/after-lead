@@ -8,6 +8,11 @@ import { JwtAuthGuard } from '../common/guards/jwt-auth.guard'
 import { resolveRequestTenantId } from '../common/request-tenant.util'
 
 import {
+  ConfirmationKpiFiltersQueryDto,
+  ConfirmationKpisQueryDto,
+  ConfirmationKpisTrendsQueryDto,
+} from './dto/confirmation-kpis-query.dto'
+import {
   AnalyticsProductsQueryDto,
   AnalyticsSummaryQueryDto,
   AnalyticsTrendsQueryDto,
@@ -73,6 +78,55 @@ export class AnalyticsController {
   ) {
     const t = resolveRequestTenantId(req.user, tenantId)
     return this.analytics.getTrends(t, query)
+  }
+
+  @Get('confirmation-kpis')
+  @Header('Cache-Control', 'private, max-age=60, stale-while-revalidate=30')
+  @Throttle({
+    default: {
+      limit: 60,
+      ttl: 60_000,
+      getTracker: (req: Record<string, unknown>, _ctx: ExecutionContext) =>
+        analyticsSummaryTracker(req),
+    },
+  })
+  confirmationKpis(
+    @Req() req: { user: JwtPayloadUser },
+    @Query('tenantId') tenantId: string | undefined,
+    @Query() query: ConfirmationKpisQueryDto,
+  ) {
+    const t = resolveRequestTenantId(req.user, tenantId)
+    return this.analytics.getConfirmationKpis(t, query)
+  }
+
+  @Get('confirmation-kpis/agents')
+  @Header('Cache-Control', 'private, max-age=60, stale-while-revalidate=30')
+  confirmationKpiAgents(
+    @Req() req: { user: JwtPayloadUser },
+    @Query('tenantId') tenantId: string | undefined,
+    @Query() query: ConfirmationKpiFiltersQueryDto,
+  ) {
+    const t = resolveRequestTenantId(req.user, tenantId)
+    return this.analytics.listConfirmationKpiAgents(t, query)
+  }
+
+  @Get('confirmation-kpis/trends')
+  @Header('Cache-Control', 'private, max-age=60, stale-while-revalidate=30')
+  @Throttle({
+    default: {
+      limit: 30,
+      ttl: 60_000,
+      getTracker: (req: Record<string, unknown>, _ctx: ExecutionContext) =>
+        analyticsSummaryTracker(req),
+    },
+  })
+  confirmationKpiTrends(
+    @Req() req: { user: JwtPayloadUser },
+    @Query('tenantId') tenantId: string | undefined,
+    @Query() query: ConfirmationKpisTrendsQueryDto,
+  ) {
+    const t = resolveRequestTenantId(req.user, tenantId)
+    return this.analytics.getConfirmationKpisTrends(t, query)
   }
 
   @Get('products')

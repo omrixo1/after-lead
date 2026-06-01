@@ -14,11 +14,14 @@ export const fr: Dictionary = {
     closeMenu: 'Fermer le menu',
     mainNav: 'Navigation principale',
     mobileNav: 'Navigation mobile',
+    exploreSection: 'Découvrir',
+    languageSection: 'Langue',
+    getStartedSection: 'Commencer',
   },
   hero: {
-    badge: 'E-commerce · Scaling · MENA',
-    titleLine1: 'Scaling e-commerce',
-    titleLine2: '',
+    badge: 'Plateforme ERP · COD · MENA',
+    titleLine1: 'Scaling',
+    titleLine2: 'e-commerce',
     subtitle:
       'AfterLead unifie commandes, opérations, analytics et finance — une stack rigoureuse pour les marques qui passent à l’échelle.',
     ctaPrimary: 'Démarrer gratuitement',
@@ -198,5 +201,6 @@ export const fr: Dictionary = {
     fr: 'Français',
     en: 'English',
     ar: 'العربية',
+    floatingBar: 'Langue et thème',
   },
 }

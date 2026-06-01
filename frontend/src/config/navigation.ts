@@ -32,10 +32,31 @@ export type NavIcon =
   | LucideIcon
   | ComponentType<{ className?: string; 'aria-hidden'?: boolean | 'true' | 'false' }>
 
+export type NavChildItem = {
+  title: string
+  href: string
+}
+
+/** Sous-vues métriques JustMetric sous le tableau de bord (implémentation à venir). */
+export const dashboardJustMetricNavChildren: NavChildItem[] = [
+  { title: 'KPIs Globaux', href: '/dashboard' },
+  { title: 'KPIs Confirmation', href: '/dashboard/confirmation' },
+  { title: 'KPIs Livraison', href: '/dashboard/livraison' },
+]
+
+/** Ancienne route — redirigée vers la vue interne de KPIs Confirmation. */
+export const dashboardConfirmationInterneLegacyHref = '/dashboard/confirmation-interne' as const
+
+export function isDashboardJustMetricHref(href: string): boolean {
+  return href === '/dashboard' || href.startsWith('/dashboard/')
+}
+
 export type NavItem = {
   title: string
   href: string
   icon: NavIcon
+  /** Sous-pages affichées sous l’entrée (ex. hub Tableau de bord). */
+  children?: NavChildItem[]
   /** Couleur de marque (ex. logo Meta) au lieu des couleurs nav Lucide. */
   brandIcon?: boolean
   /** Visible uniquement pour les super administrateurs. */
@@ -51,7 +72,12 @@ export const navSections: NavSection[] = [
   {
     label: 'Overview',
     items: [
-      { title: 'Dashboard', href: '/dashboard', icon: LayoutDashboard },
+      {
+        title: 'Dashboard',
+        href: '/dashboard',
+        icon: LayoutDashboard,
+        children: dashboardJustMetricNavChildren,
+      },
       { title: WORKSPACE_HUB_TITLE, href: WORKSPACE_HUB_NAV_HREF, icon: WORKSPACE_HUB_ICON },
     ],
   },
@@ -95,7 +121,32 @@ export const navSections: NavSection[] = [
   },
 ]
 
-export const allNavItems: NavItem[] = navSections.flatMap((s) => s.items)
+function flattenNavItems(items: NavItem[]): NavItem[] {
+  return items.flatMap((item) => {
+    if (!item.children?.length) return [item]
+    return item.children.map((child) => ({
+      title: child.title,
+      href: child.href,
+      icon: item.icon,
+      brandIcon: item.brandIcon,
+      superAdminOnly: item.superAdminOnly,
+    }))
+  })
+}
+
+export const allNavItems: NavItem[] = navSections.flatMap((s) => flattenNavItems(s.items))
+
+export function isNavChildHrefActive(href: string, pathname: string): boolean {
+  if (href === '/dashboard') return pathname === '/dashboard' || pathname === '/'
+  if (href === '/dashboard/confirmation') {
+    return (
+      pathname === '/dashboard/confirmation' ||
+      pathname === dashboardConfirmationInterneLegacyHref
+    )
+  }
+  if (pathname === href) return true
+  return href !== '/' && pathname.startsWith(`${href}/`)
+}
 
 /** Espace sans onglets : route réservée au layout (non affichée dans le menu). */
 export const RECENT_WORKSPACE_HREF = '/recent' as const
@@ -115,7 +166,7 @@ function hasReportsModuleAccess(
 
 function itemAllowed(href: string, allowed: Set<string>): boolean {
   if (allowed.has(href)) return true
-  if (href === '/dashboard') {
+  if (isDashboardJustMetricHref(href)) {
     return allowed.has('/dashboard') || [...REPORTS_HREFS].some((h) => allowed.has(h))
   }
   if (href === WORKSPACE_HUB_PATH_PREFIX || href === WORKSPACE_HUB_NAV_HREF) {
@@ -133,8 +184,16 @@ function itemAllowed(href: string, allowed: Set<string>): boolean {
   return false
 }
 
+function visibleNavChildren(item: NavItem, allowed: Set<string>, isSuperAdmin: boolean): NavChildItem[] {
+  if (!item.children?.length) return []
+  if (isSuperAdmin) return item.children
+  return item.children.filter((child) => itemAllowed(child.href, allowed))
+}
+
 function navItemVisible(item: NavItem, allowed: Set<string>, isSuperAdmin: boolean) {
   if (item.superAdminOnly && !isSuperAdmin) return false
+  const children = visibleNavChildren(item, allowed, isSuperAdmin)
+  if (children.length > 0) return true
   if (isSuperAdmin) return true
   return itemAllowed(item.href, allowed)
 }
@@ -144,7 +203,13 @@ export function getAllowedNavSections(moduleAccess: string[] | undefined, isSupe
   return navSections
     .map((section) => ({
       ...section,
-      items: section.items.filter((item) => navItemVisible(item, allowed, isSuperAdmin)),
+      items: section.items
+        .filter((item) => navItemVisible(item, allowed, isSuperAdmin))
+        .map((item) => {
+          const children = visibleNavChildren(item, allowed, isSuperAdmin)
+          if (children.length === 0) return item
+          return { ...item, children }
+        }),
     }))
     .filter((section) => section.items.length > 0)
 }
@@ -183,7 +248,7 @@ export function canAccessHref(href: string, moduleAccess: string[] | undefined, 
   }
   if (isSuperAdmin) return true
   const access = moduleAccess ?? []
-  if (href === '/dashboard') {
+  if (isDashboardJustMetricHref(href)) {
     return access.includes('/dashboard') || access.some((h) => REPORTS_HREFS.has(h))
   }
   if (href === '/calendar' || href.startsWith('/calendar/')) {

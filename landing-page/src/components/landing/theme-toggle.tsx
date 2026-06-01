@@ -2,10 +2,24 @@
 
 import { useEffect, useState } from 'react'
 
+import { cn } from '@/lib/cn'
+
 import { LangSwitcher } from './lang-switcher'
 import { PreferencesProvider, useLocale, useTheme } from './preferences-provider'
 
-function ThemeToggleButton() {
+const FLOATING_SHELL =
+  'overflow-hidden rounded-2xl border border-border bg-surface-elevated/95 shadow-[0_10px_40px_rgba(15,23,42,0.14)] ring-1 ring-foreground/[0.05] backdrop-blur-md dark:shadow-[0_10px_40px_rgba(0,0,0,0.45)] dark:ring-white/[0.06]'
+
+const FAB_BTN =
+  'touch-manipulation flex size-11 shrink-0 items-center justify-center text-muted-foreground transition-colors hover:text-brand active:scale-[0.96]'
+
+function ThemeToggleButton({
+  className = '',
+  variant = 'standalone',
+}: {
+  className?: string
+  variant?: 'standalone' | 'floating'
+}) {
   const { theme, toggleTheme } = useTheme()
   const { t } = useLocale()
   const [mounted, setMounted] = useState(false)
@@ -22,7 +36,13 @@ function ThemeToggleButton() {
       onClick={toggleTheme}
       aria-label={mounted ? (isDark ? t.theme.light : t.theme.dark) : t.theme.dark}
       suppressHydrationWarning
-      className="flex size-12 items-center justify-center rounded-full border border-border bg-surface-elevated text-foreground shadow-[0_8px_32px_rgba(0,0,0,0.18)] transition-colors duration-200 hover:border-brand/30 hover:text-brand"
+      className={cn(
+        FAB_BTN,
+        variant === 'standalone' &&
+          'size-12 rounded-full border border-border bg-surface-elevated shadow-[0_8px_32px_rgba(0,0,0,0.18)] hover:border-brand/30',
+        variant === 'floating' && 'rounded-none bg-transparent hover:bg-foreground/[0.06]',
+        className,
+      )}
     >
       {!mounted ? (
         <span className="size-5" aria-hidden />
@@ -48,10 +68,25 @@ function ThemeToggleButton() {
 }
 
 function FloatingControls() {
+  const { t } = useLocale()
+
   return (
-    <div className="fixed bottom-[max(1rem,env(safe-area-inset-bottom))] end-4 z-[60] flex flex-col items-end gap-2 sm:bottom-6 sm:end-6">
-      <LangSwitcher placement="top" size="compact" className="md:hidden" />
-      <ThemeToggleButton />
+    <div className="fixed bottom-[max(1rem,env(safe-area-inset-bottom))] end-4 z-[60] sm:bottom-6 sm:end-6">
+      {/* Mobile : groupe unique langue + thème */}
+      <div
+        className={cn(FLOATING_SHELL, 'flex flex-col md:hidden')}
+        role="group"
+        aria-label={t.lang.floatingBar}
+      >
+        <LangSwitcher placement="top" size="floating" />
+        <div className="h-px w-full bg-border" aria-hidden />
+        <ThemeToggleButton variant="floating" />
+      </div>
+
+      {/* Desktop : thème seul (langue dans la navbar) */}
+      <div className="hidden md:block">
+        <ThemeToggleButton variant="standalone" />
+      </div>
     </div>
   )
 }

@@ -12,7 +12,7 @@ type LangSwitcherProps = {
   className?: string
   /** Ouvre vers le haut (contrôles flottants en bas de page). */
   placement?: 'bottom' | 'top'
-  size?: 'default' | 'compact'
+  size?: 'default' | 'compact' | 'floating'
 }
 
 function GlobeIcon({ className }: { className?: string }) {
@@ -74,9 +74,11 @@ export function LangSwitcher({
   }, [open])
 
   const triggerClass =
-    size === 'compact'
-      ? 'size-10 rounded-full border border-border bg-surface-elevated text-muted-foreground shadow-[0_8px_32px_rgba(0,0,0,0.18)] hover:border-brand/30 hover:text-brand'
-      : 'size-9 rounded-lg border border-border bg-surface-elevated/80 text-muted-foreground hover:border-brand/30 hover:text-foreground'
+    size === 'floating'
+      ? 'size-11 rounded-none border-0 bg-transparent text-muted-foreground shadow-none hover:bg-foreground/[0.06] hover:text-brand'
+      : size === 'compact'
+        ? 'size-10 rounded-full border border-border bg-surface-elevated text-muted-foreground shadow-[0_8px_32px_rgba(0,0,0,0.18)] hover:border-brand/30 hover:text-brand'
+        : 'size-9 rounded-lg border border-border bg-surface-elevated/80 text-muted-foreground hover:border-brand/30 hover:text-foreground'
 
   const menuPositionClass =
     placement === 'top'
@@ -94,7 +96,11 @@ export function LangSwitcher({
         onClick={() => setOpen((value) => !value)}
         className={`inline-flex items-center justify-center transition-colors duration-200 ${triggerClass}`}
       >
-        <GlobeIcon className={size === 'compact' ? 'size-5' : 'size-[18px]'} />
+        <GlobeIcon
+          className={
+            size === 'floating' || size === 'compact' ? 'size-5' : 'size-[18px]'
+          }
+        />
       </button>
 
       <AnimatePresence>

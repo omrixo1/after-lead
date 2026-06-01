@@ -3,6 +3,7 @@ import Script from 'next/script'
 
 import { JsonLd } from '@/components/landing/json-ld'
 import { ThemeShell } from '@/components/landing/theme-toggle'
+import { APP_ORIGIN_FOR_PRECONNECT } from '@/lib/app-url'
 import { preferencesInitScript } from '@/lib/preferences'
 import { organizationJsonLd, rootMetadata } from '@/lib/seo'
 
@@ -42,6 +43,8 @@ export default function RootLayout({
           type="font/woff2"
           crossOrigin="anonymous"
         />
+        <link rel="preconnect" href={APP_ORIGIN_FOR_PRECONNECT} />
+        <link rel="dns-prefetch" href={APP_ORIGIN_FOR_PRECONNECT} />
       </head>
       <body className="min-h-dvh bg-background font-sans text-foreground antialiased">
         <JsonLd data={organizationJsonLd()} />

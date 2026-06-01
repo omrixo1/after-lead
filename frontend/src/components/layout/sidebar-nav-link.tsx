@@ -7,6 +7,17 @@ import { cn } from '@/lib/utils'
 const SIDEBAR_MOTION =
   'transition-[background-color,color,box-shadow,transform] duration-200 ease-out motion-reduce:transition-none'
 
+export function sidebarNavSubLinkClass(isActive: boolean) {
+  return cn(
+    'relative z-10 flex w-full items-center rounded-lg py-1.5 pl-9 pr-2 text-sm outline-none',
+    SIDEBAR_MOTION,
+    'focus-visible:ring-2 focus-visible:ring-slate-300/50',
+    isActive
+      ? cn('font-medium', topbarTabIconActiveClass)
+      : 'text-[#525866] hover:text-[#121212] dark:text-muted-foreground dark:hover:text-foreground',
+  )
+}
+
 export function sidebarNavExpandedClass(isActive: boolean) {
   return cn(
     'relative z-10 flex w-full items-center gap-3 rounded-lg px-2 py-2 text-sm font-medium outline-none',

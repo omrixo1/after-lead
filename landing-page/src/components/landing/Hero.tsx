@@ -2,7 +2,9 @@
 
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 
-import { APP_LOGIN_URL } from '@/lib/landing'
+import { getAppLoginUrl } from '@/lib/app-url'
+
+import { AppNavLink } from './app-nav-link'
 
 import { HeroDashboardPanel } from './HeroDashboard'
 import { useLocale } from './locale-provider'
@@ -13,7 +15,38 @@ const GRAIN_BG = `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/s
 
 const GRAIN_BG_COARSE = `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='280' height='280'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.95' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E")`
 
-const HERO_HEADLINE = 'Scaling\u00A0e-commerce'
+function HeroTitle({ line1, line2 }: { line1: string; line2: string }) {
+  const second = line2.trim()
+  const desktopText = second ? `${line1}\u00A0${second}` : line1.replace(/\s+/g, '\u00A0')
+
+  if (second) {
+    return (
+      <>
+        <span className="hero-sui__headline-mobile">
+          <span className="hero-sui__headline-line">{line1}</span>
+          <span className="hero-sui__headline-line">{second}</span>
+        </span>
+        <span className="hero-sui__headline-desktop">{desktopText}</span>
+      </>
+    )
+  }
+
+  const words = line1.trim().split(/\s+/).filter(Boolean)
+  if (words.length < 2) {
+    return <span className="hero-sui__headline-desktop">{line1}</span>
+  }
+  const last = words.pop()!
+  const first = words.join(' ')
+  return (
+    <>
+      <span className="hero-sui__headline-mobile">
+        <span className="hero-sui__headline-line">{first}</span>
+        <span className="hero-sui__headline-line">{last}</span>
+      </span>
+      <span className="hero-sui__headline-desktop">{`${first}\u00A0${last}`}</span>
+    </>
+  )
+}
 
 function HeroBackground() {
   return (
@@ -46,51 +79,36 @@ function HeroBackground() {
   )
 }
 
-function prefersSimpleWave(): boolean {
-  if (typeof navigator === 'undefined') return false
-  const ua = navigator.userAgent
-  const isIOS =
-    /iPad|iPhone|iPod/i.test(ua) ||
-    (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)
-  const isSafari = /Safari/i.test(ua) && !/Chrome|CriOS|Chromium|Edg|OPR|FxiOS|Android/i.test(ua)
-  return isIOS || isSafari
-}
-
 function HeroImpactCopy() {
   const { t } = useLocale()
 
   return (
-    <div className="hero-sui__content mx-auto flex w-full max-w-5xl flex-col items-center overflow-visible px-2 text-center sm:px-4">
-      <p
-        className="hero-sui__copy-badge hero-sui__copy-item mb-8 font-display uppercase sm:mb-10"
-        style={{
-          fontSize: '11px',
-          letterSpacing: '0.3em',
-          color: 'rgba(255,255,255,0.45)',
-        }}
-      >
-        Plateforme ERP · COD · MENA
+    <div className="hero-sui__content mx-auto flex w-full max-w-5xl flex-col items-center px-1 text-center sm:px-4">
+      <p className="hero-sui__copy-badge hero-sui__copy-item mb-5 max-w-[18rem] font-display text-[10px] uppercase leading-snug tracking-[0.14em] text-white/45 sm:mb-10 sm:max-w-none sm:text-[11px] sm:tracking-[0.3em]">
+        {t.hero.badge}
       </p>
 
-      <h1 className="hero-sui__copy-headline hero-sui__copy-item hero-sui__headline">{HERO_HEADLINE}</h1>
+      <h1 className="hero-sui__copy-headline hero-sui__copy-item hero-sui__headline">
+        <HeroTitle line1={t.hero.titleLine1} line2={t.hero.titleLine2} />
+      </h1>
 
-      <p className="hero-sui__copy-sub hero-sui__copy-item mx-auto mt-8 max-w-3xl text-[15px] leading-relaxed text-white/85 sm:mt-10 sm:text-base md:text-[17px]">
+      <p className="hero-sui__copy-sub hero-sui__copy-item mx-auto mt-5 max-w-[22rem] text-[14px] leading-[1.55] text-white/85 sm:mt-10 sm:max-w-3xl sm:text-base md:text-[17px]">
         {t.hero.subtitle}
       </p>
 
-      <div className="hero-sui__copy-cta mt-10 flex w-full max-w-md flex-col items-stretch gap-3 sm:mt-12 sm:max-w-none sm:flex-row sm:items-center sm:justify-center sm:gap-4">
-        <a
-          href={APP_LOGIN_URL}
-          className="hero-sui__copy-cta-btn inline-flex min-h-11 items-center justify-center rounded-[6px] bg-[#0a0a0a] px-8 text-[15px] font-semibold text-white transition-opacity duration-200 hover:opacity-90 sm:w-auto"
+      <div className="hero-sui__copy-cta mt-7 flex w-full max-w-[20rem] flex-col gap-2.5 sm:mt-12 sm:max-w-none sm:flex-row sm:items-center sm:justify-center sm:gap-4">
+        <AppNavLink
+          href={getAppLoginUrl()}
+          className="hero-sui__copy-cta-btn inline-flex min-h-12 w-full items-center justify-center rounded-[6px] bg-[#0a0a0a] px-5 text-[14px] font-semibold text-white hover:brightness-110 active:scale-[0.98] sm:min-h-11 sm:w-auto sm:px-8 sm:text-[15px]"
         >
           {t.hero.ctaPrimary}
-        </a>
-        <a
+        </AppNavLink>
+        <AppNavLink
           href="#demo"
-          className="hero-sui__copy-cta-btn inline-flex min-h-11 items-center justify-center rounded-[6px] bg-white px-8 text-[15px] font-semibold text-[#0a0a0a] transition-opacity duration-200 hover:opacity-90 sm:w-auto"
+          className="hero-sui__copy-cta-btn inline-flex min-h-12 w-full items-center justify-center rounded-[6px] bg-white px-5 text-[14px] font-semibold text-[#0a0a0a] hover:brightness-95 active:scale-[0.98] sm:min-h-11 sm:w-auto sm:px-8 sm:text-[15px]"
         >
           {t.hero.ctaSecondary}
-        </a>
+        </AppNavLink>
       </div>
     </div>
   )
@@ -100,40 +118,28 @@ export function Hero() {
   const sectionRef = useRef<HTMLElement>(null)
   const demoRef = useRef<HTMLDivElement>(null)
   const [waveState, setWaveState] = useState<'pending' | 'playing' | 'done'>('pending')
-  const [safariWave, setSafariWave] = useState(false)
 
   useLayoutEffect(() => {
     const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
-    setSafariWave(prefersSimpleWave())
     setWaveState(reducedMotion ? 'done' : 'playing')
   }, [])
 
   useEffect(() => {
     if (waveState !== 'playing') return
-    const waveTarget = safariWave
-      ? sectionRef.current?.querySelector('.hero-sui__paint-wrap')
-      : sectionRef.current?.querySelector('.hero-sui__paint')
+    const waveTarget = sectionRef.current?.querySelector('.hero-sui__paint-wrap')
     if (!(waveTarget instanceof HTMLElement)) return
 
     const finishWave = () => {
-      /* Laisse le navigateur peindre la dernière frame avant le swap de classes */
       requestAnimationFrame(() => {
         requestAnimationFrame(() => setWaveState('done'))
       })
     }
 
     const onWaveEnd = (event: AnimationEvent) => {
-      const name = event.animationName
-      if (
-        name === 'hero-sui-wave-in' ||
-        name === 'hero-sui-wrap-reveal'
-      ) {
-        finishWave()
-      }
+      if (event.animationName === 'hero-sui-gradient-reveal') finishWave()
     }
 
-    const fallbackMs = safariWave ? 1600 : 1500
-    const fallback = window.setTimeout(finishWave, fallbackMs)
+    const fallback = window.setTimeout(finishWave, 1600)
 
     waveTarget.addEventListener('animationend', onWaveEnd)
     waveTarget.addEventListener('webkitAnimationEnd', onWaveEnd as EventListener)
@@ -142,7 +148,7 @@ export function Hero() {
       waveTarget.removeEventListener('animationend', onWaveEnd)
       waveTarget.removeEventListener('webkitAnimationEnd', onWaveEnd as EventListener)
     }
-  }, [waveState, safariWave])
+  }, [waveState])
 
   useEffect(() => {
     const section = sectionRef.current
@@ -174,12 +180,12 @@ export function Hero() {
   return (
     <section
       ref={sectionRef}
-      className={`hero-sui relative -mt-[calc(3rem+0.75rem)] overflow-x-clip pt-[calc(3rem+0.75rem)] sm:-mt-[calc(3.5rem+1rem)] sm:pt-[calc(3.5rem+1rem)]${wavePlaying ? ' hero-sui--intro' : ''}${waveState === 'done' ? ' hero-sui--intro-done' : ''}${waveReady ? ' hero-sui--intro-ready' : ''}${safariWave ? ' hero-sui--wave-simple' : ''}`}
+      className={`hero-sui relative -mt-[calc(3rem+0.75rem)] overflow-x-clip pt-[calc(3rem+0.75rem)] sm:-mt-[calc(3.5rem+1rem)] sm:pt-[calc(3.5rem+1rem)]${wavePlaying ? ' hero-sui--intro' : ''}${waveState === 'done' ? ' hero-sui--intro-done' : ''}${waveReady ? ' hero-sui--intro-ready' : ''}`}
     >
       <HeroBackground />
 
       <div className="hero-sui__gradient-zone hero-sui__foreground relative z-10 mx-auto max-w-[1200px] overflow-visible px-4 sm:px-6">
-        <div className="relative z-10 flex min-h-[78svh] flex-col items-center justify-center overflow-visible text-center sm:min-h-[80svh]">
+        <div className="hero-sui__copy-stage relative z-10 flex flex-col items-center justify-center py-8 text-center sm:min-h-[80svh] sm:py-12">
           <div className="hero-sui__copy-lift">
             <HeroImpactCopy />
           </div>
@@ -188,7 +194,7 @@ export function Hero() {
         <div
           ref={demoRef}
           id="demo"
-          className="hero-sui__dashboard relative z-10 -mt-20 pb-16 pt-0 sm:-mt-28 sm:pb-24 md:-mt-32 md:pb-32"
+          className="hero-sui__dashboard relative z-10 -mt-4 pb-10 pt-2 sm:-mt-28 sm:pb-24 sm:pt-0 md:-mt-32 md:pb-32"
         >
           <HeroDashboardPanel scrollTargetRef={sectionRef} />
         </div>

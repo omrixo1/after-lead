@@ -7,7 +7,7 @@ import {
   type HTMLMotionProps,
   type Variants,
 } from 'framer-motion'
-import { useRef, type ReactNode } from 'react'
+import { useRef, type AnchorHTMLAttributes, type ReactNode } from 'react'
 
 import {
   fadeUpBlur,
@@ -172,15 +172,15 @@ export function SectionTitle({ children, className, subtitle }: SectionTitleProp
   )
 }
 
-type GlowButtonProps = HTMLMotionProps<'a'> & {
+type GlowButtonProps = AnchorHTMLAttributes<HTMLAnchorElement> & {
   variant?: 'primary' | 'secondary'
 }
 
 const glowButtonBase = {
   primary:
-    'flex h-11 w-full min-h-11 max-w-xs items-center justify-center rounded-lg bg-brand px-7 text-[13px] font-medium text-white shadow-[0_2px_20px_rgba(252,90,49,0.22)] transition-opacity duration-200 hover:opacity-90 sm:inline-flex sm:w-auto sm:max-w-none',
+    'touch-manipulation flex h-11 w-full min-h-11 max-w-xs items-center justify-center rounded-lg bg-brand px-7 text-[13px] font-medium text-white shadow-[0_2px_20px_rgba(252,90,49,0.22)] hover:brightness-105 active:scale-[0.98] sm:inline-flex sm:w-auto sm:max-w-none',
   secondary:
-    'flex h-11 w-full min-h-11 max-w-xs items-center justify-center rounded-lg border border-border bg-transparent px-7 text-[13px] font-medium text-muted-foreground transition-colors duration-200 hover:border-brand/30 hover:text-foreground sm:inline-flex sm:w-auto sm:max-w-none',
+    'touch-manipulation flex h-11 w-full min-h-11 max-w-xs items-center justify-center rounded-lg border border-border bg-transparent px-7 text-[13px] font-medium text-muted-foreground hover:border-brand/30 hover:text-foreground active:scale-[0.98] sm:inline-flex sm:w-auto sm:max-w-none',
 } as const
 
 export function GlowButton({
@@ -190,8 +190,8 @@ export function GlowButton({
   ...props
 }: GlowButtonProps) {
   return (
-    <motion.a className={`${glowButtonBase[variant]} ${className}`} {...props}>
+    <a className={`${glowButtonBase[variant]} ${className}`} {...props}>
       {children}
-    </motion.a>
+    </a>
   )
 }

@@ -3,7 +3,7 @@
 import { motion, useReducedMotion } from 'framer-motion'
 import { useRef } from 'react'
 
-import { APP_LOGIN_URL } from '@/lib/landing'
+import { getAppLoginUrl } from '@/lib/app-url'
 import { useScrollReveal } from '@/lib/use-scroll-motion'
 
 import { useLocale } from './locale-provider'
@@ -62,7 +62,7 @@ export function CtaSection() {
         </h2>
         <p className="mt-3 text-base text-muted-foreground sm:mt-4 sm:text-lg">{t.cta.subtitle}</p>
         <div className="mt-8 flex flex-col items-center gap-2.5 sm:mt-10 sm:flex-row sm:justify-center sm:gap-4">
-          <GlowButton href={APP_LOGIN_URL}>{t.cta.primary}</GlowButton>
+          <GlowButton href={getAppLoginUrl()}>{t.cta.primary}</GlowButton>
           <a
             href="mailto:contact@afterlead.io"
             className="flex h-11 w-full max-w-xs min-h-11 items-center justify-center rounded-lg border border-border px-6 text-sm font-semibold text-foreground transition-colors duration-300 hover:border-brand/50 hover:bg-[var(--card-hover)] sm:inline-flex sm:w-auto sm:max-w-none sm:min-w-[200px]"
