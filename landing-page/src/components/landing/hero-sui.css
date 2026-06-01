@@ -355,7 +355,8 @@ html.light .hero-sui__bg {
 
 @media (min-width: 640px) {
   .hero-sui__headline {
-    font-size: clamp(3rem, 7.5vw, 8.5rem);
+    /* Une ligne : taille fluide plafonnée pour tenir dans la zone hero (~1200px). */
+    font-size: clamp(2.75rem, calc(min(100vw, 75rem) / 11), 6.75rem);
     line-height: 1;
   }
 
@@ -368,7 +369,14 @@ html.light .hero-sui__bg {
     width: 100%;
     max-width: 100%;
     text-align: center;
-    text-wrap: balance;
+    white-space: nowrap;
+    text-wrap: nowrap;
+  }
+}
+
+@media (min-width: 1024px) {
+  .hero-sui__headline {
+    font-size: clamp(3.5rem, calc(min(100vw, 75rem) / 10.5), 7.5rem);
   }
 }
 

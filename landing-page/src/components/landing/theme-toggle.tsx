@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react'
 
 import { cn } from '@/lib/cn'
+import { LANDING_BTN_RADIUS } from '@/lib/landing-radius'
 
 import { LangSwitcher } from './lang-switcher'
 import { PreferencesProvider, useLocale, useTheme } from './preferences-provider'
@@ -43,7 +44,7 @@ function ThemeToggleButton({
       className={cn(
         FAB_BTN,
         variant === 'standalone' &&
-          'size-12 rounded-full border border-border bg-surface-elevated shadow-[0_8px_32px_rgba(0,0,0,0.18)] hover:border-brand/30',
+          `size-12 ${LANDING_BTN_RADIUS} border border-border bg-surface-elevated shadow-[0_8px_32px_rgba(0,0,0,0.18)] hover:border-brand/30`,
         variant === 'floating' && FLOATING_TRIGGER,
         className,
       )}

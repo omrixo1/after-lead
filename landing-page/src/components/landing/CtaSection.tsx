@@ -2,6 +2,7 @@
 
 import { motion, useReducedMotion } from 'framer-motion'
 import { getAppLoginUrl } from '@/lib/app-url'
+import { LANDING_BTN_RADIUS } from '@/lib/landing-radius'
 
 import { useLocale } from './locale-provider'
 import { GlowButton } from './motion-ui'
@@ -57,7 +58,7 @@ export function CtaSection() {
           <GlowButton href={getAppLoginUrl()}>{t.cta.primary}</GlowButton>
           <a
             href="mailto:contact@afterlead.io"
-            className="flex h-11 w-full max-w-xs min-h-11 items-center justify-center rounded-lg border border-border px-6 text-sm font-semibold text-foreground transition-colors duration-300 hover:border-brand/50 hover:bg-[var(--card-hover)] sm:inline-flex sm:w-auto sm:max-w-none sm:min-w-[200px]"
+            className={`flex h-11 w-full max-w-xs min-h-11 items-center justify-center ${LANDING_BTN_RADIUS} border border-border px-6 text-sm font-semibold text-foreground transition-colors duration-300 hover:border-brand/50 hover:bg-[var(--card-hover)] sm:inline-flex sm:w-auto sm:max-w-none sm:min-w-[200px]`}
           >
             {t.cta.secondary}
           </a>

@@ -18,6 +18,7 @@ function resolveBackendEnvFile(): string {
   return fromCwd
 }
 
+import { AdminModule } from './admin/admin.module'
 import { AppSettingsModule } from './app-settings/app-settings.module'
 import { AuditModule } from './audit/audit.module'
 import { AuditLogInterceptor } from './audit/audit.interceptor'
@@ -64,6 +65,7 @@ import { CurrencyModule } from './currency/currency.module'
       },
     ]),
     PrismaModule,
+    AdminModule,
     CurrencyModule,
     AppSettingsModule,
     AuditModule,

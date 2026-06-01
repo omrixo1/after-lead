@@ -5,6 +5,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 
 import { EASE_OUT_EXPO } from '@/lib/motion'
 import { cn } from '@/lib/cn'
+import { LANDING_BTN_RADIUS } from '@/lib/landing-radius'
 
 import { ScrollReveal } from './motion-ui'
 import { useLocale } from './locale-provider'
@@ -166,7 +167,7 @@ export function AskAfterLeadAi() {
                 aria-label={t.askAi.submitLabel}
                 disabled={!canSend}
                 className={cn(
-                  'ms-3 inline-flex size-9 shrink-0 items-center justify-center rounded-full transition-all duration-200 sm:size-10',
+                  `ms-3 inline-flex size-9 shrink-0 items-center justify-center ${LANDING_BTN_RADIUS} transition-all duration-200 sm:size-10`,
                   canSend
                     ? 'bg-brand text-white shadow-[0_4px_20px_rgba(252,90,49,0.4)] hover:opacity-90'
                     : 'bg-foreground/[0.06] text-muted-foreground disabled:cursor-not-allowed dark:bg-white/10 dark:text-white/50',
@@ -187,7 +188,7 @@ export function AskAfterLeadAi() {
                   type="button"
                   onClick={() => applyPrompt(chip.prompt)}
                   className={cn(
-                    'rounded-full border px-4 py-2 text-[13px] font-medium transition-all duration-200 sm:px-4 sm:py-2.5 sm:text-[14px]',
+                    `${LANDING_BTN_RADIUS} border px-4 py-2 text-[13px] font-medium transition-all duration-200 sm:px-4 sm:py-2.5 sm:text-[14px]`,
                     selected
                       ? 'border-brand/40 bg-brand/10 text-foreground'
                       : 'border-border bg-surface-elevated text-foreground/80 shadow-[0_1px_2px_rgba(0,0,0,0.03)] hover:border-brand/30 hover:bg-brand/5 hover:text-foreground dark:bg-white/[0.04] dark:shadow-none dark:hover:bg-white/[0.06]',

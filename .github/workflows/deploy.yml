@@ -30,7 +30,15 @@ jobs:
             docker compose -f docker-compose.prod.yml build --no-cache after-lead-backend after-lead-frontend after-lead-landing
             
             echo "=== Restarting with new images (minimal downtime) ==="
-            docker compose -f docker-compose.prod.yml up -d --remove-orphans after-lead-backend after-lead-frontend after-lead-landing
+            # Stop running services before recreate (avoids duplicate container name conflicts)
+            docker compose -f docker-compose.prod.yml stop \
+              after-lead-backend after-lead-frontend after-lead-landing || true
+            # Remove stale/renamed containers from aborted recreates (e.g. f72fdca4f323_after-lead-…)
+            docker ps -aq --filter "name=after-lead-after-lead-" | xargs -r docker rm -f || true
+            docker compose -f docker-compose.prod.yml rm -f \
+              after-lead-backend after-lead-frontend after-lead-landing || true
+            docker compose -f docker-compose.prod.yml up -d --remove-orphans \
+              after-lead-backend after-lead-frontend after-lead-landing
             
             echo "=== Cleaning old images ==="
             docker image prune -f

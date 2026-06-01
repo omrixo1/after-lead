@@ -5,9 +5,16 @@ import {
   Injectable,
 } from '@nestjs/common'
 import { Reflector } from '@nestjs/core'
+import type { Request } from 'express'
 
 import type { JwtPayloadUser } from '../../auth/strategies/jwt.strategy'
 import { IS_PUBLIC_KEY } from '../decorators/public.decorator'
+import { SKIP_TENANT_KEY } from '../decorators/skip-tenant.decorator'
+
+function requestPath(req: Request): string {
+  const raw = req.originalUrl || req.url || req.path || ''
+  return raw.split('?')[0] || ''
+}
 
 /**
  * Hors routes @Public(), exige `tenantId` dans le JWT pour toute route données
@@ -24,16 +31,26 @@ export class TenantGuard implements CanActivate {
     ])
     if (isPublic) return true
 
-    const req = context.switchToHttp().getRequest<{
-      user?: JwtPayloadUser
-      url?: string
-    }>()
-    const path = req.url?.split('?')[0] ?? ''
+    const skipTenant = this.reflector.getAllAndOverride<boolean>(SKIP_TENANT_KEY, [
+      context.getHandler(),
+      context.getClass(),
+    ])
+    if (skipTenant) return true
+
+    const req = context.switchToHttp().getRequest<Request & { user?: JwtPayloadUser }>()
+    const path = requestPath(req)
     // Profil / déconnexion : JWT suffit (ex. compte Google sans tenant assigné).
     if (path === '/auth/me' || path === '/auth/logout') return true
+    // Préférences et profil du compte connecté (owner sans org).
+    if (path.startsWith('/users/me/')) return true
 
     const user = req.user
     if (!user) return true
+
+    // Console owner : routes cross-tenant réservées aux super admins sans org.
+    if (user.isSuperAdmin && (path.startsWith('/admin/') || path.startsWith('/wallet/'))) {
+      return true
+    }
 
     if (!user.tenantId?.trim()) {
       throw new ForbiddenException(

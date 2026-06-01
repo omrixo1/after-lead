@@ -3,6 +3,7 @@ export function resolveCorsOrigins(): string[] {
   const defaults = [
     'http://localhost:3000',
     'http://localhost:3003',
+    'http://localhost:3005',
     'https://app.afterlead.io',
   ]
 

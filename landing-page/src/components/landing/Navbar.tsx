@@ -5,7 +5,9 @@ import Link from 'next/link'
 import { useEffect, useMemo, useState } from 'react'
 
 import { getAppLoginUrl } from '@/lib/app-url'
+import { cn } from '@/lib/cn'
 import { NAV_HREFS, demoRequestUrl } from '@/lib/landing'
+import { LANDING_BTN_RADIUS } from '@/lib/landing-radius'
 import { EASE_OUT_EXPO } from '@/lib/motion'
 
 import { AppNavLink } from './app-nav-link'
@@ -24,11 +26,71 @@ function navLinkClass(isDark: boolean) {
     : 'text-[13px] font-medium text-foreground/50 transition-colors duration-200 hover:text-foreground/90'
 }
 
-const btnOutlineClass =
-  'rounded-[6px] border border-border px-4 py-2.5 text-[13px] font-medium text-foreground/70 hover:border-foreground/20 hover:text-foreground active:scale-[0.98] sm:px-5 sm:py-2'
+function navBtnGhost(isDark: boolean) {
+  return cn(
+    `group relative inline-flex h-9 shrink-0 items-center justify-center overflow-hidden ${LANDING_BTN_RADIUS} px-4 text-[13px] font-medium tracking-tight transition-all duration-300 sm:px-5`,
+    'ring-1 ring-inset active:scale-[0.97]',
+    isDark
+      ? 'bg-white/[0.05] text-white/78 ring-white/[0.14] hover:bg-white/[0.1] hover:text-white hover:ring-white/28 hover:shadow-[0_0_24px_rgba(255,255,255,0.06)]'
+      : 'bg-foreground/[0.035] text-foreground/62 ring-foreground/[0.1] hover:bg-foreground/[0.06] hover:text-foreground hover:ring-foreground/20 hover:shadow-[0_4px_20px_rgba(15,23,42,0.06)]',
+  )
+}
 
-const btnPrimaryClass =
-  'rounded-[6px] bg-brand px-4 py-2.5 text-[13px] font-medium text-white shadow-[0_2px_16px_rgba(252,90,49,0.25)] hover:brightness-105 active:scale-[0.98] sm:px-5 sm:py-2'
+function navBtnPrimary(isDark: boolean) {
+  return cn(
+    `group/nav-demo relative isolate inline-flex h-9 shrink-0 items-center justify-center gap-1.5 overflow-hidden ${LANDING_BTN_RADIUS} px-4 text-[13px] font-semibold tracking-[-0.01em] text-white transition-[transform,box-shadow,border-color] duration-300 sm:px-5`,
+    'border border-[color-mix(in_srgb,var(--brand)_55%,#000)] bg-brand',
+    isDark
+      ? 'shadow-[0_12px_36px_-10px_rgba(252,90,49,0.72)]'
+      : 'shadow-[0_10px_28px_-10px_rgba(252,90,49,0.5)]',
+    'hover:-translate-y-px hover:border-[color-mix(in_srgb,var(--brand)_40%,#fff)]',
+    isDark
+      ? 'hover:shadow-[0_16px_44px_-8px_rgba(252,90,49,0.82)]'
+      : 'hover:shadow-[0_14px_36px_-8px_rgba(252,90,49,0.62)]',
+    'active:translate-y-0 active:scale-[0.98]',
+    isDark
+      ? 'active:shadow-[0_8px_24px_-10px_rgba(252,90,49,0.55)]'
+      : 'active:shadow-[0_8px_20px_-10px_rgba(252,90,49,0.4)]',
+  )
+}
+
+function NavDemoButtonInner({ label }: { label: string }) {
+  return (
+    <>
+      <span
+        aria-hidden
+        className="pointer-events-none absolute inset-0 opacity-[0.35] mix-blend-overlay"
+        style={{
+          background:
+            'radial-gradient(120% 80% at 50% -20%, rgba(255,255,255,0.55) 0%, transparent 58%)',
+        }}
+      />
+      <span
+        aria-hidden
+        className="pointer-events-none absolute inset-x-0 bottom-0 h-[38%] bg-[linear-gradient(to_top,rgba(0,0,0,0.22),transparent)]"
+      />
+      <span className="relative z-[1] flex items-center gap-1.5">
+        <span>{label}</span>
+        <NavDemoArrow />
+      </span>
+    </>
+  )
+}
+
+function NavDemoArrow() {
+  return (
+    <svg
+      viewBox="0 0 16 16"
+      className="size-3.5 shrink-0 opacity-95 transition-transform duration-300 group-hover/nav-demo:translate-x-0.5"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={2}
+      aria-hidden
+    >
+      <path strokeLinecap="round" strokeLinejoin="round" d="M3 8h10M9 4l4 4-4 4" />
+    </svg>
+  )
+}
 
 export function Navbar() {
   const { t } = useLocale()
@@ -128,19 +190,19 @@ export function Navbar() {
               ))}
             </nav>
 
-            <div className="relative hidden items-center justify-self-end gap-2.5 overflow-visible md:flex">
-              <AppNavLink href={loginUrl} className={btnOutlineClass}>
+            <div className="relative hidden items-center justify-self-end gap-2 overflow-visible md:flex md:gap-2.5">
+              <AppNavLink href={loginUrl} className={navBtnGhost(isDark)}>
                 {t.nav.login}
               </AppNavLink>
-              <AppNavLink href={demoUrl} className={btnPrimaryClass}>
-                {t.nav.demo}
+              <AppNavLink href={demoUrl} className={navBtnPrimary(isDark)}>
+                <NavDemoButtonInner label={t.nav.demo} />
               </AppNavLink>
-              <LangSwitcher />
+              <LangSwitcher variant="nav" isDark={isDark} />
             </div>
 
             <button
               type="button"
-              className={`inline-flex size-10 items-center justify-center justify-self-end rounded-lg border sm:col-start-3 md:hidden ${
+              className={`inline-flex size-10 items-center justify-center justify-self-end ${LANDING_BTN_RADIUS} border sm:col-start-3 md:hidden ${
                 isDark
                   ? 'border-white/15 bg-white/[0.06] text-white/90'
                   : 'border-border text-foreground/70'

@@ -13,6 +13,12 @@ export default function sitemap(): MetadataRoute.Sitemap {
       priority: 1.0,
     },
     {
+      url: 'https://afterlead.io/pricing',
+      lastModified: LAST_MODIFIED,
+      changeFrequency: 'monthly',
+      priority: 0.8,
+    },
+    {
       url: 'https://afterlead.io/terms',
       lastModified: LAST_MODIFIED,
       changeFrequency: 'monthly',

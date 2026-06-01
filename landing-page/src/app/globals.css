@@ -56,14 +56,10 @@
   );
 }
 
-/* ABC Favorit — public/fonts/ (licence Dinamo). Ajoutez ABCFavorit-Regular.woff2 pour le texte courant. */
+/* ABC Favorit — public/fonts/ (licence Dinamo). Pas de local() : évite conflit avec preload. */
 @font-face {
   font-family: 'ABC Favorit';
-  src:
-    url('/fonts/ABCFavorit-Bold.woff2') format('woff2'),
-    url('/fonts/ABCFavorit-Bold.otf') format('opentype'),
-    local('ABC Favorit Bold'),
-    local('ABCFavorit-Bold');
+  src: url('/fonts/ABCFavorit-Bold.woff2') format('woff2');
   font-weight: 400 700;
   font-style: normal;
   font-display: swap;
@@ -71,11 +67,7 @@
 
 @font-face {
   font-family: 'ABC Favorit Mono';
-  src:
-    url('/fonts/ABCFavoritMono-Book.woff2') format('woff2'),
-    url('/fonts/ABCFavoritMono-Book.otf') format('opentype'),
-    local('ABC Favorit Mono Book'),
-    local('ABCFavoritMono-Book');
+  src: url('/fonts/ABCFavoritMono-Book.woff2') format('woff2');
   font-weight: 400;
   font-style: normal;
   font-display: swap;
@@ -83,11 +75,7 @@
 
 @font-face {
   font-family: 'ABC Favorit Mono';
-  src:
-    url('/fonts/ABCFavoritMono-Bold.woff2') format('woff2'),
-    url('/fonts/ABCFavoritMono-Bold.otf') format('opentype'),
-    local('ABC Favorit Mono Bold'),
-    local('ABCFavoritMono-Bold');
+  src: url('/fonts/ABCFavoritMono-Bold.woff2') format('woff2');
   font-weight: 700;
   font-style: normal;
   font-display: swap;

@@ -86,6 +86,31 @@ export type Dictionary = {
     title: string
     items: { q: string; a: string }[]
   }
+  pricing: {
+    pageTitle: string
+    pageSubtitle: string
+    eyebrow: string
+    billingHint: string
+    recommended: string
+    trust: [string, string, string]
+    billing: { annual: string; monthly: string }
+    perMonth: string
+    billedYearly: string
+    currency: string
+    plans: {
+      id: 'starter' | 'growth' | 'scale'
+      badge: string | null
+      badgeVariant: 'neutral' | 'save' | 'popular'
+      name: string
+      description: string
+      monthlyPrice: number
+      annualPrice: number
+      compareAtPrice: number | null
+      cta: string
+      highlighted: boolean
+      features: { label: string; included: boolean }[]
+    }[]
+  }
   cta: {
     title: string
     subtitle: string

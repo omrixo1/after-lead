@@ -17,6 +17,6 @@ export function demoRequestUrl(subject: string) {
 export const NAV_HREFS = {
   features: '#fonctionnalites',
   integrations: '#integrations',
-  pricing: '#tarifs',
+  pricing: '/pricing',
   about: '#apropos',
 } as const

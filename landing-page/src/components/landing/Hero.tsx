@@ -3,6 +3,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 
 import { getAppLoginUrl } from '@/lib/app-url'
+import { LANDING_BTN_RADIUS } from '@/lib/landing-radius'
 
 import { AppNavLink } from './app-nav-link'
 
@@ -93,7 +94,7 @@ function HeroImpactCopy() {
   const { t } = useLocale()
 
   return (
-    <div className="hero-sui__content mx-auto flex w-full max-w-5xl flex-col items-center px-1 text-center sm:px-4">
+    <div className="hero-sui__content mx-auto flex w-full max-w-5xl flex-col items-center px-1 text-center sm:max-w-[min(100%,75rem)] sm:px-4">
       <p className="hero-sui__copy-badge hero-sui__copy-item mb-5 max-w-[18rem] font-display text-[10px] uppercase leading-snug tracking-[0.14em] text-white/45 sm:mb-10 sm:max-w-none sm:text-[11px] sm:tracking-[0.3em]">
         {t.hero.badge}
       </p>
@@ -109,13 +110,13 @@ function HeroImpactCopy() {
       <div className="hero-sui__copy-cta mt-7 flex w-full max-w-[20rem] flex-col gap-2.5 sm:mt-12 sm:max-w-none sm:flex-row sm:items-center sm:justify-center sm:gap-4">
         <AppNavLink
           href={getAppLoginUrl()}
-          className="hero-sui__copy-cta-btn inline-flex min-h-12 w-full items-center justify-center rounded-[6px] bg-[#0a0a0a] px-5 text-[14px] font-semibold text-white hover:brightness-110 active:scale-[0.98] sm:min-h-11 sm:w-auto sm:px-8 sm:text-[15px]"
+          className={`hero-sui__copy-cta-btn inline-flex min-h-12 w-full items-center justify-center ${LANDING_BTN_RADIUS} bg-[#0a0a0a] px-5 text-[14px] font-semibold text-white hover:brightness-110 active:scale-[0.98] sm:min-h-11 sm:w-auto sm:px-8 sm:text-[15px]`}
         >
           {t.hero.ctaPrimary}
         </AppNavLink>
         <AppNavLink
           href="#demo"
-          className="hero-sui__copy-cta-btn inline-flex min-h-12 w-full items-center justify-center rounded-[6px] bg-white px-5 text-[14px] font-semibold text-[#0a0a0a] hover:brightness-95 active:scale-[0.98] sm:min-h-11 sm:w-auto sm:px-8 sm:text-[15px]"
+          className={`hero-sui__copy-cta-btn inline-flex min-h-12 w-full items-center justify-center ${LANDING_BTN_RADIUS} bg-white px-5 text-[14px] font-semibold text-[#0a0a0a] hover:brightness-95 active:scale-[0.98] sm:min-h-11 sm:w-auto sm:px-8 sm:text-[15px]`}
         >
           {t.hero.ctaSecondary}
         </AppNavLink>

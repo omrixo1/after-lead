@@ -14,7 +14,7 @@ export function Faq() {
   const reduceMotion = useReducedMotion()
 
   return (
-    <section id="tarifs" className="bg-surface px-4 py-12 sm:px-6 sm:py-16 md:py-24">
+    <section id="faq" className="bg-surface px-4 py-12 sm:px-6 sm:py-16 md:py-24">
       <div className="mx-auto max-w-[720px]">
         <SectionTitle subtitle={t.faq.subtitle}>{t.faq.title}</SectionTitle>
 

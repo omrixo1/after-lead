@@ -4,6 +4,7 @@ import Link from 'next/link'
 import { useMemo } from 'react'
 
 import { NAV_HREFS } from '@/lib/landing'
+import { LANDING_BTN_RADIUS } from '@/lib/landing-radius'
 import { LEGAL } from '@/lib/legal'
 
 import { useLocale } from './locale-provider'
@@ -93,7 +94,7 @@ export function Footer() {
                   key={s.label}
                   href={s.href}
                   aria-label={s.label}
-                  className="inline-flex size-10 items-center justify-center rounded-lg border border-border text-muted-foreground transition-colors duration-300 hover:border-brand/30 hover:text-brand"
+                  className={`inline-flex size-10 items-center justify-center ${LANDING_BTN_RADIUS} border border-border text-muted-foreground transition-colors duration-300 hover:border-brand/30 hover:text-brand`}
                 >
                   <svg viewBox="0 0 24 24" className="size-4 fill-current">
                     <path d={s.icon} />

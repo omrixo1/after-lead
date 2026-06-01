@@ -16,6 +16,7 @@
     "db:seed": "prisma db seed",
     "db:skeleton": "prisma db push --force-reset && prisma db seed",
     "create-super-admin": "ts-node scripts/create-super-admin.ts",
+    "ensure-super-admin": "ts-node scripts/ensure-super-admin.ts",
     "db:ping": "ts-node --compiler-options {\"module\":\"CommonJS\"} scripts/db-ping.ts"
   },
   "dependencies": {

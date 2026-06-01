@@ -6,6 +6,7 @@ import { useEffect, useId, useRef, useState } from 'react'
 import { EASE_OUT_EXPO } from '@/lib/motion'
 import { LOCALES } from '@/lib/i18n'
 import { cn } from '@/lib/cn'
+import { LANDING_BTN_RADIUS } from '@/lib/landing-radius'
 
 import { useLocale } from './locale-provider'
 
@@ -14,6 +15,9 @@ type LangSwitcherProps = {
   /** Ouvre vers le haut (contrôles flottants en bas de page). */
   placement?: 'bottom' | 'top'
   size?: 'default' | 'compact' | 'floating'
+  /** Style aligné sur la barre de navigation desktop. */
+  variant?: 'default' | 'nav'
+  isDark?: boolean
 }
 
 const menuTransition = { duration: 0.32, ease: EASE_OUT_EXPO }
@@ -134,6 +138,8 @@ export function LangSwitcher({
   className = '',
   placement = 'bottom',
   size = 'default',
+  variant = 'default',
+  isDark = false,
 }: LangSwitcherProps) {
   const { locale, setLocale, t } = useLocale()
   const [open, setOpen] = useState(false)
@@ -166,11 +172,22 @@ export function LangSwitcher({
   }, [open])
 
   const triggerClass =
-    size === 'floating'
-      ? 'size-11 rounded-none border-0 bg-transparent text-muted-foreground shadow-none hover:bg-foreground/[0.06] hover:text-brand'
-      : size === 'compact'
-        ? 'size-10 rounded-full border border-border bg-surface-elevated text-muted-foreground shadow-[0_8px_32px_rgba(0,0,0,0.18)] hover:border-brand/30 hover:text-brand'
-        : 'size-9 rounded-lg border border-border bg-surface-elevated/80 text-muted-foreground hover:border-brand/30 hover:text-foreground'
+    variant === 'nav'
+      ? cn(
+          `size-9 ${LANDING_BTN_RADIUS} ring-1 ring-inset transition-all duration-300`,
+          isDark
+            ? 'bg-white/[0.05] text-white/72 ring-white/[0.14] hover:bg-white/[0.1] hover:text-white hover:ring-white/28 hover:shadow-[0_0_20px_rgba(255,255,255,0.05)]'
+            : 'bg-foreground/[0.035] text-foreground/55 ring-foreground/[0.1] hover:bg-foreground/[0.06] hover:text-foreground hover:ring-foreground/20',
+          open &&
+            (isDark
+              ? 'bg-white/[0.1] text-white ring-white/30 shadow-[0_0_20px_rgba(252,90,49,0.12)]'
+              : 'bg-brand/8 text-brand ring-brand/25 shadow-[0_4px_20px_rgba(252,90,49,0.12)]'),
+        )
+      : size === 'floating'
+        ? 'size-11 rounded-none border-0 bg-transparent text-muted-foreground shadow-none hover:bg-foreground/[0.06] hover:text-brand'
+        : size === 'compact'
+          ? `size-10 ${LANDING_BTN_RADIUS} border border-border bg-surface-elevated text-muted-foreground shadow-[0_8px_32px_rgba(0,0,0,0.18)] hover:border-brand/30 hover:text-brand`
+          : `size-9 ${LANDING_BTN_RADIUS} border border-border bg-surface-elevated/80 text-muted-foreground hover:border-brand/30 hover:text-foreground`
 
   const menuPositionClass =
     placement === 'top'
@@ -281,7 +298,13 @@ export function LangSwitcher({
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: placement === 'top' ? 8 : -8, scale: 0.98 }}
             transition={{ duration: 0.22, ease: EASE_OUT_EXPO }}
-            className={`absolute end-0 z-[70] min-w-[10.5rem] overflow-hidden rounded-xl border border-border bg-surface-elevated/95 p-1 shadow-[0_16px_40px_rgba(0,0,0,0.18),0_0_24px_rgba(252,90,49,0.06)] backdrop-blur-xl ${menuPositionClass}`}
+            className={`absolute end-0 z-[70] min-w-[10.5rem] overflow-hidden ${LANDING_BTN_RADIUS} p-1 backdrop-blur-xl ${menuPositionClass} ${
+              variant === 'nav'
+                ? isDark
+                  ? 'border border-white/12 bg-[#0a0a0a]/92 shadow-[0_20px_48px_rgba(0,0,0,0.45),0_0_32px_rgba(252,90,49,0.08)]'
+                  : 'border border-foreground/10 bg-white/95 shadow-[0_20px_48px_rgba(15,23,42,0.12),0_0_28px_rgba(252,90,49,0.06)]'
+                : 'border border-border bg-surface-elevated/95 shadow-[0_16px_40px_rgba(0,0,0,0.18),0_0_24px_rgba(252,90,49,0.06)]'
+            }`}
           >
             {LOCALES.map(({ code, label, native }, index) => (
               <LocaleOption
