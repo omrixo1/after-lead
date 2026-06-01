@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { useLocation } from 'react-router-dom'
 
-import { academyNavIconClass, topbarTabIconActiveClass, topbarTabIconClass } from '@/lib/academy-ui'
+import { topbarTabIconActiveClass, topbarTabIconClass } from '@/lib/academy-ui'
 import { cn } from '@/lib/utils'
 
 const SIDEBAR_MOTION =

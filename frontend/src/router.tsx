@@ -1,4 +1,4 @@
-import { lazy, Suspense } from 'react'
+import { Suspense } from 'react'
 import {
   createBrowserRouter,
   Navigate,
@@ -19,8 +19,10 @@ import {
 } from '@/lib/workspace-hub-tabs'
 import { AuthProvider } from '@/auth/auth-context'
 import { RequireAuth } from '@/auth/RequireAuth'
+import { RouteErrorFallback } from '@/components/RouteErrorFallback'
 import { PageLogoLoader } from '@/components/shared/after-lead-loading'
 import { AppLayout, type AppLayoutOutletContext } from '@/components/layout/AppLayout'
+import { lazyWithRetry as lazy } from '@/lib/lazy-with-retry'
 import { LoginPage } from '@/pages/LoginPage'
 import { IdeaDumpFolderRouteFallback } from '@/pages/idea-dump/IdeaDumpFolderRouteFallback'
 
@@ -180,6 +182,7 @@ function AuthProviderLayout() {
 const router = createBrowserRouter([
   {
     element: <AuthProviderLayout />,
+    errorElement: <RouteErrorFallback />,
     children: [
       { path: '/login', element: <LoginPage /> },
       {
