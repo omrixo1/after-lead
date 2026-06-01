@@ -34,6 +34,7 @@ import {
 } from '@/config/settings-sidebar-nav'
 import {
   SidebarNavItemGroup,
+  resolveSidebarNavIconClass,
   sidebarNavExpandedClass,
   sidebarNavIconClass,
   sidebarNavRailClass,
@@ -192,7 +193,7 @@ export function SidebarNav({ collapsed, onNavigate, searchInputRef }: SidebarNav
                           className={({ isActive }) => sidebarNavRailClass(isActive)}
                         >
                           {({ isActive }) => (
-                            <Icon className={sidebarNavIconClass(isActive)} aria-hidden />
+                            <Icon className={resolveSidebarNavIconClass(isActive, item.brandIcon)} aria-hidden />
                           )}
                         </NavLink>
                       </TooltipTrigger>
@@ -394,8 +395,21 @@ export function SidebarNav({ collapsed, onNavigate, searchInputRef }: SidebarNav
         {searchOpen ? (
           <div
             role="listbox"
-            className="absolute left-0 right-0 top-full z-50 mt-1.5 max-h-[min(320px,50vh)] overflow-y-auto rounded-xl border border-slate-200/95 bg-white p-1.5 shadow-xl shadow-slate-900/[0.08] ring-1 ring-slate-900/[0.04] dark:border-border dark:bg-card dark:shadow-black/40 dark:ring-white/[0.06]"
+            className={cn(
+              'absolute left-0 right-0 top-full z-50 mt-2 max-h-[min(320px,50vh)] overflow-y-auto rounded-xl border p-1.5',
+              'border-[color-mix(in_srgb,var(--brand-orange)_32%,#e2e8f0)]',
+              'bg-[color-mix(in_srgb,var(--brand-orange)_7%,#ffffff)]',
+              'shadow-[0_14px_40px_rgba(252,90,49,0.14),0_4px_14px_rgba(15,23,42,0.07)]',
+              'ring-1 ring-[color-mix(in_srgb,var(--brand-orange)_18%,transparent)]',
+              'dark:border-[color-mix(in_srgb,var(--brand-orange)_28%,var(--border))]',
+              'dark:bg-[color-mix(in_srgb,var(--brand-orange)_12%,var(--brand-black))]',
+              'dark:shadow-[0_18px_48px_rgba(0,0,0,0.55)]',
+              'dark:ring-[color-mix(in_srgb,var(--brand-orange)_22%,transparent)]',
+            )}
           >
+            <p className="px-2 pb-1 pt-0.5 text-[10px] font-semibold uppercase tracking-[0.14em] text-[color-mix(in_srgb,var(--brand-orange)_58%,#64748b)] dark:text-[color-mix(in_srgb,var(--brand-orange)_52%,#94a3b8)]">
+              Navigation
+            </p>
             {searchHits.length > 0 ? (
               searchHits.map((item, index) => {
                 const Icon = item.icon
@@ -409,23 +423,15 @@ export function SidebarNav({ collapsed, onNavigate, searchInputRef }: SidebarNav
                     className={cn(
                       'group flex w-full items-center gap-2.5 rounded-lg border-l-[3px] border-transparent py-2.5 pl-2 pr-2.5 text-left text-sm outline-none transition-[background-color,border-color,box-shadow,color,transform]',
                       active
-                        ? 'border-l-[#1F2937] bg-slate-100 font-medium text-[#0F172A] shadow-sm dark:border-l-emerald-400/90 dark:bg-emerald-950/30 dark:text-foreground dark:shadow-none'
-                        : 'text-[#525866] hover:border-l-slate-300 hover:bg-slate-50 hover:text-[#1F2937] active:scale-[0.99] dark:text-muted-foreground dark:hover:border-l-white/15 dark:hover:bg-white/[0.08] dark:hover:text-foreground',
+                        ? 'border-l-[var(--brand-orange)] bg-[color-mix(in_srgb,var(--brand-orange)_16%,white)] font-medium text-[#0F172A] shadow-sm dark:border-l-[var(--brand-orange)] dark:bg-[color-mix(in_srgb,var(--brand-orange)_22%,var(--brand-black))] dark:text-foreground dark:shadow-none'
+                        : 'text-[#525866] hover:border-l-[color-mix(in_srgb,var(--brand-orange)_45%,#cbd5e1)] hover:bg-[color-mix(in_srgb,var(--brand-orange)_9%,white)] hover:text-[#1F2937] active:scale-[0.99] dark:text-muted-foreground dark:hover:border-l-[color-mix(in_srgb,var(--brand-orange)_40%,transparent)] dark:hover:bg-[color-mix(in_srgb,var(--brand-orange)_14%,var(--brand-black))] dark:hover:text-foreground',
                     )}
                     onMouseEnter={() => setActiveHit(index)}
                     onMouseDown={(e) => e.preventDefault()}
                     onClick={() => goToHit(index)}
                   >
                     <Icon
-                      className={cn(
-                        'size-[18px] shrink-0 stroke-[1.75]',
-                        active
-                          ? 'text-[#1F2937] dark:text-emerald-100'
-                          : cn(
-                              academyNavIconClass,
-                              'group-hover:text-[#1F2937] dark:group-hover:text-foreground',
-                            ),
-                      )}
+                      className={resolveSidebarNavIconClass(active, item.brandIcon)}
                       aria-hidden
                     />
                     <span
@@ -440,8 +446,8 @@ export function SidebarNav({ collapsed, onNavigate, searchInputRef }: SidebarNav
                       className={cn(
                         'max-w-[42%] shrink-0 truncate text-xs tabular-nums',
                         active
-                          ? 'font-medium text-slate-600 dark:text-emerald-200/80'
-                          : 'text-[#868C98] group-hover:text-slate-600 dark:text-muted-foreground dark:group-hover:text-muted-foreground',
+                          ? 'font-medium text-[color-mix(in_srgb,var(--brand-orange)_55%,#475569)] dark:text-[color-mix(in_srgb,var(--brand-orange)_50%,#e2e8f0)]'
+                          : 'text-[#868C98] group-hover:text-[color-mix(in_srgb,var(--brand-orange)_40%,#64748b)] dark:text-muted-foreground dark:group-hover:text-[color-mix(in_srgb,var(--brand-orange)_38%,#94a3b8)]',
                       )}
                     >
                       {item.section}
@@ -450,7 +456,7 @@ export function SidebarNav({ collapsed, onNavigate, searchInputRef }: SidebarNav
                 )
               })
             ) : (
-              <div className="px-3 py-5 text-center text-sm font-medium text-slate-500 dark:text-muted-foreground">
+              <div className="px-3 py-5 text-center text-sm font-medium text-[color-mix(in_srgb,var(--brand-orange)_42%,#64748b)] dark:text-[color-mix(in_srgb,var(--brand-orange)_38%,#94a3b8)]">
                 Aucun résultat
               </div>
             )}
@@ -487,7 +493,7 @@ export function SidebarNav({ collapsed, onNavigate, searchInputRef }: SidebarNav
                       >
                         {({ isActive }) => (
                           <>
-                            <Icon className={sidebarNavIconClass(isActive)} aria-hidden />
+                            <Icon className={resolveSidebarNavIconClass(isActive, item.brandIcon)} aria-hidden />
                             <span className="min-w-0 flex-1 truncate">{item.title}</span>
                           </>
                         )}

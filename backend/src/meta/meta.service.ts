@@ -83,8 +83,23 @@ export class MetaService {
 
   isTokenNearExpiry(integration: MetaIntegration): boolean {
     if (!integration.tokenExpiresAt) return false
-    const sevenDaysFromNow = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000)
-    return new Date(integration.tokenExpiresAt) < sevenDaysFromNow
+    const thirtyDaysFromNow = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000)
+    return new Date(integration.tokenExpiresAt) < thirtyDaysFromNow
+  }
+
+  /** Renouvelle silencieusement les tokens proches de l’expiration (appel status + cron). */
+  private async tryRefreshTokenIfNearExpiry(row: MetaIntegration): Promise<MetaIntegration> {
+    if (row.status !== 'CONNECTED' || !row.accessToken) return row
+    if (this.isTokenExpired(row) || !this.isTokenNearExpiry(row)) return row
+    try {
+      await this.refreshTokenInternal(row)
+      return (
+        (await this.findIntegrationByTenant(row.tenantId)) ?? row
+      )
+    } catch (e) {
+      this.logger.warn(`Meta token refresh failed for ${row.tenantId}: ${e}`)
+      return row
+    }
   }
 
   toPublicDto(row: MetaIntegration): MetaIntegrationPublicDto {
@@ -327,8 +342,9 @@ export class MetaService {
   }
 
   async getStatus(tenantId: string): Promise<MetaIntegrationPublicDto | null> {
-    const row = await this.findIntegrationByTenant(tenantId)
+    let row = await this.findIntegrationByTenant(tenantId)
     if (!row) return null
+    row = await this.tryRefreshTokenIfNearExpiry(row)
     if (this.isTokenExpired(row) && row.status === 'CONNECTED') {
       const updated = await this.prisma.metaIntegration.update({
         where: { tenantId },
@@ -340,7 +356,7 @@ export class MetaService {
   }
 
   private async getIntegrationForTenant(tenantId: string): Promise<MetaIntegration> {
-    const row = await this.prisma.metaIntegration.findUnique({ where: { tenantId } })
+    let row = await this.prisma.metaIntegration.findUnique({ where: { tenantId } })
     if (!row || row.status === 'DISCONNECTED' || !row.accessToken) {
       throw new UnauthorizedException({
         error: 'NOT_CONNECTED',
@@ -355,15 +371,28 @@ export class MetaService {
       })
     }
     if (this.isTokenNearExpiry(row)) {
+      row = await this.tryRefreshTokenIfNearExpiry(row)
+    }
+    const fresh =
+      (await this.prisma.metaIntegration.findUnique({ where: { tenantId } })) ?? row
+    return fresh
+  }
+
+  /** Cron : renouvelle les tokens Meta qui expirent dans les 30 prochains jours. */
+  async refreshAllNearExpiryTokens(): Promise<void> {
+    const rows = await this.prisma.metaIntegration.findMany({
+      where: { status: 'CONNECTED' },
+    })
+    for (const row of rows) {
+      if (!row.accessToken) continue
+      if (this.isTokenExpired(row) || !this.isTokenNearExpiry(row)) continue
       try {
         await this.refreshTokenInternal(row)
+        this.logger.log(`[META-TOKEN] Refreshed token for tenant ${row.tenantId}`)
       } catch (e) {
-        this.logger.warn(`Meta token refresh failed: ${e}`)
+        this.logger.warn(`[META-TOKEN] Refresh failed for ${row.tenantId}: ${e}`)
       }
     }
-    return (
-      (await this.prisma.metaIntegration.findUnique({ where: { tenantId } })) ?? row
-    )
   }
 
   private async refreshTokenInternal(row: MetaIntegration): Promise<void> {
@@ -395,7 +424,20 @@ export class MetaService {
   }
 
   async refreshToken(tenantId: string): Promise<MetaIntegrationPublicDto> {
-    const row = await this.getIntegrationForTenant(tenantId)
+    const row = await this.findIntegrationByTenant(tenantId)
+    if (!row || row.status === 'DISCONNECTED' || !row.accessToken) {
+      throw new UnauthorizedException({
+        error: 'NOT_CONNECTED',
+        message: 'Connectez votre compte Meta dans les paramètres.',
+      })
+    }
+    if (this.isTokenExpired(row)) {
+      await this.metaToken.markTokenExpired(tenantId)
+      throw new UnauthorizedException({
+        error: 'TOKEN_EXPIRED',
+        message: 'Reconnectez votre compte Meta',
+      })
+    }
     await this.refreshTokenInternal(row)
     const updated = await this.prisma.metaIntegration.findUniqueOrThrow({
       where: { tenantId },

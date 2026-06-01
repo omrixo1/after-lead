@@ -199,19 +199,6 @@ export type FulfillmentAppSettings = {
   fulfillmentCenterPartner: string | null
   fulfillmentCenterConfirmationMode: 'INTERNAL_TEAM' | 'FULFILLMENT_CENTER' | null
   deliveryCompanyPartner: string | null
-  internalDeliveryCostTnd?: number | null
-  internalReturnCostTnd?: number | null
-  externalDeliveryCostTnd?: number | null
-  externalReturnCostTnd?: number | null
-  externalPackagingFeeTnd?: number | null
-  deliveryPricingModel?: string
-  deliveryFeeChargedTnd?: number | null
-  fcHandlingFeeTnd?: number | null
-  fcPackagingFeeTnd?: number | null
-  fcConfirmationFeeTnd?: number | null
-  fcDeliveryFeeTnd?: number | null
-  fcReturnFeeTnd?: number | null
-  fcStorageFeeTnd?: number | null
 }
 export type FulfillmentAppSettingsPerStore = FulfillmentAppSettings & {
   channelIntegrationId: string | null
@@ -371,19 +358,6 @@ export function patchFulfillmentAppSettings(
     fulfillmentCenterPartner: string
     fulfillmentCenterConfirmationMode: 'INTERNAL_TEAM' | 'FULFILLMENT_CENTER'
     deliveryCompanyPartner: string
-    internalDeliveryCostTnd: number
-    internalReturnCostTnd: number
-    externalDeliveryCostTnd: number
-    externalReturnCostTnd: number
-    externalPackagingFeeTnd: number
-    deliveryPricingModel: 'INCLUDED' | 'SEPARATE'
-    deliveryFeeChargedTnd: number
-    fcHandlingFeeTnd: number
-    fcPackagingFeeTnd: number
-    fcConfirmationFeeTnd: number
-    fcDeliveryFeeTnd: number
-    fcReturnFeeTnd: number
-    fcStorageFeeTnd: number
   }>,
   options?: { channelIntegrationId?: string },
 ) {
@@ -405,29 +379,6 @@ export function patchFulfillmentAppSettings(
 
 export function listFulfillmentAppSettingsAll(token: string) {
   return apiFetch<FulfillmentAppSettingsPerStore[]>('/app-settings/fulfillment/all', { token })
-}
-
-export type FulfillmentPartnerRateCard = {
-  partnerId: string
-  partnerKind: 'INTERNAL' | 'FULFILLMENT_CENTER' | 'DELIVERY_COMPANY' | string
-  displayName: string
-  internalDeliveryCostTnd: number | null
-  internalReturnCostTnd: number | null
-  externalDeliveryCostTnd: number | null
-  externalReturnCostTnd: number | null
-  externalPackagingFeeTnd: number | null
-  deliveryPricingModel: string | null
-  deliveryFeeChargedTnd: number | null
-  fcHandlingFeeTnd: number | null
-  fcPackagingFeeTnd: number | null
-  fcConfirmationFeeTnd: number | null
-  fcDeliveryFeeTnd: number | null
-  fcReturnFeeTnd: number | null
-  fcStorageFeeTnd: number | null
-}
-
-export function listFulfillmentPartnerRateCards(token: string) {
-  return apiFetch<FulfillmentPartnerRateCard[]>('/app-settings/fulfillment/rate-cards', { token })
 }
 
 export type FulfillmentChangeImpact = {

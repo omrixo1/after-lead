@@ -8,6 +8,7 @@ import { LanguageMenu } from '@/components/layout/language-menu'
 import { ThemeToggle } from '@/components/layout/theme-toggle'
 import { UserMenu } from '@/components/layout/user-menu'
 import { WalletTopbarChip } from '@/components/layout/wallet-topbar-chip'
+import { brandNavIconClass } from '@/components/layout/sidebar-nav-link'
 import { getAllowedNavSections } from '@/config/navigation'
 import { AFTER_LEAD_AI_PRODUCT_NAME } from '@/lib/after-lead-ai-brand'
 import {
@@ -207,8 +208,18 @@ export function AppTopbar({
                       onMouseDown={(event) => event.preventDefault()}
                       onClick={() => goToResult(index)}
                     >
-                      <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-[#64748B]/12 text-[#475569] dark:bg-white/10 dark:text-neutral-300">
-                        <Icon className="size-4" aria-hidden />
+                      <span
+                        className={cn(
+                          'flex size-8 shrink-0 items-center justify-center rounded-lg',
+                          item.brandIcon
+                            ? 'bg-[#0081FB]/12 dark:bg-[#0081FB]/22'
+                            : 'bg-[#64748B]/12 text-[#475569] dark:bg-white/10 dark:text-neutral-300',
+                        )}
+                      >
+                        <Icon
+                          className={item.brandIcon ? brandNavIconClass('sm') : 'size-4'}
+                          aria-hidden
+                        />
                       </span>
                       <span className="min-w-0 flex-1">
                         <span className="block truncate text-sm font-semibold">{item.title}</span>

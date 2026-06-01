@@ -85,8 +85,7 @@ export const fulfillmentCenterOptions: FulfillmentCenterOption[] = [
   {
     id: 'fc_tunis',
     name: 'Shipper',
-    logoSrc: '/logos/shipper.market-logo-1.svg',
-    logoWide: true,
+    logoSrc: '/logos/shipper.svg',
   },
   { id: '_other', name: 'Autre', comingSoon: true },
 ]
@@ -107,15 +106,15 @@ export function fulfillmentCenterDisplayName(partnerId: string | null | undefine
 export const fcConfirmationHandlingOptions = [
   {
     id: 'INTERNAL_TEAM',
-    name: 'Votre équipe — confirmation COD',
+    name: 'Votre équipe — confirmation téléphonique',
     shortName: 'Votre équipe',
-    description: 'Vos agents passent les appels de confirmation COD.',
+    description: 'Vos agents appellent les clients pour confirmer les commandes avant expédition.',
   },
   {
     id: 'FULFILLMENT_CENTER',
-    name: 'Fulfillment center — confirmation COD',
+    name: 'Fulfillment center — confirmation téléphonique',
     shortName: 'Fulfillment center',
-    description: 'Le centre partenaire confirme les commandes COD.',
+    description: 'Le centre partenaire appelle les clients pour confirmer les commandes.',
   },
 ] as const
 

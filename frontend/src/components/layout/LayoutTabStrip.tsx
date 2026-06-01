@@ -16,19 +16,20 @@ import {
 } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
 import { X } from 'lucide-react'
-import type { LucideIcon } from 'lucide-react'
 import { useMemo, useRef, type MouseEvent, type MutableRefObject } from 'react'
 import { Link } from 'react-router-dom'
 
-import { allNavItems } from '@/config/navigation'
-import { academyNavIconClass } from '@/lib/academy-ui'
+import { allNavItems, type NavIcon } from '@/config/navigation'
+import { brandNavIconClass } from '@/components/layout/sidebar-nav-link'
+import { academyNavIconClass, topbarTabIconActiveClass, topbarTabIconClass } from '@/lib/academy-ui'
 import type { LayoutTab } from '@/lib/layout-tabs'
 import { cn } from '@/lib/utils'
 
 type SortableTabProps = {
   tab: LayoutTab
   active: boolean
-  Icon: LucideIcon | undefined
+  Icon: NavIcon | undefined
+  brandIcon?: boolean
   onCloseTab: (event: MouseEvent<HTMLButtonElement>, href: string) => void
   /** Après un drag DnD, le navigateur envoie souvent un clic sur le lien : on bloque la navigation. */
   suppressLinkClickAfterDragRef: MutableRefObject<boolean>
@@ -38,6 +39,7 @@ function SortableLayoutTab({
   tab,
   active,
   Icon,
+  brandIcon,
   onCloseTab,
   suppressLinkClickAfterDragRef,
 }: SortableTabProps) {
@@ -89,10 +91,14 @@ function SortableLayoutTab({
       >
         {Icon ? (
           <Icon
-            className={cn(
-              'size-3 shrink-0',
-              active ? 'text-[#1F2937] dark:text-foreground' : academyNavIconClass,
-            )}
+            className={
+              brandIcon
+                ? brandNavIconClass('xs')
+                : cn(
+                    'size-3 shrink-0',
+                    active ? topbarTabIconActiveClass : topbarTabIconClass,
+                  )
+            }
             aria-hidden
           />
         ) : null}
@@ -168,6 +174,7 @@ export function LayoutTabStrip({ tabs, currentHref, onReorder, onCloseTab }: Lay
             {tabs.map((tab) => {
               const item = allNavItems.find((navItem) => navItem.href === tab.href)
               const Icon = item?.icon
+              const brandIcon = item?.brandIcon
               const active = tab.href === currentHref
               return (
                 <SortableLayoutTab
@@ -175,6 +182,7 @@ export function LayoutTabStrip({ tabs, currentHref, onReorder, onCloseTab }: Lay
                   tab={tab}
                   active={active}
                   Icon={Icon}
+                  brandIcon={brandIcon}
                   onCloseTab={onCloseTab}
                   suppressLinkClickAfterDragRef={suppressLinkClickAfterDragRef}
                 />

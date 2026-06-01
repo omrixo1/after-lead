@@ -35,15 +35,22 @@ export const academySearchInput =
 /** Icônes navigation / shell (gris ardoise, cohérent rail sidebar) */
 export const academyNavIconClass = 'text-[#525866] dark:text-muted-foreground'
 
+/** Onglets topbar — orange marque atténué (évite le plein #fc5a31 trop vif). */
+export const topbarTabIconClass =
+  'text-[color-mix(in_srgb,var(--brand-orange)_50%,#64748b)] dark:text-[color-mix(in_srgb,var(--brand-orange)_46%,#94a3b8)]'
+
+export const topbarTabIconActiveClass =
+  'text-[color-mix(in_srgb,var(--brand-orange)_78%,#374151)] dark:text-[color-mix(in_srgb,var(--brand-orange)_72%,#e2e8f0)]'
+
 /**
  * CTA principal aligné sur les variables `--primary` / `--primary-foreground`
  * (évite `text-white` qui reste blanc en sombre sur fond `primary` clair).
  */
 export const academyPrimaryToolbarButtonClass =
-  'border-[var(--brand-orange)]/20 bg-[var(--brand-orange)] text-white shadow-xs hover:bg-[var(--brand-orange-light)] hover:text-white [&_svg]:text-white dark:border-[var(--brand-orange)]/30 dark:bg-primary dark:hover:bg-[var(--brand-orange-light)]'
+  'border-[var(--brand-orange)]/20 bg-[var(--brand-orange)] text-white shadow-xs hover:bg-[var(--brand-orange-light)] hover:text-white [&_svg]:!text-white [&_svg]:stroke-white dark:border-[var(--brand-orange)]/30 dark:bg-primary dark:hover:bg-[var(--brand-orange-light)]'
 
 export const academyPrimarySolidButtonClass =
-  'rounded-lg bg-[var(--brand-orange)] text-white hover:bg-[var(--brand-orange-light)] hover:text-white [&_svg]:text-white dark:bg-primary dark:hover:bg-[var(--brand-orange-light)]'
+  'rounded-lg bg-[var(--brand-orange)] text-white hover:bg-[var(--brand-orange-light)] hover:text-white [&_svg]:!text-white [&_svg]:stroke-white dark:bg-primary dark:hover:bg-[var(--brand-orange-light)]'
 
 /**
  * Badges / surfaces « positif » — pastels vert menthe / émeraude clair.

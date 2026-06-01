@@ -8,10 +8,7 @@ import { ShopifyBrandBadge } from '@/components/icons/ShopifyLogo'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import {
-  IntegrationAppStatusSkeleton,
-} from '@/pages/integrations/integration-app-page-skeleton'
-import { ErpPageLoadingCard } from '@/components/shared/after-lead-loading'
+import { ShopifyIntegrationsPageLoadingSkeleton } from '@/pages/integrations/integration-app-page-skeleton'
 import { AppToastBanner, useAppToast } from '@/hooks/use-app-toast'
 import { ApiError } from '@/lib/api'
 import {
@@ -311,27 +308,27 @@ export function ShopifyIntegrationsPage() {
       <AppToastBanner toast={toast} onDismiss={dismiss} />
 
       <article className={cn(academyCard)}>
+        {loading ? (
+          <ShopifyIntegrationsPageLoadingSkeleton />
+        ) : (
+          <>
         <IntegrationAppCardHeader
           icon={<ShopifyBrandBadge size="header" />}
           title="Shopify"
           description="Connectez votre boutique Shopify pour synchroniser commandes, stock et fulfillment."
           status={
-            loading ? (
-              <IntegrationAppStatusSkeleton />
-            ) : (
-              <Badge
-                variant="outline"
-                className={cn(
-                  'rounded-md border px-2 py-0.5 text-xs font-medium',
-                  hasConnectedStore &&
-                    'border-[#86EFAC] bg-[#F0FDF4] text-[#166534] dark:border-[#166534] dark:bg-[#14532D]/30 dark:text-[#86EFAC]',
-                  !hasConnectedStore &&
-                    'border-[#E5E7EB] bg-[#F9FAFB] text-[#6B7280] dark:border-border dark:bg-muted/30',
-                )}
-              >
-                {hasConnectedStore ? 'Actif' : 'Non connecté'}
-              </Badge>
-            )
+            <Badge
+              variant="outline"
+              className={cn(
+                'rounded-md border px-2 py-0.5 text-xs font-medium',
+                hasConnectedStore &&
+                  'border-[#86EFAC] bg-[#F0FDF4] text-[#166534] dark:border-[#166534] dark:bg-[#14532D]/30 dark:text-[#86EFAC]',
+                !hasConnectedStore &&
+                  'border-[#E5E7EB] bg-[#F9FAFB] text-[#6B7280] dark:border-border dark:bg-muted/30',
+              )}
+            >
+              {hasConnectedStore ? 'Actif' : 'Non connecté'}
+            </Badge>
           }
         />
 
@@ -352,9 +349,6 @@ export function ShopifyIntegrationsPage() {
             </div>
           ) : null}
 
-          {loading ? (
-            <ErpPageLoadingCard />
-          ) : (
             <>
               <ul className="grid gap-3">
                 {SHOPIFY_FEATURES.map(({ icon: Icon, title, description }) => (
@@ -484,8 +478,9 @@ export function ShopifyIntegrationsPage() {
                 )}
               </div>
             </>
-          )}
         </div>
+          </>
+        )}
       </article>
 
       {deleteStoreTarget ? (

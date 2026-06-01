@@ -1,3 +1,4 @@
+import type { ComponentType } from 'react'
 import {
   Briefcase,
   CircleHelp,
@@ -7,7 +8,6 @@ import {
   PackageCheck,
   Receipt,
   Repeat,
-  Megaphone,
   Settings,
   ShoppingCart,
   Truck,
@@ -16,6 +16,8 @@ import {
   Wallet,
 } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
+
+import { MetaLogo } from '@/components/icons/MetaLogo'
 
 import {
   hasWorkspaceHubModuleAccess,
@@ -26,10 +28,16 @@ import {
   WORKSPACE_HUB_TITLE,
 } from '@/lib/workspace-hub-tabs'
 
+export type NavIcon =
+  | LucideIcon
+  | ComponentType<{ className?: string; 'aria-hidden'?: boolean | 'true' | 'false' }>
+
 export type NavItem = {
   title: string
   href: string
-  icon: LucideIcon
+  icon: NavIcon
+  /** Couleur de marque (ex. logo Meta) au lieu des couleurs nav Lucide. */
+  brandIcon?: boolean
   /** Visible uniquement pour les super administrateurs. */
   superAdminOnly?: boolean
 }
@@ -49,7 +57,7 @@ export const navSections: NavSection[] = [
   },
   {
     label: 'Analytics',
-    items: [{ title: 'Meta Ads', href: '/meta-ads', icon: Megaphone }],
+    items: [{ title: 'Meta Ads', href: '/meta-ads', icon: MetaLogo, brandIcon: true }],
   },
   {
     label: 'Orders',

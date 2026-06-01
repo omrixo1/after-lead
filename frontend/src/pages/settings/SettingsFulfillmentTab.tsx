@@ -22,7 +22,6 @@ import {
 import { Link } from 'react-router-dom'
 
 import { useAuth } from '@/auth/auth-context'
-import { FulfillmentCostSettingsBlock } from '@/components/settings/FulfillmentCostSettingsBlock'
 import { HrRemunerationSettingsBlock } from '@/components/settings/HrRemunerationSettingsBlock'
 import { AfterLeadLoadingMark } from '@/components/shared/after-lead-loading'
 import { Badge } from '@/components/ui/badge'
@@ -553,12 +552,12 @@ export function SettingsFulfillmentTab({
                         Confirmer le changement
                       </h3>
                       <p className="mt-1 text-sm text-[#6B7280] dark:text-muted-foreground">
-                        Voulez-vous vraiment changer qui confirme les commandes COD ?
+                        Voulez-vous vraiment changer qui confirme les commandes par téléphone ?
                       </p>
                       <p className="mt-2 text-xs text-[#4B5563] dark:text-muted-foreground">
                         {pendingFcConfirmationMode === 'INTERNAL_TEAM'
-                          ? 'Votre équipe passe les appels de confirmation COD, puis transmet les commandes confirmées au fulfillment center.'
-                          : 'Le fulfillment center passe les appels de confirmation COD pour vos commandes.'}
+                          ? 'Votre équipe appelle les clients pour confirmer les commandes, puis transmet les commandes validées au fulfillment center.'
+                          : 'Le fulfillment center appelle les clients pour confirmer les commandes avant préparation et expédition.'}
                       </p>
                     </div>
                     <div className="flex justify-end gap-2 px-5 py-4">
@@ -1041,7 +1040,7 @@ export function SettingsFulfillmentTab({
                               ) : null}
                               {mode.id === 'FULFILLMENT_CENTER' && selectedFcConfirmationMode ? (
                                 <p className="mt-1 text-[11px] font-medium text-[#6B7280] dark:text-muted-foreground">
-                                  Confirmation COD :{' '}
+                                  Confirmation téléphonique :{' '}
                                   {selectedFcConfirmationMode === 'INTERNAL_TEAM' ? 'Votre équipe' : 'Fulfillment center'}
                                 </p>
                               ) : null}
@@ -1141,7 +1140,7 @@ export function SettingsFulfillmentTab({
 
                               <section className="min-w-0 space-y-2.5">
                                 <h4 className="text-xs font-semibold tracking-tight text-foreground">
-                                  Confirmation COD
+                                  Confirmation téléphonique des commandes
                                 </h4>
                                 <div className="space-y-2">
                                   {fcConfirmationHandlingOptions.map((item) => {
@@ -1215,6 +1214,11 @@ export function SettingsFulfillmentTab({
                                         key={company.id}
                                         type="button"
                                         aria-pressed={active}
+                                        aria-label={
+                                          isComingSoon
+                                            ? `${company.name} — bientôt disponible`
+                                            : company.name
+                                        }
                                         disabled={
                                           isComingSoon ||
                                           fulfillmentInactivePreviewLocked ||
@@ -1225,7 +1229,7 @@ export function SettingsFulfillmentTab({
                                           setPendingDeliveryCompanyId(company.id)
                                         }}
                                         className={cn(
-                                          'relative flex flex-col items-center justify-center gap-2.5 rounded-lg border px-3 py-4 text-center transition-all duration-200',
+                                          'relative flex flex-col items-center justify-center gap-1.5 rounded-lg border px-3 py-3.5 text-center transition-all duration-200',
                                           isComingSoon &&
                                             'cursor-not-allowed border-dashed border-border/80 bg-muted/15 text-muted-foreground',
                                           !isComingSoon &&
@@ -1248,14 +1252,12 @@ export function SettingsFulfillmentTab({
                                         {company.logoSrc ? (
                                           <img
                                             src={company.logoSrc}
-                                            alt={company.logoWide ? company.name : ''}
+                                            alt=""
                                             className={cn(
-                                              company.logoWide
-                                                ? 'h-11 w-full max-w-[12rem] object-contain object-center sm:h-12 sm:max-w-[13rem]'
-                                                : 'h-11 w-full max-w-[6.5rem] object-contain object-center sm:h-12 sm:max-w-[7rem]',
+                                              'h-11 w-full max-w-[12rem] object-contain object-center sm:h-12 sm:max-w-[13rem]',
                                               isComingSoon && 'opacity-40 grayscale',
                                             )}
-                                            aria-hidden={!company.logoWide}
+                                            aria-hidden
                                           />
                                         ) : (
                                           <span className="flex size-12 items-center justify-center rounded-lg bg-muted/40 text-muted-foreground">
@@ -1266,11 +1268,6 @@ export function SettingsFulfillmentTab({
                                             )}
                                           </span>
                                         )}
-                                        {!company.logoWide ? (
-                                          <span className="text-[11px] font-semibold leading-tight text-foreground">
-                                            {company.name}
-                                          </span>
-                                        ) : null}
                                         {isComingSoon ? (
                                           <span className="rounded-full bg-muted px-1.5 py-0.5 text-[9px] font-medium uppercase tracking-wide text-muted-foreground">
                                             Bientôt
@@ -1373,16 +1370,6 @@ export function SettingsFulfillmentTab({
                         <div className="rounded-lg border border-[#FCA5A5] bg-[#FEF2F2] px-3 py-2 text-xs text-[#B91C1C] dark:border-[#7F1D1D] dark:bg-[#7F1D1D]/20 dark:text-[#FCA5A5]">
                           {fulfillmentSelectionError}
                         </div>
-                      ) : null}
-                      {token && selectedFulfillmentChannelIntegrationId.trim() ? (
-                        <FulfillmentCostSettingsBlock
-                          token={token}
-                          channelIntegrationId={selectedFulfillmentChannelIntegrationId}
-                          configMode={activeConfigMode}
-                          fulfillmentCenterConfirmationMode={selectedFcConfirmationMode || null}
-                          selectedFulfillmentCenterId={selectedFulfillmentCenterId}
-                          selectedDeliveryCompanyId={selectedDeliveryCompanyId}
-                        />
                       ) : null}
                         </>
                       )}

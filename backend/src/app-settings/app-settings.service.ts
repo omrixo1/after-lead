@@ -726,152 +726,6 @@ export class AppSettingsService {
     return next
   }
 
-  private decimalToNumber(value: unknown): number | null {
-    if (value == null) return null
-    const n = Number(value)
-    return Number.isFinite(n) ? n : null
-  }
-
-  private costFieldsFromFulfillmentRow(
-    row: {
-      internalDeliveryCostTnd: unknown
-      internalReturnCostTnd: unknown
-      externalDeliveryCostTnd: unknown
-      externalReturnCostTnd: unknown
-      externalPackagingFeeTnd?: unknown
-      deliveryPricingModel: string | null
-      deliveryFeeChargedTnd: unknown
-      fcHandlingFeeTnd: unknown
-      fcPackagingFeeTnd: unknown
-      fcConfirmationFeeTnd?: unknown
-      fcDeliveryFeeTnd: unknown
-      fcReturnFeeTnd: unknown
-      fcStorageFeeTnd: unknown
-    } | null,
-  ) {
-    if (!row) {
-      return {
-        internalDeliveryCostTnd: null,
-        internalReturnCostTnd: null,
-        externalDeliveryCostTnd: null,
-        externalReturnCostTnd: null,
-        externalPackagingFeeTnd: null,
-        deliveryPricingModel: 'INCLUDED' as const,
-        deliveryFeeChargedTnd: null,
-        fcHandlingFeeTnd: null,
-        fcPackagingFeeTnd: null,
-        fcConfirmationFeeTnd: null,
-        fcDeliveryFeeTnd: null,
-        fcReturnFeeTnd: null,
-        fcStorageFeeTnd: null,
-      }
-    }
-    return {
-      internalDeliveryCostTnd: this.decimalToNumber(row.internalDeliveryCostTnd),
-      internalReturnCostTnd: this.decimalToNumber(row.internalReturnCostTnd),
-      externalDeliveryCostTnd: this.decimalToNumber(row.externalDeliveryCostTnd),
-      externalReturnCostTnd: this.decimalToNumber(row.externalReturnCostTnd),
-      externalPackagingFeeTnd: this.decimalToNumber(row.externalPackagingFeeTnd),
-      deliveryPricingModel: row.deliveryPricingModel?.trim() || 'INCLUDED',
-      deliveryFeeChargedTnd: this.decimalToNumber(row.deliveryFeeChargedTnd),
-      fcHandlingFeeTnd: this.decimalToNumber(row.fcHandlingFeeTnd),
-      fcPackagingFeeTnd: this.decimalToNumber(row.fcPackagingFeeTnd),
-      fcConfirmationFeeTnd: this.decimalToNumber(row.fcConfirmationFeeTnd),
-      fcDeliveryFeeTnd: this.decimalToNumber(row.fcDeliveryFeeTnd),
-      fcReturnFeeTnd: this.decimalToNumber(row.fcReturnFeeTnd),
-      fcStorageFeeTnd: this.decimalToNumber(row.fcStorageFeeTnd),
-    }
-  }
-
-  private fulfillmentCostPatchFromDto(dto: PatchFulfillmentSettingsDto): Prisma.FulfillmentConfigUpdateInput {
-    const patch: Prisma.FulfillmentConfigUpdateInput = {}
-    if (dto.internalDeliveryCostTnd !== undefined) {
-      patch.internalDeliveryCostTnd = dto.internalDeliveryCostTnd
-    }
-    if (dto.internalReturnCostTnd !== undefined) {
-      patch.internalReturnCostTnd = dto.internalReturnCostTnd
-    }
-    if (dto.externalDeliveryCostTnd !== undefined) {
-      patch.externalDeliveryCostTnd = dto.externalDeliveryCostTnd
-    }
-    if (dto.externalReturnCostTnd !== undefined) {
-      patch.externalReturnCostTnd = dto.externalReturnCostTnd
-    }
-    if (dto.externalPackagingFeeTnd !== undefined) {
-      patch.externalPackagingFeeTnd = dto.externalPackagingFeeTnd
-    }
-    if (dto.deliveryPricingModel !== undefined) {
-      patch.deliveryPricingModel = dto.deliveryPricingModel
-    }
-    if (dto.deliveryFeeChargedTnd !== undefined) {
-      patch.deliveryFeeChargedTnd = dto.deliveryFeeChargedTnd
-    }
-    if (dto.fcHandlingFeeTnd !== undefined) {
-      patch.fcHandlingFeeTnd = dto.fcHandlingFeeTnd
-    }
-    if (dto.fcPackagingFeeTnd !== undefined) {
-      patch.fcPackagingFeeTnd = dto.fcPackagingFeeTnd
-    }
-    if (dto.fcConfirmationFeeTnd !== undefined) {
-      patch.fcConfirmationFeeTnd = dto.fcConfirmationFeeTnd
-    }
-    if (dto.fcDeliveryFeeTnd !== undefined) {
-      patch.fcDeliveryFeeTnd = dto.fcDeliveryFeeTnd
-    }
-    if (dto.fcReturnFeeTnd !== undefined) {
-      patch.fcReturnFeeTnd = dto.fcReturnFeeTnd
-    }
-    if (dto.fcStorageFeeTnd !== undefined) {
-      patch.fcStorageFeeTnd = dto.fcStorageFeeTnd
-    }
-    return patch
-  }
-
-  private fulfillmentCostScalarsForCreate(
-    dto: PatchFulfillmentSettingsDto,
-  ): Partial<
-    Pick<
-      Prisma.FulfillmentConfigUncheckedCreateInput,
-      | 'internalDeliveryCostTnd'
-      | 'internalReturnCostTnd'
-      | 'externalDeliveryCostTnd'
-      | 'externalReturnCostTnd'
-      | 'externalPackagingFeeTnd'
-      | 'deliveryPricingModel'
-      | 'deliveryFeeChargedTnd'
-      | 'fcHandlingFeeTnd'
-      | 'fcPackagingFeeTnd'
-      | 'fcConfirmationFeeTnd'
-      | 'fcDeliveryFeeTnd'
-      | 'fcReturnFeeTnd'
-      | 'fcStorageFeeTnd'
-    >
-  > {
-    const p = this.fulfillmentCostPatchFromDto(dto) as Record<string, unknown>
-    const out: Record<string, unknown> = {}
-    for (const k of Object.keys(p)) {
-      out[k] = p[k]
-    }
-    return out as Partial<
-      Pick<
-        Prisma.FulfillmentConfigUncheckedCreateInput,
-        | 'internalDeliveryCostTnd'
-        | 'internalReturnCostTnd'
-        | 'externalDeliveryCostTnd'
-        | 'externalReturnCostTnd'
-        | 'externalPackagingFeeTnd'
-        | 'deliveryPricingModel'
-        | 'deliveryFeeChargedTnd'
-        | 'fcHandlingFeeTnd'
-        | 'fcPackagingFeeTnd'
-        | 'fcConfirmationFeeTnd'
-        | 'fcDeliveryFeeTnd'
-        | 'fcReturnFeeTnd'
-        | 'fcStorageFeeTnd'
-      >
-    >
-  }
-
   private readonly fulfillmentConfigSettingsSelect = {
     id: true,
     tenantId: true,
@@ -884,19 +738,6 @@ export class AppSettingsService {
     isDefault: true,
     inventorySourceMode: true,
     shopifyInitialStockImportedAt: true,
-    internalDeliveryCostTnd: true,
-    internalReturnCostTnd: true,
-    externalDeliveryCostTnd: true,
-    externalReturnCostTnd: true,
-    deliveryPricingModel: true,
-    deliveryFeeChargedTnd: true,
-    fcHandlingFeeTnd: true,
-    fcPackagingFeeTnd: true,
-    fcDeliveryFeeTnd: true,
-    fcReturnFeeTnd: true,
-    fcStorageFeeTnd: true,
-    externalPackagingFeeTnd: true,
-    fcConfirmationFeeTnd: true,
   } satisfies Prisma.FulfillmentConfigSelect
 
   private readonly fulfillmentConfigSettingsSelectLegacy = {
@@ -909,19 +750,6 @@ export class AppSettingsService {
     fulfillmentCenterConfirmationMode: true,
     deliveryCompanyPartner: true,
     isDefault: true,
-    inventorySourceMode: true,
-    shopifyInitialStockImportedAt: true,
-    internalDeliveryCostTnd: true,
-    internalReturnCostTnd: true,
-    externalDeliveryCostTnd: true,
-    externalReturnCostTnd: true,
-    deliveryPricingModel: true,
-    deliveryFeeChargedTnd: true,
-    fcHandlingFeeTnd: true,
-    fcPackagingFeeTnd: true,
-    fcDeliveryFeeTnd: true,
-    fcReturnFeeTnd: true,
-    fcStorageFeeTnd: true,
   } satisfies Prisma.FulfillmentConfigSelect
 
   private async resolveFulfillmentConfigRow(
@@ -984,19 +812,6 @@ export class AppSettingsService {
     fulfillmentCenterPartner: string | null
     fulfillmentCenterConfirmationMode: string | null
     deliveryCompanyPartner: string | null
-    internalDeliveryCostTnd: number | null
-    internalReturnCostTnd: number | null
-    externalDeliveryCostTnd: number | null
-    externalReturnCostTnd: number | null
-    externalPackagingFeeTnd: number | null
-    deliveryPricingModel: string
-    deliveryFeeChargedTnd: number | null
-    fcHandlingFeeTnd: number | null
-    fcPackagingFeeTnd: number | null
-    fcConfirmationFeeTnd: number | null
-    fcDeliveryFeeTnd: number | null
-    fcReturnFeeTnd: number | null
-    fcStorageFeeTnd: number | null
   }> {
     const row = await this.resolveFulfillmentConfigRow(tenantId, channelIntegrationId)
     if (!row) {
@@ -1005,7 +820,6 @@ export class AppSettingsService {
         fulfillmentCenterPartner: null,
         fulfillmentCenterConfirmationMode: null,
         deliveryCompanyPartner: null,
-        ...this.costFieldsFromFulfillmentRow(null),
       }
     }
     return {
@@ -1020,7 +834,6 @@ export class AppSettingsService {
       fulfillmentCenterConfirmationMode:
         row.fulfillmentCenterConfirmationMode?.trim() || null,
       deliveryCompanyPartner: row.deliveryCompanyPartner?.trim() || null,
-      ...this.costFieldsFromFulfillmentRow(row),
     }
   }
 
@@ -1299,8 +1112,6 @@ export class AppSettingsService {
       )
     }
 
-    const costPatch = this.fulfillmentCostPatchFromDto(dto)
-
     const data: Prisma.FulfillmentConfigUncheckedCreateInput = {
       tenantId,
       channelIntegrationId: integrationId,
@@ -1313,7 +1124,6 @@ export class AppSettingsService {
       deliveryCompanyPartner,
       fcName: fulfillmentCenterPartner,
       carrierName: deliveryCompanyPartner,
-      ...this.fulfillmentCostScalarsForCreate(dto),
     }
     if (integrationId) {
       await this.prisma.fulfillmentConfig.upsert({
@@ -1327,7 +1137,6 @@ export class AppSettingsService {
           deliveryCompanyPartner,
           fcName: fulfillmentCenterPartner,
           carrierName: deliveryCompanyPartner,
-          ...costPatch,
         },
       })
     } else {
@@ -1346,7 +1155,6 @@ export class AppSettingsService {
             deliveryCompanyPartner,
             fcName: fulfillmentCenterPartner,
             carrierName: deliveryCompanyPartner,
-            ...costPatch,
           },
         })
       } else {
@@ -1394,19 +1202,6 @@ export class AppSettingsService {
       fulfillmentCenterConfirmationMode: string | null
       deliveryCompanyPartner: string | null
       isDefault: boolean
-      internalDeliveryCostTnd: number | null
-      internalReturnCostTnd: number | null
-      externalDeliveryCostTnd: number | null
-      externalReturnCostTnd: number | null
-      externalPackagingFeeTnd: number | null
-      deliveryPricingModel: string
-      deliveryFeeChargedTnd: number | null
-      fcHandlingFeeTnd: number | null
-      fcPackagingFeeTnd: number | null
-      fcConfirmationFeeTnd: number | null
-      fcDeliveryFeeTnd: number | null
-      fcReturnFeeTnd: number | null
-      fcStorageFeeTnd: number | null
     }>
   > {
     const rows = await this.prisma.fulfillmentConfig.findMany({
@@ -1420,19 +1215,6 @@ export class AppSettingsService {
         fulfillmentCenterConfirmationMode: true,
         deliveryCompanyPartner: true,
         isDefault: true,
-        internalDeliveryCostTnd: true,
-        internalReturnCostTnd: true,
-        externalDeliveryCostTnd: true,
-        externalReturnCostTnd: true,
-        externalPackagingFeeTnd: true,
-        deliveryPricingModel: true,
-        deliveryFeeChargedTnd: true,
-        fcHandlingFeeTnd: true,
-        fcPackagingFeeTnd: true,
-        fcConfirmationFeeTnd: true,
-        fcDeliveryFeeTnd: true,
-        fcReturnFeeTnd: true,
-        fcStorageFeeTnd: true,
       },
     })
     return rows.map((row) => ({
@@ -1449,71 +1231,6 @@ export class AppSettingsService {
         row.fulfillmentCenterConfirmationMode?.trim() || null,
       deliveryCompanyPartner: row.deliveryCompanyPartner?.trim() || null,
       isDefault: row.isDefault,
-      ...this.costFieldsFromFulfillmentRow(row),
     }))
-  }
-
-  async listFulfillmentPartnerRateCards(): Promise<
-    Array<{
-      partnerId: string
-      partnerKind: string
-      displayName: string
-      internalDeliveryCostTnd: number | null
-      internalReturnCostTnd: number | null
-      externalDeliveryCostTnd: number | null
-      externalReturnCostTnd: number | null
-      externalPackagingFeeTnd: number | null
-      deliveryPricingModel: string | null
-      deliveryFeeChargedTnd: number | null
-      fcHandlingFeeTnd: number | null
-      fcPackagingFeeTnd: number | null
-      fcConfirmationFeeTnd: number | null
-      fcDeliveryFeeTnd: number | null
-      fcReturnFeeTnd: number | null
-      fcStorageFeeTnd: number | null
-    }>
-  > {
-    const rows = await this.prisma.fulfillmentPartnerRateCard.findMany({
-      orderBy: [{ partnerKind: 'asc' }, { displayName: 'asc' }],
-    })
-    return rows.map((row) => this.rateCardFromRow(row))
-  }
-
-  private rateCardFromRow(row: {
-    partnerId: string
-    partnerKind: string
-    displayName: string
-    internalDeliveryCostTnd: unknown
-    internalReturnCostTnd: unknown
-    externalDeliveryCostTnd: unknown
-    externalReturnCostTnd: unknown
-    externalPackagingFeeTnd: unknown
-    deliveryPricingModel: string | null
-    deliveryFeeChargedTnd: unknown
-    fcHandlingFeeTnd: unknown
-    fcPackagingFeeTnd: unknown
-    fcConfirmationFeeTnd: unknown
-    fcDeliveryFeeTnd: unknown
-    fcReturnFeeTnd: unknown
-    fcStorageFeeTnd: unknown
-  }) {
-    return {
-      partnerId: row.partnerId,
-      partnerKind: row.partnerKind,
-      displayName: row.displayName,
-      internalDeliveryCostTnd: this.decimalToNumber(row.internalDeliveryCostTnd),
-      internalReturnCostTnd: this.decimalToNumber(row.internalReturnCostTnd),
-      externalDeliveryCostTnd: this.decimalToNumber(row.externalDeliveryCostTnd),
-      externalReturnCostTnd: this.decimalToNumber(row.externalReturnCostTnd),
-      externalPackagingFeeTnd: this.decimalToNumber(row.externalPackagingFeeTnd),
-      deliveryPricingModel: row.deliveryPricingModel?.trim() || null,
-      deliveryFeeChargedTnd: this.decimalToNumber(row.deliveryFeeChargedTnd),
-      fcHandlingFeeTnd: this.decimalToNumber(row.fcHandlingFeeTnd),
-      fcPackagingFeeTnd: this.decimalToNumber(row.fcPackagingFeeTnd),
-      fcConfirmationFeeTnd: this.decimalToNumber(row.fcConfirmationFeeTnd),
-      fcDeliveryFeeTnd: this.decimalToNumber(row.fcDeliveryFeeTnd),
-      fcReturnFeeTnd: this.decimalToNumber(row.fcReturnFeeTnd),
-      fcStorageFeeTnd: this.decimalToNumber(row.fcStorageFeeTnd),
-    }
   }
 }

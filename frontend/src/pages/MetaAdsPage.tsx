@@ -1,4 +1,4 @@
-import { BarChart3, Loader2, Lock, RefreshCw } from 'lucide-react'
+import { Loader2, Lock, RefreshCw } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 
@@ -216,12 +216,7 @@ export function MetaAdsPage() {
   return (
     <div className="mx-auto w-full max-w-6xl space-y-6">
       <AppToastBanner toast={toast} onDismiss={dismiss} />
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-2">
-          <BarChart3 className="size-5 text-[#0081FB]" aria-hidden />
-          <h1 className="text-lg font-semibold">Meta Ads</h1>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
+      <div className="flex flex-wrap items-center justify-end gap-2">
           <Button
             type="button"
             variant="outline"
@@ -256,7 +251,6 @@ export function MetaAdsPage() {
               </Button>
             ))}
           </div>
-        </div>
       </div>
 
       {error ? (

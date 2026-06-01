@@ -11,6 +11,7 @@ import {
   getFirstAllowedHref,
   type NavItem,
 } from '@/config/navigation'
+import { brandNavIconClass } from '@/components/layout/sidebar-nav-link'
 import { academyNavIconClass, academyPrimarySolidButtonClass } from '@/lib/academy-ui'
 import { loadRecentTabStack, persistBlankWorkspaceSession, type LayoutTab } from '@/lib/layout-tabs'
 import { cn } from '@/lib/utils'
@@ -113,7 +114,14 @@ function WorkspaceLaunchpad({
                           'flex size-10 shrink-0 items-center justify-center rounded-lg border border-slate-200/80 bg-slate-50/90 text-slate-700 transition-colors group-hover:border-[color-mix(in_srgb,var(--brand-orange)_40%,transparent)] group-hover:bg-[color-mix(in_srgb,var(--brand-orange)_8%,white)] dark:border-border dark:bg-muted/50 dark:text-foreground dark:group-hover:border-[var(--brand-orange)]/40 dark:group-hover:bg-[color-mix(in_srgb,var(--brand-orange)_14%,var(--brand-black))]',
                         )}
                       >
-                        <Icon className={cn('size-[18px] stroke-[1.75]', academyNavIconClass)} aria-hidden />
+                        <Icon
+                          className={
+                            item.brandIcon
+                              ? brandNavIconClass('md')
+                              : cn('size-[18px] stroke-[1.75]', academyNavIconClass)
+                          }
+                          aria-hidden
+                        />
                       </span>
                       <span className="min-w-0 flex-1 truncate">{item.title}</span>
                       <ArrowUpRight

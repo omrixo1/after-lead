@@ -88,6 +88,11 @@ const MetaIntegrationsPage = lazy(() =>
     default: m.MetaIntegrationsPage,
   })),
 )
+const ShipperIntegrationsPage = lazy(() =>
+  import('@/pages/integrations/ShipperIntegrationsPage').then((m) => ({
+    default: m.ShipperIntegrationsPage,
+  })),
+)
 const ShopifyIntegrationsPage = lazy(() =>
   import('@/pages/integrations/ShopifyIntegrationsPage').then((m) => ({
     default: m.ShopifyIntegrationsPage,
@@ -426,6 +431,15 @@ const router = createBrowserRouter([
                       </IntegrationsSubpageLayout>
                     ),
                     handle: h('Meta'),
+                  },
+                  {
+                    path: 'integrations/shipper',
+                    element: (
+                      <IntegrationsSubpageLayout>
+                        <ShipperIntegrationsPage />
+                      </IntegrationsSubpageLayout>
+                    ),
+                    handle: h('Shipper'),
                   },
                   {
                     path: 'integrations',

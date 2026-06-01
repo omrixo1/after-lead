@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { useLocation } from 'react-router-dom'
 
-import { academyNavIconClass } from '@/lib/academy-ui'
+import { academyNavIconClass, topbarTabIconActiveClass, topbarTabIconClass } from '@/lib/academy-ui'
 import { cn } from '@/lib/utils'
 
 const SIDEBAR_MOTION =
@@ -97,6 +97,28 @@ export function SidebarNavItemGroup({ children, className, layoutKey }: SidebarN
 export function sidebarNavIconClass(isActive: boolean) {
   return cn(
     'size-[18px] shrink-0 stroke-[1.75] transition-colors duration-200 ease-out motion-reduce:transition-none',
-    isActive ? 'text-[#121212] dark:text-foreground' : academyNavIconClass,
+    isActive ? topbarTabIconActiveClass : topbarTabIconClass,
   )
+}
+
+export const sidebarNavBrandIconClass =
+  'size-[18px] shrink-0 text-[#0081FB] transition-colors duration-200 ease-out motion-reduce:transition-none dark:text-[#60A5FA]'
+
+export function brandNavIconClass(size: 'xs' | 'sm' | 'md' | 'lg' = 'md') {
+  const sizeClass =
+    size === 'xs'
+      ? 'size-3'
+      : size === 'sm'
+        ? 'size-4'
+        : size === 'lg'
+          ? 'size-6'
+          : 'size-[18px]'
+  return cn(
+    sizeClass,
+    'shrink-0 text-[#0081FB] transition-colors duration-200 ease-out motion-reduce:transition-none dark:text-[#60A5FA]',
+  )
+}
+
+export function resolveSidebarNavIconClass(isActive: boolean, brandIcon?: boolean) {
+  return brandIcon ? sidebarNavBrandIconClass : sidebarNavIconClass(isActive)
 }

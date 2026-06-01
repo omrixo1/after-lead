@@ -56,8 +56,6 @@ export type FulfillmentPartnerRateCardRow = {
   fcDeliveryFeeTnd: unknown
   fcReturnFeeTnd: unknown
   fcStorageFeeTnd: unknown
-  deliveryPricingModel?: string | null
-  deliveryFeeChargedTnd?: unknown
 }
 
 export const FULFILLMENT_PARTNER_RATE_CARD_SELECT = {
@@ -73,8 +71,6 @@ export const FULFILLMENT_PARTNER_RATE_CARD_SELECT = {
   fcDeliveryFeeTnd: true,
   fcReturnFeeTnd: true,
   fcStorageFeeTnd: true,
-  deliveryPricingModel: true,
-  deliveryFeeChargedTnd: true,
 } as const
 
 export const FULFILLMENT_COST_CONFIG_SELECT = {
@@ -168,7 +164,7 @@ function resolvePartnerIdForType(
   }
 }
 
-/** Grille plateforme + éventuels overrides tenant (ex. facturation livraison). */
+/** Grille plateforme + éventuels overrides tenant sur FulfillmentConfig. */
 export function effectiveFulfillmentCostConfig(
   type: FulfillmentType,
   fc: FulfillmentCostInput | null | undefined,

@@ -122,6 +122,13 @@ export function selectMetaAdAccount(
   })
 }
 
+export function refreshMetaToken(token: string, tenantId?: string) {
+  return apiFetch<MetaIntegrationStatusDto>(`/meta/refresh-token${tenantQuery(tenantId)}`, {
+    token,
+    method: 'POST',
+  })
+}
+
 export function disconnectMeta(token: string, tenantId?: string) {
   return apiFetch<MetaIntegrationStatusDto>(`/meta/disconnect${tenantQuery(tenantId)}`, {
     token,

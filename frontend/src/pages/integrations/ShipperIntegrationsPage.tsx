@@ -1,0 +1,134 @@
+import { ArrowUpRight, KeyRound, Package, Phone, Truck } from 'lucide-react'
+import { useState } from 'react'
+import { Link } from 'react-router-dom'
+
+import { IntegrationAppCardHeader } from '@/components/integrations/integration-app-card-header'
+import { ShipperBrandBadge } from '@/components/icons/ShipperLogo'
+import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { academyCard, academyPrimarySolidButtonClass } from '@/lib/academy-ui'
+import { LEGAL } from '@/lib/legal-constants'
+import { cn } from '@/lib/utils'
+
+const SHIPPER_FEATURES = [
+  {
+    icon: Package,
+    title: 'Préparation & stock',
+    description: 'Fulfillment center pour stocker, préparer et expédier vos commandes.',
+  },
+  {
+    icon: Truck,
+    title: 'Livraison partenaire',
+    description: 'Remise aux transporteurs et suivi des colis depuis votre flux ERP.',
+  },
+  {
+    icon: Phone,
+    title: 'Confirmation téléphonique',
+    description: 'Option pour que Shipper ou votre équipe confirme les commandes par appel.',
+  },
+] as const
+
+export function ShipperIntegrationsPage() {
+  const [apiKeyDraft, setApiKeyDraft] = useState('')
+
+  return (
+    <article className={cn(academyCard)}>
+      <IntegrationAppCardHeader
+        icon={<ShipperBrandBadge size="header" />}
+        title="Shipper"
+        description={`Connectez le centre de fulfillment Shipper à ${LEGAL.appName} pour la préparation et l’expédition de vos commandes.`}
+        status={
+          <Badge
+            variant="outline"
+            className={cn(
+              'rounded-md border px-2 py-0.5 text-xs font-medium',
+              apiKeyDraft.trim()
+                ? 'border-[#86EFAC] bg-[#F0FDF4] text-[#166534] dark:border-[#166534] dark:bg-[#14532D]/30 dark:text-[#86EFAC]'
+                : 'border-[#E5E7EB] bg-[#F9FAFB] text-[#6B7280] dark:border-border dark:bg-muted/30',
+            )}
+          >
+            {apiKeyDraft.trim() ? 'Clé renseignée' : 'Non connecté'}
+          </Badge>
+        }
+        actions={
+          <Button
+            type="button"
+            className={cn(academyPrimarySolidButtonClass, 'h-9 rounded-lg px-3.5 text-xs sm:h-10 sm:px-4 sm:text-sm')}
+            asChild
+          >
+            <Link to="/settings?section=fulfillment">
+              Configurer le fulfillment
+              <ArrowUpRight className="ml-1.5 size-4 shrink-0 stroke-white text-white" aria-hidden />
+            </Link>
+          </Button>
+        }
+      />
+
+      <div className="space-y-5 px-5 py-5">
+        <ul className="grid gap-3">
+          {SHIPPER_FEATURES.map(({ icon: Icon, title, description }) => (
+            <li
+              key={title}
+              className="flex gap-3 rounded-lg border border-[#E5E7EB] bg-[#FAFAFA]/80 px-4 py-3 dark:border-border dark:bg-muted/15"
+            >
+              <span className="flex size-9 shrink-0 items-center justify-center rounded-md bg-[#7ddb40]/15 dark:bg-[#7ddb40]/20">
+                <Icon className="size-4 text-[#163300] dark:text-[#7ddb40]" aria-hidden />
+              </span>
+              <div className="min-w-0">
+                <p className="text-sm font-medium text-[#1F2937] dark:text-foreground">{title}</p>
+                <p className="mt-0.5 text-xs leading-relaxed text-[#6B7280] dark:text-muted-foreground">
+                  {description}
+                </p>
+              </div>
+            </li>
+          ))}
+        </ul>
+
+        <form onSubmit={(event) => event.preventDefault()}>
+          <div className="flex flex-col gap-2.5 sm:flex-row sm:items-end">
+            <div className="min-w-0 flex-1 space-y-1.5">
+              <label
+                className="text-[11px] font-medium text-[#1F2937] dark:text-foreground"
+                htmlFor="shipper-api-key"
+              >
+                Clé API Shipper
+              </label>
+              <div className="relative">
+                <KeyRound
+                  className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-[#9CA3AF] dark:text-muted-foreground"
+                  aria-hidden
+                />
+                <Input
+                  id="shipper-api-key"
+                  type="password"
+                  placeholder="sk_shipper_…"
+                  value={apiKeyDraft}
+                  onChange={(event) => setApiKeyDraft(event.target.value)}
+                  className="h-10 rounded-lg border-[#E5E7EB] pl-9 font-mono text-sm dark:border-border"
+                  autoComplete="off"
+                  spellCheck={false}
+                />
+              </div>
+            </div>
+            <Button
+              type="submit"
+              className={cn(
+                academyPrimarySolidButtonClass,
+                'h-10 w-full shrink-0 px-5 font-medium sm:w-auto',
+              )}
+              disabled={!apiKeyDraft.trim()}
+            >
+              Enregistrer la clé →
+            </Button>
+          </div>
+        </form>
+
+        <p className="text-xs leading-relaxed text-[#6B7280] dark:text-muted-foreground">
+          Activez le mode <span className="font-medium text-foreground">Fulfillment center</span> dans les paramètres
+          fulfillment et sélectionnez Shipper comme partenaire.
+        </p>
+      </div>
+    </article>
+  )
+}

@@ -1,6 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
 import { Plus } from 'lucide-react'
-import type { LucideIcon } from 'lucide-react'
 import { createElement, lazy, Suspense, useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react'
 import { Link, Navigate, Outlet, useLocation, useMatches, useNavigate } from 'react-router-dom'
 
@@ -29,6 +28,7 @@ import { Sheet, SheetContent } from '@/components/ui/sheet'
 import {
   academyCanvas,
   academyNavIconClass,
+  topbarTabIconClass,
   academyShell,
   erpShellChromeHeaderRowClass,
 } from '@/lib/academy-ui'
@@ -39,7 +39,9 @@ import {
   getFirstAllowedHref,
   isLayoutTabHrefAllowed,
   RECENT_WORKSPACE_HREF,
+  type NavIcon,
 } from '@/config/navigation'
+import { brandNavIconClass } from '@/components/layout/sidebar-nav-link'
 import {
   isSettingsShellPath,
   settingsPageIconFromSearch,
@@ -127,7 +129,7 @@ export function AppLayout() {
     }
     return allNavItems.find((item) => item.href === layoutTabHref)
   }, [location.pathname, layoutTabHref])
-  const pageTitleIcon: LucideIcon | undefined = useMemo(() => {
+  const pageTitleIcon: NavIcon | undefined = useMemo(() => {
     if (location.pathname.startsWith('/settings')) {
       return settingsPageIconFromSearch(location.search)
     }
@@ -343,7 +345,7 @@ export function AppLayout() {
                     className="size-7 shrink-0 rounded-full text-slate-500 hover:bg-white hover:text-slate-900 dark:text-muted-foreground dark:hover:bg-card dark:hover:text-foreground"
                     aria-label="Ouvrir un nouvel onglet"
                   >
-                    <Plus className={cn('size-3.5', academyNavIconClass)} aria-hidden />
+                    <Plus className={cn('size-3.5', topbarTabIconClass)} aria-hidden />
                   </Button>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end" className="max-h-[min(420px,calc(100vh-8rem))] w-64 overflow-y-auto rounded-xl border border-slate-200/80 bg-white/95 p-1.5 shadow-xl dark:border-border dark:bg-card/95">
@@ -355,7 +357,12 @@ export function AppLayout() {
                           to={item.href}
                           className="flex items-center gap-2 rounded-lg px-2 py-2 text-sm"
                         >
-                          <Icon className={cn('size-4', academyNavIconClass)} aria-hidden />
+                          <Icon
+                            className={
+                              item.brandIcon ? brandNavIconClass('sm') : cn('size-4', academyNavIconClass)
+                            }
+                            aria-hidden
+                          />
                           <span>{item.title}</span>
                         </Link>
                       </DropdownMenuItem>
@@ -402,7 +409,9 @@ export function AppLayout() {
                     <div className="flex min-w-0 items-center gap-2.5">
                       {pageTitleIcon
                         ? createElement(pageTitleIcon, {
-                            className: cn('size-6 shrink-0 stroke-[1.75]', academyNavIconClass),
+                            className: currentNavItem?.brandIcon
+                              ? brandNavIconClass('lg')
+                              : cn('size-6 shrink-0 stroke-[1.75]', academyNavIconClass),
                             'aria-hidden': true,
                           })
                         : null}

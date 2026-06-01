@@ -2,6 +2,7 @@ import { ChevronRight } from 'lucide-react'
 import { Link } from 'react-router-dom'
 
 import { MetaLogo } from '@/components/icons/MetaLogo'
+import { ShipperBrandBadge } from '@/components/icons/ShipperLogo'
 import { ShopifyLogo } from '@/components/icons/ShopifyLogo'
 import type { IntegrationPlatformCard } from '@/lib/integrations-platforms'
 import { cn } from '@/lib/utils'
@@ -48,6 +49,9 @@ function PlatformIcon({ id }: { id: IntegrationPlatformCard['id'] }) {
         <ShopifyLogo className="size-4" />
       </span>
     )
+  }
+  if (id === 'shipper') {
+    return <ShipperBrandBadge size="tile" />
   }
   return (
     <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-[#0081FB]/18 text-[#0081FB] dark:bg-[#0081FB]/22 dark:text-[#60A5FA]">
