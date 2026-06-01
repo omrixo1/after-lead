@@ -1,7 +1,5 @@
 'use client'
 
-import type { ReactNode } from 'react'
-
 import { LOCALES } from '@/lib/i18n'
 import { cn } from '@/lib/cn'
 
@@ -16,19 +14,6 @@ type MobileNavMenuProps = {
   demoUrl: string
   isDark: boolean
   onNavigate: () => void
-}
-
-function SectionLabel({ children, isDark }: { children: ReactNode; isDark: boolean }) {
-  return (
-    <p
-      className={cn(
-        'mb-2 px-1 text-[10px] font-semibold uppercase tracking-[0.14em]',
-        isDark ? 'text-white/40' : 'text-muted-foreground',
-      )}
-    >
-      {children}
-    </p>
-  )
 }
 
 function ChevronRight({ className }: { className?: string }) {
@@ -110,10 +95,7 @@ export function MobileNavMenu({
       className="flex max-h-[min(72dvh,520px)] flex-col gap-5 overflow-y-auto overscroll-contain px-4 py-4"
       aria-label={t.nav.mobileNav}
     >
-      <section aria-labelledby="mobile-nav-explore">
-        <SectionLabel isDark={isDark}>
-          <span id="mobile-nav-explore">{t.nav.exploreSection}</span>
-        </SectionLabel>
+      <section aria-label={t.nav.exploreSection}>
         <ul className="flex flex-col gap-0.5">
           {links.map((link) => (
             <li key={link.href}>
@@ -128,10 +110,7 @@ export function MobileNavMenu({
         </ul>
       </section>
 
-      <section aria-labelledby="mobile-nav-language">
-        <SectionLabel isDark={isDark}>
-          <span id="mobile-nav-language">{t.nav.languageSection}</span>
-        </SectionLabel>
+      <section aria-label={t.nav.languageSection}>
         <MobileLangPills isDark={isDark} />
       </section>
 
@@ -140,11 +119,8 @@ export function MobileNavMenu({
           'flex flex-col gap-2.5 border-t pt-4',
           isDark ? 'border-white/10' : 'border-border',
         )}
-        aria-labelledby="mobile-nav-cta"
+        aria-label={t.nav.getStartedSection}
       >
-        <SectionLabel isDark={isDark}>
-          <span id="mobile-nav-cta">{t.nav.getStartedSection}</span>
-        </SectionLabel>
         <AppNavLink href={demoUrl} className={btnPrimary} onClick={onNavigate}>
           {t.nav.demo}
         </AppNavLink>

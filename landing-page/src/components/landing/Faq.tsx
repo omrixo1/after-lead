@@ -1,40 +1,28 @@
 'use client'
 
-import { AnimatePresence, motion, useInView, useReducedMotion } from 'framer-motion'
-import { useRef, useState } from 'react'
+import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
+import { useState } from 'react'
 
-import { EASE_OUT_EXPO, fadeUp, revealTransition, staggerContainer, viewportOnce } from '@/lib/motion'
+import { EASE_OUT_EXPO, revealTransition } from '@/lib/motion'
 
 import { useLocale } from './locale-provider'
-import { SectionTitle } from './motion-ui'
+import { SectionTitle, Stagger } from './motion-ui'
 
 export function Faq() {
   const { t } = useLocale()
   const [open, setOpen] = useState<number | null>(0)
-  const ref = useRef(null)
-  const inView = useInView(ref, viewportOnce)
   const reduceMotion = useReducedMotion()
 
   return (
     <section id="tarifs" className="bg-surface px-4 py-12 sm:px-6 sm:py-16 md:py-24">
-      <div ref={ref} className="mx-auto max-w-[720px]">
+      <div className="mx-auto max-w-[720px]">
         <SectionTitle subtitle={t.faq.subtitle}>{t.faq.title}</SectionTitle>
 
-        <motion.ul
-          className="mt-8 divide-y divide-border sm:mt-12"
-          variants={staggerContainer}
-          initial="hidden"
-          animate={inView ? 'show' : 'hidden'}
-        >
+        <Stagger as="ul" className="mt-8 divide-y divide-border sm:mt-12">
           {t.faq.items.map((item, i) => {
             const isOpen = open === i
             return (
-              <motion.li
-                key={item.q}
-                variants={fadeUp}
-                layout={!reduceMotion}
-                className="overflow-hidden"
-              >
+              <li key={item.q} className="overflow-hidden list-none">
                 <motion.button
                   type="button"
                   className="flex w-full min-h-11 items-center justify-between gap-3 py-4 text-left transition-colors duration-300 hover:text-white/90 sm:gap-4 sm:py-5"
@@ -79,10 +67,10 @@ export function Faq() {
                     </motion.div>
                   ) : null}
                 </AnimatePresence>
-              </motion.li>
+              </li>
             )
           })}
-        </motion.ul>
+        </Stagger>
       </div>
     </section>
   )

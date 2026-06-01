@@ -1,13 +1,11 @@
 'use client'
 
-import { useReducedMotion } from 'framer-motion'
-
-import { ScrollReveal } from './motion-ui'
+import { ScrollReveal, usePrefersReducedMotion } from './reveal'
 
 const brands = ['Boomix Drops', 'Brandaura', 'COD Maghreb', 'NovaShop', 'Atlas Commerce', 'MENA Scale']
 
 export function SocialProof() {
-  const reduceMotion = useReducedMotion()
+  const reduceMotion = usePrefersReducedMotion()
   const marqueeBrands = [...brands, ...brands]
 
   return (

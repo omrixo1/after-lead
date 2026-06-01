@@ -1,19 +1,15 @@
 'use client'
 
 import { motion, useReducedMotion } from 'framer-motion'
-import { useRef } from 'react'
-
 import { getAppLoginUrl } from '@/lib/app-url'
-import { useScrollReveal } from '@/lib/use-scroll-motion'
 
 import { useLocale } from './locale-provider'
 import { GlowButton } from './motion-ui'
+import { Reveal } from './reveal'
 
 export function CtaSection() {
   const { t } = useLocale()
-  const ref = useRef<HTMLDivElement>(null)
   const reduceMotion = useReducedMotion()
-  const { opacity, y, filter } = useScrollReveal(ref)
 
   return (
     <section className="relative overflow-hidden border-t border-border bg-background px-4 py-14 sm:px-6 sm:py-20 md:py-28">
@@ -52,11 +48,7 @@ export function CtaSection() {
         />
       )}
 
-      <motion.div
-        ref={ref}
-        className="relative mx-auto max-w-[720px] text-center"
-        style={reduceMotion ? undefined : { opacity, y, filter }}
-      >
+      <Reveal className="relative mx-auto max-w-[720px] text-center">
         <h2 className="text-2xl font-bold tracking-tight text-foreground sm:text-3xl md:text-4xl">
           {t.cta.title}
         </h2>
@@ -70,7 +62,7 @@ export function CtaSection() {
             {t.cta.secondary}
           </a>
         </div>
-      </motion.div>
+      </Reveal>
     </section>
   )
 }

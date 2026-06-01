@@ -8,8 +8,9 @@
   --surface-elevated: #111111;
   --border: rgba(255, 255, 255, 0.08);
   --brand: #fc5a31;
-  --font-sans: 'TWK Everett', 'Helvetica Neue', system-ui, sans-serif;
-  --font-display: 'TWK Everett', 'Helvetica Neue', system-ui, sans-serif;
+  --font-sans: 'ABC Favorit', 'Helvetica Neue', system-ui, sans-serif;
+  --font-display: 'ABC Favorit', 'Helvetica Neue', system-ui, sans-serif;
+  --font-mono: 'ABC Favorit Mono', ui-monospace, monospace;
   --hero-muted: rgba(255, 255, 255, 0.45);
   --hero-badge: rgba(255, 255, 255, 0.4);
   --nav-link: rgba(255, 255, 255, 0.4);
@@ -55,69 +56,39 @@
   );
 }
 
-/* TWK Everett — fichiers dans public/fonts/ (style Sui.io) */
+/* ABC Favorit — public/fonts/ (licence Dinamo). Ajoutez ABCFavorit-Regular.woff2 pour le texte courant. */
 @font-face {
-  font-family: 'TWK Everett';
+  font-family: 'ABC Favorit';
   src:
-    url('/fonts/TWKEverett-Regular.woff2') format('woff2'),
-    local('TWK Everett'),
-    local('TWKEverett-Regular');
+    url('/fonts/ABCFavorit-Bold.woff2') format('woff2'),
+    url('/fonts/ABCFavorit-Bold.otf') format('opentype'),
+    local('ABC Favorit Bold'),
+    local('ABCFavorit-Bold');
+  font-weight: 400 700;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'ABC Favorit Mono';
+  src:
+    url('/fonts/ABCFavoritMono-Book.woff2') format('woff2'),
+    url('/fonts/ABCFavoritMono-Book.otf') format('opentype'),
+    local('ABC Favorit Mono Book'),
+    local('ABCFavoritMono-Book');
   font-weight: 400;
   font-style: normal;
   font-display: swap;
 }
 
 @font-face {
-  font-family: 'TWK Everett';
+  font-family: 'ABC Favorit Mono';
   src:
-    url('/fonts/TWKEverett-Medium.woff2') format('woff2'),
-    local('TWK Everett Medium'),
-    local('TWKEverett-Medium');
-  font-weight: 500;
-  font-style: normal;
-  font-display: swap;
-}
-
-@font-face {
-  font-family: 'TWK Everett';
-  src:
-    url('/fonts/TWKEverett-Bold.woff2') format('woff2'),
-    local('TWK Everett Bold'),
-    local('TWKEverett-Bold');
-  font-weight: 600;
-  font-style: normal;
-  font-display: swap;
-}
-
-@font-face {
-  font-family: 'TWK Everett';
-  src:
-    url('/fonts/TWKEverett-Bold.woff2') format('woff2'),
-    local('TWK Everett Bold'),
-    local('TWKEverett-Bold');
+    url('/fonts/ABCFavoritMono-Bold.woff2') format('woff2'),
+    url('/fonts/ABCFavoritMono-Bold.otf') format('opentype'),
+    local('ABC Favorit Mono Bold'),
+    local('ABCFavoritMono-Bold');
   font-weight: 700;
-  font-style: normal;
-  font-display: swap;
-}
-
-@font-face {
-  font-family: 'TWK Everett';
-  src:
-    url('/fonts/TWKEverett-Extrabold.otf') format('opentype'),
-    local('TWK Everett Extrabold'),
-    local('TWKEverett-Extrabold');
-  font-weight: 800;
-  font-style: normal;
-  font-display: swap;
-}
-
-@font-face {
-  font-family: 'TWK Everett';
-  src:
-    url('/fonts/TWKEverett-Black.otf') format('opentype'),
-    local('TWK Everett Black'),
-    local('TWKEverett-Black');
-  font-weight: 900;
   font-style: normal;
   font-display: swap;
 }
@@ -240,6 +211,7 @@ html.light {
   --color-brand: var(--brand);
   --font-sans: var(--font-sans);
   --font-display: var(--font-display);
+  --font-mono: var(--font-mono);
 }
 
 html.dark {

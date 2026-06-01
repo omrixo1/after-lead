@@ -1,12 +1,9 @@
 'use client'
 
-import { motion, useInView, useReducedMotion } from 'framer-motion'
-import { useEffect, useRef, useState } from 'react'
-
-import { cardReveal, revealTransitionFast, staggerContainer, viewportOnce } from '@/lib/motion'
+import { useEffect, useState } from 'react'
 
 import { useLocale } from './locale-provider'
-import { ScrollReveal } from './motion-ui'
+import { useRevealInView } from './reveal'
 
 function useCountUp(
   target: number,
@@ -35,8 +32,7 @@ function useCountUp(
 
 export function StatsBar() {
   const { t, locale } = useLocale()
-  const ref = useRef(null)
-  const inView = useInView(ref, viewportOnce)
+  const [gridRef, inView] = useRevealInView<HTMLDivElement>()
 
   const stats = [
     { label: t.stats.orders, value: 240, suffix: 'K+' },
@@ -48,21 +44,16 @@ export function StatsBar() {
   const numberLocale = locale === 'ar' ? 'ar-TN' : locale === 'en' ? 'en-US' : 'fr-FR'
 
   return (
-    <ScrollReveal>
-      <section id="apropos" className="border-y border-border bg-surface px-4 py-10 sm:px-6 sm:py-14">
-        <motion.div
-          ref={ref}
-          className="mx-auto grid max-w-[1200px] grid-cols-2 gap-6 sm:gap-8 lg:grid-cols-4"
-          variants={staggerContainer}
-          initial="hidden"
-          animate={inView ? 'show' : 'hidden'}
-        >
+    <section id="apropos" className="border-y border-border bg-surface px-4 py-10 sm:px-6 sm:py-14">
+      <div
+        ref={gridRef}
+        className="landing-stagger landing-reveal mx-auto grid max-w-[1200px] grid-cols-2 gap-6 sm:gap-8 lg:grid-cols-4"
+      >
           {stats.map((s, i) => (
             <StatItem key={s.label} {...s} active={inView} index={i} numberLocale={numberLocale} />
           ))}
-        </motion.div>
-      </section>
-    </ScrollReveal>
+      </div>
+    </section>
   )
 }
 
@@ -84,24 +75,21 @@ function StatItem({
   numberLocale: string
 }) {
   const display = useCountUp(value, 1600, active, numberLocale, decimals)
-  const reduceMotion = useReducedMotion()
 
   return (
-    <motion.div variants={cardReveal} className="group relative text-center">
+    <div className="group relative text-center">
       <div
         className="pointer-events-none absolute inset-x-8 top-1/2 -z-10 h-24 -translate-y-1/2 rounded-full bg-brand/0 blur-2xl transition-colors duration-500 group-hover:bg-brand/10"
         aria-hidden
       />
-      <motion.p
+      <p
         className="text-2xl font-bold tabular-nums text-brand sm:text-3xl md:text-4xl"
-        initial={reduceMotion ? false : { opacity: 0, y: 12 }}
-        animate={active ? { opacity: 1, y: 0 } : {}}
-        transition={{ ...revealTransitionFast, delay: index * 0.06 }}
+        style={{ transitionDelay: active ? `${index * 60}ms` : undefined }}
       >
         {display}
         {suffix}
-      </motion.p>
+      </p>
       <p className="mt-1.5 text-xs leading-snug text-muted-foreground sm:mt-2 sm:text-sm">{label}</p>
-    </motion.div>
+    </div>
   )
 }

@@ -84,7 +84,9 @@ export function Navbar() {
     <>
       <header className="pointer-events-none fixed inset-x-0 top-0 z-50 px-3 pt-3 sm:px-5 sm:pt-4 landing-nav-enter">
         <div
-          className={`pointer-events-auto relative mx-auto max-w-[1200px] overflow-visible rounded-[6px] transition-[box-shadow] duration-300 ${
+          className={`pointer-events-auto relative mx-auto max-w-[1200px] rounded-[6px] transition-[box-shadow] duration-300 ${
+            mobileOpen ? 'overflow-hidden' : 'overflow-visible'
+          } md:overflow-visible ${
             scrolled || mobileOpen
               ? isDark
                 ? 'shadow-[0_12px_40px_rgba(0,0,0,0.35)]'
@@ -164,8 +166,8 @@ export function Navbar() {
                 animate={{ opacity: 1, height: 'auto' }}
                 exit={{ opacity: 0, height: 0 }}
                 transition={{ duration: 0.22, ease: EASE_OUT_EXPO }}
-                className={`overflow-hidden border-t md:hidden ${
-                  isDark ? 'border-white/10 bg-[#0a0a0a]/96' : 'border-border bg-white/96'
+                className={`overflow-hidden rounded-b-[6px] border-t md:hidden ${
+                  isDark ? 'border-white/10' : 'border-border'
                 }`}
               >
                 <MobileNavMenu

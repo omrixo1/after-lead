@@ -79,6 +79,16 @@ function HeroBackground() {
   )
 }
 
+function prefersSimpleWave(): boolean {
+  if (typeof navigator === 'undefined') return false
+  const ua = navigator.userAgent
+  const isIOS =
+    /iPad|iPhone|iPod/i.test(ua) ||
+    (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)
+  const isSafari = /Safari/i.test(ua) && !/Chrome|CriOS|Chromium|Edg|OPR|FxiOS|Android/i.test(ua)
+  return isIOS || isSafari
+}
+
 function HeroImpactCopy() {
   const { t } = useLocale()
 
@@ -118,15 +128,19 @@ export function Hero() {
   const sectionRef = useRef<HTMLElement>(null)
   const demoRef = useRef<HTMLDivElement>(null)
   const [waveState, setWaveState] = useState<'pending' | 'playing' | 'done'>('pending')
+  const [safariWave, setSafariWave] = useState(false)
 
   useLayoutEffect(() => {
     const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    setSafariWave(prefersSimpleWave())
     setWaveState(reducedMotion ? 'done' : 'playing')
   }, [])
 
   useEffect(() => {
     if (waveState !== 'playing') return
-    const waveTarget = sectionRef.current?.querySelector('.hero-sui__paint-wrap')
+    const waveTarget = safariWave
+      ? sectionRef.current?.querySelector('.hero-sui__paint-wrap')
+      : sectionRef.current?.querySelector('.hero-sui__paint')
     if (!(waveTarget instanceof HTMLElement)) return
 
     const finishWave = () => {
@@ -136,10 +150,14 @@ export function Hero() {
     }
 
     const onWaveEnd = (event: AnimationEvent) => {
-      if (event.animationName === 'hero-sui-gradient-reveal') finishWave()
+      const name = event.animationName
+      if (name === 'hero-sui-wave-in' || name === 'hero-sui-wrap-reveal') {
+        finishWave()
+      }
     }
 
-    const fallback = window.setTimeout(finishWave, 1600)
+    const fallbackMs = safariWave ? 1600 : 1500
+    const fallback = window.setTimeout(finishWave, fallbackMs)
 
     waveTarget.addEventListener('animationend', onWaveEnd)
     waveTarget.addEventListener('webkitAnimationEnd', onWaveEnd as EventListener)
@@ -148,7 +166,7 @@ export function Hero() {
       waveTarget.removeEventListener('animationend', onWaveEnd)
       waveTarget.removeEventListener('webkitAnimationEnd', onWaveEnd as EventListener)
     }
-  }, [waveState])
+  }, [waveState, safariWave])
 
   useEffect(() => {
     const section = sectionRef.current
@@ -180,12 +198,12 @@ export function Hero() {
   return (
     <section
       ref={sectionRef}
-      className={`hero-sui relative -mt-[calc(3rem+0.75rem)] overflow-x-clip pt-[calc(3rem+0.75rem)] sm:-mt-[calc(3.5rem+1rem)] sm:pt-[calc(3.5rem+1rem)]${wavePlaying ? ' hero-sui--intro' : ''}${waveState === 'done' ? ' hero-sui--intro-done' : ''}${waveReady ? ' hero-sui--intro-ready' : ''}`}
+      className={`hero-sui relative -mt-[calc(3rem+0.75rem)] overflow-x-clip pt-[calc(3rem+0.75rem)] sm:-mt-[calc(3.5rem+1rem)] sm:pt-[calc(3.5rem+1rem)]${wavePlaying ? ' hero-sui--intro' : ''}${waveState === 'done' ? ' hero-sui--intro-done' : ''}${waveReady ? ' hero-sui--intro-ready' : ''}${safariWave ? ' hero-sui--wave-simple' : ''}`}
     >
       <HeroBackground />
 
       <div className="hero-sui__gradient-zone hero-sui__foreground relative z-10 mx-auto max-w-[1200px] overflow-visible px-4 sm:px-6">
-        <div className="hero-sui__copy-stage relative z-10 flex flex-col items-center justify-center py-8 text-center sm:min-h-[80svh] sm:py-12">
+        <div className="hero-sui__copy-stage relative z-10 flex flex-col items-center justify-center pb-8 text-center sm:min-h-[80svh] sm:py-12">
           <div className="hero-sui__copy-lift">
             <HeroImpactCopy />
           </div>

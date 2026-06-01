@@ -31,14 +31,7 @@ export default function RootLayout({
       <head>
         <link
           rel="preload"
-          href="/fonts/TWKEverett-Regular.woff2"
-          as="font"
-          type="font/woff2"
-          crossOrigin="anonymous"
-        />
-        <link
-          rel="preload"
-          href="/fonts/TWKEverett-Bold.woff2"
+          href="/fonts/ABCFavorit-Bold.woff2"
           as="font"
           type="font/woff2"
           crossOrigin="anonymous"

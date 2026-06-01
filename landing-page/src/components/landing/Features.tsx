@@ -1,9 +1,7 @@
 'use client'
 
-import { motion } from 'framer-motion'
 import type { ReactNode } from 'react'
 
-import { cardReveal } from '@/lib/motion'
 import { NAV_HREFS } from '@/lib/landing'
 
 import { useLocale } from './locale-provider'
@@ -76,10 +74,9 @@ export function Features() {
 
         <Stagger className="mt-10 grid gap-px overflow-hidden rounded-xl border border-border bg-border sm:mt-14 sm:rounded-2xl sm:grid-cols-2 lg:grid-cols-3">
           {t.features.items.map((f, i) => (
-            <motion.a
+            <a
               key={f.title}
               href={featureHrefs[i]}
-              variants={cardReveal}
               className="group relative flex min-h-[168px] flex-col bg-background p-5 transition-colors duration-300 hover:bg-[var(--card-hover)] sm:min-h-[200px] sm:p-7 md:p-8"
             >
               <div className="flex items-start justify-between gap-4">
@@ -95,7 +92,7 @@ export function Features() {
               <p className="mt-2 max-w-none text-sm leading-relaxed text-muted-foreground sm:max-w-[28ch]">
                 {f.description}
               </p>
-            </motion.a>
+            </a>
           ))}
         </Stagger>
       </div>

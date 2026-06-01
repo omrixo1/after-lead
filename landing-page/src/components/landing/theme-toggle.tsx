@@ -13,6 +13,10 @@ const FLOATING_SHELL =
 const FAB_BTN =
   'touch-manipulation flex size-11 shrink-0 items-center justify-center text-muted-foreground transition-colors hover:text-brand active:scale-[0.96]'
 
+/** Aligné sur LangSwitcher `size="floating"` */
+const FLOATING_TRIGGER =
+  'w-11 rounded-none border-0 bg-transparent text-muted-foreground shadow-none hover:bg-foreground/[0.06] hover:text-brand dark:hover:bg-white/[0.06]'
+
 function ThemeToggleButton({
   className = '',
   variant = 'standalone',
@@ -40,7 +44,7 @@ function ThemeToggleButton({
         FAB_BTN,
         variant === 'standalone' &&
           'size-12 rounded-full border border-border bg-surface-elevated shadow-[0_8px_32px_rgba(0,0,0,0.18)] hover:border-brand/30',
-        variant === 'floating' && 'rounded-none bg-transparent hover:bg-foreground/[0.06]',
+        variant === 'floating' && FLOATING_TRIGGER,
         className,
       )}
     >
@@ -74,7 +78,7 @@ function FloatingControls() {
     <div className="fixed bottom-[max(1rem,env(safe-area-inset-bottom))] end-4 z-[60] sm:bottom-6 sm:end-6">
       {/* Mobile : groupe unique langue + thème */}
       <div
-        className={cn(FLOATING_SHELL, 'flex flex-col md:hidden')}
+        className={cn(FLOATING_SHELL, 'flex w-11 flex-col md:hidden')}
         role="group"
         aria-label={t.lang.floatingBar}
       >

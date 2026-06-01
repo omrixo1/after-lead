@@ -1,21 +1,13 @@
 'use client'
 
-import {
-  motion,
-  useInView,
-  useReducedMotion,
-} from 'framer-motion'
-import { useRef } from 'react'
+import { motion } from 'framer-motion'
+import { useRef, type CSSProperties } from 'react'
 
-import {
-  revealTransition,
-  revealTransitionFast,
-  viewportOnce,
-} from '@/lib/motion'
-import { useScrollParallax, useScrollReveal } from '@/lib/use-scroll-motion'
+import { useScrollParallax } from '@/lib/use-scroll-motion'
 
 import { useLocale } from './locale-provider'
 import { SectionTitle } from './motion-ui'
+import { Reveal } from './reveal'
 
 const showcaseVisuals = ['queue', 'analytics', 'fulfillment'] as const
 const showcaseReverse = [false, true, false]
@@ -58,11 +50,7 @@ function ShowcaseRow({
   index: number
 }) {
   const ref = useRef<HTMLDivElement>(null)
-  const textRef = useRef<HTMLDivElement>(null)
-  const inView = useInView(ref, viewportOnce)
-  const reduceMotion = useReducedMotion()
   const visualY = useScrollParallax(ref, reverse ? [20, -20] : [24, -24])
-  const { opacity: textOpacity, y: textY, filter: textFilter } = useScrollReveal(textRef)
 
   return (
     <div
@@ -71,34 +59,22 @@ function ShowcaseRow({
         reverse ? 'lg:[&>div:first-child]:order-2' : ''
       }`}
     >
-      <motion.div
-        ref={textRef}
-        style={
-          reduceMotion
-            ? undefined
-            : { opacity: textOpacity, y: textY, filter: textFilter }
-        }
-      >
+      <Reveal variant="fade-up-sm">
         <span className="text-xs font-semibold uppercase tracking-[0.2em] text-brand font-display">
           {String(index + 1).padStart(2, '0')}
         </span>
         <h3 className="mt-2 text-xl font-bold text-foreground sm:text-2xl md:text-3xl">{title}</h3>
-        <p className="mt-3 text-[15px] leading-relaxed text-muted-foreground sm:mt-4 sm:text-base md:text-lg">{description}</p>
-      </motion.div>
+        <p className="mt-3 text-[15px] leading-relaxed text-muted-foreground sm:mt-4 sm:text-base md:text-lg">
+          {description}
+        </p>
+      </Reveal>
 
-      <motion.div
-        style={{ y: visualY }}
-        initial={reduceMotion ? false : { opacity: 0, x: reverse ? -28 : 28, filter: 'blur(6px)' }}
-        animate={
-          inView
-            ? { opacity: 1, x: 0, filter: 'blur(0px)' }
-            : { opacity: 0, x: reverse ? -28 : 28, filter: 'blur(6px)' }
-        }
-        transition={revealTransition}
-      >
-        <div className="will-change-transform">
-          <ShowcaseVisual type={visual} active={inView} />
-        </div>
+      <motion.div style={{ y: visualY }}>
+        <Reveal variant={reverse ? 'slide-left' : 'slide-right'}>
+          <div className="will-change-transform">
+            <ShowcaseVisual type={visual} />
+          </div>
+        </Reveal>
       </motion.div>
     </div>
   )
@@ -107,15 +83,8 @@ function ShowcaseRow({
 const showcaseCardClass =
   'showcase-card rounded-xl border border-border bg-surface-elevated p-4 sm:rounded-2xl sm:p-5'
 
-function ShowcaseVisual({
-  type,
-  active,
-}: {
-  type: (typeof showcaseVisuals)[number]
-  active: boolean
-}) {
+function ShowcaseVisual({ type }: { type: (typeof showcaseVisuals)[number] }) {
   const { t } = useLocale()
-  const reduceMotion = useReducedMotion()
   const s = t.showcase
 
   if (type === 'queue') {
@@ -131,18 +100,14 @@ function ShowcaseVisual({
         </p>
         <ul className="mt-4 space-y-2">
           {rows.map((row, i) => (
-            <motion.li
-              key={row.id}
-              initial={reduceMotion ? false : { opacity: 0, x: -12 }}
-              animate={active ? { opacity: 1, x: 0 } : {}}
-              transition={{ delay: 0.15 + i * 0.07, ...revealTransitionFast }}
-              className="flex items-center justify-between rounded-lg border border-border bg-[var(--showcase-inset)] px-3 py-2.5"
-            >
-              <span className="font-mono text-sm font-medium text-foreground">{row.id}</span>
-              <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${row.color}`}>
-                {row.status}
-              </span>
-            </motion.li>
+            <Reveal key={row.id} as="li" delay={150 + i * 70} variant="fade-up-sm" className="list-none">
+              <div className="flex items-center justify-between rounded-lg border border-border bg-[var(--showcase-inset)] px-3 py-2.5">
+                <span className="font-mono text-sm font-medium text-foreground">{row.id}</span>
+                <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${row.color}`}>
+                  {row.status}
+                </span>
+              </div>
+            </Reveal>
           ))}
         </ul>
       </div>
@@ -160,23 +125,18 @@ function ShowcaseVisual({
       <div className={showcaseCardClass}>
         <div className="grid grid-cols-2 gap-3">
           {metrics.map((k, i) => (
-            <motion.div
-              key={k.l}
-              initial={reduceMotion ? false : { opacity: 0, y: 10 }}
-              animate={active ? { opacity: 1, y: 0 } : {}}
-              transition={{ delay: 0.12 + i * 0.06, ...revealTransitionFast }}
-              className="rounded-lg border border-border bg-[var(--showcase-inset)] p-3"
-            >
-              <p className="text-xs text-muted-foreground">{k.l}</p>
-              <p className="text-lg font-bold text-brand">{k.v}</p>
-            </motion.div>
+            <Reveal key={k.l} delay={120 + i * 60} variant="fade-up-sm">
+              <div className="rounded-lg border border-border bg-[var(--showcase-inset)] p-3">
+                <p className="text-xs text-muted-foreground">{k.l}</p>
+                <p className="text-lg font-bold text-brand">{k.v}</p>
+              </div>
+            </Reveal>
           ))}
         </div>
-        <motion.div
-          className="mt-3 h-20 overflow-hidden rounded-lg bg-gradient-to-r from-brand/25 via-brand/10 to-transparent"
-          initial={reduceMotion ? false : { scaleX: 0, originX: 0 }}
-          animate={active ? { scaleX: 1 } : {}}
-          transition={{ delay: 0.4, ...revealTransition }}
+        <Reveal
+          delay={400}
+          className="landing-reveal-bar mt-3 block h-20 overflow-hidden rounded-lg bg-gradient-to-r from-brand/25 via-brand/10 to-transparent"
+          aria-hidden
         />
       </div>
     )
@@ -195,21 +155,21 @@ function ShowcaseVisual({
       </p>
       <div className="mt-4 space-y-3">
         {fulfillmentRows.map((row, i) => (
-          <div key={row.mode} className="rounded-lg border border-border bg-[var(--showcase-inset)] p-3">
-            <div className="flex justify-between text-sm font-semibold text-foreground">
-              <span>{row.mode}</span>
-              <span className="text-brand">{row.pct}</span>
+          <Reveal key={row.mode} delay={200 + i * 100} variant="fade-up-sm">
+            <div className="rounded-lg border border-border bg-[var(--showcase-inset)] p-3">
+              <div className="flex justify-between text-sm font-semibold text-foreground">
+                <span>{row.mode}</span>
+                <span className="text-brand">{row.pct}</span>
+              </div>
+              <p className="mt-1 text-xs text-muted-foreground">{row.cost}</p>
+              <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-[var(--showcase-progress)]">
+                <div
+                  className="landing-reveal-progress h-full rounded-full bg-brand"
+                  style={{ '--progress-width': row.pct } as CSSProperties}
+                />
+              </div>
             </div>
-            <p className="mt-1 text-xs text-muted-foreground">{row.cost}</p>
-            <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-[var(--showcase-progress)]">
-              <motion.div
-                className="h-full rounded-full bg-brand"
-                initial={reduceMotion ? { width: row.pct } : { width: 0 }}
-                animate={active ? { width: row.pct } : { width: 0 }}
-                transition={{ delay: 0.2 + i * 0.1, ...revealTransition }}
-              />
-            </div>
-          </div>
+          </Reveal>
         ))}
       </div>
     </div>
