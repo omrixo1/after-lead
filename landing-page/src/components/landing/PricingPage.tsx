@@ -11,6 +11,7 @@ import { useLocale } from '@/components/landing/locale-provider'
 import { formatPlanPriceParts } from '@/lib/format-plan-price'
 import { cn } from '@/lib/cn'
 import { demoRequestUrl, getAppLoginUrl } from '@/lib/landing'
+import { useLandingMotionEnabled } from '@/lib/landing-motion'
 import { LANDING_BTN_RADIUS } from '@/lib/landing-radius'
 import type { Dictionary } from '@/lib/i18n/types'
 
@@ -444,11 +445,12 @@ function PricingEnterpriseCustom({
 
 function PricingBackground() {
   const reduceMotion = useReducedMotion()
+  const motionEnabled = useLandingMotionEnabled()
 
   return (
     <div className="pricing-page__ambient" aria-hidden>
       <div className="pricing-page__grid" />
-      {reduceMotion ? (
+      {reduceMotion || !motionEnabled ? (
         <div className="pricing-page__orb pricing-page__orb--brand" />
       ) : (
         <motion.div

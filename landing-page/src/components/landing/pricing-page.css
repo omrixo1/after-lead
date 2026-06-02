@@ -43,8 +43,8 @@ html.light .pricing-page__grid {
 .pricing-page__orb {
   position: absolute;
   border-radius: 9999px;
-  filter: blur(80px);
-  will-change: transform;
+  filter: none;
+  will-change: auto;
 }
 
 .pricing-page__orb--brand {
@@ -724,7 +724,7 @@ html.light .pricing-enterprise__price-hint {
   pointer-events: none;
   position: absolute;
   border-radius: 9999px;
-  filter: blur(64px);
+  filter: none;
 }
 
 .pricing-enterprise__glow--a {

@@ -331,6 +331,10 @@ h6,
   animation: marquee 42s linear infinite;
 }
 
+html[data-landing-perf='lite'] .marquee-track {
+  animation: none;
+}
+
 .showcase-card {
   box-shadow: var(--showcase-shadow);
   transition: box-shadow 0.25s ease;

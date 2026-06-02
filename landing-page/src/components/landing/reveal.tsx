@@ -12,6 +12,7 @@ import {
 } from 'react'
 
 import { cn } from '@/lib/cn'
+import { isLowPowerDevice } from '@/lib/landing-perf'
 
 import './reveal.css'
 
@@ -91,6 +92,12 @@ function getObserverForPreset(preset: RevealPreset): IntersectionObserver | null
 }
 
 function observeElement(el: Element, options: RevealOptions & { preset?: RevealPreset }) {
+  if (isLowPowerDevice()) {
+    el.classList.add('is-visible')
+    options.onVisible?.()
+    return () => {}
+  }
+
   const preset = options.preset ?? 'default'
   const observer = getObserverForPreset(preset)
   if (!observer) {
@@ -160,6 +167,34 @@ export function useRevealInView<T extends HTMLElement = HTMLDivElement>(
       options.onVisible?.()
     },
   })
+  return [ref, visible]
+}
+
+/** Visible tant que l’élément est dans le viewport (pour pause timers, etc.). */
+export function useElementInView<T extends HTMLElement = HTMLDivElement>(
+  rootMargin = '0px 0px -10% 0px',
+  threshold = 0.08,
+): [Ref<T>, boolean] {
+  const [visible, setVisible] = useState(false)
+  const ref = useRef<T>(null)
+
+  useEffect(() => {
+    const el = ref.current
+    if (!el) return
+
+    if (isLowPowerDevice()) {
+      setVisible(true)
+      return
+    }
+
+    const observer = new IntersectionObserver(
+      ([entry]) => setVisible(entry.isIntersecting),
+      { root: null, rootMargin, threshold },
+    )
+    observer.observe(el)
+    return () => observer.disconnect()
+  }, [rootMargin, threshold])
+
   return [ref, visible]
 }
 

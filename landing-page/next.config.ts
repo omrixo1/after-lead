@@ -5,7 +5,7 @@ import { LEGACY_ROUTE_REDIRECTS } from './src/lib/site-routes'
 const nextConfig: NextConfig = {
   output: 'standalone',
   experimental: {
-    optimizePackageImports: ['framer-motion'],
+    optimizePackageImports: ['framer-motion', 'lucide-react'],
   },
   async redirects() {
     return LEGACY_ROUTE_REDIRECTS.map((r) => ({

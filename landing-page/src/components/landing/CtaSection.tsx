@@ -21,7 +21,7 @@ export function CtaSection() {
         }}
       />
       <div
-        className="pointer-events-none absolute -left-20 top-0 size-64 rounded-full bg-brand/15 blur-2xl max-md:hidden sm:blur-3xl sm:bg-brand/20"
+        className="pointer-events-none absolute -left-20 top-0 size-64 rounded-full bg-[radial-gradient(circle,rgba(252,90,49,0.22)_0%,transparent_70%)] max-md:hidden sm:size-80 sm:bg-[radial-gradient(circle,rgba(252,90,49,0.18)_0%,transparent_72%)]"
         aria-hidden
       />
 

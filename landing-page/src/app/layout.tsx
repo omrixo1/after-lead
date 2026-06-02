@@ -4,7 +4,6 @@ import Script from 'next/script'
 import { JsonLd } from '@/components/landing/json-ld'
 import { ThemeShell } from '@/components/landing/theme-toggle'
 import { APP_ORIGIN_FOR_PRECONNECT } from '@/lib/app-url'
-import { fontArabicDisplay, fontArabicSans } from '@/lib/landing-fonts'
 import { preferencesInitScript } from '@/lib/preferences'
 import { organizationJsonLd, rootMetadata } from '@/lib/seo'
 
@@ -39,12 +38,8 @@ export default function RootLayout({
         />
         <link rel="preconnect" href={APP_ORIGIN_FOR_PRECONNECT} />
         <link rel="dns-prefetch" href={APP_ORIGIN_FOR_PRECONNECT} />
-        <link rel="preconnect" href="https://fonts.googleapis.com" />
-        <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
       </head>
-      <body
-        className={`${fontArabicSans.variable} ${fontArabicDisplay.variable} min-h-dvh bg-background font-sans text-foreground antialiased`}
-      >
+      <body className="min-h-dvh bg-background font-sans text-foreground antialiased">
         <JsonLd data={organizationJsonLd()} />
         <Script id="prefs-init" strategy="beforeInteractive">
           {preferencesInitScript}

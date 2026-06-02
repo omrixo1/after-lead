@@ -17,6 +17,7 @@ import {
   type Dictionary,
   type Locale,
 } from '@/lib/i18n'
+import { isLowPowerDevice } from '@/lib/landing-perf'
 import {
   applyPreferences,
   DEFAULT_PREFERENCES,
@@ -60,14 +61,16 @@ export function PreferencesProvider({ children }: { children: ReactNode }) {
     if (prefs.locale === 'fr') {
       setT(getDictionary('fr'))
       const preloadOthers = () => {
+        if (isLowPowerDevice()) return
         preloadDictionary('en')
         preloadDictionary('ar')
       }
       const ric = window.requestIdleCallback
+      const idleTimeout = isLowPowerDevice() ? 12000 : 4000
       if (typeof ric === 'function') {
-        ric.call(window, preloadOthers, { timeout: 4000 })
+        ric.call(window, preloadOthers, { timeout: idleTimeout })
       } else {
-        window.setTimeout(preloadOthers, 2000)
+        window.setTimeout(preloadOthers, isLowPowerDevice() ? 8000 : 2000)
       }
       return
     }

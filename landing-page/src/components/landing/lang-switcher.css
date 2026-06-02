@@ -1,0 +1,100 @@
+.lang-switcher-menu {
+  opacity: 0;
+  transform: translateY(-6px) scale(0.98);
+  pointer-events: none;
+  transition:
+    opacity 0.2s cubic-bezier(0.16, 1, 0.3, 1),
+    transform 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.lang-switcher-menu--top {
+  transform: translateY(6px) scale(0.98);
+}
+
+.lang-switcher-menu--open {
+  opacity: 1;
+  transform: translateY(0) scale(1);
+  pointer-events: auto;
+}
+
+.lang-switcher-floating-panel {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows 0.28s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.lang-switcher-floating-panel--open {
+  grid-template-rows: 1fr;
+}
+
+.lang-switcher-floating-panel__inner {
+  overflow: hidden;
+}
+
+.lang-switcher-globe {
+  display: inline-flex;
+  transition: transform 0.28s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.lang-switcher-globe--open {
+  transform: rotate(180deg);
+}
+
+.lang-switcher-option {
+  opacity: 0;
+  transform: translateY(8px);
+  transition:
+    opacity 0.22s cubic-bezier(0.16, 1, 0.3, 1),
+    transform 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+  transition-delay: var(--lang-opt-delay, 0ms);
+}
+
+.lang-switcher-menu--open .lang-switcher-option {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lang-switcher-menu,
+  .lang-switcher-floating-panel,
+  .lang-switcher-globe,
+  .lang-switcher-option {
+    transition: none;
+  }
+
+  .lang-switcher-option {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+html[data-landing-perf='lite'] .lang-switcher-menu,
+html[data-landing-perf='lite'] .lang-switcher-floating-panel,
+html[data-landing-perf='lite'] .lang-switcher-globe,
+html[data-landing-perf='lite'] .lang-switcher-option {
+  transition: none;
+}
+
+html[data-landing-perf='lite'] .lang-switcher-option {
+  opacity: 1;
+  transform: none;
+}
+
+/* Pas de backdrop-filter sur mobile / perf */
+.lang-switcher-menu--glass {
+  -webkit-backdrop-filter: blur(16px);
+  backdrop-filter: blur(16px);
+}
+
+@media (max-width: 767px) {
+  .lang-switcher-menu--glass {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
+
+html[data-landing-perf='lite'] .lang-switcher-menu--glass,
+html[data-landing-perf='lite'] .lang-switcher-floating-glass {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}

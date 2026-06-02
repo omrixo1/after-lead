@@ -7,6 +7,7 @@ import { useLandingMotionEnabled } from '@/lib/landing-motion'
 import { LANDING_BTN_RADIUS } from '@/lib/landing-radius'
 
 import { ScrollReveal } from './motion-ui'
+import { useElementInView } from './reveal'
 import { useLocale } from './locale-provider'
 
 import './ask-afterlead-ai.css'
@@ -39,13 +40,14 @@ export function AskAfterLeadAi() {
   const [query, setQuery] = useState('')
   const [focused, setFocused] = useState(false)
   const [placeholderIndex, setPlaceholderIndex] = useState(0)
+  const [sectionRef, sectionInView] = useElementInView<HTMLElement>()
 
   const placeholders = t.askAi.placeholders
   const activePlaceholder = placeholders[placeholderIndex] ?? placeholders[0]
   const canSend = query.trim().length > 0
 
   useEffect(() => {
-    if (query || focused || placeholders.length <= 1) return
+    if (!sectionInView || query || focused || placeholders.length <= 1) return
 
     const interval = motionEnabled ? PLACEHOLDER_INTERVAL_MS : PLACEHOLDER_INTERVAL_MOBILE_MS
     const id = window.setInterval(() => {
@@ -53,7 +55,7 @@ export function AskAfterLeadAi() {
     }, interval)
 
     return () => window.clearInterval(id)
-  }, [query, focused, placeholders.length, motionEnabled])
+  }, [sectionInView, query, focused, placeholders.length, motionEnabled])
 
   const applyPrompt = useCallback((prompt: string) => {
     setQuery(prompt)
@@ -73,6 +75,7 @@ export function AskAfterLeadAi() {
   return (
     <ScrollReveal>
       <section
+        ref={sectionRef}
         id="ask-afterlead-ai"
         className="relative overflow-hidden bg-background px-4 py-16 sm:px-6 sm:py-20 md:py-24"
         aria-labelledby="ask-afterlead-ai-title"

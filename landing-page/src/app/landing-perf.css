@@ -1,4 +1,4 @@
-/* Perf landing — mobile / below-fold */
+/* Perf landing — chargement & Safari / mobile */
 
 .landing-below-fold {
   content-visibility: auto;
@@ -10,13 +10,161 @@
   contain-intrinsic-size: auto 480px;
 }
 
+.landing-below-fold-section {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 400px;
+}
+
+/* Reveals : visibles sans animation sur appareils légers */
+@media (max-width: 767px), (prefers-reduced-motion: reduce) {
+  .landing-reveal {
+    opacity: 1 !important;
+    transform: none !important;
+    filter: none !important;
+    will-change: auto !important;
+  }
+}
+
+html[data-landing-perf='lite'] .landing-reveal {
+  opacity: 1 !important;
+  transform: none !important;
+  filter: none !important;
+  will-change: auto !important;
+}
+
+/* Hero statique : pas de blur ni grain */
+html[data-landing-perf='lite'] .hero-sui__ball,
+html[data-landing-perf='lite'] .hero-sui__grain,
+.hero-sui--static .hero-sui__ball,
+.hero-sui--static .hero-sui__grain {
+  display: none !important;
+}
+
+html[data-landing-perf='lite'] .hero-sui__stage,
+.hero-sui--static .hero-sui__stage {
+  background: transparent !important;
+}
+
+html[data-landing-perf='lite'] .hero-sui__paint,
+html[data-landing-perf='lite'] .hero-sui__paint-wrap,
+.hero-sui--static .hero-sui__paint,
+.hero-sui--static .hero-sui__paint-wrap {
+  animation: none !important;
+  transform: none !important;
+  will-change: auto !important;
+}
+
+.hero-sui__static-gradient {
+  position: absolute;
+  inset: 0;
+  background: var(--hero-bg-gradient);
+}
+
+html[data-landing-perf='lite'] .hero-sui__color-overlay,
+.hero-sui--static .hero-sui__color-overlay {
+  opacity: 1;
+}
+
+html[data-landing-perf='lite'] .hero-sui__copy-item,
+.hero-sui--static .hero-sui__copy-item {
+  opacity: 1 !important;
+  transform: none !important;
+  animation: none !important;
+}
+
+/* Navbar : fond opaque, sans backdrop-filter */
 @media (max-width: 767px) {
-  .hero-sui__ball {
-    filter: blur(48px) !important;
+  .landing-nav-backdrop {
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
   }
 
-  .hero-sui__ball--brand {
-    opacity: 0.85;
+  html.light .landing-nav-backdrop--scrolled,
+  html.light .landing-nav-backdrop {
+    background: rgba(255, 255, 255, 0.94) !important;
+  }
+
+  html.dark .landing-nav-backdrop--scrolled,
+  html.dark .landing-nav-backdrop {
+    background: rgba(10, 10, 10, 0.94) !important;
+  }
+}
+
+html[data-landing-perf='lite'] .landing-nav-backdrop {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+html.dark[data-landing-perf='lite'] .landing-nav-backdrop {
+  background: rgba(10, 10, 10, 0.92) !important;
+}
+
+html.light[data-landing-perf='lite'] .landing-nav-backdrop {
+  background: rgba(255, 255, 255, 0.94) !important;
+}
+
+html[data-landing-perf='lite'] .landing-nav-backdrop--scrolled {
+  background: inherit !important;
+}
+
+/* Marquee : grille statique sur mobile / perf */
+@media (max-width: 767px), (prefers-reduced-motion: reduce) {
+  .marquee-track {
+    animation: none !important;
+    flex-wrap: wrap;
+    width: 100% !important;
+    justify-content: center;
+    gap: 1.25rem 2rem;
+    padding-inline: 1rem;
+  }
+}
+
+html[data-landing-perf='lite'] .marquee-track {
+  animation: none !important;
+  flex-wrap: wrap;
+  width: 100% !important;
+  justify-content: center;
+  gap: 1.25rem 2rem;
+  padding-inline: 1rem;
+}
+
+/* Stats : pas de blur hover */
+@media (max-width: 767px) {
+  .stats-bar__glow {
+    display: none !important;
+  }
+}
+
+html[data-landing-perf='lite'] .stats-bar__glow {
+  display: none !important;
+}
+
+/* Testimonial / pricing orbes */
+html[data-landing-perf='lite'] .testimonial-glow-pulse,
+html[data-landing-perf='lite'] .pricing-page__orb {
+  animation: none !important;
+}
+
+html[data-landing-perf='lite'] .pricing-enterprise__shell::after {
+  animation: none !important;
+}
+
+html[data-landing-perf='lite'] .ask-ai__grain {
+  display: none !important;
+}
+
+@media (max-width: 767px) {
+  .hero-sui__ball {
+    display: none !important;
+  }
+
+  .hero-sui__static-gradient,
+  .hero-sui--static .hero-sui__static-gradient {
+    display: block;
+  }
+
+  .hero-sui__stage {
+    background: transparent !important;
   }
 
   .hero-sui--intro .hero-sui__paint,
@@ -28,10 +176,20 @@
   .hero-sui--intro-ready:not(.hero-sui--intro-done) {
     background-color: var(--hero-surface);
   }
+
+  .hero-sui__copy-item {
+    opacity: 1 !important;
+    transform: none !important;
+    animation: none !important;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
   .marquee-track {
+    animation: none !important;
+  }
+
+  .landing-nav-enter {
     animation: none !important;
   }
 }
@@ -54,5 +212,31 @@
 @media (prefers-reduced-motion: reduce) {
   .ask-ai-placeholder {
     animation: none;
+  }
+}
+
+html[data-landing-perf='lite'] .ask-ai-placeholder {
+  animation: none;
+}
+
+html[data-landing-perf='lite'] .hero-dashboard__shadow {
+  display: none !important;
+}
+
+@media (max-width: 767px) {
+  .hero-dashboard__shadow {
+    display: none !important;
+  }
+}
+
+html[data-landing-perf='lite'] .landing-nav-overlay {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+@media (max-width: 767px) {
+  .landing-nav-overlay {
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
   }
 }

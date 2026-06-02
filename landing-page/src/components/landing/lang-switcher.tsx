@@ -1,29 +1,25 @@
 'use client'
 
-import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
-import { useEffect, useId, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState, type CSSProperties } from 'react'
 
-import { EASE_OUT_EXPO } from '@/lib/motion'
 import { LOCALES } from '@/lib/i18n'
 import { cn } from '@/lib/cn'
 import { LANDING_BTN_RADIUS } from '@/lib/landing-radius'
 
-import { useLocale } from './locale-provider'
+import { useLocale } from './preferences-provider'
+
+import './lang-switcher.css'
 
 type LangSwitcherProps = {
   className?: string
-  /** Ouvre vers le haut (contrôles flottants en bas de page). */
   placement?: 'bottom' | 'top'
   size?: 'default' | 'compact' | 'floating'
-  /** Style aligné sur la barre de navigation desktop. */
   variant?: 'default' | 'nav'
   isDark?: boolean
 }
 
-const menuTransition = { duration: 0.32, ease: EASE_OUT_EXPO }
-
 const floatingLocaleGlass =
-  'backdrop-blur-xl bg-white/50 shadow-[inset_0_1px_0_rgba(255,255,255,0.85)] ring-1 ring-inset ring-black/[0.06] dark:bg-white/[0.08] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.16)] dark:ring-white/15'
+  'bg-white/70 shadow-[inset_0_1px_0_rgba(255,255,255,0.85)] ring-1 ring-inset ring-black/[0.06] dark:bg-white/[0.12] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.16)] dark:ring-white/15'
 
 const floatingLocaleGlassSelected =
   'bg-brand/20 text-brand shadow-[inset_0_1px_0_rgba(255,255,255,0.5),0_0_18px_rgba(252,90,49,0.3)] ring-brand/25 dark:bg-brand/25 dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.2),0_0_18px_rgba(252,90,49,0.35)] dark:ring-brand/30'
@@ -57,7 +53,6 @@ function LocaleOption({
   native,
   selected,
   onSelect,
-  reduceMotion,
   index,
   compact = false,
 }: {
@@ -65,28 +60,20 @@ function LocaleOption({
   native: string
   selected: boolean
   onSelect: () => void
-  reduceMotion: boolean | null
   index: number
   compact?: boolean
 }) {
   if (compact) {
     return (
-      <motion.button
+      <button
         type="button"
         role="option"
         aria-selected={selected}
         aria-label={native}
         onClick={onSelect}
-        initial={reduceMotion ? false : { opacity: 0, y: 8 }}
-        animate={{ opacity: 1, y: 0 }}
-        exit={reduceMotion ? undefined : { opacity: 0, y: 4 }}
-        transition={{
-          duration: 0.26,
-          ease: EASE_OUT_EXPO,
-          delay: reduceMotion ? 0 : 0.04 + index * 0.055,
-        }}
+        style={{ '--lang-opt-delay': `${40 + index * 55}ms` } as CSSProperties}
         className={cn(
-          'flex size-11 shrink-0 items-center justify-center text-[11px] font-semibold tracking-wide transition-all duration-200 font-display',
+          'lang-switcher-option flex size-11 shrink-0 items-center justify-center text-[11px] font-semibold tracking-wide transition-colors duration-200 font-display',
           floatingLocaleGlass,
           'border-b border-white/10 last:border-b-0 dark:border-white/[0.08]',
           selected
@@ -95,27 +82,20 @@ function LocaleOption({
         )}
       >
         {label}
-      </motion.button>
+      </button>
     )
   }
 
   return (
-    <motion.button
+    <button
       type="button"
       role="option"
       aria-selected={selected}
       aria-label={native}
       onClick={onSelect}
-      initial={reduceMotion ? false : { opacity: 0, y: 10 }}
-      animate={{ opacity: 1, y: 0 }}
-      exit={reduceMotion ? undefined : { opacity: 0, y: 6 }}
-      transition={{
-        duration: 0.26,
-        ease: EASE_OUT_EXPO,
-        delay: reduceMotion ? 0 : 0.04 + index * 0.055,
-      }}
+      style={{ '--lang-opt-delay': `${40 + index * 55}ms` } as CSSProperties}
       className={cn(
-        'flex w-full items-center justify-between gap-3 px-3 py-2.5 text-left text-[13px] transition-colors duration-200',
+        'lang-switcher-option flex w-full items-center justify-between gap-3 px-3 py-2.5 text-left text-[13px] transition-colors duration-200',
         selected
           ? 'bg-brand/10 text-foreground'
           : 'text-muted-foreground hover:bg-foreground/[0.06] hover:text-foreground',
@@ -130,7 +110,7 @@ function LocaleOption({
       ) : (
         <span className="size-1.5 shrink-0" aria-hidden />
       )}
-    </motion.button>
+    </button>
   )
 }
 
@@ -145,7 +125,6 @@ export function LangSwitcher({
   const [open, setOpen] = useState(false)
   const rootRef = useRef<HTMLDivElement>(null)
   const listboxId = useId()
-  const reduceMotion = useReducedMotion()
 
   const activeLocale = LOCALES.find((item) => item.code === locale)
   const isFloating = size === 'floating'
@@ -191,7 +170,7 @@ export function LangSwitcher({
 
   const menuPositionClass =
     placement === 'top'
-      ? 'bottom-full mb-2 origin-bottom'
+      ? 'bottom-full mb-2 origin-bottom lang-switcher-menu--top'
       : 'top-full mt-2 origin-top'
 
   const renderLocaleOptions = (compact: boolean) =>
@@ -203,7 +182,6 @@ export function LangSwitcher({
         selected={locale === code}
         index={index}
         compact={compact}
-        reduceMotion={reduceMotion}
         onSelect={() => {
           setLocale(code)
           setOpen(false)
@@ -214,31 +192,23 @@ export function LangSwitcher({
   if (isFloating) {
     return (
       <div ref={rootRef} className={cn('flex w-11 flex-col', className)}>
-        <AnimatePresence initial={false}>
-          {open ? (
-            <motion.div
-              key="floating-lang-panel"
+        <div
+          className={cn(
+            'lang-switcher-floating-panel',
+            open && 'lang-switcher-floating-panel--open',
+          )}
+        >
+          <div className="lang-switcher-floating-panel__inner">
+            <div
               id={listboxId}
               role="listbox"
               aria-label={t.lang.label}
-              initial={reduceMotion ? false : { height: 0, opacity: 0 }}
-              animate={{ height: 'auto', opacity: 1 }}
-              exit={reduceMotion ? undefined : { height: 0, opacity: 0 }}
-              transition={menuTransition}
-              className="overflow-hidden"
+              className="lang-switcher-floating-glass flex w-11 flex-col border-b border-white/10 bg-white/90 dark:border-white/[0.08] dark:bg-[#0a0a0a]/92"
             >
-              <motion.div
-                initial={reduceMotion ? false : { y: 8 }}
-                animate={{ y: 0 }}
-                exit={reduceMotion ? undefined : { y: 6 }}
-                transition={menuTransition}
-                className="flex w-11 flex-col border-b border-white/10 bg-white/[0.06] backdrop-blur-2xl dark:border-white/[0.08] dark:bg-white/[0.04]"
-              >
-                {renderLocaleOptions(true)}
-              </motion.div>
-            </motion.div>
-          ) : null}
-        </AnimatePresence>
+              {renderLocaleOptions(true)}
+            </div>
+          </div>
+        </div>
 
         <button
           type="button"
@@ -253,13 +223,9 @@ export function LangSwitcher({
             open && cn(floatingLocaleGlass, floatingLocaleGlassSelected),
           )}
         >
-          <motion.span
-            animate={{ rotate: open && !reduceMotion ? 180 : 0 }}
-            transition={{ duration: 0.28, ease: EASE_OUT_EXPO }}
-            className="inline-flex"
-          >
+          <span className={cn('lang-switcher-globe', open && 'lang-switcher-globe--open')}>
             <GlobeIcon className="size-5" />
-          </motion.span>
+          </span>
         </button>
 
         <span className="sr-only">
@@ -281,48 +247,28 @@ export function LangSwitcher({
         onClick={() => setOpen((value) => !value)}
         className={`inline-flex items-center justify-center transition-colors duration-200 ${triggerClass}`}
       >
-        <GlobeIcon
-          className={
-            size === 'compact' ? 'size-5' : 'size-[18px]'
-          }
-        />
+        <GlobeIcon className={size === 'compact' ? 'size-5' : 'size-[18px]'} />
       </button>
 
-      <AnimatePresence>
-        {open ? (
-          <motion.div
-            id={listboxId}
-            role="listbox"
-            aria-label={t.lang.label}
-            initial={reduceMotion ? false : { opacity: 0, y: placement === 'top' ? 8 : -8, scale: 0.98 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: placement === 'top' ? 8 : -8, scale: 0.98 }}
-            transition={{ duration: 0.22, ease: EASE_OUT_EXPO }}
-            className={`absolute end-0 z-[70] min-w-[10.5rem] overflow-hidden ${LANDING_BTN_RADIUS} p-1 backdrop-blur-xl ${menuPositionClass} ${
-              variant === 'nav'
-                ? isDark
-                  ? 'border border-white/12 bg-[#0a0a0a]/92 shadow-[0_20px_48px_rgba(0,0,0,0.45),0_0_32px_rgba(252,90,49,0.08)]'
-                  : 'border border-foreground/10 bg-white/95 shadow-[0_20px_48px_rgba(15,23,42,0.12),0_0_28px_rgba(252,90,49,0.06)]'
-                : 'border border-border bg-surface-elevated/95 shadow-[0_16px_40px_rgba(0,0,0,0.18),0_0_24px_rgba(252,90,49,0.06)]'
-            }`}
-          >
-            {LOCALES.map(({ code, label, native }, index) => (
-              <LocaleOption
-                key={code}
-                label={label}
-                native={native}
-                selected={locale === code}
-                index={index}
-                reduceMotion={reduceMotion}
-                onSelect={() => {
-                  setLocale(code)
-                  setOpen(false)
-                }}
-              />
-            ))}
-          </motion.div>
-        ) : null}
-      </AnimatePresence>
+      <div
+        id={listboxId}
+        role="listbox"
+        aria-label={t.lang.label}
+        aria-hidden={!open}
+        className={cn(
+          'lang-switcher-menu lang-switcher-menu--glass absolute end-0 z-[70] min-w-[10.5rem] p-1',
+          LANDING_BTN_RADIUS,
+          menuPositionClass,
+          open && 'lang-switcher-menu--open',
+          variant === 'nav'
+            ? isDark
+              ? 'border border-white/12 bg-[#0a0a0a]/96 shadow-[0_20px_48px_rgba(0,0,0,0.45)]'
+              : 'border border-foreground/10 bg-white/98 shadow-[0_20px_48px_rgba(15,23,42,0.12)]'
+            : 'border border-border bg-surface-elevated/98 shadow-[0_16px_40px_rgba(0,0,0,0.18)]',
+        )}
+      >
+        {renderLocaleOptions(false)}
+      </div>
 
       <span className="sr-only">
         {t.lang.label}

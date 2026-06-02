@@ -142,7 +142,6 @@
   overflow: hidden;
   transform-origin: top center;
   transform: scaleY(0.001);
-  will-change: transform;
 }
 
 .hero-sui--wave-simple.hero-sui--intro .hero-sui__paint-wrap::after {
@@ -177,27 +176,42 @@
 }
 
 .hero-sui__ball--light {
-  background-color: color-mix(in srgb, var(--hero-surface) 82%, #fff5f0);
   width: 210%;
   height: 175%;
   top: -52%;
-  filter: blur(clamp(80px, 16cqw, 220px));
+  filter: none;
+  background: radial-gradient(
+    ellipse 72% 68% at 50% 42%,
+    color-mix(in srgb, var(--hero-surface) 88%, #fff5f0) 0%,
+    color-mix(in srgb, var(--hero-surface) 45%, transparent) 52%,
+    transparent 72%
+  );
 }
 
 .hero-sui__ball--brand {
-  background-color: var(--hero-brand);
   width: 195%;
   height: 180%;
   top: -98%;
-  filter: blur(clamp(80px, 16cqw, 220px));
+  filter: none;
+  background: radial-gradient(
+    ellipse 70% 65% at 50% 48%,
+    color-mix(in srgb, var(--hero-brand) 92%, #fff) 0%,
+    color-mix(in srgb, var(--hero-brand) 55%, transparent) 48%,
+    transparent 70%
+  );
 }
 
 .hero-sui__ball--dark {
-  background-color: var(--hero-ink);
   width: 225%;
   height: 180%;
   top: -126%;
-  filter: blur(clamp(104px, 20cqw, 280px));
+  filter: none;
+  background: radial-gradient(
+    ellipse 75% 70% at 50% 55%,
+    var(--hero-ink) 0%,
+    color-mix(in srgb, var(--hero-ink) 70%, transparent) 45%,
+    transparent 72%
+  );
 }
 
 html.dark .hero-sui__ball--dark {
@@ -298,13 +312,11 @@ html.light .hero-sui__bg {
       opacity: 0;
       letter-spacing: 0.2em;
       transform: translate3d(0, 14px, 0);
-      filter: blur(6px);
     }
     100% {
       opacity: 1;
       letter-spacing: 0.14em;
       transform: translate3d(0, 0, 0);
-      filter: blur(0);
     }
   }
 }
@@ -476,26 +488,22 @@ html.light .hero-sui__bg {
 .hero-sui__copy-cta-btn {
   opacity: 1;
   transform: translate3d(0, 0, 0);
-  filter: blur(0);
 }
 
 .hero-sui--intro .hero-sui__copy-item,
 .hero-sui--intro .hero-sui__copy-cta-btn {
   opacity: 0;
   transform: translate3d(0, 24px, 0);
-  filter: blur(8px);
 }
 
 .hero-sui--intro .hero-sui__copy-headline {
   transform: translate3d(0, 28px, 0) scale(0.97);
-  filter: blur(10px);
 }
 
 .hero-sui--intro-done .hero-sui__copy-item,
 .hero-sui--intro-done .hero-sui__copy-cta-btn {
   opacity: 1;
   transform: translate3d(0, 0, 0);
-  filter: blur(0);
 }
 
 @media (prefers-reduced-motion: no-preference) {
@@ -524,13 +532,11 @@ html.light .hero-sui__bg {
       opacity: 0;
       letter-spacing: 0.38em;
       transform: translate3d(0, 18px, 0);
-      filter: blur(6px);
     }
     100% {
       opacity: 1;
       letter-spacing: 0.3em;
       transform: translate3d(0, 0, 0);
-      filter: blur(0);
     }
   }
 
@@ -538,16 +544,10 @@ html.light .hero-sui__bg {
     0% {
       opacity: 0;
       transform: translate3d(0, 32px, 0) scale(0.94);
-      filter: blur(12px);
-    }
-    55% {
-      opacity: 1;
-      filter: blur(2px);
     }
     100% {
       opacity: 1;
       transform: translate3d(0, 0, 0) scale(1);
-      filter: blur(0);
     }
   }
 
@@ -555,12 +555,10 @@ html.light .hero-sui__bg {
     0% {
       opacity: 0;
       transform: translate3d(0, 22px, 0);
-      filter: blur(8px);
     }
     100% {
       opacity: 1;
       transform: translate3d(0, 0, 0);
-      filter: blur(0);
     }
   }
 
@@ -568,12 +566,10 @@ html.light .hero-sui__bg {
     0% {
       opacity: 0;
       transform: translate3d(0, 18px, 0) scale(0.96);
-      filter: blur(6px);
     }
     100% {
       opacity: 1;
       transform: translate3d(0, 0, 0) scale(1);
-      filter: blur(0);
     }
   }
 }

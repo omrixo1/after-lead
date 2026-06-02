@@ -1,6 +1,8 @@
 'use client'
 
-import { ScrollReveal, usePrefersReducedMotion } from './reveal'
+import { useLandingMotionEnabled } from '@/lib/landing-motion'
+
+import { ScrollReveal } from './reveal'
 
 import { SOCIAL_PROOF_PARTNERS } from './social-proof-partners'
 
@@ -23,7 +25,7 @@ function PartnerLogo({ name, src }: { name: string; src: string }) {
 }
 
 export function SocialProof() {
-  const reduceMotion = usePrefersReducedMotion()
+  const motionEnabled = useLandingMotionEnabled()
   const marqueePartners = [...SOCIAL_PROOF_PARTNERS, ...SOCIAL_PROOF_PARTNERS]
 
   return (
@@ -42,7 +44,7 @@ export function SocialProof() {
             aria-hidden
           />
 
-          {reduceMotion ? (
+          {!motionEnabled ? (
             <div className="flex flex-wrap items-center justify-center gap-x-10 gap-y-5 px-4 sm:gap-x-12">
               {SOCIAL_PROOF_PARTNERS.map((partner) => (
                 <PartnerLogo key={partner.name} name={partner.name} src={partner.src} />

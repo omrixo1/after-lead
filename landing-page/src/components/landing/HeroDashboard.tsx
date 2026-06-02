@@ -48,7 +48,7 @@ export function HeroDashboardPanel() {
           <div className="pointer-events-none relative h-full">
             <div
               aria-hidden
-              className="pointer-events-none absolute inset-x-[6%] -bottom-5 h-10 rounded-[100%] bg-[radial-gradient(ellipse_at_center,rgba(15,23,42,0.14)_0%,transparent_72%)] blur-2xl dark:bg-[radial-gradient(ellipse_at_center,rgba(0,0,0,0.55)_0%,transparent_72%)] max-md:blur-xl sm:-bottom-6 sm:h-14 sm:blur-3xl"
+              className="hero-dashboard__shadow pointer-events-none absolute inset-x-[6%] -bottom-5 h-10 rounded-[100%] bg-[radial-gradient(ellipse_at_center,rgba(15,23,42,0.14)_0%,transparent_72%)] blur-2xl dark:bg-[radial-gradient(ellipse_at_center,rgba(0,0,0,0.55)_0%,transparent_72%)] max-md:blur-xl sm:-bottom-6 sm:h-14 sm:blur-3xl"
             />
             {mockupFrame}
           </div>

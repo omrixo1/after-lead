@@ -2,6 +2,8 @@
 
 import { useEffect, useState } from 'react'
 
+import { useLandingMotionEnabled } from '@/lib/landing-motion'
+
 import { useLocale } from './locale-provider'
 import { useRevealInView } from './reveal'
 
@@ -10,12 +12,17 @@ function useCountUp(
   duration: number,
   active: boolean,
   locale: string,
+  animate: boolean,
   decimals = 0,
 ) {
-  const [value, setValue] = useState(0)
+  const [value, setValue] = useState(animate ? 0 : target)
 
   useEffect(() => {
     if (!active) return
+    if (!animate) {
+      setValue(target)
+      return
+    }
     const start = performance.now()
     const tick = (now: number) => {
       const t = Math.min((now - start) / duration, 1)
@@ -24,7 +31,7 @@ function useCountUp(
       if (t < 1) requestAnimationFrame(tick)
     }
     requestAnimationFrame(tick)
-  }, [active, target, duration])
+  }, [active, target, duration, animate])
 
   if (decimals > 0) return value.toFixed(decimals)
   return Math.round(value).toLocaleString(locale)
@@ -32,7 +39,9 @@ function useCountUp(
 
 export function StatsBar() {
   const { t, locale } = useLocale()
+  const motionEnabled = useLandingMotionEnabled()
   const [gridRef, inView] = useRevealInView<HTMLDivElement>()
+  const statsActive = motionEnabled ? inView : true
 
   const stats = [
     { label: t.stats.orders, value: 240, suffix: 'K+' },
@@ -50,7 +59,14 @@ export function StatsBar() {
         className="landing-stagger landing-reveal mx-auto grid max-w-[1200px] grid-cols-2 gap-6 sm:gap-8 lg:grid-cols-4"
       >
           {stats.map((s, i) => (
-            <StatItem key={s.label} {...s} active={inView} index={i} numberLocale={numberLocale} />
+            <StatItem
+              key={s.label}
+              {...s}
+              active={statsActive}
+              animate={motionEnabled}
+              index={i}
+              numberLocale={numberLocale}
+            />
           ))}
       </div>
     </section>
@@ -63,6 +79,7 @@ function StatItem({
   suffix,
   decimals = 0,
   active,
+  animate,
   index,
   numberLocale,
 }: {
@@ -71,10 +88,11 @@ function StatItem({
   suffix: string
   decimals?: number
   active: boolean
+  animate: boolean
   index: number
   numberLocale: string
 }) {
-  const display = useCountUp(value, 1600, active, numberLocale, decimals)
+  const display = useCountUp(value, 1600, active, numberLocale, animate, decimals)
 
   return (
     <div className="group relative text-center">

@@ -3,6 +3,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 
 import { getAppLoginUrl } from '@/lib/app-url'
+import { isLowPowerDevice } from '@/lib/landing-perf'
 import { LANDING_BTN_RADIUS } from '@/lib/landing-radius'
 
 import { AppNavLink } from './app-nav-link'
@@ -11,10 +12,6 @@ import { HeroDashboardPanel } from './HeroDashboard'
 import { useLocale } from './locale-provider'
 
 import './hero-sui.css'
-
-const GRAIN_BG = `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='1.45' numOctaves='6' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E")`
-
-const GRAIN_BG_COARSE = `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='280' height='280'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.95' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E")`
 
 function HeroTitle({ line1, line2 }: { line1: string; line2: string }) {
   const second = line2.trim()
@@ -50,6 +47,14 @@ function HeroTitle({ line1, line2 }: { line1: string; line2: string }) {
 }
 
 function HeroBackground({ lite }: { lite?: boolean }) {
+  if (lite) {
+    return (
+      <div className="hero-sui__bg" aria-hidden>
+        <div className="hero-sui__static-gradient" />
+      </div>
+    )
+  }
+
   return (
     <div className="hero-sui__bg" aria-hidden>
       <div className="hero-sui__paint-wrap">
@@ -60,32 +65,6 @@ function HeroBackground({ lite }: { lite?: boolean }) {
             <div className="hero-sui__ball hero-sui__ball--brand" />
             <div className="hero-sui__ball hero-sui__ball--dark" />
           </div>
-          {!lite ? (
-            <>
-              <div
-                className="hero-sui__grain hero-sui__grain--fine"
-                style={{
-                  backgroundImage: GRAIN_BG,
-                  backgroundSize: '64px 64px',
-                }}
-              />
-              <div
-                className="hero-sui__grain hero-sui__grain--coarse max-md:hidden"
-                style={{
-                  backgroundImage: GRAIN_BG_COARSE,
-                  backgroundSize: '112px 112px',
-                }}
-              />
-            </>
-          ) : (
-            <div
-              className="hero-sui__grain hero-sui__grain--fine opacity-60"
-              style={{
-                backgroundImage: GRAIN_BG,
-                backgroundSize: '80px 80px',
-              }}
-            />
-          )}
         </div>
       </div>
     </div>
@@ -138,11 +117,7 @@ function HeroImpactCopy() {
 }
 
 function shouldSkipHeroIntro(): boolean {
-  if (typeof window === 'undefined') return true
-  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return true
-  if (window.matchMedia('(max-width: 767px)').matches) return true
-  if (window.matchMedia('(hover: none) and (pointer: coarse)').matches) return true
-  return prefersSimpleWave()
+  return isLowPowerDevice()
 }
 
 export function Hero() {
@@ -222,7 +197,7 @@ export function Hero() {
   return (
     <section
       ref={sectionRef}
-      className={`hero-sui relative -mt-[calc(3rem+0.75rem)] overflow-x-clip pt-[calc(3rem+0.75rem)] sm:-mt-[calc(3.5rem+1rem)] sm:pt-[calc(3.5rem+1rem)]${wavePlaying ? ' hero-sui--intro' : ''}${waveState === 'done' ? ' hero-sui--intro-done' : ''}${waveReady ? ' hero-sui--intro-ready' : ''}${safariWave ? ' hero-sui--wave-simple' : ''}`}
+      className={`hero-sui relative -mt-[calc(3rem+0.75rem)] overflow-x-clip pt-[calc(3rem+0.75rem)] sm:-mt-[calc(3.5rem+1rem)] sm:pt-[calc(3.5rem+1rem)]${heroLite ? ' hero-sui--static' : ''}${wavePlaying ? ' hero-sui--intro' : ''}${waveState === 'done' ? ' hero-sui--intro-done' : ''}${waveReady ? ' hero-sui--intro-ready' : ''}${safariWave ? ' hero-sui--wave-simple' : ''}`}
     >
       <HeroBackground lite={heroLite} />
 

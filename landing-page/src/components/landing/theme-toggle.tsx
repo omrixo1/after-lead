@@ -1,12 +1,25 @@
 'use client'
 
+import dynamic from 'next/dynamic'
 import { useEffect, useState } from 'react'
 
 import { cn } from '@/lib/cn'
 import { LANDING_BTN_RADIUS } from '@/lib/landing-radius'
 
 import { LangSwitcher } from './lang-switcher'
+import { LandingPerfBoot } from './landing-perf-boot'
 import { PreferencesProvider, useLocale, useTheme } from './preferences-provider'
+
+const ArabicFontLoader = dynamic(
+  () => import('./arabic-font-loader').then((m) => ({ default: m.ArabicFontLoader })),
+  { ssr: false },
+)
+
+function ArabicFontLoaderGate() {
+  const { locale } = useLocale()
+  if (locale !== 'ar') return null
+  return <ArabicFontLoader />
+}
 
 const FLOATING_SHELL =
   'overflow-hidden rounded-2xl border border-border bg-surface-elevated/98 shadow-[0_10px_40px_rgba(15,23,42,0.14)] ring-1 ring-foreground/[0.05] max-md:backdrop-blur-none sm:backdrop-blur-md dark:shadow-[0_10px_40px_rgba(0,0,0,0.45)] dark:ring-white/[0.06]'
@@ -99,6 +112,8 @@ function FloatingControls() {
 export function ThemeShell({ children }: { children: React.ReactNode }) {
   return (
     <PreferencesProvider>
+      <LandingPerfBoot />
+      <ArabicFontLoaderGate />
       {children}
       <FloatingControls />
     </PreferencesProvider>
