@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Outlet } from 'react-router-dom'
 
 import { AdminSidebarNav } from '@/components/layout/AdminSidebarNav'
-import { AfterLeadLogo } from '@/components/layout/after-lead-logo'
+import { AdminSidebarBrand } from '@/components/layout/after-lead-logo'
 import { OwnerSidebarDesktop } from '@/components/layout/OwnerSidebar'
 import { OwnerTopbar } from '@/components/layout/OwnerTopbar'
 import { OwnerUserMenu } from '@/components/layout/OwnerUserMenu'
@@ -46,9 +46,8 @@ export function AppShell() {
           )}
         >
           <div className="flex h-full flex-col bg-white dark:bg-sidebar">
-            <div className={cn(academyCanvas, erpShellChromeHeaderRowClass, 'flex-col items-start gap-1 px-4')}>
-              <AfterLeadLogo className="h-4 min-w-0 max-w-full" />
-              <p className="truncate text-xs font-medium text-slate-500 dark:text-muted-foreground">Menu</p>
+            <div className={cn(academyCanvas, erpShellChromeHeaderRowClass, 'px-4')}>
+              <AdminSidebarBrand />
             </div>
             <ScrollArea className="min-h-0 flex-1">
               <AdminSidebarNav collapsed={false} onNavigate={() => setMobileOpen(false)} />

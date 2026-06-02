@@ -1,20 +1,21 @@
 import { Injectable, Logger } from '@nestjs/common'
 
 import { AppSettingsService } from '../app-settings/app-settings.service'
+import { FulfillmentCenterDispatchService } from '../fulfillment-centers/fulfillment-center-dispatch.service'
 
 /**
  * When FULFILLMENT_CENTER est actif et la confirmation COD est désactivée côté marchand
  * (`fulfillmentCenterConfirmationMode === 'FULFILLMENT_CENTER'`),
- * une nouvelle commande Shopify doit être envoyée au partenaire pour traitement/expédition.
- *
- * Ce service matérialise le point d’entrée après ingestion channel ; les appels HTTP
- * spécifiques au partenaire (Shipper/DHL/etc.) peuvent être branchés à la même condition.
+ * une nouvelle commande Shopify est envoyée au partenaire pour traitement/expédition.
  */
 @Injectable()
 export class FulfillmentCenterAutoRoutingService {
   private readonly logger = new Logger(FulfillmentCenterAutoRoutingService.name)
 
-  constructor(private readonly appSettings: AppSettingsService) {}
+  constructor(
+    private readonly appSettings: AppSettingsService,
+    private readonly fulfillmentCenterDispatch: FulfillmentCenterDispatchService,
+  ) {}
 
   /**
    * Appelée une seule fois à la première création d’un UniversalOrder Shopify (voir ChannelService.ingestOrder).
@@ -25,6 +26,8 @@ export class FulfillmentCenterAutoRoutingService {
     sourceOrderId: string,
     tenantId: string,
     channelIntegrationId: string,
+    shopDomain: string,
+    sourceOrderNumber: string | null,
   ): Promise<void> {
     try {
       const settings = await this.appSettings.getFulfillmentSettings(
@@ -33,14 +36,28 @@ export class FulfillmentCenterAutoRoutingService {
       )
       const modes = settings.fulfillmentActiveModes
       if (!modes.includes('FULFILLMENT_CENTER')) return
-      if (!settings.fulfillmentCenterPartner?.trim()) return
+      const partnerId = settings.fulfillmentCenterPartner?.trim()
+      if (!partnerId) return
       if (settings.fulfillmentCenterConfirmationMode !== 'FULFILLMENT_CENTER') return
 
-      this.logger.log(
-        `FC enqueue (Shopify universalOrderId=${universalOrderId}, sourceOrderId=${sourceOrderId}, partner=${settings.fulfillmentCenterPartner.trim()}) — partner dispatch HTTP not wired; hook is active.`,
-      )
+      const shopifyOrderId = Number.parseInt(sourceOrderId, 10)
+      if (!Number.isFinite(shopifyOrderId)) {
+        this.logger.warn(
+          `FC auto-dispatch skip: invalid sourceOrderId=${sourceOrderId}`,
+        )
+        return
+      }
 
-      // TODO: POST order payload to partner API when contract is fixed (partner id maps to outbound URL/signing).
+      await this.fulfillmentCenterDispatch.tryAutoDispatchNewShopifyOrder({
+        universalOrderId,
+        tenantId,
+        channelIntegrationId,
+        partnerId,
+        fulfillmentCenterConfirmationMode: settings.fulfillmentCenterConfirmationMode,
+        shopDomain,
+        sourceOrderId,
+        sourceOrderNumber,
+      })
     } catch (e) {
       this.logger.warn(
         `FC enqueue skip (Shopify universalOrderId=${universalOrderId}): ${e instanceof Error ? e.message : String(e)}`,

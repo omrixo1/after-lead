@@ -72,6 +72,12 @@ import { Skeleton, SkeletonTable, SkeletonText } from '@/components/ui/Skeleton'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { getActiveShopifyShopDomain, setActiveShopifyShopDomain } from '@/lib/active-shopify-shop'
+import { onFulfillmentChanged } from '@/lib/fulfillment-events'
+import {
+  CHANNEL_INTEGRATIONS_STALE_MS,
+  channelIntegrationsQueryKey,
+  listInventoryChannelIntegrations,
+} from '@/lib/inventory-api'
 import {
   COD_COLUMN_META,
   type CodColumnId,
@@ -157,9 +163,12 @@ import {
   codConfirmDeliveryUiOptionsForOrder,
   codConfirmForcedUiOptionForOrder,
   codConfirmRequiresInternalPrep,
+  codConfirmRequiresWarehousePrepAtConfirm,
   codDeliveryForcedUiOptionForOrder,
   orderFulfillmentDeliveryContext,
   tenantDefersInterneExterneChoiceToPackPick,
+  codPrepStockPreviewOpts,
+  tenantCodDeliveryNavOptions,
 } from '@/lib/order-fulfillment-delivery-options'
 import { cn } from '@/lib/utils'
 import { invalidatePackPickAfterCodConfirm } from '@/lib/pack-pick-queries'
@@ -1303,6 +1312,23 @@ export function CodConfirmationsPage() {
   const [codSettingsError, setCodSettingsError] = useState<string | null>(null)
   const [fulfillmentSettings, setFulfillmentSettings] = useState<FulfillmentAppSettings | null>(null)
   const [fulfillmentSettingsLoading, setFulfillmentSettingsLoading] = useState(true)
+  const [fulfillmentSettingsRefresh, setFulfillmentSettingsRefresh] = useState(0)
+
+  const channelIntegrationsQ = useQuery({
+    queryKey: channelIntegrationsQueryKey(user?.tenantId),
+    queryFn: () => listInventoryChannelIntegrations(token!, user?.tenantId),
+    enabled: Boolean(token),
+    staleTime: CHANNEL_INTEGRATIONS_STALE_MS,
+    refetchOnWindowFocus: false,
+  })
+
+  const fulfillmentChannelIntegrationId = useMemo(() => {
+    const domain = selectedShopDomain?.trim().toLowerCase()
+    if (!domain || !channelIntegrationsQ.data?.length) return undefined
+    return channelIntegrationsQ.data.find(
+      (i) => i.type === 'SHOPIFY' && (i.shopDomain ?? '').trim().toLowerCase() === domain,
+    )?.id
+  }, [channelIntegrationsQ.data, selectedShopDomain])
   const [codSettingsSaving, setCodSettingsSaving] = useState(false)
   const [codSettingsFeedback, setCodSettingsFeedback] = useState<{ type: 'ok' | 'err'; text: string } | null>(null)
   const [codSettingsModalOpen, setCodSettingsModalOpen] = useState(false)
@@ -1370,23 +1396,47 @@ export function CodConfirmationsPage() {
   }, [token])
 
   useEffect(() => {
+    return onFulfillmentChanged(() => {
+      setFulfillmentSettingsRefresh((n) => n + 1)
+    })
+  }, [])
+
+  useEffect(() => {
     if (!token) {
       setFulfillmentSettings(null)
       setFulfillmentSettingsLoading(false)
       return
     }
+    if (channelIntegrationsQ.isLoading) return
     setFulfillmentSettingsLoading(true)
+    let cancelled = false
     ;(async () => {
       try {
-        const data = await getFulfillmentAppSettings(token)
-        setFulfillmentSettings(data)
+        const data = await getFulfillmentAppSettings(token, {
+          force: fulfillmentSettingsRefresh > 0,
+          channelIntegrationId: fulfillmentChannelIntegrationId,
+        })
+        if (!cancelled) setFulfillmentSettings(data)
       } catch {
-        setFulfillmentSettings(null)
+        if (!cancelled) setFulfillmentSettings(null)
       } finally {
-        setFulfillmentSettingsLoading(false)
+        if (!cancelled) setFulfillmentSettingsLoading(false)
       }
     })()
-  }, [token])
+    return () => {
+      cancelled = true
+    }
+  }, [
+    token,
+    fulfillmentChannelIntegrationId,
+    fulfillmentSettingsRefresh,
+    channelIntegrationsQ.isLoading,
+  ])
+
+  const tenantCodDeliveryOptions = useMemo(
+    () => tenantCodDeliveryNavOptions(fulfillmentSettings, deliveryDropdownOptions),
+    [fulfillmentSettings, deliveryDropdownOptions],
+  )
 
   const enabledMarkOptions = useMemo(() => {
     const rows = codSettings?.codMarkMenuItems?.length
@@ -2453,23 +2503,24 @@ export function CodConfirmationsPage() {
       tableErrorBanner.includes('n’est pas encore connectée à l’ERP') ||
       tableErrorBanner.includes("n'est pas encore connectée à l'ERP"))
   const codDeliveryUiOptions = useMemo<DeliveryUiOption[]>(
-    () => [...deliveryDropdownOptions],
-    [deliveryDropdownOptions],
+    () => [...tenantCodDeliveryOptions],
+    [tenantCodDeliveryOptions],
   )
   const codDeliveryForcedOption = useMemo<DeliveryUiOption | null>(
     () => (codDeliveryUiOptions.length === 1 ? codDeliveryUiOptions[0] : null),
     [codDeliveryUiOptions],
   )
   const deferInterneExterneToPackPick = useMemo(
-    () => tenantDefersInterneExterneChoiceToPackPick(deliveryDropdownOptions),
-    [deliveryDropdownOptions],
+    () => tenantDefersInterneExterneChoiceToPackPick(tenantCodDeliveryOptions),
+    [tenantCodDeliveryOptions],
   )
   const confirmModalDeliveryUiOptions = useMemo(() => {
     if (!confirmModalOrder) return codDeliveryUiOptions
-    return codConfirmDeliveryUiOptionsForOrder(
+    const forOrder = codConfirmDeliveryUiOptionsForOrder(
       orderFulfillmentDeliveryContext(confirmModalOrder),
       codDeliveryUiOptions,
     )
+    return forOrder.length > 0 ? forOrder : codDeliveryUiOptions
   }, [confirmModalOrder, codDeliveryUiOptions])
   const confirmModalDeliveryForcedOption = useMemo(() => {
     if (!confirmModalOrder) {
@@ -2595,11 +2646,11 @@ export function CodConfirmationsPage() {
   const warmStockPreviewCache = useCallback(
     async (order: ShopifyOrder) => {
       if (!token || !selectedShopDomain || order.id < 0) return
-      if (!deferInterneExterneToPackPick && !codDeliveryUiOptions.includes('internal')) return
-      const previewOpts = {
-        deliveryUiOption: 'internal' as const,
-        deliveryType: 'internal' as const,
+      if (deferInterneExterneToPackPick) return
+      if (!codDeliveryUiOptions.includes('internal') && !codDeliveryUiOptions.includes('externe')) {
+        return
       }
+      const previewOpts = codPrepStockPreviewOpts(codDeliveryUiOptions, null)
       const cacheKey = codStockPreviewCacheKey(selectedShopDomain, order.id, previewOpts)
       if (getCachedCodStockPreview(cacheKey)) return
       try {
@@ -2624,6 +2675,7 @@ export function CodConfirmationsPage() {
       selectedShopDomain,
       user?.tenantId,
       codDeliveryUiOptions,
+      deferInterneExterneToPackPick,
       confirmModalOrder?.id,
       applyStockPreviewResponse,
     ],
@@ -2657,11 +2709,8 @@ export function CodConfirmationsPage() {
     const initialSelected = forcedOpt ?? modalOpts[0] ?? null
     const needsStockPreview =
       order.id > 0 &&
-      codConfirmRequiresInternalPrep(initialSelected, modalOpts, codDeliveryUiOptions)
-    const previewOpts = {
-      deliveryUiOption: 'internal' as const,
-      deliveryType: 'internal' as const,
-    }
+      codConfirmRequiresWarehousePrepAtConfirm(initialSelected, modalOpts, codDeliveryUiOptions)
+    const previewOpts = codPrepStockPreviewOpts(codDeliveryUiOptions, initialSelected)
     const cacheKey =
       needsStockPreview && selectedShopDomain
         ? codStockPreviewCacheKey(selectedShopDomain, order.id, previewOpts)
@@ -2781,7 +2830,11 @@ export function CodConfirmationsPage() {
         purchaseReasonLabel = null
       }
     }
-    if (!deferInterneExterneToPackPick && confirmModalDeliveryUiOptions.length === 0) {
+    if (
+      !deferInterneExterneToPackPick &&
+      confirmModalDeliveryUiOptions.length === 0 &&
+      codDeliveryUiOptions.length === 0
+    ) {
       setConfirmError('Configurez un mode de livraison dans Paramètres → Fulfillment.')
       return
     }
@@ -2795,20 +2848,20 @@ export function CodConfirmationsPage() {
       setConfirmError('Choisissez un mode de livraison.')
       return
     }
-    const internalPrepAtConfirm = codConfirmRequiresInternalPrep(
+    const warehousePrepAtConfirm = codConfirmRequiresWarehousePrepAtConfirm(
       selectedDeliveryOption,
       confirmModalDeliveryUiOptions,
       codDeliveryUiOptions,
     )
     if (
-      internalPrepAtConfirm &&
+      warehousePrepAtConfirm &&
       confirmInsufficientStock != null &&
       confirmInsufficientStock.length > 0
     ) {
       return
     }
     if (
-      internalPrepAtConfirm &&
+      warehousePrepAtConfirm &&
       confirmWarehouseOptions.length > 0 &&
       !draft.warehouseId.trim()
     ) {
@@ -2821,6 +2874,11 @@ export function CodConfirmationsPage() {
     const prevSnapshot = confirmationsByOrderId[key]
     const nextStatus: CodConfirmationStatus = 'confirmed'
     const deliveryOut = selectedDeliveryOption ? deliveryOptionToType(selectedDeliveryOption) : null
+    const internalPrepAtConfirm = codConfirmRequiresInternalPrep(
+      selectedDeliveryOption,
+      confirmModalDeliveryUiOptions,
+      codDeliveryUiOptions,
+    )
     const availFrom =
       internalPrepAtConfirm ? draft.deliveryAvailableFrom.trim() || null : null
     const availTo =
@@ -2972,7 +3030,7 @@ export function CodConfirmationsPage() {
     token,
     selectedShopDomain,
     fulfillmentSettingsLoading,
-    deliveryDropdownOptions,
+    tenantCodDeliveryOptions,
     pagedOrderIdsKey,
     ordersQuery.dataUpdatedAt,
   ])
@@ -5289,7 +5347,7 @@ export function CodConfirmationsPage() {
       codSettings={codSettings}
       fulfillmentSettings={fulfillmentSettings}
       codDeliveryUiOptions={confirmModalDeliveryUiOptions}
-      tenantDeliveryUiOptions={deliveryDropdownOptions}
+      tenantDeliveryUiOptions={tenantCodDeliveryOptions}
       codDeliveryForcedOption={confirmModalDeliveryForcedOption ?? codDeliveryForcedOption}
       confirmation={
         confirmModalOrder ? confirmationsByOrderId[String(confirmModalOrder.id)] : undefined
@@ -5309,7 +5367,7 @@ export function CodConfirmationsPage() {
         if (!confirmModalOrder || !token || !selectedShopDomain) return
         stockPreviewSeqRef.current += 1
         const seq = stockPreviewSeqRef.current
-        if (opt !== 'internal') {
+        if (opt !== 'internal' && opt !== 'externe') {
           setConfirmInsufficientStock(null)
           setConfirmStockPreviewLoading(false)
           setConfirmWarehouseOptions([])

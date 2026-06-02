@@ -37,6 +37,7 @@ import {
   type CodConfirmationKey,
 } from '../cod/cod-order-confirmation.repository'
 import { PrismaService } from '../prisma/prisma.service'
+import { FulfillmentCenterDispatchService } from '../fulfillment-centers/fulfillment-center-dispatch.service'
 import { PackPickService } from '../pack-pick/pack-pick.service'
 import { OrderLifecycleService } from './order-lifecycle.service'
 import {
@@ -278,6 +279,7 @@ export class ShopifyService {
     private readonly hrEarnings: HrEarningsService,
     @Inject(forwardRef(() => PackPickService))
     private readonly packPick: PackPickService,
+    private readonly fulfillmentCenterDispatch: FulfillmentCenterDispatchService,
   ) {}
 
   /** Modes logistiques effectifs pour une commande (snapshot figé à la création). */
@@ -2882,11 +2884,20 @@ export class ShopifyService {
       }
     }
 
+    const externeShipperNeedsWarehouse =
+      mergedDeliveryType === 'shipper' &&
+      confirmModes.includes('LIVRAISON_EXTERNE') &&
+      (input.deliveryUiOption === 'externe' ||
+        (!confirmModes.includes('FULFILLMENT_CENTER') &&
+          input.deliveryUiOption !== 'fulfillment'))
+
     if (
       transitioningToConfirmed &&
       codLifecycleResolved &&
       !skipConfirmBecauseDeliveryReturn &&
-      (mergedDeliveryType === 'internal' || packPickDeferredAtConfirm)
+      (mergedDeliveryType === 'internal' ||
+        packPickDeferredAtConfirm ||
+        externeShipperNeedsWarehouse)
     ) {
       codLifecycleResolved = await this.applyCodInternalWarehouseChoice(
         tenantIdCtx,
@@ -3106,6 +3117,35 @@ export class ShopifyService {
             }`,
           )
         }
+      }
+    }
+
+    if (
+      transitioningToConfirmed &&
+      effectiveStatus === 'confirmed' &&
+      codLifecycleResolved?.id &&
+      resolvedExecutionForConfirm === 'FULFILLMENT_CENTER'
+    ) {
+      const storeFulfillment = await this.appSettings.getFulfillmentSettings(
+        tenantIdCtx,
+        codLifecycleResolved.channelIntegrationId ?? undefined,
+      )
+      const partnerId = storeFulfillment.fulfillmentCenterPartner?.trim()
+      if (partnerId) {
+        await this.fulfillmentCenterDispatch.dispatchAfterCodConfirm({
+          universalOrderId: codLifecycleResolved.id,
+          partnerId,
+          actingUserId: input.updatedById,
+          fulfillmentCenterConfirmationMode:
+            storeFulfillment.fulfillmentCenterConfirmationMode,
+          ctx: {
+            tenantId: tenantIdCtx,
+            channelIntegrationId: codLifecycleResolved.channelIntegrationId,
+            shopDomain: normalized,
+            shopifyOrderId: input.orderId,
+            orderNumber: codLifecycleResolved.sourceOrderNumber,
+          },
+        })
       }
     }
 

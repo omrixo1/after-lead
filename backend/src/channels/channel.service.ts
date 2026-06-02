@@ -305,7 +305,7 @@ export class ChannelService {
         id: integrationId,
         tenantId: tid,
       },
-      select: { id: true, tenantId: true, type: true },
+      select: { id: true, tenantId: true, type: true, shopDomain: true },
     })
     if (!integration) throw new UnauthorizedException('Integration not found')
     const adapter = this.resolveAdapter(channelType)
@@ -438,6 +438,8 @@ export class ChannelService {
         row.sourceOrderId,
         integration.tenantId,
         integration.id,
+        integration.shopDomain ?? '',
+        row.sourceOrderNumber,
       )
     }
 

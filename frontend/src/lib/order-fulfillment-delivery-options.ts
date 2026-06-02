@@ -1,4 +1,6 @@
 import type { DeliveryUiOption } from '@/lib/cod-confirm-draft'
+import type { FulfillmentAppSettings } from '@/lib/app-settings-api'
+import type { CodDeliveryType } from '@/lib/shopify-api'
 
 /** Prisma `FulfillmentConfig.type` — options livraison COD alignées sur la config liée à la commande. */
 export type OrderFulfillmentConfigType =
@@ -81,21 +83,75 @@ export function tenantDefersInterneExterneChoiceToPackPick(
 
 /**
  * Entrepôt / stock interne à la confirmation COD.
- * Fulfillment center et livraison externe n’utilisent pas l’entrepôt tenant.
+ * Fulfillment center et livraison externe seuls n’utilisent pas l’entrepôt tenant.
+ *
+ * Si interne + externe sont reportés à Pack & Pick mais que le mode interne reste actif,
+ * l’entrepôt et le précontrôle stock restent obligatoires à la confirmation (même si la modale
+ * n’impose que Fulfillment).
  */
 export function codConfirmRequiresInternalPrep(
+  selectedDeliveryUi: DeliveryUiOption | null | undefined,
+  _modalDeliveryUiOptions: DeliveryUiOption[],
+  tenantDeliveryUiOptions: DeliveryUiOption[],
+): boolean {
+  const selected = selectedDeliveryUi ?? null
+  if (
+    tenantDefersInterneExterneChoiceToPackPick(tenantDeliveryUiOptions) &&
+    tenantDeliveryUiOptions.includes('internal')
+  ) {
+    if (selected === 'fulfillment' || selected === 'externe') return false
+    return true
+  }
+  if (selected === 'fulfillment' || selected === 'externe') return false
+  if (selected === 'internal') return true
+  return false
+}
+
+/** Entrepôt + stock à la confirmation quand livraison externe est active et choisie (hors report Pack & Pick). */
+export function codConfirmRequiresExternalPrep(
+  selectedDeliveryUi: DeliveryUiOption | null | undefined,
+  _modalDeliveryUiOptions: DeliveryUiOption[],
+  tenantDeliveryUiOptions: DeliveryUiOption[],
+): boolean {
+  if (!tenantDeliveryUiOptions.includes('externe')) return false
+  if (tenantDefersInterneExterneChoiceToPackPick(tenantDeliveryUiOptions)) {
+    return false
+  }
+  return (selectedDeliveryUi ?? null) === 'externe'
+}
+
+export function codConfirmRequiresWarehousePrepAtConfirm(
   selectedDeliveryUi: DeliveryUiOption | null | undefined,
   modalDeliveryUiOptions: DeliveryUiOption[],
   tenantDeliveryUiOptions: DeliveryUiOption[],
 ): boolean {
-  const selected = selectedDeliveryUi ?? null
-  if (selected === 'fulfillment' || selected === 'externe') return false
-  if (selected === 'internal') return true
   return (
-    tenantDefersInterneExterneChoiceToPackPick(tenantDeliveryUiOptions) &&
-    modalDeliveryUiOptions.length === 0 &&
-    tenantDeliveryUiOptions.includes('internal')
+    codConfirmRequiresInternalPrep(
+      selectedDeliveryUi,
+      modalDeliveryUiOptions,
+      tenantDeliveryUiOptions,
+    ) ||
+    codConfirmRequiresExternalPrep(
+      selectedDeliveryUi,
+      modalDeliveryUiOptions,
+      tenantDeliveryUiOptions,
+    )
   )
+}
+
+/** Affiche le bloc entrepôt sous la ligne du mode (interne ou externe). */
+export function codConfirmShowsWarehousePrepOnRow(
+  option: DeliveryUiOption,
+  selectedDeliveryUi: DeliveryUiOption | null | undefined,
+  tenantDeliveryUiOptions: DeliveryUiOption[],
+): boolean {
+  if (option === 'internal') {
+    return codConfirmRequiresInternalPrep(selectedDeliveryUi, [], tenantDeliveryUiOptions)
+  }
+  if (option === 'externe') {
+    return codConfirmRequiresExternalPrep(selectedDeliveryUi, [], tenantDeliveryUiOptions)
+  }
+  return false
 }
 
 /** @deprecated Alias — préférer tenantDefersInterneExterneChoiceToPackPick */
@@ -175,3 +231,165 @@ export function codDeliveryForcedUiOptionForOrder(
 ): DeliveryUiOption | null {
   return codConfirmForcedUiOptionForOrder(orderCtx, tenantNavOptions)
 }
+
+const DELIVERY_METHOD_DISPLAY_ORDER: DeliveryUiOption[] = ['fulfillment', 'internal', 'externe']
+
+/** Libellé lisible dans la modale COD (liste des modes actifs). */
+export function deliveryOptionDisplayLabel(opt: DeliveryUiOption): string {
+  if (opt === 'internal') return 'Livraison interne'
+  if (opt === 'externe') return 'Livraison externe'
+  return 'Fulfillment center'
+}
+
+/** Modes fulfillment réellement activés (Paramètres → Fulfillment), hors injection Pack & Pick. */
+export function tenantFulfillmentActiveUiOptions(
+  settings: FulfillmentAppSettings | null | undefined,
+): DeliveryUiOption[] {
+  return deliveryUiOptionsFromActiveModes(settings?.fulfillmentActiveModes)
+}
+
+/** Modes actifs settings, avec repli nav tenant si la config boutique n’est pas encore créée. */
+export function tenantFulfillmentActiveUiOptionsWithFallback(
+  settings: FulfillmentAppSettings | null | undefined,
+  tenantNavOptions: DeliveryUiOption[],
+): DeliveryUiOption[] {
+  const fromSettings = tenantFulfillmentActiveUiOptions(settings)
+  if (fromSettings.length > 0) return fromSettings
+  return tenantNavOptions.filter(Boolean)
+}
+
+/**
+ * Options livraison pour la confirmation COD : alignées sur Paramètres → Fulfillment
+ * (boutique), pas sur `deliveryDropdownOptions` qui peut inclure « externe » via Pack & Pick actif.
+ */
+export function tenantCodDeliveryNavOptions(
+  settings: FulfillmentAppSettings | null | undefined,
+  navFallback: DeliveryUiOption[],
+): DeliveryUiOption[] {
+  const fromSettings = tenantFulfillmentActiveUiOptions(settings)
+  if (fromSettings.length > 0) return fromSettings
+  return navFallback.filter(Boolean)
+}
+
+export type CodDeliveryMethodRowAtConfirm = {
+  option: DeliveryUiOption
+  title: string
+  hint: string
+  /** Choix possible à cette étape (radio). Sinon case cochée désactivée = actif mais ailleurs. */
+  selectable: boolean
+  selected: boolean
+  /** Entrepôt + contrôle stock sous cette ligne (interne ou externe). */
+  showWarehousePrep: boolean
+}
+
+/** Une ligne par mode actif tenant ; sélection = radio parmi les modes `selectableModes`. */
+export function codDeliveryMethodRowsAtConfirm(args: {
+  activeModes: DeliveryUiOption[]
+  deferInterneExterneToPackPick: boolean
+  codForcedOption: DeliveryUiOption | null
+  selectableModes: DeliveryUiOption[]
+  selectedOption: DeliveryUiOption | null
+  tenantDeliveryUiOptions: DeliveryUiOption[]
+}): CodDeliveryMethodRowAtConfirm[] {
+  const {
+    activeModes,
+    deferInterneExterneToPackPick: defer,
+    codForcedOption,
+    selectableModes,
+    selectedOption,
+    tenantDeliveryUiOptions,
+  } = args
+
+  return DELIVERY_METHOD_DISPLAY_ORDER.filter((o) => activeModes.includes(o)).map((option) => {
+    const selectable = codForcedOption != null
+      ? option === codForcedOption
+      : selectableModes.includes(option)
+    const selected = codForcedOption != null
+      ? option === codForcedOption
+      : selectedOption === option
+
+    let hint = 'Actif sur votre espace.'
+    const showWarehousePrep = codConfirmShowsWarehousePrepOnRow(
+      option,
+      selectedOption,
+      tenantDeliveryUiOptions,
+    )
+
+    if (option === 'internal') {
+      if (showWarehousePrep) {
+        hint = defer
+          ? 'Entrepôt ici · choix interne/externe dans Pack & Pick.'
+          : selectable
+            ? 'Choisissez l’entrepôt de préparation.'
+            : 'Préparation interne.'
+      } else if (defer) {
+        hint = 'Choix dans Pack & Pick.'
+      } else if (selectable) {
+        hint = 'Sélectionnez pour cette confirmation.'
+      }
+    } else if (option === 'externe') {
+      if (showWarehousePrep) {
+        hint = selectable
+          ? 'Choisissez l’entrepôt de préparation.'
+          : 'Préparation externe.'
+      } else if (defer) {
+        hint = 'Choix dans Pack & Pick.'
+      } else if (selectable) {
+        hint = 'Sélectionnez pour cette confirmation.'
+      }
+    } else if (option === 'fulfillment') {
+      if (selectable) {
+        hint = defer
+          ? 'Enregistrement expédition à cette étape.'
+          : 'Sélectionnez pour cette confirmation.'
+      } else if (defer) {
+        hint = 'Non requis à la confirmation COD.'
+      }
+    }
+
+    return {
+      option,
+      title: deliveryOptionDisplayLabel(option),
+      hint,
+      selectable,
+      selected,
+      showWarehousePrep,
+    }
+  })
+}
+
+/** Options query stock-preview (ouverture modale / changement de mode). */
+export function codPrepStockPreviewOpts(
+  tenantNavOptions: DeliveryUiOption[],
+  selectedDeliveryUi: DeliveryUiOption | null | undefined,
+):
+  | { deliveryUiOption: DeliveryUiOption; deliveryType: CodDeliveryType }
+  | undefined {
+  if (tenantDefersInterneExterneChoiceToPackPick(tenantNavOptions)) {
+    return undefined
+  }
+  const selected = selectedDeliveryUi ?? null
+  if (selected === 'internal') {
+    return { deliveryUiOption: 'internal', deliveryType: 'internal' }
+  }
+  if (selected === 'externe') {
+    return { deliveryUiOption: 'externe', deliveryType: 'shipper' }
+  }
+  if (tenantNavOptions.includes('internal')) {
+    return { deliveryUiOption: 'internal', deliveryType: 'internal' }
+  }
+  if (tenantNavOptions.includes('externe')) {
+    return { deliveryUiOption: 'externe', deliveryType: 'shipper' }
+  }
+  return undefined
+}
+
+/** @deprecated Préférer `codPrepStockPreviewOpts`. */
+export function codInternalPrepStockPreviewOpts(
+  tenantNavOptions: DeliveryUiOption[],
+):
+  | { deliveryUiOption: DeliveryUiOption; deliveryType: CodDeliveryType }
+  | undefined {
+  return codPrepStockPreviewOpts(tenantNavOptions, 'internal')
+}
+

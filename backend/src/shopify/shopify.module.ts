@@ -6,6 +6,7 @@ import { CrmModule } from '../crm/crm.module'
 import { SuperAdminGuard } from '../common/guards/super-admin.guard'
 import { HrEarningsModule } from '../hr-earnings/hr-earnings.module'
 import { InventoryModule } from '../inventory/inventory.module'
+import { FulfillmentCentersModule } from '../fulfillment-centers/fulfillment-center.module'
 import { PackPickModule } from '../pack-pick/pack-pick.module'
 
 import { ShopifyController } from './shopify.controller'
@@ -26,6 +27,7 @@ import { ShopifyWebhookRegistrationService } from './shopify-webhook-registratio
     forwardRef(() => InventoryModule),
     forwardRef(() => ChannelsModule),
     forwardRef(() => PackPickModule),
+    FulfillmentCentersModule,
   ],
   controllers: [
     ShopifyController,

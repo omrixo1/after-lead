@@ -11,6 +11,7 @@ import { ShopifyAdapter } from './adapters/shopify.adapter'
 import { WoocommerceAdapter } from './adapters/woocommerce.adapter'
 import { ChannelService } from './channel.service'
 import { ChannelsController } from './channels.controller'
+import { FulfillmentCentersModule } from '../fulfillment-centers/fulfillment-center.module'
 import { FulfillmentCenterAutoRoutingService } from './fulfillment-center-auto-routing.service'
 import { WebhookReplayService } from './webhook-replay.service'
 
@@ -21,6 +22,7 @@ import { WebhookReplayService } from './webhook-replay.service'
     CrmModule,
     forwardRef(() => InventoryModule),
     forwardRef(() => ShopifyModule),
+    FulfillmentCentersModule,
   ],
   controllers: [ChannelsController],
   providers: [

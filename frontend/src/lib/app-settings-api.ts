@@ -199,6 +199,8 @@ export type FulfillmentAppSettings = {
   fulfillmentCenterPartner: string | null
   fulfillmentCenterConfirmationMode: 'INTERNAL_TEAM' | 'FULFILLMENT_CENTER' | null
   deliveryCompanyPartner: string | null
+  fulfillmentCenterApiKeyConfigured?: boolean
+  fulfillmentCenterApiKeyMasked?: string | null
 }
 export type FulfillmentAppSettingsPerStore = FulfillmentAppSettings & {
   channelIntegrationId: string | null
@@ -358,6 +360,7 @@ export function patchFulfillmentAppSettings(
     fulfillmentCenterPartner: string
     fulfillmentCenterConfirmationMode: 'INTERNAL_TEAM' | 'FULFILLMENT_CENTER'
     deliveryCompanyPartner: string
+    clearFulfillmentCenterApiKey?: boolean
   }>,
   options?: { channelIntegrationId?: string },
 ) {

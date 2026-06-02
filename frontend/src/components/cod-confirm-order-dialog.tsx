@@ -10,7 +10,7 @@ import {
   UserRound,
   X,
 } from 'lucide-react'
-import { memo, useEffect, useId, useMemo, useState } from 'react'
+import { memo, useEffect, useId, useMemo, useState, type ReactNode } from 'react'
 
 import type { AuthUser } from '@/auth/types'
 import type { CodAppSettings, CodPurchaseReasonOption, FulfillmentAppSettings } from '@/lib/app-settings-api'
@@ -18,7 +18,6 @@ import {
   buildCodConfirmDraft,
   COD_CLIENT_AVAIL_TIME_SLOTS,
   defaultCodPreparationWarehouseId,
-  deliveryOptionLabel,
   deliveryOptionToType,
   emptyCodConfirmDraft,
   isCodPreparationWarehouseSelectable,
@@ -26,7 +25,14 @@ import {
   type CodPreparationWarehouseOption,
   type DeliveryUiOption,
 } from '@/lib/cod-confirm-draft'
-import { tenantDefersInterneExterneChoiceToPackPick, codConfirmRequiresInternalPrep } from '@/lib/order-fulfillment-delivery-options'
+import {
+  codDeliveryMethodRowsAtConfirm,
+  codConfirmRequiresInternalPrep,
+  codConfirmRequiresWarehousePrepAtConfirm,
+  tenantDefersInterneExterneChoiceToPackPick,
+  tenantFulfillmentActiveUiOptionsWithFallback,
+  type CodDeliveryMethodRowAtConfirm,
+} from '@/lib/order-fulfillment-delivery-options'
 import { shopifyAddressLines, type CodOrderConfirmation, type ShopifyOrder } from '@/lib/shopify-api'
 import { Dialog as DialogPrimitive } from 'radix-ui'
 
@@ -58,6 +64,8 @@ export function isCodRealInsufficientStockFailure(
   if (d.includes('liaison inventaire inactive')) return false
   if (d.includes('liaison inventaire manquante')) return false
   if (d.includes('sans type de canal')) return false
+  if (d.includes('ne prévoit pas le mode interne')) return false
+  if (d.includes('livraison interne indisponible')) return false
   return f.available < f.requested
 }
 
@@ -69,6 +77,133 @@ function userCanForceBlacklistConfirm(user: AuthUser | null): boolean {
 
 const STOCK_FAILURE_PREVIEW_MAX = 3
 
+function CodActiveDeliveryMethodsList({
+  formId,
+  rows,
+  warehouseSelect,
+  insufficientStock,
+  stockPreviewLoading,
+  stockFailures,
+  saving,
+  warehouseSelectionBlocked,
+  onSelectDelivery,
+}: {
+  formId: string
+  rows: CodDeliveryMethodRowAtConfirm[]
+  warehouseSelect: ReactNode
+  insufficientStock: boolean
+  stockPreviewLoading: boolean
+  stockFailures: CodInsufficientStockFailure[]
+  saving: boolean
+  warehouseSelectionBlocked: boolean
+  onSelectDelivery: (opt: DeliveryUiOption) => void
+}) {
+  if (rows.length === 0) return null
+
+  const hasSelectable = rows.some((r) => r.selectable)
+
+  return (
+    <div className="space-y-2.5">
+      <p id={`${formId}-delivery-legend`} className="text-sm font-medium text-foreground">
+        Modes de livraison actifs
+        {hasSelectable ? (
+          <>
+            <span className="sr-only"> (obligatoire)</span>
+            <span className="text-destructive" aria-hidden>
+              {' '}
+              *
+            </span>
+          </>
+        ) : null}
+      </p>
+      <div
+        className="flex flex-col gap-2"
+        role={hasSelectable ? 'radiogroup' : 'list'}
+        aria-labelledby={`${formId}-delivery-legend`}
+        aria-required={hasSelectable ? true : undefined}
+      >
+        {rows.map((row) => {
+          const blocked =
+            row.selectable && row.showWarehousePrep && row.selected && warehouseSelectionBlocked
+          const checking = row.selectable && row.showWarehousePrep && stockPreviewLoading
+          const inputType = row.selectable ? 'radio' : 'checkbox'
+
+          return (
+            <div
+              key={row.option}
+              className={cn(
+                'rounded-lg border px-3 py-2.5 transition-colors',
+                row.selectable
+                  ? 'border-border/80 bg-card/60'
+                  : 'border-border/50 bg-muted/25 opacity-90',
+                blocked &&
+                  'border-amber-300/70 bg-gradient-to-r from-amber-50/95 via-amber-50/40 to-transparent dark:border-amber-800/55 dark:from-amber-950/35',
+              )}
+            >
+              <label
+                className={cn(
+                  'flex cursor-pointer items-start gap-3',
+                  !row.selectable && 'cursor-default',
+                  blocked && 'cursor-not-allowed',
+                  saving && row.selectable && 'cursor-not-allowed opacity-60',
+                )}
+                title={blocked ? 'Stock insuffisant' : checking ? 'Vérification stock…' : undefined}
+              >
+                <input
+                  type={inputType}
+                  className="mt-0.5 size-4 shrink-0 accent-primary"
+                  name={row.selectable ? `${formId}-delivery-type` : undefined}
+                  checked={row.selectable ? row.selected : true}
+                  disabled={!row.selectable || blocked || saving}
+                  onChange={() => {
+                    if (!row.selectable || blocked || saving) return
+                    onSelectDelivery(row.option)
+                  }}
+                  onClick={() => {
+                    if (!row.selectable || blocked || saving || row.selected) return
+                    onSelectDelivery(row.option)
+                  }}
+                  aria-label={row.title}
+                />
+                <span className="min-w-0 flex-1">
+                  <span className="text-sm font-medium text-foreground">{row.title}</span>
+                  <span className="mt-0.5 block text-[11px] leading-snug text-muted-foreground">
+                    {row.hint}
+                  </span>
+                </span>
+                {blocked && insufficientStock ? (
+                  <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-amber-400/40 bg-amber-100/80 px-2 py-0.5 text-[10px] font-semibold text-amber-950 dark:border-amber-700/40 dark:bg-amber-950/40 dark:text-amber-100">
+                    <AlertTriangle className="size-3 shrink-0" aria-hidden />
+                    Rupture
+                  </span>
+                ) : checking ? (
+                  <span className="inline-flex shrink-0 items-center gap-1 text-[10px] text-muted-foreground">
+                    <Loader2 className="size-3 shrink-0 animate-spin" aria-hidden />
+                    Inventaire…
+                  </span>
+                ) : null}
+              </label>
+              {row.showWarehousePrep ? (
+                <div className="mt-2.5 space-y-2 border-t border-border/50 pt-2.5 pl-7">
+                  <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5">
+                    <span className="text-xs font-medium text-muted-foreground">
+                      Entrepôt de préparation
+                    </span>
+                    {warehouseSelect}
+                  </div>
+                  {insufficientStock && !stockPreviewLoading ? (
+                    <InsufficientStockNotice failures={stockFailures} />
+                  ) : null}
+                </div>
+              ) : null}
+            </div>
+          )
+        })}
+      </div>
+    </div>
+  )
+}
+
 function InsufficientStockNotice({ failures }: { failures: CodInsufficientStockFailure[] }) {
   if (failures.length === 0) return null
   const shown = failures.slice(0, STOCK_FAILURE_PREVIEW_MAX)
@@ -79,7 +214,7 @@ function InsufficientStockNotice({ failures }: { failures: CodInsufficientStockF
       className="rounded-md border border-amber-300/55 bg-amber-50/70 px-2.5 py-1.5 text-xs text-amber-950 dark:border-amber-800/45 dark:bg-amber-950/20 dark:text-amber-100"
       role="alert"
     >
-      <p className="font-medium leading-snug">Stock insuffisant (livraison interne)</p>
+      <p className="font-medium leading-snug">Stock insuffisant pour cet entrepôt</p>
       <ul className="mt-1 space-y-0.5 text-[11px] leading-snug text-amber-950/90 dark:text-amber-100/90">
         {shown.map((f, i) => {
           const avail = f.availableInBestWarehouse ?? f.available
@@ -170,14 +305,14 @@ function CodConfirmOrderDialogInner(props: CodConfirmOrderDialogProps) {
         order,
         confirmation,
         codSettings,
-        tenantDeliveryUiOptions,
+        codDeliveryUiOptions,
         codDeliveryForcedOption,
-        preparationWarehouseOptions,
+        [],
       ),
     )
-    // confirmOpenSeq : réhydrate à chaque ouverture uniquement (pas à chaque PATCH du tableau parent).
+    // confirmOpenSeq : réhydrate à chaque ouverture uniquement (pas quand les entrepôts arrivent).
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [order?.id, confirmOpenSeq, preparationWarehouseOptions])
+  }, [order?.id, confirmOpenSeq])
 
   const savingThisOrder = order != null && savingOrderId === order.id
   const realStockFailures = useMemo(
@@ -199,9 +334,71 @@ function CodConfirmOrderDialogInner(props: CodConfirmOrderDialogProps) {
     visibleDeliveryUiOptions,
     tenantDeliveryUiOptions,
   )
+  const needsWarehousePrep = codConfirmRequiresWarehousePrepAtConfirm(
+    selectedDeliveryUi,
+    visibleDeliveryUiOptions,
+    tenantDeliveryUiOptions,
+  )
+  const tenantActiveModes = useMemo(
+    () =>
+      tenantFulfillmentActiveUiOptionsWithFallback(
+        fulfillmentSettings,
+        tenantDeliveryUiOptions,
+      ),
+    [fulfillmentSettings, tenantDeliveryUiOptions],
+  )
+  const selectableDeliveryModes = useMemo(() => {
+    if (codDeliveryForcedOption) return [codDeliveryForcedOption]
+    if (deferInterneExterneToPackPick) return visibleDeliveryUiOptions
+    if (tenantActiveModes.length > 1) return tenantActiveModes
+    return visibleDeliveryUiOptions
+  }, [
+    codDeliveryForcedOption,
+    deferInterneExterneToPackPick,
+    visibleDeliveryUiOptions,
+    tenantActiveModes,
+  ])
+  const deliveryMethodRows = useMemo(
+    () =>
+      codDeliveryMethodRowsAtConfirm({
+        activeModes: tenantActiveModes,
+        deferInterneExterneToPackPick,
+        codForcedOption: codDeliveryForcedOption,
+        selectableModes: selectableDeliveryModes,
+        selectedOption: draft.deliveryUiOption,
+        tenantDeliveryUiOptions,
+      }),
+    [
+      tenantActiveModes,
+      deferInterneExterneToPackPick,
+      codDeliveryForcedOption,
+      selectableDeliveryModes,
+      draft.deliveryUiOption,
+      tenantDeliveryUiOptions,
+    ],
+  )
+
+  function selectDeliveryOption(opt: DeliveryUiOption) {
+    setDraft((d) => {
+      const t = deliveryOptionToType(opt)
+      return {
+        ...d,
+        deliveryUiOption: opt,
+        deliveryType: t,
+        ...(t !== 'internal'
+          ? {
+              deliveryAvailableFrom: '',
+              deliveryAvailableTo: '',
+              warehouseId: '',
+            }
+          : {}),
+      }
+    })
+    onDeliveryModeForStockPreview?.(opt)
+  }
 
   useEffect(() => {
-    if (!isInternalDelivery || preparationWarehouseOptions.length === 0) return
+    if (!needsWarehousePrep || preparationWarehouseOptions.length === 0) return
     setDraft((d) => {
       const nextId = defaultCodPreparationWarehouseId(
         preparationWarehouseOptions,
@@ -210,22 +407,21 @@ function CodConfirmOrderDialogInner(props: CodConfirmOrderDialogProps) {
       if (d.warehouseId === nextId) return d
       return { ...d, warehouseId: nextId }
     })
-  }, [isInternalDelivery, preparationWarehouseOptions])
+  }, [needsWarehousePrep, preparationWarehouseOptions])
   const missingWarehouse =
-    isInternalDelivery &&
+    needsWarehousePrep &&
     preparationWarehouseOptions.length > 0 &&
     !draft.warehouseId.trim() &&
     !preparationWarehouseLoading
   const deliverySectionLoading =
-    isInternalDelivery && (stockPreviewLoading || preparationWarehouseLoading)
-  const cannotSubmitInternalStockBreak =
-    insufficientStock && isInternalDelivery
+    needsWarehousePrep && (stockPreviewLoading || preparationWarehouseLoading)
+  const cannotSubmitWarehouseStockBreak = insufficientStock && needsWarehousePrep
   const cannotSubmitWarehouse = missingWarehouse
   const selectedPreparationWarehouse = preparationWarehouseOptions.find(
     (o) => o.warehouseId === draft.warehouseId.trim(),
   )
   const cannotSubmitInsufficientWarehouse =
-    isInternalDelivery &&
+    needsWarehousePrep &&
     !!selectedPreparationWarehouse &&
     !isCodPreparationWarehouseSelectable(selectedPreparationWarehouse)
   const cannotSubmitWhileDeliveryLoading = deliverySectionLoading
@@ -238,7 +434,7 @@ function CodConfirmOrderDialogInner(props: CodConfirmOrderDialogProps) {
   }, [order])
 
   const preparationWarehouseSelect = useMemo(() => {
-    if (!isInternalDelivery || stockPreviewLoading) return null
+    if (!needsWarehousePrep || stockPreviewLoading) return null
     if (preparationWarehouseLoading) {
       return (
         <span className="inline-flex items-center gap-1 text-muted-foreground" aria-busy="true">
@@ -276,18 +472,18 @@ function CodConfirmOrderDialogInner(props: CodConfirmOrderDialogProps) {
           return (
             <option key={o.warehouseId} value={o.warehouseId} disabled={optionDisabled}>
               {o.name}
-              {!o.sufficient
-                ? o.fallback
+              {o.sufficient
+                ? ' — stock disponible'
+                : o.fallback
                   ? ' — stock non vérifié'
-                  : ' — stock partiel'
-                : ''}
+                  : ' — stock partiel'}
             </option>
           )
         })}
       </select>
     )
   }, [
-    isInternalDelivery,
+    needsWarehousePrep,
     stockPreviewLoading,
     preparationWarehouseLoading,
     preparationWarehouseOptions,
@@ -296,12 +492,13 @@ function CodConfirmOrderDialogInner(props: CodConfirmOrderDialogProps) {
     savingThisOrder,
   ])
 
-  /** Livraison interne : désactivée seulement si rupture confirmée (pas pendant le chargement inventaire). */
+  /** Modes avec entrepôt : bascule si rupture confirmée (pas pendant le chargement inventaire). */
   useEffect(() => {
     if (!insufficientStock || deferInterneExterneToPackPick) return
     setDraft((d) => {
-      if (d.deliveryUiOption !== 'internal') return d
-      const fallback = codDeliveryUiOptions.find((o) => o !== 'internal')
+      const current = d.deliveryUiOption
+      if (current !== 'internal' && current !== 'externe') return d
+      const fallback = codDeliveryUiOptions.find((o) => o !== current)
       if (!fallback) {
         return {
           ...d,
@@ -515,144 +712,25 @@ function CodConfirmOrderDialogInner(props: CodConfirmOrderDialogProps) {
                   ) : null}
                 </div>
                 <div className="space-y-3 rounded-xl border border-border/80 bg-muted/20 p-4 dark:bg-muted/10">
-                  {codDeliveryForcedOption ? (
-                    <div className="space-y-2">
-                      <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5">
-                        <p className="text-xs text-muted-foreground" role="status">
-                          Mode imposé&nbsp;:{' '}
-                          <span className="font-medium text-foreground">
-                            {deliveryOptionLabel(codDeliveryForcedOption, fulfillmentSettings)}
-                          </span>
-                        </p>
-                        {codDeliveryForcedOption === 'internal' ? preparationWarehouseSelect : null}
-                      </div>
-                      {codDeliveryForcedOption === 'internal' &&
-                      insufficientStock &&
-                      !stockPreviewLoading ? (
-                        <InsufficientStockNotice failures={realStockFailures} />
-                      ) : null}
-                    </div>
-                  ) : deferInterneExterneToPackPick && visibleDeliveryUiOptions.length === 0 ? null : visibleDeliveryUiOptions.length === 0 ? (
+                  {tenantActiveModes.length === 0 ? (
                     <p className="text-sm text-destructive" role="alert">
                       Configurez un mode de livraison dans Paramètres → Fulfillment.
                     </p>
                   ) : (
-                    <div
-                      className="space-y-2.5"
-                      role="radiogroup"
-                      aria-required="true"
-                      aria-labelledby={`${codConfirmFormId}-delivery-legend`}
-                    >
-                      <p id={`${codConfirmFormId}-delivery-legend`} className="text-sm font-medium text-foreground">
-                        Mode de livraison
-                        <span className="sr-only"> (obligatoire)</span>
-                        <span className="text-destructive" aria-hidden>
-                          {' '}
-                          *
-                        </span>
-                      </p>
-                      <div className="flex flex-col gap-2">
-                        {visibleDeliveryUiOptions.map((opt) => {
-                          const internalBlocked = opt === 'internal' && insufficientStock
-                          const internalChecking = opt === 'internal' && stockPreviewLoading
-                          const rowSavingLocked = savingThisOrder && !internalBlocked
-                          return (
-                            <label
-                              key={opt}
-                              title={
-                                internalBlocked
-                                  ? 'Stock insuffisant'
-                                  : internalChecking
-                                    ? 'Vérification stock en cours'
-                                    : undefined
-                              }
-                              className={cn(
-                                'flex min-h-[2.375rem] items-center justify-between gap-3 rounded-lg border px-3 py-2 text-sm transition-colors',
-                                'has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring/40',
-                                internalBlocked &&
-                                  'cursor-not-allowed border-amber-300/70 bg-gradient-to-r from-amber-50/95 via-amber-50/40 to-transparent shadow-[inset_0_1px_0_0_rgba(251,191,36,0.35)] dark:border-amber-800/55 dark:from-amber-950/35 dark:via-amber-950/15 dark:to-transparent dark:shadow-[inset_0_1px_0_0_rgba(217,119,6,0.2)]',
-                                !internalBlocked &&
-                                  'border-border/80 bg-card/60 hover:border-[#1F2937]/20 hover:bg-card',
-                                internalBlocked ? null : rowSavingLocked ? 'cursor-not-allowed opacity-60' : 'cursor-pointer',
-                              )}
-                            >
-                              <span className="flex min-w-0 items-center gap-2.5">
-                                <input
-                                  type="radio"
-                                  className={cn(
-                                    'size-4 shrink-0 accent-primary',
-                                    internalBlocked && 'opacity-70',
-                                  )}
-                                  name={`${codConfirmFormId}-delivery-type`}
-                                  checked={draft.deliveryUiOption === opt}
-                                  onChange={() => {
-                                    setDraft((d) => {
-                                      const t = deliveryOptionToType(opt)
-                                      return {
-                                        ...d,
-                                        deliveryUiOption: opt,
-                                        deliveryType: t,
-                                        ...(t !== 'internal'
-                                          ? {
-                                              deliveryAvailableFrom: '',
-                                              deliveryAvailableTo: '',
-                                              warehouseId: '',
-                                            }
-                                          : {}),
-                                      }
-                                    })
-                                    onDeliveryModeForStockPreview?.(opt)
-                                  }}
-                                  disabled={savingThisOrder || internalBlocked}
-                                />
-                                <span
-                                  className={cn(
-                                    'font-medium',
-                                    internalBlocked
-                                      ? 'text-muted-foreground'
-                                      : 'text-foreground',
-                                  )}
-                                >
-                                  {deliveryOptionLabel(opt, fulfillmentSettings)}
-                                </span>
-                              </span>
-                              {internalBlocked && insufficientStock ? (
-                                <span
-                                  className="inline-flex shrink-0 items-center gap-1 rounded-full border border-amber-400/40 bg-amber-100/80 px-2 py-0.5 text-[10px] font-semibold text-amber-950 dark:border-amber-700/40 dark:bg-amber-950/40 dark:text-amber-100"
-                                  role="status"
-                                >
-                                  <AlertTriangle className="size-3 shrink-0" aria-hidden />
-                                  Rupture
-                                </span>
-                              ) : internalChecking ? (
-                                <span
-                                  className="inline-flex shrink-0 items-center gap-1 rounded-full border border-border/80 bg-muted/40 px-2 py-1 text-[10px] font-medium text-muted-foreground"
-                                  role="status"
-                                >
-                                  <Loader2 className="size-3 shrink-0 animate-spin" aria-hidden />
-                                  Inventaire…
-                                </span>
-                              ) : null}
-                            </label>
-                          )
-                        })}
-                      </div>
-                    </div>
+                    <CodActiveDeliveryMethodsList
+                      formId={codConfirmFormId}
+                      rows={deliveryMethodRows}
+                      warehouseSelect={preparationWarehouseSelect}
+                      insufficientStock={insufficientStock}
+                      stockPreviewLoading={stockPreviewLoading}
+                      stockFailures={realStockFailures}
+                      saving={savingThisOrder}
+                      warehouseSelectionBlocked={insufficientStock}
+                      onSelectDelivery={selectDeliveryOption}
+                    />
                   )}
-                  {!codDeliveryForcedOption &&
-                  (draft.deliveryUiOption === 'internal' || selectedDeliveryUi === 'internal') &&
-                  insufficientStock &&
-                  !stockPreviewLoading ? (
-                    <InsufficientStockNotice failures={realStockFailures} />
-                  ) : null}
-                  {!codDeliveryForcedOption && isInternalDelivery && !stockPreviewLoading ? (
-                    <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5">
-                      <span className="text-xs text-muted-foreground">Entrepôt</span>
-                      {preparationWarehouseSelect}
-                    </div>
-                  ) : null}
                 </div>
-                {(codDeliveryForcedOption ?? draft.deliveryUiOption) === 'internal' && !stockPreviewLoading ? (
+                {isInternalDelivery && !stockPreviewLoading ? (
                   <div className="rounded-lg border border-border/80 bg-muted/15 px-3 py-2 dark:bg-muted/10">
                     <div className="mb-1.5 flex flex-wrap items-center gap-x-2 gap-y-0.5">
                       <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
@@ -780,7 +858,7 @@ function CodConfirmOrderDialogInner(props: CodConfirmOrderDialogProps) {
                 title={
                   cannotSubmitWhileDeliveryLoading
                     ? 'Chargement inventaire et entrepôts…'
-                    : cannotSubmitInternalStockBreak
+                    : cannotSubmitWarehouseStockBreak
                       ? 'Ajustez les stocks par entrepôt ou choisissez un autre mode de livraison.'
                       : cannotSubmitInsufficientWarehouse
                         ? 'Stock insuffisant dans l’entrepôt sélectionné pour toutes les lignes.'
@@ -792,7 +870,7 @@ function CodConfirmOrderDialogInner(props: CodConfirmOrderDialogProps) {
                   savingThisOrder ||
                   !order ||
                   cannotSubmitWhileDeliveryLoading ||
-                  cannotSubmitInternalStockBreak ||
+                  cannotSubmitWarehouseStockBreak ||
                   cannotSubmitWarehouse ||
                   cannotSubmitInsufficientWarehouse
                 }
@@ -876,7 +954,7 @@ function CodConfirmOrderDialogInner(props: CodConfirmOrderDialogProps) {
                   disabled={
                     savingThisOrder ||
                     cannotSubmitWhileDeliveryLoading ||
-                    cannotSubmitInternalStockBreak ||
+                    cannotSubmitWarehouseStockBreak ||
                     cannotSubmitWarehouse ||
                     cannotSubmitInsufficientWarehouse
                   }

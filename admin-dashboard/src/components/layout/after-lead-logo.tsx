@@ -9,6 +9,33 @@ type AfterLeadLogoProps = {
   className?: string
 }
 
+type AdminSidebarBrandProps = {
+  collapsed?: boolean
+  className?: string
+}
+
+export function AdminSidebarBrand({ collapsed = false, className }: AdminSidebarBrandProps) {
+  if (collapsed) {
+    return (
+      <span className={cn('inline-flex', className)} aria-label="After Lead Admin">
+        <AfterLeadLogo markOnly className="h-5 w-auto max-w-full" />
+      </span>
+    )
+  }
+
+  return (
+    <div
+      className={cn('flex min-w-0 items-center gap-1.5', className)}
+      aria-label="After Lead Admin"
+    >
+      <AfterLeadLogo className="h-3.5 min-w-0 w-auto max-w-[6.25rem] shrink" />
+      <span className="shrink-0 text-[10px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">
+        Admin
+      </span>
+    </div>
+  )
+}
+
 export function AfterLeadLogo({ markOnly = false, className }: AfterLeadLogoProps) {
   return (
     <svg

@@ -396,6 +396,12 @@ model UniversalOrder {
   blacklistedCustomer  Boolean            @default(false)
   /// Chemin logistique choisi à la confirmation COD (interne / externe / FC). Null = hériter de `fulfillmentConfig.type` (rétrocompat).
   executionFulfillmentType FulfillmentType?
+  /// Partenaire FC (ex. fc_tunis = Shipper) après envoi réussi.
+  fulfillmentCenterPartnerId String?
+  /// Identifiant commande chez le partenaire (ex. id Shipper).
+  fulfillmentCenterExternalOrderId String?
+  fulfillmentCenterDispatchedAt DateTime?
+  fulfillmentCenterDispatchError String?
   inventoryMovements   InventoryMovement[]
   packPickOrder        PackPickOrder?
   hrTaskEarnings       HrTaskEarning[]
@@ -644,8 +650,25 @@ model User {
   platformWalletTransactionsCreated PlatformWalletTransaction[]
   tenantId      String?
   tenant        Tenant?    @relation(fields: [tenantId], references: [id], onDelete: SetNull)
+  fulfillmentPartnerCredentials UserFulfillmentPartnerCredential[]
 
   @@index([tenantId])
+}
+
+/// Clé API fulfillment center (Shipper, …) — une par utilisateur propriétaire / admin.
+model UserFulfillmentPartnerCredential {
+  id         String   @id @default(cuid())
+  userId     String
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  partnerId  String   @db.VarChar(64)
+  apiKey     String
+  apiBaseUrl String?
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@unique([userId, partnerId])
+  @@index([userId])
+  @@index([partnerId])
 }
 
 /// Préférences UI / notifications par utilisateur.
@@ -1030,6 +1053,8 @@ model ChannelProductMapping {
   sourceProductId String?
   channelSku      String?
   channelName     String?
+  /// UUID produit / variante chez le fulfillment center (ex. Shipper `items[].id`).
+  fulfillmentPartnerProductId String?
   isActive        Boolean  @default(true)
   createdAt       DateTime @default(now())
   updatedAt       DateTime @updatedAt

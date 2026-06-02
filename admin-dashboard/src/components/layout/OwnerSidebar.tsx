@@ -1,5 +1,5 @@
 import { AdminSidebarNav } from '@/components/layout/AdminSidebarNav'
-import { AfterLeadLogo } from '@/components/layout/after-lead-logo'
+import { AdminSidebarBrand } from '@/components/layout/after-lead-logo'
 import { OwnerUserMenu } from '@/components/layout/OwnerUserMenu'
 import {
   academyCanvas,
@@ -35,12 +35,7 @@ export function OwnerSidebar({ className, collapsed = false, onNavigate }: Owner
               collapsed ? 'justify-center px-2 sm:px-2 md:px-2' : 'gap-2',
             )}
           >
-            <AfterLeadLogo
-              markOnly={collapsed}
-              className={cn(
-                collapsed ? 'h-6 w-auto max-w-full' : 'h-[1.375rem] min-w-0 max-w-full',
-              )}
-            />
+            <AdminSidebarBrand collapsed={collapsed} />
           </div>
 
           <div className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain [scrollbar-gutter:stable]">

@@ -3,6 +3,8 @@ import { Prisma, type FulfillmentType, type OrderStatus, type PackStatus } from 
 import { createHash, randomBytes } from 'node:crypto'
 
 import { isPrismaMissingColumn } from '../common/prisma-compat'
+import { FULFILLMENT_CENTER_PARTNER_IDS } from '../fulfillment-centers/fulfillment-center.constants'
+import { UserFulfillmentPartnerCredentialsService } from '../fulfillment-centers/user-fulfillment-partner-credentials.service'
 import { PrismaService } from '../prisma/prisma.service'
 
 import {
@@ -72,7 +74,10 @@ export type DeveloperApiCredentialRow = {
 
 @Injectable()
 export class AppSettingsService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly userFulfillmentCredentials: UserFulfillmentPartnerCredentialsService,
+  ) {}
 
   private defaultDisqualLabel(slug: string): string {
     const p = COD_DISQUALIFICATION_REASON_PRESETS.find((r) => r.slug === slug)
@@ -752,20 +757,14 @@ export class AppSettingsService {
     isDefault: true,
   } satisfies Prisma.FulfillmentConfigSelect
 
-  private async resolveFulfillmentConfigRow(
-    tenantId: string,
-    channelIntegrationId?: string,
+  private async findFulfillmentConfigRow(
+    where: Prisma.FulfillmentConfigWhereInput,
   ) {
-    const where = channelIntegrationId?.trim()
-      ? { tenantId, channelIntegrationId: channelIntegrationId.trim() }
-      : { tenantId, isDefault: true as const }
-
     const baseArgs = {
       where,
-      ...(channelIntegrationId?.trim() ? {} : { orderBy: { id: 'asc' as const } }),
+      orderBy: { id: 'asc' as const },
       select: this.fulfillmentConfigSettingsSelect,
     }
-
     try {
       return await this.prisma.fulfillmentConfig.findFirst(baseArgs)
     } catch (e) {
@@ -775,6 +774,22 @@ export class AppSettingsService {
         select: this.fulfillmentConfigSettingsSelectLegacy,
       })
     }
+  }
+
+  /** Config boutique si présente, sinon config tenant par défaut (`isDefault`). */
+  private async resolveFulfillmentConfigRow(
+    tenantId: string,
+    channelIntegrationId?: string,
+  ) {
+    const integrationId = channelIntegrationId?.trim()
+    if (integrationId) {
+      const storeRow = await this.findFulfillmentConfigRow({
+        tenantId,
+        channelIntegrationId: integrationId,
+      })
+      if (storeRow) return storeRow
+    }
+    return this.findFulfillmentConfigRow({ tenantId, isDefault: true })
   }
 
   /** Modes actifs sans charger les colonnes coût optionnelles (évite 500 si migration SQL en retard). */
@@ -812,14 +827,23 @@ export class AppSettingsService {
     fulfillmentCenterPartner: string | null
     fulfillmentCenterConfirmationMode: string | null
     deliveryCompanyPartner: string | null
+    fulfillmentCenterApiKeyConfigured: boolean
+    fulfillmentCenterApiKeyMasked: string | null
   }> {
     const row = await this.resolveFulfillmentConfigRow(tenantId, channelIntegrationId)
+    const creds = await this.readFulfillmentCenterApiKeyMeta(
+      tenantId,
+      channelIntegrationId,
+      row?.fulfillmentCenterPartner,
+    )
     if (!row) {
       return {
         fulfillmentActiveModes: [],
         fulfillmentCenterPartner: null,
         fulfillmentCenterConfirmationMode: null,
         deliveryCompanyPartner: null,
+        fulfillmentCenterApiKeyConfigured: creds.configured,
+        fulfillmentCenterApiKeyMasked: creds.masked,
       }
     }
     return {
@@ -834,7 +858,36 @@ export class AppSettingsService {
       fulfillmentCenterConfirmationMode:
         row.fulfillmentCenterConfirmationMode?.trim() || null,
       deliveryCompanyPartner: row.deliveryCompanyPartner?.trim() || null,
+      fulfillmentCenterApiKeyConfigured: creds.configured,
+      fulfillmentCenterApiKeyMasked: creds.masked,
     }
+  }
+
+  private async readFulfillmentCenterApiKeyMeta(
+    tenantId: string,
+    channelIntegrationId?: string,
+    fulfillmentCenterPartner?: string | null,
+  ): Promise<{ configured: boolean; masked: string | null }> {
+    const integrationId = channelIntegrationId?.trim()
+    const row = integrationId
+      ? await this.prisma.fulfillmentConfig.findUnique({
+          where: { channelIntegrationId: integrationId },
+          select: { fcApiKey: true, tenantId: true },
+        })
+      : await this.prisma.fulfillmentConfig.findFirst({
+          where: { tenantId, isDefault: true },
+          orderBy: { id: 'asc' },
+          select: { fcApiKey: true, tenantId: true },
+        })
+    const legacyKey =
+      row && row.tenantId === tenantId ? row.fcApiKey?.trim() || null : null
+    const partnerId =
+      fulfillmentCenterPartner?.trim() || FULFILLMENT_CENTER_PARTNER_IDS.SHIPPER
+    return this.userFulfillmentCredentials.tenantHasPartnerCredential(
+      tenantId,
+      partnerId,
+      legacyKey,
+    )
   }
 
   private fulfillmentModeLabelFr(mode: FulfillmentType | FulfillmentMode): string {
@@ -1030,6 +1083,16 @@ export class AppSettingsService {
     }
   }
 
+  private resolveFulfillmentApiKeyPatch(dto: PatchFulfillmentSettingsDto): {
+    createFcApiKey?: string | null
+    updateFcApiKey?: string | null
+  } {
+    if (dto.clearFulfillmentCenterApiKey) {
+      return { createFcApiKey: null, updateFcApiKey: null }
+    }
+    return {}
+  }
+
   async updateFulfillmentSettings(
     tenantId: string,
     dto: PatchFulfillmentSettingsDto,
@@ -1112,6 +1175,8 @@ export class AppSettingsService {
       )
     }
 
+    const apiKeyPatch = this.resolveFulfillmentApiKeyPatch(dto)
+
     const data: Prisma.FulfillmentConfigUncheckedCreateInput = {
       tenantId,
       channelIntegrationId: integrationId,
@@ -1124,20 +1189,25 @@ export class AppSettingsService {
       deliveryCompanyPartner,
       fcName: fulfillmentCenterPartner,
       carrierName: deliveryCompanyPartner,
+      ...(apiKeyPatch.createFcApiKey != null ? { fcApiKey: apiKeyPatch.createFcApiKey } : {}),
+    }
+    const updateData: Prisma.FulfillmentConfigUpdateInput = {
+      type: fulfillmentActiveModes[0] as never,
+      fulfillmentActiveModes,
+      fulfillmentCenterPartner,
+      fulfillmentCenterConfirmationMode,
+      deliveryCompanyPartner,
+      fcName: fulfillmentCenterPartner,
+      carrierName: deliveryCompanyPartner,
+      ...(apiKeyPatch.updateFcApiKey !== undefined
+        ? { fcApiKey: apiKeyPatch.updateFcApiKey }
+        : {}),
     }
     if (integrationId) {
       await this.prisma.fulfillmentConfig.upsert({
         where: { channelIntegrationId: integrationId },
         create: data,
-        update: {
-          type: fulfillmentActiveModes[0] as never,
-          fulfillmentActiveModes,
-          fulfillmentCenterPartner,
-          fulfillmentCenterConfirmationMode,
-          deliveryCompanyPartner,
-          fcName: fulfillmentCenterPartner,
-          carrierName: deliveryCompanyPartner,
-        },
+        update: updateData,
       })
     } else {
       const existingDefault = await this.prisma.fulfillmentConfig.findFirst({
@@ -1147,15 +1217,7 @@ export class AppSettingsService {
       if (existingDefault) {
         await this.prisma.fulfillmentConfig.update({
           where: { id: existingDefault.id },
-          data: {
-            type: fulfillmentActiveModes[0] as never,
-            fulfillmentActiveModes,
-            fulfillmentCenterPartner,
-            fulfillmentCenterConfirmationMode,
-            deliveryCompanyPartner,
-            fcName: fulfillmentCenterPartner,
-            carrierName: deliveryCompanyPartner,
-          },
+          data: updateData,
         })
       } else {
         await this.prisma.fulfillmentConfig.create({ data })

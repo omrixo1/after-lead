@@ -1,12 +1,19 @@
-import { ArrowUpRight, KeyRound, Package, Phone, Truck } from 'lucide-react'
-import { useState } from 'react'
+import { ArrowUpRight, KeyRound, Loader2, Package, Phone, Truck } from 'lucide-react'
+import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
+import { useQuery } from '@tanstack/react-query'
 
+import { useAuth } from '@/auth/auth-context'
 import { IntegrationAppCardHeader } from '@/components/integrations/integration-app-card-header'
 import { ShipperBrandBadge } from '@/components/icons/ShipperLogo'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import {
+  getMyFulfillmentPartnerCredential,
+  patchMyFulfillmentPartnerCredential,
+  userFulfillmentPartnerCredentialQueryKey,
+} from '@/lib/user-fulfillment-partner-credentials-api'
 import { academyCard, academyPrimarySolidButtonClass } from '@/lib/academy-ui'
 import { LEGAL } from '@/lib/legal-constants'
 import { cn } from '@/lib/utils'
@@ -30,7 +37,42 @@ const SHIPPER_FEATURES = [
 ] as const
 
 export function ShipperIntegrationsPage() {
+  const { token, user } = useAuth()
   const [apiKeyDraft, setApiKeyDraft] = useState('')
+  const [saving, setSaving] = useState(false)
+  const [saveError, setSaveError] = useState<string | null>(null)
+  const [saveOk, setSaveOk] = useState(false)
+
+  const credentialQ = useQuery({
+    queryKey: userFulfillmentPartnerCredentialQueryKey(user?.id),
+    queryFn: () => getMyFulfillmentPartnerCredential(token!),
+    enabled: Boolean(token),
+  })
+
+  const configured = credentialQ.data?.configured ?? false
+  const masked = credentialQ.data?.apiKeyMasked ?? null
+
+  useEffect(() => {
+    setApiKeyDraft('')
+    setSaveOk(false)
+  }, [configured])
+
+  const saveKey = useCallback(async () => {
+    if (!token || !apiKeyDraft.trim()) return
+    setSaving(true)
+    setSaveError(null)
+    setSaveOk(false)
+    try {
+      await patchMyFulfillmentPartnerCredential(token, { apiKey: apiKeyDraft.trim() })
+      setApiKeyDraft('')
+      setSaveOk(true)
+      await credentialQ.refetch()
+    } catch (e) {
+      setSaveError(e instanceof Error ? e.message : 'Enregistrement impossible.')
+    } finally {
+      setSaving(false)
+    }
+  }, [token, apiKeyDraft, credentialQ])
 
   return (
     <article className={cn(academyCard)}>
@@ -43,12 +85,12 @@ export function ShipperIntegrationsPage() {
             variant="outline"
             className={cn(
               'rounded-md border px-2 py-0.5 text-xs font-medium',
-              apiKeyDraft.trim()
+              configured
                 ? 'border-[#86EFAC] bg-[#F0FDF4] text-[#166534] dark:border-[#166534] dark:bg-[#14532D]/30 dark:text-[#86EFAC]'
                 : 'border-[#E5E7EB] bg-[#F9FAFB] text-[#6B7280] dark:border-border dark:bg-muted/30',
             )}
           >
-            {apiKeyDraft.trim() ? 'Clé renseignée' : 'Non connecté'}
+            {configured ? 'Connecté' : 'Non connecté'}
           </Badge>
         }
         actions={
@@ -85,7 +127,28 @@ export function ShipperIntegrationsPage() {
           ))}
         </ul>
 
-        <form onSubmit={(event) => event.preventDefault()}>
+        <p className="text-xs text-muted-foreground">
+          Clé API liée à votre compte
+          {user?.email ? (
+            <>
+              {' '}
+              (<span className="font-medium text-foreground">{user.email}</span>)
+            </>
+          ) : null}
+          {masked ? (
+            <>
+              {' '}
+              · Clé enregistrée : <span className="font-mono">{masked}</span>
+            </>
+          ) : null}
+        </p>
+
+        <form
+          onSubmit={(event) => {
+            event.preventDefault()
+            void saveKey()
+          }}
+        >
           <div className="flex flex-col gap-2.5 sm:flex-row sm:items-end">
             <div className="min-w-0 flex-1 space-y-1.5">
               <label
@@ -102,12 +165,13 @@ export function ShipperIntegrationsPage() {
                 <Input
                   id="shipper-api-key"
                   type="password"
-                  placeholder="sk_shipper_…"
+                  placeholder={configured ? 'Remplacer la clé…' : 'Collez votre clé API Shipper'}
                   value={apiKeyDraft}
                   onChange={(event) => setApiKeyDraft(event.target.value)}
                   className="h-10 rounded-lg border-[#E5E7EB] pl-9 font-mono text-sm dark:border-border"
                   autoComplete="off"
                   spellCheck={false}
+                  disabled={saving}
                 />
               </div>
             </div>
@@ -117,16 +181,36 @@ export function ShipperIntegrationsPage() {
                 academyPrimarySolidButtonClass,
                 'h-10 w-full shrink-0 px-5 font-medium sm:w-auto',
               )}
-              disabled={!apiKeyDraft.trim()}
+              disabled={!apiKeyDraft.trim() || saving}
             >
-              Enregistrer la clé →
+              {saving ? (
+                <>
+                  <Loader2 className="mr-1.5 size-4 animate-spin" aria-hidden />
+                  Enregistrement…
+                </>
+              ) : (
+                'Enregistrer la clé'
+              )}
             </Button>
           </div>
         </form>
 
+        {saveError ? (
+          <p className="text-xs text-destructive" role="alert">
+            {saveError}
+          </p>
+        ) : null}
+        {saveOk ? (
+          <p className="text-xs text-emerald-700 dark:text-emerald-300" role="status">
+            Clé API enregistrée sur votre compte. Les confirmations « Fulfillment center » utiliseront
+            cette clé (ou celle d’un administrateur de l’organisation si vous n’en avez pas).
+          </p>
+        ) : null}
+
         <p className="text-xs leading-relaxed text-[#6B7280] dark:text-muted-foreground">
-          Activez le mode <span className="font-medium text-foreground">Fulfillment center</span> dans les paramètres
-          fulfillment et sélectionnez Shipper comme partenaire.
+          Activez le mode <span className="font-medium text-foreground">Fulfillment center</span> dans les
+          paramètres fulfillment et sélectionnez Shipper. À la validation COD avec ce mode, la commande est créée
+          chez Shipper (<code className="text-[10px]">POST /orders</code>).
         </p>
       </div>
     </article>
