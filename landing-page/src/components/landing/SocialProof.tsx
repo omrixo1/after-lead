@@ -2,26 +2,54 @@
 
 import type { CSSProperties } from 'react'
 
+import { cn } from '@/lib/cn'
+
 import { ScrollReveal } from './reveal'
 
-import { SOCIAL_PROOF_PARTNERS } from './social-proof-partners'
+import {
+  SOCIAL_PROOF_PARTNERS,
+  type SocialProofPartner,
+} from './social-proof-partners'
 
 import './social-proof.css'
 
 const PARTNER_COUNT = SOCIAL_PROOF_PARTNERS.length
 
-function PartnerLogo({ name, src }: { name: string; src: string }) {
+function PartnerLogo({ partner }: { partner: SocialProofPartner }) {
   return (
-    <span className="social-proof__item">
+    <span
+      className={cn(
+        'social-proof__item',
+        partner.logoWide && 'social-proof__item--wide',
+      )}
+    >
       <img
-        src={src}
-        alt={name}
+        src={partner.src}
+        alt={partner.name}
         width={140}
         height={40}
-        className="social-proof__logo"
+        className={cn(
+          'social-proof__logo',
+          partner.srcDark && 'social-proof__logo--theme-light',
+          partner.darkRecolorText &&
+            !partner.srcDark &&
+            'social-proof__logo--recolor-text',
+        )}
         loading="lazy"
         decoding="async"
       />
+      {partner.srcDark ? (
+        <img
+          src={partner.srcDark}
+          alt=""
+          aria-hidden
+          width={140}
+          height={40}
+          className={cn('social-proof__logo', 'social-proof__logo--theme-dark')}
+          loading="lazy"
+          decoding="async"
+        />
+      ) : null}
     </span>
   )
 }
@@ -32,7 +60,7 @@ export function SocialProof() {
   return (
     <ScrollReveal>
       <section
-        className="social-proof overflow-hidden border-y border-border bg-background py-6 sm:py-7 md:py-8"
+        className="social-proof overflow-hidden border-y border-border bg-background py-6 sm:py-7"
         aria-label="Integrations and partners"
         style={{ '--social-proof-count': PARTNER_COUNT } as CSSProperties}
       >
@@ -48,11 +76,7 @@ export function SocialProof() {
 
           <div className="social-proof__track marquee-track">
             {marqueePartners.map((partner, i) => (
-              <PartnerLogo
-                key={`${partner.name}-${i}`}
-                name={partner.name}
-                src={partner.src}
-              />
+              <PartnerLogo key={`${partner.name}-${i}`} partner={partner} />
             ))}
           </div>
         </div>
