@@ -9,6 +9,8 @@ import { LANDING_BTN_RADIUS } from '@/lib/landing-radius'
 import { ScrollReveal } from './motion-ui'
 import { useLocale } from './locale-provider'
 
+import './ask-afterlead-ai.css'
+
 const PLACEHOLDER_INTERVAL_MS = 5200
 const PLACEHOLDER_INTERVAL_MOBILE_MS = 8000
 
@@ -77,7 +79,7 @@ export function AskAfterLeadAi() {
       >
         {motionEnabled ? (
           <div
-            className="pointer-events-none absolute inset-0 opacity-[0.14] mix-blend-multiply dark:opacity-[0.32] dark:mix-blend-soft-light max-md:hidden"
+            className="ask-ai__grain pointer-events-none absolute inset-0 max-md:hidden"
             style={{ backgroundImage: GRAIN_BG, backgroundSize: '72px 72px' }}
             aria-hidden
           />
@@ -87,16 +89,16 @@ export function AskAfterLeadAi() {
           aria-hidden
         />
         <div
-          className="pointer-events-none absolute left-1/2 top-0 h-[420px] w-[min(100%,720px)] -translate-x-1/2 bg-[radial-gradient(ellipse_at_center,rgba(252,90,49,0.14)_0%,transparent_68%)] dark:bg-[radial-gradient(ellipse_at_center,rgba(252,90,49,0.16)_0%,transparent_68%)]"
+          className="ask-ai__glow-top pointer-events-none absolute left-1/2 top-0 h-[420px] w-[min(100%,720px)] -translate-x-1/2"
           aria-hidden
         />
         <div
-          className="pointer-events-none absolute bottom-0 left-1/2 h-[280px] w-[min(100%,640px)] -translate-x-1/2 bg-[radial-gradient(ellipse_at_center,rgba(252,90,49,0.08)_0%,transparent_72%)] dark:bg-[radial-gradient(ellipse_at_center,rgba(252,90,49,0.07)_0%,transparent_72%)]"
+          className="ask-ai__glow-bottom pointer-events-none absolute bottom-0 left-1/2 h-[280px] w-[min(100%,640px)] -translate-x-1/2"
           aria-hidden
         />
 
         <div className="relative mx-auto max-w-[760px] text-center">
-          <div className="inline-flex items-center gap-2 rounded-full border border-border bg-surface-elevated px-3.5 py-1.5 text-[11px] font-medium uppercase tracking-[0.18em] text-muted-foreground shadow-[0_1px_2px_rgba(0,0,0,0.04)] max-md:backdrop-blur-none sm:backdrop-blur-sm dark:shadow-none">
+          <div className="ask-ai__eyebrow inline-flex items-center gap-2 rounded-full px-3.5 py-1.5 text-[11px] font-medium uppercase tracking-[0.18em] text-muted-foreground max-md:backdrop-blur-none sm:backdrop-blur-sm">
             <SparkleIcon className="size-3.5 text-brand" />
             {t.askAi.eyebrow}
           </div>
@@ -117,19 +119,15 @@ export function AskAfterLeadAi() {
             </label>
             <div
               className={cn(
-                'pointer-events-none absolute -inset-px rounded-[28px] bg-gradient-to-r from-brand/0 via-brand/35 to-brand/0 opacity-0 blur-md transition-opacity duration-300',
+                'ask-ai__composer-glow pointer-events-none absolute -inset-px rounded-[28px] opacity-0 blur-md transition-opacity duration-300',
                 focused ? 'opacity-100' : 'group-hover:opacity-60',
               )}
               aria-hidden
             />
             <div
               className={cn(
-                'relative flex items-end rounded-[28px] border border-border bg-surface-elevated px-5 py-4 ring-1 transition-[box-shadow,ring-color,border-color] duration-300 sm:px-6 sm:py-5',
-                'shadow-[0_8px_32px_rgba(15,23,42,0.07),0_2px_8px_rgba(0,0,0,0.04),inset_0_1px_0_rgba(255,255,255,1)]',
-                'dark:border-white/10 dark:bg-[#242424] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.06),0_20px_48px_rgba(0,0,0,0.35)]',
-                focused
-                  ? 'ring-brand/40 border-brand/25'
-                  : 'ring-border/70 group-hover:ring-foreground/10 dark:ring-white/[0.08] dark:group-hover:ring-white/[0.12]',
+                'ask-ai__composer relative flex items-end rounded-[28px] px-5 py-4 ring-1 transition-[box-shadow,ring-color,border-color] duration-300 sm:px-6 sm:py-5',
+                focused && 'ask-ai__composer--focused',
               )}
             >
               <div className="relative min-h-[3.75rem] flex-1 text-start">
@@ -164,10 +162,8 @@ export function AskAfterLeadAi() {
                 aria-label={t.askAi.submitLabel}
                 disabled={!canSend}
                 className={cn(
-                  `ms-3 inline-flex size-9 shrink-0 items-center justify-center ${LANDING_BTN_RADIUS} transition-all duration-200 sm:size-10`,
-                  canSend
-                    ? 'bg-brand text-white shadow-[0_4px_20px_rgba(252,90,49,0.4)] hover:opacity-90'
-                    : 'bg-foreground/[0.06] text-muted-foreground disabled:cursor-not-allowed dark:bg-white/10 dark:text-white/50',
+                  `ask-ai__send ms-3 inline-flex size-9 shrink-0 items-center justify-center ${LANDING_BTN_RADIUS} transition-all duration-200 sm:size-10`,
+                  canSend && 'ask-ai__send--active',
                 )}
               >
                 <SendIcon className="size-4" />
@@ -185,10 +181,8 @@ export function AskAfterLeadAi() {
                   type="button"
                   onClick={() => applyPrompt(chip.prompt)}
                   className={cn(
-                    `${LANDING_BTN_RADIUS} border px-4 py-2 text-[13px] font-medium transition-all duration-200 sm:px-4 sm:py-2.5 sm:text-[14px]`,
-                    selected
-                      ? 'border-brand/40 bg-brand/10 text-foreground'
-                      : 'border-border bg-surface-elevated text-foreground/80 shadow-[0_1px_2px_rgba(0,0,0,0.03)] hover:border-brand/30 hover:bg-brand/5 hover:text-foreground dark:bg-white/[0.04] dark:shadow-none dark:hover:bg-white/[0.06]',
+                    `ask-ai__chip ${LANDING_BTN_RADIUS} px-4 py-2 text-[13px] font-medium transition-all duration-200 sm:px-4 sm:py-2.5 sm:text-[14px]`,
+                    selected && 'ask-ai__chip--selected',
                   )}
                 >
                   {chip.label}

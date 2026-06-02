@@ -1,0 +1,197 @@
+/* Ask AfterLead AI — composer & chips (html.light / html.dark) */
+
+.ask-ai__grain {
+  opacity: 0.08;
+  mix-blend-mode: multiply;
+}
+
+html.light .ask-ai__grain {
+  opacity: 0.06;
+}
+
+html.dark .ask-ai__grain {
+  opacity: 0.32;
+  mix-blend-mode: soft-light;
+}
+
+.ask-ai__glow-top {
+  background: radial-gradient(
+    ellipse at center,
+    rgba(252, 90, 49, 0.12) 0%,
+    transparent 68%
+  );
+}
+
+html.light .ask-ai__glow-top {
+  background: radial-gradient(
+    ellipse at center,
+    rgba(252, 90, 49, 0.18) 0%,
+    transparent 70%
+  );
+}
+
+.ask-ai__glow-bottom {
+  background: radial-gradient(
+    ellipse at center,
+    rgba(252, 90, 49, 0.07) 0%,
+    transparent 72%
+  );
+}
+
+html.light .ask-ai__glow-bottom {
+  background: radial-gradient(
+    ellipse at center,
+    rgba(252, 90, 49, 0.1) 0%,
+    transparent 72%
+  );
+}
+
+.ask-ai__eyebrow {
+  border: 1px solid var(--border);
+  background: color-mix(in srgb, var(--surface-elevated) 92%, transparent);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
+}
+
+html.light .ask-ai__eyebrow {
+  background: rgba(255, 255, 255, 0.92);
+  border-color: rgba(0, 0, 0, 0.08);
+  box-shadow:
+    0 1px 0 rgba(255, 255, 255, 1) inset,
+    0 4px 16px rgba(15, 23, 42, 0.05);
+}
+
+html.dark .ask-ai__eyebrow {
+  box-shadow: none;
+}
+
+.ask-ai__composer-glow {
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(252, 90, 49, 0.35) 50%,
+    transparent 100%
+  );
+}
+
+html.light .ask-ai__composer-glow {
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(252, 90, 49, 0.45) 50%,
+    transparent 100%
+  );
+}
+
+.ask-ai__composer {
+  border: 1px solid var(--border);
+  background: var(--surface-elevated);
+  box-shadow:
+    0 8px 32px rgba(15, 23, 42, 0.07),
+    0 2px 8px rgba(0, 0, 0, 0.04),
+    inset 0 1px 0 rgba(255, 255, 255, 0.9);
+  --tw-ring-color: color-mix(in srgb, var(--border) 70%, transparent);
+}
+
+html.light .ask-ai__composer {
+  background: #ffffff;
+  border-color: rgba(17, 24, 39, 0.1);
+  box-shadow:
+    0 0 0 1px rgba(17, 24, 39, 0.04),
+    0 10px 36px rgba(15, 23, 42, 0.08),
+    0 2px 6px rgba(15, 23, 42, 0.04),
+    inset 0 1px 0 rgba(255, 255, 255, 1);
+  --tw-ring-color: rgba(17, 24, 39, 0.08);
+}
+
+html.light .ask-ai__composer:hover {
+  --tw-ring-color: rgba(17, 24, 39, 0.12);
+  border-color: rgba(17, 24, 39, 0.14);
+}
+
+html.light .ask-ai__composer--focused {
+  border-color: color-mix(in srgb, var(--brand) 35%, rgba(17, 24, 39, 0.12));
+  --tw-ring-color: color-mix(in srgb, var(--brand) 28%, transparent);
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--brand) 18%, transparent),
+    0 12px 40px rgba(252, 90, 49, 0.12),
+    0 4px 12px rgba(15, 23, 42, 0.06),
+    inset 0 1px 0 rgba(255, 255, 255, 1);
+}
+
+html.dark .ask-ai__composer {
+  border-color: rgba(255, 255, 255, 0.1);
+  background: #242424;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.06),
+    0 20px 48px rgba(0, 0, 0, 0.35);
+  --tw-ring-color: rgba(255, 255, 255, 0.08);
+}
+
+html.dark .ask-ai__composer:hover {
+  --tw-ring-color: rgba(255, 255, 255, 0.12);
+}
+
+html.dark .ask-ai__composer--focused {
+  border-color: color-mix(in srgb, var(--brand) 35%, rgba(255, 255, 255, 0.1));
+  --tw-ring-color: color-mix(in srgb, var(--brand) 40%, transparent);
+}
+
+.ask-ai__send {
+  background: color-mix(in srgb, var(--foreground) 6%, transparent);
+  color: var(--muted-foreground);
+}
+
+html.light .ask-ai__send {
+  background: rgba(17, 24, 39, 0.05);
+  color: color-mix(in srgb, var(--muted-foreground) 95%, transparent);
+}
+
+html.dark .ask-ai__send {
+  background: rgba(255, 255, 255, 0.1);
+  color: rgba(255, 255, 255, 0.5);
+}
+
+.ask-ai__send--active {
+  background: var(--brand);
+  color: #fff;
+  box-shadow: 0 4px 20px rgba(252, 90, 49, 0.4);
+}
+
+.ask-ai__chip {
+  border: 1px solid var(--border);
+  background: var(--surface-elevated);
+  color: color-mix(in srgb, var(--foreground) 80%, transparent);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.03);
+}
+
+html.light .ask-ai__chip {
+  background: #fff;
+  border-color: rgba(17, 24, 39, 0.1);
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+}
+
+html.light .ask-ai__chip:hover {
+  border-color: color-mix(in srgb, var(--brand) 35%, transparent);
+  background: color-mix(in srgb, var(--brand) 6%, #fff);
+  color: var(--foreground);
+}
+
+html.dark .ask-ai__chip {
+  background: rgba(255, 255, 255, 0.04);
+  box-shadow: none;
+}
+
+html.dark .ask-ai__chip:hover {
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.ask-ai__chip--selected {
+  border-color: color-mix(in srgb, var(--brand) 40%, transparent);
+  background: color-mix(in srgb, var(--brand) 10%, transparent);
+  color: var(--foreground);
+}
+
+html.light .ask-ai__chip--selected {
+  background: color-mix(in srgb, var(--brand) 10%, #fff);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--brand) 12%, transparent);
+}
