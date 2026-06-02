@@ -9,7 +9,7 @@ import { LangSwitcher } from './lang-switcher'
 import { PreferencesProvider, useLocale, useTheme } from './preferences-provider'
 
 const FLOATING_SHELL =
-  'overflow-hidden rounded-2xl border border-border bg-surface-elevated/95 shadow-[0_10px_40px_rgba(15,23,42,0.14)] ring-1 ring-foreground/[0.05] backdrop-blur-md dark:shadow-[0_10px_40px_rgba(0,0,0,0.45)] dark:ring-white/[0.06]'
+  'overflow-hidden rounded-2xl border border-border bg-surface-elevated/98 shadow-[0_10px_40px_rgba(15,23,42,0.14)] ring-1 ring-foreground/[0.05] max-md:backdrop-blur-none sm:backdrop-blur-md dark:shadow-[0_10px_40px_rgba(0,0,0,0.45)] dark:ring-white/[0.06]'
 
 const FAB_BTN =
   'touch-manipulation flex size-11 shrink-0 items-center justify-center text-muted-foreground transition-colors hover:text-brand active:scale-[0.96]'

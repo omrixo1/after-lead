@@ -8,10 +8,10 @@ import { cn } from '@/lib/utils'
 export const settingsPanelNarrowClass = cn(academyCard, 'mx-auto w-full max-w-xl')
 
 /** Carte standard (sessions, API, boutique). */
-export const settingsPanelClass = cn(academyCard, 'mx-auto w-full max-w-2xl')
+export const settingsPanelClass = cn(academyCard, 'mx-auto w-full max-w-3xl')
 
 /** Carte élargie (société, apparence, grille apps). */
-export const settingsPanelWideClass = cn(academyCard, 'mx-auto w-full max-w-3xl')
+export const settingsPanelWideClass = cn(academyCard, 'mx-auto w-full max-w-4xl')
 
 export const settingsCardHeaderClass =
   'border-b border-[#E5E7EB] px-4 py-2.5 dark:border-border'

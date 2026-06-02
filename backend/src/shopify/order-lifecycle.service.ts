@@ -45,6 +45,7 @@ type OrderRowLite = {
 const CHANNEL_TYPES: ReadonlySet<string> = new Set<ChannelType>([
   'SHOPIFY',
   'WOOCOMMERCE',
+  'PRESTASHOP',
   'TIKTOK_SHOP',
   'INSTAGRAM',
   'FACEBOOK_SHOP',

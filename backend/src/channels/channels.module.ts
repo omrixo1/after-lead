@@ -7,6 +7,8 @@ import { InventoryModule } from '../inventory/inventory.module'
 import { ShopifyModule } from '../shopify/shopify.module'
 
 import { ManualAdapter } from './adapters/manual.adapter'
+import { ApiAdapter } from './adapters/api.adapter'
+import { PrestaShopAdapter } from './adapters/prestashop.adapter'
 import { ShopifyAdapter } from './adapters/shopify.adapter'
 import { WoocommerceAdapter } from './adapters/woocommerce.adapter'
 import { ChannelService } from './channel.service'
@@ -28,11 +30,13 @@ import { WebhookReplayService } from './webhook-replay.service'
   providers: [
     ShopifyAdapter,
     WoocommerceAdapter,
+    PrestaShopAdapter,
     ManualAdapter,
+    ApiAdapter,
     ChannelService,
     FulfillmentCenterAutoRoutingService,
     WebhookReplayService,
   ],
-  exports: [ShopifyAdapter, WoocommerceAdapter, ManualAdapter, ChannelService],
+  exports: [ShopifyAdapter, WoocommerceAdapter, PrestaShopAdapter, ManualAdapter, ApiAdapter, ChannelService],
 })
 export class ChannelsModule {}

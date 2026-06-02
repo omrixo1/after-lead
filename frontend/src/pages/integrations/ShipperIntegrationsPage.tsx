@@ -50,7 +50,6 @@ export function ShipperIntegrationsPage() {
   })
 
   const configured = credentialQ.data?.configured ?? false
-  const masked = credentialQ.data?.apiKeyMasked ?? null
 
   useEffect(() => {
     setApiKeyDraft('')
@@ -99,7 +98,7 @@ export function ShipperIntegrationsPage() {
             className={cn(academyPrimarySolidButtonClass, 'h-9 rounded-lg px-3.5 text-xs sm:h-10 sm:px-4 sm:text-sm')}
             asChild
           >
-            <Link to="/settings?section=fulfillment">
+            <Link to="/settings/fulfillment">
               Configurer le fulfillment
               <ArrowUpRight className="ml-1.5 size-4 shrink-0 stroke-white text-white" aria-hidden />
             </Link>
@@ -127,21 +126,15 @@ export function ShipperIntegrationsPage() {
           ))}
         </ul>
 
-        <p className="text-xs text-muted-foreground">
-          Clé API liée à votre compte
-          {user?.email ? (
-            <>
-              {' '}
-              (<span className="font-medium text-foreground">{user.email}</span>)
-            </>
-          ) : null}
-          {masked ? (
-            <>
-              {' '}
-              · Clé enregistrée : <span className="font-mono">{masked}</span>
-            </>
-          ) : null}
-        </p>
+        <div className="rounded-lg border border-border/80 bg-muted/20 p-4 text-xs leading-relaxed text-muted-foreground dark:bg-muted/10">
+          <p className="font-medium text-foreground">Obtenir votre clé API</p>
+          <ol className="mt-2 list-decimal space-y-1 pl-4">
+            <li>Connectez-vous sur <span className="font-medium text-foreground">shipper.network</span></li>
+            <li>Ouvrez la section <span className="font-medium text-foreground">API</span></li>
+            <li>Cliquez sur « Générer une clé API »</li>
+            <li>Copiez la clé et collez-la ci-dessous (liée à votre compte {LEGAL.appName})</li>
+          </ol>
+        </div>
 
         <form
           onSubmit={(event) => {
@@ -209,8 +202,8 @@ export function ShipperIntegrationsPage() {
 
         <p className="text-xs leading-relaxed text-[#6B7280] dark:text-muted-foreground">
           Activez le mode <span className="font-medium text-foreground">Fulfillment center</span> dans les
-          paramètres fulfillment et sélectionnez Shipper. À la validation COD avec ce mode, la commande est créée
-          chez Shipper (<code className="text-[10px]">POST /orders</code>).
+          paramètres fulfillment et sélectionnez Shipper. Lors d&apos;une confirmation COD avec ce mode, la
+          commande est transmise automatiquement à Shipper pour préparation et expédition.
         </p>
       </div>
     </article>

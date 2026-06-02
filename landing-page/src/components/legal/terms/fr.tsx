@@ -7,6 +7,7 @@ import {
   LegalSummaryBox,
 } from '@/components/landing/LegalPageLayout'
 import { MailLink, legalVars as LEGAL } from '@/components/legal/shared'
+import { LEGAL_LINKS } from '@/lib/legal'
 
 const {
   appName,
@@ -319,10 +320,10 @@ export function TermsContentFr() {
           <p>
             Les modalités détaillées de collecte, traitement, conservation et droits des personnes
             sont décrites dans la{' '}
-            <a href="/privacy" className="text-brand hover:underline">
+            <a href={LEGAL_LINKS.privacy} className="text-brand hover:underline">
               Politique de confidentialité
             </a>{' '}
-            disponible sur {siteUrl}/privacy.
+            disponible sur {siteUrl}{LEGAL_LINKS.privacy}.
           </p>
         </LegalSubsection>
         <LegalSubsection title="c) Hébergement et isolation">

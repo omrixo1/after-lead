@@ -14,6 +14,8 @@ import {
 import { Prisma, type PrismaClient, type ChannelType } from '@prisma/client'
 
 import { ManualAdapter } from '../channels/adapters/manual.adapter'
+import { ApiAdapter } from '../channels/adapters/api.adapter'
+import { PrestaShopAdapter } from '../channels/adapters/prestashop.adapter'
 import { ShopifyAdapter } from '../channels/adapters/shopify.adapter'
 import { WoocommerceAdapter } from '../channels/adapters/woocommerce.adapter'
 import type {
@@ -124,18 +126,26 @@ export class InventoryService {
     private readonly shopifyAdapter: ShopifyAdapter,
     @Inject(forwardRef(() => WoocommerceAdapter))
     private readonly wooAdapter: WoocommerceAdapter,
+    @Inject(forwardRef(() => PrestaShopAdapter))
+    private readonly psAdapter: PrestaShopAdapter,
     @Inject(forwardRef(() => ManualAdapter))
     private readonly manualAdapter: ManualAdapter,
+    @Inject(forwardRef(() => ApiAdapter))
+    private readonly apiAdapter: ApiAdapter,
   ) {}
 
   private adapterForChannelType(channelType: ChannelType): {
     syncProducts: (args: {
       shopDomain?: string | null
       accessToken?: string | null
+      apiKey?: string | null
+      apiSecret?: string | null
     }) => Promise<ChannelCatalogVariant[]>
   } {
     if (channelType === 'SHOPIFY') return this.shopifyAdapter
     if (channelType === 'WOOCOMMERCE') return this.wooAdapter
+    if (channelType === 'PRESTASHOP') return this.psAdapter
+    if (channelType === 'API') return this.apiAdapter
     return this.manualAdapter
   }
 
@@ -466,6 +476,8 @@ export class InventoryService {
       variants = await adapter.syncProducts({
         shopDomain: integ.shopDomain,
         accessToken: integ.accessToken,
+        apiKey: integ.apiKey,
+        apiSecret: integ.apiSecret,
       })
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e)
@@ -489,6 +501,26 @@ export class InventoryService {
       data: { lastSyncAt: new Date() },
     })
     return result
+  }
+
+  async importCatalogVariantsForIntegration(
+    tenantId: string,
+    channelIntegrationId: string,
+    variants: ChannelCatalogVariant[],
+  ): Promise<{ synced: number; created: number; updated: number }> {
+    const tid = tenantId.trim()
+    const integ = await this.prisma.channelIntegration.findFirst({
+      where: { id: channelIntegrationId.trim(), tenantId: tid },
+    })
+    if (!integ) {
+      throw new NotFoundException('Intégration canal introuvable pour cette organisation.')
+    }
+    return this.catalogRowsIntoMappings({
+      tenantId: tid,
+      channelType: integ.type,
+      channelIntegrationId: integ.id,
+      variants,
+    })
   }
 
   /** Quantités « en stock » côté ERP pour l’éligibilité à l’import initial (interne + réservé + FC). */
@@ -650,6 +682,8 @@ export class InventoryService {
       variants = await adapter.syncProducts({
         shopDomain: integ.shopDomain,
         accessToken: integ.accessToken,
+        apiKey: integ.apiKey,
+        apiSecret: integ.apiSecret,
       })
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e)

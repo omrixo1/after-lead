@@ -15,8 +15,18 @@ import { cn } from '@/lib/cn'
 
 import './reveal.css'
 
-const REVEAL_ROOT_MARGIN = '0px 0px -6% 0px'
-const REVEAL_THRESHOLD = 0.2
+const REVEAL_PRESETS = {
+  default: {
+    rootMargin: '0px 0px -6% 0px',
+    threshold: 0.2,
+  },
+  'docs-section': {
+    rootMargin: '120px 0px -10% 0px',
+    threshold: [0, 0.05, 0.12] as number[],
+  },
+} as const
+
+export type RevealPreset = keyof typeof REVEAL_PRESETS
 
 type RevealVariant = 'fade-up' | 'fade-up-sm' | 'slide-left' | 'slide-right' | 'scale-in'
 
@@ -38,6 +48,7 @@ type RevealAs =
 type RevealOptions = {
   once?: boolean
   onVisible?: () => void
+  preset?: RevealPreset
 }
 
 type ObserverEntry = {
@@ -45,14 +56,17 @@ type ObserverEntry = {
   onVisible?: () => void
 }
 
-let sharedObserver: IntersectionObserver | null = null
-const observerTargets = new WeakMap<Element, ObserverEntry>()
+const observerByPreset = new Map<RevealPreset, IntersectionObserver>()
+const observerTargets = new WeakMap<Element, ObserverEntry & { preset: RevealPreset }>()
 
-function getSharedObserver(): IntersectionObserver | null {
+function getObserverForPreset(preset: RevealPreset): IntersectionObserver | null {
   if (typeof window === 'undefined') return null
-  if (sharedObserver) return sharedObserver
 
-  sharedObserver = new IntersectionObserver(
+  const existing = observerByPreset.get(preset)
+  if (existing) return existing
+
+  const config = REVEAL_PRESETS[preset]
+  const observer = new IntersectionObserver(
     (entries) => {
       for (const entry of entries) {
         if (!entry.isIntersecting) continue
@@ -64,26 +78,32 @@ function getSharedObserver(): IntersectionObserver | null {
         meta.onVisible?.()
 
         if (meta.once) {
-          sharedObserver?.unobserve(el)
+          observer.unobserve(el)
           observerTargets.delete(el)
         }
       }
     },
-    { root: null, rootMargin: REVEAL_ROOT_MARGIN, threshold: REVEAL_THRESHOLD },
+    { root: null, rootMargin: config.rootMargin, threshold: config.threshold },
   )
 
-  return sharedObserver
+  observerByPreset.set(preset, observer)
+  return observer
 }
 
-function observeElement(el: Element, options: RevealOptions) {
-  const observer = getSharedObserver()
+function observeElement(el: Element, options: RevealOptions & { preset?: RevealPreset }) {
+  const preset = options.preset ?? 'default'
+  const observer = getObserverForPreset(preset)
   if (!observer) {
     el.classList.add('is-visible')
     options.onVisible?.()
     return () => {}
   }
 
-  observerTargets.set(el, { once: options.once ?? true, onVisible: options.onVisible })
+  observerTargets.set(el, {
+    once: options.once ?? true,
+    onVisible: options.onVisible,
+    preset,
+  })
   observer.observe(el)
 
   return () => {
@@ -93,11 +113,12 @@ function observeElement(el: Element, options: RevealOptions) {
 }
 
 function useRevealElement<T extends HTMLElement>(
-  options: RevealOptions = {},
+  options: RevealOptions & { preset?: RevealPreset } = {},
 ): Ref<T> {
   const ref = useRef<T>(null)
   const onVisibleRef = useRef(options.onVisible)
   onVisibleRef.current = options.onVisible
+  const preset = options.preset ?? 'default'
 
   useEffect(() => {
     const el = ref.current
@@ -105,9 +126,10 @@ function useRevealElement<T extends HTMLElement>(
 
     return observeElement(el, {
       once: options.once ?? true,
+      preset,
       onVisible: () => onVisibleRef.current?.(),
     })
-  }, [options.once])
+  }, [options.once, preset])
 
   return ref
 }
@@ -155,6 +177,7 @@ type RevealProps<T extends RevealAs> = {
   delay?: number
   as?: T
   variant?: RevealVariant
+  preset?: RevealPreset
   once?: boolean
   onVisible?: () => void
 } & Omit<ComponentPropsWithoutRef<T>, 'as' | 'children' | 'className'>
@@ -165,18 +188,24 @@ export function Reveal<T extends RevealAs = 'div'>({
   delay = 0,
   as,
   variant = 'fade-up',
+  preset = 'default',
   once = true,
   onVisible,
   style,
   ...rest
 }: RevealProps<T>) {
   const Component = (as ?? 'div') as ElementType
-  const ref = useRevealElement<HTMLElement>({ once, onVisible })
+  const ref = useRevealElement<HTMLElement>({ once, onVisible, preset })
 
   return (
     <Component
       ref={ref}
-      className={cn('landing-reveal', variantClass[variant], className)}
+      className={cn(
+        'landing-reveal',
+        preset === 'docs-section' && 'api-docs-reveal',
+        variantClass[variant],
+        className,
+      )}
       style={{ ...style, '--reveal-delay': `${delay}ms` } as CSSProperties}
       {...rest}
     >

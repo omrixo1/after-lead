@@ -173,9 +173,29 @@ export const fr: Dictionary = {
     recommended: 'Recommandé',
     trust: ['Sans carte bancaire', 'Essai gratuit 7 jours', 'Résiliation à tout moment'],
     billing: { annual: 'Annuel', monthly: 'Mensuel' },
-    perMonth: '/ mois (USD)',
+    perMonth: '/ mois',
     billedYearly: 'facturé annuellement',
-    currency: 'USD',
+    currency: 'TND',
+    enterpriseCustom: {
+      badge: 'Enterprise',
+      title: 'Enterprise sur mesure',
+      subtitle:
+        'Pour les groupes multi-boutiques, volumes élevés ou besoins spécifiques — tarif, périmètre et SLA adaptés à votre organisation.',
+      priceLabel: 'Sur mesure',
+      priceHint: 'Devis personnalisé selon vos volumes et intégrations',
+      cta: 'Demander un devis',
+      highlights: [
+        'Multi-boutiques & entités juridiques',
+        'SLA, support prioritaire & CSM dédié',
+        'Onboarding et formation sur site',
+        'API, exports et intégrations custom',
+        'Rôles, workflows et rapports sur mesure',
+        'Facturation centralisée multi-entités',
+        'Tableaux de bord exécutifs & revues trimestrielles',
+        'SSO, journaux d’audit & conformité données',
+        'Volumes commandes & équipes négociés sur mesure',
+      ],
+    },
     plans: [
       {
         id: 'starter',
@@ -184,8 +204,8 @@ export const fr: Dictionary = {
         name: 'Starter',
         description:
           'Les outils essentiels pour confirmer vos commandes COD et gérer une petite équipe. Idéal pour démarrer.',
-        monthlyPrice: 39,
-        annualPrice: 29,
+        monthlyPrice: 169,
+        annualPrice: 129,
         compareAtPrice: null,
         cta: 'Démarrer gratuitement',
         highlighted: false,
@@ -208,9 +228,9 @@ export const fr: Dictionary = {
         name: 'Growth',
         description:
           'Une stack complète pour les équipes en croissance — confirmations, fulfillment et analytics réunis.',
-        monthlyPrice: 67,
-        annualPrice: 49,
-        compareAtPrice: 67,
+        monthlyPrice: 259,
+        annualPrice: 189,
+        compareAtPrice: null,
         cta: 'Essai gratuit 7 jours',
         highlighted: true,
         features: [
@@ -232,8 +252,8 @@ export const fr: Dictionary = {
         name: 'Scale',
         description:
           'Accès complet à la plateforme, multi-pays et onboarding premium pour les opérations à grande échelle.',
-        monthlyPrice: 119,
-        annualPrice: 89,
+        monthlyPrice: 549,
+        annualPrice: 399,
         compareAtPrice: null,
         cta: 'Essai gratuit 7 jours',
         highlighted: false,

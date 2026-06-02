@@ -1,10 +1,5 @@
 'use client'
 
-import { motion } from 'framer-motion'
-import { useRef, type CSSProperties } from 'react'
-
-import { useScrollParallax } from '@/lib/use-scroll-motion'
-
 import { useLocale } from './locale-provider'
 import { SectionTitle } from './motion-ui'
 import { Reveal } from './reveal'
@@ -16,7 +11,7 @@ export function Showcase() {
   const { t } = useLocale()
 
   return (
-    <section id="showcase" className="bg-background px-4 py-12 sm:px-6 sm:py-16 md:py-24">
+    <section id="integrations" className="bg-background px-4 py-12 sm:px-6 sm:py-16 md:py-24">
       <div className="mx-auto max-w-[1200px]">
         <SectionTitle subtitle={t.showcase.subtitle}>{t.showcase.title}</SectionTitle>
         <div className="mt-10 flex flex-col gap-14 sm:mt-16 sm:gap-20 md:gap-28">
@@ -49,12 +44,8 @@ function ShowcaseRow({
   reverse: boolean
   index: number
 }) {
-  const ref = useRef<HTMLDivElement>(null)
-  const visualY = useScrollParallax(ref, reverse ? [20, -20] : [24, -24])
-
   return (
     <div
-      ref={ref}
       className={`grid items-center gap-8 sm:gap-10 lg:grid-cols-2 lg:gap-16 ${
         reverse ? 'lg:[&>div:first-child]:order-2' : ''
       }`}
@@ -69,109 +60,96 @@ function ShowcaseRow({
         </p>
       </Reveal>
 
-      <motion.div style={{ y: visualY }}>
-        <Reveal variant={reverse ? 'slide-left' : 'slide-right'}>
-          <div className="will-change-transform">
-            <ShowcaseVisual type={visual} />
-          </div>
-        </Reveal>
-      </motion.div>
+      <Reveal variant={reverse ? 'slide-left' : 'slide-right'}>
+        <ShowcaseVisual type={visual} />
+      </Reveal>
     </div>
   )
 }
 
-const showcaseCardClass =
-  'showcase-card rounded-xl border border-border bg-surface-elevated p-4 sm:rounded-2xl sm:p-5'
-
 function ShowcaseVisual({ type }: { type: (typeof showcaseVisuals)[number] }) {
-  const { t } = useLocale()
-  const s = t.showcase
+  if (type === 'queue') return <ShowcaseQueueVisual />
+  if (type === 'analytics') return <ShowcaseAnalyticsVisual />
+  return <ShowcaseFulfillmentVisual />
+}
 
-  if (type === 'queue') {
-    const rows = [
-      { id: '#4821', status: s.queue.statuses.toCall, color: 'bg-amber-500/15 text-amber-300 ring-1 ring-amber-500/25' },
-      { id: '#4820', status: s.queue.statuses.confirmed, color: 'bg-emerald-500/15 text-emerald-300 ring-1 ring-emerald-500/25' },
-      { id: '#4819', status: s.queue.statuses.callback, color: 'bg-brand/15 text-orange-300 ring-1 ring-brand/25' },
-    ]
-    return (
-      <div className={showcaseCardClass}>
-        <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground font-display">
-          {s.queue.heading}
-        </p>
-        <ul className="mt-4 space-y-2">
-          {rows.map((row, i) => (
-            <Reveal key={row.id} as="li" delay={150 + i * 70} variant="fade-up-sm" className="list-none">
-              <div className="flex items-center justify-between rounded-lg border border-border bg-[var(--showcase-inset)] px-3 py-2.5">
-                <span className="font-mono text-sm font-medium text-foreground">{row.id}</span>
-                <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${row.color}`}>
-                  {row.status}
-                </span>
-              </div>
-            </Reveal>
-          ))}
-        </ul>
-      </div>
-    )
-  }
-
-  if (type === 'analytics') {
-    const metrics = [
-      { l: s.analytics.roas, v: '3,42×' },
-      { l: s.analytics.fcr, v: '68%' },
-      { l: s.analytics.margin, v: '24%' },
-      { l: s.analytics.aov, v: '89 TND' },
-    ]
-    return (
-      <div className={showcaseCardClass}>
-        <div className="grid grid-cols-2 gap-3">
-          {metrics.map((k, i) => (
-            <Reveal key={k.l} delay={120 + i * 60} variant="fade-up-sm">
-              <div className="rounded-lg border border-border bg-[var(--showcase-inset)] p-3">
-                <p className="text-xs text-muted-foreground">{k.l}</p>
-                <p className="text-lg font-bold text-brand">{k.v}</p>
-              </div>
-            </Reveal>
-          ))}
-        </div>
-        <Reveal
-          delay={400}
-          className="landing-reveal-bar mt-3 block h-20 overflow-hidden rounded-lg bg-gradient-to-r from-brand/25 via-brand/10 to-transparent"
-          aria-hidden
-        />
-      </div>
-    )
-  }
-
-  const fulfillmentRows = [
-    { mode: s.fulfillment.internal, pct: '52%', cost: s.fulfillment.costInternal },
-    { mode: s.fulfillment.external, pct: '31%', cost: s.fulfillment.costExternal },
-    { mode: s.fulfillment.center, pct: '17%', cost: s.fulfillment.costCenter },
+function ShowcaseQueueVisual() {
+  const rows = [
+    { id: '#4821', name: 'Amira B.', status: 'À appeler', tone: 'bg-amber-500/20 text-amber-200' },
+    { id: '#4820', name: 'Karim M.', status: 'Confirmée', tone: 'bg-emerald-500/20 text-emerald-200' },
+    { id: '#4819', name: 'Sonia L.', status: 'En préparation', tone: 'bg-sky-500/20 text-sky-200' },
   ]
-
   return (
-    <div className={showcaseCardClass}>
-      <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground font-display">
-        {s.fulfillment.heading}
-      </p>
-      <div className="mt-4 space-y-3">
-        {fulfillmentRows.map((row, i) => (
-          <Reveal key={row.mode} delay={200 + i * 100} variant="fade-up-sm">
-            <div className="rounded-lg border border-border bg-[var(--showcase-inset)] p-3">
-              <div className="flex justify-between text-sm font-semibold text-foreground">
-                <span>{row.mode}</span>
-                <span className="text-brand">{row.pct}</span>
-              </div>
-              <p className="mt-1 text-xs text-muted-foreground">{row.cost}</p>
-              <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-[var(--showcase-progress)]">
-                <div
-                  className="landing-reveal-progress h-full rounded-full bg-brand"
-                  style={{ '--progress-width': row.pct } as CSSProperties}
-                />
-              </div>
+    <div
+      className="overflow-hidden rounded-2xl border border-border bg-surface-elevated shadow-[var(--showcase-shadow)] ring-1 ring-[var(--showcase-inset)]"
+      style={{ boxShadow: 'var(--showcase-shadow)' }}
+    >
+      <div className="border-b border-border px-4 py-3 sm:px-5">
+        <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+          File de confirmation
+        </p>
+      </div>
+      <ul className="divide-y divide-border">
+        {rows.map((row) => (
+          <li key={row.id} className="flex items-center justify-between gap-3 px-4 py-3 sm:px-5">
+            <div>
+              <p className="text-sm font-medium text-foreground">{row.name}</p>
+              <p className="text-xs text-muted-foreground">{row.id}</p>
             </div>
-          </Reveal>
+            <span className={`rounded-full px-2.5 py-1 text-[11px] font-medium ${row.tone}`}>
+              {row.status}
+            </span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  )
+}
+
+function ShowcaseAnalyticsVisual() {
+  const bars = [42, 68, 55, 82, 61, 74, 48, 70]
+  return (
+    <div className="overflow-hidden rounded-2xl border border-border bg-surface-elevated p-4 shadow-[var(--showcase-shadow)] ring-1 ring-[var(--showcase-inset)] sm:p-5">
+      <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+        ROAS & dépenses
+      </p>
+      <div className="mt-4 flex h-36 items-end gap-2 sm:h-44">
+        {bars.map((h, i) => (
+          <div
+            key={i}
+            className="flex-1 rounded-t-md bg-brand/50"
+            style={{ height: `${h}%` }}
+          />
         ))}
       </div>
+      <div className="mt-4 h-2 overflow-hidden rounded-full bg-[var(--showcase-progress)]">
+        <div className="h-full w-[68%] rounded-full bg-brand" />
+      </div>
+    </div>
+  )
+}
+
+function ShowcaseFulfillmentVisual() {
+  const steps = ['Confirmée', 'Préparation', 'Expédiée', 'Livrée']
+  return (
+    <div className="overflow-hidden rounded-2xl border border-border bg-surface-elevated p-4 shadow-[var(--showcase-shadow)] ring-1 ring-[var(--showcase-inset)] sm:p-5">
+      <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+        Suivi livraison
+      </p>
+      <ol className="mt-5 space-y-3">
+        {steps.map((label, i) => (
+          <li key={label} className="flex items-center gap-3">
+            <span
+              className={`flex size-7 shrink-0 items-center justify-center rounded-full text-xs font-bold ${
+                i < 3 ? 'bg-brand text-white' : 'bg-foreground/10 text-muted-foreground'
+              }`}
+            >
+              {i + 1}
+            </span>
+            <span className={i < 3 ? 'text-foreground' : 'text-muted-foreground'}>{label}</span>
+          </li>
+        ))}
+      </ol>
     </div>
   )
 }

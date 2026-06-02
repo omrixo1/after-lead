@@ -645,7 +645,7 @@ export function AnalyticsDashboard() {
               {w}
             </p>
           ))}
-        </div>
+              </div>
       ) : null}
 
       {errMsg ? (
@@ -665,10 +665,10 @@ export function AnalyticsDashboard() {
             Essayez une période plus large ou vérifiez la connexion de votre boutique.
           </p>
           <div className="mt-6 flex flex-wrap justify-center gap-2">
-            <Button
-              type="button"
+          <Button
+            type="button"
               size="sm"
-              variant="outline"
+            variant="outline"
               onClick={() => {
                 const today = formatYmd(new Date())
                 setPeriodFrom(today)
@@ -677,12 +677,12 @@ export function AnalyticsDashboard() {
               }}
             >
               Aujourd&apos;hui
-            </Button>
-            <Button
-              type="button"
+          </Button>
+          <Button
+            type="button"
               size="sm"
               variant="outline"
-              onClick={() => {
+            onClick={() => {
                 const today = formatYmd(new Date())
                 setPeriodFrom(ymdDaysAgo(1))
                 setPeriodTo(today)
@@ -690,12 +690,12 @@ export function AnalyticsDashboard() {
               }}
             >
               2 jours
-            </Button>
-            <Button
-              type="button"
+          </Button>
+          <Button
+            type="button"
               size="sm"
               variant="outline"
-              onClick={() => {
+            onClick={() => {
                 const today = formatYmd(new Date())
                 setPeriodFrom(ymdDaysAgo(6))
                 setPeriodTo(today)
@@ -703,7 +703,7 @@ export function AnalyticsDashboard() {
               }}
             >
               7 jours
-            </Button>
+          </Button>
             <Button
               type="button"
               size="sm"
@@ -717,7 +717,7 @@ export function AnalyticsDashboard() {
             >
               30 jours
             </Button>
-          </div>
+        </div>
         </AnalyticsCard>
       ) : null}
 
@@ -812,9 +812,9 @@ export function AnalyticsDashboard() {
                 fxRateDate={fxRateDate}
                 utmCoverageRate={appliedFilters?.utmCoverageRate ?? 0}
                 onEditAdSpend={() => {
-                  setAdSpendInput(String(adSpend))
-                  setEditingAdSpend(true)
-                }}
+                    setAdSpendInput(String(adSpend))
+                    setEditingAdSpend(true)
+                  }}
               />
             </Suspense>
           </section>

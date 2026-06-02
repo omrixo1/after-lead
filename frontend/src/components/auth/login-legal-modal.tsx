@@ -6,6 +6,8 @@ import { LoginPrivacyContent } from '@/components/auth/login-privacy-content'
 import { LoginTermsContent } from '@/components/auth/login-terms-content'
 import { cn } from '@/lib/utils'
 
+import { LANDING_ROUTES } from '@/lib/legal-constants'
+
 const LANDING_URL = (import.meta.env.VITE_LANDING_URL as string | undefined)?.replace(/\/$/, '') ?? 'https://afterlead.io'
 
 export type LoginLegalDoc = 'terms' | 'privacy'
@@ -16,12 +18,12 @@ const DOC_META: Record<
 > = {
   terms: {
     title: 'Terms of Service',
-    path: '/terms',
+    path: LANDING_ROUTES.terms,
     externalLabel: 'Open full terms on afterlead.io',
   },
   privacy: {
     title: 'Privacy Policy',
-    path: '/privacy',
+    path: LANDING_ROUTES.privacy,
     externalLabel: 'Open full privacy policy on afterlead.io',
   },
 }

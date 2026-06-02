@@ -1,0 +1,58 @@
+/* Perf landing — mobile / below-fold */
+
+.landing-below-fold {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 3200px;
+}
+
+.landing-below-fold-loader {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 480px;
+}
+
+@media (max-width: 767px) {
+  .hero-sui__ball {
+    filter: blur(48px) !important;
+  }
+
+  .hero-sui__ball--brand {
+    opacity: 0.85;
+  }
+
+  .hero-sui--intro .hero-sui__paint,
+  .hero-sui--intro .hero-sui__paint-wrap {
+    animation: none !important;
+  }
+
+  .hero-sui--intro-ready:not(.hero-sui--intro-done) .hero-sui__bg,
+  .hero-sui--intro-ready:not(.hero-sui--intro-done) {
+    background-color: var(--hero-surface);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .marquee-track {
+    animation: none !important;
+  }
+}
+
+@keyframes ask-ai-placeholder-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.ask-ai-placeholder {
+  animation: ask-ai-placeholder-in 0.28s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ask-ai-placeholder {
+    animation: none;
+  }
+}

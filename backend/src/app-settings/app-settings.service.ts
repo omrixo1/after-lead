@@ -1,6 +1,5 @@
 import { BadRequestException, Injectable } from '@nestjs/common'
 import { Prisma, type FulfillmentType, type OrderStatus, type PackStatus } from '@prisma/client'
-import { createHash, randomBytes } from 'node:crypto'
 
 import { isPrismaMissingColumn } from '../common/prisma-compat'
 import { FULFILLMENT_CENTER_PARTNER_IDS } from '../fulfillment-centers/fulfillment-center.constants'
@@ -62,14 +61,6 @@ function normalizeFcConfirmationMode(raw: string | null | undefined): string | n
   if (v === 'INTERNAL' || v === 'INTERNAL_TEAM') return 'INTERNAL_TEAM'
   if (v === 'FULFILLMENT_CENTER') return 'FULFILLMENT_CENTER'
   return v
-}
-const MAX_DEVELOPER_API_CREDENTIALS = 5
-
-export type DeveloperApiCredentialRow = {
-  id: string
-  apiKey: string
-  secretKey: string
-  createdAt: number
 }
 
 @Injectable()
@@ -652,83 +643,6 @@ export class AppSettingsService {
       throw new BadRequestException('Au maximum 2 modes fulfillment actifs.')
     }
     return out
-  }
-
-  private normalizeStoredDeveloperApiCredentials(
-    raw: unknown,
-  ): DeveloperApiCredentialRow[] {
-    if (!Array.isArray(raw)) return []
-    const out: DeveloperApiCredentialRow[] = []
-    const seen = new Set<string>()
-    for (const item of raw) {
-      if (!item || typeof item !== 'object') continue
-      const rec = item as Record<string, unknown>
-      const id = typeof rec.id === 'string' ? rec.id.trim() : ''
-      const apiKey = typeof rec.apiKey === 'string' ? rec.apiKey.trim() : ''
-      const secretKey = typeof rec.secretKey === 'string' ? rec.secretKey.trim() : ''
-      const createdAt = typeof rec.createdAt === 'number' ? rec.createdAt : 0
-      if (!id || !apiKey || !secretKey || !createdAt || seen.has(id)) continue
-      seen.add(id)
-      out.push({ id, apiKey, secretKey, createdAt })
-      if (out.length >= MAX_DEVELOPER_API_CREDENTIALS) break
-    }
-    return out
-  }
-
-  private createSha256Token(prefix: string): string {
-    const seed = `${prefix}:${Date.now()}:${randomBytes(24).toString('hex')}`
-    const hash = createHash('sha256').update(seed).digest('hex')
-    return `${prefix}_${hash}`
-  }
-
-  async getDeveloperApiCredentials(tenantId: string): Promise<DeveloperApiCredentialRow[]> {
-    await this.ensureRow(tenantId)
-    const row = await this.prisma.appSettings.findUniqueOrThrow({
-      where: { tenantId },
-      select: { developerApiCredentials: true },
-    })
-    return this.normalizeStoredDeveloperApiCredentials(row.developerApiCredentials)
-  }
-
-  async createDeveloperApiCredential(tenantId: string): Promise<DeveloperApiCredentialRow[]> {
-    await this.ensureRow(tenantId)
-    const current = await this.getDeveloperApiCredentials(tenantId)
-    if (current.length >= MAX_DEVELOPER_API_CREDENTIALS) {
-      throw new BadRequestException(`Maximum ${MAX_DEVELOPER_API_CREDENTIALS} cles atteint.`)
-    }
-    const nextRow: DeveloperApiCredentialRow = {
-      id: `cred_${randomBytes(8).toString('hex')}`,
-      apiKey: this.createSha256Token('erp'),
-      secretKey: this.createSha256Token('secret'),
-      createdAt: Date.now(),
-    }
-    const next = [nextRow, ...current].slice(0, MAX_DEVELOPER_API_CREDENTIALS)
-    await this.prisma.appSettings.update({
-      where: { tenantId },
-      data: {
-        developerApiCredentials: next as unknown as Prisma.InputJsonValue,
-      },
-    })
-    return next
-  }
-
-  async deleteDeveloperApiCredential(
-    tenantId: string,
-    id: string,
-  ): Promise<DeveloperApiCredentialRow[]> {
-    await this.ensureRow(tenantId)
-    const current = await this.getDeveloperApiCredentials(tenantId)
-    const next = current.filter((row) => row.id !== id)
-    if (next.length === current.length) {
-      throw new BadRequestException('Cle introuvable.')
-    }
-    await this.prisma.appSettings.update({
-      where: { tenantId },
-      data: {
-        developerApiCredentials: next as unknown as Prisma.InputJsonValue,
-      },
-    })
-    return next
   }
 
   private readonly fulfillmentConfigSettingsSelect = {

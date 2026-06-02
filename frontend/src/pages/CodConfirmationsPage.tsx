@@ -3083,10 +3083,10 @@ export function CodConfirmationsPage() {
                 <p>
                   {confirmationManagedByFulfillmentCenter
                     ? 'Vous n’avez aucune action manuelle à effectuer ici dans cette configuration.'
-                    : 'Activez un mode dans Settings → Fulfillment (/settings?section=fulfillment) pour utiliser les confirmations COD.'}
+                    : 'Activez un mode dans Settings → Fulfillment (/settings/fulfillment) pour utiliser les confirmations COD.'}
                 </p>
                 <Link
-                  to="/settings?section=fulfillment"
+                  to="/settings/fulfillment"
                   className="inline-flex items-center gap-1.5 rounded-lg border border-sky-300 bg-white px-3 py-1.5 text-xs font-semibold text-sky-800 transition-colors hover:bg-sky-50 dark:border-sky-700 dark:bg-transparent dark:text-sky-200 dark:hover:bg-sky-950/30"
                 >
                   Ouvrir Paramètres

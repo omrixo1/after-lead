@@ -6,7 +6,7 @@ import {
   LegalSubsection,
   MailLink,
 } from '@/components/auth/legal-doc-ui'
-import { LEGAL } from '@/lib/legal-constants'
+import { LEGAL, LANDING_ROUTES } from '@/lib/legal-constants'
 
 const {
   appName,
@@ -298,10 +298,10 @@ export function LoginTermsContent() {
           <p>
             Detailed terms regarding collection, processing, retention, and data subject rights are
             described in the{' '}
-            <a href="https://afterlead.io/privacy" className="text-[var(--brand-orange-light)] underline underline-offset-2 hover:text-white">
+            <a href={`https://afterlead.io${LANDING_ROUTES.privacy}`} className="text-[var(--brand-orange-light)] underline underline-offset-2 hover:text-white">
               Privacy Policy
             </a>{' '}
-            available at {siteUrl}/privacy.
+            available at {siteUrl}{LANDING_ROUTES.privacy}.
           </p>
         </LegalSubsection>
         <LegalSubsection title="c) Hosting and Isolation">

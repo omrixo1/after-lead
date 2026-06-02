@@ -115,7 +115,7 @@ export const navSections: NavSection[] = [
     label: 'System',
     items: [
       { title: 'Wallet', href: '/wallet', icon: Wallet, superAdminOnly: true },
-      { title: 'Settings', href: '/settings', icon: Settings },
+      { title: 'Settings', href: '/settings/profil', icon: Settings },
       { title: 'Help', href: '/help', icon: CircleHelp },
     ],
   },

@@ -209,9 +209,20 @@ export type FulfillmentAppSettingsPerStore = FulfillmentAppSettings & {
 
 export type DeveloperApiCredential = {
   id: string
+  name: string | null
   apiKey: string
-  secretKey: string
+  secretKeyPreview: string
   createdAt: number
+  lastUsedAt: number | null
+}
+
+export type DeveloperApiCredentialCreated = DeveloperApiCredential & {
+  secretKey: string
+}
+
+export type CreateDeveloperApiCredentialResponse = {
+  credentials: DeveloperApiCredential[]
+  created: DeveloperApiCredentialCreated
 }
 
 const FULFILLMENT_SETTINGS_CACHE_KEY = 'erp.fulfillment.settings.v1'
@@ -410,10 +421,11 @@ export function getDeveloperApiCredentials(token: string) {
   return apiFetch<DeveloperApiCredential[]>('/app-settings/developer-api-credentials', { token })
 }
 
-export function createDeveloperApiCredential(token: string) {
-  return apiFetch<DeveloperApiCredential[]>('/app-settings/developer-api-credentials', {
+export function createDeveloperApiCredential(token: string, body: { name: string }) {
+  return apiFetch<CreateDeveloperApiCredentialResponse>('/app-settings/developer-api-credentials', {
     method: 'POST',
     token,
+    body: JSON.stringify(body),
   })
 }
 

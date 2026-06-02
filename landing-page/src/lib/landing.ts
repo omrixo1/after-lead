@@ -14,9 +14,14 @@ export function demoRequestUrl(subject: string) {
   return `mailto:contact@afterlead.io?subject=${encodeURIComponent(subject)}`
 }
 
+import { homeAnchor, SITE_ROUTES } from '@/lib/site-routes'
+
+export { SITE_ROUTES }
+
 export const NAV_HREFS = {
-  features: '#fonctionnalites',
-  integrations: '#integrations',
-  pricing: '/pricing',
-  about: '#apropos',
+  features: homeAnchor('features'),
+  integrations: homeAnchor('integrations'),
+  pricing: SITE_ROUTES.pricing,
+  apiDocs: SITE_ROUTES.apiDocumentation,
+  about: homeAnchor('about'),
 } as const

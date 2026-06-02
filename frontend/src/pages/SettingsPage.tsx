@@ -9,8 +9,12 @@ import {
   UserRound,
 } from 'lucide-react'
 import { lazy, startTransition, Suspense, useCallback, useEffect, useState, type ReactNode } from 'react'
-import { useNavigate, useSearchParams } from 'react-router-dom'
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 
+import {
+  DEFAULT_SETTINGS_PATH,
+  normalizeLegacySettingsSlug,
+} from '@/config/settings-sidebar-nav'
 import { INTEGRATIONS_SHOPIFY_PATH } from '@/lib/integrations-platforms'
 import { academyCard } from '@/lib/academy-ui'
 import { cn } from '@/lib/utils'
@@ -37,79 +41,86 @@ const SettingsDeveloperTab = lazy(() =>
   import('./settings/SettingsDeveloperTab').then((m) => ({ default: m.SettingsDeveloperTab })),
 )
 
+function buildSettingsPath(section: SettingsSection): string {
+  return `/settings/${SETTINGS_SECTION_SLUG_BY_ID[section]}`
+}
+
 export function SettingsPage(props: SettingsPageProps = {}) {
   const { singleSection } = props
   const navigate = useNavigate()
-  const [searchParams, setSearchParams] = useSearchParams()
+  const { section: sectionParam } = useParams<{ section?: string }>()
+  const [searchParams] = useSearchParams()
 
   const [activeSection, setActiveSection] = useState<SettingsSection>(() => {
     if (singleSection) return singleSection
-    const slug = searchParams.get('section')
-    return (slug && SETTINGS_SECTION_ID_BY_SLUG[slug]) || 'profile'
+    const slug = sectionParam ?? searchParams.get('section')
+    return (slug && SETTINGS_SECTION_ID_BY_SLUG[normalizeLegacySettingsSlug(slug)]) || 'profile'
   })
 
   useEffect(() => {
     if (singleSection) return
-    if (searchParams.get('section') === 'boutique') {
+
+    const legacySection = searchParams.get('section')
+    if (legacySection) {
+      const normalized = normalizeLegacySettingsSlug(legacySection)
+      if (normalized === 'boutique') {
+        const next = new URLSearchParams(searchParams)
+        next.delete('section')
+        const qs = next.toString()
+        navigate(`${INTEGRATIONS_SHOPIFY_PATH}${qs ? `?${qs}` : ''}`, { replace: true })
+        return
+      }
       const next = new URLSearchParams(searchParams)
       next.delete('section')
       const qs = next.toString()
-      navigate(`${INTEGRATIONS_SHOPIFY_PATH}${qs ? `?${qs}` : ''}`, { replace: true })
+      navigate(`/settings/${normalized}${qs ? `?${qs}` : ''}`, { replace: true })
       return
     }
-    if (searchParams.get('section') === 'notifications') {
-      const next = new URLSearchParams(searchParams)
-      next.set('section', 'profil')
-      setSearchParams(next, { replace: true })
-      return
-    }
-    const legacySecurity = searchParams.get('section')
-    if (legacySecurity === 'mot-de-passe' || legacySecurity === 'sessions') {
-      const next = new URLSearchParams(searchParams)
-      next.set('section', 'securite')
-      setSearchParams(next, { replace: true })
-    }
-  }, [singleSection, searchParams, navigate, setSearchParams])
 
-  useEffect(() => {
     if (searchParams.get('connected') === 'true' || searchParams.get('oauth_error')) {
-      setActiveSection((prev) => (prev === 'integrations' ? prev : 'integrations'))
+      const qs = searchParams.toString()
+      navigate(`${INTEGRATIONS_SHOPIFY_PATH}${qs ? `?${qs}` : ''}`, { replace: true })
     }
-  }, [searchParams])
+  }, [singleSection, searchParams, navigate])
 
   useEffect(() => {
     if (singleSection) return
-    if (searchParams.get('connected') === 'true' || searchParams.get('oauth_error')) {
-      return
-    }
-    const sectionSlug = searchParams.get('section')
-    const sectionFromQuery = sectionSlug ? SETTINGS_SECTION_ID_BY_SLUG[sectionSlug] : null
+    if (searchParams.get('section')) return
+    if (searchParams.get('connected') === 'true' || searchParams.get('oauth_error')) return
 
-    if (sectionFromQuery) {
-      setActiveSection((prev) => (prev === sectionFromQuery ? prev : sectionFromQuery))
+    const rawSlug = sectionParam?.trim()
+    if (!rawSlug) {
+      navigate(DEFAULT_SETTINGS_PATH, { replace: true })
       return
     }
 
-    const next = new URLSearchParams(searchParams)
-    next.set('section', SETTINGS_SECTION_SLUG_BY_ID[activeSection])
-    setSearchParams(next, { replace: true })
-  }, [searchParams, setSearchParams, activeSection, singleSection])
+    if (rawSlug === 'boutique') {
+      navigate(INTEGRATIONS_SHOPIFY_PATH, { replace: true })
+      return
+    }
+
+    const sectionFromPath = SETTINGS_SECTION_ID_BY_SLUG[rawSlug]
+    if (!sectionFromPath) {
+      navigate(DEFAULT_SETTINGS_PATH, { replace: true })
+      return
+    }
+
+    setActiveSection((prev) => (prev === sectionFromPath ? prev : sectionFromPath))
+  }, [sectionParam, singleSection, navigate, searchParams])
 
   const navigateToSection = useCallback(
     (section: SettingsSection) => {
       if (singleSection) {
         if (section === singleSection) return
-        navigate(`/settings?section=${SETTINGS_SECTION_SLUG_BY_ID[section]}`)
+        navigate(buildSettingsPath(section))
         return
       }
       startTransition(() => {
         setActiveSection(section)
-        const next = new URLSearchParams(searchParams)
-        next.set('section', SETTINGS_SECTION_SLUG_BY_ID[section])
-        setSearchParams(next, { replace: true })
+        navigate(buildSettingsPath(section))
       })
     },
-    [searchParams, setSearchParams, singleSection, navigate],
+    [singleSection, navigate],
   )
 
   const menuItems: Array<{ id: SettingsSection; label: string; icon: ReactNode }> = [
@@ -128,30 +139,30 @@ export function SettingsPage(props: SettingsPageProps = {}) {
     <div className="space-y-5 pb-6">
       <div className={cn('grid grid-cols-1 gap-4 lg:items-start', !singleSection && 'lg:grid-cols-12')}>
         {!singleSection ? (
-          <aside className="space-y-6 lg:hidden">
-            <article className={cn(academyCard, 'p-3')}>
-              <nav className="space-y-1">
-                {menuItems.map((item) => (
-                  <button
-                    key={item.id}
-                    type="button"
-                    onClick={() => navigateToSection(item.id)}
-                    className={cn(
-                      'flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm transition-colors',
-                      activeSection === item.id
-                        ? 'bg-[#1F2937]/10 font-medium text-[#1F2937] dark:bg-primary/15 dark:text-foreground'
-                        : 'text-[#4B5563] hover:bg-[#F3F4F6] dark:text-muted-foreground dark:hover:bg-muted/60',
-                    )}
-                  >
-                    {item.icon}
-                    <span>{item.label}</span>
-                    <ChevronRight className="ml-auto size-3.5 opacity-70" aria-hidden />
-                  </button>
-                ))}
-              </nav>
-            </article>
-          </aside>
-        ) : null}
+        <aside className="space-y-6 lg:hidden">
+          <article className={cn(academyCard, 'p-3')}>
+            <nav className="space-y-1">
+              {menuItems.map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => navigateToSection(item.id)}
+                  className={cn(
+                    'flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm transition-colors',
+                    activeSection === item.id
+                      ? 'bg-[#1F2937]/10 font-medium text-[#1F2937] dark:bg-primary/15 dark:text-foreground'
+                      : 'text-[#4B5563] hover:bg-[#F3F4F6] dark:text-muted-foreground dark:hover:bg-muted/60',
+                  )}
+                >
+                  {item.icon}
+                  <span>{item.label}</span>
+                  <ChevronRight className="ml-auto size-3.5 opacity-70" aria-hidden />
+                </button>
+              ))}
+            </nav>
+          </article>
+        </aside>
+          ) : null}
 
         <div className={cn('space-y-4', !singleSection && 'lg:col-span-12')}>
           <Suspense fallback={<SettingsTabSkeleton />}>
@@ -161,22 +172,22 @@ export function SettingsPage(props: SettingsPageProps = {}) {
                 singleSection={singleSection}
                 onNavigateSection={navigateToSection}
               />
-            ) : null}
-            {activeSection === 'integrations' ? (
+              ) : null}
+          {activeSection === 'integrations' ? (
               <SettingsIntegrationsTab
                 singleSection={singleSection}
                 onNavigateSection={navigateToSection}
               />
-            ) : null}
+                  ) : null}
             {activeSection === 'developer' ? <SettingsDeveloperTab /> : null}
             {isGeneralSection ? (
               <SettingsGeneralTab
                 activeSection={activeSection as (typeof GENERAL_SETTINGS_SECTIONS)[number]}
                 singleSection={singleSection}
               />
-            ) : null}
+          ) : null}
           </Suspense>
-        </div>
+              </div>
       </div>
     </div>
   )

@@ -173,9 +173,29 @@ export const ar: Dictionary = {
     recommended: 'موصى به',
     trust: ['بدون بطاقة بنكية', 'تجربة مجانية 7 أيام', 'إلغاء في أي وقت'],
     billing: { annual: 'سنوي', monthly: 'شهري' },
-    perMonth: '/ شهر (USD)',
+    perMonth: '/ شهر',
     billedYearly: 'يُدفع سنوياً',
-    currency: 'USD',
+    currency: 'TND',
+    enterpriseCustom: {
+      badge: 'Enterprise',
+      title: 'Enterprise مخصص',
+      subtitle:
+        'للمجموعات متعددة المتاجر أو الأحجام الكبيرة — تسعير ونطاق وSLA حسب مؤسستكم.',
+      priceLabel: 'حسب الطلب',
+      priceHint: 'عرض سعر مخصص حسب الحجم والتكاملات',
+      cta: 'طلب عرض سعر',
+      highlights: [
+        'متاجر وكيانات قانونية متعددة',
+        'SLA ودعم أولوية ومدير نجاح مخصص',
+        'إعداد وتدريب في الموقع',
+        'API وتصدير وتكاملات مخصصة',
+        'أدوار وسير عمل وتقارير حسب الطلب',
+        'فوترة مركزية متعددة الكيانات',
+        'لوحات تنفيذية ومراجعات أعمال ربع سنوية',
+        'SSO وسجلات تدقيق وامتثال البيانات',
+        'أحجام طلبات وفرق تُفاوض حسب الطلب',
+      ],
+    },
     plans: [
       {
         id: 'starter',
@@ -184,8 +204,8 @@ export const ar: Dictionary = {
         name: 'Starter',
         description:
           'أدوات أساسية لتأكيد طلبات COD وإدارة فريق صغير. مثالي للعلامات التي تبدأ.',
-        monthlyPrice: 39,
-        annualPrice: 29,
+        monthlyPrice: 169,
+        annualPrice: 129,
         compareAtPrice: null,
         cta: 'ابدأ مجاناً',
         highlighted: false,
@@ -208,9 +228,9 @@ export const ar: Dictionary = {
         name: 'Growth',
         description:
           'منصة متكاملة للفرق النامية — تأكيدات، fulfillment وتحليلات في مكان واحد.',
-        monthlyPrice: 67,
-        annualPrice: 49,
-        compareAtPrice: 67,
+        monthlyPrice: 259,
+        annualPrice: 189,
+        compareAtPrice: null,
         cta: 'تجربة مجانية 7 أيام',
         highlighted: true,
         features: [
@@ -232,8 +252,8 @@ export const ar: Dictionary = {
         name: 'Scale',
         description:
           'وصول كامل للمنصة مع دعم متعدد الدول وإعداد متميز للعمليات الكبيرة.',
-        monthlyPrice: 119,
-        annualPrice: 89,
+        monthlyPrice: 549,
+        annualPrice: 399,
         compareAtPrice: null,
         cta: 'تجربة مجانية 7 أيام',
         highlighted: false,

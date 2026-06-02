@@ -173,9 +173,29 @@ export const en: Dictionary = {
     recommended: 'Recommended',
     trust: ['No credit card required', '7-day free trial', 'Cancel anytime'],
     billing: { annual: 'Annual', monthly: 'Monthly' },
-    perMonth: '/ month (USD)',
+    perMonth: '/ month',
     billedYearly: 'billed yearly',
-    currency: 'USD',
+    currency: 'TND',
+    enterpriseCustom: {
+      badge: 'Enterprise',
+      title: 'Custom Enterprise',
+      subtitle:
+        'For multi-store groups, high volumes, or specific requirements — pricing, scope, and SLA tailored to your organization.',
+      priceLabel: 'Custom',
+      priceHint: 'Personalized quote based on your volume and integrations',
+      cta: 'Request a quote',
+      highlights: [
+        'Multi-store & legal entities',
+        'SLA, priority support & dedicated CSM',
+        'On-site onboarding and training',
+        'API, exports & custom integrations',
+        'Custom roles, workflows & reporting',
+        'Centralized multi-entity billing',
+        'Executive dashboards & quarterly business reviews',
+        'SSO, audit logs & data compliance',
+        'Negotiated order volumes & team capacity',
+      ],
+    },
     plans: [
       {
         id: 'starter',
@@ -184,8 +204,8 @@ export const en: Dictionary = {
         name: 'Starter',
         description:
           'Essential tools to confirm COD orders and manage a small team. Ideal for brands getting started.',
-        monthlyPrice: 39,
-        annualPrice: 29,
+        monthlyPrice: 169,
+        annualPrice: 129,
         compareAtPrice: null,
         cta: 'Start for free',
         highlighted: false,
@@ -208,9 +228,9 @@ export const en: Dictionary = {
         name: 'Growth',
         description:
           'A complete stack for growing teams — confirmations, fulfillment, and analytics in one place.',
-        monthlyPrice: 67,
-        annualPrice: 49,
-        compareAtPrice: 67,
+        monthlyPrice: 259,
+        annualPrice: 189,
+        compareAtPrice: null,
         cta: 'Start 7-day free trial',
         highlighted: true,
         features: [
@@ -232,8 +252,8 @@ export const en: Dictionary = {
         name: 'Scale',
         description:
           'Full platform access with multi-country support and premium onboarding for larger operations.',
-        monthlyPrice: 119,
-        annualPrice: 89,
+        monthlyPrice: 549,
+        annualPrice: 399,
         compareAtPrice: null,
         cta: 'Start 7-day free trial',
         highlighted: false,

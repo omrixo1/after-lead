@@ -8,7 +8,9 @@ import { Navbar } from '@/components/landing/Navbar'
 import { GlowButton } from '@/components/landing/motion-ui'
 import { Reveal, Stagger } from '@/components/landing/reveal'
 import { useLocale } from '@/components/landing/locale-provider'
-import { getAppLoginUrl } from '@/lib/landing'
+import { formatPlanPriceParts } from '@/lib/format-plan-price'
+import { cn } from '@/lib/cn'
+import { demoRequestUrl, getAppLoginUrl } from '@/lib/landing'
 import { LANDING_BTN_RADIUS } from '@/lib/landing-radius'
 import type { Dictionary } from '@/lib/i18n/types'
 
@@ -64,19 +66,77 @@ function FeatureRow({
         )}
       </span>
       <span
-        className={`text-[13px] leading-snug ${
+        className={cn(
+          'pricing-card__feature-label text-[13px] leading-snug',
           included
             ? featured
-              ? 'text-white/90'
+              ? 'pricing-card__feature-label--featured-included'
               : 'text-foreground/88'
             : featured
-              ? 'text-white/28 line-through decoration-white/15'
-              : 'text-muted-foreground/55 line-through decoration-foreground/10'
-        }`}
+              ? 'pricing-card__feature-label--featured-excluded'
+              : 'text-muted-foreground/55 line-through decoration-foreground/10',
+        )}
       >
         {label}
       </span>
     </li>
+  )
+}
+
+function PlanPriceAmount({
+  amount,
+  currency,
+  featured,
+  size = 'hero',
+}: {
+  amount: number
+  currency: string
+  featured?: boolean
+  size?: 'hero' | 'subtle'
+}) {
+  const { value, suffix } = formatPlanPriceParts(amount, currency)
+
+  if (size === 'subtle') {
+    return (
+      <span className="inline-flex items-baseline gap-1 tabular-nums">
+        <span>{value}</span>
+        {suffix ? (
+          <span
+            className={cn(
+              'pricing-card__price-currency pricing-card__price-currency--sm',
+              featured ? 'text-brand/70' : 'text-muted-foreground/80',
+            )}
+          >
+            {suffix}
+          </span>
+        ) : (
+          <span className="text-muted-foreground/80">$</span>
+        )}
+      </span>
+    )
+  }
+
+  return (
+    <span className="pricing-card__price inline-flex items-baseline gap-1.5">
+      <span
+        className={cn(
+          'pricing-card__price-value text-[2.75rem] font-bold leading-none',
+          featured ? 'text-brand' : 'text-foreground',
+        )}
+      >
+        {currency !== 'TND' ? `$${value}` : value}
+      </span>
+      {suffix ? (
+        <span
+          className={cn(
+            'pricing-card__price-currency mb-1',
+            featured ? 'text-brand/65' : 'text-muted-foreground',
+          )}
+        >
+          {suffix}
+        </span>
+      ) : null}
+    </span>
   )
 }
 
@@ -85,13 +145,15 @@ function PlanBadge({ plan, featured }: { plan: Plan; featured?: boolean }) {
 
   const styles =
     plan.badgeVariant === 'save'
-      ? 'bg-brand/15 text-brand ring-1 ring-brand/25'
+      ? featured
+        ? 'pricing-card__badge--save-featured'
+        : 'bg-brand/15 text-brand ring-1 ring-brand/25'
       : plan.badgeVariant === 'popular'
         ? featured
-          ? 'bg-white/10 text-white/90 ring-1 ring-white/15'
+          ? 'pricing-card__badge--popular-featured'
           : 'bg-emerald-500/10 text-emerald-400 ring-1 ring-emerald-500/20'
         : featured
-          ? 'bg-white/10 text-white/75 ring-1 ring-white/10'
+          ? 'pricing-card__badge--neutral-featured'
           : 'bg-foreground/5 text-muted-foreground ring-1 ring-border'
 
   const dot =
@@ -156,6 +218,7 @@ function PricingCard({
   billing,
   perMonth,
   billedYearly,
+  currency,
   recommended,
   index,
 }: {
@@ -163,6 +226,7 @@ function PricingCard({
   billing: BillingCycle
   perMonth: string
   billedYearly: string
+  currency: string
   recommended: string
   index: number
 }) {
@@ -195,7 +259,7 @@ function PricingCard({
                 {plan.name}
               </p>
               {featured && (
-                <p className="mt-1 text-[11px] font-medium uppercase tracking-wider text-white/45">
+                <p className="pricing-card__recommended mt-1 text-[11px] font-medium uppercase tracking-wider">
                   {recommended}
                 </p>
               )}
@@ -215,32 +279,46 @@ function PricingCard({
                 <div className="flex flex-wrap items-end gap-x-2 gap-y-1">
                   {showCompare && (
                     <span
-                      className={`mb-1 text-lg font-medium line-through ${
-                        featured ? 'text-white/30' : 'text-muted-foreground/45'
-                      }`}
+                      className={cn(
+                        'mb-1 text-lg font-medium line-through',
+                        featured ? 'pricing-card__compare' : 'text-muted-foreground/45',
+                      )}
                     >
-                      ${plan.compareAtPrice}
+                      <PlanPriceAmount
+                        amount={plan.compareAtPrice!}
+                        currency={currency}
+                        featured={featured}
+                        size="subtle"
+                      />
                     </span>
                   )}
+                  <PlanPriceAmount amount={price} currency={currency} featured={featured} />
                   <span
-                    className={`pricing-card__price text-[2.75rem] font-bold leading-none ${
-                      featured ? 'text-brand' : 'text-foreground'
-                    }`}
-                  >
-                    ${price}
-                  </span>
-                  <span
-                    className={`mb-1 text-sm ${featured ? 'text-white/45' : 'text-muted-foreground'}`}
+                    className={cn(
+                      'mb-1 text-sm',
+                      featured ? 'pricing-card__per-month' : 'text-muted-foreground',
+                    )}
                   >
                     {perMonth}
                   </span>
                 </div>
                 {isAnnual ? (
                   <p className={`mt-2 text-xs ${featured ? 'text-brand/75' : 'text-muted-foreground'}`}>
-                    ${yearlyTotal} {billedYearly}
+                    <PlanPriceAmount
+                      amount={yearlyTotal}
+                      currency={currency}
+                      featured={featured}
+                      size="subtle"
+                    />{' '}
+                    {billedYearly}
                   </p>
                 ) : (
-                  <p className={`mt-2 text-xs ${featured ? 'text-white/35' : 'text-muted-foreground/70'}`}>
+                  <p
+                    className={cn(
+                      'mt-2 text-xs',
+                      featured ? 'pricing-card__price-spacer' : 'text-muted-foreground/70',
+                    )}
+                  >
                     &nbsp;
                   </p>
                 )}
@@ -249,9 +327,10 @@ function PricingCard({
           </div>
 
           <p
-            className={`mt-2 text-[13px] leading-relaxed ${
-              featured ? 'text-white/55' : 'text-muted-foreground'
-            }`}
+            className={cn(
+              'mt-2 text-[13px] leading-relaxed',
+              featured ? 'pricing-card__description' : 'text-muted-foreground',
+            )}
           >
             {plan.description}
           </p>
@@ -289,6 +368,80 @@ function PricingCard({
   )
 }
 
+function EnterpriseSparkIcon({ className }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 20 20" className={className} fill="currentColor" aria-hidden>
+      <path d="M10 1.5l1.1 3.8L15 6l-3.1 1.2L10 11l-1.1-3.8L5 6l3.9-0.7L10 1.5zm5.5 9.2l.7 2.4 2.4.7-2.4.7-.7 2.4-.7-2.4-2.4-.7 2.4-.7.7-2.4z" />
+    </svg>
+  )
+}
+
+function PricingEnterpriseCustom({
+  block,
+}: {
+  block: Dictionary['pricing']['enterpriseCustom']
+}) {
+  const quoteHref = demoRequestUrl(block.title)
+
+  return (
+    <Reveal className="pricing-enterprise" delay={100}>
+      <div className="pricing-enterprise__shell">
+        <div className="pricing-enterprise__ring" aria-hidden />
+        <div className="pricing-enterprise__mesh" aria-hidden />
+        <div className="pricing-enterprise__glow pricing-enterprise__glow--a" aria-hidden />
+        <div className="pricing-enterprise__glow pricing-enterprise__glow--b" aria-hidden />
+        <div className="pricing-enterprise__shine" aria-hidden />
+
+        <div className="pricing-enterprise__inner">
+          <div className="pricing-enterprise__copy">
+            <div className="pricing-enterprise__head">
+              <span className="pricing-enterprise__badge">
+                <EnterpriseSparkIcon className="size-3.5 shrink-0" />
+                {block.badge}
+              </span>
+              <h2 className="pricing-enterprise__title">
+                <span className="pricing-enterprise__title-text">{block.title}</span>
+              </h2>
+            </div>
+            <p className="pricing-enterprise__subtitle">{block.subtitle}</p>
+            <ul className="pricing-enterprise__highlights">
+              {block.highlights.map((item) => (
+                <li key={item} className="pricing-enterprise__chip">
+                  <span className="pricing-enterprise__check" aria-hidden>
+                    <svg viewBox="0 0 12 12" className="size-2.5" fill="none" stroke="currentColor" strokeWidth="2">
+                      <path d="M2 6l2.5 2.5L10 3" strokeLinecap="round" strokeLinejoin="round" />
+                    </svg>
+                  </span>
+                  <span>{item}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+
+          <div className="pricing-enterprise__aside">
+            <div className="pricing-enterprise__panel">
+              <p className="pricing-enterprise__panel-label font-mono text-[10px] uppercase tracking-[0.2em]">
+                {block.badge}
+              </p>
+              <p className="pricing-enterprise__price">{block.priceLabel}</p>
+              <p className="pricing-enterprise__price-hint">{block.priceHint}</p>
+              <a
+                href={quoteHref}
+                className={`pricing-enterprise__cta ${LANDING_BTN_RADIUS}`}
+              >
+                <span>{block.cta}</span>
+                <svg viewBox="0 0 20 20" className="size-4 shrink-0" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden>
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M5 10h10M11 6l4 4-4 4" />
+                </svg>
+              </a>
+            </div>
+          </div>
+        </div>
+      </div>
+    </Reveal>
+  )
+}
+
 function PricingBackground() {
   const reduceMotion = useReducedMotion()
 
@@ -318,28 +471,32 @@ export function PricingPageContent() {
   return (
     <>
       <Navbar />
-      <main className="pricing-page min-h-screen pt-24 pb-20 sm:pt-28 sm:pb-28">
+      <main className="pricing-page min-h-screen pb-16 sm:pb-20">
         <PricingBackground />
 
         <div className="relative mx-auto max-w-[1180px] px-4 sm:px-6">
-          <Reveal className="mx-auto max-w-2xl text-center">
-            <p className="font-mono text-[11px] font-semibold uppercase tracking-[0.22em] text-brand">
-              {pricing.eyebrow}
-            </p>
-            <h1 className="mt-4 text-3xl font-bold tracking-tight text-foreground sm:text-4xl md:text-[2.75rem] md:leading-[1.08]">
-              {pricing.pageTitle}
-            </h1>
-            <p className="mx-auto mt-4 max-w-lg text-base leading-relaxed text-muted-foreground sm:text-lg">
-              {pricing.pageSubtitle}
-            </p>
-          </Reveal>
+          <div className="pricing-page__intro">
+            <Reveal className="pricing-page__hero mx-auto max-w-2xl text-center">
+              <p className="pricing-page__eyebrow font-mono text-[10px] font-semibold uppercase tracking-[0.2em] text-brand sm:text-[11px]">
+                {pricing.eyebrow}
+              </p>
+              <h1 className="pricing-page__title mt-2 font-bold tracking-tight text-foreground sm:mt-2.5">
+                {pricing.pageTitle}
+              </h1>
+              <p className="pricing-page__subtitle mx-auto mt-2 max-w-md text-muted-foreground sm:mt-2.5">
+                {pricing.pageSubtitle}
+              </p>
+            </Reveal>
 
-          <Reveal className="mt-10 flex flex-col items-center gap-3" delay={80}>
-            <BillingToggle billing={billing} onChange={setBilling} labels={pricing.billing} />
-            <p className="text-xs font-medium text-muted-foreground/80">{pricing.billingHint}</p>
-          </Reveal>
+            <Reveal className="pricing-page__billing flex flex-col items-center" delay={80}>
+              <BillingToggle billing={billing} onChange={setBilling} labels={pricing.billing} />
+              <p className="pricing-page__billing-hint text-[11px] font-medium text-muted-foreground/80 sm:text-xs">
+                {pricing.billingHint}
+              </p>
+            </Reveal>
+          </div>
 
-          <Stagger className="mt-14 grid gap-6 lg:mt-16 lg:grid-cols-3 lg:gap-5 lg:items-stretch">
+          <Stagger className="pricing-page__plans grid gap-6 lg:grid-cols-3 lg:gap-5 lg:items-stretch">
             {pricing.plans.map((plan, index) => (
               <PricingCard
                 key={plan.id}
@@ -347,13 +504,16 @@ export function PricingPageContent() {
                 billing={billing}
                 perMonth={pricing.perMonth}
                 billedYearly={pricing.billedYearly}
+                currency={pricing.currency}
                 recommended={pricing.recommended}
                 index={index}
               />
             ))}
           </Stagger>
 
-          <Reveal className="pricing-trust mt-14 sm:mt-16" delay={120}>
+          <PricingEnterpriseCustom block={pricing.enterpriseCustom} />
+
+          <Reveal className="pricing-trust mt-10 sm:mt-12" delay={120}>
             {pricing.trust.map((item, i) => (
               <span key={item} className="pricing-trust__item">
                 <span className="pricing-trust__icon">{TRUST_ICONS[i]}</span>

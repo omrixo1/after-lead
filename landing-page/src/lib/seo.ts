@@ -216,7 +216,7 @@ export function organizationJsonLd() {
         offers: {
           '@type': 'Offer',
           price: '0',
-          priceCurrency: 'USD',
+          priceCurrency: 'TND',
           description: 'Essai gratuit disponible',
         },
         description: SEO.defaultDescription,

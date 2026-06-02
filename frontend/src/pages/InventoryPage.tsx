@@ -703,7 +703,7 @@ export function InventoryPage() {
               <div className="space-y-3 px-5 py-4 text-sm text-slate-700 dark:text-slate-200">
                 <p>La page inventaire ERP est verrouillée pour éviter les écarts de stock.</p>
                 <Link
-                  to="/settings?section=fulfillment"
+                  to="/settings/fulfillment"
                   className="inline-flex items-center gap-1.5 rounded-lg border border-amber-300 bg-white px-3 py-1.5 text-xs font-semibold text-amber-800 transition-colors hover:bg-amber-50 dark:border-amber-700 dark:bg-transparent dark:text-amber-200 dark:hover:bg-amber-950/30"
                 >
                   Ouvrir Paramètres

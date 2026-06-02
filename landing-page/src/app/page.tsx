@@ -1,18 +1,17 @@
 import type { Metadata } from 'next'
+import dynamic from 'next/dynamic'
 
-import { AskAfterLeadAi } from '@/components/landing/AskAfterLeadAi'
-import { CtaSection } from '@/components/landing/CtaSection'
-import { Faq } from '@/components/landing/Faq'
-import { Features } from '@/components/landing/Features'
 import { Footer } from '@/components/landing/Footer'
 import { Hero } from '@/components/landing/Hero'
+import { HomeBelowFoldLoader } from '@/components/landing/home-below-fold-loader'
 import { JsonLd } from '@/components/landing/json-ld'
 import { Navbar } from '@/components/landing/Navbar'
-import { Showcase } from '@/components/landing/Showcase'
-import { SocialProof } from '@/components/landing/SocialProof'
-import { StatsBar } from '@/components/landing/StatsBar'
-import { Testimonial } from '@/components/landing/Testimonial'
 import { pageMetadata, SEO, webPageJsonLd } from '@/lib/seo'
+
+const HomeBelowFold = dynamic(
+  () => import('@/components/landing/home-below-fold').then((m) => ({ default: m.HomeBelowFold })),
+  { loading: () => <HomeBelowFoldLoader /> },
+)
 
 export const metadata: Metadata = {
   ...pageMetadata({
@@ -57,15 +56,9 @@ export default function Home() {
       <Navbar />
       <main>
         <Hero />
-        <SocialProof />
-        <AskAfterLeadAi />
-        <Features />
-        <span id="integrations" className="sr-only" />
-        <StatsBar />
-        <Testimonial />
-        <Showcase />
-        <Faq />
-        <CtaSection />
+        <div className="landing-below-fold">
+          <HomeBelowFold />
+        </div>
       </main>
       <Footer />
     </>

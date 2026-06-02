@@ -9,6 +9,7 @@ import {
   LegalTableOfContents,
 } from '@/components/landing/LegalPageLayout'
 import { MailLink, legalVars as LEGAL } from '@/components/legal/shared'
+import { LEGAL_LINKS } from '@/lib/legal'
 
 const {
   appName,
@@ -352,8 +353,8 @@ export function PrivacyContentAr() {
         />
         <p>
           الصفحة المخصّصة:{' '}
-          <a href="/data-deletion" className="text-brand hover:underline">
-            afterlead.io/data-deletion
+          <a href={LEGAL_LINKS.dataDeletion} className="text-brand hover:underline">
+            afterlead.io{LEGAL_LINKS.dataDeletion}
           </a>
         </p>
       </LegalSection>
@@ -412,7 +413,7 @@ export function PrivacyContentAr() {
         />
         <p>
           مستندات ذات صلة:{' '}
-          <a href="/terms" className="text-brand hover:underline">
+          <a href={LEGAL_LINKS.terms} className="text-brand hover:underline">
             شروط الخدمة
           </a>
         </p>

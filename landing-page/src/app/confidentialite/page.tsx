@@ -4,6 +4,7 @@ import { PrivacyPolicyContent } from '@/components/legal/privacy-policy-content'
 import { LegalPageShell } from '@/components/legal/legal-page-shell'
 import { JsonLd } from '@/components/landing/json-ld'
 import { LEGAL } from '@/lib/legal'
+import { SITE_ROUTES } from '@/lib/site-routes'
 import { pageMetadata, webPageJsonLd } from '@/lib/seo'
 
 const title = 'Politique de confidentialité'
@@ -12,13 +13,13 @@ const description = `Politique de confidentialité de ${LEGAL.appName} — trait
 export const metadata: Metadata = pageMetadata({
   title,
   description,
-  path: '/privacy',
+  path: SITE_ROUTES.privacy,
 })
 
 export default function PrivacyPage() {
   return (
     <>
-      <JsonLd data={webPageJsonLd(title, description, '/privacy')} />
+      <JsonLd data={webPageJsonLd(title, description, SITE_ROUTES.privacy)} />
       <LegalPageShell page="privacy">
         <PrivacyPolicyContent />
       </LegalPageShell>

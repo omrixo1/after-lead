@@ -8,7 +8,7 @@ import {
   LegalTable,
   MailLink,
 } from '@/components/auth/legal-doc-ui'
-import { LEGAL } from '@/lib/legal-constants'
+import { LEGAL, LANDING_ROUTES } from '@/lib/legal-constants'
 
 const {
   appName,
@@ -333,8 +333,8 @@ export function LoginPrivacyContent() {
         />
         <p>
           Dedicated page:{' '}
-          <a href="https://afterlead.io/data-deletion" className="text-[var(--brand-orange-light)] underline underline-offset-2 hover:text-white">
-            afterlead.io/data-deletion
+          <a href={`https://afterlead.io${LANDING_ROUTES.dataDeletion}`} className="text-[var(--brand-orange-light)] underline underline-offset-2 hover:text-white">
+            afterlead.io{LANDING_ROUTES.dataDeletion}
           </a>
         </p>
       </LegalSection>
@@ -394,7 +394,7 @@ export function LoginPrivacyContent() {
         />
         <p>
           Related documents:{' '}
-          <a href="https://afterlead.io/terms" className="text-[var(--brand-orange-light)] underline underline-offset-2 hover:text-white">
+          <a href={`https://afterlead.io${LANDING_ROUTES.terms}`} className="text-[var(--brand-orange-light)] underline underline-offset-2 hover:text-white">
             Terms of Service
           </a>
         </p>

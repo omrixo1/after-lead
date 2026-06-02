@@ -1,4 +1,5 @@
 @import 'tailwindcss';
+@import './landing-perf.css';
 
 :root {
   --background: #050505;
@@ -79,6 +80,27 @@
   font-weight: 700;
   font-style: normal;
   font-display: swap;
+}
+
+/* Arabe — Alexandria (texte) + Changa (titres), via next/font */
+html[lang='ar'] {
+  --font-sans: var(--font-arabic-sans), 'Segoe UI', 'Tahoma', sans-serif;
+  --font-display: var(--font-arabic-display), var(--font-arabic-sans), sans-serif;
+  --font-mono: var(--font-arabic-sans), ui-monospace, monospace;
+}
+
+html[lang='ar'] body {
+  line-height: 1.65;
+}
+
+html[lang='ar'] h1,
+html[lang='ar'] h2,
+html[lang='ar'] h3,
+html[lang='ar'] h4,
+html[lang='ar'] h5,
+html[lang='ar'] h6,
+html[lang='ar'] .font-display {
+  line-height: 1.3;
 }
 
 html.light {

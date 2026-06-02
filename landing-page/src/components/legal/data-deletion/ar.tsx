@@ -6,6 +6,7 @@ import {
   LegalSection,
 } from '@/components/landing/LegalPageLayout'
 import { legalVars as LEGAL } from '@/components/legal/shared'
+import { LEGAL_LINKS } from '@/lib/legal'
 
 const { appName, companyName, companyAddress, contactEmail, privacyEmail } = LEGAL
 
@@ -15,7 +16,7 @@ export function DataDeletionContentAr() {
       <p>
         تصف هذه الصفحة كيفية حذف البيانات الشخصية والتجارية التي تعالجها {appName}. للتفاصيل القانونية
         الكاملة، راجع{' '}
-        <a href="/privacy#section-10" className="text-brand hover:underline">
+        <a href={LEGAL_LINKS.privacySection10} className="text-brand hover:underline">
           سياسة الخصوصية
         </a>
         .

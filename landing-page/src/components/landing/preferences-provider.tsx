@@ -59,8 +59,16 @@ export function PreferencesProvider({ children }: { children: ReactNode }) {
 
     if (prefs.locale === 'fr') {
       setT(getDictionary('fr'))
-      preloadDictionary('en')
-      preloadDictionary('ar')
+      const preloadOthers = () => {
+        preloadDictionary('en')
+        preloadDictionary('ar')
+      }
+      const ric = window.requestIdleCallback
+      if (typeof ric === 'function') {
+        ric.call(window, preloadOthers, { timeout: 4000 })
+      } else {
+        window.setTimeout(preloadOthers, 2000)
+      }
       return
     }
 

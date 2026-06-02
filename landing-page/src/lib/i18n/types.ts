@@ -97,6 +97,15 @@ export type Dictionary = {
     perMonth: string
     billedYearly: string
     currency: string
+    enterpriseCustom: {
+      badge: string
+      title: string
+      subtitle: string
+      priceLabel: string
+      priceHint: string
+      cta: string
+      highlights: string[]
+    }
     plans: {
       id: 'starter' | 'growth' | 'scale'
       badge: string | null

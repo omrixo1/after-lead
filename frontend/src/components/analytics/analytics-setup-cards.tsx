@@ -135,7 +135,7 @@ export function AnalyticsSetupCards({
         {fulfillment.compact ? (
           <>
             Configurez vos coûts fulfillment pour des marges fiables.{' '}
-            <Link to="/settings?section=fulfillment" className="font-medium underline">
+            <Link to="/settings/fulfillment" className="font-medium underline">
               Paramètres → Fulfillment
             </Link>
           </>
@@ -145,7 +145,7 @@ export function AnalyticsSetupCards({
             coûts configurés ne reflètent pas votre rentabilité.
             <br />
             <Link
-              to="/settings?section=fulfillment"
+              to="/settings/fulfillment"
               className="mt-2 inline-block font-medium underline underline-offset-2"
             >
               → Paramètres &gt; Fulfillment
@@ -194,7 +194,7 @@ export function AnalyticsSetupCards({
       <SetupCard key="fulfillment-warn" title="Coûts fulfillment incomplets" variant="warning">
         Certaines commandes utilisent des modes sans coûts entièrement renseignés. Complétez la
         configuration dans{' '}
-        <Link to="/settings?section=fulfillment" className="font-medium underline">
+        <Link to="/settings/fulfillment" className="font-medium underline">
           Paramètres → Fulfillment
         </Link>
         .

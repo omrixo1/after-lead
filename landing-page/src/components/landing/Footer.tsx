@@ -4,6 +4,7 @@ import Link from 'next/link'
 import { useMemo } from 'react'
 
 import { NAV_HREFS } from '@/lib/landing'
+import { SITE_ROUTES } from '@/lib/site-routes'
 import { LANDING_BTN_RADIUS } from '@/lib/landing-radius'
 import { LEGAL } from '@/lib/legal'
 
@@ -52,7 +53,7 @@ export function Footer() {
       {
         title: t.footer.resources,
         links: [
-          { label: t.footer.docs, href: '#' },
+          { label: t.footer.docs, href: SITE_ROUTES.apiDocumentation },
           { label: t.footer.blog, href: '#' },
           { label: t.footer.support, href: 'mailto:contact@afterlead.io' },
         ],
@@ -68,9 +69,9 @@ export function Footer() {
       {
         title: t.footer.legal,
         links: [
-          { label: t.footer.privacy, href: '/privacy' },
-          { label: t.footer.terms, href: '/terms' },
-          { label: t.footer.dataDeletion, href: '/data-deletion' },
+          { label: t.footer.privacy, href: SITE_ROUTES.privacy },
+          { label: t.footer.terms, href: SITE_ROUTES.terms },
+          { label: t.footer.dataDeletion, href: SITE_ROUTES.dataDeletion },
         ],
       },
     ],
@@ -130,13 +131,13 @@ export function Footer() {
               {LEGAL.companyAddress}
             </p>
             <p className="mt-2 flex items-center justify-center gap-3 sm:justify-start">
-              <Link href="/privacy" className="hover:text-brand">
+              <Link href={SITE_ROUTES.privacy} className="hover:text-brand">
                 {t.footer.privacy}
               </Link>
               <span className="text-border" aria-hidden>
                 ·
               </span>
-              <Link href="/terms" className="hover:text-brand">
+              <Link href={SITE_ROUTES.terms} className="hover:text-brand">
                 {t.footer.terms}
               </Link>
             </p>

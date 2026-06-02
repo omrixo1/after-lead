@@ -1,0 +1,32 @@
+.faq-answer-grid {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition:
+    grid-template-rows 0.35s cubic-bezier(0.16, 1, 0.3, 1),
+    opacity 0.3s ease;
+}
+
+.faq-item--open .faq-answer-grid {
+  grid-template-rows: 1fr;
+  opacity: 1;
+}
+
+.faq-answer-grid > * {
+  overflow: hidden;
+}
+
+.faq-chevron {
+  transition: transform 0.35s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.faq-item--open .faq-chevron {
+  transform: rotate(180deg);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .faq-answer-grid,
+  .faq-chevron {
+    transition: none;
+  }
+}

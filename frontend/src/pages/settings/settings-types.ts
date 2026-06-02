@@ -49,7 +49,9 @@ export const SETTINGS_SESSIONS_CACHE_NS = 'settings-sessions'
 export const SETTINGS_INTERNAL_DELIVERY_TEAM_CACHE_NS = 'settings-internal-delivery-team'
 export const SETTINGS_FULFILLMENT_CHANNEL_PREFILL_KEY = 'erp:settings-fulfillment-prefill-channel'
 
-export const API_DOCS_URL = '/api/docs'
+import { LANDING_LEGAL_URL, LANDING_ROUTES } from '@/lib/legal-constants'
+
+export const API_DOCS_URL = `${LANDING_LEGAL_URL}${LANDING_ROUTES.apiDocumentation}`
 export const DEVELOPER_KEYS_LIMIT = 5
 
 export function buildFulfillmentDeactivateBlockMessage(

@@ -110,6 +110,16 @@ const ShopifyIntegrationsPage = lazy(() =>
     default: m.ShopifyIntegrationsPage,
   })),
 )
+const WooCommerceIntegrationsPage = lazy(() =>
+  import('@/pages/integrations/WooCommerceIntegrationsPage').then((m) => ({
+    default: m.WooCommerceIntegrationsPage,
+  })),
+)
+const PrestaShopIntegrationsPage = lazy(() =>
+  import('@/pages/integrations/PrestaShopIntegrationsPage').then((m) => ({
+    default: m.PrestaShopIntegrationsPage,
+  })),
+)
 const IntegrationsSubpageLayout = lazy(() =>
   import('@/pages/integrations/IntegrationsSubpageLayout').then((m) => ({
     default: m.IntegrationsSubpageLayout,
@@ -444,9 +454,18 @@ const router = createBrowserRouter([
                     handle: h('Forecasting'),
                   },
                   {
-                    path: 'settings',
+                    path: 'settings/meta/callback',
+                    element: <MetaCallbackPage />,
+                    handle: h('Meta OAuth'),
+                  },
+                  {
+                    path: 'settings/:section',
                     element: <SettingsPage />,
                     handle: h('Settings'),
+                  },
+                  {
+                    path: 'settings',
+                    element: <Navigate to="/settings/profil" replace />,
                   },
                   {
                     path: 'integrations/shopify',
@@ -476,14 +495,27 @@ const router = createBrowserRouter([
                     handle: h('Shipper'),
                   },
                   {
+                    path: 'integrations/woocommerce',
+                    element: (
+                      <IntegrationsSubpageLayout>
+                        <WooCommerceIntegrationsPage />
+                      </IntegrationsSubpageLayout>
+                    ),
+                    handle: h('WooCommerce'),
+                  },
+                  {
+                    path: 'integrations/prestashop',
+                    element: (
+                      <IntegrationsSubpageLayout>
+                        <PrestaShopIntegrationsPage />
+                      </IntegrationsSubpageLayout>
+                    ),
+                    handle: h('PrestaShop'),
+                  },
+                  {
                     path: 'integrations',
                     element: <IntegrationsPage />,
                     handle: h('Apps'),
-                  },
-                  {
-                    path: 'settings/meta/callback',
-                    element: <MetaCallbackPage />,
-                    handle: h('Meta OAuth'),
                   },
                   {
                     path: 'meta-ads',

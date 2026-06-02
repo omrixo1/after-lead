@@ -132,6 +132,8 @@ export abstract class BaseChannelAdapter {
   syncProducts(_args: {
     shopDomain?: string | null
     accessToken?: string | null
+    apiKey?: string | null
+    apiSecret?: string | null
   }): Promise<ChannelCatalogVariant[]> {
     return Promise.resolve([])
   }

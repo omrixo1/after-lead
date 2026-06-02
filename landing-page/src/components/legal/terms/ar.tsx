@@ -7,6 +7,7 @@ import {
   LegalSummaryBox,
 } from '@/components/landing/LegalPageLayout'
 import { MailLink, legalVars as LEGAL } from '@/components/legal/shared'
+import { LEGAL_LINKS } from '@/lib/legal'
 
 const {
   appName,
@@ -284,10 +285,10 @@ export function TermsContentAr() {
         <LegalSubsection title="b) سياسة الخصوصية">
           <p>
             تُوضَّح الشروط التفصيلية للجمع والمعالجة والاحتفاظ وحقوق الأشخاص في{' '}
-            <a href="/privacy" className="text-brand hover:underline">
+            <a href={LEGAL_LINKS.privacy} className="text-brand hover:underline">
               سياسة الخصوصية
             </a>{' '}
-            المتاحة على {siteUrl}/privacy.
+            المتاحة على {siteUrl}{LEGAL_LINKS.privacy}.
           </p>
         </LegalSubsection>
         <LegalSubsection title="c) الاستضافة والعزل">

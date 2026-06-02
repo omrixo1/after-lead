@@ -448,7 +448,7 @@ export function ShopifyIntegrationsPage() {
                             </div>
                             <div className="flex shrink-0 items-center gap-1">
                               <Button type="button" variant="outline" size="sm" className="rounded-lg" asChild>
-                                <Link to="/settings?section=fulfillment">
+                                <Link to="/settings/fulfillment">
                                   Fulfillment
                                   <ChevronRight className="size-3.5" aria-hidden />
                                 </Link>

@@ -44,7 +44,7 @@ export function StatsBar() {
   const numberLocale = locale === 'ar' ? 'ar-TN' : locale === 'en' ? 'en-US' : 'fr-FR'
 
   return (
-    <section id="apropos" className="border-y border-border bg-surface px-4 py-10 sm:px-6 sm:py-14">
+    <section id="a-propos" className="border-y border-border bg-surface px-4 py-10 sm:px-6 sm:py-14">
       <div
         ref={gridRef}
         className="landing-stagger landing-reveal mx-auto grid max-w-[1200px] grid-cols-2 gap-6 sm:gap-8 lg:grid-cols-4"

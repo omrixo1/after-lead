@@ -17,6 +17,7 @@ import { PrismaService } from '../prisma/prisma.service'
 
 import { rawBodyUtf8, type RequestWithRawBody } from '../common/raw-body'
 
+import { normalizeWooCommerceSiteUrl } from './adapters/woocommerce.util'
 import { ChannelService } from './channel.service'
 
 // Guards: JwtAuthGuard + TenantGuard
@@ -56,6 +57,33 @@ export class ChannelsController {
         if (integration?.tenantId) return integration.tenantId
       }
     }
+
+    if (channelType === 'WOOCOMMERCE') {
+      const wcHeader = headers['x-wc-webhook-source']
+      const wcSource = (Array.isArray(wcHeader) ? wcHeader[0] : wcHeader)?.trim()
+      if (wcSource) {
+        let shopDomain: string
+        try {
+          shopDomain = normalizeWooCommerceSiteUrl(wcSource)
+        } catch {
+          shopDomain = wcSource.replace(/\/$/, '')
+        }
+        const candidates = await this.prisma.channelIntegration.findMany({
+          where: { type: 'WOOCOMMERCE', status: 'CONNECTED' },
+          select: { tenantId: true, shopDomain: true },
+        })
+        const integration = candidates.find((c) => {
+          if (!c.shopDomain?.trim()) return false
+          try {
+            return normalizeWooCommerceSiteUrl(c.shopDomain) === shopDomain
+          } catch {
+            return c.shopDomain.trim().toLowerCase() === shopDomain.toLowerCase()
+          }
+        })
+        if (integration?.tenantId) return integration.tenantId
+      }
+    }
+
     throw new UnauthorizedException('Unable to resolve tenant from webhook')
   }
 

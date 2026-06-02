@@ -20,7 +20,7 @@ export function ShipperLogo({ className }: { className?: string }) {
 
 const badgeSizes = {
   /** Cartes Apps / intégrations (grille). */
-  tile: { box: 'size-9', icon: 'size-9' },
+  tile: { box: 'size-12', icon: 'size-10' },
   /** Listes compactes. */
   list: { box: 'size-10', icon: 'size-8' },
   /** En-tête page intégration. */
@@ -42,7 +42,7 @@ export function ShipperBrandBadge({
   return (
     <span
       className={cn(
-        'flex shrink-0 items-center justify-center overflow-hidden rounded-lg p-0',
+        'flex shrink-0 items-center justify-center overflow-hidden rounded-xl p-0',
         box,
         className,
       )}

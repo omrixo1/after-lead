@@ -1,36 +1,42 @@
-import { MetaLogo as PhosphorMetaLogo } from '@phosphor-icons/react/dist/icons/MetaLogo'
-
 import { cn } from '@/lib/utils'
 
 /** Bleu marque Meta (Business / Ads). */
 export const META_BRAND_COLOR = '#0081FB'
 
-/** Symbole Meta seul (pas le carré plein `fill`). */
+export const META_ICON_SRC = '/logos/Meta_Platforms_logo.svg'
+
 export function MetaLogo({ className }: { className?: string }) {
   return (
-    <PhosphorMetaLogo
-      weight="regular"
-      className={cn('shrink-0 text-[#0081FB] dark:text-[#60A5FA]', className)}
+    <img
+      src={META_ICON_SRC}
+      alt=""
+      className={cn('size-full object-contain', className)}
       aria-hidden
     />
   )
 }
 
-/** Même gabarit que la pastille Shopify dans la liste intégrations. */
+const badgeSizes = {
+  tile: { box: 'size-12', icon: 'size-10' },
+  list: { box: 'size-10', icon: 'size-8' },
+  header: { box: 'size-11', icon: 'size-9' },
+} as const
+
+export type MetaBrandBadgeSize = keyof typeof badgeSizes
+
 export function MetaBrandBadge({
   className,
   size = 'list',
 }: {
   className?: string
-  size?: 'list' | 'header'
+  size?: MetaBrandBadgeSize
 }) {
-  const box = size === 'header' ? 'size-11' : 'size-10'
-  const icon = size === 'header' ? 'size-6' : 'size-5'
+  const { box, icon } = badgeSizes[size]
 
   return (
     <span
       className={cn(
-        'flex shrink-0 items-center justify-center rounded-lg bg-[#0081FB]/18 text-[#0081FB] dark:bg-[#0081FB]/22 dark:text-[#60A5FA]',
+        'flex shrink-0 items-center justify-center overflow-hidden rounded-xl bg-[#0081FB]/12 p-1 dark:bg-[#0081FB]/18',
         box,
         className,
       )}

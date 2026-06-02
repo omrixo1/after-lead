@@ -8,6 +8,8 @@ export type ChannelIntegrationForAdapter = {
   shopDomain: string | null
   accessToken: string | null
   webhookSecret?: string | null
+  apiKey?: string | null
+  apiSecret?: string | null
 }
 
 export type ChannelApiEnvelope = {
@@ -35,4 +37,6 @@ export type ChannelWebhookRegistrationResult = {
   registered: string[]
   skipped: string[]
   failed: string[]
+  /** WooCommerce : IDs webhooks enregistrés par topic. */
+  webhookIds?: Record<string, number>
 }

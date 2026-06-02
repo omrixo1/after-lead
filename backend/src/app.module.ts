@@ -44,6 +44,9 @@ import { PackPickModule } from './pack-pick/pack-pick.module'
 import { RolesModule } from './roles/roles.module'
 import { MetaModule } from './meta/meta.module'
 import { ShopifyModule } from './shopify/shopify.module'
+import { WooCommerceModule } from './woocommerce/woocommerce.module'
+import { PrestaShopModule } from './prestashop/prestashop.module'
+import { ConnectApiModule } from './connect-api/connect-api.module'
 import { SyncModule } from './sync/sync.module'
 import { UsersModule } from './users/users.module'
 import { ReturnsModule } from './returns/returns.module'
@@ -84,6 +87,9 @@ import { CurrencyModule } from './currency/currency.module'
     CrmModule,
     MetaModule,
     ShopifyModule,
+    WooCommerceModule,
+    PrestaShopModule,
+    ConnectApiModule,
     SyncModule,
     InventoryModule,
     PackPickModule,

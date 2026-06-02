@@ -80,7 +80,7 @@ export function UserMenu({ variant, collapsed }: UserMenuProps) {
           <UserRound className="size-4" />
           Profile
         </DropdownMenuItem>
-        <DropdownMenuItem onSelect={() => navigate('/settings')}>
+        <DropdownMenuItem onSelect={() => navigate('/settings/profil')}>
           <Settings className="size-4" />
           Settings
         </DropdownMenuItem>

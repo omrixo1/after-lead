@@ -21,8 +21,14 @@ import { buildFulfillmentModesSnapshot } from '../shopify/resolve-execution-fulf
 import { OrderLifecycleService } from '../shopify/order-lifecycle.service'
 
 import { ManualAdapter } from './adapters/manual.adapter'
+import { ApiAdapter } from './adapters/api.adapter'
+import { PrestaShopAdapter } from './adapters/prestashop.adapter'
 import { ShopifyAdapter } from './adapters/shopify.adapter'
 import { WoocommerceAdapter } from './adapters/woocommerce.adapter'
+import { extractApiMarketingFields } from './adapters/api.adapter'
+import { extractPrestaShopMarketingFields } from './adapters/prestashop.adapter'
+import { extractWooCommerceMarketingFields } from './adapters/woocommerce.adapter'
+import { normalizeWooCommerceSiteUrl, wooCommerceSiteUrlsMatch } from './adapters/woocommerce.util'
 import type { ChannelIntegrationForAdapter } from './base-channel.adapter'
 import { BaseChannelAdapter } from './base-channel.adapter'
 import { FulfillmentCenterAutoRoutingService } from './fulfillment-center-auto-routing.service'
@@ -39,7 +45,9 @@ export class ChannelService {
     private readonly appSettings: AppSettingsService,
     private readonly shopifyAdapter: ShopifyAdapter,
     private readonly woocommerceAdapter: WoocommerceAdapter,
+    private readonly prestashopAdapter: PrestaShopAdapter,
     private readonly manualAdapter: ManualAdapter,
+    private readonly apiAdapter: ApiAdapter,
     private readonly orderLifecycle: OrderLifecycleService,
     private readonly crm: CrmService,
     private readonly fulfillmentCenterAutoRouting: FulfillmentCenterAutoRoutingService,
@@ -51,11 +59,26 @@ export class ChannelService {
   resolveAdapter(channelType: ChannelType): BaseChannelAdapter {
     if (channelType === 'SHOPIFY') return this.shopifyAdapter
     if (channelType === 'WOOCOMMERCE') return this.woocommerceAdapter
+    if (channelType === 'PRESTASHOP') return this.prestashopAdapter
     if (channelType === 'MANUAL') return this.manualAdapter
+    if (channelType === 'API') return this.apiAdapter
     throw new NotImplementedException(
       `No adapter implemented for channel type ${channelType}`,
     )
   }
+
+  private readonly channelIntegrationAdapterSelect = {
+    id: true,
+    tenantId: true,
+    type: true,
+    shopDomain: true,
+    accessToken: true,
+    webhookSecret: true,
+    apiKey: true,
+    apiSecret: true,
+    config: true,
+    status: true,
+  } as const
 
   private toIntegrationForAdapter(row: {
     id: string
@@ -64,6 +87,8 @@ export class ChannelService {
     shopDomain: string | null
     accessToken: string | null
     webhookSecret?: string | null
+    apiKey?: string | null
+    apiSecret?: string | null
   }): ChannelIntegrationForAdapter {
     return {
       id: row.id,
@@ -72,6 +97,57 @@ export class ChannelService {
       shopDomain: row.shopDomain,
       accessToken: row.accessToken,
       webhookSecret: row.webhookSecret ?? null,
+      apiKey: row.apiKey ?? null,
+      apiSecret: row.apiSecret ?? null,
+    }
+  }
+
+  integrationHasSyncCredentials(row: {
+    type: ChannelType
+    accessToken: string | null
+    apiKey: string | null
+    apiSecret: string | null
+    shopDomain: string | null
+  }): boolean {
+    if (row.type === 'WOOCOMMERCE') {
+      return Boolean(
+        row.shopDomain?.trim() && row.apiKey?.trim() && row.apiSecret?.trim(),
+      )
+    }
+    if (row.type === 'PRESTASHOP') {
+      return Boolean(row.shopDomain?.trim() && row.apiKey?.trim())
+    }
+    if (row.type === 'API') {
+      return false
+    }
+    return Boolean(row.accessToken?.trim())
+  }
+
+  buildOrderSyncParams(
+    channelType: ChannelType,
+    lastSyncAt: Date | null,
+  ): Record<string, string | number | boolean | null | undefined> {
+    const updatedAtMin = lastSyncAt
+      ? new Date(lastSyncAt.getTime() - 2 * 60 * 1000)
+      : new Date(Date.now() - 30 * 24 * 60 * 60 * 1000)
+    if (channelType === 'WOOCOMMERCE') {
+      return {
+        after: updatedAtMin.toISOString(),
+        per_page: 50,
+        orderby: 'modified',
+        order: 'asc',
+      }
+    }
+    if (channelType === 'PRESTASHOP') {
+      return {
+        updated_after: updatedAtMin.toISOString(),
+        limit: 50,
+      }
+    }
+    return {
+      status: 'any',
+      limit: 250,
+      updated_at_min: updatedAtMin.toISOString(),
     }
   }
 
@@ -131,17 +207,9 @@ export class ChannelService {
   ): Promise<{ registered: string[]; skipped: string[]; failed: string[] }> {
     const row = await this.prisma.channelIntegration.findUnique({
       where: { id: integrationId },
-      select: {
-        id: true,
-        tenantId: true,
-        type: true,
-        shopDomain: true,
-        accessToken: true,
-        webhookSecret: true,
-        status: true,
-      },
+      select: this.channelIntegrationAdapterSelect,
     })
-    if (!row || row.status !== 'CONNECTED' || !row.accessToken?.trim()) {
+    if (!row || row.status !== 'CONNECTED' || !this.integrationHasSyncCredentials(row)) {
       return { registered: [], skipped: [], failed: ['INVALID_INTEGRATION'] }
     }
     const adapter = this.resolveAdapter(row.type)
@@ -163,16 +231,27 @@ export class ChannelService {
       secret = crypto.randomBytes(16).toString('hex')
     }
     const result = await adapter.registerWebhooks({
-      integration: this.toIntegrationForAdapter({
-        ...row,
-        accessToken: row.accessToken,
-      }),
+      integration: this.toIntegrationForAdapter(row),
       backendPublicUrl: backendUrl,
       webhookSecret: secret,
     })
+    const existingConfig =
+      row.config && typeof row.config === 'object' && !Array.isArray(row.config)
+        ? (row.config as Record<string, unknown>)
+        : {}
     await this.prisma.channelIntegration.update({
       where: { id: row.id },
-      data: { webhookSecret: secret },
+      data: {
+        webhookSecret: secret,
+        ...(result.webhookIds
+          ? {
+              config: {
+                ...existingConfig,
+                webhookIds: result.webhookIds,
+              } as Prisma.InputJsonValue,
+            }
+          : {}),
+      },
     })
     return result
   }
@@ -229,13 +308,25 @@ export class ChannelService {
     return { registered, failed, stores }
   }
 
-  private extractMarketingAndPaymentFields(rawOrder: Record<string, unknown>): {
+  private extractMarketingAndPaymentFields(
+    rawOrder: Record<string, unknown>,
+    channelType: ChannelType,
+  ): {
     utmSource: string | null
     utmMedium: string | null
     utmCampaign: string | null
     paymentMethod: string | null
     isCod: boolean
   } {
+    if (channelType === 'WOOCOMMERCE') {
+      return extractWooCommerceMarketingFields(rawOrder)
+    }
+    if (channelType === 'PRESTASHOP') {
+      return extractPrestaShopMarketingFields(rawOrder)
+    }
+    if (channelType === 'API') {
+      return extractApiMarketingFields(rawOrder)
+    }
     const attrsRaw = rawOrder.note_attributes
     const attrs = Array.isArray(attrsRaw) ? attrsRaw : []
     const attrMap = new Map<string, string>()
@@ -321,7 +412,7 @@ export class ChannelService {
       select: { id: true, status: true },
     })
 
-    const marketingAndPayment = this.extractMarketingAndPaymentFields(rawOrder)
+    const marketingAndPayment = this.extractMarketingAndPaymentFields(rawOrder, channelType)
     const fulfillmentConfig = await this.prisma.fulfillmentConfig.findFirst({
       where: {
         tenantId: integration.tenantId,
@@ -476,16 +567,12 @@ export class ChannelService {
   ): Promise<void> {
     const integration = await this.prisma.channelIntegration.findUnique({
       where: { id: integrationId },
-      select: {
-        id: true,
-        tenantId: true,
-        type: true,
-        shopDomain: true,
-        accessToken: true,
-        webhookSecret: true,
-      },
+      select: this.channelIntegrationAdapterSelect,
     })
     if (!integration) throw new UnauthorizedException('Integration not found')
+    if (!this.integrationHasSyncCredentials(integration)) {
+      throw new UnauthorizedException('Integration credentials missing')
+    }
     await this.fx.ensureTodayRate('USD', 'TND')
     const adapter = this.resolveAdapter(integration.type)
     const rows = await adapter.fetchOrders(this.toIntegrationForAdapter(integration), params)
@@ -517,23 +604,19 @@ export class ChannelService {
     rawBody?: string | Buffer,
   ): Promise<void> {
     const adapter = this.resolveAdapter(channelType)
-    const shopDomainHeader = headers['x-shopify-shop-domain']
-    const shopDomain = Array.isArray(shopDomainHeader)
-      ? shopDomainHeader[0]
-      : shopDomainHeader
-    const integration = await this.prisma.channelIntegration.findFirst({
-      where: {
-        tenantId,
-        type: channelType,
-        ...(shopDomain ? { shopDomain: String(shopDomain).trim().toLowerCase() } : {}),
-      },
-      orderBy: { createdAt: 'asc' },
-    })
+    let integration = await this.findIntegrationForWebhook(
+      channelType,
+      tenantId,
+      headers,
+    )
     if (!adapter.verifyWebhookSignature(payload, headers, integration, rawBody)) {
       throw new UnauthorizedException('Invalid webhook signature')
     }
 
-    const webhookIdHeader = headers['x-shopify-webhook-id']
+    const webhookIdHeader =
+      channelType === 'WOOCOMMERCE'
+        ? headers['x-wc-webhook-delivery-id'] ?? headers['x-wc-webhook-id']
+        : headers['x-shopify-webhook-id']
     const webhookId = (Array.isArray(webhookIdHeader) ? webhookIdHeader[0] : webhookIdHeader)?.trim()
     if (webhookId && this.webhookReplay.isDuplicate(webhookId)) {
       this.webhookReplay.logDuplicate(webhookId, channelType)
@@ -543,12 +626,82 @@ export class ChannelService {
       this.webhookReplay.markProcessed(webhookId)
     }
     const result = await adapter.handleWebhook({ payload, headers })
-    if (!result || !integration) return
+    if (!result) return
+    if (!integration) {
+      integration = await this.findIntegrationForWebhook(channelType, tenantId, headers)
+    }
+    if (!integration) return
     await this.ingestOrder(
       result.integrationId ?? integration.id,
       result.order,
       channelType,
       tenantId,
     )
+  }
+
+  private async findIntegrationForWebhook(
+    channelType: ChannelType,
+    tenantId: string,
+    headers: Record<string, string | string[] | undefined>,
+  ): Promise<{
+    id: string
+    tenantId: string
+    webhookSecret: string | null
+    shopDomain: string | null
+  } | null> {
+    if (channelType === 'WOOCOMMERCE') {
+      const wcSourceHeader = headers['x-wc-webhook-source']
+      const wcSource = (Array.isArray(wcSourceHeader) ? wcSourceHeader[0] : wcSourceHeader)?.trim()
+      if (wcSource) {
+        let normalizedSource: string
+        try {
+          normalizedSource = normalizeWooCommerceSiteUrl(wcSource)
+        } catch {
+          normalizedSource = wcSource.replace(/\/$/, '')
+        }
+        const candidates = await this.prisma.channelIntegration.findMany({
+          where: { tenantId, type: 'WOOCOMMERCE', status: 'CONNECTED' },
+          select: {
+            id: true,
+            tenantId: true,
+            webhookSecret: true,
+            shopDomain: true,
+          },
+        })
+        const match = candidates.find((c) =>
+          wooCommerceSiteUrlsMatch(c.shopDomain, normalizedSource),
+        )
+        if (match) return match
+      }
+      return this.prisma.channelIntegration.findFirst({
+        where: { tenantId, type: 'WOOCOMMERCE', status: 'CONNECTED' },
+        orderBy: { createdAt: 'asc' },
+        select: {
+          id: true,
+          tenantId: true,
+          webhookSecret: true,
+          shopDomain: true,
+        },
+      })
+    }
+
+    const shopDomainHeader = headers['x-shopify-shop-domain']
+    const shopDomain = (Array.isArray(shopDomainHeader) ? shopDomainHeader[0] : shopDomainHeader)
+      ?.trim()
+      .toLowerCase()
+    return this.prisma.channelIntegration.findFirst({
+      where: {
+        tenantId,
+        type: channelType,
+        ...(shopDomain ? { shopDomain } : {}),
+      },
+      orderBy: { createdAt: 'asc' },
+      select: {
+        id: true,
+        tenantId: true,
+        webhookSecret: true,
+        shopDomain: true,
+      },
+    })
   }
 }

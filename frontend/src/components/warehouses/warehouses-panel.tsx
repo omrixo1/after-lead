@@ -257,7 +257,7 @@ export function WarehousesPanel({ variant = 'page' }: WarehousesPanelProps) {
         <CardContent className="px-6 py-8 text-sm text-muted-foreground">
           Le module inventaire n&apos;est pas activé pour cette boutique. Activez la livraison interne ou
           externe dans{' '}
-          <Link to="/settings?section=fulfillment" className="font-medium text-[#1F2937] underline dark:text-primary">
+          <Link to="/settings/fulfillment" className="font-medium text-[#1F2937] underline dark:text-primary">
             Paramètres → Fulfillment
           </Link>
           .

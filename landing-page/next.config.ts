@@ -1,7 +1,19 @@
 import type { NextConfig } from 'next'
 
+import { LEGACY_ROUTE_REDIRECTS } from './src/lib/site-routes'
+
 const nextConfig: NextConfig = {
   output: 'standalone',
+  experimental: {
+    optimizePackageImports: ['framer-motion'],
+  },
+  async redirects() {
+    return LEGACY_ROUTE_REDIRECTS.map((r) => ({
+      source: r.source,
+      destination: r.destination,
+      permanent: true,
+    }))
+  },
 }
 
-export default nextConfig;
+export default nextConfig

@@ -1,16 +1,16 @@
 'use client'
 
-import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
 import { useCallback, useEffect, useRef, useState } from 'react'
 
-import { EASE_OUT_EXPO } from '@/lib/motion'
 import { cn } from '@/lib/cn'
+import { useLandingMotionEnabled } from '@/lib/landing-motion'
 import { LANDING_BTN_RADIUS } from '@/lib/landing-radius'
 
 import { ScrollReveal } from './motion-ui'
 import { useLocale } from './locale-provider'
 
-const PLACEHOLDER_INTERVAL_MS = 4200
+const PLACEHOLDER_INTERVAL_MS = 5200
+const PLACEHOLDER_INTERVAL_MOBILE_MS = 8000
 
 const GRAIN_BG = `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='1.35' numOctaves='5' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E")`
 
@@ -32,7 +32,7 @@ function SendIcon({ className }: { className?: string }) {
 
 export function AskAfterLeadAi() {
   const { t } = useLocale()
-  const reduceMotion = useReducedMotion()
+  const motionEnabled = useLandingMotionEnabled()
   const textareaRef = useRef<HTMLTextAreaElement>(null)
   const [query, setQuery] = useState('')
   const [focused, setFocused] = useState(false)
@@ -45,12 +45,13 @@ export function AskAfterLeadAi() {
   useEffect(() => {
     if (query || focused || placeholders.length <= 1) return
 
+    const interval = motionEnabled ? PLACEHOLDER_INTERVAL_MS : PLACEHOLDER_INTERVAL_MOBILE_MS
     const id = window.setInterval(() => {
       setPlaceholderIndex((current) => (current + 1) % placeholders.length)
-    }, PLACEHOLDER_INTERVAL_MS)
+    }, interval)
 
     return () => window.clearInterval(id)
-  }, [query, focused, placeholders.length])
+  }, [query, focused, placeholders.length, motionEnabled])
 
   const applyPrompt = useCallback((prompt: string) => {
     setQuery(prompt)
@@ -74,11 +75,13 @@ export function AskAfterLeadAi() {
         className="relative overflow-hidden bg-background px-4 py-16 sm:px-6 sm:py-20 md:py-24"
         aria-labelledby="ask-afterlead-ai-title"
       >
-        <div
-          className="pointer-events-none absolute inset-0 opacity-[0.14] mix-blend-multiply dark:opacity-[0.32] dark:mix-blend-soft-light"
-          style={{ backgroundImage: GRAIN_BG, backgroundSize: '72px 72px' }}
-          aria-hidden
-        />
+        {motionEnabled ? (
+          <div
+            className="pointer-events-none absolute inset-0 opacity-[0.14] mix-blend-multiply dark:opacity-[0.32] dark:mix-blend-soft-light max-md:hidden"
+            style={{ backgroundImage: GRAIN_BG, backgroundSize: '72px 72px' }}
+            aria-hidden
+          />
+        ) : null}
         <div
           className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-border to-transparent"
           aria-hidden
@@ -93,7 +96,7 @@ export function AskAfterLeadAi() {
         />
 
         <div className="relative mx-auto max-w-[760px] text-center">
-          <div className="inline-flex items-center gap-2 rounded-full border border-border bg-surface-elevated px-3.5 py-1.5 text-[11px] font-medium uppercase tracking-[0.18em] text-muted-foreground shadow-[0_1px_2px_rgba(0,0,0,0.04)] backdrop-blur-sm dark:shadow-none">
+          <div className="inline-flex items-center gap-2 rounded-full border border-border bg-surface-elevated px-3.5 py-1.5 text-[11px] font-medium uppercase tracking-[0.18em] text-muted-foreground shadow-[0_1px_2px_rgba(0,0,0,0.04)] max-md:backdrop-blur-none sm:backdrop-blur-sm dark:shadow-none">
             <SparkleIcon className="size-3.5 text-brand" />
             {t.askAi.eyebrow}
           </div>
@@ -135,18 +138,12 @@ export function AskAfterLeadAi() {
                     className="pointer-events-none absolute inset-0 flex items-center pe-2"
                     aria-hidden
                   >
-                    <AnimatePresence mode="wait" initial={false}>
-                      <motion.p
-                        key={activePlaceholder}
-                        initial={reduceMotion ? false : { opacity: 0, y: 6 }}
-                        animate={{ opacity: 1, y: 0 }}
-                        exit={reduceMotion ? undefined : { opacity: 0, y: -6 }}
-                        transition={{ duration: 0.28, ease: EASE_OUT_EXPO }}
-                        className="text-start text-[15px] leading-snug text-muted-foreground sm:text-base"
-                      >
-                        {activePlaceholder}
-                      </motion.p>
-                    </AnimatePresence>
+                    <p
+                      key={activePlaceholder}
+                      className="ask-ai-placeholder text-start text-[15px] leading-snug text-muted-foreground sm:text-base"
+                    >
+                      {activePlaceholder}
+                    </p>
                   </div>
                 ) : null}
                 <textarea

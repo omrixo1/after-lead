@@ -44,8 +44,8 @@ import {
 import { brandNavIconClass } from '@/components/layout/sidebar-nav-link'
 import {
   isSettingsShellPath,
-  settingsPageIconFromSearch,
-  settingsPageTitleFromSearch,
+  settingsPageIconFromLocation,
+  settingsPageTitleFromLocation,
   settingsShellPageIcon,
   settingsShellPageTitle,
 } from '@/config/settings-sidebar-nav'
@@ -99,7 +99,7 @@ export function AppLayout() {
   const sidebarSearchRef = useRef<HTMLInputElement>(null)
   const title = useMemo(() => {
     if (location.pathname.startsWith('/settings')) {
-      return settingsPageTitleFromSearch(location.search)
+      return settingsPageTitleFromLocation(location.pathname, location.search)
     }
     const shellTitle = settingsShellPageTitle(location.pathname)
     if (shellTitle) return shellTitle
@@ -131,7 +131,7 @@ export function AppLayout() {
   }, [location.pathname, layoutTabHref])
   const pageTitleIcon: NavIcon | undefined = useMemo(() => {
     if (location.pathname.startsWith('/settings')) {
-      return settingsPageIconFromSearch(location.search)
+      return settingsPageIconFromLocation(location.pathname, location.search)
     }
     const shellIcon = settingsShellPageIcon(location.pathname)
     if (shellIcon) return shellIcon
@@ -187,7 +187,7 @@ export function AppLayout() {
       const nextTab = {
         href: layoutTabHref,
         title: location.pathname.startsWith('/settings')
-          ? settingsPageTitleFromSearch(location.search)
+          ? settingsPageTitleFromLocation(location.pathname, location.search)
           : settingsShellPageTitle(location.pathname) ?? currentNavItem?.title ?? title,
       }
       const exists = filtered.some((tab) => tab.href === layoutTabHref)

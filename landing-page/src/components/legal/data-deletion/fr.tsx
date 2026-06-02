@@ -7,6 +7,7 @@ import {
   LegalSummaryBox,
 } from '@/components/landing/LegalPageLayout'
 import { MailLink, legalVars as LEGAL } from '@/components/legal/shared'
+import { LEGAL_LINKS } from '@/lib/legal'
 
 const { appName, companyName, companyAddress, contactEmail, privacyEmail } = LEGAL
 
@@ -28,7 +29,7 @@ export function DataDeletionContentFr() {
       <p>
         Cette page décrit les procédures de suppression des données personnelles et métier
         traitées par {appName}. Pour le détail juridique complet, consultez notre{' '}
-        <a href="/privacy#section-10" className="text-brand hover:underline">
+        <a href={LEGAL_LINKS.privacySection10} className="text-brand hover:underline">
           Politique de confidentialité
         </a>
         .

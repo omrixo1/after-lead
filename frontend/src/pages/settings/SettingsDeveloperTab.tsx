@@ -10,8 +10,9 @@ import {
   deleteDeveloperApiCredential,
   getDeveloperApiCredentials,
   type DeveloperApiCredential,
+  type DeveloperApiCredentialCreated,
 } from '@/lib/app-settings-api'
-import { academyPrimarySolidButtonClass } from '@/lib/academy-ui'
+import { academyCard, academyPrimarySolidButtonClass } from '@/lib/academy-ui'
 import { cn } from '@/lib/utils'
 
 import { API_DOCS_URL, DEVELOPER_KEYS_LIMIT } from './settings-types'
@@ -20,7 +21,6 @@ import {
   settingsCardHeaderClass,
   settingsCardHeaderTextClass,
   settingsFormShellWideClass,
-  settingsPanelClass,
   SettingsSectionLoader,
 } from './settings-shared'
 
@@ -29,11 +29,14 @@ export function SettingsDeveloperTab() {
   const [developerCredentials, setDeveloperCredentials] = useState<DeveloperApiCredential[]>([])
   const [pendingDeveloperDeleteId, setPendingDeveloperDeleteId] = useState<string | null>(null)
   const [copiedDeveloperField, setCopiedDeveloperField] = useState<string | null>(null)
-  const [visibleDeveloperSecrets, setVisibleDeveloperSecrets] = useState<Set<string>>(new Set())
   const [developerLoading, setDeveloperLoading] = useState(false)
   const [developerError, setDeveloperError] = useState<string | null>(null)
   const [developerGenerating, setDeveloperGenerating] = useState(false)
   const [developerDeletingId, setDeveloperDeletingId] = useState<string | null>(null)
+  const [generateModalOpen, setGenerateModalOpen] = useState(false)
+  const [keyNameDraft, setKeyNameDraft] = useState('')
+  const [generateModalError, setGenerateModalError] = useState<string | null>(null)
+  const [createdSecret, setCreatedSecret] = useState<DeveloperApiCredentialCreated | null>(null)
 
   const loadDeveloperCredentials = useCallback(async () => {
     if (!token || !user?.isSuperAdmin) return
@@ -55,16 +58,40 @@ export function SettingsDeveloperTab() {
 
   async function generateDeveloperCredentials() {
     if (!token || !user?.isSuperAdmin || developerCredentials.length >= DEVELOPER_KEYS_LIMIT) return
+    const trimmed = keyNameDraft.trim()
+    if (!trimmed) {
+      setGenerateModalError('Indiquez un nom pour la clé.')
+      return
+    }
     setDeveloperError(null)
+    setGenerateModalError(null)
     setDeveloperGenerating(true)
     try {
-      const next = await createDeveloperApiCredential(token)
-      setDeveloperCredentials(next)
+      const result = await createDeveloperApiCredential(token, { name: trimmed })
+      setDeveloperCredentials(result.credentials)
+      setCreatedSecret(result.created)
+      setGenerateModalOpen(false)
+      setKeyNameDraft('')
     } catch (e) {
-      setDeveloperError(e instanceof ApiError ? e.message : 'Generation de cle impossible.')
+      const message = e instanceof ApiError ? e.message : 'Generation de cle impossible.'
+      setGenerateModalError(message)
     } finally {
       setDeveloperGenerating(false)
     }
+  }
+
+  function openGenerateModal() {
+    if (developerCredentials.length >= DEVELOPER_KEYS_LIMIT || developerLoading) return
+    setKeyNameDraft('')
+    setGenerateModalError(null)
+    setGenerateModalOpen(true)
+  }
+
+  function closeGenerateModal() {
+    if (developerGenerating) return
+    setGenerateModalOpen(false)
+    setKeyNameDraft('')
+    setGenerateModalError(null)
   }
 
   async function removeDeveloperCredential(id: string) {
@@ -93,18 +120,9 @@ export function SettingsDeveloperTab() {
     }
   }
 
-  function toggleDeveloperSecretVisibility(credentialId: string) {
-    setVisibleDeveloperSecrets((prev) => {
-      const next = new Set(prev)
-      if (next.has(credentialId)) next.delete(credentialId)
-      else next.add(credentialId)
-      return next
-    })
-  }
-
   return (
     <>
-{pendingDeveloperDeleteId ? (
+      {pendingDeveloperDeleteId ? (
         <div className="fixed inset-0 z-50 flex items-end justify-center p-4 sm:items-center" role="presentation">
           <button
             type="button"
@@ -126,12 +144,7 @@ export function SettingsDeveloperTab() {
               </p>
             </div>
             <div className="flex justify-end gap-2 px-5 py-4">
-              <Button
-                type="button"
-                variant="outline"
-                className="rounded-lg"
-                onClick={() => setPendingDeveloperDeleteId(null)}
-              >
+              <Button type="button" variant="outline" className="rounded-lg" onClick={() => setPendingDeveloperDeleteId(null)}>
                 Annuler
               </Button>
               <Button
@@ -157,154 +170,247 @@ export function SettingsDeveloperTab() {
           </div>
         </div>
       ) : null}
-<article className={settingsPanelClass}>
-            <header className={cn(settingsCardHeaderClass, 'flex items-start justify-between gap-3')}>
-              <p className={cn(settingsCardHeaderTextClass, 'flex-1')}>
-                Gestion des cles API et acces a la documentation.
+
+      {createdSecret ? (
+        <div className="fixed inset-0 z-50 flex items-end justify-center p-4 sm:items-center" role="presentation">
+          <button
+            type="button"
+            className="absolute inset-0 bg-black/45 backdrop-blur-[1px]"
+            aria-label="Fermer la fenêtre"
+            onClick={() => setCreatedSecret(null)}
+          />
+          <div
+            role="dialog"
+            aria-modal="true"
+            className="relative z-10 w-full max-w-lg rounded-lg border border-[#E5E7EB] bg-white shadow-xl dark:border-border dark:bg-card"
+          >
+            <div className="border-b border-[#E5E7EB] px-5 py-4 dark:border-border">
+              <h3 className="text-base font-semibold text-[#1F2937] dark:text-foreground">Secret de signature</h3>
+              <p className="mt-1 text-sm text-[#6B7280] dark:text-muted-foreground">
+                Copiez ce secret maintenant. Il ne sera plus affiche ensuite.
               </p>
-              <a
-                href={API_DOCS_URL}
-                target="_blank"
-                rel="noreferrer"
-                className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-[#E5E7EB] bg-white px-2.5 py-1.5 text-xs font-medium text-[#1F2937] transition-colors hover:bg-[#F9FAFB] dark:border-border dark:bg-card dark:text-foreground dark:hover:bg-muted/40"
+            </div>
+            <div className="space-y-3 px-5 py-4">
+              <div className="space-y-1.5">
+                <p className="text-[11px] font-medium text-[#6B7280] dark:text-muted-foreground">API Key</p>
+                <Input readOnly value={createdSecret.apiKey} className="h-10 rounded-lg font-mono text-sm" />
+              </div>
+              <div className="space-y-1.5">
+                <p className="text-[11px] font-medium text-[#6B7280] dark:text-muted-foreground">Secret Key</p>
+                <Input readOnly value={createdSecret.secretKey} className="h-10 rounded-lg font-mono text-sm" />
+              </div>
+            </div>
+            <div className="flex justify-end gap-2 px-5 py-4">
+              <Button
+                type="button"
+                variant="outline"
+                className="rounded-lg"
+                onClick={() => void copyDeveloperValue('created-secret', createdSecret.secretKey)}
               >
-                Documentation API
-                <ExternalLink className="size-3.5" aria-hidden />
-              </a>
-            </header>
-            <div className={cn(settingsCardBodyClass, settingsFormShellWideClass, 'space-y-4')}>
-              <section
-                className="space-y-3 rounded-lg border border-[#E5E7EB] bg-white p-4 dark:border-border dark:bg-card"
-                aria-label="Acces API developpeur"
-              >
-                <div className="flex items-center justify-between gap-3">
-                  <div>
-                    <p className="text-sm font-semibold text-[#1F2937] dark:text-foreground">
-                      Identifiants developpeur
-                    </p>
-                    <p className="text-xs text-[#6B7280] dark:text-muted-foreground">
-                      Gerez jusqu&apos;a {DEVELOPER_KEYS_LIMIT} paires de cles.
-                    </p>
-                  </div>
-                  <Button
-                    type="button"
-                    className={cn(academyPrimarySolidButtonClass)}
-                    onClick={generateDeveloperCredentials}
-                    disabled={
-                      developerCredentials.length >= DEVELOPER_KEYS_LIMIT ||
-                      developerLoading ||
-                      developerGenerating
-                    }
-                  >
-                    {developerGenerating ? (
-                      <>
-                        <Loader2 className="size-4 animate-spin" aria-hidden />
-                        Generation…
-                      </>
-                    ) : (
-                      'Generer une cle'
-                    )}
-                  </Button>
+                {copiedDeveloperField === 'created-secret' ? 'Copie' : 'Copier le secret'}
+              </Button>
+              <Button type="button" className={cn(academyPrimarySolidButtonClass, 'rounded-lg')} onClick={() => setCreatedSecret(null)}>
+                J&apos;ai sauvegarde le secret
+              </Button>
+            </div>
+          </div>
+        </div>
+      ) : null}
+
+      {generateModalOpen ? (
+        <div className="fixed inset-0 z-50 flex items-end justify-center p-4 sm:items-center" role="presentation">
+          <button
+            type="button"
+            className="absolute inset-0 bg-black/45 backdrop-blur-[1px]"
+            aria-label="Fermer la fenêtre"
+            onClick={closeGenerateModal}
+          />
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="developer-key-name-title"
+            className="relative z-10 w-full max-w-md rounded-lg border border-[#E5E7EB] bg-white shadow-xl dark:border-border dark:bg-card"
+          >
+            <form
+              onSubmit={(event) => {
+                event.preventDefault()
+                void generateDeveloperCredentials()
+              }}
+            >
+              <div className="border-b border-[#E5E7EB] px-5 py-4 dark:border-border">
+                <h3 id="developer-key-name-title" className="text-base font-semibold text-[#1F2937] dark:text-foreground">
+                  Nommer la clé API
+                </h3>
+                <p className="mt-1 text-sm text-[#6B7280] dark:text-muted-foreground">
+                  Choisissez un nom pour retrouver facilement cette paire de clés (ex. Production, Staging).
+                </p>
+              </div>
+              <div className="space-y-3 px-5 py-4">
+                <div className="space-y-1.5">
+                  <label className="text-[11px] font-medium text-[#1F2937] dark:text-foreground" htmlFor="developer-key-name">
+                    Nom de la clé
+                  </label>
+                  <Input
+                    id="developer-key-name"
+                    value={keyNameDraft}
+                    onChange={(event) => setKeyNameDraft(event.target.value)}
+                    placeholder="Ex. Intégration production"
+                    className="h-10 rounded-lg"
+                    maxLength={64}
+                    autoFocus
+                    disabled={developerGenerating}
+                  />
                 </div>
-                {developerError ? (
-                  <p className="rounded-lg border border-[#FECACA] bg-[#FEF2F2] px-3 py-2 text-xs text-[#991B1B] dark:border-[#7F1D1D] dark:bg-[#7F1D1D]/20 dark:text-[#FCA5A5]">
-                    {developerError}
+                {generateModalError ? (
+                  <p className="text-xs text-destructive" role="alert">
+                    {generateModalError}
                   </p>
                 ) : null}
-                <p className="text-xs text-[#6B7280] dark:text-muted-foreground">
-                  {developerCredentials.length}/{DEVELOPER_KEYS_LIMIT} cles generees.
-                </p>
-                <div className="space-y-3">
-                  {developerLoading ? (
-                    <SettingsSectionLoader className="min-h-[min(24vh,200px)]" />
-                  ) : developerCredentials.length === 0 ? (
-                    <p className="rounded-lg border border-dashed border-[#E5E7EB] bg-[#FAFAFA]/80 px-3 py-3 text-xs text-[#6B7280] dark:border-border dark:bg-muted/20 dark:text-muted-foreground">
-                      Aucune cle generee pour le moment.
-                    </p>
+              </div>
+              <div className="flex justify-end gap-2 px-5 py-4">
+                <Button type="button" variant="outline" className="rounded-lg" onClick={closeGenerateModal} disabled={developerGenerating}>
+                  Annuler
+                </Button>
+                <Button
+                  type="submit"
+                  className={cn(academyPrimarySolidButtonClass, 'rounded-lg')}
+                  disabled={!keyNameDraft.trim() || developerGenerating}
+                >
+                  {developerGenerating ? (
+                    <>
+                      <Loader2 className="size-4 animate-spin" aria-hidden />
+                      Génération…
+                    </>
                   ) : (
-                    developerCredentials.map((cred) => (
-                        <div
-                          key={cred.id}
-                          className="space-y-3 rounded-lg border border-[#E5E7EB] bg-[#FCFCFD] p-3 dark:border-border dark:bg-muted/20"
-                        >
-                          <div className="flex items-center justify-between gap-2">
-                            <p className="text-xs font-semibold text-[#1F2937] dark:text-foreground">
-                              Cle creee le{' '}
-                              {new Date(cred.createdAt).toLocaleString('fr-FR', {
-                                day: '2-digit',
-                                month: '2-digit',
-                                year: 'numeric',
-                                hour: '2-digit',
-                                minute: '2-digit',
-                              })}
-                            </p>
-                            <Button
-                              type="button"
-                              variant="destructive"
-                              size="icon-sm"
-                              className="rounded-lg"
-                              aria-label="Supprimer cette cle"
-                              disabled={developerDeletingId === cred.id}
-                              onClick={() => setPendingDeveloperDeleteId(cred.id)}
-                            >
-                              {developerDeletingId === cred.id ? (
-                                <Loader2 className="size-3.5 animate-spin" aria-hidden />
-                              ) : (
-                                <Trash2 className="size-3.5" aria-hidden />
-                              )}
-                            </Button>
-                          </div>
-                          <div className="space-y-1.5">
-                            <p className="text-[11px] font-medium text-[#6B7280] dark:text-muted-foreground">API Key</p>
-                            <div className="relative">
-                              <Input readOnly value={cred.apiKey} className="h-10 rounded-lg pr-20 font-mono text-sm" />
-                              <Button
-                                type="button"
-                                variant="ghost"
-                                size="sm"
-                                className="absolute right-1 top-1/2 h-8 -translate-y-1/2 rounded-md px-2 text-xs transition-all duration-200 ease-out hover:scale-[1.02] active:scale-[0.98]"
-                                onClick={() => void copyDeveloperValue(`${cred.id}:api`, cred.apiKey)}
-                              >
-                                {copiedDeveloperField === `${cred.id}:api` ? 'Copied' : 'Copy'}
-                              </Button>
-                            </div>
-                          </div>
-                          <div className="space-y-1.5">
-                            <p className="text-[11px] font-medium text-[#6B7280] dark:text-muted-foreground">Secret Key</p>
-                            <div className="relative">
-                              <Input
-                                readOnly
-                                type={visibleDeveloperSecrets.has(cred.id) ? 'text' : 'password'}
-                                value={cred.secretKey}
-                                className="h-10 rounded-lg pr-36 font-mono text-sm"
-                              />
-                              <Button
-                                type="button"
-                                variant="ghost"
-                                size="sm"
-                                className="absolute right-14 top-1/2 h-8 -translate-y-1/2 rounded-md px-2 text-xs transition-all duration-200 ease-out hover:scale-[1.02] active:scale-[0.98]"
-                                onClick={() => toggleDeveloperSecretVisibility(cred.id)}
-                              >
-                                {visibleDeveloperSecrets.has(cred.id) ? 'Hide' : 'Show'}
-                              </Button>
-                              <Button
-                                type="button"
-                                variant="ghost"
-                                size="sm"
-                                className="absolute right-1 top-1/2 h-8 -translate-y-1/2 rounded-md px-2 text-xs transition-all duration-200 ease-out hover:scale-[1.02] active:scale-[0.98]"
-                                onClick={() => void copyDeveloperValue(`${cred.id}:secret`, cred.secretKey)}
-                              >
-                                {copiedDeveloperField === `${cred.id}:secret` ? 'Copied' : 'Copy'}
-                              </Button>
-                            </div>
-                          </div>
-                        </div>
-                    ))
+                    'Générer la clé'
                   )}
-                </div>
-              </section>
+                </Button>
+              </div>
+            </form>
+          </div>
+        </div>
+      ) : null}
+
+      <article className={cn(academyCard, 'w-full')}>
+        <header className={cn(settingsCardHeaderClass, 'flex items-start justify-between gap-3')}>
+          <p className={cn(settingsCardHeaderTextClass, 'flex-1')}>
+            Gestion des cles API et acces a la documentation.
+          </p>
+          <a
+            href={API_DOCS_URL}
+            target="_blank"
+            rel="noreferrer"
+            className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-[#E5E7EB] bg-white px-2.5 py-1.5 text-xs font-medium text-[#1F2937] transition-colors hover:bg-[#F9FAFB] dark:border-border dark:bg-card dark:text-foreground dark:hover:bg-muted/40"
+          >
+            Documentation API
+            <ExternalLink className="size-3.5" aria-hidden />
+          </a>
+        </header>
+        <div className={cn(settingsCardBodyClass, settingsFormShellWideClass, 'space-y-4')}>
+          <section
+            className="space-y-3 rounded-lg border border-[#E5E7EB] bg-white p-4 dark:border-border dark:bg-card"
+            aria-label="Acces API developpeur"
+          >
+            <div className="flex items-center justify-between gap-3">
+              <div>
+                <p className="text-sm font-semibold text-[#1F2937] dark:text-foreground">Identifiants developpeur</p>
+                <p className="text-xs text-[#6B7280] dark:text-muted-foreground">
+                  Gerez jusqu&apos;a {DEVELOPER_KEYS_LIMIT} paires de cles.
+                </p>
+              </div>
+              <Button
+                type="button"
+                className={cn(academyPrimarySolidButtonClass)}
+                onClick={openGenerateModal}
+                disabled={
+                  developerCredentials.length >= DEVELOPER_KEYS_LIMIT || developerLoading || developerGenerating
+                }
+              >
+                Générer une cle
+              </Button>
             </div>
-          </article>
+            {developerError ? (
+              <p className="rounded-lg border border-[#FECACA] bg-[#FEF2F2] px-3 py-2 text-xs text-[#991B1B] dark:border-[#7F1D1D] dark:bg-[#7F1D1D]/20 dark:text-[#FCA5A5]">
+                {developerError}
+              </p>
+            ) : null}
+            <p className="text-xs text-[#6B7280] dark:text-muted-foreground">
+              {developerCredentials.length}/{DEVELOPER_KEYS_LIMIT} cles generees.
+            </p>
+            <div className="space-y-3">
+              {developerLoading ? (
+                <SettingsSectionLoader className="min-h-[min(24vh,200px)]" />
+              ) : developerCredentials.length === 0 ? (
+                <p className="rounded-lg border border-dashed border-[#E5E7EB] bg-[#FAFAFA]/80 px-3 py-3 text-xs text-[#6B7280] dark:border-border dark:bg-muted/20 dark:text-muted-foreground">
+                  Aucune cle generee pour le moment.
+                </p>
+              ) : (
+                developerCredentials.map((cred) => (
+                  <div
+                    key={cred.id}
+                    className="space-y-3 rounded-lg border border-[#E5E7EB] bg-[#FCFCFD] p-3 dark:border-border dark:bg-muted/20"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="min-w-0">
+                        <p className="truncate text-sm font-semibold text-[#1F2937] dark:text-foreground">
+                          {cred.name?.trim() || 'Clé sans nom'}
+                        </p>
+                        <p className="text-xs text-[#6B7280] dark:text-muted-foreground">
+                          Créée le{' '}
+                          {new Date(cred.createdAt).toLocaleString('fr-FR', {
+                            day: '2-digit',
+                            month: '2-digit',
+                            year: 'numeric',
+                            hour: '2-digit',
+                            minute: '2-digit',
+                          })}
+                          {cred.lastUsedAt
+                            ? ` · Dernière utilisation ${new Date(cred.lastUsedAt).toLocaleString('fr-FR')}`
+                            : ''}
+                        </p>
+                      </div>
+                      <Button
+                        type="button"
+                        variant="destructive"
+                        size="icon-sm"
+                        className="rounded-lg"
+                        aria-label="Supprimer cette cle"
+                        disabled={developerDeletingId === cred.id}
+                        onClick={() => setPendingDeveloperDeleteId(cred.id)}
+                      >
+                        {developerDeletingId === cred.id ? (
+                          <Loader2 className="size-3.5 animate-spin" aria-hidden />
+                        ) : (
+                          <Trash2 className="size-3.5" aria-hidden />
+                        )}
+                      </Button>
+                    </div>
+                    <div className="space-y-1.5">
+                      <p className="text-[11px] font-medium text-[#6B7280] dark:text-muted-foreground">API Key</p>
+                      <div className="relative">
+                        <Input readOnly value={cred.apiKey} className="h-10 rounded-lg pr-20 font-mono text-sm" />
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          className="absolute right-1 top-1/2 h-8 -translate-y-1/2 rounded-md px-2 text-xs"
+                          onClick={() => void copyDeveloperValue(`${cred.id}:api`, cred.apiKey)}
+                        >
+                          {copiedDeveloperField === `${cred.id}:api` ? 'Copied' : 'Copy'}
+                        </Button>
+                      </div>
+                    </div>
+                    <div className="space-y-1.5">
+                      <p className="text-[11px] font-medium text-[#6B7280] dark:text-muted-foreground">Secret</p>
+                      <Input readOnly value={cred.secretKeyPreview} className="h-10 rounded-lg font-mono text-sm" />
+                    </div>
+                  </div>
+                ))
+              )}
+            </div>
+          </section>
+        </div>
+      </article>
     </>
   )
 }

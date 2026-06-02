@@ -4,6 +4,7 @@ import { TermsOfServiceContent } from '@/components/legal/terms-of-service-conte
 import { LegalPageShell } from '@/components/legal/legal-page-shell'
 import { JsonLd } from '@/components/landing/json-ld'
 import { LEGAL } from '@/lib/legal'
+import { SITE_ROUTES } from '@/lib/site-routes'
 import { pageMetadata, webPageJsonLd } from '@/lib/seo'
 
 const title = "Conditions générales d'utilisation"
@@ -12,13 +13,13 @@ const description = `Conditions générales d'utilisation de la plateforme ${LEG
 export const metadata: Metadata = pageMetadata({
   title,
   description,
-  path: '/terms',
+  path: SITE_ROUTES.terms,
 })
 
 export default function TermsPage() {
   return (
     <>
-      <JsonLd data={webPageJsonLd(title, description, '/terms')} />
+      <JsonLd data={webPageJsonLd(title, description, SITE_ROUTES.terms)} />
       <LegalPageShell page="terms">
         <TermsOfServiceContent />
       </LegalPageShell>

@@ -1,6 +1,5 @@
 'use client'
 
-import { motion, useReducedMotion } from 'framer-motion'
 import { getAppLoginUrl } from '@/lib/app-url'
 import { LANDING_BTN_RADIUS } from '@/lib/landing-radius'
 
@@ -10,44 +9,21 @@ import { Reveal } from './reveal'
 
 export function CtaSection() {
   const { t } = useLocale()
-  const reduceMotion = useReducedMotion()
 
   return (
     <section className="relative overflow-hidden border-t border-border bg-background px-4 py-14 sm:px-6 sm:py-20 md:py-28">
-      {!reduceMotion ? (
-        <>
-          <motion.div
-            className="pointer-events-none absolute inset-0 opacity-50"
-            aria-hidden
-            animate={{
-              background: [
-                `radial-gradient(circle at 20% 50%, rgba(252,90,49,0.28) 0%, transparent 50%),
-                 radial-gradient(circle at 80% 50%, rgba(252,90,49,0.12) 0%, transparent 45%)`,
-                `radial-gradient(circle at 25% 45%, rgba(252,90,49,0.35) 0%, transparent 52%),
-                 radial-gradient(circle at 75% 55%, rgba(252,90,49,0.18) 0%, transparent 48%)`,
-                `radial-gradient(circle at 20% 50%, rgba(252,90,49,0.28) 0%, transparent 50%),
-                 radial-gradient(circle at 80% 50%, rgba(252,90,49,0.12) 0%, transparent 45%)`,
-              ],
-            }}
-            transition={{ duration: 12, repeat: Infinity, ease: 'easeInOut' }}
-          />
-          <motion.div
-            className="pointer-events-none absolute -left-20 top-0 size-64 rounded-full bg-brand/20 blur-3xl"
-            animate={{ x: [0, 48, 0], y: [0, 24, 0] }}
-            transition={{ duration: 14, repeat: Infinity, ease: 'easeInOut' }}
-            aria-hidden
-          />
-        </>
-      ) : (
-        <div
-          className="pointer-events-none absolute inset-0 opacity-40"
-          aria-hidden
-          style={{
-            backgroundImage: `radial-gradient(circle at 20% 50%, rgba(252,90,49,0.25) 0%, transparent 50%),
-              radial-gradient(circle at 80% 50%, rgba(252,90,49,0.15) 0%, transparent 45%)`,
-          }}
-        />
-      )}
+      <div
+        className="pointer-events-none absolute inset-0 opacity-40 max-md:opacity-30"
+        aria-hidden
+        style={{
+          backgroundImage: `radial-gradient(circle at 20% 50%, rgba(252,90,49,0.25) 0%, transparent 50%),
+            radial-gradient(circle at 80% 50%, rgba(252,90,49,0.15) 0%, transparent 45%)`,
+        }}
+      />
+      <div
+        className="pointer-events-none absolute -left-20 top-0 size-64 rounded-full bg-brand/15 blur-2xl max-md:hidden sm:blur-3xl sm:bg-brand/20"
+        aria-hidden
+      />
 
       <Reveal className="relative mx-auto max-w-[720px] text-center">
         <h2 className="text-2xl font-bold tracking-tight text-foreground sm:text-3xl md:text-4xl">

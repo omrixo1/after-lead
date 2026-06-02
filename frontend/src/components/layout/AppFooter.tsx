@@ -1,5 +1,6 @@
 import { Link } from 'react-router-dom'
 
+import { API_DOCS_URL } from '@/pages/settings/settings-types'
 import { cn } from '@/lib/utils'
 
 const linkClass =
@@ -9,15 +10,16 @@ function Pipe() {
   return <span className="hidden text-border sm:inline" aria-hidden>|</span>
 }
 
-/** Pied de page zone contenu : suit le thème clair / sombre (tokens shadcn). */
-export function AppFooter() {
+/** Pied de page : ancré en bas de la zone contenu (viewport). */
+export function AppFooter({ className }: { className?: string }) {
   const year = new Date().getFullYear()
 
   return (
     <footer
       className={cn(
-        'shrink-0 bg-muted/60 py-2.5 text-[11px] leading-snug tracking-wide text-muted-foreground backdrop-blur-sm',
+        'shrink-0 border-t border-border/60 bg-muted/40 py-2.5 text-[11px] leading-snug tracking-wide text-muted-foreground backdrop-blur-sm',
         'dark:bg-muted/25',
+        className,
       )}
       role="contentinfo"
     >
@@ -31,7 +33,7 @@ export function AppFooter() {
             Journal d&apos;activité
           </Link>
           <Pipe />
-          <a href="/api/docs" target="_blank" rel="noopener noreferrer" className={linkClass}>
+          <a href={API_DOCS_URL} target="_blank" rel="noopener noreferrer" className={linkClass}>
             API & documentation
           </a>
           <Pipe />

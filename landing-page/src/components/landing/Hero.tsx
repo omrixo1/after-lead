@@ -49,7 +49,7 @@ function HeroTitle({ line1, line2 }: { line1: string; line2: string }) {
   )
 }
 
-function HeroBackground() {
+function HeroBackground({ lite }: { lite?: boolean }) {
   return (
     <div className="hero-sui__bg" aria-hidden>
       <div className="hero-sui__paint-wrap">
@@ -60,20 +60,32 @@ function HeroBackground() {
             <div className="hero-sui__ball hero-sui__ball--brand" />
             <div className="hero-sui__ball hero-sui__ball--dark" />
           </div>
-          <div
-            className="hero-sui__grain hero-sui__grain--fine"
-            style={{
-              backgroundImage: GRAIN_BG,
-              backgroundSize: '64px 64px',
-            }}
-          />
-          <div
-            className="hero-sui__grain hero-sui__grain--coarse"
-            style={{
-              backgroundImage: GRAIN_BG_COARSE,
-              backgroundSize: '112px 112px',
-            }}
-          />
+          {!lite ? (
+            <>
+              <div
+                className="hero-sui__grain hero-sui__grain--fine"
+                style={{
+                  backgroundImage: GRAIN_BG,
+                  backgroundSize: '64px 64px',
+                }}
+              />
+              <div
+                className="hero-sui__grain hero-sui__grain--coarse max-md:hidden"
+                style={{
+                  backgroundImage: GRAIN_BG_COARSE,
+                  backgroundSize: '112px 112px',
+                }}
+              />
+            </>
+          ) : (
+            <div
+              className="hero-sui__grain hero-sui__grain--fine opacity-60"
+              style={{
+                backgroundImage: GRAIN_BG,
+                backgroundSize: '80px 80px',
+              }}
+            />
+          )}
         </div>
       </div>
     </div>
@@ -125,16 +137,26 @@ function HeroImpactCopy() {
   )
 }
 
+function shouldSkipHeroIntro(): boolean {
+  if (typeof window === 'undefined') return true
+  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return true
+  if (window.matchMedia('(max-width: 767px)').matches) return true
+  if (window.matchMedia('(hover: none) and (pointer: coarse)').matches) return true
+  return prefersSimpleWave()
+}
+
 export function Hero() {
   const sectionRef = useRef<HTMLElement>(null)
   const demoRef = useRef<HTMLDivElement>(null)
   const [waveState, setWaveState] = useState<'pending' | 'playing' | 'done'>('pending')
   const [safariWave, setSafariWave] = useState(false)
+  const [heroLite, setHeroLite] = useState(true)
 
   useLayoutEffect(() => {
-    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    const skipIntro = shouldSkipHeroIntro()
+    setHeroLite(skipIntro)
     setSafariWave(prefersSimpleWave())
-    setWaveState(reducedMotion ? 'done' : 'playing')
+    setWaveState(skipIntro ? 'done' : 'playing')
   }, [])
 
   useEffect(() => {
@@ -170,6 +192,7 @@ export function Hero() {
   }, [waveState, safariWave])
 
   useEffect(() => {
+    if (heroLite) return
     const section = sectionRef.current
     const demo = demoRef.current
     if (!section || !demo) return
@@ -191,7 +214,7 @@ export function Hero() {
       observer.disconnect()
       window.removeEventListener('resize', syncGradientEnd)
     }
-  }, [])
+  }, [heroLite])
 
   const wavePlaying = waveState === 'playing'
   const waveReady = waveState !== 'pending'
@@ -201,7 +224,7 @@ export function Hero() {
       ref={sectionRef}
       className={`hero-sui relative -mt-[calc(3rem+0.75rem)] overflow-x-clip pt-[calc(3rem+0.75rem)] sm:-mt-[calc(3.5rem+1rem)] sm:pt-[calc(3.5rem+1rem)]${wavePlaying ? ' hero-sui--intro' : ''}${waveState === 'done' ? ' hero-sui--intro-done' : ''}${waveReady ? ' hero-sui--intro-ready' : ''}${safariWave ? ' hero-sui--wave-simple' : ''}`}
     >
-      <HeroBackground />
+      <HeroBackground lite={heroLite} />
 
       <div className="hero-sui__gradient-zone hero-sui__foreground relative z-10 mx-auto max-w-[1200px] overflow-visible px-4 sm:px-6">
         <div className="hero-sui__copy-stage relative z-10 flex flex-col items-center justify-center pb-8 text-center sm:min-h-[80svh] sm:py-12">
@@ -215,7 +238,7 @@ export function Hero() {
           id="demo"
           className="hero-sui__dashboard relative z-10 -mt-4 pb-10 pt-2 sm:-mt-28 sm:pb-24 sm:pt-0 md:-mt-32 md:pb-32"
         >
-          <HeroDashboardPanel scrollTargetRef={sectionRef} />
+          <HeroDashboardPanel />
         </div>
       </div>
     </section>

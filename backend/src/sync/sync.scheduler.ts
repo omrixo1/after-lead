@@ -25,23 +25,31 @@ export class SyncScheduler implements OnModuleInit {
     const integrations = await this.prisma.channelIntegration.findMany({
       where: {
         status: 'CONNECTED',
-        accessToken: { not: null },
+      },
+      select: {
+        id: true,
+        type: true,
+        shopDomain: true,
+        accessToken: true,
+        apiKey: true,
+        apiSecret: true,
+        lastSyncAt: true,
       },
     })
 
     for (const integration of integrations) {
+      if (!this.channelService.integrationHasSyncCredentials(integration)) {
+        continue
+      }
       try {
         this.logger.log(
           `[SYNC] Starting ${integration.type} ${integration.shopDomain ?? integration.id}`,
         )
-        const updatedAtMin = integration.lastSyncAt
-          ? new Date(integration.lastSyncAt.getTime() - 2 * 60 * 1000)
-          : new Date(Date.now() - 30 * 24 * 60 * 60 * 1000)
-        await this.channelService.syncOrders(integration.id, {
-          status: 'any',
-          limit: 50,
-          updated_at_min: updatedAtMin.toISOString(),
-        })
+        const params = this.channelService.buildOrderSyncParams(
+          integration.type,
+          integration.lastSyncAt,
+        )
+        await this.channelService.syncOrders(integration.id, params)
         this.logger.log(`[SYNC] Done ${integration.shopDomain ?? integration.id}`)
       } catch (err: unknown) {
         const msg = err instanceof Error ? err.message : String(err)

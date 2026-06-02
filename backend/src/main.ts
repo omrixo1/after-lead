@@ -62,7 +62,14 @@ async function bootstrap() {
     },
     credentials: true,
     methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
-    allowedHeaders: ['Content-Type', 'Authorization', 'x-api-key'],
+    allowedHeaders: [
+      'Content-Type',
+      'Authorization',
+      'x-api-key',
+      'x-afterlead-api-key',
+      'x-afterlead-timestamp',
+      'x-afterlead-api-signature',
+    ],
   })
   app.useGlobalPipes(
     new ValidationPipe({

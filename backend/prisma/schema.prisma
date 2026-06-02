@@ -39,6 +39,7 @@ enum ReturnReceiptCondition {
 enum ChannelType {
   SHOPIFY
   WOOCOMMERCE
+  PRESTASHOP
   TIKTOK_SHOP
   INSTAGRAM
   FACEBOOK_SHOP
@@ -175,6 +176,7 @@ model Tenant {
   wallet            TenantWallet?
   walletTransactions WalletTransaction[]
   platformWalletTransactions PlatformWalletTransaction[]
+  developerApiCredentials DeveloperApiCredential[]
 }
 
 /// Solde universel super admin (une seule caisse plateforme).
@@ -1206,6 +1208,25 @@ model AppSettings {
   /// Cles API developpeur generees (JSON `{ id, apiKey, secretKey, createdAt }[]`, max 5).
   developerApiCredentials Json @default("[]")
   updatedAt           DateTime @updatedAt
+
+  @@index([tenantId])
+}
+
+/// Cle API developpeur (stack custom) — auth HMAC, scopes, allowlist IP.
+model DeveloperApiCredential {
+  id               String   @id
+  tenantId         String
+  tenant           Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  name             String   @db.VarChar(64)
+  apiKey           String   @unique @db.VarChar(128)
+  /// Secret chiffre AES-256-GCM (base64 iv:tag:ciphertext) pour verification HMAC.
+  signingSecretEnc String   @db.Text
+  /// JSON `("ORDERS"|"PRODUCTS")[]`
+  scopes           Json     @default("[\"ORDERS\",\"PRODUCTS\"]")
+  /// JSON `string[]` — vide = toutes IP autorisees.
+  allowedIps       Json     @default("[]")
+  createdAt        DateTime @default(now())
+  lastUsedAt       DateTime?
 
   @@index([tenantId])
 }

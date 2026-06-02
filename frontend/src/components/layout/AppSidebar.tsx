@@ -105,7 +105,7 @@ export function AppSidebar({
                   <Tooltip delayDuration={0}>
                     <TooltipTrigger asChild>
                       <NavLink
-                        to="/settings"
+                        to="/settings/profil"
                         className={({ isActive }) => getCollapsedRailFooterClass(isActive)}
                         aria-label="Paramètres"
                       >
