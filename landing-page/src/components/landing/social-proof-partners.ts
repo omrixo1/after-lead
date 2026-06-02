@@ -6,6 +6,8 @@ export type SocialProofPartner = {
   srcDark?: string
   /** Logo horizontal (wordmark) : emplacement plus large dans le bandeau. */
   logoWide?: boolean
+  /** Facteur d’échelle visuelle (< 1 si le SVG remplit trop le slot). */
+  logoScale?: number
   /**
    * Raster avec texte/formes noires + couleurs de marque.
    * En dark : noir → blanc via filter (teintes préservées), pas d’invert total.
@@ -26,9 +28,15 @@ export const SOCIAL_PROOF_PARTNERS = [
     darkRecolorText: true,
   },
   {
+    name: 'WordPress',
+    src: '/logos/WordPress_logo.svg',
+    srcDark: '/logos/wordpress-dark.svg',
+    logoWide: true,
+  },
+  {
     name: 'PrestaShop',
-    src: '/logos/Prestashop.svg',
-    srcDark: '/logos/prestashop-dark.svg',
+    src: '/logos/prestashop_txt.svg',
+    srcDark: '/logos/prestashop_txt-dark.svg',
     logoWide: true,
   },
   {
@@ -36,6 +44,7 @@ export const SOCIAL_PROOF_PARTNERS = [
     src: '/logos/Meta_Platforms_Inc._logo.svg',
     srcDark: '/logos/meta-dark.svg',
     logoWide: true,
+    logoScale: 0.8,
   },
   {
     name: 'Shipper',

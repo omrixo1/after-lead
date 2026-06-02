@@ -21,7 +21,15 @@ function PartnerLogo({ partner }: { partner: SocialProofPartner }) {
       className={cn(
         'social-proof__item',
         partner.logoWide && 'social-proof__item--wide',
+        partner.logoScale != null && 'social-proof__item--scaled',
       )}
+      style={
+        partner.logoScale != null
+          ? ({
+              '--social-proof-logo-scale': partner.logoScale,
+            } as CSSProperties)
+          : undefined
+      }
     >
       <img
         src={partner.src}
