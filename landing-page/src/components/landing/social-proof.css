@@ -1,9 +1,18 @@
+.social-proof__viewport {
+  width: 100%;
+}
+
+.social-proof__track {
+  display: flex;
+  align-items: center;
+}
+
 .social-proof__item {
   display: inline-flex;
-  height: 2.25rem;
   flex-shrink: 0;
   align-items: center;
   justify-content: center;
+  height: 2.25rem;
   margin-inline: 2rem;
 }
 
@@ -16,7 +25,7 @@
 
 .social-proof__logo {
   display: block;
-  height: 100%;
+  height: 2.25rem;
   width: auto;
   max-width: 7.5rem;
   object-fit: contain;
@@ -27,6 +36,7 @@
 
 @media (min-width: 640px) {
   .social-proof__logo {
+    height: 2.5rem;
     max-width: 8.5rem;
   }
 }
@@ -37,4 +47,119 @@
 
 html.light .social-proof__logo {
   opacity: 0.88;
+}
+
+/* Safari / perf : une ligne, pas de marquee (évite logos coupés / chevauchés) */
+html[data-landing-perf='lite'] .social-proof {
+  min-height: 3.5rem;
+}
+
+html[data-landing-perf='lite'] .social-proof__viewport {
+  overflow-x: auto;
+  overflow-y: visible;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+}
+
+html[data-landing-perf='lite'] .social-proof__viewport::-webkit-scrollbar {
+  display: none;
+}
+
+html[data-landing-perf='lite'] .social-proof__track {
+  flex-wrap: nowrap;
+  width: max-content !important;
+  max-width: none;
+  justify-content: center;
+  gap: 1.5rem 2rem;
+  padding-inline: 1.25rem;
+  animation: none !important;
+}
+
+html[data-landing-perf='lite'] .social-proof__track .social-proof__item {
+  margin-inline: 0;
+}
+
+html[data-landing-perf='lite'] .social-proof__logo {
+  max-width: clamp(4.25rem, 7vw, 6.5rem);
+}
+
+html[data-landing-perf='lite'] .social-proof__track .social-proof__item:nth-child(n + 10) {
+  display: none;
+}
+
+html[data-landing-perf='lite'] .social-proof__edge {
+  display: none;
+}
+
+@media (min-width: 900px) {
+  html[data-landing-perf='lite'] .social-proof__viewport {
+    overflow-x: visible;
+  }
+
+  html[data-landing-perf='lite'] .social-proof__track {
+    width: 100% !important;
+    justify-content: space-evenly;
+    gap: 1rem;
+    padding-inline: 2rem;
+  }
+
+  html[data-landing-perf='lite'] .social-proof__logo {
+    max-width: 6.75rem;
+  }
+}
+
+@media (max-width: 767px) {
+  .social-proof__track {
+    flex-wrap: nowrap;
+    width: max-content !important;
+    justify-content: flex-start;
+    gap: 1.25rem 1.75rem;
+    padding-inline: 1rem;
+    animation: none !important;
+  }
+
+  .social-proof__track .social-proof__item {
+    margin-inline: 0;
+  }
+
+  .social-proof__track .social-proof__item:nth-child(n + 10) {
+    display: none;
+  }
+
+  .social-proof__edge {
+    display: none;
+  }
+
+  .social-proof__viewport {
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+  }
+
+  .social-proof__viewport::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .social-proof__track {
+    flex-wrap: wrap;
+    width: 100% !important;
+    justify-content: center;
+    gap: 1.25rem 2rem;
+    padding-inline: 1rem;
+    animation: none !important;
+  }
+
+  .social-proof__track .social-proof__item {
+    margin-inline: 0;
+  }
+
+  .social-proof__track .social-proof__item:nth-child(n + 10) {
+    display: none;
+  }
+
+  .social-proof__edge {
+    display: none;
+  }
 }

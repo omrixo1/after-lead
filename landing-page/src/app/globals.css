@@ -49,10 +49,11 @@
   --hero-ink-rgb: 1, 1, 2;
   --hero-stage: #010102;
   --hero-bg-gradient: radial-gradient(
-    ellipse 120% 80% at 50% 60%,
-    #fc5a31 0%,
-    #c42a00 35%,
-    #1a0800 65%,
+    ellipse 140% 95% at 50% 38%,
+    #ff6b3d 0%,
+    #fc5a31 22%,
+    #c42a00 42%,
+    #3d1208 68%,
     #0a0a0a 100%
   );
 }
@@ -331,7 +332,7 @@ h6,
   animation: marquee 42s linear infinite;
 }
 
-html[data-landing-perf='lite'] .marquee-track {
+html[data-landing-perf='lite'] .marquee-track:not(.social-proof__track) {
   animation: none;
 }
 

@@ -13,6 +13,10 @@ import { useLocale } from './locale-provider'
 
 import './hero-sui.css'
 
+const GRAIN_BG = `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='1.45' numOctaves='6' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E")`
+
+const GRAIN_BG_COARSE = `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='280' height='280'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.95' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E")`
+
 function HeroTitle({ line1, line2 }: { line1: string; line2: string }) {
   const second = line2.trim()
   const desktopText = second ? `${line1}\u00A0${second}` : line1.replace(/\s+/g, '\u00A0')
@@ -65,6 +69,20 @@ function HeroBackground({ lite }: { lite?: boolean }) {
             <div className="hero-sui__ball hero-sui__ball--brand" />
             <div className="hero-sui__ball hero-sui__ball--dark" />
           </div>
+          <div
+            className="hero-sui__grain hero-sui__grain--fine"
+            style={{
+              backgroundImage: GRAIN_BG,
+              backgroundSize: '64px 64px',
+            }}
+          />
+          <div
+            className="hero-sui__grain hero-sui__grain--coarse max-md:hidden"
+            style={{
+              backgroundImage: GRAIN_BG_COARSE,
+              backgroundSize: '112px 112px',
+            }}
+          />
         </div>
       </div>
     </div>

@@ -175,46 +175,35 @@
   transform: translateX(-50%);
 }
 
-.hero-sui__ball--light {
+/* Boules Sui — blur GPU uniquement hors mode statique (Safari/mobile) */
+.hero-sui:not(.hero-sui--static) .hero-sui__ball--light {
+  background-color: color-mix(in srgb, var(--hero-surface) 82%, #fff5f0);
   width: 210%;
   height: 175%;
   top: -52%;
-  filter: none;
-  background: radial-gradient(
-    ellipse 72% 68% at 50% 42%,
-    color-mix(in srgb, var(--hero-surface) 88%, #fff5f0) 0%,
-    color-mix(in srgb, var(--hero-surface) 45%, transparent) 52%,
-    transparent 72%
-  );
+  -webkit-filter: blur(clamp(80px, 16cqw, 220px));
+  filter: blur(clamp(80px, 16cqw, 220px));
 }
 
-.hero-sui__ball--brand {
+.hero-sui:not(.hero-sui--static) .hero-sui__ball--brand {
+  background-color: var(--hero-brand);
   width: 195%;
   height: 180%;
   top: -98%;
-  filter: none;
-  background: radial-gradient(
-    ellipse 70% 65% at 50% 48%,
-    color-mix(in srgb, var(--hero-brand) 92%, #fff) 0%,
-    color-mix(in srgb, var(--hero-brand) 55%, transparent) 48%,
-    transparent 70%
-  );
+  -webkit-filter: blur(clamp(80px, 16cqw, 220px));
+  filter: blur(clamp(80px, 16cqw, 220px));
 }
 
-.hero-sui__ball--dark {
+.hero-sui:not(.hero-sui--static) .hero-sui__ball--dark {
+  background-color: var(--hero-ink);
   width: 225%;
   height: 180%;
   top: -126%;
-  filter: none;
-  background: radial-gradient(
-    ellipse 75% 70% at 50% 55%,
-    var(--hero-ink) 0%,
-    color-mix(in srgb, var(--hero-ink) 70%, transparent) 45%,
-    transparent 72%
-  );
+  -webkit-filter: blur(clamp(104px, 20cqw, 280px));
+  filter: blur(clamp(104px, 20cqw, 280px));
 }
 
-html.dark .hero-sui__ball--dark {
+html.dark .hero-sui:not(.hero-sui--static) .hero-sui__ball--dark {
   background-color: #010102;
 }
 
@@ -226,15 +215,15 @@ html.light .hero-sui__color-overlay {
   opacity: 0.68;
 }
 
-html.light .hero-sui__ball--light {
+html.light .hero-sui:not(.hero-sui--static) .hero-sui__ball--light {
   background-color: color-mix(in srgb, var(--hero-brand) 32%, #ffffff);
 }
 
-html.light .hero-sui__ball--dark {
+html.light .hero-sui:not(.hero-sui--static) .hero-sui__ball--dark {
   background-color: color-mix(in srgb, var(--hero-brand) 82%, #000000);
 }
 
-html.light .hero-sui__ball--brand {
+html.light .hero-sui:not(.hero-sui--static) .hero-sui__ball--brand {
   background-color: var(--hero-brand);
 }
 
