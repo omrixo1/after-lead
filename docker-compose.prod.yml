@@ -35,6 +35,9 @@ services:
       args:
         NEXT_PUBLIC_SITE_URL: https://afterlead.io
         NEXT_PUBLIC_APP_URL: https://app.afterlead.io
+    environment:
+      # ads.txt : définir sur l’hôte (ex. GOOGLE_ADS_PUBLISHER_ID=pub-xxxxxxxx)
+      GOOGLE_ADS_PUBLISHER_ID: ${GOOGLE_ADS_PUBLISHER_ID:-}
     restart: unless-stopped
     ports:
       - "127.0.0.1:3004:3000"

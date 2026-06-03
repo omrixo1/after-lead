@@ -163,13 +163,15 @@ export const rootMetadata: Metadata = {
   },
   icons: {
     icon: [
-      { url: '/favicons/favicon-16x16.png', sizes: '16x16', type: 'image/png' },
+      { url: '/favicons/favicon-48x48.png', sizes: '48x48', type: 'image/png' },
+      { url: '/favicons/favicon-96x96.png', sizes: '96x96', type: 'image/png' },
       { url: '/favicons/favicon-32x32.png', sizes: '32x32', type: 'image/png' },
+      { url: '/favicons/favicon-16x16.png', sizes: '16x16', type: 'image/png' },
+      { url: '/favicons/favicon.svg', type: 'image/svg+xml' },
     ],
     shortcut: '/favicons/favicon.ico',
     apple: [{ url: '/favicons/apple-touch-icon.png', sizes: '180x180', type: 'image/png' }],
   },
-  manifest: '/site.webmanifest',
   other: {
     'apple-mobile-web-app-title': SEO.siteName,
   },
@@ -185,7 +187,7 @@ export function organizationJsonLd() {
         name: LEGAL.companyName,
         legalName: LEGAL.companyName,
         url: SITE_URL,
-        logo: `${SITE_URL}/favicons/android-chrome-512x512.png`,
+        logo: `${SITE_URL}/favicons/web-app-manifest-512x512.png`,
         email: SEO.contactEmail,
         address: {
           '@type': 'PostalAddress',

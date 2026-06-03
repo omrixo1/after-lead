@@ -14,6 +14,8 @@ WORKDIR /app
 ENV NODE_ENV=production
 ENV PORT=3000
 ENV HOSTNAME=0.0.0.0
+# Optionnel : ID publisher Google (ex. pub-1234567890123456) pour /ads.txt
+# ENV GOOGLE_ADS_PUBLISHER_ID=
 COPY --from=builder /app/.next/standalone ./
 COPY --from=builder /app/.next/static ./.next/static
 COPY --from=builder /app/public ./public

@@ -8,11 +8,18 @@ const nextConfig: NextConfig = {
     optimizePackageImports: ['framer-motion', 'lucide-react'],
   },
   async redirects() {
-    return LEGACY_ROUTE_REDIRECTS.map((r) => ({
-      source: r.source,
-      destination: r.destination,
-      permanent: true,
-    }))
+    return [
+      {
+        source: '/site.webmanifest',
+        destination: '/manifest.webmanifest',
+        permanent: true,
+      },
+      ...LEGACY_ROUTE_REDIRECTS.map((r) => ({
+        source: r.source,
+        destination: r.destination,
+        permanent: true,
+      })),
+    ]
   },
 }
 
