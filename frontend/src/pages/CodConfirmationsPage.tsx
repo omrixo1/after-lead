@@ -5,9 +5,6 @@ import {
   CheckCircle2,
   ChevronDown,
   History,
-  ChevronLeft,
-  ChevronRight,
-  ChevronsLeft,
   Columns2,
   Download,
   FileSpreadsheet,
@@ -88,13 +85,7 @@ import {
   academySuccessText,
   academySuccessTint,
 } from '@/lib/academy-ui'
-import {
-  COD_PAGE_SIZE_OPTIONS,
-  getStoredCodPageSize,
-  normalizeCodPageSize,
-  persistCodPagePrefs,
-  type CodPageSize,
-} from '@/lib/cod-page-prefs'
+import { getStoredCodPageSize, type CodPageSize } from '@/lib/cod-page-prefs'
 import { getShopifyStoresSessionCache, setShopifyStoresSessionCache } from '@/lib/shopify-stores-session-cache'
 import {
   type CodAppSettings,
@@ -227,7 +218,6 @@ import {
   statusLabel,
   statusLabelFromHistorySlug,
   toDatetimeLocalValue,
-  visiblePageItems,
 } from '@/pages/cod-confirmations/lib/cod-labels'
 import { mergeOptimisticCodConfirmation } from '@/pages/cod-confirmations/lib/cod-optimistic'
 import {
@@ -249,6 +239,7 @@ import {
   serializeMarkMenuForCompare,
   serializePurchaseReasonsForCompare,
 } from '@/pages/cod-confirmations/lib/cod-settings-ui'
+import { CodTablePagination } from '@/pages/cod-confirmations/components/CodTablePagination'
 import { buildCodTableRows } from '@/pages/cod-confirmations/lib/cod-table-rows'
 
 
@@ -3457,155 +3448,61 @@ export function CodConfirmationsPage() {
               </Table>
             </div>
             )}
-            <div className="mt-4 flex min-w-0 flex-col gap-3 border-t border-border/70 pt-4 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:gap-x-4">
-              <p className="min-w-0 text-xs tabular-nums text-muted-foreground sm:min-h-[2rem] sm:max-w-[min(100%,28rem)]">
-                {totalOrders === 0
-                  ? '—'
-                  : `Affichage ${safePage * perPageResolved + 1}–${Math.min(totalOrders, (safePage + 1) * perPageResolved)} sur ${totalOrders} commande${totalOrders > 1 ? 's' : ''}`}
-              </p>
-              <div className="flex min-w-0 shrink-0 flex-wrap items-center gap-3">
-                <label className="flex items-center gap-2 text-xs text-muted-foreground">
-                  <span className="whitespace-nowrap">Par page</span>
-                  <select
-                    value={pageSize}
-                    aria-label="Nombre de commandes par page"
-                    onChange={(e) => {
-                      const n = normalizeCodPageSize(Number(e.target.value), 25)
-                      setPageSize(n)
-                      setPage(0)
-                      setPageCursor(null)
-                      setCursorStack([])
-                      persistCodPagePrefs({ pageSize: n })
-                    }}
-                    className={cn(
-                      'h-8 rounded-lg border border-input bg-background px-2 py-1 text-xs font-medium text-foreground shadow-xs outline-none',
-                      'focus-visible:ring-2 focus-visible:ring-ring/40',
-                    )}
-                  >
-                    {COD_PAGE_SIZE_OPTIONS.map((n) => (
-                      <option key={n} value={n}>
-                        {n}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <nav
-                  className="flex max-w-full flex-wrap items-center gap-1 overflow-x-auto pb-0.5 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:pb-0"
-                  aria-label={`Pagination, page ${displayCurrentOneBased} sur ${displayPageCount}`}
-                >
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    className="h-8 px-2"
-                    disabled={cursorStack.length === 0 && page === 0}
-                    onClick={() => {
-                      setPage(0)
-                      setPageCursor(null)
-                      setCursorStack([])
-                    }}
-                    aria-label="Première page"
-                    title="Revenir à la première page"
-                  >
-                    <ChevronsLeft className="size-4" aria-hidden />
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    className="h-8 px-2"
-                    disabled={cursorStack.length === 0}
-                    onClick={() => {
-                      setCursorStack((stack) => {
-                        const next = stack.slice(0, -1)
-                        setPageCursor(next[next.length - 1] ?? null)
-                        setPage((p) => Math.max(0, p - 1))
-                        return next
-                      })
-                    }}
-                    aria-label="Page précédente"
-                  >
-                    <ChevronLeft className="size-4" aria-hidden />
-                  </Button>
-                  <span className="flex h-8 min-w-[2.75rem] items-center justify-center px-1.5 text-xs font-medium tabular-nums text-muted-foreground">
-                    <span className="text-foreground">{displayCurrentOneBased}</span>
-                    <span className="mx-0.5 text-muted-foreground/70" aria-hidden>
-                      /
-                    </span>
-                    <span>{displayPageCount}</span>
-                  </span>
-                  {visiblePageItems(displayPageCount, displayCurrentOneBased - 1).map((item, idx) =>
-                    item === 'ellipsis' ? (
-                      <span
-                        key={`ellipsis-${idx}`}
-                        className="flex h-8 min-w-8 select-none items-center justify-center px-1 font-medium leading-none tracking-[0.2em] text-muted-foreground"
-                        aria-hidden
-                      >
-                        ···
-                      </span>
-                    ) : (
-                      <Button
-                        key={item}
-                        type="button"
-                        variant={item === displayCurrentOneBased ? 'default' : 'outline'}
-                        size="sm"
-                        className="h-8 min-w-8 px-2"
-                        disabled={
-                          ordersQuery.isFetching ||
-                          item === displayCurrentOneBased ||
-                          item > cursorNavPageCount
-                        }
-                        title={
-                          item > cursorNavPageCount
-                            ? 'Avancez page par page pour atteindre cette page (navigation par curseur).'
-                            : undefined
-                        }
-                        onClick={() => {
-                          const targetIndex = item - 1
-                          if (targetIndex === safePage) return
-                          if (targetIndex === safePage + 1) {
-                            const next = ordersQuery.data?.nextCursor
-                            if (!next) return
-                            setCursorStack((stack) => [...stack, pageCursor])
-                            setPageCursor(next)
-                            setPage(targetIndex)
-                            return
-                          }
-                          if (targetIndex <= cursorStack.length) {
-                            setPageCursor(cursorStack[targetIndex] ?? null)
-                            setCursorStack((stack) => stack.slice(0, targetIndex))
-                            setPage(targetIndex)
-                          }
-                        }}
-                        aria-label={
-                          item === displayCurrentOneBased ? `Page ${item}` : `Aller à la page ${item}`
-                        }
-                        aria-current={item === displayCurrentOneBased ? 'page' : undefined}
-                      >
-                        {item}
-                      </Button>
-                    ),
-                  )}
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    className="h-8 px-2"
-                    disabled={!ordersQuery.data?.hasMore || !ordersQuery.data?.nextCursor}
-                    onClick={() => {
-                      const next = ordersQuery.data?.nextCursor
-                      if (!next) return
-                      setCursorStack((stack) => [...stack, pageCursor])
-                      setPageCursor(next)
-                      setPage((p) => p + 1)
-                    }}
-                    aria-label="Page suivante"
-                  >
-                    <ChevronRight className="size-4" aria-hidden />
-                  </Button>
-                </nav>
-              </div>
-            </div>
+            <CodTablePagination
+              totalOrders={totalOrders}
+              safePage={safePage}
+              perPageResolved={perPageResolved}
+              pageSize={pageSize}
+              displayPageCount={displayPageCount}
+              displayCurrentOneBased={displayCurrentOneBased}
+              cursorStack={cursorStack}
+              cursorNavPageCount={cursorNavPageCount}
+              hasNext={Boolean(ordersQuery.data?.hasMore)}
+              nextCursor={ordersQuery.data?.nextCursor ?? null}
+              isFetching={ordersQuery.isFetching}
+              onPageSizeChange={(n) => {
+                setPageSize(n)
+                setPage(0)
+                setPageCursor(null)
+                setCursorStack([])
+              }}
+              onGoToFirstPage={() => {
+                setPage(0)
+                setPageCursor(null)
+                setCursorStack([])
+              }}
+              onGoToPreviousPage={() => {
+                setCursorStack((stack) => {
+                  const next = stack.slice(0, -1)
+                  setPageCursor(next[next.length - 1] ?? null)
+                  setPage((p) => Math.max(0, p - 1))
+                  return next
+                })
+              }}
+              onGoToPage={(targetIndex) => {
+                if (targetIndex === safePage) return
+                if (targetIndex === safePage + 1) {
+                  const next = ordersQuery.data?.nextCursor
+                  if (!next) return
+                  setCursorStack((stack) => [...stack, pageCursor])
+                  setPageCursor(next)
+                  setPage(targetIndex)
+                  return
+                }
+                if (targetIndex <= cursorStack.length) {
+                  setPageCursor(cursorStack[targetIndex] ?? null)
+                  setCursorStack((stack) => stack.slice(0, targetIndex))
+                  setPage(targetIndex)
+                }
+              }}
+              onGoToNextPage={() => {
+                const next = ordersQuery.data?.nextCursor
+                if (!next) return
+                setCursorStack((stack) => [...stack, pageCursor])
+                setPageCursor(next)
+                setPage((p) => p + 1)
+              }}
+            />
             </>
           )}
         </CardContent>
