@@ -19,10 +19,15 @@ const AskAiHostContext = createContext<AskAiHostContextValue | null>(null)
 export function AskAiHostProvider({ children }: { children: ReactNode }) {
   const [panelOpen, setPanelOpen] = useState(false)
   const [fullscreenOpen, setFullscreenOpen] = useState(false)
+  const [chatMounted, setChatMounted] = useState(false)
 
-  const openPanel = useCallback(() => setPanelOpen(true), [])
+  const openPanel = useCallback(() => {
+    setChatMounted(true)
+    setPanelOpen(true)
+  }, [])
   const closePanel = useCallback(() => setPanelOpen(false), [])
   const expandFullscreen = useCallback(() => {
+    setChatMounted(true)
     setPanelOpen(false)
     setFullscreenOpen(true)
   }, [])
@@ -54,21 +59,23 @@ export function AskAiHostProvider({ children }: { children: ReactNode }) {
   )
 
   return (
-    <AskAiChatProvider>
-      <AskAiHostContext.Provider value={value}>
-        {children}
-        <AskAiSlidePanel
-          open={panelOpen}
-          onOpenChange={setPanelOpen}
-          onExpand={expandFullscreen}
-        />
-        <AskAiFullscreenModal
-          open={fullscreenOpen}
-          onOpenChange={setFullscreenOpen}
-          onMinimize={minimizeFullscreen}
-        />
-      </AskAiHostContext.Provider>
-    </AskAiChatProvider>
+    <AskAiHostContext.Provider value={value}>
+      {children}
+      {chatMounted ? (
+        <AskAiChatProvider>
+          <AskAiSlidePanel
+            open={panelOpen}
+            onOpenChange={setPanelOpen}
+            onExpand={expandFullscreen}
+          />
+          <AskAiFullscreenModal
+            open={fullscreenOpen}
+            onOpenChange={setFullscreenOpen}
+            onMinimize={minimizeFullscreen}
+          />
+        </AskAiChatProvider>
+      ) : null}
+    </AskAiHostContext.Provider>
   )
 }
 
