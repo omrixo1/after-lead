@@ -295,16 +295,16 @@ export function InventoryPage() {
     estimateSize: () => 52,
     overscan: 12,
   })
-  const inventoryVirtualRows = levels.length > 80 ? inventoryVirtualizer.getVirtualItems() : null
+  const inventoryVirtualRows = inventoryVirtualizer.getVirtualItems()
   const inventoryRenderedRows = inventoryVirtualRows
-    ? inventoryVirtualRows.map((row) => levels[row.index]).filter((row): row is InventoryLevelRow => Boolean(row))
-    : levels
-  const inventoryPaddingTop = inventoryVirtualRows?.[0]?.start ?? 0
+    .map((row) => levels[row.index])
+    .filter((row): row is InventoryLevelRow => Boolean(row))
+  const inventoryPaddingTop = inventoryVirtualRows[0]?.start ?? 0
   const inventoryPaddingBottom =
-    inventoryVirtualRows && inventoryVirtualRows.length > 0
+    inventoryVirtualRows.length > 0
       ? Math.max(
           0,
-          inventoryVirtualizer.getTotalSize() - inventoryVirtualRows[inventoryVirtualRows.length - 1].end,
+          inventoryVirtualizer.getTotalSize() - inventoryVirtualRows[inventoryVirtualRows.length - 1]!.end,
         )
       : 0
   const inventoryColSpan = visibleColumnIds.length + 2
