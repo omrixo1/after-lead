@@ -117,11 +117,9 @@ import { useCodConfirmFlow } from '@/pages/cod-confirmations/hooks/useCodConfirm
 import { useCodTableRows } from '@/pages/cod-confirmations/hooks/useCodTableRows'
 import type { CodRowActions } from '@/pages/cod-confirmations/components/columns/cod-row-actions'
 
-
-
-
 const COD_SHOP_NONE = '__cod_shop_none__'
 
+/** Orchestrateur COD : guards, hooks, handlers ligne/modale, effet delivery sync (5.3), composition table + dialogs. */
 export function CodConfirmationsPage() {
   const { setPageHeaderEnd } = useOutletContext<AppLayoutOutletContext>()
   const { token, user } = useAuth()
@@ -201,6 +199,8 @@ export function CodConfirmationsPage() {
   const [disqualifyModalOrder, setDisqualifyModalOrder] = useState<ShopifyOrder | null>(null)
   const [orderDetailsModalOrder, setOrderDetailsModalOrder] = useState<ShopifyOrder | null>(null)
   const [blacklistBusy, setBlacklistBusy] = useState(false)
+
+  // --- Settings & fulfillment loaders ---
 
   const loadCodSettings = useCallback(async (force = false) => {
     if (!token) {
@@ -314,6 +314,8 @@ export function CodConfirmationsPage() {
     return codDisqualificationReasonOptions.filter((o) => enabled.has(o.slug))
   }, [codSettings])
 
+  // --- Stores ---
+
   const loadStores = useCallback(
     async (force = false) => {
       if (!token) return
@@ -352,6 +354,8 @@ export function CodConfirmationsPage() {
     const t = window.setTimeout(() => setDebouncedSearch(searchQuery.trim()), 300)
     return () => clearTimeout(t)
   }, [searchQuery])
+
+  // --- Orders query & confirmations state ---
 
   const {
     codOrdersQueryKey,
@@ -538,6 +542,8 @@ export function CodConfirmationsPage() {
     if (!selectedShopDomain) return
     setActiveShopifyShopDomain(selectedShopDomain)
   }, [selectedShopDomain])
+
+  // --- Row & modal handlers (mark / schedule / disqualify / blacklist) ---
 
   const updateStatus = useCallback(
     (order: ShopifyOrder, status: CodConfirmationStatus) => {
@@ -831,6 +837,8 @@ export function CodConfirmationsPage() {
     }
   }
 
+  // --- Table derived values ---
+
   const ordersFetchError = ordersQuery.isError
     ? ordersQuery.error instanceof ApiError
       ? ordersQuery.error.message
@@ -862,6 +870,8 @@ export function CodConfirmationsPage() {
     () => (codSettings ? deriveCodPurchaseReasonsForUi(codSettings) : []),
     [codSettings],
   )
+
+  // --- Confirm modal flow ---
 
   const {
     confirmModalOrder,
@@ -931,6 +941,8 @@ export function CodConfirmationsPage() {
 
   const pagedOrderIdsKey = useMemo(() => pagedOrders.map((o) => o.id).join(','), [pagedOrders])
 
+  // --- Delivery sync forcé (red flag 5.3) — intentionally kept in page orchestrator ---
+
   useEffect(() => {
     if (!token || !selectedShopDomain || fulfillmentSettingsLoading) return
 
@@ -997,6 +1009,8 @@ export function CodConfirmationsPage() {
     ordersQuery.dataUpdatedAt,
   ])
 
+  // --- Guards ---
+
   if (!fulfillmentNavReady || fulfillmentSettingsLoading) {
     return <ErpPageLoadingCard />
   }
@@ -1062,6 +1076,8 @@ export function CodConfirmationsPage() {
       </div>
     )
   }
+
+  // --- Render ---
 
   return (
     <>
