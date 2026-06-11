@@ -140,6 +140,18 @@
   --color-brand-red: var(--brand-red);
   --color-success: var(--success);
   --color-success-foreground: var(--success-foreground);
+  /* ERP semantic tokens (Phase 0) — see frontend/CONTRIBUTING.md */
+  --color-erp-strong: var(--erp-text-strong);
+  --color-erp-muted: var(--erp-text-muted);
+  --color-erp-subtle: var(--erp-border-subtle);
+  --color-erp-surface-segmented: var(--erp-surface-segmented);
+  --color-erp-surface-segmented-70: var(--erp-surface-segmented-70);
+  --color-erp-surface-segmented-60: var(--erp-surface-segmented-60);
+  --color-erp-surface-faint: var(--erp-surface-faint);
+  --color-erp-surface-toolbar: var(--erp-surface-toolbar);
+  --color-erp-text-on-toolbar: var(--erp-text-on-toolbar);
+  --text-erp-xs: var(--erp-text-xs);
+  --text-erp-caption: var(--erp-text-caption);
   --radius-sm: calc(var(--radius) * 0.65);
   --radius-md: calc(var(--radius) * 0.85);
   --radius-lg: var(--radius);
@@ -212,6 +224,23 @@
   /* Duotone Lucide */
   --erp-icon-fill-mix: 5%;
   --erp-icon-stroke-from: var(--brand-black);
+
+  /*
+   * ERP semantic tokens — toolbar / data-page grays (Phase 0 aliases).
+   * Light values match legacy hex in className; use text-erp-strong, etc.
+   */
+  --erp-text-strong: #1f2937;
+  --erp-text-muted: #6b7280;
+  --erp-border-subtle: #e5e7eb;
+  --erp-surface-segmented: color-mix(in srgb, #fafafa 80%, transparent);
+  --erp-surface-segmented-70: color-mix(in srgb, #fafafa 70%, transparent);
+  --erp-surface-segmented-60: color-mix(in srgb, #fafafa 60%, transparent);
+  --erp-surface-faint: #fafafa;
+  /* Dark toolbar control surface (filter pills stay white; variant=toolbar uses this) */
+  --erp-surface-toolbar: var(--erp-text-strong);
+  --erp-text-on-toolbar: #ffffff;
+  --erp-text-xs: 0.6875rem; /* 11px */
+  --erp-text-caption: 0.75rem; /* 12px */
 }
 
 .dark {
@@ -251,6 +280,17 @@
   --sidebar-ring: rgba(252, 90, 49, 0.35);
   --erp-icon-fill-mix: 4%;
   --erp-icon-stroke-from: var(--brand-muted);
+
+  /* Match dark: pairs used with text-[#…] dark:text-foreground / dark:border-border */
+  --erp-text-strong: var(--foreground);
+  --erp-text-muted: var(--muted-foreground);
+  --erp-border-subtle: var(--border);
+  --erp-surface-segmented: color-mix(in srgb, var(--muted) 20%, transparent);
+  --erp-surface-segmented-70: color-mix(in srgb, var(--muted) 20%, transparent);
+  --erp-surface-segmented-60: color-mix(in srgb, var(--muted) 15%, transparent);
+  --erp-surface-faint: color-mix(in srgb, var(--muted) 30%, transparent);
+  --erp-surface-toolbar: var(--secondary);
+  --erp-text-on-toolbar: var(--secondary-foreground);
 }
 
 @layer base {
