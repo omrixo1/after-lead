@@ -1,4 +1,4 @@
-import { CalendarClock, ChevronDown, Info, Settings } from 'lucide-react'
+import { ChevronDown, Info, Settings } from 'lucide-react'
 import {
   startTransition,
   useCallback,
@@ -18,7 +18,6 @@ import { Dialog as DialogPrimitive } from 'radix-ui'
 
 import { useAuth } from '@/auth/auth-context'
 import { useFulfillmentNavigation } from '@/context/fulfillment-navigation-context'
-import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader } from '@/components/ui/card'
 import { ErpPageLoadingCard } from '@/components/shared/after-lead-loading'
@@ -30,9 +29,8 @@ import {
   DropdownMenuRadioItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { SkeletonTable } from '@/components/ui/Skeleton'
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
+import { Table, TableBody, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { getActiveShopifyShopDomain, setActiveShopifyShopDomain } from '@/lib/active-shopify-shop'
 import { onFulfillmentChanged } from '@/lib/fulfillment-events'
@@ -56,8 +54,6 @@ import {
   getFulfillmentAppSettings,
 } from '@/lib/app-settings-api'
 import { deriveCodPurchaseReasonsForUi } from '@/lib/cod-purchase-reasons-ui'
-import { COD_FLAGGED_CLIENT_TEXT_CLASS } from '@/lib/cod-blacklist-ui'
-import { orderFulfillmentConfigTypeForLabels } from '@/lib/cod-delivery-column-display'
 import { codDeliveryTypeUiLabel } from '@/lib/cod-delivery-ui-labels'
 import {
   codStockPreviewCacheKey,
@@ -129,31 +125,17 @@ import {
   type CodStatusFilter,
   type FinancialFilter,
   codColumnTextAlign,
-  codRowEffectivePhoneRaw,
-  codRowHasDialablePhone,
   codShopDisplayLabel,
-  codShowsInternalDeliveryPipeline,
   codToolbarShopTriggerClass,
-  deliveryStatusBadgeClass,
   deliveryStatusLabel,
   dtf,
-  formatOrderTotal,
-  formatOrderTotalAmountOnly,
-  formatPhoneForTable,
   isCodColumnId,
-  mergeCodActivityNewestFirst,
-  orderLineItemsTotalQty,
-  orderSourceLabel,
-  orderedProductLabel,
-  parseCodCallHistory,
-  statusLabelFromHistorySlug,
 } from '@/pages/cod-confirmations/lib/cod-labels'
 import { mergeOptimisticCodConfirmation } from '@/pages/cod-confirmations/lib/cod-optimistic'
 import {
   codDisqualificationReasonOptions,
   deriveCodDisqualReasonItemsForUi,
   deriveCodMarkMenuItemsForUi,
-  labelForDisqualReasonSlug,
   markOptions,
   mergeCodAppSettingsForUi,
 } from '@/pages/cod-confirmations/lib/cod-settings-ui'
@@ -161,15 +143,13 @@ import { CodEmptyState } from '@/pages/cod-confirmations/components/CodEmptyStat
 import { CodToolbar } from '@/pages/cod-confirmations/components/CodToolbar'
 import { CodTableErrorBanners } from '@/pages/cod-confirmations/components/CodTableErrorBanners'
 import { CodTablePagination } from '@/pages/cod-confirmations/components/CodTablePagination'
+import { CodTableRow } from '@/pages/cod-confirmations/components/CodTableRow'
 import { CodDisqualifyDialog } from '@/pages/cod-confirmations/components/dialogs/CodDisqualifyDialog'
 import { CodSettingsDialog } from '@/pages/cod-confirmations/components/dialogs/CodSettingsDialog'
 import { CodScheduleCallbackDialog } from '@/pages/cod-confirmations/components/dialogs/CodScheduleCallbackDialog'
 import { useCodConfirmationsState } from '@/pages/cod-confirmations/hooks/useCodConfirmationsState'
 import { useCodOrdersQuery } from '@/pages/cod-confirmations/hooks/useCodOrdersQuery'
 import { useCodTableRows } from '@/pages/cod-confirmations/hooks/useCodTableRows'
-import { CodCallColumn } from '@/pages/cod-confirmations/components/columns/CodCallColumn'
-import { CodConfirmColumn } from '@/pages/cod-confirmations/components/columns/CodConfirmColumn'
-import { CodDeliveryBadge } from '@/pages/cod-confirmations/components/columns/CodDeliveryBadge'
 import type { CodRowActions } from '@/pages/cod-confirmations/components/columns/cod-row-actions'
 
 
@@ -1196,6 +1176,15 @@ export function CodConfirmationsPage() {
     ],
   )
 
+  const handleRowSelectedChange = useCallback((orderId: number, selected: boolean) => {
+    setSelectedRowIds((prev) => {
+      const next = new Set(prev)
+      if (selected) next.add(orderId)
+      else next.delete(orderId)
+      return next
+    })
+  }, [])
+
   function reopenConfirmModalAfterPersistFailure(order: ShopifyOrder) {
     setConfirmModalOrder(order)
     setConfirmOpenSeq((n) => n + 1)
@@ -1781,477 +1770,32 @@ export function CodConfirmationsPage() {
                 <TableBody>
                   {codTableRows.map((row) => {
                     const order = row.type === 'doublon_group' ? row.representative : row.order
-                    const doublonGroupOrders = row.type === 'doublon_group' ? row.orders : null
                     const key = String(order.id)
                     const conf = confirmationsByOrderId[key]
-                    const status: CodConfirmationStatus = conf?.status ?? 'pending'
-                    const orderFulfillmentCtx = orderFulfillmentConfigTypeForLabels(order, conf)
-                    const radioGroupValue: CodConfirmationStatus | undefined =
-                      status === 'pending' ? undefined : status
-                    const hasDialablePhone = codRowHasDialablePhone(order, conf)
-
-                    function cellClass(colId: CodColumnId): string {
-                      switch (colId) {
-                        case 'order':
-                          return 'font-mono text-[11px] font-medium tabular-nums leading-tight'
-                        case 'orderTotal':
-                          return 'whitespace-nowrap text-right text-[11px] tabular-nums font-medium leading-tight text-foreground'
-                        case 'qty':
-                          return 'whitespace-nowrap text-right text-[11px] tabular-nums text-muted-foreground leading-tight'
-                        case 'client':
-                          return 'truncate text-xs leading-tight'
-                        case 'source':
-                          return 'truncate text-[11px] text-muted-foreground leading-tight'
-                        case 'call':
-                          return 'whitespace-normal align-top'
-                        case 'confirm':
-                          return 'whitespace-normal align-middle px-0.5'
-                        case 'attempts':
-                          return 'whitespace-nowrap text-right text-[11px] tabular-nums text-muted-foreground leading-tight'
-                        case 'phone':
-                          return 'whitespace-nowrap text-right text-[11px] tabular-nums leading-tight'
-                        case 'product':
-                          return 'truncate text-[11px] text-muted-foreground leading-tight'
-                        case 'delivery':
-                          return 'min-w-0 align-middle whitespace-normal'
-                        case 'created':
-                          return 'whitespace-nowrap text-right text-[10px] tabular-nums text-muted-foreground leading-tight'
-                        case 'status':
-                          return 'text-right'
-                        case 'details':
-                          return 'text-center align-middle'
-                        default:
-                          return ''
-                      }
-                    }
-
-                    function cellContent(colId: CodColumnId) {
-                      switch (colId) {
-                        case 'order': {
-                          const popoverOrders = doublonGroupOrders
-                            ? doublonGroupOrders
-                            : order.is_doublon
-                              ? [order]
-                              : null
-                          const offPageOnly = !doublonGroupOrders && !!order.is_doublon
-                          return (
-                            <span className="inline-flex min-w-0 flex-wrap items-center gap-1.5">
-                              <span className="min-w-0 font-mono tabular-nums">{order.name}</span>
-                              {order.id < 0 ? (
-                                <Badge
-                                  variant="secondary"
-                                  className="h-5 shrink-0 border-sky-500/40 bg-sky-50 text-[10px] font-medium text-sky-900 dark:border-sky-500/30 dark:bg-sky-950/50 dark:text-sky-200"
-                                >
-                                  {(order.manual_source_label ?? '').trim() || 'Manuel'}
-                                </Badge>
-                              ) : null}
-                              {order.isCod === true ? (
-                                <Badge
-                                  variant="secondary"
-                                  className="h-5 shrink-0 border-amber-500/40 bg-amber-50 text-[10px] font-semibold text-amber-900 dark:border-amber-500/30 dark:bg-amber-950/50 dark:text-amber-200"
-                                >
-                                  COD
-                                </Badge>
-                              ) : null}
-                              {popoverOrders ? (
-                                <Popover>
-                                  <PopoverTrigger asChild>
-                                    <button
-                                      type="button"
-                                      title="Même numéro qu’une autre commande récente (7 j.) — cliquer pour la liste"
-                                      aria-label={
-                                        doublonGroupOrders
-                                          ? `Doublon : ${doublonGroupOrders.length} commandes liées`
-                                          : 'Doublon : voir le détail'
-                                      }
-                                      className={cn(
-                                        'inline-flex h-5 shrink-0 items-center justify-center rounded-md border px-1.5 text-[10px] font-semibold leading-none',
-                                        'border-amber-500/60 bg-amber-50 text-amber-800',
-                                        'cursor-pointer transition-colors hover:bg-amber-100/90',
-                                        'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/45',
-                                        'dark:border-amber-500/50 dark:bg-amber-950/50 dark:text-amber-200 dark:hover:bg-amber-950/70',
-                                      )}
-                                    >
-                                      {doublonGroupOrders
-                                        ? `Doublon (${doublonGroupOrders.length})`
-                                        : 'Doublon'}
-                                    </button>
-                                  </PopoverTrigger>
-                                  <PopoverContent
-                                    align="start"
-                                    side="bottom"
-                                    className="w-[min(22rem,calc(100vw-2rem))] p-3 text-xs"
-                                  >
-                                    <p className="mb-2 font-medium text-foreground">
-                                      Commandes avec le même numéro
-                                    </p>
-                                    {offPageOnly ? (
-                                      <p className="mb-2 text-[11px] leading-snug text-muted-foreground">
-                                        Une autre commande du groupe peut être hors de cette page (filtre /
-                                        pagination).
-                                      </p>
-                                    ) : null}
-                                    <ul className="max-h-[min(260px,44vh)] space-y-2 overflow-y-auto pr-0.5">
-                                      {popoverOrders.map((o) => (
-                                        <li
-                                          key={o.id}
-                                          className="flex flex-wrap items-start justify-between gap-2 border-b border-border/70 pb-2 last:border-0 last:pb-0"
-                                        >
-                                          <div className="min-w-0">
-                                            <p className="font-mono text-[11px] font-semibold tabular-nums text-foreground">
-                                              {o.name}
-                                            </p>
-                                            <p className="mt-0.5 text-[10px] tabular-nums text-muted-foreground">
-                                              {dtf.format(new Date(o.created_at))} · {formatOrderTotal(o)}
-                                            </p>
-                                          </div>
-                                          <Button
-                                            type="button"
-                                            variant="ghost"
-                                            size="sm"
-                                            className="h-7 shrink-0 px-2 text-[11px]"
-                                            onClick={() => setOrderDetailsModalOrder(o)}
-                                          >
-                                            Détails
-                                          </Button>
-                                        </li>
-                                      ))}
-                                    </ul>
-                                  </PopoverContent>
-                                </Popover>
-                              ) : null}
-                            </span>
-                          )
-                        }
-                        case 'orderTotal':
-                          return formatOrderTotalAmountOnly(order)
-                        case 'qty':
-                          return orderLineItemsTotalQty(order)
-                        case 'client': {
-                          const flagged = Boolean(order.blacklisted_customer)
-                          return (
-                            <span className="inline-flex min-w-0 max-w-full items-center gap-1">
-                              {flagged ? (
-                                <Tooltip>
-                                  <TooltipTrigger asChild>
-                                    <span
-                                      className={cn(
-                                        'shrink-0 cursor-default',
-                                        COD_FLAGGED_CLIENT_TEXT_CLASS,
-                                      )}
-                                      aria-label="Client blacklisté"
-                                    >
-                                      ⛔
-                                    </span>
-                                  </TooltipTrigger>
-                                  <TooltipContent side="bottom">Client blacklisté</TooltipContent>
-                                </Tooltip>
-                              ) : null}
-                              <span
-                                className={cn(
-                                  'min-w-0 truncate',
-                                  flagged && COD_FLAGGED_CLIENT_TEXT_CLASS,
-                                )}
-                              >
-                                {customerLabel(order)}
-                              </span>
-                            </span>
-                          )
-                        }
-                        case 'source':
-                          return orderSourceLabel(order)
-                        case 'call':
-                          return (
-                            <CodCallColumn
-                              order={order}
-                              status={status}
-                              conf={conf}
-                              radioGroupValue={radioGroupValue}
-                              hasDialablePhone={hasDialablePhone}
-                              markStatusMenuOrderId={markStatusMenuOrderId}
-                              onMarkStatusMenuOrderIdChange={setMarkStatusMenuOrderId}
-                              savingOrderId={savingOrderId}
-                              enabledMarkOptions={enabledMarkOptions}
-                              enabledDisqualReasonOptions={enabledDisqualReasonOptions}
-                              codSettings={codSettings}
-                              onError={setError}
-                              rowActions={rowActions}
-                            />
-                          )
-                        case 'confirm':
-                          return (
-                            <CodConfirmColumn
-                              order={order}
-                              status={status}
-                              conf={conf}
-                              hasDialablePhone={hasDialablePhone}
-                              savingOrderId={savingOrderId}
-                              rowActions={rowActions}
-                            />
-                          )
-                        case 'attempts': {
-                          const n = conf?.callAttempts ?? 0
-                          const maxAttempts = codSettings?.codMaxCallAttempts ?? 0
-                          const callHist = parseCodCallHistory(conf?.callHistory)
-                          const mergedActivity = mergeCodActivityNewestFirst(conf ?? undefined)
-                          const legacyExtra = Math.max(0, n - callHist.length)
-                          const showCapBanner = maxAttempts > 0 && n >= maxAttempts
-                          return (
-                            <Popover>
-                              <PopoverTrigger asChild>
-                                <button
-                                  type="button"
-                                  className={cn(
-                                    '-m-0.5 inline-flex min-h-7 w-full min-w-0 items-center justify-end gap-0.5 rounded-md px-1 py-0.5 text-right text-[11px] tabular-nums text-muted-foreground outline-none',
-                                    'underline decoration-dotted decoration-muted-foreground/70 underline-offset-2',
-                                    'hover:bg-muted/45 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring',
-                                  )}
-                                  aria-label={`${n} tentative(s) — ouvrir l’historique des actions COD`}
-                                >
-                                  {n}
-                                  <ChevronDown className="size-3 shrink-0 opacity-45" aria-hidden />
-                                </button>
-                              </PopoverTrigger>
-                              <PopoverContent
-                                align="end"
-                                side="bottom"
-                                className="max-h-[min(252px,55vh)] w-[min(18rem,calc(100vw-1.5rem))] overflow-y-auto p-3 text-xs"
-                              >
-                                {showCapBanner ? (
-                                  <div className="mb-3 rounded-lg border border-amber-200/90 bg-amber-50/95 px-2.5 py-2 text-[11px] leading-snug text-amber-950 dark:border-amber-900/45 dark:bg-amber-950/35 dark:text-amber-100">
-                                    <p className="font-semibold text-foreground dark:text-amber-50">
-                                      Plafond de tentatives atteint ({maxAttempts})
-                                    </p>
-                                    {conf?.disqualifiedReasonSlug ? (
-                                      <p className="mt-1 text-muted-foreground dark:text-amber-200/90">
-                                        Motif enregistré :{' '}
-                                        <span className="font-medium text-foreground dark:text-amber-50">
-                                          {labelForDisqualReasonSlug(
-                                            conf.disqualifiedReasonSlug,
-                                            codSettings?.codDisqualReasonItems,
-                                          )}
-                                        </span>
-                                      </p>
-                                    ) : (
-                                      <p className="mt-1 text-muted-foreground dark:text-amber-200/90">
-                                        Le nombre maximal de passages «&nbsp;Appelé&nbsp;» défini par l’administrateur
-                                        est atteint ; la fiche peut passer en annulée automatiquement.
-                                      </p>
-                                    )}
-                                  </div>
-                                ) : null}
-                                {mergedActivity.length > 0 ? (
-                                  <ul className="list-none space-y-2.5 text-left">
-                                    {mergedActivity.map((row, i) => (
-                                      <li
-                                        key={`${row.kind}-${row.at}-${i}`}
-                                        className="border-b border-border/70 pb-2.5 text-[11px] leading-snug last:border-0 last:pb-0"
-                                      >
-                                        {row.kind === 'status' ? (
-                                          <>
-                                            <p className="font-semibold text-foreground">
-                                              {statusLabelFromHistorySlug(row.status)}
-                                            </p>
-                                            <p className="mt-0.5 text-muted-foreground">
-                                              <span className="font-medium text-foreground/90">{row.byName}</span>
-                                              <span className="tabular-nums">
-                                                {' '}
-                                                · {dtf.format(new Date(row.at))}
-                                              </span>
-                                            </p>
-                                          </>
-                                        ) : (
-                                          <>
-                                            <p className="font-semibold text-foreground">
-                                              Tentative d’appel (compteur)
-                                            </p>
-                                            <p className="mt-0.5 text-muted-foreground">
-                                              <span className="font-medium text-foreground/90">{row.byName}</span>
-                                              <span className="tabular-nums">
-                                                {' '}
-                                                · {dtf.format(new Date(row.at))}
-                                              </span>
-                                            </p>
-                                          </>
-                                        )}
-                                      </li>
-                                    ))}
-                                  </ul>
-                                ) : n === 0 ? (
-                                  <p className="text-[11px] text-muted-foreground">Aucune action enregistrée.</p>
-                                ) : (
-                                  <p className="text-[11px] text-muted-foreground">
-                                    Détail indisponible — données antérieures à l’historique détaillé.
-                                  </p>
-                                )}
-                                {legacyExtra > 0 ? (
-                                  <p className="mt-2 border-t border-border pt-2 text-[11px] text-muted-foreground">
-                                    {legacyExtra} tentative(s) antérieure(s) sans détail dans l’historique.
-                                  </p>
-                                ) : null}
-                              </PopoverContent>
-                            </Popover>
-                          )
-                        }
-                        case 'phone': {
-                          const phone = codRowEffectivePhoneRaw(order, conf)
-                          const formatted = formatPhoneForTable(phone)
-                          const flagged = Boolean(order.blacklisted_customer)
-                          if (!formatted) {
-                            return <span className="text-muted-foreground">—</span>
-                          }
-                          return (
-                            <a
-                              href={formatted.href}
-                              className={cn(
-                                'inline-flex max-w-full items-center justify-end gap-1 font-mono text-[11px] font-semibold tabular-nums underline-offset-2 hover:underline',
-                                flagged
-                                  ? cn(
-                                      COD_FLAGGED_CLIENT_TEXT_CLASS,
-                                      'hover:text-[#C25555] dark:hover:text-[#F0B8B8]',
-                                    )
-                                  : 'text-slate-900 hover:text-[#1F2937] dark:text-foreground dark:hover:text-primary',
-                              )}
-                              title={phone}
-                            >
-                              {formatted.prefix ? (
-                                <span
-                                  className={cn(
-                                    'text-[10px] font-medium',
-                                    flagged
-                                      ? COD_FLAGGED_CLIENT_TEXT_CLASS
-                                      : 'text-[#1F2937] dark:text-primary',
-                                  )}
-                                >
-                                  {formatted.prefix}
-                                </span>
-                              ) : null}
-                              <span>{formatted.number}</span>
-                            </a>
-                          )
-                        }
-                        case 'product':
-                          return orderedProductLabel(order)
-                        case 'delivery':
-                          return (
-                            <CodDeliveryBadge
-                              order={order}
-                              conf={conf}
-                              status={status}
-                              deliveryDropdownOptions={deliveryDropdownOptions}
-                              fulfillmentSettings={fulfillmentSettings}
-                            />
-                          )
-                        case 'created':
-                          return dtf.format(new Date(order.created_at))
-                        case 'status':
-                          return (
-                            <div className="flex min-w-0 flex-col items-end gap-0.5 py-0.5 leading-tight">
-                              <Badge
-                                variant="secondary"
-                                className={cn(
-                                  'inline-flex h-5 max-w-[148px] truncate border-0 px-1.5 py-0 text-[10px] font-normal leading-none',
-                                  deliveryStatusBadgeClass(
-                                    conf?.deliveryType,
-                                    conf?.internalDeliveryStatus,
-                                    status,
-                                    {
-                                      erpOrderStatus: order.erp_order_status,
-                                      orderFulfillmentConfigType: orderFulfillmentCtx,
-                                      orderExecutionFulfillmentType: order.executionFulfillmentType,
-                                    },
-                                  ),
-                                )}
-                              >
-                                {deliveryStatusLabel(
-                                  conf?.deliveryType,
-                                  conf?.internalDeliveryStatus,
-                                  fulfillmentSettings,
-                                  orderFulfillmentCtx,
-                                  status,
-                                  {
-                                    erpOrderStatus: order.erp_order_status,
-                                    orderExecutionFulfillmentType: order.executionFulfillmentType,
-                                  },
-                                )}
-                              </Badge>
-                              {codShowsInternalDeliveryPipeline(status) &&
-                              conf?.deliveryType === 'internal' &&
-                              conf.internalDeliveryStatus === 'scheduled' &&
-                              conf.scheduledDeliveryAt ? (
-                                <span
-                                  className="inline-flex w-max max-w-[132px] items-center justify-end gap-1 whitespace-nowrap text-[10px] font-medium tabular-nums text-violet-700 dark:text-violet-200"
-                                  title={dtf.format(new Date(conf.scheduledDeliveryAt))}
-                                >
-                                  <CalendarClock className="size-3 shrink-0 opacity-80" aria-hidden />
-                                  <span>{dtf.format(new Date(conf.scheduledDeliveryAt))}</span>
-                                </span>
-                              ) : null}
-                            </div>
-                          )
-                        case 'details':
-                          return (
-                            <div className="flex justify-center py-0.5">
-                              <Button
-                                type="button"
-                                variant="outline"
-                                size="sm"
-                                className="h-8 gap-1 px-2 text-[11px]"
-                                aria-label={`Détails de la commande ${order.name}`}
-                                onClick={() => setOrderDetailsModalOrder(order)}
-                              >
-                                <Info className="size-3.5 shrink-0 opacity-90" aria-hidden />
-                                Détails
-                              </Button>
-                            </div>
-                          )
-                        default:
-                          return null
-                      }
-                    }
-
                     return (
-                      <TableRow
+                      <CodTableRow
                         key={
                           row.type === 'doublon_group'
                             ? `doublon-${row.orders.map((o) => o.id).join('-')}`
                             : order.id
                         }
-                      >
-                        <TableCell className="w-10 px-2 align-middle">
-                          <input
-                            type="checkbox"
-                            aria-label={`Selectionner la commande ${order.name}`}
-                            data-row-select="true"
-                            checked={selectedRowIds.has(order.id)}
-                            onChange={(e) =>
-                              setSelectedRowIds((prev) => {
-                                const next = new Set(prev)
-                                if (e.currentTarget.checked) next.add(order.id)
-                                else next.delete(order.id)
-                                return next
-                              })
-                            }
-                            className="size-4 cursor-pointer rounded border-slate-300 align-middle accent-[#1F2937]"
-                          />
-                        </TableCell>
-                        {visibleColumnOrder.map((colId) => {
-                          const meta = COD_COLUMN_META[colId]
-                          return (
-                            <TableCell
-                              key={colId}
-                              className={cn('min-w-0 px-1.5 py-1', cellClass(colId))}
-                              style={{
-                                width: widthOf(colId),
-                                minWidth: meta.minWidth,
-                                maxWidth: meta.maxWidth,
-                              }}
-                            >
-                              {cellContent(colId)}
-                            </TableCell>
-                          )
-                        })}
-                      </TableRow>
+                        row={row}
+                        conf={conf}
+                        visibleColumnOrder={visibleColumnOrder}
+                        widthOf={widthOf}
+                        selected={selectedRowIds.has(order.id)}
+                        onSelectedChange={handleRowSelectedChange}
+                        markStatusMenuOrderId={markStatusMenuOrderId}
+                        onMarkStatusMenuOrderIdChange={setMarkStatusMenuOrderId}
+                        savingOrderId={savingOrderId}
+                        codSettings={codSettings}
+                        fulfillmentSettings={fulfillmentSettings}
+                        deliveryDropdownOptions={deliveryDropdownOptions}
+                        enabledMarkOptions={enabledMarkOptions}
+                        enabledDisqualReasonOptions={enabledDisqualReasonOptions}
+                        rowActions={rowActions}
+                        onError={setError}
+                      />
                     )
                   })}
                 </TableBody>
