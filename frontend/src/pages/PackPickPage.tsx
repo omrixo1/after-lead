@@ -52,7 +52,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
-import { Input } from '@/components/ui/input'
+import { ErpPageToolbar } from '@/components/erp/ErpPageToolbar'
 import { ErpPageLoadingCard, PageLogoLoader } from '@/components/shared/after-lead-loading'
 import { StoreConnectionCallout } from '@/components/ui/store-connection-callout'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
@@ -107,7 +107,9 @@ import {
 import {
   TOOLBAR_DROPDOWN_MENU_CONTENT_CLASS,
   TOOLBAR_DROPDOWN_RADIO_ITEM_CLASS,
+  TOOLBAR_FILTER_PILL_ICON_CLASS,
   toolbarDropdownTriggerClass,
+  toolbarFilterPillClass,
 } from '@/lib/toolbar-dropdown-ui'
 import { cn } from '@/lib/utils'
 
@@ -145,16 +147,6 @@ const FULFILLMENT_FILTER_VALUES: PackPickFulfillmentFilter[] = [
 
 function packPickDriverDisplayName(user: AdminUserRow): string {
   return user.fullName?.trim() || user.email
-}
-
-function packPickToolbarFilterPillClass(active: boolean): string {
-  return cn(
-    'inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg border px-2.5 text-left text-sm font-medium leading-none shadow-xs outline-none transition-all duration-200',
-    'border-erp-subtle bg-white text-erp-strong hover:border-erp-strong/25 hover:shadow-sm',
-    'focus-visible:border-erp-strong/35 focus-visible:ring-2 focus-visible:ring-erp-strong/20',
-    'dark:border-border dark:bg-card dark:text-foreground dark:hover:border-primary/30',
-    active && 'border-erp-strong/30 bg-erp-strong/[0.06]',
-  )
 }
 
 export function PackPickPage() {
@@ -948,38 +940,18 @@ export function PackPickPage() {
 
       <Card className="rounded-lg border-0 bg-card shadow-sm ring-1 ring-black/[0.04] dark:ring-white/10">
         <CardHeader className="space-y-2 border-b border-slate-100 pb-2 dark:border-border/80">
-          <div
-            role="toolbar"
-            aria-label="Pack & Pick — filtres et actions"
-            className="grid gap-2"
-          >
-            <div
-              className="flex w-full min-w-0 flex-wrap items-center gap-2 rounded-xl border border-erp-subtle bg-erp-surface-segmented-70 p-1.5 dark:border-border"
-              role="group"
-              aria-label="Filtres et recherche"
-            >
-              <div className="relative h-9 w-[min(100%,216px)] shrink-0 sm:w-[min(100%,238px)]">
-                <Search
-                  className="pointer-events-none absolute left-2.5 top-1/2 size-[15px] -translate-y-1/2 text-muted-foreground"
-                  aria-hidden
-                  strokeWidth={2.25}
-                />
-                <Input
-                  type="search"
-                  value={searchQuery}
-                  onChange={(e) => {
-                    setSearchQuery(e.target.value)
-                    setSelectedIds(new Set())
-                  }}
-                  placeholder="Rechercher nº, client, téléphone, produit…"
-                  autoComplete="off"
-                  aria-label="Filtrer les commandes Pack & Pick"
-                  className={cn(
-                    'h-9 border-erp-subtle bg-white py-0 pl-9 pr-2.5 text-sm leading-9 shadow-xs dark:border-border dark:bg-card',
-                    'placeholder:text-muted-foreground/80',
-                  )}
-                />
-              </div>
+          <ErpPageToolbar
+            ariaLabel="Pack & Pick — filtres et actions"
+            search={{
+              value: searchQuery,
+              onChange: (value) => {
+                setSearchQuery(value)
+                setSelectedIds(new Set())
+              },
+              placeholder: 'Rechercher nº, client, téléphone, produit…',
+              ariaLabel: 'Filtrer les commandes Pack & Pick',
+            }}
+            periodFilter={
               <CodPeriodRangePicker
                 periodFrom={periodFrom}
                 periodTo={periodTo}
@@ -990,15 +962,17 @@ export function PackPickPage() {
                 }}
                 ariaSummaryPrefix="Plage de dates commande"
               />
+            }
+          >
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
                   <button
                     type="button"
-                    className={packPickToolbarFilterPillClass(fulfillmentFilter !== 'all')}
+                    className={toolbarFilterPillClass(fulfillmentFilter !== 'all')}
                     aria-label="Filtrer par type de livraison"
                   >
                     <Truck
-                      className="size-3.5 shrink-0 text-erp-strong opacity-90 dark:text-primary"
+                      className={TOOLBAR_FILTER_PILL_ICON_CLASS}
                       aria-hidden
                     />
                     <span className="max-w-[min(148px,calc(100vw-12rem))] truncate">
@@ -1035,11 +1009,11 @@ export function PackPickPage() {
                   <DropdownMenuTrigger asChild>
                     <button
                       type="button"
-                      className={packPickToolbarFilterPillClass(statusFilter !== 'all')}
+                      className={toolbarFilterPillClass(statusFilter !== 'all')}
                       aria-label="Filtrer par statut colis"
                     >
                       <ListFilter
-                        className="size-3.5 shrink-0 text-erp-strong opacity-90 dark:text-primary"
+                        className={TOOLBAR_FILTER_PILL_ICON_CLASS}
                         aria-hidden
                       />
                       <span className="max-w-[min(132px,calc(100vw-12rem))] truncate">
@@ -1221,8 +1195,7 @@ export function PackPickPage() {
                   ) : null}
                 </>
               ) : null}
-            </div>
-          </div>
+          </ErpPageToolbar>
         </CardHeader>
         <CardContent className="px-3 py-4 sm:px-4">
           {ordersQuery.isError && !error ? (
