@@ -38,6 +38,7 @@ export type ErpPageToolbarSearchProps = {
   onChange: (value: string) => void
   placeholder: string
   ariaLabel: string
+  disabled?: boolean
   /** Défaut : `sm:w-[min(100%,238px)]` */
   widthClass?: string
 }
@@ -47,6 +48,7 @@ export function ErpPageToolbarSearch({
   onChange,
   placeholder,
   ariaLabel,
+  disabled,
   widthClass = 'sm:w-[min(100%,238px)]',
 }: ErpPageToolbarSearchProps) {
   return (
@@ -68,6 +70,7 @@ export function ErpPageToolbarSearch({
         placeholder={placeholder}
         autoComplete="off"
         aria-label={ariaLabel}
+        disabled={disabled}
         className={ERP_PAGE_TOOLBAR_SEARCH_INPUT_CLASS}
       />
     </div>

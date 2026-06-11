@@ -6,9 +6,6 @@ import {
   Info,
   Layers,
   ListFilter,
-  Loader2,
-  RefreshCw,
-  Search,
   Users,
   X,
 } from 'lucide-react'
@@ -18,6 +15,11 @@ import { useSearchParams } from 'react-router-dom'
 
 import { useAuth } from '@/auth/auth-context'
 import { CodPeriodRangePicker } from '@/components/cod-period-range-picker'
+import {
+  ErpPageToolbar,
+  ErpPageToolbarActionsEnd,
+  ErpPageToolbarRefresh,
+} from '@/components/erp/ErpPageToolbar'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader } from '@/components/ui/card'
@@ -29,7 +31,6 @@ import {
   DropdownMenuRadioItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
-import { Input } from '@/components/ui/input'
 import { PageLogoLoader } from '@/components/shared/after-lead-loading'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { ApiError } from '@/lib/api'
@@ -53,24 +54,18 @@ import { listAuditLogs, type AuditLogRow } from '@/lib/audit-api'
 import { queryKeys } from '@/lib/query-keys'
 import { listAdmins, type AdminUserRow } from '@/lib/users-api'
 import { academySuccessBgSoft } from '@/lib/academy-ui'
+import {
+  TOOLBAR_COLUMN_CHECKBOX_ITEM_CLASS,
+  TOOLBAR_DROPDOWN_MENU_CONTENT_CLASS,
+  TOOLBAR_DROPDOWN_RADIO_ITEM_CLASS,
+  TOOLBAR_FILTER_PILL_ICON_CLASS,
+  toolbarFilterPillClass,
+} from '@/lib/toolbar-dropdown-ui'
 import { cn } from '@/lib/utils'
 
 const dtf = new Intl.DateTimeFormat('fr-FR', { dateStyle: 'short', timeStyle: 'short' })
 
 const AUDIT_HISTORY_TOOLBAR_LABEL = 'Historique — recherche et filtres'
-
-const AUDIT_TOOLBAR_MENU_CONTENT_CLASS =
-  'max-h-[min(420px,calc(100vh-8rem))] overflow-y-auto rounded-xl border border-slate-200/80 bg-white/95 p-1.5 shadow-xl backdrop-blur-sm dark:border-border dark:bg-card/95'
-
-function auditToolbarFilterPillClass(active: boolean): string {
-  return cn(
-    'inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg border px-2.5 text-left text-sm font-medium leading-none shadow-xs outline-none transition-all duration-200',
-    'border-[#E5E7EB] bg-white text-[#1F2937] hover:border-[#1F2937]/25 hover:shadow-sm',
-    'focus-visible:border-[#1F2937]/35 focus-visible:ring-2 focus-visible:ring-[#1F2937]/20',
-    'dark:border-border dark:bg-card dark:text-foreground dark:hover:border-primary/30',
-    active && 'border-[#1F2937]/30 bg-[#1F2937]/[0.06]',
-  )
-}
 
 type AuditColumnId = 'date' | 'user' | 'method' | 'description' | 'module'
 
@@ -384,36 +379,16 @@ export function HistoryPage() {
     <div className="space-y-6">
       <Card className="rounded-lg border-0 bg-card shadow-sm ring-1 ring-black/[0.04] dark:ring-white/10">
         <CardHeader className="space-y-2 border-b border-slate-100 pb-2 dark:border-border/80">
-          <div
-            role="toolbar"
-            aria-label={AUDIT_HISTORY_TOOLBAR_LABEL}
-            className="grid gap-2"
-          >
-            <div
-              className="flex w-full min-w-0 flex-wrap items-center gap-2 rounded-xl border border-[#E5E7EB] bg-[#FAFAFA]/70 p-1.5 dark:border-border dark:bg-muted/20"
-              role="group"
-              aria-label="Filtres et recherche"
-            >
-              <div className="relative h-9 w-[min(100%,320px)] shrink-0">
-                <Search
-                  className="pointer-events-none absolute left-2.5 top-1/2 size-[15px] -translate-y-1/2 text-muted-foreground"
-                  aria-hidden
-                  strokeWidth={2.25}
-                />
-                <Input
-                  type="search"
-                  value={searchInput}
-                  onChange={(e) => setSearchInput(e.target.value)}
-                  placeholder="Rechercher description, chemin, e-mail, action…"
-                  autoComplete="off"
-                  aria-label="Filtrer l’historique"
-                  className={cn(
-                    'h-9 border-[#E5E7EB] bg-white py-0 pl-9 pr-2.5 text-sm leading-9 shadow-xs dark:border-border dark:bg-card',
-                    'placeholder:text-muted-foreground/80',
-                  )}
-                />
-              </div>
-
+          <ErpPageToolbar
+            ariaLabel={AUDIT_HISTORY_TOOLBAR_LABEL}
+            search={{
+              value: searchInput,
+              onChange: setSearchInput,
+              placeholder: 'Rechercher description, chemin, e-mail, action…',
+              ariaLabel: 'Filtrer l’historique',
+              widthClass: 'w-[min(100%,320px)]',
+            }}
+            periodFilter={
               <CodPeriodRangePicker
                 periodFrom={periodFrom}
                 periodTo={periodTo}
@@ -423,19 +398,20 @@ export function HistoryPage() {
                 }}
                 ariaSummaryPrefix="Plage de dates de l’historique"
               />
-
+            }
+          >
               {user?.isSuperAdmin ? (
                 <DropdownMenu>
                   <DropdownMenuTrigger asChild>
                     <button
                       type="button"
                       className={cn(
-                        auditToolbarFilterPillClass(Boolean(selectedUserId.trim())),
+                        toolbarFilterPillClass(Boolean(selectedUserId.trim())),
                         'min-w-[min(280px,calc(100vw-2rem))] max-w-[min(280px,calc(100vw-2rem))]',
                       )}
                       aria-label="Filtrer par utilisateur"
                     >
-                      <Users className="size-3.5 shrink-0 text-[#1F2937] opacity-90 dark:text-primary" aria-hidden />
+                      <Users className={TOOLBAR_FILTER_PILL_ICON_CLASS} aria-hidden />
                       <span className="max-w-[min(160px,calc(100vw-12rem))] truncate">
                         {userFilterPillLabel(selectedUserId, adminRows)}
                       </span>
@@ -444,7 +420,7 @@ export function HistoryPage() {
                   </DropdownMenuTrigger>
                   <DropdownMenuContent
                     align="start"
-                    className={cn('w-[min(calc(100vw-2rem),280px)]', AUDIT_TOOLBAR_MENU_CONTENT_CLASS)}
+                    className={cn('w-[min(calc(100vw-2rem),280px)]', TOOLBAR_DROPDOWN_MENU_CONTENT_CLASS)}
                   >
                     <DropdownMenuRadioGroup
                       value={selectedUserId.trim() || 'all'}
@@ -457,7 +433,7 @@ export function HistoryPage() {
                     >
                       <DropdownMenuRadioItem
                         value="all"
-                        className="mb-0.5 rounded-lg border border-transparent px-2 py-2 text-sm transition-colors last:mb-0 hover:border-[#1F2937]/15 hover:bg-[#1F2937]/10 data-[state=checked]:border-[#1F2937]/20 data-[state=checked]:bg-[#1F2937]/10"
+                        className={cn(TOOLBAR_DROPDOWN_RADIO_ITEM_CLASS, 'mb-0.5 text-sm last:mb-0')}
                       >
                         Tous les utilisateurs
                       </DropdownMenuRadioItem>
@@ -465,9 +441,9 @@ export function HistoryPage() {
                         <DropdownMenuRadioItem
                           key={row.id}
                           value={row.id}
-                          className="mb-0.5 rounded-lg border border-transparent px-2 py-2 text-sm transition-colors last:mb-0 hover:border-[#1F2937]/15 hover:bg-[#1F2937]/10 data-[state=checked]:border-[#1F2937]/20 data-[state=checked]:bg-[#1F2937]/10"
+                          className={cn(TOOLBAR_DROPDOWN_RADIO_ITEM_CLASS, 'mb-0.5 text-sm last:mb-0')}
                         >
-                          <span className="block truncate font-medium text-[#1F2937] dark:text-foreground">
+                          <span className="block truncate font-medium text-erp-strong dark:text-foreground">
                             {row.fullName?.trim() || row.email}
                           </span>
                           {row.fullName?.trim() ? (
@@ -486,17 +462,17 @@ export function HistoryPage() {
                 <DropdownMenuTrigger asChild>
                   <button
                     type="button"
-                    className={auditToolbarFilterPillClass(methodFilter !== 'all')}
+                    className={toolbarFilterPillClass(methodFilter !== 'all')}
                     aria-label="Filtrer par type d’action"
                   >
-                    <ListFilter className="size-3.5 shrink-0 text-[#1F2937] opacity-90 dark:text-primary" aria-hidden />
+                    <ListFilter className={TOOLBAR_FILTER_PILL_ICON_CLASS} aria-hidden />
                     <span className="max-w-[min(140px,calc(100vw-12rem))] truncate">
                       {HTTP_METHOD_OPTIONS.find((o) => o.value === methodFilter)?.label ?? 'Type d’action'}
                     </span>
                     <ChevronDown className="size-3.5 shrink-0 opacity-60" aria-hidden />
                   </button>
                 </DropdownMenuTrigger>
-                <DropdownMenuContent align="start" className={cn('w-[min(calc(100vw-2rem),216px)]', AUDIT_TOOLBAR_MENU_CONTENT_CLASS)}>
+                <DropdownMenuContent align="start" className={cn('w-[min(calc(100vw-2rem),216px)]', TOOLBAR_DROPDOWN_MENU_CONTENT_CLASS)}>
                   <DropdownMenuRadioGroup
                     value={methodFilter}
                     onValueChange={(v) => setMethodFilter(v as HttpMethodFilter)}
@@ -505,7 +481,7 @@ export function HistoryPage() {
                       <DropdownMenuRadioItem
                         key={o.value}
                         value={o.value}
-                        className="mb-0.5 rounded-lg border border-transparent px-2 py-2 text-sm transition-colors last:mb-0 hover:border-[#1F2937]/15 hover:bg-[#1F2937]/10 data-[state=checked]:border-[#1F2937]/20 data-[state=checked]:bg-[#1F2937]/10"
+                        className={cn(TOOLBAR_DROPDOWN_RADIO_ITEM_CLASS, 'mb-0.5 text-sm last:mb-0')}
                       >
                         {o.label}
                       </DropdownMenuRadioItem>
@@ -518,21 +494,21 @@ export function HistoryPage() {
                 <DropdownMenuTrigger asChild>
                   <button
                     type="button"
-                    className={auditToolbarFilterPillClass(moduleFilter !== 'all')}
+                    className={toolbarFilterPillClass(moduleFilter !== 'all')}
                     aria-label="Filtrer par domaine fonctionnel"
                   >
-                    <Layers className="size-3.5 shrink-0 text-[#1F2937] opacity-90 dark:text-primary" aria-hidden />
+                    <Layers className={TOOLBAR_FILTER_PILL_ICON_CLASS} aria-hidden />
                     <span className="max-w-[min(160px,calc(100vw-12rem))] truncate">{entityFilterLabel(moduleFilter)}</span>
                     <ChevronDown className="size-3.5 shrink-0 opacity-60" aria-hidden />
                   </button>
                 </DropdownMenuTrigger>
-                <DropdownMenuContent align="start" className={cn('w-[min(calc(100vw-2rem),252px)]', AUDIT_TOOLBAR_MENU_CONTENT_CLASS)}>
+                <DropdownMenuContent align="start" className={cn('w-[min(calc(100vw-2rem),252px)]', TOOLBAR_DROPDOWN_MENU_CONTENT_CLASS)}>
                   <DropdownMenuRadioGroup value={moduleFilter} onValueChange={setModuleFilter}>
                     {AUDIT_ENTITY_FILTER_OPTIONS.map((o) => (
                       <DropdownMenuRadioItem
                         key={o.value}
                         value={o.value}
-                        className="mb-0.5 rounded-lg border border-transparent px-2 py-2 text-sm transition-colors last:mb-0 hover:border-[#1F2937]/15 hover:bg-[#1F2937]/10 data-[state=checked]:border-[#1F2937]/20 data-[state=checked]:bg-[#1F2937]/10"
+                        className={cn(TOOLBAR_DROPDOWN_RADIO_ITEM_CLASS, 'mb-0.5 text-sm last:mb-0')}
                       >
                         {o.label}
                       </DropdownMenuRadioItem>
@@ -564,30 +540,26 @@ export function HistoryPage() {
                 </Button>
               ) : null}
 
-              <div
-                className="ml-auto flex flex-wrap items-center gap-2 pl-2 sm:justify-end"
-                role="group"
-                aria-label="Affichage et actualisation"
-              >
+              <ErpPageToolbarActionsEnd>
                 <DropdownMenu>
                   <DropdownMenuTrigger asChild>
                     <button
                       type="button"
-                      className={auditToolbarFilterPillClass(hiddenColumns.size > 0)}
+                      className={toolbarFilterPillClass(hiddenColumns.size > 0)}
                       aria-label="Choisir les colonnes affichées dans le tableau"
                     >
-                      <Columns2 className="size-3.5 shrink-0 text-[#1F2937] opacity-90 dark:text-primary" aria-hidden />
+                      <Columns2 className={TOOLBAR_FILTER_PILL_ICON_CLASS} aria-hidden />
                       <ChevronDown className="size-3.5 shrink-0 opacity-60" aria-hidden />
                     </button>
                   </DropdownMenuTrigger>
-                  <DropdownMenuContent align="end" className={cn('w-[min(calc(100vw-2rem),260px)]', AUDIT_TOOLBAR_MENU_CONTENT_CLASS)}>
+                  <DropdownMenuContent align="end" className={cn('w-[min(calc(100vw-2rem),260px)]', TOOLBAR_DROPDOWN_MENU_CONTENT_CLASS)}>
                     {AUDIT_COLUMN_ORDER.map((colId) => {
                       const checked = !hiddenColumns.has(colId)
                       const lockLast = visibleColumnIds.length <= 1 && checked
                       return (
                         <DropdownMenuCheckboxItem
                           key={colId}
-                          className="mb-0.5 rounded-lg border border-transparent px-2 py-2 text-sm last:mb-0 focus:border-[#1F2937]/15 focus:bg-[#1F2937]/10 data-disabled:opacity-50"
+                          className={TOOLBAR_COLUMN_CHECKBOX_ITEM_CLASS}
                           checked={checked}
                           disabled={lockLast}
                           onCheckedChange={(on) => toggleColumn(colId, Boolean(on))}
@@ -600,24 +572,13 @@ export function HistoryPage() {
                   </DropdownMenuContent>
                 </DropdownMenu>
 
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="lg"
-                  className="border-[#E5E7EB] bg-white shadow-xs hover:border-[#1F2937]/25 dark:border-border dark:bg-card"
+                <ErpPageToolbarRefresh
                   onClick={() => void auditQuery.refetch()}
                   disabled={fetching}
-                  aria-label="Actualiser"
-                >
-                  {fetching ? (
-                    <Loader2 className="size-4 animate-spin" aria-hidden />
-                  ) : (
-                    <RefreshCw className="size-4" aria-hidden />
-                  )}
-                </Button>
-              </div>
-            </div>
-          </div>
+                  isRefreshing={fetching}
+                />
+              </ErpPageToolbarActionsEnd>
+          </ErpPageToolbar>
         </CardHeader>
 
         <CardContent className="px-3 pt-2 sm:px-4">

@@ -16,7 +16,6 @@ import type {
   ShopifyStore,
 } from '@/lib/shopify-api'
 import { phoneFromOrder } from '@/lib/shopify-api'
-import { cn } from '@/lib/utils'
 import { markOptions } from './cod-settings-ui'
 
 export const dtf = new Intl.DateTimeFormat('fr-FR', { dateStyle: 'short', timeStyle: 'short' })
@@ -505,15 +504,7 @@ export const COD_TOOLBAR_LABEL = 'Confirmation — boutique, filtres et actions'
 export { TOOLBAR_DROPDOWN_MENU_CONTENT_CLASS as COD_TOOLBAR_MENU_CONTENT_CLASS } from '@/lib/toolbar-dropdown-ui'
 export { toolbarFilterPillClass as codToolbarFilterPillClass } from '@/lib/toolbar-dropdown-ui'
 
-export function codToolbarShopTriggerClass(disabled: boolean): string {
-  return cn(
-    'inline-flex h-9 min-w-[180px] max-w-[260px] items-center justify-between gap-1.5 rounded-lg border px-2.5 text-left text-sm font-medium leading-none shadow-xs outline-none transition-all duration-200',
-    'border-[#E5E7EB] bg-white text-[#1F2937] hover:border-[#1F2937]/25 hover:shadow-sm',
-    'focus-visible:border-[#1F2937]/35 focus-visible:ring-2 focus-visible:ring-[#1F2937]/20',
-    'dark:border-border dark:bg-card dark:text-foreground dark:hover:border-primary/30',
-    disabled && 'pointer-events-none opacity-50',
-  )
-}
+export { toolbarDropdownTriggerClass as codToolbarShopTriggerClass } from '@/lib/toolbar-dropdown-ui'
 
 export function visiblePageItems(
   totalPages: number,
