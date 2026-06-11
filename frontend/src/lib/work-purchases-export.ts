@@ -1,7 +1,3 @@
-import { jsPDF } from 'jspdf'
-import { autoTable } from 'jspdf-autotable'
-import * as XLSX from 'xlsx'
-
 import type { WorkPurchaseRow } from '@/lib/work-purchases-api'
 
 function safeAmount(n: unknown): number {
@@ -89,7 +85,8 @@ export function downloadPurchasesCsv(list: WorkPurchaseRow[], isSuper: boolean) 
   triggerBlobDownload(blob, `${exportFilenameStem()}.csv`)
 }
 
-export function downloadPurchasesXlsx(list: WorkPurchaseRow[], isSuper: boolean) {
+export async function downloadPurchasesXlsx(list: WorkPurchaseRow[], isSuper: boolean) {
+  const XLSX = await import('xlsx')
   const rows: Record<string, string | number | boolean>[] = []
   for (const r of list) {
     if (isSuper) {
@@ -122,7 +119,9 @@ export function downloadPurchasesXlsx(list: WorkPurchaseRow[], isSuper: boolean)
   triggerBlobDownload(blob, `${exportFilenameStem()}.xlsx`)
 }
 
-export function downloadPurchasesPdf(list: WorkPurchaseRow[], isSuper: boolean) {
+export async function downloadPurchasesPdf(list: WorkPurchaseRow[], isSuper: boolean) {
+  const jsPDF = (await import('jspdf')).default
+  const autoTable = (await import('jspdf-autotable')).default
   const head = isSuper
     ? [['Employé', 'Email', 'Motif', 'Description', 'Date', 'Montant (TND)', 'Reçu']]
     : [['Motif', 'Description', 'Date', 'Montant (TND)', 'Reçu']]

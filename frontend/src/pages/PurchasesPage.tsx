@@ -541,8 +541,8 @@ export function PurchasesPage() {
         '@/lib/work-purchases-export',
       )
       if (format === 'csv') downloadPurchasesCsv(list, isSuper)
-      else if (format === 'xlsx') downloadPurchasesXlsx(list, isSuper)
-      else downloadPurchasesPdf(list, isSuper)
+      else if (format === 'xlsx') await downloadPurchasesXlsx(list, isSuper)
+      else await downloadPurchasesPdf(list, isSuper)
       closePrintModal()
     } catch (e) {
       setPrintModalError(e instanceof Error ? e.message : 'Export impossible.')
