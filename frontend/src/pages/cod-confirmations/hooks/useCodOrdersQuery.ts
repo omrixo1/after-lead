@@ -19,6 +19,20 @@ export type CodOrdersQueryData = CodOrdersPageResponse & {
   confirmations: Record<string, CodOrderConfirmation>
 }
 
+export type CodOrdersQueryKey = readonly [
+  'cod-orders',
+  string | null,
+  number,
+  string | null,
+  number,
+  string,
+  CodStatusFilter,
+  FinancialFilter,
+  CodPaymentFilter,
+  string,
+  string,
+]
+
 export type UseCodOrdersQueryParams = {
   token: string | null
   userTenantId?: string
