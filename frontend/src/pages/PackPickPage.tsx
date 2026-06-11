@@ -1,8 +1,6 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   ChevronDown,
-  ChevronLeft,
-  ChevronRight,
   FileText,
   ListFilter,
   Loader2,
@@ -14,7 +12,8 @@ import {
   UserRound,
   Warehouse,
 } from 'lucide-react'
-import { useCallback, useEffect, useLayoutEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useVirtualizer } from '@tanstack/react-virtual'
 import { Link, useOutletContext } from 'react-router-dom'
 
 import type { AppLayoutOutletContext } from '@/components/layout/AppLayout'
@@ -56,7 +55,7 @@ import {
 import { Input } from '@/components/ui/input'
 import { ErpPageLoadingCard, PageLogoLoader } from '@/components/shared/after-lead-loading'
 import { StoreConnectionCallout } from '@/components/ui/store-connection-callout'
-import { Table, TableBody, TableHead, TableHeader, TableRow } from '@/components/ui/table'
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { getActiveShopifyShopDomain, setActiveShopifyShopDomain } from '@/lib/active-shopify-shop'
 import { getFulfillmentAppSettings } from '@/lib/app-settings-api'
 import { listWarehouses, type WarehouseRow } from '@/lib/inventory-api'
@@ -93,14 +92,6 @@ import {
   type PackPickFulfillmentFilter,
   type PackPickStatusFilter,
 } from '@/lib/pack-pick-filters'
-import {
-  getStoredPackPickPageSize,
-  normalizePackPickPageSize,
-  PACK_PICK_PAGE_SIZE_OPTIONS,
-  packPickVisiblePageItems,
-  persistPackPickPagePrefs,
-  type PackPickPageSize,
-} from '@/lib/pack-pick-page-prefs'
 import type { AdminUserRow } from '@/lib/users-api'
 import { printPackPickPurchaseOrder, printPackPickPurchaseOrders } from '@/lib/pack-pick-print'
 import {
@@ -113,6 +104,11 @@ import {
   usePackPickOrders,
   usePackPickViewCounts,
 } from '@/lib/pack-pick-queries'
+import {
+  TOOLBAR_DROPDOWN_MENU_CONTENT_CLASS,
+  TOOLBAR_DROPDOWN_RADIO_ITEM_CLASS,
+  toolbarDropdownTriggerClass,
+} from '@/lib/toolbar-dropdown-ui'
 import { cn } from '@/lib/utils'
 
 const PACK_PICK_VIEW_META: Array<{
@@ -129,24 +125,11 @@ const packPickViewTabClass = (active: boolean) =>
   cn(
     'min-w-0 flex-1 rounded-lg px-2 py-2 text-center text-sm font-medium transition-colors sm:px-3',
     active
-      ? 'bg-white text-[#1F2937] shadow-sm dark:bg-card dark:text-foreground'
+      ? 'bg-white text-erp-strong shadow-sm dark:bg-card dark:text-foreground'
       : 'text-muted-foreground hover:text-foreground',
   )
 
-const PACK_PICK_TOOLBAR_MENU_CLASS =
-  'max-h-[min(420px,calc(100vh-8rem))] overflow-y-auto rounded-xl border border-slate-200/80 bg-white/95 p-1.5 text-popover-foreground shadow-xl backdrop-blur-sm dark:border-border dark:bg-popover dark:shadow-2xl'
-
 const EMPTY_WAREHOUSES: readonly WarehouseRow[] = []
-
-function packPickToolbarShopTriggerClass(disabled: boolean): string {
-  return cn(
-    'inline-flex h-9 min-w-[180px] max-w-[260px] items-center justify-between gap-1.5 rounded-lg border px-2.5 text-left text-sm font-medium leading-none shadow-xs outline-none transition-all duration-200',
-    'border-[#E5E7EB] bg-white text-[#1F2937] hover:border-[#1F2937]/25 hover:shadow-sm',
-    'focus-visible:border-[#1F2937]/35 focus-visible:ring-2 focus-visible:ring-[#1F2937]/20',
-    'dark:border-border dark:bg-card dark:text-foreground dark:hover:border-primary/30',
-    disabled && 'pointer-events-none opacity-50',
-  )
-}
 
 function shopDisplayLabel(domain: string | null, list: ShopifyStore[]): string {
   if (!domain) return 'Choisir une boutique…'
@@ -167,10 +150,10 @@ function packPickDriverDisplayName(user: AdminUserRow): string {
 function packPickToolbarFilterPillClass(active: boolean): string {
   return cn(
     'inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg border px-2.5 text-left text-sm font-medium leading-none shadow-xs outline-none transition-all duration-200',
-    'border-[#E5E7EB] bg-white text-[#1F2937] hover:border-[#1F2937]/25 hover:shadow-sm',
-    'focus-visible:border-[#1F2937]/35 focus-visible:ring-2 focus-visible:ring-[#1F2937]/20',
+    'border-erp-subtle bg-white text-erp-strong hover:border-erp-strong/25 hover:shadow-sm',
+    'focus-visible:border-erp-strong/35 focus-visible:ring-2 focus-visible:ring-erp-strong/20',
     'dark:border-border dark:bg-card dark:text-foreground dark:hover:border-primary/30',
-    active && 'border-[#1F2937]/30 bg-[#1F2937]/[0.06]',
+    active && 'border-erp-strong/30 bg-erp-strong/[0.06]',
   )
 }
 
@@ -205,8 +188,7 @@ export function PackPickPage() {
     () => getStoredPreparationWarehouseId() ?? '',
   )
   const [statusFilter, setStatusFilter] = useState<PackPickStatusFilter>('all')
-  const [page, setPage] = useState(0)
-  const [pageSize, setPageSize] = useState<PackPickPageSize>(() => getStoredPackPickPageSize(25))
+  const packPickTableScrollRef = useRef<HTMLDivElement | null>(null)
 
   const showSelectionColumn = packPickViewHasSelectionColumn(view)
   const bulkPackActions = view === 'to-pack'
@@ -358,12 +340,7 @@ export function PackPickPage() {
   useEffect(() => {
     setSelectedIds(new Set())
     setStatusFilter('all')
-    setPage(0)
   }, [view])
-
-  useEffect(() => {
-    setPage(0)
-  }, [searchQuery, periodFrom, periodTo, fulfillmentFilter, statusFilter, selectedWarehouseId])
 
   const statusFilterOptions = useMemo(() => packPickStatusFilterOptions(view), [view])
 
@@ -380,27 +357,33 @@ export function PackPickPage() {
   )
 
   const totalFiltered = filteredRows.length
-  const pageCount = Math.max(1, Math.ceil(totalFiltered / pageSize) || 0)
-  const safePage = Math.min(page, pageCount - 1)
 
-  const pagedRows = useMemo(() => {
-    const start = safePage * pageSize
-    return filteredRows.slice(start, start + pageSize)
-  }, [filteredRows, safePage, pageSize])
+  const packPickVirtualizer = useVirtualizer({
+    count: filteredRows.length,
+    getScrollElement: () => packPickTableScrollRef.current,
+    estimateSize: () => 56,
+    overscan: 10,
+  })
+  const packPickVirtualRows = packPickVirtualizer.getVirtualItems()
+  const packPickPaddingTop = packPickVirtualRows[0]?.start ?? 0
+  const packPickPaddingBottom =
+    packPickVirtualRows.length > 0
+      ? Math.max(
+          0,
+          packPickVirtualizer.getTotalSize() - packPickVirtualRows[packPickVirtualRows.length - 1]!.end,
+        )
+      : 0
+  const packPickColSpan = showSelectionColumn ? 8 : 7
 
   const selectableOnPageIds = useMemo(
-    () => pagedRows.filter((r) => packPickRowSelectable(r, view, multiDeliveryModes)).map((r) => r.id),
-    [pagedRows, view, multiDeliveryModes],
+    () => filteredRows.filter((r) => packPickRowSelectable(r, view, multiDeliveryModes)).map((r) => r.id),
+    [filteredRows, view, multiDeliveryModes],
   )
   const allPageSelected =
     showSelectionColumn &&
     selectableOnPageIds.length > 0 &&
     selectableOnPageIds.every((id) => selectedIds.has(id))
 
-  const displayRangeStart = totalFiltered === 0 ? 0 : safePage * pageSize + 1
-  const displayRangeEnd =
-    totalFiltered === 0 ? 0 : Math.min(totalFiltered, (safePage + 1) * pageSize)
-  const displayCurrentOneBased = safePage + 1
   const selectedRows = useMemo(
     () => filteredRows.filter((r) => selectedIds.has(r.id)),
     [filteredRows, selectedIds],
@@ -639,6 +622,87 @@ export function PackPickPage() {
     [queryClient, token, view, shopDomain, selectedWarehouseId],
   )
 
+  const handleMarkPacked = useCallback(
+    (id: string) => runAction(id, () => markPackPickPacked(token!, id)),
+    [runAction, token],
+  )
+  const handlePickDriver = useCallback(
+    (id: string, name: string, driverId: string) =>
+      runAction(id, async () => {
+        const current = rows.find((r) => r.id === id)
+        if (current?.fulfillmentType !== 'LIVRAISON_INTERNE') {
+          await setPackPickDeliveryMode(token!, id, 'LIVRAISON_INTERNE')
+        }
+        return assignPackPickDriver(token!, id, name, driverId)
+      }),
+    [runAction, rows, token],
+  )
+  const handlePickExternalCarrier = useCallback(
+    (id: string, carrierLabel: string) =>
+      runAction(id, () =>
+        setPackPickDeliveryMode(token!, id, 'LIVRAISON_EXTERNE', {
+          carrierName: carrierLabel,
+        }),
+      ),
+    [runAction, token],
+  )
+  const handleAssignDriver = useCallback(
+    (id: string, name: string, driverId: string) =>
+      runAction(id, () => assignPackPickDriver(token!, id, name, driverId)),
+    [runAction, token],
+  )
+  const handleHandToCarrier = useCallback(
+    (id: string, payload: { carrierName: string; trackingNumber: string }) =>
+      runAction(id, () => handPackPickToCarrier(token!, id, payload)),
+    [runAction, token],
+  )
+  const handleOutForDelivery = useCallback(
+    (id: string) => runAction(id, () => markPackPickOutForDelivery(token!, id)),
+    [runAction, token],
+  )
+  const handleShowDetails = useCallback((row: PackPickOrder) => setDetailsOrder(row), [])
+
+  useEffect(() => {
+    const el = packPickTableScrollRef.current
+    if (!el || !canLoadMore || ordersQuery.isFetchingNextPage) return
+    const onScroll = () => {
+      const { scrollTop, scrollHeight, clientHeight } = el
+      if (scrollTop + clientHeight < scrollHeight - 120) return
+      if (ordersQuery.isFetchingNextPage || !ordersQuery.hasNextPage) return
+      void ordersQuery.fetchNextPage()
+    }
+    onScroll()
+    el.addEventListener('scroll', onScroll, { passive: true })
+    return () => el.removeEventListener('scroll', onScroll)
+  }, [
+    canLoadMore,
+    filteredRows.length,
+    ordersQuery.fetchNextPage,
+    ordersQuery.hasNextPage,
+    ordersQuery.isFetchingNextPage,
+  ])
+
+  useEffect(() => {
+    if (!canLoadMore || ordersQuery.isFetchingNextPage) return
+    const items = packPickVirtualizer.getVirtualItems()
+    if (items.length === 0) return
+    const last = items[items.length - 1]!
+    if (last.index >= filteredRows.length - 4) {
+      void ordersQuery.fetchNextPage()
+    }
+  }, [
+    canLoadMore,
+    filteredRows.length,
+    ordersQuery.fetchNextPage,
+    ordersQuery.isFetchingNextPage,
+    packPickVirtualizer,
+    packPickVirtualRows,
+  ])
+
+  useEffect(() => {
+    packPickTableScrollRef.current?.scrollTo({ top: 0 })
+  }, [view])
+
   const handlePrefetchView = useCallback(
     (v: PackPickView) => {
       if (!token || !packPickEnabled || !shopDomain) return
@@ -678,7 +742,7 @@ export function PackPickPage() {
               type="button"
               id="pack-pick-warehouse-filter"
               disabled={warehousesQuery.isLoading || warehouses.length === 0}
-              className={packPickToolbarShopTriggerClass(
+              className={toolbarDropdownTriggerClass(
                 warehousesQuery.isLoading || warehouses.length === 0,
               )}
               aria-label="Filtrer par entrepôt"
@@ -694,7 +758,7 @@ export function PackPickPage() {
             align="end"
             className={cn(
               'min-w-[var(--radix-dropdown-menu-trigger-width)] max-w-[300px]',
-              PACK_PICK_TOOLBAR_MENU_CLASS,
+              TOOLBAR_DROPDOWN_MENU_CONTENT_CLASS,
             )}
           >
             <DropdownMenuRadioGroup
@@ -702,7 +766,6 @@ export function PackPickPage() {
               onValueChange={(v) => {
                 setWarehouseFilterId(v)
                 setStoredPreparationWarehouseId(v)
-                setPage(0)
                 setSelectedIds(new Set())
               }}
             >
@@ -710,7 +773,7 @@ export function PackPickPage() {
                 <DropdownMenuRadioItem
                   key={w.id}
                   value={w.id}
-                  className="mb-1 rounded-lg border border-transparent px-2 py-2 transition-colors last:mb-0 hover:border-[#1F2937]/15 hover:bg-[#1F2937]/10 data-[state=checked]:border-[#1F2937]/20 data-[state=checked]:bg-[#1F2937]/10"
+                  className={TOOLBAR_DROPDOWN_RADIO_ITEM_CLASS}
                 >
                   {w.name.trim() || w.id}
                 </DropdownMenuRadioItem>
@@ -724,7 +787,7 @@ export function PackPickPage() {
               type="button"
               id="pack-pick-shop-domain"
               disabled={loadingStores || stores.length === 0}
-              className={packPickToolbarShopTriggerClass(loadingStores || stores.length === 0)}
+              className={toolbarDropdownTriggerClass(loadingStores || stores.length === 0)}
               aria-label="Choisir la boutique Shopify"
             >
               <span className="min-w-0 truncate">{shopDisplayLabel(shopDomain, stores)}</span>
@@ -735,7 +798,7 @@ export function PackPickPage() {
             align="end"
             className={cn(
               'min-w-[var(--radix-dropdown-menu-trigger-width)] max-w-[300px]',
-              PACK_PICK_TOOLBAR_MENU_CLASS,
+              TOOLBAR_DROPDOWN_MENU_CONTENT_CLASS,
             )}
           >
             <DropdownMenuRadioGroup
@@ -743,7 +806,6 @@ export function PackPickPage() {
               onValueChange={(v) => {
                 setShopDomain(v)
                 setActiveShopifyShopDomain(v)
-                setPage(0)
                 setSelectedIds(new Set())
               }}
             >
@@ -751,7 +813,7 @@ export function PackPickPage() {
                 <DropdownMenuRadioItem
                   key={s.shopDomain}
                   value={s.shopDomain}
-                  className="mb-1 rounded-lg border border-transparent px-2 py-2 transition-colors last:mb-0 hover:border-[#1F2937]/15 hover:bg-[#1F2937]/10 data-[state=checked]:border-[#1F2937]/20 data-[state=checked]:bg-[#1F2937]/10"
+                  className={TOOLBAR_DROPDOWN_RADIO_ITEM_CLASS}
                 >
                   {s.storeName?.trim() || s.shopDomain.split('.')[0]}
                 </DropdownMenuRadioItem>
@@ -763,7 +825,7 @@ export function PackPickPage() {
           type="button"
           variant="outline"
           size="lg"
-          className="h-9 w-9 shrink-0 border-[#E5E7EB] bg-white px-0 shadow-xs dark:border-border dark:bg-card"
+          className="h-9 w-9 shrink-0 border-erp-subtle bg-white px-0 shadow-xs dark:border-border dark:bg-card"
           aria-label="Actualiser la file Pack & Pick"
           onClick={() => refetchPackPick()}
           disabled={ordersQuery.isFetching || !shopDomain}
@@ -856,7 +918,7 @@ export function PackPickPage() {
       {!shopDomain ? null : (
         <>
       <div
-        className="flex w-full gap-1 rounded-xl border border-[#E5E7EB] bg-[#FAFAFA]/80 p-1 dark:border-border dark:bg-muted/20 sm:gap-1.5"
+        className="flex w-full gap-1 rounded-xl border border-erp-subtle bg-erp-surface-segmented p-1 dark:border-border sm:gap-1.5"
         role="group"
         aria-label="Vues file Pack & Pick"
       >
@@ -892,7 +954,7 @@ export function PackPickPage() {
             className="grid gap-2"
           >
             <div
-              className="flex w-full min-w-0 flex-wrap items-center gap-2 rounded-xl border border-[#E5E7EB] bg-[#FAFAFA]/70 p-1.5 dark:border-border dark:bg-muted/20"
+              className="flex w-full min-w-0 flex-wrap items-center gap-2 rounded-xl border border-erp-subtle bg-erp-surface-segmented-70 p-1.5 dark:border-border"
               role="group"
               aria-label="Filtres et recherche"
             >
@@ -913,7 +975,7 @@ export function PackPickPage() {
                   autoComplete="off"
                   aria-label="Filtrer les commandes Pack & Pick"
                   className={cn(
-                    'h-9 border-[#E5E7EB] bg-white py-0 pl-9 pr-2.5 text-sm leading-9 shadow-xs dark:border-border dark:bg-card',
+                    'h-9 border-erp-subtle bg-white py-0 pl-9 pr-2.5 text-sm leading-9 shadow-xs dark:border-border dark:bg-card',
                     'placeholder:text-muted-foreground/80',
                   )}
                 />
@@ -936,7 +998,7 @@ export function PackPickPage() {
                     aria-label="Filtrer par type de livraison"
                   >
                     <Truck
-                      className="size-3.5 shrink-0 text-[#1F2937] opacity-90 dark:text-primary"
+                      className="size-3.5 shrink-0 text-erp-strong opacity-90 dark:text-primary"
                       aria-hidden
                     />
                     <span className="max-w-[min(148px,calc(100vw-12rem))] truncate">
@@ -947,7 +1009,7 @@ export function PackPickPage() {
                 </DropdownMenuTrigger>
                 <DropdownMenuContent
                   align="start"
-                  className={cn('w-[min(calc(100vw-2rem),260px)]', PACK_PICK_TOOLBAR_MENU_CLASS)}
+                  className={cn('w-[min(calc(100vw-2rem),260px)]', TOOLBAR_DROPDOWN_MENU_CONTENT_CLASS)}
                 >
                   <DropdownMenuRadioGroup
                     value={fulfillmentFilter}
@@ -960,7 +1022,7 @@ export function PackPickPage() {
                       <DropdownMenuRadioItem
                         key={value}
                         value={value}
-                        className="mb-0.5 rounded-lg border border-transparent px-2 py-2 text-sm transition-colors last:mb-0 hover:border-[#1F2937]/15 hover:bg-[#1F2937]/10 data-[state=checked]:border-[#1F2937]/20 data-[state=checked]:bg-[#1F2937]/10"
+                        className={cn(TOOLBAR_DROPDOWN_RADIO_ITEM_CLASS, 'mb-0.5 text-sm last:mb-0')}
                       >
                         {packPickFulfillmentFilterTriggerLabel(value)}
                       </DropdownMenuRadioItem>
@@ -977,7 +1039,7 @@ export function PackPickPage() {
                       aria-label="Filtrer par statut colis"
                     >
                       <ListFilter
-                        className="size-3.5 shrink-0 text-[#1F2937] opacity-90 dark:text-primary"
+                        className="size-3.5 shrink-0 text-erp-strong opacity-90 dark:text-primary"
                         aria-hidden
                       />
                       <span className="max-w-[min(132px,calc(100vw-12rem))] truncate">
@@ -988,7 +1050,7 @@ export function PackPickPage() {
                   </DropdownMenuTrigger>
                   <DropdownMenuContent
                     align="start"
-                    className={cn('w-[min(calc(100vw-2rem),260px)]', PACK_PICK_TOOLBAR_MENU_CLASS)}
+                    className={cn('w-[min(calc(100vw-2rem),260px)]', TOOLBAR_DROPDOWN_MENU_CONTENT_CLASS)}
                   >
                     <DropdownMenuRadioGroup
                       value={statusFilter}
@@ -1001,7 +1063,7 @@ export function PackPickPage() {
                         <DropdownMenuRadioItem
                           key={opt.value}
                           value={opt.value}
-                          className="mb-0.5 rounded-lg border border-transparent px-2 py-2 text-sm transition-colors last:mb-0 hover:border-[#1F2937]/15 hover:bg-[#1F2937]/10 data-[state=checked]:border-[#1F2937]/20 data-[state=checked]:bg-[#1F2937]/10"
+                          className={cn(TOOLBAR_DROPDOWN_RADIO_ITEM_CLASS, 'mb-0.5 text-sm last:mb-0')}
                         >
                           {opt.label}
                         </DropdownMenuRadioItem>
@@ -1078,7 +1140,7 @@ export function PackPickPage() {
                       </DropdownMenuTrigger>
                       <DropdownMenuContent
                         align="end"
-                        className={cn('min-w-56', PACK_PICK_TOOLBAR_MENU_CLASS)}
+                        className={cn('min-w-56', TOOLBAR_DROPDOWN_MENU_CONTENT_CLASS)}
                       >
                         <DropdownMenuLabel className="text-[10px] font-normal uppercase tracking-wide text-muted-foreground">
                           Livreurs
@@ -1179,7 +1241,7 @@ export function PackPickPage() {
           {showInitialSkeleton ? (
                 <PageLogoLoader variant="inline" />
               ) : rows.length === 0 ? (
-                <div className="rounded-xl border border-dashed border-[#E5E7EB] bg-[#FAFAFA]/80 px-4 py-10 text-center dark:border-border dark:bg-muted/20">
+                <div className="rounded-xl border border-dashed border-erp-subtle bg-erp-surface-segmented px-4 py-10 text-center dark:border-border">
                   <Truck className="mx-auto mb-3 size-8 text-muted-foreground" aria-hidden />
                   <p className="text-sm font-medium">Aucune commande dans cette vue.</p>
                   <p className="mt-1 text-xs text-muted-foreground">
@@ -1187,7 +1249,7 @@ export function PackPickPage() {
                   </p>
                 </div>
               ) : filteredRows.length === 0 ? (
-                <div className="rounded-xl border border-dashed border-[#E5E7EB] bg-[#FAFAFA]/80 px-4 py-10 text-center dark:border-border dark:bg-muted/20">
+                <div className="rounded-xl border border-dashed border-erp-subtle bg-erp-surface-segmented px-4 py-10 text-center dark:border-border">
                   <Search className="mx-auto mb-3 size-8 text-muted-foreground" aria-hidden />
                   <p className="text-sm font-medium">Aucun résultat pour ces filtres.</p>
                   <p className="mt-1 text-xs text-muted-foreground">
@@ -1197,8 +1259,9 @@ export function PackPickPage() {
           ) : (
             <>
             <div
+              ref={packPickTableScrollRef}
               className={cn(
-                'relative w-full overflow-x-auto transition-opacity duration-150',
+                'relative max-h-[min(70vh,760px)] w-full overflow-auto transition-opacity duration-150',
                 isRefreshing && 'opacity-70',
               )}
             >
@@ -1210,7 +1273,7 @@ export function PackPickPage() {
                             <input
                               type="checkbox"
                               aria-label="Sélectionner toutes les commandes éligibles de cette page"
-                              className="size-4 cursor-pointer rounded border-slate-300 align-middle accent-[#1F2937] disabled:cursor-not-allowed disabled:opacity-50"
+                              className="size-4 cursor-pointer rounded border-slate-300 align-middle accent-erp-strong disabled:cursor-not-allowed disabled:opacity-50"
                               checked={allPageSelected}
                               disabled={bulkBusy || busyIds.size > 0 || selectableOnPageIds.length === 0}
                               onChange={(e) => {
@@ -1238,51 +1301,45 @@ export function PackPickPage() {
                       </TableRow>
                     </TableHeader>
                     <TableBody>
-                      {pagedRows.map((row) => (
-                        <PackPickOrderRow
-                          key={row.id}
-                          row={row}
-                          view={view}
-                          busy={busyIds.has(row.id)}
-                          bulkBusy={bulkBusy}
-                          selectionColumnVisible={showSelectionColumn}
-                          selectionEnabled={packPickRowSelectable(row, view, multiDeliveryModes)}
-                          selected={selectedIds.has(row.id)}
-                          onToggleSelect={toggleRowSelection}
-                          drivers={driversQuery.data ?? []}
-                          driversLoading={driversQuery.isLoading}
-                          onPrint={handlePrintPurchaseOrder}
-                          onMarkPacked={(id) => runAction(id, () => markPackPickPacked(token!, id))}
-                          multiDeliveryModes={multiDeliveryModes}
-                          externalCarrierLabel={externalCarrierLabel}
-                          onPickDriver={(id, name, driverId) =>
-                            runAction(id, async () => {
-                              const current = rows.find((r) => r.id === id)
-                              if (current?.fulfillmentType !== 'LIVRAISON_INTERNE') {
-                                await setPackPickDeliveryMode(token!, id, 'LIVRAISON_INTERNE')
-                              }
-                              return assignPackPickDriver(token!, id, name, driverId)
-                            })
-                          }
-                          onPickExternalCarrier={(id, carrierLabel) =>
-                            runAction(id, () =>
-                              setPackPickDeliveryMode(token!, id, 'LIVRAISON_EXTERNE', {
-                                carrierName: carrierLabel,
-                              }),
-                            )
-                          }
-                          onAssignDriver={(id, name, driverId) =>
-                            runAction(id, () => assignPackPickDriver(token!, id, name, driverId))
-                          }
-                          onHandToCarrier={(id, payload) =>
-                            runAction(id, () => handPackPickToCarrier(token!, id, payload))
-                          }
-                          onOutForDelivery={(id) =>
-                            runAction(id, () => markPackPickOutForDelivery(token!, id))
-                          }
-                          onShowDetails={setDetailsOrder}
-                        />
-                      ))}
+                      {packPickPaddingTop > 0 ? (
+                        <TableRow aria-hidden>
+                          <TableCell colSpan={packPickColSpan} style={{ height: packPickPaddingTop, padding: 0 }} />
+                        </TableRow>
+                      ) : null}
+                      {packPickVirtualRows.map((virtualRow) => {
+                        const row = filteredRows[virtualRow.index]
+                        if (!row) return null
+                        return (
+                          <PackPickOrderRow
+                            key={row.id}
+                            row={row}
+                            view={view}
+                            busy={busyIds.has(row.id)}
+                            bulkBusy={bulkBusy}
+                            selectionColumnVisible={showSelectionColumn}
+                            selectionEnabled={packPickRowSelectable(row, view, multiDeliveryModes)}
+                            selected={selectedIds.has(row.id)}
+                            onToggleSelect={toggleRowSelection}
+                            drivers={driversQuery.data ?? []}
+                            driversLoading={driversQuery.isLoading}
+                            onPrint={handlePrintPurchaseOrder}
+                            onMarkPacked={handleMarkPacked}
+                            multiDeliveryModes={multiDeliveryModes}
+                            externalCarrierLabel={externalCarrierLabel}
+                            onPickDriver={handlePickDriver}
+                            onPickExternalCarrier={handlePickExternalCarrier}
+                            onAssignDriver={handleAssignDriver}
+                            onHandToCarrier={handleHandToCarrier}
+                            onOutForDelivery={handleOutForDelivery}
+                            onShowDetails={handleShowDetails}
+                          />
+                        )
+                      })}
+                      {packPickPaddingBottom > 0 ? (
+                        <TableRow aria-hidden>
+                          <TableCell colSpan={packPickColSpan} style={{ height: packPickPaddingBottom, padding: 0 }} />
+                        </TableRow>
+                      ) : null}
                     </TableBody>
               </Table>
             </div>
@@ -1299,89 +1356,12 @@ export function PackPickPage() {
                 </Button>
               </div>
             ) : null}
-            <div className="mt-4 flex min-w-0 flex-col gap-3 border-t border-border/70 pt-4 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:gap-x-4">
-              <p className="min-w-0 text-xs tabular-nums text-muted-foreground sm:min-h-[2rem] sm:max-w-[min(100%,28rem)]">
+            <div className="mt-4 border-t border-border/70 pt-4">
+              <p className="min-w-0 text-xs tabular-nums text-muted-foreground">
                 {totalFiltered === 0
                   ? '—'
-                  : `Affichage ${displayRangeStart}–${displayRangeEnd} sur ${totalFiltered} commande${totalFiltered > 1 ? 's' : ''}${canLoadMore ? ' (filtre local, plus de résultats serveur)' : ''}`}
+                  : `Affichage ${totalFiltered} commande${totalFiltered > 1 ? 's' : ''}${canLoadMore ? ' (plus de résultats serveur)' : ''}`}
               </p>
-              <div className="flex min-w-0 shrink-0 flex-wrap items-center gap-3">
-                <label className="flex items-center gap-2 text-xs text-muted-foreground">
-                  <span className="whitespace-nowrap">Par page</span>
-                  <select
-                    value={pageSize}
-                    aria-label="Nombre de commandes par page"
-                    onChange={(e) => {
-                      const n = normalizePackPickPageSize(Number(e.target.value), 25)
-                      setPageSize(n)
-                      setPage(0)
-                      persistPackPickPagePrefs({ pageSize: n })
-                    }}
-                    className={cn(
-                      'h-8 rounded-lg border border-input bg-background px-2 py-1 text-xs font-medium text-foreground shadow-xs outline-none',
-                      'focus-visible:ring-2 focus-visible:ring-ring/40',
-                    )}
-                  >
-                    {PACK_PICK_PAGE_SIZE_OPTIONS.map((n) => (
-                      <option key={n} value={n}>
-                        {n}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <nav
-                  className="flex max-w-full flex-wrap items-center gap-1 overflow-x-auto pb-0.5 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:pb-0"
-                  aria-label={`Pagination, page ${displayCurrentOneBased} sur ${pageCount}`}
-                >
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    className="h-8 px-2"
-                    disabled={safePage <= 0 || bulkBusy}
-                    onClick={() => setPage((p) => Math.max(0, p - 1))}
-                    aria-label="Page précédente"
-                  >
-                    <ChevronLeft className="size-4" aria-hidden />
-                  </Button>
-                  {packPickVisiblePageItems(pageCount, safePage).map((item, idx) =>
-                    item === 'ellipsis' ? (
-                      <span
-                        key={`ellipsis-${idx}`}
-                        className="flex h-8 min-w-8 select-none items-center justify-center px-1 font-medium leading-none tracking-[0.2em] text-muted-foreground"
-                        aria-hidden
-                      >
-                        ···
-                      </span>
-                    ) : (
-                      <Button
-                        key={item}
-                        type="button"
-                        variant={item === displayCurrentOneBased ? 'default' : 'outline'}
-                        size="sm"
-                        className="h-8 min-w-8 px-2"
-                        disabled={bulkBusy}
-                        onClick={() => setPage(item - 1)}
-                        aria-label={`Page ${item}`}
-                        aria-current={item === displayCurrentOneBased ? 'page' : undefined}
-                      >
-                        {item}
-                      </Button>
-                    ),
-                  )}
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    className="h-8 px-2"
-                    disabled={safePage >= pageCount - 1 || bulkBusy}
-                    onClick={() => setPage((p) => Math.min(pageCount - 1, p + 1))}
-                    aria-label="Page suivante"
-                  >
-                    <ChevronRight className="size-4" aria-hidden />
-                  </Button>
-                </nav>
-              </div>
             </div>
             </>
           )}
