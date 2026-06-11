@@ -11,10 +11,10 @@ import {
   Printer,
   Receipt,
   RefreshCw,
-  Search,
   UserRound,
   X,
 } from 'lucide-react'
+import { useQueryClient } from '@tanstack/react-query'
 import { memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useVirtualizer } from '@tanstack/react-virtual'
 import { useOutletContext } from 'react-router-dom'
@@ -22,6 +22,7 @@ import { useOutletContext } from 'react-router-dom'
 import { useAuth } from '@/auth/auth-context'
 import type { AppLayoutOutletContext } from '@/components/layout/AppLayout'
 import { CodPeriodRangePicker } from '@/components/cod-period-range-picker'
+import { ErpPageToolbar } from '@/components/erp/ErpPageToolbar'
 import { PurchaseExpenseFormFields } from '@/components/purchases/purchase-expense-form-fields'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader } from '@/components/ui/card'
@@ -48,13 +49,25 @@ import {
 import { ApiError } from '@/lib/api'
 import { academyPrimaryToolbarButtonClass } from '@/lib/academy-ui'
 import {
+  TOOLBAR_DROPDOWN_MENU_CONTENT_CLASS,
+  TOOLBAR_DROPDOWN_RADIO_ITEM_CLASS,
+  TOOLBAR_FILTER_PILL_ICON_CLASS,
+  toolbarFilterPillClass,
+} from '@/lib/toolbar-dropdown-ui'
+import {
   createWorkPurchase,
   deleteWorkPurchase,
   fetchWorkPurchaseReceiptBlob,
-  listWorkPurchases,
   updateWorkPurchase,
   type WorkPurchaseRow,
 } from '@/lib/work-purchases-api'
+import {
+  flattenWorkPurchasesPages,
+  patchWorkPurchaseInCache,
+  prependWorkPurchaseInCache,
+  removeWorkPurchaseFromCache,
+  useWorkPurchases,
+} from '@/lib/work-purchases-queries'
 import { cn } from '@/lib/utils'
 
 function pad2(n: number) {
@@ -122,20 +135,7 @@ const PUR_COL_META: Record<PurColId, { label: string }> = {
   actions: { label: 'Actions' },
 }
 
-const PUR_TOOLBAR_MENU_CLASS =
-  'max-h-[min(420px,calc(100vh-8rem))] overflow-y-auto rounded-xl border border-slate-200/80 bg-white/95 p-1.5 shadow-xl backdrop-blur-sm dark:border-border dark:bg-card/95'
-
 const PURCHASES_TOOLBAR_LABEL = 'Achats — filtres et actions'
-
-function purToolbarFilterPillClass(active: boolean): string {
-  return cn(
-    'inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg border px-2.5 text-left text-sm font-medium leading-none shadow-xs outline-none transition-all duration-200',
-    'border-[#E5E7EB] bg-white text-[#1F2937] hover:border-[#1F2937]/25 hover:shadow-sm',
-    'focus-visible:border-[#1F2937]/35 focus-visible:ring-2 focus-visible:ring-[#1F2937]/20',
-    'dark:border-border dark:bg-card dark:text-foreground dark:hover:border-primary/30',
-    active && 'border-[#1F2937]/30 bg-[#1F2937]/[0.06]',
-  )
-}
 
 function receiptFilterTriggerLabel(value: ReceiptFilter): string {
   if (value === 'all') return 'Reçu'
@@ -345,12 +345,17 @@ const PurchasesTableRow = memo(function PurchasesTableRow({
 
 export function PurchasesPage() {
   const { token, user } = useAuth()
+  const queryClient = useQueryClient()
   const { setPageHeaderEnd } = useOutletContext<AppLayoutOutletContext>()
   const isSuper = Boolean(user?.isSuperAdmin)
   const modalId = useId()
   const printModalId = useId()
-  const [rows, setRows] = useState<WorkPurchaseRow[]>([])
-  const [loading, setLoading] = useState(true)
+  const purchasesQuery = useWorkPurchases(token)
+  const rows = flattenWorkPurchasesPages(purchasesQuery.data)
+  const purchasesTotal = purchasesQuery.data?.pages[0]?.total ?? rows.length
+  const loading = purchasesQuery.isPending
+  const isRefreshing = purchasesQuery.isFetching && !purchasesQuery.isPending
+  const canLoadMore = Boolean(purchasesQuery.hasNextPage)
   const [error, setError] = useState<string | null>(null)
   const [formOpen, setFormOpen] = useState(false)
   const [formMode, setFormMode] = useState<'create' | 'edit'>('create')
@@ -389,24 +394,12 @@ export function PurchasesPage() {
   const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set())
   const purchasesTableScrollRef = useRef<HTMLDivElement | null>(null)
 
-  const load = useCallback(async () => {
-    if (!token) return
-    setLoading(true)
-    setError(null)
-    try {
-      const list = await listWorkPurchases(token)
-      setRows(list)
-    } catch (e) {
-      setRows([])
-      setError(e instanceof ApiError ? e.message : 'Impossible de charger les achats.')
-    } finally {
-      setLoading(false)
-    }
-  }, [token])
-
-  useEffect(() => {
-    void load()
-  }, [load])
+  const listError = purchasesQuery.isError
+    ? purchasesQuery.error instanceof ApiError
+      ? purchasesQuery.error.message
+      : 'Impossible de charger les achats.'
+    : null
+  const displayError = error ?? listError
 
   const columnMenuOrder = useMemo((): PurColId[] => {
     const base: PurColId[] = ['motive', 'description', 'spent', 'amount', 'receipt']
@@ -465,6 +458,44 @@ export function PurchasesPage() {
 
   const allFilteredSelected =
     filteredRows.length > 0 && filteredRows.every((r) => selectedIds.has(r.id))
+  const selectedCount = selectedIds.size
+
+  useEffect(() => {
+    const el = purchasesTableScrollRef.current
+    if (!el || !canLoadMore || purchasesQuery.isFetchingNextPage) return
+    const onScroll = () => {
+      const { scrollTop, scrollHeight, clientHeight } = el
+      if (scrollTop + clientHeight < scrollHeight - 120) return
+      if (purchasesQuery.isFetchingNextPage || !purchasesQuery.hasNextPage) return
+      void purchasesQuery.fetchNextPage()
+    }
+    onScroll()
+    el.addEventListener('scroll', onScroll, { passive: true })
+    return () => el.removeEventListener('scroll', onScroll)
+  }, [
+    canLoadMore,
+    filteredRows.length,
+    purchasesQuery.fetchNextPage,
+    purchasesQuery.hasNextPage,
+    purchasesQuery.isFetchingNextPage,
+  ])
+
+  useEffect(() => {
+    if (!canLoadMore || purchasesQuery.isFetchingNextPage) return
+    const items = purchasesVirtualizer.getVirtualItems()
+    if (items.length === 0) return
+    const last = items[items.length - 1]!
+    if (last.index >= filteredRows.length - 4) {
+      void purchasesQuery.fetchNextPage()
+    }
+  }, [
+    canLoadMore,
+    filteredRows.length,
+    purchasesQuery.fetchNextPage,
+    purchasesQuery.isFetchingNextPage,
+    purchasesVirtualizer,
+    purchasesVirtualRows,
+  ])
 
   const togglePurchaseSelect = useCallback((id: string) => {
     setSelectedIds((prev) => {
@@ -577,7 +608,7 @@ export function PurchasesPage() {
           amountTnd: amt,
           receiptFile,
         })
-        setRows((prev) => [row, ...prev])
+        prependWorkPurchaseInCache(queryClient, token, row)
       } else if (editId) {
         const row = await updateWorkPurchase(token, editId, {
           motive: motive.trim(),
@@ -586,7 +617,7 @@ export function PurchasesPage() {
           amountTnd: amt,
           receiptFile: receiptFile ?? undefined,
         })
-        setRows((prev) => prev.map((x) => (x.id === row.id ? row : x)))
+        patchWorkPurchaseInCache(queryClient, token, row)
       }
       resetPurchaseForm()
     } catch (err) {
@@ -603,7 +634,13 @@ export function PurchasesPage() {
     setError(null)
     try {
       await deleteWorkPurchase(token, id)
-      setRows((prev) => prev.filter((r) => r.id !== id))
+      removeWorkPurchaseFromCache(queryClient, token, id)
+      setSelectedIds((prev) => {
+        if (!prev.has(id)) return prev
+        const next = new Set(prev)
+        next.delete(id)
+        return next
+      })
     } catch (e) {
       setError(e instanceof ApiError ? e.message : 'Suppression impossible.')
     } finally {
@@ -747,7 +784,7 @@ export function PurchasesPage() {
           </DropdownMenuTrigger>
           <DropdownMenuContent
             align="end"
-            className={cn('w-[min(calc(100vw-2rem),260px)]', PUR_TOOLBAR_MENU_CLASS)}
+            className={cn('w-[min(calc(100vw-2rem),260px)]', TOOLBAR_DROPDOWN_MENU_CONTENT_CLASS)}
           >
             {columnMenuOrder.map((colId) => {
               const checked = !hiddenCols.has(colId)
@@ -786,11 +823,11 @@ export function PurchasesPage() {
           variant="outline"
           size="sm"
           className="h-9 w-9 shrink-0 border-[#E5E7EB] bg-white p-0 shadow-xs hover:border-[#1F2937]/25 dark:border-border dark:bg-card"
-          onClick={() => void load()}
+          onClick={() => void purchasesQuery.refetch()}
           disabled={!token || loading || busy}
           aria-label="Actualiser la liste"
         >
-          {loading ? (
+          {isRefreshing ? (
             <Loader2 className="size-4 shrink-0 animate-spin" aria-hidden />
           ) : (
             <RefreshCw className="size-4 shrink-0" aria-hidden />
@@ -817,9 +854,10 @@ export function PurchasesPage() {
     visibleDataColCount,
     rows.length,
     busy,
-    load,
+    purchasesQuery.refetch,
     token,
     loading,
+    isRefreshing,
     openPrintModal,
     openCreateModal,
   ])
@@ -828,36 +866,19 @@ export function PurchasesPage() {
     <div className="space-y-6">
       <Card className="rounded-lg border-0 bg-card shadow-sm ring-1 ring-black/[0.04] dark:ring-white/10">
         <CardHeader className="space-y-2 border-b border-slate-100 pb-2 dark:border-border/80">
-          <div role="toolbar" aria-label={PURCHASES_TOOLBAR_LABEL} className="grid gap-2">
-            <div
-              className="flex w-full min-w-0 flex-wrap items-center gap-2 rounded-xl border border-[#E5E7EB] bg-[#FAFAFA]/70 p-1.5 dark:border-border dark:bg-muted/20"
-              role="group"
-              aria-label="Filtres et recherche"
-            >
-              <div className="relative h-9 w-[min(100%,288px)] shrink-0 sm:w-[min(100%,304px)]">
-                <Search
-                  className="pointer-events-none absolute left-2.5 top-1/2 size-[15px] -translate-y-1/2 text-muted-foreground"
-                  aria-hidden
-                  strokeWidth={2.25}
-                />
-                <Input
-                  type="search"
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder={
-                    isSuper
-                      ? 'Rechercher motif, employé, e-mail, description, montant…'
-                      : 'Rechercher motif, description, montant…'
-                  }
-                  autoComplete="off"
-                  aria-label="Filtrer les dépenses"
-                  disabled={!token || loading}
-                  className={cn(
-                    'h-9 border-[#E5E7EB] bg-white py-0 pl-9 pr-2.5 text-sm leading-9 shadow-xs dark:border-border dark:bg-card',
-                    'placeholder:text-muted-foreground/80',
-                  )}
-                />
-              </div>
+          <ErpPageToolbar
+            ariaLabel={PURCHASES_TOOLBAR_LABEL}
+            search={{
+              value: searchQuery,
+              onChange: setSearchQuery,
+              placeholder: isSuper
+                ? 'Rechercher motif, employé, e-mail, description, montant…'
+                : 'Rechercher motif, description, montant…',
+              ariaLabel: 'Filtrer les dépenses',
+              disabled: !token || loading,
+              widthClass: 'sm:w-[min(100%,304px)]',
+            }}
+            periodFilter={
               <CodPeriodRangePicker
                 periodFrom={periodFrom}
                 periodTo={periodTo}
@@ -867,15 +888,17 @@ export function PurchasesPage() {
                 }}
                 ariaSummaryPrefix="Date de la dépense"
               />
+            }
+          >
               {isSuper ? (
                 <DropdownMenu>
                   <DropdownMenuTrigger asChild>
                     <button
                       type="button"
-                      className={purToolbarFilterPillClass(employeeUserId !== EMPLOYEE_FILTER_ALL)}
+                      className={toolbarFilterPillClass(employeeUserId !== EMPLOYEE_FILTER_ALL)}
                       aria-label="Filtrer par employé"
                     >
-                      <UserRound className="size-3.5 shrink-0 text-[#1F2937] opacity-90 dark:text-primary" aria-hidden />
+                      <UserRound className={TOOLBAR_FILTER_PILL_ICON_CLASS} aria-hidden />
                       <span className="max-w-[min(140px,calc(100vw-14rem))] truncate">
                         {employeeFilterTriggerLabel(employeeUserId, employeeFilterOptions)}
                       </span>
@@ -884,7 +907,10 @@ export function PurchasesPage() {
                   </DropdownMenuTrigger>
                   <DropdownMenuContent
                     align="start"
-                    className={cn('max-h-[min(360px,calc(100vh-10rem))] w-[min(calc(100vw-2rem),252px)]', PUR_TOOLBAR_MENU_CLASS)}
+                    className={cn(
+                      'max-h-[min(360px,calc(100vh-10rem))] w-[min(calc(100vw-2rem),252px)]',
+                      TOOLBAR_DROPDOWN_MENU_CONTENT_CLASS,
+                    )}
                   >
                     <DropdownMenuRadioGroup
                       value={employeeUserId}
@@ -892,7 +918,7 @@ export function PurchasesPage() {
                     >
                       <DropdownMenuRadioItem
                         value={EMPLOYEE_FILTER_ALL}
-                        className="mb-0.5 rounded-lg border border-transparent px-2 py-2 text-sm transition-colors hover:border-[#1F2937]/15 hover:bg-[#1F2937]/10 data-[state=checked]:border-[#1F2937]/20 data-[state=checked]:bg-[#1F2937]/10"
+                        className={cn(TOOLBAR_DROPDOWN_RADIO_ITEM_CLASS, 'mb-0.5 text-sm')}
                       >
                         Tous les employés
                       </DropdownMenuRadioItem>
@@ -900,7 +926,7 @@ export function PurchasesPage() {
                         <DropdownMenuRadioItem
                           key={o.userId}
                           value={o.userId}
-                          className="mb-0.5 rounded-lg border border-transparent px-2 py-2 text-sm transition-colors last:mb-0 hover:border-[#1F2937]/15 hover:bg-[#1F2937]/10 data-[state=checked]:border-[#1F2937]/20 data-[state=checked]:bg-[#1F2937]/10"
+                          className={cn(TOOLBAR_DROPDOWN_RADIO_ITEM_CLASS, 'mb-0.5 text-sm last:mb-0')}
                         >
                           <span className="block truncate font-medium">{o.label}</span>
                           {o.email ? (
@@ -916,10 +942,10 @@ export function PurchasesPage() {
                 <DropdownMenuTrigger asChild>
                   <button
                     type="button"
-                    className={purToolbarFilterPillClass(receiptFilter !== 'all')}
+                    className={toolbarFilterPillClass(receiptFilter !== 'all')}
                     aria-label="Filtrer par présence d’un reçu"
                   >
-                    <ListFilter className="size-3.5 shrink-0 text-[#1F2937] opacity-90 dark:text-primary" aria-hidden />
+                    <ListFilter className={TOOLBAR_FILTER_PILL_ICON_CLASS} aria-hidden />
                     <span className="max-w-[min(120px,calc(100vw-12rem))] truncate">
                       {receiptFilterTriggerLabel(receiptFilter)}
                     </span>
@@ -928,7 +954,7 @@ export function PurchasesPage() {
                 </DropdownMenuTrigger>
                 <DropdownMenuContent
                   align="start"
-                  className={cn('w-[min(calc(100vw-2rem),216px)]', PUR_TOOLBAR_MENU_CLASS)}
+                  className={cn('w-[min(calc(100vw-2rem),216px)]', TOOLBAR_DROPDOWN_MENU_CONTENT_CLASS)}
                 >
                   <DropdownMenuRadioGroup
                     value={receiptFilter}
@@ -944,7 +970,7 @@ export function PurchasesPage() {
                       <DropdownMenuRadioItem
                         key={value}
                         value={value}
-                        className="mb-0.5 rounded-lg border border-transparent px-2 py-2 text-sm transition-colors last:mb-0 hover:border-[#1F2937]/15 hover:bg-[#1F2937]/10 data-[state=checked]:border-[#1F2937]/20 data-[state=checked]:bg-[#1F2937]/10"
+                        className={cn(TOOLBAR_DROPDOWN_RADIO_ITEM_CLASS, 'mb-0.5 text-sm last:mb-0')}
                       >
                         {label}
                       </DropdownMenuRadioItem>
@@ -952,13 +978,12 @@ export function PurchasesPage() {
                   </DropdownMenuRadioGroup>
                 </DropdownMenuContent>
               </DropdownMenu>
-            </div>
-          </div>
+          </ErpPageToolbar>
         </CardHeader>
         <CardContent className="pt-2">
-          {error ? (
+          {displayError ? (
             <p className="mb-4 rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive">
-              {error}
+              {displayError}
             </p>
           ) : null}
           {loading ? (
@@ -970,9 +995,13 @@ export function PurchasesPage() {
               Aucun résultat ne correspond à la recherche ou aux filtres sélectionnés.
             </p>
           ) : (
+            <>
             <div
               ref={purchasesTableScrollRef}
-              className="max-h-[min(70vh,760px)] overflow-auto rounded-lg ring-1 ring-[#E5E7EB]/80 dark:ring-border"
+              className={cn(
+                'max-h-[min(70vh,760px)] overflow-auto rounded-lg ring-1 ring-[#E5E7EB]/80 transition-opacity duration-150 dark:ring-border',
+                isRefreshing && 'opacity-70',
+              )}
             >
               <Table>
                 <TableHeader>
@@ -980,7 +1009,7 @@ export function PurchasesPage() {
                     <TableHead className="w-10 text-center text-[#6B7280] dark:text-muted-foreground">
                       <input
                         type="checkbox"
-                        aria-label="Selectionner toutes les depenses"
+                        aria-label="Sélectionner toutes les dépenses chargées visibles"
                         className="size-4 cursor-pointer rounded border-slate-300 align-middle accent-[#1F2937]"
                         checked={allFilteredSelected}
                         onChange={(e) => handleSelectAllPurchases(e.currentTarget.checked)}
@@ -1044,6 +1073,33 @@ export function PurchasesPage() {
                 </TableBody>
               </Table>
             </div>
+            {canLoadMore ? (
+              <div className="mt-4 flex justify-center">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={purchasesQuery.isFetchingNextPage || busy}
+                  onClick={() => void purchasesQuery.fetchNextPage()}
+                >
+                  {purchasesQuery.isFetchingNextPage ? 'Chargement…' : 'Charger plus'}
+                </Button>
+              </div>
+            ) : null}
+            <div className="mt-4 flex min-w-0 flex-col gap-2 border-t border-border/70 pt-4 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:gap-x-4">
+              <p className="min-w-0 text-xs tabular-nums text-muted-foreground">
+                {filteredRows.length === 0
+                  ? '—'
+                  : `Affichage ${filteredRows.length} sur ${purchasesTotal} dépense${purchasesTotal > 1 ? 's' : ''}${canLoadMore ? ' (plus de résultats serveur)' : ''}`}
+              </p>
+              {selectedCount > 0 ? (
+                <p className="text-xs text-muted-foreground">
+                  <span className="font-medium text-foreground">{selectedCount}</span> sélectionnée
+                  {selectedCount > 1 ? 's' : ''}
+                </p>
+              ) : null}
+            </div>
+            </>
           )}
         </CardContent>
       </Card>
