@@ -1,5 +1,4 @@
 import {
-  AlertTriangle,
   CalendarClock,
   Clock,
   CheckCircle2,
@@ -197,7 +196,6 @@ import {
   codStatusFilterTriggerLabel,
   codToolbarFilterPillClass,
   codToolbarShopTriggerClass,
-  defaultScheduleDatetimeLocal,
   deliveryMenuToneClass,
   deliveryStatusBadgeClass,
   deliveryStatusLabel,
@@ -217,7 +215,6 @@ import {
   parseCodStatusHistory,
   statusLabel,
   statusLabelFromHistorySlug,
-  toDatetimeLocalValue,
 } from '@/pages/cod-confirmations/lib/cod-labels'
 import { mergeOptimisticCodConfirmation } from '@/pages/cod-confirmations/lib/cod-optimistic'
 import {
@@ -242,6 +239,8 @@ import {
 import { CodEmptyState } from '@/pages/cod-confirmations/components/CodEmptyState'
 import { CodTableErrorBanners } from '@/pages/cod-confirmations/components/CodTableErrorBanners'
 import { CodTablePagination } from '@/pages/cod-confirmations/components/CodTablePagination'
+import { CodDisqualifyDialog } from '@/pages/cod-confirmations/components/dialogs/CodDisqualifyDialog'
+import { CodScheduleCallbackDialog } from '@/pages/cod-confirmations/components/dialogs/CodScheduleCallbackDialog'
 import { buildCodTableRows } from '@/pages/cod-confirmations/lib/cod-table-rows'
 
 
@@ -297,8 +296,6 @@ export function CodConfirmationsPage() {
   } = useFulfillmentNavigation()
   const codMaxAttemptsInputId = useId()
   const codManualOrderSettingsFormId = useId()
-  const scheduleCallbackFormId = useId()
-  const disqualifyFormId = useId()
   const {
     order: columnOrder,
     visibleColumnOrder,
@@ -404,11 +401,7 @@ export function CodConfirmationsPage() {
     customerPhone: string | null
   } | null>(null)
   const [scheduleModalOrder, setScheduleModalOrder] = useState<ShopifyOrder | null>(null)
-  const [scheduleDraftAt, setScheduleDraftAt] = useState('')
-  const [scheduleError, setScheduleError] = useState<string | null>(null)
   const [disqualifyModalOrder, setDisqualifyModalOrder] = useState<ShopifyOrder | null>(null)
-  const [disqualifyReasonSlug, setDisqualifyReasonSlug] = useState('')
-  const [disqualifyModalError, setDisqualifyModalError] = useState<string | null>(null)
   const [orderDetailsModalOrder, setOrderDetailsModalOrder] = useState<ShopifyOrder | null>(null)
   const [blacklistBusy, setBlacklistBusy] = useState(false)
 
@@ -602,13 +595,6 @@ export function CodConfirmationsPage() {
     const input = row.querySelector<HTMLInputElement>('input:not([disabled])')
     input?.focus({ preventScroll: true })
   }, [markMenuLocal, disqualMenuLocal, purchaseReasonsLocal])
-
-  useEffect(() => {
-    if (!disqualifyModalOrder) return
-    const first = enabledDisqualReasonOptions[0]?.slug ?? ''
-    setDisqualifyReasonSlug(first)
-    setDisqualifyModalError(null)
-  }, [disqualifyModalOrder, enabledDisqualReasonOptions])
 
   const loadStores = useCallback(
     async (force = false) => {
@@ -1112,19 +1098,14 @@ export function CodConfirmationsPage() {
     })
   }
 
-  async function submitDisqualify() {
-    if (!disqualifyModalOrder || !selectedShopDomain) return
-    if (!disqualifyReasonSlug) {
-      setDisqualifyModalError('Choisissez un motif d’annulation.')
-      return
-    }
-    setDisqualifyModalError(null)
+  async function submitDisqualify(reasonSlug: string): Promise<string | null> {
+    if (!disqualifyModalOrder || !selectedShopDomain) return null
     const order = disqualifyModalOrder
     const key = String(order.id)
     const prevSnapshot = confirmationsByOrderId[key]
     const optimistic = mergeOptimisticCodConfirmation(prevSnapshot, order, selectedShopDomain, {
       status: 'disqualified',
-      disqualifiedReasonSlug: disqualifyReasonSlug,
+      disqualifiedReasonSlug: reasonSlug,
     })
     setConfirmationsByOrderId((p) => ({ ...p, [key]: optimistic }))
     patchCodOrdersQueryCache(order.id, optimistic)
@@ -1134,19 +1115,18 @@ export function CodConfirmationsPage() {
         order,
         {
           status: 'disqualified',
-          disqualifiedReasonSlug: disqualifyReasonSlug,
+          disqualifiedReasonSlug: reasonSlug,
         },
         prevSnapshot,
       )
-      if (!row) return
+      if (!row) return null
       setConfirmationsByOrderId((prev) => ({ ...prev, [key]: row }))
       patchCodOrdersQueryCache(order.id, row)
       setDisqualifyModalOrder(null)
+      return null
     } catch (e) {
-      setDisqualifyModalError(
-        e instanceof ApiError ? e.message : 'Mise à jour impossible.',
-      )
       revertCodOptimisticOnError(order, prevSnapshot)
+      return e instanceof ApiError ? e.message : 'Mise à jour impossible.'
     } finally {
       setSavingOrderId(null)
     }
@@ -1439,32 +1419,15 @@ export function CodConfirmationsPage() {
   ])
 
   function openScheduleCallbackModal(order: ShopifyOrder) {
-    const c = confirmationsByOrderId[String(order.id)]
-    setScheduleError(null)
     setScheduleModalOrder(order)
-    if (c?.scheduledCallAt) {
-      setScheduleDraftAt(toDatetimeLocalValue(new Date(c.scheduledCallAt)))
-    } else {
-      setScheduleDraftAt(defaultScheduleDatetimeLocal())
-    }
   }
 
-  async function submitScheduleCallback() {
-    if (!token || !selectedShopDomain || !scheduleModalOrder) return
+  async function submitScheduleCallback(draftAt: string): Promise<string | null> {
+    if (!token || !selectedShopDomain || !scheduleModalOrder) return null
     const order = scheduleModalOrder
     const key = String(order.id)
     const conf = confirmationsByOrderId[key]
-    const raw = scheduleDraftAt.trim()
-    if (!raw) {
-      setScheduleError('Choisissez une date et une heure de rappel.')
-      return
-    }
-    const parsed = new Date(raw)
-    if (Number.isNaN(parsed.getTime())) {
-      setScheduleError('Date ou heure invalide.')
-      return
-    }
-    setScheduleError(null)
+    const parsed = new Date(draftAt.trim())
     const scheduledIso = parsed.toISOString()
     const optimistic = mergeOptimisticCodConfirmation(conf, order, selectedShopDomain, {
       status: 'callback_scheduled',
@@ -1490,9 +1453,10 @@ export function CodConfirmationsPage() {
       setConfirmationsByOrderId((prev) => ({ ...prev, [key]: row }))
       patchCodOrdersQueryCache(order.id, row)
       setScheduleModalOrder(null)
+      return null
     } catch (e) {
-      setScheduleError(e instanceof ApiError ? e.message : 'Enregistrement impossible.')
       revertCodOptimisticOnError(order, conf)
+      return e instanceof ApiError ? e.message : 'Enregistrement impossible.'
     } finally {
       setSavingOrderId(null)
     }
@@ -4271,234 +4235,29 @@ export function CodConfirmationsPage() {
       }}
     />
 
-    <DialogPrimitive.Root
-      open={scheduleModalOrder !== null}
+    <CodScheduleCallbackDialog
+      order={scheduleModalOrder}
+      initialScheduledCallAt={
+        scheduleModalOrder
+          ? confirmationsByOrderId[String(scheduleModalOrder.id)]?.scheduledCallAt
+          : null
+      }
+      saving={savingOrderId === scheduleModalOrder?.id}
       onOpenChange={(open) => {
-        if (!open) {
-          setScheduleModalOrder(null)
-          setScheduleError(null)
-        }
+        if (!open) setScheduleModalOrder(null)
       }}
-    >
-      <DialogPrimitive.Portal>
-        <DialogPrimitive.Overlay
-          className={cn(
-            'fixed inset-0 z-50 bg-black/50',
-            'data-[state=open]:animate-in data-[state=open]:fade-in-0',
-            'data-[state=closed]:animate-out data-[state=closed]:fade-out-0',
-          )}
-        />
-        <DialogPrimitive.Content
-          aria-describedby={undefined}
-          className={cn(
-            'fixed left-1/2 top-1/2 z-50 grid max-h-[min(90vh,calc(100dvh-2rem))] w-[calc(100vw-2rem)] max-w-md -translate-x-1/2 -translate-y-1/2 gap-0 overflow-y-auto rounded-2xl border border-border bg-card p-0 shadow-xl outline-none ring-1 ring-black/[0.04] dark:ring-white/10',
-            'data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:duration-150',
-            'data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:duration-150',
-          )}
-        >
-          <div className="flex items-start justify-between gap-3 border-b border-border bg-muted/25 px-6 pb-4 pt-5 dark:bg-muted/15">
-            <div className="flex min-w-0 flex-1 items-start gap-3">
-              <div
-                className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-violet-600/12 text-violet-700 shadow-inner dark:bg-violet-500/15 dark:text-violet-300"
-                aria-hidden
-              >
-                <CalendarClock className="size-5" />
-              </div>
-              <div className="min-w-0 space-y-1.5 pt-0.5">
-                <DialogPrimitive.Title className="text-lg font-semibold leading-snug tracking-tight text-foreground">
-                  Rappel planifié
-                </DialogPrimitive.Title>
-                {scheduleModalOrder ? (
-                  <p className="text-xs text-muted-foreground">
-                    Commande{' '}
-                    <span className="rounded-md bg-background/90 px-1.5 py-0.5 font-mono text-[11px] font-medium text-foreground ring-1 ring-black/[0.06] dark:bg-background dark:ring-white/10">
-                      {scheduleModalOrder.name}
-                    </span>
-                  </p>
-                ) : null}
-              </div>
-            </div>
-            <DialogPrimitive.Close asChild>
-              <Button type="button" variant="ghost" size="icon-sm" className="-mr-1 shrink-0" aria-label="Fermer">
-                <X className="size-4" aria-hidden />
-              </Button>
-            </DialogPrimitive.Close>
-          </div>
+      onSubmit={submitScheduleCallback}
+    />
 
-          <div className="space-y-4 px-6 pb-2 pt-5">
-            <div className="space-y-1.5">
-              <label htmlFor={`${scheduleCallbackFormId}-dt`} className="text-sm font-medium text-foreground">
-                Date et heure du rappel
-              </label>
-              <Input
-                id={`${scheduleCallbackFormId}-dt`}
-                type="datetime-local"
-                value={scheduleDraftAt}
-                onChange={(e) => setScheduleDraftAt(e.target.value)}
-                className="h-11 bg-card font-mono text-sm tabular-nums"
-              />
-              <p className="text-xs text-muted-foreground">
-                Fuseau horaire : celui de votre navigateur. Vous pourrez modifier le créneau en rouvrant « Rappel
-                planifié… » depuis le menu Appel.
-              </p>
-            </div>
-            {scheduleError ? (
-              <div
-                className="rounded-lg border border-destructive/40 bg-destructive/5 px-3 py-2 text-sm text-destructive"
-                role="alert"
-              >
-                {scheduleError}
-              </div>
-            ) : null}
-          </div>
-
-          <div className="flex flex-wrap justify-end gap-2 border-t border-border bg-muted/15 px-6 py-4 dark:bg-muted/10">
-            <DialogPrimitive.Close asChild>
-              <Button type="button" variant="outline" disabled={savingOrderId === scheduleModalOrder?.id}>
-                Annuler
-              </Button>
-            </DialogPrimitive.Close>
-            <Button
-              type="button"
-              className="bg-violet-700 text-white hover:bg-violet-800 dark:bg-violet-700 dark:hover:bg-violet-600"
-              disabled={savingOrderId === scheduleModalOrder?.id || !scheduleModalOrder}
-              onClick={() => void submitScheduleCallback()}
-            >
-              {savingOrderId === scheduleModalOrder?.id ? (
-                <>
-                  <Loader2 className="size-4 animate-spin" aria-hidden />
-                  Enregistrement…
-                </>
-              ) : (
-                <>
-                  <CalendarClock className="size-4" aria-hidden />
-                  Enregistrer le rappel
-                </>
-              )}
-            </Button>
-          </div>
-        </DialogPrimitive.Content>
-      </DialogPrimitive.Portal>
-    </DialogPrimitive.Root>
-
-    <DialogPrimitive.Root
-      open={disqualifyModalOrder !== null}
+    <CodDisqualifyDialog
+      order={disqualifyModalOrder}
+      options={enabledDisqualReasonOptions}
+      saving={savingOrderId === disqualifyModalOrder?.id}
       onOpenChange={(open) => {
-        if (!open) {
-          setDisqualifyModalOrder(null)
-          setDisqualifyModalError(null)
-        }
+        if (!open) setDisqualifyModalOrder(null)
       }}
-    >
-      <DialogPrimitive.Portal>
-        <DialogPrimitive.Overlay
-          className={cn(
-            'fixed inset-0 z-50 bg-black/50',
-            'data-[state=open]:animate-in data-[state=open]:fade-in-0',
-            'data-[state=closed]:animate-out data-[state=closed]:fade-out-0',
-          )}
-        />
-        <DialogPrimitive.Content
-          aria-describedby={undefined}
-          className={cn(
-            'fixed left-1/2 top-1/2 z-50 grid max-h-[min(90vh,calc(100dvh-2rem))] w-[calc(100vw-2rem)] max-w-md -translate-x-1/2 -translate-y-1/2 gap-0 overflow-y-auto rounded-2xl border border-border bg-card p-0 shadow-xl outline-none ring-1 ring-black/[0.04] dark:ring-white/10',
-            'data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:duration-150',
-            'data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:duration-150',
-          )}
-        >
-          <div className="flex items-start justify-between gap-3 border-b border-border bg-muted/25 px-6 pb-4 pt-5 dark:bg-muted/15">
-            <div className="flex min-w-0 flex-1 items-start gap-3">
-              <div
-                className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-rose-600/12 text-rose-700 shadow-inner dark:bg-rose-500/15 dark:text-rose-300"
-                aria-hidden
-              >
-                <AlertTriangle className="size-5" />
-              </div>
-              <div className="min-w-0 space-y-1.5 pt-0.5">
-                <DialogPrimitive.Title className="text-lg font-semibold leading-snug tracking-tight text-foreground">
-                  Motif d’annulation
-                </DialogPrimitive.Title>
-                {disqualifyModalOrder ? (
-                  <p className="text-xs text-muted-foreground">
-                    Commande{' '}
-                    <span className="rounded-md bg-background/90 px-1.5 py-0.5 font-mono text-[11px] font-medium text-foreground ring-1 ring-black/[0.06] dark:bg-background dark:ring-white/10">
-                      {disqualifyModalOrder.name}
-                    </span>
-                  </p>
-                ) : null}
-              </div>
-            </div>
-            <DialogPrimitive.Close asChild>
-              <Button type="button" variant="ghost" size="icon-sm" className="-mr-1 shrink-0" aria-label="Fermer">
-                <X className="size-4" aria-hidden />
-              </Button>
-            </DialogPrimitive.Close>
-          </div>
-
-          <div className="space-y-3 px-6 pb-2 pt-5">
-            <fieldset className="space-y-2">
-              <legend className="mb-2 text-sm font-medium text-foreground">Choisissez un motif</legend>
-              <div className="grid gap-2">
-                {enabledDisqualReasonOptions.map((opt) => (
-                  <label
-                    key={opt.slug}
-                    className={cn(
-                      'flex cursor-pointer items-start gap-2.5 rounded-lg border border-border/80 px-2.5 py-2.5 text-sm transition-colors',
-                      disqualifyReasonSlug === opt.slug
-                        ? 'border-rose-300/90 bg-rose-50/90 dark:border-rose-900/45 dark:bg-rose-950/35'
-                        : 'hover:bg-muted/40',
-                    )}
-                  >
-                    <input
-                      type="radio"
-                      name={disqualifyFormId}
-                      className="mt-0.5 size-4 shrink-0 border-input accent-rose-700"
-                      checked={disqualifyReasonSlug === opt.slug}
-                      onChange={() => setDisqualifyReasonSlug(opt.slug)}
-                    />
-                    <span className="min-w-0 leading-snug">{opt.label}</span>
-                  </label>
-                ))}
-              </div>
-            </fieldset>
-            {disqualifyModalError ? (
-              <div
-                className="rounded-lg border border-destructive/40 bg-destructive/5 px-3 py-2 text-sm text-destructive"
-                role="alert"
-              >
-                {disqualifyModalError}
-              </div>
-            ) : null}
-          </div>
-
-          <div className="flex flex-wrap justify-end gap-2 border-t border-border bg-muted/15 px-6 py-4 dark:bg-muted/10">
-            <DialogPrimitive.Close asChild>
-              <Button type="button" variant="outline" disabled={savingOrderId === disqualifyModalOrder?.id}>
-                Annuler
-              </Button>
-            </DialogPrimitive.Close>
-            <Button
-              type="button"
-              className="bg-rose-700 text-white hover:bg-rose-800 dark:bg-rose-700 dark:hover:bg-rose-600"
-              disabled={savingOrderId === disqualifyModalOrder?.id || !disqualifyModalOrder}
-              onClick={() => void submitDisqualify()}
-            >
-              {savingOrderId === disqualifyModalOrder?.id ? (
-                <>
-                  <Loader2 className="size-4 animate-spin" aria-hidden />
-                  Enregistrement…
-                </>
-              ) : (
-                <>
-                  <AlertTriangle className="size-4" aria-hidden />
-                  Enregistrer
-                </>
-              )}
-            </Button>
-          </div>
-        </DialogPrimitive.Content>
-      </DialogPrimitive.Portal>
-    </DialogPrimitive.Root>
+      onSubmit={submitDisqualify}
+    />
 
     <CodOrderDetailsDialog
       open={orderDetailsModalOrder !== null}
