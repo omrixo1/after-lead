@@ -25,6 +25,7 @@ import {
   DropdownMenuRadioItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
+import { ErpPageToolbar } from '@/components/erp/ErpPageToolbar'
 import { Input } from '@/components/ui/input'
 import { ErpPageLoadingCard, PageLogoLoader } from '@/components/shared/after-lead-loading'
 import { StoreConnectionCallout } from '@/components/ui/store-connection-callout'
@@ -67,22 +68,14 @@ import {
   setStoredPreparationWarehouseId,
 } from '@/lib/warehouse-filter-prefs'
 import { warehouseFilterTriggerLabel } from '@/lib/warehouse-filter-label'
+import {
+  TOOLBAR_DROPDOWN_MENU_CONTENT_CLASS,
+  TOOLBAR_DROPDOWN_RADIO_ITEM_CLASS,
+  toolbarDropdownTriggerClass,
+} from '@/lib/toolbar-dropdown-ui'
 import { cn } from '@/lib/utils'
 
 const dtf = new Intl.DateTimeFormat('fr-FR', { dateStyle: 'short', timeStyle: 'short' })
-
-const DELIVERY_TOOLBAR_MENU_CONTENT_CLASS =
-  'max-h-[min(420px,calc(100vh-8rem))] overflow-y-auto rounded-xl border border-slate-200/80 bg-white/95 p-1.5 text-popover-foreground shadow-xl backdrop-blur-sm dark:border-border dark:bg-popover dark:shadow-2xl'
-
-function deliveryToolbarShopTriggerClass(disabled: boolean): string {
-  return cn(
-    'inline-flex h-9 min-w-[180px] max-w-[260px] items-center justify-between gap-1.5 rounded-lg border px-2.5 text-left text-sm font-medium leading-none shadow-xs outline-none transition-all duration-200',
-    'border-[#E5E7EB] bg-white text-[#1F2937] hover:border-[#1F2937]/25 hover:shadow-sm',
-    'focus-visible:border-[#1F2937]/35 focus-visible:ring-2 focus-visible:ring-[#1F2937]/20',
-    'dark:border-border dark:bg-card dark:text-foreground dark:hover:border-primary/30',
-    disabled && 'pointer-events-none opacity-50',
-  )
-}
 
 function shopDisplayLabel(domain: string | null, list: ShopifyStore[]): string {
   if (!domain) return 'Choisir une boutique…'
@@ -117,7 +110,7 @@ const returnsViewTabClass = (active: boolean) =>
   cn(
     'min-w-0 flex-1 rounded-lg px-2 py-2 text-center text-sm font-medium transition-colors sm:px-3',
     active
-      ? 'bg-white text-[#1F2937] shadow-sm dark:bg-card dark:text-foreground'
+      ? 'bg-white text-erp-strong shadow-sm dark:bg-card dark:text-foreground'
       : 'text-muted-foreground hover:text-foreground',
   )
 
@@ -437,7 +430,7 @@ export function ReturnsPage() {
               type="button"
               id="returns-warehouse-filter"
               disabled={warehousesQuery.isLoading || warehouses.length === 0}
-              className={deliveryToolbarShopTriggerClass(
+              className={toolbarDropdownTriggerClass(
                 warehousesQuery.isLoading || warehouses.length === 0,
               )}
               aria-label="Filtrer par entrepôt"
@@ -453,7 +446,7 @@ export function ReturnsPage() {
             align="end"
             className={cn(
               'min-w-[var(--radix-dropdown-menu-trigger-width)] max-w-[300px]',
-              DELIVERY_TOOLBAR_MENU_CONTENT_CLASS,
+              TOOLBAR_DROPDOWN_MENU_CONTENT_CLASS,
             )}
           >
             <DropdownMenuRadioGroup
@@ -469,7 +462,7 @@ export function ReturnsPage() {
                 <DropdownMenuRadioItem
                   key={w.id}
                   value={w.id}
-                  className="mb-1 rounded-lg border border-transparent px-2 py-2 transition-colors last:mb-0 hover:border-[#1F2937]/15 hover:bg-[#1F2937]/10 data-[state=checked]:border-[#1F2937]/20 data-[state=checked]:bg-[#1F2937]/10"
+                  className={TOOLBAR_DROPDOWN_RADIO_ITEM_CLASS}
                 >
                   {w.name.trim() || w.id}
                 </DropdownMenuRadioItem>
@@ -483,7 +476,7 @@ export function ReturnsPage() {
               type="button"
               id="returns-shop-domain"
               disabled={loadingStores || stores.length === 0}
-              className={deliveryToolbarShopTriggerClass(loadingStores || stores.length === 0)}
+              className={toolbarDropdownTriggerClass(loadingStores || stores.length === 0)}
               aria-label="Choisir la boutique Shopify"
             >
               <span className="min-w-0 truncate">{shopDisplayLabel(shopDomain, stores)}</span>
@@ -494,7 +487,7 @@ export function ReturnsPage() {
             align="end"
             className={cn(
               'min-w-[var(--radix-dropdown-menu-trigger-width)] max-w-[300px]',
-              DELIVERY_TOOLBAR_MENU_CONTENT_CLASS,
+              TOOLBAR_DROPDOWN_MENU_CONTENT_CLASS,
             )}
           >
             <DropdownMenuRadioGroup
@@ -509,7 +502,7 @@ export function ReturnsPage() {
                 <DropdownMenuRadioItem
                   key={s.shopDomain}
                   value={s.shopDomain}
-                  className="mb-1 rounded-lg border border-transparent px-2 py-2 transition-colors last:mb-0 hover:border-[#1F2937]/15 hover:bg-[#1F2937]/10 data-[state=checked]:border-[#1F2937]/20 data-[state=checked]:bg-[#1F2937]/10"
+                  className={TOOLBAR_DROPDOWN_RADIO_ITEM_CLASS}
                 >
                   {s.storeName?.trim() || s.shopDomain.split('.')[0]}
                 </DropdownMenuRadioItem>
@@ -521,7 +514,7 @@ export function ReturnsPage() {
           type="button"
           variant="outline"
           size="lg"
-          className="h-9 w-9 shrink-0 border-[#E5E7EB] bg-white px-0 shadow-xs dark:border-border dark:bg-card"
+          className="h-9 w-9 shrink-0 border-erp-subtle bg-white px-0 shadow-xs dark:border-border dark:bg-card"
           aria-label="Actualiser les retours"
           onClick={() => refetchReturns()}
           disabled={loadingOrders || !shopDomain}
@@ -703,7 +696,7 @@ export function ReturnsPage() {
       {!shopDomain ? null : (
         <>
           <div
-            className="flex w-full gap-1 rounded-xl border border-[#E5E7EB] bg-[#FAFAFA]/80 p-1 dark:border-border dark:bg-muted/20 sm:gap-1.5"
+            className="flex w-full gap-1 rounded-xl border border-erp-subtle bg-erp-surface-segmented p-1 dark:border-border sm:gap-1.5"
             role="group"
             aria-label="Vues réception entrepôt"
           >
@@ -736,7 +729,7 @@ export function ReturnsPage() {
           {receiptTab === 'pending' ? (
             <Card
               size="sm"
-              className="gap-2 rounded-lg border border-dashed border-[#E5E7EB] bg-[#FAFAFA]/60 shadow-none dark:border-border dark:bg-muted/15"
+              className="gap-2 rounded-lg border border-dashed border-erp-subtle bg-erp-surface-segmented-60 shadow-none dark:border-border"
             >
               <CardContent className="space-y-2 py-2">
                 <div className="flex flex-wrap items-center gap-2 sm:gap-3">
@@ -770,7 +763,7 @@ export function ReturnsPage() {
                       aria-label="Recherche en cours"
                     />
                   ) : markReturnDebounced.length >= 2 && markReturnCandidates.length === 0 ? (
-                    <span id="mark-return-hint" className="text-[11px] text-muted-foreground">
+                    <span id="mark-return-hint" className="text-erp-xs text-muted-foreground">
                       Aucune commande éligible
                     </span>
                   ) : null}
@@ -783,7 +776,7 @@ export function ReturnsPage() {
                           type="button"
                           size="sm"
                           variant="outline"
-                          className="h-7 gap-1 font-mono text-[11px]"
+                          className="h-7 gap-1 font-mono text-erp-xs"
                           onClick={() => {
                             setMarkReturnModal(c)
                             setMarkReturnReason('')
@@ -811,30 +804,16 @@ export function ReturnsPage() {
 
           <Card className="rounded-lg border-0 bg-card shadow-sm ring-1 ring-black/[0.04] dark:ring-white/10">
             <CardHeader className="space-y-2 border-b border-slate-100 pb-2 dark:border-border/80">
-              <div
-                role="toolbar"
-                aria-label="Retours — filtres et actions"
-                className="flex w-full min-w-0 flex-wrap items-center gap-2 rounded-xl border border-[#E5E7EB] bg-[#FAFAFA]/70 p-1.5 dark:border-border dark:bg-muted/20"
+              <ErpPageToolbar
+                ariaLabel="Retours — filtres et actions"
+                search={{
+                  value: search,
+                  onChange: setSearch,
+                  placeholder: 'Rechercher nº, client, téléphone, motif…',
+                  ariaLabel: 'Filtrer les retours',
+                  widthClass: 'sm:w-[min(100%,280px)]',
+                }}
               >
-                <div className="relative h-9 w-[min(100%,216px)] shrink-0 sm:w-[min(100%,280px)]">
-                  <Search
-                    className="pointer-events-none absolute left-2.5 top-1/2 size-[15px] -translate-y-1/2 text-muted-foreground"
-                    aria-hidden
-                    strokeWidth={2.25}
-                  />
-                  <Input
-                    type="search"
-                    value={search}
-                    onChange={(e) => setSearch(e.target.value)}
-                    placeholder="Rechercher nº, client, téléphone, motif…"
-                    autoComplete="off"
-                    aria-label="Filtrer les retours"
-                    className={cn(
-                      'h-9 border-[#E5E7EB] bg-white py-0 pl-9 pr-2.5 text-sm leading-9 shadow-xs dark:border-border dark:bg-card',
-                      'placeholder:text-muted-foreground/80',
-                    )}
-                  />
-                </div>
                 {receiptTab === 'pending' ? (
                   <>
                     {selectedCount > 0 ? (
@@ -876,13 +855,13 @@ export function ReturnsPage() {
                     </div>
                   </>
                 ) : null}
-              </div>
+              </ErpPageToolbar>
             </CardHeader>
             <CardContent className="px-3 py-4 sm:px-4">
               {showInitialSkeleton ? (
                 <PageLogoLoader variant="inline" />
               ) : items.length === 0 ? (
-                <div className="rounded-xl border border-dashed border-[#E5E7EB] bg-[#FAFAFA]/80 px-4 py-10 text-center dark:border-border dark:bg-muted/20">
+                <div className="rounded-xl border border-dashed border-erp-subtle bg-erp-surface-segmented px-4 py-10 text-center dark:border-border">
                   <PackageCheck className="mx-auto mb-3 size-8 text-muted-foreground" aria-hidden />
                   <p className="text-sm font-medium">
                     {searchDebounced
@@ -915,7 +894,7 @@ export function ReturnsPage() {
                               <input
                                 type="checkbox"
                                 aria-label="Sélectionner tous les retours éligibles de cette page"
-                                className="size-4 cursor-pointer rounded border-slate-300 align-middle accent-[#1F2937] disabled:cursor-not-allowed disabled:opacity-50"
+                                className="size-4 cursor-pointer rounded border-slate-300 align-middle accent-erp-strong disabled:cursor-not-allowed disabled:opacity-50"
                                 checked={allPageSelected}
                                 disabled={
                                   selectionBusy || confirmableOnPageIds.length === 0
@@ -965,7 +944,7 @@ export function ReturnsPage() {
                                   <input
                                     type="checkbox"
                                     aria-label={`Sélectionner ${returnOrderNumber(row)}`}
-                                    className="size-4 cursor-pointer rounded border-slate-300 align-middle accent-[#1F2937] disabled:cursor-not-allowed disabled:opacity-50"
+                                    className="size-4 cursor-pointer rounded border-slate-300 align-middle accent-erp-strong disabled:cursor-not-allowed disabled:opacity-50"
                                     checked={selectedIds.has(row.id)}
                                     disabled={selectionBusy}
                                     onChange={() => toggleRowSelection(row.id)}
@@ -1128,13 +1107,13 @@ export function ReturnsPage() {
 
       {markReturnModal ? (
         <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/35 p-4 sm:items-center">
-          <div className="w-full max-w-md overflow-hidden rounded-lg border border-[#E5E7EB] bg-white shadow-xl dark:border-border dark:bg-card">
-            <div className="border-b border-[#E5E7EB] px-5 py-4 dark:border-border">
+          <div className="w-full max-w-md overflow-hidden rounded-lg border border-erp-subtle bg-white shadow-xl dark:border-border dark:bg-card">
+            <div className="border-b border-erp-subtle px-5 py-4 dark:border-border">
               <h2 className="text-base font-semibold">Motif du retour</h2>
               <p className="mt-1 font-mono text-xs text-muted-foreground">
                 {markReturnModal.sourceOrderNumber ?? markReturnModal.sourceOrderId}
                 {markReturnModal.isExternalCarrier ? (
-                  <span className="mt-0.5 block font-sans text-[11px] text-muted-foreground">
+                  <span className="mt-0.5 block font-sans text-erp-xs text-muted-foreground">
                     {markReturnModal.carrierName
                       ? `Société de livraison : ${markReturnModal.carrierName}`
                       : 'Livraison externe (transporteur)'}
@@ -1153,7 +1132,7 @@ export function ReturnsPage() {
                 autoFocus
               />
             </div>
-            <div className="flex justify-end gap-2 border-t border-[#E5E7EB] bg-[#FAFAFA] px-5 py-4 dark:border-border dark:bg-muted/30">
+            <div className="flex justify-end gap-2 border-t border-erp-subtle bg-erp-surface-faint px-5 py-4 dark:border-border">
               <Button
                 type="button"
                 variant="outline"
