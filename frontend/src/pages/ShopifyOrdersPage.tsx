@@ -3,17 +3,11 @@ import {
   ChevronLeft,
   ChevronRight,
   Columns2,
-  Download,
   Factory,
-  FileSpreadsheet,
-  FileText,
   Info,
   ListFilter,
   Loader2,
-  Printer,
-  RefreshCw,
   RotateCcw,
-  Search,
   Trash2,
   Wallet,
 } from 'lucide-react'
@@ -25,11 +19,16 @@ import { useAuth } from '@/auth/auth-context'
 import type { AppLayoutOutletContext } from '@/components/layout/AppLayout'
 import { CodOrderDetailsDialog } from '@/components/cod-order-details-dialog'
 import { CodPeriodRangePicker } from '@/components/cod-period-range-picker'
+import {
+  ErpPageToolbar,
+  ErpPageToolbarActionsEnd,
+  ErpPageToolbarExport,
+  ErpPageToolbarRefresh,
+} from '@/components/erp/ErpPageToolbar'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader } from '@/components/ui/card'
 import { StoreConnectionCallout } from '@/components/ui/store-connection-callout'
-import { Input } from '@/components/ui/input'
 import {
   DropdownMenu,
   DropdownMenuCheckboxItem,
@@ -99,6 +98,14 @@ import {
   academySuccessBgSoft,
   academySuccessBorderStrong,
 } from '@/lib/academy-ui'
+import {
+  TOOLBAR_COLUMN_CHECKBOX_ITEM_CLASS,
+  TOOLBAR_DROPDOWN_MENU_CONTENT_CLASS,
+  TOOLBAR_DROPDOWN_RADIO_ITEM_CLASS,
+  TOOLBAR_FILTER_PILL_ICON_CLASS,
+  toolbarDropdownTriggerClass,
+  toolbarFilterPillClass,
+} from '@/lib/toolbar-dropdown-ui'
 import { cn } from '@/lib/utils'
 
 const df = new Intl.DateTimeFormat('fr-FR', {
@@ -107,9 +114,6 @@ const df = new Intl.DateTimeFormat('fr-FR', {
 })
 
 const ORDERS_TOOLBAR_LABEL = 'Commandes Shopify — boutique, filtres et actions'
-
-const ORDERS_TOOLBAR_MENU_CONTENT_CLASS =
-  'max-h-[min(420px,calc(100vh-8rem))] overflow-y-auto rounded-xl border border-slate-200/80 bg-white/95 p-1.5 shadow-xl backdrop-blur-sm dark:border-border dark:bg-card/95'
 
 type ExportRow = Record<string, string | number>
 
@@ -162,27 +166,7 @@ async function exportRowsPdf(rows: ExportRow[], filename: string, title: string)
   doc.save(filename)
 }
 
-function ordersToolbarFilterPillClass(active: boolean): string {
-  return cn(
-    'inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg border px-2.5 text-left text-sm font-medium leading-none shadow-xs outline-none transition-all duration-200',
-    'border-[#E5E7EB] bg-white text-[#1F2937] hover:border-[#1F2937]/25 hover:shadow-sm',
-    'focus-visible:border-[#1F2937]/35 focus-visible:ring-2 focus-visible:ring-[#1F2937]/20',
-    'dark:border-border dark:bg-card dark:text-foreground dark:hover:border-primary/30',
-    active && 'border-[#1F2937]/30 bg-[#1F2937]/[0.06]',
-  )
-}
-
 const SHOPIFY_ORDERS_SHOP_NONE = '__shopify_orders_shop_none__'
-
-function shopOrdersToolbarShopTriggerClass(disabled: boolean): string {
-  return cn(
-    'inline-flex h-9 min-w-[180px] max-w-[260px] items-center justify-between gap-1.5 rounded-lg border px-2.5 text-left text-sm font-medium leading-none shadow-xs outline-none transition-all duration-200',
-    'border-[#E5E7EB] bg-white text-[#1F2937] hover:border-[#1F2937]/25 hover:shadow-sm',
-    'focus-visible:border-[#1F2937]/35 focus-visible:ring-2 focus-visible:ring-[#1F2937]/20',
-    'dark:border-border dark:bg-card dark:text-foreground dark:hover:border-primary/30',
-    disabled && 'pointer-events-none opacity-50',
-  )
-}
 
 function shopOrdersShopDisplayLabel(domain: string | null, list: ShopifyStore[]): string {
   if (!domain) return 'Choisir…'
@@ -471,7 +455,7 @@ export function ShopifyOrdersPage() {
                 type="button"
                 id="shopify-orders-shop-domain"
                 disabled={loadingStores || stores.length === 0}
-                className={shopOrdersToolbarShopTriggerClass(loadingStores || stores.length === 0)}
+                className={toolbarDropdownTriggerClass(loadingStores || stores.length === 0)}
                 aria-label="Choisir la boutique Shopify"
               >
                 <span className="min-w-0 truncate">
@@ -484,7 +468,7 @@ export function ShopifyOrdersPage() {
               align="end"
               className={cn(
                 'min-w-[var(--radix-dropdown-menu-trigger-width)] max-w-[300px]',
-                ORDERS_TOOLBAR_MENU_CONTENT_CLASS,
+                TOOLBAR_DROPDOWN_MENU_CONTENT_CLASS,
               )}
             >
               <DropdownMenuRadioGroup
@@ -882,56 +866,38 @@ export function ShopifyOrdersPage() {
           {stores.length === 0 ? (
             <div className="h-0" />
           ) : (
-            <div
-              role="toolbar"
-              aria-label={ORDERS_TOOLBAR_LABEL}
-              className="grid gap-2"
+            <ErpPageToolbar
+              ariaLabel={ORDERS_TOOLBAR_LABEL}
+              visible={Boolean(selectedShopDomain)}
+              search={{
+                value: searchQuery,
+                onChange: setSearchQuery,
+                placeholder: 'Rechercher nº commande, client, téléphone, produit…',
+                ariaLabel: 'Filtrer les commandes',
+              }}
+              periodFilter={
+                <CodPeriodRangePicker
+                  periodFrom={periodFrom}
+                  periodTo={periodTo}
+                  onApply={(from, to) => {
+                    setPeriodFrom(from)
+                    setPeriodTo(to)
+                    setCursorStack([])
+                    setPageCursor(null)
+                    setOrdersPageSegmentLengths([])
+                  }}
+                />
+              }
             >
-              {selectedShopDomain ? (
-                <div
-                  className="flex w-full min-w-0 flex-wrap items-center gap-2 rounded-xl border border-[#E5E7EB] bg-[#FAFAFA]/70 p-1.5 dark:border-border dark:bg-muted/20"
-                  role="group"
-                  aria-label="Filtres et recherche"
-                >
-                  <div className="relative h-9 w-[min(100%,216px)] shrink-0 sm:w-[min(100%,238px)]">
-                    <Search
-                      className="pointer-events-none absolute left-2.5 top-1/2 size-[15px] -translate-y-1/2 text-muted-foreground"
-                      aria-hidden
-                      strokeWidth={2.25}
-                    />
-                    <Input
-                      type="search"
-                      value={searchQuery}
-                      onChange={(e) => setSearchQuery(e.target.value)}
-                      placeholder="Rechercher nº commande, client, téléphone, produit…"
-                      autoComplete="off"
-                      aria-label="Filtrer les commandes"
-                      className={cn(
-                        'h-9 border-[#E5E7EB] bg-white py-0 pl-9 pr-2.5 text-sm leading-9 shadow-xs dark:border-border dark:bg-card',
-                        'placeholder:text-muted-foreground/80',
-                      )}
-                    />
-                  </div>
-                  <CodPeriodRangePicker
-                    periodFrom={periodFrom}
-                    periodTo={periodTo}
-                    onApply={(from, to) => {
-                      setPeriodFrom(from)
-                      setPeriodTo(to)
-                      setCursorStack([])
-                      setPageCursor(null)
-                      setOrdersPageSegmentLengths([])
-                    }}
-                  />
                   <DropdownMenu>
                     <DropdownMenuTrigger asChild>
                       <button
                         type="button"
-                        className={ordersToolbarFilterPillClass(orderStatusFilter !== 'all')}
+                        className={toolbarFilterPillClass(orderStatusFilter !== 'all')}
                         aria-label="Filtrer par statut de commande Shopify"
                       >
                         <ListFilter
-                          className="size-3.5 shrink-0 text-[#1F2937] opacity-90 dark:text-primary"
+                          className={TOOLBAR_FILTER_PILL_ICON_CLASS}
                           aria-hidden
                         />
                         <span className="max-w-[min(132px,calc(100vw-12rem))] truncate">
@@ -944,7 +910,7 @@ export function ShopifyOrdersPage() {
                       align="start"
                       className={cn(
                         'min-w-[var(--radix-dropdown-menu-trigger-width)] max-w-[252px]',
-                        ORDERS_TOOLBAR_MENU_CONTENT_CLASS,
+                        TOOLBAR_DROPDOWN_MENU_CONTENT_CLASS,
                       )}
                     >
                       <DropdownMenuRadioGroup
@@ -960,7 +926,7 @@ export function ShopifyOrdersPage() {
                           <DropdownMenuRadioItem
                             key={value}
                             value={value}
-                            className="mb-0.5 rounded-lg border border-transparent px-2 py-2 text-sm transition-colors last:mb-0 hover:border-[#1F2937]/15 hover:bg-[#1F2937]/10 data-[state=checked]:border-[#1F2937]/20 data-[state=checked]:bg-[#1F2937]/10"
+                            className={cn(TOOLBAR_DROPDOWN_RADIO_ITEM_CLASS, 'mb-0.5 text-sm last:mb-0')}
                           >
                             {label}
                           </DropdownMenuRadioItem>
@@ -972,11 +938,11 @@ export function ShopifyOrdersPage() {
                     <DropdownMenuTrigger asChild>
                       <button
                         type="button"
-                        className={ordersToolbarFilterPillClass(financialFilter !== 'all')}
+                        className={toolbarFilterPillClass(financialFilter !== 'all')}
                         aria-label="Filtrer par statut de paiement Shopify"
                       >
                         <Wallet
-                          className="size-3.5 shrink-0 text-[#1F2937] opacity-90 dark:text-primary"
+                          className={TOOLBAR_FILTER_PILL_ICON_CLASS}
                           aria-hidden
                         />
                         <span className="max-w-[min(152px,calc(100vw-12rem))] truncate">
@@ -989,7 +955,7 @@ export function ShopifyOrdersPage() {
                       align="start"
                       className={cn(
                         'min-w-[var(--radix-dropdown-menu-trigger-width)] max-w-[260px]',
-                        ORDERS_TOOLBAR_MENU_CONTENT_CLASS,
+                        TOOLBAR_DROPDOWN_MENU_CONTENT_CLASS,
                       )}
                     >
                       <DropdownMenuRadioGroup
@@ -1005,7 +971,7 @@ export function ShopifyOrdersPage() {
                           <DropdownMenuRadioItem
                             key={value}
                             value={value}
-                            className="mb-0.5 rounded-lg border border-transparent px-2 py-2 text-sm transition-colors last:mb-0 hover:border-[#1F2937]/15 hover:bg-[#1F2937]/10 data-[state=checked]:border-[#1F2937]/20 data-[state=checked]:bg-[#1F2937]/10"
+                            className={cn(TOOLBAR_DROPDOWN_RADIO_ITEM_CLASS, 'mb-0.5 text-sm last:mb-0')}
                           >
                             {label}
                           </DropdownMenuRadioItem>
@@ -1017,11 +983,11 @@ export function ShopifyOrdersPage() {
                     <DropdownMenuTrigger asChild>
                       <button
                         type="button"
-                        className={ordersToolbarFilterPillClass(fulfillmentConfigFilter !== 'all')}
+                        className={toolbarFilterPillClass(fulfillmentConfigFilter !== 'all')}
                         aria-label="Filtrer par modèle logistique (configuration commande)"
                       >
                         <Factory
-                          className="size-3.5 shrink-0 text-[#1F2937] opacity-90 dark:text-primary"
+                          className={TOOLBAR_FILTER_PILL_ICON_CLASS}
                           aria-hidden
                         />
                         <span className="max-w-[min(152px,calc(100vw-12rem))] truncate">
@@ -1034,7 +1000,7 @@ export function ShopifyOrdersPage() {
                       align="start"
                       className={cn(
                         'min-w-[var(--radix-dropdown-menu-trigger-width)] max-w-[280px]',
-                        ORDERS_TOOLBAR_MENU_CONTENT_CLASS,
+                        TOOLBAR_DROPDOWN_MENU_CONTENT_CLASS,
                       )}
                     >
                       <DropdownMenuRadioGroup
@@ -1047,7 +1013,7 @@ export function ShopifyOrdersPage() {
                           <DropdownMenuRadioItem
                             key={value}
                             value={value}
-                            className="mb-0.5 rounded-lg border border-transparent px-2 py-2 text-sm transition-colors last:mb-0 hover:border-[#1F2937]/15 hover:bg-[#1F2937]/10 data-[state=checked]:border-[#1F2937]/20 data-[state=checked]:bg-[#1F2937]/10"
+                            className={cn(TOOLBAR_DROPDOWN_RADIO_ITEM_CLASS, 'mb-0.5 text-sm last:mb-0')}
                           >
                             {label}
                           </DropdownMenuRadioItem>
@@ -1055,25 +1021,21 @@ export function ShopifyOrdersPage() {
                       </DropdownMenuRadioGroup>
                     </DropdownMenuContent>
                   </DropdownMenu>
-                  <div
-                    className="ml-auto flex flex-wrap items-center gap-2 pl-2 sm:justify-end"
-                    role="group"
-                    aria-label="Affichage et actualisation"
-                  >
+                  <ErpPageToolbarActionsEnd>
                     <DropdownMenu>
                       <DropdownMenuTrigger asChild>
                         <button
                           type="button"
-                          className={ordersToolbarFilterPillClass(false)}
+                          className={toolbarFilterPillClass(false)}
                           aria-label="Choisir les colonnes affichées dans le tableau"
                         >
-                          <Columns2 className="size-3.5 shrink-0 text-[#1F2937] opacity-90 dark:text-primary" aria-hidden />
+                          <Columns2 className={TOOLBAR_FILTER_PILL_ICON_CLASS} aria-hidden />
                           <ChevronDown className="size-3.5 shrink-0 opacity-60" aria-hidden />
                         </button>
                       </DropdownMenuTrigger>
                       <DropdownMenuContent
                         align="end"
-                        className={cn('w-[min(calc(100vw-2rem),260px)]', ORDERS_TOOLBAR_MENU_CONTENT_CLASS)}
+                        className={cn('w-[min(calc(100vw-2rem),260px)]', TOOLBAR_DROPDOWN_MENU_CONTENT_CLASS)}
                       >
                         {columnOrder.map((colId) => {
                           const meta = SHOPIFY_ORDERS_COLUMN_META[colId]
@@ -1082,7 +1044,7 @@ export function ShopifyOrdersPage() {
                           return (
                             <DropdownMenuCheckboxItem
                               key={colId}
-                              className="mb-0.5 rounded-lg border border-transparent px-2 py-2 text-sm last:mb-0 focus:border-[#1F2937]/15 focus:bg-[#1F2937]/10 data-disabled:opacity-50"
+                              className={TOOLBAR_COLUMN_CHECKBOX_ITEM_CLASS}
                               checked={checked}
                               disabled={lockLast}
                               onCheckedChange={(on) => setColumnHidden(colId, !on)}
@@ -1113,75 +1075,22 @@ export function ShopifyOrdersPage() {
                         </TooltipContent>
                       </Tooltip>
                     ) : null}
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="lg"
-                      className="border-[#E5E7EB] bg-white shadow-xs hover:border-[#1F2937]/25 dark:border-border dark:bg-card"
+                    <ErpPageToolbarRefresh
                       onClick={() => void loadOrders(true)}
                       disabled={loadingOrders || !selectedShopDomain}
-                      aria-label="Actualiser"
-                    >
-                      {loadingOrders ? (
-                        <Loader2 className="size-4 animate-spin" aria-hidden />
-                      ) : (
-                        <RefreshCw className="size-4" aria-hidden />
-                      )}
-                    </Button>
-                    <DropdownMenu>
-                      <DropdownMenuTrigger asChild>
-                        <Button
-                          type="button"
-                          variant="outline"
-                          size="lg"
-                          className="border-[#E5E7EB] bg-white shadow-xs hover:border-[#1F2937]/25 dark:border-border dark:bg-card"
-                          disabled={exportRowsForAction.length === 0}
-                        >
-                          <Download className="size-4" aria-hidden />
-                          <ChevronDown className="size-3.5 opacity-60" aria-hidden />
-                        </Button>
-                      </DropdownMenuTrigger>
-                      <DropdownMenuContent align="end" className={cn('w-[220px]', ORDERS_TOOLBAR_MENU_CONTENT_CLASS)}>
-                        <button
-                          type="button"
-                          className="mb-0.5 flex w-full items-center gap-2 rounded-lg px-2 py-2 text-left text-sm hover:bg-[#1F2937]/10"
-                          onClick={() => exportRowsCsv(exportRowsForAction, 'shopify-orders.csv')}
-                        >
-                          <FileText className="size-4" aria-hidden />
-                          Export CSV
-                        </button>
-                        <button
-                          type="button"
-                          className="mb-0.5 flex w-full items-center gap-2 rounded-lg px-2 py-2 text-left text-sm hover:bg-[#1F2937]/10"
-                          onClick={() => void exportRowsXlsx(exportRowsForAction, 'shopify-orders.xlsx')}
-                        >
-                          <FileSpreadsheet className="size-4" aria-hidden />
-                          Export Excel
-                        </button>
-                        <button
-                          type="button"
-                          className="mb-0.5 flex w-full items-center gap-2 rounded-lg px-2 py-2 text-left text-sm hover:bg-[#1F2937]/10"
-                          onClick={() =>
-                            void exportRowsPdf(exportRowsForAction, 'shopify-orders.pdf', 'Commandes Shopify')
-                          }
-                        >
-                          <FileText className="size-4" aria-hidden />
-                          Export PDF
-                        </button>
-                        <button
-                          type="button"
-                          className="flex w-full items-center gap-2 rounded-lg px-2 py-2 text-left text-sm hover:bg-[#1F2937]/10"
-                          onClick={() => window.print()}
-                        >
-                          <Printer className="size-4" aria-hidden />
-                          Imprimer
-                        </button>
-                      </DropdownMenuContent>
-                    </DropdownMenu>
-                  </div>
-                </div>
-              ) : null}
-            </div>
+                      isRefreshing={loadingOrders}
+                    />
+                    <ErpPageToolbarExport
+                      disabled={exportRowsForAction.length === 0}
+                      onExportCsv={() => exportRowsCsv(exportRowsForAction, 'shopify-orders.csv')}
+                      onExportXlsx={() => void exportRowsXlsx(exportRowsForAction, 'shopify-orders.xlsx')}
+                      onExportPdf={() =>
+                        void exportRowsPdf(exportRowsForAction, 'shopify-orders.pdf', 'Commandes Shopify')
+                      }
+                      onPrint={() => window.print()}
+                    />
+                  </ErpPageToolbarActionsEnd>
+            </ErpPageToolbar>
           )}
         </CardHeader>
         <CardContent className="px-3 pt-2 sm:px-4">
