@@ -9,7 +9,6 @@ import {
   MoreHorizontal,
   Package,
   Plus,
-  RefreshCw,
   Store,
   Trash2,
   Truck,
@@ -21,6 +20,11 @@ import { Link, useSearchParams } from 'react-router-dom'
 import { useVirtualizer } from '@tanstack/react-virtual'
 
 import { useAuth } from '@/auth/auth-context'
+import {
+  ErpPageToolbar,
+  ErpPageToolbarActionsEnd,
+  ErpPageToolbarRefresh,
+} from '@/components/erp/ErpPageToolbar'
 import { useFulfillmentNavigation } from '@/context/fulfillment-navigation-context'
 import { Button } from '@/components/ui/button'
 import { ErpPageLoadingCard, PageLogoLoader } from '@/components/shared/after-lead-loading'
@@ -48,6 +52,13 @@ import {
 import { ApiError } from '@/lib/api'
 import { getActiveShopifyShopDomain } from '@/lib/active-shopify-shop'
 import { academyCard } from '@/lib/academy-ui'
+import {
+  TOOLBAR_COLUMN_CHECKBOX_ITEM_CLASS,
+  TOOLBAR_DROPDOWN_MENU_CONTENT_CLASS,
+  TOOLBAR_DROPDOWN_RADIO_ITEM_CLASS,
+  TOOLBAR_FILTER_PILL_ICON_CLASS,
+  toolbarFilterPillClass,
+} from '@/lib/toolbar-dropdown-ui'
 import {
   applyManualInventoryAdjustment,
   deleteInventoryItem,
@@ -132,19 +143,6 @@ function parseQty(raw: string): number | undefined {
   const n = Number.parseInt(t, 10)
   if (!Number.isFinite(n) || n < 1) return undefined
   return n
-}
-
-const INVENTORY_FILTER_MENU_CLASS =
-  'max-h-[min(420px,calc(100vh-8rem))] overflow-y-auto rounded-xl border border-slate-200/80 bg-white/95 p-1.5 shadow-xl backdrop-blur-sm dark:border-border dark:bg-card/95'
-
-function inventoryFilterPillClass(active: boolean): string {
-  return cn(
-    'inline-flex h-7 shrink-0 items-center gap-1 rounded-lg border px-2 text-left text-sm font-medium leading-none shadow-xs outline-none transition-all duration-200',
-    'border-[#E5E7EB] bg-white text-[#1F2937] hover:border-[#1F2937]/25 hover:shadow-sm',
-    'focus-visible:border-[#1F2937]/35 focus-visible:ring-2 focus-visible:ring-[#1F2937]/20',
-    'dark:border-border dark:bg-card dark:text-foreground dark:hover:border-primary/30',
-    active && 'border-[#1F2937]/30 bg-[#1F2937]/[0.06]',
-  )
 }
 
 const INVENTORY_STATUS_LABELS: Record<'all' | 'ok' | 'low' | 'out', string> = {
@@ -1039,30 +1037,30 @@ export function InventoryPage() {
                   . Les quantités courantes restent à votre charge dans l&apos;ERP (ou via les outils prévus sur ce flux).
                 </p>
           ) : null}
-          <div
-            className="mb-2 flex w-full min-w-0 flex-wrap items-center gap-2 rounded-xl border border-[#E5E7EB] bg-[#FAFAFA]/70 p-1.5 dark:border-border dark:bg-muted/20"
-            role="group"
-            aria-label="Filtres et recherche stock"
+          <ErpPageToolbar
+            ariaLabel="Stock — filtres et actions"
+            className="mb-2"
+            search={{
+              value: searchQuery,
+              onChange: setSearchQuery,
+              placeholder: 'Rechercher SKU ou désignation',
+              ariaLabel: 'Rechercher SKU ou désignation',
+              widthClass: 'min-w-[220px] flex-1 sm:max-w-sm',
+            }}
           >
-            <Input
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Rechercher SKU ou désignation"
-              className="h-7 min-w-[220px] flex-1 rounded-lg border-[#E5E7EB] bg-white px-2 text-sm shadow-xs dark:border-border dark:bg-card sm:max-w-sm"
-            />
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <button
                   type="button"
-                  className={inventoryFilterPillClass(statusFilter !== 'all')}
+                  className={toolbarFilterPillClass(statusFilter !== 'all')}
                   aria-label="Filtrer par statut de stock"
                 >
-                  <ListFilter className="size-3.5 shrink-0 text-[#1F2937] opacity-90 dark:text-primary" aria-hidden />
+                  <ListFilter className={TOOLBAR_FILTER_PILL_ICON_CLASS} aria-hidden />
                   <span className="max-w-[150px] truncate">{INVENTORY_STATUS_LABELS[statusFilter]}</span>
                   <ChevronDown className="size-3.5 shrink-0 opacity-60" aria-hidden />
                 </button>
               </DropdownMenuTrigger>
-              <DropdownMenuContent align="start" className={cn('w-[min(calc(100vw-2rem),216px)]', INVENTORY_FILTER_MENU_CLASS)}>
+              <DropdownMenuContent align="start" className={cn('w-[min(calc(100vw-2rem),216px)]', TOOLBAR_DROPDOWN_MENU_CONTENT_CLASS)}>
                 <DropdownMenuRadioGroup
                   value={statusFilter}
                   onValueChange={(value) => setStatusFilter(value as 'all' | 'ok' | 'low' | 'out')}
@@ -1071,7 +1069,7 @@ export function InventoryPage() {
                     <DropdownMenuRadioItem
                       key={value}
                       value={value}
-                      className="mb-0.5 rounded-lg border border-transparent px-2 py-2 text-sm transition-colors last:mb-0 hover:border-[#1F2937]/15 hover:bg-[#1F2937]/10 data-[state=checked]:border-[#1F2937]/20 data-[state=checked]:bg-[#1F2937]/10"
+                      className={cn(TOOLBAR_DROPDOWN_RADIO_ITEM_CLASS, 'mb-0.5 text-sm last:mb-0')}
                     >
                       {INVENTORY_STATUS_LABELS[value]}
                     </DropdownMenuRadioItem>
@@ -1084,19 +1082,19 @@ export function InventoryPage() {
               <DropdownMenuTrigger asChild>
                 <button
                   type="button"
-                  className={inventoryFilterPillClass(warehouseFilter !== 'all')}
+                  className={toolbarFilterPillClass(warehouseFilter !== 'all')}
                   aria-label="Filtrer par entrepôt"
                 >
-                  <Warehouse className="size-3.5 shrink-0 text-[#1F2937] opacity-90 dark:text-primary" aria-hidden />
+                  <Warehouse className={TOOLBAR_FILTER_PILL_ICON_CLASS} aria-hidden />
                   <span className="max-w-[170px] truncate">{warehouseFilterLabel}</span>
                   <ChevronDown className="size-3.5 shrink-0 opacity-60" aria-hidden />
                 </button>
               </DropdownMenuTrigger>
-              <DropdownMenuContent align="start" className={cn('w-[min(calc(100vw-2rem),260px)]', INVENTORY_FILTER_MENU_CLASS)}>
+              <DropdownMenuContent align="start" className={cn('w-[min(calc(100vw-2rem),260px)]', TOOLBAR_DROPDOWN_MENU_CONTENT_CLASS)}>
                 <DropdownMenuRadioGroup value={warehouseFilter} onValueChange={setWarehouseFilter}>
                   <DropdownMenuRadioItem
                     value="all"
-                    className="mb-0.5 rounded-lg border border-transparent px-2 py-2 text-sm transition-colors last:mb-0 hover:border-[#1F2937]/15 hover:bg-[#1F2937]/10 data-[state=checked]:border-[#1F2937]/20 data-[state=checked]:bg-[#1F2937]/10"
+                    className={cn(TOOLBAR_DROPDOWN_RADIO_ITEM_CLASS, 'mb-0.5 text-sm last:mb-0')}
                   >
                     Tous les entrepôts
                   </DropdownMenuRadioItem>
@@ -1104,7 +1102,7 @@ export function InventoryPage() {
                     <DropdownMenuRadioItem
                       key={w.id}
                       value={w.id}
-                      className="mb-0.5 rounded-lg border border-transparent px-2 py-2 text-sm transition-colors last:mb-0 hover:border-[#1F2937]/15 hover:bg-[#1F2937]/10 data-[state=checked]:border-[#1F2937]/20 data-[state=checked]:bg-[#1F2937]/10"
+                      className={cn(TOOLBAR_DROPDOWN_RADIO_ITEM_CLASS, 'mb-0.5 text-sm last:mb-0')}
                     >
                       {w.name}
                     </DropdownMenuRadioItem>
@@ -1113,17 +1111,13 @@ export function InventoryPage() {
               </DropdownMenuContent>
             </DropdownMenu>
 
-            <div
-              className="ml-auto flex flex-wrap items-center gap-2 pl-2 sm:justify-end"
-              role="group"
-              aria-label="Affichage et actualisation"
-            >
+            <ErpPageToolbarActionsEnd>
               {filtersActive ? (
                 <Button
                   type="button"
                   variant="ghost"
                   size="sm"
-                  className="h-7 px-2 text-xs text-muted-foreground"
+                  className="h-9 px-2 text-xs text-muted-foreground"
                   onClick={() => {
                     setStatusFilter('all')
                     setWarehouseFilter('all')
@@ -1137,20 +1131,20 @@ export function InventoryPage() {
                 <DropdownMenuTrigger asChild>
                   <button
                     type="button"
-                    className={inventoryFilterPillClass(hiddenColumns.size > 0)}
+                    className={toolbarFilterPillClass(hiddenColumns.size > 0)}
                     aria-label="Choisir les colonnes affichées dans le tableau"
                   >
-                    <Columns2 className="size-3.5 shrink-0 text-[#1F2937] opacity-90 dark:text-primary" aria-hidden />
+                    <Columns2 className={TOOLBAR_FILTER_PILL_ICON_CLASS} aria-hidden />
                     <ChevronDown className="size-3.5 shrink-0 opacity-60" aria-hidden />
                   </button>
                 </DropdownMenuTrigger>
-                <DropdownMenuContent align="end" className={cn('w-[min(calc(100vw-2rem),260px)]', INVENTORY_FILTER_MENU_CLASS)}>
+                <DropdownMenuContent align="end" className={cn('w-[min(calc(100vw-2rem),260px)]', TOOLBAR_DROPDOWN_MENU_CONTENT_CLASS)}>
                   {INVENTORY_COLUMN_ORDER.filter((colId) => colId !== 'fulfillment' || hasFulfillmentCenter).map((colId) => {
                     if (colId === 'available') {
                       return (
                         <DropdownMenuCheckboxItem
                           key={colId}
-                          className="mb-0.5 rounded-lg border border-transparent px-2 py-2 text-sm last:mb-0 focus:border-[#1F2937]/15 focus:bg-[#1F2937]/10 data-disabled:opacity-100"
+                          className={cn(TOOLBAR_COLUMN_CHECKBOX_ITEM_CLASS, 'data-disabled:opacity-100')}
                           checked
                           disabled
                           onSelect={(e) => e.preventDefault()}
@@ -1167,7 +1161,7 @@ export function InventoryPage() {
                     return (
                       <DropdownMenuCheckboxItem
                         key={colId}
-                        className="mb-0.5 rounded-lg border border-transparent px-2 py-2 text-sm last:mb-0 focus:border-[#1F2937]/15 focus:bg-[#1F2937]/10 data-disabled:opacity-50"
+                        className={TOOLBAR_COLUMN_CHECKBOX_ITEM_CLASS}
                         checked={checked}
                         disabled={lockLast}
                         onCheckedChange={(on) => toggleColumn(colId, Boolean(on))}
@@ -1179,23 +1173,14 @@ export function InventoryPage() {
                   })}
                 </DropdownMenuContent>
               </DropdownMenu>
-              <Button
-                type="button"
-                variant="outline"
-                size="lg"
-                className="h-7 border-[#E5E7EB] bg-white px-2 shadow-xs hover:border-[#1F2937]/25 dark:border-border dark:bg-card"
+              <ErpPageToolbarRefresh
                 onClick={() => void load({ force: true })}
                 disabled={(loading && levels.length === 0) || inventoryRefreshing || !inventoryEnabled}
-                aria-label="Actualiser le stock"
-              >
-                {loading && levels.length === 0 ? (
-                  <Loader2 className="size-4 animate-spin" aria-hidden />
-                ) : (
-                  <RefreshCw className="size-4" aria-hidden />
-                )}
-              </Button>
-            </div>
-          </div>
+                isRefreshing={loading && levels.length === 0}
+                ariaLabel="Actualiser le stock"
+              />
+            </ErpPageToolbarActionsEnd>
+          </ErpPageToolbar>
           {error ? (
             <p className="mb-3 text-sm text-destructive" role="alert">
               {error}
