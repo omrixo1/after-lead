@@ -195,7 +195,7 @@ import { CodTablePagination } from '@/pages/cod-confirmations/components/CodTabl
 import { CodDisqualifyDialog } from '@/pages/cod-confirmations/components/dialogs/CodDisqualifyDialog'
 import { CodSettingsDialog } from '@/pages/cod-confirmations/components/dialogs/CodSettingsDialog'
 import { CodScheduleCallbackDialog } from '@/pages/cod-confirmations/components/dialogs/CodScheduleCallbackDialog'
-import { buildCodTableRows } from '@/pages/cod-confirmations/lib/cod-table-rows'
+import { useCodTableRows } from '@/pages/cod-confirmations/hooks/useCodTableRows'
 
 
 
@@ -666,10 +666,7 @@ export function CodConfirmationsPage() {
   )
   const pagedOrders = ordersQuery.data?.data ?? []
 
-  const codTableRows = useMemo(
-    () => buildCodTableRows(pagedOrders, confirmationsByOrderId),
-    [pagedOrders, confirmationsByOrderId],
-  )
+  const codTableRows = useCodTableRows(pagedOrders, confirmationsByOrderId)
   const displayedRowIds = useMemo(
     () => codTableRows.map((r) => (r.type === 'doublon_group' ? r.representative.id : r.order.id)),
     [codTableRows],
