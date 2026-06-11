@@ -167,7 +167,6 @@ import {
   formatPhoneForTable,
   isCodColumnId,
   mergeCodActivityNewestFirst,
-  optionItemToneClass,
   optionToneClass,
   orderLineItemsTotalQty,
   orderSourceLabel,
@@ -196,6 +195,8 @@ import { CodScheduleCallbackDialog } from '@/pages/cod-confirmations/components/
 import { useCodConfirmationsState } from '@/pages/cod-confirmations/hooks/useCodConfirmationsState'
 import { useCodOrdersQuery } from '@/pages/cod-confirmations/hooks/useCodOrdersQuery'
 import { useCodTableRows } from '@/pages/cod-confirmations/hooks/useCodTableRows'
+import { CodCallColumn } from '@/pages/cod-confirmations/components/columns/CodCallColumn'
+import type { CodRowActions } from '@/pages/cod-confirmations/components/columns/cod-row-actions'
 
 
 
@@ -668,37 +669,46 @@ export function CodConfirmationsPage() {
     setActiveShopifyShopDomain(selectedShopDomain)
   }, [selectedShopDomain])
 
-  function updateStatus(order: ShopifyOrder, status: CodConfirmationStatus) {
-    if (!selectedShopDomain) return
-    if (codMarkMenuSaveInFlightRef.current.has(order.id)) return
-    codMarkMenuSaveInFlightRef.current.add(order.id)
-    const key = String(order.id)
-    const prevSnapshot = confirmationsSnapshotRef.current[key]
-    const bumpCallAttempt = status === 'called'
-    const optimistic = mergeOptimisticCodConfirmation(prevSnapshot, order, selectedShopDomain, {
-      status,
-      bumpCallAttempt,
-    })
-    setConfirmationsByOrderId((p) => ({ ...p, [key]: optimistic }))
-    patchCodOrdersQueryCache(order.id, optimistic)
-    queueMicrotask(() => {
-      void (async () => {
-        try {
-          const row = await persistCodSnapshotRef.current(order, { status }, prevSnapshot)
-          if (!row) return
-          setConfirmationsByOrderId((prev) => ({ ...prev, [key]: row }))
-          patchCodOrdersQueryCache(order.id, row)
-        } catch (e) {
-          setError(e instanceof ApiError ? e.message : 'Mise à jour impossible.')
-          revertCodOptimisticOnError(order, prevSnapshot)
-        } finally {
-          codMarkMenuSaveInFlightRef.current.delete(order.id)
-        }
-      })()
-    })
-  }
+  const updateStatus = useCallback(
+    (order: ShopifyOrder, status: CodConfirmationStatus) => {
+      if (!selectedShopDomain) return
+      if (codMarkMenuSaveInFlightRef.current.has(order.id)) return
+      codMarkMenuSaveInFlightRef.current.add(order.id)
+      const key = String(order.id)
+      const prevSnapshot = confirmationsSnapshotRef.current[key]
+      const bumpCallAttempt = status === 'called'
+      const optimistic = mergeOptimisticCodConfirmation(prevSnapshot, order, selectedShopDomain, {
+        status,
+        bumpCallAttempt,
+      })
+      setConfirmationsByOrderId((p) => ({ ...p, [key]: optimistic }))
+      patchCodOrdersQueryCache(order.id, optimistic)
+      queueMicrotask(() => {
+        void (async () => {
+          try {
+            const row = await persistCodSnapshotRef.current(order, { status }, prevSnapshot)
+            if (!row) return
+            setConfirmationsByOrderId((prev) => ({ ...prev, [key]: row }))
+            patchCodOrdersQueryCache(order.id, row)
+          } catch (e) {
+            setError(e instanceof ApiError ? e.message : 'Mise à jour impossible.')
+            revertCodOptimisticOnError(order, prevSnapshot)
+          } finally {
+            codMarkMenuSaveInFlightRef.current.delete(order.id)
+          }
+        })()
+      })
+    },
+    [
+      selectedShopDomain,
+      setConfirmationsByOrderId,
+      patchCodOrdersQueryCache,
+      revertCodOptimisticOnError,
+    ],
+  )
 
-  function applyCallCapDisqualify(order: ShopifyOrder) {
+  const applyCallCapDisqualify = useCallback(
+    (order: ShopifyOrder) => {
     if (!selectedShopDomain) return
     if (codMarkMenuSaveInFlightRef.current.has(order.id)) return
     codMarkMenuSaveInFlightRef.current.add(order.id)
@@ -706,40 +716,48 @@ export function CodConfirmationsPage() {
       enabledDisqualReasonOptions.find((o) => o.slug === 'tentatives_appel_max')?.slug ??
       enabledDisqualReasonOptions[0]?.slug ??
       ''
-    if (!slug.trim()) {
-      setError('Aucun motif d’annulation activé (paramètres super-admin).')
-      codMarkMenuSaveInFlightRef.current.delete(order.id)
-      return
-    }
-    const key = String(order.id)
-    const prevSnapshot = confirmationsSnapshotRef.current[key]
-    const optimistic = mergeOptimisticCodConfirmation(prevSnapshot, order, selectedShopDomain, {
-      status: 'disqualified',
-      disqualifiedReasonSlug: slug.trim(),
-      bumpCallAttempt: true,
-    })
-    setConfirmationsByOrderId((p) => ({ ...p, [key]: optimistic }))
-    patchCodOrdersQueryCache(order.id, optimistic)
-    queueMicrotask(() => {
-      void (async () => {
-        try {
-          const row = await persistCodSnapshotRef.current(
-            order,
-            { status: 'called', disqualifiedReasonSlug: slug.trim() },
-            prevSnapshot,
-          )
-          if (!row) return
-          setConfirmationsByOrderId((prev) => ({ ...prev, [key]: row }))
-          patchCodOrdersQueryCache(order.id, row)
-        } catch (e) {
-          setError(e instanceof ApiError ? e.message : 'Mise à jour impossible.')
-          revertCodOptimisticOnError(order, prevSnapshot)
-        } finally {
-          codMarkMenuSaveInFlightRef.current.delete(order.id)
-        }
-      })()
-    })
-  }
+      if (!slug.trim()) {
+        setError('Aucun motif d’annulation activé (paramètres super-admin).')
+        codMarkMenuSaveInFlightRef.current.delete(order.id)
+        return
+      }
+      const key = String(order.id)
+      const prevSnapshot = confirmationsSnapshotRef.current[key]
+      const optimistic = mergeOptimisticCodConfirmation(prevSnapshot, order, selectedShopDomain, {
+        status: 'disqualified',
+        disqualifiedReasonSlug: slug.trim(),
+        bumpCallAttempt: true,
+      })
+      setConfirmationsByOrderId((p) => ({ ...p, [key]: optimistic }))
+      patchCodOrdersQueryCache(order.id, optimistic)
+      queueMicrotask(() => {
+        void (async () => {
+          try {
+            const row = await persistCodSnapshotRef.current(
+              order,
+              { status: 'called', disqualifiedReasonSlug: slug.trim() },
+              prevSnapshot,
+            )
+            if (!row) return
+            setConfirmationsByOrderId((prev) => ({ ...prev, [key]: row }))
+            patchCodOrdersQueryCache(order.id, row)
+          } catch (e) {
+            setError(e instanceof ApiError ? e.message : 'Mise à jour impossible.')
+            revertCodOptimisticOnError(order, prevSnapshot)
+          } finally {
+            codMarkMenuSaveInFlightRef.current.delete(order.id)
+          }
+        })()
+      })
+    },
+    [
+      selectedShopDomain,
+      enabledDisqualReasonOptions,
+      setConfirmationsByOrderId,
+      patchCodOrdersQueryCache,
+      revertCodOptimisticOnError,
+    ],
+  )
 
   async function submitDisqualify(reasonSlug: string): Promise<string | null> {
     if (!disqualifyModalOrder || !selectedShopDomain) return null
@@ -776,36 +794,39 @@ export function CodConfirmationsPage() {
     }
   }
 
-  async function toggleCustomerBlacklist(order: ShopifyOrder, phone: string, next: boolean) {
-    const dialable = orderDialablePhone(order, confirmationsByOrderId[String(order.id)])
-    if (!token || !dialable || !phonesMatchForBlacklist(phone, dialable)) return
-    setBlacklistBusy(true)
-    setError(null)
-    try {
-      await setCustomerBlacklist(token, dialable, next)
-      const patchOrder = (row: ShopifyOrder): ShopifyOrder => {
-        const rowConf = confirmationsByOrderId[String(row.id)]
-        const rowPhone = orderDialablePhone(row, rowConf)
-        if (!rowPhone || !phonesMatchForBlacklist(rowPhone, dialable)) return row
-        return { ...row, blacklisted_customer: next }
+  const toggleCustomerBlacklist = useCallback(
+    async (order: ShopifyOrder, phone: string, next: boolean) => {
+      const dialable = orderDialablePhone(order, confirmationsByOrderId[String(order.id)])
+      if (!token || !dialable || !phonesMatchForBlacklist(phone, dialable)) return
+      setBlacklistBusy(true)
+      setError(null)
+      try {
+        await setCustomerBlacklist(token, dialable, next)
+        const patchOrder = (row: ShopifyOrder): ShopifyOrder => {
+          const rowConf = confirmationsByOrderId[String(row.id)]
+          const rowPhone = orderDialablePhone(row, rowConf)
+          if (!rowPhone || !phonesMatchForBlacklist(rowPhone, dialable)) return row
+          return { ...row, blacklisted_customer: next }
+        }
+        setOrderDetailsModalOrder((prev) => (prev ? patchOrder(prev) : prev))
+        queryClient.setQueriesData<CodOrdersPageResponse>(
+          { queryKey: ['cod-orders'] },
+          (old) =>
+            old
+              ? {
+                  ...old,
+                  data: old.data.map(patchOrder),
+                }
+              : old,
+        )
+      } catch (e) {
+        setError(e instanceof ApiError ? e.message : 'Mise à jour du client impossible.')
+      } finally {
+        setBlacklistBusy(false)
       }
-      setOrderDetailsModalOrder((prev) => (prev ? patchOrder(prev) : prev))
-      queryClient.setQueriesData<CodOrdersPageResponse>(
-        { queryKey: ['cod-orders'] },
-        (old) =>
-          old
-            ? {
-                ...old,
-                data: old.data.map(patchOrder),
-              }
-            : old,
-      )
-    } catch (e) {
-      setError(e instanceof ApiError ? e.message : 'Mise à jour du client impossible.')
-    } finally {
-      setBlacklistBusy(false)
-    }
-  }
+    },
+    [token, confirmationsByOrderId, queryClient],
+  )
 
   function onCodSettingsModalOpenChange(open: boolean) {
     setCodSettingsModalOpen(open)
@@ -896,9 +917,9 @@ export function CodConfirmationsPage() {
     user?.isSuperAdmin,
   ])
 
-  function openScheduleCallbackModal(order: ShopifyOrder) {
+  const openScheduleCallbackModal = useCallback((order: ShopifyOrder) => {
     setScheduleModalOrder(order)
-  }
+  }, [])
 
   async function submitScheduleCallback(draftAt: string): Promise<string | null> {
     if (!token || !selectedShopDomain || !scheduleModalOrder) return null
@@ -1135,15 +1156,19 @@ export function CodConfirmationsPage() {
 
   const stockPrefetchHoverTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
-  function scheduleStockPreviewWarm(order: ShopifyOrder) {
-    if (stockPrefetchHoverTimerRef.current) clearTimeout(stockPrefetchHoverTimerRef.current)
-    stockPrefetchHoverTimerRef.current = setTimeout(() => {
-      stockPrefetchHoverTimerRef.current = null
-      void warmStockPreviewCache(order)
-    }, 180)
-  }
+  const scheduleStockPreviewWarm = useCallback(
+    (order: ShopifyOrder) => {
+      if (stockPrefetchHoverTimerRef.current) clearTimeout(stockPrefetchHoverTimerRef.current)
+      stockPrefetchHoverTimerRef.current = setTimeout(() => {
+        stockPrefetchHoverTimerRef.current = null
+        void warmStockPreviewCache(order)
+      }, 180)
+    },
+    [warmStockPreviewCache],
+  )
 
-  function openConfirmOrderModal(order: ShopifyOrder) {
+  const openConfirmOrderModal = useCallback(
+    (order: ShopifyOrder) => {
     if (stockPrefetchHoverTimerRef.current) {
       clearTimeout(stockPrefetchHoverTimerRef.current)
       stockPrefetchHoverTimerRef.current = null
@@ -1198,7 +1223,36 @@ export function CodConfirmationsPage() {
     queueMicrotask(() => {
       void prefetchStockForConfirm(order, seq, previewOpts)
     })
-  }
+    },
+    [
+      codDeliveryUiOptions,
+      selectedShopDomain,
+      loadConfirmPreparationWarehouses,
+      applyStockPreviewResponse,
+      prefetchStockForConfirm,
+    ],
+  )
+
+  const rowActions = useMemo<CodRowActions>(
+    () => ({
+      updateStatus,
+      openConfirmOrderModal,
+      openScheduleCallbackModal,
+      openDisqualifyModal: (order) => setDisqualifyModalOrder(order),
+      openOrderDetails: (order) => setOrderDetailsModalOrder(order),
+      toggleCustomerBlacklist,
+      scheduleStockPreviewWarm,
+      applyCallCapDisqualify,
+    }),
+    [
+      updateStatus,
+      openConfirmOrderModal,
+      openScheduleCallbackModal,
+      toggleCustomerBlacklist,
+      scheduleStockPreviewWarm,
+      applyCallCapDisqualify,
+    ],
+  )
 
   function reopenConfirmModalAfterPersistFailure(order: ShopifyOrder) {
     setConfirmModalOrder(order)
@@ -1966,175 +2020,21 @@ export function CodConfirmationsPage() {
                           return orderSourceLabel(order)
                         case 'call':
                           return (
-                            <div className="min-w-0">
-                              <div className="min-w-0 flex-1 rounded-lg border border-[#E8EAEF] bg-[#FAFBFC] p-1 shadow-[inset_0_1px_0_rgba(255,255,255,0.6)] dark:border-white/10 dark:bg-zinc-900/40 dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.05)]">
-                                {status === 'cancelled' ? (
-                                  <div
-                                    role="status"
-                                    title="COD annulé — le statut d’appel n’est plus modifiable ici"
-                                    className={cn(
-                                      'flex h-8 w-full min-w-0 cursor-default select-none items-center px-2 text-[11px] font-semibold shadow-xs',
-                                      optionToneClass('cancelled'),
-                                    )}
-                                  >
-                                    <span className="min-w-0 truncate text-left">{statusLabel('cancelled')}</span>
-                                  </div>
-                                ) : status === 'returned' || status === 'shipped' ? (
-                                  <div
-                                    role="status"
-                                    title={
-                                      status === 'returned'
-                                        ? 'Retour enregistré — appel / Marquer figés'
-                                        : 'Expédition enregistrée — appel / Marquer figés'
-                                    }
-                                    className={cn(
-                                      'flex h-8 w-full min-w-0 cursor-default select-none items-center px-2 text-[11px] font-semibold shadow-xs',
-                                      optionToneClass(status),
-                                    )}
-                                  >
-                                    <span className="min-w-0 truncate text-left">{statusLabel(status)}</span>
-                                  </div>
-                                ) : status === 'confirmed' ? (
-                                  <div
-                                    role="status"
-                                    title={
-                                      conf?.confirmedAt
-                                        ? `Confirmé le ${dtf.format(new Date(conf.confirmedAt))} — appel/Marquer figés`
-                                        : 'Confirmé — appel / Marquer figés'
-                                    }
-                                    className={cn(
-                                      'flex h-8 w-full min-w-0 cursor-default select-none items-center gap-1.5 px-2 text-[11px] font-semibold shadow-xs',
-                                      optionToneClass('confirmed'),
-                                    )}
-                                  >
-                                    <CheckCircle2 className="size-3 shrink-0 opacity-95" aria-hidden />
-                                    <span className="min-w-0 truncate text-left">
-                                      {statusLabel('confirmed')}
-                                    </span>
-                                  </div>
-                                ) : (
-                                  <DropdownMenu
-                                    open={markStatusMenuOrderId === order.id}
-                                    onOpenChange={(open) =>
-                                      setMarkStatusMenuOrderId(open ? order.id : null)
-                                    }
-                                  >
-                                    <DropdownMenuTrigger asChild>
-                                      <button
-                                        type="button"
-                                        className={cn(
-                                          'flex w-full min-w-0 items-center justify-between gap-1.5 rounded-md border px-2 font-semibold shadow-xs transition-colors',
-                                          status === 'callback_scheduled' && conf?.scheduledCallAt
-                                            ? 'min-h-[2.75rem] py-1 text-[11px]'
-                                            : 'h-8 text-[11px]',
-                                          'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/35',
-                                          optionToneClass(status),
-                                        )}
-                                        disabled={savingOrderId === order.id}
-                                      >
-                                        <span className="min-w-0 truncate text-left">
-                                          {status === 'pending' ? (
-                                            'Marquer…'
-                                          ) : status === 'callback_scheduled' ? (
-                                            <span className="flex min-w-0 flex-col gap-0 leading-tight">
-                                              <span className="truncate">{statusLabel(status)}</span>
-                                              {conf?.scheduledCallAt ? (
-                                                <span className="truncate text-[10px] font-normal opacity-90 tabular-nums">
-                                                  {dtf.format(new Date(conf.scheduledCallAt))}
-                                                </span>
-                                              ) : null}
-                                            </span>
-                                          ) : (
-                                            statusLabel(status)
-                                          )}
-                                        </span>
-                                        <ChevronDown
-                                          className="size-3 shrink-0 opacity-60 dark:opacity-80"
-                                          aria-hidden
-                                        />
-                                      </button>
-                                    </DropdownMenuTrigger>
-                                    <DropdownMenuContent
-                                      align="start"
-                                      className="min-w-[184px] rounded-xl border border-slate-200/80 bg-white/90 p-1 text-xs text-popover-foreground shadow-xl backdrop-blur-sm data-[state=open]:slide-in-from-top-1 dark:border-border dark:bg-popover dark:shadow-2xl"
-                                    >
-                                      <DropdownMenuRadioGroup
-                                        value={radioGroupValue}
-                                        onValueChange={(value) => {
-                                          setMarkStatusMenuOrderId(null)
-                                          if (value === 'called' && !hasDialablePhone) {
-                                            setError(
-                                              'Aucun numéro de téléphone sur la commande : complétez-le dans Shopify (livraison / facturation) ou via Détails avant de marquer Appelé.',
-                                            )
-                                            return
-                                          }
-                                          if (value === 'callback_scheduled') {
-                                            openScheduleCallbackModal(order)
-                                            return
-                                          }
-                                          if (value === 'disqualified') {
-                                            if (enabledDisqualReasonOptions.length === 0) {
-                                              setError(
-                                                'Aucun motif d’annulation activé (paramètres super-admin).',
-                                              )
-                                              return
-                                            }
-                                            setDisqualifyModalOrder(order)
-                                            return
-                                          }
-                                          if (value === 'called') {
-                                            const maxA = codSettings?.codMaxCallAttempts ?? 0
-                                            const att = conf?.callAttempts ?? 0
-                                            const curStatus = conf?.status ?? 'pending'
-                                            if (
-                                              maxA > 0 &&
-                                              att + 1 >= maxA &&
-                                              curStatus !== 'confirmed'
-                                            ) {
-                                              if (enabledDisqualReasonOptions.length === 0) {
-                                                setError(
-                                                  'Aucun motif d’annulation activé (paramètres super-admin).',
-                                                )
-                                                return
-                                              }
-                                              void applyCallCapDisqualify(order)
-                                              return
-                                            }
-                                          }
-                                          void updateStatus(order, value as CodConfirmationStatus)
-                                        }}
-                                      >
-                                        {enabledMarkOptions.map((opt) => (
-                                          <DropdownMenuRadioItem
-                                            key={opt.value}
-                                            value={opt.value}
-                                            disabled={opt.value === 'called' && !hasDialablePhone}
-                                            title={
-                                              opt.value === 'called' && !hasDialablePhone
-                                                ? 'Ajoutez un numéro (Shopify ou fiche commande) pour marquer Appelé.'
-                                                : undefined
-                                            }
-                                            className={cn(
-                                              'mb-0.5 rounded-md border px-1.5 py-1 text-[11px] font-medium transition-all duration-200 ease-out hover:-translate-y-px hover:shadow-sm focus:-translate-y-px focus:shadow-sm last:mb-0',
-                                              optionItemToneClass(opt.value),
-                                            )}
-                                          >
-                                            {opt.value === 'callback_scheduled' ? (
-                                              <span className="flex items-center gap-1.5">
-                                                <CalendarClock className="size-3.5 shrink-0 opacity-85" aria-hidden />
-                                                {opt.label}
-                                              </span>
-                                            ) : (
-                                              opt.label
-                                            )}
-                                          </DropdownMenuRadioItem>
-                                        ))}
-                                      </DropdownMenuRadioGroup>
-                                    </DropdownMenuContent>
-                                  </DropdownMenu>
-                                )}
-                              </div>
-                            </div>
+                            <CodCallColumn
+                              order={order}
+                              status={status}
+                              conf={conf}
+                              radioGroupValue={radioGroupValue}
+                              hasDialablePhone={hasDialablePhone}
+                              markStatusMenuOrderId={markStatusMenuOrderId}
+                              onMarkStatusMenuOrderIdChange={setMarkStatusMenuOrderId}
+                              savingOrderId={savingOrderId}
+                              enabledMarkOptions={enabledMarkOptions}
+                              enabledDisqualReasonOptions={enabledDisqualReasonOptions}
+                              codSettings={codSettings}
+                              onError={setError}
+                              rowActions={rowActions}
+                            />
                           )
                         case 'confirm':
                           if (status === 'confirmed') {
