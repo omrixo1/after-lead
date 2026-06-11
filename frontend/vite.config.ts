@@ -1,7 +1,51 @@
+import fs from 'node:fs/promises'
 import path from 'node:path'
-import { defineConfig, loadEnv } from 'vite'
+import zlib from 'node:zlib'
+import { promisify } from 'node:util'
+import { defineConfig, loadEnv, type Plugin } from 'vite'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
+import viteCompression from 'vite-plugin-compression'
+
+import { mockDashboardApiPlugin } from './vite.mock-dashboard-api'
+
+const brotliCompress = promisify(zlib.brotliCompress)
+const STATIC_ASSET_RE = /\.(js|mjs|css|html|json|svg)$/i
+
+function brotliStaticAssetsPlugin(): Plugin {
+  return {
+    name: 'brotli-static-assets',
+    apply: 'build',
+    enforce: 'post',
+    async closeBundle() {
+      const outDir = path.resolve(__dirname, 'dist')
+      const queue = [outDir]
+
+      while (queue.length > 0) {
+        const dir = queue.pop()!
+        const entries = await fs.readdir(dir, { withFileTypes: true })
+        for (const entry of entries) {
+          const fullPath = path.join(dir, entry.name)
+          if (entry.isDirectory()) {
+            queue.push(fullPath)
+            continue
+          }
+          if (!STATIC_ASSET_RE.test(entry.name) || entry.name.endsWith('.br') || entry.name.endsWith('.gz')) {
+            continue
+          }
+          const source = await fs.readFile(fullPath)
+          if (source.byteLength < 1025) continue
+          const compressed = await brotliCompress(source, {
+            params: {
+              [zlib.constants.BROTLI_PARAM_QUALITY]: zlib.constants.BROTLI_MAX_QUALITY,
+            },
+          })
+          await fs.writeFile(`${fullPath}.br`, compressed)
+        }
+      }
+    },
+  }
+}
 
 // Un seul `frontend/.env` pour dev et build prod (pas de .env.production).
 export default defineConfig(({ mode }) => {
@@ -13,8 +57,13 @@ export default defineConfig(({ mode }) => {
       : env.VITE_DEV_API_PROXY || 'http://localhost:5002'
   ).replace(/\/$/, '')
 
+  const productionCompression =
+    mode === 'production'
+      ? [viteCompression({ algorithm: 'gzip' }), brotliStaticAssetsPlugin()]
+      : []
+
   return {
-  plugins: [react(), tailwindcss()],
+  plugins: [react(), tailwindcss(), mockDashboardApiPlugin(), ...productionCompression],
   define: {
     'process.env.NODE_ENV': JSON.stringify(mode === 'production' ? 'production' : 'development'),
   },
