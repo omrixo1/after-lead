@@ -8,6 +8,8 @@
     "dev:clean": "rm -rf node_modules/.vite && vite",
     "build": "tsc -b && vite build --mode production",
     "lint": "eslint .",
+    "test": "vitest run",
+    "test:watch": "vitest",
     "preview": "vite preview"
   },
   "dependencies": {
@@ -92,6 +94,7 @@
     "typescript": "~6.0.2",
     "typescript-eslint": "^8.58.2",
     "vite": "^8.0.10",
-    "vite-plugin-compression": "^0.5.1"
+    "vite-plugin-compression": "^0.5.1",
+    "vitest": "^4.1.8"
   }
 }
