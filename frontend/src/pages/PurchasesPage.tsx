@@ -15,7 +15,8 @@ import {
   UserRound,
   X,
 } from 'lucide-react'
-import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useVirtualizer } from '@tanstack/react-virtual'
 import { useOutletContext } from 'react-router-dom'
 
 import { useAuth } from '@/auth/auth-context'
@@ -231,6 +232,117 @@ function printPurchasesList(list: WorkPurchaseRow[], isSuper: boolean): boolean 
   return true
 }
 
+type PurchasesTableRowProps = {
+  row: WorkPurchaseRow
+  isSuper: boolean
+  hiddenCols: Set<PurColId>
+  busy: boolean
+  selected: boolean
+  onToggleSelect: (id: string) => void
+  onOpenReceipt: (row: WorkPurchaseRow) => void
+  onEdit: (row: WorkPurchaseRow) => void
+  onDelete: (id: string) => void
+  onPrint: (row: WorkPurchaseRow) => void
+}
+
+const PurchasesTableRow = memo(function PurchasesTableRow({
+  row: r,
+  isSuper,
+  hiddenCols,
+  busy,
+  selected,
+  onToggleSelect,
+  onOpenReceipt,
+  onEdit,
+  onDelete,
+  onPrint,
+}: PurchasesTableRowProps) {
+  return (
+    <TableRow>
+      <TableCell className="w-10 align-middle">
+        <input
+          type="checkbox"
+          aria-label={`Selectionner la depense ${r.id}`}
+          data-row-select="true"
+          className="size-4 cursor-pointer rounded border-slate-300 align-middle accent-[#1F2937]"
+          checked={selected}
+          onChange={() => onToggleSelect(r.id)}
+        />
+      </TableCell>
+      {isSuper && !hiddenCols.has('employee') ? (
+        <TableCell className="whitespace-nowrap text-sm">
+          <span className="font-medium">{r.employeeFullName?.trim() || '—'}</span>
+          <span className="mt-0.5 block text-xs text-muted-foreground">{r.employeeEmail ?? ''}</span>
+        </TableCell>
+      ) : null}
+      {!hiddenCols.has('motive') ? (
+        <TableCell className="max-w-[200px] text-sm font-medium">{r.motive}</TableCell>
+      ) : null}
+      {!hiddenCols.has('description') ? (
+        <TableCell className="max-w-[216px] truncate text-xs text-muted-foreground">
+          {r.description?.trim() || '—'}
+        </TableCell>
+      ) : null}
+      {!hiddenCols.has('spent') ? (
+        <TableCell className="whitespace-nowrap text-xs tabular-nums text-muted-foreground">
+          {formatSpent(r.spentAt)}
+        </TableCell>
+      ) : null}
+      {!hiddenCols.has('amount') ? (
+        <TableCell className="text-right text-sm tabular-nums">{formatTnd(r.amountTnd)}</TableCell>
+      ) : null}
+      {!hiddenCols.has('receipt') ? (
+        <TableCell>
+          {r.receiptAvailable ? (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="h-8 gap-1 rounded-md text-xs"
+              disabled={busy}
+              onClick={() => onOpenReceipt(r)}
+            >
+              <Receipt className="size-3.5" aria-hidden />
+              Voir
+            </Button>
+          ) : (
+            <span className="text-xs text-muted-foreground">—</span>
+          )}
+        </TableCell>
+      ) : null}
+      {isSuper && !hiddenCols.has('actions') ? (
+        <TableCell className="text-right">
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                className="size-8 rounded-md"
+                disabled={busy}
+                aria-label="Actions"
+              >
+                <MoreHorizontal className="size-4" aria-hidden />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="min-w-[160px]">
+              <DropdownMenuItem onSelect={() => onEdit(r)}>Modifier</DropdownMenuItem>
+              <DropdownMenuItem onSelect={() => onPrint(r)}>
+                <Printer className="size-4 opacity-70" aria-hidden />
+                Imprimer
+              </DropdownMenuItem>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem variant="destructive" onSelect={() => void onDelete(r.id)}>
+                Supprimer
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        </TableCell>
+      ) : null}
+    </TableRow>
+  )
+})
+
 export function PurchasesPage() {
   const { token, user } = useAuth()
   const { setPageHeaderEnd } = useOutletContext<AppLayoutOutletContext>()
@@ -274,6 +386,8 @@ export function PurchasesPage() {
   const [printModalFrom, setPrintModalFrom] = useState('')
   const [printModalTo, setPrintModalTo] = useState('')
   const [printModalError, setPrintModalError] = useState<string | null>(null)
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set())
+  const purchasesTableScrollRef = useRef<HTMLDivElement | null>(null)
 
   const load = useCallback(async () => {
     if (!token) return
@@ -330,6 +444,50 @@ export function PurchasesPage() {
       : ['motive', 'description', 'spent', 'amount', 'receipt']
     return dataIds.filter((id) => !hiddenCols.has(id)).length
   }, [hiddenCols, isSuper])
+
+  const purchasesColSpan = 1 + visibleDataColCount + (isSuper && !hiddenCols.has('actions') ? 1 : 0)
+
+  const purchasesVirtualizer = useVirtualizer({
+    count: filteredRows.length,
+    getScrollElement: () => purchasesTableScrollRef.current,
+    estimateSize: () => 49,
+    overscan: 10,
+  })
+  const purchasesVirtualRows = purchasesVirtualizer.getVirtualItems()
+  const purchasesPaddingTop = purchasesVirtualRows[0]?.start ?? 0
+  const purchasesPaddingBottom =
+    purchasesVirtualRows.length > 0
+      ? Math.max(
+          0,
+          purchasesVirtualizer.getTotalSize() - purchasesVirtualRows[purchasesVirtualRows.length - 1]!.end,
+        )
+      : 0
+
+  const allFilteredSelected =
+    filteredRows.length > 0 && filteredRows.every((r) => selectedIds.has(r.id))
+
+  const togglePurchaseSelect = useCallback((id: string) => {
+    setSelectedIds((prev) => {
+      const next = new Set(prev)
+      if (next.has(id)) next.delete(id)
+      else next.add(id)
+      return next
+    })
+  }, [])
+
+  const handleSelectAllPurchases = useCallback(
+    (checked: boolean) => {
+      setSelectedIds((prev) => {
+        const next = new Set(prev)
+        for (const r of filteredRows) {
+          if (checked) next.add(r.id)
+          else next.delete(r.id)
+        }
+        return next
+      })
+    },
+    [filteredRows],
+  )
 
   function setColHidden(id: PurColId, hidden: boolean) {
     setHiddenCols((prev) => {
@@ -477,6 +635,25 @@ export function PurchasesPage() {
     }
     setReceiptPreview(null)
   }
+
+  const handleOpenReceipt = useCallback((row: WorkPurchaseRow) => {
+    void openReceipt(row)
+  }, [token])
+
+  const handleEditPurchase = useCallback((row: WorkPurchaseRow) => {
+    openEditModal(row)
+  }, [])
+
+  const handleDeletePurchase = useCallback((id: string) => {
+    void onDelete(id)
+  }, [token])
+
+  const handlePrintPurchaseRow = useCallback(
+    (row: WorkPurchaseRow) => {
+      printPurchase(row, isSuper)
+    },
+    [isSuper],
+  )
 
   const openPrintModal = useCallback(() => {
     setPrintScope('all')
@@ -793,7 +970,10 @@ export function PurchasesPage() {
               Aucun résultat ne correspond à la recherche ou aux filtres sélectionnés.
             </p>
           ) : (
-            <div className="overflow-x-auto rounded-lg ring-1 ring-[#E5E7EB]/80 dark:ring-border">
+            <div
+              ref={purchasesTableScrollRef}
+              className="max-h-[min(70vh,760px)] overflow-auto rounded-lg ring-1 ring-[#E5E7EB]/80 dark:ring-border"
+            >
               <Table>
                 <TableHeader>
                   <TableRow className="border-[#E5E7EB] hover:bg-transparent dark:border-border">
@@ -802,16 +982,8 @@ export function PurchasesPage() {
                         type="checkbox"
                         aria-label="Selectionner toutes les depenses"
                         className="size-4 cursor-pointer rounded border-slate-300 align-middle accent-[#1F2937]"
-                        onChange={(e) => {
-                          const table = e.currentTarget.closest('table')
-                          if (!table) return
-                          const boxes = table.querySelectorAll<HTMLInputElement>(
-                            'tbody input[type="checkbox"][data-row-select="true"]',
-                          )
-                          boxes.forEach((box) => {
-                            box.checked = e.currentTarget.checked
-                          })
-                        }}
+                        checked={allFilteredSelected}
+                        onChange={(e) => handleSelectAllPurchases(e.currentTarget.checked)}
                       />
                     </TableHead>
                     {isSuper && !hiddenCols.has('employee') ? (
@@ -840,105 +1012,35 @@ export function PurchasesPage() {
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {filteredRows.map((r) => (
-                    <TableRow key={r.id}>
-                      <TableCell className="w-10 align-middle">
-                        <input
-                          type="checkbox"
-                          aria-label={`Selectionner la depense ${r.id}`}
-                          data-row-select="true"
-                          className="size-4 cursor-pointer rounded border-slate-300 align-middle accent-[#1F2937]"
-                        />
-                      </TableCell>
-                      {isSuper && !hiddenCols.has('employee') ? (
-                        <TableCell className="whitespace-nowrap text-sm">
-                          <span className="font-medium">{r.employeeFullName?.trim() || '—'}</span>
-                          <span className="mt-0.5 block text-xs text-muted-foreground">
-                            {r.employeeEmail ?? ''}
-                          </span>
-                        </TableCell>
-                      ) : null}
-                      {!hiddenCols.has('motive') ? (
-                        <TableCell className="max-w-[200px] text-sm font-medium">{r.motive}</TableCell>
-                      ) : null}
-                      {!hiddenCols.has('description') ? (
-                        <TableCell className="max-w-[216px] truncate text-xs text-muted-foreground">
-                          {r.description?.trim() || '—'}
-                        </TableCell>
-                      ) : null}
-                      {!hiddenCols.has('spent') ? (
-                        <TableCell className="whitespace-nowrap text-xs tabular-nums text-muted-foreground">
-                          {formatSpent(r.spentAt)}
-                        </TableCell>
-                      ) : null}
-                      {!hiddenCols.has('amount') ? (
-                        <TableCell className="text-right text-sm tabular-nums">{formatTnd(r.amountTnd)}</TableCell>
-                      ) : null}
-                      {!hiddenCols.has('receipt') ? (
-                        <TableCell>
-                          {r.receiptAvailable ? (
-                            <Button
-                              type="button"
-                              variant="outline"
-                              size="sm"
-                              className="h-8 gap-1 rounded-md text-xs"
-                              disabled={busy}
-                              onClick={() => void openReceipt(r)}
-                            >
-                              <Receipt className="size-3.5" aria-hidden />
-                              Voir
-                            </Button>
-                          ) : (
-                            <span className="text-xs text-muted-foreground">—</span>
-                          )}
-                        </TableCell>
-                      ) : null}
-                      {isSuper && !hiddenCols.has('actions') ? (
-                        <TableCell className="text-right">
-                          <DropdownMenu>
-                            <DropdownMenuTrigger asChild>
-                              <Button
-                                type="button"
-                                variant="ghost"
-                                size="icon"
-                                className="size-8 rounded-md"
-                                disabled={busy}
-                                aria-label="Actions"
-                              >
-                                <MoreHorizontal className="size-4" aria-hidden />
-                              </Button>
-                            </DropdownMenuTrigger>
-                            <DropdownMenuContent align="end" className="min-w-[160px]">
-                              <DropdownMenuItem
-                                onSelect={() => {
-                                  openEditModal(r)
-                                }}
-                              >
-                                Modifier
-                              </DropdownMenuItem>
-                              <DropdownMenuItem
-                                onSelect={() => {
-                                  printPurchase(r, isSuper)
-                                }}
-                              >
-                                <Printer className="size-4 opacity-70" aria-hidden />
-                                Imprimer
-                              </DropdownMenuItem>
-                              <DropdownMenuSeparator />
-                              <DropdownMenuItem
-                                variant="destructive"
-                                onSelect={() => {
-                                  void onDelete(r.id)
-                                }}
-                              >
-                                Supprimer
-                              </DropdownMenuItem>
-                            </DropdownMenuContent>
-                          </DropdownMenu>
-                        </TableCell>
-                      ) : null}
+                  {purchasesPaddingTop > 0 ? (
+                    <TableRow aria-hidden>
+                      <TableCell colSpan={purchasesColSpan} style={{ height: purchasesPaddingTop, padding: 0 }} />
                     </TableRow>
-                  ))}
+                  ) : null}
+                  {purchasesVirtualRows.map((virtualRow) => {
+                    const r = filteredRows[virtualRow.index]
+                    if (!r) return null
+                    return (
+                      <PurchasesTableRow
+                        key={r.id}
+                        row={r}
+                        isSuper={isSuper}
+                        hiddenCols={hiddenCols}
+                        busy={busy}
+                        selected={selectedIds.has(r.id)}
+                        onToggleSelect={togglePurchaseSelect}
+                        onOpenReceipt={handleOpenReceipt}
+                        onEdit={handleEditPurchase}
+                        onDelete={handleDeletePurchase}
+                        onPrint={handlePrintPurchaseRow}
+                      />
+                    )
+                  })}
+                  {purchasesPaddingBottom > 0 ? (
+                    <TableRow aria-hidden>
+                      <TableCell colSpan={purchasesColSpan} style={{ height: purchasesPaddingBottom, padding: 0 }} />
+                    </TableRow>
+                  ) : null}
                 </TableBody>
               </Table>
             </div>
