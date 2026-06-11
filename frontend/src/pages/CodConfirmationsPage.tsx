@@ -4,23 +4,13 @@ import {
   CheckCircle2,
   ChevronDown,
   History,
-  Columns2,
-  Download,
-  FileSpreadsheet,
-  FileText,
   Info,
-  ListFilter,
-  Loader2,
-  Printer,
-  RefreshCw,
   RotateCcw,
-  Search,
   Settings,
   StickyNote,
   Package,
   Truck,
   UserRound,
-  Wallet,
   X,
 } from 'lucide-react'
 import {
@@ -43,15 +33,12 @@ import { Dialog as DialogPrimitive } from 'radix-ui'
 import { useAuth } from '@/auth/auth-context'
 import { useFulfillmentNavigation } from '@/context/fulfillment-navigation-context'
 import { Badge } from '@/components/ui/badge'
-import { CodPeriodRangePicker } from '@/components/cod-period-range-picker'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader } from '@/components/ui/card'
 import { ErpPageLoadingCard } from '@/components/shared/after-lead-loading'
 import { StoreConnectionCallout } from '@/components/ui/store-connection-callout'
-import { Input } from '@/components/ui/input'
 import {
   DropdownMenu,
-  DropdownMenuCheckboxItem,
   DropdownMenuContent,
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
@@ -161,29 +148,22 @@ import {
   exportRowsXlsx,
 } from '@/pages/cod-confirmations/lib/cod-export'
 import {
-  COD_STATUS_FILTER_VALUES,
   COD_SKELETON_KIND,
-  COD_TOOLBAR_LABEL,
   COD_TOOLBAR_MENU_CONTENT_CLASS,
   type CodPaymentFilter,
   type CodStatusFilter,
   type FinancialFilter,
   canShowCodConfirmButton,
   codColumnTextAlign,
-  codPaymentFilterLabel,
   codRowEffectivePhoneRaw,
   codRowHasDialablePhone,
   codShopDisplayLabel,
   codShowsInternalDeliveryPipeline,
-  codStatusFilterOptionLabel,
-  codStatusFilterTriggerLabel,
-  codToolbarFilterPillClass,
   codToolbarShopTriggerClass,
   deliveryMenuToneClass,
   deliveryStatusBadgeClass,
   deliveryStatusLabel,
   dtf,
-  financialFilterLabel,
   formatOrderTotal,
   formatOrderTotalAmountOnly,
   formatPhoneForTable,
@@ -209,6 +189,7 @@ import {
   mergeCodAppSettingsForUi,
 } from '@/pages/cod-confirmations/lib/cod-settings-ui'
 import { CodEmptyState } from '@/pages/cod-confirmations/components/CodEmptyState'
+import { CodToolbar } from '@/pages/cod-confirmations/components/CodToolbar'
 import { CodTableErrorBanners } from '@/pages/cod-confirmations/components/CodTableErrorBanners'
 import { CodTablePagination } from '@/pages/cod-confirmations/components/CodTablePagination'
 import { CodDisqualifyDialog } from '@/pages/cod-confirmations/components/dialogs/CodDisqualifyDialog'
@@ -1793,290 +1774,37 @@ export function CodConfirmationsPage() {
           {stores.length === 0 ? (
             <StoreConnectionCallout className="mx-0" />
           ) : (
-            <div
-              role="toolbar"
-              aria-label={COD_TOOLBAR_LABEL}
-              className="grid gap-2"
-            >
-              {selectedShopDomain ? (
-                <div
-                  className="flex w-full min-w-0 flex-wrap items-center gap-2 rounded-xl border border-[#E5E7EB] bg-[#FAFAFA]/70 p-1.5 dark:border-border dark:bg-muted/20"
-                  role="group"
-                  aria-label="Filtres et recherche"
-                >
-                  <div className="relative h-9 w-[min(100%,216px)] shrink-0 sm:w-[min(100%,238px)]">
-                    <Search
-                      className="pointer-events-none absolute left-2.5 top-1/2 size-[15px] -translate-y-1/2 text-muted-foreground"
-                      aria-hidden
-                      strokeWidth={2.25}
-                    />
-                    <Input
-                      type="search"
-                      value={searchQuery}
-                      onChange={(e) => setSearchQuery(e.target.value)}
-                      placeholder="Rechercher nº commande, client, téléphone, produit…"
-                      autoComplete="off"
-                      aria-label="Filtrer les commandes"
-                      className={cn(
-                        'h-9 border-[#E5E7EB] bg-white py-0 pl-9 pr-2.5 text-sm leading-9 shadow-xs dark:border-border dark:bg-card',
-                        'placeholder:text-muted-foreground/80',
-                      )}
-                    />
-                  </div>
-                  <CodPeriodRangePicker
-                    periodFrom={periodFrom}
-                    periodTo={periodTo}
-                    onApply={(from, to) => {
-                      setPeriodFrom(from)
-                      setPeriodTo(to)
-                    }}
-                  />
-                  <DropdownMenu>
-                    <DropdownMenuTrigger asChild>
-                      <button
-                        type="button"
-                        className={codToolbarFilterPillClass(codStatusFilter !== 'all')}
-                        aria-label="Filtrer par statut de confirmation"
-                      >
-                        <ListFilter className="size-3.5 shrink-0 text-[#1F2937] opacity-90 dark:text-primary" aria-hidden />
-                        <span className="max-w-[min(132px,calc(100vw-12rem))] truncate">{codStatusFilterTriggerLabel(codStatusFilter)}</span>
-                        <ChevronDown className="size-3.5 shrink-0 opacity-60" aria-hidden />
-                      </button>
-                    </DropdownMenuTrigger>
-                    <DropdownMenuContent
-                      align="start"
-                      className={cn('w-[min(calc(100vw-2rem),260px)]', COD_TOOLBAR_MENU_CONTENT_CLASS)}
-                    >
-                      <DropdownMenuRadioGroup
-                        value={codStatusFilter}
-                        onValueChange={(v) => setCodStatusFilter(v as CodStatusFilter)}
-                      >
-                        {COD_STATUS_FILTER_VALUES.map((value) => (
-                          <DropdownMenuRadioItem
-                            key={value}
-                            value={value}
-                            className="mb-0.5 rounded-lg border border-transparent px-2 py-2 text-sm transition-colors last:mb-0 hover:border-[#1F2937]/15 hover:bg-[#1F2937]/10 data-[state=checked]:border-[#1F2937]/20 data-[state=checked]:bg-[#1F2937]/10"
-                          >
-                            {codStatusFilterOptionLabel(value)}
-                          </DropdownMenuRadioItem>
-                        ))}
-                      </DropdownMenuRadioGroup>
-                    </DropdownMenuContent>
-                  </DropdownMenu>
-                  <DropdownMenu>
-                    <DropdownMenuTrigger asChild>
-                      <button
-                        type="button"
-                        className={codToolbarFilterPillClass(codPaymentFilter !== 'all')}
-                        aria-label="Filtrer par type de paiement COD/prépayé"
-                      >
-                        <Wallet
-                          className="size-3.5 shrink-0 text-[#1F2937] opacity-90 dark:text-primary"
-                          aria-hidden
-                        />
-                        <span className="max-w-[min(132px,calc(100vw-12rem))] truncate">
-                          {codPaymentFilterLabel(codPaymentFilter)}
-                        </span>
-                        <ChevronDown className="size-3.5 shrink-0 opacity-60" aria-hidden />
-                      </button>
-                    </DropdownMenuTrigger>
-                    <DropdownMenuContent
-                      align="start"
-                      className={cn(
-                        'min-w-[var(--radix-dropdown-menu-trigger-width)] max-w-[220px]',
-                        COD_TOOLBAR_MENU_CONTENT_CLASS,
-                      )}
-                    >
-                      <DropdownMenuRadioGroup
-                        value={codPaymentFilter}
-                        onValueChange={(v) => setCodPaymentFilter(v as CodPaymentFilter)}
-                      >
-                        {(
-                          [
-                            ['all', 'Tous'],
-                            ['cod', 'COD'],
-                            ['prepaid', 'Prépayé'],
-                          ] as const
-                        ).map(([value, label]) => (
-                          <DropdownMenuRadioItem
-                            key={value}
-                            value={value}
-                            className="mb-0.5 rounded-lg border border-transparent px-2 py-2 text-sm transition-colors last:mb-0 hover:border-[#1F2937]/15 hover:bg-[#1F2937]/10 data-[state=checked]:border-[#1F2937]/20 data-[state=checked]:bg-[#1F2937]/10"
-                          >
-                            {label}
-                          </DropdownMenuRadioItem>
-                        ))}
-                      </DropdownMenuRadioGroup>
-                    </DropdownMenuContent>
-                  </DropdownMenu>
-                  <DropdownMenu>
-                    <DropdownMenuTrigger asChild>
-                      <button
-                        type="button"
-                        className={codToolbarFilterPillClass(financialFilter !== 'all')}
-                        aria-label="Filtrer par statut de paiement Shopify"
-                      >
-                        <Wallet className="size-3.5 shrink-0 text-[#1F2937] opacity-90 dark:text-primary" aria-hidden />
-                        <span className="max-w-[min(152px,calc(100vw-12rem))] truncate">{financialFilterLabel(financialFilter)}</span>
-                        <ChevronDown className="size-3.5 shrink-0 opacity-60" aria-hidden />
-                      </button>
-                    </DropdownMenuTrigger>
-                    <DropdownMenuContent
-                      align="start"
-                      className={cn(
-                        'min-w-[var(--radix-dropdown-menu-trigger-width)] max-w-[252px]',
-                        COD_TOOLBAR_MENU_CONTENT_CLASS,
-                      )}
-                    >
-                      <DropdownMenuRadioGroup
-                        value={financialFilter}
-                        onValueChange={(v) => setFinancialFilter(v as FinancialFilter)}
-                      >
-                        {(
-                          [
-                            ['all', 'Toutes les commandes'],
-                            ['pending', 'Paiement en attente'],
-                            ['authorized', 'Paiement autorisé'],
-                          ] as const
-                        ).map(([value, label]) => (
-                          <DropdownMenuRadioItem
-                            key={value}
-                            value={value}
-                            className="mb-0.5 rounded-lg border border-transparent px-2 py-2 text-sm transition-colors last:mb-0 hover:border-[#1F2937]/15 hover:bg-[#1F2937]/10 data-[state=checked]:border-[#1F2937]/20 data-[state=checked]:bg-[#1F2937]/10"
-                          >
-                            {label}
-                          </DropdownMenuRadioItem>
-                        ))}
-                      </DropdownMenuRadioGroup>
-                    </DropdownMenuContent>
-                  </DropdownMenu>
-                  <div
-                    className="ml-auto flex flex-wrap items-center gap-2 pl-2 sm:justify-end"
-                    role="group"
-                    aria-label="Affichage et actualisation"
-                  >
-                  <DropdownMenu>
-                    <DropdownMenuTrigger asChild>
-                      <button
-                        type="button"
-                        className={codToolbarFilterPillClass(false)}
-                        aria-label="Choisir les colonnes affichées dans le tableau"
-                      >
-                        <Columns2 className="size-3.5 shrink-0 text-[#1F2937] opacity-90 dark:text-primary" aria-hidden />
-                        <ChevronDown className="size-3.5 shrink-0 opacity-60" aria-hidden />
-                      </button>
-                    </DropdownMenuTrigger>
-                    <DropdownMenuContent
-                      align="end"
-                      className={cn('w-[min(calc(100vw-2rem),260px)]', COD_TOOLBAR_MENU_CONTENT_CLASS)}
-                    >
-                      {columnOrder.map((colId) => {
-                        const meta = COD_COLUMN_META[colId]
-                        const checked = visibleColumnOrder.includes(colId)
-                        const lockLast = visibleColumnOrder.length <= 1 && checked
-                        return (
-                          <DropdownMenuCheckboxItem
-                            key={colId}
-                            className="mb-0.5 rounded-lg border border-transparent px-2 py-2 text-sm last:mb-0 focus:border-[#1F2937]/15 focus:bg-[#1F2937]/10 data-disabled:opacity-50"
-                            checked={checked}
-                            disabled={lockLast}
-                            onCheckedChange={(on) => setColumnHidden(colId, !on)}
-                            onSelect={(e) => e.preventDefault()}
-                          >
-                            {meta.label}
-                          </DropdownMenuCheckboxItem>
-                        )
-                      })}
-                    </DropdownMenuContent>
-                  </DropdownMenu>
-                  {isCustomLayout ? (
-                  <Tooltip>
-                    <TooltipTrigger asChild>
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="icon-lg"
-                        className="shrink-0 text-muted-foreground hover:text-foreground"
-                        onClick={() => resetLayout()}
-                        aria-label="Réinitialiser les colonnes (visibilité, ordre et largeurs)"
-                      >
-                        <RotateCcw className="size-4" aria-hidden />
-                      </Button>
-                    </TooltipTrigger>
-                    <TooltipContent side="bottom" className="max-w-[260px] text-center">
-                      Rétablir colonnes visibles, ordre et largeurs par défaut (mémorisés dans ce navigateur).
-                    </TooltipContent>
-                  </Tooltip>
-                  ) : null}
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="lg"
-                    className="border-[#E5E7EB] bg-white shadow-xs hover:border-[#1F2937]/25 dark:border-border dark:bg-card"
-                    onClick={() => void ordersQuery.refetch()}
-                    disabled={ordersQuery.isFetching || !selectedShopDomain}
-                    aria-label="Actualiser"
-                  >
-                    {ordersQuery.isFetching ? (
-                      <Loader2 className="size-4 animate-spin" aria-hidden />
-                    ) : (
-                      <RefreshCw className="size-4" aria-hidden />
-                    )}
-                  </Button>
-                  <DropdownMenu>
-                    <DropdownMenuTrigger asChild>
-                      <Button
-                        type="button"
-                        variant="outline"
-                        size="lg"
-                        className="border-[#E5E7EB] bg-white shadow-xs hover:border-[#1F2937]/25 dark:border-border dark:bg-card"
-                        disabled={exportRowsForAction.length === 0}
-                      >
-                        <Download className="size-4" aria-hidden />
-                        <ChevronDown className="size-3.5 opacity-60" aria-hidden />
-                      </Button>
-                    </DropdownMenuTrigger>
-                    <DropdownMenuContent align="end" className={cn('w-[220px]', COD_TOOLBAR_MENU_CONTENT_CLASS)}>
-                      <button
-                        type="button"
-                        className="mb-0.5 flex w-full items-center gap-2 rounded-lg px-2 py-2 text-left text-sm hover:bg-[#1F2937]/10"
-                        onClick={() => exportRowsCsv(exportRowsForAction, 'cod-confirmations.csv')}
-                      >
-                        <FileText className="size-4" aria-hidden />
-                        Export CSV
-                      </button>
-                      <button
-                        type="button"
-                        className="mb-0.5 flex w-full items-center gap-2 rounded-lg px-2 py-2 text-left text-sm hover:bg-[#1F2937]/10"
-                        onClick={() => void exportRowsXlsx(exportRowsForAction, 'cod-confirmations.xlsx')}
-                      >
-                        <FileSpreadsheet className="size-4" aria-hidden />
-                        Export Excel
-                      </button>
-                      <button
-                        type="button"
-                        className="mb-0.5 flex w-full items-center gap-2 rounded-lg px-2 py-2 text-left text-sm hover:bg-[#1F2937]/10"
-                        onClick={() =>
-                          void exportRowsPdf(exportRowsForAction, 'cod-confirmations.pdf', 'COD Confirmations')
-                        }
-                      >
-                        <FileText className="size-4" aria-hidden />
-                        Export PDF
-                      </button>
-                      <button
-                        type="button"
-                        className="flex w-full items-center gap-2 rounded-lg px-2 py-2 text-left text-sm hover:bg-[#1F2937]/10"
-                        onClick={() => window.print()}
-                      >
-                        <Printer className="size-4" aria-hidden />
-                        Print
-                      </button>
-                    </DropdownMenuContent>
-                  </DropdownMenu>
-                  </div>
-                </div>
-              ) : null}
-            </div>
+            <CodToolbar
+              selectedShopDomain={selectedShopDomain}
+              searchQuery={searchQuery}
+              onSearchQueryChange={setSearchQuery}
+              periodFrom={periodFrom}
+              periodTo={periodTo}
+              onPeriodApply={(from, to) => {
+                setPeriodFrom(from)
+                setPeriodTo(to)
+              }}
+              codStatusFilter={codStatusFilter}
+              onCodStatusFilterChange={setCodStatusFilter}
+              codPaymentFilter={codPaymentFilter}
+              onCodPaymentFilterChange={setCodPaymentFilter}
+              financialFilter={financialFilter}
+              onFinancialFilterChange={setFinancialFilter}
+              columnOrder={columnOrder}
+              visibleColumnOrder={visibleColumnOrder}
+              onColumnHiddenChange={setColumnHidden}
+              isCustomLayout={isCustomLayout}
+              onResetLayout={resetLayout}
+              isFetching={ordersQuery.isFetching}
+              onRefresh={() => void ordersQuery.refetch()}
+              exportDisabled={exportRowsForAction.length === 0}
+              onExportCsv={() => exportRowsCsv(exportRowsForAction, 'cod-confirmations.csv')}
+              onExportXlsx={() => void exportRowsXlsx(exportRowsForAction, 'cod-confirmations.xlsx')}
+              onExportPdf={() =>
+                void exportRowsPdf(exportRowsForAction, 'cod-confirmations.pdf', 'COD Confirmations')
+              }
+              onPrint={() => window.print()}
+            />
           )}
         </CardHeader>
         <CardContent className="max-w-full overflow-hidden px-3 pt-2 sm:px-4">
