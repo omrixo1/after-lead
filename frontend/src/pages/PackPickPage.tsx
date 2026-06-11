@@ -1272,7 +1272,7 @@ export function PackPickPage() {
                           <TableHead className="w-10 px-2 text-center">
                             <input
                               type="checkbox"
-                              aria-label="Sélectionner toutes les commandes éligibles de cette page"
+                              aria-label="Sélectionner toutes les commandes éligibles de la liste"
                               className="size-4 cursor-pointer rounded border-slate-300 align-middle accent-erp-strong disabled:cursor-not-allowed disabled:opacity-50"
                               checked={allPageSelected}
                               disabled={bulkBusy || busyIds.size > 0 || selectableOnPageIds.length === 0}
