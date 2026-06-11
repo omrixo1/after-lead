@@ -22,7 +22,7 @@ import {
   useRef,
   useState,
 } from 'react'
-import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useOutletContext } from 'react-router-dom'
 
 import type { AppLayoutOutletContext } from '@/components/layout/AppLayout'
@@ -94,8 +94,6 @@ import {
   orderDialablePhone,
   phonesMatchForBlacklist,
   customerLabel,
-  listCodConfirmations,
-  listCodOrdersTablePage,
   listCodSources,
   phoneFromOrder,
   listCodPreparationWarehouses,
@@ -110,7 +108,7 @@ import {
   type ShopifyOrder,
   type ShopifyStore,
 } from '@/lib/shopify-api'
-import { createdAtRangeForApi, defaultCodPeriodYmd } from '@/lib/shopify-created-at-range'
+import { defaultCodPeriodYmd } from '@/lib/shopify-created-at-range'
 import {
   codConfirmDeliveryUiOptionsForOrder,
   codConfirmForcedUiOptionForOrder,
@@ -195,6 +193,10 @@ import { CodTablePagination } from '@/pages/cod-confirmations/components/CodTabl
 import { CodDisqualifyDialog } from '@/pages/cod-confirmations/components/dialogs/CodDisqualifyDialog'
 import { CodSettingsDialog } from '@/pages/cod-confirmations/components/dialogs/CodSettingsDialog'
 import { CodScheduleCallbackDialog } from '@/pages/cod-confirmations/components/dialogs/CodScheduleCallbackDialog'
+import {
+  type CodOrdersQueryData,
+  useCodOrdersQuery,
+} from '@/pages/cod-confirmations/hooks/useCodOrdersQuery'
 import { useCodTableRows } from '@/pages/cod-confirmations/hooks/useCodTableRows'
 
 
@@ -233,11 +235,6 @@ const codConfirmIconBtnMutedClass = cn(
 )
 
 const COD_SHOP_NONE = '__cod_shop_none__'
-
-type CodOrdersQueryData = CodOrdersPageResponse & {
-  confirmations: Record<string, CodOrderConfirmation>
-}
-
 
 export function CodConfirmationsPage() {
   const { setPageHeaderEnd } = useOutletContext<AppLayoutOutletContext>()
@@ -295,8 +292,6 @@ export function CodConfirmationsPage() {
   const stockPreviewSeqRef = useRef(0)
   /** Évite les doubles clics sur « Marquer » sans verrouiller toute la ligne (perception lente). */
   const codMarkMenuSaveInFlightRef = useRef<Set<number>>(new Set())
-  /** Après `patchCodOrdersQueryCache` / revert sur le cache « cod-orders », évite un second `setConfirmationsByOrderId` depuis l’effet de sync (double rendu + recalcul lourd de la table). */
-  const skipNextCodConfirmationsSyncFromQueryRef = useRef(false)
   const [codSettingsLoading, setCodSettingsLoading] = useState(true)
   const [codSettingsError, setCodSettingsError] = useState<string | null>(null)
   const [fulfillmentSettings, setFulfillmentSettings] = useState<FulfillmentAppSettings | null>(null)
@@ -491,34 +486,42 @@ export function CodConfirmationsPage() {
     return () => clearTimeout(t)
   }, [searchQuery])
 
-  const codOrdersQueryKey = useMemo(
-    () =>
-      [
-        'cod-orders',
-        selectedShopDomain,
-        page,
-        pageCursor,
-        pageSize,
-        debouncedSearch,
-        codStatusFilter,
-        financialFilter,
-        codPaymentFilter,
-        periodFrom,
-        periodTo,
-      ] as const,
-    [
-      selectedShopDomain,
-      page,
-      pageCursor,
-      pageSize,
-      debouncedSearch,
-      codStatusFilter,
-      financialFilter,
-      codPaymentFilter,
-      periodFrom,
-      periodTo,
-    ],
-  )
+  const {
+    codOrdersQueryKey,
+    ordersQuery,
+    skipNextCodConfirmationsSyncFromQueryRef,
+    totalOrders,
+    perPageResolved,
+    cursorNavPageCount,
+    displayPageCount,
+    safePage,
+    displayCurrentOneBased,
+    pagedOrders,
+  } = useCodOrdersQuery({
+    token,
+    userTenantId: user?.tenantId,
+    selectedShopDomain,
+    page,
+    setPage,
+    pageCursor,
+    setPageCursor,
+    pageSize,
+    setCursorStack,
+    cursorStack,
+    debouncedSearch,
+    codStatusFilter,
+    financialFilter,
+    codPaymentFilter,
+    periodFrom,
+    periodTo,
+    setConfirmationsByOrderId,
+    setSearchQuery,
+    setPeriodFrom,
+    setPeriodTo,
+    setCodStatusFilter,
+    setFinancialFilter,
+    setCodPaymentFilter,
+  })
 
   const patchCodOrdersQueryCache = useCallback(
     (orderId: number, row: CodOrderConfirmation) => {
@@ -602,69 +605,6 @@ export function CodConfirmationsPage() {
     },
     [queryClient, codOrdersQueryKey, codStatusFilter],
   )
-
-  const ordersQuery = useQuery({
-    queryKey: codOrdersQueryKey,
-    enabled: !!token && !!selectedShopDomain,
-    placeholderData: keepPreviousData,
-    queryFn: async () => {
-      const range = createdAtRangeForApi(periodFrom, periodTo)
-      const tenantId = user?.tenantId ?? undefined
-      const pageRes = await listCodOrdersTablePage(token!, {
-        shopDomain: selectedShopDomain!,
-        page: page + 1,
-        per_page: pageSize,
-        cursor: pageCursor,
-        search: debouncedSearch || undefined,
-        ...(codStatusFilter !== 'all' ? { cod_status: codStatusFilter } : {}),
-        financial: financialFilter,
-        payment_type: codPaymentFilter,
-        ...range,
-        tenantId,
-      })
-      const ids = pageRes.data.map((o) => o.id)
-      const confs =
-        ids.length > 0
-          ? await listCodConfirmations(token!, selectedShopDomain!, ids, tenantId)
-          : []
-      const confirmations = Object.fromEntries(confs.map((c) => [c.orderId, c]))
-      return { ...pageRes, confirmations }
-    },
-    staleTime: 30_000,
-    gcTime: 5 * 60_000,
-  })
-
-  useEffect(() => {
-    if (!ordersQuery.data?.confirmations) return
-    if (skipNextCodConfirmationsSyncFromQueryRef.current) {
-      skipNextCodConfirmationsSyncFromQueryRef.current = false
-      return
-    }
-    setConfirmationsByOrderId(ordersQuery.data.confirmations)
-  }, [ordersQuery.data?.confirmations])
-
-  const pagination = ordersQuery.data?.pagination
-  const hasNextCodPage = Boolean(ordersQuery.data?.hasMore && ordersQuery.data?.nextCursor)
-  const totalOrders = pagination?.total ?? 0
-  const perPageResolved = Math.max(1, pagination?.per_page ?? pageSize)
-  const cursorNavPageCount = Math.max(1, cursorStack.length + 1 + (hasNextCodPage ? 1 : 0))
-  const inferredLastFromTotal =
-    pagination && totalOrders > 0
-      ? Math.max(1, Math.ceil(totalOrders / perPageResolved))
-      : null
-  /** Pages affichées (ellipses) : API + estimation à partir du total, sans être inférieur à la navigation par curseurs. */
-  const displayPageCount = Math.max(
-    1,
-    inferredLastFromTotal ?? 0,
-    pagination?.last_page ?? 1,
-    cursorNavPageCount,
-  )
-  const safePage = Math.min(page, cursorNavPageCount - 1)
-  const displayCurrentOneBased = Math.min(
-    displayPageCount,
-    Math.max(1, pagination?.current_page ?? safePage + 1),
-  )
-  const pagedOrders = ordersQuery.data?.data ?? []
 
   const codTableRows = useCodTableRows(pagedOrders, confirmationsByOrderId)
   const displayedRowIds = useMemo(
@@ -758,34 +698,6 @@ export function CodConfirmationsPage() {
       return next
     })
   }, [displayedRowIds])
-
-  useEffect(() => {
-    const lp = ordersQuery.data?.pagination.last_page ?? 1
-    setPage((p) => Math.min(p, Math.max(0, lp - 1)))
-  }, [ordersQuery.data?.pagination.last_page])
-
-  useEffect(() => {
-    setPage(0)
-    setPageCursor(null)
-    setCursorStack([])
-  }, [
-    debouncedSearch,
-    codStatusFilter,
-    financialFilter,
-    codPaymentFilter,
-    periodFrom,
-    periodTo,
-    selectedShopDomain,
-  ])
-
-  useEffect(() => {
-    setSearchQuery('')
-    setPeriodFrom('')
-    setPeriodTo('')
-    setCodStatusFilter('all')
-    setFinancialFilter('all')
-    setCodPaymentFilter('all')
-  }, [selectedShopDomain])
 
   useEffect(() => {
     if (!token) return
