@@ -52,7 +52,7 @@ export function IdeaDumpHomePage() {
   const awaitingFirstSync = syncing && !hasCache
 
   /** `null` = filtre par mois (navigateur) ; sinon onglet de période actif. */
-  const [folderTimeFilter, setFolderTimeFilter] = useState<IdeaTimeFilter | null>(null)
+  const [folderTimeFilter, setFolderTimeFilter] = useState<IdeaTimeFilter | null>('all')
   const [viewMonth, setViewMonth] = useState(() => new Date(new Date().getFullYear(), new Date().getMonth(), 1))
   const [showAllFolders, setShowAllFolders] = useState(false)
 

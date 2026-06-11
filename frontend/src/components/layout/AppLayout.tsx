@@ -377,12 +377,12 @@ export function AppLayout() {
           className={cn(
             'min-h-0 flex-1',
             isSettingsLayout
-              ? 'overflow-y-auto overscroll-y-auto px-4 py-5 sm:px-6 sm:py-6'
+              ? 'overflow-y-auto overscroll-y-auto px-3 py-3 sm:px-4 sm:py-4'
               : isFullContentChrome
                 ? 'relative flex min-h-0 flex-1 flex-col overflow-hidden px-0 py-0'
                 : isRecentWorkspaceView
                   ? 'relative flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-y-auto px-0 py-0'
-                  : 'overflow-y-auto overscroll-y-auto px-4 py-4 md:px-5 lg:px-6 xl:px-8',
+                  : 'overflow-y-auto overscroll-y-auto px-3 py-2.5 md:px-4 lg:px-5 xl:px-6',
           )}
         >
           <div
@@ -393,8 +393,8 @@ export function AppLayout() {
                 : isFullContentChrome
                   ? 'relative flex min-h-0 min-w-0 w-full flex-1 flex-col max-w-none overflow-hidden'
                   : isSettingsLayout
-                    ? 'max-w-[var(--erp-content-max-width,1642px)] space-y-5 transition-[max-width] duration-300 ease-out motion-reduce:transition-none'
-                    : 'max-w-[var(--erp-content-max-width,1642px)] space-y-6 transition-[max-width] duration-300 ease-out motion-reduce:transition-none',
+                    ? 'max-w-[var(--erp-content-max-width,1642px)] space-y-3.5 transition-[max-width] duration-300 ease-out motion-reduce:transition-none'
+                    : 'max-w-[var(--erp-content-max-width,1642px)] space-y-4 transition-[max-width] duration-300 ease-out motion-reduce:transition-none',
             )}
           >
             {isRecentWorkspaceView ? (

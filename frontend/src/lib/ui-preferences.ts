@@ -12,7 +12,7 @@ type UiPreferencesInput = Pick<
 
 const defaults: UiPreferencesInput = {
   fontScale: 'normal',
-  cardDensity: 'comfortable',
+  cardDensity: 'compact',
   sidebarSize: 'normal',
   contentWidth: 'wide',
 }

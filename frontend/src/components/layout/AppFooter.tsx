@@ -23,7 +23,7 @@ export function AppFooter({ className }: { className?: string }) {
       )}
       role="contentinfo"
     >
-      <div className="mx-auto flex w-full max-w-[var(--erp-content-max-width,1642px)] flex-col gap-2 px-4 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between md:px-5 lg:px-6 xl:px-8">
+      <div className="mx-auto flex w-full max-w-[var(--erp-content-max-width,1642px)] flex-col gap-2 px-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between md:px-4 lg:px-5 xl:px-6">
         <nav className="flex flex-wrap items-center gap-x-2 gap-y-1" aria-label="Liens de pied de page">
           <Link to="/help" className={linkClass}>
             Assistance

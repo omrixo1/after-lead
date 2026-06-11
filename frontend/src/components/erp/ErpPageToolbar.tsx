@@ -26,7 +26,7 @@ import { cn } from '@/lib/utils'
 
 /** Bande filtres/recherche commune aux pages données. */
 export const ERP_PAGE_TOOLBAR_STRIP_CLASS =
-  'flex w-full min-w-0 flex-wrap items-center gap-2 rounded-xl border border-erp-subtle bg-erp-surface-segmented-70 p-1.5 dark:border-border'
+  'flex w-full min-w-0 flex-wrap items-center gap-1.5 rounded-xl border border-erp-subtle bg-erp-surface-segmented-70 p-1 dark:border-border'
 
 export const ERP_PAGE_TOOLBAR_SEARCH_INPUT_CLASS = cn(
   'h-9 border-erp-subtle bg-white py-0 pl-9 pr-2.5 text-sm leading-9 shadow-xs dark:border-border dark:bg-card',

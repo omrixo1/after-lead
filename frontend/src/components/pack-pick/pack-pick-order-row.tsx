@@ -378,8 +378,8 @@ export const PackPickOrderRow = memo(function PackPickOrderRow({
           className="gap-1.5"
           disabled={rowDisabled}
           aria-busy={busy}
-          title="Marquer comme emballé"
-          aria-label="Marquer comme emballé"
+          title="Emballer le colis"
+          aria-label="Emballer le colis"
           onClick={() => onMarkPacked(row.id)}
         >
           {busy ? (
@@ -387,7 +387,7 @@ export const PackPickOrderRow = memo(function PackPickOrderRow({
           ) : (
             <PackageOpen className="size-4 shrink-0" aria-hidden />
           )}
-          {busy ? '…' : 'Emballé'}
+          {busy ? '…' : 'Emballer'}
         </Button>
       </div>
     )

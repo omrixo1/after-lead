@@ -125,6 +125,19 @@ const DRIVER_STATUS_OPTIONS = DELIVERY_STATUS_SELECT_OPTIONS.filter(
   (option) => option.value !== 'pending',
 )
 
+/** Livreur : actions autorisées seulement après emballage + assignation. */
+function driverMayChangeDeliveryStatus(row: PackPickOrder): boolean {
+  return row.status === 'ASSIGNED' || row.status === 'OUT_FOR_DELIVERY'
+}
+
+function driverDeliveryStatusOptions(row: PackPickOrder): typeof DRIVER_STATUS_OPTIONS {
+  return DRIVER_STATUS_OPTIONS.filter((opt) => {
+    if (opt.value === 'delivered') return row.status === 'OUT_FOR_DELIVERY'
+    if (opt.value === 'out_for_delivery') return row.status === 'ASSIGNED'
+    return true
+  })
+}
+
 const DELIVERY_STATUS_MENU_CONTENT_CLASS =
   'min-w-[184px] rounded-xl border border-slate-200/80 bg-white/90 p-1 text-xs shadow-xl backdrop-blur-sm data-[state=open]:slide-in-from-top-1 dark:border-border dark:bg-card/95'
 
@@ -291,12 +304,17 @@ function packLineItemsLabel(raw: unknown): string {
 function packDeliveryStatus(row: PackPickOrder): CodInternalDeliveryStatus {
   const fromCod = row.codConfirmation?.internalDeliveryStatus as CodInternalDeliveryStatus | undefined
   if (fromCod === 'returned' || fromCod === 'cancelled') return fromCod
-  if (fromCod && INTERNAL_STATUS_OPTIONS.some((o) => o.value === fromCod)) return fromCod
-  if (row.scheduledDeliveryAt) return 'scheduled'
+  if (row.scheduledDeliveryAt || row.codConfirmation?.scheduledDeliveryAt) return 'scheduled'
   if (row.status === 'DELIVERED') return 'delivered'
   if (row.status === 'CANCELLED') return 'cancelled'
-  if (row.status === 'PENDING_PACK') return 'pending'
-  return 'out_for_delivery'
+  if (row.status === 'OUT_FOR_DELIVERY') return 'out_for_delivery'
+  if (row.status === 'ASSIGNED') {
+    if (fromCod === 'scheduled' || fromCod === 'out_for_delivery') return fromCod
+    return 'scheduled'
+  }
+  if (row.status === 'PENDING_PACK' || row.status === 'PACKED') return 'pending'
+  if (fromCod && INTERNAL_STATUS_OPTIONS.some((o) => o.value === fromCod)) return fromCod
+  return 'pending'
 }
 
 function CodAvailabilityCell({ row }: { row: PackPickOrder }) {
@@ -452,7 +470,7 @@ export function DeliveryPage() {
     setLoadingDriverOrders(true)
     setError(null)
     try {
-      const rows = await loadAllPackPickOrders(token, 'all', {
+      const rows = await loadAllPackPickOrders(token, 'in-progress', {
         fulfillmentType: 'LIVRAISON_INTERNE',
         assignedToMe: true,
       })
@@ -1121,7 +1139,7 @@ export function DeliveryPage() {
   }
 
   async function updateDriverPackStatus(row: PackPickOrder, next: CodInternalDeliveryStatus) {
-    if (!token) return
+    if (!token || !driverMayChangeDeliveryStatus(row)) return
     if (next === 'scheduled') {
       setScheduleAction({ row })
       setScheduleDraftAt(row.scheduledDeliveryAt ? toDatetimeLocalValue(new Date(row.scheduledDeliveryAt)) : defaultDeliveryDatetimeLocal())
@@ -1295,6 +1313,8 @@ export function DeliveryPage() {
                     ) : null}
                     {driverOrders.map((row) => {
                       const st = packDeliveryStatus(row)
+                      const canChangeStatus = driverMayChangeDeliveryStatus(row)
+                      const statusOptions = driverDeliveryStatusOptions(row)
                       return (
                         <TableRow key={row.id}>
                           <TableCell className="font-mono font-medium tabular-nums">
@@ -1317,63 +1337,75 @@ export function DeliveryPage() {
                             {row.order.totalPrice} {row.order.currency}
                           </TableCell>
                           <TableCell>
-                            <DropdownMenu>
-                              <DropdownMenuTrigger asChild>
-                                <button
-                                  type="button"
-                                  disabled={savingPackId === row.id}
-                                  className={cn(
-                                    'inline-flex min-w-[128px] items-center justify-between gap-1 rounded-md border border-slate-200/90 px-2 text-[11px] font-medium shadow-xs dark:border-border',
-                                    st === 'scheduled' && row.scheduledDeliveryAt ? 'min-h-10 py-1' : 'h-8',
-                                    'hover:border-[#1F2937]/30 disabled:opacity-50',
-                                    INTERNAL_DELIVERY_STATUS_TRIGGER[st],
-                                  )}
-                                >
-                                  <span className="min-w-0 truncate">
-                                    {st === 'scheduled' && row.scheduledDeliveryAt ? (
-                                      <span className="flex min-w-0 flex-col leading-tight">
-                                        <span className="truncate">{internalStatusLabel(st)}</span>
-                                        <span className="truncate text-[10px] font-normal tabular-nums opacity-90">
-                                          {dtf.format(new Date(row.scheduledDeliveryAt))}
-                                        </span>
-                                      </span>
-                                    ) : (
-                                      internalStatusLabel(st)
+                            {canChangeStatus ? (
+                              <DropdownMenu>
+                                <DropdownMenuTrigger asChild>
+                                  <button
+                                    type="button"
+                                    disabled={savingPackId === row.id}
+                                    className={cn(
+                                      'inline-flex min-w-[128px] items-center justify-between gap-1 rounded-md border border-slate-200/90 px-2 text-[11px] font-medium shadow-xs dark:border-border',
+                                      st === 'scheduled' && row.scheduledDeliveryAt ? 'min-h-10 py-1' : 'h-8',
+                                      'hover:border-[#1F2937]/30 disabled:opacity-50',
+                                      INTERNAL_DELIVERY_STATUS_TRIGGER[st],
                                     )}
-                                  </span>
-                                  <ChevronDown className="size-3 shrink-0 opacity-60" aria-hidden />
-                                </button>
-                              </DropdownMenuTrigger>
-                              <DropdownMenuContent align="start" className={DELIVERY_STATUS_MENU_CONTENT_CLASS}>
-                                <DropdownMenuRadioGroup
-                                  value={st}
-                                  onValueChange={(v) =>
-                                    void updateDriverPackStatus(row, v as CodInternalDeliveryStatus)
-                                  }
-                                >
-                                  {DRIVER_STATUS_OPTIONS.map((opt) => (
-                                    <DropdownMenuRadioItem
-                                      key={opt.value}
-                                      value={opt.value}
-                                      disabled={opt.value === 'delivered' && row.status !== 'OUT_FOR_DELIVERY'}
-                                      className={cn(
-                                        DELIVERY_STATUS_MENU_ITEM_BASE,
-                                        INTERNAL_DELIVERY_STATUS_MENU_ITEM[opt.value],
-                                      )}
-                                    >
-                                      {opt.value === 'scheduled' ? (
-                                        <span className="flex items-center gap-1.5">
-                                          <CalendarClock className="size-3.5 shrink-0 opacity-85" aria-hidden />
-                                          {opt.label}
+                                  >
+                                    <span className="min-w-0 truncate">
+                                      {st === 'scheduled' && row.scheduledDeliveryAt ? (
+                                        <span className="flex min-w-0 flex-col leading-tight">
+                                          <span className="truncate">{internalStatusLabel(st)}</span>
+                                          <span className="truncate text-[10px] font-normal tabular-nums opacity-90">
+                                            {dtf.format(new Date(row.scheduledDeliveryAt))}
+                                          </span>
                                         </span>
                                       ) : (
-                                        opt.label
+                                        internalStatusLabel(st)
                                       )}
-                                    </DropdownMenuRadioItem>
-                                  ))}
-                                </DropdownMenuRadioGroup>
-                              </DropdownMenuContent>
-                            </DropdownMenu>
+                                    </span>
+                                    <ChevronDown className="size-3 shrink-0 opacity-60" aria-hidden />
+                                  </button>
+                                </DropdownMenuTrigger>
+                                <DropdownMenuContent align="start" className={DELIVERY_STATUS_MENU_CONTENT_CLASS}>
+                                  <DropdownMenuRadioGroup
+                                    value={st}
+                                    onValueChange={(v) =>
+                                      void updateDriverPackStatus(row, v as CodInternalDeliveryStatus)
+                                    }
+                                  >
+                                    {statusOptions.map((opt) => (
+                                      <DropdownMenuRadioItem
+                                        key={opt.value}
+                                        value={opt.value}
+                                        className={cn(
+                                          DELIVERY_STATUS_MENU_ITEM_BASE,
+                                          INTERNAL_DELIVERY_STATUS_MENU_ITEM[opt.value],
+                                        )}
+                                      >
+                                        {opt.value === 'scheduled' ? (
+                                          <span className="flex items-center gap-1.5">
+                                            <CalendarClock className="size-3.5 shrink-0 opacity-85" aria-hidden />
+                                            {opt.label}
+                                          </span>
+                                        ) : (
+                                          opt.label
+                                        )}
+                                      </DropdownMenuRadioItem>
+                                    ))}
+                                  </DropdownMenuRadioGroup>
+                                </DropdownMenuContent>
+                              </DropdownMenu>
+                            ) : (
+                              <span
+                                title="En attente d'emballage et d'assignation livreur (Pack & Pick)"
+                                className={cn(
+                                  'inline-flex min-w-[128px] cursor-not-allowed items-center rounded-md border border-slate-200/90 px-2 text-[11px] font-medium opacity-70 shadow-xs dark:border-border',
+                                  st === 'scheduled' && row.scheduledDeliveryAt ? 'min-h-10 py-1' : 'h-8',
+                                  INTERNAL_DELIVERY_STATUS_TRIGGER[st],
+                                )}
+                              >
+                                <span className="min-w-0 truncate">{internalStatusLabel(st)}</span>
+                              </span>
+                            )}
                             {renderDeliveryFailureActions(row)}
                           </TableCell>
                         </TableRow>

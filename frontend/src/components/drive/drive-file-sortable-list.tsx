@@ -93,23 +93,24 @@ function SortableFileRow({
         previewScope={previewScope}
         onDelete={onDelete}
         sortHandle={
-          <button
-            type="button"
-            ref={setActivatorNodeRef}
-            className={cn(
-              'absolute left-1 top-1 z-[5] flex size-7 cursor-grab items-center justify-center rounded-md',
-              'border border-[#DADCE0]/80 bg-white/95 text-[#5f6368] shadow-sm',
-              'active:cursor-grabbing dark:border-border dark:bg-card/95',
-              view === 'grid' ? 'left-1.5 top-1.5' : 'left-2 top-1/2 -translate-y-1/2',
-            )}
-            data-drive-sort-handle=""
-            aria-label={`Réorganiser ${file.name}`}
-            onClick={(e) => e.stopPropagation()}
-            {...attributes}
-            {...listeners}
-          >
-            <GripVertical className="size-3.5" aria-hidden />
-          </button>
+          view === 'grid' ? undefined : (
+            <button
+              type="button"
+              ref={setActivatorNodeRef}
+              className={cn(
+                'absolute left-2 top-1/2 z-[5] flex size-7 -translate-y-1/2 cursor-grab items-center justify-center rounded-md',
+                'border border-[#DADCE0]/80 bg-white/95 text-[#5f6368] shadow-sm',
+                'active:cursor-grabbing dark:border-border dark:bg-card/95',
+              )}
+              data-drive-sort-handle=""
+              aria-label={`Réorganiser ${file.name}`}
+              onClick={(e) => e.stopPropagation()}
+              {...attributes}
+              {...listeners}
+            >
+              <GripVertical className="size-3.5" aria-hidden />
+            </button>
+          )
         }
       />
     </li>
