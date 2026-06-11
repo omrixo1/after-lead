@@ -49,7 +49,6 @@ import { CreateManualCodOrderActions } from '@/components/cod/create-manual-cod-
 import { CodOrderDetailsDialog } from '@/components/cod-order-details-dialog'
 import { Dialog as DialogPrimitive } from 'radix-ui'
 
-import type { AuthUser } from '@/auth/types'
 import { useAuth } from '@/auth/auth-context'
 import { useFulfillmentNavigation } from '@/context/fulfillment-navigation-context'
 import { Badge } from '@/components/ui/badge'
@@ -85,11 +84,7 @@ import {
 } from '@/lib/cod-table-column-layout'
 import {
   academyPrimarySolidButtonClass,
-  academySuccessBgSoft,
-  academySuccessBorderMid,
-  academySuccessBorderStrong,
   academySuccessInteractiveChip,
-  academySuccessItemInteractive,
   academySuccessText,
   academySuccessTint,
 } from '@/lib/academy-ui'
@@ -136,21 +131,18 @@ import {
 import { ApiError } from '@/lib/api'
 import { setCustomerBlacklist } from '@/lib/crm-api'
 import {
-  codOrderPrimaryPhoneForDoublon,
   orderDialablePhone,
   phonesMatchForBlacklist,
   customerLabel,
   listCodConfirmations,
   listCodOrdersTablePage,
-  listShopifyStores,
-  normalizeCodPhone1ForDoublon,
+  listCodSources,
   phoneFromOrder,
   listCodPreparationWarehouses,
   previewCodConfirmationStock,
   upsertCodConfirmation,
   type CodConfirmationStatus,
   type CodDeliveryType,
-  type CodInternalDeliveryStatus,
   type CodOrderConfirmation,
   type CodOrdersPageResponse,
   COD_FULFILLMENT_ERROR_CODES,
@@ -184,539 +176,83 @@ import {
   deliveryOptionToType,
 } from '@/lib/cod-confirm-draft'
 
-const dtf = new Intl.DateTimeFormat('fr-FR', { dateStyle: 'short', timeStyle: 'short' })
+import {
+  parseCustomerBlacklistedPayload,
+  parseInsufficientStockPayload,
+  userCanForceBlacklistConfirm,
+} from '@/pages/cod-confirmations/lib/cod-api-errors'
+import {
+  type ExportRow,
+  exportRowsCsv,
+  exportRowsPdf,
+  exportRowsXlsx,
+} from '@/pages/cod-confirmations/lib/cod-export'
+import {
+  COD_STATUS_FILTER_VALUES,
+  COD_SKELETON_KIND,
+  COD_TOOLBAR_LABEL,
+  COD_TOOLBAR_MENU_CONTENT_CLASS,
+  type CodPaymentFilter,
+  type CodStatusFilter,
+  type FinancialFilter,
+  canShowCodConfirmButton,
+  codColumnTextAlign,
+  codPaymentFilterLabel,
+  codRowEffectivePhoneRaw,
+  codRowHasDialablePhone,
+  codShopDisplayLabel,
+  codShowsInternalDeliveryPipeline,
+  codStatusFilterOptionLabel,
+  codStatusFilterTriggerLabel,
+  codToolbarFilterPillClass,
+  codToolbarShopTriggerClass,
+  defaultScheduleDatetimeLocal,
+  deliveryMenuToneClass,
+  deliveryStatusBadgeClass,
+  deliveryStatusLabel,
+  dtf,
+  financialFilterLabel,
+  formatOrderTotal,
+  formatOrderTotalAmountOnly,
+  formatPhoneForTable,
+  isCodColumnId,
+  mergeCodActivityNewestFirst,
+  optionItemToneClass,
+  optionToneClass,
+  orderLineItemsTotalQty,
+  orderSourceLabel,
+  orderedProductLabel,
+  parseCodCallHistory,
+  parseCodStatusHistory,
+  statusLabel,
+  statusLabelFromHistorySlug,
+  toDatetimeLocalValue,
+  visiblePageItems,
+} from '@/pages/cod-confirmations/lib/cod-labels'
+import { mergeOptimisticCodConfirmation } from '@/pages/cod-confirmations/lib/cod-optimistic'
+import {
+  COD_SETTINGS_ROW_DATA_ATTR,
+  codDisqualificationReasonOptions,
+  type CodSettingsMenuScrollSection,
+  deriveCodDisqualReasonItemsForUi,
+  deriveCodMarkMenuItemsForUi,
+  isCodBuiltInDisqualReasonId,
+  isCodBuiltInMarkMenuId,
+  isValidCodSettingsSlug,
+  labelForDisqualReasonSlug,
+  markOptions,
+  mergeCodAppSettingsForUi,
+  newCodDisqualMenuStoredSlug,
+  newCodMarkMenuStoredValue,
+  newCodSettingsRowId,
+  serializeDisqualMenuForCompare,
+  serializeMarkMenuForCompare,
+  serializePurchaseReasonsForCompare,
+} from '@/pages/cod-confirmations/lib/cod-settings-ui'
+import { buildCodTableRows } from '@/pages/cod-confirmations/lib/cod-table-rows'
 
-type ExportRow = Record<string, string | number>
 
-function toCsvCell(v: string | number): string {
-  const s = String(v ?? '')
-  return /[",\n]/.test(s) ? `"${s.replaceAll('"', '""')}"` : s
-}
 
-function downloadTextFile(filename: string, mime: string, content: string) {
-  const blob = new Blob([content], { type: mime })
-  const url = URL.createObjectURL(blob)
-  const a = document.createElement('a')
-  a.href = url
-  a.download = filename
-  a.click()
-  URL.revokeObjectURL(url)
-}
-
-function exportRowsCsv(rows: ExportRow[], filename: string) {
-  if (rows.length === 0) return
-  const headers = Object.keys(rows[0])
-  const body = rows.map((r) => headers.map((h) => toCsvCell(r[h] ?? '')).join(',')).join('\n')
-  downloadTextFile(filename, 'text/csv;charset=utf-8', `\uFEFF${headers.join(',')}\n${body}\n`)
-}
-
-async function exportRowsXlsx(rows: ExportRow[], filename: string) {
-  if (rows.length === 0) return
-  const XLSX = await import('xlsx')
-  const ws = XLSX.utils.json_to_sheet(rows)
-  const wb = XLSX.utils.book_new()
-  XLSX.utils.book_append_sheet(wb, ws, 'Confirmations')
-  XLSX.writeFile(wb, filename)
-}
-
-async function exportRowsPdf(rows: ExportRow[], filename: string, title: string) {
-  if (rows.length === 0) return
-  const jsPDF = (await import('jspdf')).default
-  const autoTable = (await import('jspdf-autotable')).default
-  const headers = Object.keys(rows[0])
-  const doc = new jsPDF({ unit: 'pt', format: 'a4' })
-  doc.setFontSize(12)
-  doc.text(title, 40, 36)
-  autoTable(doc, {
-    startY: 48,
-    head: [headers],
-    body: rows.map((r) => headers.map((h) => String(r[h] ?? ''))),
-    styles: { fontSize: 8 },
-    headStyles: { fillColor: [58, 82, 38] },
-  })
-  doc.save(filename)
-}
-
-function padTimePart(n: number): string {
-  return String(n).padStart(2, '0')
-}
-
-/** Valeur pour `<input type="datetime-local" />` interprétée en fuseau local. */
-function toDatetimeLocalValue(d: Date): string {
-  return `${d.getFullYear()}-${padTimePart(d.getMonth() + 1)}-${padTimePart(d.getDate())}T${padTimePart(d.getHours())}:${padTimePart(d.getMinutes())}`
-}
-
-function defaultScheduleDatetimeLocal(): string {
-  const d = new Date()
-  d.setDate(d.getDate() + 1)
-  d.setHours(10, 0, 0, 0)
-  return toDatetimeLocalValue(d)
-}
-
-function parseCodCallHistory(
-  raw: CodOrderConfirmation['callHistory'],
-): { at: string; byName: string }[] {
-  const hist: { at: string; byName: string }[] = []
-  if (!Array.isArray(raw)) return hist
-  for (const e of raw) {
-    if (e && typeof e === 'object' && typeof (e as { at?: unknown }).at === 'string') {
-      const o = e as { at: string; byName?: unknown }
-      hist.push({
-        at: o.at,
-        byName:
-          typeof o.byName === 'string' && o.byName.trim() !== '' ? o.byName : '—',
-      })
-    }
-  }
-  return hist
-}
-
-function parseCodStatusHistory(
-  raw: CodOrderConfirmation['statusHistory'],
-): { at: string; byName: string; status: string }[] {
-  const out: { at: string; byName: string; status: string }[] = []
-  if (!Array.isArray(raw)) return out
-  for (const e of raw) {
-    if (e && typeof e === 'object' && typeof (e as { at?: unknown }).at === 'string') {
-      const o = e as { at: string; byName?: unknown; status?: unknown }
-      if (typeof o.status !== 'string') continue
-      out.push({
-        at: o.at,
-        byName:
-          typeof o.byName === 'string' && o.byName.trim() !== '' ? o.byName : '—',
-        status: o.status,
-      })
-    }
-  }
-  return out
-}
-
-/** Statuts + tentatives d’appel (même statut, nouveau bump) — le plus récent d’abord. */
-type CodActivityPopoverRow =
-  | { kind: 'status'; at: string; byName: string; status: string }
-  | { kind: 'call'; at: string; byName: string }
-
-function mergeCodActivityNewestFirst(conf: CodOrderConfirmation | undefined): CodActivityPopoverRow[] {
-  if (!conf) return []
-  const rows: CodActivityPopoverRow[] = []
-  for (const s of parseCodStatusHistory(conf.statusHistory)) {
-    rows.push({ kind: 'status', at: s.at, byName: s.byName, status: s.status })
-  }
-  for (const c of parseCodCallHistory(conf.callHistory)) {
-    rows.push({ kind: 'call', at: c.at, byName: c.byName })
-  }
-  const atMs = (iso: string) => {
-    const t = new Date(iso).getTime()
-    return Number.isNaN(t) ? 0 : t
-  }
-  /** Même requête : ligne « tentative » redondante si un statut existe déjà au même instant. */
-  const withoutDupCalls = rows.filter((row, i) => {
-    if (row.kind !== 'call') return true
-    return !rows.some(
-      (other, j) =>
-        j !== i &&
-        other.kind === 'status' &&
-        other.at === row.at &&
-        other.byName === row.byName,
-    )
-  })
-  withoutDupCalls.sort((a, b) => {
-    const d = atMs(b.at) - atMs(a.at)
-    if (d !== 0) return d
-    return a.kind === 'status' ? -1 : 1
-  })
-  return withoutDupCalls
-}
-
-const markOptions: Array<{ value: CodConfirmationStatus; label: string }> = [
-  { value: 'called', label: 'Appelé' },
-  { value: 'callback_scheduled', label: 'Rappel planifié…' },
-  { value: 'unreachable', label: 'Injoignable' },
-  { value: 'busy', label: 'Occupé' },
-  { value: 'wrong_number', label: 'Mauvais numéro' },
-  { value: 'other', label: 'Autre' },
-  { value: 'disqualified', label: 'Annulée' },
-  { value: 'duplicate', label: 'Doublon' },
-]
-
-const COD_MARK_MENU_BUILTIN_IDS = new Set(markOptions.map((o) => `m_${o.value}`))
-
-function isCodBuiltInMarkMenuId(id: string): boolean {
-  return COD_MARK_MENU_BUILTIN_IDS.has(id.trim())
-}
-
-const COD_SETTINGS_SLUG_RE = /^[a-z][a-z0-9_]{0,62}$/
-
-function isValidCodSettingsSlug(raw: string): boolean {
-  const s = raw.trim()
-  return s.length > 0 && s.length <= 64 && COD_SETTINGS_SLUG_RE.test(s)
-}
-
-/** Id de ligne (JSON) — affichage UI. */
-function newCodSettingsRowId(): string {
-  return typeof crypto !== 'undefined' && crypto.randomUUID
-    ? crypto.randomUUID()
-    : `id_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`
-}
-
-/** Valeur technique stockée sur la commande (slug unique, jamais saisie par l’utilisateur). */
-function newCodMarkMenuStoredValue(): string {
-  const hex =
-    typeof crypto !== 'undefined' && crypto.randomUUID
-      ? crypto.randomUUID().replace(/-/g, '')
-      : `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 12)}`
-  return `m_${hex}`.slice(0, 64)
-}
-
-function newCodDisqualMenuStoredSlug(): string {
-  const hex =
-    typeof crypto !== 'undefined' && crypto.randomUUID
-      ? crypto.randomUUID().replace(/-/g, '')
-      : `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 12)}`
-  return `d_${hex}`.slice(0, 64)
-}
-
-/** Aligné sur `cod-disqualification-reason-presets` (backend). */
-const codDisqualificationReasonOptions: Array<{ slug: string; label: string }> = [
-  {
-    slug: 'contre_indication',
-    label:
-      'Contre-indication : maladie cardiovasculaire, asthme, sous anti-dépresseurs, femme enceinte et allaitante, maladie gastrique',
-  },
-  { slug: 'commande_test', label: 'Commande test' },
-  { slug: 'client_annule_commande', label: 'Le client a annulé la commande' },
-  { slug: 'produit_hors_stock', label: 'Produit hors stock' },
-  { slug: 'client_non_serieux', label: "Client n'est pas sérieux" },
-  { slug: 'client_change_davis', label: "Client a changé d'avis" },
-  { slug: 'produit_non_conforme', label: 'Produit non conforme à ses besoins' },
-  { slug: 'tentatives_appel_max', label: "Tentatives d'appel maximum atteintes" },
-]
-
-const COD_DISQUAL_MENU_BUILTIN_IDS = new Set(
-  codDisqualificationReasonOptions.map((o) => `d_${o.slug}`.slice(0, 64)),
-)
-
-function isCodBuiltInDisqualReasonId(id: string): boolean {
-  return COD_DISQUAL_MENU_BUILTIN_IDS.has(id.trim())
-}
-
-function labelForDisqualReasonSlug(
-  slug: string | null | undefined,
-  custom?: ReadonlyArray<CodDisqualReasonItem> | null,
-): string {
-  if (!slug?.trim()) return '—'
-  const fromCustom = custom?.find((o) => o.slug === slug)
-  if (fromCustom) return fromCustom.label
-  return codDisqualificationReasonOptions.find((o) => o.slug === slug)?.label ?? slug
-}
-
-/** Statut logistique interne (file Préparation). */
-function internalDeliveryPipelineLabel(
-  s: CodInternalDeliveryStatus | null | undefined,
-): string {
-  const v = s ?? 'pending'
-  if (v === 'pending') return 'À préparer'
-  if (v === 'scheduled') return 'Livraison planifiée'
-  if (v === 'out_for_delivery') return 'En route'
-  if (v === 'delivered') return 'Livré'
-  if (v === 'failed') return 'Échec'
-  return v
-}
-
-/** Bouton Confirmer : masqué une fois la commande confirmée ou annulée côté COD. */
-function canShowCodConfirmButton(status: CodConfirmationStatus): boolean {
-  return (
-    status !== 'confirmed' &&
-    status !== 'cancelled' &&
-    status !== 'returned' &&
-    status !== 'shipped'
-  )
-}
-
-function statusLabel(status: CodConfirmationStatus): string {
-  if (status === 'pending') return 'En attente'
-  if (status === 'called') return 'Appelé'
-  if (status === 'callback_scheduled') return 'Rappel planifié'
-  if (status === 'unreachable') return 'Injoignable'
-  if (status === 'busy') return 'Occupé'
-  if (status === 'wrong_number') return 'Mauvais numéro'
-  if (status === 'other') return 'Autre'
-  if (status === 'disqualified') return 'Annulée'
-  if (status === 'duplicate') return 'Doublon'
-  if (status === 'confirmed') return 'Confirmé'
-  if (status === 'cancelled') return 'Annulé'
-  if (status === 'returned') return 'Retour'
-  if (status === 'shipped') return 'Expédié'
-  return 'Pas de réponse'
-}
-
-function statusLabelFromHistorySlug(raw: string): string {
-  const s = raw.trim()
-  if (!s) return '—'
-  const known: CodConfirmationStatus[] = [
-    'pending',
-    'called',
-    'callback_scheduled',
-    'unreachable',
-    'busy',
-    'wrong_number',
-    'other',
-    'disqualified',
-    'duplicate',
-    'confirmed',
-    'cancelled',
-    'no_answer',
-    'returned',
-    'shipped',
-  ]
-  if (known.includes(s as CodConfirmationStatus)) {
-    return statusLabel(s as CodConfirmationStatus)
-  }
-  return s
-}
-
-/** File Préparation : badge pipeline interne seulement après confirmation COD. */
-function codShowsInternalDeliveryPipeline(
-  codStatus: CodConfirmationStatus | null | undefined,
-): boolean {
-  return codStatus === 'confirmed' || codStatus === 'shipped' || codStatus === 'returned'
-}
-
-/** Livraison externe (transporteur) — pas FC. */
-function isExternalCarrierPipeline(
-  orderFulfillmentConfigType?: string | null,
-  orderExecutionFulfillmentType?: string | null,
-): boolean {
-  return (
-    orderExecutionFulfillmentType === 'LIVRAISON_EXTERNE' ||
-    orderFulfillmentConfigType === 'LIVRAISON_EXTERNE'
-  )
-}
-
-/** Colis remis au transporteur depuis Pack & Pick (`handToCarrier` → ERP SHIPPED). */
-function externalHandedToCarrier(erpOrderStatus?: string | null): boolean {
-  return erpOrderStatus === 'SHIPPED'
-}
-
-function deliveryStatusBadgeClass(
-  deliveryType: CodDeliveryType | null | undefined,
-  internalStatus: CodInternalDeliveryStatus | null | undefined,
-  codStatus?: CodConfirmationStatus | null,
-  opts?: {
-    erpOrderStatus?: string | null
-    orderFulfillmentConfigType?: string | null
-    orderExecutionFulfillmentType?: string | null
-  },
-): string {
-  if (deliveryType === 'shipper') {
-    if (
-      isExternalCarrierPipeline(
-        opts?.orderFulfillmentConfigType,
-        opts?.orderExecutionFulfillmentType,
-      ) &&
-      !externalHandedToCarrier(opts?.erpOrderStatus) &&
-      codShowsInternalDeliveryPipeline(codStatus)
-    ) {
-      return 'bg-amber-100 text-amber-950 dark:bg-amber-950/35 dark:text-amber-100'
-    }
-    return 'bg-sky-100 text-sky-900 dark:bg-sky-950/35 dark:text-sky-100'
-  }
-  if (deliveryType !== 'internal') {
-    return 'bg-slate-100 text-slate-700 dark:bg-muted dark:text-muted-foreground'
-  }
-  if (!codShowsInternalDeliveryPipeline(codStatus)) {
-    return 'bg-slate-100 text-slate-700 dark:bg-muted dark:text-muted-foreground'
-  }
-  const s = internalStatus ?? 'pending'
-  if (s === 'delivered') return academySuccessBgSoft
-  if (s === 'scheduled') return 'bg-violet-100 text-violet-900 dark:bg-violet-950/35 dark:text-violet-100'
-  if (s === 'out_for_delivery') return 'bg-blue-100 text-blue-900 dark:bg-blue-950/35 dark:text-blue-100'
-  if (s === 'returned') return 'bg-orange-100 text-orange-900 dark:bg-orange-950/35 dark:text-orange-100'
-  if (s === 'cancelled' || s === 'failed') return 'bg-rose-100 text-rose-900 dark:bg-rose-950/35 dark:text-rose-100'
-  return 'bg-amber-100 text-amber-950 dark:bg-amber-950/35 dark:text-amber-100'
-}
-
-function deliveryStatusLabel(
-  deliveryType: CodDeliveryType | null | undefined,
-  internalStatus: CodInternalDeliveryStatus | null | undefined,
-  fulfillmentSettings: FulfillmentAppSettings | null,
-  orderFulfillmentConfigType?: string | null,
-  codStatus?: CodConfirmationStatus | null,
-  opts?: {
-    erpOrderStatus?: string | null
-    orderExecutionFulfillmentType?: string | null
-  },
-): string {
-  if (deliveryType === 'internal') {
-    if (!codShowsInternalDeliveryPipeline(codStatus)) return '—'
-    return internalDeliveryPipelineLabel(internalStatus)
-  }
-  if (deliveryType === 'shipper') {
-    if (
-      isExternalCarrierPipeline(
-        orderFulfillmentConfigType,
-        opts?.orderExecutionFulfillmentType,
-      )
-    ) {
-      if (externalHandedToCarrier(opts?.erpOrderStatus)) {
-        return 'Chez transporteur'
-      }
-      if (codShowsInternalDeliveryPipeline(codStatus)) {
-        return 'À préparer'
-      }
-      return '—'
-    }
-    if (codStatus === 'shipped') {
-      return 'Expédié'
-    }
-    return codDeliveryTypeUiLabel(
-      deliveryType,
-      fulfillmentSettings,
-      orderFulfillmentConfigType,
-      opts?.orderExecutionFulfillmentType,
-    )
-  }
-  return '—'
-}
-
-function optionToneClass(status: string): string {
-  if (status === 'shipped')
-    return 'border-sky-300/90 bg-sky-100/95 text-sky-950 dark:border-sky-900/55 dark:bg-sky-950/45 dark:text-sky-50'
-  if (status === 'confirmed') return academySuccessBorderStrong
-  if (status === 'called') return academySuccessBorderMid
-  if (status === 'callback_scheduled')
-    return 'border-violet-200/90 bg-violet-200/85 text-violet-950 dark:border-violet-900/50 dark:bg-violet-950/45 dark:text-violet-100'
-  if (status === 'unreachable' || status === 'busy')
-    return 'border-amber-200/90 bg-amber-200/85 text-amber-950 dark:border-amber-900/55 dark:bg-amber-950/45 dark:text-amber-100'
-  if (status === 'wrong_number' || status === 'disqualified')
-    return 'border-rose-200/90 bg-rose-200/85 text-rose-950 dark:border-rose-900/55 dark:bg-rose-950/45 dark:text-rose-100'
-  if (status === 'returned')
-    return 'border-orange-200/90 bg-orange-100/95 text-orange-950 dark:border-orange-900/50 dark:bg-orange-950/45 dark:text-orange-50'
-  if (status === 'cancelled')
-    return 'border-rose-200/90 bg-rose-200/85 text-rose-950 dark:border-rose-900/50 dark:bg-rose-950/45 dark:text-rose-100'
-  if (status === 'other')
-    return 'border-sky-200/90 bg-sky-200/85 text-sky-950 dark:border-sky-900/55 dark:bg-sky-950/45 dark:text-sky-100'
-  if (status === 'duplicate')
-    return 'border-red-200/90 bg-red-200/85 text-red-950 dark:border-red-900/55 dark:bg-red-950/45 dark:text-red-100'
-  return 'border-slate-200/90 bg-slate-200/85 text-slate-800 hover:bg-slate-200 dark:border-zinc-600 dark:bg-zinc-800/75 dark:text-zinc-100 dark:hover:bg-zinc-700/80'
-}
-
-function deliveryMenuToneClass(
-  d: CodDeliveryType | null,
-  opts?: { fulfillmentCenter?: boolean },
-): string {
-  if (d == null) {
-    return 'border-slate-200/80 bg-slate-100/90 text-slate-600 dark:border-border dark:bg-muted/50 dark:text-muted-foreground'
-  }
-  if (d === 'internal') {
-    return 'border-violet-200/80 bg-violet-50/90 text-violet-950 hover:bg-violet-100 dark:border-violet-900/50 dark:bg-violet-950/40 dark:text-violet-100'
-  }
-  if (opts?.fulfillmentCenter) {
-    return 'border-blue-200/80 bg-blue-50/90 text-blue-950 hover:bg-blue-100 dark:border-blue-900/50 dark:bg-blue-950/40 dark:text-blue-100'
-  }
-  if (d === 'shipper') {
-    return 'border-sky-200/80 bg-sky-50/90 text-sky-950 hover:bg-sky-100 dark:border-sky-900/50 dark:bg-sky-950/40 dark:text-sky-100'
-  }
-  return 'border-slate-200/80 bg-slate-50/90 text-slate-700 hover:bg-slate-100 dark:border-border dark:bg-muted/60 dark:text-foreground'
-}
-
-function optionItemToneClass(status: string): string {
-  if (status === 'called') return academySuccessItemInteractive
-  if (status === 'callback_scheduled')
-    return 'border-violet-200/80 bg-violet-200/70 text-violet-950 hover:bg-violet-200 dark:border-violet-900/45 dark:bg-violet-950/40 dark:text-violet-100 dark:hover:bg-violet-950/55'
-  if (status === 'unreachable' || status === 'busy')
-    return 'border-amber-200/80 bg-amber-200/70 text-amber-950 hover:bg-amber-200 dark:border-amber-900/45 dark:bg-amber-950/40 dark:text-amber-100 dark:hover:bg-amber-950/55'
-  if (status === 'wrong_number' || status === 'disqualified')
-    return 'border-rose-200/80 bg-rose-200/70 text-rose-950 hover:bg-rose-200 dark:border-rose-900/45 dark:bg-rose-950/40 dark:text-rose-100 dark:hover:bg-rose-950/55'
-  if (status === 'other')
-    return 'border-sky-200/80 bg-sky-200/70 text-sky-950 hover:bg-sky-200 dark:border-sky-900/45 dark:bg-sky-950/40 dark:text-sky-100 dark:hover:bg-sky-950/55'
-  if (status === 'duplicate')
-    return 'border-red-200/80 bg-red-200/70 text-red-950 hover:bg-red-200 dark:border-red-900/45 dark:bg-red-950/40 dark:text-red-100 dark:hover:bg-red-950/55'
-  return 'border-slate-200/80 bg-slate-200/70 text-slate-800 hover:bg-slate-200 dark:border-zinc-600 dark:bg-zinc-800/60 dark:text-zinc-100 dark:hover:bg-zinc-700/75'
-}
-
-function orderedProductLabel(order: ShopifyOrder): string {
-  if (!order.line_items || order.line_items.length === 0) return '—'
-  const firstRaw = order.line_items[0]?.title?.trim() || 'Produit'
-  const extra = order.line_items.length - 1
-  return extra > 0 ? `${firstRaw} +${extra}` : firstRaw
-}
-
-function orderSourceLabel(order: ShopifyOrder): string {
-  const s = order.manual_source_label?.trim()
-  if (s) return s
-  // Shopify checkout orders don't carry manual_source_label; COD table mirrors Sales → Orders column.
-  if (order.id > 0) return 'Shopify'
-  return 'Manuel'
-}
-
-function formatOrderTotal(order: ShopifyOrder): string {
-  const n = Number.parseFloat(order.total_price)
-  if (Number.isNaN(n)) return `${order.total_price} ${order.currency}`
-  try {
-    return new Intl.NumberFormat('fr-FR', {
-      style: 'currency',
-      currency: order.currency || 'TND',
-    }).format(n)
-  } catch {
-    return `${order.total_price} ${order.currency}`
-  }
-}
-
-/** Montant tableau COD : nombre uniquement (devise indiquée dans l’en-tête de colonne). */
-function formatOrderTotalAmountOnly(order: ShopifyOrder): string {
-  const n = Number.parseFloat(order.total_price)
-  if (Number.isNaN(n)) return order.total_price
-  try {
-    return new Intl.NumberFormat('fr-FR', {
-      minimumFractionDigits: 0,
-      maximumFractionDigits: 3,
-    }).format(n)
-  } catch {
-    return order.total_price
-  }
-}
-
-function orderLineItemsTotalQty(order: ShopifyOrder): number {
-  if (!order.line_items?.length) return 0
-  return order.line_items.reduce((sum, li) => sum + (Number(li.quantity) || 0), 0)
-}
-
-/** Début de journée locale (00:00) pour comparer des dates de rappel au calendrier. */
-function startOfLocalDay(d: Date): Date {
-  return new Date(d.getFullYear(), d.getMonth(), d.getDate())
-}
-
-/** Rappel COD planifié : jour J ou en retard (toujours en tête tant que le statut reste `callback_scheduled`). */
-function isCodScheduledCallbackDueOrOverdue(scheduledIso: string): boolean {
-  const d = new Date(scheduledIso.trim())
-  const t = d.getTime()
-  if (!Number.isFinite(t)) return false
-  return startOfLocalDay(d).getTime() <= startOfLocalDay(new Date()).getTime()
-}
-
-function codTableRowPinnedForDueCallback(
-  row: CodTableRow,
-  confirmationsByOrderId: Record<string, CodOrderConfirmation>,
-): boolean {
-  const orders = row.type === 'doublon_group' ? row.orders : [row.order]
-  for (const o of orders) {
-    const c = confirmationsByOrderId[String(o.id)]
-    if (
-      c?.status === 'callback_scheduled' &&
-      typeof c.scheduledCallAt === 'string' &&
-      c.scheduledCallAt.trim() !== '' &&
-      isCodScheduledCallbackDueOrOverdue(c.scheduledCallAt)
-    ) {
-      return true
-    }
-  }
-  return false
-}
-
-type CodTableRow =
-  | { type: 'single'; order: ShopifyOrder }
-  | { type: 'doublon_group'; orders: ShopifyOrder[]; representative: ShopifyOrder }
 
 /** Hauteur / rayon homogènes pour la colonne Confirmer (évite le mélange badge vs bouton). */
 const COD_CONFIRM_ROW_H = 'h-8 rounded-md'
@@ -752,484 +288,10 @@ const codConfirmIconBtnMutedClass = cn(
 
 const COD_SHOP_NONE = '__cod_shop_none__'
 
-type CodStatusFilter = 'all' | CodConfirmationStatus
-
 type CodOrdersQueryData = CodOrdersPageResponse & {
   confirmations: Record<string, CodOrderConfirmation>
 }
 
-type OptimisticCodUpdates = {
-  status?: CodConfirmationStatus
-  deliveryType?: CodDeliveryType | null
-  disqualifiedReasonSlug?: string | null
-  scheduledCallAt?: string | null
-  bumpCallAttempt?: boolean
-  customerName?: string | null
-  customerPhone?: string | null
-  secondaryPhone?: string | null
-  addressLine2?: string | null
-  notes?: string | null
-  purchaseReason?: string | null
-  deliveryAvailableFrom?: string | null
-  deliveryAvailableTo?: string | null
-  deliveryAvailableNote?: string | null
-  confirmedAtSetNow?: boolean
-}
-
-/** Fusion locale pour feedback instantané avant la réponse API. */
-function mergeOptimisticCodConfirmation(
-  prev: CodOrderConfirmation | undefined,
-  order: ShopifyOrder,
-  shopDomain: string,
-  updates: OptimisticCodUpdates,
-): CodOrderConfirmation {
-  const now = new Date().toISOString()
-  if (!prev) {
-    const dt = updates.deliveryType ?? null
-    const internalAvail = dt === 'internal'
-    return {
-      id: `optimistic-${order.id}`,
-      shopDomain,
-      orderId: String(order.id),
-      status: updates.status ?? 'pending',
-      deliveryType: dt,
-      customerName: updates.customerName ?? customerLabel(order),
-      customerPhone: updates.customerPhone ?? null,
-      secondaryPhone: updates.secondaryPhone ?? null,
-      addressLine2: updates.addressLine2 ?? null,
-      notes: updates.notes ?? null,
-      purchaseReason: updates.purchaseReason ?? null,
-      deliveryAvailableFrom: internalAvail ? updates.deliveryAvailableFrom ?? null : null,
-      deliveryAvailableTo: internalAvail ? updates.deliveryAvailableTo ?? null : null,
-      deliveryAvailableNote: internalAvail ? updates.deliveryAvailableNote ?? null : null,
-      calledAt: updates.bumpCallAttempt ? now : null,
-      scheduledCallAt: updates.scheduledCallAt ?? null,
-      confirmedAt: updates.confirmedAtSetNow ? now : null,
-      updatedById: null,
-      updatedByName: null,
-      callAttempts: updates.bumpCallAttempt ? 1 : 0,
-      callHistory: undefined,
-      statusHistory: undefined,
-      disqualifiedReasonSlug: updates.disqualifiedReasonSlug ?? null,
-      createdAt: now,
-      updatedAt: now,
-    }
-  }
-  let callAttempts = prev.callAttempts ?? 0
-  let calledAt = prev.calledAt
-  if (updates.bumpCallAttempt) {
-    callAttempts += 1
-    calledAt = now
-  }
-  const nextStatus = updates.status ?? prev.status
-  let confirmedAt = prev.confirmedAt
-  if (nextStatus === 'cancelled') {
-    confirmedAt = null
-  } else if (updates.confirmedAtSetNow || nextStatus === 'confirmed') {
-    confirmedAt = confirmedAt ?? now
-  }
-  const nextDeliveryType =
-    updates.deliveryType !== undefined ? updates.deliveryType : prev.deliveryType
-  const clearClientAvail =
-    updates.deliveryType !== undefined && updates.deliveryType !== 'internal'
-  const keepInternalAvail = nextDeliveryType === 'internal'
-  return {
-    ...prev,
-    status: nextStatus,
-    deliveryType: nextDeliveryType,
-    disqualifiedReasonSlug:
-      updates.disqualifiedReasonSlug !== undefined
-        ? updates.disqualifiedReasonSlug
-        : prev.disqualifiedReasonSlug,
-    scheduledCallAt:
-      updates.scheduledCallAt !== undefined ? updates.scheduledCallAt : prev.scheduledCallAt,
-    customerName:
-      updates.customerName !== undefined ? updates.customerName : prev.customerName,
-    customerPhone:
-      updates.customerPhone !== undefined ? updates.customerPhone : prev.customerPhone,
-    secondaryPhone:
-      updates.secondaryPhone !== undefined ? updates.secondaryPhone : prev.secondaryPhone,
-    addressLine2: updates.addressLine2 !== undefined ? updates.addressLine2 : prev.addressLine2,
-    notes: updates.notes !== undefined ? updates.notes : prev.notes,
-    purchaseReason:
-      updates.purchaseReason !== undefined ? updates.purchaseReason : prev.purchaseReason ?? null,
-    deliveryAvailableFrom: clearClientAvail
-      ? null
-      : keepInternalAvail
-        ? updates.deliveryAvailableFrom !== undefined
-          ? updates.deliveryAvailableFrom
-          : prev.deliveryAvailableFrom ?? null
-        : null,
-    deliveryAvailableTo: clearClientAvail
-      ? null
-      : keepInternalAvail
-        ? updates.deliveryAvailableTo !== undefined
-          ? updates.deliveryAvailableTo
-          : prev.deliveryAvailableTo ?? null
-        : null,
-    deliveryAvailableNote: clearClientAvail
-      ? null
-      : keepInternalAvail
-        ? updates.deliveryAvailableNote !== undefined
-          ? updates.deliveryAvailableNote
-          : prev.deliveryAvailableNote ?? null
-        : null,
-    callAttempts,
-    calledAt,
-    confirmedAt,
-    updatedAt: now,
-  }
-}
-
-const COD_STATUS_FILTER_VALUES: CodStatusFilter[] = [
-  'all',
-  'pending',
-  ...markOptions.map((o) => o.value),
-  'confirmed',
-  'cancelled',
-  'no_answer',
-  'returned',
-  'shipped',
-]
-
-/** Libellés filtres toolbar — « planifier » explicite pour le rappel planifié (statut `callback_scheduled`). */
-function codStatusFilterOptionLabel(value: CodStatusFilter): string {
-  if (value === 'all') return 'Tous les statuts'
-  if (value === 'callback_scheduled') return 'Rappel à planifier'
-  return statusLabel(value)
-}
-
-function codStatusFilterTriggerLabel(value: CodStatusFilter): string {
-  if (value === 'all') return 'Statut'
-  if (value === 'callback_scheduled') return 'À planifier'
-  return statusLabel(value)
-}
-
-type FinancialFilter = 'all' | 'pending' | 'authorized'
-type CodPaymentFilter = 'all' | 'cod' | 'prepaid'
-
-function financialFilterLabel(value: FinancialFilter): string {
-  if (value === 'all') return 'Paiement'
-  if (value === 'pending') return 'Paiement en attente'
-  return 'Paiement autorisé'
-}
-
-function codPaymentFilterLabel(value: CodPaymentFilter): string {
-  if (value === 'cod') return 'COD'
-  if (value === 'prepaid') return 'Prépayé'
-  return 'Tous'
-}
-
-function formatPhoneForTable(raw: string): { href: string; prefix: string | null; number: string } | null {
-  const trimmed = raw.trim()
-  if (!trimmed || trimmed === '—') return null
-  const digits = trimmed.replace(/\D/g, '')
-  if (!digits) return null
-  if (digits.startsWith('216') && digits.length >= 11) {
-    const national = digits.slice(3, 11)
-    return {
-      href: `tel:+216${national}`,
-      prefix: '+216',
-      number: `${national.slice(0, 2)} ${national.slice(2, 5)} ${national.slice(5, 8)}`,
-    }
-  }
-  return {
-    href: `tel:${trimmed.replace(/\s/g, '')}`,
-    prefix: null,
-    number: trimmed,
-  }
-}
-
-/** Même source que la colonne « Téléphone » du tableau COD. */
-function codRowEffectivePhoneRaw(order: ShopifyOrder, conf: CodOrderConfirmation | undefined): string {
-  return conf?.customerPhone?.trim() || phoneFromOrder(order)
-}
-
-/** Numéro exploitable pour un lien `tel:` — sinon pas d’« Appelé » ni de « Confirmer » depuis le tableau. */
-function codRowHasDialablePhone(order: ShopifyOrder, conf: CodOrderConfirmation | undefined): boolean {
-  return formatPhoneForTable(codRowEffectivePhoneRaw(order, conf)) !== null
-}
-
-const COD_SKELETON_KIND: Record<
-  CodColumnId,
-  'short' | 'medium' | 'long' | 'badge' | 'icon' | 'money' | 'date'
-> = {
-  order: 'short',
-  orderTotal: 'money',
-  qty: 'short',
-  client: 'long',
-  source: 'medium',
-  call: 'medium',
-  confirm: 'short',
-  attempts: 'short',
-  phone: 'short',
-  product: 'long',
-  delivery: 'medium',
-  created: 'date',
-  status: 'badge',
-  details: 'icon',
-}
-
-function isCodColumnId(raw: string): raw is CodColumnId {
-  return raw in COD_COLUMN_META
-}
-
-/** Match header label edge with cell text (tabular columns right-aligned). */
-function codColumnTextAlign(colId: CodColumnId): 'left' | 'right' | 'center' {
-  switch (colId) {
-    case 'confirm':
-      return 'center'
-    case 'orderTotal':
-    case 'qty':
-    case 'attempts':
-    case 'phone':
-    case 'created':
-    case 'status':
-      return 'right'
-    case 'details':
-      return 'center'
-    default:
-      return 'left'
-  }
-}
-
-/** Single source of truth for confirmation toolbar controls (a11y + visual consistency). */
-const COD_TOOLBAR_LABEL = 'Confirmation — boutique, filtres et actions'
-
-const COD_TOOLBAR_MENU_CONTENT_CLASS =
-  'max-h-[min(420px,calc(100vh-8rem))] overflow-y-auto rounded-xl border border-slate-200/80 bg-white/95 p-1.5 text-popover-foreground shadow-xl backdrop-blur-sm dark:border-border dark:bg-popover dark:shadow-2xl'
-
-function codToolbarFilterPillClass(active: boolean): string {
-  return cn(
-    'inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg border px-2.5 text-left text-sm font-medium leading-none shadow-xs outline-none transition-all duration-200',
-    'border-[#E5E7EB] bg-white text-[#1F2937] hover:border-[#1F2937]/25 hover:shadow-sm',
-    'focus-visible:border-[#1F2937]/35 focus-visible:ring-2 focus-visible:ring-[#1F2937]/20',
-    'dark:border-border dark:bg-card dark:text-foreground dark:hover:border-primary/30',
-    active && 'border-[#1F2937]/30 bg-[#1F2937]/[0.06]',
-  )
-}
-
-function codToolbarShopTriggerClass(disabled: boolean): string {
-  return cn(
-    'inline-flex h-9 min-w-[180px] max-w-[260px] items-center justify-between gap-1.5 rounded-lg border px-2.5 text-left text-sm font-medium leading-none shadow-xs outline-none transition-all duration-200',
-    'border-[#E5E7EB] bg-white text-[#1F2937] hover:border-[#1F2937]/25 hover:shadow-sm',
-    'focus-visible:border-[#1F2937]/35 focus-visible:ring-2 focus-visible:ring-[#1F2937]/20',
-    'dark:border-border dark:bg-card dark:text-foreground dark:hover:border-primary/30',
-    disabled && 'pointer-events-none opacity-50',
-  )
-}
-
-function visiblePageItems(
-  totalPages: number,
-  currentZeroBased: number,
-  /** Au-delà de ce seuil, on affiche 1 … fenêtre … dernière (sinon toutes les pages). */
-  compactThreshold = 6,
-): Array<number | 'ellipsis'> {
-  if (totalPages <= 0) return []
-  if (totalPages <= compactThreshold) {
-    return Array.from({ length: totalPages }, (_, i) => i + 1)
-  }
-  const current = currentZeroBased + 1
-  const pages = new Set<number>([1, totalPages])
-  for (let d = -2; d <= 2; d += 1) {
-    const p = current + d
-    if (p >= 1 && p <= totalPages) pages.add(p)
-  }
-  const sorted = [...pages].sort((a, b) => a - b)
-  const out: Array<number | 'ellipsis'> = []
-  for (let i = 0; i < sorted.length; i += 1) {
-    if (i > 0 && sorted[i] - sorted[i - 1] > 1) out.push('ellipsis')
-    out.push(sorted[i])
-  }
-  return out
-}
-
-function codShopDisplayLabel(domain: string | null, list: ShopifyStore[]): string {
-  if (!domain) return 'Choisir…'
-  const row = list.find((s) => s.shopDomain === domain)
-  if (!row) return 'Choisir…'
-  return row.storeName?.trim() || row.shopDomain.split('.')[0]
-}
-
-function serializePurchaseReasonsForCompare(list: CodPurchaseReasonOption[]): string {
-  return JSON.stringify(
-    list.map((r) => ({ id: r.id.trim(), label: r.label.trim() })),
-  )
-}
-
-function serializeMarkMenuForCompare(list: CodMarkMenuItem[]): string {
-  return JSON.stringify(
-    list.map((r) => ({
-      id: r.id.trim(),
-      value: r.value.trim(),
-      label: r.label.trim(),
-    })),
-  )
-}
-
-function serializeDisqualMenuForCompare(list: CodDisqualReasonItem[]): string {
-  return JSON.stringify(
-    list.map((r) => ({
-      id: r.id.trim(),
-      slug: r.slug.trim(),
-      label: r.label.trim(),
-    })),
-  )
-}
-
-function deriveCodMarkMenuItemsForUi(s: CodAppSettings): CodMarkMenuItem[] {
-  if (s.codMarkMenuItems?.length) {
-    return s.codMarkMenuItems.map((r) => ({
-      id: r.id?.trim() || `m_${r.value}`,
-      value: r.value,
-      label: r.label,
-    }))
-  }
-  const list = s.codEnabledMarkStatuses
-  if (!list?.length) {
-    return markOptions.map((o) => ({
-      id: `m_${o.value}`,
-      value: o.value,
-      label: o.label,
-    }))
-  }
-  const enabled = new Set(list)
-  return markOptions
-    .filter((o) => enabled.has(o.value))
-    .map((o) => ({ id: `m_${o.value}`, value: o.value, label: o.label }))
-}
-
-function deriveCodDisqualReasonItemsForUi(s: CodAppSettings): CodDisqualReasonItem[] {
-  if (s.codDisqualReasonItems?.length) {
-    return s.codDisqualReasonItems.map((r) => ({
-      id: r.id?.trim() || `d_${r.slug}`.slice(0, 64),
-      slug: r.slug,
-      label: r.label,
-    }))
-  }
-  const list = s.codDisqualificationReasonSlugs
-  if (!list?.length) {
-    return codDisqualificationReasonOptions.map((o) => ({
-      id: `d_${o.slug}`.slice(0, 64),
-      slug: o.slug,
-      label: o.label,
-    }))
-  }
-  const enabled = new Set(list)
-  return codDisqualificationReasonOptions
-    .filter((o) => enabled.has(o.slug))
-    .map((o) => ({ id: `d_${o.slug}`.slice(0, 64), slug: o.slug, label: o.label }))
-}
-
-function mergeCodAppSettingsForUi(s: CodAppSettings): CodAppSettings {
-  return {
-    ...s,
-    codMarkMenuItems: deriveCodMarkMenuItemsForUi(s),
-    codDisqualReasonItems: deriveCodDisqualReasonItemsForUi(s),
-    codPurchaseReasons: deriveCodPurchaseReasonsForUi(s),
-  }
-}
-
-type CodSettingsMenuScrollSection = 'mark' | 'disqual' | 'purchase'
-
-const COD_SETTINGS_ROW_DATA_ATTR: Record<CodSettingsMenuScrollSection, string> = {
-  mark: 'data-cod-mark-row',
-  disqual: 'data-cod-disqual-row',
-  purchase: 'data-cod-purchase-row',
-}
-
-/** Réponse HTTP 409 `INSUFFICIENT_STOCK` du backend (formats Nest / enveloppe Conflict). */
-function parseInsufficientStockPayload(body: unknown): CodInsufficientStockFailure[] | null {
-  if (!body || typeof body !== 'object') return null
-  const root = body as Record<string, unknown>
-  const candidates: Record<string, unknown>[] = [root]
-  if (typeof root.message === 'object' && root.message !== null && !Array.isArray(root.message)) {
-    candidates.push(root.message as Record<string, unknown>)
-  }
-  let o: Record<string, unknown> | null = null
-  for (const c of candidates) {
-    if (c.error === 'INSUFFICIENT_STOCK' && Array.isArray(c.failures)) {
-      o = c
-      break
-    }
-  }
-  if (!o) return null
-  const failuresRaw = o.failures as unknown[]
-  const out: CodInsufficientStockFailure[] = []
-  for (const row of failuresRaw) {
-    if (!row || typeof row !== 'object') continue
-    const r = row as Record<string, unknown>
-    if (typeof r.designation !== 'string') continue
-    const requested = typeof r.requested === 'number' ? r.requested : Number(r.requested)
-    const available = typeof r.available === 'number' ? r.available : Number(r.available)
-    if (!Number.isFinite(requested) || !Number.isFinite(available)) continue
-    const sku = typeof r.sku === 'string' && r.sku.trim() ? r.sku.trim() : undefined
-    const reason =
-      r.reason === 'INSUFFICIENT_STOCK' ? ('INSUFFICIENT_STOCK' as const) : undefined
-    const availableInBestWarehouseRaw = r.availableInBestWarehouse
-    const availableInBestWarehouse =
-      typeof availableInBestWarehouseRaw === 'number'
-        ? availableInBestWarehouseRaw
-        : Number(availableInBestWarehouseRaw)
-    const warehousesRaw = r.warehouses
-    let warehouses: CodInsufficientStockFailure['warehouses']
-    if (Array.isArray(warehousesRaw)) {
-      warehouses = []
-      for (const w of warehousesRaw) {
-        if (!w || typeof w !== 'object') continue
-        const wo = w as Record<string, unknown>
-        const name = typeof wo.name === 'string' ? wo.name : ''
-        const av = typeof wo.available === 'number' ? wo.available : Number(wo.available)
-        if (!name.trim() || !Number.isFinite(av)) continue
-        warehouses.push({ name: name.trim(), available: av })
-      }
-      if (warehouses.length === 0) warehouses = undefined
-    }
-    out.push({
-      ...(sku ? { sku } : {}),
-      designation: r.designation,
-      requested,
-      available,
-      ...(reason ? { reason } : {}),
-      ...(Number.isFinite(availableInBestWarehouse)
-        ? { availableInBestWarehouse: availableInBestWarehouse as number }
-        : {}),
-      ...(warehouses?.length ? { warehouses } : {}),
-    })
-  }
-  const real = out.filter((f) => isCodRealInsufficientStockFailure(f))
-  if (real.length === 0) {
-    return null
-  }
-  return real
-}
-
-function parseCustomerBlacklistedPayload(body: unknown): {
-  customerName: string | null
-  customerPhone: string | null
-} | null {
-  if (!body || typeof body !== 'object') return null
-  let o = body as Record<string, unknown>
-  if (
-    typeof o.message === 'object' &&
-    o.message !== null &&
-    !Array.isArray(o.message) &&
-    o.error === undefined
-  ) {
-    o = o.message as Record<string, unknown>
-  }
-  if (o.error !== 'CUSTOMER_BLACKLISTED') return null
-  return {
-    customerName: typeof o.customerName === 'string' ? o.customerName : null,
-    customerPhone: typeof o.customerPhone === 'string' ? o.customerPhone : null,
-  }
-}
-
-function userCanForceBlacklistConfirm(user: AuthUser | null): boolean {
-  if (!user) return false
-  if (user.isSuperAdmin) return true
-  return user.roles.some((r) => /admin/i.test(r.slug))
-}
 
 export function CodConfirmationsPage() {
   const { setPageHeaderEnd } = useOutletContext<AppLayoutOutletContext>()
@@ -1572,7 +634,7 @@ export function CodConfirmationsPage() {
       }
       setLoadingStores(true)
       try {
-        const rows = await listShopifyStores(token)
+        const rows = await listCodSources(token, user?.tenantId)
         setShopifyStoresSessionCache(rows)
         setStores(rows)
         if (!selectedShopDomain && rows.length === 1) {
@@ -1586,7 +648,7 @@ export function CodConfirmationsPage() {
         setLoadingStores(false)
       }
     },
-    [token, selectedShopDomain],
+    [token, selectedShopDomain, user?.tenantId],
   )
 
   useEffect(() => {
@@ -1769,55 +831,10 @@ export function CodConfirmationsPage() {
   )
   const pagedOrders = ordersQuery.data?.data ?? []
 
-  const codTableRows = useMemo((): CodTableRow[] => {
-    const normToOrders = new Map<string, ShopifyOrder[]>()
-    for (const o of pagedOrders) {
-      const conf = confirmationsByOrderId[String(o.id)]
-      const norm = normalizeCodPhone1ForDoublon(codOrderPrimaryPhoneForDoublon(o, conf))
-      if (!norm) continue
-      const list = normToOrders.get(norm) ?? []
-      list.push(o)
-      normToOrders.set(norm, list)
-    }
-
-    const mergeNorms = new Set<string>()
-    for (const [norm, orders] of normToOrders) {
-      if (orders.length >= 2 && orders.some((x) => x.is_doublon)) {
-        mergeNorms.add(norm)
-      }
-    }
-
-    const seenOrderIds = new Set<number>()
-    const rows: CodTableRow[] = []
-
-    for (const o of pagedOrders) {
-      if (seenOrderIds.has(o.id)) continue
-      const conf = confirmationsByOrderId[String(o.id)]
-      const norm = normalizeCodPhone1ForDoublon(codOrderPrimaryPhoneForDoublon(o, conf))
-      if (!norm || !mergeNorms.has(norm)) {
-        rows.push({ type: 'single', order: o })
-        continue
-      }
-      const group = normToOrders.get(norm) ?? [o]
-      const sortedOldestFirst = [...group].sort(
-        (a, b) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime(),
-      )
-      for (const x of group) seenOrderIds.add(x.id)
-      rows.push({
-        type: 'doublon_group',
-        orders: sortedOldestFirst,
-        representative: sortedOldestFirst[0]!,
-      })
-    }
-    const indexed = rows.map((row, i) => ({ row, i }))
-    indexed.sort((a, b) => {
-      const pa = codTableRowPinnedForDueCallback(a.row, confirmationsByOrderId) ? 0 : 1
-      const pb = codTableRowPinnedForDueCallback(b.row, confirmationsByOrderId) ? 0 : 1
-      if (pa !== pb) return pa - pb
-      return a.i - b.i
-    })
-    return indexed.map((x) => x.row)
-  }, [pagedOrders, confirmationsByOrderId])
+  const codTableRows = useMemo(
+    () => buildCodTableRows(pagedOrders, confirmationsByOrderId),
+    [pagedOrders, confirmationsByOrderId],
+  )
   const displayedRowIds = useMemo(
     () => codTableRows.map((r) => (r.type === 'doublon_group' ? r.representative.id : r.order.id)),
     [codTableRows],
