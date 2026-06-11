@@ -17,8 +17,28 @@ export type WorkPurchaseRow = {
   employeeFullName?: string | null
 }
 
+export type WorkPurchasesListPage = {
+  data: WorkPurchaseRow[]
+  total: number
+  nextCursor: string | null
+  hasMore: boolean
+}
+
+export const WORK_PURCHASES_PAGE_SIZE = 50
+
+/** Liste complète (legacy) — préférer {@link fetchWorkPurchasesPage} côté UI. */
 export function listWorkPurchases(token: string) {
   return apiFetch<WorkPurchaseRow[]>('/work-purchases', { token })
+}
+
+export function fetchWorkPurchasesPage(
+  token: string,
+  opts?: { cursor?: string; limit?: number },
+) {
+  const params = new URLSearchParams()
+  params.set('limit', String(opts?.limit ?? WORK_PURCHASES_PAGE_SIZE))
+  if (opts?.cursor?.trim()) params.set('cursor', opts.cursor.trim())
+  return apiFetch<WorkPurchasesListPage>(`/work-purchases?${params.toString()}`, { token })
 }
 
 export async function createWorkPurchase(

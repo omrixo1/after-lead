@@ -21,8 +21,17 @@ import type { JwtPayloadUser } from '../auth/strategies/jwt.strategy'
 import { requireTenantFromUser } from '../common/require-tenant.util'
 import { PrismaService } from '../prisma/prisma.service'
 
+import type { Prisma } from '@prisma/client'
+
 import type { CreateWorkPurchaseDto } from './dto/create-work-purchase.dto'
 import type { UpdateWorkPurchaseDto } from './dto/update-work-purchase.dto'
+
+export type WorkPurchaseListPage = {
+  data: WorkPurchaseRow[]
+  total: number
+  nextCursor: string | null
+  hasMore: boolean
+}
 
 const ALLOWED_EXT = new Set(['.jpg', '.jpeg', '.png', '.webp', '.gif', '.heic'])
 
@@ -129,17 +138,63 @@ export class WorkPurchasesService {
     return Number(d.toString())
   }
 
-  async list(user: JwtPayloadUser): Promise<WorkPurchaseRow[]> {
-    const tenantId = requireTenantFromUser(user)
+  private listWhere(user: JwtPayloadUser, tenantId: string): Prisma.WorkPurchaseWhereInput {
     // isSuperAdmin = propriétaire du tenant : toutes les dépenses de l'organisation.
-    const rows = await this.prisma.workPurchase.findMany({
-      where: user.isSuperAdmin
-        ? { user: { tenantId } }
-        : { userId: user.sub, user: { tenantId } },
-      include: { user: { select: { email: true, fullName: true } } },
-      orderBy: { spentAt: 'desc' },
-    })
-    return rows.map((r) => this.mapRow(user, r))
+    return user.isSuperAdmin
+      ? { user: { tenantId } }
+      : { userId: user.sub, user: { tenantId } }
+  }
+
+  private readonly listInclude = {
+    user: { select: { email: true, fullName: true } },
+  } as const
+
+  async list(
+    user: JwtPayloadUser,
+    opts?: { limit?: number; cursor?: string },
+  ): Promise<WorkPurchaseRow[] | WorkPurchaseListPage> {
+    const tenantId = requireTenantFromUser(user)
+    const where = this.listWhere(user, tenantId)
+
+    if (!opts) {
+      const rows = await this.prisma.workPurchase.findMany({
+        where,
+        include: this.listInclude,
+        orderBy: { spentAt: 'desc' },
+      })
+      return rows.map((r) => this.mapRow(user, r))
+    }
+
+    const limit = Math.min(200, Math.max(1, opts.limit ?? 50))
+    const cursorId = opts.cursor?.trim()
+
+    const [total, rows] = await Promise.all([
+      this.prisma.workPurchase.count({ where }),
+      this.prisma.workPurchase.findMany({
+        where,
+        include: this.listInclude,
+        orderBy: [{ spentAt: 'desc' }, { id: 'desc' }],
+        take: limit + 1,
+        ...(cursorId
+          ? {
+              cursor: { id: cursorId },
+              skip: 1,
+            }
+          : {}),
+      }),
+    ])
+
+    const hasMore = rows.length > limit
+    const page = hasMore ? rows.slice(0, limit) : rows
+    const data = page.map((r) => this.mapRow(user, r))
+    const last = page[page.length - 1]
+
+    return {
+      data,
+      total,
+      nextCursor: hasMore && last ? last.id : null,
+      hasMore,
+    }
   }
 
   async create(

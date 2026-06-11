@@ -6,6 +6,7 @@ import {
   Param,
   Patch,
   Post,
+  Query,
   Req,
   Res,
   StreamableFile,
@@ -22,6 +23,7 @@ import type { JwtPayloadUser } from '../auth/strategies/jwt.strategy'
 import { JwtAuthGuard } from '../common/guards/jwt-auth.guard'
 
 import { CreateWorkPurchaseDto } from './dto/create-work-purchase.dto'
+import { ListWorkPurchasesDto } from './dto/list-work-purchases.dto'
 import { UpdateWorkPurchaseDto } from './dto/update-work-purchase.dto'
 import { WorkPurchasesService } from './work-purchases.service'
 
@@ -36,8 +38,17 @@ export class WorkPurchasesController {
   constructor(private readonly workPurchases: WorkPurchasesService) {}
 
   @Get()
-  list(@Req() req: { user: JwtPayloadUser }) {
-    return this.workPurchases.list(req.user)
+  list(@Query() query: ListWorkPurchasesDto, @Req() req: { user: JwtPayloadUser }) {
+    const paginated = query.limit != null || query.cursor != null
+    return this.workPurchases.list(
+      req.user,
+      paginated
+        ? {
+            limit: query.limit,
+            cursor: query.cursor?.trim() || undefined,
+          }
+        : undefined,
+    )
   }
 
   @Post()
