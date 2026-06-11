@@ -239,6 +239,8 @@ import {
   serializeMarkMenuForCompare,
   serializePurchaseReasonsForCompare,
 } from '@/pages/cod-confirmations/lib/cod-settings-ui'
+import { CodEmptyState } from '@/pages/cod-confirmations/components/CodEmptyState'
+import { CodTableErrorBanners } from '@/pages/cod-confirmations/components/CodTableErrorBanners'
 import { CodTablePagination } from '@/pages/cod-confirmations/components/CodTablePagination'
 import { buildCodTableRows } from '@/pages/cod-confirmations/lib/cod-table-rows'
 
@@ -2405,25 +2407,11 @@ export function CodConfirmationsPage() {
           )}
         </CardHeader>
         <CardContent className="max-w-full overflow-hidden px-3 pt-2 sm:px-4">
-          {tableErrorBanner ? (
-            isStoreConnectionBanner ? (
-              <StoreConnectionCallout
-                className="mb-4"
-                title="Boutique indisponible"
-                description={tableErrorBanner}
-              />
-            ) : (
-              <p className="mb-4 rounded-lg bg-destructive/10 px-4 py-3 text-sm text-destructive">{tableErrorBanner}</p>
-            )
-          ) : null}
-          {stockMappingWarning ? (
-            <p
-              className="mb-4 rounded-lg border border-amber-200/80 bg-amber-50 px-4 py-3 text-sm text-amber-950 dark:border-amber-900/50 dark:bg-amber-950/30 dark:text-amber-100"
-              role="status"
-            >
-              {stockMappingWarning}
-            </p>
-          ) : null}
+          <CodTableErrorBanners
+            tableErrorBanner={tableErrorBanner}
+            isStoreConnectionBanner={isStoreConnectionBanner}
+            stockMappingWarning={stockMappingWarning}
+          />
           {!selectedShopDomain ? null : ordersQuery.isPending && !ordersQuery.data ? (
             <SkeletonTable
               rows={Math.min(8, pageSize)}
@@ -2434,35 +2422,18 @@ export function CodConfirmationsPage() {
               doubleLineColumns={[visibleColumnOrder.indexOf('call')].filter((i) => i >= 0)}
             />
           ) : ordersFetchError ? null : totalOrders === 0 ? (
-            <p className="text-sm text-muted-foreground">
-              {debouncedSearch.trim()
-                ? (
-                    <>
-                      Aucun résultat pour « {debouncedSearch.trim()} »
-                      {codStatusFilter !== 'all' ||
-                      financialFilter !== 'all' ||
-                      codPaymentFilter !== 'all'
-                        ? ' avec les filtres actifs'
-                        : ''}
-                      .{' '}
-                    </>
-                  )
-                : (
-                    <>Aucune commande ouverte à confirmer (ou aucune ne correspond aux critères). </>
-                  )}
-              <button
-                type="button"
-                className="font-medium text-foreground underline decoration-muted-foreground/50 underline-offset-2 hover:decoration-foreground"
-                onClick={() => {
-                  setSearchQuery('')
-                  setCodStatusFilter('all')
-                  setFinancialFilter('all')
-                  setCodPaymentFilter('all')
-                }}
-              >
-                Réinitialiser recherche et filtres
-              </button>
-            </p>
+            <CodEmptyState
+              debouncedSearch={debouncedSearch}
+              codStatusFilter={codStatusFilter}
+              financialFilter={financialFilter}
+              codPaymentFilter={codPaymentFilter}
+              onResetFilters={() => {
+                setSearchQuery('')
+                setCodStatusFilter('all')
+                setFinancialFilter('all')
+                setCodPaymentFilter('all')
+              }}
+            />
           ) : (
             <>
             {ordersQuery.isFetching ? (
