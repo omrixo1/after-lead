@@ -21,7 +21,7 @@ import { AuthProvider } from '@/auth/auth-context'
 import { RequireAuth } from '@/auth/RequireAuth'
 import { RouteErrorFallback } from '@/components/RouteErrorFallback'
 import { PageLogoLoader } from '@/components/shared/after-lead-loading'
-import { AppLayout, type AppLayoutOutletContext } from '@/components/layout/AppLayout'
+import type { AppLayoutOutletContext } from '@/components/layout/AppLayout'
 import { lazyWithRetry as lazy } from '@/lib/lazy-with-retry'
 import { LoginPage } from '@/pages/LoginPage'
 import { IdeaDumpFolderRouteFallback } from '@/pages/idea-dump/IdeaDumpFolderRouteFallback'
@@ -128,6 +128,20 @@ const IntegrationsSubpageLayout = lazy(() =>
 const MetaAdsPage = lazy(() =>
   import('@/pages/MetaAdsPage').then((m) => ({ default: m.MetaAdsPage })),
 )
+const CatalogPage = lazy(() =>
+  import('@/pages/CatalogPage').then((m) => ({ default: m.CatalogPage })),
+)
+const WebsitesHubLayout = lazy(() =>
+  import('@/pages/websites/WebsitesHubLayout').then((m) => ({
+    default: m.WebsitesHubLayout,
+  })),
+)
+const WebsitesListPage = lazy(() =>
+  import('@/pages/WebsitesListPage').then((m) => ({ default: m.WebsitesListPage })),
+)
+const WebsitePagesPage = lazy(() =>
+  import('@/pages/WebsitePagesPage').then((m) => ({ default: m.WebsitePagesPage })),
+)
 const MetaCallbackPage = lazy(() =>
   import('@/pages/MetaCallbackPage').then((m) => ({ default: m.MetaCallbackPage })),
 )
@@ -154,6 +168,9 @@ const IdeaDumpHomePage = lazy(() =>
 )
 const IdeaDumpFolderPage = lazy(() =>
   import('@/pages/idea-dump/IdeaDumpFolderPage').then((m) => ({ default: m.IdeaDumpFolderPage })),
+)
+const AppLayout = lazy(() =>
+  import('@/components/layout/AppLayout').then((m) => ({ default: m.AppLayout })),
 )
 const GoogleCallbackPage = lazy(() => import('@/pages/auth/GoogleCallbackPage'))
 const NoWorkspacePage = lazy(() => import('@/pages/auth/NoWorkspacePage'))
@@ -238,7 +255,11 @@ const router = createBrowserRouter([
           },
           {
             path: '/',
-            element: <AppLayout />,
+            element: (
+              <Suspense fallback={<PageLogoLoader />}>
+                <AppLayout />
+              </Suspense>
+            ),
             children: [
               {
                 element: <AuthenticatedPageOutlet />,
@@ -521,6 +542,32 @@ const router = createBrowserRouter([
                     path: 'meta-ads',
                     element: <MetaAdsPage />,
                     handle: h('Meta Ads'),
+                  },
+                  {
+                    path: 'catalog',
+                    element: <Navigate to="/websites/catalog" replace />,
+                  },
+                  {
+                    path: 'websites',
+                    element: <WebsitesHubLayout />,
+                    handle: h('My Websites'),
+                    children: [
+                      {
+                        index: true,
+                        element: <WebsitesListPage />,
+                        handle: h('Sites'),
+                      },
+                      {
+                        path: 'catalog',
+                        element: <CatalogPage />,
+                        handle: h('Catalogue'),
+                      },
+                      {
+                        path: ':websiteId/pages',
+                        element: <WebsitePagesPage />,
+                        handle: h('Pages'),
+                      },
+                    ],
                   },
                   {
                     path: 'wallet',
