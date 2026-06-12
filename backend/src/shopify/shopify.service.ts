@@ -2397,6 +2397,110 @@ export class ShopifyService {
   }
 
   /**
+   * Commande COD vitrine publique — même pipeline que `createManualCodOrder` (pending → confirmation),
+   * sans exiger une boutique Shopify connectée (canal MANUAL lié au Website).
+   */
+  async createStorefrontPublicCodOrder(input: {
+    tenantId: string
+    channelIntegrationId: string
+    shopDomain: string
+    sourceLabel?: string
+    customerFirstName?: string
+    customerLastName?: string
+    email?: string
+    customerPhone: string
+    address1?: string
+    city?: string
+    zip?: string
+    notes?: string
+    totalPriceTnd: number
+    lineItems: Array<{
+      title: string
+      quantity: number
+      sourceVariantId?: string
+    }>
+    updatedById: string
+    updatedByName: string
+  }): Promise<{
+    syntheticOrderId: number
+    orderReference: string
+    confirmationId: string
+  }> {
+    const normalized = this.normalizeShopDomain(input.shopDomain)
+    const tid = input.tenantId.trim()
+    const channelIntegrationId = input.channelIntegrationId.trim()
+
+    const syntheticOrderId =
+      await this.allocateNextManualSyntheticOrderId(normalized)
+    const lineItemsJson = input.lineItems.map((li) => ({
+      title: li.title.trim(),
+      quantity: li.quantity,
+      ...(li.sourceVariantId?.trim()
+        ? { sourceVariantId: li.sourceVariantId.trim() }
+        : {}),
+    }))
+    const customerName =
+      [input.customerFirstName, input.customerLastName]
+        .map((s) => s?.trim())
+        .filter(Boolean)
+        .join(' ')
+        .trim() || null
+
+    const now = new Date()
+    const statusHistoryEntry = {
+      at: now.toISOString(),
+      byName: input.updatedByName,
+      status: 'pending',
+    }
+
+    const { conf } = await this.prisma.$transaction(async (tx) => {
+      await tx.manualCodOrder.create({
+        data: {
+          tenant: { connect: { id: tid } },
+          shopDomain: normalized,
+          syntheticOrderId,
+          sourceLabel: input.sourceLabel?.trim() || 'Storefront',
+          customerFirstName: input.customerFirstName?.trim() || null,
+          customerLastName: input.customerLastName?.trim() || null,
+          email: input.email?.trim() || null,
+          phone: input.customerPhone.trim(),
+          address1: input.address1?.trim() || null,
+          city: input.city?.trim() || null,
+          zip: input.zip?.trim() || null,
+          totalPriceTnd: input.totalPriceTnd,
+          currency: 'TND',
+          lineItems: lineItemsJson as unknown as Prisma.InputJsonValue,
+          insertedAsPreConfirmed: false,
+        },
+      })
+
+      const conf = await tx.codOrderConfirmation.create({
+        data: {
+          shopDomain: normalized,
+          channelIntegration: { connect: { id: channelIntegrationId } },
+          tenant: { connect: { id: tid } },
+          orderId: String(syntheticOrderId),
+          status: 'pending',
+          customerName,
+          customerPhone: input.customerPhone.trim(),
+          notes: input.notes?.trim() || null,
+          updatedById: input.updatedById,
+          updatedByName: input.updatedByName,
+          statusHistory: [statusHistoryEntry] as unknown as Prisma.InputJsonValue,
+        },
+      })
+      return { conf }
+    })
+
+    const absNum = Math.abs(syntheticOrderId)
+    return {
+      syntheticOrderId,
+      orderReference: `#M${absNum}`,
+      confirmationId: conf.id,
+    }
+  }
+
+  /**
    * Commande manuelle créée « déjà confirmée » : UniversalOrder + RESERVE + PackPick.
    */
   private async finalizePreConfirmedManualCodOrder(input: {
