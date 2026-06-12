@@ -46,8 +46,9 @@ import {
   isCodScopedOrderId,
 } from './cod-scoped-order-id.util'
 import {
-  prependManualCodTableOrders,
-  sliceCodTableMergedPage,
+  decodeCodTableMergeCursor,
+  encodeCodTableMergeCursor,
+  paginateCodTableMergedOrders,
 } from './cod-table-page-merge.util'
 import { resolveOrderDeliveryStatus } from './order-delivery-status.util'
 import {
@@ -99,6 +100,42 @@ const COD_OPEN_ORDER_SCAN_DEFAULT_LOOKBACK_MS = 120 * 24 * 60 * 60 * 1000
 /** Hard cap on REST pages when walking open orders (~250/page). */
 const MAX_COD_CANDIDATE_ORDER_PAGES = 120
 const COD_DOUBLON_WINDOW_MS = 7 * 24 * 60 * 60 * 1000
+/** Clés de tri merge COD (scan fenêtre 120j) — hydratation complète réservée à la page courante. */
+const COD_TABLE_UO_MERGE_SELECT = {
+  id: true,
+  sourceOrderId: true,
+  firstSeenAt: true,
+} as const satisfies Prisma.UniversalOrderSelect
+const COD_TABLE_UO_PAGE_SELECT = {
+  id: true,
+  sourceOrderId: true,
+  sourceOrderNumber: true,
+  status: true,
+  customerEmail: true,
+  customerName: true,
+  customerPhone: true,
+  shippingAddress: true,
+  financialStatus: true,
+  fulfillmentStatus: true,
+  currency: true,
+  totalPrice: true,
+  firstSeenAt: true,
+  lastSeenAt: true,
+  utmSource: true,
+  utmMedium: true,
+  utmCampaign: true,
+  paymentMethod: true,
+  isCod: true,
+  blacklistedCustomer: true,
+  warehouseId: true,
+  executionFulfillmentType: true,
+  fulfillmentActiveModesSnapshot: true,
+  lineItems: true,
+  fulfillmentConfig: {
+    select: { type: true, fulfillmentActiveModes: true },
+  },
+  warehouse: { select: { name: true } },
+} as const satisfies Prisma.UniversalOrderSelect
 
 type CodUniversalOrderResolved = Prisma.UniversalOrderGetPayload<{
   include: typeof UNIVERSAL_ORDER_COD_LIFECYCLE_INCLUDE
@@ -4094,27 +4131,7 @@ export class ShopifyService {
       throw new BadRequestException('Filtre statut COD inconnu.')
     }
 
-    const decodeCursor = (raw: string | undefined): { firstSeenAt: Date; id: string } | null => {
-      if (!raw?.trim()) return null
-      try {
-        const parsed = JSON.parse(Buffer.from(raw.trim(), 'base64url').toString('utf8')) as {
-          firstSeenAt?: string
-          id?: string
-        }
-        if (!parsed.firstSeenAt || !parsed.id) return null
-        const d = new Date(parsed.firstSeenAt)
-        if (Number.isNaN(d.getTime())) return null
-        return { firstSeenAt: d, id: parsed.id }
-      } catch {
-        return null
-      }
-    }
-    const encodeCursor = (row: { firstSeenAt: Date; id: string }) =>
-      Buffer.from(
-        JSON.stringify({ firstSeenAt: row.firstSeenAt.toISOString(), id: row.id }),
-        'utf8',
-      ).toString('base64url')
-    const cursor = decodeCursor(dto.cursor)
+    const mergeCursor = decodeCodTableMergeCursor(dto.cursor)
 
     const openOrderScanStatuses = codStatusRaw === 'all' || codStatusRaw === 'duplicate'
     const createdMin =
@@ -4199,15 +4216,6 @@ export class ShopifyService {
         ],
       })
     }
-    if (cursor) {
-      codTableAnd.push({
-        OR: [
-          { firstSeenAt: { lt: cursor.firstSeenAt } },
-          { firstSeenAt: cursor.firstSeenAt, id: { lt: cursor.id } },
-        ],
-      })
-    }
-
     /** Externe confirmé puis remis transporteur : `handToCarrier` passe la commande en SHIPPED — on la garde visible ici jusqu’à livraison / API transporteur. */
     const carrierPipelineRows = await this.prisma.codOrderConfirmation.findMany({
       where: codConfirmationScopedWhere(integration.tenantId, normalized, integration.id, {
@@ -4272,51 +4280,22 @@ export class ShopifyService {
     const total = totalUniversal + manualPrefetch.count
     const lastPage = Math.max(1, Math.ceil(total / perPage))
 
-    const rowsPlusOne = await this.prisma.universalOrder.findMany({
+    // Scan slim sur tout le jeu filtré (clés de tri uniquement) ; payloads lourds → page courante.
+    const allUniversalSlim = await this.prisma.universalOrder.findMany({
       where,
-      orderBy: [{ firstSeenAt: 'desc' }, { id: 'desc' }],
-      take: perPage + 1,
-      select: {
-          id: true,
-          sourceOrderId: true,
-          sourceOrderNumber: true,
-          status: true,
-          customerEmail: true,
-          customerName: true,
-          customerPhone: true,
-          shippingAddress: true,
-          financialStatus: true,
-          fulfillmentStatus: true,
-          currency: true,
-          totalPrice: true,
-          firstSeenAt: true,
-          lastSeenAt: true,
-          utmSource: true,
-          utmMedium: true,
-          utmCampaign: true,
-          paymentMethod: true,
-          isCod: true,
-          blacklistedCustomer: true,
-          warehouseId: true,
-          executionFulfillmentType: true,
-          fulfillmentActiveModesSnapshot: true,
-          lineItems: true,
-          fulfillmentConfig: {
-            select: { type: true, fulfillmentActiveModes: true },
-          },
-          warehouse: { select: { name: true } },
-        },
+      select: COD_TABLE_UO_MERGE_SELECT,
     })
-    const hasMore = rowsPlusOne.length > perPage
-    const rows = hasMore ? rowsPlusOne.slice(0, perPage) : rowsPlusOne
 
-    const orderIds = rows.map((r) => r.sourceOrderId)
+    const allOrderIds = [
+      ...allUniversalSlim.map((r) => r.sourceOrderId),
+      ...manualPrefetch.orders.map((o) => String(o.id)),
+    ]
     const confRows =
-      orderIds.length === 0
+      allOrderIds.length === 0
         ? []
         : await this.prisma.codOrderConfirmation.findMany({
             where: codConfirmationScopedWhere(integration.tenantId, normalized, integration.id, {
-              orderId: { in: orderIds },
+              orderId: { in: allOrderIds },
             }),
             select: {
               orderId: true,
@@ -4368,82 +4347,126 @@ export class ShopifyService {
       return out
     }
 
-    let orders: ShopifyOrder[] = await Promise.all(
-      rows.map(async (r) => {
+    const universalOrdersForMerge: CodTableShopifyOrder[] = allUniversalSlim.map((r) => {
       const sourceOrderIdNum = Number.parseInt(r.sourceOrderId, 10)
-      const cod = confMap.get(r.sourceOrderId)
-      const phone = r.customerPhone ?? cod?.customerPhone ?? null
-      const risky = phone
-        ? await this.crm.isCustomerRisky(integration.tenantId, phone)
-        : false
       return {
         id: Number.isFinite(sourceOrderIdNum) ? sourceOrderIdNum : 0,
-        name: r.sourceOrderNumber || `#${r.sourceOrderId}`,
-        email: r.customerEmail,
+        name: '',
+        financial_status: null,
+        total_price: '0',
+        currency: 'TND',
         created_at: r.firstSeenAt.toISOString(),
-        updated_at: r.lastSeenAt.toISOString(),
-        financial_status: r.financialStatus ?? cod?.status ?? null,
-        fulfillment_status: r.fulfillmentStatus ?? null,
-        erp_order_status: r.status,
-        currency: r.currency || 'TND',
-        total_price: String(r.totalPrice ?? 0),
-        customer: r.customerName
-          ? {
-              first_name: r.customerName,
-              email: r.customerEmail ?? null,
-            }
-          : r.customerEmail
-            ? { email: r.customerEmail }
-            : null,
-        shipping_address: this.parseStoredShopifyAddress(r.shippingAddress, {
-          customerPhone: r.customerPhone,
-          addressLine2: cod?.addressLine2,
-        }),
-        billing_address: null,
-        line_items: parseLineItems(r.lineItems),
-        utmSource: r.utmSource,
-        utmMedium: r.utmMedium,
-        utmCampaign: r.utmCampaign,
-        paymentMethod: r.paymentMethod,
-        isCod: r.isCod,
-        blacklisted_customer: r.blacklistedCustomer === true,
-        risky_customer: risky,
-        fulfillmentConfigType: fulfillmentConfigTypeForApi(r),
-        executionFulfillmentType: r.executionFulfillmentType ?? null,
-        fulfillmentActiveModesSnapshot: r.fulfillmentActiveModesSnapshot ?? null,
-        fulfillmentActiveModes: r.fulfillmentConfig?.fulfillmentActiveModes ?? [],
-        warehouseId: r.warehouseId ?? null,
-        warehouseName: r.warehouse?.name ?? null,
-        warehouseUnresolvedSplit:
-          r.status === 'CONFIRMED' &&
-          r.warehouseId == null &&
-          effectiveFulfillmentTypeFromOrder(r) === 'LIVRAISON_INTERNE',
+        line_items: [],
       }
-    }),
+    })
+
+    const manualById = new Map(
+      manualPrefetch.orders.map((o) => [o.id, o]),
+    )
+    const {
+      pageOrders: mergedPage,
+      nextCursor: nextMergeCursor,
+      hasMore: mergedHasMore,
+    } = paginateCodTableMergedOrders({
+      manualOrders: manualPrefetch.orders,
+      universalOrders: universalOrdersForMerge,
+      confByOrderId: confMap,
+      perPage,
+      cursor: mergeCursor,
+    })
+
+    const pageUoSourceIds = [
+      ...new Set(
+        mergedPage.filter((o) => o.id > 0).map((o) => String(o.id)),
+      ),
+    ]
+    type CodTableUniversalPageRow = Prisma.UniversalOrderGetPayload<{
+      select: typeof COD_TABLE_UO_PAGE_SELECT
+    }>
+    const pageUniversalRows: CodTableUniversalPageRow[] =
+      pageUoSourceIds.length === 0
+        ? []
+        : await this.prisma.universalOrder.findMany({
+            where: {
+              tenantId: integration.tenantId,
+              channelIntegrationId: integration.id,
+              sourceOrderId: { in: pageUoSourceIds },
+            },
+            select: COD_TABLE_UO_PAGE_SELECT,
+          })
+    const universalByOrderId = new Map(
+      pageUniversalRows.map((r) => [r.sourceOrderId, r]),
     )
 
-    const mergedOrders = prependManualCodTableOrders(
-      manualPrefetch.orders,
-      orders,
-    )
-    orders = sortCodOrdersLikeFrontend(mergedOrders, confMap) as ShopifyOrder[]
-    const { pageOrders: mergedPage, mergedHasMore } = sliceCodTableMergedPage(
-      orders,
-      perPage,
-      hasMore,
+    const data = await Promise.all(
+      mergedPage.map(async (o) => {
+        if (o.id < 0) {
+          return manualById.get(o.id) ?? o
+        }
+        const r = universalByOrderId.get(String(o.id))
+        if (!r) return o
+        const cod = confMap.get(r.sourceOrderId)
+        const phone = r.customerPhone ?? cod?.customerPhone ?? null
+        const risky = phone
+          ? await this.crm.isCustomerRisky(integration.tenantId, phone)
+          : false
+        return {
+          id: o.id,
+          name: r.sourceOrderNumber || `#${r.sourceOrderId}`,
+          email: r.customerEmail,
+          created_at: r.firstSeenAt.toISOString(),
+          updated_at: r.lastSeenAt.toISOString(),
+          financial_status: r.financialStatus ?? cod?.status ?? null,
+          fulfillment_status: r.fulfillmentStatus ?? null,
+          erp_order_status: r.status,
+          currency: r.currency || 'TND',
+          total_price: String(r.totalPrice ?? 0),
+          customer: r.customerName
+            ? {
+                first_name: r.customerName,
+                email: r.customerEmail ?? null,
+              }
+            : r.customerEmail
+              ? { email: r.customerEmail }
+              : null,
+          shipping_address: this.parseStoredShopifyAddress(r.shippingAddress, {
+            customerPhone: r.customerPhone,
+            addressLine2: cod?.addressLine2,
+          }),
+          billing_address: null,
+          line_items: parseLineItems(r.lineItems),
+          utmSource: r.utmSource,
+          utmMedium: r.utmMedium,
+          utmCampaign: r.utmCampaign,
+          paymentMethod: r.paymentMethod,
+          isCod: r.isCod,
+          blacklisted_customer: r.blacklistedCustomer === true,
+          risky_customer: risky,
+          fulfillmentConfigType: fulfillmentConfigTypeForApi(r),
+          executionFulfillmentType: r.executionFulfillmentType ?? null,
+          fulfillmentActiveModesSnapshot: r.fulfillmentActiveModesSnapshot ?? null,
+          fulfillmentActiveModes: r.fulfillmentConfig?.fulfillmentActiveModes ?? [],
+          warehouseId: r.warehouseId ?? null,
+          warehouseName: r.warehouse?.name ?? null,
+          warehouseUnresolvedSplit:
+            r.status === 'CONFIRMED' &&
+            r.warehouseId == null &&
+            effectiveFulfillmentTypeFromOrder(r) === 'LIVRAISON_INTERNE',
+        }
+      }),
     )
     const doublonFlags = computeCodOrderDoublonFlags(
-      mergedPage as CodTableShopifyOrder[],
+      data as CodTableShopifyOrder[],
       confMap,
     )
-    const data = mergedPage.map((o) => ({
+    const dataWithDoublon: ShopifyOrder[] = data.map((o) => ({
       ...o,
       is_doublon: doublonFlags.get(o.id) ?? false,
-    }))
-    const nextCursor = hasMore && rows.length > 0 ? encodeCursor(rows[rows.length - 1]) : null
+    })) as ShopifyOrder[]
+    const nextCursor = encodeCodTableMergeCursor(nextMergeCursor)
     this.logger.log(`cod-orders-page DONE in ${Date.now() - t0}ms`)
     return {
-      data,
+      data: dataWithDoublon,
       pagination: {
         total,
         current_page: page,

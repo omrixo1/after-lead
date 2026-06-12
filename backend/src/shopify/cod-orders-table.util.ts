@@ -308,34 +308,58 @@ function scheduledCallAtToTimeMs(
   return 0
 }
 
+export function isCodCallbackPlannedForToday(
+  order: CodTableShopifyOrder,
+  confByOrderId: Map<string, ConfLite>,
+  now: Date = new Date(),
+): boolean {
+  const conf = confByOrderId.get(String(order.id))
+  if (conf?.status !== 'callback_scheduled' || !conf.scheduledCallAt) return false
+  const whenMs = scheduledCallAtToTimeMs(conf.scheduledCallAt)
+  if (!whenMs) return false
+  return isSameLocalCalendarDay(new Date(whenMs), now)
+}
+
+/**
+ * Ordre total stable pour la table COD (aligné frontend) :
+ * 1) rappels planifiés aujourd’hui (scheduledCallAt croissant),
+ * 2) puis created_at décroissant,
+ * 3) tiebreaker id (lexicographique sur String(id)).
+ */
+export function compareCodTableOrders(
+  a: CodTableShopifyOrder,
+  b: CodTableShopifyOrder,
+  confByOrderId: Map<string, ConfLite>,
+  now: Date = new Date(),
+): number {
+  const aToday = isCodCallbackPlannedForToday(a, confByOrderId, now)
+  const bToday = isCodCallbackPlannedForToday(b, confByOrderId, now)
+  if (aToday && !bToday) return -1
+  if (!aToday && bToday) return 1
+  if (aToday && bToday) {
+    const ta = scheduledCallAtToTimeMs(
+      confByOrderId.get(String(a.id))?.scheduledCallAt,
+    )
+    const tb = scheduledCallAtToTimeMs(
+      confByOrderId.get(String(b.id))?.scheduledCallAt,
+    )
+    if (ta !== tb) return ta - tb
+  } else {
+    const ta = new Date(a.created_at).getTime()
+    const tb = new Date(b.created_at).getTime()
+    const aMs = Number.isNaN(ta) ? 0 : ta
+    const bMs = Number.isNaN(tb) ? 0 : tb
+    if (aMs !== bMs) return bMs - aMs
+  }
+  return String(a.id).localeCompare(String(b.id))
+}
+
 export function sortCodOrdersLikeFrontend(
   orders: CodTableShopifyOrder[],
   confByOrderId: Map<string, ConfLite>,
+  now: Date = new Date(),
 ): CodTableShopifyOrder[] {
-  function isCallbackPlannedForToday(o: CodTableShopifyOrder): boolean {
-    const conf = confByOrderId.get(String(o.id))
-    if (conf?.status !== 'callback_scheduled' || !conf.scheduledCallAt)
-      return false
-    const whenMs = scheduledCallAtToTimeMs(conf.scheduledCallAt)
-    if (!whenMs) return false
-    const when = new Date(whenMs)
-    return isSameLocalCalendarDay(when, new Date())
-  }
-
-  return [...orders].sort((a, b) => {
-    const aToday = isCallbackPlannedForToday(a)
-    const bToday = isCallbackPlannedForToday(b)
-    if (aToday && !bToday) return -1
-    if (!aToday && bToday) return 1
-    if (aToday && bToday) {
-      const ca = confByOrderId.get(String(a.id))?.scheduledCallAt
-      const cb = confByOrderId.get(String(b.id))?.scheduledCallAt
-      const ta = scheduledCallAtToTimeMs(ca)
-      const tb = scheduledCallAtToTimeMs(cb)
-      return ta - tb
-    }
-    return (
-      new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
-    )
-  })
+  return [...orders].sort((a, b) =>
+    compareCodTableOrders(a, b, confByOrderId, now),
+  )
 }

@@ -454,6 +454,7 @@ model UniversalOrder {
   @@unique([channelIntegrationId, sourceOrderId])
   @@index([tenantId])
   @@index([tenantId, status])
+  @@index([tenantId, channelIntegrationId, status, firstSeenAt])
   @@index([fulfillmentConfigId])
   @@index([warehouseId])
 }
