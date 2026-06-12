@@ -41,6 +41,14 @@ import { FulfillmentCenterDispatchService } from '../fulfillment-centers/fulfill
 import { PackPickService } from '../pack-pick/pack-pick.service'
 import { OrderLifecycleService } from './order-lifecycle.service'
 import { pickCodApiChannelMode, resolveCodTableChannelIntegrationRef } from './cod-channel-resolution.util'
+import {
+  filterCodScopedOrderIds,
+  isCodScopedOrderId,
+} from './cod-scoped-order-id.util'
+import {
+  prependManualCodTableOrders,
+  sliceCodTableMergedPage,
+} from './cod-table-page-merge.util'
 import { resolveOrderDeliveryStatus } from './order-delivery-status.util'
 import {
   badCod,
@@ -3924,6 +3932,118 @@ export class ShopifyService {
     return [...out]
   }
 
+  /**
+   * Commandes manuelles / vitrine en attente de confirmation (pas encore d’UniversalOrder).
+   */
+  private async loadManualOrdersForCodTablePage(input: {
+    normalized: string
+    integration: { id: string; tenantId: string }
+    createdMin?: string
+    createdMax?: string
+    codStatusRaw: string
+    search: string
+    financial: 'all' | 'pending' | 'authorized'
+    paymentType: 'all' | 'cod' | 'prepaid'
+    excludedOrderIds: string[]
+    orderIdsForStatus?: string[]
+  }): Promise<{
+    orders: ShopifyOrder[]
+    confExtras: Map<string, ConfLite>
+    count: number
+  }> {
+    const rows = await this.listManualOrdersForCodTable(
+      input.normalized,
+      input.createdMin,
+      input.createdMax,
+    )
+    if (rows.length === 0) {
+      return { orders: [], confExtras: new Map(), count: 0 }
+    }
+
+    const promoted = await this.prisma.universalOrder.findMany({
+      where: {
+        channelIntegrationId: input.integration.id,
+        tenantId: input.integration.tenantId,
+      },
+      select: { sourceOrderId: true },
+    })
+    const promotedAbs = new Set(promoted.map((p) => p.sourceOrderId))
+
+    const orderIdStrs = rows
+      .map((r) => String(r.syntheticOrderId))
+      .filter((id) => isCodScopedOrderId(id))
+
+    const confRows =
+      orderIdStrs.length === 0
+        ? []
+        : await this.prisma.codOrderConfirmation.findMany({
+            where: codConfirmationScopedWhere(
+              input.integration.tenantId,
+              input.normalized,
+              input.integration.id,
+              { orderId: { in: orderIdStrs } },
+            ),
+            select: {
+              orderId: true,
+              status: true,
+              deliveryType: true,
+              notes: true,
+              customerName: true,
+              customerPhone: true,
+              secondaryPhone: true,
+              addressLine2: true,
+              scheduledCallAt: true,
+              disqualifiedReasonSlug: true,
+            },
+          })
+    const confByOrderId = new Map<string, ConfLite>()
+    for (const r of confRows) {
+      confByOrderId.set(r.orderId, this.prismaRowToConfLite(r))
+    }
+
+    const statusFilter =
+      input.codStatusRaw !== 'all' && input.codStatusRaw !== 'duplicate'
+        ? input.codStatusRaw
+        : null
+
+    const out: ShopifyOrder[] = []
+    for (const row of rows) {
+      const orderIdStr = String(row.syntheticOrderId)
+      if (promotedAbs.has(String(Math.abs(row.syntheticOrderId)))) continue
+      if (input.excludedOrderIds.includes(orderIdStr)) continue
+      if (
+        input.orderIdsForStatus?.length &&
+        !input.orderIdsForStatus.includes(orderIdStr)
+      ) {
+        continue
+      }
+
+      const order = this.manualCodOrderToShopifyOrder(row)
+      const conf = confByOrderId.get(orderIdStr)
+      if (statusFilter && conf?.status !== statusFilter) continue
+      if (input.codStatusRaw === 'duplicate') continue
+
+      if (
+        input.search &&
+        !orderMatchesCodSearch(order as CodTableShopifyOrder, input.search, conf)
+      ) {
+        continue
+      }
+      if (!matchesFinancialFilter(order as CodTableShopifyOrder, input.financial)) {
+        continue
+      }
+      if (input.paymentType === 'prepaid') continue
+      if (input.paymentType === 'cod' && order.isCod === false) continue
+
+      if (conf) {
+        order.financial_status = conf.status
+      }
+      out.push(order)
+    }
+
+    return { orders: out, confExtras: confByOrderId, count: out.length }
+  }
+
   async listCodOrdersTablePage(
     dto: ListCodOrdersTableDto,
     access: ShopAccessContext,
@@ -3940,8 +4060,8 @@ export class ShopifyService {
   }> {
     const t0 = Date.now()
     const normalized = this.normalizeShopDomain(dto.shopDomain)
-    await this.getShopifyChannelIntegrationForApi(normalized, access)
-    const integration = await this.resolveShopifyIntegration(normalized)
+    await this.getChannelIntegrationForCodApi(normalized, access)
+    const integration = await this.resolveCodTableChannelIntegration(normalized, access)
     if (!integration) {
       return {
         data: [],
@@ -4012,7 +4132,9 @@ export class ShopifyService {
     })
     const excludedOrderIds = excludedRows
       .map((r) => r.orderId)
-      .filter((id) => /^\d+$/.test(id))
+      .filter((id) => isCodScopedOrderId(id))
+
+    const paymentType = dto.payment_type ?? 'all'
 
     let orderIdsForStatus: string[] | undefined
     if (codStatusRaw !== 'all' && codStatusRaw !== 'duplicate') {
@@ -4023,11 +4145,11 @@ export class ShopifyService {
         }),
         select: { orderId: true },
       })
-      orderIdsForStatus = rows.map((r) => r.orderId).filter((id) => /^\d+$/.test(id))
+      orderIdsForStatus = filterCodScopedOrderIds(rows.map((r) => r.orderId))
       if (orderIdsForStatus.length === 0) {
         return {
           data: [],
-          pagination: { total: 0, current_page: 1, per_page: perPage, last_page: 1 },
+          pagination: { total: 0, current_page: page, per_page: perPage, last_page: 1 },
           nextCursor: null,
           hasMore: false,
         }
@@ -4040,8 +4162,6 @@ export class ShopifyService {
         : financial === 'authorized'
           ? ['authorized']
           : ['pending', 'authorized']
-
-    const paymentType = dto.payment_type ?? 'all'
 
     let duplicateOrderIds: string[] | undefined
     if (codStatusRaw === 'duplicate') {
@@ -4096,7 +4216,7 @@ export class ShopifyService {
     })
     const carrierPipelineOrderIds = carrierPipelineRows
       .map((r) => r.orderId)
-      .filter((id) => /^\d+$/.test(id))
+      .filter((id) => /^\d+$/.test(id)) // pipeline transporteur : IDs Shopify positifs uniquement
 
     const universalStatusWhere: Prisma.UniversalOrderWhereInput =
       carrierPipelineOrderIds.length > 0
@@ -4132,7 +4252,21 @@ export class ShopifyService {
       ...(codTableAnd.length > 0 ? { AND: codTableAnd } : {}),
     }
 
-    const total = await this.prisma.universalOrder.count({ where })
+    const manualPrefetch = await this.loadManualOrdersForCodTablePage({
+      normalized,
+      integration,
+      createdMin,
+      createdMax,
+      codStatusRaw,
+      search,
+      financial,
+      paymentType,
+      excludedOrderIds,
+      orderIdsForStatus,
+    })
+
+    const totalUniversal = await this.prisma.universalOrder.count({ where })
+    const total = totalUniversal + manualPrefetch.count
     const lastPage = Math.max(1, Math.ceil(total / perPage))
 
     const rowsPlusOne = await this.prisma.universalOrder.findMany({
@@ -4196,6 +4330,9 @@ export class ShopifyService {
           })
     const confMap = new Map<string, ConfLite>()
     for (const r of confRows) confMap.set(r.orderId, this.prismaRowToConfLite(r))
+    for (const [k, v] of manualPrefetch.confExtras) {
+      if (!confMap.has(k)) confMap.set(k, v)
+    }
 
     const parseLineItems = (json: unknown): ShopifyLineItem[] => {
       if (!Array.isArray(json)) return []
@@ -4282,12 +4419,24 @@ export class ShopifyService {
     }),
     )
 
-    orders = sortCodOrdersLikeFrontend(orders, confMap) as ShopifyOrder[]
+    const mergedOrders = prependManualCodTableOrders(
+      manualPrefetch.orders,
+      orders,
+    )
+    orders = sortCodOrdersLikeFrontend(mergedOrders, confMap) as ShopifyOrder[]
+    const { pageOrders: mergedPage, mergedHasMore } = sliceCodTableMergedPage(
+      orders,
+      perPage,
+      hasMore,
+    )
     const doublonFlags = computeCodOrderDoublonFlags(
-      orders as CodTableShopifyOrder[],
+      mergedPage as CodTableShopifyOrder[],
       confMap,
     )
-    const data = orders.map((o) => ({ ...o, is_doublon: doublonFlags.get(o.id) ?? false }))
+    const data = mergedPage.map((o) => ({
+      ...o,
+      is_doublon: doublonFlags.get(o.id) ?? false,
+    }))
     const nextCursor = hasMore && rows.length > 0 ? encodeCursor(rows[rows.length - 1]) : null
     this.logger.log(`cod-orders-page DONE in ${Date.now() - t0}ms`)
     return {
@@ -4299,7 +4448,7 @@ export class ShopifyService {
         last_page: lastPage,
       },
       nextCursor,
-      hasMore,
+      hasMore: mergedHasMore,
     }
   }
 
@@ -4627,6 +4776,7 @@ export class ShopifyService {
       tenantId,
       'MANUAL',
       mappingLines,
+      integrationRow.id,
     )
 
     const universalOrder = await this.prisma.universalOrder.upsert({
