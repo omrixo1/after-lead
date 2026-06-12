@@ -40,6 +40,7 @@ import { PrismaService } from '../prisma/prisma.service'
 import { FulfillmentCenterDispatchService } from '../fulfillment-centers/fulfillment-center-dispatch.service'
 import { PackPickService } from '../pack-pick/pack-pick.service'
 import { OrderLifecycleService } from './order-lifecycle.service'
+import { resolveOrderDeliveryStatus } from './order-delivery-status.util'
 import {
   badCod,
   COD_FULFILLMENT_ERROR_CODES,
@@ -176,6 +177,13 @@ export interface ShopifyOrder {
   warehouseName?: string | null
   /** Confirmée en interne sans entrepôt unique (stock réparti). */
   warehouseUnresolvedSplit?: boolean
+  /** Livraison résolue côté ERP (source de vérité pipeline interne). */
+  delivery?: {
+    code: string
+    label: string
+    source: 'pack_pick' | 'cod' | 'erp' | 'channel' | 'fc'
+    channelFulfillmentStatus: string | null
+  }
 }
 
 export interface ShopifyOrdersResponse {
@@ -1523,7 +1531,19 @@ export class ShopifyService {
         lineItems: true,
         executionFulfillmentType: true,
         fulfillmentActiveModesSnapshot: true,
+        fulfillmentCenterDispatchedAt: true,
+        fulfillmentCenterDispatchError: true,
         fulfillmentConfig: { select: { type: true } },
+        packPickOrder: {
+          select: {
+            status: true,
+            scheduledDeliveryAt: true,
+            deliveredAt: true,
+            handedToCarrierAt: true,
+            carrierName: true,
+            trackingNumber: true,
+          },
+        },
       },
     })
     const dbMs = Date.now() - dbT0
@@ -1536,39 +1556,46 @@ export class ShopifyService {
     const hasNext = dbRows.length > limit
     const pageRows = hasNext ? dbRows.slice(0, limit) : dbRows
 
-    let codByOrderId = new Map<
-      string,
-      {
-        orderId: string
-        status: string
-        customerName: string | null
-        customerPhone: string | null
-        updatedAt: Date
-      }
-    >()
-    if (query.include_cod) {
-      const orderIdsForCod = pageRows.map((r) => r.sourceOrderId)
-      const codRows =
-        orderIdsForCod.length === 0
-          ? []
-          : await this.prisma.codOrderConfirmation.findMany({
-              where: codConfirmationScopedWhere(integration.tenantId, normalized, integration.id, {
-                orderId: { in: orderIdsForCod },
-              }),
-              select: {
-                orderId: true,
-                status: true,
-                customerName: true,
-                customerPhone: true,
-                updatedAt: true,
-              },
-            })
-      codByOrderId = new Map(codRows.map((r) => [r.orderId, r]))
-    }
+    const orderIdsForDelivery = pageRows.map((r) => r.sourceOrderId)
+    const codDeliveryRows =
+      orderIdsForDelivery.length === 0
+        ? []
+        : await this.prisma.codOrderConfirmation.findMany({
+            where: codConfirmationScopedWhere(integration.tenantId, normalized, integration.id, {
+              orderId: { in: orderIdsForDelivery },
+            }),
+            select: {
+              orderId: true,
+              status: true,
+              deliveryType: true,
+              internalDeliveryStatus: true,
+              scheduledDeliveryAt: true,
+              customerName: true,
+              customerPhone: true,
+              updatedAt: true,
+            },
+          })
+    const codByOrderId = new Map(codDeliveryRows.map((r) => [r.orderId, r]))
 
     const orders: ShopifyOrder[] = pageRows.map((r) => {
       const sourceOrderIdNum = Number.parseInt(r.sourceOrderId, 10)
       const cod = codByOrderId.get(r.sourceOrderId)
+      const pack = r.packPickOrder
+      const delivery = resolveOrderDeliveryStatus({
+        fulfillmentConfigType: fulfillmentConfigTypeForApi(r),
+        executionFulfillmentType: r.executionFulfillmentType ?? null,
+        erpOrderStatus: r.status,
+        channelFulfillmentStatus: r.fulfillmentStatus ?? null,
+        codStatus: cod?.status ?? null,
+        deliveryType: this.normalizeCodDeliveryType(cod?.deliveryType ?? null),
+        internalDeliveryStatus: cod?.internalDeliveryStatus ?? null,
+        codScheduledDeliveryAt: cod?.scheduledDeliveryAt ?? null,
+        packStatus: pack?.status ?? null,
+        packScheduledDeliveryAt: pack?.scheduledDeliveryAt ?? null,
+        handedToCarrierAt: pack?.handedToCarrierAt ?? null,
+        fulfillmentCenterDispatchedAt: r.fulfillmentCenterDispatchedAt ?? null,
+        fulfillmentCenterDispatchError: r.fulfillmentCenterDispatchError ?? null,
+      })
       return {
         id: Number.isFinite(sourceOrderIdNum) ? sourceOrderIdNum : 0,
         name: r.sourceOrderNumber || `#${r.sourceOrderId}`,
@@ -1604,6 +1631,7 @@ export class ShopifyService {
         fulfillmentActiveModesSnapshot: r.fulfillmentActiveModesSnapshot ?? [],
         erp_universal_order_id: r.id,
         erp_order_status: r.status,
+        delivery,
       }
     })
 
