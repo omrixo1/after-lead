@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="320" height="180" viewBox="0 0 320 180" role="img" aria-label="Promo flash">
+  <rect width="320" height="180" fill="#fffbeb"/>
+  <rect width="320" height="36" fill="#1c1917"/>
+  <rect x="24" y="48" width="272" height="44" rx="6" fill="#dc2626"/>
+  <rect x="24" y="104" width="128" height="56" rx="6" fill="#fff" stroke="#fde68a"/>
+  <rect x="168" y="104" width="128" height="56" rx="6" fill="#fff" stroke="#fde68a"/>
+</svg>

@@ -2,6 +2,7 @@ import type { ComponentType } from 'react'
 import {
   Briefcase,
   CircleHelp,
+  Globe,
   LayoutDashboard,
   Landmark,
   Package,
@@ -79,6 +80,7 @@ export const navSections: NavSection[] = [
         children: dashboardJustMetricNavChildren,
       },
       { title: WORKSPACE_HUB_TITLE, href: WORKSPACE_HUB_NAV_HREF, icon: WORKSPACE_HUB_ICON },
+      { title: 'My Websites', href: '/websites', icon: Globe },
     ],
   },
   {
@@ -153,7 +155,12 @@ export const RECENT_WORKSPACE_HREF = '/recent' as const
 
 const REPORTS_HREFS = new Set(['/analytics', '/reports', '/dashboard'])
 const INVENTORY_HREFS = new Set(['/inventory', '/warehouses'])
-const OVERVIEW_EXTRA_HREFS = new Set([WORKSPACE_HUB_PATH_PREFIX, '/drive'])
+const OVERVIEW_EXTRA_HREFS = new Set([
+  WORKSPACE_HUB_PATH_PREFIX,
+  '/drive',
+  '/websites',
+  '/storefront',
+])
 
 function hasReportsModuleAccess(
   moduleAccess: string[] | undefined,
