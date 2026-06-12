@@ -14,6 +14,7 @@ import type { ChannelType, FulfillmentType, PackPickOrder, PackStatus } from '@p
 
 import { findDefaultWarehouseId, levelAvailable } from '../inventory/inventory-level.helper'
 import { InventoryService } from '../inventory/inventory.service'
+import { resolveChannelProductMapping } from '../inventory/resolve-channel-product-mapping.util'
 import { HrEarningsService } from '../hr-earnings/hr-earnings.service'
 import { OrderLifecycleService } from '../shopify/order-lifecycle.service'
 import {
@@ -70,29 +71,27 @@ async function resolveInventoryMappingForOrderLine(
   channelIntegrationId?: string | null,
 ) {
   const variantKey = normalizeChannelSourceVariantId(line.sourceVariantId)
-  if (variantKey) {
-    const byVariant = await prisma.channelProductMapping.findUnique({
+  if (!variantKey) {
+    const sku = line.sku?.trim()
+    if (!sku) return null
+    return prisma.channelProductMapping.findFirst({
       where: {
-        tenantId_channelType_sourceVariantId: {
-          tenantId,
-          channelType,
-          sourceVariantId: variantKey,
-        },
+        tenantId,
+        channelType,
+        isActive: true,
+        channelSku: { equals: sku, mode: 'insensitive' },
+        ...(channelIntegrationId ? { channelIntegrationId } : {}),
       },
+      orderBy: { updatedAt: 'desc' },
     })
-    if (byVariant?.isActive) return byVariant
   }
-  const sku = line.sku?.trim()
-  if (!sku) return null
-  return prisma.channelProductMapping.findFirst({
-    where: {
-      tenantId,
-      channelType,
-      isActive: true,
-      channelSku: { equals: sku, mode: 'insensitive' },
-      ...(channelIntegrationId ? { channelIntegrationId } : {}),
-    },
-    orderBy: { updatedAt: 'desc' },
+
+  return resolveChannelProductMapping(prisma, {
+    tenantId,
+    channelType,
+    sourceVariantId: variantKey,
+    channelIntegrationId,
+    channelSku: line.sku,
   })
 }
 

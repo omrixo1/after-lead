@@ -192,9 +192,11 @@ export class InventoryService {
     tenantId: string | null | undefined,
     channelType: ChannelType,
     lines: NormalizedOrderLineItem[],
+    channelIntegrationId?: string | null,
   ): Promise<void> {
     const tid = tenantId?.trim()
     if (!tid) return
+    const integId = channelIntegrationId?.trim() || null
 
     for (const line of lines) {
       const vid = line.sourceVariantId?.trim()
@@ -209,6 +211,18 @@ export class InventoryService {
       const priceDec = this.costDecimalForCatalogPrice(line.price)
 
       try {
+        if (integId) {
+          const byWebsiteChannel = await this.prisma.channelProductMapping.findUnique({
+            where: {
+              channelIntegrationId_sourceVariantId: {
+                channelIntegrationId: integId,
+                sourceVariantId: vid,
+              },
+            },
+          })
+          if (byWebsiteChannel?.isActive) continue
+        }
+
         const existing = await this.prisma.channelProductMapping.findUnique({
           where: {
             tenantId_channelType_sourceVariantId: {
@@ -220,22 +234,83 @@ export class InventoryService {
         })
 
         if (!existing) {
-          const inv = await this.prisma.inventoryItem.create({
-            data: {
-              tenantId: tid,
-              designation,
-              sku: skuInternal,
-              costPrice: priceDec,
-              quantityInternal: 0,
-              quantityReserved: 0,
-              quantityIncoming: 0,
-              quantityFulfillment: 0,
-            },
-          })
+          let inventoryItemId: string
+          if (channelType === 'MANUAL') {
+            const storefrontProduct = await this.prisma.storefrontProduct.findFirst({
+              where: { id: vid, tenantId: tid },
+              select: { inventoryItemId: true },
+            })
+            if (storefrontProduct) {
+              inventoryItemId = storefrontProduct.inventoryItemId
+            } else {
+            const linkedItem = await this.prisma.inventoryItem.findFirst({
+              where: { id: vid, tenantId: tid },
+              select: { id: true },
+            })
+            if (linkedItem) {
+              inventoryItemId = linkedItem.id
+            } else {
+              const inv = await this.prisma.inventoryItem.create({
+                data: {
+                  tenantId: tid,
+                  designation,
+                  sku: skuInternal,
+                  costPrice: priceDec,
+                  quantityInternal: 0,
+                  quantityReserved: 0,
+                  quantityIncoming: 0,
+                  quantityFulfillment: 0,
+                },
+              })
+              inventoryItemId = inv.id
+            }
+            }
+          } else {
+            const inv = await this.prisma.inventoryItem.create({
+              data: {
+                tenantId: tid,
+                designation,
+                sku: skuInternal,
+                costPrice: priceDec,
+                quantityInternal: 0,
+                quantityReserved: 0,
+                quantityIncoming: 0,
+                quantityFulfillment: 0,
+              },
+            })
+            inventoryItemId = inv.id
+          }
+          if (integId) {
+            await this.prisma.channelProductMapping.upsert({
+              where: {
+                channelIntegrationId_sourceVariantId: {
+                  channelIntegrationId: integId,
+                  sourceVariantId: vid,
+                },
+              },
+              create: {
+                tenantId: tid,
+                channelIntegrationId: integId,
+                inventoryItemId,
+                channelType,
+                sourceVariantId: vid,
+                sourceProductId: line.sourceProductId?.trim() || null,
+                channelSku,
+                channelName: line.name.trim() || null,
+                isActive: true,
+              },
+              update: {
+                inventoryItemId,
+                channelName: line.name.trim() || null,
+                isActive: true,
+                ...(channelSku != null ? { channelSku } : {}),
+              },
+            })
+          } else {
           await this.prisma.channelProductMapping.create({
             data: {
               tenantId: tid,
-              inventoryItemId: inv.id,
+              inventoryItemId,
               channelType,
               sourceVariantId: vid,
               sourceProductId: line.sourceProductId?.trim() || null,
@@ -243,6 +318,7 @@ export class InventoryService {
               channelName: line.name.trim() || null,
             },
           })
+          }
         } else {
           await this.prisma.channelProductMapping.update({
             where: { id: existing.id },
@@ -960,6 +1036,179 @@ export class InventoryService {
     return this.serialize(row)
   }
 
+  /**
+   * Article natif + niveau entrepôt + mouvement d’ouverture (INBOUND) — chemin ledger officiel.
+   * Accepte un client transactionnel pour composition atomique (ex. fiche vitrine).
+   */
+  async createNativeItemWithOpeningStock(
+    tenantId: string,
+    input: {
+      designation: string
+      sku?: string | null
+      openingQty: number
+      warehouseId?: string | null
+      openingStockByWarehouse?: Array<{ warehouseId: string; qty: number }>
+      note?: string | null
+    },
+    txClient?: Prisma.TransactionClient,
+  ): Promise<{ id: string; sku: string | null; designation: string }> {
+    await this.assertInventoryEnabled(tenantId)
+    const designation = input.designation.trim()
+    if (!designation) {
+      throw new BadRequestException('La désignation est requise.')
+    }
+    const openingQty = Math.max(0, Math.trunc(input.openingQty ?? 0))
+
+    const run = async (tx: Prisma.TransactionClient) => {
+      let sku: string | null = null
+      const skuRaw = input.sku?.trim() ?? ''
+      if (skuRaw) {
+        sku = normalizeSku(skuRaw)
+        const duplicate = await tx.inventoryItem.findFirst({
+          where: { tenantId, sku },
+          select: { id: true },
+        })
+        if (duplicate) {
+          throw new ConflictException('Ce SKU est déjà utilisé pour un autre article.')
+        }
+      } else {
+        sku = await this.allocateAutoNativeSku(tx, tenantId)
+      }
+
+      const created = await tx.inventoryItem.create({
+        data: {
+          tenantId,
+          sku,
+          designation,
+          quantityInternal: 0,
+          quantityFulfillment: 0,
+        },
+      })
+
+      const inboundNote = input.note?.trim() || 'Stock initial — article natif'
+      const byWarehouse = (input.openingStockByWarehouse ?? [])
+        .map((row) => ({
+          warehouseId: row.warehouseId.trim(),
+          qty: Math.max(0, Math.trunc(row.qty ?? 0)),
+        }))
+        .filter((row) => row.warehouseId)
+
+      if (byWarehouse.length > 0) {
+        const seenWarehouseIds = new Set<string>()
+        let primaryWarehouseId: string | null = null
+
+        for (const row of byWarehouse) {
+          if (seenWarehouseIds.has(row.warehouseId)) {
+            throw new BadRequestException(
+              'Chaque entrepôt ne peut apparaître qu’une fois dans le stock d’ouverture.',
+            )
+          }
+          seenWarehouseIds.add(row.warehouseId)
+
+          const wh = await tx.warehouse.findFirst({
+            where: { id: row.warehouseId, tenantId },
+            select: { id: true },
+          })
+          if (!wh) {
+            throw new BadRequestException('Entrepôt introuvable pour cette organisation.')
+          }
+
+          await getOrCreateInventoryLevel(tx, tenantId, created.id, row.warehouseId)
+          if (!primaryWarehouseId) primaryWarehouseId = row.warehouseId
+
+          if (row.qty > 0) {
+            const movement = await this.applyMovement(
+              {
+                quantity: row.qty,
+                movementType: 'INBOUND',
+                trigger: 'MANUAL_ADJUSTMENT',
+                tenantId,
+                inventoryItemIdHint: created.id,
+                warehouseId: row.warehouseId,
+                note: inboundNote,
+                strict: true,
+              },
+              tx as unknown as PrismaClient,
+            )
+            if (!movement.ok) {
+              throw new BadRequestException(
+                movement.warning ?? 'Impossible d’enregistrer le stock initial.',
+              )
+            }
+          }
+        }
+
+        await tx.inventoryItem.update({
+          where: { id: created.id },
+          data: { warehouseId: primaryWarehouseId },
+        })
+      } else {
+        let warehouseId = input.warehouseId?.trim() || null
+        if (!warehouseId) {
+          warehouseId =
+            (await findDefaultWarehouseId(tx, tenantId)) ??
+            (await ensureDefaultWarehouse(tx, tenantId))
+        }
+
+        const wh = await tx.warehouse.findFirst({
+          where: { id: warehouseId, tenantId },
+          select: { id: true },
+        })
+        if (!wh) {
+          throw new BadRequestException('Entrepôt introuvable pour cette organisation.')
+        }
+
+        await getOrCreateInventoryLevel(tx, tenantId, created.id, warehouseId)
+
+        if (openingQty > 0) {
+          const movement = await this.applyMovement(
+            {
+              quantity: openingQty,
+              movementType: 'INBOUND',
+              trigger: 'MANUAL_ADJUSTMENT',
+              tenantId,
+              inventoryItemIdHint: created.id,
+              warehouseId,
+              note: inboundNote,
+              strict: true,
+            },
+            tx as unknown as PrismaClient,
+          )
+          if (!movement.ok) {
+            throw new BadRequestException(
+              movement.warning ?? 'Impossible d’enregistrer le stock initial.',
+            )
+          }
+        } else {
+          await tx.inventoryItem.update({
+            where: { id: created.id },
+            data: { warehouseId },
+          })
+        }
+      }
+
+      return { id: created.id, sku, designation }
+    }
+
+    if (txClient) return run(txClient)
+    return this.prisma.$transaction(run)
+  }
+
+  private async allocateAutoNativeSku(
+    tx: Prisma.TransactionClient,
+    tenantId: string,
+  ): Promise<string> {
+    const stamp = Date.now()
+    let candidate = normalizeSku(`VD${stamp}`)
+    let suffix = 1
+    // eslint-disable-next-line no-await-in-loop
+    while (await tx.inventoryItem.findFirst({ where: { tenantId, sku: candidate } })) {
+      candidate = normalizeSku(`VD${stamp}-${suffix}`)
+      suffix += 1
+    }
+    return candidate
+  }
+
   async update(tenantId: string, id: string, dto: UpdateInventoryItemDto) {
     await this.assertInventoryEnabled(tenantId)
     const designation = (dto.designation ?? dto.name ?? '').trim()
@@ -1236,7 +1485,106 @@ export class InventoryService {
   }
 
   /**
-   * Quantité disponible pour réservation : alignée sur `InventoryLevel` + agrégat legacy `InventoryItem`.
+   * Précontrôle stock aligné sur `resolveWarehouseForInventoryItem` + `InventoryLevel` (sans verrou).
+   * Même logique que la réservation pessimiste COD, sans écrire de mouvement.
+   */
+  async checkResolvableStockForLines(
+    tenantId: string,
+    lines: Array<{ inventoryItemId: string; quantity: number }>,
+    options?: {
+      explicitWarehouseId?: string | null
+      universalOrderId?: string | null
+    },
+  ): Promise<{
+    ok: boolean
+    lines: Array<{
+      inventoryItemId: string
+      quantity: number
+      warehouseId: string | null
+      available: number
+      sufficient: boolean
+    }>
+    lastResolvedWarehouseId: string | null
+  }> {
+    const levelsActive = await this.inventoryLevelsActive(this.prisma)
+    const lineResults: Array<{
+      inventoryItemId: string
+      quantity: number
+      warehouseId: string | null
+      available: number
+      sufficient: boolean
+    }> = []
+    let explicitWarehouseId = options?.explicitWarehouseId?.trim() || null
+
+    if (lines.length === 0) {
+      return { ok: true, lines: lineResults, lastResolvedWarehouseId: explicitWarehouseId }
+    }
+
+    if (!levelsActive) {
+      for (const line of lines) {
+        const item = await this.prisma.inventoryItem.findFirst({
+          where: { id: line.inventoryItemId, tenantId },
+          select: { quantityInternal: true, quantityReserved: true },
+        })
+        const available = Math.max(
+          0,
+          (item?.quantityInternal ?? 0) - (item?.quantityReserved ?? 0),
+        )
+        const sufficient = line.quantity <= available
+        lineResults.push({
+          inventoryItemId: line.inventoryItemId,
+          quantity: line.quantity,
+          warehouseId: explicitWarehouseId,
+          available,
+          sufficient,
+        })
+      }
+      const ok = lineResults.every((r) => r.sufficient)
+      return { ok, lines: lineResults, lastResolvedWarehouseId: explicitWarehouseId }
+    }
+
+    for (const line of lines) {
+      const qty = Math.max(1, Math.trunc(line.quantity || 0))
+      const { warehouseId } = await this.resolveWarehouseForInventoryItem(
+        this.prisma,
+        tenantId,
+        line.inventoryItemId,
+        qty,
+        {
+          explicitWarehouseId,
+          universalOrderId: options?.universalOrderId,
+        },
+      )
+      let available = 0
+      if (warehouseId) {
+        const level = await this.prisma.inventoryLevel.findUnique({
+          where: {
+            inventoryItemId_warehouseId: {
+              inventoryItemId: line.inventoryItemId,
+              warehouseId,
+            },
+          },
+          select: { quantityInternal: true, quantityReserved: true },
+        })
+        available = level ? levelAvailable(level) : 0
+      }
+      const sufficient = qty <= available
+      lineResults.push({
+        inventoryItemId: line.inventoryItemId,
+        quantity: qty,
+        warehouseId: warehouseId ?? null,
+        available,
+        sufficient,
+      })
+      if (warehouseId) explicitWarehouseId = warehouseId
+    }
+
+    const ok = lineResults.every((r) => r.sufficient)
+    return { ok, lines: lineResults, lastResolvedWarehouseId: explicitWarehouseId }
+  }
+
+  /**
+   * Quantité disponible pour réservation : `InventoryLevel` via résolution d’entrepôt (pas de miroir legacy).
    * Utilise les lignes normalisées (`UniversalOrder.lineItems`) lorsque présentes.
    */
   async checkStockAvailability(
@@ -1312,8 +1660,6 @@ export class InventoryService {
               id: true,
               sku: true,
               designation: true,
-              quantityInternal: true,
-              quantityReserved: true,
             },
           })
         : []
@@ -1334,6 +1680,15 @@ export class InventoryService {
         levelsByItemId.set(level.inventoryItemId, bucket)
       }
     }
+
+    type MappedStockLine = {
+      inventoryItemId: string
+      quantity: number
+      lineLabel: string
+      mapping: (typeof mappings)[number]
+      itemRow: (typeof itemRows)[number]
+    }
+    const mappedStockLines: MappedStockLine[] = []
 
     for (const line of resolvedLines) {
       const mapping = mappingByKey.get(mappingKey(line.channelType, line.sourceVariantId))
@@ -1369,43 +1724,54 @@ export class InventoryService {
         continue
       }
 
-      const itemAvailable = Math.max(
-        0,
-        itemRow.quantityInternal - itemRow.quantityReserved,
-      )
-
-      let stockPath: 'levels' | 'item_fallback' = 'item_fallback'
-      let bestAvailable = itemAvailable
-      let warehouseDetails: Array<{ name: string; available: number }> | undefined
-
-      if (levelsActive) {
-        const allLevels = levelsByItemId.get(mapping.inventoryItemId) ?? []
-        if (allLevels.length > 0) {
-          stockPath = 'levels'
-          bestAvailable = Math.max(0, ...allLevels.map((l) => levelAvailable(l)))
-          warehouseDetails = allLevels.map((l) => ({
-            name: l.warehouse?.name?.trim() || l.warehouseId,
-            available: levelAvailable(l),
-          }))
-        }
-      }
-
-      /** Stock agrégé ERP suffisant → ne jamais bloquer (ex. niveaux entrepôt vides ou non synchronisés). */
-      if (itemAvailable >= line.quantity) {
-        continue
-      }
-
-      if (bestAvailable < line.quantity) {
-        const label =
+      mappedStockLines.push({
+        inventoryItemId: mapping.inventoryItemId,
+        quantity: line.quantity,
+        lineLabel:
           (mapping.channelName && mapping.channelName.trim()) ||
           mapping.channelSku ||
-          itemRow.designation
+          itemRow.designation,
+        mapping,
+        itemRow,
+      })
+    }
+
+    if (mappedStockLines.length > 0) {
+      const resolvable = await this.checkResolvableStockForLines(
+        mapTenant,
+        mappedStockLines.map((l) => ({
+          inventoryItemId: l.inventoryItemId,
+          quantity: l.quantity,
+        })),
+        {
+          explicitWarehouseId: order.warehouseId,
+          universalOrderId: order.id,
+        },
+      )
+      for (let i = 0; i < mappedStockLines.length; i++) {
+        const meta = mappedStockLines[i]!
+        const result = resolvable.lines[i]
+        if (!result || result.sufficient) continue
+
+        const allLevels = levelsByItemId.get(meta.inventoryItemId) ?? []
+        const warehouseDetails =
+          levelsActive && allLevels.length > 0
+            ? allLevels.map((l) => ({
+                name: l.warehouse?.name?.trim() || l.warehouseId,
+                available: levelAvailable(l),
+              }))
+            : undefined
+        const bestAvailable =
+          warehouseDetails && warehouseDetails.length > 0
+            ? Math.max(0, ...warehouseDetails.map((w) => w.available))
+            : result.available
+
         failures.push({
-          sku: itemRow.sku ?? null,
-          designation: label,
-          requested: line.quantity,
-          available: bestAvailable,
-          ...(stockPath === 'levels' && warehouseDetails?.length
+          sku: meta.itemRow.sku ?? null,
+          designation: meta.lineLabel,
+          requested: meta.quantity,
+          available: result.available,
+          ...(warehouseDetails?.length
             ? {
                 availableInBestWarehouse: bestAvailable,
                 warehouses: warehouseDetails,

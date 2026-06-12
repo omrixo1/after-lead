@@ -7,6 +7,7 @@ import {
   type InventoryMovementTrigger,
   type InventoryMovementType,
 } from '../inventory/inventory.service'
+import { resolveChannelProductMapping } from '../inventory/resolve-channel-product-mapping.util'
 import { UNIVERSAL_ORDER_COD_LIFECYCLE_INCLUDE } from '../common/prisma-compat'
 import { PrismaService } from '../prisma/prisma.service'
 import { extractOrderLines } from '../channels/order-line-refs'
@@ -31,6 +32,7 @@ type OrderRowLite = {
   id: string
   tenantId: string | null
   warehouseId: string | null
+  channelIntegrationId: string | null
   executionFulfillmentType: FulfillmentType | null
   fulfillmentConfig: { type: string | null } | null
   channelIntegration: {
@@ -141,19 +143,18 @@ export class OrderLifecycleService {
         )
         continue
       }
-      const mapping = await tx.channelProductMapping.findUnique({
-        where: {
-          tenantId_channelType_sourceVariantId: {
-            tenantId: effectiveTenantId,
-            channelType: mappingChannelType,
-            sourceVariantId: line.sourceVariantId,
-          },
-        },
+      const mapping = await resolveChannelProductMapping(tx, {
+        tenantId: effectiveTenantId,
+        channelType: mappingChannelType,
+        sourceVariantId: line.sourceVariantId,
+        channelIntegrationId: row.channelIntegrationId,
+        channelSku: line.sku,
       })
-      if (!mapping || !mapping.isActive) {
+      if (!mapping) {
         this.logger.warn(
           `[INV-LIFE][4] pas de ChannelProductMapping pour tenant=${effectiveTenantId} ` +
-            `channel=${mappingChannelType} variant=${line.sourceVariantId} — ligne ignorée`,
+            `channel=${mappingChannelType} integration=${row.channelIntegrationId ?? '—'} ` +
+            `variant=${line.sourceVariantId} — ligne ignorée`,
         )
         nextStockWarning = true
         continue
@@ -583,16 +584,14 @@ export class OrderLifecycleService {
           const mappingChannelType =
             line.channelType ?? headerChannelType ?? asChannelType(row.channelIntegration?.type)
           if (!mappingChannelType) continue
-          const mapping = await tx.channelProductMapping.findUnique({
-            where: {
-              tenantId_channelType_sourceVariantId: {
-                tenantId: effectiveTenantId,
-                channelType: mappingChannelType,
-                sourceVariantId: line.sourceVariantId,
-              },
-            },
+          const mapping = await resolveChannelProductMapping(tx, {
+            tenantId: effectiveTenantId,
+            channelType: mappingChannelType,
+            sourceVariantId: line.sourceVariantId,
+            channelIntegrationId: row.channelIntegrationId,
+            channelSku: line.sku,
           })
-          if (!mapping?.isActive) continue
+          if (!mapping) continue
 
           const explicitWarehouseId =
             warehouseByInventoryItem.get(mapping.inventoryItemId) ??
