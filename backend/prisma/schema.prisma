@@ -102,6 +102,32 @@ enum CrmCustomerStatus {
   BLACKLISTED
 }
 
+enum StorefrontProductStatus {
+  DRAFT
+  PUBLISHED
+}
+
+/// Origine de la fiche vitrine — provision inventaire native vs article existant lié.
+enum StorefrontProductOrigin {
+  NATIVE
+  LINKED
+}
+
+enum WebsiteStatus {
+  DRAFT
+  PUBLISHED
+}
+
+enum WebsitePageType {
+  SYSTEM
+  LANDING
+}
+
+enum WebsitePageStatus {
+  DRAFT
+  PUBLISHED
+}
+
 /// Tâche tarifée (RH) — libellé et prix en TND pour missions / grilles de rémunération.
 model HrTask {
   id        String   @id @default(uuid())
@@ -177,6 +203,11 @@ model Tenant {
   walletTransactions WalletTransaction[]
   platformWalletTransactions PlatformWalletTransaction[]
   developerApiCredentials DeveloperApiCredential[]
+  storefrontProducts    StorefrontProduct[]
+  storefrontCollections StorefrontCollection[]
+  websites              Website[]
+  websitePages          WebsitePage[]
+  storefrontSectionVariants StorefrontSectionVariant[]
 }
 
 /// Solde universel super admin (une seule caisse plateforme).
@@ -349,6 +380,7 @@ model ChannelIntegration {
   codConfirmations CodOrderConfirmation[]
   fulfillmentConfig FulfillmentConfig?
   channelProductMappings ChannelProductMapping[]
+  websites      Website[]
   createdAt     DateTime          @default(now())
 
   @@unique([tenantId, type, shopDomain])
@@ -1032,6 +1064,7 @@ model InventoryItem {
   movements            InventoryMovement[]
   reorderRule          ReorderRule?
   channelMappings      ChannelProductMapping[]
+  storefrontProducts   StorefrontProduct[]
 
   @@unique([tenantId, sku], map: "InventoryItem_tenantId_sku_unique")
   @@index([tenantId])
@@ -1062,6 +1095,7 @@ model ChannelProductMapping {
   updatedAt       DateTime @updatedAt
 
   @@unique([tenantId, channelType, sourceVariantId])
+  @@unique([channelIntegrationId, sourceVariantId])
   @@index([tenantId])
   @@index([channelIntegrationId])
   @@index([inventoryItemId])
@@ -1250,4 +1284,139 @@ model AuditLog {
   @@index([tenantId])
   @@index([createdAt])
   @@index([userId, createdAt])
+}
+
+/// Fiche vitrine — présentation pure liée à un `InventoryItem` (lecture stock uniquement).
+model StorefrontProduct {
+  id              String                  @id @default(cuid())
+  tenantId        String
+  tenant          Tenant                  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  websiteId       String
+  website         Website                 @relation(fields: [websiteId], references: [id], onDelete: Cascade)
+  inventoryItemId String
+  inventoryItem   InventoryItem           @relation(fields: [inventoryItemId], references: [id], onDelete: Restrict)
+  title           String
+  handle          String
+  description     String?                 @db.Text
+  salePrice       Decimal                 @db.Decimal(12, 3)
+  compareAtPrice  Decimal?                @db.Decimal(12, 3)
+  currency        String                  @default("TND") @db.VarChar(8)
+  images          String[]                @default([])
+  status          StorefrontProductStatus @default(DRAFT)
+  origin          StorefrontProductOrigin @default(LINKED)
+  createdAt       DateTime                @default(now())
+  updatedAt       DateTime                @updatedAt
+  collections     StorefrontCollectionProduct[]
+
+  @@unique([websiteId, handle])
+  @@unique([websiteId, inventoryItemId])
+  @@index([tenantId])
+  @@index([websiteId])
+  @@index([tenantId, status])
+  @@index([inventoryItemId])
+}
+
+model StorefrontCollection {
+  id        String   @id @default(cuid())
+  tenantId  String
+  tenant    Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  title     String
+  handle    String
+  parentId  String?
+  parent    StorefrontCollection?  @relation("CollectionTree", fields: [parentId], references: [id], onDelete: SetNull)
+  children  StorefrontCollection[] @relation("CollectionTree")
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  products  StorefrontCollectionProduct[]
+
+  @@unique([tenantId, handle])
+  @@index([tenantId])
+  @@index([parentId])
+}
+
+model StorefrontCollectionProduct {
+  collectionId String
+  productId    String
+  collection   StorefrontCollection @relation(fields: [collectionId], references: [id], onDelete: Cascade)
+  product      StorefrontProduct    @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@id([collectionId, productId])
+  @@index([productId])
+}
+
+model Website {
+  id                   String              @id @default(cuid())
+  tenantId             String
+  tenant               Tenant              @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  name                 String
+  subdomain            String
+  status               WebsiteStatus       @default(DRAFT)
+  theme                Json                @default("{}")
+  channelIntegrationId String?
+  channelIntegration   ChannelIntegration? @relation(fields: [channelIntegrationId], references: [id], onDelete: SetNull)
+  createdAt            DateTime            @default(now())
+  updatedAt            DateTime            @updatedAt
+  pages                WebsitePage[]
+  checkoutIdempotency  StorefrontCheckoutIdempotency[]
+  storefrontProducts   StorefrontProduct[]
+
+  @@unique([subdomain])
+  @@index([tenantId])
+  @@index([tenantId, status])
+  @@index([channelIntegrationId])
+}
+
+/// Idempotence checkout public — évite les doubles commandes sur re-soumission.
+model StorefrontCheckoutIdempotency {
+  id               String   @id @default(cuid())
+  tenantId         String
+  websiteId        String
+  website          Website  @relation(fields: [websiteId], references: [id], onDelete: Cascade)
+  idempotencyKey   String
+  shopDomain       String
+  syntheticOrderId Int
+  orderReference   String
+  createdAt        DateTime @default(now())
+
+  @@unique([websiteId, idempotencyKey])
+  @@index([tenantId])
+}
+
+model WebsitePage {
+  id               String            @id @default(cuid())
+  tenantId         String
+  tenant           Tenant            @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  websiteId        String
+  website          Website           @relation(fields: [websiteId], references: [id], onDelete: Cascade)
+  name             String
+  type             WebsitePageType
+  systemKey        String?
+  slug             String
+  status           WebsitePageStatus @default(DRAFT)
+  draftContent     Json              @default("{}")
+  publishedContent Json?
+  publishedAt      DateTime?
+  createdAt        DateTime          @default(now())
+  updatedAt        DateTime          @updatedAt
+
+  @@unique([websiteId, slug])
+  @@index([tenantId])
+  @@index([websiteId])
+  @@index([websiteId, status])
+}
+
+/// Variante de section marchand (props + blocs) — réutilisable dans le builder.
+model StorefrontSectionVariant {
+  id          String   @id @default(cuid())
+  tenantId    String
+  tenant      Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  sectionType String
+  label       String
+  thumbnail   String   @default("")
+  props       Json     @default("{}")
+  blocks      Json     @default("[]")
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([tenantId, sectionType])
 }

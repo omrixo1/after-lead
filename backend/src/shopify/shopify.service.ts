@@ -40,6 +40,7 @@ import { PrismaService } from '../prisma/prisma.service'
 import { FulfillmentCenterDispatchService } from '../fulfillment-centers/fulfillment-center-dispatch.service'
 import { PackPickService } from '../pack-pick/pack-pick.service'
 import { OrderLifecycleService } from './order-lifecycle.service'
+import { pickCodApiChannelMode, resolveCodTableChannelIntegrationRef } from './cod-channel-resolution.util'
 import { resolveOrderDeliveryStatus } from './order-delivery-status.util'
 import {
   badCod,
@@ -69,6 +70,7 @@ import {
 } from './cod-orders-table.util'
 import type { CreateManualCodOrderDto } from './dto/create-manual-cod-order.dto'
 import type { ListCodOrdersTableDto } from './dto/list-cod-orders-table.dto'
+import { extractStorefrontWebsiteIdFromShopDomain } from '../websites/website-channel.service'
 
 const FETCH_TIMEOUT_MS = 25_000
 const MAX_RETRIES = 2
@@ -620,6 +622,149 @@ export class ShopifyService {
       accessToken: row.accessToken,
       webhookSecret: null,
     }
+  }
+
+  private async hasActiveShopifyStore(shopDomain: string): Promise<boolean> {
+    const normalized = this.normalizeShopDomain(shopDomain)
+    const row = await this.prisma.shopifyStore.findFirst({
+      where: { shopDomain: normalized, isActive: true },
+      select: { id: true },
+    })
+    return row != null
+  }
+
+  /**
+   * Résout une intégration MANUAL / vitrine quand aucune boutique Shopify n’est connectée
+   * sur ce domaine (canal vitrine native, etc.).
+   */
+  private async resolveNonShopifyChannelIntegrationForCod(
+    shopDomain: string,
+    access: ShopAccessContext,
+  ): Promise<ChannelIntegrationForAdapter> {
+    const normalized = this.normalizeShopDomain(shopDomain)
+    const tenantId = this.requireTenant(access)
+
+    const websiteId = extractStorefrontWebsiteIdFromShopDomain(normalized)
+    if (websiteId) {
+      const website = await this.prisma.website.findFirst({
+        where: { id: websiteId, tenantId },
+        select: {
+          channelIntegration: {
+            select: {
+              id: true,
+              tenantId: true,
+              type: true,
+              shopDomain: true,
+              webhookSecret: true,
+            },
+          },
+        },
+      })
+      const ci = website?.channelIntegration
+      if (ci?.type === 'MANUAL') {
+        return {
+          id: ci.id,
+          tenantId: ci.tenantId,
+          type: 'MANUAL',
+          shopDomain: ci.shopDomain ?? normalized,
+          accessToken: null,
+          webhookSecret: ci.webhookSecret,
+        }
+      }
+    }
+
+    const manual = await this.prisma.channelIntegration.findFirst({
+      where: {
+        tenantId,
+        type: 'MANUAL',
+        OR: [
+          { shopDomain: normalized },
+          { shopDomain: this.normalizeCodIntegrationShopDomain(normalized) },
+        ],
+      },
+      orderBy: { createdAt: 'asc' },
+      select: {
+        id: true,
+        tenantId: true,
+        shopDomain: true,
+        webhookSecret: true,
+      },
+    })
+    if (manual) {
+      return {
+        id: manual.id,
+        tenantId: manual.tenantId,
+        type: 'MANUAL',
+        shopDomain: manual.shopDomain ?? normalized,
+        accessToken: null,
+        webhookSecret: manual.webhookSecret,
+      }
+    }
+
+    throw new NotFoundException(
+      'Aucun canal COD trouvé pour cette source (boutique ou vitrine).',
+    )
+  }
+
+  /**
+   * Contexte canal pour les opérations COD : boutique Shopify si disponible,
+   * sinon repli sur le canal MANUAL lié (vitrine native).
+   */
+  private async getChannelIntegrationForCodApi(
+    shopDomain: string,
+    access: ShopAccessContext,
+  ): Promise<ChannelIntegrationForAdapter> {
+    const mode = pickCodApiChannelMode(await this.hasActiveShopifyStore(shopDomain))
+    if (mode === 'shopify') {
+      return this.getShopifyChannelIntegrationForApi(shopDomain, access)
+    }
+    return this.resolveNonShopifyChannelIntegrationForCod(shopDomain, access)
+  }
+
+  /** Intégration pour la table Confirmation : Shopify ou canal MANUAL vitrine. */
+  private async resolveCodTableChannelIntegration(
+    shopDomain: string,
+    access: ShopAccessContext,
+  ): Promise<{ id: string; tenantId: string } | null> {
+    const normalized = this.normalizeShopDomain(shopDomain)
+    const shopify = await this.resolveShopifyIntegration(normalized)
+    let manual: { id: string; tenantId: string } | null = null
+    try {
+      const ci = await this.resolveNonShopifyChannelIntegrationForCod(
+        normalized,
+        access,
+      )
+      manual = { id: ci.id, tenantId: ci.tenantId }
+    } catch (e) {
+      if (!(e instanceof NotFoundException)) throw e
+    }
+    return resolveCodTableChannelIntegrationRef(shopify, manual)
+  }
+
+  /** Canal MANUAL pour promotion UO — préfère le canal lié au Website vitrine. */
+  private async resolveManualChannelIntegrationForPromotion(
+    tenantId: string,
+    normalizedShop: string,
+  ): Promise<{ id: string; tenantId: string; accessToken: string | null }> {
+    const websiteId = extractStorefrontWebsiteIdFromShopDomain(normalizedShop)
+    if (websiteId) {
+      const website = await this.prisma.website.findFirst({
+        where: { id: websiteId, tenantId },
+        select: { channelIntegrationId: true },
+      })
+      if (website?.channelIntegrationId?.trim()) {
+        const row = await this.prisma.channelIntegration.findFirst({
+          where: {
+            id: website.channelIntegrationId.trim(),
+            tenantId,
+            type: 'MANUAL',
+          },
+          select: { id: true, tenantId: true },
+        })
+        if (row) return { ...row, accessToken: null }
+      }
+    }
+    return this.ensureManualChannelIntegration(tenantId, normalizedShop)
   }
 
   /** Vérifie que l’utilisateur peut lire la boutique (ex. `GET /shopify/status`). */
@@ -1882,7 +2027,7 @@ export class ShopifyService {
   ): Promise<ShopifyOrder> {
     if (id < 0) {
       const normalized = this.normalizeShopDomain(shopDomain)
-      await this.getShopifyChannelIntegrationForApi(normalized, access)
+      await this.getChannelIntegrationForCodApi(normalized, access)
       const row = await this.prisma.manualCodOrder.findUnique({
         where: {
           shopDomain_syntheticOrderId: {
@@ -2383,7 +2528,7 @@ export class ShopifyService {
   ): Promise<{ ok: true }> {
     const normalized = this.normalizeShopDomain(shopDomain)
     const tid = this.requireTenant(access)
-    const channelApi = await this.getShopifyChannelIntegrationForApi(normalized, access)
+    const channelApi = await this.getChannelIntegrationForCodApi(normalized, access)
     const channelIntegrationId = this.channelIntegrationIdForCod(channelApi)
     if (!Number.isFinite(syntheticOrderId) || syntheticOrderId >= 0) {
       throw new BadRequestException(
@@ -2418,7 +2563,7 @@ export class ShopifyService {
   ): Promise<CodOrderConfirmation[]> {
     const normalized = this.normalizeShopDomain(shopDomain)
     const tid = this.requireTenant(access)
-    const channelApi = await this.getShopifyChannelIntegrationForApi(normalized, access)
+    const channelApi = await this.getChannelIntegrationForCodApi(normalized, access)
     const channelIntegrationId = this.channelIntegrationIdForCod(channelApi)
     if (orderIds.length === 0) return []
 
@@ -2497,7 +2642,7 @@ export class ShopifyService {
     warehouseId?: string | null
   }): Promise<CodOrderConfirmation> {
     const normalized = this.normalizeShopDomain(input.shopDomain)
-    const channelApi = await this.getShopifyChannelIntegrationForApi(
+    const channelApi = await this.getChannelIntegrationForCodApi(
       normalized,
       input.access,
     )
@@ -4262,7 +4407,10 @@ export class ShopifyService {
       return null
     }
 
-    const integrationRow = await this.ensureManualChannelIntegration(tenantId, normalizedShop)
+    const integrationRow = await this.resolveManualChannelIntegrationForPromotion(
+      tenantId,
+      normalizedShop,
+    )
 
     const fulfillmentConfig = await this.prisma.fulfillmentConfig.findFirst({
       where: {
@@ -4494,7 +4642,7 @@ export class ShopifyService {
 
     try {
       const [channelApi, codLifecycleResolved] = await Promise.all([
-        this.getShopifyChannelIntegrationForApi(normalized, input.access),
+        this.getChannelIntegrationForCodApi(normalized, input.access),
         oid > 0
           ? this.resolveUniversalOrderForCodLifecycle(oid, normalized, tenantIdCtx)
           : Promise.resolve(null),
