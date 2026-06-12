@@ -68,7 +68,10 @@ import {
   getShopifyOrdersFirstPageCache,
   setShopifyOrdersFirstPageCache,
 } from '@/lib/shopify-orders-session-cache'
-import { getShopifyStoresSessionCache, setShopifyStoresSessionCache } from '@/lib/shopify-stores-session-cache'
+import {
+  resolveBoutiqueShopDomain,
+  useCodSources,
+} from '@/lib/cod-sources-queries'
 import {
   deleteManualCodOrder,
   customerLabel,
@@ -79,9 +82,14 @@ import {
   type ShopifyOrder,
   type ShopifyOrdersResponse,
   type ShopifyStore,
-  listShopifyStores,
   markFcOrderShipped,
 } from '@/lib/shopify-api'
+import {
+  ORDER_DELIVERY_CHANNEL_HINT,
+  orderDeliveryBadgeClass,
+  orderDeliveryDisplayLabel,
+  orderDeliveryIsChannelReported,
+} from '@/lib/order-delivery-status-ui'
 import { createdAtRangeForApi } from '@/lib/shopify-created-at-range'
 import {
   buildShopifyOrdersDoublonTableRows,
@@ -93,11 +101,7 @@ import {
   type ShopifyOrdersColumnId,
   useShopifyOrdersTableColumnLayout,
 } from '@/lib/shopify-orders-table-column-layout'
-import {
-  academySuccessBadge,
-  academySuccessBgSoft,
-  academySuccessBorderStrong,
-} from '@/lib/academy-ui'
+import { academySuccessBgSoft, academySuccessBorderStrong } from '@/lib/academy-ui'
 import {
   TOOLBAR_COLUMN_CHECKBOX_ITEM_CLASS,
   TOOLBAR_DROPDOWN_MENU_CONTENT_CLASS,
@@ -169,9 +173,9 @@ async function exportRowsPdf(rows: ExportRow[], filename: string, title: string)
 const SHOPIFY_ORDERS_SHOP_NONE = '__shopify_orders_shop_none__'
 
 function shopOrdersShopDisplayLabel(domain: string | null, list: ShopifyStore[]): string {
-  if (!domain) return 'Choisir…'
+  if (!domain) return 'Tout'
   const row = list.find((s) => s.shopDomain === domain)
-  if (!row) return 'Choisir…'
+  if (!row) return 'Tout'
   return row.storeName?.trim() || row.shopDomain.split('.')[0]
 }
 
@@ -185,8 +189,6 @@ function financialBadgeClass(status: string | null) {
     return 'bg-slate-200 text-slate-800 dark:bg-muted dark:text-foreground'
   return 'bg-slate-100 text-slate-800 dark:bg-muted dark:text-foreground'
 }
-
-const fulfillmentFulfilledClass = academySuccessBadge
 
 type OrdersFinancialFilter =
   | 'all'
@@ -348,7 +350,7 @@ function orderToExportRow(order: ShopifyOrder): ExportRow {
     Client: customerLabel(order),
     Source: order.manual_source_label?.trim() || 'Shopify',
     Paiement: order.financial_status ?? '—',
-    Livraison: order.fulfillment_status ?? '—',
+    Livraison: orderDeliveryDisplayLabel(order),
     Total: `${order.total_price} ${order.currency}`,
     Qté: orderLineItemsTotalQty(order),
     Créée: df.format(new Date(order.created_at)),
@@ -410,12 +412,13 @@ export function ShopifyOrdersPage() {
   const [draggingColumnId, setDraggingColumnId] = useState<ShopifyOrdersColumnId | null>(null)
   const [dragOverColumnId, setDragOverColumnId] = useState<ShopifyOrdersColumnId | null>(null)
 
-  const [stores, setStores] = useState<ShopifyStore[]>([])
+  const codSourcesQ = useCodSources(token, user?.tenantId)
+  const stores = codSourcesQ.data ?? []
+  const loadingStores = codSourcesQ.isPending && !codSourcesQ.data
   const [selectedShopDomain, setSelectedShopDomain] = useState<string | null>(
     getActiveShopifyShopDomain(),
   )
   const [ordersPayload, setOrdersPayload] = useState<ShopifyOrdersResponse | null>(null)
-  const [loadingStores, setLoadingStores] = useState(true)
   const [loadingOrders, setLoadingOrders] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [fcShipBusyUniversalId, setFcShipBusyUniversalId] = useState<string | null>(null)
@@ -486,7 +489,7 @@ export function ShopifyOrdersPage() {
                   value={SHOPIFY_ORDERS_SHOP_NONE}
                   className="mb-1 rounded-lg border border-transparent px-2 py-2 transition-colors last:mb-0 hover:border-[#1F2937]/15 hover:bg-[#1F2937]/10 data-[state=checked]:border-[#1F2937]/20 data-[state=checked]:bg-[#1F2937]/10"
                 >
-                  Choisir…
+                  Tout
                 </DropdownMenuRadioItem>
                 {stores.map((s) => (
                   <DropdownMenuRadioItem
@@ -514,52 +517,16 @@ export function ShopifyOrdersPage() {
   const cursorStackRef = useRef(cursorStack)
   cursorStackRef.current = cursorStack
 
-  const loadStores = useCallback(async (force = false) => {
-    if (!token) return
-    if (!force) {
-      const hit = getShopifyStoresSessionCache()
-      if (hit) {
-        setStores(hit)
-        if (!selectedShopDomain && hit.length === 1) {
-          setSelectedShopDomain(hit[0].shopDomain)
-          setActiveShopifyShopDomain(hit[0].shopDomain)
-        } else if (
-          selectedShopDomain &&
-          !hit.some((s) => s.shopDomain === selectedShopDomain)
-        ) {
-          setSelectedShopDomain(null)
-          setActiveShopifyShopDomain(null)
-        }
-        setLoadingStores(false)
-        return
-      }
+  useEffect(() => {
+    if (!codSourcesQ.data?.length) return
+    setSelectedShopDomain((prev) => resolveBoutiqueShopDomain(codSourcesQ.data, prev))
+  }, [codSourcesQ.data])
+
+  useEffect(() => {
+    if (codSourcesQ.isError) {
+      setError('Impossible de charger les boutiques connectées.')
     }
-    setLoadingStores(true)
-    try {
-      const rows = await listShopifyStores(token)
-      setShopifyStoresSessionCache(rows)
-      setStores(rows)
-      if (!selectedShopDomain && rows.length === 1) {
-        setSelectedShopDomain(rows[0].shopDomain)
-        setActiveShopifyShopDomain(rows[0].shopDomain)
-      } else if (
-        selectedShopDomain &&
-        !rows.some((s) => s.shopDomain === selectedShopDomain)
-      ) {
-        setSelectedShopDomain(null)
-        setActiveShopifyShopDomain(null)
-      }
-    } catch (e) {
-      setStores([])
-      setError(
-        e instanceof ApiError
-          ? e.message
-          : 'Impossible de charger les boutiques connectées.',
-      )
-    } finally {
-      setLoadingStores(false)
-    }
-  }, [token, selectedShopDomain])
+  }, [codSourcesQ.isError])
 
   const loadOrders = useCallback(
     async (force = false) => {
@@ -663,11 +630,6 @@ export function ShopifyOrdersPage() {
     },
   })
 
-
-  useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- load connected Shopify stores on mount / token change
-    void loadStores(false)
-  }, [loadStores])
 
   useEffect(() => {
     if (!selectedShopDomain) return
@@ -1434,16 +1396,28 @@ export function ShopifyOrdersPage() {
                                         {row.financial_status ?? '—'}
                                       </Badge>
                                     )
-                                  case 'fulfillment':
-                                    return row.fulfillment_status == null ? (
-                                      '—'
-                                    ) : row.fulfillment_status.toLowerCase() === 'fulfilled' ? (
-                                      <span className={fulfillmentFulfilledClass}>
-                                        {row.fulfillment_status}
-                                      </span>
-                                    ) : (
-                                      row.fulfillment_status
+                                  case 'fulfillment': {
+                                    const label = orderDeliveryDisplayLabel(row)
+                                    const channelReported = orderDeliveryIsChannelReported(row)
+                                    return (
+                                      <Badge
+                                        variant="secondary"
+                                        title={
+                                          channelReported ? ORDER_DELIVERY_CHANNEL_HINT : undefined
+                                        }
+                                        className={cn(
+                                          'inline-flex h-5 max-w-full truncate border-0 px-1.5 py-0 text-[10px] font-normal leading-none',
+                                          orderDeliveryBadgeClass(
+                                            row.delivery?.code,
+                                            row.delivery?.source,
+                                          ),
+                                          channelReported && 'opacity-80',
+                                        )}
+                                      >
+                                        {label}
+                                      </Badge>
                                     )
+                                  }
                                   case 'total':
                                     return (
                                       <>

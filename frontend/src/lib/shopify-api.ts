@@ -14,6 +14,8 @@ export type ShopifyStore = {
   createdAt: string
   /** Tenant ERP propriétaire (requis pour DELETE boutique si la ligne a un tenant). */
   tenantId: string | null
+  /** Présent sur `GET /shopify/cod-sources` — vitrine native vs Shopify. */
+  source?: 'shopify' | 'storefront'
 }
 
 /** Same rules as backend `normalizeShopDomain` for comparing drafts to `shopDomain`. Returns null if *.myshopify.com cannot be derived. */
@@ -92,6 +94,13 @@ export type ShopifyOrder = {
   erp_order_status?: string | null
   /** Identifiant interne UniversalOrder (actions ERP). */
   erp_universal_order_id?: string | null
+  /** Livraison résolue côté ERP (`GET /shopify/orders`). */
+  delivery?: {
+    code: string
+    label: string
+    source: 'pack_pick' | 'cod' | 'erp' | 'channel' | 'fc'
+    channelFulfillmentStatus: string | null
+  }
 }
 
 export type ShopifyOrdersResponse = {
@@ -182,6 +191,14 @@ export type CodOrderConfirmation = {
 
 export function listShopifyStores(token: string) {
   return apiFetch<ShopifyStore[]>('/shopify/stores', { token })
+}
+
+/** Boutiques Shopify + vitrines natives — sélecteur Confirmation COD. */
+export function listCodSources(token: string, tenantId?: string | null) {
+  const q = tenantId?.trim()
+    ? `?tenantId=${encodeURIComponent(tenantId.trim())}`
+    : ''
+  return apiFetch<ShopifyStore[]>(`/shopify/cod-sources${q}`, { token })
 }
 
 export function startShopifyOAuth(token: string, shopDomain: string) {
