@@ -78,6 +78,7 @@ import {
   academySuccessInternalMenuDelivered,
   academySuccessInternalTriggerDelivered,
 } from '@/lib/academy-ui'
+import { resolveInternePipelineCode } from '@/lib/order-delivery-status'
 import { cn } from '@/lib/utils'
 
 const dtf = new Intl.DateTimeFormat('fr-FR', { dateStyle: 'short', timeStyle: 'short' })
@@ -302,19 +303,12 @@ function packLineItemsLabel(raw: unknown): string {
 }
 
 function packDeliveryStatus(row: PackPickOrder): CodInternalDeliveryStatus {
-  const fromCod = row.codConfirmation?.internalDeliveryStatus as CodInternalDeliveryStatus | undefined
-  if (fromCod === 'returned' || fromCod === 'cancelled') return fromCod
-  if (row.scheduledDeliveryAt || row.codConfirmation?.scheduledDeliveryAt) return 'scheduled'
-  if (row.status === 'DELIVERED') return 'delivered'
-  if (row.status === 'CANCELLED') return 'cancelled'
-  if (row.status === 'OUT_FOR_DELIVERY') return 'out_for_delivery'
-  if (row.status === 'ASSIGNED') {
-    if (fromCod === 'scheduled' || fromCod === 'out_for_delivery') return fromCod
-    return 'scheduled'
-  }
-  if (row.status === 'PENDING_PACK' || row.status === 'PACKED') return 'pending'
-  if (fromCod && INTERNAL_STATUS_OPTIONS.some((o) => o.value === fromCod)) return fromCod
-  return 'pending'
+  return resolveInternePipelineCode({
+    internalDeliveryStatus: row.codConfirmation?.internalDeliveryStatus ?? null,
+    codScheduledDeliveryAt: row.codConfirmation?.scheduledDeliveryAt ?? null,
+    packStatus: row.status,
+    packScheduledDeliveryAt: row.scheduledDeliveryAt,
+  })
 }
 
 function CodAvailabilityCell({ row }: { row: PackPickOrder }) {
