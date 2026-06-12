@@ -190,6 +190,9 @@ export interface ShopifyOrder {
   warehouseName?: string | null
   /** Confirmée en interne sans entrepôt unique (stock réparti). */
   warehouseUnresolvedSplit?: boolean
+  /** Statut ERP (`UniversalOrder.status`). */
+  erp_order_status?: string | null
+  erp_universal_order_id?: string | null
   /** Livraison résolue côté ERP (source de vérité pipeline interne). */
   delivery?: {
     code: string
