@@ -16,7 +16,9 @@ export function getActiveShopifyShopDomain(): string | null {
 }
 
 export function setActiveShopifyShopDomain(shopDomain: string | null) {
-  memoryCachedDomain = shopDomain?.trim() || null
+  const next = shopDomain?.trim() || null
+  if (next === memoryCachedDomain) return
+  memoryCachedDomain = next
   try {
     if (memoryCachedDomain) localStorage.setItem(STORAGE_KEY, memoryCachedDomain)
     else localStorage.removeItem(STORAGE_KEY)

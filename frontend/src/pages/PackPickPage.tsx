@@ -56,15 +56,19 @@ import { ErpPageToolbar } from '@/components/erp/ErpPageToolbar'
 import { ErpPageLoadingCard, PageLogoLoader } from '@/components/shared/after-lead-loading'
 import { StoreConnectionCallout } from '@/components/ui/store-connection-callout'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
-import { getActiveShopifyShopDomain, setActiveShopifyShopDomain } from '@/lib/active-shopify-shop'
+import { setActiveShopifyShopDomain } from '@/lib/active-shopify-shop'
 import { getFulfillmentAppSettings } from '@/lib/app-settings-api'
 import { listWarehouses, type WarehouseRow } from '@/lib/inventory-api'
 import { ApiError } from '@/lib/api'
-import { listShopifyStores, type ShopifyStore } from '@/lib/shopify-api'
 import {
-  getShopifyStoresSessionCache,
-  setShopifyStoresSessionCache,
-} from '@/lib/shopify-stores-session-cache'
+  BOUTIQUE_SHOP_ALL,
+  boutiqueShopDisplayLabel,
+  boutiqueShopFromRadioValue,
+  boutiqueShopRadioValue,
+  EMPTY_COD_SOURCES,
+  resolveBoutiqueShopDomain,
+  useCodSources,
+} from '@/lib/cod-sources-queries'
 import {
   assignPackPickDriver,
   handPackPickToCarrier,
@@ -133,12 +137,6 @@ const packPickViewTabClass = (active: boolean) =>
 
 const EMPTY_WAREHOUSES: readonly WarehouseRow[] = []
 
-function shopDisplayLabel(domain: string | null, list: ShopifyStore[]): string {
-  if (!domain) return 'Choisir une boutique…'
-  const row = list.find((s) => s.shopDomain === domain)
-  return row?.storeName?.trim() || domain.split('.')[0]
-}
-
 const FULFILLMENT_FILTER_VALUES: PackPickFulfillmentFilter[] = [
   'all',
   'LIVRAISON_INTERNE',
@@ -162,9 +160,10 @@ export function PackPickPage() {
   const packPickEnabled = fulfillmentNavReady && hasConnectedStore && showDeliveryPage
   const multiDeliveryModes = tenantDefersInterneExterneChoiceToPackPick(deliveryDropdownOptions)
 
-  const [stores, setStores] = useState<ShopifyStore[]>([])
+  const codSourcesQ = useCodSources(token, user?.tenantId)
+  const stores = codSourcesQ.data ?? EMPTY_COD_SOURCES
+  const loadingStores = codSourcesQ.isPending && !codSourcesQ.data
   const [shopDomain, setShopDomain] = useState<string | null>(null)
-  const [loadingStores, setLoadingStores] = useState(true)
 
   const [view, setView] = useState<PackPickView>('to-pack')
   const [busyIds, setBusyIds] = useState<Set<string>>(() => new Set())
@@ -187,44 +186,10 @@ export function PackPickPage() {
   const bulkDriverActions = view === 'ready'
   const bulkOutForDeliveryActions = view === 'in-progress'
 
-  const loadStores = useCallback(async (force = false) => {
-    if (!token) return
-    if (!force) {
-      const hit = getShopifyStoresSessionCache()
-      if (hit) {
-        setStores(hit)
-        setShopDomain((prev) => {
-          if (prev && hit.some((s) => s.shopDomain === prev)) return prev
-          const mem = getActiveShopifyShopDomain()
-          if (mem && hit.some((s) => s.shopDomain === mem)) return mem
-          return hit.length === 1 ? hit[0].shopDomain : null
-        })
-        setLoadingStores(false)
-        return
-      }
-    }
-    setLoadingStores(true)
-    try {
-      const rows = await listShopifyStores(token)
-      setShopifyStoresSessionCache(rows)
-      setStores(rows)
-      setShopDomain((prev) => {
-        if (prev && rows.some((s) => s.shopDomain === prev)) return prev
-        const mem = getActiveShopifyShopDomain()
-        if (mem && rows.some((s) => s.shopDomain === mem)) return mem
-        return rows.length === 1 ? rows[0].shopDomain : null
-      })
-    } catch {
-      setStores([])
-    } finally {
-      setLoadingStores(false)
-    }
-  }, [token])
-
   useEffect(() => {
-    if (!packPickEnabled) return
-    void loadStores()
-  }, [packPickEnabled, loadStores])
+    if (!packPickEnabled || !codSourcesQ.data?.length) return
+    setShopDomain((prev) => resolveBoutiqueShopDomain(codSourcesQ.data, prev))
+  }, [packPickEnabled, codSourcesQ.data])
 
   useEffect(() => {
     if (!shopDomain) return
@@ -782,7 +747,7 @@ export function PackPickPage() {
               className={toolbarDropdownTriggerClass(loadingStores || stores.length === 0)}
               aria-label="Choisir la boutique Shopify"
             >
-              <span className="min-w-0 truncate">{shopDisplayLabel(shopDomain, stores)}</span>
+              <span className="min-w-0 truncate">{boutiqueShopDisplayLabel(shopDomain, stores)}</span>
               <ChevronDown className="size-3.5 shrink-0 opacity-70" aria-hidden />
             </button>
           </DropdownMenuTrigger>
@@ -794,13 +759,20 @@ export function PackPickPage() {
             )}
           >
             <DropdownMenuRadioGroup
-              value={shopDomain ?? ''}
+              value={boutiqueShopRadioValue(shopDomain)}
               onValueChange={(v) => {
-                setShopDomain(v)
-                setActiveShopifyShopDomain(v)
+                const next = boutiqueShopFromRadioValue(v)
+                setShopDomain(next)
+                setActiveShopifyShopDomain(next)
                 setSelectedIds(new Set())
               }}
             >
+              <DropdownMenuRadioItem
+                value={BOUTIQUE_SHOP_ALL}
+                className={TOOLBAR_DROPDOWN_RADIO_ITEM_CLASS}
+              >
+                Tout
+              </DropdownMenuRadioItem>
               {stores.map((s) => (
                 <DropdownMenuRadioItem
                   key={s.shopDomain}

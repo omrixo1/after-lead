@@ -23,6 +23,7 @@ import {
   tryNormalizeShopifyDomainDraft,
   type ShopifyStore,
 } from '@/lib/shopify-api'
+import { invalidateBoutiqueSelectorCaches } from '@/lib/cod-sources-queries'
 import {
   getShopifyStoresSessionCache,
   invalidateShopifyStoresSessionCache,
@@ -87,7 +88,10 @@ export function SettingsIntegrationsTab({
 
   const loadShopifyStores = useCallback(async (force = false) => {
     if (!token) return
-    if (force) invalidateShopifyStoresSessionCache()
+    if (force) {
+      invalidateShopifyStoresSessionCache()
+      invalidateBoutiqueSelectorCaches(queryClient, tenantId)
+    }
     if (!force) {
       const hit = getShopifyStoresSessionCache()
       if (hit && hit.length > 0) {
@@ -155,6 +159,7 @@ export function SettingsIntegrationsTab({
       text: domain ? `Boutique connectée : ${domain}` : 'Boutique Shopify connectée.',
     })
     invalidateShopifyStoresSessionCache()
+    invalidateBoutiqueSelectorCaches(queryClient, tenantId)
     void (async () => {
       try {
         await loadShopifyStores(true)
@@ -182,11 +187,12 @@ export function SettingsIntegrationsTab({
     setIntegrationsPlatform('shopify')
     setShopifyFeedback({ type: 'ok', text: 'Boutique connectée. Synchronisation des données…' })
     invalidateShopifyStoresSessionCache()
+    invalidateBoutiqueSelectorCaches(queryClient, tenantId)
     void (async () => {
       await loadShopifyStores(true)
       await refetchIntegrations()
     })()
-  }, [token, shopifyOAuthConnected, loadShopifyStores, refetchIntegrations])
+  }, [token, shopifyOAuthConnected, loadShopifyStores, refetchIntegrations, queryClient, tenantId])
 
   async function handleShopifyConnect(e: React.FormEvent) {
     e.preventDefault()
@@ -201,6 +207,7 @@ export function SettingsIntegrationsTab({
     try {
       const { authUrl } = await startShopifyOAuth(token, shopDomainDraft.trim())
       invalidateShopifyStoresSessionCache()
+      invalidateBoutiqueSelectorCaches(queryClient, tenantId)
       sessionStorage.setItem('erp:shopify-oauth-pending', '1')
       window.location.assign(authUrl)
       window.setTimeout(() => setShopifyBusy(false), 3000)

@@ -41,7 +41,11 @@ import {
   useCodTableColumnLayout,
 } from '@/lib/cod-table-column-layout'
 import { getStoredCodPageSize, type CodPageSize } from '@/lib/cod-page-prefs'
-import { getShopifyStoresSessionCache, setShopifyStoresSessionCache } from '@/lib/shopify-stores-session-cache'
+import {
+  EMPTY_COD_SOURCES,
+  resolveBoutiqueShopDomain,
+  useCodSources,
+} from '@/lib/cod-sources-queries'
 import {
   type CodAppSettings,
   type FulfillmentAppSettings,
@@ -57,14 +61,12 @@ import {
   orderDialablePhone,
   phonesMatchForBlacklist,
   customerLabel,
-  listCodSources,
   phoneFromOrder,
   upsertCodConfirmation,
   type CodConfirmationStatus,
   type CodOrderConfirmation,
   type CodOrdersPageResponse,
   type ShopifyOrder,
-  type ShopifyStore,
 } from '@/lib/shopify-api'
 import { defaultCodPeriodYmd } from '@/lib/shopify-created-at-range'
 import {
@@ -145,12 +147,13 @@ export function CodConfirmationsPage() {
   const [draggingColumnId, setDraggingColumnId] = useState<CodColumnId | null>(null)
   const [dragOverColumnId, setDragOverColumnId] = useState<CodColumnId | null>(null)
   const queryClient = useQueryClient()
-  const [stores, setStores] = useState<ShopifyStore[]>([])
+  const codSourcesQ = useCodSources(token, user?.tenantId)
+  const stores = codSourcesQ.data ?? EMPTY_COD_SOURCES
+  const loadingStores = codSourcesQ.isPending && !codSourcesQ.data
   const [selectedShopDomain, setSelectedShopDomain] = useState<string | null>(getActiveShopifyShopDomain())
   const setConfirmationsByOrderIdRef = useRef<
     React.Dispatch<React.SetStateAction<Record<string, CodOrderConfirmation>>>
   >(() => {})
-  const [loadingStores, setLoadingStores] = useState(true)
   const [savingOrderId, setSavingOrderId] = useState<number | null>(null)
   /** Menu « Marquer… » (colonne statut) : contrôlé pour se fermer tout de suite au clic (moins de sensation de blocage). */
   const [markStatusMenuOrderId, setMarkStatusMenuOrderId] = useState<number | null>(null)
@@ -316,39 +319,15 @@ export function CodConfirmationsPage() {
 
   // --- Stores ---
 
-  const loadStores = useCallback(
-    async (force = false) => {
-      if (!token) return
-      if (!force) {
-        const hit = getShopifyStoresSessionCache()
-        if (hit) {
-          setStores(hit)
-          if (!selectedShopDomain && hit.length === 1) {
-            setSelectedShopDomain(hit[0].shopDomain)
-            setActiveShopifyShopDomain(hit[0].shopDomain)
-          }
-          setLoadingStores(false)
-          return
-        }
-      }
-      setLoadingStores(true)
-      try {
-        const rows = await listCodSources(token, user?.tenantId)
-        setShopifyStoresSessionCache(rows)
-        setStores(rows)
-        if (!selectedShopDomain && rows.length === 1) {
-          setSelectedShopDomain(rows[0].shopDomain)
-          setActiveShopifyShopDomain(rows[0].shopDomain)
-        }
-      } catch (e) {
-        setError(e instanceof ApiError ? e.message : 'Chargement des boutiques impossible.')
-        setStores([])
-      } finally {
-        setLoadingStores(false)
-      }
-    },
-    [token, selectedShopDomain, user?.tenantId],
-  )
+  useEffect(() => {
+    if (!codSourcesQ.data?.length) return
+    setSelectedShopDomain((prev) => resolveBoutiqueShopDomain(codSourcesQ.data, prev))
+  }, [codSourcesQ.data])
+
+  useEffect(() => {
+    if (!codSourcesQ.isError) return
+    setError('Chargement des boutiques impossible.')
+  }, [codSourcesQ.isError])
 
   useEffect(() => {
     const t = window.setTimeout(() => setDebouncedSearch(searchQuery.trim()), 300)
@@ -506,11 +485,6 @@ export function CodConfirmationsPage() {
       return next
     })
   }, [displayedRowIds])
-
-  useEffect(() => {
-    if (!token) return
-    void loadStores(false)
-  }, [token, loadStores])
 
   useEffect(() => {
     if (!token) return
@@ -753,7 +727,7 @@ export function CodConfirmationsPage() {
                 value={COD_SHOP_NONE}
                 className="mb-1 rounded-lg border border-transparent px-2 py-2 transition-colors last:mb-0 hover:border-[#1F2937]/15 hover:bg-[#1F2937]/10 data-[state=checked]:border-[#1F2937]/20 data-[state=checked]:bg-[#1F2937]/10"
               >
-                Choisir…
+                Tout
               </DropdownMenuRadioItem>
               {stores.map((s) => (
                 <DropdownMenuRadioItem
@@ -895,6 +869,7 @@ export function CodConfirmationsPage() {
     user,
     userTenantId: user?.tenantId,
     selectedShopDomain,
+    fulfillmentSettings,
     codDeliveryUiOptions,
     deferInterneExterneToPackPick,
     codPurchaseReasonOptions,

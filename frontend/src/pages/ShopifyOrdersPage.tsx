@@ -69,6 +69,7 @@ import {
   setShopifyOrdersFirstPageCache,
 } from '@/lib/shopify-orders-session-cache'
 import {
+  EMPTY_COD_SOURCES,
   resolveBoutiqueShopDomain,
   useCodSources,
 } from '@/lib/cod-sources-queries'
@@ -413,7 +414,7 @@ export function ShopifyOrdersPage() {
   const [dragOverColumnId, setDragOverColumnId] = useState<ShopifyOrdersColumnId | null>(null)
 
   const codSourcesQ = useCodSources(token, user?.tenantId)
-  const stores = codSourcesQ.data ?? []
+  const stores = codSourcesQ.data ?? EMPTY_COD_SOURCES
   const loadingStores = codSourcesQ.isPending && !codSourcesQ.data
   const [selectedShopDomain, setSelectedShopDomain] = useState<string | null>(
     getActiveShopifyShopDomain(),

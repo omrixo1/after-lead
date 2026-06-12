@@ -25,6 +25,7 @@ import {
   tryNormalizeShopifyDomainDraft,
   type ShopifyStore,
 } from '@/lib/shopify-api'
+import { invalidateBoutiqueSelectorCaches } from '@/lib/cod-sources-queries'
 import {
   getShopifyStoresSessionCache,
   invalidateShopifyStoresSessionCache,
@@ -111,7 +112,10 @@ export function ShopifyIntegrationsPage() {
   const loadShopifyStores = useCallback(
     async (force = false) => {
       if (!token) return
-      if (force) invalidateShopifyStoresSessionCache()
+      if (force) {
+        invalidateShopifyStoresSessionCache()
+        invalidateBoutiqueSelectorCaches()
+      }
       else {
         const hit = getShopifyStoresSessionCache()
         if (hit) {
@@ -191,6 +195,7 @@ export function ShopifyIntegrationsPage() {
     setFeedback({ type: 'ok', text: okMsg })
     showSuccess(okMsg)
     invalidateShopifyStoresSessionCache()
+    invalidateBoutiqueSelectorCaches()
     const next = new URLSearchParams(searchParams)
     next.delete('connected')
     next.delete('shopDomain')
@@ -229,6 +234,7 @@ export function ShopifyIntegrationsPage() {
       text: 'Connexion Shopify interrompue ou refusée. Réessayez.',
     })
     invalidateShopifyStoresSessionCache()
+    invalidateBoutiqueSelectorCaches()
     void loadShopifyStores(true)
     void loadChannelIntegrations()
   }, [shopifyOAuthConnected, loadShopifyStores, loadChannelIntegrations])
@@ -253,6 +259,7 @@ export function ShopifyIntegrationsPage() {
     try {
       const { authUrl } = await startShopifyOAuth(token, shopDomainDraft.trim())
       invalidateShopifyStoresSessionCache()
+      invalidateBoutiqueSelectorCaches()
       sessionStorage.setItem('erp:shopify-oauth-pending', '1')
       window.location.assign(authUrl)
       window.setTimeout(() => setConnecting(false), 3000)

@@ -50,10 +50,10 @@ export function usePackPickOrders(
   const wh = warehouseId?.trim() || undefined
   return useInfiniteQuery({
     queryKey: packPickOrdersKey(view, shopDomain, wh),
-    enabled: enabled && !!token && !!shopDomain,
+    enabled: enabled && !!token,
     queryFn: ({ pageParam }) =>
       fetchPackPickOrdersPage(token!, view, {
-        shopDomain: shopDomain!,
+        ...(shopDomain ? { shopDomain } : {}),
         warehouseId: wh,
         cursor: pageParam as string | undefined,
       }),
@@ -74,8 +74,12 @@ export function usePackPickViewCounts(
   const wh = warehouseId?.trim() || undefined
   return useQuery({
     queryKey: packPickCountsKey(shopDomain, wh),
-    queryFn: () => listPackPickViewCounts(token!, { shopDomain: shopDomain!, warehouseId: wh }),
-    enabled: enabled && !!token && !!shopDomain,
+    queryFn: () =>
+      listPackPickViewCounts(token!, {
+        ...(shopDomain ? { shopDomain } : {}),
+        warehouseId: wh,
+      }),
+    enabled: enabled && !!token,
     staleTime: ORDERS_STALE_MS,
     gcTime: 10 * 60_000,
   })

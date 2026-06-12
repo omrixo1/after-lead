@@ -24,6 +24,12 @@ import {
   channelIntegrationsQueryKey,
   listInventoryChannelIntegrations,
 } from '@/lib/inventory-api'
+import {
+  COD_SOURCES_STALE_MS,
+  codSourcesQueryKey,
+  fetchCodSources,
+  invalidateCodSourcesSessionCache,
+} from '@/lib/cod-sources-queries'
 import { getPackPickHasActive } from '@/lib/pack-pick-api'
 import { getReturnsHasActive } from '@/lib/returns-api'
 
@@ -163,7 +169,18 @@ export function FulfillmentNavigationProvider({ children }: { children: ReactNod
   }, [])
 
   useEffect(() => {
+    if (!token) return
+    void queryClient.prefetchQuery({
+      queryKey: codSourcesQueryKey(tenantId),
+      queryFn: () => fetchCodSources(token, tenantId),
+      staleTime: COD_SOURCES_STALE_MS,
+    })
+  }, [token, tenantId, queryClient])
+
+  useEffect(() => {
     if (refreshTick > 0) {
+      invalidateCodSourcesSessionCache()
+      void queryClient.invalidateQueries({ queryKey: ['cod-sources'] })
       void integrationsQ.refetch()
       void queryClient.invalidateQueries({
         queryKey: ['fulfillment', 'pack-pick-has-active', tenantId ?? ''],
@@ -172,7 +189,7 @@ export function FulfillmentNavigationProvider({ children }: { children: ReactNod
         queryKey: ['fulfillment', 'returns-has-active', tenantId ?? ''],
       })
     }
-  }, [refreshTick, integrationsQ.refetch, queryClient, tenantId])
+  }, [refreshTick, queryClient, tenantId])
 
   useEffect(() => {
     if (!token) {
