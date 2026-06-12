@@ -6,6 +6,13 @@ import { AfterLeadLoadingMark, PageLogoLoader } from '@/components/shared/after-
 import { useAuth } from '@/auth/auth-context'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select'
 import { ApiError } from '@/lib/api'
 import { createHrTaskRule, listHrTaskRules, updateHrTaskRule, type HrTaskEventType } from '@/lib/hr-earnings-api'
 import { hrTaskEventLabel } from '@/lib/hr-earnings-display'
@@ -160,17 +167,21 @@ export function HrRemunerationSettingsBlock({ token }: Props) {
           {tenantsPickQ.isPending ? (
             <AfterLeadLoadingMark size="sm" />
           ) : (
-            <select
-              className="h-8 max-w-xs rounded-md border border-input bg-background px-2 text-xs"
-              value={tenantOverride ?? ''}
-              onChange={(e) => setTenantOverride(e.target.value || undefined)}
+            <Select
+              value={tenantOverride ?? tenantsPickQ.data?.[0]?.id ?? ''}
+              onValueChange={setTenantOverride}
             >
-              {(tenantsPickQ.data ?? []).map((t) => (
-                <option key={t.id} value={t.id}>
-                  {t.name}
-                </option>
-              ))}
-            </select>
+              <SelectTrigger className="h-8 max-w-xs rounded-md bg-background px-2 text-xs">
+                <SelectValue placeholder="Organisation" />
+              </SelectTrigger>
+              <SelectContent>
+                {(tenantsPickQ.data ?? []).map((t) => (
+                  <SelectItem key={t.id} value={t.id}>
+                    {t.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
           )}
         </div>
       ) : null}

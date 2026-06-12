@@ -5,6 +5,13 @@ import { useEffect, useMemo, useState } from 'react'
 import { PageLogoLoader } from '@/components/shared/after-lead-loading'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select'
 import { ApiError } from '@/lib/api'
 import {
   createCompany,
@@ -235,6 +242,27 @@ export function CompanySettingsBlock({ token }: Props) {
           saveMut.mutate()
         }}
       >
+        {companies.length > 1 ? (
+          <Field id="company-pick" label="Société">
+            <Select
+              value={selectedId ?? companies[0]?.id ?? ''}
+              onValueChange={setSelectedId}
+              disabled={saveMut.isPending || deleteMut.isPending}
+            >
+              <SelectTrigger id="company-pick" className={inputClass}>
+                <SelectValue placeholder="Choisir une société" />
+              </SelectTrigger>
+              <SelectContent>
+                {companies.map((c) => (
+                  <SelectItem key={c.id} value={c.id}>
+                    {c.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </Field>
+        ) : null}
+
         <div className="grid gap-3 sm:grid-cols-2">
           <Field id="company-name" label="Raison sociale *" className="sm:col-span-2">
             <Input

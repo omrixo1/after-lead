@@ -1,9 +1,16 @@
-import { Dialog as DialogPrimitive } from 'radix-ui'
 import { Boxes, Loader2, Plus, Star, Trash2, X } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
 import { Button } from '@/components/ui/button'
+import { Dialog, DialogClose, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { SkeletonText } from '@/components/ui/Skeleton'
 import {
@@ -348,23 +355,8 @@ export function WarehouseFormDialog({
         'Boutique'
 
   return (
-    <DialogPrimitive.Root open={open} onOpenChange={onOpenChange}>
-      <DialogPrimitive.Portal>
-        <DialogPrimitive.Overlay
-          className={cn(
-            'fixed inset-0 z-50 bg-black/50 backdrop-blur-[1px]',
-            'data-[state=open]:animate-in data-[state=open]:fade-in-0',
-            'data-[state=closed]:animate-out data-[state=closed]:fade-out-0',
-          )}
-        />
-        <DialogPrimitive.Content
-          aria-describedby={undefined}
-          className={cn(
-            'fixed left-1/2 top-1/2 z-50 flex max-h-[min(90vh,calc(100dvh-2rem))] w-[calc(100vw-2rem)] max-w-2xl -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-2xl border border-border bg-card p-0 shadow-xl outline-none',
-            'data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:duration-150',
-            'data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:duration-100',
-          )}
-        >
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent aria-describedby={undefined}>
           <div className="flex min-h-0 flex-1 flex-col">
             <div className="flex shrink-0 items-start justify-between gap-3 border-b border-border px-6 py-5">
               <div className="flex min-w-0 items-start gap-3">
@@ -375,21 +367,21 @@ export function WarehouseFormDialog({
                   <Boxes className="size-5" />
                 </div>
                 <div className="min-w-0 space-y-1">
-                  <DialogPrimitive.Title className="text-lg font-semibold tracking-tight">
+                  <DialogTitle>
                     {isEdit ? 'Modifier l’entrepôt' : 'Nouvel entrepôt'}
-                  </DialogPrimitive.Title>
+                  </DialogTitle>
                   <p className="text-sm text-muted-foreground">
                     Nom, adresse, puis produits de la boutique et quantités stockées.
                   </p>
                 </div>
               </div>
-              <DialogPrimitive.Close
+              <DialogClose
                 type="button"
                 className="rounded-lg p-2 text-muted-foreground hover:bg-muted"
                 aria-label="Fermer"
               >
                 <X className="size-4" />
-              </DialogPrimitive.Close>
+              </DialogClose>
             </div>
 
             <form className="flex min-h-0 flex-1 flex-col" onSubmit={(e) => void onSubmit(e)}>
@@ -530,20 +522,23 @@ export function WarehouseFormDialog({
                             <label className="sr-only" htmlFor="wh-shop-filter">
                               Boutique
                             </label>
-                            <select
-                              id="wh-shop-filter"
-                              className="h-9 min-w-[10rem] rounded-lg border border-input bg-card px-2.5 text-sm"
+                            <Select
                               value={shopFilter}
-                              onChange={(e) => onShopFilterChange(e.target.value)}
+                              onValueChange={onShopFilterChange}
                               disabled={saving || catalogLoading}
                             >
-                              <option value="all">Toutes les boutiques</option>
-                              {shops.map((s) => (
-                                <option key={s.id} value={s.id}>
-                                  {s.name?.trim() || s.shopDomain || s.id}
-                                </option>
-                              ))}
-                            </select>
+                              <SelectTrigger id="wh-shop-filter" size="sm" className="min-w-[10rem]">
+                                <SelectValue />
+                              </SelectTrigger>
+                              <SelectContent>
+                                <SelectItem value="all">Toutes les boutiques</SelectItem>
+                                {shops.map((s) => (
+                                  <SelectItem key={s.id} value={s.id}>
+                                    {s.name?.trim() || s.shopDomain || s.id}
+                                  </SelectItem>
+                                ))}
+                              </SelectContent>
+                            </Select>
                           </div>
                         ) : null}
                       </div>
@@ -556,29 +551,31 @@ export function WarehouseFormDialog({
                       ) : (
                         <>
                           <div className="flex flex-col gap-2 sm:flex-row">
-                            <select
-                              className="h-10 min-w-0 flex-1 rounded-lg border border-input bg-card px-2.5 text-sm"
-                              value={pickId}
-                              onChange={(e) => {
-                                const id = e.target.value
-                                if (id) addProduct(id)
-                              }}
+                            <Select
+                              value={pickId || undefined}
+                              onValueChange={(id) => addProduct(id)}
                               disabled={saving || availableToAdd.length === 0}
                             >
-                              <option value="">
-                                {availableToAdd.length === 0
-                                  ? 'Aucun autre produit disponible'
-                                  : 'Ajouter un produit de la boutique…'}
-                              </option>
-                              {availableToAdd.map((item) => (
-                                <option key={item.id} value={item.id}>
-                                  {(item.sku?.trim() || 'Sans SKU') + ' — ' + item.designation}
-                                  {item.warehouseName && !item.inCurrentWarehouse
-                                    ? ` (déjà dans ${item.warehouseName})`
-                                    : ''}
-                                </option>
-                              ))}
-                            </select>
+                              <SelectTrigger className="min-w-0 flex-1">
+                                <SelectValue
+                                  placeholder={
+                                    availableToAdd.length === 0
+                                      ? 'Aucun autre produit disponible'
+                                      : 'Ajouter un produit de la boutique…'
+                                  }
+                                />
+                              </SelectTrigger>
+                              <SelectContent>
+                                {availableToAdd.map((item) => (
+                                  <SelectItem key={item.id} value={item.id}>
+                                    {(item.sku?.trim() || 'Sans SKU') + ' — ' + item.designation}
+                                    {item.warehouseName && !item.inCurrentWarehouse
+                                      ? ` (déjà dans ${item.warehouseName})`
+                                      : ''}
+                                  </SelectItem>
+                                ))}
+                              </SelectContent>
+                            </Select>
                             <Button
                               type="button"
                               variant="outline"
@@ -764,8 +761,7 @@ export function WarehouseFormDialog({
               </div>
             </form>
           </div>
-        </DialogPrimitive.Content>
-      </DialogPrimitive.Portal>
-    </DialogPrimitive.Root>
+      </DialogContent>
+    </Dialog>
   )
 }

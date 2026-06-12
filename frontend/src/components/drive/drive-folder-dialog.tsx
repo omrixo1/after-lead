@@ -1,9 +1,9 @@
-import { Dialog as DialogPrimitive } from 'radix-ui'
 import { X } from 'lucide-react'
 import { useEffect, useState } from 'react'
 
 import { IdeaDumpColorPicker } from '@/components/idea-dump/idea-dump-color-picker'
 import { Button } from '@/components/ui/button'
+import { Dialog, DialogClose, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { academyPrimarySolidButtonClass } from '@/lib/academy-ui'
 import type { DriveFolder, DriveFolderColor } from '@/lib/drive-storage'
@@ -42,25 +42,25 @@ export function DriveFolderDialog({
   }
 
   return (
-    <DialogPrimitive.Root open={open} onOpenChange={onOpenChange}>
-      <DialogPrimitive.Portal>
-        <DialogPrimitive.Overlay className="idea-dump-dialog-overlay fixed inset-0 z-50 bg-black/40 backdrop-blur-[2px]" />
-        <DialogPrimitive.Content
-          className={cn(
-            'idea-dump-dialog-content fixed left-1/2 top-1/2 z-50 w-[min(400px,calc(100vw-2rem))] -translate-x-1/2 -translate-y-1/2',
-            'rounded-2xl border border-[#E8EAED]/80 bg-white p-0 shadow-2xl outline-none dark:border-border dark:bg-card',
-          )}
-        >
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent
+        animated={false}
+        overlayClassName="idea-dump-dialog-overlay fixed inset-0 z-50 bg-black/40 backdrop-blur-[2px]"
+        className={cn(
+          'idea-dump-dialog-content max-h-none w-[min(400px,calc(100vw-2rem))] max-w-none shadow-2xl',
+          'border border-[#E8EAED]/80 bg-white dark:border-border dark:bg-card',
+        )}
+      >
           <form onSubmit={handleSubmit} className="flex flex-col">
             <div className="flex items-center justify-between border-b border-[#F0F1F3] px-5 py-4 dark:border-border">
-              <DialogPrimitive.Title className="text-base font-semibold">
+              <DialogTitle className="text-base font-semibold">
                 {editing ? 'Modifier le dossier' : 'Nouveau dossier'}
-              </DialogPrimitive.Title>
-              <DialogPrimitive.Close asChild>
+              </DialogTitle>
+              <DialogClose asChild>
                 <Button type="button" variant="ghost" size="icon-sm" aria-label="Fermer">
                   <X className="size-4" />
                 </Button>
-              </DialogPrimitive.Close>
+              </DialogClose>
             </div>
             <div className="space-y-4 px-5 py-4">
               {!editing && parentFolderName ? (
@@ -86,8 +86,7 @@ export function DriveFolderDialog({
               </Button>
             </div>
           </form>
-        </DialogPrimitive.Content>
-      </DialogPrimitive.Portal>
-    </DialogPrimitive.Root>
+      </DialogContent>
+    </Dialog>
   )
 }

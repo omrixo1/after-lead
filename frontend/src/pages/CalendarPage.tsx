@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { CalendarDays, Loader2 } from 'lucide-react'
+import { CalendarDays } from 'lucide-react'
 import { useCallback, useMemo, useState } from 'react'
 
 import { CalendarEventDialog } from '@/components/calendar/calendar-event-dialog'
@@ -14,6 +14,7 @@ import {
   type CalendarEventMovePayload,
 } from '@/components/calendar/week-calendar-grid'
 import { useAuth } from '@/auth/auth-context'
+import { PageLogoLoader } from '@/components/shared/after-lead-loading'
 import { academyCard } from '@/lib/academy-ui'
 import { listCalendarEvents, updateCalendarEvent, type CalendarEventRecord } from '@/lib/calendar-api'
 import { dateInputValue, recordToCalendarEvent } from '@/lib/calendar-event-form'
@@ -222,9 +223,7 @@ export function CalendarPage() {
         />
 
         {eventsQuery.isPending ? (
-          <div className="flex justify-center py-20">
-            <Loader2 className="size-8 animate-spin text-muted-foreground" aria-hidden />
-          </div>
+          <PageLogoLoader variant="inline" className="min-h-[min(50vh,480px)]" />
         ) : eventsQuery.isError ? (
           <p className="px-5 py-10 text-center text-sm text-destructive" role="alert">
             Impossible de charger les événements.
