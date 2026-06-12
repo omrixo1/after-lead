@@ -29,8 +29,10 @@ import {
   codDeliveryMethodRowsAtConfirm,
   codConfirmRequiresInternalPrep,
   codConfirmRequiresWarehousePrepAtConfirm,
+  intersectDeliveryUiOptions,
   tenantDefersInterneExterneChoiceToPackPick,
-  tenantFulfillmentActiveUiOptionsWithFallback,
+  tenantFulfillmentActiveUiOptions,
+  tenantFulfillmentModesForCodConfirm,
   type CodDeliveryMethodRowAtConfirm,
 } from '@/lib/order-fulfillment-delivery-options'
 import { shopifyAddressLines, type CodOrderConfirmation, type ShopifyOrder } from '@/lib/shopify-api'
@@ -324,10 +326,20 @@ function CodConfirmOrderDialogInner(props: CodConfirmOrderDialogProps) {
   const deferInterneExterneToPackPick = tenantDefersInterneExterneChoiceToPackPick(
     tenantDeliveryUiOptions,
   )
+  const settingsFulfillmentModes = useMemo(
+    () => tenantFulfillmentActiveUiOptions(fulfillmentSettings),
+    [fulfillmentSettings],
+  )
   const visibleDeliveryUiOptions = useMemo(() => {
-    if (!deferInterneExterneToPackPick) return codDeliveryUiOptions
-    return codDeliveryUiOptions.filter((o) => o !== 'internal' && o !== 'externe')
-  }, [codDeliveryUiOptions, deferInterneExterneToPackPick])
+    let opts = codDeliveryUiOptions
+    if (deferInterneExterneToPackPick) {
+      opts = opts.filter((o) => o !== 'internal' && o !== 'externe')
+    }
+    return intersectDeliveryUiOptions(
+      opts,
+      fulfillmentSettings != null ? settingsFulfillmentModes : null,
+    )
+  }, [codDeliveryUiOptions, deferInterneExterneToPackPick, settingsFulfillmentModes, fulfillmentSettings])
   const selectedDeliveryUi = codDeliveryForcedOption ?? draft.deliveryUiOption
   const isInternalDelivery = codConfirmRequiresInternalPrep(
     selectedDeliveryUi,
@@ -340,23 +352,31 @@ function CodConfirmOrderDialogInner(props: CodConfirmOrderDialogProps) {
     tenantDeliveryUiOptions,
   )
   const tenantActiveModes = useMemo(
-    () =>
-      tenantFulfillmentActiveUiOptionsWithFallback(
-        fulfillmentSettings,
-        tenantDeliveryUiOptions,
-      ),
+    () => tenantFulfillmentModesForCodConfirm(fulfillmentSettings, tenantDeliveryUiOptions),
     [fulfillmentSettings, tenantDeliveryUiOptions],
   )
   const selectableDeliveryModes = useMemo(() => {
-    if (codDeliveryForcedOption) return [codDeliveryForcedOption]
-    if (deferInterneExterneToPackPick) return visibleDeliveryUiOptions
-    if (tenantActiveModes.length > 1) return tenantActiveModes
-    return visibleDeliveryUiOptions
+    let opts: DeliveryUiOption[]
+    if (codDeliveryForcedOption) {
+      opts = [codDeliveryForcedOption]
+    } else if (deferInterneExterneToPackPick) {
+      opts = visibleDeliveryUiOptions
+    } else if (tenantActiveModes.length > 1) {
+      opts = tenantActiveModes
+    } else {
+      opts = visibleDeliveryUiOptions
+    }
+    return intersectDeliveryUiOptions(
+      opts,
+      fulfillmentSettings != null ? settingsFulfillmentModes : null,
+    )
   }, [
     codDeliveryForcedOption,
     deferInterneExterneToPackPick,
     visibleDeliveryUiOptions,
     tenantActiveModes,
+    settingsFulfillmentModes,
+    fulfillmentSettings,
   ])
   const deliveryMethodRows = useMemo(
     () =>

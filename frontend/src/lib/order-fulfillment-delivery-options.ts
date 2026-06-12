@@ -248,14 +248,34 @@ export function tenantFulfillmentActiveUiOptions(
   return deliveryUiOptionsFromActiveModes(settings?.fulfillmentActiveModes)
 }
 
+/** `allowed === null` : pas de filtre (settings non chargés). `[]` : aucun mode autorisé. */
+export function intersectDeliveryUiOptions(
+  options: DeliveryUiOption[],
+  allowed: DeliveryUiOption[] | null,
+): DeliveryUiOption[] {
+  if (allowed === null) return options
+  const allowedSet = new Set(allowed)
+  return options.filter((o) => allowedSet.has(o))
+}
+
+/**
+ * Modes affichés / sélectionnables en confirmation COD : strictement Paramètres → Fulfillment
+ * dès que la config boutique est chargée (même liste vide). Repli nav uniquement si settings absents.
+ */
+export function tenantFulfillmentModesForCodConfirm(
+  settings: FulfillmentAppSettings | null | undefined,
+  navFallback: DeliveryUiOption[],
+): DeliveryUiOption[] {
+  if (settings != null) return tenantFulfillmentActiveUiOptions(settings)
+  return navFallback.filter(Boolean)
+}
+
 /** Modes actifs settings, avec repli nav tenant si la config boutique n’est pas encore créée. */
 export function tenantFulfillmentActiveUiOptionsWithFallback(
   settings: FulfillmentAppSettings | null | undefined,
   tenantNavOptions: DeliveryUiOption[],
 ): DeliveryUiOption[] {
-  const fromSettings = tenantFulfillmentActiveUiOptions(settings)
-  if (fromSettings.length > 0) return fromSettings
-  return tenantNavOptions.filter(Boolean)
+  return tenantFulfillmentModesForCodConfirm(settings, tenantNavOptions)
 }
 
 /**
@@ -266,9 +286,7 @@ export function tenantCodDeliveryNavOptions(
   settings: FulfillmentAppSettings | null | undefined,
   navFallback: DeliveryUiOption[],
 ): DeliveryUiOption[] {
-  const fromSettings = tenantFulfillmentActiveUiOptions(settings)
-  if (fromSettings.length > 0) return fromSettings
-  return navFallback.filter(Boolean)
+  return tenantFulfillmentModesForCodConfirm(settings, navFallback)
 }
 
 export type CodDeliveryMethodRowAtConfirm = {

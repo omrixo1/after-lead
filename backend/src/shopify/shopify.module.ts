@@ -43,6 +43,6 @@ import { ShopifyWebhookRegistrationService } from './shopify-webhook-registratio
     OrderLifecycleService,
     SuperAdminGuard,
   ],
-  exports: [OrderLifecycleService],
+  exports: [OrderLifecycleService, ShopifyService],
 })
 export class ShopifyModule {}

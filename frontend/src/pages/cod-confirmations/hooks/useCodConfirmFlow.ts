@@ -7,6 +7,7 @@ import {
   type CodInsufficientStockFailure,
 } from '@/components/cod-confirm-order-dialog'
 import { ApiError } from '@/lib/api'
+import type { FulfillmentAppSettings } from '@/lib/app-settings-api'
 import type { CodConfirmDraft, CodPreparationWarehouseOption, DeliveryUiOption } from '@/lib/cod-confirm-draft'
 import { deliveryOptionToType } from '@/lib/cod-confirm-draft'
 import { invalidatePackPickAfterCodConfirm } from '@/lib/pack-pick-queries'
@@ -22,7 +23,9 @@ import {
   codConfirmRequiresInternalPrep,
   codConfirmRequiresWarehousePrepAtConfirm,
   codPrepStockPreviewOpts,
+  intersectDeliveryUiOptions,
   orderFulfillmentDeliveryContext,
+  tenantFulfillmentActiveUiOptions,
 } from '@/lib/order-fulfillment-delivery-options'
 import {
   listCodPreparationWarehouses,
@@ -52,6 +55,7 @@ export type UseCodConfirmFlowParams = {
   user: AuthUser | null
   userTenantId?: string
   selectedShopDomain: string | null
+  fulfillmentSettings: FulfillmentAppSettings | null
   codDeliveryUiOptions: DeliveryUiOption[]
   deferInterneExterneToPackPick: boolean
   codPurchaseReasonOptions: CodPurchaseReasonOption[]
@@ -80,6 +84,7 @@ export function useCodConfirmFlow({
   user,
   userTenantId,
   selectedShopDomain,
+  fulfillmentSettings,
   codDeliveryUiOptions,
   deferInterneExterneToPackPick,
   codPurchaseReasonOptions,
@@ -114,13 +119,22 @@ export function useCodConfirmFlow({
   } | null>(null)
 
   const confirmModalDeliveryUiOptions = useMemo(() => {
-    if (!confirmModalOrder) return codDeliveryUiOptions
-    const forOrder = codConfirmDeliveryUiOptionsForOrder(
-      orderFulfillmentDeliveryContext(confirmModalOrder),
-      codDeliveryUiOptions,
-    )
-    return forOrder.length > 0 ? forOrder : codDeliveryUiOptions
-  }, [confirmModalOrder, codDeliveryUiOptions])
+    const settingsModes =
+      fulfillmentSettings != null
+        ? tenantFulfillmentActiveUiOptions(fulfillmentSettings)
+        : null
+    const base = (() => {
+      if (!confirmModalOrder) return codDeliveryUiOptions
+      const forOrder = codConfirmDeliveryUiOptionsForOrder(
+        orderFulfillmentDeliveryContext(confirmModalOrder),
+        codDeliveryUiOptions,
+      )
+      return forOrder.length > 0 ? forOrder : codDeliveryUiOptions
+    })()
+    return fulfillmentSettings != null
+      ? intersectDeliveryUiOptions(base, settingsModes ?? [])
+      : base
+  }, [confirmModalOrder, codDeliveryUiOptions, fulfillmentSettings])
 
   const confirmModalDeliveryForcedOption = useMemo(() => {
     if (!confirmModalOrder) {

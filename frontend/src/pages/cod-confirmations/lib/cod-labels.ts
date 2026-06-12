@@ -532,8 +532,8 @@ export function visiblePageItems(
 }
 
 export function codShopDisplayLabel(domain: string | null, list: ShopifyStore[]): string {
-  if (!domain) return 'Choisir…'
+  if (!domain) return 'Tout'
   const row = list.find((s) => s.shopDomain === domain)
-  if (!row) return 'Choisir…'
+  if (!row) return 'Tout'
   return row.storeName?.trim() || row.shopDomain.split('.')[0]
 }
