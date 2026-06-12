@@ -70,7 +70,10 @@ import {
 } from './cod-orders-table.util'
 import type { CreateManualCodOrderDto } from './dto/create-manual-cod-order.dto'
 import type { ListCodOrdersTableDto } from './dto/list-cod-orders-table.dto'
-import { extractStorefrontWebsiteIdFromShopDomain } from '../websites/website-channel.service'
+import {
+  extractStorefrontWebsiteIdFromShopDomain,
+  websiteStorefrontShopDomain,
+} from '../websites/website-channel.service'
 
 const FETCH_TIMEOUT_MS = 25_000
 const MAX_RETRIES = 2
@@ -1177,6 +1180,56 @@ export class ShopifyService {
         tenantId: l.shopifyStore.tenantId,
       }))
       .sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1))
+  }
+
+  /** Boutiques Shopify + vitrines natives (canaux MANUAL) pour le sélecteur Confirmation COD. */
+  async listCodSourcesForUser(
+    userId: string,
+    isSuperAdmin: boolean,
+    tenantId: string,
+  ): Promise<
+    Array<{
+      id: string
+      shopDomain: string
+      storeName: string | null
+      isActive: boolean
+      createdAt: string
+      tenantId: string | null
+      source: 'shopify' | 'storefront'
+    }>
+  > {
+    const shopifyStores = await this.listStoresForUser(userId, isSuperAdmin, tenantId)
+    const tid = tenantId.trim()
+    const websites = await this.prisma.website.findMany({
+      where: {
+        tenantId: tid,
+        channelIntegrationId: { not: null },
+        channelIntegration: { type: 'MANUAL' },
+      },
+      select: {
+        id: true,
+        name: true,
+        subdomain: true,
+        createdAt: true,
+        channelIntegration: { select: { shopDomain: true } },
+      },
+      orderBy: { createdAt: 'desc' },
+    })
+    const storefrontSources = websites.map((w) => ({
+      id: `storefront:${w.id}`,
+      shopDomain:
+        w.channelIntegration?.shopDomain?.trim() ||
+        websiteStorefrontShopDomain(w.id),
+      storeName: `${w.name.trim()} (Vitrine)`,
+      isActive: true,
+      createdAt: w.createdAt.toISOString(),
+      tenantId: tid,
+      source: 'storefront' as const,
+    }))
+    return [
+      ...shopifyStores.map((s) => ({ ...s, source: 'shopify' as const })),
+      ...storefrontSources,
+    ]
   }
 
   async deactivateStore(

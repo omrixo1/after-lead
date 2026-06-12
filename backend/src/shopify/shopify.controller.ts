@@ -109,6 +109,20 @@ export class ShopifyController {
     )
   }
 
+  /** Boutiques Shopify + vitrines natives — sélecteur Confirmation COD. */
+  @Get('cod-sources')
+  listCodSources(
+    @Req() req: { user: JwtPayloadUser },
+    @Query('tenantId') tenantId?: string,
+  ) {
+    const access = shopAccess(req, tenantId)
+    return this.shopify.listCodSourcesForUser(
+      req.user.sub,
+      req.user.isSuperAdmin,
+      access.tenantId,
+    )
+  }
+
   @Delete('stores/:id')
   @UseGuards(SuperAdminGuard)
   removeStore(
