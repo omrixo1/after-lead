@@ -140,6 +140,18 @@ function resolveInterne(
     input.packStatus != null
 
   if (!inPipeline) {
+    const codStatus = input.codStatus?.trim()
+    if (codStatus) {
+      return {
+        code: 'not_in_pipeline',
+        label: 'En confirmation',
+        source: 'cod',
+        channelFulfillmentStatus: input.channelFulfillmentStatus ?? null,
+      }
+    }
+    if (input.packStatus == null) {
+      return null
+    }
     return {
       code: 'not_in_pipeline',
       label: '—',
