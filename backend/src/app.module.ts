@@ -53,6 +53,10 @@ import { ReturnsModule } from './returns/returns.module'
 import { WalletModule } from './wallet/wallet.module'
 import { HealthModule } from './health/health.module'
 import { CurrencyModule } from './currency/currency.module'
+import { StorefrontCatalogModule } from './storefront-catalog/storefront-catalog.module'
+import { StorefrontCheckoutModule } from './storefront-checkout/storefront-checkout.module'
+import { StorefrontPublicModule } from './storefront-public/storefront-public.module'
+import { WebsitesModule } from './websites/websites.module'
 
 @Module({
   imports: [
@@ -97,6 +101,10 @@ import { CurrencyModule } from './currency/currency.module'
     WalletModule,
     ReturnsModule,
     HealthModule,
+    WebsitesModule,
+    StorefrontCatalogModule,
+    StorefrontPublicModule,
+    StorefrontCheckoutModule,
   ],
   providers: [
     {

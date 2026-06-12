@@ -16,6 +16,7 @@ import { ChannelsController } from './channels.controller'
 import { FulfillmentCentersModule } from '../fulfillment-centers/fulfillment-center.module'
 import { FulfillmentCenterAutoRoutingService } from './fulfillment-center-auto-routing.service'
 import { WebhookReplayService } from './webhook-replay.service'
+import { ChannelStockPushService } from './channel-stock-push.service'
 
 @Module({
   imports: [
@@ -36,7 +37,16 @@ import { WebhookReplayService } from './webhook-replay.service'
     ChannelService,
     FulfillmentCenterAutoRoutingService,
     WebhookReplayService,
+    ChannelStockPushService,
   ],
-  exports: [ShopifyAdapter, WoocommerceAdapter, PrestaShopAdapter, ManualAdapter, ApiAdapter, ChannelService],
+  exports: [
+    ShopifyAdapter,
+    WoocommerceAdapter,
+    PrestaShopAdapter,
+    ManualAdapter,
+    ApiAdapter,
+    ChannelService,
+    ChannelStockPushService,
+  ],
 })
 export class ChannelsModule {}

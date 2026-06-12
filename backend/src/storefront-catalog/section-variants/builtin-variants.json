@@ -1,0 +1,934 @@
+[
+  {
+    "id": "richHero-image-right",
+    "sectionType": "richHero",
+    "label": "Hero — image à droite",
+    "thumbnail": "/section-variants/rich-hero-image-right.svg",
+    "scope": "builtin",
+    "props": {
+      "appearanceBackground": "theme:background",
+      "appearanceText": "theme:text",
+      "appearancePadding": "theme:spacing",
+      "appearanceAlign": "theme:inherit",
+      "layoutWidth": "boxed",
+      "sectionAnchorId": "",
+      "layoutContentAlign": "theme:inherit",
+      "eyebrow": "Paiement à la livraison · Tunisie",
+      "heading": "Commandez en ligne, payez à la réception",
+      "highlightPhrase": "payez à la réception",
+      "showBullets": true,
+      "bullets": [
+        {
+          "text": "Livraison rapide partout en Tunisie"
+        },
+        {
+          "text": "Pas de paiement en ligne — zéro risque"
+        },
+        {
+          "text": "Service client 7j/7"
+        }
+      ],
+      "ctaLabel": "Commander maintenant",
+      "ctaUrl": "#commander",
+      "imageUrl": "",
+      "imagePosition": "right",
+      "mobileImageFirst": false,
+      "layoutVerticalAlign": "center"
+    },
+    "blocks": []
+  },
+  {
+    "id": "richHero-image-left",
+    "sectionType": "richHero",
+    "label": "Hero — image à gauche",
+    "thumbnail": "/section-variants/rich-hero-image-left.svg",
+    "scope": "builtin",
+    "props": {
+      "appearanceBackground": "theme:background",
+      "appearanceText": "theme:text",
+      "appearancePadding": "theme:spacing",
+      "appearanceAlign": "theme:inherit",
+      "layoutWidth": "boxed",
+      "sectionAnchorId": "",
+      "layoutContentAlign": "theme:inherit",
+      "eyebrow": "Paiement à la livraison · Tunisie",
+      "heading": "Votre boutique COD en Tunisie",
+      "highlightPhrase": "en Tunisie",
+      "showBullets": true,
+      "bullets": [
+        {
+          "text": "Livraison rapide partout en Tunisie"
+        },
+        {
+          "text": "Pas de paiement en ligne — zéro risque"
+        },
+        {
+          "text": "Service client 7j/7"
+        }
+      ],
+      "ctaLabel": "Commander maintenant",
+      "ctaUrl": "#commander",
+      "imageUrl": "",
+      "imagePosition": "left",
+      "mobileImageFirst": true,
+      "layoutVerticalAlign": "center"
+    },
+    "blocks": []
+  },
+  {
+    "id": "richHero-centered-minimal",
+    "sectionType": "richHero",
+    "label": "Hero — centré minimal",
+    "thumbnail": "/section-variants/rich-hero-centered.svg",
+    "scope": "builtin",
+    "props": {
+      "appearanceBackground": "theme:background",
+      "appearanceText": "theme:text",
+      "appearancePadding": "theme:spacing",
+      "appearanceAlign": "theme:inherit",
+      "layoutWidth": "boxed",
+      "sectionAnchorId": "",
+      "layoutContentAlign": "center",
+      "eyebrow": "Livraison 24–48h",
+      "heading": "Une offre claire, une commande simple",
+      "highlightPhrase": "une commande simple",
+      "showBullets": false,
+      "bullets": [
+        {
+          "text": "Livraison rapide partout en Tunisie"
+        },
+        {
+          "text": "Pas de paiement en ligne — zéro risque"
+        },
+        {
+          "text": "Service client 7j/7"
+        }
+      ],
+      "ctaLabel": "Commander maintenant",
+      "ctaUrl": "#commander",
+      "imageUrl": "",
+      "imagePosition": "left",
+      "mobileImageFirst": false,
+      "layoutVerticalAlign": "center"
+    },
+    "blocks": []
+  },
+  {
+    "id": "richHero-primary-banner",
+    "sectionType": "richHero",
+    "label": "Hero — bandeau primaire",
+    "thumbnail": "/section-variants/rich-hero-primary.svg",
+    "scope": "builtin",
+    "props": {
+      "appearanceBackground": "theme:primary",
+      "appearanceText": "theme:background",
+      "appearancePadding": "theme:spacing",
+      "appearanceAlign": "theme:inherit",
+      "layoutWidth": "boxed",
+      "sectionAnchorId": "",
+      "layoutContentAlign": "theme:inherit",
+      "eyebrow": "Paiement à la livraison · Tunisie",
+      "heading": "Profitez de l’offre du moment",
+      "highlightPhrase": "offre du moment",
+      "showBullets": true,
+      "bullets": [
+        {
+          "text": "Livraison rapide partout en Tunisie"
+        },
+        {
+          "text": "Pas de paiement en ligne — zéro risque"
+        },
+        {
+          "text": "Service client 7j/7"
+        }
+      ],
+      "ctaLabel": "J’en profite",
+      "ctaUrl": "#commander",
+      "imageUrl": "",
+      "imagePosition": "left",
+      "mobileImageFirst": false,
+      "layoutVerticalAlign": "center"
+    },
+    "blocks": []
+  },
+  {
+    "id": "richHero-promo-urgent",
+    "sectionType": "richHero",
+    "label": "Hero — promo urgente",
+    "thumbnail": "/section-variants/rich-hero-promo.svg",
+    "scope": "builtin",
+    "props": {
+      "appearanceBackground": "theme:secondary",
+      "appearanceText": "theme:background",
+      "appearancePadding": "theme:spacing",
+      "appearanceAlign": "theme:inherit",
+      "layoutWidth": "boxed",
+      "sectionAnchorId": "",
+      "layoutContentAlign": "theme:inherit",
+      "eyebrow": "🔥 Stock limité",
+      "heading": "Dernières pièces — commandez avant minuit",
+      "highlightPhrase": "avant minuit",
+      "showBullets": true,
+      "bullets": [
+        {
+          "text": "Livraison rapide partout en Tunisie"
+        },
+        {
+          "text": "Pas de paiement en ligne — zéro risque"
+        },
+        {
+          "text": "Service client 7j/7"
+        }
+      ],
+      "ctaLabel": "Commander maintenant",
+      "ctaUrl": "#commander",
+      "imageUrl": "",
+      "imagePosition": "left",
+      "mobileImageFirst": false,
+      "layoutVerticalAlign": "center"
+    },
+    "blocks": []
+  },
+  {
+    "id": "trustBar-default",
+    "sectionType": "trustBar",
+    "label": "Confiance — 4 icônes",
+    "thumbnail": "/section-variants/trust-bar-default.svg",
+    "scope": "builtin",
+    "props": {
+      "appearanceBackground": "theme:background",
+      "appearanceText": "theme:text",
+      "appearancePadding": "theme:spacing",
+      "appearanceAlign": "theme:inherit",
+      "layoutWidth": "boxed",
+      "sectionAnchorId": "",
+      "layoutContentAlign": "theme:inherit",
+      "items": [
+        {
+          "icon": "truck",
+          "label": "Livraison rapide"
+        },
+        {
+          "icon": "card",
+          "label": "Paiement à la livraison"
+        },
+        {
+          "icon": "shield",
+          "label": "Produits authentiques"
+        },
+        {
+          "icon": "clock",
+          "label": "Support réactif"
+        }
+      ],
+      "layoutPaddingTop": 24,
+      "layoutPaddingBottom": 24
+    },
+    "blocks": []
+  },
+  {
+    "id": "trustBar-compact",
+    "sectionType": "trustBar",
+    "label": "Confiance — compact",
+    "thumbnail": "/section-variants/trust-bar-compact.svg",
+    "scope": "builtin",
+    "props": {
+      "appearanceBackground": "theme:background",
+      "appearanceText": "theme:text",
+      "appearancePadding": "theme:spacing",
+      "appearanceAlign": "theme:inherit",
+      "layoutWidth": "boxed",
+      "sectionAnchorId": "",
+      "layoutContentAlign": "theme:inherit",
+      "items": [
+        {
+          "icon": "truck",
+          "label": "Livraison rapide"
+        },
+        {
+          "icon": "card",
+          "label": "COD"
+        },
+        {
+          "icon": "shield",
+          "label": "Authentique"
+        }
+      ],
+      "layoutPaddingTop": 16,
+      "layoutPaddingBottom": 16
+    },
+    "blocks": []
+  },
+  {
+    "id": "trustBar-surface",
+    "sectionType": "trustBar",
+    "label": "Confiance — fond surface",
+    "thumbnail": "/section-variants/trust-bar-surface.svg",
+    "scope": "builtin",
+    "props": {
+      "appearanceBackground": "theme:surface",
+      "appearanceText": "theme:text",
+      "appearancePadding": "theme:spacing",
+      "appearanceAlign": "theme:inherit",
+      "layoutWidth": "boxed",
+      "sectionAnchorId": "",
+      "layoutContentAlign": "theme:inherit",
+      "items": [
+        {
+          "icon": "truck",
+          "label": "Livraison rapide"
+        },
+        {
+          "icon": "card",
+          "label": "Paiement à la livraison"
+        },
+        {
+          "icon": "shield",
+          "label": "Produits authentiques"
+        },
+        {
+          "icon": "clock",
+          "label": "Support réactif"
+        }
+      ],
+      "layoutPaddingTop": 24,
+      "layoutPaddingBottom": 24
+    },
+    "blocks": []
+  },
+  {
+    "id": "trustBar-primary",
+    "sectionType": "trustBar",
+    "label": "Confiance — bandeau primaire",
+    "thumbnail": "/section-variants/trust-bar-primary.svg",
+    "scope": "builtin",
+    "props": {
+      "appearanceBackground": "theme:primary",
+      "appearanceText": "theme:background",
+      "appearancePadding": "theme:spacing",
+      "appearanceAlign": "theme:inherit",
+      "layoutWidth": "boxed",
+      "sectionAnchorId": "",
+      "layoutContentAlign": "theme:inherit",
+      "items": [
+        {
+          "icon": "truck",
+          "label": "Livraison rapide"
+        },
+        {
+          "icon": "card",
+          "label": "Paiement à la livraison"
+        },
+        {
+          "icon": "shield",
+          "label": "Produits authentiques"
+        },
+        {
+          "icon": "clock",
+          "label": "Support réactif"
+        }
+      ],
+      "layoutPaddingTop": 24,
+      "layoutPaddingBottom": 24
+    },
+    "blocks": []
+  },
+  {
+    "id": "featuredProducts-grid-3",
+    "sectionType": "featuredProducts",
+    "label": "Produits — grille 3 colonnes",
+    "thumbnail": "/section-variants/products-grid-3.svg",
+    "scope": "builtin",
+    "props": {
+      "appearanceBackground": "theme:background",
+      "appearanceText": "theme:text",
+      "appearancePadding": "theme:spacing",
+      "appearanceAlign": "theme:inherit",
+      "layoutWidth": "boxed",
+      "sectionAnchorId": "",
+      "layoutContentAlign": "theme:inherit",
+      "title": "Nos best-sellers",
+      "subtitle": "Sélectionnés pour vous — paiement à la livraison.",
+      "productQuery": {
+        "source": "collection",
+        "collectionId": "col-soins-visage",
+        "limit": 6,
+        "includeSubcollections": false
+      },
+      "columns": "3",
+      "showPrice": true,
+      "showBadge": true,
+      "showQuantity": true,
+      "ctaLabel": "Commander"
+    },
+    "blocks": []
+  },
+  {
+    "id": "featuredProducts-grid-2",
+    "sectionType": "featuredProducts",
+    "label": "Produits — grille 2 colonnes",
+    "thumbnail": "/section-variants/products-grid-2.svg",
+    "scope": "builtin",
+    "props": {
+      "appearanceBackground": "theme:background",
+      "appearanceText": "theme:text",
+      "appearancePadding": "theme:spacing",
+      "appearanceAlign": "theme:inherit",
+      "layoutWidth": "boxed",
+      "sectionAnchorId": "",
+      "layoutContentAlign": "theme:inherit",
+      "title": "Produits en vedette",
+      "subtitle": "Idéal pour promos et offres limitées.",
+      "productQuery": {
+        "source": "collection",
+        "collectionId": "col-soins-visage",
+        "limit": 6,
+        "includeSubcollections": false
+      },
+      "columns": "2",
+      "showPrice": true,
+      "showBadge": true,
+      "showQuantity": true,
+      "ctaLabel": "Commander"
+    },
+    "blocks": []
+  },
+  {
+    "id": "featuredProducts-surface",
+    "sectionType": "featuredProducts",
+    "label": "Produits — fond surface",
+    "thumbnail": "/section-variants/products-surface.svg",
+    "scope": "builtin",
+    "props": {
+      "appearanceBackground": "theme:surface",
+      "appearanceText": "theme:text",
+      "appearancePadding": "theme:spacing",
+      "appearanceAlign": "theme:inherit",
+      "layoutWidth": "boxed",
+      "sectionAnchorId": "",
+      "layoutContentAlign": "theme:inherit",
+      "title": "Catalogue",
+      "subtitle": "Des produits sélectionnés pour vous.",
+      "productQuery": {
+        "source": "collection",
+        "collectionId": "col-soins-visage",
+        "limit": 6,
+        "includeSubcollections": false
+      },
+      "columns": "4",
+      "showPrice": true,
+      "showBadge": true,
+      "showQuantity": true,
+      "ctaLabel": "Commander"
+    },
+    "blocks": []
+  },
+  {
+    "id": "featuredProducts-promo",
+    "sectionType": "featuredProducts",
+    "label": "Produits — promo",
+    "thumbnail": "/section-variants/products-promo.svg",
+    "scope": "builtin",
+    "props": {
+      "appearanceBackground": "theme:background",
+      "appearanceText": "theme:text",
+      "appearancePadding": "theme:spacing",
+      "appearanceAlign": "theme:inherit",
+      "layoutWidth": "boxed",
+      "sectionAnchorId": "",
+      "layoutContentAlign": "theme:inherit",
+      "title": "🔥 Offres du moment",
+      "subtitle": "Quantités limitées — commandez vite.",
+      "productQuery": {
+        "source": "collection",
+        "collectionId": "col-soins-visage",
+        "limit": 6,
+        "includeSubcollections": false
+      },
+      "columns": "2",
+      "showPrice": true,
+      "showBadge": true,
+      "showQuantity": true,
+      "ctaLabel": "Commander"
+    },
+    "blocks": []
+  },
+  {
+    "id": "comparisonTable-cod",
+    "sectionType": "comparisonTable",
+    "label": "Comparatif — avantages COD",
+    "thumbnail": "/section-variants/comparison-cod.svg",
+    "scope": "builtin",
+    "props": {
+      "appearanceBackground": "theme:background",
+      "appearanceText": "theme:text",
+      "appearancePadding": "theme:spacing",
+      "appearanceAlign": "theme:inherit",
+      "layoutWidth": "boxed",
+      "sectionAnchorId": "",
+      "layoutContentAlign": "theme:inherit",
+      "title": "Pourquoi commander chez nous ?",
+      "ourLabel": "Nous",
+      "theirLabel": "Autres sites",
+      "rows": [
+        {
+          "feature": "Paiement à la livraison",
+          "us": true,
+          "them": false
+        },
+        {
+          "feature": "Livraison 24–48h",
+          "us": true,
+          "them": false
+        },
+        {
+          "feature": "Support en arabe / français",
+          "us": true,
+          "them": false
+        },
+        {
+          "feature": "Retours simples",
+          "us": true,
+          "them": false
+        }
+      ]
+    },
+    "blocks": []
+  },
+  {
+    "id": "comparisonTable-extended",
+    "sectionType": "comparisonTable",
+    "label": "Comparatif — étendu",
+    "thumbnail": "/section-variants/comparison-extended.svg",
+    "scope": "builtin",
+    "props": {
+      "appearanceBackground": "theme:background",
+      "appearanceText": "theme:text",
+      "appearancePadding": "theme:spacing",
+      "appearanceAlign": "theme:inherit",
+      "layoutWidth": "boxed",
+      "sectionAnchorId": "",
+      "layoutContentAlign": "theme:inherit",
+      "title": "Pourquoi commander chez nous ?",
+      "ourLabel": "Nous",
+      "theirLabel": "Autres sites",
+      "rows": [
+        {
+          "feature": "Paiement à la livraison",
+          "us": true,
+          "them": false
+        },
+        {
+          "feature": "Livraison 24–48h",
+          "us": true,
+          "them": false
+        },
+        {
+          "feature": "Support FR / AR",
+          "us": true,
+          "them": false
+        },
+        {
+          "feature": "Retours simples",
+          "us": true,
+          "them": false
+        },
+        {
+          "feature": "Garantie satisfait",
+          "us": true,
+          "them": false
+        },
+        {
+          "feature": "Prix transparents",
+          "us": true,
+          "them": false
+        }
+      ]
+    },
+    "blocks": []
+  },
+  {
+    "id": "comparisonTable-surface",
+    "sectionType": "comparisonTable",
+    "label": "Comparatif — fond surface",
+    "thumbnail": "/section-variants/comparison-surface.svg",
+    "scope": "builtin",
+    "props": {
+      "appearanceBackground": "theme:surface",
+      "appearanceText": "theme:text",
+      "appearancePadding": "theme:spacing",
+      "appearanceAlign": "theme:inherit",
+      "layoutWidth": "boxed",
+      "sectionAnchorId": "",
+      "layoutContentAlign": "theme:inherit",
+      "title": "Pourquoi commander chez nous ?",
+      "ourLabel": "Nous",
+      "theirLabel": "Autres sites",
+      "rows": [
+        {
+          "feature": "Paiement à la livraison",
+          "us": true,
+          "them": false
+        },
+        {
+          "feature": "Livraison 24–48h",
+          "us": true,
+          "them": false
+        },
+        {
+          "feature": "Support en arabe / français",
+          "us": true,
+          "them": false
+        },
+        {
+          "feature": "Retours simples",
+          "us": true,
+          "them": false
+        }
+      ]
+    },
+    "blocks": []
+  },
+  {
+    "id": "testimonials-three-columns",
+    "sectionType": "testimonials",
+    "label": "Témoignages — 3 colonnes",
+    "thumbnail": "/section-variants/testimonials-3.svg",
+    "scope": "builtin",
+    "props": {
+      "appearanceBackground": "theme:background",
+      "appearanceText": "theme:text",
+      "appearancePadding": "theme:spacing",
+      "appearanceAlign": "theme:inherit",
+      "layoutWidth": "boxed",
+      "sectionAnchorId": "",
+      "layoutContentAlign": "theme:inherit",
+      "title": "Ce que disent nos clients",
+      "subtitle": "Des avis authentiques de nos clients en Tunisie.",
+      "columns": "3",
+      "showAggregate": true,
+      "aggregateScore": 4.9,
+      "reviewCount": "2 400+"
+    },
+    "blocks": [
+      {
+        "type": "testimonialItem",
+        "props": {
+          "appearanceBackground": "theme:surface",
+          "appearanceText": "theme:text",
+          "appearancePadding": "theme:spacing",
+          "appearanceAlign": "theme:inherit",
+          "layoutWidth": "boxed",
+          "sectionAnchorId": "",
+          "layoutContentAlign": "theme:inherit",
+          "quote": "Livraison rapide et équipe très professionnelle.",
+          "author": "Sami K.",
+          "role": "Sfax",
+          "showStars": true,
+          "showAvatar": true,
+          "rating": 5
+        }
+      },
+      {
+        "type": "testimonialItem",
+        "props": {
+          "appearanceBackground": "theme:surface",
+          "appearanceText": "theme:text",
+          "appearancePadding": "theme:spacing",
+          "appearanceAlign": "theme:inherit",
+          "layoutWidth": "boxed",
+          "sectionAnchorId": "",
+          "layoutContentAlign": "theme:inherit",
+          "quote": "Produits de qualité, livraison à Tunis en 24h.",
+          "author": "Leila M.",
+          "role": "Tunis",
+          "showStars": true,
+          "showAvatar": true,
+          "rating": 5
+        }
+      }
+    ]
+  },
+  {
+    "id": "testimonials-two-columns",
+    "sectionType": "testimonials",
+    "label": "Témoignages — 2 colonnes",
+    "thumbnail": "/section-variants/testimonials-2.svg",
+    "scope": "builtin",
+    "props": {
+      "appearanceBackground": "theme:background",
+      "appearanceText": "theme:text",
+      "appearancePadding": "theme:spacing",
+      "appearanceAlign": "theme:inherit",
+      "layoutWidth": "boxed",
+      "sectionAnchorId": "",
+      "layoutContentAlign": "theme:inherit",
+      "title": "Ce que disent nos clients",
+      "subtitle": "Des avis authentiques de nos clients en Tunisie.",
+      "columns": "2",
+      "showAggregate": true,
+      "aggregateScore": 4.9,
+      "reviewCount": "2 400+"
+    },
+    "blocks": [
+      {
+        "type": "testimonialItem",
+        "props": {
+          "appearanceBackground": "theme:surface",
+          "appearanceText": "theme:text",
+          "appearancePadding": "theme:spacing",
+          "appearanceAlign": "theme:inherit",
+          "layoutWidth": "boxed",
+          "sectionAnchorId": "",
+          "layoutContentAlign": "theme:inherit",
+          "quote": "Livraison rapide et équipe très professionnelle.",
+          "author": "Sami K.",
+          "role": "Sfax",
+          "showStars": true,
+          "showAvatar": true,
+          "rating": 5
+        }
+      },
+      {
+        "type": "testimonialItem",
+        "props": {
+          "appearanceBackground": "theme:surface",
+          "appearanceText": "theme:text",
+          "appearancePadding": "theme:spacing",
+          "appearanceAlign": "theme:inherit",
+          "layoutWidth": "boxed",
+          "sectionAnchorId": "",
+          "layoutContentAlign": "theme:inherit",
+          "quote": "Livraison rapide et équipe très professionnelle.",
+          "author": "Karim B.",
+          "role": "Sfax",
+          "showStars": true,
+          "showAvatar": true,
+          "rating": 5
+        }
+      }
+    ]
+  },
+  {
+    "id": "testimonials-aggregate",
+    "sectionType": "testimonials",
+    "label": "Témoignages — note agrégée",
+    "thumbnail": "/section-variants/testimonials-score.svg",
+    "scope": "builtin",
+    "props": {
+      "appearanceBackground": "theme:background",
+      "appearanceText": "theme:text",
+      "appearancePadding": "theme:spacing",
+      "appearanceAlign": "theme:inherit",
+      "layoutWidth": "boxed",
+      "sectionAnchorId": "",
+      "layoutContentAlign": "theme:inherit",
+      "title": "Ils nous font confiance",
+      "subtitle": "Des avis authentiques de nos clients en Tunisie.",
+      "columns": "3",
+      "showAggregate": true,
+      "aggregateScore": 4.9,
+      "reviewCount": "3 200+"
+    },
+    "blocks": [
+      {
+        "type": "testimonialItem",
+        "props": {
+          "appearanceBackground": "theme:surface",
+          "appearanceText": "theme:text",
+          "appearancePadding": "theme:spacing",
+          "appearanceAlign": "theme:inherit",
+          "layoutWidth": "boxed",
+          "sectionAnchorId": "",
+          "layoutContentAlign": "theme:inherit",
+          "quote": "Livraison rapide et équipe très professionnelle.",
+          "author": "Sami K.",
+          "role": "Sfax",
+          "showStars": true,
+          "showAvatar": true,
+          "rating": 5
+        }
+      }
+    ]
+  },
+  {
+    "id": "testimonials-surface",
+    "sectionType": "testimonials",
+    "label": "Témoignages — fond surface",
+    "thumbnail": "/section-variants/testimonials-surface.svg",
+    "scope": "builtin",
+    "props": {
+      "appearanceBackground": "theme:surface",
+      "appearanceText": "theme:text",
+      "appearancePadding": "theme:spacing",
+      "appearanceAlign": "theme:inherit",
+      "layoutWidth": "boxed",
+      "sectionAnchorId": "",
+      "layoutContentAlign": "theme:inherit",
+      "title": "Ce que disent nos clients",
+      "subtitle": "Des avis authentiques de nos clients en Tunisie.",
+      "columns": "3",
+      "showAggregate": true,
+      "aggregateScore": 4.9,
+      "reviewCount": "2 400+"
+    },
+    "blocks": [
+      {
+        "type": "testimonialItem",
+        "props": {
+          "appearanceBackground": "theme:surface",
+          "appearanceText": "theme:text",
+          "appearancePadding": "theme:spacing",
+          "appearanceAlign": "theme:inherit",
+          "layoutWidth": "boxed",
+          "sectionAnchorId": "",
+          "layoutContentAlign": "theme:inherit",
+          "quote": "Livraison rapide et équipe très professionnelle.",
+          "author": "Sami K.",
+          "role": "Sfax",
+          "showStars": true,
+          "showAvatar": true,
+          "rating": 5
+        }
+      }
+    ]
+  },
+  {
+    "id": "faq-standard",
+    "sectionType": "faq",
+    "label": "FAQ — classique",
+    "thumbnail": "/section-variants/faq-standard.svg",
+    "scope": "builtin",
+    "props": {
+      "appearanceBackground": "theme:background",
+      "appearanceText": "theme:text",
+      "appearancePadding": "theme:spacing",
+      "appearanceAlign": "theme:inherit",
+      "layoutWidth": "boxed",
+      "sectionAnchorId": "",
+      "layoutContentAlign": "theme:inherit",
+      "title": "Questions fréquentes",
+      "subtitle": "Tout ce qu’il faut savoir avant de commander.",
+      "items": [
+        {
+          "question": "Comment payer ma commande ?",
+          "answer": "Vous payez le livreur en espèces à la réception. Aucun paiement en ligne."
+        },
+        {
+          "question": "Quels sont les délais de livraison ?",
+          "answer": "24 à 48h pour le Grand Tunis, 2 à 4 jours pour le reste du pays."
+        },
+        {
+          "question": "Puis-je annuler ma commande ?",
+          "answer": "Oui, contactez-nous avant l’expédition pour annuler sans frais."
+        }
+      ]
+    },
+    "blocks": []
+  },
+  {
+    "id": "faq-extended",
+    "sectionType": "faq",
+    "label": "FAQ — complète",
+    "thumbnail": "/section-variants/faq-extended.svg",
+    "scope": "builtin",
+    "props": {
+      "appearanceBackground": "theme:background",
+      "appearanceText": "theme:text",
+      "appearancePadding": "theme:spacing",
+      "appearanceAlign": "theme:inherit",
+      "layoutWidth": "boxed",
+      "sectionAnchorId": "",
+      "layoutContentAlign": "theme:inherit",
+      "title": "Questions fréquentes",
+      "subtitle": "Tout ce qu’il faut savoir avant de commander.",
+      "items": [
+        {
+          "question": "Comment payer ma commande ?",
+          "answer": "Vous payez le livreur en espèces à la réception."
+        },
+        {
+          "question": "Quels sont les délais de livraison ?",
+          "answer": "24 à 48h Grand Tunis, 2 à 4 jours ailleurs."
+        },
+        {
+          "question": "Puis-je annuler ma commande ?",
+          "answer": "Oui, avant expédition sans frais."
+        },
+        {
+          "question": "Livrez-vous partout en Tunisie ?",
+          "answer": "Oui, toutes les régions."
+        },
+        {
+          "question": "Comment suivre ma commande ?",
+          "answer": "Notre équipe vous appelle pour confirmer."
+        }
+      ]
+    },
+    "blocks": []
+  },
+  {
+    "id": "faq-compact",
+    "sectionType": "faq",
+    "label": "FAQ — compacte",
+    "thumbnail": "/section-variants/faq-compact.svg",
+    "scope": "builtin",
+    "props": {
+      "appearanceBackground": "theme:background",
+      "appearanceText": "theme:text",
+      "appearancePadding": "theme:spacing",
+      "appearanceAlign": "theme:inherit",
+      "layoutWidth": "boxed",
+      "sectionAnchorId": "",
+      "layoutContentAlign": "theme:inherit",
+      "title": "Questions fréquentes",
+      "subtitle": "",
+      "items": [
+        {
+          "question": "Paiement COD ?",
+          "answer": "Oui, à la livraison uniquement."
+        },
+        {
+          "question": "Délais ?",
+          "answer": "24–72h selon la région."
+        }
+      ],
+      "layoutPaddingTop": 32,
+      "layoutPaddingBottom": 32
+    },
+    "blocks": []
+  },
+  {
+    "id": "faq-surface",
+    "sectionType": "faq",
+    "label": "FAQ — fond surface",
+    "thumbnail": "/section-variants/faq-surface.svg",
+    "scope": "builtin",
+    "props": {
+      "appearanceBackground": "theme:surface",
+      "appearanceText": "theme:text",
+      "appearancePadding": "theme:spacing",
+      "appearanceAlign": "theme:inherit",
+      "layoutWidth": "boxed",
+      "sectionAnchorId": "",
+      "layoutContentAlign": "theme:inherit",
+      "title": "Questions fréquentes",
+      "subtitle": "Tout ce qu’il faut savoir avant de commander.",
+      "items": [
+        {
+          "question": "Comment payer ma commande ?",
+          "answer": "Vous payez le livreur en espèces à la réception. Aucun paiement en ligne."
+        },
+        {
+          "question": "Quels sont les délais de livraison ?",
+          "answer": "24 à 48h pour le Grand Tunis, 2 à 4 jours pour le reste du pays."
+        },
+        {
+          "question": "Puis-je annuler ma commande ?",
+          "answer": "Oui, contactez-nous avant l’expédition pour annuler sans frais."
+        }
+      ]
+    },
+    "blocks": []
+  }
+]
