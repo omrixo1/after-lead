@@ -50,6 +50,7 @@ import {
   encodeCodTableMergeCursor,
   paginateCodTableMergedOrders,
 } from './cod-table-page-merge.util'
+import { shouldShowFulfillmentConfigBadges } from './fulfillment-config-badges.util'
 import { resolveOrderDeliveryStatus } from './order-delivery-status.util'
 import {
   badCod,
@@ -1794,10 +1795,13 @@ export class ShopifyService {
     })
     const dbMs = Date.now() - dbT0
 
-    const fulfillmentConfigCount = await this.prisma.fulfillmentConfig.count({
+    const fulfillmentConfigTypes = await this.prisma.fulfillmentConfig.findMany({
       where: { tenantId: integration.tenantId },
+      select: { type: true },
     })
-    const showFulfillmentConfigBadges = fulfillmentConfigCount > 1
+    const showFulfillmentConfigBadges = shouldShowFulfillmentConfigBadges(
+      fulfillmentConfigTypes.map((c) => c.type),
+    )
 
     const hasNext = dbRows.length > limit
     const pageRows = hasNext ? dbRows.slice(0, limit) : dbRows
