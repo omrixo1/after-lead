@@ -527,6 +527,13 @@ Skeleton.tsx, store-connection-callout.tsx
 
 - [ ] **`order-delivery-status.util.ts`** est la source de vérité unique pour l’affichage livraison (label, code, source) sur **All Orders**, **COD** et **Delivery** ; miroir frontend `frontend/src/lib/order-delivery-status.ts` + tests miroir à garder alignés. Matrice `LIVRAISON_INTERNE` documentée en tête du fichier backend.
 
+### FC fulfillment cycle (next, post-deploy)
+
+- [ ] **[BUG]** Auto-dispatch FC : `executionFulfillmentType` jamais posé → `fulfillmentConfigTypeForApi` retombe sur `fulfillmentConfig.type` (`LIVRAISON_INTERNE`) → resolver branche Interne sur des commandes FC. Fix : stamp `executionFulfillmentType=FULFILLMENT_CENTER` dans `FulfillmentCenterDispatchService.tryAutoDispatchNewShopifyOrder` / `dispatchAfterCodConfirm` (`fulfillment-center-dispatch.service.ts` L143–150). Backfill commandes FC déjà dispatchées. Cause racine All Orders : FC affiché interne/canal.
+- [ ] Resolver ne lit pas `fulfillmentCenterConfirmationMode` (`FulfillmentConfig` schema L892). Mode `FULFILLMENT_CENTER` (partenaire confirme) ne doit jamais afficher « En confirmation ». Ajouter le champ à `OrderDeliveryStatusInput` + miroir frontend.
+- [ ] **Badge** : `DISTINCT fulfillmentConfig.type` rate les tenants multi-modes (1 type config, 2 modes actifs). Clé sur `fulfillmentActiveModes` ou diversité `executionFulfillmentType` par page plutôt que le nombre de rows config.
+- [ ] **[PROJECT]** Pas de resync statut Shipper.network (in-transit / delivered) — `ShipperApiClient` : `createOrder` seulement, pas `getOrder` / webhook. Plafond FC = « Expédié ». Intégration partenaire à construire.
+
 ### Styling — court terme
 
 - [ ] HrPage : remplacer hex barre onglets + surfaces (`border-erp-subtle`, `text-erp-strong`) — **pas** `ErpPageToolbar`.

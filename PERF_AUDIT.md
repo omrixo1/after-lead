@@ -396,6 +396,13 @@ await build({
 
 - [ ] **`backend/src/shopify/order-delivery-status.util.ts`** : source de vérité livraison (All Orders, COD, Delivery) — éviter toute logique label/code dupliquée côté frontend hors miroir `order-delivery-status.ts`. Matrice documentée en tête du fichier.
 
+### FC fulfillment cycle (next, post-deploy)
+
+- [ ] **[BUG]** Auto-dispatch FC : `executionFulfillmentType` jamais posé → `fulfillmentConfigTypeForApi` retombe sur `fulfillmentConfig.type` (`LIVRAISON_INTERNE`) → resolver branche Interne sur des commandes FC. Fix : stamp `executionFulfillmentType=FULFILLMENT_CENTER` dans `FulfillmentCenterDispatchService.tryAutoDispatchNewShopifyOrder` / `dispatchAfterCodConfirm` (`fulfillment-center-dispatch.service.ts` L143–150). Backfill commandes FC déjà dispatchées. Cause racine All Orders : FC affiché interne/canal.
+- [ ] Resolver ne lit pas `fulfillmentCenterConfirmationMode` (`FulfillmentConfig` schema L892). Mode `FULFILLMENT_CENTER` (partenaire confirme) ne doit jamais afficher « En confirmation ». Ajouter le champ à `OrderDeliveryStatusInput` + miroir frontend.
+- [ ] **Badge** : `DISTINCT fulfillmentConfig.type` rate les tenants multi-modes (1 type config, 2 modes actifs). Clé sur `fulfillmentActiveModes` ou diversité `executionFulfillmentType` par page plutôt que le nombre de rows config.
+- [ ] **[PROJECT]** Pas de resync statut Shipper.network (in-transit / delivered) — `ShipperApiClient` : `createOrder` seulement, pas `getOrder` / webhook. Plafond FC = « Expédié ». Intégration partenaire à construire.
+
 ### Priorité haute
 
 - [x] **Purchases** — pagination API cursor + `useInfiniteQuery` (`7592593` · `50fad3c` · backend `work-purchases`).
