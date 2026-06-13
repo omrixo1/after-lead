@@ -392,6 +392,10 @@ await build({
 
 ## 8. Backlog performance (juin 2026)
 
+### Livraison — source de vérité resolver
+
+- [ ] **`backend/src/shopify/order-delivery-status.util.ts`** : source de vérité livraison (All Orders, COD, Delivery) — éviter toute logique label/code dupliquée côté frontend hors miroir `order-delivery-status.ts`. Matrice documentée en tête du fichier.
+
 ### Priorité haute
 
 - [x] **Purchases** — pagination API cursor + `useInfiniteQuery` (`7592593` · `50fad3c` · backend `work-purchases`).

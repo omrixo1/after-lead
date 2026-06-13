@@ -1,3 +1,33 @@
+/**
+ * Source de vérité livraison ERP (`resolveOrderDeliveryStatus`).
+ * Miroir frontend : `frontend/src/lib/order-delivery-status.ts` (doit rester aligné).
+ * Consommé par : All Orders (`listOrders` → colonne Livraison), COD, DeliveryPage.
+ *
+ * Priorité : type logistique (`fulfillmentConfigType` / `executionFulfillmentType`) → pipeline
+ * interne / externe / FC → fallback canal en dernier recours uniquement.
+ *
+ * Matrice label / source — config `LIVRAISON_INTERNE`
+ * (hors `erpOrderStatus = RETURNED` → toujours « Retour » / source `erp`).
+ *
+ * | codStatus              | packStatus | channelFulfillmentStatus | Label              | Source    | Code              |
+ * |------------------------|------------|--------------------------|--------------------|-----------|-------------------|
+ * | null                   | null       | fulfilled                | fulfilled          | channel   | fulfilled         |
+ * | null                   | null       | unfulfilled / autre      | (valeur canal)     | channel   | (canal)           |
+ * | null                   | null       | null                     | —                  | channel   | unknown           |
+ * | pending / called / …   | null       | *                        | En confirmation    | cod       | not_in_pipeline   |
+ * | confirmed / shipped / …| null       | *                        | À préparer         | cod       | pending           |
+ * | confirmed + internal   | PENDING_PACK / PACKED | *             | À préparer         | pack_pick | pending           |
+ * | confirmed              | ASSIGNED (+ créneau) | *              | Livraison planifiée| pack_pick/cod | scheduled     |
+ * | confirmed              | OUT_FOR_DELIVERY | *                  | En route           | pack_pick | out_for_delivery  |
+ * | confirmed              | DELIVERED  | *                        | Livré              | pack_pick | delivered         |
+ * | confirmed              | CANCELLED  | *                        | Annulé             | pack_pick | cancelled         |
+ * | * + internal returned  | *          | *                        | Retour             | pack_pick/cod | returned      |
+ *
+ * `codShowsInternalDeliveryPipeline` : confirmed | shipped | returned.
+ * Hors pipeline interne (`!inPipeline`) : COD non-null → « En confirmation » ; sinon `null` → fallback canal.
+ *
+ * Autres types : `LIVRAISON_EXTERNE` → `resolveExterne` ; `FULFILLMENT_CENTER` → `resolveFulfillmentCenter`.
+ */
 export type FulfillmentConfigType =
   | 'FULFILLMENT_CENTER'
   | 'LIVRAISON_INTERNE'

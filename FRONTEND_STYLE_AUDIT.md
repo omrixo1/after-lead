@@ -523,6 +523,10 @@ Skeleton.tsx, store-connection-callout.tsx
 
 ## 8. Backlog détaillé
 
+### Livraison — source de vérité resolver
+
+- [ ] **`order-delivery-status.util.ts`** est la source de vérité unique pour l’affichage livraison (label, code, source) sur **All Orders**, **COD** et **Delivery** ; miroir frontend `frontend/src/lib/order-delivery-status.ts` + tests miroir à garder alignés. Matrice `LIVRAISON_INTERNE` documentée en tête du fichier backend.
+
 ### Styling — court terme
 
 - [ ] HrPage : remplacer hex barre onglets + surfaces (`border-erp-subtle`, `text-erp-strong`) — **pas** `ErpPageToolbar`.
