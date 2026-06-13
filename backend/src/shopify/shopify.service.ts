@@ -45,6 +45,7 @@ import {
   filterCodScopedOrderIds,
   isCodScopedOrderId,
 } from './cod-scoped-order-id.util'
+import { runWithManualSyntheticOrderIdRetry } from './manual-synthetic-order-id-retry.util'
 import {
   decodeCodTableMergeCursor,
   encodeCodTableMergeCursor,
@@ -2170,6 +2171,16 @@ export class ShopifyService {
     return min == null ? -1 : min - 1
   }
 
+  private withManualSyntheticOrderIdRetry<T>(
+    shopDomain: string,
+    run: (syntheticOrderId: number) => Promise<T>,
+  ): Promise<{ syntheticOrderId: number; result: T }> {
+    return runWithManualSyntheticOrderIdRetry({
+      allocate: () => this.allocateNextManualSyntheticOrderId(shopDomain),
+      run,
+    })
+  }
+
   private manualCodOrderToShopifyOrder(row: ManualCodOrder): ShopifyOrder {
     const absNum = Math.abs(row.syntheticOrderId)
     const rawLi = row.lineItems as unknown
@@ -2318,8 +2329,6 @@ export class ShopifyService {
       }
     }
 
-    const syntheticOrderId =
-      await this.allocateNextManualSyntheticOrderId(normalized)
     const lineItemsJson = dto.lineItems.map((li) => ({
       title: li.title.trim(),
       quantity: li.quantity,
@@ -2349,52 +2358,56 @@ export class ShopifyService {
     const internalDeliveryStatusDb =
       deliveryTypeDb === 'internal' ? 'pending' : null
 
-    const { manual, conf } = await this.prisma.$transaction(async (tx) => {
-      const manual = await tx.manualCodOrder.create({
-        data: {
-          tenant: { connect: { id: tid } },
-          shopDomain: normalized,
-          syntheticOrderId,
-          sourceLabel: dto.sourceLabel?.trim() || null,
-          customerFirstName: dto.customerFirstName?.trim() || null,
-          customerLastName: dto.customerLastName?.trim() || null,
-          email: dto.email?.trim() || null,
-          phone: dto.customerPhone?.trim() || null,
-          address1: dto.address1?.trim() || null,
-          city: dto.city?.trim() || null,
-          zip: dto.zip?.trim() || null,
-          totalPriceTnd: dto.totalPriceTnd,
-          currency: 'TND',
-          lineItems: lineItemsJson as unknown as Prisma.InputJsonValue,
-          insertedAsPreConfirmed: preConfirmed,
-        },
-      })
+    const { syntheticOrderId, result: created } =
+      await this.withManualSyntheticOrderIdRetry(normalized, async (syntheticOrderId) =>
+        this.prisma.$transaction(async (tx) => {
+          const manual = await tx.manualCodOrder.create({
+            data: {
+              tenant: { connect: { id: tid } },
+              shopDomain: normalized,
+              syntheticOrderId,
+              sourceLabel: dto.sourceLabel?.trim() || null,
+              customerFirstName: dto.customerFirstName?.trim() || null,
+              customerLastName: dto.customerLastName?.trim() || null,
+              email: dto.email?.trim() || null,
+              phone: dto.customerPhone?.trim() || null,
+              address1: dto.address1?.trim() || null,
+              city: dto.city?.trim() || null,
+              zip: dto.zip?.trim() || null,
+              totalPriceTnd: dto.totalPriceTnd,
+              currency: 'TND',
+              lineItems: lineItemsJson as unknown as Prisma.InputJsonValue,
+              insertedAsPreConfirmed: preConfirmed,
+            },
+          })
 
-      const conf = await tx.codOrderConfirmation.create({
-        data: {
-          shopDomain: normalized,
-          ...(channelIntegrationId
-            ? { channelIntegration: { connect: { id: channelIntegrationId } } }
-            : {}),
-          tenant: { connect: { id: tid } },
-          orderId: String(syntheticOrderId),
-          status: initialCodStatus,
-          deliveryType: deliveryTypeDb,
-          internalDeliveryStatus: internalDeliveryStatusDb,
-          customerName,
-          customerPhone: dto.customerPhone?.trim() || null,
-          notes: dto.notes?.trim() || null,
-          updatedById,
-          updatedByName,
-          purchaseReason: preConfirmed ? resolvedPurchaseReason : null,
-          calledAt: preConfirmed ? now : null,
-          confirmedAt: preConfirmed ? now : null,
-          excludeFromCodConfirmationList: preConfirmed,
-          statusHistory: [statusHistoryEntry] as unknown as Prisma.InputJsonValue,
-        },
-      })
-      return { manual, conf }
-    })
+          const conf = await tx.codOrderConfirmation.create({
+            data: {
+              shopDomain: normalized,
+              ...(channelIntegrationId
+                ? { channelIntegration: { connect: { id: channelIntegrationId } } }
+                : {}),
+              tenant: { connect: { id: tid } },
+              orderId: String(syntheticOrderId),
+              status: initialCodStatus,
+              deliveryType: deliveryTypeDb,
+              internalDeliveryStatus: internalDeliveryStatusDb,
+              customerName,
+              customerPhone: dto.customerPhone?.trim() || null,
+              notes: dto.notes?.trim() || null,
+              updatedById,
+              updatedByName,
+              purchaseReason: preConfirmed ? resolvedPurchaseReason : null,
+              calledAt: preConfirmed ? now : null,
+              confirmedAt: preConfirmed ? now : null,
+              excludeFromCodConfirmationList: preConfirmed,
+              statusHistory: [statusHistoryEntry] as unknown as Prisma.InputJsonValue,
+            },
+          })
+          return { manual, conf }
+        }),
+      )
+    const { manual, conf } = created
 
     const order = this.manualCodOrderToShopifyOrder(manual)
     const confirmation: CodOrderConfirmation = {
@@ -2482,8 +2495,6 @@ export class ShopifyService {
     const tid = input.tenantId.trim()
     const channelIntegrationId = input.channelIntegrationId.trim()
 
-    const syntheticOrderId =
-      await this.allocateNextManualSyntheticOrderId(normalized)
     const lineItemsJson = input.lineItems.map((li) => ({
       title: li.title.trim(),
       quantity: li.quantity,
@@ -2505,44 +2516,46 @@ export class ShopifyService {
       status: 'pending',
     }
 
-    const { conf } = await this.prisma.$transaction(async (tx) => {
-      await tx.manualCodOrder.create({
-        data: {
-          tenant: { connect: { id: tid } },
-          shopDomain: normalized,
-          syntheticOrderId,
-          sourceLabel: input.sourceLabel?.trim() || 'Storefront',
-          customerFirstName: input.customerFirstName?.trim() || null,
-          customerLastName: input.customerLastName?.trim() || null,
-          email: input.email?.trim() || null,
-          phone: input.customerPhone.trim(),
-          address1: input.address1?.trim() || null,
-          city: input.city?.trim() || null,
-          zip: input.zip?.trim() || null,
-          totalPriceTnd: input.totalPriceTnd,
-          currency: 'TND',
-          lineItems: lineItemsJson as unknown as Prisma.InputJsonValue,
-          insertedAsPreConfirmed: false,
-        },
-      })
+    const { syntheticOrderId, result: conf } =
+      await this.withManualSyntheticOrderIdRetry(normalized, async (syntheticOrderId) =>
+        this.prisma.$transaction(async (tx) => {
+          await tx.manualCodOrder.create({
+            data: {
+              tenant: { connect: { id: tid } },
+              shopDomain: normalized,
+              syntheticOrderId,
+              sourceLabel: input.sourceLabel?.trim() || 'Storefront',
+              customerFirstName: input.customerFirstName?.trim() || null,
+              customerLastName: input.customerLastName?.trim() || null,
+              email: input.email?.trim() || null,
+              phone: input.customerPhone.trim(),
+              address1: input.address1?.trim() || null,
+              city: input.city?.trim() || null,
+              zip: input.zip?.trim() || null,
+              totalPriceTnd: input.totalPriceTnd,
+              currency: 'TND',
+              lineItems: lineItemsJson as unknown as Prisma.InputJsonValue,
+              insertedAsPreConfirmed: false,
+            },
+          })
 
-      const conf = await tx.codOrderConfirmation.create({
-        data: {
-          shopDomain: normalized,
-          channelIntegration: { connect: { id: channelIntegrationId } },
-          tenant: { connect: { id: tid } },
-          orderId: String(syntheticOrderId),
-          status: 'pending',
-          customerName,
-          customerPhone: input.customerPhone.trim(),
-          notes: input.notes?.trim() || null,
-          updatedById: input.updatedById,
-          updatedByName: input.updatedByName,
-          statusHistory: [statusHistoryEntry] as unknown as Prisma.InputJsonValue,
-        },
-      })
-      return { conf }
-    })
+          return tx.codOrderConfirmation.create({
+            data: {
+              shopDomain: normalized,
+              channelIntegration: { connect: { id: channelIntegrationId } },
+              tenant: { connect: { id: tid } },
+              orderId: String(syntheticOrderId),
+              status: 'pending',
+              customerName,
+              customerPhone: input.customerPhone.trim(),
+              notes: input.notes?.trim() || null,
+              updatedById: input.updatedById,
+              updatedByName: input.updatedByName,
+              statusHistory: [statusHistoryEntry] as unknown as Prisma.InputJsonValue,
+            },
+          })
+        }),
+      )
 
     const absNum = Math.abs(syntheticOrderId)
     return {
