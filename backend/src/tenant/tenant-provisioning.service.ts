@@ -53,10 +53,7 @@ export class TenantProvisioningService {
     })
 
     await tx.appSettings.create({
-      data: {
-        tenantId: tenant.id,
-        fulfillmentActiveModes: [] as Prisma.InputJsonValue,
-      },
+      data: { tenantId: tenant.id },
     })
 
     await tx.user.update({

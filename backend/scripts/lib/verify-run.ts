@@ -71,10 +71,6 @@ export class VerifyRunTracker {
   readonly hrTaskIds = new Set<string>()
   readonly universalOrderIds = new Set<string>()
 
-  private appSettingsSnapshot:
-    | { tenantId: string; existed: boolean; fulfillmentActiveModes: string[] | null }
-    | null = null
-
   trackWebsite(id: string): void {
     this.websiteIds.add(id)
   }
@@ -114,20 +110,6 @@ export class VerifyRunTracker {
 
   trackUniversalOrder(id: string): void {
     this.universalOrderIds.add(id)
-  }
-
-  async snapshotAppSettings(prisma: PrismaClient, tenantId: string): Promise<void> {
-    const row = await prisma.appSettings.findUnique({
-      where: { tenantId },
-      select: { fulfillmentActiveModes: true },
-    })
-    this.appSettingsSnapshot = {
-      tenantId,
-      existed: row != null,
-      fulfillmentActiveModes: Array.isArray(row?.fulfillmentActiveModes)
-        ? (row.fulfillmentActiveModes as string[])
-        : null,
-    }
   }
 
   async cleanup(prisma: PrismaClient): Promise<VerifyCleanupReport> {
@@ -314,18 +296,6 @@ export class VerifyRunTracker {
       report.warehouses += (
         await prisma.warehouse.deleteMany({ where: { id: { in: [...this.warehouseIds] } } })
       ).count
-    }
-
-    if (this.appSettingsSnapshot) {
-      const snap = this.appSettingsSnapshot
-      if (!snap.existed) {
-        await prisma.appSettings.deleteMany({ where: { tenantId: snap.tenantId } })
-      } else if (snap.fulfillmentActiveModes != null) {
-        await prisma.appSettings.update({
-          where: { tenantId: snap.tenantId },
-          data: { fulfillmentActiveModes: snap.fulfillmentActiveModes },
-        })
-      }
     }
 
     return report

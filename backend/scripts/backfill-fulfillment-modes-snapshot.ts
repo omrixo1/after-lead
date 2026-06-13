@@ -28,30 +28,15 @@ function parseArgs(): BackfillOptions {
   }
 }
 
-function parseAppSettingsModes(raw: unknown): FulfillmentType[] {
-  if (!Array.isArray(raw)) return []
-  return normalizeFulfillmentModesFromConfig({
-    fulfillmentActiveModes: raw.map((m) => String(m)),
-    configType: null,
-  })
-}
-
-/** Modes actifs courants du tenant : AppSettings JSON, puis meilleure FulfillmentConfig. */
+/** Modes actifs courants du tenant : meilleure FulfillmentConfig (plus de modes explicites). */
 async function resolveTenantCurrentActiveModes(tenantId: string): Promise<FulfillmentType[]> {
-  const app = await prisma.appSettings.findUnique({
-    where: { tenantId },
-    select: { fulfillmentActiveModes: true },
-  })
-  const fromApp = parseAppSettingsModes(app?.fulfillmentActiveModes)
-  if (fromApp.length >= 2) return fromApp
-
   const configs = await prisma.fulfillmentConfig.findMany({
     where: { tenantId },
     select: { fulfillmentActiveModes: true, type: true, isDefault: true },
     orderBy: [{ isDefault: 'desc' }, { id: 'asc' }],
   })
 
-  let best = fromApp
+  let best: FulfillmentType[] = []
   for (const row of configs) {
     const modes = normalizeFulfillmentModesFromConfig({
       fulfillmentActiveModes: row.fulfillmentActiveModes,

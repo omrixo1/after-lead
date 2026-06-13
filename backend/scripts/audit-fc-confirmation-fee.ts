@@ -44,27 +44,6 @@ async function main() {
       2,
     ),
   )
-
-  const appRows = await prisma.appSettings.findMany({
-    select: { fulfillmentCenterConfirmationMode: true },
-  })
-  const appModeCounts: Record<string, number> = {}
-  for (const row of appRows) {
-    const key = row.fulfillmentCenterConfirmationMode?.trim() || '(null)'
-    appModeCounts[key] = (appModeCounts[key] ?? 0) + 1
-  }
-  console.log(
-    JSON.stringify(
-      {
-        appSettings: {
-          totalRows: appRows.length,
-          distinctModes: appModeCounts,
-        },
-      },
-      null,
-      2,
-    ),
-  )
 }
 
 main()

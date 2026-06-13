@@ -1,6 +1,7 @@
 import type { FulfillmentType } from '@prisma/client'
 
 import type { PrismaService } from '../prisma/prisma.service'
+import { normalizeFulfillmentModesFromConfig } from '../shopify/resolve-execution-fulfillment-type'
 import type { FulfillmentConfigWarning } from './analytics-fulfillment.util'
 import {
   loadFulfillmentPartnerRateCardMap,
@@ -58,7 +59,7 @@ export async function computeAnalyticsReadiness(
 ): Promise<AnalyticsReadiness> {
   const cid = args.channelIntegrationId?.trim()
 
-  const [normalizationGaps, inventoryCostCount, fulfillmentConfigs, appSettings, rateCards] =
+  const [normalizationGaps, inventoryCostCount, fulfillmentConfigs, rateCards] =
     await Promise.all([
       args.ordersInPeriod > 0
         ? countCohortCurrencyNormalizationGaps(prisma, {
@@ -87,19 +88,17 @@ export async function computeAnalyticsReadiness(
           fulfillmentCenterConfirmationMode: true,
         },
       }),
-      prisma.appSettings.findUnique({
-        where: { tenantId: args.tenantId },
-        select: { fulfillmentActiveModes: true },
-      }),
       loadFulfillmentPartnerRateCardMap(prisma),
     ])
 
-  const activeModesRaw = appSettings?.fulfillmentActiveModes
-  const activeModes = (
-    Array.isArray(activeModesRaw) ? activeModesRaw : []
-  ).filter((m): m is FulfillmentType =>
-    ['LIVRAISON_INTERNE', 'LIVRAISON_EXTERNE', 'FULFILLMENT_CENTER'].includes(String(m)),
-  )
+  let activeModes: FulfillmentType[] = []
+  for (const cfg of fulfillmentConfigs) {
+    const modes = normalizeFulfillmentModesFromConfig({
+      fulfillmentActiveModes: cfg.fulfillmentActiveModes,
+      configType: cfg.type,
+    })
+    if (modes.length > activeModes.length) activeModes = modes
+  }
 
   const modesToCheck =
     activeModes.length > 0

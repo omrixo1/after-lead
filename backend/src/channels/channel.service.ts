@@ -425,24 +425,12 @@ export class ChannelService {
       select: { id: true, fulfillmentActiveModes: true, type: true },
     })
 
-    const appSettingsRow = await this.prisma.appSettings.findUnique({
-      where: { tenantId: integration.tenantId },
-      select: { fulfillmentActiveModes: true },
-    })
-    const appModesRaw = appSettingsRow?.fulfillmentActiveModes
-    const appModesFromJson = Array.isArray(appModesRaw)
-      ? (appModesRaw as string[]).map((m) => String(m))
-      : []
     const fulfillmentSettings = await this.appSettings.getFulfillmentSettings(
       integration.tenantId,
       integration.id,
     )
-    const tenantActiveModes =
-      appModesFromJson.length > 0
-        ? appModesFromJson
-        : fulfillmentSettings.fulfillmentActiveModes
     const fulfillmentModesSnapshot = buildFulfillmentModesSnapshot(
-      tenantActiveModes,
+      fulfillmentSettings.fulfillmentActiveModes,
       fulfillmentConfig?.type ?? null,
     )
 

@@ -1232,12 +1232,6 @@ model AppSettings {
   shopifyClientId     String?
   /// Custom app — secret (surcharge SHOPIFY_CLIENT_SECRET si renseigné).
   shopifyClientSecret String?
-  /// Modes fulfillment actifs pour le tenant (max 2). Vide jusqu'a configuration explicite.
-  fulfillmentActiveModes Json @default("[]")
-  /// Partenaire fulfillment center choisi (requis si FULFILLMENT_CENTER actif).
-  fulfillmentCenterPartner String?
-  /// Qui confirme les commandes quand FULFILLMENT_CENTER est actif.
-  fulfillmentCenterConfirmationMode String?
   /// Societe de livraison choisie (requise si LIVRAISON_EXTERNE actif).
   deliveryCompanyPartner String?
   /// Cles API developpeur generees (JSON `{ id, apiKey, secretKey, createdAt }[]`, max 5).

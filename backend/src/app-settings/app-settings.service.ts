@@ -393,10 +393,7 @@ export class AppSettingsService {
   private async ensureRow(tenantId: string): Promise<void> {
     await this.prisma.appSettings.upsert({
       where: { tenantId },
-      create: {
-        tenantId,
-        fulfillmentActiveModes: [] as Prisma.InputJsonValue,
-      },
+      create: { tenantId },
       update: {},
     })
   }
@@ -1138,22 +1135,7 @@ export class AppSettingsService {
       }
     }
 
-    await this.syncAppSettingsFulfillmentActiveModes(tenantId, fulfillmentActiveModes)
-
     return this.getFulfillmentSettings(tenantId, integrationId ?? undefined)
-  }
-
-  /** Miroir JSON pour ingest / scripts (évite `AppSettings` vide alors que FulfillmentConfig est à jour). */
-  private async syncAppSettingsFulfillmentActiveModes(
-    tenantId: string,
-    modes: FulfillmentMode[],
-  ): Promise<void> {
-    await this.prisma.appSettings.update({
-      where: { tenantId },
-      data: {
-        fulfillmentActiveModes: modes as unknown as Prisma.InputJsonValue,
-      },
-    })
   }
 
   async deleteFulfillmentSettings(

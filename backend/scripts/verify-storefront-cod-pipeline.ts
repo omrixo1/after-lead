@@ -134,18 +134,6 @@ async function runChecks(
   })
   tracker.trackStorefrontProduct(product.id)
 
-  await tracker.snapshotAppSettings(prisma, tenant.id)
-  await prisma.appSettings.upsert({
-    where: { tenantId: tenant.id },
-    create: {
-      tenantId: tenant.id,
-      fulfillmentActiveModes: ['LIVRAISON_INTERNE'],
-    },
-    update: {
-      fulfillmentActiveModes: ['LIVRAISON_INTERNE'],
-    },
-  })
-
   await prisma.fulfillmentConfig.upsert({
     where: { channelIntegrationId },
     create: {
