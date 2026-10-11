@@ -1,12 +1,17 @@
 import { lazy, Suspense } from 'react'
 import { createBrowserRouter, Navigate, Outlet, RouterProvider } from 'react-router-dom'
 
-import { AuthProvider } from '@/auth/auth-context'
+import { homePathForUser } from '@/auth/access'
+import { AuthProvider, useAuth } from '@/auth/auth-context'
 import { RequireAuth } from '@/auth/RequireAuth'
 import { RouteErrorFallback } from '@/components/RouteErrorFallback'
 import { AppShell } from '@/components/layout/AppShell'
 import { PageLogoLoader } from '@/components/shared/after-lead-loading'
+import { AcceptInvitePage } from '@/pages/invite/AcceptInvitePage'
 import { LoginPage } from '@/pages/LoginPage'
+import { PlatformAdminsPage } from '@/pages/platform/PlatformAdminsPage'
+import { PlatformAuditPage } from '@/pages/platform/PlatformAuditPage'
+import { PlatformHomeRedirect, PlatformShell } from '@/pages/platform/PlatformShell'
 import { WelcomePage } from '@/pages/WelcomePage'
 
 const GoogleCallbackPage = lazy(() => import('@/pages/auth/GoogleCallbackPage'))
@@ -20,12 +25,19 @@ function AuthProviderLayout() {
   )
 }
 
+function HomeRedirect() {
+  const { user, status } = useAuth()
+  if (status === 'loading') return <PageLogoLoader variant="screen" />
+  return <Navigate to={homePathForUser(user)} replace />
+}
+
 const router = createBrowserRouter([
   {
     element: <AuthProviderLayout />,
     errorElement: <RouteErrorFallback />,
     children: [
       { path: '/login', element: <LoginPage /> },
+      { path: '/invite/accept', element: <AcceptInvitePage /> },
       {
         path: '/auth/google/callback',
         element: (
@@ -51,14 +63,22 @@ const router = createBrowserRouter([
               </Suspense>
             ),
           },
+          { path: '/', element: <HomeRedirect /> },
           {
-            path: '/',
+            path: '/app',
             element: <AppShell />,
+            children: [{ index: true, element: <WelcomePage /> }],
+          },
+          {
+            path: '/platform',
+            element: <PlatformShell />,
             children: [
-              { index: true, element: <WelcomePage /> },
-              { path: '*', element: <Navigate to="/" replace /> },
+              { index: true, element: <PlatformHomeRedirect /> },
+              { path: 'admins', element: <PlatformAdminsPage /> },
+              { path: 'audit', element: <PlatformAuditPage /> },
             ],
           },
+          { path: '*', element: <HomeRedirect /> },
         ],
       },
     ],

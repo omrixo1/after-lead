@@ -3,7 +3,7 @@ import { useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
 
 import type { AuthUser } from '@/auth/types'
-import { isNoWorkspaceUser, redirectToNoWorkspace } from '@/auth/access'
+import { homePathForUser, isNoWorkspaceUser, redirectToNoWorkspace } from '@/auth/access'
 import {
   setStoredAuthUser,
   setStoredRefreshToken,
@@ -37,7 +37,7 @@ export default function GoogleCallbackPage() {
           return
         }
         setStoredAuthUser(user, true)
-        window.location.replace('/dashboard')
+        window.location.replace(homePathForUser(user))
       })
       .catch((err) => {
         if (err instanceof ApiError && err.status === 403) {

@@ -2,6 +2,7 @@ import { Eye, EyeOff, ImageIcon, Loader2 } from 'lucide-react'
 import { useRef, useState } from 'react'
 import { Navigate, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 
+import { homePathForUser } from '@/auth/access'
 import { useAuth } from '@/auth/auth-context'
 import {
   AuthTurnstileField,
@@ -110,7 +111,7 @@ function SocialAuthButtons({ action }: { action: 'Sign in' | 'Sign up' }) {
 }
 
 export function LoginPage() {
-  const { login, register, status } = useAuth()
+  const { login, register, status, user } = useAuth()
   const navigate = useNavigate()
   const location = useLocation()
   const [searchParams] = useSearchParams()
@@ -165,7 +166,7 @@ export function LoginPage() {
   }
 
   if (status === 'authenticated') {
-    return <Navigate to={from && from !== '/login' ? from : '/dashboard'} replace />
+    return <Navigate to={from && from !== '/login' ? from : homePathForUser(user)} replace />
   }
 
   async function onLogin(e: React.FormEvent) {
@@ -178,8 +179,8 @@ export function LoginPage() {
     }
     setSubmitting(true)
     try {
-      await login(email.trim(), password, turnstileToken, rememberMe)
-      navigate(from && from !== '/login' ? from : '/dashboard', { replace: true })
+      const signedIn = await login(email.trim(), password, turnstileToken, rememberMe)
+      navigate(from && from !== '/login' ? from : homePathForUser(signedIn), { replace: true })
     } catch (err) {
       const feedback = authSubmitError(err, 'Connexion impossible. Réessayez.')
       setTurnstileError(feedback.turnstileError)
@@ -215,7 +216,7 @@ export function LoginPage() {
 
     setSubmitting(true)
     try {
-      await register(
+      const signedIn = await register(
         {
           email: email.trim(),
           password,
@@ -225,7 +226,7 @@ export function LoginPage() {
         turnstileToken,
         rememberMe,
       )
-      navigate(from && from !== '/login' ? from : '/dashboard', { replace: true })
+      navigate(from && from !== '/login' ? from : homePathForUser(signedIn), { replace: true })
     } catch (err) {
       const feedback = authSubmitError(err, 'Création du compte impossible. Réessayez.')
       setTurnstileError(feedback.turnstileError)

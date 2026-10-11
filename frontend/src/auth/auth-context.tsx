@@ -44,8 +44,8 @@ type AuthContextValue = {
   token: string | null
   user: AuthUser | null
   status: AuthStatus
-  login: (email: string, password: string, cfTurnstileToken: string, rememberMe?: boolean) => Promise<void>
-  register: (input: RegisterInput, cfTurnstileToken: string, rememberMe?: boolean) => Promise<void>
+  login: (email: string, password: string, cfTurnstileToken: string, rememberMe?: boolean) => Promise<AuthUser>
+  register: (input: RegisterInput, cfTurnstileToken: string, rememberMe?: boolean) => Promise<AuthUser>
   logout: () => void
   refreshUser: () => Promise<void>
 }
@@ -112,6 +112,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         body: JSON.stringify({ email, password, cfTurnstileToken }),
       })
       applySessionFromLoginResponse(res, rememberMe)
+      return res.user
     },
     [applySessionFromLoginResponse],
   )
@@ -134,6 +135,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         body: JSON.stringify(body),
       })
       applySessionFromLoginResponse(res, rememberMe)
+      return res.user
     },
     [applySessionFromLoginResponse],
   )
