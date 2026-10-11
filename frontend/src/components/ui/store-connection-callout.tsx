@@ -33,12 +33,12 @@ export function StoreConnectionCallout({
       </div>
       <div className="px-5 py-4">
         <Link
-          to="/integrations/shopify"
+          to="/integrations"
           className="inline-flex items-center gap-1.5 rounded-lg border border-sky-300 bg-white px-3 py-1.5 text-xs font-semibold text-sky-800 transition-colors hover:bg-sky-50 dark:border-sky-700 dark:bg-transparent dark:text-sky-200 dark:hover:bg-sky-950/30"
         >
-          Ouvrir Settings
+          Ouvrir
           <span aria-hidden>→</span>
-          <span>Boutique</span>
+          <span>Intégrations</span>
         </Link>
       </div>
     </div>

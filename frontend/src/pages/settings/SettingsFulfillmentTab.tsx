@@ -45,7 +45,7 @@ import {
 import { academyCard, academyPrimarySolidButtonClass } from '@/lib/academy-ui'
 import { deliveryCompanyOptions, resolveDeliveryCompanyPartnerId } from '@/lib/fulfillment-partner-labels'
 import { emitFulfillmentChanged } from '@/lib/fulfillment-events'
-import { INTEGRATIONS_SHOPIFY_PATH } from '@/lib/integrations-platforms'
+import { INTEGRATIONS_HUB_PATH } from '@/lib/integrations-platforms'
 import {
   CHANNEL_INTEGRATIONS_STALE_MS,
   channelIntegrationsQueryKey,
@@ -117,7 +117,6 @@ type SettingsFulfillmentTabProps = {
 
 export function SettingsFulfillmentTab({
   activeSection,
-  onNavigateSection,
 }: SettingsFulfillmentTabProps) {
   const { user, token } = useAuth()
   const tenantId = user?.tenantId?.trim() || undefined
@@ -530,8 +529,6 @@ export function SettingsFulfillmentTab({
     [runImpactGateThenPersist, selectedFulfillmentModes],
   )
 
-  const navigateToSection = onNavigateSection ?? (() => {})
-
   return (
     <>
       {pendingFcConfirmationMode ? (
@@ -800,19 +797,17 @@ export function SettingsFulfillmentTab({
                           <div className="rounded-lg border border-[#FDE68A] bg-[#FFFBEB] px-4 py-3 text-sm text-[#92400E] dark:border-[#78350F] dark:bg-[#78350F]/20 dark:text-[#FCD34D]">
                             <p>
                               Aucune boutique connectée.{' '}
-                              <Link to={INTEGRATIONS_SHOPIFY_PATH} className="font-medium underline">
-                                Connectez une boutique Shopify
-                              </Link>{' '}
-                              d&apos;abord.
+                              <Link to={INTEGRATIONS_HUB_PATH} className="font-medium underline">
+                                Les intégrations boutique arrivent bientôt
+                              </Link>
+                              .
                             </p>
-                            <Button
-                              type="button"
-                              variant="outline"
-                              className="mt-3 rounded-lg"
-                              onClick={() => navigateToSection('integrations')}
+                            <Link
+                              to={INTEGRATIONS_HUB_PATH}
+                              className="mt-3 inline-flex h-9 items-center rounded-lg border border-input bg-background px-3 text-sm font-medium"
                             >
-                              Aller à Boutique
-                            </Button>
+                              Ouvrir les intégrations
+                            </Link>
                           </div>
                         </div>
                       ) : (

@@ -1,10 +1,8 @@
 import {
   Briefcase,
   ChevronRight,
-  CodeXml,
   Palette,
   Shield,
-  Store,
   Truck,
   UserRound,
 } from 'lucide-react'
@@ -15,7 +13,7 @@ import {
   DEFAULT_SETTINGS_PATH,
   normalizeLegacySettingsSlug,
 } from '@/config/settings-sidebar-nav'
-import { INTEGRATIONS_SHOPIFY_PATH } from '@/lib/integrations-platforms'
+import { INTEGRATIONS_HUB_PATH } from '@/lib/integrations-platforms'
 import { academyCard } from '@/lib/academy-ui'
 import { cn } from '@/lib/utils'
 
@@ -34,13 +32,6 @@ const SettingsGeneralTab = lazy(() =>
 const SettingsFulfillmentTab = lazy(() =>
   import('./settings/SettingsFulfillmentTab').then((m) => ({ default: m.SettingsFulfillmentTab })),
 )
-const SettingsIntegrationsTab = lazy(() =>
-  import('./settings/SettingsIntegrationsTab').then((m) => ({ default: m.SettingsIntegrationsTab })),
-)
-const SettingsDeveloperTab = lazy(() =>
-  import('./settings/SettingsDeveloperTab').then((m) => ({ default: m.SettingsDeveloperTab })),
-)
-
 function buildSettingsPath(section: SettingsSection): string {
   return `/settings/${SETTINGS_SECTION_SLUG_BY_ID[section]}`
 }
@@ -63,11 +54,8 @@ export function SettingsPage(props: SettingsPageProps = {}) {
     const legacySection = searchParams.get('section')
     if (legacySection) {
       const normalized = normalizeLegacySettingsSlug(legacySection)
-      if (normalized === 'boutique') {
-        const next = new URLSearchParams(searchParams)
-        next.delete('section')
-        const qs = next.toString()
-        navigate(`${INTEGRATIONS_SHOPIFY_PATH}${qs ? `?${qs}` : ''}`, { replace: true })
+      if (normalized === 'boutique' || normalized === 'developpeurs') {
+        navigate(INTEGRATIONS_HUB_PATH, { replace: true })
         return
       }
       const next = new URLSearchParams(searchParams)
@@ -78,8 +66,7 @@ export function SettingsPage(props: SettingsPageProps = {}) {
     }
 
     if (searchParams.get('connected') === 'true' || searchParams.get('oauth_error')) {
-      const qs = searchParams.toString()
-      navigate(`${INTEGRATIONS_SHOPIFY_PATH}${qs ? `?${qs}` : ''}`, { replace: true })
+      navigate(INTEGRATIONS_HUB_PATH, { replace: true })
     }
   }, [singleSection, searchParams, navigate])
 
@@ -94,8 +81,8 @@ export function SettingsPage(props: SettingsPageProps = {}) {
       return
     }
 
-    if (rawSlug === 'boutique') {
-      navigate(INTEGRATIONS_SHOPIFY_PATH, { replace: true })
+    if (rawSlug === 'boutique' || rawSlug === 'developpeurs') {
+      navigate(INTEGRATIONS_HUB_PATH, { replace: true })
       return
     }
 
@@ -126,11 +113,9 @@ export function SettingsPage(props: SettingsPageProps = {}) {
   const menuItems: Array<{ id: SettingsSection; label: string; icon: ReactNode }> = [
     { id: 'profile', label: 'Profil', icon: <UserRound className="size-4" aria-hidden /> },
     { id: 'security', label: 'Sécurité', icon: <Shield className="size-4" aria-hidden /> },
-    { id: 'integrations', label: 'Boutique', icon: <Store className="size-4" aria-hidden /> },
     { id: 'fulfillment', label: 'Fulfillment', icon: <Truck className="size-4" aria-hidden /> },
     { id: 'hr_remuneration', label: 'RH & Rémunération', icon: <Briefcase className="size-4" aria-hidden /> },
     { id: 'appearance', label: 'Apparence & langue', icon: <Palette className="size-4" aria-hidden /> },
-    { id: 'developer', label: 'Developpeurs', icon: <CodeXml className="size-4" aria-hidden /> },
   ]
 
   const isGeneralSection = (GENERAL_SETTINGS_SECTIONS as readonly string[]).includes(activeSection)
@@ -173,13 +158,6 @@ export function SettingsPage(props: SettingsPageProps = {}) {
                 onNavigateSection={navigateToSection}
               />
               ) : null}
-          {activeSection === 'integrations' ? (
-              <SettingsIntegrationsTab
-                singleSection={singleSection}
-                onNavigateSection={navigateToSection}
-              />
-                  ) : null}
-            {activeSection === 'developer' ? <SettingsDeveloperTab /> : null}
             {isGeneralSection ? (
               <SettingsGeneralTab
                 activeSection={activeSection as (typeof GENERAL_SETTINGS_SECTIONS)[number]}

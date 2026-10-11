@@ -115,8 +115,8 @@ export function AnalyticsSetupCards({
     cards.push(
       <SetupCard key="currency" title="Normalisation des devises en cours" variant="info">
         Vos commandes sont en cours de normalisation. Revenez dans quelques minutes ou{' '}
-        <Link to="/integrations/shopify" className="font-medium underline underline-offset-2">
-          resynchronisez Shopify
+        <Link to="/integrations" className="font-medium underline underline-offset-2">
+          ouvrez les intégrations
         </Link>
         .
       </SetupCard>,

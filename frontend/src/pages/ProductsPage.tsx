@@ -21,7 +21,6 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { ApiError } from '@/lib/api'
 import { getActiveShopifyShopDomain, setActiveShopifyShopDomain } from '@/lib/active-shopify-shop'
 import {
-  listShopifyProductsCatalog,
   listShopifyStores,
   type ShopifyCatalogProduct,
   type ShopifyStore,
@@ -167,23 +166,12 @@ export function ProductsPage() {
     [token],
   )
 
-  const loadProducts = useCallback(
-    async (force = false) => {
-      if (!token || !shopDomain) return
-      setLoadingProducts(true)
-      if (force) setError(null)
-      try {
-        const rows = await listShopifyProductsCatalog(token, shopDomain)
-        setProducts(rows)
-      } catch (e) {
-        setProducts([])
-        setError(e instanceof ApiError ? e.message : 'Chargement des produits impossible.')
-      } finally {
-        setLoadingProducts(false)
-      }
-    },
-    [token, shopDomain],
-  )
+  const loadProducts = useCallback(async (_force = false) => {
+    // TODO(rebuild): integration removed – reconnect in new Integrations module
+    void _force
+    setProducts([])
+    setLoadingProducts(false)
+  }, [])
 
   useEffect(() => {
     void loadStores()
@@ -408,7 +396,9 @@ export function ProductsPage() {
             <SkeletonText lines={8} />
           ) : filtered.length === 0 ? (
             <div className="rounded-lg border border-dashed border-border p-6 text-sm text-muted-foreground">
-              Aucun produit trouve pour cette recherche.
+              {search.trim()
+                ? 'Aucun produit trouve pour cette recherche.'
+                : 'Catalogue boutique indisponible. Les intégrations seront reconnectées.'}
             </div>
           ) : (
             <div className="overflow-x-auto rounded-lg ring-1 ring-slate-900/[0.06] dark:ring-border">

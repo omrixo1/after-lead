@@ -71,9 +71,6 @@ const CrmPage = lazy(() =>
 const SectionPlaceholderPage = lazy(() =>
   import('@/pages/SectionPlaceholderPage').then((m) => ({ default: m.SectionPlaceholderPage })),
 )
-const ShopifyOrdersPage = lazy(() =>
-  import('@/pages/ShopifyOrdersPage').then((m) => ({ default: m.ShopifyOrdersPage })),
-)
 const FinancePage = lazy(() =>
   import('@/pages/FinancePage').then((m) => ({ default: m.FinancePage })),
 )
@@ -103,21 +100,6 @@ const MetaIntegrationsPage = lazy(() =>
 const ShipperIntegrationsPage = lazy(() =>
   import('@/pages/integrations/ShipperIntegrationsPage').then((m) => ({
     default: m.ShipperIntegrationsPage,
-  })),
-)
-const ShopifyIntegrationsPage = lazy(() =>
-  import('@/pages/integrations/ShopifyIntegrationsPage').then((m) => ({
-    default: m.ShopifyIntegrationsPage,
-  })),
-)
-const WooCommerceIntegrationsPage = lazy(() =>
-  import('@/pages/integrations/WooCommerceIntegrationsPage').then((m) => ({
-    default: m.WooCommerceIntegrationsPage,
-  })),
-)
-const PrestaShopIntegrationsPage = lazy(() =>
-  import('@/pages/integrations/PrestaShopIntegrationsPage').then((m) => ({
-    default: m.PrestaShopIntegrationsPage,
   })),
 )
 const IntegrationsSubpageLayout = lazy(() =>
@@ -410,7 +392,7 @@ const router = createBrowserRouter([
                   },
                   {
                     path: 'sales',
-                    element: <ShopifyOrdersPage />,
+                    element: <SectionPlaceholderPage title="Commandes" />,
                     handle: h('All Orders'),
                   },
                   {
@@ -490,12 +472,7 @@ const router = createBrowserRouter([
                   },
                   {
                     path: 'integrations/shopify',
-                    element: (
-                      <IntegrationsSubpageLayout>
-                        <ShopifyIntegrationsPage />
-                      </IntegrationsSubpageLayout>
-                    ),
-                    handle: h('Shopify'),
+                    element: <Navigate to="/integrations" replace />,
                   },
                   {
                     path: 'integrations/meta',
@@ -517,21 +494,11 @@ const router = createBrowserRouter([
                   },
                   {
                     path: 'integrations/woocommerce',
-                    element: (
-                      <IntegrationsSubpageLayout>
-                        <WooCommerceIntegrationsPage />
-                      </IntegrationsSubpageLayout>
-                    ),
-                    handle: h('WooCommerce'),
+                    element: <Navigate to="/integrations" replace />,
                   },
                   {
                     path: 'integrations/prestashop',
-                    element: (
-                      <IntegrationsSubpageLayout>
-                        <PrestaShopIntegrationsPage />
-                      </IntegrationsSubpageLayout>
-                    ),
-                    handle: h('PrestaShop'),
+                    element: <Navigate to="/integrations" replace />,
                   },
                   {
                     path: 'integrations',

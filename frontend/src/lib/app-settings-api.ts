@@ -166,28 +166,6 @@ export function patchCodAppSettings(
   })
 }
 
-export type ShopifyOAuthAppSettings = {
-  shopifyClientId: string | null
-  shopifyClientSecretSet: boolean
-  /** Aperçu masqué du secret en base (début + fin), pour placeholder — jamais le secret complet. */
-  shopifyClientSecretMasked: string | null
-}
-
-export function getShopifyOAuthAppSettings(token: string) {
-  return apiFetch<ShopifyOAuthAppSettings>('/app-settings/shopify-oauth', { token })
-}
-
-export function patchShopifyOAuthAppSettings(
-  token: string,
-  body: Partial<{ shopifyClientId: string; shopifyClientSecret: string }>,
-) {
-  return apiFetch<ShopifyOAuthAppSettings>('/app-settings/shopify-oauth', {
-    method: 'PATCH',
-    token,
-    body: JSON.stringify(body),
-  })
-}
-
 export type FulfillmentMode =
   | 'FULFILLMENT_CENTER'
   | 'LIVRAISON_EXTERNE'
@@ -205,24 +183,6 @@ export type FulfillmentAppSettings = {
 export type FulfillmentAppSettingsPerStore = FulfillmentAppSettings & {
   channelIntegrationId: string | null
   isDefault: boolean
-}
-
-export type DeveloperApiCredential = {
-  id: string
-  name: string | null
-  apiKey: string
-  secretKeyPreview: string
-  createdAt: number
-  lastUsedAt: number | null
-}
-
-export type DeveloperApiCredentialCreated = DeveloperApiCredential & {
-  secretKey: string
-}
-
-export type CreateDeveloperApiCredentialResponse = {
-  credentials: DeveloperApiCredential[]
-  created: DeveloperApiCredentialCreated
 }
 
 const FULFILLMENT_SETTINGS_CACHE_KEY = 'erp.fulfillment.settings.v1'
@@ -415,23 +375,4 @@ export function getFulfillmentChangeImpact(
   }
   const suffix = q.toString() ? `?${q}` : ''
   return apiFetch<FulfillmentChangeImpact>(`/app-settings/fulfillment/impact${suffix}`, { token })
-}
-
-export function getDeveloperApiCredentials(token: string) {
-  return apiFetch<DeveloperApiCredential[]>('/app-settings/developer-api-credentials', { token })
-}
-
-export function createDeveloperApiCredential(token: string, body: { name: string }) {
-  return apiFetch<CreateDeveloperApiCredentialResponse>('/app-settings/developer-api-credentials', {
-    method: 'POST',
-    token,
-    body: JSON.stringify(body),
-  })
-}
-
-export function deleteDeveloperApiCredential(token: string, id: string) {
-  return apiFetch<DeveloperApiCredential[]>(`/app-settings/developer-api-credentials/${id}`, {
-    method: 'DELETE',
-    token,
-  })
 }

@@ -103,14 +103,6 @@ export type ShopifyOrder = {
   }
 }
 
-export type ShopifyOrdersResponse = {
-  orders: ShopifyOrder[]
-  nextPageInfo: string | null
-  nextCursor?: string | null
-  hasMore?: boolean
-  showFulfillmentConfigBadges?: boolean
-}
-
 export type CodOrdersPagePagination = {
   total: number
   current_page: number
@@ -201,43 +193,6 @@ export function listCodSources(token: string, tenantId?: string | null) {
   return apiFetch<ShopifyStore[]>(`/shopify/cod-sources${q}`, { token })
 }
 
-export function startShopifyOAuth(token: string, shopDomain: string) {
-  return apiFetch<{ authUrl: string }>('/shopify/oauth/start', {
-    method: 'POST',
-    token,
-    body: JSON.stringify({ shopDomain }),
-  })
-}
-
-export function deleteShopifyStore(
-  token: string,
-  id: string,
-  tenantId?: string | null,
-) {
-  const q = tenantId?.trim()
-    ? `?tenantId=${encodeURIComponent(tenantId.trim())}`
-    : ''
-  return apiFetch<{ ok: true }>(`/shopify/stores/${id}${q}`, {
-    method: 'DELETE',
-    token,
-  })
-}
-
-export type ListShopifyOrdersParams = {
-  limit?: number
-  page_info?: string
-  cursor?: string
-  status?: 'open' | 'closed' | 'cancelled' | 'any'
-  /** ISO 8601, e.g. day start in UTC */
-  created_at_min?: string
-  /** ISO 8601, e.g. day end in UTC */
-  created_at_max?: string
-  financial_status?: string
-  fulfillment_status?: string
-  /** Filtre sur le type de config ERP liée à la commande. */
-  fulfillment_type?: 'FULFILLMENT_CENTER' | 'LIVRAISON_INTERNE' | 'LIVRAISON_EXTERNE'
-}
-
 /** `unitPrice` : prix du premier variant (devise de la boutique, ex. TND). */
 export type ShopifyCatalogProduct = {
   id: number
@@ -256,40 +211,6 @@ export type ShopifyCatalogProduct = {
   publishedAt: string | null
   createdAt: string | null
   updatedAt: string | null
-}
-
-/** Produits actifs Shopify pour listes déroulantes (commande manuelle, etc.). */
-export function listShopifyProductsCatalog(token: string, shopDomain: string) {
-  const d = shopDomain.trim()
-  const q = new URLSearchParams()
-  q.set('shopDomain', d)
-  return apiFetch<ShopifyCatalogProduct[]>(`/shopify/products?${q.toString()}`, {
-    token,
-    headers: shopifyHeaders(d),
-  })
-}
-
-export function listShopifyOrders(
-  token: string,
-  params: ListShopifyOrdersParams = {},
-  shopDomain?: string | null,
-) {
-  const q = new URLSearchParams()
-  if (shopDomain?.trim()) q.set('shopDomain', shopDomain.trim())
-  if (params.limit != null) q.set('limit', String(params.limit))
-  if (params.page_info) q.set('page_info', params.page_info)
-  if (params.cursor) q.set('cursor', params.cursor)
-  if (params.status) q.set('status', params.status)
-  if (params.created_at_min) q.set('created_at_min', params.created_at_min)
-  if (params.created_at_max) q.set('created_at_max', params.created_at_max)
-  if (params.financial_status) q.set('financial_status', params.financial_status)
-  if (params.fulfillment_status) q.set('fulfillment_status', params.fulfillment_status)
-  if (params.fulfillment_type) q.set('fulfillment_type', params.fulfillment_type)
-  const suffix = q.toString() ? `?${q}` : ''
-  return apiFetch<ShopifyOrdersResponse>(`/shopify/orders${suffix}`, {
-    token,
-    headers: shopifyHeaders(shopDomain),
-  })
 }
 
 export function listCodOrdersTablePage(

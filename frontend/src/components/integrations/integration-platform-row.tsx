@@ -2,10 +2,7 @@ import { ChevronRight } from 'lucide-react'
 import { Link } from 'react-router-dom'
 
 import { MetaBrandBadge } from '@/components/icons/MetaLogo'
-import { PrestaShopBrandBadge } from '@/components/icons/PrestaShopLogo'
 import { ShipperBrandBadge } from '@/components/icons/ShipperLogo'
-import { ShopifyBrandBadge } from '@/components/icons/ShopifyLogo'
-import { WooCommerceBrandBadge } from '@/components/icons/WooCommerceLogo'
 import type { IntegrationPlatformCard } from '@/lib/integrations-platforms'
 import { cn } from '@/lib/utils'
 
@@ -47,10 +44,6 @@ export function IntegrationPlatformRow({ platform, variant = 'row' }: Integratio
 }
 
 function PlatformIcon({ id }: { id: IntegrationPlatformCard['id'] }) {
-  if (id === 'shopify') return <ShopifyBrandBadge size="tile" />
-  if (id === 'woocommerce') return <WooCommerceBrandBadge size="tile" />
-  if (id === 'prestashop') return <PrestaShopBrandBadge size="tile" />
   if (id === 'meta') return <MetaBrandBadge size="tile" />
-  if (id === 'shipper') return <ShipperBrandBadge size="tile" />
-  return <MetaBrandBadge size="tile" className="opacity-50" />
+  return <ShipperBrandBadge size="tile" />
 }

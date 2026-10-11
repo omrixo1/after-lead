@@ -1,5 +1,5 @@
 import type { LucideIcon } from 'lucide-react'
-import { Building2, CodeXml, History, Palette, Plug2, Shield, Truck, UserRound } from 'lucide-react'
+import { Building2, History, Palette, Plug2, Shield, Truck, UserRound } from 'lucide-react'
 
 import { SETTINGS_SECTION_ID_BY_SLUG, SETTINGS_SECTION_SLUG_BY_ID } from '@/pages/settings/settings-types'
 
@@ -55,7 +55,6 @@ export const settingsSidebarGroups: SettingsSidebarGroup[] = [
     items: [
       { href: '/integrations', title: 'Apps', icon: Plug2 },
       { href: '/history', title: 'History', icon: History },
-      { slug: 'developpeurs', title: 'Développeurs', icon: CodeXml, superAdminOnly: true },
     ],
   },
 ]

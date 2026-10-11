@@ -27,11 +27,7 @@ import {
   TUNISIA_24_GOVERNORATES,
   type ManualOrderLineItem,
 } from '@/lib/cod-manual-order-form'
-import {
-  createManualCodOrder,
-  listShopifyProductsCatalog,
-  type ShopifyCatalogProduct,
-} from '@/lib/shopify-api'
+import { createManualCodOrder } from '@/lib/shopify-api'
 import { cn } from '@/lib/utils'
 
 export type CreateManualCodOrderActionsProps = {
@@ -95,58 +91,6 @@ export function CreateManualCodOrderActions({
 
   const selectedManualDeliveryUiOption =
     manualDeliveryForcedOption ?? manualDeliveryUiOption
-
-  const productsCatalogQuery = useQuery({
-    queryKey: ['shopify-products-catalog', shopDomain],
-    queryFn: () => listShopifyProductsCatalog(token!, shopDomain!),
-    enabled: !!token && !!shopDomain && createManualOrderOpen,
-  })
-
-  const catalogById = useMemo(() => {
-    const rows = productsCatalogQuery.data
-    if (!rows?.length) return new Map<number, ShopifyCatalogProduct>()
-    return new Map(rows.map((p) => [p.id, p]))
-  }, [productsCatalogQuery.data])
-
-  const manualOrderCatalogSubtotal = useMemo(() => {
-    let sum = 0
-    for (const line of manualLineItems) {
-      if (typeof line.productKey !== 'number') continue
-      const p = catalogById.get(line.productKey)
-      const unit = p?.unitPrice
-      if (unit == null || !Number.isFinite(unit)) continue
-      const q = Math.max(1, Math.floor(Number(line.quantity)) || 1)
-      sum += unit * q
-    }
-    return sum
-  }, [manualLineItems, catalogById])
-
-  const manualShippingFeeNumber = useMemo(() => {
-    if (manualLivraisonGratuite) return 0
-    const raw = manualFraisLivraison.trim().replace(/\s/g, '').replace(',', '.')
-    const n = Number.parseFloat(raw)
-    return Number.isFinite(n) && n >= 0 ? n : 0
-  }, [manualLivraisonGratuite, manualFraisLivraison])
-
-  const manualReturnFeeNumber = useMemo(() => {
-    const raw = manualFraisRetour.trim().replace(/\s/g, '').replace(',', '.')
-    const n = Number.parseFloat(raw)
-    return Number.isFinite(n) && n >= 0 ? n : 0
-  }, [manualFraisRetour])
-
-  const manualOrderGrandTotal = useMemo(
-    () => manualOrderCatalogSubtotal + manualShippingFeeNumber + manualReturnFeeNumber,
-    [manualOrderCatalogSubtotal, manualShippingFeeNumber, manualReturnFeeNumber],
-  )
-
-  useEffect(() => {
-    if (!createManualOrderOpen) return
-    if (manualOrderGrandTotal > 0) {
-      setManualTotal(formatManualOrderTotalDisplay(manualOrderGrandTotal))
-    } else {
-      setManualTotal('')
-    }
-  }, [createManualOrderOpen, manualOrderGrandTotal])
 
   const manualOrderSourcesList = useMemo(
     () => deriveManualOrderSourceLabelsForPicker(codSettingsQuery.data),
@@ -459,28 +403,6 @@ export function CreateManualCodOrderActions({
 
             <div className="space-y-2">
               <p className="text-sm font-medium text-foreground">Lignes produit</p>
-              {productsCatalogQuery.isError ? (
-                <div className="rounded-md border border-destructive/35 bg-destructive/5 px-2.5 py-2 text-xs text-destructive" role="alert">
-                  <p className="font-medium leading-snug">
-                    {productsCatalogQuery.error instanceof ApiError
-                      ? productsCatalogQuery.error.message
-                      : 'Impossible de charger le catalogue Shopify.'}
-                  </p>
-                  <p className="mt-1 text-[11px] font-normal leading-snug text-muted-foreground">
-                    502 = l’API Shopify a refusé la requête ou le réseau a échoué (vérifiez la connexion boutique,
-                    le scope <span className="font-mono">read_products</span>, ou redémarrez le backend en local).
-                  </p>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    className="mt-2 h-7 border-destructive/30 text-xs"
-                    onClick={() => void productsCatalogQuery.refetch()}
-                  >
-                    Réessayer
-                  </Button>
-                </div>
-              ) : null}
               <div className="space-y-2">
                 {manualLineItems.map((line, idx) => (
                   <div key={idx} className="flex flex-wrap items-end gap-2">
@@ -488,46 +410,18 @@ export function CreateManualCodOrderActions({
                       {idx === 0 ? (
                         <span className="text-[11px] text-muted-foreground">Produit</span>
                       ) : null}
-                      <select
+                      <Input
                         aria-label={idx === 0 ? 'Produit' : `Produit, ligne ${idx + 1}`}
-                        className={manualOrderSelectClass}
-                        disabled={
-                          !shopDomain ||
-                          productsCatalogQuery.isLoading ||
-                          productsCatalogQuery.isFetching
-                        }
-                        value={line.productKey === null ? '' : String(line.productKey)}
+                        value={line.title}
+                        placeholder="Nom du produit"
                         onChange={(e) => {
-                          const v = e.target.value
+                          const title = e.target.value
                           setManualLineItems((rows) =>
-                            rows.map((r, i) => {
-                              if (i !== idx) return r
-                              if (v === '') {
-                                return { ...r, productKey: null, title: '' }
-                              }
-                              const id = Number.parseInt(v, 10)
-                              if (!Number.isFinite(id)) return r
-                              const pr = catalogById.get(id)
-                              return {
-                                ...r,
-                                productKey: id,
-                                title: pr?.title ?? '',
-                              }
-                            }),
+                            rows.map((r, i) => (i === idx ? { ...r, productKey: null, title } : r)),
                           )
                         }}
-                      >
-                        <option value="">
-                          {productsCatalogQuery.isLoading || productsCatalogQuery.isFetching
-                            ? 'Chargement des produits…'
-                            : 'Choisir un produit…'}
-                        </option>
-                        {(productsCatalogQuery.data ?? []).map((p) => (
-                          <option key={p.id} value={String(p.id)}>
-                            {p.title}
-                          </option>
-                        ))}
-                      </select>
+                        className="h-10 bg-card"
+                      />
                     </div>
                     <div className="flex min-w-0 items-end gap-1.5">
                       <div className="w-24 shrink-0 space-y-1">
