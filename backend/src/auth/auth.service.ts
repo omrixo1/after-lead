@@ -4,10 +4,12 @@ import {
   UnauthorizedException,
 } from '@nestjs/common'
 import { JwtService } from '@nestjs/jwt'
+import { PlatformRole, UserStatus } from '@prisma/client'
 import * as bcrypt from 'bcrypt'
 import * as crypto from 'crypto'
 
 import { normalizeSessionIp } from '../common/http/session-ip.util'
+import { ALL_PLATFORM_PERMISSIONS } from '../platform-admin/platform-permissions'
 import { PrismaService } from '../prisma/prisma.service'
 import { TenantProvisioningService, slugifyTenantName } from '../tenant/tenant-provisioning.service'
 
@@ -45,7 +47,9 @@ export class AuthService {
           email,
           passwordHash,
           fullName,
-          isSuperAdmin: true,
+          isSuperAdmin: false,
+          platformRole: null,
+          status: UserStatus.ACTIVE,
         },
       })
       await this.tenantProvisioning.provisionTenant(tx, {
@@ -65,32 +69,12 @@ export class AuthService {
   ) {
     const user = await this.prisma.user.findUnique({
       where: { email: email.toLowerCase().trim() },
-      select: {
-        id: true,
-        email: true,
-        passwordHash: true,
-        isSuperAdmin: true,
-        tenantId: true,
-        fullName: true,
-        phone: true,
-        salaryTnd: true,
-        salaryPaymentType: true,
-        moduleAccess: true,
-        roles: {
-          include: { role: true },
-        },
-        shopifyStoreAccess: {
-          include: {
-            shopifyStore: {
-              select: { id: true, shopDomain: true, storeName: true },
-            },
-          },
-        },
-      },
+      select: this.authUserSelect(),
     })
     if (!user) throw new UnauthorizedException('Invalid credentials')
     const ok = await bcrypt.compare(password, user.passwordHash)
     if (!ok) throw new UnauthorizedException('Invalid credentials')
+    this.assertCanSignIn(user)
 
     const refreshToken = crypto.randomBytes(32).toString('base64url')
     const refreshTokenHash = this.hashRefreshToken(refreshToken)
@@ -109,14 +93,14 @@ export class AuthService {
         refreshTokenHash,
       },
     })
-
-    const { accessToken, expiresIn } = await this.issueAccessToken({
-      sub: user.id,
-      email: user.email,
-      isSuperAdmin: user.isSuperAdmin,
-      sid: session.id,
-      tenantId: user.tenantId ?? null,
+    await this.prisma.user.update({
+      where: { id: user.id },
+      data: { lastLoginAt: new Date() },
     })
+
+    const { accessToken, expiresIn } = await this.issueAccessToken(
+      this.accessPayload(user, session.id),
+    )
 
     return {
       access_token: accessToken,
@@ -152,9 +136,11 @@ export class AuthService {
         data: { googleId: googleUser.googleId },
         select: userSelect,
       })
-    } else if (!user.tenantId?.trim() && user.passwordHash === '') {
+    } else if (!user.tenantId?.trim() && user.passwordHash === '' && !user.platformRole) {
       user = await this.upgradeGoogleSuperAdminAccount(user.id, googleUser, email)
     }
+
+    this.assertCanSignIn(user)
 
     const refreshToken = crypto.randomBytes(32).toString('base64url')
     const refreshTokenHash = this.hashRefreshToken(refreshToken)
@@ -172,14 +158,14 @@ export class AuthService {
         refreshTokenHash,
       },
     })
-
-    const { accessToken, expiresIn } = await this.issueAccessToken({
-      sub: user.id,
-      email: user.email,
-      isSuperAdmin: user.isSuperAdmin,
-      sid: session.id,
-      tenantId: user.tenantId ?? null,
+    await this.prisma.user.update({
+      where: { id: user.id },
+      data: { lastLoginAt: new Date() },
     })
+
+    const { accessToken, expiresIn } = await this.issueAccessToken(
+      this.accessPayload(user, session.id),
+    )
 
     return {
       access_token: accessToken,
@@ -193,19 +179,23 @@ export class AuthService {
     }
   }
 
-  private googleAuthUserSelect() {
+  private authUserSelect() {
     return {
       id: true,
       email: true,
       passwordHash: true,
       googleId: true,
       isSuperAdmin: true,
+      platformRole: true,
+      status: true,
+      tokenVersion: true,
       tenantId: true,
       fullName: true,
       phone: true,
       salaryTnd: true,
       salaryPaymentType: true,
       moduleAccess: true,
+      platformPermissions: { select: { permission: true } },
       roles: {
         include: { role: true },
       },
@@ -217,6 +207,39 @@ export class AuthService {
         },
       },
     } as const
+  }
+
+  private googleAuthUserSelect() {
+    return this.authUserSelect()
+  }
+
+  private assertCanSignIn(user: { status: UserStatus }) {
+    if (user.status === UserStatus.DISABLED) {
+      throw new UnauthorizedException('Compte désactivé.')
+    }
+  }
+
+  private accessPayload(
+    user: {
+      id: string
+      email: string
+      isSuperAdmin: boolean
+      platformRole: PlatformRole | null
+      tokenVersion: number
+      tenantId: string | null
+    },
+    sid: string,
+  ): JwtPayloadUser {
+    const platformRole = user.platformRole ?? (user.isSuperAdmin ? PlatformRole.SUPER_ADMIN : null)
+    return {
+      sub: user.id,
+      email: user.email,
+      isSuperAdmin: platformRole === PlatformRole.SUPER_ADMIN,
+      sid,
+      tenantId: user.tenantId ?? null,
+      tokenVersion: user.tokenVersion,
+      platformRole,
+    }
   }
 
   private googleSignupTenantName(googleUser: GoogleOAuthProfile, email: string): string {
@@ -240,7 +263,9 @@ export class AuthService {
           fullName,
           googleId: googleUser.googleId,
           passwordHash: '',
-          isSuperAdmin: true,
+          isSuperAdmin: false,
+          platformRole: null,
+          status: UserStatus.ACTIVE,
         },
       })
       await this.tenantProvisioning.provisionTenant(tx, {
@@ -267,7 +292,7 @@ export class AuthService {
     await this.prisma.$transaction(async (tx) => {
       await tx.user.update({
         where: { id: userId },
-        data: { isSuperAdmin: true },
+        data: { isSuperAdmin: false, platformRole: null },
       })
       await this.tenantProvisioning.provisionTenant(tx, {
         tenantName,
@@ -305,31 +330,14 @@ export class AuthService {
       where: { refreshTokenHash: hash, revokedAt: null },
       include: {
         user: {
-          select: {
-            id: true,
-            email: true,
-            isSuperAdmin: true,
-            tenantId: true,
-            fullName: true,
-            phone: true,
-            salaryTnd: true,
-            salaryPaymentType: true,
-            moduleAccess: true,
-            roles: { include: { role: true } },
-            shopifyStoreAccess: {
-              include: {
-                shopifyStore: {
-                  select: { id: true, shopDomain: true, storeName: true },
-                },
-              },
-            },
-          },
+          select: this.authUserSelect(),
         },
       },
     })
     if (!session?.user) {
       throw new UnauthorizedException('Refresh token invalide ou expiré.')
     }
+    this.assertCanSignIn(session.user)
     const ageMs = Date.now() - session.createdAt.getTime()
     if (ageMs > REFRESH_TOKEN_TTL_MS) {
       await this.prisma.authSession.update({
@@ -340,13 +348,9 @@ export class AuthService {
     }
 
     const user = session.user
-    const { accessToken, expiresIn } = await this.issueAccessToken({
-      sub: user.id,
-      email: user.email,
-      isSuperAdmin: user.isSuperAdmin,
-      sid: session.id,
-      tenantId: user.tenantId ?? null,
-    })
+    const { accessToken, expiresIn } = await this.issueAccessToken(
+      this.accessPayload(user, session.id),
+    )
 
     return {
       access_token: accessToken,
@@ -383,25 +387,7 @@ export class AuthService {
   async me(userId: string, sessionId?: string) {
     const user = await this.prisma.user.findUniqueOrThrow({
       where: { id: userId },
-      select: {
-        id: true,
-        email: true,
-        isSuperAdmin: true,
-        tenantId: true,
-        fullName: true,
-        phone: true,
-        salaryTnd: true,
-        salaryPaymentType: true,
-        moduleAccess: true,
-        roles: { include: { role: true } },
-        shopifyStoreAccess: {
-          include: {
-            shopifyStore: {
-              select: { id: true, shopDomain: true, storeName: true },
-            },
-          },
-        },
-      },
+      select: this.authUserSelect(),
     })
     const base = this.sanitizeUser(user)
     const assigned = this.mapAssignedShopifyStores(user)
@@ -455,19 +441,30 @@ export class AuthService {
     id: string
     email: string
     isSuperAdmin: boolean
+    platformRole?: PlatformRole | null
+    status?: UserStatus
     tenantId?: string | null
     fullName?: string | null
     phone?: string | null
     salaryTnd?: { toNumber: () => number; toString: () => string } | null
     salaryPaymentType?: string | null
     moduleAccess?: string[] | null
+    platformPermissions?: { permission: string }[]
     roles?: { role: { id: string; slug: string; name: string } }[]
   }) {
     const salaryNum = this.salaryTndToFiniteNumber(user.salaryTnd ?? null)
+    const platformRole = user.platformRole ?? (user.isSuperAdmin ? PlatformRole.SUPER_ADMIN : null)
+    const permissions =
+      platformRole === PlatformRole.SUPER_ADMIN
+        ? [...ALL_PLATFORM_PERMISSIONS]
+        : (user.platformPermissions?.map((row) => row.permission) ?? [])
     return {
       id: user.id,
       email: user.email,
-      isSuperAdmin: user.isSuperAdmin,
+      isSuperAdmin: platformRole === PlatformRole.SUPER_ADMIN,
+      platformRole,
+      ...(user.status ? { status: user.status } : {}),
+      permissions,
       ...(user.tenantId ? { tenantId: user.tenantId } : {}),
       ...(user.fullName != null && user.fullName !== '' ? { fullName: user.fullName } : {}),
       ...(user.phone != null && user.phone !== '' ? { phone: user.phone } : {}),

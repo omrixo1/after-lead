@@ -2,8 +2,7 @@ import {
   BadRequestException,
   Injectable,
 } from '@nestjs/common'
-import type { Tenant } from '@prisma/client'
-import type { Prisma } from '@prisma/client'
+import { MembershipRole, type Prisma, type Tenant } from '@prisma/client'
 
 /** URL-safe slug for tenant URLs; trims, lowercases ascii, hyphenates alphanumerics. */
 export function slugifyTenantName(raw: string): string {
@@ -55,6 +54,14 @@ export class TenantProvisioningService {
     await tx.user.update({
       where: { id: input.adminUserId },
       data: { tenantId: tenant.id },
+    })
+
+    await tx.membership.create({
+      data: {
+        userId: input.adminUserId,
+        tenantId: tenant.id,
+        role: MembershipRole.OWNER,
+      },
     })
 
     return tenant

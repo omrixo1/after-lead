@@ -47,6 +47,14 @@ export class TenantGuard implements CanActivate {
     const user = req.user
     if (!user) return true
 
+    // L’équipe plateforme n’a pas de tenant. Les routes /platform vérifient le rôle à part.
+    if (path.startsWith('/platform')) {
+      if (user.platformRole === 'SUPER_ADMIN' || user.platformRole === 'ADMIN' || user.isSuperAdmin) {
+        return true
+      }
+      throw new ForbiddenException('Accès réservé à l’équipe After Lead.')
+    }
+
     // Console owner : routes cross-tenant réservées aux super admins sans org.
     if (user.isSuperAdmin && (path.startsWith('/admin/') || path.startsWith('/wallet/'))) {
       return true
