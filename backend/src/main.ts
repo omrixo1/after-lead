@@ -47,9 +47,6 @@ async function bootstrap() {
       'Content-Type',
       'Authorization',
       'x-api-key',
-      'x-afterlead-api-key',
-      'x-afterlead-timestamp',
-      'x-afterlead-api-signature',
     ],
   })
   app.useGlobalPipes(

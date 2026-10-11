@@ -45,7 +45,6 @@ import { PackPickModule } from './pack-pick/pack-pick.module'
 import { RolesModule } from './roles/roles.module'
 import { MetaModule } from './meta/meta.module'
 import { OrdersModule } from './orders/orders.module'
-import { ConnectApiModule } from './connect-api/connect-api.module'
 import { UsersModule } from './users/users.module'
 import { ReturnsModule } from './returns/returns.module'
 import { WalletModule } from './wallet/wallet.module'
@@ -90,7 +89,6 @@ import { WebsitesModule } from './websites/websites.module'
     CrmModule,
     MetaModule,
     OrdersModule,
-    ConnectApiModule,
     InventoryModule,
     PackPickModule,
     WorkPurchasesModule,

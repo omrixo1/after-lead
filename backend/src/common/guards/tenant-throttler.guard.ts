@@ -12,27 +12,10 @@ type RequestWithUser = Request & { user?: JwtPayloadUser }
  * restent isolés. Sans JWT : clé par IP (routes publiques). Compte sans `tenantId` (ex. certains
  * super-admins) : `user:{sub}`.
  */
-function connectApiKeyFromRequest(req: Request): string | null {
-  const raw =
-    req.headers['x-afterlead-api-key'] ??
-    req.headers['X-Afterlead-Api-Key']
-  if (typeof raw === 'string' && raw.trim()) return raw.trim()
-  if (Array.isArray(raw)) {
-    const first = raw.find((v) => typeof v === 'string' && v.trim())
-    if (first) return first.trim()
-  }
-  return null
-}
-
 @Injectable()
 export class TenantThrottlerGuard extends ThrottlerGuard {
   protected override async getTracker(req: Record<string, unknown>): Promise<string> {
     const r = req as unknown as RequestWithUser
-    const path = (r.originalUrl || r.url || r.path || '').split('?')[0] || ''
-    if (path.startsWith('/connect/v1')) {
-      const apiKey = connectApiKeyFromRequest(r)
-      if (apiKey) return `connect:${apiKey.slice(0, 48)}`
-    }
     const u = r.user
     if (u?.sub) {
       const tid = u.tenantId?.trim()
