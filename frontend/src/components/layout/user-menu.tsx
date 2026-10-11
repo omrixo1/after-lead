@@ -1,4 +1,4 @@
-import { LogOut, Settings, UserRound } from 'lucide-react'
+import { LogOut } from 'lucide-react'
 import { useNavigate } from 'react-router-dom'
 
 import { useAuth } from '@/auth/auth-context'
@@ -74,16 +74,7 @@ export function UserMenu({ variant, collapsed }: UserMenuProps) {
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent className="w-56" align="end" side={isTopbar ? 'bottom' : 'right'}>
-        <DropdownMenuLabel>My account</DropdownMenuLabel>
-        <DropdownMenuSeparator />
-        <DropdownMenuItem>
-          <UserRound className="size-4" />
-          Profile
-        </DropdownMenuItem>
-        <DropdownMenuItem onSelect={() => navigate('/settings/profil')}>
-          <Settings className="size-4" />
-          Settings
-        </DropdownMenuItem>
+        <DropdownMenuLabel>{label}</DropdownMenuLabel>
         <DropdownMenuSeparator />
         <DropdownMenuItem variant="destructive" onSelect={handleLogout}>
           <LogOut className="size-4" />

@@ -8,8 +8,6 @@ import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 import viteCompression from 'vite-plugin-compression'
 
-import { mockDashboardApiPlugin } from './vite.mock-dashboard-api'
-
 const brotliCompress = promisify(zlib.brotliCompress)
 const STATIC_ASSET_RE = /\.(js|mjs|css|html|json|svg)$/i
 
@@ -64,7 +62,7 @@ export default defineConfig(({ mode }) => {
       : []
 
   return {
-  plugins: [react(), tailwindcss(), mockDashboardApiPlugin(), ...productionCompression],
+  plugins: [react(), tailwindcss(), ...productionCompression],
   define: {
     'process.env.NODE_ENV': JSON.stringify(mode === 'production' ? 'production' : 'development'),
   },
