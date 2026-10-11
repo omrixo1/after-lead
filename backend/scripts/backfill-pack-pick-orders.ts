@@ -3,7 +3,7 @@ import 'dotenv/config'
 import type { FulfillmentType, PackStatus } from '@prisma/client'
 import { PrismaClient } from '@prisma/client'
 
-import { resolvePackPickFulfillmentTypeForOrder } from '../src/shopify/resolve-execution-fulfillment-type'
+import { resolvePackPickFulfillmentTypeForOrder } from '../src/orders/resolve-execution-fulfillment-type'
 
 const prisma = new PrismaClient()
 

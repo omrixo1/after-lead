@@ -9,7 +9,7 @@ import { AppModule } from '../src/app.module'
 import { PrismaService } from '../src/prisma/prisma.service'
 import type { StorefrontPublicContext } from '../src/storefront-public/storefront-public.context'
 import { StorefrontCheckoutService } from '../src/storefront-checkout/storefront-checkout.service'
-import { ShopifyService } from '../src/shopify/shopify.service'
+import { OrdersService } from '../src/orders/orders.service'
 import { WebsiteChannelService, websiteStorefrontShopDomain } from '../src/websites/website-channel.service'
 import {
   VERIFY_ABORT_SENTINEL,
@@ -25,7 +25,7 @@ import {
 async function runChecks(
   prisma: PrismaService,
   checkoutSvc: StorefrontCheckoutService,
-  shopify: ShopifyService,
+  shopify: OrdersService,
   websiteChannel: WebsiteChannelService,
   tracker: VerifyRunTracker,
 ): Promise<Record<string, boolean>> {
@@ -287,7 +287,7 @@ async function main() {
   const app = await NestFactory.createApplicationContext(AppModule, { logger: ['error'] })
   const prisma = app.get(PrismaService)
   const checkoutSvc = app.get(StorefrontCheckoutService)
-  const shopify = app.get(ShopifyService)
+  const shopify = app.get(OrdersService)
   const websiteChannel = app.get(WebsiteChannelService)
   const tracker = new VerifyRunTracker()
 

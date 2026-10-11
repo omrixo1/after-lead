@@ -22,7 +22,7 @@ import type {
   ChannelCatalogVariant,
   NormalizedOrderLineItem,
 } from '../channels/base-channel.adapter'
-import { extractOrderLines } from '../channels/order-line-refs'
+import { extractOrderLines } from '../orders/order-line-refs'
 import { AppSettingsService } from '../app-settings/app-settings.service'
 import { isPrismaMissingColumn } from '../common/prisma-compat'
 import { requireTenantId } from '../common/require-tenant.util'

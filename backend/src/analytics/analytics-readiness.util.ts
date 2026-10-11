@@ -1,7 +1,7 @@
 import type { FulfillmentType } from '@prisma/client'
 
 import type { PrismaService } from '../prisma/prisma.service'
-import { normalizeFulfillmentModesFromConfig } from '../shopify/resolve-execution-fulfillment-type'
+import { normalizeFulfillmentModesFromConfig } from '../orders/resolve-execution-fulfillment-type'
 import type { FulfillmentConfigWarning } from './analytics-fulfillment.util'
 import {
   loadFulfillmentPartnerRateCardMap,

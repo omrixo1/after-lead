@@ -3,7 +3,7 @@ import type { ChannelType } from '@prisma/client'
 import {
   extractOrderLinesFromStoredLineItemsJson,
   normalizeChannelSourceVariantId,
-} from '../channels/order-line-refs'
+} from '../orders/order-line-refs'
 
 export type ParsedOrderLine = {
   sourceVariantId: string

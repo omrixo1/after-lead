@@ -6,7 +6,7 @@ import { CrmModule } from '../crm/crm.module'
 import { InventoryModule } from '../inventory/inventory.module'
 import { PrismaModule } from '../prisma/prisma.module'
 import { StorefrontPublicModule } from '../storefront-public/storefront-public.module'
-import { ShopifyModule } from '../shopify/shopify.module'
+import { OrdersModule } from '../orders/orders.module'
 import { WebsitesModule } from '../websites/websites.module'
 
 import { StorefrontCheckoutController } from './storefront-checkout.controller'
@@ -19,7 +19,7 @@ import { StorefrontCheckoutService } from './storefront-checkout.service'
     AuditModule,
     CrmModule,
     InventoryModule,
-    ShopifyModule,
+    OrdersModule,
     WebsitesModule,
     StorefrontPublicModule,
   ],

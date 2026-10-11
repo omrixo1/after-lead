@@ -6,7 +6,7 @@ import { PrismaClient } from '@prisma/client'
 import {
   effectiveFulfillmentTypeFromOrder,
   normalizeFulfillmentModesFromConfig,
-} from '../src/shopify/resolve-execution-fulfillment-type'
+} from '../src/orders/resolve-execution-fulfillment-type'
 
 const prisma = new PrismaClient()
 

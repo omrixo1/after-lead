@@ -16,17 +16,17 @@ import { findDefaultWarehouseId, levelAvailable } from '../inventory/inventory-l
 import { InventoryService } from '../inventory/inventory.service'
 import { resolveChannelProductMapping } from '../inventory/resolve-channel-product-mapping.util'
 import { HrEarningsService } from '../hr-earnings/hr-earnings.service'
-import { OrderLifecycleService } from '../shopify/order-lifecycle.service'
+import { OrderLifecycleService } from '../orders/order-lifecycle.service'
 import {
   effectiveFulfillmentTypeFromOrder,
   resolvePackPickFulfillmentTypeForOrder,
-} from '../shopify/resolve-execution-fulfillment-type'
+} from '../orders/resolve-execution-fulfillment-type'
 import { PrismaService } from '../prisma/prisma.service'
 import {
   extractOrderLines,
   normalizeChannelSourceVariantId,
   type OrderLineRef,
-} from '../channels/order-line-refs'
+} from '../orders/order-line-refs'
 
 import type {
   AssignDriverDto,

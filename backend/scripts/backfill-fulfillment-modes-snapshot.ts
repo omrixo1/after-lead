@@ -3,7 +3,7 @@ import 'dotenv/config'
 import type { FulfillmentType } from '@prisma/client'
 import { PrismaClient } from '@prisma/client'
 
-import { normalizeFulfillmentModesFromConfig } from '../src/shopify/resolve-execution-fulfillment-type'
+import { normalizeFulfillmentModesFromConfig } from '../src/orders/resolve-execution-fulfillment-type'
 
 const prisma = new PrismaClient()
 

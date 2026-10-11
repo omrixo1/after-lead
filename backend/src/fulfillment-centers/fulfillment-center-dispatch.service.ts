@@ -4,7 +4,7 @@ import type { FulfillmentType, Prisma } from '@prisma/client'
 import {
   extractOrderLinesFromStoredLineItemsJson,
   type OrderLineRef,
-} from '../channels/order-line-refs'
+} from '../orders/order-line-refs'
 import { PrismaService } from '../prisma/prisma.service'
 import { ShipperApiClient } from './adapters/shipper-api.client'
 import { FULFILLMENT_CENTER_PARTNER_IDS } from './fulfillment-center.constants'

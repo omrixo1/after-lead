@@ -362,6 +362,7 @@ model MetaIntegration {
   @@index([tenantId])
 }
 
+// LEGACY – to be replaced in rebuild
 model ChannelIntegration {
   id            String            @id @default(cuid())
   tenantId      String
@@ -823,6 +824,7 @@ model HrTaskEarning {
   @@index([status])
 }
 
+// LEGACY – to be replaced in rebuild
 /// @deprecated Préférer `ChannelIntegration` (type SHOPIFY). Conservé pour OAuth boutique et droits utilisateur (`UserShopifyStore`) le temps de la migration.
 model ShopifyStore {
   id          String   @id @default(cuid())
@@ -936,6 +938,7 @@ model FulfillmentConfig {
   @@index([type])
 }
 
+// LEGACY – to be replaced in rebuild
 /// Accès d’un administrateur à une boutique Shopify (scope par boutique).
 model UserShopifyStore {
   userId         String
@@ -1241,6 +1244,7 @@ model AppSettings {
   @@index([tenantId])
 }
 
+// LEGACY – to be replaced in rebuild
 /// Cle API developpeur (stack custom) — auth HMAC, scopes, allowlist IP.
 model DeveloperApiCredential {
   id               String   @id

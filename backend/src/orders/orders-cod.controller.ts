@@ -16,7 +16,7 @@ import { resolveRequestTenantId } from '../common/request-tenant.util'
 
 import { ListCodOrdersTableDto } from './dto/list-cod-orders-table.dto'
 import { UpsertCodConfirmationDto } from './dto/upsert-cod-confirmation.dto'
-import { ShopifyService } from './shopify.service'
+import { OrdersService } from './orders.service'
 
 function shopAccess(req: { user: JwtPayloadUser }, tenantQuery?: string) {
   return {
@@ -30,14 +30,14 @@ function shopAccess(req: { user: JwtPayloadUser }, tenantQuery?: string) {
 @Controller('orders')
 @UseGuards(JwtAuthGuard)
 export class OrdersCodController {
-  constructor(private readonly shopify: ShopifyService) {}
+  constructor(private readonly orders: OrdersService) {}
 
   @Get('cod-orders-page')
   listCodOrdersTable(
     @Query() dto: ListCodOrdersTableDto,
     @Req() req: { user: JwtPayloadUser },
   ) {
-    return this.shopify.listCodOrdersTablePage(dto, shopAccess(req, dto.tenantId))
+    return this.orders.listCodOrdersTablePage(dto, shopAccess(req, dto.tenantId))
   }
 
   @Get('cod-confirmations/preparation-warehouses')
@@ -55,7 +55,7 @@ export class OrdersCodController {
     if (!Number.isFinite(orderId)) {
       throw new BadRequestException('orderId invalide.')
     }
-    return this.shopify.codPreparationWarehouseOptions({
+    return this.orders.codPreparationWarehouseOptions({
       shopDomain: domain,
       orderId,
       access: shopAccess(req, tenantId),
@@ -87,7 +87,7 @@ export class OrdersCodController {
         : undefined
     const deliveryType =
       deliveryTypeRaw === 'internal' || deliveryTypeRaw === 'shipper' ? deliveryTypeRaw : undefined
-    return this.shopify.previewCodConfirmationStock({
+    return this.orders.previewCodConfirmationStock({
       shopDomain: domain,
       orderId,
       access: shopAccess(req, tenantId),
@@ -111,7 +111,7 @@ export class OrdersCodController {
       .split(',')
       .map((s) => s.trim())
       .filter(Boolean)
-    return this.shopify.listCodConfirmations(domain, orderIds, shopAccess(req, tenantId))
+    return this.orders.listCodConfirmations(domain, orderIds, shopAccess(req, tenantId))
   }
 
   @Throttle({ default: { limit: 30, ttl: 60_000 } })
@@ -121,7 +121,7 @@ export class OrdersCodController {
     @Req() req: { user: JwtPayloadUser },
     @Query('tenantId') tenantId?: string,
   ) {
-    return this.shopify.upsertCodConfirmation({
+    return this.orders.upsertCodConfirmation({
       shopDomain: dto.shopDomain,
       orderId: dto.orderId,
       status: dto.status,

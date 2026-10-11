@@ -4,7 +4,7 @@ import { AppSettingsModule } from '../app-settings/app-settings.module'
 import { CrmModule } from '../crm/crm.module'
 import { PrismaModule } from '../prisma/prisma.module'
 import { InventoryModule } from '../inventory/inventory.module'
-import { ShopifyModule } from '../shopify/shopify.module'
+import { OrdersModule } from '../orders/orders.module'
 
 import { ManualAdapter } from './adapters/manual.adapter'
 import { ApiAdapter } from './adapters/api.adapter'
@@ -24,7 +24,7 @@ import { ChannelStockPushService } from './channel-stock-push.service'
     AppSettingsModule,
     CrmModule,
     forwardRef(() => InventoryModule),
-    forwardRef(() => ShopifyModule),
+    forwardRef(() => OrdersModule),
     FulfillmentCentersModule,
   ],
   controllers: [ChannelsController],

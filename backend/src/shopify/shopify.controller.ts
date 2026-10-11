@@ -18,7 +18,7 @@ import {
 } from '@nestjs/common'
 import { ConfigService } from '@nestjs/config'
 import * as crypto from 'crypto'
-import { SkipThrottle, Throttle } from '@nestjs/throttler'
+import { SkipThrottle } from '@nestjs/throttler'
 import type { Response } from 'express'
 
 import type { JwtPayloadUser } from '../auth/strategies/jwt.strategy'
@@ -27,10 +27,8 @@ import { resolveRequestTenantId } from '../common/request-tenant.util'
 import { JwtAuthGuard } from '../common/guards/jwt-auth.guard'
 import { SuperAdminGuard } from '../common/guards/super-admin.guard'
 
-import { CreateManualCodOrderDto } from './dto/create-manual-cod-order.dto'
-import { ListCodOrdersTableDto } from './dto/list-cod-orders-table.dto'
+import { OrdersService } from '../orders/orders.service'
 import { StartShopifyOAuthDto } from './dto/start-oauth.dto'
-import { UpsertCodConfirmationDto } from './dto/upsert-cod-confirmation.dto'
 import { ShopifyService, type ShopifyOrdersQuery } from './shopify.service'
 
 function flattenQuery(
@@ -61,6 +59,7 @@ export class ShopifyController {
   private readonly logger = new Logger(ShopifyController.name)
   constructor(
     private readonly shopify: ShopifyService,
+    private readonly orders: OrdersService,
     private readonly config: ConfigService,
   ) {}
 
@@ -85,42 +84,15 @@ export class ShopifyController {
   ) {
     const access = shopAccess(req, tenantId)
     if (shopDomain?.trim()) {
-      await this.shopify.assertShopifyStoreAccessForUser(shopDomain.trim(), access)
+      await this.orders.assertShopifyStoreAccessForUser(shopDomain.trim(), access)
       return { connected: true, shopDomain: shopDomain.trim() }
     }
-    const stores = await this.shopify.listStoresForUser(
+    const stores = await this.orders.listStoresForUser(
       req.user.sub,
       req.user.isSuperAdmin,
       access.tenantId,
     )
     return { connected: stores.length > 0, storesCount: stores.length }
-  }
-
-  @Get('stores')
-  listStores(
-    @Req() req: { user: JwtPayloadUser },
-    @Query('tenantId') tenantId?: string,
-  ) {
-    const access = shopAccess(req, tenantId)
-    return this.shopify.listStoresForUser(
-      req.user.sub,
-      req.user.isSuperAdmin,
-      access.tenantId,
-    )
-  }
-
-  /** Boutiques Shopify + vitrines natives — sélecteur Confirmation COD. */
-  @Get('cod-sources')
-  listCodSources(
-    @Req() req: { user: JwtPayloadUser },
-    @Query('tenantId') tenantId?: string,
-  ) {
-    const access = shopAccess(req, tenantId)
-    return this.shopify.listCodSourcesForUser(
-      req.user.sub,
-      req.user.isSuperAdmin,
-      access.tenantId,
-    )
   }
 
   @Delete('stores/:id')
@@ -206,14 +178,6 @@ export class ShopifyController {
     }
   }
 
-  @Get('cod-orders-page')
-  listCodOrdersTable(
-    @Query() dto: ListCodOrdersTableDto,
-    @Req() req: { user: JwtPayloadUser },
-  ) {
-    return this.shopify.listCodOrdersTablePage(dto, shopAccess(req, dto.tenantId))
-  }
-
   @Get('orders')
   async listOrders(
     @Req() req: { user: JwtPayloadUser },
@@ -275,14 +239,6 @@ export class ShopifyController {
     }
   }
 
-  @Post('orders/:universalOrderId/mark-fc-shipped')
-  markFulfillmentCenterOrderShipped(
-    @Param('universalOrderId') universalOrderId: string,
-    @Req() req: { user: JwtPayloadUser },
-  ) {
-    return this.shopify.markFulfillmentCenterOrderShipped(universalOrderId, shopAccess(req))
-  }
-
   /** Catalogue produits actifs (pagination Shopify agrégée côté serveur). */
   @Get('products')
   listProductsCatalog(
@@ -313,147 +269,6 @@ export class ShopifyController {
       )
     }
     return this.shopify.getOrder(id, shopDomain, shopAccess(req))
-  }
-
-  @Get('cod-confirmations/preparation-warehouses')
-  codPreparationWarehouseOptions(
-    @Req() req: { user: JwtPayloadUser },
-    @Query('shopDomain') shopDomain?: string,
-    @Query('orderId') orderIdRaw?: string,
-    @Query('tenantId') tenantId?: string,
-  ) {
-    const domain = (shopDomain || '').trim()
-    if (!domain) {
-      throw new BadRequestException('shopDomain requis.')
-    }
-    const orderId = Number.parseInt(String(orderIdRaw ?? ''), 10)
-    if (!Number.isFinite(orderId)) {
-      throw new BadRequestException('orderId invalide.')
-    }
-    return this.shopify.codPreparationWarehouseOptions({
-      shopDomain: domain,
-      orderId,
-      access: shopAccess(req, tenantId),
-    })
-  }
-
-  /** Précontrôle inventaire pour la modale COD (sans persister). Limite = défaut global (tenant). */
-  @Get('cod-confirmations/stock-preview')
-  previewCodConfirmationStock(
-    @Req() req: { user: JwtPayloadUser },
-    @Query('shopDomain') shopDomain?: string,
-    @Query('orderId') orderIdRaw?: string,
-    @Query('tenantId') tenantId?: string,
-    @Query('deliveryUiOption') deliveryUiOptionRaw?: string,
-    @Query('deliveryType') deliveryTypeRaw?: string,
-  ) {
-    const domain = (shopDomain || '').trim()
-    if (!domain) {
-      throw new BadRequestException('shopDomain requis.')
-    }
-    const orderId = Number.parseInt(String(orderIdRaw ?? ''), 10)
-    if (!Number.isFinite(orderId)) {
-      throw new BadRequestException('orderId invalide.')
-    }
-    const deliveryUiOption =
-      deliveryUiOptionRaw === 'internal' || deliveryUiOptionRaw === 'externe' || deliveryUiOptionRaw === 'fulfillment'
-        ? deliveryUiOptionRaw
-        : undefined
-    const deliveryType =
-      deliveryTypeRaw === 'internal' || deliveryTypeRaw === 'shipper' ? deliveryTypeRaw : undefined
-    return this.shopify.previewCodConfirmationStock({
-      shopDomain: domain,
-      orderId,
-      access: shopAccess(req, tenantId),
-      deliveryUiOption,
-      deliveryType,
-    })
-  }
-
-  @Get('cod-confirmations')
-  listCodConfirmations(
-    @Req() req: { user: JwtPayloadUser },
-    @Query('shopDomain') shopDomain?: string,
-    @Query('orderIds') orderIdsRaw?: string,
-    @Query('tenantId') tenantId?: string,
-  ) {
-    const domain = (shopDomain || '').trim()
-    if (!domain) {
-      throw new BadRequestException('shopDomain requis.')
-    }
-    const orderIds = (orderIdsRaw || '')
-      .split(',')
-      .map((s) => s.trim())
-      .filter(Boolean)
-    return this.shopify.listCodConfirmations(domain, orderIds, shopAccess(req, tenantId))
-  }
-
-  @Throttle({ default: { limit: 30, ttl: 60_000 } })
-  @Post('manual-cod-orders')
-  createManualCodOrder(
-    @Body() dto: CreateManualCodOrderDto,
-    @Req() req: { user: JwtPayloadUser },
-    @Query('tenantId') tenantId?: string,
-  ) {
-    return this.shopify.createManualCodOrder(
-      dto,
-      shopAccess(req, tenantId),
-      req.user.sub,
-      req.user.email.split('@')[0] || req.user.email,
-    )
-  }
-
-  @Delete('manual-cod-orders')
-  deleteManualCodOrder(
-    @Query('shopDomain') shopDomain: string | undefined,
-    @Query('syntheticOrderId') syntheticOrderIdRaw: string | undefined,
-    @Req() req: { user: JwtPayloadUser },
-    @Query('tenantId') tenantId?: string,
-  ) {
-    const domain = (shopDomain || '').trim()
-    if (!domain) {
-      throw new BadRequestException('shopDomain requis.')
-    }
-    const n = Number.parseInt(String(syntheticOrderIdRaw ?? ''), 10)
-    if (!Number.isFinite(n)) {
-      throw new BadRequestException('syntheticOrderId invalide.')
-    }
-    return this.shopify.deleteManualCodOrder(domain, n, shopAccess(req, tenantId))
-  }
-
-  /** Mises à jour fréquentes (statut, appels, confirmation) : plafond = ThrottlerModule global par tenant. */
-  @Post('cod-confirmations')
-  upsertCodConfirmation(
-    @Body() dto: UpsertCodConfirmationDto,
-    @Req() req: { user: JwtPayloadUser },
-    @Query('tenantId') tenantId?: string,
-  ) {
-    return this.shopify.upsertCodConfirmation({
-      shopDomain: dto.shopDomain,
-      orderId: dto.orderId,
-      status: dto.status,
-      deliveryType: dto.deliveryType,
-      internalDeliveryStatus: dto.internalDeliveryStatus,
-      bumpCallAttempt: dto.bumpCallAttempt,
-      customerName: dto.customerName,
-      customerPhone: dto.customerPhone,
-      secondaryPhone: dto.secondaryPhone,
-      addressLine2: dto.addressLine2,
-      notes: dto.notes,
-      purchaseReason: dto.purchaseReason,
-      scheduledCallAt: dto.scheduledCallAt,
-      scheduledDeliveryAt: dto.scheduledDeliveryAt,
-      deliveryAvailableFrom: dto.deliveryAvailableFrom,
-      deliveryAvailableTo: dto.deliveryAvailableTo,
-      deliveryAvailableNote: dto.deliveryAvailableNote,
-      disqualifiedReasonSlug: dto.disqualifiedReasonSlug,
-      updatedById: req.user.sub,
-      updatedByName: req.user.email.split('@')[0] || req.user.email,
-      access: shopAccess(req, tenantId),
-      force: dto.force === true,
-      deliveryUiOption: dto.deliveryUiOption,
-      warehouseId: dto.warehouseId,
-    })
   }
 
   /** Met à jour le statut lifecycle (`ORDER_RETURNED`, `ORDER_SHIPPED`, …) via identifiant commande canal. */

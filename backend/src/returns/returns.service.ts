@@ -7,9 +7,9 @@ import {
 import { Prisma } from '@prisma/client'
 
 import { PackPickService } from '../pack-pick/pack-pick.service'
-import { effectiveFulfillmentTypeFromOrder } from '../shopify/resolve-execution-fulfillment-type'
+import { effectiveFulfillmentTypeFromOrder } from '../orders/resolve-execution-fulfillment-type'
 import { PrismaService } from '../prisma/prisma.service'
-import { OrderLifecycleService } from '../shopify/order-lifecycle.service'
+import { OrderLifecycleService } from '../orders/order-lifecycle.service'
 
 import type { ReturnReceiptConditionEnum } from './dto/confirm-return-received.dto'
 import type { ListReturnsOrdersDto } from './dto/list-returns-orders.dto'

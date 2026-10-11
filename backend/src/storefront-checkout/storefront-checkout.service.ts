@@ -8,7 +8,7 @@ import { InventoryService } from '../inventory/inventory.service'
 import { PrismaService } from '../prisma/prisma.service'
 import type { StorefrontPublicContext } from '../storefront-public/storefront-public.context'
 import { StorefrontPublicException } from '../storefront-public/storefront-public.exception'
-import { ShopifyService } from '../shopify/shopify.service'
+import { OrdersService } from '../orders/orders.service'
 import {
   websiteStorefrontShopDomain,
   WebsiteChannelService,
@@ -62,7 +62,7 @@ export class StorefrontCheckoutService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly inventory: InventoryService,
-    private readonly shopify: ShopifyService,
+    private readonly orders: OrdersService,
     private readonly websiteChannel: WebsiteChannelService,
     private readonly crm: CrmService,
     private readonly audit: AuditService,
@@ -314,7 +314,7 @@ export class StorefrontCheckoutService {
     if (utmBits.length > 0) notesParts.push(utmBits.join(' '))
     const notes = notesParts.join('\n') || undefined
 
-    const created = await this.shopify.createStorefrontPublicCodOrder({
+    const created = await this.orders.createStorefrontPublicCodOrder({
       tenantId: ctx.tenantId,
       channelIntegrationId,
       shopDomain: normalizedShopDomain,

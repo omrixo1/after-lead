@@ -12,7 +12,7 @@ import type { StorefrontPublicContext } from '../src/storefront-public/storefron
 import { SubdomainResolverGuard } from '../src/storefront-public/subdomain-resolver.guard'
 import { StorefrontCheckoutService } from '../src/storefront-checkout/storefront-checkout.service'
 import { websiteStorefrontShopDomain } from '../src/websites/website-channel.service'
-import { ShopifyService } from '../src/shopify/shopify.service'
+import { OrdersService } from '../src/orders/orders.service'
 import {
   VERIFY_ABORT_SENTINEL,
   VerifyRunTracker,
@@ -26,7 +26,7 @@ async function runChecks(
   prisma: PrismaService,
   checkoutSvc: StorefrontCheckoutService,
   guard: SubdomainResolverGuard,
-  shopify: ShopifyService,
+  shopify: OrdersService,
   tracker: VerifyRunTracker,
 ): Promise<Record<string, boolean>> {
   const tenantA = await prisma.tenant.findFirst({ orderBy: { createdAt: 'asc' } })
@@ -335,7 +335,7 @@ async function main() {
   const prisma = app.get(PrismaService)
   const checkoutSvc = app.get(StorefrontCheckoutService)
   const guard = app.get(SubdomainResolverGuard)
-  const shopify = app.get(ShopifyService)
+  const shopify = app.get(OrdersService)
   const tracker = new VerifyRunTracker()
 
   let checks: Record<string, boolean> = {}
