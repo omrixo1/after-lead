@@ -3,7 +3,9 @@
  * Usage : npm run ensure-super-admin -- admin@afterlead.io 'motdepasse'
  */
 import * as bcrypt from 'bcrypt'
-import { PrismaClient } from '@prisma/client'
+import { PlatformRole, PrismaClient, UserStatus } from '@prisma/client'
+
+import { assertStrongPassword } from '../src/platform-admin/password-policy'
 
 const prisma = new PrismaClient()
 
@@ -15,28 +17,52 @@ async function main() {
   }
 
   const email = emailRaw.toLowerCase().trim()
+  assertStrongPassword(password, email)
   const passwordHash = await bcrypt.hash(password, 12)
 
   const existing = await prisma.user.findUnique({ where: { email } })
 
-  if (existing) {
-    await prisma.user.update({
-      where: { email },
-      data: { passwordHash, isSuperAdmin: true, fullName: existing.fullName ?? 'After Lead Admin' },
-    })
-    console.log(`Super admin mis à jour : ${email}`)
-    return
-  }
+  const user = existing
+    ? await prisma.user.update({
+        where: { email },
+        data: {
+          passwordHash,
+          isSuperAdmin: true,
+          platformRole: PlatformRole.SUPER_ADMIN,
+          status: UserStatus.ACTIVE,
+          fullName: existing.fullName ?? 'After Lead Admin',
+        },
+      })
+    : await prisma.user.create({
+        data: {
+          email,
+          passwordHash,
+          isSuperAdmin: true,
+          platformRole: PlatformRole.SUPER_ADMIN,
+          status: UserStatus.ACTIVE,
+          fullName: 'After Lead Admin',
+        },
+      })
 
-  await prisma.user.create({
+  await prisma.auditLog.create({
     data: {
-      email,
-      passwordHash,
-      isSuperAdmin: true,
-      fullName: 'After Lead Admin',
+      actorUserId: user.id,
+      userId: user.id,
+      userEmail: user.email,
+      action: 'PLATFORM_SUPER_ADMIN_BOOTSTRAPPED',
+      description: existing
+        ? `Super admin mis à jour via CLI · ${email}`
+        : `Super admin créé via CLI · ${email}`,
+      targetType: 'User',
+      targetId: user.id,
+      entityType: 'User',
+      entityId: user.id,
+      metadata: { email, updated: Boolean(existing) },
+      userAgent: 'cli',
     },
   })
-  console.log(`Super admin créé : ${email}`)
+
+  console.log(existing ? `Super admin mis à jour : ${email}` : `Super admin créé : ${email}`)
 }
 
 main()
