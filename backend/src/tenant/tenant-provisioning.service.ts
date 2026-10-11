@@ -52,30 +52,9 @@ export class TenantProvisioningService {
       data: { name, slug },
     })
 
-    await tx.appSettings.create({
-      data: { tenantId: tenant.id },
-    })
-
     await tx.user.update({
       where: { id: input.adminUserId },
       data: { tenantId: tenant.id },
-    })
-
-    await tx.warehouse.create({
-      data: {
-        tenantId: tenant.id,
-        name: 'Entrepôt principal',
-        isDefault: true,
-      },
-    })
-
-    await tx.fulfillmentConfig.create({
-      data: {
-        tenantId: tenant.id,
-        name: 'Livraison interne',
-        isDefault: true,
-        type: 'LIVRAISON_INTERNE',
-      },
     })
 
     return tenant

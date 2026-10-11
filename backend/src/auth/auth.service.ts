@@ -7,7 +7,6 @@ import { JwtService } from '@nestjs/jwt'
 import * as bcrypt from 'bcrypt'
 import * as crypto from 'crypto'
 
-import { AuditService } from '../audit/audit.service'
 import { normalizeSessionIp } from '../common/http/session-ip.util'
 import { PrismaService } from '../prisma/prisma.service'
 import { TenantProvisioningService, slugifyTenantName } from '../tenant/tenant-provisioning.service'
@@ -23,7 +22,6 @@ export class AuthService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly jwt: JwtService,
-    private readonly audit: AuditService,
     private readonly tenantProvisioning: TenantProvisioningService,
   ) {}
 
@@ -120,25 +118,6 @@ export class AuthService {
       tenantId: user.tenantId ?? null,
     })
 
-    const ipLabel = meta?.ip ? String(meta.ip).slice(0, 128) : null
-    await this.audit.log({
-      tenantId: user.tenantId ?? null,
-      userId: user.id,
-      userEmail: user.email,
-      action: 'AUTH_LOGIN',
-      description: ipLabel
-        ? `Connexion réussie · ${user.email} · IP ${ipLabel}`
-        : `Connexion réussie · ${user.email}`,
-      method: 'POST',
-      path: '/auth/login',
-      entityType: 'auth',
-      entityId: session.id,
-      metadata: {
-        ip: ipLabel,
-        userAgent: meta?.userAgent ? String(meta.userAgent).slice(0, 256) : null,
-      },
-    })
-
     return {
       access_token: accessToken,
       refresh_token: refreshToken,
@@ -200,26 +179,6 @@ export class AuthService {
       isSuperAdmin: user.isSuperAdmin,
       sid: session.id,
       tenantId: user.tenantId ?? null,
-    })
-
-    const ipLabel = meta?.ip ? String(meta.ip).slice(0, 128) : null
-    await this.audit.log({
-      tenantId: user.tenantId ?? null,
-      userId: user.id,
-      userEmail: user.email,
-      action: 'AUTH_LOGIN',
-      description: ipLabel
-        ? `Connexion Google réussie · ${user.email} · IP ${ipLabel}`
-        : `Connexion Google réussie · ${user.email}`,
-      method: 'GET',
-      path: '/auth/google/callback',
-      entityType: 'auth',
-      entityId: session.id,
-      metadata: {
-        ip: ipLabel,
-        userAgent: meta?.userAgent ? String(meta.userAgent).slice(0, 256) : null,
-        provider: 'google',
-      },
     })
 
     return {

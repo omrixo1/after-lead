@@ -4,7 +4,6 @@ import { JwtModule } from '@nestjs/jwt'
 import type { SignOptions } from 'jsonwebtoken'
 import { PassportModule } from '@nestjs/passport'
 
-import { AuditModule } from '../audit/audit.module'
 import { TenantModule } from '../tenant/tenant.module'
 
 import { AuthController } from './auth.controller'
@@ -15,7 +14,6 @@ import { JwtStrategy } from './strategies/jwt.strategy'
 
 @Module({
   imports: [
-    AuditModule,
     TenantModule,
     PassportModule.register({ defaultStrategy: 'jwt' }),
     JwtModule.registerAsync({
