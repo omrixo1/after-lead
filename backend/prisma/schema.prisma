@@ -208,6 +208,7 @@ model Tenant {
   websites              Website[]
   websitePages          WebsitePage[]
   storefrontSectionVariants StorefrontSectionVariant[]
+  memberships           Membership[]
 }
 
 /// Solde universel super admin (une seule caisse plateforme).
@@ -662,6 +663,12 @@ model User {
   moduleAccess       String[]  @default([])
   /// Super administrateur — peut créer des admins et attribuer des rôles (modules).
   isSuperAdmin Boolean    @default(false)
+  /// Équipe After Lead. Null = compte marchand, sans pouvoir plateforme.
+  platformRole PlatformRole?
+  status       UserStatus  @default(ACTIVE)
+  /// Incrémenté pour invalider immédiatement les JWT déjà émis.
+  tokenVersion Int         @default(0)
+  lastLoginAt  DateTime?
   createdAt    DateTime   @default(now())
   updatedAt    DateTime   @updatedAt
   createdById  String?
@@ -687,7 +694,85 @@ model User {
   tenantId      String?
   tenant        Tenant?    @relation(fields: [tenantId], references: [id], onDelete: SetNull)
   fulfillmentPartnerCredentials UserFulfillmentPartnerCredential[]
+  platformPermissions PlatformAdminPermission[]
+  invitationsSent     Invitation[] @relation("InvitationsSent")
+  memberships         Membership[]
+  auditLogsAuthored   AuditLog[]   @relation("AuditActor")
 
+  @@index([tenantId])
+  @@index([platformRole])
+}
+
+enum PlatformRole {
+  SUPER_ADMIN
+  ADMIN
+}
+
+enum UserStatus {
+  ACTIVE
+  DISABLED
+  INVITED
+}
+
+enum PlatformPermission {
+  TENANTS_READ
+  TENANTS_MANAGE
+  USERS_READ
+  USERS_MANAGE
+  BILLING_READ
+  BILLING_MANAGE
+  AUDIT_READ
+}
+
+enum MembershipRole {
+  OWNER
+  ADMIN
+  AGENT
+}
+
+/// Droit plateforme accordé à un ADMIN. SUPER_ADMIN les possède tous sans ligne.
+model PlatformAdminPermission {
+  id         String             @id @default(uuid())
+  userId     String
+  user       User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  permission PlatformPermission
+  createdAt  DateTime           @default(now())
+
+  @@unique([userId, permission])
+  @@index([userId])
+}
+
+/// Invitation d'un admin plateforme. Le jeton brut n'est jamais stocké.
+model Invitation {
+  id           String               @id @default(uuid())
+  email        String
+  fullName     String?
+  tokenHash    String               @unique
+  platformRole PlatformRole
+  permissions  PlatformPermission[]
+  invitedById  String
+  invitedBy    User                 @relation("InvitationsSent", fields: [invitedById], references: [id], onDelete: Restrict)
+  expiresAt    DateTime
+  acceptedAt   DateTime?
+  revokedAt    DateTime?
+  createdAt    DateTime             @default(now())
+
+  @@index([email])
+  @@index([invitedById])
+}
+
+/// Rôle d'un utilisateur dans un espace marchand. Distinct du rôle plateforme.
+model Membership {
+  id        String         @id @default(uuid())
+  userId    String
+  tenantId  String
+  role      MembershipRole
+  createdAt DateTime       @default(now())
+  updatedAt DateTime       @updatedAt
+  user      User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tenant    Tenant         @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, tenantId])
   @@index([tenantId])
 }
 
@@ -1264,7 +1349,7 @@ model DeveloperApiCredential {
   @@index([tenantId])
 }
 
-/// Journal d'audit global: connexions et modifications utilisateurs.
+/// Journal d'audit append-only. Les colonnes historiques restent pour les lignes déjà écrites.
 model AuditLog {
   id          String   @id @default(cuid())
   tenantId    String?
@@ -1272,17 +1357,25 @@ model AuditLog {
   userId      String?
   userEmail   String?
   action      String
-  description String
-  method      String
-  path        String
+  description String   @default("")
+  method      String   @default("")
+  path        String   @default("")
   entityType  String?
   entityId    String?
   metadata    Json?
+  actorUserId String?
+  actor       User?    @relation("AuditActor", fields: [actorUserId], references: [id], onDelete: SetNull)
+  targetType  String?
+  targetId    String?
+  ip          String?
+  userAgent   String?
   createdAt   DateTime @default(now())
 
   @@index([tenantId])
   @@index([createdAt])
   @@index([userId, createdAt])
+  @@index([actorUserId, createdAt])
+  @@index([action, createdAt])
 }
 
 /// Fiche vitrine — présentation pure liée à un `InventoryItem` (lecture stock uniquement).
