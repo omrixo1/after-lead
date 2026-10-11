@@ -3,25 +3,34 @@ import {
   BadRequestException,
   ConflictException,
   ForbiddenException,
-  forwardRef,
   HttpException,
-  Inject,
   Injectable,
   InternalServerErrorException,
   Logger,
   NotFoundException,
+  NotImplementedException,
 } from '@nestjs/common'
 import { Prisma, type PrismaClient, type ChannelType } from '@prisma/client'
 
-import { ManualAdapter } from '../channels/adapters/manual.adapter'
-import { ApiAdapter } from '../channels/adapters/api.adapter'
-import { PrestaShopAdapter } from '../channels/adapters/prestashop.adapter'
-import { ShopifyAdapter } from '../channels/adapters/shopify.adapter'
-import { WoocommerceAdapter } from '../channels/adapters/woocommerce.adapter'
-import type {
-  ChannelCatalogVariant,
-  NormalizedOrderLineItem,
-} from '../channels/base-channel.adapter'
+export type ChannelCatalogVariant = {
+  sourceVariantId: string
+  sourceProductId: string | null
+  channelSku?: string | null
+  name: string
+  price?: number | null
+  inventoryQuantity?: number | null
+}
+
+export interface NormalizedOrderLineItem {
+  sourceVariantId?: string
+  sourceProductId?: string
+  channelType: ChannelType
+  channelSku?: string | null
+  name: string
+  quantity: number
+  price: number | null
+}
+
 import { extractOrderLines } from '../orders/order-line-refs'
 import { AppSettingsService } from '../app-settings/app-settings.service'
 import { isPrismaMissingColumn } from '../common/prisma-compat'
@@ -122,46 +131,7 @@ export class InventoryService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly appSettings: AppSettingsService,
-    @Inject(forwardRef(() => ShopifyAdapter))
-    private readonly shopifyAdapter: ShopifyAdapter,
-    @Inject(forwardRef(() => WoocommerceAdapter))
-    private readonly wooAdapter: WoocommerceAdapter,
-    @Inject(forwardRef(() => PrestaShopAdapter))
-    private readonly psAdapter: PrestaShopAdapter,
-    @Inject(forwardRef(() => ManualAdapter))
-    private readonly manualAdapter: ManualAdapter,
-    @Inject(forwardRef(() => ApiAdapter))
-    private readonly apiAdapter: ApiAdapter,
   ) {}
-
-  private adapterForChannelType(channelType: ChannelType): {
-    syncProducts: (args: {
-      shopDomain?: string | null
-      accessToken?: string | null
-      apiKey?: string | null
-      apiSecret?: string | null
-    }) => Promise<ChannelCatalogVariant[]>
-  } {
-    if (channelType === 'SHOPIFY') return this.shopifyAdapter
-    if (channelType === 'WOOCOMMERCE') return this.wooAdapter
-    if (channelType === 'PRESTASHOP') return this.psAdapter
-    if (channelType === 'API') return this.apiAdapter
-    return this.manualAdapter
-  }
-
-  private normalizeShopDomainForFetch(raw: string): string {
-    let s = raw.trim().toLowerCase().replace(/^https?:\/\//, '')
-    s = s.split('/')[0] ?? s
-    if (!s.endsWith('.myshopify.com') && !s.includes('.')) {
-      s = `${s}.myshopify.com`
-    }
-    if (!s.endsWith('.myshopify.com')) {
-      throw new BadRequestException(
-        'Domaine boutique Shopify invalide (attendu *.myshopify.com).',
-      )
-    }
-    return s
-  }
 
   /** Prisma peut livrer certains DateTime comme chaîne : éviter `toISOString is not a function` (réponse HTTP 500). */
   private coerceDateIso(value: unknown): string {
@@ -539,44 +509,10 @@ export class InventoryService {
     tenantId: string,
     channelIntegrationId: string,
   ): Promise<{ synced: number; created: number; updated: number }> {
-    const tid = tenantId.trim()
-    const integ = await this.prisma.channelIntegration.findFirst({
-      where: { id: channelIntegrationId.trim(), tenantId: tid },
-    })
-    if (!integ) {
-      throw new NotFoundException('Intégration canal introuvable pour cette organisation.')
-    }
-    const adapter = this.adapterForChannelType(integ.type)
-    let variants: ChannelCatalogVariant[]
-    try {
-      variants = await adapter.syncProducts({
-        shopDomain: integ.shopDomain,
-        accessToken: integ.accessToken,
-        apiKey: integ.apiKey,
-        apiSecret: integ.apiSecret,
-      })
-    } catch (e) {
-      const msg = e instanceof Error ? e.message : String(e)
-      this.logger.warn(`[sync-from-channel] erreur adaptateur: ${msg}`)
-      throw new BadGatewayException(
-        `Impossible de récupérer le catalogue du canal : ${msg.slice(0, 280)}`,
-      )
-    }
-    const result = await this.catalogRowsIntoMappings({
-      tenantId: tid,
-      channelType: integ.type,
-      channelIntegrationId: integ.id,
-      variants,
-    })
-    this.logger.log(
-      `[sync-from-channel] tenant=${tid} integration=${integ.id} type=${integ.type} ` +
-        `synced=${result.synced} created=${result.created} updated=${result.updated}`,
+    // TODO(rebuild): integration removed – reconnect in new Integrations module
+    throw new NotImplementedException(
+      'TODO(rebuild): integration removed – reconnect in new Integrations module',
     )
-    await this.prisma.channelIntegration.update({
-      where: { id: integ.id },
-      data: { lastSyncAt: new Date() },
-    })
-    return result
   }
 
   async importCatalogVariantsForIntegration(
@@ -712,113 +648,12 @@ export class InventoryService {
     quantitiesApplied: number
     shopifyInitialStockImportedAt: string
   }> {
-    await this.assertInventoryEnabled(tenantId)
-    const tid = tenantId.trim()
-    const id = channelIntegrationId.trim()
-
-    const fc = await this.fulfillmentConfigForInventorySource({
-      tenantId: tid,
-      channelIntegrationId: id,
-    })
-    if (!fc) {
-      throw new BadRequestException(
-        'Aucune configuration de fulfilment pour cette organisation — impossible de déterminer le mode stock.',
-      )
-    }
-    if (fc.inventorySourceMode !== 'ERP_MANAGED') {
-      throw new BadRequestException(
-        'L’import initial depuis Shopify est réservé au mode « Stock géré par l’ERP ».',
-      )
-    }
-    if (fc.shopifyInitialStockImportedAt != null) {
-      throw new ConflictException('Le stock initial a déjà été importé pour cette organisation.')
-    }
-
-    const nonZero = await this.tenantInventoryNonZeroCount(tid)
-    if (nonZero > 0) {
-      throw new BadRequestException(
-        'Import initial impossible : au moins un article a une quantité non nulle (interne, réservée ou centre logistique). Remettez tout à zéro ou contactez un administrateur.',
-      )
-    }
-
-    const integ = await this.prisma.channelIntegration.findFirst({
-      where: { id, tenantId: tid, type: 'SHOPIFY' },
-    })
-    if (!integ?.accessToken?.trim()) {
-      throw new NotFoundException(
-        'Intégration Shopify introuvable ou sans jeton pour cette organisation.',
-      )
-    }
-
-    const catalogResult = await this.syncInventoryFromChannelIntegration(tid, id)
-
-    const adapter = this.adapterForChannelType(integ.type)
-    let variants: ChannelCatalogVariant[]
-    try {
-      variants = await adapter.syncProducts({
-        shopDomain: integ.shopDomain,
-        accessToken: integ.accessToken,
-        apiKey: integ.apiKey,
-        apiSecret: integ.apiSecret,
-      })
-    } catch (e) {
-      const msg = e instanceof Error ? e.message : String(e)
-      this.logger.warn(`[initial-stock-import] erreur adaptateur: ${msg}`)
-      throw new BadGatewayException(
-        `Impossible de récupérer les quantités Shopify : ${msg.slice(0, 280)}`,
-      )
-    }
-
-    let quantitiesApplied = 0
-    for (const v of variants) {
-      const vid = v.sourceVariantId?.trim()
-      if (!vid) continue
-      if (v.inventoryQuantity == null || !Number.isFinite(v.inventoryQuantity)) continue
-      const q = Math.max(0, Math.trunc(v.inventoryQuantity))
-
-      const mapping = await this.prisma.channelProductMapping.findUnique({
-        where: {
-          tenantId_channelType_sourceVariantId: {
-            tenantId: tid,
-            channelType: 'SHOPIFY',
-            sourceVariantId: vid,
-          },
-        },
-      })
-      if (!mapping?.isActive) continue
-
-      const warehouseId = await ensureDefaultWarehouse(this.prisma, tid)
-      await this.applyMovement({
-        quantity: q,
-        movementType: 'IMPORT',
-        trigger: 'MANUAL_ADJUSTMENT',
-        tenantId: tid,
-        inventoryItemIdHint: mapping.inventoryItemId,
-        warehouseId,
-        note: 'Import initial stock Shopify',
-        strict: true,
-      })
-      quantitiesApplied += 1
-    }
-
-    const at = new Date()
-    await this.prisma.fulfillmentConfig.update({
-      where: { id: fc.id },
-      data: { shopifyInitialStockImportedAt: at },
-    })
-
-    this.logger.log(
-      `[initial-stock-import] tenant=${tid} integration=${id} fulfillmentConfig=${fc.id} ` +
-        `catalogSynced=${catalogResult.synced} quantitiesApplied=${quantitiesApplied} at=${at.toISOString()}`,
+    // TODO(rebuild): integration removed – reconnect in new Integrations module
+    void tenantId
+    void channelIntegrationId
+    throw new NotImplementedException(
+      'TODO(rebuild): integration removed – reconnect in new Integrations module',
     )
-
-    return {
-      synced: catalogResult.synced,
-      created: catalogResult.created,
-      updated: catalogResult.updated,
-      quantitiesApplied,
-      shopifyInitialStockImportedAt: at.toISOString(),
-    }
   }
 
   /**
@@ -828,69 +663,11 @@ export class InventoryService {
     tenantId: string
     normalizedShopDomain?: string | undefined
   }): Promise<string> {
-    const { tenantId } = params
-    const rows = await this.prisma.channelIntegration.findMany({
-      where: {
-        tenantId,
-        type: 'SHOPIFY',
-        accessToken: { not: null },
-      },
-      orderBy: [{ lastSyncAt: 'desc' }, { createdAt: 'desc' }],
-      take: 50,
-      select: {
-        id: true,
-        shopDomain: true,
-        accessToken: true,
-      },
-    })
-
-    type Row = (typeof rows)[number]
-    const withToken = rows.filter((r): r is Row & { shopDomain: string; accessToken: string } =>
-      Boolean(r.shopDomain?.trim() && r.accessToken?.trim()),
+    // TODO(rebuild): integration removed – reconnect in new Integrations module
+    void params
+    throw new NotImplementedException(
+      'TODO(rebuild): integration removed – reconnect in new Integrations module',
     )
-
-    const canon = (raw: string) => this.normalizeShopDomainForFetch(raw.trim())
-
-    if (params.normalizedShopDomain) {
-      const want = params.normalizedShopDomain
-      const match = withToken.find((r) => {
-        try {
-          return canon(r.shopDomain) === want
-        } catch {
-          return false
-        }
-      })
-      const shopCandidates = withToken.map((r) => {
-        try {
-          return canon(r.shopDomain)
-        } catch {
-          return r.shopDomain
-        }
-      })
-      if (!match) {
-        this.logger.warn(
-          `[sync-from-stores] aucune ChannelIntegration tenant=${tenantId} pour shop=${want} — domaines présents : ${JSON.stringify(shopCandidates)}`,
-        )
-        throw new NotFoundException(
-          `Aucune intégration Shopify pour « ${want} » sur cette organisation.`,
-        )
-      }
-      return match.id
-    }
-
-    const first = withToken[0]
-    if (!first) {
-      this.logger.warn(
-        `[sync-from-stores] aucune ChannelIntegration SHOPIFY avec jeton pour tenant=${tenantId}`,
-      )
-      throw new NotFoundException(
-        'Aucune boutique Shopify connectée (jeton manquant ou intégration absente).',
-      )
-    }
-    this.logger.log(
-      `[sync-from-stores] intégration choisie id=${first.id} shop=${canon(first.shopDomain.trim())} tenant=${tenantId}`,
-    )
-    return first.id
   }
 
   /**
@@ -902,50 +679,10 @@ export class InventoryService {
     tenantId: string,
     shopDomainHint?: string | null,
   ): Promise<{ synced: number }> {
-    try {
-      const tid = tenantId.trim()
-      this.logger.log(
-        `[sync-from-stores] début tenantId=${tid} shopDomainHint=${shopDomainHint?.trim() ?? 'none'}`,
-      )
-
-      const tenantOk = await this.prisma.tenant.findUnique({
-        where: { id: tid },
-        select: { id: true },
-      })
-      if (!tenantOk) {
-        throw new BadRequestException(
-          'Organisation ERP introuvable pour ce compte (identifiant tenant invalide ou supprimé).',
-        )
-      }
-
-      let normalizedHint: string | undefined
-      const rawHint = shopDomainHint?.trim()
-      if (rawHint) {
-        try {
-          normalizedHint = this.normalizeShopDomainForFetch(rawHint)
-        } catch {
-          throw new BadRequestException(
-            'Paramètre shopDomain invalide (attendu sous-domaine ou *.myshopify.com).',
-          )
-        }
-      }
-
-      const integrationId = await this.resolveShopifyChannelIntegrationId({
-        tenantId: tid,
-        normalizedShopDomain: normalizedHint,
-      })
-      const r = await this.syncInventoryFromChannelIntegration(tid, integrationId)
-      this.logger.log(`[sync-from-stores] fin tenant=${tid} synced=${r.synced}`)
-      return { synced: r.synced }
-    } catch (err) {
-      if (err instanceof HttpException) throw err
-      const stack = err instanceof Error ? err.stack : undefined
-      const msg = err instanceof Error ? err.message : String(err)
-      this.logger.error(`[sync-from-stores] échec inattendu: ${msg}`, stack)
-      throw new InternalServerErrorException(
-        `Synchronisation catalogue interrompue: ${msg.slice(0, 280)}`,
-      )
-    }
+    // TODO(rebuild): integration removed – reconnect in new Integrations module
+    throw new NotImplementedException(
+      'TODO(rebuild): integration removed – reconnect in new Integrations module',
+    )
   }
 
   private async assertInventoryEnabled(tenantId: string) {

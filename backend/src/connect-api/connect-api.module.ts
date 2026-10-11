@@ -2,7 +2,6 @@ import { Module } from '@nestjs/common'
 import { ConfigModule } from '@nestjs/config'
 
 import { AuditModule } from '../audit/audit.module'
-import { ChannelsModule } from '../channels/channels.module'
 import { DeveloperApiModule } from '../developer-api/developer-api.module'
 import { InventoryModule } from '../inventory/inventory.module'
 import { PrismaModule } from '../prisma/prisma.module'
@@ -19,7 +18,6 @@ import { ConnectApiService } from './connect-api.service'
     ConfigModule,
     PrismaModule,
     DeveloperApiModule,
-    ChannelsModule,
     InventoryModule,
     AuditModule,
   ],

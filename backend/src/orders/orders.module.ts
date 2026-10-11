@@ -1,7 +1,6 @@
 import { Module, forwardRef } from '@nestjs/common'
 
 import { AppSettingsModule } from '../app-settings/app-settings.module'
-import { ChannelsModule } from '../channels/channels.module'
 import { CrmModule } from '../crm/crm.module'
 import { FulfillmentCentersModule } from '../fulfillment-centers/fulfillment-center.module'
 import { HrEarningsModule } from '../hr-earnings/hr-earnings.module'
@@ -19,7 +18,6 @@ import { OrdersShopifyController } from './orders-shopify.controller'
     CrmModule,
     HrEarningsModule,
     forwardRef(() => InventoryModule),
-    forwardRef(() => ChannelsModule),
     forwardRef(() => PackPickModule),
     FulfillmentCentersModule,
   ],

@@ -1,8 +1,7 @@
-import { BadRequestException, Injectable } from '@nestjs/common'
+import { Injectable, NotImplementedException } from '@nestjs/common'
 import type { ChannelType, UniversalOrder } from '@prisma/client'
 
-import { ChannelService } from '../channels/channel.service'
-import type { ChannelCatalogVariant } from '../channels/base-channel.adapter'
+import type { ChannelCatalogVariant } from '../inventory/inventory.service'
 import { InventoryService } from '../inventory/inventory.service'
 import { PrismaService } from '../prisma/prisma.service'
 
@@ -15,7 +14,6 @@ import type { UpsertConnectProductsDto } from './dto/connect-product.dto'
 export class ConnectApiService {
   constructor(
     private readonly prisma: PrismaService,
-    private readonly channelService: ChannelService,
     private readonly inventory: InventoryService,
   ) {}
 
@@ -79,26 +77,12 @@ export class ConnectApiService {
         price: line.price,
       })),
     }
-    try {
-      return await this.channelService.ingestOrder(
-        integration.id,
-        rawOrder,
-        integration.type,
-        tenantId,
-      )
-    } catch (err) {
-      if (err instanceof BadRequestException) {
-        const resp = err.getResponse()
-        const msg =
-          typeof resp === 'string'
-            ? resp
-            : typeof resp === 'object' && resp && 'message' in resp
-              ? String((resp as { message: unknown }).message)
-              : err.message
-        throw new ConnectApiException('CONNECT_ORDER_REJECTED', msg)
-      }
-      throw err
-    }
+    // TODO(rebuild): integration removed – reconnect in new Integrations module
+    void integration
+    void rawOrder
+    throw new NotImplementedException(
+      'TODO(rebuild): integration removed – reconnect in new Integrations module',
+    )
   }
 
   async upsertProducts(

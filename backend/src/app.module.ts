@@ -2,6 +2,7 @@ import { existsSync } from 'fs'
 import { join } from 'path'
 
 import { Module } from '@nestjs/common'
+import { ScheduleModule } from '@nestjs/schedule'
 import { APP_GUARD } from '@nestjs/core'
 import { APP_INTERCEPTOR } from '@nestjs/core'
 import { ConfigModule } from '@nestjs/config'
@@ -44,10 +45,7 @@ import { PackPickModule } from './pack-pick/pack-pick.module'
 import { RolesModule } from './roles/roles.module'
 import { MetaModule } from './meta/meta.module'
 import { OrdersModule } from './orders/orders.module'
-import { WooCommerceModule } from './woocommerce/woocommerce.module'
-import { PrestaShopModule } from './prestashop/prestashop.module'
 import { ConnectApiModule } from './connect-api/connect-api.module'
-import { SyncModule } from './sync/sync.module'
 import { UsersModule } from './users/users.module'
 import { ReturnsModule } from './returns/returns.module'
 import { WalletModule } from './wallet/wallet.module'
@@ -64,6 +62,7 @@ import { WebsitesModule } from './websites/websites.module'
       isGlobal: true,
       envFilePath: resolveBackendEnvFile(),
     }),
+    ScheduleModule.forRoot(),
     ThrottlerModule.forRoot([
       {
         name: 'default',
@@ -91,10 +90,7 @@ import { WebsitesModule } from './websites/websites.module'
     CrmModule,
     MetaModule,
     OrdersModule,
-    WooCommerceModule,
-    PrestaShopModule,
     ConnectApiModule,
-    SyncModule,
     InventoryModule,
     PackPickModule,
     WorkPurchasesModule,

@@ -13,10 +13,28 @@ import {
   forwardRef,
 } from '@nestjs/common'
 import { ConfigService } from '@nestjs/config'
-import { HrTaskEventType } from '@prisma/client'
+import { HrTaskEventType, Prisma } from '@prisma/client'
 import type { ChannelType, FulfillmentType, ManualCodOrder } from '@prisma/client'
-import { Prisma } from '@prisma/client'
 import * as crypto from 'crypto'
+
+type ChannelIntegrationForAdapter = {
+  id: string
+  tenantId: string
+  type: ChannelType
+  shopDomain: string | null
+  accessToken: string | null
+  webhookSecret?: string | null
+}
+
+type NormalizedOrderLineItem = {
+  sourceVariantId?: string
+  sourceProductId?: string
+  channelType: ChannelType
+  channelSku?: string | null
+  name: string
+  quantity: number
+  price: number | null
+}
 
 import { AppSettingsService } from '../app-settings/app-settings.service'
 import {
@@ -24,10 +42,7 @@ import {
   UNIVERSAL_ORDER_COD_LIFECYCLE_INCLUDE,
 } from '../common/prisma-compat'
 import { resolveBackendPublicUrl } from '../common/backend-public-url'
-import type { NormalizedOrderLineItem } from '../channels/base-channel.adapter'
-import type { ChannelIntegrationForAdapter } from '../channels/channel-api.types'
 import { CrmService } from '../crm/crm.service'
-import { ChannelService } from '../channels/channel.service'
 import { HrEarningsService } from '../hr-earnings/hr-earnings.service'
 import { InventoryService } from '../inventory/inventory.service'
 import {
@@ -337,7 +352,6 @@ export class OrdersService {
     private readonly config: ConfigService,
     private readonly appSettings: AppSettingsService,
     private readonly orderLifecycle: OrderLifecycleService,
-    private readonly channelService: ChannelService,
     private readonly inventoryService: InventoryService,
     private readonly crm: CrmService,
     private readonly hrEarnings: HrEarningsService,
@@ -815,18 +829,10 @@ export class OrdersService {
       select: { id: true, tenantId: true },
     })
     if (!existedBefore) {
-      void this.channelService
-        .syncOrders(created.id, {
-          status: 'any',
-          limit: 250,
-        })
-        .catch((e) =>
-          this.logger.warn(
-            `Lazy Shopify sync skipped for ${normalized}: ${
-              e instanceof Error ? e.message : String(e)
-            }`,
-          ),
-        )
+      // TODO(rebuild): integration removed – reconnect in new Integrations module
+      this.logger.warn(
+        `TODO(rebuild): lazy channel sync skipped for ${normalized} integration=${created.id}`,
+      )
     }
     return created
   }
@@ -3668,29 +3674,13 @@ export class OrdersService {
     const apiShopDomain = integrationRow.shopDomain?.trim() || domainKey
 
     if (!order?.id && integrationRow.accessToken?.trim()) {
-      this.logger.log(
-        `[RESOLVE] Attempting to fetch from channel=${integrationRow.type} shop=${apiShopDomain}`,
+      // TODO(rebuild): integration removed – reconnect in new Integrations module
+      this.logger.warn(
+        `TODO(rebuild): channel fetch skipped type=${integrationRow.type} shop=${apiShopDomain} sourceOrderId=${sourceOrderId}`,
       )
       try {
-        const adapter = this.channelService.resolveAdapter(integrationRow.type)
-        const raw = await adapter.fetchOne(
-          {
-            id: integrationRow.id,
-            tenantId: integrationRow.tenantId,
-            type: integrationRow.type,
-            shopDomain: apiShopDomain,
-            accessToken: integrationRow.accessToken.trim(),
-            webhookSecret: null,
-          },
-          sourceOrderId,
-        )
+        const raw = null
         if (raw) {
-          await this.channelService.ingestOrder(
-            integrationRow.id,
-            raw,
-            integrationRow.type,
-            integrationRow.tenantId,
-          )
           try {
             order = await this.prisma.universalOrder.findUnique({
               where: {
@@ -4234,26 +4224,10 @@ export class OrdersService {
     shopDomain: string,
     orders: ShopifyOrder[],
   ): Promise<void> {
-    const normalized = this.normalizeShopDomain(shopDomain)
-    const integration = await this.resolveShopifyIntegration(normalized)
-    if (!integration) return
-    const remoteOrders = orders.filter((o) => o.id > 0)
-    if (remoteOrders.length === 0) return
-    // Evite l'épuisement du pool Prisma sur gros lots Shopify.
-    const UPSERT_BATCH_SIZE = 8
-    for (let i = 0; i < remoteOrders.length; i += UPSERT_BATCH_SIZE) {
-      const batch = remoteOrders.slice(i, i + UPSERT_BATCH_SIZE)
-      await Promise.all(
-        batch.map(async (o) => {
-        await this.channelService.ingestOrder(
-          integration.id,
-          o as unknown as Record<string, unknown>,
-          'SHOPIFY',
-          integration.tenantId,
-        )
-        }),
-      )
-    }
+    // TODO(rebuild): integration removed – reconnect in new Integrations module
+    this.logger.warn(
+      `TODO(rebuild): order ingest skipped shop=${shopDomain} count=${orders.length}`,
+    )
   }
 
   private async shopifyFetchJson<T>(
@@ -4266,74 +4240,17 @@ export class OrdersService {
     linkHeader: string | null
     shopApiCallLimit: string | null
   }> {
-    const integration = await this.getShopifyChannelIntegrationForApi(
-      shopDomain,
-      opts?.access,
+    // TODO(rebuild): integration removed – reconnect in new Integrations module
+    this.logger.warn(
+      `TODO(rebuild): Shopify API fetch skipped shop=${shopDomain} path=${pathInput}`,
     )
-    const api = this.channelService.resolveAdapter('SHOPIFY').getApiClient(integration)
-    const path = pathInput.startsWith('/') ? pathInput : `/${pathInput}`
-    const params: Record<string, unknown> = {}
-    searchParams?.forEach((v, k) => {
-      params[k] = v
-    })
-
-    let attempt = 0
-    let lastNetwork: Error | null = null
-
-    while (attempt < MAX_RETRIES) {
-      attempt++
-      try {
-        const env = await api.get(path, params)
-
-        if (env.status === 429 && attempt < MAX_RETRIES) {
-          this.logger.warn(`Shopify 429 — nouvel essai après courte attente`)
-          await new Promise((r) => setTimeout(r, 2000))
-          continue
-        }
-
-        if (env.status !== 200) {
-          if (env.status === 404 && opts?.notFoundWhen404) {
-            throw new NotFoundException('Ressource Shopify introuvable')
-          }
-          const hint404 =
-            env.status === 404
-              ? ' — Vérifiez shopDomain, accès de l’app, et version API.'
-              : ''
-          throw new BadGatewayException(
-            `Shopify API ${env.status} : ${env.text.slice(0, 320)}${hint404}`,
-          )
-        }
-
-        let data: T
-        try {
-          data = (env.json ?? (env.text ? JSON.parse(env.text) : {})) as T
-        } catch {
-          throw new BadGatewayException('Réponse JSON Shopify invalide')
-        }
-        return {
-          data,
-          linkHeader: env.headerLink,
-          shopApiCallLimit: env.headerShopApiCallLimit,
-        }
-      } catch (e) {
-        if (
-          e instanceof BadGatewayException ||
-          e instanceof NotFoundException ||
-          e instanceof ServiceUnavailableException
-        ) {
-          throw e
-        }
-        lastNetwork = e as Error
-        if (attempt < MAX_RETRIES) {
-          await new Promise((r) => setTimeout(r, 400 * attempt))
-          continue
-        }
-      }
+    void searchParams
+    void opts
+    return {
+      data: { orders: [] } as T,
+      linkHeader: null,
+      shopApiCallLimit: null,
     }
-
-    throw new BadGatewayException(
-      lastNetwork?.message || 'Impossible de joindre l’API Shopify',
-    )
   }
 
   async listOrders(
