@@ -44,7 +44,6 @@ import { PackPickModule } from './pack-pick/pack-pick.module'
 import { RolesModule } from './roles/roles.module'
 import { MetaModule } from './meta/meta.module'
 import { OrdersModule } from './orders/orders.module'
-import { ShopifyModule } from './shopify/shopify.module'
 import { WooCommerceModule } from './woocommerce/woocommerce.module'
 import { PrestaShopModule } from './prestashop/prestashop.module'
 import { ConnectApiModule } from './connect-api/connect-api.module'
@@ -92,7 +91,6 @@ import { WebsitesModule } from './websites/websites.module'
     CrmModule,
     MetaModule,
     OrdersModule,
-    ShopifyModule,
     WooCommerceModule,
     PrestaShopModule,
     ConnectApiModule,
