@@ -64,7 +64,9 @@ export function fetchAppConnections(token: string, provider: string, tenantId?: 
 
 export function fetchAppReceipts(token: string, connectionId: string, tenantId?: string) {
   const q = tenantId ? `?tenantId=${encodeURIComponent(tenantId)}` : ''
-  return apiFetch<WebhookReceiptRow[]>(`/apps/connections/${connectionId}/receipts${q}`, { token })
+  return apiFetch<WebhookReceiptRow[]>(`/platform/apps/connections/${connectionId}/receipts${q}`, {
+    token,
+  })
 }
 
 export function retryAppReceipt(token: string, connectionId: string, receiptId: string, tenantId?: string) {

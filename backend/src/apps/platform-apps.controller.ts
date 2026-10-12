@@ -78,6 +78,12 @@ export class PlatformAppsController {
     }
   }
 
+  @Get('connections/:id/receipts')
+  async receipts(@Param('id') id: string, @Query('tenantId') tenantId: string) {
+    if (!tenantId?.trim()) throw new BadRequestException('tenantId requis')
+    return this.connections.listRecentReceipts(tenantId.trim(), id)
+  }
+
   @Post('connections/:id/receipts/:receiptId/retry')
   async retryReceipt(
     @Param('id') id: string,
