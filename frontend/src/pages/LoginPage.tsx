@@ -16,9 +16,8 @@ import {
 import { AfterLeadLogo } from '@/components/layout/after-lead-logo'
 import { ApiError } from '@/lib/api'
 import { getApiBase } from '@/lib/api-base'
-import { academyCanvas, academyShell } from '@/lib/academy-ui'
 import { Button } from '@/components/ui/button'
-import { Skeleton, SkeletonText } from '@/components/ui/Skeleton'
+import { Skeleton } from '@/components/ui/Skeleton'
 import { Input } from '@/components/ui/input'
 import { cn } from '@/lib/utils'
 
@@ -146,19 +145,21 @@ export function LoginPage() {
 
   if (status === 'loading') {
     return (
-      <div
-        className={cn(
-          academyShell,
-          academyCanvas,
-          'flex min-h-svh items-center justify-center',
-        )}
-      >
-        <div className="w-full max-w-md rounded-2xl border border-white/35 bg-white/50 p-6 backdrop-blur-md dark:border-white/10 dark:bg-white/[0.05]">
-          <Skeleton className="mb-4 h-7 w-40" />
-          <SkeletonText lines={4} />
-          <div className="mt-6 grid gap-3">
-            <Skeleton className="h-10 w-full" />
-            <Skeleton className="h-10 w-full" />
+      <div className="flex min-h-svh items-center bg-[#080808] px-6 lg:pl-24">
+        <div className="w-full max-w-[420px]" aria-busy="true">
+          <Skeleton className="h-8 w-36 bg-white/15" />
+          <Skeleton className="mt-5 h-7 w-28 bg-white/10" />
+          <div className="mt-8 space-y-4">
+            <Skeleton className="h-11 w-full rounded-lg bg-white/10" />
+            <div className="space-y-2">
+              <Skeleton className="h-3 w-12 bg-white/10" />
+              <Skeleton className="h-11 w-full rounded-lg bg-white/10" />
+            </div>
+            <div className="space-y-2">
+              <Skeleton className="h-3 w-16 bg-white/10" />
+              <Skeleton className="h-11 w-full rounded-lg bg-white/10" />
+            </div>
+            <Skeleton className="h-11 w-full rounded-lg bg-[var(--brand-orange)]/40" />
           </div>
         </div>
       </div>

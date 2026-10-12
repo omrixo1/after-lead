@@ -9,7 +9,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
-import { academyNavIconClass } from '@/lib/academy-ui'
+import { shopifyFont } from '@/components/layout/shell-frame'
 import {
   APP_LOCALE_OPTIONS,
   ensureLocalePrefsLoaded,
@@ -19,11 +19,12 @@ import {
   readCachedLocale,
   type AppLocale,
 } from '@/lib/locale-preferences'
+import { setAppLocale, useI18n } from '@/lib/i18n'
 import type { UserPreferences } from '@/lib/me-api'
-import { cn } from '@/lib/utils'
 
 export function LanguageMenu() {
   const { token } = useAuth()
+  const { t } = useI18n()
   const [locale, setLocale] = useState<AppLocale>(() => readCachedLocale())
   const [saving, setSaving] = useState(false)
 
@@ -52,11 +53,13 @@ export function LanguageMenu() {
       if (!token || next === locale || saving) return
       const previous = locale
       setLocale(next)
+      setAppLocale(next)
       setSaving(true)
       try {
         await persistUserLocale(token, next)
       } catch {
         setLocale(previous)
+        setAppLocale(previous)
       } finally {
         setSaving(false)
       }
@@ -72,15 +75,19 @@ export function LanguageMenu() {
         <Button
           type="button"
           variant="ghost"
-          size="icon"
-          className="hidden size-8 rounded-md text-slate-600 hover:bg-slate-100 md:inline-flex dark:hover:bg-muted"
-          aria-label={`Langue : ${activeShort}`}
+          className="hidden h-[32px] w-auto gap-1.5 rounded-[8px] px-2 text-[12px] leading-[16px] font-[550] text-[#303030] hover:bg-[#f1f1f1] md:inline-flex dark:text-[#e3e3e3] dark:hover:bg-white/10 dark:hover:text-white"
+          aria-label={t('lang.label', { code: activeShort })}
           disabled={!token || saving}
         >
-          <Globe className={cn('size-4', academyNavIconClass)} aria-hidden />
+          <Globe className="size-4" aria-hidden />
+          <span className="text-[12px] leading-[16px] font-[550] uppercase">{activeShort}</span>
         </Button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="min-w-[10rem]">
+      <DropdownMenuContent
+        align="end"
+        className="min-w-[10rem] border border-[#e3e3e3] bg-white text-[#303030] dark:border-white/10 dark:bg-[#1a1a1a] dark:text-[#e3e3e3]"
+        style={shopifyFont}
+      >
         {APP_LOCALE_OPTIONS.map((option) => {
           const active = locale === option.value
           return (
@@ -88,15 +95,15 @@ export function LanguageMenu() {
               key={option.value}
               disabled={saving}
               onSelect={() => void selectLocale(option.value)}
-              className="flex items-center justify-between gap-3"
+              className="flex h-[32px] items-center justify-between gap-3 text-[13px] leading-[20px] font-[450] focus:bg-[#f6f6f6] focus:text-[#303030] dark:focus:bg-white/10 dark:focus:text-white"
             >
               <span className="flex items-center gap-2">
-                <span className="w-6 text-xs font-semibold uppercase text-muted-foreground">
+                <span className="w-6 text-[12px] leading-[16px] font-[550] uppercase text-[#616161] dark:text-[#a3a3a3]">
                   {option.short}
                 </span>
                 <span>{option.label}</span>
               </span>
-              {active ? <Check className="size-4 shrink-0 text-[#1F2937] dark:text-foreground" /> : null}
+              {active ? <Check className="size-4 shrink-0 text-[#303030] dark:text-white" /> : null}
             </DropdownMenuItem>
           )
         })}

@@ -1,0 +1,23 @@
+{
+  "name": "afterlead-erp",
+  "private": true,
+  "workspaces": [
+    "frontend",
+    "client-dashboard",
+    "packages/*",
+    "backend"
+  ],
+  "scripts": {
+    "dev:app": "npm run dev -w frontend",
+    "dev:admin": "npm run dev -w client-dashboard",
+    "dev:api": "npm run start:dev -w erp-backend",
+    "dev": "concurrently -n api,app,admin -c blue,green,magenta \"npm run dev:api\" \"npm run dev:app\" \"npm run dev:admin\"",
+    "build:app": "npm run build -w frontend",
+    "build:admin": "npm run build -w client-dashboard",
+    "lint:apps": "npm run lint -w frontend && npm run lint -w client-dashboard",
+    "test:no-platform-in-merchant": "node scripts/check-no-platform-in-merchant.mjs"
+  },
+  "devDependencies": {
+    "concurrently": "^9.2.5"
+  }
+}

@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="320" height="180" viewBox="0 0 320 180" role="img" aria-label="Cosm�tique �pur�">
+  <rect width="320" height="180" fill="#fdf2f8"/>
+  <rect width="320" height="36" fill="#4a044e"/>
+  <rect x="32" y="56" width="256" height="32" rx="16" fill="#db2777" opacity="0.85"/>
+  <circle cx="80" cy="128" r="28" fill="#fff" stroke="#fbcfe8"/>
+  <circle cx="160" cy="128" r="28" fill="#fff" stroke="#fbcfe8"/>
+  <circle cx="240" cy="128" r="28" fill="#fff" stroke="#fbcfe8"/>
+</svg>

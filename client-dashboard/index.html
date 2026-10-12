@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="fr" dir="ltr">
+  <head>
+    <script>
+      (function () {
+        try {
+          var k = 'erp_theme_v1'
+          var m = localStorage.getItem(k)
+          var dark = false
+          if (m === 'dark') dark = true
+          else if (m === 'system') {
+            dark = window.matchMedia('(prefers-color-scheme: dark)').matches
+            localStorage.setItem(k, dark ? 'dark' : 'light')
+          }
+          document.documentElement.classList.toggle('dark', dark)
+          document.documentElement.style.colorScheme = dark ? 'dark' : 'light'
+        } catch (e) {}
+      })()
+    </script>
+    <meta charset="UTF-8" />
+    <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
+    <meta http-equiv="Pragma" content="no-cache" />
+    <meta http-equiv="Expires" content="0" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>After Lead Admin</title>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

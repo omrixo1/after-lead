@@ -28,6 +28,18 @@ services:
     ports:
       - "127.0.0.1:3003:80"
 
+  after-lead-admin:
+    build:
+      context: ./client-dashboard
+      dockerfile: Dockerfile
+      args:
+        VITE_API_URL: https://api.afterlead.io
+    restart: unless-stopped
+    depends_on:
+      - after-lead-backend
+    ports:
+      - "127.0.0.1:3006:80"
+
   after-lead-landing:
     build:
       context: ./landing-page

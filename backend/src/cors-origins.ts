@@ -1,24 +1,69 @@
-/** Origines autorisées pour CORS (navigateur sur app.afterlead.io → api.afterlead.io). */
-export function resolveCorsOrigins(): string[] {
+/** Origines CORS marchand (afterlead.io / app). */
+export function resolveMerchantCorsOrigins(): string[] {
   const defaults = [
     'http://localhost:3000',
     'http://localhost:3003',
     'http://localhost:3005',
+    'https://afterlead.io',
     'https://app.afterlead.io',
   ]
+  return uniqueOrigins([
+    ...defaults,
+    ...splitEnv('CORS_ORIGINS'),
+    ...envOne('FRONTEND_PUBLIC_URL'),
+    ...envOne('FRONTEND_URL'),
+  ])
+}
 
-  const fromEnv: string[] = []
-  const raw = process.env.CORS_ORIGINS?.trim()
-  if (raw) {
-    fromEnv.push(...raw.split(',').map((s) => s.trim()).filter(Boolean))
-  }
-  for (const key of ['FRONTEND_PUBLIC_URL', 'FRONTEND_URL'] as const) {
-    const v = process.env[key]?.trim()
-    if (v) fromEnv.push(v)
-  }
+/** Origines CORS admin (admin.afterlead.io) — utilisées surtout pour /platform/* et /auth/admin/*. */
+export function resolveAdminCorsOrigins(): string[] {
+  const defaults = [
+    'http://localhost:3004',
+    'https://admin.afterlead.io',
+  ]
+  return uniqueOrigins([
+    ...defaults,
+    ...splitEnv('ADMIN_CORS_ORIGINS'),
+    ...envOne('ADMIN_PUBLIC_URL'),
+  ])
+}
 
+/** Toutes les origines autorisées (login/refresh partagés). */
+export function resolveCorsOrigins(): string[] {
+  return uniqueOrigins([...resolveMerchantCorsOrigins(), ...resolveAdminCorsOrigins()])
+}
+
+/**
+ * Pour une requête donnée : si le path est admin-only, n’autoriser que les origines admin.
+ * Sinon autoriser merchant (+ admin pour outils partagés type /apps en console admin).
+ */
+export function isOriginAllowedForPath(origin: string | undefined, path: string): boolean {
+  if (!origin) return true
+  const normalized = origin.replace(/\/$/, '')
+  const adminOnly =
+    path.startsWith('/platform') ||
+    path.startsWith('/auth/admin')
+  if (adminOnly) {
+    return resolveAdminCorsOrigins().includes(normalized)
+  }
+  // Routes API métier : merchant + admin (la console admin appelle /apps, /orders).
+  return resolveCorsOrigins().includes(normalized)
+}
+
+function splitEnv(key: string): string[] {
+  const raw = process.env[key]?.trim()
+  if (!raw) return []
+  return raw.split(',').map((s) => s.trim()).filter(Boolean)
+}
+
+function envOne(key: string): string[] {
+  const v = process.env[key]?.trim()
+  return v ? [v] : []
+}
+
+function uniqueOrigins(list: string[]): string[] {
   const seen = new Set<string>()
-  for (const o of [...defaults, ...fromEnv]) {
+  for (const o of list) {
     const normalized = o.replace(/\/$/, '')
     if (normalized) seen.add(normalized)
   }

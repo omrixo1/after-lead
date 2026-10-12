@@ -1,0 +1,84 @@
+import { NavLink, Navigate, Outlet } from 'react-router-dom'
+import {
+  Activity,
+  Building2,
+  LayoutDashboard,
+  Link2,
+  ScrollText,
+  Shield,
+  Users,
+} from 'lucide-react'
+
+import { isPlatformUser } from '@/auth/access'
+import { useAuth } from '@/auth/auth-context'
+import { ShellSkeleton } from '@/components/platform/platform-skeletons'
+import { cn } from '@/lib/utils'
+
+const NAV = [
+  { to: '/', label: 'Tableau de bord', icon: LayoutDashboard, end: true },
+  { to: '/merchants', label: 'Marchands', icon: Building2 },
+  { to: '/integrations', label: 'Intégrations', icon: Link2 },
+  { to: '/monitoring', label: 'Monitoring', icon: Activity },
+  { to: '/admins', label: 'Admins', icon: Users },
+  { to: '/audit', label: "Journal d'audit", icon: ScrollText },
+] as const
+
+export function AdminShell() {
+  const { user, status, logout } = useAuth()
+
+  if (status === 'loading') return <ShellSkeleton />
+  if (!isPlatformUser(user)) {
+    return <Navigate to="/login" replace />
+  }
+
+  return (
+    <div data-app="admin" className="flex min-h-screen bg-neutral-50 text-neutral-900 dark:bg-neutral-950 dark:text-neutral-100">
+      <aside className="flex w-60 shrink-0 flex-col border-r border-teal-900/20 bg-[#0b3d3a] text-teal-50">
+        <div className="border-b border-white/10 px-4 py-4">
+          <div className="flex items-center gap-2">
+            <Shield className="size-5 text-teal-300" />
+            <div>
+              <p className="text-[11px] font-semibold uppercase tracking-wide text-teal-300">After Lead Admin</p>
+              <p className="truncate text-[12px] text-teal-100/80">{user?.email}</p>
+            </div>
+          </div>
+        </div>
+        <nav className="flex flex-1 flex-col gap-0.5 p-2">
+          {NAV.map((item) => (
+            <NavLink
+              key={item.to}
+              to={item.to}
+              end={'end' in item ? item.end : false}
+              className={({ isActive }) =>
+                cn(
+                  'flex items-center gap-2 rounded-lg px-3 py-2 text-[13px] font-medium transition-colors',
+                  isActive ? 'bg-teal-500/25 text-white' : 'text-teal-100/85 hover:bg-white/10 hover:text-white',
+                )
+              }
+            >
+              <item.icon className="size-4 opacity-90" />
+              {item.label}
+            </NavLink>
+          ))}
+        </nav>
+        <button
+          type="button"
+          onClick={() => logout()}
+          className="m-2 rounded-lg px-3 py-2 text-left text-[13px] text-teal-100/80 hover:bg-white/10 hover:text-white"
+        >
+          Déconnexion
+        </button>
+      </aside>
+      <div className="flex min-w-0 flex-1 flex-col">
+        <header className="flex h-12 items-center justify-between border-b border-neutral-200 bg-white px-5 dark:border-neutral-800 dark:bg-neutral-900">
+          <span className="inline-flex items-center gap-1.5 rounded-md bg-teal-50 px-2 py-0.5 text-[12px] font-semibold text-teal-800 dark:bg-teal-950/50 dark:text-teal-200">
+            After Lead Admin
+          </span>
+        </header>
+        <main className="min-h-0 flex-1 overflow-auto p-5">
+          <Outlet />
+        </main>
+      </div>
+    </div>
+  )
+}

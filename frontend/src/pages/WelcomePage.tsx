@@ -1,10 +1,10 @@
+import { useI18n } from '@/lib/i18n'
+
 export function WelcomePage() {
+  const { t } = useI18n()
   return (
     <section className="mx-auto max-w-lg px-6 py-16">
-      <h1 className="text-2xl font-semibold tracking-tight text-foreground">Bienvenue</h1>
-      <p className="mt-2 text-sm text-muted-foreground">
-        Votre espace est prêt. Les modules métier seront reconstruits ici.
-      </p>
+      <p className="text-sm text-muted-foreground">{t('welcome.body')}</p>
     </section>
   )
 }

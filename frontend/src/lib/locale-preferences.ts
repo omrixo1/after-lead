@@ -61,12 +61,14 @@ export async function ensureLocalePrefsLoaded(token: string): Promise<AppLocale>
   const cached = sessionCacheGet<UserPreferences>(PREFS_CACHE_NS, PREFS_CACHE_KEY)
   if (cached) {
     applyLocaleAndTimezoneFromPrefs(cached)
+    notifyLocalePrefsChanged(cached)
     return normalizeAppLocale(cached.locale)
   }
   try {
     const prefs = await getPreferences(token)
     sessionCacheSet(PREFS_CACHE_NS, PREFS_CACHE_KEY, prefs)
     applyLocaleAndTimezoneFromPrefs(prefs)
+    notifyLocalePrefsChanged(prefs)
     return normalizeAppLocale(prefs.locale)
   } catch {
     return readCachedLocale()

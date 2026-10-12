@@ -13,7 +13,6 @@ import {
 } from '@nestjs/common'
 
 import { JwtAuthGuard } from '../common/guards/jwt-auth.guard'
-import { SuperAdminGuard } from '../common/guards/super-admin.guard'
 import type { JwtPayloadUser } from '../auth/strategies/jwt.strategy'
 
 import { UpdateEmailDto } from './dto/update-email.dto'
@@ -53,14 +52,12 @@ export class MeController {
   }
 
   @Patch('me/email')
-  @UseGuards(SuperAdminGuard)
   @HttpCode(HttpStatus.OK)
   patchEmail(@Req() req: { user: JwtPayloadUser }, @Body() dto: UpdateEmailDto) {
     return this.users.updateOwnEmail(req.user.sub, dto)
   }
 
   @Patch('me/profile')
-  @UseGuards(SuperAdminGuard)
   @HttpCode(HttpStatus.OK)
   patchProfile(@Req() req: { user: JwtPayloadUser }, @Body() dto: UpdateProfileDto) {
     return this.users.updateOwnProfile(req.user.sub, dto)

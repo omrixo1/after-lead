@@ -6,7 +6,7 @@ import express from 'express'
 import { AppModule } from './app.module'
 import type { RequestWithRawBody } from './common/raw-body'
 import { ThrottlerExceptionFilter } from './common/filters/throttler-exception.filter'
-import { resolveCorsOrigins } from './cors-origins'
+import { isOriginAllowedForPath } from './cors-origins'
 
 async function bootstrap() {
   const app = await NestFactory.create<NestExpressApplication>(AppModule, {
@@ -24,30 +24,31 @@ async function bootstrap() {
     }),
   )
   app.use(express.urlencoded({ extended: true }))
-  const corsOrigins = resolveCorsOrigins()
-  app.enableCors({
-    origin: (
-      origin: string | undefined,
-      callback: (err: Error | null, allow?: boolean) => void,
-    ) => {
-      if (!origin) {
-        callback(null, true)
-        return
-      }
-      const normalized = origin.replace(/\/$/, '')
-      if (corsOrigins.includes(normalized)) {
-        callback(null, true)
-        return
-      }
-      callback(null, false)
-    },
-    credentials: true,
-    methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
-    allowedHeaders: [
-      'Content-Type',
-      'Authorization',
-      'x-api-key',
-    ],
+  // CORS dynamique : /platform/* et /auth/admin/* → origines admin uniquement.
+  app.use((
+    req: express.Request,
+    res: express.Response,
+    next: express.NextFunction,
+  ) => {
+    const origin = req.headers.origin
+    const path = (req.originalUrl || req.url || '').split('?')[0] || ''
+    if (origin && isOriginAllowedForPath(origin, path)) {
+      res.header('Access-Control-Allow-Origin', origin)
+      res.header('Access-Control-Allow-Credentials', 'true')
+      res.header(
+        'Access-Control-Allow-Methods',
+        'GET,POST,PUT,PATCH,DELETE,OPTIONS',
+      )
+      res.header(
+        'Access-Control-Allow-Headers',
+        'Content-Type, Authorization, x-api-key',
+      )
+    }
+    if (req.method === 'OPTIONS') {
+      res.status(204).end()
+      return
+    }
+    next()
   })
   app.useGlobalPipes(
     new ValidationPipe({

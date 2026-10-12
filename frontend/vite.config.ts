@@ -53,7 +53,7 @@ export default defineConfig(({ mode }) => {
   const apiProxyTarget = (
     apiUrl && /^https?:\/\//i.test(apiUrl)
       ? apiUrl
-      : env.VITE_DEV_API_PROXY || 'http://localhost:5002'
+      : env.VITE_DEV_API_PROXY || 'http://localhost:5001'
   ).replace(/\/$/, '')
 
   const productionCompression =
@@ -69,6 +69,7 @@ export default defineConfig(({ mode }) => {
   resolve: {
     alias: [
       { find: '@', replacement: path.resolve(__dirname, './src') },
+      { find: '@afterlead/ui', replacement: path.resolve(__dirname, '../packages/ui/src') },
       { find: 'react', replacement: path.resolve(__dirname, 'node_modules/react') },
       { find: 'react-dom', replacement: path.resolve(__dirname, 'node_modules/react-dom') },
       ...(mode === 'production'

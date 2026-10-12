@@ -1,0 +1,36 @@
+import { AppWindow } from 'lucide-react'
+import { NavLink, Outlet } from 'react-router-dom'
+
+import { ShellFrame, SidebarBrand, shellNavClass, sidebarFadeClass, useSidebarCollapsed } from '@/components/layout/shell-frame'
+import { ShellTopbar } from '@/components/layout/shell-topbar'
+import { UserMenu } from '@/components/layout/user-menu'
+import { useI18n } from '@/lib/i18n'
+
+export function AppShell() {
+  const { t } = useI18n()
+  const { collapsed, toggle } = useSidebarCollapsed()
+  return (
+    <ShellFrame
+      collapsed={collapsed}
+      sidebar={
+        <>
+          <SidebarBrand collapsed={collapsed} onToggle={toggle} />
+          <nav className="flex min-h-0 flex-1 flex-col gap-[2px] overflow-x-hidden overflow-y-auto" aria-label={t('nav.app')}>
+            <NavLink to="/app/apps" title={t('nav.apps')} className={({ isActive }) => shellNavClass({ isActive, collapsed })}>
+              <AppWindow />
+              {collapsed ? <span className="sr-only">{t('nav.apps')}</span> : <span className={sidebarFadeClass(false)}>{t('nav.apps')}</span>}
+            </NavLink>
+          </nav>
+          <div className="mt-[8px]">
+            <UserMenu variant="sidebar" collapsed={collapsed} />
+          </div>
+        </>
+      }
+    >
+      <ShellTopbar />
+      <main className="min-h-0 flex-1 overflow-auto">
+        <Outlet />
+      </main>
+    </ShellFrame>
+  )
+}
