@@ -7,6 +7,7 @@ import { RequireAuth } from '@/auth/RequireAuth'
 import { RouteErrorFallback } from '@/components/RouteErrorFallback'
 import { AppShell } from '@/components/layout/AppShell'
 import { ShellSkeleton } from '@/components/platform/platform-skeletons'
+import { AcceptTeamInvitePage } from '@/pages/invite/AcceptTeamInvitePage'
 import { LoginPage } from '@/pages/LoginPage'
 import { TenantAppDetailPage } from '@/pages/app/TenantAppDetailPage'
 import { TenantAppsPage } from '@/pages/app/TenantAppsPage'
@@ -47,6 +48,7 @@ const router = createBrowserRouter([
     errorElement: <RouteErrorFallback />,
     children: [
       { path: '/login', element: <LoginPage /> },
+      { path: '/invite/team', element: <AcceptTeamInvitePage /> },
       {
         path: '/auth/google/callback',
         element: (

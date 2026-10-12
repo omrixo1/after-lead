@@ -30,6 +30,7 @@ import { PlatformAdminModule } from './platform-admin/platform-admin.module'
 import { TenantContextModule } from './common/tenant/tenant-context.module'
 import { AppsModule } from './apps/apps.module'
 import { OrdersModule } from './orders/orders.module'
+import { TeamModule } from './team/team.module'
 
 @Module({
   imports: [
@@ -52,6 +53,7 @@ import { OrdersModule } from './orders/orders.module'
     PlatformAdminModule,
     AppsModule,
     OrdersModule,
+    TeamModule,
   ],
   providers: [
     {

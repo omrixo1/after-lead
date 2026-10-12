@@ -17,6 +17,7 @@ model Tenant {
   updatedAt  DateTime     @updatedAt
   users           User[]
   memberships     Membership[]
+  invitations     TenantInvitation[]
   auditLogs       AuditLog[]
   appConnections  AppConnection[]
   orders          Order[]
@@ -52,6 +53,7 @@ model User {
   tenant       Tenant?    @relation(fields: [tenantId], references: [id], onDelete: SetNull)
   platformPermissions PlatformAdminPermission[]
   invitationsSent     Invitation[] @relation("InvitationsSent")
+  tenantInvitationsSent TenantInvitation[] @relation("TenantInvitationsSent")
   memberships         Membership[]
   auditLogsAuthored   AuditLog[]   @relation("AuditActor")
 
@@ -131,6 +133,25 @@ model Invitation {
   createdAt    DateTime             @default(now())
 
   @@index([email])
+  @@index([invitedById])
+}
+
+/// Invitation d'un membre dans un espace marchand (72h).
+model TenantInvitation {
+  id          String         @id @default(uuid())
+  tenantId    String
+  tenant      Tenant         @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  email       String
+  role        MembershipRole
+  tokenHash   String         @unique
+  invitedById String
+  invitedBy   User           @relation("TenantInvitationsSent", fields: [invitedById], references: [id], onDelete: Restrict)
+  expiresAt   DateTime
+  acceptedAt  DateTime?
+  revokedAt   DateTime?
+  createdAt   DateTime       @default(now())
+
+  @@index([tenantId, email])
   @@index([invitedById])
 }
 

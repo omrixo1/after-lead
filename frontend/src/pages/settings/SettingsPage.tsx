@@ -72,13 +72,4 @@ export function SettingsProfilePage() {
   )
 }
 
-/** Placeholder — Phase 3 brancherá la gestion d’équipe. */
-export function SettingsTeamPage() {
-  const { t } = useI18n()
-  return (
-    <div className="mx-auto max-w-lg space-y-2">
-      <h1 className="text-xl font-semibold tracking-tight">{t('nav.admins')}</h1>
-      <p className="text-sm text-muted-foreground">{t('team.lead')}</p>
-    </div>
-  )
-}
+export { TeamPage as SettingsTeamPage } from './TeamPage'

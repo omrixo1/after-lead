@@ -8,6 +8,7 @@ import { PrismaService } from '../prisma/prisma.service'
 export type AuditWrite = {
   actorUserId: string | null
   action: string
+  tenantId?: string | null
   targetType?: string | null
   targetId?: string | null
   metadata?: Prisma.InputJsonValue
@@ -33,6 +34,7 @@ export class PlatformAuditService {
       data: {
         actorUserId: input.actorUserId,
         userId: input.actorUserId,
+        tenantId: input.tenantId ?? null,
         action: input.action,
         description: input.description ?? input.action,
         targetType: input.targetType ?? null,
