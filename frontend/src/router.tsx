@@ -1,17 +1,26 @@
 import { lazy, Suspense } from 'react'
 import { createBrowserRouter, Navigate, Outlet, RouterProvider } from 'react-router-dom'
 
-import { homePathForUser } from '@/auth/access'
+import { homePathForUser, isPlatformUser } from '@/auth/access'
 import { AuthProvider, useAuth } from '@/auth/auth-context'
 import { RequireAuth } from '@/auth/RequireAuth'
 import { RouteErrorFallback } from '@/components/RouteErrorFallback'
 import { AppShell } from '@/components/layout/AppShell'
-import { PageLogoLoader } from '@/components/shared/after-lead-loading'
-import { AcceptInvitePage } from '@/pages/invite/AcceptInvitePage'
+import { ShellSkeleton } from '@/components/platform/platform-skeletons'
 import { LoginPage } from '@/pages/LoginPage'
-import { PlatformAdminsPage } from '@/pages/platform/PlatformAdminsPage'
-import { PlatformAuditPage } from '@/pages/platform/PlatformAuditPage'
-import { PlatformHomeRedirect, PlatformShell } from '@/pages/platform/PlatformShell'
+import { TenantAppDetailPage } from '@/pages/app/TenantAppDetailPage'
+import { TenantAppsPage } from '@/pages/app/TenantAppsPage'
+import { ConfirmationPage } from '@/pages/orders/ConfirmationPage'
+import { ManifestsPage } from '@/pages/orders/ManifestsPage'
+import { OrdersPage } from '@/pages/orders/OrdersPage'
+import { ReturnsPage } from '@/pages/orders/ReturnsPage'
+import { ProductsPage } from '@/pages/products/ProductsPage'
+import {
+  SettingsLayout,
+  SettingsProfilePage,
+  SettingsTeamPage,
+} from '@/pages/settings/SettingsPage'
+import { UseAdminPortalPage } from '@/pages/UseAdminPortalPage'
 import { WelcomePage } from '@/pages/WelcomePage'
 
 const GoogleCallbackPage = lazy(() => import('@/pages/auth/GoogleCallbackPage'))
@@ -27,7 +36,8 @@ function AuthProviderLayout() {
 
 function HomeRedirect() {
   const { user, status } = useAuth()
-  if (status === 'loading') return <PageLogoLoader variant="screen" />
+  if (status === 'loading') return <ShellSkeleton />
+  if (isPlatformUser(user)) return <Navigate to="/use-admin-portal" replace />
   return <Navigate to={homePathForUser(user)} replace />
 }
 
@@ -37,17 +47,10 @@ const router = createBrowserRouter([
     errorElement: <RouteErrorFallback />,
     children: [
       { path: '/login', element: <LoginPage /> },
-      { path: '/invite/accept', element: <AcceptInvitePage /> },
       {
         path: '/auth/google/callback',
         element: (
-          <Suspense
-            fallback={
-              <div className="flex min-h-svh items-center justify-center bg-[#080808] text-white/60">
-                Connexion Google…
-              </div>
-            }
-          >
+          <Suspense fallback={<ShellSkeleton />}>
             <GoogleCallbackPage />
           </Suspense>
         ),
@@ -58,24 +61,33 @@ const router = createBrowserRouter([
           {
             path: '/no-workspace',
             element: (
-              <Suspense fallback={<PageLogoLoader variant="screen" />}>
+              <Suspense fallback={<ShellSkeleton />}>
                 <NoWorkspacePage />
               </Suspense>
             ),
           },
+          { path: '/use-admin-portal', element: <UseAdminPortalPage /> },
           { path: '/', element: <HomeRedirect /> },
           {
             path: '/app',
             element: <AppShell />,
-            children: [{ index: true, element: <WelcomePage /> }],
-          },
-          {
-            path: '/platform',
-            element: <PlatformShell />,
             children: [
-              { index: true, element: <PlatformHomeRedirect /> },
-              { path: 'admins', element: <PlatformAdminsPage /> },
-              { path: 'audit', element: <PlatformAuditPage /> },
+              { index: true, element: <WelcomePage /> },
+              { path: 'orders', element: <OrdersPage /> },
+              { path: 'orders/confirmation', element: <ConfirmationPage /> },
+              { path: 'orders/returns', element: <ReturnsPage /> },
+              { path: 'orders/manifests', element: <ManifestsPage /> },
+              { path: 'products', element: <ProductsPage /> },
+              { path: 'apps', element: <TenantAppsPage /> },
+              { path: 'apps/:provider', element: <TenantAppDetailPage /> },
+              {
+                path: 'settings',
+                element: <SettingsLayout />,
+                children: [
+                  { path: 'profil', element: <SettingsProfilePage /> },
+                  { path: 'equipe', element: <SettingsTeamPage /> },
+                ],
+              },
             ],
           },
           { path: '*', element: <HomeRedirect /> },
