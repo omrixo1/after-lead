@@ -5,7 +5,13 @@ import {
   UnauthorizedException,
 } from '@nestjs/common'
 import { JwtService } from '@nestjs/jwt'
-import { AuthTokenAudience, PlatformRole, UserStatus } from '@prisma/client'
+import {
+  AuthTokenAudience,
+  MembershipRole,
+  PlatformPermission,
+  PlatformRole,
+  UserStatus,
+} from '@prisma/client'
 import * as bcrypt from 'bcrypt'
 import * as crypto from 'crypto'
 
@@ -40,7 +46,7 @@ export class AuthService {
   ) {}
 
   /**
-   * Inscription SaaS : crée un **super-admin** (+ tenant provisionné comme pour un compte ERP classique).
+   * Inscription marchand : User (sans platformRole) + Tenant + Membership(OWNER).
    */
   async register(
     dto: RegisterDto,
@@ -79,7 +85,26 @@ export class AuthService {
     password: string,
     meta?: { userAgent?: string; ip?: string },
   ) {
-    return this.completePasswordLogin(email, password, TOKEN_AUDIENCE_APP, meta)
+    const normalized = email.toLowerCase().trim()
+    const user = await this.prisma.user.findUnique({
+      where: { email: normalized },
+      select: {
+        id: true,
+        passwordHash: true,
+        status: true,
+        platformRole: true,
+        isSuperAdmin: true,
+      },
+    })
+    const passwordOk = user ? await bcrypt.compare(password, user.passwordHash) : false
+    if (!user || !passwordOk) throw new UnauthorizedException('Invalid credentials')
+    this.assertCanSignIn(user)
+    if (user.platformRole || user.isSuperAdmin) {
+      throw new ForbiddenException(
+        'Compte After Lead : utilisez admin.afterlead.io',
+      )
+    }
+    return this.completePasswordLogin(normalized, password, TOKEN_AUDIENCE_APP, meta)
   }
 
   /**
@@ -185,8 +210,10 @@ export class AuthService {
       data: { lastLoginAt: new Date() },
     })
 
+    const membership =
+      audience === TOKEN_AUDIENCE_APP ? await this.requireActiveMembership(user.id) : null
     const { accessToken, expiresIn } = await this.issueAccessToken(
-      this.accessPayload(user, session.id, audience),
+      await this.accessPayload(user, session.id, audience, membership),
     )
 
     return {
@@ -194,7 +221,7 @@ export class AuthService {
       refresh_token: refreshToken,
       expiresIn,
       user: {
-        ...this.sanitizeUser(user),
+        ...this.sanitizeUser(user, membership),
         sessionId: session.id,
       },
     }
@@ -254,6 +281,11 @@ export class AuthService {
     }
 
     this.assertCanSignIn(user)
+    if (user.platformRole || user.isSuperAdmin) {
+      throw new ForbiddenException(
+        'Compte After Lead : utilisez admin.afterlead.io',
+      )
+    }
 
     const refreshToken = crypto.randomBytes(32).toString('base64url')
     const refreshTokenHash = this.hashRefreshToken(refreshToken)
@@ -277,8 +309,9 @@ export class AuthService {
       data: { lastLoginAt: new Date() },
     })
 
+    const membership = await this.requireActiveMembership(user.id)
     const { accessToken, expiresIn } = await this.issueAccessToken(
-      this.accessPayload(user, session.id, TOKEN_AUDIENCE_APP),
+      await this.accessPayload(user, session.id, TOKEN_AUDIENCE_APP, membership),
     )
 
     return {
@@ -286,7 +319,7 @@ export class AuthService {
       refresh_token: refreshToken,
       expiresIn,
       user: {
-        ...this.sanitizeUser(user),
+        ...this.sanitizeUser(user, membership),
         sessionId: session.id,
       },
     }
@@ -319,28 +352,72 @@ export class AuthService {
     }
   }
 
-  private accessPayload(
+  private async requireActiveMembership(userId: string): Promise<{
+    tenantId: string
+    role: MembershipRole
+  }> {
+    const membership = await this.prisma.membership.findFirst({
+      where: { userId, disabledAt: null },
+      orderBy: { createdAt: 'asc' },
+      select: { tenantId: true, role: true },
+    })
+    if (!membership) {
+      throw new ForbiddenException(
+        'Aucune organisation active — contactez le propriétaire du compte.',
+      )
+    }
+    return membership
+  }
+
+  private async accessPayload(
     user: {
       id: string
       email: string
       isSuperAdmin: boolean
       platformRole: PlatformRole | null
       tokenVersion: number
-      tenantId: string | null
+      platformPermissions?: { permission: PlatformPermission }[]
     },
     sid: string,
-    audience: TokenAudience = TOKEN_AUDIENCE_APP,
-  ): JwtPayloadUser {
-    const platformRole = user.platformRole ?? (user.isSuperAdmin ? PlatformRole.SUPER_ADMIN : null)
+    audience: TokenAudience,
+    membership?: { tenantId: string; role: MembershipRole } | null,
+  ): Promise<JwtPayloadUser> {
+    if (audience === TOKEN_AUDIENCE_ADMIN) {
+      const platformRole =
+        user.platformRole ?? (user.isSuperAdmin ? PlatformRole.SUPER_ADMIN : null)
+      if (!platformRole) {
+        throw new ForbiddenException('Compte sans rôle plateforme.')
+      }
+      const permissions =
+        platformRole === PlatformRole.SUPER_ADMIN
+          ? [...ALL_PLATFORM_PERMISSIONS]
+          : (user.platformPermissions?.map((row) => row.permission) ?? [])
+      return {
+        sub: user.id,
+        email: user.email,
+        sid,
+        tokenVersion: user.tokenVersion,
+        aud: audience,
+        platformRole,
+        permissions,
+        isSuperAdmin: platformRole === PlatformRole.SUPER_ADMIN,
+        tenantId: null,
+        membershipRole: null,
+      }
+    }
+
+    const active = membership ?? (await this.requireActiveMembership(user.id))
     return {
       sub: user.id,
       email: user.email,
-      isSuperAdmin: platformRole === PlatformRole.SUPER_ADMIN,
       sid,
-      tenantId: user.tenantId ?? null,
       tokenVersion: user.tokenVersion,
-      platformRole,
       aud: audience,
+      tenantId: active.tenantId,
+      membershipRole: active.role,
+      platformRole: null,
+      permissions: [],
+      isSuperAdmin: false,
     }
   }
 
@@ -452,15 +529,22 @@ export class AuthService {
     const user = session.user
     const audience: TokenAudience =
       session.audience === AuthTokenAudience.ADMIN ? TOKEN_AUDIENCE_ADMIN : TOKEN_AUDIENCE_APP
+    if (audience === TOKEN_AUDIENCE_APP && (user.platformRole || user.isSuperAdmin)) {
+      throw new ForbiddenException(
+        'Compte After Lead : utilisez admin.afterlead.io',
+      )
+    }
+    const membership =
+      audience === TOKEN_AUDIENCE_APP ? await this.requireActiveMembership(user.id) : null
     const { accessToken, expiresIn } = await this.issueAccessToken(
-      this.accessPayload(user, session.id, audience),
+      await this.accessPayload(user, session.id, audience, membership),
     )
 
     return {
       access_token: accessToken,
       expiresIn,
       user: {
-        ...this.sanitizeUser(user),
+        ...this.sanitizeUser(user, membership),
         sessionId: session.id,
       },
     }
@@ -501,26 +585,36 @@ export class AuthService {
     })
   }
 
-  async me(userId: string, sessionId?: string) {
+  async me(userId: string, sessionId?: string, audience?: TokenAudience) {
     const user = await this.prisma.user.findUniqueOrThrow({
       where: { id: userId },
       select: this.authUserSelect(),
     })
-    const base = this.sanitizeUser(user)
+    const membership =
+      audience !== TOKEN_AUDIENCE_ADMIN && !user.platformRole && !user.isSuperAdmin
+        ? await this.prisma.membership.findFirst({
+            where: { userId, disabledAt: null },
+            orderBy: { createdAt: 'asc' },
+            select: { tenantId: true, role: true },
+          })
+        : null
+    const base = this.sanitizeUser(user, membership)
     return sessionId ? { ...base, sessionId } : base
   }
 
-  sanitizeUser(user: {
-    id: string
-    email: string
-    isSuperAdmin: boolean
-    platformRole?: PlatformRole | null
-    status?: UserStatus
-    tenantId?: string | null
-    fullName?: string | null
-    phone?: string | null
-    platformPermissions?: { permission: string }[]
-  }) {
+  sanitizeUser(
+    user: {
+      id: string
+      email: string
+      isSuperAdmin: boolean
+      platformRole?: PlatformRole | null
+      status?: UserStatus
+      fullName?: string | null
+      phone?: string | null
+      platformPermissions?: { permission: string }[]
+    },
+    membership?: { tenantId: string; role: MembershipRole } | null,
+  ) {
     const platformRole = user.platformRole ?? (user.isSuperAdmin ? PlatformRole.SUPER_ADMIN : null)
     const permissions =
       platformRole === PlatformRole.SUPER_ADMIN
@@ -533,7 +627,9 @@ export class AuthService {
       platformRole,
       ...(user.status ? { status: user.status } : {}),
       permissions,
-      ...(user.tenantId ? { tenantId: user.tenantId } : {}),
+      ...(membership
+        ? { tenantId: membership.tenantId, membershipRole: membership.role }
+        : {}),
       ...(user.fullName != null && user.fullName !== '' ? { fullName: user.fullName } : {}),
       ...(user.phone != null && user.phone !== '' ? { phone: user.phone } : {}),
       moduleAccess: [] as string[],

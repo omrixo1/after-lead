@@ -136,17 +136,20 @@ model Invitation {
 
 /// Rôle d'un utilisateur dans un espace marchand. Distinct du rôle plateforme.
 model Membership {
-  id        String         @id @default(uuid())
-  userId    String
-  tenantId  String
-  role      MembershipRole
-  createdAt DateTime       @default(now())
-  updatedAt DateTime       @updatedAt
-  user      User           @relation(fields: [userId], references: [id], onDelete: Cascade)
-  tenant    Tenant         @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  id         String         @id @default(uuid())
+  userId     String
+  tenantId   String
+  role       MembershipRole
+  /// Null = actif. Non null = membre désactivé (authz refuse l’accès).
+  disabledAt DateTime?
+  createdAt  DateTime       @default(now())
+  updatedAt  DateTime       @updatedAt
+  user       User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tenant     Tenant         @relation(fields: [tenantId], references: [id], onDelete: Cascade)
 
   @@unique([userId, tenantId])
   @@index([tenantId])
+  @@index([userId, disabledAt])
 }
 
 /// Préférences UI / notifications par utilisateur.

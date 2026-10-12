@@ -1,0 +1,125 @@
+import {
+  BadRequestException,
+  Body,
+  Controller,
+  Get,
+  Param,
+  Post,
+  Query,
+  UseGuards,
+} from '@nestjs/common'
+
+import { RequireAudience } from '../common/decorators/require-audience.decorator'
+import { SkipTenantCheck } from '../common/decorators/skip-tenant.decorator'
+import { TOKEN_AUDIENCE_ADMIN } from '../auth/token-audience'
+import { PrismaService } from '../prisma/prisma.service'
+import { AppRegistry } from './core/app-registry'
+import { ConnectionsService } from './core/connections.service'
+import { SuperAdminOrTenantsManageGuard } from './guards/super-admin-or-tenants-manage.guard'
+import { ShopifyAdapter } from './providers/shopify/shopify.adapter'
+
+/**
+ * Endpoints apps réservés à la console After Lead (aud=admin).
+ * Les routes marchandes restent sous /apps/*.
+ */
+@Controller('platform/apps')
+@SkipTenantCheck()
+@RequireAudience(TOKEN_AUDIENCE_ADMIN)
+@UseGuards(SuperAdminOrTenantsManageGuard)
+export class PlatformAppsController {
+  constructor(
+    private readonly registry: AppRegistry,
+    private readonly connections: ConnectionsService,
+    private readonly prisma: PrismaService,
+  ) {}
+
+  @Get('tenants')
+  async tenants() {
+    return this.prisma.tenant.findMany({
+      select: { id: true, name: true, slug: true },
+      orderBy: { name: 'asc' },
+      take: 200,
+    })
+  }
+
+  @Post('shopify/register')
+  async registerShopifyApp(
+    @Body()
+    body: {
+      tenantId: string
+      shop: string
+      clientId: string
+      clientSecret: string
+      name?: string
+      frontendPath?: string
+    },
+  ) {
+    if (!body.tenantId?.trim()) throw new BadRequestException('tenantId requis')
+    const adapter = this.registry.get('shopify') as ShopifyAdapter
+    const result = await adapter.connect({
+      tenantId: body.tenantId.trim(),
+      name: body.name,
+      externalAccountId: body.shop,
+      credentials: {
+        clientId: body.clientId,
+        clientSecret: body.clientSecret,
+        shop: body.shop,
+        mode: 'oauth',
+      },
+      settings: {
+        frontendPath: body.frontendPath?.trim() || '/merchants',
+      },
+    })
+    return {
+      connectionId: result.connection.id,
+      installUrl: result.redirectUrl,
+      status: result.connection.status,
+      connection: this.connections.toPublic(result.connection),
+    }
+  }
+
+  @Post('connections/:id/receipts/:receiptId/retry')
+  async retryReceipt(
+    @Param('id') id: string,
+    @Param('receiptId') receiptId: string,
+    @Query('tenantId') tenantId: string,
+  ) {
+    if (!tenantId?.trim()) throw new BadRequestException('tenantId requis')
+    return this.connections.retryReceipt(tenantId.trim(), id, receiptId)
+  }
+
+  @Get('connections/:id/webhooks')
+  async listWebhooks(@Param('id') id: string, @Query('tenantId') tenantId: string) {
+    if (!tenantId?.trim()) throw new BadRequestException('tenantId requis')
+    const connection = await this.connections.getOwned(tenantId.trim(), id)
+    if (connection.provider !== 'shopify') {
+      throw new BadRequestException('Vérification webhooks disponible uniquement pour Shopify')
+    }
+    const adapter = this.registry.get('shopify') as ShopifyAdapter
+    const listed = await adapter.listWebhookSubscriptions(connection)
+    return {
+      ...listed,
+      matchExpected: listed.subscriptions.every(
+        (s) => !s.callbackUrl || s.callbackUrl === listed.expectedCallbackUrl,
+      ),
+    }
+  }
+
+  @Post('connections/:id/webhooks/reregister')
+  async reregisterWebhooks(@Param('id') id: string, @Query('tenantId') tenantId: string) {
+    if (!tenantId?.trim()) throw new BadRequestException('tenantId requis')
+    const connection = await this.connections.getOwned(tenantId.trim(), id)
+    if (connection.provider !== 'shopify') {
+      throw new BadRequestException('Ré-enregistrement webhooks disponible uniquement pour Shopify')
+    }
+    const adapter = this.registry.get('shopify') as ShopifyAdapter
+    const registered = await adapter.registerWebhooksDetailed(connection)
+    const listed = await adapter.listWebhookSubscriptions(connection)
+    return {
+      ...registered,
+      subscriptions: listed.subscriptions,
+      expectedCallbackUrl: listed.expectedCallbackUrl,
+      ok: registered.results.every((r) => r.ok),
+    }
+  }
+}

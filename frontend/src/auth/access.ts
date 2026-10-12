@@ -36,10 +36,22 @@ export function hasAppAccess(user: Pick<AuthUser, 'isSuperAdmin' | 'moduleAccess
 }
 
 export function isNoWorkspaceUser(
-  user: Pick<AuthUser, 'isSuperAdmin' | 'tenantId' | 'platformRole'> | null | undefined,
+  user: Pick<AuthUser, 'isSuperAdmin' | 'tenantId' | 'platformRole' | 'membershipRole'> | null | undefined,
 ): boolean {
   if (!user || user.isSuperAdmin || isPlatformUser(user)) return false
-  return !user.tenantId?.trim()
+  return !user.tenantId?.trim() || !user.membershipRole
+}
+
+export function canManageApps(
+  user: Pick<AuthUser, 'membershipRole'> | null | undefined,
+): boolean {
+  return user?.membershipRole === 'OWNER' || user?.membershipRole === 'TENANT_ADMIN'
+}
+
+export function canManageTeam(
+  user: Pick<AuthUser, 'membershipRole'> | null | undefined,
+): boolean {
+  return user?.membershipRole === 'OWNER' || user?.membershipRole === 'TENANT_ADMIN'
 }
 
 /** @deprecated Utiliser isNoWorkspaceUser */

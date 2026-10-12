@@ -18,6 +18,7 @@ function resolveBackendEnvFile(): string {
 }
 
 import { ApiKeyGuard } from './common/guards/api-key.guard'
+import { AudienceGuard } from './common/guards/audience.guard'
 import { JwtAuthGuard } from './common/guards/jwt-auth.guard'
 import { TenantGuard } from './common/guards/tenant.guard'
 import { TenantThrottlerGuard } from './common/guards/tenant-throttler.guard'
@@ -26,6 +27,9 @@ import { PrismaModule } from './prisma/prisma.module'
 import { UsersModule } from './users/users.module'
 import { HealthModule } from './health/health.module'
 import { PlatformAdminModule } from './platform-admin/platform-admin.module'
+import { TenantContextModule } from './common/tenant/tenant-context.module'
+import { AppsModule } from './apps/apps.module'
+import { OrdersModule } from './orders/orders.module'
 
 @Module({
   imports: [
@@ -41,10 +45,13 @@ import { PlatformAdminModule } from './platform-admin/platform-admin.module'
       },
     ]),
     PrismaModule,
+    TenantContextModule,
     AuthModule,
     UsersModule,
     HealthModule,
     PlatformAdminModule,
+    AppsModule,
+    OrdersModule,
   ],
   providers: [
     {
@@ -54,6 +61,10 @@ import { PlatformAdminModule } from './platform-admin/platform-admin.module'
     {
       provide: APP_GUARD,
       useClass: JwtAuthGuard,
+    },
+    {
+      provide: APP_GUARD,
+      useClass: AudienceGuard,
     },
     {
       provide: APP_GUARD,

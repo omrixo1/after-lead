@@ -3,6 +3,7 @@ import { ConfigModule } from '@nestjs/config'
 import { ScheduleModule } from '@nestjs/schedule'
 
 import { AppsController } from './apps.controller'
+import { PlatformAppsController } from './platform-apps.controller'
 import { AppRegistry } from './core/app-registry'
 import { ConnectionsService } from './core/connections.service'
 import { CredentialsCryptoService } from './core/credentials-crypto'
@@ -19,7 +20,7 @@ import { WooCommerceAdapter } from './providers/woocommerce/woocommerce.adapter'
 
 @Module({
   imports: [ConfigModule, ScheduleModule.forRoot()],
-  controllers: [AppsController, WebhookIngestController],
+  controllers: [AppsController, PlatformAppsController, WebhookIngestController],
   providers: [
     CredentialsCryptoService,
     ConnectionsService,

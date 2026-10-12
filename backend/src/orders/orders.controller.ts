@@ -1,22 +1,39 @@
-import { Controller, ForbiddenException, Get, Query, Req } from '@nestjs/common'
-import { OrderStatus } from '@prisma/client'
+import { Controller, Get, Query, Req } from '@nestjs/common'
+import { MembershipRole, OrderStatus } from '@prisma/client'
 import type { Request } from 'express'
 
 import type { JwtPayloadUser } from '../auth/strategies/jwt.strategy'
+import { RequireAudience } from '../common/decorators/require-audience.decorator'
 import { SkipTenantCheck } from '../common/decorators/skip-tenant.decorator'
+import { TenantRoles } from '../common/decorators/tenant-roles.decorator'
+import { TenantRoleGuard } from '../common/guards/tenant-role.guard'
+import { TenantContextService } from '../common/tenant/tenant-context.service'
+import { TOKEN_AUDIENCE_APP } from '../auth/token-audience'
 import { OrdersService } from './orders.service'
+import { UseGuards } from '@nestjs/common'
 
 type AuthedRequest = Request & { user: JwtPayloadUser }
 
+const ALL_TENANT_ROLES = [
+  MembershipRole.OWNER,
+  MembershipRole.TENANT_ADMIN,
+  MembershipRole.AGENT,
+] as const
+
 @Controller('orders')
 @SkipTenantCheck()
+@RequireAudience(TOKEN_AUDIENCE_APP)
+@UseGuards(TenantRoleGuard)
+@TenantRoles(...ALL_TENANT_ROLES)
 export class OrdersController {
-  constructor(private readonly orders: OrdersService) {}
+  constructor(
+    private readonly orders: OrdersService,
+    private readonly tenantContext: TenantContextService,
+  ) {}
 
   @Get()
-  list(
+  async list(
     @Req() req: AuthedRequest,
-    @Query('tenantId') tenantIdQuery?: string,
     @Query('status') status?: OrderStatus,
     @Query('connectionId') connectionId?: string,
     @Query('source') source?: string,
@@ -24,7 +41,7 @@ export class OrdersController {
     @Query('take') take?: string,
     @Query('skip') skip?: string,
   ) {
-    const tenantId = this.resolveTenantId(req.user, tenantIdQuery)
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
     return this.orders.list({
       tenantId,
       status,
@@ -37,19 +54,8 @@ export class OrdersController {
   }
 
   @Get('sources')
-  sources(@Req() req: AuthedRequest, @Query('tenantId') tenantIdQuery?: string) {
-    const tenantId = this.resolveTenantId(req.user, tenantIdQuery)
+  async sources(@Req() req: AuthedRequest) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
     return this.orders.listSources(tenantId)
-  }
-
-  private resolveTenantId(user: JwtPayloadUser, hint?: string) {
-    if (user.tenantId?.trim()) return user.tenantId.trim()
-    if (
-      (user.platformRole === 'SUPER_ADMIN' || user.platformRole === 'PLATFORM_ADMIN' || user.isSuperAdmin) &&
-      hint?.trim()
-    ) {
-      return hint.trim()
-    }
-    throw new ForbiddenException('tenantId requis')
   }
 }

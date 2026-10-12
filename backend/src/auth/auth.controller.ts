@@ -161,7 +161,7 @@ export class AuthController {
   @UseGuards(JwtAuthGuard)
   @Get('me')
   me(@Req() req: { user: JwtPayloadUser }) {
-    return this.auth.me(req.user.sub, req.user.sid)
+    return this.auth.me(req.user.sub, req.user.sid, req.user.aud)
   }
 
   /** Statut TOTP (préparé — pas encore obligatoire au login). */

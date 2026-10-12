@@ -12,6 +12,8 @@ export type AssignedShopifyStoreRef = {
 
 export type PlatformRole = 'SUPER_ADMIN' | 'PLATFORM_ADMIN' | null
 
+export type MembershipRole = 'OWNER' | 'TENANT_ADMIN' | 'AGENT'
+
 export type PlatformPermission =
   | 'TENANTS_READ'
   | 'TENANTS_MANAGE'
@@ -28,8 +30,9 @@ export type AuthUser = {
   platformRole?: PlatformRole
   status?: 'ACTIVE' | 'DISABLED' | 'INVITED'
   permissions?: PlatformPermission[]
-  /** Présent après inscription / tenant assigné au compte ERP. */
+  /** Tenant actif issu de Membership (pas User.tenantId). */
   tenantId?: string
+  membershipRole?: MembershipRole
   roles: RoleRef[]
   fullName?: string
   phone?: string

@@ -1,0 +1,41 @@
+import {
+  CanActivate,
+  ExecutionContext,
+  ForbiddenException,
+  Injectable,
+} from '@nestjs/common'
+import { Reflector } from '@nestjs/core'
+import { MembershipRole } from '@prisma/client'
+import type { Request } from 'express'
+
+import type { JwtPayloadUser } from '../../auth/strategies/jwt.strategy'
+import { TENANT_ROLES_KEY } from '../decorators/tenant-roles.decorator'
+import { TenantContextService } from '../tenant/tenant-context.service'
+
+@Injectable()
+export class TenantRoleGuard implements CanActivate {
+  constructor(
+    private readonly reflector: Reflector,
+    private readonly tenantContext: TenantContextService,
+  ) {}
+
+  async canActivate(context: ExecutionContext): Promise<boolean> {
+    const roles = this.reflector.getAllAndOverride<MembershipRole[] | undefined>(
+      TENANT_ROLES_KEY,
+      [context.getHandler(), context.getClass()],
+    )
+    if (!roles?.length) return true
+
+    const req = context.switchToHttp().getRequest<Request & { user?: JwtPayloadUser }>()
+    const user = req.user
+    if (!user) throw new ForbiddenException()
+
+    const membership = await this.tenantContext.requireActiveMembership(user)
+    if (!roles.includes(membership.role)) {
+      throw new ForbiddenException(
+        `Rôle ${membership.role} insuffisant — requis : ${roles.join(' | ')}.`,
+      )
+    }
+    return true
+  }
+}
