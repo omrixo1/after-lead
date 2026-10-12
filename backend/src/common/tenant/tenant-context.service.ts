@@ -1,4 +1,4 @@
-import { ForbiddenException, Injectable, Scope } from '@nestjs/common'
+import { ForbiddenException, Injectable } from '@nestjs/common'
 import { MembershipRole } from '@prisma/client'
 
 import type { JwtPayloadUser } from '../../auth/strategies/jwt.strategy'
@@ -7,11 +7,11 @@ import { PrismaService } from '../../prisma/prisma.service'
 
 /**
  * Résolution unique du tenant marchand : JWT.tenantId vérifié contre une Membership active.
- * Mis en cache pour la durée de la requête HTTP.
+ * Cache en mémoire courte par (userId, tenantId) pour éviter N+1 dans la même requête.
  */
-@Injectable({ scope: Scope.REQUEST })
+@Injectable()
 export class TenantContextService {
-  private cached: { tenantId: string; role: MembershipRole } | null = null
+  private readonly cache = new Map<string, { tenantId: string; role: MembershipRole; at: number }>()
 
   constructor(private readonly prisma: PrismaService) {}
 
@@ -19,14 +19,18 @@ export class TenantContextService {
     tenantId: string
     role: MembershipRole
   }> {
-    if (this.cached) return this.cached
-
     if (user.aud !== TOKEN_AUDIENCE_APP) {
       throw new ForbiddenException('Jeton admin refusé sur cette route marchand.')
     }
     const tenantId = user.tenantId?.trim()
     if (!tenantId) {
       throw new ForbiddenException('Aucune organisation active sur ce compte.')
+    }
+
+    const key = `${user.sub}:${tenantId}`
+    const hit = this.cache.get(key)
+    if (hit && Date.now() - hit.at < 5_000) {
+      return { tenantId: hit.tenantId, role: hit.role }
     }
 
     const membership = await this.prisma.membership.findFirst({
@@ -41,8 +45,8 @@ export class TenantContextService {
       throw new ForbiddenException('Membership inactive ou introuvable.')
     }
 
-    this.cached = { tenantId: membership.tenantId, role: membership.role }
-    return this.cached
+    this.cache.set(key, { tenantId: membership.tenantId, role: membership.role, at: Date.now() })
+    return { tenantId: membership.tenantId, role: membership.role }
   }
 
   /** Alias — tenantId JWT uniquement, jamais User.tenantId ni hint query. */

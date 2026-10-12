@@ -1,5 +1,14 @@
-import { AppWindow, CircleCheck, ClipboardList, House, LayoutGrid, Package, ScrollText, Search, Settings, ShoppingBag, Undo2, Users } from 'lucide-react'
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import {
+  AppWindow,
+  Building2,
+  House,
+  LayoutDashboard,
+  Link2,
+  ScrollText,
+  Search,
+  Users,
+} from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 
 import { hasPlatformPermission } from '@/auth/access'
@@ -8,40 +17,28 @@ import { useAuth } from '@/auth/auth-context'
 import { LanguageMenu } from '@/components/layout/language-menu'
 import { ThemeToggle } from '@/components/layout/theme-toggle'
 import { useI18n, type MessageKey } from '@/lib/i18n'
-import { canSeePage, getTeamProfiles, subscribeTeamProfiles, type TeamPageId } from '@/lib/staff-roles'
+import type { PlatformPermission } from '@/auth/types'
 
 const PAGE_TITLES = [
-  { prefix: '/platform/orders/confirmation', key: 'nav.orders.confirmation', icon: CircleCheck },
-  { prefix: '/platform/orders/returns', key: 'nav.orders.returns', icon: Undo2 },
-  { prefix: '/platform/orders/manifests', key: 'nav.orders.manifests', icon: ClipboardList },
-  { prefix: '/platform/orders', key: 'nav.orders', icon: ShoppingBag },
-  { prefix: '/platform/products', key: 'nav.products', icon: Package },
-  { prefix: '/platform/apps', key: 'nav.apps', icon: AppWindow },
-  { prefix: '/platform/settings/orders', key: 'nav.orders', icon: ShoppingBag },
-  { prefix: '/platform/settings/confirmation', key: 'settings.nav.confirmation', icon: CircleCheck },
-  { prefix: '/platform/settings/admins', key: 'nav.admins', icon: Users },
-  { prefix: '/platform/settings/audit', key: 'nav.audit', icon: ScrollText },
-  { prefix: '/platform/settings', key: 'nav.settings', icon: Settings },
-  { prefix: '/platform', key: 'nav.platform', icon: LayoutGrid },
+  { prefix: '/merchants', key: 'nav.merchants' as MessageKey, icon: Building2 },
+  { prefix: '/integrations', key: 'nav.apps', icon: Link2 },
+  { prefix: '/admins', key: 'nav.admins', icon: Users },
+  { prefix: '/audit', key: 'nav.audit', icon: ScrollText },
+  { prefix: '/', key: 'nav.platform', icon: LayoutDashboard },
   { prefix: '/app/apps', key: 'nav.apps', icon: AppWindow },
   { prefix: '/app', key: 'nav.welcome', icon: House },
 ] as const
 
-const SEARCH_LINKS: { to: string; key: MessageKey; page?: TeamPageId; permission?: 'USERS_READ' | 'AUDIT_READ' }[] = [
-  { to: '/platform/orders', key: 'nav.orders', page: 'orders.list' },
-  { to: '/platform/products', key: 'nav.products', page: 'products.list' },
-  { to: '/platform/apps', key: 'nav.apps', page: 'apps.list' },
-  { to: '/platform/orders/confirmation', key: 'nav.orders.confirmation', page: 'orders.confirmation' },
-  { to: '/platform/orders/returns', key: 'nav.orders.returns', page: 'orders.returns' },
-  { to: '/platform/orders/manifests', key: 'nav.orders.manifests', page: 'orders.manifests' },
-  { to: '/platform/settings/admins', key: 'nav.admins', page: 'settings.admins', permission: 'USERS_READ' },
-  { to: '/platform/settings/audit', key: 'nav.audit', page: 'settings.audit', permission: 'AUDIT_READ' },
-  { to: '/platform/settings', key: 'nav.settings', page: 'settings.account' },
-  { to: '/platform/settings/company', key: 'settings.nav.company', page: 'settings.company' },
-  { to: '/platform/settings/orders', key: 'nav.orders', page: 'settings.orders' },
-  { to: '/platform/settings/confirmation', key: 'settings.nav.confirmation', page: 'settings.confirmation' },
-  { to: '/app/apps', key: 'nav.apps' },
-  { to: '/app', key: 'nav.welcome' },
+const SEARCH_LINKS: {
+  to: string
+  key: MessageKey
+  permission?: PlatformPermission
+}[] = [
+  { to: '/', key: 'nav.platform' },
+  { to: '/merchants', key: 'nav.merchants', permission: 'TENANTS_READ' },
+  { to: '/integrations', key: 'nav.apps', permission: 'TENANTS_READ' },
+  { to: '/admins', key: 'nav.admins', permission: 'USERS_READ' },
+  { to: '/audit', key: 'nav.audit', permission: 'AUDIT_READ' },
 ]
 
 export function ShellTopbar() {
@@ -49,17 +46,14 @@ export function ShellTopbar() {
   const navigate = useNavigate()
   const { user } = useAuth()
   const { t } = useI18n()
-  const profiles = useSyncExternalStore(subscribeTeamProfiles, getTeamProfiles)
   const searchRef = useRef<HTMLInputElement>(null)
   const [query, setQuery] = useState('')
   const [open, setOpen] = useState(false)
-  const match = PAGE_TITLES.find((entry) => pathname === entry.prefix || pathname.startsWith(`${entry.prefix}/`))
+  const match = PAGE_TITLES.find(
+    (entry) => pathname === entry.prefix || pathname.startsWith(`${entry.prefix}/`),
+  )
   const needle = query.trim().toLowerCase()
-  const onPlatform = pathname.startsWith('/platform')
   const results = SEARCH_LINKS.filter((link) => {
-    if (onPlatform ? link.to === '/app' : link.to.startsWith('/platform')) return false
-    void profiles
-    if (link.page && user?.platformRole !== 'SUPER_ADMIN' && !canSeePage(user?.id, link.page)) return false
     if (link.permission && !hasPlatformPermission(user, link.permission)) return false
     return needle.length === 0 || t(link.key).toLowerCase().includes(needle)
   })
@@ -122,7 +116,9 @@ export function ShellTopbar() {
               }
             }}
           />
-          <kbd className="pointer-events-none absolute end-[10px] top-1/2 -translate-y-1/2 text-[12px] text-[#8a8a8a]">⌘K</kbd>
+          <kbd className="pointer-events-none absolute end-[10px] top-1/2 -translate-y-1/2 text-[12px] text-[#8a8a8a]">
+            ⌘K
+          </kbd>
         </label>
         {open && needle.length > 0 ? (
           <div className="absolute inset-x-0 top-[calc(100%+6px)] z-20 overflow-hidden rounded-[8px] border border-[#e3e3e3] bg-white py-1 shadow-sm dark:border-white/10 dark:bg-[#1a1a1a]">

@@ -632,7 +632,6 @@ export class AuthService {
         : {}),
       ...(user.fullName != null && user.fullName !== '' ? { fullName: user.fullName } : {}),
       ...(user.phone != null && user.phone !== '' ? { phone: user.phone } : {}),
-      moduleAccess: [] as string[],
       roles: [] as { id: string; slug: string; name: string }[],
     }
   }

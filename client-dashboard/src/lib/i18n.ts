@@ -6,6 +6,7 @@ const messages = {
   fr: {
     'lang.label': 'Langue : {code}',
     'nav.platform': 'Plateforme',
+    'nav.merchants': 'Marchands',
     'nav.orders': 'Commandes',
     'nav.orders.toggle': 'Pages Commandes',
     'nav.orders.confirmation': 'Confirmation',
@@ -590,6 +591,7 @@ const messages = {
   en: {
     'lang.label': 'Language: {code}',
     'nav.platform': 'Platform',
+    'nav.merchants': 'Merchants',
     'nav.orders': 'Orders',
     'nav.orders.toggle': 'Order pages',
     'nav.orders.confirmation': 'Confirmation',
@@ -1174,6 +1176,7 @@ const messages = {
   ar: {
     'lang.label': 'اللغة: {code}',
     'nav.platform': 'المنصة',
+    'nav.merchants': 'التجار',
     'nav.admins': 'الفريق',
     'nav.orders': 'الطلبات',
     'nav.orders.toggle': 'صفحات الطلبات',

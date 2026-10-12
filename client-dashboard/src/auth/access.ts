@@ -28,11 +28,6 @@ export function homePathForUser(
   return '/'
 }
 
-export function hasAppAccess(user: Pick<AuthUser, 'isSuperAdmin' | 'moduleAccess'> | null | undefined): boolean {
-  if (!user) return false
-  if (user.isSuperAdmin) return true
-  return (user.moduleAccess?.length ?? 0) > 0
-}
 
 export function isNoWorkspaceUser(): boolean {
   return false

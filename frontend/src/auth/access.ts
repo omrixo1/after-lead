@@ -29,11 +29,6 @@ export function homePathForUser(
   return isPlatformUser(user) ? '/use-admin-portal' : '/app'
 }
 
-export function hasAppAccess(user: Pick<AuthUser, 'isSuperAdmin' | 'moduleAccess'> | null | undefined): boolean {
-  if (!user) return false
-  if (user.isSuperAdmin) return true
-  return (user.moduleAccess?.length ?? 0) > 0
-}
 
 export function isNoWorkspaceUser(
   user: Pick<AuthUser, 'isSuperAdmin' | 'tenantId' | 'platformRole' | 'membershipRole'> | null | undefined,

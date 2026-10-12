@@ -40,8 +40,6 @@ export type AuthUser = {
   salaryTnd?: number
   /** monthly | weekly | per_task — présent si `salaryTnd` est défini. */
   salaryPaymentType?: 'monthly' | 'weekly' | 'per_task'
-  /** Routes/modules frontend autorisés pour les employés non super-admin. */
-  moduleAccess?: string[]
   /** Boutiques Shopify autorisées (admins non super). */
   assignedShopifyStores?: AssignedShopifyStoreRef[]
   sessionId?: string
