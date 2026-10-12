@@ -7,6 +7,7 @@ import { SkipTenantCheck } from '../common/decorators/skip-tenant.decorator'
 
 import { PlatformRoles } from './decorators/platform-roles.decorator'
 import { RequirePermission } from './decorators/require-permission.decorator'
+import { CreatePlatformUserDto } from './dto/create-platform-user.dto'
 import { ReplacePermissionsDto } from './dto/replace-permissions.dto'
 import { PermissionGuard } from './guards/permission.guard'
 import { PlatformRoleGuard } from './guards/platform-role.guard'
@@ -22,10 +23,20 @@ export class PlatformAdminsController {
   constructor(private readonly admins: PlatformAdminService) {}
 
   @Get()
-  @PlatformRoles(PlatformRole.SUPER_ADMIN, PlatformRole.ADMIN)
+  @PlatformRoles(PlatformRole.SUPER_ADMIN, PlatformRole.PLATFORM_ADMIN)
   @RequirePermission(PlatformPermission.USERS_READ)
   list(@Req() req: AuthedRequest) {
     return this.admins.list(req.user, auditMetaFromRequest(req))
+  }
+
+  @Post()
+  @PlatformRoles(PlatformRole.SUPER_ADMIN)
+  create(@Body() dto: CreatePlatformUserDto, @Req() req: AuthedRequest) {
+    return this.admins.createWithPassword(
+      req.user,
+      { email: dto.email, name: dto.name, password: dto.password, phone: dto.phone, permissions: dto.permissions },
+      auditMetaFromRequest(req),
+    )
   }
 
   @Patch(':id/permissions')

@@ -47,12 +47,17 @@ export class TenantGuard implements CanActivate {
     const user = req.user
     if (!user) return true
 
-    // L’équipe plateforme n’a pas de tenant. Les routes /platform vérifient le rôle à part.
+    // L’équipe plateforme n’a pas de tenant. Audience admin vérifiée par AudienceGuard.
     if (path.startsWith('/platform')) {
-      if (user.platformRole === 'SUPER_ADMIN' || user.platformRole === 'ADMIN' || user.isSuperAdmin) {
+      if (
+        (user.platformRole === 'SUPER_ADMIN' ||
+          user.platformRole === 'PLATFORM_ADMIN' ||
+          user.isSuperAdmin) &&
+        user.aud === 'admin'
+      ) {
         return true
       }
-      throw new ForbiddenException('Accès réservé à l’équipe After Lead.')
+      throw new ForbiddenException('Accès réservé à l’équipe After Lead (admin.afterlead.io).')
     }
 
     // Console owner : routes cross-tenant réservées aux super admins sans org.

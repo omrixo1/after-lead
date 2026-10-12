@@ -36,7 +36,7 @@ export class PlatformInvitationsController {
   }
 
   @Get('admins/invitations')
-  @PlatformRoles(PlatformRole.SUPER_ADMIN, PlatformRole.ADMIN)
+  @PlatformRoles(PlatformRole.SUPER_ADMIN, PlatformRole.PLATFORM_ADMIN)
   @RequirePermission(PlatformPermission.USERS_READ)
   list(@Req() req: AuthedRequest) {
     return this.invitations.listPending(req.user, auditMetaFromRequest(req))

@@ -21,7 +21,7 @@ export class PlatformAuditController {
   constructor(private readonly audit: PlatformAuditService) {}
 
   @Get()
-  @PlatformRoles(PlatformRole.SUPER_ADMIN, PlatformRole.ADMIN)
+  @PlatformRoles(PlatformRole.SUPER_ADMIN, PlatformRole.PLATFORM_ADMIN)
   @RequirePermission(PlatformPermission.AUDIT_READ)
   async list(@Query() query: ListAuditLogsDto, @Req() req: AuthedRequest) {
     const page = await this.audit.list(query)

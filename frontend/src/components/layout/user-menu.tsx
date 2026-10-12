@@ -2,16 +2,17 @@ import { LogOut } from 'lucide-react'
 import { useNavigate } from 'react-router-dom'
 
 import { useAuth } from '@/auth/auth-context'
+import { shopifyFont } from '@/components/layout/shell-frame'
 import { Avatar, AvatarFallback } from '@/components/ui/avatar'
 import { Button } from '@/components/ui/button'
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
-  DropdownMenuLabel,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
+import { useI18n } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 
 type UserMenuProps = {
@@ -30,12 +31,19 @@ function initialsFromEmail(email: string): string {
 
 export function UserMenu({ variant, collapsed }: UserMenuProps) {
   const { user, logout } = useAuth()
+  const { locale, t } = useI18n()
   const navigate = useNavigate()
   const isTopbar = variant === 'topbar'
-  const isCollapsedSidebar = variant === 'sidebar' && collapsed
 
   const label = user?.email ?? '—'
+  const displayName = user?.fullName?.trim() || label.split('@')[0] || '—'
   const initials = user ? initialsFromEmail(user.email) : '—'
+  const role =
+    user?.platformRole === 'SUPER_ADMIN'
+      ? t('role.super')
+      : user?.platformRole === 'PLATFORM_ADMIN'
+        ? t('role.admin')
+        : null
 
   function handleLogout() {
     logout()
@@ -47,38 +55,71 @@ export function UserMenu({ variant, collapsed }: UserMenuProps) {
       <DropdownMenuTrigger asChild>
         <Button
           variant="ghost"
-          size={isTopbar || isCollapsedSidebar ? 'icon' : undefined}
+          size={isTopbar ? 'icon' : undefined}
           className={cn(
             'rounded-full',
-            isTopbar || isCollapsedSidebar
+            isTopbar
               ? 'size-8 shrink-0 p-0'
-              : 'h-auto w-full justify-start gap-3 rounded-md px-2 py-2 text-left hover:bg-[#f4f7f6] dark:hover:bg-muted/60',
+              : cn(
+                  'h-[32px] w-full overflow-hidden rounded-[8px] text-[13px] leading-[20px] font-[550] text-[#e3e3e3] hover:bg-[#303030] hover:text-white aria-expanded:bg-[#303030] aria-expanded:text-white',
+                  collapsed ? 'justify-center px-0' : 'justify-start gap-[8px] px-[8px] text-left',
+                ),
           )}
         >
-          <span className="relative inline-flex shrink-0">
-            <Avatar className={cn(isTopbar ? 'size-8' : 'size-9', 'border border-slate-200/90 dark:border-border')}>
-              <AvatarFallback className="bg-slate-100 text-xs font-semibold text-slate-700 dark:bg-muted dark:text-foreground">
-                {initials}
-              </AvatarFallback>
-            </Avatar>
-            <span className="absolute -bottom-0.5 -right-0.5 size-2.5 rounded-full border-2 border-white bg-[#64748B] dark:border-background" />
-          </span>
+          <Avatar
+            className={cn(
+              'shrink-0',
+              isTopbar
+                ? 'size-8 rounded-full border border-slate-200/90 dark:border-border'
+                : 'size-5 rounded-[4px] after:rounded-[4px] after:border-0',
+            )}
+          >
+            <AvatarFallback
+              className={
+                isTopbar
+                  ? 'bg-slate-100 text-xs font-semibold text-slate-700 dark:bg-muted dark:text-foreground'
+                  : 'rounded-[4px] bg-[#2c6ecb] text-[9px] font-semibold text-white'
+              }
+            >
+              {initials}
+            </AvatarFallback>
+          </Avatar>
           {variant === 'sidebar' && !collapsed ? (
-            <span className="min-w-0 flex-1 truncate text-left text-sm font-medium leading-tight text-slate-900 dark:text-foreground">
-              {label.split('@')[0]}
-              <span className="block truncate text-xs font-normal text-slate-500 dark:text-muted-foreground">
-                {label}
-              </span>
+            <span className="min-w-0 flex-1 truncate text-left text-[13px] leading-[20px] font-[550] text-inherit">
+              {displayName}
             </span>
           ) : null}
         </Button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent className="w-56" align="end" side={isTopbar ? 'bottom' : 'right'}>
-        <DropdownMenuLabel>{label}</DropdownMenuLabel>
-        <DropdownMenuSeparator />
-        <DropdownMenuItem variant="destructive" onSelect={handleLogout}>
-          <LogOut className="size-4" />
-          Log out
+      <DropdownMenuContent
+        className="w-[240px] rounded-[10px] border border-[#e3e3e3] bg-white p-1.5 text-[#303030] shadow-[0_8px_24px_rgba(16,24,40,0.08)] dark:border-white/10 dark:bg-[#1c1c1c] dark:text-[#e3e3e3]"
+        style={shopifyFont}
+        align="end"
+        side={isTopbar ? 'bottom' : locale === 'ar' ? 'left' : 'right'}
+      >
+        <div className="flex items-center gap-2.5 px-2 py-2">
+          <Avatar className="size-9 rounded-full">
+            <AvatarFallback className="rounded-full bg-[#f3f3f3] text-[12px] font-[650] text-[#303030] dark:bg-white/10 dark:text-white">
+              {initials}
+            </AvatarFallback>
+          </Avatar>
+          <div className="min-w-0">
+            <div className="truncate text-[13px] leading-[18px] font-[650] text-[#1a1a1a] dark:text-white">{displayName}</div>
+            <div className="truncate text-[12px] leading-[16px] font-[450] text-[#616161] dark:text-[#a3a3a3]">{label}</div>
+            {role ? (
+              <div className="mt-1 inline-flex rounded-md bg-[#f3f3f3] px-1.5 py-px text-[11px] leading-[14px] font-[550] text-[#616161] dark:bg-white/10 dark:text-[#c7c7c7]">
+                {role}
+              </div>
+            ) : null}
+          </div>
+        </div>
+        <DropdownMenuSeparator className="bg-[#ebebeb] dark:bg-white/10" />
+        <DropdownMenuItem
+          onSelect={handleLogout}
+          className="h-8 gap-2 rounded-md px-2 text-[13px] leading-[20px] font-[550] text-[#303030] focus:bg-[#f3f3f3] focus:text-[#1a1a1a] dark:text-[#e3e3e3] dark:focus:bg-white/10 dark:focus:text-white"
+        >
+          <LogOut className="size-4 text-[#616161] dark:text-[#a3a3a3]" />
+          {t('account.logout')}
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>

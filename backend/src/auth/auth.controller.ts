@@ -10,20 +10,25 @@ import {
 } from '@nestjs/common'
 import { ConfigService } from '@nestjs/config'
 import { AuthGuard } from '@nestjs/passport'
+import { Throttle } from '@nestjs/throttler'
 import type { Request, Response } from 'express'
 import * as passport from 'passport'
 
 import { Public } from '../common/decorators/public.decorator'
+import { RequireAudience } from '../common/decorators/require-audience.decorator'
 import { getClientIp } from '../common/http/client-ip.util'
 import { JwtAuthGuard } from '../common/guards/jwt-auth.guard'
 import type { JwtPayloadUser } from './strategies/jwt.strategy'
 import type { GoogleOAuthProfile } from './strategies/google.strategy'
+import { TOKEN_AUDIENCE_ADMIN } from './token-audience'
 
 import { AuthService } from './auth.service'
 import { LoginDto } from './dto/login.dto'
 import { RefreshTokenDto } from './dto/refresh-token.dto'
 import { RegisterDto } from './dto/register.dto'
+import { TotpEnableDto, TotpVerifyDto } from './dto/totp.dto'
 import { TurnstileService } from './turnstile.service'
+import { TotpService } from './totp.service'
 
 // Guards: JwtAuthGuard + TenantGuard
 // login/register @Public() ; routes protégées selon JWT.
@@ -34,6 +39,7 @@ export class AuthController {
     private readonly auth: AuthService,
     private readonly turnstile: TurnstileService,
     private readonly config: ConfigService,
+    private readonly totp: TotpService,
   ) {}
 
   private frontendPublicUrl(): string {
@@ -71,6 +77,27 @@ export class AuthController {
       userAgent: req.headers['user-agent'],
       ip,
     })
+  }
+
+  /** Login console plateforme — audience JWT `admin` uniquement. */
+  @Public()
+  @Throttle({ default: { limit: 20, ttl: 60_000 } })
+  @Post('platform/login')
+  async platformLogin(@Body() dto: LoginDto, @Req() req: Request) {
+    await this.assertTurnstileToken(dto.cfTurnstileToken, req)
+    const ip = getClientIp(req)
+    return this.auth.adminLogin(dto.email, dto.password, {
+      userAgent: req.headers['user-agent'],
+      ip,
+    })
+  }
+
+  /** @deprecated Alias — préférer POST /auth/platform/login. */
+  @Public()
+  @Throttle({ default: { limit: 20, ttl: 60_000 } })
+  @Post('admin/login')
+  async adminLoginAlias(@Body() dto: LoginDto, @Req() req: Request) {
+    return this.platformLogin(dto, req)
   }
 
   @Public()
@@ -135,5 +162,36 @@ export class AuthController {
   @Get('me')
   me(@Req() req: { user: JwtPayloadUser }) {
     return this.auth.me(req.user.sub, req.user.sid)
+  }
+
+  /** Statut TOTP (préparé — pas encore obligatoire au login). */
+  @UseGuards(JwtAuthGuard)
+  @RequireAudience(TOKEN_AUDIENCE_ADMIN)
+  @Get('admin/totp/status')
+  totpStatus(@Req() req: { user: JwtPayloadUser }) {
+    return this.totp.status(req.user.sub)
+  }
+
+  @UseGuards(JwtAuthGuard)
+  @RequireAudience(TOKEN_AUDIENCE_ADMIN)
+  @Post('admin/totp/setup')
+  totpSetup(@Req() req: { user: JwtPayloadUser }) {
+    return this.totp.beginSetup(req.user.sub)
+  }
+
+  @UseGuards(JwtAuthGuard)
+  @RequireAudience(TOKEN_AUDIENCE_ADMIN)
+  @Post('admin/totp/enable')
+  totpEnable(@Req() req: { user: JwtPayloadUser }, @Body() dto: TotpEnableDto) {
+    return this.totp.enable(req.user.sub, dto.code)
+  }
+
+  @UseGuards(JwtAuthGuard)
+  @RequireAudience(TOKEN_AUDIENCE_ADMIN)
+  @Post('admin/totp/verify')
+  async totpVerify(@Req() req: { user: JwtPayloadUser }, @Body() dto: TotpVerifyDto) {
+    const ok = await this.totp.verifyForUser(req.user.sub, dto.code)
+    if (!ok) throw new UnauthorizedException('Code TOTP invalide')
+    return { ok: true }
   }
 }

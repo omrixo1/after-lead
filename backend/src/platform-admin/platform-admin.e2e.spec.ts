@@ -91,7 +91,7 @@ describe('platform admin', () => {
     })
     expect(bootLog).toBeTruthy()
 
-    const login = await call('POST', '/auth/login', {
+    const login = await call('POST', '/auth/platform/login', {
       email: superEmail,
       password,
       cfTurnstileToken: 'test',
@@ -123,7 +123,7 @@ describe('platform admin', () => {
       password,
     })
     expect(accepted.status).toBe(201)
-    expect(accepted.body.platformRole).toBe('ADMIN')
+    expect(accepted.body.platformRole).toBe('PLATFORM_ADMIN')
     const acceptLog = await prisma.auditLog.findFirst({
       where: { action: 'PLATFORM_INVITE_ACCEPTED', targetId: String(invited.body.id) },
     })
@@ -136,7 +136,7 @@ describe('platform admin', () => {
     })
     expect(reused.status).toBe(400)
 
-    const adminLogin = await call('POST', '/auth/login', {
+    const adminLogin = await call('POST', '/auth/platform/login', {
       email: adminEmail,
       password,
       cfTurnstileToken: 'test',
@@ -173,7 +173,7 @@ describe('platform admin', () => {
       data: {
         email: `expired.${stamp}@example.com`,
         tokenHash: createHash('sha256').update(expiredToken).digest('hex'),
-        platformRole: PlatformRole.ADMIN,
+        platformRole: PlatformRole.PLATFORM_ADMIN,
         permissions: [],
         invitedById: superAdmin.id,
         expiresAt: new Date(Date.now() - 60_000),

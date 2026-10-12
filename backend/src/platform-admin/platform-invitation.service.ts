@@ -60,7 +60,7 @@ export class PlatformInvitationService {
         email,
         fullName: input.name.trim(),
         tokenHash: hashInviteToken(rawToken),
-        platformRole: PlatformRole.ADMIN,
+        platformRole: PlatformRole.PLATFORM_ADMIN,
         permissions: input.permissions,
         invitedById: actor.sub,
         expiresAt: new Date(Date.now() + INVITE_TTL_MS),
@@ -160,7 +160,7 @@ export class PlatformInvitationService {
     if (invitation.expiresAt.getTime() <= Date.now()) {
       throw new BadRequestException('Cette invitation a expiré.')
     }
-    if (invitation.platformRole !== PlatformRole.ADMIN) {
+    if (invitation.platformRole !== PlatformRole.PLATFORM_ADMIN) {
       throw new BadRequestException('Cette invitation ne peut pas créer de super admin.')
     }
 
@@ -183,7 +183,7 @@ export class PlatformInvitationService {
           fullName,
           passwordHash,
           isSuperAdmin: false,
-          platformRole: PlatformRole.ADMIN,
+          platformRole: PlatformRole.PLATFORM_ADMIN,
           status: UserStatus.ACTIVE,
           tenantId: null,
           platformPermissions: {

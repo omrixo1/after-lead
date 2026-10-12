@@ -28,7 +28,7 @@ describe('PlatformRoleGuard', () => {
   it('refuse un admin sur une route super admin', () => {
     ;(reflector.getAllAndOverride as jest.Mock).mockReturnValue([PlatformRole.SUPER_ADMIN])
     expect(() =>
-      guard.canActivate(httpContext({ platformRole: PlatformRole.ADMIN })),
+      guard.canActivate(httpContext({ platformRole: PlatformRole.PLATFORM_ADMIN })),
     ).toThrow(ForbiddenException)
     expect(reflector.getAllAndOverride).toHaveBeenCalledWith(PLATFORM_ROLES_KEY, expect.any(Array))
   })

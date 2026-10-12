@@ -4,7 +4,7 @@ import { clearStoredAuthUser, clearStoredToken } from '@/auth/token-storage'
 export function isPlatformUser(
   user: Pick<AuthUser, 'platformRole'> | null | undefined,
 ): boolean {
-  return user?.platformRole === 'SUPER_ADMIN' || user?.platformRole === 'ADMIN'
+  return user?.platformRole === 'SUPER_ADMIN' || user?.platformRole === 'PLATFORM_ADMIN'
 }
 
 export function isSuperPlatformAdmin(
@@ -22,21 +22,19 @@ export function hasPlatformPermission(
   return (user.permissions ?? []).includes(permission)
 }
 
-/** Après connexion : l’équipe plateforme et les marchands ne partagent pas le même espace. */
+/** Après connexion marchand — les comptes plateforme sont renvoyés vers la page admin. */
 export function homePathForUser(
   user: Pick<AuthUser, 'platformRole'> | null | undefined,
-): '/platform' | '/app' {
-  return isPlatformUser(user) ? '/platform' : '/app'
+): '/use-admin-portal' | '/app' {
+  return isPlatformUser(user) ? '/use-admin-portal' : '/app'
 }
 
-/** Super-admin ou au moins un module ERP assigné. */
 export function hasAppAccess(user: Pick<AuthUser, 'isSuperAdmin' | 'moduleAccess'> | null | undefined): boolean {
   if (!user) return false
   if (user.isSuperAdmin) return true
   return (user.moduleAccess?.length ?? 0) > 0
 }
 
-/** Compte sans organisation ERP — redirection vers /no-workspace. */
 export function isNoWorkspaceUser(
   user: Pick<AuthUser, 'isSuperAdmin' | 'tenantId' | 'platformRole'> | null | undefined,
 ): boolean {

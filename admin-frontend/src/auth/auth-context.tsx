@@ -1,0 +1,184 @@
+import { useQueryClient } from '@tanstack/react-query'
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+  type ReactNode,
+} from 'react'
+
+import type { AuthUser, LoginResponse } from '@/auth/types'
+import { isNoWorkspaceUser, redirectToNoWorkspace } from '@/auth/access'
+import { ApiError } from '@/lib/api'
+import {
+  authMeQueryKey,
+  authMeQueryOptions,
+  AUTH_ME_STALE_MS,
+  useAuthMeQuery,
+} from '@/lib/auth-queries'
+import {
+  clearStoredAuthUser,
+  clearStoredToken,
+  getStoredAuthUser,
+  getStoredToken,
+  setStoredAuthUser,
+  setStoredAuthUserForCurrentSession,
+  setStoredRefreshToken,
+  setStoredToken,
+} from '@/auth/token-storage'
+import { apiFetch } from '@/lib/api'
+
+type AuthStatus = 'loading' | 'authenticated' | 'unauthenticated'
+
+export type RegisterInput = {
+  email: string
+  password: string
+  tenantName: string
+  tenantSlug?: string
+  fullName?: string
+}
+
+type AuthContextValue = {
+  token: string | null
+  user: AuthUser | null
+  status: AuthStatus
+  login: (email: string, password: string, cfTurnstileToken: string, rememberMe?: boolean) => Promise<AuthUser>
+  register: (input: RegisterInput, cfTurnstileToken: string, rememberMe?: boolean) => Promise<AuthUser>
+  logout: () => void
+  refreshUser: () => Promise<void>
+}
+
+const AuthContext = createContext<AuthContextValue | null>(null)
+
+export function AuthProvider({ children }: { children: ReactNode }) {
+  const queryClient = useQueryClient()
+  const initialToken = getStoredToken()
+  const initialUser = initialToken ? getStoredAuthUser() : null
+  const [token, setToken] = useState<string | null>(initialToken)
+  const [user, setUser] = useState<AuthUser | null>(initialUser)
+  const [status, setStatus] = useState<AuthStatus>(
+    initialToken ? 'authenticated' : 'unauthenticated',
+  )
+
+  const meQ = useAuthMeQuery(token)
+
+  useEffect(() => {
+    if (!token) {
+      setUser(null)
+      setStatus('unauthenticated')
+      return
+    }
+    setStatus('authenticated')
+    if (meQ.data) {
+      setUser(meQ.data)
+      setStoredAuthUserForCurrentSession(meQ.data)
+      if (isNoWorkspaceUser()) {
+        redirectToNoWorkspace()
+      }
+    }
+  }, [token, meQ.data])
+
+  useEffect(() => {
+    if (!meQ.error) return
+    if (meQ.error instanceof ApiError && (meQ.error.status === 401 || meQ.error.status === 403)) {
+      queryClient.removeQueries({ queryKey: ['auth', 'me'] })
+      clearStoredToken()
+      clearStoredAuthUser()
+      setToken(null)
+      setUser(null)
+      setStatus('unauthenticated')
+    }
+  }, [meQ.error, queryClient])
+
+  const applySessionFromLoginResponse = useCallback(
+    (res: LoginResponse, rememberMe: boolean) => {
+      setStoredToken(res.access_token, rememberMe)
+      if (res.refresh_token) setStoredRefreshToken(res.refresh_token, rememberMe)
+      setStoredAuthUser(res.user, rememberMe)
+      queryClient.setQueryData(authMeQueryKey(res.access_token), res.user)
+      setToken(res.access_token)
+      setUser(res.user)
+      setStatus('authenticated')
+    },
+    [queryClient],
+  )
+
+  const login = useCallback(
+    async (email: string, password: string, cfTurnstileToken: string, rememberMe = true) => {
+      const res = await apiFetch<LoginResponse>('/auth/platform/login', {
+        method: 'POST',
+        body: JSON.stringify({ email, password, cfTurnstileToken }),
+      })
+      applySessionFromLoginResponse(res, rememberMe)
+      return res.user
+    },
+    [applySessionFromLoginResponse],
+  )
+
+  const register = useCallback(
+    async (input: RegisterInput, cfTurnstileToken: string, rememberMe = true) => {
+      const body: Record<string, string | undefined> = {
+        email: input.email.trim().toLowerCase(),
+        password: input.password,
+        tenantName: input.tenantName.trim(),
+        cfTurnstileToken,
+      }
+      const slug = input.tenantSlug?.trim()
+      if (slug && slug.length >= 2) body.tenantSlug = slug
+      const name = input.fullName?.trim()
+      if (name) body.fullName = name
+
+      const res = await apiFetch<LoginResponse>('/auth/register', {
+        method: 'POST',
+        body: JSON.stringify(body),
+      })
+      applySessionFromLoginResponse(res, rememberMe)
+      return res.user
+    },
+    [applySessionFromLoginResponse],
+  )
+
+  const logout = useCallback(() => {
+    const t = token ?? getStoredToken()
+    if (t) {
+      void apiFetch('/auth/logout', { method: 'POST', token: t }).catch(() => undefined)
+    }
+    queryClient.removeQueries({ queryKey: ['auth', 'me'] })
+    queryClient.clear()
+    clearStoredToken()
+    clearStoredAuthUser()
+    setToken(null)
+    setUser(null)
+    setStatus('unauthenticated')
+  }, [token, queryClient])
+
+  const refreshUser = useCallback(async () => {
+    const t = token ?? getStoredToken()
+    if (!t) return
+    try {
+      const me = await queryClient.fetchQuery({
+        ...authMeQueryOptions(queryClient, t),
+        staleTime: AUTH_ME_STALE_MS,
+      })
+      setUser(me)
+      setStoredAuthUserForCurrentSession(me)
+    } catch {
+      /* Garde l’utilisateur affiché ; la prochaine navigation déclenchera /auth/me si besoin. */
+    }
+  }, [token, queryClient])
+
+  const value = useMemo(
+    () => ({ token, user, status, login, register, logout, refreshUser }),
+    [token, user, status, login, register, logout, refreshUser],
+  )
+
+  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>
+}
+
+export function useAuth() {
+  const ctx = useContext(AuthContext)
+  if (!ctx) throw new Error('useAuth must be used within AuthProvider')
+  return ctx
+}

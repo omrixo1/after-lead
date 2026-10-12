@@ -1,23 +1,34 @@
 import {
   ConflictException,
+  ForbiddenException,
   Injectable,
   UnauthorizedException,
 } from '@nestjs/common'
 import { JwtService } from '@nestjs/jwt'
-import { PlatformRole, UserStatus } from '@prisma/client'
+import { AuthTokenAudience, PlatformRole, UserStatus } from '@prisma/client'
 import * as bcrypt from 'bcrypt'
 import * as crypto from 'crypto'
 
 import { normalizeSessionIp } from '../common/http/session-ip.util'
 import { ALL_PLATFORM_PERMISSIONS } from '../platform-admin/platform-permissions'
+import { PlatformAuditService } from '../platform-admin/platform-audit.service'
 import { PrismaService } from '../prisma/prisma.service'
 import { TenantProvisioningService, slugifyTenantName } from '../tenant/tenant-provisioning.service'
 
 import type { RegisterDto } from './dto/register.dto'
 import type { JwtPayloadUser } from './strategies/jwt.strategy'
 import type { GoogleOAuthProfile } from './strategies/google.strategy'
+import {
+  TOKEN_AUDIENCE_ADMIN,
+  TOKEN_AUDIENCE_APP,
+  type TokenAudience,
+} from './token-audience'
 
 const REFRESH_TOKEN_TTL_MS = 30 * 24 * 60 * 60 * 1000
+/** Fenêtre de comptage des échecs login admin. */
+const ADMIN_LOGIN_WINDOW_MS = 15 * 60 * 1000
+/** Échecs max avant verrouillage temporaire. */
+const ADMIN_LOGIN_MAX_FAILURES = 8
 
 @Injectable()
 export class AuthService {
@@ -25,6 +36,7 @@ export class AuthService {
     private readonly prisma: PrismaService,
     private readonly jwt: JwtService,
     private readonly tenantProvisioning: TenantProvisioningService,
+    private readonly audit: PlatformAuditService,
   ) {}
 
   /**
@@ -67,6 +79,81 @@ export class AuthService {
     password: string,
     meta?: { userAgent?: string; ip?: string },
   ) {
+    return this.completePasswordLogin(email, password, TOKEN_AUDIENCE_APP, meta)
+  }
+
+  /**
+   * Login Super Admin (admin.afterlead.io).
+   * Refuse les comptes marchand même avec mot de passe valide.
+   */
+  async adminLogin(
+    email: string,
+    password: string,
+    meta?: { userAgent?: string; ip?: string },
+  ) {
+    const normalized = email.toLowerCase().trim()
+    const ip = meta?.ip ? meta.ip.slice(0, 128) : null
+    const userAgent = meta?.userAgent?.slice(0, 512) ?? null
+    await this.assertPlatformLoginNotLocked(normalized, ip)
+
+    const user = await this.prisma.user.findUnique({
+      where: { email: normalized },
+      select: this.authUserSelect(),
+    })
+    const passwordOk = user ? await bcrypt.compare(password, user.passwordHash) : false
+    if (!user || !passwordOk) {
+      await this.recordPlatformLoginAttempt(normalized, ip, false)
+      await this.audit.record({
+        actorUserId: null,
+        action: 'admin.login.failure',
+        targetType: 'User',
+        metadata: { email: normalized },
+        ip,
+        userAgent,
+        description: 'Échec connexion admin',
+      })
+      throw new UnauthorizedException('Invalid credentials')
+    }
+    this.assertCanSignIn(user)
+
+    const platformRole = user.platformRole ?? (user.isSuperAdmin ? PlatformRole.SUPER_ADMIN : null)
+    if (platformRole !== PlatformRole.SUPER_ADMIN && platformRole !== PlatformRole.PLATFORM_ADMIN) {
+      await this.recordPlatformLoginAttempt(normalized, ip, false)
+      await this.audit.record({
+        actorUserId: null,
+        action: 'admin.login.rejected_merchant',
+        targetType: 'User',
+        metadata: { email: normalized },
+        ip,
+        userAgent,
+        description: 'Tentative login admin avec compte marchand',
+      })
+      throw new ForbiddenException(
+        'Compte marchand — utilisez afterlead.io / app.afterlead.io.',
+      )
+    }
+
+    const result = await this.completePasswordLogin(normalized, password, TOKEN_AUDIENCE_ADMIN, meta)
+    await this.recordPlatformLoginAttempt(normalized, ip, true)
+    await this.audit.record({
+      actorUserId: result.user.id,
+      action: 'admin.login.success',
+      targetType: 'User',
+      targetId: result.user.id,
+      metadata: { email: normalized, aud: TOKEN_AUDIENCE_ADMIN },
+      ip,
+      userAgent,
+      description: 'Connexion admin réussie',
+    })
+    return result
+  }
+
+  private async completePasswordLogin(
+    email: string,
+    password: string,
+    audience: TokenAudience,
+    meta?: { userAgent?: string; ip?: string },
+  ) {
     const user = await this.prisma.user.findUnique({
       where: { email: email.toLowerCase().trim() },
       select: this.authUserSelect(),
@@ -82,8 +169,7 @@ export class AuthService {
     const userAgent = meta?.userAgent ? meta.userAgent.slice(0, 512) : null
     const ip = meta?.ip ? meta.ip.slice(0, 128) : null
 
-    // Une seule session active par adresse IP (évite les doublons multi-appareils / onglets).
-    await this.revokeActiveSessionsForIp(user.id, ip)
+    await this.revokeActiveSessionsForIp(user.id, ip, audience)
 
     const session = await this.prisma.authSession.create({
       data: {
@@ -91,6 +177,7 @@ export class AuthService {
         userAgent,
         ip,
         refreshTokenHash,
+        audience: audience === TOKEN_AUDIENCE_ADMIN ? AuthTokenAudience.ADMIN : AuthTokenAudience.APP,
       },
     })
     await this.prisma.user.update({
@@ -99,7 +186,7 @@ export class AuthService {
     })
 
     const { accessToken, expiresIn } = await this.issueAccessToken(
-      this.accessPayload(user, session.id),
+      this.accessPayload(user, session.id, audience),
     )
 
     return {
@@ -108,10 +195,36 @@ export class AuthService {
       expiresIn,
       user: {
         ...this.sanitizeUser(user),
-        assignedShopifyStores: this.mapAssignedShopifyStores(user),
         sessionId: session.id,
       },
     }
+  }
+
+  private async assertPlatformLoginNotLocked(email: string, ip: string | null) {
+    const since = new Date(Date.now() - ADMIN_LOGIN_WINDOW_MS)
+    const whereEmail = { email, success: false, createdAt: { gte: since } }
+    const failures = await this.prisma.platformLoginAttempt.count({ where: whereEmail })
+    if (failures >= ADMIN_LOGIN_MAX_FAILURES) {
+      throw new ForbiddenException(
+        'Trop de tentatives — réessayez dans 15 minutes.',
+      )
+    }
+    if (ip) {
+      const ipFailures = await this.prisma.platformLoginAttempt.count({
+        where: { ip, success: false, createdAt: { gte: since } },
+      })
+      if (ipFailures >= ADMIN_LOGIN_MAX_FAILURES * 2) {
+        throw new ForbiddenException(
+          'Trop de tentatives depuis cette adresse — réessayez plus tard.',
+        )
+      }
+    }
+  }
+
+  private async recordPlatformLoginAttempt(email: string, ip: string | null, success: boolean) {
+    await this.prisma.platformLoginAttempt.create({
+      data: { email, ip, success },
+    })
   }
 
   async loginWithGoogle(
@@ -148,7 +261,7 @@ export class AuthService {
     const userAgent = meta?.userAgent ? meta.userAgent.slice(0, 512) : null
     const ip = meta?.ip ? meta.ip.slice(0, 128) : null
 
-    await this.revokeActiveSessionsForIp(user.id, ip)
+    await this.revokeActiveSessionsForIp(user.id, ip, TOKEN_AUDIENCE_APP)
 
     const session = await this.prisma.authSession.create({
       data: {
@@ -156,6 +269,7 @@ export class AuthService {
         userAgent,
         ip,
         refreshTokenHash,
+        audience: AuthTokenAudience.APP,
       },
     })
     await this.prisma.user.update({
@@ -164,7 +278,7 @@ export class AuthService {
     })
 
     const { accessToken, expiresIn } = await this.issueAccessToken(
-      this.accessPayload(user, session.id),
+      this.accessPayload(user, session.id, TOKEN_AUDIENCE_APP),
     )
 
     return {
@@ -173,7 +287,6 @@ export class AuthService {
       expiresIn,
       user: {
         ...this.sanitizeUser(user),
-        assignedShopifyStores: this.mapAssignedShopifyStores(user),
         sessionId: session.id,
       },
     }
@@ -192,20 +305,7 @@ export class AuthService {
       tenantId: true,
       fullName: true,
       phone: true,
-      salaryTnd: true,
-      salaryPaymentType: true,
-      moduleAccess: true,
       platformPermissions: { select: { permission: true } },
-      roles: {
-        include: { role: true },
-      },
-      shopifyStoreAccess: {
-        include: {
-          shopifyStore: {
-            select: { id: true, shopDomain: true, storeName: true },
-          },
-        },
-      },
     } as const
   }
 
@@ -229,6 +329,7 @@ export class AuthService {
       tenantId: string | null
     },
     sid: string,
+    audience: TokenAudience = TOKEN_AUDIENCE_APP,
   ): JwtPayloadUser {
     const platformRole = user.platformRole ?? (user.isSuperAdmin ? PlatformRole.SUPER_ADMIN : null)
     return {
@@ -239,6 +340,7 @@ export class AuthService {
       tenantId: user.tenantId ?? null,
       tokenVersion: user.tokenVersion,
       platformRole,
+      aud: audience,
     }
   }
 
@@ -348,8 +450,10 @@ export class AuthService {
     }
 
     const user = session.user
+    const audience: TokenAudience =
+      session.audience === AuthTokenAudience.ADMIN ? TOKEN_AUDIENCE_ADMIN : TOKEN_AUDIENCE_APP
     const { accessToken, expiresIn } = await this.issueAccessToken(
-      this.accessPayload(user, session.id),
+      this.accessPayload(user, session.id, audience),
     )
 
     return {
@@ -357,16 +461,29 @@ export class AuthService {
       expiresIn,
       user: {
         ...this.sanitizeUser(user),
-        assignedShopifyStores: this.mapAssignedShopifyStores(user),
         sessionId: session.id,
       },
     }
   }
 
-  private async revokeActiveSessionsForIp(userId: string, ip: string | null): Promise<void> {
+  private async revokeActiveSessionsForIp(
+    userId: string,
+    ip: string | null,
+    audience?: TokenAudience,
+  ): Promise<void> {
     const targetKey = normalizeSessionIp(ip)
+    const audienceFilter =
+      audience === TOKEN_AUDIENCE_ADMIN
+        ? AuthTokenAudience.ADMIN
+        : audience === TOKEN_AUDIENCE_APP
+          ? AuthTokenAudience.APP
+          : undefined
     const active = await this.prisma.authSession.findMany({
-      where: { userId, revokedAt: null },
+      where: {
+        userId,
+        revokedAt: null,
+        ...(audienceFilter ? { audience: audienceFilter } : {}),
+      },
       select: { id: true, ip: true },
     })
     const ids = active.filter((s) => normalizeSessionIp(s.ip) === targetKey).map((s) => s.id)
@@ -390,51 +507,7 @@ export class AuthService {
       select: this.authUserSelect(),
     })
     const base = this.sanitizeUser(user)
-    const assigned = this.mapAssignedShopifyStores(user)
-    return sessionId
-      ? { ...base, sessionId, assignedShopifyStores: assigned }
-      : { ...base, assignedShopifyStores: assigned }
-  }
-
-  private mapAssignedShopifyStores(user: {
-    isSuperAdmin: boolean
-    shopifyStoreAccess?: {
-      shopifyStore: { id: string; shopDomain: string; storeName: string | null } | null
-    }[]
-  }): { id: string; shopDomain: string; storeName: string | null }[] {
-    if (user.isSuperAdmin) return []
-    return (
-      user.shopifyStoreAccess?.flatMap((a) =>
-        a.shopifyStore
-          ? [
-              {
-                id: a.shopifyStore.id,
-                shopDomain: a.shopifyStore.shopDomain,
-                storeName: a.shopifyStore.storeName,
-              },
-            ]
-          : [],
-      ) ?? []
-    )
-  }
-
-  private salaryTndToFiniteNumber(
-    d: { toNumber: () => number; toString: () => string } | null | undefined,
-  ): number | null {
-    if (d == null) return null
-    try {
-      const n = d.toNumber()
-      if (Number.isFinite(n)) return n
-    } catch {
-      /* ignore */
-    }
-    try {
-      const n = Number.parseFloat(d.toString())
-      if (Number.isFinite(n)) return n
-    } catch {
-      /* ignore */
-    }
-    return null
+    return sessionId ? { ...base, sessionId } : base
   }
 
   sanitizeUser(user: {
@@ -446,13 +519,8 @@ export class AuthService {
     tenantId?: string | null
     fullName?: string | null
     phone?: string | null
-    salaryTnd?: { toNumber: () => number; toString: () => string } | null
-    salaryPaymentType?: string | null
-    moduleAccess?: string[] | null
     platformPermissions?: { permission: string }[]
-    roles?: { role: { id: string; slug: string; name: string } }[]
   }) {
-    const salaryNum = this.salaryTndToFiniteNumber(user.salaryTnd ?? null)
     const platformRole = user.platformRole ?? (user.isSuperAdmin ? PlatformRole.SUPER_ADMIN : null)
     const permissions =
       platformRole === PlatformRole.SUPER_ADMIN
@@ -468,22 +536,8 @@ export class AuthService {
       ...(user.tenantId ? { tenantId: user.tenantId } : {}),
       ...(user.fullName != null && user.fullName !== '' ? { fullName: user.fullName } : {}),
       ...(user.phone != null && user.phone !== '' ? { phone: user.phone } : {}),
-      ...(salaryNum != null
-        ? {
-            salaryTnd: salaryNum,
-            salaryPaymentType: (user.salaryPaymentType ?? 'monthly') as
-              | 'monthly'
-              | 'weekly'
-              | 'per_task',
-          }
-        : {}),
-      moduleAccess: user.moduleAccess ?? [],
-      roles:
-        user.roles?.map((ur) => ({
-          id: ur.role.id,
-          slug: ur.role.slug,
-          name: ur.role.name,
-        })) ?? [],
+      moduleAccess: [] as string[],
+      roles: [] as { id: string; slug: string; name: string }[],
     }
   }
 }

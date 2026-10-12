@@ -1,15 +1,18 @@
-import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/common'
+import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common'
 import { PlatformPermission, PlatformRole } from '@prisma/client'
+import * as bcrypt from 'bcrypt'
 
 import type { JwtPayloadUser } from '../auth/strategies/jwt.strategy'
 import { PrismaService } from '../prisma/prisma.service'
 
 import { PlatformAuditService } from './platform-audit.service'
+import { assertStrongPassword } from './password-policy'
 
 const adminSelect = {
   id: true,
   email: true,
   fullName: true,
+  phone: true,
   platformRole: true,
   status: true,
   lastLoginAt: true,
@@ -39,6 +42,48 @@ export class PlatformAdminService {
       description: 'Liste des admins plateforme',
     })
     return rows.map(presentAdmin)
+  }
+
+  async createWithPassword(
+    actor: JwtPayloadUser,
+    input: { email: string; name: string; password: string; phone?: string; permissions: PlatformPermission[] },
+    meta: { ip: string | null; userAgent: string | null },
+  ) {
+    const email = input.email.trim().toLowerCase()
+    try {
+      assertStrongPassword(input.password, email)
+    } catch (error) {
+      throw new BadRequestException(error instanceof Error ? error.message : 'Mot de passe refusé.')
+    }
+    const existing = await this.prisma.user.findUnique({ where: { email }, select: { id: true } })
+    if (existing) throw new ConflictException('Un compte existe déjà avec cet email.')
+    const passwordHash = await bcrypt.hash(input.password, 12)
+    const created = await this.prisma.user.create({
+      data: {
+        email,
+        fullName: input.name.trim(),
+        phone: input.phone?.trim() || null,
+        passwordHash,
+        platformRole: PlatformRole.PLATFORM_ADMIN,
+        status: 'ACTIVE',
+        createdById: actor.sub,
+        platformPermissions: {
+          create: input.permissions.map((permission) => ({ permission })),
+        },
+      },
+      select: adminSelect,
+    })
+    await this.audit.record({
+      actorUserId: actor.sub,
+      action: 'PLATFORM_ADMIN_CREATED',
+      targetType: 'User',
+      targetId: created.id,
+      metadata: { email, permissions: input.permissions },
+      ip: meta.ip,
+      userAgent: meta.userAgent,
+      description: `Membre créé · ${email}`,
+    })
+    return presentAdmin(created)
   }
 
   async replacePermissions(
@@ -146,6 +191,7 @@ function presentAdmin(user: {
   id: string
   email: string
   fullName: string | null
+  phone: string | null
   platformRole: PlatformRole | null
   status: string
   lastLoginAt: Date | null
@@ -156,6 +202,7 @@ function presentAdmin(user: {
     id: user.id,
     email: user.email,
     fullName: user.fullName,
+    phone: user.phone,
     platformRole: user.platformRole,
     status: user.status,
     lastLoginAt: user.lastLoginAt,

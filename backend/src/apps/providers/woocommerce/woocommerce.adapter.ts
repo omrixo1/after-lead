@@ -1,0 +1,172 @@
+import { BadRequestException, Injectable } from '@nestjs/common'
+import { ConfigService } from '@nestjs/config'
+import type { AppConnection } from '@prisma/client'
+import { randomBytes } from 'crypto'
+
+import type {
+  AppAdapter,
+  AppCatalogMeta,
+  ConnectInput,
+  ConnectResult,
+  HeadersMap,
+  WebhookEventMeta,
+} from '../../core/app-adapter.interface'
+import { headerValue } from '../../core/app-adapter.interface'
+import { ConnectionsService } from '../../core/connections.service'
+import { CredentialsCryptoService } from '../../core/credentials-crypto'
+import type { NormalizedOrder } from '../../core/normalized-order'
+import { ProviderAuthError } from '../../core/provider-auth-error'
+import { assertSafePublicHttpsUrl } from '../../core/site-url'
+import { mapWooOrder } from './woocommerce-mapper'
+import { type WooCredentials, verifyWooSignature } from './woocommerce-verify'
+
+@Injectable()
+export class WooCommerceAdapter implements AppAdapter {
+  readonly key = 'woocommerce'
+  readonly displayName = 'WooCommerce'
+  readonly logo = '/apps/woocommerce.svg'
+  readonly category = 'store' as const
+  readonly authType = 'api_key' as const
+  readonly description = 'Connectez une boutique WooCommerce via clé REST API.'
+  readonly capabilities = {
+    webhooks: true,
+    reconcile: true,
+    pushFulfillment: false,
+    cancel: false,
+    syncProducts: false,
+  }
+
+  constructor(
+    private readonly connections: ConnectionsService,
+    private readonly crypto: CredentialsCryptoService,
+    private readonly config: ConfigService,
+  ) {}
+
+  catalogMeta(): AppCatalogMeta {
+    return {
+      key: this.key,
+      displayName: this.displayName,
+      logo: this.logo,
+      category: this.category,
+      authType: this.authType,
+      description: this.description,
+      capabilities: this.capabilities,
+    }
+  }
+
+  async connect(input: ConnectInput): Promise<ConnectResult> {
+    const rawUrl = String(input.externalAccountId ?? input.credentials?.siteUrl ?? '').trim()
+    const siteUrl = assertSafePublicHttpsUrl(rawUrl, {
+      allowPrivateInDev: this.config.get<string>('NODE_ENV') === 'development',
+      nodeEnv: this.config.get<string>('NODE_ENV') ?? process.env.NODE_ENV,
+    })
+    const consumerKey = String(input.credentials?.consumerKey ?? '').trim()
+    const consumerSecret = String(input.credentials?.consumerSecret ?? '').trim()
+    if (!consumerKey || !consumerSecret) {
+      throw new BadRequestException('siteUrl, consumerKey et consumerSecret requis')
+    }
+
+    await this.testApi(siteUrl, consumerKey, consumerSecret)
+
+    const webhookSecret = randomBytes(24).toString('hex')
+    const externalAccountId = siteUrl.toLowerCase()
+    const connection = await this.connections.createPending({
+      tenantId: input.tenantId,
+      provider: this.key,
+      name: input.name?.trim() || siteUrl,
+      externalAccountId,
+      credentials: { siteUrl, consumerKey, consumerSecret, webhookSecret },
+      status: 'CONNECTED',
+    })
+
+    await this.registerWebhooks(connection)
+    return { connection }
+  }
+
+  async disconnect(_connection: AppConnection): Promise<void> {}
+
+  verifyWebhook(rawBody: Buffer, headers: HeadersMap, connection: AppConnection): boolean {
+    return verifyWooSignature(rawBody, headers, connection, this.crypto)
+  }
+
+  async resolveConnection(headers: HeadersMap, params: { connectionId?: string }): Promise<string | null> {
+    if (params.connectionId) return params.connectionId
+    const source = headerValue(headers, 'x-wc-webhook-source').replace(/\/$/, '').toLowerCase()
+    if (!source) return null
+    const row = await this.connections.findByProviderAccount(this.key, source)
+    return row?.id ?? null
+  }
+
+  getEventMeta(headers: HeadersMap): WebhookEventMeta {
+    return {
+      eventId: headerValue(headers, 'x-wc-webhook-delivery-id'),
+      topic: headerValue(headers, 'x-wc-webhook-topic') || 'order.updated',
+    }
+  }
+
+  normalizeOrder(payload: unknown): NormalizedOrder {
+    return mapWooOrder(payload)
+  }
+
+  async registerWebhooks(connection: AppConnection): Promise<void> {
+    const creds = this.crypto.decryptJson<WooCredentials>(connection.credentialsEnc)
+    const deliveryUrl = `${this.publicApiUrl()}/webhooks/woocommerce/${connection.id}`
+    const topics = ['order.created', 'order.updated', 'order.deleted']
+    for (const topic of topics) {
+      await fetch(`${creds.siteUrl}/wp-json/wc/v3/webhooks`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: this.basicAuth(creds.consumerKey, creds.consumerSecret),
+        },
+        body: JSON.stringify({
+          name: `After Lead ${topic}`,
+          topic,
+          delivery_url: deliveryUrl,
+          secret: creds.webhookSecret,
+          status: 'active',
+        }),
+      }).catch(() => undefined)
+    }
+  }
+
+  async fetchOrdersSince(connection: AppConnection, since: Date): Promise<NormalizedOrder[]> {
+    const creds = this.crypto.decryptJson<WooCredentials>(connection.credentialsEnc)
+    const url =
+      `${creds.siteUrl}/wp-json/wc/v3/orders` +
+      `?modified_after=${encodeURIComponent(since.toISOString())}&per_page=50`
+    const res = await fetch(url, {
+      headers: { Authorization: this.basicAuth(creds.consumerKey, creds.consumerSecret) },
+    })
+    if (res.status === 401 || res.status === 403) {
+      throw new ProviderAuthError(`WooCommerce ${res.status}`, res.status)
+    }
+    if (!res.ok) return []
+    const json = (await res.json()) as unknown[]
+    return (Array.isArray(json) ? json : []).map((order) => mapWooOrder(order))
+  }
+
+  private async testApi(siteUrl: string, key: string, secret: string) {
+    const res = await fetch(`${siteUrl}/wp-json/wc/v3/system_status`, {
+      headers: { Authorization: this.basicAuth(key, secret) },
+    })
+    if (!res.ok) {
+      const products = await fetch(`${siteUrl}/wp-json/wc/v3/products?per_page=1`, {
+        headers: { Authorization: this.basicAuth(key, secret) },
+      })
+      if (!products.ok) throw new BadRequestException('Impossible de valider l’API WooCommerce')
+    }
+  }
+
+  private basicAuth(key: string, secret: string) {
+    return `Basic ${Buffer.from(`${key}:${secret}`).toString('base64')}`
+  }
+
+  private publicApiUrl() {
+    return (
+      this.config.get<string>('PUBLIC_API_URL')?.replace(/\/$/, '') ||
+      this.config.get<string>('BACKEND_PUBLIC_URL')?.replace(/\/$/, '') ||
+      'http://localhost:5002'
+    )
+  }
+}
