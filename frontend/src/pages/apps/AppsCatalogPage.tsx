@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
-import { ArrowUpRight, Loader2, Search, X } from 'lucide-react'
+import { ArrowUpRight, Search, X } from 'lucide-react'
 
 import { useAuth } from '@/auth/auth-context'
 import { dt as tone, dtFont } from '@/components/data-table'
-import { fetchAppsCatalog, type AppCatalogItem } from '@/lib/apps-api'
+import { fetchConnectionStates, getAppsCatalog, peekAppsCatalog, type AppCatalogItem } from '@/lib/apps-api'
 import { appLogoBg, appLogoSrc } from '@/lib/apps-logos'
-import { useI18n } from '@/lib/i18n'
+import { useI18n, type MessageKey } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 
 const CATEGORY_KEY = {
@@ -25,8 +25,9 @@ export type AppsScope = 'platform' | 'tenant'
 export function AppsCatalogPage({ scope: _scope }: { scope: AppsScope }) {
   const { t } = useI18n()
   const { token } = useAuth()
-  const [items, setItems] = useState<AppCatalogItem[]>([])
-  const [loading, setLoading] = useState(true)
+  const [items, setItems] = useState<AppCatalogItem[]>(() => peekAppsCatalog() ?? [])
+  const [states, setStates] = useState<Record<string, string>>({})
+  const [loading, setLoading] = useState(!peekAppsCatalog())
   const [error, setError] = useState<string | null>(null)
   const [query, setQuery] = useState('')
   const [category, setCategory] = useState<'all' | CategoryId>('all')
@@ -37,17 +38,30 @@ export function AppsCatalogPage({ scope: _scope }: { scope: AppsScope }) {
   useEffect(() => {
     if (!token) return
     let cancelled = false
-    setLoading(true)
-    fetchAppsCatalog(token)
+
+    if (!peekAppsCatalog()) setLoading(true)
+
+    getAppsCatalog(token)
       .then((rows) => {
-        if (!cancelled) setItems(rows)
+        if (cancelled) return
+        setItems(rows)
+        setLoading(false)
       })
       .catch((err: Error) => {
-        if (!cancelled) setError(err.message)
+        if (cancelled) return
+        setError(err.message)
+        setLoading(false)
       })
-      .finally(() => {
-        if (!cancelled) setLoading(false)
+
+    // Badges en arrière-plan — ne bloque pas l’affichage des cartes
+    fetchConnectionStates(token)
+      .then((connectionStates) => {
+        if (!cancelled) setStates(connectionStates)
       })
+      .catch(() => {
+        /* badges optionnels */
+      })
+
     return () => {
       cancelled = true
     }
@@ -135,9 +149,13 @@ export function AppsCatalogPage({ scope: _scope }: { scope: AppsScope }) {
       ) : null}
 
       {loading ? (
-        <div className="flex items-center justify-center gap-2 py-20 text-neutral-500">
-          <Loader2 className="size-4 animate-spin" />
-          {t('common.loading')}
+        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+          {Array.from({ length: 3 }, (_, i) => (
+            <div
+              key={i}
+              className="h-[180px] animate-pulse rounded-2xl border border-neutral-200 bg-white dark:border-neutral-800 dark:bg-[#242424]"
+            />
+          ))}
         </div>
       ) : error ? (
         <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-[13px] text-red-700 dark:border-red-900 dark:bg-red-950/40 dark:text-red-300">
@@ -172,16 +190,14 @@ export function AppsCatalogPage({ scope: _scope }: { scope: AppsScope }) {
                   >
                     <img src={logo} alt="" className="size-full object-contain" loading="lazy" />
                   </span>
-                  <div className="flex items-center gap-1.5">
+                  <div className="flex flex-wrap items-center justify-end gap-1.5">
                     {disabled ? (
                       <span className="rounded-full bg-neutral-100 px-2 py-0.5 text-[11px] font-medium text-neutral-500 dark:bg-neutral-800 dark:text-neutral-400">
-                        {t('apps.soon')}
+                        {t('apps.badge.soon')}
                       </span>
                     ) : (
                       <>
-                        <span className="rounded-full bg-neutral-100 px-2 py-0.5 text-[11px] font-medium text-neutral-600 dark:bg-neutral-800 dark:text-neutral-300">
-                          {t(CATEGORY_KEY[app.category])}
-                        </span>
+                        <StateBadge state={states[app.key] || 'NOT_REQUESTED'} t={t} />
                         <span className="inline-flex size-7 items-center justify-center rounded-full text-neutral-400 opacity-0 transition group-hover:opacity-100 dark:text-neutral-500">
                           <ArrowUpRight className="size-4" />
                         </span>
@@ -218,6 +234,34 @@ export function AppsCatalogPage({ scope: _scope }: { scope: AppsScope }) {
         </div>
       )}
     </section>
+  )
+}
+
+function StateBadge({ state, t }: { state: string; t: (key: MessageKey) => string }) {
+  const key = (`apps.badge.${state}` in {
+    'apps.badge.NOT_REQUESTED': 1,
+    'apps.badge.REQUESTED': 1,
+    'apps.badge.READY_TO_INSTALL': 1,
+    'apps.badge.CONNECTED': 1,
+    'apps.badge.ERROR': 1,
+    'apps.badge.DISCONNECTED': 1,
+  }
+    ? (`apps.badge.${state}` as MessageKey)
+    : 'apps.badge.NOT_REQUESTED')
+  const label = t(key)
+  return (
+    <span
+      className={cn(
+        'rounded-full px-2 py-0.5 text-[11px] font-medium',
+        state === 'CONNECTED' && 'bg-green-50 text-green-700',
+        state === 'REQUESTED' && 'bg-amber-50 text-amber-800',
+        state === 'READY_TO_INSTALL' && 'bg-teal-50 text-teal-800',
+        state === 'ERROR' && 'bg-red-50 text-red-700',
+        (state === 'NOT_REQUESTED' || state === 'DISCONNECTED') && 'bg-neutral-100 text-neutral-600',
+      )}
+    >
+      {label}
+    </span>
   )
 }
 

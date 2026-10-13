@@ -12,7 +12,13 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
-import { registerShopifyApp } from '@/lib/apps-api'
+import {
+  fetchConnectionWebhooks,
+  registerShopifyApp,
+  reregisterConnectionWebhooks,
+  type ShopifyWebhooksCheck,
+  type ShopifyWebhooksReregister,
+} from '@/lib/apps-api'
 import {
   createPlatformTenant,
   disablePlatformTenantMember,
@@ -189,6 +195,14 @@ export function MerchantDetailPage() {
   const [shop, setShop] = useState('')
   const [clientId, setClientId] = useState('')
   const [clientSecret, setClientSecret] = useState('')
+  const [webhookBusy, setWebhookBusy] = useState(false)
+  const [webhookRow, setWebhookRow] = useState<{
+    id: string
+    name: string
+    externalAccountId: string
+  } | null>(null)
+  const [webhookCheck, setWebhookCheck] = useState<ShopifyWebhooksCheck | null>(null)
+  const [webhookReregister, setWebhookReregister] = useState<ShopifyWebhooksReregister | null>(null)
 
   useEffect(() => {
     if (!token || !tenantId) return
@@ -320,21 +334,201 @@ export function MerchantDetailPage() {
 
       {tab === 'integrations' ? (
         <div className="space-y-4">
+          <div className="rounded-xl border border-teal-200 bg-teal-50/50 px-3 py-2 text-[13px] dark:border-teal-900 dark:bg-teal-950/30">
+            <Link to="/requests" className="font-medium text-teal-800 hover:underline dark:text-teal-200">
+              Voir les demandes de connexion Shopify →
+            </Link>
+          </div>
           <ul className="divide-y rounded-xl border border-neutral-200 dark:border-neutral-800">
             {connections.map((c) => (
-              <li key={c.id} className="flex justify-between px-3 py-2 text-[13px]">
-                <span>
-                  {c.provider} · {c.name}
-                </span>
-                <span className="text-neutral-500">
-                  {c.status} · {c.externalAccountId}
-                </span>
+              <li key={c.id} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-[13px]">
+                <div>
+                  <div>
+                    {c.provider} · {c.name}
+                  </div>
+                  <div className="text-[12px] text-neutral-500">
+                    {c.status} · {c.externalAccountId}
+                  </div>
+                </div>
+                {c.provider === 'shopify' && c.status === 'CONNECTED' ? (
+                  <div className="flex flex-wrap gap-2">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      disabled={!token || webhookBusy}
+                      onClick={() => {
+                        if (!token) return
+                        setWebhookRow({ id: c.id, name: c.name, externalAccountId: c.externalAccountId })
+                        setWebhookCheck(null)
+                        setWebhookReregister(null)
+                        setWebhookBusy(true)
+                        fetchConnectionWebhooks(token, c.id, tenantId)
+                          .then(setWebhookCheck)
+                          .catch((err: Error) => setError(err.message))
+                          .finally(() => setWebhookBusy(false))
+                      }}
+                    >
+                      Vérifier les webhooks
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      disabled={!token || webhookBusy}
+                      onClick={() => {
+                        if (!token) return
+                        setWebhookRow({ id: c.id, name: c.name, externalAccountId: c.externalAccountId })
+                        setWebhookBusy(true)
+                        reregisterConnectionWebhooks(token, c.id, tenantId)
+                          .then((res) => {
+                            setWebhookReregister(res)
+                            setWebhookCheck({
+                              expectedCallbackUrl: res.expectedCallbackUrl,
+                              subscriptions: res.subscriptions,
+                              matchExpected: res.subscriptions.every(
+                                (s) => !s.callbackUrl || s.callbackUrl === res.expectedCallbackUrl,
+                              ),
+                            })
+                          })
+                          .catch((err: Error) => setError(err.message))
+                          .finally(() => setWebhookBusy(false))
+                      }}
+                    >
+                      Ré-enregistrer
+                    </Button>
+                  </div>
+                ) : null}
               </li>
             ))}
             {!connections.length ? (
               <li className="px-3 py-6 text-center text-sm text-neutral-500">Aucune connexion</li>
             ) : null}
           </ul>
+
+          <Dialog
+            open={webhookRow != null}
+            onOpenChange={(open) => {
+              if (!open) {
+                setWebhookRow(null)
+                setWebhookCheck(null)
+                setWebhookReregister(null)
+              }
+            }}
+          >
+            <DialogContent className="max-w-xl">
+              <DialogHeader>
+                <DialogTitle>Webhooks Shopify</DialogTitle>
+                <DialogDescription>
+                  {webhookRow
+                    ? `${webhookRow.name} · ${webhookRow.externalAccountId}`
+                    : 'État des abonnements webhook'}
+                </DialogDescription>
+              </DialogHeader>
+              {webhookBusy && !webhookCheck ? (
+                <div className="flex items-center gap-2 py-6 text-[13px] text-neutral-500">
+                  <Loader2 className="size-4 animate-spin" /> Chargement…
+                </div>
+              ) : webhookCheck ? (
+                <div className="space-y-3 text-[13px]">
+                  <div>
+                    <p className="text-[12px] font-medium text-neutral-600">Callback attendu</p>
+                    <code className="mt-1 block break-all rounded-md bg-neutral-100 px-2 py-1.5 text-[11px] dark:bg-neutral-800">
+                      {webhookCheck.expectedCallbackUrl}
+                    </code>
+                    <p
+                      className={cn(
+                        'mt-1.5 text-[12px]',
+                        webhookCheck.subscriptions.length === 0
+                          ? 'text-neutral-500'
+                          : webhookCheck.matchExpected
+                            ? 'text-green-700 dark:text-green-300'
+                            : 'font-medium text-red-600 dark:text-red-400',
+                      )}
+                    >
+                      {webhookCheck.subscriptions.length === 0
+                        ? 'Aucun webhook enregistré chez Shopify.'
+                        : webhookCheck.matchExpected
+                          ? 'Tous les callbacks correspondent.'
+                          : 'Attention : au moins une URL ne correspond pas à PUBLIC_API_URL.'}
+                    </p>
+                  </div>
+                  {webhookCheck.subscriptions.length > 0 ? (
+                    <ul className="divide-y divide-neutral-100 rounded-lg border border-neutral-200 dark:divide-neutral-800 dark:border-neutral-700">
+                      {webhookCheck.subscriptions.map((sub) => {
+                        const mismatch =
+                          !!sub.callbackUrl && sub.callbackUrl !== webhookCheck.expectedCallbackUrl
+                        return (
+                          <li key={sub.id || sub.topic} className="px-3 py-2 text-[12px]">
+                            <div className="flex flex-wrap items-baseline justify-between gap-2">
+                              <span className="font-medium">{sub.topic}</span>
+                              {mismatch ? (
+                                <span className="font-medium text-red-600 dark:text-red-400">URL ≠ PUBLIC_API_URL</span>
+                              ) : null}
+                            </div>
+                            <code
+                              className={cn(
+                                'mt-0.5 block break-all text-[11px]',
+                                mismatch ? 'text-red-600 dark:text-red-400' : 'text-neutral-600',
+                              )}
+                            >
+                              {sub.callbackUrl ?? '—'}
+                            </code>
+                          </li>
+                        )
+                      })}
+                    </ul>
+                  ) : null}
+                  {webhookReregister ? (
+                    <ul className="space-y-1 rounded-lg border border-neutral-200 p-2 text-[12px] dark:border-neutral-700">
+                      {webhookReregister.results.map((r) => (
+                        <li key={r.topic} className={r.ok ? 'text-green-700' : 'text-red-600'}>
+                          <span className="font-medium">{r.topic}</span>
+                          {r.errors.length ? ` — ${r.errors.join('; ')}` : r.ok ? ' ✓' : ''}
+                        </li>
+                      ))}
+                    </ul>
+                  ) : null}
+                </div>
+              ) : null}
+              <DialogFooter>
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => {
+                    setWebhookRow(null)
+                    setWebhookCheck(null)
+                    setWebhookReregister(null)
+                  }}
+                >
+                  Fermer
+                </Button>
+                <Button
+                  type="button"
+                  disabled={!webhookRow || !token || webhookBusy}
+                  onClick={() => {
+                    if (!webhookRow || !token) return
+                    setWebhookBusy(true)
+                    reregisterConnectionWebhooks(token, webhookRow.id, tenantId)
+                      .then((res) => {
+                        setWebhookReregister(res)
+                        setWebhookCheck({
+                          expectedCallbackUrl: res.expectedCallbackUrl,
+                          subscriptions: res.subscriptions,
+                          matchExpected: res.subscriptions.every(
+                            (s) => !s.callbackUrl || s.callbackUrl === res.expectedCallbackUrl,
+                          ),
+                        })
+                      })
+                      .catch((err: Error) => setError(err.message))
+                      .finally(() => setWebhookBusy(false))
+                  }}
+                >
+                  Ré-enregistrer
+                </Button>
+              </DialogFooter>
+            </DialogContent>
+          </Dialog>
           <div className="max-w-md space-y-2 rounded-xl border border-neutral-200 p-4 dark:border-neutral-800">
             <h3 className="text-sm font-medium">Enregistrer Shopify (OAuth)</h3>
             <input

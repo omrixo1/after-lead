@@ -511,7 +511,16 @@ export function AppsDetailPage({ scope }: { scope: AppsScope }) {
                 <code className="mt-1 block break-all rounded-md bg-neutral-100 px-2 py-1.5 text-[11px] dark:bg-neutral-800">
                   {webhookCheck.expectedCallbackUrl}
                 </code>
-                <p className={cn('mt-1.5 text-[12px]', webhookCheck.matchExpected ? 'text-green-700 dark:text-green-300' : 'text-amber-700 dark:text-amber-300')}>
+                <p
+                  className={cn(
+                    'mt-1.5 text-[12px]',
+                    webhookCheck.subscriptions.length === 0
+                      ? 'text-neutral-500'
+                      : webhookCheck.matchExpected
+                        ? 'text-green-700 dark:text-green-300'
+                        : 'font-medium text-red-600 dark:text-red-400',
+                  )}
+                >
                   {webhookCheck.subscriptions.length === 0
                     ? t('apps.webhooksEmpty')
                     : webhookCheck.matchExpected
@@ -521,17 +530,33 @@ export function AppsDetailPage({ scope }: { scope: AppsScope }) {
               </div>
               {webhookCheck.subscriptions.length > 0 ? (
                 <ul className="divide-y divide-neutral-100 rounded-lg border border-neutral-200 dark:divide-neutral-800 dark:border-neutral-700">
-                  {webhookCheck.subscriptions.map((sub) => (
-                    <li key={sub.id || sub.topic} className="px-3 py-2 text-[12px]">
-                      <div className="flex flex-wrap items-baseline justify-between gap-2">
-                        <span className="font-medium">{sub.topic}</span>
-                        <span className={cn(tone.nums, 'text-[11px]')}>{sub.format ?? '—'} · {sub.apiVersion ?? '—'}</span>
-                      </div>
-                      <code className="mt-0.5 block break-all text-[11px] text-neutral-600 dark:text-neutral-300">
-                        {sub.callbackUrl ?? '—'}
-                      </code>
-                    </li>
-                  ))}
+                  {webhookCheck.subscriptions.map((sub) => {
+                    const mismatch =
+                      !!sub.callbackUrl && sub.callbackUrl !== webhookCheck.expectedCallbackUrl
+                    return (
+                      <li key={sub.id || sub.topic} className="px-3 py-2 text-[12px]">
+                        <div className="flex flex-wrap items-baseline justify-between gap-2">
+                          <span className="font-medium">{sub.topic}</span>
+                          <span className={cn(tone.nums, 'text-[11px]')}>
+                            {sub.format ?? '—'} · {sub.apiVersion ?? '—'}
+                            {mismatch ? (
+                              <span className="ml-2 font-medium text-red-600 dark:text-red-400">URL ≠ PUBLIC_API_URL</span>
+                            ) : null}
+                          </span>
+                        </div>
+                        <code
+                          className={cn(
+                            'mt-0.5 block break-all text-[11px]',
+                            mismatch
+                              ? 'text-red-600 dark:text-red-400'
+                              : 'text-neutral-600 dark:text-neutral-300',
+                          )}
+                        >
+                          {sub.callbackUrl ?? '—'}
+                        </code>
+                      </li>
+                    )
+                  })}
                 </ul>
               ) : null}
               {webhookReregister ? (
