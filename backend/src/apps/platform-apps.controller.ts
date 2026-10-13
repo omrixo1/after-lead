@@ -14,6 +14,7 @@ import { SkipTenantCheck } from '../common/decorators/skip-tenant.decorator'
 import { TOKEN_AUDIENCE_ADMIN } from '../auth/token-audience'
 import { PrismaService } from '../prisma/prisma.service'
 import { AppRegistry } from './core/app-registry'
+import { AppsObservabilityService } from './core/apps-observability.service'
 import { ConnectionsService } from './core/connections.service'
 import { SuperAdminOrTenantsManageGuard } from './guards/super-admin-or-tenants-manage.guard'
 import { ShopifyAdapter } from './providers/shopify/shopify.adapter'
@@ -31,7 +32,13 @@ export class PlatformAppsController {
     private readonly registry: AppRegistry,
     private readonly connections: ConnectionsService,
     private readonly prisma: PrismaService,
+    private readonly observability: AppsObservabilityService,
   ) {}
+
+  @Get('alerts')
+  alerts() {
+    return this.observability.collectAlerts()
+  }
 
   @Get('tenants')
   async tenants() {

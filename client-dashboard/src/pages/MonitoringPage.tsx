@@ -4,11 +4,21 @@ import { Loader2 } from 'lucide-react'
 import { useAuth } from '@/auth/auth-context'
 import { fetchAppReceipts, retryAppReceipt, type WebhookReceiptRow } from '@/lib/apps-api'
 import { fetchPlatformTenantConnections, fetchPlatformTenants } from '@/lib/platform-tenants-api'
+import { apiFetch } from '@/lib/api'
 import { Button } from '@/components/ui/button'
+
+type AppsAlert = {
+  severity: 'P0' | 'P1' | 'P2'
+  code: string
+  title: string
+  detail: string
+  href?: string
+}
 
 export function MonitoringPage() {
   const { token } = useAuth()
   const [receipts, setReceipts] = useState<Array<WebhookReceiptRow & { tenantName?: string; connectionName?: string; connectionId: string }>>([])
+  const [alerts, setAlerts] = useState<AppsAlert[]>([])
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [payload, setPayload] = useState<string | null>(null)
@@ -17,6 +27,10 @@ export function MonitoringPage() {
     if (!token) return
     void (async () => {
       try {
+        const alertRes = await apiFetch<{ alerts: AppsAlert[] }>('/platform/apps/alerts', { token }).catch(() => ({
+          alerts: [] as AppsAlert[],
+        }))
+        setAlerts(alertRes.alerts ?? [])
         const tenants = await fetchPlatformTenants(token)
         const all: Array<WebhookReceiptRow & { tenantName?: string; connectionName?: string; connectionId: string }> = []
         for (const tenant of tenants.slice(0, 30)) {
@@ -52,6 +66,18 @@ export function MonitoringPage() {
         <h1 className="text-lg font-semibold">Monitoring webhooks</h1>
         <p className="text-[13px] text-neutral-500">FAILED / DEAD en premier — retry plateforme</p>
       </div>
+      {alerts.length ? (
+        <ul className="space-y-2 rounded-2xl border border-amber-200 bg-amber-50/80 p-3 dark:border-amber-900 dark:bg-amber-950/30">
+          {alerts.slice(0, 20).map((a, i) => (
+            <li key={`${a.code}-${i}`} className="text-[13px]">
+              <span className="font-semibold text-amber-900 dark:text-amber-100">
+                [{a.severity}] {a.title}
+              </span>
+              <p className="text-[12px] text-amber-800/90 dark:text-amber-200/80">{a.detail}</p>
+            </li>
+          ))}
+        </ul>
+      ) : null}
       {error ? <p className="text-sm text-red-600">{error}</p> : null}
       {!receipts.length && !error ? (
         <div className="flex items-center gap-2 text-sm text-neutral-500">

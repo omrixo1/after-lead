@@ -17,6 +17,10 @@ import { PlatformAppDetailPage } from '@/pages/platform/PlatformAppDetailPage'
 import { PlatformAppsPage } from '@/pages/platform/PlatformAppsPage'
 import { PlatformAuditPage } from '@/pages/platform/PlatformAuditPage'
 import { PlatformCompanyPage } from '@/pages/platform/PlatformCompanyPage'
+import {
+  ConnectionRequestDetailPage,
+  ConnectionRequestsPage,
+} from '@/pages/platform/ConnectionRequestsPage'
 
 const GoogleCallbackPage = lazy(() => import('@/pages/auth/GoogleCallbackPage'))
 
@@ -59,6 +63,8 @@ const router = createBrowserRouter([
               { index: true, element: <DashboardPage /> },
               { path: 'merchants', element: <MerchantsPage /> },
               { path: 'merchants/:tenantId', element: <MerchantDetailPage /> },
+              { path: 'requests', element: <ConnectionRequestsPage /> },
+              { path: 'requests/:requestId', element: <ConnectionRequestDetailPage /> },
               { path: 'integrations', element: <PlatformAppsPage /> },
               { path: 'integrations/:provider', element: <PlatformAppDetailPage /> },
               { path: 'monitoring', element: <MonitoringPage /> },

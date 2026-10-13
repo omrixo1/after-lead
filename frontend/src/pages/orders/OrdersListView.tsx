@@ -176,7 +176,11 @@ export function OrdersListView({ title, emptyKey, label, status }: Props) {
                 <DataTableCell>
                   <CellPrimarySecondary
                     primary={row.externalNumber || row.externalId || row.id.slice(0, 8)}
-                    secondary={row.customerName || '—'}
+                    secondary={
+                      row.externalChangedAt
+                        ? `${row.customerName || '—'} · Modifiée sur Shopify`
+                        : row.customerName || '—'
+                    }
                   />
                 </DataTableCell>
                 <DataTableCell>

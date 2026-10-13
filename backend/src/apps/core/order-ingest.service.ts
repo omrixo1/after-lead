@@ -20,31 +20,59 @@ export class OrderIngestService {
     connectionId: string
     source: string
     order: NormalizedOrder
+    /** Optional transaction client (keeps claim→DONE on one DB connection). */
+    db?: Prisma.TransactionClient
+    /**
+     * orders/create : saute le findUnique initial (1 RTT de moins).
+     * En cas de P2002 on bascule sur update.
+     */
+    preferCreate?: boolean
   }) {
     const { tenantId, connectionId, source, order } = input
+    const db = input.db ?? this.prisma
     if (!order.externalId?.trim()) {
       throw new Error('NormalizedOrder.externalId requis')
     }
 
-    const existing = await this.prisma.order.findUnique({
-      where: {
-        connectionId_externalId: {
-          connectionId,
-          externalId: order.externalId,
-        },
-      },
-    })
+    let existing = input.preferCreate
+      ? null
+      : await db.order.findUnique({
+          where: {
+            connectionId_externalId: {
+              connectionId,
+              externalId: order.externalId,
+            },
+          },
+        })
 
     if (order.cancelled) {
-      return this.applyExternalCancel({ tenantId, connectionId, source, order, existing })
+      if (!existing) {
+        existing = await db.order.findUnique({
+          where: {
+            connectionId_externalId: {
+              connectionId,
+              externalId: order.externalId,
+            },
+          },
+        })
+      }
+      return this.applyExternalCancel({ tenantId, connectionId, source, order, existing, db })
     }
 
     const lines = order.lines as unknown as Prisma.InputJsonValue
     const raw = (order.raw ?? null) as Prisma.InputJsonValue
 
+    // Pas de findUnique (preferCreate) ou ligne absente → upsert ON CONFLICT
+    // (safe en TX ; évite P2002/25P02 si orders/updated gagne la course).
     if (!existing) {
-      return this.prisma.order.create({
-        data: {
+      return db.order.upsert({
+        where: {
+          connectionId_externalId: {
+            connectionId,
+            externalId: order.externalId,
+          },
+        },
+        create: {
           tenantId,
           connectionId,
           source,
@@ -69,6 +97,24 @@ export class OrderIngestService {
           raw,
           createdAtExternal: order.createdAt,
         },
+        update: {
+          externalNumber: order.externalNumber ?? undefined,
+          currency: order.currency || undefined,
+          total: new Prisma.Decimal(order.total),
+          shippingFee: new Prisma.Decimal(order.shippingFee ?? 0),
+          isCod: order.isCod,
+          paymentMethod: order.paymentMethod ?? undefined,
+          customerName: order.customer.name,
+          customerPhone: order.customer.phone,
+          customerEmail: order.customer.email ?? undefined,
+          shippingCity: order.shipping.city,
+          shippingAddress: order.shipping.address,
+          shippingGov: order.shipping.governorate ?? undefined,
+          shippingNotes: order.shipping.notes ?? undefined,
+          lines,
+          externalStatus: order.externalStatus ?? undefined,
+          raw,
+        },
       })
     }
 
@@ -80,14 +126,30 @@ export class OrderIngestService {
     // Mises à jour externes : client / adresse / lignes uniquement si encore PENDING.
     if (!isEditableByExternal(existing.status)) {
       const hint = mapExternalStatusHint(order.externalStatus)
+      const changeSummary = this.diffExternalCustomerFields(existing, order)
+      const basePatch: Prisma.OrderUpdateInput = {
+        externalStatus: order.externalStatus ?? existing.externalStatus,
+        raw,
+        ...(changeSummary
+          ? {
+              externalChangedAt: new Date(),
+              externalChangeSummary: changeSummary as Prisma.InputJsonValue,
+            }
+          : {}),
+      }
       if (hint && orderStatusRank(hint) > orderStatusRank(existing.status) && hint !== 'CANCELLED') {
-        return this.prisma.order.update({
+        return db.order.update({
           where: { id: existing.id },
           data: {
+            ...basePatch,
             status: hint,
-            externalStatus: order.externalStatus ?? existing.externalStatus,
-            raw,
           },
+        })
+      }
+      if (changeSummary) {
+        return db.order.update({
+          where: { id: existing.id },
+          data: basePatch,
         })
       }
       return existing
@@ -95,7 +157,7 @@ export class OrderIngestService {
 
     const nextStatus = this.pickStatus(existing.status, order.externalStatus)
 
-    return this.prisma.order.update({
+    return db.order.update({
       where: { id: existing.id },
       data: {
         externalNumber: order.externalNumber ?? existing.externalNumber,
@@ -126,16 +188,45 @@ export class OrderIngestService {
     return current
   }
 
+  /** Diff adresse / téléphone / lignes si Shopify modifie après confirmation. */
+  private diffExternalCustomerFields(
+    existing: {
+      customerPhone: string
+      shippingAddress: string
+      shippingCity: string
+      lines: unknown
+    },
+    order: NormalizedOrder,
+  ): Record<string, unknown> | null {
+    const changes: Record<string, unknown> = {}
+    if (order.customer.phone && order.customer.phone !== existing.customerPhone) {
+      changes.phone = { from: existing.customerPhone, to: order.customer.phone }
+    }
+    if (order.shipping.address && order.shipping.address !== existing.shippingAddress) {
+      changes.address = { from: existing.shippingAddress, to: order.shipping.address }
+    }
+    if (order.shipping.city && order.shipping.city !== existing.shippingCity) {
+      changes.city = { from: existing.shippingCity, to: order.shipping.city }
+    }
+    const prevLines = JSON.stringify(existing.lines ?? [])
+    const nextLines = JSON.stringify(order.lines ?? [])
+    if (prevLines !== nextLines) {
+      changes.lines = { fromCount: Array.isArray(existing.lines) ? existing.lines.length : 0, toCount: order.lines.length }
+    }
+    return Object.keys(changes).length ? changes : null
+  }
+
   private async applyExternalCancel(args: {
     tenantId: string
     connectionId: string
     source: string
     order: NormalizedOrder
     existing: Awaited<ReturnType<PrismaService['order']['findUnique']>>
+    db: Prisma.TransactionClient | PrismaService
   }) {
-    const { tenantId, connectionId, source, order, existing } = args
+    const { tenantId, connectionId, source, order, existing, db } = args
     if (!existing) {
-      return this.prisma.order.create({
+      return db.order.create({
         data: {
           tenantId,
           connectionId,
@@ -167,7 +258,7 @@ export class OrderIngestService {
     if (existing.tenantId !== tenantId) throw new Error('Connexion / commande hors tenant')
 
     if (canCancelFromExternal(existing.status)) {
-      return this.prisma.order.update({
+      return db.order.update({
         where: { id: existing.id },
         data: {
           status: 'CANCELLED',
@@ -179,7 +270,7 @@ export class OrderIngestService {
       })
     }
 
-    return this.prisma.order.update({
+    return db.order.update({
       where: { id: existing.id },
       data: {
         cancelFlagged: true,

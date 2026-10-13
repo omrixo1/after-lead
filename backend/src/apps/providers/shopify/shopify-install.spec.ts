@@ -1,8 +1,7 @@
 import { ConfigService } from '@nestjs/config'
 import { createHmac } from 'crypto'
 
-import { APP_CREDENTIALS_ENCRYPTION_KEY } from '../../core/credentials-crypto'
-import { ShopifyAdapter, verifyShopifyOAuthQuery } from './shopify.adapter'
+import { OAUTH_STATE_SECRET, ShopifyAdapter, verifyShopifyOAuthQuery } from './shopify.adapter'
 
 const SECRET = 'install-unit-secret'
 const CLIENT_SECRET = 'shopify-client-secret'
@@ -21,7 +20,7 @@ describe('Shopify beginInstallFromShopifyQuery', () => {
       findByProviderAccount: jest.fn().mockResolvedValue(null),
     }
     const config = {
-      get: (key: string) => (key === APP_CREDENTIALS_ENCRYPTION_KEY ? SECRET : 'https://api.example.com'),
+      get: (key: string) => (key === OAUTH_STATE_SECRET ? SECRET : 'https://api.example.com'),
     } as unknown as ConfigService
     const adapter = new ShopifyAdapter(connections as never, {} as never, config)
     const result = await adapter.beginInstallFromShopifyQuery({
@@ -53,7 +52,7 @@ describe('Shopify beginInstallFromShopifyQuery', () => {
     }
     const config = {
       get: (key: string) => {
-        if (key === APP_CREDENTIALS_ENCRYPTION_KEY) return SECRET
+        if (key === OAUTH_STATE_SECRET) return SECRET
         if (key === 'PUBLIC_API_URL') return 'https://api.example.com'
         return undefined
       },
@@ -89,7 +88,7 @@ describe('Shopify beginInstallFromShopifyQuery', () => {
     }
     const config = {
       get: (key: string) => {
-        if (key === APP_CREDENTIALS_ENCRYPTION_KEY) return SECRET
+        if (key === OAUTH_STATE_SECRET) return SECRET
         if (key === 'PUBLIC_API_URL') return 'https://afterlead-dev.ngrok-free.app'
         return undefined
       },

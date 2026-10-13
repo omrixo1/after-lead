@@ -52,8 +52,31 @@ export type ShopifyStatus = {
   installUrl?: string | null
 }
 
+let catalogCache: AppCatalogItem[] | null = null
+let catalogInflight: Promise<AppCatalogItem[]> | null = null
+
+export function peekAppsCatalog() {
+  return catalogCache
+}
+
+/** Catalogue mis en cache (statique) — partagé entre pages Apps. */
+export function getAppsCatalog(token: string) {
+  if (catalogCache) return Promise.resolve(catalogCache)
+  if (!catalogInflight) {
+    catalogInflight = apiFetch<AppCatalogItem[]>('/apps/catalog', { token })
+      .then((rows) => {
+        catalogCache = rows
+        return rows
+      })
+      .finally(() => {
+        catalogInflight = null
+      })
+  }
+  return catalogInflight
+}
+
 export function fetchAppsCatalog(token: string) {
-  return apiFetch<AppCatalogItem[]>('/apps/catalog', { token })
+  return getAppsCatalog(token)
 }
 
 export function fetchAppConnections(token: string, provider: string, tenantId?: string) {
@@ -115,6 +138,64 @@ export function fetchAppTenants(token: string) {
 export function fetchShopifyStatus(token: string, tenantId?: string) {
   const q = tenantId ? `?tenantId=${encodeURIComponent(tenantId)}` : ''
   return apiFetch<ShopifyStatus>(`/apps/shopify/status${q}`, { token })
+}
+
+export type ConnectionRequestView = {
+  state:
+    | 'NOT_REQUESTED'
+    | 'REQUESTED'
+    | 'IN_PROGRESS'
+    | 'READY_TO_INSTALL'
+    | 'CONNECTED'
+    | 'ERROR'
+    | 'DISCONNECTED'
+  request: {
+    id: string
+    externalAccountId: string
+    status: string
+    createdAt: string
+    installUrl: string | null
+    rejectReason: string | null
+  } | null
+  connection: AppConnectionRow | null
+  /** Toutes les boutiques du tenant pour ce provider (multi-store). */
+  connections?: AppConnectionRow[]
+  installUrl?: string | null
+  stats: {
+    ordersToday: number
+    ordersTotal: number
+    recentEvents: Array<{
+      id: string
+      topic: string
+      status: string
+      createdAt: string
+      processedAt: string | null
+    }>
+  } | null
+}
+
+export function fetchProviderRequest(token: string, provider: string) {
+  return apiFetch<ConnectionRequestView>(`/apps/${provider}/request`, { token })
+}
+
+export function createConnectionRequest(
+  token: string,
+  provider: string,
+  body: { externalAccountId: string; contactPhone?: string },
+) {
+  return apiFetch(`/apps/${provider}/request`, {
+    method: 'POST',
+    token,
+    body: JSON.stringify(body),
+  })
+}
+
+export function cancelConnectionRequest(token: string, provider: string) {
+  return apiFetch(`/apps/${provider}/request`, { method: 'DELETE', token })
+}
+
+export function fetchConnectionStates(token: string) {
+  return apiFetch<Record<string, string>>('/apps/connection-states', { token })
 }
 
 export type ShopifySetupMeta = {

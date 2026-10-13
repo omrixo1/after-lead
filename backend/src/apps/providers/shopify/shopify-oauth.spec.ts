@@ -2,9 +2,8 @@ import { BadRequestException } from '@nestjs/common'
 import { ConfigService } from '@nestjs/config'
 import { createHmac } from 'crypto'
 
-import { APP_CREDENTIALS_ENCRYPTION_KEY } from '../../core/credentials-crypto'
 import { buildOAuthState } from '../../core/oauth-state'
-import { ShopifyAdapter, verifyShopifyOAuthQuery } from './shopify.adapter'
+import { OAUTH_STATE_SECRET, ShopifyAdapter, verifyShopifyOAuthQuery } from './shopify.adapter'
 
 const SECRET = 'oauth-unit-secret'
 
@@ -25,7 +24,7 @@ function makeAdapter(deps: {
     encryptJson: jest.fn(),
   }
   const config = {
-    get: (key: string) => (key === APP_CREDENTIALS_ENCRYPTION_KEY ? SECRET : undefined),
+    get: (key: string) => (key === OAUTH_STATE_SECRET ? SECRET : undefined),
   } as unknown as ConfigService
   return new ShopifyAdapter(connections as never, crypto as never, config)
 }

@@ -1,7 +1,9 @@
+import { useEffect, useState } from 'react'
 import { NavLink, Navigate, Outlet } from 'react-router-dom'
 import {
   Activity,
   Building2,
+  Inbox,
   LayoutDashboard,
   Link2,
   ScrollText,
@@ -12,11 +14,13 @@ import {
 import { isPlatformUser } from '@/auth/access'
 import { useAuth } from '@/auth/auth-context'
 import { ShellSkeleton } from '@/components/platform/platform-skeletons'
+import { fetchConnectionRequestsCount } from '@/lib/connection-requests-api'
 import { cn } from '@/lib/utils'
 
 const NAV = [
   { to: '/', label: 'Tableau de bord', icon: LayoutDashboard, end: true },
   { to: '/merchants', label: 'Marchands', icon: Building2 },
+  { to: '/requests', label: 'Demandes', icon: Inbox, badge: true },
   { to: '/integrations', label: 'Intégrations', icon: Link2 },
   { to: '/monitoring', label: 'Monitoring', icon: Activity },
   { to: '/admins', label: 'Admins', icon: Users },
@@ -24,7 +28,21 @@ const NAV = [
 ] as const
 
 export function AdminShell() {
-  const { user, status, logout } = useAuth()
+  const { user, status, logout, token } = useAuth()
+  const [requestCount, setRequestCount] = useState(0)
+
+  useEffect(() => {
+    if (!token) return
+    fetchConnectionRequestsCount(token)
+      .then((r) => setRequestCount(r.count))
+      .catch(() => setRequestCount(0))
+    const id = window.setInterval(() => {
+      fetchConnectionRequestsCount(token)
+        .then((r) => setRequestCount(r.count))
+        .catch(() => undefined)
+    }, 60_000)
+    return () => window.clearInterval(id)
+  }, [token])
 
   if (status === 'loading') return <ShellSkeleton />
   if (!isPlatformUser(user)) {
@@ -57,7 +75,12 @@ export function AdminShell() {
               }
             >
               <item.icon className="size-4 opacity-90" />
-              {item.label}
+              <span className="flex-1">{item.label}</span>
+              {'badge' in item && item.badge && requestCount > 0 ? (
+                <span className="rounded-full bg-amber-400 px-1.5 py-0.5 text-[10px] font-bold text-teal-950">
+                  {requestCount}
+                </span>
+              ) : null}
             </NavLink>
           ))}
         </nav>

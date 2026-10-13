@@ -24,6 +24,8 @@ export type ApiOrder = {
   externalStatus: string | null
   cancelled: boolean
   cancelFlagged: boolean
+  externalChangedAt?: string | null
+  externalChangeSummary?: Record<string, unknown> | null
   createdAtExternal: string | null
   createdAt: string
   updatedAt: string

@@ -1,0 +1,609 @@
+import {
+  BadRequestException,
+  ConflictException,
+  ForbiddenException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common'
+import { ConnectionRequestStatus, type AppConnection } from '@prisma/client'
+
+import { PrismaService } from '../../prisma/prisma.service'
+import { AppRegistry } from './app-registry'
+import { ConnectionsService } from './connections.service'
+import { NotificationsService } from './notifications.service'
+import { ShopifyAdapter } from '../providers/shopify/shopify.adapter'
+
+const ACTIVE_STATUSES: ConnectionRequestStatus[] = [
+  ConnectionRequestStatus.REQUESTED,
+  ConnectionRequestStatus.IN_PROGRESS,
+  ConnectionRequestStatus.READY_TO_INSTALL,
+]
+
+export function normalizeShopifyShopDomain(raw: string): string {
+  const cleaned = raw
+    .trim()
+    .toLowerCase()
+    .replace(/^https?:\/\//, '')
+    .replace(/\/$/, '')
+    .split('/')[0]
+  if (!cleaned.endsWith('.myshopify.com')) {
+    throw new BadRequestException('Indiquez un domaine se terminant par .myshopify.com')
+  }
+  if (!/^[a-z0-9][a-z0-9-]*\.myshopify\.com$/.test(cleaned)) {
+    throw new BadRequestException('Domaine boutique Shopify invalide')
+  }
+  return cleaned
+}
+
+@Injectable()
+export class ConnectionRequestsService {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly connections: ConnectionsService,
+    private readonly registry: AppRegistry,
+    private readonly notifications: NotificationsService,
+  ) {}
+
+  /** Vue marchand pour un provider (multi-boutiques : connections[] + connexion « courante »). */
+  async merchantView(tenantId: string, provider: string) {
+    const connections = await this.prisma.appConnection.findMany({
+      where: { tenantId, provider },
+      orderBy: { updatedAt: 'desc' },
+    })
+    const connection = connections[0] ?? null
+    const request = await this.prisma.connectionRequest.findFirst({
+      where: {
+        tenantId,
+        provider,
+        status: { in: ACTIVE_STATUSES },
+      },
+      orderBy: { createdAt: 'desc' },
+    })
+    const publicConnections = connections.map((c) => this.connections.toPublic(c))
+
+    if (connection?.status === 'CONNECTED') {
+      // Stats chargées à part côté client — évite de bloquer l’UI détail
+      return {
+        state: 'CONNECTED' as const,
+        request: request ? this.serializeRequest(request) : null,
+        connection: this.connections.toPublic(connection),
+        connections: publicConnections,
+        stats: null,
+      }
+    }
+    if (connection?.status === 'ERROR') {
+      return {
+        state: 'ERROR' as const,
+        request: request ? this.serializeRequest(request) : null,
+        connection: this.connections.toPublic(connection),
+        connections: publicConnections,
+        stats: null,
+      }
+    }
+    if (connection?.status === 'DISCONNECTED') {
+      return {
+        state: 'DISCONNECTED' as const,
+        request: request ? this.serializeRequest(request) : null,
+        connection: this.connections.toPublic(connection),
+        connections: publicConnections,
+        stats: null,
+      }
+    }
+    if (request?.status === ConnectionRequestStatus.READY_TO_INSTALL || connection?.status === 'PENDING') {
+      let installUrl = request?.installUrl ?? null
+      if (!installUrl && connection?.status === 'PENDING' && provider === 'shopify') {
+        const adapter = this.registry.get('shopify') as ShopifyAdapter
+        installUrl = await adapter.installUrlFor(connection)
+      }
+      return {
+        state: 'READY_TO_INSTALL' as const,
+        request: request
+          ? this.serializeRequest({ ...request, installUrl: installUrl ?? request.installUrl })
+          : null,
+        connection: connection ? this.connections.toPublic(connection) : null,
+        connections: publicConnections,
+        installUrl,
+        stats: null,
+      }
+    }
+    if (request?.status === ConnectionRequestStatus.IN_PROGRESS) {
+      return {
+        state: 'IN_PROGRESS' as const,
+        request: this.serializeRequest(request),
+        connection: null,
+        connections: publicConnections,
+        stats: null,
+      }
+    }
+    if (request) {
+      return {
+        state: 'REQUESTED' as const,
+        request: this.serializeRequest(request),
+        connection: null,
+        connections: publicConnections,
+        stats: null,
+      }
+    }
+    return {
+      state: 'NOT_REQUESTED' as const,
+      request: null,
+      connection: null,
+      connections: publicConnections,
+      stats: null,
+    }
+  }
+
+  async createRequest(input: {
+    tenantId: string
+    userId: string
+    provider: string
+    externalAccountId: string
+    contactPhone?: string
+  }) {
+    if (input.provider !== 'shopify') {
+      throw new BadRequestException('Les demandes ne s’appliquent qu’à Shopify')
+    }
+    const shop = normalizeShopifyShopDomain(input.externalAccountId)
+
+    const ownedElsewhere = await this.prisma.appConnection.findFirst({
+      where: {
+        provider: 'shopify',
+        externalAccountId: shop,
+        tenantId: { not: input.tenantId },
+        status: { in: ['CONNECTED', 'PENDING'] },
+      },
+      select: { id: true },
+    })
+    if (ownedElsewhere) {
+      throw new ConflictException('Cette boutique ne peut pas être connectée. Contactez le support.')
+    }
+
+    const activeElsewhere = await this.prisma.connectionRequest.findFirst({
+      where: {
+        provider: 'shopify',
+        externalAccountId: shop,
+        tenantId: { not: input.tenantId },
+        status: { in: ACTIVE_STATUSES },
+      },
+      select: { id: true, tenantId: true },
+    })
+    if (activeElsewhere) {
+      throw new ConflictException('Cette boutique ne peut pas être connectée. Contactez le support.')
+    }
+
+    const alreadyConnected = await this.prisma.appConnection.findFirst({
+      where: {
+        tenantId: input.tenantId,
+        provider: 'shopify',
+        externalAccountId: shop,
+        status: 'CONNECTED',
+      },
+    })
+    if (alreadyConnected) {
+      throw new BadRequestException('Cette boutique est déjà connectée')
+    }
+
+    const active = await this.prisma.connectionRequest.findFirst({
+      where: {
+        tenantId: input.tenantId,
+        provider: 'shopify',
+        externalAccountId: shop,
+        status: { in: ACTIVE_STATUSES },
+      },
+    })
+    if (active) {
+      throw new ConflictException('Une demande est déjà en cours pour cette boutique')
+    }
+
+    const created = await this.prisma.connectionRequest.create({
+      data: {
+        tenantId: input.tenantId,
+        provider: 'shopify',
+        externalAccountId: shop,
+        requestedById: input.userId,
+        contactPhone: input.contactPhone?.trim() || null,
+        status: ConnectionRequestStatus.REQUESTED,
+      },
+      include: { tenant: { select: { name: true, slug: true } } },
+    })
+
+    await this.notifications.notifyPlatformAdmins({
+      type: 'connection_request.created',
+      title: 'Nouvelle demande Shopify',
+      body: `${created.tenant.name} demande la connexion de ${shop}.`,
+      href: `/requests/${created.id}`,
+      meta: { requestId: created.id, tenantId: created.tenantId, shop },
+      emailSubject: `[After Lead] Demande Shopify — ${shop}`,
+    })
+
+    return this.serializeRequest(created)
+  }
+
+  async cancelRequest(tenantId: string, provider: string, userId: string) {
+    const active = await this.prisma.connectionRequest.findFirst({
+      where: {
+        tenantId,
+        provider,
+        status: { in: [ConnectionRequestStatus.REQUESTED, ConnectionRequestStatus.IN_PROGRESS] },
+      },
+      orderBy: { createdAt: 'desc' },
+    })
+    if (!active) throw new NotFoundException('Aucune demande annulable')
+    if (active.status === ConnectionRequestStatus.READY_TO_INSTALL) {
+      throw new ForbiddenException('La demande est déjà prête — utilisez l’installation ou contactez le support')
+    }
+    const updated = await this.prisma.connectionRequest.update({
+      where: { id: active.id },
+      data: {
+        status: ConnectionRequestStatus.CANCELLED,
+        cancelledAt: new Date(),
+      },
+    })
+    void userId
+    return this.serializeRequest(updated)
+  }
+
+  async listAdmin(filters?: { status?: ConnectionRequestStatus }) {
+    const rows = await this.prisma.connectionRequest.findMany({
+      where: filters?.status ? { status: filters.status } : undefined,
+      orderBy: { createdAt: 'desc' },
+      take: 200,
+      include: {
+        tenant: { select: { id: true, name: true, slug: true } },
+        requestedBy: { select: { id: true, email: true, fullName: true } },
+      },
+    })
+    return rows.map((r) => ({
+      ...this.serializeRequest(r),
+      tenant: r.tenant,
+      requestedBy: r.requestedBy,
+    }))
+  }
+
+  countOpen() {
+    return this.prisma.connectionRequest.count({
+      where: {
+        status: {
+          in: [ConnectionRequestStatus.REQUESTED, ConnectionRequestStatus.IN_PROGRESS],
+        },
+      },
+    })
+  }
+
+  async getAdmin(id: string) {
+    const row = await this.prisma.connectionRequest.findUnique({
+      where: { id },
+      include: {
+        tenant: { select: { id: true, name: true, slug: true } },
+        requestedBy: { select: { id: true, email: true, fullName: true, phone: true } },
+        connection: true,
+      },
+    })
+    if (!row) throw new NotFoundException('Demande introuvable')
+    const setup = this.shopifySetupMeta()
+    const conflicts = await this.prisma.connectionRequest.findMany({
+      where: {
+        provider: row.provider,
+        externalAccountId: row.externalAccountId,
+        id: { not: row.id },
+        status: { in: ACTIVE_STATUSES },
+      },
+      select: {
+        id: true,
+        tenantId: true,
+        status: true,
+        tenant: { select: { name: true, slug: true } },
+      },
+      take: 10,
+    })
+    return {
+      ...this.serializeRequest(row),
+      tenant: row.tenant,
+      requestedBy: row.requestedBy,
+      connection: row.connection ? this.connections.toPublic(row.connection) : null,
+      setup,
+      whatsappMessage: this.whatsappMessage(row.externalAccountId, row.installUrl),
+      conflicts,
+    }
+  }
+
+  async markInProgress(id: string) {
+    const row = await this.requireRequest(id)
+    if (row.status !== ConnectionRequestStatus.REQUESTED && row.status !== ConnectionRequestStatus.IN_PROGRESS) {
+      throw new BadRequestException('Statut incompatible')
+    }
+    const updated = await this.prisma.connectionRequest.update({
+      where: { id },
+      data: { status: ConnectionRequestStatus.IN_PROGRESS },
+    })
+    return this.serializeRequest(updated)
+  }
+
+  async reject(id: string, reason?: string) {
+    const row = await this.requireRequest(id)
+    if (!ACTIVE_STATUSES.includes(row.status)) {
+      throw new BadRequestException('Demande déjà clôturée')
+    }
+    const updated = await this.prisma.connectionRequest.update({
+      where: { id },
+      data: {
+        status: ConnectionRequestStatus.REJECTED,
+        rejectReason: reason?.trim() || null,
+        cancelledAt: new Date(),
+      },
+    })
+    await this.notifications.notifyTenantManagers(row.tenantId, {
+      type: 'connection_request.rejected',
+      title: 'Demande Shopify refusée',
+      body: reason?.trim()
+        ? `Votre demande pour ${row.externalAccountId} a été refusée : ${reason.trim()}`
+        : `Votre demande pour ${row.externalAccountId} a été refusée. Contactez le support.`,
+      href: '/app/apps/shopify',
+      emailSubject: 'After Lead — demande Shopify',
+    })
+    return this.serializeRequest(updated)
+  }
+
+  /** Enregistre les credentials Shopify depuis la demande → READY_TO_INSTALL. */
+  async registerFromRequest(
+    id: string,
+    body: { clientId: string; clientSecret: string; name?: string },
+  ) {
+    const row = await this.requireRequest(id)
+    if (
+      row.status !== ConnectionRequestStatus.REQUESTED &&
+      row.status !== ConnectionRequestStatus.IN_PROGRESS &&
+      row.status !== ConnectionRequestStatus.READY_TO_INSTALL
+    ) {
+      throw new BadRequestException('Demande non éligible à l’enregistrement')
+    }
+    const clientId = body.clientId?.trim()
+    const clientSecret = body.clientSecret?.trim()
+    if (!clientId || !clientSecret) throw new BadRequestException('clientId et clientSecret requis')
+
+    const adapter = this.registry.get('shopify') as ShopifyAdapter
+    const result = await adapter.connect({
+      tenantId: row.tenantId,
+      name: body.name?.trim() || row.externalAccountId,
+      externalAccountId: row.externalAccountId,
+      credentials: {
+        clientId,
+        clientSecret,
+        shop: row.externalAccountId,
+        mode: 'oauth',
+      },
+      settings: {
+        frontendPath: '/app/apps/shopify',
+        connectionRequestId: row.id,
+      },
+    })
+
+    const installUrl = result.redirectUrl || (await adapter.installUrlFor(result.connection))
+    const updated = await this.prisma.connectionRequest.update({
+      where: { id: row.id },
+      data: {
+        status: ConnectionRequestStatus.READY_TO_INSTALL,
+        connectionId: result.connection.id,
+        installUrl: installUrl ?? null,
+        readyAt: new Date(),
+      },
+    })
+
+    await this.notifications.notifyTenantManagers(row.tenantId, {
+      type: 'connection_request.ready',
+      title: 'Shopify prêt à installer',
+      body: `Votre boutique ${row.externalAccountId} est prête. Ouvrez Applications → Shopify et cliquez sur Installer.`,
+      href: '/app/apps/shopify',
+      meta: { requestId: row.id, installUrl },
+      emailSubject: 'After Lead — installez Shopify',
+    })
+
+    return {
+      request: this.serializeRequest(updated),
+      connectionId: result.connection.id,
+      installUrl,
+      whatsappMessage: this.whatsappMessage(row.externalAccountId, installUrl),
+    }
+  }
+
+  async completeForConnection(connectionId: string) {
+    const active = await this.prisma.connectionRequest.findFirst({
+      where: {
+        connectionId,
+        status: { in: [...ACTIVE_STATUSES, ConnectionRequestStatus.READY_TO_INSTALL] },
+      },
+    })
+    if (!active) {
+      // Fallback: match by shop domain + tenant
+      const conn = await this.prisma.appConnection.findUnique({ where: { id: connectionId } })
+      if (!conn) return null
+      const byShop = await this.prisma.connectionRequest.findFirst({
+        where: {
+          tenantId: conn.tenantId,
+          provider: conn.provider,
+          externalAccountId: conn.externalAccountId,
+          status: { in: ACTIVE_STATUSES },
+        },
+      })
+      if (!byShop) return null
+      return this.prisma.connectionRequest.update({
+        where: { id: byShop.id },
+        data: {
+          status: ConnectionRequestStatus.COMPLETED,
+          connectionId: conn.id,
+          completedAt: new Date(),
+        },
+      })
+    }
+    return this.prisma.connectionRequest.update({
+      where: { id: active.id },
+      data: {
+        status: ConnectionRequestStatus.COMPLETED,
+        completedAt: new Date(),
+      },
+    })
+  }
+
+  /** Badges catalogue marchand — 2 requêtes batch, sans stats. */
+  async catalogStates(tenantId: string) {
+    const providers = this.registry.catalog().map((c) => c.key)
+    const [connections, requests] = await Promise.all([
+      this.prisma.appConnection.findMany({
+        where: { tenantId, provider: { in: providers } },
+        orderBy: { updatedAt: 'desc' },
+        select: { provider: true, status: true },
+      }),
+      this.prisma.connectionRequest.findMany({
+        where: {
+          tenantId,
+          provider: { in: providers },
+          status: { in: ACTIVE_STATUSES },
+        },
+        orderBy: { createdAt: 'desc' },
+        select: { provider: true, status: true },
+      }),
+    ])
+
+    const connectionByProvider = new Map<string, (typeof connections)[number]>()
+    for (const row of connections) {
+      if (!connectionByProvider.has(row.provider)) connectionByProvider.set(row.provider, row)
+    }
+    const requestByProvider = new Map<string, (typeof requests)[number]>()
+    for (const row of requests) {
+      if (!requestByProvider.has(row.provider)) requestByProvider.set(row.provider, row)
+    }
+
+    const result: Record<string, string> = {}
+    for (const provider of providers) {
+      const connection = connectionByProvider.get(provider)
+      const request = requestByProvider.get(provider)
+      if (connection?.status === 'CONNECTED') result[provider] = 'CONNECTED'
+      else if (connection?.status === 'ERROR') result[provider] = 'ERROR'
+      else if (connection?.status === 'DISCONNECTED') result[provider] = 'DISCONNECTED'
+      else if (
+        request?.status === ConnectionRequestStatus.READY_TO_INSTALL ||
+        connection?.status === 'PENDING'
+      ) {
+        result[provider] = 'READY_TO_INSTALL'
+      } else if (request?.status === ConnectionRequestStatus.IN_PROGRESS) {
+        result[provider] = 'IN_PROGRESS'
+      } else if (request) result[provider] = 'REQUESTED'
+      else result[provider] = 'NOT_REQUESTED'
+    }
+    return result
+  }
+
+  shopifySetupMeta() {
+    const api =
+      process.env.PUBLIC_API_URL?.replace(/\/$/, '') ||
+      process.env.BACKEND_PUBLIC_URL?.replace(/\/$/, '') ||
+      'http://localhost:5001'
+    const scopes =
+      process.env.SHOPIFY_SCOPES?.trim() ||
+      'read_orders,write_orders,read_products,write_merchant_managed_fulfillment_orders'
+    return {
+      publicApiUrl: api,
+      appUrl: `${api}/apps/shopify/install`,
+      redirectUrl: `${api}/apps/shopify/callback`,
+      webhookUrl: `${api}/webhooks/shopify`,
+      scopes,
+      webhookTopics: [
+        'orders/create',
+        'orders/updated',
+        'orders/cancelled',
+        'app/uninstalled',
+      ],
+      complianceWebhookUrls: {
+        customersDataRequest: `${api}/webhooks/shopify/compliance/customers-data-request`,
+        customersRedact: `${api}/webhooks/shopify/compliance/customers-redact`,
+        shopRedact: `${api}/webhooks/shopify/compliance/shop-redact`,
+      },
+      checklist: [
+        'Créer une app dans le Dev Dashboard After Lead (org « After Lead ») : « After Lead – {Client} »',
+        'Renseigner App URL et Redirect URL (ci-dessous)',
+        'Configurer les 3 URLs compliance GDPR (ci-dessous) dans la version Dev Dashboard',
+        'Ajouter les scopes, créer une version et la publier (release obligatoire après tout changement d’URL)',
+        'Partner Dashboard → API access requests → Protected customer data (name, email, phone, address)',
+        'Distribution → Custom → domaine xxx.myshopify.com du client → générer le lien (obligatoire hors org)',
+        'Le client clique Install — aucun compte staff client requis côté After Lead',
+      ],
+    }
+  }
+
+  whatsappMessage(shop: string, installUrl: string | null | undefined) {
+    const link = installUrl?.trim() || '(lien à venir)'
+    return `Bonjour,\n\nVotre connexion Shopify (${shop}) est prête.\n\n1. Ouvrez ce lien : ${link}\n2. Cliquez sur « Installer » dans Shopify.\n\nEnsuite vos commandes arriveront automatiquement dans After Lead.\n\nL’équipe After Lead`
+  }
+
+  private async requireRequest(id: string) {
+    const row = await this.prisma.connectionRequest.findUnique({ where: { id } })
+    if (!row) throw new NotFoundException('Demande introuvable')
+    return row
+  }
+
+  private serializeRequest(row: {
+    id: string
+    tenantId: string
+    provider: string
+    externalAccountId: string
+    status: ConnectionRequestStatus
+    requestedById: string
+    contactPhone: string | null
+    notes: string | null
+    rejectReason: string | null
+    installUrl: string | null
+    connectionId: string | null
+    createdAt: Date
+    updatedAt: Date
+    readyAt: Date | null
+    completedAt: Date | null
+    cancelledAt: Date | null
+  }) {
+    return {
+      id: row.id,
+      tenantId: row.tenantId,
+      provider: row.provider,
+      externalAccountId: row.externalAccountId,
+      status: row.status,
+      requestedById: row.requestedById,
+      contactPhone: row.contactPhone,
+      notes: row.notes,
+      rejectReason: row.rejectReason,
+      installUrl: row.installUrl,
+      connectionId: row.connectionId,
+      createdAt: row.createdAt.toISOString(),
+      updatedAt: row.updatedAt.toISOString(),
+      readyAt: row.readyAt?.toISOString() ?? null,
+      completedAt: row.completedAt?.toISOString() ?? null,
+      cancelledAt: row.cancelledAt?.toISOString() ?? null,
+    }
+  }
+
+  private async connectionStats(connection: AppConnection) {
+    const start = new Date()
+    start.setHours(0, 0, 0, 0)
+    const [ordersToday, ordersTotal, recentEvents] = await Promise.all([
+      this.prisma.order.count({
+        where: { connectionId: connection.id, createdAt: { gte: start } },
+      }),
+      this.prisma.order.count({ where: { connectionId: connection.id } }),
+      this.prisma.webhookReceipt.findMany({
+        where: { connectionId: connection.id },
+        orderBy: { createdAt: 'desc' },
+        take: 8,
+        select: { id: true, topic: true, status: true, createdAt: true, processedAt: true },
+      }),
+    ])
+    return {
+      ordersToday,
+      ordersTotal,
+      recentEvents: recentEvents.map((e) => ({
+        id: e.id,
+        topic: e.topic,
+        status: e.status,
+        createdAt: e.createdAt.toISOString(),
+        processedAt: e.processedAt?.toISOString() ?? null,
+      })),
+    }
+  }
+}
