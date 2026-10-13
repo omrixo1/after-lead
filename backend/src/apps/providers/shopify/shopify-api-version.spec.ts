@@ -1,7 +1,6 @@
 import { ConfigService } from '@nestjs/config'
 
-import { APP_CREDENTIALS_ENCRYPTION_KEY } from '../../core/credentials-crypto'
-import { DEFAULT_SHOPIFY_API_VERSION, ShopifyAdapter } from './shopify.adapter'
+import { DEFAULT_SHOPIFY_API_VERSION, OAUTH_STATE_SECRET, ShopifyAdapter } from './shopify.adapter'
 
 function makeAdapter(env: Record<string, string | undefined>) {
   const config = {
@@ -13,7 +12,7 @@ function makeAdapter(env: Record<string, string | undefined>) {
 describe('Shopify API version', () => {
   it('utilise SHOPIFY_API_VERSION pour construire les URLs Admin API', () => {
     const adapter = makeAdapter({
-      [APP_CREDENTIALS_ENCRYPTION_KEY]: 'test-key',
+      [OAUTH_STATE_SECRET]: 'test-key',
       SHOPIFY_API_VERSION: '2026-10',
       PUBLIC_API_URL: 'https://api.example.com',
     })
@@ -28,17 +27,19 @@ describe('Shopify API version', () => {
 
   it('défaut 2026-10 si env absente', () => {
     const adapter = makeAdapter({
-      [APP_CREDENTIALS_ENCRYPTION_KEY]: 'test-key',
+      [OAUTH_STATE_SECRET]: 'test-key',
     })
     expect(adapter.apiVersion()).toBe(DEFAULT_SHOPIFY_API_VERSION)
     expect(adapter.adminApiUrl('x.myshopify.com', 'graphql.json')).toContain('/admin/api/2026-10/')
   })
 
-  it('fetchOrdersSince appelle REST avec la version env', async () => {
+  it('fetchOrdersSince appelle GraphQL avec la version env', async () => {
     const fetchMock = jest.fn().mockResolvedValue({
       ok: true,
       status: 200,
-      json: async () => ({ orders: [] }),
+      json: async () => ({
+        data: { orders: { pageInfo: { hasNextPage: false, endCursor: null }, edges: [] } },
+      }),
     })
     const prev = globalThis.fetch
     globalThis.fetch = fetchMock as unknown as typeof fetch
@@ -56,7 +57,7 @@ describe('Shopify API version', () => {
         get: (key: string) =>
           key === 'SHOPIFY_API_VERSION'
             ? '2026-04'
-            : key === APP_CREDENTIALS_ENCRYPTION_KEY
+            : key === OAUTH_STATE_SECRET
               ? 'k'
               : undefined,
       } as unknown as ConfigService,
@@ -69,10 +70,16 @@ describe('Shopify API version', () => {
       )
       expect(fetchMock).toHaveBeenCalled()
       const calledUrl = String(fetchMock.mock.calls[0][0])
-      expect(calledUrl).toContain('https://demo.myshopify.com/admin/api/2026-04/orders.json')
+      expect(calledUrl).toContain('https://demo.myshopify.com/admin/api/2026-04/graphql.json')
       expect(calledUrl).not.toContain('2024-10')
     } finally {
       globalThis.fetch = prev
     }
+  })
+
+  it('capabilities.pushFulfillment est false jusqu’à implémentation', () => {
+    const adapter = makeAdapter({ [OAUTH_STATE_SECRET]: 'k' })
+    expect(adapter.capabilities.pushFulfillment).toBe(false)
+    expect(adapter.capabilities.cancel).toBe(false)
   })
 })

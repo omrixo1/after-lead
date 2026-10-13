@@ -65,9 +65,12 @@ export class OrdersService {
           externalStatus: true,
           cancelled: true,
           cancelFlagged: true,
+          externalChangedAt: true,
+          externalChangeSummary: true,
           createdAtExternal: true,
           createdAt: true,
           updatedAt: true,
+          // raw volontairement omis — jamais exposé aux APIs marchandes
           connection: {
             select: { id: true, name: true, provider: true },
           },

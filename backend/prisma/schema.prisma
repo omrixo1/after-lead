@@ -19,8 +19,9 @@ model Tenant {
   memberships     Membership[]
   invitations     TenantInvitation[]
   auditLogs       AuditLog[]
-  appConnections  AppConnection[]
-  orders          Order[]
+  appConnections      AppConnection[]
+  connectionRequests  ConnectionRequest[]
+  orders              Order[]
 }
 
 model User {
@@ -56,6 +57,8 @@ model User {
   tenantInvitationsSent TenantInvitation[] @relation("TenantInvitationsSent")
   memberships         Membership[]
   auditLogsAuthored   AuditLog[]   @relation("AuditActor")
+  connectionRequests  ConnectionRequest[] @relation("ConnectionRequestsBy")
+  notifications       InAppNotification[]
 
   @@index([tenantId])
   @@index([platformRole])
@@ -251,6 +254,63 @@ enum OrderStatus {
   PAID
 }
 
+enum ConnectionRequestStatus {
+  REQUESTED
+  IN_PROGRESS
+  READY_TO_INSTALL
+  COMPLETED
+  CANCELLED
+  REJECTED
+}
+
+/// Demande marchand de connexion boutique (ex. Shopify custom app).
+model ConnectionRequest {
+  id                String                  @id @default(cuid())
+  tenantId          String
+  tenant            Tenant                  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  provider          String
+  /// Domaine boutique normalisé (ex. shop.myshopify.com).
+  externalAccountId String
+  status            ConnectionRequestStatus @default(REQUESTED)
+  requestedById     String
+  requestedBy       User                    @relation("ConnectionRequestsBy", fields: [requestedById], references: [id], onDelete: Restrict)
+  contactPhone      String?
+  notes             String?
+  rejectReason      String?
+  installUrl        String?
+  connectionId      String?
+  connection        AppConnection?          @relation(fields: [connectionId], references: [id], onDelete: SetNull)
+  createdAt         DateTime                @default(now())
+  updatedAt         DateTime                @updatedAt
+  readyAt           DateTime?
+  completedAt       DateTime?
+  cancelledAt       DateTime?
+
+  @@index([tenantId, provider, status])
+  @@index([status, createdAt])
+  @@index([provider, externalAccountId])
+  @@index([connectionId])
+}
+
+/// Notification in-app (console admin ou app marchand).
+model InAppNotification {
+  id        String    @id @default(cuid())
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// "admin" | "app"
+  audience  String
+  type      String
+  title     String
+  body      String
+  href      String?
+  meta      Json?
+  readAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([userId, readAt, createdAt])
+  @@index([audience, createdAt])
+}
+
 /// Connexion à un canal de vente (Shopify, WooCommerce, …).
 model AppConnection {
   id                String              @id @default(cuid())
@@ -266,6 +326,15 @@ model AppConnection {
   status            AppConnectionStatus @default(PENDING)
   lastSyncAt        DateTime?
   lastError         String?
+  /// Watermark reconcile (mis à jour seulement après un passage réussi).
+  lastReconciledAt  DateTime?
+  lastReconcileError String?
+  /// Dernier webhook accepté (CONNECTED) — observabilité.
+  lastWebhookAt     DateTime?
+  /// Dernière erreur de resync boot des webhooks (URL publique).
+  lastBootResyncError String?
+  /// Dernier callback URL webhook effectivement enregistré chez le provider (ex. Shopify).
+  lastRegisteredCallbackUrl String?
   authFailureCount  Int                 @default(0)
   settings          Json?
   createdAt         DateTime            @default(now())
@@ -273,28 +342,34 @@ model AppConnection {
   receipts          WebhookReceipt[]
   orders            Order[]
   productMappings   ProductMapping[]
+  connectionRequests ConnectionRequest[]
 
   @@unique([provider, externalAccountId])
   @@index([tenantId, provider])
   @@index([status, lastSyncAt])
+  @@index([status, lastReconciledAt])
 }
 
 /// Réception webhook idempotente, traitée ensuite par le worker.
 model WebhookReceipt {
-  id           String               @id @default(cuid())
-  connectionId String
-  connection   AppConnection        @relation(fields: [connectionId], references: [id], onDelete: Cascade)
-  eventId      String
-  topic        String
-  payload      Json
-  status       WebhookReceiptStatus @default(PENDING)
-  attempts     Int                  @default(0)
-  lastError    String?
-  createdAt    DateTime             @default(now())
-  processedAt  DateTime?
+  id                   String               @id @default(cuid())
+  connectionId         String
+  connection           AppConnection        @relation(fields: [connectionId], references: [id], onDelete: Cascade)
+  eventId              String
+  topic                String
+  /// Nullable après purge PII (cron).
+  payload              Json?
+  status               WebhookReceiptStatus @default(PENDING)
+  attempts             Int                  @default(0)
+  lastError            String?
+  createdAt            DateTime             @default(now())
+  processedAt          DateTime?
+  /// Début du claim PROCESSING — permet de récupérer les receipts bloqués après crash.
+  processingStartedAt  DateTime?
 
   @@unique([connectionId, eventId])
   @@index([status, createdAt])
+  @@index([status, processingStartedAt])
 }
 
 /// Commande (manuelle ou issue d’une app). Ingestion externe uniquement via NormalizedOrder.
@@ -326,7 +401,11 @@ model Order {
   cancelled         Boolean        @default(false)
   /// Annulation externe refusée (déjà expédiée, etc.).
   cancelFlagged     Boolean        @default(false)
+  /// Résumé minimisé (pas le payload Shopify complet).
   raw               Json?
+  /// Shopify a modifié adresse/lignes/téléphone alors que la commande n’est plus PENDING.
+  externalChangedAt DateTime?
+  externalChangeSummary Json?
   createdAtExternal DateTime?
   createdAt         DateTime       @default(now())
   updatedAt         DateTime       @updatedAt
@@ -335,6 +414,7 @@ model Order {
   @@index([tenantId, status])
   @@index([tenantId, createdAt])
   @@index([connectionId])
+  @@index([externalChangedAt])
 }
 
 /// Mapping variantes externes → SKU / inventaire.

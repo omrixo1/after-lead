@@ -7,8 +7,23 @@ import { AppRegistry } from './app-registry'
 import { ConnectionsService } from './connections.service'
 import { OrderIngestService } from './order-ingest.service'
 import { isProviderAuthError } from './provider-auth-error'
+import { ReconcileService } from './reconcile.service'
 
 export const WEBHOOK_MAX_ATTEMPTS = 5
+
+/** PROCESSING older than this is treated as stuck and reclaimed by the drain cron. */
+export const STUCK_PROCESSING_MS = 2 * 60 * 1000
+
+/** Row returned by SKIP LOCKED claim (JOIN AppConnection — avoids a second RTT). */
+export type ClaimedReceipt = {
+  id: string
+  topic: string
+  payload: unknown
+  attempts: number
+  connectionId: string
+  tenantId: string
+  provider: string
+}
 
 @Injectable()
 export class WebhookWorker {
@@ -20,123 +35,294 @@ export class WebhookWorker {
     private readonly registry: AppRegistry,
     private readonly ingest: OrderIngestService,
     private readonly connections: ConnectionsService,
+    private readonly reconcileService: ReconcileService,
   ) {}
 
-  /** Toutes les 10 s — claim FOR UPDATE SKIP LOCKED. */
+  /**
+   * Kick non-bloquant après insert (réponse HTTP 200 d’abord).
+   * Même logique de claim SKIP LOCKED ; le cron 10s reste le filet de secours.
+   */
+  enqueueKick(receiptId?: string) {
+    setImmediate(() => {
+      void this.kick(receiptId).catch((err) => {
+        this.logger.warn(
+          `Webhook kick failed: ${err instanceof Error ? err.message : String(err)}`,
+        )
+      })
+    })
+  }
+
+  /** Claim + process immédiat (exposé pour tests). */
+  async kick(receiptId?: string) {
+    if (receiptId) return this.kickById(receiptId)
+    const claimed = await this.claimOne()
+    if (!claimed) return null
+    await this.processClaimed(claimed)
+    return claimed.id
+  }
+
+  /**
+   * Kick ciblé : claim + ingest + DONE dans UNE transaction (≈1 RTT poolée)
+   * pour viser receipt→DONE < 1s sur Supabase distant.
+   * Échec → rollback (reste PENDING) ; le cron drain reprend avec attempts++.
+   */
+  private async kickById(receiptId: string): Promise<string | null> {
+    try {
+      const result = await this.prisma.$transaction(async (tx) => {
+        const rows = await tx.$queryRaw<ClaimedReceipt[]>(Prisma.sql`
+          UPDATE "WebhookReceipt" AS wr
+          SET status = 'PROCESSING'::"WebhookReceiptStatus",
+              attempts = attempts + 1,
+              "processingStartedAt" = NOW()
+          FROM "AppConnection" AS ac
+          WHERE wr.id = (
+            SELECT id FROM "WebhookReceipt"
+            WHERE id = ${receiptId}
+              AND status = 'PENDING'::"WebhookReceiptStatus"
+            FOR UPDATE SKIP LOCKED
+            LIMIT 1
+          )
+            AND ac.id = wr."connectionId"
+          RETURNING wr.id, wr.topic, wr.payload, wr.attempts, wr."connectionId",
+                    ac."tenantId", ac.provider
+        `)
+        const claimed = rows[0]
+        if (!claimed) return null
+
+        const adapter = this.registry.get(claimed.provider)
+        const topic = claimed.topic.toLowerCase()
+
+        const isUninstall =
+          topic.includes('app/uninstalled') || topic.includes('app_uninstalled')
+        if (isUninstall) {
+          await tx.appConnection.update({
+            where: { id: claimed.connectionId },
+            data: { status: 'DISCONNECTED', lastError: null },
+          })
+        } else if (topic.includes('order') || topic.includes('orders/')) {
+          const normalized = adapter.normalizeOrder(claimed.payload)
+          if (topic.includes('cancel') || topic.includes('deleted')) {
+            normalized.cancelled = true
+          }
+          const preferCreate =
+            topic.includes('create') &&
+            !topic.includes('update') &&
+            !topic.includes('cancel') &&
+            !topic.includes('delete')
+          await this.ingest.upsertFromNormalized({
+            tenantId: claimed.tenantId,
+            connectionId: claimed.connectionId,
+            source: claimed.provider,
+            order: normalized,
+            db: tx,
+            preferCreate,
+          })
+        }
+
+        await tx.webhookReceipt.updateMany({
+          where: { id: claimed.id, status: 'PROCESSING' },
+          data: {
+            status: 'DONE',
+            processedAt: new Date(),
+            lastError: null,
+            processingStartedAt: null,
+          },
+        })
+        return {
+          receiptId: claimed.id,
+          connectionId: claimed.connectionId,
+          uninstall: isUninstall,
+        }
+      })
+      if (result?.uninstall && result.connectionId) {
+        await this.connections.wipeAccessToken(result.connectionId).catch(() => undefined)
+      }
+      return result?.receiptId ?? null
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err)
+      this.logger.warn(`Webhook kick ${receiptId}: ${message}`)
+      // Transaction rolled back → still PENDING; drain will reclaim.
+      return null
+    }
+  }
+
+  /**
+   * Toutes les 10 s — claim PENDING + reclaim PROCESSING stuck (> 2 min),
+   * FOR UPDATE SKIP LOCKED (fallback crashes / kicks ratés).
+   */
   @Cron(CronExpression.EVERY_10_SECONDS)
   async drain() {
+    // Contexte NestFactory.createApplicationContext (scripts E2E) : pas de drain
+    // pour éviter la course avec le Nest HTTP qui reçoit les webhooks.
+    if (process.env.E2E_SKIP_WEBHOOK_BOOT === '1') return
     if (this.busy) return
     this.busy = true
     try {
       for (let i = 0; i < 20; i += 1) {
         const claimed = await this.claimOne()
         if (!claimed) break
-        await this.process(claimed.id)
+        await this.processClaimed(claimed)
       }
     } finally {
       this.busy = false
     }
   }
 
-  /** Réconciliation 5 min — fenêtre 30 min. */
+  /** Réconciliation 5 min — watermark par connexion (voir ReconcileService). */
   @Cron(CronExpression.EVERY_5_MINUTES)
   async reconcile() {
+    if (process.env.RECONCILE_DISABLED === 'true' || process.env.RECONCILE_DISABLED === '1') {
+      this.logger.debug('Reconcile skipped (RECONCILE_DISABLED)')
+      return
+    }
     const connections = await this.prisma.appConnection.findMany({
       where: { status: 'CONNECTED' },
     })
-    const since = new Date(Date.now() - 30 * 60 * 1000)
     for (const connection of connections) {
-      const adapter = this.registry.tryGet(connection.provider)
-      if (!adapter?.capabilities.reconcile || !adapter.fetchOrdersSince) continue
       try {
-        const orders = await adapter.fetchOrdersSince(connection, since)
-        for (const order of orders) {
-          await this.ingest.upsertFromNormalized({
-            tenantId: connection.tenantId,
-            connectionId: connection.id,
-            source: connection.provider,
-            order,
-          })
-        }
-        await this.connections.touchSync(connection.id)
-      } catch (err) {
-        const message = err instanceof Error ? err.message : String(err)
-        this.logger.warn(`Reconcile ${connection.provider}/${connection.id}: ${message}`)
-        if (isProviderAuthError(err)) {
-          await this.connections.recordAuthFailure(connection.id, message)
-        } else {
-          await this.prisma.appConnection.update({
-            where: { id: connection.id },
-            data: { lastError: message.slice(0, 2000) },
-          })
-        }
+        await this.reconcileService.reconcileConnection(connection)
+      } catch {
+        // erreurs déjà journalisées / lastReconcileError
       }
     }
   }
 
-  private async claimOne(): Promise<{ id: string } | null> {
-    const rows = await this.prisma.$queryRaw<Array<{ id: string }>>(Prisma.sql`
-      UPDATE "WebhookReceipt"
+  /**
+   * Claim FIFO : PENDING, ou PROCESSING bloqué depuis > STUCK_PROCESSING_MS.
+   * attempts++ et processingStartedAt = now() à chaque claim.
+   * JOIN AppConnection pour éviter un findUnique supplémentaire (cible <1s sur DB distante).
+   */
+  async claimOne(): Promise<ClaimedReceipt | null> {
+    const stuckBefore = new Date(Date.now() - STUCK_PROCESSING_MS)
+    const rows = await this.prisma.$queryRaw<ClaimedReceipt[]>(Prisma.sql`
+      UPDATE "WebhookReceipt" AS wr
       SET status = 'PROCESSING'::"WebhookReceiptStatus",
-          attempts = attempts + 1
-      WHERE id = (
+          attempts = attempts + 1,
+          "processingStartedAt" = NOW()
+      FROM "AppConnection" AS ac
+      WHERE wr.id = (
         SELECT id FROM "WebhookReceipt"
         WHERE status = 'PENDING'::"WebhookReceiptStatus"
+           OR (
+             status = 'PROCESSING'::"WebhookReceiptStatus"
+             AND "processingStartedAt" IS NOT NULL
+             AND "processingStartedAt" < ${stuckBefore}
+           )
         ORDER BY "createdAt" ASC
         FOR UPDATE SKIP LOCKED
         LIMIT 1
       )
-      RETURNING id
+        AND ac.id = wr."connectionId"
+      RETURNING wr.id, wr.topic, wr.payload, wr.attempts, wr."connectionId",
+                ac."tenantId", ac.provider
     `)
     return rows[0] ?? null
   }
 
-  /** Exposé pour les tests. */
+  /** Claim d’un receipt précis s’il est encore PENDING (kick immédiat). */
+  async claimOneById(receiptId: string): Promise<ClaimedReceipt | null> {
+    const rows = await this.prisma.$queryRaw<ClaimedReceipt[]>(Prisma.sql`
+      UPDATE "WebhookReceipt" AS wr
+      SET status = 'PROCESSING'::"WebhookReceiptStatus",
+          attempts = attempts + 1,
+          "processingStartedAt" = NOW()
+      FROM "AppConnection" AS ac
+      WHERE wr.id = (
+        SELECT id FROM "WebhookReceipt"
+        WHERE id = ${receiptId}
+          AND status = 'PENDING'::"WebhookReceiptStatus"
+        FOR UPDATE SKIP LOCKED
+        LIMIT 1
+      )
+        AND ac.id = wr."connectionId"
+      RETURNING wr.id, wr.topic, wr.payload, wr.attempts, wr."connectionId",
+                ac."tenantId", ac.provider
+    `)
+    return rows[0] ?? null
+  }
+
+  /**
+   * Charge le receipt puis délègue à processClaimed (tests / chemins legacy).
+   * No-op si déjà DONE / autre statut → pas de double ingestion.
+   */
   async process(receiptId: string) {
     const receipt = await this.prisma.webhookReceipt.findUnique({
       where: { id: receiptId },
       include: { connection: true },
     })
-    if (!receipt) return
+    if (!receipt || receipt.status !== 'PROCESSING') return
+    await this.processClaimed({
+      id: receipt.id,
+      topic: receipt.topic,
+      payload: receipt.payload,
+      attempts: receipt.attempts,
+      connectionId: receipt.connectionId,
+      tenantId: receipt.connection.tenantId,
+      provider: receipt.connection.provider,
+    })
+  }
 
+  /**
+   * Traite un receipt déjà claimé.
+   * Upsert + DONE dans une transaction (1 connexion) pour limiter les RTT Supabase.
+   */
+  async processClaimed(claimed: ClaimedReceipt) {
     try {
-      const adapter = this.registry.get(receipt.connection.provider)
-      const topic = receipt.topic.toLowerCase()
+      await this.prisma.$transaction(async (tx) => {
+        const adapter = this.registry.get(claimed.provider)
+        const topic = claimed.topic.toLowerCase()
 
-      if (topic.includes('app/uninstalled') || topic.includes('app_uninstalled')) {
-        await this.prisma.appConnection.update({
-          where: { id: receipt.connectionId },
-          data: { status: 'DISCONNECTED', lastError: null },
-        })
-      } else if (topic.includes('order') || topic.includes('orders/')) {
-        const normalized = adapter.normalizeOrder(receipt.payload)
-        if (topic.includes('cancel') || topic.includes('deleted')) {
-          normalized.cancelled = true
+        const isUninstall =
+          topic.includes('app/uninstalled') || topic.includes('app_uninstalled')
+        if (isUninstall) {
+          await tx.appConnection.update({
+            where: { id: claimed.connectionId },
+            data: { status: 'DISCONNECTED', lastError: null },
+          })
+        } else if (topic.includes('order') || topic.includes('orders/')) {
+          const normalized = adapter.normalizeOrder(claimed.payload)
+          if (topic.includes('cancel') || topic.includes('deleted')) {
+            normalized.cancelled = true
+          }
+          // Drain / processClaimed : jamais preferCreate (évite P2002 en TX).
+          await this.ingest.upsertFromNormalized({
+            tenantId: claimed.tenantId,
+            connectionId: claimed.connectionId,
+            source: claimed.provider,
+            order: normalized,
+            db: tx,
+          })
         }
-        await this.ingest.upsertFromNormalized({
-          tenantId: receipt.connection.tenantId,
-          connectionId: receipt.connectionId,
-          source: receipt.connection.provider,
-          order: normalized,
-        })
-      }
 
-      await this.prisma.webhookReceipt.update({
-        where: { id: receipt.id },
-        data: { status: 'DONE', processedAt: new Date(), lastError: null },
+        await tx.webhookReceipt.updateMany({
+          where: { id: claimed.id, status: 'PROCESSING' },
+          data: {
+            status: 'DONE',
+            processedAt: new Date(),
+            lastError: null,
+            processingStartedAt: null,
+          },
+        })
       })
+      if (
+        claimed.topic.toLowerCase().includes('app/uninstalled') ||
+        claimed.topic.toLowerCase().includes('app_uninstalled')
+      ) {
+        await this.connections.wipeAccessToken(claimed.connectionId).catch(() => undefined)
+      }
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err)
-      this.logger.warn(`Webhook ${receipt.id}: ${message}`)
+      this.logger.warn(`Webhook ${claimed.id}: ${message}`)
       if (isProviderAuthError(err)) {
-        await this.connections.recordAuthFailure(receipt.connectionId, message)
+        await this.connections.recordAuthFailure(claimed.connectionId, message)
       }
-      const dead = receipt.attempts >= WEBHOOK_MAX_ATTEMPTS
-      await this.prisma.webhookReceipt.update({
-        where: { id: receipt.id },
+      const dead = claimed.attempts >= WEBHOOK_MAX_ATTEMPTS
+      await this.prisma.webhookReceipt.updateMany({
+        where: { id: claimed.id, status: 'PROCESSING' },
         data: {
           status: dead ? 'DEAD' : 'PENDING',
           lastError: message.slice(0, 2000),
+          processingStartedAt: null,
         },
       })
     }

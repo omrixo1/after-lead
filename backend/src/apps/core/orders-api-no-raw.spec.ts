@@ -1,0 +1,15 @@
+import { OrdersService } from '../../orders/orders.service'
+
+describe('OrdersService PII', () => {
+  it('ne sélectionne jamais Order.raw', async () => {
+    const findMany = jest.fn().mockResolvedValue([])
+    const count = jest.fn().mockResolvedValue(0)
+    const svc = new OrdersService({
+      order: { findMany, count },
+    } as never)
+    await svc.list({ tenantId: 't1' })
+    const select = findMany.mock.calls[0][0].select
+    expect(select.raw).toBeUndefined()
+    expect(select.externalChangedAt).toBe(true)
+  })
+})

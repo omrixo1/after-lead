@@ -25,8 +25,9 @@ import { TenantContextService } from '../common/tenant/tenant-context.service'
 import { TOKEN_AUDIENCE_APP } from '../auth/token-audience'
 import { PrismaService } from '../prisma/prisma.service'
 import { AppRegistry } from './core/app-registry'
+import { ConnectionRequestsService } from './core/connection-requests.service'
 import { ConnectionsService } from './core/connections.service'
-import { OrderIngestService } from './core/order-ingest.service'
+import { ReconcileService } from './core/reconcile.service'
 import { ShopifyAdapter } from './providers/shopify/shopify.adapter'
 
 type AuthedRequest = Request & { user: JwtPayloadUser }
@@ -40,9 +41,10 @@ export class AppsController {
   constructor(
     private readonly registry: AppRegistry,
     private readonly connections: ConnectionsService,
-    private readonly ingest: OrderIngestService,
     private readonly prisma: PrismaService,
     private readonly tenantContext: TenantContextService,
+    private readonly connectionRequests: ConnectionRequestsService,
+    private readonly reconcileService: ReconcileService,
   ) {}
 
   @Get('catalog')
@@ -117,26 +119,10 @@ export class AppsController {
   async syncNow(@Req() req: AuthedRequest, @Param('id') id: string) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
     const connection = await this.connections.getOwned(tenantId, id)
-    const adapter = this.registry.get(connection.provider)
-    if (!adapter.fetchOrdersSince) return { ok: true, synced: 0 }
-    const since = new Date(Date.now() - 30 * 60 * 1000)
     try {
-      const orders = await adapter.fetchOrdersSince(connection, since)
-      for (const order of orders) {
-        await this.ingest.upsertFromNormalized({
-          tenantId: connection.tenantId,
-          connectionId: connection.id,
-          source: connection.provider,
-          order,
-        })
-      }
-      await this.connections.touchSync(connection.id)
-      return { ok: true, synced: orders.length }
+      const result = await this.reconcileService.reconcileConnection(connection)
+      return { ok: true, synced: result.synced }
     } catch (err) {
-      const { isProviderAuthError } = await import('./core/provider-auth-error')
-      if (isProviderAuthError(err)) {
-        await this.connections.recordAuthFailure(connection.id, err.message)
-      }
       throw err
     }
   }
@@ -170,7 +156,17 @@ export class AppsController {
       webhookUrl: `${api}/webhooks/shopify`,
       scopes,
       allowWebhookSecretMode: !isProd,
-      webhookTopics: ['orders/create', 'orders/updated', 'orders/cancelled'],
+      webhookTopics: [
+        'orders/create',
+        'orders/updated',
+        'orders/cancelled',
+        'app/uninstalled',
+      ],
+      complianceWebhookUrls: {
+        customersDataRequest: `${api}/webhooks/shopify/compliance/customers-data-request`,
+        customersRedact: `${api}/webhooks/shopify/compliance/customers-redact`,
+        shopRedact: `${api}/webhooks/shopify/compliance/shop-redact`,
+      },
     }
   }
 
@@ -244,16 +240,19 @@ export class AppsController {
       return res.status(400).send('OAuth non supporté')
     }
     const result = await adapter.handleOAuthCallback(query)
+    await this.connectionRequests.completeForConnection(result.connection.id)
     const settings = (result.connection.settings as Record<string, unknown> | null) ?? {}
     const path =
       typeof settings.frontendPath === 'string' && settings.frontendPath.startsWith('/')
         ? settings.frontendPath
         : '/app/apps/shopify'
-    const front =
-      process.env.ADMIN_PUBLIC_URL?.replace(/\/$/, '') ||
-      process.env.FRONTEND_URL?.replace(/\/$/, '') ||
-      process.env.PUBLIC_APP_URL?.replace(/\/$/, '') ||
-      'http://localhost:3003'
+    const isMerchantPath = path.startsWith('/app/')
+    const front = (
+      isMerchantPath
+        ? process.env.PUBLIC_APP_URL || process.env.FRONTEND_URL || process.env.FRONTEND_PUBLIC_URL
+        : process.env.ADMIN_PUBLIC_URL || process.env.FRONTEND_URL || process.env.PUBLIC_APP_URL
+    )
+      ?.replace(/\/$/, '') || (isMerchantPath ? 'http://localhost:3003' : 'http://localhost:3004')
     return res.redirect(`${front}${path}?connected=1`)
   }
 }

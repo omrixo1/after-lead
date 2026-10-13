@@ -173,12 +173,85 @@ export class ConnectionsService {
     })
   }
 
+  async setLastRegisteredCallbackUrl(connectionId: string, callbackUrl: string) {
+    return this.prisma.appConnection.update({
+      where: { id: connectionId },
+      data: { lastRegisteredCallbackUrl: callbackUrl },
+    })
+  }
+
+  async listConnectedShopifyNeedingWebhookResync(currentCallbackUrl: string) {
+    return this.prisma.appConnection.findMany({
+      where: {
+        provider: 'shopify',
+        status: 'CONNECTED',
+        OR: [{ lastRegisteredCallbackUrl: null }, { lastRegisteredCallbackUrl: { not: currentCallbackUrl } }],
+      },
+      orderBy: { updatedAt: 'asc' },
+    })
+  }
+
   async setDisconnected(connectionId: string) {
     const row = await this.prisma.appConnection.update({
       where: { id: connectionId },
       data: { status: 'DISCONNECTED', lastError: null },
     })
     return serializeConnection(row)
+  }
+
+  async markReconciled(connectionId: string, at: Date) {
+    return this.prisma.appConnection.update({
+      where: { id: connectionId },
+      data: {
+        lastReconciledAt: at,
+        lastReconcileError: null,
+        lastSyncAt: at,
+        lastError: null,
+        authFailureCount: 0,
+      },
+    })
+  }
+
+  async setReconcileError(connectionId: string, message: string) {
+    return this.prisma.appConnection.update({
+      where: { id: connectionId },
+      data: { lastReconcileError: message.slice(0, 2000) },
+    })
+  }
+
+  async touchWebhookAt(connectionId: string) {
+    return this.prisma.appConnection.update({
+      where: { id: connectionId },
+      data: { lastWebhookAt: new Date() },
+    })
+  }
+
+  async setBootResyncError(connectionId: string, message: string | null) {
+    return this.prisma.appConnection.update({
+      where: { id: connectionId },
+      data: { lastBootResyncError: message ? message.slice(0, 2000) : null },
+    })
+  }
+
+  /** Retire accessToken des credentials chiffrés (disconnect / uninstall). */
+  async wipeAccessToken(connectionId: string) {
+    const row = await this.prisma.appConnection.findUnique({ where: { id: connectionId } })
+    if (!row) return null
+    let creds: Record<string, unknown>
+    try {
+      creds = this.crypto.decryptJson(row.credentialsEnc)
+    } catch {
+      return this.setDisconnected(connectionId)
+    }
+    const { accessToken: _drop, oauthState: _o, ...rest } = creds
+    return this.prisma.appConnection.update({
+      where: { id: connectionId },
+      data: {
+        status: 'DISCONNECTED',
+        lastError: null,
+        credentialsEnc: this.encryptCredentials(rest),
+      },
+    })
   }
 
   toPublic(row: Parameters<typeof serializeConnection>[0]): PublicAppConnection {

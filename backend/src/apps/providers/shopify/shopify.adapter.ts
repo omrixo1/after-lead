@@ -14,22 +14,40 @@ import type {
 } from '../../core/app-adapter.interface'
 import { headerValue } from '../../core/app-adapter.interface'
 import { ConnectionsService } from '../../core/connections.service'
-import { APP_CREDENTIALS_ENCRYPTION_KEY, CredentialsCryptoService } from '../../core/credentials-crypto'
+import { CredentialsCryptoService } from '../../core/credentials-crypto'
 import type { NormalizedOrder } from '../../core/normalized-order'
 import { buildOAuthState, OAuthStateError, verifyOAuthState } from '../../core/oauth-state'
 import { isProviderAuthError, ProviderAuthError } from '../../core/provider-auth-error'
 import { mapShopifyOrder } from './shopify-mapper'
+import {
+  buildOrdersSearchQuery,
+  mapGraphqlOrdersPage,
+  normalizeFetchedOrders,
+  ORDERS_BULK_QUERY,
+  respectShopifyThrottle,
+  SHOPIFY_ORDERS_PAGE_SIZE,
+  sleepMs,
+} from './shopify-orders-fetch'
 import { type ShopifyCredentials, verifyShopifyHmac } from './shopify-verify'
+import {
+  isBenignWebhookAlreadyTaken,
+  planShopifyWebhookSync,
+  SHOPIFY_WEBHOOK_TOPICS,
+  type ShopifyWebhookSyncAction,
+} from './shopify-webhook-sync'
+
+export const OAUTH_STATE_SECRET = 'OAUTH_STATE_SECRET'
+
+export { isBenignWebhookAlreadyTaken, SHOPIFY_WEBHOOK_TOPICS } from './shopify-webhook-sync'
 
 /** Version Admin API Shopify — override via SHOPIFY_API_VERSION. */
 export const DEFAULT_SHOPIFY_API_VERSION = '2026-10'
-
-const SHOPIFY_WEBHOOK_TOPICS = ['ORDERS_CREATE', 'ORDERS_UPDATED', 'ORDERS_CANCELLED', 'APP_UNINSTALLED'] as const
 
 export type ShopifyWebhookRegistrationResult = {
   topic: string
   ok: boolean
   errors: string[]
+  action?: ShopifyWebhookSyncAction['op']
 }
 
 export type ShopifyWebhookSubscriptionRow = {
@@ -52,7 +70,7 @@ export class ShopifyAdapter implements AppAdapter {
   readonly capabilities = {
     webhooks: true,
     reconcile: true,
-    pushFulfillment: true,
+    pushFulfillment: false,
     cancel: false,
     syncProducts: false,
   }
@@ -63,7 +81,12 @@ export class ShopifyAdapter implements AppAdapter {
     private readonly connections: ConnectionsService,
     private readonly crypto: CredentialsCryptoService,
     private readonly config: ConfigService,
-  ) {}
+  ) {
+    const oauthSecret = this.config.get<string>(OAUTH_STATE_SECRET)?.trim()
+    if (!oauthSecret) {
+      throw new Error(`${OAUTH_STATE_SECRET} manquant — le serveur ne peut pas démarrer.`)
+    }
+  }
 
   catalogMeta(): AppCatalogMeta {
     return {
@@ -319,7 +342,7 @@ export class ShopifyAdapter implements AppAdapter {
         mode: 'oauth',
         frontendPath:
           ((connection.settings as Record<string, unknown> | null)?.frontendPath as string) ||
-          '/platform/apps/shopify',
+          '/app/apps/shopify',
       },
     })
 
@@ -327,7 +350,68 @@ export class ShopifyAdapter implements AppAdapter {
     return { connection: updated }
   }
 
-  async disconnect(_connection: AppConnection): Promise<void> {}
+  /**
+   * Hygiene disconnect : delete webhooks → revoke token → wipe accessToken.
+   */
+  async disconnect(connection: AppConnection): Promise<void> {
+    let creds: ShopifyCredentials
+    try {
+      creds = this.crypto.decryptJson<ShopifyCredentials>(connection.credentialsEnc)
+    } catch {
+      await this.connections.wipeAccessToken(connection.id)
+      return
+    }
+    if (creds.accessToken && creds.shop) {
+      try {
+        await this.deleteAllWebhookSubscriptions(connection)
+      } catch (err) {
+        this.logger.warn(
+          `disconnect delete webhooks: ${err instanceof Error ? err.message : String(err)}`,
+        )
+      }
+      try {
+        await this.revokeAccessToken(creds.shop, creds.accessToken)
+      } catch (err) {
+        this.logger.warn(`disconnect revoke: ${err instanceof Error ? err.message : String(err)}`)
+      }
+    }
+    await this.connections.wipeAccessToken(connection.id)
+  }
+
+  async deleteAllWebhookSubscriptions(connection: AppConnection): Promise<void> {
+    const listed = await this.listWebhookSubscriptions(connection)
+    const creds = this.crypto.decryptJson<ShopifyCredentials>(connection.credentialsEnc)
+    if (!creds.accessToken || !creds.shop) return
+    const graphqlUrl = this.adminApiUrl(creds.shop, 'graphql.json')
+    for (const sub of listed.subscriptions) {
+      if (!sub.id) continue
+      await this.shopifyWebhookMutation(graphqlUrl, creds.accessToken, {
+        query: `mutation($id: ID!) {
+          webhookSubscriptionDelete(id: $id) {
+            userErrors { field message }
+            deletedWebhookSubscriptionId
+          }
+        }`,
+        variables: { id: sub.id },
+        path: 'webhookSubscriptionDelete',
+      })
+    }
+  }
+
+  async revokeAccessToken(shop: string, accessToken: string): Promise<void> {
+    const url = this.adminApiUrl(shop, 'api_permissions/current.json')
+    const res = await fetch(url, {
+      method: 'DELETE',
+      headers: { 'X-Shopify-Access-Token': accessToken, Accept: 'application/json' },
+    })
+    if (res.status === 401 || res.status === 403 || res.status === 404) {
+      // déjà révoqué / app uninstalled — OK
+      return
+    }
+    if (!res.ok) {
+      throw new Error(`Shopify revoke HTTP ${res.status}`)
+    }
+  }
 
   verifyWebhook(rawBody: Buffer, headers: HeadersMap, connection: AppConnection): boolean {
     return verifyShopifyHmac(rawBody, headers, connection, this.crypto)
@@ -433,7 +517,10 @@ export class ShopifyAdapter implements AppAdapter {
     await this.registerWebhooksDetailed(connection)
   }
 
-  /** Enregistre les webhooks et remonte les userErrors Shopify (idempotent si déjà pris). */
+  /**
+   * Aligne les webhooks Shopify sur PUBLIC_API_URL :
+   * keep / update / create / delete (pas de doublons).
+   */
   async registerWebhooksDetailed(connection: AppConnection): Promise<{
     callbackUrl: string
     results: ShopifyWebhookRegistrationResult[]
@@ -450,53 +537,137 @@ export class ShopifyAdapter implements AppAdapter {
       }
     }
 
+    let listed: { expectedCallbackUrl: string; subscriptions: ShopifyWebhookSubscriptionRow[] }
+    try {
+      listed = await this.listWebhookSubscriptions(connection)
+    } catch (err) {
+      if (isProviderAuthError(err)) {
+        await this.connections.recordAuthFailure(connection.id, err.message)
+        throw err
+      }
+      const message = err instanceof Error ? err.message : String(err)
+      this.logger.warn(`Shopify listWebhookSubscriptions: ${message}`)
+      await this.connections.markError(connection.id, message)
+      return {
+        callbackUrl,
+        results: SHOPIFY_WEBHOOK_TOPICS.map((topic) => ({ topic, ok: false, errors: [message] })),
+      }
+    }
+
+    const plan = planShopifyWebhookSync({
+      callbackUrl,
+      subscriptions: listed.subscriptions.map((s) => ({
+        id: s.id,
+        topic: s.topic,
+        callbackUrl: s.callbackUrl,
+      })),
+    })
+
     const graphqlUrl = this.adminApiUrl(creds.shop, 'graphql.json')
     const results: ShopifyWebhookRegistrationResult[] = []
 
-    for (const topic of SHOPIFY_WEBHOOK_TOPICS) {
+    for (const action of plan) {
       try {
-        const res = await fetch(graphqlUrl, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'X-Shopify-Access-Token': creds.accessToken,
-          },
-          body: JSON.stringify({
+        if (action.op === 'keep') {
+          results.push({ topic: action.topic, ok: true, errors: [], action: 'keep' })
+          continue
+        }
+
+        if (action.op === 'delete') {
+          const errors = await this.shopifyWebhookMutation(graphqlUrl, creds.accessToken, {
+            query: `mutation($id: ID!) {
+              webhookSubscriptionDelete(id: $id) {
+                userErrors { field message }
+                deletedWebhookSubscriptionId
+              }
+            }`,
+            variables: { id: action.id },
+            path: 'webhookSubscriptionDelete',
+          })
+          const real = errors.filter((m) => !isBenignWebhookAlreadyTaken(m))
+          const ok = real.length === 0
+          if (!ok) {
+            this.logger.warn(`Shopify webhookSubscriptionDelete ${action.topic}: ${real.join(' | ')}`)
+          }
+          results.push({ topic: action.topic, ok, errors: real, action: 'delete' })
+          continue
+        }
+
+        if (action.op === 'update') {
+          const errors = await this.shopifyWebhookMutation(graphqlUrl, creds.accessToken, {
+            query: `mutation($id: ID!, $callbackUrl: URL!) {
+              webhookSubscriptionUpdate(id: $id, webhookSubscription: { callbackUrl: $callbackUrl }) {
+                userErrors { field message }
+                webhookSubscription { id }
+              }
+            }`,
+            variables: { id: action.id, callbackUrl: action.callbackUrl },
+            path: 'webhookSubscriptionUpdate',
+          })
+          const real = errors.filter((m) => !isBenignWebhookAlreadyTaken(m))
+          if (real.length === 0) {
+            results.push({ topic: action.topic, ok: true, errors: errors.length ? errors : [], action: 'update' })
+            continue
+          }
+          // Fallback delete + create si update refuse
+          this.logger.warn(
+            `Shopify webhookSubscriptionUpdate ${action.topic}: ${real.join(' | ')} — fallback delete+create`,
+          )
+          await this.shopifyWebhookMutation(graphqlUrl, creds.accessToken, {
+            query: `mutation($id: ID!) {
+              webhookSubscriptionDelete(id: $id) {
+                userErrors { field message }
+                deletedWebhookSubscriptionId
+              }
+            }`,
+            variables: { id: action.id },
+            path: 'webhookSubscriptionDelete',
+          })
+          const createErrors = await this.shopifyWebhookMutation(graphqlUrl, creds.accessToken, {
             query: `mutation($topic: WebhookSubscriptionTopic!, $callbackUrl: URL!) {
               webhookSubscriptionCreate(topic: $topic, webhookSubscription: { callbackUrl: $callbackUrl, format: JSON }) {
                 userErrors { field message }
                 webhookSubscription { id }
               }
             }`,
-            variables: { topic, callbackUrl },
-          }),
-        })
-        if (res.status === 401 || res.status === 403) {
-          throw new ProviderAuthError(`Shopify ${res.status}`, res.status)
-        }
-        const json = (await res.json()) as {
-          errors?: Array<{ message?: string }>
-          data?: {
-            webhookSubscriptionCreate?: {
-              userErrors?: Array<{ message?: string }>
-              webhookSubscription?: { id?: string } | null
-            }
+            variables: { topic: action.topic, callbackUrl: action.callbackUrl },
+            path: 'webhookSubscriptionCreate',
+          })
+          const createReal = createErrors.filter((m) => !isBenignWebhookAlreadyTaken(m))
+          const ok = createReal.length === 0
+          if (!ok) {
+            this.logger.warn(`Shopify webhookSubscriptionCreate ${action.topic}: ${createReal.join(' | ')}`)
           }
+          results.push({
+            topic: action.topic,
+            ok,
+            errors: ok && createErrors.length ? createErrors : createReal,
+            action: 'update',
+          })
+          continue
         }
-        const gqlErrors = (json.errors ?? []).map((e) => e.message ?? 'GraphQL error').filter(Boolean)
-        const userErrors = (json.data?.webhookSubscriptionCreate?.userErrors ?? [])
-          .map((e) => e.message ?? '')
-          .filter(Boolean)
-        const allErrors = [...gqlErrors, ...userErrors]
-        const realErrors = allErrors.filter((msg) => !isBenignWebhookAlreadyTaken(msg))
-        const ok = realErrors.length === 0 && res.ok
+
+        // create
+        const createErrors = await this.shopifyWebhookMutation(graphqlUrl, creds.accessToken, {
+          query: `mutation($topic: WebhookSubscriptionTopic!, $callbackUrl: URL!) {
+            webhookSubscriptionCreate(topic: $topic, webhookSubscription: { callbackUrl: $callbackUrl, format: JSON }) {
+              userErrors { field message }
+              webhookSubscription { id }
+            }
+          }`,
+          variables: { topic: action.topic, callbackUrl: action.callbackUrl },
+          path: 'webhookSubscriptionCreate',
+        })
+        const createReal = createErrors.filter((m) => !isBenignWebhookAlreadyTaken(m))
+        const ok = createReal.length === 0
         if (!ok) {
-          this.logger.warn(`Shopify webhookSubscriptionCreate ${topic}: ${realErrors.join(' | ') || `HTTP ${res.status}`}`)
+          this.logger.warn(`Shopify webhookSubscriptionCreate ${action.topic}: ${createReal.join(' | ')}`)
         }
         results.push({
-          topic,
+          topic: action.topic,
           ok,
-          errors: ok && allErrors.length ? allErrors : realErrors.length ? realErrors : res.ok ? [] : [`HTTP ${res.status}`],
+          errors: ok && createErrors.length ? createErrors : createReal,
+          action: 'create',
         })
       } catch (err) {
         if (isProviderAuthError(err)) {
@@ -504,12 +675,29 @@ export class ShopifyAdapter implements AppAdapter {
           throw err
         }
         const message = err instanceof Error ? err.message : String(err)
-        this.logger.warn(`Shopify webhookSubscriptionCreate ${topic}: ${message}`)
-        results.push({ topic, ok: false, errors: [message] })
+        this.logger.warn(`Shopify webhook sync ${action.op} ${action.topic}: ${message}`)
+        results.push({ topic: action.topic, ok: false, errors: [message], action: action.op })
       }
     }
 
-    const failed = results.filter((r) => !r.ok)
+    const topicResults = SHOPIFY_WEBHOOK_TOPICS.map((topic) => {
+      const related = results.filter((r) => r.topic === topic)
+      if (!related.length) return { topic, ok: false, errors: ['aucune action'] }
+      const failed = related.filter((r) => !r.ok)
+      if (failed.length) {
+        return {
+          topic,
+          ok: false,
+          errors: failed.flatMap((r) => r.errors),
+          action: related.find((r) => r.action === 'update' || r.action === 'create' || r.action === 'keep')?.action,
+        }
+      }
+      const primary =
+        related.find((r) => r.action === 'keep' || r.action === 'update' || r.action === 'create') ?? related[0]
+      return { topic, ok: true, errors: primary.errors ?? [], action: primary.action }
+    })
+
+    const failed = topicResults.filter((r) => !r.ok)
     if (failed.length) {
       const summary = failed
         .map((r) => `${r.topic}: ${r.errors.join('; ') || 'échec'}`)
@@ -517,6 +705,7 @@ export class ShopifyAdapter implements AppAdapter {
         .slice(0, 2000)
       await this.connections.markError(connection.id, summary)
     } else {
+      await this.connections.setLastRegisteredCallbackUrl(connection.id, callbackUrl)
       const current = await this.connections.getById(connection.id)
       if (
         current &&
@@ -527,24 +716,125 @@ export class ShopifyAdapter implements AppAdapter {
       }
     }
 
-    return { callbackUrl, results }
+    return { callbackUrl, results: topicResults }
   }
 
-  async fetchOrdersSince(connection: AppConnection, since: Date): Promise<NormalizedOrder[]> {
-    const creds = this.crypto.decryptJson<ShopifyCredentials>(connection.credentialsEnc)
-    if (!creds.accessToken || !creds.shop) return []
-    const url =
-      this.adminApiUrl(creds.shop, 'orders.json') +
-      `?status=any&updated_at_min=${encodeURIComponent(since.toISOString())}&limit=50`
-    const res = await fetch(url, {
-      headers: { 'X-Shopify-Access-Token': creds.accessToken, Accept: 'application/json' },
+  private async shopifyWebhookMutation(
+    graphqlUrl: string,
+    accessToken: string,
+    args: { query: string; variables: Record<string, unknown>; path: string },
+  ): Promise<string[]> {
+    const res = await fetch(graphqlUrl, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Shopify-Access-Token': accessToken,
+      },
+      body: JSON.stringify({ query: args.query, variables: args.variables }),
     })
     if (res.status === 401 || res.status === 403) {
       throw new ProviderAuthError(`Shopify ${res.status}`, res.status)
     }
-    if (!res.ok) return []
-    const json = (await res.json()) as { orders?: unknown[] }
-    return (json.orders ?? []).map((order) => mapShopifyOrder(order))
+    const json = (await res.json()) as {
+      errors?: Array<{ message?: string }>
+      data?: Record<string, { userErrors?: Array<{ message?: string }> } | null | undefined>
+    }
+    const gqlErrors = (json.errors ?? []).map((e) => e.message ?? 'GraphQL error').filter(Boolean)
+    const userErrors = (json.data?.[args.path]?.userErrors ?? []).map((e) => e.message ?? '').filter(Boolean)
+    if (!res.ok && !gqlErrors.length && !userErrors.length) {
+      return [`HTTP ${res.status}`]
+    }
+    return [...gqlErrors, ...userErrors]
+  }
+
+  /**
+   * Fetch paginé GraphQL (cursors) jusqu’à épuisement. Respecte throttleStatus / 429 Retry-After.
+   */
+  async fetchOrdersSince(connection: AppConnection, since: Date): Promise<NormalizedOrder[]> {
+    const creds = this.crypto.decryptJson<ShopifyCredentials>(connection.credentialsEnc)
+    if (!creds.accessToken || !creds.shop) return []
+
+    const graphqlUrl = this.adminApiUrl(creds.shop, 'graphql.json')
+    const query = buildOrdersSearchQuery(since)
+    const collected: unknown[] = []
+    let cursor: string | null = null
+    let hasNext = true
+    let pages = 0
+    const maxPages = 500
+
+    while (hasNext && pages < maxPages) {
+      pages += 1
+      const { page, retryAfterSec } = await this.fetchOrdersGraphqlPage({
+        graphqlUrl,
+        accessToken: creds.accessToken,
+        query,
+        cursor,
+      })
+      await respectShopifyThrottle({
+        throttleStatus: page.throttleStatus,
+        retryAfterSec,
+      })
+      collected.push(...page.orders)
+      hasNext = page.hasNextPage
+      cursor = page.endCursor
+      if (hasNext) await sleepMs(50)
+    }
+
+    return normalizeFetchedOrders(collected)
+  }
+
+  private async fetchOrdersGraphqlPage(args: {
+    graphqlUrl: string
+    accessToken: string
+    query: string
+    cursor: string | null
+  }): Promise<{ page: ReturnType<typeof mapGraphqlOrdersPage>; retryAfterSec: number | null }> {
+    let attempt = 0
+    while (attempt < 6) {
+      attempt += 1
+      const res = await fetch(args.graphqlUrl, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Shopify-Access-Token': args.accessToken,
+        },
+        body: JSON.stringify({
+          query: ORDERS_BULK_QUERY,
+          variables: {
+            cursor: args.cursor,
+            query: args.query,
+            first: SHOPIFY_ORDERS_PAGE_SIZE,
+          },
+        }),
+      })
+      if (res.status === 401 || res.status === 403) {
+        throw new ProviderAuthError(`Shopify ${res.status}`, res.status)
+      }
+      if (res.status === 429) {
+        const retryAfter = Number(res.headers.get('retry-after') || '2')
+        await respectShopifyThrottle({
+          throttleStatus: null,
+          retryAfterSec: Number.isFinite(retryAfter) ? retryAfter : 2,
+        })
+        continue
+      }
+      if (!res.ok) {
+        throw new BadRequestException(`Shopify orders GraphQL HTTP ${res.status}`)
+      }
+      const json = (await res.json()) as Parameters<typeof mapGraphqlOrdersPage>[0] & {
+        errors?: Array<{ message?: string }>
+      }
+      if (json.errors?.length) {
+        const msg = json.errors.map((e) => e.message).filter(Boolean).join('; ')
+        if (/throttl/i.test(msg)) {
+          await sleepMs(2000 * attempt)
+          continue
+        }
+        throw new BadRequestException(msg || 'Shopify GraphQL orders error')
+      }
+      return { page: mapGraphqlOrdersPage(json), retryAfterSec: null }
+    }
+    throw new BadRequestException('Shopify orders GraphQL: trop de retries (429)')
   }
 
   /** Version Admin API : SHOPIFY_API_VERSION ou défaut 2026-10. */
@@ -559,8 +849,10 @@ export class ShopifyAdapter implements AppAdapter {
   }
 
   private stateSecret() {
-    const secret = this.config.get<string>(APP_CREDENTIALS_ENCRYPTION_KEY)?.trim()
-    if (!secret) throw new BadRequestException('Clé de chiffrement manquante')
+    const secret = this.config.get<string>(OAUTH_STATE_SECRET)?.trim()
+    if (!secret) {
+      throw new BadRequestException(`${OAUTH_STATE_SECRET} manquant — le serveur ne peut pas signer l’état OAuth.`)
+    }
     return secret
   }
 
@@ -571,11 +863,6 @@ export class ShopifyAdapter implements AppAdapter {
       'http://localhost:5001'
     )
   }
-}
-
-/** Shopify renvoie cette erreur quand le callback est déjà enregistré pour le topic — OK idempotent. */
-export function isBenignWebhookAlreadyTaken(message: string): boolean {
-  return /already been taken/i.test(message)
 }
 
 export function verifyShopifyOAuthQuery(

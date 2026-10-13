@@ -1,4 +1,5 @@
 import { normalizeTnPhone, type NormalizedOrder } from '../../core/normalized-order'
+import { minimizeShopifyRaw } from './shopify-raw-minimize'
 
 type ShopifyMoney = { amount?: string; shop_money?: { amount?: string } }
 
@@ -78,6 +79,6 @@ export function mapShopifyOrder(payload: unknown): NormalizedOrder {
     }),
     externalStatus: String(order.fulfilment_status ?? order.financial_status ?? ''),
     cancelled: Boolean(order.cancelled_at),
-    raw: payload,
+    raw: minimizeShopifyRaw(payload),
   }
 }

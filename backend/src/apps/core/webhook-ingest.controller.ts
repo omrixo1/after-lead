@@ -2,6 +2,7 @@ import {
   BadRequestException,
   Controller,
   HttpCode,
+  Logger,
   Param,
   Post,
   Req,
@@ -15,12 +16,16 @@ import type { RequestWithRawBody } from '../../common/raw-body'
 import { PrismaService } from '../../prisma/prisma.service'
 import { AppRegistry } from './app-registry'
 import { headerValue, requestHeaders } from './app-adapter.interface'
+import { WebhookWorker } from './webhook-worker'
 
 @Controller('webhooks')
 export class WebhookIngestController {
+  private readonly logger = new Logger(WebhookIngestController.name)
+
   constructor(
     private readonly registry: AppRegistry,
     private readonly prisma: PrismaService,
+    private readonly worker: WebhookWorker,
   ) {}
 
   @Public()
@@ -64,6 +69,17 @@ export class WebhookIngestController {
       throw new UnauthorizedException('Connexion introuvable')
     }
 
+    // APP_UNINSTALLED : accepter même si déjà DISCONNECTED (wipe token).
+    const topicHint = headerValue(headers, 'x-shopify-topic').toLowerCase()
+    const isUninstall = topicHint.includes('app/uninstalled') || topicHint.includes('app_uninstalled')
+
+    if (connection.status !== 'CONNECTED' && !isUninstall) {
+      this.logger.warn(
+        `Webhook ignored status=${connection.status} provider=${provider} connection=${connection.id} topic=${topicHint}`,
+      )
+      return { ok: true, ignored: 'not_connected' }
+    }
+
     if (!adapter.verifyWebhook(rawBody, headers, connection)) {
       throw new UnauthorizedException('Signature webhook invalide')
     }
@@ -90,8 +106,9 @@ export class WebhookIngestController {
     const meta = adapter.getEventMeta(headers, body)
     if (!meta.eventId) throw new BadRequestException('eventId manquant')
 
+    let receiptId: string
     try {
-      await this.prisma.webhookReceipt.create({
+      const created = await this.prisma.webhookReceipt.create({
         data: {
           connectionId: connection.id,
           eventId: meta.eventId,
@@ -99,7 +116,9 @@ export class WebhookIngestController {
           payload: body as Prisma.InputJsonValue,
           status: 'PENDING',
         },
+        select: { id: true },
       })
+      receiptId = created.id
     } catch (err) {
       if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') {
         return { ok: true, duplicate: true }
@@ -107,6 +126,12 @@ export class WebhookIngestController {
       throw err
     }
 
+    void this.prisma.appConnection
+      .update({ where: { id: connection.id }, data: { lastWebhookAt: new Date() } })
+      .catch(() => undefined)
+
+    // Répondre 200 immédiatement ; traitement en microtask (cron 10s = fallback).
+    this.worker.enqueueKick(receiptId)
     return { ok: true }
   }
 }
