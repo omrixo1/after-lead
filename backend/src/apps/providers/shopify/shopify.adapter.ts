@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable, Logger } from '@nestjs/common'
+import { BadRequestException, Injectable, Logger, Optional } from '@nestjs/common'
 import type { AppConnection } from '@prisma/client'
 import { createHmac, randomBytes } from 'crypto'
 
@@ -15,6 +15,7 @@ import type {
 import { headerValue } from '../../core/app-adapter.interface'
 import { ConnectionsService } from '../../core/connections.service'
 import { CredentialsCryptoService } from '../../core/credentials-crypto'
+import { PublicApiUrlService } from '../../core/public-api-url.service'
 import type { NormalizedOrder } from '../../core/normalized-order'
 import { buildOAuthState, OAuthStateError, verifyOAuthState } from '../../core/oauth-state'
 import { isProviderAuthError, ProviderAuthError } from '../../core/provider-auth-error'
@@ -81,6 +82,7 @@ export class ShopifyAdapter implements AppAdapter {
     private readonly connections: ConnectionsService,
     private readonly crypto: CredentialsCryptoService,
     private readonly config: ConfigService,
+    @Optional() private readonly publicApi?: PublicApiUrlService,
   ) {
     const oauthSecret = this.config.get<string>(OAUTH_STATE_SECRET)?.trim()
     if (!oauthSecret) {
@@ -154,7 +156,7 @@ export class ShopifyAdapter implements AppAdapter {
     return { connection, redirectUrl }
   }
 
-  /** Install URL pour une connexion PENDING déjà enregistrée. */
+  /** Install URL pour une connexion PENDING déjà enregistrée (state courant — préfère refreshAuthorizeUrl). */
   async installUrlFor(connection: AppConnection): Promise<string | null> {
     const creds = this.crypto.decryptJson<ShopifyCredentials & { oauthState?: string }>(connection.credentialsEnc)
     if (!creds.clientId || !creds.oauthState) return null
@@ -164,6 +166,45 @@ export class ShopifyAdapter implements AppAdapter {
       tenantId: connection.tenantId,
       connectionId: connection.id,
       nonce: creds.oauthState,
+    })
+  }
+
+  /**
+   * Régénère nonce + state OAuth (TTL 15 min) et renvoie l’authorize URL Shopify.
+   * Utilisé par le lien stable /apps/shopify/start/:token à chaque clic.
+   */
+  async refreshAuthorizeUrl(connection: AppConnection): Promise<string> {
+    const creds = this.crypto.decryptJson<ShopifyCredentials & { oauthState?: string }>(connection.credentialsEnc)
+    if (!creds.clientId || !creds.clientSecret) {
+      throw new BadRequestException('Client ID / secret manquants pour cette boutique')
+    }
+    const shop = (creds.shop || connection.externalAccountId).toLowerCase()
+    const nonce = randomBytes(16).toString('hex')
+    const updated = await this.connections.createPending({
+      tenantId: connection.tenantId,
+      provider: this.key,
+      name: connection.name,
+      externalAccountId: shop,
+      credentials: {
+        ...creds,
+        shop,
+        clientId: creds.clientId,
+        clientSecret: creds.clientSecret,
+        mode: 'oauth',
+        oauthState: nonce,
+      },
+      settings: {
+        ...((connection.settings as Record<string, unknown>) ?? {}),
+        mode: 'oauth',
+      },
+      status: 'PENDING',
+    })
+    return this.composeInstallUrl({
+      shop,
+      clientId: creds.clientId,
+      tenantId: updated.tenantId,
+      connectionId: updated.id,
+      nonce,
     })
   }
 
@@ -248,7 +289,7 @@ export class ShopifyAdapter implements AppAdapter {
   scopesRequested(): string {
     return (
       this.config.get<string>('SHOPIFY_SCOPES')?.trim() ||
-      'read_orders,write_orders,read_products,write_merchant_managed_fulfillment_orders'
+      'read_orders,write_orders,read_products,read_inventory,write_merchant_managed_fulfillment_orders'
     )
   }
 
@@ -525,6 +566,7 @@ export class ShopifyAdapter implements AppAdapter {
     callbackUrl: string
     results: ShopifyWebhookRegistrationResult[]
   }> {
+    this.publicApi?.assertUsableForWebhookRegistration()
     const creds = this.crypto.decryptJson<ShopifyCredentials>(connection.credentialsEnc)
     const callbackUrl = this.webhookCallbackUrl()
     if (!creds.accessToken || !creds.shop) {
@@ -857,6 +899,7 @@ export class ShopifyAdapter implements AppAdapter {
   }
 
   private publicApiUrl() {
+    if (this.publicApi) return this.publicApi.getBaseUrl()
     return (
       this.config.get<string>('PUBLIC_API_URL')?.replace(/\/$/, '') ||
       this.config.get<string>('BACKEND_PUBLIC_URL')?.replace(/\/$/, '') ||

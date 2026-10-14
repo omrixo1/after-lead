@@ -1,7 +1,10 @@
-import { Module } from '@nestjs/common'
+import { Module, forwardRef } from '@nestjs/common'
 import { ConfigModule } from '@nestjs/config'
 import { ScheduleModule } from '@nestjs/schedule'
 
+import { ConfirmationModule } from '../confirmation/confirmation.module'
+import { InventoryModule } from '../inventory/inventory.module'
+import { OrdersModule } from '../orders/orders.module'
 import { AppsController } from './apps.controller'
 import { ConnectionRequestsController } from './connection-requests.controller'
 import { PlatformAppsController } from './platform-apps.controller'
@@ -16,6 +19,7 @@ import { GdprWebhooksService } from './core/gdpr-webhooks.service'
 import { NotificationsService } from './core/notifications.service'
 import { OrderIngestService } from './core/order-ingest.service'
 import { PiiPurgeService } from './core/pii-purge.service'
+import { PublicApiUrlService } from './core/public-api-url.service'
 import { ReconcileService } from './core/reconcile.service'
 import { WebhookIngestController } from './core/webhook-ingest.controller'
 import { WebhookWorker } from './core/webhook-worker'
@@ -26,7 +30,13 @@ import { ShopifyWebhookBootstrapService } from './providers/shopify/shopify-webh
 import { WooCommerceAdapter } from './providers/woocommerce/woocommerce.adapter'
 
 @Module({
-  imports: [ConfigModule, ScheduleModule.forRoot()],
+  imports: [
+    ConfigModule,
+    ScheduleModule.forRoot(),
+    forwardRef(() => ConfirmationModule),
+    forwardRef(() => OrdersModule),
+    forwardRef(() => InventoryModule),
+  ],
   controllers: [
     AppsController,
     ConnectionRequestsController,
@@ -36,6 +46,7 @@ import { WooCommerceAdapter } from './providers/woocommerce/woocommerce.adapter'
     GdprWebhooksController,
   ],
   providers: [
+    PublicApiUrlService,
     CredentialsCryptoService,
     ConnectionsService,
     ConnectionRequestsService,
@@ -53,6 +64,15 @@ import { WooCommerceAdapter } from './providers/woocommerce/woocommerce.adapter'
     CustomApiStubAdapter,
     SuperAdminOrTenantsManageGuard,
   ],
-  exports: [AppRegistry, ConnectionsService, OrderIngestService, ConnectionRequestsService, ReconcileService],
+  exports: [
+    AppRegistry,
+    ConnectionsService,
+    CredentialsCryptoService,
+    NotificationsService,
+    OrderIngestService,
+    ConnectionRequestsService,
+    ReconcileService,
+    PublicApiUrlService,
+  ],
 })
 export class AppsModule {}

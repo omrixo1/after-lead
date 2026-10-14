@@ -1,13 +1,16 @@
-import { Injectable, Logger } from '@nestjs/common'
+import { Injectable, Logger, Optional } from '@nestjs/common'
 import { Cron, CronExpression } from '@nestjs/schedule'
 import { Prisma } from '@prisma/client'
 
+import { CatalogSyncService } from '../../inventory/catalog-sync.service'
+import { mapShopifyProductWebhook } from '../providers/shopify/shopify-products-fetch'
 import { PrismaService } from '../../prisma/prisma.service'
 import { AppRegistry } from './app-registry'
 import { ConnectionsService } from './connections.service'
-import { OrderIngestService } from './order-ingest.service'
+import { OrderIngestService, type OrderUpsertResult } from './order-ingest.service'
 import { isProviderAuthError } from './provider-auth-error'
 import { ReconcileService } from './reconcile.service'
+import { markWebhookDone, markWebhookEmitted } from './webhook-timeline'
 
 export const WEBHOOK_MAX_ATTEMPTS = 5
 
@@ -36,7 +39,48 @@ export class WebhookWorker {
     private readonly ingest: OrderIngestService,
     private readonly connections: ConnectionsService,
     private readonly reconcileService: ReconcileService,
+    @Optional() private readonly catalogSync?: CatalogSyncService,
   ) {}
+
+  private async handleProductTopic(
+    tx: Prisma.TransactionClient,
+    claimed: ClaimedReceipt,
+    topic: string,
+  ) {
+    if (!this.catalogSync) return
+    if (topic.includes('delete')) {
+      const inputs = mapShopifyProductWebhook(claimed.payload)
+      if (inputs.length) {
+        for (const input of inputs) {
+          await this.catalogSync.deactivateMapping({
+            tenantId: claimed.tenantId,
+            connectionId: claimed.connectionId,
+            externalVariantId: input.externalVariantId,
+            db: tx,
+          })
+        }
+      } else {
+        const productId = (claimed.payload as { id?: unknown })?.id
+        if (productId != null) {
+          await this.catalogSync.deactivateProductMappings({
+            tenantId: claimed.tenantId,
+            connectionId: claimed.connectionId,
+            externalProductId: String(productId),
+            db: tx,
+          })
+        }
+      }
+      return
+    }
+    for (const input of mapShopifyProductWebhook(claimed.payload)) {
+      await this.catalogSync.upsertCatalogVariant({
+        tenantId: claimed.tenantId,
+        connectionId: claimed.connectionId,
+        input,
+        db: tx,
+      })
+    }
+  }
 
   /**
    * Kick non-bloquant après insert (réponse HTTP 200 d’abord).
@@ -94,6 +138,7 @@ export class WebhookWorker {
 
         const isUninstall =
           topic.includes('app/uninstalled') || topic.includes('app_uninstalled')
+        let upsert: OrderUpsertResult | null = null
         if (isUninstall) {
           await tx.appConnection.update({
             where: { id: claimed.connectionId },
@@ -109,7 +154,7 @@ export class WebhookWorker {
             !topic.includes('update') &&
             !topic.includes('cancel') &&
             !topic.includes('delete')
-          await this.ingest.upsertFromNormalized({
+          upsert = await this.ingest.upsertFromNormalized({
             tenantId: claimed.tenantId,
             connectionId: claimed.connectionId,
             source: claimed.provider,
@@ -117,6 +162,8 @@ export class WebhookWorker {
             db: tx,
             preferCreate,
           })
+        } else if (topic.includes('product') && this.catalogSync) {
+          await this.handleProductTopic(tx, claimed, topic)
         }
 
         await tx.webhookReceipt.updateMany({
@@ -131,11 +178,24 @@ export class WebhookWorker {
         return {
           receiptId: claimed.id,
           connectionId: claimed.connectionId,
+          tenantId: claimed.tenantId,
+          topic: claimed.topic,
           uninstall: isUninstall,
+          upsert,
         }
       })
       if (result?.uninstall && result.connectionId) {
         await this.connections.wipeAccessToken(result.connectionId).catch(() => undefined)
+      }
+      if (result?.upsert) {
+        markWebhookDone(result.receiptId, {
+          orderId: result.upsert.order.id,
+          externalId: result.upsert.order.externalId ?? undefined,
+        })
+        this.ingest.emitLive(result.tenantId, result.upsert)
+        if (result.topic.toLowerCase().includes('orders/create') || result.topic.toLowerCase() === 'order.created') {
+          markWebhookEmitted(result.receiptId)
+        }
       }
       return result?.receiptId ?? null
     } catch (err) {
@@ -268,6 +328,7 @@ export class WebhookWorker {
    */
   async processClaimed(claimed: ClaimedReceipt) {
     try {
+      const holder: { upsert: OrderUpsertResult | null } = { upsert: null }
       await this.prisma.$transaction(async (tx) => {
         const adapter = this.registry.get(claimed.provider)
         const topic = claimed.topic.toLowerCase()
@@ -285,13 +346,15 @@ export class WebhookWorker {
             normalized.cancelled = true
           }
           // Drain / processClaimed : jamais preferCreate (évite P2002 en TX).
-          await this.ingest.upsertFromNormalized({
+          holder.upsert = await this.ingest.upsertFromNormalized({
             tenantId: claimed.tenantId,
             connectionId: claimed.connectionId,
             source: claimed.provider,
             order: normalized,
             db: tx,
           })
+        } else if (topic.includes('product') && this.catalogSync) {
+          await this.handleProductTopic(tx, claimed, topic)
         }
 
         await tx.webhookReceipt.updateMany({
@@ -304,6 +367,19 @@ export class WebhookWorker {
           },
         })
       })
+      if (holder.upsert) {
+        markWebhookDone(claimed.id, {
+          orderId: holder.upsert.order.id,
+          externalId: holder.upsert.order.externalId ?? undefined,
+        })
+        this.ingest.emitLive(claimed.tenantId, holder.upsert)
+        if (
+          claimed.topic.toLowerCase().includes('orders/create') ||
+          claimed.topic.toLowerCase() === 'order.created'
+        ) {
+          markWebhookEmitted(claimed.id)
+        }
+      }
       if (
         claimed.topic.toLowerCase().includes('app/uninstalled') ||
         claimed.topic.toLowerCase().includes('app_uninstalled')

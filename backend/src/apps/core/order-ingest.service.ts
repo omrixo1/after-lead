@@ -1,19 +1,35 @@
-import { Injectable, Logger } from '@nestjs/common'
-import { OrderStatus, Prisma } from '@prisma/client'
+import { Injectable, Logger, Optional } from '@nestjs/common'
+import { Order, OrderStatus, Prisma } from '@prisma/client'
 
+import { ConfirmationQueueEventsService } from '../../confirmation/confirmation-queue-events.service'
+import { CatalogSyncService } from '../../inventory/catalog-sync.service'
+import { OrdersEventsService } from '../../orders/orders-events.service'
 import { PrismaService } from '../../prisma/prisma.service'
 import type { NormalizedOrder } from './normalized-order'
 import { canCancelFromExternal, isEditableByExternal, mapExternalStatusHint, orderStatusRank } from './order-status'
+
+export type OrderUpsertResult = {
+  order: Order
+  kind: 'created' | 'updated' | 'noop'
+  /** Eligible for Confirmation queue SSE (COD PENDING). */
+  queueEligible: boolean
+}
 
 @Injectable()
 export class OrderIngestService {
   private readonly logger = new Logger(OrderIngestService.name)
 
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    @Optional() private readonly queueEvents?: ConfirmationQueueEventsService,
+    @Optional() private readonly ordersEvents?: OrdersEventsService,
+    @Optional() private readonly catalogSync?: CatalogSyncService,
+  ) {}
 
   /**
    * Seul point d’écriture des commandes externes.
    * Idempotent sur (connectionId, externalId).
+   * Si `db` (TX) est fourni : pas d’emit live — appeler `emitLive` après commit.
    */
   async upsertFromNormalized(input: {
     tenantId: string
@@ -27,9 +43,10 @@ export class OrderIngestService {
      * En cas de P2002 on bascule sur update.
      */
     preferCreate?: boolean
-  }) {
+  }): Promise<OrderUpsertResult> {
     const { tenantId, connectionId, source, order } = input
     const db = input.db ?? this.prisma
+    const inTx = Boolean(input.db)
     if (!order.externalId?.trim()) {
       throw new Error('NormalizedOrder.externalId requis')
     }
@@ -56,16 +73,27 @@ export class OrderIngestService {
           },
         })
       }
-      return this.applyExternalCancel({ tenantId, connectionId, source, order, existing, db })
+      const result = await this.applyExternalCancel({ tenantId, connectionId, source, order, existing, db })
+      if (!inTx) this.emitLive(tenantId, result)
+      return result
     }
 
-    const lines = order.lines as unknown as Prisma.InputJsonValue
+    const rawLines = order.lines as unknown as Array<Record<string, unknown>>
+    const enrichedLines = this.catalogSync
+      ? await this.catalogSync.enrichOrderLines({
+          tenantId,
+          connectionId,
+          lines: rawLines,
+          db: input.db,
+        })
+      : rawLines.map((l) => ({ ...l, mappingStatus: 'UNMAPPED', variantId: null }))
+    const lines = enrichedLines as unknown as Prisma.InputJsonValue
     const raw = (order.raw ?? null) as Prisma.InputJsonValue
 
     // Pas de findUnique (preferCreate) ou ligne absente → upsert ON CONFLICT
     // (safe en TX ; évite P2002/25P02 si orders/updated gagne la course).
     if (!existing) {
-      return db.order.upsert({
+      const created = await db.order.upsert({
         where: {
           connectionId_externalId: {
             connectionId,
@@ -116,6 +144,20 @@ export class OrderIngestService {
           raw,
         },
       })
+      // Éviter le ping sur upsert→update (race preferCreate) : create pur a createdAt ≈ updatedAt
+      const isCreate =
+        Math.abs(created.createdAt.getTime() - created.updatedAt.getTime()) < 250
+      const result: OrderUpsertResult = {
+        order: created,
+        kind: isCreate ? 'created' : 'updated',
+        queueEligible:
+          isCreate &&
+          created.isCod &&
+          created.status === OrderStatus.PENDING &&
+          !created.unreachableAt,
+      }
+      if (!inTx) this.emitLive(tenantId, result)
+      return result
     }
 
     if (existing.tenantId !== tenantId) {
@@ -138,26 +180,32 @@ export class OrderIngestService {
           : {}),
       }
       if (hint && orderStatusRank(hint) > orderStatusRank(existing.status) && hint !== 'CANCELLED') {
-        return db.order.update({
+        const orderRow = await db.order.update({
           where: { id: existing.id },
           data: {
             ...basePatch,
             status: hint,
           },
         })
+        const result: OrderUpsertResult = { order: orderRow, kind: 'updated', queueEligible: false }
+        if (!inTx) this.emitLive(tenantId, result)
+        return result
       }
       if (changeSummary) {
-        return db.order.update({
+        const orderRow = await db.order.update({
           where: { id: existing.id },
           data: basePatch,
         })
+        const result: OrderUpsertResult = { order: orderRow, kind: 'updated', queueEligible: false }
+        if (!inTx) this.emitLive(tenantId, result)
+        return result
       }
-      return existing
+      return { order: existing, kind: 'noop', queueEligible: false }
     }
 
     const nextStatus = this.pickStatus(existing.status, order.externalStatus)
 
-    return db.order.update({
+    const orderRow = await db.order.update({
       where: { id: existing.id },
       data: {
         externalNumber: order.externalNumber ?? existing.externalNumber,
@@ -178,6 +226,32 @@ export class OrderIngestService {
         status: nextStatus,
         raw,
       },
+    })
+    const result: OrderUpsertResult = { order: orderRow, kind: 'updated', queueEligible: false }
+    if (!inTx) this.emitLive(tenantId, result)
+    return result
+  }
+
+  /** Emit SSE après commit TX (Commandes + Confirmation). */
+  emitLive(tenantId: string, result: OrderUpsertResult) {
+    if (result.kind === 'noop') return
+    const { order } = result
+    if (result.kind === 'created') {
+      this.ordersEvents?.notifyCreated(tenantId, order.id, {
+        status: order.status,
+        isCod: order.isCod,
+      })
+      if (result.queueEligible) {
+        this.queueEvents?.notifyOrderAvailable(tenantId, {
+          orderId: order.id,
+          reason: 'created',
+        })
+      }
+      return
+    }
+    this.ordersEvents?.notifyUpdated(tenantId, order.id, {
+      status: order.status,
+      isCod: order.isCod,
     })
   }
 
@@ -223,10 +297,10 @@ export class OrderIngestService {
     order: NormalizedOrder
     existing: Awaited<ReturnType<PrismaService['order']['findUnique']>>
     db: Prisma.TransactionClient | PrismaService
-  }) {
+  }): Promise<OrderUpsertResult> {
     const { tenantId, connectionId, source, order, existing, db } = args
     if (!existing) {
-      return db.order.create({
+      const orderRow = await db.order.create({
         data: {
           tenantId,
           connectionId,
@@ -253,12 +327,13 @@ export class OrderIngestService {
           createdAtExternal: order.createdAt,
         },
       })
+      return { order: orderRow, kind: 'created', queueEligible: false }
     }
 
     if (existing.tenantId !== tenantId) throw new Error('Connexion / commande hors tenant')
 
     if (canCancelFromExternal(existing.status)) {
-      return db.order.update({
+      const orderRow = await db.order.update({
         where: { id: existing.id },
         data: {
           status: 'CANCELLED',
@@ -268,9 +343,10 @@ export class OrderIngestService {
           raw: (order.raw ?? existing.raw) as Prisma.InputJsonValue,
         },
       })
+      return { order: orderRow, kind: 'updated', queueEligible: false }
     }
 
-    return db.order.update({
+    const orderRow = await db.order.update({
       where: { id: existing.id },
       data: {
         cancelFlagged: true,
@@ -278,5 +354,6 @@ export class OrderIngestService {
         raw: (order.raw ?? existing.raw) as Prisma.InputJsonValue,
       },
     })
+    return { order: orderRow, kind: 'updated', queueEligible: false }
   }
 }

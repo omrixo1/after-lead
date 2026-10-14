@@ -47,7 +47,14 @@ describe('planShopifyWebhookSync', () => {
     })
     expect(plan.find((a) => a.topic === 'ORDERS_CREATE')?.op).toBe('keep')
     expect(plan.filter((a) => a.op === 'create').map((a) => a.topic).sort()).toEqual(
-      ['APP_UNINSTALLED', 'ORDERS_CANCELLED', 'ORDERS_UPDATED'].sort(),
+      [
+        'APP_UNINSTALLED',
+        'ORDERS_CANCELLED',
+        'ORDERS_UPDATED',
+        'PRODUCTS_CREATE',
+        'PRODUCTS_DELETE',
+        'PRODUCTS_UPDATE',
+      ].sort(),
     )
   })
 
@@ -99,10 +106,10 @@ describe('planShopifyWebhookSync', () => {
     const plan = planShopifyWebhookSync({
       callbackUrl: CURRENT,
       subscriptions: [
-        { id: 'gid://x', topic: 'PRODUCTS_CREATE', callbackUrl: OLD },
+        { id: 'gid://x', topic: 'CUSTOMERS_CREATE', callbackUrl: OLD },
       ],
     })
-    expect(plan.every((a) => a.topic !== 'PRODUCTS_CREATE')).toBe(true)
+    expect(plan.every((a) => a.topic !== 'CUSTOMERS_CREATE')).toBe(true)
     expect(plan.filter((a) => a.op === 'create')).toHaveLength(SHOPIFY_WEBHOOK_TOPICS.length)
   })
 })

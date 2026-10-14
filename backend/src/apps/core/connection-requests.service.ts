@@ -10,6 +10,13 @@ import { ConnectionRequestStatus, type AppConnection } from '@prisma/client'
 import { PrismaService } from '../../prisma/prisma.service'
 import { AppRegistry } from './app-registry'
 import { ConnectionsService } from './connections.service'
+import { PublicApiUrlService } from './public-api-url.service'
+import {
+  buildStableInstallUrl,
+  hashInstallToken,
+  installLinkExpiresAt,
+  issueInstallTokenPlain,
+} from './install-link-token'
 import { NotificationsService } from './notifications.service'
 import { ShopifyAdapter } from '../providers/shopify/shopify.adapter'
 
@@ -42,6 +49,7 @@ export class ConnectionRequestsService {
     private readonly connections: ConnectionsService,
     private readonly registry: AppRegistry,
     private readonly notifications: NotificationsService,
+    private readonly publicApi: PublicApiUrlService,
   ) {}
 
   /** Vue marchand pour un provider (multi-boutiques : connections[] + connexion « courante »). */
@@ -62,13 +70,13 @@ export class ConnectionRequestsService {
     const publicConnections = connections.map((c) => this.connections.toPublic(c))
 
     if (connection?.status === 'CONNECTED') {
-      // Stats chargées à part côté client — évite de bloquer l’UI détail
+      const stats = await this.connectionStats(connection)
       return {
         state: 'CONNECTED' as const,
         request: request ? this.serializeRequest(request) : null,
         connection: this.connections.toPublic(connection),
         connections: publicConnections,
-        stats: null,
+        stats,
       }
     }
     if (connection?.status === 'ERROR') {
@@ -90,16 +98,11 @@ export class ConnectionRequestsService {
       }
     }
     if (request?.status === ConnectionRequestStatus.READY_TO_INSTALL || connection?.status === 'PENDING') {
-      let installUrl = request?.installUrl ?? null
-      if (!installUrl && connection?.status === 'PENDING' && provider === 'shopify') {
-        const adapter = this.registry.get('shopify') as ShopifyAdapter
-        installUrl = await adapter.installUrlFor(connection)
-      }
+      // Toujours le lien stable After Lead (jamais l’authorize Shopify brut).
+      const installUrl = request?.installUrl ?? null
       return {
         state: 'READY_TO_INSTALL' as const,
-        request: request
-          ? this.serializeRequest({ ...request, installUrl: installUrl ?? request.installUrl })
-          : null,
+        request: request ? this.serializeRequest(request) : null,
         connection: connection ? this.connections.toPublic(connection) : null,
         connections: publicConnections,
         installUrl,
@@ -378,32 +381,110 @@ export class ConnectionRequestsService {
       },
     })
 
-    const installUrl = result.redirectUrl || (await adapter.installUrlFor(result.connection))
-    const updated = await this.prisma.connectionRequest.update({
-      where: { id: row.id },
-      data: {
-        status: ConnectionRequestStatus.READY_TO_INSTALL,
-        connectionId: result.connection.id,
-        installUrl: installUrl ?? null,
-        readyAt: new Date(),
-      },
-    })
+    const issued = await this.issueStableInstallLink(row.id, result.connection.id)
+    const updated = issued.request
 
     await this.notifications.notifyTenantManagers(row.tenantId, {
       type: 'connection_request.ready',
       title: 'Shopify prêt à installer',
       body: `Votre boutique ${row.externalAccountId} est prête. Ouvrez Applications → Shopify et cliquez sur Installer.`,
       href: '/app/apps/shopify',
-      meta: { requestId: row.id, installUrl },
+      meta: { requestId: row.id, installUrl: issued.installUrl },
       emailSubject: 'After Lead — installez Shopify',
     })
 
     return {
       request: this.serializeRequest(updated),
       connectionId: result.connection.id,
-      installUrl,
-      whatsappMessage: this.whatsappMessage(row.externalAccountId, installUrl),
+      installUrl: issued.installUrl,
+      installTokenExpiresAt: issued.expiresAt.toISOString(),
+      whatsappMessage: this.whatsappMessage(row.externalAccountId, issued.installUrl),
     }
+  }
+
+  /** Régénère le token opaque (lien stable) — admin. */
+  async regenerateInstallLink(id: string) {
+    const row = await this.requireRequest(id)
+    if (row.status !== ConnectionRequestStatus.READY_TO_INSTALL) {
+      throw new BadRequestException('Régénération disponible uniquement quand la demande est prête à installer')
+    }
+    if (!row.connectionId) throw new BadRequestException('Aucune connexion liée à cette demande')
+    const issued = await this.issueStableInstallLink(row.id, row.connectionId)
+    return {
+      request: this.serializeRequest(issued.request),
+      installUrl: issued.installUrl,
+      installTokenExpiresAt: issued.expiresAt.toISOString(),
+      whatsappMessage: this.whatsappMessage(row.externalAccountId, issued.installUrl),
+    }
+  }
+
+  /**
+   * Valide le token opaque et renvoie une authorize URL Shopify fraîche (nouveau state).
+   */
+  async beginInstallFromStableToken(
+    plainToken: string,
+  ): Promise<{ authorizeUrl: string } | { error: string; status: number }> {
+    const token = plainToken?.trim()
+    if (!token) {
+      return { error: 'Lien d’installation invalide.', status: 400 }
+    }
+    const hash = hashInstallToken(token)
+    const row = await this.prisma.connectionRequest.findFirst({
+      where: { installTokenHash: hash },
+      include: { connection: true },
+    })
+    if (!row || !row.installTokenHash) {
+      return {
+        error: 'Lien expiré ou invalide. Contactez After Lead pour obtenir un nouveau lien d’installation.',
+        status: 410,
+      }
+    }
+    if (!row.installTokenExpiresAt || row.installTokenExpiresAt.getTime() < Date.now()) {
+      return {
+        error: 'Lien expiré. Contactez After Lead pour obtenir un nouveau lien d’installation.',
+        status: 410,
+      }
+    }
+    if (row.status !== ConnectionRequestStatus.READY_TO_INSTALL) {
+      return {
+        error: 'Cette demande n’est plus prête à installer. Contactez After Lead.',
+        status: 409,
+      }
+    }
+    if (!row.connection) {
+      return { error: 'Connexion introuvable pour cette demande.', status: 404 }
+    }
+    const adapter = this.registry.get('shopify') as ShopifyAdapter
+    try {
+      const authorizeUrl = await adapter.refreshAuthorizeUrl(row.connection)
+      return { authorizeUrl }
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Impossible de démarrer l’installation'
+      return { error: message, status: 500 }
+    }
+  }
+
+  private async issueStableInstallLink(requestId: string, connectionId: string) {
+    const plain = issueInstallTokenPlain()
+    const hash = hashInstallToken(plain)
+    const expiresAt = installLinkExpiresAt()
+    const installUrl = buildStableInstallUrl(this.publicApiBase(), plain)
+    const request = await this.prisma.connectionRequest.update({
+      where: { id: requestId },
+      data: {
+        status: ConnectionRequestStatus.READY_TO_INSTALL,
+        connectionId,
+        installUrl,
+        installTokenHash: hash,
+        installTokenExpiresAt: expiresAt,
+        readyAt: new Date(),
+      },
+    })
+    return { request, installUrl, expiresAt, plainToken: plain }
+  }
+
+  private publicApiBase() {
+    return this.publicApi.getBaseUrl()
   }
 
   async completeForConnection(connectionId: string) {
@@ -432,6 +513,8 @@ export class ConnectionRequestsService {
           status: ConnectionRequestStatus.COMPLETED,
           connectionId: conn.id,
           completedAt: new Date(),
+          installTokenHash: null,
+          installTokenExpiresAt: null,
         },
       })
     }
@@ -440,6 +523,8 @@ export class ConnectionRequestsService {
       data: {
         status: ConnectionRequestStatus.COMPLETED,
         completedAt: new Date(),
+        installTokenHash: null,
+        installTokenExpiresAt: null,
       },
     })
   }
@@ -494,18 +579,15 @@ export class ConnectionRequestsService {
   }
 
   shopifySetupMeta() {
-    const api =
-      process.env.PUBLIC_API_URL?.replace(/\/$/, '') ||
-      process.env.BACKEND_PUBLIC_URL?.replace(/\/$/, '') ||
-      'http://localhost:5001'
+    const api = this.publicApi.getBaseUrl()
     const scopes =
       process.env.SHOPIFY_SCOPES?.trim() ||
-      'read_orders,write_orders,read_products,write_merchant_managed_fulfillment_orders'
+      'read_orders,write_orders,read_products,read_inventory,write_merchant_managed_fulfillment_orders'
     return {
       publicApiUrl: api,
       appUrl: `${api}/apps/shopify/install`,
       redirectUrl: `${api}/apps/shopify/callback`,
-      webhookUrl: `${api}/webhooks/shopify`,
+      webhookUrl: this.publicApi.webhookCallbackUrl(),
       scopes,
       webhookTopics: [
         'orders/create',

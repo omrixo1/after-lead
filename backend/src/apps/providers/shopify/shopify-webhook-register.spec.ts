@@ -3,8 +3,8 @@ import { ConfigService } from '@nestjs/config'
 import { OAUTH_STATE_SECRET, ShopifyAdapter } from './shopify.adapter'
 import { SHOPIFY_WEBHOOK_TOPICS } from './shopify-webhook-sync'
 
-const OLD = 'https://old.trycloudflare.com/webhooks/shopify'
-const NEW = 'https://new.trycloudflare.com/webhooks/shopify'
+const OLD = 'https://old.example.com/webhooks/shopify'
+const NEW = 'https://new.example.com/webhooks/shopify'
 
 describe('ShopifyAdapter.registerWebhooksDetailed URL change', () => {
   const connections = {
@@ -27,7 +27,7 @@ describe('ShopifyAdapter.registerWebhooksDetailed URL change', () => {
       crypto as never,
       {
         get: (key: string) => {
-          if (key === 'PUBLIC_API_URL') return 'https://new.trycloudflare.com'
+          if (key === 'PUBLIC_API_URL') return 'https://new.example.com'
           if (key === 'SHOPIFY_API_VERSION') return '2026-10'
           if (key === OAUTH_STATE_SECRET) return 'k'
           return undefined
@@ -156,7 +156,16 @@ describe('ShopifyAdapter.registerWebhooksDetailed URL change', () => {
                       endpoint: { callbackUrl: OLD },
                     },
                   },
-                  ...(['ORDERS_UPDATED', 'ORDERS_CANCELLED', 'APP_UNINSTALLED'] as const).map((topic, i) => ({
+                  ...(
+                    [
+                      'ORDERS_UPDATED',
+                      'ORDERS_CANCELLED',
+                      'PRODUCTS_CREATE',
+                      'PRODUCTS_UPDATE',
+                      'PRODUCTS_DELETE',
+                      'APP_UNINSTALLED',
+                    ] as const
+                  ).map((topic, i) => ({
                     node: {
                       id: `gid://ok-${i}`,
                       topic,

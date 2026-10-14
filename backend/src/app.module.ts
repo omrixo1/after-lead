@@ -29,6 +29,8 @@ import { HealthModule } from './health/health.module'
 import { PlatformAdminModule } from './platform-admin/platform-admin.module'
 import { TenantContextModule } from './common/tenant/tenant-context.module'
 import { AppsModule } from './apps/apps.module'
+import { ConfirmationModule } from './confirmation/confirmation.module'
+import { InventoryModule } from './inventory/inventory.module'
 import { OrdersModule } from './orders/orders.module'
 import { TeamModule } from './team/team.module'
 
@@ -53,6 +55,8 @@ import { TeamModule } from './team/team.module'
     PlatformAdminModule,
     AppsModule,
     OrdersModule,
+    ConfirmationModule,
+    InventoryModule,
     TeamModule,
   ],
   providers: [

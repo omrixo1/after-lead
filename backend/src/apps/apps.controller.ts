@@ -27,6 +27,7 @@ import { PrismaService } from '../prisma/prisma.service'
 import { AppRegistry } from './core/app-registry'
 import { ConnectionRequestsService } from './core/connection-requests.service'
 import { ConnectionsService } from './core/connections.service'
+import { PublicApiUrlService } from './core/public-api-url.service'
 import { ReconcileService } from './core/reconcile.service'
 import { ShopifyAdapter } from './providers/shopify/shopify.adapter'
 
@@ -45,6 +46,7 @@ export class AppsController {
     private readonly tenantContext: TenantContextService,
     private readonly connectionRequests: ConnectionRequestsService,
     private readonly reconcileService: ReconcileService,
+    private readonly publicApi: PublicApiUrlService,
   ) {}
 
   @Get('catalog')
@@ -141,25 +143,25 @@ export class AppsController {
   /** URLs / scopes à coller dans le Shopify Dev Dashboard (lecture). */
   @Get('shopify/setup-meta')
   shopifySetupMeta() {
-    const api =
-      process.env.PUBLIC_API_URL?.replace(/\/$/, '') ||
-      process.env.BACKEND_PUBLIC_URL?.replace(/\/$/, '') ||
-      'http://localhost:5001'
+    const api = this.publicApi.getBaseUrl()
     const scopes =
       process.env.SHOPIFY_SCOPES?.trim() ||
-      'read_orders,write_orders,read_products,write_merchant_managed_fulfillment_orders'
+      'read_orders,write_orders,read_products,read_inventory,write_merchant_managed_fulfillment_orders'
     const isProd = (process.env.NODE_ENV ?? 'development') === 'production'
     return {
       publicApiUrl: api,
       appUrl: `${api}/apps/shopify/install`,
       redirectUrl: `${api}/apps/shopify/callback`,
-      webhookUrl: `${api}/webhooks/shopify`,
+      webhookUrl: this.publicApi.webhookCallbackUrl(),
       scopes,
       allowWebhookSecretMode: !isProd,
       webhookTopics: [
         'orders/create',
         'orders/updated',
         'orders/cancelled',
+        'products/create',
+        'products/update',
+        'products/delete',
         'app/uninstalled',
       ],
       complianceWebhookUrls: {
@@ -204,31 +206,37 @@ export class AppsController {
     return res.redirect(result.authorizeUrl)
   }
 
+  /**
+   * Lien stable marchand / WhatsApp — régénère state OAuth frais puis 302 Shopify.
+   */
+  @Public()
+  @Get('shopify/start/:requestToken')
+  async shopifyStartFromToken(@Param('requestToken') requestToken: string, @Res() res: Response) {
+    const result = await this.connectionRequests.beginInstallFromStableToken(requestToken)
+    if ('error' in result) {
+      res.status(result.status).type('html').send(shopifyInstallErrorHtml(result.error, result.status))
+      return
+    }
+    return res.redirect(result.authorizeUrl)
+  }
+
   @Get('shopify/status')
   async shopifyStatus(@Req() req: AuthedRequest) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
-    const rows = await this.prisma.appConnection.findMany({
-      where: { tenantId, provider: 'shopify' },
-      orderBy: { createdAt: 'desc' },
-      take: 1,
-    })
-    const connection = rows[0]
-    if (!connection) {
+    const view = await this.connectionRequests.merchantView(tenantId, 'shopify')
+    if (!view.connection && view.state === 'NOT_REQUESTED') {
       return { registered: false }
     }
-    let installUrl: string | null = null
-    if (connection.status === 'PENDING') {
-      const adapter = this.registry.get('shopify') as ShopifyAdapter
-      installUrl = await adapter.installUrlFor(connection)
-    }
     return {
-      registered: true,
-      connectionId: connection.id,
-      status: connection.status,
-      name: connection.name,
-      externalAccountId: connection.externalAccountId,
-      lastError: connection.lastError,
-      installUrl,
+      registered: Boolean(view.connection) || view.state === 'READY_TO_INSTALL',
+      connectionId: view.connection?.id ?? null,
+      status: view.connection?.status ?? view.state,
+      name: view.connection?.name ?? null,
+      externalAccountId:
+        view.connection?.externalAccountId ?? view.request?.externalAccountId ?? null,
+      lastError: view.connection?.lastError ?? null,
+      /** Lien stable After Lead uniquement. */
+      installUrl: view.installUrl ?? view.request?.installUrl ?? null,
     }
   }
 
@@ -259,7 +267,15 @@ export class AppsController {
 
 function shopifyInstallErrorHtml(message: string, status: number): string {
   const title =
-    status === 404 ? 'Boutique non enregistrée' : status === 401 ? 'HMAC invalide' : 'Installation Shopify'
+    status === 410
+      ? 'Lien expiré'
+      : status === 404
+        ? 'Boutique non enregistrée'
+        : status === 401
+          ? 'HMAC invalide'
+          : status === 409
+            ? 'Installation indisponible'
+            : 'Installation Shopify'
   const safe = message
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
