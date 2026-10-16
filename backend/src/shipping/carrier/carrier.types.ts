@@ -75,6 +75,8 @@ export type CreateShipmentContext = {
   sender: CarrierSenderInfo
   labelFormat: LabelFormatKey
   pickupDate: Date
+  /** URL courte signée https://app/s/{token} pour le QR (pas de PII). */
+  qrUrl?: string
 }
 
 export interface CarrierAdapter {

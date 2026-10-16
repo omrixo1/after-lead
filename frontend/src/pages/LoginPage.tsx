@@ -114,7 +114,12 @@ export function LoginPage() {
   const navigate = useNavigate()
   const location = useLocation()
   const [searchParams] = useSearchParams()
-  const from = (location.state as { from?: { pathname: string } } | null)?.from?.pathname
+  const fromState = (location.state as { from?: { pathname: string } } | null)?.from?.pathname
+  const returnTo = searchParams.get('returnTo')
+  const from =
+    returnTo && returnTo.startsWith('/') && !returnTo.startsWith('//')
+      ? returnTo
+      : fromState
 
   const [screen, setScreen] = useState<Screen>('login')
   const [email, setEmail] = useState('')

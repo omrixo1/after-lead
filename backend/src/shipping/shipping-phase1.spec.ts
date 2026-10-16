@@ -224,12 +224,21 @@ describe('Shipping Phase 1', () => {
       const registry = new CarrierRegistry(internal)
       registry.onModuleInit()
 
+      const scanTokens = {
+        issueForOrder: jest.fn(async (_t: string, orderId: string) => ({
+          token: 'tok',
+          url: `https://app.test/s/tok${orderId}`,
+          orderId,
+          tokenPrefix: 'tok',
+        })),
+      }
       const svc = new ShipmentService(
         prisma as never,
         accounts as never,
         settingsSvc as never,
         registry,
         labels,
+        scanTokens as never,
       )
       const result = await svc.syncBulk('t1', orderIds)
       expect(result.total).toBe(50)
@@ -267,6 +276,7 @@ describe('Shipping Phase 1', () => {
         {} as never,
         { require: () => ({ cancelShipment: jest.fn() }) } as never,
         labels,
+        { issueForOrder: jest.fn() } as never,
       )
       await expect(svc.cancelShipment('t1', 'o1')).rejects.toThrow(/manifeste validé/)
     })
@@ -298,6 +308,7 @@ describe('Shipping Phase 1', () => {
         {} as never,
         { require: () => ({ cancelShipment }) } as never,
         labels,
+        { issueForOrder: jest.fn() } as never,
       )
       await svc.cancelShipment('t1', 'o1')
       expect(cancelShipment).toHaveBeenCalled()

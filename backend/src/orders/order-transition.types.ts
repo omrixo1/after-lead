@@ -1,0 +1,60 @@
+import type { OrderStatus, Prisma } from '@prisma/client'
+
+import type { StoredOrderLine } from '../inventory/inventory.types'
+
+export type TransitionSource =
+  | 'queue'
+  | 'table'
+  | 'drawer'
+  | 'bulk'
+  | 'webhook'
+  | 'system'
+  | 'undo'
+  | 'scan'
+  | 'courier'
+
+export type ReturnLineDecision = {
+  /** Index dans order.lines, ou variantId si index absent. */
+  lineIndex?: number
+  variantId?: string
+  mode: 'RETURN_IN' | 'DAMAGED'
+}
+
+export type TransitionContext = {
+  tenantId: string
+  actorUserId?: string | null
+  reason?: string | null
+  source: TransitionSource
+  /**
+   * Webhook / system : autorise transitions hors graphe manuel
+   * si rang monotone (ou cancel externe).
+   */
+  allowExternalRank?: boolean
+  /** Décisions par ligne pour → RETURNED (défaut RETURN_IN). */
+  returnDecisions?: ReturnLineDecision[]
+  /** Champs commande additionnels (callback, attempts…) appliqués dans la même TX. */
+  orderPatch?: Record<string, unknown>
+  /** Skip SSE (ex. déjà émis par ingest). */
+  silent?: boolean
+  /** Réutiliser une transaction Prisma existante (ingest webhook). */
+  tx?: Prisma.TransactionClient
+}
+
+export type StockEffect = 'NONE' | 'RESERVE' | 'RELEASE' | 'SHIP' | 'RETURN'
+
+export type TransitionResult = {
+  orderId: string
+  fromStatus: OrderStatus
+  toStatus: OrderStatus
+  stockEffect: StockEffect
+  /** Statut effectivement appliqué (peut être AWAITING_STOCK si réserve insuffisante). */
+  appliedStatus: OrderStatus
+  shortages?: Array<{
+    variantId: string
+    title: string
+    sku: string | null
+    need: number
+    available: number
+  }>
+  lines?: StoredOrderLine[]
+}

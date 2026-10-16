@@ -7,6 +7,7 @@ import {
 import { OrderStatus, Prisma } from '@prisma/client'
 
 import { PrismaService } from '../prisma/prisma.service'
+import { ScanTokenService } from '../scan/scan-token.service'
 import type { CarrierOrderInput } from './carrier/carrier.types'
 import { CarrierRegistry } from './carrier/carrier-registry'
 import { CarrierAccountsService } from './carrier-accounts.service'
@@ -37,6 +38,7 @@ export class ShipmentService {
     private readonly settings: ShippingSettingsService,
     private readonly registry: CarrierRegistry,
     private readonly labels: LabelPdfService,
+    private readonly scanTokens: ScanTokenService,
   ) {}
 
   /**
@@ -205,13 +207,16 @@ export class ShipmentService {
       ref: string
       customer: string
       lines: Array<{ title: string; qty: number }>
+      qrUrl?: string | null
     }> = []
     for (const o of orders) {
       const lines = this.parseLines(o.lines)
+      const issued = await this.scanTokens.issueForOrder(tenantId, o.id)
       detail.push({
         ref: o.externalNumber ?? o.id.slice(-8),
         customer: o.customerName,
         lines: lines.map((l) => ({ title: l.title, qty: l.quantity })),
+        qrUrl: issued.url,
       })
       for (const l of lines) {
         const key = `${l.sku ?? ''}|${l.title}`
@@ -308,6 +313,7 @@ export class ShipmentService {
       city: ctx.settings.senderCity || order.warehouse?.city || '',
       gov: ctx.settings.senderGov || order.warehouse?.governorate || '',
     }
+    const issued = await this.scanTokens.issueForOrder(tenantId, order.id)
     const input = this.toCarrierInput(order)
     const created = await adapter.createShipment(input, {
       account: {
@@ -319,6 +325,7 @@ export class ShipmentService {
       sender,
       labelFormat: ctx.settings.labelFormat,
       pickupDate: ctx.pickupDate,
+      qrUrl: issued.url,
     })
 
     let labelPdf: Buffer | null = null
@@ -326,6 +333,14 @@ export class ShipmentService {
     if (created.label?.type === 'pdf' && Buffer.isBuffer(created.label.data)) {
       labelPdf = created.label.data
     } else if (created.label?.type === 'url' && typeof created.label.data === 'string') {
+      // Carrier URL — prepend QR cover sheet for our scan flow.
+      const cover = await this.labels.renderQrCoverSheet({
+        qrUrl: issued.url,
+        trackingNumber: created.trackingNumber,
+        ref: order.externalNumber ?? order.id.slice(-8),
+        customerName: order.customerName,
+      })
+      labelPdf = await this.labels.mergePdfs([cover])
       labelUrl = created.label.data
     }
 

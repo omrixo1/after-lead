@@ -39,6 +39,7 @@ model Tenant {
   carrierAccounts     CarrierAccount[]
   shippingManifests   ShippingManifest[]
   orderScanTokens     OrderScanToken[]
+  courierCashEntries  CourierCashEntry[]
 }
 
 model User {
@@ -488,6 +489,7 @@ model Order {
   confirmationAttempts ConfirmationAttempt[]
   scanTokens        OrderScanToken[]
   manifestItems     ShippingManifestItem[]
+  courierCashEntries CourierCashEntry[]
 
   @@unique([connectionId, externalId])
   @@index([tenantId, status])
@@ -1117,6 +1119,25 @@ model ShippingManifestItem {
   scannedById String?
 
   @@unique([manifestId, orderId])
+  @@index([orderId])
+}
+
+/// Encaissement COD livreur (Livraison interne).
+model CourierCashEntry {
+  id            String   @id @default(cuid())
+  tenantId      String
+  tenant        Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  courierUserId String?
+  orderId       String
+  order         Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  manifestId    String?
+  amount        Decimal  @db.Decimal(12, 3)
+  currency      String   @default("TND")
+  note          String?
+  createdAt     DateTime @default(now())
+
+  @@index([tenantId, createdAt])
+  @@index([courierUserId, createdAt])
   @@index([orderId])
 }
 

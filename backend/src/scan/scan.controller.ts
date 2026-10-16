@@ -1,0 +1,170 @@
+import { Body, Controller, Get, Param, Post, Query, Req, UseGuards } from '@nestjs/common'
+import { MembershipRole } from '@prisma/client'
+import type { Request } from 'express'
+
+import type { JwtPayloadUser } from '../auth/strategies/jwt.strategy'
+import { TOKEN_AUDIENCE_APP } from '../auth/token-audience'
+import { Public } from '../common/decorators/public.decorator'
+import { RequireAudience } from '../common/decorators/require-audience.decorator'
+import { SkipTenantCheck } from '../common/decorators/skip-tenant.decorator'
+import { TenantRoles } from '../common/decorators/tenant-roles.decorator'
+import { TenantRoleGuard } from '../common/guards/tenant-role.guard'
+import { TenantContextService } from '../common/tenant/tenant-context.service'
+import { CourierService } from './courier.service'
+import { ScanResolveService } from './scan-resolve.service'
+import { ScanTokenService } from './scan-token.service'
+import { ManifestShippingService } from '../shipping/manifest-shipping.service'
+
+type AuthedRequest = Request & { user: JwtPayloadUser }
+
+const ALL = [
+  MembershipRole.OWNER,
+  MembershipRole.TENANT_ADMIN,
+  MembershipRole.AGENT,
+  MembershipRole.COURIER,
+] as const
+
+@Controller()
+export class ScanController {
+  constructor(
+    private readonly resolveSvc: ScanResolveService,
+    private readonly tokens: ScanTokenService,
+    private readonly courier: CourierService,
+    private readonly manifests: ManifestShippingService,
+    private readonly tenantContext: TenantContextService,
+  ) {}
+
+  @Post('scan/resolve')
+  @SkipTenantCheck()
+  @RequireAudience(TOKEN_AUDIENCE_APP)
+  @UseGuards(TenantRoleGuard)
+  @TenantRoles(...ALL)
+  async resolve(
+    @Req() req: AuthedRequest,
+    @Body()
+    body: {
+      raw: string
+      context?: 'pack' | 'manifest' | 'returns' | 'courier' | 'default'
+      manifestId?: string
+    },
+  ) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    return this.resolveSvc.resolve({
+      tenantId,
+      userId: req.user.sub,
+      role: req.user.membershipRole,
+      raw: body.raw ?? '',
+      context: body.context,
+      manifestId: body.manifestId,
+    })
+  }
+
+  /** Peek public minimal — ne révèle pas de PII ; login requis ensuite côté front. */
+  @Public()
+  @Get('scan/peek/:token')
+  async peek(@Param('token') token: string) {
+    if (token.startsWith('m_')) {
+      return { kind: 'manifest' as const, needsAuth: true }
+    }
+    const hit = await this.tokens.resolveRawToken(token)
+    if (!hit) return { kind: 'not_found' as const, needsAuth: true }
+    if (hit.cancelled) {
+      return {
+        kind: 'cancelled' as const,
+        needsAuth: true,
+        message: 'ANNULÉE — ne pas livrer',
+      }
+    }
+    return { kind: 'order' as const, needsAuth: true, orderId: hit.orderId }
+  }
+
+  @Post('shipping/manifests/:id/courier-link')
+  @SkipTenantCheck()
+  @RequireAudience(TOKEN_AUDIENCE_APP)
+  @UseGuards(TenantRoleGuard)
+  @TenantRoles(MembershipRole.OWNER, MembershipRole.TENANT_ADMIN, MembershipRole.AGENT)
+  async courierLink(
+    @Req() req: AuthedRequest,
+    @Param('id') id: string,
+    @Body() body: { courierUserId?: string },
+  ) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    return this.manifests.issueCourierAccess(tenantId, id, body.courierUserId)
+  }
+
+  @Public()
+  @Get('courier/m/:token')
+  async courierManifest(@Param('token') token: string) {
+    const m = await this.courier.resolveAccessToken(token)
+    return {
+      id: m.id,
+      code: m.code,
+      status: m.status,
+      carrier: m.carrierAccount?.name ?? null,
+      items: m.items.map((it) => ({
+        orderId: it.orderId,
+        ref: it.order.externalNumber,
+        status: it.order.status,
+        cancelled: it.order.cancelled,
+        customerName: it.order.customerName,
+        phone: it.order.customerPhone,
+        city: it.order.shippingCity,
+        gov: it.order.shippingGov,
+        address: it.order.shippingAddress,
+        total: Number(it.order.total),
+        currency: it.order.currency,
+        isCod: it.order.isCod,
+        trackingNumber: it.order.trackingNumber,
+      })),
+    }
+  }
+
+  @Public()
+  @Get('courier/m/:token/orders/:orderId')
+  async courierOrder(
+    @Param('token') token: string,
+    @Param('orderId') orderId: string,
+  ) {
+    return this.courier.getOrderForCourier(token, orderId)
+  }
+
+  @Public()
+  @Post('courier/m/:token/orders/:orderId/outcome')
+  async courierOutcome(
+    @Param('token') token: string,
+    @Param('orderId') orderId: string,
+    @Body()
+    body: {
+      outcome: 'delivered' | 'failed' | 'postponed'
+      amount?: number
+      reason?: string
+      callbackAt?: string
+    },
+  ) {
+    return this.courier.applyOutcome({
+      accessRaw: token,
+      orderId,
+      outcome: body.outcome,
+      amount: body.amount,
+      reason: body.reason,
+      callbackAt: body.callbackAt,
+    })
+  }
+
+  @Get('courier/cash')
+  @SkipTenantCheck()
+  @RequireAudience(TOKEN_AUDIENCE_APP)
+  @UseGuards(TenantRoleGuard)
+  @TenantRoles(...ALL)
+  async cashSummary(
+    @Req() req: AuthedRequest,
+    @Query('day') day?: string,
+  ) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    return this.courier.cashSummary(
+      tenantId,
+      req.user.sub,
+      day ? new Date(day) : undefined,
+    )
+  }
+}

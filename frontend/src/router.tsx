@@ -82,6 +82,19 @@ const SettingsShippingPage = lazy(() =>
     default: m.SettingsShippingPage,
   })),
 )
+const ScanRedirectPage = lazy(() =>
+  import('@/pages/scan/ScanRedirectPage').then((m) => ({ default: m.ScanRedirectPage })),
+)
+const CourierManifestPage = lazy(() =>
+  import('@/pages/courier/CourierManifestPage').then((m) => ({
+    default: m.CourierManifestPage,
+  })),
+)
+const CourierOrderPage = lazy(() =>
+  import('@/pages/courier/CourierManifestPage').then((m) => ({
+    default: m.CourierOrderPage,
+  })),
+)
 
 /** Routes hors shell (auth, etc.) — shell complet en fallback. */
 function Lazy({ children }: { children: ReactNode }) {
@@ -122,6 +135,30 @@ const router = createBrowserRouter([
         element: (
           <Suspense fallback={null}>
             <LoginPage />
+          </Suspense>
+        ),
+      },
+      {
+        path: '/s/:token',
+        element: (
+          <Suspense fallback={null}>
+            <ScanRedirectPage />
+          </Suspense>
+        ),
+      },
+      {
+        path: '/courier/m/:token',
+        element: (
+          <Suspense fallback={null}>
+            <CourierManifestPage />
+          </Suspense>
+        ),
+      },
+      {
+        path: '/courier/m/:token/o/:orderId',
+        element: (
+          <Suspense fallback={null}>
+            <CourierOrderPage />
           </Suspense>
         ),
       },

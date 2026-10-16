@@ -222,11 +222,22 @@ export class ManifestShippingService {
 
   async pdf(tenantId: string, manifestId: string): Promise<Buffer> {
     const m = await this.get(tenantId, manifestId)
+    const manifestQr = await this.issueManifestQr(tenantId, manifestId)
     let totalCod = 0
-    const rows = m.items.map((it) => {
+    const rows: Array<{
+      ref: string
+      tracking: string
+      client: string
+      phone: string
+      governorate: string
+      cod: string
+      qrUrl?: string | null
+    }> = []
+    for (const it of m.items) {
       const cod = it.order.isCod ? Number(it.order.total) : 0
       totalCod += cod
-      return {
+      const issued = await this.tokens.issueForOrder(tenantId, it.orderId)
+      rows.push({
         ref: it.order.externalNumber ?? it.order.id.slice(-8),
         tracking: it.order.trackingNumber ?? '—',
         client: it.order.customerName,
@@ -235,17 +246,51 @@ export class ManifestShippingService {
         cod: it.order.isCod
           ? `${Number(it.order.total).toFixed(3)} ${it.order.currency}`
           : 'PAYÉ',
-      }
-    })
+        qrUrl: issued.url,
+      })
+    }
     return this.labels.renderManifestPdf({
       code: m.code,
       carrierName: m.carrierAccount?.name ?? '—',
       warehouseName: m.warehouse?.name ?? null,
       pickupDate: m.pickupDate,
+      manifestQrUrl: manifestQr.url,
       rows,
       totalParcels: m.items.length,
       totalCod: `${totalCod.toFixed(3)} TND`,
     })
+  }
+
+  async issueManifestQr(tenantId: string, manifestId: string) {
+    const m = await this.get(tenantId, manifestId)
+    const raw = randomBytes(18).toString('base64url')
+    await this.prisma.shippingManifest.update({
+      where: { id: m.id },
+      data: { scanTokenHash: this.tokens.hashToken(`m_${raw}`) },
+    })
+    return {
+      token: `m_${raw}`,
+      url: this.tokens.shortUrl(`m_${raw}`),
+      code: m.code,
+    }
+  }
+
+  async issueCourierAccess(tenantId: string, manifestId: string, courierUserId?: string) {
+    const m = await this.get(tenantId, manifestId)
+    const raw = randomBytes(24).toString('base64url')
+    const { createHash } = await import('crypto')
+    const hash = createHash('sha256').update(raw).digest('hex')
+    await this.prisma.shippingManifest.update({
+      where: { id: m.id },
+      data: {
+        courierAccessHash: hash,
+        ...(courierUserId ? { courierUserId } : {}),
+      },
+    })
+    return {
+      token: raw,
+      url: `${this.tokens.appBaseUrl()}/courier/m/${raw}`,
+    }
   }
 
   private async nextCode(tenantId: string): Promise<string> {

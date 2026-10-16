@@ -45,39 +45,43 @@ export class ScanResolveService {
     const q = args.raw.trim()
     if (!q) return { kind: 'not_found', message: 'Scan vide' }
 
-    // URL courte /s/{token}
-    const urlMatch = q.match(/\/s\/([A-Za-z0-9_-]{16,})/)
-    const tokenRaw = urlMatch?.[1] ?? (q.startsWith('http') ? null : null)
+    // URL courte /s/{token} ou /s/m_{token} (manifeste)
+    const urlMatch = q.match(/\/s\/(m_[A-Za-z0-9_-]{12,}|[A-Za-z0-9_-]{16,})/)
     let orderId: string | null = null
     let fromQr = false
 
-    if (urlMatch?.[1]) {
-      const hit = await this.tokens.resolveRawToken(urlMatch[1])
-      if (!hit) return { kind: 'not_found', message: 'QR inconnu ou révoqué' }
-      if (hit.tenantId !== args.tenantId) {
-        return { kind: 'forbidden', message: 'QR d’un autre espace' }
+    const rawToken =
+      urlMatch?.[1] ??
+      (q.startsWith('m_') && q.length >= 16
+        ? q
+        : /^[A-Za-z0-9_-]{20,}$/.test(q) && !q.includes(' ')
+          ? q
+          : null)
+
+    if (rawToken?.startsWith('m_')) {
+      const manifest = await this.findManifestByScanToken(args.tenantId, rawToken)
+      if (!manifest) return { kind: 'not_found', message: 'QR manifeste inconnu' }
+      return {
+        kind: 'manifest',
+        manifestId: manifest.id,
+        message: `Manifeste ${manifest.code}`,
       }
-      if (args.role === MembershipRole.COURIER) {
-        const allowed = await this.courierCanAccessOrder(args.userId, hit.orderId)
-        if (!allowed) {
-          return { kind: 'forbidden', message: 'Hors de votre tournée' }
+    }
+
+    if (rawToken) {
+      const hit = await this.tokens.resolveRawToken(rawToken)
+      if (!hit) {
+        if (urlMatch) return { kind: 'not_found', message: 'QR inconnu ou révoqué' }
+      } else {
+        if (hit.tenantId !== args.tenantId) {
+          return { kind: 'forbidden', message: 'QR d’un autre espace' }
         }
-      }
-      orderId = hit.orderId
-      fromQr = true
-      if (hit.cancelled) {
-        return {
-          kind: 'cancelled',
-          orderId: hit.orderId,
-          status: hit.status,
-          suggestedAction: 'cancelled_block',
-          message: 'ANNULÉE — ne pas livrer',
+        if (args.role === MembershipRole.COURIER) {
+          const allowed = await this.courierCanAccessOrder(args.userId, hit.orderId)
+          if (!allowed) {
+            return { kind: 'forbidden', message: 'Hors de votre tournée' }
+          }
         }
-      }
-    } else if (/^[A-Za-z0-9_-]{20,}$/.test(q) && !q.includes(' ')) {
-      // Token brut collé (lecteur USB)
-      const hit = await this.tokens.resolveRawToken(q)
-      if (hit && hit.tenantId === args.tenantId) {
         orderId = hit.orderId
         fromQr = true
         if (hit.cancelled) {
@@ -190,6 +194,14 @@ export class ScanResolveService {
         tenantId,
         OR: [{ code: cleaned }, { id: cleaned }],
       },
+      select: { id: true, code: true },
+    })
+  }
+
+  private async findManifestByScanToken(tenantId: string, raw: string) {
+    const hash = this.tokens.hashToken(raw.startsWith('m_') ? raw : `m_${raw}`)
+    return this.prisma.shippingManifest.findFirst({
+      where: { tenantId, scanTokenHash: hash },
       select: { id: true, code: true },
     })
   }

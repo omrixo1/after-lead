@@ -3,6 +3,7 @@ import { FileText, Lock, Plus, RefreshCw } from 'lucide-react'
 
 import { useAuth } from '@/auth/auth-context'
 import { useI18n } from '@/lib/i18n'
+import { issueCourierLink } from '@/lib/scan-api'
 import {
   createManifest,
   downloadManifestPdf,
@@ -78,6 +79,20 @@ export function ManifestsPage() {
       await load()
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Erreur validation')
+    } finally {
+      setBusyId(null)
+    }
+  }
+
+  async function onCourierLink(id: string) {
+    if (!token) return
+    setBusyId(id)
+    try {
+      const res = await issueCourierLink(token, id)
+      await navigator.clipboard.writeText(res.url)
+      setNotice(`Lien livreur copié : ${res.url}`)
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Erreur lien livreur')
     } finally {
       setBusyId(null)
     }
@@ -177,6 +192,14 @@ export function ManifestsPage() {
                       >
                         <FileText className="size-3" />
                         PDF
+                      </button>
+                      <button
+                        type="button"
+                        disabled={busyId === m.id}
+                        onClick={() => void onCourierLink(m.id)}
+                        className="inline-flex h-7 items-center rounded-md border border-neutral-200 px-2 text-[12px] dark:border-white/10"
+                      >
+                        Lien livreur
                       </button>
                       {!m.locked ? (
                         <button

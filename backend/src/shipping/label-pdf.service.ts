@@ -15,6 +15,8 @@ export type InternalLabelInput = {
   labelFormat: LabelFormatKey
   pickupDate: Date
   includeProducts?: boolean
+  /** QR = URL /s/{token} ; Code128 reste le tracking (carriers). */
+  qrUrl?: string
 }
 
 /** Bordereaux PDF (Livraison interne) — A6 thermique 100×150 mm par défaut. */
@@ -93,9 +95,10 @@ export class LabelPdfService {
         height: 10,
         includetext: false,
       })
+      const qrPayload = input.qrUrl?.trim() || trackingNumber
       const qr = await bwipjs.toBuffer({
         bcid: 'qrcode',
-        text: trackingNumber,
+        text: qrPayload,
         scale: 2,
         includetext: false,
       })
@@ -137,6 +140,8 @@ export class LabelPdfService {
     carrierName: string
     warehouseName: string | null
     pickupDate: Date | null
+    /** QR du manifeste lui-même (/s/m_{token}). */
+    manifestQrUrl?: string | null
     rows: Array<{
       ref: string
       tracking: string
@@ -144,6 +149,7 @@ export class LabelPdfService {
       phone: string
       governorate: string
       cod: string
+      qrUrl?: string | null
     }>
     totalParcels: number
     totalCod: string
@@ -163,30 +169,58 @@ export class LabelPdfService {
     if (input.pickupDate) {
       doc.text(`Enlèvement: ${input.pickupDate.toLocaleDateString('fr-TN')}`)
     }
-    doc.moveDown()
+
+    if (input.manifestQrUrl) {
+      try {
+        const mQr = await bwipjs.toBuffer({
+          bcid: 'qrcode',
+          text: input.manifestQrUrl,
+          scale: 3,
+          includetext: false,
+        })
+        doc.image(mQr, 480, 40, { width: 72, height: 72 })
+        doc.fontSize(7).text('QR manifeste', 480, 114, { width: 72, align: 'center' })
+      } catch {
+        /* ignore */
+      }
+    }
+    doc.moveDown(2)
 
     doc.font('Helvetica-Bold').fontSize(8)
-    const cols = [50, 120, 100, 80, 70, 70]
-    const headers = ['Réf', 'Tracking', 'Client', 'Tél', 'Gouvernorat', 'COD']
+    const cols = [44, 100, 90, 70, 60, 60, 40]
+    const headers = ['Réf', 'Tracking', 'Client', 'Tél', 'Gouv.', 'COD', 'QR']
     let x = 40
+    const headerY = doc.y
     for (let i = 0; i < headers.length; i++) {
-      doc.text(headers[i], x, doc.y, { width: cols[i], continued: i < headers.length - 1 })
+      doc.text(headers[i], x, headerY, { width: cols[i] })
       x += cols[i]
     }
-    doc.text('')
-    doc.moveDown(0.3)
+    doc.moveDown(1.2)
     doc.font('Helvetica').fontSize(8)
 
     for (const row of input.rows) {
-      if (doc.y > 720) doc.addPage()
+      if (doc.y > 700) doc.addPage()
       const y = doc.y
       const vals = [row.ref, row.tracking, row.client, row.phone, row.governorate, row.cod]
       x = 40
       for (let i = 0; i < vals.length; i++) {
-        doc.text(String(vals[i]).slice(0, 22), x, y, { width: cols[i] })
+        doc.text(String(vals[i]).slice(0, 20), x, y, { width: cols[i] })
         x += cols[i]
       }
-      doc.moveDown(0.9)
+      if (row.qrUrl) {
+        try {
+          const qr = await bwipjs.toBuffer({
+            bcid: 'qrcode',
+            text: row.qrUrl,
+            scale: 1,
+            includetext: false,
+          })
+          doc.image(qr, x, y - 2, { width: 28, height: 28 })
+        } catch {
+          /* ignore */
+        }
+      }
+      doc.moveDown(1.6)
     }
 
     doc.moveDown()
@@ -211,6 +245,7 @@ export class LabelPdfService {
       ref: string
       customer: string
       lines: Array<{ title: string; qty: number }>
+      qrUrl?: string | null
     }>
   }): Promise<Buffer> {
     const doc = new PDFDocument({ size: 'A4', margin: 40 })
@@ -236,13 +271,61 @@ export class LabelPdfService {
     doc.font('Helvetica-Bold').fontSize(12).text('Détail par commande')
     doc.font('Helvetica').fontSize(9)
     for (const o of input.orders) {
-      if (doc.y > 720) doc.addPage()
-      doc.font('Helvetica-Bold').text(`${o.ref} — ${o.customer}`)
+      if (doc.y > 700) doc.addPage()
+      const blockTop = doc.y
+      doc.font('Helvetica-Bold').text(`${o.ref} — ${o.customer}`, { width: 480 })
       doc.font('Helvetica')
-      for (const l of o.lines) doc.text(`  ${l.qty}× ${l.title}`)
-      doc.moveDown(0.4)
+      for (const l of o.lines) doc.text(`  ${l.qty}× ${l.title}`, { width: 480 })
+      if (o.qrUrl) {
+        try {
+          const qr = await bwipjs.toBuffer({
+            bcid: 'qrcode',
+            text: o.qrUrl,
+            scale: 2,
+            includetext: false,
+          })
+          doc.image(qr, 520, blockTop, { width: 36, height: 36 })
+        } catch {
+          /* ignore */
+        }
+      }
+      doc.moveDown(0.8)
     }
 
+    doc.end()
+    return done
+  }
+
+  /** Couverture QR collée devant un bordereau carrier (PDF carrier inchangé). */
+  async renderQrCoverSheet(input: {
+    qrUrl: string
+    trackingNumber: string
+    ref: string
+    customerName: string
+  }): Promise<Buffer> {
+    const doc = new PDFDocument({ size: [283.46, 200], margin: 16 })
+    const chunks: Buffer[] = []
+    doc.on('data', (c: Buffer) => chunks.push(c))
+    const done = new Promise<Buffer>((resolve, reject) => {
+      doc.on('end', () => resolve(Buffer.concat(chunks)))
+      doc.on('error', reject)
+    })
+    doc.fontSize(10).font('Helvetica-Bold').text('After Lead — QR scan')
+    doc.fontSize(8).font('Helvetica')
+    doc.text(`Réf: ${input.ref}`)
+    doc.text(input.customerName)
+    doc.text(input.trackingNumber)
+    try {
+      const qr = await bwipjs.toBuffer({
+        bcid: 'qrcode',
+        text: input.qrUrl,
+        scale: 3,
+        includetext: false,
+      })
+      doc.image(qr, 100, 70, { width: 80, height: 80 })
+    } catch {
+      doc.text(input.qrUrl)
+    }
     doc.end()
     return done
   }

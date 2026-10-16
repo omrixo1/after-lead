@@ -2,6 +2,9 @@ import { Module, forwardRef } from '@nestjs/common'
 
 import { AppsModule } from '../apps/apps.module'
 import { OrdersModule } from '../orders/orders.module'
+import { CourierService } from '../scan/courier.service'
+import { ScanController } from '../scan/scan.controller'
+import { ScanResolveService } from '../scan/scan-resolve.service'
 import { ScanTokenService } from '../scan/scan-token.service'
 import { InternalDeliveryAdapter } from './carrier/adapters/internal-delivery.adapter'
 import { CarrierRegistry } from './carrier/carrier-registry'
@@ -14,7 +17,7 @@ import { ShippingSettingsService } from './shipping-settings.service'
 
 @Module({
   imports: [forwardRef(() => AppsModule), forwardRef(() => OrdersModule)],
-  controllers: [ShippingController],
+  controllers: [ShippingController, ScanController],
   providers: [
     LabelPdfService,
     InternalDeliveryAdapter,
@@ -24,6 +27,8 @@ import { ShippingSettingsService } from './shipping-settings.service'
     ShipmentService,
     ManifestShippingService,
     ScanTokenService,
+    ScanResolveService,
+    CourierService,
   ],
   exports: [
     ShipmentService,
@@ -32,6 +37,9 @@ import { ShippingSettingsService } from './shipping-settings.service'
     ShippingSettingsService,
     CarrierAccountsService,
     LabelPdfService,
+    ScanTokenService,
+    ScanResolveService,
+    CourierService,
   ],
 })
 export class ShippingModule {}

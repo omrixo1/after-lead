@@ -38,6 +38,7 @@ export class InternalDeliveryAdapter implements CarrierAdapter {
       sender: ctx.sender,
       labelFormat: ctx.labelFormat,
       pickupDate: ctx.pickupDate,
+      qrUrl: ctx.qrUrl,
     })
     return {
       trackingNumber,
