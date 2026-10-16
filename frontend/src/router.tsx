@@ -6,19 +6,33 @@ import { AuthProvider, useAuth } from '@/auth/auth-context'
 import { RequireAuth } from '@/auth/RequireAuth'
 import { RouteErrorFallback } from '@/components/RouteErrorFallback'
 import { AppShell } from '@/components/layout/AppShell'
-import { ShellSkeleton } from '@/components/platform/platform-skeletons'
-import { AcceptTeamInvitePage } from '@/pages/invite/AcceptTeamInvitePage'
-import { LoginPage } from '@/pages/LoginPage'
-import { UseAdminPortalPage } from '@/pages/UseAdminPortalPage'
-import { WelcomePage } from '@/pages/WelcomePage'
+import { OutletSkeleton, ShellSkeleton } from '@/components/platform/platform-skeletons'
+import { SettingsPageSkeleton } from '@/pages/settings/settings-page-skeleton'
+import { ConfirmationPage } from '@/pages/orders/ConfirmationPage'
 
+const LoginPage = lazy(() =>
+  import('@/pages/LoginPage').then((m) => ({ default: m.LoginPage })),
+)
+const AcceptTeamInvitePage = lazy(() =>
+  import('@/pages/invite/AcceptTeamInvitePage').then((m) => ({
+    default: m.AcceptTeamInvitePage,
+  })),
+)
+const UseAdminPortalPage = lazy(() =>
+  import('@/pages/UseAdminPortalPage').then((m) => ({ default: m.UseAdminPortalPage })),
+)
+const WelcomePage = lazy(() =>
+  import('@/pages/WelcomePage').then((m) => ({ default: m.WelcomePage })),
+)
 const GoogleCallbackPage = lazy(() => import('@/pages/auth/GoogleCallbackPage'))
 const NoWorkspacePage = lazy(() => import('@/pages/auth/NoWorkspacePage'))
 const OrdersPage = lazy(() =>
   import('@/pages/orders/OrdersPage').then((m) => ({ default: m.OrdersPage })),
 )
-const ConfirmationPage = lazy(() =>
-  import('@/pages/orders/ConfirmationPage').then((m) => ({ default: m.ConfirmationPage })),
+const ConfirmationSupervisorPage = lazy(() =>
+  import('@/pages/orders/ConfirmationSupervisorPage').then((m) => ({
+    default: m.ConfirmationSupervisorPage,
+  })),
 )
 const ReturnsPage = lazy(() =>
   import('@/pages/orders/ReturnsPage').then((m) => ({ default: m.ReturnsPage })),
@@ -29,8 +43,11 @@ const ManifestsPage = lazy(() =>
 const ProductsPage = lazy(() =>
   import('@/pages/products/ProductsPage').then((m) => ({ default: m.ProductsPage })),
 )
-const ProductDetailPage = lazy(() =>
-  import('@/pages/products/ProductDetailPage').then((m) => ({ default: m.ProductDetailPage })),
+const InventoryPage = lazy(() =>
+  import('@/pages/products/InventoryPage').then((m) => ({ default: m.InventoryPage })),
+)
+const MovementsPage = lazy(() =>
+  import('@/pages/products/MovementsPage').then((m) => ({ default: m.MovementsPage })),
 )
 const UnmappedProductsPage = lazy(() =>
   import('@/pages/products/UnmappedProductsPage').then((m) => ({ default: m.UnmappedProductsPage })),
@@ -45,17 +62,39 @@ const SettingsLayout = lazy(() =>
   import('@/pages/settings/SettingsPage').then((m) => ({ default: m.SettingsLayout })),
 )
 const SettingsProfilePage = lazy(() =>
-  import('@/pages/settings/SettingsPage').then((m) => ({ default: m.SettingsProfilePage })),
+  import('@/pages/settings/SettingsProfilePage').then((m) => ({ default: m.SettingsProfilePage })),
 )
 const SettingsTeamPage = lazy(() =>
-  import('@/pages/settings/SettingsPage').then((m) => ({ default: m.SettingsTeamPage })),
+  import('@/pages/settings/TeamPage').then((m) => ({ default: m.TeamPage })),
 )
 const SettingsConfirmationPage = lazy(() =>
-  import('@/pages/settings/SettingsPage').then((m) => ({ default: m.SettingsConfirmationPage })),
+  import('@/pages/settings/SettingsConfirmationPage').then((m) => ({
+    default: m.SettingsConfirmationPage,
+  })),
+)
+const SettingsInventoryPage = lazy(() =>
+  import('@/pages/settings/SettingsInventoryPage').then((m) => ({
+    default: m.SettingsInventoryPage,
+  })),
+)
+const SettingsShippingPage = lazy(() =>
+  import('@/pages/settings/SettingsShippingPage').then((m) => ({
+    default: m.SettingsShippingPage,
+  })),
 )
 
+/** Routes hors shell (auth, etc.) — shell complet en fallback. */
 function Lazy({ children }: { children: ReactNode }) {
   return <Suspense fallback={<ShellSkeleton />}>{children}</Suspense>
+}
+
+/** Routes sous AppShell — ne pas remonter un 2ᵉ ShellSkeleton (lag + flash). */
+function LazyOutlet({ children }: { children: ReactNode }) {
+  return <Suspense fallback={<OutletSkeleton />}>{children}</Suspense>
+}
+
+function LazySettings({ children }: { children: ReactNode }) {
+  return <Suspense fallback={<SettingsPageSkeleton />}>{children}</Suspense>
 }
 
 function AuthProviderLayout() {
@@ -78,8 +117,22 @@ const router = createBrowserRouter([
     element: <AuthProviderLayout />,
     errorElement: <RouteErrorFallback />,
     children: [
-      { path: '/login', element: <LoginPage /> },
-      { path: '/invite/team', element: <AcceptTeamInvitePage /> },
+      {
+        path: '/login',
+        element: (
+          <Suspense fallback={null}>
+            <LoginPage />
+          </Suspense>
+        ),
+      },
+      {
+        path: '/invite/team',
+        element: (
+          <Suspense fallback={null}>
+            <AcceptTeamInvitePage />
+          </Suspense>
+        ),
+      },
       {
         path: '/auth/google/callback',
         element: (
@@ -99,115 +152,159 @@ const router = createBrowserRouter([
               </Lazy>
             ),
           },
-          { path: '/use-admin-portal', element: <UseAdminPortalPage /> },
+          {
+            path: '/use-admin-portal',
+            element: (
+              <Suspense fallback={<ShellSkeleton />}>
+                <UseAdminPortalPage />
+              </Suspense>
+            ),
+          },
           { path: '/', element: <HomeRedirect /> },
           {
             path: '/app',
             element: <AppShell />,
             children: [
-              { index: true, element: <WelcomePage /> },
+              {
+                index: true,
+                element: (
+                  <LazyOutlet>
+                    <WelcomePage />
+                  </LazyOutlet>
+                ),
+              },
               {
                 path: 'orders',
                 element: (
-                  <Lazy>
+                  <LazyOutlet>
                     <OrdersPage />
-                  </Lazy>
+                  </LazyOutlet>
                 ),
               },
               {
                 path: 'orders/confirmation',
+                // Eager : page agent principale — évite Suspense + chunk au reload.
+                element: <ConfirmationPage />,
+              },
+              {
+                path: 'orders/supervision',
                 element: (
-                  <Lazy>
-                    <ConfirmationPage />
-                  </Lazy>
+                  <LazyOutlet>
+                    <ConfirmationSupervisorPage />
+                  </LazyOutlet>
                 ),
               },
               {
                 path: 'orders/returns',
                 element: (
-                  <Lazy>
+                  <LazyOutlet>
                     <ReturnsPage />
-                  </Lazy>
+                  </LazyOutlet>
                 ),
               },
               {
                 path: 'orders/manifests',
                 element: (
-                  <Lazy>
+                  <LazyOutlet>
                     <ManifestsPage />
-                  </Lazy>
+                  </LazyOutlet>
                 ),
               },
               {
-                path: 'products',
+                path: 'products/inventory',
                 element: (
-                  <Lazy>
-                    <ProductsPage />
-                  </Lazy>
+                  <LazyOutlet>
+                    <InventoryPage />
+                  </LazyOutlet>
+                ),
+              },
+              {
+                path: 'products/movements',
+                element: (
+                  <LazyOutlet>
+                    <MovementsPage />
+                  </LazyOutlet>
                 ),
               },
               {
                 path: 'products/unmapped',
                 element: (
-                  <Lazy>
+                  <LazyOutlet>
                     <UnmappedProductsPage />
-                  </Lazy>
+                  </LazyOutlet>
                 ),
               },
               {
-                path: 'products/:id',
+                path: 'products',
                 element: (
-                  <Lazy>
-                    <ProductDetailPage />
-                  </Lazy>
+                  <LazyOutlet>
+                    <ProductsPage />
+                  </LazyOutlet>
                 ),
+                children: [{ path: ':id' }],
               },
               {
                 path: 'apps',
                 element: (
-                  <Lazy>
+                  <LazyOutlet>
                     <TenantAppsPage />
-                  </Lazy>
+                  </LazyOutlet>
                 ),
               },
               {
                 path: 'apps/:provider',
                 element: (
-                  <Lazy>
+                  <LazyOutlet>
                     <TenantAppDetailPage />
-                  </Lazy>
+                  </LazyOutlet>
                 ),
               },
               {
                 path: 'settings',
                 element: (
-                  <Lazy>
+                  <LazyOutlet>
                     <SettingsLayout />
-                  </Lazy>
+                  </LazyOutlet>
                 ),
                 children: [
                   {
                     path: 'profil',
                     element: (
-                      <Lazy>
+                      <LazySettings>
                         <SettingsProfilePage />
-                      </Lazy>
+                      </LazySettings>
                     ),
                   },
                   {
                     path: 'equipe',
                     element: (
-                      <Lazy>
+                      <LazySettings>
                         <SettingsTeamPage />
-                      </Lazy>
+                      </LazySettings>
                     ),
                   },
                   {
                     path: 'confirmation',
                     element: (
-                      <Lazy>
+                      <LazySettings>
                         <SettingsConfirmationPage />
-                      </Lazy>
+                      </LazySettings>
+                    ),
+                  },
+                  {
+                    path: 'inventaire',
+                    element: (
+                      <LazySettings>
+                        <SettingsInventoryPage />
+                      </LazySettings>
+                    ),
+                  },
+                  {
+                    path: 'livraison',
+                    element: (
+                      <LazySettings>
+                        <SettingsShippingPage />
+                      </LazySettings>
                     ),
                   },
                 ],

@@ -1,0 +1,252 @@
+import {
+  BadRequestException,
+  ForbiddenException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common'
+import { MembershipRole } from '@prisma/client'
+
+import { CredentialsCryptoService } from '../apps/core/credentials-crypto'
+import { PrismaService } from '../prisma/prisma.service'
+import { CarrierRegistry } from './carrier/carrier-registry'
+
+const MANAGERS = new Set<MembershipRole>([MembershipRole.OWNER, MembershipRole.TENANT_ADMIN])
+
+export type CarrierAccountView = {
+  id: string
+  carrierKey: string
+  displayName: string
+  name: string
+  isDefault: boolean
+  active: boolean
+  warehouseId: string | null
+  warehouseName: string | null
+  capabilities: ReturnType<CarrierRegistry['require']>['capabilities']
+  hasCredentials: boolean
+  createdAt: string
+}
+
+@Injectable()
+export class CarrierAccountsService {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly crypto: CredentialsCryptoService,
+    private readonly registry: CarrierRegistry,
+  ) {}
+
+  listAdapters() {
+    return this.registry.list().map((a) => ({
+      key: a.key,
+      displayName: a.displayName,
+      capabilities: a.capabilities,
+    }))
+  }
+
+  async list(tenantId: string): Promise<CarrierAccountView[]> {
+    const rows = await this.prisma.carrierAccount.findMany({
+      where: { tenantId },
+      orderBy: [{ isDefault: 'desc' }, { name: 'asc' }],
+      include: { warehouse: { select: { id: true, name: true } } },
+    })
+    return rows.map((r) => this.toView(r))
+  }
+
+  async create(
+    tenantId: string,
+    role: MembershipRole,
+    body: {
+      carrierKey: string
+      name: string
+      credentials?: Record<string, unknown>
+      warehouseId?: string | null
+      isDefault?: boolean
+    },
+  ): Promise<CarrierAccountView> {
+    this.assertManager(role)
+    const adapter = this.registry.get(body.carrierKey)
+    if (!adapter) throw new BadRequestException(`Carrier inconnu: ${body.carrierKey}`)
+    if (body.warehouseId) {
+      const wh = await this.prisma.warehouse.findFirst({
+        where: { id: body.warehouseId, tenantId },
+      })
+      if (!wh) throw new NotFoundException('Entrepôt introuvable')
+    }
+    const count = await this.prisma.carrierAccount.count({ where: { tenantId } })
+    const isDefault = body.isDefault ?? count === 0
+    if (isDefault) {
+      await this.prisma.carrierAccount.updateMany({
+        where: { tenantId },
+        data: { isDefault: false },
+      })
+    }
+    const credentialsEnc =
+      body.credentials && Object.keys(body.credentials).length > 0
+        ? this.crypto.encryptJson(body.credentials)
+        : ''
+    const row = await this.prisma.carrierAccount.create({
+      data: {
+        tenantId,
+        carrierKey: body.carrierKey,
+        name: body.name.trim() || adapter.displayName,
+        credentialsEnc,
+        warehouseId: body.warehouseId ?? null,
+        isDefault,
+      },
+      include: { warehouse: { select: { id: true, name: true } } },
+    })
+    if (isDefault) {
+      await this.prisma.tenantShippingSettings.upsert({
+        where: { tenantId },
+        create: {
+          tenantId,
+          defaultCarrierAccountId: row.id,
+          updatedAt: new Date(),
+        },
+        update: { defaultCarrierAccountId: row.id, updatedAt: new Date() },
+      })
+    }
+    return this.toView(row)
+  }
+
+  async update(
+    tenantId: string,
+    id: string,
+    role: MembershipRole,
+    body: {
+      name?: string
+      credentials?: Record<string, unknown>
+      warehouseId?: string | null
+      isDefault?: boolean
+      active?: boolean
+    },
+  ): Promise<CarrierAccountView> {
+    this.assertManager(role)
+    const existing = await this.prisma.carrierAccount.findFirst({ where: { id, tenantId } })
+    if (!existing) throw new NotFoundException('Compte introuvable')
+    if (body.isDefault) {
+      await this.prisma.carrierAccount.updateMany({
+        where: { tenantId },
+        data: { isDefault: false },
+      })
+    }
+    const row = await this.prisma.carrierAccount.update({
+      where: { id },
+      data: {
+        ...(body.name != null ? { name: body.name.trim() } : {}),
+        ...(body.credentials
+          ? { credentialsEnc: this.crypto.encryptJson(body.credentials) }
+          : {}),
+        ...(body.warehouseId !== undefined ? { warehouseId: body.warehouseId } : {}),
+        ...(body.isDefault != null ? { isDefault: body.isDefault } : {}),
+        ...(body.active != null ? { active: body.active } : {}),
+      },
+      include: { warehouse: { select: { id: true, name: true } } },
+    })
+    if (body.isDefault) {
+      await this.prisma.tenantShippingSettings.upsert({
+        where: { tenantId },
+        create: {
+          tenantId,
+          defaultCarrierAccountId: row.id,
+          updatedAt: new Date(),
+        },
+        update: { defaultCarrierAccountId: row.id, updatedAt: new Date() },
+      })
+    }
+    return this.toView(row)
+  }
+
+  async ensureInternalDefault(tenantId: string) {
+    const existing = await this.prisma.carrierAccount.findFirst({
+      where: { tenantId, carrierKey: 'internal', active: true },
+    })
+    if (existing) return existing
+    return this.prisma.carrierAccount.create({
+      data: {
+        tenantId,
+        carrierKey: 'internal',
+        name: 'Livraison interne',
+        credentialsEnc: '',
+        isDefault: true,
+      },
+    })
+  }
+
+  async resolveForOrder(
+    tenantId: string,
+    warehouseId: string | null,
+    explicitAccountId?: string | null,
+  ) {
+    if (explicitAccountId) {
+      const acc = await this.prisma.carrierAccount.findFirst({
+        where: { id: explicitAccountId, tenantId, active: true },
+      })
+      if (acc) return acc
+    }
+    if (warehouseId) {
+      const byWh = await this.prisma.carrierAccount.findFirst({
+        where: { tenantId, warehouseId, active: true },
+        orderBy: { isDefault: 'desc' },
+      })
+      if (byWh) return byWh
+    }
+    const settings = await this.prisma.tenantShippingSettings.findUnique({
+      where: { tenantId },
+    })
+    if (settings?.defaultCarrierAccountId) {
+      const def = await this.prisma.carrierAccount.findFirst({
+        where: { id: settings.defaultCarrierAccountId, tenantId, active: true },
+      })
+      if (def) return def
+    }
+    const fallback = await this.prisma.carrierAccount.findFirst({
+      where: { tenantId, active: true },
+      orderBy: [{ isDefault: 'desc' }, { createdAt: 'asc' }],
+    })
+    if (fallback) return fallback
+    return this.ensureInternalDefault(tenantId)
+  }
+
+  decryptCredentials(enc: string): Record<string, unknown> {
+    if (!enc) return {}
+    return this.crypto.decryptJson(enc)
+  }
+
+  private assertManager(role: MembershipRole) {
+    if (!MANAGERS.has(role)) {
+      throw new ForbiddenException('Réservé aux administrateurs')
+    }
+  }
+
+  private toView(r: {
+    id: string
+    carrierKey: string
+    name: string
+    isDefault: boolean
+    active: boolean
+    warehouseId: string | null
+    credentialsEnc: string
+    createdAt: Date
+    warehouse?: { id: string; name: string } | null
+  }): CarrierAccountView {
+    const adapter = this.registry.get(r.carrierKey)
+    return {
+      id: r.id,
+      carrierKey: r.carrierKey,
+      displayName: adapter?.displayName ?? r.carrierKey,
+      name: r.name,
+      isDefault: r.isDefault,
+      active: r.active,
+      warehouseId: r.warehouseId,
+      warehouseName: r.warehouse?.name ?? null,
+      capabilities: adapter?.capabilities ?? {
+        labels: { provided: false, printedByCarrier: false },
+        statusUpdates: 'none',
+        pickupRequest: false,
+        cashReport: 'none',
+      },
+      hasCredentials: Boolean(r.credentialsEnc),
+      createdAt: r.createdAt.toISOString(),
+    }
+  }
+}

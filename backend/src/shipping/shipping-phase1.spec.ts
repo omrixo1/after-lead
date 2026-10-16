@@ -1,0 +1,391 @@
+import { LabelFormat, OrderStatus, ShippingMode } from '@prisma/client'
+
+import { InternalDeliveryAdapter } from './carrier/adapters/internal-delivery.adapter'
+import { CarrierRegistry } from './carrier/carrier-registry'
+import { LabelPdfService } from './label-pdf.service'
+import { ManifestShippingService } from './manifest-shipping.service'
+import { ShipmentService } from './shipment.service'
+import { ShippingSettingsService } from './shipping-settings.service'
+
+describe('Shipping Phase 1', () => {
+  const labels = new LabelPdfService()
+
+  describe('cutoff', () => {
+    const settings = new ShippingSettingsService({} as never)
+
+    it('avant cutoff → pickup aujourd’hui', () => {
+      const now = new Date(2026, 9, 16, 10, 0, 0)
+      const pickup = settings.computePickupDate('16:00', now)
+      expect(pickup.getFullYear()).toBe(2026)
+      expect(pickup.getMonth()).toBe(9)
+      expect(pickup.getDate()).toBe(16)
+    })
+
+    it('après cutoff → pickup lendemain', () => {
+      const now = new Date(2026, 9, 16, 17, 30, 0)
+      const pickup = settings.computePickupDate('16:00', now)
+      expect(pickup.getFullYear()).toBe(2026)
+      expect(pickup.getMonth()).toBe(9)
+      expect(pickup.getDate()).toBe(17)
+    })
+  })
+
+  describe('Livraison interne end-to-end', () => {
+    it('createShipment génère tracking + PDF', async () => {
+      const adapter = new InternalDeliveryAdapter(labels)
+      const result = await adapter.createShipment(
+        {
+          id: 'ord1',
+          externalNumber: '1001',
+          customerName: 'Ali Ben',
+          customerPhone: '98 123 456',
+          shippingAddress: '12 rue Habib',
+          shippingCity: 'Tunis',
+          shippingGov: 'Tunis',
+          shippingNotes: 'Sonner 2 fois',
+          total: 147,
+          currency: 'TND',
+          isCod: true,
+          shippingFee: 7,
+          lines: [{ title: 'Produit A', quantity: 2, sku: 'SKU-A' }],
+          warehouse: null,
+        },
+        {
+          account: { id: 'acc1', carrierKey: 'internal', name: 'Interne', credentials: {} },
+          sender: {
+            name: 'Ma Boutique',
+            phone: '71 000 000',
+            address: 'Entrepôt 1',
+            city: 'Tunis',
+            gov: 'Tunis',
+          },
+          labelFormat: 'A6_THERMAL',
+          pickupDate: new Date('2026-10-16'),
+        },
+      )
+      expect(result.trackingNumber).toMatch(/^AL/)
+      expect(result.label?.type).toBe('pdf')
+      expect(Buffer.isBuffer(result.label?.data)).toBe(true)
+      expect((result.label!.data as Buffer).subarray(0, 4).toString()).toBe('%PDF')
+    })
+
+    it('mapRawStatus normalise', () => {
+      const adapter = new InternalDeliveryAdapter(labels)
+      expect(adapter.mapRawStatus('livré')).toBe(OrderStatus.DELIVERED)
+      expect(adapter.mapRawStatus('OUT_FOR_DELIVERY')).toBe(OrderStatus.OUT_FOR_DELIVERY)
+    })
+  })
+
+  describe('label merge', () => {
+    it('merge plusieurs PDF', async () => {
+      const adapter = new InternalDeliveryAdapter(labels)
+      const a = await adapter.createShipment(
+        {
+          id: 'a',
+          externalNumber: '1',
+          customerName: 'A',
+          customerPhone: '1',
+          shippingAddress: 'x',
+          shippingCity: 'T',
+          shippingGov: null,
+          shippingNotes: null,
+          total: 10,
+          currency: 'TND',
+          isCod: false,
+          shippingFee: 0,
+          lines: [],
+        },
+        {
+          account: { id: '1', carrierKey: 'internal', name: 'I', credentials: {} },
+          sender: { name: 'S', phone: '', address: '', city: '', gov: '' },
+          labelFormat: LabelFormat.A6_THERMAL,
+          pickupDate: new Date(),
+        },
+      )
+      const b = await adapter.createShipment(
+        {
+          id: 'b',
+          externalNumber: '2',
+          customerName: 'B',
+          customerPhone: '2',
+          shippingAddress: 'y',
+          shippingCity: 'T',
+          shippingGov: null,
+          shippingNotes: null,
+          total: 20,
+          currency: 'TND',
+          isCod: true,
+          shippingFee: 0,
+          lines: [],
+        },
+        {
+          account: { id: '1', carrierKey: 'internal', name: 'I', credentials: {} },
+          sender: { name: 'S', phone: '', address: '', city: '', gov: '' },
+          labelFormat: LabelFormat.A6_THERMAL,
+          pickupDate: new Date(),
+        },
+      )
+      const merged = await labels.mergePdfs([
+        a.label!.data as Buffer,
+        b.label!.data as Buffer,
+      ])
+      expect(merged.subarray(0, 4).toString()).toBe('%PDF')
+      expect(merged.length).toBeGreaterThan((a.label!.data as Buffer).length)
+    })
+  })
+
+  describe('bulk sync partial failure', () => {
+    it('50 commandes avec échecs partiels', async () => {
+      const orderIds = Array.from({ length: 50 }, (_, i) => `o${i}`)
+      const failSet = new Set(['o3', 'o17', 'o42'])
+      const prisma = {
+        order: {
+          findFirst: jest.fn(async ({ where }: { where: { id: string } }) => {
+            if (failSet.has(where.id)) {
+              return {
+                id: where.id,
+                tenantId: 't1',
+                status: OrderStatus.PENDING,
+                cancelled: false,
+                warehouseId: null,
+                shipmentSyncedAt: null,
+                trackingNumber: null,
+                externalNumber: where.id,
+                customerName: 'X',
+                customerPhone: '1',
+                shippingAddress: 'a',
+                shippingCity: 'c',
+                shippingGov: null,
+                shippingNotes: null,
+                total: 10,
+                currency: 'TND',
+                isCod: true,
+                shippingFee: 0,
+                lines: [],
+                warehouse: null,
+              }
+            }
+            return {
+              id: where.id,
+              tenantId: 't1',
+              status: OrderStatus.READY_TO_SHIP,
+              cancelled: false,
+              warehouseId: null,
+              shipmentSyncedAt: null,
+              trackingNumber: null,
+              externalNumber: where.id,
+              customerName: 'Client',
+              customerPhone: '98 000 000',
+              shippingAddress: 'Adr',
+              shippingCity: 'Tunis',
+              shippingGov: 'Tunis',
+              shippingNotes: null,
+              total: 50,
+              currency: 'TND',
+              isCod: true,
+              shippingFee: 0,
+              lines: [{ title: 'P', quantity: 1 }],
+              warehouse: null,
+            }
+          }),
+          update: jest.fn(async () => ({})),
+        },
+        carrierAccount: {},
+        tenantShippingSettings: {},
+        shippingManifestItem: { findFirst: jest.fn() },
+      }
+
+      const accounts = {
+        resolveForOrder: jest.fn(async () => ({
+          id: 'acc',
+          carrierKey: 'internal',
+          name: 'Interne',
+          credentialsEnc: '',
+        })),
+        decryptCredentials: () => ({}),
+        ensureInternalDefault: jest.fn(),
+      }
+      const settingsSvc = {
+        getSettings: jest.fn(async () => ({
+          mode: ShippingMode.SIMPLE,
+          dailyCutoffTime: '16:00',
+          labelFormat: LabelFormat.A6_THERMAL,
+          defaultCarrierAccountId: null,
+          senderName: 'Shop',
+          senderPhone: '',
+          senderAddress: '',
+          senderCity: '',
+          senderGov: '',
+        })),
+        computePickupDate: (hm: string, now?: Date) =>
+          new ShippingSettingsService({} as never).computePickupDate(hm, now),
+      }
+      const internal = new InternalDeliveryAdapter(labels)
+      const registry = new CarrierRegistry(internal)
+      registry.onModuleInit()
+
+      const svc = new ShipmentService(
+        prisma as never,
+        accounts as never,
+        settingsSvc as never,
+        registry,
+        labels,
+      )
+      const result = await svc.syncBulk('t1', orderIds)
+      expect(result.total).toBe(50)
+      expect(result.failed).toHaveLength(3)
+      expect(result.ok).toHaveLength(47)
+      expect(result.failed.map((f) => f.orderId).sort()).toEqual(['o17', 'o3', 'o42'])
+    })
+  })
+
+  describe('cancel before pickup', () => {
+    it('refuse si déjà sur manifeste verrouillé', async () => {
+      const prisma = {
+        order: {
+          findFirst: jest.fn(async () => ({
+            id: 'o1',
+            status: OrderStatus.READY_TO_SHIP,
+            trackingNumber: 'AL123',
+            shipmentSyncedAt: new Date(),
+            carrierAccount: {
+              id: 'a',
+              carrierKey: 'internal',
+              name: 'I',
+              credentialsEnc: '',
+            },
+          })),
+          update: jest.fn(),
+        },
+        shippingManifestItem: {
+          findFirst: jest.fn(async () => ({ id: 'mi1' })),
+        },
+      }
+      const svc = new ShipmentService(
+        prisma as never,
+        { decryptCredentials: () => ({}) } as never,
+        {} as never,
+        { require: () => ({ cancelShipment: jest.fn() }) } as never,
+        labels,
+      )
+      await expect(svc.cancelShipment('t1', 'o1')).rejects.toThrow(/manifeste validé/)
+    })
+
+    it('annule tracking si READY_TO_SHIP sync', async () => {
+      const update = jest.fn(async () => ({}))
+      const cancelShipment = jest.fn(async () => undefined)
+      const prisma = {
+        order: {
+          findFirst: jest.fn(async () => ({
+            id: 'o1',
+            status: OrderStatus.READY_TO_SHIP,
+            trackingNumber: 'AL123',
+            shipmentSyncedAt: new Date(),
+            carrierAccount: {
+              id: 'a',
+              carrierKey: 'internal',
+              name: 'I',
+              credentialsEnc: '',
+            },
+          })),
+          update,
+        },
+        shippingManifestItem: { findFirst: jest.fn(async () => null) },
+      }
+      const svc = new ShipmentService(
+        prisma as never,
+        { decryptCredentials: () => ({}) } as never,
+        {} as never,
+        { require: () => ({ cancelShipment }) } as never,
+        labels,
+      )
+      await svc.cancelShipment('t1', 'o1')
+      expect(cancelShipment).toHaveBeenCalled()
+      expect(update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({ trackingNumber: null, shipmentSyncedAt: null }),
+        }),
+      )
+    })
+  })
+
+  describe('manifest → SHIPPED', () => {
+    it('validatePickup appelle OrderTransitionService pour chaque item', async () => {
+      const transition = jest.fn(async () => ({
+        appliedStatus: OrderStatus.SHIPPED,
+      }))
+      const prisma = {
+        shippingManifest: {
+          findFirst: jest.fn(async () => ({
+            id: 'm1',
+            code: 'M-1',
+            locked: false,
+            status: 'OPEN',
+            warehouse: null,
+            carrierAccount: { name: 'Interne', carrierKey: 'internal' },
+            pickupDate: null,
+            items: [
+              {
+                orderId: 'o1',
+                order: {
+                  id: 'o1',
+                  status: OrderStatus.READY_TO_SHIP,
+                  externalNumber: '1',
+                  customerName: 'A',
+                  customerPhone: '1',
+                  total: 10,
+                  currency: 'TND',
+                  isCod: true,
+                  shippingGov: 'Tunis',
+                  shippingCity: 'Tunis',
+                  trackingNumber: 'AL1',
+                },
+              },
+              {
+                orderId: 'o2',
+                order: {
+                  id: 'o2',
+                  status: OrderStatus.READY_TO_SHIP,
+                  externalNumber: '2',
+                  customerName: 'B',
+                  customerPhone: '2',
+                  total: 20,
+                  currency: 'TND',
+                  isCod: false,
+                  shippingGov: 'Sfax',
+                  shippingCity: 'Sfax',
+                  trackingNumber: 'AL2',
+                },
+              },
+            ],
+          })),
+          update: jest.fn(async ({ data }: { data: Record<string, unknown> }) => ({
+            id: 'm1',
+            ...data,
+          })),
+          count: jest.fn(async () => 0),
+        },
+        shippingManifestItem: {},
+      }
+      const svc = new ManifestShippingService(
+        prisma as never,
+        { hashToken: (t: string) => t } as never,
+        { transition } as never,
+        labels,
+      )
+      const res = await svc.validatePickup('t1', 'm1', 'user1')
+      expect(res.validated).toBe(true)
+      expect(transition).toHaveBeenCalledTimes(2)
+      expect(transition).toHaveBeenCalledWith(
+        'o1',
+        OrderStatus.SHIPPED,
+        expect.objectContaining({ tenantId: 't1', source: 'bulk' }),
+      )
+      expect(prisma.shippingManifest.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({ locked: true }),
+        }),
+      )
+    })
+  })
+})

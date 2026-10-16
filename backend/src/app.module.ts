@@ -29,15 +29,19 @@ import { HealthModule } from './health/health.module'
 import { PlatformAdminModule } from './platform-admin/platform-admin.module'
 import { TenantContextModule } from './common/tenant/tenant-context.module'
 import { AppsModule } from './apps/apps.module'
+import { NotificationsModule } from './apps/core/notifications.module'
 import { ConfirmationModule } from './confirmation/confirmation.module'
 import { InventoryModule } from './inventory/inventory.module'
 import { OrdersModule } from './orders/orders.module'
+import { ShippingModule } from './shipping/shipping.module'
 import { TeamModule } from './team/team.module'
 
 @Module({
   imports: [
     ConfigModule.forRoot({
       isGlobal: true,
+      // Jest fixe déjà DATABASE_URL=afterlead_test — ne pas recharger .env (afterlead).
+      ignoreEnvFile: Boolean(process.env.JEST_WORKER_ID) || process.env.NODE_ENV === 'test',
       envFilePath: resolveBackendEnvFile(),
     }),
     ThrottlerModule.forRoot([
@@ -48,6 +52,7 @@ import { TeamModule } from './team/team.module'
       },
     ]),
     PrismaModule,
+    NotificationsModule,
     TenantContextModule,
     AuthModule,
     UsersModule,
@@ -57,6 +62,7 @@ import { TeamModule } from './team/team.module'
     OrdersModule,
     ConfirmationModule,
     InventoryModule,
+    ShippingModule,
     TeamModule,
   ],
   providers: [

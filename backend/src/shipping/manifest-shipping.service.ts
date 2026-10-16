@@ -1,0 +1,257 @@
+import {
+  BadRequestException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common'
+import { OrderStatus, ShippingManifestStatus } from '@prisma/client'
+import { randomBytes } from 'crypto'
+
+import { OrderTransitionService } from '../orders/order-transition.service'
+import { PrismaService } from '../prisma/prisma.service'
+import { ScanTokenService } from '../scan/scan-token.service'
+import { LabelPdfService } from './label-pdf.service'
+
+@Injectable()
+export class ManifestShippingService {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly tokens: ScanTokenService,
+    private readonly transitions: OrderTransitionService,
+    private readonly labels: LabelPdfService,
+  ) {}
+
+  async list(tenantId: string) {
+    return this.prisma.shippingManifest.findMany({
+      where: { tenantId },
+      orderBy: { createdAt: 'desc' },
+      take: 100,
+      include: {
+        _count: { select: { items: true } },
+        warehouse: { select: { id: true, name: true } },
+        carrierAccount: { select: { id: true, name: true, carrierKey: true } },
+      },
+    })
+  }
+
+  async create(
+    tenantId: string,
+    opts: {
+      warehouseId?: string | null
+      carrierAccountId?: string | null
+      orderIds?: string[]
+      note?: string
+      pickupDate?: Date | null
+    },
+  ) {
+    const code = await this.nextCode(tenantId)
+    const scanRaw = randomBytes(18).toString('base64url')
+    const manifest = await this.prisma.shippingManifest.create({
+      data: {
+        tenantId,
+        code,
+        note: opts.note ?? null,
+        warehouseId: opts.warehouseId ?? null,
+        carrierAccountId: opts.carrierAccountId ?? null,
+        pickupDate: opts.pickupDate ?? null,
+        scanTokenHash: this.tokens.hashToken(scanRaw),
+      },
+    })
+
+    if (opts.orderIds?.length) {
+      for (const orderId of opts.orderIds) {
+        await this.addOrder({ tenantId, manifestId: manifest.id, orderId })
+      }
+    }
+    return this.get(tenantId, manifest.id)
+  }
+
+  async get(tenantId: string, id: string) {
+    const m = await this.prisma.shippingManifest.findFirst({
+      where: { id, tenantId },
+      include: {
+        warehouse: { select: { id: true, name: true } },
+        carrierAccount: { select: { id: true, name: true, carrierKey: true } },
+        items: {
+          include: {
+            order: {
+              select: {
+                id: true,
+                externalNumber: true,
+                status: true,
+                customerName: true,
+                customerPhone: true,
+                total: true,
+                currency: true,
+                isCod: true,
+                shippingAddress: true,
+                shippingCity: true,
+                shippingGov: true,
+                trackingNumber: true,
+                shipmentSyncedAt: true,
+              },
+            },
+          },
+          orderBy: { scannedAt: 'asc' },
+        },
+      },
+    })
+    if (!m) throw new NotFoundException('Manifeste introuvable')
+    return m
+  }
+
+  async addOrder(args: {
+    tenantId: string
+    manifestId: string
+    orderId: string
+    scannedById?: string
+  }) {
+    const manifest = await this.prisma.shippingManifest.findFirst({
+      where: { id: args.manifestId, tenantId: args.tenantId },
+    })
+    if (!manifest) throw new NotFoundException('Manifeste introuvable')
+    if (manifest.locked || manifest.status !== ShippingManifestStatus.OPEN) {
+      throw new BadRequestException('Manifeste verrouillé')
+    }
+
+    const order = await this.prisma.order.findFirst({
+      where: { id: args.orderId, tenantId: args.tenantId },
+      select: {
+        id: true,
+        status: true,
+        cancelled: true,
+        shipmentSyncedAt: true,
+        trackingNumber: true,
+        warehouseId: true,
+        carrierAccountId: true,
+      },
+    })
+    if (!order) throw new NotFoundException('Commande introuvable')
+    if (order.cancelled || order.status === OrderStatus.CANCELLED) {
+      throw new BadRequestException('Commande annulée')
+    }
+    if (order.status !== OrderStatus.READY_TO_SHIP) {
+      throw new BadRequestException(`Statut ${order.status} — attendu READY_TO_SHIP`)
+    }
+    if (!order.shipmentSyncedAt || !order.trackingNumber) {
+      throw new BadRequestException('Commande non synchronisée avec le livreur')
+    }
+    if (manifest.warehouseId && order.warehouseId && manifest.warehouseId !== order.warehouseId) {
+      throw new BadRequestException('Entrepôt différent du manifeste')
+    }
+    if (
+      manifest.carrierAccountId &&
+      order.carrierAccountId &&
+      manifest.carrierAccountId !== order.carrierAccountId
+    ) {
+      throw new BadRequestException('Transporteur différent du manifeste')
+    }
+
+    const dup = await this.prisma.shippingManifestItem.findUnique({
+      where: {
+        manifestId_orderId: { manifestId: args.manifestId, orderId: args.orderId },
+      },
+    })
+    if (dup) throw new BadRequestException('Déjà sur ce manifeste')
+
+    return this.prisma.shippingManifestItem.create({
+      data: {
+        manifestId: args.manifestId,
+        orderId: args.orderId,
+        scannedById: args.scannedById ?? null,
+      },
+    })
+  }
+
+  /**
+   * Valider l’enlèvement → chaque commande READY_TO_SHIP → SHIPPED (OrderTransitionService).
+   * Manifeste verrouillé (CLOSED).
+   */
+  async validatePickup(
+    tenantId: string,
+    manifestId: string,
+    actorUserId: string,
+  ) {
+    const manifest = await this.get(tenantId, manifestId)
+    if (manifest.locked || manifest.status !== ShippingManifestStatus.OPEN) {
+      throw new BadRequestException('Manifeste déjà validé')
+    }
+    if (manifest.items.length === 0) {
+      throw new BadRequestException('Manifeste vide')
+    }
+
+    const results: Array<{ orderId: string; ok: boolean; error?: string }> = []
+    for (const item of manifest.items) {
+      try {
+        if (item.order.status === OrderStatus.SHIPPED) {
+          results.push({ orderId: item.orderId, ok: true })
+          continue
+        }
+        await this.transitions.transition(item.orderId, OrderStatus.SHIPPED, {
+          tenantId,
+          actorUserId,
+          source: 'bulk',
+          reason: `Manifeste ${manifest.code} — enlèvement validé`,
+        })
+        results.push({ orderId: item.orderId, ok: true })
+      } catch (err) {
+        results.push({
+          orderId: item.orderId,
+          ok: false,
+          error: err instanceof Error ? err.message : String(err),
+        })
+      }
+    }
+
+    const allOk = results.every((r) => r.ok)
+    if (!allOk) {
+      return { validated: false as const, results, manifest }
+    }
+
+    const updated = await this.prisma.shippingManifest.update({
+      where: { id: manifestId },
+      data: {
+        locked: true,
+        status: ShippingManifestStatus.CLOSED,
+        validatedAt: new Date(),
+        validatedById: actorUserId,
+        closedAt: new Date(),
+      },
+    })
+    return { validated: true as const, results, manifest: updated }
+  }
+
+  async pdf(tenantId: string, manifestId: string): Promise<Buffer> {
+    const m = await this.get(tenantId, manifestId)
+    let totalCod = 0
+    const rows = m.items.map((it) => {
+      const cod = it.order.isCod ? Number(it.order.total) : 0
+      totalCod += cod
+      return {
+        ref: it.order.externalNumber ?? it.order.id.slice(-8),
+        tracking: it.order.trackingNumber ?? '—',
+        client: it.order.customerName,
+        phone: it.order.customerPhone,
+        governorate: it.order.shippingGov ?? it.order.shippingCity ?? '—',
+        cod: it.order.isCod
+          ? `${Number(it.order.total).toFixed(3)} ${it.order.currency}`
+          : 'PAYÉ',
+      }
+    })
+    return this.labels.renderManifestPdf({
+      code: m.code,
+      carrierName: m.carrierAccount?.name ?? '—',
+      warehouseName: m.warehouse?.name ?? null,
+      pickupDate: m.pickupDate,
+      rows,
+      totalParcels: m.items.length,
+      totalCod: `${totalCod.toFixed(3)} TND`,
+    })
+  }
+
+  private async nextCode(tenantId: string): Promise<string> {
+    const count = await this.prisma.shippingManifest.count({ where: { tenantId } })
+    const n = String(count + 1).padStart(4, '0')
+    const day = new Date().toISOString().slice(0, 10).replace(/-/g, '')
+    return `M-${day}-${n}`
+  }
+}

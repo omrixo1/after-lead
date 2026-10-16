@@ -24,11 +24,21 @@ model Tenant {
   orders              Order[]
   confirmationSessions ConfirmationSession[]
   confirmationSettings TenantConfirmationSettings?
+  phoneLocks          ConfirmationPhoneLock[]
+  agentPresences      AgentPresence[]
+  agentStatusLogs     AgentStatusLog[]
+  dispatchRules       DispatchRule[]
+  agentTeams          AgentTeam[]
   inventorySettings   TenantInventorySettings?
+  inventorySnapshots  InventorySnapshot[]
   products            Product[]
   variants            Variant[]
   warehouses          Warehouse[]
   inventoryMovements  InventoryMovement[]
+  shippingSettings    TenantShippingSettings?
+  carrierAccounts     CarrierAccount[]
+  shippingManifests   ShippingManifest[]
+  orderScanTokens     OrderScanToken[]
 }
 
 model User {
@@ -113,6 +123,7 @@ enum MembershipRole {
   OWNER
   TENANT_ADMIN
   AGENT
+  COURIER
 }
 
 /// Droit plateforme accordé à un ADMIN. SUPER_ADMIN les possède tous sans ligne.
@@ -258,15 +269,22 @@ enum OrderStatus {
   PENDING
   CONFIRMED
   AWAITING_STOCK
+  /// En préparation (pick/pack).
+  PACKING
   READY_TO_SHIP
   POSTPONED
   SHIPPED
   OUT_FOR_DELIVERY
+  /// Échec livraison — stock toujours sorti jusqu’au retour.
+  DELIVERY_FAILED
   DELIVERED
   PAID
   CANCELLED
-  RETURN_PENDING
+  /// Retour en cours (ex-RETURN_PENDING).
+  RETURN_IN_TRANSIT
   RETURNED
+  /// Injoignable (file confirmation, max tentatives → liste Injoignables).
+  UNREACHABLE
 }
 
 enum ConnectionRequestStatus {
@@ -362,6 +380,7 @@ model AppConnection {
   receipts          WebhookReceipt[]
   orders            Order[]
   productMappings   ProductMapping[]
+  channelProducts   ChannelProduct[]
   connectionRequests ConnectionRequest[]
 
   @@unique([provider, externalAccountId])
@@ -432,12 +451,43 @@ model Order {
   attemptCount      Int            @default(0)
   /// Exclue de la file (max tentatives → liste Injoignables).
   unreachableAt     DateTime?
+  /// Passée par une confirmation réussie avant Attente stock (badge Confirmée vs Non appelée).
+  confirmedAt       DateTime?
   promoCode         String?
+  /// Boost manuel supervision (plus haut = prioritaire).
+  manualPriority    Int            @default(0)
+  /// Entrepôt de fulfillment (fixé à la réservation CONFIRMED).
+  warehouseId       String?
+  warehouse         Warehouse?     @relation(fields: [warehouseId], references: [id], onDelete: SetNull)
+  /// Transporteur (clé adaptateur, ex. internal).
+  carrier           String?
+  trackingNumber    String?
+  /// Référence carrier (hors tracking).
+  carrierRef        String?
+  carrierAccountId  String?
+  carrierAccount    CarrierAccount? @relation(fields: [carrierAccountId], references: [id], onDelete: SetNull)
+  /// Statut brut renvoyé par le carrier (avant mapping).
+  carrierStatusRaw  String?
+  carrierUpdatedAt  DateTime?
+  /// Nombre de tentatives de livraison (carrier ou manuel).
+  deliveryAttempts  Int            @default(0)
+  /// Expédition créée chez le carrier (sync).
+  shipmentSyncedAt  DateTime?
+  /// URL ou data-URL du bordereau ; null si régénérable.
+  labelUrl          String?
+  /// PDF bordereau (Livraison interne / carriers qui renvoient un PDF).
+  labelPdf          Bytes?
+  labelPrintedAt    DateTime?
+  printCount        Int            @default(0)
+  /// Date d’enlèvement prévue (cutoff jour J / J+1).
+  pickupDate        DateTime?
   createdAt         DateTime       @default(now())
   updatedAt         DateTime       @updatedAt
   statusHistory     OrderStatusHistory[]
   confirmationLock  ConfirmationLock?
   confirmationAttempts ConfirmationAttempt[]
+  scanTokens        OrderScanToken[]
+  manifestItems     ShippingManifestItem[]
 
   @@unique([connectionId, externalId])
   @@index([tenantId, status])
@@ -445,8 +495,15 @@ model Order {
   @@index([tenantId, status, createdAt])
   @@index([tenantId, customerPhone])
   @@index([tenantId, callbackAt])
+  @@index([tenantId, manualPriority])
   @@index([connectionId])
   @@index([externalChangedAt])
+  @@index([warehouseId])
+  @@index([tenantId, confirmedAt])
+  @@index([tenantId, carrier])
+  @@index([tenantId, shipmentSyncedAt])
+  @@index([carrierAccountId])
+  @@index([tenantId, trackingNumber])
 }
 
 /// Session agent file d’appels (confirmation COD).
@@ -466,19 +523,130 @@ model ConfirmationSession {
   @@index([agentUserId, endedAt])
 }
 
-/// Verrou exclusif sur une commande en cours d’appel (TTL 10 min).
+enum ConfirmationLockKind {
+  CURRENT
+  PREFETCH
+  SIBLING
+}
+
+enum AgentPresenceStatus {
+  ONLINE
+  PAUSE
+  OFFLINE
+}
+
+enum DispatchTargetType {
+  AGENT
+  TEAM
+  POOL
+}
+
+/// Verrou exclusif sur une commande en cours d’appel (TTL 10 min CURRENT / 2 min PREFETCH).
 model ConfirmationLock {
-  orderId     String   @id
-  order       Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
-  tenantId    String
-  agentUserId String
-  sessionId   String
-  expiresAt   DateTime
-  createdAt   DateTime @default(now())
+  orderId         String               @id
+  order           Order                @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  tenantId        String
+  agentUserId     String
+  sessionId       String
+  kind            ConfirmationLockKind @default(CURRENT)
+  phoneNormalized String?
+  expiresAt       DateTime
+  createdAt       DateTime             @default(now())
 
   @@index([expiresAt])
-  @@index([agentUserId])
+  @@index([agentUserId, kind])
   @@index([tenantId, expiresAt])
+  @@index([tenantId, phoneNormalized])
+}
+
+/// Verrou téléphone : un seul agent peut appeler un client à la fois.
+model ConfirmationPhoneLock {
+  id              String   @id @default(cuid())
+  tenantId        String
+  tenant          Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  phoneNormalized String
+  agentUserId     String
+  sessionId       String
+  expiresAt       DateTime
+  createdAt       DateTime @default(now())
+
+  @@unique([tenantId, phoneNormalized])
+  @@index([expiresAt])
+  @@index([agentUserId])
+}
+
+/// Présence live agent (file confirmation).
+model AgentPresence {
+  id          String              @id @default(cuid())
+  tenantId    String
+  tenant      Tenant              @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  userId      String
+  status      AgentPresenceStatus @default(OFFLINE)
+  pauseReason String?
+  since       DateTime            @default(now())
+  updatedAt   DateTime            @updatedAt
+
+  @@unique([tenantId, userId])
+  @@index([tenantId, status])
+}
+
+/// Historique transitions de présence (temps/jour).
+model AgentStatusLog {
+  id          String              @id @default(cuid())
+  tenantId    String
+  tenant      Tenant              @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  userId      String
+  status      AgentPresenceStatus
+  pauseReason String?
+  startedAt   DateTime            @default(now())
+  endedAt     DateTime?
+
+  @@index([tenantId, userId, startedAt])
+  @@index([tenantId, startedAt])
+}
+
+/// Équipe d’agents pour règles de répartition.
+model AgentTeam {
+  id        String            @id @default(cuid())
+  tenantId  String
+  tenant    Tenant            @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  name      String
+  createdAt DateTime          @default(now())
+  updatedAt DateTime          @updatedAt
+  members   AgentTeamMember[]
+  rules     DispatchRule[]
+
+  @@index([tenantId])
+}
+
+model AgentTeamMember {
+  id     String    @id @default(cuid())
+  teamId String
+  team   AgentTeam @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  userId String
+
+  @@unique([teamId, userId])
+  @@index([userId])
+}
+
+/// Règles de répartition (mode RULES), évaluées par sortOrder croissant.
+model DispatchRule {
+  id         String             @id @default(cuid())
+  tenantId   String
+  tenant     Tenant             @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  name       String
+  sortOrder  Int                @default(0)
+  /// { connectionId?, governorate?, amountMin?, amountMax?, productIds?, collectionIds? }
+  conditions Json               @default("{}")
+  targetType DispatchTargetType @default(POOL)
+  targetId   String?
+  teamId     String?
+  team       AgentTeam?         @relation(fields: [teamId], references: [id], onDelete: SetNull)
+  enabled    Boolean            @default(true)
+  createdAt  DateTime           @default(now())
+  updatedAt  DateTime           @updatedAt
+
+  @@index([tenantId, sortOrder])
 }
 
 /// Tentative d’appel (file confirmation) — base pour undo + timeline.
@@ -497,6 +665,8 @@ model ConfirmationAttempt {
   previousUnreachableAt DateTime?
   nextStatus           OrderStatus?
   callbackAt           DateTime?
+  /// Durée lock CURRENT → outcome (ms).
+  handleTimeMs         Int?
   undoneAt             DateTime?
   /// Fin de la fenêtre undo (posé après next() pour ne pas brûler le délai pendant le pick).
   undoExpiresAt        DateTime?
@@ -521,6 +691,34 @@ model TenantConfirmationSettings {
   workdayStart        String  @default("09:00")
   workdayEnd          String  @default("18:00")
   timezone            String  @default("Africa/Tunis")
+  /// SHARED_POOL | RULES
+  dispatchMode        String  @default("SHARED_POOL")
+  /// Soft: préférer l’agent d’origine s’il est ONLINE et libre (sinon pool).
+  callbackStickiness  Boolean @default(false)
+  /// Capacité horaire optionnelle (null = illimité).
+  maxPerHour          Int?
+  /// Poids score: { callback, sla, amount, attempts, freshness, store }
+  priorityWeights     Json    @default("{\"callback\":100,\"sla\":80,\"amount\":10,\"attempts\":20,\"freshness\":15,\"store\":5,\"manual\":200}")
+  /// Script d’appel global.
+  callScript          String?
+  /// Scripts par boutique: { [connectionId]: string }
+  callScriptsByConnection Json @default("{}")
+  /// Afficher le script upsell sur la carte agent.
+  upsellScriptEnabled Boolean @default(false)
+  /// Script upsell (proposé après confirmation).
+  upsellScript        String?
+  /// Priorité boutiques: { [connectionId]: number } — tie-breaker tiers.
+  storePriority       Json    @default("{}")
+  /// SLA heures (défaut 24) — tier 3 + badge agent.
+  slaHours            Int     @default(24)
+  /// Priorisation ON = critères classés ; OFF = ordre d'arrivée.
+  prioritizeEnabled   Boolean @default(true)
+  /// Cap lateness (h) pour rappels ; au-delà → après les nouvelles (défaut).
+  callbackLatenessCapHours Float @default(2)
+  /// Si true, agents peuvent filtrer par boutique (connectionId). Défaut OFF.
+  allowAgentFilters   Boolean @default(false)
+  /// Liste ordonnée: [{ key, enabled, params }] — source de vérité du classement.
+  priorityOrder       Json    @default("[]")
   updatedAt           DateTime @updatedAt
 }
 
@@ -553,6 +751,14 @@ enum InventoryMovementType {
   RETURN_IN
   DAMAGED
   TRANSFER
+  TRANSFER_OUT
+  TRANSFER_IN
+}
+
+enum WarehouseSelectionMode {
+  DEFAULT
+  PRIORITY
+  PROXIMITY
 }
 
 /// Catalogue produit ERP (source de vérité stock = After Lead).
@@ -564,12 +770,30 @@ model Product {
   description String?
   imageUrl    String?
   status      ProductStatus @default(ACTIVE)
+  /// Hors stock ON = file d’appels même si dispo 0. Défaut OFF.
+  sellWithoutStock Boolean @default(false)
   createdAt   DateTime      @default(now())
   updatedAt   DateTime      @updatedAt
   variants    Variant[]
+  channelLinks ChannelProduct[]
 
   @@index([tenantId, status])
   @@index([tenantId, createdAt])
+}
+
+/// Liaison canal → Product ERP : 1 Shopify product = 1 ERP Product (idempotence).
+model ChannelProduct {
+  id                 String        @id @default(cuid())
+  connectionId       String
+  connection         AppConnection @relation(fields: [connectionId], references: [id], onDelete: Cascade)
+  externalProductId  String
+  productId          String
+  product            Product       @relation(fields: [productId], references: [id], onDelete: Cascade)
+  createdAt          DateTime      @default(now())
+  updatedAt          DateTime      @updatedAt
+
+  @@unique([connectionId, externalProductId])
+  @@index([productId])
 }
 
 model Variant {
@@ -587,6 +811,10 @@ model Variant {
   imageUrl    String?
   weightGrams Int?
   isBundle    Boolean  @default(false)
+  /// false si inventoryManagement null / inventoryItem.tracked=false côté canal.
+  inventoryTracked Boolean @default(true)
+  /// false = digital / gift card / requires_shipping=false (exclu inventaire par défaut).
+  requiresShipping Boolean @default(true)
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
   levels      InventoryLevel[]
@@ -614,18 +842,38 @@ model BundleComponent {
 }
 
 model Warehouse {
-  id        String   @id @default(cuid())
-  tenantId  String
-  tenant    Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  name      String
-  isDefault Boolean  @default(false)
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
-  levels    InventoryLevel[]
-  movements InventoryMovement[]
+  id                String    @id @default(cuid())
+  tenantId          String
+  tenant            Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  name              String
+  code              String?
+  governorate       String?
+  city              String?
+  address           String?
+  phone             String?
+  isDefault         Boolean   @default(false)
+  active            Boolean   @default(true)
+  /// Plus petit = plus prioritaire pour le fulfillment.
+  priority          Int       @default(100)
+  archivedAt        DateTime?
+  /// Emplacement canal miroir (mode Boutique) — id externe provider-agnostic.
+  externalLocationId String?
+  /// Emplacement canal absent/désactivé alors que WH encore engagé (reserved / commandes).
+  externalLocationMissing Boolean @default(false)
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+  levels            InventoryLevel[]
+  movements         InventoryMovement[]
+  orders            Order[]
+  carrierAccounts   CarrierAccount[]
+  shippingManifests ShippingManifest[]
 
+  @@unique([tenantId, code])
   @@index([tenantId])
   @@index([tenantId, isDefault])
+  @@index([tenantId, active, priority])
+  @@index([tenantId, externalLocationId])
+  @@index([tenantId, externalLocationMissing])
 }
 
 model InventoryLevel {
@@ -643,7 +891,7 @@ model InventoryLevel {
   @@index([warehouseId])
 }
 
-/// Ledger append-only. Idempotence order-driven : index partiel (orderId, type, variantId).
+/// Ledger append-only. Idempotence order-driven : (orderId, type, variantId, reserveCycle).
 model InventoryMovement {
   id           String                @id @default(cuid())
   tenantId     String
@@ -656,6 +904,8 @@ model InventoryMovement {
   /// Quantité signée (+ réception, − sortie).
   qty          Int
   orderId      String?
+  /// Cycle RESERVE/RELEASE (0,1,2…) pour re-réservation avec orderId conservé.
+  reserveCycle Int                   @default(0)
   reason       String?
   actorUserId  String?
   createdAt    DateTime              @default(now())
@@ -666,16 +916,56 @@ model InventoryMovement {
   @@index([warehouseId, createdAt])
 }
 
+enum StockSourceMode {
+  AFTER_LEAD
+  CHANNEL
+}
+
 model TenantInventorySettings {
   tenantId              String  @id
   tenant                Tenant  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  /// Autoriser disponible négatif (oversell). Défaut OFF.
-  sellWithoutStock      Boolean @default(false)
+  /// Source de vérité stock : After Lead (défaut) ou boutique canal.
+  stockSourceMode       StockSourceMode @default(AFTER_LEAD)
+  /// Connexion maître quand stockSourceMode = CHANNEL.
+  masterConnectionId    String?
+  /// Emplacement canal optionnel (sinon somme toutes locations actives).
+  channelInventoryLocationId String?
   /// Confirmer une commande avec lignes UNMAPPED.
   allowConfirmUnmapped  Boolean @default(false)
-  /// Phase 4 : pousser le stock vers Shopify (désactivé par défaut).
-  pushStockToShopify    Boolean @default(false)
+  /// Pousser le stock vers le canal (désactivé — capability inventory.write).
+  pushStockToChannel    Boolean @default(false)
+  /// Seuil de stock bas par défaut (variantes sans reorderPoint propre).
+  defaultReorderPoint   Int     @default(0)
+  /// Notification in-app stock bas.
+  lowStockNotify        Boolean @default(true)
+  /// Règle de choix d’entrepôt pour fulfillment.
+  warehouseSelectionMode WarehouseSelectionMode @default(DEFAULT)
+  /// Expédition fractionnée multi-WH (désactivé — bientôt).
+  allowSplitShipment    Boolean @default(false)
+  lastSourceSwitchAt    DateTime?
+  lastSourceSwitchByUserId String?
+  lastSourceSwitchFrom  String?
+  lastSourceSwitchTo    String?
   updatedAt             DateTime @updatedAt
+
+  @@index([masterConnectionId])
+}
+
+/// Snapshot des niveaux avant bascule de source de stock (audit).
+model InventorySnapshot {
+  id           String   @id @default(cuid())
+  tenantId     String
+  tenant       Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  actorUserId  String?
+  reason       String
+  fromMode     String
+  toMode       String
+  connectionId String?
+  /// [{ variantId, warehouseId, onHand, reserved }]
+  levels       Json
+  createdAt    DateTime @default(now())
+
+  @@index([tenantId, createdAt])
 }
 
 /// Mapping variantes canal → variante ERP.
@@ -701,6 +991,133 @@ model ProductMapping {
   @@index([connectionId])
   @@index([variantId])
   @@index([connectionId, active])
+  @@index([connectionId, externalProductId])
+  @@index([connectionId, inventoryItemId])
+}
+
+enum ShippingMode {
+  SIMPLE
+  WAREHOUSE
+}
+
+enum LabelFormat {
+  A6_THERMAL
+  A4_1
+  A4_4
+}
+
+enum ShippingManifestStatus {
+  OPEN
+  CLOSED
+  IN_TRANSIT
+  DONE
+}
+
+/// Réglages livraison par tenant (mode, cutoff, format bordereau).
+model TenantShippingSettings {
+  tenantId                 String       @id
+  tenant                   Tenant       @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  mode                     ShippingMode @default(SIMPLE)
+  /// HH:mm — commandes prêtes après → pickupDate = lendemain.
+  dailyCutoffTime          String       @default("16:00")
+  labelFormat              LabelFormat  @default(A6_THERMAL)
+  defaultCarrierAccountId  String?
+  defaultCarrierAccount    CarrierAccount? @relation("DefaultCarrierAccount", fields: [defaultCarrierAccountId], references: [id], onDelete: SetNull)
+  /// Expéditeur affiché sur bordereaux internes.
+  senderName               String?
+  senderPhone              String?
+  senderAddress            String?
+  senderCity               String?
+  senderGov                String?
+  updatedAt                DateTime     @updatedAt
+}
+
+/// Compte transporteur (credentials chiffrés).
+model CarrierAccount {
+  id              String    @id @default(cuid())
+  tenantId        String
+  tenant          Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  /// Clé adaptateur (ex. internal).
+  carrierKey      String
+  name            String
+  /// JSON chiffré AES-GCM.
+  credentialsEnc  String    @default("")
+  isDefault       Boolean   @default(false)
+  active          Boolean   @default(true)
+  /// Compte dédié à un entrepôt (optionnel).
+  warehouseId     String?
+  warehouse       Warehouse? @relation(fields: [warehouseId], references: [id], onDelete: SetNull)
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+  orders          Order[]
+  manifests       ShippingManifest[]
+  defaultForSettings TenantShippingSettings[] @relation("DefaultCarrierAccount")
+
+  @@index([tenantId])
+  @@index([tenantId, carrierKey])
+  @@index([tenantId, isDefault])
+  @@index([warehouseId])
+}
+
+/// Token QR scan commande (hashé).
+model OrderScanToken {
+  id           String    @id @default(cuid())
+  tenantId     String
+  tenant       Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  orderId      String
+  order        Order     @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  tokenHash    String    @unique
+  tokenPrefix  String
+  revokedAt    DateTime?
+  createdAt    DateTime  @default(now())
+  replacedById String?
+
+  @@index([tenantId, orderId])
+  @@index([orderId, revokedAt])
+}
+
+/// Manifeste d’enlèvement (par carrier + entrepôt).
+model ShippingManifest {
+  id                String                 @id @default(cuid())
+  tenantId          String
+  tenant            Tenant                 @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  code              String
+  status            ShippingManifestStatus @default(OPEN)
+  warehouseId       String?
+  warehouse         Warehouse?             @relation(fields: [warehouseId], references: [id], onDelete: SetNull)
+  carrierAccountId  String?
+  carrierAccount    CarrierAccount?        @relation(fields: [carrierAccountId], references: [id], onDelete: SetNull)
+  courierUserId     String?
+  courierAccessHash String?                @unique
+  note              String?
+  scanTokenHash     String?                @unique
+  pickupDate        DateTime?
+  validatedAt       DateTime?
+  validatedById     String?
+  locked            Boolean                @default(false)
+  createdAt         DateTime               @default(now())
+  updatedAt         DateTime               @updatedAt
+  closedAt          DateTime?
+  items             ShippingManifestItem[]
+
+  @@unique([tenantId, code])
+  @@index([tenantId, status])
+  @@index([courierUserId])
+  @@index([warehouseId])
+  @@index([carrierAccountId])
+}
+
+model ShippingManifestItem {
+  id          String           @id @default(cuid())
+  manifestId  String
+  manifest    ShippingManifest @relation(fields: [manifestId], references: [id], onDelete: Cascade)
+  orderId     String
+  order       Order            @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  scannedAt   DateTime         @default(now())
+  scannedById String?
+
+  @@unique([manifestId, orderId])
+  @@index([orderId])
 }
 
 /// Journal d'audit append-only.
