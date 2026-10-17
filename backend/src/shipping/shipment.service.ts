@@ -5,27 +5,97 @@ import {
   NotFoundException,
 } from '@nestjs/common'
 import { OrderStatus, Prisma } from '@prisma/client'
+import { createHash, randomBytes } from 'crypto'
 
+import { CARRIER_NONE } from '../common/feature-flags'
+import { displayProductTitle } from '../confirmation/confirmation.types'
+import { OrderTransitionService } from '../orders/order-transition.service'
 import { PrismaService } from '../prisma/prisma.service'
+import { parseScanRaw } from '../scan/parse-scan-raw'
 import { ScanTokenService } from '../scan/scan-token.service'
+import { TenantCompanyService } from '../tenant/tenant-company.service'
 import type { CarrierOrderInput } from './carrier/carrier.types'
 import { CarrierRegistry } from './carrier/carrier-registry'
 import { CarrierAccountsService } from './carrier-accounts.service'
 import { LabelPdfService } from './label-pdf.service'
+import type {
+  PrintLabelRow,
+  PrintLabelsPayload,
+  PrintPickingPayload,
+} from './print-payload.types'
 import { ShippingSettingsService } from './shipping-settings.service'
 
-export type SyncFailure = { orderId: string; reason: string }
+export type SyncFailure = { orderId: string; reason: string; externalNumber?: string | null }
+export type SyncOk = {
+  orderId: string
+  trackingNumber: string
+  carrier: string
+  pickupDate: string
+  printedByCarrier: boolean
+  externalNumber?: string | null
+}
 export type SyncResult = {
-  ok: Array<{
-    orderId: string
-    trackingNumber: string
-    carrier: string
-    pickupDate: string
-    printedByCarrier: boolean
-  }>
+  ok: SyncOk[]
   failed: SyncFailure[]
   total: number
   done: number
+}
+
+export type PrepareResult = SyncResult & {
+  targetStatus: 'PACKING'
+}
+
+export type ScanVerification =
+  | 'ok'
+  | 'revoked'
+  | 'cancelled'
+  | 'already_ready'
+  | 'wrong_status'
+  | 'not_found'
+
+export type ScanVerifyResult = {
+  verification: ScanVerification
+  message: string
+  raw: string
+  orderId?: string
+  externalNumber?: string | null
+  customerName?: string | null
+  phone?: string | null
+  governorate?: string | null
+  productsSummary?: string
+  total?: number
+  currency?: string
+  status?: OrderStatus
+  statusLabel?: string
+}
+
+export type ScanBatchAction = 'mark_ready' | 'reprint' | 'add_to_manifest' | 'receive_return'
+
+export type ScanBatchResult = {
+  action: ScanBatchAction
+  ok: Array<{ orderId: string; externalNumber?: string | null }>
+  failed: Array<{ orderId: string; reason: string; externalNumber?: string | null }>
+  total: number
+  ignored: number
+  /** Données HTML pour impression same-page (action reprint). */
+  printLabels?: PrintLabelsPayload | null
+  /** PDF carrier — télécharger / ouvrir viewer (base64). */
+  pdfBase64?: string | null
+  manifestId?: string | null
+}
+
+const STATUS_LABEL_FR: Partial<Record<OrderStatus, string>> = {
+  [OrderStatus.PENDING]: 'En attente',
+  [OrderStatus.CONFIRMED]: 'Confirmée',
+  [OrderStatus.AWAITING_STOCK]: 'Attente stock',
+  [OrderStatus.PACKING]: 'En préparation',
+  [OrderStatus.READY_TO_SHIP]: 'Prêt à expédier',
+  [OrderStatus.SHIPPED]: 'Expédiée',
+  [OrderStatus.OUT_FOR_DELIVERY]: 'En livraison',
+  [OrderStatus.DELIVERED]: 'Livrée',
+  [OrderStatus.CANCELLED]: 'Annulée',
+  [OrderStatus.RETURNED]: 'Retournée',
+  [OrderStatus.RETURN_IN_TRANSIT]: 'Retour en cours',
 }
 
 @Injectable()
@@ -39,11 +109,12 @@ export class ShipmentService {
     private readonly registry: CarrierRegistry,
     private readonly labels: LabelPdfService,
     private readonly scanTokens: ScanTokenService,
+    private readonly transitions: OrderTransitionService,
+    private readonly company: TenantCompanyService,
   ) {}
 
   /**
-   * Envoie au livreur (createShipment) — commandes READY_TO_SHIP non encore sync.
-   * Partial failures listées ; pas de changement de statut commande.
+   * Sync carrier — READY_TO_SHIP (legacy bulk « Envoyer au livreur »).
    */
   async syncBulk(
     tenantId: string,
@@ -61,6 +132,7 @@ export class ShipmentService {
           carrierAccountId: opts?.carrierAccountId,
           pickupDate,
           settings,
+          allowStatuses: [OrderStatus.READY_TO_SHIP],
         })
         ok.push(result)
       } catch (err) {
@@ -72,17 +144,421 @@ export class ShipmentService {
     return { ok, failed, total: orderIds.length, done: ok.length + failed.length }
   }
 
-  async cancelShipment(tenantId: string, orderId: string) {
+  /**
+   * Confirmées → sync carrier + impression → PACKING (En préparation).
+   * Flux unique Entrepôt. Échecs carrier : reste CONFIRMED + shipmentLastError.
+   */
+  async sendToPreparation(
+    tenantId: string,
+    orderIds: string[],
+    opts: { carrierAccountId?: string; actorUserId: string },
+  ): Promise<PrepareResult> {
+    const settings = await this.settings.getSettings(tenantId)
+    const pickupDate = this.settings.computePickupDate(settings.dailyCutoffTime)
+    const ok: SyncOk[] = []
+    const failed: SyncFailure[] = []
+
+    for (const orderId of orderIds) {
+      let externalNumber: string | null = null
+      try {
+        const order = await this.prisma.order.findFirst({
+          where: { id: orderId, tenantId },
+          select: { id: true, status: true, externalNumber: true, cancelled: true },
+        })
+        if (!order) throw new Error('Commande introuvable')
+        externalNumber = order.externalNumber
+        if (order.cancelled || order.status === OrderStatus.CANCELLED) {
+          throw new Error('Commande annulée')
+        }
+        if (order.status !== OrderStatus.CONFIRMED) {
+          throw new Error(`Statut ${order.status} — attendu CONFIRMED`)
+        }
+
+        const synced = await this.syncOne(tenantId, orderId, {
+          carrierAccountId: opts.carrierAccountId,
+          pickupDate,
+          settings,
+          allowStatuses: [OrderStatus.CONFIRMED],
+        })
+
+        await this.transitions.transition(orderId, OrderStatus.PACKING, {
+          tenantId,
+          actorUserId: opts.actorUserId,
+          reason: 'Envoyer en préparation',
+          source: 'bulk',
+        })
+
+        await this.prisma.order.update({
+          where: { id: orderId },
+          data: { shipmentLastError: null },
+        })
+
+        ok.push({ ...synced, externalNumber })
+      } catch (err) {
+        const reason = err instanceof Error ? err.message : String(err)
+        this.logger.warn(`prepare ${orderId}: ${reason}`)
+        await this.prisma.order
+          .updateMany({
+            where: { id: orderId, tenantId, status: OrderStatus.CONFIRMED },
+            data: { shipmentLastError: reason.slice(0, 500) },
+          })
+          .catch(() => undefined)
+        failed.push({ orderId, reason, externalNumber })
+      }
+    }
+
+    return {
+      ok,
+      failed,
+      total: orderIds.length,
+      done: ok.length + failed.length,
+      targetStatus: 'PACKING',
+    }
+  }
+
+  /**
+   * Vérifie un code scanné sans changer le statut.
+   * Autre tenant → not_found (pas de fuite).
+   */
+  async scanVerify(
+    tenantId: string,
+    raw: string,
+    context: 'pack' | 'manifest' | 'returns' = 'pack',
+  ): Promise<ScanVerifyResult> {
+    const t0 = Date.now()
+    const q = raw.trim()
+    if (!q) {
+      return { verification: 'not_found', message: 'Code inconnu', raw: q }
+    }
+
+    const parsed = parseScanRaw(q)
+    let orderId: string | null = null
+    let phase = 'parse'
+
+    try {
+      if (parsed.orderToken) {
+        phase = 'token_lookup'
+        const hit = await this.scanTokens.lookupToken(parsed.orderToken)
+        if (hit.state === 'revoked') {
+          if (hit.tenantId !== tenantId) {
+            return { verification: 'not_found', message: 'Code inconnu', raw: q }
+          }
+          phase = 'load_row'
+          const row = await this.loadScanRow(tenantId, hit.orderId)
+          return {
+            ...(row ?? { orderId: hit.orderId }),
+            verification: 'revoked',
+            message: 'Ancien bordereau — utilisez le dernier imprimé',
+            raw: q,
+          }
+        }
+        if (hit.state === 'active') {
+          if (hit.tenantId !== tenantId) {
+            return { verification: 'not_found', message: 'Code inconnu', raw: q }
+          }
+          orderId = hit.orderId
+        }
+      }
+
+      if (!orderId && parsed.lookup) {
+        phase = 'ref_lookup'
+        const cleaned = parsed.lookup
+        const byRef = await this.prisma.order.findFirst({
+          where: {
+            tenantId,
+            OR: [
+              { externalNumber: cleaned },
+              { externalNumber: `#${cleaned}` },
+              { id: cleaned },
+              { trackingNumber: cleaned },
+            ],
+          },
+          select: { id: true },
+        })
+        orderId = byRef?.id ?? null
+      }
+
+      if (!orderId) {
+        return { verification: 'not_found', message: 'Code inconnu', raw: q }
+      }
+
+      phase = 'load_row'
+      const row = await this.loadScanRow(tenantId, orderId)
+      if (!row) {
+        return { verification: 'not_found', message: 'Code inconnu', raw: q }
+      }
+
+      if (row.cancelled || row.status === OrderStatus.CANCELLED) {
+        return {
+          ...row,
+          verification: 'cancelled',
+          message: 'Annulée — ne pas expédier',
+          raw: q,
+        }
+      }
+
+      const okStatuses: OrderStatus[] =
+        context === 'pack'
+          ? [OrderStatus.PACKING]
+          : context === 'manifest'
+            ? [OrderStatus.READY_TO_SHIP]
+            : [
+                OrderStatus.SHIPPED,
+                OrderStatus.OUT_FOR_DELIVERY,
+                OrderStatus.DELIVERY_FAILED,
+                OrderStatus.RETURN_IN_TRANSIT,
+                OrderStatus.DELIVERED,
+              ]
+
+      if (context === 'pack' && row.status === OrderStatus.READY_TO_SHIP) {
+        return {
+          ...row,
+          verification: 'already_ready',
+          message: 'Déjà prête à expédier',
+          raw: q,
+        }
+      }
+
+      if (row.status && okStatuses.includes(row.status)) {
+        return {
+          ...row,
+          verification: 'ok',
+          message: 'OK',
+          raw: q,
+        }
+      }
+
+      const label = row.statusLabel ?? row.status ?? '—'
+      return {
+        ...row,
+        verification: 'wrong_status',
+        message: `Statut ${label} — non éligible`,
+        raw: q,
+      }
+    } finally {
+      const ms = Date.now() - t0
+      if (ms > 300) {
+        this.logger.warn(`scanVerify lent ${ms}ms phase=${phase} tenant=${tenantId}`)
+      } else {
+        this.logger.debug(`scanVerify ${ms}ms phase=${phase}`)
+      }
+    }
+  }
+
+  private async loadScanRow(
+    tenantId: string,
+    orderId: string,
+  ): Promise<Omit<ScanVerifyResult, 'verification' | 'message' | 'raw'> & { cancelled?: boolean } | null> {
+    const order = await this.prisma.order.findFirst({
+      where: { id: orderId, tenantId },
+      select: {
+        id: true,
+        status: true,
+        cancelled: true,
+        externalNumber: true,
+        customerName: true,
+        customerPhone: true,
+        shippingGov: true,
+        total: true,
+        currency: true,
+        lines: true,
+      },
+    })
+    if (!order) return null
+    const lines = Array.isArray(order.lines) ? order.lines : []
+    const productsSummary = lines
+      .slice(0, 3)
+      .map((l) => {
+        const line = l as { title?: string; catalogTitle?: string; quantity?: number }
+        const title = line.catalogTitle || line.title || 'Produit'
+        const qty = Number(line.quantity) || 1
+        return qty > 1 ? `${title} ×${qty}` : title
+      })
+      .join(', ')
+    const extra = Math.max(0, lines.length - 3)
+    return {
+      orderId: order.id,
+      externalNumber: order.externalNumber,
+      customerName: order.customerName,
+      phone: order.customerPhone,
+      governorate: order.shippingGov,
+      productsSummary: productsSummary + (extra ? ` +${extra}` : ''),
+      total: Number(order.total),
+      currency: order.currency,
+      status: order.status,
+      statusLabel: STATUS_LABEL_FR[order.status] ?? order.status,
+      cancelled: order.cancelled,
+    }
+  }
+
+  /**
+   * Actions batch sur lignes OK scannées (idempotent, échecs partiels).
+   */
+  async scanBatch(
+    tenantId: string,
+    args: {
+      action: ScanBatchAction
+      orderIds: string[]
+      actorUserId: string
+      manifestId?: string | null
+      createManifest?: boolean
+      returnMode?: 'RETURN_IN' | 'DAMAGED'
+    },
+  ): Promise<ScanBatchResult> {
+    const ids = [...new Set(args.orderIds.filter(Boolean))]
+    if (args.action === 'mark_ready') {
+      const res = await this.markPacked(tenantId, ids, args.actorUserId)
+      return {
+        action: args.action,
+        ok: res.ok.map((o) => ({ orderId: o.orderId, externalNumber: o.externalNumber })),
+        failed: res.failed,
+        total: ids.length,
+        ignored: 0,
+      }
+    }
+
+    if (args.action === 'reprint') {
+      const result = await this.createLabelsPrintJob(tenantId, ids)
+      if (result.kind === 'labels') {
+        return {
+          action: args.action,
+          ok: ids.map((orderId) => ({ orderId })),
+          failed: [],
+          total: ids.length,
+          ignored: 0,
+          printLabels: result.data,
+        }
+      }
+      if (result.kind === 'carrier_pdf') {
+        return {
+          action: args.action,
+          ok: result.orderIds.map((orderId) => ({ orderId })),
+          failed: [],
+          total: ids.length,
+          ignored: 0,
+        }
+      }
+      return {
+        action: args.action,
+        ok: result.orderIds.map((orderId) => ({ orderId })),
+        failed: [],
+        total: ids.length,
+        ignored: 0,
+        pdfBase64: result.pdf.toString('base64'),
+      }
+    }
+
+    if (args.action === 'receive_return') {
+      const ok: ScanBatchResult['ok'] = []
+      const failed: ScanBatchResult['failed'] = []
+      for (const orderId of ids) {
+        try {
+          const order = await this.prisma.order.findFirst({
+            where: { id: orderId, tenantId },
+            select: { id: true, status: true, externalNumber: true, cancelled: true },
+          })
+          if (!order) throw new Error('Introuvable')
+          if (order.cancelled) throw new Error('Annulée')
+          await this.transitions.transition(orderId, OrderStatus.RETURNED, {
+            tenantId,
+            actorUserId: args.actorUserId,
+            reason: 'Scan réception retour',
+            source: 'scan',
+            returnDecisions: undefined,
+          })
+          ok.push({ orderId, externalNumber: order.externalNumber })
+        } catch (err) {
+          failed.push({
+            orderId,
+            reason: err instanceof Error ? err.message : String(err),
+          })
+        }
+      }
+      return { action: args.action, ok, failed, total: ids.length, ignored: 0 }
+    }
+
+    throw new BadRequestException(`Action inconnue: ${args.action}`)
+  }
+
+  /** En préparation → Prêt à expédier. */
+  async markPacked(
+    tenantId: string,
+    orderIds: string[],
+    actorUserId: string,
+  ): Promise<SyncResult> {
+    const ok: SyncOk[] = []
+    const failed: SyncFailure[] = []
+    for (const orderId of orderIds) {
+      try {
+        const order = await this.prisma.order.findFirst({
+          where: { id: orderId, tenantId },
+          select: {
+            id: true,
+            status: true,
+            trackingNumber: true,
+            carrier: true,
+            pickupDate: true,
+            externalNumber: true,
+          },
+        })
+        if (!order) throw new Error('Commande introuvable')
+        // Idempotent : déjà READY_TO_SHIP = succès (re-scan / double batch).
+        if (order.status === OrderStatus.READY_TO_SHIP) {
+          ok.push({
+            orderId,
+            trackingNumber: order.trackingNumber ?? '',
+            carrier: order.carrier ?? '',
+            pickupDate: (order.pickupDate ?? new Date()).toISOString(),
+            printedByCarrier: false,
+            externalNumber: order.externalNumber,
+          })
+          continue
+        }
+        if (order.status !== OrderStatus.PACKING) {
+          throw new Error(`Statut ${order.status} — attendu PACKING`)
+        }
+        await this.transitions.transition(orderId, OrderStatus.READY_TO_SHIP, {
+          tenantId,
+          actorUserId,
+          reason: 'Marquer emballée',
+          source: 'scan',
+        })
+        ok.push({
+          orderId,
+          trackingNumber: order.trackingNumber ?? '',
+          carrier: order.carrier ?? '',
+          pickupDate: (order.pickupDate ?? new Date()).toISOString(),
+          printedByCarrier: false,
+          externalNumber: order.externalNumber,
+        })
+      } catch (err) {
+        const reason = err instanceof Error ? err.message : String(err)
+        failed.push({ orderId, reason })
+      }
+    }
+    return { ok, failed, total: orderIds.length, done: ok.length + failed.length }
+  }
+
+  /**
+   * Annule l’envoi (PACKING | READY_TO_SHIP) → cancel carrier + retour Confirmées.
+   */
+  async cancelShipment(
+    tenantId: string,
+    orderId: string,
+    opts?: { actorUserId?: string; returnToConfirmed?: boolean },
+  ) {
     const order = await this.prisma.order.findFirst({
       where: { id: orderId, tenantId },
       include: { carrierAccount: true },
     })
     if (!order) throw new NotFoundException('Commande introuvable')
-    if (order.status !== OrderStatus.READY_TO_SHIP) {
-      throw new BadRequestException('Annulation possible uniquement avant enlèvement (Prêt à expédier)')
-    }
-    if (!order.trackingNumber || !order.shipmentSyncedAt) {
-      throw new BadRequestException('Commande non synchronisée')
+    if (
+      order.status !== OrderStatus.READY_TO_SHIP &&
+      order.status !== OrderStatus.PACKING
+    ) {
+      throw new BadRequestException(
+        'Annulation possible depuis En préparation ou Prêt à expédier uniquement',
+      )
     }
     const onManifest = await this.prisma.shippingManifestItem.findFirst({
       where: {
@@ -93,7 +569,7 @@ export class ShipmentService {
     if (onManifest) {
       throw new BadRequestException('Déjà sur un manifeste validé')
     }
-    if (order.carrierAccount) {
+    if (order.trackingNumber && order.carrierAccount) {
       const adapter = this.registry.require(order.carrierAccount.carrierKey)
       const creds = this.accounts.decryptCredentials(order.carrierAccount.credentialsEnc)
       await adapter.cancelShipment(order.trackingNumber, {
@@ -105,14 +581,16 @@ export class ShipmentService {
         },
       })
     }
+
     await this.prisma.order.update({
-      where: { id: orderId },
+      where: { id: order.id },
       data: {
         trackingNumber: null,
         carrierRef: null,
         carrier: null,
         carrierAccountId: null,
         shipmentSyncedAt: null,
+        shipmentLastError: null,
         labelUrl: null,
         labelPdf: null,
         labelPrintedAt: null,
@@ -120,6 +598,23 @@ export class ShipmentService {
         pickupDate: null,
       },
     })
+
+    const backToConfirmed = opts?.returnToConfirmed !== false
+    if (backToConfirmed) {
+      if (opts?.actorUserId) {
+        await this.transitions.transition(orderId, OrderStatus.CONFIRMED, {
+          tenantId,
+          actorUserId: opts.actorUserId,
+          reason: 'Annuler l’envoi',
+          source: 'bulk',
+        })
+      } else {
+        await this.prisma.order.update({
+          where: { id: orderId },
+          data: { status: OrderStatus.CONFIRMED },
+        })
+      }
+    }
     return { ok: true as const }
   }
 
@@ -137,6 +632,223 @@ export class ShipmentService {
       },
     })
     return { updated: result.count }
+  }
+
+  /**
+   * Données HTML pour impression same-page.
+   * Carrier qui imprime lui-même → carrier_pdf.
+   * PDF carrier tiers (non interne) → download_pdf.
+   * Livraison interne → toujours HTML (jamais PDF dans un nouvel onglet).
+   */
+  async createLabelsPrintJob(
+    tenantId: string,
+    orderIds: string[],
+  ): Promise<
+    | { kind: 'labels'; data: PrintLabelsPayload; count: number }
+    | { kind: 'carrier_pdf'; orderIds: string[] }
+    | { kind: 'download_pdf'; pdf: Buffer; orderIds: string[] }
+  > {
+    const ids = [...new Set(orderIds.filter(Boolean))]
+    if (!ids.length) throw new BadRequestException('Aucune commande')
+
+    const orders = await this.prisma.order.findMany({
+      where: { tenantId, id: { in: ids }, shipmentSyncedAt: { not: null } },
+      include: {
+        carrierAccount: true,
+        warehouse: {
+          select: { name: true, phone: true, address: true, city: true, governorate: true },
+        },
+      },
+    })
+    if (!orders.length) throw new BadRequestException('Aucune commande synchronisée')
+
+    const anyPrintedByCarrier = orders.some((o) => {
+      if (!o.carrierAccount) return false
+      const adapter = this.registry.get(o.carrierAccount.carrierKey)
+      return adapter?.capabilities.labels.printedByCarrier === true
+    })
+    if (anyPrintedByCarrier) {
+      return { kind: 'carrier_pdf', orderIds: orders.map((o) => o.id) }
+    }
+
+    const allHtmlLabels = orders.every((o) => {
+      const key = o.carrierAccount?.carrierKey || o.carrier || ''
+      return !key || key === 'internal' || key === CARRIER_NONE
+    })
+    // PDF carrier tiers uniquement — Sans transporteur / interne → HTML same-page.
+    if (!allHtmlLabels) {
+      const allHavePdf = orders.every((o) => o.labelPdf && o.labelPdf.length > 0)
+      if (allHavePdf) {
+        const merged = await this.getMergedLabelsPdf(tenantId, ids)
+        if (merged.pdf) {
+          return { kind: 'download_pdf', pdf: merged.pdf, orderIds: merged.orderIds }
+        }
+      }
+    }
+
+    const [settings, tenant] = await Promise.all([
+      this.settings.getSettings(tenantId),
+      this.prisma.tenant.findUnique({ where: { id: tenantId }, select: { name: true } }),
+    ])
+    const whId = orders.find((o) => o.warehouseId)?.warehouseId ?? null
+    const sender = await this.company.resolveSender(tenantId, whId)
+    this.company.assertSenderReady(sender)
+
+    const firstCarrier = orders[0]?.carrier?.trim() || ''
+    const carrierName =
+      orders[0]?.carrierAccount?.name?.trim() ||
+      (firstCarrier && firstCarrier !== CARRIER_NONE && firstCarrier !== 'internal'
+        ? firstCarrier
+        : '—')
+    const storeName = sender.name || tenant?.name?.trim() || 'Boutique'
+    const vatRate = sender.vatRate || 19
+    const decimals = settings.labelDecimals === 2 ? 2 : 3
+    const senderName = sender.name
+    const senderPhone = sender.phone
+    const senderAddress = sender.address
+    const senderMf = sender.mf
+    const maxLines = 8
+
+    const labels: PrintLabelRow[] = []
+    for (const o of orders) {
+      const tracking = await this.ensureCode128Tracking(tenantId, o)
+      const issued = await this.scanTokens.ensureActiveUrl(tenantId, o.id)
+      const parsed = this.parsePrintLines(o.lines)
+      const shippingFee = Number(o.shippingFee) || 0
+      const totalTtc = Number(o.total) || 0
+      const linesSum = parsed.reduce((s, l) => s + l.lineTotal, 0)
+      const discount = Math.max(0, Math.round((linesSum + shippingFee - totalTtc) * 1000) / 1000)
+      const totalHt = vatRate > 0 ? totalTtc / (1 + vatRate / 100) : totalTtc
+      const vatAmount = totalTtc - totalHt
+      const shown = parsed.slice(0, maxLines)
+      const omitted = Math.max(0, parsed.length - shown.length)
+      const [qrSvg, barcodeSvg] = await Promise.all([
+        this.labels.toSvg('qrcode', issued.url, { scale: 4, widthMm: 25 }),
+        this.labels.toSvg('code128', tracking, { height: 10 }),
+      ])
+      if (!qrSvg || !barcodeSvg) {
+        this.logger.error(
+          `Bordereau SVG vide order=${o.id} ref=${o.externalNumber ?? ''} qr=${Boolean(qrSvg)} barcode=${Boolean(barcodeSvg)} urlLen=${issued.url.length}`,
+        )
+        throw new BadRequestException(
+          'Impossible de générer le QR ou le code-barres de ce bordereau. Réessayez.',
+        )
+      }
+      const packageOpen =
+        o.packageOpen != null ? o.packageOpen : settings.packageOpenDefault
+      const remark = o.deliveryNote?.trim() || o.shippingNotes?.trim() || null
+      labels.push({
+        orderId: o.id,
+        ref: o.externalNumber ?? o.id.slice(-8),
+        trackingNumber: tracking,
+        customerName: o.customerName,
+        customerPhone: o.customerPhone,
+        shippingAddress: o.shippingAddress,
+        shippingCity: o.shippingCity,
+        shippingGov: o.shippingGov,
+        shippingNotes: o.shippingNotes,
+        remark,
+        packageOpen,
+        isCod: o.isCod,
+        currency: o.currency || 'TND',
+        shippingFee,
+        discount,
+        totalTtc,
+        totalHt,
+        vatAmount,
+        vatRate,
+        lines: shown,
+        linesOmitted: omitted,
+        qrSvg,
+        barcodeSvg,
+        qrUrl: issued.url,
+        dateLabel: new Date().toLocaleDateString('fr-TN'),
+      })
+    }
+
+    const data: PrintLabelsPayload = {
+      type: 'labels',
+      labelFormat: settings.labelFormat as 'A6_THERMAL' | 'A4_1' | 'A4_4',
+      carrierName,
+      storeName,
+      showHtVat: settings.showHtVat,
+      decimals,
+      sender: {
+        name: senderName,
+        phone: senderPhone,
+        address: senderAddress,
+        mf: senderMf,
+      },
+      labels,
+      createdAt: new Date().toISOString(),
+    }
+    await this.markPrinted(tenantId, labels.map((l) => l.orderId))
+    return { kind: 'labels', data, count: labels.length }
+  }
+
+  async createPickingPrintJob(
+    tenantId: string,
+    opts: { warehouseId?: string | null; statuses?: OrderStatus[]; orderIds?: string[] },
+  ): Promise<PrintPickingPayload> {
+    const statuses =
+      opts.statuses ?? [OrderStatus.PACKING, OrderStatus.READY_TO_SHIP, OrderStatus.CONFIRMED]
+    const where: Prisma.OrderWhereInput = {
+      tenantId,
+      cancelled: false,
+      status: { in: statuses },
+      ...(opts.warehouseId ? { warehouseId: opts.warehouseId } : {}),
+      ...(opts.orderIds?.length ? { id: { in: opts.orderIds } } : {}),
+    }
+    const orders = await this.prisma.order.findMany({
+      where,
+      include: { warehouse: { select: { id: true, name: true } } },
+      orderBy: [{ warehouseId: 'asc' }, { createdAt: 'asc' }],
+      take: 500,
+    })
+    const agg = new Map<string, { title: string; sku: string | null; qty: number }>()
+    const detail: Array<{
+      ref: string
+      customer: string
+      lines: Array<{ title: string; qty: number }>
+      qrSvg: string | null
+    }> = []
+    for (const o of orders) {
+      const lines = this.parseLines(o.lines)
+      const issued = await this.scanTokens.issueForOrder(tenantId, o.id)
+      const qrSvg = await this.labels.toSvg('qrcode', issued.url, { scale: 2 })
+      detail.push({
+        ref: o.externalNumber ?? o.id.slice(-8),
+        customer: o.customerName,
+        lines: lines.map((l) => ({ title: l.title, qty: l.quantity })),
+        qrSvg: qrSvg || null,
+      })
+      for (const l of lines) {
+        const key = `${l.sku ?? ''}|${l.title}`
+        const prev = agg.get(key)
+        if (prev) prev.qty += l.quantity
+        else agg.set(key, { title: l.title, sku: l.sku ?? null, qty: l.quantity })
+      }
+    }
+    const warehouseNames = [
+      ...new Set(orders.map((o) => o.warehouse?.name).filter(Boolean) as string[]),
+    ]
+    const warehouseName =
+      warehouseNames.length === 1
+        ? warehouseNames[0]!
+        : warehouseNames.length > 1
+          ? `${warehouseNames.length} entrepôts`
+          : 'Tous entrepôts'
+    const company = await this.company.get(tenantId)
+    const storeName =
+      company.tradeName?.trim() || company.legalName?.trim() || null
+    return {
+      type: 'picking',
+      warehouseName,
+      storeName,
+      generatedAt: new Date().toISOString(),
+      aggregated: [...agg.values()].sort((a, b) => a.title.localeCompare(b.title)),
+      orders: detail,
+    }
   }
 
   async getMergedLabelsPdf(tenantId: string, orderIds: string[]): Promise<{
@@ -184,11 +896,68 @@ export class ShipmentService {
     return { pdf: merged, printedByCarrier: false, orderIds: used, skipped }
   }
 
+  /**
+   * PDF fusionné : liste de préparation (agrégée) puis bordereaux.
+   */
+  async mergePreparePdf(
+    tenantId: string,
+    orderIds: string[],
+    opts: { includePickingList?: boolean; includeLabels?: boolean },
+  ): Promise<{
+    pdf: Buffer | null
+    printedByCarrier: boolean
+    message?: string
+  }> {
+    const includePicking = opts.includePickingList !== false
+    const includeLabels = opts.includeLabels !== false
+    if (!includePicking && !includeLabels) {
+      throw new BadRequestException('Rien à imprimer')
+    }
+    if (orderIds.length === 0) {
+      throw new BadRequestException('Aucune commande')
+    }
+
+    const parts: Buffer[] = []
+    let printedByCarrier = false
+
+    if (includePicking) {
+      const picking = await this.pickingListPdf(tenantId, {
+        orderIds,
+        statuses: [
+          OrderStatus.CONFIRMED,
+          OrderStatus.PACKING,
+          OrderStatus.READY_TO_SHIP,
+        ],
+      })
+      parts.push(picking)
+    }
+
+    if (includeLabels) {
+      const labels = await this.getMergedLabelsPdf(tenantId, orderIds)
+      if (labels.printedByCarrier) {
+        printedByCarrier = true
+      } else if (labels.pdf) {
+        parts.push(labels.pdf)
+      }
+    }
+
+    if (parts.length === 0) {
+      return {
+        pdf: null,
+        printedByCarrier: true,
+        message: 'Bordereaux imprimés par le livreur',
+      }
+    }
+    const pdf = parts.length === 1 ? parts[0]! : await this.labels.mergePdfs(parts)
+    return { pdf, printedByCarrier }
+  }
+
   async pickingListPdf(
     tenantId: string,
     opts: { warehouseId?: string | null; statuses?: OrderStatus[]; orderIds?: string[] },
   ): Promise<Buffer> {
-    const statuses = opts.statuses ?? [OrderStatus.CONFIRMED, OrderStatus.READY_TO_SHIP]
+    const statuses =
+      opts.statuses ?? [OrderStatus.PACKING, OrderStatus.READY_TO_SHIP, OrderStatus.CONFIRMED]
     const where: Prisma.OrderWhereInput = {
       tenantId,
       cancelled: false,
@@ -199,7 +968,7 @@ export class ShipmentService {
     const orders = await this.prisma.order.findMany({
       where,
       include: { warehouse: { select: { id: true, name: true } } },
-      orderBy: { createdAt: 'asc' },
+      orderBy: [{ warehouseId: 'asc' }, { createdAt: 'asc' }],
       take: 500,
     })
     const agg = new Map<string, { title: string; sku: string | null; qty: number }>()
@@ -225,9 +994,17 @@ export class ShipmentService {
         else agg.set(key, { title: l.title, sku: l.sku ?? null, qty: l.quantity })
       }
     }
+    const warehouseNames = [
+      ...new Set(orders.map((o) => o.warehouse?.name).filter(Boolean) as string[]),
+    ]
     const warehouseName =
-      orders[0]?.warehouse?.name ??
-      (opts.warehouseId ? 'Entrepôt' : 'Tous entrepôts')
+      warehouseNames.length === 1
+        ? warehouseNames[0]!
+        : warehouseNames.length > 1
+          ? `${warehouseNames.length} entrepôts`
+          : opts.warehouseId
+            ? 'Entrepôt'
+            : 'Tous entrepôts'
     return this.labels.renderPickingListPdf({
       warehouseName,
       generatedAt: new Date(),
@@ -266,6 +1043,7 @@ export class ShipmentService {
       carrierAccountId?: string
       pickupDate: Date
       settings: Awaited<ReturnType<ShippingSettingsService['getSettings']>>
+      allowStatuses: OrderStatus[]
     },
   ) {
     const order = await this.prisma.order.findFirst({
@@ -286,8 +1064,10 @@ export class ShipmentService {
     if (order.cancelled || order.status === OrderStatus.CANCELLED) {
       throw new Error('Commande annulée')
     }
-    if (order.status !== OrderStatus.READY_TO_SHIP) {
-      throw new Error(`Statut ${order.status} — attendu READY_TO_SHIP`)
+    if (!ctx.allowStatuses.includes(order.status)) {
+      throw new Error(
+        `Statut ${order.status} — attendu ${ctx.allowStatuses.join('|')}`,
+      )
     }
     if (order.shipmentSyncedAt && order.trackingNumber) {
       return {
@@ -299,21 +1079,51 @@ export class ShipmentService {
       }
     }
 
+    const issued = await this.scanTokens.issueForOrder(tenantId, order.id)
+    const senderResolved = await this.company.resolveSender(tenantId, order.warehouseId)
+    this.company.assertSenderReady(senderResolved)
+    const sender = {
+      name: senderResolved.name,
+      phone: senderResolved.phone,
+      address: senderResolved.address,
+      city: senderResolved.city,
+      gov: senderResolved.gov,
+    }
+
     const account = await this.accounts.resolveForOrder(
       tenantId,
       order.warehouseId,
       ctx.carrierAccountId,
     )
+
+    /** Mode Sans transporteur — numéro After Lead + label HTML (pas de compte). */
+    if (!account) {
+      const trackingNumber = this.generateAfterLeadTracking(order)
+      await this.prisma.order.update({
+        where: { id: order.id },
+        data: {
+          carrier: CARRIER_NONE,
+          carrierAccountId: null,
+          trackingNumber,
+          carrierRef: `AL-${trackingNumber}`,
+          shipmentSyncedAt: new Date(),
+          shipmentLastError: null,
+          pickupDate: ctx.pickupDate,
+          labelPdf: null,
+          labelUrl: null,
+        },
+      })
+      return {
+        orderId: order.id,
+        trackingNumber,
+        carrier: CARRIER_NONE,
+        pickupDate: ctx.pickupDate.toISOString(),
+        printedByCarrier: false,
+      }
+    }
+
     const adapter = this.registry.require(account.carrierKey)
     const creds = this.accounts.decryptCredentials(account.credentialsEnc)
-    const sender = {
-      name: ctx.settings.senderName || order.warehouse?.name || 'Expéditeur',
-      phone: ctx.settings.senderPhone || order.warehouse?.phone || '',
-      address: ctx.settings.senderAddress || order.warehouse?.address || '',
-      city: ctx.settings.senderCity || order.warehouse?.city || '',
-      gov: ctx.settings.senderGov || order.warehouse?.governorate || '',
-    }
-    const issued = await this.scanTokens.issueForOrder(tenantId, order.id)
     const input = this.toCarrierInput(order)
     const created = await adapter.createShipment(input, {
       account: {
@@ -333,7 +1143,6 @@ export class ShipmentService {
     if (created.label?.type === 'pdf' && Buffer.isBuffer(created.label.data)) {
       labelPdf = created.label.data
     } else if (created.label?.type === 'url' && typeof created.label.data === 'string') {
-      // Carrier URL — prepend QR cover sheet for our scan flow.
       const cover = await this.labels.renderQrCoverSheet({
         qrUrl: issued.url,
         trackingNumber: created.trackingNumber,
@@ -352,6 +1161,7 @@ export class ShipmentService {
         trackingNumber: created.trackingNumber,
         carrierRef: created.carrierRef ?? null,
         shipmentSyncedAt: new Date(),
+        shipmentLastError: null,
         pickupDate: ctx.pickupDate,
         ...(labelPdf ? { labelPdf: new Uint8Array(labelPdf) } : {}),
         labelUrl,
@@ -365,6 +1175,42 @@ export class ShipmentService {
       pickupDate: ctx.pickupDate.toISOString(),
       printedByCarrier: adapter.capabilities.labels.printedByCarrier,
     }
+  }
+
+  /** Code 128 (jeu B) : ASCII imprimable, sans caractères de contrôle. */
+  code128Safe(raw: string): string {
+    const cleaned = raw.replace(/[^\x20-\x7E]/g, '').trim()
+    return cleaned.slice(0, 48) || 'AL'
+  }
+
+  private async ensureCode128Tracking(
+    tenantId: string,
+    order: { id: string; trackingNumber: string | null },
+  ): Promise<string> {
+    const current = order.trackingNumber?.trim() || order.id.slice(-10).toUpperCase()
+    const safe = this.code128Safe(current)
+    if (order.trackingNumber && safe !== order.trackingNumber) {
+      await this.prisma.order.updateMany({
+        where: { id: order.id, tenantId },
+        data: { trackingNumber: safe },
+      })
+    }
+    return safe
+  }
+
+  private generateAfterLeadTracking(order: {
+    id: string
+    externalNumber: string | null
+  }): string {
+    const day = new Date().toISOString().slice(0, 10).replace(/-/g, '')
+    const salt = randomBytes(3).toString('hex').toUpperCase()
+    const ref = (order.externalNumber ?? order.id.slice(-6)).replace(/[^A-Za-z0-9]/g, '')
+    const hash = createHash('sha1')
+      .update(`${order.id}:${day}:${salt}`)
+      .digest('hex')
+      .slice(0, 4)
+      .toUpperCase()
+    return `AL${day}${ref.slice(-6).toUpperCase()}${hash}${salt.slice(0, 2)}`
   }
 
   private toCarrierInput(order: {
@@ -402,13 +1248,34 @@ export class ShipmentService {
   }
 
   private parseLines(raw: unknown): Array<{ title: string; quantity: number; sku?: string | null }> {
+    return this.parsePrintLines(raw).map((l) => ({
+      title: l.title,
+      quantity: l.qty,
+      sku: null,
+    }))
+  }
+
+  private parsePrintLines(
+    raw: unknown,
+  ): Array<{ title: string; qty: number; unitPrice: number; lineTotal: number }> {
     if (!Array.isArray(raw)) return []
     return raw.map((l) => {
       const row = l as Record<string, unknown>
+      const rawTitle = String(row.catalogTitle ?? row.title ?? row.name ?? '')
+      // Ne jamais imprimer UUID / IDs bruts
+      const cleaned = rawTitle.replace(
+        /\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/gi,
+        '',
+      )
+      const variant = (row.variantTitle as string) ?? null
+      const title = displayProductTitle(cleaned, variant)
+      const qty = Number(row.quantity ?? row.qty ?? 1) || 1
+      const unitPrice = Number(row.unitPrice ?? row.price ?? 0) || 0
       return {
-        title: String(row.title ?? row.name ?? 'Article'),
-        quantity: Number(row.quantity ?? row.qty ?? 1) || 1,
-        sku: (row.sku as string) ?? null,
+        title: title || 'Article',
+        qty,
+        unitPrice,
+        lineTotal: Math.round(unitPrice * qty * 1000) / 1000,
       }
     })
   }

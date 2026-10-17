@@ -155,7 +155,8 @@ describe('Shipping QR / scan', () => {
           shippingManifestItem: { findFirst: jest.fn() },
         },
         {
-          resolveRawToken: jest.fn(async () => ({
+          lookupToken: jest.fn(async () => ({
+            state: 'active' as const,
             tenantId: 't1',
             orderId: 'o1',
             status: OrderStatus.CANCELLED,
@@ -184,7 +185,8 @@ describe('Shipping QR / scan', () => {
           shippingManifestItem: { findFirst: jest.fn(async () => null) },
         },
         {
-          resolveRawToken: jest.fn(async () => ({
+          lookupToken: jest.fn(async () => ({
+            state: 'active' as const,
             tenantId: 't1',
             orderId: 'o1',
             status: OrderStatus.OUT_FOR_DELIVERY,
@@ -219,7 +221,8 @@ describe('Shipping QR / scan', () => {
           shippingManifestItem: { findFirst: jest.fn(async () => ({ id: 'mi1' })) },
         },
         {
-          resolveRawToken: jest.fn(async () => ({
+          lookupToken: jest.fn(async () => ({
+            state: 'active' as const,
             tenantId: 't1',
             orderId: 'o1',
             status: OrderStatus.OUT_FOR_DELIVERY,
@@ -284,13 +287,21 @@ describe('Shipping QR / scan', () => {
   describe('ScanTokenService hash', () => {
     it('hash is stable and not reversible plaintext', () => {
       const svc = new ScanTokenService({} as never, {
-        get: () => 'http://localhost:3003',
+        get: (key: string) =>
+          key === 'PUBLIC_APP_URL' ? 'https://app.afterlead.io' : undefined,
       } as never)
       const a = svc.hashToken('secret-token')
       const b = svc.hashToken('secret-token')
       expect(a).toBe(b)
       expect(a).not.toContain('secret')
-      expect(svc.shortUrl('abc')).toBe('http://localhost:3003/s/abc')
+      expect(svc.shortUrl('abc')).toBe('https://app.afterlead.io/s/abc')
+    })
+
+    it('refuse localhost dans le QR (fallback app publique)', () => {
+      const svc = new ScanTokenService({} as never, {
+        get: () => 'http://localhost:3003',
+      } as never)
+      expect(svc.shortUrl('abc')).toBe('https://app.afterlead.io/s/abc')
     })
   })
 })

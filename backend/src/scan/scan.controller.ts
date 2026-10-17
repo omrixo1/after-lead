@@ -1,4 +1,14 @@
-import { Body, Controller, Get, Param, Post, Query, Req, UseGuards } from '@nestjs/common'
+import {
+  Body,
+  Controller,
+  Get,
+  NotFoundException,
+  Param,
+  Post,
+  Query,
+  Req,
+  UseGuards,
+} from '@nestjs/common'
 import { MembershipRole } from '@prisma/client'
 import type { Request } from 'express'
 
@@ -8,12 +18,19 @@ import { Public } from '../common/decorators/public.decorator'
 import { RequireAudience } from '../common/decorators/require-audience.decorator'
 import { SkipTenantCheck } from '../common/decorators/skip-tenant.decorator'
 import { TenantRoles } from '../common/decorators/tenant-roles.decorator'
+import { isInternalDeliveryEnabled } from '../common/feature-flags'
 import { TenantRoleGuard } from '../common/guards/tenant-role.guard'
 import { TenantContextService } from '../common/tenant/tenant-context.service'
 import { CourierService } from './courier.service'
 import { ScanResolveService } from './scan-resolve.service'
 import { ScanTokenService } from './scan-token.service'
 import { ManifestShippingService } from '../shipping/manifest-shipping.service'
+
+function assertInternalDeliveryOn() {
+  if (!isInternalDeliveryEnabled()) {
+    throw new NotFoundException()
+  }
+}
 
 type AuthedRequest = Request & { user: JwtPayloadUser }
 
@@ -88,6 +105,7 @@ export class ScanController {
     @Param('id') id: string,
     @Body() body: { courierUserId?: string },
   ) {
+    assertInternalDeliveryOn()
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
     return this.manifests.issueCourierAccess(tenantId, id, body.courierUserId)
   }
@@ -95,6 +113,7 @@ export class ScanController {
   @Public()
   @Get('courier/m/:token')
   async courierManifest(@Param('token') token: string) {
+    assertInternalDeliveryOn()
     const m = await this.courier.resolveAccessToken(token)
     return {
       id: m.id,
@@ -125,6 +144,7 @@ export class ScanController {
     @Param('token') token: string,
     @Param('orderId') orderId: string,
   ) {
+    assertInternalDeliveryOn()
     return this.courier.getOrderForCourier(token, orderId)
   }
 
@@ -141,6 +161,7 @@ export class ScanController {
       callbackAt?: string
     },
   ) {
+    assertInternalDeliveryOn()
     return this.courier.applyOutcome({
       accessRaw: token,
       orderId,
@@ -160,6 +181,7 @@ export class ScanController {
     @Req() req: AuthedRequest,
     @Query('day') day?: string,
   ) {
+    assertInternalDeliveryOn()
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
     return this.courier.cashSummary(
       tenantId,

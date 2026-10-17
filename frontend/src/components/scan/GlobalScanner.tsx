@@ -1,4 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+
+import { QrCameraPane } from '@/components/scan/QrCameraPane'
+import { ScanModalErrorBoundary } from '@/components/scan/ScanModalErrorBoundary'
 import { Camera, ScanLine, X } from 'lucide-react'
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 
@@ -69,8 +72,7 @@ export function GlobalScanner() {
   const [busy, setBusy] = useState(false)
   const [log, setLog] = useState<ScanLog[]>([])
   const inputRef = useRef<HTMLInputElement>(null)
-  const cameraRef = useRef<HTMLDivElement>(null)
-  const scannerRef = useRef<{ stop: () => Promise<void> } | null>(null)
+  const submitRef = useRef<(raw?: string) => void>(() => undefined)
 
   const pushLog = useCallback((raw: string, ok: boolean, message: string) => {
     setLog((prev) =>
@@ -88,10 +90,16 @@ export function GlobalScanner() {
         pushLog(raw, false, res.message || 'ANNULÉE')
         return
       }
+      if (res.kind === 'revoked') {
+        beep(false)
+        setFlash('err')
+        pushLog(raw, false, res.message || 'Ancien bordereau')
+        return
+      }
       if (res.kind === 'not_found' || res.kind === 'forbidden') {
         beep(false)
         setFlash('err')
-        pushLog(raw, false, res.message || 'Introuvable')
+        pushLog(raw, false, res.message || 'Code inconnu')
         return
       }
 
@@ -127,8 +135,10 @@ export function GlobalScanner() {
 
         if (context === 'returns' || res.suggestedAction === 'return_receive') {
           navigate(`/app/orders?status=returns&order=${res.orderId}`)
-        } else if (context === 'pack' || res.suggestedAction === 'ship_print' || res.suggestedAction === 'pack') {
-          navigate(`/app/orders?status=ready&order=${res.orderId}&scanAction=${res.suggestedAction || 'ship_print'}`)
+        } else if (context === 'pack' || res.suggestedAction === 'pack') {
+          navigate(`/app/orders?status=packing&order=${res.orderId}&scanAction=pack`)
+        } else if (res.suggestedAction === 'ship_print') {
+          navigate(`/app/orders?status=ready&order=${res.orderId}`)
         } else {
           navigate(`/app/orders?order=${res.orderId}`)
         }
@@ -183,34 +193,7 @@ export function GlobalScanner() {
     }
   }, [open, camera])
 
-  useEffect(() => {
-    if (!camera || !cameraRef.current) return
-    let cancelled = false
-    ;(async () => {
-      const { Html5Qrcode } = await import('html5-qrcode')
-      const id = 'al-global-qr-reader'
-      if (cameraRef.current) cameraRef.current.id = id
-      const scanner = new Html5Qrcode(id)
-      scannerRef.current = scanner
-      await scanner.start(
-        { facingMode: 'environment' },
-        { fps: 8, qrbox: { width: 220, height: 220 } },
-        (decoded) => {
-          if (cancelled) return
-          void submit(decoded)
-        },
-        () => undefined,
-      )
-    })().catch(() => {
-      setCamera(false)
-    })
-    return () => {
-      cancelled = true
-      const s = scannerRef.current
-      scannerRef.current = null
-      if (s) void s.stop().catch(() => undefined)
-    }
-  }, [camera, submit])
+  submitRef.current = submit
 
   return (
     <>
@@ -233,6 +216,10 @@ export function GlobalScanner() {
               flash === 'err' && 'ring-4 ring-red-500',
             )}
           >
+            <ScanModalErrorBoundary
+              rows={log.map((l) => ({ id: l.id, raw: l.raw, message: l.message }))}
+              onRetry={() => setCamera(false)}
+            >
             <div className="flex items-center justify-between border-b border-neutral-100 px-4 py-3 dark:border-white/10">
               <div>
                 <p className="text-[14px] font-semibold">Scanner</p>
@@ -288,9 +275,14 @@ export function GlobalScanner() {
                 </button>
               </div>
 
-              {camera ? (
-                <div ref={cameraRef} className="overflow-hidden rounded-xl bg-black" />
-              ) : null}
+              <QrCameraPane
+                active={camera && open}
+                elementId="al-global-qr-reader"
+                onDecode={(decoded) => {
+                  void submitRef.current(decoded)
+                }}
+                className="overflow-hidden rounded-xl bg-black"
+              />
 
               <div className="rounded-xl border border-neutral-100 dark:border-white/10">
                 <div className="flex items-center justify-between border-b border-neutral-100 px-3 py-1.5 text-[11px] text-neutral-500 dark:border-white/10">
@@ -317,6 +309,7 @@ export function GlobalScanner() {
                 </ul>
               </div>
             </div>
+            </ScanModalErrorBoundary>
           </div>
         </div>
       ) : null}

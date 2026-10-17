@@ -2,6 +2,8 @@ import {
   Body,
   Controller,
   Get,
+  HttpCode,
+  NotFoundException,
   Param,
   Patch,
   Post,
@@ -10,6 +12,7 @@ import {
   Res,
   UseGuards,
 } from '@nestjs/common'
+import { isInternalDeliveryEnabled } from '../common/feature-flags'
 import { MembershipRole, OrderStatus } from '@prisma/client'
 import type { Request, Response } from 'express'
 
@@ -95,6 +98,7 @@ export class ShippingController {
   @Post('ensure-internal')
   @TenantRoles(...MANAGERS)
   async ensureInternal(@Req() req: AuthedRequest) {
+    if (!isInternalDeliveryEnabled()) throw new NotFoundException()
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
     const acc = await this.accounts.ensureInternalDefault(tenantId)
     return { id: acc.id, carrierKey: acc.carrierKey, name: acc.name }
@@ -112,12 +116,193 @@ export class ShippingController {
     })
   }
 
+  /** Confirmées → createShipment + PACKING (En préparation). */
+  @Post('prepare')
+  async prepare(
+    @Req() req: AuthedRequest,
+    @Body() body: { orderIds: string[]; carrierAccountId?: string },
+  ) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    const ids = Array.isArray(body.orderIds) ? body.orderIds.filter(Boolean) : []
+    return this.shipments.sendToPreparation(tenantId, ids, {
+      carrierAccountId: body.carrierAccountId,
+      actorUserId: req.user.sub,
+    })
+  }
+
+  /** PDF fusionné : liste de préparation puis bordereaux. */
+  @Post('prepare/pdf')
+  async preparePdf(
+    @Req() req: AuthedRequest,
+    @Body()
+    body: {
+      orderIds: string[]
+      includePickingList?: boolean
+      includeLabels?: boolean
+    },
+    @Res() res: Response,
+  ) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    const ids = Array.isArray(body.orderIds) ? body.orderIds.filter(Boolean) : []
+    const result = await this.shipments.mergePreparePdf(tenantId, ids, {
+      includePickingList: body.includePickingList,
+      includeLabels: body.includeLabels,
+    })
+    if (!result.pdf) {
+      return res.json({
+        printedByCarrier: result.printedByCarrier,
+        message: result.message ?? 'Bordereaux imprimés par le livreur',
+      })
+    }
+    res.setHeader('Content-Type', 'application/pdf')
+    res.setHeader('Content-Disposition', 'inline; filename="preparation.pdf"')
+    return res.send(result.pdf)
+  }
+
+  /** Vérifie un scan sans changer le statut. */
+  @Post('scan/verify')
+  @HttpCode(200)
+  async scanVerify(
+    @Req() req: AuthedRequest,
+    @Body() body: { raw: string; context?: 'pack' | 'manifest' | 'returns' },
+  ) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    return this.shipments.scanVerify(tenantId, body.raw ?? '', body.context ?? 'pack')
+  }
+
+  /**
+   * Actions batch sur lignes OK (idempotent, échecs partiels).
+   * mark_ready | reprint | add_to_manifest | receive_return
+   */
+  @Post('scan/batch')
+  async scanBatch(
+    @Req() req: AuthedRequest,
+    @Body()
+    body: {
+      action: 'mark_ready' | 'reprint' | 'add_to_manifest' | 'receive_return'
+      orderIds: string[]
+      manifestId?: string | null
+      createManifest?: boolean
+      returnMode?: 'RETURN_IN' | 'DAMAGED'
+    },
+  ) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    const ids = Array.isArray(body.orderIds) ? [...new Set(body.orderIds.filter(Boolean))] : []
+
+    if (body.action === 'add_to_manifest') {
+      let manifestId = body.manifestId ?? null
+      if (!manifestId || body.createManifest) {
+        const created = await this.manifests.create(tenantId, {
+          orderIds: [],
+        })
+        manifestId = created.id
+      }
+      const ok: Array<{ orderId: string; externalNumber?: string | null }> = []
+      const failed: Array<{ orderId: string; reason: string; externalNumber?: string | null }> = []
+      for (const orderId of ids) {
+        try {
+          await this.manifests.addOrder({
+            tenantId,
+            manifestId: manifestId!,
+            orderId,
+            scannedById: req.user.sub,
+          })
+          ok.push({ orderId })
+        } catch (err) {
+          failed.push({
+            orderId,
+            reason: err instanceof Error ? err.message : String(err),
+          })
+        }
+      }
+      return {
+        action: body.action,
+        ok,
+        failed,
+        total: ids.length,
+        ignored: 0,
+        manifestId,
+      }
+    }
+
+    return this.shipments.scanBatch(tenantId, {
+      action: body.action,
+      orderIds: ids,
+      actorUserId: req.user.sub,
+      manifestId: body.manifestId,
+      createManifest: body.createManifest,
+      returnMode: body.returnMode,
+    })
+  }
+
+  /** En préparation → Prêt à expédier (bulk / fallback hors scan). */
+  @Post('mark-packed')
+  async markPacked(
+    @Req() req: AuthedRequest,
+    @Body() body: { orderIds: string[] },
+  ) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    const ids = Array.isArray(body.orderIds) ? body.orderIds.filter(Boolean) : []
+    return this.shipments.markPacked(tenantId, ids, req.user.sub)
+  }
+
   @Post('cancel/:orderId')
   async cancel(@Req() req: AuthedRequest, @Param('orderId') orderId: string) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
-    return this.shipments.cancelShipment(tenantId, orderId)
+    return this.shipments.cancelShipment(tenantId, orderId, {
+      actorUserId: req.user.sub,
+      returnToConfirmed: true,
+    })
   }
 
+  /**
+   * Données HTML bordereaux (auth) pour impression same-page.
+   * Ou PDF carrier / download.
+   */
+  @Post('print-jobs/labels')
+  async createLabelsPrintJob(
+    @Req() req: AuthedRequest,
+    @Body() body: { orderIds: string[] },
+    @Res() res: Response,
+  ) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    const ids = Array.isArray(body.orderIds) ? body.orderIds : []
+    const result = await this.shipments.createLabelsPrintJob(tenantId, ids)
+    if (result.kind === 'labels') {
+      return res.json({ kind: 'labels', count: result.count, data: result.data })
+    }
+    if (result.kind === 'carrier_pdf') {
+      return res.json({
+        kind: 'carrier_pdf',
+        printedByCarrier: true,
+        message: 'Bordereaux imprimés par le livreur',
+        orderIds: result.orderIds,
+      })
+    }
+    res.setHeader('Content-Type', 'application/pdf')
+    res.setHeader('Content-Disposition', 'attachment; filename="bordereaux.pdf"')
+    return res.send(result.pdf)
+  }
+
+  @Post('print-jobs/picking')
+  async createPickingPrintJob(
+    @Req() req: AuthedRequest,
+    @Body()
+    body: {
+      warehouseId?: string
+      orderIds?: string[]
+      statuses?: OrderStatus[]
+    },
+  ) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    return this.shipments.createPickingPrintJob(tenantId, {
+      warehouseId: body.warehouseId,
+      orderIds: body.orderIds,
+      statuses: body.statuses,
+    })
+  }
+
+  /** Téléchargement PDF (pas d’impression iframe). */
   @Post('labels/print')
   async printLabels(
     @Req() req: AuthedRequest,
@@ -135,7 +320,10 @@ export class ShippingController {
       })
     }
     res.setHeader('Content-Type', 'application/pdf')
-    res.setHeader('Content-Disposition', 'inline; filename="bordereaux.pdf"')
+    res.setHeader(
+      'Content-Disposition',
+      'attachment; filename="bordereaux.pdf"',
+    )
     return res.send(result.pdf)
   }
 
@@ -182,10 +370,21 @@ export class ShippingController {
       carrierAccountId?: string
       orderIds?: string[]
       note?: string
+      courierLabel?: string
     },
   ) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
     return this.manifests.create(tenantId, body)
+  }
+
+  @Patch('manifests/:id')
+  async patchManifest(
+    @Req() req: AuthedRequest,
+    @Param('id') id: string,
+    @Body() body: { courierLabel?: string | null; note?: string | null },
+  ) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    return this.manifests.patch(tenantId, id, body)
   }
 
   @Get('manifests/:id')

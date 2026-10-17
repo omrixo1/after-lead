@@ -2,10 +2,11 @@ import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/commo
 import { MembershipRole, OrderStatus } from '@prisma/client'
 
 import { PrismaService } from '../prisma/prisma.service'
+import { parseScanRaw } from './parse-scan-raw'
 import { ScanTokenService } from './scan-token.service'
 
 export type ScanResolveResult = {
-  kind: 'order' | 'manifest' | 'not_found' | 'forbidden' | 'cancelled'
+  kind: 'order' | 'manifest' | 'not_found' | 'forbidden' | 'cancelled' | 'revoked'
   orderId?: string
   manifestId?: string
   status?: OrderStatus
@@ -45,21 +46,12 @@ export class ScanResolveService {
     const q = args.raw.trim()
     if (!q) return { kind: 'not_found', message: 'Scan vide' }
 
-    // URL courte /s/{token} ou /s/m_{token} (manifeste)
-    const urlMatch = q.match(/\/s\/(m_[A-Za-z0-9_-]{12,}|[A-Za-z0-9_-]{16,})/)
+    const parsed = parseScanRaw(q)
     let orderId: string | null = null
     let fromQr = false
 
-    const rawToken =
-      urlMatch?.[1] ??
-      (q.startsWith('m_') && q.length >= 16
-        ? q
-        : /^[A-Za-z0-9_-]{20,}$/.test(q) && !q.includes(' ')
-          ? q
-          : null)
-
-    if (rawToken?.startsWith('m_')) {
-      const manifest = await this.findManifestByScanToken(args.tenantId, rawToken)
+    if (parsed.manifestToken) {
+      const manifest = await this.findManifestByScanToken(args.tenantId, parsed.manifestToken)
       if (!manifest) return { kind: 'not_found', message: 'QR manifeste inconnu' }
       return {
         kind: 'manifest',
@@ -68,13 +60,22 @@ export class ScanResolveService {
       }
     }
 
-    if (rawToken) {
-      const hit = await this.tokens.resolveRawToken(rawToken)
-      if (!hit) {
-        if (urlMatch) return { kind: 'not_found', message: 'QR inconnu ou révoqué' }
+    if (parsed.orderToken) {
+      const hit = await this.tokens.lookupToken(parsed.orderToken)
+      if (hit.state === 'unknown') {
+        /* tombe sur lookup ref / tracking */
+      } else if (hit.state === 'revoked') {
+        if (hit.tenantId !== args.tenantId) {
+          return { kind: 'not_found', message: 'Code inconnu' }
+        }
+        return {
+          kind: 'revoked',
+          orderId: hit.orderId,
+          message: 'Ancien bordereau — utilisez le dernier imprimé',
+        }
       } else {
         if (hit.tenantId !== args.tenantId) {
-          return { kind: 'forbidden', message: 'QR d’un autre espace' }
+          return { kind: 'not_found', message: 'Code inconnu' }
         }
         if (args.role === MembershipRole.COURIER) {
           const allowed = await this.courierCanAccessOrder(args.userId, hit.orderId)
@@ -90,14 +91,14 @@ export class ScanResolveService {
             orderId: hit.orderId,
             status: hit.status,
             suggestedAction: 'cancelled_block',
-            message: 'ANNULÉE — ne pas livrer',
+            message: 'ANNULÉE — ne pas expédier',
           }
         }
       }
     }
 
-    if (!orderId) {
-      orderId = await this.findOrderByRef(args.tenantId, q)
+    if (!orderId && parsed.lookup) {
+      orderId = await this.findOrderByRef(args.tenantId, parsed.lookup)
     }
 
     if (!orderId) {
@@ -139,7 +140,7 @@ export class ScanResolveService {
         externalNumber: order.externalNumber,
         customerName: order.customerName,
         suggestedAction: 'cancelled_block',
-        message: 'ANNULÉE — ne pas livrer',
+        message: 'ANNULÉE — ne pas expédier',
       }
     }
 

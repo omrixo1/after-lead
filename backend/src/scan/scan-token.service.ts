@@ -24,12 +24,23 @@ export class ScanTokenService {
     return createHash('sha256').update(raw).digest('hex')
   }
 
+  /**
+   * URL publique de l’app marchand pour les QR (/s/{token}).
+   * Jamais localhost — un téléphone doit pouvoir ouvrir le lien.
+   */
   appBaseUrl(): string {
-    return (
-      this.config.get<string>('PUBLIC_APP_URL')?.replace(/\/$/, '') ||
-      this.config.get<string>('FRONTEND_URL')?.replace(/\/$/, '') ||
-      'http://localhost:3003'
-    )
+    const candidates = [
+      this.config.get<string>('PUBLIC_APP_URL'),
+      this.config.get<string>('FRONTEND_PUBLIC_URL'),
+      this.config.get<string>('FRONTEND_URL'),
+    ]
+    for (const c of candidates) {
+      const base = c?.trim().replace(/\/$/, '')
+      if (!base) continue
+      if (/^https?:\/\/(localhost|127\.0\.0\.1)(:|\/|$)/i.test(base)) continue
+      return base
+    }
+    return 'https://app.afterlead.io'
   }
 
   shortUrl(rawToken: string): string {
@@ -81,9 +92,33 @@ export class ScanTokenService {
       where: { tenantId, orderId, revokedAt: null },
       orderBy: { createdAt: 'desc' },
     })
+    // Le secret brut n’est pas stocké (hash seul) : un QR imprimable exige un nouveau token.
+    // S’il n’y en a pas, ou s’il est révoqué, on en émet un. On en émet aussi à chaque
+    // impression réussie pour que le SVG contienne une URL scannable.
     if (!active) return this.issueForOrder(tenantId, orderId)
-    // On ne peut pas reconstruire le raw — réémettre pour l’affichage.
     return this.issueForOrder(tenantId, orderId)
+  }
+
+  /**
+   * Expéditions sans token actif (révoqué ou absent) : en émet un.
+   * Ne tourne pas les tokens déjà actifs.
+   */
+  async repairMissingTokens(): Promise<{ checked: number; issued: number }> {
+    const orders = await this.prisma.order.findMany({
+      where: { shipmentSyncedAt: { not: null } },
+      select: { id: true, tenantId: true },
+    })
+    let issued = 0
+    for (const order of orders) {
+      const active = await this.prisma.orderScanToken.findFirst({
+        where: { tenantId: order.tenantId, orderId: order.id, revokedAt: null },
+        select: { id: true },
+      })
+      if (active) continue
+      await this.issueForOrder(order.tenantId, order.id)
+      issued += 1
+    }
+    return { checked: orders.length, issued }
   }
 
   async resolveRawToken(raw: string): Promise<{
@@ -92,15 +127,48 @@ export class ScanTokenService {
     status: OrderStatus
     cancelled: boolean
   } | null> {
+    const hit = await this.lookupToken(raw)
+    if (hit.state !== 'active') return null
+    return {
+      tenantId: hit.tenantId,
+      orderId: hit.orderId,
+      status: hit.status,
+      cancelled: hit.cancelled,
+    }
+  }
+
+  /**
+   * Lookup QR token incluant les révoqués (réimpression).
+   * `unknown` = hash inconnu ; ne pas confondre avec un autre tenant.
+   */
+  async lookupToken(raw: string): Promise<
+    | {
+        state: 'active'
+        tenantId: string
+        orderId: string
+        status: OrderStatus
+        cancelled: boolean
+      }
+    | { state: 'revoked'; tenantId: string; orderId: string }
+    | { state: 'unknown' }
+  > {
     const tokenHash = this.hashToken(raw.trim())
     const row = await this.prisma.orderScanToken.findFirst({
-      where: { tokenHash, revokedAt: null },
+      where: { tokenHash },
       include: {
         order: { select: { id: true, tenantId: true, status: true, cancelled: true } },
       },
     })
-    if (!row) return null
+    if (!row) return { state: 'unknown' }
+    if (row.revokedAt) {
+      return {
+        state: 'revoked',
+        tenantId: row.order.tenantId,
+        orderId: row.order.id,
+      }
+    }
     return {
+      state: 'active',
       tenantId: row.order.tenantId,
       orderId: row.order.id,
       status: row.order.status,

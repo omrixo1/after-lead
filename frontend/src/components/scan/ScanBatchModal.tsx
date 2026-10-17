@@ -1,0 +1,609 @@
+import {
+  useCallback,
+  useMemo,
+  useRef,
+  useState,
+  type Dispatch,
+  type SetStateAction,
+} from 'react'
+import { Camera, ScanLine, Trash2, X } from 'lucide-react'
+
+import { useAuth } from '@/auth/auth-context'
+import { QrCameraPane } from '@/components/scan/QrCameraPane'
+import {
+  parseScanRaw,
+  scanRowRefLabel,
+  userFacingScanError,
+} from '@/components/scan/parse-scan-raw'
+import { ScanModalErrorBoundary } from '@/components/scan/ScanModalErrorBoundary'
+import { useScanWedge } from '@/components/scan/useScanWedge'
+import { scanBeep } from '@/lib/scan-sounds'
+import { printLabelsPayload } from '@/print/run-print'
+import {
+  downloadPdfBlob,
+  scanBatch,
+  verifyScan,
+  type ScanBatchAction,
+  type ScanVerification,
+  type ScanVerifyResult,
+} from '@/lib/shipping-api'
+import { cn } from '@/lib/utils'
+
+export type ScanBatchRow = ScanVerifyResult & {
+  id: string
+  at: number
+  flash?: boolean
+}
+
+type Mode = 'pack' | 'manifest' | 'returns'
+
+type Props = {
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  mode: Mode
+  /** Manifeste cible (mode manifest). */
+  manifestId?: string | null
+  /** Lignes persistées entre ouvertures (même session). */
+  rows: ScanBatchRow[]
+  onRowsChange: Dispatch<SetStateAction<ScanBatchRow[]>>
+  onApplied?: (info: { action: ScanBatchAction; okCount: number }) => void
+}
+
+function verificationLabel(v: ScanVerification, message: string) {
+  switch (v) {
+    case 'ok':
+      return { text: '✓ OK', tone: 'ok' as const }
+    case 'already_ready':
+      return { text: message || 'Déjà prête à expédier', tone: 'warn' as const }
+    case 'revoked':
+      return { text: message || 'Ancien bordereau', tone: 'err' as const }
+    case 'cancelled':
+      return { text: message || 'Annulée — ne pas expédier', tone: 'err' as const }
+    case 'wrong_status':
+      return { text: message, tone: 'err' as const }
+    default:
+      return { text: message || 'Code inconnu', tone: 'err' as const }
+  }
+}
+
+function money(total?: number, currency?: string) {
+  if (total == null) return '—'
+  return `${total.toFixed(3)} ${currency || 'TND'}`
+}
+
+export function ScanBatchModal({
+  open,
+  onOpenChange,
+  mode,
+  manifestId,
+  rows,
+  onRowsChange,
+  onApplied,
+}: Props) {
+  const { token } = useAuth()
+  const [busy, setBusy] = useState(false)
+  const [camera, setCamera] = useState(false)
+  const [statusMsg, setStatusMsg] = useState('Scannez les colis…')
+  const [flashZone, setFlashZone] = useState<'ok' | 'warn' | 'err' | null>(null)
+  const [cancelBlock, setCancelBlock] = useState<ScanBatchRow | null>(null)
+  const [confirmClose, setConfirmClose] = useState(false)
+  const [actionNotice, setActionNotice] = useState<string | null>(null)
+  const processRawRef = useRef<(raw: string) => void>(() => undefined)
+  const inFlightRef = useRef(false)
+  const lastDecodedRef = useRef<{ key: string; at: number }>({ key: '', at: 0 })
+
+  const counts = useMemo(() => {
+    let ok = 0
+    let dupFlash = 0
+    let errors = 0
+    for (const r of rows) {
+      if (r.verification === 'ok') ok += 1
+      else if (r.verification === 'already_ready') dupFlash += 1
+      else errors += 1
+    }
+    return { scanned: rows.length, ok, errors, other: dupFlash }
+  }, [rows])
+
+  const okIds = useMemo(
+    () => rows.filter((r) => r.verification === 'ok' && r.orderId).map((r) => r.orderId!),
+    [rows],
+  )
+  const ignored = rows.length - okIds.length
+
+  const addOrFlash = useCallback(
+    (res: ScanVerifyResult) => {
+      if (res.verification === 'cancelled') {
+        scanBeep('err')
+        const row: ScanBatchRow = {
+          ...res,
+          id: `c-${Date.now()}`,
+          at: Date.now(),
+        }
+        setCancelBlock(row)
+        onRowsChange((prev) => [row, ...prev.filter((r) => r.orderId !== res.orderId)])
+        setFlashZone('err')
+        setStatusMsg(res.message)
+        return
+      }
+
+      // Doublon client : même orderId déjà dans la liste
+      if (res.orderId && rows.some((r) => r.orderId === res.orderId)) {
+        scanBeep('double')
+        setFlashZone('warn')
+        setStatusMsg('Doublon — déjà scanné')
+        onRowsChange((prev) =>
+          prev.map((r) =>
+            r.orderId === res.orderId
+              ? { ...r, flash: true, message: 'Doublon — déjà scanné' }
+              : r,
+          ),
+        )
+        window.setTimeout(() => {
+          onRowsChange((prev) =>
+            prev.map((r) => (r.orderId === res.orderId ? { ...r, flash: false } : r)),
+          )
+        }, 800)
+        return
+      }
+
+      if (res.verification === 'ok') {
+        scanBeep('ok')
+        setFlashZone('ok')
+      } else if (res.verification === 'already_ready') {
+        scanBeep('warn')
+        setFlashZone('warn')
+      } else {
+        scanBeep('err')
+        setFlashZone('err')
+      }
+      setStatusMsg(res.message)
+      const row: ScanBatchRow = {
+        ...res,
+        id: `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        at: Date.now(),
+      }
+      onRowsChange((prev) => [row, ...prev])
+      window.setTimeout(() => setFlashZone(null), 700)
+    },
+    [onRowsChange, rows],
+  )
+
+  const processRaw = useCallback(
+    async (raw: string) => {
+      if (!token || !open) return
+      const parsed = parseScanRaw(raw)
+      const dedupeKey = parsed.orderToken || parsed.manifestToken || parsed.lookup || raw.trim()
+      const now = Date.now()
+      if (dedupeKey && dedupeKey === lastDecodedRef.current.key && now - lastDecodedRef.current.at < 1500) {
+        return
+      }
+      // Ref (pas React state) : la caméra peut décoder 10× avant le re-render de `busy`.
+      if (inFlightRef.current) return
+      inFlightRef.current = true
+      lastDecodedRef.current = { key: dedupeKey, at: now }
+      setBusy(true)
+      try {
+        const res = await verifyScan(token, { raw, context: mode })
+        addOrFlash(res)
+      } catch (e) {
+        if (import.meta.env.DEV) console.warn('[scan verify]', e)
+        addOrFlash({
+          verification: 'not_found',
+          message: userFacingScanError(e),
+          raw,
+        })
+      } finally {
+        inFlightRef.current = false
+        setBusy(false)
+      }
+    },
+    [addOrFlash, mode, open, token],
+  )
+
+  processRawRef.current = processRaw
+  useScanWedge({ enabled: open, onScan: (raw) => processRawRef.current(raw) })
+
+  function requestClose() {
+    const pendingOk = rows.some((r) => r.verification === 'ok')
+    if (pendingOk) setConfirmClose(true)
+    else onOpenChange(false)
+  }
+
+  async function runAction(
+    action: ScanBatchAction,
+    extra?: { createManifest?: boolean; returnMode?: 'RETURN_IN' | 'DAMAGED'; orderIds?: string[] },
+  ) {
+    const ids = extra?.orderIds ?? okIds
+    if (!token || ids.length === 0) return
+    setBusy(true)
+    setActionNotice(null)
+    try {
+      const res = await scanBatch(token, {
+        action,
+        orderIds: ids,
+        manifestId: manifestId ?? undefined,
+        createManifest: extra?.createManifest,
+        returnMode: extra?.returnMode,
+      })
+      if (res.printLabels) {
+        await printLabelsPayload(res.printLabels)
+      } else if (res.pdfBase64) {
+        const bin = Uint8Array.from(atob(res.pdfBase64), (c) => c.charCodeAt(0))
+        downloadPdfBlob(new Blob([bin], { type: 'application/pdf' }), 'bordereaux.pdf')
+      }
+      const note = [
+        `${res.ok.length} OK`,
+        res.failed.length ? `${res.failed.length} échec(s)` : null,
+        ignored > 0 ? `${ignored} ligne(s) ignorée(s)` : null,
+      ]
+        .filter(Boolean)
+        .join(' · ')
+      setActionNotice(note)
+      if (res.ok.length) {
+        const done = new Set(res.ok.map((o) => o.orderId))
+        onRowsChange((prev) => prev.filter((r) => !r.orderId || !done.has(r.orderId)))
+        onApplied?.({ action, okCount: res.ok.length })
+      }
+      return res
+    } catch (e) {
+      setActionNotice(e instanceof Error ? e.message : 'Erreur')
+      return null
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  /** PACKING → READY puis nouveau manifeste (même lot d’IDs). */
+  async function packThenManifest() {
+    const ids = [...okIds]
+    if (!token || ids.length === 0) return
+    setBusy(true)
+    setActionNotice(null)
+    try {
+      const ready = await scanBatch(token, { action: 'mark_ready', orderIds: ids })
+      const added = await scanBatch(token, {
+        action: 'add_to_manifest',
+        orderIds: ready.ok.map((o) => o.orderId),
+        createManifest: true,
+      })
+      const done = new Set(added.ok.map((o) => o.orderId))
+      onRowsChange((prev) => prev.filter((r) => !r.orderId || !done.has(r.orderId)))
+      setActionNotice(
+        `${added.ok.length} vers manifeste${added.failed.length ? ` · ${added.failed.length} échec(s)` : ''}${ignored > 0 ? ` · ${ignored} ignorée(s)` : ''}`,
+      )
+      onApplied?.({ action: 'add_to_manifest', okCount: added.ok.length })
+    } catch (e) {
+      setActionNotice(e instanceof Error ? e.message : 'Erreur')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  function exportCsv() {
+    const header = ['ref', 'client', 'phone', 'gov', 'products', 'total', 'status', 'verification', 'raw']
+    const lines = [
+      header.join(','),
+      ...rows.map((r) =>
+        [
+          JSON.stringify(r.externalNumber ?? ''),
+          JSON.stringify(r.customerName ?? ''),
+          JSON.stringify(r.phone ?? ''),
+          JSON.stringify(r.governorate ?? ''),
+          JSON.stringify(r.productsSummary ?? ''),
+          r.total ?? '',
+          JSON.stringify(r.statusLabel ?? r.status ?? ''),
+          JSON.stringify(r.verification),
+          JSON.stringify(r.raw),
+        ].join(','),
+      ),
+    ]
+    const blob = new Blob([lines.join('\n')], { type: 'text/csv;charset=utf-8' })
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = url
+    a.download = `scan-batch-${new Date().toISOString().slice(0, 10)}.csv`
+    a.click()
+    window.setTimeout(() => URL.revokeObjectURL(url), 30_000)
+  }
+
+  if (!open) return null
+
+  return (
+    <div className="fixed inset-0 z-[90] flex flex-col bg-black/50 p-0 sm:p-3 sm:items-center sm:justify-center">
+      <div className="flex h-full w-full flex-col overflow-hidden bg-white shadow-2xl dark:bg-neutral-950 sm:h-[90vh] sm:max-w-[90vw] sm:rounded-2xl sm:border sm:border-neutral-200 dark:sm:border-white/10">
+        <ScanModalErrorBoundary rows={rows} onRetry={() => setCamera(false)}>
+        {/* Header */}
+        <div className="flex shrink-0 items-center gap-2 border-b border-neutral-200 px-4 py-3 dark:border-white/10">
+          <ScanLine className="size-5" />
+          <div className="min-w-0 flex-1">
+            <p className="text-[15px] font-semibold">
+              {mode === 'pack' ? 'Scanner — En préparation' : mode === 'manifest' ? 'Scanner — Manifeste' : 'Scanner — Retours'}
+            </p>
+            <p className="text-[12px] tabular-nums text-neutral-500">
+              {counts.scanned} scannée{counts.scanned > 1 ? 's' : ''}
+              {counts.other ? ` · ${counts.other} déjà prête(s)` : ''}
+              {counts.errors ? ` · ${counts.errors} erreur${counts.errors > 1 ? 's' : ''}` : ''}
+              {' · '}
+              {counts.ok} OK
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => setCamera((v) => !v)}
+            className="inline-flex h-9 items-center gap-1 rounded-lg border border-neutral-200 px-2.5 text-[12px] dark:border-white/10"
+          >
+            <Camera className="size-3.5" />
+            {camera ? 'Fermer' : 'Caméra'}
+          </button>
+          <button
+            type="button"
+            onClick={requestClose}
+            className="inline-flex size-9 items-center justify-center rounded-lg border border-neutral-200 dark:border-white/10"
+            aria-label="Fermer"
+          >
+            <X className="size-4" />
+          </button>
+        </div>
+
+        {/* Scan zone */}
+        <div
+          className={cn(
+            'shrink-0 border-b px-4 py-4 text-center transition-colors dark:border-white/10',
+            flashZone === 'ok' && 'bg-emerald-50 dark:bg-emerald-950/40',
+            flashZone === 'warn' && 'bg-amber-50 dark:bg-amber-950/40',
+            flashZone === 'err' && 'bg-red-50 dark:bg-red-950/40',
+            !flashZone && 'bg-neutral-50 dark:bg-white/[0.03]',
+          )}
+        >
+          <p className="text-[18px] font-semibold text-neutral-900 dark:text-neutral-50">{statusMsg}</p>
+          <p className="mt-1 text-[12px] text-neutral-500">
+            Douchette active — pas besoin de cliquer dans un champ
+          </p>
+          <QrCameraPane
+            active={camera}
+            elementId="scan-batch-qr-reader"
+            onDecode={(decoded) => {
+              void processRawRef.current(decoded)
+            }}
+            className="mx-auto mt-3 max-w-sm overflow-hidden rounded-xl bg-black"
+          />
+        </div>
+
+        {/* Table */}
+        <div className="min-h-0 flex-1 overflow-auto">
+          <table className="w-full min-w-[900px] text-left text-[12.5px]">
+            <thead className="sticky top-0 z-[1] border-b border-neutral-200 bg-[#fafafa] text-[11px] uppercase tracking-wide text-neutral-500 dark:border-white/10 dark:bg-[#1a1a1a]">
+              <tr>
+                <th className="px-2 py-2 font-medium">#</th>
+                <th className="px-2 py-2 font-medium">Réf</th>
+                <th className="px-2 py-2 font-medium">Client</th>
+                <th className="px-2 py-2 font-medium">Téléphone</th>
+                <th className="px-2 py-2 font-medium">Gouvernorat</th>
+                <th className="px-2 py-2 font-medium">Produits</th>
+                <th className="px-2 py-2 text-end font-medium">Total</th>
+                <th className="px-2 py-2 font-medium">Statut actuel</th>
+                <th className="px-2 py-2 font-medium">Vérification</th>
+                <th className="w-10 px-2 py-2" />
+              </tr>
+            </thead>
+            <tbody>
+              {rows.length === 0 ? (
+                <tr>
+                  <td colSpan={10} className="px-3 py-10 text-center text-neutral-400">
+                    Aucun scan — commencez à scanner
+                  </td>
+                </tr>
+              ) : (
+                rows.map((r, i) => {
+                  const v = verificationLabel(r.verification, r.message)
+                  return (
+                    <tr
+                      key={r.id}
+                      className={cn(
+                        'border-b border-neutral-100 dark:border-white/5',
+                        r.flash && 'bg-amber-100 dark:bg-amber-950/50',
+                        r.verification === 'ok' && 'bg-emerald-50/40 dark:bg-emerald-950/20',
+                        (r.verification === 'cancelled' ||
+                          r.verification === 'revoked' ||
+                          r.verification === 'not_found' ||
+                          r.verification === 'wrong_status') &&
+                          'bg-red-50/50 dark:bg-red-950/20',
+                      )}
+                    >
+                      <td className="px-2 py-2 tabular-nums text-neutral-400">{rows.length - i}</td>
+                      <td className="px-2 py-2 font-mono font-medium">{scanRowRefLabel(r)}</td>
+                      <td className="max-w-[140px] truncate px-2 py-2">{r.customerName || '—'}</td>
+                      <td className="px-2 py-2 tabular-nums">{r.phone || '—'}</td>
+                      <td className="px-2 py-2">{r.governorate || '—'}</td>
+                      <td className="max-w-[180px] truncate px-2 py-2" title={r.productsSummary}>
+                        {r.productsSummary || '—'}
+                      </td>
+                      <td className="px-2 py-2 text-end tabular-nums">{money(r.total, r.currency)}</td>
+                      <td className="px-2 py-2">{r.statusLabel || '—'}</td>
+                      <td
+                        className={cn(
+                          'px-2 py-2 font-medium',
+                          v.tone === 'ok' && 'text-emerald-700 dark:text-emerald-300',
+                          v.tone === 'warn' && 'text-amber-700 dark:text-amber-300',
+                          v.tone === 'err' && 'text-red-700 dark:text-red-300',
+                        )}
+                      >
+                        {v.text}
+                      </td>
+                      <td className="px-2 py-2">
+                        <div className="flex items-center gap-1">
+                          {r.verification === 'not_found' ||
+                          r.verification === 'wrong_status' ||
+                          r.verification === 'revoked' ? (
+                            <button
+                              type="button"
+                              disabled={busy}
+                              onClick={() => void processRawRef.current(r.raw)}
+                              className="rounded-md px-1.5 py-0.5 text-[11px] font-medium text-neutral-700 underline-offset-2 hover:underline disabled:opacity-40 dark:text-neutral-200"
+                            >
+                              Réessayer
+                            </button>
+                          ) : null}
+                          <button
+                            type="button"
+                            aria-label="Retirer"
+                            onClick={() => onRowsChange((prev) => prev.filter((x) => x.id !== r.id))}
+                            className="inline-flex size-7 items-center justify-center rounded-md text-neutral-400 hover:bg-neutral-100 hover:text-neutral-800 dark:hover:bg-white/10"
+                          >
+                            <X className="size-3.5" />
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  )
+                })
+              )}
+            </tbody>
+          </table>
+        </div>
+
+        {/* Actions */}
+        <div className="shrink-0 space-y-2 border-t border-neutral-200 px-4 py-3 dark:border-white/10">
+          {ignored > 0 && okIds.length > 0 ? (
+            <p className="text-[11px] text-neutral-500">
+              {ignored} ligne{ignored > 1 ? 's' : ''} ignorée{ignored > 1 ? 's' : ''} (hors OK)
+            </p>
+          ) : null}
+          {actionNotice ? (
+            <p className="text-[12px] font-medium text-neutral-700 dark:text-neutral-200">{actionNotice}</p>
+          ) : null}
+          <div className="flex flex-wrap items-center gap-2">
+            {mode === 'pack' ? (
+              <>
+                <button
+                  type="button"
+                  disabled={busy || okIds.length === 0}
+                  onClick={() => void runAction('mark_ready')}
+                  className="inline-flex h-9 items-center rounded-lg bg-neutral-900 px-3 text-[13px] font-medium text-white disabled:opacity-40 dark:bg-white dark:text-neutral-900"
+                >
+                  Envoyer en Prêt à expédier ({okIds.length})
+                </button>
+                <button
+                  type="button"
+                  disabled={busy || okIds.length === 0}
+                  onClick={() => void runAction('reprint')}
+                  className="inline-flex h-9 items-center rounded-lg border border-neutral-200 px-3 text-[13px] font-medium disabled:opacity-40 dark:border-white/10"
+                >
+                  Réimprimer les bordereaux ({okIds.length})
+                </button>
+                <button
+                  type="button"
+                  disabled={busy || okIds.length === 0}
+                  onClick={() => void packThenManifest()}
+                  className="inline-flex h-9 items-center rounded-lg border border-neutral-200 px-3 text-[13px] font-medium disabled:opacity-40 dark:border-white/10"
+                >
+                  Ajouter à un manifeste
+                </button>
+              </>
+            ) : null}
+            {mode === 'manifest' ? (
+              <>
+                <button
+                  type="button"
+                  disabled={busy || okIds.length === 0 || !manifestId}
+                  onClick={() => void runAction('add_to_manifest')}
+                  className="inline-flex h-9 items-center rounded-lg bg-neutral-900 px-3 text-[13px] font-medium text-white disabled:opacity-40 dark:bg-white dark:text-neutral-900"
+                >
+                  Ajouter au manifeste ({okIds.length})
+                </button>
+              </>
+            ) : null}
+            {mode === 'returns' ? (
+              <>
+                <button
+                  type="button"
+                  disabled={busy || okIds.length === 0}
+                  onClick={() => void runAction('receive_return', { returnMode: 'RETURN_IN' })}
+                  className="inline-flex h-9 items-center rounded-lg bg-neutral-900 px-3 text-[13px] font-medium text-white disabled:opacity-40 dark:bg-white dark:text-neutral-900"
+                >
+                  Réceptionner — remis en stock ({okIds.length})
+                </button>
+                <button
+                  type="button"
+                  disabled={busy || okIds.length === 0}
+                  onClick={() => void runAction('receive_return', { returnMode: 'DAMAGED' })}
+                  className="inline-flex h-9 items-center rounded-lg border border-red-200 px-3 text-[13px] font-medium text-red-700 disabled:opacity-40 dark:border-red-900/40"
+                >
+                  Réceptionner — endommagé ({okIds.length})
+                </button>
+              </>
+            ) : null}
+            <button
+              type="button"
+              disabled={rows.length === 0}
+              onClick={exportCsv}
+              className="inline-flex h-9 items-center rounded-lg border border-neutral-200 px-3 text-[13px] font-medium disabled:opacity-40 dark:border-white/10"
+            >
+              Exporter la liste
+            </button>
+            <button
+              type="button"
+              disabled={rows.length === 0}
+              onClick={() => onRowsChange([])}
+              className="ms-auto inline-flex h-9 items-center gap-1 rounded-lg border border-neutral-200 px-3 text-[13px] text-neutral-600 disabled:opacity-40 dark:border-white/10"
+            >
+              <Trash2 className="size-3.5" />
+              Vider la liste
+            </button>
+          </div>
+        </div>
+        </ScanModalErrorBoundary>
+      </div>
+
+      {cancelBlock ? (
+        <div className="fixed inset-0 z-[95] flex items-center justify-center bg-red-950/90 p-6">
+          <div className="max-w-lg text-center text-white">
+            <p className="text-[42px] font-black tracking-tight">ANNULÉE</p>
+            <p className="mt-2 text-[20px] font-semibold">Ne pas expédier</p>
+            <p className="mt-3 text-[14px] text-red-100">
+              {cancelBlock.externalNumber || cancelBlock.customerName || cancelBlock.raw}
+            </p>
+            <button
+              type="button"
+              onClick={() => setCancelBlock(null)}
+              className="mt-8 inline-flex h-11 items-center rounded-xl bg-white px-6 text-[14px] font-semibold text-red-900"
+            >
+              Compris
+            </button>
+          </div>
+        </div>
+      ) : null}
+
+      {confirmClose ? (
+        <div className="fixed inset-0 z-[95] flex items-center justify-center bg-black/50 p-4">
+          <div className="w-full max-w-sm rounded-2xl bg-white p-5 shadow-xl dark:bg-neutral-900">
+            <p className="text-[15px] font-semibold">Quitter le scan ?</p>
+            <p className="mt-2 text-[13px] text-neutral-600 dark:text-neutral-300">
+              Vous avez {counts.ok} colis scanné{counts.ok > 1 ? 's' : ''} non traité
+              {counts.ok > 1 ? 's' : ''}. La liste sera conservée si vous rouvrez le scan.
+            </p>
+            <div className="mt-4 flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setConfirmClose(false)}
+                className="h-9 rounded-lg border border-neutral-200 px-3 text-[13px] dark:border-white/10"
+              >
+                Rester
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setConfirmClose(false)
+                  onOpenChange(false)
+                }}
+                className="h-9 rounded-lg bg-neutral-900 px-3 text-[13px] font-medium text-white dark:bg-white dark:text-neutral-900"
+              >
+                Quitter
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
+    </div>
+  )
+}
