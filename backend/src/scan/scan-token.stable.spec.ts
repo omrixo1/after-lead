@@ -1,10 +1,18 @@
 import { createHash } from 'crypto'
 import { OrderStatus } from '@prisma/client'
 
+import { CredentialsCryptoService } from '../apps/core/credentials-crypto'
 import { ScanTokenService } from './scan-token.service'
 
 function hash(raw: string) {
   return createHash('sha256').update(raw).digest('hex')
+}
+
+function makeCrypto() {
+  return new CredentialsCryptoService({
+    get: (k: string) =>
+      k === 'APP_CREDENTIALS_ENCRYPTION_KEY' ? 'test-scan-token-key-32b!!' : undefined,
+  } as never)
 }
 
 describe('ScanTokenService — token stable à la réimpression', () => {
@@ -86,6 +94,20 @@ describe('ScanTokenService — token stable à la réimpression', () => {
               : null
           },
         ),
+        update: jest.fn(
+          async ({
+            where,
+            data,
+          }: {
+            where: { id: string }
+            data: { rawToken?: string }
+          }) => {
+            const row = tokens.find((t) => t.id === where.id)
+            if (!row) throw new Error('missing')
+            if (data.rawToken !== undefined) row.rawToken = data.rawToken
+            return row
+          },
+        ),
         updateMany: jest.fn(
           async ({
             where,
@@ -132,15 +154,21 @@ describe('ScanTokenService — token stable à la réimpression', () => {
             return row
           },
         ),
+        findMany: jest.fn(async () => tokens.map((t) => ({ id: t.id, rawToken: t.rawToken }))),
       },
       $transaction: jest.fn(async (fn: (tx: any) => Promise<unknown>) => fn(prisma)),
     }
 
-    const svc = new ScanTokenService(prisma as never, {
-      get: (k: string) => (k === 'PUBLIC_APP_URL' ? 'https://app.afterlead.io' : undefined),
-    } as never)
+    const crypto = makeCrypto()
+    const svc = new ScanTokenService(
+      prisma as never,
+      {
+        get: (k: string) => (k === 'PUBLIC_APP_URL' ? 'https://app.afterlead.io' : undefined),
+      } as never,
+      crypto,
+    )
 
-    return { svc, tokens, order, prisma }
+    return { svc, tokens, order, prisma, crypto }
   }
 
   it('print → reprint → même URL / même token', async () => {
@@ -179,10 +207,37 @@ describe('ScanTokenService — token stable à la réimpression', () => {
     expect(hit.state).toBe('active')
   })
 
-  it('hash lookup cohérent avec rawToken stocké', async () => {
-    const { svc, tokens } = makeSvc()
+  it('rawToken chiffré au repos ; lookup par hash', async () => {
+    const { svc, tokens, crypto } = makeSvc()
     const issued = await svc.ensureForPrint('t1', 'o1')
-    expect(tokens[0]!.rawToken).toBe(issued.token)
+    expect(tokens[0]!.rawToken).not.toBe(issued.token)
+    expect(crypto.isEncrypted(tokens[0]!.rawToken)).toBe(true)
+    expect(crypto.decryptUtf8(tokens[0]!.rawToken!)).toBe(issued.token)
     expect(tokens[0]!.tokenHash).toBe(hash(issued.token))
+  })
+
+  it('legacy plaintext → chiffrement lazy à l’impression', async () => {
+    const { svc, tokens, crypto } = makeSvc()
+    const plain = 'legacyPlainTokenValue012345'
+    tokens.push({
+      id: 'tok-legacy',
+      tenantId: 't1',
+      orderId: 'o1',
+      tokenHash: hash(plain),
+      tokenPrefix: plain.slice(0, 8),
+      rawToken: plain,
+      revokedAt: null,
+      createdAt: new Date(),
+      order: {
+        id: 'o1',
+        tenantId: 't1',
+        status: OrderStatus.PACKING,
+        cancelled: false,
+        shipmentSyncedAt: new Date(),
+      },
+    })
+    const issued = await svc.ensureForPrint('t1', 'o1')
+    expect(issued.token).toBe(plain)
+    expect(crypto.isEncrypted(tokens[0]!.rawToken)).toBe(true)
   })
 })

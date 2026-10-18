@@ -4,6 +4,7 @@ import { Injectable, NotFoundException } from '@nestjs/common'
 import { ConfigService } from '@nestjs/config'
 import { OrderStatus } from '@prisma/client'
 
+import { CredentialsCryptoService } from '../apps/core/credentials-crypto'
 import { PrismaService } from '../prisma/prisma.service'
 
 export type IssuedScanToken = {
@@ -18,6 +19,7 @@ export class ScanTokenService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly config: ConfigService,
+    private readonly crypto: CredentialsCryptoService,
   ) {}
 
   hashToken(raw: string): string {
@@ -56,6 +58,19 @@ export class ScanTokenService {
     }
   }
 
+  /** Déchiffre rawToken au moment de l’impression uniquement. */
+  private revealRaw(stored: string): string {
+    if (this.crypto.isEncrypted(stored)) {
+      return this.crypto.decryptUtf8(stored)
+    }
+    // Legacy clair (pré-migration) — encore lisible jusqu’au backfill.
+    return stored
+  }
+
+  private sealRaw(raw: string): string {
+    return this.crypto.encryptUtf8(raw)
+  }
+
   /**
    * Émet un nouveau token. Par défaut révoque les actifs (nouvel envoi / rotation).
    * `revokePrevious: false` — upgrade legacy sans invalider les étiquettes déjà collées.
@@ -89,7 +104,7 @@ export class ScanTokenService {
           orderId,
           tokenHash,
           tokenPrefix,
-          rawToken: raw,
+          rawToken: this.sealRaw(raw),
         },
       })
     })
@@ -113,16 +128,24 @@ export class ScanTokenService {
 
   /**
    * Token pour impression / réimpression : même secret → même QR.
-   * Ne révoque jamais un token actif.
+   * Ne révoque jamais un token actif. Déchiffre rawToken uniquement ici.
    */
   async ensureForPrint(tenantId: string, orderId: string): Promise<IssuedScanToken> {
     const withRaw = await this.prisma.orderScanToken.findFirst({
       where: { tenantId, orderId, revokedAt: null, rawToken: { not: null } },
       orderBy: { createdAt: 'desc' },
-      select: { orderId: true, rawToken: true },
+      select: { id: true, orderId: true, rawToken: true },
     })
     if (withRaw?.rawToken) {
-      return this.toIssued(withRaw.orderId, withRaw.rawToken)
+      const raw = this.revealRaw(withRaw.rawToken)
+      // Lazy migrate plaintext → ciphertext.
+      if (!this.crypto.isEncrypted(withRaw.rawToken)) {
+        await this.prisma.orderScanToken.update({
+          where: { id: withRaw.id },
+          data: { rawToken: this.sealRaw(raw) },
+        })
+      }
+      return this.toIssued(withRaw.orderId, raw)
     }
 
     // Legacy (hash seul) : nouvel enregistrement imprimable, sans révoquer l’ancien hash
@@ -155,6 +178,27 @@ export class ScanTokenService {
       issued += 1
     }
     return { checked: orders.length, issued }
+  }
+
+  /**
+   * Backfill : chiffre les rawToken encore en clair.
+   * Lookup reste par tokenHash — aucun changement de hash.
+   */
+  async encryptExistingRawTokens(): Promise<{ scanned: number; encrypted: number }> {
+    const rows = await this.prisma.orderScanToken.findMany({
+      where: { rawToken: { not: null } },
+      select: { id: true, rawToken: true },
+    })
+    let encrypted = 0
+    for (const row of rows) {
+      if (!row.rawToken || this.crypto.isEncrypted(row.rawToken)) continue
+      await this.prisma.orderScanToken.update({
+        where: { id: row.id },
+        data: { rawToken: this.sealRaw(row.rawToken) },
+      })
+      encrypted += 1
+    }
+    return { scanned: rows.length, encrypted }
   }
 
   async resolveRawToken(raw: string): Promise<{

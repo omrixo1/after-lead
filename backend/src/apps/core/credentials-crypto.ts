@@ -20,15 +20,24 @@ export class CredentialsCryptoService {
   }
 
   encryptJson(value: Record<string, unknown>): string {
+    return this.encryptUtf8(JSON.stringify(value))
+  }
+
+  decryptJson<T extends Record<string, unknown> = Record<string, unknown>>(stored: string): T {
+    const plain = this.decryptUtf8(stored)
+    return JSON.parse(plain) as T
+  }
+
+  /** AES-256-GCM pour secrets UTF-8 (ex. OrderScanToken.rawToken). */
+  encryptUtf8(plaintext: string): string {
     const iv = randomBytes(12)
     const cipher = createCipheriv('aes-256-gcm', this.key, iv)
-    const plaintext = Buffer.from(JSON.stringify(value), 'utf8')
-    const encrypted = Buffer.concat([cipher.update(plaintext), cipher.final()])
+    const encrypted = Buffer.concat([cipher.update(Buffer.from(plaintext, 'utf8')), cipher.final()])
     const tag = cipher.getAuthTag()
     return `${PREFIX}${iv.toString('base64')}:${tag.toString('base64')}:${encrypted.toString('base64')}`
   }
 
-  decryptJson<T extends Record<string, unknown> = Record<string, unknown>>(stored: string): T {
+  decryptUtf8(stored: string): string {
     if (!stored.startsWith(PREFIX)) {
       throw new ServiceUnavailableException('Credentials chiffrés invalides.')
     }
@@ -40,8 +49,11 @@ export class CredentialsCryptoService {
     const data = Buffer.from(dataB64, 'base64')
     const decipher = createDecipheriv('aes-256-gcm', this.key, iv)
     decipher.setAuthTag(tag)
-    const plain = Buffer.concat([decipher.update(data), decipher.final()]).toString('utf8')
-    return JSON.parse(plain) as T
+    return Buffer.concat([decipher.update(data), decipher.final()]).toString('utf8')
+  }
+
+  isEncrypted(stored: string | null | undefined): boolean {
+    return typeof stored === 'string' && stored.startsWith(PREFIX)
   }
 }
 

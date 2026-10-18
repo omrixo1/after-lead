@@ -285,11 +285,21 @@ describe('Shipping QR / scan', () => {
   })
 
   describe('ScanTokenService hash', () => {
+    const crypto = {
+      encryptUtf8: (s: string) => `enc:gcm1:x:x:${Buffer.from(s).toString('base64')}`,
+      decryptUtf8: (s: string) => s,
+      isEncrypted: (s?: string | null) => Boolean(s?.startsWith('enc:gcm1:')),
+    } as never
+
     it('hash is stable and not reversible plaintext', () => {
-      const svc = new ScanTokenService({} as never, {
-        get: (key: string) =>
-          key === 'PUBLIC_APP_URL' ? 'https://app.afterlead.io' : undefined,
-      } as never)
+      const svc = new ScanTokenService(
+        {} as never,
+        {
+          get: (key: string) =>
+            key === 'PUBLIC_APP_URL' ? 'https://app.afterlead.io' : undefined,
+        } as never,
+        crypto,
+      )
       const a = svc.hashToken('secret-token')
       const b = svc.hashToken('secret-token')
       expect(a).toBe(b)
@@ -298,9 +308,13 @@ describe('Shipping QR / scan', () => {
     })
 
     it('refuse localhost dans le QR (fallback app publique)', () => {
-      const svc = new ScanTokenService({} as never, {
-        get: () => 'http://localhost:3003',
-      } as never)
+      const svc = new ScanTokenService(
+        {} as never,
+        {
+          get: () => 'http://localhost:3003',
+        } as never,
+        crypto,
+      )
       expect(svc.shortUrl('abc')).toBe('https://app.afterlead.io/s/abc')
     })
   })

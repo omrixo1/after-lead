@@ -1126,7 +1126,7 @@ model OrderScanToken {
   order        Order     @relation(fields: [orderId], references: [id], onDelete: Cascade)
   tokenHash    String    @unique
   tokenPrefix  String
-  /// Secret brut pour réimprimer le même QR (jamais exposé hors impression).
+  /// Secret AES-GCM (CredentialsCrypto) pour réimprimer le même QR — déchiffré uniquement à l’impression.
   rawToken     String?
   revokedAt    DateTime?
   createdAt    DateTime  @default(now())
