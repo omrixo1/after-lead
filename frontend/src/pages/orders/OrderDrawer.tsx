@@ -468,8 +468,22 @@ export function OrderDrawer({
                   <dl className="grid grid-cols-2 gap-x-3 gap-y-2">
                     <div>
                       <dt className="text-[10px] uppercase text-neutral-400">Entrepôt</dt>
-                      <dd>
-                        {detail?.warehouse?.name || order.warehouseName || '—'}
+                      <dd className="flex flex-wrap items-center gap-2">
+                        <span>
+                          {detail?.warehouse?.name || order.warehouseName || '—'}
+                        </span>
+                        {actions.some((a) => a.id === 'change_warehouse') ? (
+                          <button
+                            type="button"
+                            className="text-[11px] font-medium text-primary underline-offset-2 hover:underline"
+                            onClick={() => {
+                              const a = actions.find((x) => x.id === 'change_warehouse')
+                              if (a) onAction(a, order.internalId)
+                            }}
+                          >
+                            Changer…
+                          </button>
+                        ) : null}
                       </dd>
                     </div>
                     <div>

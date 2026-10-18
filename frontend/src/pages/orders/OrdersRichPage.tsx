@@ -30,6 +30,7 @@ import {
   type DataColumn,
   type StatusTone,
 } from '@/components/data-table'
+import { ChangeWarehouseDialog } from '@/pages/orders/ChangeWarehouseDialog'
 import { OrderDrawer } from '@/pages/orders/OrderDrawer'
 import { OrderStatusPill } from '@/pages/orders/OrderStatusPill'
 import {
@@ -43,7 +44,6 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSepara
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useI18n, type MessageKey } from '@/lib/i18n'
-import {
 import type { MembershipRole } from '@/auth/types'
 import {
   API_TO_UI_STATUS,
@@ -82,10 +82,7 @@ import {
 } from '@/lib/shipping-api'
 import { fetchConfirmationSettings } from '@/lib/confirmation-api'
 import {
-  changeOrderWarehouse,
-  fetchOrderWarehouseOptions,
   previewOrderStock,
-  type OrderWarehouseOption,
   type StockPreviewResult,
 } from '@/lib/inventory-api'
 import { cn } from '@/lib/utils'
@@ -564,9 +561,7 @@ export function OrdersRichPage() {
   })
   const [openId, setOpenId] = useState<string | null>(() => searchParams.get('order'))
   const [detail, setDetail] = useState<OrderDetail | null>(null)
-  const [whOptions, setWhOptions] = useState<OrderWarehouseOption[]>([])
-  const [whBusy, setWhBusy] = useState(false)
-  const [whError, setWhError] = useState<string | null>(null)
+  const [whDialogOrderId, setWhDialogOrderId] = useState<string | null>(null)
   const [stockPreview, setStockPreview] = useState<StockPreviewResult | null>(null)
   const [detailLoading, setDetailLoading] = useState(false)
   const [reloading, setReloading] = useState(false)
@@ -910,8 +905,6 @@ export function OrdersRichPage() {
     if (!token || !openId) {
       setDetail(null)
       setStockPreview(null)
-      setWhOptions([])
-      setWhError(null)
       return
     }
     let cancelled = false
@@ -920,20 +913,6 @@ export function OrdersRichPage() {
       .then((res) => {
         if (cancelled) return
         setDetail(res)
-        if (
-          manageApps &&
-          (res.status === 'CONFIRMED' || res.status === 'READY_TO_SHIP')
-        ) {
-          void fetchOrderWarehouseOptions(token, res.id)
-            .then((r) => {
-              if (!cancelled) setWhOptions(r.options)
-            })
-            .catch(() => {
-              if (!cancelled) setWhOptions([])
-            })
-        } else if (!cancelled) {
-          setWhOptions([])
-        }
         void previewOrderStock(
           token,
           res.lines.map((line) => ({
@@ -1271,8 +1250,7 @@ export function OrdersRichPage() {
         void openPrepareDialog([orderId])
         return
       case 'change_warehouse':
-        openOrderDrawer(orderId)
-        setBulkNotice("Choisissez l'entrepôt dans le tiroir commande (Confirmée).")
+        setWhDialogOrderId(orderId)
         return
       case 'reprint':
         setSelected(new Set([orderId]))
@@ -2715,6 +2693,38 @@ export function OrdersRichPage() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      <ChangeWarehouseDialog
+        open={Boolean(whDialogOrderId)}
+        orderId={whDialogOrderId}
+        token={token ?? ''}
+        onClose={() => setWhDialogOrderId(null)}
+        onChanged={(warehouseId, warehouseName) => {
+          const id = whDialogOrderId
+          if (!id) return
+          setOrders((prev) =>
+            prev.map((o) =>
+              o.internalId === id ? { ...o, warehouseName } : o,
+            ),
+          )
+          if (detail?.id === id) {
+            setDetail((d) =>
+              d
+                ? {
+                    ...d,
+                    warehouse: {
+                      id: warehouseId,
+                      name: warehouseName,
+                      code: d.warehouse?.code ?? null,
+                    },
+                  }
+                : d,
+            )
+          }
+          setBulkNotice(`Entrepôt mis à jour : ${warehouseName}`)
+          void loadOrders()
+        }}
+      />
 
       <Dialog open={confirmMarkPacked} onOpenChange={setConfirmMarkPacked}>
         <DialogContent className="max-w-sm p-5">
