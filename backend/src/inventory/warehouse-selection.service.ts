@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common'
+import { Inject, Injectable, forwardRef } from '@nestjs/common'
 import {
   WarehouseSelectionMode,
   type InventoryLevel,
@@ -39,6 +39,7 @@ export class WarehouseSelectionService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly warehouses: WarehouseService,
+    @Inject(forwardRef(() => InventorySettingsService))
     private readonly inventorySettings: InventorySettingsService,
   ) {}
 

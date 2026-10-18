@@ -1,4 +1,11 @@
-import { BadRequestException, Injectable, Logger, NotFoundException } from '@nestjs/common'
+import {
+  BadRequestException,
+  Inject,
+  Injectable,
+  Logger,
+  NotFoundException,
+  forwardRef,
+} from '@nestjs/common'
 import {
   InventoryMovementType,
   OrderStatus,
@@ -30,6 +37,7 @@ export class StockService {
     private readonly warehouses: WarehouseService,
     private readonly warehouseSelection: WarehouseSelectionService,
     private readonly notifications: NotificationsService,
+    @Inject(forwardRef(() => InventorySettingsService))
     private readonly inventorySettings: InventorySettingsService,
   ) {}
 
