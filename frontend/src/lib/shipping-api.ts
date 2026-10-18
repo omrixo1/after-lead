@@ -424,6 +424,33 @@ export async function downloadManifestPdf(token: string, id: string) {
   return res.blob()
 }
 
+export type ManifestPrintData = {
+  type: 'manifest'
+  code: string
+  carrierName: string
+  warehouseName: string | null
+  pickupDate: string | null
+  manifestQrUrl: string
+  rows: Array<{
+    ref: string
+    tracking: string
+    client: string
+    phone: string
+    governorate: string
+    city?: string
+    address?: string
+    cod: string
+    qrUrl?: string | null
+  }>
+  totalParcels: number
+  totalCod: string
+  generatedAt: string
+}
+
+export function fetchManifestPrintData(token: string, id: string) {
+  return apiFetch<ManifestPrintData>(`/shipping/manifests/${id}/print-data`, { token })
+}
+
 export function fetchReadyFilter(token: string, chip: 'unsynced' | 'synced' | 'printed') {
   return apiFetch<{ orderIds: string[] }>(`/shipping/ready-filter?chip=${chip}`, { token })
 }

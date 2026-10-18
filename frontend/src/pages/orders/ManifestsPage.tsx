@@ -8,12 +8,14 @@ import { useI18n } from '@/lib/i18n'
 import {
   createManifest,
   downloadManifestPdf,
+  fetchManifestPrintData,
   fetchManifests,
   downloadPdfBlob,
-  patchManifest,
   validateManifest,
+  type ManifestPrintData,
   type ShippingManifestListItem,
 } from '@/lib/shipping-api'
+import { buildManifestPrintHtml, printManifestPayload } from '@/print/run-print'
 import { cn } from '@/lib/utils'
 
 export function ManifestsPage() {
@@ -30,16 +32,12 @@ export function ManifestsPage() {
   const [preview, setPreview] = useState<{
     id: string
     code: string
-    url: string
+    data: ManifestPrintData
+    html: string
   } | null>(null)
 
   const activeManifestId = searchParams.get('manifest')
 
-  useEffect(() => {
-    return () => {
-      if (preview?.url) URL.revokeObjectURL(preview.url)
-    }
-  }, [preview?.url])
   const scanTarget = useMemo(() => {
     if (activeManifestId) {
       const m = items.find((x) => x.id === activeManifestId && !x.locked)
@@ -77,17 +75,18 @@ export function ManifestsPage() {
     }
   }
 
+  async function loadPrintData(m: ShippingManifestListItem) {
+    if (!token) throw new Error('Non authentifié')
+    const data = await fetchManifestPrintData(token, m.id)
+    return { data, html: buildManifestPrintHtml(data) }
+  }
+
   async function onPreview(m: ShippingManifestListItem) {
-    if (!token) return
     setBusyId(m.id)
     setError(null)
     try {
-      const blob = await downloadManifestPdf(token, m.id)
-      const url = URL.createObjectURL(blob)
-      setPreview((prev) => {
-        if (prev?.url) URL.revokeObjectURL(prev.url)
-        return { id: m.id, code: m.code, url }
-      })
+      const { data, html } = await loadPrintData(m)
+      setPreview({ id: m.id, code: m.code, data, html })
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Impossible d’ouvrir l’aperçu')
     } finally {
@@ -95,11 +94,35 @@ export function ManifestsPage() {
     }
   }
 
+  async function onPrint(m: ShippingManifestListItem) {
+    setBusyId(m.id)
+    setError(null)
+    try {
+      const { data } = await loadPrintData(m)
+      await printManifestPayload(data)
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Impression impossible')
+    } finally {
+      setBusyId(null)
+    }
+  }
+
+  async function onDownloadPdf(m: ShippingManifestListItem) {
+    if (!token) return
+    setBusyId(m.id)
+    setError(null)
+    try {
+      const blob = await downloadManifestPdf(token, m.id)
+      downloadPdfBlob(blob, `manifeste-${m.code}.pdf`)
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Téléchargement PDF impossible')
+    } finally {
+      setBusyId(null)
+    }
+  }
+
   function closePreview() {
-    setPreview((prev) => {
-      if (prev?.url) URL.revokeObjectURL(prev.url)
-      return null
-    })
+    setPreview(null)
   }
 
   async function onValidate(id: string) {
@@ -121,101 +144,71 @@ export function ManifestsPage() {
     }
   }
 
-  async function onCourierLabel(id: string, current: string | null | undefined) {
-    if (!token) return
-    const next = window.prompt('Livreur / société', current ?? '')
-    if (next === null) return
-    setBusyId(id)
-    try {
-      await patchManifest(token, id, { courierLabel: next.trim() || null })
-      setNotice('Livreur / société mis à jour')
-      await load()
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'Erreur')
-    } finally {
-      setBusyId(null)
-    }
-  }
-
   return (
-    <div className="flex h-full min-h-0 flex-col p-4 md:p-6">
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-[18px] font-semibold text-neutral-900 dark:text-neutral-50">
-            {t('nav.orders.manifests')}
-          </h1>
-          <p className="text-[13px] text-neutral-500">
-            Manifestes d’enlèvement par transporteur — validation → Expédié.
-          </p>
-        </div>
-        <div className="flex gap-2">
+    <div className="flex min-h-0 flex-1 flex-col gap-3 p-4">
+      <div className="flex flex-wrap items-center gap-2">
+        <h1 className="text-[18px] font-semibold text-neutral-900 dark:text-neutral-50">
+          {t('orders.manifests') || 'Manifestes'}
+        </h1>
+        <button
+          type="button"
+          onClick={() => void load()}
+          className="inline-flex size-8 items-center justify-center rounded-lg border border-neutral-200 dark:border-white/10"
+          aria-label="Actualiser"
+        >
+          <RefreshCw className={cn('size-3.5', loading && 'animate-spin')} />
+        </button>
+        <button
+          type="button"
+          onClick={() => void onCreate()}
+          className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-neutral-900 px-3 text-[12px] font-medium text-white dark:bg-white dark:text-neutral-900"
+        >
+          <Plus className="size-3.5" />
+          Nouveau manifeste
+        </button>
+        {scanTarget ? (
           <button
             type="button"
-            disabled={!scanTarget}
-            onClick={() => setScanOpen(true)}
-            className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-neutral-900 px-3 text-[13px] font-medium text-white disabled:opacity-40 dark:bg-white dark:text-neutral-900"
+            onClick={() => {
+              setSearchParams((prev) => {
+                const next = new URLSearchParams(prev)
+                next.set('manifest', scanTarget.id)
+                return next
+              })
+              setScanOpen(true)
+            }}
+            className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-neutral-200 px-3 text-[12px] font-medium dark:border-white/10"
           >
             <ScanLine className="size-3.5" />
             Scanner
-            {scanRows.length > 0 ? (
-              <span className="rounded-md bg-white/20 px-1.5 text-[11px] tabular-nums dark:bg-black/10">
-                {scanRows.length}
-              </span>
-            ) : null}
           </button>
-          <button
-            type="button"
-            onClick={() => void load()}
-            className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-neutral-200 bg-white px-3 text-[13px] font-medium dark:border-white/10 dark:bg-white/[0.04]"
-          >
-            <RefreshCw className="size-3.5" />
-            Actualiser
-          </button>
-          <button
-            type="button"
-            onClick={() => void onCreate()}
-            className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-neutral-200 bg-white px-3 text-[13px] font-medium dark:border-white/10 dark:bg-white/[0.04]"
-          >
-            <Plus className="size-3.5" />
-            Nouveau manifeste
-          </button>
-        </div>
+        ) : null}
       </div>
 
-      {scanTarget ? (
-        <p className="mb-2 text-[12px] text-neutral-500">
-          Scan ciblé : manifeste <span className="font-medium text-neutral-800 dark:text-neutral-200">{scanTarget.code}</span>
-          {' — '}cliquez une ligne pour changer de cible.
+      {notice ? (
+        <p className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-[13px] text-emerald-900 dark:border-emerald-900/40 dark:bg-emerald-950/30 dark:text-emerald-100">
+          {notice}
+        </p>
+      ) : null}
+      {error ? (
+        <p className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-[13px] text-red-800 dark:border-red-900/40 dark:bg-red-950/30">
+          {error}
         </p>
       ) : null}
 
-      {notice ? (
-        <div className="mb-3 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-[13px] text-emerald-900 dark:border-emerald-900/40 dark:bg-emerald-950/30 dark:text-emerald-100">
-          {notice}
-        </div>
-      ) : null}
-      {error ? (
-        <div className="mb-3 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-[13px] text-red-800">
-          {error}
-        </div>
-      ) : null}
-
-      {loading ? (
+      {loading && items.length === 0 ? (
         <p className="text-[13px] text-neutral-500">Chargement…</p>
       ) : items.length === 0 ? (
-        <div className="rounded-xl border border-dashed border-neutral-300 p-10 text-center text-[13px] text-neutral-500 dark:border-white/15">
-          Aucun manifeste. Créez-en un depuis les commandes synchronisées.
-        </div>
+        <p className="text-[13px] text-neutral-500">Aucun manifeste.</p>
       ) : (
         <div className="overflow-auto rounded-xl border border-neutral-200 dark:border-white/10">
           <table className="w-full min-w-[720px] text-left text-[13px]">
             <thead className="border-b border-neutral-200 bg-neutral-50 text-[11px] uppercase tracking-wide text-neutral-500 dark:border-white/10 dark:bg-white/[0.03]">
               <tr>
                 <th className="px-3 py-2 font-medium">Code</th>
-                <th className="px-3 py-2 font-medium">Livreur / société</th>
-                <th className="px-3 py-2 font-medium">Entrepôt</th>
-                <th className="px-3 py-2 font-medium">Colis</th>
                 <th className="px-3 py-2 font-medium">Statut</th>
+                <th className="px-3 py-2 font-medium">Colis</th>
+                <th className="px-3 py-2 font-medium">Livreur</th>
                 <th className="px-3 py-2 font-medium">Actions</th>
               </tr>
             </thead>
@@ -224,59 +217,52 @@ export function ManifestsPage() {
                 <tr
                   key={m.id}
                   className={cn(
-                    'border-b border-neutral-100 last:border-0 dark:border-white/5',
-                    scanTarget?.id === m.id && 'bg-sky-50/60 dark:bg-sky-950/20',
+                    'border-b border-neutral-100 dark:border-white/5',
+                    activeManifestId === m.id && 'bg-sky-50/60 dark:bg-sky-950/20',
                   )}
-                  onClick={() => {
-                    if (m.locked) return
-                    const next = new URLSearchParams(searchParams)
-                    next.set('manifest', m.id)
-                    setSearchParams(next)
-                  }}
                 >
-                  <td className="px-3 py-2.5 font-medium tabular-nums">{m.code}</td>
-                  <td className="px-3 py-2.5">
-                    {m.courierLabel?.trim() || m.carrierAccount?.name || '—'}
+                  <td className="px-3 py-2 font-mono font-medium">{m.code}</td>
+                  <td className="px-3 py-2">
+                    {m.status}
+                    {m.locked ? (
+                      <Lock className="ms-1 inline size-3 text-neutral-400" />
+                    ) : null}
                   </td>
-                  <td className="px-3 py-2.5">{m.warehouse?.name ?? '—'}</td>
-                  <td className="px-3 py-2.5 tabular-nums">{m._count.items}</td>
-                  <td className="px-3 py-2.5">
-                    <span
-                      className={cn(
-                        'inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] font-medium',
-                        m.locked
-                          ? 'bg-neutral-200 text-neutral-800 dark:bg-white/10 dark:text-neutral-200'
-                          : 'bg-amber-100 text-amber-900 dark:bg-amber-950/40 dark:text-amber-200',
-                      )}
-                    >
-                      {m.locked ? <Lock className="size-3" /> : null}
-                      {m.locked ? 'Validé' : m.status}
-                    </span>
-                  </td>
-                  <td className="px-3 py-2.5">
-                    <div className="flex flex-wrap gap-1.5" onClick={(e) => e.stopPropagation()}>
+                  <td className="px-3 py-2 tabular-nums">{m._count.items}</td>
+                  <td className="px-3 py-2">{m.courierLabel || '—'}</td>
+                  <td className="px-3 py-2">
+                    <div className="flex flex-wrap gap-1.5">
                       <button
                         type="button"
-                        disabled={busyId === m.id || m._count.items === 0}
+                        disabled={busyId === m.id}
                         onClick={() => void onPreview(m)}
-                        className="inline-flex h-7 items-center gap-1 rounded-md border border-neutral-200 px-2 text-[12px] disabled:opacity-40 dark:border-white/10"
-                        title={m._count.items === 0 ? 'Ajoutez des colis pour prévisualiser' : undefined}
+                        className="inline-flex h-7 items-center gap-1 rounded-md border border-neutral-200 px-2 text-[12px] dark:border-white/10"
                       >
                         <Eye className="size-3" />
                         Aperçu
                       </button>
                       <button
                         type="button"
-                        disabled={busyId === m.id || m.locked}
-                        onClick={() => void onCourierLabel(m.id, m.courierLabel)}
-                        className="inline-flex h-7 items-center rounded-md border border-neutral-200 px-2 text-[12px] dark:border-white/10"
+                        disabled={busyId === m.id}
+                        onClick={() => void onPrint(m)}
+                        className="inline-flex h-7 items-center gap-1 rounded-md border border-neutral-200 px-2 text-[12px] dark:border-white/10"
                       >
-                        Livreur…
+                        <Printer className="size-3" />
+                        Imprimer
+                      </button>
+                      <button
+                        type="button"
+                        disabled={busyId === m.id}
+                        onClick={() => void onDownloadPdf(m)}
+                        className="inline-flex h-7 items-center gap-1 rounded-md border border-neutral-200 px-2 text-[12px] dark:border-white/10"
+                      >
+                        <Download className="size-3" />
+                        PDF
                       </button>
                       {!m.locked ? (
                         <button
                           type="button"
-                          disabled={busyId === m.id || m._count.items === 0}
+                          disabled={busyId === m.id}
                           onClick={() => void onValidate(m.id)}
                           className="inline-flex h-7 items-center rounded-md bg-neutral-900 px-2 text-[12px] text-white disabled:opacity-40 dark:bg-white dark:text-neutral-900"
                         >
@@ -315,30 +301,24 @@ export function ManifestsPage() {
                   Aperçu — {preview.code}
                 </p>
                 <p className="text-[12px] text-neutral-500">
-                  Manifeste d’enlèvement (PDF)
+                  Manifeste d’enlèvement (HTML)
                 </p>
               </div>
               <button
                 type="button"
                 className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-neutral-200 px-2.5 text-[12px] font-medium dark:border-white/10"
                 onClick={() => {
-                  void fetch(preview.url)
-                    .then((r) => r.blob())
-                    .then((blob) => downloadPdfBlob(blob, `manifeste-${preview.code}.pdf`))
+                  const m = items.find((x) => x.id === preview.id)
+                  if (m) void onDownloadPdf(m)
                 }}
               >
                 <Download className="size-3.5" />
-                Télécharger
+                Télécharger PDF
               </button>
               <button
                 type="button"
                 className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-neutral-200 px-2.5 text-[12px] font-medium dark:border-white/10"
-                onClick={() => {
-                  const frame = document.getElementById(
-                    'manifest-preview-frame',
-                  ) as HTMLIFrameElement | null
-                  frame?.contentWindow?.print()
-                }}
+                onClick={() => void printManifestPayload(preview.data)}
               >
                 <Printer className="size-3.5" />
                 Imprimer
@@ -354,10 +334,9 @@ export function ManifestsPage() {
             </div>
             <div className="min-h-0 flex-1 bg-neutral-100 dark:bg-neutral-900">
               <iframe
-                id="manifest-preview-frame"
                 title={`Aperçu ${preview.code}`}
-                src={preview.url}
-                className="h-full w-full border-0"
+                srcDoc={preview.html}
+                className="h-full w-full border-0 bg-white"
               />
             </div>
           </div>

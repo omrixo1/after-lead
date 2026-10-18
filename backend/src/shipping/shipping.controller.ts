@@ -414,6 +414,14 @@ export class ShippingController {
     return this.manifests.validatePickup(tenantId, id, req.user.sub)
   }
 
+  /** Payload JSON pour impression HTML (iframe srcdoc) — pas de PDF. */
+  @Get('manifests/:id/print-data')
+  async manifestPrintData(@Req() req: AuthedRequest, @Param('id') id: string) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    return this.manifests.printData(tenantId, id)
+  }
+
+  /** PDF uniquement pour téléchargement. */
   @Get('manifests/:id/pdf')
   async manifestPdf(
     @Req() req: AuthedRequest,
@@ -423,7 +431,7 @@ export class ShippingController {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
     const pdf = await this.manifests.pdf(tenantId, id)
     res.setHeader('Content-Type', 'application/pdf')
-    res.setHeader('Content-Disposition', `inline; filename="manifeste-${id}.pdf"`)
+    res.setHeader('Content-Disposition', `attachment; filename="manifeste-${id}.pdf"`)
     return res.send(pdf)
   }
 

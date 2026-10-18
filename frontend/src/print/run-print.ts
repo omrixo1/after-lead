@@ -1,8 +1,13 @@
 import {
   buildLabelsPrintHtml,
+  buildManifestPrintHtml,
   buildPickingPrintHtml,
 } from './build-print-html'
-import type { PrintLabelsPayload, PrintPickingPayload } from './types'
+import type {
+  PrintLabelsPayload,
+  PrintManifestPayload,
+  PrintPickingPayload,
+} from './types'
 
 const IFRAME_ID = 'erp-print-iframe'
 const TOAST_ID = 'erp-print-blocked-toast'
@@ -168,3 +173,11 @@ export async function printPickingPayload(data: PrintPickingPayload): Promise<vo
   log(`html ready (picking, ${data.orders.length} orders)`)
   await printHtmlDocument(html)
 }
+
+export async function printManifestPayload(data: PrintManifestPayload): Promise<void> {
+  const html = buildManifestPrintHtml(data)
+  log(`html ready (manifest ${data.code}, ${data.rows.length} rows)`)
+  await printHtmlDocument(html)
+}
+
+export { buildManifestPrintHtml }

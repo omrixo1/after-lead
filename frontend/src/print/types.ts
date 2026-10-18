@@ -65,3 +65,26 @@ export type PrintPickingPayload = {
     qrSvg: string | null
   }>
 }
+
+export type PrintManifestPayload = {
+  type: 'manifest'
+  code: string
+  carrierName: string
+  warehouseName: string | null
+  pickupDate: string | null
+  manifestQrUrl: string
+  rows: Array<{
+    ref: string
+    tracking: string
+    client: string
+    phone: string
+    governorate: string
+    city?: string
+    address?: string
+    cod: string
+    qrUrl?: string | null
+  }>
+  totalParcels: number
+  totalCod: string
+  generatedAt: string
+}

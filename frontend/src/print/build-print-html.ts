@@ -1,4 +1,9 @@
-import type { PrintLabelRow, PrintLabelsPayload, PrintPickingPayload } from './types'
+import type {
+  PrintLabelRow,
+  PrintLabelsPayload,
+  PrintManifestPayload,
+  PrintPickingPayload,
+} from './types'
 
 /** Échappe le texte pour HTML (pas les SVG inline). */
 export function escapeHtml(raw: string): string {
@@ -369,6 +374,77 @@ export function buildPickingPrintHtml(data: PrintPickingPayload): string {
   <h2>Détail par commande</h2>
   ${orders}
 </div>
+</body>
+</html>`
+}
+
+const MANIFEST_PRINT_CSS = `
+  @page { size: A4; margin: 12mm; }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0; background: #fff; color: #111;
+    font-family: system-ui, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif;
+    font-size: 11pt;
+  }
+  h1 { font-size: 18pt; margin: 0 0 4mm; }
+  .meta { color: #444; font-size: 10pt; margin-bottom: 6mm; line-height: 1.45; }
+  table { width: 100%; border-collapse: collapse; }
+  th, td { border: 0.6pt solid #222; padding: 2.5mm 2mm; text-align: left; vertical-align: top; }
+  th { background: #f3f3f3; font-size: 9pt; }
+  td { font-size: 9.5pt; }
+  .totals { margin-top: 5mm; font-weight: 600; }
+  .foot { margin-top: 8mm; font-size: 8pt; color: #666; }
+`
+
+/** Document HTML — manifeste d’enlèvement (impression iframe srcdoc). */
+export function buildManifestPrintHtml(data: PrintManifestPayload): string {
+  const pickup = data.pickupDate
+    ? new Date(data.pickupDate).toLocaleDateString('fr-TN')
+    : '—'
+  const rows = data.rows
+    .map(
+      (r, i) => `<tr>
+      <td>${i + 1}</td>
+      <td dir="auto" style="unicode-bidi:plaintext">${escapeHtml(r.ref)}</td>
+      <td>${escapeHtml(r.tracking)}</td>
+      <td dir="auto" style="unicode-bidi:plaintext">${escapeHtml(r.client)}</td>
+      <td>${escapeHtml(formatLabelPhone(r.phone))}</td>
+      <td dir="auto" style="unicode-bidi:plaintext">${escapeHtml(
+        [r.governorate, r.city].filter((x) => x && x !== '—').join(' · ') || '—',
+      )}</td>
+      <td>${escapeHtml(r.cod)}</td>
+    </tr>`,
+    )
+    .join('')
+
+  return `<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8" />
+<title>Manifeste ${escapeHtml(data.code)}</title>
+<style>${MANIFEST_PRINT_CSS}</style>
+</head>
+<body>
+  <h1>Manifeste d’enlèvement ${escapeHtml(data.code)}</h1>
+  <div class="meta">
+    <div>Transporteur / livreur : ${escapeHtml(data.carrierName)}</div>
+    <div>Entrepôt : ${escapeHtml(data.warehouseName ?? '—')}</div>
+    <div>Date enlèvement : ${escapeHtml(pickup)}</div>
+    <div>Généré : ${escapeHtml(new Date(data.generatedAt).toLocaleString('fr-TN'))}</div>
+  </div>
+  <table>
+    <thead>
+      <tr>
+        <th>#</th><th>Réf</th><th>Tracking</th><th>Client</th>
+        <th>Tél</th><th>Gouvernorat</th><th>COD</th>
+      </tr>
+    </thead>
+    <tbody>${rows}</tbody>
+  </table>
+  <div class="totals">
+    Colis : ${data.totalParcels} · COD total : ${escapeHtml(data.totalCod)}
+  </div>
+  <div class="foot">Document généré par After Lead — impression HTML</div>
 </body>
 </html>`
 }

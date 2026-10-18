@@ -243,7 +243,8 @@ export class ManifestShippingService {
     return { validated: true as const, results, manifest: updated }
   }
 
-  async pdf(tenantId: string, manifestId: string): Promise<Buffer> {
+  /** Données d’impression / aperçu HTML (même source que le PDF téléchargeable). */
+  async printData(tenantId: string, manifestId: string) {
     const m = await this.get(tenantId, manifestId)
     const manifestQr = await this.issueManifestQr(tenantId, manifestId)
     let totalCod = 0
@@ -253,6 +254,8 @@ export class ManifestShippingService {
       client: string
       phone: string
       governorate: string
+      city: string
+      address: string
       cod: string
       qrUrl?: string | null
     }> = []
@@ -265,22 +268,48 @@ export class ManifestShippingService {
         tracking: it.order.trackingNumber ?? '—',
         client: it.order.customerName,
         phone: it.order.customerPhone,
-        governorate: it.order.shippingGov ?? it.order.shippingCity ?? '—',
+        governorate: it.order.shippingGov ?? '—',
+        city: it.order.shippingCity ?? '—',
+        address: it.order.shippingAddress ?? '',
         cod: it.order.isCod
           ? `${Number(it.order.total).toFixed(3)} ${it.order.currency}`
           : 'PAYÉ',
         qrUrl: issued.url,
       })
     }
-    return this.labels.renderManifestPdf({
+    return {
+      type: 'manifest' as const,
       code: m.code,
-      carrierName: m.carrierAccount?.name ?? '—',
+      carrierName: m.carrierAccount?.name ?? m.courierLabel ?? '—',
       warehouseName: m.warehouse?.name ?? null,
-      pickupDate: m.pickupDate,
+      pickupDate: m.pickupDate?.toISOString() ?? null,
       manifestQrUrl: manifestQr.url,
       rows,
       totalParcels: m.items.length,
       totalCod: `${totalCod.toFixed(3)} TND`,
+      generatedAt: new Date().toISOString(),
+    }
+  }
+
+  async pdf(tenantId: string, manifestId: string): Promise<Buffer> {
+    const data = await this.printData(tenantId, manifestId)
+    return this.labels.renderManifestPdf({
+      code: data.code,
+      carrierName: data.carrierName,
+      warehouseName: data.warehouseName,
+      pickupDate: data.pickupDate ? new Date(data.pickupDate) : null,
+      manifestQrUrl: data.manifestQrUrl,
+      rows: data.rows.map((r) => ({
+        ref: r.ref,
+        tracking: r.tracking,
+        client: r.client,
+        phone: r.phone,
+        governorate: r.governorate,
+        cod: r.cod,
+        qrUrl: r.qrUrl,
+      })),
+      totalParcels: data.totalParcels,
+      totalCod: data.totalCod,
     })
   }
 
