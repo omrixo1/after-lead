@@ -2,7 +2,6 @@ import {
   Body,
   Controller,
   Get,
-  NotFoundException,
   Param,
   Post,
   Query,
@@ -18,19 +17,13 @@ import { Public } from '../common/decorators/public.decorator'
 import { RequireAudience } from '../common/decorators/require-audience.decorator'
 import { SkipTenantCheck } from '../common/decorators/skip-tenant.decorator'
 import { TenantRoles } from '../common/decorators/tenant-roles.decorator'
-import { isInternalDeliveryEnabled } from '../common/feature-flags'
+import { assertInternalDeliveryOn } from '../common/feature-flags'
 import { TenantRoleGuard } from '../common/guards/tenant-role.guard'
 import { TenantContextService } from '../common/tenant/tenant-context.service'
 import { CourierService } from './courier.service'
 import { ScanResolveService } from './scan-resolve.service'
 import { ScanTokenService } from './scan-token.service'
 import { ManifestShippingService } from '../shipping/manifest-shipping.service'
-
-function assertInternalDeliveryOn() {
-  if (!isInternalDeliveryEnabled()) {
-    throw new NotFoundException()
-  }
-}
 
 type AuthedRequest = Request & { user: JwtPayloadUser }
 
