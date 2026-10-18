@@ -1,6 +1,11 @@
 import { OrderStatus } from '@prisma/client'
 
-import { canCancelFromExternal, isEditableByExternal, orderStatusRank } from './order-status'
+import {
+  canCancelFromExternal,
+  isEditableByExternal,
+  mapExternalStatusHint,
+  orderStatusRank,
+} from './order-status'
 import { normalizeTnPhone } from './normalized-order'
 
 describe('order status rules', () => {
@@ -17,10 +22,23 @@ describe('order status rules', () => {
     expect(canCancelFromExternal('DELIVERED')).toBe(false)
   })
 
-  it('only edits customer fields while PENDING', () => {
+  it('edits customer fields while PENDING or AWAITING_STOCK', () => {
     expect(isEditableByExternal('PENDING')).toBe(true)
-    const later: OrderStatus[] = ['CONFIRMED', 'READY', 'SHIPPED', 'DELIVERED', 'PAID']
+    expect(isEditableByExternal('AWAITING_STOCK')).toBe(true)
+    const later: OrderStatus[] = ['CONFIRMED', 'READY_TO_SHIP', 'SHIPPED', 'DELIVERED', 'PAID']
     for (const status of later) expect(isEditableByExternal(status)).toBe(false)
+  })
+
+  it('does not map Shopify unfulfilled to SHIPPED', () => {
+    expect(mapExternalStatusHint('unfulfilled')).toBeNull()
+    expect(mapExternalStatusHint('UNFULFILLED')).toBeNull()
+    expect(mapExternalStatusHint('not_fulfilled')).toBeNull()
+    expect(mapExternalStatusHint('fulfilled')).toBe('SHIPPED')
+    expect(mapExternalStatusHint('partially_fulfilled')).toBe('SHIPPED')
+    expect(mapExternalStatusHint('shipped')).toBe('SHIPPED')
+    expect(mapExternalStatusHint('pending')).toBeNull()
+    expect(mapExternalStatusHint('paid')).toBe('PAID')
+    expect(mapExternalStatusHint('unpaid')).toBeNull()
   })
 })
 

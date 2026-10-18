@@ -40,6 +40,7 @@ model Tenant {
   shippingManifests   ShippingManifest[]
   orderScanTokens     OrderScanToken[]
   courierCashEntries  CourierCashEntry[]
+  company             TenantCompany?
 }
 
 model User {
@@ -435,7 +436,14 @@ model Order {
   shippingCity      String         @default("")
   shippingAddress   String         @default("")
   shippingGov       String?
+  /// Notes canal / legacy (non utilisées pour le bordereau).
   shippingNotes     String?
+  /// Remarque livreur (imprimée sur le bordereau) — saisie agent confirmation.
+  deliveryNote      String?
+  /// Note interne (jamais imprimée).
+  internalNote      String?
+  /// Ouverture du colis sur le bordereau (null = défaut tenant).
+  packageOpen       Boolean?
   lines             Json
   externalStatus    String?
   cancelled         Boolean        @default(false)
@@ -449,8 +457,13 @@ model Order {
   createdAtExternal DateTime?
   /// Rappels file d’appels (POSTPONED / no-answer).
   callbackAt        DateTime?
+  /// Compteur « sans réponse » (Ne répond pas / Occupé / Tél. éteint).
   attemptCount      Int            @default(0)
-  /// Exclue de la file (max tentatives → liste Injoignables).
+  /// Compteur reports client (Rappeler / Hésitant) — plafond maxRecalls.
+  recallCount       Int            @default(0)
+  /// Plafond reports atteint → Supervision « À revoir ».
+  needsReviewAt     DateTime?
+  /// Exclue de la file (max tentatives sans réponse → liste Injoignables).
   unreachableAt     DateTime?
   /// Passée par une confirmation réussie avant Attente stock (badge Confirmée vs Non appelée).
   confirmedAt       DateTime?
@@ -474,6 +487,8 @@ model Order {
   deliveryAttempts  Int            @default(0)
   /// Expédition créée chez le carrier (sync).
   shipmentSyncedAt  DateTime?
+  /// Dernière erreur sync/préparation (badge Confirmées) ; null si OK.
+  shipmentLastError String?
   /// URL ou data-URL du bordereau ; null si régénérable.
   labelUrl          String?
   /// PDF bordereau (Livraison interne / carriers qui renvoient un PDF).
@@ -502,6 +517,7 @@ model Order {
   @@index([externalChangedAt])
   @@index([warehouseId])
   @@index([tenantId, confirmedAt])
+  @@index([tenantId, needsReviewAt])
   @@index([tenantId, carrier])
   @@index([tenantId, shipmentSyncedAt])
   @@index([carrierAccountId])
@@ -661,6 +677,8 @@ model ConfirmationAttempt {
   agentUserId          String
   outcome              String
   reason               String?
+  /// true = contact établi (Rappeler, Hésitant, Confirmée, Modifier…) — ne compte pas dans attemptCount.
+  contactMade          Boolean      @default(false)
   previousStatus       OrderStatus
   previousCallbackAt   DateTime?
   previousAttemptCount Int
@@ -683,9 +701,14 @@ model ConfirmationAttempt {
 model TenantConfirmationSettings {
   tenantId            String  @id
   tenant              Tenant  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  /// Tentatives sans réponse max (Ne répond pas / Occupé / Tél. éteint).
   maxAttempts         Int     @default(5)
   /// cancel | unreachable
   maxAttemptsAction   String  @default("unreachable")
+  /// Reports max (client demande de rappeler / hésitant).
+  maxRecalls          Int     @default(5)
+  /// escalate | cancel
+  maxRecallsAction    String  @default("escalate")
   delayNoAnswerMin    Int     @default(60)
   delayBusyMin        Int     @default(30)
   delayHesitantMin    Int     @default(120)
@@ -772,7 +795,8 @@ model Product {
   description String?
   imageUrl    String?
   status      ProductStatus @default(ACTIVE)
-  /// Hors stock ON = file d’appels même si dispo 0. Défaut OFF.
+  /// Vente sans stock ON = précommande : ingest en PENDING même à 0 dispo.
+  /// Ne permet PAS de confirmer / réserver sans stock physique (→ AWAITING_STOCK + confirmedAt).
   sellWithoutStock Boolean @default(false)
   createdAt   DateTime      @default(now())
   updatedAt   DateTime      @updatedAt
@@ -862,6 +886,8 @@ model Warehouse {
   externalLocationId String?
   /// Emplacement canal absent/désactivé alors que WH encore engagé (reserved / commandes).
   externalLocationMissing Boolean @default(false)
+  /// Utiliser l’adresse de cet entrepôt comme expéditeur (bordereaux).
+  useAsSender       Boolean   @default(false)
   createdAt         DateTime  @default(now())
   updatedAt         DateTime  @updatedAt
   levels            InventoryLevel[]
@@ -876,6 +902,32 @@ model Warehouse {
   @@index([tenantId, active, priority])
   @@index([tenantId, externalLocationId])
   @@index([tenantId, externalLocationMissing])
+}
+
+/// Identité légale / contact du tenant (expéditeur bordereaux, manifests, factures).
+model TenantCompany {
+  tenantId     String   @id
+  tenant       Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  /// Raison sociale.
+  legalName    String?
+  /// Nom commercial (affiché sur bordereaux).
+  tradeName    String?
+  /// Logo data-URL ou URL (optionnel sur labels/manifests).
+  logo         String?
+  /// Matricule fiscal (MF).
+  taxId        String?
+  /// RNE (optionnel).
+  rne          String?
+  phone        String?
+  email        String?
+  website      String?
+  address      String?
+  city         String?
+  governorate  String?
+  postalCode   String?
+  /// Taux TVA % par défaut (ex. 19).
+  vatRate      Decimal  @default(19) @db.Decimal(5, 2)
+  updatedAt    DateTime @updatedAt
 }
 
 model InventoryLevel {
@@ -997,11 +1049,6 @@ model ProductMapping {
   @@index([connectionId, inventoryItemId])
 }
 
-enum ShippingMode {
-  SIMPLE
-  WAREHOUSE
-}
-
 enum LabelFormat {
   A6_THERMAL
   A4_1
@@ -1015,11 +1062,10 @@ enum ShippingManifestStatus {
   DONE
 }
 
-/// Réglages livraison par tenant (mode, cutoff, format bordereau).
+/// Réglages livraison par tenant (cutoff, format bordereau). Flux fixe Entrepôt.
 model TenantShippingSettings {
   tenantId                 String       @id
   tenant                   Tenant       @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  mode                     ShippingMode @default(SIMPLE)
   /// HH:mm — commandes prêtes après → pickupDate = lendemain.
   dailyCutoffTime          String       @default("16:00")
   labelFormat              LabelFormat  @default(A6_THERMAL)
@@ -1031,6 +1077,16 @@ model TenantShippingSettings {
   senderAddress            String?
   senderCity               String?
   senderGov                String?
+  /// Matricule fiscal (MF) — optionnel (legacy, voir TenantCompany.taxId).
+  senderMf                 String?
+  /// Taux TVA % (défaut 19).
+  vatRate                  Decimal      @default(19) @db.Decimal(5, 2)
+  /// Afficher ligne T.HT / TVA sur le bordereau.
+  showHtVat                Boolean      @default(true)
+  /// Défaut « Ouverture du colis » (surchargeable par commande).
+  packageOpenDefault       Boolean      @default(true)
+  /// Décimales montants (2 ou 3).
+  labelDecimals            Int          @default(3)
   updatedAt                DateTime     @updatedAt
 }
 
@@ -1061,7 +1117,7 @@ model CarrierAccount {
   @@index([warehouseId])
 }
 
-/// Token QR scan commande (hashé).
+/// Token QR scan commande (hash + secret pour réimpression stable).
 model OrderScanToken {
   id           String    @id @default(cuid())
   tenantId     String
@@ -1070,6 +1126,8 @@ model OrderScanToken {
   order        Order     @relation(fields: [orderId], references: [id], onDelete: Cascade)
   tokenHash    String    @unique
   tokenPrefix  String
+  /// Secret brut pour réimprimer le même QR (jamais exposé hors impression).
+  rawToken     String?
   revokedAt    DateTime?
   createdAt    DateTime  @default(now())
   replacedById String?
@@ -1091,6 +1149,8 @@ model ShippingManifest {
   carrierAccount    CarrierAccount?        @relation(fields: [carrierAccountId], references: [id], onDelete: SetNull)
   courierUserId     String?
   courierAccessHash String?                @unique
+  /// Livreur / société (texte libre — mode Sans transporteur).
+  courierLabel      String?
   note              String?
   scanTokenHash     String?                @unique
   pickupDate        DateTime?

@@ -27,6 +27,13 @@ export class TenantContextService {
       throw new ForbiddenException('Aucune organisation active sur ce compte.')
     }
 
+    // JwtStrategy a déjà vérifié la membership pour cette requête — pas de 2e RTT.
+    if (user.membershipRole) {
+      const key = `${user.sub}:${tenantId}`
+      this.cache.set(key, { tenantId, role: user.membershipRole, at: Date.now() })
+      return { tenantId, role: user.membershipRole }
+    }
+
     const key = `${user.sub}:${tenantId}`
     const hit = this.cache.get(key)
     if (hit && Date.now() - hit.at < 5_000) {
@@ -53,5 +60,13 @@ export class TenantContextService {
   async resolveTenantId(user: JwtPayloadUser): Promise<string> {
     const { tenantId } = await this.requireActiveMembership(user)
     return tenantId
+  }
+
+  /** Après changement de rôle / disable membership. */
+  invalidateUser(userId: string): void {
+    const prefix = `${userId}:`
+    for (const key of this.cache.keys()) {
+      if (key.startsWith(prefix)) this.cache.delete(key)
+    }
   }
 }

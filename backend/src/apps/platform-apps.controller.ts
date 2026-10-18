@@ -16,6 +16,7 @@ import { PrismaService } from '../prisma/prisma.service'
 import { AppRegistry } from './core/app-registry'
 import { AppsObservabilityService } from './core/apps-observability.service'
 import { ConnectionsService } from './core/connections.service'
+import { WebhookDiagnoseService } from './core/webhook-diagnose.service'
 import { SuperAdminOrTenantsManageGuard } from './guards/super-admin-or-tenants-manage.guard'
 import { ShopifyAdapter } from './providers/shopify/shopify.adapter'
 
@@ -33,11 +34,18 @@ export class PlatformAppsController {
     private readonly connections: ConnectionsService,
     private readonly prisma: PrismaService,
     private readonly observability: AppsObservabilityService,
+    private readonly webhookDiagnose: WebhookDiagnoseService,
   ) {}
 
   @Get('alerts')
   alerts() {
     return this.observability.collectAlerts()
+  }
+
+  /** Callback Shopify enregistré vs PUBLIC_API_URL (Monitoring). */
+  @Get('webhook-callbacks')
+  webhookCallbacks() {
+    return this.observability.listWebhookCallbackStatus()
   }
 
   @Get('tenants')
@@ -88,7 +96,18 @@ export class PlatformAppsController {
   @Get('connections/:id/receipts')
   async receipts(@Param('id') id: string, @Query('tenantId') tenantId: string) {
     if (!tenantId?.trim()) throw new BadRequestException('tenantId requis')
-    return this.connections.listRecentReceipts(tenantId.trim(), id)
+    return this.connections.listRecentReceipts(tenantId.trim(), id, 40, { includePayload: true })
+  }
+
+  /** Diagnostic tunnel / subscriptions / dernier webhook (console admin uniquement). */
+  @Post('connections/:id/diagnose-webhooks')
+  async diagnoseWebhooks(@Param('id') id: string, @Query('tenantId') tenantId: string) {
+    if (!tenantId?.trim()) throw new BadRequestException('tenantId requis')
+    const connection = await this.connections.getOwned(tenantId.trim(), id)
+    if (connection.provider !== 'shopify') {
+      throw new BadRequestException('Diagnostic webhooks disponible uniquement pour Shopify')
+    }
+    return this.webhookDiagnose.diagnoseShopify(connection)
   }
 
   @Post('connections/:id/receipts/:receiptId/retry')
@@ -134,5 +153,19 @@ export class PlatformAppsController {
       expectedCallbackUrl: listed.expectedCallbackUrl,
       ok: registered.results.every((r) => r.ok),
     }
+  }
+
+  @Post('connections/:id/reauthorize')
+  async reauthorize(@Param('id') id: string, @Query('tenantId') tenantId: string) {
+    if (!tenantId?.trim()) throw new BadRequestException('tenantId requis')
+    const connection = await this.connections.getOwned(tenantId.trim(), id)
+    if (connection.provider !== 'shopify') {
+      throw new BadRequestException('Ré-autorisation disponible uniquement pour Shopify')
+    }
+    if (connection.status !== 'CONNECTED' && connection.status !== 'ERROR') {
+      throw new BadRequestException('Connexion Shopify non éligible à la ré-autorisation')
+    }
+    const adapter = this.registry.get('shopify') as ShopifyAdapter
+    return adapter.beginReauthorize(connection)
   }
 }

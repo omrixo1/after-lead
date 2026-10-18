@@ -1,5 +1,11 @@
 import type { AppConnection } from '@prisma/client'
 
+import {
+  DEFAULT_SHOPIFY_SCOPES,
+  missingShopifyScopes,
+  parseShopifyScopes,
+} from '../providers/shopify/shopify-scopes'
+
 /** Champs sûrs à exposer via l’API — jamais credentialsEnc ni secrets déchiffrés. */
 export type PublicAppConnection = {
   id: string
@@ -9,12 +15,19 @@ export type PublicAppConnection = {
   externalAccountId: string
   status: AppConnection['status']
   lastSyncAt: Date | null
+  lastWebhookAt: Date | null
+  lastReconciledAt: Date | null
   lastError: string | null
   authFailureCount: number
   settings: unknown
   createdAt: Date
   updatedAt: Date
   _count?: { orders: number }
+  ordersToday?: number
+  grantedScopes?: string[]
+  requiredScopes?: string[]
+  missingScopes?: string[]
+  scopesNeedUpdate?: boolean
 }
 
 type ConnectionLike = {
@@ -25,6 +38,8 @@ type ConnectionLike = {
   externalAccountId: string
   status: AppConnection['status']
   lastSyncAt: Date | null
+  lastWebhookAt?: Date | null
+  lastReconciledAt?: Date | null
   lastError: string | null
   authFailureCount?: number
   settings?: unknown
@@ -32,10 +47,13 @@ type ConnectionLike = {
   updatedAt: Date
   credentialsEnc?: string
   _count?: { orders: number }
+  ordersToday?: number
   [key: string]: unknown
 }
 
 export function serializeConnection(row: ConnectionLike): PublicAppConnection {
+  const scopeFields =
+    row.provider === 'shopify' ? shopifyScopeFields(row.settings) : null
   return {
     id: row.id,
     tenantId: row.tenantId,
@@ -44,12 +62,42 @@ export function serializeConnection(row: ConnectionLike): PublicAppConnection {
     externalAccountId: row.externalAccountId,
     status: row.status,
     lastSyncAt: row.lastSyncAt,
+    lastWebhookAt: row.lastWebhookAt ?? null,
+    lastReconciledAt: row.lastReconciledAt ?? null,
     lastError: row.lastError,
     authFailureCount: row.authFailureCount ?? 0,
     settings: sanitizeSettings(row.settings),
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
     ...(row._count ? { _count: row._count } : {}),
+    ...(typeof row.ordersToday === 'number' ? { ordersToday: row.ordersToday } : {}),
+    ...(scopeFields ?? {}),
+  }
+}
+
+function shopifyScopeFields(settings: unknown): {
+  grantedScopes: string[]
+  requiredScopes: string[]
+  missingScopes: string[]
+  scopesNeedUpdate: boolean
+} {
+  const s =
+    settings && typeof settings === 'object' && !Array.isArray(settings)
+      ? (settings as Record<string, unknown>)
+      : {}
+  const granted = Array.isArray(s.grantedScopes)
+    ? (s.grantedScopes as unknown[]).map(String)
+    : []
+  const required = Array.isArray(s.requiredScopes)
+    ? (s.requiredScopes as unknown[]).map(String)
+    : parseShopifyScopes(DEFAULT_SHOPIFY_SCOPES)
+  const missing = missingShopifyScopes(granted, required.join(','))
+  return {
+    grantedScopes: granted,
+    requiredScopes: required,
+    missingScopes: missing,
+    /** Pas de grantedScopes stockés → à rafraîchir (ré-auth ou sync scopes). */
+    scopesNeedUpdate: missing.length > 0,
   }
 }
 

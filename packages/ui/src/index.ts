@@ -30,4 +30,4 @@ export {
   type DataColumn,
 } from './data-table/data-table'
 export { CellAmount, CellDate, CellPrimarySecondary, CellStatus } from './data-table/cells'
-export { dt, dtFont, statusTone, type StatusTone } from './data-table/tokens'
+export { dt, dtDensity, dtFont, statusTone, type StatusTone, type TableDensity } from './data-table/tokens'

@@ -1,0 +1,353 @@
+import {
+  BadRequestException,
+  ForbiddenException,
+  Inject,
+  Injectable,
+  Logger,
+  forwardRef,
+} from '@nestjs/common'
+import {
+  MembershipRole,
+  Prisma,
+  StockSourceMode,
+  WarehouseSelectionMode,
+} from '@prisma/client'
+
+import { PrismaService } from '../prisma/prisma.service'
+import { StockService } from './stock.service'
+import { WarehouseService } from './warehouse.service'
+
+export type InventorySettingsView = {
+  stockSourceMode: StockSourceMode
+  masterConnectionId: string | null
+  masterConnection: { id: string; name: string; provider: string } | null
+  channelInventoryLocationId: string | null
+  allowConfirmUnmapped: boolean
+  pushStockToChannel: boolean
+  defaultReorderPoint: number
+  lowStockNotify: boolean
+  warehouseSelectionMode: WarehouseSelectionMode
+  /** Expédition fractionnée — bientôt (toujours false). */
+  allowSplitShipment: boolean
+  defaultWarehouse: { id: string; name: string } | null
+  lastSourceSwitchAt: string | null
+  lastSourceSwitchByUserId: string | null
+  lastSourceSwitchFrom: string | null
+  lastSourceSwitchTo: string | null
+  /** Canal gère le stock → mutations réception/ajustement interdites. */
+  stockMutationsLocked: boolean
+  stockMutationsLockReason: string | null
+}
+
+@Injectable()
+export class InventorySettingsService {
+  private readonly logger = new Logger(InventorySettingsService.name)
+
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly warehouses: WarehouseService,
+    @Inject(forwardRef(() => StockService))
+    private readonly stock: StockService,
+  ) {}
+
+  async getSettings(tenantId: string): Promise<InventorySettingsView> {
+    const row = await this.prisma.tenantInventorySettings.upsert({
+      where: { tenantId },
+      create: { tenantId },
+      update: {},
+    })
+    const wh = await this.warehouses.ensureDefaultWarehouse(tenantId)
+    let masterConnection: InventorySettingsView['masterConnection'] = null
+    if (row.masterConnectionId) {
+      const c = await this.prisma.appConnection.findFirst({
+        where: { id: row.masterConnectionId, tenantId },
+        select: { id: true, name: true, provider: true },
+      })
+      masterConnection = c
+    }
+    const channelLocked = row.stockSourceMode === StockSourceMode.CHANNEL
+    return {
+      stockSourceMode: row.stockSourceMode,
+      masterConnectionId: row.masterConnectionId,
+      masterConnection,
+      channelInventoryLocationId: row.channelInventoryLocationId,
+      allowConfirmUnmapped: row.allowConfirmUnmapped,
+      pushStockToChannel: false, // bientôt
+      defaultReorderPoint: row.defaultReorderPoint,
+      lowStockNotify: row.lowStockNotify,
+      warehouseSelectionMode: row.warehouseSelectionMode ?? WarehouseSelectionMode.DEFAULT,
+      allowSplitShipment: false, // bientôt
+      defaultWarehouse: { id: wh.id, name: wh.name },
+      lastSourceSwitchAt: row.lastSourceSwitchAt?.toISOString() ?? null,
+      lastSourceSwitchByUserId: row.lastSourceSwitchByUserId,
+      lastSourceSwitchFrom: row.lastSourceSwitchFrom,
+      lastSourceSwitchTo: row.lastSourceSwitchTo,
+      stockMutationsLocked: channelLocked,
+      stockMutationsLockReason: channelLocked
+        ? `Stock géré par ${masterConnection?.name ?? 'la boutique'} — modifiez-le dans la boutique`
+        : null,
+    }
+  }
+
+  async patchSettings(
+    tenantId: string,
+    patch: Partial<{
+      allowConfirmUnmapped: boolean
+      defaultReorderPoint: number
+      lowStockNotify: boolean
+      channelInventoryLocationId: string | null
+      warehouseSelectionMode: WarehouseSelectionMode | 'DEFAULT' | 'PRIORITY' | 'PROXIMITY'
+    }>,
+    role?: MembershipRole | null,
+  ) {
+    this.assertManage(role)
+    const data: Prisma.TenantInventorySettingsUpdateInput = {}
+    if (patch.allowConfirmUnmapped != null) data.allowConfirmUnmapped = patch.allowConfirmUnmapped
+    if (patch.lowStockNotify != null) data.lowStockNotify = patch.lowStockNotify
+    if (patch.defaultReorderPoint != null) {
+      if (patch.defaultReorderPoint < 0) throw new BadRequestException('defaultReorderPoint invalide')
+      data.defaultReorderPoint = Math.floor(patch.defaultReorderPoint)
+    }
+    if (patch.channelInventoryLocationId !== undefined) {
+      data.channelInventoryLocationId = patch.channelInventoryLocationId
+    }
+    if (patch.warehouseSelectionMode != null) {
+      const mode = patch.warehouseSelectionMode
+      if (mode !== 'DEFAULT' && mode !== 'PRIORITY' && mode !== 'PROXIMITY') {
+        throw new BadRequestException('warehouseSelectionMode invalide')
+      }
+      data.warehouseSelectionMode = mode
+    }
+    // pushStockToChannel / allowSplitShipment volontairement non exposés (bientôt)
+    await this.prisma.tenantInventorySettings.upsert({
+      where: { tenantId },
+      create: {
+        tenantId,
+        allowConfirmUnmapped: patch.allowConfirmUnmapped ?? false,
+        lowStockNotify: patch.lowStockNotify ?? true,
+        defaultReorderPoint:
+          patch.defaultReorderPoint != null ? Math.floor(patch.defaultReorderPoint) : 0,
+        channelInventoryLocationId: patch.channelInventoryLocationId ?? null,
+        warehouseSelectionMode:
+          (patch.warehouseSelectionMode as WarehouseSelectionMode | undefined) ??
+          WarehouseSelectionMode.DEFAULT,
+      },
+      update: data,
+    })
+    return this.getSettings(tenantId)
+  }
+
+  /**
+   * Bascule After Lead ↔ Boutique.
+   * - → CHANNEL : snapshot **tous** les WH ; mode CHANNEL. L’import onHand par location
+   *   est fait ensuite par le controller (sync locations puis apply par WH).
+   * - → AFTER_LEAD : copie actuelle ou reset 0 (tous les WH).
+   */
+  async switchSource(args: {
+    tenantId: string
+    role?: MembershipRole | null
+    actorUserId: string
+    actorEmail?: string | null
+    toMode: StockSourceMode
+    masterConnectionId?: string | null
+    /** AFTER_LEAD only: keep channel qty or zero. */
+    afterLeadSeed?: 'copy' | 'zero'
+    /**
+     * @deprecated CHANNEL : préférer applyChannelQtysByWarehouse après sync locations.
+     * Conservé pour tests legacy (écrit sur WH défaut).
+     */
+    channelQtys?: Map<string, number>
+    /** Si true, n’applique pas channelQtys (controller gère le multi-WH). */
+    deferChannelStockImport?: boolean
+  }) {
+    this.assertManage(args.role)
+    const current = await this.prisma.tenantInventorySettings.upsert({
+      where: { tenantId: args.tenantId },
+      create: { tenantId: args.tenantId },
+      update: {},
+    })
+    const fromMode = current.stockSourceMode
+    const toMode = args.toMode
+    if (fromMode === toMode && toMode === StockSourceMode.AFTER_LEAD) {
+      return { settings: await this.getSettings(args.tenantId), reservedWarnings: [] }
+    }
+    if (toMode === StockSourceMode.CHANNEL) {
+      if (!args.masterConnectionId) {
+        throw new BadRequestException('masterConnectionId requis pour le mode Boutique')
+      }
+      const conn = await this.prisma.appConnection.findFirst({
+        where: { id: args.masterConnectionId, tenantId: args.tenantId },
+      })
+      if (!conn) throw new BadRequestException('Connexion introuvable')
+    }
+
+    await this.warehouses.ensureDefaultWarehouse(args.tenantId)
+    const levels = await this.prisma.inventoryLevel.findMany({
+      where: { warehouse: { tenantId: args.tenantId } },
+      select: { variantId: true, warehouseId: true, onHand: true, reserved: true },
+    })
+
+    let storeLabel = 'boutique'
+    if (toMode === StockSourceMode.CHANNEL && args.masterConnectionId) {
+      const c = await this.prisma.appConnection.findFirst({
+        where: { id: args.masterConnectionId, tenantId: args.tenantId },
+        select: { name: true },
+      })
+      if (c?.name) storeLabel = c.name
+    } else if (current.masterConnectionId) {
+      const c = await this.prisma.appConnection.findFirst({
+        where: { id: current.masterConnectionId, tenantId: args.tenantId },
+        select: { name: true },
+      })
+      if (c?.name) storeLabel = c.name
+    }
+
+    await this.prisma.inventorySnapshot.create({
+      data: {
+        tenantId: args.tenantId,
+        actorUserId: args.actorUserId,
+        reason:
+          toMode === StockSourceMode.CHANNEL
+            ? `Bascule source: ${storeLabel}`
+            : `Bascule source: After Lead`,
+        fromMode,
+        toMode,
+        connectionId:
+          toMode === StockSourceMode.CHANNEL
+            ? args.masterConnectionId ?? null
+            : current.masterConnectionId,
+        levels: levels as unknown as Prisma.InputJsonValue,
+      },
+    })
+
+    const reservedWarnings: Array<{ variantId: string; reserved: number; onHand: number }> = []
+
+    if (toMode === StockSourceMode.CHANNEL) {
+      await this.prisma.tenantInventorySettings.update({
+        where: { tenantId: args.tenantId },
+        data: {
+          stockSourceMode: StockSourceMode.CHANNEL,
+          masterConnectionId: args.masterConnectionId!,
+          lastSourceSwitchAt: new Date(),
+          lastSourceSwitchByUserId: args.actorUserId,
+          lastSourceSwitchFrom: fromMode,
+          lastSourceSwitchTo: toMode,
+        },
+      })
+
+      if (!args.deferChannelStockImport && args.channelQtys?.size) {
+        for (const [variantId, target] of args.channelQtys) {
+          await this.stock.applyChannelOnHandTarget({
+            tenantId: args.tenantId,
+            variantId,
+            targetOnHand: target,
+            reason: `Bascule source: ${storeLabel}`,
+            actorUserId: args.actorUserId,
+          })
+        }
+      }
+      for (const lvl of levels) {
+        const after = await this.prisma.inventoryLevel.findUnique({
+          where: {
+            variantId_warehouseId: {
+              variantId: lvl.variantId,
+              warehouseId: lvl.warehouseId,
+            },
+          },
+        })
+        if (after && after.reserved > after.onHand) {
+          reservedWarnings.push({
+            variantId: lvl.variantId,
+            reserved: after.reserved,
+            onHand: after.onHand,
+          })
+        }
+      }
+    } else {
+      // → AFTER_LEAD
+      if (args.afterLeadSeed === 'zero') {
+        for (const lvl of levels) {
+          if (lvl.onHand === 0) continue
+          await this.stock.applyOnHandDelta({
+            tenantId: args.tenantId,
+            variantId: lvl.variantId,
+            delta: -lvl.onHand,
+            reason: 'Bascule source: After Lead (reset)',
+            actorUserId: args.actorUserId,
+            type: 'ADJUST',
+            warehouseId: lvl.warehouseId,
+            allowWhenChannelManaged: true,
+            skipPromote: true,
+          })
+        }
+      }
+
+      await this.prisma.tenantInventorySettings.update({
+        where: { tenantId: args.tenantId },
+        data: {
+          stockSourceMode: StockSourceMode.AFTER_LEAD,
+          masterConnectionId: null,
+          lastSourceSwitchAt: new Date(),
+          lastSourceSwitchByUserId: args.actorUserId,
+          lastSourceSwitchFrom: fromMode,
+          lastSourceSwitchTo: toMode,
+        },
+      })
+    }
+
+    await this.prisma.auditLog.create({
+      data: {
+        tenantId: args.tenantId,
+        userId: args.actorUserId,
+        userEmail: args.actorEmail ?? undefined,
+        action: 'inventory.source_switch',
+        description: `Stock source ${fromMode} → ${toMode}`,
+        entityType: 'TenantInventorySettings',
+        entityId: args.tenantId,
+        metadata: {
+          fromMode,
+          toMode,
+          masterConnectionId: args.masterConnectionId ?? null,
+          afterLeadSeed: args.afterLeadSeed ?? null,
+          reservedWarnings: reservedWarnings.length,
+        },
+      },
+    })
+
+    const settings = await this.getSettings(args.tenantId)
+    return { settings, reservedWarnings }
+  }
+
+  /** Bloque réception / ajustement / CSV si mode Boutique. */
+  async assertStockMutationsAllowed(tenantId: string) {
+    const s = await this.getSettings(tenantId)
+    if (s.stockMutationsLocked) {
+      throw new ForbiddenException(
+        s.stockMutationsLockReason ?? 'Stock géré par la boutique — modifications désactivées',
+      )
+    }
+  }
+
+  /** Mode canal maître ? */
+  async isChannelMaster(tenantId: string, connectionId: string): Promise<boolean> {
+    const s = await this.prisma.tenantInventorySettings.findUnique({ where: { tenantId } })
+    return (
+      s?.stockSourceMode === StockSourceMode.CHANNEL && s.masterConnectionId === connectionId
+    )
+  }
+
+  /**
+   * Boutique mode: pas de RESERVE/SHIP sur onHand (le canal décrémente).
+   * reserved local désactivé — available = onHand miroir boutique.
+   */
+  async shouldSkipLocalReserveShip(tenantId: string): Promise<boolean> {
+    const s = await this.prisma.tenantInventorySettings.findUnique({ where: { tenantId } })
+    return s?.stockSourceMode === StockSourceMode.CHANNEL
+  }
+
+  private assertManage(role?: MembershipRole | null) {
+    if (role === MembershipRole.AGENT) {
+      throw new ForbiddenException('Réservé au propriétaire / admin')
+    }
+  }
+}

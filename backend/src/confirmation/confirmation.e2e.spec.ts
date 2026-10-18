@@ -1,0 +1,745 @@
+import { INestApplication, ValidationPipe } from '@nestjs/common'
+import { Test } from '@nestjs/testing'
+import {
+  ConfirmationLockKind,
+  MembershipRole,
+  OrderStatus,
+  PrismaClient,
+  UserStatus,
+} from '@prisma/client'
+import * as bcrypt from 'bcrypt'
+
+import { AppModule } from '../app.module'
+import { TurnstileService } from '../auth/turnstile.service'
+import { LOCK_TTL_MS, UNDO_WINDOW_MS } from './confirmation.types'
+
+jest.setTimeout(90_000)
+
+const prisma = new PrismaClient()
+const stamp = `${Date.now()}`
+const password = 'ConfirmQ!2026Aa'
+const ownerEmail = `cq.owner.${stamp}@example.com`
+const agentAEmail = `cq.agenta.${stamp}@example.com`
+const agentBEmail = `cq.agentb.${stamp}@example.com`
+const otherOwnerEmail = `cq.other.${stamp}@example.com`
+
+describe('Confirmation queue', () => {
+  let app: INestApplication
+  let base = ''
+  let ownerToken = ''
+  let agentAToken = ''
+  let agentBToken = ''
+  let otherToken = ''
+  let tenantId = ''
+  let otherTenantId = ''
+  let agentAId = ''
+  let agentBId = ''
+  const orderIds: string[] = []
+
+  async function call(
+    method: string,
+    path: string,
+    body?: unknown,
+    token?: string,
+  ): Promise<{ status: number; body: Record<string, unknown> }> {
+    const response = await fetch(`${base}${path}`, {
+      method,
+      headers: {
+        'content-type': 'application/json',
+        ...(token ? { authorization: `Bearer ${token}` } : {}),
+      },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    })
+    const text = await response.text()
+    return { status: response.status, body: text ? (JSON.parse(text) as Record<string, unknown>) : {} }
+  }
+
+  async function login(email: string) {
+    const res = await call('POST', '/auth/login', {
+      email,
+      password,
+      cfTurnstileToken: 'test',
+    })
+    expect(res.status).toBeLessThan(400)
+    return String(res.body.access_token)
+  }
+
+  async function seedOrder(
+    tenant: string,
+    opts?: { callbackAt?: Date; attemptCount?: number; phone?: string },
+  ) {
+    const n = orderIds.length
+    const row = await prisma.order.create({
+      data: {
+        tenantId: tenant,
+        source: 'manual',
+        externalId: `cq-${stamp}-${n}`,
+        externalNumber: `#CQ${n}`,
+        status: opts?.callbackAt ? OrderStatus.POSTPONED : OrderStatus.PENDING,
+        currency: 'TND',
+        total: 50,
+        shippingFee: 7,
+        isCod: true,
+        customerName: 'Client Test',
+        customerPhone: opts?.phone ?? `+2169${String(10000000 + n).padStart(8, '0')}`,
+        shippingCity: 'Tunis',
+        shippingAddress: '1 rue test',
+        shippingGov: 'Tunis',
+        lines: [{ title: 'Prod', quantity: 1, unitPrice: 43 }],
+        callbackAt: opts?.callbackAt ?? null,
+        attemptCount: opts?.attemptCount ?? 0,
+      },
+    })
+    orderIds.push(row.id)
+    return row
+  }
+
+  beforeAll(async () => {
+    const moduleRef = await Test.createTestingModule({ imports: [AppModule] })
+      .overrideProvider(TurnstileService)
+      .useValue({ verifyTurnstileToken: async () => true })
+      .compile()
+    app = moduleRef.createNestApplication()
+    app.useGlobalPipes(
+      new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true }),
+    )
+    await app.init()
+    await app.listen(0)
+    const address = app.getHttpServer().address()
+    if (!address || typeof address === 'string') throw new Error('Port de test introuvable')
+    base = `http://127.0.0.1:${address.port}`
+
+    const hash = await bcrypt.hash(password, 12)
+    const owner = await prisma.user.create({
+      data: { email: ownerEmail, passwordHash: hash, status: UserStatus.ACTIVE },
+    })
+    const tenant = await prisma.tenant.create({
+      data: { name: `CQ ${stamp}`, slug: `cq-${stamp}` },
+    })
+    tenantId = tenant.id
+    await prisma.membership.create({
+      data: { userId: owner.id, tenantId, role: MembershipRole.OWNER },
+    })
+    await prisma.user.update({ where: { id: owner.id }, data: { tenantId } })
+
+    const a = await prisma.user.create({
+      data: { email: agentAEmail, passwordHash: hash, status: UserStatus.ACTIVE, tenantId },
+    })
+    agentAId = a.id
+    await prisma.membership.create({
+      data: { userId: a.id, tenantId, role: MembershipRole.AGENT },
+    })
+
+    const b = await prisma.user.create({
+      data: { email: agentBEmail, passwordHash: hash, status: UserStatus.ACTIVE, tenantId },
+    })
+    agentBId = b.id
+    await prisma.membership.create({
+      data: { userId: b.id, tenantId, role: MembershipRole.AGENT },
+    })
+
+    const otherTenant = await prisma.tenant.create({
+      data: { name: `CQ Other ${stamp}`, slug: `cq-other-${stamp}` },
+    })
+    otherTenantId = otherTenant.id
+    const otherOwner = await prisma.user.create({
+      data: {
+        email: otherOwnerEmail,
+        passwordHash: hash,
+        status: UserStatus.ACTIVE,
+        tenantId: otherTenantId,
+      },
+    })
+    await prisma.membership.create({
+      data: {
+        userId: otherOwner.id,
+        tenantId: otherTenantId,
+        role: MembershipRole.OWNER,
+      },
+    })
+
+    ownerToken = await login(ownerEmail)
+    agentAToken = await login(agentAEmail)
+    agentBToken = await login(agentBEmail)
+    otherToken = await login(otherOwnerEmail)
+  })
+
+  afterAll(async () => {
+    await prisma.confirmationAttempt.deleteMany({ where: { tenantId: { in: [tenantId, otherTenantId] } } })
+    await prisma.confirmationLock.deleteMany({ where: { tenantId: { in: [tenantId, otherTenantId] } } })
+    await prisma.confirmationSession.deleteMany({ where: { tenantId: { in: [tenantId, otherTenantId] } } })
+    await prisma.tenantConfirmationSettings.deleteMany({
+      where: { tenantId: { in: [tenantId, otherTenantId] } },
+    })
+    if (orderIds.length) {
+      await prisma.orderStatusHistory.deleteMany({ where: { orderId: { in: orderIds } } })
+      await prisma.order.deleteMany({ where: { id: { in: orderIds } } })
+    }
+    await prisma.membership.deleteMany({ where: { tenantId: { in: [tenantId, otherTenantId] } } })
+    await prisma.user.deleteMany({
+      where: { email: { in: [ownerEmail, agentAEmail, agentBEmail, otherOwnerEmail] } },
+    })
+    await prisma.tenant.deleteMany({ where: { id: { in: [tenantId, otherTenantId] } } })
+    await app.close()
+    await prisma.$disconnect()
+  })
+
+  beforeEach(async () => {
+    await prisma.confirmationLock.deleteMany({ where: { tenantId } })
+    await prisma.confirmationSession.deleteMany({ where: { tenantId } })
+    await prisma.confirmationAttempt.deleteMany({ where: { tenantId } })
+    // Sortir les commandes précédentes de la file pour isoler chaque cas.
+    if (orderIds.length) {
+      await prisma.order.updateMany({
+        where: { id: { in: orderIds }, tenantId },
+        data: { unreachableAt: new Date(), status: OrderStatus.CANCELLED },
+      })
+    }
+  })
+
+  it('two agents /next never lock the same order', async () => {
+    await seedOrder(tenantId)
+    await seedOrder(tenantId)
+    await call('POST', '/confirmation/session/start', undefined, agentAToken)
+    await call('POST', '/confirmation/session/start', undefined, agentBToken)
+
+    const [a, b] = await Promise.all([
+      call('GET', '/confirmation/next', undefined, agentAToken),
+      call('GET', '/confirmation/next', undefined, agentBToken),
+    ])
+    expect(a.status).toBe(200)
+    expect(b.status).toBe(200)
+    const idA = (a.body.order as { id: string } | null)?.id
+    const idB = (b.body.order as { id: string } | null)?.id
+    expect(idA).toBeTruthy()
+    expect(idB).toBeTruthy()
+    expect(idA).not.toBe(idB)
+  })
+
+  it('releases expired locks', async () => {
+    const order = await seedOrder(tenantId)
+    await call('POST', '/confirmation/session/start', undefined, agentAToken)
+    const next = await call('GET', '/confirmation/next', undefined, agentAToken)
+    expect((next.body.order as { id: string }).id).toBe(order.id)
+
+    await prisma.confirmationLock.update({
+      where: { orderId: order.id },
+      data: { expiresAt: new Date(Date.now() - 1000) },
+    })
+
+    await call('POST', '/confirmation/session/start', undefined, agentBToken)
+    const b = await call('GET', '/confirmation/next', undefined, agentBToken)
+    expect((b.body.order as { id: string }).id).toBe(order.id)
+  })
+
+  it('orders due callbacks before new PENDING', async () => {
+    const due = await seedOrder(tenantId, {
+      callbackAt: new Date(Date.now() - 60_000),
+      attemptCount: 1,
+    })
+    await seedOrder(tenantId)
+    await call('POST', '/confirmation/session/start', undefined, agentAToken)
+    const next = await call('GET', '/confirmation/next', undefined, agentAToken)
+    expect((next.body.order as { id: string }).id).toBe(due.id)
+  })
+
+  it('max attempts → unreachable list', async () => {
+    const settingsRes = await call(
+      'PATCH',
+      '/confirmation/settings',
+      {
+        maxAttempts: 2,
+        maxAttemptsAction: 'unreachable',
+      },
+      ownerToken,
+    )
+    expect(settingsRes.status).toBeLessThan(300)
+    expect(settingsRes.body.maxAttempts).toBe(2)
+
+    const order = await seedOrder(tenantId, { attemptCount: 1 })
+    await call('POST', '/confirmation/session/start', undefined, agentAToken)
+    const next = await call('GET', '/confirmation/next', undefined, agentAToken)
+    expect((next.body.order as { id: string }).id).toBe(order.id)
+
+    const out = await call('POST', '/confirmation/outcome', { outcome: 'no_answer' }, agentAToken)
+    expect(out.status).toBeLessThan(300)
+
+    const updated = await prisma.order.findUnique({ where: { id: order.id } })
+    expect(updated?.unreachableAt).toBeTruthy()
+    expect(updated?.attemptCount).toBeGreaterThanOrEqual(2)
+
+    const list = await call('GET', '/confirmation/unreachable', undefined, ownerToken)
+    expect(list.status).toBeLessThan(300)
+    const items = list.body.items as Array<{ id: string }>
+    expect(items.some((i) => i.id === order.id)).toBe(true)
+  })
+
+  it('undo restores status, attempts and callback within 3s', async () => {
+    const order = await seedOrder(tenantId)
+    await call('POST', '/confirmation/session/start', undefined, agentAToken)
+    await call('GET', '/confirmation/next', undefined, agentAToken)
+    const out = await call(
+      'POST',
+      '/confirmation/outcome',
+      { outcome: 'recall', recallPreset: '1h' },
+      agentAToken,
+    )
+    expect(out.status).toBeLessThan(300)
+    const undo = out.body.undo as { attemptId: string }
+    expect(undo?.attemptId).toBeTruthy()
+
+    const mid = await prisma.order.findUnique({ where: { id: order.id } })
+    expect(mid?.status).toBe(OrderStatus.POSTPONED)
+    expect(mid?.attemptCount).toBe(1)
+
+    const undone = await call('POST', `/confirmation/undo/${undo.attemptId}`, undefined, agentAToken)
+    expect(undone.status).toBeLessThan(300)
+    const restored = await prisma.order.findUnique({ where: { id: order.id } })
+    expect(restored?.status).toBe(OrderStatus.PENDING)
+    expect(restored?.attemptCount).toBe(0)
+    expect(restored?.callbackAt).toBeNull()
+    expect(UNDO_WINDOW_MS).toBe(3000)
+  })
+
+  it('tenant isolation on attempts', async () => {
+    const order = await seedOrder(tenantId)
+    await call('POST', '/confirmation/session/start', undefined, agentAToken)
+    await call('GET', '/confirmation/next', undefined, agentAToken)
+    await call('POST', '/confirmation/outcome', { outcome: 'busy' }, agentAToken)
+
+    const foreign = await call('GET', `/confirmation/orders/${order.id}/attempts`, undefined, otherToken)
+    expect(foreign.status).toBeGreaterThanOrEqual(400)
+
+    const ok = await call('GET', `/confirmation/orders/${order.id}/attempts`, undefined, agentAToken)
+    expect(ok.status).toBe(200)
+    expect((ok.body.attempts as unknown[]).length).toBeGreaterThanOrEqual(1)
+  })
+
+  it('skip releases lock without attempt', async () => {
+    const order = await seedOrder(tenantId)
+    await seedOrder(tenantId)
+    await call('POST', '/confirmation/session/start', undefined, agentAToken)
+    await call('GET', '/confirmation/next', undefined, agentAToken)
+    const skipped = await call('POST', '/confirmation/skip', undefined, agentAToken)
+    expect(skipped.status).toBeLessThan(300)
+    const attempts = await prisma.confirmationAttempt.count({ where: { orderId: order.id } })
+    expect(attempts).toBe(0)
+    const lock = await prisma.confirmationLock.findUnique({ where: { orderId: order.id } })
+    expect(lock).toBeNull()
+  })
+
+  it('stats: traitées = all outcomes; confirmées ⊆ traitées', async () => {
+    await prisma.confirmationSession.updateMany({
+      where: { tenantId, agentUserId: agentAId, endedAt: null },
+      data: { endedAt: new Date() },
+    })
+    await seedOrder(tenantId)
+    await seedOrder(tenantId)
+    await seedOrder(tenantId)
+    await call('POST', '/confirmation/session/start', undefined, agentAToken)
+    await call('GET', '/confirmation/next', undefined, agentAToken)
+    await call('POST', '/confirmation/outcome', { outcome: 'confirmed' }, agentAToken)
+    await call('GET', '/confirmation/next', undefined, agentAToken)
+    await call('POST', '/confirmation/outcome', { outcome: 'no_answer' }, agentAToken)
+    await call('GET', '/confirmation/next', undefined, agentAToken)
+    await call(
+      'POST',
+      '/confirmation/outcome',
+      { outcome: 'cancelled', reason: 'client_cancelled' },
+      agentAToken,
+    )
+
+    const stats = await call('GET', '/confirmation/stats', undefined, agentAToken)
+    expect(stats.status).toBe(200)
+    expect(stats.body.processedInSession).toBeGreaterThanOrEqual(3)
+    expect(stats.body.confirmedInSession).toBeGreaterThanOrEqual(1)
+    expect(Number(stats.body.confirmedInSession)).toBeLessThanOrEqual(
+      Number(stats.body.processedInSession),
+    )
+    expect(Number(stats.body.confirmedToday)).toBeLessThanOrEqual(Number(stats.body.processedToday))
+    expect(typeof stats.body.hasConnectedStore).toBe('boolean')
+  })
+
+  it('SSE stream emits order.available on notify', async () => {
+    const { ConfirmationQueueEventsService } = await import('./confirmation-queue-events.service')
+    const events = app.get(ConfirmationQueueEventsService)
+    const ac = new AbortController()
+    const res = await fetch(`${base}/confirmation/stream`, {
+      headers: { authorization: `Bearer ${agentAToken}`, accept: 'text/event-stream' },
+      signal: ac.signal,
+    })
+    expect(res.status).toBe(200)
+    expect(res.headers.get('content-type') || '').toContain('text/event-stream')
+    const reader = res.body!.getReader()
+    const decoder = new TextDecoder()
+    let buf = ''
+    const got = new Promise<boolean>((resolve) => {
+      const t = setTimeout(() => resolve(false), 5000)
+      ;(async () => {
+        while (true) {
+          const { done, value } = await reader.read()
+          if (done) break
+          buf += decoder.decode(value, { stream: true })
+          if (buf.includes('event: order.available')) {
+            clearTimeout(t)
+            resolve(true)
+            break
+          }
+        }
+      })().catch(() => resolve(false))
+    })
+    await new Promise((r) => setTimeout(r, 150))
+    events.notifyOrderAvailable(tenantId, { reason: 'created', orderId: 'test' })
+    const ok = await got
+    ac.abort()
+    expect(ok).toBe(true)
+  })
+
+  it('active empty session → Shopify ingest → /next with lock in <3s via SSE', async () => {
+    const shop = `cq-live-${stamp}.myshopify.com`
+    const conn = await prisma.appConnection.create({
+      data: {
+        tenantId,
+        provider: 'shopify',
+        name: shop,
+        externalAccountId: shop,
+        credentialsEnc: 'x',
+        status: 'CONNECTED',
+      },
+    })
+    await call('POST', '/confirmation/session/start', undefined, agentAToken)
+    const empty = await call('GET', '/confirmation/next', undefined, agentAToken)
+    expect(empty.body.empty).toBe(true)
+
+    const ac = new AbortController()
+    const streamRes = await fetch(`${base}/confirmation/stream`, {
+      headers: { authorization: `Bearer ${agentAToken}`, accept: 'text/event-stream' },
+      signal: ac.signal,
+    })
+    expect(streamRes.status).toBe(200)
+    const reader = streamRes.body!.getReader()
+    const decoder = new TextDecoder()
+    let buf = ''
+    const sseReady = new Promise<boolean>((resolve) => {
+      const t = setTimeout(() => resolve(false), 4000)
+      ;(async () => {
+        while (true) {
+          const { done, value } = await reader.read()
+          if (done) break
+          buf += decoder.decode(value, { stream: true })
+          if (buf.includes('event: order.available') && buf.includes('"reason":"created"')) {
+            clearTimeout(t)
+            resolve(true)
+            break
+          }
+        }
+      })().catch(() => resolve(false))
+    })
+    await new Promise((r) => setTimeout(r, 120))
+
+    const { OrderIngestService } = await import('../apps/core/order-ingest.service')
+    const ingest = app.get(OrderIngestService)
+    const t0 = Date.now()
+    const externalId = `shopify-${stamp}-live`
+    const upserted = await ingest.upsertFromNormalized({
+      tenantId,
+      connectionId: conn.id,
+      source: 'shopify',
+      preferCreate: true,
+      order: {
+        externalId,
+        externalNumber: '#LIVE1',
+        currency: 'TND',
+        total: 99,
+        shippingFee: 7,
+        isCod: true,
+        cancelled: false,
+        customer: { name: 'Live Client', phone: '+21691112233' },
+        shipping: { city: 'Tunis', address: '2 rue live', governorate: 'Tunis' },
+        lines: [{ title: 'SKU', quantity: 1, unitPrice: 92 }],
+        createdAt: new Date(),
+      },
+    })
+    const created = upserted.order
+    orderIds.push(created.id)
+
+    const sawSse = await sseReady
+    expect(sawSse).toBe(true)
+
+    const next = await call('GET', '/confirmation/next', undefined, agentAToken)
+    const elapsed = Date.now() - t0
+    ac.abort()
+    expect(next.body.empty).toBe(false)
+    expect((next.body.order as { id?: string })?.id).toBe(created.id)
+    expect(elapsed).toBeLessThan(3000)
+
+    // Multi-agent : le SSE ne verrouille pas — B ne doit pas obtenir la même commande
+    await call('POST', '/confirmation/session/start', undefined, agentBToken)
+    const bNext = await call('GET', '/confirmation/next', undefined, agentBToken)
+    expect(bNext.body.empty).toBe(true)
+    void conn
+  })
+
+  it('exposes lock TTL constant', () => {
+    expect(LOCK_TTL_MS).toBe(10 * 60 * 1000)
+  })
+
+  it('release-locks frees order for another agent (tab-close path)', async () => {
+    const order = await seedOrder(tenantId)
+    await call('POST', '/confirmation/session/start', undefined, agentAToken)
+    const next = await call('GET', '/confirmation/next', undefined, agentAToken)
+    expect((next.body.order as { id: string }).id).toBe(order.id)
+
+    const rel = await call('POST', '/confirmation/release-locks', undefined, agentAToken)
+    expect(rel.status).toBeLessThan(300)
+
+    await call('POST', '/confirmation/session/start', undefined, agentBToken)
+    const b = await call('GET', '/confirmation/next', undefined, agentBToken)
+    expect((b.body.order as { id: string }).id).toBe(order.id)
+  })
+
+  it('same phone → one agent gets CURRENT + related sibling', async () => {
+    const phone = `+21698${stamp.slice(-6)}`
+    const o1 = await seedOrder(tenantId, { phone })
+    const o2 = await seedOrder(tenantId, { phone })
+    await call('POST', '/confirmation/session/start', undefined, agentAToken)
+    const next = await call('GET', '/confirmation/next', undefined, agentAToken)
+    expect(next.status).toBe(200)
+    const card = next.body.order as {
+      id: string
+      relatedOrders?: Array<{ id: string }>
+      relatedCount?: number
+    }
+    expect([o1.id, o2.id]).toContain(card.id)
+    const relatedIds = (card.relatedOrders ?? []).map((r) => r.id)
+    expect(relatedIds.length + 1).toBeGreaterThanOrEqual(2)
+    expect(new Set([card.id, ...relatedIds])).toEqual(new Set([o1.id, o2.id]))
+
+    await call('POST', '/confirmation/session/start', undefined, agentBToken)
+    const b = await call('GET', '/confirmation/next', undefined, agentBToken)
+    // B must not get either phone-locked order
+    const bId = (b.body.order as { id?: string } | null)?.id
+    expect(bId).not.toBe(o1.id)
+    expect(bId).not.toBe(o2.id)
+  })
+
+  it('pause releases CURRENT + PREFETCH locks', async () => {
+    await seedOrder(tenantId)
+    await seedOrder(tenantId)
+    await call('POST', '/confirmation/session/start', undefined, agentAToken)
+    await call('GET', '/confirmation/next', undefined, agentAToken)
+    const before = await prisma.confirmationLock.count({
+      where: { agentUserId: agentAId, expiresAt: { gt: new Date() } },
+    })
+    expect(before).toBeGreaterThanOrEqual(1)
+
+    const pause = await call(
+      'POST',
+      '/confirmation/session/pause',
+      { pauseReason: 'break' },
+      agentAToken,
+    )
+    expect(pause.status).toBeLessThan(300)
+    const after = await prisma.confirmationLock.count({
+      where: { agentUserId: agentAId, expiresAt: { gt: new Date() } },
+    })
+    expect(after).toBe(0)
+  })
+
+  it('supervisor release → previous agent outcome gets 409', async () => {
+    const order = await seedOrder(tenantId)
+    await call('POST', '/confirmation/session/start', undefined, agentAToken)
+    await call('GET', '/confirmation/next', undefined, agentAToken)
+
+    const rel = await call(
+      'POST',
+      `/confirmation/supervisor/release/${order.id}`,
+      undefined,
+      ownerToken,
+    )
+    expect(rel.status).toBeLessThan(300)
+
+    const out = await call('POST', '/confirmation/outcome', { outcome: 'confirmed' }, agentAToken)
+    expect(out.status).toBe(409)
+    expect(String(out.body.message ?? '')).toMatch(/reprise/i)
+  })
+
+  it('callback default OFF: due callback goes to any ONLINE agent (B while A online)', async () => {
+    await call('PATCH', '/confirmation/settings', { callbackStickiness: false }, ownerToken)
+    const order = await seedOrder(tenantId)
+    await call('POST', '/confirmation/session/start', undefined, agentAToken)
+    await call('GET', '/confirmation/next', undefined, agentAToken)
+    const out = await call(
+      'POST',
+      '/confirmation/outcome',
+      { outcome: 'recall', recallPreset: '30m' },
+      agentAToken,
+    )
+    expect(out.status).toBeLessThan(300)
+
+    // Before due: nobody should get this order as CURRENT from a fresh claim on B
+    await call('POST', '/confirmation/session/start', undefined, agentBToken)
+    const before = await call('GET', '/confirmation/next', undefined, agentBToken)
+    expect((before.body.order as { id?: string } | null)?.id).not.toBe(order.id)
+
+    await prisma.order.update({
+      where: { id: order.id },
+      data: { callbackAt: new Date(Date.now() - 5_000), status: OrderStatus.POSTPONED },
+    })
+    await call('POST', '/confirmation/session/start', undefined, agentAToken)
+    await call('POST', '/confirmation/session/start', undefined, agentBToken)
+    const b = await call('GET', '/confirmation/next', undefined, agentBToken)
+    expect((b.body.order as { id: string }).id).toBe(order.id)
+  })
+
+  it('callback soft prefer ON: A free → A gets it; A busy → B gets it', async () => {
+    await call('PATCH', '/confirmation/settings', { callbackStickiness: true }, ownerToken)
+    const order = await seedOrder(tenantId)
+    const other = await seedOrder(tenantId)
+    await call('POST', '/confirmation/session/start', undefined, agentAToken)
+    await call('GET', '/confirmation/next', undefined, agentAToken)
+    await call(
+      'POST',
+      '/confirmation/outcome',
+      { outcome: 'recall', recallPreset: '30m' },
+      agentAToken,
+    )
+    await prisma.order.update({
+      where: { id: order.id },
+      data: { callbackAt: new Date(Date.now() - 5_000), status: OrderStatus.POSTPONED },
+    })
+
+    // A free + ONLINE → B must not steal
+    await call('POST', '/confirmation/session/start', undefined, agentAToken)
+    await call('POST', '/confirmation/session/start', undefined, agentBToken)
+    const b1 = await call('GET', '/confirmation/next', undefined, agentBToken)
+    expect((b1.body.order as { id?: string } | null)?.id).not.toBe(order.id)
+    const a1 = await call('GET', '/confirmation/next', undefined, agentAToken)
+    expect((a1.body.order as { id: string }).id).toBe(order.id)
+
+    // Release A, re-schedule due callback, make A busy on another order
+    await call('POST', `/confirmation/supervisor/release/${order.id}`, undefined, ownerToken)
+    await prisma.order.update({
+      where: { id: order.id },
+      data: { callbackAt: new Date(Date.now() - 5_000), status: OrderStatus.POSTPONED },
+    })
+    // Force A CURRENT on `other`
+    await prisma.confirmationLock.deleteMany({ where: { agentUserId: agentAId } })
+    const sessA = await prisma.confirmationSession.findFirst({
+      where: { agentUserId: agentAId, endedAt: null },
+    })
+    await prisma.confirmationLock.create({
+      data: {
+        orderId: other.id,
+        tenantId,
+        agentUserId: agentAId,
+        sessionId: sessA!.id,
+        kind: ConfirmationLockKind.CURRENT,
+        expiresAt: new Date(Date.now() + 10 * 60_000),
+      },
+    })
+    await call('POST', '/confirmation/session/start', undefined, agentBToken)
+    const b2 = await call('GET', '/confirmation/next', undefined, agentBToken)
+    expect((b2.body.order as { id: string }).id).toBe(order.id)
+  })
+
+  it('RULES routing + pool fallback', async () => {
+    await call(
+      'PATCH',
+      '/confirmation/settings',
+      { dispatchMode: 'RULES', callbackStickiness: false },
+      ownerToken,
+    )
+    const rule = await call(
+      'POST',
+      '/confirmation/dispatch-rules',
+      {
+        name: 'Agent A only Tunis',
+        sortOrder: 0,
+        conditions: { governorate: 'Tunis' },
+        targetType: 'AGENT',
+        targetId: agentAId,
+        enabled: true,
+      },
+      ownerToken,
+    )
+    expect(rule.status).toBeLessThan(300)
+
+    const oTunis = await seedOrder(tenantId)
+    await prisma.order.update({
+      where: { id: oTunis.id },
+      data: { shippingGov: 'Tunis' },
+    })
+    // Order with no matching rule → pool fallback
+    const oOther = await seedOrder(tenantId)
+    await prisma.order.update({
+      where: { id: oOther.id },
+      data: { shippingGov: 'Sfax' },
+    })
+
+    await call('POST', '/confirmation/session/start', undefined, agentBToken)
+    const b = await call('GET', '/confirmation/next', undefined, agentBToken)
+    const bId = (b.body.order as { id?: string } | null)?.id
+    // B must not get Tunis-routed-to-A order
+    expect(bId).not.toBe(oTunis.id)
+    // B can get pool fallback (Sfax)
+    expect(bId).toBe(oOther.id)
+
+    await call('POST', '/confirmation/session/start', undefined, agentAToken)
+    const a = await call('GET', '/confirmation/next', undefined, agentAToken)
+    expect((a.body.order as { id: string }).id).toBe(oTunis.id)
+
+    await call(
+      'PATCH',
+      '/confirmation/settings',
+      { dispatchMode: 'SHARED_POOL' },
+      ownerToken,
+    )
+  })
+
+  it('4 concurrent /next: zero duplicate order or phone (pool-safe subset of 10×50)', async () => {
+    // Full 10×50 exhausts Supabase session pool (max ~15). This validates SKIP LOCKED uniqueness.
+    const tokens = [agentAToken, agentBToken]
+    for (let i = 0; i < 2; i++) {
+      const email = `cq.conc${i}.${stamp}@example.com`
+      const hash = await bcrypt.hash(password, 4)
+      const u = await prisma.user.create({
+        data: { email, passwordHash: hash, fullName: `Conc ${i}`, status: UserStatus.ACTIVE },
+      })
+      await prisma.membership.create({
+        data: { userId: u.id, tenantId, role: MembershipRole.AGENT },
+      })
+      tokens.push(await login(email))
+    }
+    for (let i = 0; i < 12; i++) {
+      await seedOrder(tenantId, {
+        phone: `+21695${String(300000 + (i < 10 ? i : i - 10)).padStart(6, '0')}`,
+      })
+    }
+    for (const t of tokens) {
+      await call('POST', '/confirmation/session/start', undefined, t)
+    }
+    await Promise.all(tokens.map((t) => call('GET', '/confirmation/next', undefined, t)))
+
+    const currentLocks = await prisma.confirmationLock.findMany({
+      where: { tenantId, kind: { in: ['CURRENT', 'SIBLING'] }, expiresAt: { gt: new Date() } },
+      include: { order: { select: { customerPhone: true } } },
+    })
+    const orderIdsLocked = currentLocks.map((l) => l.orderId)
+    expect(new Set(orderIdsLocked).size).toBe(orderIdsLocked.length)
+    const phoneToAgents = new Map<string, Set<string>>()
+    for (const l of currentLocks) {
+      const set = phoneToAgents.get(l.order.customerPhone) ?? new Set()
+      set.add(l.agentUserId)
+      phoneToAgents.set(l.order.customerPhone, set)
+    }
+    for (const [, agents] of phoneToAgents) {
+      expect(agents.size).toBe(1)
+    }
+    expect(currentLocks.filter((l) => l.kind === 'CURRENT').length).toBe(4)
+  }, 90_000)
+
+  // silence unused if tree-shaken
+  void agentAId
+  void agentBId
+})

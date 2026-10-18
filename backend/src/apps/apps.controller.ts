@@ -30,6 +30,7 @@ import { ConnectionsService } from './core/connections.service'
 import { PublicApiUrlService } from './core/public-api-url.service'
 import { ReconcileService } from './core/reconcile.service'
 import { ShopifyAdapter } from './providers/shopify/shopify.adapter'
+import { resolveShopifyScopesCsv } from './providers/shopify/shopify-scopes'
 
 type AuthedRequest = Request & { user: JwtPayloadUser }
 
@@ -63,12 +64,6 @@ export class AppsController {
   async listConnections(@Req() req: AuthedRequest, @Query('provider') provider?: string) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
     return this.connections.listForTenant(tenantId, provider)
-  }
-
-  @Get('connections/:id/receipts')
-  async receipts(@Req() req: AuthedRequest, @Param('id') id: string) {
-    const tenantId = await this.tenantContext.resolveTenantId(req.user)
-    return this.connections.listRecentReceipts(tenantId, id)
   }
 
   @UseGuards(TenantRoleGuard)
@@ -129,6 +124,30 @@ export class AppsController {
     }
   }
 
+  /**
+   * Reconnecter la boutique (DISCONNECTED / token invalide / ERROR).
+   * → lien stable /apps/shopify/start/:token si Client ID/secret présents ;
+   * → sinon demande admin rouverte (Demandes) + message marchand.
+   */
+  @UseGuards(TenantRoleGuard)
+  @TenantRoles(...MANAGE_APPS)
+  @Post('connections/:id/reauthorize')
+  async reauthorize(@Req() req: AuthedRequest, @Param('id') id: string) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    const connection = await this.connections.getOwned(tenantId, id)
+    if (connection.provider !== 'shopify') {
+      throw new BadRequestException('Réconnexion disponible uniquement pour Shopify')
+    }
+    if (
+      connection.status !== 'CONNECTED' &&
+      connection.status !== 'ERROR' &&
+      connection.status !== 'DISCONNECTED'
+    ) {
+      throw new BadRequestException('Connexion Shopify non éligible à la reconnexion')
+    }
+    return this.connectionRequests.beginMerchantReconnect(tenantId, connection.id, req.user.sub)
+  }
+
   @UseGuards(TenantRoleGuard)
   @TenantRoles(...MANAGE_APPS)
   @Delete('connections/:id')
@@ -144,9 +163,7 @@ export class AppsController {
   @Get('shopify/setup-meta')
   shopifySetupMeta() {
     const api = this.publicApi.getBaseUrl()
-    const scopes =
-      process.env.SHOPIFY_SCOPES?.trim() ||
-      'read_orders,write_orders,read_products,read_inventory,write_merchant_managed_fulfillment_orders'
+    const scopes = resolveShopifyScopesCsv(process.env.SHOPIFY_SCOPES)
     const isProd = (process.env.NODE_ENV ?? 'development') === 'production'
     return {
       publicApiUrl: api,
@@ -224,17 +241,17 @@ export class AppsController {
   async shopifyStatus(@Req() req: AuthedRequest) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
     const view = await this.connectionRequests.merchantView(tenantId, 'shopify')
-    if (!view.connection && view.state === 'NOT_REQUESTED') {
+    if (!view.store && view.state === 'NOT_REQUESTED') {
       return { registered: false }
     }
     return {
-      registered: Boolean(view.connection) || view.state === 'READY_TO_INSTALL',
-      connectionId: view.connection?.id ?? null,
-      status: view.connection?.status ?? view.state,
-      name: view.connection?.name ?? null,
+      registered: Boolean(view.store) || view.state === 'READY_TO_INSTALL',
+      connectionId: view.store?.id ?? null,
+      status: view.store?.status ?? view.state,
+      name: view.store?.name ?? null,
       externalAccountId:
-        view.connection?.externalAccountId ?? view.request?.externalAccountId ?? null,
-      lastError: view.connection?.lastError ?? null,
+        view.store?.externalAccountId ?? view.request?.externalAccountId ?? null,
+      health: view.store?.health ?? null,
       /** Lien stable After Lead uniquement. */
       installUrl: view.installUrl ?? view.request?.installUrl ?? null,
     }

@@ -8,6 +8,7 @@ import {
   fetchConnectionRequest,
   fetchConnectionRequests,
   markRequestInProgress,
+  regenerateInstallLink,
   registerFromConnectionRequest,
   rejectConnectionRequest,
   type ConnectionRequestRow,
@@ -25,6 +26,7 @@ const STATUS_LABEL: Record<string, string> = {
 
 export function ConnectionRequestsPage() {
   const { token } = useAuth()
+  const navigate = useNavigate()
   const [rows, setRows] = useState<ConnectionRequestRow[]>([])
   const [filter, setFilter] = useState('')
   const [loading, setLoading] = useState(true)
@@ -83,27 +85,50 @@ export function ConnectionRequestsPage() {
                 <th className="px-4 py-2">Domaine</th>
                 <th className="px-4 py-2">Demandé le</th>
                 <th className="px-4 py-2">Statut</th>
+                <th className="px-4 py-2 text-end">Actions</th>
               </tr>
             </thead>
             <tbody>
               {rows.map((r) => (
-                <tr key={r.id} className="border-b border-neutral-50 last:border-0 dark:border-neutral-800">
-                  <td className="px-4 py-3">
-                    <Link to={`/requests/${r.id}`} className="font-medium hover:underline">
-                      {r.tenant?.name ?? r.tenantId}
-                    </Link>
-                  </td>
+                <tr
+                  key={r.id}
+                  role="link"
+                  tabIndex={0}
+                  aria-label={`Traiter la demande ${r.tenant?.name ?? r.tenantId}`}
+                  className="cursor-pointer border-b border-neutral-50 last:border-0 hover:bg-neutral-50 dark:border-neutral-800 dark:hover:bg-white/[0.04]"
+                  onClick={() => navigate(`/requests/${r.id}`)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault()
+                      navigate(`/requests/${r.id}`)
+                    }
+                  }}
+                >
+                  <td className="px-4 py-3 font-medium">{r.tenant?.name ?? r.tenantId}</td>
                   <td className="px-4 py-3">{r.provider}</td>
                   <td className="px-4 py-3 font-mono text-[12px]">{r.externalAccountId}</td>
                   <td className="px-4 py-3 text-neutral-600">{new Date(r.createdAt).toLocaleString()}</td>
                   <td className="px-4 py-3">
                     <StatusPill status={r.status} />
                   </td>
+                  <td className="px-4 py-3 text-end">
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      onClick={(e) => {
+                        e.stopPropagation()
+                        navigate(`/requests/${r.id}`)
+                      }}
+                    >
+                      Traiter
+                    </Button>
+                  </td>
                 </tr>
               ))}
               {!rows.length ? (
                 <tr>
-                  <td colSpan={5} className="px-4 py-10 text-center text-neutral-500">
+                  <td colSpan={6} className="px-4 py-10 text-center text-neutral-500">
                     Aucune demande
                   </td>
                 </tr>
@@ -148,8 +173,17 @@ export function ConnectionRequestDetailPage() {
 
   if (!row) {
     return (
-      <div className="flex items-center gap-2 text-sm text-neutral-500">
-        <Loader2 className="size-4 animate-spin" /> Chargement…
+      <div className="space-y-3">
+        <Link to="/requests" className="text-[12px] text-neutral-500 hover:underline">
+          ← Demandes
+        </Link>
+        {error ? (
+          <p className="text-sm text-red-600">{error}</p>
+        ) : (
+          <div className="flex items-center gap-2 text-sm text-neutral-500">
+            <Loader2 className="size-4 animate-spin" /> Chargement…
+          </div>
+        )}
       </div>
     )
   }
@@ -293,8 +327,37 @@ export function ConnectionRequestDetailPage() {
           >
             Marquer prêt
           </Button>
-          {row.installUrl ? (
-            <CopyRow label="Lien d’installation" value={row.installUrl} copied={copied} onCopy={copy} />
+          {row.status === 'READY_TO_INSTALL' || row.installUrl ? (
+            <div className="space-y-2">
+              {row.installUrl ? (
+                <CopyRow label="Lien stable" value={row.installUrl} copied={copied} onCopy={copy} />
+              ) : (
+                <p className="text-[12px] text-amber-700 dark:text-amber-300">
+                  Pas encore de lien stable — cliquez « Régénérer le lien ».
+                </p>
+              )}
+              <p className="text-[11px] text-neutral-500">
+                Lien After Lead (valable 14 jours). Le state OAuth Shopify est régénéré à chaque clic.
+              </p>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={busy || row.status !== 'READY_TO_INSTALL'}
+                onClick={() => {
+                  setBusy(true)
+                  regenerateInstallLink(token!, row.id)
+                    .then((res) => {
+                      setWhatsapp(res.whatsappMessage || '')
+                      return reload()
+                    })
+                    .catch((err: Error) => setError(err.message))
+                    .finally(() => setBusy(false))
+                }}
+              >
+                Régénérer le lien
+              </Button>
+            </div>
           ) : null}
           {whatsapp ? (
             <div className="space-y-2">

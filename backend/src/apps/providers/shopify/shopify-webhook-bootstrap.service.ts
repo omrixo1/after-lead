@@ -1,11 +1,15 @@
 import { Injectable, Logger, OnModuleInit } from '@nestjs/common'
 
+import { AppsObservabilityService } from '../../core/apps-observability.service'
 import { ConnectionsService } from '../../core/connections.service'
+import { NotificationsService } from '../../core/notifications.service'
+import { PublicApiUrlService } from '../../core/public-api-url.service'
 import { ShopifyAdapter } from './shopify.adapter'
 
 /**
  * Au boot : si PUBLIC_API_URL a changé depuis lastRegisteredCallbackUrl,
- * ré-aligne les webhooks Shopify des connexions CONNECTED.
+ * ré-aligne les webhooks Shopify des connexions CONNECTED —
+ * uniquement si l’URL publique répond /health (évite les tunnels morts).
  */
 @Injectable()
 export class ShopifyWebhookBootstrapService implements OnModuleInit {
@@ -14,6 +18,9 @@ export class ShopifyWebhookBootstrapService implements OnModuleInit {
   constructor(
     private readonly connections: ConnectionsService,
     private readonly shopify: ShopifyAdapter,
+    private readonly publicApi: PublicApiUrlService,
+    private readonly observability: AppsObservabilityService,
+    private readonly notifications: NotificationsService,
   ) {}
 
   async onModuleInit() {
@@ -21,7 +28,7 @@ export class ShopifyWebhookBootstrapService implements OnModuleInit {
       this.logger.debug('Shopify webhook boot resync skipped (E2E_SKIP_WEBHOOK_BOOT)')
       return
     }
-    // Ne bloque pas le boot Nest : resync en arrière-plan.
+    // Ne bloque pas le boot Nest : resync en arrière-plan (après listen + health public).
     void this.resyncStaleCallbacks().catch((err) => {
       this.logger.warn(
         `Shopify webhook boot resync failed: ${err instanceof Error ? err.message : String(err)}`,
@@ -36,7 +43,34 @@ export class ShopifyWebhookBootstrapService implements OnModuleInit {
     skipped: number
     failed: number
   }> {
-    const currentCallbackUrl = this.shopify.webhookCallbackUrl()
+    const blocked = this.publicApi.getBlockedReason()
+    if (blocked) {
+      this.logger.error(`CRITICAL: Shopify webhook boot resync ABORTED — ${blocked}`)
+      this.observability.reportRuntimeAlert({
+        severity: 'P0',
+        code: 'public_api_url_blocked',
+        title: 'PUBLIC_API_URL bloquée — webhooks non resync',
+        detail: blocked,
+        href: '/monitoring',
+      })
+      await this.notifications
+        .notifyPlatformAdmins({
+          type: 'public_api_url_blocked',
+          title: 'PUBLIC_API_URL bloquée',
+          body: blocked,
+          href: '/monitoring',
+        })
+        .catch(() => undefined)
+      return {
+        currentCallbackUrl: this.publicApi.webhookCallbackUrl(),
+        checked: 0,
+        synced: 0,
+        skipped: 0,
+        failed: 0,
+      }
+    }
+
+    const currentCallbackUrl = this.publicApi.webhookCallbackUrl()
     const stale = await this.connections.listConnectedShopifyNeedingWebhookResync(currentCallbackUrl)
 
     if (!stale.length) {
@@ -46,6 +80,48 @@ export class ShopifyWebhookBootstrapService implements OnModuleInit {
       return { currentCallbackUrl, checked: 0, synced: 0, skipped: 0, failed: 0 }
     }
 
+    // Attendre que Nest + tunnel public répondent avant de toucher Shopify.
+    const reachable = await this.publicApi.waitUntilPublicHealthReachable({
+      maxWaitMs: 20_000,
+      timeoutMs: 5_000,
+      intervalMs: 500,
+    })
+    if (!reachable) {
+      const detail =
+        `GET ${this.publicApi.getBaseUrl()}/health unreachable (timeout 5s, waited 20s). ` +
+        `Refusing to rewrite ${stale.length} Shopify webhook subscription(s). ` +
+        `Expected callback=${currentCallbackUrl}. Fix named tunnel / PUBLIC_API_URL before restart.`
+      this.logger.error(`CRITICAL: ${detail}`)
+      this.observability.reportRuntimeAlert({
+        severity: 'P0',
+        code: 'public_api_url_unreachable',
+        title: 'PUBLIC_API_URL unreachable — Shopify webhooks NOT rewritten',
+        detail,
+        href: '/monitoring',
+        meta: {
+          publicApiUrl: this.publicApi.getBaseUrl(),
+          expectedCallbackUrl: currentCallbackUrl,
+          staleCount: stale.length,
+        },
+      })
+      await this.notifications
+        .notifyPlatformAdmins({
+          type: 'public_api_url_unreachable',
+          title: 'PUBLIC_API_URL unreachable — webhooks non modifiés',
+          body: detail,
+          href: '/monitoring',
+          emailSubject: '[After Lead] PUBLIC_API_URL unreachable — webhook resync aborted',
+        })
+        .catch(() => undefined)
+      return {
+        currentCallbackUrl,
+        checked: stale.length,
+        synced: 0,
+        skipped: stale.length,
+        failed: 0,
+      }
+    }
+
     let synced = 0
     let failed = 0
     const details: string[] = []
@@ -53,6 +129,7 @@ export class ShopifyWebhookBootstrapService implements OnModuleInit {
     for (const conn of stale) {
       const previous = conn.lastRegisteredCallbackUrl ?? '(never)'
       try {
+        this.publicApi.assertUsableForWebhookRegistration()
         const result = await this.shopify.registerWebhooksDetailed(conn)
         const ok = result.results.every((r) => r.ok)
         if (ok) {

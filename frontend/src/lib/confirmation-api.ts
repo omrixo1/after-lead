@@ -1,0 +1,562 @@
+import { apiFetch } from '@/lib/api'
+import { getApiFetchBase } from '@/lib/api-base'
+
+export type ConfirmationPrefs = {
+  q?: string
+  connectionId?: string
+  source?: string
+  /** Focus file : rappels / SLA / nouvelles (appliqué au claim). */
+  priority?: 'all' | 'callbacks' | 'sla' | 'new'
+  governorate?: string
+  product?: string
+  amountMin?: number
+  amountMax?: number
+  attemptsMax?: number
+  createdFrom?: string
+  createdTo?: string
+}
+
+export type CallOutcome =
+  | 'confirmed'
+  | 'recall'
+  | 'hesitant'
+  | 'no_answer'
+  | 'busy'
+  | 'phone_off'
+  | 'cancelled'
+  | 'price_refuse'
+  | 'delivery_refuse'
+  | 'fake_number'
+  | 'wrong_number'
+  | 'duplicate'
+  | 'product_unavailable'
+  | 'out_of_zone'
+  | 'test_order'
+  | 'postpone'
+
+export type RecallPreset =
+  | '30m'
+  | '1h'
+  | '2h'
+  | 'tonight_18'
+  | 'tomorrow_morning'
+  | 'tomorrow_afternoon'
+  | 'tomorrow_10'
+  | 'custom'
+
+/** Sous-statut du menu Confirmée (réf. TikTak). */
+export type ConfirmStatusTarget = 'CONFIRMED' | 'AWAITING_STOCK' | 'POSTPONED'
+
+export type PriorityWeights = {
+  callback: number
+  sla: number
+  amount: number
+  attempts: number
+  freshness: number
+  store: number
+  manual: number
+}
+
+export type TenantConfirmationSettings = {
+  maxAttempts: number
+  maxAttemptsAction: 'cancel' | 'unreachable'
+  /** Reports max (Rappeler / Hésitant). */
+  maxRecalls: number
+  /** escalate = Supervision « À revoir » ; cancel = Annuler motif trop de reports. */
+  maxRecallsAction: 'escalate' | 'cancel'
+  delayNoAnswerMin: number
+  delayBusyMin: number
+  delayHesitantMin: number
+  delayPhoneOffMin: number
+  workdayStart: string
+  workdayEnd: string
+  timezone: string
+  dispatchMode: 'SHARED_POOL' | 'RULES'
+  callbackStickiness: boolean
+  maxPerHour: number | null
+  /** @deprecated unused by claim */
+  priorityWeights: PriorityWeights
+  callScript: string | null
+  callScriptsByConnection: Record<string, string>
+  upsellScriptEnabled: boolean
+  upsellScript: string | null
+  storePriority: Record<string, number>
+  slaHours: number
+  prioritizeEnabled: boolean
+  callbackLatenessCapHours: number
+  allowAgentFilters: boolean
+  /** Ordre classable des critères (défaut = ordre recommandé). */
+  priorityOrder?: PriorityOrderItem[]
+}
+
+export type PriorityCriterionKey =
+  | 'callbacks'
+  | 'new_orders'
+  | 'sla_waiting'
+  | 'retries'
+  | 'amount'
+  | 'store'
+
+export type PriorityOrderItem = {
+  key: PriorityCriterionKey
+  enabled: boolean
+  params?: { slaHours?: number; lateCapHours?: number }
+}
+
+export type ConfirmationSessionState = {
+  state: 'NO_SESSION' | 'ACTIVE' | 'PAUSED' | 'ENDED'
+  session: {
+    id: string
+    startedAt: string
+    pausedAt: string | null
+    pausedMs: number
+    processedCount: number
+    confirmedCount: number
+  } | null
+  agent: { id: string; name: string; dailyGoal: number }
+  prefs: ConfirmationPrefs
+  stats: {
+    waiting: number
+    /** Tentatives agent aujourd’hui (tous outcomes). */
+    processedToday: number
+    /** Confirmées aujourd’hui (⊆ processedToday). */
+    confirmedToday: number
+    /** Tentatives session active. */
+    processedInSession: number
+    /** Confirmées session (⊆ processedInSession). */
+    confirmedInSession: number
+    dailyGoal: number
+    hasConnectedStore: boolean
+    nextCallbackAt: string | null
+    callbacksOverdue?: number
+    callbacksDueNextHour?: number
+  }
+  currentOrderId: string | null
+}
+
+export type ScheduledCallbackItem = {
+  id: string
+  externalNumber: string | null
+  customerName: string
+  phone: string
+  callbackAt: string
+  attemptCount: number
+  total: number
+  currency: string
+  status: string
+  overdue: boolean
+  scheduledByUserId: string | null
+  scheduledByName: string | null
+}
+
+export type ConfirmationAttemptRow = {
+  id: string
+  outcome: string
+  reason: string | null
+  contactMade?: boolean
+  callbackAt: string | null
+  createdAt: string
+  agentUserId?: string
+  agentName?: string | null
+  nextStatus?: string | null
+}
+
+export type ConfirmationOrderCard = {
+  id: string
+  externalNumber: string | null
+  status: string
+  source: string
+  connection: { id: string; name: string; provider: string; externalAccountId: string } | null
+  createdAt: string
+  /** Tentatives sans réponse (Ne répond pas / Occupé / Tél. éteint). */
+  attemptCount: number
+  recallCount?: number
+  maxAttempts?: number
+  maxRecalls?: number
+  needsReviewAt?: string | null
+  callbackAt: string | null
+  attempts?: ConfirmationAttemptRow[]
+  slaBreach: boolean
+  customerName: string
+  phone: string
+  phoneE164: string
+  shippingAddress: string
+  shippingGov: string | null
+  shippingCity: string
+  shippingNotes: string | null
+  deliveryNote?: string | null
+  internalNote?: string | null
+  packageOpen?: boolean | null
+  promoCode: string | null
+  currency: string
+  isCod: boolean
+  lines: Array<{
+    title: string
+    variantTitle: string | null
+    quantity: number
+    unitPrice: number
+    imageUrl: string | null
+    lineTotal: number
+    variantId?: string | null
+    mappingStatus?: 'MAPPED' | 'UNMAPPED'
+  }>
+  subtotal: number
+  shippingFee: number
+  total: number
+  relatedOrders?: Array<{
+    id: string
+    externalNumber: string | null
+    status: string
+    total: number
+    currency: string
+    createdAt: string
+  }>
+  relatedCount?: number
+  probableDuplicate?: boolean
+  /** Autres commandes même téléphone créées dans les 48 h (alerte doublon). */
+  phoneOrdersIn48h?: {
+    count: number
+    others: Array<{ id: string; externalNumber: string | null }>
+  }
+  callScript?: string | null
+  upsellScript?: string | null
+  history: {
+    count: number
+    returnRate: number
+    highRisk: boolean
+    items: Array<{
+      id: string
+      externalNumber: string | null
+      status: string
+      total: number
+      currency: string
+      createdAt: string
+      actorName?: string | null
+    }>
+  }
+}
+
+export type OutcomeResponse = {
+  empty: boolean
+  order: ConfirmationOrderCard | null
+  undo?: { attemptId: string; expiresAt: string }
+}
+
+export function fetchConfirmationSession(token: string) {
+  return apiFetch<ConfirmationSessionState>('/confirmation/session', { token })
+}
+
+export function startConfirmationSession(token: string) {
+  return apiFetch<ConfirmationSessionState>('/confirmation/session/start', { method: 'POST', token })
+}
+
+export function pauseConfirmationSession(token: string, pauseReason?: string) {
+  return apiFetch<ConfirmationSessionState>('/confirmation/session/pause', {
+    method: 'POST',
+    token,
+    body: JSON.stringify({ pauseReason }),
+  })
+}
+
+export function releaseConfirmationLocks(token: string) {
+  return apiFetch<{ ok: boolean }>('/confirmation/release-locks', { method: 'POST', token })
+}
+
+/** sendBeacon on tab close — best-effort. */
+export function beaconReleaseLocks(token: string) {
+  const base = getApiFetchBase().replace(/\/$/, '')
+  const url = `${base}/confirmation/release-locks`
+  try {
+    const blob = new Blob([JSON.stringify({})], { type: 'application/json' })
+    // Prefer fetch keepalive with Authorization (sendBeacon cannot set headers)
+    void fetch(url, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${token}`,
+        'Content-Type': 'application/json',
+      },
+      body: '{}',
+      keepalive: true,
+    })
+    return blob
+  } catch {
+    return null
+  }
+}
+
+export function fetchScheduledCallbacks(token: string) {
+  return apiFetch<{
+    overdue: number
+    dueNextHour: number
+    items: ScheduledCallbackItem[]
+  }>('/confirmation/scheduled-callbacks', { token })
+}
+
+export function fetchMyCallbacks(token: string) {
+  return apiFetch<{
+    overdue: number
+    dueNextHour: number
+    items: ScheduledCallbackItem[]
+  }>('/confirmation/my-callbacks', { token })
+}
+
+export function fetchSupervisorBoard(token: string) {
+  return apiFetch<SupervisorBoard>('/confirmation/supervisor/board', { token })
+}
+
+export type SupervisorBoard = {
+  agents: Array<{
+    userId: string
+    name: string
+    role: string
+    status: string
+    pauseReason: string | null
+    since: string | null
+    currentOrder: {
+      id: string
+      externalNumber: string | null
+      customerName: string
+      lockedAt: string
+      sinceMs: number
+    } | null
+    processedToday: number
+    confirmedToday: number
+    confirmationRate: number | null
+    avgHandleTimeMs: number | null
+    callsPerHour: number
+    pauseMsToday: number
+    onlineMsToday?: number
+    offlineMsToday?: number
+    dailyGoal: number
+  }>
+  queue: {
+    pending: number
+    awaitingStock: number
+    callbacksDueNow: number
+    callbacksNextHour: number
+    slaBreaches: number
+    needsReview?: number
+    oldestPendingAgeMs: number | null
+    etaMinutes: number | null
+    onlineAgents: number
+  }
+  alerts: Array<{ type: string; message: string }>
+  at: string
+}
+
+export function supervisorReleaseLock(token: string, orderId: string) {
+  return apiFetch<{ ok: boolean }>(`/confirmation/supervisor/release/${orderId}`, {
+    method: 'POST',
+    token,
+  })
+}
+
+export function supervisorForcePresence(
+  token: string,
+  userId: string,
+  status: 'PAUSE' | 'OFFLINE',
+  pauseReason?: string,
+) {
+  return apiFetch('/confirmation/supervisor/force-presence', {
+    method: 'POST',
+    token,
+    body: JSON.stringify({ userId, status, pauseReason }),
+  })
+}
+
+export function resumeConfirmationSession(token: string) {
+  return apiFetch<ConfirmationSessionState>('/confirmation/session/resume', { method: 'POST', token })
+}
+
+export function endConfirmationSession(token: string) {
+  return apiFetch<ConfirmationSessionState>('/confirmation/session/end', { method: 'POST', token })
+}
+
+export function fetchConfirmationNext(token: string) {
+  return apiFetch<{ empty: boolean; order: ConfirmationOrderCard | null }>('/confirmation/next', { token })
+}
+
+/** SSE file d’appels — Auth Bearer. Relance automatiquement via le caller. */
+export function openConfirmationStream(
+  token: string,
+  handlers: {
+    onAvailable: (payload: { reason?: string; orderId?: string }) => void
+    onError?: (err: unknown) => void
+  },
+  signal: AbortSignal,
+): Promise<void> {
+  const base = getApiFetchBase().replace(/\/$/, '')
+  return (async () => {
+    const res = await fetch(`${base}/confirmation/stream`, {
+      headers: {
+        Authorization: `Bearer ${token}`,
+        Accept: 'text/event-stream',
+      },
+      signal,
+    })
+    if (!res.ok || !res.body) {
+      throw new Error(`SSE ${res.status}`)
+    }
+    const reader = res.body.getReader()
+    const decoder = new TextDecoder()
+    let buf = ''
+    let eventName = 'message'
+    while (!signal.aborted) {
+      const { done, value } = await reader.read()
+      if (done) break
+      buf += decoder.decode(value, { stream: true })
+      const parts = buf.split('\n')
+      buf = parts.pop() ?? ''
+      for (const line of parts) {
+        if (line.startsWith('event:')) {
+          eventName = line.slice(6).trim()
+          continue
+        }
+        if (line.startsWith('data:') && eventName === 'order.available') {
+          try {
+            const data = JSON.parse(line.slice(5).trim()) as {
+              reason?: string
+              orderId?: string
+            }
+            handlers.onAvailable(data)
+          } catch {
+            /* ignore malformed */
+          }
+          eventName = 'message'
+        }
+        if (line === '') eventName = 'message'
+      }
+    }
+  })().catch((err) => {
+    if (signal.aborted) return
+    handlers.onError?.(err)
+    throw err
+  })
+}
+
+export function confirmationHeartbeat(token: string) {
+  return apiFetch<{ ok: boolean; renewed: number; dropped?: boolean }>(
+    '/confirmation/heartbeat',
+    { method: 'POST', token },
+  )
+}
+
+export function submitConfirmationOutcome(
+  token: string,
+  body: {
+    outcome: CallOutcome
+    reason?: string
+    recallPreset?: RecallPreset
+    callbackAt?: string
+    confirmStatus?: ConfirmStatusTarget
+    orderIds?: string[]
+  },
+) {
+  return apiFetch<OutcomeResponse>('/confirmation/outcome', {
+    method: 'POST',
+    token,
+    body: JSON.stringify(body),
+  })
+}
+
+export function skipConfirmationOrder(token: string) {
+  return apiFetch<{ empty: boolean; order: ConfirmationOrderCard | null }>('/confirmation/skip', {
+    method: 'POST',
+    token,
+  })
+}
+
+export function undoConfirmationAttempt(token: string, attemptId: string) {
+  return apiFetch<{ empty: boolean; order: ConfirmationOrderCard }>('/confirmation/undo/' + attemptId, {
+    method: 'POST',
+    token,
+  })
+}
+
+export function fetchConfirmationSettings(token: string) {
+  return apiFetch<TenantConfirmationSettings>('/confirmation/settings', { token })
+}
+
+export function patchConfirmationSettings(token: string, body: Partial<TenantConfirmationSettings>) {
+  return apiFetch<TenantConfirmationSettings>('/confirmation/settings', {
+    method: 'PATCH',
+    token,
+    body: JSON.stringify(body),
+  })
+}
+
+export function fetchUnreachableOrders(token: string) {
+  return apiFetch<{
+    items: Array<{
+      id: string
+      externalNumber: string | null
+      customerName: string
+      phone: string
+      attemptCount: number
+      unreachableAt: string | null
+      status: string
+      total: number
+      currency: string
+    }>
+  }>('/confirmation/unreachable', { token })
+}
+
+export function fetchOrderConfirmationAttempts(token: string, orderId: string) {
+  return apiFetch<{
+    attemptCount: number
+    callbackAt: string | null
+    attempts: ConfirmationAttemptRow[]
+  }>(`/confirmation/orders/${orderId}/attempts`, { token })
+}
+
+export function saveConfirmationPrefs(token: string, prefs: ConfirmationPrefs) {
+  return apiFetch<ConfirmationSessionState>('/confirmation/prefs', {
+    method: 'PATCH',
+    token,
+    body: JSON.stringify(prefs),
+  })
+}
+
+export function patchConfirmationOrder(
+  token: string,
+  id: string,
+  body: Record<string, unknown>,
+) {
+  return apiFetch<{ empty: boolean; order: ConfirmationOrderCard }>('/confirmation/order/' + id, {
+    method: 'PATCH',
+    token,
+    body: JSON.stringify(body),
+  })
+}
+
+export function setMemberDailyGoal(token: string, membershipId: string, goal: number) {
+  return apiFetch<{ id: string; dailyConfirmationGoal: number }>(
+    `/confirmation/members/${membershipId}/daily-goal`,
+    { method: 'PATCH', token, body: JSON.stringify({ goal }) },
+  )
+}
+
+export function whatsappUrl(phoneE164: string): string {
+  const digits = phoneE164.replace(/\D/g, '')
+  const withCc = digits.startsWith('216') ? digits : `216${digits.replace(/^0+/, '')}`
+  return `https://wa.me/${withCc}`
+}
+
+export const OUTCOME_LABELS: Record<string, string> = {
+  confirmed: 'Confirmée',
+  recall: 'Rappeler',
+  postpone: 'Rappeler',
+  hesitant: 'Hésitant',
+  no_answer: 'Ne répond pas',
+  busy: 'Occupé',
+  phone_off: 'Tél. éteint',
+  cancelled: 'Annulée',
+  price_refuse: 'Refus prix',
+  delivery_refuse: 'Refus livraison',
+  fake_number: 'Faux numéro',
+  wrong_number: 'Mauvais numéro',
+  duplicate: 'Doublon',
+  product_unavailable: 'Produit indisponible',
+  out_of_zone: 'Hors zone',
+  test_order: 'Commande test',
+}

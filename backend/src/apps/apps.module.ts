@@ -16,11 +16,13 @@ import { ConnectionsService } from './core/connections.service'
 import { CredentialsCryptoService } from './core/credentials-crypto'
 import { GdprWebhooksController } from './core/gdpr-webhooks.controller'
 import { GdprWebhooksService } from './core/gdpr-webhooks.service'
-import { NotificationsService } from './core/notifications.service'
+import { InventoryConsistencyCron } from './core/inventory-consistency.cron'
+import { NotificationsModule } from './core/notifications.module'
 import { OrderIngestService } from './core/order-ingest.service'
 import { PiiPurgeService } from './core/pii-purge.service'
 import { PublicApiUrlService } from './core/public-api-url.service'
 import { ReconcileService } from './core/reconcile.service'
+import { WebhookDiagnoseService } from './core/webhook-diagnose.service'
 import { WebhookIngestController } from './core/webhook-ingest.controller'
 import { WebhookWorker } from './core/webhook-worker'
 import { SuperAdminOrTenantsManageGuard } from './guards/super-admin-or-tenants-manage.guard'
@@ -33,6 +35,7 @@ import { WooCommerceAdapter } from './providers/woocommerce/woocommerce.adapter'
   imports: [
     ConfigModule,
     ScheduleModule.forRoot(),
+    NotificationsModule,
     forwardRef(() => ConfirmationModule),
     forwardRef(() => OrdersModule),
     forwardRef(() => InventoryModule),
@@ -50,12 +53,13 @@ import { WooCommerceAdapter } from './providers/woocommerce/woocommerce.adapter'
     CredentialsCryptoService,
     ConnectionsService,
     ConnectionRequestsService,
-    NotificationsService,
     OrderIngestService,
     ReconcileService,
     PiiPurgeService,
     GdprWebhooksService,
     AppsObservabilityService,
+    WebhookDiagnoseService,
+    InventoryConsistencyCron,
     WebhookWorker,
     AppRegistry,
     ShopifyAdapter,
@@ -68,11 +72,12 @@ import { WooCommerceAdapter } from './providers/woocommerce/woocommerce.adapter'
     AppRegistry,
     ConnectionsService,
     CredentialsCryptoService,
-    NotificationsService,
     OrderIngestService,
     ConnectionRequestsService,
     ReconcileService,
     PublicApiUrlService,
+    ShopifyAdapter,
+    AppsObservabilityService,
   ],
 })
 export class AppsModule {}

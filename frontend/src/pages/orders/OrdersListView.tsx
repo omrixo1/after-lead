@@ -11,19 +11,32 @@ import {
   DataTableRow,
   statusTone,
 } from '@/components/data-table'
-import { fetchOrders, fetchOrderSources, type ApiOrder } from '@/lib/orders-api'
+import {
+  API_TO_UI_STATUS,
+  fetchOrders,
+  fetchOrderSources,
+  type OrderListItem,
+} from '@/lib/orders-api'
+import { formatOrderRef } from '@/lib/format-order-ref'
 import { useI18n } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 
 const STATUS_TONE: Record<string, keyof typeof statusTone> = {
   PENDING: 'amber',
   CONFIRMED: 'blue',
-  READY: 'sky',
-  SHIPPED: 'indigo',
+  AWAITING_STOCK: 'violet',
+  PACKING: 'indigo',
+  READY_TO_SHIP: 'indigo',
+  POSTPONED: 'orange',
+  SHIPPED: 'sky',
+  OUT_FOR_DELIVERY: 'cyan',
+  DELIVERY_FAILED: 'red',
   DELIVERED: 'green',
   CANCELLED: 'red',
-  RETURNED: 'orange',
-  PAID: 'teal',
+  RETURN_IN_TRANSIT: 'rose',
+  RETURNED: 'stone',
+  PAID: 'emerald',
+  UNREACHABLE: 'stone',
 }
 
 type EmptyKey =
@@ -57,7 +70,7 @@ function formatDate(iso: string) {
 export function OrdersListView({ title, emptyKey, label, status }: Props) {
   const { t } = useI18n()
   const { token } = useAuth()
-  const [items, setItems] = useState<ApiOrder[]>([])
+  const [items, setItems] = useState<OrderListItem[]>([])
   const [total, setTotal] = useState(0)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -90,7 +103,7 @@ export function OrdersListView({ title, emptyKey, label, status }: Props) {
         status,
         source: source || undefined,
         q: q.trim() || undefined,
-        take: 50,
+        pageSize: 50,
       })
         .then((res) => {
           if (cancelled) return
@@ -171,26 +184,28 @@ export function OrdersListView({ title, emptyKey, label, status }: Props) {
         >
           {items.map((row) => {
             const tone = STATUS_TONE[row.status] ?? 'slate'
+            const uiStatus = API_TO_UI_STATUS[row.status] ?? row.status
+            const location = row.governorate || row.city || '—'
             return (
               <DataTableRow key={row.id}>
                 <DataTableCell>
                   <CellPrimarySecondary
-                    primary={row.externalNumber || row.externalId || row.id.slice(0, 8)}
+                    primary={formatOrderRef(row.externalNumber, row.id)}
                     secondary={
                       row.externalChangedAt
-                        ? `${row.customerName || '—'} · Modifiée sur Shopify`
+                        ? `${row.customerName || '—'} · Modifiée sur la boutique`
                         : row.customerName || '—'
                     }
                   />
                 </DataTableCell>
                 <DataTableCell>
                   <CellPrimarySecondary
-                    primary={row.customerPhone || '—'}
-                    secondary={row.customerEmail || '—'}
+                    primary={row.phone || '—'}
+                    secondary={row.linesSummary?.title || '—'}
                   />
                 </DataTableCell>
                 <DataTableCell>
-                  <span className="text-[13px] text-neutral-500">{row.shippingCity || '—'}</span>
+                  <span className="text-[13px] text-neutral-500">{location}</span>
                 </DataTableCell>
                 <DataTableCell>
                   <span
@@ -199,11 +214,11 @@ export function OrdersListView({ title, emptyKey, label, status }: Props) {
                       statusTone[tone],
                     )}
                   >
-                    {row.status}
+                    {uiStatus}
                   </span>
                 </DataTableCell>
                 <DataTableCell align="end">
-                  <CellAmount value={Number(row.total).toFixed(2)} currency={row.currency} />
+                  <CellAmount value={Number(row.total).toFixed(3)} currency={row.currency} />
                 </DataTableCell>
                 <DataTableCell>
                   <span className="truncate text-[13px] text-neutral-500">

@@ -11,12 +11,19 @@ import type {
   HeadersMap,
   WebhookEventMeta,
 } from '../../core/app-adapter.interface'
-import { headerValue } from '../../core/app-adapter.interface'
+import { buildCapabilities, headerValue } from '../../core/app-adapter.interface'
 import { ConnectionsService } from '../../core/connections.service'
 import { CredentialsCryptoService } from '../../core/credentials-crypto'
 import type { NormalizedOrder } from '../../core/normalized-order'
+import type { ExternalLocation, NormalizedCatalogProduct } from '../../core/provider-catalog.types'
 import { ProviderAuthError } from '../../core/provider-auth-error'
 import { assertSafePublicHttpsUrl } from '../../core/site-url'
+import {
+  wooDefaultLocation,
+  wooFetchCatalog,
+  wooFetchInventoryAvailable,
+  WOO_DEFAULT_LOCATION_ID,
+} from './woocommerce-catalog'
 import { mapWooOrder } from './woocommerce-mapper'
 import { type WooCredentials, verifyWooSignature } from './woocommerce-verify'
 
@@ -28,13 +35,15 @@ export class WooCommerceAdapter implements AppAdapter {
   readonly category = 'store' as const
   readonly authType = 'api_key' as const
   readonly description = 'Connectez une boutique WooCommerce via clé REST API.'
-  readonly capabilities = {
-    webhooks: true,
-    reconcile: true,
-    pushFulfillment: false,
-    cancel: false,
-    syncProducts: false,
-  }
+  readonly capabilities = buildCapabilities({
+    orders: { webhooks: true, reconcile: true, cancel: false },
+    catalog: { sync: true, webhooks: true },
+    inventory: { read: true, webhooks: true, write: false },
+    locations: false,
+    fulfillment: { push: false },
+    abandonedCarts: false,
+    gdpr: false,
+  })
 
   constructor(
     private readonly connections: ConnectionsService,
@@ -111,7 +120,14 @@ export class WooCommerceAdapter implements AppAdapter {
   async registerWebhooks(connection: AppConnection): Promise<void> {
     const creds = this.crypto.decryptJson<WooCredentials>(connection.credentialsEnc)
     const deliveryUrl = `${this.publicApiUrl()}/webhooks/woocommerce/${connection.id}`
-    const topics = ['order.created', 'order.updated', 'order.deleted']
+    const topics = [
+      'order.created',
+      'order.updated',
+      'order.deleted',
+      'product.created',
+      'product.updated',
+      'product.deleted',
+    ]
     for (const topic of topics) {
       await fetch(`${creds.siteUrl}/wp-json/wc/v3/webhooks`, {
         method: 'POST',
@@ -128,6 +144,32 @@ export class WooCommerceAdapter implements AppAdapter {
         }),
       }).catch(() => undefined)
     }
+  }
+
+  async fetchCatalog(connection: AppConnection): Promise<NormalizedCatalogProduct[]> {
+    return wooFetchCatalog({ connection, crypto: this.crypto })
+  }
+
+  async fetchLocations(connection: AppConnection): Promise<ExternalLocation[]> {
+    return [wooDefaultLocation(connection)]
+  }
+
+  async fetchInventoryAvailable(
+    connection: AppConnection,
+    inventoryItemId: string,
+    _externalLocationId?: string | null,
+  ): Promise<number | null> {
+    return wooFetchInventoryAvailable({ connection, crypto: this.crypto, inventoryItemId })
+  }
+
+  async fetchInventoryByLocation(
+    connection: AppConnection,
+    inventoryItemId: string,
+  ): Promise<Map<string, number>> {
+    const qty = await this.fetchInventoryAvailable(connection, inventoryItemId)
+    const out = new Map<string, number>()
+    if (qty != null) out.set(WOO_DEFAULT_LOCATION_ID, qty)
+    return out
   }
 
   async fetchOrdersSince(connection: AppConnection, since: Date): Promise<NormalizedOrder[]> {
@@ -164,9 +206,10 @@ export class WooCommerceAdapter implements AppAdapter {
 
   private publicApiUrl() {
     return (
+      // Prefer ConfigService (loaded from .env); avoid raw process.env shell overrides.
       this.config.get<string>('PUBLIC_API_URL')?.replace(/\/$/, '') ||
       this.config.get<string>('BACKEND_PUBLIC_URL')?.replace(/\/$/, '') ||
-      'http://localhost:5002'
+      'http://localhost:5001'
     )
   }
 }

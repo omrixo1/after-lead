@@ -84,7 +84,6 @@ query OrdersSince($cursor: String, $query: String!, $first: Int!) {
         totalPriceSet { shopMoney { amount currencyCode } }
         totalShippingPriceSet { shopMoney { amount currencyCode } }
         paymentGatewayNames
-        customer { firstName lastName email phone }
         shippingAddress {
           firstName lastName phone city address1 address2 province
         }
@@ -117,7 +116,13 @@ export function graphqlOrderToRestLike(node: Record<string, unknown>): Record<st
     return s?.shopMoney?.amount ?? '0'
   }
   const shipping = (node.shippingAddress ?? node.billingAddress ?? {}) as Record<string, unknown>
-  const customer = (node.customer ?? {}) as Record<string, unknown>
+  // Pas de champ customer (scope read_customers) — shipping/billing suffisent.
+  const customer = {
+    first_name: shipping.firstName,
+    last_name: shipping.lastName,
+    email: node.email,
+    phone: shipping.phone ?? node.phone,
+  }
   const lineEdges =
     ((node.lineItems as { edges?: Array<{ node?: Record<string, unknown> }> })?.edges ?? [])
   return {
@@ -139,7 +144,15 @@ export function graphqlOrderToRestLike(node: Record<string, unknown>): Record<st
     payment_gateway_names: node.paymentGatewayNames ?? [],
     gateway: Array.isArray(node.paymentGatewayNames) ? node.paymentGatewayNames[0] : undefined,
     customer,
-    shipping_address: shipping,
+    shipping_address: {
+      first_name: shipping.firstName,
+      last_name: shipping.lastName,
+      phone: shipping.phone,
+      city: shipping.city,
+      address1: shipping.address1,
+      address2: shipping.address2,
+      province: shipping.province,
+    },
     billing_address: node.billingAddress,
     line_items: lineEdges.map((e) => {
       const n = e.node ?? {}

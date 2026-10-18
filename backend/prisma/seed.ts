@@ -1,36 +1,52 @@
-import { PrismaClient } from '@prisma/client'
+import { MembershipRole, PrismaClient, UserStatus } from '@prisma/client'
+import * as bcrypt from 'bcrypt'
 
 const prisma = new PrismaClient()
 
-async function main() {
-  const placeholders = [
-    {
-      slug: 'module_dashboard',
-      name: 'Dashboard',
-      description: 'Module tableau de bord (placeholder)',
-    },
-    {
-      slug: 'module_inventory',
-      name: 'Inventory',
-      description: 'Module stocks (placeholder)',
-    },
-    {
-      slug: 'module_sales',
-      name: 'Sales',
-      description: 'Module ventes (placeholder)',
-    },
-  ]
+/** Comptes locaux pour `npm run db:local` (idempotent). */
+const LOCAL_OWNER_EMAIL = process.env.SEED_OWNER_EMAIL || 'owner@local.test'
+const LOCAL_OWNER_PASSWORD = process.env.SEED_OWNER_PASSWORD || 'LocalDev!2026Aa'
+const LOCAL_TENANT_SLUG = process.env.SEED_TENANT_SLUG || 'local-dev'
 
-  for (const r of placeholders) {
-    await prisma.role.upsert({
-      where: { slug: r.slug },
-      update: { name: r.name, description: r.description },
-      create: r,
-    })
-  }
+async function main() {
+  const passwordHash = await bcrypt.hash(LOCAL_OWNER_PASSWORD, 12)
+
+  const tenant = await prisma.tenant.upsert({
+    where: { slug: LOCAL_TENANT_SLUG },
+    update: { name: 'Local Dev' },
+    create: { name: 'Local Dev', slug: LOCAL_TENANT_SLUG },
+  })
+
+  const owner = await prisma.user.upsert({
+    where: { email: LOCAL_OWNER_EMAIL },
+    update: {
+      passwordHash,
+      status: UserStatus.ACTIVE,
+      tenantId: tenant.id,
+    },
+    create: {
+      email: LOCAL_OWNER_EMAIL,
+      passwordHash,
+      status: UserStatus.ACTIVE,
+      tenantId: tenant.id,
+      fullName: 'Local Owner',
+    },
+  })
+
+  await prisma.membership.upsert({
+    where: { userId_tenantId: { userId: owner.id, tenantId: tenant.id } },
+    update: { role: MembershipRole.OWNER, disabledAt: null },
+    create: {
+      userId: owner.id,
+      tenantId: tenant.id,
+      role: MembershipRole.OWNER,
+    },
+  })
 
   // eslint-disable-next-line no-console
-  console.log('Rôles modules seedés. Le compte super admin se crée en base (voir README / npm run create-super-admin).')
+  console.log(
+    `Seed OK · tenant=${tenant.slug} · owner=${LOCAL_OWNER_EMAIL} / ${LOCAL_OWNER_PASSWORD}`,
+  )
 }
 
 main()

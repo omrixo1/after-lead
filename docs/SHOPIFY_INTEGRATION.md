@@ -40,6 +40,10 @@ Unique `(provider, externalAccountId)`.
 Statuts : `REQUESTED` \| `IN_PROGRESS` \| `READY_TO_INSTALL` \| `COMPLETED` \| `CANCELLED` \| `REJECTED`.  
 Pas d’unicité DB ; blocage applicatif même shop (même tenant + **autre tenant** actif).
 
+**Lien d’install stable** (marchand / WhatsApp / admin) : `{PUBLIC_API_URL}/apps/shopify/start/:requestToken` — token opaque aléatoire, hash SHA-256 en DB (`installTokenHash`), TTL **14 jours**, un seul actif par demande.  
+Au clic : validation token + statut `READY_TO_INSTALL` → nouveau nonce/state OAuth (TTL 15 min) → 302 vers l’authorize Shopify.  
+Admin : « Régénérer le lien ». Token expiré/invalide → page HTML « Lien expiré, contactez After Lead ».
+
 ### Order
 
 Lignes en JSON. `raw` = **résumé minimisé** (id, name, statuses, line_item_count) — pas le payload complet.  
@@ -63,8 +67,9 @@ Lignes en JSON. `raw` = **résumé minimisé** (id, name, statuses, line_item_co
 ### a–d Connexion
 
 1. Merchant → `POST /apps/shopify/request` → `REQUESTED` (+ notify admins).
-2. Admin → `IN_PROGRESS` puis register credentials → `AppConnection PENDING` + `READY_TO_INSTALL`.
-3. Install : `GET /apps/shopify/install` (HMAC clientSecret) → authorize → `GET /apps/shopify/callback` (state `OAUTH_STATE_SECRET`, TTL 15m, nonce one-shot) → token → `CONNECTED` + webhooks + request `COMPLETED`.
+2. Admin → `IN_PROGRESS` puis register credentials → `AppConnection PENDING` + `READY_TO_INSTALL` + **lien stable** (token 14j, jamais l’authorize Shopify brut dans WhatsApp/UI).
+3. Install marchand : `GET /apps/shopify/start/:token` → authorize frais → `GET /apps/shopify/callback` (state `OAUTH_STATE_SECRET`, TTL 15m, nonce one-shot) → token → `CONNECTED` + webhooks + request `COMPLETED`.  
+   Entrée Dev Dashboard (HMAC) : `GET /apps/shopify/install` reste disponible.
 4. Redirect : `{PUBLIC_APP_URL}/app/apps/shopify?connected=1`.
 
 ### e–f Webhooks commandes
@@ -96,8 +101,21 @@ Même logique watermark (`POST /apps/connections/:id/sync`).
 
 Nouveau OAuth → nouveau token ; `createPending` update unique shop.
 
-### k PUBLIC_API_URL
+### k PUBLIC_API_URL (dev stable)
 
+En local : tunnel Cloudflare **nommé** `afterlead-dev` → `https://api-dev.afterlead.io` → `localhost:5001`.
+
+```bash
+# once
+cloudflared tunnel login   # domaine afterlead.io
+cd backend && npm run dev:tunnel:setup
+# every session
+npm run dev:tunnel
+unset PUBLIC_API_URL && npm run start:dev   # ne pas laisser un vieux PUBLIC_API_URL dans le shell
+```
+
+`PUBLIC_API_URL=https://api-dev.afterlead.io`. Les quick tunnels `*.trycloudflare.com` sont **deprecated**.  
+Shopify Dev Dashboard : App URL / Redirect / compliance = ce host.  
 Boot `ShopifyWebhookBootstrapService` resync ; erreurs → `lastBootResyncError` (alert Monitoring).
 
 ```mermaid
@@ -174,7 +192,7 @@ HMAC 401 si invalide ; 200 rapide. Redact anonymise Orders + purge payloads ; da
    - **App URL** = `{PUBLIC_API_URL}/apps/shopify/install`
    - **Redirect URL** = `{PUBLIC_API_URL}/apps/shopify/callback`
    - **Compliance webhooks** (3 URLs GDPR ci-dessus)
-   - **Scopes** = `read_orders,write_orders,read_products,write_merchant_managed_fulfillment_orders` (ou `SHOPIFY_SCOPES`)
+   - **Scopes** = `read_orders,write_orders,read_products,read_inventory,write_merchant_managed_fulfillment_orders` (ou `SHOPIFY_SCOPES`)
 4. **Distribution → Custom** → domaine `xxx.myshopify.com` du client → générer le lien. **Obligatoire** hors org After Lead.
 5. Partner Dashboard → app → **API access requests → Protected customer data** (name, email, phone, address) — pour **chaque** nouvelle app.
 6. Créer une **version** et la **release** (obligatoire après tout changement d’URL).

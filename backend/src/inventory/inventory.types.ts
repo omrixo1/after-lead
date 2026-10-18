@@ -1,4 +1,4 @@
-export type OrderLineMappingStatus = 'MAPPED' | 'UNMAPPED'
+export type OrderLineMappingStatus = 'MAPPED' | 'UNMAPPED' | 'CUSTOM'
 
 export type StoredOrderLine = {
   externalProductId?: string
@@ -11,6 +11,19 @@ export type StoredOrderLine = {
   imageUrl?: string
   variantId?: string | null
   mappingStatus?: OrderLineMappingStatus
+  /** Ligne EasySell / custom sans variante canal — n’affecte pas le stock. */
+  lineType?: 'PRODUCT' | 'CUSTOM'
+  /** Snapshot catalogue au mapping (titre / image ERP). */
+  catalogTitle?: string
+  catalogImageUrl?: string
+}
+
+/** États où la commande détient une réservation locale (After Lead). */
+export const RESERVED_ORDER_STATUSES = ['CONFIRMED', 'PACKING', 'READY_TO_SHIP'] as const
+export type ReservedOrderStatus = (typeof RESERVED_ORDER_STATUSES)[number]
+
+export function isReservedStatus(status: string): boolean {
+  return (RESERVED_ORDER_STATUSES as readonly string[]).includes(status)
 }
 
 export type CatalogVariantInput = {
@@ -22,12 +35,34 @@ export type CatalogVariantInput = {
   sku?: string | null
   barcode?: string | null
   price: number
+  /** Coût unitaire canal (Shopify unitCost) — sinon null. */
+  costPrice?: number | null
   imageUrl?: string | null
   productImageUrl?: string | null
   weightGrams?: number | null
   inventoryItemId?: string | null
-  /** Qty on hand Shopify (optional initial import). */
-  shopifyOnHand?: number | null
+  /** false si inventaire non suivi côté canal. */
+  inventoryTracked?: boolean
+  /** false = digital / gift card / pas d’expédition. */
+  requiresShipping?: boolean
+  /** Qty available Shopify (somme locations) — import seulement si demandé. */
+  channelOnHand?: number | null
+}
+
+/**
+ * Affichage « suivi » inventaire.
+ * Root cause historique : `inventoryTracked && mappedToMaster` masquait la qty même
+ * quand un InventoryLevel local existait (ex. sync tracked=false ou mapping master manquant).
+ * Règle : « Non suivi » seulement si tracking Shopify off ET aucun niveau local.
+ */
+export function isInventoryDisplayTracked(args: {
+  inventoryTracked?: boolean | null
+  hasLocalLevel: boolean
+  mappedToMaster?: boolean
+}): boolean {
+  if (args.hasLocalLevel) return true
+  if (args.inventoryTracked === false) return false
+  return args.mappedToMaster !== false
 }
 
 export type StockShortage = {
@@ -36,4 +71,24 @@ export type StockShortage = {
   sku: string | null
   need: number
   available: number
+}
+
+/** Message drawer / UI pour commandes AWAITING_STOCK. */
+export function formatStockHoldReason(shortages: StockShortage[]): string {
+  if (!shortages.length) return 'En attente de stock'
+  const parts = shortages.map(
+    (s) => `${s.title} : ${s.available} dispo, ${s.need} demandé${s.need > 1 ? 's' : ''}`,
+  )
+  return parts.join(' · ')
+}
+
+/**
+ * Disponible unique — After Lead : onHand − reserved ; Boutique : onHand (miroir).
+ * À utiliser partout (pick, UI, levelsForVariants).
+ */
+export function availableOf(
+  level: Pick<{ onHand: number; reserved: number }, 'onHand' | 'reserved'>,
+  channelMode: boolean,
+): number {
+  return channelMode ? level.onHand : level.onHand - level.reserved
 }

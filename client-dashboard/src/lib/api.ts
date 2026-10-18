@@ -138,7 +138,7 @@ export async function apiFetch<T>(
     const relativeProxy = !/^https?:\/\//i.test(base)
     const hint = import.meta.env.DEV
       ? relativeProxy
-        ? ' Démarrez le backend : `cd backend && npm run start:dev` (port dans backend/.env, ex. 5002). Les appels passent par /api (proxy Vite).'
+        ? ' Démarrez le backend : `cd backend && npm run start:dev` (port dans backend/.env, défaut 5001). Les appels passent par /api (proxy Vite).'
         : /^https?:\/\//i.test(base)
           ? ' Appel direct au backend : vérifiez qu’il écoute et que CORS autorise cette page, ou retirez VITE_API_FETCH_PREFIX pour utiliser /api.'
           : ''
@@ -182,7 +182,7 @@ export async function apiFetch<T>(
 
       if (trivial502503) {
         msg = import.meta.env.DEV
-          ? '502/503 — Proxy Vite : backend injoignable (Nest arrêté ou VITE_DEV_API_PROXY incorrect, ex. http://localhost:5002). cd backend && npm run start:dev.'
+          ? '502/503 — Proxy Vite : backend injoignable (Nest arrêté ou VITE_DEV_API_PROXY incorrect — défaut http://localhost:5001). cd backend && npm run start:dev.'
           : 'Service temporairement indisponible. Réessayez dans un instant.'
       }
     }

@@ -7,12 +7,15 @@ import {
 import { MembershipRole, OrderStatus, Prisma } from '@prisma/client'
 
 import {
+  cleanCustomerName,
   formatTnPhoneDisplay,
   normalizeTnPhone,
   phoneSearchDigits,
 } from '../apps/core/normalized-order'
-import { allowedNextStatuses } from '../apps/core/order-status'
-import type { StoredOrderLine } from '../inventory/inventory.types'
+import { allowedNextStatuses, ORDER_STATUS_LABEL_FR } from '../apps/core/order-status'
+import { displayProductTitle } from '../confirmation/confirmation.types'
+import { formatStockHoldReason, type StoredOrderLine } from '../inventory/inventory.types'
+import { StockService } from '../inventory/stock.service'
 import { PrismaService } from '../prisma/prisma.service'
 import { OrderTransitionService } from './order-transition.service'
 import type { ReturnLineDecision, TransitionSource } from './order-transition.types'
@@ -40,6 +43,9 @@ const LIST_SELECT = {
   shippingAddress: true,
   shippingGov: true,
   shippingNotes: true,
+  deliveryNote: true,
+  internalNote: true,
+  packageOpen: true,
   lines: true,
   warehouseId: true,
   externalStatus: true,
@@ -55,6 +61,7 @@ const LIST_SELECT = {
   carrierUpdatedAt: true,
   deliveryAttempts: true,
   shipmentSyncedAt: true,
+  shipmentLastError: true,
   labelPrintedAt: true,
   printCount: true,
   pickupDate: true,
@@ -95,6 +102,7 @@ export class OrdersService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly transitions: OrderTransitionService,
+    private readonly stock: StockService,
   ) {}
 
   async list(args: OrdersListQuery) {
@@ -116,13 +124,93 @@ export class OrdersService {
       this.prisma.order.count({ where }),
     ])
 
+    const awaitingPage = rows.some((r) => r.status === OrderStatus.AWAITING_STOCK)
+    const items = await Promise.all(
+      rows.map(async (row) => {
+        const base = this.toListRow(row)
+        if (row.status !== OrderStatus.AWAITING_STOCK) return base
+        const lines = Array.isArray(row.lines) ? (row.lines as StoredOrderLine[]) : []
+        const shortages = await this.stock.computeShortages({
+          tenantId: args.tenantId,
+          lines,
+          shippingGov: row.shippingGov,
+        })
+        return {
+          ...base,
+          shortages,
+          stockHoldReason: formatStockHoldReason(shortages),
+        }
+      }),
+    )
+
+    const purchaseNeeds = awaitingPage
+      ? await this.purchaseNeedsForAwaiting(args)
+      : undefined
+
     return {
-      items: rows.map((row) => this.toListRow(row)),
+      items,
       total,
       page,
       pageSize,
       pageCount: Math.max(1, Math.ceil(total / pageSize)),
+      ...(purchaseNeeds ? { purchaseNeeds } : {}),
     }
+  }
+
+  /** Agrégat qty manquante par variante (achats) pour le filtre Attente stock courant. */
+  private async purchaseNeedsForAwaiting(args: OrdersListQuery) {
+    const where = await this.buildWhere({
+      ...args,
+      status: OrderStatus.AWAITING_STOCK,
+      page: undefined,
+      pageSize: undefined,
+    })
+    const orders = await this.prisma.order.findMany({
+      where,
+      select: { lines: true, shippingGov: true },
+      take: 500,
+    })
+    const byVariant = new Map<
+      string,
+      { title: string; sku: string | null; need: number; available: number }
+    >()
+    for (const order of orders) {
+      const lines = Array.isArray(order.lines) ? (order.lines as StoredOrderLine[]) : []
+      const shortages = await this.stock.computeShortages({
+        tenantId: args.tenantId,
+        lines,
+        shippingGov: order.shippingGov,
+      })
+      for (const s of shortages) {
+        const prev = byVariant.get(s.variantId)
+        byVariant.set(s.variantId, {
+          title: s.title,
+          sku: s.sku,
+          need: (prev?.need ?? 0) + s.need,
+          available: Math.min(prev?.available ?? s.available, s.available),
+        })
+      }
+    }
+    return [...byVariant.entries()]
+      .map(([variantId, v]) => ({ variantId, ...v }))
+      .sort((a, b) => b.need - a.need)
+  }
+
+  /** IDs matching filters (select-all cross-page), capped. */
+  async listIds(args: OrdersListQuery, cap = 2000) {
+    const where = await this.buildWhere(args)
+    const sortField = args.sort === 'updatedAt' || args.sort === 'total' ? args.sort : 'createdAt'
+    const sortDir = args.sortDir === 'asc' ? 'asc' : 'desc'
+    const [rows, total] = await Promise.all([
+      this.prisma.order.findMany({
+        where,
+        orderBy: { [sortField]: sortDir },
+        take: Math.min(Math.max(1, cap), 5000),
+        select: { id: true },
+      }),
+      this.prisma.order.count({ where }),
+    ])
+    return { ids: rows.map((r) => r.id), total, capped: total > rows.length }
   }
 
   async counts(args: Omit<OrdersListQuery, 'status' | 'page' | 'pageSize' | 'sort' | 'sortDir'>) {
@@ -184,33 +272,116 @@ export class OrdersService {
     if (!row) throw new NotFoundException('Commande introuvable')
     const { statusHistory, confirmationAttempts, attemptCount, callbackAt, unreachableAt, ...rest } =
       row
-    const agentIds = [...new Set(confirmationAttempts.map((a) => a.agentUserId))]
-    const agents = agentIds.length
+
+    const [manifestItem, movements, duplicatePeer] = await Promise.all([
+      this.prisma.shippingManifestItem.findFirst({
+        where: { orderId: id, manifest: { tenantId } },
+        orderBy: { scannedAt: 'desc' },
+        select: {
+          scannedAt: true,
+          manifest: {
+            select: {
+              id: true,
+              code: true,
+              status: true,
+              createdAt: true,
+              closedAt: true,
+              validatedAt: true,
+              courierLabel: true,
+              courierUserId: true,
+            },
+          },
+        },
+      }),
+      this.prisma.inventoryMovement.findMany({
+        where: { tenantId, orderId: id },
+        orderBy: { createdAt: 'desc' },
+        take: 50,
+        select: {
+          id: true,
+          type: true,
+          qty: true,
+          reason: true,
+          actorUserId: true,
+          createdAt: true,
+          warehouse: { select: { id: true, name: true, code: true } },
+          variant: { select: { id: true, sku: true, title: true } },
+        },
+      }),
+      rest.customerPhone
+        ? this.prisma.order.findFirst({
+            where: {
+              tenantId,
+              id: { not: id },
+              customerPhone: rest.customerPhone,
+              createdAt: { gte: new Date(Date.now() - 48 * 60 * 60 * 1000) },
+            },
+            select: { id: true },
+          })
+        : Promise.resolve(null),
+    ])
+
+    const actorIds = [
+      ...confirmationAttempts.map((a) => a.agentUserId),
+      ...statusHistory.map((h) => h.actorUserId),
+      ...movements.map((m) => m.actorUserId),
+      manifestItem?.manifest.courierUserId ?? null,
+    ]
+    const uniqueActorIds = [...new Set(actorIds.filter((x): x is string => Boolean(x)))]
+    const actors = uniqueActorIds.length
       ? await this.prisma.user.findMany({
-          where: { id: { in: agentIds } },
+          where: { id: { in: uniqueActorIds } },
           select: { id: true, fullName: true, email: true },
         })
       : []
-    const agentName = new Map(
-      agents.map((a) => [a.id, a.fullName?.trim() || a.email || a.id.slice(0, 8)]),
+    const actorName = new Map(
+      actors.map((a) => [a.id, a.fullName?.trim() || a.email || a.id.slice(0, 8)]),
     )
     const lastCallbackAttempt =
       confirmationAttempts.find((a) => a.callbackAt != null) ?? confirmationAttempts[0] ?? null
 
+    const courierLabel =
+      manifestItem?.manifest.courierLabel?.trim() ||
+      (manifestItem?.manifest.courierUserId
+        ? actorName.get(manifestItem.manifest.courierUserId) ?? null
+        : null)
+
+    const manifest = manifestItem
+      ? {
+          id: manifestItem.manifest.id,
+          code: manifestItem.manifest.code,
+          status: manifestItem.manifest.status,
+          createdAt: manifestItem.manifest.createdAt.toISOString(),
+          closedAt: manifestItem.manifest.closedAt?.toISOString() ?? null,
+          validatedAt: manifestItem.manifest.validatedAt?.toISOString() ?? null,
+          scannedAt: manifestItem.scannedAt.toISOString(),
+          courierLabel,
+        }
+      : null
+
+    const detailBase = this.toDetailRow(rest)
+    const statusHistoryOut = statusHistory.map((h) => ({
+      ...h,
+      createdAt: h.createdAt.toISOString(),
+      actorName: h.actorUserId ? actorName.get(h.actorUserId) ?? null : null,
+      fromStatusLabel: h.fromStatus
+        ? ORDER_STATUS_LABEL_FR[h.fromStatus] ?? h.fromStatus
+        : null,
+      toStatusLabel: ORDER_STATUS_LABEL_FR[h.toStatus] ?? h.toStatus,
+    }))
+
     return {
-      ...this.toDetailRow(rest),
+      ...detailBase,
       attemptCount,
       callbackAt: callbackAt?.toISOString() ?? null,
       callbackScheduledByUserId: lastCallbackAttempt?.agentUserId ?? null,
       callbackScheduledByName: lastCallbackAttempt
-        ? agentName.get(lastCallbackAttempt.agentUserId) ?? null
+        ? actorName.get(lastCallbackAttempt.agentUserId) ?? null
         : null,
       unreachableAt: unreachableAt?.toISOString() ?? null,
       allowedNextStatuses: allowedNextStatuses(row.status),
-      statusHistory: statusHistory.map((h) => ({
-        ...h,
-        createdAt: h.createdAt.toISOString(),
-      })),
+      probableDuplicate: Boolean(duplicatePeer),
+      statusHistory: statusHistoryOut,
       confirmationAttempts: confirmationAttempts.map((a) => ({
         id: a.id,
         outcome: a.outcome,
@@ -218,10 +389,91 @@ export class OrdersService {
         callbackAt: a.callbackAt?.toISOString() ?? null,
         nextStatus: a.nextStatus,
         agentUserId: a.agentUserId,
-        agentName: agentName.get(a.agentUserId) ?? a.agentUserId.slice(0, 8),
+        agentName: actorName.get(a.agentUserId) ?? a.agentUserId.slice(0, 8),
         createdAt: a.createdAt.toISOString(),
       })),
+      manifest,
+      stockMovements: movements.map((m) => ({
+        id: m.id,
+        type: m.type,
+        qty: m.qty,
+        reason: m.reason,
+        actorUserId: m.actorUserId,
+        actorName: m.actorUserId ? actorName.get(m.actorUserId) ?? null : null,
+        createdAt: m.createdAt.toISOString(),
+        warehouse: m.warehouse,
+        variant: m.variant,
+      })),
+      shipmentEvents: this.buildShipmentEvents(
+        { ...detailBase, statusHistory: statusHistoryOut },
+        manifest,
+      ),
     }
+  }
+
+  private buildShipmentEvents(
+    detail: {
+      labelPrintedAt?: string | null
+      printCount?: number
+      shipmentSyncedAt?: string | null
+      trackingNumber?: string | null
+      carrierStatusRaw?: string | null
+      carrierUpdatedAt?: string | null
+      statusHistory?: Array<{
+        toStatus: string
+        createdAt: string
+        reason?: string | null
+      }>
+    },
+    manifest: { code: string; scannedAt: string; status: string } | null,
+  ) {
+    const events: Array<{ at: string; label: string; detail?: string | null }> = []
+    if (detail.labelPrintedAt) {
+      events.push({
+        at: detail.labelPrintedAt,
+        label: 'Étiquette imprimée',
+        detail: detail.printCount ? `${detail.printCount} impression(s)` : null,
+      })
+    }
+    if (manifest) {
+      events.push({
+        at: manifest.scannedAt,
+        label: `Ajoutée au manifeste #${manifest.code}`,
+        detail: manifest.status,
+      })
+    }
+    if (detail.shipmentSyncedAt) {
+      events.push({
+        at: detail.shipmentSyncedAt,
+        label: 'Expédition synchronisée',
+        detail: detail.trackingNumber ? `Tracking ${detail.trackingNumber}` : null,
+      })
+    }
+    if (detail.carrierStatusRaw && detail.carrierUpdatedAt) {
+      events.push({
+        at: detail.carrierUpdatedAt,
+        label: 'Statut transporteur',
+        detail: detail.carrierStatusRaw,
+      })
+    }
+    for (const h of detail.statusHistory ?? []) {
+      if (
+        h.toStatus === OrderStatus.SHIPPED ||
+        h.toStatus === OrderStatus.OUT_FOR_DELIVERY ||
+        h.toStatus === OrderStatus.DELIVERED ||
+        h.toStatus === OrderStatus.RETURN_IN_TRANSIT ||
+        h.toStatus === OrderStatus.RETURNED ||
+        h.toStatus === OrderStatus.DELIVERY_FAILED
+      ) {
+        events.push({
+          at: h.createdAt,
+          label: ORDER_STATUS_LABEL_FR[h.toStatus as OrderStatus] ?? h.toStatus,
+          detail: h.reason,
+        })
+      }
+    }
+    events.sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : 0))
+    return events
   }
 
   async updateStatus(args: {
@@ -279,7 +531,7 @@ export class OrdersService {
       }>
     },
   ) {
-    const name = body.customerName?.trim()
+    const name = cleanCustomerName(body.customerName)
     const phone = normalizeTnPhone(body.customerPhone)
     if (!name) throw new BadRequestException('customerName requis')
     if (!phone) throw new BadRequestException('customerPhone requis')
@@ -525,8 +777,10 @@ export class OrdersService {
     const lines = Array.isArray(row.lines) ? (row.lines as StoredOrderLine[]) : []
     const first = lines[0]
     const qty = lines.reduce((s, l) => s + (Number(l.quantity) || 0), 0)
-    const displayTitle =
-      first?.catalogTitle || first?.title || '—'
+    const displayTitle = displayProductTitle(
+      first?.catalogTitle || first?.title,
+      first?.variantTitle,
+    )
     const displayImage =
       first?.catalogImageUrl || first?.imageUrl || null
     return {
@@ -534,7 +788,7 @@ export class OrdersService {
       externalNumber: row.externalNumber,
       source: row.source,
       connection: row.connection,
-      customerName: row.customerName,
+      customerName: cleanCustomerName(row.customerName) || row.customerName,
       phone: formatTnPhoneDisplay(row.customerPhone),
       phoneE164: row.customerPhone,
       governorate: row.shippingGov,
@@ -573,6 +827,7 @@ export class OrdersService {
         row.shipmentSyncedAt instanceof Date
           ? row.shipmentSyncedAt.toISOString()
           : (row.shipmentSyncedAt as string | null | undefined) ?? null,
+      shipmentLastError: (row as { shipmentLastError?: string | null }).shipmentLastError ?? null,
       labelPrintedAt:
         row.labelPrintedAt instanceof Date
           ? row.labelPrintedAt.toISOString()
@@ -585,7 +840,112 @@ export class OrdersService {
       createdAt: row.createdAt.toISOString(),
       updatedAt: row.updatedAt.toISOString(),
       externalChangedAt: row.externalChangedAt?.toISOString() ?? null,
+      deliveryNote:
+        (row.deliveryNote as string | null | undefined)?.trim() ||
+        (row.shippingNotes as string | null | undefined)?.trim() ||
+        null,
+      internalNote: (row.internalNote as string | null | undefined) ?? null,
+      packageOpen: (row.packageOpen as boolean | null | undefined) ?? null,
     }
+  }
+
+  async patchLabelFields(
+    tenantId: string,
+    orderId: string,
+    body: {
+      deliveryNote?: string | null
+      internalNote?: string | null
+      packageOpen?: boolean | null
+      /** @deprecated use deliveryNote */
+      shippingNotes?: string | null
+    },
+    actorUserId?: string,
+  ) {
+    const order = await this.prisma.order.findFirst({
+      where: { id: orderId, tenantId },
+      select: {
+        id: true,
+        status: true,
+        deliveryNote: true,
+        internalNote: true,
+        shippingNotes: true,
+        packageOpen: true,
+      },
+    })
+    if (!order) throw new NotFoundException('Commande introuvable')
+    const lockedStatuses: OrderStatus[] = [
+      OrderStatus.SHIPPED,
+      OrderStatus.OUT_FOR_DELIVERY,
+      OrderStatus.DELIVERED,
+      OrderStatus.RETURN_IN_TRANSIT,
+      OrderStatus.RETURNED,
+    ]
+    if (lockedStatuses.includes(order.status)) {
+      throw new BadRequestException(
+        'Remarque / ouverture non modifiables après expédition',
+      )
+    }
+
+    const data: Prisma.OrderUpdateInput = {}
+    const historyReasons: string[] = []
+
+    const nextDelivery =
+      body.deliveryNote !== undefined
+        ? body.deliveryNote?.trim() || null
+        : body.shippingNotes !== undefined
+          ? body.shippingNotes?.trim() || null
+          : undefined
+    if (nextDelivery !== undefined) {
+      const prev = order.deliveryNote?.trim() || order.shippingNotes?.trim() || null
+      if (prev !== nextDelivery) {
+        data.deliveryNote = nextDelivery
+        historyReasons.push(
+          nextDelivery
+            ? `Remarque livreur : ${nextDelivery.slice(0, 120)}`
+            : 'Remarque livreur effacée',
+        )
+      }
+    }
+    if (body.internalNote !== undefined) {
+      const next = body.internalNote?.trim() || null
+      const prev = order.internalNote?.trim() || null
+      if (prev !== next) {
+        data.internalNote = next
+        historyReasons.push(
+          next
+            ? `Note interne : ${next.slice(0, 120)}`
+            : 'Note interne effacée',
+        )
+      }
+    }
+    if (body.packageOpen !== undefined) {
+      if (order.packageOpen !== body.packageOpen) {
+        data.packageOpen = body.packageOpen
+        historyReasons.push(
+          `Ouverture du colis : ${body.packageOpen ? 'oui' : 'non'}`,
+        )
+      }
+    }
+
+    if (Object.keys(data).length === 0) {
+      return this.getById(tenantId, orderId)
+    }
+
+    await this.prisma.$transaction(async (tx) => {
+      await tx.order.update({ where: { id: orderId }, data })
+      for (const reason of historyReasons) {
+        await tx.orderStatusHistory.create({
+          data: {
+            orderId,
+            fromStatus: order.status,
+            toStatus: order.status,
+            actorUserId: actorUserId ?? null,
+            reason,
+          },
+        })
+      }
+    })
+    return this.getById(tenantId, orderId)
   }
 
   async patchCarrier(
@@ -654,6 +1014,9 @@ export class OrdersService {
   private toDetailRow(row: Parameters<OrdersService['toListRow']>[0] & {
     customerEmail: string | null
     shippingNotes: string | null
+    deliveryNote?: string | null
+    internalNote?: string | null
+    packageOpen?: boolean | null
     paymentMethod: string | null
     externalStatus: string | null
     cancelled: boolean
@@ -666,6 +1029,9 @@ export class OrdersService {
       ...this.toListRow(row),
       customerEmail: row.customerEmail,
       shippingNotes: row.shippingNotes,
+      deliveryNote: row.deliveryNote?.trim() || row.shippingNotes?.trim() || null,
+      internalNote: row.internalNote ?? null,
+      packageOpen: row.packageOpen ?? null,
       paymentMethod: row.paymentMethod,
       externalStatus: row.externalStatus,
       cancelled: row.cancelled,
@@ -673,8 +1039,10 @@ export class OrdersService {
       externalChangeSummary: row.externalChangeSummary,
       createdAtExternal: row.createdAtExternal?.toISOString() ?? null,
       lines: lines.map((l) => ({
-        title: l.catalogTitle || l.title,
-        variantTitle: l.variantTitle ?? null,
+        title: displayProductTitle(l.catalogTitle || l.title, l.variantTitle),
+        variantTitle: l.variantTitle && !/^default(\s*title)?$/i.test(l.variantTitle.trim())
+          ? l.variantTitle
+          : null,
         quantity: l.quantity,
         unitPrice: l.unitPrice,
         imageUrl: l.catalogImageUrl || l.imageUrl || null,

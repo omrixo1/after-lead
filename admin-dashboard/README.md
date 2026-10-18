@@ -29,7 +29,7 @@ App disponible sur **http://localhost:3005**
 | `VITE_API_KEY` | Clé API backend (`x-api-key`) |
 | `VITE_TURNSTILE_SITE_KEY` | Cloudflare Turnstile (login) |
 | `VITE_API_URL` | URL API (optionnel) |
-| `VITE_DEV_API_PROXY` | Cible proxy dev (défaut `http://localhost:5002`) |
+| `VITE_DEV_API_PROXY` | Cible proxy dev (défaut `http://localhost:5001`) |
 
 En dev, les appels passent par `/api` → proxy Vite vers le backend.
 

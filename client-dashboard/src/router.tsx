@@ -1,4 +1,4 @@
-import { lazy, Suspense } from 'react'
+import { lazy, Suspense, type ReactNode } from 'react'
 import { createBrowserRouter, Navigate, Outlet, RouterProvider } from 'react-router-dom'
 
 import { homePathForUser, isPlatformUser } from '@/auth/access'
@@ -8,21 +8,52 @@ import { RouteErrorFallback } from '@/components/RouteErrorFallback'
 import { ShellSkeleton } from '@/components/platform/platform-skeletons'
 import { AcceptInvitePage } from '@/pages/invite/AcceptInvitePage'
 import { AdminShell } from '@/pages/AdminShell'
-import { DashboardPage } from '@/pages/DashboardPage'
-import { MerchantDetailPage, MerchantsPage } from '@/pages/MerchantsPage'
-import { MonitoringPage } from '@/pages/MonitoringPage'
 import { LoginPage } from '@/pages/LoginPage'
-import { PlatformAdminsPage } from '@/pages/platform/PlatformAdminsPage'
-import { PlatformAppDetailPage } from '@/pages/platform/PlatformAppDetailPage'
-import { PlatformAppsPage } from '@/pages/platform/PlatformAppsPage'
-import { PlatformAuditPage } from '@/pages/platform/PlatformAuditPage'
-import { PlatformCompanyPage } from '@/pages/platform/PlatformCompanyPage'
-import {
-  ConnectionRequestDetailPage,
-  ConnectionRequestsPage,
-} from '@/pages/platform/ConnectionRequestsPage'
 
 const GoogleCallbackPage = lazy(() => import('@/pages/auth/GoogleCallbackPage'))
+const DashboardPage = lazy(() =>
+  import('@/pages/DashboardPage').then((m) => ({ default: m.DashboardPage })),
+)
+const MerchantsPage = lazy(() =>
+  import('@/pages/MerchantsPage').then((m) => ({ default: m.MerchantsPage })),
+)
+const MerchantDetailPage = lazy(() =>
+  import('@/pages/MerchantsPage').then((m) => ({ default: m.MerchantDetailPage })),
+)
+const MonitoringPage = lazy(() =>
+  import('@/pages/MonitoringPage').then((m) => ({ default: m.MonitoringPage })),
+)
+const PlatformAdminsPage = lazy(() =>
+  import('@/pages/platform/PlatformAdminsPage').then((m) => ({ default: m.PlatformAdminsPage })),
+)
+const PlatformAppDetailPage = lazy(() =>
+  import('@/pages/platform/PlatformAppDetailPage').then((m) => ({
+    default: m.PlatformAppDetailPage,
+  })),
+)
+const PlatformAppsPage = lazy(() =>
+  import('@/pages/platform/PlatformAppsPage').then((m) => ({ default: m.PlatformAppsPage })),
+)
+const PlatformAuditPage = lazy(() =>
+  import('@/pages/platform/PlatformAuditPage').then((m) => ({ default: m.PlatformAuditPage })),
+)
+const PlatformCompanyPage = lazy(() =>
+  import('@/pages/platform/PlatformCompanyPage').then((m) => ({ default: m.PlatformCompanyPage })),
+)
+const ConnectionRequestsPage = lazy(() =>
+  import('@/pages/platform/ConnectionRequestsPage').then((m) => ({
+    default: m.ConnectionRequestsPage,
+  })),
+)
+const ConnectionRequestDetailPage = lazy(() =>
+  import('@/pages/platform/ConnectionRequestsPage').then((m) => ({
+    default: m.ConnectionRequestDetailPage,
+  })),
+)
+
+function Lazy({ children }: { children: ReactNode }) {
+  return <Suspense fallback={<ShellSkeleton />}>{children}</Suspense>
+}
 
 function AuthProviderLayout() {
   return (
@@ -49,9 +80,9 @@ const router = createBrowserRouter([
       {
         path: '/auth/google/callback',
         element: (
-          <Suspense fallback={<ShellSkeleton />}>
+          <Lazy>
             <GoogleCallbackPage />
-          </Suspense>
+          </Lazy>
         ),
       },
       {
@@ -60,17 +91,94 @@ const router = createBrowserRouter([
           {
             element: <AdminShell />,
             children: [
-              { index: true, element: <DashboardPage /> },
-              { path: 'merchants', element: <MerchantsPage /> },
-              { path: 'merchants/:tenantId', element: <MerchantDetailPage /> },
-              { path: 'requests', element: <ConnectionRequestsPage /> },
-              { path: 'requests/:requestId', element: <ConnectionRequestDetailPage /> },
-              { path: 'integrations', element: <PlatformAppsPage /> },
-              { path: 'integrations/:provider', element: <PlatformAppDetailPage /> },
-              { path: 'monitoring', element: <MonitoringPage /> },
-              { path: 'admins', element: <PlatformAdminsPage /> },
-              { path: 'audit', element: <PlatformAuditPage /> },
-              { path: 'settings/company', element: <PlatformCompanyPage /> },
+              {
+                index: true,
+                element: (
+                  <Lazy>
+                    <DashboardPage />
+                  </Lazy>
+                ),
+              },
+              {
+                path: 'merchants',
+                element: (
+                  <Lazy>
+                    <MerchantsPage />
+                  </Lazy>
+                ),
+              },
+              {
+                path: 'merchants/:tenantId',
+                element: (
+                  <Lazy>
+                    <MerchantDetailPage />
+                  </Lazy>
+                ),
+              },
+              {
+                path: 'requests',
+                element: (
+                  <Lazy>
+                    <ConnectionRequestsPage />
+                  </Lazy>
+                ),
+              },
+              {
+                path: 'requests/:requestId',
+                element: (
+                  <Lazy>
+                    <ConnectionRequestDetailPage />
+                  </Lazy>
+                ),
+              },
+              {
+                path: 'integrations',
+                element: (
+                  <Lazy>
+                    <PlatformAppsPage />
+                  </Lazy>
+                ),
+              },
+              {
+                path: 'integrations/:provider',
+                element: (
+                  <Lazy>
+                    <PlatformAppDetailPage />
+                  </Lazy>
+                ),
+              },
+              {
+                path: 'monitoring',
+                element: (
+                  <Lazy>
+                    <MonitoringPage />
+                  </Lazy>
+                ),
+              },
+              {
+                path: 'admins',
+                element: (
+                  <Lazy>
+                    <PlatformAdminsPage />
+                  </Lazy>
+                ),
+              },
+              {
+                path: 'audit',
+                element: (
+                  <Lazy>
+                    <PlatformAuditPage />
+                  </Lazy>
+                ),
+              },
+              {
+                path: 'settings/company',
+                element: (
+                  <Lazy>
+                    <PlatformCompanyPage />
+                  </Lazy>
+                ),
+              },
             ],
           },
           { path: '*', element: <HomeRedirect /> },

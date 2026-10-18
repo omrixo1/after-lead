@@ -1,0 +1,21 @@
+import { displayProductTitle, isNoContactOutcome, isClientRecallOutcome } from './confirmation.types'
+
+describe('confirmation display helpers', () => {
+  it('strips Default Title from product labels', () => {
+    expect(displayProductTitle('Produit — Default Title')).toBe('Produit')
+    expect(displayProductTitle('Default Title')).toBe('Article')
+    expect(displayProductTitle('Hoodie', 'Default Title')).toBe('Hoodie')
+    expect(displayProductTitle('Hoodie', 'Rouge')).toBe('Hoodie — Rouge')
+  })
+
+  it('classifies outcomes for attempt counters', () => {
+    expect(isNoContactOutcome('no_answer')).toBe(true)
+    expect(isNoContactOutcome('busy')).toBe(true)
+    expect(isNoContactOutcome('phone_off')).toBe(true)
+    expect(isNoContactOutcome('recall')).toBe(false)
+    expect(isNoContactOutcome('hesitant')).toBe(false)
+    expect(isClientRecallOutcome('recall')).toBe(true)
+    expect(isClientRecallOutcome('hesitant')).toBe(true)
+    expect(isClientRecallOutcome('no_answer')).toBe(false)
+  })
+})

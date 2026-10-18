@@ -9,8 +9,13 @@ describe('CatalogSyncService SKU matching', () => {
       sku: 'SKU-1',
       title: '150 ml',
     }
+    const channelProduct = {
+      findUnique: jest.fn().mockResolvedValue({ productId: 'p1' }),
+      create: jest.fn(),
+    }
     const productMapping = {
-      findUnique: jest.fn(),
+      findUnique: jest.fn().mockResolvedValue(null),
+      findFirst: jest.fn().mockResolvedValue(null),
       upsert: jest.fn().mockResolvedValue({ id: 'm1', variantId: 'v1' }),
       update: jest.fn(),
       count: jest.fn(),
@@ -29,13 +34,18 @@ describe('CatalogSyncService SKU matching', () => {
         update: jest.fn(),
         updateMany: jest.fn(),
       },
+      channelProduct,
       productMapping,
-      inventoryLevel: { findUnique: jest.fn(), create: jest.fn() },
+      inventoryLevel: { findUnique: jest.fn(), create: jest.fn(), update: jest.fn() },
       inventoryMovement: { create: jest.fn() },
       warehouse: { findFirst: jest.fn(), create: jest.fn() },
     }
-    const warehouses = { ensureDefaultWarehouse: jest.fn() }
-    const svc = new CatalogSyncService(db as never, {} as never, warehouses as never)
+    const warehouses = {
+      ensureDefaultWarehouse: jest.fn().mockResolvedValue({ id: 'wh1' }),
+    }
+    const svc = new CatalogSyncService(db as never, {} as never, warehouses as never, {
+      applyChannelOnHandTarget: jest.fn(),
+    } as never)
 
     const a = await svc.upsertCatalogVariant({
       tenantId: 't1',
@@ -50,6 +60,8 @@ describe('CatalogSyncService SKU matching', () => {
       },
       db: db as never,
     })
+    // second channel → different ChannelProduct product, same SKU variant
+    channelProduct.findUnique.mockResolvedValue({ productId: 'p2' })
     const b = await svc.upsertCatalogVariant({
       tenantId: 't1',
       connectionId: 'c-woo',

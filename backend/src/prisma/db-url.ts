@@ -1,0 +1,90 @@
+export type DbMode = 'local' | 'supabase_session' | 'supabase_transaction' | 'other'
+
+const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '::1', 'postgres'])
+
+export function resolveRuntimeDatabaseUrl(): string | undefined {
+  const preferDirect = process.env.PRISMA_USE_DIRECT_URL !== '0'
+  const direct = process.env.DIRECT_URL?.trim()
+  const pooled = process.env.DATABASE_URL?.trim()
+  if (preferDirect && direct) return direct
+  return pooled || direct
+}
+
+export function parseDatabaseUrl(url: string | undefined): {
+  host: string
+  port: string
+  database: string
+  pgbouncer: boolean
+} {
+  if (!url) {
+    return { host: '(unset)', port: '?', database: '(unset)', pgbouncer: false }
+  }
+  try {
+    const u = new URL(url)
+    return {
+      host: u.hostname,
+      port: u.port || '5432',
+      database: decodeURIComponent((u.pathname || '/').replace(/^\//, '') || '(unset)'),
+      pgbouncer: /(?:^|[?&])pgbouncer=true(?:&|$)/i.test(url),
+    }
+  } catch {
+    return { host: '(invalid)', port: '?', database: '(invalid)', pgbouncer: false }
+  }
+}
+
+export function isLocalDbHost(host: string): boolean {
+  const h = host.trim().toLowerCase()
+  return LOCAL_HOSTS.has(h) || h.endsWith('.local')
+}
+
+export function describeDatabaseMode(url: string | undefined): {
+  mode: DbMode
+  host: string
+  port: string
+  database: string
+  pgbouncer: boolean
+} {
+  const parsed = parseDatabaseUrl(url)
+  let mode: DbMode = 'other'
+  if (isLocalDbHost(parsed.host)) mode = 'local'
+  else if (/supabase\.com|supabase\.co|pooler\.supabase/i.test(parsed.host)) {
+    mode =
+      parsed.pgbouncer || parsed.port === '6543' ? 'supabase_transaction' : 'supabase_session'
+  }
+  return { mode, ...parsed }
+}
+
+/**
+ * Dev/test : refuse une DB distante sauf ALLOW_REMOTE_DB=1.
+ * Production : autorise (Supabase VPS).
+ */
+export function assertDevDatabaseAllowed(url: string | undefined): void {
+  const nodeEnv = (process.env.NODE_ENV || 'development').toLowerCase()
+  if (nodeEnv === 'production') return
+  if (process.env.ALLOW_REMOTE_DB === '1') return
+
+  const info = describeDatabaseMode(url)
+  if (!isLocalDbHost(info.host)) {
+    throw new Error(
+      `Refus de démarrer (NODE_ENV=${nodeEnv}) : DB host="${info.host}" n’est pas localhost. ` +
+        `Dev = Postgres local uniquement. Pour forcer une DB distante : ALLOW_REMOTE_DB=1. ` +
+        `URLs Supabase → backend/.env.supabase (jamais chargé automatiquement).`,
+    )
+  }
+}
+
+/** Jest : doit pointer vers afterlead_test, jamais afterlead (données marchand). */
+export function assertTestDatabaseName(url: string | undefined): void {
+  const info = describeDatabaseMode(url)
+  if (!isLocalDbHost(info.host)) {
+    throw new Error(
+      `Tests refusés : host DB "${info.host}" non local. Utilisez afterlead_test sur 127.0.0.1.`,
+    )
+  }
+  if (info.database !== 'afterlead_test') {
+    throw new Error(
+      `Tests refusés : database="${info.database}" (attendu afterlead_test). ` +
+        `Ne jamais lancer Jest contre afterlead.`,
+    )
+  }
+}

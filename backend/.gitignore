@@ -2,6 +2,8 @@ node_modules
 dist
 .env
 .env.local
+.env.supabase
 *.log
 coverage
 uploads
+prisma/_archived_migrations_*

@@ -29,7 +29,8 @@
     "dev:tunnel": "bash scripts/dev-tunnel.sh",
     "dev:tunnel:setup": "bash scripts/dev-tunnel-setup.sh",
     "dev:tunnel:launchd": "bash scripts/dev-tunnel-launchd-install.sh",
-    "dev:doctor": "TS_NODE_COMPILER_OPTIONS='{\"module\":\"CommonJS\"}' ts-node scripts/dev-doctor.ts"
+    "dev:doctor": "TS_NODE_COMPILER_OPTIONS='{\"module\":\"CommonJS\"}' ts-node scripts/dev-doctor.ts",
+    "repair:orphan-fulfillment": "TS_NODE_COMPILER_OPTIONS='{\"module\":\"CommonJS\"}' ts-node scripts/repair-orphan-fulfillment.ts"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1041.0",

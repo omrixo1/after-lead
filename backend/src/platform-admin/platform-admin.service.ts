@@ -2,6 +2,7 @@ import { BadRequestException, ConflictException, ForbiddenException, Injectable,
 import { PlatformPermission, PlatformRole } from '@prisma/client'
 import * as bcrypt from 'bcrypt'
 
+import { JwtAuthCacheService } from '../auth/jwt-auth-cache.service'
 import type { JwtPayloadUser } from '../auth/strategies/jwt.strategy'
 import { PrismaService } from '../prisma/prisma.service'
 
@@ -25,6 +26,7 @@ export class PlatformAdminService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly audit: PlatformAuditService,
+    private readonly jwtAuthCache: JwtAuthCacheService,
   ) {}
 
   async list(actor: JwtPayloadUser, meta: { ip: string | null; userAgent: string | null }) {
@@ -129,6 +131,7 @@ export class PlatformAdminService {
       data: { status: 'DISABLED', tokenVersion: { increment: 1 } },
       select: adminSelect,
     })
+    this.jwtAuthCache.invalidateUser(target.id)
     await this.audit.record({
       actorUserId: actor.sub,
       action: 'PLATFORM_ADMIN_DISABLED',

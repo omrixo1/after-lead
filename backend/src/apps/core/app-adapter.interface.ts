@@ -2,17 +2,81 @@ import type { AppConnection } from '@prisma/client'
 import type { Request } from 'express'
 
 import type { NormalizedOrder } from './normalized-order'
+import type {
+  CatalogSyncOptions,
+  CatalogSyncResult,
+  ExternalLocation,
+  InventoryLevelSnapshot,
+  NormalizedCatalogProduct,
+} from './provider-catalog.types'
 
 export type AppCategory = 'store' | 'marketplace' | 'sheet' | 'api'
 export type AppAuthType = 'oauth' | 'api_key' | 'webhook_secret'
 
+/**
+ * Capacités déclarées honnêtement par provider.
+ * Le core ne doit jamais hardcoder un provider : il lit cette matrice.
+ */
 export type AppCapabilities = {
+  orders: {
+    webhooks: boolean
+    reconcile: boolean
+    cancel: boolean
+  }
+  catalog: {
+    sync: boolean
+    webhooks: boolean
+  }
+  inventory: {
+    read: boolean
+    webhooks: boolean
+    /** Push stock After Lead → canal (souvent false au début). */
+    write: boolean
+  }
+  /** Multi-emplacements (Shopify) vs emplacement unique synthétique (Woo). */
+  locations: boolean
+  fulfillment: {
+    push: boolean
+  }
+  abandonedCarts: boolean
+  gdpr: boolean
+
+  /**
+   * @deprecated Alias plats — préférer la forme imbriquée.
+   * Conservés pour compat tests / code legacy pendant la migration.
+   */
   webhooks: boolean
   reconcile: boolean
   pushFulfillment: boolean
   cancel: boolean
   syncProducts: boolean
 }
+
+export function buildCapabilities(
+  partial: Omit<
+    AppCapabilities,
+    'webhooks' | 'reconcile' | 'pushFulfillment' | 'cancel' | 'syncProducts'
+  >,
+): AppCapabilities {
+  return {
+    ...partial,
+    webhooks: partial.orders.webhooks,
+    reconcile: partial.orders.reconcile,
+    pushFulfillment: partial.fulfillment.push,
+    cancel: partial.orders.cancel,
+    syncProducts: partial.catalog.sync,
+  }
+}
+
+export const EMPTY_CAPABILITIES = buildCapabilities({
+  orders: { webhooks: false, reconcile: false, cancel: false },
+  catalog: { sync: false, webhooks: false },
+  inventory: { read: false, webhooks: false, write: false },
+  locations: false,
+  fulfillment: { push: false },
+  abandonedCarts: false,
+  gdpr: false,
+})
 
 export type AppCatalogMeta = {
   key: string
@@ -23,6 +87,8 @@ export type AppCatalogMeta = {
   description: string
   comingSoon?: boolean
   capabilities: AppCapabilities
+  /** Étapes d’install provider-specific (UI générique). */
+  setupSteps?: Array<{ title: string; body: string }>
 }
 
 export type ConnectInput = {
@@ -53,7 +119,7 @@ export type FulfillmentPush = {
 
 /**
  * Contrat unique : un nouveau provider = un dossier adapters qui implémente ceci.
- * Aucune logique commandes ne doit brancher sur un provider nommé.
+ * Aucune logique commandes/inventaire ne doit brancher sur un provider nommé.
  */
 export interface AppAdapter {
   readonly key: string
@@ -83,6 +149,42 @@ export interface AppAdapter {
   fetchOrdersSince?(connection: AppConnection, since: Date): Promise<NormalizedOrder[]>
   pushFulfillment?(connection: AppConnection, orderExternalId: string, tracking: FulfillmentPush): Promise<void>
   cancelOrder?(connection: AppConnection, orderExternalId: string): Promise<void>
+
+  /** Catalogue (capability catalog.sync). */
+  fetchCatalog?(connection: AppConnection, options?: CatalogSyncOptions): Promise<NormalizedCatalogProduct[]>
+  /** Sync catalogue → DB After Lead (peut déléguer à un service provider-local). */
+  syncCatalog?(
+    connection: AppConnection,
+    options?: CatalogSyncOptions,
+  ): Promise<CatalogSyncResult>
+
+  /** Locations (capability locations). Sinon le core crée un emplacement unique. */
+  fetchLocations?(connection: AppConnection): Promise<ExternalLocation[]>
+
+  /** Lecture stock (capability inventory.read). */
+  fetchInventoryLevels?(
+    connection: AppConnection,
+    inventoryItemIds: string[],
+  ): Promise<InventoryLevelSnapshot[]>
+
+  /** Qty disponible totale (toutes locations ou filtrée). */
+  fetchInventoryAvailable?(
+    connection: AppConnection,
+    inventoryItemId: string,
+    externalLocationId?: string | null,
+  ): Promise<number | null>
+
+  /** Qty par location pour un inventory item. */
+  fetchInventoryByLocation?(
+    connection: AppConnection,
+    inventoryItemId: string,
+  ): Promise<Map<string, number>>
+
+  /** Push stock (capability inventory.write). */
+  writeInventoryLevel?(
+    connection: AppConnection,
+    args: { inventoryItemId: string; externalLocationId: string; quantity: number },
+  ): Promise<void>
 }
 
 export type HeadersMap = Record<string, string | string[] | undefined>

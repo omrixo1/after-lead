@@ -1,3 +1,0 @@
--- AlterTable
-ALTER TABLE "Company" ADD COLUMN IF NOT EXISTS "logoS3Key" TEXT;
-ALTER TABLE "Company" ADD COLUMN IF NOT EXISTS "logoMime" TEXT;

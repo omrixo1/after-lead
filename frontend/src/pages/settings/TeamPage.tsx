@@ -1,18 +1,11 @@
 import { useEffect, useState } from 'react'
-import { Loader2, UserPlus } from 'lucide-react'
+import { Check, Copy, Loader2, UserPlus } from 'lucide-react'
 
 import { canManageTeam } from '@/auth/access'
 import { useAuth } from '@/auth/auth-context'
 import type { MembershipRole } from '@/auth/types'
-import { Button } from '@/components/ui/button'
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog'
+import { Dialog } from '@/components/ui/dialog'
+import { setMemberDailyGoal } from '@/lib/confirmation-api'
 import {
   disableTeamMember,
   enableTeamMember,
@@ -24,6 +17,20 @@ import {
   type TeamMember,
 } from '@/lib/team-api'
 import { useI18n } from '@/lib/i18n'
+import { cn } from '@/lib/utils'
+import {
+  SettingsModalBody,
+  SettingsModalContent,
+  SettingsModalFooter,
+  SettingsModalHeader,
+  SettingsPageHeader,
+  SettingsPageSkeleton,
+  SettingsReadonlyBanner,
+  SettingsSection,
+  SettingsToast,
+  sx,
+  useSettingsToast,
+} from '@/pages/settings/settings-ui'
 
 const ROLES: MembershipRole[] = ['OWNER', 'TENANT_ADMIN', 'AGENT']
 
@@ -31,6 +38,7 @@ export function TeamPage() {
   const { t } = useI18n()
   const { token, user } = useAuth()
   const manage = canManageTeam(user)
+  const { toast, showSuccess, showError, dismiss } = useSettingsToast()
   const [members, setMembers] = useState<TeamMember[]>([])
   const [invitations, setInvitations] = useState<TeamInvitation[]>([])
   const [loading, setLoading] = useState(true)
@@ -40,6 +48,7 @@ export function TeamPage() {
   const [role, setRole] = useState<MembershipRole>('AGENT')
   const [busy, setBusy] = useState(false)
   const [inviteLink, setInviteLink] = useState<string | null>(null)
+  const [copied, setCopied] = useState(false)
 
   async function reload() {
     if (!token) return
@@ -73,8 +82,11 @@ export function TeamPage() {
       setInviteLink(res.inviteLink)
       setEmail('')
       await reload()
+      showSuccess('Invitation créée')
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Erreur')
+      const msg = err instanceof Error ? err.message : 'Erreur'
+      setError(msg)
+      showError(msg)
     } finally {
       setBusy(false)
     }
@@ -82,57 +94,67 @@ export function TeamPage() {
 
   if (!manage) {
     return (
-      <div className="mx-auto max-w-lg space-y-2">
-        <h1 className="text-xl font-semibold tracking-tight">{t('team.title')}</h1>
-        <p className="text-sm text-muted-foreground">{t('team.lead')}</p>
-        <p className="text-sm text-destructive">Accès réservé au propriétaire ou admin de l’espace.</p>
+      <div className={sx.page}>
+        <SettingsPageHeader title={t('team.title')} description={t('team.lead')} />
+        <SettingsReadonlyBanner />
       </div>
     )
   }
 
+  if (loading) {
+    return <SettingsPageSkeleton variant="team" />
+  }
+
   return (
-    <div className="mx-auto max-w-3xl space-y-6">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h1 className="text-xl font-semibold tracking-tight">{t('team.title')}</h1>
-          <p className="mt-1 text-sm text-muted-foreground">{t('team.lead')}</p>
-        </div>
-        <Button type="button" onClick={() => { setInviteOpen(true); setInviteLink(null) }}>
-          <UserPlus className="size-4" />
-          {t('team.add')}
-        </Button>
-      </div>
+    <div className={sx.page}>
+      <SettingsPageHeader
+        title={t('team.title')}
+        description={t('team.lead')}
+        action={
+          <button
+            type="button"
+            className={sx.btnPrimary}
+            onClick={() => {
+              setInviteOpen(true)
+              setInviteLink(null)
+            }}
+          >
+            <UserPlus className="size-4" />
+            {t('team.add')}
+          </button>
+        }
+      />
 
       {error ? (
-        <p className="rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive">
+        <p className="mb-4 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-[13px] text-red-800 dark:border-red-500/30 dark:bg-red-950/40 dark:text-red-200">
           {error}
         </p>
       ) : null}
 
-      {loading ? (
-        <div className="flex justify-center py-16 text-muted-foreground">
-          <Loader2 className="size-5 animate-spin" />
-        </div>
-      ) : (
-        <>
-          <section className="space-y-2">
-            <h2 className="text-sm font-medium text-muted-foreground">
-              {t('team.count').replace('{count}', String(members.length))}
-            </h2>
-            <div className="overflow-hidden rounded-xl border border-border">
-              <table className="w-full text-sm">
+      <>
+        <div className="space-y-5">
+          <SettingsSection
+            title={t('team.count').replace('{count}', String(members.length))}
+            description="Rôles, objectifs de confirmation et accès."
+          >
+            <div className="overflow-hidden rounded-lg border border-[var(--settings-border,#e5e5e5)]">
+              <table className="w-full text-[13px]">
                 <thead>
-                  <tr className="border-b border-border text-left text-xs uppercase tracking-wide text-muted-foreground">
-                    <th className="px-3 py-2">{t('settings.email')}</th>
-                    <th className="px-3 py-2">Rôle</th>
-                    <th className="px-3 py-2">{t('settings.status')}</th>
-                    <th className="px-3 py-2 text-end">{t('orders.actions')}</th>
+                  <tr className="border-b border-[var(--settings-border,#e5e5e5)] bg-[var(--settings-hover,#f5f5f5)] text-left text-[11px] font-medium uppercase tracking-wide text-[var(--settings-nav-group,#737373)]">
+                    <th className="px-3 py-2.5">{t('settings.email')}</th>
+                    <th className="px-3 py-2.5">Rôle</th>
+                    <th className="px-3 py-2.5">Obj. / jour</th>
+                    <th className="px-3 py-2.5">{t('settings.status')}</th>
+                    <th className="px-3 py-2.5 text-end">{t('orders.actions')}</th>
                   </tr>
                 </thead>
                 <tbody>
                   {members.length === 0 ? (
                     <tr>
-                      <td colSpan={4} className="px-3 py-10 text-center text-muted-foreground">
+                      <td
+                        colSpan={5}
+                        className="px-3 py-10 text-center text-[var(--settings-body,#525252)]"
+                      >
                         {t('team.empty')}
                       </td>
                     </tr>
@@ -140,21 +162,31 @@ export function TeamPage() {
                     members.map((m) => {
                       const isSelf = m.user.id === user?.id
                       return (
-                        <tr key={m.id} className="border-b border-border last:border-0">
+                        <tr
+                          key={m.id}
+                          className="border-b border-[var(--settings-border,#e5e5e5)] last:border-0"
+                        >
                           <td className="px-3 py-2.5">
-                            <div className="font-medium">{m.user.fullName || m.user.email}</div>
-                            <div className="text-xs text-muted-foreground">{m.user.email}</div>
+                            <div className="font-medium text-[var(--settings-title,#171717)]">
+                              {m.user.fullName || m.user.email}
+                            </div>
+                            <div className="text-[12px] text-[var(--settings-body,#525252)]">
+                              {m.user.email}
+                            </div>
                           </td>
                           <td className="px-3 py-2.5">
                             <select
-                              className="h-8 rounded-md border border-border bg-background px-2 text-sm"
+                              className={cn(sx.control, 'h-8 w-auto min-w-[8rem]')}
                               value={m.role}
                               disabled={busy || isSelf}
                               onChange={(e) => {
                                 setBusy(true)
                                 updateTeamRole(token!, m.id, e.target.value as MembershipRole)
                                   .then(() => reload())
-                                  .catch((err: Error) => setError(err.message))
+                                  .catch((err: Error) => {
+                                    setError(err.message)
+                                    showError(err.message)
+                                  })
                                   .finally(() => setBusy(false))
                               }}
                             >
@@ -169,14 +201,36 @@ export function TeamPage() {
                             </select>
                           </td>
                           <td className="px-3 py-2.5">
+                            <input
+                              type="number"
+                              min={1}
+                              max={500}
+                              className={cn(sx.control, 'h-8 w-20')}
+                              defaultValue={m.dailyConfirmationGoal ?? 50}
+                              disabled={busy}
+                              onBlur={(e) => {
+                                const goal = Number(e.target.value)
+                                if (!Number.isFinite(goal) || goal === (m.dailyConfirmationGoal ?? 50))
+                                  return
+                                setBusy(true)
+                                setMemberDailyGoal(token!, m.id, goal)
+                                  .then(() => reload())
+                                  .catch((err: Error) => {
+                                    setError(err.message)
+                                    showError(err.message)
+                                  })
+                                  .finally(() => setBusy(false))
+                              }}
+                            />
+                          </td>
+                          <td className="px-3 py-2.5 text-[var(--settings-body,#525252)]">
                             {m.disabledAt ? 'Désactivé' : m.user.status}
                           </td>
                           <td className="px-3 py-2.5 text-end">
                             {!isSelf ? (
-                              <Button
+                              <button
                                 type="button"
-                                size="sm"
-                                variant="outline"
+                                className={sx.btnSecondary}
                                 disabled={busy}
                                 onClick={() => {
                                   setBusy(true)
@@ -184,14 +238,19 @@ export function TeamPage() {
                                     ? enableTeamMember(token!, m.id)
                                     : disableTeamMember(token!, m.id)
                                   op.then(() => reload())
-                                    .catch((err: Error) => setError(err.message))
+                                    .catch((err: Error) => {
+                                      setError(err.message)
+                                      showError(err.message)
+                                    })
                                     .finally(() => setBusy(false))
                                 }}
                               >
                                 {m.disabledAt ? 'Activer' : 'Désactiver'}
-                              </Button>
+                              </button>
                             ) : (
-                              <span className="text-xs text-muted-foreground">Vous</span>
+                              <span className="text-[12px] text-[var(--settings-body,#525252)]">
+                                Vous
+                              </span>
                             )}
                           </td>
                         </tr>
@@ -201,93 +260,158 @@ export function TeamPage() {
                 </tbody>
               </table>
             </div>
-          </section>
+          </SettingsSection>
 
           {invitations.length > 0 ? (
-            <section className="space-y-2">
-              <h2 className="text-sm font-medium text-muted-foreground">{t('team.inviteTab')}</h2>
-              <ul className="divide-y divide-border rounded-xl border border-border">
+            <SettingsSection title={t('team.inviteTab')} description="Invitations en attente.">
+              <ul className="divide-y divide-[var(--settings-border,#e5e5e5)]">
                 {invitations.map((inv) => (
-                  <li key={inv.id} className="flex items-center justify-between gap-3 px-3 py-2.5 text-sm">
+                  <li
+                    key={inv.id}
+                    className="flex items-center justify-between gap-3 py-2.5 text-[13px]"
+                  >
                     <div>
-                      <div className="font-medium">{inv.email}</div>
-                      <div className="text-xs text-muted-foreground">
+                      <div className="font-medium text-[var(--settings-title,#171717)]">
+                        {inv.email}
+                      </div>
+                      <div className="text-[12px] text-[var(--settings-body,#525252)]">
                         {inv.role} · expire {new Date(inv.expiresAt).toLocaleString()}
                       </div>
                     </div>
-                    <Button
+                    <button
                       type="button"
-                      size="sm"
-                      variant="ghost"
+                      className={sx.btnSecondary}
                       disabled={busy}
                       onClick={() => {
                         setBusy(true)
                         revokeTeamInvitation(token!, inv.id)
                           .then(() => reload())
-                          .catch((err: Error) => setError(err.message))
+                          .catch((err: Error) => {
+                            setError(err.message)
+                            showError(err.message)
+                          })
                           .finally(() => setBusy(false))
                       }}
                     >
                       Révoquer
-                    </Button>
+                    </button>
                   </li>
                 ))}
               </ul>
-            </section>
+            </SettingsSection>
           ) : null}
-        </>
-      )}
+        </div>
+      </>
 
-      <Dialog open={inviteOpen} onOpenChange={setInviteOpen}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>{t('team.add')}</DialogTitle>
-            <DialogDescription>{t('team.inviteLead')}</DialogDescription>
-          </DialogHeader>
-          {inviteLink ? (
-            <div className="space-y-2 text-sm">
-              <p>Invitation créée. Lien à partager :</p>
-              <code className="block break-all rounded-md bg-muted p-2 text-xs">{inviteLink}</code>
-            </div>
-          ) : (
-            <div className="space-y-3">
-              <label className="block space-y-1 text-sm">
-                <span>{t('settings.email')}</span>
-                <input
-                  type="email"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  className="h-9 w-full rounded-md border border-border bg-background px-3"
-                />
-              </label>
-              <label className="block space-y-1 text-sm">
-                <span>Rôle</span>
-                <select
-                  value={role}
-                  onChange={(e) => setRole(e.target.value as MembershipRole)}
-                  className="h-9 w-full rounded-md border border-border bg-background px-2"
+      {toast ? (
+        <SettingsToast message={toast.message} tone={toast.tone} onDismiss={dismiss} />
+      ) : null}
+
+      <Dialog
+        open={inviteOpen}
+        onOpenChange={(open) => {
+          setInviteOpen(open)
+          if (!open) {
+            setCopied(false)
+            setInviteLink(null)
+          }
+        }}
+      >
+        <SettingsModalContent size="md">
+          <SettingsModalHeader
+            icon={
+              inviteLink ? (
+                <Check className="size-5 text-emerald-600" strokeWidth={2.25} />
+              ) : (
+                <UserPlus className="size-5" strokeWidth={1.75} />
+              )
+            }
+            title={inviteLink ? 'Invitation prête' : t('team.add')}
+            description={
+              inviteLink
+                ? 'Partagez ce lien avec le collaborateur. Il expire automatiquement.'
+                : t('team.inviteLead')
+            }
+          />
+          <SettingsModalBody>
+            {inviteLink ? (
+              <div className="space-y-3">
+                <div className="rounded-xl border border-neutral-200 bg-neutral-50 p-3 dark:border-neutral-700 dark:bg-neutral-950">
+                  <p className="mb-1.5 text-[11px] font-medium uppercase tracking-wide text-neutral-500">
+                    Lien d’invitation
+                  </p>
+                  <code className="block break-all text-[12px] leading-5 text-neutral-800 dark:text-neutral-200">
+                    {inviteLink}
+                  </code>
+                </div>
+                <button
+                  type="button"
+                  className={sx.btnSecondary}
+                  onClick={() => {
+                    void navigator.clipboard.writeText(inviteLink).then(() => {
+                      setCopied(true)
+                      window.setTimeout(() => setCopied(false), 2000)
+                    })
+                  }}
                 >
-                  {invitableRoles.map((r) => (
-                    <option key={r} value={r}>
-                      {r}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            </div>
-          )}
-          <DialogFooter>
-            <Button type="button" variant="outline" onClick={() => setInviteOpen(false)}>
-              Fermer
-            </Button>
+                  {copied ? <Check className="size-3.5 text-emerald-600" /> : <Copy className="size-3.5" />}
+                  {copied ? 'Copié' : 'Copier le lien'}
+                </button>
+              </div>
+            ) : (
+              <div className="space-y-4">
+                <label className="block">
+                  <span className={sx.label}>{t('settings.email')}</span>
+                  <input
+                    type="email"
+                    value={email}
+                    placeholder="colleague@example.com"
+                    onChange={(e) => setEmail(e.target.value)}
+                    className={cn(sx.control, 'mt-1.5')}
+                    autoFocus
+                  />
+                </label>
+                <label className="block">
+                  <span className={sx.label}>Rôle</span>
+                  <select
+                    value={role}
+                    onChange={(e) => setRole(e.target.value as MembershipRole)}
+                    className={cn(sx.control, 'mt-1.5')}
+                  >
+                    {invitableRoles.map((r) => (
+                      <option key={r} value={r}>
+                        {r === 'OWNER'
+                          ? 'Propriétaire'
+                          : r === 'TENANT_ADMIN'
+                            ? 'Administrateur'
+                            : 'Agent'}
+                      </option>
+                    ))}
+                  </select>
+                  <p className={sx.help}>
+                    Les agents ont un accès lecture seule aux réglages inventaire.
+                  </p>
+                </label>
+              </div>
+            )}
+          </SettingsModalBody>
+          <SettingsModalFooter>
+            <button type="button" className={sx.btnSecondary} onClick={() => setInviteOpen(false)}>
+              {inviteLink ? 'Fermer' : 'Annuler'}
+            </button>
             {!inviteLink ? (
-              <Button type="button" disabled={busy || !email.trim()} onClick={() => void onInvite()}>
+              <button
+                type="button"
+                className={sx.btnPrimary}
+                disabled={busy || !email.trim()}
+                onClick={() => void onInvite()}
+              >
                 {busy ? <Loader2 className="size-4 animate-spin" /> : null}
                 {t('team.send')}
-              </Button>
+              </button>
             ) : null}
-          </DialogFooter>
-        </DialogContent>
+          </SettingsModalFooter>
+        </SettingsModalContent>
       </Dialog>
     </div>
   )

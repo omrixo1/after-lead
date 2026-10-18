@@ -59,6 +59,11 @@ export class PlatformConnectionRequestsController {
     return this.requests.registerFromRequest(id, body)
   }
 
+  @Post('requests/:id/regenerate-install-link')
+  regenerateInstallLink(@Param('id') id: string) {
+    return this.requests.regenerateInstallLink(id)
+  }
+
   @Get('setup-meta/shopify')
   setupMeta() {
     return this.requests.shopifySetupMeta()

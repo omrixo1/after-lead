@@ -4,7 +4,13 @@ import { MembershipRole } from '@prisma/client'
 import { TeamService } from './team.service'
 
 describe('TeamService role rules', () => {
-  const service = new TeamService({} as never, {} as never, {} as never)
+  const service = new TeamService(
+    {} as never,
+    {} as never,
+    {} as never,
+    { invalidateUser: () => undefined } as never,
+    { invalidateUser: () => undefined } as never,
+  )
 
   it('OWNER peut gérer OWNER', () => {
     expect(() =>

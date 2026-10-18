@@ -8,21 +8,18 @@ import {
   LabelFormat,
   MembershipRole,
   Prisma,
-  ShippingMode,
 } from '@prisma/client'
 
 import { PrismaService } from '../prisma/prisma.service'
 
+/** Réglages livraison (bordereau options) — l’expéditeur / TVA sont dans TenantCompany. */
 export type ShippingSettingsView = {
-  mode: ShippingMode
   dailyCutoffTime: string
   labelFormat: LabelFormat
   defaultCarrierAccountId: string | null
-  senderName: string | null
-  senderPhone: string | null
-  senderAddress: string | null
-  senderCity: string | null
-  senderGov: string | null
+  showHtVat: boolean
+  packageOpenDefault: boolean
+  labelDecimals: number
 }
 
 const MANAGERS = new Set<MembershipRole>([MembershipRole.OWNER, MembershipRole.TENANT_ADMIN])
@@ -50,15 +47,23 @@ export class ShippingSettingsService {
     }
     if (patch.defaultCarrierAccountId) {
       const acc = await this.prisma.carrierAccount.findFirst({
-        where: { id: patch.defaultCarrierAccountId, tenantId, active: true },
+        where: {
+          id: patch.defaultCarrierAccountId,
+          tenantId,
+          active: true,
+          NOT: { carrierKey: 'internal' },
+        },
       })
       if (!acc) throw new NotFoundException('Compte transporteur introuvable')
     }
     if (patch.dailyCutoffTime && !/^\d{2}:\d{2}$/.test(patch.dailyCutoffTime)) {
       throw new BadRequestException('Format cutoff invalide (HH:mm)')
     }
+    if (patch.labelDecimals != null && patch.labelDecimals !== 2 && patch.labelDecimals !== 3) {
+      throw new BadRequestException('Décimales : 2 ou 3')
+    }
+
     const data: Prisma.TenantShippingSettingsUpdateInput = {}
-    if (patch.mode != null) data.mode = patch.mode
     if (patch.dailyCutoffTime != null) data.dailyCutoffTime = patch.dailyCutoffTime
     if (patch.labelFormat != null) data.labelFormat = patch.labelFormat
     if (patch.defaultCarrierAccountId !== undefined) {
@@ -66,25 +71,20 @@ export class ShippingSettingsService {
         ? { connect: { id: patch.defaultCarrierAccountId } }
         : { disconnect: true }
     }
-    if (patch.senderName !== undefined) data.senderName = patch.senderName
-    if (patch.senderPhone !== undefined) data.senderPhone = patch.senderPhone
-    if (patch.senderAddress !== undefined) data.senderAddress = patch.senderAddress
-    if (patch.senderCity !== undefined) data.senderCity = patch.senderCity
-    if (patch.senderGov !== undefined) data.senderGov = patch.senderGov
+    if (patch.showHtVat !== undefined) data.showHtVat = patch.showHtVat
+    if (patch.packageOpenDefault !== undefined) data.packageOpenDefault = patch.packageOpenDefault
+    if (patch.labelDecimals !== undefined) data.labelDecimals = patch.labelDecimals
 
     const row = await this.prisma.tenantShippingSettings.upsert({
       where: { tenantId },
       create: {
         tenantId,
-        mode: patch.mode ?? ShippingMode.SIMPLE,
         dailyCutoffTime: patch.dailyCutoffTime ?? '16:00',
         labelFormat: patch.labelFormat ?? LabelFormat.A6_THERMAL,
         defaultCarrierAccountId: patch.defaultCarrierAccountId ?? null,
-        senderName: patch.senderName ?? null,
-        senderPhone: patch.senderPhone ?? null,
-        senderAddress: patch.senderAddress ?? null,
-        senderCity: patch.senderCity ?? null,
-        senderGov: patch.senderGov ?? null,
+        showHtVat: patch.showHtVat ?? true,
+        packageOpenDefault: patch.packageOpenDefault ?? true,
+        labelDecimals: patch.labelDecimals ?? 3,
         updatedAt: new Date(),
       },
       update: { ...data, updatedAt: new Date() },
@@ -92,10 +92,6 @@ export class ShippingSettingsService {
     return this.toView(row)
   }
 
-  /**
-   * Calcule la date d’enlèvement selon le cutoff (heure locale du `now` fourni).
-   * Après cutoff → J+1 (minuit local).
-   */
   computePickupDate(cutoffHm: string, now = new Date()): Date {
     const [hh, mm] = cutoffHm.split(':').map((x) => Number(x))
     const minutesNow = now.getHours() * 60 + now.getMinutes()
@@ -108,26 +104,20 @@ export class ShippingSettingsService {
   }
 
   private toView(row: {
-    mode: ShippingMode
     dailyCutoffTime: string
     labelFormat: LabelFormat
     defaultCarrierAccountId: string | null
-    senderName: string | null
-    senderPhone: string | null
-    senderAddress: string | null
-    senderCity: string | null
-    senderGov: string | null
+    showHtVat: boolean
+    packageOpenDefault: boolean
+    labelDecimals: number
   }): ShippingSettingsView {
     return {
-      mode: row.mode,
       dailyCutoffTime: row.dailyCutoffTime,
       labelFormat: row.labelFormat,
       defaultCarrierAccountId: row.defaultCarrierAccountId,
-      senderName: row.senderName,
-      senderPhone: row.senderPhone,
-      senderAddress: row.senderAddress,
-      senderCity: row.senderCity,
-      senderGov: row.senderGov,
+      showHtVat: row.showHtVat,
+      packageOpenDefault: row.packageOpenDefault,
+      labelDecimals: row.labelDecimals === 2 ? 2 : 3,
     }
   }
 }

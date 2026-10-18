@@ -4,19 +4,23 @@ import {
   Logger,
   NotFoundException,
 } from '@nestjs/common'
-import { OrderStatus, Prisma } from '@prisma/client'
+import { OrderStatus, Prisma, StockSourceMode } from '@prisma/client'
 import { createHash, randomBytes } from 'crypto'
 
 import { CARRIER_NONE } from '../common/feature-flags'
 import { displayProductTitle } from '../confirmation/confirmation.types'
+import type { StoredOrderLine } from '../inventory/inventory.types'
+import { StockService } from '../inventory/stock.service'
 import { OrderTransitionService } from '../orders/order-transition.service'
 import { PrismaService } from '../prisma/prisma.service'
+import { formatTnPhoneDisplay } from '../apps/core/normalized-order'
 import { parseScanRaw } from '../scan/parse-scan-raw'
 import { ScanTokenService } from '../scan/scan-token.service'
 import { TenantCompanyService } from '../tenant/tenant-company.service'
 import type { CarrierOrderInput } from './carrier/carrier.types'
 import { CarrierRegistry } from './carrier/carrier-registry'
 import { CarrierAccountsService } from './carrier-accounts.service'
+import { NO_SHIPMENT_LABEL_MESSAGE } from './label-errors'
 import { LabelPdfService } from './label-pdf.service'
 import type {
   PrintLabelRow,
@@ -24,6 +28,27 @@ import type {
   PrintPickingPayload,
 } from './print-payload.types'
 import { ShippingSettingsService } from './shipping-settings.service'
+
+export type OrphanFulfillmentRepairAction = 'fixed' | 'awaiting_stock' | 'skipped' | 'failed'
+
+export type OrphanFulfillmentRepairRow = {
+  orderId: string
+  externalNumber: string | null
+  status: OrderStatus
+  missingShipment: boolean
+  missingReservation: boolean
+  action: OrphanFulfillmentRepairAction
+  detail: string
+}
+
+export type OrphanFulfillmentRepairReport = {
+  scanned: number
+  fixed: number
+  awaitingStock: number
+  skipped: number
+  failed: number
+  rows: OrphanFulfillmentRepairRow[]
+}
 
 export type SyncFailure = { orderId: string; reason: string; externalNumber?: string | null }
 export type SyncOk = {
@@ -111,6 +136,7 @@ export class ShipmentService {
     private readonly scanTokens: ScanTokenService,
     private readonly transitions: OrderTransitionService,
     private readonly company: TenantCompanyService,
+    private readonly stock: StockService,
   ) {}
 
   /**
@@ -147,6 +173,7 @@ export class ShipmentService {
   /**
    * Confirmées → sync carrier + impression → PACKING (En préparation).
    * Flux unique Entrepôt. Échecs carrier : reste CONFIRMED + shipmentLastError.
+   * Accepte aussi PACKING / READY_TO_SHIP sans bordereau (réparation orphelin).
    */
   async sendToPreparation(
     tenantId: string,
@@ -163,43 +190,86 @@ export class ShipmentService {
       try {
         const order = await this.prisma.order.findFirst({
           where: { id: orderId, tenantId },
-          select: { id: true, status: true, externalNumber: true, cancelled: true },
+          select: {
+            id: true,
+            status: true,
+            externalNumber: true,
+            cancelled: true,
+            shipmentSyncedAt: true,
+            trackingNumber: true,
+            lines: true,
+            deliveryNote: true,
+          },
         })
         if (!order) throw new Error('Commande introuvable')
         externalNumber = order.externalNumber
         if (order.cancelled || order.status === OrderStatus.CANCELLED) {
           throw new Error('Commande annulée')
         }
-        if (order.status !== OrderStatus.CONFIRMED) {
+
+        const orphanFulfillment =
+          (order.status === OrderStatus.PACKING ||
+            order.status === OrderStatus.READY_TO_SHIP) &&
+          (!order.shipmentSyncedAt || !order.trackingNumber)
+
+        if (order.status === OrderStatus.CONFIRMED) {
+          const synced = await this.syncOne(tenantId, orderId, {
+            carrierAccountId: opts.carrierAccountId,
+            pickupDate,
+            settings,
+            allowStatuses: [OrderStatus.CONFIRMED],
+          })
+
+          await this.transitions.transition(orderId, OrderStatus.PACKING, {
+            tenantId,
+            actorUserId: opts.actorUserId,
+            reason: 'Envoyer en préparation',
+            source: 'shipping',
+          })
+
+          await this.prisma.order.update({
+            where: { id: orderId },
+            data: { shipmentLastError: null },
+          })
+
+          ok.push({ ...synced, externalNumber })
+        } else if (orphanFulfillment) {
+          const reserved = await this.ensureReservationOrDemote(
+            tenantId,
+            order,
+            opts.actorUserId,
+          )
+          if (reserved === 'awaiting_stock') {
+            throw new Error(
+              'Stock insuffisant — commande renvoyée en attente de stock',
+            )
+          }
+          const synced = await this.syncOne(tenantId, orderId, {
+            carrierAccountId: opts.carrierAccountId,
+            pickupDate,
+            settings,
+            allowStatuses: [OrderStatus.PACKING, OrderStatus.READY_TO_SHIP],
+          })
+          await this.prisma.order.update({
+            where: { id: orderId },
+            data: { shipmentLastError: null },
+          })
+          ok.push({ ...synced, externalNumber })
+        } else {
           throw new Error(`Statut ${order.status} — attendu CONFIRMED`)
         }
-
-        const synced = await this.syncOne(tenantId, orderId, {
-          carrierAccountId: opts.carrierAccountId,
-          pickupDate,
-          settings,
-          allowStatuses: [OrderStatus.CONFIRMED],
-        })
-
-        await this.transitions.transition(orderId, OrderStatus.PACKING, {
-          tenantId,
-          actorUserId: opts.actorUserId,
-          reason: 'Envoyer en préparation',
-          source: 'bulk',
-        })
-
-        await this.prisma.order.update({
-          where: { id: orderId },
-          data: { shipmentLastError: null },
-        })
-
-        ok.push({ ...synced, externalNumber })
       } catch (err) {
         const reason = err instanceof Error ? err.message : String(err)
         this.logger.warn(`prepare ${orderId}: ${reason}`)
         await this.prisma.order
           .updateMany({
-            where: { id: orderId, tenantId, status: OrderStatus.CONFIRMED },
+            where: {
+              id: orderId,
+              tenantId,
+              status: {
+                in: [OrderStatus.CONFIRMED, OrderStatus.PACKING, OrderStatus.READY_TO_SHIP],
+              },
+            },
             data: { shipmentLastError: reason.slice(0, 500) },
           })
           .catch(() => undefined)
@@ -214,6 +284,175 @@ export class ShipmentService {
       done: ok.length + failed.length,
       targetStatus: 'PACKING',
     }
+  }
+
+  /**
+   * Répare PACKING / READY_TO_SHIP sans shipment et/ou sans réservation.
+   * Stock OK → réserve + crée le bordereau ; sinon → AWAITING_STOCK + note.
+   */
+  async repairOrphanFulfillmentOrders(
+    tenantId: string | null,
+    opts?: { actorUserId?: string; dryRun?: boolean },
+  ): Promise<OrphanFulfillmentRepairReport> {
+    const dryRun = opts?.dryRun === true
+    const actorUserId = opts?.actorUserId ?? 'repair-script'
+    const where: Prisma.OrderWhereInput = {
+      status: { in: [OrderStatus.PACKING, OrderStatus.READY_TO_SHIP] },
+      cancelled: false,
+      ...(tenantId ? { tenantId } : {}),
+    }
+    const orders = await this.prisma.order.findMany({
+      where,
+      select: {
+        id: true,
+        tenantId: true,
+        status: true,
+        externalNumber: true,
+        shipmentSyncedAt: true,
+        trackingNumber: true,
+        lines: true,
+        deliveryNote: true,
+      },
+      take: 5000,
+    })
+
+    const settingsByTenant = new Map<string, Awaited<ReturnType<ShippingSettingsService['getSettings']>>>()
+    const stockModeByTenant = new Map<string, StockSourceMode>()
+    const rows: OrphanFulfillmentRepairRow[] = []
+
+    for (const order of orders) {
+      const missingShipment = !order.shipmentSyncedAt || !order.trackingNumber
+      let missingReservation = false
+      let stockMode = stockModeByTenant.get(order.tenantId)
+      if (!stockMode) {
+        const inv = await this.stock.getSettings(order.tenantId)
+        stockMode = inv.stockSourceMode
+        stockModeByTenant.set(order.tenantId, stockMode)
+      }
+      if (stockMode !== StockSourceMode.CHANNEL) {
+        missingReservation = !(await this.stock.hasActiveReservation(order.id))
+      }
+      if (!missingShipment && !missingReservation) {
+        continue
+      }
+
+      const base: Omit<OrphanFulfillmentRepairRow, 'action' | 'detail'> = {
+        orderId: order.id,
+        externalNumber: order.externalNumber,
+        status: order.status,
+        missingShipment,
+        missingReservation,
+      }
+
+      if (dryRun) {
+        rows.push({
+          ...base,
+          action: 'skipped',
+          detail: 'dry-run — aucune écriture',
+        })
+        continue
+      }
+
+      try {
+        if (missingReservation) {
+          const demoted = await this.ensureReservationOrDemote(
+            order.tenantId,
+            order,
+            actorUserId,
+          )
+          if (demoted === 'awaiting_stock') {
+            rows.push({
+              ...base,
+              action: 'awaiting_stock',
+              detail: 'Stock insuffisant — renvoyée en attente de stock',
+            })
+            continue
+          }
+        }
+
+        if (missingShipment) {
+          let shipSettings = settingsByTenant.get(order.tenantId)
+          if (!shipSettings) {
+            shipSettings = await this.settings.getSettings(order.tenantId)
+            settingsByTenant.set(order.tenantId, shipSettings)
+          }
+          const pickupDate = this.settings.computePickupDate(shipSettings.dailyCutoffTime)
+          await this.syncOne(order.tenantId, order.id, {
+            pickupDate,
+            settings: shipSettings,
+            allowStatuses: [OrderStatus.PACKING, OrderStatus.READY_TO_SHIP],
+          })
+        }
+
+        rows.push({
+          ...base,
+          action: 'fixed',
+          detail: [
+            missingReservation ? 'réservation créée' : null,
+            missingShipment ? 'bordereau créé' : null,
+          ]
+            .filter(Boolean)
+            .join(' + '),
+        })
+      } catch (err) {
+        const detail = err instanceof Error ? err.message : String(err)
+        this.logger.warn(`repair orphan ${order.id}: ${detail}`)
+        rows.push({ ...base, action: 'failed', detail })
+      }
+    }
+
+    return {
+      scanned: orders.length,
+      fixed: rows.filter((r) => r.action === 'fixed').length,
+      awaitingStock: rows.filter((r) => r.action === 'awaiting_stock').length,
+      skipped: rows.filter((r) => r.action === 'skipped').length,
+      failed: rows.filter((r) => r.action === 'failed').length,
+      rows,
+    }
+  }
+
+  /**
+   * @returns `ok` si réservation déjà là ou créée ; `awaiting_stock` si démotée.
+   */
+  private async ensureReservationOrDemote(
+    tenantId: string,
+    order: {
+      id: string
+      status: OrderStatus
+      lines: unknown
+      deliveryNote?: string | null
+      externalNumber?: string | null
+    },
+    actorUserId: string,
+  ): Promise<'ok' | 'awaiting_stock'> {
+    const inv = await this.stock.getSettings(tenantId)
+    if (inv.stockSourceMode === StockSourceMode.CHANNEL) return 'ok'
+    if (await this.stock.hasActiveReservation(order.id)) return 'ok'
+
+    const lines = (Array.isArray(order.lines) ? order.lines : []) as StoredOrderLine[]
+    const reserve = await this.stock.tryReserveOrder({
+      tenantId,
+      orderId: order.id,
+      lines,
+      actorUserId,
+    })
+    if (reserve.ok) return 'ok'
+
+    const note = [
+      order.deliveryNote?.trim() || null,
+      `[réparation] Passage manuel vers ${order.status} sans réservation — stock insuffisant, renvoyée en attente de stock.`,
+    ]
+      .filter(Boolean)
+      .join('\n')
+
+    await this.transitions.transition(order.id, OrderStatus.AWAITING_STOCK, {
+      tenantId,
+      actorUserId,
+      reason: 'Réparation: packing sans réservation — stock insuffisant',
+      source: 'shipping',
+      orderPatch: { deliveryNote: note.slice(0, 2000) },
+    })
+    return 'awaiting_stock'
   }
 
   /**
@@ -248,7 +487,7 @@ export class ShipmentService {
           return {
             ...(row ?? { orderId: hit.orderId }),
             verification: 'revoked',
-            message: 'Ancien bordereau — utilisez le dernier imprimé',
+            message: 'Envoi annulé',
             raw: q,
           }
         }
@@ -369,8 +608,16 @@ export class ShipmentService {
     const productsSummary = lines
       .slice(0, 3)
       .map((l) => {
-        const line = l as { title?: string; catalogTitle?: string; quantity?: number }
-        const title = line.catalogTitle || line.title || 'Produit'
+        const line = l as {
+          title?: string
+          catalogTitle?: string
+          variantTitle?: string
+          quantity?: number
+        }
+        const title = displayProductTitle(
+          line.catalogTitle || line.title,
+          line.variantTitle,
+        )
         const qty = Number(line.quantity) || 1
         return qty > 1 ? `${title} ×${qty}` : title
       })
@@ -380,7 +627,7 @@ export class ShipmentService {
       orderId: order.id,
       externalNumber: order.externalNumber,
       customerName: order.customerName,
-      phone: order.customerPhone,
+      phone: formatTnPhoneDisplay(order.customerPhone),
       governorate: order.shippingGov,
       productsSummary: productsSummary + (extra ? ` +${extra}` : ''),
       total: Number(order.total),
@@ -598,6 +845,7 @@ export class ShipmentService {
         pickupDate: null,
       },
     })
+    await this.scanTokens.revokeAllForOrder(tenantId, order.id)
 
     const backToConfirmed = opts?.returnToConfirmed !== false
     if (backToConfirmed) {
@@ -606,7 +854,7 @@ export class ShipmentService {
           tenantId,
           actorUserId: opts.actorUserId,
           reason: 'Annuler l’envoi',
-          source: 'bulk',
+          source: 'shipping',
         })
       } else {
         await this.prisma.order.update({
@@ -651,6 +899,18 @@ export class ShipmentService {
     const ids = [...new Set(orderIds.filter(Boolean))]
     if (!ids.length) throw new BadRequestException('Aucune commande')
 
+    const requested = await this.prisma.order.findMany({
+      where: { tenantId, id: { in: ids } },
+      select: { id: true, shipmentSyncedAt: true, trackingNumber: true },
+    })
+    if (!requested.length) throw new BadRequestException('Aucune commande')
+    const missingShipment = requested.filter(
+      (o) => !o.shipmentSyncedAt || !o.trackingNumber,
+    )
+    if (missingShipment.length === requested.length) {
+      throw new BadRequestException(NO_SHIPMENT_LABEL_MESSAGE)
+    }
+
     const orders = await this.prisma.order.findMany({
       where: { tenantId, id: { in: ids }, shipmentSyncedAt: { not: null } },
       include: {
@@ -660,7 +920,7 @@ export class ShipmentService {
         },
       },
     })
-    if (!orders.length) throw new BadRequestException('Aucune commande synchronisée')
+    if (!orders.length) throw new BadRequestException(NO_SHIPMENT_LABEL_MESSAGE)
 
     const anyPrintedByCarrier = orders.some((o) => {
       if (!o.carrierAccount) return false
@@ -712,7 +972,7 @@ export class ShipmentService {
     const labels: PrintLabelRow[] = []
     for (const o of orders) {
       const tracking = await this.ensureCode128Tracking(tenantId, o)
-      const issued = await this.scanTokens.ensureActiveUrl(tenantId, o.id)
+      const issued = await this.scanTokens.ensureForPrint(tenantId, o.id)
       const parsed = this.parsePrintLines(o.lines)
       const shippingFee = Number(o.shippingFee) || 0
       const totalTtc = Number(o.total) || 0
@@ -814,7 +1074,7 @@ export class ShipmentService {
     }> = []
     for (const o of orders) {
       const lines = this.parseLines(o.lines)
-      const issued = await this.scanTokens.issueForOrder(tenantId, o.id)
+      const issued = await this.scanTokens.ensureForPrint(tenantId, o.id)
       const qrSvg = await this.labels.toSvg('qrcode', issued.url, { scale: 2 })
       detail.push({
         ref: o.externalNumber ?? o.id.slice(-8),
@@ -980,7 +1240,7 @@ export class ShipmentService {
     }> = []
     for (const o of orders) {
       const lines = this.parseLines(o.lines)
-      const issued = await this.scanTokens.issueForOrder(tenantId, o.id)
+      const issued = await this.scanTokens.ensureForPrint(tenantId, o.id)
       detail.push({
         ref: o.externalNumber ?? o.id.slice(-8),
         customer: o.customerName,
@@ -1079,7 +1339,7 @@ export class ShipmentService {
       }
     }
 
-    const issued = await this.scanTokens.issueForOrder(tenantId, order.id)
+    const issued = await this.scanTokens.ensureForPrint(tenantId, order.id)
     const senderResolved = await this.company.resolveSender(tenantId, order.warehouseId)
     this.company.assertSenderReady(senderResolved)
     const sender = {

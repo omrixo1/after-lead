@@ -1,151 +1,325 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
+import { Camera, Copy, ExternalLink, ScanLine, X } from 'lucide-react'
+import { useNavigate } from 'react-router-dom'
 
 import { QrCameraPane } from '@/components/scan/QrCameraPane'
 import { ScanModalErrorBoundary } from '@/components/scan/ScanModalErrorBoundary'
-import { Camera, ScanLine, X } from 'lucide-react'
-import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
-
+import { useScanWedge } from '@/components/scan/useScanWedge'
 import { useAuth } from '@/auth/auth-context'
 import {
-  addManifestItem,
-  resolveScan,
-  type ScanContext,
-  type ScanResolveResult,
-} from '@/lib/scan-api'
+  lookupOrder,
+  type OrderLookupGuidance,
+  type OrderLookupOrder,
+  type OrderLookupResult,
+} from '@/lib/orders-api'
+import { scanBeep } from '@/lib/scan-sounds'
 import { cn } from '@/lib/utils'
 
-type ScanLog = {
+type SessionEntry = {
   id: string
-  raw: string
-  ok: boolean
-  message: string
   at: number
+  code: string
+  ok: boolean
+  title: string
+  orderId?: string
+  result: OrderLookupResult
 }
 
-function beep(ok: boolean) {
-  try {
-    const ctx = new AudioContext()
-    const o = ctx.createOscillator()
-    const g = ctx.createGain()
-    o.connect(g)
-    g.connect(ctx.destination)
-    o.frequency.value = ok ? 880 : 220
-    g.gain.value = 0.08
-    o.start()
-    setTimeout(() => {
-      o.stop()
-      void ctx.close()
-    }, ok ? 80 : 200)
-  } catch {
-    /* ignore */
+function money(total?: number, currency?: string) {
+  if (total == null) return '—'
+  return `${Number(total).toFixed(3)} ${currency || 'TND'}`
+}
+
+function fmtDate(iso?: string | null) {
+  if (!iso) return '—'
+  const d = new Date(iso)
+  if (Number.isNaN(d.getTime())) return '—'
+  return d.toLocaleString('fr-TN', {
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  })
+}
+
+function guidanceClass(tone: OrderLookupGuidance['tone']) {
+  switch (tone) {
+    case 'danger':
+      return 'border-red-600 bg-red-600 text-white'
+    case 'warning':
+      return 'border-amber-500 bg-amber-50 text-amber-950 dark:bg-amber-950/40 dark:text-amber-100'
+    case 'success':
+      return 'border-emerald-600 bg-emerald-50 text-emerald-950 dark:bg-emerald-950/40 dark:text-emerald-100'
+    case 'info':
+      return 'border-sky-500 bg-sky-50 text-sky-950 dark:bg-sky-950/40 dark:text-sky-100'
+    default:
+      return 'border-neutral-300 bg-neutral-50 text-neutral-800 dark:border-white/15 dark:bg-white/[0.04] dark:text-neutral-200'
   }
 }
 
-function contextFromPath(pathname: string, search: string): {
-  context: ScanContext
-  manifestId?: string
-} {
-  if (pathname.includes('/orders/manifests')) {
-    const sp = new URLSearchParams(search)
-    return { context: 'manifest', manifestId: sp.get('manifest') ?? undefined }
-  }
-  if (pathname.includes('/orders/returns') || search.includes('status=returns')) {
-    return { context: 'returns' }
-  }
-  if (search.includes('status=ready') || search.includes('status=packing')) {
-    return { context: 'pack' }
-  }
-  if (pathname.includes('/courier')) return { context: 'courier' }
-  return { context: 'default' }
+function Section({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <section className="space-y-2">
+      <h3 className="text-[11px] font-semibold uppercase tracking-wide text-neutral-500">
+        {title}
+      </h3>
+      {children}
+    </section>
+  )
+}
+
+function Kv({ label, value }: { label: string; value: ReactNode }) {
+  return (
+    <div className="min-w-0">
+      <dt className="text-[10px] uppercase tracking-wide text-neutral-400">{label}</dt>
+      <dd className="truncate text-[13px] text-neutral-900 dark:text-neutral-100">{value || '—'}</dd>
+    </div>
+  )
+}
+
+function OrderSheet({
+  order,
+  guidance,
+  onOpen,
+  onCopy,
+}: {
+  order: OrderLookupOrder
+  guidance: OrderLookupGuidance
+  onOpen: () => void
+  onCopy: () => void
+}) {
+  const ref = order.externalNumber || order.id.slice(0, 10)
+
+  return (
+    <div className="space-y-4">
+      <div className={cn('rounded-xl border px-3 py-3', guidanceClass(guidance.tone))}>
+        <p className="text-[15px] font-semibold leading-snug">{guidance.title}</p>
+        {guidance.detail ? (
+          <p className="mt-1 text-[12px] opacity-90">{guidance.detail}</p>
+        ) : null}
+      </div>
+
+      <div className="flex flex-wrap gap-2">
+        <button
+          type="button"
+          onClick={onOpen}
+          className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-neutral-900 px-3 text-[12px] font-medium text-white dark:bg-white dark:text-neutral-900"
+        >
+          <ExternalLink className="size-3.5" />
+          Ouvrir la commande
+        </button>
+        <button
+          type="button"
+          onClick={onCopy}
+          className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-neutral-200 px-3 text-[12px] font-medium dark:border-white/10"
+        >
+          <Copy className="size-3.5" />
+          Copier la réf
+        </button>
+      </div>
+
+      <Section title="Commande">
+        <dl className="grid grid-cols-2 gap-x-3 gap-y-2 sm:grid-cols-3">
+          <Kv label="Réf" value={<span className="font-mono">{ref}</span>} />
+          <Kv
+            label="Source"
+            value={order.connection?.name || order.source || '—'}
+          />
+          <Kv label="Créée" value={fmtDate(order.createdAt)} />
+          <Kv label="Total" value={money(order.total, order.currency)} />
+          <Kv label="COD" value={order.isCod ? 'Oui' : 'Non'} />
+          <Kv label="Paiement" value={order.paymentStatus || order.paymentMethod || '—'} />
+        </dl>
+      </Section>
+
+      <Section title="Client">
+        <dl className="grid grid-cols-2 gap-x-3 gap-y-2">
+          <Kv label="Nom" value={order.customerName} />
+          <Kv label="Tél" value={order.phone} />
+          <Kv label="Gouvernorat" value={order.governorate} />
+          <Kv label="Ville" value={order.city} />
+          <div className="col-span-2">
+            <Kv label="Adresse" value={order.address} />
+          </div>
+          <div className="col-span-2">
+            <Kv label="Remarque livraison" value={order.deliveryNote} />
+          </div>
+          <Kv
+            label="Ouverture du colis"
+            value={
+              order.packageOpen == null ? '—' : order.packageOpen ? 'Autorisée' : 'Non'
+            }
+          />
+        </dl>
+      </Section>
+
+      <Section title="Produits">
+        <ul className="divide-y divide-neutral-100 rounded-xl border border-neutral-100 dark:divide-white/10 dark:border-white/10">
+          {(order.lines ?? []).length === 0 ? (
+            <li className="px-3 py-2 text-[12px] text-neutral-400">Aucun produit</li>
+          ) : (
+            order.lines.map((l, i) => (
+              <li key={`${l.sku ?? l.title}-${i}`} className="flex items-center gap-3 px-3 py-2">
+                {l.imageUrl ? (
+                  <img
+                    src={l.imageUrl}
+                    alt=""
+                    className="size-10 shrink-0 rounded-md object-cover"
+                  />
+                ) : (
+                  <div className="size-10 shrink-0 rounded-md bg-neutral-100 dark:bg-white/10" />
+                )}
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-[13px] font-medium">{l.title}</p>
+                  {l.variantTitle ? (
+                    <p className="truncate text-[11px] text-neutral-500">{l.variantTitle}</p>
+                  ) : null}
+                </div>
+                <div className="shrink-0 text-end text-[12px]">
+                  <p>×{l.quantity}</p>
+                  <p className="text-neutral-500">{money(l.unitPrice, order.currency)}</p>
+                </div>
+              </li>
+            ))
+          )}
+        </ul>
+      </Section>
+
+      <Section title="Logistique">
+        <dl className="grid grid-cols-2 gap-x-3 gap-y-2">
+          <Kv label="Entrepôt" value={order.warehouse?.name} />
+          <Kv label="Transporteur" value={order.carrier} />
+          <Kv label="Tracking" value={order.trackingNumber} />
+          <Kv
+            label="Étiquette"
+            value={
+              order.printCount
+                ? `${order.printCount}× · dern. ${fmtDate(order.labelPrintedAt)}`
+                : 'Non imprimée'
+            }
+          />
+          <Kv
+            label="Manifeste"
+            value={
+              order.manifest
+                ? `#${order.manifest.code} · ${order.manifest.status}`
+                : '—'
+            }
+          />
+          <Kv
+            label="Date manifeste"
+            value={order.manifest ? fmtDate(order.manifest.createdAt) : '—'}
+          />
+          <Kv label="Livreur" value={order.manifest?.courierLabel} />
+        </dl>
+        {(order.shipmentEvents?.length ?? 0) > 0 ? (
+          <ul className="mt-2 max-h-36 space-y-1.5 overflow-auto rounded-lg border border-neutral-100 p-2 text-[12px] dark:border-white/10">
+            {order.shipmentEvents!.map((e, i) => (
+              <li key={`${e.at}-${i}`} className="flex gap-2">
+                <span className="shrink-0 tabular-nums text-neutral-400">{fmtDate(e.at)}</span>
+                <span>
+                  <span className="font-medium">{e.label}</span>
+                  {e.detail ? (
+                    <span className="text-neutral-500"> — {e.detail}</span>
+                  ) : null}
+                </span>
+              </li>
+            ))}
+          </ul>
+        ) : null}
+      </Section>
+
+      <Section title="Historique">
+        <ul className="max-h-40 space-y-1.5 overflow-auto rounded-lg border border-neutral-100 p-2 text-[12px] dark:border-white/10">
+          {(order.statusHistory ?? []).length === 0 ? (
+            <li className="text-neutral-400">Aucun statut</li>
+          ) : (
+            order.statusHistory.map((h) => (
+              <li key={h.id}>
+                <span className="tabular-nums text-neutral-400">{fmtDate(h.createdAt)}</span>
+                {' · '}
+                <span className="font-medium">
+                  {h.toStatusLabel || h.toStatus}
+                </span>
+                {h.actorName ? (
+                  <span className="text-neutral-500"> · {h.actorName}</span>
+                ) : null}
+                {h.reason ? (
+                  <span className="text-neutral-500"> — {h.reason}</span>
+                ) : null}
+              </li>
+            ))
+          )}
+        </ul>
+        {(order.confirmationAttempts?.length ?? 0) > 0 ? (
+          <div className="mt-2">
+            <p className="mb-1 text-[11px] font-medium text-neutral-500">
+              Tentatives de confirmation
+            </p>
+            <ul className="max-h-28 space-y-1 overflow-auto rounded-lg border border-neutral-100 p-2 text-[12px] dark:border-white/10">
+              {order.confirmationAttempts!.map((a) => (
+                <li key={a.id}>
+                  <span className="tabular-nums text-neutral-400">{fmtDate(a.createdAt)}</span>
+                  {' · '}
+                  <span className="font-medium">{a.outcome}</span>
+                  <span className="text-neutral-500"> · {a.agentName}</span>
+                  {a.reason ? (
+                    <span className="text-neutral-500"> — {a.reason}</span>
+                  ) : null}
+                </li>
+              ))}
+            </ul>
+          </div>
+        ) : null}
+        {(order.stockMovements?.length ?? 0) > 0 ? (
+          <div className="mt-2">
+            <p className="mb-1 text-[11px] font-medium text-neutral-500">
+              Mouvements de stock
+            </p>
+            <ul className="max-h-28 space-y-1 overflow-auto rounded-lg border border-neutral-100 p-2 text-[12px] dark:border-white/10">
+              {order.stockMovements!.map((m) => (
+                <li key={m.id}>
+                  <span className="tabular-nums text-neutral-400">{fmtDate(m.createdAt)}</span>
+                  {' · '}
+                  <span className="font-medium">{m.type}</span>
+                  <span> {m.qty > 0 ? `+${m.qty}` : m.qty}</span>
+                  {m.variant?.title || m.variant?.sku ? (
+                    <span className="text-neutral-500">
+                      {' '}
+                      · {m.variant.title || m.variant.sku}
+                    </span>
+                  ) : null}
+                </li>
+              ))}
+            </ul>
+          </div>
+        ) : null}
+      </Section>
+
+      <Section title="Notes">
+        <dl className="grid gap-2">
+          <Kv label="Remarque livreur" value={order.deliveryNote} />
+          <Kv label="Note interne" value={order.internalNote} />
+        </dl>
+      </Section>
+    </div>
+  )
 }
 
 export function GlobalScanner() {
   const { token } = useAuth()
   const navigate = useNavigate()
-  const location = useLocation()
-  const [searchParams] = useSearchParams()
   const [open, setOpen] = useState(false)
-  const [continuous, setContinuous] = useState(true)
   const [camera, setCamera] = useState(false)
   const [value, setValue] = useState('')
   const [flash, setFlash] = useState<'ok' | 'err' | null>(null)
   const [busy, setBusy] = useState(false)
-  const [log, setLog] = useState<ScanLog[]>([])
+  const [copied, setCopied] = useState(false)
+  const [session, setSession] = useState<SessionEntry[]>([])
+  const [current, setCurrent] = useState<OrderLookupResult | null>(null)
   const inputRef = useRef<HTMLInputElement>(null)
   const submitRef = useRef<(raw?: string) => void>(() => undefined)
-
-  const pushLog = useCallback((raw: string, ok: boolean, message: string) => {
-    setLog((prev) =>
-      [{ id: `${Date.now()}`, raw, ok, message, at: Date.now() }, ...prev].slice(0, 40),
-    )
-  }, [])
-
-  const routeResult = useCallback(
-    async (res: ScanResolveResult, raw: string) => {
-      const { context, manifestId } = contextFromPath(location.pathname, location.search)
-
-      if (res.kind === 'cancelled') {
-        beep(false)
-        setFlash('err')
-        pushLog(raw, false, res.message || 'ANNULÉE')
-        return
-      }
-      if (res.kind === 'revoked') {
-        beep(false)
-        setFlash('err')
-        pushLog(raw, false, res.message || 'Ancien bordereau')
-        return
-      }
-      if (res.kind === 'not_found' || res.kind === 'forbidden') {
-        beep(false)
-        setFlash('err')
-        pushLog(raw, false, res.message || 'Code inconnu')
-        return
-      }
-
-      if (res.kind === 'manifest' && res.manifestId) {
-        beep(true)
-        setFlash('ok')
-        pushLog(raw, true, res.message || 'Manifeste')
-        navigate(`/app/orders/manifests?manifest=${res.manifestId}`)
-        return
-      }
-
-      if (res.kind === 'order' && res.orderId) {
-        if (context === 'manifest' && (manifestId || searchParams.get('manifest'))) {
-          const mid = manifestId || searchParams.get('manifest')!
-          if (!token) return
-          try {
-            await addManifestItem(token, mid, res.orderId)
-            beep(true)
-            setFlash('ok')
-            pushLog(raw, true, `Ajouté · ${res.externalNumber || res.customerName || res.orderId}`)
-          } catch (e) {
-            beep(false)
-            setFlash('err')
-            pushLog(raw, false, e instanceof Error ? e.message : 'Doublon / erreur')
-          }
-          return
-        }
-
-        beep(true)
-        setFlash('ok')
-        const label = res.externalNumber || res.customerName || res.orderId
-        pushLog(raw, true, label)
-
-        if (context === 'returns' || res.suggestedAction === 'return_receive') {
-          navigate(`/app/orders?status=returns&order=${res.orderId}`)
-        } else if (context === 'pack' || res.suggestedAction === 'pack') {
-          navigate(`/app/orders?status=packing&order=${res.orderId}&scanAction=pack`)
-        } else if (res.suggestedAction === 'ship_print') {
-          navigate(`/app/orders?status=ready&order=${res.orderId}`)
-        } else {
-          navigate(`/app/orders?order=${res.orderId}`)
-        }
-      }
-    },
-    [location.pathname, location.search, navigate, pushLog, searchParams, token],
-  )
 
   const submit = useCallback(
     async (rawIn?: string) => {
@@ -154,27 +328,70 @@ export function GlobalScanner() {
       setBusy(true)
       setValue('')
       try {
-        const { context, manifestId } = contextFromPath(location.pathname, location.search)
-        const res = await resolveScan(token, {
-          raw,
-          context,
-          manifestId: manifestId || searchParams.get('manifest') || undefined,
-        })
-        await routeResult(res, raw)
+        const res = await lookupOrder(token, raw)
+        const ok = res.kind === 'found'
+        scanBeep(ok ? 'ok' : 'err')
+        setFlash(ok ? 'ok' : 'err')
+        setCurrent(res)
+        const title =
+          res.kind === 'found'
+            ? res.order.externalNumber ||
+              res.order.customerName ||
+              res.guidance.title
+            : res.message
+        setSession((prev) =>
+          [
+            {
+              id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+              at: Date.now(),
+              code: raw,
+              ok,
+              title,
+              orderId: res.kind === 'found' ? res.order.id : undefined,
+              result: res,
+            },
+            ...prev,
+          ].slice(0, 40),
+        )
       } catch (e) {
-        beep(false)
+        scanBeep('err')
         setFlash('err')
-        pushLog(raw, false, e instanceof Error ? e.message : 'Erreur')
+        const fail: OrderLookupResult = {
+          kind: 'not_found',
+          code: raw,
+          message: e instanceof Error ? e.message : 'Colis non reconnu',
+        }
+        setCurrent(fail)
+        setSession((prev) =>
+          [
+            {
+              id: `${Date.now()}`,
+              at: Date.now(),
+              code: raw,
+              ok: false,
+              title: fail.message,
+              result: fail,
+            },
+            ...prev,
+          ].slice(0, 40),
+        )
       } finally {
         setBusy(false)
-        if (continuous) {
-          setTimeout(() => inputRef.current?.focus(), 30)
-        }
+        setTimeout(() => inputRef.current?.focus(), 30)
         setTimeout(() => setFlash(null), 600)
       }
     },
-    [busy, continuous, location.pathname, location.search, pushLog, routeResult, searchParams, token, value],
+    [busy, token, value],
   )
+
+  submitRef.current = submit
+
+  useScanWedge({
+    enabled: open && !camera,
+    onScan: (raw) => {
+      void submitRef.current(raw)
+    },
+  })
 
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
@@ -188,12 +405,46 @@ export function GlobalScanner() {
   }, [])
 
   useEffect(() => {
+    function onLookup(e: Event) {
+      const detail = (e as CustomEvent<{ code?: string }>).detail
+      setOpen(true)
+      setCamera(false)
+      if (detail?.code?.trim()) {
+        setTimeout(() => void submitRef.current(detail.code!.trim()), 80)
+      }
+    }
+    window.addEventListener('erp:open-package-lookup', onLookup)
+    return () => window.removeEventListener('erp:open-package-lookup', onLookup)
+  }, [])
+
+  useEffect(() => {
     if (open && !camera) {
       setTimeout(() => inputRef.current?.focus(), 50)
     }
   }, [open, camera])
 
-  submitRef.current = submit
+  function close() {
+    setOpen(false)
+    setCamera(false)
+  }
+
+  function openOrder(orderId: string) {
+    close()
+    navigate(`/app/orders?order=${encodeURIComponent(orderId)}`)
+  }
+
+  async function copyRef(order: OrderLookupOrder) {
+    const ref = (order.externalNumber || order.id).replace(/^#+/, '')
+    try {
+      await navigator.clipboard.writeText(ref)
+      setCopied(true)
+      setTimeout(() => setCopied(false), 1200)
+    } catch {
+      /* ignore */
+    }
+  }
+
+  const historyCompact = session.slice(current ? 1 : 0)
 
   return (
     <>
@@ -201,7 +452,7 @@ export function GlobalScanner() {
         type="button"
         onClick={() => setOpen(true)}
         className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-neutral-200 bg-white px-2.5 text-[12px] font-medium text-neutral-700 hover:bg-neutral-50 dark:border-white/10 dark:bg-white/[0.04] dark:text-neutral-200"
-        title="Scanner (⌘B)"
+        title="Identifier un colis (⌘B)"
       >
         <ScanLine className="size-3.5" />
         Scanner
@@ -211,104 +462,140 @@ export function GlobalScanner() {
         <div className="fixed inset-0 z-[80] flex items-end justify-center bg-black/40 p-3 sm:items-center">
           <div
             className={cn(
-              'w-full max-w-md overflow-hidden rounded-2xl border border-neutral-200 bg-white shadow-2xl dark:border-white/10 dark:bg-neutral-950',
+              'flex max-h-[92vh] w-full max-w-xl flex-col overflow-hidden rounded-2xl border border-neutral-200 bg-white shadow-2xl dark:border-white/10 dark:bg-neutral-950',
               flash === 'ok' && 'ring-4 ring-emerald-400',
               flash === 'err' && 'ring-4 ring-red-500',
             )}
           >
             <ScanModalErrorBoundary
-              rows={log.map((l) => ({ id: l.id, raw: l.raw, message: l.message }))}
+              rows={session.map((l) => ({ id: l.id, raw: l.code, message: l.title }))}
               onRetry={() => setCamera(false)}
             >
-            <div className="flex items-center justify-between border-b border-neutral-100 px-4 py-3 dark:border-white/10">
-              <div>
-                <p className="text-[14px] font-semibold">Scanner</p>
-                <p className="text-[11px] text-neutral-500">QR · Code128 · tracking · réf</p>
-              </div>
-              <button type="button" onClick={() => { setOpen(false); setCamera(false) }} className="rounded-md p-1 hover:bg-neutral-100 dark:hover:bg-white/10">
-                <X className="size-4" />
-              </button>
-            </div>
-
-            <div className="space-y-3 p-4">
-              <input
-                ref={inputRef}
-                value={value}
-                onChange={(e) => setValue(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter') {
-                    e.preventDefault()
-                    void submit()
-                  }
-                }}
-                placeholder="Scanner ou coller…"
-                className="h-11 w-full rounded-xl border border-neutral-200 bg-neutral-50 px-3 text-[15px] outline-none focus:border-neutral-400 dark:border-white/10 dark:bg-white/[0.04]"
-                autoComplete="off"
-                autoCorrect="off"
-                spellCheck={false}
-              />
-
-              <div className="flex flex-wrap items-center gap-2">
-                <label className="flex items-center gap-1.5 text-[12px] text-neutral-600 dark:text-neutral-300">
-                  <input
-                    type="checkbox"
-                    checked={continuous}
-                    onChange={(e) => setContinuous(e.target.checked)}
-                  />
-                  Mode continu
-                </label>
-                <button
-                  type="button"
-                  onClick={() => setCamera((v) => !v)}
-                  className="ms-auto inline-flex h-8 items-center gap-1 rounded-lg border border-neutral-200 px-2.5 text-[12px] dark:border-white/10"
-                >
-                  <Camera className="size-3.5" />
-                  {camera ? 'Fermer caméra' : 'Caméra'}
-                </button>
-                <button
-                  type="button"
-                  disabled={busy || !value.trim()}
-                  onClick={() => void submit()}
-                  className="inline-flex h-8 items-center rounded-lg bg-neutral-900 px-3 text-[12px] font-medium text-white disabled:opacity-40 dark:bg-white dark:text-neutral-900"
-                >
-                  Valider
-                </button>
-              </div>
-
-              <QrCameraPane
-                active={camera && open}
-                elementId="al-global-qr-reader"
-                onDecode={(decoded) => {
-                  void submitRef.current(decoded)
-                }}
-                className="overflow-hidden rounded-xl bg-black"
-              />
-
-              <div className="rounded-xl border border-neutral-100 dark:border-white/10">
-                <div className="flex items-center justify-between border-b border-neutral-100 px-3 py-1.5 text-[11px] text-neutral-500 dark:border-white/10">
-                  <span>Historique</span>
-                  <span className="tabular-nums">{log.length} scan{log.length > 1 ? 's' : ''}</span>
+              <div className="flex shrink-0 items-center justify-between border-b border-neutral-100 px-4 py-3 dark:border-white/10">
+                <div>
+                  <p className="text-[14px] font-semibold">Identifier un colis</p>
+                  <p className="text-[11px] text-neutral-500">
+                    Lecture seule · QR · Code128 · tracking · réf · tél
+                  </p>
                 </div>
-                <ul className="max-h-40 overflow-auto text-[12px]">
-                  {log.length === 0 ? (
-                    <li className="px-3 py-3 text-neutral-400">Aucun scan</li>
-                  ) : (
-                    log.map((l) => (
-                      <li
-                        key={l.id}
-                        className={cn(
-                          'border-b border-neutral-50 px-3 py-1.5 last:border-0 dark:border-white/5',
-                          l.ok ? 'text-emerald-800 dark:text-emerald-200' : 'text-red-700 dark:text-red-300',
-                        )}
-                      >
-                        <span className="font-medium">{l.message}</span>
-                        <span className="ms-2 text-neutral-400">{l.raw.slice(0, 24)}</span>
-                      </li>
-                    ))
-                  )}
-                </ul>
+                <button
+                  type="button"
+                  onClick={close}
+                  className="rounded-md p-1 hover:bg-neutral-100 dark:hover:bg-white/10"
+                >
+                  <X className="size-4" />
+                </button>
               </div>
-            </div>
+
+              <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-4">
+                <input
+                  ref={inputRef}
+                  value={value}
+                  onChange={(e) => setValue(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault()
+                      void submit()
+                    }
+                  }}
+                  placeholder="Scanner, coller réf / tél / tracking…"
+                  className="h-11 w-full rounded-xl border border-neutral-200 bg-neutral-50 px-3 text-[15px] outline-none focus:border-neutral-400 dark:border-white/10 dark:bg-white/[0.04]"
+                  autoComplete="off"
+                  autoCorrect="off"
+                  spellCheck={false}
+                />
+
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setCamera((v) => !v)}
+                    className="inline-flex h-8 items-center gap-1 rounded-lg border border-neutral-200 px-2.5 text-[12px] dark:border-white/10"
+                  >
+                    <Camera className="size-3.5" />
+                    {camera ? 'Fermer caméra' : 'Caméra'}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={busy || !value.trim()}
+                    onClick={() => void submit()}
+                    className="ms-auto inline-flex h-8 items-center rounded-lg bg-neutral-900 px-3 text-[12px] font-medium text-white disabled:opacity-40 dark:bg-white dark:text-neutral-900"
+                  >
+                    Identifier
+                  </button>
+                  {copied ? (
+                    <span className="text-[11px] text-emerald-600">Réf copiée</span>
+                  ) : null}
+                </div>
+
+                <QrCameraPane
+                  active={camera && open}
+                  elementId="al-global-lookup-qr"
+                  onDecode={(decoded) => {
+                    void submitRef.current(decoded)
+                  }}
+                  className="overflow-hidden rounded-xl bg-black"
+                />
+
+                {current?.kind === 'not_found' ? (
+                  <div className="rounded-xl border border-red-200 bg-red-50 px-3 py-3 dark:border-red-900/50 dark:bg-red-950/30">
+                    <p className="text-[14px] font-semibold text-red-800 dark:text-red-200">
+                      Colis non reconnu
+                    </p>
+                    <p className="mt-1 break-all font-mono text-[12px] text-red-700/80 dark:text-red-300/80">
+                      {current.code}
+                    </p>
+                  </div>
+                ) : null}
+
+                {current?.kind === 'found' ? (
+                  <OrderSheet
+                    order={current.order}
+                    guidance={current.guidance}
+                    onOpen={() => openOrder(current.order.id)}
+                    onCopy={() => void copyRef(current.order)}
+                  />
+                ) : null}
+
+                {historyCompact.length > 0 ? (
+                  <div className="rounded-xl border border-neutral-100 dark:border-white/10">
+                    <div className="flex items-center justify-between border-b border-neutral-100 px-3 py-1.5 text-[11px] text-neutral-500 dark:border-white/10">
+                      <span>Scans de la session</span>
+                      <span className="tabular-nums">
+                        {session.length} scan{session.length > 1 ? 's' : ''}
+                      </span>
+                    </div>
+                    <ul className="max-h-36 overflow-auto text-[12px]">
+                      {historyCompact.map((l) => (
+                        <li key={l.id}>
+                          <button
+                            type="button"
+                            onClick={() => setCurrent(l.result)}
+                            className={cn(
+                              'flex w-full items-center gap-2 border-b border-neutral-50 px-3 py-1.5 text-start last:border-0 hover:bg-neutral-50 dark:border-white/5 dark:hover:bg-white/[0.04]',
+                              l.ok
+                                ? 'text-emerald-800 dark:text-emerald-200'
+                                : 'text-red-700 dark:text-red-300',
+                            )}
+                          >
+                            <span className="min-w-0 flex-1 truncate font-medium">
+                              {l.title}
+                            </span>
+                            <span className="shrink-0 text-neutral-400">
+                              {l.code.slice(0, 20)}
+                            </span>
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                ) : null}
+
+                {!current && session.length === 0 ? (
+                  <p className="text-center text-[12px] text-neutral-400">
+                    Douchette active — scannez un colis pour l’identifier
+                  </p>
+                ) : null}
+              </div>
             </ScanModalErrorBoundary>
           </div>
         </div>

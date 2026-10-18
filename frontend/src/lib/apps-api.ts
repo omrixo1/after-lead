@@ -25,21 +25,34 @@ export type AppConnectionRow = {
   externalAccountId: string
   status: 'PENDING' | 'CONNECTED' | 'ERROR' | 'DISCONNECTED'
   lastSyncAt: string | null
+  lastWebhookAt?: string | null
+  lastReconciledAt?: string | null
   lastError: string | null
   authFailureCount?: number
   createdAt: string
+  updatedAt?: string
   _count?: { orders: number }
+  ordersToday?: number
+  grantedScopes?: string[]
+  requiredScopes?: string[]
+  missingScopes?: string[]
+  scopesNeedUpdate?: boolean
 }
 
-export type WebhookReceiptRow = {
+/** Carte santé marchand — pas de receipts / topics / diagnostics. */
+export type MerchantConnectionCard = {
   id: string
-  eventId: string
-  topic: string
-  status: string
-  attempts: number
-  lastError: string | null
-  createdAt: string
-  processedAt: string | null
+  name: string
+  externalAccountId: string
+  status: AppConnectionRow['status']
+  displayStatus: 'connected' | 'sync_late' | 'disconnected' | 'action_required'
+  health: 'ok' | 'sync_slow' | 'action_required' | 'disconnected' | 'error'
+  healthMessage: string
+  lastUpdatedAt: string | null
+  ordersToday: number
+  ordersTotal: number
+  productsSynced: number
+  needsReconnect: boolean
 }
 
 export type ShopifyStatus = {
@@ -48,7 +61,7 @@ export type ShopifyStatus = {
   status?: string
   name?: string
   externalAccountId?: string
-  lastError?: string | null
+  health?: string | null
   installUrl?: string | null
 }
 
@@ -85,19 +98,6 @@ export function fetchAppConnections(token: string, provider: string, tenantId?: 
   return apiFetch<AppConnectionRow[]>(`/apps/connections?${q}`, { token })
 }
 
-export function fetchAppReceipts(token: string, connectionId: string, tenantId?: string) {
-  const q = tenantId ? `?tenantId=${encodeURIComponent(tenantId)}` : ''
-  return apiFetch<WebhookReceiptRow[]>(`/apps/connections/${connectionId}/receipts${q}`, { token })
-}
-
-export function retryAppReceipt(token: string, connectionId: string, receiptId: string, tenantId?: string) {
-  const q = tenantId ? `?tenantId=${encodeURIComponent(tenantId)}` : ''
-  return apiFetch<WebhookReceiptRow>(`/apps/connections/${connectionId}/receipts/${receiptId}/retry${q}`, {
-    method: 'POST',
-    token,
-  })
-}
-
 export function connectApp(
   token: string,
   provider: string,
@@ -123,16 +123,25 @@ export function syncAppConnection(token: string, id: string, tenantId?: string) 
   })
 }
 
+/** Reconnecter (DISCONNECTED / token invalide) — lien stable ou préparation admin. */
+export function reauthorizeShopifyConnection(token: string, id: string) {
+  return apiFetch<{
+    installUrl?: string
+    authorizeUrl?: string
+    needsAdminPrep?: boolean
+    message?: string
+  }>(`/apps/connections/${id}/reauthorize`, {
+    method: 'POST',
+    token,
+  })
+}
+
 export function disconnectAppConnection(token: string, id: string, tenantId?: string) {
   const q = tenantId ? `?tenantId=${encodeURIComponent(tenantId)}` : ''
   return apiFetch<AppConnectionRow>(`/apps/connections/${id}${q}`, {
     method: 'DELETE',
     token,
   })
-}
-
-export function fetchAppTenants(token: string) {
-  return apiFetch<Array<{ id: string; name: string; slug: string }>>('/apps/tenants', { token })
 }
 
 export function fetchShopifyStatus(token: string, tenantId?: string) {
@@ -157,21 +166,15 @@ export type ConnectionRequestView = {
     installUrl: string | null
     rejectReason: string | null
   } | null
-  connection: AppConnectionRow | null
-  /** Toutes les boutiques du tenant pour ce provider (multi-store). */
-  connections?: AppConnectionRow[]
+  /** Boutique courante (santé marchand). */
+  store: MerchantConnectionCard | null
+  /** Toutes les boutiques (liste seulement si 2+). */
+  stores: MerchantConnectionCard[]
   installUrl?: string | null
-  stats: {
-    ordersToday: number
-    ordersTotal: number
-    recentEvents: Array<{
-      id: string
-      topic: string
-      status: string
-      createdAt: string
-      processedAt: string | null
-    }>
-  } | null
+  /** @deprecated technique — toujours null côté API marchand. */
+  connection: null
+  connections: []
+  stats: null
 }
 
 export function fetchProviderRequest(token: string, provider: string) {
@@ -198,75 +201,7 @@ export function fetchConnectionStates(token: string) {
   return apiFetch<Record<string, string>>('/apps/connection-states', { token })
 }
 
-export type ShopifySetupMeta = {
-  publicApiUrl: string
-  appUrl: string
-  redirectUrl: string
-  webhookUrl: string
-  scopes: string
-  allowWebhookSecretMode: boolean
-  webhookTopics: string[]
-}
-
-export function fetchShopifySetupMeta(token: string) {
-  return apiFetch<ShopifySetupMeta>('/apps/shopify/setup-meta', { token })
-}
-
 export function fetchConnectionInstallUrl(token: string, connectionId: string, tenantId?: string) {
   const q = tenantId ? `?tenantId=${encodeURIComponent(tenantId)}` : ''
   return apiFetch<{ installUrl: string }>(`/apps/connections/${connectionId}/install-url${q}`, { token })
-}
-
-export type ShopifyWebhookSubscriptionRow = {
-  id: string
-  topic: string
-  callbackUrl: string | null
-  format: string | null
-  apiVersion: string | null
-  createdAt: string | null
-}
-
-export type ShopifyWebhooksCheck = {
-  expectedCallbackUrl: string
-  subscriptions: ShopifyWebhookSubscriptionRow[]
-  matchExpected: boolean
-}
-
-export type ShopifyWebhooksReregister = {
-  callbackUrl: string
-  expectedCallbackUrl: string
-  ok: boolean
-  results: Array<{ topic: string; ok: boolean; errors: string[] }>
-  subscriptions: ShopifyWebhookSubscriptionRow[]
-}
-
-export function fetchConnectionWebhooks(token: string, connectionId: string, tenantId?: string) {
-  const q = tenantId ? `?tenantId=${encodeURIComponent(tenantId)}` : ''
-  return apiFetch<ShopifyWebhooksCheck>(`/apps/connections/${connectionId}/webhooks${q}`, { token })
-}
-
-export function reregisterConnectionWebhooks(token: string, connectionId: string, tenantId?: string) {
-  const q = tenantId ? `?tenantId=${encodeURIComponent(tenantId)}` : ''
-  return apiFetch<ShopifyWebhooksReregister>(`/apps/connections/${connectionId}/webhooks/reregister${q}`, {
-    method: 'POST',
-    token,
-  })
-}
-
-export function registerShopifyApp(
-  token: string,
-  body: {
-    tenantId: string
-    shop: string
-    clientId: string
-    clientSecret: string
-    name?: string
-    frontendPath?: string
-  },
-) {
-  return apiFetch<{ connectionId: string; installUrl?: string; status: string }>('/apps/shopify/register', {
-    method: 'POST',
-    token,
-    body: JSON.stringify(body),
-  })
 }

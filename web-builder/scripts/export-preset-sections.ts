@@ -7,7 +7,7 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 ;(import.meta as { env?: Record<string, string> }).env = {
-  VITE_DASHBOARD_API_URL: 'http://localhost:5002',
+  VITE_DASHBOARD_API_URL: 'http://localhost:5001',
   ...(import.meta as { env?: Record<string, string> }).env,
 }
 

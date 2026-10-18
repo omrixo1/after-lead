@@ -35,6 +35,7 @@ import { InventoryModule } from './inventory/inventory.module'
 import { OrdersModule } from './orders/orders.module'
 import { ShippingModule } from './shipping/shipping.module'
 import { TeamModule } from './team/team.module'
+import { TenantModule } from './tenant/tenant.module'
 
 @Module({
   imports: [

@@ -1,4 +1,9 @@
-import { normalizeTnPhone, type NormalizedOrder } from '../../core/normalized-order'
+import {
+  joinCustomerName,
+  normalizeTnPhone,
+  type NormalizedOrder,
+} from '../../core/normalized-order'
+import { resolveShippingGov } from '../../../orders/tn-governorates'
 import { minimizeShopifyRaw } from './shopify-raw-minimize'
 
 type ShopifyMoney = { amount?: string; shop_money?: { amount?: string } }
@@ -20,11 +25,11 @@ export function mapShopifyOrder(payload: unknown): NormalizedOrder {
   const customer = (order.customer ?? {}) as Record<string, unknown>
   const lineItems = Array.isArray(order.line_items) ? order.line_items : []
 
-  const firstName = String(shipping.first_name ?? customer.first_name ?? '')
-  const lastName = String(shipping.last_name ?? customer.last_name ?? '')
   const name =
-    [firstName, lastName].filter(Boolean).join(' ').trim() ||
-    String(order.email ?? order.name ?? 'Client Shopify')
+    joinCustomerName(
+      String(shipping.first_name ?? customer.first_name ?? ''),
+      String(shipping.last_name ?? customer.last_name ?? ''),
+    ) || String(order.email ?? order.name ?? 'Client Shopify')
 
   const phone = normalizeTnPhone(
     String(shipping.phone ?? customer.phone ?? order.phone ?? ''),
@@ -63,18 +68,32 @@ export function mapShopifyOrder(payload: unknown): NormalizedOrder {
     shipping: {
       city: String(shipping.city ?? ''),
       address: [shipping.address1, shipping.address2].filter(Boolean).map(String).join(', '),
-      governorate: shipping.province ? String(shipping.province) : undefined,
+      governorate:
+        resolveShippingGov(
+          shipping.province ? String(shipping.province) : null,
+          shipping.city ? String(shipping.city) : null,
+        ) ?? undefined,
       notes: order.note ? String(order.note) : undefined,
     },
     lines: lineItems.map((item) => {
       const row = item as Record<string, unknown>
+      const variantTitle = row.variant_title ? String(row.variant_title) : undefined
+      const titleBase = String(row.title ?? row.name ?? 'Article')
+      const image =
+        (row.image as { src?: string } | undefined)?.src ||
+        (typeof row.image_url === 'string' ? row.image_url : undefined) ||
+        (Array.isArray(row.properties)
+          ? undefined
+          : undefined)
       return {
         externalProductId: row.product_id != null ? String(row.product_id) : undefined,
         externalVariantId: row.variant_id != null ? String(row.variant_id) : undefined,
         sku: row.sku ? String(row.sku) : undefined,
-        title: String(row.title ?? row.name ?? 'Article'),
+        title: variantTitle && variantTitle !== 'Default Title' ? `${titleBase} — ${variantTitle}` : titleBase,
+        variantTitle,
         quantity: Number(row.quantity ?? 1) || 1,
         unitPrice: money(row.price),
+        imageUrl: image ? String(image) : undefined,
       }
     }),
     externalStatus: String(order.fulfilment_status ?? order.financial_status ?? ''),

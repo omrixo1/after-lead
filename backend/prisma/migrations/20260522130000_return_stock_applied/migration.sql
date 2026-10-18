@@ -1,2 +1,0 @@
-ALTER TABLE "UniversalOrder"
-  ADD COLUMN IF NOT EXISTS "returnStockApplied" BOOLEAN NOT NULL DEFAULT false;

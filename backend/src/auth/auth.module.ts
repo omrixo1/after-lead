@@ -1,4 +1,4 @@
-import { Module, forwardRef } from '@nestjs/common'
+import { Global, Module, forwardRef } from '@nestjs/common'
 import { ConfigModule, ConfigService } from '@nestjs/config'
 import { JwtModule } from '@nestjs/jwt'
 import type { SignOptions } from 'jsonwebtoken'
@@ -9,11 +9,13 @@ import { TenantModule } from '../tenant/tenant.module'
 
 import { AuthController } from './auth.controller'
 import { AuthService } from './auth.service'
+import { JwtAuthCacheService } from './jwt-auth-cache.service'
 import { TotpService } from './totp.service'
 import { TurnstileService } from './turnstile.service'
 import { GoogleStrategy } from './strategies/google.strategy'
 import { JwtStrategy } from './strategies/jwt.strategy'
 
+@Global()
 @Module({
   imports: [
     TenantModule,
@@ -33,7 +35,14 @@ import { JwtStrategy } from './strategies/jwt.strategy'
     }),
   ],
   controllers: [AuthController],
-  providers: [AuthService, TurnstileService, TotpService, JwtStrategy, GoogleStrategy],
-  exports: [AuthService, JwtModule, TotpService],
+  providers: [
+    AuthService,
+    TurnstileService,
+    TotpService,
+    JwtAuthCacheService,
+    JwtStrategy,
+    GoogleStrategy,
+  ],
+  exports: [AuthService, JwtModule, TotpService, JwtAuthCacheService],
 })
 export class AuthModule {}

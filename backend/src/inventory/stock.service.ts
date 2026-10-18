@@ -1,14 +1,22 @@
-import { BadRequestException, Injectable, Logger } from '@nestjs/common'
+import { BadRequestException, Injectable, Logger, NotFoundException } from '@nestjs/common'
 import {
   InventoryMovementType,
   OrderStatus,
   Prisma,
+  StockSourceMode,
   type InventoryLevel,
 } from '@prisma/client'
 
 import { NotificationsService } from '../apps/core/notifications.service'
 import { PrismaService } from '../prisma/prisma.service'
-import type { StockShortage, StoredOrderLine } from './inventory.types'
+import {
+  availableOf,
+  formatStockHoldReason,
+  type StockShortage,
+  type StoredOrderLine,
+} from './inventory.types'
+import { InventorySettingsService } from './inventory-settings.service'
+import { WarehouseSelectionService } from './warehouse-selection.service'
 import { WarehouseService } from './warehouse.service'
 
 type Tx = Prisma.TransactionClient
@@ -20,77 +28,135 @@ export class StockService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly warehouses: WarehouseService,
+    private readonly warehouseSelection: WarehouseSelectionService,
     private readonly notifications: NotificationsService,
+    private readonly inventorySettings: InventorySettingsService,
   ) {}
 
   async getSettings(tenantId: string) {
-    return this.prisma.tenantInventorySettings.upsert({
-      where: { tenantId },
-      create: { tenantId },
-      update: {},
-    })
+    return this.inventorySettings.getSettings(tenantId)
   }
 
   async patchSettings(
     tenantId: string,
     patch: Partial<{
-      sellWithoutStock: boolean
       allowConfirmUnmapped: boolean
-      pushStockToShopify: boolean
+      defaultReorderPoint: number
+      lowStockNotify: boolean
+      channelInventoryLocationId: string | null
+      warehouseSelectionMode: 'DEFAULT' | 'PRIORITY' | 'PROXIMITY'
     }>,
+    role?: import('@prisma/client').MembershipRole | null,
   ) {
-    return this.prisma.tenantInventorySettings.upsert({
-      where: { tenantId },
-      create: { tenantId, ...patch },
-      update: patch,
-    })
+    return this.inventorySettings.patchSettings(tenantId, patch, role)
   }
 
-  /** available = onHand - reserved */
-  availableOf(level: Pick<InventoryLevel, 'onHand' | 'reserved'>) {
-    return level.onHand - level.reserved
+  private async resolveWarehouseId(
+    tenantId: string,
+    warehouseId: string | null | undefined,
+    db: Tx | PrismaService = this.prisma,
+  ) {
+    if (warehouseId) {
+      const wh = await db.warehouse.findFirst({
+        where: { id: warehouseId, tenantId, archivedAt: null },
+      })
+      if (!wh) throw new BadRequestException('Entrepôt introuvable')
+      return wh
+    }
+    return this.warehouses.ensureDefaultWarehouse(tenantId, db)
+  }
+
+  private async orderWarehouse(
+    tenantId: string,
+    orderId: string,
+    db: Tx | PrismaService = this.prisma,
+  ) {
+    const order = await db.order.findFirst({
+      where: { id: orderId, tenantId },
+      select: { warehouseId: true, shippingGov: true },
+    })
+    if (!order) throw new NotFoundException('Commande introuvable')
+    if (order.warehouseId) {
+      const wh = await db.warehouse.findFirst({
+        where: { id: order.warehouseId, tenantId },
+      })
+      if (wh) return { warehouse: wh, shippingGov: order.shippingGov }
+    }
+    const warehouse = await this.warehouses.ensureDefaultWarehouse(tenantId, db)
+    return { warehouse, shippingGov: order.shippingGov }
+  }
+
+  /** @deprecated prefer availableOf(..., channelMode) from inventory.types */
+  availableOf(level: Pick<InventoryLevel, 'onHand' | 'reserved'>, channelMode = false) {
+    return availableOf(level, channelMode)
   }
 
   /**
    * Expand order lines (bundles → components). Returns variantId → qty needed.
+   * CUSTOM / UNMAPPED without variantId are ignored (no stock).
+   * sellWithoutStock = flag produit uniquement.
    */
   async expandDemand(
     tenantId: string,
     lines: StoredOrderLine[],
     db: Tx | PrismaService = this.prisma,
-  ): Promise<Map<string, { qty: number; title: string; sku: string | null }>> {
-    const demand = new Map<string, { qty: number; title: string; sku: string | null }>()
+  ): Promise<
+    Map<
+      string,
+      { qty: number; title: string; sku: string | null; sellWithoutStock: boolean }
+    >
+  > {
+    const demand = new Map<
+      string,
+      { qty: number; title: string; sku: string | null; sellWithoutStock: boolean }
+    >()
     for (const line of lines) {
+      if (line.lineType === 'CUSTOM' || line.mappingStatus === 'CUSTOM') continue
       if (!line.variantId || line.mappingStatus === 'UNMAPPED') continue
       const variant = await db.variant.findFirst({
         where: { id: line.variantId, tenantId },
-        include: { bundleComponents: true },
+        include: {
+          bundleComponents: true,
+          product: { select: { sellWithoutStock: true } },
+        },
       })
       if (!variant) continue
+      // Digital / gift card / requires_shipping=false : hors contrôles stock.
+      if (variant.requiresShipping === false) continue
       if (variant.isBundle && variant.bundleComponents.length) {
         for (const c of variant.bundleComponents) {
           const need = c.qty * line.quantity
-          const comp = await db.variant.findUnique({ where: { id: c.componentVariantId } })
+          const comp = await db.variant.findUnique({
+            where: { id: c.componentVariantId },
+            include: { product: { select: { sellWithoutStock: true } } },
+          })
           const prev = demand.get(c.componentVariantId)
+          // Bundle : Oui si produit composant OU produit parent est ON.
+          const sellWithoutStock =
+            Boolean(comp?.product?.sellWithoutStock) ||
+            Boolean(variant.product?.sellWithoutStock)
           demand.set(c.componentVariantId, {
             qty: (prev?.qty ?? 0) + need,
             title: comp?.title ?? 'Composant',
             sku: comp?.sku ?? null,
+            sellWithoutStock: (prev?.sellWithoutStock ?? false) || sellWithoutStock,
           })
         }
       } else {
         const prev = demand.get(variant.id)
+        const sellWithoutStock = Boolean(variant.product?.sellWithoutStock)
         demand.set(variant.id, {
           qty: (prev?.qty ?? 0) + line.quantity,
           title: variant.title || line.title,
           sku: variant.sku,
+          sellWithoutStock: (prev?.sellWithoutStock ?? false) || sellWithoutStock,
         })
       }
     }
     return demand
   }
 
-  private async lockLevel(
+  async lockLevel(
     tx: Tx,
     variantId: string,
     warehouseId: string,
@@ -112,7 +178,7 @@ export class StockService {
     return again[0]!
   }
 
-  private async writeMovement(
+  async writeMovement(
     tx: Tx,
     args: {
       tenantId: string
@@ -121,6 +187,7 @@ export class StockService {
       type: InventoryMovementType
       qty: number
       orderId?: string | null
+      reserveCycle?: number
       reason?: string | null
       actorUserId?: string | null
     },
@@ -134,6 +201,7 @@ export class StockService {
           type: args.type,
           qty: args.qty,
           orderId: args.orderId ?? null,
+          reserveCycle: args.reserveCycle ?? 0,
           reason: args.reason ?? null,
           actorUserId: args.actorUserId ?? null,
         },
@@ -148,46 +216,209 @@ export class StockService {
   }
 
   /**
-   * Tente RESERVE pour une commande. Retourne shortages si impossible
-   * (sauf sellWithoutStock). Pas de réserve partielle.
+   * Cycle RESERVE/RELEASE pour idempotence avec orderId conservé :
+   * - RESERVE → cycle = count(RELEASE)  (prochain slot)
+   * - RELEASE → cycle = count(RESERVE) − 1  (dernier RESERVE ; retry = même cycle → P2002)
    */
+  async nextReserveCycle(
+    tx: Tx,
+    orderId: string,
+    variantId: string,
+    type: InventoryMovementType,
+  ): Promise<number> {
+    if (type === InventoryMovementType.RESERVE) {
+      return tx.inventoryMovement.count({
+        where: { orderId, variantId, type: InventoryMovementType.RELEASE },
+      })
+    }
+    if (type === InventoryMovementType.RELEASE) {
+      const reserved = await tx.inventoryMovement.count({
+        where: { orderId, variantId, type: InventoryMovementType.RESERVE },
+      })
+      return Math.max(0, reserved - 1)
+    }
+    return 0
+  }
+
+  /**
+   * Écrit un mouvement lié à une commande avec cycle d’idempotence.
+   */
+  async writeOrderStockMovement(
+    tx: Tx,
+    args: {
+      tenantId: string
+      variantId: string
+      warehouseId: string
+      type: InventoryMovementType
+      qty: number
+      orderId: string
+      actorUserId?: string | null
+      reason?: string | null
+    },
+  ): Promise<boolean> {
+    const reserveCycle =
+      args.type === InventoryMovementType.RESERVE ||
+      args.type === InventoryMovementType.RELEASE
+        ? await this.nextReserveCycle(tx, args.orderId, args.variantId, args.type)
+        : 0
+    return this.writeMovement(tx, {
+      ...args,
+      orderId: args.orderId,
+      reserveCycle,
+    })
+  }
+
+  private blockingUnmapped(lines: StoredOrderLine[]) {
+    return lines.filter(
+      (l) =>
+        l.lineType !== 'CUSTOM' &&
+        l.mappingStatus !== 'CUSTOM' &&
+        (l.mappingStatus === 'UNMAPPED' || !l.variantId),
+    )
+  }
+
+  /**
+   * Gate file / ingest : shortages si produit « Vente sans stock » OFF et dispo &lt; qty.
+   * Vente sans stock ON = précommande → entre en file (PENDING) même à 0.
+   * Avec `requirePhysicalStock` : ignore le flag (réserve / promo Confirmées).
+   * Mode After Lead = available (onHand − reserved) ; Boutique = onHand miroir.
+   */
+  async evaluateIngressStock(args: {
+    tenantId: string
+    lines: StoredOrderLine[]
+    shippingGov?: string | null
+    preferredWarehouseId?: string | null
+    /** true = stock physique requis (confirmation / promo). */
+    requirePhysicalStock?: boolean
+    tx?: Tx
+  }): Promise<
+    | { ok: true; warehouseId: string }
+    | { ok: false; shortages: StockShortage[]; message?: string }
+  > {
+    const settings = await this.getSettings(args.tenantId)
+    const channelMode = settings.stockSourceMode === StockSourceMode.CHANNEL
+    const db = args.tx ?? this.prisma
+    const demand = await this.expandDemand(args.tenantId, args.lines, db)
+    const pick = await this.warehouseSelection.pickForDemand({
+      tenantId: args.tenantId,
+      demand,
+      shippingGov: args.shippingGov,
+      preferredWarehouseId: args.preferredWarehouseId,
+      channelMode,
+      requirePhysicalStock: args.requirePhysicalStock,
+      tx: args.tx,
+      lockLevel: args.tx ? (tx, v, w) => this.lockLevel(tx, v, w) : undefined,
+    })
+    if (pick.ok) return { ok: true, warehouseId: pick.warehouseId }
+    return {
+      ok: false,
+      shortages: pick.shortages,
+      message: this.warehouseSelection.formatAwaitingMessage(pick),
+    }
+  }
+
+  /** Manques physiques (ignore Vente sans stock) — UI Attente stock / inventaire. */
+  async computeShortages(args: {
+    tenantId: string
+    lines: StoredOrderLine[]
+    shippingGov?: string | null
+  }): Promise<StockShortage[]> {
+    const gate = await this.evaluateIngressStock({
+      ...args,
+      requirePhysicalStock: true,
+    })
+    return gate.ok ? [] : gate.shortages
+  }
+
+  /**
+   * Tente RESERVE pour une commande. Exige du stock physique disponible
+   * (Vente sans stock n’autorise PAS une Confirmée sans réserve).
+   * Pas de réserve partielle. Si `tx` fourni : dans la transaction appelante.
+   */
+  /** Réservation locale active = plus de RESERVE que de RELEASE pour la commande. */
+  async hasActiveReservation(orderId: string, tx?: Tx): Promise<boolean> {
+    const db = tx ?? this.prisma
+    const [reserves, releases] = await Promise.all([
+      db.inventoryMovement.count({
+        where: { orderId, type: InventoryMovementType.RESERVE },
+      }),
+      db.inventoryMovement.count({
+        where: { orderId, type: InventoryMovementType.RELEASE },
+      }),
+    ])
+    return reserves > releases
+  }
+
   async tryReserveOrder(args: {
     tenantId: string
     orderId: string
     lines: StoredOrderLine[]
     actorUserId?: string
-  }): Promise<{ ok: true } | { ok: false; shortages: StockShortage[] }> {
-    const settings = await this.getSettings(args.tenantId)
-    const unmapped = args.lines.filter((l) => l.mappingStatus === 'UNMAPPED' || !l.variantId)
+    tx?: Tx
+    /** Si true (CHANNEL), vérifie onHand sans écrire RESERVE. */
+    skipLocalReserve?: boolean
+    allowConfirmUnmapped?: boolean
+    /** Force un entrepôt (changement manuel). */
+    preferredWarehouseId?: string | null
+  }): Promise<
+    | { ok: true; warehouseId: string }
+    | { ok: false; shortages: StockShortage[]; message?: string }
+  > {
+    const settings =
+      args.allowConfirmUnmapped != null && args.skipLocalReserve != null
+        ? {
+            allowConfirmUnmapped: args.allowConfirmUnmapped,
+            skipReserve: args.skipLocalReserve,
+            channelMode: Boolean(args.skipLocalReserve),
+          }
+        : await this.getSettings(args.tenantId).then((s) => ({
+            allowConfirmUnmapped: s.allowConfirmUnmapped,
+            skipReserve: s.stockSourceMode === StockSourceMode.CHANNEL,
+            channelMode: s.stockSourceMode === StockSourceMode.CHANNEL,
+          }))
+
+    const unmapped = this.blockingUnmapped(args.lines)
     if (unmapped.length && !settings.allowConfirmUnmapped) {
       throw new BadRequestException(
         'Lignes non liées au catalogue — mappez les produits avant de confirmer (ou activez « autoriser sans stock » / confirm unmapped).',
       )
     }
 
-    return this.prisma.$transaction(async (tx) => {
-      const wh = await this.warehouses.ensureDefaultWarehouse(args.tenantId, tx)
+    const run = async (tx: Tx) => {
+      const order = await tx.order.findFirst({
+        where: { id: args.orderId, tenantId: args.tenantId },
+        select: { shippingGov: true, warehouseId: true },
+      })
       const demand = await this.expandDemand(args.tenantId, args.lines, tx)
-      const shortages: StockShortage[] = []
-
-      for (const [variantId, need] of demand) {
-        const level = await this.lockLevel(tx, variantId, wh.id)
-        const available = this.availableOf(level)
-        if (!settings.sellWithoutStock && available < need.qty) {
-          shortages.push({
-            variantId,
-            title: need.title,
-            sku: need.sku,
-            need: need.qty,
-            available,
-          })
+      const pick = await this.warehouseSelection.pickForDemand({
+        tenantId: args.tenantId,
+        demand,
+        shippingGov: order?.shippingGov,
+        preferredWarehouseId: args.preferredWarehouseId ?? order?.warehouseId,
+        channelMode: settings.channelMode,
+        requirePhysicalStock: true,
+        tx,
+        lockLevel: (t, v, w) => this.lockLevel(t, v, w),
+      })
+      if (!pick.ok) {
+        return {
+          ok: false as const,
+          shortages: pick.shortages,
+          message: this.warehouseSelection.formatAwaitingMessage(pick),
         }
       }
-      if (shortages.length) return { ok: false as const, shortages }
+
+      const wh = pick.warehouse
+      await tx.order.update({
+        where: { id: args.orderId },
+        data: { warehouseId: wh.id },
+      })
+
+      if (settings.skipReserve) return { ok: true as const, warehouseId: wh.id }
 
       for (const [variantId, need] of demand) {
         const level = await this.lockLevel(tx, variantId, wh.id)
-        const wrote = await this.writeMovement(tx, {
+        const wrote = await this.writeOrderStockMovement(tx, {
           tenantId: args.tenantId,
           variantId,
           warehouseId: wh.id,
@@ -202,8 +433,11 @@ export class StockService {
           data: { reserved: level.reserved + need.qty },
         })
       }
-      return { ok: true as const }
-    })
+      return { ok: true as const, warehouseId: wh.id }
+    }
+
+    if (args.tx) return run(args.tx)
+    return this.prisma.$transaction((tx) => run(tx))
   }
 
   async releaseOrder(args: {
@@ -211,13 +445,20 @@ export class StockService {
     orderId: string
     lines: StoredOrderLine[]
     actorUserId?: string
+    tx?: Tx
+    skipLocal?: boolean
   }) {
-    return this.prisma.$transaction(async (tx) => {
-      const wh = await this.warehouses.ensureDefaultWarehouse(args.tenantId, tx)
+    const skip =
+      args.skipLocal ??
+      (await this.inventorySettings.shouldSkipLocalReserveShip(args.tenantId))
+    if (skip) return
+
+    const run = async (tx: Tx) => {
+      const { warehouse: wh } = await this.orderWarehouse(args.tenantId, args.orderId, tx)
       const demand = await this.expandDemand(args.tenantId, args.lines, tx)
       for (const [variantId, need] of demand) {
         const level = await this.lockLevel(tx, variantId, wh.id)
-        const wrote = await this.writeMovement(tx, {
+        const wrote = await this.writeOrderStockMovement(tx, {
           tenantId: args.tenantId,
           variantId,
           warehouseId: wh.id,
@@ -232,7 +473,10 @@ export class StockService {
           data: { reserved: Math.max(0, level.reserved - need.qty) },
         })
       }
-    })
+    }
+
+    if (args.tx) return run(args.tx)
+    return this.prisma.$transaction((tx) => run(tx))
   }
 
   async shipOrder(args: {
@@ -240,9 +484,16 @@ export class StockService {
     orderId: string
     lines: StoredOrderLine[]
     actorUserId?: string
+    tx?: Tx
+    skipLocal?: boolean
   }) {
-    return this.prisma.$transaction(async (tx) => {
-      const wh = await this.warehouses.ensureDefaultWarehouse(args.tenantId, tx)
+    const skip =
+      args.skipLocal ??
+      (await this.inventorySettings.shouldSkipLocalReserveShip(args.tenantId))
+    if (skip) return
+
+    const run = async (tx: Tx) => {
+      const { warehouse: wh } = await this.orderWarehouse(args.tenantId, args.orderId, tx)
       const demand = await this.expandDemand(args.tenantId, args.lines, tx)
       for (const [variantId, need] of demand) {
         const level = await this.lockLevel(tx, variantId, wh.id)
@@ -264,7 +515,162 @@ export class StockService {
           },
         })
       }
+    }
+
+    if (args.tx) return run(args.tx)
+    return this.prisma.$transaction((tx) => run(tx))
+  }
+
+  /**
+   * Seul chemin autorisé pour muter onHand hors ship/return (hors StockService).
+   * Écrit toujours un InventoryMovement (RECEIVE|ADJUST) puis met à jour le niveau.
+   */
+  async applyOnHandDelta(args: {
+    tenantId: string
+    variantId: string
+    delta: number
+    reason: string
+    actorUserId?: string
+    type?: 'RECEIVE' | 'ADJUST'
+    warehouseId?: string | null
+    allowWhenChannelManaged?: boolean
+    tx?: Tx
+    skipPromote?: boolean
+  }): Promise<{ onHand: number; warehouseId: string } | null> {
+    if (!args.delta) return null
+    if (!args.allowWhenChannelManaged) {
+      await this.inventorySettings.assertStockMutationsAllowed(args.tenantId)
+    }
+    const type =
+      args.type === 'RECEIVE' ? InventoryMovementType.RECEIVE : InventoryMovementType.ADJUST
+    const run = async (tx: Tx) => {
+      const wh = await this.resolveWarehouseId(args.tenantId, args.warehouseId, tx)
+      const level = await this.lockLevel(tx, args.variantId, wh.id)
+      await this.writeMovement(tx, {
+        tenantId: args.tenantId,
+        variantId: args.variantId,
+        warehouseId: wh.id,
+        type,
+        qty: args.delta,
+        reason: args.reason,
+        actorUserId: args.actorUserId,
+      })
+      const onHand = level.onHand + args.delta
+      if (onHand < 0 && type === InventoryMovementType.ADJUST) {
+        const variant = await tx.variant.findFirst({
+          where: { id: args.variantId, tenantId: args.tenantId },
+          include: { product: { select: { sellWithoutStock: true } } },
+        })
+        if (!variant?.product?.sellWithoutStock) {
+          throw new BadRequestException(
+            `Stock insuffisant sur ${wh.name} (disponible ${availableOf(level, false)})`,
+          )
+        }
+      }
+      await tx.inventoryLevel.update({
+        where: { id: level.id },
+        data: { onHand },
+      })
+      return { onHand, warehouseId: wh.id }
+    }
+    const result = args.tx ? await run(args.tx) : await this.prisma.$transaction((tx) => run(tx))
+    if (!args.skipPromote && args.delta > 0) {
+      await this.promoteAwaitingStockFifo(args.tenantId)
+    }
+    return result
+  }
+
+  /**
+   * Répare un écart onHand ↔ ledger : ADJUST de qty=(onHand − Σ) **sans** retoucher onHand.
+   * Cas exceptionnel (corruption historique) — le mouvement seul réaligne Σ sur onHand.
+   */
+  async reconcileLedgerToOnHand(args: {
+    tenantId: string
+    variantId: string
+    actorUserId?: string
+    reason?: string
+  }): Promise<{ onHand: number; ledgerBefore: number; adjustQty: number } | null> {
+    const wh = await this.warehouses.ensureDefaultWarehouse(args.tenantId)
+    const level = await this.prisma.inventoryLevel.findUnique({
+      where: { variantId_warehouseId: { variantId: args.variantId, warehouseId: wh.id } },
     })
+    if (!level) return null
+    const ledgerBefore = await this.onHandFromMovements(args.variantId)
+    const adjustQty = level.onHand - ledgerBefore
+    if (adjustQty === 0) {
+      return { onHand: level.onHand, ledgerBefore, adjustQty: 0 }
+    }
+    await this.prisma.inventoryMovement.create({
+      data: {
+        tenantId: args.tenantId,
+        variantId: args.variantId,
+        warehouseId: wh.id,
+        type: InventoryMovementType.ADJUST,
+        qty: adjustQty,
+        reason: args.reason ?? 'Réconciliation ledger',
+        actorUserId: args.actorUserId ?? null,
+      },
+    })
+    return { onHand: level.onHand, ledgerBefore, adjustQty }
+  }
+
+  /** onHand attendu = RECEIVE + ADJUST + RETURN_IN + SHIP + TRANSFER_IN + TRANSFER_OUT (DAMAGED = audit). */
+  async onHandFromMovements(variantId: string, warehouseId?: string): Promise<number> {
+    const mov = await this.prisma.inventoryMovement.groupBy({
+      by: ['type'],
+      where: {
+        variantId,
+        ...(warehouseId ? { warehouseId } : {}),
+      },
+      _sum: { qty: true },
+    })
+    const by = Object.fromEntries(mov.map((m) => [m.type, m._sum.qty || 0]))
+    return (
+      (by.RECEIVE || 0) +
+      (by.ADJUST || 0) +
+      (by.RETURN_IN || 0) +
+      (by.SHIP || 0) +
+      (by.TRANSFER_IN || 0) +
+      (by.TRANSFER_OUT || 0)
+    )
+  }
+
+  /** Miroir canal : ADJUST delta jusqu’à la qty cible (via applyOnHandDelta). */
+  async applyChannelOnHandTarget(args: {
+    tenantId: string
+    variantId: string
+    targetOnHand: number
+    reason?: string
+    actorUserId?: string
+    warehouseId?: string | null
+    tx?: Tx
+  }): Promise<boolean> {
+    const target = Math.max(0, Math.floor(args.targetOnHand))
+    const wh = await this.resolveWarehouseId(args.tenantId, args.warehouseId, args.tx)
+    const level = args.tx
+      ? await args.tx.inventoryLevel.findUnique({
+          where: { variantId_warehouseId: { variantId: args.variantId, warehouseId: wh.id } },
+        })
+      : await this.prisma.inventoryLevel.findUnique({
+          where: { variantId_warehouseId: { variantId: args.variantId, warehouseId: wh.id } },
+        })
+    const current = level?.onHand ?? 0
+    const delta = target - current
+    if (delta === 0) return false
+    // Miroir positif → promo FIFO (sauf dans une tx ouverte : le caller promeut après commit).
+    await this.applyOnHandDelta({
+      tenantId: args.tenantId,
+      variantId: args.variantId,
+      delta,
+      reason: args.reason ?? 'Import canal',
+      actorUserId: args.actorUserId,
+      type: 'ADJUST',
+      warehouseId: wh.id,
+      allowWhenChannelManaged: true,
+      tx: args.tx,
+      skipPromote: Boolean(args.tx) || delta <= 0,
+    })
+    return true
   }
 
   async receive(args: {
@@ -273,29 +679,24 @@ export class StockService {
     reason?: string
     actorUserId?: string
     type?: 'RECEIVE' | 'ADJUST'
+    warehouseId?: string | null
+    /** Bypass lock (bascule source / mirror canal). */
+    allowWhenChannelManaged?: boolean
   }) {
-    const type =
-      args.type === 'ADJUST' ? InventoryMovementType.ADJUST : InventoryMovementType.RECEIVE
-    await this.prisma.$transaction(async (tx) => {
-      const wh = await this.warehouses.ensureDefaultWarehouse(args.tenantId, tx)
-      for (const line of args.lines) {
-        if (!line.qty) continue
-        const level = await this.lockLevel(tx, line.variantId, wh.id)
-        await this.writeMovement(tx, {
-          tenantId: args.tenantId,
-          variantId: line.variantId,
-          warehouseId: wh.id,
-          type,
-          qty: line.qty,
-          reason: args.reason ?? null,
-          actorUserId: args.actorUserId,
-        })
-        await tx.inventoryLevel.update({
-          where: { id: level.id },
-          data: { onHand: level.onHand + line.qty },
-        })
-      }
-    })
+    for (const line of args.lines) {
+      if (!line.qty) continue
+      await this.applyOnHandDelta({
+        tenantId: args.tenantId,
+        variantId: line.variantId,
+        delta: line.qty,
+        reason: args.reason ?? (args.type === 'ADJUST' ? 'Ajustement' : 'Réception'),
+        actorUserId: args.actorUserId,
+        type: args.type === 'ADJUST' ? 'ADJUST' : 'RECEIVE',
+        warehouseId: args.warehouseId,
+        allowWhenChannelManaged: args.allowWhenChannelManaged,
+        skipPromote: true,
+      })
+    }
     await this.promoteAwaitingStockFifo(args.tenantId)
   }
 
@@ -306,9 +707,15 @@ export class StockService {
     qty: number
     mode: 'RETURN_IN' | 'DAMAGED'
     actorUserId?: string
+    warehouseId?: string | null
+    tx?: Tx
+    /** Si true, n’appelle pas promote (laisser le caller). */
+    skipPromote?: boolean
   }) {
-    await this.prisma.$transaction(async (tx) => {
-      const wh = await this.warehouses.ensureDefaultWarehouse(args.tenantId, tx)
+    const run = async (tx: Tx) => {
+      const wh = args.warehouseId
+        ? await this.resolveWarehouseId(args.tenantId, args.warehouseId, tx)
+        : (await this.orderWarehouse(args.tenantId, args.orderId, tx)).warehouse
       const level = await this.lockLevel(tx, args.variantId, wh.id)
       const type =
         args.mode === 'DAMAGED' ? InventoryMovementType.DAMAGED : InventoryMovementType.RETURN_IN
@@ -328,44 +735,328 @@ export class StockService {
           data: { onHand: level.onHand + args.qty },
         })
       }
-      // DAMAGED: ledger only (no restock)
-    })
-    if (args.mode === 'RETURN_IN') await this.promoteAwaitingStockFifo(args.tenantId)
+    }
+
+    if (args.tx) {
+      await run(args.tx)
+    } else {
+      await this.prisma.$transaction((tx) => run(tx))
+    }
+    if (!args.skipPromote && args.mode === 'RETURN_IN') {
+      await this.promoteAwaitingStockFifo(args.tenantId)
+    }
   }
 
-  /** Promouvoir AWAITING_STOCK → CONFIRMED+RESERVE en FIFO (confirmation date). */
-  async promoteAwaitingStockFifo(tenantId: string) {
-    const waiting = await this.prisma.order.findMany({
-      where: { tenantId, status: OrderStatus.AWAITING_STOCK },
-      orderBy: { updatedAt: 'asc' },
-      take: 50,
+  /** Transfert atomique A → B (TRANSFER_OUT / TRANSFER_IN). */
+  async transfer(args: {
+    tenantId: string
+    fromWarehouseId: string
+    toWarehouseId: string
+    lines: Array<{ variantId: string; qty: number }>
+    actorUserId?: string
+    reason?: string
+  }) {
+    if (args.fromWarehouseId === args.toWarehouseId) {
+      throw new BadRequestException('Entrepôts source et destination identiques')
+    }
+    await this.inventorySettings.assertStockMutationsAllowed(args.tenantId)
+    const lines = args.lines.filter((l) => l.qty > 0)
+    if (!lines.length) throw new BadRequestException('lines requis')
+
+    await this.prisma.$transaction(async (tx) => {
+      const from = await this.resolveWarehouseId(args.tenantId, args.fromWarehouseId, tx)
+      const to = await this.resolveWarehouseId(args.tenantId, args.toWarehouseId, tx)
+      for (const line of lines) {
+        const qty = Math.trunc(line.qty)
+        const fromLevel = await this.lockLevel(tx, line.variantId, from.id)
+        const available = this.availableOf(fromLevel)
+        if (available < qty) {
+          throw new BadRequestException(
+            `Stock insuffisant sur ${from.name} (disponible ${available}, demandé ${qty})`,
+          )
+        }
+        await this.writeMovement(tx, {
+          tenantId: args.tenantId,
+          variantId: line.variantId,
+          warehouseId: from.id,
+          type: InventoryMovementType.TRANSFER_OUT,
+          qty: -qty,
+          reason: args.reason ?? `transfer→${to.code || to.name}`,
+          actorUserId: args.actorUserId,
+        })
+        await tx.inventoryLevel.update({
+          where: { id: fromLevel.id },
+          data: { onHand: fromLevel.onHand - qty },
+        })
+        const toLevel = await this.lockLevel(tx, line.variantId, to.id)
+        await this.writeMovement(tx, {
+          tenantId: args.tenantId,
+          variantId: line.variantId,
+          warehouseId: to.id,
+          type: InventoryMovementType.TRANSFER_IN,
+          qty,
+          reason: args.reason ?? `transfer←${from.code || from.name}`,
+          actorUserId: args.actorUserId,
+        })
+        await tx.inventoryLevel.update({
+          where: { id: toLevel.id },
+          data: { onHand: toLevel.onHand + qty },
+        })
+      }
     })
+    await this.promoteAwaitingStockFifo(args.tenantId)
+    return { ok: true as const }
+  }
+
+  /** Options d’entrepôt pour le drawer commande (dispo par WH pour les lignes). */
+  async listWarehouseOptionsForOrder(tenantId: string, orderId: string) {
+    const order = await this.prisma.order.findFirst({
+      where: { id: orderId, tenantId },
+    })
+    if (!order) throw new NotFoundException('Commande introuvable')
+    const settings = await this.getSettings(tenantId)
+    const channelMode = settings.stockSourceMode === StockSourceMode.CHANNEL
+    const lines = (Array.isArray(order.lines) ? order.lines : []) as StoredOrderLine[]
+    const demand = await this.expandDemand(tenantId, lines)
+    const warehouses = await this.warehouses.listActiveOrdered(tenantId)
+    const options = []
+    for (const wh of warehouses) {
+      const pick = await this.warehouseSelection.pickForDemand({
+        tenantId,
+        demand,
+        forceWarehouseId: wh.id,
+        channelMode,
+      })
+      let minAvailable: number | null = null
+      for (const [variantId] of demand) {
+        const level = await this.prisma.inventoryLevel.findUnique({
+          where: { variantId_warehouseId: { variantId, warehouseId: wh.id } },
+        })
+        const avail = availableOf(
+          { onHand: level?.onHand ?? 0, reserved: level?.reserved ?? 0 },
+          channelMode,
+        )
+        if (minAvailable == null || avail < minAvailable) minAvailable = avail
+      }
+      options.push({
+        warehouseId: wh.id,
+        name: wh.name,
+        isDefault: wh.isDefault,
+        externalLocationMissing: wh.externalLocationMissing,
+        ok: pick.ok,
+        available: minAvailable ?? 0,
+        shortages: pick.ok ? [] : pick.shortages,
+        selected: order.warehouseId === wh.id,
+      })
+    }
+    return {
+      orderId,
+      currentWarehouseId: order.warehouseId,
+      status: order.status,
+      options,
+    }
+  }
+
+  /**
+   * Change l’entrepôt d’une commande confirmée : RELEASE ancien + RESERVE nouveau (1 tx).
+   */
+  async changeOrderWarehouse(args: {
+    tenantId: string
+    orderId: string
+    warehouseId: string
+    actorUserId?: string
+  }) {
+    return this.prisma.$transaction(async (tx) => {
+      const order = await tx.order.findFirst({
+        where: { id: args.orderId, tenantId: args.tenantId },
+      })
+      if (!order) throw new NotFoundException('Commande introuvable')
+      if (
+        order.status !== OrderStatus.CONFIRMED &&
+        order.status !== OrderStatus.READY_TO_SHIP
+      ) {
+        throw new BadRequestException(
+          'Changement d’entrepôt uniquement sur commande confirmée / prête à expédier',
+        )
+      }
+      if (order.warehouseId === args.warehouseId) {
+        return { ok: true as const, warehouseId: args.warehouseId }
+      }
+      const lines = (Array.isArray(order.lines) ? order.lines : []) as StoredOrderLine[]
+      const skip = await this.inventorySettings.shouldSkipLocalReserveShip(args.tenantId)
+
+      if (!skip && order.warehouseId) {
+        await this.releaseOrder({
+          tenantId: args.tenantId,
+          orderId: args.orderId,
+          lines,
+          actorUserId: args.actorUserId,
+          tx,
+          skipLocal: false,
+        })
+      }
+
+      const newWh = await this.resolveWarehouseId(args.tenantId, args.warehouseId, tx)
+      const demand = await this.expandDemand(args.tenantId, lines, tx)
+      const pick = await this.warehouseSelection.pickForDemand({
+        tenantId: args.tenantId,
+        demand,
+        forceWarehouseId: newWh.id,
+        channelMode: skip,
+        tx,
+        lockLevel: (t, v, w) => this.lockLevel(t, v, w),
+      })
+      if (!pick.ok) {
+        throw new BadRequestException(
+          this.warehouseSelection.formatAwaitingMessage(pick) ||
+            `Stock insuffisant sur l’entrepôt cible : ${formatStockHoldReason(pick.shortages)}`,
+        )
+      }
+
+      await tx.order.update({
+        where: { id: args.orderId },
+        data: { warehouseId: newWh.id },
+      })
+
+      if (!skip) {
+        for (const [variantId, need] of demand) {
+          const level = await this.lockLevel(tx, variantId, newWh.id)
+          const wrote = await this.writeOrderStockMovement(tx, {
+            tenantId: args.tenantId,
+            variantId,
+            warehouseId: newWh.id,
+            type: InventoryMovementType.RESERVE,
+            qty: -need.qty,
+            orderId: args.orderId,
+            actorUserId: args.actorUserId,
+            reason: `change_warehouse:${args.warehouseId}`,
+          })
+          if (!wrote) continue
+          await tx.inventoryLevel.update({
+            where: { id: level.id },
+            data: { reserved: level.reserved + need.qty },
+          })
+        }
+      }
+      return { ok: true as const, warehouseId: newWh.id }
+    })
+  }
+
+  /**
+   * Promouvoir AWAITING_STOCK → PENDING via OrderTransitionService (injecté lazy
+   * pour éviter les cycles Nest). La file d’appels reprend ensuite la commande.
+   */
+  private transition?: {
+    transition: (
+      orderId: string,
+      toStatus: OrderStatus,
+      ctx: {
+        tenantId: string
+        reason?: string
+        source: 'system'
+        actorUserId?: string | null
+      },
+    ) => Promise<{ appliedStatus: OrderStatus; shortages?: unknown }>
+  }
+
+  private queueEvents?: {
+    notifyOrderAvailable: (
+      tenantId: string,
+      opts?: { orderId?: string; reason?: 'created' | 'callback_due' | 'lock_released' | 'eligible' },
+    ) => void
+  }
+
+  setTransitionService(svc: NonNullable<typeof this.transition>) {
+    this.transition = svc
+  }
+
+  setQueueEvents(svc: NonNullable<typeof this.queueEvents>) {
+    this.queueEvents = svc
+  }
+
+  /**
+   * Promouvoir AWAITING_STOCK quand le stock physique suffit.
+   * Priorité : confirmées en attente (FIFO confirmedAt) → RESERVE → CONFIRMED ;
+   * puis non appelées (FIFO createdAt) → PENDING.
+   */
+  async promoteAwaitingStockFifo(tenantId: string) {
+    const select = {
+      id: true,
+      lines: true,
+      shippingGov: true,
+      isCod: true,
+      unreachableAt: true,
+      confirmedAt: true,
+      externalNumber: true,
+    } as const
+    const [confirmedWaiting, uncalledWaiting] = await Promise.all([
+      this.prisma.order.findMany({
+        where: {
+          tenantId,
+          status: OrderStatus.AWAITING_STOCK,
+          confirmedAt: { not: null },
+        },
+        orderBy: { confirmedAt: 'asc' },
+        take: 50,
+        select,
+      }),
+      this.prisma.order.findMany({
+        where: {
+          tenantId,
+          status: OrderStatus.AWAITING_STOCK,
+          confirmedAt: null,
+        },
+        orderBy: { createdAt: 'asc' },
+        take: 50,
+        select,
+      }),
+    ])
+    const waiting = [...confirmedWaiting, ...uncalledWaiting].slice(0, 50)
+
     for (const order of waiting) {
       const lines = (Array.isArray(order.lines) ? order.lines : []) as StoredOrderLine[]
-      const result = await this.tryReserveOrder({
+      // Stock physique obligatoire — Vente sans stock ne court-circuite pas la promo.
+      const gate = await this.evaluateIngressStock({
         tenantId,
-        orderId: order.id,
         lines,
+        shippingGov: order.shippingGov,
+        requirePhysicalStock: true,
       })
-      if (!result.ok) continue
-      await this.prisma.order.update({
-        where: { id: order.id },
-        data: { status: OrderStatus.CONFIRMED },
-      })
-      await this.prisma.orderStatusHistory.create({
-        data: {
-          orderId: order.id,
-          fromStatus: OrderStatus.AWAITING_STOCK,
-          toStatus: OrderStatus.CONFIRMED,
+      if (!gate.ok) continue
+
+      const target = order.confirmedAt ? OrderStatus.CONFIRMED : OrderStatus.PENDING
+      const targetLabel = order.confirmedAt ? 'Confirmée' : 'En attente (non appelée)'
+
+      if (this.transition) {
+        const result = await this.transition.transition(order.id, target, {
+          tenantId,
           reason: 'auto_promote_stock',
-        },
-      })
+          source: 'system',
+        })
+        if (result.appliedStatus !== target) continue
+      } else {
+        await this.prisma.order.update({
+          where: { id: order.id },
+          data: { status: target },
+        })
+        this.logger.warn(
+          `promoteAwaitingStockFifo without OrderTransitionService for ${order.id}`,
+        )
+      }
+
+      if (order.isCod && !order.unreachableAt && target === OrderStatus.PENDING) {
+        this.queueEvents?.notifyOrderAvailable(tenantId, {
+          orderId: order.id,
+          reason: 'eligible',
+        })
+      }
+
       await this.notifications
         .notifyTenantManagers(tenantId, {
           type: 'stock_promoted',
-          title: `Commande ${order.externalNumber ?? order.id} confirmée (stock)`,
-          body: 'Stock reçu — commande sortie de « Attente stock ».',
-          href: `/app/orders?status=CONFIRMED`,
+          title: `Commande ${order.externalNumber ?? order.id} de nouveau en file`,
+          body: `Stock suffisant — sortie de « Attente stock » → ${targetLabel}.`,
+          href: `/app/orders?status=${target}`,
         })
         .catch((err) =>
           this.logger.warn(`notify promote: ${err instanceof Error ? err.message : String(err)}`),
@@ -373,27 +1064,308 @@ export class StockService {
     }
   }
 
-  async levelsForVariants(tenantId: string, variantIds: string[]) {
-    if (!variantIds.length) return new Map<string, { onHand: number; reserved: number; available: number; reorderPoint: number }>()
-    const wh = await this.warehouses.ensureDefaultWarehouse(tenantId)
+  async levelsForVariants(
+    tenantId: string,
+    variantIds: string[],
+    opts?: { warehouseId?: string | null },
+  ) {
+    type LevelView = {
+      onHand: number
+      reserved: number
+      available: number
+      reorderPoint: number
+      byWarehouse: Array<{
+        warehouseId: string
+        warehouseName: string
+        onHand: number
+        reserved: number
+        available: number
+        reorderPoint: number
+      }>
+    }
+    if (!variantIds.length) return new Map<string, LevelView>()
+    await this.warehouses.ensureDefaultWarehouse(tenantId)
+    const warehouses = await this.warehouses.list(tenantId)
+    const whName = new Map(warehouses.map((w) => [w.id, w.name]))
+    const settings = await this.getSettings(tenantId)
+    const channelMode = settings.stockSourceMode === StockSourceMode.CHANNEL
     const levels = await this.prisma.inventoryLevel.findMany({
-      where: { warehouseId: wh.id, variantId: { in: variantIds } },
+      where: {
+        variantId: { in: variantIds },
+        warehouse: { tenantId, archivedAt: null },
+        ...(opts?.warehouseId ? { warehouseId: opts.warehouseId } : {}),
+      },
+      include: { warehouse: { select: { id: true, name: true } } },
     })
-    const map = new Map<
-      string,
-      { onHand: number; reserved: number; available: number; reorderPoint: number }
-    >()
+    const map = new Map<string, LevelView>()
     for (const id of variantIds) {
-      const level = levels.find((l) => l.variantId === id)
-      const onHand = level?.onHand ?? 0
-      const reserved = level?.reserved ?? 0
+      const rows = levels.filter((l) => l.variantId === id)
+      const byWarehouse = rows.map((l) => ({
+        warehouseId: l.warehouseId,
+        warehouseName: l.warehouse?.name ?? whName.get(l.warehouseId) ?? l.warehouseId,
+        onHand: l.onHand,
+        reserved: channelMode ? 0 : l.reserved,
+        available: availableOf(l, channelMode),
+        reorderPoint: l.reorderPoint,
+      }))
+      const onHand = byWarehouse.reduce((s, r) => s + r.onHand, 0)
+      const reserved = byWarehouse.reduce((s, r) => s + r.reserved, 0)
+      const available = byWarehouse.reduce((s, r) => s + r.available, 0)
+      const reorderPoint = byWarehouse.reduce((m, r) => Math.max(m, r.reorderPoint), 0)
       map.set(id, {
         onHand,
         reserved,
-        available: onHand - reserved,
-        reorderPoint: level?.reorderPoint ?? 0,
+        available,
+        reorderPoint,
+        byWarehouse,
       })
     }
     return map
+  }
+
+  /**
+   * Indicateurs stock par ligne commande (vert / orange / rouge) + willAwaitStock.
+   * Pas de lock — lecture seule pour l’UI.
+   */
+  async previewOrderLines(
+    tenantId: string,
+    lines: StoredOrderLine[],
+    opts?: { shippingGov?: string | null },
+  ) {
+    const settings = await this.getSettings(tenantId)
+    const channelMode = settings.stockSourceMode === StockSourceMode.CHANNEL
+    const fullDemand = await this.expandDemand(tenantId, lines)
+    // Preview confirmation : stock physique (Confirmées = toujours réservé).
+    const pick = await this.warehouseSelection.pickForDemand({
+      tenantId,
+      demand: fullDemand,
+      shippingGov: opts?.shippingGov,
+      channelMode,
+      requirePhysicalStock: true,
+    })
+    const pickedWhId = pick.ok ? pick.warehouseId : null
+    const warehouses = await this.warehouses.listActiveOrdered(tenantId)
+
+    const linePreviews: Array<{
+      index: number
+      variantId: string | null
+      mappingStatus: 'MAPPED' | 'UNMAPPED' | 'UNKNOWN'
+      tone: 'green' | 'orange' | 'red'
+      available: number | null
+      need: number
+      reorderPoint: number | null
+      label: string
+      warehouseId: string | null
+      byWarehouse: Array<{ warehouseId: string; warehouseName: string; available: number }>
+    }> = []
+
+    let willAwaitStock = false
+    let hasUnmappedBlocking = false
+    const shortages: StockShortage[] = pick.ok ? [] : pick.shortages
+
+    for (let index = 0; index < lines.length; index++) {
+      const line = lines[index]!
+      if (line.lineType === 'CUSTOM' || line.mappingStatus === 'CUSTOM') {
+        linePreviews.push({
+          index,
+          variantId: null,
+          mappingStatus: 'UNMAPPED',
+          tone: 'orange',
+          available: null,
+          need: line.quantity,
+          reorderPoint: null,
+          label: 'Custom',
+          warehouseId: pickedWhId,
+          byWarehouse: [],
+        })
+        continue
+      }
+
+      const mappingStatus: 'MAPPED' | 'UNMAPPED' | 'UNKNOWN' =
+        line.mappingStatus === 'MAPPED'
+          ? 'MAPPED'
+          : line.mappingStatus === 'UNMAPPED' || !line.variantId
+            ? 'UNMAPPED'
+            : 'UNKNOWN'
+
+      if (mappingStatus === 'UNMAPPED') {
+        hasUnmappedBlocking = !settings.allowConfirmUnmapped
+        linePreviews.push({
+          index,
+          variantId: line.variantId ?? null,
+          mappingStatus,
+          tone: 'red',
+          available: null,
+          need: line.quantity,
+          reorderPoint: null,
+          label: 'Non lié',
+          warehouseId: pickedWhId,
+          byWarehouse: [],
+        })
+        continue
+      }
+
+      const demand = await this.expandDemand(tenantId, [line])
+      let minAvail: number | null = null
+      let maxReorder = 0
+      let insufficient = false
+      let totalNeed = 0
+      const byWarehouseAgg = new Map<string, { warehouseName: string; available: number }>()
+
+      for (const [variantId, need] of demand) {
+        totalNeed += need.qty
+        for (const wh of warehouses) {
+          const level = await this.prisma.inventoryLevel.findUnique({
+            where: { variantId_warehouseId: { variantId, warehouseId: wh.id } },
+          })
+          const available = level
+            ? availableOf(level, channelMode)
+            : 0
+          const prev = byWarehouseAgg.get(wh.id)
+          byWarehouseAgg.set(wh.id, {
+            warehouseName: wh.name,
+            available: Math.min(prev?.available ?? available, available),
+          })
+        }
+        const levelAtPick = pickedWhId
+          ? await this.prisma.inventoryLevel.findUnique({
+              where: {
+                variantId_warehouseId: { variantId, warehouseId: pickedWhId },
+              },
+            })
+          : null
+        const available = levelAtPick ? availableOf(levelAtPick, channelMode) : 0
+        const reorderPoint = levelAtPick?.reorderPoint ?? settings.defaultReorderPoint ?? 0
+        if (minAvail == null || available < minAvail) minAvail = available
+        if (reorderPoint > maxReorder) maxReorder = reorderPoint
+        if (available < need.qty) {
+          insufficient = true
+        }
+      }
+
+      const byWarehouse = [...byWarehouseAgg.entries()].map(([warehouseId, v]) => ({
+        warehouseId,
+        warehouseName: v.warehouseName,
+        available: v.available,
+      }))
+
+      if (!pick.ok || insufficient) {
+        willAwaitStock = true
+        linePreviews.push({
+          index,
+          variantId: line.variantId ?? null,
+          mappingStatus: 'MAPPED',
+          tone: 'red',
+          available: minAvail,
+          need: totalNeed || line.quantity,
+          reorderPoint: maxReorder,
+          label: 'Insuffisant',
+          warehouseId: pickedWhId,
+          byWarehouse,
+        })
+      } else if (minAvail != null && minAvail <= maxReorder) {
+        linePreviews.push({
+          index,
+          variantId: line.variantId ?? null,
+          mappingStatus: 'MAPPED',
+          tone: 'orange',
+          available: minAvail,
+          need: totalNeed || line.quantity,
+          reorderPoint: maxReorder,
+          label: 'Stock bas',
+          warehouseId: pickedWhId,
+          byWarehouse,
+        })
+      } else {
+        linePreviews.push({
+          index,
+          variantId: line.variantId ?? null,
+          mappingStatus: 'MAPPED',
+          tone: 'green',
+          available: minAvail ?? 0,
+          need: totalNeed || line.quantity,
+          reorderPoint: maxReorder,
+          label: 'OK',
+          warehouseId: pickedWhId,
+          byWarehouse,
+        })
+      }
+    }
+
+    if (hasUnmappedBlocking) willAwaitStock = true
+    if (!pick.ok) willAwaitStock = true
+
+    return {
+      lines: linePreviews,
+      willAwaitStock,
+      shortages,
+      holdReason: !pick.ok
+        ? this.warehouseSelection.formatAwaitingMessage(pick)
+        : shortages.length
+          ? formatStockHoldReason(shortages)
+          : null,
+      warehouseId: pickedWhId,
+      warehouseName: pick.ok ? pick.warehouse.name : null,
+      allowConfirmUnmapped: settings.allowConfirmUnmapped,
+    }
+  }
+
+  async importCsvBySku(args: {
+    tenantId: string
+    rows: Array<{ sku: string; qty: number; warehouseCode?: string | null }>
+    actorUserId?: string
+    reason?: string
+    warehouseId?: string | null
+  }) {
+    await this.inventorySettings.assertStockMutationsAllowed(args.tenantId)
+    const defaultWh = await this.resolveWarehouseId(args.tenantId, args.warehouseId)
+    const byWh = new Map<string, Array<{ variantId: string; qty: number }>>()
+    const errors: string[] = []
+    for (const row of args.rows) {
+      const sku = row.sku.trim()
+      if (!sku || !row.qty) continue
+      const variant = await this.prisma.variant.findFirst({
+        where: { tenantId: args.tenantId, sku: { equals: sku, mode: 'insensitive' } },
+      })
+      if (!variant) {
+        errors.push(`SKU inconnu: ${sku}`)
+        continue
+      }
+      let whId = defaultWh.id
+      if (row.warehouseCode?.trim()) {
+        const name = row.warehouseCode.trim()
+        const wh = await this.prisma.warehouse.findFirst({
+          where: {
+            tenantId: args.tenantId,
+            archivedAt: null,
+            name: { equals: name, mode: 'insensitive' },
+          },
+        })
+        if (!wh) {
+          errors.push(`Entrepôt inconnu: ${name} (SKU ${sku})`)
+          continue
+        }
+        whId = wh.id
+      }
+      const list = byWh.get(whId) ?? []
+      list.push({ variantId: variant.id, qty: Math.trunc(row.qty) })
+      byWh.set(whId, list)
+    }
+    if (![...byWh.values()].some((l) => l.length)) {
+      throw new BadRequestException(errors.length ? errors.join('; ') : 'Aucune ligne valide')
+    }
+    let imported = 0
+    for (const [warehouseId, lines] of byWh) {
+      await this.receive({
+        tenantId: args.tenantId,
+        lines,
+        reason: args.reason ?? 'import_csv',
+        actorUserId: args.actorUserId,
+        type: 'RECEIVE',
+        warehouseId,
+      })
+      imported += lines.length
+    }
+    return { imported, errors }
   }
 }

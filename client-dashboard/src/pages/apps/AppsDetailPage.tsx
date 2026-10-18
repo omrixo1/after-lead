@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { Link, useParams } from 'react-router-dom'
-import { ArrowLeft, Copy, Loader2, Plug, RefreshCw, RotateCcw, Store, Webhook } from 'lucide-react'
+import { ArrowLeft, Copy, Loader2, Plug, RefreshCw, RotateCcw, Stethoscope, Store, Webhook } from 'lucide-react'
 
 import { useAuth } from '@/auth/auth-context'
 import { DataTable, DataTableCell, DataTableRow, dt as tone, dtFont, type DataColumn } from '@/components/data-table'
@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import {
   connectApp,
+  diagnoseShopifyWebhooks,
   disconnectAppConnection,
   fetchAppConnections,
   fetchAppReceipts,
@@ -16,6 +17,7 @@ import {
   fetchConnectionInstallUrl,
   fetchConnectionWebhooks,
   fetchShopifyStatus,
+  reauthorizeShopifyConnection,
   reregisterConnectionWebhooks,
   retryAppReceipt,
   syncAppConnection,
@@ -24,6 +26,7 @@ import {
   type ShopifyStatus,
   type ShopifyWebhooksCheck,
   type ShopifyWebhooksReregister,
+  type WebhookDiagnoseCheck,
   type WebhookReceiptRow,
 } from '@/lib/apps-api'
 import { appLogoBg, appLogoSrc } from '@/lib/apps-logos'
@@ -62,6 +65,8 @@ export function AppsDetailPage({ scope }: { scope: AppsScope }) {
   const [webhookCheck, setWebhookCheck] = useState<ShopifyWebhooksCheck | null>(null)
   const [webhookReregister, setWebhookReregister] = useState<ShopifyWebhooksReregister | null>(null)
   const [webhookBusy, setWebhookBusy] = useState(false)
+  const [diagnoseBusy, setDiagnoseBusy] = useState(false)
+  const [diagnoseChecks, setDiagnoseChecks] = useState<WebhookDiagnoseCheck[] | null>(null)
   const [shopifyStatus, setShopifyStatus] = useState<ShopifyStatus | null>(null)
   const [loading, setLoading] = useState(true)
   const [busy, setBusy] = useState(false)
@@ -366,27 +371,77 @@ export function AppsDetailPage({ scope }: { scope: AppsScope }) {
                             {t('apps.sync')}
                           </Button>
                         ) : null}
-                        {isPlatform && provider === 'shopify' && row.status === 'CONNECTED' ? (
-                          <Button
-                            type="button"
-                            variant="outline"
-                            size="sm"
-                            disabled={busy || webhookBusy}
-                            onClick={() => {
-                              if (!token) return
-                              setWebhookCheckRow(row)
-                              setWebhookCheck(null)
-                              setWebhookReregister(null)
-                              setWebhookBusy(true)
-                              fetchConnectionWebhooks(token, row.id, tenantHint)
-                                .then(setWebhookCheck)
-                                .catch((err: Error) => setError(err.message))
-                                .finally(() => setWebhookBusy(false))
-                            }}
-                          >
-                            <Webhook className="size-3.5" />
-                            {t('apps.verifyWebhooks')}
-                          </Button>
+                        {isPlatform && provider === 'shopify' && (row.status === 'CONNECTED' || row.status === 'ERROR') ? (
+                          <>
+                            {row.scopesNeedUpdate ? (
+                              <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-medium text-amber-900 dark:bg-amber-950 dark:text-amber-100">
+                                Permissions à mettre à jour
+                              </span>
+                            ) : null}
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="sm"
+                              disabled={busy || diagnoseBusy}
+                              onClick={() => {
+                                if (!token) return
+                                setSelectedId(row.id)
+                                setDiagnoseBusy(true)
+                                setDiagnoseChecks(null)
+                                diagnoseShopifyWebhooks(token, row.id, tenantHint)
+                                  .then((res) => setDiagnoseChecks(res.checks))
+                                  .catch((err: Error) => setError(err.message))
+                                  .finally(() => setDiagnoseBusy(false))
+                              }}
+                            >
+                              {diagnoseBusy && selectedId === row.id ? (
+                                <Loader2 className="size-3.5 animate-spin" />
+                              ) : (
+                                <Stethoscope className="size-3.5" />
+                              )}
+                              Diagnostiquer
+                            </Button>
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="sm"
+                              disabled={busy}
+                              onClick={() => {
+                                if (!token) return
+                                setBusy(true)
+                                reauthorizeShopifyConnection(token, row.id, tenantHint)
+                                  .then((res) => {
+                                    window.open(res.authorizeUrl, '_blank', 'noopener,noreferrer')
+                                  })
+                                  .catch((err: Error) => setError(err.message))
+                                  .finally(() => setBusy(false))
+                              }}
+                            >
+                              Ré-autoriser
+                            </Button>
+                            {row.status === 'CONNECTED' ? (
+                              <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                disabled={busy || webhookBusy}
+                                onClick={() => {
+                                  if (!token) return
+                                  setWebhookCheckRow(row)
+                                  setWebhookCheck(null)
+                                  setWebhookReregister(null)
+                                  setWebhookBusy(true)
+                                  fetchConnectionWebhooks(token, row.id, tenantHint)
+                                    .then(setWebhookCheck)
+                                    .catch((err: Error) => setError(err.message))
+                                    .finally(() => setWebhookBusy(false))
+                                }}
+                              >
+                                <Webhook className="size-3.5" />
+                                {t('apps.verifyWebhooks')}
+                              </Button>
+                            ) : null}
+                          </>
                         ) : null}
                         <Button type="button" variant="destructive" size="sm" onClick={() => setPendingDelete(row)}>
                           {t('apps.disconnect')}
@@ -399,6 +454,29 @@ export function AppsDetailPage({ scope }: { scope: AppsScope }) {
             )}
           </Panel>
 
+          {isPlatform && diagnoseChecks?.length && selectedId ? (
+            <Panel icon={<Stethoscope className="size-4" />} title="Diagnostic webhooks">
+              <ul className="space-y-2">
+                {diagnoseChecks.map((c) => (
+                  <li key={c.name} className="rounded-md border border-neutral-100 px-2.5 py-2 text-[12px] dark:border-neutral-800">
+                    <div className="flex gap-2">
+                      <span className={cn('font-semibold', c.ok ? 'text-emerald-700' : 'text-red-600')}>
+                        {c.ok ? 'OK' : 'FAIL'}
+                      </span>
+                      <div className="min-w-0">
+                        <div className="font-medium">{c.name}</div>
+                        <div className="text-neutral-600 dark:text-neutral-400">{c.detail}</div>
+                        {!c.ok && c.fix ? (
+                          <div className="mt-1 text-amber-800 dark:text-amber-200">→ {c.fix}</div>
+                        ) : null}
+                      </div>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            </Panel>
+          ) : null}
+
           <Panel icon={<Webhook className="size-4" />} title={t('apps.receipts')} flush>
             {!selectedId ? (
               <p className="px-4 py-10 text-center text-[13px] text-neutral-500">{t('apps.selectConnection')}</p>
@@ -406,11 +484,16 @@ export function AppsDetailPage({ scope }: { scope: AppsScope }) {
               <DataTable
                 bare
                 columns={[
-                  { id: 'topic', width: '24%', header: t('apps.col.topic') },
-                  { id: 'status', width: '12%', header: t('apps.col.status') },
-                  { id: 'time', width: '24%', header: t('apps.col.time') },
-                  { id: 'error', width: isPlatform ? '28%' : '40%', header: t('apps.col.error') },
-                  ...(isPlatform ? [{ id: 'retry', width: '12%', align: 'end' as const, header: '' }] : []),
+                  { id: 'topic', width: '20%', header: t('apps.col.topic') },
+                  { id: 'status', width: '10%', header: t('apps.col.status') },
+                  { id: 'time', width: '18%', header: t('apps.col.time') },
+                  { id: 'error', width: isPlatform ? '22%' : '52%', header: t('apps.col.error') },
+                  ...(isPlatform
+                    ? [
+                        { id: 'payload', width: '18%', header: 'Payload' },
+                        { id: 'retry', width: '12%', align: 'end' as const, header: '' },
+                      ]
+                    : []),
                 ]}
                 label={t('apps.receipts')}
                 isEmpty={receipts.length === 0}
@@ -425,27 +508,34 @@ export function AppsDetailPage({ scope }: { scope: AppsScope }) {
                     <DataTableCell><span className={cn('text-[12px]', tone.nums)}>{new Date(row.createdAt).toLocaleString()}</span></DataTableCell>
                     <DataTableCell><span className="truncate text-[12px] text-red-600">{row.lastError ?? '—'}</span></DataTableCell>
                     {isPlatform ? (
-                      <DataTableCell align="end">
-                        {(row.status === 'DEAD' || row.status === 'FAILED') ? (
-                          <Button
-                            type="button"
-                            variant="outline"
-                            size="sm"
-                            disabled={busy}
-                            onClick={() => {
-                              if (!token || !selectedId) return
-                              setBusy(true)
-                              retryAppReceipt(token, selectedId, row.id, tenantHint)
-                                .then(() => fetchAppReceipts(token, selectedId, tenantHint).then(setReceipts))
-                                .catch((err: Error) => setError(err.message))
-                                .finally(() => setBusy(false))
-                            }}
-                          >
-                            <RotateCcw className="size-3.5" />
-                            {t('apps.retry')}
-                          </Button>
-                        ) : null}
-                      </DataTableCell>
+                      <>
+                        <DataTableCell>
+                          <span className="block max-w-[140px] truncate font-mono text-[10px] text-neutral-500" title={row.payload != null ? JSON.stringify(row.payload) : undefined}>
+                            {row.payload != null ? JSON.stringify(row.payload).slice(0, 60) : '—'}
+                          </span>
+                        </DataTableCell>
+                        <DataTableCell align="end">
+                          {(row.status === 'DEAD' || row.status === 'FAILED') ? (
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="sm"
+                              disabled={busy}
+                              onClick={() => {
+                                if (!token || !selectedId) return
+                                setBusy(true)
+                                retryAppReceipt(token, selectedId, row.id, tenantHint)
+                                  .then(() => fetchAppReceipts(token, selectedId, tenantHint).then(setReceipts))
+                                  .catch((err: Error) => setError(err.message))
+                                  .finally(() => setBusy(false))
+                              }}
+                            >
+                              <RotateCcw className="size-3.5" />
+                              {t('apps.retry')}
+                            </Button>
+                          ) : null}
+                        </DataTableCell>
+                      </>
                     ) : null}
                   </DataTableRow>
                 ))}

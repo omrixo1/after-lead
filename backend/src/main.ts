@@ -58,7 +58,7 @@ async function bootstrap() {
     }),
   )
   app.useGlobalFilters(new ThrottlerExceptionFilter())
-  const port = Number(process.env.PORT) || 5002
+  const port = Number(process.env.PORT) || 5001
   try {
     await app.listen(port)
   } catch (err) {

@@ -4,8 +4,10 @@ export type NormalizedOrderLine = {
   externalVariantId?: string
   sku?: string
   title: string
+  variantTitle?: string
   quantity: number
   unitPrice: number
+  imageUrl?: string
 }
 
 export type NormalizedOrder = {
@@ -42,4 +44,42 @@ export function normalizeTnPhone(raw: string | null | undefined): string {
   if (digits.length === 8) return `+216${digits}`
   if (digits.startsWith('0') && digits.length === 9) return `+216${digits.slice(1)}`
   return digits.startsWith('+') ? digits : `+${digits}`
+}
+
+/** Affichage UI TN : « 22 100 187 » (depuis +216… ou chiffres locaux). */
+export function formatTnPhoneDisplay(raw: string | null | undefined): string {
+  const normalized = normalizeTnPhone(raw)
+  const digits = normalized.replace(/\D/g, '')
+  const local = digits.startsWith('216') && digits.length >= 11 ? digits.slice(3, 11) : digits.slice(-8)
+  if (local.length !== 8) return String(raw ?? '').trim()
+  return `${local.slice(0, 2)} ${local.slice(2, 5)} ${local.slice(5)}`
+}
+
+/** Chiffres uniquement pour recherche téléphone (spaces / +216 ignorés). */
+export function phoneSearchDigits(raw: string | null | undefined): string {
+  return String(raw ?? '').replace(/\D/g, '')
+}
+
+/**
+ * EasySell / certains flux Shopify envoient un nom de famille vide comme « - ».
+ * Trim + ignore les tirets seuls ; nettoie aussi un nom déjà joint (« MEd - » → « MEd »).
+ */
+export function cleanCustomerNamePart(part: string | null | undefined): string {
+  const t = String(part ?? '').trim()
+  if (!t || t === '-' || t === '—' || t === '–') return ''
+  return t
+}
+
+export function joinCustomerName(
+  ...parts: Array<string | null | undefined>
+): string {
+  return parts.map(cleanCustomerNamePart).filter(Boolean).join(' ').trim()
+}
+
+export function cleanCustomerName(name: string | null | undefined): string {
+  // « dali - » / « dali- » / tirets orphelins en fin de chaîne
+  const stripped = String(name ?? '')
+    .replace(/[\s]*[-—–]+[\s]*$/g, '')
+    .trim()
+  return joinCustomerName(...stripped.split(/\s+/))
 }

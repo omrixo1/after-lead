@@ -1,0 +1,374 @@
+import type { PrintLabelRow, PrintLabelsPayload, PrintPickingPayload } from './types'
+
+/** Échappe le texte pour HTML (pas les SVG inline). */
+export function escapeHtml(raw: string): string {
+  return raw
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;')
+}
+
+/** Format téléphone TN : 58561947 → "58 561 947" */
+export function formatLabelPhone(raw: string | null | undefined): string {
+  if (!raw?.trim()) return ''
+  const d = raw.replace(/\D/g, '')
+  const local = d.startsWith('216') ? d.slice(3) : d
+  if (local.length === 8) {
+    return `${local.slice(0, 2)} ${local.slice(2, 5)} ${local.slice(5)}`
+  }
+  return raw.trim()
+}
+
+function money(n: number, decimals: number): string {
+  return n.toFixed(decimals)
+}
+
+function bidi(inner: string, tag = 'div', className?: string): string {
+  const cls = className ? ` class="${className}"` : ''
+  return `<${tag}${cls} dir="auto" style="unicode-bidi:plaintext">${inner}</${tag}>`
+}
+
+/** Styles labels — zéro ressource externe (system fonts + SVG inline). */
+export const LABEL_PRINT_CSS = `
+  @page { size: 100mm 150mm; margin: 0; }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    padding: 0;
+    background: #fff;
+    color: #000;
+    font-family: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial,
+      'Noto Sans Arabic', 'Apple Color Emoji', 'Segoe UI Emoji', sans-serif;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+  .label {
+    width: 100mm;
+    height: 150mm;
+    max-width: 100mm;
+    max-height: 150mm;
+    padding: 2mm;
+    overflow: hidden;
+    page-break-after: always;
+    break-after: page;
+    display: flex;
+    flex-direction: column;
+    gap: 1mm;
+  }
+  .label:last-child { page-break-after: auto; break-after: auto; }
+  .top-codes {
+    display: grid;
+    grid-template-columns: 26mm minmax(0, 1fr);
+    gap: 1.5mm;
+    border: 1.2pt solid #000;
+    padding: 1mm;
+    align-items: center;
+    flex-shrink: 0;
+  }
+  .qr-cell { width: 25mm; height: 25mm; overflow: hidden; }
+  .qr-cell svg, .qr-cell .svg-wrap svg {
+    width: 25mm !important; height: 25mm !important; display: block;
+  }
+  .qr-ph {
+    width: 25mm; height: 25mm; border: 1pt solid #000;
+    display: flex; align-items: center; justify-content: center; font-size: 8pt;
+  }
+  .bc-cell { text-align: center; min-width: 0; overflow: hidden; }
+  .barcode-svg svg { width: 100%; max-width: 100%; height: 11mm; }
+  .tracking-sm { font-size: 6.5pt; font-weight: 700; margin-top: 0.3mm; overflow-wrap: anywhere; }
+  .cut-line { border-top: 1pt dashed #000; margin: 0.3mm 0; flex-shrink: 0; }
+  .header-box {
+    border: 1.2pt solid #000; padding: 1mm 1.2mm; flex-shrink: 0; min-width: 0;
+  }
+  .bon-title {
+    font-weight: 700; font-size: 8.5pt; line-height: 1.15;
+    overflow-wrap: break-word; word-break: normal;
+  }
+  .bon-meta {
+    display: flex; justify-content: space-between; gap: 1.5mm;
+    font-weight: 700; font-size: 6.5pt; margin-top: 0.4mm; min-width: 0;
+  }
+  .bon-meta .livreur {
+    text-align: right; max-width: 48mm;
+    overflow-wrap: break-word; word-break: normal;
+  }
+  .party-table, .lines-table {
+    width: 100%; max-width: 100%; border-collapse: collapse;
+    table-layout: fixed; flex-shrink: 0;
+  }
+  .party-table th, .party-table td,
+  .lines-table th, .lines-table td {
+    border: 1pt solid #000; padding: 0.8mm 1mm; vertical-align: top;
+    overflow-wrap: break-word; word-break: normal;
+  }
+  .party-table th, .lines-table th {
+    font-size: 6.5pt; font-weight: 700; text-align: center; background: #fff;
+  }
+  .party-table th { width: 50%; }
+  .party-cell { font-size: 6pt; line-height: 1.2; }
+  .party-name { font-weight: 700; font-size: 7pt; margin-bottom: 0.3mm; }
+  .client-name { font-weight: 700; font-size: 9pt; line-height: 1.1; }
+  .client-phone { font-weight: 700; font-size: 12pt; line-height: 1.05; margin: 0.4mm 0; }
+  .addr-sm { font-size: 5.5pt; line-height: 1.2; }
+  .lines-table col.col-qty { width: 12mm; }
+  .lines-table col.col-des { width: auto; }
+  .lines-table col.col-pu { width: 18mm; }
+  .lines-table col.col-tot { width: 20mm; }
+  .lines-table { font-size: 6pt; }
+  .des-cell { text-align: left; overflow-wrap: break-word; word-break: normal; }
+  .num-cell { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .qty-black {
+    background: #000 !important; color: #fff !important;
+    font-weight: 700; font-size: 10pt; text-align: center;
+  }
+  .qty-black span { color: #fff !important; }
+  .qty-plain {
+    background: #fff !important; color: #000 !important;
+    font-weight: 700; font-size: 8pt; text-align: center;
+  }
+  .vat-row {
+    display: flex; justify-content: space-between; gap: 1.5mm;
+    font-size: 6.5pt; font-weight: 700; border: 1pt solid #000;
+    padding: 0.8mm 1.2mm; flex-shrink: 0; min-width: 0;
+  }
+  .ttc { font-size: 8pt; white-space: nowrap; flex-shrink: 0; }
+  .pay-bar {
+    background: #000 !important; color: #fff !important;
+    font-weight: 700; font-size: 10pt; text-align: center;
+    padding: 1.5mm 1mm; flex-shrink: 0;
+  }
+  .open-row { font-size: 7pt; font-weight: 700; flex-shrink: 0; }
+  .remark {
+    font-size: 8pt; font-weight: 700; line-height: 1.15;
+    overflow-wrap: break-word; word-break: normal; flex-shrink: 0;
+  }
+  .footer {
+    margin-top: auto; font-size: 5pt; text-align: center; color: #000;
+    border-top: 0.5pt solid #000; padding-top: 0.5mm; flex-shrink: 0;
+  }
+  .svg-wrap { display: inline-block; line-height: 0; max-width: 100%; }
+  .logo { max-height: 8mm; max-width: 28mm; display: block; margin-bottom: 0.5mm; }
+`
+
+export const PICKING_PRINT_CSS = `
+  @page { size: A4; margin: 14mm; }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0; background: #fff; color: #000;
+    font-family: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial,
+      'Noto Sans Arabic', sans-serif;
+    font-size: 10pt; line-height: 1.35;
+    -webkit-print-color-adjust: exact; print-color-adjust: exact;
+  }
+  .doc { padding: 8mm 10mm; }
+  h1 { font-size: 16pt; margin: 0 0 4mm; }
+  .meta { font-size: 10pt; margin-bottom: 6mm; }
+  h2 { font-size: 12pt; margin: 5mm 0 2mm; }
+  .order {
+    display: flex; gap: 4mm; page-break-inside: avoid; margin-bottom: 4mm;
+    border-bottom: 1pt solid #000; padding-bottom: 3mm;
+  }
+  .order-ref { font-weight: 700; }
+  .qr svg { width: 14mm; height: 14mm; display: block; }
+  ul { margin: 0; padding-left: 4mm; }
+`
+
+function renderLabelCard(label: PrintLabelRow, data: PrintLabelsPayload, logoDataUrl?: string | null): string {
+  const phone = formatLabelPhone(label.customerPhone)
+  const clientAddr = [label.shippingGov, label.shippingCity, label.shippingAddress]
+    .map((x) => x?.trim())
+    .filter(Boolean)
+    .join(', ')
+  const d = data.decimals
+  const cur = escapeHtml(label.currency || 'TND')
+  const payText = label.isCod
+    ? `Montant à payer : ${money(label.totalTtc, d)} ${cur}`
+    : `PAYÉ — ${money(0, d)} ${cur}`
+
+  const linesHtml = label.lines
+    .map(
+      (l) => `
+      <tr>
+        <td class="qty-black"><span>${escapeHtml(String(l.qty))}</span></td>
+        ${bidi(escapeHtml(l.title), 'td', 'des-cell')}
+        <td class="num-cell">${money(l.unitPrice, d)}</td>
+        <td class="num-cell">${money(l.lineTotal, d)}</td>
+      </tr>`,
+    )
+    .join('')
+
+  const omitted =
+    label.linesOmitted > 0
+      ? `<tr><td class="qty-plain">+</td><td class="des-cell" colspan="3">+${label.linesOmitted} autres articles</td></tr>`
+      : ''
+
+  const shipping =
+    label.shippingFee > 0
+      ? `<tr>
+          <td class="qty-plain">#</td>
+          <td class="des-cell">Frais de livraison</td>
+          <td class="num-cell">${money(label.shippingFee, d)}</td>
+          <td class="num-cell">${money(label.shippingFee, d)}</td>
+        </tr>`
+      : ''
+
+  const discount =
+    label.discount > 0
+      ? `<tr>
+          <td class="qty-plain">—</td>
+          <td class="des-cell">Remise</td>
+          <td class="num-cell">−${money(label.discount, d)}</td>
+          <td class="num-cell">−${money(label.discount, d)}</td>
+        </tr>`
+      : ''
+
+  const qr = label.qrSvg
+    ? `<span class="svg-wrap">${label.qrSvg}</span>`
+    : `<div class="qr-ph">QR</div>`
+  const barcode = label.barcodeSvg
+    ? `<span class="svg-wrap barcode-svg">${label.barcodeSvg}</span>`
+    : ''
+
+  const logo =
+    logoDataUrl && logoDataUrl.startsWith('data:')
+      ? `<img class="logo" alt="" src="${logoDataUrl}" />`
+      : ''
+
+  return `
+  <article class="label">
+    <div class="top-codes">
+      <div class="qr-cell">${qr}</div>
+      <div class="bc-cell">
+        ${barcode}
+        <div class="tracking-sm">${escapeHtml(label.trackingNumber)}</div>
+      </div>
+    </div>
+    <div class="cut-line"></div>
+    <div class="header-box">
+      ${logo}
+      ${bidi(`Bon de livraison N° ${escapeHtml(label.trackingNumber)}`, 'div', 'bon-title')}
+      <div class="bon-meta">
+        <span>Date : ${escapeHtml(label.dateLabel)}</span>
+        ${bidi(`Livreur ${escapeHtml(data.carrierName)}`, 'span', 'livreur')}
+      </div>
+    </div>
+    <table class="party-table">
+      <thead><tr><th>Expéditeur</th><th>Client</th></tr></thead>
+      <tbody><tr>
+        <td class="party-cell">
+          ${bidi(escapeHtml(data.sender.name), 'div', 'party-name')}
+          ${bidi(`Adresse : ${escapeHtml(data.sender.address)}`, 'div', 'addr-sm')}
+          ${data.sender.mf?.trim() ? `<div>MF : ${escapeHtml(data.sender.mf.trim())}</div>` : ''}
+          <div>Tél : ${escapeHtml(formatLabelPhone(data.sender.phone))}</div>
+        </td>
+        <td class="party-cell">
+          ${label.customerName?.trim() ? bidi(escapeHtml(label.customerName.trim()), 'div', 'client-name') : ''}
+          ${phone ? `<div class="client-phone">${escapeHtml(phone)}</div>` : ''}
+          ${clientAddr ? bidi(`Adresse : ${escapeHtml(clientAddr)}`, 'div', 'addr-sm') : ''}
+        </td>
+      </tr></tbody>
+    </table>
+    <table class="lines-table">
+      <colgroup>
+        <col class="col-qty" /><col class="col-des" /><col class="col-pu" /><col class="col-tot" />
+      </colgroup>
+      <thead><tr><th>Qte</th><th>Désignation</th><th>P.U</th><th>Total</th></tr></thead>
+      <tbody>
+        ${linesHtml}${omitted}${shipping}${discount}
+      </tbody>
+    </table>
+    <div class="vat-row">
+      ${
+        data.showHtVat
+          ? `<span>T.HT: ${money(label.totalHt, d)} | TVA: ${money(label.vatRate, 0)}%</span>`
+          : '<span></span>'
+      }
+      <span class="ttc">T. TTC: ${money(label.totalTtc, d)}</span>
+    </div>
+    <div class="pay-bar">${payText}</div>
+    <div class="open-row">Ouverture du colis : ${label.packageOpen ? 'oui' : 'non'}</div>
+    ${
+      label.remark?.trim()
+        ? bidi(`Remarque : ${escapeHtml(label.remark.trim())}`, 'div', 'remark')
+        : ''
+    }
+    <div class="footer">Document généré par After Lead</div>
+  </article>`
+}
+
+/** Document HTML complet pour impression bordereaux (iframe srcdoc). */
+export function buildLabelsPrintHtml(
+  data: PrintLabelsPayload,
+  opts?: { logoDataUrl?: string | null },
+): string {
+  const body = data.labels
+    .map((label) => renderLabelCard(label, data, opts?.logoDataUrl))
+    .join('\n')
+  return `<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8" />
+<title>Bordereaux</title>
+<style>${LABEL_PRINT_CSS}</style>
+</head>
+<body>
+${body}
+</body>
+</html>`
+}
+
+/** Document HTML complet — liste de préparation. */
+export function buildPickingPrintHtml(data: PrintPickingPayload): string {
+  const aggregated = data.aggregated
+    .map(
+      (a) =>
+        `<li dir="auto" style="unicode-bidi:plaintext">${escapeHtml(String(a.qty))}× ${escapeHtml(a.title)}${
+          a.sku ? ` (${escapeHtml(a.sku)})` : ''
+        }</li>`,
+    )
+    .join('')
+
+  const orders = data.orders
+    .map((o) => {
+      const lines = o.lines
+        .map(
+          (l) =>
+            `<li dir="auto" style="unicode-bidi:plaintext">${escapeHtml(String(l.qty))}× ${escapeHtml(l.title)}</li>`,
+        )
+        .join('')
+      const qr = o.qrSvg ? `<div class="qr">${o.qrSvg}</div>` : ''
+      return `<div class="order">
+        <div style="flex:1">
+          <div class="order-ref" dir="auto" style="unicode-bidi:plaintext">${escapeHtml(o.ref)} — ${escapeHtml(o.customer)}</div>
+          <ul>${lines}</ul>
+        </div>
+        ${qr}
+      </div>`
+    })
+    .join('')
+
+  return `<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8" />
+<title>Liste de préparation</title>
+<style>${PICKING_PRINT_CSS}</style>
+</head>
+<body>
+<div class="doc">
+  <h1>Liste de préparation</h1>
+  <div class="meta">
+    ${data.storeName ? `<div>${escapeHtml(data.storeName)}</div>` : ''}
+    <div>Entrepôt: ${escapeHtml(data.warehouseName)}</div>
+    <div>Généré: ${escapeHtml(new Date(data.generatedAt).toLocaleString('fr-TN'))}</div>
+  </div>
+  <h2>Agrégé produits</h2>
+  <ul>${aggregated}</ul>
+  <h2>Détail par commande</h2>
+  ${orders}
+</div>
+</body>
+</html>`
+}

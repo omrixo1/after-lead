@@ -16,6 +16,7 @@ import type { RequestWithRawBody } from '../../common/raw-body'
 import { PrismaService } from '../../prisma/prisma.service'
 import { AppRegistry } from './app-registry'
 import { headerValue, requestHeaders } from './app-adapter.interface'
+import { beginWebhookTiming } from './webhook-timeline'
 import { WebhookWorker } from './webhook-worker'
 
 @Controller('webhooks')
@@ -106,13 +107,14 @@ export class WebhookIngestController {
     const meta = adapter.getEventMeta(headers, body)
     if (!meta.eventId) throw new BadRequestException('eventId manquant')
 
+    const topic = meta.topic || headerValue(headers, 'x-shopify-topic') || 'unknown'
     let receiptId: string
     try {
       const created = await this.prisma.webhookReceipt.create({
         data: {
           connectionId: connection.id,
           eventId: meta.eventId,
-          topic: meta.topic || headerValue(headers, 'x-shopify-topic') || 'unknown',
+          topic,
           payload: body as Prisma.InputJsonValue,
           status: 'PENDING',
         },
@@ -124,6 +126,23 @@ export class WebhookIngestController {
         return { ok: true, duplicate: true }
       }
       throw err
+    }
+
+    const payloadObj = body && typeof body === 'object' ? (body as Record<string, unknown>) : {}
+    const topicLower = topic.toLowerCase()
+    if (topicLower.includes('orders/create') || topicLower === 'order.created') {
+      beginWebhookTiming({
+        receiptId,
+        topic,
+        shopifyCreatedAt: payloadObj.created_at,
+        shopifyTriggeredAt: headerValue(headers, 'x-shopify-triggered-at'),
+        externalId: payloadObj.id != null ? String(payloadObj.id) : undefined,
+      })
+      this.logger.log(
+        `Webhook received topic=${topic} ext=${payloadObj.id ?? '?'} ` +
+          `triggered=${headerValue(headers, 'x-shopify-triggered-at') || 'n/a'} ` +
+          `created_at=${String(payloadObj.created_at ?? 'n/a')} receipt=${receiptId}`,
+      )
     }
 
     void this.prisma.appConnection

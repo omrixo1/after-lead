@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
-import { Link, useParams } from 'react-router-dom'
-import { Loader2, Plus } from 'lucide-react'
+import { Link, useNavigate, useParams } from 'react-router-dom'
+import { Loader2, Plus, Stethoscope } from 'lucide-react'
 
 import { useAuth } from '@/auth/auth-context'
 import { Button } from '@/components/ui/button'
@@ -13,11 +13,16 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 import {
+  diagnoseShopifyWebhooks,
+  fetchAppReceipts,
   fetchConnectionWebhooks,
+  reauthorizeShopifyConnection,
   registerShopifyApp,
   reregisterConnectionWebhooks,
   type ShopifyWebhooksCheck,
   type ShopifyWebhooksReregister,
+  type WebhookDiagnoseCheck,
+  type WebhookReceiptRow,
 } from '@/lib/apps-api'
 import {
   createPlatformTenant,
@@ -28,6 +33,7 @@ import {
   fetchPlatformTenantConnections,
   fetchPlatformTenantMembers,
   fetchPlatformTenants,
+  type PlatformTenantConnection,
   type PlatformTenantDetail,
   type PlatformTenantListItem,
   type PlatformTenantMember,
@@ -36,6 +42,7 @@ import { cn } from '@/lib/utils'
 
 export function MerchantsPage() {
   const { token } = useAuth()
+  const navigate = useNavigate()
   const [rows, setRows] = useState<PlatformTenantListItem[]>([])
   const [error, setError] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
@@ -91,15 +98,27 @@ export function MerchantsPage() {
                 <th className="px-4 py-2">Apps</th>
                 <th className="px-4 py-2">Commandes</th>
                 <th className="px-4 py-2">Statut</th>
+                <th className="px-4 py-2 text-end">Actions</th>
               </tr>
             </thead>
             <tbody>
               {rows.map((t) => (
-                <tr key={t.id} className="border-b border-neutral-50 last:border-0 dark:border-neutral-800">
+                <tr
+                  key={t.id}
+                  role="link"
+                  tabIndex={0}
+                  aria-label={`Ouvrir le marchand ${t.name}`}
+                  className="cursor-pointer border-b border-neutral-50 last:border-0 hover:bg-neutral-50 dark:border-neutral-800 dark:hover:bg-white/[0.04]"
+                  onClick={() => navigate(`/merchants/${t.id}`)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault()
+                      navigate(`/merchants/${t.id}`)
+                    }
+                  }}
+                >
                   <td className="px-4 py-3">
-                    <Link to={`/merchants/${t.id}`} className="font-medium hover:underline">
-                      {t.name}
-                    </Link>
+                    <div className="font-medium">{t.name}</div>
                     <div className="text-[12px] text-neutral-500">{t.slug}</div>
                   </td>
                   <td className="px-4 py-3 text-neutral-600">{t.owner?.email ?? '—'}</td>
@@ -107,6 +126,19 @@ export function MerchantsPage() {
                   <td className="px-4 py-3">{t.connectionsCount}</td>
                   <td className="px-4 py-3">{t.ordersCount}</td>
                   <td className="px-4 py-3">{t.status}</td>
+                  <td className="px-4 py-3 text-end">
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      onClick={(e) => {
+                        e.stopPropagation()
+                        navigate(`/merchants/${t.id}`)
+                      }}
+                    >
+                      Ouvrir
+                    </Button>
+                  </td>
                 </tr>
               ))}
             </tbody>
@@ -184,9 +216,7 @@ export function MerchantDetailPage() {
   const [tab, setTab] = useState<Tab>('infos')
   const [tenant, setTenant] = useState<PlatformTenantDetail | null>(null)
   const [members, setMembers] = useState<PlatformTenantMember[]>([])
-  const [connections, setConnections] = useState<
-    Array<{ id: string; provider: string; name: string; status: string; externalAccountId: string }>
-  >([])
+  const [connections, setConnections] = useState<PlatformTenantConnection[]>([])
   const [activity, setActivity] = useState<
     Array<{ id: string; action: string; description: string; createdAt: string }>
   >([])
@@ -203,6 +233,10 @@ export function MerchantDetailPage() {
   } | null>(null)
   const [webhookCheck, setWebhookCheck] = useState<ShopifyWebhooksCheck | null>(null)
   const [webhookReregister, setWebhookReregister] = useState<ShopifyWebhooksReregister | null>(null)
+  const [selectedConnId, setSelectedConnId] = useState<string | null>(null)
+  const [receipts, setReceipts] = useState<WebhookReceiptRow[]>([])
+  const [diagnoseBusy, setDiagnoseBusy] = useState(false)
+  const [diagnoseChecks, setDiagnoseChecks] = useState<WebhookDiagnoseCheck[] | null>(null)
 
   useEffect(() => {
     if (!token || !tenantId) return
@@ -220,7 +254,10 @@ export function MerchantDetailPage() {
     }
     if (tab === 'integrations') {
       fetchPlatformTenantConnections(token, tenantId)
-        .then(setConnections)
+        .then((rows) => {
+          setConnections(rows)
+          if (!selectedConnId && rows[0]) setSelectedConnId(rows[0].id)
+        })
         .catch((err: Error) => setError(err.message))
     }
     if (tab === 'activity') {
@@ -229,6 +266,18 @@ export function MerchantDetailPage() {
         .catch((err: Error) => setError(err.message))
     }
   }, [token, tenantId, tab])
+
+  useEffect(() => {
+    if (!token || !tenantId || !selectedConnId || tab !== 'integrations') {
+      setReceipts([])
+      return
+    }
+    fetchAppReceipts(token, selectedConnId, tenantId)
+      .then(setReceipts)
+      .catch(() => setReceipts([]))
+  }, [token, tenantId, selectedConnId, tab])
+
+  const selectedConn = connections.find((c) => c.id === selectedConnId) ?? null
 
   return (
     <div className="space-y-4">
@@ -338,73 +387,240 @@ export function MerchantDetailPage() {
             <Link to="/requests" className="font-medium text-teal-800 hover:underline dark:text-teal-200">
               Voir les demandes de connexion Shopify →
             </Link>
+            <span className="mx-2 text-neutral-400">·</span>
+            <Link to="/monitoring" className="font-medium text-teal-800 hover:underline dark:text-teal-200">
+              Monitoring
+            </Link>
+            <span className="mx-2 text-neutral-400">·</span>
+            <Link to="/integrations/shopify" className="font-medium text-teal-800 hover:underline dark:text-teal-200">
+              Intégrations Shopify
+            </Link>
           </div>
           <ul className="divide-y rounded-xl border border-neutral-200 dark:border-neutral-800">
-            {connections.map((c) => (
-              <li key={c.id} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-[13px]">
-                <div>
-                  <div>
-                    {c.provider} · {c.name}
+            {connections.map((c) => {
+              const silent = isWebhookSilent(c)
+              const selected = selectedConnId === c.id
+              return (
+                <li
+                  key={c.id}
+                  className={cn(
+                    'cursor-pointer px-3 py-3 text-[13px] transition-colors',
+                    selected ? 'bg-neutral-50 dark:bg-white/[0.04]' : 'hover:bg-neutral-50/70 dark:hover:bg-white/[0.02]',
+                  )}
+                  onClick={() => {
+                    setSelectedConnId(c.id)
+                    setDiagnoseChecks(null)
+                  }}
+                >
+                  <div className="flex flex-wrap items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="font-medium">
+                        {c.provider} · {c.name}
+                      </div>
+                      <div className="text-[12px] text-neutral-500">
+                        {c.status} · {c.externalAccountId}
+                      </div>
+                      <div className="mt-1 space-y-0.5 text-[12px] text-neutral-600 dark:text-neutral-400">
+                        <p>
+                          Dernier webhook :{' '}
+                          {c.lastWebhookAt ? new Date(c.lastWebhookAt).toLocaleString() : 'jamais'}
+                        </p>
+                        <p>
+                          Dernière sync :{' '}
+                          {c.lastSyncAt || c.lastReconciledAt
+                            ? new Date(c.lastReconciledAt ?? c.lastSyncAt!).toLocaleString()
+                            : 'jamais'}
+                        </p>
+                        {(c.authFailureCount ?? 0) > 0 ? (
+                          <p className="font-medium text-red-600">
+                            Auth failures : {c.authFailureCount}
+                            {c.lastError ? ` — ${c.lastError}` : ''}
+                          </p>
+                        ) : null}
+                        {silent ? (
+                          <p className="font-medium text-amber-800 dark:text-amber-200">
+                            ⚠ Webhooks silencieux alors que la sync avance
+                          </p>
+                        ) : null}
+                        {c.scopesNeedUpdate ? (
+                          <p className="text-amber-800 dark:text-amber-200">
+                            Scopes manquants : {(c.missingScopes ?? []).join(', ') || 'oui'}
+                          </p>
+                        ) : null}
+                        {c.grantedScopes?.length ? (
+                          <p className="truncate text-[11px] text-neutral-500" title={c.grantedScopes.join(', ')}>
+                            Granted : {c.grantedScopes.join(', ')}
+                          </p>
+                        ) : null}
+                      </div>
+                    </div>
+                    {c.provider === 'shopify' ? (
+                      <div className="flex flex-wrap gap-2" onClick={(e) => e.stopPropagation()}>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          disabled={!token || diagnoseBusy}
+                          onClick={() => {
+                            if (!token) return
+                            setSelectedConnId(c.id)
+                            setDiagnoseBusy(true)
+                            setDiagnoseChecks(null)
+                            diagnoseShopifyWebhooks(token, c.id, tenantId)
+                              .then((res) => setDiagnoseChecks(res.checks))
+                              .catch((err: Error) => setError(err.message))
+                              .finally(() => setDiagnoseBusy(false))
+                          }}
+                        >
+                          {diagnoseBusy && selectedConnId === c.id ? (
+                            <Loader2 className="size-3.5 animate-spin" />
+                          ) : (
+                            <Stethoscope className="size-3.5" />
+                          )}
+                          Diagnostiquer
+                        </Button>
+                        {(c.status === 'CONNECTED' || c.status === 'ERROR') ? (
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            disabled={!token || busy}
+                            onClick={() => {
+                              if (!token) return
+                              setBusy(true)
+                              reauthorizeShopifyConnection(token, c.id, tenantId)
+                                .then((res) => window.open(res.authorizeUrl, '_blank', 'noopener,noreferrer'))
+                                .catch((err: Error) => setError(err.message))
+                                .finally(() => setBusy(false))
+                            }}
+                          >
+                            Ré-autoriser
+                          </Button>
+                        ) : null}
+                        {c.status === 'CONNECTED' ? (
+                          <>
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="sm"
+                              disabled={!token || webhookBusy}
+                              onClick={() => {
+                                if (!token) return
+                                setWebhookRow({ id: c.id, name: c.name, externalAccountId: c.externalAccountId })
+                                setWebhookCheck(null)
+                                setWebhookReregister(null)
+                                setWebhookBusy(true)
+                                fetchConnectionWebhooks(token, c.id, tenantId)
+                                  .then(setWebhookCheck)
+                                  .catch((err: Error) => setError(err.message))
+                                  .finally(() => setWebhookBusy(false))
+                              }}
+                            >
+                              Vérifier les webhooks
+                            </Button>
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="sm"
+                              disabled={!token || webhookBusy}
+                              onClick={() => {
+                                if (!token) return
+                                setWebhookRow({ id: c.id, name: c.name, externalAccountId: c.externalAccountId })
+                                setWebhookBusy(true)
+                                reregisterConnectionWebhooks(token, c.id, tenantId)
+                                  .then((res) => {
+                                    setWebhookReregister(res)
+                                    setWebhookCheck({
+                                      expectedCallbackUrl: res.expectedCallbackUrl,
+                                      subscriptions: res.subscriptions,
+                                      matchExpected: res.subscriptions.every(
+                                        (s) => !s.callbackUrl || s.callbackUrl === res.expectedCallbackUrl,
+                                      ),
+                                    })
+                                  })
+                                  .catch((err: Error) => setError(err.message))
+                                  .finally(() => setWebhookBusy(false))
+                              }}
+                            >
+                              Ré-enregistrer
+                            </Button>
+                          </>
+                        ) : null}
+                      </div>
+                    ) : null}
                   </div>
-                  <div className="text-[12px] text-neutral-500">
-                    {c.status} · {c.externalAccountId}
-                  </div>
-                </div>
-                {c.provider === 'shopify' && c.status === 'CONNECTED' ? (
-                  <div className="flex flex-wrap gap-2">
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      disabled={!token || webhookBusy}
-                      onClick={() => {
-                        if (!token) return
-                        setWebhookRow({ id: c.id, name: c.name, externalAccountId: c.externalAccountId })
-                        setWebhookCheck(null)
-                        setWebhookReregister(null)
-                        setWebhookBusy(true)
-                        fetchConnectionWebhooks(token, c.id, tenantId)
-                          .then(setWebhookCheck)
-                          .catch((err: Error) => setError(err.message))
-                          .finally(() => setWebhookBusy(false))
-                      }}
-                    >
-                      Vérifier les webhooks
-                    </Button>
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      disabled={!token || webhookBusy}
-                      onClick={() => {
-                        if (!token) return
-                        setWebhookRow({ id: c.id, name: c.name, externalAccountId: c.externalAccountId })
-                        setWebhookBusy(true)
-                        reregisterConnectionWebhooks(token, c.id, tenantId)
-                          .then((res) => {
-                            setWebhookReregister(res)
-                            setWebhookCheck({
-                              expectedCallbackUrl: res.expectedCallbackUrl,
-                              subscriptions: res.subscriptions,
-                              matchExpected: res.subscriptions.every(
-                                (s) => !s.callbackUrl || s.callbackUrl === res.expectedCallbackUrl,
-                              ),
-                            })
-                          })
-                          .catch((err: Error) => setError(err.message))
-                          .finally(() => setWebhookBusy(false))
-                      }}
-                    >
-                      Ré-enregistrer
-                    </Button>
-                  </div>
-                ) : null}
-              </li>
-            ))}
+                  {selected && diagnoseChecks?.length ? (
+                    <ul className="mt-3 space-y-1.5 rounded-lg border border-neutral-200 p-2 dark:border-neutral-700">
+                      {diagnoseChecks.map((check) => (
+                        <li key={check.name} className="text-[12px]">
+                          <span className={check.ok ? 'font-semibold text-emerald-700' : 'font-semibold text-red-600'}>
+                            {check.ok ? 'OK' : 'FAIL'}
+                          </span>{' '}
+                          <span className="font-medium">{check.name}</span>
+                          <div className="text-neutral-600 dark:text-neutral-400">{check.detail}</div>
+                          {!check.ok && check.fix ? (
+                            <div className="text-amber-800 dark:text-amber-200">→ {check.fix}</div>
+                          ) : null}
+                        </li>
+                      ))}
+                    </ul>
+                  ) : null}
+                </li>
+              )
+            })}
             {!connections.length ? (
               <li className="px-3 py-6 text-center text-sm text-neutral-500">Aucune connexion</li>
             ) : null}
           </ul>
+
+          {selectedConn ? (
+            <div className="overflow-hidden rounded-xl border border-neutral-200 dark:border-neutral-800">
+              <div className="border-b border-neutral-100 px-3 py-2 text-[13px] font-medium dark:border-neutral-800">
+                Webhooks récents — {selectedConn.externalAccountId}
+              </div>
+              <div className="max-h-80 overflow-auto">
+                <table className="w-full text-[12px]">
+                  <thead>
+                    <tr className="border-b text-left text-[11px] uppercase text-neutral-500">
+                      <th className="px-3 py-2">Topic</th>
+                      <th className="px-3 py-2">Statut</th>
+                      <th className="px-3 py-2">Heure</th>
+                      <th className="px-3 py-2">Erreur</th>
+                      <th className="px-3 py-2">Payload</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {receipts.map((r) => (
+                      <tr key={r.id} className="border-b last:border-0">
+                        <td className="px-3 py-2 font-medium">{r.topic}</td>
+                        <td className="px-3 py-2">{r.status}</td>
+                        <td className="px-3 py-2 tabular-nums">{new Date(r.createdAt).toLocaleString()}</td>
+                        <td className="max-w-[160px] truncate px-3 py-2 text-red-600">{r.lastError ?? '—'}</td>
+                        <td className="max-w-[200px] truncate px-3 py-2 font-mono text-[10px] text-neutral-500">
+                          {r.payload != null ? JSON.stringify(r.payload).slice(0, 80) : '—'}
+                        </td>
+                      </tr>
+                    ))}
+                    {!receipts.length ? (
+                      <tr>
+                        <td colSpan={5} className="px-3 py-6 text-center text-neutral-500">
+                          Aucun receipt
+                        </td>
+                      </tr>
+                    ) : null}
+                  </tbody>
+                </table>
+              </div>
+              {selectedConn.lastError || selectedConn.lastSyncAt ? (
+                <div className="border-t border-neutral-100 px-3 py-2 text-[12px] text-neutral-600 dark:border-neutral-800 dark:text-neutral-400">
+                  Sync log : {selectedConn.lastError ?? 'OK'}
+                  {selectedConn.lastSyncAt
+                    ? ` · lastSyncAt ${new Date(selectedConn.lastSyncAt).toLocaleString()}`
+                    : ''}
+                </div>
+              ) : null}
+            </div>
+          ) : null}
 
           <Dialog
             open={webhookRow != null}
@@ -590,4 +806,15 @@ export function MerchantDetailPage() {
       ) : null}
     </div>
   )
+}
+
+function isWebhookSilent(c: PlatformTenantConnection): boolean {
+  if (c.status !== 'CONNECTED') return false
+  const webhookAt = c.lastWebhookAt ? new Date(c.lastWebhookAt).getTime() : 0
+  const syncAt = Math.max(
+    c.lastReconciledAt ? new Date(c.lastReconciledAt).getTime() : 0,
+    c.lastSyncAt ? new Date(c.lastSyncAt).getTime() : 0,
+  )
+  if (syncAt <= 0 || syncAt <= webhookAt) return false
+  return Date.now() - (webhookAt || syncAt) >= 15 * 60_000
 }

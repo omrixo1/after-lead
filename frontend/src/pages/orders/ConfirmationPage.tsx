@@ -1,16 +1,6 @@
-import { useI18n } from '@/lib/i18n'
+import { ConfirmationQueuePage } from './ConfirmationQueuePage'
 
-import { OrdersListView } from './OrdersListView'
-
-/** File de confirmation COD — commandes encore PENDING. */
+/** File d’appels COD — session agent. */
 export function ConfirmationPage() {
-  const { t } = useI18n()
-  return (
-    <OrdersListView
-      title={t('nav.orders.confirmation')}
-      emptyKey="orders.confirmation.empty"
-      label={t('nav.orders.confirmation')}
-      status="PENDING"
-    />
-  )
+  return <ConfirmationQueuePage />
 }

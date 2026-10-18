@@ -36,20 +36,30 @@ describe('StockService concurrency / bundles / idempotency', () => {
         }),
       },
       inventoryMovement: {
+        count: jest.fn(async ({ where }: { where: { type: string; orderId?: string } }) =>
+          movements.filter(
+            (m) =>
+              (m as { type: string }).type === where.type &&
+              (m as { orderId?: string }).orderId === where.orderId,
+          ).length,
+        ),
         create: jest.fn(async ({ data }: { data: unknown }) => {
-          // simulate unique (orderId,type,variantId)
-          const d = data as { orderId?: string; type: string; variantId: string }
+          // simulate unique (orderId,type,variantId,reserveCycle)
+          const d = data as {
+            orderId?: string
+            type: string
+            variantId: string
+            reserveCycle?: number
+          }
           const dup = movements.find(
             (m) =>
               (m as { orderId?: string }).orderId === d.orderId &&
               (m as { type: string }).type === d.type &&
-              (m as { variantId: string }).variantId === d.variantId,
+              (m as { variantId: string }).variantId === d.variantId &&
+              ((m as { reserveCycle?: number }).reserveCycle ?? 0) ===
+                (d.reserveCycle ?? 0),
           )
           if (dup) {
-            const err = new Error('Unique') as Error & { code: string }
-            err.code = 'P2002'
-            Object.setPrototypeOf(err, require('@prisma/client').Prisma.PrismaClientKnownRequestError?.prototype ?? Error.prototype)
-            // Fallback: StockService checks PrismaClientKnownRequestError
             const { Prisma } = require('@prisma/client')
             throw new Prisma.PrismaClientKnownRequestError('Unique', {
               code: 'P2002',
@@ -72,7 +82,6 @@ describe('StockService concurrency / bundles / idempotency', () => {
       },
       tenantInventorySettings: {
         upsert: jest.fn(async () => ({
-          sellWithoutStock: false,
           allowConfirmUnmapped: true,
         })),
       },
@@ -84,11 +93,58 @@ describe('StockService concurrency / bundles / idempotency', () => {
       order: { findMany: jest.fn().mockResolvedValue([]) },
     }
     const warehouses = {
-      ensureDefaultWarehouse: jest.fn(async () => ({ id: 'w1', tenantId: 't1', name: 'Main' })),
+      ensureDefaultWarehouse: jest.fn(async () => ({
+        id: 'w1',
+        tenantId: 't1',
+        name: 'Main',
+        isDefault: true,
+        priority: 0,
+        governorate: null,
+      })),
+      listActiveOrdered: jest.fn(async () => [
+        {
+          id: 'w1',
+          name: 'Main',
+          isDefault: true,
+          priority: 0,
+          governorate: null,
+          archivedAt: null,
+          active: true,
+        },
+      ]),
     }
-    const stock = new StockService(prisma as never, warehouses as never, {
-      notifyTenantManagers: jest.fn(),
-    } as never)
+    const inventorySettings = {
+      getSettings: jest.fn(async () => ({
+        stockSourceMode: 'AFTER_LEAD',
+        allowConfirmUnmapped: true,
+        defaultReorderPoint: 0,
+        warehouseSelectionMode: 'DEFAULT',
+      })),
+      shouldSkipLocalReserveShip: jest.fn(async () => false),
+      assertStockMutationsAllowed: jest.fn(async () => undefined),
+    }
+    const { WarehouseSelectionService } = require('./warehouse-selection.service')
+    Object.assign(tx, {
+      order: {
+        findFirst: jest.fn(async () => ({ shippingGov: null, warehouseId: null })),
+        update: jest.fn(async () => ({})),
+      },
+      warehouse: {
+        findFirst: jest.fn(async () => ({ id: 'w1', name: 'Main' })),
+      },
+    })
+    const warehouseSelection = new WarehouseSelectionService(
+      prisma,
+      warehouses,
+      inventorySettings,
+    )
+    const stock = new StockService(
+      prisma as never,
+      warehouses as never,
+      warehouseSelection as never,
+      { notifyTenantManagers: jest.fn() } as never,
+      inventorySettings as never,
+    )
 
     const lines = [
       {
@@ -130,18 +186,33 @@ describe('StockService concurrency / bundles / idempotency', () => {
         }),
       },
       inventoryMovement: {
-        create: jest.fn(async ({ data }: { data: { orderId: string; type: string; variantId: string } }) => {
-          const key = `${data.orderId}:${data.type}:${data.variantId}`
-          if (created.has(key)) {
-            const { Prisma } = require('@prisma/client')
-            throw new Prisma.PrismaClientKnownRequestError('Unique', {
-              code: 'P2002',
-              clientVersion: 'test',
-            })
-          }
-          created.add(key)
-          return data
+        count: jest.fn(async ({ where }: { where: { type: string } }) => {
+          const needle = `:${where.type}:`
+          return [...created].filter((k) => k.includes(needle)).length
         }),
+        create: jest.fn(
+          async ({
+            data,
+          }: {
+            data: {
+              orderId: string
+              type: string
+              variantId: string
+              reserveCycle?: number
+            }
+          }) => {
+            const key = `${data.orderId}:${data.type}:${data.variantId}:${data.reserveCycle ?? 0}`
+            if (created.has(key)) {
+              const { Prisma } = require('@prisma/client')
+              throw new Prisma.PrismaClientKnownRequestError('Unique', {
+                code: 'P2002',
+                clientVersion: 'test',
+              })
+            }
+            created.add(key)
+            return data
+          },
+        ),
       },
       variant: {
         findFirst: jest.fn(async () => ({
@@ -150,16 +221,44 @@ describe('StockService concurrency / bundles / idempotency', () => {
           sku: 'S',
           isBundle: false,
           bundleComponents: [],
+          product: { sellWithoutStock: false },
         })),
       },
     }
+    Object.assign(tx, {
+      order: {
+        findFirst: jest.fn(async () => ({
+          warehouseId: 'w1',
+          shippingGov: null,
+        })),
+      },
+      warehouse: {
+        findFirst: jest.fn(async () => ({ id: 'w1', name: 'Main' })),
+      },
+    })
     const prisma = {
       $transaction: async (fn: (t: typeof tx) => Promise<unknown>) => fn(tx),
     }
+    const warehouses = {
+      ensureDefaultWarehouse: jest.fn(async () => ({ id: 'w1', name: 'Main' })),
+      listActiveOrdered: jest.fn(async () => [{ id: 'w1', name: 'Main', isDefault: true }]),
+    }
+    const inventorySettings = {
+      getSettings: jest.fn(async () => ({
+        stockSourceMode: 'AFTER_LEAD',
+        allowConfirmUnmapped: true,
+        warehouseSelectionMode: 'DEFAULT',
+      })),
+      shouldSkipLocalReserveShip: jest.fn(async () => false),
+      assertStockMutationsAllowed: jest.fn(async () => undefined),
+    }
+    const { WarehouseSelectionService } = require('./warehouse-selection.service')
     const stock = new StockService(
       prisma as never,
-      { ensureDefaultWarehouse: jest.fn(async () => ({ id: 'w1' })) } as never,
+      warehouses as never,
+      new WarehouseSelectionService(prisma, warehouses, inventorySettings) as never,
       { notifyTenantManagers: jest.fn() } as never,
+      inventorySettings as never,
     )
     const lines = [
       { title: 'V', quantity: 2, unitPrice: 1, variantId: 'v1', mappingStatus: 'MAPPED' as const },

@@ -1,19 +1,21 @@
 import { apiFetch } from '@/lib/api'
 import { getApiFetchBase } from '@/lib/api-base'
+import { printLabelsPayload, printPickingPayload } from '@/print/run-print'
 
-export type ShippingMode = 'SIMPLE' | 'WAREHOUSE'
+/** Aligné backend `NO_SHIPMENT_LABEL_MESSAGE`. */
+export const NO_SHIPMENT_LABEL_MESSAGE =
+  "Cette commande n'a pas de bordereau — renvoyez-la en préparation depuis Confirmées"
+import type { PrintLabelsPayload, PrintPickingPayload } from '@/print/types'
+
 export type LabelFormat = 'A6_THERMAL' | 'A4_1' | 'A4_4'
 
 export type ShippingSettings = {
-  mode: ShippingMode
   dailyCutoffTime: string
   labelFormat: LabelFormat
   defaultCarrierAccountId: string | null
-  senderName: string | null
-  senderPhone: string | null
-  senderAddress: string | null
-  senderCity: string | null
-  senderGov: string | null
+  showHtVat: boolean
+  packageOpenDefault: boolean
+  labelDecimals: number
 }
 
 export type CarrierCapabilities = {
@@ -44,10 +46,15 @@ export type SyncResult = {
     carrier: string
     pickupDate: string
     printedByCarrier: boolean
+    externalNumber?: string | null
   }>
-  failed: Array<{ orderId: string; reason: string }>
+  failed: Array<{ orderId: string; reason: string; externalNumber?: string | null }>
   total: number
   done: number
+}
+
+export type PrepareResult = SyncResult & {
+  targetStatus: 'PACKING'
 }
 
 export type ShippingManifestListItem = {
@@ -57,6 +64,7 @@ export type ShippingManifestListItem = {
   locked: boolean
   validatedAt: string | null
   createdAt: string
+  courierLabel?: string | null
   warehouse: { id: string; name: string } | null
   carrierAccount: { id: string; name: string; carrierKey: string } | null
   _count: { items: number }
@@ -127,6 +135,18 @@ export function ensureInternalCarrier(token: string) {
   })
 }
 
+export function patchManifest(
+  token: string,
+  id: string,
+  body: { courierLabel?: string | null; note?: string | null },
+) {
+  return apiFetch(`/shipping/manifests/${id}`, {
+    token,
+    method: 'PATCH',
+    body: JSON.stringify(body),
+  })
+}
+
 export function syncShipments(
   token: string,
   orderIds: string[],
@@ -139,12 +159,61 @@ export function syncShipments(
   })
 }
 
+/** Confirmées → sync carrier + PACKING / READY_TO_SHIP. */
+export function prepareShipments(
+  token: string,
+  orderIds: string[],
+  carrierAccountId?: string,
+) {
+  return apiFetch<PrepareResult>('/shipping/prepare', {
+    token,
+    method: 'POST',
+    body: JSON.stringify({ orderIds, carrierAccountId }),
+  })
+}
+
+export function markOrdersPacked(token: string, orderIds: string[]) {
+  return apiFetch<SyncResult>('/shipping/mark-packed', {
+    token,
+    method: 'POST',
+    body: JSON.stringify({ orderIds }),
+  })
+}
+
 export function cancelShipment(token: string, orderId: string) {
   return apiFetch<{ ok: true }>(`/shipping/cancel/${orderId}`, {
     token,
     method: 'POST',
     body: '{}',
   })
+}
+
+export async function downloadPreparePdf(
+  token: string,
+  body: {
+    orderIds: string[]
+    includePickingList?: boolean
+    includeLabels?: boolean
+  },
+) {
+  const base = getApiFetchBase()
+  const res = await fetch(`${base}/shipping/prepare/pdf`, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${token}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify(body),
+  })
+  const ct = res.headers.get('content-type') || ''
+  if (ct.includes('application/json')) {
+    return {
+      kind: 'json' as const,
+      data: (await res.json()) as { printedByCarrier?: boolean; message?: string },
+    }
+  }
+  if (!res.ok) throw new Error(await res.text())
+  return { kind: 'pdf' as const, blob: await res.blob() }
 }
 
 export async function downloadLabelsPdf(token: string, orderIds: string[]) {
@@ -165,6 +234,73 @@ export async function downloadLabelsPdf(token: string, orderIds: string[]) {
   return { kind: 'pdf' as const, blob: await res.blob() }
 }
 
+export type LabelsPrintJobResult =
+  | { kind: 'labels'; data: PrintLabelsPayload; count: number }
+  | { kind: 'carrier_pdf'; printedByCarrier: true; message?: string; orderIds?: string[] }
+  | { kind: 'pdf'; blob: Blob }
+
+/** Données HTML bordereaux (auth) — ou PDF carrier / téléchargement. */
+export async function createLabelsPrintJob(
+  token: string,
+  orderIds: string[],
+): Promise<LabelsPrintJobResult> {
+  const base = getApiFetchBase()
+  const res = await fetch(`${base}/shipping/print-jobs/labels`, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${token}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({ orderIds }),
+  })
+  const ct = res.headers.get('content-type') || ''
+  if (ct.includes('application/json')) {
+    const data = (await res.json()) as {
+      kind?: string
+      count?: number
+      data?: PrintLabelsPayload
+      printedByCarrier?: boolean
+      message?: string | string[]
+      orderIds?: string[]
+    }
+    const msg = Array.isArray(data.message)
+      ? data.message.join(' ')
+      : data.message || 'Erreur impression'
+    if (!res.ok) throw new Error(msg)
+    if (data.kind === 'labels' && data.data) {
+      return { kind: 'labels', data: data.data, count: data.count ?? data.data.labels.length }
+    }
+    if (data.printedByCarrier || data.kind === 'carrier_pdf') {
+      return {
+        kind: 'carrier_pdf',
+        printedByCarrier: true,
+        message: typeof data.message === 'string' ? data.message : msg,
+        orderIds: data.orderIds,
+      }
+    }
+    throw new Error(msg || 'Réponse impression inattendue')
+  }
+  if (!res.ok) throw new Error(await res.text())
+  return { kind: 'pdf', blob: await res.blob() }
+}
+
+export async function createPickingPrintJob(
+  token: string,
+  body: { warehouseId?: string; orderIds?: string[]; statuses?: string[] },
+): Promise<PrintPickingPayload> {
+  const base = getApiFetchBase()
+  const res = await fetch(`${base}/shipping/print-jobs/picking`, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${token}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify(body),
+  })
+  if (!res.ok) throw new Error(await res.text())
+  return (await res.json()) as PrintPickingPayload
+}
+
 export async function downloadPickingListPdf(
   token: string,
   body: { warehouseId?: string; orderIds?: string[]; statuses?: string[] },
@@ -182,6 +318,67 @@ export async function downloadPickingListPdf(
   return res.blob()
 }
 
+/**
+ * Impression bordereaux via iframe HTML (srcdoc) + print() — jamais de nouvel onglet.
+ * PDF carrier tiers → téléchargement fichier uniquement.
+ */
+export async function printLabelsFromClick(
+  token: string,
+  orderIds: string[],
+): Promise<{
+  kind: 'labels' | 'carrier_pdf' | 'pdf'
+  count?: number
+  message?: string
+}> {
+  const result = await createLabelsPrintJob(token, orderIds)
+  if (result.kind === 'labels') {
+    await printLabelsPayload(result.data)
+    return { kind: 'labels', count: result.count }
+  }
+  if (result.kind === 'carrier_pdf') {
+    return {
+      kind: 'carrier_pdf',
+      message: result.message || 'Bordereaux imprimés par le livreur',
+    }
+  }
+  // PDF carrier fourni : téléchargement (pas window.open)
+  downloadPdfBlob(result.blob, 'bordereaux.pdf')
+  return {
+    kind: 'pdf',
+    count: orderIds.length,
+    message: 'PDF carrier téléchargé — utilisez le viewer pour imprimer',
+  }
+}
+
+export async function printPickingFromClick(
+  token: string,
+  body: { warehouseId?: string; orderIds?: string[]; statuses?: string[] },
+): Promise<void> {
+  const data = await createPickingPrintJob(token, body)
+  await printPickingPayload(data)
+}
+
+/** Téléchargement fichier uniquement (jamais window.open pour l’impression). */
+export function downloadPdfBlob(blob: Blob, filename = 'document.pdf') {
+  const url = URL.createObjectURL(blob)
+  const a = document.createElement('a')
+  a.href = url
+  a.download = filename
+  a.rel = 'noopener'
+  document.body.appendChild(a)
+  a.click()
+  a.remove()
+  window.setTimeout(() => URL.revokeObjectURL(url), 60_000)
+}
+
+/**
+ * Ouvre un PDF carrier dans le viewer navigateur (cas séparé, pas l’impression HTML).
+ * Préférer downloadPdfBlob pour les actions « Télécharger ».
+ */
+export function openPdfInNewTab(blob: Blob, filename = 'document.pdf') {
+  downloadPdfBlob(blob, filename)
+}
+
 export function fetchManifests(token: string) {
   return apiFetch<{ items: ShippingManifestListItem[] }>('/shipping/manifests', { token })
 }
@@ -193,6 +390,7 @@ export function createManifest(
     carrierAccountId?: string
     orderIds?: string[]
     note?: string
+    courierLabel?: string
   },
 ) {
   return apiFetch<Record<string, unknown>>('/shipping/manifests', {
@@ -215,10 +413,14 @@ export function validateManifest(token: string, id: string) {
 
 export async function downloadManifestPdf(token: string, id: string) {
   const base = getApiFetchBase()
-  const res = await fetch(`${base}/shipping/manifests/${id}/pdf`, {
-    headers: { Authorization: `Bearer ${token}` },
-  })
-  if (!res.ok) throw new Error(await res.text())
+  const headers: Record<string, string> = { Authorization: `Bearer ${token}` }
+  const apiKey = import.meta.env.VITE_API_KEY as string | undefined
+  if (apiKey?.trim()) headers['x-api-key'] = apiKey.trim()
+  const res = await fetch(`${base}/shipping/manifests/${id}/pdf`, { headers })
+  if (!res.ok) {
+    const text = await res.text().catch(() => '')
+    throw new Error(text || `Impossible de charger le PDF (${res.status})`)
+  }
   return res.blob()
 }
 
@@ -226,8 +428,77 @@ export function fetchReadyFilter(token: string, chip: 'unsynced' | 'synced' | 'p
   return apiFetch<{ orderIds: string[] }>(`/shipping/ready-filter?chip=${chip}`, { token })
 }
 
-export function openPdfBlob(blob: Blob) {
-  const url = URL.createObjectURL(blob)
-  window.open(url, '_blank', 'noopener')
-  setTimeout(() => URL.revokeObjectURL(url), 60_000)
+/** @deprecated utiliser downloadPdfBlob */
+export function openPdfBlob(blob: Blob, filename = 'document.pdf') {
+  downloadPdfBlob(blob, filename)
+}
+
+/** @deprecated */
+export const printPdfBlob = downloadPdfBlob
+
+export type ScanVerification =
+  | 'ok'
+  | 'revoked'
+  | 'cancelled'
+  | 'already_ready'
+  | 'wrong_status'
+  | 'not_found'
+
+export type ScanVerifyResult = {
+  verification: ScanVerification
+  message: string
+  raw: string
+  orderId?: string
+  externalNumber?: string | null
+  customerName?: string | null
+  phone?: string | null
+  governorate?: string | null
+  productsSummary?: string
+  total?: number
+  currency?: string
+  status?: string
+  statusLabel?: string
+}
+
+export type ScanBatchAction = 'mark_ready' | 'reprint' | 'add_to_manifest' | 'receive_return'
+
+export type ScanBatchResult = {
+  action: ScanBatchAction
+  ok: Array<{ orderId: string; externalNumber?: string | null }>
+  failed: Array<{ orderId: string; reason: string; externalNumber?: string | null }>
+  total: number
+  ignored: number
+  /** Données HTML same-page (action reprint). */
+  printLabels?: PrintLabelsPayload | null
+  /** PDF carrier — télécharger / viewer. */
+  pdfBase64?: string | null
+  manifestId?: string | null
+}
+
+export function verifyScan(
+  token: string,
+  body: { raw: string; context?: 'pack' | 'manifest' | 'returns' },
+) {
+  return apiFetch<ScanVerifyResult>('/shipping/scan/verify', {
+    token,
+    method: 'POST',
+    body: JSON.stringify(body),
+  })
+}
+
+export function scanBatch(
+  token: string,
+  body: {
+    action: ScanBatchAction
+    orderIds: string[]
+    manifestId?: string | null
+    createManifest?: boolean
+    returnMode?: 'RETURN_IN' | 'DAMAGED'
+  },
+) {
+  return apiFetch<ScanBatchResult>('/shipping/scan/batch', {
+    token,
+    method: 'POST',
+    body: JSON.stringify(body),
+  })
 }

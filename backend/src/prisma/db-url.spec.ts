@@ -1,0 +1,74 @@
+import {
+  assertDevDatabaseAllowed,
+  assertTestDatabaseName,
+  describeDatabaseMode,
+  isLocalDbHost,
+} from './db-url'
+
+describe('db-url guards', () => {
+  const keys = ['NODE_ENV', 'ALLOW_REMOTE_DB'] as const
+  const prev: Record<string, string | undefined> = {}
+
+  beforeEach(() => {
+    for (const k of keys) prev[k] = process.env[k]
+  })
+
+  afterEach(() => {
+    for (const k of keys) {
+      if (prev[k] === undefined) delete process.env[k]
+      else process.env[k] = prev[k]
+    }
+  })
+
+  it('détecte local vs supabase', () => {
+    expect(describeDatabaseMode('postgresql://u:p@127.0.0.1:5432/afterlead').mode).toBe('local')
+    expect(
+      describeDatabaseMode(
+        'postgresql://u:p@aws-0-eu-west-1.pooler.supabase.com:5432/postgres',
+      ).mode,
+    ).toBe('supabase_session')
+    expect(
+      describeDatabaseMode(
+        'postgresql://u:p@aws-0-eu-west-1.pooler.supabase.com:6543/postgres?pgbouncer=true',
+      ).mode,
+    ).toBe('supabase_transaction')
+  })
+
+  it('assertDevDatabaseAllowed refuse le remote en development', () => {
+    process.env.NODE_ENV = 'development'
+    delete process.env.ALLOW_REMOTE_DB
+    expect(() =>
+      assertDevDatabaseAllowed(
+        'postgresql://u:p@aws-0-eu-west-1.pooler.supabase.com:5432/postgres',
+      ),
+    ).toThrow(/localhost/)
+    expect(() =>
+      assertDevDatabaseAllowed('postgresql://afterlead:afterlead@127.0.0.1:5432/afterlead'),
+    ).not.toThrow()
+  })
+
+  it('ALLOW_REMOTE_DB=1 autorise le remote en development', () => {
+    process.env.NODE_ENV = 'development'
+    process.env.ALLOW_REMOTE_DB = '1'
+    expect(() =>
+      assertDevDatabaseAllowed(
+        'postgresql://u:p@aws-0-eu-west-1.pooler.supabase.com:5432/postgres',
+      ),
+    ).not.toThrow()
+  })
+
+  it('assertTestDatabaseName exige afterlead_test', () => {
+    expect(() =>
+      assertTestDatabaseName('postgresql://afterlead:afterlead@127.0.0.1:5432/afterlead'),
+    ).toThrow(/afterlead_test/)
+    expect(() =>
+      assertTestDatabaseName('postgresql://afterlead:afterlead@127.0.0.1:5432/afterlead_test'),
+    ).not.toThrow()
+  })
+
+  it('isLocalDbHost', () => {
+    expect(isLocalDbHost('127.0.0.1')).toBe(true)
+    expect(isLocalDbHost('localhost')).toBe(true)
+    expect(isLocalDbHost('pooler.supabase.com')).toBe(false)
+  })
+})

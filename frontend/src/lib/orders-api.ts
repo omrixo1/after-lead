@@ -51,17 +51,33 @@ export type OrderListItem = {
   carrierUpdatedAt?: string | null
   deliveryAttempts?: number
   shipmentSyncedAt?: string | null
+  shipmentLastError?: string | null
   labelPrintedAt?: string | null
   printCount?: number
   pickupDate?: string | null
   createdAt: string
   updatedAt: string
   externalChangedAt: string | null
+  /** Manques physiques (Attente stock). */
+  shortages?: Array<{
+    variantId: string
+    title: string
+    sku: string | null
+    need: number
+    available: number
+  }> | null
+  stockHoldReason?: string | null
+  deliveryNote?: string | null
+  internalNote?: string | null
+  packageOpen?: boolean | null
 }
 
 export type OrderDetail = OrderListItem & {
   customerEmail: string | null
   shippingNotes: string | null
+  deliveryNote?: string | null
+  internalNote?: string | null
+  packageOpen?: boolean | null
   paymentMethod: string | null
   externalStatus: string | null
   cancelled: boolean
@@ -74,11 +90,15 @@ export type OrderDetail = OrderListItem & {
   callbackScheduledByName?: string | null
   unreachableAt?: string | null
   allowedNextStatuses: OrderStatusApi[]
+  probableDuplicate?: boolean
   statusHistory: Array<{
     id: string
     fromStatus: OrderStatusApi | null
     toStatus: OrderStatusApi
     actorUserId: string | null
+    actorName?: string | null
+    fromStatusLabel?: string | null
+    toStatusLabel?: string
     reason: string | null
     createdAt: string
   }>
@@ -102,6 +122,28 @@ export type OrderDetail = OrderListItem & {
     variantId?: string | null
     mappingStatus?: 'MAPPED' | 'UNMAPPED'
   }>
+  manifest?: {
+    id: string
+    code: string
+    status: string
+    createdAt: string
+    closedAt: string | null
+    validatedAt: string | null
+    scannedAt: string
+    courierLabel: string | null
+  } | null
+  stockMovements?: Array<{
+    id: string
+    type: string
+    qty: number
+    reason: string | null
+    actorUserId: string | null
+    actorName: string | null
+    createdAt: string
+    warehouse: { id: string; name: string; code: string | null } | null
+    variant: { id: string; sku: string | null; title: string } | null
+  }>
+  shipmentEvents?: Array<{ at: string; label: string; detail?: string | null }>
 }
 
 export type OrdersListResponse = {
@@ -110,6 +152,14 @@ export type OrdersListResponse = {
   page: number
   pageSize: number
   pageCount: number
+  /** Agrégat qty manquante par variante (onglet Attente stock). */
+  purchaseNeeds?: Array<{
+    variantId: string
+    title: string
+    sku: string | null
+    need: number
+    available: number
+  }>
 }
 
 export type OrdersCountsResponse = {
@@ -162,6 +212,13 @@ export function fetchOrders(token: string, params?: OrdersQuery) {
   return apiFetch<OrdersListResponse>(`/orders${qs(params)}`, { token })
 }
 
+/** Select-all cross-page : IDs matching les filtres courants. */
+export function fetchOrderIds(token: string, params?: Omit<OrdersQuery, 'page' | 'pageSize'>) {
+  return apiFetch<{ ids: string[]; total: number; capped: boolean }>(`/orders/ids${qs(params)}`, {
+    token,
+  })
+}
+
 export function fetchOrderCounts(token: string, params?: Omit<OrdersQuery, 'status' | 'page' | 'pageSize' | 'sort' | 'sortDir' | 'stockKind'>) {
   return apiFetch<OrdersCountsResponse>(`/orders/counts${qs(params)}`, { token })
 }
@@ -172,6 +229,67 @@ export function fetchOrderSources(token: string) {
 
 export function fetchOrderDetail(token: string, id: string) {
   return apiFetch<OrderDetail>(`/orders/${id}`, { token })
+}
+
+export type OrderLookupGuidance = {
+  tone: 'neutral' | 'info' | 'success' | 'warning' | 'danger'
+  title: string
+  detail: string | null
+}
+
+export type OrderLookupOrder = OrderDetail & {
+  statusLabel?: string
+  paymentStatus?: string
+  stockMovements?: Array<{
+    id: string
+    type: string
+    qty: number
+    reason: string | null
+    actorUserId: string | null
+    actorName: string | null
+    createdAt: string
+    warehouse: { id: string; name: string; code: string | null } | null
+    variant: { id: string; sku: string | null; title: string } | null
+  }>
+  manifest?: {
+    id: string
+    code: string
+    status: string
+    createdAt: string
+    closedAt: string | null
+    validatedAt: string | null
+    scannedAt: string
+    courierLabel: string | null
+  } | null
+  shipmentEvents?: Array<{ at: string; label: string; detail?: string | null }>
+  statusHistory: Array<{
+    id: string
+    fromStatus: OrderStatusApi | null
+    toStatus: OrderStatusApi
+    actorUserId: string | null
+    actorName?: string | null
+    fromStatusLabel?: string | null
+    toStatusLabel?: string
+    reason: string | null
+    createdAt: string
+  }>
+}
+
+export type OrderLookupResult =
+  | { kind: 'not_found'; code: string; message: string }
+  | {
+      kind: 'found'
+      code: string
+      message: string
+      guidance: OrderLookupGuidance
+      revokedToken: boolean
+      order: OrderLookupOrder
+    }
+
+/** Identification colis lecture seule (Scanner global). */
+export function lookupOrder(token: string, code: string) {
+  const q = new URLSearchParams({ code })
+  return apiFetch<OrderLookupResult>(`/orders/lookup?${q}`, { token })
 }
 
 export function patchOrderStatus(
@@ -203,6 +321,23 @@ export function patchOrderStatus(
       source: extra?.source,
       returnDecisions: extra?.returnDecisions,
     }),
+  })
+}
+
+export function patchOrderLabel(
+  token: string,
+  id: string,
+  body: {
+    deliveryNote?: string | null
+    internalNote?: string | null
+    packageOpen?: boolean | null
+    shippingNotes?: string | null
+  },
+) {
+  return apiFetch<OrderDetail>(`/orders/${id}/label`, {
+    method: 'PATCH',
+    token,
+    body: JSON.stringify(body),
   })
 }
 
@@ -351,6 +486,40 @@ export const API_TO_UI_STATUS: Record<OrderStatusApi, string> = {
   RETURN_IN_TRANSIT: 'returnPending',
   RETURNED: 'returnReceived',
   UNREACHABLE: 'unreachable',
+}
+
+/** Cibles fulfillment — jamais dans le dropdown / drawer / bulk. */
+export const FULFILLMENT_ONLY_TARGETS_API = [
+  'PACKING',
+  'READY_TO_SHIP',
+  'SHIPPED',
+] as const satisfies readonly OrderStatusApi[]
+
+/** Miroir du graphe backend — actions manuelles autorisées. */
+export const ALLOWED_TRANSITIONS_API: Record<OrderStatusApi, OrderStatusApi[]> = {
+  PENDING: ['CONFIRMED', 'AWAITING_STOCK', 'POSTPONED', 'CANCELLED', 'UNREACHABLE'],
+  CONFIRMED: ['AWAITING_STOCK', 'POSTPONED', 'CANCELLED'],
+  AWAITING_STOCK: ['PENDING', 'CONFIRMED', 'POSTPONED', 'CANCELLED'],
+  PACKING: ['AWAITING_STOCK', 'CONFIRMED', 'POSTPONED', 'CANCELLED'],
+  READY_TO_SHIP: ['CONFIRMED', 'AWAITING_STOCK', 'POSTPONED', 'CANCELLED'],
+  POSTPONED: ['PENDING', 'CONFIRMED', 'AWAITING_STOCK', 'CANCELLED', 'UNREACHABLE'],
+  SHIPPED: ['OUT_FOR_DELIVERY', 'DELIVERED', 'DELIVERY_FAILED', 'RETURN_IN_TRANSIT', 'CANCELLED'],
+  OUT_FOR_DELIVERY: ['DELIVERED', 'DELIVERY_FAILED', 'RETURN_IN_TRANSIT', 'POSTPONED'],
+  DELIVERY_FAILED: ['OUT_FOR_DELIVERY', 'RETURN_IN_TRANSIT', 'DELIVERED', 'CANCELLED', 'POSTPONED'],
+  DELIVERED: ['PAID', 'RETURN_IN_TRANSIT'],
+  PAID: ['RETURN_IN_TRANSIT'],
+  CANCELLED: ['PENDING', 'POSTPONED', 'CONFIRMED', 'AWAITING_STOCK'],
+  RETURN_IN_TRANSIT: ['RETURNED', 'DELIVERED'],
+  RETURNED: [],
+  UNREACHABLE: ['PENDING', 'CANCELLED'],
+}
+
+export function allowedUiTransitions(fromUi: string): string[] {
+  const api = UI_TO_API_STATUS[fromUi]
+  if (!api) return []
+  return (ALLOWED_TRANSITIONS_API[api] ?? [])
+    .map((s) => API_TO_UI_STATUS[s])
+    .filter(Boolean)
 }
 
 export function moneyLabel(amount: number, currency = 'TND') {

@@ -1,12 +1,20 @@
 import {
   BadRequestException,
+  ConflictException,
   Injectable,
+  Logger,
   NotFoundException,
   Optional,
 } from '@nestjs/common'
-import { OrderStatus, Prisma } from '@prisma/client'
+import {
+  AgentPresenceStatus,
+  ConfirmationLockKind,
+  OrderStatus,
+  Prisma,
+} from '@prisma/client'
 
 import {
+  cleanCustomerName,
   formatTnPhoneDisplay,
   normalizeTnPhone,
   phoneSearchDigits,
@@ -15,7 +23,9 @@ import {
 import { canTransition } from '../apps/core/order-status'
 import type { StoredOrderLine } from '../inventory/inventory.types'
 import { StockService } from '../inventory/stock.service'
+import { OrderTransitionService } from '../orders/order-transition.service'
 import { PrismaService } from '../prisma/prisma.service'
+import { ConfirmationClaimService } from './confirmation-claim.service'
 import { ConfirmationQueueEventsService } from './confirmation-queue-events.service'
 import {
   addMinutesClampedToWorkday,
@@ -23,24 +33,42 @@ import {
 } from './confirmation-schedule'
 import {
   DEFAULT_CONFIRMATION_SETTINGS,
+  DEFAULT_PRIORITY_WEIGHTS,
   HEARTBEAT_EXTEND_MS,
   LOCK_TTL_MS,
-  SLA_MS,
+  PREFETCH_TTL_MS,
   UNDO_WINDOW_MS,
+  displayProductTitle,
+  isClientRecallOutcome,
+  isNoContactOutcome,
+  normalizePriorityOrder,
+  slaMsFromHours,
   type CallOutcome,
   type ConfirmStatusTarget,
   type ConfirmationPrefs,
+  type DispatchMode,
+  type PauseReason,
+  type PriorityWeights,
   type RecallPreset,
   type TenantConfirmationSettingsDto,
 } from './confirmation.types'
 
+const OUTCOME_FAIL_FR =
+  "Impossible d'enregistrer ce résultat — réessayez ou contactez votre responsable"
+
 @Injectable()
 export class ConfirmationService {
+  private readonly logger = new Logger(ConfirmationService.name)
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly queueEvents: ConfirmationQueueEventsService,
+    private readonly transitions: OrderTransitionService,
+    private readonly claim: ConfirmationClaimService,
     @Optional() private readonly stock?: StockService,
-  ) {}
+  ) {
+    this.stock?.setQueueEvents(this.queueEvents)
+  }
 
   async getMembership(tenantId: string, userId: string) {
     const m = await this.prisma.membership.findUnique({
@@ -66,15 +94,19 @@ export class ConfirmationService {
       state = session.pausedAt ? 'PAUSED' : 'ACTIVE'
     }
 
-    const currentLock = session
+    let currentLock = session
       ? await this.prisma.confirmationLock.findFirst({
           where: {
             agentUserId,
             sessionId: session.id,
+            kind: ConfirmationLockKind.CURRENT,
             expiresAt: { gt: new Date() },
           },
         })
       : null
+    if (currentLock && (await this.dropLockIfOrderNotEligible(currentLock))) {
+      currentLock = null
+    }
 
     return {
       state,
@@ -103,21 +135,39 @@ export class ConfirmationService {
     const existing = await this.activeSession(tenantId, agentUserId)
     if (existing) {
       if (existing.pausedAt) return this.resumeSession(tenantId, agentUserId)
+      await this.setPresence(tenantId, agentUserId, AgentPresenceStatus.ONLINE)
       return this.sessionState(tenantId, agentUserId)
     }
     await this.prisma.confirmationSession.create({
       data: { tenantId, agentUserId },
     })
+    await this.setPresence(tenantId, agentUserId, AgentPresenceStatus.ONLINE)
     return this.sessionState(tenantId, agentUserId)
   }
 
-  async pauseSession(tenantId: string, agentUserId: string) {
+  async pauseSession(
+    tenantId: string,
+    agentUserId: string,
+    pauseReason?: PauseReason | string,
+  ) {
     const session = await this.requireActiveSession(tenantId, agentUserId)
     if (session.pausedAt) return this.sessionState(tenantId, agentUserId)
+    await this.claim.releaseAgentLocks({
+      tenantId,
+      agentUserId,
+      sessionId: session.id,
+    })
     await this.prisma.confirmationSession.update({
       where: { id: session.id },
       data: { pausedAt: new Date() },
     })
+    await this.setPresence(
+      tenantId,
+      agentUserId,
+      AgentPresenceStatus.PAUSE,
+      pauseReason ?? 'break',
+    )
+    this.queueEvents.notifyOrderAvailable(tenantId, { reason: 'lock_released' })
     return this.sessionState(tenantId, agentUserId)
   }
 
@@ -132,26 +182,114 @@ export class ConfirmationService {
         pausedMs: session.pausedMs + Math.max(0, add),
       },
     })
+    await this.setPresence(tenantId, agentUserId, AgentPresenceStatus.ONLINE)
     return this.sessionState(tenantId, agentUserId)
   }
 
   async endSession(tenantId: string, agentUserId: string) {
     const session = await this.activeSession(tenantId, agentUserId)
-    if (!session) return this.sessionState(tenantId, agentUserId)
+    if (!session) {
+      await this.setPresence(tenantId, agentUserId, AgentPresenceStatus.OFFLINE)
+      return this.sessionState(tenantId, agentUserId)
+    }
     let pausedMs = session.pausedMs
     if (session.pausedAt) {
       pausedMs += Math.max(0, Date.now() - session.pausedAt.getTime())
     }
-    await this.prisma.$transaction([
-      this.prisma.confirmationLock.deleteMany({
-        where: { sessionId: session.id },
-      }),
-      this.prisma.confirmationSession.update({
-        where: { id: session.id },
-        data: { endedAt: new Date(), pausedAt: null, pausedMs },
-      }),
-    ])
+    await this.claim.releaseAgentLocks({
+      tenantId,
+      agentUserId,
+      sessionId: session.id,
+    })
+    await this.prisma.confirmationSession.update({
+      where: { id: session.id },
+      data: { endedAt: new Date(), pausedAt: null, pausedMs },
+    })
+    await this.setPresence(tenantId, agentUserId, AgentPresenceStatus.OFFLINE)
+    this.queueEvents.notifyOrderAvailable(tenantId, { reason: 'lock_released' })
     return this.sessionState(tenantId, agentUserId)
+  }
+
+  /** sendBeacon / tab close — liberate locks without ending session. */
+  async releaseLocks(tenantId: string, agentUserId: string) {
+    const session = await this.activeSession(tenantId, agentUserId)
+    await this.claim.releaseAgentLocks({
+      tenantId,
+      agentUserId,
+      sessionId: session?.id,
+    })
+    this.queueEvents.notifyOrderAvailable(tenantId, { reason: 'lock_released' })
+    return { ok: true }
+  }
+
+  async setPresenceStatus(
+    tenantId: string,
+    agentUserId: string,
+    status: AgentPresenceStatus,
+    pauseReason?: string,
+  ) {
+    if (status === AgentPresenceStatus.PAUSE) {
+      return this.pauseSession(tenantId, agentUserId, pauseReason)
+    }
+    if (status === AgentPresenceStatus.OFFLINE) {
+      return this.endSession(tenantId, agentUserId)
+    }
+    const session = await this.activeSession(tenantId, agentUserId)
+    if (!session) await this.startSession(tenantId, agentUserId)
+    else if (session.pausedAt) await this.resumeSession(tenantId, agentUserId)
+    else await this.setPresence(tenantId, agentUserId, AgentPresenceStatus.ONLINE)
+    return this.sessionState(tenantId, agentUserId)
+  }
+
+  private async setPresence(
+    tenantId: string,
+    userId: string,
+    status: AgentPresenceStatus,
+    pauseReason?: string | null,
+  ) {
+    const existing = await this.prisma.agentPresence.findUnique({
+      where: { tenantId_userId: { tenantId, userId } },
+    })
+    const now = new Date()
+    if (existing) {
+      if (existing.status !== status) {
+        await this.prisma.agentStatusLog.updateMany({
+          where: { tenantId, userId, endedAt: null },
+          data: { endedAt: now },
+        })
+        await this.prisma.agentStatusLog.create({
+          data: {
+            tenantId,
+            userId,
+            status,
+            pauseReason: pauseReason ?? null,
+            startedAt: now,
+          },
+        })
+      }
+      await this.prisma.agentPresence.update({
+        where: { id: existing.id },
+        data: {
+          status,
+          pauseReason: status === AgentPresenceStatus.PAUSE ? pauseReason ?? null : null,
+          since: existing.status === status ? existing.since : now,
+        },
+      })
+    } else {
+      await this.prisma.agentPresence.create({
+        data: {
+          tenantId,
+          userId,
+          status,
+          pauseReason: pauseReason ?? null,
+          since: now,
+        },
+      })
+      await this.prisma.agentStatusLog.create({
+        data: { tenantId, userId, status, pauseReason: pauseReason ?? null, startedAt: now },
+      })
+    }
+    this.queueEvents.notifyPresence(tenantId, { userId, status })
   }
 
   async savePrefs(tenantId: string, agentUserId: string, prefs: ConfirmationPrefs) {
@@ -177,41 +315,60 @@ export class ConfirmationService {
     dayStart.setHours(0, 0, 0, 0)
     const now = new Date()
 
-    const [processedToday, confirmedToday, connectedStores, nextCallback, session] =
-      await Promise.all([
-        this.prisma.confirmationAttempt.count({
-          where: {
-            tenantId,
-            agentUserId,
-            undoneAt: null,
-            createdAt: { gte: dayStart },
-          },
-        }),
-        this.prisma.confirmationAttempt.count({
-          where: {
-            tenantId,
-            agentUserId,
-            undoneAt: null,
-            outcome: 'confirmed',
-            createdAt: { gte: dayStart },
-          },
-        }),
-        this.prisma.appConnection.count({
-          where: { tenantId, status: 'CONNECTED' },
-        }),
-        this.prisma.order.findFirst({
-          where: {
-            tenantId,
-            isCod: true,
-            unreachableAt: null,
-            status: OrderStatus.POSTPONED,
-            callbackAt: { gt: now },
-          },
-          orderBy: { callbackAt: 'asc' },
-          select: { callbackAt: true },
-        }),
-        this.activeSession(tenantId, agentUserId),
-      ])
+    const hourAhead = new Date(now.getTime() + 60 * 60 * 1000)
+    const callbackBase = {
+      tenantId,
+      isCod: true as const,
+      unreachableAt: null,
+      callbackAt: { not: null as null },
+      status: { in: [OrderStatus.PENDING, OrderStatus.POSTPONED] },
+    }
+
+    const [
+      processedToday,
+      confirmedToday,
+      connectedStores,
+      nextCallback,
+      session,
+      callbacksOverdue,
+      callbacksDueNextHour,
+    ] = await Promise.all([
+      this.prisma.confirmationAttempt.count({
+        where: {
+          tenantId,
+          agentUserId,
+          undoneAt: null,
+          createdAt: { gte: dayStart },
+        },
+      }),
+      this.prisma.confirmationAttempt.count({
+        where: {
+          tenantId,
+          agentUserId,
+          undoneAt: null,
+          outcome: 'confirmed',
+          createdAt: { gte: dayStart },
+        },
+      }),
+      this.prisma.appConnection.count({
+        where: { tenantId, status: 'CONNECTED' },
+      }),
+      this.prisma.order.findFirst({
+        where: {
+          ...callbackBase,
+          callbackAt: { gt: now },
+        },
+        orderBy: { callbackAt: 'asc' },
+        select: { callbackAt: true },
+      }),
+      this.activeSession(tenantId, agentUserId),
+      this.prisma.order.count({
+        where: { ...callbackBase, callbackAt: { lte: now } },
+      }),
+      this.prisma.order.count({
+        where: { ...callbackBase, callbackAt: { gt: now, lte: hourAhead } },
+      }),
+    ])
 
     return {
       waiting,
@@ -226,73 +383,116 @@ export class ConfirmationService {
       dailyGoal: membership.dailyConfirmationGoal,
       hasConnectedStore: connectedStores > 0,
       nextCallbackAt: nextCallback?.callbackAt?.toISOString() ?? null,
+      callbacksOverdue,
+      callbacksDueNextHour,
     }
   }
 
-  async next(tenantId: string, agentUserId: string) {
-    await this.releaseExpiredLocks()
+  async next(
+    tenantId: string,
+    agentUserId: string,
+    opts?: {
+      settings?: TenantConfirmationSettingsDto
+      /** Après un outcome : présence déjà ONLINE, skip le round-trip. */
+      skipPresenceCheck?: boolean
+    },
+  ) {
     const session = await this.requireActiveSession(tenantId, agentUserId)
     if (session.pausedAt) {
       throw new BadRequestException('Session en pause — reprenez avant d’appeler')
     }
+    if (!opts?.skipPresenceCheck) {
+      const presence = await this.prisma.agentPresence.findUnique({
+        where: { tenantId_userId: { tenantId, userId: agentUserId } },
+      })
+      if (presence && presence.status !== AgentPresenceStatus.ONLINE) {
+        throw new BadRequestException('Passez EN LIGNE pour recevoir des commandes')
+      }
+      if (!presence) {
+        await this.setPresence(tenantId, agentUserId, AgentPresenceStatus.ONLINE)
+      }
+    }
 
-    const existing = await this.prisma.confirmationLock.findFirst({
+    // Capacité horaire
+    const settings = opts?.settings ?? (await this.getSettings(tenantId))
+    if (settings.maxPerHour != null && settings.maxPerHour > 0) {
+      const hourAgo = new Date(Date.now() - 60 * 60 * 1000)
+      const recent = await this.prisma.confirmationAttempt.count({
+        where: {
+          tenantId,
+          agentUserId,
+          undoneAt: null,
+          createdAt: { gte: hourAgo },
+        },
+      })
+      if (recent >= settings.maxPerHour) {
+        return { order: null, empty: true as const, reason: 'max_per_hour' as const }
+      }
+    }
+
+    const existingCurrent = await this.prisma.confirmationLock.findFirst({
       where: {
         agentUserId,
         sessionId: session.id,
+        kind: ConfirmationLockKind.CURRENT,
         expiresAt: { gt: new Date() },
       },
     })
-    if (existing) {
-      return this.orderCard(tenantId, existing.orderId, agentUserId)
+    if (existingCurrent && (await this.dropLockIfOrderNotEligible(existingCurrent))) {
+      // dropped
+    } else if (existingCurrent) {
+      return this.orderCard(tenantId, existingCurrent.orderId, agentUserId, settings)
     }
 
     const prefs = await this.getPrefs(tenantId, agentUserId)
-    const orderId = await this.pickNextOrderId(tenantId, agentUserId, prefs)
-    if (!orderId) {
+    const claimed = await this.claim.claimNext({
+      tenantId,
+      agentUserId,
+      session,
+      prefs,
+      settings,
+    })
+    if (!claimed.currentOrderId) {
       return { order: null, empty: true as const }
     }
-
-    const expiresAt = new Date(Date.now() + LOCK_TTL_MS)
-    try {
-      await this.prisma.confirmationLock.create({
-        data: {
-          orderId,
-          tenantId,
-          agentUserId,
-          sessionId: session.id,
-          expiresAt,
-        },
-      })
-    } catch {
-      // Race: retry once
-      const retry = await this.pickNextOrderId(tenantId, agentUserId, prefs)
-      if (!retry) return { order: null, empty: true as const }
-      await this.prisma.confirmationLock.create({
-        data: {
-          orderId: retry,
-          tenantId,
-          agentUserId,
-          sessionId: session.id,
-          expiresAt: new Date(Date.now() + LOCK_TTL_MS),
-        },
-      })
-      return this.orderCard(tenantId, retry, agentUserId)
-    }
-    return this.orderCard(tenantId, orderId, agentUserId)
+    return this.orderCard(tenantId, claimed.currentOrderId, agentUserId, settings)
   }
 
   async heartbeat(tenantId: string, agentUserId: string) {
     const session = await this.requireActiveSession(tenantId, agentUserId)
-    const updated = await this.prisma.confirmationLock.updateMany({
+    const locks = await this.prisma.confirmationLock.findMany({
       where: {
         agentUserId,
         sessionId: session.id,
         expiresAt: { gt: new Date() },
       },
-      data: { expiresAt: new Date(Date.now() + HEARTBEAT_EXTEND_MS) },
     })
-    return { ok: true, renewed: updated.count }
+    let renewed = 0
+    let dropped = false
+    for (const lock of locks) {
+      if (lock.kind === ConfirmationLockKind.CURRENT) {
+        if (await this.dropLockIfOrderNotEligible(lock)) {
+          dropped = true
+          continue
+        }
+      }
+      const ttl =
+        lock.kind === ConfirmationLockKind.PREFETCH ? PREFETCH_TTL_MS : HEARTBEAT_EXTEND_MS
+      await this.prisma.confirmationLock.update({
+        where: { orderId: lock.orderId },
+        data: { expiresAt: new Date(Date.now() + ttl) },
+      })
+      renewed += 1
+    }
+    await this.prisma.confirmationPhoneLock.updateMany({
+      where: {
+        agentUserId,
+        sessionId: session.id,
+        expiresAt: { gt: new Date() },
+      },
+      data: { expiresAt: new Date(Date.now() + LOCK_TTL_MS) },
+    })
+    return { ok: true, renewed, dropped: dropped || undefined }
   }
 
   async applyOutcome(args: {
@@ -303,6 +503,8 @@ export class ConfirmationService {
     recallPreset?: RecallPreset
     callbackAt?: string
     confirmStatus?: ConfirmStatusTarget
+    /** CURRENT + optional SIBLING ids (multi-order same customer). */
+    orderIds?: string[]
   }) {
     const session = await this.requireActiveSession(args.tenantId, args.agentUserId)
     if (session.pausedAt) throw new BadRequestException('Session en pause')
@@ -311,34 +513,61 @@ export class ConfirmationService {
       where: {
         agentUserId: args.agentUserId,
         sessionId: session.id,
+        kind: ConfirmationLockKind.CURRENT,
         expiresAt: { gt: new Date() },
       },
     })
-    if (!lock) throw new BadRequestException('Aucune commande verrouillée')
+    if (!lock) {
+      const stolen = await this.prisma.confirmationLock.findFirst({
+        where: { orderId: args.orderIds?.[0] ?? undefined, expiresAt: { gt: new Date() } },
+        select: { agentUserId: true },
+      })
+      const name = stolen
+        ? await this.prisma.user
+            .findUnique({
+              where: { id: stolen.agentUserId },
+              select: { fullName: true, email: true },
+            })
+            .then((u) => u?.fullName?.trim() || u?.email || 'un autre agent')
+        : 'un autre agent'
+      throw new ConflictException(`Commande reprise par ${name}`)
+    }
 
-    const order = await this.prisma.order.findFirst({
-      where: { id: lock.orderId, tenantId: args.tenantId },
+    const targetIds = [...new Set(args.orderIds?.length ? args.orderIds : [lock.orderId])]
+    if (!targetIds.includes(lock.orderId)) targetIds.unshift(lock.orderId)
+
+    // All targets must be CURRENT or SIBLING owned by this agent
+    const owned = await this.prisma.confirmationLock.findMany({
+      where: {
+        orderId: { in: targetIds },
+        agentUserId: args.agentUserId,
+        sessionId: session.id,
+        kind: { in: [ConfirmationLockKind.CURRENT, ConfirmationLockKind.SIBLING] },
+        expiresAt: { gt: new Date() },
+      },
     })
-    if (!order) throw new NotFoundException('Commande introuvable')
+    if (owned.length !== targetIds.length) {
+      throw new ConflictException('Commande reprise par un autre agent')
+    }
 
+    const handleTimeMs = Math.max(0, Date.now() - lock.createdAt.getTime())
     const settings = await this.getSettings(args.tenantId)
     const now = new Date()
     let outcome = args.outcome
     if (outcome === 'postpone') outcome = 'recall'
 
-    const planned = this.planOutcome({
-      outcome,
-      reason: args.reason,
-      recallPreset: args.recallPreset,
-      callbackAt: args.callbackAt,
-      confirmStatus: args.confirmStatus,
-      orderStatus: order.status,
-      attemptCount: order.attemptCount,
-      now,
-      settings,
-    })
+    try {
+    // Smart callback spacing ±2 min vs agent's other callbacks
+    let spacedCallback = args.callbackAt
+    if (outcome === 'recall' || args.confirmStatus === 'POSTPONED') {
+      spacedCallback = await this.spreadCallbackForAgent(
+        args.tenantId,
+        args.agentUserId,
+        args.callbackAt,
+        settings,
+      )
+    }
 
-    const lines = (Array.isArray(order.lines) ? order.lines : []) as StoredOrderLine[]
     let stockShortages: Array<{
       variantId: string
       title: string
@@ -347,114 +576,254 @@ export class ConfirmationService {
       available: number
     }> | null = null
 
-    // Reserve stock when confirming (unless agent forced AWAITING_STOCK).
-    if (
-      this.stock &&
-      outcome === 'confirmed' &&
-      planned.nextStatus === OrderStatus.CONFIRMED
-    ) {
-      const reserve = await this.stock.tryReserveOrder({
-        tenantId: args.tenantId,
-        orderId: order.id,
-        lines,
-        actorUserId: args.agentUserId,
+    let primaryAttemptId: string | null = null
+
+    for (const orderId of targetIds) {
+      const order = await this.prisma.order.findFirst({
+        where: { id: orderId, tenantId: args.tenantId },
       })
-      if (!reserve.ok) {
-        planned.nextStatus = OrderStatus.AWAITING_STOCK
-        planned.confirmed = false
-        stockShortages = reserve.shortages
+      if (!order) continue
+
+      if (
+        order.status !== OrderStatus.PENDING &&
+        order.status !== OrderStatus.POSTPONED
+      ) {
+        await this.prisma.confirmationLock.deleteMany({ where: { orderId } })
+        continue
       }
-    }
 
-    // Release reservation on cancel of a reserved order.
-    if (
-      this.stock &&
-      planned.nextStatus === OrderStatus.CANCELLED &&
-      order.status === OrderStatus.CONFIRMED
-    ) {
-      await this.stock.releaseOrder({
-        tenantId: args.tenantId,
-        orderId: order.id,
-        lines,
-        actorUserId: args.agentUserId,
+      const planned = this.planOutcome({
+        outcome,
+        reason: args.reason,
+        recallPreset: args.recallPreset,
+        callbackAt: spacedCallback,
+        confirmStatus: args.confirmStatus,
+        orderStatus: order.status,
+        attemptCount: order.attemptCount,
+        recallCount: order.recallCount ?? 0,
+        now,
+        settings,
       })
-    }
 
-    const attempt = await this.prisma.$transaction(async (tx) => {
-      const created = await tx.confirmationAttempt.create({
-        data: {
-          orderId: order.id,
-          tenantId: args.tenantId,
-          sessionId: session.id,
-          agentUserId: args.agentUserId,
-          outcome,
-          reason: planned.reason,
-          previousStatus: order.status,
-          previousCallbackAt: order.callbackAt,
-          previousAttemptCount: order.attemptCount,
-          previousUnreachableAt: order.unreachableAt,
-          nextStatus: planned.nextStatus,
-          callbackAt: planned.callbackAt,
-        },
-      })
-      await tx.order.update({
-        where: { id: order.id },
-        data: {
-          status: planned.nextStatus,
-          callbackAt: planned.callbackAt,
-          attemptCount: planned.nextAttemptCount,
-          unreachableAt: planned.unreachableAt,
-        },
-      })
+      const orderPatch = {
+        callbackAt: planned.callbackAt,
+        attemptCount: planned.nextAttemptCount,
+        recallCount: planned.nextRecallCount,
+        unreachableAt: planned.unreachableAt,
+        needsReviewAt: planned.needsReviewAt,
+        ...(planned.confirmedAt ? { confirmedAt: planned.confirmedAt } : {}),
+      }
+
+      let appliedStatus = planned.nextStatus
       if (planned.nextStatus !== order.status) {
-        await tx.orderStatusHistory.create({
+        const tr = await this.transitions.transition(order.id, planned.nextStatus, {
+          tenantId: args.tenantId,
+          actorUserId: args.agentUserId,
+          reason: planned.reason || `Appel: ${outcome}`,
+          source: 'queue',
+          orderPatch,
+        })
+        appliedStatus = tr.appliedStatus
+        if (tr.shortages?.length) {
+          stockShortages = tr.shortages
+          planned.confirmed = false
+          // Réserve KO → Attente stock : marquer comme confirmée.
+          if (tr.appliedStatus === OrderStatus.AWAITING_STOCK) {
+            await this.prisma.order.update({
+              where: { id: order.id },
+              data: { confirmedAt: now },
+            })
+          }
+        }
+      } else {
+        await this.prisma.order.update({
+          where: { id: order.id },
+          data: orderPatch,
+        })
+      }
+
+      const attempt = await this.prisma.$transaction(async (tx) => {
+        const created = await tx.confirmationAttempt.create({
           data: {
             orderId: order.id,
-            fromStatus: order.status,
-            toStatus: planned.nextStatus,
-            actorUserId: args.agentUserId,
-            reason: planned.reason || `Appel: ${outcome}`,
+            tenantId: args.tenantId,
+            sessionId: session.id,
+            agentUserId: args.agentUserId,
+            outcome,
+            reason: planned.reason,
+            contactMade: planned.contactMade,
+            previousStatus: order.status,
+            previousCallbackAt: order.callbackAt,
+            previousAttemptCount: order.attemptCount,
+            previousUnreachableAt: order.unreachableAt,
+            nextStatus: appliedStatus,
+            callbackAt: planned.callbackAt,
+            handleTimeMs: orderId === lock.orderId ? handleTimeMs : null,
+          },
+        })
+        await tx.confirmationLock.deleteMany({ where: { orderId: order.id } })
+        if (orderId === lock.orderId) {
+          await tx.confirmationSession.update({
+            where: { id: session.id },
+            data: {
+              processedCount: { increment: 1 },
+              ...(appliedStatus === OrderStatus.CONFIRMED
+                ? { confirmedCount: { increment: 1 } }
+                : {}),
+            },
+          })
+        }
+        return created
+      })
+      if (orderId === lock.orderId) primaryAttemptId = attempt.id
+    }
+
+    // Release phone lock if no remaining SIBLING for this agent/phone
+    if (lock.phoneNormalized) {
+      const remaining = await this.prisma.confirmationLock.count({
+        where: {
+          agentUserId: args.agentUserId,
+          phoneNormalized: lock.phoneNormalized,
+          expiresAt: { gt: new Date() },
+        },
+      })
+      if (!remaining) {
+        await this.prisma.confirmationPhoneLock.deleteMany({
+          where: {
+            tenantId: args.tenantId,
+            phoneNormalized: lock.phoneNormalized,
+            agentUserId: args.agentUserId,
           },
         })
       }
-      await tx.confirmationLock.delete({ where: { orderId: order.id } })
-      await tx.confirmationSession.update({
-        where: { id: session.id },
-        data: {
-          processedCount: { increment: 1 },
-          ...(planned.confirmed ? { confirmedCount: { increment: 1 } } : {}),
-        },
-      })
-      return created
-    })
+    }
 
-    const next = await this.next(args.tenantId, args.agentUserId)
-    const undoExpiresAt = new Date(Date.now() + UNDO_WINDOW_MS)
-    await this.prisma.confirmationAttempt.update({
-      where: { id: attempt.id },
-      data: { undoExpiresAt },
+    const next = await this.next(args.tenantId, args.agentUserId, {
+      settings,
+      skipPresenceCheck: true,
     })
-    // Autres agents en file vide / compteur restantes
+    const undoExpiresAt = new Date(Date.now() + UNDO_WINDOW_MS)
+    if (primaryAttemptId) {
+      void this.prisma.confirmationAttempt
+        .update({
+          where: { id: primaryAttemptId },
+          data: { undoExpiresAt },
+        })
+        .catch(() => undefined)
+    }
     this.queueEvents.notifyOrderAvailable(args.tenantId, {
       reason: 'lock_released',
     })
     return {
       ...next,
       stockShortages,
-      undo: {
-        attemptId: attempt.id,
-        expiresAt: undoExpiresAt.toISOString(),
-      },
+      undo: primaryAttemptId
+        ? {
+            attemptId: primaryAttemptId,
+            expiresAt: undoExpiresAt.toISOString(),
+          }
+        : null,
+    }
+    } catch (err) {
+      // Garde le lock : l’agent peut réessayer. Jamais d’enums bruts à l’UI.
+      if (err instanceof ConflictException || err instanceof NotFoundException) throw err
+      if (err instanceof BadRequestException) {
+        const raw = err.getResponse()
+        const msg =
+          typeof raw === 'string'
+            ? raw
+            : raw && typeof raw === 'object' && 'message' in raw
+              ? Array.isArray((raw as { message: unknown }).message)
+                ? (raw as { message: string[] }).message.join(' ')
+                : String((raw as { message: unknown }).message)
+              : err.message
+        if (
+          /Motif|requis|Outcome inconnu|Session en pause|Commande introuvable/i.test(msg) ||
+          msg === OUTCOME_FAIL_FR
+        ) {
+          throw err
+        }
+        this.logger.error(`applyOutcome failed: ${msg}`, err.stack)
+        throw new BadRequestException(OUTCOME_FAIL_FR)
+      }
+      this.logger.error(
+        `applyOutcome failed: ${err instanceof Error ? err.message : String(err)}`,
+        err instanceof Error ? err.stack : undefined,
+      )
+      throw new BadRequestException(OUTCOME_FAIL_FR)
     }
   }
 
-  /** Relâche le lock sans tentative — passe à la suivante. */
+  private async spreadCallbackForAgent(
+    tenantId: string,
+    agentUserId: string,
+    callbackAt: string | undefined,
+    settings: TenantConfirmationSettingsDto,
+  ): Promise<string | undefined> {
+    if (!callbackAt) return callbackAt
+    let at = new Date(callbackAt)
+    if (!Number.isFinite(at.getTime())) return callbackAt
+    // Spread ≥ 2 min vs other callbacks of the same agent (same-minute collision).
+    for (let i = 0; i < 8; i++) {
+      const windowStart = new Date(at.getTime() - 120_000)
+      const windowEnd = new Date(at.getTime() + 120_000)
+      const clash = await this.prisma.order.count({
+        where: {
+          tenantId,
+          status: OrderStatus.POSTPONED,
+          callbackAt: { gte: windowStart, lte: windowEnd },
+          confirmationAttempts: {
+            some: { agentUserId, undoneAt: null },
+          },
+        },
+      })
+      if (!clash) break
+      at = addMinutesClampedToWorkday(at, 2, settings)
+    }
+    return at.toISOString()
+  }
+
+  /** Relâche le lock sans tentative — passe à la suivante (garde PREFETCH si possible). */
   async skip(tenantId: string, agentUserId: string) {
     const session = await this.requireActiveSession(tenantId, agentUserId)
     if (session.pausedAt) throw new BadRequestException('Session en pause')
-    await this.prisma.confirmationLock.deleteMany({
-      where: { agentUserId, sessionId: session.id },
+    const current = await this.prisma.confirmationLock.findFirst({
+      where: {
+        agentUserId,
+        sessionId: session.id,
+        kind: ConfirmationLockKind.CURRENT,
+      },
     })
+    if (current?.phoneNormalized) {
+      await this.prisma.confirmationLock.deleteMany({
+        where: {
+          agentUserId,
+          sessionId: session.id,
+          OR: [
+            { kind: ConfirmationLockKind.CURRENT },
+            {
+              kind: ConfirmationLockKind.SIBLING,
+              phoneNormalized: current.phoneNormalized,
+            },
+          ],
+        },
+      })
+      await this.prisma.confirmationPhoneLock.deleteMany({
+        where: {
+          tenantId,
+          agentUserId,
+          phoneNormalized: current.phoneNormalized,
+        },
+      })
+    } else {
+      await this.prisma.confirmationLock.deleteMany({
+        where: {
+          agentUserId,
+          sessionId: session.id,
+          kind: { in: [ConfirmationLockKind.CURRENT, ConfirmationLockKind.SIBLING] },
+        },
+      })
+    }
     this.queueEvents.notifyOrderAvailable(tenantId, { reason: 'lock_released' })
     return this.next(tenantId, agentUserId)
   }
@@ -473,32 +842,30 @@ export class ConfirmationService {
 
     const session = await this.activeSession(tenantId, agentUserId)
     const order = await this.prisma.order.findUnique({ where: { id: attempt.orderId } })
-    // Undo CONFIRMED → RELEASE reserved qty (idempotent).
-    if (
-      this.stock &&
-      order &&
-      attempt.nextStatus === OrderStatus.CONFIRMED &&
-      attempt.outcome === 'confirmed'
-    ) {
-      const lines = (Array.isArray(order.lines) ? order.lines : []) as StoredOrderLine[]
-      await this.stock.releaseOrder({
+    if (order && attempt.previousStatus && order.status !== attempt.previousStatus) {
+      await this.transitions.transition(order.id, attempt.previousStatus, {
         tenantId,
-        orderId: order.id,
-        lines,
         actorUserId: agentUserId,
-      })
-    }
-
-    await this.prisma.$transaction(async (tx) => {
-      await tx.order.update({
-        where: { id: attempt.orderId },
-        data: {
-          status: attempt.previousStatus,
+        reason: 'undo_confirmation',
+        source: 'undo',
+        orderPatch: {
           callbackAt: attempt.previousCallbackAt,
           attemptCount: attempt.previousAttemptCount,
           unreachableAt: attempt.previousUnreachableAt,
         },
       })
+    } else if (order) {
+      await this.prisma.order.update({
+        where: { id: order.id },
+        data: {
+          callbackAt: attempt.previousCallbackAt,
+          attemptCount: attempt.previousAttemptCount,
+          unreachableAt: attempt.previousUnreachableAt,
+        },
+      })
+    }
+
+    await this.prisma.$transaction(async (tx) => {
       await tx.confirmationAttempt.update({
         where: { id: attempt.id },
         data: { undoneAt: new Date() },
@@ -527,6 +894,7 @@ export class ConfirmationService {
             tenantId,
             agentUserId,
             sessionId: session.id,
+            kind: ConfirmationLockKind.CURRENT,
             expiresAt: new Date(Date.now() + LOCK_TTL_MS),
           },
         })
@@ -541,9 +909,30 @@ export class ConfirmationService {
       where: { tenantId },
     })
     if (!row) return { ...DEFAULT_CONFIRMATION_SETTINGS }
+    const weightsRaw = row.priorityWeights
+    const weights =
+      weightsRaw && typeof weightsRaw === 'object' && !Array.isArray(weightsRaw)
+        ? { ...DEFAULT_PRIORITY_WEIGHTS, ...(weightsRaw as PriorityWeights) }
+        : { ...DEFAULT_PRIORITY_WEIGHTS }
+    const scriptsRaw = row.callScriptsByConnection
+    const scripts =
+      scriptsRaw && typeof scriptsRaw === 'object' && !Array.isArray(scriptsRaw)
+        ? (scriptsRaw as Record<string, string>)
+        : {}
+    const storeRaw = row.storePriority
+    const store =
+      storeRaw && typeof storeRaw === 'object' && !Array.isArray(storeRaw)
+        ? (storeRaw as Record<string, number>)
+        : {}
+    const mode = row.dispatchMode === 'RULES' ? 'RULES' : 'SHARED_POOL'
     return {
       maxAttempts: row.maxAttempts,
       maxAttemptsAction: row.maxAttemptsAction === 'cancel' ? 'cancel' : 'unreachable',
+      maxRecalls: (row as { maxRecalls?: number }).maxRecalls ?? 5,
+      maxRecallsAction:
+        (row as { maxRecallsAction?: string }).maxRecallsAction === 'cancel'
+          ? 'cancel'
+          : 'escalate',
       delayNoAnswerMin: row.delayNoAnswerMin,
       delayBusyMin: row.delayBusyMin,
       delayHesitantMin: row.delayHesitantMin,
@@ -551,23 +940,145 @@ export class ConfirmationService {
       workdayStart: row.workdayStart,
       workdayEnd: row.workdayEnd,
       timezone: row.timezone,
+      dispatchMode: mode as DispatchMode,
+      callbackStickiness: row.callbackStickiness === true,
+      maxPerHour: row.maxPerHour,
+      priorityWeights: weights,
+      callScript: row.callScript,
+      callScriptsByConnection: scripts,
+      upsellScriptEnabled: row.upsellScriptEnabled === true,
+      upsellScript: row.upsellScript,
+      storePriority: store,
+      slaHours: row.slaHours ?? 24,
+      prioritizeEnabled: row.prioritizeEnabled !== false,
+      callbackLatenessCapHours:
+        row.callbackLatenessCapHours != null
+          ? Number(row.callbackLatenessCapHours)
+          : 2,
+      allowAgentFilters: row.allowAgentFilters === true,
+      priorityOrder: normalizePriorityOrder(row.priorityOrder),
     }
   }
 
   async updateSettings(tenantId: string, patch: Partial<TenantConfirmationSettingsDto>) {
     const current = await this.getSettings(tenantId)
-    const next = { ...current, ...patch }
+    let priorityOrder = patch.priorityOrder
+      ? normalizePriorityOrder(patch.priorityOrder)
+      : current.priorityOrder
+    // Sync legacy scalar fields from criterion params when order is patched
+    const slaFromOrder = priorityOrder.find((i) => i.key === 'sla_waiting')?.params?.slaHours
+    const lateFromOrder = priorityOrder.find((i) => i.key === 'callbacks')?.params?.lateCapHours
+    const slaHours = Math.max(
+      1,
+      Math.round(Number(patch.slaHours ?? slaFromOrder ?? current.slaHours) || 24),
+    )
+    const callbackLatenessCapHours = Math.max(
+      0,
+      Number(patch.callbackLatenessCapHours ?? lateFromOrder ?? current.callbackLatenessCapHours) ||
+        0,
+    )
+    priorityOrder = priorityOrder.map((item) => {
+      if (item.key === 'sla_waiting') {
+        return { ...item, params: { ...item.params, slaHours } }
+      }
+      if (item.key === 'callbacks') {
+        return { ...item, params: { ...item.params, lateCapHours: callbackLatenessCapHours } }
+      }
+      return item
+    })
+    const next = {
+      ...current,
+      ...patch,
+      priorityWeights: patch.priorityWeights
+        ? { ...current.priorityWeights, ...patch.priorityWeights }
+        : current.priorityWeights,
+      callScriptsByConnection: patch.callScriptsByConnection
+        ? { ...current.callScriptsByConnection, ...patch.callScriptsByConnection }
+        : current.callScriptsByConnection,
+      storePriority: patch.storePriority
+        ? { ...current.storePriority, ...patch.storePriority }
+        : current.storePriority,
+      slaHours,
+      callbackLatenessCapHours,
+      prioritizeEnabled:
+        patch.prioritizeEnabled != null
+          ? Boolean(patch.prioritizeEnabled)
+          : current.prioritizeEnabled,
+      allowAgentFilters:
+        patch.allowAgentFilters != null
+          ? Boolean(patch.allowAgentFilters)
+          : current.allowAgentFilters,
+      priorityOrder,
+    }
     await this.prisma.tenantConfirmationSettings.upsert({
       where: { tenantId },
-      create: { tenantId, ...next, updatedAt: new Date() },
-      update: { ...next, updatedAt: new Date() },
+      create: {
+        tenantId,
+        maxAttempts: next.maxAttempts,
+        maxAttemptsAction: next.maxAttemptsAction,
+        maxRecalls: next.maxRecalls,
+        maxRecallsAction: next.maxRecallsAction,
+        delayNoAnswerMin: next.delayNoAnswerMin,
+        delayBusyMin: next.delayBusyMin,
+        delayHesitantMin: next.delayHesitantMin,
+        delayPhoneOffMin: next.delayPhoneOffMin,
+        workdayStart: next.workdayStart,
+        workdayEnd: next.workdayEnd,
+        timezone: next.timezone,
+        dispatchMode: next.dispatchMode,
+        callbackStickiness: next.callbackStickiness,
+        maxPerHour: next.maxPerHour,
+        priorityWeights: next.priorityWeights as Prisma.InputJsonValue,
+        callScript: next.callScript,
+        callScriptsByConnection: next.callScriptsByConnection as Prisma.InputJsonValue,
+        upsellScriptEnabled: next.upsellScriptEnabled,
+        upsellScript: next.upsellScript,
+        storePriority: next.storePriority as Prisma.InputJsonValue,
+        slaHours: next.slaHours,
+        prioritizeEnabled: next.prioritizeEnabled,
+        callbackLatenessCapHours: next.callbackLatenessCapHours,
+        allowAgentFilters: next.allowAgentFilters,
+        priorityOrder: next.priorityOrder as Prisma.InputJsonValue,
+        updatedAt: new Date(),
+      },
+      update: {
+        maxAttempts: next.maxAttempts,
+        maxAttemptsAction: next.maxAttemptsAction,
+        maxRecalls: next.maxRecalls,
+        maxRecallsAction: next.maxRecallsAction,
+        delayNoAnswerMin: next.delayNoAnswerMin,
+        delayBusyMin: next.delayBusyMin,
+        delayHesitantMin: next.delayHesitantMin,
+        delayPhoneOffMin: next.delayPhoneOffMin,
+        workdayStart: next.workdayStart,
+        workdayEnd: next.workdayEnd,
+        timezone: next.timezone,
+        dispatchMode: next.dispatchMode,
+        callbackStickiness: next.callbackStickiness,
+        maxPerHour: next.maxPerHour,
+        priorityWeights: next.priorityWeights as Prisma.InputJsonValue,
+        callScript: next.callScript,
+        callScriptsByConnection: next.callScriptsByConnection as Prisma.InputJsonValue,
+        upsellScriptEnabled: next.upsellScriptEnabled,
+        upsellScript: next.upsellScript,
+        storePriority: next.storePriority as Prisma.InputJsonValue,
+        slaHours: next.slaHours,
+        prioritizeEnabled: next.prioritizeEnabled,
+        callbackLatenessCapHours: next.callbackLatenessCapHours,
+        allowAgentFilters: next.allowAgentFilters,
+        priorityOrder: next.priorityOrder as Prisma.InputJsonValue,
+        updatedAt: new Date(),
+      },
     })
     return this.getSettings(tenantId)
   }
 
   async listUnreachable(tenantId: string) {
     const rows = await this.prisma.order.findMany({
-      where: { tenantId, unreachableAt: { not: null } },
+      where: {
+        tenantId,
+        OR: [{ unreachableAt: { not: null } }, { status: OrderStatus.UNREACHABLE }],
+      },
       orderBy: { unreachableAt: 'desc' },
       take: 100,
       select: {
@@ -631,38 +1142,45 @@ export class ConfirmationService {
     confirmStatus?: ConfirmStatusTarget
     orderStatus: OrderStatus
     attemptCount: number
+    recallCount: number
     now: Date
     settings: TenantConfirmationSettingsDto
   }) {
     const { outcome, settings, now } = args
     let nextStatus: OrderStatus = args.orderStatus
     let callbackAt: Date | null = null
-    let attemptBump = 0
     let confirmed = false
     let reason = args.reason?.trim() || null
     let unreachableAt: Date | null = null
+    let needsReviewAt: Date | null = null
+    let confirmedAt: Date | null | undefined
+    const contactMade = !isNoContactOutcome(outcome)
+    const noContactBump = isNoContactOutcome(outcome) ? 1 : 0
+    const recallBump = isClientRecallOutcome(outcome) ? 1 : 0
 
     const softCallback = (mins: number) => {
-      nextStatus =
-        args.orderStatus === OrderStatus.POSTPONED ? OrderStatus.POSTPONED : OrderStatus.PENDING
+      // Toujours POSTPONED + callbackAt : hors file jusqu’à l’heure, visible supervisors.
+      nextStatus = OrderStatus.POSTPONED
       callbackAt = addMinutesClampedToWorkday(now, mins, settings)
-      attemptBump = 1
     }
 
     switch (outcome) {
       case 'confirmed': {
         const target = args.confirmStatus ?? 'CONFIRMED'
-        if (target === 'AWAITING_STOCK') nextStatus = OrderStatus.AWAITING_STOCK
-        else if (target === 'POSTPONED') nextStatus = OrderStatus.POSTPONED
+        if (target === 'AWAITING_STOCK') {
+          nextStatus = OrderStatus.AWAITING_STOCK
+          confirmedAt = now
+        } else if (target === 'POSTPONED') nextStatus = OrderStatus.POSTPONED
         else nextStatus = OrderStatus.CONFIRMED
         callbackAt = null
-        confirmed = nextStatus === OrderStatus.CONFIRMED
+        confirmed =
+          nextStatus === OrderStatus.CONFIRMED || nextStatus === OrderStatus.AWAITING_STOCK
         break
       }
       case 'recall':
+      case 'postpone':
         nextStatus = OrderStatus.POSTPONED
         callbackAt = resolveRecallAt(args.recallPreset, args.callbackAt, now, settings)
-        attemptBump = 1
         break
       case 'hesitant':
         softCallback(settings.delayHesitantMin)
@@ -716,9 +1234,12 @@ export class ConfirmationService {
         throw new BadRequestException('Outcome inconnu')
     }
 
-    let nextAttemptCount = args.attemptCount + attemptBump
+    let nextAttemptCount = args.attemptCount + noContactBump
+    let nextRecallCount = args.recallCount + recallBump
+
+    // Plafond sans réponse → UNREACHABLE / CANCELLED
     if (
-      attemptBump > 0 &&
+      noContactBump > 0 &&
       nextStatus !== OrderStatus.CANCELLED &&
       nextStatus !== OrderStatus.CONFIRMED &&
       nextAttemptCount >= settings.maxAttempts
@@ -728,33 +1249,51 @@ export class ConfirmationService {
         reason = reason || 'injoignable_max_attempts'
         callbackAt = null
       } else {
+        nextStatus = OrderStatus.UNREACHABLE
         unreachableAt = now
         callbackAt = null
+        reason = reason || 'injoignable_max_attempts'
       }
     }
 
+    // Plafond reports client → escalate (À revoir) / cancel
     if (
-      nextStatus !== args.orderStatus &&
-      !canTransition(args.orderStatus, nextStatus) &&
-      !(
-        (args.orderStatus === OrderStatus.PENDING || args.orderStatus === OrderStatus.POSTPONED) &&
-        (nextStatus === OrderStatus.CONFIRMED ||
-          nextStatus === OrderStatus.AWAITING_STOCK ||
-          nextStatus === OrderStatus.CANCELLED ||
-          nextStatus === OrderStatus.POSTPONED ||
-          nextStatus === OrderStatus.PENDING)
-      )
+      recallBump > 0 &&
+      nextStatus !== OrderStatus.CANCELLED &&
+      nextStatus !== OrderStatus.UNREACHABLE &&
+      nextRecallCount >= settings.maxRecalls
     ) {
-      throw new BadRequestException(`Transition invalide ${args.orderStatus} → ${nextStatus}`)
+      if (settings.maxRecallsAction === 'cancel') {
+        nextStatus = OrderStatus.CANCELLED
+        reason = reason || 'trop_de_reports'
+        callbackAt = null
+      } else {
+        // Reste POSTPONED hors file (callback loin) + flag supervision
+        nextStatus = OrderStatus.POSTPONED
+        needsReviewAt = now
+        callbackAt = null
+        reason = reason || 'trop_de_reports'
+      }
+    }
+
+    if (nextStatus !== args.orderStatus && !canTransition(args.orderStatus, nextStatus)) {
+      this.logger.error(
+        `Transition invalide ${args.orderStatus} → ${nextStatus} (outcome file)`,
+      )
+      throw new BadRequestException(OUTCOME_FAIL_FR)
     }
 
     return {
       nextStatus,
       callbackAt,
       nextAttemptCount,
+      nextRecallCount,
       confirmed,
       reason,
       unreachableAt,
+      needsReviewAt,
+      confirmedAt,
+      contactMade,
     }
   }
 
@@ -771,6 +1310,9 @@ export class ConfirmationService {
       shippingFee?: number
       lines?: NormalizedOrderLine[]
       shippingNotes?: string
+      deliveryNote?: string | null
+      internalNote?: string | null
+      packageOpen?: boolean | null
     },
   ) {
     const lock = await this.prisma.confirmationLock.findFirst({
@@ -783,13 +1325,51 @@ export class ConfirmationService {
     })
     if (!lock) throw new BadRequestException('Commande non verrouillée par vous')
 
+    const existing = await this.prisma.order.findFirst({
+      where: { id: orderId, tenantId },
+      select: {
+        status: true,
+        deliveryNote: true,
+        internalNote: true,
+        packageOpen: true,
+      },
+    })
+    if (!existing) throw new NotFoundException('Commande introuvable')
+
     const data: Prisma.OrderUpdateInput = {}
-    if (body.customerName != null) data.customerName = body.customerName.trim()
+    const historyReasons: string[] = []
+    if (body.customerName != null) {
+      data.customerName = cleanCustomerName(body.customerName) || body.customerName.trim()
+    }
     if (body.customerPhone != null) data.customerPhone = normalizeTnPhone(body.customerPhone)
     if (body.shippingAddress != null) data.shippingAddress = body.shippingAddress.trim()
     if (body.shippingGov != null) data.shippingGov = body.shippingGov.trim() || null
     if (body.shippingCity != null) data.shippingCity = body.shippingCity.trim()
     if (body.shippingNotes != null) data.shippingNotes = body.shippingNotes.trim() || null
+    if (body.deliveryNote !== undefined) {
+      const next = body.deliveryNote?.trim() || null
+      if ((existing.deliveryNote?.trim() || null) !== next) {
+        data.deliveryNote = next
+        historyReasons.push(
+          next
+            ? `Remarque livreur : ${next.slice(0, 120)}`
+            : 'Remarque livreur effacée',
+        )
+      }
+    }
+    if (body.internalNote !== undefined) {
+      const next = body.internalNote?.trim() || null
+      if ((existing.internalNote?.trim() || null) !== next) {
+        data.internalNote = next
+        historyReasons.push(
+          next ? `Note interne : ${next.slice(0, 120)}` : 'Note interne effacée',
+        )
+      }
+    }
+    if (body.packageOpen !== undefined && existing.packageOpen !== body.packageOpen) {
+      data.packageOpen = body.packageOpen
+      historyReasons.push(`Ouverture du colis : ${body.packageOpen ? 'oui' : 'non'}`)
+    }
     if (body.shippingFee != null) data.shippingFee = new Prisma.Decimal(body.shippingFee)
     if (body.lines) {
       data.lines = body.lines as unknown as Prisma.InputJsonValue
@@ -802,7 +1382,22 @@ export class ConfirmationService {
       }
     }
 
-    await this.prisma.order.update({ where: { id: orderId }, data })
+    if (Object.keys(data).length > 0) {
+      await this.prisma.$transaction(async (tx) => {
+        await tx.order.update({ where: { id: orderId }, data })
+        for (const reason of historyReasons) {
+          await tx.orderStatusHistory.create({
+            data: {
+              orderId,
+              fromStatus: existing.status,
+              toStatus: existing.status,
+              actorUserId: agentUserId,
+              reason,
+            },
+          })
+        }
+      })
+    }
     return this.orderCard(tenantId, orderId, agentUserId)
   }
 
@@ -824,7 +1419,12 @@ export class ConfirmationService {
     })
   }
 
-  private async orderCard(tenantId: string, orderId: string, agentUserId: string) {
+  private async orderCard(
+    tenantId: string,
+    orderId: string,
+    agentUserId: string,
+    settingsIn?: TenantConfirmationSettingsDto,
+  ) {
     const order = await this.prisma.order.findFirst({
       where: { id: orderId, tenantId },
       include: {
@@ -832,39 +1432,241 @@ export class ConfirmationService {
       },
     })
     if (!order) throw new NotFoundException('Commande introuvable')
+    // Garde-fou : ne jamais servir une carte hors file (ex. SHIPPED sous lock zombie).
+    if (!this.isStillQueueEligible(order)) {
+      await this.prisma.confirmationLock.deleteMany({ where: { orderId } })
+      throw new BadRequestException(
+        `Commande déjà en ${order.status} — sortie de file (plus confirmable)`,
+      )
+    }
 
-    const lines = Array.isArray(order.lines) ? (order.lines as NormalizedOrderLine[]) : []
+    const lines = Array.isArray(order.lines) ? (order.lines as StoredOrderLine[]) : []
     const subtotal = lines.reduce((s, l) => s + Number(l.quantity) * Number(l.unitPrice), 0)
     const shippingFee = Number(order.shippingFee)
     const ageMs = Date.now() - order.createdAt.getTime()
-    const slaBreach = order.status === OrderStatus.PENDING && ageMs > SLA_MS
 
-    const history = await this.prisma.order.findMany({
-      where: {
-        tenantId,
-        customerPhone: order.customerPhone,
-        id: { not: order.id },
-      },
-      orderBy: { createdAt: 'desc' },
-      take: 12,
-      select: {
-        id: true,
-        externalNumber: true,
-        status: true,
-        total: true,
-        currency: true,
-        createdAt: true,
-      },
-    })
+    const variantIds = [
+      ...new Set(lines.map((l) => l.variantId).filter((id): id is string => Boolean(id))),
+    ]
+    const phoneNorm = normalizeTnPhone(order.customerPhone)
+    const phoneLocal8 = phoneNorm.replace(/\D/g, '').slice(-8)
+    const samePhoneWhere =
+      phoneNorm || order.customerPhone
+        ? {
+            OR: [
+              ...(order.customerPhone ? [{ customerPhone: order.customerPhone }] : []),
+              ...(phoneNorm && phoneNorm !== order.customerPhone
+                ? [{ customerPhone: phoneNorm }]
+                : []),
+              ...(phoneLocal8.length === 8
+                ? [{ customerPhone: { endsWith: phoneLocal8 } }]
+                : []),
+            ],
+          }
+        : { customerPhone: order.customerPhone }
+    /** Fenêtre doublon téléphone (réf. TikTak : 48 h). */
+    const phoneDupWindowStart = new Date(Date.now() - 48 * 60 * 60 * 1000)
+
+    const [variants, history, attempts, siblingLocks, recentSamePhone, settings] =
+      await Promise.all([
+        variantIds.length
+          ? this.prisma.variant.findMany({
+              where: { id: { in: variantIds }, tenantId },
+              select: {
+                id: true,
+                title: true,
+                imageUrl: true,
+                product: { select: { title: true, imageUrl: true } },
+              },
+            })
+          : Promise.resolve([] as Array<{
+              id: string
+              title: string | null
+              imageUrl: string | null
+              product: { title: string; imageUrl: string | null }
+            }>),
+        this.prisma.order.findMany({
+          where: {
+            tenantId,
+            ...samePhoneWhere,
+            id: { not: order.id },
+          },
+          orderBy: { createdAt: 'desc' },
+          take: 12,
+          select: {
+            id: true,
+            externalNumber: true,
+            status: true,
+            total: true,
+            currency: true,
+            createdAt: true,
+          },
+        }),
+        this.prisma.confirmationAttempt.findMany({
+          where: { orderId, tenantId, undoneAt: null },
+          orderBy: { createdAt: 'desc' },
+          take: 20,
+        }),
+        this.prisma.confirmationLock.findMany({
+          where: {
+            tenantId,
+            agentUserId,
+            kind: ConfirmationLockKind.SIBLING,
+            expiresAt: { gt: new Date() },
+            ...(phoneNorm ? { phoneNormalized: phoneNorm } : {}),
+          },
+          select: { orderId: true },
+        }),
+        this.prisma.order.findMany({
+          where: {
+            tenantId,
+            ...samePhoneWhere,
+            id: { not: order.id },
+            createdAt: { gte: phoneDupWindowStart },
+          },
+          orderBy: { createdAt: 'desc' },
+          select: { id: true, externalNumber: true, lines: true, createdAt: true },
+          take: 20,
+        }),
+        settingsIn ? Promise.resolve(settingsIn) : this.getSettings(tenantId),
+      ])
+
+    const slaBreach =
+      order.status === OrderStatus.PENDING && ageMs > slaMsFromHours(settings.slaHours)
+
+    const catalogByVariant = new Map<string, { title: string; imageUrl: string | null }>()
+    for (const v of variants) {
+      catalogByVariant.set(v.id, {
+        title: v.product.title + (v.title ? ` — ${v.title}` : ''),
+        imageUrl: v.imageUrl || v.product.imageUrl || null,
+      })
+    }
+
     const bad = history.filter(
       (h) => h.status === OrderStatus.RETURNED || h.status === OrderStatus.CANCELLED,
     ).length
     const returnRate = history.length ? Math.round((bad / history.length) * 100) : 0
-    const attempts = await this.prisma.confirmationAttempt.findMany({
-      where: { orderId, tenantId, undoneAt: null },
-      orderBy: { createdAt: 'desc' },
-      take: 20,
-    })
+
+    const historyIds = history.map((h) => h.id)
+    const actorNameByOrderId = new Map<string, string>()
+    if (historyIds.length) {
+      const actorUserIdByOrder = new Map<string, string>()
+      // Préférer l’agent qui a confirmé ; sinon dernière transition avec acteur
+      const statusRows = await this.prisma.orderStatusHistory.findMany({
+        where: {
+          orderId: { in: historyIds },
+          actorUserId: { not: null },
+        },
+        orderBy: { createdAt: 'desc' },
+        select: { orderId: true, actorUserId: true, toStatus: true },
+      })
+      const lastActor = new Map<string, string>()
+      const confirmedActor = new Map<string, string>()
+      for (const row of statusRows) {
+        if (!row.actorUserId) continue
+        if (!lastActor.has(row.orderId)) lastActor.set(row.orderId, row.actorUserId)
+        if (row.toStatus === OrderStatus.CONFIRMED && !confirmedActor.has(row.orderId)) {
+          confirmedActor.set(row.orderId, row.actorUserId)
+        }
+      }
+      for (const id of historyIds) {
+        const uid = confirmedActor.get(id) ?? lastActor.get(id)
+        if (uid) actorUserIdByOrder.set(id, uid)
+      }
+
+      const missing = historyIds.filter((id) => !actorUserIdByOrder.has(id))
+      if (missing.length) {
+        const confAttempts = await this.prisma.confirmationAttempt.findMany({
+          where: { orderId: { in: missing }, tenantId, undoneAt: null },
+          orderBy: { createdAt: 'desc' },
+          select: { orderId: true, agentUserId: true },
+        })
+        for (const a of confAttempts) {
+          if (!actorUserIdByOrder.has(a.orderId)) {
+            actorUserIdByOrder.set(a.orderId, a.agentUserId)
+          }
+        }
+      }
+
+      const userIds = [...new Set(actorUserIdByOrder.values())]
+      if (userIds.length) {
+        const users = await this.prisma.user.findMany({
+          where: { id: { in: userIds } },
+          select: { id: true, fullName: true, email: true },
+        })
+        const nameById = new Map(
+          users.map((u) => [u.id, u.fullName?.trim() || u.email.split('@')[0] || 'Agent']),
+        )
+        for (const [oid, uid] of actorUserIdByOrder) {
+          const name = nameById.get(uid)
+          if (name) actorNameByOrderId.set(oid, name)
+        }
+      }
+    }
+
+    const relatedOrders = siblingLocks.length
+      ? await this.prisma.order.findMany({
+          where: { id: { in: siblingLocks.map((s) => s.orderId) }, tenantId },
+          select: {
+            id: true,
+            externalNumber: true,
+            status: true,
+            total: true,
+            currency: true,
+            lines: true,
+            createdAt: true,
+          },
+        })
+      : []
+
+    const primaryKeys = new Set(
+      lines
+        .map((l) => (l.variantId || l.title || '').toLowerCase())
+        .filter(Boolean),
+    )
+    let probableDuplicate = false
+    for (const r of recentSamePhone) {
+      const rl = Array.isArray(r.lines) ? (r.lines as StoredOrderLine[]) : []
+      const overlap = rl.some((l) =>
+        primaryKeys.has((l.variantId || l.title || '').toLowerCase()),
+      )
+      if (overlap) {
+        probableDuplicate = true
+        break
+      }
+    }
+    /** Au moins une autre commande même numéro en 48 h → alerte agent (même sans overlap produit). */
+    const phoneOrdersIn48hCount = recentSamePhone.length + 1
+    const phoneOrdersIn48hOthers = recentSamePhone.map((r) => ({
+      id: r.id,
+      externalNumber: r.externalNumber,
+    }))
+    if (recentSamePhone.length > 0) {
+      probableDuplicate = true
+    }
+
+    const attemptAgentIds = [...new Set(attempts.map((a) => a.agentUserId))]
+    const attemptAgents = attemptAgentIds.length
+      ? await this.prisma.user.findMany({
+          where: { id: { in: attemptAgentIds } },
+          select: { id: true, fullName: true, email: true },
+        })
+      : []
+    const attemptAgentName = new Map(
+      attemptAgents.map((u) => [
+        u.id,
+        u.fullName?.trim() || u.email.split('@')[0] || 'Agent',
+      ]),
+    )
+
+    const callScript =
+      (order.connectionId && settings.callScriptsByConnection[order.connectionId]) ||
+      settings.callScript ||
+      null
+    const upsellScript =
+      settings.upsellScriptEnabled && settings.upsellScript?.trim()
+        ? settings.upsellScript.trim()
+        : null
 
     return {
       empty: false as const,
@@ -876,13 +1678,20 @@ export class ConfirmationService {
         connection: order.connection,
         createdAt: order.createdAt.toISOString(),
         attemptCount: order.attemptCount,
+        recallCount: order.recallCount ?? 0,
+        maxAttempts: settings.maxAttempts,
+        maxRecalls: settings.maxRecalls,
+        needsReviewAt: order.needsReviewAt?.toISOString() ?? null,
         callbackAt: order.callbackAt?.toISOString() ?? null,
         attempts: attempts.map((a) => ({
           id: a.id,
           outcome: a.outcome,
           reason: a.reason,
+          contactMade: a.contactMade === true,
           callbackAt: a.callbackAt?.toISOString() ?? null,
           createdAt: a.createdAt.toISOString(),
+          agentUserId: a.agentUserId,
+          agentName: attemptAgentName.get(a.agentUserId) ?? 'Agent',
         })),
         slaBreach,
         customerName: order.customerName,
@@ -892,20 +1701,47 @@ export class ConfirmationService {
         shippingGov: order.shippingGov,
         shippingCity: order.shippingCity,
         shippingNotes: order.shippingNotes,
+        deliveryNote: order.deliveryNote?.trim() || order.shippingNotes?.trim() || null,
+        internalNote: order.internalNote ?? null,
+        packageOpen: order.packageOpen ?? null,
         promoCode: order.promoCode,
         currency: order.currency,
         isCod: order.isCod,
-        lines: lines.map((l) => ({
-          title: l.title,
-          variantTitle: l.variantTitle ?? null,
-          quantity: l.quantity,
-          unitPrice: l.unitPrice,
-          imageUrl: l.imageUrl ?? null,
-          lineTotal: Number(l.quantity) * Number(l.unitPrice),
-        })),
+        lines: lines.map((l) => {
+          const catalog = l.variantId ? catalogByVariant.get(l.variantId) : undefined
+          const rawTitle = l.catalogTitle || catalog?.title || l.title
+          return {
+            title: displayProductTitle(rawTitle, l.variantTitle),
+            variantTitle: l.variantTitle ?? null,
+            quantity: l.quantity,
+            unitPrice: l.unitPrice,
+            imageUrl: l.catalogImageUrl || l.imageUrl || catalog?.imageUrl || null,
+            lineTotal: Number(l.quantity) * Number(l.unitPrice),
+            variantId: l.variantId ?? null,
+            mappingStatus:
+              l.mappingStatus ?? (l.variantId ? 'MAPPED' : 'UNMAPPED'),
+            lineType: l.lineType ?? 'PRODUCT',
+          }
+        }),
         subtotal,
         shippingFee,
         total: Number(order.total),
+        relatedOrders: relatedOrders.map((r) => ({
+          id: r.id,
+          externalNumber: r.externalNumber,
+          status: r.status,
+          total: Number(r.total),
+          currency: r.currency,
+          createdAt: r.createdAt.toISOString(),
+        })),
+        relatedCount: relatedOrders.length,
+        probableDuplicate,
+        phoneOrdersIn48h: {
+          count: phoneOrdersIn48hCount,
+          others: phoneOrdersIn48hOthers,
+        },
+        callScript,
+        upsellScript,
         history: {
           count: history.length,
           returnRate,
@@ -917,6 +1753,7 @@ export class ConfirmationService {
             total: Number(h.total),
             currency: h.currency,
             createdAt: h.createdAt.toISOString(),
+            actorName: actorNameByOrderId.get(h.id) ?? null,
           })),
         },
         lockedByMe: true,
@@ -925,59 +1762,122 @@ export class ConfirmationService {
     }
   }
 
-  private async pickNextOrderId(
+  /** Rappels programmés (à venir + en retard), optionnellement filtrés « planifiés par moi ». */
+  async listScheduledCallbacks(
     tenantId: string,
-    agentUserId: string,
-    prefs: ConfirmationPrefs,
-  ): Promise<string | null> {
+    opts?: { scheduledByUserId?: string; take?: number },
+  ) {
     const now = new Date()
-    const locked = await this.prisma.confirmationLock.findMany({
-      where: { expiresAt: { gt: now } },
-      select: { orderId: true },
-    })
-    const lockedIds = locked.map((l) => l.orderId)
+    const hourAhead = new Date(now.getTime() + 60 * 60 * 1000)
+    const take = Math.min(100, Math.max(1, opts?.take ?? 80))
 
-    const where = this.eligibleWhere(tenantId, prefs, lockedIds)
-    const candidates = await this.prisma.order.findMany({
-      where,
+    const rows = await this.prisma.order.findMany({
+      where: {
+        tenantId,
+        isCod: true,
+        unreachableAt: null,
+        callbackAt: { not: null },
+        status: { in: [OrderStatus.PENDING, OrderStatus.POSTPONED] },
+        ...(opts?.scheduledByUserId
+          ? {
+              confirmationAttempts: {
+                some: { agentUserId: opts.scheduledByUserId, undoneAt: null },
+              },
+            }
+          : {}),
+      },
+      orderBy: { callbackAt: 'asc' },
+      take,
       select: {
         id: true,
-        status: true,
-        createdAt: true,
+        externalNumber: true,
+        customerName: true,
+        customerPhone: true,
         callbackAt: true,
         attemptCount: true,
+        total: true,
+        currency: true,
+        status: true,
+        confirmationAttempts: {
+          where: { undoneAt: null },
+          orderBy: { createdAt: 'desc' },
+          take: 1,
+          select: {
+            agentUserId: true,
+            outcome: true,
+            createdAt: true,
+          },
+        },
       },
-      take: 80,
-    })
-    if (!candidates.length) return null
-
-    const prioritize = prefs.prioritize !== false
-    const slaCut = new Date(Date.now() - SLA_MS)
-
-    candidates.sort((a, b) => {
-      if (!prioritize) {
-        return a.createdAt.getTime() - b.createdAt.getTime()
-      }
-      const aCb = a.callbackAt && a.callbackAt <= now ? 0 : 1
-      const bCb = b.callbackAt && b.callbackAt <= now ? 0 : 1
-      if (aCb !== bCb) return aCb - bCb
-      if (aCb === 0 && bCb === 0) {
-        return (a.callbackAt!.getTime() - b.callbackAt!.getTime())
-      }
-      const aSla = a.status === OrderStatus.PENDING && a.createdAt < slaCut ? 0 : 1
-      const bSla = b.status === OrderStatus.PENDING && b.createdAt < slaCut ? 0 : 1
-      if (aSla !== bSla) return aSla - bSla
-      if (a.attemptCount !== b.attemptCount) return a.attemptCount - b.attemptCount
-      return b.createdAt.getTime() - a.createdAt.getTime()
     })
 
-    return candidates[0]?.id ?? null
+    const schedulerIds = [
+      ...new Set(
+        rows
+          .map((r) => r.confirmationAttempts[0]?.agentUserId)
+          .filter((id): id is string => Boolean(id)),
+      ),
+    ]
+    const users = schedulerIds.length
+      ? await this.prisma.user.findMany({
+          where: { id: { in: schedulerIds } },
+          select: { id: true, fullName: true, email: true },
+        })
+      : []
+    const nameById = new Map(
+      users.map((u) => [u.id, u.fullName?.trim() || u.email.split('@')[0] || 'Agent']),
+    )
+
+    const overdue = rows.filter((r) => r.callbackAt && r.callbackAt <= now).length
+    const dueNextHour = rows.filter(
+      (r) => r.callbackAt && r.callbackAt > now && r.callbackAt <= hourAhead,
+    ).length
+
+    return {
+      overdue,
+      dueNextHour,
+      items: rows.map((r) => {
+        const last = r.confirmationAttempts[0]
+        return {
+          id: r.id,
+          externalNumber: r.externalNumber,
+          customerName: r.customerName,
+          phone: formatTnPhoneDisplay(r.customerPhone),
+          callbackAt: r.callbackAt!.toISOString(),
+          attemptCount: r.attemptCount,
+          total: Number(r.total),
+          currency: r.currency,
+          status: r.status,
+          overdue: r.callbackAt! <= now,
+          scheduledByUserId: last?.agentUserId ?? null,
+          scheduledByName: last?.agentUserId
+            ? nameById.get(last.agentUserId) ?? null
+            : null,
+        }
+      }),
+    }
+  }
+
+  async myCallbacks(tenantId: string, agentUserId: string) {
+    const all = await this.listScheduledCallbacks(tenantId)
+    const items = all.items.filter((i) => i.scheduledByUserId === agentUserId)
+    const now = Date.now()
+    const hourAhead = now + 60 * 60 * 1000
+    return {
+      overdue: items.filter((i) => new Date(i.callbackAt).getTime() <= now).length,
+      dueNextHour: items.filter((i) => {
+        const t = new Date(i.callbackAt).getTime()
+        return t > now && t <= hourAhead
+      }).length,
+      items,
+    }
   }
 
   private eligibleWhere(
     tenantId: string,
     prefs: ConfirmationPrefs,
     lockedIds: string[],
+    settings?: TenantConfirmationSettingsDto,
   ): Prisma.OrderWhereInput {
     const now = new Date()
     const and: Prisma.OrderWhereInput[] = [
@@ -986,36 +1886,41 @@ export class ConfirmationService {
       { unreachableAt: null },
       {
         OR: [
-          { status: OrderStatus.PENDING },
+          {
+            status: OrderStatus.PENDING,
+            OR: [{ callbackAt: null }, { callbackAt: { lte: now } }],
+          },
           { status: OrderStatus.POSTPONED, callbackAt: { lte: now } },
         ],
       },
     ]
     if (lockedIds.length) and.push({ id: { notIn: lockedIds } })
 
-    if (prefs.connectionId) and.push({ connectionId: prefs.connectionId })
-    if (prefs.source) and.push({ source: prefs.source })
-    if (prefs.governorate) {
-      and.push({ shippingGov: { equals: prefs.governorate, mode: 'insensitive' } })
-    }
-    if (prefs.amountMin != null) and.push({ total: { gte: prefs.amountMin } })
-    if (prefs.amountMax != null) and.push({ total: { lte: prefs.amountMax } })
-    if (prefs.attemptsMax != null) and.push({ attemptCount: { lte: prefs.attemptsMax } })
-    if (prefs.createdFrom) and.push({ createdAt: { gte: new Date(prefs.createdFrom) } })
-    if (prefs.createdTo) and.push({ createdAt: { lte: new Date(prefs.createdTo) } })
-
     if (prefs.priority === 'callbacks') {
       and.push({ callbackAt: { lte: now } })
     } else if (prefs.priority === 'sla') {
+      const slaH = Math.max(1, Math.round(settings?.slaHours || 24))
       and.push({
         status: OrderStatus.PENDING,
-        createdAt: { lte: new Date(Date.now() - SLA_MS) },
+        createdAt: { lte: new Date(Date.now() - slaH * 3600_000) },
       })
     } else if (prefs.priority === 'new') {
       and.push({
         status: OrderStatus.PENDING,
-        createdAt: { gte: new Date(Date.now() - 6 * 60 * 60 * 1000) },
+        attemptCount: 0,
+        callbackAt: null,
       })
+    }
+
+    if (settings?.allowAgentFilters) {
+      if (prefs.connectionId) and.push({ connectionId: prefs.connectionId })
+      if (prefs.source) and.push({ source: prefs.source })
+      if (prefs.governorate) {
+        and.push({ shippingGov: { equals: prefs.governorate, mode: 'insensitive' } })
+      }
+      if (prefs.amountMin != null) and.push({ total: { gte: prefs.amountMin } })
+      if (prefs.amountMax != null) and.push({ total: { lte: prefs.amountMax } })
+      if (prefs.attemptsMax != null) and.push({ attemptCount: { lte: prefs.attemptsMax } })
     }
 
     const q = prefs.q?.trim()
@@ -1045,6 +1950,7 @@ export class ConfirmationService {
     prefs: ConfirmationPrefs,
   ) {
     await this.releaseExpiredLocks()
+    const settings = await this.getSettings(tenantId)
     const locked = await this.prisma.confirmationLock.findMany({
       where: { expiresAt: { gt: new Date() } },
       select: { orderId: true },
@@ -1054,6 +1960,7 @@ export class ConfirmationService {
         tenantId,
         prefs,
         locked.map((l) => l.orderId),
+        settings,
       ),
     })
   }
@@ -1064,7 +1971,7 @@ export class ConfirmationService {
     if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
       return raw as ConfirmationPrefs
     }
-    return { prioritize: true, priority: 'all' }
+    return {}
   }
 
   private activeSession(tenantId: string, agentUserId: string) {
@@ -1081,17 +1988,55 @@ export class ConfirmationService {
   }
 
   private async releaseExpiredLocks() {
-    const expired = await this.prisma.confirmationLock.findMany({
+    const before = await this.prisma.confirmationLock.findMany({
       where: { expiresAt: { lte: new Date() } },
       select: { tenantId: true },
     })
-    if (!expired.length) return
-    await this.prisma.confirmationLock.deleteMany({
-      where: { expiresAt: { lte: new Date() } },
-    })
-    const tenants = new Set(expired.map((e) => e.tenantId))
+    const { locks, phones } = await this.claim.releaseExpired()
+    if (!locks && !phones && !before.length) return
+    const tenants = new Set(before.map((e) => e.tenantId))
     for (const tenantId of tenants) {
       this.queueEvents.notifyOrderAvailable(tenantId, { reason: 'lock_released' })
     }
+  }
+
+  /** Même règle que eligibleWhere : PENDING sans rappel futur, ou rappel dû. */
+  private isStillQueueEligible(order: {
+    status: OrderStatus
+    callbackAt: Date | null
+    needsReviewAt?: Date | null
+  }): boolean {
+    if (order.needsReviewAt) return false
+    const now = new Date()
+    if (order.status === OrderStatus.PENDING) {
+      return !order.callbackAt || order.callbackAt <= now
+    }
+    if (order.status === OrderStatus.POSTPONED) {
+      return Boolean(order.callbackAt && order.callbackAt <= now)
+    }
+    return false
+  }
+
+  /**
+   * Si la commande sous lock n’est plus confirmable (SHIPPED, CONFIRMED, …),
+   * drop le lock et notifie la file. Retourne true si droppé.
+   */
+  private async dropLockIfOrderNotEligible(lock: {
+    orderId: string
+    tenantId: string
+  }): Promise<boolean> {
+    const order = await this.prisma.order.findFirst({
+      where: { id: lock.orderId, tenantId: lock.tenantId },
+      select: { status: true, callbackAt: true, needsReviewAt: true },
+    })
+    if (order && this.isStillQueueEligible(order)) return false
+
+    // PK = orderId (pas de champ id)
+    await this.prisma.confirmationLock.deleteMany({ where: { orderId: lock.orderId } })
+    this.queueEvents.notifyOrderAvailable(lock.tenantId, {
+      reason: 'lock_released',
+      orderId: lock.orderId,
+    })
+    return true
   }
 }

@@ -1,7 +1,8 @@
-import { Injectable, Logger } from '@nestjs/common'
+import { BadRequestException, Inject, Injectable, Logger, Optional, forwardRef } from '@nestjs/common'
 import { ConfigService } from '@nestjs/config'
 import type { AppConnection, Prisma } from '@prisma/client'
 
+import { AppRegistry } from '../apps/core/app-registry'
 import { ConnectionsService } from '../apps/core/connections.service'
 import { CredentialsCryptoService } from '../apps/core/credentials-crypto'
 import {
@@ -11,12 +12,33 @@ import {
 import {
   mapGraphqlProductsPage,
   PRODUCTS_BULK_QUERY,
+  PRODUCTS_BULK_QUERY_LIGHT,
   SHOPIFY_PRODUCTS_PAGE_SIZE,
 } from '../apps/providers/shopify/shopify-products-fetch'
-import { DEFAULT_SHOPIFY_API_VERSION } from '../apps/providers/shopify/shopify.adapter'
+import {
+  DEFAULT_SHOPIFY_API_VERSION,
+  ShopifyAdapter,
+} from '../apps/providers/shopify/shopify.adapter'
+import {
+  isShopifyGraphqlError,
+  shopifyGraphqlRequest,
+} from '../apps/providers/shopify/shopify-graphql'
 import type { ShopifyCredentials } from '../apps/providers/shopify/shopify-verify'
+import { parseShopifyScopes, resolveShopifyScopesCsv } from '../apps/providers/shopify/shopify-scopes'
+import { isProviderAuthError } from '../apps/core/provider-auth-error'
+import { OrderLineBackfillService } from '../orders/order-line-backfill.service'
 import { PrismaService } from '../prisma/prisma.service'
 import { CatalogSyncService } from './catalog-sync.service'
+import { StockSourceMode } from '@prisma/client'
+
+export type CatalogSyncResult = {
+  upserted: number
+  products: number
+  variants: number
+  mappings: number
+  stockImported: number
+  pages: number
+}
 
 @Injectable()
 export class ShopifyCatalogSyncService {
@@ -28,53 +50,128 @@ export class ShopifyCatalogSyncService {
     private readonly crypto: CredentialsCryptoService,
     private readonly catalog: CatalogSyncService,
     private readonly config: ConfigService,
+    private readonly registry: AppRegistry,
+    @Optional()
+    @Inject(forwardRef(() => OrderLineBackfillService))
+    private readonly backfill?: OrderLineBackfillService,
   ) {}
 
   async importConnection(
     connection: AppConnection,
-    opts?: { importShopifyStock?: boolean },
-  ): Promise<{ upserted: number }> {
+    opts?: { importChannelStock?: boolean },
+  ): Promise<CatalogSyncResult> {
     const creds = this.crypto.decryptJson<ShopifyCredentials>(connection.credentialsEnc)
     if (!creds.accessToken || !creds.shop) {
-      throw new Error('Connexion Shopify sans token')
+      throw new BadRequestException('Connexion Shopify sans token')
     }
+
+    // Rafraîchir grantedScopes (badge « Permissions à mettre à jour »)
+    try {
+      const shopify = this.registry.get('shopify') as ShopifyAdapter
+      const grantedScopes = await shopify.fetchGrantedScopes(connection)
+      const requiredScopes = parseShopifyScopes(
+        resolveShopifyScopesCsv(this.config.get<string>('SHOPIFY_SCOPES')),
+      )
+      const settings0 = (connection.settings ?? {}) as Record<string, unknown>
+      connection = await this.prisma.appConnection.update({
+        where: { id: connection.id },
+        data: {
+          settings: {
+            ...settings0,
+            grantedScopes,
+            requiredScopes,
+            scopesSyncedAt: new Date().toISOString(),
+          } as Prisma.InputJsonValue,
+        },
+      })
+    } catch (err) {
+      this.logger.warn(`scopes refresh: ${err instanceof Error ? err.message : String(err)}`)
+    }
+
     const version =
       this.config.get<string>('SHOPIFY_API_VERSION')?.trim() || DEFAULT_SHOPIFY_API_VERSION
+    const tenantSettings = await this.prisma.tenantInventorySettings.findUnique({
+      where: { tenantId: connection.tenantId },
+    })
+    const isMasterChannel =
+      tenantSettings?.stockSourceMode === StockSourceMode.CHANNEL &&
+      tenantSettings.masterConnectionId === connection.id
+    const importChannelStock = Boolean(opts?.importChannelStock) || isMasterChannel
+
+    const locationId =
+      tenantSettings?.channelInventoryLocationId?.trim() ||
+      (typeof (connection.settings as Record<string, unknown> | null)?.channelInventoryLocationId ===
+      'string'
+        ? String(
+            (connection.settings as Record<string, unknown>).channelInventoryLocationId,
+          )
+        : null)
     let cursor: string | null = null
     let upserted = 0
+    let stockImported = 0
     let page = 0
+    const productIds = new Set<string>()
+
     do {
       page += 1
-      const res = await fetch(`https://${creds.shop}/admin/api/${version}/graphql.json`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'X-Shopify-Access-Token': creds.accessToken,
+      let result: Awaited<ReturnType<typeof shopifyGraphqlRequest>>
+      try {
+        const withStock = importChannelStock
+        result = await shopifyGraphqlRequest({
+          shop: creds.shop,
+          accessToken: creds.accessToken,
+          apiVersion: version,
+          operation: withStock ? 'ProductsPage' : 'ProductsPageLight',
+          query: withStock ? PRODUCTS_BULK_QUERY : PRODUCTS_BULK_QUERY_LIGHT,
+          variables: {
+            cursor,
+            first: withStock ? SHOPIFY_PRODUCTS_PAGE_SIZE : 25,
+          },
+          logger: this.logger,
+          sleep: sleepMs,
+        })
+      } catch (err) {
+        if (isProviderAuthError(err)) {
+          await this.connections.recordAuthFailure(connection.id, err.message).catch(() => undefined)
+          throw err
+        }
+        const message = err instanceof Error ? err.message : String(err)
+        await this.connections.noteLastError(connection.id, message).catch(() => undefined)
+        if (isShopifyGraphqlError(err)) {
+          throw new BadRequestException(err.message)
+        }
+        throw err
+      }
+
+      const retryAfter = result.headers.get('Retry-After')
+      const mapped = mapGraphqlProductsPage(
+        {
+          data: result.data,
+          extensions: result.extensions,
         },
-        body: JSON.stringify({
-          query: PRODUCTS_BULK_QUERY,
-          variables: { cursor, first: SHOPIFY_PRODUCTS_PAGE_SIZE },
-        }),
-      })
-      const retryAfter = res.headers.get('Retry-After')
-      const json = (await res.json()) as unknown
-      const mapped = mapGraphqlProductsPage(json)
+        { locationId },
+      )
       await respectShopifyThrottle({
         throttleStatus: mapped.throttleStatus,
         retryAfterSec: retryAfter ? Number(retryAfter) : null,
         sleep: sleepMs,
       })
-      if (!res.ok) {
-        throw new Error(`Shopify products GraphQL HTTP ${res.status}`)
+
+      if (!mapped.variants.length && !mapped.hasNextPage && page === 1) {
+        this.logger.warn(
+          `Catalog sync ${connection.externalAccountId}: 0 variantes (boutique vide)`,
+        )
       }
       for (const input of mapped.variants) {
-        await this.catalog.upsertCatalogVariant({
+        productIds.add(input.externalProductId)
+        const upsert = await this.catalog.upsertCatalogVariant({
           tenantId: connection.tenantId,
           connectionId: connection.id,
           input,
-          importShopifyStock: Boolean(opts?.importShopifyStock),
+          importChannelStock,
         })
         upserted += 1
+        if (upsert.stockImported) stockImported += 1
       }
       cursor = mapped.hasNextPage ? mapped.endCursor : null
       this.logger.log(
@@ -84,17 +181,49 @@ export class ShopifyCatalogSyncService {
 
     await this.connections.touchSync(connection.id)
     const settings = (connection.settings ?? {}) as Record<string, unknown>
+    const mappings = await this.prisma.productMapping.count({
+      where: { connectionId: connection.id, active: true, variantId: { not: null } },
+    })
     await this.prisma.appConnection.update({
       where: { id: connection.id },
       data: {
         settings: {
           ...settings,
-          importShopifyStock: Boolean(opts?.importShopifyStock),
+          importChannelStock,
           catalogSyncedAt: new Date().toISOString(),
+          lastCatalogSync: {
+            upserted,
+            products: productIds.size,
+            variants: upserted,
+            mappings,
+            stockImported,
+            at: new Date().toISOString(),
+          },
         } as Prisma.InputJsonValue,
+        lastError: null,
       },
     })
 
-    return { upserted }
+    if (this.backfill) {
+      await this.backfill
+        .backfillOrderLineMappings(connection.tenantId, {
+          dryRun: false,
+          reconcileReservations: true,
+        })
+        .catch((err) =>
+          this.logger.warn(
+            `backfill after catalog sync: ${err instanceof Error ? err.message : String(err)}`,
+          ),
+        )
+    }
+
+    return {
+      upserted,
+      products: productIds.size,
+      variants: upserted,
+      mappings,
+      stockImported,
+      pages: page,
+    }
   }
 }

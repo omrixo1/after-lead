@@ -47,18 +47,26 @@ export function fetchPlatformTenantMembers(token: string, id: string) {
   return apiFetch<PlatformTenantMember[]>(`/platform/tenants/${id}/members`, { token })
 }
 
+export type PlatformTenantConnection = {
+  id: string
+  provider: string
+  name: string
+  status: string
+  externalAccountId: string
+  lastSyncAt: string | null
+  lastWebhookAt?: string | null
+  lastReconciledAt?: string | null
+  lastError: string | null
+  authFailureCount?: number
+  grantedScopes?: string[]
+  requiredScopes?: string[]
+  missingScopes?: string[]
+  scopesNeedUpdate?: boolean
+  _count?: { orders: number }
+}
+
 export function fetchPlatformTenantConnections(token: string, id: string) {
-  return apiFetch<
-    Array<{
-      id: string
-      provider: string
-      name: string
-      status: string
-      externalAccountId: string
-      lastSyncAt: string | null
-      lastError: string | null
-    }>
-  >(`/platform/tenants/${id}/connections`, { token })
+  return apiFetch<PlatformTenantConnection[]>(`/platform/tenants/${id}/connections`, { token })
 }
 
 export function fetchPlatformTenantActivity(token: string, id: string) {

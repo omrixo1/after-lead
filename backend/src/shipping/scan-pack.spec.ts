@@ -30,7 +30,7 @@ describe('ShipmentService.scanVerify / scanBatch', () => {
             cancelled: order.cancelled ?? false,
             externalNumber: order.externalNumber ?? '#1001',
             customerName: order.customerName ?? 'Client',
-            customerPhone: '98 000 000',
+            customerPhone: '+21697786788',
             shippingGov: 'Tunis',
             total: 50,
             currency: 'TND',
@@ -73,6 +73,7 @@ describe('ShipmentService.scanVerify / scanBatch', () => {
       scanTokens as never,
       { transition } as never,
       { resolveSender: jest.fn(), assertSenderReady: jest.fn(), get: jest.fn(async () => ({ tradeName: "Shop", vatRate: 19 })) } as never,
+    {} as never,
     ))
     return { svc, transition, prisma }
   }
@@ -99,7 +100,7 @@ describe('ShipmentService.scanVerify / scanBatch', () => {
     expect(res.verification).toBe('ok')
     expect(res.orderId).toBe('o1')
     expect(res.customerName).toBe('Ali')
-    expect(res.phone).toBe('98 000 000')
+    expect(res.phone).toBe('97 786 788')
     expect(transition).not.toHaveBeenCalled()
   })
 
@@ -119,14 +120,44 @@ describe('ShipmentService.scanVerify / scanBatch', () => {
     expect(transition).not.toHaveBeenCalled()
   })
 
-  it('verify revoked → revoked', async () => {
+  it('verify revoked → Envoi annulé', async () => {
     const { svc, transition } = makeSvc({
       order: packingOrder,
       tokenLookup: { state: 'revoked', tenantId: 't1', orderId: 'o1' },
     })
     const res = await svc.scanVerify('t1', 'abcdefghijklmnopqrstuvwxyz12', 'pack')
     expect(res.verification).toBe('revoked')
+    expect(res.message).toBe('Envoi annulé')
     expect(transition).not.toHaveBeenCalled()
+  })
+
+  it('verify productsSummary sans Default Title + téléphone local', async () => {
+    const { svc } = makeSvc({
+      order: {
+        ...packingOrder,
+        lines: [
+          {
+            title: 'Spray capillaire — Default Title',
+            catalogTitle: 'Spray capillaire — Default Title',
+            variantTitle: 'Default Title',
+            quantity: 2,
+          },
+        ],
+      },
+      tokenLookup: {
+        state: 'active',
+        tenantId: 't1',
+        orderId: 'o1',
+        status: OrderStatus.PACKING,
+        cancelled: false,
+      },
+    })
+    // override phone in mock row via findFirst — makeSvc hardcodes 98 000 000
+    const res = await svc.scanVerify('t1', 'abcdefghijklmnopqrstuvwxyz12', 'pack')
+    expect(res.verification).toBe('ok')
+    expect(res.productsSummary).not.toMatch(/Default Title/i)
+    expect(res.productsSummary).toMatch(/Spray capillaire/)
+    expect(res.phone).toBe('97 786 788')
   })
 
   it('verify cancelled → cancelled', async () => {
@@ -237,6 +268,7 @@ describe('ShipmentService.scanVerify / scanBatch', () => {
       { lookupToken: jest.fn() } as never,
       { transition } as never,
       { resolveSender: jest.fn(), assertSenderReady: jest.fn(), get: jest.fn(async () => ({ tradeName: "Shop", vatRate: 19 })) } as never,
+    {} as never,
     ))
     const first = await svc.scanBatch('t1', {
       action: 'mark_ready',
@@ -279,6 +311,7 @@ describe('ShipmentService.scanVerify / scanBatch', () => {
       {} as never,
       { transition } as never,
       { resolveSender: jest.fn(), assertSenderReady: jest.fn(), get: jest.fn(async () => ({ tradeName: "Shop", vatRate: 19 })) } as never,
+    {} as never,
     ))
     const res = await svc.scanBatch('t1', {
       action: 'mark_ready',

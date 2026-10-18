@@ -21,9 +21,10 @@ import { useI18n } from '@/lib/i18n'
 
 const PAGE_TITLES = [
   { prefix: '/app/orders/confirmation', key: 'nav.orders.confirmation' as const, icon: CircleCheck },
+  { prefix: '/app/orders/supervision', key: 'nav.orders.supervision' as const, icon: CircleCheck },
   { prefix: '/app/orders/returns', key: 'nav.orders.returns' as const, icon: Undo2 },
   { prefix: '/app/orders/manifests', key: 'nav.orders.manifests' as const, icon: ClipboardList },
-  { prefix: '/app/orders', key: 'nav.orders' as const, icon: ShoppingCart },
+  { prefix: '/app/orders', key: 'nav.orders.list' as const, icon: ShoppingCart },
   { prefix: '/app/products/inventory', key: 'nav.products.inventory' as const, icon: Warehouse },
   { prefix: '/app/products/movements', key: 'nav.products.movements' as const, icon: History },
   { prefix: '/app/products/unmapped', key: 'nav.products.unmapped' as const, icon: Link2 },

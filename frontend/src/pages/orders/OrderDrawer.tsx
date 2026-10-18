@@ -1,0 +1,649 @@
+import { useMemo, useState, type ReactNode } from 'react'
+import { MessageCircle, Phone, X } from 'lucide-react'
+
+import type { MembershipRole } from '@/auth/types'
+import { dt, type StatusTone } from '@/components/data-table'
+import {
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetHeader,
+  SheetTitle,
+} from '@/components/ui/sheet'
+import { OUTCOME_LABELS } from '@/lib/confirmation-api'
+import type { OrderDetail } from '@/lib/orders-api'
+import { moneyLabel } from '@/lib/orders-api'
+import { displayProductTitle } from '@/lib/variant-display'
+import { cn } from '@/lib/utils'
+import {
+  getOrderActions,
+  MANIFEST_STATUS_FR,
+  MOVEMENT_TYPE_FR,
+  notesEditable,
+  showLogisticsTab,
+  showPhoneCallActions,
+  showStockIndicators,
+  type OrderAction,
+  type OrderUiStatus,
+} from '@/pages/orders/order-actions'
+import { OrderStatusPill } from '@/pages/orders/OrderStatusPill'
+
+export type OrderDrawerRow = {
+  internalId: string
+  id: string
+  customer: string
+  phone: string
+  city: string
+  governorate?: string | null
+  address: string
+  status: OrderUiStatus
+  total: string
+  fee: string
+  date: string
+  source: string
+  sourceRaw?: string | null
+  externalChangedAt?: string | null
+  warehouseName?: string | null
+  printCount?: number
+  labelPrintedAt?: string | null
+  carrier?: string
+  trackingNumber?: string | null
+  shipmentLastError?: string | null
+  shipmentSyncedAt?: string | null
+  shortages?: Array<{
+    title: string
+    need: number
+    available: number
+  }> | null
+  stockHoldReason?: string | null
+  packageOpen?: boolean | null
+}
+
+type StockLine = {
+  index: number
+  tone?: 'green' | 'orange' | 'red' | string
+  available?: number | null
+  label?: string | null
+}
+
+type TabId = 'summary' | 'logistics' | 'history'
+
+type Props = {
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  order: OrderDrawerRow | null
+  detail: OrderDetail | null
+  detailLoading?: boolean
+  statusLabel: string
+  statusTone: StatusTone
+  role: MembershipRole | null | undefined
+  drawerNotes: string
+  drawerInternalNote: string
+  onNotesChange: (v: string) => void
+  onInternalNoteChange: (v: string) => void
+  onNotesBlur: () => void
+  onInternalNoteBlur: () => void
+  onPackageOpenChange: (v: boolean) => void
+  packageOpenDefault?: boolean
+  stockLines?: StockLine[]
+  shipBusy?: boolean
+  onAction: (action: OrderAction, orderId: string) => void
+}
+
+function phoneDigits(phone: string) {
+  return phone.replace(/\D/g, '')
+}
+
+function fmtDate(iso?: string | null) {
+  if (!iso) return '—'
+  const d = new Date(iso)
+  if (Number.isNaN(d.getTime())) return '—'
+  return d.toLocaleString('fr-TN', {
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  })
+}
+
+function Section({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <section className="space-y-2">
+      <h3 className="text-[11px] font-semibold uppercase tracking-wide text-neutral-500">
+        {title}
+      </h3>
+      {children}
+    </section>
+  )
+}
+
+function actionBtnClass(a: OrderAction, busy?: boolean) {
+  return cn(
+    'inline-flex h-10 items-center justify-center rounded-xl px-3 text-[13px] font-medium disabled:opacity-50',
+    a.primary &&
+      !a.destructive &&
+      'bg-neutral-900 text-white dark:bg-neutral-100 dark:text-neutral-900',
+    !a.primary &&
+      !a.destructive &&
+      'border border-neutral-200 dark:border-white/10',
+    a.destructive &&
+      'border border-red-200 text-red-700 dark:border-red-900 dark:text-red-300',
+    busy && 'opacity-50',
+  )
+}
+
+export function OrderDrawer({
+  open,
+  onOpenChange,
+  order,
+  detail,
+  detailLoading,
+  statusLabel,
+  statusTone: tone,
+  role,
+  drawerNotes,
+  drawerInternalNote,
+  onNotesChange,
+  onInternalNoteChange,
+  onNotesBlur,
+  onInternalNoteBlur,
+  onPackageOpenChange,
+  packageOpenDefault = true,
+  stockLines,
+  shipBusy,
+  onAction,
+}: Props) {
+  const [tab, setTab] = useState<TabId>('summary')
+
+  const actions = useMemo(() => {
+    if (!order) return []
+    return getOrderActions(
+      {
+        status: order.status,
+        source: order.sourceRaw ?? order.source,
+        phone: order.phone,
+        shipmentSyncedAt: order.shipmentSyncedAt ?? detail?.shipmentSyncedAt,
+        printCount: order.printCount ?? detail?.printCount,
+      },
+      role,
+    )
+  }, [order, detail, role])
+
+  const footerActions = useMemo(
+    () =>
+      actions.filter(
+        (a) =>
+          a.id !== 'view' &&
+          a.id !== 'call' &&
+          a.id !== 'whatsapp' &&
+          a.id !== 'identify',
+      ),
+    [actions],
+  )
+
+  const showPhone = order ? showPhoneCallActions(order.status) : false
+  const showLogistics = order ? showLogisticsTab(order.status) : false
+  const canEditNotes = order ? notesEditable(order.status) : false
+  const showStock = order ? showStockIndicators(order.status) : false
+
+  const activeTab: TabId =
+    tab === 'logistics' && !showLogistics ? 'summary' : tab
+
+  const locationParts = order
+    ? [order.governorate, order.city, order.address].filter(
+        (p) => p && p !== '—' && String(p).trim(),
+      )
+    : []
+
+  const lines =
+    detail?.lines?.map((line, i) => ({
+      name: displayProductTitle(line.title, line.variantTitle),
+      variant:
+        line.variantTitle && !/^default(\s*title)?$/i.test(line.variantTitle.trim())
+          ? line.variantTitle
+          : null,
+      qty: line.quantity,
+      price: moneyLabel(line.unitPrice, detail.currency),
+      imageUrl: line.imageUrl,
+      stock: stockLines?.find((l) => l.index === i),
+    })) ?? []
+
+  const shortages = order?.shortages ?? detail?.shortages ?? null
+
+  return (
+    <Sheet open={open} onOpenChange={onOpenChange}>
+      <SheetContent
+        side="right"
+        className="flex w-full flex-col gap-0 overflow-hidden bg-white p-0 sm:max-w-[480px] dark:bg-neutral-950 dark:text-neutral-100"
+      >
+        {order ? (
+          <>
+            <SheetHeader className="border-b border-neutral-100 pe-12 dark:border-neutral-800">
+              <div className="flex flex-wrap items-center gap-2">
+                <SheetTitle className="text-[16px]">{order.customer}</SheetTitle>
+                <span className={cn('font-mono text-[12px]', dt.secondary)}>
+                  #{order.id}
+                </span>
+                <OrderStatusPill
+                  label={statusLabel}
+                  tone={tone}
+                  icon={order.status === 'paid' ? 'check' : undefined}
+                  actions={actions}
+                  onAction={(a) => onAction(a, order.internalId)}
+                />
+                {detailLoading ? (
+                  <span className="text-[11px] text-neutral-400">…</span>
+                ) : null}
+              </div>
+              <SheetDescription className="flex flex-wrap items-center gap-2">
+                <span>{order.date}</span>
+                <span className="rounded-md bg-neutral-100 px-1.5 py-0.5 text-[11px] font-medium text-neutral-600 dark:bg-white/10 dark:text-neutral-300">
+                  {order.source}
+                </span>
+                {order.externalChangedAt || detail?.externalChangedAt ? (
+                  <span className="rounded-md bg-amber-100 px-1.5 py-0.5 text-[11px] font-semibold text-amber-900 dark:bg-amber-950/50 dark:text-amber-200">
+                    Modifiée sur la boutique
+                  </span>
+                ) : null}
+                {detail?.probableDuplicate ? (
+                  <span className="rounded-md bg-violet-100 px-1.5 py-0.5 text-[11px] font-semibold text-violet-900 dark:bg-violet-950/50 dark:text-violet-200">
+                    Doublon probable
+                  </span>
+                ) : null}
+                {(order.printCount ?? detail?.printCount ?? 0) > 1 ? (
+                  <span className="rounded-md bg-sky-100 px-1.5 py-0.5 text-[11px] font-semibold text-sky-900 dark:bg-sky-950/50 dark:text-sky-200">
+                    Réimprimé ×{order.printCount ?? detail?.printCount}
+                  </span>
+                ) : null}
+              </SheetDescription>
+            </SheetHeader>
+
+            {order.status === 'stock' && (shortages?.length || order.stockHoldReason) ? (
+              <div className="border-b border-amber-200 bg-amber-50 px-4 py-2.5 text-[12px] text-amber-950 dark:border-amber-900/50 dark:bg-amber-950/30 dark:text-amber-100">
+                {shortages?.length
+                  ? `En attente de : ${shortages
+                      .map((s) => `${s.title} (${s.available} dispo)`)
+                      .join(', ')}`
+                  : order.stockHoldReason || detail?.stockHoldReason || 'En attente de stock'}
+              </div>
+            ) : null}
+
+            {order.shipmentLastError ? (
+              <div className="border-b border-red-100 px-4 py-2 text-[11px] text-red-600 dark:border-red-900/40">
+                Erreur sync : {order.shipmentLastError}
+              </div>
+            ) : null}
+
+            <div className="flex shrink-0 gap-1 border-b border-neutral-100 px-3 pt-2 dark:border-neutral-800">
+              {(
+                [
+                  { id: 'summary' as const, label: 'Résumé' },
+                  ...(showLogistics
+                    ? [{ id: 'logistics' as const, label: 'Logistique' }]
+                    : []),
+                  { id: 'history' as const, label: 'Historique' },
+                ] as const
+              ).map((t) => (
+                <button
+                  key={t.id}
+                  type="button"
+                  onClick={() => setTab(t.id)}
+                  className={cn(
+                    'rounded-t-lg px-3 py-2 text-[12px] font-medium',
+                    activeTab === t.id
+                      ? 'bg-neutral-100 text-neutral-900 dark:bg-white/10 dark:text-white'
+                      : 'text-neutral-500 hover:text-neutral-800 dark:hover:text-neutral-200',
+                  )}
+                >
+                  {t.label}
+                </button>
+              ))}
+            </div>
+
+            <div className="flex-1 space-y-5 overflow-y-auto px-4 py-4 text-[13px]">
+              {activeTab === 'summary' ? (
+                <>
+                  {showPhone ? (
+                    <div className="rounded-xl border border-neutral-200 p-3 dark:border-white/10">
+                      <div className={cn('text-[20px] font-semibold', dt.nums, dt.primary)}>
+                        {order.phone}
+                      </div>
+                      <div className="mt-2 flex gap-2">
+                        <a
+                          href={`tel:+216${phoneDigits(order.phone)}`}
+                          className="inline-flex h-9 flex-1 items-center justify-center gap-1.5 rounded-lg bg-neutral-900 text-[13px] font-medium text-white dark:bg-neutral-100 dark:text-neutral-900"
+                        >
+                          <Phone className="size-3.5" />
+                          Appeler
+                        </a>
+                        <a
+                          href={`https://wa.me/216${phoneDigits(order.phone)}`}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="inline-flex h-9 flex-1 items-center justify-center gap-1.5 rounded-lg bg-emerald-600 text-[13px] font-medium text-white hover:bg-emerald-700"
+                        >
+                          <MessageCircle className="size-3.5" />
+                          WhatsApp
+                        </a>
+                      </div>
+                    </div>
+                  ) : order.phone ? (
+                    <p className={cn('text-[13px]', dt.nums, dt.secondary)}>
+                      {order.phone}
+                    </p>
+                  ) : null}
+
+                  {locationParts.length > 0 ? (
+                    <Section title="Client">
+                      <p className="font-medium">{order.customer}</p>
+                      {!showPhone && order.phone ? (
+                        <p className={cn(dt.nums, dt.secondary)}>{order.phone}</p>
+                      ) : null}
+                      <p className="text-neutral-600 dark:text-neutral-300">
+                        {locationParts.join(' · ')}
+                      </p>
+                    </Section>
+                  ) : null}
+
+                  <Section title="Produits">
+                    <ul className="space-y-2">
+                      {lines.length === 0 ? (
+                        <li className="text-neutral-400">—</li>
+                      ) : (
+                        lines.map((p, i) => {
+                          const toneCls =
+                            p.stock?.tone === 'green'
+                              ? 'bg-emerald-500'
+                              : p.stock?.tone === 'orange'
+                                ? 'bg-amber-500'
+                                : p.stock?.tone === 'red'
+                                  ? 'bg-red-500'
+                                  : 'bg-neutral-300'
+                          return (
+                            <li
+                              key={`${p.name}-${i}`}
+                              className="flex items-center justify-between gap-2 rounded-lg bg-neutral-50 px-2.5 py-2 dark:bg-white/[0.04]"
+                            >
+                              <span className="flex min-w-0 items-center gap-2">
+                                {showStock ? (
+                                  <span
+                                    className={cn('size-2 shrink-0 rounded-full', toneCls)}
+                                  />
+                                ) : null}
+                                <span className="flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-md bg-neutral-200/80 dark:bg-white/10">
+                                  {p.imageUrl ? (
+                                    <img
+                                      src={p.imageUrl}
+                                      alt=""
+                                      className="size-full object-cover"
+                                    />
+                                  ) : (
+                                    <span className="text-[10px] font-semibold text-neutral-400">
+                                      {(p.name || '?').slice(0, 2).toUpperCase()}
+                                    </span>
+                                  )}
+                                </span>
+                                <span className="min-w-0">
+                                  <span className="block truncate font-medium">{p.name}</span>
+                                  <span className="text-[12px] text-neutral-500">
+                                    {p.variant ? `${p.variant} · ` : ''}×{p.qty}
+                                    {showStock && p.stock?.available != null
+                                      ? ` · dispo ${p.stock.available}`
+                                      : showStock && p.stock?.label
+                                        ? ` · ${p.stock.label}`
+                                        : ''}
+                                  </span>
+                                </span>
+                              </span>
+                              <span className={cn('font-medium', dt.nums)}>{p.price}</span>
+                            </li>
+                          )
+                        })
+                      )}
+                    </ul>
+                    <div className="mt-2 flex justify-between text-[13px]">
+                      <span className="text-neutral-500">Frais de livraison</span>
+                      <span className={dt.nums}>{order.fee}</span>
+                    </div>
+                    <div className="mt-1 flex justify-between text-[14px] font-semibold">
+                      <span>Total</span>
+                      <span className={dt.nums}>{order.total}</span>
+                    </div>
+                  </Section>
+
+                  <div>
+                    <label className="mb-1 block text-[12px] font-medium text-neutral-600 dark:text-neutral-300">
+                      Remarque livreur
+                      <span className="ms-1 font-normal text-neutral-400">(imprimée)</span>
+                    </label>
+                    <textarea
+                      value={drawerNotes}
+                      disabled={!canEditNotes}
+                      onChange={(e) => onNotesChange(e.target.value)}
+                      onBlur={onNotesBlur}
+                      rows={2}
+                      placeholder="ex. appeler avant, après 17h"
+                      className="w-full resize-none rounded-lg border border-neutral-200 bg-white px-3 py-2 text-[13px] outline-none focus:border-neutral-400 disabled:opacity-50 dark:border-white/10 dark:bg-white/[0.04]"
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-[12px] font-medium text-neutral-600 dark:text-neutral-300">
+                      Note interne
+                      <span className="ms-1 font-normal text-neutral-400">
+                        (jamais imprimée)
+                      </span>
+                    </label>
+                    <textarea
+                      value={drawerInternalNote}
+                      disabled={!canEditNotes}
+                      onChange={(e) => onInternalNoteChange(e.target.value)}
+                      onBlur={onInternalNoteBlur}
+                      rows={2}
+                      placeholder="Visible uniquement en interne"
+                      className="w-full resize-none rounded-lg border border-neutral-200 bg-white px-3 py-2 text-[13px] outline-none focus:border-neutral-400 disabled:opacity-50 dark:border-white/10 dark:bg-white/[0.04]"
+                    />
+                  </div>
+                  <label className="flex items-center gap-2 text-[13px]">
+                    <input
+                      type="checkbox"
+                      disabled={!canEditNotes}
+                      className="size-3.5 accent-neutral-900 disabled:opacity-50"
+                      checked={
+                        detail?.packageOpen != null
+                          ? detail.packageOpen
+                          : order.packageOpen != null
+                            ? order.packageOpen
+                            : packageOpenDefault
+                      }
+                      onChange={(e) => onPackageOpenChange(e.target.checked)}
+                    />
+                    Ouverture du colis : oui
+                  </label>
+                </>
+              ) : null}
+
+              {activeTab === 'logistics' && showLogistics ? (
+                <Section title="Logistique">
+                  <dl className="grid grid-cols-2 gap-x-3 gap-y-2">
+                    <div>
+                      <dt className="text-[10px] uppercase text-neutral-400">Entrepôt</dt>
+                      <dd>
+                        {detail?.warehouse?.name || order.warehouseName || '—'}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt className="text-[10px] uppercase text-neutral-400">
+                        Transporteur
+                      </dt>
+                      <dd>
+                        {detail?.carrier ||
+                          (order.carrier !== '—' ? order.carrier : null) ||
+                          '—'}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt className="text-[10px] uppercase text-neutral-400">Tracking</dt>
+                      <dd className={dt.nums}>
+                        {detail?.trackingNumber || order.trackingNumber || '—'}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt className="text-[10px] uppercase text-neutral-400">Bordereau</dt>
+                      <dd>
+                        {(detail?.printCount ?? order.printCount ?? 0) > 0
+                          ? `${detail?.printCount ?? order.printCount}× · dern. ${fmtDate(detail?.labelPrintedAt ?? order.labelPrintedAt)}`
+                          : 'Non imprimé'}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt className="text-[10px] uppercase text-neutral-400">Manifeste</dt>
+                      <dd>
+                        {detail?.manifest
+                          ? `#${detail.manifest.code} · ${MANIFEST_STATUS_FR[detail.manifest.status] ?? detail.manifest.status}`
+                          : '—'}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt className="text-[10px] uppercase text-neutral-400">
+                        Date manifeste
+                      </dt>
+                      <dd>
+                        {detail?.manifest
+                          ? fmtDate(detail.manifest.createdAt)
+                          : '—'}
+                      </dd>
+                    </div>
+                  </dl>
+                  {(detail?.shipmentEvents?.length ?? 0) > 0 ? (
+                    <ul className="mt-3 max-h-48 space-y-1.5 overflow-auto rounded-lg border border-neutral-100 p-2 text-[12px] dark:border-white/10">
+                      {detail!.shipmentEvents!.map((e, i) => (
+                        <li key={`${e.at}-${i}`} className="flex gap-2">
+                          <span className={cn('shrink-0', dt.nums, dt.secondary)}>
+                            {fmtDate(e.at)}
+                          </span>
+                          <span>
+                            <span className="font-medium">{e.label}</span>
+                            {e.detail ? (
+                              <span className="text-neutral-500"> — {e.detail}</span>
+                            ) : null}
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                  ) : null}
+                </Section>
+              ) : null}
+
+              {activeTab === 'history' ? (
+                <>
+                  <Section title="Statuts">
+                    <ul className="max-h-48 space-y-1.5 overflow-auto rounded-lg border border-neutral-100 p-2 text-[12px] dark:border-white/10">
+                      {(detail?.statusHistory ?? []).length === 0 ? (
+                        <li className="text-neutral-400">Aucun historique</li>
+                      ) : (
+                        detail!.statusHistory.map((h) => (
+                          <li key={h.id}>
+                            <span className={cn(dt.nums, dt.secondary)}>
+                              {fmtDate(h.createdAt)}
+                            </span>
+                            {' · '}
+                            <span className="font-medium">
+                              {h.toStatusLabel || h.toStatus}
+                            </span>
+                            {h.actorName ? (
+                              <span className="text-neutral-500"> · {h.actorName}</span>
+                            ) : null}
+                            {h.reason ? (
+                              <span className="text-neutral-500"> — {h.reason}</span>
+                            ) : null}
+                          </li>
+                        ))
+                      )}
+                    </ul>
+                  </Section>
+                  <Section title="Confirmation">
+                    <ul className="max-h-40 space-y-1.5 overflow-auto rounded-lg border border-neutral-100 p-2 text-[12px] dark:border-white/10">
+                      {(detail?.confirmationAttempts ?? []).length === 0 ? (
+                        <li className="text-neutral-400">Aucune tentative</li>
+                      ) : (
+                        detail!.confirmationAttempts!.map((a) => (
+                          <li key={a.id}>
+                            <span className={cn(dt.nums, dt.secondary)}>
+                              {fmtDate(a.createdAt)}
+                            </span>
+                            {' · '}
+                            <span className="font-medium">
+                              {OUTCOME_LABELS[a.outcome] || a.outcome}
+                            </span>
+                            <span className="text-neutral-500"> · {a.agentName}</span>
+                            {a.reason ? (
+                              <span className="text-neutral-500"> — {a.reason}</span>
+                            ) : null}
+                          </li>
+                        ))
+                      )}
+                    </ul>
+                  </Section>
+                  <Section title="Mouvements de stock">
+                    <ul className="max-h-40 space-y-1.5 overflow-auto rounded-lg border border-neutral-100 p-2 text-[12px] dark:border-white/10">
+                      {(detail?.stockMovements ?? []).length === 0 ? (
+                        <li className="text-neutral-400">Aucun mouvement</li>
+                      ) : (
+                        detail!.stockMovements!.map((m) => (
+                          <li key={m.id}>
+                            <span className={cn(dt.nums, dt.secondary)}>
+                              {fmtDate(m.createdAt)}
+                            </span>
+                            {' · '}
+                            <span className="font-medium">
+                              {MOVEMENT_TYPE_FR[m.type] ?? m.type}
+                            </span>
+                            <span>
+                              {' '}
+                              {m.qty > 0 ? `+${m.qty}` : m.qty}
+                            </span>
+                            {m.variant?.title || m.variant?.sku ? (
+                              <span className="text-neutral-500">
+                                {' '}
+                                · {m.variant.title || m.variant.sku}
+                              </span>
+                            ) : null}
+                          </li>
+                        ))
+                      )}
+                    </ul>
+                  </Section>
+                </>
+              ) : null}
+            </div>
+
+            {footerActions.length > 0 ? (
+              <div className="flex flex-wrap gap-2 border-t border-neutral-100 p-3 dark:border-neutral-800">
+                {footerActions.map((a) => (
+                  <button
+                    key={a.id}
+                    type="button"
+                    disabled={shipBusy}
+                    onClick={() => onAction(a, order.internalId)}
+                    className={cn(
+                      actionBtnClass(a, shipBusy),
+                      a.primary && 'min-w-[40%] flex-1',
+                    )}
+                  >
+                    {a.label}
+                  </button>
+                ))}
+              </div>
+            ) : null}
+          </>
+        ) : (
+          <div className="flex items-center justify-center p-8 text-neutral-400">
+            <X className="me-2 size-4" />
+            Chargement…
+          </div>
+        )}
+      </SheetContent>
+    </Sheet>
+  )
+}

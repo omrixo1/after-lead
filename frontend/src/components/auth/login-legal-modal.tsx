@@ -1,12 +1,22 @@
 import { Dialog as DialogPrimitive } from 'radix-ui'
-import { ExternalLink, X } from 'lucide-react'
+import { ExternalLink, Loader2, X } from 'lucide-react'
+import { lazy, Suspense } from 'react'
 
 import { LegalBody } from '@/components/auth/legal-doc-ui'
-import { LoginPrivacyContent } from '@/components/auth/login-privacy-content'
-import { LoginTermsContent } from '@/components/auth/login-terms-content'
 import { cn } from '@/lib/utils'
 
 import { LANDING_ROUTES } from '@/lib/legal-constants'
+
+const LoginPrivacyContent = lazy(() =>
+  import('@/components/auth/login-privacy-content').then((m) => ({
+    default: m.LoginPrivacyContent,
+  })),
+)
+const LoginTermsContent = lazy(() =>
+  import('@/components/auth/login-terms-content').then((m) => ({
+    default: m.LoginTermsContent,
+  })),
+)
 
 const LANDING_URL = (import.meta.env.VITE_LANDING_URL as string | undefined)?.replace(/\/$/, '') ?? 'https://afterlead.io'
 
@@ -80,7 +90,15 @@ export function LoginLegalModal({ doc, onOpenChange }: LoginLegalModalProps) {
 
               <div className="legal-doc-scroll min-h-0 flex-1 overflow-y-auto bg-[#0c0c0c] px-5 py-5">
                 <LegalBody>
-                  <LoginLegalDocBody doc={doc} />
+                  <Suspense
+                    fallback={
+                      <div className="flex items-center justify-center gap-2 py-10 text-white/50">
+                        <Loader2 className="size-4 animate-spin" />
+                      </div>
+                    }
+                  >
+                    <LoginLegalDocBody doc={doc} />
+                  </Suspense>
                 </LegalBody>
               </div>
 

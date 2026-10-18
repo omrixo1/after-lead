@@ -13,7 +13,7 @@ describe('ConnectionsService.getOwned', () => {
         }),
       },
     }
-    const service = new ConnectionsService(prisma as never, {} as never)
+    const service = new ConnectionsService(prisma as never, {} as never, { notifyPlatformAdminsDeduped: jest.fn() } as never)
     await expect(service.getOwned('tenant-a', 'c1')).rejects.toBeInstanceOf(ForbiddenException)
   })
 
@@ -23,7 +23,7 @@ describe('ConnectionsService.getOwned', () => {
         findUnique: jest.fn().mockResolvedValue(null),
       },
     }
-    const service = new ConnectionsService(prisma as never, {} as never)
+    const service = new ConnectionsService(prisma as never, {} as never, { notifyPlatformAdminsDeduped: jest.fn() } as never)
     await expect(service.getOwned('tenant-a', 'missing')).rejects.toBeInstanceOf(NotFoundException)
   })
 })

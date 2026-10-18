@@ -31,11 +31,18 @@ export function LanguageMenu() {
   useEffect(() => {
     if (!token) return
     let cancelled = false
-    void ensureLocalePrefsLoaded(token).then((value) => {
-      if (!cancelled) setLocale(value)
-    })
+    const run = () => {
+      void ensureLocalePrefsLoaded(token).then((value) => {
+        if (!cancelled) setLocale(value)
+      })
+    }
+    // Après first paint — ne pas concurrencer le chunk page.
+    const ric = window.requestIdleCallback?.(run, { timeout: 2_000 })
+    const fallback = ric == null ? window.setTimeout(run, 400) : undefined
     return () => {
       cancelled = true
+      if (ric != null) window.cancelIdleCallback?.(ric)
+      if (fallback != null) window.clearTimeout(fallback)
     }
   }, [token])
 

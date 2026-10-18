@@ -7,6 +7,7 @@ import {
 import { MembershipRole } from '@prisma/client'
 
 import { CredentialsCryptoService } from '../apps/core/credentials-crypto'
+import { isInternalDeliveryEnabled } from '../common/feature-flags'
 import { PrismaService } from '../prisma/prisma.service'
 import { CarrierRegistry } from './carrier/carrier-registry'
 
@@ -44,7 +45,10 @@ export class CarrierAccountsService {
 
   async list(tenantId: string): Promise<CarrierAccountView[]> {
     const rows = await this.prisma.carrierAccount.findMany({
-      where: { tenantId },
+      where: {
+        tenantId,
+        ...(isInternalDeliveryEnabled() ? {} : { NOT: { carrierKey: 'internal' } }),
+      },
       orderBy: [{ isDefault: 'desc' }, { name: 'asc' }],
       include: { warehouse: { select: { id: true, name: true } } },
     })
@@ -157,10 +161,22 @@ export class CarrierAccountsService {
   }
 
   async ensureInternalDefault(tenantId: string) {
+    if (!isInternalDeliveryEnabled()) {
+      throw new NotFoundException('Livraison interne indisponible')
+    }
     const existing = await this.prisma.carrierAccount.findFirst({
-      where: { tenantId, carrierKey: 'internal', active: true },
+      where: { tenantId, carrierKey: 'internal' },
+      orderBy: [{ active: 'desc' }, { createdAt: 'asc' }],
     })
-    if (existing) return existing
+    if (existing) {
+      if (!existing.active) {
+        return this.prisma.carrierAccount.update({
+          where: { id: existing.id },
+          data: { active: true },
+        })
+      }
+      return existing
+    }
     return this.prisma.carrierAccount.create({
       data: {
         tenantId,
@@ -172,20 +188,27 @@ export class CarrierAccountsService {
     })
   }
 
+  /**
+   * Résout un compte transporteur externe (ou interne si flag on).
+   * Retourne null → mode « Sans transporteur » (bordereau After Lead).
+   */
   async resolveForOrder(
     tenantId: string,
     warehouseId: string | null,
     explicitAccountId?: string | null,
   ) {
+    const hideInternal = !isInternalDeliveryEnabled()
+    const notInternal = hideInternal ? { NOT: { carrierKey: 'internal' as const } } : {}
+
     if (explicitAccountId) {
       const acc = await this.prisma.carrierAccount.findFirst({
-        where: { id: explicitAccountId, tenantId, active: true },
+        where: { id: explicitAccountId, tenantId, active: true, ...notInternal },
       })
       if (acc) return acc
     }
     if (warehouseId) {
       const byWh = await this.prisma.carrierAccount.findFirst({
-        where: { tenantId, warehouseId, active: true },
+        where: { tenantId, warehouseId, active: true, ...notInternal },
         orderBy: { isDefault: 'desc' },
       })
       if (byWh) return byWh
@@ -195,16 +218,24 @@ export class CarrierAccountsService {
     })
     if (settings?.defaultCarrierAccountId) {
       const def = await this.prisma.carrierAccount.findFirst({
-        where: { id: settings.defaultCarrierAccountId, tenantId, active: true },
+        where: {
+          id: settings.defaultCarrierAccountId,
+          tenantId,
+          active: true,
+          ...notInternal,
+        },
       })
       if (def) return def
     }
     const fallback = await this.prisma.carrierAccount.findFirst({
-      where: { tenantId, active: true },
+      where: { tenantId, active: true, ...notInternal },
       orderBy: [{ isDefault: 'desc' }, { createdAt: 'asc' }],
     })
     if (fallback) return fallback
-    return this.ensureInternalDefault(tenantId)
+    if (isInternalDeliveryEnabled()) {
+      return this.ensureInternalDefault(tenantId)
+    }
+    return null
   }
 
   decryptCredentials(enc: string): Record<string, unknown> {

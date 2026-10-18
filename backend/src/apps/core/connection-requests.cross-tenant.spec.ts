@@ -17,6 +17,7 @@ describe('ConnectionRequestsService cross-tenant', () => {
       {} as never,
       {} as never,
       {} as never,
+      { getBaseUrl: () => 'https://api.example.com', webhookCallbackUrl: () => 'https://api.example.com/webhooks/shopify' } as never,
     )
     await expect(
       svc.createRequest({
@@ -56,6 +57,7 @@ describe('ConnectionRequestsService cross-tenant', () => {
       { toPublic: (c: unknown) => c } as never,
       {} as never,
       {} as never,
+      { getBaseUrl: () => 'https://api.example.com', webhookCallbackUrl: () => 'https://api.example.com/webhooks/shopify' } as never,
     )
     const view = await svc.merchantView('t1', 'shopify')
     expect(view.state).toBe('IN_PROGRESS')

@@ -1,5 +1,6 @@
 import { Injectable, OnModuleInit } from '@nestjs/common'
 
+import { isInternalDeliveryEnabled } from '../../common/feature-flags'
 import { registerCarrierMapping } from '../../orders/carrier-status-mapping'
 import type { CarrierAdapter } from './carrier.types'
 import { InternalDeliveryAdapter } from './adapters/internal-delivery.adapter'
@@ -11,7 +12,10 @@ export class CarrierRegistry implements OnModuleInit {
   constructor(private readonly internal: InternalDeliveryAdapter) {}
 
   onModuleInit() {
-    this.register(this.internal)
+    // Adaptateur toujours injecté (code conservé) — enregistré seulement si flag on.
+    if (isInternalDeliveryEnabled()) {
+      this.register(this.internal)
+    }
   }
 
   register(adapter: CarrierAdapter) {

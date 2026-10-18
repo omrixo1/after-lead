@@ -40,6 +40,7 @@ export class ManifestShippingService {
       carrierAccountId?: string | null
       orderIds?: string[]
       note?: string
+      courierLabel?: string | null
       pickupDate?: Date | null
     },
   ) {
@@ -50,6 +51,7 @@ export class ManifestShippingService {
         tenantId,
         code,
         note: opts.note ?? null,
+        courierLabel: opts.courierLabel?.trim() || null,
         warehouseId: opts.warehouseId ?? null,
         carrierAccountId: opts.carrierAccountId ?? null,
         pickupDate: opts.pickupDate ?? null,
@@ -63,6 +65,27 @@ export class ManifestShippingService {
       }
     }
     return this.get(tenantId, manifest.id)
+  }
+
+  async patch(
+    tenantId: string,
+    id: string,
+    body: { courierLabel?: string | null; note?: string | null },
+  ) {
+    const existing = await this.prisma.shippingManifest.findFirst({
+      where: { id, tenantId },
+    })
+    if (!existing) throw new NotFoundException('Manifeste introuvable')
+    await this.prisma.shippingManifest.update({
+      where: { id },
+      data: {
+        ...(body.courierLabel !== undefined
+          ? { courierLabel: body.courierLabel?.trim() || null }
+          : {}),
+        ...(body.note !== undefined ? { note: body.note?.trim() || null } : {}),
+      },
+    })
+    return this.get(tenantId, id)
   }
 
   async get(tenantId: string, id: string) {
@@ -189,7 +212,7 @@ export class ManifestShippingService {
         await this.transitions.transition(item.orderId, OrderStatus.SHIPPED, {
           tenantId,
           actorUserId,
-          source: 'bulk',
+          source: 'shipping',
           reason: `Manifeste ${manifest.code} — enlèvement validé`,
         })
         results.push({ orderId: item.orderId, ok: true })
@@ -236,7 +259,7 @@ export class ManifestShippingService {
     for (const it of m.items) {
       const cod = it.order.isCod ? Number(it.order.total) : 0
       totalCod += cod
-      const issued = await this.tokens.issueForOrder(tenantId, it.orderId)
+      const issued = await this.tokens.ensureForPrint(tenantId, it.orderId)
       rows.push({
         ref: it.order.externalNumber ?? it.order.id.slice(-8),
         tracking: it.order.trackingNumber ?? '—',

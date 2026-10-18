@@ -56,7 +56,7 @@ function verificationLabel(v: ScanVerification, message: string) {
     case 'already_ready':
       return { text: message || 'Déjà prête à expédier', tone: 'warn' as const }
     case 'revoked':
-      return { text: message || 'Ancien bordereau', tone: 'err' as const }
+      return { text: message || 'Envoi annulé', tone: 'err' as const }
     case 'cancelled':
       return { text: message || 'Annulée — ne pas expédier', tone: 'err' as const }
     case 'wrong_status':
@@ -88,7 +88,9 @@ export function ScanBatchModal({
   const [cancelBlock, setCancelBlock] = useState<ScanBatchRow | null>(null)
   const [confirmClose, setConfirmClose] = useState(false)
   const [actionNotice, setActionNotice] = useState<string | null>(null)
-  const processRawRef = useRef<(raw: string) => void>(() => undefined)
+  const processRawRef = useRef<(raw: string, opts?: { force?: boolean }) => void>(
+    () => undefined,
+  )
   const inFlightRef = useRef(false)
   const lastDecodedRef = useRef<{ key: string; at: number }>({ key: '', at: 0 })
 
@@ -126,21 +128,26 @@ export function ScanBatchModal({
         return
       }
 
-      // Doublon client : même orderId déjà dans la liste
-      if (res.orderId && rows.some((r) => r.orderId === res.orderId)) {
+      // Doublon uniquement si une ligne OK existe déjà pour cette commande.
+      if (
+        res.orderId &&
+        rows.some((r) => r.orderId === res.orderId && r.verification === 'ok')
+      ) {
         scanBeep('double')
         setFlashZone('warn')
         setStatusMsg('Doublon — déjà scanné')
         onRowsChange((prev) =>
           prev.map((r) =>
-            r.orderId === res.orderId
+            r.orderId === res.orderId && r.verification === 'ok'
               ? { ...r, flash: true, message: 'Doublon — déjà scanné' }
               : r,
           ),
         )
         window.setTimeout(() => {
           onRowsChange((prev) =>
-            prev.map((r) => (r.orderId === res.orderId ? { ...r, flash: false } : r)),
+            prev.map((r) =>
+              r.orderId === res.orderId ? { ...r, flash: false } : r,
+            ),
           )
         }, 800)
         return
@@ -157,6 +164,26 @@ export function ScanBatchModal({
         setFlashZone('err')
       }
       setStatusMsg(res.message)
+
+      // Ligne en erreur (ou déjà présente hors OK) → mettre à jour sur place.
+      if (res.orderId && rows.some((r) => r.orderId === res.orderId)) {
+        onRowsChange((prev) =>
+          prev.map((r) =>
+            r.orderId === res.orderId
+              ? {
+                  ...r,
+                  ...res,
+                  id: r.id,
+                  at: Date.now(),
+                  flash: false,
+                }
+              : r,
+          ),
+        )
+        window.setTimeout(() => setFlashZone(null), 700)
+        return
+      }
+
       const row: ScanBatchRow = {
         ...res,
         id: `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
@@ -169,12 +196,17 @@ export function ScanBatchModal({
   )
 
   const processRaw = useCallback(
-    async (raw: string) => {
+    async (raw: string, opts?: { force?: boolean }) => {
       if (!token || !open) return
       const parsed = parseScanRaw(raw)
       const dedupeKey = parsed.orderToken || parsed.manifestToken || parsed.lookup || raw.trim()
       const now = Date.now()
-      if (dedupeKey && dedupeKey === lastDecodedRef.current.key && now - lastDecodedRef.current.at < 1500) {
+      if (
+        !opts?.force &&
+        dedupeKey &&
+        dedupeKey === lastDecodedRef.current.key &&
+        now - lastDecodedRef.current.at < 1500
+      ) {
         return
       }
       // Ref (pas React state) : la caméra peut décoder 10× avant le re-render de `busy`.
@@ -201,7 +233,7 @@ export function ScanBatchModal({
   )
 
   processRawRef.current = processRaw
-  useScanWedge({ enabled: open, onScan: (raw) => processRawRef.current(raw) })
+  useScanWedge({ enabled: open, onScan: (raw) => void processRawRef.current(raw) })
 
   function requestClose() {
     const pendingOk = rows.some((r) => r.verification === 'ok')
@@ -217,6 +249,7 @@ export function ScanBatchModal({
     if (!token || ids.length === 0) return
     setBusy(true)
     setActionNotice(null)
+    const busyWatch = window.setTimeout(() => setBusy(false), 15_000)
     try {
       const res = await scanBatch(token, {
         action,
@@ -249,6 +282,7 @@ export function ScanBatchModal({
       setActionNotice(e instanceof Error ? e.message : 'Erreur')
       return null
     } finally {
+      window.clearTimeout(busyWatch)
       setBusy(false)
     }
   }
@@ -438,10 +472,40 @@ export function ScanBatchModal({
                             <button
                               type="button"
                               disabled={busy}
-                              onClick={() => void processRawRef.current(r.raw)}
+                              onClick={() => void processRawRef.current(r.raw, { force: true })}
                               className="rounded-md px-1.5 py-0.5 text-[11px] font-medium text-neutral-700 underline-offset-2 hover:underline disabled:opacity-40 dark:text-neutral-200"
                             >
                               Réessayer
+                            </button>
+                          ) : null}
+                          {r.orderId ? (
+                            <button
+                              type="button"
+                              className="rounded-md px-1.5 py-0.5 text-[11px] font-medium text-neutral-700 underline-offset-2 hover:underline dark:text-neutral-200"
+                              onClick={() => {
+                                window.location.assign(
+                                  `/app/orders?order=${encodeURIComponent(r.orderId!)}`,
+                                )
+                              }}
+                            >
+                              Voir
+                            </button>
+                          ) : null}
+                          {r.orderId || r.raw ? (
+                            <button
+                              type="button"
+                              className="rounded-md px-1.5 py-0.5 text-[11px] font-medium text-neutral-700 underline-offset-2 hover:underline dark:text-neutral-200"
+                              onClick={() => {
+                                window.dispatchEvent(
+                                  new CustomEvent('erp:open-package-lookup', {
+                                    detail: {
+                                      code: r.raw || r.externalNumber || r.orderId,
+                                    },
+                                  }),
+                                )
+                              }}
+                            >
+                              Identifier
                             </button>
                           ) : null}
                           <button

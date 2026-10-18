@@ -22,6 +22,7 @@ import { PrismaService } from '../prisma/prisma.service'
 import { TenantProvisioningService, slugifyTenantName } from '../tenant/tenant-provisioning.service'
 
 import type { RegisterDto } from './dto/register.dto'
+import { JwtAuthCacheService } from './jwt-auth-cache.service'
 import type { JwtPayloadUser } from './strategies/jwt.strategy'
 import type { GoogleOAuthProfile } from './strategies/google.strategy'
 import {
@@ -43,6 +44,7 @@ export class AuthService {
     private readonly jwt: JwtService,
     private readonly tenantProvisioning: TenantProvisioningService,
     private readonly audit: PlatformAuditService,
+    private readonly jwtAuthCache: JwtAuthCacheService,
   ) {}
 
   /**
@@ -576,6 +578,7 @@ export class AuthService {
       where: { id: { in: ids } },
       data: { revokedAt: new Date(), refreshTokenHash: null },
     })
+    this.jwtAuthCache.invalidateUser(userId)
   }
 
   async revokeSession(sessionId: string, userId: string): Promise<void> {
@@ -583,6 +586,7 @@ export class AuthService {
       where: { id: sessionId, userId, revokedAt: null },
       data: { revokedAt: new Date(), refreshTokenHash: null },
     })
+    this.jwtAuthCache.invalidateSession(userId, sessionId)
   }
 
   async me(userId: string, sessionId?: string, audience?: TokenAudience) {

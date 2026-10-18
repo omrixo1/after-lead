@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import {
   AppWindow,
   ChevronDown,
@@ -8,6 +8,8 @@ import {
 } from 'lucide-react'
 import { NavLink, Outlet, useLocation } from 'react-router-dom'
 
+import { canManageApps } from '@/auth/access'
+import { useAuth } from '@/auth/auth-context'
 import {
   ShellFrame,
   SidebarBrand,
@@ -15,24 +17,107 @@ import {
   sidebarFadeClass,
   useSidebarCollapsed,
 } from '@/components/layout/shell-frame'
+import { SidebarSearch } from '@/components/layout/sidebar-search'
 import { ShellTopbar } from '@/components/layout/shell-topbar'
 import { UserMenu } from '@/components/layout/user-menu'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
-import { useI18n } from '@/lib/i18n'
+import { academyNavBadge } from '@/lib/academy-ui'
+import { fetchProductStats } from '@/lib/inventory-api'
+import { useI18n, type MessageKey } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 
-const ORDERS_CHILDREN = [
+type OrdersNavItem = { to: string; key: MessageKey; managersOnly?: boolean; end?: boolean }
+type ProductsNavItem = { to: string; key: MessageKey; end?: boolean; badge?: 'unmapped' }
+
+const ORDERS_CHILDREN: OrdersNavItem[] = [
+  { to: '/app/orders', key: 'nav.orders.list', end: true },
   { to: '/app/orders/confirmation', key: 'nav.orders.confirmation' },
+  { to: '/app/orders/supervision', key: 'nav.orders.supervision', managersOnly: true },
   { to: '/app/orders/returns', key: 'nav.orders.returns' },
   { to: '/app/orders/manifests', key: 'nav.orders.manifests' },
-] as const
+]
+
+const PRODUCTS_CHILDREN: ProductsNavItem[] = [
+  { to: '/app/products', key: 'nav.products.catalog', end: true },
+  { to: '/app/products/inventory', key: 'nav.products.inventory' },
+  { to: '/app/products/movements', key: 'nav.products.movements' },
+  { to: '/app/products/unmapped', key: 'nav.products.unmapped', badge: 'unmapped' },
+]
+
+const ORDERS_OPEN_KEY = 'erp-nav-orders-open'
+const PRODUCTS_OPEN_KEY = 'erp-nav-products-open'
+
+function readNavOpen(key: string, fallback: boolean) {
+  try {
+    const raw = localStorage.getItem(key)
+    if (raw === '1') return true
+    if (raw === '0') return false
+  } catch {
+    /* ignore */
+  }
+  return fallback
+}
 
 export function AppShell() {
   const { t } = useI18n()
+  const { user, token } = useAuth()
   const { collapsed, toggle } = useSidebarCollapsed()
   const location = useLocation()
   const ordersActive = location.pathname.startsWith('/app/orders')
-  const [ordersOpen, setOrdersOpen] = useState(ordersActive)
+  const productsActive = location.pathname.startsWith('/app/products')
+  const [ordersOpen, setOrdersOpen] = useState(() => readNavOpen(ORDERS_OPEN_KEY, ordersActive))
+  const [productsOpen, setProductsOpen] = useState(() =>
+    readNavOpen(PRODUCTS_OPEN_KEY, productsActive),
+  )
+  const [unmappedCount, setUnmappedCount] = useState(0)
+  /** Pas d’anim collapsible au premier paint (évite jank sidebar). */
+  const [navMotionReady, setNavMotionReady] = useState(false)
+  useEffect(() => {
+    const id = window.requestAnimationFrame(() => setNavMotionReady(true))
+    return () => window.cancelAnimationFrame(id)
+  }, [])
+
+  useEffect(() => {
+    if (ordersActive) setOrdersOpen(true)
+  }, [ordersActive])
+  useEffect(() => {
+    if (productsActive) setProductsOpen(true)
+  }, [productsActive])
+  useEffect(() => {
+    try {
+      localStorage.setItem(ORDERS_OPEN_KEY, ordersOpen ? '1' : '0')
+    } catch {
+      /* ignore */
+    }
+  }, [ordersOpen])
+  useEffect(() => {
+    try {
+      localStorage.setItem(PRODUCTS_OPEN_KEY, productsOpen ? '1' : '0')
+    } catch {
+      /* ignore */
+    }
+  }, [productsOpen])
+
+  useEffect(() => {
+    if (!token) return
+    let cancelled = false
+    void fetchProductStats(token)
+      .then((s) => {
+        if (!cancelled) setUnmappedCount(s.unmapped ?? 0)
+      })
+      .catch(() => {
+        if (!cancelled) setUnmappedCount(0)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [token, location.pathname])
+
+  const canSupervise = canManageApps(user)
+  const ordersChildren = useMemo(
+    () => ORDERS_CHILDREN.filter((item) => !item.managersOnly || canSupervise),
+    [canSupervise],
+  )
 
   return (
     <ShellFrame
@@ -40,6 +125,7 @@ export function AppShell() {
       sidebar={
         <>
           <SidebarBrand collapsed={collapsed} onToggle={toggle} />
+          <SidebarSearch collapsed={collapsed} />
           <nav
             className="flex min-h-0 flex-1 flex-col gap-[2px] overflow-x-hidden overflow-y-auto"
             aria-label={t('nav.app')}
@@ -47,39 +133,57 @@ export function AppShell() {
             <Collapsible open={collapsed ? false : ordersOpen} onOpenChange={setOrdersOpen}>
               <div className="flex flex-col gap-[2px]">
                 <div className="flex items-center gap-[2px]">
-                  <NavLink
-                    to="/app/orders"
-                    end
-                    title={t('nav.orders')}
-                    className={({ isActive }) =>
-                      cn(shellNavClass({ isActive: isActive || ordersActive, collapsed }), 'min-w-0 flex-1')
-                    }
-                  >
-                    <ShoppingCart />
-                    {collapsed ? (
+                  {collapsed ? (
+                    <NavLink
+                      to="/app/orders"
+                      end
+                      title={t('nav.orders.list')}
+                      className={({ isActive }) =>
+                        cn(
+                          shellNavClass({ isActive: isActive || ordersActive, collapsed }),
+                          'min-w-0 flex-1',
+                        )
+                      }
+                    >
+                      <ShoppingCart />
                       <span className="sr-only">{t('nav.orders')}</span>
-                    ) : (
-                      <span className={sidebarFadeClass(false)}>{t('nav.orders')}</span>
-                    )}
-                  </NavLink>
-                  {!collapsed ? (
+                    </NavLink>
+                  ) : (
                     <CollapsibleTrigger
                       type="button"
+                      title={t('nav.orders')}
                       aria-label={t('nav.orders.toggle')}
-                      className="flex size-8 shrink-0 items-center justify-center rounded-[8px] text-[#e3e3e3] hover:bg-white/10 hover:text-white"
+                      className={cn(
+                        shellNavClass({ isActive: ordersActive, collapsed: false }),
+                        'min-w-0 flex-1 cursor-pointer',
+                      )}
                     >
+                      <ShoppingCart />
+                      <span className={cn(sidebarFadeClass(false), 'text-start')}>
+                        {t('nav.orders')}
+                      </span>
                       <ChevronDown
-                        className={cn('size-4 transition-transform', ordersOpen && 'rotate-180')}
+                        className={cn(
+                          'ms-auto size-4 shrink-0 opacity-70 transition-transform',
+                          ordersOpen && 'rotate-180',
+                        )}
                       />
                     </CollapsibleTrigger>
-                  ) : null}
+                  )}
                 </div>
                 {!collapsed ? (
-                  <CollapsibleContent className="ms-3 flex flex-col gap-[2px] border-s border-white/10 ps-2">
-                    {ORDERS_CHILDREN.map((item) => (
+                  <CollapsibleContent
+                    className={cn(
+                      'ms-3 flex flex-col gap-[2px] border-s border-white/10 ps-2',
+                      !navMotionReady &&
+                        'data-[state=open]:animate-none data-[state=closed]:animate-none',
+                    )}
+                  >
+                    {ordersChildren.map((item) => (
                       <NavLink
                         key={item.to}
                         to={item.to}
+                        end={item.end}
                         title={t(item.key)}
                         className={({ isActive }) =>
                           cn(shellNavClass({ isActive, collapsed: false }), 'h-[28px] text-[12px]')
@@ -93,19 +197,72 @@ export function AppShell() {
               </div>
             </Collapsible>
 
-            <NavLink
-              to="/app/products"
-              title={t('nav.products')}
-              className={({ isActive }) => shellNavClass({ isActive, collapsed })}
-            >
-              <Package />
-              {collapsed ? (
-                <span className="sr-only">{t('nav.products')}</span>
-              ) : (
-                <span className={sidebarFadeClass(false)}>{t('nav.products')}</span>
-              )}
-            </NavLink>
-
+            <Collapsible open={collapsed ? false : productsOpen} onOpenChange={setProductsOpen}>
+              <div className="flex flex-col gap-[2px]">
+                <div className="flex items-center gap-[2px]">
+                  <NavLink
+                    to="/app/products"
+                    end
+                    title={t('nav.products')}
+                    className={({ isActive }) =>
+                      cn(
+                        shellNavClass({ isActive: isActive || productsActive, collapsed }),
+                        'min-w-0 flex-1',
+                      )
+                    }
+                  >
+                    <Package />
+                    {collapsed ? (
+                      <span className="sr-only">{t('nav.products')}</span>
+                    ) : (
+                      <span className={sidebarFadeClass(false)}>{t('nav.products')}</span>
+                    )}
+                  </NavLink>
+                  {!collapsed ? (
+                    <CollapsibleTrigger
+                      type="button"
+                      aria-label={t('nav.products.toggle')}
+                      className="flex size-8 shrink-0 items-center justify-center rounded-[8px] text-[#e3e3e3] hover:bg-white/10 hover:text-white"
+                    >
+                      <ChevronDown
+                        className={cn('size-4 transition-transform', productsOpen && 'rotate-180')}
+                      />
+                    </CollapsibleTrigger>
+                  ) : null}
+                </div>
+                {!collapsed ? (
+                  <CollapsibleContent
+                    className={cn(
+                      'ms-3 flex flex-col gap-[2px] border-s border-white/10 ps-2',
+                      !navMotionReady &&
+                        'data-[state=open]:animate-none data-[state=closed]:animate-none',
+                    )}
+                  >
+                    {PRODUCTS_CHILDREN.map((item) => (
+                      <NavLink
+                        key={item.to}
+                        to={item.to}
+                        end={item.end}
+                        title={t(item.key)}
+                        className={({ isActive }) =>
+                          cn(
+                            shellNavClass({ isActive, collapsed: false }),
+                            'h-[28px] justify-between gap-2 text-[12px]',
+                          )
+                        }
+                      >
+                        <span className={sidebarFadeClass(false)}>{t(item.key)}</span>
+                        {item.badge === 'unmapped' && unmappedCount > 0 ? (
+                          <span className={cn(academyNavBadge, 'ms-auto')}>{unmappedCount}</span>
+                        ) : null}
+                      </NavLink>
+                    ))}
+                  </CollapsibleContent>
+                ) : null}
+              </div>
+            </Collapsible>
+          </nav>
+          <div className="mt-[8px] flex flex-col gap-[2px]">
             <NavLink
               to="/app/apps"
               title={t('nav.apps')}
@@ -118,7 +275,6 @@ export function AppShell() {
                 <span className={sidebarFadeClass(false)}>{t('nav.apps')}</span>
               )}
             </NavLink>
-
             <NavLink
               to="/app/settings"
               title={t('nav.settings')}
@@ -131,8 +287,6 @@ export function AppShell() {
                 <span className={sidebarFadeClass(false)}>{t('nav.settings')}</span>
               )}
             </NavLink>
-          </nav>
-          <div className="mt-[8px]">
             <UserMenu variant="sidebar" collapsed={collapsed} />
           </div>
         </>

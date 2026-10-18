@@ -9,7 +9,7 @@ export default defineConfig(({ mode }) => {
     env.VITE_DASHBOARD_API_URL?.trim() || 'http://localhost:3003'
   ).replace(/\/$/, '')
   const apiProxyTarget = (
-    env.VITE_API_URL?.trim() || 'http://localhost:5002'
+    env.VITE_API_URL?.trim() || 'http://localhost:5001'
   ).replace(/\/$/, '')
 
   return {

@@ -1,10 +1,18 @@
-import { Injectable, Logger } from '@nestjs/common'
-import { ProductStatus, type AppConnection, type Prisma } from '@prisma/client'
+import { forwardRef, Inject, Injectable, Logger } from '@nestjs/common'
+import {
+  Prisma,
+  ProductStatus,
+  type AppConnection,
+} from '@prisma/client'
 
 import { ConnectionsService } from '../apps/core/connections.service'
 import { PrismaService } from '../prisma/prisma.service'
 import type { CatalogVariantInput } from './inventory.types'
+import { normalizeShopifyGidOrId } from './shopify-id'
+import { StockService } from './stock.service'
 import { WarehouseService } from './warehouse.service'
+
+type Db = Prisma.TransactionClient | PrismaService
 
 @Injectable()
 export class CatalogSyncService {
@@ -14,32 +22,223 @@ export class CatalogSyncService {
     private readonly prisma: PrismaService,
     private readonly connections: ConnectionsService,
     private readonly warehouses: WarehouseService,
+    @Inject(forwardRef(() => StockService))
+    private readonly stock: StockService,
   ) {}
 
   /**
-   * Upsert catalogue depuis un canal : match SKU tenant → mapping partagé,
-   * sinon crée Product/Variant + mapping.
+   * Upsert catalogue depuis un canal.
+   * Product : ChannelProduct (connectionId, externalProductId) — unique DB.
+   * Variant : ProductMapping (connectionId, externalVariantId) — unique DB.
    */
   async upsertCatalogVariant(args: {
     tenantId: string
     connectionId: string
     input: CatalogVariantInput
-    importShopifyStock?: boolean
+    importChannelStock?: boolean
     db?: Prisma.TransactionClient
   }) {
     const db = args.db ?? this.prisma
     const { tenantId, connectionId, input } = args
     const sku = input.sku?.trim() || null
-    const externalVariantId = String(input.externalVariantId)
+    const externalVariantId = normalizeShopifyGidOrId(input.externalVariantId)
+    const externalProductId = normalizeShopifyGidOrId(input.externalProductId)
+    if (!externalVariantId) {
+      throw new Error('externalVariantId requis')
+    }
 
-    let variant =
-      sku
-        ? await db.variant.findFirst({
-            where: { tenantId, sku },
+    const productId = externalProductId
+      ? await this.ensureChannelProduct({
+          db,
+          tenantId,
+          connectionId,
+          externalProductId,
+          input,
+        })
+      : await this.createStandaloneProduct(db, tenantId, input)
+
+    const existingMap = await db.productMapping.findUnique({
+      where: {
+        connectionId_externalVariantId: { connectionId, externalVariantId },
+      },
+      include: { variant: true },
+    })
+
+    let variant = existingMap?.variant ?? null
+
+    // SKU partagé multi-canal uniquement si pas déjà mappé sur cette connexion
+    if (!variant && sku) {
+      const bySku = await db.variant.findFirst({ where: { tenantId, sku } })
+      if (bySku) {
+        // Attacher au ChannelProduct de ce canal si différent
+        if (bySku.productId !== productId) {
+          await db.variant.update({
+            where: { id: bySku.id },
+            data: { productId },
           })
-        : null
+          variant = { ...bySku, productId }
+        } else {
+          variant = bySku
+        }
+      }
+    }
+
+    const tracked = input.inventoryTracked !== false
+    const requiresShipping = input.requiresShipping !== false
+
+    const costPrice =
+      input.costPrice != null && Number.isFinite(input.costPrice) ? input.costPrice : null
 
     if (!variant) {
+      variant = await db.variant.create({
+        data: {
+          tenantId,
+          productId,
+          sku,
+          title: input.variantTitle || 'Default',
+          barcode: input.barcode ?? null,
+          price: input.price,
+          costPrice,
+          imageUrl: input.imageUrl ?? input.productImageUrl ?? null,
+          weightGrams: input.weightGrams ?? null,
+          inventoryTracked: tracked,
+          requiresShipping,
+        },
+      })
+    } else {
+      await db.variant.update({
+        where: { id: variant.id },
+        data: {
+          productId,
+          title: input.variantTitle || variant.title,
+          barcode: input.barcode ?? variant.barcode,
+          price: input.price,
+          ...(costPrice != null ? { costPrice } : {}),
+          imageUrl: input.imageUrl ?? variant.imageUrl,
+          weightGrams: input.weightGrams ?? variant.weightGrams,
+          sku: sku ?? variant.sku,
+          inventoryTracked: tracked,
+          requiresShipping,
+        },
+      })
+      variant = { ...variant, productId }
+    }
+
+    await db.product.update({
+      where: { id: productId },
+      data: {
+        title: input.productTitle || undefined,
+        description: input.description ?? undefined,
+        imageUrl: input.productImageUrl ?? undefined,
+        status: ProductStatus.ACTIVE,
+      },
+    })
+
+    const mapping = await db.productMapping.upsert({
+      where: {
+        connectionId_externalVariantId: { connectionId, externalVariantId },
+      },
+      create: {
+        connectionId,
+        externalProductId: externalProductId || null,
+        externalVariantId,
+        externalSku: sku,
+        sku,
+        inventoryItemId: input.inventoryItemId
+          ? normalizeShopifyGidOrId(input.inventoryItemId)
+          : null,
+        variantId: variant.id,
+        active: true,
+      },
+      update: {
+        externalProductId: externalProductId || null,
+        externalSku: sku,
+        sku,
+        inventoryItemId: input.inventoryItemId
+          ? normalizeShopifyGidOrId(input.inventoryItemId)
+          : null,
+        variantId: variant.id,
+        active: true,
+      },
+    })
+
+    let stockImported = false
+    if (args.importChannelStock) {
+      stockImported = await this.applyChannelStockImport({
+        db,
+        tenantId,
+        variantId: variant.id,
+        tracked,
+        channelOnHand: input.channelOnHand,
+      })
+    }
+
+    return { variant, mapping, stockImported }
+  }
+
+  /** ADJUST vers la qty Shopify — délègue à StockService (seul writer onHand). */
+  async applyChannelStockImport(args: {
+    db: Db
+    tenantId: string
+    variantId: string
+    tracked: boolean
+    channelOnHand: number | null | undefined
+    reason?: string
+    actorUserId?: string
+    warehouseId?: string | null
+  }): Promise<boolean> {
+    const { db, tenantId, variantId, tracked } = args
+    if (!tracked) {
+      await db.variant.update({
+        where: { id: variantId },
+        data: { inventoryTracked: false },
+      })
+      return false
+    }
+
+    if (args.channelOnHand == null || !Number.isFinite(args.channelOnHand)) {
+      return false
+    }
+
+    const tx = db === this.prisma ? undefined : (db as Prisma.TransactionClient)
+    return this.stock.applyChannelOnHandTarget({
+      tenantId,
+      variantId,
+      targetOnHand: args.channelOnHand,
+      reason: args.reason ?? 'Import canal',
+      actorUserId: args.actorUserId,
+      warehouseId: args.warehouseId,
+      tx,
+    })
+  }
+
+  private async ensureChannelProduct(args: {
+    db: Db
+    tenantId: string
+    connectionId: string
+    externalProductId: string
+    input: CatalogVariantInput
+  }): Promise<string> {
+    const { db, tenantId, connectionId, externalProductId, input } = args
+    const existing = await db.channelProduct.findUnique({
+      where: {
+        connectionId_externalProductId: { connectionId, externalProductId },
+      },
+    })
+    if (existing) {
+      await db.product.update({
+        where: { id: existing.productId },
+        data: {
+          title: input.productTitle || undefined,
+          description: input.description ?? undefined,
+          imageUrl: input.productImageUrl ?? input.imageUrl ?? undefined,
+          status: ProductStatus.ACTIVE,
+        },
+      })
+      return existing.productId
+    }
+
+    try {
       const product = await db.product.create({
         data: {
           tenantId,
@@ -49,95 +248,41 @@ export class CatalogSyncService {
           status: ProductStatus.ACTIVE,
         },
       })
-      variant = await db.variant.create({
+      await db.channelProduct.create({
         data: {
-          tenantId,
+          connectionId,
+          externalProductId,
           productId: product.id,
-          sku,
-          title: input.variantTitle || 'Default',
-          barcode: input.barcode ?? null,
-          price: input.price,
-          imageUrl: input.imageUrl ?? input.productImageUrl ?? null,
-          weightGrams: input.weightGrams ?? null,
         },
       })
-    } else {
-      await db.variant.update({
-        where: { id: variant.id },
-        data: {
-          title: input.variantTitle || variant.title,
-          barcode: input.barcode ?? variant.barcode,
-          price: input.price,
-          imageUrl: input.imageUrl ?? variant.imageUrl,
-          weightGrams: input.weightGrams ?? variant.weightGrams,
+      return product.id
+    } catch (err) {
+      // Course: un autre upsert a créé le ChannelProduct
+      const raced = await db.channelProduct.findUnique({
+        where: {
+          connectionId_externalProductId: { connectionId, externalProductId },
         },
       })
-      await db.product.update({
-        where: { id: variant.productId },
-        data: {
-          title: input.productTitle || undefined,
-          imageUrl: input.productImageUrl ?? undefined,
-          status: ProductStatus.ACTIVE,
-        },
-      })
+      if (raced) return raced.productId
+      throw err
     }
+  }
 
-    const mapping = await db.productMapping.upsert({
-      where: {
-        connectionId_externalVariantId: { connectionId, externalVariantId },
-      },
-      create: {
-        connectionId,
-        externalProductId: input.externalProductId,
-        externalVariantId,
-        externalSku: sku,
-        sku,
-        inventoryItemId: input.inventoryItemId ?? null,
-        variantId: variant.id,
-        active: true,
-      },
-      update: {
-        externalProductId: input.externalProductId,
-        externalSku: sku,
-        sku,
-        inventoryItemId: input.inventoryItemId ?? null,
-        variantId: variant.id,
-        active: true,
+  private async createStandaloneProduct(
+    db: Db,
+    tenantId: string,
+    input: CatalogVariantInput,
+  ): Promise<string> {
+    const product = await db.product.create({
+      data: {
+        tenantId,
+        title: input.productTitle || 'Produit',
+        description: input.description ?? null,
+        imageUrl: input.productImageUrl ?? input.imageUrl ?? null,
+        status: ProductStatus.ACTIVE,
       },
     })
-
-    if (
-      args.importShopifyStock &&
-      input.shopifyOnHand != null &&
-      Number.isFinite(input.shopifyOnHand)
-    ) {
-      const wh = await this.warehouses.ensureDefaultWarehouse(tenantId, db)
-      const level = await db.inventoryLevel.findUnique({
-        where: { variantId_warehouseId: { variantId: variant.id, warehouseId: wh.id } },
-      })
-      if (!level) {
-        await db.inventoryLevel.create({
-          data: {
-            variantId: variant.id,
-            warehouseId: wh.id,
-            onHand: Math.max(0, Math.floor(input.shopifyOnHand)),
-            reserved: 0,
-          },
-        })
-        await db.inventoryMovement.create({
-          data: {
-            tenantId,
-            variantId: variant.id,
-            warehouseId: wh.id,
-            type: 'RECEIVE',
-            qty: Math.max(0, Math.floor(input.shopifyOnHand)),
-            reason: 'import_shopify_initial',
-          },
-        })
-      }
-    }
-
-    return { variant, mapping }
+    return product.id
   }
 
   async deactivateMapping(args: {
@@ -147,11 +292,12 @@ export class CatalogSyncService {
     db?: Prisma.TransactionClient
   }) {
     const db = args.db ?? this.prisma
+    const externalVariantId = normalizeShopifyGidOrId(args.externalVariantId)
     const mapping = await db.productMapping.findUnique({
       where: {
         connectionId_externalVariantId: {
           connectionId: args.connectionId,
-          externalVariantId: args.externalVariantId,
+          externalVariantId,
         },
       },
       include: { variant: true },
@@ -182,8 +328,9 @@ export class CatalogSyncService {
     db?: Prisma.TransactionClient
   }) {
     const db = args.db ?? this.prisma
+    const externalProductId = normalizeShopifyGidOrId(args.externalProductId)
     const maps = await db.productMapping.findMany({
-      where: { connectionId: args.connectionId, externalProductId: args.externalProductId },
+      where: { connectionId: args.connectionId, externalProductId },
     })
     for (const m of maps) {
       await this.deactivateMapping({
@@ -195,7 +342,10 @@ export class CatalogSyncService {
     }
   }
 
-  /** Resolve order lines → variantId + mappingStatus ; crée mapping candidat si inconnu. */
+  /**
+   * Resolve order lines → variantId + mappingStatus.
+   * Sans externalVariantId : SKU → titre exact (connexion) → CUSTOM (EasySell / upsell).
+   */
   async enrichOrderLines(args: {
     tenantId: string
     connectionId: string | null | undefined
@@ -205,11 +355,21 @@ export class CatalogSyncService {
     const db = args.db ?? this.prisma
     const out: Array<Record<string, unknown>> = []
     for (const line of args.lines) {
-      const externalVariantId =
-        line.externalVariantId != null ? String(line.externalVariantId) : null
+      const externalVariantId = normalizeShopifyGidOrId(
+        line.externalVariantId != null ? String(line.externalVariantId) : '',
+      )
       const sku = line.sku != null ? String(line.sku).trim() : null
-      let variantId: string | null = null
-      let mappingStatus: 'MAPPED' | 'UNMAPPED' = 'UNMAPPED'
+      const title = line.title != null ? String(line.title).trim() : ''
+      let variantId: string | null =
+        line.variantId != null && String(line.variantId) ? String(line.variantId) : null
+      let mappingStatus: 'MAPPED' | 'UNMAPPED' | 'CUSTOM' =
+        (line.mappingStatus as 'MAPPED' | 'UNMAPPED' | 'CUSTOM' | undefined) ?? 'UNMAPPED'
+      let lineType: 'PRODUCT' | 'CUSTOM' =
+        line.lineType === 'CUSTOM' ? 'CUSTOM' : 'PRODUCT'
+      let catalogTitle: string | undefined =
+        typeof line.catalogTitle === 'string' ? line.catalogTitle : undefined
+      let catalogImageUrl: string | undefined =
+        typeof line.catalogImageUrl === 'string' ? line.catalogImageUrl : undefined
 
       if (args.connectionId && externalVariantId) {
         const mapping = await db.productMapping.findUnique({
@@ -223,30 +383,43 @@ export class CatalogSyncService {
         if (mapping?.variantId && mapping.active) {
           variantId = mapping.variantId
           mappingStatus = 'MAPPED'
+          lineType = 'PRODUCT'
         } else if (!mapping) {
-          await db.productMapping.create({
-            data: {
-              connectionId: args.connectionId,
-              externalProductId:
-                line.externalProductId != null ? String(line.externalProductId) : null,
-              externalVariantId,
-              externalSku: sku,
-              sku,
-              active: true,
-              variantId: null,
-            },
-          })
+          try {
+            await db.productMapping.create({
+              data: {
+                connectionId: args.connectionId,
+                externalProductId: line.externalProductId
+                  ? normalizeShopifyGidOrId(String(line.externalProductId))
+                  : null,
+                externalVariantId,
+                externalSku: sku,
+                sku,
+                active: true,
+                variantId: null,
+              },
+            })
+          } catch (err) {
+            if (
+              !(err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002')
+            ) {
+              throw err
+            }
+          }
         }
       }
 
       if (!variantId && sku) {
         const bySku = await db.variant.findFirst({
           where: { tenantId: args.tenantId, sku },
-          select: { id: true },
+          select: { id: true, title: true, imageUrl: true, product: { select: { title: true, imageUrl: true } } },
         })
         if (bySku) {
           variantId = bySku.id
           mappingStatus = 'MAPPED'
+          lineType = 'PRODUCT'
+          catalogTitle = bySku.product.title + (bySku.title ? ` — ${bySku.title}` : '')
+          catalogImageUrl = bySku.imageUrl || bySku.product.imageUrl || undefined
           if (args.connectionId && externalVariantId) {
             await db.productMapping.updateMany({
               where: { connectionId: args.connectionId, externalVariantId },
@@ -256,14 +429,69 @@ export class CatalogSyncService {
         }
       }
 
-      out.push({ ...line, variantId, mappingStatus })
+      // EasySell / custom : pas de variant_id → match titre exact sur variantes liées à la connexion
+      if (!variantId && !externalVariantId && title && args.connectionId) {
+        const byTitle = await db.variant.findFirst({
+          where: {
+            tenantId: args.tenantId,
+            OR: [
+              { title: { equals: title, mode: 'insensitive' } },
+              { product: { title: { equals: title, mode: 'insensitive' } } },
+            ],
+            mappings: { some: { connectionId: args.connectionId, active: true } },
+          },
+          select: {
+            id: true,
+            title: true,
+            imageUrl: true,
+            product: { select: { title: true, imageUrl: true } },
+          },
+        })
+        if (byTitle) {
+          variantId = byTitle.id
+          mappingStatus = 'MAPPED'
+          lineType = 'PRODUCT'
+          catalogTitle =
+            byTitle.product.title + (byTitle.title ? ` — ${byTitle.title}` : '')
+          catalogImageUrl = byTitle.imageUrl || byTitle.product.imageUrl || undefined
+        }
+      }
+
+      if (!variantId && !externalVariantId) {
+        mappingStatus = 'CUSTOM'
+        lineType = 'CUSTOM'
+      }
+
+      if (variantId && mappingStatus === 'MAPPED' && !catalogTitle) {
+        const v = await db.variant.findUnique({
+          where: { id: variantId },
+          select: {
+            title: true,
+            imageUrl: true,
+            product: { select: { title: true, imageUrl: true } },
+          },
+        })
+        if (v) {
+          catalogTitle = v.product.title + (v.title ? ` — ${v.title}` : '')
+          catalogImageUrl = v.imageUrl || v.product.imageUrl || undefined
+        }
+      }
+
+      out.push({
+        ...line,
+        variantId,
+        mappingStatus,
+        lineType,
+        ...(catalogTitle ? { catalogTitle } : {}),
+        ...(catalogImageUrl ? { catalogImageUrl } : {}),
+      })
     }
     return out
   }
 
   async syncConnectionCatalog(
     connection: AppConnection,
-    opts?: { importShopifyStock?: boolean },
+    opts?: { importChannelStock?: boolean },
   ): Promise<{ upserted: number }> {
     void this.connections
     void opts

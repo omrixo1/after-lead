@@ -7,6 +7,7 @@ import { defineConfig, loadEnv, type Plugin } from 'vite'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 import viteCompression from 'vite-plugin-compression'
+import { DEV_API_ORIGIN } from '../dev-api-port.mjs'
 
 const brotliCompress = promisify(zlib.brotliCompress)
 const STATIC_ASSET_RE = /\.(js|mjs|css|html|json|svg)$/i
@@ -53,7 +54,7 @@ export default defineConfig(({ mode }) => {
   const apiProxyTarget = (
     apiUrl && /^https?:\/\//i.test(apiUrl)
       ? apiUrl
-      : env.VITE_DEV_API_PROXY || 'http://localhost:5001'
+      : env.VITE_DEV_API_PROXY || DEV_API_ORIGIN
   ).replace(/\/$/, '')
 
   const productionCompression =
@@ -67,25 +68,26 @@ export default defineConfig(({ mode }) => {
     'process.env.NODE_ENV': JSON.stringify(mode === 'production' ? 'production' : 'development'),
   },
   resolve: {
+    // npm workspaces hoist deps to repo root — do not point at frontend/node_modules.
     alias: [
       { find: '@', replacement: path.resolve(__dirname, './src') },
       { find: '@afterlead/ui', replacement: path.resolve(__dirname, '../packages/ui/src') },
-      { find: 'react', replacement: path.resolve(__dirname, 'node_modules/react') },
-      { find: 'react-dom', replacement: path.resolve(__dirname, 'node_modules/react-dom') },
+      { find: 'react', replacement: path.resolve(__dirname, '../node_modules/react') },
+      { find: 'react-dom', replacement: path.resolve(__dirname, '../node_modules/react-dom') },
       ...(mode === 'production'
         ? ([
             {
               find: /^react-router$/,
               replacement: path.resolve(
                 __dirname,
-                'node_modules/react-router/dist/production/index.mjs',
+                '../node_modules/react-router/dist/production/index.mjs',
               ),
             },
             {
               find: /^react-router\/dom$/,
               replacement: path.resolve(
                 __dirname,
-                'node_modules/react-router/dist/production/dom-export.mjs',
+                '../node_modules/react-router/dist/production/dom-export.mjs',
               ),
             },
           ] as const)
@@ -94,7 +96,18 @@ export default defineConfig(({ mode }) => {
     dedupe: ['react', 'react-dom'],
   },
   optimizeDeps: {
-    include: ['react', 'react-dom', 'react/jsx-runtime', 'react-dom/client'],
+    // Prébundle lucide en dev : évite des dizaines de requêtes modules au cold start
+    // (le tree-shake prod reste géré par Rollup sur les imports nommés).
+    include: [
+      'react',
+      'react-dom',
+      'react/jsx-runtime',
+      'react-dom/client',
+      '@tanstack/react-query',
+      'react-router',
+      'react-router/dom',
+      'lucide-react',
+    ],
   },
   test: {
     environment: 'node',

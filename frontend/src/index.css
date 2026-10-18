@@ -1,7 +1,8 @@
 @import 'tailwindcss';
 @import 'tw-animate-css';
 @import 'shadcn/tailwind.css';
-@import '@fontsource-variable/nunito';
+@import './fonts-nunito.css';
+@import '@afterlead/ui/tokens.css';
 
 @custom-variant dark (&:is(.dark *));
 

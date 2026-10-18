@@ -11,7 +11,9 @@ import { ConfigService } from '@nestjs/config'
 import { MembershipRole, UserStatus } from '@prisma/client'
 import * as bcrypt from 'bcrypt'
 
+import { JwtAuthCacheService } from '../auth/jwt-auth-cache.service'
 import type { JwtPayloadUser } from '../auth/strategies/jwt.strategy'
+import { TenantContextService } from '../common/tenant/tenant-context.service'
 import { auditMetaFromRequest, PlatformAuditService } from '../platform-admin/platform-audit.service'
 import { PrismaService } from '../prisma/prisma.service'
 
@@ -27,6 +29,8 @@ export class TeamService {
     private readonly prisma: PrismaService,
     private readonly audit: PlatformAuditService,
     private readonly config: ConfigService,
+    private readonly jwtAuthCache: JwtAuthCacheService,
+    private readonly tenantContext: TenantContextService,
   ) {}
 
   async list(tenantId: string) {
@@ -38,6 +42,7 @@ export class TeamService {
           id: true,
           role: true,
           disabledAt: true,
+          dailyConfirmationGoal: true,
           createdAt: true,
           user: {
             select: {
@@ -293,6 +298,8 @@ export class TeamService {
       where: { id: membership.userId },
       data: { tokenVersion: { increment: 1 } },
     })
+    this.jwtAuthCache.invalidateUser(membership.userId)
+    this.tenantContext.invalidateUser(membership.userId)
 
     await this.audit.record({
       actorUserId: actor.sub,
@@ -336,6 +343,8 @@ export class TeamService {
       where: { id: membership.userId },
       data: { tokenVersion: { increment: 1 } },
     })
+    this.jwtAuthCache.invalidateUser(membership.userId)
+    this.tenantContext.invalidateUser(membership.userId)
 
     await this.audit.record({
       actorUserId: actor.sub,

@@ -47,60 +47,96 @@ export class ScanTokenService {
     return `${this.appBaseUrl()}/s/${rawToken}`
   }
 
-  /** Émet un token QR pour une commande (révoque l’actif précédent). */
-  async issueForOrder(tenantId: string, orderId: string): Promise<IssuedScanToken> {
+  private toIssued(orderId: string, raw: string): IssuedScanToken {
+    return {
+      token: raw,
+      url: this.shortUrl(raw),
+      orderId,
+      tokenPrefix: raw.slice(0, 8),
+    }
+  }
+
+  /**
+   * Émet un nouveau token. Par défaut révoque les actifs (nouvel envoi / rotation).
+   * `revokePrevious: false` — upgrade legacy sans invalider les étiquettes déjà collées.
+   */
+  async issueForOrder(
+    tenantId: string,
+    orderId: string,
+    opts?: { revokePrevious?: boolean },
+  ): Promise<IssuedScanToken> {
     const order = await this.prisma.order.findFirst({
       where: { id: orderId, tenantId },
       select: { id: true },
     })
     if (!order) throw new NotFoundException('Commande introuvable')
 
+    const revokePrevious = opts?.revokePrevious !== false
     const raw = randomBytes(24).toString('base64url')
     const tokenHash = this.hashToken(raw)
     const tokenPrefix = raw.slice(0, 8)
 
     await this.prisma.$transaction(async (tx) => {
-      await tx.orderScanToken.updateMany({
-        where: { orderId, revokedAt: null },
-        data: { revokedAt: new Date() },
-      })
+      if (revokePrevious) {
+        await tx.orderScanToken.updateMany({
+          where: { orderId, revokedAt: null },
+          data: { revokedAt: new Date() },
+        })
+      }
       await tx.orderScanToken.create({
         data: {
           tenantId,
           orderId,
           tokenHash,
           tokenPrefix,
+          rawToken: raw,
         },
       })
     })
 
-    return {
-      token: raw,
-      url: this.shortUrl(raw),
-      orderId,
-      tokenPrefix,
-    }
+    return this.toIssued(orderId, raw)
   }
 
-  /** Réémet (rotation à la réimpression). */
+  /** Rotation volontaire (nouvel envoi après annulation). */
   async rotateForOrder(tenantId: string, orderId: string): Promise<IssuedScanToken> {
-    return this.issueForOrder(tenantId, orderId)
+    return this.issueForOrder(tenantId, orderId, { revokePrevious: true })
   }
 
-  async ensureActiveUrl(tenantId: string, orderId: string): Promise<IssuedScanToken> {
-    const active = await this.prisma.orderScanToken.findFirst({
+  /** Révoque tous les tokens d’une commande (Annuler l’envoi). */
+  async revokeAllForOrder(tenantId: string, orderId: string): Promise<number> {
+    const res = await this.prisma.orderScanToken.updateMany({
       where: { tenantId, orderId, revokedAt: null },
-      orderBy: { createdAt: 'desc' },
+      data: { revokedAt: new Date() },
     })
-    // Le secret brut n’est pas stocké (hash seul) : un QR imprimable exige un nouveau token.
-    // S’il n’y en a pas, ou s’il est révoqué, on en émet un. On en émet aussi à chaque
-    // impression réussie pour que le SVG contienne une URL scannable.
-    if (!active) return this.issueForOrder(tenantId, orderId)
-    return this.issueForOrder(tenantId, orderId)
+    return res.count
   }
 
   /**
-   * Expéditions sans token actif (révoqué ou absent) : en émet un.
+   * Token pour impression / réimpression : même secret → même QR.
+   * Ne révoque jamais un token actif.
+   */
+  async ensureForPrint(tenantId: string, orderId: string): Promise<IssuedScanToken> {
+    const withRaw = await this.prisma.orderScanToken.findFirst({
+      where: { tenantId, orderId, revokedAt: null, rawToken: { not: null } },
+      orderBy: { createdAt: 'desc' },
+      select: { orderId: true, rawToken: true },
+    })
+    if (withRaw?.rawToken) {
+      return this.toIssued(withRaw.orderId, withRaw.rawToken)
+    }
+
+    // Legacy (hash seul) : nouvel enregistrement imprimable, sans révoquer l’ancien hash
+    // pour que les étiquettes déjà collées restent scannables.
+    return this.issueForOrder(tenantId, orderId, { revokePrevious: false })
+  }
+
+  /** Alias historique — même sémantique que ensureForPrint (stable). */
+  async ensureActiveUrl(tenantId: string, orderId: string): Promise<IssuedScanToken> {
+    return this.ensureForPrint(tenantId, orderId)
+  }
+
+  /**
+   * Expéditions sans token actif : en émet un.
    * Ne tourne pas les tokens déjà actifs.
    */
   async repairMissingTokens(): Promise<{ checked: number; issued: number }> {
@@ -115,7 +151,7 @@ export class ScanTokenService {
         select: { id: true },
       })
       if (active) continue
-      await this.issueForOrder(order.tenantId, order.id)
+      await this.issueForOrder(order.tenantId, order.id, { revokePrevious: false })
       issued += 1
     }
     return { checked: orders.length, issued }
@@ -138,8 +174,8 @@ export class ScanTokenService {
   }
 
   /**
-   * Lookup QR token incluant les révoqués (réimpression).
-   * `unknown` = hash inconnu ; ne pas confondre avec un autre tenant.
+   * Lookup QR. Un token révoqué sur un envoi encore actif reste accepté
+   * (étiquettes collées avant une ancienne rotation). Sinon → revoked (Envoi annulé).
    */
   async lookupToken(raw: string): Promise<
     | {
@@ -156,23 +192,49 @@ export class ScanTokenService {
     const row = await this.prisma.orderScanToken.findFirst({
       where: { tokenHash },
       include: {
-        order: { select: { id: true, tenantId: true, status: true, cancelled: true } },
+        order: {
+          select: {
+            id: true,
+            tenantId: true,
+            status: true,
+            cancelled: true,
+            shipmentSyncedAt: true,
+          },
+        },
       },
     })
     if (!row) return { state: 'unknown' }
+
+    const order = row.order
+    const shipmentDead =
+      order.cancelled ||
+      order.status === OrderStatus.CANCELLED ||
+      order.shipmentSyncedAt == null
+
     if (row.revokedAt) {
+      if (shipmentDead) {
+        return {
+          state: 'revoked',
+          tenantId: order.tenantId,
+          orderId: order.id,
+        }
+      }
+      // Envoi toujours actif : ancienne étiquette encore valide.
       return {
-        state: 'revoked',
-        tenantId: row.order.tenantId,
-        orderId: row.order.id,
+        state: 'active',
+        tenantId: order.tenantId,
+        orderId: order.id,
+        status: order.status,
+        cancelled: false,
       }
     }
+
     return {
       state: 'active',
-      tenantId: row.order.tenantId,
-      orderId: row.order.id,
-      status: row.order.status,
-      cancelled: row.order.cancelled || row.order.status === OrderStatus.CANCELLED,
+      tenantId: order.tenantId,
+      orderId: order.id,
+      status: order.status,
+      cancelled: order.cancelled || order.status === OrderStatus.CANCELLED,
     }
   }
 

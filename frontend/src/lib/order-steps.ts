@@ -62,10 +62,13 @@ export const DEFAULT_STEPS: OrderStep[] = [
   { id: 'shipped', name: 'Expédiées', labelKey: 'orders.shipped', slug: 'shipped', color: 'sky', code: 'EX', active: true, accounting: true, isDefault: false, cancellation: false },
   { id: 'underDelivery', name: 'En cours de livraison', labelKey: 'orders.inDelivery', slug: 'underDelivery', color: 'teal', code: 'EL', active: true, accounting: false, isDefault: false, cancellation: false },
   { id: 'delivered', name: 'Livrées', labelKey: 'orders.delivered', slug: 'delivered', color: 'green', code: 'LI', active: true, accounting: true, isDefault: false, cancellation: false },
-  { id: 'returnPending', name: 'Retour non reçu', labelKey: 'orders.returnPending', slug: 'returnPending', color: 'rose', code: 'RN', active: true, accounting: false, isDefault: false, cancellation: true },
+  { id: 'packing', name: 'En préparation', labelKey: 'orders.packing', slug: 'packing', color: 'indigo', code: 'EP', active: true, accounting: true, isDefault: false, cancellation: false },
+  { id: 'deliveryFailed', name: 'Échec livraison', labelKey: 'orders.deliveryFailed', slug: 'deliveryFailed', color: 'red', code: 'EL', active: true, accounting: false, isDefault: false, cancellation: false },
+  { id: 'returnPending', name: 'Retour en cours', labelKey: 'orders.returnPending', slug: 'returnPending', color: 'rose', code: 'RN', active: true, accounting: false, isDefault: false, cancellation: true },
   { id: 'cancelled', name: 'Annulées', labelKey: 'orders.cancelled', slug: 'cancelled', color: 'red', code: 'AN', active: true, accounting: false, isDefault: false, cancellation: true },
-  { id: 'returnReceived', name: 'Retour reçu', labelKey: 'orders.returnReceived', slug: 'returnReceived', color: 'orange', code: 'RR', active: true, accounting: false, isDefault: false, cancellation: true },
+  { id: 'returnReceived', name: 'Retournée', labelKey: 'orders.returnReceived', slug: 'returnReceived', color: 'orange', code: 'RR', active: true, accounting: false, isDefault: false, cancellation: true },
   { id: 'paid', name: 'Payées', labelKey: 'orders.paidTab', slug: 'paid', color: 'green', code: 'PY', active: true, accounting: true, isDefault: false, cancellation: false },
+  { id: 'unreachable', name: 'Injoignables', labelKey: 'orders.unreachable', slug: 'unreachable', color: 'stone', code: 'IN', active: true, accounting: false, isDefault: false, cancellation: false },
 ]
 
 const SLUG_IDS = new Set(ORDER_SLUGS.map((item) => item.id))

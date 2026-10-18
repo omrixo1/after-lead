@@ -71,7 +71,7 @@ export class ScanResolveService {
         return {
           kind: 'revoked',
           orderId: hit.orderId,
-          message: 'Ancien bordereau — utilisez le dernier imprimé',
+          message: 'Envoi annulé',
         }
       } else {
         if (hit.tenantId !== args.tenantId) {

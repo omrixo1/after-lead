@@ -1,4 +1,4 @@
-import { ChevronDown } from 'lucide-react'
+import { Check, ChevronDown } from 'lucide-react'
 import type { ReactNode } from 'react'
 
 import { cn } from '../cn'
@@ -22,12 +22,12 @@ export function CellPrimarySecondary({
     <div className="min-w-0">
       <div
         title={primary}
-        className={cn('truncate leading-5 font-medium', primarySize === 'sm' ? 'text-[13px]' : 'text-[14px]', dt.primary)}
+        className={cn(dt.truncate, 'leading-5 font-medium', primarySize === 'sm' ? 'text-[13px]' : 'text-[14px]', dt.primary)}
       >
         {primary}
       </div>
-      <div className={cn('flex min-w-0 items-center gap-1 text-[12px] leading-5 font-normal', dt.secondary, dt.nums)}>
-        <span className="min-w-0 truncate" title={secondaryTitle}>
+      <div className={cn('flex min-w-0 items-center gap-1 text-[12px] leading-4 font-normal', dt.secondary, dt.nums)}>
+        <span className={cn('min-w-0', dt.truncate)} title={secondaryTitle}>
           {secondary}
         </span>
         {accessory}
@@ -48,14 +48,14 @@ export function CellAmount({
   detail?: ReactNode
 }) {
   return (
-    <div className={cn('text-end', dt.nums)}>
-      <div className={cn('leading-5', zero ? cn('text-[13px] font-normal', dt.tertiary) : dt.primary)}>
-        <span className={zero ? undefined : 'text-[13px] font-semibold'}>{value}</span>
+    <div className={cn('text-end', dt.nums, dt.nowrap)}>
+      <div className={cn('inline-flex items-baseline gap-1 leading-5', zero ? dt.tertiary : dt.primary)}>
+        <span className={zero ? 'text-[13px] font-normal' : 'text-[13px] font-semibold'}>{value}</span>
         {currency ? (
-          <span className={cn('text-[12px] font-normal', zero ? dt.tertiary : dt.secondary)}> {currency}</span>
+          <span className={cn('text-[11px] font-normal', zero ? dt.tertiary : dt.secondary)}>{currency}</span>
         ) : null}
       </div>
-      {detail ? <div className={cn('text-[12px] leading-5 font-normal', dt.secondary)}>{detail}</div> : null}
+      {detail ? <div className={cn('text-[12px] leading-4 font-normal', dt.secondary)}>{detail}</div> : null}
     </div>
   )
 }
@@ -66,22 +66,25 @@ export function CellStatus({
   options,
   value,
   onChange,
+  icon,
 }: {
   label: string
   tone: StatusTone
   value: string
   options: { value: string; label: string }[]
   onChange: (value: string) => void
+  icon?: 'check'
 }) {
   return (
     <label
       className={cn(
-        'group/status relative -ms-2 inline-flex h-[22px] max-w-full items-center rounded-md px-2 text-[12px] leading-none font-medium',
+        'group/status relative inline-flex h-[22px] max-w-full items-center gap-1 rounded-[6px] px-2 text-[12px] leading-none font-medium',
         statusTone[tone],
       )}
     >
-      <span className="truncate">{label}</span>
-      <ChevronDown className="ms-1 size-3 shrink-0 opacity-0 group-hover/status:opacity-100" />
+      {icon === 'check' ? <Check className="size-3 shrink-0" strokeWidth={2.5} aria-hidden /> : null}
+      <span className={dt.truncate}>{label}</span>
+      <ChevronDown className="size-3 shrink-0 opacity-0 transition-opacity group-hover/status:opacity-70" />
       <select
         aria-label={label}
         className="absolute inset-0 cursor-pointer opacity-0"
@@ -98,9 +101,10 @@ export function CellStatus({
   )
 }
 
-export function CellDate({ label, title }: { label: string; title: string }) {
+export function CellDate({ label, title, urgent = false }: { label: string; title: string; urgent?: boolean }) {
   return (
-    <span title={title} className={cn('text-[13px] leading-5 font-normal', dt.meta, dt.nums)}>
+    <span title={title} className={cn('inline-flex items-center gap-1.5 text-[13px] leading-5 font-normal', dt.meta, dt.nums, dt.nowrap)}>
+      {urgent ? <span className="size-1.5 shrink-0 rounded-full bg-amber-500" aria-hidden /> : null}
       {label}
     </span>
   )

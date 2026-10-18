@@ -1,4 +1,8 @@
-import { normalizeTnPhone, type NormalizedOrder } from '../../core/normalized-order'
+import {
+  joinCustomerName,
+  normalizeTnPhone,
+  type NormalizedOrder,
+} from '../../core/normalized-order'
 
 function money(value: unknown): number {
   if (typeof value === 'number') return value
@@ -13,11 +17,10 @@ export function mapWooOrder(payload: unknown): NormalizedOrder {
   const lineItems = Array.isArray(order.line_items) ? order.line_items : []
 
   const name =
-    [shipping.first_name ?? billing.first_name, shipping.last_name ?? billing.last_name]
-      .filter(Boolean)
-      .map(String)
-      .join(' ')
-      .trim() || String(billing.email ?? `Woo #${order.id ?? ''}`)
+    joinCustomerName(
+      String(shipping.first_name ?? billing.first_name ?? ''),
+      String(shipping.last_name ?? billing.last_name ?? ''),
+    ) || String(billing.email ?? `Woo #${order.id ?? ''}`)
 
   const paymentMethod = String(order.payment_method ?? '')
   const isCod = paymentMethod === 'cod'

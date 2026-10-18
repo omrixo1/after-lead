@@ -56,7 +56,7 @@ export async function apiFetch<T>(
   } catch {
     throw new ApiError(
       0,
-      'Impossible de joindre l’API. Démarrez le backend (cd backend && npm run start:dev) sur le port 5002.',
+      'Impossible de joindre l’API. Démarrez le backend (cd backend && npm run start:dev) sur le port 5001.',
     )
   }
   const text = await res.text()

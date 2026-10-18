@@ -77,3 +77,15 @@ export function registerFromConnectionRequest(
     body: JSON.stringify(body),
   })
 }
+
+export function regenerateInstallLink(token: string, id: string) {
+  return apiFetch<{
+    request: ConnectionRequestRow
+    installUrl: string
+    installTokenExpiresAt: string
+    whatsappMessage?: string
+  }>(`/platform/apps/requests/${id}/regenerate-install-link`, {
+    method: 'POST',
+    token,
+  })
+}

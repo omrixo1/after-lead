@@ -1,10 +1,5 @@
-import { useI18n } from '@/lib/i18n'
-
-import { OrdersListView } from './OrdersListView'
+import { OrdersRichPage } from './OrdersRichPage'
 
 export function OrdersPage() {
-  const { t } = useI18n()
-  return (
-    <OrdersListView title={t('nav.orders')} emptyKey="orders.empty" label={t('nav.orders')} />
-  )
+  return <OrdersRichPage />
 }

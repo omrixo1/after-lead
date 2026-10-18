@@ -11,6 +11,7 @@ import type {
   HeadersMap,
   WebhookEventMeta,
 } from '../../core/app-adapter.interface'
+import { EMPTY_CAPABILITIES } from '../../core/app-adapter.interface'
 import type { NormalizedOrder } from '../../core/normalized-order'
 
 export abstract class ComingSoonAdapter implements AppAdapter {
@@ -21,13 +22,7 @@ export abstract class ComingSoonAdapter implements AppAdapter {
   abstract readonly authType: AppAuthType
   abstract readonly description: string
   readonly comingSoon = true
-  readonly capabilities = {
-    webhooks: false,
-    reconcile: false,
-    pushFulfillment: false,
-    cancel: false,
-    syncProducts: false,
-  }
+  readonly capabilities = EMPTY_CAPABILITIES
 
   catalogMeta(): AppCatalogMeta {
     return {

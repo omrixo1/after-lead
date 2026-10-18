@@ -37,6 +37,7 @@ describe('Shopify API version', () => {
     const fetchMock = jest.fn().mockResolvedValue({
       ok: true,
       status: 200,
+      headers: new Headers(),
       json: async () => ({
         data: { orders: { pageInfo: { hasNextPage: false, endCursor: null }, edges: [] } },
       }),
@@ -51,7 +52,7 @@ describe('Shopify API version', () => {
       }),
     }
     const adapter = new ShopifyAdapter(
-      {} as never,
+      { noteLastError: jest.fn(), recordAuthFailure: jest.fn() } as never,
       crypto as never,
       {
         get: (key: string) =>

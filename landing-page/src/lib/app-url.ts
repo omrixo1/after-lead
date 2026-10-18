@@ -1,7 +1,7 @@
 const PROD_APP_ORIGIN = 'https://app.afterlead.io'
 const DEV_APP_ORIGIN = 'http://localhost:3003'
 const PROD_API_ORIGIN = 'https://api.afterlead.io'
-const DEV_API_ORIGIN = 'http://localhost:5002'
+const DEV_API_ORIGIN = 'http://localhost:5001'
 
 function envAppOrigin(): string | null {
   const raw = process.env.NEXT_PUBLIC_APP_URL?.trim()

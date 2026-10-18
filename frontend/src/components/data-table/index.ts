@@ -7,8 +7,10 @@ export {
   DataTableCell,
   DataTableRow,
   dt,
+  dtDensity,
   dtFont,
   statusTone,
   type DataColumn,
   type StatusTone,
+  type TableDensity,
 } from '@afterlead/ui'

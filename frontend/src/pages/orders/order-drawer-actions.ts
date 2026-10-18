@@ -1,0 +1,21 @@
+/** @deprecated Importer depuis `@/pages/orders/order-actions`. */
+export {
+  buildDrawerActions,
+  getOrderActions,
+  getStatusPillActions,
+  intersectOrderActions,
+  notesEditable,
+  showLogisticsTab,
+  showPhoneCallActions,
+  showStockIndicators,
+  statusPillReadonly,
+  MANIFEST_STATUS_FR,
+  MOVEMENT_TYPE_FR,
+  type DrawerAction,
+  type DrawerActionId,
+  type DrawerUiStatus,
+  type OrderAction,
+  type OrderActionContext,
+  type OrderActionId,
+  type OrderUiStatus,
+} from './order-actions'

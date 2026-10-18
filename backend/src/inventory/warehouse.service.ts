@@ -1,22 +1,606 @@
-import { Injectable } from '@nestjs/common'
-import type { Prisma } from '@prisma/client'
+import {
+  BadRequestException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common'
+import { StockSourceMode, type Prisma, type Warehouse } from '@prisma/client'
 
+import { mapTnGovernorate } from '../orders/tn-governorates'
 import { PrismaService } from '../prisma/prisma.service'
+import { warehouseLocationMatches } from './shopify-id'
+
+export type WarehouseInput = {
+  name: string
+  governorate?: string | null
+  city?: string | null
+  address?: string | null
+  phone?: string | null
+  priority?: number
+  active?: boolean
+  isDefault?: boolean
+  useAsSender?: boolean
+}
+
+export type ChannelLocationForSync = {
+  id: string
+  legacyId: string | null
+  name: string
+  address: string | null
+  address1: string | null
+  city: string | null
+  province: string | null
+}
+
+export type ChannelWarehouseMapping = {
+  locationId: string
+  locationName: string
+  locationAddress: string | null
+  warehouseId: string | null
+  warehouseName: string | null
+  warehouseActive: boolean | null
+  warehouseIsDefault: boolean | null
+  externalLocationMissing?: boolean
+}
 
 @Injectable()
 export class WarehouseService {
   constructor(private readonly prisma: PrismaService) {}
+
+  private async isBoutiqueMode(tenantId: string): Promise<boolean> {
+    const s = await this.prisma.tenantInventorySettings.findUnique({
+      where: { tenantId },
+      select: { stockSourceMode: true },
+    })
+    return s?.stockSourceMode === StockSourceMode.CHANNEL
+  }
 
   async ensureDefaultWarehouse(
     tenantId: string,
     db: Prisma.TransactionClient | PrismaService = this.prisma,
   ) {
     const existing = await db.warehouse.findFirst({
-      where: { tenantId, isDefault: true },
+      where: { tenantId, isDefault: true, archivedAt: null },
     })
     if (existing) return existing
+    const anyDefault = await db.warehouse.findFirst({
+      where: { tenantId, isDefault: true },
+    })
+    if (anyDefault) {
+      return db.warehouse.update({
+        where: { id: anyDefault.id },
+        data: { archivedAt: null, active: true },
+      })
+    }
     return db.warehouse.create({
-      data: { tenantId, name: 'Entrepôt principal', isDefault: true },
+      data: {
+        tenantId,
+        name: 'Entrepôt principal',
+        code: 'MAIN',
+        isDefault: true,
+        active: true,
+        priority: 0,
+      },
+    })
+  }
+
+  async list(tenantId: string, opts?: { includeArchived?: boolean }) {
+    await this.ensureDefaultWarehouse(tenantId)
+    return this.prisma.warehouse.findMany({
+      where: {
+        tenantId,
+        ...(opts?.includeArchived ? {} : { archivedAt: null }),
+      },
+      orderBy: [{ isDefault: 'desc' }, { priority: 'asc' }, { name: 'asc' }],
+    })
+  }
+
+  /** Entrepôts actifs (non archivés), tri priorité. */
+  async listActiveOrdered(
+    tenantId: string,
+    db: Prisma.TransactionClient | PrismaService = this.prisma,
+  ): Promise<Warehouse[]> {
+    await this.ensureDefaultWarehouse(tenantId, db)
+    return db.warehouse.findMany({
+      where: { tenantId, archivedAt: null, active: true },
+      orderBy: [{ priority: 'asc' }, { name: 'asc' }],
+    })
+  }
+
+  async getOwned(tenantId: string, id: string) {
+    const wh = await this.prisma.warehouse.findFirst({ where: { id, tenantId } })
+    if (!wh) throw new NotFoundException('Entrepôt introuvable')
+    return wh
+  }
+
+  /** Code interne depuis le nom (jamais exposé / éditable côté UI). */
+  suggestCodeFromName(name: string): string {
+    const skip = new Set(['entrepot', 'warehouse', 'de', 'du', 'des', 'la', 'le', 'les', 'the'])
+    const words = name
+      .normalize('NFD')
+      .replace(/\p{M}/gu, '')
+      .split(/[^a-zA-Z0-9]+/)
+      .filter(Boolean)
+    const significant = words.filter((w) => !skip.has(w.toLowerCase()))
+    const pool = significant.length ? significant : words
+    if (!pool.length) return 'WH'
+    if (pool.length === 1) return pool[0]!.slice(0, 3).toUpperCase()
+    return pool
+      .map((w) => w[0]!)
+      .join('')
+      .slice(0, 4)
+      .toUpperCase()
+  }
+
+  /** Alloue un code unique par tenant (contrainte @@unique([tenantId, code])). */
+  private async allocateInternalCode(
+    tenantId: string,
+    name: string,
+    db: Prisma.TransactionClient | PrismaService = this.prisma,
+    excludeId?: string,
+  ): Promise<string> {
+    const base = this.suggestCodeFromName(name) || 'WH'
+    for (let i = 0; i < 50; i++) {
+      const candidate = i === 0 ? base : `${base}${i + 1}`.slice(0, 12)
+      const clash = await db.warehouse.findFirst({
+        where: {
+          tenantId,
+          code: candidate,
+          ...(excludeId ? { NOT: { id: excludeId } } : {}),
+        },
+        select: { id: true },
+      })
+      if (!clash) return candidate
+    }
+    return `WH${Date.now().toString(36).toUpperCase()}`.slice(0, 12)
+  }
+
+  async create(tenantId: string, input: WarehouseInput) {
+    if (await this.isBoutiqueMode(tenantId)) {
+      throw new BadRequestException(
+        'En mode Boutique, les entrepôts sont créés automatiquement depuis les emplacements de la boutique. Utilisez « Resynchroniser les emplacements ».',
+      )
+    }
+    const name = input.name?.trim()
+    if (!name) throw new BadRequestException('name requis')
+    if (!input.governorate?.trim()) {
+      throw new BadRequestException('governorate requis')
+    }
+
+    return this.prisma.$transaction(async (tx) => {
+      await this.ensureDefaultWarehouse(tenantId, tx)
+      const code = await this.allocateInternalCode(tenantId, name, tx)
+      const isDefault = Boolean(input.isDefault)
+      let priority: number
+      if (isDefault) {
+        await tx.warehouse.updateMany({
+          where: { tenantId, isDefault: true },
+          data: { isDefault: false },
+        })
+        await tx.warehouse.updateMany({
+          where: { tenantId, archivedAt: null },
+          data: { priority: { increment: 1 } },
+        })
+        priority = 0
+      } else {
+        const maxP = await tx.warehouse.aggregate({
+          where: { tenantId, archivedAt: null },
+          _max: { priority: true },
+        })
+        priority = (maxP._max.priority ?? -1) + 1
+      }
+      return tx.warehouse.create({
+        data: {
+          tenantId,
+          name,
+          code,
+          governorate: input.governorate!.trim(),
+          city: input.city?.trim() || null,
+          address: input.address?.trim() || null,
+          phone: input.phone?.trim() || null,
+          priority,
+          active: input.active !== false,
+          isDefault,
+        },
+      })
+    })
+  }
+
+  /**
+   * Sync 1:1 emplacements boutique actifs → entrepôts (mode Boutique).
+   * Les locations sont fournies par l’appelant (évite dépendance circulaire Nest).
+   */
+  async syncFromChannelLocations(
+    tenantId: string,
+    locations: ChannelLocationForSync[],
+  ): Promise<{
+    mappings: ChannelWarehouseMapping[]
+    created: number
+    updated: number
+    deactivated: number
+  }> {
+    if (!(await this.isBoutiqueMode(tenantId))) {
+      throw new BadRequestException('Resynchronisation disponible uniquement en mode Boutique')
+    }
+    await this.ensureDefaultWarehouse(tenantId)
+
+    const existing = await this.prisma.warehouse.findMany({ where: { tenantId } })
+    let created = 0
+    let updated = 0
+    const seenWarehouseIds = new Set<string>()
+
+    for (const loc of locations) {
+      const match = existing.find((w) =>
+        warehouseLocationMatches(w.externalLocationId, loc.id, loc.legacyId),
+      )
+      const governorate =
+        mapTnGovernorate(loc.province) ?? mapTnGovernorate(loc.city) ?? null
+      const city = loc.city
+      const address = loc.address1
+      if (match) {
+        await this.prisma.warehouse.update({
+          where: { id: match.id },
+          data: {
+            name: loc.name,
+            externalLocationId: loc.id,
+            governorate,
+            city,
+            address,
+            active: true,
+            archivedAt: null,
+            externalLocationMissing: false,
+          },
+        })
+        seenWarehouseIds.add(match.id)
+        updated += 1
+      } else {
+        const code = await this.allocateInternalCode(tenantId, loc.name)
+        const maxP = await this.prisma.warehouse.aggregate({
+          where: { tenantId, archivedAt: null },
+          _max: { priority: true },
+        })
+        const row = await this.prisma.warehouse.create({
+          data: {
+            tenantId,
+            name: loc.name,
+            code,
+            externalLocationId: loc.id,
+            governorate,
+            city,
+            address,
+            active: true,
+            isDefault: false,
+            externalLocationMissing: false,
+            priority: (maxP._max.priority ?? -1) + 1,
+          },
+        })
+        existing.push(row)
+        seenWarehouseIds.add(row.id)
+        created += 1
+      }
+    }
+
+    let deactivated = 0
+    for (const w of existing) {
+      if (!w.externalLocationId || seenWarehouseIds.has(w.id)) continue
+      if (w.archivedAt) continue
+
+      const [reservedAgg, openOrders] = await Promise.all([
+        this.prisma.inventoryLevel.aggregate({
+          where: { warehouseId: w.id, reserved: { gt: 0 } },
+          _sum: { reserved: true },
+          _count: true,
+        }),
+        this.prisma.order.count({
+          where: {
+            tenantId,
+            warehouseId: w.id,
+            status: {
+              in: ['CONFIRMED', 'READY_TO_SHIP', 'PACKING', 'SHIPPED'] as never[],
+            },
+          },
+        }),
+      ])
+      const hasEngagement =
+        (reservedAgg._count ?? 0) > 0 ||
+        (reservedAgg._sum.reserved ?? 0) > 0 ||
+        openOrders > 0
+
+      if (hasEngagement) {
+        // Ne pas désactiver silencieusement : flag + alerte Monitoring.
+        await this.prisma.warehouse.update({
+          where: { id: w.id },
+          data: { externalLocationMissing: true },
+        })
+      } else if (w.active) {
+        await this.prisma.warehouse.update({
+          where: { id: w.id },
+          data: { active: false, externalLocationMissing: true },
+        })
+        deactivated += 1
+      } else {
+        await this.prisma.warehouse.update({
+          where: { id: w.id },
+          data: { externalLocationMissing: true },
+        })
+      }
+    }
+
+    // Garantir un défaut parmi les entrepôts mappés actifs.
+    const mappedActive = await this.prisma.warehouse.findMany({
+      where: {
+        tenantId,
+        archivedAt: null,
+        active: true,
+        externalLocationId: { not: null },
+      },
+      orderBy: [{ isDefault: 'desc' }, { priority: 'asc' }, { name: 'asc' }],
+    })
+    if (mappedActive.length) {
+      const hasDefault = mappedActive.some((w) => w.isDefault)
+      if (!hasDefault) {
+        await this.prisma.warehouse.updateMany({
+          where: { tenantId, isDefault: true },
+          data: { isDefault: false },
+        })
+        await this.prisma.warehouse.update({
+          where: { id: mappedActive[0]!.id },
+          data: { isDefault: true, priority: 0 },
+        })
+      }
+    }
+
+    const mappings = await this.listChannelMappings(tenantId, locations)
+    return { mappings, created, updated, deactivated }
+  }
+
+  /** Liste lecture seule emplacement boutique → entrepôt (mode Boutique). */
+  async listChannelMappings(
+    tenantId: string,
+    locations: ChannelLocationForSync[],
+  ): Promise<ChannelWarehouseMapping[]> {
+    if (!(await this.isBoutiqueMode(tenantId))) return []
+    const warehouses = await this.prisma.warehouse.findMany({
+      where: { tenantId, externalLocationId: { not: null } },
+    })
+    return locations.map((loc) => {
+      const wh = warehouses.find((w) =>
+        warehouseLocationMatches(w.externalLocationId, loc.id, loc.legacyId),
+      )
+      return {
+        locationId: loc.id,
+        locationName: loc.name,
+        locationAddress: loc.address,
+        warehouseId: wh?.id ?? null,
+        warehouseName: wh?.name ?? null,
+        warehouseActive: wh ? wh.active && !wh.archivedAt : null,
+        warehouseIsDefault: wh?.isDefault ?? null,
+        externalLocationMissing: wh?.externalLocationMissing ?? false,
+      }
+    })
+  }
+
+  /** Entrepôts dont la emplacement boutique a disparu (Monitoring). */
+  async listShopifyLocationMissing(tenantId: string) {
+    return this.prisma.warehouse.findMany({
+      where: {
+        tenantId,
+        externalLocationMissing: true,
+        archivedAt: null,
+      },
+      select: {
+        id: true,
+        name: true,
+        externalLocationId: true,
+        active: true,
+        isDefault: true,
+      },
+    })
+  }
+
+  /**
+   * Réordonne les entrepôts actifs (règle PRIORITY).
+   * L’entrepôt par défaut est forcé en tête (priority 0).
+   */
+  async reorder(tenantId: string, orderedIds: string[]) {
+    if (!orderedIds.length) throw new BadRequestException('orderedIds requis')
+    const active = await this.prisma.warehouse.findMany({
+      where: { tenantId, archivedAt: null },
+      select: { id: true, isDefault: true },
+    })
+    const activeIds = new Set(active.map((w) => w.id))
+    if (orderedIds.some((id) => !activeIds.has(id)) || orderedIds.length !== activeIds.size) {
+      throw new BadRequestException('Liste d’entrepôts incomplete ou invalide')
+    }
+    const defaultWh = active.find((w) => w.isDefault)
+    let order = [...orderedIds]
+    if (defaultWh) {
+      order = [defaultWh.id, ...order.filter((id) => id !== defaultWh.id)]
+    }
+    await this.prisma.$transaction(
+      order.map((id, index) =>
+        this.prisma.warehouse.update({
+          where: { id },
+          data: { priority: index },
+        }),
+      ),
+    )
+    return this.list(tenantId)
+  }
+
+  async update(tenantId: string, id: string, input: Partial<WarehouseInput>) {
+    const wh = await this.getOwned(tenantId, id)
+    if (wh.archivedAt) throw new BadRequestException('Entrepôt archivé — restaurez-le d’abord')
+
+    if (input.active === false && wh.externalLocationMissing) {
+      const [reservedAgg, openOrders] = await Promise.all([
+        this.prisma.inventoryLevel.aggregate({
+          where: { warehouseId: id, reserved: { gt: 0 } },
+          _sum: { reserved: true },
+          _count: true,
+        }),
+        this.prisma.order.count({
+          where: {
+            tenantId,
+            warehouseId: id,
+            status: {
+              in: ['CONFIRMED', 'READY_TO_SHIP', 'PACKING', 'SHIPPED'] as never[],
+            },
+          },
+        }),
+      ])
+      if (
+        (reservedAgg._count ?? 0) > 0 ||
+        (reservedAgg._sum.reserved ?? 0) > 0 ||
+        openOrders > 0
+      ) {
+        throw new BadRequestException(
+          'Emplacement boutique supprimé : réassignez les commandes ouvertes (changement d’entrepôt) avant de désactiver.',
+        )
+      }
+    }
+
+    const boutique = await this.isBoutiqueMode(tenantId)
+    const shopifyMapped = Boolean(wh.externalLocationId)
+    // En Boutique, les entrepôts boutique : seulement défaut / actif (nom+adresse via sync).
+    if (boutique && shopifyMapped) {
+      const allowed =
+        input.isDefault !== undefined ||
+        input.active !== undefined ||
+        input.priority != null
+      if (
+        input.name != null ||
+        input.governorate !== undefined ||
+        input.city !== undefined ||
+        input.address !== undefined ||
+        input.phone !== undefined
+      ) {
+        throw new BadRequestException(
+          'Nom et adresse viennent de la boutique — utilisez « Resynchroniser les emplacements ».',
+        )
+      }
+      if (!allowed) {
+        throw new BadRequestException('Aucune modification applicable')
+      }
+    }
+
+    return this.prisma.$transaction(async (tx) => {
+      if (input.isDefault === true) {
+        await tx.warehouse.updateMany({
+          where: { tenantId, isDefault: true, NOT: { id } },
+          data: { isDefault: false },
+        })
+        // Défaut toujours en tête pour la règle PRIORITY.
+        await tx.warehouse.updateMany({
+          where: { tenantId, archivedAt: null, NOT: { id } },
+          data: { priority: { increment: 1 } },
+        })
+      }
+      if (input.isDefault === false && wh.isDefault) {
+        throw new BadRequestException(
+          'Désignez un autre entrepôt par défaut avant de retirer le statut défaut',
+        )
+      }
+      // Code interne : jamais éditable depuis le client. Backfill seulement s’il manque.
+      const needsCode = !wh.code?.trim()
+      const code = needsCode
+        ? await this.allocateInternalCode(
+            tenantId,
+            input.name?.trim() || wh.name,
+            tx,
+            id,
+          )
+        : undefined
+      return tx.warehouse.update({
+        where: { id },
+        data: {
+          ...(input.name != null && !(boutique && shopifyMapped)
+            ? { name: input.name.trim() }
+            : {}),
+          ...(code !== undefined ? { code } : {}),
+          ...(input.governorate !== undefined && !(boutique && shopifyMapped)
+            ? { governorate: input.governorate?.trim() || null }
+            : {}),
+          ...(input.city !== undefined && !(boutique && shopifyMapped)
+            ? { city: input.city?.trim() || null }
+            : {}),
+          ...(input.address !== undefined && !(boutique && shopifyMapped)
+            ? { address: input.address?.trim() || null }
+            : {}),
+          ...(input.phone !== undefined && !(boutique && shopifyMapped)
+            ? { phone: input.phone?.trim() || null }
+            : {}),
+          ...(input.priority != null ? { priority: Math.floor(input.priority) } : {}),
+          ...(input.active != null ? { active: Boolean(input.active) } : {}),
+          ...(input.isDefault != null
+            ? {
+                isDefault: Boolean(input.isDefault),
+                ...(input.isDefault ? { priority: 0 } : {}),
+              }
+            : {}),
+          ...(input.useAsSender != null
+            ? { useAsSender: Boolean(input.useAsSender) }
+            : {}),
+        },
+      })
+    })
+  }
+
+  async archive(tenantId: string, id: string) {
+    const wh = await this.getOwned(tenantId, id)
+    if (wh.archivedAt) return wh
+    if (wh.isDefault) {
+      throw new BadRequestException(
+        'Impossible d’archiver l’entrepôt par défaut — désignez un autre défaut d’abord',
+      )
+    }
+
+    const [stockAgg, reservedAgg, openOrders] = await Promise.all([
+      this.prisma.inventoryLevel.aggregate({
+        where: { warehouseId: id, onHand: { gt: 0 } },
+        _sum: { onHand: true },
+        _count: true,
+      }),
+      this.prisma.inventoryLevel.aggregate({
+        where: { warehouseId: id, reserved: { gt: 0 } },
+        _sum: { reserved: true },
+        _count: true,
+      }),
+      this.prisma.order.count({
+        where: {
+          tenantId,
+          warehouseId: id,
+          status: { in: ['CONFIRMED', 'READY_TO_SHIP', 'PACKING', 'SHIPPED'] as never[] },
+        },
+      }),
+    ])
+
+    const reasons: string[] = []
+    if ((stockAgg._count ?? 0) > 0 || (stockAgg._sum.onHand ?? 0) > 0) {
+      reasons.push(`stock physique (${stockAgg._sum.onHand ?? 0} unités)`)
+    }
+    if ((reservedAgg._count ?? 0) > 0 || (reservedAgg._sum.reserved ?? 0) > 0) {
+      reasons.push(`réservations ouvertes (${reservedAgg._sum.reserved ?? 0})`)
+    }
+    if (openOrders > 0) {
+      reasons.push(`${openOrders} commande(s) assignée(s)`)
+    }
+    if (reasons.length) {
+      throw new BadRequestException(
+        `Impossible d’archiver : ${reasons.join(', ')}. Transférez le stock / libérez les réservations d’abord.`,
+      )
+    }
+
+    return this.prisma.warehouse.update({
+      where: { id },
+      data: { archivedAt: new Date(), active: false, isDefault: false },
+    })
+  }
+
+  async restore(tenantId: string, id: string) {
+    await this.getOwned(tenantId, id)
+    return this.prisma.warehouse.update({
+      where: { id },
+      data: { archivedAt: null, active: true },
     })
   }
 }

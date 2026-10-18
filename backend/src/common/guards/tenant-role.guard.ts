@@ -9,6 +9,7 @@ import { MembershipRole } from '@prisma/client'
 import type { Request } from 'express'
 
 import type { JwtPayloadUser } from '../../auth/strategies/jwt.strategy'
+import { IS_PUBLIC_KEY } from '../decorators/public.decorator'
 import { TENANT_ROLES_KEY } from '../decorators/tenant-roles.decorator'
 import { TenantContextService } from '../tenant/tenant-context.service'
 
@@ -20,6 +21,12 @@ export class TenantRoleGuard implements CanActivate {
   ) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
+    const isPublic = this.reflector.getAllAndOverride<boolean>(IS_PUBLIC_KEY, [
+      context.getHandler(),
+      context.getClass(),
+    ])
+    if (isPublic) return true
+
     const roles = this.reflector.getAllAndOverride<MembershipRole[] | undefined>(
       TENANT_ROLES_KEY,
       [context.getHandler(), context.getClass()],

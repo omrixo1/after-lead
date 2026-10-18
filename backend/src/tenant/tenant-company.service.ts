@@ -1,0 +1,244 @@
+import {
+  BadRequestException,
+  ForbiddenException,
+  Injectable,
+} from '@nestjs/common'
+import { MembershipRole, Prisma } from '@prisma/client'
+
+import { PrismaService } from '../prisma/prisma.service'
+import type { UpdateTenantCompanyDto } from './dto/update-tenant-company.dto'
+
+const MANAGERS = new Set<MembershipRole>([MembershipRole.OWNER, MembershipRole.TENANT_ADMIN])
+
+export type TenantCompanyView = {
+  legalName: string | null
+  tradeName: string | null
+  logo: string | null
+  taxId: string | null
+  rne: string | null
+  phone: string | null
+  email: string | null
+  website: string | null
+  address: string | null
+  city: string | null
+  governorate: string | null
+  postalCode: string | null
+  vatRate: number
+  /** Champs requis pour imprimer un bordereau. */
+  senderReady: boolean
+  missingSenderFields: string[]
+}
+
+function clean(value: string | null | undefined): string | null {
+  const t = value?.trim() ?? ''
+  return t || null
+}
+
+function cleanLogo(value: string | null | undefined): string | null {
+  const raw = value?.trim() ?? ''
+  if (!raw) return null
+  if (!raw.startsWith('data:image/') && !/^https?:\/\//i.test(raw)) {
+    throw new BadRequestException('Le logo doit être une image (data-URL ou URL http).')
+  }
+  return raw
+}
+
+@Injectable()
+export class TenantCompanyService {
+  constructor(private readonly prisma: PrismaService) {}
+
+  async get(tenantId: string): Promise<TenantCompanyView> {
+    const row = await this.prisma.tenantCompany.upsert({
+      where: { tenantId },
+      create: { tenantId, updatedAt: new Date() },
+      update: {},
+    })
+    return this.toView(row)
+  }
+
+  async patch(
+    tenantId: string,
+    dto: UpdateTenantCompanyDto,
+    role: MembershipRole,
+  ): Promise<TenantCompanyView> {
+    if (!MANAGERS.has(role)) {
+      throw new ForbiddenException('Réservé aux administrateurs')
+    }
+    if (dto.vatRate != null && (dto.vatRate < 0 || dto.vatRate > 100)) {
+      throw new BadRequestException('Taux TVA invalide (0–100)')
+    }
+
+    const data: Prisma.TenantCompanyUpdateInput = {}
+    if (dto.legalName !== undefined) data.legalName = clean(dto.legalName)
+    if (dto.tradeName !== undefined) data.tradeName = clean(dto.tradeName)
+    if (dto.logo !== undefined) data.logo = cleanLogo(dto.logo)
+    if (dto.taxId !== undefined) data.taxId = clean(dto.taxId)
+    if (dto.rne !== undefined) data.rne = clean(dto.rne)
+    if (dto.phone !== undefined) data.phone = clean(dto.phone)
+    if (dto.email !== undefined) data.email = clean(dto.email)
+    if (dto.website !== undefined) data.website = clean(dto.website)
+    if (dto.address !== undefined) data.address = clean(dto.address)
+    if (dto.city !== undefined) data.city = clean(dto.city)
+    if (dto.governorate !== undefined) data.governorate = clean(dto.governorate)
+    if (dto.postalCode !== undefined) data.postalCode = clean(dto.postalCode)
+    if (dto.vatRate !== undefined) data.vatRate = new Prisma.Decimal(dto.vatRate)
+
+    const row = await this.prisma.tenantCompany.upsert({
+      where: { tenantId },
+      create: {
+        tenantId,
+        legalName: clean(dto.legalName),
+        tradeName: clean(dto.tradeName),
+        logo: dto.logo !== undefined ? cleanLogo(dto.logo) : null,
+        taxId: clean(dto.taxId),
+        rne: clean(dto.rne),
+        phone: clean(dto.phone),
+        email: clean(dto.email),
+        website: clean(dto.website),
+        address: clean(dto.address),
+        city: clean(dto.city),
+        governorate: clean(dto.governorate),
+        postalCode: clean(dto.postalCode),
+        vatRate: dto.vatRate != null ? new Prisma.Decimal(dto.vatRate) : undefined,
+        updatedAt: new Date(),
+      },
+      update: { ...data, updatedAt: new Date() },
+    })
+    return this.toView(row)
+  }
+
+  /**
+   * Expéditeur pour bordereaux / sync.
+   * Si l’entrepôt a useAsSender, son adresse remplace celle de l’entreprise
+   * (nom commercial / MF / tél restent ceux de l’entreprise sauf tél WH).
+   */
+  async resolveSender(
+    tenantId: string,
+    warehouseId?: string | null,
+  ): Promise<{
+    name: string
+    phone: string
+    address: string
+    city: string
+    gov: string
+    mf: string
+    vatRate: number
+    logo: string | null
+  }> {
+    const company = await this.get(tenantId)
+    let name = company.tradeName?.trim() || company.legalName?.trim() || ''
+    let phone = company.phone?.trim() || ''
+    let address = company.address?.trim() || ''
+    let city = company.city?.trim() || ''
+    let gov = company.governorate?.trim() || ''
+    const mf = company.taxId?.trim() || ''
+    const postal = company.postalCode?.trim() || ''
+
+    if (warehouseId) {
+      const wh = await this.prisma.warehouse.findFirst({
+        where: { id: warehouseId, tenantId },
+        select: {
+          useAsSender: true,
+          name: true,
+          phone: true,
+          address: true,
+          city: true,
+          governorate: true,
+        },
+      })
+      if (wh?.useAsSender) {
+        address = wh.address?.trim() || address
+        city = wh.city?.trim() || city
+        gov = wh.governorate?.trim() || gov
+        if (wh.phone?.trim()) phone = wh.phone.trim()
+      }
+    }
+
+    const addrParts = [address, city, gov, postal].filter(Boolean)
+    return {
+      name,
+      phone,
+      address: addrParts.join(', '),
+      city,
+      gov,
+      mf,
+      vatRate: company.vatRate,
+      logo: company.logo,
+    }
+  }
+
+  assertSenderReady(sender: {
+    name: string
+    phone: string
+    address: string
+    mf: string
+  }): void {
+    const missing = this.missingFields(sender)
+    if (missing.length) {
+      throw new BadRequestException(
+        `Complétez les infos Entreprise (${missing.join(', ')}) dans Réglages → Entreprise`,
+      )
+    }
+  }
+
+  private missingFields(s: {
+    name?: string | null
+    phone?: string | null
+    address?: string | null
+    mf?: string | null
+    taxId?: string | null
+  }): string[] {
+    const missing: string[] = []
+    if (!s.name?.trim()) missing.push('Nom commercial')
+    if (!s.phone?.trim()) missing.push('Téléphone')
+    if (!s.address?.trim()) missing.push('Adresse')
+    return missing
+  }
+
+  private toView(row: {
+    legalName: string | null
+    tradeName: string | null
+    logo: string | null
+    taxId: string | null
+    rne: string | null
+    phone: string | null
+    email: string | null
+    website: string | null
+    address: string | null
+    city: string | null
+    governorate: string | null
+    postalCode: string | null
+    vatRate: Prisma.Decimal | number
+  }): TenantCompanyView {
+    const name = row.tradeName?.trim() || row.legalName?.trim() || ''
+    const addrParts = [
+      row.address?.trim(),
+      row.city?.trim(),
+      row.governorate?.trim(),
+      row.postalCode?.trim(),
+    ].filter(Boolean)
+    const missing = this.missingFields({
+      name,
+      phone: row.phone,
+      address: addrParts.join(', '),
+      taxId: row.taxId,
+    })
+    return {
+      legalName: row.legalName,
+      tradeName: row.tradeName,
+      logo: row.logo,
+      taxId: row.taxId,
+      rne: row.rne,
+      phone: row.phone,
+      email: row.email,
+      website: row.website,
+      address: row.address,
+      city: row.city,
+      governorate: row.governorate,
+      postalCode: row.postalCode,
+      vatRate: Number(row.vatRate) || 19,
+      senderReady: missing.length === 0,
+      missingSenderFields: missing,
+    }
+  }
+}

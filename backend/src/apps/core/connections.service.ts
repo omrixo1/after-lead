@@ -10,12 +10,14 @@ import { AppConnectionStatus, Prisma } from '@prisma/client'
 import { PrismaService } from '../../prisma/prisma.service'
 import { serializeConnection, serializeConnections, type PublicAppConnection } from './connection-serializer'
 import { CredentialsCryptoService } from './credentials-crypto'
+import { NotificationsService } from './notifications.service'
 
 @Injectable()
 export class ConnectionsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly crypto: CredentialsCryptoService,
+    private readonly notifications: NotificationsService,
   ) {}
 
   encryptCredentials(credentials: Record<string, unknown>) {
@@ -43,6 +45,8 @@ export class ConnectionsService {
         externalAccountId: true,
         status: true,
         lastSyncAt: true,
+        lastWebhookAt: true,
+        lastReconciledAt: true,
         lastError: true,
         authFailureCount: true,
         settings: true,
@@ -51,7 +55,18 @@ export class ConnectionsService {
         _count: { select: { orders: true } },
       },
     })
-    return serializeConnections(rows)
+    const start = new Date()
+    start.setHours(0, 0, 0, 0)
+    const todayGroups =
+      rows.length === 0
+        ? []
+        : await this.prisma.order.groupBy({
+            by: ['connectionId'],
+            where: { connectionId: { in: rows.map((r) => r.id) }, createdAt: { gte: start } },
+            _count: { _all: true },
+          })
+    const todayById = new Map(todayGroups.map((g) => [g.connectionId, g._count._all]))
+    return serializeConnections(rows.map((r) => ({ ...r, ordersToday: todayById.get(r.id) ?? 0 })))
   }
 
   async getOwned(tenantId: string, connectionId: string) {
@@ -138,6 +153,20 @@ export class ConnectionsService {
     })
   }
 
+  /** Met à jour credentials/settings sans forcer CONNECTED (ré-auth depuis ERROR). */
+  async patchCredentials(
+    connectionId: string,
+    patch: { credentials?: Record<string, unknown>; settings?: Record<string, unknown> },
+  ) {
+    return this.prisma.appConnection.update({
+      where: { id: connectionId },
+      data: {
+        ...(patch.credentials ? { credentialsEnc: this.encryptCredentials(patch.credentials) } : {}),
+        ...(patch.settings ? { settings: patch.settings as Prisma.InputJsonValue } : {}),
+      },
+    })
+  }
+
   async markError(connectionId: string, message: string) {
     return this.prisma.appConnection.update({
       where: { id: connectionId },
@@ -145,11 +174,22 @@ export class ConnectionsService {
     })
   }
 
+  /** Enregistre lastError sans changer le status (échecs GraphQL ponctuels). */
+  async noteLastError(connectionId: string, message: string) {
+    return this.prisma.appConnection.update({
+      where: { id: connectionId },
+      data: { lastError: message.slice(0, 2000) },
+    })
+  }
+
   async recordAuthFailure(connectionId: string, message = 'Authentification fournisseur refusée (401)') {
-    const row = await this.prisma.appConnection.findUnique({ where: { id: connectionId } })
+    const row = await this.prisma.appConnection.findUnique({
+      where: { id: connectionId },
+      include: { tenant: { select: { name: true, id: true } } },
+    })
     if (!row) return null
     const next = row.authFailureCount + 1
-    return this.prisma.appConnection.update({
+    const updated = await this.prisma.appConnection.update({
       where: { id: connectionId },
       data: {
         authFailureCount: next,
@@ -157,6 +197,22 @@ export class ConnectionsService {
         ...(next >= 3 ? { status: 'ERROR' as const } : {}),
       },
     })
+    if (next === 1 || next === 3) {
+      await this.notifications
+        .notifyPlatformAdminsDeduped({
+          type: 'shopify_auth_failure',
+          title: `Auth Shopify ${row.externalAccountId}`,
+          body: `${row.tenant.name}: ${message.slice(0, 400)} (échecs=${next})`,
+          href: `/merchants/${row.tenantId}`,
+          meta: { connectionId: row.id, authFailureCount: next, tenantId: row.tenantId },
+          emailSubject:
+            next >= 3
+              ? `[After Lead] Shopify token invalide — ${row.externalAccountId}`
+              : undefined,
+        })
+        .catch(() => undefined)
+    }
+    return updated
   }
 
   async clearAuthFailures(connectionId: string) {
@@ -233,7 +289,10 @@ export class ConnectionsService {
     })
   }
 
-  /** Retire accessToken des credentials chiffrés (disconnect / uninstall). */
+  /**
+   * Retire accessToken (+ oauthState) des credentials chiffrés (disconnect / uninstall).
+   * Conserve toujours clientId / clientSecret (nécessaires pour réinstaller).
+   */
   async wipeAccessToken(connectionId: string) {
     const row = await this.prisma.appConnection.findUnique({ where: { id: connectionId } })
     if (!row) return null
@@ -249,9 +308,22 @@ export class ConnectionsService {
       data: {
         status: 'DISCONNECTED',
         lastError: null,
+        authFailureCount: 0,
         credentialsEnc: this.encryptCredentials(rest),
       },
     })
+  }
+
+  /** True si clientId + clientSecret sont présents (réinstall possible sans admin). */
+  hasAppCredentials(connection: { credentialsEnc: string }): boolean {
+    try {
+      const creds = this.crypto.decryptJson<{ clientId?: string; clientSecret?: string }>(
+        connection.credentialsEnc,
+      )
+      return Boolean(creds.clientId?.trim() && creds.clientSecret?.trim())
+    } catch {
+      return false
+    }
   }
 
   toPublic(row: Parameters<typeof serializeConnection>[0]): PublicAppConnection {
@@ -285,7 +357,12 @@ export class ConnectionsService {
     })
   }
 
-  async listRecentReceipts(tenantId: string, connectionId: string, take = 30) {
+  async listRecentReceipts(
+    tenantId: string,
+    connectionId: string,
+    take = 30,
+    opts?: { includePayload?: boolean },
+  ) {
     await this.getOwned(tenantId, connectionId)
     return this.prisma.webhookReceipt.findMany({
       where: { connectionId },
@@ -300,6 +377,7 @@ export class ConnectionsService {
         lastError: true,
         createdAt: true,
         processedAt: true,
+        ...(opts?.includePayload ? { payload: true } : {}),
       },
     })
   }

@@ -3,9 +3,12 @@ import { Order, OrderStatus, Prisma } from '@prisma/client'
 
 import { ConfirmationQueueEventsService } from '../../confirmation/confirmation-queue-events.service'
 import { CatalogSyncService } from '../../inventory/catalog-sync.service'
+import type { StoredOrderLine } from '../../inventory/inventory.types'
+import { StockService } from '../../inventory/stock.service'
+import { OrderTransitionService } from '../../orders/order-transition.service'
 import { OrdersEventsService } from '../../orders/orders-events.service'
 import { PrismaService } from '../../prisma/prisma.service'
-import type { NormalizedOrder } from './normalized-order'
+import { cleanCustomerName, type NormalizedOrder } from './normalized-order'
 import { canCancelFromExternal, isEditableByExternal, mapExternalStatusHint, orderStatusRank } from './order-status'
 
 export type OrderUpsertResult = {
@@ -24,7 +27,16 @@ export class OrderIngestService {
     @Optional() private readonly queueEvents?: ConfirmationQueueEventsService,
     @Optional() private readonly ordersEvents?: OrdersEventsService,
     @Optional() private readonly catalogSync?: CatalogSyncService,
+    @Optional() private readonly transitions?: OrderTransitionService,
+    @Optional() private readonly stock?: StockService,
   ) {}
+
+  private asTx(db: Prisma.TransactionClient | PrismaService): Prisma.TransactionClient | undefined {
+    // PrismaService has $transaction; TransactionClient does not.
+    return typeof (db as PrismaService).$transaction === 'function'
+      ? undefined
+      : (db as Prisma.TransactionClient)
+  }
 
   /**
    * Seul point d’écriture des commandes externes.
@@ -89,6 +101,20 @@ export class OrderIngestService {
       : rawLines.map((l) => ({ ...l, mappingStatus: 'UNMAPPED', variantId: null }))
     const lines = enrichedLines as unknown as Prisma.InputJsonValue
     const raw = (order.raw ?? null) as Prisma.InputJsonValue
+    const customerName = cleanCustomerName(order.customer.name) || order.customer.name
+
+    const storedLines = enrichedLines as unknown as StoredOrderLine[]
+    const stockOk = this.stock
+      ? (
+          await this.stock.evaluateIngressStock({
+            tenantId,
+            lines: storedLines,
+            shippingGov: order.shipping.governorate ?? null,
+            tx: this.asTx(db),
+          })
+        ).ok
+      : true
+    const ingressStatus: OrderStatus = stockOk ? OrderStatus.PENDING : OrderStatus.AWAITING_STOCK
 
     // Pas de findUnique (preferCreate) ou ligne absente → upsert ON CONFLICT
     // (safe en TX ; évite P2002/25P02 si orders/updated gagne la course).
@@ -106,13 +132,13 @@ export class OrderIngestService {
           source,
           externalId: order.externalId,
           externalNumber: order.externalNumber ?? null,
-          status: 'PENDING',
+          status: ingressStatus,
           currency: order.currency || 'TND',
           total: new Prisma.Decimal(order.total),
           shippingFee: new Prisma.Decimal(order.shippingFee ?? 0),
           isCod: order.isCod,
           paymentMethod: order.paymentMethod ?? null,
-          customerName: order.customer.name,
+          customerName,
           customerPhone: order.customer.phone,
           customerEmail: order.customer.email ?? null,
           shippingCity: order.shipping.city,
@@ -132,7 +158,7 @@ export class OrderIngestService {
           shippingFee: new Prisma.Decimal(order.shippingFee ?? 0),
           isCod: order.isCod,
           paymentMethod: order.paymentMethod ?? undefined,
-          customerName: order.customer.name,
+          customerName,
           customerPhone: order.customer.phone,
           customerEmail: order.customer.email ?? undefined,
           shippingCity: order.shipping.city,
@@ -147,14 +173,20 @@ export class OrderIngestService {
       // Éviter le ping sur upsert→update (race preferCreate) : create pur a createdAt ≈ updatedAt
       const isCreate =
         Math.abs(created.createdAt.getTime() - created.updatedAt.getTime()) < 250
-      const result: OrderUpsertResult = {
+      const gated = await this.applyStockStatusAfterUpsert({
+        tenantId,
         order: created,
+        stockOk,
+        db,
+      })
+      const result: OrderUpsertResult = {
+        order: gated,
         kind: isCreate ? 'created' : 'updated',
         queueEligible:
           isCreate &&
-          created.isCod &&
-          created.status === OrderStatus.PENDING &&
-          !created.unreachableAt,
+          gated.isCod &&
+          gated.status === OrderStatus.PENDING &&
+          !gated.unreachableAt,
       }
       if (!inTx) this.emitLive(tenantId, result)
       return result
@@ -180,16 +212,22 @@ export class OrderIngestService {
           : {}),
       }
       if (hint && orderStatusRank(hint) > orderStatusRank(existing.status) && hint !== 'CANCELLED') {
-        const orderRow = await db.order.update({
-          where: { id: existing.id },
-          data: {
-            ...basePatch,
-            status: hint,
-          },
-        })
-        const result: OrderUpsertResult = { order: orderRow, kind: 'updated', queueEligible: false }
-        if (!inTx) this.emitLive(tenantId, result)
-        return result
+        if (this.transitions) {
+          await this.transitions.transition(existing.id, hint, {
+            tenantId,
+            source: 'webhook',
+            allowExternalRank: true,
+            reason: `external:${order.externalStatus ?? hint}`,
+            orderPatch: basePatch as Record<string, unknown>,
+            tx: this.asTx(db),
+            silent: true,
+          })
+          const orderRow = await db.order.findUniqueOrThrow({ where: { id: existing.id } })
+          const result: OrderUpsertResult = { order: orderRow, kind: 'updated', queueEligible: false }
+          if (!inTx) this.emitLive(tenantId, result)
+          return result
+        }
+        throw new Error('OrderTransitionService requis pour transition webhook')
       }
       if (changeSummary) {
         const orderRow = await db.order.update({
@@ -203,33 +241,111 @@ export class OrderIngestService {
       return { order: existing, kind: 'noop', queueEligible: false }
     }
 
-    const nextStatus = this.pickStatus(existing.status, order.externalStatus)
+    const hintStatus = this.pickStatus(existing.status, order.externalStatus)
+    // Gate stock prioritaire sur PENDING/AWAITING_STOCK (sauf hint externe plus avancé).
+    let nextStatus = hintStatus
+    if (
+      (existing.status === OrderStatus.PENDING || existing.status === OrderStatus.AWAITING_STOCK) &&
+      hintStatus === existing.status
+    ) {
+      nextStatus = stockOk ? OrderStatus.PENDING : OrderStatus.AWAITING_STOCK
+    } else if (
+      hintStatus === OrderStatus.PENDING &&
+      !stockOk &&
+      (existing.status === OrderStatus.PENDING || existing.status === OrderStatus.AWAITING_STOCK)
+    ) {
+      nextStatus = OrderStatus.AWAITING_STOCK
+    }
 
-    const orderRow = await db.order.update({
-      where: { id: existing.id },
-      data: {
-        externalNumber: order.externalNumber ?? existing.externalNumber,
-        currency: order.currency || existing.currency,
-        total: new Prisma.Decimal(order.total),
-        shippingFee: new Prisma.Decimal(order.shippingFee ?? 0),
-        isCod: order.isCod,
-        paymentMethod: order.paymentMethod ?? existing.paymentMethod,
-        customerName: order.customer.name,
-        customerPhone: order.customer.phone,
-        customerEmail: order.customer.email ?? existing.customerEmail,
-        shippingCity: order.shipping.city,
-        shippingAddress: order.shipping.address,
-        shippingGov: order.shipping.governorate ?? existing.shippingGov,
-        shippingNotes: order.shipping.notes ?? existing.shippingNotes,
-        lines,
-        externalStatus: order.externalStatus ?? existing.externalStatus,
-        status: nextStatus,
-        raw,
-      },
-    })
-    const result: OrderUpsertResult = { order: orderRow, kind: 'updated', queueEligible: false }
+    const fieldPatch = {
+      externalNumber: order.externalNumber ?? existing.externalNumber,
+      currency: order.currency || existing.currency,
+      total: new Prisma.Decimal(order.total),
+      shippingFee: new Prisma.Decimal(order.shippingFee ?? 0),
+      isCod: order.isCod,
+      paymentMethod: order.paymentMethod ?? existing.paymentMethod,
+      customerName,
+      customerPhone: order.customer.phone,
+      customerEmail: order.customer.email ?? existing.customerEmail,
+      shippingCity: order.shipping.city,
+      shippingAddress: order.shipping.address,
+      shippingGov: order.shipping.governorate ?? existing.shippingGov,
+      shippingNotes: order.shipping.notes ?? existing.shippingNotes,
+      lines,
+      externalStatus: order.externalStatus ?? existing.externalStatus,
+      raw,
+    }
+
+    if (nextStatus !== existing.status && this.transitions) {
+      const source =
+        nextStatus === OrderStatus.AWAITING_STOCK || nextStatus === OrderStatus.PENDING
+          ? ('system' as const)
+          : ('webhook' as const)
+      await this.transitions.transition(existing.id, nextStatus, {
+        tenantId,
+        source,
+        allowExternalRank: source === 'webhook',
+        reason:
+          nextStatus === OrderStatus.AWAITING_STOCK
+            ? 'ingress_stock_gate'
+            : nextStatus === OrderStatus.PENDING && existing.status === OrderStatus.AWAITING_STOCK
+              ? 'ingress_stock_recovered'
+              : `external:${order.externalStatus ?? nextStatus}`,
+        orderPatch: fieldPatch as Record<string, unknown>,
+        tx: this.asTx(db),
+        silent: true,
+      })
+    } else {
+      await db.order.update({
+        where: { id: existing.id },
+        data: fieldPatch,
+      })
+    }
+    const orderRow = await db.order.findUniqueOrThrow({ where: { id: existing.id } })
+    const becameQueueEligible =
+      orderRow.isCod &&
+      !orderRow.unreachableAt &&
+      orderRow.status === OrderStatus.PENDING &&
+      existing.status === OrderStatus.AWAITING_STOCK
+    const result: OrderUpsertResult = {
+      order: orderRow,
+      kind: 'updated',
+      queueEligible: becameQueueEligible,
+    }
     if (!inTx) this.emitLive(tenantId, result)
     return result
+  }
+
+  /** Après create/upsert : aligner status sur le gate stock. */
+  private async applyStockStatusAfterUpsert(args: {
+    tenantId: string
+    order: Order
+    stockOk: boolean
+    db: Prisma.TransactionClient | PrismaService
+  }): Promise<Order> {
+    const { tenantId, order, stockOk, db } = args
+    const want = stockOk ? OrderStatus.PENDING : OrderStatus.AWAITING_STOCK
+    if (order.status === want) return order
+    if (
+      order.status !== OrderStatus.PENDING &&
+      order.status !== OrderStatus.AWAITING_STOCK
+    ) {
+      return order
+    }
+    if (this.transitions) {
+      await this.transitions.transition(order.id, want, {
+        tenantId,
+        source: 'system',
+        reason: stockOk ? 'ingress_stock_ok' : 'ingress_stock_gate',
+        tx: this.asTx(db),
+        silent: true,
+      })
+      return db.order.findUniqueOrThrow({ where: { id: order.id } })
+    }
+    return db.order.update({
+      where: { id: order.id },
+      data: { status: want },
+    })
   }
 
   /** Emit SSE après commit TX (Commandes + Confirmation). */
@@ -253,6 +369,12 @@ export class OrderIngestService {
       status: order.status,
       isCod: order.isCod,
     })
+    if (result.queueEligible) {
+      this.queueEvents?.notifyOrderAvailable(tenantId, {
+        orderId: order.id,
+        reason: 'eligible',
+      })
+    }
   }
 
   private pickStatus(current: OrderStatus, external?: string | null): OrderStatus {
@@ -299,6 +421,7 @@ export class OrderIngestService {
     db: Prisma.TransactionClient | PrismaService
   }): Promise<OrderUpsertResult> {
     const { tenantId, connectionId, source, order, existing, db } = args
+    const customerName = cleanCustomerName(order.customer.name) || order.customer.name
     if (!existing) {
       const orderRow = await db.order.create({
         data: {
@@ -313,7 +436,7 @@ export class OrderIngestService {
           shippingFee: new Prisma.Decimal(order.shippingFee ?? 0),
           isCod: order.isCod,
           paymentMethod: order.paymentMethod ?? null,
-          customerName: order.customer.name,
+          customerName,
           customerPhone: order.customer.phone,
           customerEmail: order.customer.email ?? null,
           shippingCity: order.shipping.city,
@@ -333,16 +456,24 @@ export class OrderIngestService {
     if (existing.tenantId !== tenantId) throw new Error('Connexion / commande hors tenant')
 
     if (canCancelFromExternal(existing.status)) {
-      const orderRow = await db.order.update({
-        where: { id: existing.id },
-        data: {
-          status: 'CANCELLED',
+      if (!this.transitions) {
+        throw new Error('OrderTransitionService requis pour cancel webhook')
+      }
+      await this.transitions.transition(existing.id, OrderStatus.CANCELLED, {
+        tenantId,
+        source: 'webhook',
+        allowExternalRank: true,
+        reason: 'shopify_cancelled',
+        orderPatch: {
           cancelled: true,
           cancelFlagged: false,
           externalStatus: order.externalStatus ?? 'cancelled',
           raw: (order.raw ?? existing.raw) as Prisma.InputJsonValue,
         },
+        tx: this.asTx(db),
+        silent: true,
       })
+      const orderRow = await db.order.findUniqueOrThrow({ where: { id: existing.id } })
       return { order: orderRow, kind: 'updated', queueEligible: false }
     }
 

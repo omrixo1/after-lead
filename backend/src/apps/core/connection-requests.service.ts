@@ -18,7 +18,9 @@ import {
   issueInstallTokenPlain,
 } from './install-link-token'
 import { NotificationsService } from './notifications.service'
+import { buildMerchantConnectionCard } from './merchant-connection.view'
 import { ShopifyAdapter } from '../providers/shopify/shopify.adapter'
+import { resolveShopifyScopesCsv } from '../providers/shopify/shopify-scopes'
 
 const ACTIVE_STATUSES: ConnectionRequestStatus[] = [
   ConnectionRequestStatus.REQUESTED,
@@ -52,7 +54,7 @@ export class ConnectionRequestsService {
     private readonly publicApi: PublicApiUrlService,
   ) {}
 
-  /** Vue marchand pour un provider (multi-boutiques : connections[] + connexion « courante »). */
+  /** Vue marchand pour un provider — cartes santé sans receipts / topics / diagnostics. */
   async merchantView(tenantId: string, provider: string) {
     const connections = await this.prisma.appConnection.findMany({
       where: { tenantId, provider },
@@ -67,44 +69,76 @@ export class ConnectionRequestsService {
       },
       orderBy: { createdAt: 'desc' },
     })
-    const publicConnections = connections.map((c) => this.connections.toPublic(c))
+    const stores = await Promise.all(
+      connections.map(async (c) => {
+        const counts = await this.connectionStats(c)
+        return buildMerchantConnectionCard(c, counts)
+      }),
+    )
+    const store = stores[0] ?? null
 
     if (connection?.status === 'CONNECTED') {
-      const stats = await this.connectionStats(connection)
       return {
         state: 'CONNECTED' as const,
         request: request ? this.serializeRequest(request) : null,
-        connection: this.connections.toPublic(connection),
-        connections: publicConnections,
-        stats,
+        store,
+        stores,
+        connection: null,
+        connections: [],
+        stats: null,
       }
     }
     if (connection?.status === 'ERROR') {
       return {
         state: 'ERROR' as const,
         request: request ? this.serializeRequest(request) : null,
-        connection: this.connections.toPublic(connection),
-        connections: publicConnections,
+        store,
+        stores,
+        connection: null,
+        connections: [],
         stats: null,
       }
     }
     if (connection?.status === 'DISCONNECTED') {
+      const prepPending =
+        request?.status === ConnectionRequestStatus.REQUESTED ||
+        request?.status === ConnectionRequestStatus.IN_PROGRESS
+      const storesAdjusted = stores.map((s) =>
+        s.id === connection.id && prepPending
+          ? {
+              ...s,
+              needsReconnect: false,
+              healthMessage: 'Reconnexion à préparer par notre équipe',
+            }
+          : s,
+      )
+      const storeAdjusted =
+        store?.id === connection.id && prepPending
+          ? {
+              ...store,
+              needsReconnect: false,
+              healthMessage: 'Reconnexion à préparer par notre équipe',
+            }
+          : store
       return {
         state: 'DISCONNECTED' as const,
         request: request ? this.serializeRequest(request) : null,
-        connection: this.connections.toPublic(connection),
-        connections: publicConnections,
+        store: storeAdjusted,
+        stores: storesAdjusted,
+        connection: null,
+        connections: [],
         stats: null,
       }
     }
     if (request?.status === ConnectionRequestStatus.READY_TO_INSTALL || connection?.status === 'PENDING') {
-      // Toujours le lien stable After Lead (jamais l’authorize Shopify brut).
       const installUrl = request?.installUrl ?? null
       return {
         state: 'READY_TO_INSTALL' as const,
         request: request ? this.serializeRequest(request) : null,
-        connection: connection ? this.connections.toPublic(connection) : null,
-        connections: publicConnections,
+        store: null,
+        stores,
+        connection: null,
+        connections: [],
         installUrl,
         stats: null,
       }
@@ -113,8 +147,10 @@ export class ConnectionRequestsService {
       return {
         state: 'IN_PROGRESS' as const,
         request: this.serializeRequest(request),
+        store: null,
+        stores,
         connection: null,
-        connections: publicConnections,
+        connections: [],
         stats: null,
       }
     }
@@ -122,16 +158,20 @@ export class ConnectionRequestsService {
       return {
         state: 'REQUESTED' as const,
         request: this.serializeRequest(request),
+        store: null,
+        stores,
         connection: null,
-        connections: publicConnections,
+        connections: [],
         stats: null,
       }
     }
     return {
       state: 'NOT_REQUESTED' as const,
       request: null,
+      store: null,
+      stores,
       connection: null,
-      connections: publicConnections,
+      connections: [],
       stats: null,
     }
   }
@@ -419,6 +459,176 @@ export class ConnectionRequestsService {
   }
 
   /**
+   * Reconnexion marchand après disconnect / token invalide.
+   * - Credentials app présents → lien stable frais (READY_TO_INSTALL), même AppConnection.
+   * - Credentials absents → rouvre/crée une demande REQUESTED pour l’admin (Demandes).
+   */
+  async beginMerchantReconnect(
+    tenantId: string,
+    connectionId: string,
+    userId?: string,
+  ): Promise<
+    | { installUrl: string; needsAdminPrep: false }
+    | { needsAdminPrep: true; message: string }
+  > {
+    const connection = await this.connections.getOwned(tenantId, connectionId)
+    if (connection.provider !== 'shopify') {
+      throw new BadRequestException('Réconnexion disponible uniquement pour Shopify')
+    }
+
+    if (!this.connections.hasAppCredentials(connection)) {
+      await this.reopenOrCreateAdminRequest({
+        tenantId,
+        shop: connection.externalAccountId,
+        connectionId: connection.id,
+        userId,
+      })
+      return {
+        needsAdminPrep: true,
+        message: 'Reconnexion à préparer par notre équipe',
+      }
+    }
+
+    const installUrl = await this.ensureReadyInstallLinkForConnection(connection, userId)
+    return { installUrl, needsAdminPrep: false }
+  }
+
+  /**
+   * Rouvre une demande COMPLETED/CANCELLED/REJECTED en REQUESTED, ou crée une nouvelle.
+   * COMPLETED ne bloque jamais une reconnexion.
+   */
+  async reopenOrCreateAdminRequest(args: {
+    tenantId: string
+    shop: string
+    connectionId: string
+    userId?: string
+  }) {
+    const shop = normalizeShopifyShopDomain(args.shop)
+    const active = await this.prisma.connectionRequest.findFirst({
+      where: {
+        tenantId: args.tenantId,
+        provider: 'shopify',
+        externalAccountId: shop,
+        status: { in: ACTIVE_STATUSES },
+      },
+      orderBy: { createdAt: 'desc' },
+    })
+    if (active) {
+      if (active.connectionId !== args.connectionId) {
+        await this.prisma.connectionRequest.update({
+          where: { id: active.id },
+          data: { connectionId: args.connectionId },
+        })
+      }
+      return active
+    }
+
+    const latest = await this.prisma.connectionRequest.findFirst({
+      where: {
+        tenantId: args.tenantId,
+        provider: 'shopify',
+        externalAccountId: shop,
+      },
+      orderBy: { createdAt: 'desc' },
+    })
+
+    const reopenable =
+      latest &&
+      (latest.status === ConnectionRequestStatus.COMPLETED ||
+        latest.status === ConnectionRequestStatus.CANCELLED ||
+        latest.status === ConnectionRequestStatus.REJECTED)
+
+    const requestedById = args.userId ?? latest?.requestedById
+    if (!requestedById) {
+      throw new BadRequestException(
+        'Impossible de créer la demande de reconnexion — utilisateur manquant',
+      )
+    }
+
+    const row = reopenable
+      ? await this.prisma.connectionRequest.update({
+          where: { id: latest!.id },
+          data: {
+            status: ConnectionRequestStatus.REQUESTED,
+            connectionId: args.connectionId,
+            installUrl: null,
+            installTokenHash: null,
+            installTokenExpiresAt: null,
+            completedAt: null,
+            cancelledAt: null,
+            rejectReason: null,
+            readyAt: null,
+            requestedById,
+          },
+          include: { tenant: { select: { name: true } } },
+        })
+      : await this.prisma.connectionRequest.create({
+          data: {
+            tenantId: args.tenantId,
+            provider: 'shopify',
+            externalAccountId: shop,
+            connectionId: args.connectionId,
+            requestedById,
+            status: ConnectionRequestStatus.REQUESTED,
+          },
+          include: { tenant: { select: { name: true } } },
+        })
+
+    await this.notifications.notifyPlatformAdmins({
+      type: 'connection_request.created',
+      title: 'Reconnexion Shopify à préparer',
+      body: `${row.tenant.name} demande la reconnexion de ${shop} (credentials app manquants).`,
+      href: `/requests/${row.id}`,
+      meta: { requestId: row.id, tenantId: row.tenantId, shop, reconnect: true },
+      emailSubject: `[After Lead] Reconnexion Shopify — ${shop}`,
+    })
+
+    return row
+  }
+
+  /** Émet un lien stable frais et passe la demande en READY_TO_INSTALL (réutilise COMPLETED). */
+  async ensureReadyInstallLinkForConnection(
+    connection: AppConnection,
+    userId?: string,
+  ): Promise<string> {
+    const shop = normalizeShopifyShopDomain(connection.externalAccountId)
+    let request = await this.prisma.connectionRequest.findFirst({
+      where: {
+        tenantId: connection.tenantId,
+        provider: 'shopify',
+        OR: [{ connectionId: connection.id }, { externalAccountId: shop }],
+      },
+      orderBy: { createdAt: 'desc' },
+    })
+
+    if (!request) {
+      if (!userId) {
+        throw new BadRequestException(
+          'Impossible de créer le lien de reconnexion — utilisateur manquant',
+        )
+      }
+      request = await this.prisma.connectionRequest.create({
+        data: {
+          tenantId: connection.tenantId,
+          provider: 'shopify',
+          externalAccountId: shop,
+          connectionId: connection.id,
+          requestedById: userId,
+          status: ConnectionRequestStatus.REQUESTED,
+        },
+      })
+    } else if (request.connectionId !== connection.id) {
+      request = await this.prisma.connectionRequest.update({
+        where: { id: request.id },
+        data: { connectionId: connection.id },
+      })
+    }
+
+    const issued = await this.issueStableInstallLink(request.id, connection.id)
+    return issued.installUrl
+  }
+
+  /**
    * Valide le token opaque et renvoie une authorize URL Shopify fraîche (nouveau state).
    */
   async beginInstallFromStableToken(
@@ -580,9 +790,7 @@ export class ConnectionRequestsService {
 
   shopifySetupMeta() {
     const api = this.publicApi.getBaseUrl()
-    const scopes =
-      process.env.SHOPIFY_SCOPES?.trim() ||
-      'read_orders,write_orders,read_products,read_inventory,write_merchant_managed_fulfillment_orders'
+    const scopes = resolveShopifyScopesCsv(process.env.SHOPIFY_SCOPES)
     return {
       publicApiUrl: api,
       appUrl: `${api}/apps/shopify/install`,
@@ -593,6 +801,9 @@ export class ConnectionRequestsService {
         'orders/create',
         'orders/updated',
         'orders/cancelled',
+        'products/create',
+        'products/update',
+        'products/delete',
         'app/uninstalled',
       ],
       complianceWebhookUrls: {
@@ -664,28 +875,15 @@ export class ConnectionRequestsService {
   private async connectionStats(connection: AppConnection) {
     const start = new Date()
     start.setHours(0, 0, 0, 0)
-    const [ordersToday, ordersTotal, recentEvents] = await Promise.all([
+    const [ordersToday, ordersTotal, productsSynced] = await Promise.all([
       this.prisma.order.count({
         where: { connectionId: connection.id, createdAt: { gte: start } },
       }),
       this.prisma.order.count({ where: { connectionId: connection.id } }),
-      this.prisma.webhookReceipt.findMany({
+      this.prisma.channelProduct.count({
         where: { connectionId: connection.id },
-        orderBy: { createdAt: 'desc' },
-        take: 8,
-        select: { id: true, topic: true, status: true, createdAt: true, processedAt: true },
       }),
     ])
-    return {
-      ordersToday,
-      ordersTotal,
-      recentEvents: recentEvents.map((e) => ({
-        id: e.id,
-        topic: e.topic,
-        status: e.status,
-        createdAt: e.createdAt.toISOString(),
-        processedAt: e.processedAt?.toISOString() ?? null,
-      })),
-    }
+    return { ordersToday, ordersTotal, productsSynced }
   }
 }

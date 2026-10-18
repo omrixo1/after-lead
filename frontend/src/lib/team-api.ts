@@ -5,6 +5,7 @@ export type TeamMember = {
   id: string
   role: MembershipRole
   disabledAt: string | null
+  dailyConfirmationGoal?: number
   createdAt: string
   user: {
     id: string

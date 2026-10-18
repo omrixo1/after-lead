@@ -50,6 +50,32 @@ export class NotificationsService {
     return { created: admins.length }
   }
 
+  /** Évite le spam Monitoring / auth (même type + titre dans la fenêtre). */
+  async notifyPlatformAdminsDeduped(
+    input: {
+      type: string
+      title: string
+      body: string
+      href?: string
+      meta?: Record<string, unknown>
+      emailSubject?: string
+    },
+    withinMs = 6 * 60 * 60_000,
+  ) {
+    const recent = await this.prisma.inAppNotification.findFirst({
+      where: {
+        audience: 'admin',
+        type: input.type,
+        title: input.title,
+        createdAt: { gte: new Date(Date.now() - withinMs) },
+      },
+      select: { id: true },
+    })
+    if (recent) return { created: 0, skipped: true as const }
+    const res = await this.notifyPlatformAdmins(input)
+    return { ...res, skipped: false as const }
+  }
+
   async notifyTenantManagers(
     tenantId: string,
     input: {

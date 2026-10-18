@@ -1,247 +1,1446 @@
-import { useEffect, useState } from 'react'
-import { Link } from 'react-router-dom'
-import { AlertTriangle, Loader2, Package, RefreshCw } from 'lucide-react'
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
+import { Link, useNavigate, useParams } from 'react-router-dom'
+import {
+  AlertTriangle,
+  CheckCircle2,
+  ChevronDown,
+  ChevronRight,
+  EyeOff,
+  GitCompareArrows,
+  Link2,
+  Loader2,
+  MoreHorizontal,
+  Package,
+  RefreshCw,
+  Search,
+  Store,
+} from 'lucide-react'
 
 import { canManageApps } from '@/auth/access'
 import { useAuth } from '@/auth/auth-context'
-import { Button } from '@/components/ui/button'
-import { fetchOrderSources } from '@/lib/orders-api'
 import {
+  DataTable,
+  DataTableCell,
+  DataTableRow,
+  dt,
+  dtFont,
+  type DataColumn,
+} from '@/components/data-table'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { fetchOrderSources } from '@/lib/orders-api'
+import { Switch } from '@/components/ui/switch'
+import {
+  archiveProduct,
+  compareCatalog,
+  fetchInventorySettings,
+  fetchProductStats,
   fetchProducts,
+  patchProduct,
+  setReorderPoint,
   syncCatalog,
+  type CatalogCompareResult,
+  type InventorySettings,
   type ProductListItem,
+  type ProductStats,
 } from '@/lib/inventory-api'
 import { useI18n } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
+import { ProductDetailSheet } from '@/pages/products/ProductDetailPage'
+import {
+  btnGhostIcon,
+  btnPrimary,
+  btnSecondary,
+  filterSelect,
+  searchField,
+} from '@/pages/products/products-ui'
+
+type StockFilter = 'all' | 'in' | 'low' | 'out'
+type ProductStatusFilter = 'ACTIVE' | 'ARCHIVED'
+
+function formatPrice(n: number | null | undefined) {
+  if (n == null || !Number.isFinite(n)) return '—'
+  return n.toLocaleString('fr-TN', { minimumFractionDigits: 3, maximumFractionDigits: 3 })
+}
+
+function formatMoney(n: number) {
+  return `${formatPrice(n)} TND`
+}
+
+/** KPI compact : 12 450 → 12,5K · 1 200 000 → 1,2M */
+function formatMoneyCompact(n: number) {
+  if (!Number.isFinite(n)) return '—'
+  const abs = Math.abs(n)
+  const sign = n < 0 ? '-' : ''
+  const fmt = (v: number, digits: number) =>
+    v.toLocaleString('fr-TN', { minimumFractionDigits: 0, maximumFractionDigits: digits })
+  if (abs >= 1_000_000) return `${sign}${fmt(abs / 1_000_000, abs >= 10_000_000 ? 1 : 2)}M TND`
+  if (abs >= 1_000) return `${sign}${fmt(abs / 1_000, abs >= 10_000 ? 1 : 2)}K TND`
+  return `${sign}${fmt(abs, abs >= 100 ? 0 : 3)} TND`
+}
+
+function stockTone(available: number | null | undefined, lowStock: boolean): 'green' | 'orange' | 'red' {
+  if (available == null) return 'orange'
+  if (available <= 0) return 'red'
+  if (lowStock) return 'orange'
+  return 'green'
+}
+
+function StockDot({ tone }: { tone: 'green' | 'orange' | 'red' }) {
+  return (
+    <span
+      className={cn(
+        'inline-block size-1.5 shrink-0 rounded-full',
+        tone === 'green' && 'bg-emerald-500',
+        tone === 'orange' && 'bg-amber-500',
+        tone === 'red' && 'bg-red-500',
+      )}
+    />
+  )
+}
+
+function ChannelLogo({ provider, name }: { provider: string; name: string }) {
+  const label = provider === 'shopify' ? 'S' : provider.slice(0, 1).toUpperCase()
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <span
+          className={cn(
+            'inline-flex size-5 items-center justify-center rounded-md text-[10px] font-semibold',
+            provider === 'shopify'
+              ? 'bg-[#96bf48]/20 text-[#5e8e3e] dark:bg-[#96bf48]/25 dark:text-[#b5d96a]'
+              : 'bg-neutral-100 text-neutral-600 dark:bg-white/10 dark:text-neutral-300',
+          )}
+        >
+          {label}
+        </span>
+      </TooltipTrigger>
+      <TooltipContent>{name}</TooltipContent>
+    </Tooltip>
+  )
+}
 
 export function ProductsPage() {
   const { t } = useI18n()
+  const navigate = useNavigate()
+  const { id: routeProductId } = useParams<{ id?: string }>()
+  const detailId =
+    routeProductId &&
+    routeProductId !== 'unmapped' &&
+    routeProductId !== 'inventory' &&
+    routeProductId !== 'movements'
+      ? routeProductId
+      : null
   const { token, user } = useAuth()
   const canManage = canManageApps(user)
+
+  function openProduct(id: string) {
+    navigate(`/app/products/${id}`)
+  }
+
+  function closeProduct() {
+    navigate('/app/products')
+  }
+
   const [items, setItems] = useState<ProductListItem[]>([])
   const [total, setTotal] = useState(0)
+  const [page, setPage] = useState(1)
+  const [pageSize, setPageSize] = useState(25)
+  const [pageCount, setPageCount] = useState(1)
+  const [stats, setStats] = useState<ProductStats | null>(null)
+
+  const [qDraft, setQDraft] = useState('')
   const [q, setQ] = useState('')
-  const [lowStock, setLowStock] = useState(false)
-  const [outOfStock, setOutOfStock] = useState(false)
+  const [stockFilter, setStockFilter] = useState<StockFilter>('all')
+  const [statusFilter, setStatusFilter] = useState<ProductStatusFilter>('ACTIVE')
+  const [connectionId, setConnectionId] = useState('')
+  const [unmappedOnly, setUnmappedOnly] = useState(false)
+
   const [loading, setLoading] = useState(true)
+  const [reloading, setReloading] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [expanded, setExpanded] = useState<Set<string>>(new Set())
+
   const [connections, setConnections] = useState<Array<{ id: string; name: string; provider: string }>>([])
+  const [syncOpen, setSyncOpen] = useState(false)
   const [syncId, setSyncId] = useState('')
   const [importStock, setImportStock] = useState(false)
+  const [syncResult, setSyncResult] = useState<{
+    products: number
+    variants: number
+    stockImported: number
+  } | null>(null)
   const [busy, setBusy] = useState(false)
+  const [compareOpen, setCompareOpen] = useState(false)
+  const [compareBusy, setCompareBusy] = useState(false)
+  const [compare, setCompare] = useState<CatalogCompareResult | null>(null)
+  const [invSettings, setInvSettings] = useState<InventorySettings | null>(null)
+  const [togglingId, setTogglingId] = useState<string | null>(null)
+  const [selected, setSelected] = useState<Set<string>>(new Set())
+  const [bulkBusy, setBulkBusy] = useState(false)
+  const [bulkNotice, setBulkNotice] = useState<string | null>(null)
 
-  async function reload() {
+  const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const showChannels = connections.length > 1
+  const visibleIds = useMemo(() => items.map((p) => p.id), [items])
+  const allVisibleSelected = visibleIds.length > 0 && visibleIds.every((id) => selected.has(id))
+  const someVisibleSelected = visibleIds.some((id) => selected.has(id))
+
+  useEffect(() => {
+    if (debounceRef.current) clearTimeout(debounceRef.current)
+    debounceRef.current = setTimeout(() => {
+      setQ(qDraft.trim())
+      setPage(1)
+    }, 280)
+    return () => {
+      if (debounceRef.current) clearTimeout(debounceRef.current)
+    }
+  }, [qDraft])
+
+  async function reload(opts?: { soft?: boolean }) {
     if (!token) return
-    setLoading(true)
+    if (opts?.soft) setReloading(true)
+    else setLoading(true)
     setError(null)
     try {
-      const res = await fetchProducts(token, {
-        q: q.trim() || undefined,
-        lowStock,
-        outOfStock,
-        pageSize: 50,
-      })
-      setItems(res.items)
-      setTotal(res.total)
+      const [res, st] = await Promise.all([
+        fetchProducts(token, {
+          q: q || undefined,
+          lowStock: stockFilter === 'low',
+          outOfStock: stockFilter === 'out',
+          unmapped: unmappedOnly || undefined,
+          connectionId: connectionId || undefined,
+          status: statusFilter,
+          page,
+          pageSize,
+        }),
+        fetchProductStats(token).catch(() => null),
+      ])
+      let list = res.items
+      if (stockFilter === 'in') {
+        list = list.filter((i) => (i.available ?? 0) > 0 && !i.lowStock)
+      }
+      setItems(list)
+      setTotal(stockFilter === 'in' ? list.length : res.total)
+      setPageCount(res.pageCount)
+      if (st) setStats(st)
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Erreur')
     } finally {
       setLoading(false)
+      setReloading(false)
     }
   }
 
   useEffect(() => {
+    setSelected(new Set())
     void reload()
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [token, lowStock, outOfStock])
+  }, [token, q, stockFilter, statusFilter, connectionId, unmappedOnly, page, pageSize])
+
+  useEffect(() => {
+    if (!bulkNotice) return
+    const t = setTimeout(() => setBulkNotice(null), 3200)
+    return () => clearTimeout(t)
+  }, [bulkNotice])
 
   useEffect(() => {
     if (!token) return
     void fetchOrderSources(token)
-      .then((res) =>
-        setConnections(
-          res.connections
-            .filter((c) => c.provider === 'shopify')
-            .map((c) => ({ id: c.id, name: c.name, provider: c.provider })),
-        ),
-      )
+      .then((res) => {
+        const syncable = res.connections
+          .filter((c) => c.provider === 'shopify' || c.provider === 'woocommerce')
+          .map((c) => ({ id: c.id, name: c.name, provider: c.provider }))
+        setConnections(syncable)
+        if (!syncId && syncable[0]) setSyncId(syncable[0].id)
+      })
       .catch(() => undefined)
-  }, [token])
+    void fetchInventorySettings(token)
+      .then(setInvSettings)
+      .catch(() => undefined)
+  }, [token, syncId])
+
+  const columns: DataColumn[] = useMemo(() => {
+    const cols: DataColumn[] = [
+      {
+        id: 'select',
+        width: '40px',
+        header: (
+          <input
+            type="checkbox"
+            checked={allVisibleSelected}
+            ref={(el) => {
+              if (el) el.indeterminate = someVisibleSelected && !allVisibleSelected
+            }}
+            onChange={() => {
+              setSelected((current) => {
+                const next = new Set(current)
+                if (allVisibleSelected) for (const id of visibleIds) next.delete(id)
+                else for (const id of visibleIds) next.add(id)
+                return next
+              })
+            }}
+            aria-label="Tout sélectionner"
+            className="size-3.5 accent-neutral-900 dark:accent-neutral-100"
+            onClick={(e) => e.stopPropagation()}
+          />
+        ),
+      },
+      { id: 'product', header: 'Produit', width: showChannels ? '22%' : '26%' },
+      { id: 'sku', header: 'SKU', width: '10%' },
+      { id: 'price', header: 'Prix', width: '12%', align: 'end' },
+      { id: 'available', header: 'Disponible', width: '10%', align: 'end' },
+      { id: 'reserved', header: 'Réservé', width: '7%', align: 'end' },
+      { id: 'onHand', header: 'En stock', width: '7%', align: 'end' },
+    ]
+    if (showChannels) cols.push({ id: 'channels', header: 'Canaux', width: '8%' })
+    cols.push(
+      { id: 'active', header: 'Actif', width: '72px' },
+      { id: 'actions', header: '', width: '48px' },
+    )
+    return cols
+  }, [showChannels, allVisibleSelected, someVisibleSelected, visibleIds])
+
+  function toggleSelected(id: string) {
+    setSelected((current) => {
+      const next = new Set(current)
+      if (next.has(id)) next.delete(id)
+      else next.add(id)
+      return next
+    })
+  }
+
+  async function runBulk(
+    label: string,
+    patch: (id: string) => Promise<unknown>,
+  ) {
+    if (!token || selected.size === 0 || bulkBusy) return
+    const ids = [...selected]
+    setBulkBusy(true)
+    let ok = 0
+    let fail = 0
+    for (const id of ids) {
+      try {
+        await patch(id)
+        ok += 1
+      } catch {
+        fail += 1
+      }
+    }
+    setBulkBusy(false)
+    setSelected(new Set())
+    setBulkNotice(
+      fail === 0
+        ? `${label} : ${ok} produit${ok > 1 ? 's' : ''}`
+        : `${label} : ${ok} ok, ${fail} échec${fail > 1 ? 's' : ''}`,
+    )
+    void reload({ soft: true })
+  }
+
+  function toggleExpand(id: string, e?: React.MouseEvent) {
+    e?.stopPropagation()
+    setExpanded((prev) => {
+      const next = new Set(prev)
+      if (next.has(id)) next.delete(id)
+      else next.add(id)
+      return next
+    })
+  }
+
+  function applyKpiFilter(kind: StockFilter | 'unmapped') {
+    setPage(1)
+    if (kind === 'unmapped') {
+      setUnmappedOnly(true)
+      setStockFilter('all')
+      return
+    }
+    setUnmappedOnly(false)
+    setStockFilter(kind)
+  }
+
+  function openSyncDialog() {
+    setSyncResult(null)
+    setImportStock(false)
+    setSyncId((id) => id || connections[0]?.id || '')
+    setSyncOpen(true)
+  }
+
+  function runSync() {
+    if (!token || !connections.length) return
+    setBusy(true)
+    setSyncResult(null)
+    setError(null)
+    const connectionId = syncId || connections[0]!.id
+    syncCatalog(token, connectionId, importStock)
+      .then((r) => {
+        setSyncResult({
+          products: r.products,
+          variants: r.variants,
+          stockImported: r.stockImported,
+        })
+        void reload({ soft: true })
+      })
+      .catch((err: Error) => setError(err.message || 'Échec sync catalogue'))
+      .finally(() => setBusy(false))
+  }
+
+  const selectedSyncConn =
+    connections.find((c) => c.id === (syncId || connections[0]?.id)) ?? null
+
+  const chip = (active: boolean) =>
+    cn(
+      'inline-flex h-7 items-center gap-1.5 rounded-full border px-2.5 text-[12px] font-medium transition-colors',
+      active
+        ? 'border-neutral-900 bg-neutral-900 text-white dark:border-neutral-100 dark:bg-neutral-100 dark:text-neutral-900'
+        : 'border-neutral-200 bg-white text-neutral-600 hover:bg-neutral-50 dark:border-white/10 dark:bg-white/[0.04] dark:text-neutral-300 dark:hover:bg-white/[0.08]',
+    )
+
+  const filteredEmpty = !loading && items.length === 0 && (q || stockFilter !== 'all' || unmappedOnly || connectionId)
+  const trulyEmpty = !loading && items.length === 0 && !filteredEmpty && !error
 
   return (
-    <div className="flex h-full min-h-0 flex-col gap-4 p-4 md:p-6">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h1 className="text-xl font-semibold tracking-tight text-foreground">
-            {t('nav.products')}
-          </h1>
-          <p className="text-[13px] text-muted-foreground">{total} produit(s)</p>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <Link
-            to="/app/products/unmapped"
-            className="text-[13px] text-teal-700 underline-offset-2 hover:underline"
+    <section
+      className={cn(
+        'relative flex h-full min-h-0 flex-col overflow-hidden bg-[#f7f7f7] px-4 py-3 antialiased dark:bg-[#1a1a1a]',
+        dt.primary,
+      )}
+      style={dtFont}
+    >
+      {/* Toolbar L1 — une seule ligne compacte */}
+      <div className="mb-2 flex h-8 shrink-0 items-center justify-between gap-2">
+        <div className="flex min-w-0 items-center gap-2">
+          <button
+            type="button"
+            aria-label="Actualiser"
+            disabled={loading || reloading}
+            onClick={() => void reload({ soft: true })}
+            className={btnGhostIcon}
           >
-            Produits à lier
+            <RefreshCw className={cn('size-3.5', (loading || reloading) && 'animate-spin')} />
+          </button>
+          <h1 className={cn('shrink-0 text-[14px] font-semibold leading-none', dt.primary)}>
+            Catalogue
+          </h1>
+          <span className={cn('shrink-0 text-[12px] leading-none', dt.secondary, dt.nums)}>
+            {total} produit{total !== 1 ? 's' : ''}
+          </span>
+          {invSettings ? (
+            <Link
+              to="/app/settings/inventaire"
+              className="min-w-0 truncate text-[11px] font-medium leading-none text-neutral-500 underline-offset-2 hover:text-neutral-800 hover:underline dark:text-neutral-400 dark:hover:text-neutral-200"
+            >
+              Source :{' '}
+              {invSettings.stockSourceMode === 'CHANNEL'
+                ? `${invSettings.masterConnection?.name ?? 'boutique'}`
+                : 'After Lead'}
+            </Link>
+          ) : null}
+        </div>
+
+        <div className="flex shrink-0 items-center gap-1.5">
+          <Link to="/app/products/inventory" className={btnSecondary}>
+            Gérer le stock →
           </Link>
-          {canManage && connections.length ? (
-            <div className="flex flex-wrap items-center gap-2 rounded-lg border px-2 py-1.5">
+          {canManage ? (
+            <DropdownMenu>
+              <DropdownMenuTrigger className={btnSecondary}>
+                Actions
+                <ChevronDown className="size-3.5 opacity-60" />
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="w-52">
+                {connections.length ? (
+                  <DropdownMenuItem onSelect={() => openSyncDialog()}>
+                    <RefreshCw className="size-3.5" />
+                    Sync catalogue
+                  </DropdownMenuItem>
+                ) : null}
+                {connections.length ? (
+                  <DropdownMenuItem
+                    onSelect={() => {
+                      setCompareOpen(true)
+                      setCompare(null)
+                      if (!token) return
+                      setCompareBusy(true)
+                      void compareCatalog(token, syncId || connections[0]!.id)
+                        .then(setCompare)
+                        .catch((err: Error) => setError(err.message))
+                        .finally(() => setCompareBusy(false))
+                    }}
+                  >
+                    Comparer avec la boutique
+                  </DropdownMenuItem>
+                ) : null}
+                <DropdownMenuSeparator />
+                <DropdownMenuItem onSelect={() => navigate('/app/products/unmapped')}>
+                  <Link2 className="size-3.5" />
+                  Produits à lier
+                  {(stats?.unmapped ?? 0) > 0 ? (
+                    <span className={cn('ms-auto rounded-full bg-amber-100 px-1.5 text-[11px] font-medium text-amber-800 dark:bg-amber-900/40 dark:text-amber-200', dt.nums)}>
+                      {stats!.unmapped}
+                    </span>
+                  ) : null}
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          ) : null}
+        </div>
+      </div>
+
+      {/* KPI catalogue */}
+      <div className="mb-3 grid shrink-0 grid-cols-2 gap-2 sm:grid-cols-3">
+        {(
+          [
+            {
+              key: 'active' as const,
+              label: 'Produits actifs',
+              value: stats?.activeProducts ?? '—',
+              onClick: () => {
+                setStatusFilter('ACTIVE')
+                setStockFilter('all')
+                setUnmappedOnly(false)
+                setPage(1)
+              },
+            },
+            {
+              key: 'unmap' as const,
+              label: 'Non liés',
+              value: stats?.unmapped ?? '—',
+              onClick: () => applyKpiFilter('unmapped'),
+            },
+            {
+              key: 'value' as const,
+              label: 'Valeur catalogue (stock)',
+              value:
+                !stats || stats.stockValueMissingCosts || stats.stockValue == null
+                  ? '—'
+                  : formatMoneyCompact(stats.stockValue),
+              title:
+                !stats || stats.stockValue == null
+                  ? 'Coût d’achat manquant (≠ prix de vente)'
+                  : formatMoney(stats.stockValue),
+              hint:
+                stats?.stockValueMissingCosts || stats?.stockValue == null
+                  ? 'Coût d’achat manquant'
+                  : null,
+              onClick: () => navigate('/app/products/inventory'),
+            },
+          ] as const
+        ).map((k) => (
+          <button
+            key={k.key}
+            type="button"
+            onClick={k.onClick}
+            title={'title' in k ? k.title : undefined}
+            className={cn(
+              'rounded-xl border px-3 py-2.5 text-start transition-colors',
+              dt.headerLine,
+              dt.surface,
+              'hover:bg-neutral-50 dark:hover:bg-white/[0.04]',
+            )}
+          >
+            <div className={cn('text-[11px] font-medium', dt.secondary)}>{k.label}</div>
+            <div className={cn('mt-0.5 text-[16px] font-semibold tabular-nums', dt.primary, dt.nums)}>{k.value}</div>
+            {'hint' in k && k.hint ? (
+              <div className="mt-0.5 text-[10px] text-amber-700 dark:text-amber-300">{k.hint}</div>
+            ) : null}
+          </button>
+        ))}
+      </div>
+
+      <div
+        className={cn(
+          'flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl border shadow-[0_1px_2px_rgba(0,0,0,0.04)] dark:shadow-none',
+          dt.headerLine,
+          dt.surface,
+        )}
+      >
+        {/* Search + filter chips */}
+        <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-neutral-200 px-3 py-2.5 dark:border-white/[0.08]">
+          <label className={cn(searchField, 'h-8 max-w-[260px] min-w-[180px] shrink-0')}>
+            <Search className="size-3.5 shrink-0 text-neutral-400" />
+            <input
+              value={qDraft}
+              onChange={(e) => setQDraft(e.target.value)}
+              placeholder="Nom, SKU, code-barres…"
+              className="w-full bg-transparent text-[13px] outline-none placeholder:text-neutral-400"
+            />
+          </label>
+          <span className="mx-0.5 hidden h-5 w-px bg-neutral-200 sm:inline-block dark:bg-white/10" aria-hidden />
+
+          {connections.length > 0 ? (
+            <>
+              <span className={cn('ms-2 me-1 text-[11px] font-medium uppercase tracking-wide', dt.tertiary)}>Canal</span>
               <select
-                className="h-8 rounded border bg-background px-2 text-[13px]"
-                value={syncId || connections[0]?.id}
-                onChange={(e) => setSyncId(e.target.value)}
+                aria-label="Boutique"
+                className={cn(filterSelect, 'h-7 max-w-[160px] rounded-full py-0 text-[12px]')}
+                value={connectionId}
+                onChange={(e) => {
+                  setConnectionId(e.target.value)
+                  setPage(1)
+                }}
               >
+                <option value="">Toutes</option>
                 {connections.map((c) => (
                   <option key={c.id} value={c.id}>
                     {c.name}
                   </option>
                 ))}
               </select>
-              <label className="flex items-center gap-1 text-[12px] text-muted-foreground">
-                <input
-                  type="checkbox"
-                  checked={importStock}
-                  onChange={(e) => setImportStock(e.target.checked)}
-                />
-                Importer stock Shopify
-              </label>
-              <Button
-                type="button"
-                size="sm"
-                disabled={busy}
-                onClick={() => {
-                  if (!token) return
-                  setBusy(true)
-                  syncCatalog(token, syncId || connections[0]!.id, importStock)
-                    .then((r) => {
-                      setError(null)
-                      void reload()
-                      alert(`Catalogue synchronisé : ${r.upserted} variante(s)`)
-                    })
-                    .catch((err: Error) => setError(err.message))
-                    .finally(() => setBusy(false))
-                }}
-              >
-                <RefreshCw className={cn('size-3.5', busy && 'animate-spin')} />
-                Sync catalogue
-              </Button>
-            </div>
+            </>
           ) : null}
-        </div>
-      </div>
 
-      <div className="flex flex-wrap gap-2">
-        <input
-          value={q}
-          onChange={(e) => setQ(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter') void reload()
-          }}
-          placeholder="Rechercher nom / SKU…"
-          className="h-9 min-w-[220px] flex-1 rounded-lg border bg-background px-3 text-[13px]"
-        />
-        <Button type="button" variant="outline" size="sm" onClick={() => void reload()}>
-          Chercher
-        </Button>
-        <label className="flex items-center gap-1.5 text-[13px]">
-          <input type="checkbox" checked={lowStock} onChange={(e) => setLowStock(e.target.checked)} />
-          Stock bas
-        </label>
-        <label className="flex items-center gap-1.5 text-[13px]">
-          <input
-            type="checkbox"
-            checked={outOfStock}
-            onChange={(e) => setOutOfStock(e.target.checked)}
-          />
-          Rupture
-        </label>
-      </div>
+          <span className={cn('ms-2 me-1 text-[11px] font-medium uppercase tracking-wide', dt.tertiary)}>Statut</span>
+          <button type="button" className={chip(statusFilter === 'ACTIVE')} onClick={() => { setStatusFilter('ACTIVE'); setPage(1) }}>
+            Actif
+          </button>
+          <button type="button" className={chip(statusFilter === 'ARCHIVED')} onClick={() => { setStatusFilter('ARCHIVED'); setPage(1) }}>
+            Archivé
+          </button>
 
-      {error ? (
-        <p className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-[13px] text-red-700">
-          {error}
-        </p>
-      ) : null}
+          <button
+            type="button"
+            className={cn(chip(unmappedOnly), 'ms-1')}
+            onClick={() => {
+              setUnmappedOnly((v) => !v)
+              setPage(1)
+            }}
+          >
+            Non liés
+            {(stats?.unmapped ?? 0) > 0 ? (
+              <span className={cn('rounded-full bg-black/10 px-1 text-[10px] dark:bg-white/20', dt.nums)}>{stats!.unmapped}</span>
+            ) : null}
+          </button>
+        </div>
 
-      {loading ? (
-        <div className="flex flex-1 items-center justify-center gap-2 text-muted-foreground">
-          <Loader2 className="size-4 animate-spin" /> Chargement…
-        </div>
-      ) : !items.length ? (
-        <div className="flex flex-1 flex-col items-center justify-center gap-3 rounded-xl border border-dashed text-muted-foreground">
-          <Package className="size-8 opacity-50" />
-          <p className="text-sm">{t('products.empty')}</p>
-          <p className="max-w-sm text-center text-[12px]">
-            Synchronisez une boutique Shopify pour importer le catalogue.
-          </p>
-        </div>
-      ) : (
-        <div className="min-h-0 flex-1 overflow-auto rounded-xl border">
-          <table className="w-full text-left text-[13px]">
-            <thead className="sticky top-0 bg-muted/80 text-[11px] uppercase tracking-wide text-muted-foreground">
-              <tr>
-                <th className="px-3 py-2 font-medium">Produit</th>
-                <th className="px-3 py-2 font-medium">SKU</th>
-                <th className="px-3 py-2 font-medium">Dispo</th>
-                <th className="px-3 py-2 font-medium">Réservé</th>
-                <th className="px-3 py-2 font-medium">En stock</th>
-                <th className="px-3 py-2 font-medium">Canaux</th>
-              </tr>
-            </thead>
-            <tbody>
-              {items.map((p) => (
-                <tr key={p.id} className="border-t hover:bg-muted/40">
-                  <td className="px-3 py-2">
-                    <Link to={`/app/products/${p.id}`} className="flex items-center gap-2 font-medium">
-                      {p.imageUrl ? (
-                        <img src={p.imageUrl} alt="" className="size-8 rounded object-cover" />
-                      ) : (
-                        <span className="flex size-8 items-center justify-center rounded bg-muted">
-                          <Package className="size-3.5 opacity-50" />
+        {error ? (
+          <div className="flex items-center justify-between gap-2 border-b border-red-200 bg-red-50 px-3 py-2 text-[13px] text-red-700 dark:border-red-900/40 dark:bg-red-950/30 dark:text-red-300">
+            <span>{error}</span>
+            <button type="button" className={btnSecondary} onClick={() => void reload()}>
+              Réessayer
+            </button>
+          </div>
+        ) : null}
+
+        {loading ? (
+          <div className="min-h-0 flex-1 overflow-auto">
+            {Array.from({ length: 8 }).map((_, i) => (
+              <div
+                key={i}
+                className="flex h-14 items-center gap-3 border-b border-neutral-100 px-3 dark:border-white/[0.06]"
+              >
+                <div className="size-10 animate-pulse rounded-lg bg-neutral-200 dark:bg-white/10" />
+                <div className="flex flex-1 flex-col gap-1.5">
+                  <div className="h-3.5 w-2/5 animate-pulse rounded bg-neutral-200 dark:bg-white/10" />
+                  <div className="h-3 w-1/5 animate-pulse rounded bg-neutral-100 dark:bg-white/[0.06]" />
+                </div>
+                <div className="h-3.5 w-16 animate-pulse rounded bg-neutral-100 dark:bg-white/[0.06]" />
+              </div>
+            ))}
+          </div>
+        ) : trulyEmpty ? (
+          <div className={cn('flex min-h-0 flex-1 flex-col items-center justify-center gap-3 py-16', dt.secondary)}>
+            <Package className="size-8 opacity-40" />
+            <p className="text-[14px] font-medium text-neutral-800 dark:text-neutral-200">{t('products.empty')}</p>
+            <p className="max-w-sm text-center text-[12px]">Synchronisez votre boutique pour importer le catalogue.</p>
+            {canManage && connections.length ? (
+              <button type="button" className={btnPrimary} onClick={() => openSyncDialog()}>
+                <RefreshCw className="size-3.5" />
+                Synchronisez votre boutique
+              </button>
+            ) : null}
+          </div>
+        ) : filteredEmpty ? (
+          <div className={cn('flex min-h-0 flex-1 flex-col items-center justify-center gap-2 py-16', dt.secondary)}>
+            <p className="text-[14px] font-medium text-neutral-800 dark:text-neutral-200">Aucun produit pour ces filtres</p>
+            <button
+              type="button"
+              className={btnSecondary}
+              onClick={() => {
+                setQDraft('')
+                setQ('')
+                setStockFilter('all')
+                setUnmappedOnly(false)
+                setConnectionId('')
+                setPage(1)
+              }}
+            >
+              Réinitialiser les filtres
+            </button>
+          </div>
+        ) : (
+          <>
+            <div className="min-h-0 flex-1 overflow-auto">
+            <DataTable bare columns={columns} label="Produits" density="comfortable">
+              {items.map((p) => {
+                const open = expanded.has(p.id)
+                const canExpand = p.variantsCount > 1
+                const tone = stockTone(p.available, p.lowStock)
+                const priceLabel =
+                  p.priceMin == null
+                    ? '—'
+                    : p.priceMax != null && p.priceMax !== p.priceMin
+                      ? `${formatPrice(p.priceMin)} – ${formatPrice(p.priceMax)} TND`
+                      : `${formatPrice(p.priceMin)} TND`
+                const skuLabel =
+                  p.skus.length === 0
+                    ? null
+                    : p.skus.length === 1
+                      ? p.skus[0]
+                      : `${p.skus.length} SKU`
+                const subtitle =
+                  p.variantsCount > 1
+                    ? `${p.variantsCount} variantes`
+                    : p.variants?.[0]?.title &&
+                        !/^default(\s*title)?$/i.test(String(p.variants[0].title).trim())
+                      ? p.variants[0].title
+                      : null
+
+                return (
+                  <Fragment key={p.id}>
+                    <DataTableRow
+                      className="group h-14"
+                      selected={selected.has(p.id)}
+                      onOpen={() => openProduct(p.id)}
+                    >
+                      <DataTableCell>
+                        <input
+                          type="checkbox"
+                          checked={selected.has(p.id)}
+                          onClick={(e) => e.stopPropagation()}
+                          onChange={() => toggleSelected(p.id)}
+                          aria-label={`Sélectionner ${p.title}`}
+                          className="size-3.5 accent-neutral-900 dark:accent-neutral-100"
+                        />
+                      </DataTableCell>
+                      <DataTableCell>
+                        <div className="flex min-w-0 items-center gap-2.5">
+                          {p.imageUrl ? (
+                            <img src={p.imageUrl} alt="" className="size-10 shrink-0 rounded-[10px] object-cover" />
+                          ) : (
+                            <span className="flex size-10 shrink-0 items-center justify-center rounded-[10px] bg-neutral-100 dark:bg-white/10">
+                              <Package className="size-4 opacity-50" />
+                            </span>
+                          )}
+                          <span className="min-w-0 flex-1">
+                            <span className="flex min-w-0 items-center gap-1">
+                              <Tooltip>
+                                <TooltipTrigger asChild>
+                                  <span className={cn('min-w-0 flex-1 truncate text-[14px] font-medium leading-5', dt.primary)}>
+                                    {p.title}
+                                  </span>
+                                </TooltipTrigger>
+                                <TooltipContent>{p.title}</TooltipContent>
+                              </Tooltip>
+                              {/* Slot 28px fixe à droite du titre → flèches alignées entre lignes */}
+                              <span className="inline-flex size-7 shrink-0 items-center justify-center">
+                                {canExpand ? (
+                                  <button
+                                    type="button"
+                                    aria-label={open ? 'Replier' : 'Déplier'}
+                                    className={cn(btnGhostIcon, 'size-7')}
+                                    onClick={(e) => toggleExpand(p.id, e)}
+                                  >
+                                    {open ? (
+                                      <ChevronDown className="size-3.5" />
+                                    ) : (
+                                      <ChevronRight className="size-3.5" />
+                                    )}
+                                  </button>
+                                ) : null}
+                              </span>
+                            </span>
+                            {subtitle ? (
+                              <span className="block truncate pe-8 text-[12px] text-neutral-500 dark:text-neutral-400">
+                                {subtitle}
+                              </span>
+                            ) : null}
+                          </span>
+                        </div>
+                      </DataTableCell>
+                      <DataTableCell>
+                        {skuLabel ? (
+                          <span className={cn('font-mono text-[12px]', dt.nums, dt.primary)} title={p.skus.join(', ')}>
+                            {skuLabel}
+                          </span>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation()
+                              openProduct(p.id)
+                            }}
+                            className="text-[12px] text-neutral-400 underline-offset-2 hover:text-neutral-600 hover:underline dark:hover:text-neutral-300"
+                          >
+                            Sans SKU
+                          </button>
+                        )}
+                      </DataTableCell>
+                      <DataTableCell align="end">
+                        <span className={cn('tabular-nums text-[13px]', dt.nums, dt.primary)}>{priceLabel}</span>
+                      </DataTableCell>
+                      <DataTableCell align="end">
+                        <span className="inline-flex items-center justify-end gap-1.5">
+                          <StockDot tone={tone} />
+                          <span className={cn('text-[14px] font-semibold tabular-nums', dt.nums, dt.primary)}>
+                            {p.available == null ? '—' : p.available}
+                          </span>
+                          {p.available == null ? (
+                            <span className="rounded-md bg-neutral-100 px-1.5 py-0.5 text-[10px] font-medium text-neutral-600 dark:bg-white/10 dark:text-neutral-300">
+                              Non suivi
+                            </span>
+                          ) : p.outOfStock || p.available <= 0 ? (
+                            <span className="rounded-md bg-red-100 px-1.5 py-0.5 text-[10px] font-medium text-red-700 dark:bg-red-950/50 dark:text-red-300">
+                              Rupture
+                            </span>
+                          ) : null}
                         </span>
-                      )}
-                      <span>
-                        {p.title}
-                        {p.lowStock ? (
-                          <AlertTriangle className="ms-1 inline size-3.5 text-amber-500" />
-                        ) : null}
-                        <span className="ms-1 text-[11px] font-normal text-muted-foreground">
-                          {p.variantsCount} var.
+                      </DataTableCell>
+                      <DataTableCell align="end" className="hidden min-[1280px]:table-cell">
+                        <span className={cn('text-[13px] tabular-nums text-neutral-500', dt.nums)}>
+                          {p.reserved ? p.reserved : '—'}
                         </span>
-                      </span>
-                    </Link>
-                  </td>
-                  <td className="px-3 py-2 font-mono text-[12px]">{p.skus.join(', ') || '—'}</td>
-                  <td
-                    className={cn(
-                      'px-3 py-2 tabular-nums',
-                      p.available <= 0 && 'font-semibold text-red-600',
-                      p.lowStock && p.available > 0 && 'text-amber-600',
-                    )}
-                  >
-                    {p.available}
-                  </td>
-                  <td className="px-3 py-2 tabular-nums text-muted-foreground">{p.reserved}</td>
-                  <td className="px-3 py-2 tabular-nums">{p.onHand}</td>
-                  <td className="px-3 py-2">
-                    <div className="flex flex-wrap gap-1">
-                      {p.channels.map((c) => (
-                        <span
-                          key={c.id}
-                          className="rounded bg-neutral-100 px-1.5 py-0.5 text-[11px] dark:bg-neutral-800"
-                          title={c.name}
+                      </DataTableCell>
+                      <DataTableCell align="end" className="hidden min-[1280px]:table-cell">
+                        <span className={cn('text-[13px] tabular-nums text-neutral-700 dark:text-neutral-300', dt.nums)}>
+                          {p.onHand}
+                        </span>
+                      </DataTableCell>
+                      {showChannels ? (
+                        <DataTableCell>
+                          <div className="flex items-center gap-1">
+                            {p.channels.length
+                              ? p.channels.map((c) => <ChannelLogo key={c.id} provider={c.provider} name={c.name} />)
+                              : <span className={dt.tertiary}>—</span>}
+                          </div>
+                        </DataTableCell>
+                      ) : null}
+                      <DataTableCell>
+                        <div
+                          className="flex items-center"
+                          onClick={(e) => e.stopPropagation()}
+                          onKeyDown={(e) => e.stopPropagation()}
                         >
-                          {c.provider === 'shopify' ? 'Shopify' : c.provider}
-                        </span>
-                      ))}
+                          <Switch
+                            checked={p.status === 'ACTIVE'}
+                            disabled={!canManage || togglingId === p.id}
+                            onCheckedChange={(v) => {
+                              if (!token) return
+                              const prev = p.status
+                              const next = v ? 'ACTIVE' : 'ARCHIVED'
+                              setTogglingId(p.id)
+                              setItems((rows) =>
+                                rows.map((row) => (row.id === p.id ? { ...row, status: next } : row)),
+                              )
+                              void patchProduct(token, p.id, { status: next })
+                                .then(() => {
+                                  if (statusFilter === 'ACTIVE' && next === 'ARCHIVED') {
+                                    void reload({ soft: true })
+                                  } else if (statusFilter === 'ARCHIVED' && next === 'ACTIVE') {
+                                    void reload({ soft: true })
+                                  }
+                                })
+                                .catch(() => {
+                                  setItems((rows) =>
+                                    rows.map((row) => (row.id === p.id ? { ...row, status: prev } : row)),
+                                  )
+                                })
+                                .finally(() => setTogglingId(null))
+                            }}
+                            aria-label={p.status === 'ACTIVE' ? 'Actif' : 'Archivé'}
+                          />
+                        </div>
+                      </DataTableCell>
+                      <DataTableCell className="overflow-visible">
+                        <DropdownMenu>
+                          <DropdownMenuTrigger
+                            aria-label="Actions"
+                            className={cn(
+                              btnGhostIcon,
+                              'opacity-0 group-hover:opacity-100 data-[state=open]:opacity-100',
+                            )}
+                            onClick={(e) => e.stopPropagation()}
+                          >
+                            <MoreHorizontal className="size-4" />
+                          </DropdownMenuTrigger>
+                          <DropdownMenuContent align="end" onClick={(e) => e.stopPropagation()}>
+                            <DropdownMenuItem onSelect={() => openProduct(p.id)}>Voir</DropdownMenuItem>
+                            {canManage ? (
+                              <>
+                                <DropdownMenuItem onSelect={() => navigate('/app/products/inventory')}>
+                                  Gérer le stock →
+                                </DropdownMenuItem>
+                                <DropdownMenuItem onSelect={() => openProduct(p.id)}>
+                                  Historique
+                                </DropdownMenuItem>
+                                {p.status !== 'ARCHIVED' ? (
+                                  <>
+                                    <DropdownMenuSeparator />
+                                    <DropdownMenuItem
+                                      onSelect={() => {
+                                        if (!token) return
+                                        void archiveProduct(token, p.id).then(() => reload({ soft: true }))
+                                      }}
+                                    >
+                                      Archiver
+                                    </DropdownMenuItem>
+                                  </>
+                                ) : null}
+                              </>
+                            ) : null}
+                          </DropdownMenuContent>
+                        </DropdownMenu>
+                      </DataTableCell>
+                    </DataTableRow>
+
+                    {open && canExpand
+                      ? (p.variants ?? []).map((v) => {
+                          const vt = stockTone(v.available, v.lowStock)
+                          return (
+                            <DataTableRow key={v.id} className="h-12 bg-neutral-50/80 dark:bg-white/[0.02]">
+                              <DataTableCell>{null}</DataTableCell>
+                              <DataTableCell>
+                                <div className="flex min-w-0 items-center gap-2 ps-[3.25rem]">
+                                  <span className={cn('truncate text-[13px]', dt.primary)}>{v.title || 'Variante'}</span>
+                                </div>
+                              </DataTableCell>
+                              <DataTableCell>
+                                <span className={cn('font-mono text-[12px]', dt.nums, dt.secondary)}>
+                                  {v.sku || '—'}
+                                </span>
+                              </DataTableCell>
+                              <DataTableCell align="end">
+                                <span className={cn('tabular-nums text-[12px]', dt.nums)}>{formatPrice(v.price)} TND</span>
+                              </DataTableCell>
+                              <DataTableCell align="end">
+                                {v.inventoryTracked === false ? (
+                                  <span className={cn('text-[12px]', dt.tertiary)}>Non suivi</span>
+                                ) : (
+                                  <span className="inline-flex items-center gap-1.5">
+                                    <StockDot tone={vt} />
+                                    <span className={cn('text-[13px] font-medium tabular-nums', dt.nums)}>
+                                      {v.available}
+                                    </span>
+                                  </span>
+                                )}
+                              </DataTableCell>
+                              <DataTableCell align="end" className="hidden min-[1280px]:table-cell">
+                                <span className={cn('text-[12px] text-neutral-500', dt.nums)}>
+                                  {v.inventoryTracked === false
+                                    ? '—'
+                                    : invSettings?.stockSourceMode === 'CHANNEL'
+                                      ? '—'
+                                      : v.reserved || '—'}
+                                </span>
+                              </DataTableCell>
+                              <DataTableCell align="end" className="min-[1280px]:table-cell">
+                                {v.inventoryTracked === false ? (
+                                  <span className={cn('text-[12px]', dt.tertiary)}>Non suivi</span>
+                                ) : (
+                                  <span className="inline-flex items-center gap-2">
+                                    <span
+                                      className={cn('text-[12px] text-neutral-700 dark:text-neutral-300', dt.nums)}
+                                      title={
+                                        invSettings?.stockSourceMode === 'CHANNEL'
+                                          ? `Stock géré par ${invSettings.masterConnection?.name ?? 'la boutique'}`
+                                          : undefined
+                                      }
+                                    >
+                                      {v.onHand}
+                                    </span>
+                                    {canManage && invSettings?.stockSourceMode !== 'CHANNEL' ? (
+                                      <input
+                                        type="number"
+                                        min={0}
+                                        title="Seuil de réappro"
+                                        aria-label={`Seuil réappro ${v.title}`}
+                                        defaultValue={v.reorderPoint}
+                                        className="h-7 w-14 rounded border border-neutral-200 bg-white px-1.5 text-[11px] tabular-nums outline-none dark:border-white/10 dark:bg-white/[0.04]"
+                                        onClick={(e) => e.stopPropagation()}
+                                        onBlur={(e) => {
+                                          if (!token) return
+                                          const n = Math.max(0, Math.floor(Number(e.target.value) || 0))
+                                          if (n === v.reorderPoint) return
+                                          void setReorderPoint(token, v.id, n).then(() => reload({ soft: true }))
+                                        }}
+                                      />
+                                    ) : (
+                                      <span className={cn('text-[11px]', dt.tertiary)}>seuil {v.reorderPoint}</span>
+                                    )}
+                                  </span>
+                                )}
+                              </DataTableCell>
+                              {showChannels ? <DataTableCell>{null}</DataTableCell> : null}
+                              <DataTableCell>{null}</DataTableCell>
+                              <DataTableCell>{null}</DataTableCell>
+                              <DataTableCell>{null}</DataTableCell>
+                            </DataTableRow>
+                          )
+                        })
+                      : null}
+                  </Fragment>
+                )
+              })}
+            </DataTable>
+            </div>
+
+            {selected.size > 0 ? (
+              <div className="flex shrink-0 flex-wrap items-center gap-2 border-t border-neutral-200 bg-neutral-50/90 px-3 py-2 dark:border-white/[0.08] dark:bg-white/[0.03]">
+                <span className={cn('me-1 text-[13px] font-medium', dt.primary, dt.nums)}>
+                  {selected.size} sélectionné{selected.size > 1 ? 's' : ''}
+                </span>
+                {canManage ? (
+                  <>
+                    <button
+                      type="button"
+                      disabled={bulkBusy}
+                      className={btnSecondary}
+                      onClick={() =>
+                        void runBulk('Activation', (id) => patchProduct(token!, id, { status: 'ACTIVE' }))
+                      }
+                    >
+                      Activer
+                    </button>
+                    <button
+                      type="button"
+                      disabled={bulkBusy}
+                      className={btnSecondary}
+                      onClick={() =>
+                        void runBulk('Archivage', (id) => patchProduct(token!, id, { status: 'ARCHIVED' }))
+                      }
+                    >
+                      Archiver
+                    </button>
+                  </>
+                ) : null}
+                <button
+                  type="button"
+                  disabled={bulkBusy}
+                  className="ms-auto text-[12px] text-neutral-500 hover:text-neutral-800 dark:hover:text-neutral-200"
+                  onClick={() => setSelected(new Set())}
+                >
+                  Annuler
+                </button>
+              </div>
+            ) : null}
+
+            {bulkNotice ? (
+              <div className="shrink-0 border-t border-emerald-200 bg-emerald-50 px-3 py-1.5 text-[12px] font-medium text-emerald-900 dark:border-emerald-900/40 dark:bg-emerald-950/30 dark:text-emerald-200">
+                {bulkNotice}
+              </div>
+            ) : null}
+
+            <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-neutral-200 px-3 py-2 dark:border-white/[0.08]">
+              <span className={cn('text-[12px]', dt.secondary, dt.nums)}>
+                {(page - 1) * pageSize + 1}–{Math.min(page * pageSize, total)} sur {total}
+              </span>
+              <div className="flex items-center gap-2">
+                <select
+                  aria-label="Par page"
+                  className={filterSelect}
+                  value={pageSize}
+                  onChange={(e) => {
+                    setPageSize(Number(e.target.value))
+                    setPage(1)
+                  }}
+                >
+                  {[25, 50, 100].map((n) => (
+                    <option key={n} value={n}>
+                      {n} / page
+                    </option>
+                  ))}
+                </select>
+                <button type="button" className={btnSecondary} disabled={page <= 1} onClick={() => setPage((p) => p - 1)}>
+                  Préc.
+                </button>
+                <span className={cn('text-[12px]', dt.nums, dt.secondary)}>
+                  {page} / {pageCount}
+                </span>
+                <button
+                  type="button"
+                  className={btnSecondary}
+                  disabled={page >= pageCount}
+                  onClick={() => setPage((p) => p + 1)}
+                >
+                  Suiv.
+                </button>
+              </div>
+            </div>
+          </>
+        )}
+      </div>
+
+      <Dialog open={compareOpen} onOpenChange={setCompareOpen}>
+        <DialogContent className="flex max-h-[88vh] max-w-3xl flex-col gap-0 overflow-hidden p-0 sm:max-w-3xl">
+          <DialogHeader className="shrink-0 border-b border-neutral-100 px-5 py-4 dark:border-white/[0.06]">
+            <div className="flex items-start gap-3">
+              <span className="mt-0.5 inline-flex size-9 shrink-0 items-center justify-center rounded-xl bg-[color-mix(in_srgb,var(--brand-orange)_12%,white)] text-[var(--brand-orange)] dark:bg-[color-mix(in_srgb,var(--brand-orange)_18%,#1a1a1a)]">
+                <GitCompareArrows className="size-4" strokeWidth={2.25} />
+              </span>
+              <div className="min-w-0 space-y-1">
+                <DialogTitle className="text-[16px]">Comparer avec la boutique</DialogTitle>
+                <DialogDescription className="text-[12px] leading-relaxed">
+                  Écarts de stock et variantes non suivies entre la boutique et After Lead.
+                </DialogDescription>
+              </div>
+            </div>
+          </DialogHeader>
+
+          <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4">
+            {compareBusy ? (
+              <div className={cn('flex items-center justify-center gap-2 py-16 text-[13px]', dt.secondary)}>
+                <Loader2 className="size-4 animate-spin" /> Comparaison en cours…
+              </div>
+            ) : compare ? (
+              <div className="flex flex-col gap-4">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="inline-flex max-w-full items-center gap-1.5 rounded-lg border border-neutral-200 bg-neutral-50 px-2.5 py-1 text-[12px] font-medium text-neutral-700 dark:border-white/10 dark:bg-white/[0.04] dark:text-neutral-200">
+                    <Store className="size-3.5 shrink-0 text-neutral-400" />
+                    <span className="truncate">{compare.shop}</span>
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                  {(
+                    [
+                      {
+                        label: 'Comparées',
+                        value: compare.compared,
+                        tone: 'neutral' as const,
+                      },
+                      {
+                        label: 'Écarts',
+                        value: compare.mismatches,
+                        tone: compare.mismatches ? ('warn' as const) : ('ok' as const),
+                      },
+                      {
+                        label: 'Non suivis',
+                        value: compare.untracked,
+                        tone: compare.untracked ? ('muted' as const) : ('ok' as const),
+                      },
+                      {
+                        label: 'Absents AL',
+                        value: compare.missingInAfterLead,
+                        tone: compare.missingInAfterLead ? ('warn' as const) : ('ok' as const),
+                      },
+                    ] as const
+                  ).map((kpi) => (
+                    <div
+                      key={kpi.label}
+                      className={cn(
+                        'rounded-xl border px-3 py-2.5',
+                        kpi.tone === 'warn' &&
+                          'border-amber-200 bg-amber-50/80 dark:border-amber-900/40 dark:bg-amber-950/25',
+                        kpi.tone === 'ok' &&
+                          'border-emerald-200/80 bg-emerald-50/50 dark:border-emerald-900/35 dark:bg-emerald-950/20',
+                        kpi.tone === 'muted' &&
+                          'border-neutral-200 bg-neutral-50 dark:border-white/10 dark:bg-white/[0.03]',
+                        kpi.tone === 'neutral' &&
+                          'border-neutral-200 bg-white dark:border-white/10 dark:bg-white/[0.03]',
+                      )}
+                    >
+                      <p className={cn('text-[11px] font-medium', dt.secondary)}>{kpi.label}</p>
+                      <p
+                        className={cn(
+                          'mt-0.5 text-[22px] font-semibold tabular-nums tracking-tight',
+                          dt.nums,
+                          kpi.tone === 'warn' && 'text-amber-800 dark:text-amber-200',
+                          kpi.tone === 'ok' && 'text-emerald-800 dark:text-emerald-200',
+                          (kpi.tone === 'neutral' || kpi.tone === 'muted') && dt.primary,
+                        )}
+                      >
+                        {kpi.value}
+                      </p>
                     </div>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
-    </div>
+                  ))}
+                </div>
+
+                {(() => {
+                  const issueRows = compare.rows
+                    .filter((r) => r.mismatch || !r.inventoryTracked)
+                    .slice(0, 100)
+                  if (!issueRows.length) {
+                    return (
+                      <div className="flex items-start gap-3 rounded-xl border border-emerald-200 bg-emerald-50/80 px-3.5 py-3 dark:border-emerald-900/50 dark:bg-emerald-950/30">
+                        <CheckCircle2 className="mt-0.5 size-5 shrink-0 text-emerald-600 dark:text-emerald-400" />
+                        <div className="min-w-0 text-[13px]">
+                          <p className="font-semibold text-emerald-900 dark:text-emerald-100">
+                            Aucun écart à signaler
+                          </p>
+                          <p className="mt-0.5 text-emerald-800/90 dark:text-emerald-200/90">
+                            Les stocks suivis correspondent entre la boutique et After Lead.
+                          </p>
+                        </div>
+                      </div>
+                    )
+                  }
+                  return (
+                    <div className="overflow-hidden rounded-xl border border-neutral-200 dark:border-white/10">
+                      <div className="flex items-center justify-between gap-2 border-b border-neutral-100 bg-neutral-50/80 px-3.5 py-2 dark:border-white/[0.06] dark:bg-white/[0.03]">
+                        <p className={cn('text-[12px] font-medium', dt.secondary)}>
+                          {issueRows.length} ligne{issueRows.length !== 1 ? 's' : ''} à revoir
+                          {compare.rows.filter((r) => r.mismatch || !r.inventoryTracked).length > 100
+                            ? ' (100 max)'
+                            : ''}
+                        </p>
+                      </div>
+                      <div className="max-h-[42vh] overflow-auto">
+                        <table className="w-full text-left text-[12.5px]">
+                          <thead className="sticky top-0 z-[1] bg-[#fafafa] dark:bg-[#242424]">
+                            <tr className="text-[11px] uppercase tracking-[0.04em] text-neutral-500">
+                              <th className="px-3.5 py-2.5 font-semibold">Produit</th>
+                              <th className="px-3 py-2.5 font-semibold">Variante</th>
+                              <th className="px-3 py-2.5 text-end font-semibold">Boutique</th>
+                              <th className="px-3 py-2.5 text-end font-semibold">After Lead</th>
+                              <th className="px-3.5 py-2.5 text-end font-semibold">Δ</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {issueRows.map((r) => (
+                              <tr
+                                key={r.externalVariantId}
+                                className={cn(
+                                  'border-t border-neutral-100 dark:border-white/[0.06]',
+                                  r.mismatch && 'bg-amber-50/50 dark:bg-amber-950/15',
+                                  !r.inventoryTracked && !r.mismatch && 'bg-neutral-50/80 dark:bg-white/[0.02]',
+                                )}
+                              >
+                                <td className="max-w-[200px] truncate px-3.5 py-2.5 font-medium text-neutral-900 dark:text-neutral-100">
+                                  <span className="inline-flex max-w-full items-center gap-1.5">
+                                    {r.mismatch ? (
+                                      <AlertTriangle className="size-3 shrink-0 text-amber-600 dark:text-amber-400" />
+                                    ) : !r.inventoryTracked ? (
+                                      <EyeOff className="size-3 shrink-0 text-neutral-400" />
+                                    ) : null}
+                                    <span className="truncate">{r.productTitle}</span>
+                                  </span>
+                                </td>
+                                <td className={cn('max-w-[140px] truncate px-3 py-2.5', dt.secondary)}>
+                                  {r.variantTitle &&
+                                  !/^default(\s*title)?$/i.test(String(r.variantTitle).trim())
+                                    ? r.variantTitle
+                                    : '—'}
+                                </td>
+                                <td className={cn('px-3 py-2.5 text-end tabular-nums', dt.nums)}>
+                                  {r.inventoryTracked ? (
+                                    (r.shopifyAvailable ?? '—')
+                                  ) : (
+                                    <span className="inline-flex items-center rounded-md bg-neutral-100 px-1.5 py-0.5 text-[11px] font-medium text-neutral-600 dark:bg-white/10 dark:text-neutral-300">
+                                      Non suivi
+                                    </span>
+                                  )}
+                                </td>
+                                <td className={cn('px-3 py-2.5 text-end tabular-nums', dt.nums, dt.primary)}>
+                                  {r.afterLeadOnHand ?? '—'}
+                                </td>
+                                <td
+                                  className={cn(
+                                    'px-3.5 py-2.5 text-end tabular-nums font-semibold',
+                                    dt.nums,
+                                    r.delta != null && r.delta !== 0
+                                      ? 'text-amber-700 dark:text-amber-300'
+                                      : dt.secondary,
+                                  )}
+                                >
+                                  {!r.inventoryTracked
+                                    ? (r.note ?? '—')
+                                    : r.delta == null
+                                      ? '—'
+                                      : r.delta > 0
+                                        ? `+${r.delta}`
+                                        : r.delta}
+                                </td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    </div>
+                  )
+                })()}
+              </div>
+            ) : (
+              <p className={cn('py-10 text-center text-[13px]', dt.secondary)}>Aucun résultat</p>
+            )}
+          </div>
+
+          <DialogFooter className="shrink-0 border-t border-neutral-100 px-5 py-3 dark:border-white/[0.06] sm:justify-end">
+            <button type="button" className={btnSecondary} onClick={() => setCompareOpen(false)}>
+              Fermer
+            </button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog
+        open={syncOpen}
+        onOpenChange={(open) => {
+          setSyncOpen(open)
+          if (!open) {
+            setSyncResult(null)
+            setBusy(false)
+          }
+        }}
+      >
+        <DialogContent className="max-w-md gap-0 p-0 sm:max-w-lg">
+          <DialogHeader className="border-b border-neutral-100 px-5 py-4 dark:border-white/[0.06]">
+            <DialogTitle className="text-[16px]">Synchroniser le catalogue</DialogTitle>
+            <DialogDescription className="text-[12px] leading-relaxed">
+              Met à jour les produits et variantes depuis la boutique. Le stock After Lead n’est pas
+              écrasé, sauf si vous activez l’import ci-dessous.
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="space-y-4 px-5 py-4">
+            {syncResult ? (
+              <div className="flex items-start gap-3 rounded-xl border border-emerald-200 bg-emerald-50/80 px-3.5 py-3 dark:border-emerald-900/50 dark:bg-emerald-950/30">
+                <CheckCircle2 className="mt-0.5 size-5 shrink-0 text-emerald-600 dark:text-emerald-400" />
+                <div className="min-w-0 text-[13px]">
+                  <p className="font-semibold text-emerald-900 dark:text-emerald-100">
+                    Synchronisation terminée
+                  </p>
+                  <p className="mt-1 text-emerald-800/90 dark:text-emerald-200/90">
+                    <span className="tabular-nums font-medium">{syncResult.products}</span> produit
+                    {syncResult.products !== 1 ? 's' : ''} ·{' '}
+                    <span className="tabular-nums font-medium">{syncResult.variants}</span> variante
+                    {syncResult.variants !== 1 ? 's' : ''}
+                    {importStock ? (
+                      <>
+                        {' '}
+                        ·{' '}
+                        <span className="tabular-nums font-medium">{syncResult.stockImported}</span>{' '}
+                        niveau{syncResult.stockImported !== 1 ? 'x' : ''} de stock importé
+                      </>
+                    ) : null}
+                  </p>
+                </div>
+              </div>
+            ) : null}
+
+            <div className="space-y-2">
+              <p className="text-[12px] font-medium text-neutral-500">Boutique</p>
+              {connections.length <= 1 && selectedSyncConn ? (
+                <div className="flex items-center gap-3 rounded-xl border border-neutral-200 bg-neutral-50/80 px-3.5 py-3 dark:border-white/10 dark:bg-white/[0.03]">
+                  <span className="inline-flex size-9 shrink-0 items-center justify-center rounded-lg bg-white text-neutral-700 shadow-sm ring-1 ring-neutral-200/80 dark:bg-[#242424] dark:text-neutral-200 dark:ring-white/10">
+                    <Store className="size-4" />
+                  </span>
+                  <div className="min-w-0">
+                    <p className="truncate text-[13px] font-semibold text-neutral-900 dark:text-neutral-100">
+                      {selectedSyncConn.name}
+                    </p>
+                    <p className="text-[11px] capitalize text-neutral-500">{selectedSyncConn.provider}</p>
+                  </div>
+                </div>
+              ) : (
+                <ul className="space-y-1.5">
+                  {connections.map((c) => {
+                    const active = (syncId || connections[0]?.id) === c.id
+                    return (
+                      <li key={c.id}>
+                        <button
+                          type="button"
+                          disabled={busy || Boolean(syncResult)}
+                          onClick={() => setSyncId(c.id)}
+                          className={cn(
+                            'flex w-full items-center gap-3 rounded-xl border px-3.5 py-3 text-left transition-colors',
+                            active
+                              ? 'border-neutral-900 bg-neutral-900 text-white dark:border-neutral-100 dark:bg-neutral-100 dark:text-neutral-900'
+                              : 'border-neutral-200 bg-white hover:bg-neutral-50 dark:border-white/10 dark:bg-white/[0.04] dark:hover:bg-white/[0.08]',
+                          )}
+                        >
+                          <Store className={cn('size-4 shrink-0', active ? 'opacity-90' : 'text-neutral-500')} />
+                          <span className="min-w-0 flex-1 truncate text-[13px] font-medium">{c.name}</span>
+                          {active ? <CheckCircle2 className="size-4 shrink-0 opacity-90" /> : null}
+                        </button>
+                      </li>
+                    )
+                  })}
+                </ul>
+              )}
+            </div>
+
+            <div
+              className={cn(
+                'flex items-start justify-between gap-3 rounded-xl border px-3.5 py-3',
+                importStock
+                  ? 'border-neutral-300 bg-white dark:border-white/20 dark:bg-white/[0.04]'
+                  : 'border-neutral-200 bg-neutral-50/60 dark:border-white/10 dark:bg-white/[0.02]',
+                (busy || syncResult) && 'opacity-60',
+              )}
+            >
+              <div className="min-w-0 pr-2">
+                <p className="text-[13px] font-medium text-neutral-900 dark:text-neutral-100">
+                  Importer le stock de la boutique
+                </p>
+                <p className="mt-0.5 text-[12px] leading-relaxed text-neutral-500">
+                  Remplit uniquement les quantités encore vides dans After Lead. Les stocks déjà
+                  saisis ne sont pas modifiés.
+                </p>
+              </div>
+              <Switch
+                checked={importStock}
+                disabled={busy || Boolean(syncResult)}
+                onCheckedChange={setImportStock}
+                aria-label="Importer le stock de la boutique"
+              />
+            </div>
+          </div>
+
+          <DialogFooter className="border-t border-neutral-100 px-5 py-3 dark:border-white/[0.06]">
+            {syncResult ? (
+              <button type="button" className={btnPrimary} onClick={() => setSyncOpen(false)}>
+                Terminé
+              </button>
+            ) : (
+              <>
+                <button
+                  type="button"
+                  className={btnSecondary}
+                  disabled={busy}
+                  onClick={() => setSyncOpen(false)}
+                >
+                  Annuler
+                </button>
+                <button
+                  type="button"
+                  className={btnPrimary}
+                  disabled={busy || !connections.length}
+                  onClick={runSync}
+                >
+                  {busy ? (
+                    <Loader2 className="size-3.5 animate-spin" />
+                  ) : (
+                    <RefreshCw className="size-3.5" />
+                  )}
+                  {busy ? 'Synchronisation…' : 'Synchroniser'}
+                </button>
+              </>
+            )}
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <ProductDetailSheet
+        productId={detailId}
+        open={detailId != null}
+        onOpenChange={(open) => {
+          if (!open) closeProduct()
+        }}
+        onUpdated={() => void reload({ soft: true })}
+      />
+    </section>
   )
 }

@@ -2,9 +2,12 @@ node_modules/
 dist/
 .env
 .env.local
+.env.supabase
+**/.env.supabase
 *.log
 .DS_Store
 coverage/
 uploads/
 stats.html
 **/dist/
+backend/prisma/_archived_migrations_*

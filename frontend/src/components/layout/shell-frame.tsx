@@ -1,6 +1,5 @@
-import '@fontsource-variable/inter'
 import { PanelLeftClose, PanelLeftOpen } from 'lucide-react'
-import { useCallback, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useState, type ReactNode } from 'react'
 
 import { AfterLeadLogo } from '@/components/layout/after-lead-logo'
 import { academyShell } from '@/lib/academy-ui'
@@ -35,8 +34,9 @@ export function useSidebarCollapsed() {
 
 const sidebarEase = 'duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none'
 
+/** Même famille que `--font-sans` (Nunito) — plus d’Inter dédié sidebar (~200 Ko). */
 export const shopifyFont = {
-  fontFamily: '"Inter Variable", Inter, ui-sans-serif, system-ui, sans-serif',
+  fontFamily: 'var(--font-sans)',
   fontSynthesis: 'none',
 } as const
 
@@ -115,19 +115,26 @@ export function ShellFrame({
   children: ReactNode
   collapsed?: boolean
 }) {
+  /** Évite l’anim width au premier paint (FOUC / jank). */
+  const [widthReady, setWidthReady] = useState(false)
+  useEffect(() => {
+    const id = window.requestAnimationFrame(() => setWidthReady(true))
+    return () => window.cancelAnimationFrame(id)
+  }, [])
+
   return (
     <div className={cn(academyShell, 'flex h-svh bg-[#0a0a0a]')}>
       <aside
         className={cn(
-          'flex shrink-0 flex-col overflow-x-hidden bg-[#0a0a0a] px-[8px] pb-[8px] text-[13px] leading-[20px] font-[450] tracking-normal text-white antialiased transition-[width]',
-          sidebarEase,
+          'flex shrink-0 flex-col overflow-x-hidden bg-[#0a0a0a] px-[8px] pb-[8px] text-[13px] leading-[20px] font-[450] tracking-normal text-white antialiased',
+          widthReady && `transition-[width] ${sidebarEase}`,
           collapsed ? 'w-[52px]' : 'w-[240px]',
         )}
         style={shopifyFont}
       >
         {sidebar}
       </aside>
-      <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-s-[12px] bg-[#f7f7f7] dark:bg-[#1a1a1a]">
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-[12px] bg-[#f7f7f7] dark:bg-[#1a1a1a]">
         {children}
       </div>
     </div>

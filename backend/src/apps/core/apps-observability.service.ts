@@ -1,6 +1,10 @@
-import { Injectable } from '@nestjs/common'
+import { Inject, Injectable, Optional, forwardRef } from '@nestjs/common'
 
+import { InventoryConsistencyService } from '../../inventory/inventory-consistency.service'
 import { PrismaService } from '../../prisma/prisma.service'
+import { formatDurationFr } from './format-duration'
+import { NotificationsService } from './notifications.service'
+import { PublicApiUrlService } from './public-api-url.service'
 
 export type AppsAlert = {
   severity: 'P0' | 'P1' | 'P2'
@@ -13,11 +17,38 @@ export type AppsAlert = {
 
 @Injectable()
 export class AppsObservabilityService {
-  constructor(private readonly prisma: PrismaService) {}
+  private readonly runtimeAlerts: AppsAlert[] = []
+
+  constructor(
+    private readonly prisma: PrismaService,
+    @Optional() private readonly publicApi?: PublicApiUrlService,
+    @Optional()
+    @Inject(forwardRef(() => InventoryConsistencyService))
+    private readonly inventoryConsistency?: InventoryConsistencyService,
+    @Optional() private readonly notifications?: NotificationsService,
+  ) {}
+
+  reportRuntimeAlert(alert: AppsAlert) {
+    this.runtimeAlerts.unshift(alert)
+    if (this.runtimeAlerts.length > 30) this.runtimeAlerts.length = 30
+  }
 
   async collectAlerts(): Promise<{ alerts: AppsAlert[]; generatedAt: string }> {
-    const alerts: AppsAlert[] = []
+    const alerts: AppsAlert[] = [...this.runtimeAlerts]
     const since24h = new Date(Date.now() - 24 * 60 * 60 * 1000)
+
+    const expectedCallback = this.publicApi?.webhookCallbackUrl()
+    const publicApiUrl = this.publicApi?.getBaseUrl()
+    if (this.publicApi?.getBlockedReason()) {
+      alerts.push({
+        severity: 'P0',
+        code: 'public_api_url_blocked',
+        title: 'PUBLIC_API_URL bloquée',
+        detail: this.publicApi.getBlockedReason()!,
+        href: '/monitoring',
+        meta: { publicApiUrl },
+      })
+    }
 
     const deadCount = await this.prisma.webhookReceipt.count({
       where: { status: 'DEAD' },
@@ -95,34 +126,197 @@ export class AppsObservabilityService {
       })
     }
 
-    // CONNECTED avec reconcile récent mais aucun webhook depuis 24h → chemin webhook cassé
+    // CONNECTED : sync/reconcile plus récent que les webhooks (seuil 15 min) → chemin live cassé
+    const since15m = new Date(Date.now() - 15 * 60 * 1000)
     const silentWebhooks = await this.prisma.appConnection.findMany({
       where: {
         provider: 'shopify',
         status: 'CONNECTED',
-        lastReconciledAt: { gte: since24h },
-        OR: [{ lastWebhookAt: null }, { lastWebhookAt: { lt: since24h } }],
+        lastReconciledAt: { gte: since15m },
+        OR: [{ lastWebhookAt: null }, { lastWebhookAt: { lt: since15m } }],
       },
       select: {
         id: true,
         externalAccountId: true,
         lastWebhookAt: true,
         lastReconciledAt: true,
+        lastSyncAt: true,
         tenant: { select: { name: true } },
       },
       take: 30,
     })
     for (const c of silentWebhooks) {
-      alerts.push({
-        severity: 'P1',
+      // Uniquement si la sync a vraiment « rattrapé » des commandes après le silence webhook
+      const webhookAt = c.lastWebhookAt?.getTime() ?? 0
+      const syncAt = Math.max(
+        c.lastReconciledAt?.getTime() ?? 0,
+        c.lastSyncAt?.getTime() ?? 0,
+      )
+      if (syncAt <= webhookAt) continue
+      const silentMs = Date.now() - (webhookAt || syncAt)
+      const silentLabel = formatDurationFr(silentMs)
+      const silentAlert = {
+        severity: 'P0' as const,
         code: 'webhook_path_silent',
-        title: `Aucun webhook 24h — ${c.externalAccountId}`,
-        detail: `${c.tenant.name}: reconcile OK mais lastWebhookAt=${c.lastWebhookAt?.toISOString() ?? 'never'} — vérifier URL / tunnels.`,
+        title: `Webhooks non reçus depuis ${silentLabel} alors que des commandes arrivent par synchronisation`,
+        detail: `${c.tenant.name} · ${c.externalAccountId}: lastWebhookAt=${c.lastWebhookAt?.toISOString() ?? 'never'} · lastReconciledAt=${c.lastReconciledAt?.toISOString() ?? 'never'} — vérifier tunnel / PUBLIC_API_URL / subscriptions Shopify.`,
         href: '/monitoring',
-        meta: { connectionId: c.id },
+        meta: {
+          connectionId: c.id,
+          silentMs,
+          silentLabel,
+          lastWebhookAt: c.lastWebhookAt?.toISOString() ?? null,
+          lastReconciledAt: c.lastReconciledAt?.toISOString() ?? null,
+        },
+      }
+      alerts.push(silentAlert)
+      await this.notifications
+        ?.notifyPlatformAdminsDeduped({
+          type: 'webhook_path_silent',
+          title: silentAlert.title,
+          body: silentAlert.detail,
+          href: `/merchants`,
+          meta: silentAlert.meta,
+        })
+        .catch(() => undefined)
+    }
+
+    if (expectedCallback) {
+      const mismatched = await this.prisma.appConnection.findMany({
+        where: {
+          provider: 'shopify',
+          status: 'CONNECTED',
+          OR: [
+            { lastRegisteredCallbackUrl: null },
+            { lastRegisteredCallbackUrl: { not: expectedCallback } },
+          ],
+        },
+        select: {
+          id: true,
+          externalAccountId: true,
+          lastRegisteredCallbackUrl: true,
+          tenant: { select: { name: true } },
+        },
+        take: 50,
       })
+      for (const c of mismatched) {
+        alerts.push({
+          severity: 'P0',
+          code: 'webhook_callback_mismatch',
+          title: `Callback Shopify ≠ PUBLIC_API_URL — ${c.externalAccountId}`,
+          detail: `${c.tenant.name}: registered=${c.lastRegisteredCallbackUrl ?? '(never)'} · expected=${expectedCallback}`,
+          href: '/monitoring',
+          meta: {
+            connectionId: c.id,
+            registered: c.lastRegisteredCallbackUrl,
+            expected: expectedCallback,
+            publicApiUrl,
+          },
+        })
+      }
+    }
+
+    if (this.inventoryConsistency) {
+      try {
+        const reports = await this.inventoryConsistency.checkAllTenants()
+        for (const r of reports) {
+          if (!r.reservedMismatch && !r.onHandMismatch) continue
+          alerts.push({
+            severity: 'P1',
+            code: 'inventory_consistency_mismatch',
+            title: `Écart stock — ${r.tenantName}`,
+            detail: `reserved≠${r.reservedMismatch}, onHand≠${r.onHandMismatch}`,
+            href: '/monitoring',
+            meta: {
+              tenantId: r.tenantId,
+              reservedMismatch: r.reservedMismatch,
+              onHandMismatch: r.onHandMismatch,
+              samples: r.samples.slice(0, 5),
+            },
+          })
+        }
+      } catch {
+        /* Monitoring ne doit pas tomber si le check stock échoue */
+      }
+    }
+
+    try {
+      const orphans = await this.prisma.warehouse.findMany({
+        where: { externalLocationMissing: true, archivedAt: null },
+        select: {
+          id: true,
+          name: true,
+          tenantId: true,
+          active: true,
+          tenant: { select: { name: true } },
+        },
+        take: 50,
+      })
+      for (const w of orphans) {
+        alerts.push({
+          severity: 'P1',
+          code: 'shopify_location_missing',
+          title: `Emplacement Shopify supprimé — ${w.name}`,
+          detail: `${w.tenant.name}: réassignez les commandes ouvertes puis désactivez l’entrepôt.`,
+          href: '/app/settings/inventory',
+          meta: {
+            tenantId: w.tenantId,
+            warehouseId: w.id,
+            warehouseName: w.name,
+            active: w.active,
+          },
+        })
+      }
+    } catch {
+      /* ignore */
     }
 
     return { alerts, generatedAt: new Date().toISOString() }
+  }
+
+  /** Snapshot Monitoring : callback enregistré vs PUBLIC_API_URL. */
+  async listWebhookCallbackStatus() {
+    const publicApiUrl = this.publicApi?.getBaseUrl() ?? null
+    const expectedCallbackUrl = this.publicApi?.webhookCallbackUrl() ?? null
+    const rows = await this.prisma.appConnection.findMany({
+      where: { provider: 'shopify' },
+      select: {
+        id: true,
+        status: true,
+        name: true,
+        externalAccountId: true,
+        lastRegisteredCallbackUrl: true,
+        lastWebhookAt: true,
+        lastBootResyncError: true,
+        tenant: { select: { id: true, name: true } },
+      },
+      orderBy: { updatedAt: 'desc' },
+      take: 100,
+    })
+    return {
+      publicApiUrl,
+      expectedCallbackUrl,
+      blockedReason: this.publicApi?.getBlockedReason() ?? null,
+      connections: rows.map((c) => {
+        const registered = c.lastRegisteredCallbackUrl
+        const mismatch =
+          c.status === 'CONNECTED' &&
+          Boolean(expectedCallbackUrl) &&
+          registered !== expectedCallbackUrl
+        return {
+          id: c.id,
+          tenantId: c.tenant.id,
+          tenantName: c.tenant.name,
+          name: c.name,
+          externalAccountId: c.externalAccountId,
+          status: c.status,
+          lastRegisteredCallbackUrl: registered,
+          lastWebhookAt: c.lastWebhookAt?.toISOString() ?? null,
+          lastBootResyncError: c.lastBootResyncError,
+          expectedCallbackUrl,
+          mismatch,
+        }
+      }),
+    }
   }
 }

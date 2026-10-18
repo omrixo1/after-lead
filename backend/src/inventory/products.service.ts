@@ -1,7 +1,21 @@
-import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/common'
-import { MembershipRole, Prisma, ProductStatus } from '@prisma/client'
+import {
+  BadRequestException,
+  ForbiddenException,
+  Inject,
+  Injectable,
+  NotFoundException,
+  Optional,
+  forwardRef,
+} from '@nestjs/common'
+import { MembershipRole, OrderStatus, Prisma, ProductStatus, StockSourceMode } from '@prisma/client'
 
+import { OrderLineBackfillService } from '../orders/order-line-backfill.service'
 import { PrismaService } from '../prisma/prisma.service'
+import {
+  availableOf,
+  isInventoryDisplayTracked,
+  type StoredOrderLine,
+} from './inventory.types'
 import { WarehouseService } from './warehouse.service'
 
 @Injectable()
@@ -9,7 +23,40 @@ export class ProductsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly warehouses: WarehouseService,
+    @Optional()
+    @Inject(forwardRef(() => OrderLineBackfillService))
+    private readonly backfill?: OrderLineBackfillService,
   ) {}
+
+  private sumLevels(
+    levels: Array<{
+      onHand: number
+      reserved: number
+      reorderPoint: number
+      warehouseId?: string
+      warehouse?: { id: string; name: string } | null
+    }>,
+    channelMode = false,
+  ) {
+    const byWarehouse = levels.map((l) => ({
+      warehouseId: l.warehouseId ?? l.warehouse?.id ?? '',
+      warehouseName: l.warehouse?.name ?? 'Entrepôt',
+      onHand: l.onHand,
+      reserved: channelMode ? 0 : l.reserved,
+      available: availableOf(
+        { onHand: l.onHand, reserved: l.reserved },
+        channelMode,
+      ),
+      reorderPoint: l.reorderPoint,
+    }))
+    return {
+      onHand: byWarehouse.reduce((s, r) => s + r.onHand, 0),
+      reserved: byWarehouse.reduce((s, r) => s + r.reserved, 0),
+      available: byWarehouse.reduce((s, r) => s + r.available, 0),
+      reorderPoint: byWarehouse.reduce((m, r) => Math.max(m, r.reorderPoint), 0),
+      byWarehouse: byWarehouse.filter((r) => r.warehouseId),
+    }
+  }
 
   async list(args: {
     tenantId: string
@@ -24,16 +71,23 @@ export class ProductsService {
   }) {
     const page = Math.max(1, args.page ?? 1)
     const pageSize = Math.min(100, Math.max(1, args.pageSize ?? 25))
-    const wh = await this.warehouses.ensureDefaultWarehouse(args.tenantId)
+    await this.warehouses.ensureDefaultWarehouse(args.tenantId)
+    const invSettings = await this.prisma.tenantInventorySettings.findUnique({
+      where: { tenantId: args.tenantId },
+    })
+    const channelMode = invSettings?.stockSourceMode === StockSourceMode.CHANNEL
+    const masterConnectionId = channelMode ? invSettings?.masterConnectionId ?? null : null
 
+    const q = args.q?.trim()
     const where: Prisma.ProductWhereInput = {
       tenantId: args.tenantId,
-      status: args.status ?? ProductStatus.ACTIVE,
-      ...(args.q?.trim()
+      ...(args.status != null ? { status: args.status } : {}),
+      ...(q
         ? {
             OR: [
-              { title: { contains: args.q.trim(), mode: 'insensitive' } },
-              { variants: { some: { sku: { contains: args.q.trim(), mode: 'insensitive' } } } },
+              { title: { contains: q, mode: 'insensitive' } },
+              { variants: { some: { sku: { contains: q, mode: 'insensitive' } } } },
+              { variants: { some: { barcode: { contains: q, mode: 'insensitive' } } } },
             ],
           }
         : {}),
@@ -46,11 +100,16 @@ export class ProductsService {
         : {}),
       ...(args.unmapped
         ? {
-            variants: {
-              some: {
-                mappings: { some: { active: true, variantId: null } },
+            // Produits dont au moins une variante n’a aucun mapping actif
+            OR: [
+              {
+                variants: {
+                  some: {
+                    mappings: { none: { active: true } },
+                  },
+                },
               },
-            },
+            ],
           }
         : {}),
     }
@@ -65,7 +124,10 @@ export class ProductsService {
         include: {
           variants: {
             include: {
-              levels: { where: { warehouseId: wh.id } },
+              levels: {
+                where: { warehouse: { archivedAt: null } },
+                include: { warehouse: { select: { id: true, name: true } } },
+              },
               mappings: {
                 where: { active: true },
                 include: {
@@ -78,69 +140,375 @@ export class ProductsService {
       }),
     ])
 
-    let items = rows.map((p) => {
-      let onHand = 0
-      let reserved = 0
-      const skus: string[] = []
-      const channels: Array<{ id: string; name: string; provider: string }> = []
-      const seenConn = new Set<string>()
-      for (const v of p.variants) {
-        if (v.sku) skus.push(v.sku)
-        const level = v.levels[0]
-        onHand += level?.onHand ?? 0
-        reserved += level?.reserved ?? 0
-        for (const m of v.mappings) {
-          if (m.connection && !seenConn.has(m.connection.id)) {
-            seenConn.add(m.connection.id)
-            channels.push(m.connection)
-          }
-        }
-      }
-      const available = onHand - reserved
-      const low = p.variants.some((v) => {
-        const level = v.levels[0]
-        if (!level) return false
-        return level.onHand - level.reserved <= level.reorderPoint
-      })
-      return {
-        id: p.id,
-        title: p.title,
-        imageUrl: p.imageUrl,
-        status: p.status,
-        variantsCount: p.variants.length,
-        skus,
-        onHand,
-        reserved,
-        available,
-        lowStock: low,
-        channels,
-        updatedAt: p.updatedAt.toISOString(),
-      }
-    })
+    let items = rows.map((p) =>
+      this.mapListItem(p, { channelMode, masterConnectionId }),
+    )
 
-    if (args.lowStock) items = items.filter((i) => i.lowStock)
-    if (args.outOfStock) items = items.filter((i) => i.available <= 0)
+    if (args.lowStock) items = items.filter((i) => i.lowStock && (i.available ?? 0) > 0)
+    // Aligné sur stats : uniquement produits avec au moins une variante suivie et dispo ≤ 0.
+    if (args.outOfStock) items = items.filter((i) => i.outOfStock)
 
+    const filteredTotal = args.lowStock || args.outOfStock ? items.length : total
     return {
       items,
-      total: args.lowStock || args.outOfStock ? items.length : total,
+      total: filteredTotal,
       page,
       pageSize,
-      pageCount: Math.max(1, Math.ceil((args.lowStock || args.outOfStock ? items.length : total) / pageSize)),
+      pageCount: Math.max(1, Math.ceil(filteredTotal / pageSize)),
     }
   }
 
+  private mapListItem(p: {
+    id: string
+    title: string
+    imageUrl: string | null
+    status: ProductStatus
+    sellWithoutStock: boolean
+    updatedAt: Date
+    variants: Array<{
+      id: string
+      title: string
+      sku: string | null
+      barcode: string | null
+      price: { toString(): string } | number
+      costPrice: { toString(): string } | number | null
+      imageUrl: string | null
+      inventoryTracked?: boolean
+      levels: Array<{
+        onHand: number
+        reserved: number
+        reorderPoint: number
+        warehouseId?: string
+        warehouse?: { id: string; name: string } | null
+      }>
+      mappings: Array<{
+        connectionId?: string
+        connection: { id: string; name: string; provider: string } | null
+      }>
+    }>
+  }, opts?: { channelMode?: boolean; masterConnectionId?: string | null }) {
+    const channelMode = Boolean(opts?.channelMode)
+    const masterId = opts?.masterConnectionId ?? null
+    let onHand = 0
+    let reserved = 0
+    let stockValue = 0
+    const skus: string[] = []
+    const channels: Array<{ id: string; name: string; provider: string }> = []
+    const seenConn = new Set<string>()
+    let priceMin: number | null = null
+    let priceMax: number | null = null
+    let outVariants = 0
+    let lowVariants = 0
+    let untracked = 0
+
+    const variants = p.variants.map((v) => {
+      const summed = this.sumLevels(v.levels, channelMode)
+      const vOnHand = summed.onHand
+      const vReserved = summed.reserved
+      const mappedToMaster =
+        !channelMode ||
+        !masterId ||
+        v.mappings.some((m) => (m.connection?.id ?? m.connectionId) === masterId)
+      const inventoryTracked = isInventoryDisplayTracked({
+        inventoryTracked: v.inventoryTracked,
+        hasLocalLevel: v.levels.length > 0,
+        mappedToMaster,
+      })
+      // Boutique: available = onHand (pas de reserved local) ; Non suivi → pas de qty
+      const vAvailable = !inventoryTracked
+        ? null
+        : channelMode
+          ? vOnHand
+          : vOnHand - vReserved
+      const reorderPoint = summed.reorderPoint
+      const price = Number(v.price)
+      const cost = v.costPrice != null ? Number(v.costPrice) : null
+      if (!inventoryTracked) untracked += 1
+      if (v.sku) skus.push(v.sku)
+      if (inventoryTracked) {
+        onHand += vOnHand
+        reserved += channelMode ? 0 : vReserved
+        if (cost != null && Number.isFinite(cost) && cost > 0) {
+          stockValue += cost * vOnHand
+        }
+        if (vAvailable != null && vAvailable <= 0) outVariants += 1
+        else if (vAvailable != null && vAvailable <= reorderPoint) lowVariants += 1
+      }
+      if (priceMin == null || price < priceMin) priceMin = price
+      if (priceMax == null || price > priceMax) priceMax = price
+      for (const m of v.mappings) {
+        if (m.connection && !seenConn.has(m.connection.id)) {
+          seenConn.add(m.connection.id)
+          channels.push(m.connection)
+        }
+      }
+      return {
+        id: v.id,
+        title: v.title,
+        sku: v.sku,
+        barcode: v.barcode,
+        price,
+        costPrice: cost,
+        imageUrl: v.imageUrl,
+        inventoryTracked,
+        onHand: inventoryTracked ? vOnHand : null,
+        reserved: inventoryTracked && !channelMode ? vReserved : inventoryTracked ? 0 : null,
+        available: vAvailable,
+        reorderPoint,
+        byWarehouse: inventoryTracked ? summed.byWarehouse : [],
+        lowStock: vAvailable != null && vAvailable > 0 && vAvailable <= reorderPoint,
+        outOfStock: inventoryTracked && (vAvailable ?? 0) <= 0,
+      }
+    })
+
+    const trackedCount = p.variants.length - untracked
+    // Pas de variante suivie → pas de qty produit (évite faux « Rupture » à 0).
+    const available =
+      trackedCount <= 0
+        ? null
+        : availableOf({ onHand, reserved }, channelMode)
+    const lowStock =
+      trackedCount > 0 &&
+      (lowVariants > 0 ||
+        ((available ?? 0) > 0 &&
+          outVariants < trackedCount &&
+          p.variants.some((v) => {
+            const summed = this.sumLevels(v.levels, channelMode)
+            if (!summed.onHand && !summed.reserved) return false
+            const a = availableOf(summed, channelMode)
+            return a > 0 && a <= summed.reorderPoint
+          })))
+
+    return {
+      id: p.id,
+      title: p.title,
+      imageUrl: p.imageUrl,
+      status: p.status,
+      sellWithoutStock: p.sellWithoutStock,
+      variantsCount: p.variants.length,
+      skus,
+      priceMin,
+      priceMax,
+      stockValue,
+      onHand: trackedCount > 0 ? onHand : null,
+      reserved: trackedCount > 0 ? (channelMode ? 0 : reserved) : null,
+      available,
+      lowStock,
+      outOfStock: available != null && available <= 0,
+      untrackedCount: untracked,
+      channels,
+      variants,
+      updatedAt: p.updatedAt.toISOString(),
+    }
+  }
+
+  async stats(tenantId: string) {
+    await this.warehouses.ensureDefaultWarehouse(tenantId)
+    const invSettings = await this.prisma.tenantInventorySettings.findUnique({
+      where: { tenantId },
+    })
+    const channelMode = invSettings?.stockSourceMode === StockSourceMode.CHANNEL
+    const masterConnectionId = channelMode ? invSettings?.masterConnectionId ?? null : null
+
+    const [activeCount, unmappedCount, products] = await Promise.all([
+      this.prisma.product.count({ where: { tenantId, status: ProductStatus.ACTIVE } }),
+      this.prisma.productMapping.count({
+        where: { connection: { tenantId }, active: true, variantId: null },
+      }),
+      this.prisma.product.findMany({
+        where: { tenantId, status: ProductStatus.ACTIVE },
+        include: {
+          variants: {
+            include: {
+              levels: {
+                where: { warehouse: { archivedAt: null } },
+                include: { warehouse: { select: { id: true, name: true } } },
+              },
+              mappings: {
+                where: { active: true },
+                select: { connectionId: true },
+              },
+            },
+          },
+        },
+      }),
+    ])
+
+    let stockValue = 0
+    let stockValueMissingCosts = false
+    let lowStock = 0
+    let outOfStock = 0
+    for (const p of products) {
+      let onHand = 0
+      let reserved = 0
+      let low = false
+      let trackedAny = false
+      for (const v of p.variants) {
+        if (v.requiresShipping === false) continue
+        const mappedToMaster =
+          !channelMode ||
+          !masterConnectionId ||
+          v.mappings.some((m) => m.connectionId === masterConnectionId)
+        const inventoryTracked = isInventoryDisplayTracked({
+          inventoryTracked: v.inventoryTracked,
+          hasLocalLevel: v.levels.length > 0,
+          mappedToMaster,
+        })
+        if (!inventoryTracked) continue
+        trackedAny = true
+        const summed = this.sumLevels(v.levels, channelMode)
+        const oh = summed.onHand
+        const rs = channelMode ? 0 : summed.reserved
+        onHand += oh
+        reserved += rs
+        const cost = v.costPrice != null ? Number(v.costPrice) : null
+        if (oh > 0) {
+          if (cost != null && Number.isFinite(cost) && cost > 0) stockValue += cost * oh
+          else stockValueMissingCosts = true
+        }
+        const avail = availableOf({ onHand: oh, reserved: rs }, channelMode)
+        if (avail > 0 && avail <= summed.reorderPoint) low = true
+      }
+      if (!trackedAny && p.variants.length > 0) {
+        // Produits non suivis : exclus des KPIs stock
+        continue
+      }
+      const available = availableOf({ onHand, reserved }, channelMode)
+      if (available <= 0) outOfStock += 1
+      else if (low) lowStock += 1
+    }
+
+    return {
+      activeProducts: activeCount,
+      stockValue: stockValueMissingCosts ? null : stockValue,
+      stockValueMissingCosts,
+      lowStock,
+      outOfStock,
+      unmapped: unmappedCount,
+    }
+  }
+
+  async archiveProduct(tenantId: string, id: string, role?: MembershipRole) {
+    if (role === MembershipRole.AGENT) {
+      throw new ForbiddenException('Les agents ne peuvent pas archiver')
+    }
+    const product = await this.prisma.product.findFirst({ where: { id, tenantId } })
+    if (!product) throw new NotFoundException('Produit introuvable')
+    return this.prisma.product.update({
+      where: { id },
+      data: { status: ProductStatus.ARCHIVED },
+    })
+  }
+
+  async patchProduct(
+    tenantId: string,
+    id: string,
+    patch: {
+      sellWithoutStock?: boolean
+      status?: ProductStatus
+      title?: string
+      description?: string | null
+    },
+    role?: MembershipRole,
+  ) {
+    if (role === MembershipRole.AGENT) {
+      throw new ForbiddenException('Les agents ne peuvent pas modifier les produits')
+    }
+    const product = await this.prisma.product.findFirst({ where: { id, tenantId } })
+    if (!product) throw new NotFoundException('Produit introuvable')
+    const title = patch.title?.trim()
+    return this.prisma.product.update({
+      where: { id },
+      data: {
+        ...(patch.sellWithoutStock !== undefined
+          ? { sellWithoutStock: patch.sellWithoutStock }
+          : {}),
+        ...(patch.status != null ? { status: patch.status } : {}),
+        ...(title ? { title } : {}),
+        ...(patch.description !== undefined
+          ? { description: patch.description?.trim() || null }
+          : {}),
+      },
+      select: {
+        id: true,
+        title: true,
+        description: true,
+        imageUrl: true,
+        status: true,
+        sellWithoutStock: true,
+        updatedAt: true,
+      },
+    })
+  }
+
+  /** Liste légère pour réglages inventaire (toggles par produit). */
+  async listForStockPolicies(tenantId: string, q?: string) {
+    const needle = q?.trim()
+    return this.prisma.product.findMany({
+      where: {
+        tenantId,
+        status: ProductStatus.ACTIVE,
+        ...(needle
+          ? {
+              OR: [
+                { title: { contains: needle, mode: 'insensitive' } },
+                { variants: { some: { sku: { contains: needle, mode: 'insensitive' } } } },
+              ],
+            }
+          : {}),
+      },
+      select: {
+        id: true,
+        title: true,
+        imageUrl: true,
+        sellWithoutStock: true,
+        _count: { select: { variants: true } },
+      },
+      orderBy: { title: 'asc' },
+      take: 100,
+    })
+  }
+
   async getOne(tenantId: string, id: string) {
-    const wh = await this.warehouses.ensureDefaultWarehouse(tenantId)
+    await this.warehouses.ensureDefaultWarehouse(tenantId)
+    const invSettings = await this.prisma.tenantInventorySettings.findUnique({
+      where: { tenantId },
+    })
+    const channelMode = invSettings?.stockSourceMode === StockSourceMode.CHANNEL
     const product = await this.prisma.product.findFirst({
       where: { id, tenantId },
       include: {
+        channelLinks: {
+          include: {
+            connection: {
+              select: {
+                id: true,
+                name: true,
+                provider: true,
+                externalAccountId: true,
+                lastSyncAt: true,
+              },
+            },
+          },
+        },
         variants: {
           include: {
-            levels: { where: { warehouseId: wh.id } },
+            levels: {
+              where: { warehouse: { archivedAt: null } },
+              include: { warehouse: { select: { id: true, name: true, code: true } } },
+            },
             mappings: {
               include: {
-                connection: { select: { id: true, name: true, provider: true, status: true } },
+                connection: {
+                  select: {
+                    id: true,
+                    name: true,
+                    provider: true,
+                    status: true,
+                    externalAccountId: true,
+                    lastSyncAt: true,
+                  },
+                },
               },
             },
             bundleComponents: {
@@ -153,20 +521,211 @@ export class ProductsService {
       },
     })
     if (!product) throw new NotFoundException('Produit introuvable')
-    return product
+
+    const variantIds = product.variants.map((v) => v.id)
+    const ordersSection = await this.ordersForVariants(tenantId, variantIds)
+    const variants = product.variants.map((v) => {
+      const summed = this.sumLevels(v.levels, channelMode)
+      return {
+        ...v,
+        onHand: summed.onHand,
+        reserved: summed.reserved,
+        available: summed.available,
+        reorderPoint: summed.reorderPoint,
+        byWarehouse: summed.byWarehouse,
+      }
+    })
+    return { ...product, variants, ordersSection }
+  }
+
+  async patchVariant(
+    tenantId: string,
+    variantId: string,
+    patch: { sku?: string | null; costPrice?: number | null; price?: number },
+    role?: MembershipRole,
+  ) {
+    if (role === MembershipRole.AGENT) {
+      throw new ForbiddenException('Les agents ne peuvent pas modifier les variantes')
+    }
+    const variant = await this.prisma.variant.findFirst({ where: { id: variantId, tenantId } })
+    if (!variant) throw new NotFoundException('Variante introuvable')
+    const data: Prisma.VariantUpdateInput = {}
+    if (patch.sku !== undefined) {
+      const sku = patch.sku?.trim() || null
+      if (sku) {
+        const clash = await this.prisma.variant.findFirst({
+          where: { tenantId, sku, id: { not: variantId } },
+          select: { id: true },
+        })
+        if (clash) throw new BadRequestException(`SKU déjà utilisé : ${sku}`)
+      }
+      data.sku = sku
+    }
+    if (patch.costPrice !== undefined) {
+      data.costPrice =
+        patch.costPrice == null || !Number.isFinite(patch.costPrice)
+          ? null
+          : new Prisma.Decimal(patch.costPrice)
+    }
+    if (patch.price !== undefined) {
+      if (!Number.isFinite(patch.price) || patch.price < 0) {
+        throw new BadRequestException('Prix invalide')
+      }
+      data.price = new Prisma.Decimal(patch.price)
+    }
+    return this.prisma.variant.update({
+      where: { id: variantId },
+      data,
+      select: {
+        id: true,
+        title: true,
+        sku: true,
+        price: true,
+        costPrice: true,
+        updatedAt: true,
+      },
+    })
+  }
+
+  /** Commandes ouvertes réservant + récentes, + badge mismatch reserved. */
+  async ordersForVariants(tenantId: string, variantIds: string[]) {
+    if (!variantIds.length) {
+      return { openReservations: [], recent: [], reservedMismatch: [] as Array<{
+        variantId: string
+        levelReserved: number
+        sumOpen: number
+      }> }
+    }
+    const openStatuses: OrderStatus[] = [OrderStatus.CONFIRMED, OrderStatus.READY_TO_SHIP]
+    const candidates = await this.prisma.order.findMany({
+      where: {
+        tenantId,
+        OR: [
+          { status: { in: openStatuses } },
+          { updatedAt: { gte: new Date(Date.now() - 30 * 24 * 3600 * 1000) } },
+        ],
+      },
+      select: {
+        id: true,
+        externalNumber: true,
+        status: true,
+        customerName: true,
+        lines: true,
+        createdAt: true,
+        updatedAt: true,
+      },
+      orderBy: { updatedAt: 'desc' },
+      take: 500,
+    })
+
+    const openReservations: Array<{
+      orderId: string
+      externalNumber: string | null
+      status: OrderStatus
+      customerName: string
+      variantId: string
+      qty: number
+      createdAt: string
+    }> = []
+    const recent: typeof openReservations = []
+    const seenRecent = new Set<string>()
+    const sumByVariant = new Map<string, number>()
+
+    for (const o of candidates) {
+      const lines = (Array.isArray(o.lines) ? o.lines : []) as StoredOrderLine[]
+      for (const line of lines) {
+        if (!line.variantId || !variantIds.includes(line.variantId)) continue
+        if (line.mappingStatus === 'CUSTOM' || line.lineType === 'CUSTOM') continue
+        const row = {
+          orderId: o.id,
+          externalNumber: o.externalNumber,
+          status: o.status,
+          customerName: o.customerName,
+          variantId: line.variantId,
+          qty: line.quantity,
+          createdAt: o.createdAt.toISOString(),
+        }
+        if (openStatuses.includes(o.status)) {
+          openReservations.push(row)
+          sumByVariant.set(line.variantId, (sumByVariant.get(line.variantId) ?? 0) + line.quantity)
+        }
+        if (!seenRecent.has(o.id) && recent.length < 20) {
+          seenRecent.add(o.id)
+          recent.push(row)
+        }
+      }
+    }
+
+    const wh = await this.warehouses.ensureDefaultWarehouse(tenantId)
+    const levels = await this.prisma.inventoryLevel.findMany({
+      where: { warehouseId: wh.id, variantId: { in: variantIds } },
+    })
+    const reservedMismatch = levels
+      .map((l) => ({
+        variantId: l.variantId,
+        levelReserved: l.reserved,
+        sumOpen: sumByVariant.get(l.variantId) ?? 0,
+      }))
+      .filter((r) => r.levelReserved !== r.sumOpen)
+
+    return { openReservations, recent, reservedMismatch }
   }
 
   async listMovements(tenantId: string, variantId: string, type?: string) {
     const variant = await this.prisma.variant.findFirst({ where: { id: variantId, tenantId } })
     if (!variant) throw new NotFoundException('Variante introuvable')
-    return this.prisma.inventoryMovement.findMany({
-      where: {
-        tenantId,
-        variantId,
-        ...(type ? { type: type as never } : {}),
-      },
-      orderBy: { createdAt: 'desc' },
-      take: 100,
+    const wh = await this.warehouses.ensureDefaultWarehouse(tenantId)
+    const [rows, level] = await Promise.all([
+      this.prisma.inventoryMovement.findMany({
+        where: {
+          tenantId,
+          variantId,
+          ...(type ? { type: type as never } : {}),
+        },
+        orderBy: { createdAt: 'desc' },
+        take: 100,
+      }),
+      this.prisma.inventoryLevel.findUnique({
+        where: { variantId_warehouseId: { variantId, warehouseId: wh.id } },
+      }),
+    ])
+
+    const actorIds = [...new Set(rows.map((r) => r.actorUserId).filter(Boolean))] as string[]
+    const orderIds = [...new Set(rows.map((r) => r.orderId).filter(Boolean))] as string[]
+    const [actors, orders] = await Promise.all([
+      actorIds.length
+        ? this.prisma.user.findMany({
+            where: { id: { in: actorIds } },
+            select: { id: true, fullName: true, email: true },
+          })
+        : [],
+      orderIds.length
+        ? this.prisma.order.findMany({
+            where: { id: { in: orderIds }, tenantId },
+            select: { id: true, externalNumber: true },
+          })
+        : [],
+    ])
+    const actorMap = new Map(actors.map((a) => [a.id, a.fullName || a.email || a.id]))
+    const orderMap = new Map(orders.map((o) => [o.id, o.externalNumber ?? o.id]))
+
+    // stockAfter : remonter depuis onHand actuel (mouvements desc).
+    let running = level?.onHand ?? 0
+    return rows.map((r) => {
+      const stockAfter = running
+      running -= r.qty
+      return {
+        id: r.id,
+        type: r.type,
+        qty: r.qty,
+        reason: r.reason,
+        createdAt: r.createdAt.toISOString(),
+        orderId: r.orderId,
+        orderRef: r.orderId ? orderMap.get(r.orderId) ?? null : null,
+        actorUserId: r.actorUserId,
+        actorName: r.actorUserId ? actorMap.get(r.actorUserId) ?? null : null,
+        stockAfter,
+      }
     })
   }
 
@@ -181,11 +740,436 @@ export class ProductsService {
     })
   }
 
+  /** Inventaire : une ligne par variante (stock-focused). */
+  async listStockVariants(args: {
+    tenantId: string
+    q?: string
+    stock?: 'all' | 'in' | 'low' | 'out'
+    connectionId?: string
+    warehouseId?: string
+    sort?: 'available' | 'name' | 'lastMovement'
+    page?: number
+    pageSize?: number
+    includeNonPhysical?: boolean
+  }) {
+    const page = Math.max(1, args.page ?? 1)
+    const pageSize = Math.min(100, Math.max(1, args.pageSize ?? 50))
+    await this.warehouses.ensureDefaultWarehouse(args.tenantId)
+    const invSettings = await this.prisma.tenantInventorySettings.findUnique({
+      where: { tenantId: args.tenantId },
+    })
+    const channelMode = invSettings?.stockSourceMode === StockSourceMode.CHANNEL
+    const masterConnectionId = channelMode ? invSettings?.masterConnectionId ?? null : null
+    const q = args.q?.trim()
+    const whFilter = args.warehouseId
+
+    const variants = await this.prisma.variant.findMany({
+      where: {
+        tenantId: args.tenantId,
+        product: { status: ProductStatus.ACTIVE },
+        ...(args.includeNonPhysical ? {} : { requiresShipping: true }),
+        ...(args.connectionId
+          ? { mappings: { some: { active: true, connectionId: args.connectionId } } }
+          : {}),
+        ...(q
+          ? {
+              OR: [
+                { title: { contains: q, mode: 'insensitive' } },
+                { sku: { contains: q, mode: 'insensitive' } },
+                { barcode: { contains: q, mode: 'insensitive' } },
+                { product: { title: { contains: q, mode: 'insensitive' } } },
+              ],
+            }
+          : {}),
+      },
+      include: {
+        product: {
+          select: {
+            id: true,
+            title: true,
+            imageUrl: true,
+            sellWithoutStock: true,
+          },
+        },
+        levels: {
+          where: {
+            warehouse: { archivedAt: null },
+            ...(whFilter ? { warehouseId: whFilter } : {}),
+          },
+          include: { warehouse: { select: { id: true, name: true } } },
+        },
+        mappings: {
+          where: { active: true },
+          select: { connectionId: true },
+        },
+      },
+      take: 5000,
+    })
+
+    // Qty demandée par commandes confirmées en attente de stock (pas les non appelées).
+    const awaitingOrders = await this.prisma.order.findMany({
+      where: {
+        tenantId: args.tenantId,
+        status: OrderStatus.AWAITING_STOCK,
+        confirmedAt: { not: null },
+      },
+      select: { id: true, lines: true },
+      take: 5000,
+    })
+    const awaitingByVariant = new Map<string, number>()
+    for (const o of awaitingOrders) {
+      const lines = Array.isArray(o.lines) ? (o.lines as StoredOrderLine[]) : []
+      for (const line of lines) {
+        const vid = line.variantId
+        if (!vid || line.mappingStatus === 'UNMAPPED' || line.lineType === 'CUSTOM') continue
+        const qty = Number(line.quantity) || 0
+        if (qty <= 0) continue
+        awaitingByVariant.set(vid, (awaitingByVariant.get(vid) ?? 0) + qty)
+      }
+    }
+
+    const ids = variants.map((v) => v.id)
+    const lastMoves =
+      ids.length === 0
+        ? []
+        : await this.prisma.inventoryMovement.groupBy({
+            by: ['variantId'],
+            where: { tenantId: args.tenantId, variantId: { in: ids } },
+            _max: { createdAt: true },
+          })
+    const lastMoveMap = new Map(lastMoves.map((m) => [m.variantId, m._max.createdAt]))
+
+    type Row = {
+      variantId: string
+      productId: string
+      productTitle: string
+      variantTitle: string
+      imageUrl: string | null
+      sku: string | null
+      barcode: string | null
+      costPrice: number | null
+      available: number | null
+      reserved: number
+      onHand: number
+      reorderPoint: number
+      awaitingOrdersCount: number
+      lastMovementAt: string | null
+      inventoryTracked: boolean
+      sellWithoutStock: boolean
+      byWarehouse: Array<{
+        warehouseId: string
+        warehouseName: string
+        onHand: number
+        reserved: number
+        available: number
+        reorderPoint: number
+      }>
+    }
+
+    let rows: Row[] = variants.map((v) => {
+      const mappedToMaster =
+        !channelMode ||
+        !masterConnectionId ||
+        v.mappings.some((m) => m.connectionId === masterConnectionId)
+      const inventoryTracked = isInventoryDisplayTracked({
+        inventoryTracked: v.inventoryTracked,
+        hasLocalLevel: v.levels.length > 0,
+        mappedToMaster,
+      })
+      const summed = this.sumLevels(v.levels, channelMode)
+      const onHand = summed.onHand
+      const reserved = channelMode ? 0 : summed.reserved
+      const reorderPoint = summed.reorderPoint
+      const available = inventoryTracked ? summed.available : null
+      const cost =
+        v.costPrice != null && Number.isFinite(Number(v.costPrice)) ? Number(v.costPrice) : null
+      return {
+        variantId: v.id,
+        productId: v.product.id,
+        productTitle: v.product.title,
+        variantTitle: v.title,
+        imageUrl: v.imageUrl ?? v.product.imageUrl,
+        sku: v.sku,
+        barcode: v.barcode,
+        costPrice: cost,
+        available,
+        reserved,
+        onHand,
+        reorderPoint,
+        awaitingOrdersCount: awaitingByVariant.get(v.id) ?? 0,
+        lastMovementAt: lastMoveMap.get(v.id)?.toISOString() ?? null,
+        inventoryTracked,
+        sellWithoutStock: v.product.sellWithoutStock,
+        byWarehouse: summed.byWarehouse,
+      }
+    })
+
+    const stock = args.stock ?? 'all'
+    if (stock === 'in') {
+      rows = rows.filter((r) => r.inventoryTracked && (r.available ?? 0) > (r.reorderPoint ?? 0))
+    } else if (stock === 'low') {
+      rows = rows.filter(
+        (r) =>
+          r.inventoryTracked &&
+          (r.available ?? 0) > 0 &&
+          (r.available ?? 0) <= (r.reorderPoint ?? 0),
+      )
+    } else if (stock === 'out') {
+      rows = rows.filter((r) => r.inventoryTracked && (r.available ?? 0) <= 0)
+    }
+
+    const sort = args.sort ?? 'name'
+    rows.sort((a, b) => {
+      if (sort === 'available') {
+        return (a.available ?? -999999) - (b.available ?? -999999)
+      }
+      if (sort === 'lastMovement') {
+        const ta = a.lastMovementAt ? Date.parse(a.lastMovementAt) : 0
+        const tb = b.lastMovementAt ? Date.parse(b.lastMovementAt) : 0
+        return tb - ta
+      }
+      const na = `${a.productTitle} ${a.variantTitle}`.toLocaleLowerCase()
+      const nb = `${b.productTitle} ${b.variantTitle}`.toLocaleLowerCase()
+      return na.localeCompare(nb, 'fr')
+    })
+
+    const total = rows.length
+    const slice = rows.slice((page - 1) * pageSize, page * pageSize)
+    return { items: slice, total, page, pageSize }
+  }
+
+  async stockInventoryStats(
+    tenantId: string,
+    warehouseId?: string,
+    opts?: { includeNonPhysical?: boolean },
+  ) {
+    await this.warehouses.ensureDefaultWarehouse(tenantId)
+    const invSettings = await this.prisma.tenantInventorySettings.findUnique({
+      where: { tenantId },
+    })
+    const channelMode = invSettings?.stockSourceMode === StockSourceMode.CHANNEL
+    const masterConnectionId = channelMode ? invSettings?.masterConnectionId ?? null : null
+
+    const variants = await this.prisma.variant.findMany({
+      where: {
+        tenantId,
+        product: { status: ProductStatus.ACTIVE },
+        ...(opts?.includeNonPhysical ? {} : { requiresShipping: true }),
+      },
+      include: {
+        levels: {
+          where: {
+            warehouse: { archivedAt: null },
+            ...(warehouseId ? { warehouseId } : {}),
+          },
+          include: { warehouse: { select: { id: true, name: true } } },
+        },
+        mappings: { where: { active: true }, select: { connectionId: true } },
+      },
+    })
+
+    let unitsOnHand = 0
+    let stockValue = 0
+    let stockValueMissingCosts = false
+    let lowStock = 0
+    let outOfStock = 0
+    for (const v of variants) {
+      const mappedToMaster =
+        !channelMode ||
+        !masterConnectionId ||
+        v.mappings.some((m) => m.connectionId === masterConnectionId)
+      const inventoryTracked = isInventoryDisplayTracked({
+        inventoryTracked: v.inventoryTracked,
+        hasLocalLevel: v.levels.length > 0,
+        mappedToMaster,
+      })
+      if (!inventoryTracked) continue
+      const summed = this.sumLevels(v.levels, channelMode)
+      const onHand = summed.onHand
+      const reserved = channelMode ? 0 : summed.reserved
+      const available = availableOf({ onHand, reserved }, channelMode)
+      unitsOnHand += onHand
+      const cost = v.costPrice != null ? Number(v.costPrice) : null
+      if (onHand > 0) {
+        if (cost != null && Number.isFinite(cost) && cost > 0) stockValue += cost * onHand
+        else stockValueMissingCosts = true
+      }
+      if (available <= 0) outOfStock += 1
+      else if (available <= summed.reorderPoint) lowStock += 1
+    }
+
+    const awaitingStockOrders = await this.prisma.order.count({
+      where: { tenantId, status: OrderStatus.AWAITING_STOCK },
+    })
+
+    return {
+      unitsOnHand,
+      stockValue: stockValueMissingCosts ? null : stockValue,
+      stockValueMissingCosts,
+      lowStock,
+      outOfStock,
+      awaitingStockOrders,
+    }
+  }
+
+  async listTenantMovements(args: {
+    tenantId: string
+    type?: string
+    q?: string
+    from?: string
+    to?: string
+    actorUserId?: string
+    warehouseId?: string
+    page?: number
+    pageSize?: number
+  }) {
+    const page = Math.max(1, args.page ?? 1)
+    const pageSize = Math.min(200, Math.max(1, args.pageSize ?? 50))
+    const q = args.q?.trim()
+    const from = args.from ? new Date(args.from) : null
+    const to = args.to ? new Date(args.to) : null
+
+    let variantIds: string[] | undefined
+    if (q) {
+      const matched = await this.prisma.variant.findMany({
+        where: {
+          tenantId: args.tenantId,
+          OR: [
+            { title: { contains: q, mode: 'insensitive' } },
+            { sku: { contains: q, mode: 'insensitive' } },
+            { product: { title: { contains: q, mode: 'insensitive' } } },
+          ],
+        },
+        select: { id: true },
+        take: 500,
+      })
+      variantIds = matched.map((v) => v.id)
+      if (!variantIds.length) {
+        return { items: [], total: 0, page, pageSize }
+      }
+    }
+
+    const where: Prisma.InventoryMovementWhereInput = {
+      tenantId: args.tenantId,
+      ...(args.type ? { type: args.type as never } : {}),
+      ...(args.actorUserId ? { actorUserId: args.actorUserId } : {}),
+      ...(args.warehouseId ? { warehouseId: args.warehouseId } : {}),
+      ...(variantIds ? { variantId: { in: variantIds } } : {}),
+      ...(from || to
+        ? {
+            createdAt: {
+              ...(from && !Number.isNaN(from.getTime()) ? { gte: from } : {}),
+              ...(to && !Number.isNaN(to.getTime()) ? { lte: to } : {}),
+            },
+          }
+        : {}),
+    }
+
+    const [total, rows] = await Promise.all([
+      this.prisma.inventoryMovement.count({ where }),
+      this.prisma.inventoryMovement.findMany({
+        where,
+        orderBy: { createdAt: 'desc' },
+        skip: (page - 1) * pageSize,
+        take: pageSize,
+        include: {
+          warehouse: { select: { id: true, name: true, code: true } },
+          variant: {
+            select: {
+              id: true,
+              title: true,
+              sku: true,
+              product: { select: { id: true, title: true, imageUrl: true } },
+            },
+          },
+        },
+      }),
+    ])
+
+    const actorIds = [...new Set(rows.map((r) => r.actorUserId).filter(Boolean))] as string[]
+    const orderIds = [...new Set(rows.map((r) => r.orderId).filter(Boolean))] as string[]
+    const [actors, orders] = await Promise.all([
+      actorIds.length
+        ? this.prisma.user.findMany({
+            where: { id: { in: actorIds } },
+            select: { id: true, fullName: true, email: true },
+          })
+        : [],
+      orderIds.length
+        ? this.prisma.order.findMany({
+            where: { id: { in: orderIds }, tenantId: args.tenantId },
+            select: { id: true, externalNumber: true },
+          })
+        : [],
+    ])
+    const actorMap = new Map(actors.map((a) => [a.id, a.fullName || a.email || a.id]))
+    const orderMap = new Map(orders.map((o) => [o.id, o.externalNumber ?? o.id]))
+
+    // stockAfter approx: per-(variant,warehouse) running from current onHand
+    const pageKeys = [
+      ...new Set(rows.map((r) => `${r.variantId}:${r.warehouseId}`)),
+    ]
+    const pageVariantIds = [...new Set(rows.map((r) => r.variantId))]
+    const levels =
+      pageVariantIds.length === 0
+        ? []
+        : await this.prisma.inventoryLevel.findMany({
+            where: {
+              variantId: { in: pageVariantIds },
+              ...(args.warehouseId ? { warehouseId: args.warehouseId } : {}),
+            },
+          })
+    const onHandMap = new Map(
+      levels.map((l) => [`${l.variantId}:${l.warehouseId}`, l.onHand]),
+    )
+    const running = new Map(onHandMap)
+    for (const key of pageKeys) {
+      if (!running.has(key)) running.set(key, 0)
+    }
+    const stockAfterById = new Map<string, number | null>()
+    for (const r of rows) {
+      const key = `${r.variantId}:${r.warehouseId}`
+      const cur = running.get(key)
+      if (cur == null) {
+        stockAfterById.set(r.id, null)
+        continue
+      }
+      stockAfterById.set(r.id, cur)
+      running.set(key, cur - r.qty)
+    }
+
+    const items = rows.map((r) => ({
+      id: r.id,
+      type: r.type,
+      qty: r.qty,
+      reason: r.reason,
+      createdAt: r.createdAt.toISOString(),
+      orderId: r.orderId,
+      orderRef: r.orderId ? orderMap.get(r.orderId) ?? null : null,
+      actorUserId: r.actorUserId,
+      actorName: r.actorUserId ? actorMap.get(r.actorUserId) ?? null : null,
+      stockAfter: stockAfterById.get(r.id) ?? null,
+      warehouseId: r.warehouseId,
+      warehouseName: r.warehouse?.name ?? null,
+      warehouseCode: r.warehouse?.code ?? null,
+      variantId: r.variant.id,
+      variantTitle: r.variant.title,
+      sku: r.variant.sku,
+      productId: r.variant.product.id,
+      productTitle: r.variant.product.title,
+      imageUrl: r.variant.product.imageUrl,
+    }))
+
+    return { items, total, page, pageSize }
+  }
+
+  /**
+   * Produits à lier = mappings canal sans variante + lignes commande UNMAPPED/CUSTOM groupées.
+   */
   async listUnmapped(tenantId: string) {
-    return this.prisma.productMapping.findMany({
+    const mappings = await this.prisma.productMapping.findMany({
       where: {
         connection: { tenantId },
-        OR: [{ variantId: null }, { active: true, variantId: null }],
         active: true,
         variantId: null,
       },
@@ -195,6 +1179,72 @@ export class ProductsService {
       orderBy: { updatedAt: 'desc' },
       take: 200,
     })
+
+    const orders = await this.prisma.order.findMany({
+      where: { tenantId },
+      select: { id: true, connectionId: true, lines: true, externalNumber: true },
+      take: 2000,
+      orderBy: { createdAt: 'desc' },
+    })
+
+    type Group = {
+      key: string
+      kind: 'order_line' | 'custom'
+      externalVariantId: string | null
+      sku: string | null
+      title: string
+      connectionId: string | null
+      orderCount: number
+      orderIds: string[]
+      mappingId: string | null
+    }
+    const groups = new Map<string, Group>()
+
+    for (const o of orders) {
+      const lines = (Array.isArray(o.lines) ? o.lines : []) as StoredOrderLine[]
+      for (const line of lines) {
+        const isCustom = line.lineType === 'CUSTOM' || line.mappingStatus === 'CUSTOM'
+        const unmapped =
+          isCustom || line.mappingStatus === 'UNMAPPED' || !line.variantId
+        if (!unmapped) continue
+        const key = [
+          isCustom ? 'custom' : 'unmap',
+          o.connectionId ?? 'manual',
+          line.externalVariantId ?? '',
+          line.sku ?? '',
+          line.title,
+        ].join('|')
+        const prev = groups.get(key)
+        if (prev) {
+          prev.orderCount++
+          if (prev.orderIds.length < 20) prev.orderIds.push(o.id)
+        } else {
+          const mapping = line.externalVariantId
+            ? mappings.find(
+                (m) =>
+                  m.connectionId === o.connectionId &&
+                  m.externalVariantId === line.externalVariantId,
+              )
+            : undefined
+          groups.set(key, {
+            key,
+            kind: isCustom ? 'custom' : 'order_line',
+            externalVariantId: line.externalVariantId ?? null,
+            sku: line.sku ?? null,
+            title: line.title,
+            connectionId: o.connectionId,
+            orderCount: 1,
+            orderIds: [o.id],
+            mappingId: mapping?.id ?? null,
+          })
+        }
+      }
+    }
+
+    return {
+      mappings,
+      orderLineGroups: [...groups.values()].sort((a, b) => b.orderCount - a.orderCount).slice(0, 200),
+    }
   }
 
   async mapToVariant(args: {
@@ -214,24 +1264,209 @@ export class ProductsService {
       where: { id: args.variantId, tenantId: args.tenantId },
     })
     if (!variant) throw new NotFoundException('Variante introuvable')
-    return this.prisma.productMapping.update({
+    const updated = await this.prisma.productMapping.update({
       where: { id: mapping.id },
       data: { variantId: variant.id, active: true },
     })
+    if (this.backfill) {
+      await this.backfill.backfillOrderLineMappings(args.tenantId, {
+        dryRun: false,
+        reconcileReservations: true,
+      })
+    }
+    return updated
   }
 
-  async searchVariants(tenantId: string, q: string) {
-    return this.prisma.variant.findMany({
+  /** Lie un groupe de lignes commande (éventuellement sans ProductMapping). */
+  async linkOrderLineGroup(args: {
+    tenantId: string
+    variantId: string
+    connectionId?: string | null
+    externalVariantId?: string | null
+    sku?: string | null
+    title?: string | null
+    role?: MembershipRole
+  }) {
+    if (args.role === MembershipRole.AGENT) {
+      throw new ForbiddenException('Les agents ne peuvent pas lier les produits')
+    }
+    const variant = await this.prisma.variant.findFirst({
+      where: { id: args.variantId, tenantId: args.tenantId },
+    })
+    if (!variant) throw new NotFoundException('Variante introuvable')
+
+    if (args.connectionId && args.externalVariantId) {
+      await this.prisma.productMapping.upsert({
+        where: {
+          connectionId_externalVariantId: {
+            connectionId: args.connectionId,
+            externalVariantId: args.externalVariantId,
+          },
+        },
+        create: {
+          connectionId: args.connectionId,
+          externalVariantId: args.externalVariantId,
+          externalSku: args.sku ?? null,
+          sku: args.sku ?? null,
+          variantId: variant.id,
+          active: true,
+        },
+        update: { variantId: variant.id, active: true, externalSku: args.sku ?? undefined },
+      })
+    }
+
+    if (this.backfill) {
+      return this.backfill.backfillOrderLineMappings(args.tenantId, {
+        dryRun: false,
+        reconcileReservations: true,
+      })
+    }
+    return { ok: true }
+  }
+
+  async searchVariants(
+    tenantId: string,
+    q: string,
+    opts?: { warehouseId?: string; includeNonPhysical?: boolean },
+  ) {
+    await this.warehouses.ensureDefaultWarehouse(tenantId)
+    const invSettings = await this.prisma.tenantInventorySettings.findUnique({
+      where: { tenantId },
+    })
+    const channelMode = invSettings?.stockSourceMode === StockSourceMode.CHANNEL
+    const needle = q.trim()
+    const levelInclude = {
+      where: { warehouse: { archivedAt: null } },
+      include: { warehouse: { select: { id: true, name: true } } },
+    } as const
+    const exact = await this.prisma.variant.findMany({
       where: {
         tenantId,
+        requiresShipping: opts?.includeNonPhysical ? undefined : true,
         OR: [
-          { sku: { contains: q, mode: 'insensitive' } },
-          { title: { contains: q, mode: 'insensitive' } },
-          { product: { title: { contains: q, mode: 'insensitive' } } },
+          { sku: { equals: needle, mode: 'insensitive' } },
+          { barcode: { equals: needle, mode: 'insensitive' } },
         ],
       },
-      take: 30,
-      include: { product: { select: { id: true, title: true, imageUrl: true } } },
+      take: 5,
+      include: {
+        product: { select: { id: true, title: true, imageUrl: true } },
+        levels: levelInclude,
+      },
+    })
+    const fuzzy =
+      exact.length > 0 && needle.length >= 3
+        ? []
+        : await this.prisma.variant.findMany({
+            where: {
+              tenantId,
+              requiresShipping: opts?.includeNonPhysical ? undefined : true,
+              ...(exact.length
+                ? { id: { notIn: exact.map((v) => v.id) } }
+                : {}),
+              OR: [
+                { sku: { contains: needle, mode: 'insensitive' } },
+                { barcode: { contains: needle, mode: 'insensitive' } },
+                { title: { contains: needle, mode: 'insensitive' } },
+                { product: { title: { contains: needle, mode: 'insensitive' } } },
+              ],
+            },
+            take: 30,
+            include: {
+              product: { select: { id: true, title: true, imageUrl: true } },
+              levels: levelInclude,
+            },
+          })
+    const rows = [...exact, ...fuzzy].slice(0, 30)
+    const exactIds = new Set(exact.map((v) => v.id))
+    return rows.map((v) => {
+      const byWarehouse = v.levels.map((l) => {
+        const reserved = channelMode ? 0 : l.reserved
+        return {
+          warehouseId: l.warehouseId,
+          warehouseName: l.warehouse?.name ?? 'Entrepôt',
+          onHand: l.onHand,
+          reserved,
+          available: availableOf({ onHand: l.onHand, reserved }, channelMode),
+        }
+      })
+      const scoped = opts?.warehouseId
+        ? byWarehouse.filter((w) => w.warehouseId === opts.warehouseId)
+        : byWarehouse
+      const onHand = scoped.reduce((s, l) => s + l.onHand, 0)
+      const reserved = scoped.reduce((s, l) => s + l.reserved, 0)
+      const available = availableOf({ onHand, reserved }, channelMode)
+      return {
+        id: v.id,
+        title: v.title,
+        sku: v.sku,
+        barcode: v.barcode,
+        imageUrl: v.imageUrl ?? v.product.imageUrl,
+        available,
+        byWarehouse,
+        exactMatch: exactIds.has(v.id),
+        product: {
+          id: v.product.id,
+          title: v.product.title,
+          imageUrl: v.product.imageUrl,
+        },
+      }
+    })
+  }
+
+  async setBundleComponents(args: {
+    tenantId: string
+    bundleVariantId: string
+    components: Array<{ componentVariantId: string; qty: number }>
+  }) {
+    const bundle = await this.prisma.variant.findFirst({
+      where: { id: args.bundleVariantId, tenantId: args.tenantId },
+    })
+    if (!bundle) throw new NotFoundException('Variante introuvable')
+
+    const cleaned = args.components
+      .filter((c) => c.componentVariantId && c.qty > 0)
+      .map((c) => ({
+        componentVariantId: c.componentVariantId,
+        qty: Math.floor(c.qty),
+      }))
+
+    for (const c of cleaned) {
+      if (c.componentVariantId === args.bundleVariantId) {
+        throw new BadRequestException('Un bundle ne peut pas se contenir lui-même')
+      }
+      const comp = await this.prisma.variant.findFirst({
+        where: { id: c.componentVariantId, tenantId: args.tenantId },
+      })
+      if (!comp) throw new NotFoundException(`Composant introuvable: ${c.componentVariantId}`)
+    }
+
+    await this.prisma.$transaction(async (tx) => {
+      await tx.bundleComponent.deleteMany({ where: { bundleVariantId: args.bundleVariantId } })
+      if (cleaned.length) {
+        await tx.bundleComponent.createMany({
+          data: cleaned.map((c) => ({
+            bundleVariantId: args.bundleVariantId,
+            componentVariantId: c.componentVariantId,
+            qty: c.qty,
+          })),
+        })
+      }
+      await tx.variant.update({
+        where: { id: args.bundleVariantId },
+        data: { isBundle: cleaned.length > 0 },
+      })
+    })
+
+    return this.prisma.variant.findUnique({
+      where: { id: args.bundleVariantId },
+      include: {
+        bundleComponents: {
+          include: {
+            componentVariant: { select: { id: true, title: true, sku: true } },
+          },
+        },
+      },
     })
   }
 }

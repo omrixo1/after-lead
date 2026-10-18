@@ -5,6 +5,7 @@ import { MembershipRole, PlatformPermission, PlatformRole } from '@prisma/client
 import { Strategy, ExtractJwt } from 'passport-jwt'
 
 import { PrismaService } from '../../prisma/prisma.service'
+import { JwtAuthCacheService } from '../jwt-auth-cache.service'
 import {
   isTokenAudience,
   TOKEN_AUDIENCE_ADMIN,
@@ -35,6 +36,7 @@ export class JwtStrategy extends PassportStrategy(Strategy, 'jwt') {
   constructor(
     config: ConfigService,
     private readonly prisma: PrismaService,
+    private readonly authCache: JwtAuthCacheService,
   ) {
     super({
       jwtFromRequest: ExtractJwt.fromAuthHeaderAsBearerToken(),
@@ -52,7 +54,29 @@ export class JwtStrategy extends PassportStrategy(Strategy, 'jwt') {
     }
 
     const aud: TokenAudience = isTokenAudience(payload.aud) ? payload.aud : TOKEN_AUDIENCE_APP
+    const cacheKey = JwtAuthCacheService.cacheKey({
+      sub: payload.sub,
+      sid: payload.sid,
+      tokenVersion: payload.tokenVersion,
+      aud,
+      tenantId: payload.tenantId,
+    })
+    const hit = this.authCache.get(cacheKey)
+    if (hit) return hit
 
+    const result =
+      aud === TOKEN_AUDIENCE_ADMIN
+        ? await this.validateAdmin(payload, aud)
+        : await this.validateApp(payload, aud)
+
+    this.authCache.set(cacheKey, result)
+    return result
+  }
+
+  private async validateAdmin(
+    payload: JwtPayloadUser,
+    aud: TokenAudience,
+  ): Promise<JwtPayloadUser> {
     const user = await this.prisma.user.findUnique({
       where: { id: payload.sub },
       select: {
@@ -72,48 +96,57 @@ export class JwtStrategy extends PassportStrategy(Strategy, 'jwt') {
     if (payload.tokenVersion !== user.tokenVersion) {
       throw new UnauthorizedException('Session révoquée — reconnectez-vous.')
     }
+    await this.assertSession(payload.sid, user.id, aud)
 
-    const session = await this.prisma.authSession.findFirst({
-      where: { id: payload.sid, userId: user.id, revokedAt: null },
-      select: { audience: true },
+    const platformRole =
+      user.platformRole ?? (user.isSuperAdmin ? PlatformRole.SUPER_ADMIN : null)
+    if (!platformRole) {
+      throw new UnauthorizedException('Compte sans rôle plateforme.')
+    }
+    const permissions =
+      platformRole === PlatformRole.SUPER_ADMIN
+        ? (Object.values(PlatformPermission) as PlatformPermission[])
+        : user.platformPermissions.map((row) => row.permission)
+    return {
+      sub: user.id,
+      email: user.email,
+      sid: payload.sid,
+      tokenVersion: user.tokenVersion,
+      aud,
+      platformRole,
+      permissions,
+      isSuperAdmin: platformRole === PlatformRole.SUPER_ADMIN,
+      tenantId: null,
+      membershipRole: null,
+    }
+  }
+
+  private async validateApp(
+    payload: JwtPayloadUser,
+    aud: TokenAudience,
+  ): Promise<JwtPayloadUser> {
+    const user = await this.prisma.user.findUnique({
+      where: { id: payload.sub },
+      select: {
+        id: true,
+        email: true,
+        status: true,
+        tokenVersion: true,
+        platformRole: true,
+        isSuperAdmin: true,
+      },
     })
-    if (!session) {
-      throw new UnauthorizedException('Jeton invalide ou session obsolète — reconnectez-vous.')
+    if (!user) throw new UnauthorizedException()
+    if (user.status === 'DISABLED') {
+      throw new UnauthorizedException('Compte désactivé.')
     }
-    const sessionAud = session.audience === 'ADMIN' ? TOKEN_AUDIENCE_ADMIN : TOKEN_AUDIENCE_APP
-    if (sessionAud !== aud) {
-      throw new UnauthorizedException('Audience de session incohérente — reconnectez-vous.')
+    if (payload.tokenVersion !== user.tokenVersion) {
+      throw new UnauthorizedException('Session révoquée — reconnectez-vous.')
     }
+    await this.assertSession(payload.sid, user.id, aud)
 
-    if (aud === TOKEN_AUDIENCE_ADMIN) {
-      const platformRole =
-        user.platformRole ?? (user.isSuperAdmin ? PlatformRole.SUPER_ADMIN : null)
-      if (!platformRole) {
-        throw new UnauthorizedException('Compte sans rôle plateforme.')
-      }
-      const permissions =
-        platformRole === PlatformRole.SUPER_ADMIN
-          ? (Object.values(PlatformPermission) as PlatformPermission[])
-          : user.platformPermissions.map((row) => row.permission)
-      return {
-        sub: user.id,
-        email: user.email,
-        sid: payload.sid,
-        tokenVersion: user.tokenVersion,
-        aud,
-        platformRole,
-        permissions,
-        isSuperAdmin: platformRole === PlatformRole.SUPER_ADMIN,
-        tenantId: null,
-        membershipRole: null,
-      }
-    }
-
-    // aud=app — membership only ; refuse les comptes plateforme
     if (user.platformRole || user.isSuperAdmin) {
-      throw new UnauthorizedException(
-        'Compte After Lead : utilisez admin.afterlead.io',
-      )
+      throw new UnauthorizedException('Compte After Lead : utilisez admin.afterlead.io')
     }
 
     const tenantId = payload.tenantId?.trim()
@@ -140,6 +173,20 @@ export class JwtStrategy extends PassportStrategy(Strategy, 'jwt') {
       platformRole: null,
       permissions: [],
       isSuperAdmin: false,
+    }
+  }
+
+  private async assertSession(sid: string, userId: string, aud: TokenAudience) {
+    const session = await this.prisma.authSession.findFirst({
+      where: { id: sid, userId, revokedAt: null },
+      select: { audience: true },
+    })
+    if (!session) {
+      throw new UnauthorizedException('Jeton invalide ou session obsolète — reconnectez-vous.')
+    }
+    const sessionAud = session.audience === 'ADMIN' ? TOKEN_AUDIENCE_ADMIN : TOKEN_AUDIENCE_APP
+    if (sessionAud !== aud) {
+      throw new UnauthorizedException('Audience de session incohérente — reconnectez-vous.')
     }
   }
 }

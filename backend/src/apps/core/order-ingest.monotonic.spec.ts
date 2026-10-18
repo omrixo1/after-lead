@@ -46,7 +46,8 @@ describe('OrderIngestService monotonic + cancel', () => {
         data: expect.objectContaining({ cancelFlagged: true }),
       }),
     )
-    expect(result).toEqual(expect.objectContaining({ cancelFlagged: true }))
+    expect(result.order).toEqual(expect.objectContaining({ cancelFlagged: true }))
+    expect(result.kind).toBe('updated')
   })
 
   it('rejects cross-tenant writes', async () => {

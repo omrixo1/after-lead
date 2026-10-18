@@ -9,7 +9,9 @@ import {
 import { ConfigService } from '@nestjs/config'
 import { MembershipRole } from '@prisma/client'
 
+import { JwtAuthCacheService } from '../auth/jwt-auth-cache.service'
 import type { JwtPayloadUser } from '../auth/strategies/jwt.strategy'
+import { TenantContextService } from '../common/tenant/tenant-context.service'
 import { slugifyTenantName } from '../tenant/tenant-provisioning.service'
 import { ConnectionsService } from '../apps/core/connections.service'
 import { PrismaService } from '../prisma/prisma.service'
@@ -29,6 +31,8 @@ export class PlatformTenantsService {
     private readonly audit: PlatformAuditService,
     private readonly connections: ConnectionsService,
     private readonly config: ConfigService,
+    private readonly jwtAuthCache: JwtAuthCacheService,
+    private readonly tenantContext: TenantContextService,
   ) {}
 
   async list() {
@@ -238,6 +242,8 @@ export class PlatformTenantsService {
       where: { id: membership.userId },
       data: { tokenVersion: { increment: 1 } },
     })
+    this.jwtAuthCache.invalidateUser(membership.userId)
+    this.tenantContext.invalidateUser(membership.userId)
 
     await this.audit.record({
       actorUserId: actor.sub,

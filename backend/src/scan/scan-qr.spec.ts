@@ -305,3 +305,4 @@ describe('Shipping QR / scan', () => {
     })
   })
 })
+

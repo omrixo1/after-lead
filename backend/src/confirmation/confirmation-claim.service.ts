@@ -1,0 +1,789 @@
+import { Injectable, Logger } from '@nestjs/common'
+import {
+  AppConnectionStatus,
+  ConfirmationLockKind,
+  OrderStatus,
+  Prisma,
+  type ConfirmationSession,
+} from '@prisma/client'
+
+import { normalizeTnPhone } from '../apps/core/normalized-order'
+import { PrismaService } from '../prisma/prisma.service'
+import {
+  LOCK_TTL_MS,
+  MATCHER_KEYS,
+  PREFETCH_TTL_MS,
+  computeClaimTier,
+  enabledMatchers,
+  resolvePriorityParams,
+  type ConfirmationPrefs,
+  type PriorityCriterionKey,
+  type TenantConfirmationSettingsDto,
+} from './confirmation.types'
+
+type ClaimRow = {
+  id: string
+  customer_phone: string
+  claim_tier?: number
+  connection_id?: string | null
+  shipping_gov?: string | null
+  total_amount?: number
+}
+
+@Injectable()
+export class ConfirmationClaimService {
+  private readonly logger = new Logger(ConfirmationClaimService.name)
+
+  constructor(private readonly prisma: PrismaService) {}
+
+  async releaseExpired() {
+    const now = new Date()
+    // Sérialisé pour limiter les connexions pool (Supabase session mode).
+    const locks = await this.prisma.confirmationLock.deleteMany({
+      where: { expiresAt: { lte: now } },
+    })
+    const phones = await this.prisma.confirmationPhoneLock.deleteMany({
+      where: { expiresAt: { lte: now } },
+    })
+    return { locks: locks.count, phones: phones.count }
+  }
+
+  async releaseAgentLocks(args: {
+    tenantId: string
+    agentUserId: string
+    sessionId?: string
+  }) {
+    const whereLock: Prisma.ConfirmationLockWhereInput = {
+      tenantId: args.tenantId,
+      agentUserId: args.agentUserId,
+      ...(args.sessionId ? { sessionId: args.sessionId } : {}),
+    }
+    const wherePhone: Prisma.ConfirmationPhoneLockWhereInput = {
+      tenantId: args.tenantId,
+      agentUserId: args.agentUserId,
+      ...(args.sessionId ? { sessionId: args.sessionId } : {}),
+    }
+    await this.prisma.$transaction([
+      this.prisma.confirmationLock.deleteMany({ where: whereLock }),
+      this.prisma.confirmationPhoneLock.deleteMany({ where: wherePhone }),
+    ])
+  }
+
+  /**
+   * Claim atomique : SELECT … FOR UPDATE SKIP LOCKED + locks CURRENT/SIBLING + PhoneLock + PREFETCH.
+   * Retourne l’orderId CURRENT (ou null si file vide).
+   */
+  async claimNext(args: {
+    tenantId: string
+    agentUserId: string
+    session: ConfirmationSession
+    prefs: ConfirmationPrefs
+    settings: TenantConfirmationSettingsDto
+  }): Promise<{ currentOrderId: string | null; prefetchedOrderId: string | null }> {
+    await this.releaseExpired()
+
+    const existingCurrent = await this.prisma.confirmationLock.findFirst({
+      where: {
+        agentUserId: args.agentUserId,
+        sessionId: args.session.id,
+        kind: ConfirmationLockKind.CURRENT,
+        expiresAt: { gt: new Date() },
+      },
+    })
+    if (existingCurrent) {
+      const pref = await this.prisma.confirmationLock.findFirst({
+        where: {
+          agentUserId: args.agentUserId,
+          sessionId: args.session.id,
+          kind: ConfirmationLockKind.PREFETCH,
+          expiresAt: { gt: new Date() },
+        },
+      })
+      return {
+        currentOrderId: existingCurrent.orderId,
+        prefetchedOrderId: pref?.orderId ?? null,
+      }
+    }
+
+    // Promote prefetch → CURRENT if still valid — unless pool has a better tier.
+    const prefExisting = await this.prisma.confirmationLock.findFirst({
+      where: {
+        agentUserId: args.agentUserId,
+        sessionId: args.session.id,
+        kind: ConfirmationLockKind.PREFETCH,
+        expiresAt: { gt: new Date() },
+      },
+    })
+    if (prefExisting) {
+      const shouldKeep = await this.shouldPromotePrefetch({
+        tenantId: args.tenantId,
+        agentUserId: args.agentUserId,
+        prefs: args.prefs,
+        settings: args.settings,
+        prefetchOrderId: prefExisting.orderId,
+        excludePhone: prefExisting.phoneNormalized,
+      })
+      if (shouldKeep) {
+        const phone = prefExisting.phoneNormalized
+        await this.prisma.$transaction(async (tx) => {
+          await tx.confirmationLock.update({
+            where: { orderId: prefExisting.orderId },
+            data: {
+              kind: ConfirmationLockKind.CURRENT,
+              expiresAt: new Date(Date.now() + LOCK_TTL_MS),
+            },
+          })
+          if (phone) {
+            await this.lockPhoneAndSiblings(tx, {
+              tenantId: args.tenantId,
+              agentUserId: args.agentUserId,
+              sessionId: args.session.id,
+              phoneNormalized: phone,
+              primaryOrderId: prefExisting.orderId,
+            })
+          }
+        })
+        void this.tryPrefetch({
+          ...args,
+          excludeOrderId: prefExisting.orderId,
+          excludePhone: phone,
+        })
+        return { currentOrderId: prefExisting.orderId, prefetchedOrderId: null }
+      }
+      // Pool better → drop prefetch and claim fresh.
+      await this.prisma.confirmationLock.deleteMany({
+        where: { orderId: prefExisting.orderId, kind: ConfirmationLockKind.PREFETCH },
+      })
+    }
+
+    const multiStore = await this.countConnectedStores(args.tenantId)
+
+    const claimed = await this.claimOneAtomic({
+      ...args,
+      kind: ConfirmationLockKind.CURRENT,
+      ttlMs: LOCK_TTL_MS,
+      multiStore,
+    })
+    if (!claimed) {
+      return { currentOrderId: null, prefetchedOrderId: null }
+    }
+
+    void this.tryPrefetch({
+      ...args,
+      excludeOrderId: claimed.id,
+      excludePhone: normalizeTnPhone(claimed.customer_phone),
+      multiStore,
+    })
+    return { currentOrderId: claimed.id, prefetchedOrderId: null }
+  }
+
+  private async countConnectedStores(tenantId: string): Promise<number> {
+    return this.prisma.appConnection.count({
+      where: { tenantId, status: AppConnectionStatus.CONNECTED },
+    })
+  }
+
+  /**
+   * Keep prefetch if its tier is ≤ best unlocked pool tier (lower = better).
+   * When prioritization is OFF, keep prefetch (FIFO already respected at claim time).
+   */
+  private async shouldPromotePrefetch(args: {
+    tenantId: string
+    agentUserId: string
+    prefs: ConfirmationPrefs
+    settings: TenantConfirmationSettingsDto
+    prefetchOrderId: string
+    excludePhone: string | null
+  }): Promise<boolean> {
+    if (!args.settings.prioritizeEnabled) return true
+
+    const prefOrder = await this.prisma.order.findUnique({
+      where: { id: args.prefetchOrderId },
+      select: {
+        status: true,
+        createdAt: true,
+        callbackAt: true,
+        attemptCount: true,
+      },
+    })
+    if (!prefOrder) return false
+
+    const prefTier = computeClaimTier(prefOrder, args.settings)
+    const poolTop = await this.peekBestTier({
+      tenantId: args.tenantId,
+      agentUserId: args.agentUserId,
+      prefs: args.prefs,
+      settings: args.settings,
+      excludeOrderId: args.prefetchOrderId,
+      excludePhone: args.excludePhone,
+    })
+    if (poolTop == null) return true
+    // Lower tier number = higher priority. Release prefetch if pool is strictly better.
+    return prefTier <= poolTop
+  }
+
+  /** Best claim_tier currently unlocked in the pool (no lock). */
+  private async peekBestTier(args: {
+    tenantId: string
+    agentUserId: string
+    prefs: ConfirmationPrefs
+    settings: TenantConfirmationSettingsDto
+    excludeOrderId?: string
+    excludePhone?: string | null
+  }): Promise<number | null> {
+    const now = new Date()
+    const stickyOn = args.settings.callbackStickiness === true
+    const filters = this.buildSqlFilters(
+      args.prefs,
+      args.settings,
+      args.excludeOrderId,
+      args.excludePhone,
+    )
+    const tierSql = this.tierCaseSql(args.settings)
+    const rows = await this.prisma.$queryRawUnsafe<Array<{ claim_tier: number }>>(
+      `
+      SELECT (${tierSql}) AS claim_tier
+      FROM "Order" o
+      WHERE o."tenantId" = $1
+        AND o."isCod" = true
+        AND o."unreachableAt" IS NULL
+        AND o."needsReviewAt" IS NULL
+        AND o.status <> 'UNREACHABLE'::"OrderStatus"
+        AND (
+          (o.status = 'PENDING' AND (o."callbackAt" IS NULL OR o."callbackAt" <= $2))
+          OR (o.status = 'POSTPONED' AND o."callbackAt" IS NOT NULL AND o."callbackAt" <= $2)
+        )
+        AND NOT EXISTS (
+          SELECT 1 FROM "ConfirmationLock" cl
+          WHERE cl."orderId" = o.id AND cl."expiresAt" > $2
+        )
+        AND NOT EXISTS (
+          SELECT 1 FROM "ConfirmationPhoneLock" pl
+          WHERE pl."tenantId" = o."tenantId"
+            AND pl."phoneNormalized" = regexp_replace(o."customerPhone", '[^0-9+]', '', 'g')
+            AND pl."expiresAt" > $2
+            AND pl."agentUserId" <> $3
+        )
+        ${stickyOn ? this.softPreferOriginalSql(args.agentUserId) : ''}
+        ${filters.sql}
+      ORDER BY claim_tier ASC
+      LIMIT 1
+      `,
+      args.tenantId,
+      now,
+      args.agentUserId,
+      ...filters.params,
+    )
+    return rows[0]?.claim_tier ?? null
+  }
+
+  private async tryPrefetch(args: {
+    tenantId: string
+    agentUserId: string
+    session: ConfirmationSession
+    prefs: ConfirmationPrefs
+    settings: TenantConfirmationSettingsDto
+    excludeOrderId: string
+    excludePhone: string | null
+    multiStore?: number
+  }): Promise<string | null> {
+    try {
+      const multiStore = args.multiStore ?? (await this.countConnectedStores(args.tenantId))
+      const row = await this.claimOneAtomic({
+        tenantId: args.tenantId,
+        agentUserId: args.agentUserId,
+        session: args.session,
+        prefs: args.prefs,
+        settings: args.settings,
+        kind: ConfirmationLockKind.PREFETCH,
+        ttlMs: PREFETCH_TTL_MS,
+        excludeOrderId: args.excludeOrderId,
+        excludePhone: args.excludePhone,
+        skipSiblings: true,
+        multiStore,
+      })
+      return row?.id ?? null
+    } catch (err) {
+      this.logger.warn(`prefetch failed: ${err instanceof Error ? err.message : String(err)}`)
+      return null
+    }
+  }
+
+  private async claimOneAtomic(args: {
+    tenantId: string
+    agentUserId: string
+    session: ConfirmationSession
+    prefs: ConfirmationPrefs
+    settings: TenantConfirmationSettingsDto
+    kind: ConfirmationLockKind
+    ttlMs: number
+    excludeOrderId?: string
+    excludePhone?: string | null
+    skipSiblings?: boolean
+    multiStore?: number
+  }): Promise<ClaimRow | null> {
+    const now = new Date()
+    const stickyOn = args.settings.callbackStickiness === true
+    const multiStore = args.multiStore ?? 0
+
+    const rules =
+      args.settings.dispatchMode === 'RULES'
+        ? await this.prisma.dispatchRule.findMany({
+            where: { tenantId: args.tenantId, enabled: true },
+            orderBy: { sortOrder: 'asc' },
+            include: { team: { include: { members: true } } },
+          })
+        : []
+
+    return this.prisma.$transaction(
+      async (tx) => {
+        const filters = this.buildSqlFilters(
+          args.prefs,
+          args.settings,
+          args.excludeOrderId,
+          args.excludePhone,
+        )
+        const orderBySql = this.orderBySql(args.settings, multiStore >= 2)
+        const tierSql = this.tierCaseSql(args.settings)
+        const skipped = new Set<string>()
+
+        for (let attempt = 0; attempt < 12; attempt++) {
+          const skipSql =
+            skipped.size > 0
+              ? `AND o.id NOT IN (${[...skipped].map((id) => `'${id.replace(/'/g, "''")}'`).join(',')})`
+              : ''
+
+          const rows = await tx.$queryRawUnsafe<ClaimRow[]>(
+            `
+            SELECT o.id, o."customerPhone" AS customer_phone,
+                   o."connectionId" AS connection_id,
+                   o."shippingGov" AS shipping_gov,
+                   o.total::float AS total_amount,
+                   (${tierSql}) AS claim_tier
+            FROM "Order" o
+            WHERE o."tenantId" = $1
+              AND o."isCod" = true
+              AND o."unreachableAt" IS NULL
+              AND o."needsReviewAt" IS NULL
+              AND o.status <> 'UNREACHABLE'::"OrderStatus"
+              AND (
+                (o.status = 'PENDING' AND (o."callbackAt" IS NULL OR o."callbackAt" <= $2))
+                OR (o.status = 'POSTPONED' AND o."callbackAt" IS NOT NULL AND o."callbackAt" <= $2)
+              )
+              AND NOT EXISTS (
+                SELECT 1 FROM "ConfirmationLock" cl
+                WHERE cl."orderId" = o.id AND cl."expiresAt" > $2
+              )
+              AND NOT EXISTS (
+                SELECT 1 FROM "ConfirmationPhoneLock" pl
+                WHERE pl."tenantId" = o."tenantId"
+                  AND pl."phoneNormalized" = regexp_replace(o."customerPhone", '[^0-9+]', '', 'g')
+                  AND pl."expiresAt" > $2
+                  AND pl."agentUserId" <> $3
+              )
+              ${stickyOn ? this.softPreferOriginalSql(args.agentUserId) : ''}
+              ${filters.sql}
+              ${skipSql}
+            ${orderBySql}
+            LIMIT 1
+            FOR UPDATE OF o SKIP LOCKED
+            `,
+            args.tenantId,
+            now,
+            args.agentUserId,
+            ...filters.params,
+          )
+
+          const row = rows[0]
+          if (!row) return null
+
+          if (rules.length && !this.agentMatchesFirstRule(args.agentUserId, row, rules)) {
+            skipped.add(row.id)
+            continue
+          }
+
+          const phone = normalizeTnPhone(row.customer_phone) || row.customer_phone
+          const expiresAt = new Date(Date.now() + args.ttlMs)
+
+          await tx.confirmationLock.create({
+            data: {
+              orderId: row.id,
+              tenantId: args.tenantId,
+              agentUserId: args.agentUserId,
+              sessionId: args.session.id,
+              kind: args.kind,
+              phoneNormalized: phone,
+              expiresAt,
+            },
+          })
+
+          if (args.kind === ConfirmationLockKind.CURRENT && !args.skipSiblings) {
+            await this.lockPhoneAndSiblings(tx, {
+              tenantId: args.tenantId,
+              agentUserId: args.agentUserId,
+              sessionId: args.session.id,
+              phoneNormalized: phone,
+              primaryOrderId: row.id,
+            })
+          }
+
+          return row
+        }
+        return null
+      },
+      { isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted, timeout: 15_000 },
+    )
+  }
+
+  private matcherWhenSql(key: PriorityCriterionKey, slaHours: number, latenessCap: number): string {
+    switch (key) {
+      case 'callbacks':
+        return `o."callbackAt" IS NOT NULL
+             AND o."callbackAt" <= $2
+             AND o."callbackAt" >= $2 - INTERVAL '${latenessCap} hours'`
+      case 'new_orders':
+        return `COALESCE(o."attemptCount", 0) = 0
+             AND o."callbackAt" IS NULL
+             AND o.status = 'PENDING'`
+      case 'sla_waiting':
+        return `(o.status = 'PENDING' AND o."createdAt" < $2 - INTERVAL '${slaHours} hours')
+          OR (o."callbackAt" IS NOT NULL AND o."callbackAt" < $2 - INTERVAL '${latenessCap} hours')`
+      case 'retries':
+        return `COALESCE(o."attemptCount", 0) > 0
+             AND NOT (
+               o."callbackAt" IS NOT NULL
+               AND o."callbackAt" <= $2
+               AND o."callbackAt" >= $2 - INTERVAL '${latenessCap} hours'
+             )`
+      default:
+        return 'FALSE'
+    }
+  }
+
+  private withinTierEpochSql(key: PriorityCriterionKey): string {
+    switch (key) {
+      case 'callbacks':
+        return `EXTRACT(EPOCH FROM o."callbackAt")`
+      case 'new_orders':
+        return `EXTRACT(EPOCH FROM o."createdAt")`
+      case 'sla_waiting':
+        return `EXTRACT(EPOCH FROM COALESCE(o."callbackAt", o."createdAt"))`
+      case 'retries':
+        return `(COALESCE(o."attemptCount", 0)::double precision * 1000000000000.0
+                + EXTRACT(EPOCH FROM o."createdAt"))`
+      default:
+        return `EXTRACT(EPOCH FROM o."createdAt")`
+    }
+  }
+
+  /** SQL CASE → claim tier 1..N (must stay in sync with computeClaimTier). */
+  private tierCaseSql(settings: TenantConfirmationSettingsDto): string {
+    const { slaHours, lateCapHours, order } = resolvePriorityParams(settings)
+    const matchers = enabledMatchers(order)
+    if (!matchers.length) return `(1)::int`
+    const whens = matchers
+      .map(
+        (m, i) =>
+          `WHEN ${this.matcherWhenSql(m.key, slaHours, lateCapHours)} THEN ${i + 1}`,
+      )
+      .join('\n        ')
+    return `
+      CASE
+        ${whens}
+        ELSE ${matchers.length + 1}
+      END
+    `
+  }
+
+  private storePriorityExpr(storePriority: Record<string, number>): string {
+    const storeCases = Object.entries(storePriority)
+      .map(([id, p]) => `WHEN o."connectionId" = '${id.replace(/'/g, "''")}' THEN ${Number(p) || 0}`)
+      .join(' ')
+    // Cast obligatoire : un bare `0` en ORDER BY est lu comme position de colonne (erreur 42P10).
+    return storeCases
+      ? `(CASE ${storeCases} ELSE 0 END)::double precision`
+      : `(0::double precision)`
+  }
+
+  private orderBySql(settings: TenantConfirmationSettingsDto, useStorePriority: boolean): string {
+    if (!settings.prioritizeEnabled) {
+      return `ORDER BY COALESCE(o."callbackAt", o."createdAt") ASC, o.id ASC`
+    }
+    const { order } = resolvePriorityParams(settings)
+    const matchers = enabledMatchers(order)
+    const tierSql = this.tierCaseSql(settings)
+    const storeExpr = useStorePriority
+      ? this.storePriorityExpr(settings.storePriority)
+      : `(0::double precision)`
+    const amountExpr = `LN(1.0 + GREATEST(COALESCE(o.total::float, 0), 0))`
+    const firstMatcherIdx = order.findIndex((i) => i.enabled && MATCHER_KEYS.includes(i.key))
+    const parts: string[] = []
+    let tierInserted = false
+    for (let idx = 0; idx < order.length; idx++) {
+      const item = order[idx]
+      if (!item.enabled) continue
+      if (MATCHER_KEYS.includes(item.key)) {
+        if (!tierInserted) {
+          const secondary = matchers
+            .map((m, i) => `WHEN ${i + 1} THEN ${this.withinTierEpochSql(m.key)}`)
+            .join(' ')
+          parts.push(`(${tierSql}) ASC`)
+          parts.push(
+            `CASE (${tierSql}) ${secondary} ELSE EXTRACT(EPOCH FROM o."createdAt") END ASC NULLS LAST`,
+          )
+          tierInserted = true
+        }
+        continue
+      }
+      if (item.key === 'amount') {
+        parts.push(`${amountExpr} DESC`)
+      }
+      if (item.key === 'store' && useStorePriority) {
+        parts.push(`${storeExpr} DESC`)
+      }
+    }
+    // Si aucun matcher : toujours un ordre stable
+    if (!tierInserted && firstMatcherIdx < 0) {
+      parts.unshift(`COALESCE(o."callbackAt", o."createdAt") ASC`)
+    }
+    parts.push(`o.id ASC`)
+    return `ORDER BY\n        ${parts.join(',\n        ')}`
+  }
+
+  /** First matching DispatchRule wins; POOL / no match → any agent; AGENT/TEAM → restricted. */
+  private agentMatchesFirstRule(
+    agentUserId: string,
+    order: {
+      connection_id?: string | null
+      shipping_gov?: string | null
+      total_amount?: number
+    },
+    rules: Array<{
+      conditions: unknown
+      targetType: string
+      targetId: string | null
+      team: { members: Array<{ userId: string }> } | null
+    }>,
+  ): boolean {
+    for (const rule of rules) {
+      const c = (rule.conditions ?? {}) as {
+        connectionId?: string
+        governorate?: string
+        amountMin?: number
+        amountMax?: number
+      }
+      if (c.connectionId && c.connectionId !== order.connection_id) continue
+      if (
+        c.governorate &&
+        (order.shipping_gov ?? '').toLowerCase() !== c.governorate.toLowerCase()
+      ) {
+        continue
+      }
+      const total = Number(order.total_amount ?? 0)
+      if (c.amountMin != null && total < c.amountMin) continue
+      if (c.amountMax != null && total > c.amountMax) continue
+
+      if (rule.targetType === 'POOL') return true
+      if (rule.targetType === 'AGENT') return rule.targetId === agentUserId
+      if (rule.targetType === 'TEAM') {
+        return Boolean(rule.team?.members.some((m) => m.userId === agentUserId))
+      }
+      return true
+    }
+    return true
+  }
+
+  /**
+   * Soft preference: hide a due callback from other agents only while the original
+   * scheduler is ONLINE and has no CURRENT lock. If busy/offline → anyone may claim.
+   */
+  private softPreferOriginalSql(agentUserId: string): string {
+    const aid = agentUserId.replace(/'/g, "''")
+    return `
+      AND NOT (
+        o."callbackAt" IS NOT NULL
+        AND o."callbackAt" <= $2
+        AND EXISTS (
+          SELECT 1
+          FROM "ConfirmationAttempt" ca
+          INNER JOIN "AgentPresence" ap
+            ON ap."tenantId" = o."tenantId"
+           AND ap."userId" = ca."agentUserId"
+           AND ap.status = 'ONLINE'
+          WHERE ca."orderId" = o.id
+            AND ca."undoneAt" IS NULL
+            AND ca."agentUserId" <> '${aid}'
+            AND ca."createdAt" = (
+              SELECT MAX(ca2."createdAt") FROM "ConfirmationAttempt" ca2
+              WHERE ca2."orderId" = o.id AND ca2."undoneAt" IS NULL
+            )
+            AND NOT EXISTS (
+              SELECT 1 FROM "ConfirmationLock" clx
+              WHERE clx."agentUserId" = ca."agentUserId"
+                AND clx.kind = 'CURRENT'
+                AND clx."expiresAt" > $2
+            )
+        )
+      )
+    `
+  }
+
+  private async lockPhoneAndSiblings(
+    tx: Prisma.TransactionClient,
+    args: {
+      tenantId: string
+      agentUserId: string
+      sessionId: string
+      phoneNormalized: string
+      primaryOrderId: string
+    },
+  ) {
+    const expiresAt = new Date(Date.now() + LOCK_TTL_MS)
+    await tx.confirmationPhoneLock.upsert({
+      where: {
+        tenantId_phoneNormalized: {
+          tenantId: args.tenantId,
+          phoneNormalized: args.phoneNormalized,
+        },
+      },
+      create: {
+        tenantId: args.tenantId,
+        phoneNormalized: args.phoneNormalized,
+        agentUserId: args.agentUserId,
+        sessionId: args.sessionId,
+        expiresAt,
+      },
+      update: {
+        agentUserId: args.agentUserId,
+        sessionId: args.sessionId,
+        expiresAt,
+      },
+    })
+
+    const siblings = await tx.order.findMany({
+      where: {
+        tenantId: args.tenantId,
+        isCod: true,
+        unreachableAt: null,
+        needsReviewAt: null,
+        id: { not: args.primaryOrderId },
+        OR: [
+          { status: OrderStatus.PENDING },
+          { status: OrderStatus.POSTPONED, callbackAt: { lte: new Date() } },
+        ],
+        customerPhone: { contains: args.phoneNormalized.slice(-8) },
+      },
+      select: { id: true, customerPhone: true },
+      take: 20,
+    })
+
+    for (const s of siblings) {
+      const sn = normalizeTnPhone(s.customerPhone)
+      if (sn !== args.phoneNormalized) continue
+      const existing = await tx.confirmationLock.findUnique({ where: { orderId: s.id } })
+      if (existing && existing.expiresAt > new Date() && existing.agentUserId !== args.agentUserId) {
+        continue
+      }
+      if (existing) {
+        await tx.confirmationLock.delete({ where: { orderId: s.id } })
+      }
+      await tx.confirmationLock.create({
+        data: {
+          orderId: s.id,
+          tenantId: args.tenantId,
+          agentUserId: args.agentUserId,
+          sessionId: args.sessionId,
+          kind: ConfirmationLockKind.SIBLING,
+          phoneNormalized: args.phoneNormalized,
+          expiresAt,
+        },
+      })
+    }
+  }
+
+  private buildSqlFilters(
+    prefs: ConfirmationPrefs,
+    settings: TenantConfirmationSettingsDto,
+    excludeOrderId?: string,
+    excludePhone?: string | null,
+  ): { sql: string; params: unknown[] } {
+    const parts: string[] = []
+    const params: unknown[] = []
+    let i = 4 // $1 tenant, $2 now, $3 agent already used
+
+    if (excludeOrderId) {
+      parts.push(`AND o.id <> $${i}`)
+      params.push(excludeOrderId)
+      i += 1
+    }
+    if (excludePhone) {
+      parts.push(`AND regexp_replace(o."customerPhone", '[^0-9+]', '', 'g') <> $${i}`)
+      params.push(excludePhone)
+      i += 1
+    }
+
+    // Recherche (toujours) — n°, téléphone, client.
+    const q = prefs.q?.trim()
+    if (q) {
+      const digits = q.replace(/\D/g, '')
+      parts.push(`AND (
+        o."customerName" ILIKE $${i}
+        OR o."externalNumber" ILIKE $${i}
+        OR o.id ILIKE $${i}
+        ${digits ? `OR o."customerPhone" LIKE $${i + 1}` : ''}
+      )`)
+      params.push(`%${q}%`)
+      i += 1
+      if (digits) {
+        params.push(`%${digits}%`)
+        i += 1
+      }
+    }
+
+    // Focus priorité (vue file, pas cherry-pick montant).
+    if (prefs.priority === 'callbacks') {
+      parts.push(`AND o."callbackAt" IS NOT NULL AND o."callbackAt" <= $2`)
+    } else if (prefs.priority === 'sla') {
+      const slaHours = Math.max(1, Math.round(settings.slaHours || 24))
+      parts.push(`AND o.status = 'PENDING' AND o."createdAt" <= $2 - INTERVAL '${slaHours} hours'`)
+    } else if (prefs.priority === 'new') {
+      parts.push(`AND o.status = 'PENDING' AND COALESCE(o."attemptCount", 0) = 0 AND o."callbackAt" IS NULL`)
+    }
+
+    // Filtres agents (boutique / gov / montants / tentatives) si le manager les autorise.
+    if (settings.allowAgentFilters) {
+      if (prefs.connectionId) {
+        parts.push(`AND o."connectionId" = $${i}`)
+        params.push(prefs.connectionId)
+        i += 1
+      }
+      if (prefs.source) {
+        parts.push(`AND o.source = $${i}`)
+        params.push(prefs.source)
+        i += 1
+      }
+      if (prefs.governorate) {
+        parts.push(`AND LOWER(o."shippingGov") = LOWER($${i})`)
+        params.push(prefs.governorate)
+        i += 1
+      }
+      if (prefs.amountMin != null) {
+        parts.push(`AND o.total >= $${i}`)
+        params.push(prefs.amountMin)
+        i += 1
+      }
+      if (prefs.amountMax != null) {
+        parts.push(`AND o.total <= $${i}`)
+        params.push(prefs.amountMax)
+        i += 1
+      }
+      if (prefs.attemptsMax != null) {
+        parts.push(`AND o."attemptCount" <= $${i}`)
+        params.push(prefs.attemptsMax)
+        i += 1
+      }
+    }
+
+    return { sql: parts.join('\n'), params }
+  }
+}

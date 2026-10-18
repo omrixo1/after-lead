@@ -1,8 +1,11 @@
 import type { CatalogVariantInput } from '../../../inventory/inventory.types'
+import { normalizeShopifyGidOrId } from '../../../inventory/shopify-id'
 import type { ShopifyThrottleStatus } from './shopify-orders-fetch'
 
-export const SHOPIFY_PRODUCTS_PAGE_SIZE = 50
+/** Page petite : inventoryLevels imbriqués font exploser le coût GraphQL (>1000). */
+export const SHOPIFY_PRODUCTS_PAGE_SIZE = 10
 
+/** Ne pas sélectionner `extensions` — Shopify le renvoie automatiquement (sinon QueryRoot error). */
 export const PRODUCTS_BULK_QUERY = `
 query ProductsPage($cursor: String, $first: Int!) {
   products(first: $first, after: $cursor, sortKey: UPDATED_AT) {
@@ -13,8 +16,9 @@ query ProductsPage($cursor: String, $first: Int!) {
         title
         description
         status
+        isGiftCard
         featuredImage { url }
-        variants(first: 100) {
+        variants(first: 40) {
           edges {
             node {
               legacyResourceId
@@ -25,7 +29,22 @@ query ProductsPage($cursor: String, $first: Int!) {
               image { url }
               inventoryItem {
                 legacyResourceId
+                tracked
+                requiresShipping
+                unitCost { amount }
                 measurement { weight { value unit } }
+                inventoryLevels(first: 15) {
+                  pageInfo { hasNextPage endCursor }
+                  edges {
+                    node {
+                      location { legacyResourceId }
+                      quantities(names: ["available"]) {
+                        name
+                        quantity
+                      }
+                    }
+                  }
+                }
               }
               inventoryQuantity
             }
@@ -34,12 +53,42 @@ query ProductsPage($cursor: String, $first: Int!) {
       }
     }
   }
-  extensions {
-    cost {
-      throttleStatus {
-        maximumAvailable
-        currentlyAvailable
-        restoreRate
+}
+`
+
+/** Query légère pour sync catalogue sans import stock (pas de inventoryLevels). */
+export const PRODUCTS_BULK_QUERY_LIGHT = `
+query ProductsPageLight($cursor: String, $first: Int!) {
+  products(first: $first, after: $cursor, sortKey: UPDATED_AT) {
+    pageInfo { hasNextPage endCursor }
+    edges {
+      node {
+        legacyResourceId
+        title
+        description
+        status
+        isGiftCard
+        featuredImage { url }
+        variants(first: 50) {
+          edges {
+            node {
+              legacyResourceId
+              title
+              sku
+              barcode
+              price
+              image { url }
+              inventoryItem {
+                legacyResourceId
+                tracked
+                requiresShipping
+                unitCost { amount }
+                measurement { weight { value unit } }
+              }
+              inventoryQuantity
+            }
+          }
+        }
       }
     }
   }
@@ -66,7 +115,54 @@ function weightGrams(node: {
   return Math.round(w.value)
 }
 
-export function mapGraphqlProductsPage(payload: unknown): ShopifyProductsPage {
+function sumAvailableFromLevels(
+  inventoryItem: {
+    tracked?: boolean
+    inventoryLevels?: {
+      edges?: Array<{
+        node?: {
+          location?: { legacyResourceId?: string; name?: string } | null
+          quantities?: Array<{ name?: string; quantity?: number }> | null
+        }
+      }>
+    } | null
+  } | null | undefined,
+  locationFilterId?: string | null,
+): { qty: number | null; tracked: boolean; needsLevelPagination: boolean } {
+  if (!inventoryItem) {
+    return { qty: null, tracked: true, needsLevelPagination: false }
+  }
+  const tracked = inventoryItem.tracked !== false
+  if (!tracked) {
+    return { qty: null, tracked: false, needsLevelPagination: false }
+  }
+  const edges = inventoryItem.inventoryLevels?.edges ?? []
+  const pageInfo = (inventoryItem.inventoryLevels as { pageInfo?: { hasNextPage?: boolean } } | undefined)
+    ?.pageInfo
+  let sum = 0
+  let sawQty = false
+  for (const edge of edges) {
+    const locId = normalizeShopifyGidOrId(edge.node?.location?.legacyResourceId)
+    if (locationFilterId && locId && locId !== normalizeShopifyGidOrId(locationFilterId)) {
+      continue
+    }
+    const available = (edge.node?.quantities ?? []).find((q) => q.name === 'available')
+    if (available?.quantity != null && Number.isFinite(Number(available.quantity))) {
+      sum += Number(available.quantity)
+      sawQty = true
+    }
+  }
+  return {
+    qty: sawQty ? sum : null,
+    tracked: true,
+    needsLevelPagination: Boolean(pageInfo?.hasNextPage),
+  }
+}
+
+export function mapGraphqlProductsPage(
+  payload: unknown,
+  opts?: { locationId?: string | null },
+): ShopifyProductsPage {
   const root = (payload ?? {}) as {
     data?: {
       products?: {
@@ -84,9 +180,10 @@ export function mapGraphqlProductsPage(payload: unknown): ShopifyProductsPage {
   const variants: CatalogVariantInput[] = []
   for (const edge of products?.edges ?? []) {
     const p = edge.node ?? {}
-    const productId = String(p.legacyResourceId ?? '')
+    const productId = normalizeShopifyGidOrId(p.legacyResourceId as string)
     const productTitle = String(p.title ?? 'Produit')
     const description = p.description != null ? String(p.description) : null
+    const isGiftCard = Boolean(p.isGiftCard)
     const productImageUrl =
       (p.featuredImage as { url?: string } | undefined)?.url != null
         ? String((p.featuredImage as { url?: string }).url)
@@ -95,9 +192,35 @@ export function mapGraphqlProductsPage(payload: unknown): ShopifyProductsPage {
       ((p.variants as { edges?: Array<{ node?: Record<string, unknown> }> })?.edges ?? [])
     for (const ve of vEdges) {
       const v = ve.node ?? {}
-      const variantId = String(v.legacyResourceId ?? '')
+      const variantId = normalizeShopifyGidOrId(v.legacyResourceId as string)
       if (!productId || !variantId) continue
-      const invItem = v.inventoryItem as { legacyResourceId?: string } | undefined
+      const invItem = v.inventoryItem as {
+        legacyResourceId?: string
+        tracked?: boolean
+        requiresShipping?: boolean
+        unitCost?: { amount?: string | number } | null
+        inventoryLevels?: {
+          pageInfo?: { hasNextPage?: boolean }
+          edges?: Array<{
+            node?: {
+              location?: { legacyResourceId?: string }
+              quantities?: Array<{ name?: string; quantity?: number }>
+            }
+          }>
+        }
+        measurement?: { weight?: { value?: number; unit?: string } }
+      } | null
+      const stock = sumAvailableFromLevels(invItem, opts?.locationId)
+      // Fallback inventoryQuantity si levels absents / sans qty
+      let channelOnHand = stock.qty
+      if (channelOnHand == null && stock.tracked && v.inventoryQuantity != null) {
+        const n = Number(v.inventoryQuantity)
+        if (Number.isFinite(n)) channelOnHand = n
+      }
+      const costRaw = invItem?.unitCost?.amount
+      const costPrice =
+        costRaw != null && Number.isFinite(Number(costRaw)) ? Number(costRaw) : null
+      const requiresShipping = !isGiftCard && invItem?.requiresShipping !== false
       variants.push({
         externalProductId: productId,
         externalVariantId: variantId,
@@ -107,17 +230,19 @@ export function mapGraphqlProductsPage(payload: unknown): ShopifyProductsPage {
         sku: v.sku != null && String(v.sku).trim() ? String(v.sku).trim() : null,
         barcode: v.barcode != null ? String(v.barcode) : null,
         price: Number(v.price ?? 0) || 0,
+        costPrice,
         imageUrl:
           (v.image as { url?: string } | undefined)?.url != null
             ? String((v.image as { url?: string }).url)
             : productImageUrl,
         productImageUrl,
         weightGrams: weightGrams(v as never),
-        inventoryItemId: invItem?.legacyResourceId != null ? String(invItem.legacyResourceId) : null,
-        shopifyOnHand:
-          v.inventoryQuantity != null && Number.isFinite(Number(v.inventoryQuantity))
-            ? Number(v.inventoryQuantity)
-            : null,
+        inventoryItemId: invItem?.legacyResourceId
+          ? normalizeShopifyGidOrId(invItem.legacyResourceId)
+          : null,
+        inventoryTracked: stock.tracked,
+        requiresShipping,
+        channelOnHand,
       })
     }
   }
@@ -132,7 +257,7 @@ export function mapGraphqlProductsPage(payload: unknown): ShopifyProductsPage {
 /** Map webhook REST product payload → catalog variants. */
 export function mapShopifyProductWebhook(payload: unknown): CatalogVariantInput[] {
   const product = (payload ?? {}) as Record<string, unknown>
-  const productId = String(product.id ?? '')
+  const productId = normalizeShopifyGidOrId(product.id as string | number)
   const productTitle = String(product.title ?? 'Produit')
   const description = product.body_html != null ? String(product.body_html) : null
   const images = Array.isArray(product.images) ? product.images : []
@@ -141,24 +266,36 @@ export function mapShopifyProductWebhook(payload: unknown): CatalogVariantInput[
       ? String((images[0] as { src?: string }).src)
       : null
   const variants = Array.isArray(product.variants) ? product.variants : []
-  return variants.map((raw) => {
-    const v = raw as Record<string, unknown>
-    return {
-      externalProductId: productId,
-      externalVariantId: String(v.id ?? ''),
-      productTitle,
-      variantTitle: String(v.title ?? 'Default'),
-      description,
-      sku: v.sku != null && String(v.sku).trim() ? String(v.sku).trim() : null,
-      barcode: v.barcode != null ? String(v.barcode) : null,
-      price: Number(v.price ?? 0) || 0,
-      imageUrl: productImageUrl,
-      productImageUrl,
-      inventoryItemId: v.inventory_item_id != null ? String(v.inventory_item_id) : null,
-      shopifyOnHand:
-        v.inventory_quantity != null && Number.isFinite(Number(v.inventory_quantity))
-          ? Number(v.inventory_quantity)
-          : null,
-    }
-  }).filter((v) => v.externalVariantId)
+  const productType = String(product.product_type ?? '').toLowerCase()
+  const isGiftCard =
+    productType.includes('gift card') || productType.includes('carte-cadeau') || productType.includes('carte cadeau')
+  return variants
+    .map((raw) => {
+      const v = raw as Record<string, unknown>
+      const tracked = v.inventory_management != null && String(v.inventory_management).length > 0
+      const requiresShipping =
+        !isGiftCard &&
+        (v.requires_shipping == null ? true : Boolean(v.requires_shipping))
+      return {
+        externalProductId: productId,
+        externalVariantId: normalizeShopifyGidOrId(v.id as string | number),
+        productTitle,
+        variantTitle: String(v.title ?? 'Default'),
+        description,
+        sku: v.sku != null && String(v.sku).trim() ? String(v.sku).trim() : null,
+        barcode: v.barcode != null ? String(v.barcode) : null,
+        price: Number(v.price ?? 0) || 0,
+        imageUrl: productImageUrl,
+        productImageUrl,
+        inventoryItemId:
+          v.inventory_item_id != null ? normalizeShopifyGidOrId(v.inventory_item_id as string | number) : null,
+        inventoryTracked: tracked,
+        requiresShipping,
+        channelOnHand:
+          tracked && v.inventory_quantity != null && Number.isFinite(Number(v.inventory_quantity))
+            ? Number(v.inventory_quantity)
+            : null,
+      }
+    })
+    .filter((v) => v.externalVariantId)
 }

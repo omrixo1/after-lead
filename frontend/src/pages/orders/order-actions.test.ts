@@ -1,0 +1,150 @@
+import { describe, expect, it } from 'vitest'
+
+import {
+  getOrderActions,
+  intersectOrderActions,
+  type OrderActionContext,
+  type OrderActionId,
+  type OrderUiStatus,
+} from './order-actions'
+
+function ids(
+  status: OrderUiStatus,
+  role: 'OWNER' | 'TENANT_ADMIN' | 'AGENT',
+  extra?: Partial<OrderActionContext>,
+): OrderActionId[] {
+  return getOrderActions({ status, phone: '22100187', ...extra }, role).map((a) => a.id)
+}
+
+describe('getOrderActions', () => {
+  it('pending OWNER: call queue primary + confirm + destructive cancel + delete if manual', () => {
+    const list = getOrderActions(
+      { status: 'pending', phone: '22100187', source: 'manual' },
+      'OWNER',
+    )
+    expect(list.map((a) => a.id)).toEqual([
+      'open_call_queue',
+      'confirm',
+      'postpone',
+      'mark_unreachable',
+      'call',
+      'whatsapp',
+      'view',
+      'cancel',
+      'delete',
+    ])
+    expect(list.find((a) => a.id === 'open_call_queue')?.primary).toBe(true)
+    expect(list.find((a) => a.id === 'cancel')?.destructive).toBe(true)
+    expect(list.find((a) => a.id === 'delete')?.label).toBe('Supprimer la commande')
+  })
+
+  it('pending AGENT: no delete', () => {
+    expect(ids('pending', 'AGENT', { source: 'manual' })).not.toContain('delete')
+  })
+
+  it('stock: never confirm', () => {
+    const list = ids('stock', 'OWNER')
+    expect(list).toContain('view')
+    expect(list).toContain('cancel')
+    expect(list).not.toContain('confirm')
+  })
+
+  it('confirmed: send_packing primary; warehouse manage only', () => {
+    expect(ids('confirmed', 'OWNER')).toEqual([
+      'send_packing',
+      'change_warehouse',
+      'view',
+      'cancel',
+    ])
+    expect(ids('confirmed', 'AGENT')).toEqual(['send_packing', 'view', 'cancel'])
+  })
+
+  it('packing: reprint; cancel_shipment manage only', () => {
+    expect(ids('packing', 'OWNER')).toEqual(['reprint', 'view', 'cancel_shipment'])
+    expect(ids('packing', 'AGENT')).toEqual(['reprint', 'view'])
+  })
+
+  it('ready: reprint + add_manifest primary', () => {
+    const list = getOrderActions({ status: 'ready' }, 'AGENT')
+    expect(list.map((a) => a.id)).toEqual(['add_manifest', 'reprint', 'view'])
+    expect(list.find((a) => a.id === 'add_manifest')?.primary).toBe(true)
+  })
+
+  it('shipped / delivering / delivered / paid: view + identify only', () => {
+    for (const status of ['shipped', 'delivering', 'delivered', 'paid'] as OrderUiStatus[]) {
+      expect(ids(status, 'OWNER')).toEqual(['view', 'identify'])
+      expect(ids(status, 'AGENT')).toEqual(['view', 'identify'])
+    }
+  })
+
+  it('deliveryFailed: open_delivery_retry', () => {
+    expect(ids('deliveryFailed', 'AGENT')).toEqual([
+      'open_delivery_retry',
+      'call',
+      'whatsapp',
+      'view',
+    ])
+  })
+
+  it('returnPending: receive_return', () => {
+    expect(ids('returnPending', 'AGENT')).toEqual(['receive_return', 'view'])
+  })
+
+  it('cancelled / unreachable: reactivate manage only', () => {
+    expect(ids('cancelled', 'OWNER')).toEqual(['reactivate', 'view'])
+    expect(ids('cancelled', 'AGENT')).toEqual(['view'])
+    expect(ids('unreachable', 'TENANT_ADMIN')).toEqual(['reactivate', 'view'])
+    expect(ids('unreachable', 'AGENT')).toEqual(['view'])
+  })
+
+  it('delete only for manual pre-ship manage', () => {
+    expect(ids('pending', 'OWNER', { source: 'shopify' })).not.toContain('delete')
+    expect(ids('pending', 'OWNER', { source: 'manual' })).toContain('delete')
+    expect(
+      ids('shipped', 'OWNER', { source: 'manual', shipmentSyncedAt: '2026-01-01' }),
+    ).not.toContain('delete')
+    expect(
+      ids('confirmed', 'OWNER', { source: 'manual', shipmentSyncedAt: '2026-01-01' }),
+    ).not.toContain('delete')
+  })
+
+  it('never exposes fulfillment / awaiting_stock as toStatus', () => {
+    const statuses: OrderUiStatus[] = [
+      'pending',
+      'confirmed',
+      'stock',
+      'packing',
+      'ready',
+      'shipped',
+      'cancelled',
+    ]
+    for (const status of statuses) {
+      for (const role of ['OWNER', 'AGENT'] as const) {
+        for (const a of getOrderActions({ status }, role)) {
+          expect(a.toStatus).not.toBe('PACKING')
+          expect(a.toStatus).not.toBe('READY_TO_SHIP')
+          expect(a.toStatus).not.toBe('SHIPPED')
+          expect(a.toStatus).not.toBe('AWAITING_STOCK')
+        }
+      }
+    }
+  })
+})
+
+describe('intersectOrderActions', () => {
+  it('multi ready → reprint + add_manifest + view', () => {
+    const idsList = intersectOrderActions(
+      [{ status: 'ready' }, { status: 'ready' }],
+      'AGENT',
+    ).map((a) => a.id)
+    expect(idsList).toEqual(['add_manifest', 'reprint', 'view'])
+  })
+
+  it('mix pending + shipped → empty or view only if shared', () => {
+    const idsList = intersectOrderActions(
+      [{ status: 'pending', phone: '1' }, { status: 'shipped' }],
+      'OWNER',
+    ).map((a) => a.id)
+    expect(idsList).toEqual(['view'])
+  })
+})

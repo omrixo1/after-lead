@@ -120,6 +120,29 @@ export function AuditTableSkeleton() {
   )
 }
 
+/** Fallback Suspense dans AppShell (sidebar déjà montée) — pas de 2ᵉ shell. */
+export function OutletSkeleton() {
+  return (
+    <div className="flex h-full min-h-0 flex-col gap-3 p-4 md:p-5" aria-hidden>
+      <div className="flex flex-wrap items-center gap-3 rounded-xl border border-neutral-200 bg-white px-4 py-3 dark:border-white/[0.08] dark:bg-[#242424]">
+        <div className="space-y-2">
+          <Skeleton className="h-3 w-16" />
+          <Skeleton className="h-4 w-36" />
+        </div>
+        <div className="ms-auto flex gap-2">
+          <Skeleton className="h-9 w-24 rounded-lg" />
+          <Skeleton className="h-9 w-24 rounded-lg" />
+        </div>
+      </div>
+      <Skeleton className="h-10 w-full rounded-xl" />
+      <div className="grid min-h-0 flex-1 gap-3 lg:grid-cols-[minmax(0,1.4fr)_minmax(300px,1fr)]">
+        <Skeleton className="min-h-[280px] rounded-xl" />
+        <Skeleton className="min-h-[280px] rounded-xl" />
+      </div>
+    </div>
+  )
+}
+
 export function ShellSkeleton() {
   return (
     <ShellFrame
@@ -151,24 +174,7 @@ export function ShellSkeleton() {
           <Skeleton className="size-8 rounded-md" />
         </div>
       </div>
-      <div className="px-8 py-6" aria-hidden>
-        <div className="flex items-center gap-4">
-          <Skeleton className="size-12 rounded-full" />
-          <div className="space-y-2">
-            <Skeleton className="h-4 w-36" />
-            <Skeleton className="h-3 w-44" />
-          </div>
-          <Skeleton className="ms-auto h-7 w-20 rounded-lg" />
-        </div>
-        <div className="mt-6 grid overflow-hidden rounded-lg border border-border sm:grid-cols-3 sm:divide-x sm:divide-border">
-          {Array.from({ length: 3 }).map((_, cell) => (
-            <div key={cell} className="space-y-2 px-4 py-3">
-              <Skeleton className="h-3 w-12" />
-              <Skeleton className="h-4 w-24" />
-            </div>
-          ))}
-        </div>
-      </div>
+      <OutletSkeleton />
     </ShellFrame>
   )
 }

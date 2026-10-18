@@ -1,0 +1,118 @@
+import { BadRequestException } from '@nestjs/common'
+import { InventoryMovementType } from '@prisma/client'
+
+import { StockService } from './stock.service'
+import { WarehouseSelectionService } from './warehouse-selection.service'
+
+describe('StockService.transfer', () => {
+  it('TRANSFER_OUT/IN atomique et refuse si disponible insuffisant', async () => {
+    const levels: Record<string, { id: string; onHand: number; reserved: number }> = {
+      'v1:a': { id: 'la', onHand: 3, reserved: 1 },
+      'v1:b': { id: 'lb', onHand: 0, reserved: 0 },
+    }
+    const movements: Array<{ type: string; qty: number; warehouseId: string }> = []
+
+    const tx = {
+      $queryRaw: jest.fn(async (strings: TemplateStringsArray, ...vals: unknown[]) => {
+        // lockLevel uses variantId then warehouseId as params
+        const variantId = String(vals[0])
+        const warehouseId = String(vals[1])
+        const key = `${variantId}:${warehouseId}`
+        const row = levels[key] ?? { id: key, onHand: 0, reserved: 0 }
+        levels[key] = row
+        return [{ ...row, variantId, warehouseId }]
+      }),
+      inventoryLevel: {
+        create: jest.fn(async ({ data }: { data: { variantId: string; warehouseId: string } }) => {
+          const key = `${data.variantId}:${data.warehouseId}`
+          levels[key] = { id: key, onHand: 0, reserved: 0 }
+          return levels[key]
+        }),
+        update: jest.fn(
+          async ({
+            where,
+            data,
+          }: {
+            where: { id: string }
+            data: { onHand?: number; reserved?: number }
+          }) => {
+            const entry = Object.entries(levels).find(([, v]) => v.id === where.id)
+            if (!entry) return
+            const [key, row] = entry
+            levels[key] = {
+              ...row,
+              onHand: data.onHand ?? row.onHand,
+              reserved: data.reserved ?? row.reserved,
+            }
+          },
+        ),
+        findUnique: jest.fn(),
+      },
+      inventoryMovement: {
+        create: jest.fn(async ({ data }: { data: { type: string; qty: number; warehouseId: string } }) => {
+          movements.push(data)
+          return data
+        }),
+      },
+      warehouse: {
+        findFirst: jest.fn(async ({ where }: { where: { id: string } }) => ({
+          id: where.id,
+          name: where.id === 'a' ? 'A' : 'B',
+          code: where.id,
+          archivedAt: null,
+        })),
+      },
+      order: { findMany: jest.fn(async () => []) },
+    }
+
+    const prisma = {
+      $transaction: async (fn: (t: typeof tx) => Promise<unknown>) => fn(tx),
+      order: { findMany: jest.fn(async () => []) },
+    }
+    const warehouses = {
+      ensureDefaultWarehouse: jest.fn(async () => ({ id: 'a', name: 'A' })),
+      listActiveOrdered: jest.fn(async () => []),
+      list: jest.fn(async () => []),
+    }
+    const inventorySettings = {
+      getSettings: jest.fn(async () => ({
+        stockSourceMode: 'AFTER_LEAD',
+        warehouseSelectionMode: 'DEFAULT',
+      })),
+      assertStockMutationsAllowed: jest.fn(async () => undefined),
+      shouldSkipLocalReserveShip: jest.fn(async () => false),
+    }
+    const stock = new StockService(
+      prisma as never,
+      warehouses as never,
+      new WarehouseSelectionService(prisma as never, warehouses as never, inventorySettings as never),
+      { notifyTenantManagers: jest.fn() } as never,
+      inventorySettings as never,
+    )
+
+    await expect(
+      stock.transfer({
+        tenantId: 't1',
+        fromWarehouseId: 'a',
+        toWarehouseId: 'b',
+        lines: [{ variantId: 'v1', qty: 5 }],
+      }),
+    ).rejects.toBeInstanceOf(BadRequestException)
+
+    await stock.transfer({
+      tenantId: 't1',
+      fromWarehouseId: 'a',
+      toWarehouseId: 'b',
+      lines: [{ variantId: 'v1', qty: 2 }],
+    })
+
+    expect(levels['v1:a']!.onHand).toBe(1)
+    expect(levels['v1:b']!.onHand).toBe(2)
+    expect(movements.map((m) => m.type)).toEqual([
+      InventoryMovementType.TRANSFER_OUT,
+      InventoryMovementType.TRANSFER_IN,
+    ])
+    expect(movements[0]?.qty).toBe(-2)
+    expect(movements[1]?.qty).toBe(2)
+  })
+})

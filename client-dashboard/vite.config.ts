@@ -40,6 +40,10 @@ export default defineConfig(({ mode }) => {
       ],
       dedupe: ['react', 'react-dom'],
     },
+    optimizeDeps: {
+      include: ['react', 'react-dom', 'react/jsx-runtime', 'react-dom/client'],
+      exclude: ['lucide-react'],
+    },
     server: {
       port: 3004,
       proxy: {

@@ -29,6 +29,10 @@ export type AppConnectionRow = {
   authFailureCount?: number
   createdAt: string
   _count?: { orders: number }
+  grantedScopes?: string[]
+  requiredScopes?: string[]
+  missingScopes?: string[]
+  scopesNeedUpdate?: boolean
 }
 
 export type WebhookReceiptRow = {
@@ -40,6 +44,14 @@ export type WebhookReceiptRow = {
   lastError: string | null
   createdAt: string
   processedAt: string | null
+  payload?: unknown
+}
+
+export type WebhookDiagnoseCheck = {
+  name: string
+  ok: boolean
+  detail: string
+  fix?: string | null
 }
 
 export type ShopifyStatus = {
@@ -100,6 +112,22 @@ export function syncAppConnection(token: string, id: string, tenantId?: string) 
     method: 'POST',
     token,
   })
+}
+
+export function reauthorizeShopifyConnection(token: string, id: string, tenantId?: string) {
+  const q = tenantId ? `?tenantId=${encodeURIComponent(tenantId)}` : ''
+  return apiFetch<{ authorizeUrl: string }>(`/platform/apps/connections/${id}/reauthorize${q}`, {
+    method: 'POST',
+    token,
+  })
+}
+
+export function diagnoseShopifyWebhooks(token: string, connectionId: string, tenantId?: string) {
+  const q = tenantId ? `?tenantId=${encodeURIComponent(tenantId)}` : ''
+  return apiFetch<{ checks: WebhookDiagnoseCheck[]; generatedAt: string }>(
+    `/platform/apps/connections/${connectionId}/diagnose-webhooks${q}`,
+    { method: 'POST', token },
+  )
 }
 
 export function disconnectAppConnection(token: string, id: string, tenantId?: string) {

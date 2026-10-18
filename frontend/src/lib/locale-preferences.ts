@@ -57,6 +57,9 @@ export async function persistUserLocale(token: string, locale: AppLocale): Promi
   return next
 }
 
+/** Déduplique StrictMode / double mount (évite 2× /users/me/preferences). */
+const prefsInflight = new Map<string, Promise<AppLocale>>()
+
 export async function ensureLocalePrefsLoaded(token: string): Promise<AppLocale> {
   const cached = sessionCacheGet<UserPreferences>(PREFS_CACHE_NS, PREFS_CACHE_KEY)
   if (cached) {
@@ -64,13 +67,22 @@ export async function ensureLocalePrefsLoaded(token: string): Promise<AppLocale>
     notifyLocalePrefsChanged(cached)
     return normalizeAppLocale(cached.locale)
   }
-  try {
-    const prefs = await getPreferences(token)
-    sessionCacheSet(PREFS_CACHE_NS, PREFS_CACHE_KEY, prefs)
-    applyLocaleAndTimezoneFromPrefs(prefs)
-    notifyLocalePrefsChanged(prefs)
-    return normalizeAppLocale(prefs.locale)
-  } catch {
-    return readCachedLocale()
-  }
+  const existing = prefsInflight.get(token)
+  if (existing) return existing
+
+  const pending = (async (): Promise<AppLocale> => {
+    try {
+      const prefs = await getPreferences(token)
+      sessionCacheSet(PREFS_CACHE_NS, PREFS_CACHE_KEY, prefs)
+      applyLocaleAndTimezoneFromPrefs(prefs)
+      notifyLocalePrefsChanged(prefs)
+      return normalizeAppLocale(prefs.locale)
+    } catch {
+      return readCachedLocale()
+    } finally {
+      prefsInflight.delete(token)
+    }
+  })()
+  prefsInflight.set(token, pending)
+  return pending
 }

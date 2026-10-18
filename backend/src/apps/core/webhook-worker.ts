@@ -3,7 +3,9 @@ import { Cron, CronExpression } from '@nestjs/schedule'
 import { Prisma } from '@prisma/client'
 
 import { CatalogSyncService } from '../../inventory/catalog-sync.service'
+import { ChannelInventoryService } from '../../inventory/channel-inventory.service'
 import { mapShopifyProductWebhook } from '../providers/shopify/shopify-products-fetch'
+import { normalizeShopifyGidOrId } from '../../inventory/shopify-id'
 import { PrismaService } from '../../prisma/prisma.service'
 import { AppRegistry } from './app-registry'
 import { ConnectionsService } from './connections.service'
@@ -40,6 +42,7 @@ export class WebhookWorker {
     private readonly connections: ConnectionsService,
     private readonly reconcileService: ReconcileService,
     @Optional() private readonly catalogSync?: CatalogSyncService,
+    @Optional() private readonly channelInventory?: ChannelInventoryService,
   ) {}
 
   private async handleProductTopic(
@@ -385,6 +388,41 @@ export class WebhookWorker {
         claimed.topic.toLowerCase().includes('app_uninstalled')
       ) {
         await this.connections.wipeAccessToken(claimed.connectionId).catch(() => undefined)
+      }
+
+      const t = claimed.topic.toLowerCase()
+      if (
+        (t.includes('inventory_levels') || t.includes('inventory-levels')) &&
+        this.channelInventory
+      ) {
+        const payload = (claimed.payload ?? {}) as Record<string, unknown>
+        const inventoryItemId =
+          payload.inventory_item_id != null
+            ? normalizeShopifyGidOrId(payload.inventory_item_id as string | number)
+            : ''
+        const locationId =
+          payload.location_id != null
+            ? normalizeShopifyGidOrId(payload.location_id as string | number)
+            : null
+        const available =
+          payload.available != null && Number.isFinite(Number(payload.available))
+            ? Number(payload.available)
+            : null
+        if (inventoryItemId) {
+          await this.channelInventory
+            .applyInventoryLevelWebhook({
+              tenantId: claimed.tenantId,
+              connectionId: claimed.connectionId,
+              inventoryItemId,
+              locationId,
+              available,
+            })
+            .catch((err) => {
+              this.logger.warn(
+                `inventory webhook apply: ${err instanceof Error ? err.message : String(err)}`,
+              )
+            })
+        }
       }
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err)

@@ -1,4 +1,4 @@
-import { LabelFormat, OrderStatus, ShippingMode } from '@prisma/client'
+import { LabelFormat, OrderStatus } from '@prisma/client'
 
 import { InternalDeliveryAdapter } from './carrier/adapters/internal-delivery.adapter'
 import { CarrierRegistry } from './carrier/carrier-registry'
@@ -207,7 +207,6 @@ describe('Shipping Phase 1', () => {
       }
       const settingsSvc = {
         getSettings: jest.fn(async () => ({
-          mode: ShippingMode.SIMPLE,
           dailyCutoffTime: '16:00',
           labelFormat: LabelFormat.A6_THERMAL,
           defaultCarrierAccountId: null,
@@ -220,17 +219,42 @@ describe('Shipping Phase 1', () => {
         computePickupDate: (hm: string, now?: Date) =>
           new ShippingSettingsService({} as never).computePickupDate(hm, now),
       }
+      const prevFlag = process.env.FEATURE_INTERNAL_DELIVERY
+      process.env.FEATURE_INTERNAL_DELIVERY = 'true'
       const internal = new InternalDeliveryAdapter(labels)
       const registry = new CarrierRegistry(internal)
       registry.onModuleInit()
+      process.env.FEATURE_INTERNAL_DELIVERY = prevFlag
 
       const scanTokens = {
+        ensureForPrint: jest.fn(async (_t: string, orderId: string) => ({
+          token: `tok${orderId}`,
+          url: `https://app.test/s/tok${orderId}`,
+          orderId,
+          tokenPrefix: 'tok',
+        })),
+        revokeAllForOrder: jest.fn(async () => 0),
         issueForOrder: jest.fn(async (_t: string, orderId: string) => ({
           token: 'tok',
           url: `https://app.test/s/tok${orderId}`,
           orderId,
           tokenPrefix: 'tok',
         })),
+      }
+      const transitions = { transition: jest.fn(async () => ({ appliedStatus: OrderStatus.READY_TO_SHIP })) }
+      const company = {
+        resolveSender: jest.fn(async () => ({
+          name: 'Shop',
+          phone: '98',
+          address: 'Adr',
+          city: 'Tunis',
+          gov: 'Tunis',
+          mf: '1234567/A/M/000',
+          vatRate: 19,
+          logo: null,
+        })),
+        assertSenderReady: jest.fn(),
+        get: jest.fn(async () => ({ tradeName: 'Shop', vatRate: 19 })),
       }
       const svc = new ShipmentService(
         prisma as never,
@@ -239,6 +263,9 @@ describe('Shipping Phase 1', () => {
         registry,
         labels,
         scanTokens as never,
+        transitions as never,
+        company as never,
+      {} as never,
       )
       const result = await svc.syncBulk('t1', orderIds)
       expect(result.total).toBe(50)
@@ -276,7 +303,14 @@ describe('Shipping Phase 1', () => {
         {} as never,
         { require: () => ({ cancelShipment: jest.fn() }) } as never,
         labels,
-        { issueForOrder: jest.fn() } as never,
+        { issueForOrder: jest.fn(), ensureForPrint: jest.fn(), revokeAllForOrder: jest.fn(async () => 0) } as never,
+        { transition: jest.fn() } as never,
+        {
+          resolveSender: jest.fn(),
+          assertSenderReady: jest.fn(),
+          get: jest.fn(async () => ({ tradeName: 'Shop', vatRate: 19 })),
+        } as never,
+      {} as never,
       )
       await expect(svc.cancelShipment('t1', 'o1')).rejects.toThrow(/manifeste validé/)
     })
@@ -284,6 +318,7 @@ describe('Shipping Phase 1', () => {
     it('annule tracking si READY_TO_SHIP sync', async () => {
       const update = jest.fn(async () => ({}))
       const cancelShipment = jest.fn(async () => undefined)
+      const transition = jest.fn(async () => ({ appliedStatus: OrderStatus.CONFIRMED }))
       const prisma = {
         order: {
           findFirst: jest.fn(async () => ({
@@ -302,20 +337,285 @@ describe('Shipping Phase 1', () => {
         },
         shippingManifestItem: { findFirst: jest.fn(async () => null) },
       }
-      const svc = new ShipmentService(
+      const svc = (new ShipmentService(
         prisma as never,
         { decryptCredentials: () => ({}) } as never,
         {} as never,
         { require: () => ({ cancelShipment }) } as never,
         labels,
-        { issueForOrder: jest.fn() } as never,
-      )
-      await svc.cancelShipment('t1', 'o1')
+        { issueForOrder: jest.fn(), ensureForPrint: jest.fn(), revokeAllForOrder: jest.fn(async () => 0) } as never,
+        { transition } as never,
+      { resolveSender: jest.fn(), assertSenderReady: jest.fn(), get: jest.fn(async () => ({ tradeName: "Shop", vatRate: 19 })) } as never,
+      {} as never,
+      ))
+      await svc.cancelShipment('t1', 'o1', { actorUserId: 'u1' })
       expect(cancelShipment).toHaveBeenCalled()
       expect(update).toHaveBeenCalledWith(
         expect.objectContaining({
           data: expect.objectContaining({ trackingNumber: null, shipmentSyncedAt: null }),
         }),
+      )
+      expect(transition).toHaveBeenCalledWith(
+        'o1',
+        OrderStatus.CONFIRMED,
+        expect.objectContaining({ reason: 'Annuler l’envoi' }),
+      )
+    })
+  })
+
+  describe('sendToPreparation', () => {
+    function makePrepareSvc(opts?: { failIds?: Set<string> }) {
+      const failIds = opts?.failIds ?? new Set<string>()
+      const transition = jest.fn(async (_id: string, to: OrderStatus) => ({
+        appliedStatus: to,
+      }))
+      const prisma = {
+        order: {
+          findFirst: jest.fn(async ({ where }: { where: { id: string } }) => {
+            if (failIds.has(where.id)) {
+              return {
+                id: where.id,
+                tenantId: 't1',
+                status: OrderStatus.PENDING,
+                cancelled: false,
+                externalNumber: where.id,
+                warehouseId: null,
+                shipmentSyncedAt: null,
+                trackingNumber: null,
+                customerName: 'X',
+                customerPhone: '1',
+                shippingAddress: 'a',
+                shippingCity: 'c',
+                shippingGov: null,
+                shippingNotes: null,
+                total: 10,
+                currency: 'TND',
+                isCod: true,
+                shippingFee: 0,
+                lines: [],
+                warehouse: null,
+              }
+            }
+            return {
+              id: where.id,
+              tenantId: 't1',
+              status: OrderStatus.CONFIRMED,
+              cancelled: false,
+              externalNumber: `#${where.id}`,
+              warehouseId: null,
+              shipmentSyncedAt: null,
+              trackingNumber: null,
+              customerName: 'Client',
+              customerPhone: '98 000 000',
+              shippingAddress: 'Adr',
+              shippingCity: 'Tunis',
+              shippingGov: 'Tunis',
+              shippingNotes: null,
+              total: 50,
+              currency: 'TND',
+              isCod: true,
+              shippingFee: 0,
+              lines: [{ title: 'P', quantity: 1 }],
+              warehouse: null,
+            }
+          }),
+          update: jest.fn(async () => ({})),
+          updateMany: jest.fn(async () => ({ count: 1 })),
+        },
+        shippingManifestItem: { findFirst: jest.fn() },
+      }
+      const accounts = {
+        resolveForOrder: jest.fn(async () => ({
+          id: 'acc',
+          carrierKey: 'internal',
+          name: 'Interne',
+          credentialsEnc: '',
+        })),
+        decryptCredentials: () => ({}),
+      }
+      const settingsSvc = {
+        getSettings: jest.fn(async () => ({
+          dailyCutoffTime: '16:00',
+          labelFormat: LabelFormat.A6_THERMAL,
+          defaultCarrierAccountId: null,
+          senderName: 'Shop',
+          senderPhone: '',
+          senderAddress: '',
+          senderCity: '',
+          senderGov: '',
+        })),
+        computePickupDate: (hm: string, now?: Date) =>
+          new ShippingSettingsService({} as never).computePickupDate(hm, now),
+      }
+      const prevFlag = process.env.FEATURE_INTERNAL_DELIVERY
+      process.env.FEATURE_INTERNAL_DELIVERY = 'true'
+      const internal = new InternalDeliveryAdapter(labels)
+      const registry = new CarrierRegistry(internal)
+      registry.onModuleInit()
+      process.env.FEATURE_INTERNAL_DELIVERY = prevFlag
+      const scanTokens = {
+        ensureForPrint: jest.fn(async (_t: string, orderId: string) => ({
+          token: `tok${orderId}`,
+          url: `https://app.test/s/tok${orderId}`,
+          orderId,
+          tokenPrefix: 'tok',
+        })),
+        revokeAllForOrder: jest.fn(async () => 0),
+        issueForOrder: jest.fn(async (_t: string, orderId: string) => ({
+          token: 'tok',
+          url: `https://app.test/s/tok${orderId}`,
+          orderId,
+          tokenPrefix: 'tok',
+        })),
+      }
+      const company = {
+        resolveSender: jest.fn(async () => ({
+          name: 'Shop',
+          phone: '98',
+          address: 'Adr',
+          city: 'Tunis',
+          gov: 'Tunis',
+          mf: '1234567/A/M/000',
+          vatRate: 19,
+          logo: null,
+        })),
+        assertSenderReady: jest.fn(),
+        get: jest.fn(async () => ({ tradeName: 'Shop', vatRate: 19 })),
+      }
+      const svc = new ShipmentService(
+        prisma as never,
+        accounts as never,
+        settingsSvc as never,
+        registry,
+        labels,
+        scanTokens as never,
+        { transition } as never,
+        company as never,
+      {} as never,
+      )
+      return { svc, transition, prisma }
+    }
+
+    it('Envoyer en préparation → PACKING always ; échecs partiels restent hors ok', async () => {
+      const { svc, transition } = makePrepareSvc({
+        failIds: new Set(['bad1']),
+      })
+      const res = await svc.sendToPreparation('t1', ['ok1', 'bad1', 'ok2'], {
+        actorUserId: 'u1',
+      })
+      expect(res.targetStatus).toBe('PACKING')
+      expect(res.ok).toHaveLength(2)
+      expect(res.failed).toHaveLength(1)
+      expect(res.failed[0]!.orderId).toBe('bad1')
+      expect(transition).toHaveBeenCalledWith(
+        'ok1',
+        OrderStatus.PACKING,
+        expect.objectContaining({ reason: 'Envoyer en préparation' }),
+      )
+      expect(transition).toHaveBeenCalledWith(
+        'ok2',
+        OrderStatus.PACKING,
+        expect.any(Object),
+      )
+      expect(transition).not.toHaveBeenCalledWith(
+        expect.anything(),
+        OrderStatus.READY_TO_SHIP,
+        expect.anything(),
+      )
+    })
+
+    it('Envoyer en préparation → PACKING (jamais READY_TO_SHIP direct)', async () => {
+      const { svc, transition } = makePrepareSvc()
+      const res = await svc.sendToPreparation('t1', ['o1'], { actorUserId: 'u1' })
+      expect(res.targetStatus).toBe('PACKING')
+      expect(res.ok).toHaveLength(1)
+      expect(transition).toHaveBeenCalledWith(
+        'o1',
+        OrderStatus.PACKING,
+        expect.any(Object),
+      )
+      expect(transition).not.toHaveBeenCalledWith(
+        'o1',
+        OrderStatus.READY_TO_SHIP,
+        expect.anything(),
+      )
+    })
+
+    it('PDF fusionné : picking puis labels', async () => {
+      const picking = await labels.renderPickingListPdf({
+        warehouseName: 'WH',
+        generatedAt: new Date(),
+        aggregated: [{ title: 'P', sku: null, qty: 2 }],
+        orders: [{ ref: '1', customer: 'A', lines: [{ title: 'P', qty: 2 }] }],
+      })
+      const a = await new InternalDeliveryAdapter(labels).createShipment(
+        {
+          id: 'o1',
+          externalNumber: '1',
+          customerName: 'A',
+          customerPhone: '1',
+          shippingAddress: 'x',
+          shippingCity: 'Tunis',
+          shippingGov: 'Tunis',
+          shippingNotes: null,
+          total: 10,
+          currency: 'TND',
+          isCod: true,
+          shippingFee: 0,
+          lines: [{ title: 'P', quantity: 1 }],
+          warehouse: null,
+        },
+        {
+          account: { id: 'a', carrierKey: 'internal', name: 'I', credentials: {} },
+          sender: { name: 'S', phone: '', address: '', city: '', gov: '' },
+          labelFormat: 'A6_THERMAL',
+          pickupDate: new Date(),
+          qrUrl: 'https://app.test/s/x',
+        },
+      )
+      const merged = await labels.mergePdfs([picking, a.label!.data as Buffer])
+      expect(merged.subarray(0, 4).toString()).toBe('%PDF')
+      expect(merged.length).toBeGreaterThan(picking.length)
+    })
+
+    it('cancel depuis PACKING → CONFIRMED', async () => {
+      const transition = jest.fn(async () => ({ appliedStatus: OrderStatus.CONFIRMED }))
+      const cancelShipment = jest.fn(async () => undefined)
+      const prisma = {
+        order: {
+          findFirst: jest.fn(async () => ({
+            id: 'o1',
+            status: OrderStatus.PACKING,
+            trackingNumber: 'AL9',
+            shipmentSyncedAt: new Date(),
+            carrierAccount: {
+              id: 'a',
+              carrierKey: 'internal',
+              name: 'I',
+              credentialsEnc: '',
+            },
+          })),
+          update: jest.fn(async () => ({})),
+        },
+        shippingManifestItem: { findFirst: jest.fn(async () => null) },
+      }
+      const svc = (new ShipmentService(
+        prisma as never,
+        { decryptCredentials: () => ({}) } as never,
+        {} as never,
+        { require: () => ({ cancelShipment }) } as never,
+        labels,
+        { issueForOrder: jest.fn(), ensureForPrint: jest.fn(), revokeAllForOrder: jest.fn(async () => 0) } as never,
+        { transition } as never,
+      { resolveSender: jest.fn(), assertSenderReady: jest.fn(), get: jest.fn(async () => ({ tradeName: "Shop", vatRate: 19 })) } as never,
+      {} as never,
+      ))
+      await svc.cancelShipment('t1', 'o1', { actorUserId: 'u1' })
+      expect(cancelShipment).toHaveBeenCalled()
+      expect(transition).toHaveBeenCalledWith(
+        'o1',
+        OrderStatus.CONFIRMED,
+        expect.any(Object),
       )
     })
   })
@@ -390,7 +690,7 @@ describe('Shipping Phase 1', () => {
       expect(transition).toHaveBeenCalledWith(
         'o1',
         OrderStatus.SHIPPED,
-        expect.objectContaining({ tenantId: 't1', source: 'bulk' }),
+        expect.objectContaining({ tenantId: 't1', source: 'shipping' }),
       )
       expect(prisma.shippingManifest.update).toHaveBeenCalledWith(
         expect.objectContaining({

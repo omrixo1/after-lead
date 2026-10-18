@@ -12,6 +12,8 @@ export type TransitionSource =
   | 'undo'
   | 'scan'
   | 'courier'
+  /** Envoyer en préparation / manifeste / réparation bordereau. */
+  | 'shipping'
 
 export type ReturnLineDecision = {
   /** Index dans order.lines, ou variantId si index absent. */

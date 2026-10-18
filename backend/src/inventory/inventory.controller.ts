@@ -2,6 +2,7 @@ import {
   BadRequestException,
   Body,
   Controller,
+  Delete,
   Get,
   Param,
   Patch,
@@ -10,7 +11,7 @@ import {
   Req,
   UseGuards,
 } from '@nestjs/common'
-import { MembershipRole, ProductStatus } from '@prisma/client'
+import { MembershipRole, ProductStatus, WarehouseSelectionMode } from '@prisma/client'
 import type { Request } from 'express'
 
 import type { JwtPayloadUser } from '../auth/strategies/jwt.strategy'
@@ -20,10 +21,18 @@ import { SkipTenantCheck } from '../common/decorators/skip-tenant.decorator'
 import { TenantRoles } from '../common/decorators/tenant-roles.decorator'
 import { TenantRoleGuard } from '../common/guards/tenant-role.guard'
 import { TenantContextService } from '../common/tenant/tenant-context.service'
+import { AppRegistry } from '../apps/core/app-registry'
 import { ConnectionsService } from '../apps/core/connections.service'
+import { normalizeExternalId, warehouseLocationMatches } from '../apps/core/external-id'
+import { CatalogCompareService } from './catalog-compare.service'
+import { ChannelInventoryService } from './channel-inventory.service'
+import { InventorySettingsService } from './inventory-settings.service'
+import { OrderLineBackfillService } from '../orders/order-line-backfill.service'
 import { ProductsService } from './products.service'
 import { ShopifyCatalogSyncService } from './shopify-catalog-sync.service'
 import { StockService } from './stock.service'
+import { StockSourceMode } from '@prisma/client'
+import { WarehouseService } from './warehouse.service'
 
 type AuthedRequest = Request & { user: JwtPayloadUser }
 
@@ -38,10 +47,136 @@ export class InventoryController {
   constructor(
     private readonly products: ProductsService,
     private readonly stock: StockService,
+    private readonly warehouses: WarehouseService,
     private readonly shopifyCatalog: ShopifyCatalogSyncService,
+    private readonly catalogCompare: CatalogCompareService,
+    private readonly inventorySettings: InventorySettingsService,
+    private readonly channelInventory: ChannelInventoryService,
     private readonly connections: ConnectionsService,
+    private readonly registry: AppRegistry,
     private readonly tenantContext: TenantContextService,
+    private readonly orderLineBackfill: OrderLineBackfillService,
   ) {}
+
+  @Get('warehouses')
+  @TenantRoles(...ALL)
+  async listWarehouses(
+    @Req() req: AuthedRequest,
+    @Query('includeArchived') includeArchived?: string,
+  ) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    return this.warehouses.list(tenantId, {
+      includeArchived: includeArchived === '1' || includeArchived === 'true',
+    })
+  }
+
+  @Post('warehouses')
+  @TenantRoles(...MANAGE)
+  async createWarehouse(
+    @Req() req: AuthedRequest,
+    @Body()
+    body: {
+      name: string
+      governorate?: string | null
+      city?: string | null
+      address?: string | null
+      phone?: string | null
+      priority?: number
+      active?: boolean
+      isDefault?: boolean
+    },
+  ) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    return this.warehouses.create(tenantId, body)
+  }
+
+  @Patch('warehouses/:id')
+  @TenantRoles(...MANAGE)
+  async updateWarehouse(
+    @Req() req: AuthedRequest,
+    @Param('id') id: string,
+    @Body()
+    body: Partial<{
+      name: string
+      governorate: string | null
+      city: string | null
+      address: string | null
+      phone: string | null
+      priority: number
+      active: boolean
+      isDefault: boolean
+      useAsSender: boolean
+    }>,
+  ) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    return this.warehouses.update(tenantId, id, body)
+  }
+
+  @Post('warehouses/reorder')
+  @TenantRoles(...MANAGE)
+  async reorderWarehouses(
+    @Req() req: AuthedRequest,
+    @Body() body: { orderedIds: string[] },
+  ) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    if (!Array.isArray(body?.orderedIds)) {
+      throw new BadRequestException('orderedIds requis')
+    }
+    return this.warehouses.reorder(tenantId, body.orderedIds)
+  }
+
+  /** Emplacements canal → entrepôts (lecture seule, mode Boutique). */
+  @Get('warehouses/channel-mappings')
+  @TenantRoles(...ALL)
+  async channelMappings(@Req() req: AuthedRequest) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    const locations = await this.channelInventory.listLocationsForTenant(tenantId)
+    return this.warehouses.listChannelMappings(tenantId, locations)
+  }
+
+  /** @deprecated alias → channel-mappings */
+  @Get('warehouses/shopify-mappings')
+  @TenantRoles(...ALL)
+  async shopifyMappingsAlias(@Req() req: AuthedRequest) {
+    return this.channelMappings(req)
+  }
+
+  /** Crée / met à jour les entrepôts depuis les locations canal actives. */
+  @Post('warehouses/sync-channel-locations')
+  @TenantRoles(...MANAGE)
+  async syncChannelLocations(@Req() req: AuthedRequest) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    const locations = await this.channelInventory.listLocationsForTenant(tenantId)
+    return this.warehouses.syncFromChannelLocations(tenantId, locations)
+  }
+
+  /** @deprecated alias → sync-channel-locations */
+  @Post('warehouses/sync-shopify-locations')
+  @TenantRoles(...MANAGE)
+  async syncShopifyLocationsAlias(@Req() req: AuthedRequest) {
+    return this.syncChannelLocations(req)
+  }
+
+  @Post('warehouses/:id/archive')
+  @TenantRoles(...MANAGE)
+  async archiveWarehouse(@Req() req: AuthedRequest, @Param('id') id: string) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    return this.warehouses.archive(tenantId, id)
+  }
+
+  @Post('warehouses/:id/restore')
+  @TenantRoles(...MANAGE)
+  async restoreWarehouse(@Req() req: AuthedRequest, @Param('id') id: string) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    return this.warehouses.restore(tenantId, id)
+  }
+
+  @Delete('warehouses/:id')
+  @TenantRoles(...MANAGE)
+  async deleteWarehouseAlias(@Req() req: AuthedRequest, @Param('id') id: string) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    return this.warehouses.archive(tenantId, id)
+  }
 
   @Get('products')
   @TenantRoles(...ALL)
@@ -64,10 +199,22 @@ export class InventoryController {
       outOfStock: outOfStock === '1' || outOfStock === 'true',
       unmapped: unmapped === '1' || unmapped === 'true',
       connectionId,
-      status: status === 'ARCHIVED' ? ProductStatus.ARCHIVED : ProductStatus.ACTIVE,
+      status:
+        status === 'ARCHIVED'
+          ? ProductStatus.ARCHIVED
+          : status === 'ALL'
+            ? undefined
+            : ProductStatus.ACTIVE,
       page: page ? Number(page) : undefined,
       pageSize: pageSize ? Number(pageSize) : undefined,
     })
+  }
+
+  @Get('products/stats')
+  @TenantRoles(...ALL)
+  async productStats(@Req() req: AuthedRequest) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    return this.products.stats(tenantId)
   }
 
   @Get('products/:id')
@@ -77,12 +224,70 @@ export class InventoryController {
     return this.products.getOne(tenantId, id)
   }
 
+  @Post('products/:id/archive')
+  @TenantRoles(...MANAGE)
+  async archiveProduct(@Req() req: AuthedRequest, @Param('id') id: string) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    return this.products.archiveProduct(tenantId, id, req.user.membershipRole ?? undefined)
+  }
+
+  @Patch('products/:id')
+  @TenantRoles(...MANAGE)
+  async patchProduct(
+    @Req() req: AuthedRequest,
+    @Param('id') id: string,
+    @Body()
+    body: {
+      sellWithoutStock?: boolean
+      status?: 'ACTIVE' | 'ARCHIVED'
+      title?: string
+      description?: string | null
+    },
+  ) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    if (
+      body?.sellWithoutStock == null &&
+      body?.status == null &&
+      body?.title == null &&
+      body?.description === undefined
+    ) {
+      throw new BadRequestException('Aucun champ à mettre à jour')
+    }
+    if (body.status != null && body.status !== 'ACTIVE' && body.status !== 'ARCHIVED') {
+      throw new BadRequestException('status invalide')
+    }
+    return this.products.patchProduct(
+      tenantId,
+      id,
+      {
+        ...(body.sellWithoutStock != null ? { sellWithoutStock: Boolean(body.sellWithoutStock) } : {}),
+        ...(body.status != null ? { status: body.status } : {}),
+        ...(body.title != null ? { title: body.title } : {}),
+        ...(body.description !== undefined ? { description: body.description } : {}),
+      },
+      req.user.membershipRole ?? undefined,
+    )
+  }
+
+  @Get('products-stock-policies')
+  @TenantRoles(...ALL)
+  async listStockPolicies(@Req() req: AuthedRequest, @Query('q') q?: string) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    return this.products.listForStockPolicies(tenantId, q)
+  }
+
   @Get('variants/search')
   @TenantRoles(...ALL)
-  async searchVariants(@Req() req: AuthedRequest, @Query('q') q?: string) {
+  async searchVariants(
+    @Req() req: AuthedRequest,
+    @Query('q') q?: string,
+    @Query('warehouseId') warehouseId?: string,
+  ) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
     if (!q?.trim()) return []
-    return this.products.searchVariants(tenantId, q.trim())
+    return this.products.searchVariants(tenantId, q.trim(), {
+      warehouseId: warehouseId || undefined,
+    })
   }
 
   @Get('variants/:id/movements')
@@ -110,6 +315,29 @@ export class InventoryController {
     return this.products.setReorderPoint(tenantId, id, Math.floor(body.reorderPoint))
   }
 
+  @Patch('variants/:id')
+  @TenantRoles(...MANAGE)
+  async patchVariant(
+    @Req() req: AuthedRequest,
+    @Param('id') id: string,
+    @Body() body: { sku?: string | null; costPrice?: number | null; price?: number },
+  ) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    if (body?.sku === undefined && body?.costPrice === undefined && body?.price === undefined) {
+      throw new BadRequestException('sku, costPrice ou price requis')
+    }
+    return this.products.patchVariant(
+      tenantId,
+      id,
+      {
+        ...(body.sku !== undefined ? { sku: body.sku } : {}),
+        ...(body.costPrice !== undefined ? { costPrice: body.costPrice } : {}),
+        ...(body.price !== undefined ? { price: body.price } : {}),
+      },
+      req.user.membershipRole ?? undefined,
+    )
+  }
+
   @Get('unmapped')
   @TenantRoles(...ALL)
   async unmapped(@Req() req: AuthedRequest) {
@@ -134,11 +362,55 @@ export class InventoryController {
     })
   }
 
+  @Post('order-lines/backfill')
+  @TenantRoles(...MANAGE)
+  async backfillOrderLines(
+    @Req() req: AuthedRequest,
+    @Body() body?: { dryRun?: boolean },
+  ) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    return this.orderLineBackfill.backfillOrderLineMappings(tenantId, {
+      dryRun: body?.dryRun ?? false,
+      reconcileReservations: true,
+    })
+  }
+
+  @Post('unmapped/link-group')
+  @TenantRoles(...MANAGE)
+  async linkOrderLineGroup(
+    @Req() req: AuthedRequest,
+    @Body()
+    body: {
+      variantId: string
+      connectionId?: string | null
+      externalVariantId?: string | null
+      sku?: string | null
+      title?: string | null
+    },
+  ) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    if (!body?.variantId) throw new BadRequestException('variantId requis')
+    return this.products.linkOrderLineGroup({
+      tenantId,
+      variantId: body.variantId,
+      connectionId: body.connectionId,
+      externalVariantId: body.externalVariantId,
+      sku: body.sku,
+      title: body.title,
+      role: req.user.membershipRole as MembershipRole,
+    })
+  }
+
   @Post('receive')
   @TenantRoles(...MANAGE)
   async receive(
     @Req() req: AuthedRequest,
-    @Body() body: { lines: Array<{ variantId: string; qty: number }>; reason?: string },
+    @Body()
+    body: {
+      lines: Array<{ variantId: string; qty: number }>
+      reason?: string
+      warehouseId?: string
+    },
   ) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
     if (!body?.lines?.length) throw new BadRequestException('lines requis')
@@ -148,6 +420,7 @@ export class InventoryController {
       reason: body.reason,
       actorUserId: req.user.sub,
       type: 'RECEIVE',
+      warehouseId: body.warehouseId,
     })
     return { ok: true }
   }
@@ -160,6 +433,7 @@ export class InventoryController {
     body: {
       lines: Array<{ variantId: string; qty: number }>
       reason: string
+      warehouseId?: string
     },
   ) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
@@ -171,8 +445,63 @@ export class InventoryController {
       reason: body.reason.trim(),
       actorUserId: req.user.sub,
       type: 'ADJUST',
+      warehouseId: body.warehouseId,
     })
     return { ok: true }
+  }
+
+  @Post('transfer')
+  @TenantRoles(...MANAGE)
+  async transfer(
+    @Req() req: AuthedRequest,
+    @Body()
+    body: {
+      fromWarehouseId: string
+      toWarehouseId: string
+      lines: Array<{ variantId: string; qty: number }>
+      reason?: string
+    },
+  ) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    if (!body?.fromWarehouseId || !body?.toWarehouseId) {
+      throw new BadRequestException('fromWarehouseId et toWarehouseId requis')
+    }
+    if (!body?.lines?.length) throw new BadRequestException('lines requis')
+    return this.stock.transfer({
+      tenantId,
+      fromWarehouseId: body.fromWarehouseId,
+      toWarehouseId: body.toWarehouseId,
+      lines: body.lines,
+      reason: body.reason,
+      actorUserId: req.user.sub,
+    })
+  }
+
+  @Get('orders/:orderId/warehouse-options')
+  @TenantRoles(...MANAGE)
+  async orderWarehouseOptions(
+    @Req() req: AuthedRequest,
+    @Param('orderId') orderId: string,
+  ) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    return this.stock.listWarehouseOptionsForOrder(tenantId, orderId)
+  }
+
+  @Post('orders/:orderId/warehouse')
+  @TenantRoles(...MANAGE)
+  async changeOrderWarehouse(
+    @Req() req: AuthedRequest,
+    @Param('orderId') orderId: string,
+    @Body() body: { warehouseId: string },
+  ) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    if (!body?.warehouseId) throw new BadRequestException('warehouseId requis')
+    return this.stock.changeOrderWarehouse({
+      tenantId,
+      orderId,
+      warehouseId: body.warehouseId,
+      actorUserId: req.user.sub,
+    })
   }
 
   @Get('settings')
@@ -188,13 +517,94 @@ export class InventoryController {
     @Req() req: AuthedRequest,
     @Body()
     body: Partial<{
-      sellWithoutStock: boolean
       allowConfirmUnmapped: boolean
-      pushStockToShopify: boolean
+      defaultReorderPoint: number
+      lowStockNotify: boolean
+      channelInventoryLocationId: string | null
+      warehouseSelectionMode: WarehouseSelectionMode | 'DEFAULT' | 'PRIORITY' | 'PROXIMITY'
     }>,
   ) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
-    return this.stock.patchSettings(tenantId, body)
+    return this.stock.patchSettings(tenantId, body, req.user.membershipRole ?? undefined)
+  }
+
+  @Post('settings/switch-source')
+  @TenantRoles(...MANAGE)
+  async switchSource(
+    @Req() req: AuthedRequest,
+    @Body()
+    body: {
+      toMode: 'AFTER_LEAD' | 'CHANNEL'
+      masterConnectionId?: string
+      afterLeadSeed?: 'copy' | 'zero'
+    },
+  ) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    if (!body?.toMode) throw new BadRequestException('toMode requis')
+    const toMode =
+      body.toMode === 'CHANNEL' ? StockSourceMode.CHANNEL : StockSourceMode.AFTER_LEAD
+
+    if (toMode === StockSourceMode.CHANNEL) {
+      if (!body.masterConnectionId) {
+        throw new BadRequestException('masterConnectionId requis')
+      }
+      const conn = await this.connections.getOwned(tenantId, body.masterConnectionId)
+      const adapter = this.registry.tryGet(conn.provider)
+      if (!adapter?.capabilities.inventory.read) {
+        throw new BadRequestException(
+          `La connexion « ${conn.name} » ne permet pas de lire le stock (capability inventory.read).`,
+        )
+      }
+      // Catalogue sans écraser le stock (répartition par location ensuite).
+      if (conn.provider === 'shopify') {
+        await this.shopifyCatalog.importConnection(conn, { importChannelStock: false })
+      } else if (adapter.syncCatalog) {
+        await adapter.syncCatalog(conn, { importChannelStock: false })
+      }
+    }
+
+    const result = await this.inventorySettings.switchSource({
+      tenantId,
+      role: req.user.membershipRole ?? undefined,
+      actorUserId: req.user.sub,
+      actorEmail: req.user.email,
+      toMode,
+      masterConnectionId: body.masterConnectionId,
+      afterLeadSeed: body.afterLeadSeed ?? 'copy',
+      deferChannelStockImport: toMode === StockSourceMode.CHANNEL,
+    })
+
+    if (toMode === StockSourceMode.CHANNEL && body.masterConnectionId) {
+      // 1) Sync WH depuis locations → 2) onHand par location sur le WH mappé
+      const locations = await this.channelInventory.listLocationsForTenant(tenantId)
+      await this.warehouses.syncFromChannelLocations(tenantId, locations)
+      const byLoc = await this.channelInventory.fetchQtysByLocationForConnection(
+        body.masterConnectionId,
+      )
+      const whs = await this.warehouses.list(tenantId)
+      for (const loc of locations) {
+        const locKey =
+          normalizeExternalId(loc.id) || normalizeExternalId(loc.legacyId)
+        const qtys = byLoc.get(locKey)
+        if (!qtys?.size) continue
+        const wh = whs.find((w) =>
+          warehouseLocationMatches(w.externalLocationId, loc.id, loc.legacyId),
+        )
+        if (!wh) continue
+        for (const [variantId, target] of qtys) {
+          await this.stock.applyChannelOnHandTarget({
+            tenantId,
+            variantId,
+            targetOnHand: target,
+            warehouseId: wh.id,
+            reason: `Bascule Boutique · ${loc.name}`,
+            actorUserId: req.user.sub,
+          })
+        }
+      }
+    }
+
+    return result
   }
 
   @Post('catalog/sync/:connectionId')
@@ -202,25 +612,220 @@ export class InventoryController {
   async syncCatalog(
     @Req() req: AuthedRequest,
     @Param('connectionId') connectionId: string,
-    @Body() body?: { importShopifyStock?: boolean },
+    @Body() body?: { importChannelStock?: boolean; importShopifyStock?: boolean },
   ) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
     const conn = await this.connections.getOwned(tenantId, connectionId)
-    if (conn.provider !== 'shopify') throw new BadRequestException('Sync catalogue Shopify uniquement')
-    return this.shopifyCatalog.importConnection(conn, {
-      importShopifyStock: Boolean(body?.importShopifyStock),
+    const adapter = this.registry.tryGet(conn.provider)
+    if (!adapter?.capabilities.catalog.sync) {
+      throw new BadRequestException(
+        `Sync catalogue non supportée pour ${adapter?.displayName ?? conn.provider}`,
+      )
+    }
+    const importStock = Boolean(body?.importChannelStock ?? body?.importShopifyStock)
+    if (adapter.syncCatalog) {
+      return adapter.syncCatalog(conn, { importChannelStock: importStock })
+    }
+    if (conn.provider === 'shopify') {
+      return this.shopifyCatalog.importConnection(conn, { importChannelStock: importStock })
+    }
+    throw new BadRequestException(`Sync catalogue non implémentée pour ${conn.provider}`)
+  }
+
+  /** Comparer stock boutique vs After Lead (OWNER / TENANT_ADMIN). */
+  @Get('catalog/compare/:connectionId')
+  @TenantRoles(...MANAGE)
+  async compareCatalog(
+    @Req() req: AuthedRequest,
+    @Param('connectionId') connectionId: string,
+  ) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    const conn = await this.connections.getOwned(tenantId, connectionId)
+    return this.catalogCompare.compareConnection(conn)
+  }
+
+  @Get('stock/variants')
+  @TenantRoles(...ALL)
+  async listStockVariants(
+    @Req() req: AuthedRequest,
+    @Query('q') q?: string,
+    @Query('stock') stock?: string,
+    @Query('connectionId') connectionId?: string,
+    @Query('warehouseId') warehouseId?: string,
+    @Query('sort') sort?: string,
+    @Query('page') page?: string,
+    @Query('pageSize') pageSize?: string,
+    @Query('includeNonPhysical') includeNonPhysical?: string,
+  ) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    const stockFilter =
+      stock === 'in' || stock === 'low' || stock === 'out' || stock === 'all' ? stock : 'all'
+    const sortKey =
+      sort === 'available' || sort === 'name' || sort === 'lastMovement' ? sort : 'name'
+    return this.products.listStockVariants({
+      tenantId,
+      q,
+      stock: stockFilter,
+      connectionId,
+      warehouseId: warehouseId || undefined,
+      sort: sortKey,
+      page: page ? Number(page) : undefined,
+      pageSize: pageSize ? Number(pageSize) : undefined,
+      includeNonPhysical:
+        includeNonPhysical === '1' ||
+        includeNonPhysical === 'true' ||
+        includeNonPhysical === 'yes',
+    })
+  }
+
+  @Get('stock/stats')
+  @TenantRoles(...ALL)
+  async stockStats(
+    @Req() req: AuthedRequest,
+    @Query('warehouseId') warehouseId?: string,
+    @Query('includeNonPhysical') includeNonPhysical?: string,
+  ) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    return this.products.stockInventoryStats(tenantId, warehouseId || undefined, {
+      includeNonPhysical:
+        includeNonPhysical === '1' ||
+        includeNonPhysical === 'true' ||
+        includeNonPhysical === 'yes',
+    })
+  }
+
+  @Get('movements')
+  @TenantRoles(...ALL)
+  async listMovementsLedger(
+    @Req() req: AuthedRequest,
+    @Query('type') type?: string,
+    @Query('q') q?: string,
+    @Query('from') from?: string,
+    @Query('to') to?: string,
+    @Query('actorUserId') actorUserId?: string,
+    @Query('warehouseId') warehouseId?: string,
+    @Query('page') page?: string,
+    @Query('pageSize') pageSize?: string,
+  ) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    return this.products.listTenantMovements({
+      tenantId,
+      type,
+      q,
+      from,
+      to,
+      actorUserId,
+      warehouseId: warehouseId || undefined,
+      page: page ? Number(page) : undefined,
+      pageSize: pageSize ? Number(pageSize) : undefined,
     })
   }
 
   @Get('stock/levels')
   @TenantRoles(...ALL)
-  async levels(@Req() req: AuthedRequest, @Query('variantIds') variantIds?: string) {
+  async levels(
+    @Req() req: AuthedRequest,
+    @Query('variantIds') variantIds?: string,
+    @Query('warehouseId') warehouseId?: string,
+  ) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
     const ids = (variantIds ?? '')
       .split(',')
       .map((s) => s.trim())
       .filter(Boolean)
-    const map = await this.stock.levelsForVariants(tenantId, ids)
+    const map = await this.stock.levelsForVariants(tenantId, ids, {
+      warehouseId: warehouseId || undefined,
+    })
     return Object.fromEntries(map)
   }
+
+  @Post('stock/preview')
+  @TenantRoles(...ALL)
+  async previewStock(
+    @Req() req: AuthedRequest,
+    @Body()
+    body: {
+      shippingGov?: string | null
+      lines: Array<{
+        title?: string
+        quantity: number
+        unitPrice?: number
+        variantId?: string | null
+        mappingStatus?: 'MAPPED' | 'UNMAPPED'
+      }>
+    },
+  ) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    if (!body?.lines?.length) throw new BadRequestException('lines requis')
+    return this.stock.previewOrderLines(
+      tenantId,
+      body.lines.map((l) => ({
+        title: l.title ?? '',
+        quantity: l.quantity,
+        unitPrice: l.unitPrice ?? 0,
+        variantId: l.variantId,
+        mappingStatus: l.mappingStatus,
+      })),
+      { shippingGov: body.shippingGov },
+    )
+  }
+
+  @Post('import-csv')
+  @TenantRoles(...MANAGE)
+  async importCsv(
+    @Req() req: AuthedRequest,
+    @Body() body: { csv?: string; reason?: string; warehouseId?: string },
+  ) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    if (!body?.csv?.trim()) throw new BadRequestException('csv requis')
+    const rows = parseSkuQtyCsv(body.csv)
+    return this.stock.importCsvBySku({
+      tenantId,
+      rows,
+      actorUserId: req.user.sub,
+      reason: body.reason?.trim() || 'import_csv',
+      warehouseId: body.warehouseId,
+    })
+  }
+
+  @Patch('variants/:id/bundle')
+  @TenantRoles(...MANAGE)
+  async setBundle(
+    @Req() req: AuthedRequest,
+    @Param('id') id: string,
+    @Body() body: { components: Array<{ componentVariantId: string; qty: number }> },
+  ) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    if (!Array.isArray(body?.components)) throw new BadRequestException('components requis')
+    return this.products.setBundleComponents({
+      tenantId,
+      bundleVariantId: id,
+      components: body.components,
+    })
+  }
+}
+
+/** CSV: SKU,qty[,warehouse] (header optionnel). */
+function parseSkuQtyCsv(
+  raw: string,
+): Array<{ sku: string; qty: number; warehouseCode?: string | null }> {
+  const lines = raw
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter(Boolean)
+  const rows: Array<{ sku: string; qty: number; warehouseCode?: string | null }> = []
+  for (let i = 0; i < lines.length; i++) {
+    const parts = lines[i]!.split(/[,;\t]/).map((p) => p.trim().replace(/^["']|["']$/g, ''))
+    if (parts.length < 2) continue
+    const [a, b, c] = parts
+    if (i === 0 && /sku/i.test(a!) && /qty|quant/i.test(b!)) continue
+    const qty = Number(b)
+    if (!a || !Number.isFinite(qty) || qty === 0) continue
+    rows.push({
+      sku: a,
+      qty,
+      warehouseCode: c?.trim() || null,
+    })
+  }
+  return rows
 }

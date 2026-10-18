@@ -1,0 +1,27 @@
+# Dev local (seule DB de développement) :
+#   docker compose --profile dev up -d postgres
+#   cd backend && cp .env.local.example .env && npm run db:local
+# Tests : npm run db:test-setup && npm test  → afterlead_test
+# Supabase : backend/.env.supabase seulement (copie manuelle, jamais auto)
+
+services:
+  postgres:
+    profiles: ['dev']
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: afterlead
+      POSTGRES_PASSWORD: afterlead
+      POSTGRES_DB: afterlead
+    ports:
+      - '5432:5432'
+    volumes:
+      - afterlead_pg_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U afterlead -d afterlead']
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  afterlead_pg_data:

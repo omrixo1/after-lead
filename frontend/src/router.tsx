@@ -64,6 +64,11 @@ const SettingsLayout = lazy(() =>
 const SettingsProfilePage = lazy(() =>
   import('@/pages/settings/SettingsProfilePage').then((m) => ({ default: m.SettingsProfilePage })),
 )
+const SettingsCompanyPage = lazy(() =>
+  import('@/pages/settings/SettingsCompanyPage').then((m) => ({
+    default: m.SettingsCompanyPage,
+  })),
+)
 const SettingsTeamPage = lazy(() =>
   import('@/pages/settings/TeamPage').then((m) => ({ default: m.TeamPage })),
 )
@@ -309,6 +314,14 @@ const router = createBrowserRouter([
                     element: (
                       <LazySettings>
                         <SettingsProfilePage />
+                      </LazySettings>
+                    ),
+                  },
+                  {
+                    path: 'entreprise',
+                    element: (
+                      <LazySettings>
+                        <SettingsCompanyPage />
                       </LazySettings>
                     ),
                   },

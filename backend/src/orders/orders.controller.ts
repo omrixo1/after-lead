@@ -1,16 +1,30 @@
-import { Controller, Get, Query, Req } from '@nestjs/common'
+import {
+  BadRequestException,
+  Body,
+  Controller,
+  Delete,
+  Get,
+  Param,
+  Patch,
+  Post,
+  Query,
+  Req,
+  Res,
+  UseGuards,
+} from '@nestjs/common'
 import { MembershipRole, OrderStatus } from '@prisma/client'
-import type { Request } from 'express'
+import type { Request, Response } from 'express'
 
 import type { JwtPayloadUser } from '../auth/strategies/jwt.strategy'
+import { TOKEN_AUDIENCE_APP } from '../auth/token-audience'
 import { RequireAudience } from '../common/decorators/require-audience.decorator'
 import { SkipTenantCheck } from '../common/decorators/skip-tenant.decorator'
 import { TenantRoles } from '../common/decorators/tenant-roles.decorator'
 import { TenantRoleGuard } from '../common/guards/tenant-role.guard'
 import { TenantContextService } from '../common/tenant/tenant-context.service'
-import { TOKEN_AUDIENCE_APP } from '../auth/token-audience'
+import { OrderLookupService } from './order-lookup.service'
+import { OrdersEventsService } from './orders-events.service'
 import { OrdersService } from './orders.service'
-import { UseGuards } from '@nestjs/common'
 
 type AuthedRequest = Request & { user: JwtPayloadUser }
 
@@ -20,6 +34,13 @@ const ALL_TENANT_ROLES = [
   MembershipRole.AGENT,
 ] as const
 
+function parseStatus(raw?: string): OrderStatus | 'returns' | undefined {
+  if (!raw?.trim()) return undefined
+  if (raw === 'returns') return 'returns'
+  if ((Object.values(OrderStatus) as string[]).includes(raw)) return raw as OrderStatus
+  return undefined
+}
+
 @Controller('orders')
 @SkipTenantCheck()
 @RequireAudience(TOKEN_AUDIENCE_APP)
@@ -28,28 +49,147 @@ const ALL_TENANT_ROLES = [
 export class OrdersController {
   constructor(
     private readonly orders: OrdersService,
+    private readonly ordersEvents: OrdersEventsService,
+    private readonly lookupService: OrderLookupService,
     private readonly tenantContext: TenantContextService,
   ) {}
+
+  /**
+   * SSE tenant-scoped — events: orders.created, orders.updated.
+   * Le client rafraîchit la liste / compteurs ; poll 45s = fallback.
+   */
+  @Get('stream')
+  async stream(@Req() req: AuthedRequest, @Res() res: Response) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    res.status(200)
+    res.setHeader('Content-Type', 'text/event-stream; charset=utf-8')
+    res.setHeader('Cache-Control', 'no-cache, no-transform')
+    res.setHeader('Connection', 'keep-alive')
+    res.setHeader('X-Accel-Buffering', 'no')
+    if (typeof (res as Response & { flushHeaders?: () => void }).flushHeaders === 'function') {
+      ;(res as Response & { flushHeaders: () => void }).flushHeaders()
+    }
+    res.write(`event: connected\ndata: ${JSON.stringify({ tenantId, at: new Date().toISOString() })}\n\n`)
+
+    const unsub = this.ordersEvents.subscribe(tenantId, (payload) => {
+      res.write(`event: ${payload.type}\ndata: ${JSON.stringify(payload)}\n\n`)
+    })
+    const ping = setInterval(() => {
+      res.write(`: ping ${Date.now()}\n\n`)
+    }, 25_000)
+
+    const cleanup = () => {
+      clearInterval(ping)
+      unsub()
+    }
+    req.on('close', cleanup)
+    req.on('error', cleanup)
+  }
 
   @Get()
   async list(
     @Req() req: AuthedRequest,
-    @Query('status') status?: OrderStatus,
+    @Query('status') status?: string,
+    @Query('stockKind') stockKind?: string,
     @Query('connectionId') connectionId?: string,
     @Query('source') source?: string,
     @Query('q') q?: string,
-    @Query('take') take?: string,
-    @Query('skip') skip?: string,
+    @Query('governorate') governorate?: string,
+    @Query('city') city?: string,
+    @Query('product') product?: string,
+    @Query('productId') productId?: string,
+    @Query('variantId') variantId?: string,
+    @Query('createdFrom') createdFrom?: string,
+    @Query('createdTo') createdTo?: string,
+    @Query('page') page?: string,
+    @Query('pageSize') pageSize?: string,
+    @Query('sort') sort?: 'createdAt' | 'updatedAt' | 'total',
+    @Query('sortDir') sortDir?: 'asc' | 'desc',
   ) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    const stockKindNorm =
+      stockKind === 'confirmed' || stockKind === 'uncalled' ? stockKind : undefined
     return this.orders.list({
       tenantId,
-      status,
+      status: parseStatus(status),
+      stockKind: stockKindNorm,
       connectionId,
       source,
       q,
-      take: take ? Number(take) : undefined,
-      skip: skip ? Number(skip) : undefined,
+      governorate,
+      city,
+      product,
+      productId,
+      variantId,
+      createdFrom,
+      createdTo,
+      page: page ? Number(page) : undefined,
+      pageSize: pageSize ? Number(pageSize) : undefined,
+      sort,
+      sortDir,
+    })
+  }
+
+  /** Select-all : IDs de toutes les commandes matching les filtres (pas seulement la page). */
+  @Get('ids')
+  async listIds(
+    @Req() req: AuthedRequest,
+    @Query('status') status?: string,
+    @Query('stockKind') stockKind?: string,
+    @Query('connectionId') connectionId?: string,
+    @Query('source') source?: string,
+    @Query('q') q?: string,
+    @Query('governorate') governorate?: string,
+    @Query('city') city?: string,
+    @Query('product') product?: string,
+    @Query('createdFrom') createdFrom?: string,
+    @Query('createdTo') createdTo?: string,
+    @Query('sort') sort?: 'createdAt' | 'updatedAt' | 'total',
+    @Query('sortDir') sortDir?: 'asc' | 'desc',
+  ) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    const stockKindNorm =
+      stockKind === 'confirmed' || stockKind === 'uncalled' ? stockKind : undefined
+    return this.orders.listIds({
+      tenantId,
+      status: parseStatus(status),
+      stockKind: stockKindNorm,
+      connectionId,
+      source,
+      q,
+      governorate,
+      city,
+      product,
+      createdFrom,
+      createdTo,
+      sort,
+      sortDir,
+    })
+  }
+
+  @Get('counts')
+  async counts(
+    @Req() req: AuthedRequest,
+    @Query('connectionId') connectionId?: string,
+    @Query('source') source?: string,
+    @Query('q') q?: string,
+    @Query('governorate') governorate?: string,
+    @Query('city') city?: string,
+    @Query('product') product?: string,
+    @Query('createdFrom') createdFrom?: string,
+    @Query('createdTo') createdTo?: string,
+  ) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    return this.orders.counts({
+      tenantId,
+      connectionId,
+      source,
+      q,
+      governorate,
+      city,
+      product,
+      createdFrom,
+      createdTo,
     })
   }
 
@@ -57,5 +197,124 @@ export class OrdersController {
   async sources(@Req() req: AuthedRequest) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
     return this.orders.listSources(tenantId)
+  }
+
+  /**
+   * Identification colis lecture seule (douchette globale).
+   * Ne modifie rien — audit `order.lookup`. Autre tenant → non reconnu.
+   */
+  @Get('lookup')
+  async lookup(@Req() req: AuthedRequest, @Query('code') code?: string) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    if (!code?.trim()) {
+      throw new BadRequestException('code requis')
+    }
+    return this.lookupService.lookup({
+      tenantId,
+      actorUserId: req.user.sub,
+      actorEmail: req.user.email,
+      code,
+      path: '/orders/lookup',
+    })
+  }
+
+  @Get(':id')
+  async getOne(@Req() req: AuthedRequest, @Param('id') id: string) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    return this.orders.getById(tenantId, id)
+  }
+
+  @Patch(':id/status')
+  async patchStatus(
+    @Req() req: AuthedRequest,
+    @Param('id') id: string,
+    @Body()
+    body: {
+      status: OrderStatus
+      reason?: string
+      source?: 'table' | 'drawer' | 'bulk'
+      returnDecisions?: Array<{
+        lineIndex?: number
+        variantId?: string
+        mode: 'RETURN_IN' | 'DAMAGED'
+      }>
+    },
+  ) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    if (!body?.status) throw new BadRequestException('status requis')
+    return this.orders.updateStatus({
+      tenantId,
+      id,
+      toStatus: body.status,
+      actorUserId: req.user.sub,
+      reason: body.reason,
+      source: body.source ?? 'table',
+      returnDecisions: body.returnDecisions,
+    })
+  }
+
+  /** Remarque livreur / note interne / ouverture colis. */
+  @Patch(':id/label')
+  async patchLabel(
+    @Req() req: AuthedRequest,
+    @Param('id') id: string,
+    @Body()
+    body: {
+      deliveryNote?: string | null
+      internalNote?: string | null
+      packageOpen?: boolean | null
+      shippingNotes?: string | null
+    },
+  ) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    return this.orders.patchLabelFields(tenantId, id, body ?? {}, req.user.sub)
+  }
+
+  /** Mise à jour manuelle transporteur / tracking (pré-intégration carrier). */
+  @Patch(':id/carrier')
+  async patchCarrier(
+    @Req() req: AuthedRequest,
+    @Param('id') id: string,
+    @Body()
+    body: {
+      carrier?: string | null
+      trackingNumber?: string | null
+      carrierStatusRaw?: string | null
+      deliveryAttempts?: number
+      applyStatusFromRaw?: boolean
+    },
+  ) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    return this.orders.patchCarrier(tenantId, id, body ?? {}, req.user.sub)
+  }
+
+  @Post()
+  async create(
+    @Req() req: AuthedRequest,
+    @Body()
+    body: {
+      customerName: string
+      customerPhone: string
+      customerEmail?: string
+      shippingCity?: string
+      shippingAddress?: string
+      shippingGov?: string
+      shippingNotes?: string
+      currency?: string
+      total: number
+      shippingFee?: number
+      isCod?: boolean
+      paymentMethod?: string
+      lines: Array<{ title: string; quantity: number; unitPrice: number; variantTitle?: string }>
+    },
+  ) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    return this.orders.createManual(tenantId, req.user.sub, body)
+  }
+
+  @Delete(':id')
+  async remove(@Req() req: AuthedRequest, @Param('id') id: string) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    return this.orders.delete(tenantId, id, req.user.membershipRole as MembershipRole | undefined)
   }
 }

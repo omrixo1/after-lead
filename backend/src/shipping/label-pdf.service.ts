@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common'
+import { Injectable, Logger } from '@nestjs/common'
 import PDFDocument from 'pdfkit'
 import bwipjs from 'bwip-js'
 
@@ -22,6 +22,8 @@ export type InternalLabelInput = {
 /** Bordereaux PDF (Livraison interne) — A6 thermique 100×150 mm par défaut. */
 @Injectable()
 export class LabelPdfService {
+  private readonly logger = new Logger(LabelPdfService.name)
+
   async renderInternalLabel(input: InternalLabelInput): Promise<Buffer> {
     const size = this.pageSize(input.labelFormat)
     const doc = new PDFDocument({
@@ -73,10 +75,16 @@ export class LabelPdfService {
     doc.text(`Date: ${new Date().toLocaleDateString('fr-TN')}`)
     const pieces = order.lines.reduce((s, l) => s + (l.quantity || 0), 0) || 1
     doc.text(`Pièces: ${pieces}`)
-    if (order.shippingNotes) {
-      doc.moveDown(0.2)
-      doc.font('Helvetica-Oblique').text(`Note: ${order.shippingNotes}`, { width: size.w - 20 })
-      doc.font('Helvetica')
+    {
+      const remark =
+        (order as { deliveryNote?: string | null }).deliveryNote?.trim() ||
+        order.shippingNotes?.trim() ||
+        ''
+      if (remark) {
+        doc.moveDown(0.2)
+        doc.font('Helvetica-Oblique').text(`Remarque: ${remark}`, { width: size.w - 20 })
+        doc.font('Helvetica')
+      }
     }
 
     if (input.includeProducts !== false && order.lines.length > 0) {
@@ -336,5 +344,46 @@ export class LabelPdfService {
       return { w: 595.28, h: 841.89 }
     }
     return { w: 283.46, h: 425.2 }
+  }
+
+  /** SVG inline pour impression HTML (QR / Code128). */
+  async toSvg(
+    bcid: 'qrcode' | 'code128',
+    text: string,
+    opts?: { scale?: number; height?: number; widthMm?: number },
+  ): Promise<string> {
+    const raw = text?.trim()
+    if (!raw) return ''
+    try {
+      const height =
+        typeof opts?.height === 'number'
+          ? opts.height
+          : bcid === 'code128'
+            ? 10
+            : undefined
+      const svg = await bwipjs.toSVG({
+        bcid,
+        text: raw,
+        scale: opts?.scale ?? (bcid === 'qrcode' ? 4 : 2),
+        ...(height != null ? { height } : {}),
+        includetext: false,
+      })
+      let out = typeof svg === 'string' ? svg : String(svg)
+      if (bcid === 'qrcode' && !/\swidth=/.test(out)) {
+        const mm = opts?.widthMm ?? 30
+        out = out.replace(
+          '<svg ',
+          `<svg width="${mm}mm" height="${mm}mm" `,
+        )
+      }
+      if (bcid === 'code128' && !/\swidth=/.test(out)) {
+        out = out.replace('<svg ', '<svg width="58mm" height="12mm" ')
+      }
+      return out
+    } catch (err) {
+      const reason = err instanceof Error ? err.message : String(err)
+      this.logger.warn(`bwip ${bcid} a échoué (${raw.length} car.) : ${reason}`)
+      return ''
+    }
   }
 }

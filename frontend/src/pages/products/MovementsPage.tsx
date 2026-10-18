@@ -1,0 +1,336 @@
+import { useCallback, useEffect, useState } from 'react'
+import { Link } from 'react-router-dom'
+import { Download, Loader2, Search } from 'lucide-react'
+
+import { useAuth } from '@/auth/auth-context'
+import { dt, dtFont } from '@/components/data-table'
+import { formatOrderRef } from '@/lib/format-order-ref'
+import {
+  fetchTenantMovements,
+  fetchWarehouses,
+  type TenantMovementRow,
+  type WarehouseRow,
+} from '@/lib/inventory-api'
+import { cn } from '@/lib/utils'
+import { btnSecondary, filterSelect, searchField } from '@/pages/products/products-ui'
+
+const MOVE_TYPES: Array<{ id: string; label: string }> = [
+  { id: '', label: 'Tous les types' },
+  { id: 'RECEIVE', label: 'Réception' },
+  { id: 'ADJUST', label: 'Ajustement' },
+  { id: 'TRANSFER_OUT', label: 'Transfert sortant' },
+  { id: 'TRANSFER_IN', label: 'Transfert entrant' },
+  { id: 'RESERVE', label: 'Réservation' },
+  { id: 'RELEASE', label: 'Libération' },
+  { id: 'SHIP', label: 'Expédition' },
+  { id: 'RETURN_IN', label: 'Retour' },
+  { id: 'DAMAGED', label: 'Endommagé' },
+]
+
+const TYPE_FR: Record<string, string> = Object.fromEntries(
+  MOVE_TYPES.filter((t) => t.id).map((t) => [t.id, t.label]),
+)
+
+export function MovementsPage() {
+  const { token } = useAuth()
+  const [items, setItems] = useState<TenantMovementRow[]>([])
+  const [total, setTotal] = useState(0)
+  const [page, setPage] = useState(1)
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
+  const [type, setType] = useState('')
+  const [qDraft, setQDraft] = useState('')
+  const [q, setQ] = useState('')
+  const [from, setFrom] = useState('')
+  const [to, setTo] = useState('')
+  const [warehouseId, setWarehouseId] = useState('')
+  const [warehouses, setWarehouses] = useState<WarehouseRow[]>([])
+  const pageSize = 50
+
+  const reload = useCallback(async () => {
+    if (!token) return
+    setLoading(true)
+    setError(null)
+    try {
+      const [res, whs] = await Promise.all([
+        fetchTenantMovements(token, {
+          type: type || undefined,
+          q: q || undefined,
+          from: from || undefined,
+          to: to || undefined,
+          warehouseId: warehouseId || undefined,
+          page,
+          pageSize,
+        }),
+        fetchWarehouses(token).catch(() => [] as WarehouseRow[]),
+      ])
+      setItems(res.items)
+      setTotal(res.total)
+      setWarehouses(whs.filter((w) => !w.archivedAt))
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Erreur')
+    } finally {
+      setLoading(false)
+    }
+  }, [token, type, q, from, to, warehouseId, page])
+
+  useEffect(() => {
+    void reload()
+  }, [reload])
+
+  useEffect(() => {
+    const t = window.setTimeout(() => {
+      setPage(1)
+      setQ(qDraft.trim())
+    }, 250)
+    return () => window.clearTimeout(t)
+  }, [qDraft])
+
+  function exportCsv() {
+    const header = [
+      'date',
+      'product',
+      'variant',
+      'sku',
+      'type',
+      'qty',
+      'stockAfter',
+      'reason',
+      'user',
+      'order',
+    ]
+    const lines = [
+      header.join(','),
+      ...items.map((r) =>
+        [
+          r.createdAt,
+          JSON.stringify(r.productTitle),
+          JSON.stringify(r.variantTitle),
+          JSON.stringify(r.sku ?? ''),
+          TYPE_FR[r.type] ?? r.type,
+          r.qty,
+          r.stockAfter ?? '',
+          JSON.stringify(r.reason ?? ''),
+          JSON.stringify(r.actorName ?? ''),
+          JSON.stringify(r.orderRef ?? ''),
+        ].join(','),
+      ),
+    ]
+    const blob = new Blob([lines.join('\n')], { type: 'text/csv;charset=utf-8' })
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = url
+    a.download = `mouvements-${new Date().toISOString().slice(0, 10)}.csv`
+    a.click()
+    URL.revokeObjectURL(url)
+  }
+
+  const pageCount = Math.max(1, Math.ceil(total / pageSize))
+
+  return (
+    <section
+      className={cn(
+        'relative flex h-full min-h-0 flex-col overflow-hidden bg-[#f7f7f7] px-4 py-3 antialiased dark:bg-[#1a1a1a]',
+        dt.primary,
+      )}
+      style={dtFont}
+    >
+      <div className="mb-3 flex shrink-0 flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 className={cn('text-[15px] font-semibold', dt.primary)}>Mouvements</h1>
+          <p className={cn('text-[12px]', dt.secondary)}>
+            Journal des mouvements de stock · {total} entrée{total !== 1 ? 's' : ''}
+          </p>
+        </div>
+        <button type="button" className={btnSecondary} onClick={() => exportCsv()} disabled={!items.length}>
+          <Download className="size-3.5" />
+          Export CSV
+        </button>
+      </div>
+
+      <div className="mb-3 flex shrink-0 flex-wrap items-center gap-2">
+        <div className="relative min-w-[200px] flex-1">
+          <Search className="pointer-events-none absolute start-2.5 top-1/2 size-3.5 -translate-y-1/2 text-neutral-400" />
+          <input
+            className={cn(searchField, 'ps-8')}
+            placeholder="Produit, variante, SKU…"
+            value={qDraft}
+            onChange={(e) => setQDraft(e.target.value)}
+          />
+        </div>
+        <select
+          className={filterSelect}
+          value={type}
+          onChange={(e) => {
+            setType(e.target.value)
+            setPage(1)
+          }}
+        >
+          {MOVE_TYPES.map((t) => (
+            <option key={t.id || 'all'} value={t.id}>
+              {t.label}
+            </option>
+          ))}
+        </select>
+        <select
+          className={filterSelect}
+          value={warehouseId}
+          onChange={(e) => {
+            setWarehouseId(e.target.value)
+            setPage(1)
+          }}
+        >
+          <option value="">Tous les entrepôts</option>
+          {warehouses.map((w) => (
+            <option key={w.id} value={w.id}>
+              {w.name}
+            </option>
+          ))}
+        </select>
+        <input
+          type="date"
+          className={filterSelect}
+          value={from}
+          onChange={(e) => {
+            setFrom(e.target.value)
+            setPage(1)
+          }}
+        />
+        <input
+          type="date"
+          className={filterSelect}
+          value={to}
+          onChange={(e) => {
+            setTo(e.target.value)
+            setPage(1)
+          }}
+        />
+      </div>
+
+      {error ? <p className="mb-2 text-[13px] text-red-600">{error}</p> : null}
+
+      <div className="min-h-0 flex-1 overflow-auto rounded-xl border border-neutral-200 bg-white dark:border-white/10 dark:bg-[#242424]">
+        {loading ? (
+          <div className={cn('flex items-center justify-center gap-2 py-16 text-[13px]', dt.secondary)}>
+            <Loader2 className="size-4 animate-spin" /> Chargement…
+          </div>
+        ) : (
+          <table className="w-full text-left text-[12.5px]">
+            <thead className="sticky top-0 z-[1] bg-[#fafafa] dark:bg-[#2a2a2a]">
+              <tr className="text-[11px] uppercase tracking-[0.04em] text-neutral-500">
+                <th className="px-3.5 py-2.5 font-semibold">Date</th>
+                <th className="px-3 py-2.5 font-semibold">Produit</th>
+                <th className="px-3 py-2.5 font-semibold">Entrepôt</th>
+                <th className="px-3 py-2.5 font-semibold">Type</th>
+                <th className="px-3 py-2.5 text-end font-semibold">Qté</th>
+                <th className="px-3 py-2.5 text-end font-semibold">Stock après</th>
+                <th className="px-3 py-2.5 font-semibold">Motif</th>
+                <th className="px-3 py-2.5 font-semibold">Utilisateur</th>
+                <th className="px-3.5 py-2.5 font-semibold">Commande</th>
+              </tr>
+            </thead>
+            <tbody>
+              {items.map((r) => (
+                <tr
+                  key={r.id}
+                  className="border-t border-neutral-100 dark:border-white/[0.06]"
+                >
+                  <td className={cn('whitespace-nowrap px-3.5 py-2.5 tabular-nums', dt.nums, dt.secondary)}>
+                    {new Date(r.createdAt).toLocaleString()}
+                  </td>
+                  <td className="px-3 py-2.5">
+                    <Link
+                      to={`/app/products/${r.productId}`}
+                      className="font-medium hover:underline"
+                    >
+                      {r.productTitle}
+                    </Link>
+                    {(() => {
+                      const sub =
+                        r.variantTitle && !/^default(\s*title)?$/i.test(r.variantTitle.trim())
+                          ? r.variantTitle
+                          : null
+                      const bits = [sub, r.sku].filter(Boolean)
+                      return bits.length ? (
+                        <p className={cn('text-[11px]', dt.secondary)}>{bits.join(' · ')}</p>
+                      ) : null
+                    })()}
+                  </td>
+                  <td className={cn('px-3 py-2.5 text-[12px]', dt.secondary)}>
+                    {r.warehouseName ?? '—'}
+                  </td>
+                  <td className="px-3 py-2.5">
+                    <span className="rounded-md bg-neutral-100 px-1.5 py-0.5 text-[11px] font-medium dark:bg-white/10">
+                      {TYPE_FR[r.type] ?? r.type}
+                    </span>
+                  </td>
+                  <td
+                    className={cn(
+                      'px-3 py-2.5 text-end tabular-nums font-semibold',
+                      dt.nums,
+                      r.qty > 0
+                        ? 'text-emerald-700 dark:text-emerald-400'
+                        : r.qty < 0
+                          ? 'text-red-600 dark:text-red-400'
+                          : '',
+                    )}
+                  >
+                    {r.qty > 0 ? `+${r.qty}` : r.qty}
+                  </td>
+                  <td className={cn('px-3 py-2.5 text-end tabular-nums', dt.nums)}>
+                    {r.stockAfter ?? '—'}
+                  </td>
+                  <td className={cn('max-w-[160px] truncate px-3 py-2.5', dt.secondary)}>
+                    {r.reason ?? '—'}
+                  </td>
+                  <td className={cn('px-3 py-2.5', dt.secondary)}>{r.actorName ?? '—'}</td>
+                  <td className="px-3.5 py-2.5">
+                    {r.orderId ? (
+                      <Link
+                        to={`/app/orders?order=${r.orderId}`}
+                        className="font-medium text-[var(--brand-orange)] hover:underline"
+                      >
+                        {formatOrderRef(r.orderRef, r.orderId)}
+                      </Link>
+                    ) : (
+                      <span className={dt.secondary}>—</span>
+                    )}
+                  </td>
+                </tr>
+              ))}
+              {!items.length ? (
+                <tr>
+                  <td colSpan={8} className={cn('px-3 py-10 text-center text-[13px]', dt.secondary)}>
+                    Aucun mouvement
+                  </td>
+                </tr>
+              ) : null}
+            </tbody>
+          </table>
+        )}
+      </div>
+
+      <div className="mt-2 flex shrink-0 items-center justify-between gap-2 text-[12px]">
+        <span className={dt.secondary}>Page {page} / {pageCount}</span>
+        <div className="flex gap-2">
+          <button
+            type="button"
+            className={btnSecondary}
+            disabled={page <= 1}
+            onClick={() => setPage((p) => Math.max(1, p - 1))}
+          >
+            Précédent
+          </button>
+          <button
+            type="button"
+            className={btnSecondary}
+            disabled={page >= pageCount}
+            onClick={() => setPage((p) => p + 1)}
+          >
+            Suivant
+          </button>
+        </div>
+      </div>
+    </section>
+  )
+}

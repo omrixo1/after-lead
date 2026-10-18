@@ -1,0 +1,11 @@
+-- Bordereau Tunisien : réglages expéditeur/MF/TVA + champs commande
+ALTER TABLE "TenantShippingSettings"
+  ADD COLUMN IF NOT EXISTS "senderMf" TEXT,
+  ADD COLUMN IF NOT EXISTS "vatRate" DECIMAL(5,2) NOT NULL DEFAULT 19,
+  ADD COLUMN IF NOT EXISTS "showHtVat" BOOLEAN NOT NULL DEFAULT true,
+  ADD COLUMN IF NOT EXISTS "packageOpenDefault" BOOLEAN NOT NULL DEFAULT true,
+  ADD COLUMN IF NOT EXISTS "defaultRemark" TEXT,
+  ADD COLUMN IF NOT EXISTS "labelDecimals" INTEGER NOT NULL DEFAULT 3;
+
+ALTER TABLE "Order"
+  ADD COLUMN IF NOT EXISTS "packageOpen" BOOLEAN;
