@@ -23,6 +23,7 @@ import {
 import { variantSubtitle } from '@/lib/variant-display'
 import { cn } from '@/lib/utils'
 import { btnPrimary, btnSecondary } from '@/pages/products/products-ui'
+import { sx } from '@/pages/settings/settings-ui'
 
 const ADJUST_REASONS = [
   { id: 'Inventaire', label: 'Inventaire' },
@@ -417,7 +418,7 @@ export function StockActionsDialogs({
           <label className="mt-3 block text-[12px]">
             <span className="text-neutral-500">Entrepôt</span>
             <select
-              className="mt-1 h-9 w-full rounded-lg border border-neutral-200 bg-white px-2 text-[13px] dark:border-white/10 dark:bg-white/[0.04]"
+              className={cn(sx.control, 'mt-1')}
               value={fromId}
               onChange={(e) => setFromId(e.target.value)}
             >
@@ -431,12 +432,12 @@ export function StockActionsDialogs({
           </label>
         ) : null}
         <textarea
-          className="mt-3 h-40 w-full rounded-lg border border-neutral-200 bg-[#fafafa] p-2 font-mono text-[12px] outline-none focus:border-neutral-300 dark:border-white/10 dark:bg-white/[0.04]"
+          className={cn(sx.control, 'mt-3 h-40 min-h-[10rem] resize-y bg-neutral-50 p-2 font-mono text-[12px]')}
           value={csv}
           onChange={(e) => setCsv(e.target.value)}
         />
         <input
-          className="mt-3 h-9 w-full rounded-lg border border-neutral-200 bg-white px-3 text-[13px] dark:border-white/10 dark:bg-white/[0.04]"
+          className={cn(sx.control, 'mt-3')}
           placeholder="Note (optionnel)"
           value={reason}
           onChange={(e) => setReason(e.target.value)}
@@ -502,7 +503,7 @@ export function StockActionsDialogs({
             <label className="block text-[12px]">
               <span className="font-medium text-neutral-600 dark:text-neutral-300">Motif</span>
               <select
-                className="mt-1 h-10 w-full rounded-lg border border-neutral-200 bg-white px-3 text-[13px] dark:border-white/10 dark:bg-white/[0.04]"
+                className={cn(sx.control, 'mt-1 h-10')}
                 value={adjustReason}
                 onChange={(e) => setAdjustReason(e.target.value)}
               >
@@ -520,7 +521,7 @@ export function StockActionsDialogs({
               <label className="min-w-0 flex-1 text-[12px]">
                 <span className="font-medium text-neutral-600 dark:text-neutral-300">De</span>
                 <select
-                  className="mt-1 h-10 w-full rounded-lg border border-neutral-200 bg-white px-2 text-[13px] dark:border-white/10 dark:bg-white/[0.04]"
+                  className={cn(sx.control, 'mt-1 h-10')}
                   value={fromId}
                   onChange={(e) => {
                     const next = e.target.value
@@ -549,7 +550,7 @@ export function StockActionsDialogs({
               <label className="min-w-0 flex-1 text-[12px]">
                 <span className="font-medium text-neutral-600 dark:text-neutral-300">Vers</span>
                 <select
-                  className="mt-1 h-10 w-full rounded-lg border border-neutral-200 bg-white px-2 text-[13px] dark:border-white/10 dark:bg-white/[0.04]"
+                  className={cn(sx.control, 'mt-1 h-10')}
                   value={toId}
                   onChange={(e) => setToId(e.target.value)}
                 >
@@ -567,7 +568,7 @@ export function StockActionsDialogs({
             <label className="block text-[12px]">
               <span className="font-medium text-neutral-600 dark:text-neutral-300">Entrepôt</span>
               <select
-                className="mt-1 h-10 w-full rounded-lg border border-neutral-200 bg-white px-3 text-[13px] dark:border-white/10 dark:bg-white/[0.04]"
+                className={cn(sx.control, 'mt-1 h-10')}
                 value={fromId}
                 onChange={(e) => setFromId(e.target.value)}
               >
@@ -584,7 +585,7 @@ export function StockActionsDialogs({
           <div className="relative">
             <input
               ref={searchRef}
-              className="h-11 w-full rounded-xl border border-neutral-200 bg-white px-3.5 text-[13px] outline-none placeholder:text-neutral-400 focus:border-neutral-400 dark:border-white/10 dark:bg-white/[0.04]"
+              className={cn(sx.control, 'h-11 rounded-xl px-3.5')}
               placeholder="Ajouter un produit…"
               value={search}
               onChange={(e) => runSearch(e.target.value)}
@@ -717,10 +718,9 @@ export function StockActionsDialogs({
                       </button>
                       <input
                         className={cn(
-                          'h-8 w-16 rounded-lg border bg-white text-center text-[13px] tabular-nums outline-none dark:bg-white/[0.04]',
-                          over
-                            ? 'border-red-400 dark:border-red-500'
-                            : 'border-neutral-200 dark:border-white/10',
+                          sx.control,
+                          'h-8 w-16 px-1 text-center tabular-nums',
+                          over && 'border-red-400 focus:border-red-500 focus:ring-red-500/20 dark:border-red-500',
                         )}
                         value={line.qty}
                         onChange={(e) => {
@@ -775,7 +775,7 @@ export function StockActionsDialogs({
 
           {noteOpen ? (
             <input
-              className="h-10 w-full rounded-lg border border-neutral-200 bg-white px-3 text-[13px] dark:border-white/10 dark:bg-white/[0.04]"
+              className={cn(sx.control, 'h-10')}
               placeholder={copy.notePlaceholder}
               value={reason}
               onChange={(e) => setReason(e.target.value)}

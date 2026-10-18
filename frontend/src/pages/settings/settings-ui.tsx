@@ -40,12 +40,12 @@ export const sx = {
     'dark:border-neutral-700 dark:bg-neutral-900',
   ),
   control: cn(
-    'h-9 w-full rounded-lg border border-neutral-200 bg-white px-3 text-[13px] text-neutral-900 outline-none',
+    'h-9 w-full rounded-lg border border-neutral-300 bg-white px-3 text-[13px] text-neutral-900 outline-none',
     'placeholder:text-neutral-400',
-    'focus:border-neutral-400 focus:ring-2 focus:ring-neutral-900/10',
+    'focus:border-neutral-500 focus:ring-2 focus:ring-neutral-900/15',
     'disabled:cursor-not-allowed disabled:bg-neutral-50 disabled:text-neutral-400',
-    'dark:border-neutral-600 dark:bg-neutral-950 dark:text-neutral-100 dark:placeholder:text-neutral-500',
-    'dark:focus:border-neutral-500 dark:focus:ring-white/15',
+    'dark:border-neutral-500 dark:bg-neutral-950 dark:text-neutral-100 dark:placeholder:text-neutral-500',
+    'dark:focus:border-neutral-400 dark:focus:ring-white/20',
     'dark:disabled:bg-neutral-900 dark:disabled:text-neutral-500',
   ),
   btnPrimary: cn(

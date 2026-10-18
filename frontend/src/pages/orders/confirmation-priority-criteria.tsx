@@ -195,7 +195,7 @@ function SortableRow({
                         slaHours: Math.max(1, Number(e.target.value) || 24),
                       })
                     }
-                    className="mx-0.5 inline-block h-7 w-14 rounded-md border border-neutral-200 px-1.5 text-center text-[12px] disabled:opacity-50 dark:border-white/10 dark:bg-[#242424]"
+                    className="mx-0.5 inline-block h-7 w-14 rounded-md border border-neutral-300 bg-white px-1.5 text-center text-[12px] outline-none focus:border-neutral-500 focus:ring-2 focus:ring-neutral-900/15 disabled:opacity-50 dark:border-neutral-500 dark:bg-neutral-950"
                   />{' '}
                   heures
                 </p>
@@ -226,7 +226,7 @@ function SortableRow({
                     lateCapHours: Math.max(0, Number(e.target.value) || 0),
                   })
                 }
-                className="mx-0.5 inline-block h-7 w-14 rounded-md border border-neutral-200 px-1.5 text-center text-[12px] disabled:opacity-50 dark:border-white/10 dark:bg-[#242424]"
+                className="mx-0.5 inline-block h-7 w-14 rounded-md border border-neutral-300 bg-white px-1.5 text-center text-[12px] outline-none focus:border-neutral-500 focus:ring-2 focus:ring-neutral-900/15 disabled:opacity-50 dark:border-neutral-500 dark:bg-neutral-950"
               />{' '}
               heures passe après les nouvelles commandes.
             </p>
