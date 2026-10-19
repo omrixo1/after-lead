@@ -165,6 +165,7 @@ describe('ShopifyAdapter.registerWebhooksDetailed URL change', () => {
                       'PRODUCTS_UPDATE',
                       'PRODUCTS_DELETE',
                       'APP_UNINSTALLED',
+                      'INVENTORY_LEVELS_UPDATE',
                     ] as const
                   ).map((topic, i) => ({
                     node: {

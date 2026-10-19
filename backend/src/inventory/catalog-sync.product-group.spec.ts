@@ -246,7 +246,7 @@ describe('CatalogSyncService product grouping', () => {
       expect.objectContaining({
         tenantId: 't1',
         targetOnHand: 46,
-        reason: 'Import Shopify',
+        reason: 'Import canal',
       }),
     )
   })

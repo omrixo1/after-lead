@@ -85,7 +85,15 @@ describe('Confirmation queue', () => {
         shippingCity: 'Tunis',
         shippingAddress: '1 rue test',
         shippingGov: 'Tunis',
-        lines: [{ title: 'Prod', quantity: 1, unitPrice: 43 }],
+        lines: [
+          {
+            title: 'Prod',
+            quantity: 1,
+            unitPrice: 43,
+            mappingStatus: 'CUSTOM',
+            lineType: 'CUSTOM',
+          },
+        ],
         callbackAt: opts?.callbackAt ?? null,
         attemptCount: opts?.attemptCount ?? 0,
       },
@@ -222,14 +230,20 @@ describe('Confirmation queue', () => {
     const next = await call('GET', '/confirmation/next', undefined, agentAToken)
     expect((next.body.order as { id: string }).id).toBe(order.id)
 
-    await prisma.confirmationLock.update({
+    // Lease order + téléphone (sinon PhoneLock actif bloque B).
+    const past = new Date(Date.now() - 1000)
+    await prisma.confirmationLock.updateMany({
       where: { orderId: order.id },
-      data: { expiresAt: new Date(Date.now() - 1000) },
+      data: { expiresAt: past },
+    })
+    await prisma.confirmationPhoneLock.updateMany({
+      where: { tenantId, agentUserId: agentAId },
+      data: { expiresAt: past },
     })
 
     await call('POST', '/confirmation/session/start', undefined, agentBToken)
     const b = await call('GET', '/confirmation/next', undefined, agentBToken)
-    expect((b.body.order as { id: string }).id).toBe(order.id)
+    expect((b.body.order as { id: string } | null)?.id).toBe(order.id)
   })
 
   it('orders due callbacks before new PENDING', async () => {
@@ -290,13 +304,16 @@ describe('Confirmation queue', () => {
 
     const mid = await prisma.order.findUnique({ where: { id: order.id } })
     expect(mid?.status).toBe(OrderStatus.POSTPONED)
-    expect(mid?.attemptCount).toBe(1)
+    // recall = report client, pas « no-contact » → attemptCount inchangé, recallCount +1.
+    expect(mid?.attemptCount).toBe(0)
+    expect(mid?.recallCount).toBe(1)
 
     const undone = await call('POST', `/confirmation/undo/${undo.attemptId}`, undefined, agentAToken)
     expect(undone.status).toBeLessThan(300)
     const restored = await prisma.order.findUnique({ where: { id: order.id } })
     expect(restored?.status).toBe(OrderStatus.PENDING)
     expect(restored?.attemptCount).toBe(0)
+    expect(restored?.recallCount).toBe(0)
     expect(restored?.callbackAt).toBeNull()
     expect(UNDO_WINDOW_MS).toBe(3000)
   })
@@ -324,8 +341,11 @@ describe('Confirmation queue', () => {
     expect(skipped.status).toBeLessThan(300)
     const attempts = await prisma.confirmationAttempt.count({ where: { orderId: order.id } })
     expect(attempts).toBe(0)
-    const lock = await prisma.confirmationLock.findUnique({ where: { orderId: order.id } })
-    expect(lock).toBeNull()
+    // skip → next() peut re-préfetcher l’ordre skippé ; CURRENT doit être libéré.
+    const current = await prisma.confirmationLock.findFirst({
+      where: { orderId: order.id, kind: ConfirmationLockKind.CURRENT },
+    })
+    expect(current).toBeNull()
   })
 
   it('stats: traitées = all outcomes; confirmées ⊆ traitées', async () => {
@@ -595,23 +615,27 @@ describe('Confirmation queue', () => {
   it('callback soft prefer ON: A free → A gets it; A busy → B gets it', async () => {
     await call('PATCH', '/confirmation/settings', { callbackStickiness: true }, ownerToken)
     const order = await seedOrder(tenantId)
-    const other = await seedOrder(tenantId)
     await call('POST', '/confirmation/session/start', undefined, agentAToken)
     await call('GET', '/confirmation/next', undefined, agentAToken)
-    await call(
+    const recallOut = await call(
       'POST',
       '/confirmation/outcome',
       { outcome: 'recall', recallPreset: '30m' },
       agentAToken,
     )
+    expect(recallOut.status).toBeLessThan(300)
     await prisma.order.update({
       where: { id: order.id },
       data: { callbackAt: new Date(Date.now() - 5_000), status: OrderStatus.POSTPONED },
     })
 
-    // A free + ONLINE → B must not steal
+    // outcome() appelle next() et peut laisser A en CURRENT/PREFETCH ailleurs —
+    // soft prefer exige A ONLINE sans CURRENT. Libérer pour simuler « A libre ».
+    await call('POST', '/confirmation/release-locks', undefined, agentAToken)
     await call('POST', '/confirmation/session/start', undefined, agentAToken)
     await call('POST', '/confirmation/session/start', undefined, agentBToken)
+
+    // A free + ONLINE → B must not steal the due callback
     const b1 = await call('GET', '/confirmation/next', undefined, agentBToken)
     expect((b1.body.order as { id?: string } | null)?.id).not.toBe(order.id)
     const a1 = await call('GET', '/confirmation/next', undefined, agentAToken)
@@ -623,7 +647,7 @@ describe('Confirmation queue', () => {
       where: { id: order.id },
       data: { callbackAt: new Date(Date.now() - 5_000), status: OrderStatus.POSTPONED },
     })
-    // Force A CURRENT on `other`
+    const other = await seedOrder(tenantId)
     await prisma.confirmationLock.deleteMany({ where: { agentUserId: agentAId } })
     const sessA = await prisma.confirmationSession.findFirst({
       where: { agentUserId: agentAId, endedAt: null },

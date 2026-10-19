@@ -332,20 +332,17 @@ export class OrderIngestService {
     ) {
       return order
     }
-    if (this.transitions) {
-      await this.transitions.transition(order.id, want, {
-        tenantId,
-        source: 'system',
-        reason: stockOk ? 'ingress_stock_ok' : 'ingress_stock_gate',
-        tx: this.asTx(db),
-        silent: true,
-      })
-      return db.order.findUniqueOrThrow({ where: { id: order.id } })
+    if (!this.transitions) {
+      throw new Error('OrderTransitionService requis pour applyStockStatusAfterUpsert')
     }
-    return db.order.update({
-      where: { id: order.id },
-      data: { status: want },
+    await this.transitions.transition(order.id, want, {
+      tenantId,
+      source: 'system',
+      reason: stockOk ? 'ingress_stock_ok' : 'ingress_stock_gate',
+      tx: this.asTx(db),
+      silent: true,
     })
+    return db.order.findUniqueOrThrow({ where: { id: order.id } })
   }
 
   /** Emit SSE après commit TX (Commandes + Confirmation). */

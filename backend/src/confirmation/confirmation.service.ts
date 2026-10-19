@@ -842,6 +842,13 @@ export class ConfirmationService {
 
     const session = await this.activeSession(tenantId, agentUserId)
     const order = await this.prisma.order.findUnique({ where: { id: attempt.orderId } })
+    // Report client (recall/hesitant) : remettre recallCount comme avant l’outcome.
+    const recallBump =
+      attempt.outcome === 'recall' || attempt.outcome === 'postpone' || attempt.outcome === 'hesitant'
+        ? 1
+        : 0
+    const restoredRecallCount = Math.max(0, (order?.recallCount ?? 0) - recallBump)
+
     if (order && attempt.previousStatus && order.status !== attempt.previousStatus) {
       await this.transitions.transition(order.id, attempt.previousStatus, {
         tenantId,
@@ -852,6 +859,7 @@ export class ConfirmationService {
           callbackAt: attempt.previousCallbackAt,
           attemptCount: attempt.previousAttemptCount,
           unreachableAt: attempt.previousUnreachableAt,
+          recallCount: restoredRecallCount,
         },
       })
     } else if (order) {
@@ -861,6 +869,7 @@ export class ConfirmationService {
           callbackAt: attempt.previousCallbackAt,
           attemptCount: attempt.previousAttemptCount,
           unreachableAt: attempt.previousUnreachableAt,
+          recallCount: restoredRecallCount,
         },
       })
     }

@@ -115,7 +115,15 @@ export function mapExternalStatusHint(external?: string | null): OrderStatus | n
     return 'SHIPPED'
   }
   if (s.includes('pack') || s.includes('prepar')) return 'PACKING'
-  if (/(^|_)paid($|_)/.test(s) || s === 'paid') return 'PAID'
+  // Shopify financial_status=paid ≠ After Lead PAID (encaissement COD post-livraison).
+  // Ne mapper vers PAID que si le signal inclut clairement une livraison terminée + paiement.
+  if (
+    (s.includes('paid') && s.includes('deliver')) ||
+    s === 'cod_paid' ||
+    s === 'payment_collected'
+  ) {
+    return 'PAID'
+  }
   if (/(^|_)confirmed($|_)/.test(s) || s === 'confirmed') return 'CONFIRMED'
   return null
 }

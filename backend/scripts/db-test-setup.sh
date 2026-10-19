@@ -30,4 +30,7 @@ export PRISMA_USE_DIRECT_URL=1
 echo "Migrating afterlead_test…"
 npx prisma migrate deploy
 
+echo "Seeding status fixtures (AWAITING_STOCK / READY_TO_SHIP / DELIVERED)…"
+npx ts-node --compiler-options '{"module":"CommonJS"}' scripts/seed-status-fixtures.ts
+
 echo "OK — Jest DB ready: $TEST_URL"

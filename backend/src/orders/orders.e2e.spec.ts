@@ -89,7 +89,16 @@ describe('Orders API', () => {
         shippingCity: 'Tunis',
         shippingAddress: 'Centre',
         shippingGov: 'Tunis',
-        lines: [{ title: 'Sérum', quantity: 1, unitPrice: 56 }],
+        // CUSTOM = hors catalogue — confirmation sans mapping (test transition, pas stock).
+        lines: [
+          {
+            title: 'Sérum',
+            quantity: 1,
+            unitPrice: 56,
+            mappingStatus: 'CUSTOM',
+            lineType: 'CUSTOM',
+          },
+        ],
       },
     })
     orderA = created.id
@@ -104,7 +113,15 @@ describe('Orders API', () => {
         customerPhone: '+21699888777',
         shippingCity: 'Sfax',
         shippingAddress: 'x',
-        lines: [{ title: 'X', quantity: 1, unitPrice: 10 }],
+        lines: [
+          {
+            title: 'X',
+            quantity: 1,
+            unitPrice: 10,
+            mappingStatus: 'CUSTOM',
+            lineType: 'CUSTOM',
+          },
+        ],
       },
     })
 

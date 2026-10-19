@@ -1035,22 +1035,15 @@ export class StockService {
       const target = order.confirmedAt ? OrderStatus.CONFIRMED : OrderStatus.PENDING
       const targetLabel = order.confirmedAt ? 'Confirmée' : 'En attente (non appelée)'
 
-      if (this.transition) {
-        const result = await this.transition.transition(order.id, target, {
-          tenantId,
-          reason: 'auto_promote_stock',
-          source: 'system',
-        })
-        if (result.appliedStatus !== target) continue
-      } else {
-        await this.prisma.order.update({
-          where: { id: order.id },
-          data: { status: target },
-        })
-        this.logger.warn(
-          `promoteAwaitingStockFifo without OrderTransitionService for ${order.id}`,
-        )
+      if (!this.transition) {
+        throw new Error('OrderTransitionService requis pour promoteAwaitingStockFifo')
       }
+      const result = await this.transition.transition(order.id, target, {
+        tenantId,
+        reason: 'auto_promote_stock',
+        source: 'system',
+      })
+      if (result.appliedStatus !== target) continue
 
       if (order.isCod && !order.unreachableAt && target === OrderStatus.PENDING) {
         this.queueEvents?.notifyOrderAvailable(tenantId, {

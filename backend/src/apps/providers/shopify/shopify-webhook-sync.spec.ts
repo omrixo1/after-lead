@@ -47,14 +47,7 @@ describe('planShopifyWebhookSync', () => {
     })
     expect(plan.find((a) => a.topic === 'ORDERS_CREATE')?.op).toBe('keep')
     expect(plan.filter((a) => a.op === 'create').map((a) => a.topic).sort()).toEqual(
-      [
-        'APP_UNINSTALLED',
-        'ORDERS_CANCELLED',
-        'ORDERS_UPDATED',
-        'PRODUCTS_CREATE',
-        'PRODUCTS_DELETE',
-        'PRODUCTS_UPDATE',
-      ].sort(),
+      SHOPIFY_WEBHOOK_TOPICS.filter((t) => t !== 'ORDERS_CREATE').slice().sort(),
     )
   })
 

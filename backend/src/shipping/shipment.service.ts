@@ -849,19 +849,12 @@ export class ShipmentService {
 
     const backToConfirmed = opts?.returnToConfirmed !== false
     if (backToConfirmed) {
-      if (opts?.actorUserId) {
-        await this.transitions.transition(orderId, OrderStatus.CONFIRMED, {
-          tenantId,
-          actorUserId: opts.actorUserId,
-          reason: 'Annuler l’envoi',
-          source: 'shipping',
-        })
-      } else {
-        await this.prisma.order.update({
-          where: { id: orderId },
-          data: { status: OrderStatus.CONFIRMED },
-        })
-      }
+      await this.transitions.transition(orderId, OrderStatus.CONFIRMED, {
+        tenantId,
+        actorUserId: opts?.actorUserId,
+        reason: 'Annuler l’envoi',
+        source: 'shipping',
+      })
     }
     return { ok: true as const }
   }

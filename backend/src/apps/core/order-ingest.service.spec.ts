@@ -37,8 +37,13 @@ describe('order status rules', () => {
     expect(mapExternalStatusHint('partially_fulfilled')).toBe('SHIPPED')
     expect(mapExternalStatusHint('shipped')).toBe('SHIPPED')
     expect(mapExternalStatusHint('pending')).toBeNull()
-    expect(mapExternalStatusHint('paid')).toBe('PAID')
+    // Shopify financial_status=paid ≠ After Lead PAID (encaissement COD).
+    expect(mapExternalStatusHint('paid')).toBeNull()
     expect(mapExternalStatusHint('unpaid')).toBeNull()
+    expect(mapExternalStatusHint('cod_paid')).toBe('PAID')
+    expect(mapExternalStatusHint('payment_collected')).toBe('PAID')
+    // « deliver » + « paid » sans le token « delivered » (sinon DELIVERED gagne).
+    expect(mapExternalStatusHint('deliver_paid')).toBe('PAID')
   })
 })
 
