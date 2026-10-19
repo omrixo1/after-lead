@@ -25,6 +25,7 @@ import type { StoredOrderLine } from '../inventory/inventory.types'
 import { StockService } from '../inventory/stock.service'
 import { OrderTransitionService } from '../orders/order-transition.service'
 import { PrismaService } from '../prisma/prisma.service'
+import { defaultCallOutcomeRules, type CallOutcomeRule } from './call-outcome-rules'
 import { ConfirmationClaimService } from './confirmation-claim.service'
 import { ConfirmationQueueEventsService } from './confirmation-queue-events.service'
 import {
@@ -966,7 +967,27 @@ export class ConfirmationService {
           : 2,
       allowAgentFilters: row.allowAgentFilters === true,
       priorityOrder: normalizePriorityOrder(row.priorityOrder),
+      callOutcomeRules: this.readOutcomeRules(row.callOutcomeRules, {
+        delayNoAnswerMin: row.delayNoAnswerMin,
+        delayBusyMin: row.delayBusyMin,
+        delayHesitantMin: row.delayHesitantMin,
+        delayPhoneOffMin: row.delayPhoneOffMin,
+        maxAttempts: row.maxAttempts,
+        maxRecalls: (row as { maxRecalls?: number }).maxRecalls ?? 5,
+      }),
+      queueOrder:
+        row.queueOrder === 'recent' || row.queueOrder === 'oldest' ? row.queueOrder : 'priority',
+      reassignAfterNoAnswer: row.reassignAfterNoAnswer === true,
+      callRecordingEnabled: row.callRecordingEnabled === true,
     }
+  }
+
+  private readOutcomeRules(
+    raw: unknown,
+    delays: Parameters<typeof defaultCallOutcomeRules>[0],
+  ): CallOutcomeRule[] {
+    if (!Array.isArray(raw) || raw.length === 0) return defaultCallOutcomeRules(delays)
+    return raw as CallOutcomeRule[]
   }
 
   async updateSettings(tenantId: string, patch: Partial<TenantConfirmationSettingsDto>) {
@@ -1048,6 +1069,10 @@ export class ConfirmationService {
         callbackLatenessCapHours: next.callbackLatenessCapHours,
         allowAgentFilters: next.allowAgentFilters,
         priorityOrder: next.priorityOrder as Prisma.InputJsonValue,
+        callOutcomeRules: (next.callOutcomeRules ?? []) as Prisma.InputJsonValue,
+        queueOrder: next.queueOrder ?? 'priority',
+        reassignAfterNoAnswer: next.reassignAfterNoAnswer === true,
+        callRecordingEnabled: next.callRecordingEnabled === true,
         updatedAt: new Date(),
       },
       update: {
@@ -1076,6 +1101,10 @@ export class ConfirmationService {
         callbackLatenessCapHours: next.callbackLatenessCapHours,
         allowAgentFilters: next.allowAgentFilters,
         priorityOrder: next.priorityOrder as Prisma.InputJsonValue,
+        callOutcomeRules: (next.callOutcomeRules ?? []) as Prisma.InputJsonValue,
+        queueOrder: next.queueOrder ?? 'priority',
+        reassignAfterNoAnswer: next.reassignAfterNoAnswer === true,
+        callRecordingEnabled: next.callRecordingEnabled === true,
         updatedAt: new Date(),
       },
     })
@@ -1163,8 +1192,13 @@ export class ConfirmationService {
     let unreachableAt: Date | null = null
     let needsReviewAt: Date | null = null
     let confirmedAt: Date | null | undefined
-    const contactMade = !isNoContactOutcome(outcome)
-    const noContactBump = isNoContactOutcome(outcome) ? 1 : 0
+    const rules =
+      settings.callOutcomeRules?.length
+        ? settings.callOutcomeRules
+        : defaultCallOutcomeRules(settings)
+    const rule = rules.find((row) => row.outcome === outcome)
+    const contactMade = rule ? !rule.countsAsNoContact : !isNoContactOutcome(outcome)
+    const noContactBump = rule ? (rule.countsAsNoContact ? 1 : 0) : isNoContactOutcome(outcome) ? 1 : 0
     const recallBump = isClientRecallOutcome(outcome) ? 1 : 0
 
     const softCallback = (mins: number) => {
@@ -1192,16 +1226,20 @@ export class ConfirmationService {
         callbackAt = resolveRecallAt(args.recallPreset, args.callbackAt, now, settings)
         break
       case 'hesitant':
-        softCallback(settings.delayHesitantMin)
+        softCallback(rule?.delayMinutes ?? settings.delayHesitantMin)
         break
       case 'no_answer':
-        softCallback(settings.delayNoAnswerMin)
+      case 'rejected':
+        softCallback(rule?.delayMinutes ?? settings.delayNoAnswerMin)
         break
       case 'busy':
-        softCallback(settings.delayBusyMin)
+        softCallback(rule?.delayMinutes ?? settings.delayBusyMin)
         break
       case 'phone_off':
-        softCallback(settings.delayPhoneOffMin)
+        softCallback(rule?.delayMinutes ?? settings.delayPhoneOffMin)
+        break
+      case 'do_not_call':
+        nextStatus = rule?.targetStatus ?? OrderStatus.CANCELLED
         break
       case 'cancelled':
         if (!reason) throw new BadRequestException('Motif d’annulation requis')
@@ -1251,14 +1289,15 @@ export class ConfirmationService {
       noContactBump > 0 &&
       nextStatus !== OrderStatus.CANCELLED &&
       nextStatus !== OrderStatus.CONFIRMED &&
-      nextAttemptCount >= settings.maxAttempts
+      nextAttemptCount >= (rule?.retryable ? rule.maxAttempts : settings.maxAttempts)
     ) {
-      if (settings.maxAttemptsAction === 'cancel') {
+      const fail = rule?.failureStatus
+      if (fail === OrderStatus.CANCELLED || (!fail && settings.maxAttemptsAction === 'cancel')) {
         nextStatus = OrderStatus.CANCELLED
         reason = reason || 'injoignable_max_attempts'
         callbackAt = null
       } else {
-        nextStatus = OrderStatus.UNREACHABLE
+        nextStatus = fail ?? OrderStatus.UNREACHABLE
         unreachableAt = now
         callbackAt = null
         reason = reason || 'injoignable_max_attempts'

@@ -1006,6 +1006,13 @@ model TenantConfirmationSettings {
   allowAgentFilters   Boolean @default(false)
   /// Liste ordonnée: [{ key, enabled, params }] — source de vérité du classement.
   priorityOrder       Json    @default("[]")
+  /// Règles par résultat d’appel. [] = défauts du registre.
+  callOutcomeRules    Json    @default("[]")
+  /// recent | oldest | priority
+  queueOrder          String  @default("priority")
+  reassignAfterNoAnswer Boolean @default(false)
+  /// Bientôt. Le drapeau est stocké, l’enregistrement n’est pas branché.
+  callRecordingEnabled Boolean @default(false)
   updatedAt           DateTime @updatedAt
 }
 

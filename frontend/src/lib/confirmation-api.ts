@@ -87,6 +87,24 @@ export type TenantConfirmationSettings = {
   allowAgentFilters: boolean
   /** Ordre classable des critères (défaut = ordre recommandé). */
   priorityOrder?: PriorityOrderItem[]
+  callOutcomeRules?: CallOutcomeRule[]
+  queueOrder?: 'recent' | 'oldest' | 'priority'
+  reassignAfterNoAnswer?: boolean
+  callRecordingEnabled?: boolean
+}
+
+export type CallOutcomeRule = {
+  outcome: string
+  label: string
+  targetStageId: string | null
+  targetStatus: string | null
+  retryable: boolean
+  maxAttempts: number
+  delayMinutes: number
+  failureStageId: string | null
+  failureStatus: string | null
+  countsAsNoContact: boolean
+  requiresReason: boolean
 }
 
 export type PriorityCriterionKey =

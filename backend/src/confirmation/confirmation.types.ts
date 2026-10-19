@@ -32,6 +32,8 @@ export type CallOutcome =
   | 'no_answer'
   | 'busy'
   | 'phone_off'
+  | 'rejected'
+  | 'do_not_call'
   | 'cancelled'
   | 'price_refuse'
   | 'delivery_refuse'
@@ -190,6 +192,10 @@ export type TenantConfirmationSettingsDto = {
   callbackLatenessCapHours: number
   allowAgentFilters: boolean
   priorityOrder: PriorityOrderItem[]
+  callOutcomeRules?: import('./call-outcome-rules').CallOutcomeRule[]
+  queueOrder?: 'recent' | 'oldest' | 'priority'
+  reassignAfterNoAnswer?: boolean
+  callRecordingEnabled?: boolean
 }
 
 /** Outcomes sans contact client — seuls à compter dans attemptCount. */

@@ -623,6 +623,118 @@ export function SettingsConfirmationPage() {
         </SettingsSection>
 
         <SettingsSection
+          title="Résultats d'appel"
+          description="Chaque résultat choisit une étape, une relance, et s’il compte comme un appel sans réponse."
+        >
+          <div className="mb-4 grid gap-3 sm:grid-cols-3">
+            <SettingsField label="Ordre de la file">
+              <select
+                className={sx.control}
+                value={settings.queueOrder ?? 'priority'}
+                disabled={!canManage}
+                onChange={(e) =>
+                  setSettings((s) =>
+                    s ? { ...s, queueOrder: e.target.value as TenantConfirmationSettings['queueOrder'] } : s,
+                  )
+                }
+              >
+                <option value="recent">Récentes d’abord</option>
+                <option value="oldest">Anciennes d’abord</option>
+                <option value="priority">Priorisation</option>
+              </select>
+            </SettingsField>
+            <SettingsToggleRow
+              label="Réattribuer après un appel sans réponse"
+              help="L’agent suivant prend la commande après un résultat sans contact."
+              checked={settings.reassignAfterNoAnswer === true}
+              disabled={!canManage}
+              onCheckedChange={(checked) =>
+                setSettings((s) => (s ? { ...s, reassignAfterNoAnswer: checked } : s))
+              }
+            />
+            <SettingsToggleRow
+              label="Enregistrement des appels"
+              help="Bientôt"
+              checked={false}
+              disabled
+              onCheckedChange={() => undefined}
+            />
+          </div>
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-[13px]">
+              <thead className="text-[12px] text-[var(--settings-body,#525252)]">
+                <tr>
+                  <th className="py-2 pr-3">Résultat</th>
+                  <th className="py-2 pr-3">Relance</th>
+                  <th className="py-2 pr-3">Tentatives</th>
+                  <th className="py-2 pr-3">Délai (min)</th>
+                  <th className="py-2 pr-3">Sans réponse</th>
+                  <th className="py-2">Motif</th>
+                </tr>
+              </thead>
+              <tbody>
+                {(settings.callOutcomeRules ?? []).map((rule, index) => (
+                  <tr key={rule.outcome} className="border-t border-[var(--settings-border,#e5e5e5)]">
+                    <td className="py-2 pr-3">{rule.label}</td>
+                    <td className="py-2 pr-3">
+                      <input
+                        type="checkbox"
+                        checked={rule.retryable}
+                        disabled={!canManage}
+                        onChange={(e) =>
+                          setSettings((s) => {
+                            if (!s?.callOutcomeRules) return s
+                            const callOutcomeRules = s.callOutcomeRules.slice()
+                            callOutcomeRules[index] = { ...rule, retryable: e.target.checked }
+                            return { ...s, callOutcomeRules }
+                          })
+                        }
+                      />
+                    </td>
+                    <td className="py-2 pr-3">
+                      <input
+                        type="number"
+                        min={1}
+                        className={cn(sx.control, 'w-20')}
+                        value={rule.maxAttempts}
+                        disabled={!canManage || !rule.retryable}
+                        onChange={(e) =>
+                          setSettings((s) => {
+                            if (!s?.callOutcomeRules) return s
+                            const callOutcomeRules = s.callOutcomeRules.slice()
+                            callOutcomeRules[index] = { ...rule, maxAttempts: Number(e.target.value) || 1 }
+                            return { ...s, callOutcomeRules }
+                          })
+                        }
+                      />
+                    </td>
+                    <td className="py-2 pr-3">
+                      <input
+                        type="number"
+                        min={1}
+                        className={cn(sx.control, 'w-20')}
+                        value={rule.delayMinutes}
+                        disabled={!canManage || !rule.retryable}
+                        onChange={(e) =>
+                          setSettings((s) => {
+                            if (!s?.callOutcomeRules) return s
+                            const callOutcomeRules = s.callOutcomeRules.slice()
+                            callOutcomeRules[index] = { ...rule, delayMinutes: Number(e.target.value) || 1 }
+                            return { ...s, callOutcomeRules }
+                          })
+                        }
+                      />
+                    </td>
+                    <td className="py-2 pr-3">{rule.countsAsNoContact ? 'Oui' : 'Non'}</td>
+                    <td className="py-2">{rule.requiresReason ? 'Oui' : 'Non'}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </SettingsSection>
+
+        <SettingsSection
           title="Injoignables"
           description="Commandes sorties de la file après le plafond de tentatives."
         >
