@@ -5,6 +5,7 @@ import type { OrderStatusApi } from '@/lib/orders-api'
 export type OrderUiStatus =
   | 'pending'
   | 'confirmed'
+  | 'fulfillment'
   | 'stock'
   | 'packing'
   | 'ready'
@@ -29,6 +30,8 @@ export type OrderActionId =
   | 'call'
   | 'whatsapp'
   | 'send_packing'
+  | 'send_shipper'
+  | 'cancel_shipper'
   | 'change_warehouse'
   | 'reprint'
   | 'cancel_shipment'
@@ -81,6 +84,7 @@ export type OrderActionContext = {
   /** Présent si déjà sync transporteur / expédiée. */
   shipmentSyncedAt?: string | null
   printCount?: number
+  fulfillmentProvider?: string | null
 }
 
 const CONFIRMATION_PHONE_STAGES: OrderUiStatus[] = [
@@ -91,6 +95,7 @@ const CONFIRMATION_PHONE_STAGES: OrderUiStatus[] = [
 ]
 
 const LOGISTICS_FROM: OrderUiStatus[] = [
+  'fulfillment',
   'packing',
   'ready',
   'shipped',
@@ -130,6 +135,8 @@ const PILL_ACTION_IDS = new Set<OrderActionId>([
   'cancel',
   'mark_unreachable',
   'send_packing',
+  'send_shipper',
+  'cancel_shipper',
   'change_warehouse',
   'reprint',
   'cancel_shipment',
@@ -249,12 +256,21 @@ export function getOrderActions(
       break
 
     case 'confirmed':
-      actions.push({
-        id: 'send_packing',
-        label: 'Envoyer en préparation',
-        icon: 'package',
-        primary: true,
-      })
+      if (order.fulfillmentProvider === 'shipper') {
+        actions.push({
+          id: 'send_shipper',
+          label: 'Envoyer à Shipper',
+          icon: 'package',
+          primary: true,
+        })
+      } else {
+        actions.push({
+          id: 'send_packing',
+          label: 'Envoyer en préparation',
+          icon: 'package',
+          primary: true,
+        })
+      }
       if (manage) {
         actions.push({
           id: 'change_warehouse',
@@ -270,6 +286,17 @@ export function getOrderActions(
         destructive: true,
         needsDialog: 'reason',
         toStatus: 'CANCELLED',
+      })
+      actions.push({ id: 'view', label: 'Voir', icon: 'eye' })
+      pushDelete(actions, order, role)
+      break
+
+    case 'fulfillment':
+      actions.push({
+        id: 'cancel_shipper',
+        label: 'Annuler chez Shipper',
+        icon: 'x',
+        destructive: true,
       })
       actions.push({ id: 'view', label: 'Voir', icon: 'eye' })
       pushDelete(actions, order, role)

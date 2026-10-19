@@ -64,6 +64,8 @@ import {
   type OrderStatusApi,
   type OrdersCountsResponse,
 } from '@/lib/orders-api'
+import { fetchWorkflow, moveOrderToStage, type WorkflowStage } from '@/lib/workflow-api'
+import { cancelShipperOrder, sendOrdersToShipper } from '@/lib/shipper-api'
 import { displayProductTitle } from '@/lib/variant-display'
 import {
   cancelShipment,
@@ -90,6 +92,7 @@ import { cn } from '@/lib/utils'
 type Status =
   | 'pending'
   | 'confirmed'
+  | 'fulfillment'
   | 'stock'
   | 'packing'
   | 'ready'
@@ -163,9 +166,16 @@ type OrderRow = {
   deliveryAttempts?: number
   shipmentSyncedAt?: string | null
   shipmentLastError?: string | null
+  fulfillmentProvider?: string | null
+  fulfillmentError?: string | null
+  fulfillmentExternalId?: string | null
+  fulfillmentStatusRaw?: string | null
   labelPrintedAt?: string | null
   printCount?: number
   stockHoldReason?: string | null
+  stageId?: string | null
+  stageName?: string | null
+  stageColor?: string | null
   shortages?: Array<{
     variantId: string
     title: string
@@ -184,7 +194,7 @@ const REFRESH_MS = 45_000
 const Q_DEBOUNCE_MS = 300
 
 const STATUSES: Status[] = [
-  'pending', 'confirmed', 'stock', 'packing', 'ready', 'rescheduled', 'shipped',
+  'pending', 'confirmed', 'fulfillment', 'stock', 'packing', 'ready', 'rescheduled', 'shipped',
   'delivering', 'deliveryFailed', 'delivered', 'paid', 'cancelled', 'returnPending',
   'returnReceived', 'unreachable',
 ]
@@ -194,6 +204,7 @@ const STEPS_BASE: Array<{ id: Stage; key: MessageKey }> = [
   { id: 'pending', key: 'orders.pending' },
   { id: 'rescheduled', key: 'orders.rescheduled' },
   { id: 'confirmed', key: 'orders.confirmed' },
+  { id: 'fulfillment', key: 'orders.atFulfillment' },
   { id: 'stock', key: 'orders.stockShort' },
   { id: 'packing', key: 'orders.packing' },
   { id: 'ready', key: 'orders.ready' },
@@ -209,6 +220,7 @@ const STEPS_BASE: Array<{ id: Stage; key: MessageKey }> = [
 const STATUS_KEY: Record<Status, MessageKey> = {
   pending: 'orders.pending',
   confirmed: 'orders.confirmedSingular',
+  fulfillment: 'orders.atFulfillment',
   stock: 'orders.stockShort',
   packing: 'orders.packingSingular',
   ready: 'orders.ready',
@@ -227,6 +239,7 @@ const STATUS_KEY: Record<Status, MessageKey> = {
 const STATUS_TONE: Record<Status, StatusTone> = {
   pending: 'amber',
   confirmed: 'blue',
+  fulfillment: 'sky',
   stock: 'violet',
   packing: 'indigo',
   ready: 'indigo',
@@ -442,10 +455,17 @@ function mapListItem(item: OrderListItem): OrderRow {
     deliveryAttempts: item.deliveryAttempts ?? 0,
     shipmentSyncedAt: item.shipmentSyncedAt ?? null,
     shipmentLastError: item.shipmentLastError ?? null,
+    fulfillmentProvider: item.fulfillmentProvider ?? null,
+    fulfillmentError: item.fulfillmentError ?? null,
+    fulfillmentExternalId: item.fulfillmentExternalId ?? null,
+    fulfillmentStatusRaw: item.fulfillmentStatusRaw ?? null,
     labelPrintedAt: item.labelPrintedAt ?? null,
     printCount: item.printCount ?? 0,
     stockHoldReason: item.stockHoldReason ?? null,
     shortages: item.shortages ?? null,
+    stageId: item.stageId ?? null,
+    stageName: item.stageName ?? null,
+    stageColor: item.stageColor ?? null,
   }
 }
 
@@ -481,6 +501,7 @@ function emptyCounts(): Record<Stage, number> {
     all: 0,
     pending: 0,
     confirmed: 0,
+    fulfillment: 0,
     stock: 0,
     packing: 0,
     ready: 0,
@@ -528,7 +549,7 @@ export function OrdersRichPage() {
     return (PAGE_SIZES as readonly number[]).includes(saved) ? (saved as (typeof PAGE_SIZES)[number]) : 25
   })()
 
-  const stage = parseStage(searchParams.get('status') ?? searchParams.get('stage'))
+  const stageParam = parseStage(searchParams.get('status') ?? searchParams.get('stage'))
   const stockKindRaw = searchParams.get('stockKind')
   const stockKind =
     stockKindRaw === 'confirmed' || stockKindRaw === 'uncalled' ? stockKindRaw : 'all'
@@ -548,6 +569,8 @@ export function OrdersRichPage() {
     Array<{ variantId: string; title: string; sku: string | null; need: number; available: number }>
   >([])
   const [stageCounts, setStageCounts] = useState<Record<Stage, number>>(emptyCounts)
+  const [byStage, setByStage] = useState<Record<string, number>>({})
+  const [workflowStages, setWorkflowStages] = useState<WorkflowStage[]>([])
   const [connections, setConnections] = useState<Array<{ id: string; name: string; provider: string }>>([])
   const [governorates, setGovernorates] = useState<string[]>([])
   const [scope, setScope] = useState<Scope>('all')
@@ -726,6 +749,13 @@ export function OrdersRichPage() {
     }
   }, [token])
 
+  useEffect(() => {
+    if (!token) return
+    fetchWorkflow(token)
+      .then((catalog) => setWorkflowStages(catalog.stages))
+      .catch(() => setWorkflowStages([]))
+  }, [token])
+
   const STEPS = useMemo(() => {
     const steps = [...STEPS_BASE]
     if (showUnreachableTab) {
@@ -733,6 +763,26 @@ export function OrdersRichPage() {
     }
     return steps
   }, [showUnreachableTab])
+
+  const selectedWorkflow = workflowStages.find((row) => row.id === searchParams.get('stageId'))
+  const stage: Stage = selectedWorkflow
+    ? ((API_TO_UI_STATUS[selectedWorkflow.globalStatus] as Stage) || stageParam)
+    : stageParam
+  const tabSteps = workflowStages.length
+    ? [
+        { id: 'all', label: t('orders.all'), stageId: null as string | null, ui: 'all' as Stage, color: '' },
+        ...[...workflowStages]
+          .filter((row) => row.enabled)
+          .sort((a, b) => a.position - b.position)
+          .map((row) => ({
+            id: row.id,
+            label: row.name,
+            stageId: row.id,
+            ui: (API_TO_UI_STATUS[row.globalStatus] as Stage) || 'all',
+            color: row.color,
+          })),
+      ]
+    : STEPS.map((step) => ({ id: step.id, label: t(step.key), stageId: null as string | null, ui: step.id, color: '' }))
 
   const loadOrders = useCallback(
     async (opts?: { silent?: boolean }) => {
@@ -750,6 +800,7 @@ export function OrdersRichPage() {
           fetchOrders(token, {
             ...filterParams,
             status: statusParam,
+            stageId: searchParams.get('stageId') || undefined,
             stockKind: stage === 'stock' && stockKind !== 'all' ? stockKind : undefined,
             page: pageIndex + 1,
             pageSize,
@@ -792,6 +843,7 @@ export function OrdersRichPage() {
         setPageCount(listRes.pageCount)
         setPurchaseNeeds(stage === 'stock' ? listRes.purchaseNeeds ?? [] : [])
         setStageCounts(mapCounts(countsRes))
+        setByStage(countsRes.byStage ?? {})
         updatedAt.current = Date.now()
         setUpdatedAgo(0)
         if (listRes.pageCount > 0 && pageIndex >= listRes.pageCount) {
@@ -803,7 +855,7 @@ export function OrdersRichPage() {
         if (!opts?.silent) setReloading(false)
       }
     },
-    [token, stage, stockKind, connectionId, city, query, datePreset, pageIndex, pageSize, newestFirst],
+    [token, stage, stockKind, connectionId, city, query, datePreset, pageIndex, pageSize, newestFirst, searchParams],
   )
 
   useEffect(() => {
@@ -1005,6 +1057,52 @@ export function OrdersRichPage() {
       phone: order.phone,
       shipmentSyncedAt: order.shipmentSyncedAt,
       printCount: order.printCount,
+      fulfillmentProvider: order.fulfillmentProvider,
+    }
+  }
+
+  function workflowMoves(order: OrderRow) {
+    const global = UI_TO_API_STATUS[order.status]
+    const allowed = new Set(
+      getOrderActions(toActionContext(order), membershipRole)
+        .map((action) => action.toStatus)
+        .filter((status): status is OrderStatusApi => Boolean(status)),
+    )
+    const blocked = new Set(['AT_FULFILLMENT', 'PACKING', 'READY_TO_SHIP', 'SHIPPED'])
+    return workflowStages
+      .filter(
+        (row) =>
+          row.enabled &&
+          row.id !== order.stageId &&
+          (row.globalStatus === global || (allowed.has(row.globalStatus) && !blocked.has(row.globalStatus))),
+      )
+      .map((row) => ({ id: row.id, label: row.name }))
+  }
+
+  async function sendShipper(ids: string[]) {
+    if (!token || !ids.length) return
+    try {
+      const res = await sendOrdersToShipper(token, ids)
+      const failed = res.results.filter((row) => !row.ok)
+      setBulkNotice(
+        failed.length
+          ? failed.map((row) => row.error || 'Erreur Shipper').join(' · ')
+          : 'Envoyé à Shipper',
+      )
+      await loadOrders({ silent: true })
+    } catch (err) {
+      setBulkNotice(err instanceof Error ? err.message : 'Erreur Shipper')
+    }
+  }
+
+  async function cancelShipper(orderId: string) {
+    if (!token) return
+    try {
+      await cancelShipperOrder(token, orderId)
+      setBulkNotice('Annulée chez Shipper')
+      await loadOrders({ silent: true })
+    } catch (err) {
+      setBulkNotice(err instanceof Error ? err.message : 'Erreur Shipper')
     }
   }
 
@@ -1249,6 +1347,12 @@ export function OrdersRichPage() {
       case 'send_packing':
         void openPrepareDialog([orderId])
         return
+      case 'send_shipper':
+        void sendShipper([orderId])
+        return
+      case 'cancel_shipper':
+        void cancelShipper(orderId)
+        return
       case 'change_warehouse':
         setWhDialogOrderId(orderId)
         return
@@ -1305,7 +1409,14 @@ export function OrdersRichPage() {
       return
     }
     if (action.id === 'send_packing') {
-      void openPrepareDialog(ids)
+      const shipperIds = selectedOrders.filter((o) => o.fulfillmentProvider === 'shipper').map((o) => o.internalId)
+      const localIds = ids.filter((id) => !shipperIds.includes(id))
+      if (shipperIds.length) void sendShipper(shipperIds)
+      if (localIds.length) void openPrepareDialog(localIds)
+      return
+    }
+    if (action.id === 'send_shipper') {
+      void sendShipper(ids)
       return
     }
     if (action.id === 'reprint') {
@@ -1937,8 +2048,17 @@ export function OrdersRichPage() {
             onScroll={measureTabs}
             className="flex gap-0.5 overflow-x-auto px-3 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
           >
-            {STEPS.map((step) => {
-              const active = stage === step.id
+            {tabSteps.map((step) => {
+              const active = step.stageId
+                ? searchParams.get('stageId') === step.stageId
+                : workflowStages.length
+                  ? !searchParams.get('stageId') && stageParam === 'all'
+                  : stage === step.id
+              const count = step.stageId
+                ? (byStage[step.stageId] ?? 0)
+                : step.id === 'all'
+                  ? stageCounts.all
+                  : stageCounts[step.ui]
               return (
                 <button
                   key={step.id}
@@ -1948,8 +2068,9 @@ export function OrdersRichPage() {
                   onClick={() =>
                     patchParams(
                       {
-                        status: step.id === 'all' ? null : step.id,
-                        stockKind: step.id === 'stock' ? stockKind === 'all' ? null : stockKind : null,
+                        status: step.id === 'all' ? null : step.ui === 'all' ? null : step.ui,
+                        stageId: step.stageId,
+                        stockKind: step.ui === 'stock' ? stockKind === 'all' ? null : stockKind : null,
                       },
                       true,
                     )
@@ -1961,9 +2082,12 @@ export function OrdersRichPage() {
                       : 'border-transparent text-neutral-500 hover:text-neutral-800 dark:text-neutral-400 dark:hover:text-neutral-200',
                   )}
                 >
-                  {t(step.key)}
+                  {step.color ? (
+                    <span className="size-2 rounded-full" style={{ background: step.color }} />
+                  ) : null}
+                  {step.label}
                   <span className={cn('inline-flex h-5 min-w-5 items-center justify-center rounded-full px-1.5 text-[11px] font-medium', dt.nums, dt.count)}>
-                    {stageCounts[step.id]}
+                    {count}
                   </span>
                 </button>
               )
@@ -2417,12 +2541,29 @@ export function OrdersRichPage() {
                     ) : col.id === 'status' ? (
                       <div className="flex flex-wrap items-center gap-1">
                         <OrderStatusPill
-                          label={t(STATUS_KEY[order.status])}
+                          label={order.stageName || t(STATUS_KEY[order.status])}
+                          title={t(STATUS_KEY[order.status])}
+                          color={order.stageColor}
                           tone={STATUS_TONE[order.status]}
                           icon={order.status === 'paid' ? 'check' : undefined}
                           actions={getOrderActions(toActionContext(order), membershipRole)}
                           onAction={(a) => executeOrderAction(a, order.internalId)}
+                          moves={workflowMoves(order)}
+                          onMove={(stageId) => {
+                            if (!token) return
+                            void moveOrderToStage(token, order.internalId, stageId).then(() => loadOrders({ silent: true }))
+                          }}
                         />
+                        {order.status === 'confirmed' &&
+                        order.fulfillmentError &&
+                        order.fulfillmentError !== 'SENDING' ? (
+                          <span
+                            className="rounded bg-red-100 px-1.5 py-0.5 text-[10px] font-semibold text-red-800"
+                            title={order.fulfillmentError}
+                          >
+                            {order.fulfillmentError}
+                          </span>
+                        ) : null}
                         {order.status === 'confirmed' && order.shipmentLastError ? (
                           <span
                             className="rounded bg-red-100 px-1.5 py-0.5 text-[10px] font-semibold text-red-800 dark:bg-red-950/50 dark:text-red-200"
@@ -2433,7 +2574,19 @@ export function OrdersRichPage() {
                         ) : null}
                       </div>
                     ) : col.id === 'carrier' ? (
-                      <span className={cn('text-[13px]', dt.truncate, dt.secondary)} title={order.carrier}>{order.carrier}</span>
+                      order.status === 'fulfillment' ? (
+                        <span className="flex min-w-0 flex-col gap-0.5">
+                          <span className="w-fit rounded bg-sky-100 px-1.5 py-0.5 text-[10px] font-semibold text-sky-900">
+                            Shipper
+                          </span>
+                          <span className={cn('truncate text-[12px]', dt.secondary)}>
+                            {order.fulfillmentExternalId ? `#${order.fulfillmentExternalId}` : '—'}
+                            {order.fulfillmentStatusRaw ? ` · ${order.fulfillmentStatusRaw}` : ''}
+                          </span>
+                        </span>
+                      ) : (
+                        <span className={cn('text-[13px]', dt.truncate, dt.secondary)} title={order.carrier}>{order.carrier}</span>
+                      )
                     ) : col.id === 'brand' ? (
                       <span className={cn('text-[13px]', dt.truncate, dt.secondary)} title={order.brand}>{order.brand}</span>
                     ) : col.id === 'created' || col.id === 'updatedAt' ? (
@@ -2595,6 +2748,7 @@ export function OrdersRichPage() {
                     {a.name}
                     {a.isDefault ? ' (défaut)' : ''}
                     {a.warehouseName ? ` · ${a.warehouseName}` : ''}
+                    {a.fulfillmentProvider === 'shipper' ? ' · Shipper' : ''}
                   </option>
                 ))}
               </select>

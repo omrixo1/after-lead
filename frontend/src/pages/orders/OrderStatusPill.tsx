@@ -18,6 +18,10 @@ type Props = {
   actions: OrderAction[]
   onAction: (action: OrderAction) => void
   disabled?: boolean
+  title?: string
+  color?: string | null
+  moves?: Array<{ id: string; label: string }>
+  onMove?: (stageId: string) => void
 }
 
 /** Pastille statut FR — dropdown = verbs du registre, ou lecture seule. */
@@ -28,19 +32,26 @@ export function OrderStatusPill({
   actions,
   onAction,
   disabled,
+  title,
+  color,
+  moves,
+  onMove,
 }: Props) {
   const stageActions = actions.filter(
     (a) => a.id !== 'view' && a.id !== 'call' && a.id !== 'whatsapp' && a.id !== 'identify',
   )
-  const readonly = stageActions.length === 0 || disabled
+  const moveItems = moves ?? []
+  const readonly = (stageActions.length === 0 && moveItems.length === 0) || disabled
 
   const pill = (
     <span
+      title={title}
       className={cn(
         'inline-flex h-[22px] max-w-full items-center gap-1 rounded-[6px] px-2 text-[12px] leading-none font-medium',
-        statusTone[tone],
+        !color && statusTone[tone],
         !readonly && 'cursor-pointer',
       )}
+      style={color ? { background: `${color}22`, color } : undefined}
     >
       {icon === 'check' ? (
         <span className="text-[10px]" aria-hidden>
@@ -78,6 +89,15 @@ export function OrderStatusPill({
             onSelect={() => onAction(a)}
           >
             {a.label}
+          </DropdownMenuItem>
+        ))}
+        {moveItems.length > 0 ? <DropdownMenuSeparator /> : null}
+        {moveItems.length > 0 ? (
+          <div className="px-2 py-1 text-[11px] font-medium uppercase tracking-wide text-neutral-500">Déplacer vers…</div>
+        ) : null}
+        {moveItems.map((move) => (
+          <DropdownMenuItem key={move.id} onSelect={() => onMove?.(move.id)}>
+            {move.label}
           </DropdownMenuItem>
         ))}
       </DropdownMenuContent>

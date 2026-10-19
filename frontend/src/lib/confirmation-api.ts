@@ -180,6 +180,8 @@ export type ConfirmationOrderCard = {
   customerName: string
   phone: string
   phoneE164: string
+  phone2?: string | null
+  phone2E164?: string | null
   shippingAddress: string
   shippingGov: string | null
   shippingCity: string

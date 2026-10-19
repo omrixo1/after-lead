@@ -12,6 +12,7 @@ import { MembershipRole } from '@prisma/client'
 import { JwtAuthCacheService } from '../auth/jwt-auth-cache.service'
 import type { JwtPayloadUser } from '../auth/strategies/jwt.strategy'
 import { TenantContextService } from '../common/tenant/tenant-context.service'
+import { seedOrderStages } from '../orders/order-stages'
 import { slugifyTenantName } from '../tenant/tenant-provisioning.service'
 import { ConnectionsService } from '../apps/core/connections.service'
 import { PrismaService } from '../prisma/prisma.service'
@@ -167,6 +168,7 @@ export class PlatformTenantsService {
     const tenant = await this.prisma.tenant.create({
       data: { name, slug },
     })
+    await seedOrderStages(this.prisma, tenant.id)
 
     const rawToken = randomBytes(32).toString('base64url')
     const invitation = await this.prisma.tenantInvitation.create({

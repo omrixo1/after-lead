@@ -17,6 +17,7 @@ export type OrderStatusApi =
   | 'RETURN_IN_TRANSIT'
   | 'RETURNED'
   | 'UNREACHABLE'
+  | 'AT_FULFILLMENT'
 
 export type OrderListItem = {
   id: string
@@ -44,6 +45,9 @@ export type OrderListItem = {
     mappingStatus?: string | null
   }
   status: OrderStatusApi
+  stageId?: string | null
+  stageName?: string | null
+  stageColor?: string | null
   confirmedAt?: string | null
   carrier?: string | null
   trackingNumber?: string | null
@@ -52,6 +56,12 @@ export type OrderListItem = {
   deliveryAttempts?: number
   shipmentSyncedAt?: string | null
   shipmentLastError?: string | null
+  fulfillmentProvider?: string | null
+  fulfillmentExternalId?: string | null
+  fulfillmentError?: string | null
+  fulfillmentPartial?: boolean
+  fulfillmentStatusRaw?: string | null
+  customerPhone2?: string | null
   labelPrintedAt?: string | null
   printCount?: number
   pickupDate?: string | null
@@ -166,6 +176,7 @@ export type OrdersCountsResponse = {
   all: number
   returns: number
   byStatus: Record<OrderStatusApi, number>
+  byStage?: Record<string, number>
 }
 
 export type OrdersSourcesResponse = {
@@ -182,6 +193,7 @@ export type OrdersSourcesResponse = {
 
 export type OrdersQuery = {
   status?: string
+  stageId?: string
   stockKind?: 'confirmed' | 'uncalled' | 'all'
   connectionId?: string
   source?: string
@@ -456,6 +468,7 @@ export const UI_TO_API_STATUS: Record<string, OrderStatusApi> = {
   pending: 'PENDING',
   confirmed: 'CONFIRMED',
   stock: 'AWAITING_STOCK',
+  fulfillment: 'AT_FULFILLMENT',
   packing: 'PACKING',
   ready: 'READY_TO_SHIP',
   rescheduled: 'POSTPONED',
@@ -475,6 +488,7 @@ export const API_TO_UI_STATUS: Record<OrderStatusApi, string> = {
   CONFIRMED: 'confirmed',
   AWAITING_STOCK: 'stock',
   PACKING: 'packing',
+  AT_FULFILLMENT: 'fulfillment',
   READY_TO_SHIP: 'ready',
   POSTPONED: 'rescheduled',
   SHIPPED: 'shipped',
@@ -491,6 +505,7 @@ export const API_TO_UI_STATUS: Record<OrderStatusApi, string> = {
 /** Cibles fulfillment — jamais dans le dropdown / drawer / bulk. */
 export const FULFILLMENT_ONLY_TARGETS_API = [
   'PACKING',
+  'AT_FULFILLMENT',
   'READY_TO_SHIP',
   'SHIPPED',
 ] as const satisfies readonly OrderStatusApi[]
@@ -500,6 +515,7 @@ export const ALLOWED_TRANSITIONS_API: Record<OrderStatusApi, OrderStatusApi[]> =
   PENDING: ['CONFIRMED', 'AWAITING_STOCK', 'POSTPONED', 'CANCELLED', 'UNREACHABLE'],
   CONFIRMED: ['AWAITING_STOCK', 'POSTPONED', 'CANCELLED'],
   AWAITING_STOCK: ['PENDING', 'CONFIRMED', 'POSTPONED', 'CANCELLED'],
+  AT_FULFILLMENT: ['CANCELLED', 'POSTPONED'],
   PACKING: ['AWAITING_STOCK', 'CONFIRMED', 'POSTPONED', 'CANCELLED'],
   READY_TO_SHIP: ['CONFIRMED', 'AWAITING_STOCK', 'POSTPONED', 'CANCELLED'],
   POSTPONED: ['PENDING', 'CONFIRMED', 'AWAITING_STOCK', 'CANCELLED', 'UNREACHABLE'],

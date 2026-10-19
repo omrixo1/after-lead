@@ -4,6 +4,8 @@ import {
 } from '@nestjs/common'
 import { MembershipRole, type Prisma, type Tenant } from '@prisma/client'
 
+import { seedOrderStages } from '../orders/order-stages'
+
 /** URL-safe slug for tenant URLs; trims, lowercases ascii, hyphenates alphanumerics. */
 export function slugifyTenantName(raw: string): string {
   const s = raw
@@ -63,6 +65,8 @@ export class TenantProvisioningService {
         role: MembershipRole.OWNER,
       },
     })
+
+    await seedOrderStages(tx, tenant.id)
 
     return tenant
   }
