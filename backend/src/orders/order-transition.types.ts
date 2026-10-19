@@ -40,6 +40,8 @@ export type TransitionContext = {
   silent?: boolean
   /** Réutiliser une transaction Prisma existante (ingest webhook). */
   tx?: Prisma.TransactionClient
+  /** Étape personnalisée souhaitée. Ignorée si son statut global ≠ statut appliqué. */
+  targetStageId?: string | null
 }
 
 export type StockEffect = 'NONE' | 'RESERVE' | 'RELEASE' | 'SHIP' | 'RETURN'

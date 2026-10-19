@@ -17,6 +17,7 @@ import { displayProductTitle } from '../confirmation/confirmation.types'
 import { formatStockHoldReason, type StoredOrderLine } from '../inventory/inventory.types'
 import { StockService } from '../inventory/stock.service'
 import { PrismaService } from '../prisma/prisma.service'
+import { defaultStageId } from './order-stages'
 import { OrderTransitionService } from './order-transition.service'
 import type { ReturnLineDecision, TransitionSource } from './order-transition.types'
 import { TN_GOVERNORATES } from './tn-governorates'
@@ -38,6 +39,7 @@ const LIST_SELECT = {
   paymentMethod: true,
   customerName: true,
   customerPhone: true,
+  customerPhone2: true,
   customerEmail: true,
   shippingCity: true,
   shippingAddress: true,
@@ -62,9 +64,21 @@ const LIST_SELECT = {
   deliveryAttempts: true,
   shipmentSyncedAt: true,
   shipmentLastError: true,
+  fulfillmentExternalId: true,
+  fulfillmentError: true,
+  fulfillmentPartial: true,
+  fulfillmentAccount: { select: { provider: true } },
+  shipmentEvents: {
+    where: { source: 'shipper' },
+    orderBy: { createdAt: 'desc' },
+    take: 1,
+    select: { rawStatus: true },
+  },
   labelPrintedAt: true,
   printCount: true,
   pickupDate: true,
+  stageId: true,
+  stage: { select: { id: true, name: true, color: true, globalStatus: true } },
   createdAt: true,
   updatedAt: true,
   connection: {
@@ -95,6 +109,7 @@ export type OrdersListQuery = {
   pageSize?: number
   sort?: 'createdAt' | 'updatedAt' | 'total'
   sortDir?: 'asc' | 'desc'
+  stageId?: string
 }
 
 @Injectable()
@@ -230,7 +245,16 @@ export class OrdersService {
       all += g._count._all
       if (g.status === 'RETURN_IN_TRANSIT' || g.status === 'RETURNED') returns += g._count._all
     }
-    return { all, returns, byStatus }
+    const byStageRows = await this.prisma.order.groupBy({
+      by: ['stageId'],
+      where: base,
+      _count: { _all: true },
+    })
+    const byStage: Record<string, number> = {}
+    for (const row of byStageRows) {
+      if (row.stageId) byStage[row.stageId] = row._count._all
+    }
+    return { all, returns, byStatus, byStage }
   }
 
   async getById(tenantId: string, id: string) {
@@ -404,10 +428,23 @@ export class OrdersService {
         warehouse: m.warehouse,
         variant: m.variant,
       })),
-      shipmentEvents: this.buildShipmentEvents(
-        { ...detailBase, statusHistory: statusHistoryOut },
-        manifest,
-      ),
+      shipmentEvents: [
+        ...this.buildShipmentEvents(
+          { ...detailBase, statusHistory: statusHistoryOut },
+          manifest,
+        ),
+        ...(
+          await this.prisma.shipmentEvent.findMany({
+            where: { orderId: id },
+            orderBy: { createdAt: 'desc' },
+            take: 30,
+          })
+        ).map((ev) => ({
+          at: ev.createdAt.toISOString(),
+          label: ev.message || ev.rawStatus,
+          detail: ev.rawStatus,
+        })),
+      ],
     }
   }
 
@@ -587,6 +624,7 @@ export class OrdersService {
     if (!Number.isFinite(total) || total < 0) throw new BadRequestException('total invalide')
 
     const created = await this.prisma.$transaction(async (tx) => {
+      const stageId = await defaultStageId(tx, tenantId, OrderStatus.PENDING)
       const row = await tx.order.create({
         data: {
           tenantId,
@@ -595,6 +633,7 @@ export class OrdersService {
           externalId: null,
           externalNumber: null,
           status: 'PENDING',
+          stageId,
           currency: body.currency?.trim() || 'TND',
           total: new Prisma.Decimal(total),
           shippingFee: new Prisma.Decimal(body.shippingFee ?? 0),
@@ -661,6 +700,7 @@ export class OrdersService {
     } else if (typeof args.status === 'string' && args.status && args.status !== 'returns') {
       and.push({ status: args.status as OrderStatus })
     }
+    if (args.stageId) and.push({ stageId: args.stageId })
 
     if (args.stockKind === 'confirmed') {
       and.push({ status: OrderStatus.AWAITING_STOCK, confirmedAt: { not: null } })
@@ -811,6 +851,9 @@ export class OrdersService {
         mappingStatus: first?.mappingStatus ?? null,
       },
       status: row.status,
+      stageId: (row.stageId as string | null | undefined) ?? null,
+      stageName: (row.stage as { name?: string } | null | undefined)?.name ?? null,
+      stageColor: (row.stage as { color?: string } | null | undefined)?.color ?? null,
       confirmedAt:
         row.confirmedAt instanceof Date
           ? row.confirmedAt.toISOString()
@@ -828,6 +871,15 @@ export class OrdersService {
           ? row.shipmentSyncedAt.toISOString()
           : (row.shipmentSyncedAt as string | null | undefined) ?? null,
       shipmentLastError: (row as { shipmentLastError?: string | null }).shipmentLastError ?? null,
+      fulfillmentProvider:
+        (row as { fulfillmentAccount?: { provider: string } | null }).fulfillmentAccount?.provider ??
+        (row.warehouse?.code === 'SHIPPER' ? 'shipper' : null),
+      fulfillmentExternalId: (row as { fulfillmentExternalId?: string | null }).fulfillmentExternalId ?? null,
+      fulfillmentError: (row as { fulfillmentError?: string | null }).fulfillmentError ?? null,
+      fulfillmentPartial: Boolean((row as { fulfillmentPartial?: boolean }).fulfillmentPartial),
+      fulfillmentStatusRaw:
+        (row as { shipmentEvents?: Array<{ rawStatus: string }> }).shipmentEvents?.[0]?.rawStatus ?? null,
+      customerPhone2: (row as { customerPhone2?: string | null }).customerPhone2 ?? null,
       labelPrintedAt:
         row.labelPrintedAt instanceof Date
           ? row.labelPrintedAt.toISOString()
@@ -933,17 +985,20 @@ export class OrdersService {
 
     await this.prisma.$transaction(async (tx) => {
       await tx.order.update({ where: { id: orderId }, data })
-      for (const reason of historyReasons) {
-        await tx.orderStatusHistory.create({
-          data: {
-            orderId,
-            fromStatus: order.status,
-            toStatus: order.status,
-            actorUserId: actorUserId ?? null,
-            reason,
-          },
-        })
-      }
+        for (const reason of historyReasons) {
+          const at = new Date()
+          await tx.orderStatusHistory.create({
+            data: {
+              orderId,
+              fromStatus: order.status,
+              toStatus: order.status,
+              actorUserId: actorUserId ?? null,
+              reason,
+              enteredAt: at,
+              exitedAt: at,
+            },
+          })
+        }
     })
     return this.getById(tenantId, orderId)
   }

@@ -41,6 +41,10 @@ model Tenant {
   orderScanTokens     OrderScanToken[]
   courierCashEntries  CourierCashEntry[]
   company             TenantCompany?
+  fulfillmentAccounts FulfillmentAccount[]
+  workTeams           WorkTeam[]
+  orderStages         OrderStage[]
+  confirmationOutcomeStages ConfirmationOutcomeStage[]
 }
 
 model User {
@@ -78,6 +82,7 @@ model User {
   auditLogsAuthored   AuditLog[]   @relation("AuditActor")
   connectionRequests  ConnectionRequest[] @relation("ConnectionRequestsBy")
   notifications       InAppNotification[]
+  workTeamMembers     WorkTeamMember[]
 
   @@index([tenantId])
   @@index([platformRole])
@@ -287,6 +292,8 @@ enum OrderStatus {
   RETURNED
   /// Injoignable (file confirmation, max tentatives → liste Injoignables).
   UNREACHABLE
+  /// Commande envoyée à un fulfillment externe (ex. Shipper) — pas de scan / manifeste.
+  AT_FULFILLMENT
 }
 
 enum ConnectionRequestStatus {
@@ -425,6 +432,9 @@ model Order {
   externalId        String?
   externalNumber    String?
   status            OrderStatus    @default(PENDING)
+  /// Étape personnalisée. Son globalStatus est toujours égal à status.
+  stageId           String?
+  stage             OrderStage?    @relation(fields: [stageId], references: [id], onDelete: SetNull)
   currency          String         @default("TND")
   total             Decimal        @db.Decimal(12, 3)
   shippingFee       Decimal        @default(0) @db.Decimal(12, 3)
@@ -432,6 +442,8 @@ model Order {
   paymentMethod     String?
   customerName      String
   customerPhone     String
+  /// Second numéro (Shipper phone2), s’il existe.
+  customerPhone2    String?
   customerEmail     String?
   shippingCity      String         @default("")
   shippingAddress   String         @default("")
@@ -489,6 +501,17 @@ model Order {
   shipmentSyncedAt  DateTime?
   /// Dernière erreur sync/préparation (badge Confirmées) ; null si OK.
   shipmentLastError String?
+  fulfillmentAccountId String?
+  fulfillmentAccount   FulfillmentAccount? @relation(fields: [fulfillmentAccountId], references: [id], onDelete: SetNull)
+  /// Id commande chez le fulfillment (Shipper).
+  fulfillmentExternalId String?
+  fulfillmentDivision1  String?
+  fulfillmentDivision2  String?
+  /// Erreur d’envoi (422) affichée sur Confirmées.
+  fulfillmentError      String?
+  /// Livraison ou retour partiel — revue manuelle.
+  fulfillmentPartial    Boolean @default(false)
+  shipmentEvents        ShipmentEvent[]
   /// URL ou data-URL du bordereau ; null si régénérable.
   labelUrl          String?
   /// PDF bordereau (Livraison interne / carriers qui renvoient un PDF).
@@ -508,6 +531,7 @@ model Order {
 
   @@unique([connectionId, externalId])
   @@index([tenantId, status])
+  @@index([tenantId, stageId])
   @@index([tenantId, createdAt])
   @@index([tenantId, status, createdAt])
   @@index([tenantId, customerPhone])
@@ -521,7 +545,177 @@ model Order {
   @@index([tenantId, carrier])
   @@index([tenantId, shipmentSyncedAt])
   @@index([carrierAccountId])
+  @@index([fulfillmentAccountId])
+  @@index([fulfillmentExternalId])
   @@index([tenantId, trackingNumber])
+}
+
+/// Équipe opérationnelle (confirmation, préparation, livraison…). Distincte des équipes de dispatch d’appels.
+model WorkTeam {
+  id        String           @id @default(cuid())
+  tenantId  String
+  tenant    Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  name      String
+  createdAt DateTime         @default(now())
+  updatedAt DateTime         @updatedAt
+  members   WorkTeamMember[]
+  stages    OrderStageTeam[]
+
+  @@unique([tenantId, name])
+  @@index([tenantId])
+}
+
+model WorkTeamMember {
+  id     String   @id @default(cuid())
+  teamId String
+  team   WorkTeam @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  userId String
+  user   User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([teamId, userId])
+  @@index([userId])
+}
+
+/// Étape personnalisée d’un tenant. Le statut global (OrderStatus) porte toute la logique.
+model OrderStage {
+  id           String         @id @default(cuid())
+  tenantId     String
+  tenant       Tenant         @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  name         String
+  description  String         @default("")
+  color        String
+  globalStatus OrderStatus
+  position     Int
+  enabled      Boolean        @default(true)
+  /// Une seule étape par défaut et activée par statut global.
+  isDefault    Boolean        @default(false)
+  /// true = toutes les équipes voient et peuvent déplacer.
+  allTeams     Boolean        @default(true)
+  createdAt    DateTime       @default(now())
+  updatedAt    DateTime       @updatedAt
+  teams        OrderStageTeam[]
+  orders       Order[]
+  outcomeRoutes ConfirmationOutcomeStage[]
+
+  @@index([tenantId, position])
+  @@index([tenantId, globalStatus])
+}
+
+model OrderStageTeam {
+  stageId String
+  teamId  String
+  stage   OrderStage @relation(fields: [stageId], references: [id], onDelete: Cascade)
+  team    WorkTeam   @relation(fields: [teamId], references: [id], onDelete: Cascade)
+
+  @@id([stageId, teamId])
+  @@index([teamId])
+}
+
+/// Issue d’appel → étape personnalisée (même statut global que l’issue).
+model ConfirmationOutcomeStage {
+  tenantId String
+  tenant   Tenant     @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  outcome  String
+  stageId  String
+  stage    OrderStage @relation(fields: [stageId], references: [id], onDelete: Cascade)
+
+  @@id([tenantId, outcome])
+  @@index([stageId])
+}
+
+enum WarehouseKind {
+  INTERNAL
+  EXTERNAL_FULFILLMENT
+}
+
+enum FulfillmentAccountStatus {
+  CONNECTED
+  DISCONNECTED
+  ERROR
+}
+
+/// Compte fulfillment externe (Shipper). La clé API et le secret webhook sont chiffrés.
+model FulfillmentAccount {
+  id                 String                    @id @default(cuid())
+  tenantId           String
+  tenant             Tenant                    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  provider           String
+  name               String
+  status             FulfillmentAccountStatus  @default(CONNECTED)
+  credentialsEnc     String
+  webhookSecretEnc   String?
+  webhookRemoteIds   Json?
+  warehouseId        String?                   @unique
+  warehouse          Warehouse?                @relation(fields: [warehouseId], references: [id], onDelete: SetNull)
+  orgName            String?
+  autoSend           Boolean                   @default(false)
+  preferWhenStock    Boolean                   @default(false)
+  divisionsJson      Json?
+  divisionsCachedAt  DateTime?
+  lastProductSyncAt  DateTime?
+  lastStockSyncAt    DateTime?
+  lastReconcileAt    DateTime?
+  lastWebhookCheckAt DateTime?
+  disconnectedAt     DateTime?
+  createdAt          DateTime                  @default(now())
+  updatedAt          DateTime                  @updatedAt
+  products           FulfillmentProductMapping[]
+  receipts           FulfillmentWebhookReceipt[]
+  orders             Order[]
+
+  @@unique([tenantId, provider])
+  @@index([tenantId, status])
+}
+
+model FulfillmentProductMapping {
+  id                String             @id @default(cuid())
+  accountId         String
+  account           FulfillmentAccount @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  externalProductId String?
+  externalVariantId String
+  externalSku       String?
+  name              String?
+  availableQty      Int                @default(0)
+  variantId         String?
+  variant           Variant?           @relation(fields: [variantId], references: [id], onDelete: SetNull)
+  active            Boolean            @default(true)
+  createdAt         DateTime           @default(now())
+  updatedAt         DateTime           @updatedAt
+
+  @@unique([accountId, externalVariantId])
+  @@index([accountId, variantId])
+  @@index([variantId])
+}
+
+model FulfillmentWebhookReceipt {
+  id          String               @id @default(cuid())
+  accountId   String
+  account     FulfillmentAccount   @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  eventId     String
+  topic       String
+  payload     Json?
+  status      WebhookReceiptStatus @default(PENDING)
+  attempts    Int                  @default(0)
+  lastError   String?
+  createdAt   DateTime             @default(now())
+  processedAt DateTime?
+
+  @@unique([accountId, eventId])
+  @@index([status, createdAt])
+}
+
+/// Journal logistique (tracking fulfillment / transporteur).
+model ShipmentEvent {
+  id        String   @id @default(cuid())
+  orderId   String
+  order     Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  rawStatus String
+  status    String?
+  message   String?
+  source    String
+  createdAt DateTime @default(now())
+
+  @@index([orderId, createdAt])
 }
 
 /// Session agent file d’appels (confirmation COD).
@@ -756,9 +950,14 @@ model OrderStatusHistory {
   toStatus    OrderStatus
   actorUserId String?
   reason      String?
+  /// Début du séjour dans toStatus.
+  enteredAt   DateTime     @default(now())
+  /// Fin du séjour. Null = statut courant.
+  exitedAt    DateTime?
   createdAt   DateTime     @default(now())
 
   @@index([orderId, createdAt])
+  @@index([orderId, exitedAt])
   @@index([actorUserId])
 }
 
@@ -845,6 +1044,7 @@ model Variant {
   updatedAt   DateTime @updatedAt
   levels      InventoryLevel[]
   mappings    ProductMapping[]
+  fulfillmentMappings FulfillmentProductMapping[]
   movements   InventoryMovement[]
   bundleComponents BundleComponent[] @relation("BundleVariant")
   usedInBundles    BundleComponent[] @relation("ComponentVariant")
@@ -888,6 +1088,10 @@ model Warehouse {
   externalLocationMissing Boolean @default(false)
   /// Utiliser l’adresse de cet entrepôt comme expéditeur (bordereaux).
   useAsSender       Boolean   @default(false)
+  kind              WarehouseKind @default(INTERNAL)
+  /// Stock piloté par un fulfillment externe — pas de réception / transfert manuel.
+  stockLocked       Boolean   @default(false)
+  fulfillmentAccount FulfillmentAccount?
   createdAt         DateTime  @default(now())
   updatedAt         DateTime  @updatedAt
   levels            InventoryLevel[]

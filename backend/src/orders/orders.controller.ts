@@ -22,6 +22,7 @@ import { SkipTenantCheck } from '../common/decorators/skip-tenant.decorator'
 import { TenantRoles } from '../common/decorators/tenant-roles.decorator'
 import { TenantRoleGuard } from '../common/guards/tenant-role.guard'
 import { TenantContextService } from '../common/tenant/tenant-context.service'
+import { publicLifecycle } from '../apps/core/lifecycle'
 import { OrderLookupService } from './order-lookup.service'
 import { OrdersEventsService } from './orders-events.service'
 import { OrdersService } from './orders.service'
@@ -105,6 +106,7 @@ export class OrdersController {
     @Query('pageSize') pageSize?: string,
     @Query('sort') sort?: 'createdAt' | 'updatedAt' | 'total',
     @Query('sortDir') sortDir?: 'asc' | 'desc',
+    @Query('stageId') stageId?: string,
   ) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
     const stockKindNorm =
@@ -112,6 +114,7 @@ export class OrdersController {
     return this.orders.list({
       tenantId,
       status: parseStatus(status),
+      stageId,
       stockKind: stockKindNorm,
       connectionId,
       source,
@@ -191,6 +194,12 @@ export class OrdersController {
       createdFrom,
       createdTo,
     })
+  }
+
+  /** Codes stables du cycle de vie. Les libellés sont indicatifs ; l’UI traduit. */
+  @Get('lifecycle')
+  lifecycle() {
+    return publicLifecycle()
   }
 
   @Get('sources')

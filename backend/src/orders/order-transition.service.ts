@@ -8,17 +8,13 @@ import {
 } from '@nestjs/common'
 import { OrderStatus, Prisma, StockSourceMode } from '@prisma/client'
 
-import {
-  canCancelFromExternal,
-  canFulfillmentTransition,
-  canTransition,
-  orderStatusRank,
-} from '../apps/core/order-status'
+import { transitionAllowed } from '../apps/core/lifecycle'
 import type { StoredOrderLine } from '../inventory/inventory.types'
 import { InventorySettingsService } from '../inventory/inventory-settings.service'
 import { StockService } from '../inventory/stock.service'
 import { PrismaService } from '../prisma/prisma.service'
 import { OrdersEventsService } from './orders-events.service'
+import { resolveStageAssignment } from './order-stages'
 import { resolveStockEffect } from './order-stock-effects'
 import type {
   StockEffect,
@@ -197,20 +193,32 @@ export class OrderTransitionService implements OnModuleInit {
     if (appliedStatus === OrderStatus.UNREACHABLE && patch.unreachableAt == null) {
       patch.unreachableAt = new Date()
     }
+    const stageRows = await tx.orderStage.findMany({
+      where: { tenantId: ctx.tenantId, globalStatus: appliedStatus, enabled: true },
+      select: { id: true, globalStatus: true, isDefault: true, enabled: true },
+    })
+    const stageId = resolveStageAssignment(stageRows, appliedStatus, ctx.targetStageId)
     await tx.order.update({
       where: { id: orderId },
       data: {
         ...patch,
         status: appliedStatus,
+        ...(stageId ? { stage: { connect: { id: stageId } } } : {}),
       },
     })
 
+    const enteredAt = new Date()
+    await tx.orderStatusHistory.updateMany({
+      where: { orderId, exitedAt: null },
+      data: { exitedAt: enteredAt },
+    })
     await tx.orderStatusHistory.create({
       data: {
         orderId,
         fromStatus,
         toStatus: appliedStatus,
         actorUserId: ctx.actorUserId ?? null,
+        enteredAt,
         reason:
           ctx.reason?.trim() ||
           (shortages?.length
@@ -232,25 +240,7 @@ export class OrderTransitionService implements OnModuleInit {
   }
 
   private assertAllowed(from: OrderStatus, to: OrderStatus, ctx: TransitionContext) {
-    if (ctx.source === 'undo') return
-    if (ctx.source === 'system') {
-      if (canTransition(from, to)) return
-      if (from === OrderStatus.AWAITING_STOCK && to === OrderStatus.CONFIRMED) return
-      if (from === OrderStatus.AWAITING_STOCK && to === OrderStatus.PENDING) return
-      throw new BadRequestException(`Transition système invalide ${from} → ${to}`)
-    }
-    if (ctx.source === 'webhook' || ctx.allowExternalRank) {
-      if (to === OrderStatus.CANCELLED && canCancelFromExternal(from)) return
-      if (orderStatusRank(to) > orderStatusRank(from)) return
-      if (canTransition(from, to)) return
-      throw new BadRequestException(`Transition webhook invalide ${from} → ${to}`)
-    }
-    if (ctx.source === 'shipping' || ctx.source === 'scan' || ctx.source === 'courier') {
-      if (canFulfillmentTransition(from, to)) return
-      if (canTransition(from, to)) return
-      throw new BadRequestException(`Transition fulfillment invalide ${from} → ${to}`)
-    }
-    if (!canTransition(from, to)) {
+    if (!transitionAllowed(from, to, ctx.source, Boolean(ctx.allowExternalRank))) {
       throw new BadRequestException(`Transition invalide : ${from} → ${to}`)
     }
   }
