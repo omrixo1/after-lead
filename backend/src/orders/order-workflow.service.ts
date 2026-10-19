@@ -19,6 +19,7 @@ import {
   STAGE_PALETTE,
   type StageProposal,
 } from './order-stages'
+import { AI_MAX_OUTPUT_TOKENS, capPrompt, usageFromResponse } from './ai-usage'
 import { OrderTransitionService } from './order-transition.service'
 import { PrismaService } from '../prisma/prisma.service'
 
@@ -288,17 +289,29 @@ export class OrderWorkflowService {
     diff: ReturnType<typeof diffWorkflowProposal>
     saved: false
   }> {
-    const text = prompt.trim()
+    const text = capPrompt(prompt)
     if (text.length < 8) throw new BadRequestException('Décrivez le flux en une phrase.')
     const current = await this.prisma.orderStage.findMany({
       where: { tenantId },
       select: { id: true, name: true, globalStatus: true, enabled: true },
     })
+    // La clé vit uniquement dans l’env du serveur. Elle n’est jamais renvoyée au navigateur.
     const key = this.config.get<string>('ANTHROPIC_API_KEY')?.trim()
     let proposal = suggestStagesFromPrompt(text, current)
     if (key) {
       const remote = await this.proposeWithClaude(key, text, current).catch(() => null)
-      if (remote?.length) proposal = remote
+      if (remote?.stages?.length) {
+        proposal = remote.stages
+        await this.prisma.aiUsageLog.create({
+          data: {
+            tenantId,
+            feature: 'workflow.propose',
+            model: remote.usage.model,
+            inputTokens: remote.usage.inputTokens,
+            outputTokens: remote.usage.outputTokens,
+          },
+        })
+      }
     }
     return { proposal, diff: diffWorkflowProposal(proposal), saved: false }
   }
@@ -391,7 +404,7 @@ export class OrderWorkflowService {
     apiKey: string,
     prompt: string,
     current: Array<{ id: string; name: string; globalStatus: OrderStatus; enabled: boolean }>,
-  ): Promise<StageProposal[] | null> {
+  ): Promise<{ stages: StageProposal[]; usage: ReturnType<typeof usageFromResponse> } | null> {
     const response = await fetch('https://api.anthropic.com/v1/messages', {
       method: 'POST',
       headers: {
@@ -401,7 +414,7 @@ export class OrderWorkflowService {
       },
       body: JSON.stringify({
         model: this.config.get<string>('ANTHROPIC_MODEL')?.trim() || 'claude-sonnet-4-5',
-        max_tokens: 1200,
+        max_tokens: AI_MAX_OUTPUT_TOKENS,
         system:
           'Tu proposes des étapes de commandes pour un ERP COD tunisien. Réponds uniquement en JSON { "stages": [{ "name", "description", "globalStatus", "action": "add"|"rename"|"disable"|"keep", "matchId" }] }. globalStatus est un OrderStatus existant. N’invente pas de statut. Ne demande aucune écriture.',
         messages: [
@@ -413,12 +426,21 @@ export class OrderWorkflowService {
       }),
     })
     if (!response.ok) return null
-    const body = (await response.json()) as { content?: Array<{ text?: string }> }
+    const model = this.config.get<string>('ANTHROPIC_MODEL')?.trim() || 'claude-sonnet-4-5'
+    const body = (await response.json()) as {
+      content?: Array<{ text?: string }>
+      usage?: { input_tokens?: number; output_tokens?: number }
+      model?: string
+    }
     const text = body.content?.map((part) => part.text ?? '').join('') ?? ''
     const match = text.match(/\{[\s\S]*\}/)
     if (!match) return null
     const parsed = JSON.parse(match[0]) as { stages?: StageProposal[] }
-    return Array.isArray(parsed.stages) ? parsed.stages : null
+    if (!Array.isArray(parsed.stages)) return null
+    return {
+      stages: parsed.stages,
+      usage: usageFromResponse(body, `Étapes actuelles: ${JSON.stringify(current)}\nDemande: ${prompt}`, model),
+    }
   }
 
   private async disable(tenantId: string, id: string, reassignToStageId?: string | null) {
