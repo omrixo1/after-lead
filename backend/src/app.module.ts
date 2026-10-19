@@ -33,6 +33,7 @@ import { NotificationsModule } from './apps/core/notifications.module'
 import { ConfirmationModule } from './confirmation/confirmation.module'
 import { InventoryModule } from './inventory/inventory.module'
 import { OrdersModule } from './orders/orders.module'
+import { FulfillmentModule } from './fulfillment/fulfillment.module'
 import { ShippingModule } from './shipping/shipping.module'
 import { TeamModule } from './team/team.module'
 import { TenantModule } from './tenant/tenant.module'
@@ -64,6 +65,7 @@ import { TenantModule } from './tenant/tenant.module'
     ConfirmationModule,
     InventoryModule,
     ShippingModule,
+    FulfillmentModule,
     TeamModule,
   ],
   providers: [

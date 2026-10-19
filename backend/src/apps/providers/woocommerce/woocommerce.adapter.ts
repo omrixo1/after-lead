@@ -34,7 +34,7 @@ export class WooCommerceAdapter implements AppAdapter {
   readonly logo = '/apps/woocommerce.svg'
   readonly category = 'store' as const
   readonly authType = 'api_key' as const
-  readonly description = 'Connectez une boutique WooCommerce via clé REST API.'
+  readonly description = 'Recevez les commandes de votre boutique WooCommerce.'
   readonly capabilities = buildCapabilities({
     orders: { webhooks: true, reconcile: true, cancel: false },
     catalog: { sync: true, webhooks: true },
@@ -57,6 +57,8 @@ export class WooCommerceAdapter implements AppAdapter {
       displayName: this.displayName,
       logo: this.logo,
       category: this.category,
+      section: 'store',
+      group: 'channel',
       authType: this.authType,
       description: this.description,
       capabilities: this.capabilities,

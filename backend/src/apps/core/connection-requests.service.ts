@@ -746,7 +746,7 @@ export class ConnectionRequestsService {
       this.prisma.appConnection.findMany({
         where: { tenantId, provider: { in: providers } },
         orderBy: { updatedAt: 'desc' },
-        select: { provider: true, status: true },
+        select: { provider: true, status: true, name: true },
       }),
       this.prisma.connectionRequest.findMany({
         where: {
@@ -768,22 +768,37 @@ export class ConnectionRequestsService {
       if (!requestByProvider.has(row.provider)) requestByProvider.set(row.provider, row)
     }
 
-    const result: Record<string, string> = {}
+    const counts = new Map<string, number>()
+    const labels = new Map<string, string>()
+    for (const row of connections) {
+      if (row.status !== 'CONNECTED') continue
+      counts.set(row.provider, (counts.get(row.provider) ?? 0) + 1)
+      if (!labels.has(row.provider) && row.name?.trim()) labels.set(row.provider, row.name.trim())
+    }
+
+    const result: Record<string, { state: string; count: number; label: string | null }> = {}
     for (const provider of providers) {
       const connection = connectionByProvider.get(provider)
       const request = requestByProvider.get(provider)
-      if (connection?.status === 'CONNECTED') result[provider] = 'CONNECTED'
-      else if (connection?.status === 'ERROR') result[provider] = 'ERROR'
-      else if (connection?.status === 'DISCONNECTED') result[provider] = 'DISCONNECTED'
+      let state = 'NOT_REQUESTED'
+      if (connection?.status === 'CONNECTED') state = 'CONNECTED'
+      else if (connection?.status === 'ERROR') state = 'ERROR'
+      else if (connection?.status === 'DISCONNECTED') state = 'DISCONNECTED'
       else if (
         request?.status === ConnectionRequestStatus.READY_TO_INSTALL ||
         connection?.status === 'PENDING'
       ) {
-        result[provider] = 'READY_TO_INSTALL'
+        state = 'READY_TO_INSTALL'
       } else if (request?.status === ConnectionRequestStatus.IN_PROGRESS) {
-        result[provider] = 'IN_PROGRESS'
-      } else if (request) result[provider] = 'REQUESTED'
-      else result[provider] = 'NOT_REQUESTED'
+        state = 'IN_PROGRESS'
+      } else if (request) state = 'REQUESTED'
+      const count = counts.get(provider) ?? 0
+      if (count > 0) state = 'CONNECTED'
+      result[provider] = {
+        state,
+        count,
+        label: count === 1 ? labels.get(provider) ?? null : null,
+      }
     }
     return result
   }

@@ -9,5 +9,5 @@ export class CustomApiStubAdapter extends ComingSoonAdapter {
   readonly logo = '/apps/custom-api.svg'
   readonly category = 'api' as const
   readonly authType = 'api_key' as const
-  readonly description = 'Endpoint custom — bientôt disponible.'
+  readonly description = 'Recevez des commandes depuis votre propre outil. Bientôt disponible.'
 }

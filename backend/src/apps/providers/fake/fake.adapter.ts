@@ -68,6 +68,8 @@ export class FakeProviderAdapter implements AppAdapter {
       displayName: this.displayName,
       logo: this.logo,
       category: this.category,
+      section: 'store',
+      group: 'channel',
       authType: this.authType,
       description: this.description,
       capabilities: this.capabilities,

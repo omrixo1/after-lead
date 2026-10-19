@@ -1,10 +1,12 @@
 import {
   BadRequestException,
   ConflictException,
+  Inject,
   Injectable,
   Logger,
   NotFoundException,
   Optional,
+  forwardRef,
 } from '@nestjs/common'
 import {
   AgentPresenceStatus,
@@ -23,7 +25,10 @@ import {
 import { canTransition } from '../apps/core/order-status'
 import type { StoredOrderLine } from '../inventory/inventory.types'
 import { StockService } from '../inventory/stock.service'
+import { ShipperService } from '../fulfillment/shipper/shipper.service'
+import { appendOrderEvents } from '../orders/order-domain-events'
 import { OrderTransitionService } from '../orders/order-transition.service'
+import { OrderWorkflowService } from '../orders/order-workflow.service'
 import { PrismaService } from '../prisma/prisma.service'
 import { defaultCallOutcomeRules, type CallOutcomeRule } from './call-outcome-rules'
 import { ConfirmationClaimService } from './confirmation-claim.service'
@@ -67,6 +72,8 @@ export class ConfirmationService {
     private readonly transitions: OrderTransitionService,
     private readonly claim: ConfirmationClaimService,
     @Optional() private readonly stock?: StockService,
+    @Optional() @Inject(forwardRef(() => ShipperService)) private readonly shipper?: ShipperService,
+    @Optional() private readonly workflow?: OrderWorkflowService,
   ) {
     this.stock?.setQueueEvents(this.queueEvents)
   }
@@ -625,6 +632,9 @@ export class ConfirmationService {
           orderPatch,
         })
         appliedStatus = tr.appliedStatus
+        if (appliedStatus === OrderStatus.CONFIRMED) {
+          void this.shipper?.maybeAutoSend(args.tenantId, order.id).catch(() => undefined)
+        }
         if (tr.shortages?.length) {
           stockShortages = tr.shortages
           planned.confirmed = false
@@ -642,6 +652,14 @@ export class ConfirmationService {
           data: orderPatch,
         })
       }
+      if (planned.stageId) {
+        await this.prisma.order.update({
+          where: { id: order.id },
+          data: { stageId: planned.stageId },
+        })
+      }
+
+      await this.workflow?.applyOutcomeStage(args.tenantId, order.id, outcome, appliedStatus)
       if (planned.stageId) {
         await this.prisma.order.update({
           where: { id: order.id },
@@ -680,6 +698,26 @@ export class ConfirmationService {
             },
           })
         }
+        await appendOrderEvents(tx, [
+          {
+            type: 'confirmation.attempt_logged',
+            tenantId: args.tenantId,
+            orderId: order.id,
+            fromStatus: order.status,
+            toStatus: appliedStatus,
+            fromStageId: order.stageId,
+            toStageId: order.stageId,
+            actor: { kind: 'user', userId: args.agentUserId },
+            source: 'queue',
+            snapshot: {
+              amount: order.total?.toString() ?? null,
+              governorate: order.shippingGov,
+              sourceStore: order.connectionId ?? order.source,
+              productIds: [],
+            },
+            extra: { outcome, attemptId: created.id, skipLive: true },
+          },
+        ])
         return created
       })
       if (orderId === lock.orderId) primaryAttemptId = attempt.id
@@ -1362,9 +1400,11 @@ export class ConfirmationService {
     body: {
       customerName?: string
       customerPhone?: string
+      customerPhone2?: string | null
       shippingAddress?: string
       shippingGov?: string
       shippingCity?: string
+      fulfillmentDivision2?: string | null
       shippingFee?: number
       lines?: NormalizedOrderLine[]
       shippingNotes?: string
@@ -1400,9 +1440,16 @@ export class ConfirmationService {
       data.customerName = cleanCustomerName(body.customerName) || body.customerName.trim()
     }
     if (body.customerPhone != null) data.customerPhone = normalizeTnPhone(body.customerPhone)
+    if (body.customerPhone2 !== undefined) {
+      data.customerPhone2 = body.customerPhone2?.trim() ? normalizeTnPhone(body.customerPhone2) : null
+    }
     if (body.shippingAddress != null) data.shippingAddress = body.shippingAddress.trim()
     if (body.shippingGov != null) data.shippingGov = body.shippingGov.trim() || null
     if (body.shippingCity != null) data.shippingCity = body.shippingCity.trim()
+    if (body.fulfillmentDivision2 !== undefined) {
+      data.fulfillmentDivision2 = body.fulfillmentDivision2?.trim() || null
+      if (data.fulfillmentDivision2) data.fulfillmentError = null
+    }
     if (body.shippingNotes != null) data.shippingNotes = body.shippingNotes.trim() || null
     if (body.deliveryNote !== undefined) {
       const next = body.deliveryNote?.trim() || null
@@ -1444,6 +1491,7 @@ export class ConfirmationService {
       await this.prisma.$transaction(async (tx) => {
         await tx.order.update({ where: { id: orderId }, data })
         for (const reason of historyReasons) {
+          const at = new Date()
           await tx.orderStatusHistory.create({
             data: {
               orderId,
@@ -1451,6 +1499,8 @@ export class ConfirmationService {
               toStatus: existing.status,
               actorUserId: agentUserId,
               reason,
+              enteredAt: at,
+              exitedAt: at,
             },
           })
         }
@@ -1755,6 +1805,8 @@ export class ConfirmationService {
         customerName: order.customerName,
         phone: formatTnPhoneDisplay(order.customerPhone),
         phoneE164: order.customerPhone,
+        phone2: order.customerPhone2 ? formatTnPhoneDisplay(order.customerPhone2) : null,
+        phone2E164: order.customerPhone2 ?? null,
         shippingAddress: order.shippingAddress,
         shippingGov: order.shippingGov,
         shippingCity: order.shippingCity,

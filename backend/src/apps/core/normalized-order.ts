@@ -23,6 +23,7 @@ export type NormalizedOrder = {
     name: string
     /** E.164-ish, préférer +216… */
     phone: string
+    phone2?: string
     email?: string
   }
   shipping: {

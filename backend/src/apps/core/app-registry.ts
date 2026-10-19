@@ -4,6 +4,7 @@ import { ModuleRef } from '@nestjs/core'
 import type { AppAdapter, AppCatalogMeta } from './app-adapter.interface'
 import { ShopifyAdapter } from '../providers/shopify/shopify.adapter'
 import { WooCommerceAdapter } from '../providers/woocommerce/woocommerce.adapter'
+import { fulfillmentCatalogEntries } from './fulfillment-catalog'
 import { CustomApiStubAdapter } from '../providers/stubs/custom-api.stub'
 
 @Injectable()
@@ -39,6 +40,9 @@ export class AppRegistry implements OnModuleInit {
   }
 
   catalog(): AppCatalogMeta[] {
-    return this.list().map((adapter) => adapter.catalogMeta())
+    const channels = this.list().map((adapter) => adapter.catalogMeta())
+    const fulfillment = fulfillmentCatalogEntries()
+    const seen = new Set(channels.map((row) => row.key))
+    return [...channels, ...fulfillment.filter((row) => !seen.has(row.key))]
   }
 }

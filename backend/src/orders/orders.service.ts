@@ -12,7 +12,8 @@ import {
   normalizeTnPhone,
   phoneSearchDigits,
 } from '../apps/core/normalized-order'
-import { allowedNextStatuses, ORDER_STATUS_LABEL_FR } from '../apps/core/order-status'
+import { allowedNextStatusesForOrder } from '../apps/core/lifecycle'
+import { ORDER_STATUS_LABEL_FR } from '../apps/core/order-status'
 import { displayProductTitle } from '../confirmation/confirmation.types'
 import { formatStockHoldReason, type StoredOrderLine } from '../inventory/inventory.types'
 import { StockService } from '../inventory/stock.service'
@@ -79,6 +80,7 @@ const LIST_SELECT = {
   printCount: true,
   pickupDate: true,
   stageId: true,
+  holdResumeStatus: true,
   stage: { select: { id: true, name: true, color: true, globalStatus: true } },
   createdAt: true,
   updatedAt: true,
@@ -404,7 +406,7 @@ export class OrdersService {
         ? actorName.get(lastCallbackAttempt.agentUserId) ?? null
         : null,
       unreachableAt: unreachableAt?.toISOString() ?? null,
-      allowedNextStatuses: allowedNextStatuses(row.status),
+      allowedNextStatuses: allowedNextStatusesForOrder(row.status, row.holdResumeStatus),
       probableDuplicate: Boolean(duplicatePeer),
       statusHistory: statusHistoryOut,
       confirmationAttempts: confirmationAttempts.map((a) => ({
@@ -536,7 +538,7 @@ export class OrdersService {
     })
     return {
       ...this.toListRow(updated),
-      allowedNextStatuses: allowedNextStatuses(updated.status),
+      allowedNextStatuses: allowedNextStatusesForOrder(updated.status, updated.holdResumeStatus),
       shortages: result.shortages ?? null,
       appliedStatus: result.appliedStatus,
     }

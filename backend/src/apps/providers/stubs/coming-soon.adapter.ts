@@ -19,6 +19,8 @@ export abstract class ComingSoonAdapter implements AppAdapter {
   abstract readonly displayName: string
   abstract readonly logo: string
   abstract readonly category: AppCategory
+  readonly section = 'store' as const
+  readonly group = 'channel' as const
   abstract readonly authType: AppAuthType
   abstract readonly description: string
   readonly comingSoon = true
@@ -30,6 +32,8 @@ export abstract class ComingSoonAdapter implements AppAdapter {
       displayName: this.displayName,
       logo: this.logo,
       category: this.category,
+      section: this.section ?? 'store',
+      group: this.group ?? 'channel',
       authType: this.authType,
       description: this.description,
       comingSoon: true,

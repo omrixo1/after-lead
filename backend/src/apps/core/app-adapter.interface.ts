@@ -10,7 +10,11 @@ import type {
   NormalizedCatalogProduct,
 } from './provider-catalog.types'
 
-export type AppCategory = 'store' | 'marketplace' | 'sheet' | 'api'
+export type AppCategory = 'store' | 'marketplace' | 'sheet' | 'api' | 'carrier' | 'fulfillment'
+/** Où vit l’intégration sur la page Apps. */
+export type AppSection = 'store' | 'fulfillment'
+/** Sous-groupe dans une section (transporteur, interne, 3PL, canal). */
+export type AppCatalogGroup = 'channel' | 'carrier' | 'internal' | 'center'
 export type AppAuthType = 'oauth' | 'api_key' | 'webhook_secret'
 
 /**
@@ -83,6 +87,9 @@ export type AppCatalogMeta = {
   displayName: string
   logo: string
   category: AppCategory
+  /** store = commandes entrantes ; fulfillment = où elles partent. */
+  section: AppSection
+  group: AppCatalogGroup
   authType: AppAuthType
   description: string
   comingSoon?: boolean
@@ -126,6 +133,8 @@ export interface AppAdapter {
   readonly displayName: string
   readonly logo: string
   readonly category: AppCategory
+  readonly section?: AppSection
+  readonly group?: AppCatalogGroup
   readonly authType: AppAuthType
   readonly description: string
   readonly comingSoon?: boolean

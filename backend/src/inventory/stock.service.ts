@@ -553,6 +553,9 @@ export class StockService {
       args.type === 'RECEIVE' ? InventoryMovementType.RECEIVE : InventoryMovementType.ADJUST
     const run = async (tx: Tx) => {
       const wh = await this.resolveWarehouseId(args.tenantId, args.warehouseId, tx)
+      if (wh.stockLocked && !args.allowWhenChannelManaged) {
+        throw new BadRequestException('Cet entrepôt est géré par Shipper — stock non modifiable')
+      }
       const level = await this.lockLevel(tx, args.variantId, wh.id)
       await this.writeMovement(tx, {
         tenantId: args.tenantId,
@@ -774,6 +777,9 @@ export class StockService {
     await this.prisma.$transaction(async (tx) => {
       const from = await this.resolveWarehouseId(args.tenantId, args.fromWarehouseId, tx)
       const to = await this.resolveWarehouseId(args.tenantId, args.toWarehouseId, tx)
+      if (from.stockLocked || to.stockLocked) {
+        throw new BadRequestException('Cet entrepôt est géré par Shipper — stock non modifiable')
+      }
       for (const line of lines) {
         const qty = Math.trunc(line.qty)
         const fromLevel = await this.lockLevel(tx, line.variantId, from.id)

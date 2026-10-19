@@ -34,6 +34,8 @@ export function mapShopifyOrder(payload: unknown): NormalizedOrder {
   const phone = normalizeTnPhone(
     String(shipping.phone ?? customer.phone ?? order.phone ?? ''),
   )
+  const otherRaw = String(customer.phone && shipping.phone && customer.phone !== shipping.phone ? customer.phone : '')
+  const phone2 = otherRaw ? normalizeTnPhone(otherRaw) : ''
 
   const gateways = Array.isArray(order.payment_gateway_names) ? order.payment_gateway_names : []
   const gateway = String(order.gateway ?? gateways[0] ?? '')
@@ -63,6 +65,7 @@ export function mapShopifyOrder(payload: unknown): NormalizedOrder {
     customer: {
       name,
       phone,
+      ...(phone2 && phone2 !== phone ? { phone2 } : {}),
       email: order.email ? String(order.email) : customer.email ? String(customer.email) : undefined,
     },
     shipping: {

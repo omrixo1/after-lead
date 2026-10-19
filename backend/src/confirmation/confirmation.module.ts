@@ -1,5 +1,6 @@
 import { Module, forwardRef } from '@nestjs/common'
 
+import { FulfillmentModule } from '../fulfillment/fulfillment.module'
 import { InventoryModule } from '../inventory/inventory.module'
 import { OrdersModule } from '../orders/orders.module'
 import { ConfirmationClaimService } from './confirmation-claim.service'
@@ -9,7 +10,11 @@ import { ConfirmationService } from './confirmation.service'
 import { ConfirmationSupervisorService } from './confirmation-supervisor.service'
 
 @Module({
-  imports: [forwardRef(() => InventoryModule), forwardRef(() => OrdersModule)],
+  imports: [
+    forwardRef(() => InventoryModule),
+    forwardRef(() => OrdersModule),
+    forwardRef(() => FulfillmentModule),
+  ],
   controllers: [ConfirmationController],
   providers: [
     ConfirmationService,

@@ -271,6 +271,29 @@ export class AppsObservabilityService {
       /* ignore */
     }
 
+    try {
+      const unknown = await this.prisma.shipmentEvent.groupBy({
+        by: ['rawStatus'],
+        where: { source: 'shipper', message: 'Statut inconnu' },
+        _count: { _all: true },
+      })
+      if (unknown.length) {
+        const lines = unknown
+          .sort((a, b) => b._count._all - a._count._all)
+          .map((row) => `${row.rawStatus} (${row._count._all})`)
+        alerts.push({
+          severity: 'P1',
+          code: 'shipper_unknown_status',
+          title: 'Statuts Shipper inconnus',
+          detail: lines.join(', '),
+          href: '/monitoring',
+          meta: { statuses: unknown.map((row) => ({ raw: row.rawStatus, count: row._count._all })) },
+        })
+      }
+    } catch {
+      /* Monitoring ne doit pas tomber si le journal Shipper est indisponible */
+    }
+
     return { alerts, generatedAt: new Date().toISOString() }
   }
 

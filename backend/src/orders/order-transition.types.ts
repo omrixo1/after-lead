@@ -1,4 +1,10 @@
-import type { OrderStatus, Prisma } from '@prisma/client'
+import type {
+  DeliveryFailureReason,
+  OrderCancelReason,
+  OrderReturnReason,
+  OrderStatus,
+  Prisma,
+} from '@prisma/client'
 
 import type { StoredOrderLine } from '../inventory/inventory.types'
 
@@ -45,9 +51,19 @@ export type TransitionContext = {
   /** Profondeur d’automatisation déjà consommée. 3 coupe la chaîne. */
   automationDepth?: number
   causedByRuleId?: string | null
+  cancelReason?: OrderCancelReason | null
+  deliveryFailureReason?: DeliveryFailureReason | null
+  returnReason?: OrderReturnReason | null
+  /** Report de passage livreur. N’est pas un statut. */
+  deliveryRescheduleAt?: Date | null
+  /** Livraison partielle : quantités gardées et montant encaissé. */
+  partialDelivery?: {
+    accepted: Array<{ lineIndex: number; quantity: number }>
+    amountCollected: number
+  }
 }
 
-export type StockEffect = 'NONE' | 'RESERVE' | 'RELEASE' | 'SHIP' | 'RETURN'
+export type StockEffect = 'NONE' | 'RESERVE' | 'RELEASE' | 'SHIP' | 'RETURN' | 'PARTIAL'
 
 export type TransitionResult = {
   orderId: string
