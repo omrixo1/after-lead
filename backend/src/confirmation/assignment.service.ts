@@ -1,0 +1,299 @@
+import { BadRequestException, Injectable } from '@nestjs/common'
+import { AgentPresenceStatus, OrderStatus, Prisma } from '@prisma/client'
+
+import { PrismaService } from '../prisma/prisma.service'
+import {
+  isOfflineTooLong,
+  matchRoutingTeam,
+  pickMember,
+  preferredAgent,
+  type MemberStat,
+  type RoutingRule,
+  type SplitMode,
+} from './assignment'
+
+type AssignmentSettings = {
+  assignmentMode?: string
+  assignmentSplit?: string
+  assignmentWeights?: Record<string, number>
+  assignmentRouting?: RoutingRule[]
+  assignmentMaxOpen?: number
+  assignmentOfflineMin?: number
+}
+
+const OPEN_STATUSES: OrderStatus[] = [OrderStatus.PENDING, OrderStatus.POSTPONED, OrderStatus.CONFIRMED]
+
+@Injectable()
+export class AssignmentService {
+  private cursors = new Map<string, number>()
+
+  constructor(private readonly prisma: PrismaService) {}
+
+  settingsFromRow(row: {
+    assignmentMode?: string | null
+    assignmentSplit?: string | null
+    assignmentWeights?: unknown
+    assignmentRouting?: unknown
+    assignmentMaxOpen?: number | null
+    assignmentOfflineMin?: number | null
+  } | null): AssignmentSettings {
+    const weights =
+      row?.assignmentWeights && typeof row.assignmentWeights === 'object' && !Array.isArray(row.assignmentWeights)
+        ? (row.assignmentWeights as Record<string, number>)
+        : {}
+    const routing = Array.isArray(row?.assignmentRouting)
+      ? (row.assignmentRouting as RoutingRule[])
+      : []
+    return {
+      assignmentMode: row?.assignmentMode === 'PUSH' ? 'PUSH' : 'SHARED_POOL',
+      assignmentSplit:
+        row?.assignmentSplit === 'weighted' || row?.assignmentSplit === 'confirm_rate'
+          ? row.assignmentSplit
+          : 'round_robin',
+      assignmentWeights: weights,
+      assignmentRouting: routing,
+      assignmentMaxOpen: row?.assignmentMaxOpen ?? 20,
+      assignmentOfflineMin: row?.assignmentOfflineMin ?? 15,
+    }
+  }
+
+  /** Après un appel sans réponse : libère l’agent si le réglage le demande. */
+  async releaseAfterNoContact(tenantId: string, orderId: string): Promise<void> {
+    const row = await this.prisma.tenantConfirmationSettings.findUnique({ where: { tenantId } })
+    if (row?.reassignAfterNoAnswer !== true || row.assignmentMode !== 'PUSH') return
+    await this.prisma.order.updateMany({
+      where: { id: orderId, tenantId, assignedUserId: { not: null } },
+      data: { assignedUserId: null },
+    })
+    await this.assignOnStageEntry(tenantId, orderId)
+  }
+
+  /** Attribue une commande qui vient d’entrer dans une étape. Idempotent et atomique. */
+  async assignOnStageEntry(tenantId: string, orderId: string): Promise<string | null> {
+    const row = await this.prisma.tenantConfirmationSettings.findUnique({ where: { tenantId } })
+    const settings = this.settingsFromRow(row)
+    if (settings.assignmentMode !== 'PUSH') return null
+
+    const order = await this.prisma.order.findFirst({
+      where: { id: orderId, tenantId },
+      select: {
+        id: true,
+        stageId: true,
+        assignedUserId: true,
+        customerPhone: true,
+        shippingGov: true,
+        shippingCity: true,
+        source: true,
+        connectionId: true,
+        lines: true,
+      },
+    })
+    if (!order || order.assignedUserId || !order.stageId) return order?.assignedUserId ?? null
+
+    const teamId = await this.teamForOrder(tenantId, { ...order, stageId: order.stageId }, settings)
+    if (!teamId) return null
+    const members = await this.memberStats(tenantId, order.stageId, teamId, settings)
+    const previous = await this.previousAgent(tenantId, order.customerPhone)
+    const preferred = preferredAgent(
+      members.map((member) => member.userId),
+      previous,
+      members,
+      settings.assignmentMaxOpen ?? 20,
+    )
+    const cursorKey = `${tenantId}:${order.stageId}`
+    const pickedRow = preferred
+      ? null
+      : pickMember(
+          members,
+          (settings.assignmentSplit ?? 'round_robin') as SplitMode,
+          this.cursors.get(cursorKey) ?? 0,
+          settings.assignmentMaxOpen ?? 20,
+        )
+    const picked = preferred ?? pickedRow?.userId ?? null
+    if (!picked) return null
+    if (pickedRow) this.cursors.set(cursorKey, pickedRow.nextCursor)
+
+    // Un seul UPDATE conditionnel : deux appels concurrents ne peuvent pas attribuer deux fois.
+    const updated = await this.prisma.order.updateMany({
+      where: { id: orderId, tenantId, assignedUserId: null },
+      data: { assignedUserId: picked, assignedTeamId: teamId },
+    })
+    if (updated.count !== 1) return null
+    const current = await this.prisma.order.findFirst({
+      where: { id: orderId, tenantId },
+      select: { assignedUserId: true },
+    })
+    return current?.assignedUserId === picked ? picked : null
+  }
+
+  async reassign(tenantId: string, orderId: string, toUserId: string) {
+    const member = await this.prisma.membership.findFirst({
+      where: { tenantId, userId: toUserId, disabledAt: null },
+      select: { userId: true },
+    })
+    if (!member) throw new BadRequestException('Agent introuvable ou désactivé')
+    await this.prisma.order.updateMany({
+      where: { id: orderId, tenantId },
+      data: { assignedUserId: toUserId },
+    })
+    return { ok: true as const, assignedUserId: toUserId }
+  }
+
+  /** Réattribue les commandes dont l’agent est hors ligne depuis trop longtemps. */
+  async reassignOffline(tenantId: string, offlineMin: number): Promise<number> {
+    const stale = (
+      await this.prisma.agentPresence.findMany({
+        where: { tenantId, status: { not: AgentPresenceStatus.ONLINE } },
+        select: { userId: true, updatedAt: true },
+      })
+    ).filter((row) => isOfflineTooLong(row.updatedAt, new Date(), offlineMin))
+    if (stale.length === 0) return 0
+    const cleared = await this.prisma.order.updateMany({
+      where: {
+        tenantId,
+        assignedUserId: { in: stale.map((row) => row.userId) },
+        status: { in: OPEN_STATUSES },
+      },
+      data: { assignedUserId: null },
+    })
+    const orders = await this.prisma.order.findMany({
+      where: { tenantId, assignedUserId: null, status: { in: OPEN_STATUSES }, stageId: { not: null } },
+      select: { id: true },
+      take: 200,
+    })
+    for (const order of orders) await this.assignOnStageEntry(tenantId, order.id)
+    return cleared.count
+  }
+
+  async supervision(tenantId: string) {
+    const rows = await this.prisma.order.groupBy({
+      by: ['assignedUserId'],
+      where: { tenantId, assignedUserId: { not: null }, status: { in: OPEN_STATUSES } },
+      _count: { _all: true },
+    })
+    const users = await this.prisma.user.findMany({
+      where: { id: { in: rows.map((row) => row.assignedUserId!).filter(Boolean) } },
+      select: { id: true, fullName: true, email: true },
+    })
+    const byId = new Map(users.map((user) => [user.id, user.fullName || user.email]))
+    return rows.map((row) => ({
+      userId: row.assignedUserId,
+      name: byId.get(row.assignedUserId!) ?? row.assignedUserId,
+      openCount: row._count._all,
+    }))
+  }
+
+  private async teamForOrder(
+    tenantId: string,
+    order: {
+      stageId: string
+      shippingGov: string | null
+      shippingCity: string | null
+      source: string
+      connectionId: string | null
+      lines: unknown
+    },
+    settings: AssignmentSettings,
+  ): Promise<string | null> {
+    const productIds = (Array.isArray(order.lines) ? order.lines : []).map((line) =>
+      String((line as { variantId?: string; sku?: string }).variantId ?? (line as { sku?: string }).sku ?? ''),
+    )
+    const routed = matchRoutingTeam(settings.assignmentRouting ?? [], {
+      productIds,
+      store: order.connectionId ?? order.source,
+      governorate: order.shippingGov,
+      city: order.shippingCity,
+    })
+    if (routed) return routed
+    const stageTeams = await this.prisma.orderStageTeam.findMany({
+      where: { stageId: order.stageId, team: { tenantId } },
+      select: { teamId: true },
+    })
+    return stageTeams[0]?.teamId ?? null
+  }
+
+  private async memberStats(
+    tenantId: string,
+    stageId: string,
+    teamId: string,
+    settings: AssignmentSettings,
+  ): Promise<MemberStat[]> {
+    const [teamMembers, presences, open, assigned, confirmed, attempts] = await Promise.all([
+      this.prisma.workTeamMember.findMany({ where: { teamId }, select: { userId: true } }),
+      this.prisma.agentPresence.findMany({ where: { tenantId }, select: { userId: true, status: true } }),
+      this.prisma.order.groupBy({
+        by: ['assignedUserId'],
+        where: { tenantId, stageId, status: { in: OPEN_STATUSES }, assignedUserId: { not: null } },
+        _count: { _all: true },
+      }),
+      this.prisma.order.groupBy({
+        by: ['assignedUserId'],
+        where: { tenantId, assignedUserId: { not: null } },
+        _count: { _all: true },
+      }),
+      this.prisma.confirmationAttempt.groupBy({
+        by: ['agentUserId'],
+        where: { tenantId, outcome: 'confirmed', createdAt: { gte: new Date(Date.now() - 24 * 3_600_000) } },
+        _count: { _all: true },
+      }),
+      this.prisma.confirmationAttempt.groupBy({
+        by: ['agentUserId'],
+        where: { tenantId, createdAt: { gte: new Date(Date.now() - 24 * 3_600_000) } },
+        _count: { _all: true },
+      }),
+    ])
+    const online = new Map(presences.map((row) => [row.userId, row.status === AgentPresenceStatus.ONLINE]))
+    const openBy = new Map(open.map((row) => [row.assignedUserId, row._count._all]))
+    const assignedBy = new Map(assigned.map((row) => [row.assignedUserId, row._count._all]))
+    const confirmedBy = new Map(confirmed.map((row) => [row.agentUserId, row._count._all]))
+    const attemptsBy = new Map(attempts.map((row) => [row.agentUserId, row._count._all]))
+    return teamMembers.map((member) => {
+      const total = attemptsBy.get(member.userId) ?? 0
+      return {
+        userId: member.userId,
+        online: online.get(member.userId) === true,
+        onLeave: false,
+        openCount: openBy.get(member.userId) ?? 0,
+        assignedCount: assignedBy.get(member.userId) ?? 0,
+        weight: Number(settings.assignmentWeights?.[member.userId] ?? 1) || 1,
+        confirmRate: total > 0 ? (confirmedBy.get(member.userId) ?? 0) / total : 0,
+      }
+    })
+  }
+
+  private async previousAgent(tenantId: string, phone: string): Promise<string | null> {
+    const attempt = await this.prisma.confirmationAttempt.findFirst({
+      where: { tenantId, order: { customerPhone: phone }, contactMade: true },
+      orderBy: { createdAt: 'desc' },
+      select: { agentUserId: true },
+    })
+    return attempt?.agentUserId ?? null
+  }
+}
+
+export function assignmentSettingsPatch(patch: Record<string, unknown>): Prisma.TenantConfirmationSettingsUpdateInput {
+  const data: Prisma.TenantConfirmationSettingsUpdateInput = {}
+  if (patch.assignmentMode != null) {
+    data.assignmentMode = patch.assignmentMode === 'PUSH' ? 'PUSH' : 'SHARED_POOL'
+  }
+  if (patch.assignmentSplit != null) {
+    data.assignmentSplit =
+      patch.assignmentSplit === 'weighted' || patch.assignmentSplit === 'confirm_rate'
+        ? patch.assignmentSplit
+        : 'round_robin'
+  }
+  if (patch.assignmentWeights != null) {
+    data.assignmentWeights = patch.assignmentWeights as Prisma.InputJsonValue
+  }
+  if (patch.assignmentRouting != null) {
+    data.assignmentRouting = patch.assignmentRouting as Prisma.InputJsonValue
+  }
+  if (patch.assignmentMaxOpen != null) {
+    data.assignmentMaxOpen = Math.max(1, Math.floor(Number(patch.assignmentMaxOpen) || 20))
+  }
+  if (patch.assignmentShowPool != null) data.assignmentShowPool = Boolean(patch.assignmentShowPool)
+  if (patch.assignmentOfflineMin != null) {
+    data.assignmentOfflineMin = Math.max(1, Math.floor(Number(patch.assignmentOfflineMin) || 15))
+  }
+  return data
+}

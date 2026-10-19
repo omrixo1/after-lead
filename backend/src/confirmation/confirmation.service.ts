@@ -30,6 +30,7 @@ import { appendOrderEvents } from '../orders/order-domain-events'
 import { OrderTransitionService } from '../orders/order-transition.service'
 import { OrderWorkflowService } from '../orders/order-workflow.service'
 import { PrismaService } from '../prisma/prisma.service'
+import { AssignmentService } from './assignment.service'
 import { defaultCallOutcomeRules, type CallOutcomeRule } from './call-outcome-rules'
 import { ConfirmationClaimService } from './confirmation-claim.service'
 import { ConfirmationQueueEventsService } from './confirmation-queue-events.service'
@@ -74,6 +75,7 @@ export class ConfirmationService {
     @Optional() private readonly stock?: StockService,
     @Optional() @Inject(forwardRef(() => ShipperService)) private readonly shipper?: ShipperService,
     @Optional() private readonly workflow?: OrderWorkflowService,
+    @Optional() private readonly assignments?: AssignmentService,
   ) {
     this.stock?.setQueueEvents(this.queueEvents)
   }
@@ -666,6 +668,10 @@ export class ConfirmationService {
           data: { stageId: planned.stageId },
         })
       }
+      if (!planned.contactMade) {
+        await this.assignments?.releaseAfterNoContact(args.tenantId, order.id)
+      }
+      await this.assignments?.assignOnStageEntry(args.tenantId, order.id)
 
       const attempt = await this.prisma.$transaction(async (tx) => {
         const created = await tx.confirmationAttempt.create({
@@ -1023,6 +1029,21 @@ export class ConfirmationService {
         row.queueOrder === 'recent' || row.queueOrder === 'oldest' ? row.queueOrder : 'priority',
       reassignAfterNoAnswer: row.reassignAfterNoAnswer === true,
       callRecordingEnabled: row.callRecordingEnabled === true,
+      assignmentMode: row.assignmentMode === 'PUSH' ? 'PUSH' : 'SHARED_POOL',
+      assignmentSplit:
+        row.assignmentSplit === 'weighted' || row.assignmentSplit === 'confirm_rate'
+          ? row.assignmentSplit
+          : 'round_robin',
+      assignmentWeights:
+        row.assignmentWeights && typeof row.assignmentWeights === 'object' && !Array.isArray(row.assignmentWeights)
+          ? (row.assignmentWeights as Record<string, number>)
+          : {},
+      assignmentRouting: Array.isArray(row.assignmentRouting)
+        ? (row.assignmentRouting as TenantConfirmationSettingsDto['assignmentRouting'])
+        : [],
+      assignmentMaxOpen: row.assignmentMaxOpen ?? 20,
+      assignmentShowPool: row.assignmentShowPool === true,
+      assignmentOfflineMin: row.assignmentOfflineMin ?? 15,
     }
   }
 
@@ -1117,6 +1138,13 @@ export class ConfirmationService {
         queueOrder: next.queueOrder ?? 'priority',
         reassignAfterNoAnswer: next.reassignAfterNoAnswer === true,
         callRecordingEnabled: next.callRecordingEnabled === true,
+        assignmentMode: next.assignmentMode ?? 'SHARED_POOL',
+        assignmentSplit: next.assignmentSplit ?? 'round_robin',
+        assignmentWeights: (next.assignmentWeights ?? {}) as Prisma.InputJsonValue,
+        assignmentRouting: (next.assignmentRouting ?? []) as Prisma.InputJsonValue,
+        assignmentMaxOpen: next.assignmentMaxOpen ?? 20,
+        assignmentShowPool: next.assignmentShowPool === true,
+        assignmentOfflineMin: next.assignmentOfflineMin ?? 15,
         updatedAt: new Date(),
       },
       update: {
@@ -1149,6 +1177,13 @@ export class ConfirmationService {
         queueOrder: next.queueOrder ?? 'priority',
         reassignAfterNoAnswer: next.reassignAfterNoAnswer === true,
         callRecordingEnabled: next.callRecordingEnabled === true,
+        assignmentMode: next.assignmentMode ?? 'SHARED_POOL',
+        assignmentSplit: next.assignmentSplit ?? 'round_robin',
+        assignmentWeights: (next.assignmentWeights ?? {}) as Prisma.InputJsonValue,
+        assignmentRouting: (next.assignmentRouting ?? []) as Prisma.InputJsonValue,
+        assignmentMaxOpen: next.assignmentMaxOpen ?? 20,
+        assignmentShowPool: next.assignmentShowPool === true,
+        assignmentOfflineMin: next.assignmentOfflineMin ?? 15,
         updatedAt: new Date(),
       },
     })

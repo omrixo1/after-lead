@@ -343,7 +343,7 @@ export class ConfirmationClaimService {
           args.excludeOrderId,
           args.excludePhone,
         )
-        const orderBySql = this.orderBySql(args.settings, multiStore >= 2)
+        const orderBySql = this.orderBySql(args.settings, multiStore >= 2, args.agentUserId)
         const tierSql = this.tierCaseSql(args.settings)
         const skipped = new Set<string>()
 
@@ -505,15 +505,23 @@ export class ConfirmationClaimService {
       : `(0::double precision)`
   }
 
-  private orderBySql(settings: TenantConfirmationSettingsDto, useStorePriority: boolean): string {
+  private orderBySql(
+    settings: TenantConfirmationSettingsDto,
+    useStorePriority: boolean,
+    agentUserId?: string,
+  ): string {
+    const assignedFirst =
+      settings.assignmentMode === 'PUSH' && agentUserId
+        ? `(CASE WHEN o."assignedUserId" = '${agentUserId.replace(/'/g, "''")}' THEN 0 ELSE 1 END) ASC, `
+        : ''
     if (settings.queueOrder === 'recent') {
-      return `ORDER BY o."createdAt" DESC, o.id ASC`
+      return `ORDER BY ${assignedFirst}o."createdAt" DESC, o.id ASC`
     }
     if (settings.queueOrder === 'oldest') {
-      return `ORDER BY o."createdAt" ASC, o.id ASC`
+      return `ORDER BY ${assignedFirst}o."createdAt" ASC, o.id ASC`
     }
     if (!settings.prioritizeEnabled) {
-      return `ORDER BY COALESCE(o."callbackAt", o."createdAt") ASC, o.id ASC`
+      return `ORDER BY ${assignedFirst}COALESCE(o."callbackAt", o."createdAt") ASC, o.id ASC`
     }
     const { order } = resolvePriorityParams(settings)
     const matchers = enabledMatchers(order)
@@ -553,7 +561,8 @@ export class ConfirmationClaimService {
       parts.unshift(`COALESCE(o."callbackAt", o."createdAt") ASC`)
     }
     parts.push(`o.id ASC`)
-    return `ORDER BY\n        ${parts.join(',\n        ')}`
+    const assigned = assignedFirst.replace(/,\s*$/, '')
+    return assigned ? `ORDER BY ${assigned},\n        ${parts.join(',\n        ')}` : `ORDER BY\n        ${parts.join(',\n        ')}`
   }
 
   /** First matching DispatchRule wins; POOL / no match → any agent; AGENT/TEAM → restricted. */

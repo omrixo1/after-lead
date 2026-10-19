@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 
 import { useAuth } from '@/auth/auth-context'
 import {
+  fetchAssignmentSupervision,
   fetchConfirmationSettings,
   fetchUnreachableOrders,
   patchConfirmationSettings,
@@ -67,6 +68,9 @@ export function SettingsConfirmationPage() {
 
   const [settings, setSettings] = useState<TenantConfirmationSettings | null>(null)
   const [stages, setStages] = useState<WorkflowStage[]>([])
+  const [assignmentCounts, setAssignmentCounts] = useState<
+    Array<{ userId: string; name: string; openCount: number }>
+  >([])
   const [baseline, setBaseline] = useState<TenantConfirmationSettings | null>(null)
   const [unreachable, setUnreachable] = useState<
     Array<{
@@ -116,10 +120,14 @@ export function SettingsConfirmationPage() {
       fetchUnreachableOrders(token),
       fetchOrderSources(token),
       fetchWorkflow(token).catch(() => ({ stages: [] as WorkflowStage[] })),
+      fetchAssignmentSupervision(token).catch(
+        () => [] as Array<{ userId: string; name: string; openCount: number }>,
+      ),
     ])
-      .then(([s, u, sources, workflow]) => {
+      .then(([s, u, sources, workflow, counts]) => {
         if (cancelled) return
         setStages(workflow.stages)
+        setAssignmentCounts(counts)
         const normalized: TenantConfirmationSettings = {
           ...s,
           maxRecalls: s.maxRecalls ?? 5,
@@ -632,6 +640,98 @@ export function SettingsConfirmationPage() {
                 placeholder="Puisque vous confirmez, je peux aussi vous proposer…"
               />
             </SettingsField>
+          ) : null}
+        </SettingsSection>
+
+        <SettingsSection
+          title="Attribution"
+          description="File partagée, ou attribution automatique dès l’entrée dans une étape."
+        >
+          <div className="grid gap-4 sm:grid-cols-2">
+            <SettingsField label="Mode d'attribution">
+              <select
+                className={sx.control}
+                disabled={!canManage}
+                value={settings.assignmentMode ?? 'SHARED_POOL'}
+                onChange={(e) =>
+                  setSettings((s) =>
+                    s ? { ...s, assignmentMode: e.target.value === 'PUSH' ? 'PUSH' : 'SHARED_POOL' } : s,
+                  )
+                }
+              >
+                <option value="SHARED_POOL">File partagée</option>
+                <option value="PUSH">Attribution automatique</option>
+              </select>
+            </SettingsField>
+            <SettingsField label="Répartition">
+              <select
+                className={sx.control}
+                disabled={!canManage || settings.assignmentMode !== 'PUSH'}
+                value={settings.assignmentSplit ?? 'round_robin'}
+                onChange={(e) =>
+                  setSettings((s) =>
+                    s
+                      ? {
+                          ...s,
+                          assignmentSplit: e.target.value as TenantConfirmationSettings['assignmentSplit'],
+                        }
+                      : s,
+                  )
+                }
+              >
+                <option value="round_robin">Équitable</option>
+                <option value="weighted">Pondérée (% par membre)</option>
+                <option value="confirm_rate">Par taux de confirmation</option>
+              </select>
+            </SettingsField>
+            <SettingsField label="Limite par personne (par étape)">
+              <input
+                type="number"
+                min={1}
+                className={sx.control}
+                disabled={!canManage || settings.assignmentMode !== 'PUSH'}
+                value={settings.assignmentMaxOpen ?? 20}
+                onChange={(e) =>
+                  setSettings((s) => (s ? { ...s, assignmentMaxOpen: Number(e.target.value) || 20 } : s))
+                }
+              />
+            </SettingsField>
+            <SettingsField label="Hors ligne depuis (minutes)">
+              <input
+                type="number"
+                min={1}
+                className={sx.control}
+                disabled={!canManage || settings.assignmentMode !== 'PUSH'}
+                value={settings.assignmentOfflineMin ?? 15}
+                onChange={(e) =>
+                  setSettings((s) => (s ? { ...s, assignmentOfflineMin: Number(e.target.value) || 15 } : s))
+                }
+              />
+            </SettingsField>
+          </div>
+          <SettingsToggleRow
+            label="Ensuite, montrer la file partagée"
+            help="Après ses commandes attribuées, l’agent voit aussi le pool non attribué."
+            checked={settings.assignmentShowPool === true}
+            disabled={!canManage || settings.assignmentMode !== 'PUSH'}
+            onCheckedChange={(checked) =>
+              setSettings((s) => (s ? { ...s, assignmentShowPool: checked } : s))
+            }
+          />
+          <p className="mt-3 text-[13px] text-[var(--settings-body,#525252)]">
+            Les équipes par étape se règlent dans Workflow des commandes. Seuls les membres en ligne et
+            sous la limite reçoivent des commandes ; un client récurrent revient à son agent s’il est
+            disponible.
+          </p>
+          {assignmentCounts.length > 0 ? (
+            <ul className="mt-3 divide-y divide-[var(--settings-border,#e5e5e5)] text-[13px]">
+              {assignmentCounts.map((row) => (
+                <li key={row.userId} className="flex items-center justify-between py-2">
+                  <span>{row.name}</span>
+                  <span>{row.openCount} commande(s) ouverte(s)</span>
+                </li>
+              ))}
+            </ul>
           ) : null}
         </SettingsSection>
 

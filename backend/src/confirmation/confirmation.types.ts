@@ -196,6 +196,13 @@ export type TenantConfirmationSettingsDto = {
   queueOrder?: 'recent' | 'oldest' | 'priority'
   reassignAfterNoAnswer?: boolean
   callRecordingEnabled?: boolean
+  assignmentMode?: 'SHARED_POOL' | 'PUSH'
+  assignmentSplit?: 'round_robin' | 'weighted' | 'confirm_rate'
+  assignmentWeights?: Record<string, number>
+  assignmentRouting?: import('./assignment').RoutingRule[]
+  assignmentMaxOpen?: number
+  assignmentShowPool?: boolean
+  assignmentOfflineMin?: number
 }
 
 /** Outcomes sans contact client — seuls à compter dans attemptCount. */

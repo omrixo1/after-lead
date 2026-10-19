@@ -3,6 +3,7 @@ import { Module, forwardRef } from '@nestjs/common'
 import { FulfillmentModule } from '../fulfillment/fulfillment.module'
 import { InventoryModule } from '../inventory/inventory.module'
 import { OrdersModule } from '../orders/orders.module'
+import { AssignmentService } from './assignment.service'
 import { ConfirmationClaimService } from './confirmation-claim.service'
 import { ConfirmationController } from './confirmation.controller'
 import { ConfirmationQueueEventsService } from './confirmation-queue-events.service'
@@ -21,7 +22,8 @@ import { ConfirmationSupervisorService } from './confirmation-supervisor.service
     ConfirmationClaimService,
     ConfirmationSupervisorService,
     ConfirmationQueueEventsService,
+    AssignmentService,
   ],
-  exports: [ConfirmationService, ConfirmationQueueEventsService],
+  exports: [ConfirmationService, ConfirmationQueueEventsService, AssignmentService],
 })
 export class ConfirmationModule {}

@@ -91,6 +91,20 @@ export type TenantConfirmationSettings = {
   queueOrder?: 'recent' | 'oldest' | 'priority'
   reassignAfterNoAnswer?: boolean
   callRecordingEnabled?: boolean
+  assignmentMode?: 'SHARED_POOL' | 'PUSH'
+  assignmentSplit?: 'round_robin' | 'weighted' | 'confirm_rate'
+  assignmentWeights?: Record<string, number>
+  assignmentRouting?: Array<{ kind: 'product' | 'store' | 'governorate' | 'city'; value: string; teamId: string }>
+  assignmentMaxOpen?: number
+  assignmentShowPool?: boolean
+  assignmentOfflineMin?: number
+}
+
+export function fetchAssignmentSupervision(token: string) {
+  return apiFetch<Array<{ userId: string; name: string; openCount: number }>>(
+    '/confirmation/assignment/supervision',
+    { token },
+  )
 }
 
 export type CallOutcomeRule = {

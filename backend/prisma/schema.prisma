@@ -1016,6 +1016,20 @@ model TenantConfirmationSettings {
   reassignAfterNoAnswer Boolean @default(false)
   /// Bientôt. Le drapeau est stocké, l’enregistrement n’est pas branché.
   callRecordingEnabled Boolean @default(false)
+  /// SHARED_POOL (file partagée) | PUSH (attribution automatique).
+  assignmentMode      String  @default("SHARED_POOL")
+  /// round_robin | weighted | confirm_rate
+  assignmentSplit     String  @default("round_robin")
+  /// { userId: part en % } pour le mode pondéré.
+  assignmentWeights   Json    @default("{}")
+  /// Règles ordonnées : première qui correspond gagne, sinon équipe de l’étape.
+  assignmentRouting   Json    @default("[]")
+  /// Plafond de commandes ouvertes par personne et par étape.
+  assignmentMaxOpen   Int     @default(20)
+  /// Afficher le pool partagé après les commandes attribuées, en mode PUSH.
+  assignmentShowPool  Boolean @default(false)
+  /// Minutes hors ligne avant réattribution.
+  assignmentOfflineMin Int    @default(15)
   updatedAt           DateTime @updatedAt
 }
 

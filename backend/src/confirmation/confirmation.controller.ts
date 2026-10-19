@@ -21,6 +21,7 @@ import { SkipTenantCheck } from '../common/decorators/skip-tenant.decorator'
 import { TenantRoles } from '../common/decorators/tenant-roles.decorator'
 import { TenantRoleGuard } from '../common/guards/tenant-role.guard'
 import { TenantContextService } from '../common/tenant/tenant-context.service'
+import { AssignmentService } from './assignment.service'
 import { ConfirmationQueueEventsService } from './confirmation-queue-events.service'
 import { ConfirmationService } from './confirmation.service'
 import { ConfirmationSupervisorService } from './confirmation-supervisor.service'
@@ -50,6 +51,7 @@ export class ConfirmationController {
     private readonly supervisor: ConfirmationSupervisorService,
     private readonly queueEvents: ConfirmationQueueEventsService,
     private readonly tenantContext: TenantContextService,
+    private readonly assignments: AssignmentService,
   ) {}
 
   /**
@@ -277,6 +279,34 @@ export class ConfirmationController {
     }
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
     return this.confirmation.updateSettings(tenantId, body)
+  }
+
+  @Get('assignment/supervision')
+  @TenantRoles(...MANAGERS)
+  async assignmentSupervision(@Req() req: AuthedRequest) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    return this.assignments.supervision(tenantId)
+  }
+
+  @Post('assignment/orders/:id/reassign')
+  @TenantRoles(...MANAGERS)
+  async assignmentReassign(
+    @Req() req: AuthedRequest,
+    @Param('id') id: string,
+    @Body() body: { userId: string },
+  ) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    return this.assignments.reassign(tenantId, id, body.userId)
+  }
+
+  @Post('assignment/reassign-offline')
+  @TenantRoles(...MANAGERS)
+  async assignmentReassignOffline(@Req() req: AuthedRequest) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    const settings = await this.confirmation.getSettings(tenantId)
+    return {
+      reassigned: await this.assignments.reassignOffline(tenantId, settings.assignmentOfflineMin ?? 15),
+    }
   }
 
   @Get('unreachable')
