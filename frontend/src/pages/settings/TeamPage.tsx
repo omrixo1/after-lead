@@ -18,6 +18,7 @@ import {
 } from '@/lib/team-api'
 import { useI18n } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
+import { WorkTeamsSection } from '@/pages/settings/WorkTeamsSection'
 import {
   SettingsModalBody,
   SettingsModalContent,
@@ -300,6 +301,7 @@ export function TeamPage() {
               </ul>
             </SettingsSection>
           ) : null}
+          <WorkTeamsSection />
         </div>
       </>
 

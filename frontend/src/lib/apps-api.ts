@@ -4,7 +4,9 @@ export type AppCatalogItem = {
   key: string
   displayName: string
   logo: string
-  category: 'store' | 'marketplace' | 'sheet' | 'api'
+  category: 'store' | 'marketplace' | 'sheet' | 'api' | 'carrier' | 'fulfillment'
+  section?: 'store' | 'fulfillment'
+  group?: 'channel' | 'carrier' | 'internal' | 'center'
   authType: 'oauth' | 'api_key' | 'webhook_secret'
   description: string
   comingSoon?: boolean
@@ -15,6 +17,12 @@ export type AppCatalogItem = {
     cancel: boolean
     syncProducts: boolean
   }
+}
+
+export type CatalogConnectionBadge = {
+  state: string
+  count: number
+  label: string | null
 }
 
 export type AppConnectionRow = {
@@ -74,6 +82,7 @@ export function peekAppsCatalog() {
 
 /** Catalogue mis en cache (statique) — partagé entre pages Apps. */
 export function getAppsCatalog(token: string) {
+  if (catalogCache?.some((row) => !row.section)) catalogCache = null
   if (catalogCache) return Promise.resolve(catalogCache)
   if (!catalogInflight) {
     catalogInflight = apiFetch<AppCatalogItem[]>('/apps/catalog', { token })
@@ -198,7 +207,7 @@ export function cancelConnectionRequest(token: string, provider: string) {
 }
 
 export function fetchConnectionStates(token: string) {
-  return apiFetch<Record<string, string>>('/apps/connection-states', { token })
+  return apiFetch<Record<string, CatalogConnectionBadge>>('/apps/connection-states', { token })
 }
 
 export function fetchConnectionInstallUrl(token: string, connectionId: string, tenantId?: string) {

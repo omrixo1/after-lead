@@ -12,6 +12,7 @@ import {
   searchVariants,
   type UnmappedPayload,
 } from '@/lib/inventory-api'
+import { fetchShipperUnmapped, linkShipperProduct } from '@/lib/shipper-api'
 import { cn } from '@/lib/utils'
 import { btnPrimary, btnSecondary } from '@/pages/products/products-ui'
 
@@ -25,6 +26,9 @@ export function UnmappedProductsPage() {
   const [picks, setPicks] = useState<Record<string, PickRow[]>>({})
   const [error, setError] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
+  const [shipper, setShipper] = useState<
+    Array<{ id: string; name: string | null; externalSku: string | null; externalVariantId: string }>
+  >([])
 
   function reload() {
     if (!token) return
@@ -33,6 +37,9 @@ export function UnmappedProductsPage() {
       .then(setData)
       .catch((err: Error) => setError(err.message))
       .finally(() => setLoading(false))
+    void fetchShipperUnmapped(token)
+      .then((res) => setShipper(res.items))
+      .catch(() => setShipper([]))
   }
 
   useEffect(() => {
@@ -63,6 +70,42 @@ export function UnmappedProductsPage() {
           Lignes de commandes non liées + mappings canal — relier recalcule le stock réservé
         </p>
       </div>
+
+      {shipper.length ? (
+        <div>
+          <h2 className={cn('mb-2 text-[13px] font-semibold', dt.primary)}>Shipper ({shipper.length})</h2>
+          <ul className={cn('divide-y overflow-hidden rounded-xl border', dt.surface, dt.headerLine)}>
+            {shipper.map((item) => (
+              <li key={item.id} className="flex flex-wrap items-center gap-2 px-4 py-3 text-[13px]">
+                <span className="min-w-[180px]">{item.name || item.externalSku || item.externalVariantId}</span>
+                <input
+                  value={q[item.id] ?? ''}
+                  onChange={(e) => setQ((prev) => ({ ...prev, [item.id]: e.target.value }))}
+                  placeholder="SKU ou nom"
+                  className="h-8 rounded-md border px-2 text-[12px]"
+                />
+                <button type="button" className={btnSecondary} onClick={() => void search(item.id)}>
+                  Chercher
+                </button>
+                {(picks[item.id] ?? []).slice(0, 3).map((pick) => (
+                  <button
+                    key={pick.id}
+                    type="button"
+                    className={btnPrimary}
+                    disabled={!canManage || !token}
+                    onClick={() => {
+                      if (!token) return
+                      void linkShipperProduct(token, item.id, pick.id).then(() => reload())
+                    }}
+                  >
+                    {pick.sku || pick.title}
+                  </button>
+                ))}
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
 
       {error ? (
         <p className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-[13px] text-red-700">{error}</p>

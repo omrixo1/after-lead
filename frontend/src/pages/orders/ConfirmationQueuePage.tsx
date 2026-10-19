@@ -35,6 +35,7 @@ import {
 import { Link } from 'react-router-dom'
 
 import { useAuth } from '@/auth/auth-context'
+import { fetchShipperDivisions } from '@/lib/shipper-api'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -398,11 +399,13 @@ export function ConfirmationQueuePage() {
   const [editForm, setEditForm] = useState({
     customerName: '',
     customerPhone: '',
+    customerPhone2: '',
     shippingAddress: '',
     shippingGov: '',
     shippingCity: '',
     shippingFee: '',
     linesJson: '',
+    fulfillmentDivision2: '',
   })
   const [stockPreview, setStockPreview] = useState<StockPreviewResult | null>(null)
   const [includeRelated, setIncludeRelated] = useState(false)
@@ -410,6 +413,10 @@ export function ConfirmationQueuePage() {
   const [internalNote, setInternalNote] = useState('')
   const [packageOpen, setPackageOpen] = useState(true)
   const [packageOpenDefault, setPackageOpenDefault] = useState(true)
+  const [shipperDivisions, setShipperDivisions] = useState<{
+    level1: Array<{ id: number; name: string }>
+    level2: Array<{ id: number; name: string; parent_id: number | null }>
+  } | null>(null)
 
   useEffect(() => {
     orderRef.current = order
@@ -888,11 +895,13 @@ export function ConfirmationQueuePage() {
       const res = await patchConfirmationOrder(token, order.id, {
         customerName: editForm.customerName,
         customerPhone: editForm.customerPhone,
+        customerPhone2: editForm.customerPhone2 || null,
         shippingAddress: editForm.shippingAddress,
         shippingGov: editForm.shippingGov,
         shippingCity: editForm.shippingCity,
         ...(editForm.shippingFee !== '' ? { shippingFee: Number(editForm.shippingFee) } : {}),
         ...(lines ? { lines } : {}),
+        fulfillmentDivision2: editForm.fulfillmentDivision2 || null,
       })
       setOrder(res.order)
       setEditOpen(false)
@@ -909,10 +918,12 @@ export function ConfirmationQueuePage() {
     setEditForm({
       customerName: order.customerName,
       customerPhone: order.phoneE164 || order.phone,
+      customerPhone2: order.phone2E164 || order.phone2 || '',
       shippingAddress: order.shippingAddress,
       shippingGov: order.shippingGov ?? '',
       shippingCity: order.shippingCity,
       shippingFee: String(order.shippingFee),
+      fulfillmentDivision2: '',
       linesJson: JSON.stringify(
         order.lines.map((l) => ({
           title: l.title,
@@ -2167,6 +2178,7 @@ export function ConfirmationQueuePage() {
               [
                 ['customerName', 'Nom'],
                 ['customerPhone', 'Téléphone'],
+                ['customerPhone2', 'Téléphone 2'],
                 ['shippingAddress', 'Adresse'],
                 ['shippingGov', 'Gouvernorat'],
                 ['shippingCity', 'Ville'],
@@ -2182,6 +2194,14 @@ export function ConfirmationQueuePage() {
                 />
               </label>
             ))}
+            <ShipperDelegationField
+              token={token}
+              gov={editForm.shippingGov}
+              value={editForm.fulfillmentDivision2}
+              divisions={shipperDivisions}
+              onLoad={setShipperDivisions}
+              onChange={(value) => setEditForm((f) => ({ ...f, fulfillmentDivision2: value }))}
+            />
             <label className="grid gap-1 text-[12px] text-neutral-500">
               Lignes (JSON)
               <textarea
@@ -2303,6 +2323,57 @@ function EmptySession({
         Démarrer la session
       </Button>
     </div>
+  )
+}
+
+function ShipperDelegationField({
+  token,
+  gov,
+  value,
+  divisions,
+  onLoad,
+  onChange,
+}: {
+  token: string | null
+  gov: string
+  value: string
+  divisions: {
+    level1: Array<{ id: number; name: string }>
+    level2: Array<{ id: number; name: string; parent_id: number | null }>
+  } | null
+  onLoad: (value: {
+    level1: Array<{ id: number; name: string }>
+    level2: Array<{ id: number; name: string; parent_id: number | null }>
+  }) => void
+  onChange: (value: string) => void
+}) {
+  useEffect(() => {
+    if (!token || divisions) return
+    void fetchShipperDivisions(token)
+      .then(onLoad)
+      .catch(() => undefined)
+  }, [token, divisions, onLoad])
+  if (!divisions?.level1.length) return null
+  const parent = divisions.level1.find((row) => row.name.toLowerCase() === gov.trim().toLowerCase())
+  const options = parent
+    ? divisions.level2.filter((row) => row.parent_id === parent.id)
+    : divisions.level2
+  return (
+    <label className="grid gap-1 text-[12px] text-neutral-500">
+      Délégation Shipper
+      <select
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        className="h-9 rounded-md border border-neutral-200 px-2 text-[13px] dark:border-white/10 dark:bg-[#242424]"
+      >
+        <option value="">À préciser</option>
+        {options.map((row) => (
+          <option key={row.id} value={row.name}>
+            {row.name}
+          </option>
+        ))}
+      </select>
+    </label>
   )
 }
 

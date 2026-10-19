@@ -1,46 +1,76 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
-import { ArrowUpRight, Search, X } from 'lucide-react'
+import { Bell, Search, X } from 'lucide-react'
 
 import { useAuth } from '@/auth/auth-context'
 import { dt as tone, dtFont } from '@/components/data-table'
-import { fetchConnectionStates, getAppsCatalog, peekAppsCatalog, type AppCatalogItem } from '@/lib/apps-api'
+import {
+  fetchConnectionStates,
+  getAppsCatalog,
+  peekAppsCatalog,
+  type AppCatalogItem,
+  type CatalogConnectionBadge,
+} from '@/lib/apps-api'
 import { appLogoBg, appLogoSrc } from '@/lib/apps-logos'
+import { fetchCarrierAccounts, type CarrierAccount } from '@/lib/shipping-api'
 import { useI18n, type MessageKey } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 
-const CATEGORY_KEY = {
-  store: 'apps.category.store',
-  marketplace: 'apps.category.marketplace',
-  sheet: 'apps.category.sheet',
-  api: 'apps.category.api',
-} as const
-
-type CategoryId = keyof typeof CATEGORY_KEY
-type StatusFilter = 'all' | 'available' | 'soon'
+type StatusFilter = 'all' | 'connected' | 'idle' | 'action' | 'soon'
 type SortId = 'nameAsc' | 'nameDesc'
+type CardTone = 'connected' | 'idle' | 'action' | 'soon'
+
+const NOTIFY_KEY = 'apps.notify'
 
 export type AppsScope = 'platform' | 'tenant'
+
+const ACTION_STATES = new Set(['ERROR', 'REQUESTED', 'READY_TO_INSTALL', 'IN_PROGRESS'])
+const HIDDEN_KEYS = new Set(['youcan', 'prestashop', 'google_sheets', 'tunisia_express'])
+
+function sectionOf(app: AppCatalogItem): 'store' | 'fulfillment' {
+  if (app.section === 'fulfillment' || app.section === 'store') return app.section
+  if (app.category === 'carrier' || app.category === 'fulfillment') return 'fulfillment'
+  return 'store'
+}
+
+function toneOf(app: AppCatalogItem, badge?: CatalogConnectionBadge, accounts = 0): CardTone {
+  if (app.comingSoon) return 'soon'
+  if (sectionOf(app) === 'fulfillment') {
+    if (accounts > 0) return 'connected'
+    return 'idle'
+  }
+  if (badge?.state === 'CONNECTED') return 'connected'
+  if (badge && ACTION_STATES.has(badge.state)) return 'action'
+  return 'idle'
+}
 
 export function AppsCatalogPage({ scope: _scope }: { scope: AppsScope }) {
   const { t } = useI18n()
   const { token } = useAuth()
   const [items, setItems] = useState<AppCatalogItem[]>(() => peekAppsCatalog() ?? [])
-  const [states, setStates] = useState<Record<string, string>>({})
+  const [badges, setBadges] = useState<Record<string, CatalogConnectionBadge>>({})
+  const [accounts, setAccounts] = useState<CarrierAccount[]>([])
   const [loading, setLoading] = useState(!peekAppsCatalog())
   const [error, setError] = useState<string | null>(null)
   const [query, setQuery] = useState('')
-  const [category, setCategory] = useState<'all' | CategoryId>('all')
   const [status, setStatus] = useState<StatusFilter>('all')
   const [sort, setSort] = useState<SortId>('nameAsc')
+  const [notified, setNotified] = useState<Record<string, boolean>>({})
   const base = '/app/apps'
+
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem(NOTIFY_KEY)
+      if (raw) setNotified(JSON.parse(raw) as Record<string, boolean>)
+    } catch {
+      /* ignore */
+    }
+  }, [])
 
   useEffect(() => {
     if (!token) return
     let cancelled = false
-
     if (!peekAppsCatalog()) setLoading(true)
-
     getAppsCatalog(token)
       .then((rows) => {
         if (cancelled) return
@@ -52,48 +82,164 @@ export function AppsCatalogPage({ scope: _scope }: { scope: AppsScope }) {
         setError(err.message)
         setLoading(false)
       })
-
-    // Badges en arrière-plan — ne bloque pas l’affichage des cartes
     fetchConnectionStates(token)
-      .then((connectionStates) => {
-        if (!cancelled) setStates(connectionStates)
+      .then((rows) => {
+        if (!cancelled) setBadges(rows)
       })
-      .catch(() => {
-        /* badges optionnels */
+      .catch(() => undefined)
+    fetchCarrierAccounts(token)
+      .then((rows) => {
+        if (!cancelled) setAccounts(rows.items)
       })
-
+      .catch(() => undefined)
     return () => {
       cancelled = true
     }
   }, [token])
 
+  const accountsByKey = useMemo(() => {
+    const map = new Map<string, CarrierAccount[]>()
+    for (const account of accounts) {
+      const list = map.get(account.carrierKey) ?? []
+      list.push(account)
+      map.set(account.carrierKey, list)
+    }
+    return map
+  }, [accounts])
+
   const filtered = useMemo(() => {
     const needle = query.trim().toLowerCase()
     let rows = items.filter((app) => {
-      if (category !== 'all' && app.category !== category) return false
-      if (status === 'available' && app.comingSoon) return false
-      if (status === 'soon' && !app.comingSoon) return false
+      if (HIDDEN_KEYS.has(app.key)) return false
+      const card = toneOf(app, badges[app.key], accountsByKey.get(app.key)?.length ?? 0)
+      if (status !== 'all' && card !== status) return false
       if (!needle) return true
       return (
         app.displayName.toLowerCase().includes(needle) ||
-        app.description.toLowerCase().includes(needle) ||
-        app.key.toLowerCase().includes(needle)
+        app.description.toLowerCase().includes(needle)
       )
     })
     rows = [...rows].sort((a, b) => {
-      const cmp = a.displayName.localeCompare(b.displayName, undefined, { sensitivity: 'base' })
+      const cmp = a.displayName.localeCompare(b.displayName, 'fr', { sensitivity: 'base' })
       return sort === 'nameDesc' ? -cmp : cmp
     })
     return rows
-  }, [items, query, category, status, sort])
+  }, [items, query, status, sort, badges, accountsByKey])
 
-  const hasFilters = query.trim().length > 0 || category !== 'all' || status !== 'all' || sort !== 'nameAsc'
+  const stores = filtered.filter((app) => sectionOf(app) === 'store')
+  const carriers = filtered.filter((app) => sectionOf(app) === 'fulfillment' && (app.group ?? 'carrier') === 'carrier')
+  const internal = filtered.filter((app) => app.group === 'internal')
+  const centers = filtered.filter((app) => app.group === 'center')
+  const fulfillmentCount = carriers.length + internal.length + centers.length
+
+  const hasFilters = query.trim().length > 0 || status !== 'all' || sort !== 'nameAsc'
 
   function clearFilters() {
     setQuery('')
-    setCategory('all')
     setStatus('all')
     setSort('nameAsc')
+  }
+
+  function notify(key: string) {
+    const next = { ...notified, [key]: true }
+    setNotified(next)
+    localStorage.setItem(NOTIFY_KEY, JSON.stringify(next))
+  }
+
+  function renderCard(app: AppCatalogItem) {
+    const carrierAccounts = accountsByKey.get(app.key) ?? []
+    const badge = badges[app.key]
+    const cardTone = toneOf(app, badge, carrierAccounts.length)
+    const soon = cardTone === 'soon'
+    const logo = appLogoSrc(app.key, app.logo)
+    const logoBg = appLogoBg(app.key)
+    const connected = cardTone === 'connected'
+    let subtitle: string | null = null
+    if (sectionOf(app) === 'store' && connected) {
+      subtitle =
+        (badge?.count ?? 0) > 1
+          ? t('apps.manyStores', { count: badge?.count ?? 0 })
+          : badge?.label || t('apps.oneStore')
+    } else if (sectionOf(app) === 'fulfillment' && carrierAccounts.length > 0) {
+      subtitle =
+        carrierAccounts.length > 1
+          ? t('apps.manyAccounts', { count: carrierAccounts.length })
+          : carrierAccounts[0]?.name || t('apps.oneAccount')
+    }
+    const cta = soon
+      ? notified[app.key]
+        ? t('apps.notified')
+        : t('apps.notify')
+      : connected
+        ? t('apps.manage')
+        : t('apps.connect')
+
+    const body = (
+      <div
+        className={cn(
+          'group relative flex h-full flex-col overflow-hidden rounded-2xl border bg-white p-5 shadow-[0_1px_2px_rgba(0,0,0,0.04)] transition duration-200 dark:bg-[#242424] dark:shadow-none',
+          soon
+            ? 'border-dashed border-neutral-300 opacity-80 dark:border-neutral-700'
+            : 'border-neutral-200/90 hover:-translate-y-0.5 hover:border-neutral-300 hover:shadow-[0_8px_24px_rgba(0,0,0,0.08)] dark:border-neutral-800 dark:hover:border-neutral-700',
+        )}
+      >
+        <div className="flex items-start justify-between gap-3">
+          <span
+            className={cn(
+              'inline-flex size-14 shrink-0 items-center justify-center overflow-hidden rounded-2xl border border-black/5 dark:border-white/10',
+              app.key === 'shipper'
+                ? 'bg-[#7ddb40]'
+                : cn(
+                    'p-2.5',
+                    soon ? 'bg-neutral-100 grayscale dark:bg-neutral-900' : logoBg,
+                    'dark:bg-neutral-900',
+                  ),
+            )}
+          >
+            <img src={logo} alt="" className="size-full object-contain" loading="lazy" />
+          </span>
+          <StatusPill tone={cardTone} t={t} />
+        </div>
+        <div className="mt-4 min-w-0 flex-1">
+          <h3 className="truncate text-[15px] font-semibold leading-5 tracking-tight text-neutral-900 dark:text-neutral-100">
+            {app.displayName}
+          </h3>
+          <p className="mt-1.5 line-clamp-2 text-[12.5px] leading-[18px] text-neutral-500 dark:text-neutral-400">
+            {app.description}
+          </p>
+          {subtitle ? (
+            <p className="mt-1 truncate text-[12px] font-medium text-neutral-700 dark:text-neutral-200">
+              {subtitle}
+            </p>
+          ) : null}
+        </div>
+        {soon ? (
+          <button
+            type="button"
+            disabled={Boolean(notified[app.key])}
+            onClick={() => notify(app.key)}
+            className="mt-4 inline-flex items-center gap-1.5 border-t border-neutral-100 pt-3 text-left text-[12px] font-medium text-neutral-500 disabled:cursor-default dark:border-neutral-800"
+          >
+            <Bell className="size-3.5" />
+            {cta}
+          </button>
+        ) : (
+          <div className="mt-4 border-t border-neutral-100 pt-3 text-[12px] font-medium text-neutral-500 transition group-hover:text-neutral-800 dark:border-neutral-800 dark:group-hover:text-neutral-200">
+            {cta}
+          </div>
+        )}
+      </div>
+    )
+    if (soon) return <div key={app.key}>{body}</div>
+    return (
+      <Link
+        key={app.key}
+        to={`${base}/${app.key}`}
+        className="block outline-none focus-visible:rounded-2xl focus-visible:ring-2 focus-visible:ring-neutral-400"
+      >
+        {body}
+      </Link>
+    )
   }
 
   return (
@@ -118,15 +264,11 @@ export function AppsCatalogPage({ scope: _scope }: { scope: AppsScope }) {
             </button>
           ) : null}
         </label>
-        <FilterSelect ariaLabel={t('apps.filter.allCategories')} value={category} onChange={(value) => setCategory(value as 'all' | CategoryId)}>
-          <option value="all">{t('apps.filter.allCategories')}</option>
-          {(Object.keys(CATEGORY_KEY) as CategoryId[]).map((id) => (
-            <option key={id} value={id}>{t(CATEGORY_KEY[id])}</option>
-          ))}
-        </FilterSelect>
         <FilterSelect ariaLabel={t('apps.filter.allStatus')} value={status} onChange={(value) => setStatus(value as StatusFilter)}>
           <option value="all">{t('apps.filter.allStatus')}</option>
-          <option value="available">{t('apps.filter.available')}</option>
+          <option value="connected">{t('apps.filter.connected')}</option>
+          <option value="idle">{t('apps.filter.idle')}</option>
+          <option value="action">{t('apps.filter.action')}</option>
           <option value="soon">{t('apps.filter.soon')}</option>
         </FilterSelect>
         <FilterSelect ariaLabel={t('apps.sort.nameAsc')} value={sort} onChange={(value) => setSort(value as SortId)}>
@@ -144,17 +286,10 @@ export function AppsCatalogPage({ scope: _scope }: { scope: AppsScope }) {
         ) : null}
       </div>
 
-      {!loading && !error ? (
-        <p className="mb-3 text-[12px] text-neutral-500">{t('apps.results', { count: filtered.length })}</p>
-      ) : null}
-
       {loading ? (
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
           {Array.from({ length: 3 }, (_, i) => (
-            <div
-              key={i}
-              className="h-[180px] animate-pulse rounded-2xl border border-neutral-200 bg-white dark:border-neutral-800 dark:bg-[#242424]"
-            />
+            <div key={i} className="h-[180px] animate-pulse rounded-2xl border border-neutral-200 bg-white dark:border-neutral-800 dark:bg-[#242424]" />
           ))}
         </div>
       ) : error ? (
@@ -166,98 +301,79 @@ export function AppsCatalogPage({ scope: _scope }: { scope: AppsScope }) {
           {t('apps.noMatch')}
         </div>
       ) : (
-        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-          {filtered.map((app) => {
-            const disabled = Boolean(app.comingSoon)
-            const logo = appLogoSrc(app.key, app.logo)
-            const logoBg = appLogoBg(app.key)
-            const card = (
-              <div
-                className={cn(
-                  'group relative flex h-full flex-col overflow-hidden rounded-2xl border border-neutral-200/90 bg-white p-5 shadow-[0_1px_2px_rgba(0,0,0,0.04)] transition duration-200 dark:border-neutral-800 dark:bg-[#242424] dark:shadow-none',
-                  disabled
-                    ? 'opacity-70'
-                    : 'hover:-translate-y-0.5 hover:border-neutral-300 hover:shadow-[0_8px_24px_rgba(0,0,0,0.08)] dark:hover:border-neutral-700 dark:hover:shadow-[0_8px_24px_rgba(0,0,0,0.35)]',
-                )}
-              >
-                <div className="flex items-start justify-between gap-3">
-                  <span
-                    className={cn(
-                      'inline-flex size-14 shrink-0 items-center justify-center rounded-2xl border border-black/5 p-2.5 dark:border-white/10',
-                      logoBg,
-                      'dark:bg-neutral-900',
-                    )}
-                  >
-                    <img src={logo} alt="" className="size-full object-contain" loading="lazy" />
-                  </span>
-                  <div className="flex flex-wrap items-center justify-end gap-1.5">
-                    {disabled ? (
-                      <span className="rounded-full bg-neutral-100 px-2 py-0.5 text-[11px] font-medium text-neutral-500 dark:bg-neutral-800 dark:text-neutral-400">
-                        {t('apps.badge.soon')}
-                      </span>
-                    ) : (
-                      <>
-                        <StateBadge state={states[app.key] || 'NOT_REQUESTED'} t={t} />
-                        <span className="inline-flex size-7 items-center justify-center rounded-full text-neutral-400 opacity-0 transition group-hover:opacity-100 dark:text-neutral-500">
-                          <ArrowUpRight className="size-4" />
-                        </span>
-                      </>
-                    )}
-                  </div>
-                </div>
-                <div className="mt-4 min-w-0 flex-1">
-                  <h3 className="truncate text-[15px] font-semibold leading-5 tracking-tight text-neutral-900 dark:text-neutral-100">
-                    {app.displayName}
-                  </h3>
-                  <p className="mt-1.5 line-clamp-2 text-[12.5px] leading-[18px] text-neutral-500 dark:text-neutral-400">
-                    {app.description}
-                  </p>
-                </div>
-                {!disabled ? (
-                  <div className="mt-4 border-t border-neutral-100 pt-3 text-[12px] font-medium text-neutral-500 transition group-hover:text-neutral-800 dark:border-neutral-800 dark:group-hover:text-neutral-200">
-                    {t('apps.connect')}
-                  </div>
+        <div className="space-y-8">
+          {stores.length > 0 ? (
+            <CatalogSection title={t('apps.section.stores')} count={stores.length}>
+              <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">{stores.map(renderCard)}</div>
+            </CatalogSection>
+          ) : null}
+          {fulfillmentCount > 0 ? (
+            <CatalogSection title={t('apps.section.fulfillment')} count={fulfillmentCount}>
+              <div className="space-y-6">
+                {carriers.length > 0 ? (
+                  <CatalogGroup title={t('apps.group.carriers')} count={carriers.length}>
+                    {carriers.map(renderCard)}
+                  </CatalogGroup>
+                ) : null}
+                {internal.length > 0 ? (
+                  <CatalogGroup title={t('apps.group.internal')} count={internal.length}>
+                    {internal.map(renderCard)}
+                  </CatalogGroup>
+                ) : null}
+                {centers.length > 0 ? (
+                  <CatalogGroup title={t('apps.group.centers')} count={centers.length}>
+                    {centers.map(renderCard)}
+                  </CatalogGroup>
                 ) : null}
               </div>
-            )
-            if (disabled) return <div key={app.key}>{card}</div>
-            return (
-              <Link
-                key={app.key}
-                to={`${base}/${app.key}`}
-                className="block outline-none focus-visible:rounded-2xl focus-visible:ring-2 focus-visible:ring-neutral-400"
-              >
-                {card}
-              </Link>
-            )
-          })}
+            </CatalogSection>
+          ) : null}
         </div>
       )}
     </section>
   )
 }
 
-function StateBadge({ state, t }: { state: string; t: (key: MessageKey) => string }) {
-  const key = (`apps.badge.${state}` in {
-    'apps.badge.NOT_REQUESTED': 1,
-    'apps.badge.REQUESTED': 1,
-    'apps.badge.READY_TO_INSTALL': 1,
-    'apps.badge.CONNECTED': 1,
-    'apps.badge.ERROR': 1,
-    'apps.badge.DISCONNECTED': 1,
-  }
-    ? (`apps.badge.${state}` as MessageKey)
-    : 'apps.badge.NOT_REQUESTED')
-  const label = t(key)
+function CatalogSection({ title, count, children }: { title: string; count: number; children: ReactNode }) {
+  return (
+    <section>
+      <h2 className="mb-3 flex items-baseline gap-2 text-[15px] font-semibold tracking-tight text-neutral-900 dark:text-neutral-100">
+        {title}
+        <span className="text-[12px] font-medium text-neutral-400">{count}</span>
+      </h2>
+      {children}
+    </section>
+  )
+}
+
+function CatalogGroup({ title, count, children }: { title: string; count: number; children: ReactNode }) {
+  return (
+    <div>
+      <h3 className="mb-2 text-[12px] font-medium uppercase tracking-wide text-neutral-500">
+        {title} <span className="normal-case tracking-normal text-neutral-400">{count}</span>
+      </h3>
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">{children}</div>
+    </div>
+  )
+}
+
+function StatusPill({ tone, t }: { tone: CardTone; t: (key: MessageKey, vars?: Record<string, string | number>) => string }) {
+  const label =
+    tone === 'soon'
+      ? t('apps.badge.soon')
+      : tone === 'connected'
+        ? t('apps.badge.CONNECTED')
+        : tone === 'action'
+          ? t('apps.badge.action')
+          : t('apps.badge.NOT_REQUESTED')
   return (
     <span
       className={cn(
         'rounded-full px-2 py-0.5 text-[11px] font-medium',
-        state === 'CONNECTED' && 'bg-green-50 text-green-700',
-        state === 'REQUESTED' && 'bg-amber-50 text-amber-800',
-        state === 'READY_TO_INSTALL' && 'bg-teal-50 text-teal-800',
-        state === 'ERROR' && 'bg-red-50 text-red-700',
-        (state === 'NOT_REQUESTED' || state === 'DISCONNECTED') && 'bg-neutral-100 text-neutral-600',
+        tone === 'connected' && 'bg-green-50 text-green-700',
+        tone === 'action' && 'bg-amber-50 text-amber-800',
+        tone === 'soon' && 'bg-neutral-100 text-neutral-500 dark:bg-neutral-800 dark:text-neutral-400',
+        tone === 'idle' && 'bg-neutral-100 text-neutral-600 dark:bg-neutral-800 dark:text-neutral-300',
       )}
     >
       {label}

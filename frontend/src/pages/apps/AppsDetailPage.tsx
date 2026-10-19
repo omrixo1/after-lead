@@ -24,6 +24,7 @@ import { useI18n } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 
 import type { AppsScope } from './AppsCatalogPage'
+import { FulfillmentAppPage } from './FulfillmentAppPage'
 import { ShopifyMerchantFlow } from './ShopifyMerchantFlow'
 import { WooCommerceMerchantFlow } from './WooCommerceMerchantFlow'
 
@@ -137,6 +138,10 @@ export function AppsDetailPage({ scope: _scope }: { scope: AppsScope }) {
       ? meta.description
       : null
 
+  if (meta?.section === 'fulfillment') {
+    return <FulfillmentAppPage meta={meta} />
+  }
+
   return (
     <section
       className={cn('mx-auto px-4 py-5', showSidePanel ? 'max-w-6xl' : 'max-w-lg')}
@@ -159,9 +164,9 @@ export function AppsDetailPage({ scope: _scope }: { scope: AppsScope }) {
             <h1 className="text-[18px] font-semibold tracking-tight text-neutral-900 dark:text-neutral-100">
               {meta?.displayName ?? provider}
             </h1>
-            {meta && !isShopify ? (
+            {meta && !isShopify && meta.category in CATEGORY_KEY ? (
               <span className="rounded-md bg-neutral-100 px-1.5 py-0.5 text-[11px] font-medium text-neutral-600 dark:bg-white/10 dark:text-neutral-300">
-                {t(CATEGORY_KEY[meta.category])}
+                {t(CATEGORY_KEY[meta.category as keyof typeof CATEGORY_KEY])}
               </span>
             ) : null}
           </div>
