@@ -53,22 +53,26 @@ export class OrderOutboxService {
       try {
         await runConsumers(this.prisma, this.ordersEvents, event)
         await this.automations?.handleEvent(event)
-        await this.prisma.orderEvent.update({
-          where: { id: event.id },
-          data: { status: 'DONE', processedAt: new Date(), lastError: null, lockedAt: null },
-        })
+        await this.prisma.orderEvent
+          .update({
+            where: { id: event.id },
+            data: { status: 'DONE', processedAt: new Date(), lastError: null, lockedAt: null },
+          })
+          .catch(() => undefined) // la ligne a pu être purgée entre claim et ack
       } catch (err) {
         const message = (err instanceof Error ? err.message : String(err)).slice(0, 500)
         const dead = event.attempts >= MAX_ATTEMPTS
-        await this.prisma.orderEvent.update({
-          where: { id: event.id },
-          data: {
-            status: dead ? 'DEAD' : 'PENDING',
-            lastError: message,
-            availableAt: new Date(Date.now() + event.attempts * 30_000),
-            lockedAt: null,
-          },
-        })
+        await this.prisma.orderEvent
+          .update({
+            where: { id: event.id },
+            data: {
+              status: dead ? 'DEAD' : 'PENDING',
+              lastError: message,
+              availableAt: new Date(Date.now() + event.attempts * 30_000),
+              lockedAt: null,
+            },
+          })
+          .catch(() => undefined) // la ligne a pu être purgée entre claim et échec
       }
     }
     return claimed.length

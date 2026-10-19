@@ -135,6 +135,7 @@ describe('Shipping Phase 1', () => {
   })
 
   describe('bulk sync partial failure', () => {
+    // Génère 47 PDF d’étiquettes : ~8 s seul, plus sous charge parallèle.
     it('50 commandes avec échecs partiels', async () => {
       const orderIds = Array.from({ length: 50 }, (_, i) => `o${i}`)
       const failSet = new Set(['o3', 'o17', 'o42'])
@@ -272,7 +273,7 @@ describe('Shipping Phase 1', () => {
       expect(result.failed).toHaveLength(3)
       expect(result.ok).toHaveLength(47)
       expect(result.failed.map((f) => f.orderId).sort()).toEqual(['o17', 'o3', 'o42'])
-    })
+    }, 60_000)
   })
 
   describe('cancel before pickup', () => {

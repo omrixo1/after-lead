@@ -221,7 +221,9 @@ export class OrderWorkflowService {
     if (!target.enabled) throw new BadRequestException('Étape désactivée')
     await this.assertActorCanTouch(tenantId, actor, [order.stageId, target.id])
     if (target.globalStatus === order.status) {
-      await this.prisma.order.update({ where: { id: orderId }, data: { stageId: target.id } })
+      // Même statut global : seul l’étape change, jamais le statut.
+      const stageOnly: Prisma.OrderUpdateInput = { stage: { connect: { id: target.id } } }
+      await this.prisma.order.update({ where: { id: orderId }, data: stageOnly })
       return { orderId, stageId: target.id, status: order.status, stockEffect: 'NONE' as const }
     }
     if (!canMoveToGlobalStatus(order.status, target.globalStatus)) {

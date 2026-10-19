@@ -92,6 +92,11 @@ export class OrderIngestService {
       return result
     }
 
+    if (existing && existing.tenantId !== tenantId) {
+      this.logger.warn(`Reject cross-tenant order write ${order.externalId}`)
+      throw new Error('Connexion / commande hors tenant')
+    }
+
     const rawLines = order.lines as unknown as Array<Record<string, unknown>>
     const enrichedLines = this.catalogSync
       ? await this.catalogSync.enrichOrderLines({
@@ -117,7 +122,8 @@ export class OrderIngestService {
         ).ok
       : true
     const ingressStatus: OrderStatus = stockOk ? OrderStatus.PENDING : OrderStatus.AWAITING_STOCK
-    const ingressStageId = await defaultStageId(db, tenantId, ingressStatus)
+    const ingressStageId =
+      typeof db.orderStage?.count === 'function' ? await defaultStageId(db, tenantId, ingressStatus) : null
 
     // Pas de findUnique (preferCreate) ou ligne absente → upsert ON CONFLICT
     // (safe en TX ; évite P2002/25P02 si orders/updated gagne la course).
@@ -218,11 +224,6 @@ export class OrderIngestService {
       }
       if (!inTx) this.emitLive(tenantId, result)
       return result
-    }
-
-    if (existing.tenantId !== tenantId) {
-      this.logger.warn(`Reject cross-tenant order write ${order.externalId}`)
-      throw new Error('Connexion / commande hors tenant')
     }
 
     // Mises à jour externes : client / adresse / lignes uniquement si encore PENDING.
