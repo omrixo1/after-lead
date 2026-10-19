@@ -1,10 +1,11 @@
-import { Injectable, Logger } from '@nestjs/common'
+import { Inject, Injectable, Logger, Optional, forwardRef } from '@nestjs/common'
 import { Cron } from '@nestjs/schedule'
 import { Prisma } from '@prisma/client'
 import { randomUUID } from 'crypto'
 
 import { PrismaService } from '../prisma/prisma.service'
-import { metricKeysForEvent } from './order-domain-events'
+import { metricKeysForEvent, payloadRecord } from './order-domain-events'
+import { AutomationEngine } from './automation.service'
 import { OrdersEventsService } from './orders-events.service'
 
 const MAX_ATTEMPTS = 5
@@ -28,12 +29,6 @@ type ReceiptDb = {
   $executeRaw: (query: TemplateStringsArray | Prisma.Sql, ...values: unknown[]) => Promise<number>
 }
 
-export function payloadRecord(payload: Prisma.JsonValue): Record<string, unknown> {
-  return payload && typeof payload === 'object' && !Array.isArray(payload)
-    ? (payload as Record<string, unknown>)
-    : {}
-}
-
 @Injectable()
 export class OrderOutboxService {
   private readonly logger = new Logger(OrderOutboxService.name)
@@ -41,6 +36,8 @@ export class OrderOutboxService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly ordersEvents: OrdersEventsService,
+    @Optional() @Inject(forwardRef(() => AutomationEngine))
+    private readonly automations?: AutomationEngine,
   ) {}
 
   @Cron('*/15 * * * * *')
@@ -55,6 +52,7 @@ export class OrderOutboxService {
     for (const event of claimed) {
       try {
         await runConsumers(this.prisma, this.ordersEvents, event)
+        await this.automations?.handleEvent(event)
         await this.prisma.orderEvent.update({
           where: { id: event.id },
           data: { status: 'DONE', processedAt: new Date(), lastError: null, lockedAt: null },

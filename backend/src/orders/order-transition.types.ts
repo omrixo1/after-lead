@@ -42,6 +42,9 @@ export type TransitionContext = {
   tx?: Prisma.TransactionClient
   /** Étape personnalisée souhaitée. Ignorée si son statut global ≠ statut appliqué. */
   targetStageId?: string | null
+  /** Profondeur d’automatisation déjà consommée. 3 coupe la chaîne. */
+  automationDepth?: number
+  causedByRuleId?: string | null
 }
 
 export type StockEffect = 'NONE' | 'RESERVE' | 'RELEASE' | 'SHIP' | 'RETURN'

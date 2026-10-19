@@ -249,7 +249,14 @@ export class OrderTransitionService implements OnModuleInit {
           sourceStore: order.connectionId ?? order.source,
           productIds: productIdsFromLines(lines),
         },
-      }).map((draft) => ({ ...draft, extra: ctx.silent ? { skipLive: true } : undefined })),
+      }).map((draft) => ({
+        ...draft,
+        extra: {
+          ...(ctx.silent ? { skipLive: true } : {}),
+          ...(ctx.automationDepth ? { automationDepth: ctx.automationDepth } : {}),
+          ...(ctx.causedByRuleId ? { causedByRuleId: ctx.causedByRuleId } : {}),
+        },
+      })),
     )
 
     return {

@@ -75,6 +75,9 @@ const SettingsTeamPage = lazy(() =>
 const SettingsWorkflowPage = lazy(() =>
   import('@/pages/settings/WorkflowPage').then((m) => ({ default: m.WorkflowPage })),
 )
+const SettingsAutomationsPage = lazy(() =>
+  import('@/pages/settings/AutomationsPage').then((m) => ({ default: m.AutomationsPage })),
+)
 const SettingsConfirmationPage = lazy(() =>
   import('@/pages/settings/SettingsConfirmationPage').then((m) => ({
     default: m.SettingsConfirmationPage,
@@ -341,6 +344,14 @@ const router = createBrowserRouter([
                     element: (
                       <LazySettings>
                         <SettingsWorkflowPage />
+                      </LazySettings>
+                    ),
+                  },
+                  {
+                    path: 'automatisations',
+                    element: (
+                      <LazySettings>
+                        <SettingsAutomationsPage />
                       </LazySettings>
                     ),
                   },

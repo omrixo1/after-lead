@@ -1,7 +1,8 @@
 import { OrderStatus } from '@prisma/client'
 
 import { eventsForTransition, metricKeysForEvent } from './order-domain-events'
-import { payloadRecord, runConsumers } from './order-outbox.service'
+import { payloadRecord } from './order-domain-events'
+import { runConsumers } from './order-outbox.service'
 
 describe('order domain events', () => {
   it('emits the status event, the specific event and the stock event together', () => {

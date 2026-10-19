@@ -8,6 +8,12 @@ import type { StockEffect, TransitionSource } from './order-transition.types'
 
 export const ORDER_EVENT_VERSION = 1
 
+export function payloadRecord(payload: unknown): Record<string, unknown> {
+  return payload && typeof payload === 'object' && !Array.isArray(payload)
+    ? (payload as Record<string, unknown>)
+    : {}
+}
+
 const STATUS_EVENT: Partial<Record<OrderStatus, string>> = {
   CONFIRMED: 'order.confirmed',
   POSTPONED: 'order.postponed',

@@ -1,4 +1,4 @@
-import { Building2, ClipboardCheck, GitBranch, Package, Truck, User, Users } from 'lucide-react'
+import { Building2, ClipboardCheck, GitBranch, Package, Truck, User, Users, Zap } from 'lucide-react'
 import { NavLink, Outlet, Navigate, useLocation } from 'react-router-dom'
 
 import { useI18n } from '@/lib/i18n'
@@ -10,6 +10,7 @@ const SECTIONS = [
   { path: 'entreprise', key: 'settings.nav.company', icon: Building2 },
   { path: 'equipe', key: 'nav.admins', icon: Users },
   { path: 'workflow', key: 'settings.nav.workflow', icon: GitBranch },
+  { path: 'automatisations', key: 'settings.nav.automations', icon: Zap },
   { path: 'confirmation', key: 'settings.nav.confirmation', icon: ClipboardCheck },
   { path: 'inventaire', key: 'settings.nav.inventory', icon: Package },
   { path: 'livraison', key: 'settings.nav.shipping', icon: Truck },
