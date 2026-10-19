@@ -9,6 +9,7 @@ import {
   type TenantConfirmationSettings,
 } from '@/lib/confirmation-api'
 import { fetchOrderSources } from '@/lib/orders-api'
+import { fetchWorkflow, type WorkflowStage } from '@/lib/workflow-api'
 import { formatOrderRef } from '@/lib/format-order-ref'
 import { useI18n } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
@@ -65,6 +66,7 @@ export function SettingsConfirmationPage() {
   const { toast, showSuccess, showError, dismiss } = useSettingsToast()
 
   const [settings, setSettings] = useState<TenantConfirmationSettings | null>(null)
+  const [stages, setStages] = useState<WorkflowStage[]>([])
   const [baseline, setBaseline] = useState<TenantConfirmationSettings | null>(null)
   const [unreachable, setUnreachable] = useState<
     Array<{
@@ -113,9 +115,11 @@ export function SettingsConfirmationPage() {
       fetchConfirmationSettings(token),
       fetchUnreachableOrders(token),
       fetchOrderSources(token),
+      fetchWorkflow(token).catch(() => ({ stages: [] as WorkflowStage[] })),
     ])
-      .then(([s, u, sources]) => {
+      .then(([s, u, sources, workflow]) => {
         if (cancelled) return
+        setStages(workflow.stages)
         const normalized: TenantConfirmationSettings = {
           ...s,
           maxRecalls: s.maxRecalls ?? 5,
@@ -136,6 +140,15 @@ export function SettingsConfirmationPage() {
       cancelled = true
     }
   }, [token, canManage])
+
+  function patchRule(index: number, patch: Partial<NonNullable<TenantConfirmationSettings['callOutcomeRules']>[number]>) {
+    setSettings((current) => {
+      if (!current?.callOutcomeRules) return current
+      const callOutcomeRules = current.callOutcomeRules.slice()
+      callOutcomeRules[index] = { ...callOutcomeRules[index], ...patch }
+      return { ...current, callOutcomeRules }
+    })
+  }
 
   async function save() {
     if (!token || !settings) return
@@ -665,9 +678,11 @@ export function SettingsConfirmationPage() {
               <thead className="text-[12px] text-[var(--settings-body,#525252)]">
                 <tr>
                   <th className="py-2 pr-3">Résultat</th>
+                  <th className="py-2 pr-3">Étape cible</th>
                   <th className="py-2 pr-3">Relance</th>
                   <th className="py-2 pr-3">Tentatives</th>
-                  <th className="py-2 pr-3">Délai (min)</th>
+                  <th className="py-2 pr-3">Délai</th>
+                  <th className="py-2 pr-3">Étape si échec</th>
                   <th className="py-2 pr-3">Sans réponse</th>
                   <th className="py-2">Motif</th>
                 </tr>
@@ -676,6 +691,29 @@ export function SettingsConfirmationPage() {
                 {(settings.callOutcomeRules ?? []).map((rule, index) => (
                   <tr key={rule.outcome} className="border-t border-[var(--settings-border,#e5e5e5)]">
                     <td className="py-2 pr-3">{rule.label}</td>
+                    <td className="py-2 pr-3">
+                      <select
+                        className={cn(sx.control, 'min-w-[140px]')}
+                        disabled={!canManage}
+                        value={rule.targetStageId ?? ''}
+                        onChange={(e) => {
+                          const stage = stages.find((row) => row.id === e.target.value)
+                          patchRule(index, {
+                            targetStageId: stage?.id ?? null,
+                            targetStatus: stage?.globalStatus ?? rule.targetStatus,
+                          })
+                        }}
+                      >
+                        <option value="">Étape actuelle</option>
+                        {stages
+                          .filter((stage) => !rule.targetStatus || stage.globalStatus === rule.targetStatus || stage.id === rule.targetStageId)
+                          .map((stage) => (
+                            <option key={stage.id} value={stage.id}>
+                              {stage.name}
+                            </option>
+                          ))}
+                      </select>
+                    </td>
                     <td className="py-2 pr-3">
                       <input
                         type="checkbox"
@@ -709,24 +747,83 @@ export function SettingsConfirmationPage() {
                       />
                     </td>
                     <td className="py-2 pr-3">
-                      <input
-                        type="number"
-                        min={1}
-                        className={cn(sx.control, 'w-20')}
-                        value={rule.delayMinutes}
+                      <div className="flex gap-1">
+                        <input
+                          type="number"
+                          min={0}
+                          className={cn(sx.control, 'w-16')}
+                          value={Math.floor(rule.delayMinutes / 60)}
+                          disabled={!canManage || !rule.retryable}
+                          aria-label="Heures"
+                          onChange={(e) =>
+                            patchRule(index, {
+                              delayMinutes: Number(e.target.value || 0) * 60 + (rule.delayMinutes % 60),
+                            })
+                          }
+                        />
+                        <input
+                          type="number"
+                          min={0}
+                          max={59}
+                          className={cn(sx.control, 'w-16')}
+                          value={rule.delayMinutes % 60}
+                          disabled={!canManage || !rule.retryable}
+                          aria-label="Minutes"
+                          onChange={(e) =>
+                            patchRule(index, {
+                              delayMinutes:
+                                Math.floor(rule.delayMinutes / 60) * 60 + Number(e.target.value || 0),
+                            })
+                          }
+                        />
+                      </div>
+                    </td>
+                    <td className="py-2 pr-3">
+                      <select
+                        className={cn(sx.control, 'min-w-[140px]')}
                         disabled={!canManage || !rule.retryable}
-                        onChange={(e) =>
-                          setSettings((s) => {
-                            if (!s?.callOutcomeRules) return s
-                            const callOutcomeRules = s.callOutcomeRules.slice()
-                            callOutcomeRules[index] = { ...rule, delayMinutes: Number(e.target.value) || 1 }
-                            return { ...s, callOutcomeRules }
+                        value={rule.failureStageId ?? ''}
+                        onChange={(e) => {
+                          const stage = stages.find((row) => row.id === e.target.value)
+                          patchRule(index, {
+                            failureStageId: stage?.id ?? null,
+                            failureStatus: stage?.globalStatus ?? rule.failureStatus,
                           })
-                        }
+                        }}
+                      >
+                        <option value="">Statut d’échec</option>
+                        {stages
+                          .filter(
+                            (stage) =>
+                              !rule.failureStatus ||
+                              stage.globalStatus === rule.failureStatus ||
+                              stage.id === rule.failureStageId,
+                          )
+                          .map((stage) => (
+                            <option key={stage.id} value={stage.id}>
+                              {stage.name}
+                            </option>
+                          ))}
+                      </select>
+                    </td>
+                    <td className="py-2 pr-3">
+                      <input
+                        type="checkbox"
+                        checked={rule.countsAsNoContact}
+                        disabled={!canManage}
+                        aria-label="Compte comme sans réponse"
+                        onChange={(e) => patchRule(index, { countsAsNoContact: e.target.checked })}
                       />
                     </td>
-                    <td className="py-2 pr-3">{rule.countsAsNoContact ? 'Oui' : 'Non'}</td>
-                    <td className="py-2">{rule.requiresReason ? 'Oui' : 'Non'}</td>
+                    <td className="py-2">
+                      <input
+                        type="checkbox"
+                        checked={rule.requiresReason}
+                        disabled={!canManage}
+                        aria-label="Motif obligatoire"
+                        onChange={(e) => patchRule(index, { requiresReason: e.target.checked })}
+                      />
+                    </td>
                   </tr>
                 ))}
               </tbody>

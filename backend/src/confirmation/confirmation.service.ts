@@ -642,6 +642,12 @@ export class ConfirmationService {
           data: orderPatch,
         })
       }
+      if (planned.stageId) {
+        await this.prisma.order.update({
+          where: { id: order.id },
+          data: { stageId: planned.stageId },
+        })
+      }
 
       const attempt = await this.prisma.$transaction(async (tx) => {
         const created = await tx.confirmationAttempt.create({
@@ -1331,6 +1337,9 @@ export class ConfirmationService {
       throw new BadRequestException(OUTCOME_FAIL_FR)
     }
 
+    const capped =
+      noContactBump > 0 &&
+      nextAttemptCount >= (rule?.retryable ? rule.maxAttempts : settings.maxAttempts)
     return {
       nextStatus,
       callbackAt,
@@ -1342,6 +1351,7 @@ export class ConfirmationService {
       needsReviewAt,
       confirmedAt,
       contactMade,
+      stageId: capped ? rule?.failureStageId ?? null : rule?.targetStageId ?? null,
     }
   }
 

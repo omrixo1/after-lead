@@ -506,6 +506,12 @@ export class ConfirmationClaimService {
   }
 
   private orderBySql(settings: TenantConfirmationSettingsDto, useStorePriority: boolean): string {
+    if (settings.queueOrder === 'recent') {
+      return `ORDER BY o."createdAt" DESC, o.id ASC`
+    }
+    if (settings.queueOrder === 'oldest') {
+      return `ORDER BY o."createdAt" ASC, o.id ASC`
+    }
     if (!settings.prioritizeEnabled) {
       return `ORDER BY COALESCE(o."callbackAt", o."createdAt") ASC, o.id ASC`
     }
