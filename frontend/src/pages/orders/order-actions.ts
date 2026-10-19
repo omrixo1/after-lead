@@ -19,6 +19,15 @@ export type OrderUiStatus =
   | 'returnPending'
   | 'returnReceived'
   | 'unreachable'
+  | 'storePickup'
+  | 'returnRequested'
+  | 'exchangeRequested'
+  | 'returnQc'
+  | 'onHold'
+  | 'awaitingPayment'
+  | 'partiallyDelivered'
+  | 'lost'
+  | 'refunded'
 
 export type OrderActionId =
   | 'view'
@@ -41,6 +50,13 @@ export type OrderActionId =
   | 'receive_return'
   | 'reactivate'
   | 'delete'
+  | 'mark_store_pickup'
+  | 'mark_delivered'
+  | 'request_return'
+  | 'request_exchange'
+  | 'accept_exchange'
+  | 'withdraw_request'
+  | 'start_return'
 
 export type OrderActionDialog =
   | 'confirm'
@@ -144,6 +160,13 @@ const PILL_ACTION_IDS = new Set<OrderActionId>([
   'open_delivery_retry',
   'receive_return',
   'reactivate',
+  'mark_store_pickup',
+  'mark_delivered',
+  'request_return',
+  'request_exchange',
+  'accept_exchange',
+  'withdraw_request',
+  'start_return',
 ])
 
 function isManager(role: MembershipRole | null | undefined): boolean {
@@ -256,6 +279,12 @@ export function getOrderActions(
       break
 
     case 'confirmed':
+      actions.push({
+        id: 'mark_store_pickup',
+        label: 'Retrait sur place',
+        icon: 'package',
+        toStatus: 'STORE_PICKUP',
+      })
       if (order.fulfillmentProvider === 'shipper') {
         actions.push({
           id: 'send_shipper',
@@ -323,6 +352,12 @@ export function getOrderActions(
 
     case 'ready':
       actions.push({
+        id: 'mark_store_pickup',
+        label: 'Retrait sur place',
+        icon: 'package',
+        toStatus: 'STORE_PICKUP',
+      })
+      actions.push({
         id: 'reprint',
         label: 'Réimprimer',
         icon: 'printer',
@@ -337,10 +372,89 @@ export function getOrderActions(
       pushDelete(actions, order, role)
       break
 
-    case 'shipped':
-    case 'delivering':
+    case 'storePickup':
+      actions.push({
+        id: 'mark_delivered',
+        label: 'Marquer livrée',
+        icon: 'check',
+        primary: true,
+        toStatus: 'DELIVERED',
+      })
+      actions.push({
+        id: 'cancel',
+        label: 'Annuler…',
+        icon: 'x',
+        destructive: true,
+        needsDialog: 'reason',
+        toStatus: 'CANCELLED',
+      })
+      actions.push({ id: 'view', label: 'Voir', icon: 'eye' })
+      break
+
     case 'delivered':
     case 'paid':
+      actions.push({
+        id: 'request_return',
+        label: 'Demander un retour',
+        icon: 'rotate',
+        toStatus: 'RETURN_REQUESTED',
+      })
+      actions.push({
+        id: 'request_exchange',
+        label: 'Demander un échange',
+        icon: 'rotate',
+        toStatus: 'EXCHANGE_REQUESTED',
+      })
+      actions.push({ id: 'view', label: 'Voir', icon: 'eye' })
+      actions.push({ id: 'identify', label: 'Identifier', icon: 'scan' })
+      break
+
+    case 'returnRequested':
+      actions.push({
+        id: 'start_return',
+        label: 'Colis parti en retour',
+        icon: 'package',
+        primary: true,
+        toStatus: 'RETURN_IN_TRANSIT',
+      })
+      actions.push({
+        id: 'withdraw_request',
+        label: 'Annuler la demande',
+        icon: 'x',
+        toStatus: 'DELIVERED',
+      })
+      actions.push({ id: 'view', label: 'Voir', icon: 'eye' })
+      break
+
+    case 'exchangeRequested':
+      actions.push({
+        id: 'accept_exchange',
+        label: 'Accepter l’échange',
+        icon: 'check',
+        primary: true,
+        toStatus: 'RETURN_REQUESTED',
+      })
+      actions.push({
+        id: 'withdraw_request',
+        label: 'Annuler la demande',
+        icon: 'x',
+        toStatus: 'DELIVERED',
+      })
+      actions.push({ id: 'view', label: 'Voir', icon: 'eye' })
+      break
+
+    case 'returnQc':
+      actions.push({
+        id: 'receive_return',
+        label: 'Contrôle : remis en stock / endommagé',
+        icon: 'package',
+        primary: true,
+      })
+      actions.push({ id: 'view', label: 'Voir', icon: 'eye' })
+      break
+
+    case 'shipped':
+    case 'delivering':
     case 'returnReceived':
       actions.push({ id: 'view', label: 'Voir', icon: 'eye' })
       actions.push({ id: 'identify', label: 'Identifier', icon: 'scan' })

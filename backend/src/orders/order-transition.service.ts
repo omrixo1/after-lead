@@ -6,17 +6,17 @@ import {
   OnModuleInit,
   Optional,
 } from '@nestjs/common'
-import { OrderStatus, Prisma, StockSourceMode } from '@prisma/client'
+import { OrderReturnReason, OrderStatus, Prisma, StockSourceMode } from '@prisma/client'
 
 import { transitionAllowed } from '../apps/core/lifecycle'
-import type { StoredOrderLine } from '../inventory/inventory.types'
+import { isReservedStatus, type StoredOrderLine } from '../inventory/inventory.types'
 import { InventorySettingsService } from '../inventory/inventory-settings.service'
 import { StockService } from '../inventory/stock.service'
 import { PrismaService } from '../prisma/prisma.service'
 import { appendOrderEvents, eventsForTransition, productIdsFromLines } from './order-domain-events'
 import { OrderOutboxService } from './order-outbox.service'
-import { resolveStageAssignment } from './order-stages'
-import { resolveStockEffect } from './order-stock-effects'
+import { defaultStageId, resolveStageAssignment } from './order-stages'
+import { holdStockEffect, resolveStockEffect, splitPartialLines } from './order-stock-effects'
 import type {
   StockEffect,
   TransitionContext,
@@ -112,10 +112,13 @@ export class OrderTransitionService implements OnModuleInit {
         shippingGov: string | null
         source: string
         connectionId: string | null
+        holdResumeStatus: OrderStatus | null
+        holdKeptReservation: boolean
       }>
     >`
       SELECT id, "tenantId", status, lines, "isCod", "stageId",
-             total::text AS total, "shippingGov", source, "connectionId"
+             total::text AS total, "shippingGov", source, "connectionId",
+             "holdResumeStatus", "holdKeptReservation"
       FROM "Order"
       WHERE id = ${orderId} AND "tenantId" = ${ctx.tenantId}
       FOR UPDATE
@@ -136,10 +139,21 @@ export class OrderTransitionService implements OnModuleInit {
       }
     }
 
+    if (fromStatus === OrderStatus.ON_HOLD && toStatus !== order.holdResumeStatus) {
+      throw new BadRequestException('La reprise doit revenir au statut précédent')
+    }
+    if (toStatus === OrderStatus.PARTIALLY_DELIVERED && !ctx.partialDelivery?.accepted?.length) {
+      throw new BadRequestException('Livraison partielle : lignes acceptées et montant requis')
+    }
+
     this.assertAllowed(fromStatus, toStatus, ctx)
 
     let appliedStatus = toStatus
     let stockEffect = resolveStockEffect(fromStatus, appliedStatus)
+    if (appliedStatus === OrderStatus.ON_HOLD) stockEffect = 'NONE'
+    else if (fromStatus === OrderStatus.ON_HOLD) {
+      stockEffect = holdStockEffect(order.holdKeptReservation, appliedStatus)
+    }
     let shortages: TransitionResult['shortages']
     const lines = (Array.isArray(order.lines) ? order.lines : []) as StoredOrderLine[]
 
@@ -176,6 +190,44 @@ export class OrderTransitionService implements OnModuleInit {
         tx,
         skipLocal: opts.channelMode,
       })
+    } else if (stockEffect === 'PARTIAL' && ctx.partialDelivery) {
+      const split = splitPartialLines(lines, ctx.partialDelivery.accepted)
+      if (isReservedStatus(fromStatus)) {
+        if (split.acceptedLines.length) {
+          await this.stock.shipOrder({
+            tenantId: ctx.tenantId,
+            orderId,
+            lines: split.acceptedLines,
+            actorUserId: ctx.actorUserId ?? undefined,
+            tx,
+            skipLocal: opts.channelMode,
+          })
+        }
+        if (split.refusedLines.length) {
+          await this.stock.releaseOrder({
+            tenantId: ctx.tenantId,
+            orderId,
+            lines: split.refusedLines,
+            actorUserId: ctx.actorUserId ?? undefined,
+            tx,
+            skipLocal: opts.channelMode,
+          })
+        }
+      } else {
+        for (const line of split.refusedLines) {
+          if (!line.variantId || line.lineType === 'CUSTOM' || line.mappingStatus === 'CUSTOM') continue
+          await this.stock.returnLine({
+            tenantId: ctx.tenantId,
+            orderId,
+            variantId: line.variantId,
+            qty: line.quantity,
+            mode: 'RETURN_IN',
+            actorUserId: ctx.actorUserId ?? undefined,
+            tx,
+            skipPromote: true,
+          })
+        }
+      }
     } else if (stockEffect === 'RETURN') {
       await this.applyReturns(tx, {
         tenantId: ctx.tenantId,
@@ -197,6 +249,28 @@ export class OrderTransitionService implements OnModuleInit {
     if (appliedStatus === OrderStatus.UNREACHABLE && patch.unreachableAt == null) {
       patch.unreachableAt = new Date()
     }
+    if (appliedStatus === OrderStatus.ON_HOLD) {
+      patch.holdResumeStatus = fromStatus
+      patch.holdKeptReservation = isReservedStatus(fromStatus)
+    }
+    if (fromStatus === OrderStatus.ON_HOLD) {
+      patch.holdResumeStatus = null
+      patch.holdKeptReservation = false
+    }
+    if (appliedStatus === OrderStatus.LOST) patch.carrierClaim = true
+    if (fromStatus === OrderStatus.LOST) patch.carrierClaim = false
+    if (ctx.cancelReason && appliedStatus === OrderStatus.CANCELLED) patch.cancelReason = ctx.cancelReason
+    if (ctx.deliveryFailureReason && appliedStatus === OrderStatus.DELIVERY_FAILED) {
+      patch.deliveryFailureReason = ctx.deliveryFailureReason
+    }
+    if (appliedStatus === OrderStatus.PARTIALLY_DELIVERED && ctx.partialDelivery) {
+      patch.amountCollected = new Prisma.Decimal(ctx.partialDelivery.amountCollected)
+      patch.partialAccepted = ctx.partialDelivery.accepted as unknown as Prisma.InputJsonValue
+      patch.returnReason = ctx.returnReason ?? OrderReturnReason.PARTIAL_REFUSAL
+    } else if (ctx.returnReason && (appliedStatus === OrderStatus.RETURNED || appliedStatus === OrderStatus.RETURN_IN_TRANSIT)) {
+      patch.returnReason = ctx.returnReason
+    }
+    if (ctx.deliveryRescheduleAt !== undefined) patch.deliveryRescheduleAt = ctx.deliveryRescheduleAt
     const stageRows = await tx.orderStage.findMany({
       where: { tenantId: ctx.tenantId, globalStatus: appliedStatus, enabled: true },
       select: { id: true, globalStatus: true, isDefault: true, enabled: true },
@@ -216,6 +290,13 @@ export class OrderTransitionService implements OnModuleInit {
       where: { orderId, exitedAt: null },
       data: { exitedAt: enteredAt },
     })
+    if (
+      fromStatus === OrderStatus.EXCHANGE_REQUESTED &&
+      appliedStatus === OrderStatus.RETURN_REQUESTED
+    ) {
+      await this.openExchangeOrder(tx, ctx.tenantId, orderId)
+    }
+
     await tx.orderStatusHistory.create({
       data: {
         orderId,
@@ -269,6 +350,70 @@ export class OrderTransitionService implements OnModuleInit {
       lines,
       isCod: order.isCod,
     }
+  }
+
+  /** Commande liée, statut PENDING, exchangeOfOrderId = commande d’origine. */
+  private async openExchangeOrder(tx: Tx, tenantId: string, originId: string) {
+    const existing = await tx.order.findFirst({
+      where: { tenantId, exchangeOfOrderId: originId },
+      select: { id: true },
+    })
+    if (existing) return
+    const src = await tx.order.findFirst({ where: { id: originId, tenantId } })
+    if (!src) return
+    const stageId = await defaultStageId(tx, tenantId, OrderStatus.PENDING)
+    const created = await tx.order.create({
+      data: {
+        tenantId,
+        connectionId: src.connectionId,
+        source: src.source,
+        status: OrderStatus.PENDING,
+        stageId,
+        exchangeOfOrderId: originId,
+        currency: src.currency,
+        total: src.total,
+        shippingFee: src.shippingFee,
+        isCod: src.isCod,
+        paymentMethod: src.paymentMethod,
+        customerName: src.customerName,
+        customerPhone: src.customerPhone,
+        customerPhone2: src.customerPhone2,
+        customerEmail: src.customerEmail,
+        shippingCity: src.shippingCity,
+        shippingAddress: src.shippingAddress,
+        shippingGov: src.shippingGov,
+        lines: src.lines as Prisma.InputJsonValue,
+      },
+    })
+    await tx.orderStatusHistory.create({
+      data: {
+        orderId: created.id,
+        fromStatus: null,
+        toStatus: OrderStatus.PENDING,
+        reason: `Échange de ${originId}`,
+      },
+    })
+    const lines = (Array.isArray(src.lines) ? src.lines : []) as StoredOrderLine[]
+    await appendOrderEvents(tx, [
+      {
+        type: 'order.created',
+        tenantId,
+        orderId: created.id,
+        fromStatus: null,
+        toStatus: OrderStatus.PENDING,
+        fromStageId: null,
+        toStageId: stageId,
+        actor: { kind: 'system', userId: null },
+        source: 'system',
+        snapshot: {
+          amount: src.total?.toString() ?? null,
+          governorate: src.shippingGov,
+          sourceStore: src.connectionId ?? src.source,
+          productIds: productIdsFromLines(lines),
+        },
+        extra: { exchangeOfOrderId: originId },
+      },
+    ])
   }
 
   private assertAllowed(from: OrderStatus, to: OrderStatus, ctx: TransitionContext) {

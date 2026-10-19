@@ -44,6 +44,15 @@ export const DEFAULT_ORDER_STAGES: Array<{
   { globalStatus: 'RETURNED', name: 'Retournées', color: '#78716c', position: 140 },
   { globalStatus: 'CANCELLED', name: 'Annulées', color: '#dc2626', position: 150 },
   { globalStatus: 'UNREACHABLE', name: 'Injoignables', color: '#78716c', position: 160 },
+  { globalStatus: 'ON_HOLD', name: 'En pause', color: '#a16207', position: 170 },
+  { globalStatus: 'AWAITING_PAYMENT', name: 'Attente paiement', color: '#b45309', position: 180 },
+  { globalStatus: 'PARTIALLY_DELIVERED', name: 'Partiellement livrées', color: '#65a30d', position: 190 },
+  { globalStatus: 'LOST', name: 'Perdues', color: '#44403c', position: 200 },
+  { globalStatus: 'REFUNDED', name: 'Remboursées', color: '#0f766e', position: 210 },
+  { globalStatus: 'STORE_PICKUP', name: 'Retrait sur place', color: '#0d9488', position: 220 },
+  { globalStatus: 'RETURN_REQUESTED', name: 'Retour demandé', color: '#e11d48', position: 230 },
+  { globalStatus: 'EXCHANGE_REQUESTED', name: 'Échange demandé', color: '#c026d3', position: 240 },
+  { globalStatus: 'RETURN_QC', name: 'Contrôle retour', color: '#9f1239', position: 250 },
 ]
 
 export function globalStatusLabel(status: OrderStatus): string {

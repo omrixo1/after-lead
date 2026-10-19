@@ -29,6 +29,15 @@ const STATUS_EVENT: Partial<Record<OrderStatus, string>> = {
   DELIVERED: 'order.delivered',
   PAID: 'order.paid',
   RETURNED: 'order.returned',
+  ON_HOLD: 'order.on_hold',
+  AWAITING_PAYMENT: 'order.awaiting_payment',
+  PARTIALLY_DELIVERED: 'order.partially_delivered',
+  LOST: 'order.lost',
+  REFUNDED: 'order.refunded',
+  STORE_PICKUP: 'order.store_pickup',
+  RETURN_REQUESTED: 'order.return_requested',
+  EXCHANGE_REQUESTED: 'order.exchange_requested',
+  RETURN_QC: 'order.return_qc',
 }
 
 export type OrderEventActorKind = 'user' | 'system' | 'integration'

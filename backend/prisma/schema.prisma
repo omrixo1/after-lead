@@ -295,6 +295,50 @@ enum OrderStatus {
   UNREACHABLE
   /// Commande envoyée à un fulfillment externe (ex. Shipper) — pas de scan / manifeste.
   AT_FULFILLMENT
+  /// Pause manuelle. Hors files. La reprise revient au statut précédent.
+  ON_HOLD
+  /// Prépayée, pas encore encaissée. La préparation est bloquée.
+  AWAITING_PAYMENT
+  /// Le client a gardé une partie du colis.
+  PARTIALLY_DELIVERED
+  /// Colis perdu par le transporteur. Terminal, sauf retrouvé.
+  LOST
+  /// Prépayée remboursée. Terminal.
+  REFUNDED
+  /// Retrait en boutique ou entrepôt.
+  STORE_PICKUP
+  /// Le client demande un retour après livraison.
+  RETURN_REQUESTED
+  /// Le client demande un échange après livraison.
+  EXCHANGE_REQUESTED
+  /// Retour reçu, contrôle qualité en attente.
+  RETURN_QC
+}
+
+enum OrderCancelReason {
+  CUSTOMER
+  DUPLICATE
+  OUT_OF_STOCK
+  FRAUD
+  PRICING
+  OTHER
+}
+
+enum DeliveryFailureReason {
+  CUSTOMER_UNAVAILABLE
+  WRONG_ADDRESS
+  REFUSED
+  CARRIER_DELAY
+  OTHER
+}
+
+enum OrderReturnReason {
+  CHANGED_MIND
+  DAMAGED
+  WRONG_ITEM
+  NOT_AS_DESCRIBED
+  PARTIAL_REFUSAL
+  OTHER
 }
 
 enum ConnectionRequestStatus {
@@ -433,6 +477,25 @@ model Order {
   externalId        String?
   externalNumber    String?
   status            OrderStatus    @default(PENDING)
+  /// Statut à restaurer en quittant ON_HOLD.
+  holdResumeStatus  OrderStatus?
+  /// La réserve locale était active au moment de la pause.
+  holdKeptReservation Boolean    @default(false)
+  cancelReason      OrderCancelReason?
+  deliveryFailureReason DeliveryFailureReason?
+  returnReason      OrderReturnReason?
+  /// Nouvelle commande créée en échange de celle-ci.
+  exchangeOfOrderId String?
+  exchangeOf        Order?         @relation("OrderExchange", fields: [exchangeOfOrderId], references: [id], onDelete: SetNull)
+  exchanges         Order[]        @relation("OrderExchange")
+  /// Report de livraison, sans changer le statut.
+  deliveryRescheduleAt DateTime?
+  /// Dossier transporteur ouvert (perte).
+  carrierClaim      Boolean        @default(false)
+  /// Montant encaissé lors d’une livraison partielle.
+  amountCollected   Decimal?       @db.Decimal(12, 3)
+  /// Lignes gardées par le client : [{ lineIndex, quantity }].
+  partialAccepted   Json?
   /// Étape personnalisée. Son globalStatus est toujours égal à status.
   stageId           String?
   stage             OrderStage?    @relation(fields: [stageId], references: [id], onDelete: SetNull)

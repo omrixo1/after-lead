@@ -19,7 +19,8 @@ export type StoredOrderLine = {
 }
 
 /** États où la commande détient une réservation locale (After Lead). */
-export const RESERVED_ORDER_STATUSES = ['CONFIRMED', 'PACKING', 'READY_TO_SHIP'] as const
+/** AT_FULFILLMENT n’est pas réservé : Shipper détient déjà les unités envoyées. */
+export const RESERVED_ORDER_STATUSES = ['CONFIRMED', 'PACKING', 'READY_TO_SHIP', 'AWAITING_PAYMENT', 'STORE_PICKUP'] as const
 export type ReservedOrderStatus = (typeof RESERVED_ORDER_STATUSES)[number]
 
 export function isReservedStatus(status: string): boolean {

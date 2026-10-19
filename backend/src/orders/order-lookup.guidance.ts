@@ -80,6 +80,22 @@ export function buildLookupGuidance(args: {
     }
     case OrderStatus.DELIVERED:
       return { tone: 'success', title: 'Livrée', detail: null }
+    case OrderStatus.STORE_PICKUP:
+      return {
+        tone: 'warning',
+        title: 'Retrait sur place — ne pas remettre au livreur',
+        detail: 'Le client récupère le colis en boutique ou à l’entrepôt.',
+      }
+    case OrderStatus.RETURN_REQUESTED:
+      return { tone: 'warning', title: 'Retour demandé — attendre le colis', detail: null }
+    case OrderStatus.EXCHANGE_REQUESTED:
+      return { tone: 'warning', title: 'Échange demandé — ne pas renvoyer l’original', detail: null }
+    case OrderStatus.RETURN_QC:
+      return {
+        tone: 'info',
+        title: 'Contrôle retour — décider ligne par ligne',
+        detail: 'Remis en stock ou endommagé.',
+      }
     case OrderStatus.RETURN_IN_TRANSIT:
       return { tone: 'warning', title: 'Retour en cours', detail: null }
     case OrderStatus.RETURNED:

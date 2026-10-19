@@ -7,18 +7,27 @@ import type { TransitionSource } from '../../orders/order-transition.types'
 export const LIFECYCLE_CODES = [
   'PENDING',
   'POSTPONED',
+  'ON_HOLD',
   'UNREACHABLE',
   'CONFIRMED',
+  'AWAITING_PAYMENT',
   'AWAITING_STOCK',
   'PACKING',
   'AT_FULFILLMENT',
   'READY_TO_SHIP',
+  'STORE_PICKUP',
   'SHIPPED',
   'OUT_FOR_DELIVERY',
   'DELIVERY_FAILED',
+  'LOST',
   'DELIVERED',
+  'PARTIALLY_DELIVERED',
   'PAID',
+  'REFUNDED',
   'RETURN_IN_TRANSIT',
+  'RETURN_REQUESTED',
+  'EXCHANGE_REQUESTED',
+  'RETURN_QC',
   'RETURNED',
   'CANCELLED',
 ] as const satisfies readonly OrderStatus[]
@@ -41,6 +50,10 @@ export type LifecycleStatus = {
   /** Heures max dans le statut. null = pas d’alerte SLA. */
   slaHours: number | null
   metrics: LifecycleMetric[]
+  /** Un hint externe ne peut pas atteindre ce statut par simple montée de rang. */
+  externalRank: boolean
+  /** Aucune expédition tant que la commande est ici. */
+  blocksPreparation: boolean
 }
 
 export type LifecycleEdge = {
@@ -61,6 +74,8 @@ export const LIFECYCLE_STATUSES: Record<OrderStatus, LifecycleStatus> = {
     deliveryRescueQueue: false,
     slaHours: 24,
     metrics: [],
+    externalRank: true,
+    blocksPreparation: false,
   },
   POSTPONED: {
     code: 'POSTPONED',
@@ -73,6 +88,22 @@ export const LIFECYCLE_STATUSES: Record<OrderStatus, LifecycleStatus> = {
     deliveryRescueQueue: false,
     slaHours: 48,
     metrics: [],
+    externalRank: true,
+    blocksPreparation: false,
+  },
+  ON_HOLD: {
+    code: 'ON_HOLD',
+    phase: 'exception',
+    meaning: { fr: 'En pause', en: 'On hold' },
+    terminal: false,
+    fulfillmentOnlyTarget: false,
+    rank: 16,
+    confirmationQueue: false,
+    deliveryRescueQueue: false,
+    slaHours: 72,
+    metrics: [],
+    externalRank: false,
+    blocksPreparation: false,
   },
   UNREACHABLE: {
     code: 'UNREACHABLE',
@@ -85,6 +116,8 @@ export const LIFECYCLE_STATUSES: Record<OrderStatus, LifecycleStatus> = {
     deliveryRescueQueue: false,
     slaHours: 72,
     metrics: [],
+    externalRank: true,
+    blocksPreparation: false,
   },
   CONFIRMED: {
     code: 'CONFIRMED',
@@ -97,6 +130,22 @@ export const LIFECYCLE_STATUSES: Record<OrderStatus, LifecycleStatus> = {
     deliveryRescueQueue: false,
     slaHours: 24,
     metrics: ['confirmed'],
+    externalRank: true,
+    blocksPreparation: false,
+  },
+  AWAITING_PAYMENT: {
+    code: 'AWAITING_PAYMENT',
+    phase: 'confirmation',
+    meaning: { fr: 'Attente paiement', en: 'Awaiting payment' },
+    terminal: false,
+    fulfillmentOnlyTarget: false,
+    rank: 18,
+    confirmationQueue: false,
+    deliveryRescueQueue: false,
+    slaHours: 48,
+    metrics: [],
+    externalRank: false,
+    blocksPreparation: true,
   },
   AWAITING_STOCK: {
     code: 'AWAITING_STOCK',
@@ -109,6 +158,8 @@ export const LIFECYCLE_STATUSES: Record<OrderStatus, LifecycleStatus> = {
     deliveryRescueQueue: false,
     slaHours: 72,
     metrics: [],
+    externalRank: true,
+    blocksPreparation: false,
   },
   PACKING: {
     code: 'PACKING',
@@ -121,6 +172,8 @@ export const LIFECYCLE_STATUSES: Record<OrderStatus, LifecycleStatus> = {
     deliveryRescueQueue: false,
     slaHours: 8,
     metrics: [],
+    externalRank: true,
+    blocksPreparation: false,
   },
   AT_FULFILLMENT: {
     code: 'AT_FULFILLMENT',
@@ -133,6 +186,8 @@ export const LIFECYCLE_STATUSES: Record<OrderStatus, LifecycleStatus> = {
     deliveryRescueQueue: false,
     slaHours: 48,
     metrics: [],
+    externalRank: true,
+    blocksPreparation: false,
   },
   READY_TO_SHIP: {
     code: 'READY_TO_SHIP',
@@ -145,6 +200,22 @@ export const LIFECYCLE_STATUSES: Record<OrderStatus, LifecycleStatus> = {
     deliveryRescueQueue: false,
     slaHours: 12,
     metrics: [],
+    externalRank: true,
+    blocksPreparation: false,
+  },
+  STORE_PICKUP: {
+    code: 'STORE_PICKUP',
+    phase: 'transit',
+    meaning: { fr: 'Retrait sur place', en: 'Store pickup' },
+    terminal: false,
+    fulfillmentOnlyTarget: false,
+    rank: 32,
+    confirmationQueue: false,
+    deliveryRescueQueue: false,
+    slaHours: 72,
+    metrics: [],
+    externalRank: false,
+    blocksPreparation: false,
   },
   SHIPPED: {
     code: 'SHIPPED',
@@ -157,6 +228,8 @@ export const LIFECYCLE_STATUSES: Record<OrderStatus, LifecycleStatus> = {
     deliveryRescueQueue: false,
     slaHours: 72,
     metrics: [],
+    externalRank: true,
+    blocksPreparation: false,
   },
   OUT_FOR_DELIVERY: {
     code: 'OUT_FOR_DELIVERY',
@@ -169,6 +242,8 @@ export const LIFECYCLE_STATUSES: Record<OrderStatus, LifecycleStatus> = {
     deliveryRescueQueue: false,
     slaHours: 24,
     metrics: [],
+    externalRank: true,
+    blocksPreparation: false,
   },
   DELIVERY_FAILED: {
     code: 'DELIVERY_FAILED',
@@ -181,6 +256,22 @@ export const LIFECYCLE_STATUSES: Record<OrderStatus, LifecycleStatus> = {
     deliveryRescueQueue: true,
     slaHours: 48,
     metrics: [],
+    externalRank: true,
+    blocksPreparation: false,
+  },
+  LOST: {
+    code: 'LOST',
+    phase: 'exception',
+    meaning: { fr: 'Perdue', en: 'Lost' },
+    terminal: true,
+    fulfillmentOnlyTarget: false,
+    rank: 90,
+    confirmationQueue: false,
+    deliveryRescueQueue: false,
+    slaHours: null,
+    metrics: [],
+    externalRank: false,
+    blocksPreparation: false,
   },
   DELIVERED: {
     code: 'DELIVERED',
@@ -193,6 +284,22 @@ export const LIFECYCLE_STATUSES: Record<OrderStatus, LifecycleStatus> = {
     deliveryRescueQueue: false,
     slaHours: 168,
     metrics: ['delivered'],
+    externalRank: true,
+    blocksPreparation: false,
+  },
+  PARTIALLY_DELIVERED: {
+    code: 'PARTIALLY_DELIVERED',
+    phase: 'outcome',
+    meaning: { fr: 'Partiellement livrée', en: 'Partially delivered' },
+    terminal: false,
+    fulfillmentOnlyTarget: false,
+    rank: 52,
+    confirmationQueue: false,
+    deliveryRescueQueue: false,
+    slaHours: 72,
+    metrics: ['delivered'],
+    externalRank: false,
+    blocksPreparation: false,
   },
   PAID: {
     code: 'PAID',
@@ -205,6 +312,22 @@ export const LIFECYCLE_STATUSES: Record<OrderStatus, LifecycleStatus> = {
     deliveryRescueQueue: false,
     slaHours: null,
     metrics: ['delivered'],
+    externalRank: true,
+    blocksPreparation: false,
+  },
+  REFUNDED: {
+    code: 'REFUNDED',
+    phase: 'outcome',
+    meaning: { fr: 'Remboursée', en: 'Refunded' },
+    terminal: true,
+    fulfillmentOnlyTarget: false,
+    rank: 95,
+    confirmationQueue: false,
+    deliveryRescueQueue: false,
+    slaHours: null,
+    metrics: [],
+    externalRank: false,
+    blocksPreparation: false,
   },
   RETURN_IN_TRANSIT: {
     code: 'RETURN_IN_TRANSIT',
@@ -217,6 +340,50 @@ export const LIFECYCLE_STATUSES: Record<OrderStatus, LifecycleStatus> = {
     deliveryRescueQueue: false,
     slaHours: 72,
     metrics: [],
+    externalRank: true,
+    blocksPreparation: false,
+  },
+  RETURN_REQUESTED: {
+    code: 'RETURN_REQUESTED',
+    phase: 'exception',
+    meaning: { fr: 'Retour demandé', en: 'Return requested' },
+    terminal: false,
+    fulfillmentOnlyTarget: false,
+    rank: 56,
+    confirmationQueue: false,
+    deliveryRescueQueue: false,
+    slaHours: 48,
+    metrics: [],
+    externalRank: false,
+    blocksPreparation: false,
+  },
+  EXCHANGE_REQUESTED: {
+    code: 'EXCHANGE_REQUESTED',
+    phase: 'exception',
+    meaning: { fr: 'Échange demandé', en: 'Exchange requested' },
+    terminal: false,
+    fulfillmentOnlyTarget: false,
+    rank: 56,
+    confirmationQueue: false,
+    deliveryRescueQueue: false,
+    slaHours: 48,
+    metrics: [],
+    externalRank: false,
+    blocksPreparation: false,
+  },
+  RETURN_QC: {
+    code: 'RETURN_QC',
+    phase: 'exception',
+    meaning: { fr: 'Contrôle retour', en: 'Return quality check' },
+    terminal: false,
+    fulfillmentOnlyTarget: false,
+    rank: 58,
+    confirmationQueue: false,
+    deliveryRescueQueue: false,
+    slaHours: 24,
+    metrics: [],
+    externalRank: false,
+    blocksPreparation: false,
   },
   RETURNED: {
     code: 'RETURNED',
@@ -229,6 +396,8 @@ export const LIFECYCLE_STATUSES: Record<OrderStatus, LifecycleStatus> = {
     deliveryRescueQueue: false,
     slaHours: null,
     metrics: ['returned'],
+    externalRank: true,
+    blocksPreparation: false,
   },
   CANCELLED: {
     code: 'CANCELLED',
@@ -241,6 +410,8 @@ export const LIFECYCLE_STATUSES: Record<OrderStatus, LifecycleStatus> = {
     deliveryRescueQueue: false,
     slaHours: null,
     metrics: [],
+    externalRank: true,
+    blocksPreparation: false,
   },
 }
 
@@ -311,6 +482,58 @@ export const LIFECYCLE_EDGES: readonly LifecycleEdge[] = [
   { from: 'RETURN_IN_TRANSIT', to: 'DELIVERED', actors: road },
   { from: 'UNREACHABLE', to: 'PENDING', actors: agent },
   { from: 'UNREACHABLE', to: 'CANCELLED', actors: agent },
+  { from: 'PENDING', to: 'AWAITING_PAYMENT', actors: agent },
+  { from: 'PENDING', to: 'ON_HOLD', actors: agent },
+  { from: 'CONFIRMED', to: 'AWAITING_PAYMENT', actors: agent },
+  { from: 'CONFIRMED', to: 'ON_HOLD', actors: agent },
+  { from: 'AWAITING_PAYMENT', to: 'CONFIRMED', actors: agent },
+  { from: 'AWAITING_PAYMENT', to: 'CANCELLED', actors: agent },
+  { from: 'AWAITING_PAYMENT', to: 'REFUNDED', actors: agent },
+  { from: 'AWAITING_PAYMENT', to: 'ON_HOLD', actors: agent },
+  { from: 'AWAITING_STOCK', to: 'ON_HOLD', actors: agent },
+  { from: 'PACKING', to: 'ON_HOLD', actors: agent },
+  { from: 'AT_FULFILLMENT', to: 'ON_HOLD', actors: agent },
+  { from: 'READY_TO_SHIP', to: 'ON_HOLD', actors: agent },
+  { from: 'POSTPONED', to: 'ON_HOLD', actors: agent },
+  { from: 'UNREACHABLE', to: 'ON_HOLD', actors: agent },
+  { from: 'SHIPPED', to: 'PARTIALLY_DELIVERED', actors: road },
+  { from: 'SHIPPED', to: 'LOST', actors: road },
+  { from: 'SHIPPED', to: 'ON_HOLD', actors: agent },
+  { from: 'OUT_FOR_DELIVERY', to: 'PARTIALLY_DELIVERED', actors: road },
+  { from: 'OUT_FOR_DELIVERY', to: 'LOST', actors: road },
+  { from: 'OUT_FOR_DELIVERY', to: 'ON_HOLD', actors: agent },
+  { from: 'DELIVERY_FAILED', to: 'LOST', actors: road },
+  { from: 'DELIVERY_FAILED', to: 'ON_HOLD', actors: agent },
+  { from: 'DELIVERED', to: 'PARTIALLY_DELIVERED', actors: road },
+  { from: 'DELIVERED', to: 'REFUNDED', actors: agent },
+  { from: 'DELIVERED', to: 'ON_HOLD', actors: agent },
+  { from: 'PARTIALLY_DELIVERED', to: 'PAID', actors: agent },
+  { from: 'PARTIALLY_DELIVERED', to: 'RETURN_IN_TRANSIT', actors: road },
+  { from: 'PARTIALLY_DELIVERED', to: 'REFUNDED', actors: agent },
+  { from: 'PARTIALLY_DELIVERED', to: 'ON_HOLD', actors: agent },
+  { from: 'PAID', to: 'REFUNDED', actors: agent },
+  { from: 'PAID', to: 'ON_HOLD', actors: agent },
+  { from: 'RETURN_IN_TRANSIT', to: 'ON_HOLD', actors: agent },
+  { from: 'LOST', to: 'SHIPPED', actors: [...pipe, 'system'] },
+  { from: 'CONFIRMED', to: 'STORE_PICKUP', actors: agent },
+  { from: 'READY_TO_SHIP', to: 'STORE_PICKUP', actors: agent },
+  { from: 'STORE_PICKUP', to: 'DELIVERED', actors: agent },
+  { from: 'STORE_PICKUP', to: 'CANCELLED', actors: agent },
+  { from: 'STORE_PICKUP', to: 'ON_HOLD', actors: agent },
+  { from: 'DELIVERED', to: 'RETURN_REQUESTED', actors: agent },
+  { from: 'DELIVERED', to: 'EXCHANGE_REQUESTED', actors: agent },
+  { from: 'PAID', to: 'RETURN_REQUESTED', actors: agent },
+  { from: 'PAID', to: 'EXCHANGE_REQUESTED', actors: agent },
+  { from: 'PARTIALLY_DELIVERED', to: 'RETURN_REQUESTED', actors: agent },
+  { from: 'RETURN_REQUESTED', to: 'RETURN_IN_TRANSIT', actors: road },
+  { from: 'RETURN_REQUESTED', to: 'DELIVERED', actors: agent },
+  { from: 'RETURN_REQUESTED', to: 'ON_HOLD', actors: agent },
+  { from: 'EXCHANGE_REQUESTED', to: 'RETURN_REQUESTED', actors: agent },
+  { from: 'EXCHANGE_REQUESTED', to: 'DELIVERED', actors: agent },
+  { from: 'EXCHANGE_REQUESTED', to: 'ON_HOLD', actors: agent },
+  { from: 'RETURN_IN_TRANSIT', to: 'RETURN_QC', actors: road },
+  { from: 'RETURN_QC', to: 'RETURNED', actors: road },
+  { from: 'RETURN_QC', to: 'ON_HOLD', actors: agent },
 ]
 
 export function lifecycleStatus(code: OrderStatus): LifecycleStatus {
@@ -329,6 +552,15 @@ export function edgesFrom(from: OrderStatus, actor?: LifecycleActor): LifecycleE
 
 export function allowedNextStatuses(from: OrderStatus): OrderStatus[] {
   return edgesFrom(from, 'agent').map((edge) => edge.to)
+}
+
+/** En pause, la seule cible agent est le statut quitté. */
+export function allowedNextStatusesForOrder(
+  from: OrderStatus,
+  holdResumeStatus?: OrderStatus | null,
+): OrderStatus[] {
+  if (from === 'ON_HOLD' && holdResumeStatus) return [holdResumeStatus]
+  return allowedNextStatuses(from)
 }
 
 export function fulfillmentNextStatuses(from: OrderStatus): OrderStatus[] {
@@ -381,6 +613,10 @@ export function transitionAllowed(
 ): boolean {
   if (from === to) return false
   if (source === 'undo') return true
+  if (from === 'ON_HOLD') return source !== 'webhook'
+  if (lifecycleStatus(from).blocksPreparation && isPreparationTarget(to)) {
+    return canTransition(from, to)
+  }
   if (source === 'system') {
     if (canTransition(from, to)) return true
     if (from === 'AWAITING_STOCK' && (to === 'CONFIRMED' || to === 'PENDING')) return true
@@ -388,7 +624,7 @@ export function transitionAllowed(
   }
   if (source === 'webhook' || allowExternalRank) {
     if (to === 'CANCELLED' && canCancelFromExternal(from)) return true
-    if (orderStatusRank(to) > orderStatusRank(from)) return true
+    if (orderStatusRank(to) > orderStatusRank(from) && lifecycleStatus(to).externalRank) return true
     if (canTransition(from, to)) return true
     return false
   }
@@ -400,13 +636,29 @@ export function transitionAllowed(
   return canTransition(from, to)
 }
 
+const PREPARATION_TARGETS = new Set<OrderStatus>([
+  'PACKING',
+  'AT_FULFILLMENT',
+  'READY_TO_SHIP',
+  'SHIPPED',
+  'OUT_FOR_DELIVERY',
+  'DELIVERED',
+])
+
+function isPreparationTarget(status: OrderStatus): boolean {
+  return PREPARATION_TARGETS.has(status)
+}
+
+/** Tags de signalement. Ce ne sont pas des statuts. */
+export const ORDER_FLAG_TAGS = ['suspect', 'duplicate'] as const
+
 export function edgeStockEffect(from: OrderStatus, to: OrderStatus) {
   return resolveStockEffect(from, to)
 }
 
 export function publicLifecycle() {
   return {
-    version: 1,
+    version: 2,
     statuses: LIFECYCLE_CODES.map((code) => {
       const row = LIFECYCLE_STATUSES[code]
       return {
@@ -418,9 +670,20 @@ export function publicLifecycle() {
         confirmationQueue: row.confirmationQueue,
         deliveryRescueQueue: row.deliveryRescueQueue,
         metrics: row.metrics,
+        externalRank: row.externalRank,
+        blocksPreparation: row.blocksPreparation,
         agentTransitions: allowedNextStatuses(code),
         fulfillmentTransitions: fulfillmentNextStatuses(code),
       }
     }),
+    attributes: {
+      cancelReasons: ['CUSTOMER', 'DUPLICATE', 'OUT_OF_STOCK', 'FRAUD', 'PRICING', 'OTHER'],
+      deliveryFailureReasons: ['CUSTOMER_UNAVAILABLE', 'WRONG_ADDRESS', 'REFUSED', 'CARRIER_DELAY', 'OTHER'],
+      returnReasons: ['CHANGED_MIND', 'DAMAGED', 'WRONG_ITEM', 'NOT_AS_DESCRIBED', 'PARTIAL_REFUSAL', 'OTHER'],
+      flags: ORDER_FLAG_TAGS,
+      exchangeOfOrderId: true,
+      deliveryRescheduleAt: true,
+      carrierClaim: true,
+    },
   }
 }

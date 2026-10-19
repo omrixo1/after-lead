@@ -1,6 +1,6 @@
 import type { OrderStatus } from '@prisma/client'
 
-import { isReservedStatus, type ReservedOrderStatus } from '../inventory/inventory.types'
+import { isReservedStatus, type ReservedOrderStatus, type StoredOrderLine } from '../inventory/inventory.types'
 import type { StockEffect } from './order-transition.types'
 
 /**
@@ -9,8 +9,9 @@ import type { StockEffect } from './order-transition.types'
  *
  * Règles pipeline :
  * - RESERVE : entrée CONFIRMED / PACKING / READY_TO_SHIP depuis non-réservé
- * - RELEASE : sortie réservé → CANCELLED / PENDING / POSTPONED / AWAITING_STOCK / UNREACHABLE
+ * - RELEASE : sortie réservé → annulation / report, ou envoi Shipper (AT_FULFILLMENT)
  * - SHIP : sortie réservé → SHIPPED (et sauts DELIVERY_FAILED / OUT_FOR_DELIVERY / DELIVERED)
+ *   Pas de SHIP depuis AT_FULFILLMENT : le miroir available_qte est la source de vérité.
  * - DELIVERY_FAILED : stock déjà sorti — NONE (reste dehors jusqu’à RETURNED)
  * - RETURN : entrée RETURNED (RETURN_IN / DAMAGED via returnDecisions)
  */
@@ -18,9 +19,10 @@ export function resolveStockEffect(from: OrderStatus, to: OrderStatus): StockEff
   if (from === to) return 'NONE'
 
   const fromReserved = isReservedStatus(from)
-  const enteringReserved =
-    to === 'CONFIRMED' || to === 'PACKING' || to === 'READY_TO_SHIP'
+  if (to === 'ON_HOLD' || from === 'ON_HOLD') return 'NONE'
+  if (to === 'PARTIALLY_DELIVERED') return 'PARTIAL'
 
+  const enteringReserved = isEnteringReserved(to)
   if (!fromReserved && enteringReserved) return 'RESERVE'
 
   if (
@@ -29,7 +31,9 @@ export function resolveStockEffect(from: OrderStatus, to: OrderStatus): StockEff
       to === 'PENDING' ||
       to === 'POSTPONED' ||
       to === 'AWAITING_STOCK' ||
-      to === 'UNREACHABLE')
+      to === 'UNREACHABLE' ||
+      to === 'AT_FULFILLMENT' ||
+      to === 'REFUNDED')
   ) {
     return 'RELEASE'
   }
@@ -39,7 +43,8 @@ export function resolveStockEffect(from: OrderStatus, to: OrderStatus): StockEff
     (to === 'SHIPPED' ||
       to === 'OUT_FOR_DELIVERY' ||
       to === 'DELIVERED' ||
-      to === 'DELIVERY_FAILED')
+      to === 'DELIVERY_FAILED' ||
+      to === 'LOST')
   ) {
     return 'SHIP'
   }
@@ -51,5 +56,43 @@ export function resolveStockEffect(from: OrderStatus, to: OrderStatus): StockEff
 }
 
 export function isEnteringReserved(to: OrderStatus): to is ReservedOrderStatus {
-  return to === 'CONFIRMED' || to === 'PACKING' || to === 'READY_TO_SHIP'
+  return (
+    to === 'CONFIRMED' ||
+    to === 'PACKING' ||
+    to === 'READY_TO_SHIP' ||
+    to === 'AWAITING_PAYMENT' ||
+    to === 'STORE_PICKUP'
+  )
+}
+
+/** Reprise d’une pause : ne pas réserver une seconde fois si la réserve a été gardée. */
+export function holdStockEffect(keptReservation: boolean, resumeTo: OrderStatus): StockEffect {
+  const resumeReserved = isReservedStatus(resumeTo)
+  if (keptReservation && !resumeReserved) return 'RELEASE'
+  if (!keptReservation && resumeReserved) return 'RESERVE'
+  return 'NONE'
+}
+
+export function splitPartialLines(
+  lines: StoredOrderLine[],
+  accepted: Array<{ lineIndex: number; quantity: number }>,
+): { acceptedLines: StoredOrderLine[]; refusedLines: StoredOrderLine[] } {
+  const acceptedLines: StoredOrderLine[] = []
+  const refusedLines: StoredOrderLine[] = []
+  lines.forEach((line, index) => {
+    const keep = accepted.find((row) => row.lineIndex === index)
+    const qty = Math.max(0, Math.trunc(keep?.quantity ?? 0))
+    const total = Math.max(0, Math.trunc(line.quantity))
+    if (qty <= 0) {
+      refusedLines.push(line)
+      return
+    }
+    if (qty >= total) {
+      acceptedLines.push(line)
+      return
+    }
+    acceptedLines.push({ ...line, quantity: qty })
+    refusedLines.push({ ...line, quantity: total - qty })
+  })
+  return { acceptedLines, refusedLines }
 }

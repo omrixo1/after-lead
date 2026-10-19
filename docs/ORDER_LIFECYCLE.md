@@ -10,22 +10,53 @@ Source unique : `backend/src/apps/core/lifecycle.ts`. `order-status.ts` et les e
 |------|--------|----------|------|-----|----------|
 | `PENDING` | confirmation | non | confirmation | 24 h | — |
 | `POSTPONED` | confirmation | non | confirmation | 48 h | — |
+| `ON_HOLD` | exception | non | hors files | 72 h | — |
 | `UNREACHABLE` | confirmation | non | — | 72 h | — |
 | `CONFIRMED` | confirmation | non | — | 24 h | confirmée |
+| `AWAITING_PAYMENT` | confirmation | non | — | 48 h | — |
 | `AWAITING_STOCK` | preparation | non | — | 72 h | — |
 | `PACKING` | preparation | non | — | 8 h | — |
 | `AT_FULFILLMENT` | preparation | non | — | 48 h | — |
 | `READY_TO_SHIP` | preparation | non | — | 12 h | — |
+| `STORE_PICKUP` | transit | non | — | 72 h | — |
 | `SHIPPED` | transit | non | — | 72 h | — |
 | `OUT_FOR_DELIVERY` | transit | non | — | 24 h | — |
 | `DELIVERY_FAILED` | exception | non | relance livraison | 48 h | — |
+| `LOST` | exception | oui, sauf retrouvée | — | — | — |
 | `DELIVERED` | outcome | non | — | 168 h | livrée |
+| `PARTIALLY_DELIVERED` | outcome | non | — | 72 h | livrée |
 | `PAID` | outcome | non | — | — | livrée |
+| `REFUNDED` | outcome | oui | — | — | — |
 | `RETURN_IN_TRANSIT` | exception | non | — | 72 h | — |
+| `RETURN_REQUESTED` | exception | non | — | 48 h | — |
+| `EXCHANGE_REQUESTED` | exception | non | — | 48 h | — |
+| `RETURN_QC` | exception | non | — | 24 h | — |
 | `RETURNED` | outcome | oui | — | — | retournée |
 | `CANCELLED` | outcome | oui | — | — | — |
 
-`PAID` n’est pas terminal : un retour reste possible. `RETURNED` et `CANCELLED` n’ont pas de sortie utile (`CANCELLED` peut être réouverte vers l’attente, le report, la confirmation ou le stock).
+`PAID` n’est pas terminal : un retour ou un remboursement reste possible. `RETURNED`, `CANCELLED` et `REFUNDED` n’ont pas de sortie. `LOST` est terminal, sauf retrouvée : le transporteur, le fulfillment ou le système peut revenir à `SHIPPED`, et le drapeau `carrierClaim` retombe. Le menu agent ne propose pas cette sortie. `CANCELLED` peut être réouverte vers l’attente, le report, la confirmation ou le stock.
+
+`ON_HOLD` est une pause manuelle. Elle n’entre ni dans la file de confirmation ni dans la file de relance. La reprise n’accepte que le statut enregistré dans `holdResumeStatus`. Si une réserve existait, elle est gardée pendant la pause.
+
+`AWAITING_PAYMENT` réserve le stock (comme une confirmation) mais bloque la préparation : pas d’envoi en packing, fulfillment, expédition ou livraison tant que le paiement n’a pas ramené la commande à `CONFIRMED`. Un remboursement depuis cet état libère la réserve.
+
+`PARTIALLY_DELIVERED` exige les lignes gardées et le montant encaissé. Si le stock est encore réservé, seules les quantités gardées sortent (`SHIP`) et le reste est libéré. Si le colis est déjà sorti, les quantités refusées suivent le retour (`RETURN_IN`) et `returnReason` vaut `PARTIAL_REFUSAL`. La suite du reste passe par `RETURN_IN_TRANSIT`.
+
+### Attributs, pas des statuts
+
+- Motifs typés : `OrderCancelReason`, `DeliveryFailureReason`, `OrderReturnReason`. Ils sont posés sur la commande au moment de la transition, sans créer de code de statut.
+- Échange : `exchangeOfOrderId` relie la nouvelle commande à celle d’origine.
+- Report de livraison : `deliveryRescheduleAt`, le statut de tournée ne change pas.
+- Signalement : tags `suspect` et `duplicate` (`ORDER_FLAG_TAGS`).
+- Perte : `carrierClaim` passe à vrai en entrant dans `LOST`.
+
+`STORE_PICKUP` part de `CONFIRMED` ou `READY_TO_SHIP`. Le stock reste réservé jusqu’à `DELIVERED` (sortie) ou `CANCELLED` (libération). Le scanner indique de ne pas remettre le colis au livreur.
+
+`RETURN_REQUESTED` part d’une commande livrée ou payée. Le client peut retirer la demande (`DELIVERED`) ou lancer le transit (`RETURN_IN_TRANSIT`).
+
+`EXCHANGE_REQUESTED` part aussi d’une livraison. L’accepter crée une commande `PENDING` liée par `exchangeOfOrderId` et fait passer l’originale en `RETURN_REQUESTED`.
+
+`RETURN_QC` suit `RETURN_IN_TRANSIT`. Le stock ne bouge qu’au passage en `RETURNED`, avec la décision par ligne (remis en stock ou endommagé).
 
 ### Qui peut franchir une transition
 
@@ -43,7 +74,7 @@ L’effet stock d’une arête est celui de `resolveStockEffect` (réserve, lib�
 
 Chaque transition et chaque action clé écrit un `OrderEvent` **dans la même transaction** que le changement.
 
-Types : `order.created`, `order.status_changed`, `order.confirmed`, `order.postponed`, `order.unreachable`, `order.cancelled`, `order.stock_awaiting`, `order.stock_reserved`, `order.sent_to_preparation`, `order.sent_to_fulfillment`, `order.label_printed`, `order.packed`, `order.shipped`, `order.out_for_delivery`, `order.delivery_failed`, `order.delivered`, `order.paid`, `order.returned`, `order.stage_changed`, `confirmation.attempt_logged`, `order.sla_breached`.
+Types : `order.created`, `order.status_changed`, `order.confirmed`, `order.postponed`, `order.on_hold`, `order.unreachable`, `order.cancelled`, `order.awaiting_payment`, `order.stock_awaiting`, `order.stock_reserved`, `order.sent_to_preparation`, `order.sent_to_fulfillment`, `order.label_printed`, `order.packed`, `order.shipped`, `order.out_for_delivery`, `order.delivery_failed`, `order.lost`, `order.delivered`, `order.partially_delivered`, `order.paid`, `order.refunded`, `order.returned`, `order.stage_changed`, `confirmation.attempt_logged`, `order.sla_breached`.
 
 Charge utile : `eventId`, `type`, `version`, `occurredAt`, `tenantId`, `orderId`, statuts et étapes avant/après, acteur (`user` / `system` / `integration`), `source`, instantané (montant, gouvernorat, boutique, ids produits).
 

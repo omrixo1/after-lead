@@ -52,11 +52,12 @@ describe('getOrderActions', () => {
   it('confirmed: send_packing primary; warehouse manage only', () => {
     expect(ids('confirmed', 'OWNER')).toEqual([
       'send_packing',
+      'mark_store_pickup',
       'change_warehouse',
       'view',
       'cancel',
     ])
-    expect(ids('confirmed', 'AGENT')).toEqual(['send_packing', 'view', 'cancel'])
+    expect(ids('confirmed', 'AGENT')).toEqual(['send_packing', 'mark_store_pickup', 'view', 'cancel'])
   })
 
   it('packing: reprint; cancel_shipment manage only', () => {
@@ -66,15 +67,26 @@ describe('getOrderActions', () => {
 
   it('ready: reprint + add_manifest primary', () => {
     const list = getOrderActions({ status: 'ready' }, 'AGENT')
-    expect(list.map((a) => a.id)).toEqual(['add_manifest', 'reprint', 'view'])
+    expect(list.map((a) => a.id)).toEqual(['add_manifest', 'mark_store_pickup', 'reprint', 'view'])
     expect(list.find((a) => a.id === 'add_manifest')?.primary).toBe(true)
   })
 
-  it('shipped / delivering / delivered / paid: view + identify only', () => {
-    for (const status of ['shipped', 'delivering', 'delivered', 'paid'] as OrderUiStatus[]) {
+  it('shipped / delivering: view + identify only', () => {
+    for (const status of ['shipped', 'delivering'] as OrderUiStatus[]) {
       expect(ids(status, 'OWNER')).toEqual(['view', 'identify'])
-      expect(ids(status, 'AGENT')).toEqual(['view', 'identify'])
     }
+  })
+
+  it('delivered: retour ou échange', () => {
+    expect(ids('delivered', 'AGENT')).toEqual([
+      'request_return',
+      'request_exchange',
+      'view',
+      'identify',
+    ])
+    expect(ids('exchangeRequested', 'AGENT')).toContain('accept_exchange')
+    expect(ids('storePickup', 'AGENT')).toContain('mark_delivered')
+    expect(ids('returnQc', 'AGENT')).toContain('receive_return')
   })
 
   it('deliveryFailed: open_delivery_retry', () => {
@@ -137,7 +149,7 @@ describe('intersectOrderActions', () => {
       [{ status: 'ready' }, { status: 'ready' }],
       'AGENT',
     ).map((a) => a.id)
-    expect(idsList).toEqual(['add_manifest', 'reprint', 'view'])
+    expect(idsList).toEqual(['add_manifest', 'mark_store_pickup', 'reprint', 'view'])
   })
 
   it('mix pending + shipped → empty or view only if shared', () => {

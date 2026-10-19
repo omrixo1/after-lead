@@ -62,6 +62,9 @@ export function mapExternalStatusHint(external?: string | null): OrderStatus | n
   ) {
     return 'SHIPPED'
   }
+  if (s.includes('store_pickup') || s.includes('ready_for_pickup') || s === 'pickup') return 'STORE_PICKUP'
+  if (s.includes('return_requested') || s.includes('customer_return')) return 'RETURN_REQUESTED'
+  if (s.includes('exchange_requested')) return 'EXCHANGE_REQUESTED'
   if (s.includes('pack') || s.includes('prepar')) return 'PACKING'
   // Shopify financial_status=paid ≠ After Lead PAID (encaissement COD post-livraison).
   // Ne mapper vers PAID que si le signal inclut clairement une livraison terminée + paiement.

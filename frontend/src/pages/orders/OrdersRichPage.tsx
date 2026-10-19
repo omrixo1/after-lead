@@ -106,6 +106,15 @@ type Status =
   | 'returnReceived'
   | 'paid'
   | 'unreachable'
+  | 'storePickup'
+  | 'returnRequested'
+  | 'exchangeRequested'
+  | 'returnQc'
+  | 'onHold'
+  | 'awaitingPayment'
+  | 'partiallyDelivered'
+  | 'lost'
+  | 'refunded'
 
 type Stage = Status | 'all' | 'returns'
 type Scope = 'all' | 'phone' | 'ref'
@@ -234,6 +243,15 @@ const STATUS_KEY: Record<Status, MessageKey> = {
   returnReceived: 'orders.returnReceived',
   paid: 'orders.paidSingular',
   unreachable: 'orders.unreachableSingular',
+  storePickup: 'orders.storePickup',
+  returnRequested: 'orders.returnRequested',
+  exchangeRequested: 'orders.exchangeRequested',
+  returnQc: 'orders.returnQc',
+  onHold: 'orders.onHold',
+  awaitingPayment: 'orders.awaitingPayment',
+  partiallyDelivered: 'orders.partiallyDelivered',
+  lost: 'orders.lost',
+  refunded: 'orders.refunded',
 }
 
 const STATUS_TONE: Record<Status, StatusTone> = {
@@ -253,6 +271,15 @@ const STATUS_TONE: Record<Status, StatusTone> = {
   returnReceived: 'stone',
   paid: 'emerald',
   unreachable: 'stone',
+  storePickup: 'cyan',
+  returnRequested: 'rose',
+  exchangeRequested: 'rose',
+  returnQc: 'rose',
+  onHold: 'amber',
+  awaitingPayment: 'orange',
+  partiallyDelivered: 'green',
+  lost: 'stone',
+  refunded: 'emerald',
 }
 
 const STAGE_SET = new Set<string>([
@@ -516,6 +543,15 @@ function emptyCounts(): Record<Stage, number> {
     paid: 0,
     returns: 0,
     unreachable: 0,
+    storePickup: 0,
+    returnRequested: 0,
+    exchangeRequested: 0,
+    returnQc: 0,
+    onHold: 0,
+    awaitingPayment: 0,
+    partiallyDelivered: 0,
+    lost: 0,
+    refunded: 0,
   }
 }
 
@@ -1389,6 +1425,7 @@ export function OrdersRichPage() {
         )
         return
       default:
+        if (action.toStatus) void applyApiStatus(orderId, action.toStatus, source)
         return
     }
   }

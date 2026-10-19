@@ -52,6 +52,17 @@ describe('buildLookupGuidance', () => {
     expect(g.title).toMatch(/ancien bordereau/i)
   })
 
+  it('STORE_PICKUP ne part pas avec le livreur', () => {
+    const g = buildLookupGuidance({ status: OrderStatus.STORE_PICKUP, cancelled: false })
+    expect(g.title).toMatch(/retrait/i)
+    expect(g.title).toMatch(/livreur/i)
+  })
+
+  it('RETURN_QC demande une décision par ligne', () => {
+    const g = buildLookupGuidance({ status: OrderStatus.RETURN_QC, cancelled: false })
+    expect(g.detail).toMatch(/stock/i)
+  })
+
   it('RETURN_IN_TRANSIT', () => {
     const g = buildLookupGuidance({
       status: OrderStatus.RETURN_IN_TRANSIT,
