@@ -99,6 +99,12 @@ export type InventorySettings = {
   pushStockToChannel: boolean
   defaultReorderPoint: number
   lowStockNotify: boolean
+  stockRules?: {
+    reserveAt: 'CONFIRMED'
+    deductAt: 'SHIPPED' | 'DELIVERED'
+    failedDeliveryRestock: 'on_return' | 'immediate'
+  }
+  stockRuleVersion?: number
   warehouseSelectionMode: WarehouseSelectionMode
   allowSplitShipment: boolean
   defaultWarehouse: { id: string; name: string } | null
@@ -140,6 +146,11 @@ export function patchInventorySettings(
     lowStockNotify: boolean
     channelInventoryLocationId: string | null
     warehouseSelectionMode: WarehouseSelectionMode
+    stockRules: {
+      reserveAt: 'CONFIRMED'
+      deductAt: 'SHIPPED' | 'DELIVERED'
+      failedDeliveryRestock: 'on_return' | 'immediate'
+    }
   }>,
 ) {
   return apiFetch<InventorySettings>('/inventory/settings', {

@@ -70,6 +70,8 @@ type Draft = {
   defaultReorderPoint: number
   channelInventoryLocationId: string | null
   warehouseSelectionMode: WarehouseSelectionMode
+  deductAt: 'SHIPPED' | 'DELIVERED'
+  failedDeliveryRestock: 'on_return' | 'immediate'
 }
 
 function toDraft(s: InventorySettings): Draft {
@@ -79,6 +81,8 @@ function toDraft(s: InventorySettings): Draft {
     defaultReorderPoint: s.defaultReorderPoint > 0 ? s.defaultReorderPoint : 5,
     channelInventoryLocationId: s.channelInventoryLocationId,
     warehouseSelectionMode: s.warehouseSelectionMode ?? 'DEFAULT',
+    deductAt: s.stockRules?.deductAt === 'DELIVERED' ? 'DELIVERED' : 'SHIPPED',
+    failedDeliveryRestock: s.stockRules?.failedDeliveryRestock === 'immediate' ? 'immediate' : 'on_return',
   }
 }
 
@@ -88,7 +92,9 @@ function draftsEqual(a: Draft, b: Draft) {
     a.lowStockNotify === b.lowStockNotify &&
     a.defaultReorderPoint === b.defaultReorderPoint &&
     a.channelInventoryLocationId === b.channelInventoryLocationId &&
-    a.warehouseSelectionMode === b.warehouseSelectionMode
+    a.warehouseSelectionMode === b.warehouseSelectionMode &&
+    a.deductAt === b.deductAt &&
+    a.failedDeliveryRestock === b.failedDeliveryRestock
   )
 }
 
@@ -284,6 +290,11 @@ export function SettingsInventoryPage() {
         defaultReorderPoint: draft.defaultReorderPoint,
         channelInventoryLocationId: draft.channelInventoryLocationId,
         warehouseSelectionMode: draft.warehouseSelectionMode,
+        stockRules: {
+          reserveAt: 'CONFIRMED',
+          deductAt: draft.deductAt,
+          failedDeliveryRestock: draft.failedDeliveryRestock,
+        },
       })
       setSettings(s)
       const next = toDraft(s)
@@ -710,6 +721,38 @@ export function SettingsInventoryPage() {
             </div>
             <SettingsSoonPill />
           </div>
+        </SettingsSection>
+
+        <SettingsSection
+          title="Règles de stock"
+          description="La réserve se fait à la confirmation. Le changement vaut pour les prochaines commandes."
+        >
+          <SettingsField label="Déduire le stock">
+            <select
+              className={sx.control}
+              disabled={!canManage}
+              value={draft.deductAt}
+              onChange={(e) => patchDraft({ deductAt: e.target.value === 'DELIVERED' ? 'DELIVERED' : 'SHIPPED' })}
+            >
+              <option value="SHIPPED">À l’expédition</option>
+              <option value="DELIVERED">À la livraison</option>
+            </select>
+          </SettingsField>
+          <SettingsField label="Échec de livraison" help="Restituer tout de suite, ou attendre le retour physique.">
+            <select
+              className={sx.control}
+              disabled={!canManage}
+              value={draft.failedDeliveryRestock}
+              onChange={(e) =>
+                patchDraft({
+                  failedDeliveryRestock: e.target.value === 'immediate' ? 'immediate' : 'on_return',
+                })
+              }
+            >
+              <option value="on_return">Au retour reçu</option>
+              <option value="immediate">Tout de suite</option>
+            </select>
+          </SettingsField>
         </SettingsSection>
 
         <SettingsSection

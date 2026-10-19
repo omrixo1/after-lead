@@ -13,6 +13,7 @@ import {
   WarehouseSelectionMode,
 } from '@prisma/client'
 
+import { parseStockRules, validateStockRules, type StockRulePreset } from '../orders/stock-rules'
 import { PrismaService } from '../prisma/prisma.service'
 import { StockService } from './stock.service'
 import { WarehouseService } from './warehouse.service'
@@ -26,6 +27,8 @@ export type InventorySettingsView = {
   pushStockToChannel: boolean
   defaultReorderPoint: number
   lowStockNotify: boolean
+  stockRules: StockRulePreset
+  stockRuleVersion: number
   warehouseSelectionMode: WarehouseSelectionMode
   /** Expédition fractionnée — bientôt (toujours false). */
   allowSplitShipment: boolean
@@ -75,6 +78,8 @@ export class InventorySettingsService {
       pushStockToChannel: false, // bientôt
       defaultReorderPoint: row.defaultReorderPoint,
       lowStockNotify: row.lowStockNotify,
+      stockRules: parseStockRules(row.stockRules),
+      stockRuleVersion: row.stockRuleVersion,
       warehouseSelectionMode: row.warehouseSelectionMode ?? WarehouseSelectionMode.DEFAULT,
       allowSplitShipment: false, // bientôt
       defaultWarehouse: { id: wh.id, name: wh.name },
@@ -97,6 +102,7 @@ export class InventorySettingsService {
       lowStockNotify: boolean
       channelInventoryLocationId: string | null
       warehouseSelectionMode: WarehouseSelectionMode | 'DEFAULT' | 'PRIORITY' | 'PROXIMITY'
+      stockRules: StockRulePreset
     }>,
     role?: MembershipRole | null,
   ) {
@@ -110,6 +116,25 @@ export class InventorySettingsService {
     }
     if (patch.channelInventoryLocationId !== undefined) {
       data.channelInventoryLocationId = patch.channelInventoryLocationId
+    }
+    if (patch.stockRules != null) {
+      const nextRules = parseStockRules(patch.stockRules)
+      const problem = validateStockRules(nextRules)
+      if (problem) throw new BadRequestException(problem)
+      const current = await this.prisma.tenantInventorySettings.findUnique({ where: { tenantId } })
+      const previous = parseStockRules(current?.stockRules)
+      const changed =
+        previous.deductAt !== nextRules.deductAt ||
+        previous.failedDeliveryRestock !== nextRules.failedDeliveryRestock
+      if (changed && current) {
+        const history = Array.isArray(current.stockRuleHistory) ? [...current.stockRuleHistory] : []
+        history[Math.max(0, current.stockRuleVersion - 1)] = previous
+        data.stockRules = nextRules as unknown as Prisma.InputJsonValue
+        data.stockRuleVersion = current.stockRuleVersion + 1
+        data.stockRuleHistory = history as unknown as Prisma.InputJsonValue
+      } else {
+        data.stockRules = nextRules as unknown as Prisma.InputJsonValue
+      }
     }
     if (patch.warehouseSelectionMode != null) {
       const mode = patch.warehouseSelectionMode

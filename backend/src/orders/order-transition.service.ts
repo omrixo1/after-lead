@@ -16,7 +16,8 @@ import { PrismaService } from '../prisma/prisma.service'
 import { appendOrderEvents, eventsForTransition, productIdsFromLines } from './order-domain-events'
 import { OrderOutboxService } from './order-outbox.service'
 import { defaultStageId, resolveStageAssignment } from './order-stages'
-import { holdStockEffect, resolveStockEffect, splitPartialLines } from './order-stock-effects'
+import { holdStockEffect, splitPartialLines } from './order-stock-effects'
+import { parseStockRules, resolveStockEffectForRules, rulesForVersion } from './stock-rules'
 import type {
   StockEffect,
   TransitionContext,
@@ -114,11 +115,12 @@ export class OrderTransitionService implements OnModuleInit {
         connectionId: string | null
         holdResumeStatus: OrderStatus | null
         holdKeptReservation: boolean
+        stockRuleVersion: number | null
       }>
     >`
       SELECT id, "tenantId", status, lines, "isCod", "stageId",
              total::text AS total, "shippingGov", source, "connectionId",
-             "holdResumeStatus", "holdKeptReservation"
+             "holdResumeStatus", "holdKeptReservation", "stockRuleVersion"
       FROM "Order"
       WHERE id = ${orderId} AND "tenantId" = ${ctx.tenantId}
       FOR UPDATE
@@ -149,7 +151,25 @@ export class OrderTransitionService implements OnModuleInit {
     this.assertAllowed(fromStatus, toStatus, ctx)
 
     let appliedStatus = toStatus
-    let stockEffect = resolveStockEffect(fromStatus, appliedStatus)
+    const inventory = await tx.tenantInventorySettings.findUnique({
+      where: { tenantId: ctx.tenantId },
+      select: { stockRules: true, stockRuleVersion: true, stockRuleHistory: true },
+    })
+    const currentRules = parseStockRules(inventory?.stockRules)
+    const currentVersion = inventory?.stockRuleVersion ?? 1
+    const history = Array.isArray(inventory?.stockRuleHistory)
+      ? inventory.stockRuleHistory.map((row) => parseStockRules(row))
+      : []
+    const rules = rulesForVersion(history, currentRules, currentVersion, order.stockRuleVersion)
+    let stockAlreadyOut = false
+    if (toStatus === OrderStatus.RETURNED && rules.deductAt === 'DELIVERED') {
+      const seen = await tx.orderStatusHistory.findFirst({
+        where: { orderId, toStatus: OrderStatus.DELIVERED },
+        select: { id: true },
+      })
+      stockAlreadyOut = Boolean(seen) || fromStatus === OrderStatus.DELIVERED
+    }
+    let stockEffect = resolveStockEffectForRules(fromStatus, appliedStatus, rules, stockAlreadyOut)
     if (appliedStatus === OrderStatus.ON_HOLD) stockEffect = 'NONE'
     else if (fromStatus === OrderStatus.ON_HOLD) {
       stockEffect = holdStockEffect(order.holdKeptReservation, appliedStatus)
@@ -239,6 +259,7 @@ export class OrderTransitionService implements OnModuleInit {
     }
 
     const patch = { ...(ctx.orderPatch ?? {}) } as Prisma.OrderUpdateInput
+    if (order.stockRuleVersion == null) patch.stockRuleVersion = currentVersion
     // Attente stock : conserver/poser confirmedAt si la commande a été confirmée.
     if (appliedStatus === OrderStatus.AWAITING_STOCK) {
       const alreadySet = patch.confirmedAt != null

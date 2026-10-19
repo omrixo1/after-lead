@@ -481,6 +481,8 @@ model Order {
   holdResumeStatus  OrderStatus?
   /// La réserve locale était active au moment de la pause.
   holdKeptReservation Boolean    @default(false)
+  /// Version des règles de stock figée au premier passage.
+  stockRuleVersion  Int?
   cancelReason      OrderCancelReason?
   deliveryFailureReason DeliveryFailureReason?
   returnReason      OrderReturnReason?
@@ -1357,6 +1359,11 @@ model TenantInventorySettings {
   defaultReorderPoint   Int     @default(0)
   /// Notification in-app stock bas.
   lowStockNotify        Boolean @default(true)
+  /// Preset courant : reserveAt, deductAt, failedDeliveryRestock.
+  stockRules            Json    @default("{}")
+  stockRuleVersion      Int     @default(1)
+  /// Presets des versions précédentes, index = version - 1.
+  stockRuleHistory      Json    @default("[]")
   /// Règle de choix d’entrepôt pour fulfillment.
   warehouseSelectionMode WarehouseSelectionMode @default(DEFAULT)
   /// Expédition fractionnée multi-WH (désactivé — bientôt).
