@@ -5,6 +5,8 @@ import { ConfirmationQueueEventsService } from '../../confirmation/confirmation-
 import { CatalogSyncService } from '../../inventory/catalog-sync.service'
 import type { StoredOrderLine } from '../../inventory/inventory.types'
 import { StockService } from '../../inventory/stock.service'
+import { appendOrderEvents, productIdsFromLines } from '../../orders/order-domain-events'
+import { defaultStageId } from '../../orders/order-stages'
 import { OrderTransitionService } from '../../orders/order-transition.service'
 import { OrdersEventsService } from '../../orders/orders-events.service'
 import { PrismaService } from '../../prisma/prisma.service'
@@ -115,6 +117,7 @@ export class OrderIngestService {
         ).ok
       : true
     const ingressStatus: OrderStatus = stockOk ? OrderStatus.PENDING : OrderStatus.AWAITING_STOCK
+    const ingressStageId = await defaultStageId(db, tenantId, ingressStatus)
 
     // Pas de findUnique (preferCreate) ou ligne absente → upsert ON CONFLICT
     // (safe en TX ; évite P2002/25P02 si orders/updated gagne la course).
@@ -133,6 +136,7 @@ export class OrderIngestService {
           externalId: order.externalId,
           externalNumber: order.externalNumber ?? null,
           status: ingressStatus,
+          stageId: ingressStageId,
           currency: order.currency || 'TND',
           total: new Prisma.Decimal(order.total),
           shippingFee: new Prisma.Decimal(order.shippingFee ?? 0),
@@ -140,6 +144,7 @@ export class OrderIngestService {
           paymentMethod: order.paymentMethod ?? null,
           customerName,
           customerPhone: order.customer.phone,
+          customerPhone2: order.customer.phone2 ?? null,
           customerEmail: order.customer.email ?? null,
           shippingCity: order.shipping.city,
           shippingAddress: order.shipping.address,
@@ -160,6 +165,7 @@ export class OrderIngestService {
           paymentMethod: order.paymentMethod ?? undefined,
           customerName,
           customerPhone: order.customer.phone,
+          customerPhone2: order.customer.phone2 ?? null,
           customerEmail: order.customer.email ?? undefined,
           shippingCity: order.shipping.city,
           shippingAddress: order.shipping.address,
@@ -173,6 +179,28 @@ export class OrderIngestService {
       // Éviter le ping sur upsert→update (race preferCreate) : create pur a createdAt ≈ updatedAt
       const isCreate =
         Math.abs(created.createdAt.getTime() - created.updatedAt.getTime()) < 250
+      if (isCreate) {
+        await appendOrderEvents(db, [
+          {
+            type: 'order.created',
+            tenantId,
+            orderId: created.id,
+            fromStatus: null,
+            toStatus: ingressStatus,
+            fromStageId: null,
+            toStageId: ingressStageId,
+            actor: { kind: 'integration', userId: null },
+            source,
+            snapshot: {
+              amount: order.total.toString(),
+              governorate: order.shipping.governorate ?? null,
+              sourceStore: connectionId,
+              productIds: productIdsFromLines(storedLines),
+            },
+            extra: { skipLive: true },
+          },
+        ])
+      }
       const gated = await this.applyStockStatusAfterUpsert({
         tenantId,
         order: created,
@@ -266,6 +294,7 @@ export class OrderIngestService {
       paymentMethod: order.paymentMethod ?? existing.paymentMethod,
       customerName,
       customerPhone: order.customer.phone,
+      customerPhone2: order.customer.phone2 ?? existing.customerPhone2,
       customerEmail: order.customer.email ?? existing.customerEmail,
       shippingCity: order.shipping.city,
       shippingAddress: order.shipping.address,
@@ -428,6 +457,7 @@ export class OrderIngestService {
           externalId: order.externalId,
           externalNumber: order.externalNumber ?? null,
           status: 'CANCELLED',
+          stageId: await defaultStageId(db, tenantId, OrderStatus.CANCELLED),
           currency: order.currency || 'TND',
           total: new Prisma.Decimal(order.total),
           shippingFee: new Prisma.Decimal(order.shippingFee ?? 0),
@@ -435,6 +465,7 @@ export class OrderIngestService {
           paymentMethod: order.paymentMethod ?? null,
           customerName,
           customerPhone: order.customer.phone,
+          customerPhone2: order.customer.phone2 ?? null,
           customerEmail: order.customer.email ?? null,
           shippingCity: order.shipping.city,
           shippingAddress: order.shipping.address,

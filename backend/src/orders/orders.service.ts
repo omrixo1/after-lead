@@ -17,6 +17,7 @@ import { displayProductTitle } from '../confirmation/confirmation.types'
 import { formatStockHoldReason, type StoredOrderLine } from '../inventory/inventory.types'
 import { StockService } from '../inventory/stock.service'
 import { PrismaService } from '../prisma/prisma.service'
+import { appendOrderEvents, productIdsFromLines } from './order-domain-events'
 import { defaultStageId } from './order-stages'
 import { OrderTransitionService } from './order-transition.service'
 import type { ReturnLineDecision, TransitionSource } from './order-transition.types'
@@ -659,6 +660,25 @@ export class OrdersService {
           reason: 'Création manuelle',
         },
       })
+      await appendOrderEvents(tx, [
+        {
+          type: 'order.created',
+          tenantId,
+          orderId: row.id,
+          fromStatus: null,
+          toStatus: 'PENDING',
+          fromStageId: null,
+          toStageId: stageId,
+          actor: { kind: 'user', userId: actorUserId },
+          source: 'manual',
+          snapshot: {
+            amount: total.toString(),
+            governorate: body.shippingGov?.trim() || null,
+            sourceStore: 'manual',
+            productIds: productIdsFromLines(lines),
+          },
+        },
+      ])
       return row
     })
     return this.toListRow(created)

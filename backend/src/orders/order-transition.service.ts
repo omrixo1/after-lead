@@ -13,7 +13,8 @@ import type { StoredOrderLine } from '../inventory/inventory.types'
 import { InventorySettingsService } from '../inventory/inventory-settings.service'
 import { StockService } from '../inventory/stock.service'
 import { PrismaService } from '../prisma/prisma.service'
-import { OrdersEventsService } from './orders-events.service'
+import { appendOrderEvents, eventsForTransition, productIdsFromLines } from './order-domain-events'
+import { OrderOutboxService } from './order-outbox.service'
 import { resolveStageAssignment } from './order-stages'
 import { resolveStockEffect } from './order-stock-effects'
 import type {
@@ -36,7 +37,7 @@ export class OrderTransitionService implements OnModuleInit {
     private readonly prisma: PrismaService,
     private readonly stock: StockService,
     private readonly inventorySettings: InventorySettingsService,
-    @Optional() private readonly ordersEvents?: OrdersEventsService,
+    @Optional() private readonly outbox?: OrderOutboxService,
   ) {}
 
   onModuleInit() {
@@ -61,11 +62,8 @@ export class OrderTransitionService implements OnModuleInit {
       ? await run(ctx.tx)
       : await this.prisma.$transaction((tx) => run(tx))
 
-    if (!ctx.silent && !ctx.tx && this.ordersEvents && result.fromStatus !== result.appliedStatus) {
-      this.ordersEvents.notifyUpdated(ctx.tenantId, orderId, {
-        status: result.appliedStatus,
-        isCod: result.isCod,
-      })
+    if (!ctx.tx && result.fromStatus !== result.appliedStatus) {
+      void this.outbox?.dispatchBatch(25)
     }
 
     if (result.stockEffect === 'RETURN' && !ctx.tx) {
@@ -109,9 +107,15 @@ export class OrderTransitionService implements OnModuleInit {
         status: OrderStatus
         lines: unknown
         isCod: boolean
+        stageId: string | null
+        total: string | null
+        shippingGov: string | null
+        source: string
+        connectionId: string | null
       }>
     >`
-      SELECT id, "tenantId", status, lines, "isCod"
+      SELECT id, "tenantId", status, lines, "isCod", "stageId",
+             total::text AS total, "shippingGov", source, "connectionId"
       FROM "Order"
       WHERE id = ${orderId} AND "tenantId" = ${ctx.tenantId}
       FOR UPDATE
@@ -226,6 +230,27 @@ export class OrderTransitionService implements OnModuleInit {
             : `${ctx.source}:${fromStatus}→${appliedStatus}`),
       },
     })
+
+    await appendOrderEvents(
+      tx,
+      eventsForTransition({
+        tenantId: ctx.tenantId,
+        orderId,
+        fromStatus,
+        toStatus: appliedStatus,
+        fromStageId: order.stageId,
+        toStageId: stageId ?? order.stageId,
+        source: ctx.source,
+        actorUserId: ctx.actorUserId,
+        stockEffect,
+        snapshot: {
+          amount: order.total,
+          governorate: order.shippingGov,
+          sourceStore: order.connectionId ?? order.source,
+          productIds: productIdsFromLines(lines),
+        },
+      }).map((draft) => ({ ...draft, extra: ctx.silent ? { skipLive: true } : undefined })),
+    )
 
     return {
       orderId,

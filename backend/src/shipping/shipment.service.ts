@@ -11,6 +11,7 @@ import { CARRIER_NONE } from '../common/feature-flags'
 import { displayProductTitle } from '../confirmation/confirmation.types'
 import type { StoredOrderLine } from '../inventory/inventory.types'
 import { StockService } from '../inventory/stock.service'
+import { appendOrderEvents, productIdsFromLines } from '../orders/order-domain-events'
 import { OrderTransitionService } from '../orders/order-transition.service'
 import { PrismaService } from '../prisma/prisma.service'
 import { formatTnPhoneDisplay } from '../apps/core/normalized-order'
@@ -861,18 +862,48 @@ export class ShipmentService {
 
   async markPrinted(tenantId: string, orderIds: string[]) {
     const now = new Date()
-    const result = await this.prisma.order.updateMany({
-      where: {
-        tenantId,
-        id: { in: orderIds },
-        shipmentSyncedAt: { not: null },
-      },
-      data: {
-        labelPrintedAt: now,
-        printCount: { increment: 1 },
+    const rows = await this.prisma.order.findMany({
+      where: { tenantId, id: { in: orderIds }, shipmentSyncedAt: { not: null } },
+      select: {
+        id: true,
+        status: true,
+        stageId: true,
+        total: true,
+        shippingGov: true,
+        source: true,
+        connectionId: true,
+        lines: true,
       },
     })
-    return { updated: result.count }
+    await this.prisma.$transaction(async (tx) => {
+      await tx.order.updateMany({
+        where: { tenantId, id: { in: rows.map((row) => row.id) } },
+        data: { labelPrintedAt: now, printCount: { increment: 1 } },
+      })
+      for (const row of rows) {
+        const lines = (Array.isArray(row.lines) ? row.lines : []) as StoredOrderLine[]
+        await appendOrderEvents(tx, [
+          {
+            type: 'order.label_printed',
+            tenantId,
+            orderId: row.id,
+            fromStatus: row.status,
+            toStatus: row.status,
+            fromStageId: row.stageId,
+            toStageId: row.stageId,
+            actor: { kind: 'user', userId: null },
+            source: 'shipping',
+            snapshot: {
+              amount: row.total?.toString() ?? null,
+              governorate: row.shippingGov,
+              sourceStore: row.connectionId ?? row.source,
+              productIds: productIdsFromLines(lines),
+            },
+          },
+        ])
+      }
+    })
+    return { updated: rows.length }
   }
 
   /**
