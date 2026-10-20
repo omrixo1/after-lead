@@ -2,6 +2,7 @@ import { BadRequestException, Injectable } from '@nestjs/common'
 import { AgentPresenceStatus, OrderStatus, Prisma } from '@prisma/client'
 
 import { PrismaService } from '../prisma/prisma.service'
+import { BackupRerouteService } from './backup-reroute.service'
 import {
   isOfflineTooLong,
   matchRoutingTeam,
@@ -27,7 +28,10 @@ const OPEN_STATUSES: OrderStatus[] = [OrderStatus.PENDING, OrderStatus.POSTPONED
 export class AssignmentService {
   private cursors = new Map<string, number>()
 
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly backups: BackupRerouteService,
+  ) {}
 
   settingsFromRow(row: {
     assignmentMode?: string | null
@@ -113,17 +117,33 @@ export class AssignmentService {
     if (!picked) return null
     if (pickedRow) this.cursors.set(cursorKey, pickedRow.nextCursor)
 
+    // Membre absent : ses NOUVELLES assignations partent chez ses remplaçants
+    // (round-robin, journalisé). Sans remplaçant disponible, on retente la
+    // règle normale sur les autres membres ; sinon la commande reste libre.
+    const resolved = await this.backups.resolveAssignee(tenantId, orderId, picked)
+    let finalPicked = resolved.userId
+    if (!finalPicked) {
+      const fallback = pickMember(
+        members.filter((member) => member.userId !== picked),
+        (settings.assignmentSplit ?? 'round_robin') as SplitMode,
+        this.cursors.get(cursorKey) ?? 0,
+        settings.assignmentMaxOpen ?? 20,
+      )
+      finalPicked = fallback?.userId ?? null
+    }
+    if (!finalPicked) return null
+
     // Un seul UPDATE conditionnel : deux appels concurrents ne peuvent pas attribuer deux fois.
     const updated = await this.prisma.order.updateMany({
       where: { id: orderId, tenantId, assignedUserId: null },
-      data: { assignedUserId: picked, assignedTeamId: teamId },
+      data: { assignedUserId: finalPicked, assignedTeamId: teamId },
     })
     if (updated.count !== 1) return null
     const current = await this.prisma.order.findFirst({
       where: { id: orderId, tenantId },
       select: { assignedUserId: true },
     })
-    return current?.assignedUserId === picked ? picked : null
+    return current?.assignedUserId === finalPicked ? finalPicked : null
   }
 
   async reassign(tenantId: string, orderId: string, toUserId: string) {

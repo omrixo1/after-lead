@@ -79,6 +79,15 @@ export class TeamController {
   @RequireAudience(TOKEN_AUDIENCE_APP)
   @UseGuards(TenantRoleGuard)
   @TenantRoles(MembershipRole.OWNER, MembershipRole.TENANT_ADMIN, MembershipRole.AGENT, MembershipRole.COURIER)
+  @RequireAudience(TOKEN_AUDIENCE_APP)
+  @UseGuards(TenantRoleGuard)
+  @TenantRoles(MembershipRole.OWNER, MembershipRole.TENANT_ADMIN, MembershipRole.AGENT, MembershipRole.COURIER)
+  @Post('heartbeat')
+  async heartbeat(@Req() req: AuthedRequest) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    return this.team.heartbeat(req.user.sub, tenantId)
+  }
+
   @Get('my-access')
   async myAccess(@Req() req: AuthedRequest) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)

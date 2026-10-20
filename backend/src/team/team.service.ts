@@ -618,8 +618,33 @@ export class TeamService {
   async setAvailability(tenantId: string, membershipId: string, available: boolean) {
     const membership = await this.prisma.membership.findFirst({ where: { id: membershipId, tenantId } })
     if (!membership) throw new NotFoundException('Membre introuvable')
-    await this.prisma.membership.update({ where: { id: membership.id }, data: { available } })
+    // Bascule manuelle : l’absence n’est plus « automatique ».
+    await this.prisma.membership.update({
+      where: { id: membership.id },
+      data: { available, absentAuto: false },
+    })
     return { ok: true }
+  }
+
+  /**
+   * Heartbeat frontend : trace l’activité (lastSeenAt) et, si l’absence
+   * était automatique, marque le membre présent dès son retour.
+   */
+  async heartbeat(userId: string, tenantId: string) {
+    const membership = await this.prisma.membership.findFirst({
+      where: { userId, tenantId, disabledAt: null },
+      select: { id: true, available: true, absentAuto: true },
+    })
+    if (!membership) return { ok: false }
+    const back = membership.absentAuto && !membership.available
+    await this.prisma.membership.update({
+      where: { id: membership.id },
+      data: {
+        lastSeenAt: new Date(),
+        ...(back ? { available: true, absentAuto: false } : {}),
+      },
+    })
+    return { ok: true, available: back ? true : membership.available }
   }
 
   async setBackups(tenantId: string, membershipId: string, backupUserIds: string[]) {

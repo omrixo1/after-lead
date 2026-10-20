@@ -199,6 +199,10 @@ export type MyAccess = {
   viewAssignedOnly: boolean
 }
 
+export function sendHeartbeat(token: string) {
+  return apiFetch<{ ok: boolean; available?: boolean }>('/team/heartbeat', { method: 'POST', token })
+}
+
 export function fetchMyAccess(token: string) {
   return apiFetch<MyAccess>('/team/my-access', { token })
 }

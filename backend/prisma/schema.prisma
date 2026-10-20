@@ -201,6 +201,10 @@ model Membership {
   dailyConfirmationGoal Int @default(50)
   /// Présence : disponible pour recevoir des commandes/tâches.
   available Boolean @default(true)
+  /// Dernier heartbeat frontend (absence automatique).
+  lastSeenAt DateTime?
+  /// true si l’absence a été posée automatiquement (retour auto à l’activité).
+  absentAuto Boolean @default(false)
   /// Filtres / priorisation persistés pour la file d’appels.
   confirmationPrefs     Json?
   createdAt  DateTime       @default(now())
@@ -211,6 +215,21 @@ model Membership {
   @@unique([userId, tenantId])
   @@index([tenantId])
   @@index([userId, disabledAt])
+}
+
+/// Journal des assignations réacheminées vers un remplaçant (membre absent).
+model AssignmentRerouteLog {
+  id         String   @id @default(cuid())
+  tenantId   String
+  orderId    String?
+  fromUserId String
+  toUserId   String
+  /// ABSENT_MANUAL | ABSENT_AUTO
+  reason     String   @default("ABSENT_MANUAL")
+  createdAt  DateTime @default(now())
+
+  @@index([tenantId, fromUserId])
+  @@index([tenantId, createdAt])
 }
 
 /// Préférences UI / notifications par utilisateur.

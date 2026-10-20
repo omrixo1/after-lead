@@ -23,6 +23,7 @@ import { UserMenu } from '@/components/layout/user-menu'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { academyNavBadge } from '@/lib/academy-ui'
 import { fetchProductStats } from '@/lib/inventory-api'
+import { sendHeartbeat } from '@/lib/team-api'
 import { useMyAccess } from '@/lib/use-my-access'
 import { useI18n, type MessageKey } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
@@ -116,6 +117,25 @@ export function AppShell() {
 
   const canSupervise = canManageApps(user)
   const { access } = useMyAccess(token)
+
+  // Heartbeat de présence : signale l’activité (absence automatique,
+  // retour présent dès reprise). Échec silencieux.
+  useEffect(() => {
+    if (!token) return
+    const beat = () => {
+      void sendHeartbeat(token).catch(() => undefined)
+    }
+    beat()
+    const id = window.setInterval(beat, 60_000)
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') beat()
+    }
+    document.addEventListener('visibilitychange', onVisible)
+    return () => {
+      window.clearInterval(id)
+      document.removeEventListener('visibilitychange', onVisible)
+    }
+  }, [token])
 
   // Masque les entrées dont l’utilisateur n’a pas la permission « Voir ».
   // Admin (ou accès indisponible) : tout reste visible.

@@ -4,6 +4,7 @@ import { FulfillmentModule } from '../fulfillment/fulfillment.module'
 import { InventoryModule } from '../inventory/inventory.module'
 import { OrdersModule } from '../orders/orders.module'
 import { AssignmentService } from './assignment.service'
+import { BackupRerouteService } from './backup-reroute.service'
 import { ConfirmationClaimService } from './confirmation-claim.service'
 import { ConfirmationController } from './confirmation.controller'
 import { ConfirmationQueueEventsService } from './confirmation-queue-events.service'
@@ -23,6 +24,7 @@ import { ConfirmationSupervisorService } from './confirmation-supervisor.service
     ConfirmationSupervisorService,
     ConfirmationQueueEventsService,
     AssignmentService,
+    BackupRerouteService,
   ],
   exports: [ConfirmationService, ConfirmationQueueEventsService, AssignmentService],
 })
