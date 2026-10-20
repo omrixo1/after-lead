@@ -1,5 +1,5 @@
 import { MembershipRole } from '@prisma/client'
-import { IsEmail, IsEnum, IsOptional, IsString, MaxLength, MinLength } from 'class-validator'
+import { IsArray, IsEmail, IsEnum, IsOptional, IsString, MaxLength, MinLength } from 'class-validator'
 
 export class CreateTenantInvitationDto {
   @IsEmail()
@@ -7,11 +7,21 @@ export class CreateTenantInvitationDto {
 
   @IsEnum(MembershipRole)
   role!: MembershipRole
+
+  @IsOptional()
+  @IsArray()
+  @IsString({ each: true })
+  teamIds?: string[]
 }
 
 export class UpdateMembershipRoleDto {
   @IsEnum(MembershipRole)
   role!: MembershipRole
+
+  @IsOptional()
+  @IsArray()
+  @IsString({ each: true })
+  teamIds?: string[]
 }
 
 export class AcceptTenantInvitationDto {

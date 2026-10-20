@@ -16,6 +16,11 @@ import type { JwtPayloadUser } from '../auth/strategies/jwt.strategy'
 import { TenantContextService } from '../common/tenant/tenant-context.service'
 import { auditMetaFromRequest, PlatformAuditService } from '../platform-admin/platform-audit.service'
 import { PrismaService } from '../prisma/prisma.service'
+import {
+  computeEffectiveAccess,
+  sanitizePermissionKeys,
+  type TeamAccessInput,
+} from './permissions'
 
 const INVITE_TTL_MS = 72 * 60 * 60 * 1000
 
@@ -78,9 +83,14 @@ export class TeamService {
   async invite(
     actor: JwtPayloadUser,
     tenantId: string,
-    input: { email: string; role: MembershipRole },
+    input: { email: string; role: MembershipRole; teamIds?: string[] },
     meta: { ip: string | null; userAgent: string | null },
   ) {
+    const teamIds = [...new Set(input.teamIds ?? [])]
+    if (teamIds.length) {
+      const found = await this.prisma.workTeam.count({ where: { tenantId, id: { in: teamIds } } })
+      if (found !== teamIds.length) throw new BadRequestException('Équipe inconnue')
+    }
     this.assertCanManageRole(actor.membershipRole!, input.role)
     const email = input.email.toLowerCase().trim()
 
@@ -112,6 +122,7 @@ export class TeamService {
         tenantId,
         email,
         role: input.role,
+        teamIds,
         tokenHash: hashInviteToken(rawToken),
         invitedById: actor.sub,
         expiresAt: new Date(Date.now() + INVITE_TTL_MS),
@@ -239,6 +250,18 @@ export class TeamService {
         where: { id: invitation.id },
         data: { acceptedAt: new Date() },
       })
+      if (invitation.teamIds.length) {
+        const teams = await tx.workTeam.findMany({
+          where: { tenantId: invitation.tenantId, id: { in: invitation.teamIds } },
+          select: { id: true },
+        })
+        if (teams.length) {
+          await tx.workTeamMember.createMany({
+            data: teams.map((team) => ({ teamId: team.id, userId: user!.id })),
+            skipDuplicates: true,
+          })
+        }
+      }
       // Déprécié mais utile pour les outils legacy — ne pas utiliser pour l’authz.
       if (!user!.tenantId) {
         await tx.user.update({
@@ -289,6 +312,12 @@ export class TeamService {
     if (membership.role === MembershipRole.OWNER && role !== MembershipRole.OWNER) {
       await this.assertKeepsOwner(tenantId, membership.id)
     }
+    const wasAdmin =
+      membership.role === MembershipRole.OWNER || membership.role === MembershipRole.TENANT_ADMIN
+    const staysAdmin = role === MembershipRole.OWNER || role === MembershipRole.TENANT_ADMIN
+    if (wasAdmin && !staysAdmin) {
+      await this.assertNotLastAdmin(tenantId, membership)
+    }
 
     await this.prisma.membership.update({
       where: { id: membership.id },
@@ -331,8 +360,8 @@ export class TeamService {
     }
     this.assertCanManageRole(actor.membershipRole!, membership.role)
 
-    if (disabled && membership.role === MembershipRole.OWNER) {
-      await this.assertKeepsOwner(tenantId, membership.id)
+    if (disabled) {
+      await this.assertNotLastAdmin(tenantId, membership)
     }
 
     await this.prisma.membership.update({
@@ -355,6 +384,379 @@ export class TeamService {
       metadata: { email: membership.user.email },
       ip: meta.ip,
       userAgent: meta.userAgent,
+    })
+    return { ok: true }
+  }
+
+  /** Jamais de suppression du dernier admin (OWNER ou TENANT_ADMIN actif). */
+  private async assertNotLastAdmin(
+    tenantId: string,
+    membership: { id: string; role: MembershipRole; disabledAt: Date | null },
+  ) {
+    const isAdmin =
+      membership.role === MembershipRole.OWNER || membership.role === MembershipRole.TENANT_ADMIN
+    if (!isAdmin || membership.disabledAt) return
+    const admins = await this.prisma.membership.count({
+      where: {
+        tenantId,
+        role: { in: [MembershipRole.OWNER, MembershipRole.TENANT_ADMIN] },
+        disabledAt: null,
+        id: { not: membership.id },
+      },
+    })
+    if (admins < 1) {
+      throw new BadRequestException('Impossible : c’est le dernier administrateur de l’espace.')
+    }
+  }
+
+  private async teamsAccessFor(tenantId: string, userId: string): Promise<TeamAccessInput[]> {
+    const rows = await this.prisma.workTeamMember.findMany({
+      where: { userId, team: { tenantId } },
+      select: {
+        team: {
+          select: {
+            id: true,
+            permissions: true,
+            restrictStages: true,
+            stageAccess: { select: { stageId: true, canView: true, canManage: true } },
+          },
+        },
+      },
+    })
+    return rows.map((row) => ({
+      id: row.team.id,
+      permissions: sanitizePermissionKeys(row.team.permissions),
+      restrictStages: row.team.restrictStages,
+      stageAccess: row.team.stageAccess,
+    }))
+  }
+
+  async myAccess(tenantId: string, userId: string, role: MembershipRole | null | undefined) {
+    const isAdmin = role === MembershipRole.OWNER || role === MembershipRole.TENANT_ADMIN
+    const teams = isAdmin ? [] : await this.teamsAccessFor(tenantId, userId)
+    return computeEffectiveAccess(isAdmin, teams)
+  }
+
+  /** Utilisateurs enrichis pour Réglages → Utilisateurs (équipes, présence, remplaçants). */
+  async listUsersDetailed(tenantId: string) {
+    const [members, invitations, presences, backups] = await Promise.all([
+      this.prisma.membership.findMany({
+        where: { tenantId },
+        orderBy: { createdAt: 'asc' },
+        select: {
+          id: true,
+          role: true,
+          disabledAt: true,
+          available: true,
+          createdAt: true,
+          user: {
+            select: { id: true, email: true, fullName: true, phone: true, status: true, lastLoginAt: true },
+          },
+        },
+      }),
+      this.prisma.tenantInvitation.findMany({
+        where: { tenantId, acceptedAt: null, revokedAt: null, expiresAt: { gt: new Date() } },
+        orderBy: { createdAt: 'desc' },
+        select: { id: true, email: true, role: true, teamIds: true, expiresAt: true, createdAt: true },
+      }),
+      this.prisma.agentPresence.findMany({ where: { tenantId }, select: { userId: true, status: true } }),
+      this.prisma.membershipBackup.findMany({ where: { tenantId }, select: { userId: true, backupUserId: true } }),
+    ])
+    const userIds = members.map((member) => member.user.id)
+    const teamRows = userIds.length
+      ? await this.prisma.workTeamMember.findMany({
+          where: { userId: { in: userIds }, team: { tenantId } },
+          select: { userId: true, team: { select: { id: true, name: true } } },
+        })
+      : []
+    const teamsByUser = new Map<string, Array<{ id: string; name: string }>>()
+    for (const row of teamRows) {
+      teamsByUser.set(row.userId, [...(teamsByUser.get(row.userId) ?? []), row.team])
+    }
+    const presenceByUser = new Map(presences.map((row) => [row.userId, row.status]))
+    const backupsByUser = new Map<string, string[]>()
+    for (const row of backups) {
+      backupsByUser.set(row.userId, [...(backupsByUser.get(row.userId) ?? []), row.backupUserId])
+    }
+    const teams = await this.prisma.workTeam.findMany({
+      where: { tenantId },
+      orderBy: { name: 'asc' },
+      select: { id: true, name: true },
+    })
+    return {
+      members: members.map((member) => ({
+        ...member,
+        teams: teamsByUser.get(member.user.id) ?? [],
+        presence: presenceByUser.get(member.user.id) ?? 'OFFLINE',
+        backupUserIds: backupsByUser.get(member.user.id) ?? [],
+      })),
+      invitations: invitations.map((invitation) => ({
+        ...invitation,
+        teams: teams.filter((team) => invitation.teamIds.includes(team.id)),
+      })),
+      teams,
+    }
+  }
+
+  async resendInvitation(
+    actor: JwtPayloadUser,
+    tenantId: string,
+    invitationId: string,
+    meta: { ip: string | null; userAgent: string | null },
+  ) {
+    const invitation = await this.prisma.tenantInvitation.findFirst({
+      where: { id: invitationId, tenantId },
+    })
+    if (!invitation) throw new NotFoundException('Invitation introuvable')
+    if (invitation.acceptedAt || invitation.revokedAt) {
+      throw new BadRequestException('Invitation déjà traitée')
+    }
+    this.assertCanManageRole(actor.membershipRole!, invitation.role)
+    const rawToken = randomBytes(32).toString('base64url')
+    const updated = await this.prisma.tenantInvitation.update({
+      where: { id: invitation.id },
+      data: {
+        tokenHash: hashInviteToken(rawToken),
+        expiresAt: new Date(Date.now() + INVITE_TTL_MS),
+      },
+    })
+    await this.audit.record({
+      actorUserId: actor.sub,
+      tenantId,
+      action: 'TEAM_INVITE_RESENT',
+      targetType: 'TenantInvitation',
+      targetId: invitation.id,
+      metadata: { email: invitation.email },
+      ip: meta.ip,
+      userAgent: meta.userAgent,
+    })
+    return {
+      id: updated.id,
+      email: updated.email,
+      role: updated.role,
+      expiresAt: updated.expiresAt,
+      inviteLink: `${this.appBase()}/invite/team?token=${encodeURIComponent(rawToken)}`,
+    }
+  }
+
+  async deleteMember(
+    actor: JwtPayloadUser,
+    tenantId: string,
+    membershipId: string,
+    meta: { ip: string | null; userAgent: string | null },
+  ) {
+    const membership = await this.prisma.membership.findFirst({
+      where: { id: membershipId, tenantId },
+      include: { user: { select: { id: true, email: true } } },
+    })
+    if (!membership) throw new NotFoundException('Membre introuvable')
+    if (membership.userId === actor.sub) {
+      throw new ForbiddenException('Vous ne pouvez pas supprimer votre propre compte')
+    }
+    this.assertCanManageRole(actor.membershipRole!, membership.role)
+    await this.assertNotLastAdmin(tenantId, membership)
+    await this.prisma.$transaction(async (tx) => {
+      await tx.workTeamMember.deleteMany({ where: { userId: membership.userId, team: { tenantId } } })
+      await tx.membershipBackup.deleteMany({
+        where: { tenantId, OR: [{ userId: membership.userId }, { backupUserId: membership.userId }] },
+      })
+      await tx.membership.delete({ where: { id: membership.id } })
+    })
+    await this.prisma.user.update({
+      where: { id: membership.userId },
+      data: { tokenVersion: { increment: 1 } },
+    })
+    this.jwtAuthCache.invalidateUser(membership.userId)
+    this.tenantContext.invalidateUser(membership.userId)
+    await this.audit.record({
+      actorUserId: actor.sub,
+      tenantId,
+      action: 'TEAM_MEMBER_DELETED',
+      targetType: 'Membership',
+      targetId: membership.id,
+      metadata: { email: membership.user.email },
+      ip: meta.ip,
+      userAgent: meta.userAgent,
+    })
+    return { ok: true }
+  }
+
+  /** Réinitialisation par un admin : mot de passe temporaire à transmettre au membre. */
+  async resetPassword(
+    actor: JwtPayloadUser,
+    tenantId: string,
+    membershipId: string,
+    meta: { ip: string | null; userAgent: string | null },
+  ) {
+    const membership = await this.prisma.membership.findFirst({
+      where: { id: membershipId, tenantId },
+      include: { user: { select: { id: true, email: true } } },
+    })
+    if (!membership) throw new NotFoundException('Membre introuvable')
+    this.assertCanManageRole(actor.membershipRole!, membership.role)
+    const temporaryPassword = randomBytes(9).toString('base64url')
+    const passwordHash = await bcrypt.hash(temporaryPassword, 12)
+    await this.prisma.user.update({
+      where: { id: membership.userId },
+      data: { passwordHash, tokenVersion: { increment: 1 } },
+    })
+    this.jwtAuthCache.invalidateUser(membership.userId)
+    this.tenantContext.invalidateUser(membership.userId)
+    await this.audit.record({
+      actorUserId: actor.sub,
+      tenantId,
+      action: 'TEAM_PASSWORD_RESET',
+      targetType: 'Membership',
+      targetId: membership.id,
+      metadata: { email: membership.user.email },
+      ip: meta.ip,
+      userAgent: meta.userAgent,
+    })
+    return { temporaryPassword }
+  }
+
+  async setAvailability(tenantId: string, membershipId: string, available: boolean) {
+    const membership = await this.prisma.membership.findFirst({ where: { id: membershipId, tenantId } })
+    if (!membership) throw new NotFoundException('Membre introuvable')
+    await this.prisma.membership.update({ where: { id: membership.id }, data: { available } })
+    return { ok: true }
+  }
+
+  async setBackups(tenantId: string, membershipId: string, backupUserIds: string[]) {
+    const membership = await this.prisma.membership.findFirst({
+      where: { id: membershipId, tenantId },
+      select: { id: true, userId: true },
+    })
+    if (!membership) throw new NotFoundException('Membre introuvable')
+    const ids = [...new Set(backupUserIds)].filter((id) => id !== membership.userId)
+    if (ids.length) {
+      const valid = await this.prisma.membership.count({
+        where: { tenantId, userId: { in: ids }, disabledAt: null },
+      })
+      if (valid !== ids.length) throw new BadRequestException('Remplaçant inconnu ou inactif')
+    }
+    await this.prisma.$transaction(async (tx) => {
+      await tx.membershipBackup.deleteMany({ where: { tenantId, userId: membership.userId } })
+      if (ids.length) {
+        await tx.membershipBackup.createMany({
+          data: ids.map((backupUserId) => ({ tenantId, userId: membership.userId, backupUserId })),
+        })
+      }
+    })
+    return { ok: true }
+  }
+
+  // ---------- Équipes détaillées (Réglages → Équipes) ----------
+
+  async listWorkTeamsDetailed(tenantId: string) {
+    const teams = await this.prisma.workTeam.findMany({
+      where: { tenantId },
+      orderBy: { name: 'asc' },
+      include: {
+        members: {
+          select: {
+            user: { select: { id: true, email: true, fullName: true } },
+          },
+        },
+        stageAccess: { select: { stageId: true, canView: true, canManage: true } },
+      },
+    })
+    return {
+      teams: teams.map((team) => ({
+        id: team.id,
+        name: team.name,
+        permissions: sanitizePermissionKeys(team.permissions),
+        restrictStages: team.restrictStages,
+        members: team.members.map((row) => row.user),
+        stageAccess: team.stageAccess,
+      })),
+    }
+  }
+
+  async saveWorkTeam(
+    tenantId: string,
+    input: {
+      id?: string
+      name: string
+      memberUserIds: string[]
+      permissions: string[]
+      restrictStages: boolean
+      stageAccess: Array<{ stageId: string; canView: boolean; canManage: boolean }>
+    },
+  ) {
+    const name = input.name.trim()
+    if (!name) throw new BadRequestException('Nom d’équipe requis')
+    const memberUserIds = [...new Set(input.memberUserIds)]
+    if (memberUserIds.length) {
+      const valid = await this.prisma.membership.count({
+        where: { tenantId, userId: { in: memberUserIds } },
+      })
+      if (valid !== memberUserIds.length) throw new BadRequestException('Membre inconnu')
+    }
+    const stageAccess = input.restrictStages
+      ? input.stageAccess.filter((row) => row.canView || row.canManage)
+      : []
+    if (stageAccess.length) {
+      const valid = await this.prisma.orderStage.count({
+        where: { tenantId, id: { in: stageAccess.map((row) => row.stageId) } },
+      })
+      if (valid !== stageAccess.length) throw new BadRequestException('Étape inconnue')
+    }
+    const permissions = sanitizePermissionKeys(input.permissions)
+    return this.prisma.$transaction(async (tx) => {
+      const team = input.id
+        ? await tx.workTeam.update({
+            where: { id: input.id },
+            data: { name, permissions, restrictStages: input.restrictStages },
+          })
+        : await tx.workTeam.create({
+            data: { tenantId, name, permissions, restrictStages: input.restrictStages },
+          })
+      if (team.tenantId !== tenantId) throw new NotFoundException('Équipe introuvable')
+      await tx.workTeamMember.deleteMany({ where: { teamId: team.id } })
+      if (memberUserIds.length) {
+        await tx.workTeamMember.createMany({
+          data: memberUserIds.map((userId) => ({ teamId: team.id, userId })),
+        })
+      }
+      await tx.teamStageAccess.deleteMany({ where: { teamId: team.id } })
+      if (stageAccess.length) {
+        await tx.teamStageAccess.createMany({
+          data: stageAccess.map((row) => ({
+            teamId: team.id,
+            stageId: row.stageId,
+            canView: row.canView || row.canManage,
+            canManage: row.canManage,
+          })),
+        })
+      }
+      return { id: team.id }
+    })
+  }
+
+  async deleteWorkTeam(tenantId: string, teamId: string) {
+    const team = await this.prisma.workTeam.findFirst({ where: { id: teamId, tenantId } })
+    if (!team) throw new NotFoundException('Équipe introuvable')
+    await this.prisma.workTeam.delete({ where: { id: team.id } })
+    return { ok: true }
+  }
+
+  // ---------- Présence (Réglages → Présence) ----------
+
+  async presenceSettings(tenantId: string) {
+    const row = await this.prisma.tenantPresenceSetting.findUnique({ where: { tenantId } })
+    return {
+      autoAbsentEnabled: row?.autoAbsentEnabled ?? false,
+      idleMinutes: row?.idleMinutes ?? 15,
+    }
+  }
+
+  async savePresenceSettings(tenantId: string, input: { autoAbsentEnabled: boolean; idleMinutes: number }) {
+    const idleMinutes = Math.min(240, Math.max(1, Math.trunc(input.idleMinutes || 15)))
+    await this.prisma.tenantPresenceSetting.upsert({
+      where: { tenantId },
+      create: { tenantId, autoAbsentEnabled: input.autoAbsentEnabled, idleMinutes },
+      update: { autoAbsentEnabled: input.autoAbsentEnabled, idleMinutes },
     })
     return { ok: true }
   }

@@ -14,6 +14,7 @@ import {
 } from '../apps/core/normalized-order'
 import { allowedNextStatusesForOrder } from '../apps/core/lifecycle'
 import { ORDER_STATUS_LABEL_FR } from '../apps/core/order-status'
+import { computeEffectiveAccess, sanitizePermissionKeys } from '../team/permissions'
 import { displayProductTitle } from '../confirmation/confirmation.types'
 import { formatStockHoldReason, type StoredOrderLine } from '../inventory/inventory.types'
 import { StockService } from '../inventory/stock.service'
@@ -94,6 +95,8 @@ const LIST_SELECT = {
 
 export type OrdersListQuery = {
   tenantId: string
+  /** Acteur pour l’enforcement des accès équipes (étapes vues, assignées). */
+  actor?: { userId: string; role: string | null | undefined }
   /** Filtre statut, liste, ou onglet agrégé « returns ». */
   status?: OrderStatus | OrderStatus[] | 'returns' | (string & {})
   /** Sous-filtre Attente stock : confirmée (confirmedAt) vs non appelée. */
@@ -722,6 +725,38 @@ export class OrdersService {
 
   private async buildWhere(args: OrdersListQuery): Promise<Prisma.OrderWhereInput> {
     const and: Prisma.OrderWhereInput[] = [{ tenantId: args.tenantId }]
+
+    // Enforcement accès équipes : étapes visibles + « uniquement assignées ».
+    if (args.actor?.userId && args.actor.role !== 'OWNER' && args.actor.role !== 'TENANT_ADMIN') {
+      const teamRows = await this.prisma.workTeamMember.findMany({
+        where: { userId: args.actor.userId, team: { tenantId: args.tenantId } },
+        select: {
+          team: {
+            select: {
+              id: true,
+              permissions: true,
+              restrictStages: true,
+              stageAccess: { select: { stageId: true, canView: true, canManage: true } },
+            },
+          },
+        },
+      })
+      const access = computeEffectiveAccess(
+        false,
+        teamRows.map((row) => ({
+          id: row.team.id,
+          permissions: sanitizePermissionKeys(row.team.permissions),
+          restrictStages: row.team.restrictStages,
+          stageAccess: row.team.stageAccess,
+        })),
+      )
+      if (!access.stagesUnrestricted && access.stageView) {
+        and.push({ stageId: { in: access.stageView } })
+      }
+      if (access.viewAssignedOnly) {
+        and.push({ assignedUserId: args.actor.userId })
+      }
+    }
 
     if (args.status === 'returns') {
       and.push({ status: { in: ['RETURN_IN_TRANSIT', 'RETURNED'] } })

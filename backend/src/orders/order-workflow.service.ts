@@ -16,6 +16,7 @@ import {
 } from './order-stages'
 import { LIFECYCLE_EDGES, lifecycleStatus } from '../apps/core/lifecycle'
 import { OrderTransitionService } from './order-transition.service'
+import { computeEffectiveAccess, sanitizePermissionKeys } from '../team/permissions'
 import { PrismaService } from '../prisma/prisma.service'
 
 const STAGE_INCLUDE = {
@@ -47,7 +48,7 @@ export class OrderWorkflowService {
       stageCounts.map((row) => [row.stageId, row._count._all]),
     )
     const orderCounts = new Map(counts.map((row) => [row.status, row._count._all]))
-    const visible = stages
+    let visible = stages
       .filter((stage) => !stage.hidden)
       .filter((stage) =>
         stageVisibleToTeams(
@@ -55,6 +56,7 @@ export class OrderWorkflowService {
           { role: actor.role, teamIds },
         ),
       )
+    visible = await this.applyStageAccess(tenantId, actor, visible)
     return {
       stages: visible.map((stage) => this.present(stage, stageOrderCounts.get(stage.id) ?? 0)),
       palette: [...STAGE_PALETTE],
@@ -264,6 +266,7 @@ export class OrderWorkflowService {
     if (!order) throw new NotFoundException('Commande introuvable')
     const target = await this.requireStage(tenantId, stageId)
     if (!target.enabled) throw new BadRequestException('Étape désactivée')
+    await this.assertCanManageStage(tenantId, actor, target.id)
     await this.assertActorCanTouch(tenantId, actor, [order.stageId, target.id])
     if (target.globalStatus === order.status) {
       // Même statut global : seul l’étape change, jamais le statut.
@@ -380,6 +383,75 @@ export class OrderWorkflowService {
     if (!team) throw new NotFoundException('Équipe introuvable')
     await this.prisma.workTeam.delete({ where: { id } })
     return { ok: true }
+  }
+
+  /** Accès étapes par équipe (Restreindre l’accès aux étapes) : filtre Voir. */
+  private async applyStageAccess<T extends { id: string }>(
+    tenantId: string,
+    actor: Actor,
+    stages: T[],
+  ): Promise<T[]> {
+    if (!actor.userId || actor.role === MembershipRole.OWNER || actor.role === MembershipRole.TENANT_ADMIN) {
+      return stages
+    }
+    const teamRows = await this.prisma.workTeamMember.findMany({
+      where: { userId: actor.userId, team: { tenantId } },
+      select: {
+        team: {
+          select: {
+            id: true,
+            permissions: true,
+            restrictStages: true,
+            stageAccess: { select: { stageId: true, canView: true, canManage: true } },
+          },
+        },
+      },
+    })
+    const access = computeEffectiveAccess(
+      false,
+      teamRows.map((row) => ({
+        id: row.team.id,
+        permissions: sanitizePermissionKeys(row.team.permissions),
+        restrictStages: row.team.restrictStages,
+        stageAccess: row.team.stageAccess,
+      })),
+    )
+    if (access.stagesUnrestricted || !access.stageView) return stages
+    const view = new Set(access.stageView)
+    return stages.filter((stage) => view.has(stage.id))
+  }
+
+  /** Gérer : le déplacement vers une étape exige canManage quand l’accès est restreint. */
+  private async assertCanManageStage(tenantId: string, actor: Actor, stageId: string) {
+    if (!actor.userId || actor.role === MembershipRole.OWNER || actor.role === MembershipRole.TENANT_ADMIN) {
+      return
+    }
+    const teamRows = await this.prisma.workTeamMember.findMany({
+      where: { userId: actor.userId, team: { tenantId } },
+      select: {
+        team: {
+          select: {
+            id: true,
+            permissions: true,
+            restrictStages: true,
+            stageAccess: { select: { stageId: true, canView: true, canManage: true } },
+          },
+        },
+      },
+    })
+    const access = computeEffectiveAccess(
+      false,
+      teamRows.map((row) => ({
+        id: row.team.id,
+        permissions: sanitizePermissionKeys(row.team.permissions),
+        restrictStages: row.team.restrictStages,
+        stageAccess: row.team.stageAccess,
+      })),
+    )
+    if (access.stagesUnrestricted || !access.stageManage) return
+    if (!access.stageManage.includes(stageId)) {
+      throw new BadRequestException('Votre équipe ne peut pas gérer cette étape.')
+    }
   }
 
   private async assertSameStatusTarget(

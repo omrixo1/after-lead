@@ -43,6 +43,8 @@ model Tenant {
   company             TenantCompany?
   fulfillmentAccounts FulfillmentAccount[]
   workTeams           WorkTeam[]
+  membershipBackups   MembershipBackup[]
+  presenceSetting     TenantPresenceSetting?
   orderStages         OrderStage[]
   confirmationOutcomeStages ConfirmationOutcomeStage[]
 }
@@ -83,6 +85,8 @@ model User {
   connectionRequests  ConnectionRequest[] @relation("ConnectionRequestsBy")
   notifications       InAppNotification[]
   workTeamMembers     WorkTeamMember[]
+  backupsGiven        MembershipBackup[] @relation("BackupOwner")
+  backupsReceived     MembershipBackup[] @relation("BackupReplacement")
 
   @@index([tenantId])
   @@index([platformRole])
@@ -171,6 +175,8 @@ model TenantInvitation {
   tenant      Tenant         @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   email       String
   role        MembershipRole
+  /// Équipes (WorkTeam) rejointes à l’acceptation.
+  teamIds     String[]       @default([])
   tokenHash   String         @unique
   invitedById String
   invitedBy   User           @relation("TenantInvitationsSent", fields: [invitedById], references: [id], onDelete: Restrict)
@@ -193,6 +199,8 @@ model Membership {
   disabledAt DateTime?
   /// Objectif quotidien de confirmations (file d’appels).
   dailyConfirmationGoal Int @default(50)
+  /// Présence : disponible pour recevoir des commandes/tâches.
+  available Boolean @default(true)
   /// Filtres / priorisation persistés pour la file d’appels.
   confirmationPrefs     Json?
   createdAt  DateTime       @default(now())
@@ -631,10 +639,15 @@ model WorkTeam {
   tenantId  String
   tenant    Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   name      String
+  /// Clés de permission (voir backend/src/team/permissions.ts).
+  permissions Json           @default("[]")
+  /// true = l’accès aux étapes est restreint à TeamStageAccess.
+  restrictStages Boolean     @default(false)
   createdAt DateTime         @default(now())
   updatedAt DateTime         @updatedAt
   members   WorkTeamMember[]
   stages    OrderStageTeam[]
+  stageAccess TeamStageAccess[]
 
   @@unique([tenantId, name])
   @@index([tenantId])
@@ -649,6 +662,43 @@ model WorkTeamMember {
 
   @@unique([teamId, userId])
   @@index([userId])
+}
+
+/// Accès d’une équipe à une étape (Voir / Gérer) quand l’équipe est restreinte.
+model TeamStageAccess {
+  id       String     @id @default(cuid())
+  teamId   String
+  team     WorkTeam   @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  stageId  String
+  stage    OrderStage @relation(fields: [stageId], references: [id], onDelete: Cascade)
+  canView  Boolean    @default(false)
+  canManage Boolean   @default(false)
+
+  @@unique([teamId, stageId])
+  @@index([stageId])
+}
+
+/// Remplaçant d’un membre : reçoit son travail quand il est absent.
+model MembershipBackup {
+  id           String @id @default(cuid())
+  tenantId     String
+  tenant       Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  userId       String
+  user         User   @relation("BackupOwner", fields: [userId], references: [id], onDelete: Cascade)
+  backupUserId String
+  backupUser   User   @relation("BackupReplacement", fields: [backupUserId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId, userId, backupUserId])
+  @@index([tenantId, backupUserId])
+}
+
+/// Réglage Présence du tenant (absence automatique après inactivité).
+model TenantPresenceSetting {
+  tenantId          String   @id
+  tenant            Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  autoAbsentEnabled Boolean  @default(false)
+  idleMinutes       Int      @default(15)
+  updatedAt         DateTime @updatedAt
 }
 
 /// Étape personnalisée d’un tenant. Le statut global (OrderStatus) porte toute la logique.
@@ -674,6 +724,7 @@ model OrderStage {
   teams        OrderStageTeam[]
   orders       Order[]
   outcomeRoutes ConfirmationOutcomeStage[]
+  teamAccess   TeamStageAccess[]
 
   @@index([tenantId, position])
   @@index([tenantId, globalStatus])

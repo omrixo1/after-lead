@@ -74,6 +74,162 @@ export class TeamController {
 
   @RequireAudience(TOKEN_AUDIENCE_APP)
   @UseGuards(TenantRoleGuard)
+  @TenantRoles(MembershipRole.OWNER, MembershipRole.TENANT_ADMIN, MembershipRole.AGENT, MembershipRole.COURIER)
+  @Get('my-access')
+  async myAccess(@Req() req: AuthedRequest) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    return this.team.myAccess(tenantId, req.user.sub, req.user.membershipRole)
+  }
+
+  @RequireAudience(TOKEN_AUDIENCE_APP)
+  @UseGuards(TenantRoleGuard)
+  @TenantRoles(MembershipRole.OWNER, MembershipRole.TENANT_ADMIN)
+  @Get('users')
+  async users(@Req() req: AuthedRequest) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    return this.team.listUsersDetailed(tenantId)
+  }
+
+  @RequireAudience(TOKEN_AUDIENCE_APP)
+  @UseGuards(TenantRoleGuard)
+  @TenantRoles(MembershipRole.OWNER, MembershipRole.TENANT_ADMIN)
+  @Post('invitations/:id/resend')
+  async resend(@Req() req: AuthedRequest, @Param('id') id: string) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    return this.team.resendInvitation(req.user, tenantId, id, this.meta(req))
+  }
+
+  @RequireAudience(TOKEN_AUDIENCE_APP)
+  @UseGuards(TenantRoleGuard)
+  @TenantRoles(MembershipRole.OWNER, MembershipRole.TENANT_ADMIN)
+  @Delete('members/:membershipId')
+  async removeMember(@Req() req: AuthedRequest, @Param('membershipId') membershipId: string) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    return this.team.deleteMember(req.user, tenantId, membershipId, this.meta(req))
+  }
+
+  @RequireAudience(TOKEN_AUDIENCE_APP)
+  @UseGuards(TenantRoleGuard)
+  @TenantRoles(MembershipRole.OWNER, MembershipRole.TENANT_ADMIN)
+  @Post('members/:membershipId/reset-password')
+  async resetPassword(@Req() req: AuthedRequest, @Param('membershipId') membershipId: string) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    return this.team.resetPassword(req.user, tenantId, membershipId, this.meta(req))
+  }
+
+  @RequireAudience(TOKEN_AUDIENCE_APP)
+  @UseGuards(TenantRoleGuard)
+  @TenantRoles(MembershipRole.OWNER, MembershipRole.TENANT_ADMIN)
+  @Patch('members/:membershipId/availability')
+  async availability(
+    @Req() req: AuthedRequest,
+    @Param('membershipId') membershipId: string,
+    @Body() body: { available: boolean },
+  ) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    return this.team.setAvailability(tenantId, membershipId, body?.available === true)
+  }
+
+  @RequireAudience(TOKEN_AUDIENCE_APP)
+  @UseGuards(TenantRoleGuard)
+  @TenantRoles(MembershipRole.OWNER, MembershipRole.TENANT_ADMIN)
+  @Patch('members/:membershipId/backups')
+  async backups(
+    @Req() req: AuthedRequest,
+    @Param('membershipId') membershipId: string,
+    @Body() body: { backupUserIds: string[] },
+  ) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    return this.team.setBackups(tenantId, membershipId, body?.backupUserIds ?? [])
+  }
+
+  @RequireAudience(TOKEN_AUDIENCE_APP)
+  @UseGuards(TenantRoleGuard)
+  @TenantRoles(MembershipRole.OWNER, MembershipRole.TENANT_ADMIN)
+  @Get('work-teams')
+  async workTeams(@Req() req: AuthedRequest) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    return this.team.listWorkTeamsDetailed(tenantId)
+  }
+
+  @RequireAudience(TOKEN_AUDIENCE_APP)
+  @UseGuards(TenantRoleGuard)
+  @TenantRoles(MembershipRole.OWNER, MembershipRole.TENANT_ADMIN)
+  @Post('work-teams')
+  async createWorkTeam(
+    @Req() req: AuthedRequest,
+    @Body()
+    body: {
+      name: string
+      memberUserIds: string[]
+      permissions: string[]
+      restrictStages: boolean
+      stageAccess: Array<{ stageId: string; canView: boolean; canManage: boolean }>
+    },
+  ) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    return this.team.saveWorkTeam(tenantId, { ...body, memberUserIds: body?.memberUserIds ?? [], permissions: body?.permissions ?? [], restrictStages: body?.restrictStages === true, stageAccess: body?.stageAccess ?? [] })
+  }
+
+  @RequireAudience(TOKEN_AUDIENCE_APP)
+  @UseGuards(TenantRoleGuard)
+  @TenantRoles(MembershipRole.OWNER, MembershipRole.TENANT_ADMIN)
+  @Patch('work-teams/:id')
+  async updateWorkTeam(
+    @Req() req: AuthedRequest,
+    @Param('id') id: string,
+    @Body()
+    body: {
+      name: string
+      memberUserIds: string[]
+      permissions: string[]
+      restrictStages: boolean
+      stageAccess: Array<{ stageId: string; canView: boolean; canManage: boolean }>
+    },
+  ) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    const existing = await this.team.listWorkTeamsDetailed(tenantId)
+    if (!existing.teams.some((team) => team.id === id)) {
+      return { id }
+    }
+    return this.team.saveWorkTeam(tenantId, { ...body, id, memberUserIds: body?.memberUserIds ?? [], permissions: body?.permissions ?? [], restrictStages: body?.restrictStages === true, stageAccess: body?.stageAccess ?? [] })
+  }
+
+  @RequireAudience(TOKEN_AUDIENCE_APP)
+  @UseGuards(TenantRoleGuard)
+  @TenantRoles(MembershipRole.OWNER, MembershipRole.TENANT_ADMIN)
+  @Delete('work-teams/:id')
+  async deleteWorkTeam(@Req() req: AuthedRequest, @Param('id') id: string) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    return this.team.deleteWorkTeam(tenantId, id)
+  }
+
+  @RequireAudience(TOKEN_AUDIENCE_APP)
+  @UseGuards(TenantRoleGuard)
+  @TenantRoles(MembershipRole.OWNER, MembershipRole.TENANT_ADMIN)
+  @Get('presence-settings')
+  async presenceSettings(@Req() req: AuthedRequest) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    return this.team.presenceSettings(tenantId)
+  }
+
+  @RequireAudience(TOKEN_AUDIENCE_APP)
+  @UseGuards(TenantRoleGuard)
+  @TenantRoles(MembershipRole.OWNER, MembershipRole.TENANT_ADMIN)
+  @Patch('presence-settings')
+  async savePresenceSettings(
+    @Req() req: AuthedRequest,
+    @Body() body: { autoAbsentEnabled: boolean; idleMinutes: number },
+  ) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    return this.team.savePresenceSettings(tenantId, {
+      autoAbsentEnabled: body?.autoAbsentEnabled === true,
+      idleMinutes: Number(body?.idleMinutes ?? 15),
+    })
+  }
+
+  @RequireAudience(TOKEN_AUDIENCE_APP)
+  @UseGuards(TenantRoleGuard)
   @TenantRoles(MembershipRole.OWNER, MembershipRole.TENANT_ADMIN)
   @Patch(':membershipId/role')
   async updateRole(

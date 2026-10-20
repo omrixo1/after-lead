@@ -113,6 +113,7 @@ export class OrdersController {
       stockKind === 'confirmed' || stockKind === 'uncalled' ? stockKind : undefined
     return this.orders.list({
       tenantId,
+      actor: { userId: req.user.sub, role: req.user.membershipRole },
       status: parseStatus(status),
       stageId,
       stockKind: stockKindNorm,
@@ -155,6 +156,7 @@ export class OrdersController {
       stockKind === 'confirmed' || stockKind === 'uncalled' ? stockKind : undefined
     return this.orders.listIds({
       tenantId,
+      actor: { userId: req.user.sub, role: req.user.membershipRole },
       status: parseStatus(status),
       stockKind: stockKindNorm,
       connectionId,
@@ -185,6 +187,7 @@ export class OrdersController {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
     return this.orders.counts({
       tenantId,
+      actor: { userId: req.user.sub, role: req.user.membershipRole },
       connectionId,
       source,
       q,
