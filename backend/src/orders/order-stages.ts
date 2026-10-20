@@ -31,7 +31,7 @@ export const DEFAULT_ORDER_STAGES: Array<{
   { globalStatus: 'PENDING', name: 'En attente', color: '#d97706', position: 10 },
   { globalStatus: 'POSTPONED', name: 'Reportée', color: '#ea580c', position: 20 },
   { globalStatus: 'CONFIRMED', name: 'Confirmée', color: '#2563eb', position: 30 },
-  { globalStatus: 'AT_FULFILLMENT', name: 'Chez le fulfillment', color: '#0284c7', position: 40 },
+  { globalStatus: 'AT_FULFILLMENT', name: 'Envoyée au fulfillment', color: '#0284c7', position: 40 },
   { globalStatus: 'AWAITING_STOCK', name: 'Attente stock', color: '#7c3aed', position: 50 },
   { globalStatus: 'PACKING', name: 'En préparation', color: '#4f46e5', position: 60 },
   { globalStatus: 'READY_TO_SHIP', name: 'Prêt à expédier', color: '#4f46e5', position: 70 },

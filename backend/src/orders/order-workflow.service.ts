@@ -15,7 +15,7 @@ import {
   stageVisibleToTeams,
   STAGE_PALETTE,
 } from './order-stages'
-import { LIFECYCLE_STATUSES } from '../apps/core/lifecycle'
+import { LIFECYCLE_EDGES, LIFECYCLE_STATUSES } from '../apps/core/lifecycle'
 import { OrderTransitionService } from './order-transition.service'
 import { PrismaService } from '../prisma/prisma.service'
 
@@ -34,14 +34,16 @@ export class OrderWorkflowService {
 
   async list(tenantId: string, actor: Actor) {
     await seedOrderStages(this.prisma, tenantId)
-    const [stages, teamIds] = await Promise.all([
+    const [stages, teamIds, counts] = await Promise.all([
       this.prisma.orderStage.findMany({
         where: { tenantId },
         orderBy: [{ position: 'asc' }, { name: 'asc' }],
         include: STAGE_INCLUDE,
       }),
       this.teamIdsFor(tenantId, actor),
+      this.prisma.order.groupBy({ by: ['status'], where: { tenantId }, _count: { _all: true } }),
     ])
+    const orderCounts = new Map(counts.map((row) => [row.status, row._count._all]))
     const visible = stages.filter((stage) =>
       stageVisibleToTeams(
         { allTeams: stage.allTeams, teamIds: stage.teams.map((row) => row.teamId) },
@@ -57,7 +59,15 @@ export class OrderWorkflowService {
         color: row.color,
         phase: LIFECYCLE_STATUSES[row.globalStatus].phase,
         meaning: LIFECYCLE_STATUSES[row.globalStatus].hint.fr,
+        explanation: LIFECYCLE_STATUSES[row.globalStatus].explanation.fr,
         systemOnly: LIFECYCLE_STATUSES[row.globalStatus].fulfillmentOnlyTarget,
+        orderCount: orderCounts.get(row.globalStatus) ?? 0,
+        entries: LIFECYCLE_EDGES.filter((edge) => edge.to === row.globalStatus).map(
+          (edge) => LIFECYCLE_STATUSES[edge.from].meaning.fr,
+        ),
+        exits: LIFECYCLE_EDGES.filter((edge) => edge.from === row.globalStatus).map(
+          (edge) => LIFECYCLE_STATUSES[edge.to].meaning.fr,
+        ),
       })),
     }
   }

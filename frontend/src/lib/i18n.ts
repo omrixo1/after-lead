@@ -214,7 +214,7 @@ const messages = {
     'orders.all': 'Toutes',
     'orders.pending': 'En attente',
     'orders.confirmed': 'Confirmée',
-    'orders.atFulfillment': 'Chez le fulfillment',
+    'orders.atFulfillment': 'Envoyée au fulfillment',
     'orders.processing': 'En cours',
     'orders.shipped': 'Expédiée',
     'orders.delivered': 'Livrée',

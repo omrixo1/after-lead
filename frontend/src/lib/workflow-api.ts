@@ -26,7 +26,11 @@ export type WorkflowCatalog = {
     color: string
     phase: WorkflowPhase
     meaning: string
+    explanation: string
     systemOnly: boolean
+    orderCount: number
+    entries: string[]
+    exits: string[]
   }>
 }
 
