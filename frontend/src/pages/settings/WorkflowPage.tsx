@@ -913,7 +913,6 @@ function FlatStageRow({
           checked={stage.enabled}
           onCheckedChange={onToggle}
           aria-label={`Afficher « ${stage.name} » comme onglet`}
-          className="data-[state=checked]:bg-neutral-900 dark:data-[state=checked]:bg-neutral-100"
         />
       </td>
     </tr>
