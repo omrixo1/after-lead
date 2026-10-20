@@ -120,20 +120,6 @@ const OFF_PATH_STATUSES = new Set<OrderStatusApi>([
   'CANCELLED',
 ])
 
-const LEFT_GROUPS: Array<{ id: string; label: string }> = [
-  ...PHASES.map((phase) => ({ id: phase.id, label: phase.label })),
-  { id: 'hors', label: 'Hors parcours' },
-]
-
-const SPLIT_EXAMPLES: Record<string, string> = {
-  confirmation: '« Client hésitant », « À rappeler demain »',
-  preparation: '« Emballage cadeau », « En attente d’étiquette »',
-  livraison: '« Deuxième passage », « À livrer le soir »',
-  retours: '« À inspecter », « Photos à demander »',
-  cloturees: '« À recontacter », « Client fidèle »',
-  hors: '« À archiver », « Dossier à vérifier »',
-}
-
 const RETURN_STATUSES = new Set<OrderStatusApi>([
   'RETURN_IN_TRANSIT',
   'RETURN_REQUESTED',
@@ -142,7 +128,6 @@ const RETURN_STATUSES = new Set<OrderStatusApi>([
 ])
 
 function phaseOf(global: GlobalRow): string {
-  if (OFF_PATH_STATUSES.has(global.status)) return 'hors'
   if (RETURN_STATUSES.has(global.status)) return 'retours'
   if (global.phase === 'exception') return 'livraison'
   return PHASES.find((phase) => phase.phases.includes(global.phase))?.id ?? 'livraison'
@@ -175,7 +160,6 @@ export function WorkflowPage() {
   const [palette, setPalette] = useState<string[]>([])
   const [globals, setGlobals] = useState<GlobalRow[]>([])
   const [query, setQuery] = useState('')
-  const [selectedStatus, setSelectedStatus] = useState<OrderStatusApi>('PENDING')
   const [teams, setTeams] = useState<WorkTeam[]>([])
   const [routes, setRoutes] = useState<Record<string, string>>({})
   const [loading, setLoading] = useState(true)
@@ -232,35 +216,12 @@ export function WorkflowPage() {
 
   const anyRestricted = useMemo(() => stages.some((stage) => !stage.allTeams), [stages])
 
-  useEffect(() => {
-    if (globals.length && !globals.some((global) => global.status === selectedStatus)) {
-      setSelectedStatus(globals[0].status)
-    }
-  }, [globals, selectedStatus])
-
-  const selected = globals.find((global) => global.status === selectedStatus)
-  const selectedStages = useMemo(
+  const tableGroups = useMemo(
     () =>
-      stages
-        .filter((stage) => stage.globalStatus === selectedStatus)
-        .sort((a, b) => a.position - b.position),
-    [stages, selectedStatus],
-  )
-  const leftGroups = useMemo(
-    () =>
-      LEFT_GROUPS.map((group) => ({
-        ...group,
-        rows: groups.filter((row) => phaseOf(row) === group.id),
-      })).filter((group) => group.rows.length > 0),
-    [groups],
-  )
-  const tabPreview = useMemo(
-    () =>
-      LEFT_GROUPS.flatMap((group) =>
-        groups
-          .filter((row) => phaseOf(row) === group.id)
-          .flatMap((row) => row.stages.filter((stage) => stage.enabled)),
-      ),
+      PHASES.map((phase) => ({
+        ...phase,
+        rows: groups.filter((row) => phaseOf(row) === phase.id),
+      })).filter((phase) => phase.rows.length > 0),
     [groups],
   )
 
@@ -382,199 +343,80 @@ export function WorkflowPage() {
         <p className="mb-4 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-[13px] text-red-800">{error}</p>
       ) : null}
 
-      <div className="mb-5">
-        <p className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-neutral-500">
-          Aperçu des onglets Commandes
-        </p>
-        <div className="flex gap-1.5 overflow-x-auto pb-1">
-          {tabPreview.map((stage) => (
-            <span
-              key={stage.id}
-              className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-neutral-200 bg-white px-2.5 py-1 text-[12px] font-medium text-neutral-700 dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-200"
-            >
-              <span className="size-2 rounded-full" style={{ background: stage.color }} />
-              {stage.name}
-            </span>
-          ))}
-          {tabPreview.length === 0 ? <span className="text-[12px] text-neutral-400">Aucun onglet actif.</span> : null}
-        </div>
+      <div className="relative mb-4 max-w-sm">
+        <Search className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-neutral-400" />
+        <input
+          className={cn(sx.control, 'ps-9')}
+          value={query}
+          onChange={(event) => setQuery(event.target.value)}
+          placeholder="Rechercher une étape…"
+          aria-label="Rechercher une étape"
+        />
       </div>
 
-      <div className="flex flex-col gap-4 lg:flex-row lg:items-start">
-        <aside className="w-full shrink-0 rounded-xl border border-neutral-200 bg-white p-3 dark:border-neutral-700 dark:bg-neutral-900 lg:sticky lg:top-4 lg:w-[320px]">
-          <div className="relative mb-3">
-            <Search className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-neutral-400" />
-            <input
-              className={cn(sx.control, 'ps-9')}
-              value={query}
-              onChange={(event) => setQuery(event.target.value)}
-              placeholder="Rechercher un statut, une étape…"
-              aria-label="Rechercher un statut ou une étape"
-            />
-          </div>
-          <nav aria-label="Parcours des commandes" className="space-y-4">
-            {leftGroups.map((group) => (
-              <div key={group.id} className={cn(group.id === 'hors' && 'border-t border-neutral-100 pt-3 dark:border-neutral-800')}>
-                <p className="mb-1.5 px-1 text-[11px] font-semibold uppercase tracking-wide text-neutral-400">
-                  {group.label}
-                </p>
-                <div className="relative">
-                  <span aria-hidden className="absolute bottom-3 left-[13px] top-3 w-px bg-neutral-200 dark:bg-neutral-700" />
-                  <ul className="relative space-y-0.5">
-                    {group.rows.map((row) => {
-                      const active = row.status === selectedStatus
-                      return (
-                        <li key={row.status}>
-                          <button
-                            type="button"
-                            aria-current={active ? 'true' : undefined}
-                            className={cn(
-                              'flex w-full items-center gap-2.5 rounded-lg px-2 py-2 text-start transition-colors',
-                              active
-                                ? 'bg-primary/10 text-neutral-900 dark:text-neutral-50'
-                                : 'hover:bg-neutral-50 dark:hover:bg-neutral-800',
-                            )}
-                            onClick={() => setSelectedStatus(row.status)}
-                          >
-                            <span
-                              className="z-10 size-[11px] shrink-0 rounded-full ring-4 ring-white dark:ring-neutral-900"
-                              style={{ background: row.color }}
-                            />
-                            <span className={cn('min-w-0 flex-1 truncate text-[13px]', active ? 'font-semibold' : 'font-medium')}>
-                              {row.label}
-                            </span>
-                            {row.systemOnly ? (
-                              <Lock className="size-3.5 shrink-0 text-neutral-400" aria-label="Automatique" />
-                            ) : null}
-                            <span className="shrink-0 text-end leading-tight">
-                              {row.stages.length > 1 ? (
-                                <span className="block text-[11px] font-medium text-neutral-500">{row.stages.length} étapes</span>
-                              ) : null}
-                              <span className="block text-[11px] text-neutral-400">{row.orderCount} cmd</span>
-                            </span>
-                          </button>
-                        </li>
-                      )
-                    })}
-                  </ul>
-                </div>
-              </div>
-            ))}
-            {leftGroups.length === 0 ? (
-              <p className="px-1 text-[12px] text-neutral-500">Aucun résultat pour « {query} ».</p>
-            ) : null}
-          </nav>
-        </aside>
-
-        <section className="min-w-0 flex-1 rounded-xl border border-neutral-200 bg-white dark:border-neutral-700 dark:bg-neutral-900">
-          {selected ? (
-            <>
-              <header className="border-b border-neutral-100 px-5 py-4 dark:border-neutral-800">
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="size-3 shrink-0 rounded-full" style={{ background: selected.color }} />
-                  <h2 className="text-[16px] font-semibold">{selected.label}</h2>
-                  {selected.systemOnly ? (
-                    <span className="inline-flex items-center gap-1 rounded-full bg-neutral-100 px-2 py-0.5 text-[11px] font-medium text-neutral-600 dark:bg-neutral-800 dark:text-neutral-300">
-                      <Lock className="size-3" />
-                      Automatique
-                    </span>
-                  ) : null}
-                  <span className="rounded-full bg-neutral-100 px-2 py-0.5 text-[11px] font-medium text-neutral-600 dark:bg-neutral-800 dark:text-neutral-300">
-                    {LEFT_GROUPS.find((group) => group.id === phaseOf(selected))?.label}
-                  </span>
-                  <span className="ms-auto text-[12px] text-neutral-400">
-                    {selected.orderCount} commande{selected.orderCount > 1 ? 's' : ''} actuellement ici
-                  </span>
-                </div>
-                <p className="mt-2 max-w-[560px] text-[13px] leading-6 text-neutral-600 dark:text-neutral-300">
-                  {selected.explanation}
-                </p>
-                <div className="mt-3 space-y-1.5 text-[12px]">
-                  <p className="flex flex-wrap items-center gap-1.5">
-                    <span className="font-medium text-neutral-500">Entrée :</span>
-                    {selected.entries.length ? (
-                      [...new Set(selected.entries)].map((label) => (
-                        <FlowChip key={label} label={label} />
-                      ))
-                    ) : (
-                      <span className="text-neutral-500">nouvelle commande créée (boutique, manuelle, import…)</span>
-                    )}
-                  </p>
-                  <p className="flex flex-wrap items-center gap-1.5">
-                    <span className="font-medium text-neutral-500">Sortie :</span>
-                    {selected.exits.length ? (
-                      [...new Set(selected.exits)].map((label) => (
-                        <FlowChip key={label} label={label} />
-                      ))
-                    ) : (
-                      <span className="text-neutral-500">statut final, les commandes restent ici</span>
-                    )}
-                  </p>
-                </div>
-              </header>
-
-              <div className="px-5 py-4">
-                <div className="mb-2 flex items-baseline justify-between gap-2">
-                  <h3 className="text-[14px] font-semibold">Étapes affichées dans Commandes</h3>
-                  <span className="text-[12px] text-neutral-400">
-                    {selectedStages.length} étape{selectedStages.length > 1 ? 's' : ''}
-                  </span>
-                </div>
+      <div className="rounded-xl border border-neutral-200 bg-white dark:border-neutral-700 dark:bg-neutral-900">
+        <table className="w-full text-[13px]">
+          <thead>
+            <tr className="border-b border-neutral-200 text-left text-[11px] font-medium uppercase tracking-wide text-neutral-400 dark:border-neutral-700">
+              <th className="px-3 py-2.5 font-medium">Étape</th>
+              <th className="px-3 py-2.5 font-medium">Statut système</th>
+              <th className="px-3 py-2.5 text-right font-medium">Commandes</th>
+              <th className="px-3 py-2.5 font-medium">Visible par</th>
+              <th className="px-3 py-2.5 font-medium">Actif</th>
+              <th className="w-10 px-2 py-2.5" />
+            </tr>
+          </thead>
+          {tableGroups.map((phase) => (
+            <tbody key={phase.id}>
+              <tr>
+                <td
+                  colSpan={6}
+                  className="bg-neutral-50/70 px-3 pb-1 pt-3 text-[11px] font-semibold uppercase tracking-wide text-neutral-400 dark:bg-neutral-800/40"
+                >
+                  {phase.label}
+                </td>
+              </tr>
+              {phase.rows.map((row) => (
                 <DndContext
+                  key={row.status}
                   sensors={sensors}
                   collisionDetection={closestCenter}
-                  onDragEnd={(event) => void onDragEnd(selected.status, event)}
+                  onDragEnd={(event) => void onDragEnd(row.status, event)}
                 >
-                  <SortableContext items={selectedStages.map((stage) => stage.id)} strategy={verticalListSortingStrategy}>
-                    <div className="rounded-xl border border-neutral-100 dark:border-neutral-800">
-                      {selectedStages.map((stage) => (
-                        <StageRow
-                          key={stage.id}
-                          stage={stage}
-                          multi={selectedStages.length > 1}
-                          lastEnabled={
-                            stage.enabled &&
-                            selectedStages.filter((row) => row.enabled).length === 1
-                          }
-                          menuOpen={menuId === stage.id}
-                          onMenu={() => setMenuId(menuId === stage.id ? null : stage.id)}
-                          onEdit={() => openEdit(stage)}
-                          onDuplicate={() => token && void duplicateStage(token, stage.id).then(() => reload())}
-                          onMakeDefault={() =>
-                            token && void updateStage(token, stage.id, { isDefault: true }).then(() => reload())
-                          }
-                          onDelete={() => {
-                            setMenuId(null)
-                            setReassign({ id: stage.id, mode: 'delete' })
-                          }}
-                          onToggle={(enabled) => void onToggle(stage, enabled)}
-                        />
-                      ))}
-                    </div>
+                  <SortableContext items={row.stages.map((stage) => stage.id)} strategy={verticalListSortingStrategy}>
+                    {row.stages.map((stage, index) => (
+                      <StageTableRow
+                        key={stage.id}
+                        stage={stage}
+                        indented={index > 0}
+                        systemOnly={row.systemOnly}
+                        orderCount={row.orderCount}
+                        lastEnabled={
+                          stage.enabled &&
+                          stages.filter((item) => item.globalStatus === row.status && item.enabled).length === 1
+                        }
+                        menuOpen={menuId === stage.id}
+                        onMenu={() => setMenuId(menuId === stage.id ? null : stage.id)}
+                        onOpen={() => openEdit(stage)}
+                        onEdit={() => openEdit(stage)}
+                        onAddHere={() => openCreate(row.status)}
+                        onDuplicate={() => token && void duplicateStage(token, stage.id).then(() => reload())}
+                        onDelete={() => {
+                          setMenuId(null)
+                          setReassign({ id: stage.id, mode: 'delete' })
+                        }}
+                        onToggle={(enabled) => void onToggle(stage, enabled)}
+                      />
+                    ))}
                   </SortableContext>
                 </DndContext>
-
-                {selectedStages.length <= 1 ? (
-                  <p className="mt-3 rounded-lg bg-neutral-50 px-3 py-2.5 text-[12px] leading-5 text-neutral-500 dark:bg-neutral-800/60">
-                    Ajoutez des étapes pour découper ce statut (ex. {SPLIT_EXAMPLES[phaseOf(selected)] ?? '« À suivre », « Prioritaire »'}).
-                    Les commandes restent suivies sous « {selected.label} » côté système ; seuls les onglets changent.
-                  </p>
-                ) : null}
-
-                <button
-                  type="button"
-                  className={cn(sx.btnSecondary, 'mt-3 w-full border-dashed')}
-                  onClick={() => openCreate(selected.status)}
-                >
-                  <Plus className="size-4" />
-                  Ajouter une étape
-                </button>
-              </div>
-            </>
-          ) : (
-            <p className="px-5 py-8 text-[13px] text-neutral-500">Sélectionnez un statut dans le parcours.</p>
-          )}
-        </section>
+              ))}
+            </tbody>
+          ))}
+        </table>
+        {tableGroups.length === 0 ? (
+          <p className="px-3 py-6 text-center text-[13px] text-neutral-500">Aucune étape ne correspond à « {query} ».</p>
+        ) : null}
       </div>
 
       <div className="mt-8">
@@ -1037,6 +879,7 @@ function RowMenu({
   menuOpen,
   onMenu,
   onEdit,
+  onAddHere,
   onDuplicate,
   onMakeDefault,
   onDelete,
@@ -1044,6 +887,7 @@ function RowMenu({
   menuOpen: boolean
   onMenu: () => void
   onEdit: () => void
+  onAddHere?: () => void
   onDuplicate: () => void
   onMakeDefault?: () => void
   onDelete: () => void
@@ -1058,6 +902,11 @@ function RowMenu({
           <button type="button" className="block w-full px-3 py-1.5 text-start hover:bg-neutral-50 dark:hover:bg-neutral-800" onClick={onEdit}>
             Modifier
           </button>
+          {onAddHere ? (
+            <button type="button" className="flex w-full items-center gap-2 px-3 py-1.5 text-start hover:bg-neutral-50 dark:hover:bg-neutral-800" onClick={onAddHere}>
+              <Plus className="size-3.5" /> Ajouter une étape ici
+            </button>
+          ) : null}
           <button type="button" className="flex w-full items-center gap-2 px-3 py-1.5 text-start hover:bg-neutral-50 dark:hover:bg-neutral-800" onClick={onDuplicate}>
             <Copy className="size-3.5" /> Dupliquer
           </button>
@@ -1093,62 +942,80 @@ function TeamLine({ stage, anyRestricted }: { stage: WorkflowStage; anyRestricte
   )
 }
 
-function FlowChip({ label }: { label: string }) {
-  return (
-    <span className="inline-flex items-center rounded-full bg-neutral-100 px-2 py-0.5 text-[11px] font-medium text-neutral-600 dark:bg-neutral-800 dark:text-neutral-300">
-      {label}
-    </span>
-  )
-}
-
-function StageRow({
+function StageTableRow({
   stage,
-  multi,
+  indented,
+  systemOnly,
+  orderCount,
   lastEnabled,
   menuOpen,
   onMenu,
+  onOpen,
   onEdit,
+  onAddHere,
   onDuplicate,
-  onMakeDefault,
   onDelete,
   onToggle,
 }: {
   stage: WorkflowStage
-  multi: boolean
+  indented: boolean
+  systemOnly: boolean
+  orderCount: number
   lastEnabled: boolean
   menuOpen: boolean
   onMenu: () => void
+  onOpen: () => void
   onEdit: () => void
+  onAddHere: () => void
   onDuplicate: () => void
-  onMakeDefault: () => void
   onDelete: () => void
   onToggle: (enabled: boolean) => void
 }) {
   const { attributes, listeners, setNodeRef, transform, transition } = useSortable({ id: stage.id })
   return (
-    <div
+    <tr
       ref={setNodeRef}
       style={{ transform: CSS.Transform.toString(transform), transition }}
       className={cn(
-        'flex items-center gap-2 border-b border-neutral-100 px-3 py-2.5 last:border-b-0 dark:border-neutral-800',
+        'h-[44px] cursor-pointer border-b border-neutral-100 transition-colors last:border-b-0 hover:bg-neutral-50 dark:border-neutral-800 dark:hover:bg-neutral-800/50',
         !stage.enabled && 'opacity-50',
       )}
+      onClick={(event) => {
+        if ((event.target as HTMLElement).closest('button, input, a, label')) return
+        onOpen()
+      }}
     >
-      <button
-        type="button"
-        className="cursor-grab text-neutral-300 hover:text-neutral-500 dark:text-neutral-600"
-        aria-label="Déplacer"
-        {...attributes}
-        {...listeners}
-      >
-        <GripVertical className="size-4" />
-      </button>
-      <span className="size-2.5 shrink-0 rounded-full" style={{ background: stage.color }} />
-      <div className="min-w-0 flex-1">
-        <span className="block truncate text-[14px] font-medium">{stage.name}</span>
-        {stage.description ? <p className="truncate text-[12px] text-neutral-500">{stage.description}</p> : null}
-        {!stage.allTeams ? (
-          <div className="mt-1 flex flex-wrap gap-1">
+      <td className="px-3 py-2">
+        <div className={cn('flex items-center gap-2', indented && 'ps-6')}>
+          <button
+            type="button"
+            className="cursor-grab text-neutral-300 hover:text-neutral-500 dark:text-neutral-600"
+            aria-label="Déplacer"
+            {...attributes}
+            {...listeners}
+          >
+            <GripVertical className="size-4" />
+          </button>
+          <span className="size-2.5 shrink-0 rounded-full" style={{ background: stage.color }} />
+          <span className="truncate text-[13px] font-medium">{stage.name}</span>
+        </div>
+      </td>
+      <td className="px-3 py-2 text-neutral-500">
+        <span className="inline-flex items-center gap-1.5">
+          {stage.globalLabel}
+          {systemOnly ? (
+            <span title="Déplacement automatique uniquement" aria-label="Déplacement automatique uniquement">
+              <Lock className="size-3.5 text-neutral-400" />
+            </span>
+          ) : null}
+        </span>
+      </td>
+      <td className="px-3 py-2 text-right tabular-nums text-neutral-500">{orderCount}</td>
+      <td className="px-3 py-2">
+        {stage.allTeams ? (
+          <span className="text-neutral-500">Toutes</span>
+        ) : (
+          <span className="flex flex-wrap gap-1">
             {stage.teams.map((team) => (
               <span
                 key={team.id}
@@ -1157,36 +1024,30 @@ function StageRow({
                 {team.name}
               </span>
             ))}
-          </div>
-        ) : null}
-      </div>
-      {multi ? (
-        <label
-          className="flex shrink-0 cursor-pointer items-center gap-1.5 text-[12px] text-neutral-500"
-          title="Étape par défaut de ce statut"
-        >
-          <input
-            type="radio"
-            className="size-3.5 accent-neutral-900 dark:accent-neutral-100"
-            checked={stage.isDefault}
-            onChange={() => onMakeDefault()}
-            aria-label={`Par défaut : ${stage.name}`}
+          </span>
+        )}
+      </td>
+      <td className="px-3 py-2">
+        <span title={lastEnabled ? 'Au moins une étape activée par statut' : undefined} className="inline-flex">
+          <Switch
+            checked={stage.enabled}
+            disabled={lastEnabled}
+            onCheckedChange={onToggle}
+            aria-label="Étape activée"
+            className="data-[state=checked]:bg-neutral-900 dark:data-[state=checked]:bg-neutral-100"
           />
-          Par défaut
-        </label>
-      ) : null}
-      <span title={lastEnabled ? 'Au moins une étape activée par statut' : undefined}>
-        <Switch
-          checked={stage.enabled}
-          disabled={lastEnabled}
-          onCheckedChange={onToggle}
-          aria-label="Étape activée"
-          className="data-[state=checked]:bg-neutral-900 dark:data-[state=checked]:bg-neutral-100"
+        </span>
+      </td>
+      <td className="relative px-2 py-2">
+        <RowMenu
+          menuOpen={menuOpen}
+          onMenu={onMenu}
+          onEdit={onEdit}
+          onAddHere={onAddHere}
+          onDuplicate={onDuplicate}
+          onDelete={onDelete}
         />
-      </span>
-      <RowMenu menuOpen={menuOpen} onMenu={onMenu} onEdit={onEdit} onDuplicate={onDuplicate} onDelete={onDelete} />
-    </div>
+      </td>
+    </tr>
   )
 }
-
-type Group = GlobalRow & { stages: WorkflowStage[] }
