@@ -27,7 +27,15 @@ describe('order workflow', () => {
     expect(sql).toContain('UPDATE "Order" o')
     expect(sql).toContain('s."isDefault" = true')
     expect(sql).toContain("'En attente'")
+    // La migration d’origine seedait au pluriel ; la migration de renommage
+    // 20261020130000 repasse les étapes par défaut au singulier.
     expect(sql).toContain("'Confirmées'")
+    const rename = readFileSync(
+      join(__dirname, '../../prisma/migrations/20261020130000_stage_names_singular/migration.sql'),
+      'utf8',
+    )
+    expect(rename).toContain(`SET name = 'Confirmée'`)
+    expect(rename).toContain(`"globalStatus" = 'CONFIRMED'`)
   })
 
   it('does not seed twice', async () => {

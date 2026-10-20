@@ -19,6 +19,7 @@ import {
   STAGE_PALETTE,
   type StageProposal,
 } from './order-stages'
+import { LIFECYCLE_STATUSES } from '../apps/core/lifecycle'
 import { AI_MAX_OUTPUT_TOKENS, capPrompt, usageFromResponse } from './ai-usage'
 import { OrderTransitionService } from './order-transition.service'
 import { PrismaService } from '../prisma/prisma.service'
@@ -60,6 +61,9 @@ export class OrderWorkflowService {
         status: row.globalStatus,
         label: globalStatusLabel(row.globalStatus),
         color: row.color,
+        phase: LIFECYCLE_STATUSES[row.globalStatus].phase,
+        meaning: LIFECYCLE_STATUSES[row.globalStatus].hint.fr,
+        systemOnly: LIFECYCLE_STATUSES[row.globalStatus].fulfillmentOnlyTarget,
       })),
     }
   }

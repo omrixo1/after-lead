@@ -9,7 +9,17 @@ import {
 } from '@dnd-kit/core'
 import { SortableContext, arrayMove, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
-import { Copy, GripVertical, MoreHorizontal, Plus, Sparkles, Trash2 } from 'lucide-react'
+import {
+  ChevronDown,
+  Copy,
+  GripVertical,
+  Lock,
+  MoreHorizontal,
+  Plus,
+  Search,
+  Sparkles,
+  Trash2,
+} from 'lucide-react'
 
 import { ApiError } from '@/lib/api'
 import { useAuth } from '@/auth/auth-context'
@@ -34,6 +44,7 @@ import {
   setOutcomeRoute,
   updateStage,
   type StageProposal,
+  type WorkflowPhase,
   type WorkflowStage,
   type WorkTeam,
 } from '@/lib/workflow-api'
@@ -53,6 +64,61 @@ const OUTCOMES: Array<{ id: string; label: string }> = [
   { id: 'cancelled', label: 'Annulé' },
   { id: 'unreachable', label: 'Injoignable' },
 ]
+
+type GlobalRow = {
+  status: OrderStatusApi
+  label: string
+  color: string
+  phase: WorkflowPhase
+  meaning: string
+  systemOnly: boolean
+}
+
+const PHASES: Array<{ id: string; label: string; description: string; phases: WorkflowPhase[] }> = [
+  {
+    id: 'confirmation',
+    label: 'Confirmation',
+    description: 'Appels et décision du client, avant toute préparation.',
+    phases: ['confirmation'],
+  },
+  {
+    id: 'preparation',
+    label: 'Préparation',
+    description: 'Stock, emballage et remise au transporteur ou au fulfillment.',
+    phases: ['preparation'],
+  },
+  {
+    id: 'livraison',
+    label: 'Livraison',
+    description: 'Transport, retrait sur place et échecs à relancer.',
+    phases: ['transit', 'exception'],
+  },
+  {
+    id: 'retours',
+    label: 'Retours',
+    description: 'Retour demandé, en cours, contrôle qualité et échange.',
+    phases: [],
+  },
+  {
+    id: 'cloturees',
+    label: 'Clôturées',
+    description: 'Commandes terminées : livrées, payées, annulées ou remboursées.',
+    phases: ['outcome'],
+  },
+]
+
+const RETURN_STATUSES = new Set<OrderStatusApi>([
+  'RETURN_IN_TRANSIT',
+  'RETURN_REQUESTED',
+  'EXCHANGE_REQUESTED',
+  'RETURN_QC',
+])
+
+function phaseOf(global: GlobalRow): string {
+  if (RETURN_STATUSES.has(global.status)) return 'retours'
+  if (global.phase === 'exception') return 'livraison'
+  return PHASES.find((phase) => phase.phases.includes(global.phase))?.id ?? 'livraison'
+}
 
 const CHIPS = [
   'Les clients injoignables vont dans une étape à part.',
@@ -86,7 +152,9 @@ export function WorkflowPage() {
   const { token } = useAuth()
   const [stages, setStages] = useState<WorkflowStage[]>([])
   const [palette, setPalette] = useState<string[]>([])
-  const [globals, setGlobals] = useState<Array<{ status: OrderStatusApi; label: string; color: string }>>([])
+  const [globals, setGlobals] = useState<GlobalRow[]>([])
+  const [query, setQuery] = useState('')
+  const [openPhases, setOpenPhases] = useState<Set<string>>(new Set(PHASES.map((phase) => phase.id)))
   const [teams, setTeams] = useState<WorkTeam[]>([])
   const [routes, setRoutes] = useState<Record<string, string>>({})
   const [loading, setLoading] = useState(true)
@@ -127,19 +195,37 @@ export function WorkflowPage() {
   }, [token])
 
   const groups = useMemo(() => {
+    const needle = query.trim().toLowerCase()
     return globals
       .map((global) => ({
         ...global,
         stages: stages
           .filter((stage) => stage.globalStatus === global.status)
+          .filter(
+            (stage) =>
+              !needle ||
+              stage.name.toLowerCase().includes(needle) ||
+              global.label.toLowerCase().includes(needle),
+          )
           .sort((a, b) => a.position - b.position),
       }))
       .filter((group) => group.stages.length > 0)
-  }, [globals, stages])
+  }, [globals, stages, query])
 
-  function openCreate() {
-    const first = globals[0]
-    setDraft(emptyDraft(palette[0] ?? '#334155', first?.status ?? 'PENDING'))
+  const phases = useMemo(
+    () =>
+      PHASES.map((phase) => ({
+        ...phase,
+        groups: groups.filter((group) => phaseOf(group) === phase.id),
+      })).filter((phase) => phase.groups.length > 0),
+    [groups],
+  )
+
+  const anyRestricted = useMemo(() => stages.some((stage) => !stage.allTeams), [stages])
+
+  function openCreate(status?: OrderStatusApi) {
+    const target = globals.find((global) => global.status === status) ?? globals[0]
+    setDraft(emptyDraft(target?.color ?? palette[0] ?? '#334155', status ?? target?.status ?? 'PENDING'))
     setDirty(false)
   }
 
@@ -244,64 +330,93 @@ export function WorkflowPage() {
     <div className={sx.page}>
       <SettingsPageHeader
         title="Workflow des commandes"
-        description="Les étapes personnalisées s’affichent dans Commandes. Le statut global, lui, reste celui du système."
+        description="Personnalisez les étapes affichées dans Commandes. Le statut système reste géré par After Lead."
         action={
-          <button type="button" className={sx.btnPrimary} onClick={openCreate}>
-            <Plus className="size-4" />
-            Nouvelle étape
-          </button>
+          <div className="flex gap-2">
+            <button
+              type="button"
+              className={sx.btnSecondary}
+              onClick={() => document.getElementById('workflow-ai')?.scrollIntoView({ behavior: 'smooth' })}
+            >
+              <Sparkles className="size-4" />
+              Construire avec l’IA
+            </button>
+            <button type="button" className={sx.btnPrimary} onClick={() => openCreate()}>
+              <Plus className="size-4" />
+              Nouvelle étape
+            </button>
+          </div>
         }
       />
       {error ? (
         <p className="mb-4 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-[13px] text-red-800">{error}</p>
       ) : null}
 
-      <div className="overflow-hidden rounded-xl border border-neutral-200 dark:border-neutral-700">
-        <table className="w-full text-[13px]">
-          <thead>
-            <tr className="border-b border-neutral-200 bg-neutral-50 text-left text-[11px] font-medium uppercase tracking-wide text-neutral-500 dark:border-neutral-700 dark:bg-neutral-900">
-              <th className="w-8 px-2 py-2" />
-              <th className="px-3 py-2">Nom</th>
-              <th className="px-3 py-2">Étape globale</th>
-              <th className="px-3 py-2">Équipes</th>
-              <th className="px-3 py-2">Activée</th>
-              <th className="w-10 px-2 py-2" />
-            </tr>
-          </thead>
-          {groups.map((group) => (
-            <tbody key={group.status}>
-              <tr>
-                <td colSpan={6} className="bg-neutral-50/80 px-3 py-1.5 text-[11px] font-semibold uppercase tracking-wide text-neutral-500 dark:bg-neutral-900/80">
-                  <span className="me-2 inline-block size-2 rounded-full" style={{ background: group.color }} />
-                  {group.label}
-                </td>
-              </tr>
-              <DndContext
-                sensors={sensors}
-                collisionDetection={closestCenter}
-                onDragEnd={(event) => void onDragEnd(group.status, event)}
+      <div className="relative mb-5 max-w-sm">
+        <Search className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-neutral-400" />
+        <input
+          className={cn(sx.control, 'ps-9')}
+          value={query}
+          onChange={(event) => setQuery(event.target.value)}
+          placeholder="Rechercher une étape…"
+          aria-label="Rechercher une étape"
+        />
+      </div>
+
+      <div className="flex flex-col gap-6">
+        {phases.map((phase) => {
+          const open = openPhases.has(phase.id)
+          return (
+            <section key={phase.id}>
+              <button
+                type="button"
+                className="flex w-full items-center gap-2 text-start"
+                aria-expanded={open}
+                onClick={() =>
+                  setOpenPhases((prev) => {
+                    const next = new Set(prev)
+                    if (next.has(phase.id)) next.delete(phase.id)
+                    else next.add(phase.id)
+                    return next
+                  })
+                }
               >
-                <SortableContext items={group.stages.map((stage) => stage.id)} strategy={verticalListSortingStrategy}>
-                  {group.stages.map((stage) => (
-                    <StageRow
-                      key={stage.id}
-                      stage={stage}
-                      menuOpen={menuId === stage.id}
-                      onMenu={() => setMenuId(menuId === stage.id ? null : stage.id)}
-                      onEdit={() => openEdit(stage)}
-                      onDuplicate={() => token && void duplicateStage(token, stage.id).then(() => reload())}
-                      onDelete={() => {
+                <ChevronDown className={cn('size-4 text-neutral-500 transition-transform', !open && '-rotate-90')} />
+                <span className={sx.sectionTitle}>{phase.label}</span>
+                <span className="text-[13px] text-neutral-500">{phase.description}</span>
+              </button>
+              {open ? (
+                <div className="mt-3 flex flex-col gap-3">
+                  {phase.groups.map((group) => (
+                    <StatusBlock
+                      key={group.status}
+                      group={group}
+                      sensors={sensors}
+                      menuId={menuId}
+                      anyRestricted={anyRestricted}
+                      onMenu={(id) => setMenuId(menuId === id ? null : id)}
+                      onAdd={() => openCreate(group.status)}
+                      onEdit={openEdit}
+                      onDuplicate={(stage) => token && void duplicateStage(token, stage.id).then(() => reload())}
+                      onMakeDefault={(stage) =>
+                        token && void updateStage(token, stage.id, { isDefault: true }).then(() => reload())
+                      }
+                      onDelete={(stage) => {
                         setMenuId(null)
                         setReassign({ id: stage.id, mode: 'delete' })
                       }}
-                      onToggle={(enabled) => void onToggle(stage, enabled)}
+                      onToggle={(stage, enabled) => void onToggle(stage, enabled)}
+                      onDragEnd={(event) => void onDragEnd(group.status, event)}
                     />
                   ))}
-                </SortableContext>
-              </DndContext>
-            </tbody>
-          ))}
-        </table>
+                </div>
+              ) : null}
+            </section>
+          )
+        })}
+        {phases.length === 0 ? (
+          <p className="text-[13px] text-neutral-500">Aucune étape ne correspond à « {query} ».</p>
+        ) : null}
       </div>
 
       <div className="mt-8">
@@ -339,7 +454,7 @@ export function WorkflowPage() {
         </SettingsSection>
       </div>
 
-      <div className="mt-8 rounded-xl border border-neutral-200 p-4 dark:border-neutral-700">
+      <div id="workflow-ai" className="mt-8 rounded-xl border border-neutral-200 p-4 dark:border-neutral-700">
         <div className="mb-2 flex items-center gap-2 text-[15px] font-semibold">
           <Sparkles className="size-4" />
           Construire avec l’IA
@@ -498,74 +613,256 @@ export function WorkflowPage() {
   )
 }
 
-function StageRow({
-  stage,
-  menuOpen,
-  onMenu,
-  onEdit,
-  onDuplicate,
-  onDelete,
-  onToggle,
-}: {
-  stage: WorkflowStage
+type StageCallbacks = {
   menuOpen: boolean
   onMenu: () => void
   onEdit: () => void
   onDuplicate: () => void
+  onMakeDefault: () => void
   onDelete: () => void
   onToggle: (enabled: boolean) => void
+}
+
+function RowMenu({
+  menuOpen,
+  onMenu,
+  onEdit,
+  onDuplicate,
+  onMakeDefault,
+  onDelete,
+}: {
+  menuOpen: boolean
+  onMenu: () => void
+  onEdit: () => void
+  onDuplicate: () => void
+  onMakeDefault?: () => void
+  onDelete: () => void
 }) {
-  const sortable = useSortable({ id: stage.id })
   return (
-    <tr
-      ref={sortable.setNodeRef}
-      style={{ transform: CSS.Transform.toString(sortable.transform), transition: sortable.transition }}
-      className="border-b border-neutral-100 last:border-0 dark:border-neutral-800"
-    >
-      <td className="px-2">
-        <button type="button" className="cursor-grab text-neutral-400" {...sortable.attributes} {...sortable.listeners}>
-          <GripVertical className="size-4" />
-        </button>
-      </td>
-      <td className="px-3 py-2 font-medium">
-        <span className="me-2 inline-block size-2 rounded-full" style={{ background: stage.color }} />
-        {stage.name}
-        {stage.isDefault ? <span className="ms-2 text-[11px] text-neutral-500">défaut</span> : null}
-      </td>
-      <td className="px-3 py-2 text-neutral-600">
-        <span className="me-1.5 inline-block size-2 rounded-full" style={{ background: stage.color }} />
-        {stage.globalLabel}
-      </td>
-      <td className="px-3 py-2">
-        {stage.allTeams ? (
-          <span className="text-neutral-600">Toutes les équipes</span>
-        ) : (
-          <span className="flex flex-wrap gap-1">
-            {stage.teams.map((team) => (
-              <span key={team.id} className="rounded-full bg-neutral-100 px-2 py-0.5 text-[11px] dark:bg-neutral-800">{team.name}</span>
-            ))}
-          </span>
-        )}
-      </td>
-      <td className="px-3 py-2">
-        <Switch checked={stage.enabled} onCheckedChange={onToggle} />
-      </td>
-      <td className="relative px-2">
-        <button type="button" aria-label="Actions" onClick={onMenu}>
-          <MoreHorizontal className="size-4" />
-        </button>
-        {menuOpen ? (
-          <div className="absolute end-2 z-10 mt-1 w-36 rounded-lg border border-neutral-200 bg-white py-1 text-[13px] shadow-lg dark:border-neutral-700 dark:bg-neutral-900">
-            <button type="button" className="block w-full px-3 py-1.5 text-start hover:bg-neutral-50" onClick={onEdit}>Modifier</button>
-            <button type="button" className="flex w-full items-center gap-2 px-3 py-1.5 text-start hover:bg-neutral-50" onClick={onDuplicate}>
-              <Copy className="size-3.5" /> Dupliquer
+    <div className="relative">
+      <button type="button" aria-label="Actions" onClick={onMenu}>
+        <MoreHorizontal className="size-4" />
+      </button>
+      {menuOpen ? (
+        <div className="absolute end-0 z-10 mt-1 w-44 rounded-lg border border-neutral-200 bg-white py-1 text-[13px] shadow-lg dark:border-neutral-700 dark:bg-neutral-900">
+          <button type="button" className="block w-full px-3 py-1.5 text-start hover:bg-neutral-50 dark:hover:bg-neutral-800" onClick={onEdit}>
+            Modifier
+          </button>
+          <button type="button" className="flex w-full items-center gap-2 px-3 py-1.5 text-start hover:bg-neutral-50 dark:hover:bg-neutral-800" onClick={onDuplicate}>
+            <Copy className="size-3.5" /> Dupliquer
+          </button>
+          {onMakeDefault ? (
+            <button type="button" className="block w-full px-3 py-1.5 text-start hover:bg-neutral-50 dark:hover:bg-neutral-800" onClick={onMakeDefault}>
+              Définir par défaut
             </button>
-            <button type="button" className="flex w-full items-center gap-2 px-3 py-1.5 text-start text-red-700 hover:bg-neutral-50" onClick={onDelete}>
-              <Trash2 className="size-3.5" /> Supprimer
-            </button>
-          </div>
-        ) : null}
-      </td>
-    </tr>
+          ) : null}
+          <button type="button" className="flex w-full items-center gap-2 px-3 py-1.5 text-start text-red-700 hover:bg-neutral-50 dark:hover:bg-neutral-800" onClick={onDelete}>
+            <Trash2 className="size-3.5" /> Supprimer
+          </button>
+        </div>
+      ) : null}
+    </div>
   )
 }
+
+function TeamLine({ stage, anyRestricted }: { stage: WorkflowStage; anyRestricted: boolean }) {
+  if (stage.allTeams) {
+    return anyRestricted ? <p className="text-[12px] text-neutral-400">Toutes les équipes</p> : null
+  }
+  return (
+    <div className="mt-1 flex flex-wrap gap-1">
+      {stage.teams.map((team) => (
+        <span
+          key={team.id}
+          className="rounded-full bg-neutral-100 px-2 py-0.5 text-[11px] font-medium text-neutral-700 dark:bg-neutral-800 dark:text-neutral-300"
+        >
+          {team.name}
+        </span>
+      ))}
+    </div>
+  )
+}
+
+function StageRow({
+  stage,
+  showDefaultBadge,
+  anyRestricted,
+  systemOnly,
+  ...callbacks
+}: {
+  stage: WorkflowStage
+  showDefaultBadge: boolean
+  anyRestricted: boolean
+  systemOnly: boolean
+} & StageCallbacks) {
+  const { attributes, listeners, setNodeRef, transform, transition } = useSortable({ id: stage.id })
+  return (
+    <div
+      ref={setNodeRef}
+      style={{ transform: CSS.Transform.toString(transform), transition }}
+      className={cn(
+        'flex items-center gap-2 border-b border-neutral-100 px-4 py-2.5 last:border-b-0 dark:border-neutral-800',
+        !stage.enabled && 'opacity-50',
+      )}
+    >
+      <button
+        type="button"
+        className="cursor-grab text-neutral-400 hover:text-neutral-700"
+        aria-label="Déplacer"
+        {...attributes}
+        {...listeners}
+      >
+        <GripVertical className="size-4" />
+      </button>
+      <span className="size-2.5 shrink-0 rounded-full" style={{ background: stage.color }} />
+      <div className="min-w-0 flex-1">
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="text-[14px] font-medium">{stage.name}</span>
+          {stage.isDefault && showDefaultBadge ? (
+            <span className="rounded-full bg-primary/10 px-2 py-0.5 text-[11px] font-medium text-primary">
+              Par défaut
+            </span>
+          ) : null}
+          {systemOnly ? (
+            <span title="Déplacement automatique uniquement" aria-label="Déplacement automatique uniquement">
+              <Lock className="size-3.5 text-neutral-400" />
+            </span>
+          ) : null}
+        </div>
+        {stage.description ? <p className="truncate text-[12px] text-neutral-500">{stage.description}</p> : null}
+        <TeamLine stage={stage} anyRestricted={anyRestricted} />
+      </div>
+      <Switch checked={stage.enabled} onCheckedChange={callbacks.onToggle} aria-label="Étape activée" />
+      <RowMenu
+        menuOpen={callbacks.menuOpen}
+        onMenu={callbacks.onMenu}
+        onEdit={callbacks.onEdit}
+        onDuplicate={callbacks.onDuplicate}
+        onMakeDefault={stage.isDefault ? undefined : callbacks.onMakeDefault}
+        onDelete={callbacks.onDelete}
+      />
+    </div>
+  )
+}
+
+type Group = GlobalRow & { stages: WorkflowStage[] }
+
+function StatusBlock({
+  group,
+  sensors,
+  menuId,
+  anyRestricted,
+  onMenu,
+  onAdd,
+  onEdit,
+  onDuplicate,
+  onMakeDefault,
+  onDelete,
+  onToggle,
+  onDragEnd,
+}: {
+  group: Group
+  sensors: ReturnType<typeof useSensors>
+  menuId: string | null
+  anyRestricted: boolean
+  onMenu: (id: string) => void
+  onAdd: () => void
+  onEdit: (stage: WorkflowStage) => void
+  onDuplicate: (stage: WorkflowStage) => void
+  onMakeDefault: (stage: WorkflowStage) => void
+  onDelete: (stage: WorkflowStage) => void
+  onToggle: (stage: WorkflowStage, enabled: boolean) => void
+  onDragEnd: (event: DragEndEvent) => void
+}) {
+  const only = group.stages.length === 1 ? group.stages[0] : null
+  const callbacks = (stage: WorkflowStage): StageCallbacks => ({
+    menuOpen: menuId === stage.id,
+    onMenu: () => onMenu(stage.id),
+    onEdit: () => onEdit(stage),
+    onDuplicate: () => onDuplicate(stage),
+    onMakeDefault: () => onMakeDefault(stage),
+    onDelete: () => onDelete(stage),
+    onToggle: (enabled: boolean) => onToggle(stage, enabled),
+  })
+
+  if (only && only.name === group.label) {
+    return (
+      <div className="rounded-xl border border-neutral-200 bg-white dark:border-neutral-700 dark:bg-neutral-900">
+        <div className={cn('flex items-center gap-2 px-4 py-2.5', !only.enabled && 'opacity-50')}>
+          <span className="size-2.5 shrink-0 rounded-full" style={{ background: group.color }} />
+          <div className="min-w-0 flex-1">
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+              <span className="text-[14px] font-semibold">{group.label}</span>
+              <span className="truncate text-[12px] text-neutral-500">{group.meaning}</span>
+              {group.systemOnly ? (
+                <span title="Déplacement automatique uniquement" aria-label="Déplacement automatique uniquement">
+                  <Lock className="size-3.5 text-neutral-400" />
+                </span>
+              ) : null}
+            </div>
+            {only.description ? <p className="truncate text-[12px] text-neutral-500">{only.description}</p> : null}
+            <TeamLine stage={only} anyRestricted={anyRestricted} />
+          </div>
+          <button
+            type="button"
+            className="inline-flex shrink-0 items-center gap-1 text-[12px] font-medium text-primary hover:underline"
+            onClick={onAdd}
+          >
+            <Plus className="size-3.5" />
+            Ajouter une étape
+          </button>
+          <Switch checked={only.enabled} onCheckedChange={callbacks(only).onToggle} aria-label="Étape activée" />
+          <RowMenu
+            menuOpen={menuId === only.id}
+            onMenu={() => onMenu(only.id)}
+            onEdit={() => onEdit(only)}
+            onDuplicate={() => onDuplicate(only)}
+            onMakeDefault={only.isDefault ? undefined : () => onMakeDefault(only)}
+            onDelete={() => onDelete(only)}
+          />
+        </div>
+      </div>
+    )
+  }
+
+  return (
+    <div className="rounded-xl border border-neutral-200 bg-white dark:border-neutral-700 dark:bg-neutral-900">
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-1 border-b border-neutral-100 px-4 py-2.5 dark:border-neutral-800">
+        <span className="size-2.5 shrink-0 rounded-full" style={{ background: group.color }} />
+        <span className="text-[14px] font-semibold">{group.label}</span>
+        <span className="truncate text-[12px] text-neutral-500">{group.meaning}</span>
+        {group.systemOnly ? (
+          <span title="Déplacement automatique uniquement" aria-label="Déplacement automatique uniquement">
+            <Lock className="size-3.5 text-neutral-400" />
+          </span>
+        ) : null}
+        {group.stages.length > 1 ? (
+          <span className="text-[12px] text-neutral-400">{group.stages.length} étapes</span>
+        ) : null}
+        <button
+          type="button"
+          className="ms-auto inline-flex shrink-0 items-center gap-1 text-[12px] font-medium text-primary hover:underline"
+          onClick={onAdd}
+        >
+          <Plus className="size-3.5" />
+          Ajouter une étape
+        </button>
+      </div>
+      <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={onDragEnd}>
+        <SortableContext items={group.stages.map((stage) => stage.id)} strategy={verticalListSortingStrategy}>
+          {group.stages.map((stage) => (
+            <StageRow
+              key={stage.id}
+              stage={stage}
+              showDefaultBadge={group.stages.length > 1}
+              anyRestricted={anyRestricted}
+              systemOnly={group.systemOnly}
+              {...callbacks(stage)}
+            />
+          ))}
+        </SortableContext>
+      </DndContext>
+    </div>
+  )
+}
+

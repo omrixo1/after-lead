@@ -21,7 +21,7 @@ export const STAGE_PALETTE = [
   '#334155',
 ] as const
 
-/** Une étape par défaut par statut global — noms des onglets actuels. */
+/** Une étape par défaut par statut global. Nom = libellé du statut, au singulier, partout. */
 export const DEFAULT_ORDER_STAGES: Array<{
   globalStatus: OrderStatus
   name: string
@@ -29,26 +29,26 @@ export const DEFAULT_ORDER_STAGES: Array<{
   position: number
 }> = [
   { globalStatus: 'PENDING', name: 'En attente', color: '#d97706', position: 10 },
-  { globalStatus: 'POSTPONED', name: 'Reportées', color: '#ea580c', position: 20 },
-  { globalStatus: 'CONFIRMED', name: 'Confirmées', color: '#2563eb', position: 30 },
+  { globalStatus: 'POSTPONED', name: 'Reportée', color: '#ea580c', position: 20 },
+  { globalStatus: 'CONFIRMED', name: 'Confirmée', color: '#2563eb', position: 30 },
   { globalStatus: 'AT_FULFILLMENT', name: 'Chez le fulfillment', color: '#0284c7', position: 40 },
   { globalStatus: 'AWAITING_STOCK', name: 'Attente stock', color: '#7c3aed', position: 50 },
   { globalStatus: 'PACKING', name: 'En préparation', color: '#4f46e5', position: 60 },
   { globalStatus: 'READY_TO_SHIP', name: 'Prêt à expédier', color: '#4f46e5', position: 70 },
-  { globalStatus: 'SHIPPED', name: 'Expédiées', color: '#0284c7', position: 80 },
+  { globalStatus: 'SHIPPED', name: 'Expédiée', color: '#0284c7', position: 80 },
   { globalStatus: 'OUT_FOR_DELIVERY', name: 'En livraison', color: '#0891b2', position: 90 },
   { globalStatus: 'DELIVERY_FAILED', name: 'Échec livraison', color: '#dc2626', position: 100 },
-  { globalStatus: 'DELIVERED', name: 'Livrées', color: '#16a34a', position: 110 },
-  { globalStatus: 'PAID', name: 'Payées', color: '#059669', position: 120 },
+  { globalStatus: 'DELIVERED', name: 'Livrée', color: '#16a34a', position: 110 },
+  { globalStatus: 'PAID', name: 'Payée', color: '#059669', position: 120 },
   { globalStatus: 'RETURN_IN_TRANSIT', name: 'Retour en cours', color: '#e11d48', position: 130 },
-  { globalStatus: 'RETURNED', name: 'Retournées', color: '#78716c', position: 140 },
-  { globalStatus: 'CANCELLED', name: 'Annulées', color: '#dc2626', position: 150 },
-  { globalStatus: 'UNREACHABLE', name: 'Injoignables', color: '#78716c', position: 160 },
+  { globalStatus: 'RETURNED', name: 'Retournée', color: '#78716c', position: 140 },
+  { globalStatus: 'CANCELLED', name: 'Annulée', color: '#dc2626', position: 150 },
+  { globalStatus: 'UNREACHABLE', name: 'Injoignable', color: '#78716c', position: 160 },
   { globalStatus: 'ON_HOLD', name: 'En pause', color: '#a16207', position: 170 },
   { globalStatus: 'AWAITING_PAYMENT', name: 'Attente paiement', color: '#b45309', position: 180 },
-  { globalStatus: 'PARTIALLY_DELIVERED', name: 'Partiellement livrées', color: '#65a30d', position: 190 },
-  { globalStatus: 'LOST', name: 'Perdues', color: '#44403c', position: 200 },
-  { globalStatus: 'REFUNDED', name: 'Remboursées', color: '#0f766e', position: 210 },
+  { globalStatus: 'PARTIALLY_DELIVERED', name: 'Partiellement livrée', color: '#65a30d', position: 190 },
+  { globalStatus: 'LOST', name: 'Perdue', color: '#44403c', position: 200 },
+  { globalStatus: 'REFUNDED', name: 'Remboursée', color: '#0f766e', position: 210 },
   { globalStatus: 'STORE_PICKUP', name: 'Retrait sur place', color: '#0d9488', position: 220 },
   { globalStatus: 'RETURN_REQUESTED', name: 'Retour demandé', color: '#e11d48', position: 230 },
   { globalStatus: 'EXCHANGE_REQUESTED', name: 'Échange demandé', color: '#c026d3', position: 240 },

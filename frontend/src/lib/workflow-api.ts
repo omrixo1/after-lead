@@ -15,10 +15,19 @@ export type WorkflowStage = {
   teams: Array<{ id: string; name: string }>
 }
 
+export type WorkflowPhase = 'confirmation' | 'preparation' | 'transit' | 'outcome' | 'exception'
+
 export type WorkflowCatalog = {
   stages: WorkflowStage[]
   palette: string[]
-  globalStatuses: Array<{ status: OrderStatusApi; label: string; color: string }>
+  globalStatuses: Array<{
+    status: OrderStatusApi
+    label: string
+    color: string
+    phase: WorkflowPhase
+    meaning: string
+    systemOnly: boolean
+  }>
 }
 
 export type StageProposal = {
