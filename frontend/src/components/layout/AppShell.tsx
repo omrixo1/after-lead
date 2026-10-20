@@ -23,25 +23,26 @@ import { UserMenu } from '@/components/layout/user-menu'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { academyNavBadge } from '@/lib/academy-ui'
 import { fetchProductStats } from '@/lib/inventory-api'
+import { fetchMyAccess, type MyAccess } from '@/lib/team-api'
 import { useI18n, type MessageKey } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 
-type OrdersNavItem = { to: string; key: MessageKey; managersOnly?: boolean; end?: boolean }
-type ProductsNavItem = { to: string; key: MessageKey; end?: boolean; badge?: 'unmapped' }
+type OrdersNavItem = { to: string; key: MessageKey; managersOnly?: boolean; end?: boolean; viewPermission?: string }
+type ProductsNavItem = { to: string; key: MessageKey; end?: boolean; badge?: 'unmapped'; viewPermission?: string }
 
 const ORDERS_CHILDREN: OrdersNavItem[] = [
-  { to: '/app/orders', key: 'nav.orders.list', end: true },
-  { to: '/app/orders/confirmation', key: 'nav.orders.confirmation' },
-  { to: '/app/orders/supervision', key: 'nav.orders.supervision', managersOnly: true },
-  { to: '/app/orders/returns', key: 'nav.orders.returns' },
-  { to: '/app/orders/manifests', key: 'nav.orders.manifests' },
+  { to: '/app/orders', key: 'nav.orders.list', end: true, viewPermission: 'orders.view' },
+  { to: '/app/orders/confirmation', key: 'nav.orders.confirmation', viewPermission: 'confirmation.view' },
+  { to: '/app/orders/supervision', key: 'nav.orders.supervision', managersOnly: true, viewPermission: 'supervision.view' },
+  { to: '/app/orders/returns', key: 'nav.orders.returns', viewPermission: 'returns.view' },
+  { to: '/app/orders/manifests', key: 'nav.orders.manifests', viewPermission: 'manifests.view' },
 ]
 
 const PRODUCTS_CHILDREN: ProductsNavItem[] = [
-  { to: '/app/products', key: 'nav.products.catalog', end: true },
-  { to: '/app/products/inventory', key: 'nav.products.inventory' },
-  { to: '/app/products/movements', key: 'nav.products.movements' },
-  { to: '/app/products/unmapped', key: 'nav.products.unmapped', badge: 'unmapped' },
+  { to: '/app/products', key: 'nav.products.catalog', end: true, viewPermission: 'products.view' },
+  { to: '/app/products/inventory', key: 'nav.products.inventory', viewPermission: 'inventory.view' },
+  { to: '/app/products/movements', key: 'nav.products.movements', viewPermission: 'inventory.view' },
+  { to: '/app/products/unmapped', key: 'nav.products.unmapped', badge: 'unmapped', viewPermission: 'products.view' },
 ]
 
 const ORDERS_OPEN_KEY = 'erp-nav-orders-open'
@@ -114,9 +115,39 @@ export function AppShell() {
   }, [token, location.pathname])
 
   const canSupervise = canManageApps(user)
+  const [access, setAccess] = useState<MyAccess | null>(null)
+  useEffect(() => {
+    if (!token) return
+    let cancelled = false
+    void fetchMyAccess(token)
+      .then((res) => {
+        if (!cancelled) setAccess(res)
+      })
+      .catch(() => {
+        if (!cancelled) setAccess(null)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [token])
+
+  // Masque les entrées dont l’utilisateur n’a pas la permission « Voir ».
+  // Admin (ou accès indisponible) : tout reste visible.
+  const canSee = (permission?: string) => {
+    if (!permission || !access || access.isAdmin) return true
+    if (access.permissions.includes(permission)) return true
+    // « Voir uniquement assignées » donne quand même accès à l’entrée.
+    if (permission === 'orders.view' && access.viewAssignedOnly) return true
+    if (permission === 'confirmation.view' && access.permissions.includes('confirmation.view_assigned')) return true
+    return false
+  }
   const ordersChildren = useMemo(
-    () => ORDERS_CHILDREN.filter((item) => !item.managersOnly || canSupervise),
-    [canSupervise],
+    () =>
+      ORDERS_CHILDREN.filter((item) => !item.managersOnly || canSupervise).filter((item) =>
+        canSee(item.viewPermission),
+      ),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [canSupervise, access],
   )
 
   return (
@@ -238,7 +269,7 @@ export function AppShell() {
                         'data-[state=open]:animate-none data-[state=closed]:animate-none',
                     )}
                   >
-                    {PRODUCTS_CHILDREN.map((item) => (
+                    {PRODUCTS_CHILDREN.filter((item) => canSee(item.viewPermission)).map((item) => (
                       <NavLink
                         key={item.to}
                         to={item.to}

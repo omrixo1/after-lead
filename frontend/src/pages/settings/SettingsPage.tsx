@@ -8,11 +8,16 @@ import { SettingsDirtyProvider } from '@/pages/settings/settings-ui'
 const SECTIONS = [
   { path: 'profil', key: 'settings.nav.account', icon: User },
   { path: 'entreprise', key: 'settings.nav.company', icon: Building2 },
-  { path: 'equipe', key: 'nav.admins', icon: Users },
   { path: 'workflow', key: 'settings.nav.workflow', icon: GitBranch },
   { path: 'confirmation', key: 'settings.nav.confirmation', icon: ClipboardCheck },
   { path: 'inventaire', key: 'settings.nav.inventory', icon: Package },
   { path: 'livraison', key: 'settings.nav.shipping', icon: Truck },
+] as const
+
+const TEAM_SECTIONS = [
+  { path: 'users', label: 'Utilisateurs' },
+  { path: 'teams', label: 'Équipes' },
+  { path: 'presence', label: 'Présence' },
 ] as const
 
 export function SettingsLayout() {
@@ -65,6 +70,36 @@ export function SettingsLayout() {
                 </NavLink>
               )
             })}
+            <p className="mb-2 mt-5 hidden px-2.5 text-[11px] font-medium uppercase tracking-wide text-neutral-500 md:block">
+              Utilisateurs & Équipes
+            </p>
+            {TEAM_SECTIONS.map((section) => (
+              <NavLink
+                key={section.path}
+                to={`/app/settings/${section.path}`}
+                className={({ isActive }) =>
+                  cn(
+                    'relative flex shrink-0 items-center gap-2.5 whitespace-nowrap rounded-md px-2.5 py-2 text-[14px] font-medium transition-colors md:shrink md:whitespace-normal',
+                    'text-neutral-700 hover:bg-neutral-100 dark:text-neutral-300 dark:hover:bg-neutral-800',
+                    isActive &&
+                      'bg-neutral-100 text-neutral-900 dark:bg-neutral-800 dark:text-neutral-50',
+                  )
+                }
+              >
+                {({ isActive }) => (
+                  <>
+                    {isActive ? (
+                      <span
+                        aria-hidden
+                        className="absolute inset-y-1 start-0 w-0.5 rounded-full bg-primary"
+                      />
+                    ) : null}
+                    <Users className="size-4 shrink-0 opacity-90" strokeWidth={1.75} />
+                    {section.label}
+                  </>
+                )}
+              </NavLink>
+            ))}
           </nav>
         </aside>
         <div className="min-h-0 min-w-0 flex-1 overflow-auto">

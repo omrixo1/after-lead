@@ -28,7 +28,10 @@ export function fetchTeam(token: string) {
   return apiFetch<{ members: TeamMember[]; invitations: TeamInvitation[] }>('/team', { token })
 }
 
-export function inviteTeamMember(token: string, body: { email: string; role: MembershipRole }) {
+export function inviteTeamMember(
+  token: string,
+  body: { email: string; role: MembershipRole; teamIds?: string[] },
+) {
   return apiFetch<{ id: string; email: string; role: MembershipRole; inviteLink: string }>(
     '/team/invitations',
     { method: 'POST', token, body: JSON.stringify(body) },
@@ -64,4 +67,138 @@ export function acceptTeamInvitation(body: {
     '/team/invitations/accept',
     { method: 'POST', body: JSON.stringify(body) },
   )
+}
+
+// ---------- Utilisateurs & Équipes (Réglages) ----------
+
+export type SettingsUserRow = {
+  id: string
+  role: MembershipRole
+  disabledAt: string | null
+  available: boolean
+  createdAt: string
+  user: {
+    id: string
+    email: string
+    fullName: string | null
+    phone: string | null
+    status: string
+    lastLoginAt: string | null
+  }
+  teams: Array<{ id: string; name: string }>
+  presence: 'ONLINE' | 'PAUSE' | 'OFFLINE'
+  backupUserIds: string[]
+}
+
+export type SettingsInvitationRow = {
+  id: string
+  email: string
+  role: MembershipRole
+  teamIds: string[]
+  expiresAt: string
+  createdAt: string
+  teams: Array<{ id: string; name: string }>
+}
+
+export function fetchSettingsUsers(token: string) {
+  return apiFetch<{
+    members: SettingsUserRow[]
+    invitations: SettingsInvitationRow[]
+    teams: Array<{ id: string; name: string }>
+  }>('/team/users', { token })
+}
+
+export function resendInvitation(token: string, id: string) {
+  return apiFetch<{ inviteLink: string }>(`/team/invitations/${id}/resend`, { method: 'POST', token })
+}
+
+export function deleteTeamMember(token: string, membershipId: string) {
+  return apiFetch<{ ok: true }>(`/team/members/${membershipId}`, { method: 'DELETE', token })
+}
+
+export function resetMemberPassword(token: string, membershipId: string) {
+  return apiFetch<{ temporaryPassword: string }>(`/team/members/${membershipId}/reset-password`, {
+    method: 'POST',
+    token,
+  })
+}
+
+export function setMemberAvailability(token: string, membershipId: string, available: boolean) {
+  return apiFetch<{ ok: true }>(`/team/members/${membershipId}/availability`, {
+    method: 'PATCH',
+    token,
+    body: JSON.stringify({ available }),
+  })
+}
+
+export function setMemberBackups(token: string, membershipId: string, backupUserIds: string[]) {
+  return apiFetch<{ ok: true }>(`/team/members/${membershipId}/backups`, {
+    method: 'PATCH',
+    token,
+    body: JSON.stringify({ backupUserIds }),
+  })
+}
+
+export type WorkTeamDetailed = {
+  id: string
+  name: string
+  permissions: string[]
+  restrictStages: boolean
+  members: Array<{ id: string; email: string; fullName: string | null }>
+  stageAccess: Array<{ stageId: string; canView: boolean; canManage: boolean }>
+}
+
+export function fetchWorkTeamsDetailed(token: string) {
+  return apiFetch<{ teams: WorkTeamDetailed[] }>('/team/work-teams', { token })
+}
+
+export function saveWorkTeam(
+  token: string,
+  body: {
+    id?: string
+    name: string
+    memberUserIds: string[]
+    permissions: string[]
+    restrictStages: boolean
+    stageAccess: Array<{ stageId: string; canView: boolean; canManage: boolean }>
+  },
+) {
+  return apiFetch<{ id: string }>(body.id ? `/team/work-teams/${body.id}` : '/team/work-teams', {
+    method: body.id ? 'PATCH' : 'POST',
+    token,
+    body: JSON.stringify(body),
+  })
+}
+
+export function deleteWorkTeam(token: string, id: string) {
+  return apiFetch<{ ok: true }>(`/team/work-teams/${id}`, { method: 'DELETE', token })
+}
+
+export function createWorkTeamQuick(token: string, name: string) {
+  return saveWorkTeam(token, { name, memberUserIds: [], permissions: [], restrictStages: false, stageAccess: [] })
+}
+
+export function fetchPresenceSettings(token: string) {
+  return apiFetch<{ autoAbsentEnabled: boolean; idleMinutes: number }>('/team/presence-settings', { token })
+}
+
+export function savePresenceSettings(token: string, body: { autoAbsentEnabled: boolean; idleMinutes: number }) {
+  return apiFetch<{ ok: true }>('/team/presence-settings', {
+    method: 'PATCH',
+    token,
+    body: JSON.stringify(body),
+  })
+}
+
+export type MyAccess = {
+  isAdmin: boolean
+  permissions: string[]
+  stagesUnrestricted: boolean
+  stageView: string[] | null
+  stageManage: string[] | null
+  viewAssignedOnly: boolean
+}
+
+export function fetchMyAccess(token: string) {
+  return apiFetch<MyAccess>('/team/my-access', { token })
 }

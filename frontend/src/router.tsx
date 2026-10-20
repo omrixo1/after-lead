@@ -69,8 +69,14 @@ const SettingsCompanyPage = lazy(() =>
     default: m.SettingsCompanyPage,
   })),
 )
-const SettingsTeamPage = lazy(() =>
-  import('@/pages/settings/TeamPage').then((m) => ({ default: m.TeamPage })),
+const SettingsUsersPage = lazy(() =>
+  import('@/pages/settings/SettingsUsersPage').then((m) => ({ default: m.SettingsUsersPage })),
+)
+const SettingsTeamsPage = lazy(() =>
+  import('@/pages/settings/SettingsTeamsPage').then((m) => ({ default: m.SettingsTeamsPage })),
+)
+const SettingsPresencePage = lazy(() =>
+  import('@/pages/settings/SettingsPresencePage').then((m) => ({ default: m.SettingsPresencePage })),
 )
 const SettingsWorkflowPage = lazy(() =>
   import('@/pages/settings/WorkflowPage').then((m) => ({ default: m.WorkflowPage })),
@@ -329,12 +335,32 @@ const router = createBrowserRouter([
                     ),
                   },
                   {
-                    path: 'equipe',
+                    path: 'users',
                     element: (
                       <LazySettings>
-                        <SettingsTeamPage />
+                        <SettingsUsersPage />
                       </LazySettings>
                     ),
+                  },
+                  {
+                    path: 'teams',
+                    element: (
+                      <LazySettings>
+                        <SettingsTeamsPage />
+                      </LazySettings>
+                    ),
+                  },
+                  {
+                    path: 'presence',
+                    element: (
+                      <LazySettings>
+                        <SettingsPresencePage />
+                      </LazySettings>
+                    ),
+                  },
+                  {
+                    path: 'equipe',
+                    element: <Navigate to="/app/settings/users" replace />,
                   },
                   {
                     path: 'workflow',
