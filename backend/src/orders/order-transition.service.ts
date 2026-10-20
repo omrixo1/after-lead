@@ -294,7 +294,7 @@ export class OrderTransitionService implements OnModuleInit {
     if (ctx.deliveryRescheduleAt !== undefined) patch.deliveryRescheduleAt = ctx.deliveryRescheduleAt
     const stageRows = await tx.orderStage.findMany({
       where: { tenantId: ctx.tenantId, globalStatus: appliedStatus, enabled: true },
-      select: { id: true, globalStatus: true, enabled: true, position: true },
+      select: { id: true, globalStatus: true, enabled: true, position: true, hidden: true, isDefault: true },
     })
     const stageId = resolveStageAssignment(stageRows, appliedStatus, ctx.targetStageId)
     await tx.order.update({

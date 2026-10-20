@@ -12,9 +12,9 @@ import {
 } from './order-stages'
 
 describe('order workflow', () => {
-  const pending = { id: 'p', globalStatus: OrderStatus.PENDING, enabled: true, position: 10 }
-  const hesitant = { id: 'h', globalStatus: OrderStatus.POSTPONED, enabled: true, position: 30 }
-  const postponed = { id: 'r', globalStatus: OrderStatus.POSTPONED, enabled: true, position: 20 }
+  const pending = { id: 'p', globalStatus: OrderStatus.PENDING, enabled: true, position: 10, hidden: false, isDefault: true }
+  const hesitant = { id: 'h', globalStatus: OrderStatus.POSTPONED, enabled: true, position: 30, hidden: false, isDefault: false }
+  const postponed = { id: 'r', globalStatus: OrderStatus.POSTPONED, enabled: true, position: 20, hidden: false, isDefault: true }
 
   it('seed migration backfills stageId from the default stage of the order status', () => {
     const sql = readFileSync(
@@ -39,14 +39,26 @@ describe('order workflow', () => {
   it('does not seed twice', async () => {
     const createMany = jest.fn()
     const db = {
-      orderStage: { count: jest.fn().mockResolvedValue(16), createMany },
+      orderStage: {
+        count: jest.fn().mockResolvedValue(37),
+        createMany,
+        findMany: jest
+          .fn()
+          .mockResolvedValue(Object.values(OrderStatus).map((globalStatus) => ({ globalStatus }))),
+      },
     }
     await seedOrderStages(db as never, 'tenant')
     expect(createMany).not.toHaveBeenCalled()
   })
 
-  it('system events land on the first enabled stage of the new global status (by position)', () => {
+  it('system events land on the merchant default stage of the new global status', () => {
     expect(resolveStageAssignment([pending, postponed, hesitant], OrderStatus.POSTPONED, null)).toBe('r')
+  })
+
+  it('falls back to the hidden system stage when no merchant default exists', () => {
+    const fallback = { id: 'f', globalStatus: OrderStatus.POSTPONED, enabled: true, position: 5, hidden: true, isDefault: false }
+    const noDefault = { ...hesitant, isDefault: false }
+    expect(resolveStageAssignment([noDefault, fallback], OrderStatus.POSTPONED, null)).toBe('f')
   })
 
   it('keeps a preferred stage only when it belongs to the applied status', () => {

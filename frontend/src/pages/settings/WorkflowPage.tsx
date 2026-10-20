@@ -12,15 +12,12 @@ import { CSS } from '@dnd-kit/utilities'
 import {
   AlertTriangle,
   Check,
-  Copy,
-  Eye,
+  ChevronDown,
   GripVertical,
   Loader2,
-  Lock,
-  MoreHorizontal,
   Plus,
   Search,
-  Trash2,
+  Sparkles,
   Users,
 } from 'lucide-react'
 
@@ -36,15 +33,17 @@ import {
 } from '@/components/ui/sheet'
 import type { OrderStatusApi } from '@/lib/orders-api'
 import {
+  applyWorkflow,
   createStage,
   deleteStage,
-  duplicateStage,
   fetchOutcomeRoutes,
   fetchWorkflow,
   fetchWorkTeams,
+  proposeWorkflow,
   reorderStages,
   setOutcomeRoute,
   updateStage,
+  type StageProposal,
   type WorkflowPhase,
   type WorkflowStage,
   type WorkTeam,
@@ -85,6 +84,7 @@ type Draft = {
   description: string
   color: string
   globalStatus: OrderStatusApi
+  isDefault: boolean
   allTeams: boolean
   teamIds: string[]
 }
@@ -94,9 +94,16 @@ const emptyDraft = (color: string, status: OrderStatusApi): Draft => ({
   description: '',
   color,
   globalStatus: status,
+  isDefault: false,
   allTeams: true,
   teamIds: [],
 })
+
+const AI_CHIPS = [
+  'Je veux une étape pour les clients hésitants',
+  'Ajouter une étape pour les clients injoignables',
+  'Une étape pour les commandes en attente de stock',
+]
 
 export function WorkflowPage() {
   const { token } = useAuth()
@@ -114,7 +121,13 @@ export function WorkflowPage() {
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set())
   const [dirty, setDirty] = useState(false)
   const [saving, setSaving] = useState(false)
-  const [reassign, setReassign] = useState<{ id: string; mode: 'disable' | 'delete'; count?: number } | null>(null)
+  const [reassign, setReassign] = useState<{ ids: string[]; count: number } | null>(null)
+  const [aiOpen, setAiOpen] = useState(false)
+  const [aiPrompt, setAiPrompt] = useState('')
+  const [aiProposal, setAiProposal] = useState<StageProposal[] | null>(null)
+  const [aiDiff, setAiDiff] = useState<{ added: string[]; renamed: string[]; disabled: string[] } | null>(null)
+  const [aiBusy, setAiBusy] = useState(false)
+  const [aiError, setAiError] = useState<string | null>(null)
   const [reassignTo, setReassignTo] = useState('')
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 6 } }))
 
@@ -166,6 +179,7 @@ export function WorkflowPage() {
       description: stage.description,
       color: stage.color,
       globalStatus: stage.globalStatus,
+      isDefault: stage.isDefault,
       allTeams: stage.allTeams,
       teamIds: stage.teams.map((team) => team.id),
     })
@@ -177,20 +191,9 @@ export function WorkflowPage() {
   async function saveDraft() {
     if (!token || !draft) return
     const original = draft.id ? stages.find((stage) => stage.id === draft.id) : undefined
-    if (original && draft.globalStatus !== original.globalStatus) {
-      const peers = stages.filter(
-        (stage) => stage.globalStatus === original.globalStatus && stage.enabled && stage.id !== original.id,
-      )
-      if (original.enabled && peers.length === 0) {
-        setSaveError(
-          `Impossible : « ${original.name} » est la dernière étape activée de « ${original.globalLabel} ». Activez d’abord une autre étape de ce statut.`,
-        )
-        return
-      }
-      if (original.orderCount > 0) {
-        setMoveOrders({ targetId: '' })
-        return
-      }
+    if (original && draft.globalStatus !== original.globalStatus && original.orderCount > 0) {
+      setMoveOrders({ targetId: '' })
+      return
     }
     await persistDraft()
   }
@@ -205,6 +208,7 @@ export function WorkflowPage() {
         description: draft.description,
         color: draft.color,
         globalStatus: draft.globalStatus,
+        isDefault: draft.isDefault,
         allTeams: draft.allTeams,
         teamIds: draft.teamIds,
         ...(reassignToStageId ? { reassignToStageId } : {}),
@@ -231,20 +235,57 @@ export function WorkflowPage() {
       await updateStage(token, stage.id, { enabled })
       await reload()
     } catch (err) {
-      if (err instanceof ApiError && err.status === 409) {
-        setReassign({ id: stage.id, mode: 'disable' })
-        return
-      }
       setError(err instanceof Error ? err.message : 'Erreur')
+    }
+  }
+
+  async function runPropose() {
+    if (!token || aiPrompt.trim().length < 8) return
+    setAiBusy(true)
+    setAiError(null)
+    try {
+      const result = await proposeWorkflow(token, aiPrompt.trim())
+      setAiProposal(result.proposal)
+      setAiDiff(result.diff)
+    } catch (err) {
+      setAiError(err instanceof Error ? err.message : 'Erreur')
+    } finally {
+      setAiBusy(false)
+    }
+  }
+
+  async function runApply() {
+    if (!token || !aiProposal) return
+    setAiBusy(true)
+    setAiError(null)
+    try {
+      const catalog = await applyWorkflow(token, aiProposal)
+      setStages(catalog.stages)
+      setGlobals(catalog.globalStatuses)
+      setAiOpen(false)
+      setAiProposal(null)
+      setAiDiff(null)
+      setAiPrompt('')
+    } catch (err) {
+      setAiError(err instanceof Error ? err.message : 'Erreur')
+    } finally {
+      setAiBusy(false)
     }
   }
 
   async function confirmReassign() {
     if (!token || !reassign || !reassignTo) return
-    if (reassign.mode === 'delete') await deleteStage(token, reassign.id, reassignTo)
-    else await updateStage(token, reassign.id, { enabled: false, reassignToStageId: reassignTo })
-    setReassign(null)
+    const [id, ...rest] = reassign.ids
+    if (reassignTo === '__system__') await deleteStage(token, id, undefined, true)
+    else await deleteStage(token, id, reassignTo)
     setReassignTo('')
+    if (rest.length) {
+      const next = stages.find((stage) => stage.id === rest[0])
+      setReassign({ ids: rest, count: next?.orderCount ?? 0 })
+      return
+    }
+    setReassign(null)
+    setSelectedIds(new Set())
     await reload()
   }
 
@@ -273,23 +314,6 @@ export function WorkflowPage() {
 
   async function bulkSetEnabled(enabled: boolean) {
     if (!token || selectedIds.size === 0) return
-    if (!enabled) {
-      const atRisk = new Set<OrderStatusApi>()
-      for (const stage of stages) {
-        if (!stage.enabled || selectedIds.has(stage.id)) continue
-        atRisk.add(stage.globalStatus)
-      }
-      const blocked = [...new Set(stages.filter((stage) => selectedIds.has(stage.id) && stage.enabled).map((stage) => stage.globalStatus))]
-        .filter((status) => !atRisk.has(status))
-      if (blocked.length) {
-        setError(
-          `Désactivation impossible : ${blocked
-            .map((status) => `« ${globals.find((g) => g.status === status)?.label ?? status} »`)
-            .join(', ')} doit garder au moins une étape activée.`,
-        )
-        return
-      }
-    }
     setError(null)
     try {
       for (const id of selectedIds) {
@@ -306,33 +330,25 @@ export function WorkflowPage() {
 
   async function bulkDelete() {
     if (!token || selectedIds.size === 0) return
-    const lastEnabled = stages.filter(
-      (stage) =>
-        selectedIds.has(stage.id) &&
-        stage.enabled &&
-        stages.filter((row) => row.globalStatus === stage.globalStatus && row.enabled).length === 1,
-    )
-    if (lastEnabled.length) {
-      setError(
-        `Suppression impossible : ${lastEnabled.map((stage) => `« ${stage.name} »`).join(', ')} est la dernière étape activée de son statut.`,
-      )
+    setError(null)
+    const chosen = stages.filter((stage) => selectedIds.has(stage.id))
+    const withOrders = chosen.filter((stage) => stage.orderCount > 0)
+    try {
+      for (const stage of chosen.filter((row) => row.orderCount === 0)) await deleteStage(token, stage.id)
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Erreur')
+      await reload()
       return
     }
-    setError(null)
-    try {
-      for (const id of selectedIds) await deleteStage(token, id)
-      setSelectedIds(new Set())
+    if (withOrders.length) {
+      // Dialogue de déplacement, étape par étape (repli système proposé).
+      setReassign({ ids: withOrders.map((stage) => stage.id), count: withOrders[0].orderCount })
+      setReassignTo('')
       await reload()
-    } catch (err) {
-      setError(
-        err instanceof ApiError && err.status === 409
-          ? 'Certaines étapes ont encore des commandes : déplacez-les d’abord (ouvrez l’étape, ou désactivez-la pour choisir une destination).'
-          : err instanceof Error
-            ? err.message
-            : 'Erreur',
-      )
-      await reload()
+      return
     }
+    setSelectedIds(new Set())
+    await reload()
   }
 
   if (loading) return <SettingsPageSkeleton variant="form" />
@@ -343,10 +359,16 @@ export function WorkflowPage() {
         title="Workflow des commandes"
         description="Personnalisez les étapes affichées dans Commandes. Le statut système reste géré par After Lead."
         action={
-          <button type="button" className={sx.btnPrimary} onClick={() => openCreate()}>
-            <Plus className="size-4" />
-            Nouvelle étape
-          </button>
+          <div className="flex items-center gap-2">
+            <button type="button" className={sx.btnSecondary} onClick={() => setAiOpen(true)}>
+              <Sparkles className="size-4" />
+              Construire avec l’IA
+            </button>
+            <button type="button" className={sx.btnPrimary} onClick={() => openCreate()}>
+              <Plus className="size-4" />
+              Nouvelle étape
+            </button>
+          </div>
         }
       />
       {error ? (
@@ -371,10 +393,10 @@ export function WorkflowPage() {
           </span>
           <span className="mx-1 h-4 w-px bg-neutral-200 dark:bg-neutral-700" />
           <button type="button" className="text-[13px] font-medium text-neutral-700 hover:underline dark:text-neutral-200" onClick={() => void bulkSetEnabled(true)}>
-            Activer
+            Afficher
           </button>
           <button type="button" className="text-[13px] font-medium text-neutral-700 hover:underline dark:text-neutral-200" onClick={() => void bulkSetEnabled(false)}>
-            Désactiver
+            Masquer
           </button>
           <button type="button" className="text-[13px] font-medium text-red-700 hover:underline" onClick={() => void bulkDelete()}>
             Supprimer
@@ -405,7 +427,7 @@ export function WorkflowPage() {
                 <th className="px-3 py-2.5 font-medium">Étape</th>
                 <th className="px-3 py-2.5 font-medium">Statut système</th>
                 <th className="px-3 py-2.5 font-medium">Équipes</th>
-                <th className="px-3 py-2.5 font-medium">Actif</th>
+                <th className="px-3 py-2.5 font-medium">Affichée</th>
               </tr>
             </thead>
             <SortableContext items={filteredStages.map((stage) => stage.id)} strategy={verticalListSortingStrategy}>
@@ -415,10 +437,6 @@ export function WorkflowPage() {
                     key={stage.id}
                     stage={stage}
                     checked={selectedIds.has(stage.id)}
-                    lastEnabled={
-                      stage.enabled &&
-                      stages.filter((row) => row.globalStatus === stage.globalStatus && row.enabled).length === 1
-                    }
                     onCheck={(checked) =>
                       setSelectedIds((prev) => {
                         const next = new Set(prev)
@@ -442,7 +460,7 @@ export function WorkflowPage() {
       </div>
 
       <div className="mt-8">
-        <SettingsSection title="Issues d’appel" description="Optionnel. Sinon la commande va dans la première étape activée du nouveau statut.">
+        <SettingsSection title="Issues d’appel" description="Optionnel. Sinon la commande va dans l’étape par défaut du nouveau statut.">
           <div className="grid gap-3 sm:grid-cols-2">
             {OUTCOMES.map((outcome) => (
               <label key={outcome.id} className="flex flex-col gap-1 text-[13px]">
@@ -461,14 +479,20 @@ export function WorkflowPage() {
                     if (token) void setOutcomeRoute(token, outcome.id, stageId)
                   }}
                 >
-                  <option value="">Première étape activée</option>
-                  {stages
-                    .filter((stage) => stage.enabled)
-                    .map((stage) => (
-                      <option key={stage.id} value={stage.id}>
-                        {stage.name} · {stage.globalLabel}
-                      </option>
-                    ))}
+                  <option value="">Étape par défaut du statut</option>
+                  {globals.map((global) => {
+                    const group = stages.filter((stage) => stage.enabled && stage.globalStatus === global.status)
+                    if (!group.length) return null
+                    return (
+                      <optgroup key={global.status} label={global.label}>
+                        {group.map((stage) => (
+                          <option key={stage.id} value={stage.id}>
+                            {stage.name}
+                          </option>
+                        ))}
+                      </optgroup>
+                    )
+                  })}
                 </select>
               </label>
             ))}
@@ -522,31 +546,31 @@ export function WorkflowPage() {
                   <span className={sx.help}>Optionnel, interne à l’équipe.</span>
                 </label>
 
-                <label className="block">
+                <div className="block">
                   <span className={sx.label}>Statut système</span>
-                  <select
-                    className={cn(sx.control, 'mt-1.5')}
+                  <StatusSelect
                     value={draft.globalStatus}
-                    onChange={(event) => {
-                      const status = event.target.value as OrderStatusApi
+                    globals={globals}
+                    onChange={(status) => {
                       const global = globals.find((row) => row.status === status)
                       setDraft({ ...draft, globalStatus: status, color: global?.color ?? draft.color })
                       setDirty(true)
                     }}
-                  >
-                    {globals.map((global) => (
-                      <option key={global.status} value={global.status}>
-                        {global.label}
-                      </option>
-                    ))}
-                  </select>
+                  />
                   <span className={sx.help}>
                     After Lead suit la commande avec ce statut ; l’étape ne fait que l’afficher autrement.
                     {draft.id && stages.find((stage) => stage.id === draft.id)?.orderCount
                       ? ' Si l’étape a des commandes, on vous demandera où les déplacer.'
                       : ''}
                   </span>
-                </label>
+                </div>
+
+                <ToggleCard
+                  label="Par défaut pour ce statut"
+                  help="Les nouvelles commandes de ce statut système arrivent dans cette étape."
+                  checked={draft.isDefault}
+                  onCheckedChange={(checked) => { setDraft({ ...draft, isDefault: checked }); setDirty(true) }}
+                />
 
                 <div>
                   <span className={sx.label}>Accès équipes</span>
@@ -656,6 +680,92 @@ export function WorkflowPage() {
         </SheetContent>
       </Sheet>
 
+      <Sheet open={aiOpen} onOpenChange={(open) => setAiOpen(open)}>
+        <SheetContent className="w-full gap-0 overflow-hidden p-0 sm:max-w-[520px]">
+          <div className="flex h-full min-h-0 flex-col">
+            <SheetHeader className="shrink-0 border-b border-neutral-200 px-5 py-4 pe-12 dark:border-neutral-700">
+              <SheetTitle className="flex items-center gap-2 text-[16px] font-semibold">
+                <Sparkles className="size-4" />
+                Construire avec l’IA
+              </SheetTitle>
+              <SheetDescription className="text-[13px] text-neutral-500">
+                Décrivez votre flux en une phrase. L’assistant propose des étapes — rien n’est appliqué sans votre accord.
+              </SheetDescription>
+            </SheetHeader>
+            <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-5 py-5">
+              <div className="flex flex-wrap gap-1.5">
+                {AI_CHIPS.map((chip) => (
+                  <button
+                    key={chip}
+                    type="button"
+                    className="rounded-full border border-neutral-200 px-2.5 py-1 text-[12px] text-neutral-600 hover:bg-neutral-50 dark:border-neutral-700 dark:text-neutral-300 dark:hover:bg-neutral-800"
+                    onClick={() => setAiPrompt(chip)}
+                  >
+                    {chip}
+                  </button>
+                ))}
+              </div>
+              <textarea
+                className={cn(sx.control, 'h-24 py-2')}
+                value={aiPrompt}
+                maxLength={600}
+                placeholder="Ex. Je veux séparer les clients hésitants des reportés…"
+                onChange={(event) => setAiPrompt(event.target.value)}
+              />
+              <button
+                type="button"
+                className={sx.btnPrimary}
+                disabled={aiBusy || aiPrompt.trim().length < 8}
+                onClick={() => void runPropose()}
+              >
+                {aiBusy ? <Loader2 className="size-4 animate-spin" /> : <Sparkles className="size-4" />}
+                Proposer
+              </button>
+              {aiError ? (
+                <p className="flex gap-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-[12px] leading-5 text-red-800 dark:border-red-500/30 dark:bg-red-500/10 dark:text-red-200">
+                  <AlertTriangle className="mt-0.5 size-3.5 shrink-0" />
+                  {aiError}
+                </p>
+              ) : null}
+              {aiDiff ? (
+                <div className="space-y-3 rounded-xl border border-neutral-200 px-3.5 py-3 dark:border-neutral-700">
+                  <p className="text-[13px] font-medium">Proposition</p>
+                  {aiDiff.added.length ? (
+                    <p className="text-[13px] text-neutral-600 dark:text-neutral-300">
+                      <span className="font-medium text-emerald-700 dark:text-emerald-300">Ajoutées :</span>{' '}
+                      {aiDiff.added.join(', ')}
+                    </p>
+                  ) : null}
+                  {aiDiff.renamed.length ? (
+                    <p className="text-[13px] text-neutral-600 dark:text-neutral-300">
+                      <span className="font-medium">Renommées :</span> {aiDiff.renamed.join(', ')}
+                    </p>
+                  ) : null}
+                  {aiDiff.disabled.length ? (
+                    <p className="text-[13px] text-neutral-600 dark:text-neutral-300">
+                      <span className="font-medium text-amber-700 dark:text-amber-300">Masquées :</span>{' '}
+                      {aiDiff.disabled.join(', ')}
+                    </p>
+                  ) : null}
+                  {!aiDiff.added.length && !aiDiff.renamed.length && !aiDiff.disabled.length ? (
+                    <p className="text-[13px] text-neutral-500">Aucun changement proposé.</p>
+                  ) : null}
+                  <div className="flex justify-end gap-2 pt-1">
+                    <button type="button" className={sx.btnSecondary} onClick={() => { setAiProposal(null); setAiDiff(null) }}>
+                      Ignorer
+                    </button>
+                    <button type="button" className={sx.btnPrimary} disabled={aiBusy} onClick={() => void runApply()}>
+                      {aiBusy ? <Loader2 className="size-4 animate-spin" /> : null}
+                      Appliquer
+                    </button>
+                  </div>
+                </div>
+              ) : null}
+            </div>
+          </div>
+        </SheetContent>
+      </Sheet>
+
       {moveOrders && draft?.id ? (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4 backdrop-blur-[2px]">
           <div className="w-full max-w-md rounded-2xl bg-white p-5 shadow-xl dark:bg-neutral-900">
@@ -726,19 +836,19 @@ export function WorkflowPage() {
                 <AlertTriangle className="size-4" />
               </span>
               <div className="min-w-0">
-                <p className="text-[15px] font-semibold">
-                  {reassign.mode === 'delete' ? 'Supprimer cette étape ?' : 'Désactiver cette étape ?'}
-                </p>
+                <p className="text-[15px] font-semibold">Supprimer cette étape ?</p>
                 <p className="mt-1 text-[13px] leading-5 text-neutral-500">
-                  Des commandes sont encore dans cette étape. Choisissez où les déplacer — même statut système,
-                  l’historique est conservé.
+                  « {stages.find((stage) => stage.id === reassign.ids[0])?.name} » contient {reassign.count}{' '}
+                  commande(s) du statut « {stages.find((stage) => stage.id === reassign.ids[0])?.globalLabel} ».
+                  Choisissez où les déplacer — l’historique est conservé.
+                  {reassign.ids.length > 1 ? ` Encore ${reassign.ids.length - 1} étape(s) ensuite.` : ''}
                 </p>
               </div>
             </div>
             <div className="mt-4 space-y-2">
               {stages
                 .filter((stage) => {
-                  const source = stages.find((row) => row.id === reassign.id)
+                  const source = stages.find((row) => row.id === reassign.ids[0])
                   return source && stage.id !== source.id && stage.globalStatus === source.globalStatus && stage.enabled
                 })
                 .map((stage) => {
@@ -762,13 +872,31 @@ export function WorkflowPage() {
                     </button>
                   )
                 })}
+              <button
+                type="button"
+                aria-pressed={reassignTo === '__system__'}
+                className={cn(
+                  'flex w-full items-center gap-2 rounded-xl border px-3 py-2.5 text-start transition-colors',
+                  reassignTo === '__system__'
+                    ? 'border-primary/40 bg-primary/5'
+                    : 'border-neutral-200 hover:bg-neutral-50 dark:border-neutral-700 dark:hover:bg-neutral-800',
+                )}
+                onClick={() => setReassignTo('__system__')}
+              >
+                <span className="size-2.5 shrink-0 rounded-full bg-neutral-400" />
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-[13px] font-medium">Repli système</span>
+                  <span className="block text-[12px] text-neutral-500">Visible seulement dans l’onglet « Toutes ».</span>
+                </span>
+                {reassignTo === '__system__' ? <Check className="size-4 shrink-0 text-primary" /> : null}
+              </button>
             </div>
             <div className="mt-5 flex justify-end gap-2">
-              <button type="button" className={sx.btnSecondary} onClick={() => setReassign(null)}>
+              <button type="button" className={sx.btnSecondary} onClick={() => { setReassign(null); setReassignTo(''); void reload() }}>
                 Annuler
               </button>
               <button type="button" className={sx.btnPrimary} disabled={!reassignTo} onClick={() => void confirmReassign()}>
-                Déplacer et continuer
+                Déplacer et supprimer
               </button>
             </div>
           </div>
@@ -800,11 +928,84 @@ function ToggleCard({
   )
 }
 
+function StatusSelect({
+  value,
+  globals,
+  onChange,
+}: {
+  value: OrderStatusApi
+  globals: GlobalRow[]
+  onChange: (status: OrderStatusApi) => void
+}) {
+  const [open, setOpen] = useState(false)
+  const [filter, setFilter] = useState('')
+  const selected = globals.find((global) => global.status === value)
+  const rows = globals.filter(
+    (global) =>
+      global.label.toLowerCase().includes(filter.trim().toLowerCase()) ||
+      global.meaning.toLowerCase().includes(filter.trim().toLowerCase()),
+  )
+  return (
+    <div className="relative mt-1.5">
+      <button
+        type="button"
+        className={cn(sx.control, 'flex items-center gap-2 text-start')}
+        aria-expanded={open}
+        onClick={() => setOpen((current) => !current)}
+      >
+        <span className="size-2.5 shrink-0 rounded-full" style={{ background: selected?.color ?? '#94a3b8' }} />
+        <span className="min-w-0 flex-1 truncate">{selected?.label ?? value}</span>
+        <ChevronDown className="size-4 shrink-0 text-neutral-400" />
+      </button>
+      {open ? (
+        <>
+          <div className="fixed inset-0 z-10" onClick={() => setOpen(false)} />
+          <div className="absolute inset-x-0 top-full z-20 mt-1 overflow-hidden rounded-xl border border-neutral-200 bg-white shadow-lg dark:border-neutral-700 dark:bg-neutral-900">
+            <div className="relative border-b border-neutral-100 dark:border-neutral-800">
+              <Search className="pointer-events-none absolute start-3 top-1/2 size-3.5 -translate-y-1/2 text-neutral-400" />
+              <input
+                className="w-full bg-transparent py-2 pe-3 ps-8 text-[13px] outline-none"
+                placeholder="Rechercher un statut…"
+                value={filter}
+                autoFocus
+                onChange={(event) => setFilter(event.target.value)}
+              />
+            </div>
+            <div className="max-h-64 overflow-y-auto py-1">
+              {rows.map((global) => (
+                <button
+                  key={global.status}
+                  type="button"
+                  className="flex w-full items-center gap-2 px-3 py-2 text-start hover:bg-neutral-50 dark:hover:bg-neutral-800"
+                  onClick={() => {
+                    onChange(global.status)
+                    setOpen(false)
+                    setFilter('')
+                  }}
+                >
+                  <span className="size-2.5 shrink-0 rounded-full" style={{ background: global.color }} />
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-[13px] font-medium">{global.label}</span>
+                    <span className="block truncate text-[12px] text-neutral-400">{global.meaning}</span>
+                  </span>
+                  {global.status === value ? <Check className="size-4 shrink-0 text-primary" /> : null}
+                </button>
+              ))}
+              {rows.length === 0 ? (
+                <p className="px-3 py-3 text-[13px] text-neutral-500">Aucun statut ne correspond.</p>
+              ) : null}
+            </div>
+          </div>
+        </>
+      ) : null}
+    </div>
+  )
+}
+
 function FlatStageRow({
   stage,
   statusColor,
   checked,
-  lastEnabled,
   onCheck,
   onOpen,
   onToggle,
@@ -812,7 +1013,6 @@ function FlatStageRow({
   stage: WorkflowStage
   statusColor: string
   checked: boolean
-  lastEnabled: boolean
   onCheck: (checked: boolean) => void
   onOpen: () => void
   onToggle: (enabled: boolean) => void
@@ -823,7 +1023,7 @@ function FlatStageRow({
       ref={setNodeRef}
       style={{ transform: CSS.Transform.toString(transform), transition }}
       className={cn(
-        'h-[44px] cursor-pointer border-b border-neutral-100 transition-colors last:border-b-0 hover:bg-neutral-50 dark:border-neutral-800 dark:hover:bg-neutral-800/50',
+        'cursor-pointer border-b border-neutral-100 transition-colors last:border-b-0 hover:bg-neutral-50 dark:border-neutral-800 dark:hover:bg-neutral-800/50',
         !stage.enabled && 'opacity-50',
         checked && 'bg-neutral-50 dark:bg-neutral-800/50',
       )}
@@ -853,7 +1053,17 @@ function FlatStageRow({
         />
       </td>
       <td className="px-3 py-2">
-        <span className="truncate text-[13px] font-medium">{stage.name}</span>
+        <span className="flex items-center gap-2">
+          <span className="truncate text-[13px] font-medium">{stage.name}</span>
+          {stage.isDefault ? (
+            <span className="shrink-0 rounded-full bg-neutral-100 px-1.5 py-0.5 text-[10px] font-medium text-neutral-500 dark:bg-neutral-800 dark:text-neutral-400">
+              Défaut
+            </span>
+          ) : null}
+        </span>
+        {stage.description ? (
+          <span className="mt-0.5 block max-w-[320px] truncate text-[12px] text-neutral-400">{stage.description}</span>
+        ) : null}
       </td>
       <td className="px-3 py-2 text-neutral-500">
         <span className="inline-flex items-center gap-1.5">
@@ -878,15 +1088,12 @@ function FlatStageRow({
         )}
       </td>
       <td className="px-3 py-2">
-        <span title={lastEnabled ? 'Au moins une étape activée par statut' : undefined} className="inline-flex">
-          <Switch
-            checked={stage.enabled}
-            disabled={lastEnabled}
-            onCheckedChange={onToggle}
-            aria-label="Étape activée"
-            className="data-[state=checked]:bg-neutral-900 dark:data-[state=checked]:bg-neutral-100"
-          />
-        </span>
+        <Switch
+          checked={stage.enabled}
+          onCheckedChange={onToggle}
+          aria-label={`Afficher « ${stage.name} » comme onglet`}
+          className="data-[state=checked]:bg-neutral-900 dark:data-[state=checked]:bg-neutral-100"
+        />
       </td>
     </tr>
   )

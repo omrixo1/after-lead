@@ -64,6 +64,8 @@ type StagePick = {
   globalStatus: OrderStatus
   enabled: boolean
   position: number
+  hidden: boolean
+  isDefault: boolean
 }
 
 /** Étape cible après un changement de statut global. Préférence seulement si elle appartient au statut appliqué. */
@@ -78,11 +80,18 @@ export function resolveStageAssignment(
     )
     if (preferred) return preferred.id
   }
-  // Plus de drapeau « par défaut » : la première étape activée du statut, par position.
-  const fallback = stages
-    .filter((stage) => stage.globalStatus === appliedStatus && stage.enabled)
+  const ofStatus = stages.filter((stage) => stage.globalStatus === appliedStatus)
+  // 1) étape marchande marquée « par défaut » pour ce statut ;
+  const merchantDefault = ofStatus.find((stage) => !stage.hidden && stage.isDefault)
+  if (merchantDefault) return merchantDefault.id
+  // 2) sinon le repli système caché (la commande n’apparaît que dans « Toutes ») ;
+  const hiddenFallback = ofStatus.find((stage) => stage.hidden)
+  if (hiddenFallback) return hiddenFallback.id
+  // 3) dernier recours : première étape marchande affichée, par position.
+  const firstVisible = ofStatus
+    .filter((stage) => !stage.hidden && stage.enabled)
     .sort((a, b) => a.position - b.position)[0]
-  return fallback?.id ?? null
+  return firstVisible?.id ?? ofStatus.find((stage) => stage.enabled)?.id ?? null
 }
 
 export function stageVisibleToTeams(
@@ -114,28 +123,185 @@ type SeedDb = Prisma.TransactionClient | PrismaClient
 
 export async function firstEnabledStageId(db: SeedDb, tenantId: string, status: OrderStatus) {
   await seedOrderStages(db, tenantId)
-  const stage = await db.orderStage.findFirst({
-    where: { tenantId, globalStatus: status, enabled: true },
+  const merchantDefault = await db.orderStage.findFirst({
+    where: { tenantId, globalStatus: status, hidden: false, isDefault: true },
+    select: { id: true },
+  })
+  if (merchantDefault) return merchantDefault.id
+  const fallback = await db.orderStage.findFirst({
+    where: { tenantId, globalStatus: status, hidden: true },
+    select: { id: true },
+  })
+  if (fallback) return fallback.id
+  const firstVisible = await db.orderStage.findFirst({
+    where: { tenantId, globalStatus: status, hidden: false, enabled: true },
     orderBy: [{ position: 'asc' }, { name: 'asc' }],
     select: { id: true },
   })
-  return stage?.id ?? null
+  return firstVisible?.id ?? null
 }
+
+/** Jeu marchand semé par défaut : les onglets que le marchand voit au départ. */
+export const MERCHANT_DEFAULT_STATUSES: OrderStatus[] = [
+  'PENDING',
+  'POSTPONED',
+  'CONFIRMED',
+  'AWAITING_STOCK',
+  'PACKING',
+  'READY_TO_SHIP',
+  'SHIPPED',
+  'OUT_FOR_DELIVERY',
+  'DELIVERY_FAILED',
+  'DELIVERED',
+  'RETURNED',
+  'CANCELLED',
+]
 
 export async function seedOrderStages(db: SeedDb, tenantId: string) {
   const existing = await db.orderStage.count({ where: { tenantId } })
-  if (existing > 0) return
-  await db.orderStage.createMany({
-    data: DEFAULT_ORDER_STAGES.map((row) => ({
-      tenantId,
-      name: row.name,
-      description: '',
-      color: row.color,
-      globalStatus: row.globalStatus,
-      position: row.position,
-      enabled: true,
-      isDefault: true,
-      allTeams: true,
-    })),
+  if (existing === 0) {
+    await db.orderStage.createMany({
+      data: [
+        // Repli système caché pour chaque statut.
+        ...DEFAULT_ORDER_STAGES.map((row, index) => ({
+          tenantId,
+          name: row.name,
+          description: '',
+          color: row.color,
+          globalStatus: row.globalStatus,
+          position: 9000 + (index + 1) * 10,
+          enabled: true,
+          isDefault: false,
+          allTeams: true,
+          hidden: true,
+        })),
+        // Jeu marchand visible par défaut (par défaut de leur statut).
+        ...MERCHANT_DEFAULT_STATUSES.map((status, index) => {
+          const row = DEFAULT_ORDER_STAGES.find((item) => item.globalStatus === status)!
+          return {
+            tenantId,
+            name: row.name,
+            description: '',
+            color: row.color,
+            globalStatus: row.globalStatus,
+            position: (index + 1) * 10,
+            enabled: true,
+            isDefault: true,
+            allTeams: true,
+            hidden: false,
+          }
+        }),
+      ],
+    })
+    return
+  }
+  // Tenant existant : garantir un repli caché par statut.
+  const hiddenRows = await db.orderStage.findMany({
+    where: { tenantId, hidden: true },
+    select: { globalStatus: true },
   })
+  const covered = new Set(hiddenRows.map((row) => row.globalStatus))
+  const missing = DEFAULT_ORDER_STAGES.filter((row) => !covered.has(row.globalStatus))
+  if (missing.length) {
+    await db.orderStage.createMany({
+      data: missing.map((row, index) => ({
+        tenantId,
+        name: row.name,
+        description: '',
+        color: row.color,
+        globalStatus: row.globalStatus,
+        position: 9000 + (index + 1) * 10,
+        enabled: true,
+        isDefault: false,
+        allTeams: true,
+        hidden: true,
+      })),
+    })
+  }
+}
+
+export type StageProposal = {
+  name: string
+  description: string
+  globalStatus: OrderStatus
+  color: string
+  enabled: boolean
+  /** add = nouvelle, rename = nom différent d’une étape existante, disable = désactiver l’existante, keep = inchangée */
+  action: 'add' | 'rename' | 'disable' | 'keep'
+  matchId?: string
+}
+
+const SUGGESTIONS: Array<{ test: RegExp; stage: Omit<StageProposal, 'action' | 'matchId'> }> = [
+  {
+    test: /injoign|ne r[ée]pond|sans r[ée]ponse/i,
+    stage: {
+      name: 'Clients injoignables',
+      description: 'Relances épuisées ou numéro silencieux.',
+      globalStatus: 'UNREACHABLE',
+      color: '#78716c',
+      enabled: true,
+    },
+  },
+  {
+    test: /stock|rupture/i,
+    stage: {
+      name: 'En attente de stock',
+      description: 'Confirmée, en attente de réassort.',
+      globalStatus: 'AWAITING_STOCK',
+      color: '#7c3aed',
+      enabled: true,
+    },
+  },
+  {
+    test: /h[ée]sit/i,
+    stage: {
+      name: 'Client hésitant',
+      description: 'Le client veut rappeler avant de confirmer.',
+      globalStatus: 'POSTPONED',
+      color: '#ea580c',
+      enabled: true,
+    },
+  },
+  {
+    test: /livreur|exp[ée]dition s[ée]par|remise|enl[èe]vement/i,
+    stage: {
+      name: 'À remettre au livreur',
+      description: 'Colis prêt, en attente d’enlèvement.',
+      globalStatus: 'READY_TO_SHIP',
+      color: '#4f46e5',
+      enabled: true,
+    },
+  },
+]
+
+export function suggestStagesFromPrompt(
+  prompt: string,
+  current: Array<{ id: string; name: string; globalStatus: OrderStatus; enabled: boolean }>,
+): StageProposal[] {
+  const proposal: StageProposal[] = current.map((stage) => ({
+    name: stage.name,
+    description: '',
+    globalStatus: stage.globalStatus,
+    color: DEFAULT_ORDER_STAGES.find((row) => row.globalStatus === stage.globalStatus)?.color ?? '#334155',
+    enabled: stage.enabled,
+    action: 'keep',
+    matchId: stage.id,
+  }))
+  for (const hint of SUGGESTIONS) {
+    if (!hint.test.test(prompt)) continue
+    const sameName = proposal.find(
+      (row) => row.globalStatus === hint.stage.globalStatus && row.name.toLowerCase() === hint.stage.name.toLowerCase(),
+    )
+    if (sameName) continue
+    proposal.push({ ...hint.stage, action: 'add' })
+  }
+  return proposal
+}
+
+export function diffWorkflowProposal(proposal: StageProposal[]) {
+  return {
+    added: proposal.filter((row) => row.action === 'add').map((row) => row.name),
+    renamed: proposal.filter((row) => row.action === 'rename').map((row) => row.name),
+    disabled: proposal.filter((row) => row.action === 'disable').map((row) => row.name),
+  }
 }

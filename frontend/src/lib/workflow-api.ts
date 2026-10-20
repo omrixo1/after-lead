@@ -10,6 +10,7 @@ export type WorkflowStage = {
   globalLabel: string
   position: number
   enabled: boolean
+  isDefault: boolean
   orderCount: number
   allTeams: boolean
   teams: Array<{ id: string; name: string }>
@@ -53,6 +54,7 @@ export function createStage(
     globalStatus: OrderStatusApi
     allTeams?: boolean
     teamIds?: string[]
+    isDefault?: boolean
   },
 ) {
   return apiFetch<WorkflowStage>('/workflow/stages', { method: 'POST', token, body: JSON.stringify(body) })
@@ -83,11 +85,16 @@ export function duplicateStage(token: string, id: string) {
   return apiFetch<WorkflowStage>(`/workflow/stages/${id}/duplicate`, { method: 'POST', token })
 }
 
-export function deleteStage(token: string, id: string, reassignToStageId?: string) {
+export function deleteStage(
+  token: string,
+  id: string,
+  reassignToStageId?: string,
+  fallbackToSystem = false,
+) {
   return apiFetch<{ ok: boolean }>(`/workflow/stages/${id}`, {
     method: 'DELETE',
     token,
-    body: JSON.stringify({ reassignToStageId: reassignToStageId ?? null }),
+    body: JSON.stringify({ reassignToStageId: reassignToStageId ?? null, fallbackToSystem }),
   })
 }
 
@@ -129,4 +136,29 @@ export function updateWorkTeam(token: string, id: string, body: { name?: string;
 
 export function deleteWorkTeam(token: string, id: string) {
   return apiFetch(`/workflow/teams/${id}`, { method: 'DELETE', token })
+}
+
+export type StageProposal = {
+  name: string
+  description: string
+  globalStatus: OrderStatusApi
+  color: string
+  enabled: boolean
+  action: 'add' | 'rename' | 'disable' | 'keep'
+  matchId?: string
+}
+
+export function proposeWorkflow(token: string, prompt: string) {
+  return apiFetch<{ proposal: StageProposal[]; diff: { added: string[]; renamed: string[]; disabled: string[] }; saved: false }>(
+    '/workflow/propose',
+    { method: 'POST', token, body: JSON.stringify({ prompt }) },
+  )
+}
+
+export function applyWorkflow(token: string, proposal: StageProposal[]) {
+  return apiFetch<WorkflowCatalog>('/workflow/apply', {
+    method: 'POST',
+    token,
+    body: JSON.stringify({ proposal }),
+  })
 }

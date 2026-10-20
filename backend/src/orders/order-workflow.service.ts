@@ -5,11 +5,14 @@ import {
   NotFoundException,
 } from '@nestjs/common'
 import { MembershipRole, OrderStatus, Prisma } from '@prisma/client'
+import { ConfigService } from '@nestjs/config'
 
 import {
   canMoveToGlobalStatus,
   DEFAULT_ORDER_STAGES,
-  disableStageBlock,
+  diffWorkflowProposal,
+  suggestStagesFromPrompt,
+  type StageProposal,
   globalStatusLabel,
   seedOrderStages,
   stageVisibleToTeams,
@@ -18,6 +21,7 @@ import {
 import { LIFECYCLE_EDGES, LIFECYCLE_STATUSES } from '../apps/core/lifecycle'
 import { OrderTransitionService } from './order-transition.service'
 import { PrismaService } from '../prisma/prisma.service'
+import { AI_MAX_OUTPUT_TOKENS, capPrompt, usageFromResponse } from './ai-usage'
 
 const STAGE_INCLUDE = {
   teams: { select: { teamId: true, team: { select: { id: true, name: true } } } },
@@ -30,6 +34,7 @@ export class OrderWorkflowService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly transitions: OrderTransitionService,
+    private readonly config: ConfigService,
   ) {}
 
   async list(tenantId: string, actor: Actor) {
@@ -48,12 +53,14 @@ export class OrderWorkflowService {
       stageCounts.map((row) => [row.stageId, row._count._all]),
     )
     const orderCounts = new Map(counts.map((row) => [row.status, row._count._all]))
-    const visible = stages.filter((stage) =>
-      stageVisibleToTeams(
+    const visible = stages
+      .filter((stage) => !stage.hidden)
+      .filter((stage) =>
+        stageVisibleToTeams(
         { allTeams: stage.allTeams, teamIds: stage.teams.map((row) => row.teamId) },
-        { role: actor.role, teamIds },
-      ),
-    )
+          { role: actor.role, teamIds },
+        ),
+      )
     return {
       stages: visible.map((stage) => this.present(stage, stageOrderCounts.get(stage.id) ?? 0)),
       palette: [...STAGE_PALETTE],
@@ -76,6 +83,108 @@ export class OrderWorkflowService {
     }
   }
 
+
+  /**
+   * Proposition seulement. N’écrit aucune étape.
+   * Claude si ANTHROPIC_API_KEY, sinon suggestions locales selon le texte.
+   * Seules les étapes marchandes (visibles) servent de contexte.
+   */
+  async propose(tenantId: string, prompt: string): Promise<{
+    proposal: StageProposal[]
+    diff: ReturnType<typeof diffWorkflowProposal>
+    saved: false
+  }> {
+    const text = capPrompt(prompt)
+    if (text.length < 8) throw new BadRequestException('Décrivez le flux en une phrase.')
+    const current = await this.prisma.orderStage.findMany({
+      where: { tenantId, hidden: false },
+      select: { id: true, name: true, globalStatus: true, enabled: true },
+    })
+    // La clé vit uniquement dans l’env du serveur. Elle n’est jamais renvoyée au navigateur.
+    const key = this.config.get<string>('ANTHROPIC_API_KEY')?.trim()
+    let proposal = suggestStagesFromPrompt(text, current)
+    if (key) {
+      const remote = await this.proposeWithClaude(key, text, current).catch(() => null)
+      if (remote?.stages?.length) {
+        proposal = remote.stages
+        await this.prisma.aiUsageLog.create({
+          data: {
+            tenantId,
+            feature: 'workflow.propose',
+            model: remote.usage.model,
+            inputTokens: remote.usage.inputTokens,
+            outputTokens: remote.usage.outputTokens,
+          },
+        })
+      }
+    }
+    return { proposal, diff: diffWorkflowProposal(proposal), saved: false }
+  }
+
+  async applyProposal(tenantId: string, proposal: StageProposal[]) {
+    for (const row of proposal) {
+      if (row.action === 'keep') continue
+      if (row.action === 'add') {
+        await this.create(tenantId, {
+          name: row.name,
+          description: row.description,
+          color: row.color,
+          globalStatus: row.globalStatus,
+          isDefault: false,
+        })
+      } else if (row.action === 'rename' && row.matchId) {
+        await this.update(tenantId, row.matchId, { name: row.name, description: row.description, color: row.color })
+      } else if (row.action === 'disable' && row.matchId) {
+        // « Affichée » est libre : désactiver ne déplace ni ne bloque rien.
+        await this.update(tenantId, row.matchId, { enabled: false })
+      }
+    }
+    return this.list(tenantId, { userId: '', role: MembershipRole.OWNER })
+  }
+
+  private async proposeWithClaude(
+    apiKey: string,
+    prompt: string,
+    current: Array<{ id: string; name: string; globalStatus: OrderStatus; enabled: boolean }>,
+  ): Promise<{ stages: StageProposal[]; usage: ReturnType<typeof usageFromResponse> } | null> {
+    const response = await fetch('https://api.anthropic.com/v1/messages', {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        'x-api-key': apiKey,
+        'anthropic-version': '2023-06-01',
+      },
+      body: JSON.stringify({
+        model: this.config.get<string>('ANTHROPIC_MODEL')?.trim() || 'claude-sonnet-4-5',
+        max_tokens: AI_MAX_OUTPUT_TOKENS,
+        system:
+          'Tu proposes des étapes de commandes pour un ERP COD tunisien. Réponds uniquement en JSON { "stages": [{ "name", "description", "globalStatus", "action": "add"|"rename"|"disable"|"keep", "matchId" }] }. globalStatus est un OrderStatus existant. N’invente pas de statut. Ne demande aucune écriture.',
+        messages: [
+          {
+            role: 'user',
+            content: `Étapes actuelles: ${JSON.stringify(current)}\nDemande: ${prompt}`,
+          },
+        ],
+      }),
+    })
+    if (!response.ok) return null
+    const model = this.config.get<string>('ANTHROPIC_MODEL')?.trim() || 'claude-sonnet-4-5'
+    const body = (await response.json()) as {
+      content?: Array<{ text?: string }>
+      usage?: { input_tokens?: number; output_tokens?: number }
+      model?: string
+    }
+    const text = body.content?.map((part) => part.text ?? '').join('') ?? ''
+    const match = text.match(/\{[\s\S]*\}/)
+    if (!match) return null
+    const parsed = JSON.parse(match[0]) as { stages?: StageProposal[] }
+    if (!Array.isArray(parsed.stages)) return null
+    return {
+      stages: parsed.stages,
+      usage: usageFromResponse(body, `Étapes actuelles: ${JSON.stringify(current)}\nDemande: ${prompt}`, model),
+    }
+  }
+
   async create(
     tenantId: string,
     input: {
@@ -93,6 +202,12 @@ export class OrderWorkflowService {
     this.assertStatus(input.globalStatus)
     const position = await this.nextPosition(tenantId)
     return this.prisma.$transaction(async (tx) => {
+      if (input.isDefault) {
+        await tx.orderStage.updateMany({
+          where: { tenantId, globalStatus: input.globalStatus, hidden: false, isDefault: true },
+          data: { isDefault: false },
+        })
+      }
       const stage = await tx.orderStage.create({
         data: {
           tenantId,
@@ -102,7 +217,8 @@ export class OrderWorkflowService {
           globalStatus: input.globalStatus,
           position,
           enabled: true,
-          isDefault: false,
+          isDefault: input.isDefault === true,
+          hidden: false,
           allTeams: input.allTeams !== false,
           teams:
             input.allTeams === false && input.teamIds?.length
@@ -133,16 +249,6 @@ export class OrderWorkflowService {
     const current = await this.requireStage(tenantId, id)
     const statusChanging = Boolean(input.globalStatus && input.globalStatus !== current.globalStatus)
     if (statusChanging) {
-      if (current.enabled) {
-        const enabledPeers = await this.prisma.orderStage.count({
-          where: { tenantId, globalStatus: current.globalStatus, enabled: true, id: { not: id } },
-        })
-        if (enabledPeers < 1) {
-          throw new BadRequestException(
-            'Impossible de déplacer la dernière étape activée de ce statut : chaque statut doit garder au moins une étape activée.',
-          )
-        }
-      }
       const orders = await this.prisma.order.count({ where: { stageId: id } })
       if (orders > 0 && !input.reassignToStageId) {
         throw new ConflictException({
@@ -155,12 +261,21 @@ export class OrderWorkflowService {
         await this.assertSameStatusTarget(tenantId, current.globalStatus, input.reassignToStageId, id)
       }
     }
-    if (input.enabled === false && current.enabled) {
-      return this.disable(tenantId, id, input.reassignToStageId)
-    }
     return this.prisma.$transaction(async (tx) => {
       if (statusChanging && input.reassignToStageId) {
         await tx.order.updateMany({ where: { stageId: id }, data: { stageId: input.reassignToStageId } })
+      }
+      if (input.isDefault) {
+        await tx.orderStage.updateMany({
+          where: {
+            tenantId,
+            globalStatus: input.globalStatus ?? current.globalStatus,
+            hidden: false,
+            isDefault: true,
+            id: { not: id },
+          },
+          data: { isDefault: false },
+        })
       }
       if (input.allTeams === false || input.teamIds) {
         await tx.orderStageTeam.deleteMany({ where: { stageId: id } })
@@ -173,6 +288,8 @@ export class OrderWorkflowService {
           color: input.color ? this.color(input.color) : undefined,
           globalStatus: input.globalStatus,
           allTeams: input.allTeams,
+          isDefault: input.isDefault,
+          enabled: input.enabled,
           teams:
             input.allTeams === false && input.teamIds
               ? { create: input.teamIds.map((teamId) => ({ teamId })) }
@@ -196,27 +313,36 @@ export class OrderWorkflowService {
     })
   }
 
-  async remove(tenantId: string, id: string, reassignToStageId?: string | null) {
+  async remove(
+    tenantId: string,
+    id: string,
+    reassignToStageId?: string | null,
+    fallbackToSystem = false,
+  ) {
     const current = await this.requireStage(tenantId, id)
-    const enabledPeers = await this.prisma.orderStage.count({
-      where: { tenantId, globalStatus: current.globalStatus, enabled: true, id: { not: id } },
-    })
     const orderCount = await this.prisma.order.count({ where: { stageId: id } })
-    const block = disableStageBlock({ enabledPeers, orderCount, reassignToStageId })
-    if (block === 'last_enabled') {
-      throw new BadRequestException('Chaque statut global doit garder au moins une étape activée.')
+    let targetId = reassignToStageId ?? null
+    if (fallbackToSystem && orderCount > 0) {
+      const fallback = await this.prisma.orderStage.findFirst({
+        where: { tenantId, globalStatus: current.globalStatus, hidden: true },
+        select: { id: true },
+      })
+      if (!fallback) throw new BadRequestException('Repli système introuvable pour ce statut.')
+      targetId = fallback.id
     }
-    if (block === 'needs_reassign') {
+    if (orderCount > 0 && !targetId) {
       throw new ConflictException({
         code: 'STAGE_HAS_ORDERS',
         count: orderCount,
         message: 'Déplacez les commandes vers une autre étape du même statut.',
       })
     }
-    if (reassignToStageId) await this.assertSameStatusTarget(tenantId, current.globalStatus, reassignToStageId, id)
+    if (targetId && !fallbackToSystem) {
+      await this.assertSameStatusTarget(tenantId, current.globalStatus, targetId, id)
+    }
     await this.prisma.$transaction(async (tx) => {
-      if (reassignToStageId) {
-        await tx.order.updateMany({ where: { stageId: id }, data: { stageId: reassignToStageId } })
+      if (targetId) {
+        await tx.order.updateMany({ where: { stageId: id }, data: { stageId: targetId } })
       }
       await tx.orderStage.delete({ where: { id } })
     })
@@ -363,37 +489,6 @@ export class OrderWorkflowService {
     return { ok: true }
   }
 
-  private async disable(tenantId: string, id: string, reassignToStageId?: string | null) {
-    const current = await this.requireStage(tenantId, id)
-    const enabledPeers = await this.prisma.orderStage.count({
-      where: { tenantId, globalStatus: current.globalStatus, enabled: true, id: { not: id } },
-    })
-    const orderCount = await this.prisma.order.count({ where: { stageId: id } })
-    const block = disableStageBlock({ enabledPeers, orderCount, reassignToStageId })
-    if (block === 'last_enabled') {
-      throw new BadRequestException('Chaque statut global doit garder au moins une étape activée.')
-    }
-    if (block === 'needs_reassign') {
-      throw new ConflictException({
-        code: 'STAGE_HAS_ORDERS',
-        count: orderCount,
-        message: 'Choisissez une autre étape du même statut pour les commandes.',
-      })
-    }
-    if (reassignToStageId) await this.assertSameStatusTarget(tenantId, current.globalStatus, reassignToStageId, id)
-    return this.prisma.$transaction(async (tx) => {
-      if (reassignToStageId) {
-        await tx.order.updateMany({ where: { stageId: id }, data: { stageId: reassignToStageId } })
-      }
-      const stage = await tx.orderStage.update({
-        where: { id },
-        data: { enabled: false },
-        include: STAGE_INCLUDE,
-      })
-      return this.present(stage)
-    })
-  }
-
   private async assertSameStatusTarget(
     tenantId: string,
     status: OrderStatus,
@@ -436,7 +531,7 @@ export class OrderWorkflowService {
   /** Liste plate : la nouvelle étape va en fin de liste, tous statuts confondus. */
   private async nextPosition(tenantId: string) {
     const last = await this.prisma.orderStage.findFirst({
-      where: { tenantId },
+      where: { tenantId, hidden: false },
       orderBy: { position: 'desc' },
       select: { position: true },
     })
@@ -472,6 +567,8 @@ export class OrderWorkflowService {
     globalStatus: OrderStatus
     position: number
     enabled: boolean
+    isDefault: boolean
+    hidden?: boolean
     allTeams: boolean
     teams: Array<{ teamId: string; team: { id: string; name: string } }>
   }, orderCount = 0) {
@@ -484,6 +581,7 @@ export class OrderWorkflowService {
       globalLabel: globalStatusLabel(stage.globalStatus),
       position: stage.position,
       enabled: stage.enabled,
+      isDefault: stage.isDefault,
       orderCount,
       allTeams: stage.allTeams,
       teams: stage.teams.map((row) => ({ id: row.team.id, name: row.team.name })),
