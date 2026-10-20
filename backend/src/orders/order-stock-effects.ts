@@ -32,8 +32,7 @@ export function resolveStockEffect(from: OrderStatus, to: OrderStatus): StockEff
       to === 'POSTPONED' ||
       to === 'AWAITING_STOCK' ||
       to === 'UNREACHABLE' ||
-      to === 'AT_FULFILLMENT' ||
-      to === 'REFUNDED')
+      to === 'AT_FULFILLMENT')
   ) {
     return 'RELEASE'
   }
@@ -60,7 +59,6 @@ export function isEnteringReserved(to: OrderStatus): to is ReservedOrderStatus {
     to === 'CONFIRMED' ||
     to === 'PACKING' ||
     to === 'READY_TO_SHIP' ||
-    to === 'AWAITING_PAYMENT' ||
     to === 'STORE_PICKUP'
   )
 }

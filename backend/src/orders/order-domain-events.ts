@@ -30,10 +30,8 @@ const STATUS_EVENT: Partial<Record<OrderStatus, string>> = {
   PAID: 'order.paid',
   RETURNED: 'order.returned',
   ON_HOLD: 'order.on_hold',
-  AWAITING_PAYMENT: 'order.awaiting_payment',
   PARTIALLY_DELIVERED: 'order.partially_delivered',
   LOST: 'order.lost',
-  REFUNDED: 'order.refunded',
   STORE_PICKUP: 'order.store_pickup',
   RETURN_REQUESTED: 'order.return_requested',
   EXCHANGE_REQUESTED: 'order.exchange_requested',
@@ -122,7 +120,7 @@ export function metricKeysForEvent(type: string, toStatus: OrderStatus | null): 
   const keys = ['events']
   if (type === 'order.sla_breached') keys.push('sla_breached')
   if (type === 'order.status_changed' && toStatus) {
-    for (const metric of lifecycleStatus(toStatus).metrics) keys.push(metric)
+    for (const metric of lifecycleStatus(toStatus)?.metrics ?? []) keys.push(metric)
   }
   return keys
 }

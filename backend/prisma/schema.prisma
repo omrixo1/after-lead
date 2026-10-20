@@ -496,6 +496,9 @@ model Order {
   carrierClaim      Boolean        @default(false)
   /// Montant encaissé lors d’une livraison partielle.
   amountCollected   Decimal?       @db.Decimal(12, 3)
+  /// Encaissement COD reversé au marchand (statut PAID) : montant + référence.
+  codCollectedAmount Decimal?      @db.Decimal(12, 3)
+  codCollectionRef   String?
   /// Lignes gardées par le client : [{ lineIndex, quantity }].
   partialAccepted   Json?
   /// Étape personnalisée. Son globalStatus est toujours égal à status.
@@ -507,7 +510,8 @@ model Order {
   currency          String         @default("TND")
   total             Decimal        @db.Decimal(12, 3)
   shippingFee       Decimal        @default(0) @db.Decimal(12, 3)
-  isCod             Boolean        @default(false)
+  /// COD uniquement : toujours vrai (conservé pour l’historique/API).
+  isCod             Boolean        @default(true)
   paymentMethod     String?
   customerName      String
   customerPhone     String

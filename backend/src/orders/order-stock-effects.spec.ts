@@ -39,11 +39,6 @@ describe('resolveStockEffect', () => {
     { from: 'RETURN_IN_TRANSIT', to: 'RETURNED', effect: 'RETURN' },
     { from: 'PENDING', to: 'CANCELLED', effect: 'NONE' },
     { from: 'PENDING', to: 'AWAITING_STOCK', effect: 'NONE' },
-    { from: 'PENDING', to: 'AWAITING_PAYMENT', effect: 'RESERVE' },
-    { from: 'CONFIRMED', to: 'AWAITING_PAYMENT', effect: 'NONE' },
-    { from: 'AWAITING_PAYMENT', to: 'CANCELLED', effect: 'RELEASE' },
-    { from: 'AWAITING_PAYMENT', to: 'REFUNDED', effect: 'RELEASE' },
-    { from: 'PAID', to: 'REFUNDED', effect: 'NONE' },
     { from: 'READY_TO_SHIP', to: 'LOST', effect: 'SHIP' },
     { from: 'SHIPPED', to: 'LOST', effect: 'NONE' },
     { from: 'SHIPPED', to: 'PARTIALLY_DELIVERED', effect: 'PARTIAL' },
@@ -88,7 +83,9 @@ describe('resolveStockEffect', () => {
     expect(holdStockEffect(true, 'CONFIRMED')).toBe('NONE')
     expect(holdStockEffect(true, 'CANCELLED')).toBe('RELEASE')
     expect(holdStockEffect(false, 'CONFIRMED')).toBe('RESERVE')
-    expect(isReservedStatus('AWAITING_PAYMENT')).toBe(true)
+    expect(isReservedStatus('STORE_PICKUP')).toBe(true)
+    // COD uniquement : l’attente paiement ne réserve plus (statut retiré).
+    expect(isReservedStatus('AWAITING_PAYMENT')).toBe(false)
     expect(isReservedStatus('ON_HOLD')).toBe(false)
   })
 

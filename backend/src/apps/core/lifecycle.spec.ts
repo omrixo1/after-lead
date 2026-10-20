@@ -12,8 +12,8 @@ import { ALLOWED_TRANSITIONS, FULFILLMENT_ONLY_TARGETS, FULFILLMENT_TRANSITIONS 
 import { resolveStockEffect } from '../../orders/order-stock-effects'
 
 const PREVIOUS_AGENT: Record<string, string[]> = {
-  PENDING: ['CONFIRMED', 'AWAITING_STOCK', 'POSTPONED', 'CANCELLED', 'UNREACHABLE', 'AWAITING_PAYMENT', 'ON_HOLD'],
-  CONFIRMED: ['AWAITING_STOCK', 'POSTPONED', 'CANCELLED', 'AWAITING_PAYMENT', 'ON_HOLD', 'STORE_PICKUP'],
+  PENDING: ['CONFIRMED', 'AWAITING_STOCK', 'POSTPONED', 'CANCELLED', 'UNREACHABLE', 'ON_HOLD'],
+  CONFIRMED: ['AWAITING_STOCK', 'POSTPONED', 'CANCELLED', 'ON_HOLD', 'STORE_PICKUP'],
   AWAITING_STOCK: ['PENDING', 'CONFIRMED', 'POSTPONED', 'CANCELLED', 'ON_HOLD'],
   AT_FULFILLMENT: ['CANCELLED', 'POSTPONED', 'ON_HOLD'],
   PACKING: ['AWAITING_STOCK', 'CONFIRMED', 'POSTPONED', 'CANCELLED', 'ON_HOLD'],
@@ -22,17 +22,15 @@ const PREVIOUS_AGENT: Record<string, string[]> = {
   SHIPPED: ['OUT_FOR_DELIVERY', 'DELIVERED', 'DELIVERY_FAILED', 'RETURN_IN_TRANSIT', 'CANCELLED', 'PARTIALLY_DELIVERED', 'LOST', 'ON_HOLD'],
   OUT_FOR_DELIVERY: ['DELIVERED', 'DELIVERY_FAILED', 'RETURN_IN_TRANSIT', 'POSTPONED', 'PARTIALLY_DELIVERED', 'LOST', 'ON_HOLD'],
   DELIVERY_FAILED: ['OUT_FOR_DELIVERY', 'RETURN_IN_TRANSIT', 'DELIVERED', 'CANCELLED', 'POSTPONED', 'LOST', 'ON_HOLD'],
-  DELIVERED: ['PAID', 'RETURN_IN_TRANSIT', 'PARTIALLY_DELIVERED', 'REFUNDED', 'ON_HOLD', 'RETURN_REQUESTED', 'EXCHANGE_REQUESTED'],
-  PAID: ['RETURN_IN_TRANSIT', 'REFUNDED', 'ON_HOLD', 'RETURN_REQUESTED', 'EXCHANGE_REQUESTED'],
+  DELIVERED: ['PAID', 'RETURN_IN_TRANSIT', 'PARTIALLY_DELIVERED', 'ON_HOLD', 'RETURN_REQUESTED', 'EXCHANGE_REQUESTED'],
+  PAID: ['RETURN_IN_TRANSIT', 'ON_HOLD', 'RETURN_REQUESTED', 'EXCHANGE_REQUESTED'],
   CANCELLED: ['PENDING', 'POSTPONED', 'CONFIRMED', 'AWAITING_STOCK'],
   RETURN_IN_TRANSIT: ['RETURNED', 'DELIVERED', 'ON_HOLD', 'RETURN_QC'],
   RETURNED: [],
   UNREACHABLE: ['PENDING', 'CANCELLED', 'ON_HOLD'],
   ON_HOLD: [],
-  AWAITING_PAYMENT: ['CONFIRMED', 'CANCELLED', 'REFUNDED', 'ON_HOLD'],
-  PARTIALLY_DELIVERED: ['PAID', 'RETURN_IN_TRANSIT', 'REFUNDED', 'ON_HOLD', 'RETURN_REQUESTED'],
+  PARTIALLY_DELIVERED: ['PAID', 'RETURN_IN_TRANSIT', 'ON_HOLD', 'RETURN_REQUESTED'],
   LOST: [],
-  REFUNDED: [],
   STORE_PICKUP: ['DELIVERED', 'CANCELLED', 'ON_HOLD'],
   RETURN_REQUESTED: ['RETURN_IN_TRANSIT', 'DELIVERED', 'ON_HOLD'],
   EXCHANGE_REQUESTED: ['RETURN_REQUESTED', 'DELIVERED', 'ON_HOLD'],
@@ -48,8 +46,13 @@ const PREVIOUS_PIPE: Record<string, string[]> = {
 }
 
 describe('lifecycle registry', () => {
-  it('covers every OrderStatus with a stable code', () => {
-    expect([...LIFECYCLE_CODES].sort()).toEqual([...Object.values(OrderStatus)].sort())
+  it('covers every OrderStatus except the removed prepaid/refund statuses (COD only)', () => {
+    const removed: OrderStatus[] = [OrderStatus.AWAITING_PAYMENT, OrderStatus.REFUNDED]
+    expect([...LIFECYCLE_CODES].sort()).toEqual(
+      [...Object.values(OrderStatus)].filter((code) => !removed.includes(code)).sort(),
+    )
+    expect(LIFECYCLE_CODES).not.toContain('AWAITING_PAYMENT')
+    expect(LIFECYCLE_CODES).not.toContain('REFUNDED')
     for (const code of LIFECYCLE_CODES) {
       expect(LIFECYCLE_STATUSES[code].code).toBe(code)
       expect(LIFECYCLE_STATUSES[code].meaning.fr.length).toBeGreaterThan(0)
@@ -83,15 +86,15 @@ describe('lifecycle registry', () => {
     expect(transitionAllowed('DELIVERED', 'PENDING', 'undo')).toBe(true)
     expect(transitionAllowed('CONFIRMED', 'PACKING', 'table')).toBe(false)
     expect(transitionAllowed('CONFIRMED', 'PACKING', 'shipping')).toBe(true)
-    expect(transitionAllowed('AWAITING_PAYMENT', 'PACKING', 'webhook')).toBe(false)
-    expect(transitionAllowed('AWAITING_PAYMENT', 'SHIPPED', 'webhook')).toBe(false)
-    expect(transitionAllowed('AWAITING_PAYMENT', 'CONFIRMED', 'table')).toBe(true)
+    // COD uniquement : l’encaissement ne vient jamais d’un canal.
+    expect(transitionAllowed('DELIVERED', 'PAID', 'webhook')).toBe(false)
+    expect(transitionAllowed('DELIVERED', 'PAID', 'shipping')).toBe(true)
+    expect(transitionAllowed('DELIVERED', 'PAID', 'table')).toBe(true)
     expect(transitionAllowed('ON_HOLD', 'CONFIRMED', 'table')).toBe(true)
     expect(transitionAllowed('ON_HOLD', 'CONFIRMED', 'webhook')).toBe(false)
     expect(transitionAllowed('PENDING', 'LOST', 'webhook')).toBe(false)
     expect(LIFECYCLE_STATUSES.ON_HOLD.confirmationQueue).toBe(false)
     expect(LIFECYCLE_STATUSES.LOST.terminal).toBe(true)
-    expect(LIFECYCLE_STATUSES.REFUNDED.terminal).toBe(true)
     expect(LIFECYCLE_STATUSES.PARTIALLY_DELIVERED.metrics).toEqual(['delivered'])
   })
 

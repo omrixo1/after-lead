@@ -241,6 +241,8 @@ export class OrdersController {
     body: {
       status: OrderStatus
       reason?: string
+      codAmount?: number
+      codReference?: string
       source?: 'table' | 'drawer' | 'bulk'
       returnDecisions?: Array<{
         lineIndex?: number
@@ -256,6 +258,9 @@ export class OrdersController {
       id,
       toStatus: body.status,
       actorUserId: req.user.sub,
+      actorRole: req.user.membershipRole as MembershipRole | undefined,
+      codAmount: body.codAmount,
+      codReference: body.codReference,
       reason: body.reason,
       source: body.source ?? 'table',
       returnDecisions: body.returnDecisions,

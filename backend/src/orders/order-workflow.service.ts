@@ -18,7 +18,7 @@ import {
   stageVisibleToTeams,
   STAGE_PALETTE,
 } from './order-stages'
-import { LIFECYCLE_EDGES, LIFECYCLE_STATUSES } from '../apps/core/lifecycle'
+import { LIFECYCLE_EDGES, lifecycleStatus } from '../apps/core/lifecycle'
 import { OrderTransitionService } from './order-transition.service'
 import { PrismaService } from '../prisma/prisma.service'
 import { AI_MAX_OUTPUT_TOKENS, capPrompt, usageFromResponse } from './ai-usage'
@@ -68,16 +68,16 @@ export class OrderWorkflowService {
         status: row.globalStatus,
         label: globalStatusLabel(row.globalStatus),
         color: row.color,
-        phase: LIFECYCLE_STATUSES[row.globalStatus].phase,
-        meaning: LIFECYCLE_STATUSES[row.globalStatus].hint.fr,
-        explanation: LIFECYCLE_STATUSES[row.globalStatus].explanation.fr,
-        systemOnly: LIFECYCLE_STATUSES[row.globalStatus].fulfillmentOnlyTarget,
+        phase: lifecycleStatus(row.globalStatus)?.phase ?? 'exception',
+        meaning: lifecycleStatus(row.globalStatus)?.hint.fr ?? row.name,
+        explanation: lifecycleStatus(row.globalStatus)?.explanation.fr ?? '',
+        systemOnly: lifecycleStatus(row.globalStatus)?.fulfillmentOnlyTarget ?? false,
         orderCount: orderCounts.get(row.globalStatus) ?? 0,
         entries: LIFECYCLE_EDGES.filter((edge) => edge.to === row.globalStatus).map(
-          (edge) => LIFECYCLE_STATUSES[edge.from].meaning.fr,
+          (edge) => lifecycleStatus(edge.from)?.meaning.fr ?? edge.from,
         ),
         exits: LIFECYCLE_EDGES.filter((edge) => edge.from === row.globalStatus).map(
-          (edge) => LIFECYCLE_STATUSES[edge.to].meaning.fr,
+          (edge) => lifecycleStatus(edge.to)?.meaning.fr ?? edge.to,
         ),
       })),
     }

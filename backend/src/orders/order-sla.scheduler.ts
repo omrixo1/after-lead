@@ -44,7 +44,7 @@ export class OrderSlaScheduler {
     const now = Date.now()
     for (const row of open) {
       if (row.order.status !== row.toStatus) continue
-      const slaHours = lifecycleStatus(row.toStatus).slaHours
+      const slaHours = lifecycleStatus(row.toStatus)?.slaHours
       if (slaHours == null) continue
       if (now - row.enteredAt.getTime() < slaHours * 3_600_000) continue
       const prior = await this.prisma.orderEvent.findFirst({

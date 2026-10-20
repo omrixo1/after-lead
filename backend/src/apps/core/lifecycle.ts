@@ -10,7 +10,6 @@ export const LIFECYCLE_CODES = [
   'ON_HOLD',
   'UNREACHABLE',
   'CONFIRMED',
-  'AWAITING_PAYMENT',
   'AWAITING_STOCK',
   'PACKING',
   'AT_FULFILLMENT',
@@ -23,7 +22,6 @@ export const LIFECYCLE_CODES = [
   'DELIVERED',
   'PARTIALLY_DELIVERED',
   'PAID',
-  'REFUNDED',
   'RETURN_IN_TRANSIT',
   'RETURN_REQUESTED',
   'EXCHANGE_REQUESTED',
@@ -66,7 +64,9 @@ export type LifecycleEdge = {
   actors: readonly LifecycleActor[]
 }
 
-export const LIFECYCLE_STATUSES: Record<OrderStatus, LifecycleStatus> = {
+export type LifecycleCode = (typeof LIFECYCLE_CODES)[number]
+
+export const LIFECYCLE_STATUSES: Record<LifecycleCode, LifecycleStatus> = {
   PENDING: {
     code: 'PENDING',
     phase: 'confirmation',
@@ -147,22 +147,7 @@ export const LIFECYCLE_STATUSES: Record<OrderStatus, LifecycleStatus> = {
     externalRank: true,
     blocksPreparation: false,
   },
-  AWAITING_PAYMENT: {
-    code: 'AWAITING_PAYMENT',
-    phase: 'confirmation',
-    meaning: { fr: 'Attente paiement', en: 'Awaiting payment' },
-    hint: { fr: 'Confirmée, en attente du règlement', en: 'Confirmed, awaiting payment' },
-    explanation: { fr: 'La commande est confirmée mais le règlement n’est pas encore reçu. Elle part dès le paiement constaté.', en: 'The order is confirmed but payment has not been received yet. It ships once payment is recorded.' },
-    terminal: false,
-    fulfillmentOnlyTarget: false,
-    rank: 18,
-    confirmationQueue: false,
-    deliveryRescueQueue: false,
-    slaHours: 48,
-    metrics: [],
-    externalRank: false,
-    blocksPreparation: true,
-  },
+
   AWAITING_STOCK: {
     code: 'AWAITING_STOCK',
     phase: 'preparation',
@@ -312,7 +297,7 @@ export const LIFECYCLE_STATUSES: Record<OrderStatus, LifecycleStatus> = {
     phase: 'outcome',
     meaning: { fr: 'Livrée', en: 'Delivered' },
     hint: { fr: 'Livraison terminée', en: 'Delivery completed' },
-    explanation: { fr: 'Le client a reçu son colis. Il reste à encaisser le paiement si ce n’est pas déjà fait.', en: 'The customer received the parcel. Payment still has to be collected if not done yet.' },
+    explanation: { fr: 'Le client a reçu son colis et payé en espèces à la livraison. Il reste au transporteur à reverser l’argent au marchand (Encaissement reçu).', en: 'The customer received the parcel and paid cash on delivery. The carrier still has to transfer the money to the merchant (COD collected).' },
     terminal: false,
     fulfillmentOnlyTarget: false,
     rank: 50,
@@ -342,9 +327,11 @@ export const LIFECYCLE_STATUSES: Record<OrderStatus, LifecycleStatus> = {
   PAID: {
     code: 'PAID',
     phase: 'outcome',
-    meaning: { fr: 'Payée', en: 'Paid' },
-    hint: { fr: 'Commande payée', en: 'Order paid' },
-    explanation: { fr: 'La commande est livrée et l’argent est encaissé. Le cycle de vente est terminé.', en: 'The order is delivered and the money collected. The sales cycle is complete.' },
+    // After Lead est COD uniquement : PAID = l’argent du contre-remboursement
+    // a été reversé au marchand par le transporteur / le fulfillment.
+    meaning: { fr: 'Encaissement reçu', en: 'COD collected' },
+    hint: { fr: 'Montant COD reçu du transporteur', en: 'COD cash received from the carrier' },
+    explanation: { fr: 'Le transporteur ou le prestataire fulfillment a reversé au marchand l’argent encaissé à la livraison. Posé par la réconciliation transporteur/fulfillment, ou manuellement par un responsable avec montant et référence.', en: 'The carrier or fulfillment partner transferred the cash collected on delivery to the merchant. Set by carrier/fulfillment reconciliation, or manually by an owner/admin with amount and reference.' },
     terminal: false,
     fulfillmentOnlyTarget: false,
     rank: 50,
@@ -355,22 +342,7 @@ export const LIFECYCLE_STATUSES: Record<OrderStatus, LifecycleStatus> = {
     externalRank: true,
     blocksPreparation: false,
   },
-  REFUNDED: {
-    code: 'REFUNDED',
-    phase: 'outcome',
-    meaning: { fr: 'Remboursée', en: 'Refunded' },
-    hint: { fr: 'Commande remboursée', en: 'Order refunded' },
-    explanation: { fr: 'Le client a été remboursé. La commande est close côté argent.', en: 'The customer was refunded. The order is closed money-wise.' },
-    terminal: true,
-    fulfillmentOnlyTarget: false,
-    rank: 95,
-    confirmationQueue: false,
-    deliveryRescueQueue: false,
-    slaHours: null,
-    metrics: [],
-    externalRank: false,
-    blocksPreparation: false,
-  },
+
   RETURN_IN_TRANSIT: {
     code: 'RETURN_IN_TRANSIT',
     phase: 'exception',
@@ -536,14 +508,8 @@ export const LIFECYCLE_EDGES: readonly LifecycleEdge[] = [
   { from: 'RETURN_IN_TRANSIT', to: 'DELIVERED', actors: road },
   { from: 'UNREACHABLE', to: 'PENDING', actors: agent },
   { from: 'UNREACHABLE', to: 'CANCELLED', actors: agent },
-  { from: 'PENDING', to: 'AWAITING_PAYMENT', actors: agent },
   { from: 'PENDING', to: 'ON_HOLD', actors: agent },
-  { from: 'CONFIRMED', to: 'AWAITING_PAYMENT', actors: agent },
   { from: 'CONFIRMED', to: 'ON_HOLD', actors: agent },
-  { from: 'AWAITING_PAYMENT', to: 'CONFIRMED', actors: agent },
-  { from: 'AWAITING_PAYMENT', to: 'CANCELLED', actors: agent },
-  { from: 'AWAITING_PAYMENT', to: 'REFUNDED', actors: agent },
-  { from: 'AWAITING_PAYMENT', to: 'ON_HOLD', actors: agent },
   { from: 'AWAITING_STOCK', to: 'ON_HOLD', actors: agent },
   { from: 'PACKING', to: 'ON_HOLD', actors: agent },
   { from: 'AT_FULFILLMENT', to: 'ON_HOLD', actors: agent },
@@ -559,13 +525,10 @@ export const LIFECYCLE_EDGES: readonly LifecycleEdge[] = [
   { from: 'DELIVERY_FAILED', to: 'LOST', actors: road },
   { from: 'DELIVERY_FAILED', to: 'ON_HOLD', actors: agent },
   { from: 'DELIVERED', to: 'PARTIALLY_DELIVERED', actors: road },
-  { from: 'DELIVERED', to: 'REFUNDED', actors: agent },
   { from: 'DELIVERED', to: 'ON_HOLD', actors: agent },
   { from: 'PARTIALLY_DELIVERED', to: 'PAID', actors: agent },
   { from: 'PARTIALLY_DELIVERED', to: 'RETURN_IN_TRANSIT', actors: road },
-  { from: 'PARTIALLY_DELIVERED', to: 'REFUNDED', actors: agent },
   { from: 'PARTIALLY_DELIVERED', to: 'ON_HOLD', actors: agent },
-  { from: 'PAID', to: 'REFUNDED', actors: agent },
   { from: 'PAID', to: 'ON_HOLD', actors: agent },
   { from: 'RETURN_IN_TRANSIT', to: 'ON_HOLD', actors: agent },
   { from: 'LOST', to: 'SHIPPED', actors: [...pipe, 'system'] },
@@ -590,12 +553,14 @@ export const LIFECYCLE_EDGES: readonly LifecycleEdge[] = [
   { from: 'RETURN_QC', to: 'ON_HOLD', actors: agent },
 ]
 
-export function lifecycleStatus(code: OrderStatus): LifecycleStatus {
-  return LIFECYCLE_STATUSES[code]
+export function lifecycleStatus(code: OrderStatus): LifecycleStatus | undefined {
+  // AWAITING_PAYMENT / REFUNDED ont quitté le registre (COD uniquement) :
+  // l’enum Prisma les conserve pour l’historique, ils n’ont plus d’entrée.
+  return (LIFECYCLE_STATUSES as Partial<Record<OrderStatus, LifecycleStatus>>)[code]
 }
 
 export function orderStatusRank(status: OrderStatus): number {
-  return LIFECYCLE_STATUSES[status]?.rank ?? 0
+  return lifecycleStatus(status)?.rank ?? 0
 }
 
 export function edgesFrom(from: OrderStatus, actor?: LifecycleActor): LifecycleEdge[] {
@@ -639,7 +604,7 @@ export function canFulfillmentTransition(from: OrderStatus, to: OrderStatus): bo
 }
 
 export function isFulfillmentOnlyTarget(status: OrderStatus): boolean {
-  return LIFECYCLE_STATUSES[status]?.fulfillmentOnlyTarget === true
+  return lifecycleStatus(status)?.fulfillmentOnlyTarget === true
 }
 
 export function canCancelFromExternal(status: OrderStatus): boolean {
@@ -667,8 +632,11 @@ export function transitionAllowed(
 ): boolean {
   if (from === to) return false
   if (source === 'undo') return true
+  // Encaissement COD : jamais depuis un canal. La garde rôle + montant +
+  // référence pour le chemin manuel vit dans OrderTransitionService.
+  if (to === 'PAID') return source !== 'webhook'
   if (from === 'ON_HOLD') return source !== 'webhook'
-  if (lifecycleStatus(from).blocksPreparation && isPreparationTarget(to)) {
+  if (lifecycleStatus(from)?.blocksPreparation && isPreparationTarget(to)) {
     return canTransition(from, to)
   }
   if (source === 'system') {
@@ -678,7 +646,7 @@ export function transitionAllowed(
   }
   if (source === 'webhook' || allowExternalRank) {
     if (to === 'CANCELLED' && canCancelFromExternal(from)) return true
-    if (orderStatusRank(to) > orderStatusRank(from) && lifecycleStatus(to).externalRank) return true
+    if (orderStatusRank(to) > orderStatusRank(from) && lifecycleStatus(to)?.externalRank) return true
     if (canTransition(from, to)) return true
     return false
   }

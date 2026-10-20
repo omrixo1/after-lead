@@ -521,6 +521,9 @@ export class OrdersService {
     id: string
     toStatus: OrderStatus
     actorUserId: string
+    actorRole?: MembershipRole | null
+    codAmount?: number
+    codReference?: string
     reason?: string
     source?: TransitionSource
     returnDecisions?: ReturnLineDecision[]
@@ -528,6 +531,11 @@ export class OrdersService {
     const result = await this.transitions.transition(args.id, args.toStatus, {
       tenantId: args.tenantId,
       actorUserId: args.actorUserId,
+      actorRole: args.actorRole ?? null,
+      codCollection:
+        args.codAmount != null && args.codReference
+          ? { amount: args.codAmount, reference: args.codReference }
+          : undefined,
       reason: args.reason,
       source: args.source ?? 'table',
       returnDecisions: args.returnDecisions,

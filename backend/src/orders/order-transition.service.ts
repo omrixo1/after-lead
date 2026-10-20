@@ -148,6 +148,7 @@ export class OrderTransitionService implements OnModuleInit {
       throw new BadRequestException('Livraison partielle : lignes acceptées et montant requis')
     }
 
+    this.assertCodCollection(toStatus, ctx)
     this.assertAllowed(fromStatus, toStatus, ctx)
 
     let appliedStatus = toStatus
@@ -292,6 +293,10 @@ export class OrderTransitionService implements OnModuleInit {
       patch.returnReason = ctx.returnReason
     }
     if (ctx.deliveryRescheduleAt !== undefined) patch.deliveryRescheduleAt = ctx.deliveryRescheduleAt
+    if (appliedStatus === OrderStatus.PAID && ctx.codCollection) {
+      patch.codCollectedAmount = new Prisma.Decimal(ctx.codCollection.amount)
+      patch.codCollectionRef = ctx.codCollection.reference.trim()
+    }
     const stageRows = await tx.orderStage.findMany({
       where: { tenantId: ctx.tenantId, globalStatus: appliedStatus, enabled: true },
       select: { id: true, globalStatus: true, enabled: true, position: true, hidden: true, isDefault: true },
@@ -433,6 +438,24 @@ export class OrderTransitionService implements OnModuleInit {
         extra: { exchangeOfOrderId: originId },
       },
     ])
+  }
+
+  /**
+   * COD uniquement : PAID (Encaissement reçu) est posé par la réconciliation
+   * transporteur/fulfillment, ou manuellement par un OWNER/TENANT_ADMIN qui
+   * fournit le montant reversé et une référence. Jamais par un agent/canal.
+   */
+  private assertCodCollection(to: OrderStatus, ctx: TransitionContext) {
+    if (to !== OrderStatus.PAID) return
+    if (['shipping', 'scan', 'courier', 'system', 'undo'].includes(ctx.source)) return
+    const isManager = ctx.actorRole === 'OWNER' || ctx.actorRole === 'TENANT_ADMIN'
+    const amount = ctx.codCollection?.amount
+    const reference = ctx.codCollection?.reference?.trim()
+    if (!isManager || amount == null || !Number.isFinite(amount) || amount <= 0 || !reference) {
+      throw new BadRequestException(
+        'Encaissement COD : réservé à la réconciliation transporteur/fulfillment, ou à un responsable (OWNER/ADMIN) avec montant et référence du versement.',
+      )
+    }
   }
 
   private assertAllowed(from: OrderStatus, to: OrderStatus, ctx: TransitionContext) {
