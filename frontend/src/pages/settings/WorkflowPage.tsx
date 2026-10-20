@@ -10,15 +10,20 @@ import {
 import { SortableContext, arrayMove, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
 import {
+  AlertTriangle,
+  Check,
   ChevronDown,
   Copy,
+  Eye,
   GripVertical,
+  Loader2,
   Lock,
   MoreHorizontal,
   Plus,
   Search,
   Sparkles,
   Trash2,
+  Users,
 } from 'lucide-react'
 
 import { ApiError } from '@/lib/api'
@@ -27,6 +32,7 @@ import { Switch } from '@/components/ui/switch'
 import {
   Sheet,
   SheetContent,
+  SheetDescription,
   SheetHeader,
   SheetTitle,
 } from '@/components/ui/sheet'
@@ -160,6 +166,7 @@ export function WorkflowPage() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [draft, setDraft] = useState<Draft | null>(null)
+  const [saveError, setSaveError] = useState<string | null>(null)
   const [dirty, setDirty] = useState(false)
   const [saving, setSaving] = useState(false)
   const [menuId, setMenuId] = useState<string | null>(null)
@@ -227,6 +234,7 @@ export function WorkflowPage() {
     const target = globals.find((global) => global.status === status) ?? globals[0]
     setDraft(emptyDraft(target?.color ?? palette[0] ?? '#334155', status ?? target?.status ?? 'PENDING'))
     setDirty(false)
+    setSaveError(null)
   }
 
   function openEdit(stage: WorkflowStage) {
@@ -241,6 +249,7 @@ export function WorkflowPage() {
       isDefault: stage.isDefault,
     })
     setDirty(false)
+    setSaveError(null)
     setMenuId(null)
   }
 
@@ -263,7 +272,7 @@ export function WorkflowPage() {
       setDraft(null)
       await reload()
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Erreur')
+      setSaveError(err instanceof Error ? err.message : 'Erreur')
     } finally {
       setSaving(false)
     }
@@ -323,6 +332,14 @@ export function WorkflowPage() {
       setAiBusy(false)
     }
   }
+
+  const draftGlobal = draft ? globals.find((global) => global.status === draft.globalStatus) : undefined
+  const draftCurrentDefault = draft
+    ? stages.find((stage) => stage.globalStatus === draft.globalStatus && stage.isDefault && stage.id !== draft.id)
+    : undefined
+  const draftSiblingCount = draft
+    ? stages.filter((stage) => stage.globalStatus === draft.globalStatus && stage.id !== draft.id).length
+    : 0
 
   if (loading) return <SettingsPageSkeleton variant="form" />
 
@@ -505,110 +522,412 @@ export function WorkflowPage() {
       </div>
 
       <Sheet open={Boolean(draft)} onOpenChange={(open) => { if (!open) setDraft(null) }}>
-        <SheetContent className="w-full overflow-y-auto sm:max-w-md">
+        <SheetContent className="w-full gap-0 overflow-hidden p-0 sm:max-w-[520px]">
           {draft ? (
-            <div className="flex h-full flex-col gap-4 p-1">
-              <SheetHeader>
-                <SheetTitle>{draft.id ? 'Modifier l’étape' : 'Nouvelle étape'}</SheetTitle>
+            <form
+              className="flex h-full min-h-0 flex-col"
+              onSubmit={(event) => {
+                event.preventDefault()
+                if (dirty && draft.name.trim() && !saving) void saveDraft()
+              }}
+            >
+              <SheetHeader className="shrink-0 border-b border-neutral-200 px-5 py-4 pe-12 dark:border-neutral-700">
+                <SheetTitle className="text-[16px] font-semibold">
+                  {draft.id ? 'Modifier l’étape' : 'Nouvelle étape'}
+                </SheetTitle>
+                <SheetDescription className="text-[13px] text-neutral-500">
+                  Cette étape s’affiche dans Commandes. Le statut système, lui, reste géré par After Lead.
+                </SheetDescription>
               </SheetHeader>
-              <label className="flex flex-col gap-1">
-                <span className={sx.label}>Nom</span>
-                <input className={sx.control} value={draft.name} onChange={(event) => { setDraft({ ...draft, name: event.target.value }); setDirty(true) }} />
-              </label>
-              <label className="flex flex-col gap-1">
-                <span className={sx.label}>Description</span>
-                <textarea className={cn(sx.control, 'h-20 py-2')} value={draft.description} onChange={(event) => { setDraft({ ...draft, description: event.target.value }); setDirty(true) }} />
-              </label>
-              <div>
-                <p className={sx.label}>Couleur</p>
-                <div className="mt-2 flex flex-wrap gap-2">
-                  {palette.map((color) => (
-                    <button
-                      key={color}
-                      type="button"
-                      aria-label={color}
-                      className={cn('size-7 rounded-full ring-offset-2', draft.color === color && 'ring-2 ring-neutral-900')}
-                      style={{ background: color }}
-                      onClick={() => { setDraft({ ...draft, color }); setDirty(true) }}
+
+              <div className="min-h-0 flex-1 space-y-7 overflow-y-auto px-5 py-5">
+                <div>
+                  <div className="mb-2 flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide text-neutral-500">
+                    <Eye className="size-3.5" />
+                    Aperçu dans Commandes
+                  </div>
+                  <div className="rounded-xl border border-neutral-200 bg-neutral-50 p-3 dark:border-neutral-700 dark:bg-neutral-900">
+                    <div className="flex items-center gap-2 rounded-lg border border-neutral-200 bg-white px-3 py-2.5 dark:border-neutral-700 dark:bg-neutral-950">
+                      <span className="size-2.5 shrink-0 rounded-full" style={{ background: draft.color }} />
+                      <span className="min-w-0 flex-1 truncate text-[14px] font-medium">
+                        {draft.name.trim() || 'Nom de l’étape'}
+                      </span>
+                      {draft.isDefault ? (
+                        <span className="shrink-0 rounded-full bg-primary/10 px-2 py-0.5 text-[11px] font-medium text-primary">
+                          Par défaut
+                        </span>
+                      ) : null}
+                      <span className="shrink-0 rounded-full bg-neutral-100 px-2 py-0.5 text-[11px] font-medium text-neutral-600 dark:bg-neutral-800 dark:text-neutral-300">
+                        {draftGlobal?.label ?? '—'}
+                      </span>
+                    </div>
+                    <p className="mt-2 px-1 text-[12px] text-neutral-500">
+                      {draft.allTeams
+                        ? 'Visible par toutes les équipes.'
+                        : draft.teamIds.length
+                          ? `Visible par : ${teams.filter((team) => draft.teamIds.includes(team.id)).map((team) => team.name).join(', ')}`
+                          : 'Aucune équipe sélectionnée : étape invisible pour les agents.'}
+                    </p>
+                  </div>
+                </div>
+
+                <DrawerSection title="Informations" description="Le nom apparaît dans les onglets de la liste des commandes.">
+                  <label className="block">
+                    <span className={sx.label}>
+                      Nom <span className="text-red-600">*</span>
+                    </span>
+                    <input
+                      className={cn(sx.control, 'mt-1.5')}
+                      value={draft.name}
+                      autoFocus
+                      maxLength={60}
+                      placeholder="Ex. Client hésitant"
+                      onChange={(event) => { setDraft({ ...draft, name: event.target.value }); setDirty(true) }}
                     />
-                  ))}
-                </div>
-              </div>
-              <label className="flex flex-col gap-1">
-                <span className={sx.label}>Étape globale</span>
-                <select
-                  className={sx.control}
-                  value={draft.globalStatus}
-                  onChange={(event) => { setDraft({ ...draft, globalStatus: event.target.value as OrderStatusApi }); setDirty(true) }}
+                    <span className="mt-1 flex justify-between text-[12px] text-neutral-400">
+                      <span>Au singulier, comme les statuts système.</span>
+                      <span>{draft.name.length}/60</span>
+                    </span>
+                  </label>
+                  <label className="block">
+                    <span className={sx.label}>Description</span>
+                    <textarea
+                      className={cn(sx.control, 'mt-1.5 h-20 py-2')}
+                      value={draft.description}
+                      maxLength={160}
+                      placeholder="À quoi sert cette étape, pour l’équipe…"
+                      onChange={(event) => { setDraft({ ...draft, description: event.target.value }); setDirty(true) }}
+                    />
+                    <span className={sx.help}>Optionnel. Affichée sous le nom dans cette page, pas côté client.</span>
+                  </label>
+                </DrawerSection>
+
+                <DrawerSection
+                  title="Statut système"
+                  description="After Lead suit la commande avec ce statut. L’étape ne fait que l’afficher autrement."
                 >
-                  {globals.map((global) => (
-                    <option key={global.status} value={global.status}>{global.label}</option>
-                  ))}
-                </select>
-              </label>
-              <label className="flex items-center justify-between gap-3">
-                <span className={sx.label}>Toutes les équipes</span>
-                <Switch checked={draft.allTeams} onCheckedChange={(checked) => { setDraft({ ...draft, allTeams: checked }); setDirty(true) }} />
-              </label>
-              {!draft.allTeams ? (
-                <div className="flex flex-col gap-1">
-                  {teams.map((team) => (
-                    <label key={team.id} className="flex items-center gap-2 text-[13px]">
+                  <div className="max-h-[300px] overflow-y-auto rounded-xl border border-neutral-200 dark:border-neutral-700">
+                    {PHASES.map((phase) => {
+                      const rows = globals.filter((global) => phaseOf(global) === phase.id)
+                      if (!rows.length) return null
+                      return (
+                        <div key={phase.id}>
+                          <p className="sticky top-0 z-10 bg-neutral-50 px-3 py-1.5 text-[11px] font-semibold uppercase tracking-wide text-neutral-500 dark:bg-neutral-900">
+                            {phase.label}
+                          </p>
+                          {rows.map((global) => {
+                            const selected = draft.globalStatus === global.status
+                            return (
+                              <button
+                                key={global.status}
+                                type="button"
+                                aria-pressed={selected}
+                                className={cn(
+                                  'flex w-full items-center gap-2 border-t border-neutral-100 px-3 py-2 text-start transition-colors dark:border-neutral-800',
+                                  selected ? 'bg-primary/5' : 'hover:bg-neutral-50 dark:hover:bg-neutral-900',
+                                )}
+                                onClick={() => { setDraft({ ...draft, globalStatus: global.status }); setDirty(true) }}
+                              >
+                                <span className="size-2.5 shrink-0 rounded-full" style={{ background: global.color }} />
+                                <span className="min-w-0 flex-1">
+                                  <span className="block truncate text-[13px] font-medium">{global.label}</span>
+                                  <span className="block truncate text-[12px] text-neutral-500">{global.meaning}</span>
+                                </span>
+                                {global.systemOnly ? (
+                                  <span title="Déplacement automatique uniquement">
+                                    <Lock className="size-3.5 shrink-0 text-neutral-400" />
+                                  </span>
+                                ) : null}
+                                {selected ? <Check className="size-4 shrink-0 text-primary" /> : null}
+                              </button>
+                            )
+                          })}
+                        </div>
+                      )
+                    })}
+                  </div>
+                  {draftGlobal?.systemOnly ? (
+                    <p className="flex gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-[12px] leading-5 text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-100">
+                      <Lock className="mt-0.5 size-3.5 shrink-0" />
+                      Déplacement automatique uniquement : les commandes arrivent ici via la préparation ou le
+                      fulfillment, jamais par un glisser manuel.
+                    </p>
+                  ) : null}
+                </DrawerSection>
+
+                <DrawerSection title="Couleur" description="Repère visuel dans les onglets et les listes.">
+                  <div className="flex flex-wrap items-center gap-2">
+                    {palette.map((color) => {
+                      const selected = draft.color.toLowerCase() === color.toLowerCase()
+                      return (
+                        <button
+                          key={color}
+                          type="button"
+                          aria-label={`Couleur ${color}`}
+                          aria-pressed={selected}
+                          className={cn(
+                            'flex size-8 items-center justify-center rounded-full transition-transform hover:scale-110',
+                            selected && 'ring-2 ring-neutral-900 ring-offset-2 dark:ring-neutral-100 dark:ring-offset-neutral-900',
+                          )}
+                          style={{ background: color }}
+                          onClick={() => { setDraft({ ...draft, color }); setDirty(true) }}
+                        >
+                          {selected ? <Check className="size-4 text-white" /> : null}
+                        </button>
+                      )
+                    })}
+                    <label
+                      className="relative flex size-8 cursor-pointer items-center justify-center overflow-hidden rounded-full border border-dashed border-neutral-300 transition-transform hover:scale-110 dark:border-neutral-600"
+                      title="Couleur personnalisée"
+                      style={{ background: palette.includes(draft.color) ? undefined : draft.color }}
+                    >
+                      <Plus className={cn('size-4', palette.includes(draft.color) ? 'text-neutral-500' : 'text-white')} />
                       <input
-                        type="checkbox"
-                        checked={draft.teamIds.includes(team.id)}
-                        onChange={(event) => {
-                          const teamIds = event.target.checked
-                            ? [...draft.teamIds, team.id]
-                            : draft.teamIds.filter((id) => id !== team.id)
-                          setDraft({ ...draft, teamIds })
-                          setDirty(true)
-                        }}
+                        type="color"
+                        className="absolute inset-0 cursor-pointer opacity-0"
+                        value={draft.color}
+                        onChange={(event) => { setDraft({ ...draft, color: event.target.value }); setDirty(true) }}
                       />
-                      {team.name}
                     </label>
-                  ))}
-                  {teams.length === 0 ? <p className="text-[12px] text-neutral-500">Créez d’abord une équipe dans Équipe.</p> : null}
-                </div>
-              ) : null}
-              <label className="flex items-center justify-between gap-3">
-                <span className={sx.label}>Par défaut pour cette étape globale</span>
-                <Switch checked={draft.isDefault} onCheckedChange={(checked) => { setDraft({ ...draft, isDefault: checked }); setDirty(true) }} />
-              </label>
-              <div className="mt-auto flex justify-end gap-2">
-                <button type="button" className={sx.btnSecondary} onClick={() => setDraft(null)}>Abandonner</button>
-                <button type="button" className={sx.btnPrimary} disabled={!dirty || !draft.name.trim() || saving} onClick={() => void saveDraft()}>
-                  Enregistrer
-                </button>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <code className="rounded-md bg-neutral-100 px-2 py-1 text-[12px] text-neutral-600 dark:bg-neutral-800 dark:text-neutral-300">
+                      {draft.color}
+                    </code>
+                    {draftGlobal && draft.color.toLowerCase() !== draftGlobal.color.toLowerCase() ? (
+                      <button
+                        type="button"
+                        className="inline-flex items-center gap-1.5 text-[12px] font-medium text-primary hover:underline"
+                        onClick={() => { setDraft({ ...draft, color: draftGlobal.color }); setDirty(true) }}
+                      >
+                        <span className="size-2.5 rounded-full" style={{ background: draftGlobal.color }} />
+                        Utiliser la couleur du statut
+                      </button>
+                    ) : null}
+                  </div>
+                </DrawerSection>
+
+                <DrawerSection title="Équipes" description="Qui voit cette étape dans Commandes.">
+                  <ToggleCard
+                    label="Toutes les équipes"
+                    help="L’étape est visible par tout le monde."
+                    checked={draft.allTeams}
+                    onCheckedChange={(checked) => { setDraft({ ...draft, allTeams: checked }); setDirty(true) }}
+                  />
+                  {!draft.allTeams ? (
+                    <div className="space-y-2">
+                      {teams.map((team) => {
+                        const selected = draft.teamIds.includes(team.id)
+                        return (
+                          <button
+                            key={team.id}
+                            type="button"
+                            aria-pressed={selected}
+                            className={cn(
+                              'flex w-full items-center gap-3 rounded-xl border px-3 py-2.5 text-start transition-colors',
+                              selected
+                                ? 'border-primary/40 bg-primary/5'
+                                : 'border-neutral-200 hover:bg-neutral-50 dark:border-neutral-700 dark:hover:bg-neutral-900',
+                            )}
+                            onClick={() => {
+                              const teamIds = selected
+                                ? draft.teamIds.filter((id) => id !== team.id)
+                                : [...draft.teamIds, team.id]
+                              setDraft({ ...draft, teamIds })
+                              setDirty(true)
+                            }}
+                          >
+                            <span
+                              className={cn(
+                                'flex size-5 shrink-0 items-center justify-center rounded-md border',
+                                selected ? 'border-primary bg-primary text-primary-foreground' : 'border-neutral-300 dark:border-neutral-600',
+                              )}
+                            >
+                              {selected ? <Check className="size-3.5" /> : null}
+                            </span>
+                            <span className="min-w-0 flex-1">
+                              <span className="block truncate text-[13px] font-medium">{team.name}</span>
+                              <span className="block text-[12px] text-neutral-500">
+                                {team.members.length} membre{team.members.length > 1 ? 's' : ''}
+                              </span>
+                            </span>
+                            <Users className="size-4 shrink-0 text-neutral-400" />
+                          </button>
+                        )
+                      })}
+                      {teams.length === 0 ? (
+                        <p className="rounded-lg bg-neutral-50 px-3 py-2 text-[12px] text-neutral-500 dark:bg-neutral-900">
+                          Aucune équipe pour le moment. Créez-en une dans Réglages → Équipe.
+                        </p>
+                      ) : null}
+                      {teams.length > 0 && draft.teamIds.length === 0 ? (
+                        <p className="flex gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-[12px] leading-5 text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-100">
+                          <AlertTriangle className="mt-0.5 size-3.5 shrink-0" />
+                          Sans équipe sélectionnée, aucun agent ne verra cette étape.
+                        </p>
+                      ) : null}
+                    </div>
+                  ) : null}
+                </DrawerSection>
+
+                <DrawerSection title="Comportement" description="Où vont les commandes qui changent de statut système.">
+                  <ToggleCard
+                    label="Étape par défaut de ce statut"
+                    help={
+                      draftCurrentDefault && !draft.isDefault
+                        ? `Actuellement : « ${draftCurrentDefault.name} ». L’activer la remplacera.`
+                        : draftSiblingCount === 0
+                          ? 'Seule étape de ce statut : elle reçoit déjà toutes les commandes.'
+                          : 'Les commandes qui arrivent dans ce statut sans étape précise vont ici.'
+                    }
+                    checked={draft.isDefault}
+                    onCheckedChange={(checked) => { setDraft({ ...draft, isDefault: checked }); setDirty(true) }}
+                  />
+                </DrawerSection>
               </div>
-            </div>
+
+              <div className="shrink-0 border-t border-neutral-200 px-5 py-4 dark:border-neutral-700">
+                {saveError ? (
+                  <p className="mb-3 flex gap-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-[12px] leading-5 text-red-800 dark:border-red-500/30 dark:bg-red-500/10 dark:text-red-200">
+                    <AlertTriangle className="mt-0.5 size-3.5 shrink-0" />
+                    {saveError}
+                  </p>
+                ) : null}
+                <div className="flex items-center gap-3">
+                  <span className="flex min-w-0 flex-1 items-center gap-1.5 text-[12px] text-neutral-500">
+                    {dirty ? (
+                      <>
+                        <span className="size-1.5 shrink-0 rounded-full bg-amber-500" />
+                        Modifications non enregistrées
+                      </>
+                    ) : draft.id ? (
+                      'Aucune modification'
+                    ) : (
+                      'Prête à créer'
+                    )}
+                  </span>
+                  <button type="button" className={sx.btnSecondary} onClick={() => setDraft(null)}>
+                    Annuler
+                  </button>
+                  <button
+                    type="submit"
+                    className={sx.btnPrimary}
+                    disabled={!dirty || !draft.name.trim() || saving || (!draft.allTeams && draft.teamIds.length === 0)}
+                  >
+                    {saving ? <Loader2 className="size-4 animate-spin" /> : null}
+                    {saving ? 'Enregistrement…' : draft.id ? 'Enregistrer' : 'Créer l’étape'}
+                  </button>
+                </div>
+                {!draft.name.trim() ? (
+                  <p className="mt-2 text-end text-[12px] text-neutral-400">Donnez un nom à l’étape pour l’enregistrer.</p>
+                ) : null}
+              </div>
+            </form>
           ) : null}
         </SheetContent>
       </Sheet>
 
       {reassign ? (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/30 p-4">
-          <div className="w-full max-w-sm rounded-xl bg-white p-4 shadow-xl dark:bg-neutral-900">
-            <p className="text-[14px] font-medium">Déplacer les commandes</p>
-            <p className="mt-1 text-[13px] text-neutral-600">Choisissez une autre étape du même statut global.</p>
-            <select className={cn(sx.control, 'mt-3')} value={reassignTo} onChange={(event) => setReassignTo(event.target.value)}>
-              <option value="">Choisir…</option>
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4 backdrop-blur-[2px]">
+          <div className="w-full max-w-md rounded-2xl bg-white p-5 shadow-xl dark:bg-neutral-900">
+            <div className="flex items-start gap-3">
+              <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-amber-100 text-amber-700 dark:bg-amber-500/15 dark:text-amber-300">
+                <AlertTriangle className="size-4" />
+              </span>
+              <div className="min-w-0">
+                <p className="text-[15px] font-semibold">
+                  {reassign.mode === 'delete' ? 'Supprimer cette étape ?' : 'Désactiver cette étape ?'}
+                </p>
+                <p className="mt-1 text-[13px] leading-5 text-neutral-500">
+                  Des commandes sont encore dans cette étape. Choisissez où les déplacer — même statut système,
+                  l’historique est conservé.
+                </p>
+              </div>
+            </div>
+            <div className="mt-4 space-y-2">
               {stages
                 .filter((stage) => {
                   const source = stages.find((row) => row.id === reassign.id)
                   return source && stage.id !== source.id && stage.globalStatus === source.globalStatus && stage.enabled
                 })
-                .map((stage) => (
-                  <option key={stage.id} value={stage.id}>{stage.name}</option>
-                ))}
-            </select>
-            <div className="mt-3 flex justify-end gap-2">
-              <button type="button" className={sx.btnSecondary} onClick={() => setReassign(null)}>Annuler</button>
-              <button type="button" className={sx.btnPrimary} disabled={!reassignTo} onClick={() => void confirmReassign()}>Déplacer</button>
+                .map((stage) => {
+                  const selected = reassignTo === stage.id
+                  return (
+                    <button
+                      key={stage.id}
+                      type="button"
+                      aria-pressed={selected}
+                      className={cn(
+                        'flex w-full items-center gap-2 rounded-xl border px-3 py-2.5 text-start transition-colors',
+                        selected
+                          ? 'border-primary/40 bg-primary/5'
+                          : 'border-neutral-200 hover:bg-neutral-50 dark:border-neutral-700 dark:hover:bg-neutral-800',
+                      )}
+                      onClick={() => setReassignTo(stage.id)}
+                    >
+                      <span className="size-2.5 shrink-0 rounded-full" style={{ background: stage.color }} />
+                      <span className="min-w-0 flex-1 truncate text-[13px] font-medium">{stage.name}</span>
+                      {stage.isDefault ? (
+                        <span className="shrink-0 rounded-full bg-primary/10 px-2 py-0.5 text-[11px] font-medium text-primary">
+                          Par défaut
+                        </span>
+                      ) : null}
+                      {selected ? <Check className="size-4 shrink-0 text-primary" /> : null}
+                    </button>
+                  )
+                })}
+            </div>
+            <div className="mt-5 flex justify-end gap-2">
+              <button type="button" className={sx.btnSecondary} onClick={() => setReassign(null)}>
+                Annuler
+              </button>
+              <button type="button" className={sx.btnPrimary} disabled={!reassignTo} onClick={() => void confirmReassign()}>
+                Déplacer et continuer
+              </button>
             </div>
           </div>
         </div>
       ) : null}
+    </div>
+  )
+}
+
+function DrawerSection({
+  title,
+  description,
+  children,
+}: {
+  title: string
+  description?: string
+  children: React.ReactNode
+}) {
+  return (
+    <section>
+      <h3 className="text-[14px] font-semibold text-neutral-900 dark:text-neutral-50">{title}</h3>
+      {description ? <p className="mt-0.5 text-[12px] leading-5 text-neutral-500">{description}</p> : null}
+      <div className="mt-3 space-y-4">{children}</div>
+    </section>
+  )
+}
+
+function ToggleCard({
+  label,
+  help,
+  checked,
+  onCheckedChange,
+}: {
+  label: string
+  help: string
+  checked: boolean
+  onCheckedChange: (checked: boolean) => void
+}) {
+  return (
+    <div className="flex items-center justify-between gap-4 rounded-xl border border-neutral-200 px-3.5 py-3 dark:border-neutral-700">
+      <div className="min-w-0">
+        <p className="text-[13px] font-medium text-neutral-800 dark:text-neutral-100">{label}</p>
+        <p className="mt-0.5 text-[12px] leading-5 text-neutral-500">{help}</p>
+      </div>
+      <Switch checked={checked} onCheckedChange={onCheckedChange} aria-label={label} />
     </div>
   )
 }
