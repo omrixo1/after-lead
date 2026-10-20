@@ -64,6 +64,7 @@ import {
   type OrderStatusApi,
   type OrdersCountsResponse,
 } from '@/lib/orders-api'
+import { isPermissionDenied } from '@/lib/api'
 import { fetchWorkflow, moveOrderToStage, type WorkflowStage } from '@/lib/workflow-api'
 import { cancelShipperOrder, sendOrdersToShipper } from '@/lib/shipper-api'
 import { displayProductTitle } from '@/lib/variant-display'
@@ -1317,7 +1318,10 @@ export function OrdersRichPage() {
         setBulkNotice('Commande passée en attente de stock')
       }
       void loadOrders({ silent: true })
-    } catch {
+    } catch (err) {
+      if (isPermissionDenied(err)) {
+        setBulkNotice('Vous n’avez pas la permission de modifier cette commande dans cette étape.')
+      }
       if (prevStatus != null) {
         const rollback = prevStatus
         setOrders((current) =>
@@ -1797,7 +1801,9 @@ export function OrdersRichPage() {
       if (r.value.appliedStatus === 'AWAITING_STOCK') awaiting++
       else ok++
     })
+    const denied = results.some((r) => r.status === 'rejected' && isPermissionDenied(r.reason))
     const parts: string[] = []
+    if (denied) parts.push('Vous n’avez pas la permission pour certaines commandes')
     if (ok) parts.push(`${ok} mise${ok > 1 ? 's' : ''} à jour`)
     if (awaiting) parts.push(`${awaiting} en attente de stock`)
     if (failed) parts.push(`${failed} échec${failed > 1 ? 's' : ''}`)
@@ -2589,7 +2595,17 @@ export function OrdersRichPage() {
                           moves={workflowMoves(order)}
                           onMove={(stageId) => {
                             if (!token) return
-                            void moveOrderToStage(token, order.internalId, stageId).then(() => loadOrders({ silent: true }))
+                            void moveOrderToStage(token, order.internalId, stageId)
+                              .then(() => loadOrders({ silent: true }))
+                              .catch((err) => {
+                                setBulkNotice(
+                                  isPermissionDenied(err)
+                                    ? 'Vous n’avez pas la permission de déplacer cette commande vers cette étape.'
+                                    : err instanceof Error
+                                      ? err.message
+                                      : 'Déplacement impossible',
+                                )
+                              })
                           }}
                         />
                         {order.status === 'confirmed' &&

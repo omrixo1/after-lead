@@ -1,6 +1,7 @@
 import {
   BadRequestException,
   ConflictException,
+  ForbiddenException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common'
@@ -450,7 +451,7 @@ export class OrderWorkflowService {
     )
     if (access.stagesUnrestricted || !access.stageManage) return
     if (!access.stageManage.includes(stageId)) {
-      throw new BadRequestException('Votre équipe ne peut pas gérer cette étape.')
+      throw new ForbiddenException('Vous n’avez pas la permission de gérer cette étape.')
     }
   }
 

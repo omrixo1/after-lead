@@ -18,6 +18,14 @@ export class ApiError extends Error {
   }
 }
 
+/** Message clair affiché quand l’API refuse une action faute de permission (403). */
+export const PERMISSION_DENIED_MESSAGE =
+  'Vous n’avez pas la permission d’effectuer cette action. Vérifiez vos équipes dans Réglages → Utilisateurs & Équipes.'
+
+export function isPermissionDenied(err: unknown): boolean {
+  return err instanceof ApiError && err.status === 403
+}
+
 /** Seconds until retry, from a 429 response body `{ retryAfter }`. */
 export function parseApiRetryAfter(err: unknown): number | null {
   if (!(err instanceof ApiError) || err.status !== 429) return null
