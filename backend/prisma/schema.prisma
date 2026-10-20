@@ -299,13 +299,13 @@ enum OrderStatus {
   AT_FULFILLMENT
   /// Pause manuelle. Hors files. La reprise revient au statut précédent.
   ON_HOLD
-  /// Prépayée, pas encore encaissée. La préparation est bloquée.
+  /// Retiré (COD uniquement) — conservé pour l’historique uniquement.
   AWAITING_PAYMENT
   /// Le client a gardé une partie du colis.
   PARTIALLY_DELIVERED
   /// Colis perdu par le transporteur. Terminal, sauf retrouvé.
   LOST
-  /// Prépayée remboursée. Terminal.
+  /// Retiré (COD uniquement) — conservé pour l’historique uniquement.
   REFUNDED
   /// Retrait en boutique ou entrepôt.
   STORE_PICKUP
