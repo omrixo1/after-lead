@@ -129,7 +129,7 @@ const ORDER_STATUS_FR: Record<string, { label: string; tone: string }> = {
   OUT_FOR_DELIVERY: { label: 'En livraison', tone: 'bg-cyan-100 text-cyan-900 dark:bg-cyan-950/50 dark:text-cyan-200' },
   DELIVERY_FAILED: { label: 'Échec livraison', tone: 'bg-red-100 text-red-900 dark:bg-red-950/50 dark:text-red-200' },
   DELIVERED: { label: 'Livrée', tone: 'bg-emerald-100 text-emerald-900 dark:bg-emerald-950/50 dark:text-emerald-200' },
-  PAID: { label: 'Payée', tone: 'bg-emerald-100 text-emerald-900 dark:bg-emerald-950/50 dark:text-emerald-200' },
+  PAID: { label: 'Encaissement reçu', tone: 'bg-emerald-100 text-emerald-900 dark:bg-emerald-950/50 dark:text-emerald-200' },
   CANCELLED: { label: 'Annulée', tone: 'bg-red-100 text-red-900 dark:bg-red-950/50 dark:text-red-200' },
   RETURN_IN_TRANSIT: { label: 'Retour en cours', tone: 'bg-rose-100 text-rose-900 dark:bg-rose-950/50 dark:text-rose-200' },
   RETURNED: { label: 'Retournée', tone: 'bg-stone-100 text-stone-800 dark:bg-stone-900/50 dark:text-stone-200' },

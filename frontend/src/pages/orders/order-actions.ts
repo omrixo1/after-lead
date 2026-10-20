@@ -24,10 +24,8 @@ export type OrderUiStatus =
   | 'exchangeRequested'
   | 'returnQc'
   | 'onHold'
-  | 'awaitingPayment'
   | 'partiallyDelivered'
   | 'lost'
-  | 'refunded'
 
 export type OrderActionId =
   | 'view'

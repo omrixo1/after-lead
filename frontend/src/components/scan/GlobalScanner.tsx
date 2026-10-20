@@ -128,8 +128,8 @@ function OrderSheet({
           />
           <Kv label="Créée" value={fmtDate(order.createdAt)} />
           <Kv label="Total" value={money(order.total, order.currency)} />
-          <Kv label="COD" value={order.isCod ? 'Oui' : 'Non'} />
-          <Kv label="Paiement" value={order.paymentStatus || order.paymentMethod || '—'} />
+          <Kv label="COD" value="Oui" />
+          <Kv label="Paiement" value="COD — à la livraison" />
         </dl>
       </Section>
 

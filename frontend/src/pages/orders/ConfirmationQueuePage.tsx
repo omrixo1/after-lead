@@ -297,7 +297,7 @@ function orderStatusLabelFr(status: string): string {
     OUT_FOR_DELIVERY: 'En livraison',
     DELIVERY_FAILED: 'Échec livraison',
     DELIVERED: 'Livrée',
-    PAID: 'Payée',
+    PAID: 'Encaissement reçu',
     CANCELLED: 'Annulée',
     RETURN_IN_TRANSIT: 'Retour en cours',
     RETURNED: 'Retournée',

@@ -273,6 +273,8 @@ enum WebhookReceiptStatus {
 }
 
 /// Statuts internes (webhooks externes : upgrades monotones uniquement — voir order-status.ts).
+// COD uniquement : AWAITING_PAYMENT et REFUNDED sont conservés dans l’enum
+// pour l’historique, mais hors registre de cycle de vie (aucune transition).
 enum OrderStatus {
   PENDING
   CONFIRMED

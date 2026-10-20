@@ -58,12 +58,10 @@ export function CourierManifestPage() {
                 <div className="text-end">
                   {it.cancelled ? (
                     <span className="text-[11px] font-bold text-red-600">ANNULÉE</span>
-                  ) : it.isCod ? (
+                  ) : (
                     <span className="text-[13px] font-semibold text-red-700 tabular-nums">
                       {it.total.toFixed(3)} {it.currency}
                     </span>
-                  ) : (
-                    <span className="text-[11px] font-medium text-emerald-700">PAYÉ</span>
                   )}
                   <p className="text-[11px] text-neutral-400">{it.status}</p>
                 </div>
@@ -124,7 +122,7 @@ export function CourierOrderPage() {
       const { postCourierOutcome } = await import('@/lib/scan-api')
       const res = await postCourierOutcome(token, orderId, {
         outcome,
-        amount: order?.isCod ? order.total : undefined,
+        amount: order?.total,
         reason: reason || undefined,
         callbackAt: outcome === 'postponed' && callbackAt ? callbackAt : undefined,
       })
@@ -190,11 +188,7 @@ export function CourierOrderPage() {
           {[order.address, order.city, order.gov].filter(Boolean).join(' · ')}
         </p>
         <p className="mt-2 text-[20px] font-bold">
-          {order.isCod ? (
-            <span className="text-red-700">COD {order.total.toFixed(3)} {order.currency}</span>
-          ) : (
-            <span className="text-emerald-700">PAYÉ</span>
-          )}
+          <span className="text-red-700">COD {order.total.toFixed(3)} {order.currency}</span>
         </p>
       </div>
 

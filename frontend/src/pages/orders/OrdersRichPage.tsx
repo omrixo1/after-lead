@@ -111,10 +111,8 @@ type Status =
   | 'exchangeRequested'
   | 'returnQc'
   | 'onHold'
-  | 'awaitingPayment'
   | 'partiallyDelivered'
   | 'lost'
-  | 'refunded'
 
 type Stage = Status | 'all' | 'returns'
 type Scope = 'all' | 'phone' | 'ref'
@@ -248,10 +246,8 @@ const STATUS_KEY: Record<Status, MessageKey> = {
   exchangeRequested: 'orders.exchangeRequested',
   returnQc: 'orders.returnQc',
   onHold: 'orders.onHold',
-  awaitingPayment: 'orders.awaitingPayment',
   partiallyDelivered: 'orders.partiallyDelivered',
   lost: 'orders.lost',
-  refunded: 'orders.refunded',
 }
 
 const STATUS_TONE: Record<Status, StatusTone> = {
@@ -276,10 +272,8 @@ const STATUS_TONE: Record<Status, StatusTone> = {
   exchangeRequested: 'rose',
   returnQc: 'rose',
   onHold: 'amber',
-  awaitingPayment: 'orange',
   partiallyDelivered: 'green',
   lost: 'stone',
-  refunded: 'emerald',
 }
 
 const STAGE_SET = new Set<string>([
@@ -548,10 +542,8 @@ function emptyCounts(): Record<Stage, number> {
     exchangeRequested: 0,
     returnQc: 0,
     onHold: 0,
-    awaitingPayment: 0,
     partiallyDelivered: 0,
     lost: 0,
-    refunded: 0,
   }
 }
 
@@ -1311,7 +1303,16 @@ export function OrdersRichPage() {
       }),
     )
     try {
-      const res = await patchOrderStatus(token, internalId, apiStatus, reason, { source })
+      let cod: { codAmount?: number; codReference?: string } = {}
+      if (apiStatus === 'PAID') {
+        // Encaissement COD manuel : montant reversé + référence (responsables uniquement côté API).
+        const amountRaw = window.prompt('Encaissement COD — montant reversé par le transporteur (TND) :')
+        if (amountRaw == null) throw new Error('cancelled')
+        const reference = window.prompt('Référence du versement (bordereau, virement…) :')
+        if (reference == null || !reference.trim()) throw new Error('cancelled')
+        cod = { codAmount: Number(amountRaw.replace(',', '.')), codReference: reference.trim() }
+      }
+      const res = await patchOrderStatus(token, internalId, apiStatus, reason, { source, ...cod })
       if (res.appliedStatus === 'AWAITING_STOCK' && status === 'confirmed') {
         setBulkNotice('Commande passée en attente de stock')
       }
