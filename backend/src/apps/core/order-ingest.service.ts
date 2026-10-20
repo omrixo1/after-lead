@@ -6,7 +6,7 @@ import { CatalogSyncService } from '../../inventory/catalog-sync.service'
 import type { StoredOrderLine } from '../../inventory/inventory.types'
 import { StockService } from '../../inventory/stock.service'
 import { appendOrderEvents, productIdsFromLines } from '../../orders/order-domain-events'
-import { defaultStageId } from '../../orders/order-stages'
+import { firstEnabledStageId } from '../../orders/order-stages'
 import { OrderTransitionService } from '../../orders/order-transition.service'
 import { OrdersEventsService } from '../../orders/orders-events.service'
 import { PrismaService } from '../../prisma/prisma.service'
@@ -123,7 +123,7 @@ export class OrderIngestService {
       : true
     const ingressStatus: OrderStatus = stockOk ? OrderStatus.PENDING : OrderStatus.AWAITING_STOCK
     const ingressStageId =
-      typeof db.orderStage?.count === 'function' ? await defaultStageId(db, tenantId, ingressStatus) : null
+      typeof db.orderStage?.count === 'function' ? await firstEnabledStageId(db, tenantId, ingressStatus) : null
 
     // Pas de findUnique (preferCreate) ou ligne absente → upsert ON CONFLICT
     // (safe en TX ; évite P2002/25P02 si orders/updated gagne la course).
@@ -458,7 +458,7 @@ export class OrderIngestService {
           externalId: order.externalId,
           externalNumber: order.externalNumber ?? null,
           status: 'CANCELLED',
-          stageId: await defaultStageId(db, tenantId, OrderStatus.CANCELLED),
+          stageId: await firstEnabledStageId(db, tenantId, OrderStatus.CANCELLED),
           currency: order.currency || 'TND',
           total: new Prisma.Decimal(order.total),
           shippingFee: new Prisma.Decimal(order.shippingFee ?? 0),

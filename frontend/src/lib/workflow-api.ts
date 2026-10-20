@@ -10,7 +10,7 @@ export type WorkflowStage = {
   globalLabel: string
   position: number
   enabled: boolean
-  isDefault: boolean
+  orderCount: number
   allTeams: boolean
   teams: Array<{ id: string; name: string }>
 }
@@ -53,7 +53,6 @@ export function createStage(
     globalStatus: OrderStatusApi
     allTeams?: boolean
     teamIds?: string[]
-    isDefault?: boolean
   },
 ) {
   return apiFetch<WorkflowStage>('/workflow/stages', { method: 'POST', token, body: JSON.stringify(body) })
@@ -69,7 +68,6 @@ export function updateStage(
     globalStatus: OrderStatusApi
     allTeams: boolean
     teamIds: string[]
-    isDefault: boolean
     enabled: boolean
     reassignToStageId: string | null
   }>,

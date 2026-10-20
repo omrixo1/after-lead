@@ -12,9 +12,9 @@ import {
 } from './order-stages'
 
 describe('order workflow', () => {
-  const pending = { id: 'p', globalStatus: OrderStatus.PENDING, isDefault: true, enabled: true }
-  const hesitant = { id: 'h', globalStatus: OrderStatus.POSTPONED, isDefault: false, enabled: true }
-  const postponed = { id: 'r', globalStatus: OrderStatus.POSTPONED, isDefault: true, enabled: true }
+  const pending = { id: 'p', globalStatus: OrderStatus.PENDING, enabled: true, position: 10 }
+  const hesitant = { id: 'h', globalStatus: OrderStatus.POSTPONED, enabled: true, position: 30 }
+  const postponed = { id: 'r', globalStatus: OrderStatus.POSTPONED, enabled: true, position: 20 }
 
   it('seed migration backfills stageId from the default stage of the order status', () => {
     const sql = readFileSync(
@@ -45,7 +45,7 @@ describe('order workflow', () => {
     expect(createMany).not.toHaveBeenCalled()
   })
 
-  it('system events land on the default stage of the new global status', () => {
+  it('system events land on the first enabled stage of the new global status (by position)', () => {
     expect(resolveStageAssignment([pending, postponed, hesitant], OrderStatus.POSTPONED, null)).toBe('r')
   })
 

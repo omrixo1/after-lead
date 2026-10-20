@@ -34,7 +34,7 @@ export class OrderWorkflowService {
 
   async list(tenantId: string, actor: Actor) {
     await seedOrderStages(this.prisma, tenantId)
-    const [stages, teamIds, counts] = await Promise.all([
+    const [stages, teamIds, counts, stageCounts] = await Promise.all([
       this.prisma.orderStage.findMany({
         where: { tenantId },
         orderBy: [{ position: 'asc' }, { name: 'asc' }],
@@ -42,7 +42,11 @@ export class OrderWorkflowService {
       }),
       this.teamIdsFor(tenantId, actor),
       this.prisma.order.groupBy({ by: ['status'], where: { tenantId }, _count: { _all: true } }),
+      this.prisma.order.groupBy({ by: ['stageId'], where: { tenantId, stageId: { not: null } }, _count: { _all: true } }),
     ])
+    const stageOrderCounts = new Map(
+      stageCounts.map((row) => [row.stageId, row._count._all]),
+    )
     const orderCounts = new Map(counts.map((row) => [row.status, row._count._all]))
     const visible = stages.filter((stage) =>
       stageVisibleToTeams(
@@ -51,7 +55,7 @@ export class OrderWorkflowService {
       ),
     )
     return {
-      stages: visible.map((stage) => this.present(stage)),
+      stages: visible.map((stage) => this.present(stage, stageOrderCounts.get(stage.id) ?? 0)),
       palette: [...STAGE_PALETTE],
       globalStatuses: DEFAULT_ORDER_STAGES.map((row) => ({
         status: row.globalStatus,
@@ -87,9 +91,8 @@ export class OrderWorkflowService {
     const name = input.name.trim()
     if (!name) throw new BadRequestException('Nom requis')
     this.assertStatus(input.globalStatus)
-    const position = await this.nextPosition(tenantId, input.globalStatus)
+    const position = await this.nextPosition(tenantId)
     return this.prisma.$transaction(async (tx) => {
-      if (input.isDefault) await this.clearDefault(tx, tenantId, input.globalStatus)
       const stage = await tx.orderStage.create({
         data: {
           tenantId,
@@ -99,7 +102,7 @@ export class OrderWorkflowService {
           globalStatus: input.globalStatus,
           position,
           enabled: true,
-          isDefault: Boolean(input.isDefault),
+          isDefault: false,
           allTeams: input.allTeams !== false,
           teams:
             input.allTeams === false && input.teamIds?.length
@@ -128,18 +131,37 @@ export class OrderWorkflowService {
     },
   ) {
     const current = await this.requireStage(tenantId, id)
-    if (input.globalStatus && input.globalStatus !== current.globalStatus) {
+    const statusChanging = Boolean(input.globalStatus && input.globalStatus !== current.globalStatus)
+    if (statusChanging) {
+      if (current.enabled) {
+        const enabledPeers = await this.prisma.orderStage.count({
+          where: { tenantId, globalStatus: current.globalStatus, enabled: true, id: { not: id } },
+        })
+        if (enabledPeers < 1) {
+          throw new BadRequestException(
+            'Impossible de déplacer la dernière étape activée de ce statut : chaque statut doit garder au moins une étape activée.',
+          )
+        }
+      }
       const orders = await this.prisma.order.count({ where: { stageId: id } })
-      if (orders > 0) {
-        throw new BadRequestException('Cette étape a des commandes : le statut global ne peut pas changer.')
+      if (orders > 0 && !input.reassignToStageId) {
+        throw new ConflictException({
+          code: 'STAGE_HAS_ORDERS',
+          count: orders,
+          message: 'Choisissez une étape de l’ancien statut pour recevoir ces commandes.',
+        })
+      }
+      if (input.reassignToStageId) {
+        await this.assertSameStatusTarget(tenantId, current.globalStatus, input.reassignToStageId, id)
       }
     }
     if (input.enabled === false && current.enabled) {
       return this.disable(tenantId, id, input.reassignToStageId)
     }
-    const nextStatus = input.globalStatus ?? current.globalStatus
     return this.prisma.$transaction(async (tx) => {
-      if (input.isDefault) await this.clearDefault(tx, tenantId, nextStatus, id)
+      if (statusChanging && input.reassignToStageId) {
+        await tx.order.updateMany({ where: { stageId: id }, data: { stageId: input.reassignToStageId } })
+      }
       if (input.allTeams === false || input.teamIds) {
         await tx.orderStageTeam.deleteMany({ where: { stageId: id } })
       }
@@ -150,7 +172,6 @@ export class OrderWorkflowService {
           description: input.description != null ? input.description.trim() : undefined,
           color: input.color ? this.color(input.color) : undefined,
           globalStatus: input.globalStatus,
-          isDefault: input.isDefault,
           allTeams: input.allTeams,
           teams:
             input.allTeams === false && input.teamIds
@@ -172,7 +193,6 @@ export class OrderWorkflowService {
       globalStatus: current.globalStatus,
       allTeams: current.allTeams,
       teamIds: current.teams.map((row) => row.teamId),
-      isDefault: false,
     })
   }
 
@@ -197,9 +217,6 @@ export class OrderWorkflowService {
     await this.prisma.$transaction(async (tx) => {
       if (reassignToStageId) {
         await tx.order.updateMany({ where: { stageId: id }, data: { stageId: reassignToStageId } })
-      }
-      if (current.isDefault && reassignToStageId) {
-        await tx.orderStage.update({ where: { id: reassignToStageId }, data: { isDefault: true } })
       }
       await tx.orderStage.delete({ where: { id } })
     })
@@ -368,23 +385,9 @@ export class OrderWorkflowService {
       if (reassignToStageId) {
         await tx.order.updateMany({ where: { stageId: id }, data: { stageId: reassignToStageId } })
       }
-      if (current.isDefault) {
-        const nextDefault = reassignToStageId
-          ? reassignToStageId
-          : (
-              await tx.orderStage.findFirst({
-                where: { tenantId, globalStatus: current.globalStatus, enabled: true, id: { not: id } },
-                orderBy: { position: 'asc' },
-              })
-            )?.id
-        if (nextDefault) {
-          await this.clearDefault(tx, tenantId, current.globalStatus)
-          await tx.orderStage.update({ where: { id: nextDefault }, data: { isDefault: true, enabled: true } })
-        }
-      }
       const stage = await tx.orderStage.update({
         where: { id },
-        data: { enabled: false, isDefault: false },
+        data: { enabled: false },
         include: STAGE_INCLUDE,
       })
       return this.present(stage)
@@ -430,25 +433,14 @@ export class OrderWorkflowService {
     return rows.map((row) => row.teamId)
   }
 
-  private async nextPosition(tenantId: string, status: OrderStatus) {
+  /** Liste plate : la nouvelle étape va en fin de liste, tous statuts confondus. */
+  private async nextPosition(tenantId: string) {
     const last = await this.prisma.orderStage.findFirst({
-      where: { tenantId, globalStatus: status },
+      where: { tenantId },
       orderBy: { position: 'desc' },
       select: { position: true },
     })
     return (last?.position ?? 0) + 10
-  }
-
-  private async clearDefault(
-    tx: Prisma.TransactionClient,
-    tenantId: string,
-    status: OrderStatus,
-    exceptId?: string,
-  ) {
-    await tx.orderStage.updateMany({
-      where: { tenantId, globalStatus: status, isDefault: true, ...(exceptId ? { id: { not: exceptId } } : {}) },
-      data: { isDefault: false },
-    })
   }
 
   private async requireStage(tenantId: string, id: string) {
@@ -480,10 +472,9 @@ export class OrderWorkflowService {
     globalStatus: OrderStatus
     position: number
     enabled: boolean
-    isDefault: boolean
     allTeams: boolean
     teams: Array<{ teamId: string; team: { id: string; name: string } }>
-  }) {
+  }, orderCount = 0) {
     return {
       id: stage.id,
       name: stage.name,
@@ -493,7 +484,7 @@ export class OrderWorkflowService {
       globalLabel: globalStatusLabel(stage.globalStatus),
       position: stage.position,
       enabled: stage.enabled,
-      isDefault: stage.isDefault,
+      orderCount,
       allTeams: stage.allTeams,
       teams: stage.teams.map((row) => ({ id: row.team.id, name: row.team.name })),
     }

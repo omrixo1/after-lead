@@ -19,7 +19,7 @@ import { formatStockHoldReason, type StoredOrderLine } from '../inventory/invent
 import { StockService } from '../inventory/stock.service'
 import { PrismaService } from '../prisma/prisma.service'
 import { appendOrderEvents, productIdsFromLines } from './order-domain-events'
-import { defaultStageId } from './order-stages'
+import { firstEnabledStageId } from './order-stages'
 import { OrderTransitionService } from './order-transition.service'
 import type { ReturnLineDecision, TransitionSource } from './order-transition.types'
 import { TN_GOVERNORATES } from './tn-governorates'
@@ -627,7 +627,7 @@ export class OrdersService {
     if (!Number.isFinite(total) || total < 0) throw new BadRequestException('total invalide')
 
     const created = await this.prisma.$transaction(async (tx) => {
-      const stageId = await defaultStageId(tx, tenantId, OrderStatus.PENDING)
+      const stageId = await firstEnabledStageId(tx, tenantId, OrderStatus.PENDING)
       const row = await tx.order.create({
         data: {
           tenantId,

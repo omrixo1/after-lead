@@ -62,8 +62,8 @@ export function globalStatusLabel(status: OrderStatus): string {
 type StagePick = {
   id: string
   globalStatus: OrderStatus
-  isDefault: boolean
   enabled: boolean
+  position: number
 }
 
 /** Étape cible après un changement de statut global. Préférence seulement si elle appartient au statut appliqué. */
@@ -78,10 +78,11 @@ export function resolveStageAssignment(
     )
     if (preferred) return preferred.id
   }
-  const fallback = stages.find(
-    (stage) => stage.globalStatus === appliedStatus && stage.enabled && stage.isDefault,
-  )
-  return fallback?.id ?? stages.find((stage) => stage.globalStatus === appliedStatus && stage.enabled)?.id ?? null
+  // Plus de drapeau « par défaut » : la première étape activée du statut, par position.
+  const fallback = stages
+    .filter((stage) => stage.globalStatus === appliedStatus && stage.enabled)
+    .sort((a, b) => a.position - b.position)[0]
+  return fallback?.id ?? null
 }
 
 export function stageVisibleToTeams(
@@ -111,10 +112,11 @@ export function canMoveToGlobalStatus(from: OrderStatus, to: OrderStatus): boole
 
 type SeedDb = Prisma.TransactionClient | PrismaClient
 
-export async function defaultStageId(db: SeedDb, tenantId: string, status: OrderStatus) {
+export async function firstEnabledStageId(db: SeedDb, tenantId: string, status: OrderStatus) {
   await seedOrderStages(db, tenantId)
   const stage = await db.orderStage.findFirst({
-    where: { tenantId, globalStatus: status, enabled: true, isDefault: true },
+    where: { tenantId, globalStatus: status, enabled: true },
+    orderBy: [{ position: 'asc' }, { name: 'asc' }],
     select: { id: true },
   })
   return stage?.id ?? null

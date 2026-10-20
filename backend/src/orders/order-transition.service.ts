@@ -15,7 +15,7 @@ import { StockService } from '../inventory/stock.service'
 import { PrismaService } from '../prisma/prisma.service'
 import { appendOrderEvents, eventsForTransition, productIdsFromLines } from './order-domain-events'
 import { OrderOutboxService } from './order-outbox.service'
-import { defaultStageId, resolveStageAssignment } from './order-stages'
+import { firstEnabledStageId, resolveStageAssignment } from './order-stages'
 import { holdStockEffect, splitPartialLines } from './order-stock-effects'
 import { parseStockRules, resolveStockEffectForRules, rulesForVersion } from './stock-rules'
 import type {
@@ -294,7 +294,7 @@ export class OrderTransitionService implements OnModuleInit {
     if (ctx.deliveryRescheduleAt !== undefined) patch.deliveryRescheduleAt = ctx.deliveryRescheduleAt
     const stageRows = await tx.orderStage.findMany({
       where: { tenantId: ctx.tenantId, globalStatus: appliedStatus, enabled: true },
-      select: { id: true, globalStatus: true, isDefault: true, enabled: true },
+      select: { id: true, globalStatus: true, enabled: true, position: true },
     })
     const stageId = resolveStageAssignment(stageRows, appliedStatus, ctx.targetStageId)
     await tx.order.update({
@@ -380,7 +380,7 @@ export class OrderTransitionService implements OnModuleInit {
     if (existing) return
     const src = await tx.order.findFirst({ where: { id: originId, tenantId } })
     if (!src) return
-    const stageId = await defaultStageId(tx, tenantId, OrderStatus.PENDING)
+    const stageId = await firstEnabledStageId(tx, tenantId, OrderStatus.PENDING)
     const created = await tx.order.create({
       data: {
         tenantId,
