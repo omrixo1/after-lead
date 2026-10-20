@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { ChevronDown } from 'lucide-react'
 
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { AvailableInlineEdit } from '@/pages/products/AvailableInlineEdit'
 import type { WarehouseStockBreakdown } from '@/lib/inventory-api'
 import { cn } from '@/lib/utils'
@@ -52,35 +53,30 @@ export function WarehouseStockChevron({
 
   return (
     <div className={cn('relative', className)}>
-      <button
-        type="button"
-        className="inline-flex items-center gap-1 rounded-md px-1 py-0.5 hover:bg-black/[0.04] dark:hover:bg-white/[0.06]"
-        onClick={(e) => {
-          e.stopPropagation()
-          setOpen((v) => !v)
-        }}
-        title={rows.map((r) => `${r.warehouseName} ${r.available}`).join(' · ')}
-      >
-        <span
-          className={cn(
-            'font-semibold tabular-nums',
-            size === 'lg' ? 'text-[40px] leading-none' : 'text-[13px]',
-          )}
-        >
-          {total}
-        </span>
-        <ChevronDown
-          className={cn(
-            'size-3.5 text-neutral-400 transition-transform',
-            open && 'rotate-180',
-          )}
-        />
-      </button>
-      {open ? (
-        <div
-          className="absolute left-0 top-full z-20 mt-1 min-w-[200px] rounded-lg border border-neutral-200 bg-white p-2 shadow-lg dark:border-white/10 dark:bg-[#1a1a1a]"
-          onClick={(e) => e.stopPropagation()}
-        >
+      <Popover open={open} onOpenChange={setOpen}>
+        <PopoverTrigger asChild>
+          <button
+            type="button"
+            className="inline-flex items-center gap-1 rounded-md px-1 py-0.5 hover:bg-black/[0.04] dark:hover:bg-white/[0.06]"
+            title={rows.map((r) => `${r.warehouseName} ${r.available}`).join(' · ')}
+          >
+            <span
+              className={cn(
+                'font-semibold tabular-nums',
+                size === 'lg' ? 'text-[40px] leading-none' : 'text-[13px]',
+              )}
+            >
+              {total}
+            </span>
+            <ChevronDown
+              className={cn(
+                'size-3.5 text-neutral-400 transition-transform',
+                open && 'rotate-180',
+              )}
+            />
+          </button>
+        </PopoverTrigger>
+        <PopoverContent align="start" className="min-w-[200px] p-2">
           <ul className="space-y-1.5">
             {rows.map((r) => (
               <li
@@ -104,8 +100,8 @@ export function WarehouseStockChevron({
               Total en lecture seule — éditez par entrepôt
             </p>
           ) : null}
-        </div>
-      ) : null}
+        </PopoverContent>
+      </Popover>
     </div>
   )
 }

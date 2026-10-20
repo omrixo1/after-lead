@@ -23,6 +23,7 @@ import {
 import { ApiError } from '@/lib/api'
 import { useAuth } from '@/auth/auth-context'
 import { Switch } from '@/components/ui/switch'
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import {
   Sheet,
   SheetContent,
@@ -767,59 +768,55 @@ function StatusSelect({
       global.meaning.toLowerCase().includes(filter.trim().toLowerCase()),
   )
   return (
-    <div className="relative mt-1.5">
-      <button
-        type="button"
-        className={cn(sx.control, 'flex items-center gap-2 text-start')}
-        aria-expanded={open}
-        onClick={() => setOpen((current) => !current)}
-      >
-        <span className="size-2.5 shrink-0 rounded-full" style={{ background: selected?.color ?? '#94a3b8' }} />
-        <span className="min-w-0 flex-1 truncate">{selected?.label ?? value}</span>
-        <ChevronDown className="size-4 shrink-0 text-neutral-400" />
-      </button>
-      {open ? (
-        <>
-          <div className="fixed inset-0 z-10" onClick={() => setOpen(false)} />
-          <div className="absolute inset-x-0 top-full z-20 mt-1 overflow-hidden rounded-xl border border-neutral-200 bg-white shadow-lg dark:border-neutral-700 dark:bg-neutral-900">
-            <div className="relative border-b border-neutral-100 dark:border-neutral-800">
-              <Search className="pointer-events-none absolute start-3 top-1/2 size-3.5 -translate-y-1/2 text-neutral-400" />
-              <input
-                className="w-full bg-transparent py-2 pe-3 ps-8 text-[13px] outline-none"
-                placeholder="Rechercher un statut…"
-                value={filter}
-                autoFocus
-                onChange={(event) => setFilter(event.target.value)}
-              />
-            </div>
-            <div className="max-h-64 overflow-y-auto py-1">
-              {rows.map((global) => (
-                <button
-                  key={global.status}
-                  type="button"
-                  className="flex w-full items-center gap-2 px-3 py-2 text-start hover:bg-neutral-50 dark:hover:bg-neutral-800"
-                  onClick={() => {
-                    onChange(global.status)
-                    setOpen(false)
-                    setFilter('')
-                  }}
-                >
-                  <span className="size-2.5 shrink-0 rounded-full" style={{ background: global.color }} />
-                  <span className="min-w-0 flex-1">
-                    <span className="block truncate text-[13px] font-medium">{global.label}</span>
-                    <span className="block truncate text-[12px] text-neutral-400">{global.meaning}</span>
-                  </span>
-                  {global.status === value ? <Check className="size-4 shrink-0 text-primary" /> : null}
-                </button>
-              ))}
-              {rows.length === 0 ? (
-                <p className="px-3 py-3 text-[13px] text-neutral-500">Aucun statut ne correspond.</p>
-              ) : null}
-            </div>
-          </div>
-        </>
-      ) : null}
-    </div>
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger asChild>
+        <button
+          type="button"
+          className={cn(sx.control, 'mt-1.5 flex items-center gap-2 text-start')}
+          aria-expanded={open}
+        >
+          <span className="size-2.5 shrink-0 rounded-full" style={{ background: selected?.color ?? '#94a3b8' }} />
+          <span className="min-w-0 flex-1 truncate">{selected?.label ?? value}</span>
+          <ChevronDown className="size-4 shrink-0 text-neutral-400" />
+        </button>
+      </PopoverTrigger>
+      <PopoverContent align="start" className="w-[var(--radix-popover-trigger-width)] overflow-hidden p-0">
+        <div className="relative border-b border-neutral-100 dark:border-neutral-800">
+          <Search className="pointer-events-none absolute start-3 top-1/2 size-3.5 -translate-y-1/2 text-neutral-400" />
+          <input
+            className="w-full bg-transparent py-2 pe-3 ps-8 text-[13px] outline-none"
+            placeholder="Rechercher un statut…"
+            value={filter}
+            autoFocus
+            onChange={(event) => setFilter(event.target.value)}
+          />
+        </div>
+        <div className="max-h-64 overflow-y-auto py-1">
+          {rows.map((global) => (
+            <button
+              key={global.status}
+              type="button"
+              className="flex w-full items-center gap-2 px-3 py-2 text-start hover:bg-neutral-50 dark:hover:bg-neutral-800"
+              onClick={() => {
+                onChange(global.status)
+                setOpen(false)
+                setFilter('')
+              }}
+            >
+              <span className="size-2.5 shrink-0 rounded-full" style={{ background: global.color }} />
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-[13px] font-medium">{global.label}</span>
+                <span className="block truncate text-[12px] text-neutral-400">{global.meaning}</span>
+              </span>
+              {global.status === value ? <Check className="size-4 shrink-0 text-primary" /> : null}
+            </button>
+          ))}
+          {rows.length === 0 ? (
+            <p className="px-3 py-3 text-[13px] text-neutral-500">Aucun statut ne correspond.</p>
+          ) : null}
+        </div>
+      </PopoverContent>
+    </Popover>
   )
 }
 

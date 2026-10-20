@@ -20,6 +20,7 @@ import {
   type VariantSearchHit,
   type WarehouseRow,
 } from '@/lib/inventory-api'
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { variantSubtitle } from '@/lib/variant-display'
 import { cn } from '@/lib/utils'
 import { btnPrimary, btnSecondary } from '@/pages/products/products-ui'
@@ -582,22 +583,32 @@ export function StockActionsDialogs({
             </label>
           ) : null}
 
-          <div className="relative">
-            <input
-              ref={searchRef}
-              className={cn(sx.control, 'h-11 rounded-xl px-3.5')}
-              placeholder="Ajouter un produit…"
-              value={search}
-              onChange={(e) => runSearch(e.target.value)}
-              onKeyDown={(e) => void onSearchKeyDown(e)}
-              onFocus={() => {
-                if (hits.length) setSearchOpen(true)
-              }}
-              onBlur={() => window.setTimeout(() => setSearchOpen(false), 150)}
-              disabled={Boolean(lockedReason)}
-            />
-            {searchOpen && hits.length ? (
-              <ul className="absolute inset-x-0 top-[calc(100%+4px)] z-20 max-h-64 overflow-auto rounded-xl border border-neutral-200 bg-white shadow-lg dark:border-white/10 dark:bg-[#242424]">
+          <Popover
+            open={searchOpen && hits.length > 0}
+            onOpenChange={(next) => {
+              if (!next) setSearchOpen(false)
+            }}
+          >
+            <PopoverTrigger asChild>
+              <input
+                ref={searchRef}
+                className={cn(sx.control, 'h-11 rounded-xl px-3.5')}
+                placeholder="Ajouter un produit…"
+                value={search}
+                onChange={(e) => runSearch(e.target.value)}
+                onKeyDown={(e) => void onSearchKeyDown(e)}
+                onFocus={() => {
+                  if (hits.length) setSearchOpen(true)
+                }}
+                disabled={Boolean(lockedReason)}
+              />
+            </PopoverTrigger>
+            <PopoverContent
+              align="start"
+              className="w-[var(--radix-popover-trigger-width)] overflow-hidden p-0"
+              onOpenAutoFocus={(event) => event.preventDefault()}
+            >
+              <ul className="max-h-64 overflow-auto py-1">
                 {hits.map((h) => {
                   const sub = variantSubtitle(h.title)
                   const srcAvail = availIn(h.byWarehouse, sourceWhId, h.available)
@@ -636,8 +647,8 @@ export function StockActionsDialogs({
                   )
                 })}
               </ul>
-            ) : null}
-          </div>
+            </PopoverContent>
+          </Popover>
 
           <ul className="space-y-2">
             {lines.map((line) => {
