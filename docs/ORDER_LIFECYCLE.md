@@ -78,13 +78,13 @@ Types : `order.created`, `order.status_changed`, `order.confirmed`, `order.postp
 
 Charge utile : `eventId`, `type`, `version`, `occurredAt`, `tenantId`, `orderId`, statuts et étapes avant/après, acteur (`user` / `system` / `integration`), `source`, instantané (montant, gouvernorat, boutique, ids produits).
 
-Le dispatcher prend les lignes `PENDING` avec `FOR UPDATE SKIP LOCKED`, les remet en file avec backoff, puis en dead letter après 5 essais. Un reçu `(eventId, consumer)` rend chaque consommateur idempotent. Consommateurs : SSE, notifications in-app, compteurs analytics, automatisations, et plus tard les webhooks sortants marchands.
+Le dispatcher prend les lignes `PENDING` avec `FOR UPDATE SKIP LOCKED`, les remet en file avec backoff, puis en dead letter après 5 essais. Un reçu `(eventId, consumer)` rend chaque consommateur idempotent. Consommateurs : SSE temps réel et compteurs journaliers `OrderDailyCounter`. Les webhooks sortants marchands et une future couche d’automatisations (voir `docs/AUTOMATIONS_FUTURE.md`) se brancheront au même endroit.
 
 Un job compare `enteredAt` au SLA du registre et émet `order.sla_breached` une fois par séjour dans le statut.
 
 ## Couche 3 — Étapes marchandes
 
-`OrderStage` appartient au tenant : nom, description, couleur, position, activée, défaut (un par statut global), équipes. Elle pointe vers **un** code global. La commande a `status` (global) et `stageId`. Les automatisations référencent l’id : renommer l’étape ne casse rien.
+`OrderStage` appartient au tenant : nom, description, couleur, position, activée, défaut (un par statut global), équipes. Elle pointe vers **un** code global. La commande a `status` (global) et `stageId`. Tout ce qui référence une étape utilise son id : renommer l’étape ne casse rien.
 
 - Même statut global : déplacement libre, sans effet stock.
 - Autre statut global : uniquement une transition du registre.
@@ -92,13 +92,6 @@ Un job compare `enteredAt` au SLA du registre et émet `order.sla_breached` une 
 - Onglets Commandes = étapes activées visibles par l’équipe. Propriétaire et admin voient tout.
 - Réglages → Workflow des commandes.
 
-## Couche 4 — Automatisations
+## Au-dessus des trois couches
 
-Réglages → Automatisations. Une règle = déclencheur + conditions + actions.
-
-- Déclencheur : un type d’événement, ou un délai (« reste dans ce statut ou cette étape plus de N heures », via `order.sla_breached` ou le séjour).
-- Conditions : statut global, étape, boutique / provider, gouvernorat, tranche de montant, produits, tentatives, transporteur ou fulfillment, fenêtre horaire.
-- Actions, toujours par les services existants et journalisées : déplacer vers une étape du même statut, exécuter une transition valide (annuler, envoyer au fulfillment), assigner une équipe, poser un tag, planifier un rappel, notifier l’équipe.
-- Sécurité : profondeur max 3, une règle ne se redéclenche pas par sa propre action sur la même commande, plafond d’exécutions, essai à blanc sur les 20 dernières commandes, activation, journal.
-
-Modèles fournis désactivés : injoignable après 3 tentatives, livrée depuis 7 jours sans paiement, montant > 300 TND, échec de livraison vers la file de relance.
+Pas de moteur de règles pour le moment : les Automatisations ont été retirées le 2026-10-20 et seront reconstruites autrement. La spec est gardée dans `docs/AUTOMATIONS_FUTURE.md`. Les comportements qu’elles couvraient restent natifs : l’échec de livraison alimente la file de relance, l’injoignable passe par les résultats d’appel configurables, et `OrderSlaScheduler` émet `order.sla_breached`.

@@ -2,8 +2,6 @@ import { Module, forwardRef } from '@nestjs/common'
 
 import { InventoryModule } from '../inventory/inventory.module'
 import { ShippingModule } from '../shipping/shipping.module'
-import { AutomationController } from './automation.controller'
-import { AutomationEngine } from './automation.service'
 import { OrderLineBackfillService } from './order-line-backfill.service'
 import { OrderLookupService } from './order-lookup.service'
 import { OrderOutboxService } from './order-outbox.service'
@@ -17,7 +15,7 @@ import { OrdersService } from './orders.service'
 
 @Module({
   imports: [forwardRef(() => InventoryModule), forwardRef(() => ShippingModule)],
-  controllers: [OrdersController, OrderWorkflowController, AutomationController],
+  controllers: [OrdersController, OrderWorkflowController],
   providers: [
     OrdersService,
     OrdersEventsService,
@@ -25,7 +23,6 @@ import { OrdersService } from './orders.service'
     OrderOutboxService,
     OrderSlaScheduler,
     OrderWorkflowService,
-    AutomationEngine,
     OrderLineBackfillService,
     OrderLookupService,
   ],
@@ -36,7 +33,6 @@ import { OrdersService } from './orders.service'
     OrderOutboxService,
     OrderSlaScheduler,
     OrderWorkflowService,
-    AutomationEngine,
     OrderLineBackfillService,
     OrderLookupService,
   ],

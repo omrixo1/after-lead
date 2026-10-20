@@ -355,8 +355,6 @@ export class OrderTransitionService implements OnModuleInit {
         ...draft,
         extra: {
           ...(ctx.silent ? { skipLive: true } : {}),
-          ...(ctx.automationDepth ? { automationDepth: ctx.automationDepth } : {}),
-          ...(ctx.causedByRuleId ? { causedByRuleId: ctx.causedByRuleId } : {}),
         },
       })),
     )

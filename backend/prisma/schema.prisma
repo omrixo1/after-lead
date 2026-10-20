@@ -45,7 +45,6 @@ model Tenant {
   fulfillmentAccounts FulfillmentAccount[]
   workTeams           WorkTeam[]
   orderStages         OrderStage[]
-  automationRules     AutomationRule[]
   confirmationOutcomeStages ConfirmationOutcomeStage[]
 }
 
@@ -1103,40 +1102,6 @@ model OrderDailyCounter {
   value    Int      @default(0)
 
   @@unique([tenantId, day, metric])
-}
-
-model AutomationRule {
-  id          String                @id @default(cuid())
-  tenantId    String
-  tenant      Tenant                @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  name        String
-  enabled     Boolean               @default(false)
-  templateKey String?
-  trigger     Json
-  conditions  Json
-  actions     Json
-  createdAt   DateTime              @default(now())
-  updatedAt   DateTime              @updatedAt
-  executions  AutomationExecution[]
-
-  @@unique([tenantId, templateKey])
-  @@index([tenantId, enabled])
-}
-
-model AutomationExecution {
-  id        String         @id @default(cuid())
-  ruleId    String
-  rule      AutomationRule @relation(fields: [ruleId], references: [id], onDelete: Cascade)
-  tenantId  String
-  orderId   String?
-  eventId   String?
-  dryRun    Boolean        @default(false)
-  status    String
-  detail    Json?
-  createdAt DateTime       @default(now())
-
-  @@index([ruleId, createdAt])
-  @@index([tenantId, createdAt])
 }
 
 enum ProductStatus {
