@@ -526,7 +526,7 @@ export function WorkflowPage() {
                   onDragEnd={(event) => void onDragEnd(selected.status, event)}
                 >
                   <SortableContext items={selectedStages.map((stage) => stage.id)} strategy={verticalListSortingStrategy}>
-                    <div className="overflow-hidden rounded-xl border border-neutral-100 dark:border-neutral-800">
+                    <div className="rounded-xl border border-neutral-100 dark:border-neutral-800">
                       {selectedStages.map((stage) => (
                         <StageRow
                           key={stage.id}
