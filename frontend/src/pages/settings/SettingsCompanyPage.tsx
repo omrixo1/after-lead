@@ -193,7 +193,7 @@ export function SettingsCompanyPage() {
 
       <div className="space-y-5">
         <SettingsSection title="Identité" description="Raison sociale, nom commercial et logo.">
-          <div className="grid gap-x-3 sm:grid-cols-2">
+          <div className="grid gap-x-3 md:grid-cols-2 xl:grid-cols-3">
             <SettingsField label="Raison sociale">
               <Input
                 className={sx.control}
@@ -214,7 +214,7 @@ export function SettingsCompanyPage() {
                 }
               />
             </SettingsField>
-            <SettingsField label="MF (matricule fiscal)" className="sm:col-span-2">
+            <SettingsField label="MF (matricule fiscal)" className="md:col-span-2 xl:col-span-3">
               <Input
                 className={sx.control}
                 disabled={!canManage}
@@ -225,7 +225,7 @@ export function SettingsCompanyPage() {
                 }
               />
             </SettingsField>
-            <SettingsField label="RNE (optionnel)" className="sm:col-span-2">
+            <SettingsField label="RNE (optionnel)" className="md:col-span-2 xl:col-span-3">
               <Input
                 className={sx.control}
                 disabled={!canManage}
@@ -281,7 +281,7 @@ export function SettingsCompanyPage() {
         </SettingsSection>
 
         <SettingsSection title="Contact" description="Coordonnées affichées sur les documents.">
-          <div className="grid gap-x-3 sm:grid-cols-2">
+          <div className="grid gap-x-3 md:grid-cols-2 xl:grid-cols-3">
             <SettingsField label="Téléphone *">
               <Input
                 className={sx.control}
@@ -304,7 +304,7 @@ export function SettingsCompanyPage() {
                 }
               />
             </SettingsField>
-            <SettingsField label="Site web" className="sm:col-span-2">
+            <SettingsField label="Site web" className="md:col-span-2 xl:col-span-3">
               <Input
                 className={sx.control}
                 disabled={!canManage}
@@ -319,8 +319,8 @@ export function SettingsCompanyPage() {
         </SettingsSection>
 
         <SettingsSection title="Adresse" description="Adresse d’expédition par défaut.">
-          <div className="grid gap-x-3 sm:grid-cols-2">
-            <SettingsField label="Adresse *" className="sm:col-span-2">
+          <div className="grid gap-x-3 md:grid-cols-2 xl:grid-cols-3">
+            <SettingsField label="Adresse *" className="md:col-span-2 xl:col-span-3">
               <Input
                 className={sx.control}
                 disabled={!canManage}
@@ -350,7 +350,7 @@ export function SettingsCompanyPage() {
                 }
               />
             </SettingsField>
-            <SettingsField label="Gouvernorat" className="sm:col-span-2">
+            <SettingsField label="Gouvernorat" className="md:col-span-2 xl:col-span-3">
               <select
                 className={sx.control}
                 disabled={!canManage}
@@ -375,6 +375,7 @@ export function SettingsCompanyPage() {
         </SettingsSection>
 
         <SettingsSection title="Fiscalité" description="Taux TVA par défaut pour les bordereaux.">
+          <div className="grid gap-x-3 md:grid-cols-2 xl:grid-cols-3">
           <SettingsField label="Taux TVA par défaut (%)">
             <Input
               type="number"
@@ -389,6 +390,7 @@ export function SettingsCompanyPage() {
               }
             />
           </SettingsField>
+          </div>
           <p className={sx.help}>
             Aperçu expéditeur : {companySenderSummary(draft)}
           </p>

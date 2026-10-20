@@ -358,33 +358,33 @@ export function WorkflowPage() {
       <SettingsPageHeader
         title="Workflow des commandes"
         description="Personnalisez les étapes affichées dans Commandes. Le statut système reste géré par After Lead."
-        action={
-          <div className="flex items-center gap-2">
-            <button type="button" className={sx.btnSecondary} onClick={() => setAiOpen(true)}>
-              <Sparkles className="size-4" />
-              Construire avec l’IA
-            </button>
-            <button type="button" className={sx.btnPrimary} onClick={() => openCreate()}>
-              <Plus className="size-4" />
-              Nouvelle étape
-            </button>
-          </div>
-        }
       />
+
+      <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="relative w-full max-w-sm">
+          <Search className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-neutral-400" />
+          <input
+            className={cn(sx.control, 'ps-9')}
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            placeholder="Rechercher une étape…"
+            aria-label="Rechercher une étape"
+          />
+        </div>
+        <div className="flex items-center gap-2 self-start sm:self-auto">
+          <button type="button" className={sx.btnSecondary} onClick={() => setAiOpen(true)}>
+            <Sparkles className="size-4" />
+            Construire avec l’IA
+          </button>
+          <button type="button" className={sx.btnPrimary} onClick={() => openCreate()}>
+            <Plus className="size-4" />
+            Nouvelle étape
+          </button>
+        </div>
+      </div>
       {error ? (
         <p className="mb-4 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-[13px] text-red-800">{error}</p>
       ) : null}
-
-      <div className="relative mb-4 max-w-sm">
-        <Search className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-neutral-400" />
-        <input
-          className={cn(sx.control, 'ps-9')}
-          value={query}
-          onChange={(event) => setQuery(event.target.value)}
-          placeholder="Rechercher une étape…"
-          aria-label="Rechercher une étape"
-        />
-      </div>
 
       {selectedIds.size > 0 ? (
         <div className="mb-3 flex flex-wrap items-center gap-2 rounded-xl border border-neutral-200 bg-white px-3 py-2 dark:border-neutral-700 dark:bg-neutral-900">
@@ -407,9 +407,9 @@ export function WorkflowPage() {
         </div>
       ) : null}
 
-      <div className="rounded-xl border border-neutral-200 bg-white dark:border-neutral-700 dark:bg-neutral-900">
+      <div className="overflow-x-auto rounded-xl border border-neutral-200 bg-white dark:border-neutral-700 dark:bg-neutral-900">
         <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={(event) => void onDragEnd(event)}>
-          <table className="w-full text-[13px]">
+          <table className="w-full min-w-[620px] text-[13px]">
             <thead>
               <tr className="border-b border-neutral-200 text-left text-[11px] font-medium uppercase tracking-wide text-neutral-400 dark:border-neutral-700">
                 <th className="w-8 px-2 py-2.5" />
@@ -426,8 +426,8 @@ export function WorkflowPage() {
                 </th>
                 <th className="px-3 py-2.5 font-medium">Étape</th>
                 <th className="px-3 py-2.5 font-medium">Statut système</th>
-                <th className="px-3 py-2.5 font-medium">Équipes</th>
-                <th className="px-3 py-2.5 font-medium">Affichée</th>
+                <th className="w-px whitespace-nowrap px-3 py-2.5 text-right font-medium">Équipes</th>
+                <th className="w-px whitespace-nowrap px-3 py-2.5 text-right font-medium">Affichée</th>
               </tr>
             </thead>
             <SortableContext items={filteredStages.map((stage) => stage.id)} strategy={verticalListSortingStrategy}>
@@ -461,7 +461,7 @@ export function WorkflowPage() {
 
       <div className="mt-8">
         <SettingsSection title="Issues d’appel" description="Optionnel. Sinon la commande va dans l’étape par défaut du nouveau statut.">
-          <div className="grid gap-3 sm:grid-cols-2">
+          <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
             {OUTCOMES.map((outcome) => (
               <label key={outcome.id} className="flex flex-col gap-1 text-[13px]">
                 <span className={sx.label}>{outcome.label}</span>
@@ -1071,11 +1071,11 @@ function FlatStageRow({
           {stage.globalLabel}
         </span>
       </td>
-      <td className="px-3 py-2">
+      <td className="whitespace-nowrap px-3 py-2 text-right">
         {stage.allTeams ? (
           <span className="text-neutral-500">Toutes</span>
         ) : (
-          <span className="flex flex-wrap gap-1">
+          <span className="flex flex-wrap justify-end gap-1">
             {stage.teams.map((team) => (
               <span
                 key={team.id}
@@ -1087,7 +1087,7 @@ function FlatStageRow({
           </span>
         )}
       </td>
-      <td className="px-3 py-2">
+      <td className="whitespace-nowrap px-3 py-2 text-right">
         <Switch
           checked={stage.enabled}
           onCheckedChange={onToggle}

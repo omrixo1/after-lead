@@ -26,15 +26,15 @@ export function SettingsLayout() {
       <div className="flex h-full min-h-0 flex-col md:flex-row">
         <aside
           className={cn(
-            'w-full shrink-0 border-b border-neutral-200 bg-white p-4',
+            'w-full shrink-0 border-b border-neutral-200 bg-white p-3',
             'dark:border-neutral-700 dark:bg-neutral-900',
-            'md:sticky md:top-0 md:h-full md:w-[220px] md:overflow-y-auto md:border-b-0 md:border-r md:py-5 md:ps-4 md:pe-3',
+            'md:sticky md:top-0 md:h-full md:w-[220px] md:overflow-y-auto md:border-b-0 md:border-r md:p-4 md:py-5 md:ps-4 md:pe-3',
           )}
         >
-          <p className="mb-2 px-2.5 text-[11px] font-medium uppercase tracking-wide text-neutral-500">
+          <p className="mb-2 hidden px-2.5 text-[11px] font-medium uppercase tracking-wide text-neutral-500 md:block">
             {t('settings.nav.label')}
           </p>
-          <nav className="flex flex-col gap-0.5">
+          <nav className="flex gap-1 overflow-x-auto pb-1 md:flex-col md:gap-0.5 md:overflow-x-visible md:pb-0">
             {SECTIONS.map((section) => {
               const Icon = section.icon
               return (
@@ -43,7 +43,7 @@ export function SettingsLayout() {
                   to={`/app/settings/${section.path}`}
                   className={({ isActive }) =>
                     cn(
-                      'relative flex items-center gap-2.5 rounded-md px-2.5 py-2 text-[14px] font-medium transition-colors',
+                      'relative flex shrink-0 items-center gap-2.5 whitespace-nowrap rounded-md px-2.5 py-2 text-[14px] font-medium transition-colors md:shrink md:whitespace-normal',
                       'text-neutral-700 hover:bg-neutral-100 dark:text-neutral-300 dark:hover:bg-neutral-800',
                       isActive &&
                         'bg-neutral-100 text-neutral-900 dark:bg-neutral-800 dark:text-neutral-50',
@@ -67,9 +67,11 @@ export function SettingsLayout() {
             })}
           </nav>
         </aside>
-        <div className="min-h-0 flex-1 overflow-auto">
-          <div className="px-4 py-5 md:py-6 md:ps-8 md:pe-6">
-            <Outlet />
+        <div className="min-h-0 min-w-0 flex-1 overflow-auto">
+          <div className="px-4 py-5 md:px-6 md:py-6 lg:px-8">
+            <div className="mx-auto w-full max-w-[1600px]">
+              <Outlet />
+            </div>
           </div>
         </div>
       </div>

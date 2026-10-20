@@ -19,6 +19,7 @@ export function SettingsProfilePage() {
         title="Identité"
         description="Informations de votre compte After Lead."
       >
+        <div className="grid gap-x-3 md:grid-cols-2 xl:grid-cols-3">
         <SettingsField label={t('settings.name')}>
           <div className="text-[14px] font-medium text-[var(--settings-title,#171717)]">
             {user?.fullName || '—'}
@@ -34,6 +35,7 @@ export function SettingsProfilePage() {
             {user?.status || '—'}
           </div>
         </SettingsField>
+        </div>
       </SettingsSection>
     </div>
   )

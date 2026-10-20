@@ -28,7 +28,8 @@ export { SettingsPageSkeleton } from './settings-page-skeleton'
  * Neutral scale chosen for WCAG AA on both light cards and dark surfaces.
  */
 export const sx = {
-  page: 'w-full max-w-[880px] pb-8',
+  // Largeur gérée par le layout Réglages (max-w-[1600px] centré).
+  page: 'w-full pb-8',
   title: 'text-[20px] font-semibold leading-7 text-neutral-900 dark:text-neutral-50',
   pageDesc: 'mt-1 text-[14px] leading-5 text-neutral-600 dark:text-neutral-300',
   sectionTitle: 'text-[15px] font-semibold leading-5 text-neutral-900 dark:text-neutral-50',
@@ -252,7 +253,7 @@ export function SettingsDirtyBar({
   return (
     <div
       className={cn(
-        'sticky top-0 z-50 -mx-4 -mt-5 grid md:-ms-8 md:-me-6 md:-mt-6',
+        'sticky top-0 z-50 -mx-4 -mt-5 grid md:-mx-6 md:-mt-6 lg:-mx-8',
         'transition-[grid-template-rows,margin] ease-[cubic-bezier(0.22,1,0.36,1)]',
         'motion-reduce:transition-none',
         visible ? 'mb-5 grid-rows-[1fr]' : 'mb-0 grid-rows-[0fr]',
@@ -275,7 +276,7 @@ export function SettingsDirtyBar({
           )}
           style={{ transitionDuration: `${DIRTY_BAR_MS}ms` }}
         >
-          <div className="mx-auto flex w-full max-w-[880px] flex-wrap items-center justify-between gap-3">
+          <div className="flex w-full flex-wrap items-center justify-between gap-3">
             <div className="flex min-w-0 items-center gap-2.5">
               <span
                 className={cn(

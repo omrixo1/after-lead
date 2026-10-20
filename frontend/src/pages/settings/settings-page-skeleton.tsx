@@ -11,7 +11,7 @@ export function SettingsPageSkeleton({
 }) {
   return (
     <div
-      className="w-full max-w-[880px] pb-8"
+      className="w-full pb-8"
       aria-busy="true"
       aria-label="Chargement des réglages"
     >

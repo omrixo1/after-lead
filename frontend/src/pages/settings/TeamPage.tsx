@@ -138,8 +138,8 @@ export function TeamPage() {
             title={t('team.count').replace('{count}', String(members.length))}
             description="Rôles, objectifs de confirmation et accès."
           >
-            <div className="overflow-hidden rounded-lg border border-[var(--settings-border,#e5e5e5)]">
-              <table className="w-full text-[13px]">
+            <div className="overflow-x-auto rounded-lg border border-[var(--settings-border,#e5e5e5)]">
+              <table className="w-full min-w-[560px] text-[13px]">
                 <thead>
                   <tr className="border-b border-[var(--settings-border,#e5e5e5)] bg-[var(--settings-hover,#f5f5f5)] text-left text-[11px] font-medium uppercase tracking-wide text-[var(--settings-nav-group,#737373)]">
                     <th className="px-3 py-2.5">{t('settings.email')}</th>
