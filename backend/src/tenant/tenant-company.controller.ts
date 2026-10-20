@@ -7,6 +7,7 @@ import { TOKEN_AUDIENCE_APP } from '../auth/token-audience'
 import { RequireAudience } from '../common/decorators/require-audience.decorator'
 import { SkipTenantCheck } from '../common/decorators/skip-tenant.decorator'
 import { TenantRoles } from '../common/decorators/tenant-roles.decorator'
+import { RequirePermission } from '../common/decorators/require-permission.decorator'
 import { TenantRoleGuard } from '../common/guards/tenant-role.guard'
 import { TenantContextService } from '../common/tenant/tenant-context.service'
 import { UpdateTenantCompanyDto } from './dto/update-tenant-company.dto'
@@ -36,7 +37,8 @@ export class TenantCompanyController {
   }
 
   @Patch()
-  @TenantRoles(MembershipRole.OWNER, MembershipRole.TENANT_ADMIN)
+  @TenantRoles(MembershipRole.OWNER, MembershipRole.TENANT_ADMIN, MembershipRole.AGENT, MembershipRole.COURIER)
+  @RequirePermission('settings.manage')
   async patch(@Req() req: AuthedRequest, @Body() body: UpdateTenantCompanyDto) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
     return this.company.patch(tenantId, body, req.user.membershipRole!)

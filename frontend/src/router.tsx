@@ -6,6 +6,7 @@ import { AuthProvider, useAuth } from '@/auth/auth-context'
 import { RequireAuth } from '@/auth/RequireAuth'
 import { RouteErrorFallback } from '@/components/RouteErrorFallback'
 import { AppShell } from '@/components/layout/AppShell'
+import { PermissionGate } from '@/components/PermissionGate'
 import { OutletSkeleton, ShellSkeleton } from '@/components/platform/platform-skeletons'
 import { SettingsPageSkeleton } from '@/pages/settings/settings-page-skeleton'
 import { ConfirmationPage } from '@/pages/orders/ConfirmationPage'
@@ -227,70 +228,90 @@ const router = createBrowserRouter([
               {
                 path: 'orders',
                 element: (
-                  <LazyOutlet>
-                    <OrdersPage />
-                  </LazyOutlet>
+                  <PermissionGate anyOf={['orders.view']}>
+                    <LazyOutlet>
+                      <OrdersPage />
+                    </LazyOutlet>
+                  </PermissionGate>
                 ),
               },
               {
                 path: 'orders/confirmation',
                 // Eager : page agent principale — évite Suspense + chunk au reload.
-                element: <ConfirmationPage />,
+                element: (
+                  <PermissionGate anyOf={['confirmation.view']}>
+                    <ConfirmationPage />
+                  </PermissionGate>
+                ),
               },
               {
                 path: 'orders/supervision',
                 element: (
-                  <LazyOutlet>
-                    <ConfirmationSupervisorPage />
-                  </LazyOutlet>
+                  <PermissionGate anyOf={['supervision.view']}>
+                    <LazyOutlet>
+                      <ConfirmationSupervisorPage />
+                    </LazyOutlet>
+                  </PermissionGate>
                 ),
               },
               {
                 path: 'orders/returns',
                 element: (
-                  <LazyOutlet>
-                    <ReturnsPage />
-                  </LazyOutlet>
+                  <PermissionGate anyOf={['returns.view']}>
+                    <LazyOutlet>
+                      <ReturnsPage />
+                    </LazyOutlet>
+                  </PermissionGate>
                 ),
               },
               {
                 path: 'orders/manifests',
                 element: (
-                  <LazyOutlet>
-                    <ManifestsPage />
-                  </LazyOutlet>
+                  <PermissionGate anyOf={['manifests.view']}>
+                    <LazyOutlet>
+                      <ManifestsPage />
+                    </LazyOutlet>
+                  </PermissionGate>
                 ),
               },
               {
                 path: 'products/inventory',
                 element: (
-                  <LazyOutlet>
-                    <InventoryPage />
-                  </LazyOutlet>
+                  <PermissionGate anyOf={['inventory.view']}>
+                    <LazyOutlet>
+                      <InventoryPage />
+                    </LazyOutlet>
+                  </PermissionGate>
                 ),
               },
               {
                 path: 'products/movements',
                 element: (
-                  <LazyOutlet>
-                    <MovementsPage />
-                  </LazyOutlet>
+                  <PermissionGate anyOf={['inventory.view']}>
+                    <LazyOutlet>
+                      <MovementsPage />
+                    </LazyOutlet>
+                  </PermissionGate>
                 ),
               },
               {
                 path: 'products/unmapped',
                 element: (
-                  <LazyOutlet>
-                    <UnmappedProductsPage />
-                  </LazyOutlet>
+                  <PermissionGate anyOf={['products.view']}>
+                    <LazyOutlet>
+                      <UnmappedProductsPage />
+                    </LazyOutlet>
+                  </PermissionGate>
                 ),
               },
               {
                 path: 'products',
                 element: (
-                  <LazyOutlet>
-                    <ProductsPage />
-                  </LazyOutlet>
+                  <PermissionGate anyOf={['products.view']}>
+                    <LazyOutlet>
+                      <ProductsPage />
+                    </LazyOutlet>
+                  </PermissionGate>
                 ),
                 children: [{ path: ':id' }],
               },
@@ -337,25 +358,31 @@ const router = createBrowserRouter([
                   {
                     path: 'users',
                     element: (
-                      <LazySettings>
-                        <SettingsUsersPage />
-                      </LazySettings>
+                      <PermissionGate anyOf={['users.manage']}>
+                        <LazySettings>
+                          <SettingsUsersPage />
+                        </LazySettings>
+                      </PermissionGate>
                     ),
                   },
                   {
                     path: 'teams',
                     element: (
-                      <LazySettings>
-                        <SettingsTeamsPage />
-                      </LazySettings>
+                      <PermissionGate anyOf={['users.manage']}>
+                        <LazySettings>
+                          <SettingsTeamsPage />
+                        </LazySettings>
+                      </PermissionGate>
                     ),
                   },
                   {
                     path: 'presence',
                     element: (
-                      <LazySettings>
-                        <SettingsPresencePage />
-                      </LazySettings>
+                      <PermissionGate anyOf={['users.manage']}>
+                        <LazySettings>
+                          <SettingsPresencePage />
+                        </LazySettings>
+                      </PermissionGate>
                     ),
                   },
                   {
@@ -365,9 +392,11 @@ const router = createBrowserRouter([
                   {
                     path: 'workflow',
                     element: (
-                      <LazySettings>
-                        <SettingsWorkflowPage />
-                      </LazySettings>
+                      <PermissionGate anyOf={['orders.settings']}>
+                        <LazySettings>
+                          <SettingsWorkflowPage />
+                        </LazySettings>
+                      </PermissionGate>
                     ),
                   },
                   {

@@ -23,7 +23,7 @@ import { UserMenu } from '@/components/layout/user-menu'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { academyNavBadge } from '@/lib/academy-ui'
 import { fetchProductStats } from '@/lib/inventory-api'
-import { fetchMyAccess, type MyAccess } from '@/lib/team-api'
+import { useMyAccess } from '@/lib/use-my-access'
 import { useI18n, type MessageKey } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 
@@ -115,21 +115,7 @@ export function AppShell() {
   }, [token, location.pathname])
 
   const canSupervise = canManageApps(user)
-  const [access, setAccess] = useState<MyAccess | null>(null)
-  useEffect(() => {
-    if (!token) return
-    let cancelled = false
-    void fetchMyAccess(token)
-      .then((res) => {
-        if (!cancelled) setAccess(res)
-      })
-      .catch(() => {
-        if (!cancelled) setAccess(null)
-      })
-    return () => {
-      cancelled = true
-    }
-  }, [token])
+  const { access } = useMyAccess(token)
 
   // Masque les entrées dont l’utilisateur n’a pas la permission « Voir ».
   // Admin (ou accès indisponible) : tout reste visible.
@@ -149,6 +135,11 @@ export function AppShell() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [canSupervise, access],
   )
+  const productsChildren = useMemo(
+    () => PRODUCTS_CHILDREN.filter((item) => canSee(item.viewPermission)),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [access],
+  )
 
   return (
     <ShellFrame
@@ -161,6 +152,7 @@ export function AppShell() {
             className="flex min-h-0 flex-1 flex-col gap-[2px] overflow-x-hidden overflow-y-auto"
             aria-label={t('nav.app')}
           >
+            {ordersChildren.length > 0 ? (
             <Collapsible open={collapsed ? false : ordersOpen} onOpenChange={setOrdersOpen}>
               <div className="flex flex-col gap-[2px]">
                 <div className="flex items-center gap-[2px]">
@@ -227,7 +219,9 @@ export function AppShell() {
                 ) : null}
               </div>
             </Collapsible>
+            ) : null}
 
+            {productsChildren.length > 0 ? (
             <Collapsible open={collapsed ? false : productsOpen} onOpenChange={setProductsOpen}>
               <div className="flex flex-col gap-[2px]">
                 <div className="flex items-center gap-[2px]">
@@ -269,7 +263,7 @@ export function AppShell() {
                         'data-[state=open]:animate-none data-[state=closed]:animate-none',
                     )}
                   >
-                    {PRODUCTS_CHILDREN.filter((item) => canSee(item.viewPermission)).map((item) => (
+                    {productsChildren.map((item) => (
                       <NavLink
                         key={item.to}
                         to={item.to}
@@ -292,6 +286,7 @@ export function AppShell() {
                 ) : null}
               </div>
             </Collapsible>
+            ) : null}
           </nav>
           <div className="mt-[8px] flex flex-col gap-[2px]">
             <NavLink

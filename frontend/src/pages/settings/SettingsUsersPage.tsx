@@ -28,6 +28,7 @@ import {
   type SettingsUserRow,
   type WorkTeamDetailed,
 } from '@/lib/team-api'
+import { useMyAccess } from '@/lib/use-my-access'
 import { cn } from '@/lib/utils'
 import {
   SettingsPageHeader,
@@ -98,7 +99,8 @@ type DrawerState =
 
 export function SettingsUsersPage() {
   const { token, user } = useAuth()
-  const manage = canManageTeam(user)
+  const { can: canPerm } = useMyAccess(token)
+  const manage = canManageTeam(user) || canPerm('users.manage')
   const [members, setMembers] = useState<SettingsUserRow[]>([])
   const [invitations, setInvitations] = useState<SettingsInvitationRow[]>([])
   const [teamsDetailed, setTeamsDetailed] = useState<WorkTeamDetailed[]>([])

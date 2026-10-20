@@ -27,6 +27,7 @@ import {
   type SettingsUserRow,
   type WorkTeamDetailed,
 } from '@/lib/team-api'
+import { useMyAccess } from '@/lib/use-my-access'
 import { ALL_PERMISSION_KEYS, PERMISSION_MODULES } from '@/lib/team-permissions'
 import { fetchWorkflow, type WorkflowStage } from '@/lib/workflow-api'
 import { cn } from '@/lib/utils'
@@ -70,7 +71,8 @@ const emptyDraft = (): TeamDraft => ({
 
 export function SettingsTeamsPage() {
   const { token, user } = useAuth()
-  const manage = canManageTeam(user)
+  const { can: canPerm } = useMyAccess(token)
+  const manage = canManageTeam(user) || canPerm('users.manage')
   const [teams, setTeams] = useState<WorkTeamDetailed[]>([])
   const [users, setUsers] = useState<SettingsUserRow[]>([])
   const [stages, setStages] = useState<WorkflowStage[]>([])

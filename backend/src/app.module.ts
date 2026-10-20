@@ -21,6 +21,7 @@ import { ApiKeyGuard } from './common/guards/api-key.guard'
 import { AudienceGuard } from './common/guards/audience.guard'
 import { JwtAuthGuard } from './common/guards/jwt-auth.guard'
 import { TenantGuard } from './common/guards/tenant.guard'
+import { TenantPermissionGuard } from './common/guards/tenant-permission.guard'
 import { TenantThrottlerGuard } from './common/guards/tenant-throttler.guard'
 import { AuthModule } from './auth/auth.module'
 import { PrismaModule } from './prisma/prisma.module'
@@ -88,6 +89,10 @@ import { TenantModule } from './tenant/tenant.module'
     {
       provide: APP_GUARD,
       useClass: TenantThrottlerGuard,
+    },
+    {
+      provide: APP_GUARD,
+      useClass: TenantPermissionGuard,
     },
   ],
 })

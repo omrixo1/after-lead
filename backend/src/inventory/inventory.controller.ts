@@ -19,6 +19,7 @@ import { TOKEN_AUDIENCE_APP } from '../auth/token-audience'
 import { RequireAudience } from '../common/decorators/require-audience.decorator'
 import { SkipTenantCheck } from '../common/decorators/skip-tenant.decorator'
 import { TenantRoles } from '../common/decorators/tenant-roles.decorator'
+import { RequirePermission } from '../common/decorators/require-permission.decorator'
 import { TenantRoleGuard } from '../common/guards/tenant-role.guard'
 import { TenantContextService } from '../common/tenant/tenant-context.service'
 import { AppRegistry } from '../apps/core/app-registry'
@@ -58,6 +59,7 @@ export class InventoryController {
     private readonly orderLineBackfill: OrderLineBackfillService,
   ) {}
 
+  @RequirePermission('inventory.view')
   @Get('warehouses')
   @TenantRoles(...ALL)
   async listWarehouses(
@@ -70,8 +72,9 @@ export class InventoryController {
     })
   }
 
+  @RequirePermission('inventory.adjust')
   @Post('warehouses')
-  @TenantRoles(...MANAGE)
+  @TenantRoles(...ALL)
   async createWarehouse(
     @Req() req: AuthedRequest,
     @Body()
@@ -90,8 +93,9 @@ export class InventoryController {
     return this.warehouses.create(tenantId, body)
   }
 
+  @RequirePermission('inventory.adjust')
   @Patch('warehouses/:id')
-  @TenantRoles(...MANAGE)
+  @TenantRoles(...ALL)
   async updateWarehouse(
     @Req() req: AuthedRequest,
     @Param('id') id: string,
@@ -112,8 +116,9 @@ export class InventoryController {
     return this.warehouses.update(tenantId, id, body)
   }
 
+  @RequirePermission('inventory.adjust')
   @Post('warehouses/reorder')
-  @TenantRoles(...MANAGE)
+  @TenantRoles(...ALL)
   async reorderWarehouses(
     @Req() req: AuthedRequest,
     @Body() body: { orderedIds: string[] },
@@ -126,6 +131,7 @@ export class InventoryController {
   }
 
   /** Emplacements canal → entrepôts (lecture seule, mode Boutique). */
+  @RequirePermission('inventory.view', 'products.view')
   @Get('warehouses/channel-mappings')
   @TenantRoles(...ALL)
   async channelMappings(@Req() req: AuthedRequest) {
@@ -135,6 +141,7 @@ export class InventoryController {
   }
 
   /** @deprecated alias → channel-mappings */
+  @RequirePermission('inventory.view', 'products.view')
   @Get('warehouses/shopify-mappings')
   @TenantRoles(...ALL)
   async shopifyMappingsAlias(@Req() req: AuthedRequest) {
@@ -142,8 +149,9 @@ export class InventoryController {
   }
 
   /** Crée / met à jour les entrepôts depuis les locations canal actives. */
+  @RequirePermission('inventory.adjust')
   @Post('warehouses/sync-channel-locations')
-  @TenantRoles(...MANAGE)
+  @TenantRoles(...ALL)
   async syncChannelLocations(@Req() req: AuthedRequest) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
     const locations = await this.channelInventory.listLocationsForTenant(tenantId)
@@ -151,33 +159,38 @@ export class InventoryController {
   }
 
   /** @deprecated alias → sync-channel-locations */
+  @RequirePermission('inventory.adjust')
   @Post('warehouses/sync-shopify-locations')
-  @TenantRoles(...MANAGE)
+  @TenantRoles(...ALL)
   async syncShopifyLocationsAlias(@Req() req: AuthedRequest) {
     return this.syncChannelLocations(req)
   }
 
+  @RequirePermission('inventory.adjust')
   @Post('warehouses/:id/archive')
-  @TenantRoles(...MANAGE)
+  @TenantRoles(...ALL)
   async archiveWarehouse(@Req() req: AuthedRequest, @Param('id') id: string) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
     return this.warehouses.archive(tenantId, id)
   }
 
+  @RequirePermission('inventory.adjust')
   @Post('warehouses/:id/restore')
-  @TenantRoles(...MANAGE)
+  @TenantRoles(...ALL)
   async restoreWarehouse(@Req() req: AuthedRequest, @Param('id') id: string) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
     return this.warehouses.restore(tenantId, id)
   }
 
+  @RequirePermission('inventory.adjust')
   @Delete('warehouses/:id')
-  @TenantRoles(...MANAGE)
+  @TenantRoles(...ALL)
   async deleteWarehouseAlias(@Req() req: AuthedRequest, @Param('id') id: string) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
     return this.warehouses.archive(tenantId, id)
   }
 
+  @RequirePermission('products.view')
   @Get('products')
   @TenantRoles(...ALL)
   async listProducts(
@@ -210,6 +223,7 @@ export class InventoryController {
     })
   }
 
+  @RequirePermission('products.view')
   @Get('products/stats')
   @TenantRoles(...ALL)
   async productStats(@Req() req: AuthedRequest) {
@@ -217,6 +231,7 @@ export class InventoryController {
     return this.products.stats(tenantId)
   }
 
+  @RequirePermission('products.view')
   @Get('products/:id')
   @TenantRoles(...ALL)
   async getProduct(@Req() req: AuthedRequest, @Param('id') id: string) {
@@ -224,15 +239,17 @@ export class InventoryController {
     return this.products.getOne(tenantId, id)
   }
 
+  @RequirePermission('products.delete')
   @Post('products/:id/archive')
-  @TenantRoles(...MANAGE)
+  @TenantRoles(...ALL)
   async archiveProduct(@Req() req: AuthedRequest, @Param('id') id: string) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
     return this.products.archiveProduct(tenantId, id, req.user.membershipRole ?? undefined)
   }
 
+  @RequirePermission('products.manage')
   @Patch('products/:id')
-  @TenantRoles(...MANAGE)
+  @TenantRoles(...ALL)
   async patchProduct(
     @Req() req: AuthedRequest,
     @Param('id') id: string,
@@ -269,6 +286,7 @@ export class InventoryController {
     )
   }
 
+  @RequirePermission('products.view', 'inventory.view')
   @Get('products-stock-policies')
   @TenantRoles(...ALL)
   async listStockPolicies(@Req() req: AuthedRequest, @Query('q') q?: string) {
@@ -276,6 +294,7 @@ export class InventoryController {
     return this.products.listForStockPolicies(tenantId, q)
   }
 
+  @RequirePermission('products.view', 'inventory.view', 'orders.view')
   @Get('variants/search')
   @TenantRoles(...ALL)
   async searchVariants(
@@ -290,6 +309,7 @@ export class InventoryController {
     })
   }
 
+  @RequirePermission('inventory.view')
   @Get('variants/:id/movements')
   @TenantRoles(...ALL)
   async movements(
@@ -301,8 +321,9 @@ export class InventoryController {
     return this.products.listMovements(tenantId, id, type)
   }
 
+  @RequirePermission('inventory.adjust', 'products.manage')
   @Patch('variants/:id/reorder-point')
-  @TenantRoles(...MANAGE)
+  @TenantRoles(...ALL)
   async reorderPoint(
     @Req() req: AuthedRequest,
     @Param('id') id: string,
@@ -315,8 +336,9 @@ export class InventoryController {
     return this.products.setReorderPoint(tenantId, id, Math.floor(body.reorderPoint))
   }
 
+  @RequirePermission('products.manage', 'inventory.adjust')
   @Patch('variants/:id')
-  @TenantRoles(...MANAGE)
+  @TenantRoles(...ALL)
   async patchVariant(
     @Req() req: AuthedRequest,
     @Param('id') id: string,
@@ -338,6 +360,7 @@ export class InventoryController {
     )
   }
 
+  @RequirePermission('products.view')
   @Get('unmapped')
   @TenantRoles(...ALL)
   async unmapped(@Req() req: AuthedRequest) {
@@ -345,8 +368,9 @@ export class InventoryController {
     return this.products.listUnmapped(tenantId)
   }
 
+  @RequirePermission('products.manage')
   @Post('mappings/:id/link')
-  @TenantRoles(...MANAGE)
+  @TenantRoles(...ALL)
   async linkMapping(
     @Req() req: AuthedRequest,
     @Param('id') id: string,
@@ -362,8 +386,9 @@ export class InventoryController {
     })
   }
 
+  @RequirePermission('products.manage')
   @Post('order-lines/backfill')
-  @TenantRoles(...MANAGE)
+  @TenantRoles(...ALL)
   async backfillOrderLines(
     @Req() req: AuthedRequest,
     @Body() body?: { dryRun?: boolean },
@@ -375,8 +400,9 @@ export class InventoryController {
     })
   }
 
+  @RequirePermission('products.manage')
   @Post('unmapped/link-group')
-  @TenantRoles(...MANAGE)
+  @TenantRoles(...ALL)
   async linkOrderLineGroup(
     @Req() req: AuthedRequest,
     @Body()
@@ -401,8 +427,9 @@ export class InventoryController {
     })
   }
 
+  @RequirePermission('inventory.adjust')
   @Post('receive')
-  @TenantRoles(...MANAGE)
+  @TenantRoles(...ALL)
   async receive(
     @Req() req: AuthedRequest,
     @Body()
@@ -425,8 +452,9 @@ export class InventoryController {
     return { ok: true }
   }
 
+  @RequirePermission('inventory.adjust')
   @Post('adjust')
-  @TenantRoles(...MANAGE)
+  @TenantRoles(...ALL)
   async adjust(
     @Req() req: AuthedRequest,
     @Body()
@@ -450,8 +478,9 @@ export class InventoryController {
     return { ok: true }
   }
 
+  @RequirePermission('inventory.adjust')
   @Post('transfer')
-  @TenantRoles(...MANAGE)
+  @TenantRoles(...ALL)
   async transfer(
     @Req() req: AuthedRequest,
     @Body()
@@ -477,8 +506,9 @@ export class InventoryController {
     })
   }
 
+  @RequirePermission('inventory.view', 'orders.view')
   @Get('orders/:orderId/warehouse-options')
-  @TenantRoles(...MANAGE)
+  @TenantRoles(...ALL)
   async orderWarehouseOptions(
     @Req() req: AuthedRequest,
     @Param('orderId') orderId: string,
@@ -487,8 +517,9 @@ export class InventoryController {
     return this.stock.listWarehouseOptionsForOrder(tenantId, orderId)
   }
 
+  @RequirePermission('inventory.adjust', 'orders.manage')
   @Post('orders/:orderId/warehouse')
-  @TenantRoles(...MANAGE)
+  @TenantRoles(...ALL)
   async changeOrderWarehouse(
     @Req() req: AuthedRequest,
     @Param('orderId') orderId: string,
@@ -504,6 +535,7 @@ export class InventoryController {
     })
   }
 
+  @RequirePermission('inventory.view', 'products.settings')
   @Get('settings')
   @TenantRoles(...ALL)
   async settings(@Req() req: AuthedRequest) {
@@ -511,8 +543,9 @@ export class InventoryController {
     return this.stock.getSettings(tenantId)
   }
 
+  @RequirePermission('products.settings')
   @Patch('settings')
-  @TenantRoles(...MANAGE)
+  @TenantRoles(...ALL)
   async patchSettings(
     @Req() req: AuthedRequest,
     @Body()
@@ -528,8 +561,9 @@ export class InventoryController {
     return this.stock.patchSettings(tenantId, body, req.user.membershipRole ?? undefined)
   }
 
+  @RequirePermission('products.settings')
   @Post('settings/switch-source')
-  @TenantRoles(...MANAGE)
+  @TenantRoles(...ALL)
   async switchSource(
     @Req() req: AuthedRequest,
     @Body()
@@ -607,8 +641,9 @@ export class InventoryController {
     return result
   }
 
+  @RequirePermission('products.manage')
   @Post('catalog/sync/:connectionId')
-  @TenantRoles(...MANAGE)
+  @TenantRoles(...ALL)
   async syncCatalog(
     @Req() req: AuthedRequest,
     @Param('connectionId') connectionId: string,
@@ -633,8 +668,9 @@ export class InventoryController {
   }
 
   /** Comparer stock boutique vs After Lead (OWNER / TENANT_ADMIN). */
+  @RequirePermission('products.view')
   @Get('catalog/compare/:connectionId')
-  @TenantRoles(...MANAGE)
+  @TenantRoles(...ALL)
   async compareCatalog(
     @Req() req: AuthedRequest,
     @Param('connectionId') connectionId: string,
@@ -644,6 +680,7 @@ export class InventoryController {
     return this.catalogCompare.compareConnection(conn)
   }
 
+  @RequirePermission('inventory.view')
   @Get('stock/variants')
   @TenantRoles(...ALL)
   async listStockVariants(
@@ -678,6 +715,7 @@ export class InventoryController {
     })
   }
 
+  @RequirePermission('inventory.view')
   @Get('stock/stats')
   @TenantRoles(...ALL)
   async stockStats(
@@ -694,6 +732,7 @@ export class InventoryController {
     })
   }
 
+  @RequirePermission('inventory.view')
   @Get('movements')
   @TenantRoles(...ALL)
   async listMovementsLedger(
@@ -721,6 +760,7 @@ export class InventoryController {
     })
   }
 
+  @RequirePermission('inventory.view')
   @Get('stock/levels')
   @TenantRoles(...ALL)
   async levels(
@@ -739,6 +779,7 @@ export class InventoryController {
     return Object.fromEntries(map)
   }
 
+  @RequirePermission('inventory.view', 'inventory.adjust')
   @Post('stock/preview')
   @TenantRoles(...ALL)
   async previewStock(
@@ -770,8 +811,9 @@ export class InventoryController {
     )
   }
 
+  @RequirePermission('products.manage', 'inventory.adjust')
   @Post('import-csv')
-  @TenantRoles(...MANAGE)
+  @TenantRoles(...ALL)
   async importCsv(
     @Req() req: AuthedRequest,
     @Body() body: { csv?: string; reason?: string; warehouseId?: string },
@@ -788,8 +830,9 @@ export class InventoryController {
     })
   }
 
+  @RequirePermission('products.manage')
   @Patch('variants/:id/bundle')
-  @TenantRoles(...MANAGE)
+  @TenantRoles(...ALL)
   async setBundle(
     @Req() req: AuthedRequest,
     @Param('id') id: string,

@@ -166,6 +166,22 @@ describe('Confirmation queue', () => {
       },
     })
 
+    // Nouvelle règle : les permissions d’un AGENT viennent de ses équipes.
+    // Les agents de test rejoignent une équipe Confirmation (voir + agir).
+    const team = await prisma.workTeam.create({
+      data: {
+        tenantId,
+        name: 'Confirmation test',
+        permissions: ['confirmation.view', 'confirmation.act', 'orders.view'],
+      },
+    })
+    await prisma.workTeamMember.createMany({
+      data: [
+        { teamId: team.id, userId: agentAId },
+        { teamId: team.id, userId: agentBId },
+      ],
+    })
+
     ownerToken = await login(ownerEmail)
     agentAToken = await login(agentAEmail)
     agentBToken = await login(agentBEmail)
@@ -183,6 +199,8 @@ describe('Confirmation queue', () => {
       await prisma.orderStatusHistory.deleteMany({ where: { orderId: { in: orderIds } } })
       await prisma.order.deleteMany({ where: { id: { in: orderIds } } })
     }
+    await prisma.workTeamMember.deleteMany({ where: { team: { tenantId: { in: [tenantId, otherTenantId] } } } })
+    await prisma.workTeam.deleteMany({ where: { tenantId: { in: [tenantId, otherTenantId] } } })
     await prisma.membership.deleteMany({ where: { tenantId: { in: [tenantId, otherTenantId] } } })
     await prisma.user.deleteMany({
       where: { email: { in: [ownerEmail, agentAEmail, agentBEmail, otherOwnerEmail] } },
@@ -733,6 +751,10 @@ describe('Confirmation queue', () => {
       await prisma.membership.create({
         data: { userId: u.id, tenantId, role: MembershipRole.AGENT },
       })
+      const concTeam = await prisma.workTeam.findFirst({ where: { tenantId, name: 'Confirmation test' } })
+      if (concTeam) {
+        await prisma.workTeamMember.create({ data: { teamId: concTeam.id, userId: u.id } })
+      }
       tokens.push(await login(email))
     }
     for (let i = 0; i < 12; i++) {

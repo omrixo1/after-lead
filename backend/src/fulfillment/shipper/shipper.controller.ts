@@ -7,6 +7,7 @@ import { TOKEN_AUDIENCE_APP } from '../../auth/token-audience'
 import { RequireAudience } from '../../common/decorators/require-audience.decorator'
 import { SkipTenantCheck } from '../../common/decorators/skip-tenant.decorator'
 import { TenantRoles } from '../../common/decorators/tenant-roles.decorator'
+import { RequirePermission } from '../../common/decorators/require-permission.decorator'
 import { TenantRoleGuard } from '../../common/guards/tenant-role.guard'
 import { TenantContextService } from '../../common/tenant/tenant-context.service'
 import { PrismaService } from '../../prisma/prisma.service'
@@ -19,7 +20,7 @@ const MANAGERS = [MembershipRole.OWNER, MembershipRole.TENANT_ADMIN] as const
 @SkipTenantCheck()
 @RequireAudience(TOKEN_AUDIENCE_APP)
 @UseGuards(TenantRoleGuard)
-@TenantRoles(...MANAGERS)
+@TenantRoles(MembershipRole.OWNER, MembershipRole.TENANT_ADMIN, MembershipRole.AGENT, MembershipRole.COURIER)
 export class ShipperController {
   constructor(
     private readonly shipper: ShipperService,
@@ -27,21 +28,25 @@ export class ShipperController {
     private readonly prisma: PrismaService,
   ) {}
 
+  @RequirePermission('delivery.manage')
   @Post('test')
   test(@Body() body: { apiKey: string }) {
     return this.shipper.testKey(body.apiKey ?? '')
   }
 
+  @RequirePermission('delivery.manage')
   @Post('connect')
   async connect(@Body() body: { apiKey: string }, @Req() req: Authed) {
     return this.shipper.connect({ tenantId: await this.tenants.resolveTenantId(req.user), apiKey: body.apiKey ?? '' })
   }
 
+  @RequirePermission('delivery.manage')
   @Post('disconnect')
   async disconnect(@Req() req: Authed) {
     return this.shipper.disconnect(await this.tenants.resolveTenantId(req.user))
   }
 
+  @RequirePermission('delivery.view')
   @Get('account')
   async account(@Req() req: Authed) {
     const tenantId = await this.tenants.resolveTenantId(req.user)
@@ -62,6 +67,7 @@ export class ShipperController {
     }
   }
 
+  @RequirePermission('delivery.manage')
   @Patch('settings')
   async settings(
     @Req() req: Authed,
@@ -78,6 +84,7 @@ export class ShipperController {
     })
   }
 
+  @RequirePermission('delivery.manage')
   @Post('sync')
   async sync(@Req() req: Authed) {
     const tenantId = await this.tenants.resolveTenantId(req.user)
@@ -88,11 +95,13 @@ export class ShipperController {
     return { ok: true }
   }
 
+  @RequirePermission('delivery.view')
   @Get('divisions')
   async divisions(@Req() req: Authed) {
     return this.shipper.divisions(await this.tenants.resolveTenantId(req.user))
   }
 
+  @RequirePermission('delivery.view', 'products.view')
   @Get('unmapped')
   async unmapped(@Req() req: Authed) {
     const tenantId = await this.tenants.resolveTenantId(req.user)
@@ -107,6 +116,7 @@ export class ShipperController {
     return { items }
   }
 
+  @RequirePermission('delivery.manage', 'products.manage')
   @Post('unmapped/:id/link')
   async link(@Req() req: Authed, @Param('id') id: string, @Body() body: { variantId: string }) {
     const tenantId = await this.tenants.resolveTenantId(req.user)
@@ -122,6 +132,7 @@ export class ShipperController {
     return { ok: true }
   }
 
+  @RequirePermission('delivery.manage', 'orders.manage')
   @Post('orders/send')
   async send(@Req() req: Authed, @Body() body: { orderIds: string[] }) {
     return this.shipper.sendOrders({
@@ -131,6 +142,7 @@ export class ShipperController {
     })
   }
 
+  @RequirePermission('delivery.manage', 'orders.manage')
   @Post('orders/:id/cancel')
   async cancel(@Req() req: Authed, @Param('id') id: string) {
     return this.shipper.cancel({

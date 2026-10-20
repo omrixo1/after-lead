@@ -19,6 +19,7 @@ import { TOKEN_AUDIENCE_APP } from '../auth/token-audience'
 import { RequireAudience } from '../common/decorators/require-audience.decorator'
 import { SkipTenantCheck } from '../common/decorators/skip-tenant.decorator'
 import { TenantRoles } from '../common/decorators/tenant-roles.decorator'
+import { RequirePermission } from '../common/decorators/require-permission.decorator'
 import { TenantRoleGuard } from '../common/guards/tenant-role.guard'
 import { TenantContextService } from '../common/tenant/tenant-context.service'
 import { AssignmentService } from './assignment.service'
@@ -58,6 +59,7 @@ export class ConfirmationController {
    * SSE tenant-scoped. Auth: Bearer (fetch) — le client appelle /next pour le lock.
    * Event: order.available
    */
+  @RequirePermission('confirmation.view', 'confirmation.view_assigned')
   @Get('stream')
   async stream(@Req() req: AuthedRequest, @Res() res: Response) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
@@ -89,8 +91,9 @@ export class ConfirmationController {
     req.on('error', cleanup)
   }
 
+  @RequirePermission('supervision.view')
   @Get('supervisor/stream')
-  @TenantRoles(...MANAGERS)
+  @TenantRoles(...ALL)
   async supervisorStream(@Req() req: AuthedRequest, @Res() res: Response) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
     res.status(200)
@@ -123,18 +126,21 @@ export class ConfirmationController {
     req.on('error', cleanup)
   }
 
+  @RequirePermission('confirmation.view', 'confirmation.view_assigned')
   @Get('session')
   async session(@Req() req: AuthedRequest) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
     return this.confirmation.sessionState(tenantId, req.user.sub)
   }
 
+  @RequirePermission('confirmation.view', 'confirmation.view_assigned')
   @Post('session/start')
   async start(@Req() req: AuthedRequest) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
     return this.confirmation.startSession(tenantId, req.user.sub)
   }
 
+  @RequirePermission('confirmation.view', 'confirmation.view_assigned')
   @Post('session/pause')
   async pause(
     @Req() req: AuthedRequest,
@@ -144,18 +150,21 @@ export class ConfirmationController {
     return this.confirmation.pauseSession(tenantId, req.user.sub, body?.pauseReason)
   }
 
+  @RequirePermission('confirmation.view', 'confirmation.view_assigned')
   @Post('session/resume')
   async resume(@Req() req: AuthedRequest) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
     return this.confirmation.resumeSession(tenantId, req.user.sub)
   }
 
+  @RequirePermission('confirmation.view', 'confirmation.view_assigned')
   @Post('session/end')
   async end(@Req() req: AuthedRequest) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
     return this.confirmation.endSession(tenantId, req.user.sub)
   }
 
+  @RequirePermission('confirmation.view', 'confirmation.view_assigned')
   @Post('presence')
   async presence(
     @Req() req: AuthedRequest,
@@ -176,24 +185,28 @@ export class ConfirmationController {
     )
   }
 
+  @RequirePermission('confirmation.view', 'confirmation.act')
   @Post('release-locks')
   async releaseLocks(@Req() req: AuthedRequest) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
     return this.confirmation.releaseLocks(tenantId, req.user.sub)
   }
 
+  @RequirePermission('confirmation.view', 'confirmation.view_assigned', 'supervision.view')
   @Get('stats')
   async stats(@Req() req: AuthedRequest) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
     return this.confirmation.stats(tenantId, req.user.sub)
   }
 
+  @RequirePermission('confirmation.view', 'confirmation.view_assigned')
   @Get('next')
   async next(@Req() req: AuthedRequest) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
     return this.confirmation.next(tenantId, req.user.sub)
   }
 
+  @RequirePermission('confirmation.view', 'confirmation.view_assigned')
   @Post('heartbeat')
   async heartbeat(@Req() req: AuthedRequest) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
@@ -201,21 +214,24 @@ export class ConfirmationController {
   }
 
   /** Rappels programmés — supervision uniquement (KPIs / diagnostic). */
+  @RequirePermission('confirmation.view', 'confirmation.view_assigned')
   @Get('my-callbacks')
-  @TenantRoles(...MANAGERS)
+  @TenantRoles(...ALL)
   async myCallbacks(@Req() req: AuthedRequest) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
     return this.confirmation.myCallbacks(tenantId, req.user.sub)
   }
 
   /** Tous les rappels programmés (à venir + en retard) — supervision uniquement. */
+  @RequirePermission('confirmation.view', 'supervision.view')
   @Get('scheduled-callbacks')
-  @TenantRoles(...MANAGERS)
+  @TenantRoles(...ALL)
   async scheduledCallbacks(@Req() req: AuthedRequest) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
     return this.confirmation.listScheduledCallbacks(tenantId)
   }
 
+  @RequirePermission('confirmation.act')
   @Post('outcome')
   async outcome(
     @Req() req: AuthedRequest,
@@ -246,12 +262,14 @@ export class ConfirmationController {
     })
   }
 
+  @RequirePermission('confirmation.act')
   @Post('skip')
   async skip(@Req() req: AuthedRequest) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
     return this.confirmation.skip(tenantId, req.user.sub)
   }
 
+  @RequirePermission('confirmation.act')
   @Post('undo/:attemptId')
   async undo(@Req() req: AuthedRequest, @Param('attemptId') attemptId: string) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
@@ -259,6 +277,7 @@ export class ConfirmationController {
   }
 
   /** Lecture OK pour agents (scripts, allowAgentFilters, slaHours…). */
+  @RequirePermission('confirmation.settings')
   @Get('settings')
   async getSettings(@Req() req: AuthedRequest) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
@@ -266,6 +285,7 @@ export class ConfirmationController {
   }
 
   /** Patch réservé OWNER / TENANT_ADMIN (priorisation, poids, scripts…). */
+  @RequirePermission('confirmation.settings')
   @Patch('settings')
   async patchSettings(
     @Req() req: AuthedRequest,
@@ -281,15 +301,17 @@ export class ConfirmationController {
     return this.confirmation.updateSettings(tenantId, body)
   }
 
+  @RequirePermission('supervision.view')
   @Get('assignment/supervision')
-  @TenantRoles(...MANAGERS)
+  @TenantRoles(...ALL)
   async assignmentSupervision(@Req() req: AuthedRequest) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
     return this.assignments.supervision(tenantId)
   }
 
+  @RequirePermission('orders.assign')
   @Post('assignment/orders/:id/reassign')
-  @TenantRoles(...MANAGERS)
+  @TenantRoles(...ALL)
   async assignmentReassign(
     @Req() req: AuthedRequest,
     @Param('id') id: string,
@@ -299,8 +321,9 @@ export class ConfirmationController {
     return this.assignments.reassign(tenantId, id, body.userId)
   }
 
+  @RequirePermission('orders.assign')
   @Post('assignment/reassign-offline')
-  @TenantRoles(...MANAGERS)
+  @TenantRoles(...ALL)
   async assignmentReassignOffline(@Req() req: AuthedRequest) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
     const settings = await this.confirmation.getSettings(tenantId)
@@ -309,25 +332,29 @@ export class ConfirmationController {
     }
   }
 
+  @RequirePermission('supervision.view', 'orders.assign')
   @Get('unreachable')
-  @TenantRoles(...MANAGERS)
+  @TenantRoles(...ALL)
   async unreachable(@Req() req: AuthedRequest) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
     return this.confirmation.listUnreachable(tenantId)
   }
 
+  @RequirePermission('confirmation.view', 'supervision.view')
   @Get('orders/:id/attempts')
   async attempts(@Req() req: AuthedRequest, @Param('id') id: string) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
     return this.confirmation.listAttempts(tenantId, id)
   }
 
+  @RequirePermission('confirmation.view', 'confirmation.view_assigned')
   @Patch('prefs')
   async prefs(@Req() req: AuthedRequest, @Body() body: ConfirmationPrefs) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
     return this.confirmation.savePrefs(tenantId, req.user.sub, body)
   }
 
+  @RequirePermission('confirmation.act', 'orders.manage')
   @Patch('order/:id')
   async patchOrder(
     @Req() req: AuthedRequest,
@@ -357,8 +384,9 @@ export class ConfirmationController {
     return this.confirmation.patchOrder(tenantId, req.user.sub, id, body)
   }
 
+  @RequirePermission('confirmation.settings')
   @Patch('members/:membershipId/daily-goal')
-  @TenantRoles(...MANAGERS)
+  @TenantRoles(...ALL)
   async setGoal(
     @Req() req: AuthedRequest,
     @Param('membershipId') membershipId: string,
@@ -370,22 +398,25 @@ export class ConfirmationController {
 
   // ─── Supervision ─────────────────────────────────────────────
 
+  @RequirePermission('supervision.view')
   @Get('supervisor/board')
-  @TenantRoles(...MANAGERS)
+  @TenantRoles(...ALL)
   async supervisorBoard(@Req() req: AuthedRequest) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
     return this.supervisor.board(tenantId)
   }
 
+  @RequirePermission('supervision.view')
   @Post('supervisor/release/:orderId')
-  @TenantRoles(...MANAGERS)
+  @TenantRoles(...ALL)
   async supervisorRelease(@Req() req: AuthedRequest, @Param('orderId') orderId: string) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
     return this.supervisor.releaseLock(tenantId, orderId)
   }
 
+  @RequirePermission('supervision.view')
   @Post('supervisor/force-presence')
-  @TenantRoles(...MANAGERS)
+  @TenantRoles(...ALL)
   async supervisorForcePresence(
     @Req() req: AuthedRequest,
     @Body() body: { userId: string; status: 'PAUSE' | 'OFFLINE'; pauseReason?: string },
@@ -394,15 +425,17 @@ export class ConfirmationController {
     return this.supervisor.forcePresence(tenantId, body.userId, body.status, body.pauseReason)
   }
 
+  @RequirePermission('confirmation.settings')
   @Get('dispatch-rules')
-  @TenantRoles(...MANAGERS)
+  @TenantRoles(...ALL)
   async listRules(@Req() req: AuthedRequest) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
     return this.supervisor.listRules(tenantId)
   }
 
+  @RequirePermission('confirmation.settings')
   @Post('dispatch-rules')
-  @TenantRoles(...MANAGERS)
+  @TenantRoles(...ALL)
   async upsertRule(
     @Req() req: AuthedRequest,
     @Body()
@@ -421,22 +454,25 @@ export class ConfirmationController {
     return this.supervisor.upsertRule(tenantId, body)
   }
 
+  @RequirePermission('confirmation.settings')
   @Delete('dispatch-rules/:id')
-  @TenantRoles(...MANAGERS)
+  @TenantRoles(...ALL)
   async deleteRule(@Req() req: AuthedRequest, @Param('id') id: string) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
     return this.supervisor.deleteRule(tenantId, id)
   }
 
+  @RequirePermission('confirmation.settings')
   @Get('teams')
-  @TenantRoles(...MANAGERS)
+  @TenantRoles(...ALL)
   async listTeams(@Req() req: AuthedRequest) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
     return this.supervisor.listTeams(tenantId)
   }
 
+  @RequirePermission('confirmation.settings')
   @Post('teams')
-  @TenantRoles(...MANAGERS)
+  @TenantRoles(...ALL)
   async upsertTeam(
     @Req() req: AuthedRequest,
     @Body() body: { id?: string; name: string; memberUserIds?: string[] },

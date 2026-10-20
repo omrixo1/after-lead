@@ -20,6 +20,7 @@ import { TOKEN_AUDIENCE_APP } from '../auth/token-audience'
 import { RequireAudience } from '../common/decorators/require-audience.decorator'
 import { SkipTenantCheck } from '../common/decorators/skip-tenant.decorator'
 import { TenantRoles } from '../common/decorators/tenant-roles.decorator'
+import { RequirePermission } from '../common/decorators/require-permission.decorator'
 import { TenantRoleGuard } from '../common/guards/tenant-role.guard'
 import { TenantContextService } from '../common/tenant/tenant-context.service'
 import { publicLifecycle } from '../apps/core/lifecycle'
@@ -59,6 +60,7 @@ export class OrdersController {
    * SSE tenant-scoped — events: orders.created, orders.updated.
    * Le client rafraîchit la liste / compteurs ; poll 45s = fallback.
    */
+@RequirePermission('orders.view', 'orders.view_assigned', 'returns.view', 'confirmation.view')
   @Get('stream')
   async stream(@Req() req: AuthedRequest, @Res() res: Response) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
@@ -87,6 +89,7 @@ export class OrdersController {
     req.on('error', cleanup)
   }
 
+@RequirePermission('orders.view', 'orders.view_assigned', 'returns.view')
   @Get()
   async list(
     @Req() req: AuthedRequest,
@@ -135,6 +138,7 @@ export class OrdersController {
   }
 
   /** Select-all : IDs de toutes les commandes matching les filtres (pas seulement la page). */
+@RequirePermission('orders.view', 'orders.view_assigned', 'returns.view')
   @Get('ids')
   async listIds(
     @Req() req: AuthedRequest,
@@ -172,6 +176,7 @@ export class OrdersController {
     })
   }
 
+@RequirePermission('orders.view', 'orders.view_assigned', 'returns.view')
   @Get('counts')
   async counts(
     @Req() req: AuthedRequest,
@@ -200,11 +205,13 @@ export class OrdersController {
   }
 
   /** Codes stables du cycle de vie. Les libellés sont indicatifs ; l’UI traduit. */
+@RequirePermission('orders.view', 'orders.view_assigned')
   @Get('lifecycle')
   lifecycle() {
     return publicLifecycle()
   }
 
+@RequirePermission('orders.view', 'orders.view_assigned')
   @Get('sources')
   async sources(@Req() req: AuthedRequest) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
@@ -215,6 +222,7 @@ export class OrdersController {
    * Identification colis lecture seule (douchette globale).
    * Ne modifie rien — audit `order.lookup`. Autre tenant → non reconnu.
    */
+@RequirePermission('orders.view', 'orders.view_assigned', 'confirmation.view', 'confirmation.view_assigned')
   @Get('lookup')
   async lookup(@Req() req: AuthedRequest, @Query('code') code?: string) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
@@ -230,12 +238,14 @@ export class OrdersController {
     })
   }
 
+@RequirePermission('orders.view', 'orders.view_assigned', 'returns.view')
   @Get(':id')
   async getOne(@Req() req: AuthedRequest, @Param('id') id: string) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
     return this.orders.getById(tenantId, id)
   }
 
+@RequirePermission('orders.manage', 'returns.manage')
   @Patch(':id/status')
   async patchStatus(
     @Req() req: AuthedRequest,
@@ -271,6 +281,7 @@ export class OrdersController {
   }
 
   /** Remarque livreur / note interne / ouverture colis. */
+@RequirePermission('orders.manage')
   @Patch(':id/label')
   async patchLabel(
     @Req() req: AuthedRequest,
@@ -288,6 +299,7 @@ export class OrdersController {
   }
 
   /** Mise à jour manuelle transporteur / tracking (pré-intégration carrier). */
+@RequirePermission('orders.manage', 'delivery.manage')
   @Patch(':id/carrier')
   async patchCarrier(
     @Req() req: AuthedRequest,
@@ -305,6 +317,7 @@ export class OrdersController {
     return this.orders.patchCarrier(tenantId, id, body ?? {}, req.user.sub)
   }
 
+@RequirePermission('orders.manage')
   @Post()
   async create(
     @Req() req: AuthedRequest,
@@ -329,6 +342,7 @@ export class OrdersController {
     return this.orders.createManual(tenantId, req.user.sub, body)
   }
 
+@RequirePermission('orders.delete')
   @Delete(':id')
   async remove(@Req() req: AuthedRequest, @Param('id') id: string) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)

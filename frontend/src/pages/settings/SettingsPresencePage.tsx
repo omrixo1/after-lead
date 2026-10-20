@@ -5,6 +5,7 @@ import { canManageTeam } from '@/auth/access'
 import { useAuth } from '@/auth/auth-context'
 import { Switch } from '@/components/ui/switch'
 import { fetchPresenceSettings, savePresenceSettings } from '@/lib/team-api'
+import { useMyAccess } from '@/lib/use-my-access'
 import { cn } from '@/lib/utils'
 import {
   SettingsPageHeader,
@@ -18,7 +19,8 @@ import {
 
 export function SettingsPresencePage() {
   const { token, user } = useAuth()
-  const manage = canManageTeam(user)
+  const { can: canPerm } = useMyAccess(token)
+  const manage = canManageTeam(user) || canPerm('users.manage')
   const { toast, showSuccess, showError, dismiss } = useSettingsToast()
   const [enabled, setEnabled] = useState(false)
   const [idleMinutes, setIdleMinutes] = useState(15)

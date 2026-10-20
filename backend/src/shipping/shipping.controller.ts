@@ -21,6 +21,7 @@ import { TOKEN_AUDIENCE_APP } from '../auth/token-audience'
 import { RequireAudience } from '../common/decorators/require-audience.decorator'
 import { SkipTenantCheck } from '../common/decorators/skip-tenant.decorator'
 import { TenantRoles } from '../common/decorators/tenant-roles.decorator'
+import { RequirePermission } from '../common/decorators/require-permission.decorator'
 import { TenantRoleGuard } from '../common/guards/tenant-role.guard'
 import { TenantContextService } from '../common/tenant/tenant-context.service'
 import { CarrierAccountsService } from './carrier-accounts.service'
@@ -47,32 +48,37 @@ export class ShippingController {
     private readonly tenantContext: TenantContextService,
   ) {}
 
+  @RequirePermission('delivery.view')
   @Get('settings')
   async getSettings(@Req() req: AuthedRequest) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
     return this.settings.getSettings(tenantId)
   }
 
+  @RequirePermission('delivery.manage')
   @Patch('settings')
-  @TenantRoles(...MANAGERS)
+  @TenantRoles(...ALL)
   async patchSettings(@Req() req: AuthedRequest, @Body() body: Record<string, unknown>) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
     return this.settings.patchSettings(tenantId, body as never, req.user.membershipRole!)
   }
 
+  @RequirePermission('delivery.view')
   @Get('adapters')
   listAdapters() {
     return { adapters: this.accounts.listAdapters() }
   }
 
+  @RequirePermission('delivery.view')
   @Get('accounts')
   async listAccounts(@Req() req: AuthedRequest) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
     return { items: await this.accounts.list(tenantId) }
   }
 
+  @RequirePermission('delivery.manage')
   @Post('accounts')
-  @TenantRoles(...MANAGERS)
+  @TenantRoles(...ALL)
   async createAccount(@Req() req: AuthedRequest, @Body() body: Record<string, unknown>) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
     return this.accounts.create(tenantId, req.user.membershipRole!, {
@@ -84,8 +90,9 @@ export class ShippingController {
     })
   }
 
+  @RequirePermission('delivery.manage')
   @Patch('accounts/:id')
-  @TenantRoles(...MANAGERS)
+  @TenantRoles(...ALL)
   async updateAccount(
     @Req() req: AuthedRequest,
     @Param('id') id: string,
@@ -95,8 +102,9 @@ export class ShippingController {
     return this.accounts.update(tenantId, id, req.user.membershipRole!, body as never)
   }
 
+  @RequirePermission('delivery.manage')
   @Post('ensure-internal')
-  @TenantRoles(...MANAGERS)
+  @TenantRoles(...ALL)
   async ensureInternal(@Req() req: AuthedRequest) {
     if (!isInternalDeliveryEnabled()) throw new NotFoundException()
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
@@ -104,6 +112,7 @@ export class ShippingController {
     return { id: acc.id, carrierKey: acc.carrierKey, name: acc.name }
   }
 
+  @RequirePermission('delivery.manage')
   @Post('sync')
   async sync(
     @Req() req: AuthedRequest,
@@ -117,6 +126,7 @@ export class ShippingController {
   }
 
   /** Confirmées → createShipment + PACKING (En préparation). */
+  @RequirePermission('delivery.manage', 'orders.manage')
   @Post('prepare')
   async prepare(
     @Req() req: AuthedRequest,
@@ -131,6 +141,7 @@ export class ShippingController {
   }
 
   /** PDF fusionné : liste de préparation puis bordereaux. */
+  @RequirePermission('delivery.manage', 'orders.manage')
   @Post('prepare/pdf')
   async preparePdf(
     @Req() req: AuthedRequest,
@@ -160,6 +171,7 @@ export class ShippingController {
   }
 
   /** Vérifie un scan sans changer le statut. */
+  @RequirePermission('delivery.manage', 'orders.manage')
   @Post('scan/verify')
   @HttpCode(200)
   async scanVerify(
@@ -174,6 +186,7 @@ export class ShippingController {
    * Actions batch sur lignes OK (idempotent, échecs partiels).
    * mark_ready | reprint | add_to_manifest | receive_return
    */
+  @RequirePermission('delivery.manage', 'orders.manage')
   @Post('scan/batch')
   async scanBatch(
     @Req() req: AuthedRequest,
@@ -236,6 +249,7 @@ export class ShippingController {
   }
 
   /** En préparation → Prêt à expédier (bulk / fallback hors scan). */
+  @RequirePermission('delivery.manage', 'orders.manage')
   @Post('mark-packed')
   async markPacked(
     @Req() req: AuthedRequest,
@@ -246,6 +260,7 @@ export class ShippingController {
     return this.shipments.markPacked(tenantId, ids, req.user.sub)
   }
 
+  @RequirePermission('delivery.manage', 'orders.manage')
   @Post('cancel/:orderId')
   async cancel(@Req() req: AuthedRequest, @Param('orderId') orderId: string) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
@@ -259,6 +274,7 @@ export class ShippingController {
    * Données HTML bordereaux (auth) pour impression same-page.
    * Ou PDF carrier / download.
    */
+  @RequirePermission('delivery.manage', 'orders.manage')
   @Post('print-jobs/labels')
   async createLabelsPrintJob(
     @Req() req: AuthedRequest,
@@ -284,6 +300,7 @@ export class ShippingController {
     return res.send(result.pdf)
   }
 
+  @RequirePermission('delivery.manage', 'orders.manage')
   @Post('print-jobs/picking')
   async createPickingPrintJob(
     @Req() req: AuthedRequest,
@@ -303,6 +320,7 @@ export class ShippingController {
   }
 
   /** Téléchargement PDF (pas d’impression iframe). */
+  @RequirePermission('delivery.manage', 'orders.manage')
   @Post('labels/print')
   async printLabels(
     @Req() req: AuthedRequest,
@@ -327,12 +345,14 @@ export class ShippingController {
     return res.send(result.pdf)
   }
 
+  @RequirePermission('delivery.manage', 'orders.manage')
   @Post('labels/mark-printed')
   async markPrinted(@Req() req: AuthedRequest, @Body() body: { orderIds: string[] }) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
     return this.shipments.markPrinted(tenantId, body.orderIds ?? [])
   }
 
+  @RequirePermission('delivery.manage', 'orders.manage')
   @Post('picking-list')
   async pickingList(
     @Req() req: AuthedRequest,
@@ -355,12 +375,14 @@ export class ShippingController {
     return res.send(pdf)
   }
 
+  @RequirePermission('manifests.view')
   @Get('manifests')
   async listManifests(@Req() req: AuthedRequest) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
     return { items: await this.manifests.list(tenantId) }
   }
 
+  @RequirePermission('manifests.create')
   @Post('manifests')
   async createManifest(
     @Req() req: AuthedRequest,
@@ -377,6 +399,7 @@ export class ShippingController {
     return this.manifests.create(tenantId, body)
   }
 
+  @RequirePermission('manifests.manage')
   @Patch('manifests/:id')
   async patchManifest(
     @Req() req: AuthedRequest,
@@ -387,12 +410,14 @@ export class ShippingController {
     return this.manifests.patch(tenantId, id, body)
   }
 
+  @RequirePermission('manifests.view')
   @Get('manifests/:id')
   async getManifest(@Req() req: AuthedRequest, @Param('id') id: string) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
     return this.manifests.get(tenantId, id)
   }
 
+  @RequirePermission('manifests.manage')
   @Post('manifests/:id/items')
   async addManifestItem(
     @Req() req: AuthedRequest,
@@ -408,6 +433,7 @@ export class ShippingController {
     })
   }
 
+  @RequirePermission('manifests.manage')
   @Post('manifests/:id/validate')
   async validateManifest(@Req() req: AuthedRequest, @Param('id') id: string) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
@@ -415,6 +441,7 @@ export class ShippingController {
   }
 
   /** Payload JSON pour impression HTML (iframe srcdoc) — pas de PDF. */
+  @RequirePermission('manifests.view')
   @Get('manifests/:id/print-data')
   async manifestPrintData(@Req() req: AuthedRequest, @Param('id') id: string) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
@@ -422,6 +449,7 @@ export class ShippingController {
   }
 
   /** PDF uniquement pour téléchargement. */
+  @RequirePermission('manifests.view')
   @Get('manifests/:id/pdf')
   async manifestPdf(
     @Req() req: AuthedRequest,
@@ -436,6 +464,7 @@ export class ShippingController {
   }
 
   /** Filtre chips Prêt à expédier. */
+  @RequirePermission('manifests.view', 'orders.view')
   @Get('ready-filter')
   async readyFilter(
     @Req() req: AuthedRequest,
