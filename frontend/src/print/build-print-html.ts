@@ -188,9 +188,8 @@ function renderLabelCard(label: PrintLabelRow, data: PrintLabelsPayload, logoDat
     .join(', ')
   const d = data.decimals
   const cur = escapeHtml(label.currency || 'TND')
-  const payText = label.isCod
-    ? `Montant à payer : ${money(label.totalTtc, d)} ${cur}`
-    : `PAYÉ — ${money(0, d)} ${cur}`
+  // COD uniquement : le client paie toujours à la livraison.
+  const payText = `Montant à payer : ${money(label.totalTtc, d)} ${cur}`
 
   const linesHtml = label.lines
     .map(

@@ -39,9 +39,8 @@ export class LabelPdfService {
     })
 
     const { order, trackingNumber, sender } = input
-    const isCod = order.isCod
     const amount = `${Number(order.total).toFixed(3)} ${order.currency || 'TND'}`
-    const payLabel = isCod ? `COD ${amount}` : 'PAYÉ'
+    const payLabel = `Montant à payer : ${amount}`
 
     doc.fontSize(9).font('Helvetica-Bold').text('LIVRAISON INTERNE', { align: 'center' })
     doc.fontSize(7).font('Helvetica').text('After Lead', { align: 'center' })
@@ -64,7 +63,7 @@ export class LabelPdfService {
     doc.text(order.shippingAddress || '—', { width: size.w - 20 })
     doc.moveDown(0.5)
 
-    doc.font('Helvetica-Bold').fontSize(18).fillColor(isCod ? '#b91c1c' : '#15803d')
+    doc.font('Helvetica-Bold').fontSize(18).fillColor('#b91c1c')
     doc.text(payLabel, { align: 'center' })
     doc.fillColor('#000000')
     doc.moveDown(0.3)

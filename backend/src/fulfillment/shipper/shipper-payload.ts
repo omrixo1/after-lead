@@ -52,7 +52,7 @@ export function buildShipperOrderBody(args: {
     },
     items: args.items,
     shipping_total: args.shippingTotal,
-    is_cod: args.isCod,
+    is_cod: true,
     auto_fulfill: true,
     with_confirmation: false,
     store_name: args.storeName,

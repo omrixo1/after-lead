@@ -672,7 +672,7 @@ function isPreparationTarget(status: OrderStatus): boolean {
 }
 
 /** Tags de signalement. Ce ne sont pas des statuts. */
-export const ORDER_FLAG_TAGS = ['suspect', 'duplicate'] as const
+export const ORDER_FLAG_TAGS = ['suspect', 'duplicate', 'online_payment'] as const
 
 export function edgeStockEffect(from: OrderStatus, to: OrderStatus) {
   return resolveStockEffect(from, to)

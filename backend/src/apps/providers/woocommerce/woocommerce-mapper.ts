@@ -23,7 +23,9 @@ export function mapWooOrder(payload: unknown): NormalizedOrder {
     ) || String(billing.email ?? `Woo #${order.id ?? ''}`)
 
   const paymentMethod = String(order.payment_method ?? '')
-  const isCod = paymentMethod === 'cod'
+  // COD uniquement : toute commande est traitée en contre-remboursement.
+  // Un autre moyen de paiement chez Woo est signalé pour revue.
+  const onlinePaymentDetected = paymentMethod !== '' && paymentMethod !== 'cod'
 
   return {
     externalId: String(order.id ?? ''),
@@ -32,8 +34,9 @@ export function mapWooOrder(payload: unknown): NormalizedOrder {
     currency: String(order.currency ?? 'TND'),
     total: money(order.total),
     shippingFee: money(order.shipping_total),
-    isCod,
-    paymentMethod: paymentMethod || String(order.payment_method_title ?? '') || undefined,
+    isCod: true,
+    paymentMethod: 'COD',
+    onlinePaymentDetected,
     customer: {
       name,
       phone: normalizeTnPhone(String(billing.phone ?? shipping.phone ?? '')),

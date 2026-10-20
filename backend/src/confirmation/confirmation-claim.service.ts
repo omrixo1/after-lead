@@ -245,7 +245,6 @@ export class ConfirmationClaimService {
       SELECT (${tierSql}) AS claim_tier
       FROM "Order" o
       WHERE o."tenantId" = $1
-        AND o."isCod" = true
         AND o."unreachableAt" IS NULL
         AND o."needsReviewAt" IS NULL
         AND o.status <> 'UNREACHABLE'::"OrderStatus"
@@ -362,8 +361,7 @@ export class ConfirmationClaimService {
                    (${tierSql}) AS claim_tier
             FROM "Order" o
             WHERE o."tenantId" = $1
-              AND o."isCod" = true
-              AND o."unreachableAt" IS NULL
+                    AND o."unreachableAt" IS NULL
               AND o."needsReviewAt" IS NULL
               AND o.status <> 'UNREACHABLE'::"OrderStatus"
               AND (

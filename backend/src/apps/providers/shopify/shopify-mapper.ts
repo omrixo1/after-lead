@@ -40,10 +40,11 @@ export function mapShopifyOrder(payload: unknown): NormalizedOrder {
   const gateways = Array.isArray(order.payment_gateway_names) ? order.payment_gateway_names : []
   const gateway = String(order.gateway ?? gateways[0] ?? '')
   const financial = String(order.financial_status ?? '')
-  const isCod =
-    /cod|cash/i.test(gateway) ||
-    /cod|cash/i.test(gateways.map(String).join(',')) ||
-    financial === 'pending'
+  // COD uniquement : le statut financier du canal est ignoré pour notre cycle
+  // de vie. Un paiement en ligne détecté est seulement signalé pour revue.
+  const gatewayText = [gateway, ...gateways.map(String)].join(',')
+  const onlinePaymentDetected =
+    (financial === 'paid' || financial === 'partially_paid') && !/cod|cash/i.test(gatewayText)
 
   const total = money(order.total_price ?? order.current_total_price)
   const shippingFee = money(
@@ -60,8 +61,9 @@ export function mapShopifyOrder(payload: unknown): NormalizedOrder {
     currency: String(order.currency ?? order.presentment_currency ?? 'TND'),
     total,
     shippingFee,
-    isCod,
-    paymentMethod: gateway || financial || undefined,
+    isCod: true,
+    paymentMethod: 'COD',
+    onlinePaymentDetected,
     customer: {
       name,
       phone,

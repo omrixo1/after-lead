@@ -17,8 +17,11 @@ export type NormalizedOrder = {
   currency: string
   total: number
   shippingFee: number
+  /** COD uniquement : toujours vrai. Conservé pour compat API/historique. */
   isCod: boolean
   paymentMethod?: string
+  /** Paiement en ligne détecté chez le canal (à vérifier) — la commande reste COD chez nous. */
+  onlinePaymentDetected?: boolean
   customer: {
     name: string
     /** E.164-ish, préférer +216… */

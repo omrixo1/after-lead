@@ -129,7 +129,8 @@ export class CourierService {
         source: 'courier',
         reason: args.reason ?? 'Livré',
       })
-      if (order.isCod) {
+      {
+        // COD uniquement : toute livraison donne lieu à un encaissement espèces.
         const amount =
           args.amount != null && Number.isFinite(args.amount)
             ? args.amount

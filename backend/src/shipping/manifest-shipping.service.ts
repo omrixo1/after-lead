@@ -260,7 +260,7 @@ export class ManifestShippingService {
       qrUrl?: string | null
     }> = []
     for (const it of m.items) {
-      const cod = it.order.isCod ? Number(it.order.total) : 0
+      const cod = Number(it.order.total)
       totalCod += cod
       const issued = await this.tokens.ensureForPrint(tenantId, it.orderId)
       rows.push({
@@ -271,9 +271,7 @@ export class ManifestShippingService {
         governorate: it.order.shippingGov ?? '—',
         city: it.order.shippingCity ?? '—',
         address: it.order.shippingAddress ?? '',
-        cod: it.order.isCod
-          ? `${Number(it.order.total).toFixed(3)} ${it.order.currency}`
-          : 'PAYÉ',
+        cod: `${Number(it.order.total).toFixed(3)} ${it.order.currency}`,
         qrUrl: issued.url,
       })
     }

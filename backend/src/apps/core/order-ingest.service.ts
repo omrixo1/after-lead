@@ -146,8 +146,9 @@ export class OrderIngestService {
           currency: order.currency || 'TND',
           total: new Prisma.Decimal(order.total),
           shippingFee: new Prisma.Decimal(order.shippingFee ?? 0),
-          isCod: order.isCod,
-          paymentMethod: order.paymentMethod ?? null,
+          isCod: true,
+          paymentMethod: 'COD',
+          tags: order.onlinePaymentDetected ? ['online_payment'] : [],
           customerName,
           customerPhone: order.customer.phone,
           customerPhone2: order.customer.phone2 ?? null,
@@ -167,8 +168,9 @@ export class OrderIngestService {
           currency: order.currency || undefined,
           total: new Prisma.Decimal(order.total),
           shippingFee: new Prisma.Decimal(order.shippingFee ?? 0),
-          isCod: order.isCod,
-          paymentMethod: order.paymentMethod ?? undefined,
+          isCod: true,
+          paymentMethod: 'COD',
+          ...(order.onlinePaymentDetected ? { tags: ['online_payment'] } : {}),
           customerName,
           customerPhone: order.customer.phone,
           customerPhone2: order.customer.phone2 ?? null,
@@ -217,10 +219,7 @@ export class OrderIngestService {
         order: gated,
         kind: isCreate ? 'created' : 'updated',
         queueEligible:
-          isCreate &&
-          gated.isCod &&
-          gated.status === OrderStatus.PENDING &&
-          !gated.unreachableAt,
+          isCreate && gated.status === OrderStatus.PENDING && !gated.unreachableAt,
       }
       if (!inTx) this.emitLive(tenantId, result)
       return result
@@ -291,8 +290,11 @@ export class OrderIngestService {
       currency: order.currency || existing.currency,
       total: new Prisma.Decimal(order.total),
       shippingFee: new Prisma.Decimal(order.shippingFee ?? 0),
-      isCod: order.isCod,
-      paymentMethod: order.paymentMethod ?? existing.paymentMethod,
+      isCod: true,
+      paymentMethod: 'COD',
+      ...(order.onlinePaymentDetected && !existing.tags.includes('online_payment')
+        ? { tags: [...existing.tags, 'online_payment'] }
+        : {}),
       customerName,
       customerPhone: order.customer.phone,
       customerPhone2: order.customer.phone2 ?? existing.customerPhone2,
@@ -333,7 +335,6 @@ export class OrderIngestService {
     }
     const orderRow = await db.order.findUniqueOrThrow({ where: { id: existing.id } })
     const becameQueueEligible =
-      orderRow.isCod &&
       !orderRow.unreachableAt &&
       orderRow.status === OrderStatus.PENDING &&
       existing.status === OrderStatus.AWAITING_STOCK
@@ -462,8 +463,8 @@ export class OrderIngestService {
           currency: order.currency || 'TND',
           total: new Prisma.Decimal(order.total),
           shippingFee: new Prisma.Decimal(order.shippingFee ?? 0),
-          isCod: order.isCod,
-          paymentMethod: order.paymentMethod ?? null,
+          isCod: true,
+          paymentMethod: 'COD',
           customerName,
           customerPhone: order.customer.phone,
           customerPhone2: order.customer.phone2 ?? null,

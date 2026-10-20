@@ -201,12 +201,10 @@ export class OrderLookupService {
     paymentMethod?: string | null
     status?: string
   }): string {
-    if (detail.status === OrderStatus.PAID || detail.status === OrderStatus.DELIVERED) {
-      if (detail.isCod) return 'COD encaissé / livré'
-      return detail.paymentMethod?.trim() || 'Payée'
-    }
-    if (detail.isCod) return 'COD — à encaisser à la livraison'
-    return detail.paymentMethod?.trim() || 'Non COD'
+    // COD uniquement.
+    if (detail.status === OrderStatus.PAID) return 'Encaissement reçu du transporteur'
+    if (detail.status === OrderStatus.DELIVERED) return 'COD encaissé à la livraison'
+    return 'COD — à encaisser à la livraison'
   }
 
   private buildShipmentEvents(

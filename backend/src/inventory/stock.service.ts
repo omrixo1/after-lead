@@ -1051,7 +1051,7 @@ export class StockService {
       })
       if (result.appliedStatus !== target) continue
 
-      if (order.isCod && !order.unreachableAt && target === OrderStatus.PENDING) {
+      if (!order.unreachableAt && target === OrderStatus.PENDING) {
         this.queueEvents?.notifyOrderAvailable(tenantId, {
           orderId: order.id,
           reason: 'eligible',
