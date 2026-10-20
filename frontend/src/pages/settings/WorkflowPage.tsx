@@ -17,7 +17,6 @@ import {
   Loader2,
   Plus,
   Search,
-  Sparkles,
   Users,
 } from 'lucide-react'
 
@@ -33,17 +32,14 @@ import {
 } from '@/components/ui/sheet'
 import type { OrderStatusApi } from '@/lib/orders-api'
 import {
-  applyWorkflow,
   createStage,
   deleteStage,
   fetchOutcomeRoutes,
   fetchWorkflow,
   fetchWorkTeams,
-  proposeWorkflow,
   reorderStages,
   setOutcomeRoute,
   updateStage,
-  type StageProposal,
   type WorkflowPhase,
   type WorkflowStage,
   type WorkTeam,
@@ -99,12 +95,6 @@ const emptyDraft = (color: string, status: OrderStatusApi): Draft => ({
   teamIds: [],
 })
 
-const AI_CHIPS = [
-  'Je veux une étape pour les clients hésitants',
-  'Ajouter une étape pour les clients injoignables',
-  'Une étape pour les commandes en attente de stock',
-]
-
 export function WorkflowPage() {
   const { token } = useAuth()
   const [stages, setStages] = useState<WorkflowStage[]>([])
@@ -122,12 +112,6 @@ export function WorkflowPage() {
   const [dirty, setDirty] = useState(false)
   const [saving, setSaving] = useState(false)
   const [reassign, setReassign] = useState<{ ids: string[]; count: number } | null>(null)
-  const [aiOpen, setAiOpen] = useState(false)
-  const [aiPrompt, setAiPrompt] = useState('')
-  const [aiProposal, setAiProposal] = useState<StageProposal[] | null>(null)
-  const [aiDiff, setAiDiff] = useState<{ added: string[]; renamed: string[]; disabled: string[] } | null>(null)
-  const [aiBusy, setAiBusy] = useState(false)
-  const [aiError, setAiError] = useState<string | null>(null)
   const [reassignTo, setReassignTo] = useState('')
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 6 } }))
 
@@ -239,40 +223,6 @@ export function WorkflowPage() {
     }
   }
 
-  async function runPropose() {
-    if (!token || aiPrompt.trim().length < 8) return
-    setAiBusy(true)
-    setAiError(null)
-    try {
-      const result = await proposeWorkflow(token, aiPrompt.trim())
-      setAiProposal(result.proposal)
-      setAiDiff(result.diff)
-    } catch (err) {
-      setAiError(err instanceof Error ? err.message : 'Erreur')
-    } finally {
-      setAiBusy(false)
-    }
-  }
-
-  async function runApply() {
-    if (!token || !aiProposal) return
-    setAiBusy(true)
-    setAiError(null)
-    try {
-      const catalog = await applyWorkflow(token, aiProposal)
-      setStages(catalog.stages)
-      setGlobals(catalog.globalStatuses)
-      setAiOpen(false)
-      setAiProposal(null)
-      setAiDiff(null)
-      setAiPrompt('')
-    } catch (err) {
-      setAiError(err instanceof Error ? err.message : 'Erreur')
-    } finally {
-      setAiBusy(false)
-    }
-  }
-
   async function confirmReassign() {
     if (!token || !reassign || !reassignTo) return
     const [id, ...rest] = reassign.ids
@@ -372,10 +322,6 @@ export function WorkflowPage() {
           />
         </div>
         <div className="flex items-center gap-2 self-start sm:self-auto">
-          <button type="button" className={sx.btnSecondary} onClick={() => setAiOpen(true)}>
-            <Sparkles className="size-4" />
-            Construire avec l’IA
-          </button>
           <button type="button" className={sx.btnPrimary} onClick={() => openCreate()}>
             <Plus className="size-4" />
             Nouvelle étape
@@ -677,92 +623,6 @@ export function WorkflowPage() {
               </div>
             </form>
           ) : null}
-        </SheetContent>
-      </Sheet>
-
-      <Sheet open={aiOpen} onOpenChange={(open) => setAiOpen(open)}>
-        <SheetContent className="w-full gap-0 overflow-hidden p-0 sm:max-w-[520px]">
-          <div className="flex h-full min-h-0 flex-col">
-            <SheetHeader className="shrink-0 border-b border-neutral-200 px-5 py-4 pe-12 dark:border-neutral-700">
-              <SheetTitle className="flex items-center gap-2 text-[16px] font-semibold">
-                <Sparkles className="size-4" />
-                Construire avec l’IA
-              </SheetTitle>
-              <SheetDescription className="text-[13px] text-neutral-500">
-                Décrivez votre flux en une phrase. L’assistant propose des étapes — rien n’est appliqué sans votre accord.
-              </SheetDescription>
-            </SheetHeader>
-            <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-5 py-5">
-              <div className="flex flex-wrap gap-1.5">
-                {AI_CHIPS.map((chip) => (
-                  <button
-                    key={chip}
-                    type="button"
-                    className="rounded-full border border-neutral-200 px-2.5 py-1 text-[12px] text-neutral-600 hover:bg-neutral-50 dark:border-neutral-700 dark:text-neutral-300 dark:hover:bg-neutral-800"
-                    onClick={() => setAiPrompt(chip)}
-                  >
-                    {chip}
-                  </button>
-                ))}
-              </div>
-              <textarea
-                className={cn(sx.control, 'h-24 py-2')}
-                value={aiPrompt}
-                maxLength={600}
-                placeholder="Ex. Je veux séparer les clients hésitants des reportés…"
-                onChange={(event) => setAiPrompt(event.target.value)}
-              />
-              <button
-                type="button"
-                className={sx.btnPrimary}
-                disabled={aiBusy || aiPrompt.trim().length < 8}
-                onClick={() => void runPropose()}
-              >
-                {aiBusy ? <Loader2 className="size-4 animate-spin" /> : <Sparkles className="size-4" />}
-                Proposer
-              </button>
-              {aiError ? (
-                <p className="flex gap-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-[12px] leading-5 text-red-800 dark:border-red-500/30 dark:bg-red-500/10 dark:text-red-200">
-                  <AlertTriangle className="mt-0.5 size-3.5 shrink-0" />
-                  {aiError}
-                </p>
-              ) : null}
-              {aiDiff ? (
-                <div className="space-y-3 rounded-xl border border-neutral-200 px-3.5 py-3 dark:border-neutral-700">
-                  <p className="text-[13px] font-medium">Proposition</p>
-                  {aiDiff.added.length ? (
-                    <p className="text-[13px] text-neutral-600 dark:text-neutral-300">
-                      <span className="font-medium text-emerald-700 dark:text-emerald-300">Ajoutées :</span>{' '}
-                      {aiDiff.added.join(', ')}
-                    </p>
-                  ) : null}
-                  {aiDiff.renamed.length ? (
-                    <p className="text-[13px] text-neutral-600 dark:text-neutral-300">
-                      <span className="font-medium">Renommées :</span> {aiDiff.renamed.join(', ')}
-                    </p>
-                  ) : null}
-                  {aiDiff.disabled.length ? (
-                    <p className="text-[13px] text-neutral-600 dark:text-neutral-300">
-                      <span className="font-medium text-amber-700 dark:text-amber-300">Masquées :</span>{' '}
-                      {aiDiff.disabled.join(', ')}
-                    </p>
-                  ) : null}
-                  {!aiDiff.added.length && !aiDiff.renamed.length && !aiDiff.disabled.length ? (
-                    <p className="text-[13px] text-neutral-500">Aucun changement proposé.</p>
-                  ) : null}
-                  <div className="flex justify-end gap-2 pt-1">
-                    <button type="button" className={sx.btnSecondary} onClick={() => { setAiProposal(null); setAiDiff(null) }}>
-                      Ignorer
-                    </button>
-                    <button type="button" className={sx.btnPrimary} disabled={aiBusy} onClick={() => void runApply()}>
-                      {aiBusy ? <Loader2 className="size-4 animate-spin" /> : null}
-                      Appliquer
-                    </button>
-                  </div>
-                </div>
-              ) : null}
-            </div>
-          </div>
         </SheetContent>
       </Sheet>
 

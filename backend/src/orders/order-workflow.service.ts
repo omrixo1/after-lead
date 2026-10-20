@@ -5,14 +5,10 @@ import {
   NotFoundException,
 } from '@nestjs/common'
 import { MembershipRole, OrderStatus, Prisma } from '@prisma/client'
-import { ConfigService } from '@nestjs/config'
 
 import {
   canMoveToGlobalStatus,
   DEFAULT_ORDER_STAGES,
-  diffWorkflowProposal,
-  suggestStagesFromPrompt,
-  type StageProposal,
   globalStatusLabel,
   seedOrderStages,
   stageVisibleToTeams,
@@ -21,7 +17,6 @@ import {
 import { LIFECYCLE_EDGES, lifecycleStatus } from '../apps/core/lifecycle'
 import { OrderTransitionService } from './order-transition.service'
 import { PrismaService } from '../prisma/prisma.service'
-import { AI_MAX_OUTPUT_TOKENS, capPrompt, usageFromResponse } from './ai-usage'
 
 const STAGE_INCLUDE = {
   teams: { select: { teamId: true, team: { select: { id: true, name: true } } } },
@@ -34,7 +29,6 @@ export class OrderWorkflowService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly transitions: OrderTransitionService,
-    private readonly config: ConfigService,
   ) {}
 
   async list(tenantId: string, actor: Actor) {
@@ -83,107 +77,6 @@ export class OrderWorkflowService {
     }
   }
 
-
-  /**
-   * Proposition seulement. N’écrit aucune étape.
-   * Claude si ANTHROPIC_API_KEY, sinon suggestions locales selon le texte.
-   * Seules les étapes marchandes (visibles) servent de contexte.
-   */
-  async propose(tenantId: string, prompt: string): Promise<{
-    proposal: StageProposal[]
-    diff: ReturnType<typeof diffWorkflowProposal>
-    saved: false
-  }> {
-    const text = capPrompt(prompt)
-    if (text.length < 8) throw new BadRequestException('Décrivez le flux en une phrase.')
-    const current = await this.prisma.orderStage.findMany({
-      where: { tenantId, hidden: false },
-      select: { id: true, name: true, globalStatus: true, enabled: true },
-    })
-    // La clé vit uniquement dans l’env du serveur. Elle n’est jamais renvoyée au navigateur.
-    const key = this.config.get<string>('ANTHROPIC_API_KEY')?.trim()
-    let proposal = suggestStagesFromPrompt(text, current)
-    if (key) {
-      const remote = await this.proposeWithClaude(key, text, current).catch(() => null)
-      if (remote?.stages?.length) {
-        proposal = remote.stages
-        await this.prisma.aiUsageLog.create({
-          data: {
-            tenantId,
-            feature: 'workflow.propose',
-            model: remote.usage.model,
-            inputTokens: remote.usage.inputTokens,
-            outputTokens: remote.usage.outputTokens,
-          },
-        })
-      }
-    }
-    return { proposal, diff: diffWorkflowProposal(proposal), saved: false }
-  }
-
-  async applyProposal(tenantId: string, proposal: StageProposal[]) {
-    for (const row of proposal) {
-      if (row.action === 'keep') continue
-      if (row.action === 'add') {
-        await this.create(tenantId, {
-          name: row.name,
-          description: row.description,
-          color: row.color,
-          globalStatus: row.globalStatus,
-          isDefault: false,
-        })
-      } else if (row.action === 'rename' && row.matchId) {
-        await this.update(tenantId, row.matchId, { name: row.name, description: row.description, color: row.color })
-      } else if (row.action === 'disable' && row.matchId) {
-        // « Affichée » est libre : désactiver ne déplace ni ne bloque rien.
-        await this.update(tenantId, row.matchId, { enabled: false })
-      }
-    }
-    return this.list(tenantId, { userId: '', role: MembershipRole.OWNER })
-  }
-
-  private async proposeWithClaude(
-    apiKey: string,
-    prompt: string,
-    current: Array<{ id: string; name: string; globalStatus: OrderStatus; enabled: boolean }>,
-  ): Promise<{ stages: StageProposal[]; usage: ReturnType<typeof usageFromResponse> } | null> {
-    const response = await fetch('https://api.anthropic.com/v1/messages', {
-      method: 'POST',
-      headers: {
-        'content-type': 'application/json',
-        'x-api-key': apiKey,
-        'anthropic-version': '2023-06-01',
-      },
-      body: JSON.stringify({
-        model: this.config.get<string>('ANTHROPIC_MODEL')?.trim() || 'claude-sonnet-4-5',
-        max_tokens: AI_MAX_OUTPUT_TOKENS,
-        system:
-          'Tu proposes des étapes de commandes pour un ERP COD tunisien. Réponds uniquement en JSON { "stages": [{ "name", "description", "globalStatus", "action": "add"|"rename"|"disable"|"keep", "matchId" }] }. globalStatus est un OrderStatus existant. N’invente pas de statut. Ne demande aucune écriture.',
-        messages: [
-          {
-            role: 'user',
-            content: `Étapes actuelles: ${JSON.stringify(current)}\nDemande: ${prompt}`,
-          },
-        ],
-      }),
-    })
-    if (!response.ok) return null
-    const model = this.config.get<string>('ANTHROPIC_MODEL')?.trim() || 'claude-sonnet-4-5'
-    const body = (await response.json()) as {
-      content?: Array<{ text?: string }>
-      usage?: { input_tokens?: number; output_tokens?: number }
-      model?: string
-    }
-    const text = body.content?.map((part) => part.text ?? '').join('') ?? ''
-    const match = text.match(/\{[\s\S]*\}/)
-    if (!match) return null
-    const parsed = JSON.parse(match[0]) as { stages?: StageProposal[] }
-    if (!Array.isArray(parsed.stages)) return null
-    return {
-      stages: parsed.stages,
-      usage: usageFromResponse(body, `Étapes actuelles: ${JSON.stringify(current)}\nDemande: ${prompt}`, model),
-    }
-  }
 
   async create(
     tenantId: string,

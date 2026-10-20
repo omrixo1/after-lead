@@ -138,27 +138,3 @@ export function deleteWorkTeam(token: string, id: string) {
   return apiFetch(`/workflow/teams/${id}`, { method: 'DELETE', token })
 }
 
-export type StageProposal = {
-  name: string
-  description: string
-  globalStatus: OrderStatusApi
-  color: string
-  enabled: boolean
-  action: 'add' | 'rename' | 'disable' | 'keep'
-  matchId?: string
-}
-
-export function proposeWorkflow(token: string, prompt: string) {
-  return apiFetch<{ proposal: StageProposal[]; diff: { added: string[]; renamed: string[]; disabled: string[] }; saved: false }>(
-    '/workflow/propose',
-    { method: 'POST', token, body: JSON.stringify({ prompt }) },
-  )
-}
-
-export function applyWorkflow(token: string, proposal: StageProposal[]) {
-  return apiFetch<WorkflowCatalog>('/workflow/apply', {
-    method: 'POST',
-    token,
-    body: JSON.stringify({ proposal }),
-  })
-}
