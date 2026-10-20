@@ -161,6 +161,12 @@ export type OrderDetail = OrderListItem & {
     variant: { id: string; sku: string | null; title: string } | null
   }>
   shipmentEvents?: Array<{ at: string; label: string; detail?: string | null }>
+  carrierStatus?: {
+    raw: string | null
+    status: string | null
+    stageId: string | null
+    stageName: string | null
+  } | null
 }
 
 export type OrdersListResponse = {

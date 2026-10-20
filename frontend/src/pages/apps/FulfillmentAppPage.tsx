@@ -23,6 +23,7 @@ import {
   syncShipper,
   type ShipperAccount,
 } from '@/lib/shipper-api'
+import { CarrierStageMappingSection } from './CarrierStageMappingSection'
 import {
   createCarrierAccount,
   fetchCarrierAccounts,
@@ -290,6 +291,15 @@ function ShipperConnectPanel() {
             </aside>
           </div>
         )}
+
+        {account?.connected && account.accountId && token ? (
+          <CarrierStageMappingSection
+            token={token}
+            accountId={account.accountId}
+            accountLabel="Shipper"
+            canManage={canManage}
+          />
+        ) : null}
       </div>
     </section>
   )

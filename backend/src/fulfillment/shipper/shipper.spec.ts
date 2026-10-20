@@ -27,6 +27,7 @@ function service(prisma: object) {
     cryptoStub() as never,
     { getBaseUrl: () => 'https://api.example.test' } as never,
     { transition: jest.fn(async () => ({ appliedStatus: 'AT_FULFILLMENT' })) } as never,
+    { resolveStageId: jest.fn(async () => null) } as never,
     { applyChannelOnHandTarget: jest.fn(async () => undefined) } as never,
   )
 }
@@ -358,5 +359,41 @@ describe('Shipper service', () => {
     })
     expect(prisma.inAppNotification.createMany).toHaveBeenCalled()
     expect(prisma.fulfillmentAccount.update).toHaveBeenCalled()
+  })
+})
+
+describe('Shipper applyPayload → correspondance des étapes', () => {
+  it('transmet l’étape configurée du compte à la transition', async () => {
+    const transition = jest.fn(async () => ({ appliedStatus: 'DELIVERY_FAILED' }))
+    const resolveStageId = jest.fn(async () => 'stage-reprogrammer')
+    const prisma = {
+      fulfillmentAccount: {
+        findUniqueOrThrow: async () => ({ id: 'acc', tenantId: 't1' }),
+      },
+      order: {
+        findFirst: async () => ({ id: 'o1', tenantId: 't1', status: 'OUT_FOR_DELIVERY' }),
+        update: async () => ({}),
+      },
+      shipmentEvent: { create: async () => ({}) },
+    }
+    const svc = new ShipperService(
+      prisma as never,
+      cryptoStub() as never,
+      { getBaseUrl: () => 'https://api.example.test' } as never,
+      { transition } as never,
+      { resolveStageId } as never,
+      { applyChannelOnHandTarget: jest.fn(async () => undefined) } as never,
+    )
+    await svc.applyPayload('acc', {
+      event: 'shipment.status_changed',
+      data: { order_id: 42, status: 'on_hold' },
+    })
+    // Statut global via la table fixe (on_hold → DELIVERY_FAILED), étape via le mapping.
+    expect(resolveStageId).toHaveBeenCalledWith('t1', 'acc', 'DELIVERY_FAILED', 'on_hold')
+    expect(transition).toHaveBeenCalledWith(
+      'o1',
+      'DELIVERY_FAILED',
+      expect.objectContaining({ targetStageId: 'stage-reprogrammer', source: 'shipping' }),
+    )
   })
 })

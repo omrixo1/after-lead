@@ -2,6 +2,7 @@ import { apiFetch } from '@/lib/api'
 
 export type ShipperAccount = {
   connected: boolean
+  accountId?: string
   status?: string
   orgName?: string | null
   warehouse?: { id: string; name: string } | null

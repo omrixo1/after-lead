@@ -57,6 +57,7 @@ export class ShipperController {
     if (!row) return { connected: false }
     return {
       connected: row.status === 'CONNECTED',
+      accountId: row.id,
       status: row.status,
       orgName: row.orgName,
       warehouse: row.warehouse,

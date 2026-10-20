@@ -496,6 +496,26 @@ export function OrderDrawer({
                           '—'}
                       </dd>
                     </div>
+                    {detail?.carrierStatus?.raw ? (
+                      <div>
+                        <dt className="text-[10px] uppercase text-neutral-400">
+                          Statut transporteur
+                        </dt>
+                        <dd>
+                          <code className="rounded bg-neutral-100 px-1 py-0.5 text-[11px] dark:bg-white/10">
+                            {detail.carrierStatus.raw}
+                          </code>
+                        </dd>
+                      </div>
+                    ) : null}
+                    {detail?.carrierStatus?.stageName ? (
+                      <div>
+                        <dt className="text-[10px] uppercase text-neutral-400">
+                          Étape correspondante
+                        </dt>
+                        <dd>{detail.carrierStatus.stageName}</dd>
+                      </div>
+                    ) : null}
                     <div>
                       <dt className="text-[10px] uppercase text-neutral-400">Tracking</dt>
                       <dd className={dt.nums}>

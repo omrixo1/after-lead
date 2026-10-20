@@ -400,8 +400,27 @@ export class OrdersService {
       toStatusLabel: ORDER_STATUS_LABEL_FR[h.toStatus] ?? h.toStatus,
     }))
 
+    const latestCarrierEvent = await this.prisma.shipmentEvent.findFirst({
+      where: { orderId: id, source: 'shipper' },
+      orderBy: { createdAt: 'desc' },
+      select: { rawStatus: true, status: true },
+    })
+    const currentStage = row.stageId
+      ? await this.prisma.orderStage.findUnique({
+          where: { id: row.stageId },
+          select: { id: true, name: true },
+        })
+      : null
+
     return {
       ...detailBase,
+      // Logistique : statut brut du transporteur + étape marchande correspondante.
+      carrierStatus: {
+        raw: latestCarrierEvent?.rawStatus ?? null,
+        status: latestCarrierEvent?.status ?? null,
+        stageId: currentStage?.id ?? null,
+        stageName: currentStage?.name ?? null,
+      },
       attemptCount,
       callbackAt: callbackAt?.toISOString() ?? null,
       callbackScheduledByUserId: lastCallbackAttempt?.agentUserId ?? null,

@@ -10,6 +10,7 @@ import { PrismaService } from '../../prisma/prisma.service'
 import { ShipperClient, type ShipperFetch } from './shipper-client'
 import { resolveShipperAddress, type ShipperDivision } from './shipper-divisions'
 import { buildShipperOrderBody, frenchShipperError, newWebhookSecret, verifyShipperSignature } from './shipper-payload'
+import { CarrierStageMappingService } from '../carrier-stage-mapping.service'
 import { mapShipperStatus } from './shipper-status'
 
 type ProductRow = {
@@ -29,6 +30,7 @@ export class ShipperService {
     private readonly crypto: CredentialsCryptoService,
     private readonly publicApi: PublicApiUrlService,
     private readonly transitions: OrderTransitionService,
+    private readonly stageMappings: CarrierStageMappingService,
     private readonly stock: StockService,
   ) {}
 
@@ -509,10 +511,19 @@ export class ShipperService {
           ? [OrderStatus.RETURN_IN_TRANSIT, OrderStatus.RETURNED]
           : [mapped.status]
     for (const target of chain) {
+      // Statut global via la table FIXE du provider, puis étape via la
+      // correspondance marchande du compte (brut > compte > défaut sociétés).
+      const targetStageId = await this.stageMappings.resolveStageId(
+        account.tenantId,
+        accountId,
+        target,
+        body.data.status,
+      )
       await this.transitions.transition(order.id, target, {
         tenantId: account.tenantId,
         source: 'shipping',
         reason: mapped.reason ? `Échec livraison : ${mapped.reason}` : `Shipper ${body.data.status}`,
+        targetStageId,
       })
     }
   }

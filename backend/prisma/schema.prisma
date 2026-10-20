@@ -741,6 +741,7 @@ model OrderStage {
   orders       Order[]
   outcomeRoutes ConfirmationOutcomeStage[]
   teamAccess   TeamStageAccess[]
+  carrierMappings CarrierStageMapping[]
 
   @@index([tenantId, position])
   @@index([tenantId, globalStatus])
@@ -770,6 +771,25 @@ enum FulfillmentAccountStatus {
 }
 
 /// Compte fulfillment externe (Shipper). La clé API et le secret webhook sont chiffrés.
+/// Correspondance statut transporteur → étape marchande.
+/// accountId null = défaut pour toutes les sociétés ; rawStatus null = statut
+/// normalisé, sinon statut brut précis (jeton normalisé). La suppression de
+/// l’étape supprime le mapping → repli sur l’étape par défaut du statut.
+model CarrierStageMapping {
+  id           String      @id @default(cuid())
+  tenantId     String
+  accountId    String?
+  account      FulfillmentAccount? @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  globalStatus OrderStatus
+  rawStatus    String?
+  stageId      String
+  stage        OrderStage  @relation(fields: [stageId], references: [id], onDelete: Cascade)
+  createdAt    DateTime    @default(now())
+  updatedAt    DateTime    @updatedAt
+
+  @@index([tenantId, accountId])
+}
+
 model FulfillmentAccount {
   id                 String                    @id @default(cuid())
   tenantId           String
@@ -782,6 +802,7 @@ model FulfillmentAccount {
   webhookRemoteIds   Json?
   warehouseId        String?                   @unique
   warehouse          Warehouse?                @relation(fields: [warehouseId], references: [id], onDelete: SetNull)
+  stageMappings      CarrierStageMapping[]
   orgName            String?
   autoSend           Boolean                   @default(false)
   preferWhenStock    Boolean                   @default(false)
