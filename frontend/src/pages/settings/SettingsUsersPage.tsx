@@ -112,7 +112,8 @@ export function SettingsUsersPage() {
   const [drawer, setDrawer] = useState<DrawerState>(null)
   const [menuFor, setMenuFor] = useState<string | null>(null)
   const [backupsFor, setBackupsFor] = useState<string | null>(null)
-  const [confirmDelete, setConfirmDelete] = useState<SettingsUserRow | null>(null)
+  const [inviteLink, setInviteLink] = useState<string | null>(null)
+  const [copied, setCopied] = useState(false)
   const [tempPassword, setTempPassword] = useState<string | null>(null)
   const searchRef = useRef<HTMLInputElement>(null)
 
@@ -292,6 +293,16 @@ export function SettingsUsersPage() {
                           },
                         },
                         {
+                          label: 'Copier le lien d’invitation',
+                          onClick: async () => {
+                            if (!token) return
+                            const res = await resendInvitation(token, row.invitation.id)
+                            setCopied(false)
+                            setInviteLink(res.inviteLink)
+                            await reload()
+                          },
+                        },
+                        {
                           label: 'Annuler l’invitation',
                           danger: true,
                           onClick: async () => {
@@ -444,7 +455,50 @@ export function SettingsUsersPage() {
           setDrawer(null)
           await reload()
         }}
+        onInviteCreated={(link) => {
+          setCopied(false)
+          setInviteLink(link)
+        }}
       />
+
+      {inviteLink ? (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
+          <div className="w-full max-w-md rounded-2xl bg-white p-5 shadow-xl dark:bg-neutral-900">
+            <p className="text-[15px] font-semibold">Lien d’invitation</p>
+            <p className="mt-1 text-[13px] leading-5 text-neutral-500">
+              Aucun envoi d’email n’est configuré pour le moment : partagez ce lien directement à la
+              personne invitée. Il expire dans 72 h.
+            </p>
+            <div className="mt-4 flex gap-2">
+              <input
+                readOnly
+                value={inviteLink}
+                className={cn(sx.control, 'min-w-0 flex-1')}
+                onFocus={(event) => event.target.select()}
+              />
+              <button
+                type="button"
+                className={sx.btnPrimary}
+                onClick={async () => {
+                  try {
+                    await navigator.clipboard.writeText(inviteLink)
+                    setCopied(true)
+                  } catch {
+                    setCopied(false)
+                  }
+                }}
+              >
+                {copied ? 'Copié ✓' : 'Copier le lien'}
+              </button>
+            </div>
+            <div className="mt-5 flex justify-end">
+              <button type="button" className={sx.btnSecondary} onClick={() => setInviteLink(null)}>
+                Fermer
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
 
       {confirmDelete ? (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
@@ -613,12 +667,14 @@ function UserDrawer({
   onTeamsChanged,
   onClose,
   onSaved,
+  onInviteCreated,
 }: {
   state: DrawerState
   teams: WorkTeamDetailed[]
   onTeamsChanged: () => Promise<void>
   onClose: () => void
   onSaved: () => Promise<void>
+  onInviteCreated?: (link: string) => void
 }) {
   const { token } = useAuth()
   const [email, setEmail] = useState('')
@@ -666,11 +722,12 @@ function UserDrawer({
     setFormError(null)
     try {
       if (state.mode === 'invite') {
-        await inviteTeamMember(token, {
+        const created = await inviteTeamMember(token, {
           email: email.trim(),
           role: isAdmin ? 'TENANT_ADMIN' : 'AGENT',
           teamIds,
         })
+        onInviteCreated?.(created.inviteLink)
       } else {
         const target = state.member
         const role: MembershipRole = isAdmin
