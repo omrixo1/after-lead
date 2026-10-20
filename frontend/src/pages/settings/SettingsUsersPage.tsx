@@ -4,6 +4,8 @@ import { Crown, Loader2, MoreHorizontal, Plus, Search } from 'lucide-react'
 import { useAuth } from '@/auth/auth-context'
 import type { MembershipRole } from '@/auth/types'
 import { Switch } from '@/components/ui/switch'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import {
   Sheet,
   SheetContent,
@@ -113,6 +115,7 @@ export function SettingsUsersPage() {
   const [menuFor, setMenuFor] = useState<string | null>(null)
   const [backupsFor, setBackupsFor] = useState<string | null>(null)
   const [inviteLink, setInviteLink] = useState<string | null>(null)
+  const [confirmDelete, setConfirmDelete] = useState<SettingsUserRow | null>(null)
   const [copied, setCopied] = useState(false)
   const [tempPassword, setTempPassword] = useState<string | null>(null)
   const searchRef = useRef<HTMLInputElement>(null)
@@ -366,16 +369,20 @@ export function SettingsUsersPage() {
                           )
                         })}
                       </span>
-                      <span className="relative">
-                        <button
-                          type="button"
-                          className="ms-1.5 flex size-6 items-center justify-center rounded-full border border-dashed border-neutral-300 text-neutral-500 hover:bg-neutral-50 dark:border-neutral-600 dark:hover:bg-neutral-800"
-                          aria-label="Choisir les remplaçants"
-                          onClick={() => setBackupsFor(backupsFor === row.member.id ? null : row.member.id)}
-                        >
-                          <Plus className="size-3.5" />
-                        </button>
-                        {backupsFor === row.member.id ? (
+                      <Popover
+                        open={backupsFor === row.member.id}
+                        onOpenChange={(next) => setBackupsFor(next ? row.member.id : null)}
+                      >
+                        <PopoverTrigger asChild>
+                          <button
+                            type="button"
+                            className="ms-1.5 flex size-6 items-center justify-center rounded-full border border-dashed border-neutral-300 text-neutral-500 hover:bg-neutral-50 dark:border-neutral-600 dark:hover:bg-neutral-800"
+                            aria-label="Choisir les remplaçants"
+                          >
+                            <Plus className="size-3.5" />
+                          </button>
+                        </PopoverTrigger>
+                        <PopoverContent align="end" className="w-64 p-2">
                           <BackupsPopover
                             member={row.member}
                             candidates={members.filter((m) => m.id !== row.member.id && !m.disabledAt)}
@@ -387,8 +394,8 @@ export function SettingsUsersPage() {
                               await reload()
                             }}
                           />
-                        ) : null}
-                      </span>
+                        </PopoverContent>
+                      </Popover>
                     </span>
                   </td>
                   <td className="px-3 py-2.5 text-right">
@@ -566,40 +573,36 @@ function RowMenu({
   items: Array<{ label: string; danger?: boolean; onClick: () => void | Promise<void> }>
 }) {
   return (
-    <span className="relative inline-block">
-      <button
-        type="button"
-        className="flex size-7 items-center justify-center rounded-md text-neutral-500 hover:bg-neutral-100 dark:hover:bg-neutral-800"
-        aria-label="Actions"
-        aria-expanded={open}
-        onClick={onToggle}
-      >
-        <MoreHorizontal className="size-4" />
-      </button>
-      {open ? (
-        <>
-          <span className="fixed inset-0 z-10" onClick={onToggle} />
-          <span className="absolute end-0 top-full z-20 mt-1 w-56 overflow-hidden rounded-xl border border-neutral-200 bg-white py-1 text-left shadow-lg dark:border-neutral-700 dark:bg-neutral-900">
-            {items.map((item) => (
-              <button
-                key={item.label}
-                type="button"
-                className={cn(
-                  'block w-full px-3 py-2 text-[13px] hover:bg-neutral-50 dark:hover:bg-neutral-800',
-                  item.danger ? 'text-red-600' : 'text-neutral-700 dark:text-neutral-200',
-                )}
-                onClick={() => {
-                  onToggle()
-                  void item.onClick()
-                }}
-              >
-                {item.label}
-              </button>
-            ))}
-          </span>
-        </>
-      ) : null}
-    </span>
+    <DropdownMenu
+      open={open}
+      onOpenChange={(next) => {
+        if (next !== open) onToggle()
+      }}
+    >
+      <DropdownMenuTrigger asChild>
+        <button
+          type="button"
+          className="flex size-7 items-center justify-center rounded-md text-neutral-500 hover:bg-neutral-100 dark:hover:bg-neutral-800"
+          aria-label="Actions"
+          aria-expanded={open}
+        >
+          <MoreHorizontal className="size-4" />
+        </button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="w-56">
+        {items.map((item) => (
+          <DropdownMenuItem
+            key={item.label}
+            className={cn(item.danger && 'text-red-600 focus:text-red-600')}
+            onSelect={() => {
+              void item.onClick()
+            }}
+          >
+            {item.label}
+          </DropdownMenuItem>
+        ))}
+      </DropdownMenuContent>
+    </DropdownMenu>
   )
 }
 
@@ -616,9 +619,7 @@ function BackupsPopover({
 }) {
   const [selected, setSelected] = useState<string[]>(member.backupUserIds)
   return (
-    <>
-      <span className="fixed inset-0 z-10" onClick={onClose} />
-      <span className="absolute end-0 top-full z-20 mt-1 block w-64 rounded-xl border border-neutral-200 bg-white p-2 shadow-lg dark:border-neutral-700 dark:bg-neutral-900">
+    <span className="block">
         <span className="block px-1 pb-1 text-[12px] font-medium text-neutral-500">
           Remplaçants de {member.user.fullName || member.user.email}
         </span>
@@ -656,8 +657,7 @@ function BackupsPopover({
             Enregistrer
           </button>
         </span>
-      </span>
-    </>
+    </span>
   )
 }
 

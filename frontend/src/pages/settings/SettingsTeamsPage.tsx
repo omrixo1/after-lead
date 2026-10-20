@@ -12,6 +12,7 @@ import {
 import { canManageTeam } from '@/auth/access'
 import { useAuth } from '@/auth/auth-context'
 import { Switch } from '@/components/ui/switch'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import {
   Sheet,
   SheetContent,
@@ -243,46 +244,42 @@ export function SettingsTeamsPage() {
                     </span>
                   </td>
                   <td className="px-3 py-2.5 text-right">
-                    <span className="relative inline-block">
-                      <button
-                        type="button"
-                        className="flex size-7 items-center justify-center rounded-md text-neutral-500 hover:bg-neutral-100 dark:hover:bg-neutral-800"
-                        aria-label={`Actions ${team.name}`}
-                        onClick={() => setMenuFor(menuFor === team.id ? null : team.id)}
-                      >
-                        <MoreHorizontal className="size-4" />
-                      </button>
-                      {menuFor === team.id ? (
-                        <>
-                          <span className="fixed inset-0 z-10" onClick={() => setMenuFor(null)} />
-                          <span className="absolute end-0 top-full z-20 mt-1 w-44 overflow-hidden rounded-xl border border-neutral-200 bg-white py-1 text-left shadow-lg dark:border-neutral-700 dark:bg-neutral-900">
-                            <button
-                              type="button"
-                              className="block w-full px-3 py-2 text-[13px] hover:bg-neutral-50 dark:hover:bg-neutral-800"
-                              onClick={() => {
-                                setMenuFor(null)
-                                setDraft(draftFromTeam(team))
-                              }}
-                            >
-                              Modifier
-                            </button>
-                            <button
-                              type="button"
-                              className="block w-full px-3 py-2 text-[13px] text-red-600 hover:bg-neutral-50 dark:hover:bg-neutral-800"
-                              onClick={async () => {
-                                setMenuFor(null)
-                                if (!token) return
-                                if (!window.confirm(`Supprimer l’équipe « ${team.name} » ?`)) return
-                                await deleteWorkTeam(token, team.id)
-                                await reload()
-                              }}
-                            >
-                              Supprimer
-                            </button>
-                          </span>
-                        </>
-                      ) : null}
-                    </span>
+                    <DropdownMenu
+                      open={menuFor === team.id}
+                      onOpenChange={(next) => setMenuFor(next ? team.id : null)}
+                    >
+                      <DropdownMenuTrigger asChild>
+                        <button
+                          type="button"
+                          className="flex size-7 items-center justify-center rounded-md text-neutral-500 hover:bg-neutral-100 dark:hover:bg-neutral-800"
+                          aria-label={`Actions ${team.name}`}
+                        >
+                          <MoreHorizontal className="size-4" />
+                        </button>
+                      </DropdownMenuTrigger>
+                      <DropdownMenuContent align="end" className="w-44">
+                        <DropdownMenuItem
+                          onSelect={() => {
+                            setMenuFor(null)
+                            setDraft(draftFromTeam(team))
+                          }}
+                        >
+                          Modifier
+                        </DropdownMenuItem>
+                        <DropdownMenuItem
+                          className="text-red-600 focus:text-red-600"
+                          onSelect={async () => {
+                            setMenuFor(null)
+                            if (!token) return
+                            if (!window.confirm(`Supprimer l’équipe « ${team.name} » ?`)) return
+                            await deleteWorkTeam(token, team.id)
+                            await reload()
+                          }}
+                        >
+                          Supprimer
+                        </DropdownMenuItem>
+                      </DropdownMenuContent>
+                    </DropdownMenu>
                   </td>
                 </tr>
               )
