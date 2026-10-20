@@ -205,8 +205,9 @@ export class AssignmentService {
       city: order.shippingCity,
     })
     if (routed) return routed
-    const stageTeams = await this.prisma.orderStageTeam.findMany({
-      where: { stageId: order.stageId, team: { tenantId } },
+    // Source unique d’accès aux étapes : TeamStageAccess (canView).
+    const stageTeams = await this.prisma.teamStageAccess.findMany({
+      where: { stageId: order.stageId, canView: true, team: { tenantId } },
       select: { teamId: true },
     })
     return stageTeams[0]?.teamId ?? null

@@ -8,7 +8,6 @@ import {
   disableStageBlock,
   resolveStageAssignment,
   seedOrderStages,
-  stageVisibleToTeams,
 } from './order-stages'
 
 describe('order workflow', () => {
@@ -76,14 +75,6 @@ describe('order workflow', () => {
     expect(disableStageBlock({ enabledPeers: 0, orderCount: 0 })).toBe('last_enabled')
     expect(disableStageBlock({ enabledPeers: 1, orderCount: 3 })).toBe('needs_reassign')
     expect(disableStageBlock({ enabledPeers: 1, orderCount: 3, reassignToStageId: 'other' })).toBe('ok')
-  })
-
-  it('filters stages by team unless the actor is owner or admin', () => {
-    const restricted = { allTeams: false, teamIds: ['prep'] }
-    expect(stageVisibleToTeams(restricted, { role: 'AGENT', teamIds: ['confirm'] })).toBe(false)
-    expect(stageVisibleToTeams(restricted, { role: 'AGENT', teamIds: ['prep'] })).toBe(true)
-    expect(stageVisibleToTeams(restricted, { role: 'OWNER', teamIds: [] })).toBe(true)
-    expect(stageVisibleToTeams({ allTeams: true, teamIds: [] }, { role: 'AGENT', teamIds: [] })).toBe(true)
   })
 
 })

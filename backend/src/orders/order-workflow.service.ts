@@ -12,7 +12,6 @@ import {
   DEFAULT_ORDER_STAGES,
   globalStatusLabel,
   seedOrderStages,
-  stageVisibleToTeams,
   STAGE_PALETTE,
 } from './order-stages'
 import { LIFECYCLE_EDGES, lifecycleStatus } from '../apps/core/lifecycle'
@@ -21,7 +20,9 @@ import { computeEffectiveAccess, sanitizePermissionKeys } from '../team/permissi
 import { PrismaService } from '../prisma/prisma.service'
 
 const STAGE_INCLUDE = {
-  teams: { select: { teamId: true, team: { select: { id: true, name: true } } } },
+  teamAccess: {
+    select: { teamId: true, canView: true, canManage: true, team: { select: { id: true, name: true } } },
+  },
 } satisfies Prisma.OrderStageInclude
 
 type Actor = { userId: string; role: MembershipRole | null | undefined }
@@ -35,13 +36,12 @@ export class OrderWorkflowService {
 
   async list(tenantId: string, actor: Actor) {
     await seedOrderStages(this.prisma, tenantId)
-    const [stages, teamIds, counts, stageCounts] = await Promise.all([
+    const [stages, counts, stageCounts] = await Promise.all([
       this.prisma.orderStage.findMany({
         where: { tenantId },
         orderBy: [{ position: 'asc' }, { name: 'asc' }],
         include: STAGE_INCLUDE,
       }),
-      this.teamIdsFor(tenantId, actor),
       this.prisma.order.groupBy({ by: ['status'], where: { tenantId }, _count: { _all: true } }),
       this.prisma.order.groupBy({ by: ['stageId'], where: { tenantId, stageId: { not: null } }, _count: { _all: true } }),
     ])
@@ -49,15 +49,11 @@ export class OrderWorkflowService {
       stageCounts.map((row) => [row.stageId, row._count._all]),
     )
     const orderCounts = new Map(counts.map((row) => [row.status, row._count._all]))
-    let visible = stages
-      .filter((stage) => !stage.hidden)
-      .filter((stage) =>
-        stageVisibleToTeams(
-        { allTeams: stage.allTeams, teamIds: stage.teams.map((row) => row.teamId) },
-          { role: actor.role, teamIds },
-        ),
-      )
-    visible = await this.applyStageAccess(tenantId, actor, visible)
+    const visible = await this.applyStageAccess(
+      tenantId,
+      actor,
+      stages.filter((stage) => !stage.hidden),
+    )
     return {
       stages: visible.map((stage) => this.present(stage, stageOrderCounts.get(stage.id) ?? 0)),
       palette: [...STAGE_PALETTE],
@@ -88,8 +84,6 @@ export class OrderWorkflowService {
       description?: string
       color: string
       globalStatus: OrderStatus
-      allTeams?: boolean
-      teamIds?: string[]
       isDefault?: boolean
     },
   ) {
@@ -115,11 +109,6 @@ export class OrderWorkflowService {
           enabled: true,
           isDefault: input.isDefault === true,
           hidden: false,
-          allTeams: input.allTeams !== false,
-          teams:
-            input.allTeams === false && input.teamIds?.length
-              ? { create: input.teamIds.map((teamId) => ({ teamId })) }
-              : undefined,
         },
         include: STAGE_INCLUDE,
       })
@@ -135,8 +124,6 @@ export class OrderWorkflowService {
       description?: string
       color?: string
       globalStatus?: OrderStatus
-      allTeams?: boolean
-      teamIds?: string[]
       isDefault?: boolean
       enabled?: boolean
       reassignToStageId?: string | null
@@ -173,9 +160,6 @@ export class OrderWorkflowService {
           data: { isDefault: false },
         })
       }
-      if (input.allTeams === false || input.teamIds) {
-        await tx.orderStageTeam.deleteMany({ where: { stageId: id } })
-      }
       const stage = await tx.orderStage.update({
         where: { id },
         data: {
@@ -183,13 +167,8 @@ export class OrderWorkflowService {
           description: input.description != null ? input.description.trim() : undefined,
           color: input.color ? this.color(input.color) : undefined,
           globalStatus: input.globalStatus,
-          allTeams: input.allTeams,
           isDefault: input.isDefault,
           enabled: input.enabled,
-          teams:
-            input.allTeams === false && input.teamIds
-              ? { create: input.teamIds.map((teamId) => ({ teamId })) }
-              : undefined,
         },
         include: STAGE_INCLUDE,
       })
@@ -199,14 +178,25 @@ export class OrderWorkflowService {
 
   async duplicate(tenantId: string, id: string) {
     const current = await this.requireStage(tenantId, id)
-    return this.create(tenantId, {
+    const created = await this.create(tenantId, {
       name: `${current.name} (copie)`,
       description: current.description,
       color: current.color,
       globalStatus: current.globalStatus,
-      allTeams: current.allTeams,
-      teamIds: current.teams.map((row) => row.teamId),
     })
+    // Recopier les accès par équipe de l’étape source.
+    if (current.teamAccess.length) {
+      await this.prisma.teamStageAccess.createMany({
+        data: current.teamAccess.map((row) => ({
+          teamId: row.teamId,
+          stageId: created.id,
+          canView: row.canView,
+          canManage: row.canManage,
+        })),
+        skipDuplicates: true,
+      })
+    }
+    return this.requireStage(tenantId, created.id).then((stage) => this.present(stage))
   }
 
   async remove(
@@ -328,64 +318,6 @@ export class OrderWorkflowService {
     return { ok: true }
   }
 
-  async listTeams(tenantId: string) {
-    const teams = await this.prisma.workTeam.findMany({
-      where: { tenantId },
-      orderBy: { name: 'asc' },
-      include: {
-        members: { select: { userId: true, user: { select: { id: true, fullName: true, email: true } } } },
-      },
-    })
-    return {
-      teams: teams.map((team) => ({
-        id: team.id,
-        name: team.name,
-        members: team.members.map((member) => ({
-          userId: member.userId,
-          name: member.user.fullName || member.user.email,
-          email: member.user.email,
-        })),
-      })),
-    }
-  }
-
-  async createTeam(tenantId: string, name: string, userIds: string[]) {
-    const label = name.trim()
-    if (!label) throw new BadRequestException('Nom d’équipe requis')
-    const team = await this.prisma.workTeam.create({
-      data: {
-        tenantId,
-        name: label,
-        members: { create: [...new Set(userIds)].map((userId) => ({ userId })) },
-      },
-    })
-    return { id: team.id, name: team.name }
-  }
-
-  async updateTeam(tenantId: string, id: string, input: { name?: string; userIds?: string[] }) {
-    const team = await this.prisma.workTeam.findFirst({ where: { id, tenantId } })
-    if (!team) throw new NotFoundException('Équipe introuvable')
-    await this.prisma.$transaction(async (tx) => {
-      if (input.userIds) {
-        await tx.workTeamMember.deleteMany({ where: { teamId: id } })
-        await tx.workTeamMember.createMany({
-          data: [...new Set(input.userIds)].map((userId) => ({ teamId: id, userId })),
-        })
-      }
-      if (input.name?.trim()) {
-        await tx.workTeam.update({ where: { id }, data: { name: input.name.trim() } })
-      }
-    })
-    return { ok: true }
-  }
-
-  async deleteTeam(tenantId: string, id: string) {
-    const team = await this.prisma.workTeam.findFirst({ where: { id, tenantId } })
-    if (!team) throw new NotFoundException('Équipe introuvable')
-    await this.prisma.workTeam.delete({ where: { id } })
-    return { ok: true }
-  }
-
   /** Accès étapes par équipe (Restreindre l’accès aux étapes) : filtre Voir. */
   private async applyStageAccess<T extends { id: string }>(
     tenantId: string,
@@ -469,32 +401,43 @@ export class OrderWorkflowService {
   }
 
   private async assertActorCanTouch(tenantId: string, actor: Actor, stageIds: Array<string | null>) {
-    const teamIds = await this.teamIdsFor(tenantId, actor)
     const ids = stageIds.filter((id): id is string => Boolean(id))
     if (!ids.length) return
+    if (!actor.userId || actor.role === MembershipRole.OWNER || actor.role === MembershipRole.TENANT_ADMIN) return
+    const teamRows = await this.prisma.workTeamMember.findMany({
+      where: { userId: actor.userId, team: { tenantId } },
+      select: {
+        team: {
+          select: {
+            id: true,
+            permissions: true,
+            restrictStages: true,
+            stageAccess: { select: { stageId: true, canView: true, canManage: true } },
+          },
+        },
+      },
+    })
+    const access = computeEffectiveAccess(
+      false,
+      teamRows.map((row) => ({
+        id: row.team.id,
+        permissions: sanitizePermissionKeys(row.team.permissions),
+        restrictStages: row.team.restrictStages,
+        stageAccess: row.team.stageAccess,
+      })),
+    )
+    if (access.stagesUnrestricted || !access.stageView) return
     const stages = await this.prisma.orderStage.findMany({
       where: { tenantId, id: { in: ids } },
-      include: { teams: { select: { teamId: true } } },
+      select: { id: true, name: true },
     })
     for (const stage of stages) {
-      const ok = stageVisibleToTeams(
-        { allTeams: stage.allTeams, teamIds: stage.teams.map((row) => row.teamId) },
-        { role: actor.role, teamIds },
-      )
-      if (!ok) throw new BadRequestException(`L’équipe n’a pas accès à « ${stage.name} ».`)
+      if (!access.stageView.includes(stage.id)) {
+        throw new ForbiddenException(`Vous n’avez pas accès à l’étape « ${stage.name} ».`)
+      }
     }
   }
 
-  private async teamIdsFor(tenantId: string, actor: Actor) {
-    if (!actor.userId) return []
-    const rows = await this.prisma.workTeamMember.findMany({
-      where: { userId: actor.userId, team: { tenantId } },
-      select: { teamId: true },
-    })
-    return rows.map((row) => row.teamId)
-  }
-
-  /** Liste plate : la nouvelle étape va en fin de liste, tous statuts confondus. */
   private async nextPosition(tenantId: string) {
     const last = await this.prisma.orderStage.findFirst({
       where: { tenantId, hidden: false },
@@ -535,8 +478,7 @@ export class OrderWorkflowService {
     enabled: boolean
     isDefault: boolean
     hidden?: boolean
-    allTeams: boolean
-    teams: Array<{ teamId: string; team: { id: string; name: string } }>
+    teamAccess: Array<{ teamId: string; canView: boolean; team: { id: string; name: string } }>
   }, orderCount = 0) {
     return {
       id: stage.id,
@@ -549,8 +491,10 @@ export class OrderWorkflowService {
       enabled: stage.enabled,
       isDefault: stage.isDefault,
       orderCount,
-      allTeams: stage.allTeams,
-      teams: stage.teams.map((row) => ({ id: row.team.id, name: row.team.name })),
+      // Lecture seule, dérivé de TeamStageAccess : équipes pouvant voir l’étape.
+      teams: stage.teamAccess
+        .filter((row) => row.canView)
+        .map((row) => ({ id: row.team.id, name: row.team.name })),
     }
   }
 }

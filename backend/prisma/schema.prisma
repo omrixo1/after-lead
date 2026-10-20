@@ -646,7 +646,6 @@ model WorkTeam {
   createdAt DateTime         @default(now())
   updatedAt DateTime         @updatedAt
   members   WorkTeamMember[]
-  stages    OrderStageTeam[]
   stageAccess TeamStageAccess[]
 
   @@unique([tenantId, name])
@@ -717,27 +716,15 @@ model OrderStage {
   /// Repli système interne : jamais affichée, reçoit les commandes quand
   /// le statut n’a aucune étape marchande par défaut.
   hidden       Boolean        @default(false)
-  /// true = toutes les équipes voient et peuvent déplacer.
-  allTeams     Boolean        @default(true)
+  /// Accès par équipe : voir TeamStageAccess (source unique).
   createdAt    DateTime       @default(now())
   updatedAt    DateTime       @updatedAt
-  teams        OrderStageTeam[]
   orders       Order[]
   outcomeRoutes ConfirmationOutcomeStage[]
   teamAccess   TeamStageAccess[]
 
   @@index([tenantId, position])
   @@index([tenantId, globalStatus])
-}
-
-model OrderStageTeam {
-  stageId String
-  teamId  String
-  stage   OrderStage @relation(fields: [stageId], references: [id], onDelete: Cascade)
-  team    WorkTeam   @relation(fields: [teamId], references: [id], onDelete: Cascade)
-
-  @@id([stageId, teamId])
-  @@index([teamId])
 }
 
 /// Issue d’appel → étape personnalisée (même statut global que l’issue).

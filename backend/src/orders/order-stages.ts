@@ -92,15 +92,6 @@ export function resolveStageAssignment(
   return firstVisible?.id ?? ofStatus.find((stage) => stage.enabled)?.id ?? null
 }
 
-export function stageVisibleToTeams(
-  stage: { allTeams: boolean; teamIds: string[] },
-  actor: { role: string | null | undefined; teamIds: string[] },
-): boolean {
-  if (actor.role === 'OWNER' || actor.role === 'TENANT_ADMIN') return true
-  if (stage.allTeams) return true
-  return stage.teamIds.some((id) => actor.teamIds.includes(id))
-}
-
 export function disableStageBlock(args: {
   enabledPeers: number
   orderCount: number
@@ -171,7 +162,6 @@ export async function seedOrderStages(db: SeedDb, tenantId: string) {
           position: 9000 + (index + 1) * 10,
           enabled: true,
           isDefault: false,
-          allTeams: true,
           hidden: true,
         })),
         // Jeu marchand visible par défaut (par défaut de leur statut).
@@ -186,8 +176,7 @@ export async function seedOrderStages(db: SeedDb, tenantId: string) {
             position: (index + 1) * 10,
             enabled: true,
             isDefault: true,
-            allTeams: true,
-            hidden: false,
+              hidden: false,
           }
         }),
       ],
@@ -212,7 +201,6 @@ export async function seedOrderStages(db: SeedDb, tenantId: string) {
         position: 9000 + (index + 1) * 10,
         enabled: true,
         isDefault: false,
-        allTeams: true,
         hidden: true,
       })),
     })

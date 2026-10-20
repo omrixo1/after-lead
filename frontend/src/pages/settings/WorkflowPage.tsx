@@ -36,13 +36,11 @@ import {
   deleteStage,
   fetchOutcomeRoutes,
   fetchWorkflow,
-  fetchWorkTeams,
   reorderStages,
   setOutcomeRoute,
   updateStage,
   type WorkflowPhase,
   type WorkflowStage,
-  type WorkTeam,
 } from '@/lib/workflow-api'
 import { cn } from '@/lib/utils'
 import {
@@ -81,8 +79,6 @@ type Draft = {
   color: string
   globalStatus: OrderStatusApi
   isDefault: boolean
-  allTeams: boolean
-  teamIds: string[]
 }
 
 const emptyDraft = (color: string, status: OrderStatusApi): Draft => ({
@@ -91,8 +87,6 @@ const emptyDraft = (color: string, status: OrderStatusApi): Draft => ({
   color,
   globalStatus: status,
   isDefault: false,
-  allTeams: true,
-  teamIds: [],
 })
 
 export function WorkflowPage() {
@@ -101,7 +95,6 @@ export function WorkflowPage() {
   const [palette, setPalette] = useState<string[]>([])
   const [globals, setGlobals] = useState<GlobalRow[]>([])
   const [query, setQuery] = useState('')
-  const [teams, setTeams] = useState<WorkTeam[]>([])
   const [routes, setRoutes] = useState<Record<string, string>>({})
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -117,15 +110,13 @@ export function WorkflowPage() {
 
   async function reload() {
     if (!token) return
-    const [catalog, teamRes, outcomeRes] = await Promise.all([
+    const [catalog, outcomeRes] = await Promise.all([
       fetchWorkflow(token),
-      fetchWorkTeams(token),
       fetchOutcomeRoutes(token),
     ])
     setStages(catalog.stages)
     setPalette(catalog.palette)
     setGlobals(catalog.globalStatuses)
-    setTeams(teamRes.teams)
     setRoutes(outcomeRes.routes)
   }
 
@@ -164,8 +155,6 @@ export function WorkflowPage() {
       color: stage.color,
       globalStatus: stage.globalStatus,
       isDefault: stage.isDefault,
-      allTeams: stage.allTeams,
-      teamIds: stage.teams.map((team) => team.id),
     })
     setDirty(false)
     setSaveError(null)
@@ -193,8 +182,6 @@ export function WorkflowPage() {
         color: draft.color,
         globalStatus: draft.globalStatus,
         isDefault: draft.isDefault,
-        allTeams: draft.allTeams,
-        teamIds: draft.teamIds,
         ...(reassignToStageId ? { reassignToStageId } : {}),
       }
       if (draft.id) await updateStage(token, draft.id, body)
@@ -520,68 +507,42 @@ export function WorkflowPage() {
 
                 <div>
                   <span className={sx.label}>Accès équipes</span>
-                  <div className="mt-1.5">
-                    <ToggleCard
-                      label="Toutes les équipes"
-                      help="L’étape est visible par tout le monde."
-                      checked={draft.allTeams}
-                      onCheckedChange={(checked) => { setDraft({ ...draft, allTeams: checked }); setDirty(true) }}
-                    />
-                  </div>
-                  {!draft.allTeams ? (
-                    <div className="mt-2 space-y-2">
-                      {teams.map((team) => {
-                        const selected = draft.teamIds.includes(team.id)
-                        return (
-                          <button
-                            key={team.id}
-                            type="button"
-                            aria-pressed={selected}
-                            className={cn(
-                              'flex w-full items-center gap-3 rounded-xl border px-3 py-2.5 text-start transition-colors',
-                              selected
-                                ? 'border-primary/40 bg-primary/5'
-                                : 'border-neutral-200 hover:bg-neutral-50 dark:border-neutral-700 dark:hover:bg-neutral-900',
-                            )}
-                            onClick={() => {
-                              const teamIds = selected
-                                ? draft.teamIds.filter((id) => id !== team.id)
-                                : [...draft.teamIds, team.id]
-                              setDraft({ ...draft, teamIds })
-                              setDirty(true)
-                            }}
-                          >
-                            <span
-                              className={cn(
-                                'flex size-5 shrink-0 items-center justify-center rounded-md border',
-                                selected ? 'border-primary bg-primary text-primary-foreground' : 'border-neutral-300 dark:border-neutral-600',
-                              )}
-                            >
-                              {selected ? <Check className="size-3.5" /> : null}
+                  <div className="mt-1.5 rounded-xl border border-neutral-200 px-3 py-2.5 dark:border-neutral-700">
+                    {draft.id ? (
+                      <>
+                        <span className="flex flex-wrap gap-1">
+                          {(stages.find((stage) => stage.id === draft.id)?.teams ?? []).length === 0 ? (
+                            <span className="text-[13px] text-neutral-500">
+                              Visible par les équipes non restreintes.
                             </span>
-                            <span className="min-w-0 flex-1">
-                              <span className="block truncate text-[13px] font-medium">{team.name}</span>
-                              <span className="block text-[12px] text-neutral-500">
-                                {team.members.length} membre{team.members.length > 1 ? 's' : ''}
+                          ) : (
+                            (stages.find((stage) => stage.id === draft.id)?.teams ?? []).map((team) => (
+                              <span
+                                key={team.id}
+                                className="rounded-full bg-neutral-100 px-2 py-0.5 text-[11px] font-medium text-neutral-600 dark:bg-neutral-800 dark:text-neutral-300"
+                              >
+                                {team.name}
                               </span>
-                            </span>
-                            <Users className="size-4 shrink-0 text-neutral-400" />
-                          </button>
-                        )
-                      })}
-                      {teams.length === 0 ? (
-                        <p className="rounded-lg bg-neutral-50 px-3 py-2 text-[12px] text-neutral-500 dark:bg-neutral-900">
-                          Aucune équipe pour le moment. Créez-en une dans Réglages → Équipe.
-                        </p>
-                      ) : null}
-                      {teams.length > 0 && draft.teamIds.length === 0 ? (
-                        <p className="flex gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-[12px] leading-5 text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-100">
-                          <AlertTriangle className="mt-0.5 size-3.5 shrink-0" />
-                          Sans équipe sélectionnée, aucun agent ne verra cette étape.
-                        </p>
-                      ) : null}
-                    </div>
-                  ) : null}
+                            ))
+                          )}
+                        </span>
+                        <span className={sx.help}>
+                          Lecture seule : l’accès aux étapes se règle par équipe.
+                        </span>
+                      </>
+                    ) : (
+                      <span className={sx.help}>
+                        Après création, l’étape est visible par les équipes non restreintes. Restreignez
+                        l’accès depuis les réglages de chaque équipe.
+                      </span>
+                    )}
+                    <a
+                      href="/app/settings/teams"
+                      className="mt-1.5 inline-block text-[13px] font-medium text-primary underline-offset-4 hover:underline"
+                    >
+                      Gérer dans Réglages → Utilisateurs & Équipes
+                    </a>
+                  </div>
                 </div>
               </div>
 
@@ -611,7 +572,7 @@ export function WorkflowPage() {
                   <button
                     type="submit"
                     className={sx.btnPrimary}
-                    disabled={!dirty || !draft.name.trim() || saving || (!draft.allTeams && draft.teamIds.length === 0)}
+                    disabled={!dirty || !draft.name.trim() || saving}
                   >
                     {saving ? <Loader2 className="size-4 animate-spin" /> : null}
                     {saving ? 'Enregistrement…' : draft.id ? 'Enregistrer' : 'Créer l’étape'}
@@ -932,8 +893,8 @@ function FlatStageRow({
         </span>
       </td>
       <td className="whitespace-nowrap px-3 py-2 text-right">
-        {stage.allTeams ? (
-          <span className="text-neutral-500">Toutes</span>
+        {stage.teams.length === 0 ? (
+          <span className="text-neutral-500">Équipes non restreintes</span>
         ) : (
           <span className="flex flex-wrap justify-end gap-1">
             {stage.teams.map((team) => (

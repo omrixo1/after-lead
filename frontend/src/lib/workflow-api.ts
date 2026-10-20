@@ -12,7 +12,7 @@ export type WorkflowStage = {
   enabled: boolean
   isDefault: boolean
   orderCount: number
-  allTeams: boolean
+  /** Lecture seule : équipes pouvant voir l’étape (dérivé de TeamStageAccess). */
   teams: Array<{ id: string; name: string }>
 }
 
@@ -33,12 +33,6 @@ export type WorkflowCatalog = {
     entries: string[]
     exits: string[]
   }>
-}
-
-export type WorkTeam = {
-  id: string
-  name: string
-  members: Array<{ userId: string; name: string; email: string }>
 }
 
 export function fetchWorkflow(token: string) {
@@ -122,19 +116,4 @@ export function setOutcomeRoute(token: string, outcome: string, stageId: string 
   })
 }
 
-export function fetchWorkTeams(token: string) {
-  return apiFetch<{ teams: WorkTeam[] }>('/workflow/teams', { token })
-}
-
-export function createWorkTeam(token: string, name: string, userIds: string[]) {
-  return apiFetch('/workflow/teams', { method: 'POST', token, body: JSON.stringify({ name, userIds }) })
-}
-
-export function updateWorkTeam(token: string, id: string, body: { name?: string; userIds?: string[] }) {
-  return apiFetch(`/workflow/teams/${id}`, { method: 'PATCH', token, body: JSON.stringify(body) })
-}
-
-export function deleteWorkTeam(token: string, id: string) {
-  return apiFetch(`/workflow/teams/${id}`, { method: 'DELETE', token })
-}
 

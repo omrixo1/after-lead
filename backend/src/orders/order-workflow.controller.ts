@@ -137,39 +137,4 @@ export class OrderWorkflowController {
     return this.workflow.setOutcomeRoute(tenantId, outcome, body.stageId)
   }
 
-  @TenantRoles(...ALL)
-  @RequirePermission('orders.settings')
-  @Get('teams')
-  async teams(@Req() req: AuthedRequest) {
-    const tenantId = await this.tenantContext.resolveTenantId(req.user)
-    return this.workflow.listTeams(tenantId)
-  }
-
-  @TenantRoles(...ALL)
-  @RequirePermission('orders.settings')
-  @Post('teams')
-  async createTeam(@Req() req: AuthedRequest, @Body() body: { name: string; userIds?: string[] }) {
-    const tenantId = await this.tenantContext.resolveTenantId(req.user)
-    return this.workflow.createTeam(tenantId, body.name, body.userIds ?? [])
-  }
-
-  @TenantRoles(...ALL)
-  @RequirePermission('orders.settings')
-  @Patch('teams/:id')
-  async updateTeam(
-    @Req() req: AuthedRequest,
-    @Param('id') id: string,
-    @Body() body: { name?: string; userIds?: string[] },
-  ) {
-    const tenantId = await this.tenantContext.resolveTenantId(req.user)
-    return this.workflow.updateTeam(tenantId, id, body)
-  }
-
-  @TenantRoles(...ALL)
-  @RequirePermission('orders.settings')
-  @Delete('teams/:id')
-  async deleteTeam(@Req() req: AuthedRequest, @Param('id') id: string) {
-    const tenantId = await this.tenantContext.resolveTenantId(req.user)
-    return this.workflow.deleteTeam(tenantId, id)
-  }
 }
