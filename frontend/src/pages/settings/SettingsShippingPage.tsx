@@ -17,8 +17,6 @@ import {
 } from '@/lib/shipping-api'
 import { useI18n } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
-import { LabelPreviewCard } from '@/print/PrintDocuments'
-import { buildSampleLabelPayload } from '@/print/sample-label'
 import {
   SettingsDirtyBar,
   SettingsField,
@@ -261,30 +259,6 @@ export function SettingsShippingPage() {
               <option value={2}>2 (ex. 79.00)</option>
             </select>
           </SettingsField>
-        </SettingsSection>
-
-        <SettingsSection
-          title="Aperçu bordereau"
-          description="Rendu réel 100×150 mm — mise à jour live."
-        >
-          <LabelPreviewCard
-            data={buildSampleLabelPayload({
-              labelFormat: settings.labelFormat,
-              senderName: company?.tradeName || company?.legalName || null,
-              senderPhone: company?.phone ?? null,
-              senderAddress: company?.address ?? null,
-              senderCity: company?.city ?? null,
-              senderGov: company?.governorate ?? null,
-              senderMf: company?.taxId ?? null,
-              vatRate: company?.vatRate ?? 19,
-              showHtVat: settings.showHtVat,
-              labelDecimals: settings.labelDecimals,
-              packageOpenDefault: settings.packageOpenDefault,
-              sampleRemark: 'livraison sauf week-end',
-              carrierName: '—',
-              storeName: company?.tradeName || company?.legalName || undefined,
-            })}
-          />
         </SettingsSection>
 
         <SettingsSection
