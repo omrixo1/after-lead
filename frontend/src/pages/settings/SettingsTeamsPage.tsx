@@ -439,7 +439,7 @@ function TeamDrawer({
         onClose()
       }}
     >
-      <SheetContent className="flex w-full flex-col gap-0 overflow-hidden p-0 sm:max-w-[480px]">
+      <SheetContent className="flex w-full flex-col gap-0 overflow-hidden p-0 max-sm:w-full! sm:max-w-[480px]">
         <SheetHeader className="shrink-0 border-b border-neutral-200 px-5 py-4 pe-12 dark:border-neutral-700">
           <SheetTitle className="text-[16px] font-semibold">
             {draft.id ? 'Modifier l’équipe' : 'Créer une équipe'}

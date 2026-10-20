@@ -434,7 +434,7 @@ export function WorkflowPage() {
       </div>
 
       <Sheet open={Boolean(draft)} onOpenChange={(open) => { if (!open) setDraft(null) }}>
-        <SheetContent className="w-full gap-0 overflow-hidden p-0 sm:max-w-[520px]">
+        <SheetContent className="w-full gap-0 overflow-hidden p-0 max-sm:w-full! sm:max-w-[520px]">
           {draft ? (
             <form
               className="flex h-full min-h-0 flex-col"
