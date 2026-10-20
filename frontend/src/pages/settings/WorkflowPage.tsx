@@ -21,7 +21,6 @@ import {
   MoreHorizontal,
   Plus,
   Search,
-  Sparkles,
   Trash2,
   Users,
 } from 'lucide-react'
@@ -38,18 +37,15 @@ import {
 } from '@/components/ui/sheet'
 import type { OrderStatusApi } from '@/lib/orders-api'
 import {
-  applyWorkflow,
   createStage,
   deleteStage,
   duplicateStage,
   fetchOutcomeRoutes,
   fetchWorkflow,
   fetchWorkTeams,
-  proposeWorkflow,
   reorderStages,
   setOutcomeRoute,
   updateStage,
-  type StageProposal,
   type WorkflowPhase,
   type WorkflowStage,
   type WorkTeam,
@@ -126,13 +122,6 @@ function phaseOf(global: GlobalRow): string {
   return PHASES.find((phase) => phase.phases.includes(global.phase))?.id ?? 'livraison'
 }
 
-const CHIPS = [
-  'Les clients injoignables vont dans une étape à part.',
-  'On attend le stock avant de préparer.',
-  'Le livreur récupère les colis prêts, expédition séparée.',
-  'Les hésitants restent dans une étape Client hésitant.',
-]
-
 type Draft = {
   id?: string
   name: string
@@ -172,10 +161,6 @@ export function WorkflowPage() {
   const [menuId, setMenuId] = useState<string | null>(null)
   const [reassign, setReassign] = useState<{ id: string; mode: 'disable' | 'delete'; count?: number } | null>(null)
   const [reassignTo, setReassignTo] = useState('')
-  const [prompt, setPrompt] = useState('')
-  const [proposal, setProposal] = useState<StageProposal[] | null>(null)
-  const [diff, setDiff] = useState<{ added: string[]; renamed: string[]; disabled: string[] } | null>(null)
-  const [aiBusy, setAiBusy] = useState(false)
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 6 } }))
 
   async function reload() {
@@ -318,21 +303,6 @@ export function WorkflowPage() {
     await reorderStages(token, flat)
   }
 
-  async function runProposal() {
-    if (!token) return
-    setAiBusy(true)
-    setError(null)
-    try {
-      const res = await proposeWorkflow(token, prompt)
-      setProposal(res.proposal)
-      setDiff(res.diff)
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Erreur')
-    } finally {
-      setAiBusy(false)
-    }
-  }
-
   const draftGlobal = draft ? globals.find((global) => global.status === draft.globalStatus) : undefined
   const draftCurrentDefault = draft
     ? stages.find((stage) => stage.globalStatus === draft.globalStatus && stage.isDefault && stage.id !== draft.id)
@@ -349,20 +319,10 @@ export function WorkflowPage() {
         title="Workflow des commandes"
         description="Personnalisez les étapes affichées dans Commandes. Le statut système reste géré par After Lead."
         action={
-          <div className="flex gap-2">
-            <button
-              type="button"
-              className={sx.btnSecondary}
-              onClick={() => document.getElementById('workflow-ai')?.scrollIntoView({ behavior: 'smooth' })}
-            >
-              <Sparkles className="size-4" />
-              Construire avec l’IA
-            </button>
-            <button type="button" className={sx.btnPrimary} onClick={() => openCreate()}>
-              <Plus className="size-4" />
-              Nouvelle étape
-            </button>
-          </div>
+          <button type="button" className={sx.btnPrimary} onClick={() => openCreate()}>
+            <Plus className="size-4" />
+            Nouvelle étape
+          </button>
         }
       />
       {error ? (
@@ -469,56 +429,6 @@ export function WorkflowPage() {
             ))}
           </div>
         </SettingsSection>
-      </div>
-
-      <div id="workflow-ai" className="mt-8 rounded-xl border border-neutral-200 p-4 dark:border-neutral-700">
-        <div className="mb-2 flex items-center gap-2 text-[15px] font-semibold">
-          <Sparkles className="size-4" />
-          Construire avec l’IA
-        </div>
-        <p className="mb-3 text-[13px] text-neutral-600">Décrivez le flux. Rien n’est enregistré avant Appliquer.</p>
-        <div className="mb-2 flex flex-wrap gap-1.5">
-          {CHIPS.map((chip) => (
-            <button
-              key={chip}
-              type="button"
-              className="rounded-full border border-neutral-200 px-2.5 py-1 text-[12px] hover:bg-neutral-50 dark:border-neutral-600"
-              onClick={() => setPrompt((prev) => (prev ? `${prev} ${chip}` : chip))}
-            >
-              {chip}
-            </button>
-          ))}
-        </div>
-        <textarea
-          className={cn(sx.control, 'h-24 py-2')}
-          value={prompt}
-          placeholder="On appelle, on emballe, le livreur récupère…"
-          onChange={(event) => setPrompt(event.target.value)}
-        />
-        <button type="button" className={cn(sx.btnSecondary, 'mt-2')} disabled={aiBusy} onClick={() => void runProposal()}>
-          {aiBusy ? 'Proposition…' : 'Proposer'}
-        </button>
-        {diff && proposal ? (
-          <div className="mt-3 rounded-lg bg-neutral-50 p-3 text-[13px] dark:bg-neutral-900">
-            <p>Ajoutées : {diff.added.join(', ') || '—'}</p>
-            <p>Renommées : {diff.renamed.join(', ') || '—'}</p>
-            <p>Désactivées : {diff.disabled.join(', ') || '—'}</p>
-            <button
-              type="button"
-              className={cn(sx.btnPrimary, 'mt-3')}
-              onClick={() => {
-                if (!token) return
-                void applyWorkflow(token, proposal).then((catalog) => {
-                  setStages(catalog.stages)
-                  setProposal(null)
-                  setDiff(null)
-                })
-              }}
-            >
-              Appliquer
-            </button>
-          </div>
-        ) : null}
       </div>
 
       <Sheet open={Boolean(draft)} onOpenChange={(open) => { if (!open) setDraft(null) }}>

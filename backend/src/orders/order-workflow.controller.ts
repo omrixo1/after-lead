@@ -10,7 +10,6 @@ import { TenantRoles } from '../common/decorators/tenant-roles.decorator'
 import { TenantRoleGuard } from '../common/guards/tenant-role.guard'
 import { TenantContextService } from '../common/tenant/tenant-context.service'
 import { OrderWorkflowService } from './order-workflow.service'
-import type { StageProposal } from './order-stages'
 
 type AuthedRequest = Request & { user: JwtPayloadUser }
 
@@ -126,20 +125,6 @@ export class OrderWorkflowController {
   ) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
     return this.workflow.setOutcomeRoute(tenantId, outcome, body.stageId)
-  }
-
-  @TenantRoles(...MANAGERS)
-  @Post('propose')
-  async propose(@Req() req: AuthedRequest, @Body() body: { prompt: string }) {
-    const tenantId = await this.tenantContext.resolveTenantId(req.user)
-    return this.workflow.propose(tenantId, body.prompt ?? '')
-  }
-
-  @TenantRoles(...MANAGERS)
-  @Post('apply')
-  async apply(@Req() req: AuthedRequest, @Body() body: { proposal: StageProposal[] }) {
-    const tenantId = await this.tenantContext.resolveTenantId(req.user)
-    return this.workflow.applyProposal(tenantId, body.proposal ?? [])
   }
 
   @TenantRoles(...MANAGERS)

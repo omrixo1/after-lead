@@ -30,16 +30,6 @@ export type WorkflowCatalog = {
   }>
 }
 
-export type StageProposal = {
-  name: string
-  description: string
-  globalStatus: OrderStatusApi
-  color: string
-  enabled: boolean
-  action: 'add' | 'rename' | 'disable' | 'keep'
-  matchId?: string
-}
-
 export type WorkTeam = {
   id: string
   name: string
@@ -108,21 +98,6 @@ export function moveOrderToStage(token: string, orderId: string, stageId: string
     method: 'POST',
     token,
     body: JSON.stringify({ stageId }),
-  })
-}
-
-export function proposeWorkflow(token: string, prompt: string) {
-  return apiFetch<{ proposal: StageProposal[]; diff: { added: string[]; renamed: string[]; disabled: string[] }; saved: false }>(
-    '/workflow/propose',
-    { method: 'POST', token, body: JSON.stringify({ prompt }) },
-  )
-}
-
-export function applyWorkflow(token: string, proposal: StageProposal[]) {
-  return apiFetch<WorkflowCatalog>('/workflow/apply', {
-    method: 'POST',
-    token,
-    body: JSON.stringify({ proposal }),
   })
 }
 

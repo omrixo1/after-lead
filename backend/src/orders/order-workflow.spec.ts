@@ -9,9 +9,7 @@ import {
   resolveStageAssignment,
   seedOrderStages,
   stageVisibleToTeams,
-  suggestStagesFromPrompt,
 } from './order-stages'
-import { OrderWorkflowService } from './order-workflow.service'
 
 describe('order workflow', () => {
   const pending = { id: 'p', globalStatus: OrderStatus.PENDING, isDefault: true, enabled: true }
@@ -76,29 +74,4 @@ describe('order workflow', () => {
     expect(stageVisibleToTeams({ allTeams: true, teamIds: [] }, { role: 'AGENT', teamIds: [] })).toBe(true)
   })
 
-  it('AI proposal never writes stages', async () => {
-    const create = jest.fn()
-    const update = jest.fn()
-    const prisma = {
-      orderStage: {
-        findMany: jest.fn().mockResolvedValue([
-          { id: 'p', name: 'En attente', globalStatus: OrderStatus.PENDING, enabled: true },
-        ]),
-        create,
-        update,
-        createMany: jest.fn(),
-        count: jest.fn(),
-      },
-    }
-    const service = new OrderWorkflowService(
-      prisma as never,
-      { transition: jest.fn() } as never,
-      { get: () => '' } as never,
-    )
-    const result = await service.propose('t1', 'beaucoup de clients injoignables et en rupture de stock')
-    expect(result.saved).toBe(false)
-    expect(result.diff.added).toEqual(expect.arrayContaining(['Clients injoignables', 'En attente de stock']))
-    expect(create).not.toHaveBeenCalled()
-    expect(update).not.toHaveBeenCalled()
-  })
 })
