@@ -153,6 +153,7 @@ export const MERCHANT_DEFAULT_STATUSES: OrderStatus[] = [
   'OUT_FOR_DELIVERY',
   'DELIVERY_FAILED',
   'DELIVERED',
+  'PAID',
   'RETURNED',
   'CANCELLED',
 ]
