@@ -24,7 +24,6 @@ import {
   PhoneOff,
   Play,
   Plus,
-  Search,
   SkipForward,
   Square,
   Target,
@@ -84,7 +83,6 @@ import {
   pauseConfirmationSession,
   patchConfirmationOrder,
   resumeConfirmationSession,
-  saveConfirmationPrefs,
   skipConfirmationOrder,
   startConfirmationSession,
   submitConfirmationOutcome,
@@ -93,7 +91,6 @@ import {
   type CallOutcome,
   type ConfirmStatusTarget,
   type ConfirmationOrderCard,
-  type ConfirmationPrefs,
   type ConfirmationSessionState,
   type RecallPreset,
   type TenantConfirmationSettings,
@@ -101,8 +98,6 @@ import {
 import { formatOrderRef } from '@/lib/format-order-ref'
 import { cn } from '@/lib/utils'
 import { dt, dtFont, statusTone } from '@/components/data-table'
-const MANAGER_ROLES = new Set(['OWNER', 'TENANT_ADMIN'])
-
 /** Chips de rappel (un clic = planifié). `tomorrow10` part en preset custom
  * daté (demain 10:00, reclampé par le serveur aux horaires de travail). */
 const RECALL_CHIPS: Array<{
@@ -801,8 +796,6 @@ export function ConfirmationQueuePage() {
   const [statusMenuOpen, setStatusMenuOpen] = useState(false)
   const [recallCustom, setRecallCustom] = useState(false)
   const [helpOpen, setHelpOpen] = useState(false)
-  /** Recherche + filtres repliés derrière l’icône loupe de l’en-tête. */
-  const [searchOpen, setSearchOpen] = useState(false)
   /** Panneau décision en feuille basse (mobile / tablette). */
   const [mobileSheet, setMobileSheet] = useState(false)
   const [historyOpen, setHistoryOpen] = useState(false)
@@ -820,14 +813,7 @@ export function ConfirmationQueuePage() {
   const [undo, setUndo] = useState<UndoToast | null>(null)
   const undoTimer = useRef<number | null>(null)
   const [tenantSettings, setTenantSettings] = useState<TenantConfirmationSettings | null>(null)
-  const [connections, setConnections] = useState<
-    Array<{ id: string; name: string; provider: string }>
-  >([])
   const [governorates, setGovernorates] = useState<string[]>([])
-  const [filtersOpen, setFiltersOpen] = useState(false)
-  const [searchDraft, setSearchDraft] = useState('')
-  const canManageSettings = MANAGER_ROLES.has(user?.membershipRole ?? '')
-  const agentFiltersAllowed = tenantSettings?.allowAgentFilters === true || canManageSettings
   const [soundOn, setSoundOn] = useState(() => {
     try {
       return localStorage.getItem(SOUND_KEY) !== '0'
@@ -1007,7 +993,6 @@ export function ConfirmationQueuePage() {
     void Promise.all([fetchOrderSources(token), fetchConfirmationSettings(token)])
       .then(([sources, settings]) => {
         if (cancelled) return
-        setConnections(sources.connections ?? [])
         setGovernorates(sources.governorates ?? [])
         setTenantSettings(settings)
       })
@@ -1033,7 +1018,6 @@ export function ConfirmationQueuePage() {
         .then(async ([s, sources, settings]) => {
           if (cancelled) return
           setState(s)
-          setConnections(sources.connections ?? [])
           setGovernorates(sources.governorates ?? [])
           setTenantSettings(settings)
           setError(null)
@@ -1154,20 +1138,6 @@ export function ConfirmationQueuePage() {
       document.title = baseTitleRef.current
     }
   }, [token, state?.state, onQueueSignal, refreshSession])
-
-  useEffect(() => {
-    if (state?.prefs.q != null) setSearchDraft(state.prefs.q)
-  }, [state?.prefs.q])
-
-  useEffect(() => {
-    if (!token || !state) return
-    const handle = window.setTimeout(() => {
-      if ((state.prefs.q ?? '') === searchDraft) return
-      void onSavePrefs({ q: searchDraft || undefined })
-    }, 300)
-    return () => window.clearTimeout(handle)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [searchDraft])
 
   useEffect(() => {
     return () => {
@@ -1318,21 +1288,6 @@ export function ConfirmationQueuePage() {
       return
     }
     if (chip.preset) void onOutcome('recall', { recallPreset: chip.preset })
-  }
-
-  async function onSavePrefs(patch: Partial<ConfirmationPrefs>) {
-    if (!token || !state) return
-    const next = { ...state.prefs, ...patch }
-    setBusy(true)
-    try {
-      const s = await saveConfirmationPrefs(token, next)
-      setState(s)
-      if (s.state === 'ACTIVE') await loadNext()
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Erreur')
-    } finally {
-      setBusy(false)
-    }
   }
 
   async function onSaveCustomer(thenConfirm?: boolean) {
@@ -1611,7 +1566,6 @@ export function ConfirmationQueuePage() {
     )
   }
 
-  const prefs = state.prefs
   const stats = state.stats
   const active = state.state === 'ACTIVE'
   const paused = state.state === 'PAUSED'
@@ -1696,18 +1650,6 @@ export function ConfirmationQueuePage() {
             title="Raccourcis (?)"
           >
             <HelpCircle className="size-4" />
-          </button>
-          <button
-            type="button"
-            onClick={() => setSearchOpen((v) => !v)}
-            aria-expanded={searchOpen}
-            className={cn(
-              'inline-flex size-9 items-center justify-center rounded-lg border border-neutral-200 text-neutral-500 dark:border-white/10',
-              searchOpen && 'bg-neutral-100 text-neutral-800 dark:bg-white/10 dark:text-neutral-100',
-            )}
-            title="Recherche et filtres"
-          >
-            <Search className="size-4" />
           </button>
           {state.state === 'NO_SESSION' || state.state === 'ENDED' ? (
             <Button type="button" disabled={busy} onClick={() => void onStart()} className="h-9">
@@ -1797,105 +1739,6 @@ export function ConfirmationQueuePage() {
           )}
         </div>
       </header>
-
-      {searchOpen ? (
-        <>
-          <div className={cn('flex flex-wrap items-center gap-2 rounded-xl border px-3 py-2.5', dt.headerLine, dt.surface)}>
-            <input
-              value={searchDraft}
-              onChange={(e) => setSearchDraft(e.target.value)}
-              placeholder="N°, téléphone, client…"
-              className="h-9 min-w-[180px] flex-1 rounded-lg border border-neutral-200 bg-[#fafafa] px-3 text-[13px] outline-none dark:border-white/10 dark:bg-white/[0.04]"
-            />
-            <select
-              value={prefs.priority ?? 'all'}
-              onChange={(e) =>
-                void onSavePrefs({ priority: e.target.value as ConfirmationPrefs['priority'] })
-              }
-              className="h-9 rounded-lg border border-neutral-200 bg-white px-2 text-[13px] dark:border-white/10 dark:bg-[#242424]"
-            >
-              <option value="all">Priorité · toutes</option>
-              <option value="callbacks">Rappels dus</option>
-              <option value="sla">SLA {tenantSettings?.slaHours ?? 24}h</option>
-              <option value="new">Nouvelles</option>
-            </select>
-            {agentFiltersAllowed ? (
-              <button
-                type="button"
-                onClick={() => setFiltersOpen((v) => !v)}
-                className={cn(
-                  'h-9 rounded-lg border border-neutral-200 px-3 text-[13px] font-medium dark:border-white/10',
-                  filtersOpen && 'bg-neutral-100 dark:bg-white/10',
-                )}
-              >
-                Filtres
-              </button>
-            ) : null}
-          </div>
-
-          {agentFiltersAllowed && filtersOpen ? (
-            <div className={cn('grid gap-2 rounded-xl border p-3 sm:grid-cols-4', dt.headerLine, dt.surface)}>
-              <select
-                value={prefs.connectionId ?? ''}
-                onChange={(e) => void onSavePrefs({ connectionId: e.target.value || undefined })}
-                className="h-9 rounded-lg border border-neutral-200 px-2 text-[13px] dark:border-white/10 dark:bg-[#242424]"
-              >
-                <option value="">Boutique</option>
-                {connections.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.name}
-                  </option>
-                ))}
-              </select>
-              <select
-                value={prefs.governorate ?? ''}
-                onChange={(e) => void onSavePrefs({ governorate: e.target.value || undefined })}
-                className="h-9 rounded-lg border border-neutral-200 px-2 text-[13px] dark:border-white/10 dark:bg-[#242424]"
-              >
-                <option value="">Gouvernorat</option>
-                {governorates.map((g) => (
-                  <option key={g} value={g}>
-                    {g}
-                  </option>
-                ))}
-              </select>
-              <input
-                type="number"
-                placeholder="Montant min"
-                value={prefs.amountMin ?? ''}
-                onChange={(e) =>
-                  void onSavePrefs({
-                    amountMin: e.target.value ? Number(e.target.value) : undefined,
-                  })
-                }
-                className="h-9 rounded-lg border border-neutral-200 px-2 text-[13px] dark:border-white/10 dark:bg-[#242424]"
-              />
-              <input
-                type="number"
-                placeholder="Montant max"
-                value={prefs.amountMax ?? ''}
-                onChange={(e) =>
-                  void onSavePrefs({
-                    amountMax: e.target.value ? Number(e.target.value) : undefined,
-                  })
-                }
-                className="h-9 rounded-lg border border-neutral-200 px-2 text-[13px] dark:border-white/10 dark:bg-[#242424]"
-              />
-              <input
-                type="number"
-                placeholder="Tentatives max"
-                value={prefs.attemptsMax ?? ''}
-                onChange={(e) =>
-                  void onSavePrefs({
-                    attemptsMax: e.target.value ? Number(e.target.value) : undefined,
-                  })
-                }
-                className="h-9 rounded-lg border border-neutral-200 px-2 text-[13px] dark:border-white/10 dark:bg-[#242424]"
-              />
-            </div>
-          ) : null}
-        </>
-      ) : null}
 
       {error ? (
         <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-[13px] text-red-700 dark:border-red-900 dark:bg-red-950/40 dark:text-red-300">
