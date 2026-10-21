@@ -100,6 +100,19 @@ const SettingsOrderCreationPage = lazy(() =>
     default: m.SettingsOrderCreationPage,
   })),
 )
+const ChannelsGroupLayout = lazy(() =>
+  import('@/pages/settings/ChannelsGroupLayout').then((m) => ({ default: m.ChannelsGroupLayout })),
+)
+const SettingsBoutiquesPage = lazy(() =>
+  import('@/pages/settings/SettingsBoutiquesPage').then((m) => ({
+    default: m.SettingsBoutiquesPage,
+  })),
+)
+const SettingsSalesChannelsPage = lazy(() =>
+  import('@/pages/settings/SettingsSalesChannelsPage').then((m) => ({
+    default: m.SettingsSalesChannelsPage,
+  })),
+)
 const SettingsConfirmationPage = lazy(() =>
   import('@/pages/settings/SettingsConfirmationPage').then((m) => ({
     default: m.SettingsConfirmationPage,
@@ -372,6 +385,32 @@ const router = createBrowserRouter([
                         <SettingsCompanyPage />
                       </LazySettings>
                     ),
+                  },
+                  {
+                    path: 'canaux',
+                    element: (
+                      <LazySettings>
+                        <ChannelsGroupLayout />
+                      </LazySettings>
+                    ),
+                    children: [
+                      {
+                        index: true,
+                        element: (
+                          <LazySettings>
+                            <SettingsBoutiquesPage />
+                          </LazySettings>
+                        ),
+                      },
+                      {
+                        path: 'canaux-vente',
+                        element: (
+                          <LazySettings>
+                            <SettingsSalesChannelsPage />
+                          </LazySettings>
+                        ),
+                      },
+                    ],
                   },
                   {
                     path: 'users',

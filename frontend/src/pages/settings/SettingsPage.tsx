@@ -1,4 +1,4 @@
-import { Activity, Building2, ClipboardCheck, GitBranch, Package, Truck, User, UserRound, UsersRound } from 'lucide-react'
+import { Activity, Building2, ClipboardCheck, GitBranch, Package, Store, Truck, User, UserRound, UsersRound } from 'lucide-react'
 import { NavLink, Outlet, Navigate, useLocation } from 'react-router-dom'
 
 import { useI18n } from '@/lib/i18n'
@@ -8,6 +8,7 @@ import { SettingsDirtyProvider } from '@/pages/settings/settings-ui'
 const SECTIONS = [
   { path: 'profil', key: 'settings.nav.account', icon: User },
   { path: 'entreprise', key: 'settings.nav.company', icon: Building2 },
+  { path: 'canaux', key: 'settings.nav.channels', icon: Store },
   { path: 'workflow', key: 'settings.nav.workflow', icon: GitBranch },
   { path: 'confirmation', key: 'settings.nav.confirmation', icon: ClipboardCheck },
   { path: 'inventaire', key: 'settings.nav.inventory', icon: Package },
