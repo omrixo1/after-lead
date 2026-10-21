@@ -270,7 +270,7 @@ export class AppsController {
     const path =
       typeof settings.frontendPath === 'string' && settings.frontendPath.startsWith('/')
         ? settings.frontendPath
-        : '/app/apps/shopify'
+        : '/app/settings/canaux'
     const isMerchantPath = path.startsWith('/app/')
     const front = (
       isMerchantPath

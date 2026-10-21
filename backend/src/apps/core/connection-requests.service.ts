@@ -381,7 +381,7 @@ export class ConnectionRequestsService {
       body: reason?.trim()
         ? `Votre demande pour ${row.externalAccountId} a été refusée : ${reason.trim()}`
         : `Votre demande pour ${row.externalAccountId} a été refusée. Contactez le support.`,
-      href: '/app/apps/shopify',
+      href: '/app/settings/canaux',
       emailSubject: 'After Lead — demande Shopify',
     })
     return this.serializeRequest(updated)
@@ -416,7 +416,7 @@ export class ConnectionRequestsService {
         mode: 'oauth',
       },
       settings: {
-        frontendPath: '/app/apps/shopify',
+        frontendPath: '/app/settings/canaux',
         connectionRequestId: row.id,
       },
     })
@@ -427,8 +427,8 @@ export class ConnectionRequestsService {
     await this.notifications.notifyTenantManagers(row.tenantId, {
       type: 'connection_request.ready',
       title: 'Shopify prêt à installer',
-      body: `Votre boutique ${row.externalAccountId} est prête. Ouvrez Applications → Shopify et cliquez sur Installer.`,
-      href: '/app/apps/shopify',
+      body: `Votre boutique ${row.externalAccountId} est prête. Ouvrez Réglages → Canaux et cliquez sur Installer.`,
+      href: '/app/settings/canaux',
       meta: { requestId: row.id, installUrl: issued.installUrl },
       emailSubject: 'After Lead — installez Shopify',
     })

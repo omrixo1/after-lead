@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import { Link, useParams } from 'react-router-dom'
+import { Link, Navigate, useParams } from 'react-router-dom'
 import { ArrowLeft, Loader2, RefreshCw, Store } from 'lucide-react'
 
 import { canManageApps } from '@/auth/access'
@@ -23,7 +23,6 @@ import { appLogoBg, appLogoSrc } from '@/lib/apps-logos'
 import { useI18n } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 
-import type { AppsScope } from './AppsCatalogPage'
 import { FulfillmentAppPage } from './FulfillmentAppPage'
 import { ShopifyMerchantFlow } from './ShopifyMerchantFlow'
 import { WooCommerceMerchantFlow } from './WooCommerceMerchantFlow'
@@ -46,7 +45,7 @@ const CATEGORY_KEY = {
 const SHOPIFY_SUBTITLE =
   'Vos commandes et produits Shopify arrivent automatiquement dans After Lead.'
 
-export function AppsDetailPage({ scope: _scope }: { scope: AppsScope }) {
+export function AppsDetailPage() {
   const { provider = '' } = useParams()
   const { t } = useI18n()
   const { token, user } = useAuth()
@@ -64,7 +63,7 @@ export function AppsDetailPage({ scope: _scope }: { scope: AppsScope }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
-  const base = '/app/apps'
+  const base = '/app/settings/livraison?tab=transporteurs'
   const logo = appLogoSrc(provider, meta?.logo)
   const logoBg = appLogoBg(provider)
   const isShopify = provider === 'shopify'
@@ -143,6 +142,11 @@ export function AppsDetailPage({ scope: _scope }: { scope: AppsScope }) {
     return <FulfillmentAppPage meta={meta} />
   }
 
+  // Les boutiques (Shopify, WooCommerce…) se gèrent dans Réglages → Canaux.
+  if (meta?.section === 'store') {
+    return <Navigate to="/app/settings/canaux" replace />
+  }
+
   return (
     <section
       className="mx-auto w-full max-w-[1600px] px-4 py-5 lg:px-6"
@@ -153,7 +157,7 @@ export function AppsDetailPage({ scope: _scope }: { scope: AppsScope }) {
         className="mb-5 inline-flex items-center gap-1.5 text-[13px] text-neutral-500 transition-colors hover:text-neutral-900 dark:hover:text-neutral-100"
       >
         <ArrowLeft className="size-3.5" />
-        {t('apps.back')}
+        {t('settings.shipping.tab.carriers')}
       </Link>
 
       <header className="mb-5 flex items-center gap-3.5">

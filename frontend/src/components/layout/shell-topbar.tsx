@@ -1,5 +1,4 @@
 import {
-  AppWindow,
   CircleCheck,
   ClipboardList,
   History,
@@ -29,7 +28,6 @@ const PAGE_TITLES = [
   { prefix: '/app/products/movements', key: 'nav.products.movements' as const, icon: History },
   { prefix: '/app/products/unmapped', key: 'nav.products.unmapped' as const, icon: Link2 },
   { prefix: '/app/products', key: 'nav.products.catalog' as const, icon: Package },
-  { prefix: '/app/apps', key: 'nav.apps' as const, icon: AppWindow },
   { prefix: '/app/settings', key: 'nav.settings' as const, icon: Settings },
   { prefix: '/app', key: 'nav.welcome' as const, icon: House },
 ] as const

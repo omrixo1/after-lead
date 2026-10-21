@@ -204,13 +204,13 @@ export function SettingsSalesChannelsPage() {
         showSuccess('Canal créé')
         setDraft(null)
         await load()
-        // Shopify / WooCommerce sans connexion : ouvrir directement le
-        // flux de connexion existant.
+        // Shopify / WooCommerce sans connexion : ouvrir directement la
+        // page du canal, qui embarque le flux de connexion.
         if (
           (draft.integration === 'shopify' || draft.integration === 'woocommerce') &&
           !draft.connectionId
         ) {
-          navigate(`/app/apps/${draft.integration}`)
+          navigate(`/app/settings/canaux/canaux-vente/${created.id}`)
           return
         }
         void created

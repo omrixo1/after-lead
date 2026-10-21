@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { ArrowLeft, ExternalLink, Eye, EyeOff, Loader2, MoreHorizontal, RefreshCw, Truck } from 'lucide-react'
+import { ChevronRight, ExternalLink, Eye, EyeOff, Loader2, MoreHorizontal, RefreshCw, Truck } from 'lucide-react'
 
 import { useAuth } from '@/auth/auth-context'
 import { Button } from '@/components/ui/button'
@@ -30,6 +30,7 @@ import {
   patchCarrierAccount,
   type CarrierAccount,
 } from '@/lib/shipping-api'
+import { useI18n } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 import {
   SettingsField,
@@ -43,6 +44,24 @@ import {
 } from '@/pages/settings/settings-ui'
 
 const MANAGERS = new Set(['OWNER', 'TENANT_ADMIN'])
+
+/** Fil d’Ariane : Réglages / Livraison / {nom}. */
+function ShippingBreadcrumb({ name }: { name: string }) {
+  const { t } = useI18n()
+  return (
+    <nav aria-label="Fil d’Ariane" className="mb-4 flex flex-wrap items-center gap-1.5 text-[12.5px] text-neutral-400">
+      <Link to="/app/settings/profil" className="hover:text-neutral-700 dark:hover:text-neutral-200">
+        {t('nav.settings')}
+      </Link>
+      <ChevronRight className="size-3.5" />
+      <Link to="/app/settings/livraison?tab=transporteurs" className="hover:text-neutral-700 dark:hover:text-neutral-200">
+        {t('settings.nav.shipping')}
+      </Link>
+      <ChevronRight className="size-3.5" />
+      <span className="font-medium text-neutral-700 dark:text-neutral-200">{name}</span>
+    </nav>
+  )
+}
 
 function ShipperConnectPanel() {
   const { token, user } = useAuth()
@@ -78,13 +97,7 @@ function ShipperConnectPanel() {
   return (
     <section className="min-h-full bg-[#f7f7f7] px-4 py-5 dark:bg-[#1a1a1a]">
       <div className="mx-auto max-w-3xl">
-        <Link
-          to="/app/apps"
-          className="mb-5 inline-flex items-center gap-1.5 text-[13px] text-neutral-500 transition-colors hover:text-neutral-900 dark:hover:text-neutral-100"
-        >
-          <ArrowLeft className="size-3.5" />
-          Apps
-        </Link>
+        <ShippingBreadcrumb name="Shipper" />
 
         <header className="mb-6 flex items-center gap-3.5">
           <img
@@ -391,10 +404,7 @@ export function FulfillmentAppPage({ meta }: { meta: AppCatalogItem }) {
 
   return (
     <section className="min-h-full bg-[#f7f7f7] px-4 py-4 dark:bg-[#1a1a1a]">
-      <Link to="/app/apps" className="mb-4 inline-flex items-center gap-1.5 text-[13px] text-neutral-500 hover:text-neutral-800">
-        <ArrowLeft className="size-3.5" />
-        Apps
-      </Link>
+      <ShippingBreadcrumb name={meta.displayName} />
       <div className="mb-5 flex items-start gap-3">
         <div className="flex size-12 items-center justify-center rounded-xl bg-neutral-100 dark:bg-neutral-800">
           <Truck className="size-6 text-neutral-700 dark:text-neutral-200" />

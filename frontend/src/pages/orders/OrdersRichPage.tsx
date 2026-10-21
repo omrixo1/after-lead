@@ -2418,8 +2418,8 @@ export function OrdersRichPage() {
             showConnectEmpty ? (
               <span>
                 Connectez votre boutique dans{' '}
-                <Link to="/app/apps" className="font-medium text-neutral-900 underline underline-offset-2 dark:text-neutral-100">
-                  Apps
+                <Link to="/app/settings/canaux" className="font-medium text-neutral-900 underline underline-offset-2 dark:text-neutral-100">
+                  Canaux
                 </Link>
               </span>
             ) : (

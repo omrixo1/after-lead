@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
 import {
-  AppWindow,
   ChevronDown,
   Package,
   Settings,
@@ -354,18 +353,6 @@ export function AppShell() {
             ) : null}
           </nav>
           <div className="mt-[8px] flex flex-col gap-[2px]">
-            <NavLink
-              to="/app/apps"
-              title={t('nav.apps')}
-              className={({ isActive }) => shellNavClass({ isActive, collapsed })}
-            >
-              <AppWindow />
-              {collapsed ? (
-                <span className="sr-only">{t('nav.apps')}</span>
-              ) : (
-                <span className={sidebarFadeClass(false)}>{t('nav.apps')}</span>
-              )}
-            </NavLink>
             <NavLink
               to="/app/settings"
               title={t('nav.settings')}

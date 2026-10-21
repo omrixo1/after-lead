@@ -32,6 +32,7 @@ import { fetchOrderSources } from '@/lib/orders-api'
 import { fetchWorkflow, type WorkflowStage } from '@/lib/workflow-api'
 import { formatOrderRef } from '@/lib/format-order-ref'
 import { useI18n } from '@/lib/i18n'
+import { Time24Input } from '@/components/ui/time-24-input'
 import { cn } from '@/lib/utils'
 import {
   CallOrderPriorityEditor,
@@ -966,44 +967,5 @@ function OutcomeRuleRow({
         </div>
       ) : null}
     </div>
-  )
-}
-
-/** Saisie HH:mm en 24 h (évite am/pm du type=time navigateur). */
-function Time24Input({
-  value,
-  onChange,
-  disabled,
-}: {
-  value: string
-  onChange: (v: string) => void
-  disabled?: boolean
-}) {
-  const normalized = /^\d{1,2}:\d{2}/.test(value) ? value.slice(0, 5) : value
-  return (
-    <input
-      type="text"
-      inputMode="numeric"
-      lang="fr"
-      placeholder="09:00"
-      pattern="([01]?[0-9]|2[0-3]):[0-5][0-9]"
-      value={normalized}
-      disabled={disabled}
-      onChange={(e) => {
-        const raw = e.target.value.replace(/[^\d:]/g, '').slice(0, 5)
-        onChange(raw)
-      }}
-      onBlur={() => {
-        const m = /^(\d{1,2}):(\d{2})$/.exec(normalized)
-        if (!m) {
-          onChange(DEFAULT_RANGE_START)
-          return
-        }
-        const h = Math.min(23, Math.max(0, Number(m[1])))
-        const min = Math.min(59, Math.max(0, Number(m[2])))
-        onChange(`${String(h).padStart(2, '0')}:${String(min).padStart(2, '0')}`)
-      }}
-      className={sx.control}
-    />
   )
 }

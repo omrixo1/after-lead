@@ -497,7 +497,7 @@ export class ShopifyAdapter implements AppAdapter {
         mode: 'oauth',
         frontendPath:
           ((connection.settings as Record<string, unknown> | null)?.frontendPath as string) ||
-          '/app/apps/shopify',
+          '/app/settings/canaux',
         grantedScopes,
         requiredScopes,
         scopesSyncedAt: new Date().toISOString(),

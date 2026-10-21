@@ -428,7 +428,7 @@ export function SettingsChannelConnectionPage() {
               <p className="text-[13px] text-neutral-500">
                 Lancez le flux de connexion du provider pour recevoir les commandes de ce canal.
               </p>
-              <Button type="button" className="mt-4" onClick={() => navigate(`/app/apps/${channel.integration}`)}>
+              <Button type="button" className="mt-4" onClick={() => navigate('/app/settings/canaux')}>
                 Connecter
               </Button>
             </Card>

@@ -220,7 +220,7 @@ describe('ConnectionRequest merchant lifecycle', () => {
         externalAccountId: shop,
         credentialsEnc: enc,
         status: 'PENDING',
-        settings: { frontendPath: '/app/apps/shopify', mode: 'oauth' },
+        settings: { frontendPath: '/app/settings/canaux', mode: 'oauth' },
       },
     })
     await prisma.connectionRequest.update({

@@ -1817,7 +1817,7 @@ export function ConfirmationQueuePage() {
             {stats.hasConnectedStore === false ? (
               <>
                 Aucune boutique connectée.{' '}
-                <Link to="/app/apps" className="underline">
+                <Link to="/app/settings/canaux" className="underline">
                   Connecter une boutique
                 </Link>
               </>

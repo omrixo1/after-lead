@@ -1,5 +1,5 @@
 import { lazy, Suspense, type ReactNode } from 'react'
-import { createBrowserRouter, Navigate, Outlet, RouterProvider } from 'react-router-dom'
+import { createBrowserRouter, Navigate, Outlet, RouterProvider, useParams } from 'react-router-dom'
 
 import { homePathForUser, isPlatformUser } from '@/auth/access'
 import { AuthProvider, useAuth } from '@/auth/auth-context'
@@ -53,11 +53,8 @@ const MovementsPage = lazy(() =>
 const UnmappedProductsPage = lazy(() =>
   import('@/pages/products/UnmappedProductsPage').then((m) => ({ default: m.UnmappedProductsPage })),
 )
-const TenantAppsPage = lazy(() =>
-  import('@/pages/app/TenantAppsPage').then((m) => ({ default: m.TenantAppsPage })),
-)
 const TenantAppDetailPage = lazy(() =>
-  import('@/pages/app/TenantAppDetailPage').then((m) => ({ default: m.TenantAppDetailPage })),
+  import('@/pages/apps/AppsDetailPage').then((m) => ({ default: m.AppsDetailPage })),
 )
 const SettingsLayout = lazy(() =>
   import('@/pages/settings/SettingsPage').then((m) => ({ default: m.SettingsLayout })),
@@ -174,6 +171,12 @@ function HomeRedirect() {
   if (status === 'loading') return <ShellSkeleton />
   if (isPlatformUser(user)) return <Navigate to="/use-admin-portal" replace />
   return <Navigate to={homePathForUser(user)} replace />
+}
+
+/** Ancienne URL /app/apps/:provider → Réglages → Livraison / {provider}. */
+function AppsProviderRedirect() {
+  const { provider = '' } = useParams()
+  return <Navigate to={`/app/settings/livraison/${provider}`} replace />
 }
 
 const router = createBrowserRouter([
@@ -351,21 +354,23 @@ const router = createBrowserRouter([
                 ),
                 children: [{ path: ':id' }],
               },
+              // Anciennes URL Applications : les boutiques vivent dans
+              // Réglages → Canaux, les transporteurs dans Réglages → Livraison.
               {
                 path: 'apps',
-                element: (
-                  <LazyOutlet>
-                    <TenantAppsPage />
-                  </LazyOutlet>
-                ),
+                element: <Navigate to="/app/settings/livraison?tab=transporteurs" replace />,
+              },
+              {
+                path: 'apps/shopify',
+                element: <Navigate to="/app/settings/canaux" replace />,
+              },
+              {
+                path: 'apps/woocommerce',
+                element: <Navigate to="/app/settings/canaux" replace />,
               },
               {
                 path: 'apps/:provider',
-                element: (
-                  <LazyOutlet>
-                    <TenantAppDetailPage />
-                  </LazyOutlet>
-                ),
+                element: <AppsProviderRedirect />,
               },
               {
                 path: 'settings',
@@ -524,6 +529,14 @@ const router = createBrowserRouter([
                     element: (
                       <LazySettings>
                         <SettingsShippingPage />
+                      </LazySettings>
+                    ),
+                  },
+                  {
+                    path: 'livraison/:provider',
+                    element: (
+                      <LazySettings>
+                        <TenantAppDetailPage />
                       </LazySettings>
                     ),
                   },

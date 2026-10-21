@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { AlertTriangle } from 'lucide-react'
 
 import { useAuth } from '@/auth/auth-context'
-import { Input } from '@/components/ui/input'
+import { Time24Input } from '@/components/ui/time-24-input'
 import {
   companySenderSummary,
   fetchCompany,
@@ -16,6 +16,7 @@ import {
   type ShippingSettings,
 } from '@/lib/shipping-api'
 import { useI18n } from '@/lib/i18n'
+import { ShippingCarriersTab } from '@/pages/settings/ShippingCarriersTab'
 import { cn } from '@/lib/utils'
 import {
   SettingsDirtyBar,
@@ -56,6 +57,8 @@ export function SettingsShippingPage() {
   const dirtyCtx = useSettingsDirty()
   const { toast, showSuccess, showError, dismiss } = useSettingsToast()
 
+  const [searchParams, setSearchParams] = useSearchParams()
+  const tab = searchParams.get('tab') === 'transporteurs' ? 'transporteurs' : 'options'
   const [settings, setSettings] = useState<ShippingSettings | null>(null)
   const [baseline, setBaseline] = useState<ShippingSettings | null>(null)
   const [company, setCompany] = useState<TenantCompany | null>(null)
@@ -122,7 +125,7 @@ export function SettingsShippingPage() {
 
   return (
     <div className={cn(sx.page, 'mx-auto')}>
-      {canManage ? (
+      {canManage && tab === 'options' ? (
         <SettingsDirtyBar
           dirty={dirty}
           saving={saving}
@@ -136,6 +139,43 @@ export function SettingsShippingPage() {
       />
       {!canManage ? <SettingsReadonlyBanner /> : null}
 
+      <div
+        role="tablist"
+        aria-label={t('settings.nav.shipping')}
+        className="mb-6 flex gap-1 overflow-x-auto border-b border-neutral-200 dark:border-neutral-700"
+      >
+        {(
+          [
+            { id: 'options', label: t('settings.shipping.tab.options') },
+            { id: 'transporteurs', label: t('settings.shipping.tab.carriers') },
+          ] as const
+        ).map((item) => (
+          <button
+            key={item.id}
+            type="button"
+            role="tab"
+            aria-selected={tab === item.id}
+            onClick={() =>
+              setSearchParams(
+                item.id === 'transporteurs' ? { tab: 'transporteurs' } : {},
+                { replace: true },
+              )
+            }
+            className={cn(
+              '-mb-px shrink-0 whitespace-nowrap border-b-2 px-3 py-2 text-[13.5px] font-medium transition-colors',
+              tab === item.id
+                ? 'border-primary text-neutral-900 dark:text-neutral-50'
+                : 'border-transparent text-neutral-500 hover:text-neutral-800 dark:text-neutral-400 dark:hover:text-neutral-100',
+            )}
+          >
+            {item.label}
+          </button>
+        ))}
+      </div>
+
+      {tab === 'transporteurs' ? (
+        <ShippingCarriersTab />
+      ) : (
       <div className="space-y-5">
         <SettingsSection
           title="Cutoff & format"
@@ -145,13 +185,12 @@ export function SettingsShippingPage() {
             label="Heure de cutoff (enlèvement)"
             help={`Commandes prêtes après ${settings.dailyCutoffTime} → enlèvement le lendemain.`}
           >
-            <Input
-              type="time"
+            <Time24Input
               className={sx.control}
               disabled={!canManage}
               value={settings.dailyCutoffTime}
-              onChange={(e) =>
-                setSettings((s) => (s ? { ...s, dailyCutoffTime: e.target.value } : s))
+              onChange={(v) =>
+                setSettings((s) => (s ? { ...s, dailyCutoffTime: v } : s))
               }
             />
           </SettingsField>
@@ -260,16 +299,8 @@ export function SettingsShippingPage() {
             </select>
           </SettingsField>
         </SettingsSection>
-
-        <SettingsSection
-          title="Transporteurs"
-          description="Les comptes transporteurs se gèrent comme une application."
-        >
-          <Link to="/app/apps" className="text-[13px] font-medium text-neutral-800 underline underline-offset-2 dark:text-neutral-100">
-            Gérer les transporteurs → Apps
-          </Link>
-        </SettingsSection>
       </div>
+      )}
 
       {toast ? (
         <SettingsToast message={toast.message} tone={toast.tone} onDismiss={dismiss} />

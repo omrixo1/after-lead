@@ -17,7 +17,6 @@ const NAV_LINKS: { to: string; key: MessageKey; managersOnly?: boolean }[] = [
   { to: '/app/products/inventory', key: 'nav.products.inventory' },
   { to: '/app/products/movements', key: 'nav.products.movements' },
   { to: '/app/products/unmapped', key: 'nav.products.unmapped' },
-  { to: '/app/apps', key: 'nav.apps' },
   { to: '/app/settings', key: 'nav.settings' },
 ]
 
