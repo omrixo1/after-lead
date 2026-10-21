@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   ChevronDown,
   Package,
@@ -17,6 +17,7 @@ import {
   useSidebarCollapsed,
 } from '@/components/layout/shell-frame'
 import { SidebarSearch } from '@/components/layout/sidebar-search'
+import { NavTreeGroup, NavTreeLink } from '@/components/layout/nav-tree'
 import { ShellTopbar } from '@/components/layout/shell-topbar'
 import { UserMenu } from '@/components/layout/user-menu'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
@@ -59,26 +60,6 @@ function readNavOpen(key: string, fallback: boolean) {
   return fallback
 }
 
-/** Ligne verticale de l’arborescence des sous-options : elle s’arrête au
- * centre du dernier enfant, chaque enfant la rejoint par un coude arrondi. */
-function NavTreeLine() {
-  return (
-    <span
-      aria-hidden
-      className="pointer-events-none absolute bottom-[18px] start-[16px] top-0 w-px bg-white/[0.25]"
-    />
-  )
-}
-
-function NavTreeElbow() {
-  return (
-    <span
-      aria-hidden
-      className="pointer-events-none absolute -start-[14px] top-0 h-1/2 w-[14px] rounded-es-[12px] border-b border-s border-white/[0.25]"
-    />
-  )
-}
-
 /** Sous le breakpoint lg, la barre latérale passe en rail d’icônes (52px)
  * pour laisser la place au contenu — la préférence utilisateur reste
  * appliquée dès que la fenêtre repasse en lg et plus. */
@@ -108,6 +89,8 @@ export function AppShell() {
   const [productsOpen, setProductsOpen] = useState(() =>
     readNavOpen(PRODUCTS_OPEN_KEY, productsActive),
   )
+  const ordersAnchorRef = useRef<HTMLDivElement | null>(null)
+  const productsAnchorRef = useRef<HTMLDivElement | null>(null)
   const [unmappedCount, setUnmappedCount] = useState(0)
   /** Pas d’anim collapsible au premier paint (évite jank sidebar). */
   const [navMotionReady, setNavMotionReady] = useState(false)
@@ -151,6 +134,11 @@ export function AppShell() {
       cancelled = true
     }
   }, [token, location.pathname])
+
+  const childLinkClass =
+    'flex items-center gap-2 rounded-[8px] px-3 py-[6px] text-[14px] font-normal leading-[20px] text-[#c9c9c9] transition-colors duration-100'
+  const childPillClass = 'bg-neutral-800 font-medium text-white'
+  const childHoverPillClass = 'bg-neutral-800 text-white'
 
   const canSupervise = canManageApps(user)
   const { access } = useMyAccess(token)
@@ -211,8 +199,12 @@ export function AppShell() {
           >
             {ordersChildren.length > 0 ? (
             <Collapsible open={collapsed ? false : ordersOpen} onOpenChange={setOrdersOpen}>
-              <div className="flex flex-col gap-[2px]">
-                <div className="flex items-center gap-[2px]">
+              <NavTreeGroup
+                anchorRef={ordersAnchorRef}
+                svgClassName="text-neutral-600"
+                className="flex flex-col gap-[2px]"
+              >
+                <div ref={ordersAnchorRef} className="flex items-center gap-[2px]">
                   {collapsed ? (
                     <NavLink
                       to="/app/orders"
@@ -254,39 +246,38 @@ export function AppShell() {
                 {!collapsed ? (
                   <CollapsibleContent
                     className={cn(
-                      'relative flex flex-col gap-[2px] ps-[30px]',
                       !navMotionReady &&
                         'data-[state=open]:animate-none data-[state=closed]:animate-none',
                     )}
                   >
-                    <NavTreeLine />
-                    {ordersChildren.map((item) => (
-                      <NavLink
-                        key={item.to}
-                        to={item.to}
-                        end={item.end}
-                        title={t(item.key)}
-                        className={({ isActive }) =>
-                          cn(
-                            shellNavClass({ isActive, collapsed: false }),
-                            'relative h-9 rounded-[10px] px-3 text-[13px]',
-                          )
-                        }
-                      >
-                        <NavTreeElbow />
-                        <span className={sidebarFadeClass(false)}>{t(item.key)}</span>
-                      </NavLink>
-                    ))}
+                    <div className="flex flex-col gap-[2px] ps-[34px]">
+                      {ordersChildren.map((item) => (
+                        <NavTreeLink
+                          key={item.to}
+                          to={item.to}
+                          end={item.end}
+                          className={childLinkClass}
+                          activeClassName={childPillClass}
+                          hoverClassName={childHoverPillClass}
+                        >
+                          <span className={sidebarFadeClass(false)}>{t(item.key)}</span>
+                        </NavTreeLink>
+                      ))}
+                    </div>
                   </CollapsibleContent>
                 ) : null}
-              </div>
+              </NavTreeGroup>
             </Collapsible>
             ) : null}
 
             {productsChildren.length > 0 ? (
             <Collapsible open={collapsed ? false : productsOpen} onOpenChange={setProductsOpen}>
-              <div className="flex flex-col gap-[2px]">
-                <div className="flex items-center gap-[2px]">
+              <NavTreeGroup
+                anchorRef={productsAnchorRef}
+                svgClassName="text-neutral-600"
+                className="flex flex-col gap-[2px]"
+              >
+                <div ref={productsAnchorRef} className="flex items-center gap-[2px]">
                   <NavLink
                     to="/app/products"
                     end
@@ -320,35 +311,30 @@ export function AppShell() {
                 {!collapsed ? (
                   <CollapsibleContent
                     className={cn(
-                      'relative flex flex-col gap-[2px] ps-[30px]',
                       !navMotionReady &&
                         'data-[state=open]:animate-none data-[state=closed]:animate-none',
                     )}
                   >
-                    <NavTreeLine />
-                    {productsChildren.map((item) => (
-                      <NavLink
-                        key={item.to}
-                        to={item.to}
-                        end={item.end}
-                        title={t(item.key)}
-                        className={({ isActive }) =>
-                          cn(
-                            shellNavClass({ isActive, collapsed: false }),
-                            'relative h-9 justify-between gap-2 rounded-[10px] px-3 text-[13px]',
-                          )
-                        }
-                      >
-                        <NavTreeElbow />
-                        <span className={sidebarFadeClass(false)}>{t(item.key)}</span>
+                    <div className="flex flex-col gap-[2px] ps-[34px]">
+                      {productsChildren.map((item) => (
+                        <NavTreeLink
+                          key={item.to}
+                          to={item.to}
+                          end={item.end}
+                          className={cn(childLinkClass, 'justify-between')}
+                          activeClassName={childPillClass}
+                          hoverClassName={childHoverPillClass}
+                        >
+                          <span className={sidebarFadeClass(false)}>{t(item.key)}</span>
                         {item.badge === 'unmapped' && unmappedCount > 0 ? (
                           <span className={cn(academyNavBadge, 'ms-auto')}>{unmappedCount}</span>
                         ) : null}
-                      </NavLink>
-                    ))}
+                        </NavTreeLink>
+                      ))}
+                    </div>
                   </CollapsibleContent>
                 ) : null}
-              </div>
+              </NavTreeGroup>
             </Collapsible>
             ) : null}
           </nav>
