@@ -52,7 +52,7 @@ export const sx = {
   ),
   btnPrimary: cn(
     'inline-flex h-9 items-center justify-center gap-1.5 rounded-lg px-3.5',
-    'bg-primary text-[13px] font-medium text-primary-foreground',
+    'bg-primary text-[13px] font-medium text-primary-foreground [&_svg]:text-white [&_svg]:opacity-100',
     'hover:opacity-90 disabled:opacity-50',
   ),
   btnSecondary: cn(

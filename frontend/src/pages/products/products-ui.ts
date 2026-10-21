@@ -3,7 +3,7 @@ export const btnSecondary =
   'inline-flex h-8 items-center gap-1.5 rounded-lg border border-neutral-200 bg-white px-3 text-[13px] font-medium text-neutral-700 hover:bg-neutral-50 disabled:pointer-events-none disabled:opacity-50 dark:border-white/10 dark:bg-white/[0.04] dark:text-neutral-200 dark:hover:bg-white/[0.08]'
 
 export const btnPrimary =
-  'inline-flex h-8 items-center gap-1.5 rounded-lg bg-primary px-3 text-[13px] font-medium text-white hover:bg-[#e24e2a] disabled:pointer-events-none disabled:opacity-50'
+  'inline-flex h-8 items-center gap-1.5 rounded-lg bg-primary px-3 text-[13px] font-medium text-white hover:bg-[#e24e2a] disabled:pointer-events-none disabled:opacity-50 [&_svg]:text-white [&_svg]:opacity-100'
 
 export const btnGhostIcon =
   'inline-flex size-8 items-center justify-center rounded-lg text-neutral-500 hover:bg-neutral-200/70 disabled:pointer-events-none disabled:opacity-50 dark:text-neutral-400 dark:hover:bg-neutral-800'

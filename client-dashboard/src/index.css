@@ -340,6 +340,46 @@ svg.lucide[class*='lucide-loader'] circle {
   fill: none !important;
 }
 
+/* Icônes des CTA orange (bg-primary / orange marque) : blanc plein.
+   Sans cela, le rendu duotone global ci-dessus teinte les tracés Lucide
+   (mélange currentColor + noir, opacité 0,8) et l'icône ressort orange/terne
+   sur le fond orange du bouton. */
+.bg-primary svg.lucide,
+.bg-orange-500 svg.lucide,
+.bg-orange-600 svg.lucide,
+.bg-\[var\(--brand-orange\)\] svg.lucide {
+  color: #fff;
+  opacity: 1;
+}
+
+.bg-primary svg.lucide path,
+.bg-primary svg.lucide circle,
+.bg-primary svg.lucide line,
+.bg-primary svg.lucide polyline,
+.bg-primary svg.lucide rect,
+.bg-primary svg.lucide ellipse,
+.bg-orange-500 svg.lucide path,
+.bg-orange-500 svg.lucide circle,
+.bg-orange-500 svg.lucide line,
+.bg-orange-500 svg.lucide polyline,
+.bg-orange-500 svg.lucide rect,
+.bg-orange-500 svg.lucide ellipse,
+.bg-orange-600 svg.lucide path,
+.bg-orange-600 svg.lucide circle,
+.bg-orange-600 svg.lucide line,
+.bg-orange-600 svg.lucide polyline,
+.bg-orange-600 svg.lucide rect,
+.bg-orange-600 svg.lucide ellipse,
+.bg-\[var\(--brand-orange\)\] svg.lucide path,
+.bg-\[var\(--brand-orange\)\] svg.lucide circle,
+.bg-\[var\(--brand-orange\)\] svg.lucide line,
+.bg-\[var\(--brand-orange\)\] svg.lucide polyline,
+.bg-\[var\(--brand-orange\)\] svg.lucide rect,
+.bg-\[var\(--brand-orange\)\] svg.lucide ellipse {
+  fill: none;
+  stroke: #fff;
+}
+
 /* Global compact density defaults for data-heavy ERP screens. */
 .academy-shell main .space-y-6 > :not([hidden]) ~ :not([hidden]) {
   margin-top: 1rem;
