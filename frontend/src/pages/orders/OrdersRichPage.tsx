@@ -88,6 +88,7 @@ import {
   previewOrderStock,
   type StockPreviewResult,
 } from '@/lib/inventory-api'
+import { appDateLocale } from '@/lib/date-format'
 import { cn } from '@/lib/utils'
 
 type Status =
@@ -377,14 +378,14 @@ function initials(name: string) {
 function shortDate(date: string, locale: string) {
   const parsed = new Date(date)
   if (!Number.isNaN(parsed.getTime())) {
-    return parsed.toLocaleDateString(locale === 'ar' ? 'ar' : locale === 'en' ? 'en-GB' : 'fr-FR', {
+    return parsed.toLocaleDateString(appDateLocale(locale === 'ar' ? 'ar' : locale === 'en' ? 'en' : 'fr'), {
       day: 'numeric',
       month: 'short',
     })
   }
   const [day, month, year] = date.split(/[/\s]/).map(Number)
   if (!day || !month || !year) return date
-  return new Date(year, month - 1, day).toLocaleDateString(locale === 'ar' ? 'ar' : locale === 'en' ? 'en-GB' : 'fr-FR', {
+  return new Date(year, month - 1, day).toLocaleDateString(appDateLocale(locale === 'ar' ? 'ar' : locale === 'en' ? 'en' : 'fr'), {
     day: 'numeric',
     month: 'short',
   })
@@ -413,7 +414,7 @@ function agoFrom(iso: string): Pick<OrderRow, 'agoUnit' | 'agoCount'> {
 
 function formatListDate(iso: string) {
   try {
-    return new Date(iso).toLocaleString('fr-FR', {
+    return new Date(iso).toLocaleString(appDateLocale('fr'), {
       day: '2-digit',
       month: '2-digit',
       year: 'numeric',

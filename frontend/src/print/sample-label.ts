@@ -1,4 +1,5 @@
 import type { PrintLabelsPayload } from './types'
+import { appDateLocale } from '@/lib/date-format'
 
 const SAMPLE_QR = `<svg width="25mm" height="25mm" viewBox="0 0 150 150" xmlns="http://www.w3.org/2000/svg"><path fill="#000" d="M0 0h150v150H0z"/><path fill="#fff" d="M10 10h50v50H10zm10 10h30v30H20zm60 0h50v50H80zm10 10h30v30H90zM10 80h50v50H10zm10 10h30v30H20zm70 10h10v10H90zm20 0h20v10h-20zm-10 20h10v20H90zm20 0h20v10h-20zm0 20h10v10h-10z"/></svg>`
 
@@ -76,7 +77,7 @@ export function buildSampleLabelPayload(opts: {
         linesOmitted: 0,
         qrSvg: SAMPLE_QR,
         barcodeSvg: SAMPLE_BARCODE,
-        dateLabel: new Date().toLocaleDateString('fr-TN'),
+        dateLabel: new Date().toLocaleDateString(appDateLocale('fr')),
       },
     ],
     createdAt: new Date().toISOString(),

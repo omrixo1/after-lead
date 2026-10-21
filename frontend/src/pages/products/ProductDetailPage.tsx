@@ -37,6 +37,7 @@ import {
 import { formatOrderRef } from '@/lib/format-order-ref'
 import { normalizeShopifyShop, shopifyShopPrefix } from '@/lib/shopify-shop'
 import { cn } from '@/lib/utils'
+import { currentAppDateLocale } from '@/lib/date-format'
 
 type VariantRow = {
   id: string
@@ -831,7 +832,7 @@ export function ProductDetailSheet({
                             <span className={cn('shrink-0 tabular-nums text-[12px]', dt.nums, dt.secondary)}>
                               ×{o.qty}
                               {o.createdAt
-                                ? ` · ${new Date(o.createdAt).toLocaleDateString()}`
+                                ? ` · ${new Date(o.createdAt).toLocaleDateString(currentAppDateLocale())}`
                                 : ''}
                             </span>
                           </Link>
@@ -932,7 +933,7 @@ export function ProductDetailSheet({
                             ) : null}
                           </div>
                           <div className={cn('mt-0.5 flex flex-wrap gap-x-2 text-[12px]', dt.secondary)}>
-                            <span>{new Date(m.createdAt).toLocaleString()}</span>
+                            <span>{new Date(m.createdAt).toLocaleString(currentAppDateLocale())}</span>
                             {m.reason ? <span>· {m.reason}</span> : null}
                             {m.actorName ? <span>· {m.actorName}</span> : null}
                             {m.orderRef ? (
@@ -1061,7 +1062,7 @@ export function ProductDetailSheet({
                             {m.connection?.lastSyncAt ? (
                               <div className={dt.secondary}>
                                 Dernière sync ·{' '}
-                                {new Date(m.connection.lastSyncAt).toLocaleString()}
+                                {new Date(m.connection.lastSyncAt).toLocaleString(currentAppDateLocale())}
                               </div>
                             ) : null}
                           </li>
@@ -1081,7 +1082,7 @@ export function ProductDetailSheet({
                           </div>
                           {c.connection?.lastSyncAt ? (
                             <div className={dt.secondary}>
-                              Dernière sync · {new Date(c.connection.lastSyncAt).toLocaleString()}
+                              Dernière sync · {new Date(c.connection.lastSyncAt).toLocaleString(currentAppDateLocale())}
                             </div>
                           ) : null}
                         </li>

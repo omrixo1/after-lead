@@ -27,6 +27,7 @@ import {
   type OrderUiStatus,
 } from '@/pages/orders/order-actions'
 import { OrderStatusPill } from '@/pages/orders/OrderStatusPill'
+import { appDateLocale } from '@/lib/date-format'
 
 export type OrderDrawerRow = {
   internalId: string
@@ -100,7 +101,7 @@ function fmtDate(iso?: string | null) {
   if (!iso) return '—'
   const d = new Date(iso)
   if (Number.isNaN(d.getTime())) return '—'
-  return d.toLocaleString('fr-TN', {
+  return d.toLocaleString(appDateLocale('fr'), {
     day: '2-digit',
     month: '2-digit',
     year: 'numeric',

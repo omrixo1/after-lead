@@ -27,6 +27,7 @@ import type { AppsScope } from './AppsCatalogPage'
 import { FulfillmentAppPage } from './FulfillmentAppPage'
 import { ShopifyMerchantFlow } from './ShopifyMerchantFlow'
 import { WooCommerceMerchantFlow } from './WooCommerceMerchantFlow'
+import { currentAppDateLocale } from '@/lib/date-format'
 
 const STATUS_LABEL = {
   PENDING: 'apps.status.pending',
@@ -267,9 +268,9 @@ export function AppsDetailPage({ scope: _scope }: { scope: AppsScope }) {
                         <StatusPill status={row.status} label={t(STATUS_LABEL[row.status])} />
                       </DataTableCell>
                       <DataTableCell>
-                        <span className={cn('block truncate text-[12px]', tone.secondary)} title={row.lastSyncAt ? new Date(row.lastSyncAt).toLocaleString() : undefined}>
+                        <span className={cn('block truncate text-[12px]', tone.secondary)} title={row.lastSyncAt ? new Date(row.lastSyncAt).toLocaleString(currentAppDateLocale()) : undefined}>
                           {row.lastSyncAt
-                            ? new Date(row.lastSyncAt).toLocaleString(undefined, {
+                            ? new Date(row.lastSyncAt).toLocaleString(currentAppDateLocale(), {
                                 day: '2-digit',
                                 month: 'short',
                                 hour: '2-digit',

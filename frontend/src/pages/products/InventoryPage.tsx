@@ -61,6 +61,7 @@ import {
   filterSelect,
   searchField,
 } from '@/pages/products/products-ui'
+import { currentAppDateLocale } from '@/lib/date-format'
 
 type StockFilter = 'all' | 'in' | 'low' | 'out' | 'qc'
 type SortKey = 'available' | 'name' | 'lastMovement'
@@ -72,7 +73,7 @@ function formatMoney(n: number) {
 function formatRelative(iso: string | null) {
   if (!iso) return '—'
   const ms = Date.now() - Date.parse(iso)
-  if (!Number.isFinite(ms) || ms < 0) return new Date(iso).toLocaleString()
+  if (!Number.isFinite(ms) || ms < 0) return new Date(iso).toLocaleString(currentAppDateLocale())
   const m = Math.floor(ms / 60_000)
   if (m < 1) return 'à l’instant'
   if (m < 60) return `il y a ${m} min`
@@ -804,8 +805,8 @@ export function InventoryPage() {
                           </span>
                         ) : null}
                       </span>
-                      <span className={cn('block text-[11px]', dt.tertiary)} title={new Date(item.enteredAt).toLocaleString()}>
-                        {new Date(item.enteredAt).toLocaleDateString()}
+                      <span className={cn('block text-[11px]', dt.tertiary)} title={new Date(item.enteredAt).toLocaleString(currentAppDateLocale())}>
+                        {new Date(item.enteredAt).toLocaleDateString(currentAppDateLocale())}
                       </span>
                     </td>
                     <td className={cn('px-3 py-2.5', dt.secondary)}>

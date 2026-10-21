@@ -4,6 +4,7 @@ import {
   Logger,
   NotFoundException,
 } from '@nestjs/common'
+import { formatGregorianDate } from '../common/gregorian-date'
 import { OrderStatus, Prisma, StockSourceMode } from '@prisma/client'
 import { createHash, randomBytes } from 'crypto'
 
@@ -1050,7 +1051,7 @@ export class ShipmentService {
         qrSvg,
         barcodeSvg,
         qrUrl: issued.url,
-        dateLabel: new Date().toLocaleDateString('fr-TN'),
+        dateLabel: formatGregorianDate(new Date()),
       })
     }
 

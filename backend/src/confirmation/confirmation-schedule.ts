@@ -16,7 +16,7 @@ export function isWorkdayAllDay(settings: Pick<TenantConfirmationSettingsDto, 'w
 
 /** Interprète une date dans le fuseau tenant (approximation via Intl). */
 export function zonedParts(date: Date, timeZone: string) {
-  const fmt = new Intl.DateTimeFormat('en-GB', {
+  const fmt = new Intl.DateTimeFormat('en-GB-u-ca-gregory-nu-latn', {
     timeZone,
     year: 'numeric',
     month: '2-digit',

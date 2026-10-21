@@ -20,6 +20,7 @@ import {
 import { formatOrderRef } from '@/lib/format-order-ref'
 import { useI18n } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
+import { currentAppDateLocale } from '@/lib/date-format'
 
 const STATUS_TONE: Record<string, keyof typeof statusTone> = {
   PENDING: 'amber',
@@ -55,7 +56,7 @@ type Props = {
 
 function formatDate(iso: string) {
   try {
-    return new Date(iso).toLocaleString(undefined, {
+    return new Date(iso).toLocaleString(currentAppDateLocale(), {
       day: '2-digit',
       month: 'short',
       year: 'numeric',

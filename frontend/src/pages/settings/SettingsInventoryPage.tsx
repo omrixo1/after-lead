@@ -66,6 +66,7 @@ import {
   useUnsavedGuard,
 } from '@/pages/settings/settings-ui'
 import { useI18n } from '@/lib/i18n'
+import { appDateLocale } from '@/lib/date-format'
 
 type Draft = {
   allowConfirmUnmapped: boolean
@@ -371,7 +372,7 @@ export function SettingsInventoryPage() {
     if (!settings.lastSourceSwitchAt) {
       return `Actuellement : ${modeLabel}`
     }
-    const since = new Date(settings.lastSourceSwitchAt).toLocaleDateString('fr-FR', {
+    const since = new Date(settings.lastSourceSwitchAt).toLocaleDateString(appDateLocale('fr'), {
       day: 'numeric',
       month: 'short',
     })

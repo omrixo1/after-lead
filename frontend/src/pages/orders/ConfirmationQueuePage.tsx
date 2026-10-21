@@ -76,6 +76,7 @@ import {
 } from '@/lib/inventory-api'
 import { appLogoBg, appLogoSrc } from '@/lib/apps-logos'
 import { ApiError } from '@/lib/api'
+import { appDateLocale, currentAppDateLocale } from '@/lib/date-format'
 import {
   beaconReleaseLocks,
   confirmationHeartbeat,
@@ -137,7 +138,7 @@ function recallChipHint(
     const total = Math.max(0, (Number.isFinite(h) ? h : 18) * 60 + (Number.isFinite(m) ? m : 0) - 60)
     return `${String(Math.floor(total / 60)).padStart(2, '0')}:${String(total % 60).padStart(2, '0')}`
   }
-  const fmt = new Intl.DateTimeFormat('fr-TN', {
+  const fmt = new Intl.DateTimeFormat(appDateLocale('fr'), {
     timeZone: 'Africa/Tunis',
     hour: '2-digit',
     minute: '2-digit',
@@ -278,7 +279,7 @@ function playNewOrderChime() {
 function formatCallbackHint(iso: string | null | undefined): string | null {
   if (!iso) return null
   try {
-    return new Intl.DateTimeFormat('fr-TN', {
+    return new Intl.DateTimeFormat(appDateLocale('fr'), {
       timeZone: 'Africa/Tunis',
       hour: '2-digit',
       minute: '2-digit',
@@ -302,7 +303,7 @@ function timeAgo(iso: string): string {
 
 function formatHistoryWhen(iso: string): string {
   try {
-    return new Intl.DateTimeFormat('fr-TN', {
+    return new Intl.DateTimeFormat(appDateLocale('fr'), {
       timeZone: 'Africa/Tunis',
       day: '2-digit',
       month: 'short',
@@ -311,7 +312,7 @@ function formatHistoryWhen(iso: string): string {
       hour12: false,
     }).format(new Date(iso))
   } catch {
-    return new Date(iso).toLocaleString()
+    return new Date(iso).toLocaleString(currentAppDateLocale())
   }
 }
 
@@ -1882,7 +1883,7 @@ export function ConfirmationQueuePage() {
                   {timeAgo(order.createdAt)} · {order.attemptCount}/{order.maxAttempts ?? 5}{' '}
                   sans réponse
                   {order.callbackAt
-                    ? ` · rappel ${new Date(order.callbackAt).toLocaleString()}`
+                    ? ` · rappel ${new Date(order.callbackAt).toLocaleString(currentAppDateLocale())}`
                     : ''}
                 </span>
               </div>

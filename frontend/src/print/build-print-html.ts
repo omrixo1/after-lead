@@ -4,6 +4,7 @@ import type {
   PrintManifestPayload,
   PrintPickingPayload,
 } from './types'
+import { appDateLocale } from '@/lib/date-format'
 
 /** Échappe le texte pour HTML (pas les SVG inline). */
 export function escapeHtml(raw: string): string {
@@ -366,7 +367,7 @@ export function buildPickingPrintHtml(data: PrintPickingPayload): string {
   <div class="meta">
     ${data.storeName ? `<div>${escapeHtml(data.storeName)}</div>` : ''}
     <div>Entrepôt: ${escapeHtml(data.warehouseName)}</div>
-    <div>Généré: ${escapeHtml(new Date(data.generatedAt).toLocaleString('fr-TN'))}</div>
+    <div>Généré: ${escapeHtml(new Date(data.generatedAt).toLocaleString(appDateLocale('fr')))}</div>
   </div>
   <h2>Agrégé produits</h2>
   <ul>${aggregated}</ul>
@@ -398,7 +399,7 @@ const MANIFEST_PRINT_CSS = `
 /** Document HTML — manifeste d’enlèvement (impression iframe srcdoc). */
 export function buildManifestPrintHtml(data: PrintManifestPayload): string {
   const pickup = data.pickupDate
-    ? new Date(data.pickupDate).toLocaleDateString('fr-TN')
+    ? new Date(data.pickupDate).toLocaleDateString(appDateLocale('fr'))
     : '—'
   const rows = data.rows
     .map(
@@ -429,7 +430,7 @@ export function buildManifestPrintHtml(data: PrintManifestPayload): string {
     <div>Transporteur / livreur : ${escapeHtml(data.carrierName)}</div>
     <div>Entrepôt : ${escapeHtml(data.warehouseName ?? '—')}</div>
     <div>Date enlèvement : ${escapeHtml(pickup)}</div>
-    <div>Généré : ${escapeHtml(new Date(data.generatedAt).toLocaleString('fr-TN'))}</div>
+    <div>Généré : ${escapeHtml(new Date(data.generatedAt).toLocaleString(appDateLocale('fr')))}</div>
   </div>
   <table>
     <thead>

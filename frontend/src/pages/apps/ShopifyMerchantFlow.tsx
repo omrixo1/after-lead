@@ -17,6 +17,7 @@ import {
   type MerchantConnectionCard,
 } from '@/lib/apps-api'
 import { cn } from '@/lib/utils'
+import { currentAppDateLocale } from '@/lib/date-format'
 
 const STEPS = ['Demande', 'Préparation', 'Installation', 'Connecté'] as const
 
@@ -94,7 +95,7 @@ export function ShopifyMerchantFlow({
         <StatusBlock
           tone="amber"
           title={view.request.externalAccountId}
-          meta={`Demande reçue · ${new Date(view.request.createdAt).toLocaleDateString()}`}
+          meta={`Demande reçue · ${new Date(view.request.createdAt).toLocaleDateString(currentAppDateLocale())}`}
           actions={
             manageApps ? (
               <Button

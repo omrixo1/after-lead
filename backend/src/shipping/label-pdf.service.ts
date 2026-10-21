@@ -1,4 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common'
+import { formatGregorianDate, formatGregorianDateTime } from '../common/gregorian-date'
 import PDFDocument from 'pdfkit'
 import bwipjs from 'bwip-js'
 
@@ -71,7 +72,7 @@ export class LabelPdfService {
     doc.font('Helvetica').fontSize(7)
     const ref = order.externalNumber ?? order.id.slice(-8)
     doc.text(`Réf: ${ref}`)
-    doc.text(`Date: ${new Date().toLocaleDateString('fr-TN')}`)
+    doc.text(`Date: ${formatGregorianDate(new Date())}`)
     const pieces = order.lines.reduce((s, l) => s + (l.quantity || 0), 0) || 1
     doc.text(`Pièces: ${pieces}`)
     {
@@ -174,7 +175,7 @@ export class LabelPdfService {
     doc.text(`Transporteur: ${input.carrierName}`)
     if (input.warehouseName) doc.text(`Entrepôt: ${input.warehouseName}`)
     if (input.pickupDate) {
-      doc.text(`Enlèvement: ${input.pickupDate.toLocaleDateString('fr-TN')}`)
+      doc.text(`Enlèvement: ${formatGregorianDate(input.pickupDate)}`)
     }
 
     if (input.manifestQrUrl) {
@@ -266,7 +267,7 @@ export class LabelPdfService {
     doc.fontSize(16).font('Helvetica-Bold').text('Liste de préparation')
     doc.fontSize(10).font('Helvetica')
     doc.text(`Entrepôt: ${input.warehouseName}`)
-    doc.text(`Généré: ${input.generatedAt.toLocaleString('fr-TN')}`)
+    doc.text(`Généré: ${formatGregorianDateTime(input.generatedAt)}`)
     doc.moveDown()
 
     doc.font('Helvetica-Bold').fontSize(12).text('Agrégé produits')

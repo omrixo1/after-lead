@@ -32,6 +32,7 @@ import {
   sx,
   useSettingsToast,
 } from '@/pages/settings/settings-ui'
+import { appDateLocale } from '@/lib/date-format'
 
 type Draft = {
   id?: string
@@ -203,7 +204,7 @@ export function SettingsBoutiquesPage() {
                 <td className="px-3 py-3 text-neutral-600 dark:text-neutral-300">{b.channelsCount}</td>
                 <td className="px-3 py-3 text-neutral-600 dark:text-neutral-300">{b.ordersCount}</td>
                 <td className="px-3 py-3 text-neutral-500">
-                  {new Date(b.createdAt).toLocaleDateString('fr-FR')}
+                  {new Date(b.createdAt).toLocaleDateString(appDateLocale('fr'))}
                 </td>
                 <td className={ROW_ACTIONS_COLUMN_CLASS}>
                   <RowActions label={`Actions pour ${b.name}`} disabled={busyId === b.id}>

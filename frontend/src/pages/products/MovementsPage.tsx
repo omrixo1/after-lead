@@ -13,6 +13,7 @@ import {
 } from '@/lib/inventory-api'
 import { cn } from '@/lib/utils'
 import { btnSecondary, filterSelect, searchField } from '@/pages/products/products-ui'
+import { currentAppDateLocale } from '@/lib/date-format'
 
 const MOVE_TYPES: Array<{ id: string; label: string }> = [
   { id: '', label: 'Tous les types' },
@@ -236,7 +237,7 @@ export function MovementsPage() {
                   className="border-t border-neutral-100 dark:border-white/[0.06]"
                 >
                   <td className={cn('whitespace-nowrap px-3.5 py-2.5 tabular-nums', dt.nums, dt.secondary)}>
-                    {new Date(r.createdAt).toLocaleString()}
+                    {new Date(r.createdAt).toLocaleString(currentAppDateLocale())}
                   </td>
                   <td className="px-3 py-2.5">
                     <Link

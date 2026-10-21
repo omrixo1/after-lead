@@ -14,6 +14,7 @@ import {
 } from '@/lib/orders-api'
 import { scanBeep } from '@/lib/scan-sounds'
 import { cn } from '@/lib/utils'
+import { appDateLocale } from '@/lib/date-format'
 
 type SessionEntry = {
   id: string
@@ -34,7 +35,7 @@ function fmtDate(iso?: string | null) {
   if (!iso) return '—'
   const d = new Date(iso)
   if (Number.isNaN(d.getTime())) return '—'
-  return d.toLocaleString('fr-TN', {
+  return d.toLocaleString(appDateLocale('fr'), {
     day: '2-digit',
     month: '2-digit',
     year: 'numeric',

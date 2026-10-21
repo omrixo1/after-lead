@@ -49,6 +49,7 @@ import {
   sx,
   useSettingsToast,
 } from '@/pages/settings/settings-ui'
+import { appDateLocale } from '@/lib/date-format'
 
 // Le canal « Manuel » est le canal système du tenant : il existe toujours
 // déjà et n’apparaît donc pas parmi les intégrations créables.
@@ -506,7 +507,7 @@ export function SettingsSalesChannelsPage() {
                 </td>
                 <td className="px-3 py-3 text-neutral-600 dark:text-neutral-300">{c.ordersCount}</td>
                 <td className="px-3 py-3 text-neutral-500">
-                  {c.lastOrderAt ? new Date(c.lastOrderAt).toLocaleDateString('fr-FR') : '—'}
+                  {c.lastOrderAt ? new Date(c.lastOrderAt).toLocaleDateString(appDateLocale('fr')) : '—'}
                 </td>
                 <td className="px-3 py-3">
                   {c.archivedAt ? (

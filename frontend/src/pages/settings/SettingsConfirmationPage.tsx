@@ -51,6 +51,7 @@ import {
   useSettingsToast,
   useUnsavedGuard,
 } from '@/pages/settings/settings-ui'
+import { currentAppDateLocale } from '@/lib/date-format'
 
 const MANAGERS = new Set(['OWNER', 'TENANT_ADMIN'])
 
@@ -762,7 +763,7 @@ export function SettingsConfirmationPage() {
                     </div>
                   </div>
                   <span className="text-[12px] text-[var(--settings-body,#525252)]">
-                    {o.unreachableAt ? new Date(o.unreachableAt).toLocaleString() : '—'}
+                    {o.unreachableAt ? new Date(o.unreachableAt).toLocaleString(currentAppDateLocale()) : '—'}
                   </span>
                 </li>
               ))}

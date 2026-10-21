@@ -17,6 +17,7 @@ import { fetchQcItems, type QcItemsResponse } from '@/lib/inventory-api'
 import { cn } from '@/lib/utils'
 import { PriorityCriteriaDialog } from '@/pages/orders/confirmation-priority-criteria'
 import { btnSecondary } from '@/pages/products/products-ui'
+import { currentAppDateLocale } from '@/lib/date-format'
 
 function fmtMs(ms: number | null | undefined) {
   if (ms == null || !Number.isFinite(ms)) return '—'
@@ -296,7 +297,7 @@ export function ConfirmationSupervisorPage() {
         </table>
       </div>
       <p className={cn('text-[11px]', dt.tertiary)}>
-        MAJ {new Date(board.at).toLocaleTimeString()} · {q.onlineAgents} en ligne
+        MAJ {new Date(board.at).toLocaleTimeString(currentAppDateLocale())} · {q.onlineAgents} en ligne
       </p>
     </section>
   )

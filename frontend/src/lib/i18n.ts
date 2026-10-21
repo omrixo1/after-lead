@@ -1,6 +1,7 @@
 import { useCallback, useSyncExternalStore } from 'react'
 
 import { LOCALE_PREFS_CHANGED, normalizeAppLocale, readCachedLocale, type AppLocale } from '@/lib/locale-preferences'
+import { appDateLocale } from '@/lib/date-format'
 
 const messages = {
   fr: {
@@ -3307,11 +3308,7 @@ const messages = {
 
 export type MessageKey = keyof (typeof messages)['fr']
 
-const dateLocale: Record<AppLocale, string> = {
-  fr: 'fr-FR',
-  en: 'en-GB',
-  ar: 'ar',
-}
+/** Dates : calendrier grégorien forcé dans toutes les locales (voir date-format). */
 
 let currentLocale: AppLocale = typeof window === 'undefined' ? 'fr' : readCachedLocale()
 
@@ -3358,7 +3355,7 @@ export function formatAppDate(locale: AppLocale, iso: string | null): string {
   if (!iso) return '—'
   const date = new Date(iso)
   if (Number.isNaN(date.getTime())) return translate(locale, 'sessions.unknownDate')
-  return date.toLocaleString(dateLocale[locale], { dateStyle: 'medium', timeStyle: 'short' })
+  return date.toLocaleString(appDateLocale(locale), { dateStyle: 'medium', timeStyle: 'short' })
 }
 
 export function useI18n() {

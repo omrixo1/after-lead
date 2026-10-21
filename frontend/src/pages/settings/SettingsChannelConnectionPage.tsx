@@ -54,6 +54,7 @@ import {
 import { cn } from '@/lib/utils'
 import { WooCommerceMerchantFlow } from '@/pages/apps/WooCommerceMerchantFlow'
 import { SettingsToast, useSettingsToast } from '@/pages/settings/settings-ui'
+import { appDateLocale } from '@/lib/date-format'
 
 const DISPLAY_STATUS: Record<string, { label: string; className: string }> = {
   connected: {
@@ -445,7 +446,7 @@ export function SettingsChannelConnectionPage() {
                         <div
                           className="flex w-full items-end"
                           style={{ height: '7.5rem' }}
-                          title={`${d.count} commande${d.count > 1 ? 's' : ''} — ${date.toLocaleDateString('fr-FR', { weekday: 'short', day: 'numeric', month: 'short' })}`}
+                          title={`${d.count} commande${d.count > 1 ? 's' : ''} — ${date.toLocaleDateString(appDateLocale('fr'), { weekday: 'short', day: 'numeric', month: 'short' })}`}
                         >
                           <div
                             className={cn(
@@ -456,7 +457,7 @@ export function SettingsChannelConnectionPage() {
                           />
                         </div>
                         <span className="text-[10px] leading-none text-neutral-400">
-                          {date.toLocaleDateString('fr-FR', { weekday: 'narrow' })}
+                          {date.toLocaleDateString(appDateLocale('fr'), { weekday: 'narrow' })}
                           <br />
                           {date.getDate()}
                         </span>
@@ -633,7 +634,7 @@ export function SettingsChannelConnectionPage() {
                 <>
                   <Detail
                     label="Connectée depuis"
-                    value={new Date(connection.createdAt).toLocaleDateString('fr-FR', {
+                    value={new Date(connection.createdAt).toLocaleDateString(appDateLocale('fr'), {
                       day: 'numeric',
                       month: 'long',
                       year: 'numeric',
@@ -866,7 +867,7 @@ function ShopifyConnectState({
             <span className="font-semibold">{view.request.externalAccountId}</span>
             <span className="text-neutral-500">
               {' '}
-              — Demande reçue · {new Date(view.request.createdAt).toLocaleDateString('fr-FR')}
+              — Demande reçue · {new Date(view.request.createdAt).toLocaleDateString(appDateLocale('fr'))}
             </span>
           </p>
           <Button type="button" variant="outline" size="sm" disabled={busy} onClick={onCancel}>
