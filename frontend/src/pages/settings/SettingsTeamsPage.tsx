@@ -12,7 +12,7 @@ import {
 import { canManageTeam } from '@/auth/access'
 import { useAuth } from '@/auth/auth-context'
 import { Switch } from '@/components/ui/switch'
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import {
   Sheet,
   SheetContent,
@@ -188,7 +188,7 @@ export function SettingsTeamsPage() {
               <th className="px-3 py-2.5 font-medium">Nom de l’équipe</th>
               <th className="px-3 py-2.5 font-medium">Membres</th>
               <th className="px-3 py-2.5 font-medium">Permissions</th>
-              <th className="px-3 py-2.5 text-right font-medium">Actions</th>
+              <th className="w-12 px-2 py-2.5 text-right align-middle font-medium">Actions</th>
             </tr>
           </thead>
           <tbody>
@@ -243,7 +243,7 @@ export function SettingsTeamsPage() {
                       {modules.length === 0 ? <span className="text-neutral-400">Aucune</span> : null}
                     </span>
                   </td>
-                  <td className="px-3 py-2.5 text-right">
+                  <td className="w-12 px-2 py-2.5 text-right align-middle">
                     <DropdownMenu
                       open={menuFor === team.id}
                       onOpenChange={(next) => setMenuFor(next ? team.id : null)}
@@ -251,7 +251,7 @@ export function SettingsTeamsPage() {
                       <DropdownMenuTrigger asChild>
                         <button
                           type="button"
-                          className="flex size-7 items-center justify-center rounded-md text-neutral-500 hover:bg-neutral-100 dark:hover:bg-neutral-800"
+                          className="flex size-8 items-center justify-center rounded-lg text-neutral-500 hover:bg-neutral-100 hover:text-neutral-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50 dark:hover:bg-neutral-800"
                           aria-label={`Actions ${team.name}`}
                         >
                           <MoreHorizontal className="size-4" />
@@ -266,8 +266,9 @@ export function SettingsTeamsPage() {
                         >
                           Modifier
                         </DropdownMenuItem>
+                        <DropdownMenuSeparator />
                         <DropdownMenuItem
-                          className="text-red-600 focus:text-red-600"
+                          variant="destructive"
                           onSelect={async () => {
                             setMenuFor(null)
                             if (!token) return
@@ -684,10 +685,10 @@ function TeamDrawer({
                               </span>
                             </td>
                             <td className="px-2 py-2 text-center">
-                              <Switch checked={row.canView || row.canManage} onCheckedChange={(checked) => setStage(stage.id, { canView: checked })} aria-label={`Voir ${stage.name}`} />
+                              <Switch size="sm" checked={row.canView || row.canManage} onCheckedChange={(checked) => setStage(stage.id, { canView: checked })} aria-label={`Voir ${stage.name}`} />
                             </td>
                             <td className="px-2 py-2 text-center">
-                              <Switch checked={row.canManage} onCheckedChange={(checked) => setStage(stage.id, { canManage: checked })} aria-label={`Gérer ${stage.name}`} />
+                              <Switch size="sm" checked={row.canManage} onCheckedChange={(checked) => setStage(stage.id, { canManage: checked })} aria-label={`Gérer ${stage.name}`} />
                             </td>
                           </tr>
                         )

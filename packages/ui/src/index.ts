@@ -1,6 +1,26 @@
 export { cn } from './cn'
 
 export { Button, buttonVariants } from './components/button'
+export { Switch, type SwitchProps } from './components/switch'
+export {
+  DropdownMenu,
+  DropdownMenuPortal,
+  DropdownMenuTrigger,
+  DropdownMenuContent,
+  DropdownMenuGroup,
+  DropdownMenuLabel,
+  DropdownMenuItem,
+  DropdownMenuCheckboxItem,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuSeparator,
+  DropdownMenuShortcut,
+  DropdownMenuSub,
+  DropdownMenuSubTrigger,
+  DropdownMenuSubContent,
+  RowActions,
+  ROW_ACTIONS_COLUMN_CLASS,
+} from './components/menu'
 export { Input } from './components/input'
 export { Badge, badgeVariants } from './components/badge'
 export {

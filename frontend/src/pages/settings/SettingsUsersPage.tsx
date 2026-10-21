@@ -245,7 +245,7 @@ export function SettingsUsersPage() {
               <th className="px-3 py-2.5 font-medium">Équipes</th>
               <th className="px-3 py-2.5 font-medium">Présence</th>
               <th className="px-3 py-2.5 font-medium">Remplaçants</th>
-              <th className="px-3 py-2.5 text-right font-medium">Actions</th>
+              <th className="w-12 px-2 py-2.5 text-right align-middle font-medium">Actions</th>
             </tr>
           </thead>
           <tbody>
@@ -282,7 +282,7 @@ export function SettingsUsersPage() {
                   </td>
                   <td className="px-3 py-2.5 text-neutral-400">—</td>
                   <td className="px-3 py-2.5 text-neutral-400">—</td>
-                  <td className="px-3 py-2.5 text-right">
+                  <td className="w-12 px-2 py-2.5 text-right align-middle">
                     <RowMenu
                       open={menuFor === `inv-${row.invitation.id}`}
                       onToggle={() => setMenuFor(menuFor === `inv-${row.invitation.id}` ? null : `inv-${row.invitation.id}`)}
@@ -348,8 +348,10 @@ export function SettingsUsersPage() {
                   </td>
                   <td className="px-3 py-2.5">
                     <Switch
+                      size="sm"
                       checked={row.member.available}
                       disabled={Boolean(row.member.disabledAt)}
+                      disabledReason="Compte désactivé : réactivez le compte pour changer la présence"
                       onCheckedChange={async (available) => {
                         if (!token) return
                         await setMemberAvailability(token, row.member.id, available)
@@ -398,7 +400,7 @@ export function SettingsUsersPage() {
                       </Popover>
                     </span>
                   </td>
-                  <td className="px-3 py-2.5 text-right">
+                  <td className="w-12 px-2 py-2.5 text-right align-middle">
                     <RowMenu
                       open={menuFor === row.member.id}
                       onToggle={() => setMenuFor(menuFor === row.member.id ? null : row.member.id)}
@@ -582,7 +584,7 @@ function RowMenu({
       <DropdownMenuTrigger asChild>
         <button
           type="button"
-          className="flex size-7 items-center justify-center rounded-md text-neutral-500 hover:bg-neutral-100 dark:hover:bg-neutral-800"
+          className="flex size-8 items-center justify-center rounded-lg text-neutral-500 hover:bg-neutral-100 hover:text-neutral-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50 dark:hover:bg-neutral-800"
           aria-label="Actions"
           aria-expanded={open}
         >
@@ -593,7 +595,7 @@ function RowMenu({
         {items.map((item) => (
           <DropdownMenuItem
             key={item.label}
-            className={cn(item.danger && 'text-red-600 focus:text-red-600')}
+            variant={item.danger ? 'destructive' : 'default'}
             onSelect={() => {
               void item.onClick()
             }}

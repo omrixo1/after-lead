@@ -835,8 +835,10 @@ export function ProductsPage() {
                           onKeyDown={(e) => e.stopPropagation()}
                         >
                           <Switch
+                            size="sm"
                             checked={p.status === 'ACTIVE'}
                             disabled={!canManage || togglingId === p.id}
+                            disabledReason="Réservé aux rôles pouvant gérer le catalogue"
                             onCheckedChange={(v) => {
                               if (!token) return
                               const prev = p.status

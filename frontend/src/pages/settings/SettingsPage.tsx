@@ -1,4 +1,4 @@
-import { Building2, ClipboardCheck, GitBranch, Package, Truck, User, Users } from 'lucide-react'
+import { Activity, Building2, ClipboardCheck, GitBranch, Package, Truck, User, UserRound, UsersRound } from 'lucide-react'
 import { NavLink, Outlet, Navigate, useLocation } from 'react-router-dom'
 
 import { useI18n } from '@/lib/i18n'
@@ -15,9 +15,9 @@ const SECTIONS = [
 ] as const
 
 const TEAM_SECTIONS = [
-  { path: 'users', label: 'Utilisateurs' },
-  { path: 'teams', label: 'Équipes' },
-  { path: 'presence', label: 'Présence' },
+  { path: 'users', label: 'Utilisateurs', icon: UserRound },
+  { path: 'teams', label: 'Équipes', icon: UsersRound },
+  { path: 'presence', label: 'Présence', icon: Activity },
 ] as const
 
 export function SettingsLayout() {
@@ -73,7 +73,9 @@ export function SettingsLayout() {
             <p className="mb-2 mt-5 hidden px-2.5 text-[11px] font-medium uppercase tracking-wide text-neutral-500 md:block">
               Utilisateurs & Équipes
             </p>
-            {TEAM_SECTIONS.map((section) => (
+            {TEAM_SECTIONS.map((section) => {
+              const TeamIcon = section.icon
+              return (
               <NavLink
                 key={section.path}
                 to={`/app/settings/${section.path}`}
@@ -94,12 +96,13 @@ export function SettingsLayout() {
                         className="absolute inset-y-1 start-0 w-0.5 rounded-full bg-primary"
                       />
                     ) : null}
-                    <Users className="size-4 shrink-0 opacity-90" strokeWidth={1.75} />
+                    <TeamIcon className="size-4 shrink-0 opacity-90" strokeWidth={1.75} />
                     {section.label}
                   </>
                 )}
               </NavLink>
-            ))}
+              )
+            })}
           </nav>
         </aside>
         <div className="min-h-0 min-w-0 flex-1 overflow-auto">

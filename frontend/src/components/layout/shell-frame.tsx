@@ -42,7 +42,7 @@ export const shopifyFont = {
 
 export function shellNavClass({ isActive, collapsed }: { isActive: boolean; collapsed?: boolean }) {
   return cn(
-    'flex h-[32px] items-center rounded-[8px] text-[13px] font-[450] leading-[20px] tracking-normal text-[#e3e3e3] hover:bg-white/10 hover:text-white [&_svg]:size-5 [&_svg]:shrink-0',
+    'flex h-[32px] items-center rounded-[8px] text-[13px] font-[450] leading-[20px] tracking-normal text-[#e3e3e3] hover:bg-white/10 hover:text-white [&_svg]:size-4 [&_svg]:shrink-0',
     collapsed ? 'justify-center px-0' : 'gap-[8px] px-[8px]',
     isActive && 'bg-[#303030] font-[550] text-white',
   )

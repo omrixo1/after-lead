@@ -907,6 +907,7 @@ function FlatStageRow({
       </td>
       <td className="whitespace-nowrap px-3 py-2 text-right">
         <Switch
+          size="sm"
           checked={stage.enabled}
           onCheckedChange={onToggle}
           aria-label={`Afficher « ${stage.name} » comme onglet`}

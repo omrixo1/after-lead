@@ -320,13 +320,13 @@ function StoreCard({
           {store.status !== 'DISCONNECTED' ? (
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
-                <Button type="button" variant="outline" size="icon" className="size-9 shrink-0" aria-label="Plus d’actions">
+                <Button type="button" variant="outline" size="icon" className="size-8 shrink-0" aria-label="Plus d’actions">
                   <MoreHorizontal className="size-4" />
                 </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end">
                 <DropdownMenuItem
-                  className="text-red-600 focus:text-red-600"
+                  variant="destructive"
                   onClick={() => onDisconnect(store)}
                 >
                   Déconnecter

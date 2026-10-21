@@ -2698,11 +2698,11 @@ export function OrdersRichPage() {
                     ) : null}
                   </DataTableCell>
                 ))}
-                <DataTableCell className="overflow-visible">
+                <DataTableCell className="w-12 px-2 text-right align-middle overflow-visible">
                   <DropdownMenu>
                     <DropdownMenuTrigger
                       aria-label={t('orders.actions')}
-                      className="inline-flex size-7 items-center justify-center rounded-md text-neutral-500 hover:bg-neutral-100 hover:text-neutral-900 dark:hover:bg-white/10 dark:hover:text-neutral-100"
+                      className="inline-flex size-8 items-center justify-center rounded-lg text-neutral-500 hover:bg-neutral-100 hover:text-neutral-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50 dark:hover:bg-white/10 dark:hover:text-neutral-100"
                     >
                       <MoreHorizontal className="size-4" />
                     </DropdownMenuTrigger>

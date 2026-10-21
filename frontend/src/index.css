@@ -1,4 +1,6 @@
 @import 'tailwindcss';
+/* Composants partagés @afterlead/ui : leurs classes doivent être générées ici. */
+@source '../../packages/ui/src';
 @import 'tw-animate-css';
 @import 'shadcn/tailwind.css';
 @import './fonts-nunito.css';

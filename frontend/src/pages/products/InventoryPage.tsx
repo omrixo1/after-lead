@@ -700,8 +700,10 @@ export function InventoryPage() {
                   <td className={cn('px-3 py-2 text-end tabular-nums', dt.nums)}>{r.onHand}</td>
                   <td className="px-3 py-2" onClick={(e) => e.stopPropagation()}>
                     <Switch
+                      size="sm"
                       checked={Boolean(r.sellWithoutStock)}
                       disabled={!canManage}
+                      disabledReason="Réservé aux rôles pouvant gérer l’inventaire"
                       aria-label="Vente sans stock"
                       onCheckedChange={(v) => {
                         if (!token) return
@@ -765,8 +767,8 @@ export function InventoryPage() {
                   </td>
                   <td className="px-2 py-2 text-end" onClick={(e) => e.stopPropagation()}>
                     <DropdownMenu>
-                      <DropdownMenuTrigger className={cn(btnGhostIcon, 'size-8')}>
-                        <MoreHorizontal className="size-3.5" />
+                      <DropdownMenuTrigger className={cn(btnGhostIcon, 'size-8')} aria-label="Actions">
+                        <MoreHorizontal className="size-4" />
                       </DropdownMenuTrigger>
                       <DropdownMenuContent align="end" className="w-44">
                         <DropdownMenuItem onSelect={() => setDetailId(r.productId)}>

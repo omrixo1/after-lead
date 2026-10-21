@@ -23,7 +23,7 @@ const CARRIER_STATUS_LABELS: Array<{ status: OrderStatusApi; label: string }> = 
 ]
 
 const SELECT_CLASS =
-  'h-8 w-full max-w-56 rounded-lg border border-neutral-200 bg-white px-2 text-[12.5px] text-neutral-800 outline-none focus:border-neutral-400 disabled:opacity-50 dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-100'
+  'h-9 w-full max-w-56 rounded-lg border border-neutral-200 bg-white px-2 text-[13px] text-neutral-800 outline-none focus:border-neutral-400 focus:ring-2 focus:ring-neutral-900/10 disabled:opacity-50 dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-100 dark:focus:ring-white/15'
 
 type Props = {
   token: string
@@ -248,7 +248,7 @@ export function CarrierStageMappingSection({ token, accountId, accountLabel, can
               <button
                 type="button"
                 disabled={!rawDraft.trim() || !rawStageChoice}
-                className="h-8 rounded-lg bg-neutral-900 px-3 text-[12.5px] font-medium text-white disabled:opacity-40 dark:bg-white dark:text-neutral-900"
+                className="h-9 rounded-lg bg-primary px-3 text-[13px] font-medium text-white hover:bg-[#e24e2a] disabled:opacity-40"
                 onClick={() => {
                   void save(accountId, rawStatusChoice, rawDraft.trim(), rawStageChoice).then(() => {
                     setRawDraft('')

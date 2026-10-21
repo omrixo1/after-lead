@@ -512,7 +512,7 @@ export function ScanBatchModal({
                             type="button"
                             aria-label="Retirer"
                             onClick={() => onRowsChange((prev) => prev.filter((x) => x.id !== r.id))}
-                            className="inline-flex size-7 items-center justify-center rounded-md text-neutral-400 hover:bg-neutral-100 hover:text-neutral-800 dark:hover:bg-white/10"
+                            className="inline-flex size-8 items-center justify-center rounded-lg text-neutral-400 hover:bg-neutral-100 hover:text-neutral-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50 dark:hover:bg-white/10"
                           >
                             <X className="size-3.5" />
                           </button>
