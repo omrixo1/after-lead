@@ -404,7 +404,7 @@ function displayLineTitle(title: string, variantTitle?: string | null): string {
   return base
 }
 
-type ChipPanel = 'none' | 'recall' | 'cancel'
+type ChipPanel = 'none' | 'cancel'
 
 function OutcomeHint({ children, dark }: { children: string; dark?: boolean }) {
   return (
@@ -421,9 +421,9 @@ function OutcomeHint({ children, dark }: { children: string; dark?: boolean }) {
 
 /**
  * Panneau d’appel et de décision (colonne droite desktop, feuille basse
- * mobile). Tous les résultats sont visibles d’un coup : confirmer en 1 clic,
- * rappel et annulation en 2 clics via des puces inline — aucun menu déroulant
- * sur le chemin chaud. Les chips répondent aussi aux touches 1–7.
+ * mobile). Confirmer en 1 clic ; « Rappeler » ouvre un menu déroulant des
+ * échéances (R puis 1–7 au clavier) ; l’annulation garde ses motifs en
+ * puces inline sous la grille.
  */
 function DecisionPanel(props: {
   order: ConfirmationOrderCard
@@ -433,6 +433,8 @@ function DecisionPanel(props: {
   willAwaitStock: boolean
   chipPanel: ChipPanel
   onChipPanelChange: (p: ChipPanel) => void
+  recallMenuOpen: boolean
+  onRecallMenuChange: (open: boolean) => void
   statusMenuOpen: boolean
   onStatusMenuChange: (open: boolean) => void
   recallCustom: boolean
@@ -616,20 +618,55 @@ function DecisionPanel(props: {
         </div>
 
         <div className="grid grid-cols-2 gap-2">
-          <button
-            type="button"
-            disabled={disabled}
-            onClick={() => onChipPanelChange(chipPanel === 'recall' ? 'none' : 'recall')}
-            className={cn(
-              outcomeBtn,
-              'bg-orange-500 text-white hover:bg-orange-600',
-              chipPanel === 'recall' && 'ring-2 ring-orange-300 ring-offset-1 dark:ring-offset-neutral-900',
-            )}
-          >
-            <PhoneForwarded className="size-4 shrink-0" />
-            <span className="truncate">Rappeler</span>
-            <OutcomeHint dark>R</OutcomeHint>
-          </button>
+          <DropdownMenu open={props.recallMenuOpen} onOpenChange={props.onRecallMenuChange}>
+            <DropdownMenuTrigger asChild>
+              <button
+                type="button"
+                disabled={disabled}
+                aria-label="Rappeler : choisir quand"
+                className={cn(
+                  outcomeBtn,
+                  'bg-orange-500 text-white hover:bg-orange-600',
+                  props.recallMenuOpen && 'ring-2 ring-orange-300 ring-offset-1 dark:ring-offset-neutral-900',
+                )}
+              >
+                <PhoneForwarded className="size-4 shrink-0" />
+                <span className="truncate">Rappeler</span>
+                <ChevronDown className="size-4 shrink-0 opacity-80" />
+                <OutcomeHint dark>R</OutcomeHint>
+              </button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent
+              align="start"
+              sideOffset={6}
+              className="w-72 rounded-xl p-2"
+              onCloseAutoFocus={(e) => e.preventDefault()}
+            >
+              <DropdownMenuLabel className="px-2 py-1.5 text-[11px] font-semibold uppercase tracking-[0.04em] text-neutral-500">
+                Rappeler quand ? <span className="font-normal normal-case opacity-70">(touches 1–7)</span>
+              </DropdownMenuLabel>
+              {RECALL_CHIPS.map((chip) => (
+                <DropdownMenuItem
+                  key={chip.key}
+                  disabled={disabled}
+                  className="min-h-12 cursor-pointer gap-2.5 rounded-lg px-2 py-2 text-[13px]"
+                  onSelect={() => props.onRecallChip(chip)}
+                >
+                  <span className="flex size-5 shrink-0 items-center justify-center rounded-full bg-orange-500 text-[11px] font-bold text-white">
+                    {chip.key}
+                  </span>
+                  <span className="min-w-0 flex-1 font-medium">{chip.label}</span>
+                  {chip.kind === 'custom' ? (
+                    <CalendarClock className="size-4 shrink-0 text-neutral-400" />
+                  ) : recallChipHint(chip) ? (
+                    <span className="shrink-0 text-[12px] tabular-nums text-neutral-500 dark:text-neutral-400">
+                      {recallChipHint(chip)}
+                    </span>
+                  ) : null}
+                </DropdownMenuItem>
+              ))}
+            </DropdownMenuContent>
+          </DropdownMenu>
           <button
             type="button"
             disabled={disabled}
@@ -686,58 +723,43 @@ function DecisionPanel(props: {
           </button>
         </div>
 
-        {chipPanel === 'recall' ? (
-          <div className="rounded-lg border border-orange-200 bg-orange-50/70 p-2 dark:border-orange-500/20 dark:bg-orange-500/[0.07]">
-            <p className="px-1 pb-1.5 text-[12px] font-medium text-orange-900 dark:text-orange-200">
-              Rappeler quand ? <span className="font-normal opacity-70">(touches 1–7)</span>
+        {props.recallCustom ? (
+          <div className="rounded-lg border border-orange-200 bg-orange-50/70 p-2.5 dark:border-orange-500/20 dark:bg-orange-500/[0.07]">
+            <p className="pb-2 text-[12px] font-medium text-orange-900 dark:text-orange-200">
+              Rappel personnalisé
             </p>
-            <div className="flex flex-wrap gap-1.5">
-              {RECALL_CHIPS.map((chip) => (
-                <button
-                  key={chip.key}
-                  type="button"
-                  disabled={disabled}
-                  onClick={() => props.onRecallChip(chip)}
-                  className="inline-flex h-10 items-center gap-1.5 rounded-full border border-orange-300 bg-white px-3 text-[13px] font-medium text-neutral-800 transition-colors hover:bg-orange-100 disabled:opacity-50 dark:border-orange-500/30 dark:bg-white/[0.06] dark:text-neutral-100 dark:hover:bg-orange-500/15"
-                >
-                  <span className="flex size-4.5 items-center justify-center rounded-full bg-orange-500 text-[11px] font-bold text-white">
-                    {chip.key}
-                  </span>
-                  {chip.label}
-                  {recallChipHint(chip) ? (
-                    <span className="text-[11px] tabular-nums text-neutral-500 dark:text-neutral-400">
-                      {recallChipHint(chip)}
-                    </span>
-                  ) : null}
-                </button>
-              ))}
+            <div className="flex flex-wrap items-center gap-2">
+              <input
+                type="datetime-local"
+                value={props.customCallback}
+                onChange={(e) => props.onCustomCallbackChange(e.target.value)}
+                className="h-10 rounded-lg border border-neutral-200 bg-white px-2 text-[13px] dark:border-white/10 dark:bg-[#1a1a1a]"
+              />
+              <button
+                type="button"
+                disabled={!props.customCallback || disabled}
+                onClick={() =>
+                  onOutcome('recall', {
+                    recallPreset: 'custom',
+                    callbackAt: new Date(props.customCallback).toISOString(),
+                  })
+                }
+                className="inline-flex h-10 items-center gap-1.5 rounded-lg bg-orange-500 px-3.5 text-[13px] font-semibold text-white disabled:opacity-40"
+              >
+                <CalendarClock className="size-4" />
+                Planifier
+              </button>
+              <button
+                type="button"
+                onClick={() => props.onRecallCustomChange(false)}
+                className="h-10 px-2 text-[13px] font-medium text-neutral-500 underline-offset-2 hover:underline"
+              >
+                Fermer
+              </button>
             </div>
-            {props.recallCustom ? (
-              <div className="mt-2 flex flex-wrap items-center gap-2">
-                <input
-                  type="datetime-local"
-                  value={props.customCallback}
-                  onChange={(e) => props.onCustomCallbackChange(e.target.value)}
-                  className="h-10 rounded-lg border border-neutral-200 bg-white px-2 text-[13px] dark:border-white/10 dark:bg-[#1a1a1a]"
-                />
-                <button
-                  type="button"
-                  disabled={!props.customCallback || disabled}
-                  onClick={() =>
-                    onOutcome('recall', {
-                      recallPreset: 'custom',
-                      callbackAt: new Date(props.customCallback).toISOString(),
-                    })
-                  }
-                  className="inline-flex h-10 items-center gap-1.5 rounded-lg bg-orange-500 px-3.5 text-[13px] font-semibold text-white disabled:opacity-40"
-                >
-                  <CalendarClock className="size-4" />
-                  Planifier
-                </button>
-              </div>
-            ) : null}
           </div>
         ) : null}
+
 
         {chipPanel === 'cancel' ? (
           <div className="rounded-lg border border-red-200 bg-red-50/70 p-2 dark:border-red-500/20 dark:bg-red-500/[0.07]">
@@ -818,8 +840,10 @@ export function ConfirmationQueuePage() {
   const [copied, setCopied] = useState(false)
   const [editOpen, setEditOpen] = useState(false)
   const [confirmThenSave, setConfirmThenSave] = useState(false)
-  /** Chips ouverts sous la grille d’issues (rappel ou motifs d’annulation). */
-  const [chipPanel, setChipPanel] = useState<'none' | 'recall' | 'cancel'>('none')
+  /** Motifs d’annulation ouverts sous la grille (puces inline). */
+  const [chipPanel, setChipPanel] = useState<ChipPanel>('none')
+  /** Menu déroulant des échéances de rappel (ancré au bouton Rappeler). */
+  const [recallMenuOpen, setRecallMenuOpen] = useState(false)
   const [statusMenuOpen, setStatusMenuOpen] = useState(false)
   const [recallCustom, setRecallCustom] = useState(false)
   const [helpOpen, setHelpOpen] = useState(false)
@@ -1244,6 +1268,7 @@ export function ConfirmationQueuePage() {
       setOrder(res.empty ? null : res.order)
       setIncludeRelated(false)
       setChipPanel('none')
+      setRecallMenuOpen(false)
       setStatusMenuOpen(false)
       setRecallCustom(false)
       setMobileSheet(false)
@@ -1308,6 +1333,8 @@ export function ConfirmationQueuePage() {
   /** Puce de rappel : un clic planifie (« Personnalisé » ouvre la saisie). */
   function fireRecallChip(chip: (typeof RECALL_CHIPS)[number]) {
     if (chip.kind === 'custom') {
+      setRecallMenuOpen(false)
+      setChipPanel('none')
       setRecallCustom(true)
       return
     }
@@ -1493,9 +1520,10 @@ export function ConfirmationQueuePage() {
     function onKey(e: KeyboardEvent) {
       // Échap ferme d’abord les chips / menus, même depuis un champ.
       if (e.key === 'Escape') {
-        if (chipPanel !== 'none' || statusMenuOpen) {
+        if (chipPanel !== 'none' || recallMenuOpen || statusMenuOpen) {
           e.preventDefault()
           setChipPanel('none')
+          setRecallMenuOpen(false)
           setStatusMenuOpen(false)
           setRecallCustom(false)
         }
@@ -1515,11 +1543,11 @@ export function ConfirmationQueuePage() {
       }
       if (inField || !order || state?.state !== 'ACTIVE' || busy) return
 
-      // Chips ouverts : 1–7 choisit la puce (rappel ou motif).
-      if (/^[1-7]$/.test(e.key) && chipPanel !== 'none') {
+      // Menu rappel ouvert ou motifs affichés : 1–7 choisit l’option.
+      if (/^[1-7]$/.test(e.key) && (chipPanel !== 'none' || recallMenuOpen)) {
         e.preventDefault()
         const n = Number(e.key)
-        if (chipPanel === 'recall') {
+        if (recallMenuOpen) {
           const chip = RECALL_CHIPS[n - 1]
           if (chip) void fireRecallChip(chip)
         } else {
@@ -1541,7 +1569,8 @@ export function ConfirmationQueuePage() {
         void onOutcome('confirmed')
       } else if (k === 'r') {
         e.preventDefault()
-        setChipPanel((v) => (v === 'recall' ? 'none' : 'recall'))
+        setRecallMenuOpen((v) => !v)
+        setChipPanel('none')
         setRecallCustom(false)
       } else if (k === 'a') {
         e.preventDefault()
@@ -1572,7 +1601,7 @@ export function ConfirmationQueuePage() {
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [order, state?.state, busy, chipPanel, statusMenuOpen])
+  }, [order, state?.state, busy, chipPanel, recallMenuOpen, statusMenuOpen])
 
   if (loading || !state) {
     if (error && !loading) {
@@ -2510,6 +2539,8 @@ export function ConfirmationQueuePage() {
               willAwaitStock={Boolean(stockPreview?.willAwaitStock)}
               chipPanel={chipPanel}
               onChipPanelChange={setChipPanel}
+              recallMenuOpen={recallMenuOpen && !mobileSheet}
+              onRecallMenuChange={setRecallMenuOpen}
               statusMenuOpen={statusMenuOpen}
               onStatusMenuChange={setStatusMenuOpen}
               recallCustom={recallCustom}
@@ -2543,7 +2574,9 @@ export function ConfirmationQueuePage() {
                 type="button"
                 disabled={busy || !active}
                 onClick={() => {
-                  setChipPanel('recall')
+                  setChipPanel('none')
+                  setRecallCustom(false)
+                  setRecallMenuOpen(true)
                   setMobileSheet(true)
                 }}
                 className="inline-flex h-12 items-center justify-center gap-1 rounded-lg bg-orange-500 text-[14px] font-medium text-white disabled:opacity-50"
@@ -2564,6 +2597,7 @@ export function ConfirmationQueuePage() {
                 type="button"
                 disabled={busy || !active}
                 onClick={() => {
+                  setRecallMenuOpen(false)
                   setChipPanel('cancel')
                   setMobileSheet(true)
                 }}
@@ -2576,6 +2610,7 @@ export function ConfirmationQueuePage() {
                 type="button"
                 disabled={busy || !active}
                 onClick={() => {
+                  setRecallMenuOpen(false)
                   setChipPanel('none')
                   setMobileSheet(true)
                 }}
@@ -2588,7 +2623,13 @@ export function ConfirmationQueuePage() {
           </div>
 
           {/* Feuille basse mobile : le panneau décision complet */}
-          <Sheet open={mobileSheet} onOpenChange={setMobileSheet}>
+          <Sheet
+            open={mobileSheet}
+            onOpenChange={(open) => {
+              setMobileSheet(open)
+              if (!open) setRecallMenuOpen(false)
+            }}
+          >
             <SheetContent
               side="bottom"
               className="flex max-h-[88dvh] flex-col gap-0 overflow-hidden rounded-t-2xl bg-white p-0 lg:hidden dark:bg-[#1a1a1a] dark:text-neutral-100"
@@ -2607,6 +2648,8 @@ export function ConfirmationQueuePage() {
                 willAwaitStock={Boolean(stockPreview?.willAwaitStock)}
                 chipPanel={chipPanel}
                 onChipPanelChange={setChipPanel}
+                recallMenuOpen={recallMenuOpen && mobileSheet}
+                onRecallMenuChange={setRecallMenuOpen}
                 statusMenuOpen={statusMenuOpen}
                 onStatusMenuChange={setStatusMenuOpen}
                 recallCustom={recallCustom}
