@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
-import { Bell, Search, X } from 'lucide-react'
+import { ArrowRight, Bell, Search, X } from 'lucide-react'
 
 import { useAuth } from '@/auth/auth-context'
 import { dt as tone, dtFont } from '@/components/data-table'
@@ -126,7 +126,6 @@ export function AppsCatalogPage({ scope: _scope }: { scope: AppsScope }) {
     return rows
   }, [items, query, status, sort, badges, accountsByKey])
 
-  const stores = filtered.filter((app) => sectionOf(app) === 'store')
   const carriers = filtered.filter((app) => sectionOf(app) === 'fulfillment' && (app.group ?? 'carrier') === 'carrier')
   const internal = filtered.filter((app) => app.group === 'internal')
   const centers = filtered.filter((app) => app.group === 'center')
@@ -244,6 +243,29 @@ export function AppsCatalogPage({ scope: _scope }: { scope: AppsScope }) {
 
   return (
     <section className={cn('min-h-full bg-[#f7f7f7] px-4 py-3 antialiased dark:bg-[#1a1a1a]', tone.primary)} style={dtFont}>
+      <div className="mb-4">
+        <h1 className="text-[18px] font-semibold tracking-tight text-neutral-900 dark:text-neutral-50">
+          {t('apps.title')}
+        </h1>
+        <p className="mt-0.5 text-[13px] text-neutral-500 dark:text-neutral-400">{t('apps.lead')}</p>
+      </div>
+      <Link
+        to="/app/settings/canaux"
+        className="mb-4 flex flex-wrap items-center gap-3 rounded-2xl border border-dashed border-neutral-300 bg-white px-4 py-3 transition hover:border-neutral-400 dark:border-neutral-700 dark:bg-[#242424] dark:hover:border-neutral-600"
+      >
+        <span className="min-w-0 flex-1">
+          <span className="block text-[14px] font-semibold text-neutral-900 dark:text-neutral-100">
+            {t('apps.channelsCard.title')}
+          </span>
+          <span className="block text-[12.5px] text-neutral-500 dark:text-neutral-400">
+            {t('apps.channelsCard.body')}
+          </span>
+        </span>
+        <span className="inline-flex items-center gap-1.5 text-[12.5px] font-medium text-neutral-700 dark:text-neutral-200">
+          {t('apps.channelsCard.cta')}
+          <ArrowRight className="size-4" />
+        </span>
+      </Link>
       <div className="mb-3 flex flex-wrap items-center gap-2">
         <label className="flex h-8 min-w-[220px] flex-1 items-center gap-2 rounded-lg border border-neutral-200 bg-white px-2 dark:border-neutral-700 dark:bg-neutral-900">
           <Search className="size-3.5 shrink-0 text-neutral-400" />
@@ -302,11 +324,6 @@ export function AppsCatalogPage({ scope: _scope }: { scope: AppsScope }) {
         </div>
       ) : (
         <div className="space-y-8">
-          {stores.length > 0 ? (
-            <CatalogSection title={t('apps.section.stores')} count={stores.length}>
-              <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">{stores.map(renderCard)}</div>
-            </CatalogSection>
-          ) : null}
           {fulfillmentCount > 0 ? (
             <CatalogSection title={t('apps.section.fulfillment')} count={fulfillmentCount}>
               <div className="space-y-6">

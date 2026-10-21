@@ -31,6 +31,8 @@ export type OrderListItem = {
   externalNumber: string | null
   source: string
   connection: { id: string; name: string; provider: string } | null
+  boutique: { id: string; name: string } | null
+  salesChannel: { id: string; name: string; integration: string } | null
   customerName: string
   phone: string
   phoneE164: string
@@ -212,6 +214,8 @@ export type OrdersQuery = {
   stageId?: string
   stockKind?: 'confirmed' | 'uncalled' | 'all'
   connectionId?: string
+  boutiqueId?: string
+  salesChannelId?: string
   source?: string
   q?: string
   governorate?: string
@@ -405,6 +409,7 @@ export function createManualOrder(
     total: number
     shippingFee?: number
     isCod?: boolean
+    salesChannelId?: string
     lines: Array<{
       title: string
       quantity: number

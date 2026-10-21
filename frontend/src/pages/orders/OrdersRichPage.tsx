@@ -63,6 +63,7 @@ import {
   type OrderStatusApi,
   type OrdersCountsResponse,
 } from '@/lib/orders-api'
+import { fetchChannelOptions, type ChannelOptions } from '@/lib/sales-channels-api'
 import { isPermissionDenied } from '@/lib/api'
 import { fetchWorkflow, moveOrderToStage, type WorkflowStage } from '@/lib/workflow-api'
 import { cancelShipperOrder, sendOrdersToShipper } from '@/lib/shipper-api'
@@ -154,6 +155,8 @@ type OrderRow = {
   sort: number
   carrier: string
   brand: string
+  channelName?: string | null
+  boutiqueName?: string | null
   source: string
   /** Source technique (manual, shopify…) pour le registre d’actions. */
   sourceRaw?: string | null
@@ -460,7 +463,9 @@ function mapListItem(item: OrderListItem): OrderRow {
     ...ago,
     sort: new Date(item.createdAt).getTime(),
     carrier: item.carrier?.trim() || '—',
-    brand: item.connection?.name ?? '—',
+    brand: item.salesChannel?.name ?? item.connection?.name ?? '—',
+    channelName: item.salesChannel?.name ?? null,
+    boutiqueName: item.boutique?.name ?? null,
     source: item.connection?.name || item.source || '—',
     sourceRaw: item.source || null,
     products,
@@ -587,7 +592,8 @@ export function OrdersRichPage() {
   const query = searchParams.get('q') ?? ''
   const pageIndex = Math.max(0, (Number(searchParams.get('page')) || 1) - 1)
   const pageSize = parsePageSize(searchParams.get('pageSize'), savedPageSize)
-  const connectionId = searchParams.get('connectionId') ?? searchParams.get('source') ?? 'all'
+  const boutiqueId = searchParams.get('boutiqueId') ?? 'all'
+  const salesChannelId = searchParams.get('salesChannelId') ?? 'all'
   const city = searchParams.get('governorate') ?? 'all'
   const newestFirst = (searchParams.get('sortDir') ?? 'desc') !== 'asc'
   const datePreset = parseDatePreset(searchParams.get('datePreset'))
@@ -602,7 +608,7 @@ export function OrdersRichPage() {
   const [stageCounts, setStageCounts] = useState<Record<Stage, number>>(emptyCounts)
   const [byStage, setByStage] = useState<Record<string, number>>({})
   const [workflowStages, setWorkflowStages] = useState<WorkflowStage[]>([])
-  const [connections, setConnections] = useState<Array<{ id: string; name: string; provider: string }>>([])
+  const [channelOptions, setChannelOptions] = useState<ChannelOptions>({ boutiques: [], channels: [] })
   const [governorates, setGovernorates] = useState<string[]>([])
   const [scope, setScope] = useState<Scope>('all')
   const [selected, setSelected] = useState<Set<string>>(new Set())
@@ -673,6 +679,7 @@ export function OrdersRichPage() {
     name: '',
     phone: '',
     city: '',
+    channelId: '',
     total: '',
     productTitle: '',
     variantId: '' as string,
@@ -706,10 +713,10 @@ export function OrdersRichPage() {
         next.delete('stage')
         if (s && s !== 'all') next.set('status', s)
       }
-      if (next.get('source') && !next.get('connectionId')) {
-        next.set('connectionId', next.get('source')!)
-      }
+      // Anciens liens « source » / « connectionId » : remplacés par
+      // boutiqueId / salesChannelId.
       next.delete('source')
+      next.delete('connectionId')
       if (next.get('status') === 'all') next.delete('status')
       if (next.get('sortDir') === 'desc') next.delete('sortDir')
       if (next.get('page') === '1') next.delete('page')
@@ -768,7 +775,6 @@ export function OrdersRichPage() {
     Promise.all([fetchOrderSources(token), fetchConfirmationSettings(token)])
       .then(([res, settings]) => {
         if (cancelled) return
-        setConnections(res.connections.map((c) => ({ id: c.id, name: c.name, provider: c.provider })))
         setGovernorates(res.governorates)
         setShowUnreachableTab(
           (settings.callOutcomeRules ?? []).some(
@@ -782,6 +788,15 @@ export function OrdersRichPage() {
     return () => {
       cancelled = true
     }
+  }, [token])
+
+  useEffect(() => {
+    if (!token) return
+    fetchChannelOptions(token)
+      .then(setChannelOptions)
+      .catch(() => {
+        /* filtres optionnels */
+      })
   }, [token])
 
   useEffect(() => {
@@ -826,7 +841,8 @@ export function OrdersRichPage() {
       try {
         const statusParam = stageToApiStatus(stage)
         const filterParams = {
-          connectionId: connectionId !== 'all' ? connectionId : undefined,
+          boutiqueId: boutiqueId !== 'all' ? boutiqueId : undefined,
+          salesChannelId: salesChannelId !== 'all' ? salesChannelId : undefined,
           governorate: city !== 'all' ? city : undefined,
           q: query.trim() || undefined,
           createdFrom: createdFromForPreset(datePreset),
@@ -890,7 +906,7 @@ export function OrdersRichPage() {
         if (!opts?.silent) setReloading(false)
       }
     },
-    [token, stage, stockKind, connectionId, city, query, datePreset, pageIndex, pageSize, newestFirst, searchParams],
+    [token, stage, stockKind, boutiqueId, salesChannelId, city, query, datePreset, pageIndex, pageSize, newestFirst, searchParams],
   )
 
   useEffect(() => {
@@ -1158,23 +1174,35 @@ export function OrdersRichPage() {
     stage !== 'all' ||
     Boolean(query.trim()) ||
     city !== 'all' ||
-    connectionId !== 'all' ||
+    boutiqueId !== 'all' ||
+    salesChannelId !== 'all' ||
     datePreset !== 'all'
 
   const showConnectEmpty = !reloading && total === 0 && !hasActiveFilters
 
-  const connectionLabel =
-    connectionId === 'all'
+  const boutiqueLabel =
+    boutiqueId === 'all'
       ? null
-      : connections.find((c) => c.id === connectionId)?.name ?? connectionId
+      : channelOptions.boutiques.find((b) => b.id === boutiqueId)?.name ?? boutiqueId
+  const channelLabel =
+    salesChannelId === 'all'
+      ? null
+      : channelOptions.channels.find((c) => c.id === salesChannelId)?.name ?? salesChannelId
 
   const filterChips: Array<{ id: string; label: string; clear: () => void }> = []
   if (city !== 'all') filterChips.push({ id: 'city', label: city, clear: () => patchParams({ governorate: null }, true) })
-  if (connectionId !== 'all' && connectionLabel) {
+  if (boutiqueId !== 'all' && boutiqueLabel) {
     filterChips.push({
-      id: 'source',
-      label: connectionLabel,
-      clear: () => patchParams({ connectionId: null, source: null }, true),
+      id: 'boutique',
+      label: boutiqueLabel,
+      clear: () => patchParams({ boutiqueId: null, salesChannelId: null }, true),
+    })
+  }
+  if (salesChannelId !== 'all' && channelLabel) {
+    filterChips.push({
+      id: 'channel',
+      label: channelLabel,
+      clear: () => patchParams({ salesChannelId: null }, true),
     })
   }
   if (datePreset !== 'all') {
@@ -1486,7 +1514,8 @@ export function OrdersRichPage() {
       const statusParam = stageToApiStatus(stage)
       const res = await fetchOrderIds(token, {
         status: statusParam,
-        connectionId: connectionId !== 'all' ? connectionId : undefined,
+        boutiqueId: boutiqueId !== 'all' ? boutiqueId : undefined,
+        salesChannelId: salesChannelId !== 'all' ? salesChannelId : undefined,
         governorate: city !== 'all' ? city : undefined,
         q: query.trim() || undefined,
         createdFrom: createdFromForPreset(datePreset),
@@ -1759,7 +1788,8 @@ export function OrdersRichPage() {
       const statusParam = stageToApiStatus(stage)
       const res = await fetchOrderIds(token, {
         status: statusParam,
-        connectionId: connectionId !== 'all' ? connectionId : undefined,
+        boutiqueId: boutiqueId !== 'all' ? boutiqueId : undefined,
+        salesChannelId: salesChannelId !== 'all' ? salesChannelId : undefined,
         governorate: city !== 'all' ? city : undefined,
         q: query.trim() || undefined,
         createdFrom: createdFromForPreset(datePreset),
@@ -1846,6 +1876,7 @@ export function OrdersRichPage() {
     setCreating(true)
     try {
       await createManualOrder(token, {
+        salesChannelId: createForm.channelId || undefined,
         customerName: createForm.name.trim(),
         customerPhone: createForm.phone.trim(),
         shippingCity: createForm.city.trim() || undefined,
@@ -1865,6 +1896,7 @@ export function OrdersRichPage() {
         name: '',
         phone: '',
         city: '',
+        channelId: '',
         total: '',
         productTitle: '',
         variantId: '',
@@ -2221,12 +2253,22 @@ export function OrdersRichPage() {
               {governorates.map((name) => <option key={name} value={name}>{name}</option>)}
             </FilterSelect>
             <FilterSelect
-              ariaLabel={t('orders.filterSource')}
-              value={connectionId}
-              onChange={(v) => patchParams({ connectionId: v === 'all' ? null : v }, true)}
+              ariaLabel={t('orders.filterBoutique')}
+              value={boutiqueId}
+              onChange={(v) => patchParams({ boutiqueId: v === 'all' ? null : v, salesChannelId: null }, true)}
             >
-              <option value="all">{t('orders.filterSource')}</option>
-              {connections.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+              <option value="all">{t('orders.filterBoutique')}</option>
+              {channelOptions.boutiques.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
+            </FilterSelect>
+            <FilterSelect
+              ariaLabel={t('orders.filterChannel')}
+              value={salesChannelId}
+              onChange={(v) => patchParams({ salesChannelId: v === 'all' ? null : v }, true)}
+            >
+              <option value="all">{t('orders.filterChannel')}</option>
+              {channelOptions.channels
+                .filter((c) => boutiqueId === 'all' || c.boutiqueId === boutiqueId)
+                .map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
             </FilterSelect>
             <FilterSelect
               ariaLabel={t('orders.filterDate')}
@@ -3003,6 +3045,32 @@ export function OrdersRichPage() {
               inputMode="decimal"
               className="h-9 rounded-lg border border-neutral-200 px-3 text-[13px] outline-none dark:border-white/10 dark:bg-white/[0.04]"
             />
+            <label className="grid gap-1 text-[12px] font-medium text-neutral-500 dark:text-neutral-400">
+              Canal de vente
+              <select
+                aria-label="Canal de vente"
+                value={
+                  createForm.channelId ||
+                  channelOptions.channels.find((c) => c.isDefault)?.id ||
+                  ''
+                }
+                onChange={(e) => setCreateForm((f) => ({ ...f, channelId: e.target.value }))}
+                className="h-9 rounded-lg border border-neutral-200 bg-white px-2.5 text-[13px] font-normal text-neutral-900 outline-none dark:border-white/10 dark:bg-[#242424] dark:text-neutral-100"
+              >
+                {channelOptions.channels
+                  .filter((c) => c.active)
+                  .map((c) => {
+                    const boutique = channelOptions.boutiques.find((b) => b.id === c.boutiqueId)
+                    return (
+                      <option key={c.id} value={c.id}>
+                        {c.name}
+                        {boutique ? ` — ${boutique.name}` : ''}
+                        {c.isDefault ? ' (par défaut)' : ''}
+                      </option>
+                    )
+                  })}
+              </select>
+            </label>
             <div className="grid gap-1.5">
               <input
                 value={createForm.productTitle}

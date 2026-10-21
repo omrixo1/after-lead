@@ -42,6 +42,8 @@ export type OrderDrawerRow = {
   date: string
   source: string
   sourceRaw?: string | null
+  channelName?: string | null
+  boutiqueName?: string | null
   externalChangedAt?: string | null
   warehouseName?: string | null
   printCount?: number
@@ -239,8 +241,13 @@ export function OrderDrawer({
               <SheetDescription className="flex flex-wrap items-center gap-2">
                 <span>{order.date}</span>
                 <span className="rounded-md bg-neutral-100 px-1.5 py-0.5 text-[11px] font-medium text-neutral-600 dark:bg-white/10 dark:text-neutral-300">
-                  {order.source}
+                  {order.channelName ?? order.source}
                 </span>
+                {order.boutiqueName ? (
+                  <span className="rounded-md bg-neutral-100 px-1.5 py-0.5 text-[11px] font-medium text-neutral-600 dark:bg-white/10 dark:text-neutral-300">
+                    {order.boutiqueName}
+                  </span>
+                ) : null}
                 {order.externalChangedAt || detail?.externalChangedAt ? (
                   <span className="rounded-md bg-amber-100 px-1.5 py-0.5 text-[11px] font-semibold text-amber-900 dark:bg-amber-950/50 dark:text-amber-200">
                     Modifiée sur la boutique
