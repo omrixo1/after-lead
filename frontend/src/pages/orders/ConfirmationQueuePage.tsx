@@ -18,7 +18,6 @@ import {
   MapPinOff,
   Minus,
   Package,
-  PackageOpen,
   PackageX,
   Pause,
   Phone,
@@ -76,8 +75,6 @@ import {
   type VariantSearchHit,
 } from '@/lib/inventory-api'
 import { appLogoBg, appLogoSrc } from '@/lib/apps-logos'
-import { Switch } from '@/components/ui/switch'
-import { fetchShippingSettings } from '@/lib/shipping-api'
 import { ApiError } from '@/lib/api'
 import {
   beaconReleaseLocks,
@@ -901,8 +898,6 @@ export function ConfirmationQueuePage() {
   const [includeRelated, setIncludeRelated] = useState(false)
   const [deliveryNote, setDeliveryNote] = useState('')
   const [internalNote, setInternalNote] = useState('')
-  const [packageOpen, setPackageOpen] = useState(true)
-  const [packageOpenDefault, setPackageOpenDefault] = useState(true)
   const [shipperDivisions, setShipperDivisions] = useState<{
     level1: Array<{ id: number; name: string }>
     level2: Array<{ id: number; name: string; parent_id: number | null }>
@@ -913,25 +908,14 @@ export function ConfirmationQueuePage() {
   }, [order])
 
   useEffect(() => {
-    if (!token) return
-    void fetchShippingSettings(token)
-      .then((s) => setPackageOpenDefault(s.packageOpenDefault !== false))
-      .catch(() => undefined)
-  }, [token])
-
-  useEffect(() => {
     if (!order) {
       setDeliveryNote('')
       setInternalNote('')
-      setPackageOpen(packageOpenDefault)
       return
     }
     setDeliveryNote(order.deliveryNote?.trim() || order.shippingNotes?.trim() || '')
     setInternalNote(order.internalNote?.trim() || '')
-    setPackageOpen(
-      order.packageOpen != null ? order.packageOpen : packageOpenDefault,
-    )
-  }, [order, packageOpenDefault])
+  }, [order])
 
   useEffect(() => {
     if (!token || !order?.lines?.length) {
@@ -2261,67 +2245,6 @@ export function ConfirmationQueuePage() {
                     <Truck className="size-4" />
                   </span>
                   <span className={cn('text-[13px] font-semibold', dt.primary)}>Livraison</span>
-                </div>
-
-                <div className="grid gap-2.5 sm:grid-cols-[170px_minmax(0,1fr)]">
-                  <label className="grid content-start gap-1">
-                    <span className="text-[12px] font-medium text-neutral-600 dark:text-neutral-300">
-                      Frais de livraison
-                    </span>
-                    <span className="relative block">
-                      <input
-                        type="number"
-                        min={0}
-                        step="0.5"
-                        defaultValue={order.shippingFee}
-                        key={`fee-${order.id}-${order.shippingFee}`}
-                        onBlur={(e) => {
-                          const v = Number(e.target.value)
-                          if (!Number.isNaN(v) && v !== order.shippingFee) {
-                            void patchCurrent({ shippingFee: v })
-                          }
-                        }}
-                        onKeyDown={(e) => {
-                          if (e.key === 'Enter') (e.target as HTMLInputElement).blur()
-                        }}
-                        className="h-11 w-full rounded-lg border border-neutral-200 bg-white pe-12 ps-2.5 text-[15px] font-semibold tabular-nums outline-none focus:border-neutral-400 dark:border-white/10 dark:bg-[#1c1c1c]"
-                      />
-                      <span className="pointer-events-none absolute end-2.5 top-1/2 -translate-y-1/2 text-[12px] font-medium text-neutral-400">
-                        {order.currency}
-                      </span>
-                    </span>
-                  </label>
-
-                  <button
-                    type="button"
-                    aria-pressed={packageOpen}
-                    onClick={() => {
-                      const next = !packageOpen
-                      setPackageOpen(next)
-                      void patchCurrent({ packageOpen: next })
-                    }}
-                    className={cn(
-                      'flex min-h-11 items-center gap-2.5 self-end rounded-lg border px-3 py-2 text-left transition-colors',
-                      packageOpen
-                        ? 'border-emerald-300 bg-emerald-50/80 dark:border-emerald-500/30 dark:bg-emerald-500/10'
-                        : 'border-neutral-200 bg-white dark:border-white/10 dark:bg-[#1c1c1c]',
-                    )}
-                  >
-                    <PackageOpen
-                      className={cn(
-                        'size-5 shrink-0',
-                        packageOpen ? 'text-emerald-600 dark:text-emerald-400' : 'text-neutral-400',
-                      )}
-                    />
-                    <span className="min-w-0 flex-1">
-                      <span className={cn('block text-[13px] font-semibold leading-5', dt.primary)}>
-                        Ouverture du colis
-                      </span>
-                    </span>
-                    <span className="pointer-events-none shrink-0">
-                      <Switch checked={packageOpen} tabIndex={-1} />
-                    </span>
-                  </button>
                 </div>
 
                 <label className="grid gap-1">
