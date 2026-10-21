@@ -72,7 +72,7 @@ export function ShopifyMerchantFlow({
 
       {view.state === 'NOT_REQUESTED' ? (
         manageApps ? (
-          <div className="space-y-3">
+          <div className="max-w-xl space-y-3">
             <Field
               label="Domaine Shopify"
               hint="Paramètres → Domaines"
@@ -126,7 +126,7 @@ export function ShopifyMerchantFlow({
       ) : null}
 
       {view.state === 'READY_TO_INSTALL' ? (
-        <div className="space-y-3">
+        <div className="max-w-xl space-y-3">
           <StatusBlock tone="blue" title="Prêt à installer" meta="Validez l’app dans Shopify" />
           {manageApps && view.installUrl ? (
             <Button
@@ -144,7 +144,7 @@ export function ShopifyMerchantFlow({
       ) : null}
 
       {showStoreList ? (
-        <ul className="space-y-3">
+        <ul className="grid items-start gap-3 xl:grid-cols-2">
           {stores.map((store) => (
             <li key={store.id}>
               <StoreCard

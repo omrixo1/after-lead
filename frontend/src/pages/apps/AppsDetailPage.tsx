@@ -144,7 +144,7 @@ export function AppsDetailPage({ scope: _scope }: { scope: AppsScope }) {
 
   return (
     <section
-      className={cn('mx-auto px-4 py-5', showSidePanel ? 'max-w-6xl' : 'max-w-lg')}
+      className="mx-auto w-full max-w-[1600px] px-4 py-5 lg:px-6"
       style={{ fontFamily: 'var(--font-sans)' }}
     >
       <Link
@@ -156,12 +156,12 @@ export function AppsDetailPage({ scope: _scope }: { scope: AppsScope }) {
       </Link>
 
       <header className="mb-5 flex items-center gap-3.5">
-        <div className={cn('flex size-12 shrink-0 items-center justify-center rounded-xl', logoBg)}>
-          {logo ? <img src={logo} alt="" className="size-7 object-contain" /> : <Store className="size-5" />}
+        <div className={cn('flex size-14 shrink-0 items-center justify-center rounded-xl', logoBg)}>
+          {logo ? <img src={logo} alt="" className="size-8 object-contain" /> : <Store className="size-6" />}
         </div>
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">
-            <h1 className="text-[18px] font-semibold tracking-tight text-neutral-900 dark:text-neutral-100">
+            <h1 className="text-[20px] font-semibold tracking-tight text-neutral-900 dark:text-neutral-100">
               {meta?.displayName ?? provider}
             </h1>
             {meta && !isShopify && meta.category in CATEGORY_KEY ? (
@@ -189,7 +189,7 @@ export function AppsDetailPage({ scope: _scope }: { scope: AppsScope }) {
           'grid min-w-0 gap-4',
           showSidePanel
             ? 'grid-cols-1 xl:grid-cols-[minmax(0,380px)_minmax(0,1fr)]'
-            : 'mx-auto max-w-md',
+            : 'grid-cols-1',
         )}
       >
         <div className="min-w-0 space-y-4">
