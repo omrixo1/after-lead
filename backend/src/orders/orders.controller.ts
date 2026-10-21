@@ -96,6 +96,8 @@ export class OrdersController {
     @Query('status') status?: string,
     @Query('stockKind') stockKind?: string,
     @Query('connectionId') connectionId?: string,
+    @Query('boutiqueId') boutiqueId?: string,
+    @Query('salesChannelId') salesChannelId?: string,
     @Query('source') source?: string,
     @Query('q') q?: string,
     @Query('governorate') governorate?: string,
@@ -121,6 +123,8 @@ export class OrdersController {
       stageId,
       stockKind: stockKindNorm,
       connectionId,
+      boutiqueId,
+      salesChannelId,
       source,
       q,
       governorate,
@@ -145,6 +149,8 @@ export class OrdersController {
     @Query('status') status?: string,
     @Query('stockKind') stockKind?: string,
     @Query('connectionId') connectionId?: string,
+    @Query('boutiqueId') boutiqueId?: string,
+    @Query('salesChannelId') salesChannelId?: string,
     @Query('source') source?: string,
     @Query('q') q?: string,
     @Query('governorate') governorate?: string,
@@ -164,6 +170,8 @@ export class OrdersController {
       status: parseStatus(status),
       stockKind: stockKindNorm,
       connectionId,
+      boutiqueId,
+      salesChannelId,
       source,
       q,
       governorate,
@@ -181,6 +189,8 @@ export class OrdersController {
   async counts(
     @Req() req: AuthedRequest,
     @Query('connectionId') connectionId?: string,
+    @Query('boutiqueId') boutiqueId?: string,
+    @Query('salesChannelId') salesChannelId?: string,
     @Query('source') source?: string,
     @Query('q') q?: string,
     @Query('governorate') governorate?: string,
@@ -194,6 +204,8 @@ export class OrdersController {
       tenantId,
       actor: { userId: req.user.sub, role: req.user.membershipRole },
       connectionId,
+      boutiqueId,
+      salesChannelId,
       source,
       q,
       governorate,
@@ -335,6 +347,7 @@ export class OrdersController {
       shippingFee?: number
       isCod?: boolean
       paymentMethod?: string
+      salesChannelId?: string
       lines: Array<{ title: string; quantity: number; unitPrice: number; variantTitle?: string }>
     },
   ) {

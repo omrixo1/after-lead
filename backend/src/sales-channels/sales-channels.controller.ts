@@ -1,0 +1,109 @@
+import { Body, Controller, Delete, Get, Param, Patch, Post, Req, UseGuards } from '@nestjs/common'
+import { MembershipRole } from '@prisma/client'
+import type { Request } from 'express'
+
+import type { JwtPayloadUser } from '../auth/strategies/jwt.strategy'
+import { TOKEN_AUDIENCE_APP } from '../auth/token-audience'
+import { RequireAudience } from '../common/decorators/require-audience.decorator'
+import { SkipTenantCheck } from '../common/decorators/skip-tenant.decorator'
+import { TenantRoles } from '../common/decorators/tenant-roles.decorator'
+import { TenantRoleGuard } from '../common/guards/tenant-role.guard'
+import { TenantContextService } from '../common/tenant/tenant-context.service'
+import { SalesChannelsService } from './sales-channels.service'
+
+type AuthedRequest = Request & { user: JwtPayloadUser }
+
+const MANAGERS = [MembershipRole.OWNER, MembershipRole.TENANT_ADMIN] as const
+const ALL = [MembershipRole.OWNER, MembershipRole.TENANT_ADMIN, MembershipRole.AGENT] as const
+
+@Controller('sales-channels')
+@SkipTenantCheck()
+@RequireAudience(TOKEN_AUDIENCE_APP)
+@UseGuards(TenantRoleGuard)
+export class SalesChannelsController {
+  constructor(
+    private readonly channels: SalesChannelsService,
+    private readonly tenantContext: TenantContextService,
+  ) {}
+
+  // ── Boutiques ────────────────────────────────────────────────────────────
+
+  @Get('boutiques')
+  @TenantRoles(...MANAGERS)
+  async boutiques(@Req() req: AuthedRequest) {
+    return this.channels.listBoutiques(await this.tenantContext.resolveTenantId(req.user))
+  }
+
+  @Post('boutiques')
+  @TenantRoles(...MANAGERS)
+  async createBoutique(@Req() req: AuthedRequest, @Body() body: Record<string, unknown>) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    return this.channels.createBoutique(tenantId, body as never)
+  }
+
+  @Patch('boutiques/:id')
+  @TenantRoles(...MANAGERS)
+  async updateBoutique(
+    @Req() req: AuthedRequest,
+    @Param('id') id: string,
+    @Body() body: Record<string, unknown>,
+  ) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    return this.channels.updateBoutique(tenantId, id, body as never)
+  }
+
+  @Post('boutiques/:id/default')
+  @TenantRoles(...MANAGERS)
+  async defaultBoutique(@Req() req: AuthedRequest, @Param('id') id: string) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    return this.channels.setDefaultBoutique(tenantId, id)
+  }
+
+  @Delete('boutiques/:id')
+  @TenantRoles(...MANAGERS)
+  async deleteBoutique(@Req() req: AuthedRequest, @Param('id') id: string) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    return this.channels.deleteBoutique(tenantId, id)
+  }
+
+  // ── Canaux de vente ──────────────────────────────────────────────────────
+
+  @Get('channels')
+  @TenantRoles(...MANAGERS)
+  async channelsList(@Req() req: AuthedRequest) {
+    return this.channels.listChannels(await this.tenantContext.resolveTenantId(req.user))
+  }
+
+  @Post('channels')
+  @TenantRoles(...MANAGERS)
+  async createChannel(@Req() req: AuthedRequest, @Body() body: Record<string, unknown>) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    return this.channels.createChannel(tenantId, body as never)
+  }
+
+  @Patch('channels/:id')
+  @TenantRoles(...MANAGERS)
+  async updateChannel(
+    @Req() req: AuthedRequest,
+    @Param('id') id: string,
+    @Body() body: Record<string, unknown>,
+  ) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    return this.channels.updateChannel(tenantId, id, body as never)
+  }
+
+  @Post('channels/:id/default')
+  @TenantRoles(...MANAGERS)
+  async defaultChannel(@Req() req: AuthedRequest, @Param('id') id: string) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    return this.channels.setDefaultChannel(tenantId, id)
+  }
+
+  // ── Options (filtres + création manuelle) ────────────────────────────────
+
+  @Get('options')
+  @TenantRoles(...ALL)
+  async options(@Req() req: AuthedRequest) {
+    return this.channels.listOptions(await this.tenantContext.resolveTenantId(req.user))
+  }
+}

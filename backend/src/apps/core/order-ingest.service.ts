@@ -10,6 +10,7 @@ import { firstEnabledStageId } from '../../orders/order-stages'
 import { OrderTransitionService } from '../../orders/order-transition.service'
 import { OrdersEventsService } from '../../orders/orders-events.service'
 import { PrismaService } from '../../prisma/prisma.service'
+import { SalesChannelsService } from '../../sales-channels/sales-channels.service'
 import { cleanCustomerName, type NormalizedOrder } from './normalized-order'
 import { canCancelFromExternal, isEditableByExternal, mapExternalStatusHint, orderStatusRank } from './order-status'
 
@@ -31,6 +32,7 @@ export class OrderIngestService {
     @Optional() private readonly catalogSync?: CatalogSyncService,
     @Optional() private readonly transitions?: OrderTransitionService,
     @Optional() private readonly stock?: StockService,
+    @Optional() private readonly salesChannels?: SalesChannelsService,
   ) {}
 
   private asTx(db: Prisma.TransactionClient | PrismaService): Prisma.TransactionClient | undefined {
@@ -125,6 +127,11 @@ export class OrderIngestService {
     const ingressStageId =
       typeof db.orderStage?.count === 'function' ? await firstEnabledStageId(db, tenantId, ingressStatus) : null
 
+    // Canal de vente + boutique déduits de la connexion (créés si besoin).
+    const channelRef = this.salesChannels
+      ? await this.salesChannels.resolveForConnection(db, tenantId, connectionId)
+      : null
+
     // Pas de findUnique (preferCreate) ou ligne absente → upsert ON CONFLICT
     // (safe en TX ; évite P2002/25P02 si orders/updated gagne la course).
     if (!existing) {
@@ -138,6 +145,8 @@ export class OrderIngestService {
         create: {
           tenantId,
           connectionId,
+          salesChannelId: channelRef?.salesChannelId ?? null,
+          boutiqueId: channelRef?.boutiqueId ?? null,
           source,
           externalId: order.externalId,
           externalNumber: order.externalNumber ?? null,
@@ -182,6 +191,12 @@ export class OrderIngestService {
           lines,
           externalStatus: order.externalStatus ?? undefined,
           raw,
+          // Le canal découle de la connexion (lien unique) : on le
+          // (ré)aligne à chaque mise à jour — backfill des anciennes
+          // commandes incluses.
+          ...(channelRef
+            ? { salesChannelId: channelRef.salesChannelId, boutiqueId: channelRef.boutiqueId }
+            : {}),
         },
       })
       // Éviter le ping sur upsert→update (race preferCreate) : create pur a createdAt ≈ updatedAt
@@ -451,10 +466,15 @@ export class OrderIngestService {
     const { tenantId, connectionId, source, order, existing, db } = args
     const customerName = cleanCustomerName(order.customer.name) || order.customer.name
     if (!existing) {
+      const channelRef = this.salesChannels
+        ? await this.salesChannels.resolveForConnection(db, tenantId, connectionId)
+        : null
       const orderRow = await db.order.create({
         data: {
           tenantId,
           connectionId,
+          salesChannelId: channelRef?.salesChannelId ?? null,
+          boutiqueId: channelRef?.boutiqueId ?? null,
           source,
           externalId: order.externalId,
           externalNumber: order.externalNumber ?? null,

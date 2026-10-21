@@ -1,6 +1,7 @@
 import { Module, forwardRef } from '@nestjs/common'
 
 import { InventoryModule } from '../inventory/inventory.module'
+import { SalesChannelsModule } from '../sales-channels/sales-channels.module'
 import { ShippingModule } from '../shipping/shipping.module'
 import { OrderLineBackfillService } from './order-line-backfill.service'
 import { OrderLookupService } from './order-lookup.service'
@@ -14,7 +15,7 @@ import { OrdersEventsService } from './orders-events.service'
 import { OrdersService } from './orders.service'
 
 @Module({
-  imports: [forwardRef(() => InventoryModule), forwardRef(() => ShippingModule)],
+  imports: [forwardRef(() => InventoryModule), forwardRef(() => ShippingModule), SalesChannelsModule],
   controllers: [OrdersController, OrderWorkflowController],
   providers: [
     OrdersService,

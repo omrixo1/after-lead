@@ -115,6 +115,7 @@ export class TenantCompanyService {
   async resolveSender(
     tenantId: string,
     warehouseId?: string | null,
+    boutiqueId?: string | null,
   ): Promise<{
     name: string
     phone: string
@@ -133,6 +134,26 @@ export class TenantCompanyService {
     let gov = company.governorate?.trim() || ''
     const mf = company.taxId?.trim() || ''
     const postal = company.postalCode?.trim() || ''
+
+    // Boutique de la commande : son nom de bordereau et ses coordonnées
+    // expéditeur surchargent ceux de l’Entreprise.
+    let logo = company.logo
+    if (boutiqueId) {
+      const boutique = await this.prisma.boutique.findFirst({
+        where: { id: boutiqueId, tenantId },
+        select: { labelName: true, senderPhone: true, senderAddress: true, logo: true },
+      })
+      if (boutique) {
+        if (boutique.labelName?.trim()) name = boutique.labelName.trim()
+        if (boutique.senderPhone?.trim()) phone = boutique.senderPhone.trim()
+        if (boutique.senderAddress?.trim()) {
+          address = boutique.senderAddress.trim()
+          city = ''
+          gov = ''
+        }
+        if (boutique.logo) logo = boutique.logo
+      }
+    }
 
     if (warehouseId) {
       const wh = await this.prisma.warehouse.findFirst({
@@ -163,7 +184,7 @@ export class TenantCompanyService {
       gov,
       mf,
       vatRate: company.vatRate,
-      logo: company.logo,
+      logo,
     }
   }
 

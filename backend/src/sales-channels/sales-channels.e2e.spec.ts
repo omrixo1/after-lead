@@ -1,0 +1,250 @@
+import { INestApplication, ValidationPipe } from '@nestjs/common'
+import { Test } from '@nestjs/testing'
+import { MembershipRole, PrismaClient, UserStatus } from '@prisma/client'
+import * as bcrypt from 'bcrypt'
+
+import { AppModule } from '../app.module'
+import { TurnstileService } from '../auth/turnstile.service'
+import { OrderIngestService } from '../apps/core/order-ingest.service'
+import type { NormalizedOrder } from '../apps/core/normalized-order'
+import { OrdersService } from '../orders/orders.service'
+
+jest.setTimeout(120_000)
+
+const prisma = new PrismaClient()
+const stamp = `${Date.now()}`
+const password = 'Channels!2026Aa'
+const email = `channels.${stamp}@example.com`
+
+/**
+ * Boutiques & canaux de vente : semis depuis Entreprise, ingestion qui
+ * rattache canal+boutique, canal par défaut des commandes manuelles,
+ * gardes de suppression et filtres de la liste des commandes.
+ */
+describe('Sales channels & boutiques', () => {
+  let app: INestApplication
+  let ingest: OrderIngestService
+  let orders: OrdersService
+  let base = ''
+  let token = ''
+  let tenantId = ''
+  let userId = ''
+
+  async function call(
+    method: string,
+    path: string,
+    body?: unknown,
+  ): Promise<{ status: number; body: Record<string, unknown> }> {
+    const response = await fetch(`${base}${path}`, {
+      method,
+      headers: {
+        'content-type': 'application/json',
+        ...(token ? { authorization: `Bearer ${token}` } : {}),
+      },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    })
+    const text = await response.text()
+    return { status: response.status, body: text ? (JSON.parse(text) as Record<string, unknown>) : {} }
+  }
+
+  beforeAll(async () => {
+    const moduleRef = await Test.createTestingModule({ imports: [AppModule] })
+      .overrideProvider(TurnstileService)
+      .useValue({ verifyTurnstileToken: async () => true })
+      .compile()
+    app = moduleRef.createNestApplication()
+    app.useGlobalPipes(
+      new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true }),
+    )
+    await app.init()
+    await app.listen(0)
+    const address = app.getHttpServer().address()
+    if (!address || typeof address === 'string') throw new Error('Port de test introuvable')
+    base = `http://127.0.0.1:${address.port}`
+    ingest = app.get(OrderIngestService)
+    orders = app.get(OrdersService)
+
+    const hash = await bcrypt.hash(password, 12)
+    const tenant = await prisma.tenant.create({ data: { name: `CH ${stamp}`, slug: `ch-${stamp}` } })
+    tenantId = tenant.id
+    await prisma.tenantCompany.create({
+      data: { tenantId, tradeName: 'Marque Test', legalName: 'Marque Test SARL', phone: '+21670000000', address: 'Tunis' },
+    })
+    const user = await prisma.user.create({
+      data: { email, passwordHash: hash, status: UserStatus.ACTIVE, tenantId },
+    })
+    userId = user.id
+    await prisma.membership.create({
+      data: { userId: user.id, tenantId, role: MembershipRole.OWNER },
+    })
+    const login = await call('POST', '/auth/login', { email, password, cfTurnstileToken: 'test' })
+    expect(login.status).toBe(201)
+    token = login.body.access_token as string
+  })
+
+  afterAll(async () => {
+    await prisma.orderStatusHistory.deleteMany({ where: { order: { tenantId } } })
+    await prisma.orderEvent.deleteMany({ where: { tenantId } }).catch(() => undefined)
+    await prisma.order.deleteMany({ where: { tenantId } })
+    await prisma.salesChannel.deleteMany({ where: { tenantId } })
+    await prisma.boutique.deleteMany({ where: { tenantId } })
+    await prisma.appConnection.deleteMany({ where: { tenantId } })
+    await prisma.tenantCompany.deleteMany({ where: { tenantId } })
+    await prisma.membership.deleteMany({ where: { userId } })
+    await prisma.authSession.deleteMany({ where: { userId } })
+    await prisma.user.deleteMany({ where: { id: userId } })
+    await prisma.tenant.deleteMany({ where: { id: tenantId } })
+    await app?.close()
+    await prisma.$disconnect()
+  })
+
+  it('sème une boutique par défaut depuis Entreprise + un canal Manuel par défaut', async () => {
+    const boutiques = await call('GET', '/sales-channels/boutiques')
+    expect(boutiques.status).toBe(200)
+    const items = boutiques.body.items as Array<Record<string, unknown>>
+    expect(items).toHaveLength(1)
+    expect(items[0]!.name).toBe('Marque Test')
+    expect(items[0]!.isDefault).toBe(true)
+
+    const channels = await call('GET', '/sales-channels/channels')
+    const chItems = channels.body.items as Array<Record<string, unknown>>
+    expect(chItems).toHaveLength(1)
+    expect(chItems[0]!.name).toBe('Manuel')
+    expect(chItems[0]!.integration).toBe('manual')
+    expect(chItems[0]!.isDefault).toBe(true)
+    expect(channels.body.defaultChannelId).toBe(chItems[0]!.id)
+  })
+
+  it('ingestion : la commande adopte le canal créé depuis sa connexion', async () => {
+    const connection = await prisma.appConnection.create({
+      data: {
+        tenantId,
+        provider: 'shopify',
+        name: 'ma-boutique.myshopify.com',
+        externalAccountId: `ma-boutique-${stamp}.myshopify.com`,
+        credentialsEnc: 'x',
+        status: 'CONNECTED',
+      },
+    })
+    const normalized: NormalizedOrder = {
+      externalId: `ext-${stamp}`,
+      externalNumber: '1001',
+      createdAt: new Date(),
+      currency: 'TND',
+      total: 80,
+      shippingFee: 7,
+      isCod: true,
+      customer: { name: 'Cliente Canal', phone: '+21622100187' },
+      shipping: { city: 'Tunis', address: 'Centre', governorate: 'Tunis' },
+      lines: [{ title: 'Article', quantity: 1, unitPrice: 73 }],
+      cancelled: false,
+    }
+    const result = await ingest.upsertFromNormalized({
+      tenantId,
+      connectionId: connection.id,
+      source: 'shopify',
+      order: normalized,
+    })
+    const channel = await prisma.salesChannel.findUnique({
+      where: { connectionId: connection.id },
+    })
+    expect(channel).not.toBeNull()
+    expect(channel!.name).toBe('ma-boutique.myshopify.com')
+    const order = await prisma.order.findUniqueOrThrow({ where: { id: result.order.id } })
+    expect(order.salesChannelId).toBe(channel!.id)
+    expect(order.boutiqueId).toBe(channel!.boutiqueId)
+
+    // Filtres de la liste des commandes.
+    const byChannel = await orders.list({ tenantId, salesChannelId: channel!.id })
+    expect(byChannel.items.some((o) => o.id === order.id)).toBe(true)
+    expect(byChannel.items[0]!.salesChannel?.id).toBe(channel!.id)
+    expect(byChannel.items[0]!.boutique?.id).toBe(channel!.boutiqueId)
+    const boutique = await prisma.boutique.findFirstOrThrow({ where: { tenantId, isDefault: true } })
+    const byBoutique = await orders.list({ tenantId, boutiqueId: boutique.id })
+    expect(byBoutique.items.some((o) => o.id === order.id)).toBe(true)
+    const other = await orders.list({ tenantId, salesChannelId: channel!.id, boutiqueId: 'introuvable' })
+    expect(other.items).toHaveLength(0)
+  })
+
+  it('commande manuelle : canal par défaut, puis canal explicite (et sa boutique)', async () => {
+    const boutiques = await call('GET', '/sales-channels/boutiques')
+    const defaultBoutique = (boutiques.body.items as Array<Record<string, unknown>>)[0]!
+
+    const createdB = await call('POST', '/sales-channels/boutiques', { name: 'Marque B' })
+    expect(createdB.status).toBe(201)
+    const boutiqueB = createdB.body.id as string
+
+    const createdC = await call('POST', '/sales-channels/channels', {
+      name: 'Instagram',
+      boutiqueId: boutiqueB,
+      integration: 'manual',
+    })
+    expect(createdC.status).toBe(201)
+    const channelB = createdC.body.id as string
+
+    const lines = [{ title: 'Article', quantity: 1, unitPrice: 40 }]
+    const manualDefault = await orders.createManual(tenantId, userId, {
+      customerName: 'Cliente Manuelle',
+      customerPhone: '+21622100188',
+      total: 40,
+      lines,
+    })
+    const manualRow = await prisma.order.findUniqueOrThrow({ where: { id: manualDefault.id } })
+    const defaultChannel = await prisma.salesChannel.findFirstOrThrow({
+      where: { tenantId, isDefault: true },
+    })
+    expect(manualRow.salesChannelId).toBe(defaultChannel.id)
+    expect(manualRow.boutiqueId).toBe(defaultBoutique.id)
+
+    const manualExplicit = await orders.createManual(tenantId, userId, {
+      customerName: 'Cliente Insta',
+      customerPhone: '+21622100189',
+      total: 40,
+      salesChannelId: channelB,
+      lines,
+    })
+    const explicitRow = await prisma.order.findUniqueOrThrow({ where: { id: manualExplicit.id } })
+    expect(explicitRow.salesChannelId).toBe(channelB)
+    expect(explicitRow.boutiqueId).toBe(boutiqueB)
+
+    // Définir ce canal par défaut → la commande manuelle suivante le suit.
+    const setDef = await call('POST', `/sales-channels/channels/${channelB}/default`)
+    expect(setDef.status).toBe(201)
+    const manualNext = await orders.createManual(tenantId, userId, {
+      customerName: 'Cliente Suivante',
+      customerPhone: '+21622100190',
+      total: 40,
+      lines,
+    })
+    const nextRow = await prisma.order.findUniqueOrThrow({ where: { id: manualNext.id } })
+    expect(nextRow.salesChannelId).toBe(channelB)
+  })
+
+  it('suppression boutique bloquée avec explication (canaux, puis commandes, puis défaut)', async () => {
+    // Boutique B a un canal → bloquée.
+    const boutiqueB = await prisma.boutique.findFirstOrThrow({ where: { tenantId, name: 'Marque B' } })
+    const blockedByChannel = await call('DELETE', `/sales-channels/boutiques/${boutiqueB.id}`)
+    expect(blockedByChannel.status).toBe(400)
+    expect(String(blockedByChannel.body.message)).toContain('canal')
+
+    // Boutique par défaut avec commandes → bloquée.
+    const defaultBoutique = await prisma.boutique.findFirstOrThrow({
+      where: { tenantId, isDefault: true },
+    })
+    const blockedDefault = await call('DELETE', `/sales-channels/boutiques/${defaultBoutique.id}`)
+    expect(blockedDefault.status).toBe(400)
+
+    // Boutique vide non défaut → supprimée.
+    const empty = await call('POST', '/sales-channels/boutiques', { name: 'Éphémère' })
+    const deleted = await call('DELETE', `/sales-channels/boutiques/${empty.body.id as string}`)
+    expect(deleted.status).toBe(200)
+    expect(await prisma.boutique.findUnique({ where: { id: empty.body.id as string } })).toBeNull()
+  })
+
+  it('options légères : boutiques + canaux pour filtres et formulaire', async () => {
+    const res = await call('GET', '/sales-channels/options')
+    expect(res.status).toBe(200)
+    expect((res.body.boutiques as unknown[]).length).toBeGreaterThanOrEqual(2)
+    expect((res.body.channels as unknown[]).length).toBeGreaterThanOrEqual(3)
+  })
+})

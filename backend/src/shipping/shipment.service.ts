@@ -975,7 +975,11 @@ export class ShipmentService {
       this.prisma.tenant.findUnique({ where: { id: tenantId }, select: { name: true } }),
     ])
     const whId = orders.find((o) => o.warehouseId)?.warehouseId ?? null
-    const sender = await this.company.resolveSender(tenantId, whId)
+    // Bordereau groupé : identité de la boutique si toutes les commandes
+    // du lot partagent la même, sinon l’Entreprise.
+    const boutiqueIds = new Set(orders.map((o) => o.boutiqueId).filter(Boolean))
+    const sharedBoutiqueId = boutiqueIds.size === 1 ? [...boutiqueIds][0]! : null
+    const sender = await this.company.resolveSender(tenantId, whId, sharedBoutiqueId)
     this.company.assertSenderReady(sender)
 
     const firstCarrier = orders[0]?.carrier?.trim() || ''
@@ -1364,7 +1368,11 @@ export class ShipmentService {
     }
 
     const issued = await this.scanTokens.ensureForPrint(tenantId, order.id)
-    const senderResolved = await this.company.resolveSender(tenantId, order.warehouseId)
+    const senderResolved = await this.company.resolveSender(
+      tenantId,
+      order.warehouseId,
+      order.boutiqueId,
+    )
     this.company.assertSenderReady(senderResolved)
     const sender = {
       name: senderResolved.name,

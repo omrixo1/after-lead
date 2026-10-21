@@ -3,6 +3,7 @@ import {
   ForbiddenException,
   Injectable,
   NotFoundException,
+  Optional,
 } from '@nestjs/common'
 import { MembershipRole, OrderStatus, Prisma } from '@prisma/client'
 
@@ -20,6 +21,7 @@ import { displayProductTitle } from '../confirmation/confirmation.types'
 import { formatStockHoldReason, type StoredOrderLine } from '../inventory/inventory.types'
 import { StockService } from '../inventory/stock.service'
 import { PrismaService } from '../prisma/prisma.service'
+import { SalesChannelsService } from '../sales-channels/sales-channels.service'
 import { appendOrderEvents, productIdsFromLines } from './order-domain-events'
 import { firstEnabledStageId } from './order-stages'
 import { OrderTransitionService } from './order-transition.service'
@@ -89,6 +91,12 @@ const LIST_SELECT = {
   connection: {
     select: { id: true, name: true, provider: true },
   },
+  boutique: {
+    select: { id: true, name: true },
+  },
+  salesChannel: {
+    select: { id: true, name: true, integration: true },
+  },
   warehouse: {
     select: { id: true, name: true, code: true },
   },
@@ -103,6 +111,8 @@ export type OrdersListQuery = {
   /** Sous-filtre Attente stock : confirmée (confirmedAt) vs non appelée. */
   stockKind?: 'confirmed' | 'uncalled' | 'all'
   connectionId?: string
+  boutiqueId?: string
+  salesChannelId?: string
   source?: string
   q?: string
   governorate?: string
@@ -125,6 +135,7 @@ export class OrdersService {
     private readonly prisma: PrismaService,
     private readonly transitions: OrderTransitionService,
     private readonly stock: StockService,
+    @Optional() private readonly salesChannels?: SalesChannelsService,
   ) {}
 
   async list(args: OrdersListQuery) {
@@ -613,6 +624,7 @@ export class OrdersService {
       shippingFee?: number
       isCod?: boolean
       paymentMethod?: string
+      salesChannelId?: string
       lines: Array<{
         title: string
         quantity: number
@@ -700,10 +712,17 @@ export class OrdersService {
         })
         if (wanted) stageId = wanted.id
       }
+      // Canal de vente : celui choisi dans le formulaire, sinon le canal
+      // par défaut du tenant (carte « Canal par défaut »).
+      const channelRef = this.salesChannels
+        ? await this.salesChannels.resolveForManualOrder(tx, tenantId, body.salesChannelId)
+        : null
       const row = await tx.order.create({
         data: {
           tenantId,
           connectionId: null,
+          salesChannelId: channelRef?.salesChannelId ?? null,
+          boutiqueId: channelRef?.boutiqueId ?? null,
           source: 'manual',
           externalId: null,
           externalNumber: null,
@@ -837,6 +856,8 @@ export class OrdersService {
     }
 
     if (args.connectionId) and.push({ connectionId: args.connectionId })
+    if (args.boutiqueId) and.push({ boutiqueId: args.boutiqueId })
+    if (args.salesChannelId) and.push({ salesChannelId: args.salesChannelId })
     if (args.source) and.push({ source: args.source })
     if (args.governorate?.trim()) {
       and.push({ shippingGov: { equals: args.governorate.trim(), mode: 'insensitive' } })
@@ -961,6 +982,11 @@ export class OrdersService {
       externalNumber: row.externalNumber,
       source: row.source,
       connection: row.connection,
+      boutique:
+        (row.boutique as { id: string; name: string } | null | undefined) ?? null,
+      salesChannel:
+        (row.salesChannel as { id: string; name: string; integration: string } | null | undefined) ??
+        null,
       customerName: cleanCustomerName(row.customerName) || row.customerName,
       phone: formatTnPhoneDisplay(row.customerPhone),
       phoneE164: row.customerPhone,

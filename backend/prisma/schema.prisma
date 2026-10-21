@@ -21,6 +21,8 @@ model Tenant {
   auditLogs       AuditLog[]
   appConnections      AppConnection[]
   connectionRequests  ConnectionRequest[]
+  boutiques           Boutique[]
+  salesChannels       SalesChannel[]
   orders              Order[]
   confirmationSessions ConfirmationSession[]
   confirmationSettings TenantConfirmationSettings?
@@ -432,6 +434,53 @@ model InAppNotification {
 }
 
 /// Connexion à un canal de vente (Shopify, WooCommerce, …).
+/// Boutique (marque / unité commerciale) d’un tenant : regroupe des canaux
+/// de vente et porte l’identité expéditeur imprimée sur les bordereaux.
+model Boutique {
+  id            String         @id @default(cuid())
+  tenantId      String
+  tenant        Tenant         @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  name          String
+  logo          String?
+  /// Nom affiché sur le bordereau (null = Entreprise → Nom commercial).
+  labelName     String?
+  /// Surcharge expéditeur (null = Entreprise).
+  senderPhone   String?
+  senderAddress String?
+  isDefault     Boolean        @default(false)
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+  channels      SalesChannel[]
+  orders        Order[]
+
+  @@index([tenantId])
+}
+
+/// Canal de vente : source commerciale des commandes (Shopify, WooCommerce,
+/// Manuel…). Une intégration connectée = un canal = une AppConnection.
+model SalesChannel {
+  id           String         @id @default(cuid())
+  tenantId     String
+  tenant       Tenant         @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  boutiqueId   String
+  boutique     Boutique       @relation(fields: [boutiqueId], references: [id], onDelete: Cascade)
+  name         String
+  /// shopify | woocommerce | manual | custom | pos
+  integration  String
+  connectionId String?        @unique
+  connection   AppConnection? @relation(fields: [connectionId], references: [id], onDelete: SetNull)
+  logo         String?
+  /// Canal proposé par défaut (commandes manuelles).
+  isDefault    Boolean        @default(false)
+  active       Boolean        @default(true)
+  createdAt    DateTime       @default(now())
+  updatedAt    DateTime       @updatedAt
+  orders       Order[]
+
+  @@index([tenantId])
+  @@index([boutiqueId])
+}
+
 model AppConnection {
   id                String              @id @default(cuid())
   tenantId          String
@@ -461,6 +510,7 @@ model AppConnection {
   updatedAt         DateTime            @updatedAt
   receipts          WebhookReceipt[]
   orders            Order[]
+  salesChannel      SalesChannel?
   productMappings   ProductMapping[]
   channelProducts   ChannelProduct[]
   connectionRequests ConnectionRequest[]
@@ -500,6 +550,11 @@ model Order {
   tenant            Tenant         @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   connectionId      String?
   connection        AppConnection? @relation(fields: [connectionId], references: [id], onDelete: SetNull)
+  /// Boutique (unité commerciale) et canal de vente de la commande.
+  boutiqueId        String?
+  boutique          Boutique?      @relation(fields: [boutiqueId], references: [id], onDelete: SetNull)
+  salesChannelId    String?
+  salesChannel      SalesChannel?  @relation(fields: [salesChannelId], references: [id], onDelete: SetNull)
   /// Clé provider ou "manual".
   source            String
   externalId        String?
@@ -640,6 +695,8 @@ model Order {
   @@index([tenantId, callbackAt])
   @@index([tenantId, manualPriority])
   @@index([connectionId])
+  @@index([boutiqueId])
+  @@index([salesChannelId])
   @@index([externalChangedAt])
   @@index([warehouseId])
   @@index([tenantId, confirmedAt])

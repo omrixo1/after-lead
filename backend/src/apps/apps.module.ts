@@ -5,6 +5,7 @@ import { ScheduleModule } from '@nestjs/schedule'
 import { ConfirmationModule } from '../confirmation/confirmation.module'
 import { InventoryModule } from '../inventory/inventory.module'
 import { OrdersModule } from '../orders/orders.module'
+import { SalesChannelsModule } from '../sales-channels/sales-channels.module'
 import { AppsController } from './apps.controller'
 import { ConnectionRequestsController } from './connection-requests.controller'
 import { PlatformAppsController } from './platform-apps.controller'
@@ -39,6 +40,7 @@ import { WooCommerceAdapter } from './providers/woocommerce/woocommerce.adapter'
     forwardRef(() => ConfirmationModule),
     forwardRef(() => OrdersModule),
     forwardRef(() => InventoryModule),
+    SalesChannelsModule,
   ],
   controllers: [
     AppsController,
