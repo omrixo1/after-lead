@@ -180,6 +180,9 @@ export async function seedOrderStages(db: SeedDb, tenantId: string) {
           }
         }),
       ],
+      // Concurrence : les index uniques partiels (un défaut visible et un
+      // repli caché par statut) font sauter les lignes déjà semées.
+      skipDuplicates: true,
     })
     return
   }
@@ -203,6 +206,7 @@ export async function seedOrderStages(db: SeedDb, tenantId: string) {
         isDefault: false,
         hidden: true,
       })),
+      skipDuplicates: true,
     })
   }
 }

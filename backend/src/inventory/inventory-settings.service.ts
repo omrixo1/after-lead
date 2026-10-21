@@ -59,43 +59,64 @@ export class InventorySettingsService {
     private readonly stock: StockService,
   ) {}
 
+  /**
+   * Lecture pure : aucun upsert ni semis d’entrepôt sur un GET. Quand le
+   * tenant n’a pas encore de ligne de réglages, les défauts du schéma sont
+   * renvoyés en mémoire (la première écriture les persistera).
+   */
   async getSettings(tenantId: string): Promise<InventorySettingsView> {
-    const row = await this.prisma.tenantInventorySettings.upsert({
+    const row = await this.prisma.tenantInventorySettings.findUnique({
       where: { tenantId },
-      create: { tenantId },
-      update: {},
     })
-    const wh = await this.warehouses.ensureDefaultWarehouse(tenantId)
+    const s = row ?? {
+      stockSourceMode: StockSourceMode.AFTER_LEAD,
+      masterConnectionId: null,
+      channelInventoryLocationId: null,
+      allowConfirmUnmapped: false,
+      defaultReorderPoint: 0,
+      lowStockNotify: true,
+      qcAlertHours: 48,
+      stockRules: {} as Prisma.JsonValue,
+      stockRuleVersion: 1,
+      manualOrderStageId: null,
+      manualOrderShippingFee: 0,
+      warehouseSelectionMode: WarehouseSelectionMode.DEFAULT,
+      lastSourceSwitchAt: null,
+      lastSourceSwitchByUserId: null,
+      lastSourceSwitchFrom: null,
+      lastSourceSwitchTo: null,
+    }
+    const wh = await this.warehouses.getDefaultWarehouse(tenantId)
     let masterConnection: InventorySettingsView['masterConnection'] = null
-    if (row.masterConnectionId) {
+    if (s.masterConnectionId) {
       const c = await this.prisma.appConnection.findFirst({
-        where: { id: row.masterConnectionId, tenantId },
+        where: { id: s.masterConnectionId, tenantId },
         select: { id: true, name: true, provider: true },
       })
       masterConnection = c
     }
-    const channelLocked = row.stockSourceMode === StockSourceMode.CHANNEL
+    const channelLocked = s.stockSourceMode === StockSourceMode.CHANNEL
     return {
-      stockSourceMode: row.stockSourceMode,
-      masterConnectionId: row.masterConnectionId,
+      stockSourceMode: s.stockSourceMode,
+      masterConnectionId: s.masterConnectionId,
       masterConnection,
-      channelInventoryLocationId: row.channelInventoryLocationId,
-      allowConfirmUnmapped: row.allowConfirmUnmapped,
+      channelInventoryLocationId: s.channelInventoryLocationId,
+      allowConfirmUnmapped: s.allowConfirmUnmapped,
       pushStockToChannel: false, // bientôt
-      defaultReorderPoint: row.defaultReorderPoint,
-      lowStockNotify: row.lowStockNotify,
-      qcAlertHours: row.qcAlertHours ?? 48,
-      stockRules: parseStockRules(row.stockRules),
-      stockRuleVersion: row.stockRuleVersion,
-      manualOrderStageId: row.manualOrderStageId ?? null,
-      manualOrderShippingFee: Number(row.manualOrderShippingFee ?? 0),
-      warehouseSelectionMode: row.warehouseSelectionMode ?? WarehouseSelectionMode.DEFAULT,
+      defaultReorderPoint: s.defaultReorderPoint,
+      lowStockNotify: s.lowStockNotify,
+      qcAlertHours: s.qcAlertHours ?? 48,
+      stockRules: parseStockRules(s.stockRules),
+      stockRuleVersion: s.stockRuleVersion,
+      manualOrderStageId: s.manualOrderStageId ?? null,
+      manualOrderShippingFee: Number(s.manualOrderShippingFee ?? 0),
+      warehouseSelectionMode: s.warehouseSelectionMode ?? WarehouseSelectionMode.DEFAULT,
       allowSplitShipment: false, // bientôt
-      defaultWarehouse: { id: wh.id, name: wh.name },
-      lastSourceSwitchAt: row.lastSourceSwitchAt?.toISOString() ?? null,
-      lastSourceSwitchByUserId: row.lastSourceSwitchByUserId,
-      lastSourceSwitchFrom: row.lastSourceSwitchFrom,
-      lastSourceSwitchTo: row.lastSourceSwitchTo,
+      defaultWarehouse: wh ? { id: wh.id, name: wh.name } : null,
+      lastSourceSwitchAt: s.lastSourceSwitchAt?.toISOString() ?? null,
+      lastSourceSwitchByUserId: s.lastSourceSwitchByUserId,
+      lastSourceSwitchFrom: s.lastSourceSwitchFrom,
+      lastSourceSwitchTo: s.lastSourceSwitchTo,
       stockMutationsLocked: channelLocked,
       stockMutationsLockReason: channelLocked
         ? `Stock géré par ${masterConnection?.name ?? 'la boutique'} — modifiez-le dans la boutique`

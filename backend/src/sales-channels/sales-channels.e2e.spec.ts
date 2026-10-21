@@ -5,6 +5,7 @@ import * as bcrypt from 'bcrypt'
 
 import { AppModule } from '../app.module'
 import { TurnstileService } from '../auth/turnstile.service'
+import { SalesChannelsService } from './sales-channels.service'
 import { OrderIngestService } from '../apps/core/order-ingest.service'
 import type { NormalizedOrder } from '../apps/core/normalized-order'
 import { OrdersService } from '../orders/orders.service'
@@ -77,6 +78,9 @@ describe('Sales channels & boutiques', () => {
     await prisma.membership.create({
       data: { userId: user.id, tenantId, role: MembershipRole.OWNER },
     })
+    // Provisioning du tenant : le semis (boutique + canal Manuel) n'a plus
+    // lieu sur les lectures, il est explicite comme en production.
+    await app.get(SalesChannelsService).ensureDefaults(prisma as never, tenantId)
     const login = await call('POST', '/auth/login', { email, password, cfTurnstileToken: 'test' })
     expect(login.status).toBe(201)
     token = login.body.access_token as string
@@ -100,7 +104,7 @@ describe('Sales channels & boutiques', () => {
     await prisma.$disconnect()
   })
 
-  it('sème une boutique par défaut depuis Entreprise + un canal Manuel par défaut', async () => {
+  it('provisioning : boutique par défaut depuis Entreprise + canal Manuel système par défaut', async () => {
     const boutiques = await call('GET', '/sales-channels/boutiques')
     expect(boutiques.status).toBe(200)
     const items = boutiques.body.items as Array<Record<string, unknown>>
@@ -114,6 +118,8 @@ describe('Sales channels & boutiques', () => {
     expect(chItems[0]!.name).toBe('Manuel')
     expect(chItems[0]!.integration).toBe('manual')
     expect(chItems[0]!.isDefault).toBe(true)
+    expect(chItems[0]!.isSystem).toBe(true)
+    expect(chItems[0]!.hiddenFromFilters).toBe(false)
     expect(channels.body.defaultChannelId).toBe(chItems[0]!.id)
   })
 
@@ -269,7 +275,7 @@ describe('Sales channels & boutiques', () => {
     const createdC = await call('POST', '/sales-channels/channels', {
       name: 'Instagram',
       boutiqueId: boutiqueB,
-      integration: 'manual',
+      integration: 'shopify',
     })
     expect(createdC.status).toBe(201)
     const channelB = createdC.body.id as string

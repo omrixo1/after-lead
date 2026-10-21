@@ -89,7 +89,6 @@ export class ProductsService {
   }) {
     const page = Math.max(1, args.page ?? 1)
     const pageSize = Math.min(100, Math.max(1, args.pageSize ?? 25))
-    await this.warehouses.ensureDefaultWarehouse(args.tenantId)
     const invSettings = await this.prisma.tenantInventorySettings.findUnique({
       where: { tenantId: args.tenantId },
     })
@@ -321,7 +320,6 @@ export class ProductsService {
   }
 
   async stats(tenantId: string) {
-    await this.warehouses.ensureDefaultWarehouse(tenantId)
     const invSettings = await this.prisma.tenantInventorySettings.findUnique({
       where: { tenantId },
     })
@@ -488,7 +486,6 @@ export class ProductsService {
   }
 
   async getOne(tenantId: string, id: string) {
-    await this.warehouses.ensureDefaultWarehouse(tenantId)
     const invSettings = await this.prisma.tenantInventorySettings.findUnique({
       where: { tenantId },
     })
@@ -674,10 +671,12 @@ export class ProductsService {
       }
     }
 
-    const wh = await this.warehouses.ensureDefaultWarehouse(tenantId)
-    const levels = await this.prisma.inventoryLevel.findMany({
-      where: { warehouseId: wh.id, variantId: { in: variantIds } },
-    })
+    const wh = await this.warehouses.getDefaultWarehouse(tenantId)
+    const levels = wh
+      ? await this.prisma.inventoryLevel.findMany({
+          where: { warehouseId: wh.id, variantId: { in: variantIds } },
+        })
+      : []
     const reservedMismatch = levels
       .map((l) => ({
         variantId: l.variantId,
@@ -692,7 +691,7 @@ export class ProductsService {
   async listMovements(tenantId: string, variantId: string, type?: string) {
     const variant = await this.prisma.variant.findFirst({ where: { id: variantId, tenantId } })
     if (!variant) throw new NotFoundException('Variante introuvable')
-    const wh = await this.warehouses.ensureDefaultWarehouse(tenantId)
+    const wh = await this.warehouses.getDefaultWarehouse(tenantId)
     const [rows, level] = await Promise.all([
       this.prisma.inventoryMovement.findMany({
         where: {
@@ -703,9 +702,11 @@ export class ProductsService {
         orderBy: { createdAt: 'desc' },
         take: 100,
       }),
-      this.prisma.inventoryLevel.findUnique({
-        where: { variantId_warehouseId: { variantId, warehouseId: wh.id } },
-      }),
+      wh
+        ? this.prisma.inventoryLevel.findUnique({
+            where: { variantId_warehouseId: { variantId, warehouseId: wh.id } },
+          })
+        : Promise.resolve(null),
     ])
 
     const actorIds = [...new Set(rows.map((r) => r.actorUserId).filter(Boolean))] as string[]
@@ -772,8 +773,7 @@ export class ProductsService {
   }) {
     const page = Math.max(1, args.page ?? 1)
     const pageSize = Math.min(100, Math.max(1, args.pageSize ?? 50))
-    await this.warehouses.ensureDefaultWarehouse(args.tenantId)
-    const invSettings = await this.prisma.tenantInventorySettings.findUnique({
+        const invSettings = await this.prisma.tenantInventorySettings.findUnique({
       where: { tenantId: args.tenantId },
     })
     const channelMode = invSettings?.stockSourceMode === StockSourceMode.CHANNEL
@@ -967,8 +967,7 @@ export class ProductsService {
     warehouseId?: string,
     opts?: { includeNonPhysical?: boolean },
   ) {
-    await this.warehouses.ensureDefaultWarehouse(tenantId)
-    const invSettings = await this.prisma.tenantInventorySettings.findUnique({
+        const invSettings = await this.prisma.tenantInventorySettings.findUnique({
       where: { tenantId },
     })
     const channelMode = invSettings?.stockSourceMode === StockSourceMode.CHANNEL
@@ -1353,8 +1352,7 @@ export class ProductsService {
     q: string,
     opts?: { warehouseId?: string; includeNonPhysical?: boolean },
   ) {
-    await this.warehouses.ensureDefaultWarehouse(tenantId)
-    const invSettings = await this.prisma.tenantInventorySettings.findUnique({
+        const invSettings = await this.prisma.tenantInventorySettings.findUnique({
       where: { tenantId },
     })
     const channelMode = invSettings?.stockSourceMode === StockSourceMode.CHANNEL

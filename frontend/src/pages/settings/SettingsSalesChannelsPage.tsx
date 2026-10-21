@@ -50,10 +50,11 @@ import {
   useSettingsToast,
 } from '@/pages/settings/settings-ui'
 
+// Le canal « Manuel » est le canal système du tenant : il existe toujours
+// déjà et n’apparaît donc pas parmi les intégrations créables.
 const INTEGRATION_CHOICES: Array<{ id: string; hint: string; soon?: boolean }> = [
   { id: 'shopify', hint: 'Boutique Shopify connectée (1 canal = 1 connexion)' },
   { id: 'woocommerce', hint: 'Site WooCommerce (clés API)' },
-  { id: 'manual', hint: 'Commandes saisies à la main' },
   { id: 'custom', hint: 'Formulaire ou API sur mesure', soon: true },
   { id: 'pos', hint: 'Vente en magasin', soon: true },
 ]
@@ -250,6 +251,20 @@ export function SettingsSalesChannelsPage() {
     }
   }
 
+  async function toggleHiddenFromFilters(c: SalesChannelView) {
+    if (!token) return
+    setBusyId(c.id)
+    try {
+      await updateChannel(token, c.id, { hiddenFromFilters: !c.hiddenFromFilters })
+      showSuccess(c.hiddenFromFilters ? 'Canal réaffiché dans les filtres' : 'Canal masqué des filtres')
+      await load()
+    } catch (e) {
+      showError(e instanceof Error ? e.message : 'Action impossible')
+    } finally {
+      setBusyId(null)
+    }
+  }
+
   function openDelete(c: SalesChannelView) {
     const others = items.filter((x) => x.id !== c.id)
     const sameBoutique = others.find((x) => x.boutique.id === c.boutique.id)
@@ -406,7 +421,7 @@ export function SettingsSalesChannelsPage() {
             setDraft({
               name: '',
               boutiqueId: boutiques.find((b) => b.isDefault)?.id ?? boutiques[0]?.id ?? '',
-              integration: 'manual',
+              integration: 'shopify',
               connectionId: '',
             })
           }
@@ -459,6 +474,16 @@ export function SettingsSalesChannelsPage() {
                     {c.isDefault ? (
                       <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-medium text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300">
                         Par défaut
+                      </span>
+                    ) : null}
+                    {c.isSystem ? (
+                      <span className="rounded-full bg-sky-50 px-2 py-0.5 text-[11px] font-medium text-sky-700 dark:bg-sky-500/10 dark:text-sky-300">
+                        Système
+                      </span>
+                    ) : null}
+                    {c.hiddenFromFilters ? (
+                      <span className="rounded-full bg-neutral-100 px-2 py-0.5 text-[11px] font-medium text-neutral-500 dark:bg-white/[0.06] dark:text-neutral-400">
+                        Masqué des filtres
                       </span>
                     ) : null}
                   </span>
@@ -528,10 +553,21 @@ export function SettingsSalesChannelsPage() {
                         Restaurer
                       </DropdownMenuItem>
                     ) : null}
-                    <DropdownMenuSeparator />
-                    <DropdownMenuItem variant="destructive" onSelect={() => openDelete(c)}>
-                      Supprimer
-                    </DropdownMenuItem>
+                    {c.isSystem && !c.archivedAt ? (
+                      <DropdownMenuItem onSelect={() => void toggleHiddenFromFilters(c)}>
+                        {c.hiddenFromFilters
+                          ? 'Afficher dans les filtres'
+                          : 'Masquer des filtres'}
+                      </DropdownMenuItem>
+                    ) : null}
+                    {c.isSystem ? null : (
+                      <>
+                        <DropdownMenuSeparator />
+                        <DropdownMenuItem variant="destructive" onSelect={() => openDelete(c)}>
+                          Supprimer
+                        </DropdownMenuItem>
+                      </>
+                    )}
                   </RowActions>
                 </td>
               </tr>

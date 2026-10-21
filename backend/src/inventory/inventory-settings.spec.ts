@@ -9,7 +9,10 @@ describe('Inventory source mode (After Lead / Boutique)', () => {
   function makeSettingsService(prisma: unknown, stock?: unknown) {
     return new InventorySettingsService(
       prisma as never,
-      { ensureDefaultWarehouse: jest.fn(async () => ({ id: 'w1', name: 'Main' })) } as never,
+      {
+        ensureDefaultWarehouse: jest.fn(async () => ({ id: 'w1', name: 'Main' })),
+        getDefaultWarehouse: jest.fn(async () => ({ id: 'w1', name: 'Main' })),
+      } as never,
       (stock ?? {
         applyChannelOnHandTarget: jest.fn(async () => true),
         applyOnHandDelta: jest.fn(async () => null),
@@ -113,7 +116,7 @@ describe('Inventory source mode (After Lead / Boutique)', () => {
     }
     const stock = new StockService(
       {} as never,
-      { ensureDefaultWarehouse: jest.fn() } as never,
+      { ensureDefaultWarehouse: jest.fn(), getDefaultWarehouse: jest.fn(async () => null) } as never,
       {} as never,
       { notifyTenantManagers: jest.fn() } as never,
       inventorySettings as never,

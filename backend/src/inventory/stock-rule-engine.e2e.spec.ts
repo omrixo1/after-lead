@@ -13,6 +13,7 @@ import * as bcrypt from 'bcrypt'
 import { AppModule } from '../app.module'
 import { TurnstileService } from '../auth/turnstile.service'
 import { OrderTransitionService } from '../orders/order-transition.service'
+import { seedTenantDefaults } from '../tenant/tenant-seed'
 import { StockService } from './stock.service'
 
 jest.setTimeout(120_000)
@@ -157,6 +158,10 @@ describe('Stock rule engine', () => {
       data: { tenantId, name: 'Principal', isDefault: true, priority: 1 },
     })
     warehouseId = wh.id
+    // Provisioning explicite (étapes + règles par défaut) : les lectures
+    // ne sèment plus. L’entrepôt manuel ci-dessus est conservé tel quel.
+    await seedTenantDefaults(prisma as never, tenantId)
+    await seedTenantDefaults(prisma as never, tenantBId)
 
     const login = await call('POST', '/auth/login', { email, password, cfTurnstileToken: 'test' }, '')
     const loginB = await call('POST', '/auth/login', { email: emailB, password, cfTurnstileToken: 'test' }, '')
@@ -191,7 +196,7 @@ describe('Stock rule engine', () => {
     await prisma.$disconnect()
   })
 
-  it('seed paresseux : 6 règles par défaut avec phrases et mouvements', async () => {
+  it('provisioning : 6 règles par défaut avec phrases et mouvements', async () => {
     const res = await call('GET', '/inventory/stock-rules')
     expect(res.status).toBe(200)
     const items = res.body.items as Array<Record<string, unknown>>

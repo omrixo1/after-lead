@@ -68,6 +68,7 @@ describe('Bascule Boutique 2 locations', () => {
     }
     const warehouses = {
       ensureDefaultWarehouse: jest.fn(async () => ({ id: 'wh-tunis' })),
+      getDefaultWarehouse: jest.fn(async () => ({ id: 'wh-tunis' })),
     }
     const stock = { applyChannelOnHandTarget, applyOnHandDelta: jest.fn() }
     const svc = new InventorySettingsService(

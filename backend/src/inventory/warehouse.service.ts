@@ -7,6 +7,7 @@ import { StockSourceMode, type Prisma, type Warehouse } from '@prisma/client'
 
 import { mapTnGovernorate } from '../orders/tn-governorates'
 import { PrismaService } from '../prisma/prisma.service'
+import { ensureDefaultWarehouseRow } from '../tenant/tenant-seed'
 import { warehouseLocationMatches } from './shopify-id'
 
 export type WarehouseInput = {
@@ -54,37 +55,26 @@ export class WarehouseService {
     return s?.stockSourceMode === StockSourceMode.CHANNEL
   }
 
+  /**
+   * Entrepôt par défaut : semé au provisioning (+ migration), résolu ici
+   * de façon idempotente pour les chemins d’écriture qui en exigent un.
+   * Les lectures (list, listActiveOrdered) ne créent rien.
+   */
   async ensureDefaultWarehouse(
     tenantId: string,
     db: Prisma.TransactionClient | PrismaService = this.prisma,
   ) {
-    const existing = await db.warehouse.findFirst({
+    return ensureDefaultWarehouseRow(db, tenantId)
+  }
+
+  /** Entrepôt par défaut existant, sans jamais en créer (lectures). */
+  async getDefaultWarehouse(tenantId: string) {
+    return this.prisma.warehouse.findFirst({
       where: { tenantId, isDefault: true, archivedAt: null },
-    })
-    if (existing) return existing
-    const anyDefault = await db.warehouse.findFirst({
-      where: { tenantId, isDefault: true },
-    })
-    if (anyDefault) {
-      return db.warehouse.update({
-        where: { id: anyDefault.id },
-        data: { archivedAt: null, active: true },
-      })
-    }
-    return db.warehouse.create({
-      data: {
-        tenantId,
-        name: 'Entrepôt principal',
-        code: 'MAIN',
-        isDefault: true,
-        active: true,
-        priority: 0,
-      },
     })
   }
 
   async list(tenantId: string, opts?: { includeArchived?: boolean }) {
-    await this.ensureDefaultWarehouse(tenantId)
     return this.prisma.warehouse.findMany({
       where: {
         tenantId,
@@ -99,7 +89,6 @@ export class WarehouseService {
     tenantId: string,
     db: Prisma.TransactionClient | PrismaService = this.prisma,
   ): Promise<Warehouse[]> {
-    await this.ensureDefaultWarehouse(tenantId, db)
     return db.warehouse.findMany({
       where: { tenantId, archivedAt: null, active: true },
       orderBy: [{ priority: 'asc' }, { name: 'asc' }],

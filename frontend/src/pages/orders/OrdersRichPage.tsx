@@ -2267,6 +2267,7 @@ export function OrdersRichPage() {
             >
               <option value="all">{t('orders.filterChannel')}</option>
               {channelOptions.channels
+                .filter((c) => !c.hiddenFromFilters)
                 .filter((c) => boutiqueId === 'all' || c.boutiqueId === boutiqueId)
                 .map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
             </FilterSelect>

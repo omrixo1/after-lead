@@ -4,7 +4,7 @@ import {
 } from '@nestjs/common'
 import { MembershipRole, type Prisma, type Tenant } from '@prisma/client'
 
-import { seedOrderStages } from '../orders/order-stages'
+import { seedTenantDefaults } from './tenant-seed'
 
 /** URL-safe slug for tenant URLs; trims, lowercases ascii, hyphenates alphanumerics. */
 export function slugifyTenantName(raw: string): string {
@@ -66,7 +66,10 @@ export class TenantProvisioningService {
       },
     })
 
-    await seedOrderStages(tx, tenant.id)
+    // Semis complet du tenant (étapes, boutique + canal système Manuel,
+    // entrepôt principal, règles de stock) : c’est le seul moment où l’on
+    // crée ces lignes par défaut, avec l’existant couvert par migration.
+    await seedTenantDefaults(tx, tenant.id)
 
     return tenant
   }

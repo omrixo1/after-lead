@@ -2,7 +2,6 @@ import { BadRequestException, Injectable } from '@nestjs/common'
 import { OrderStatus, Prisma } from '@prisma/client'
 
 import {
-  DEFAULT_STOCK_RULE_DEFS,
   STOCK_BUCKETS,
   STOCK_RULE_ACTIONS,
   ruleMovement,
@@ -13,6 +12,7 @@ import {
 } from '../orders/stock-rule-defs'
 import { ORDER_STATUS_LABEL_FR } from '../apps/core/order-status'
 import { PrismaService } from '../prisma/prisma.service'
+import { seedDefaultStockRules } from '../tenant/tenant-seed'
 
 type Tx = Prisma.TransactionClient | PrismaService
 
@@ -23,9 +23,12 @@ export type StockRuleView = StockRuleRow & {
 }
 
 /**
- * Règles de stock déclaratives (table StockRule) : seed paresseux des règles
- * par défaut, CRUD validé, et versionnage compatible avec le mécanisme
- * existant (stockRuleVersion figée par commande + historique).
+ * Règles de stock déclaratives (table StockRule) : règles par défaut semées
+ * au provisioning du tenant (+ migration), CRUD validé, et versionnage
+ * compatible avec le mécanisme existant (stockRuleVersion figée par
+ * commande + historique). Les lectures ne sèment pas ; seuls le
+ * provisioning et les chemins d’écriture qui appliquent les règles
+ * appellent l’upsert idempotent `ensureDefaultRules`.
  */
 @Injectable()
 export class StockRuleService {
@@ -57,23 +60,14 @@ export class StockRuleService {
     }
   }
 
-  /** Crée les règles par défaut si le tenant n'en a aucune. */
+  /** Crée les règles par défaut si le tenant n'en a aucune (idempotent,
+   * sûr en concurrence — voir tenant-seed). */
   async ensureDefaultRules(tenantId: string, db: Tx = this.prisma): Promise<void> {
-    const count = await db.stockRule.count({ where: { tenantId } })
-    if (count > 0) return
-    await db.stockRule.createMany({
-      data: DEFAULT_STOCK_RULE_DEFS.map((def) => ({
-        tenantId,
-        triggerStatus: def.triggerStatus,
-        action: def.action,
-        position: def.position,
-        isDefault: true,
-      })),
-    })
+    await seedDefaultStockRules(db, tenantId)
   }
 
+  /** Lecture pure : aucune création (le semis a lieu au provisioning). */
   async listRules(tenantId: string, db: Tx = this.prisma): Promise<StockRuleRow[]> {
-    await this.ensureDefaultRules(tenantId, db)
     const rows = await db.stockRule.findMany({
       where: { tenantId },
       orderBy: [{ position: 'asc' }, { createdAt: 'asc' }],
@@ -125,6 +119,9 @@ export class StockRuleService {
     historyRaw: unknown,
   ): Promise<StockRuleRow[] | null> {
     if (orderVersion == null || orderVersion >= currentVersion) {
+      // Chemin d’écriture (transition de commande) : garantir le jeu de
+      // règles courant via l’upsert idempotent, puis le relire.
+      await this.ensureDefaultRules(tenantId, db)
       return this.listRules(tenantId, db)
     }
     const history = Array.isArray(historyRaw) ? historyRaw : []

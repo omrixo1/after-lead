@@ -11,7 +11,6 @@ import {
   canMoveToGlobalStatus,
   DEFAULT_ORDER_STAGES,
   globalStatusLabel,
-  seedOrderStages,
   STAGE_PALETTE,
 } from './order-stages'
 import { LIFECYCLE_EDGES, lifecycleStatus } from '../apps/core/lifecycle'
@@ -35,7 +34,7 @@ export class OrderWorkflowService {
   ) {}
 
   async list(tenantId: string, actor: Actor) {
-    await seedOrderStages(this.prisma, tenantId)
+    // Lecture pure : les étapes sont semées au provisioning (+ migration).
     const [stages, counts, stageCounts] = await Promise.all([
       this.prisma.orderStage.findMany({
         where: { tenantId },

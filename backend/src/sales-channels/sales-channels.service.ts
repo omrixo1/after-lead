@@ -11,6 +11,7 @@ import { ConnectionRequestStatus, Prisma, StockSourceMode } from '@prisma/client
 import { AppRegistry } from '../apps/core/app-registry'
 import { buildMerchantConnectionCard } from '../apps/core/merchant-connection.view'
 import { PrismaService } from '../prisma/prisma.service'
+import { ensureCommerceDefaults } from '../tenant/tenant-seed'
 
 export type ChannelActor = { userId: string; email?: string | null }
 
@@ -37,8 +38,12 @@ function clean(v: unknown): string | null {
 
 /**
  * Boutiques (marques / unités commerciales) et canaux de vente.
- * Une boutique par défaut + un canal « Manuel » par défaut sont semés
- * paresseusement (la migration fait la même chose pour l’existant).
+ * Une boutique par défaut + le canal système « Manuel » sont semés au
+ * provisioning du tenant (et par la migration pour l’existant) — jamais
+ * sur une lecture : les GET ci-dessous ne créent rien. `ensureDefaults`
+ * reste l’upsert idempotent des chemins d’écriture qui doivent résoudre
+ * le canal (commande manuelle, connexion) ; la contrainte unique
+ * partielle rend tout doublon impossible, même en concurrence.
  */
 @Injectable()
 export class SalesChannelsService {
@@ -49,60 +54,10 @@ export class SalesChannelsService {
     private readonly registry?: AppRegistry,
   ) {}
 
-  // ── Semis paresseux ──────────────────────────────────────────────────────
+  // ── Semis (provisioning + résolutions d’écriture, jamais les GET) ───────
 
   async ensureDefaults(db: Db, tenantId: string) {
-    let boutique = await db.boutique.findFirst({
-      where: { tenantId, isDefault: true },
-      orderBy: { createdAt: 'asc' },
-    })
-    if (!boutique) {
-      const any = await db.boutique.findFirst({
-        where: { tenantId },
-        orderBy: { createdAt: 'asc' },
-      })
-      if (any) {
-        boutique = await db.boutique.update({
-          where: { id: any.id },
-          data: { isDefault: true },
-        })
-      } else {
-        const [company, tenant] = await Promise.all([
-          db.tenantCompany.findUnique({ where: { tenantId } }),
-          db.tenant.findUnique({ where: { id: tenantId }, select: { name: true } }),
-        ])
-        const name =
-          company?.tradeName?.trim() || company?.legalName?.trim() || tenant?.name || 'Boutique'
-        boutique = await db.boutique.create({
-          data: { tenantId, name, logo: company?.logo ?? null, isDefault: true },
-        })
-      }
-    }
-
-    let manual = await db.salesChannel.findFirst({
-      where: { tenantId, integration: 'manual' },
-      orderBy: { createdAt: 'asc' },
-    })
-    if (!manual) {
-      manual = await db.salesChannel.create({
-        data: {
-          tenantId,
-          boutiqueId: boutique.id,
-          name: 'Manuel',
-          integration: 'manual',
-          isDefault: true,
-          active: true,
-        },
-      })
-    }
-    const defaultChannel = await db.salesChannel.findFirst({
-      where: { tenantId, isDefault: true },
-      orderBy: { createdAt: 'asc' },
-    })
-    if (!defaultChannel) {
-      await db.salesChannel.update({ where: { id: manual.id }, data: { isDefault: true } })
-    }
-    return { boutique, manualChannel: manual }
+    return ensureCommerceDefaults(db, tenantId)
   }
 
   /** Canal lié à une connexion ; créé paresseusement depuis la connexion. */
@@ -196,7 +151,6 @@ export class SalesChannelsService {
   // ── Boutiques ────────────────────────────────────────────────────────────
 
   async listBoutiques(tenantId: string) {
-    await this.ensureDefaults(this.prisma, tenantId)
     const rows = await this.prisma.boutique.findMany({
       where: { tenantId },
       orderBy: [{ isDefault: 'desc' }, { createdAt: 'asc' }],
@@ -303,7 +257,6 @@ export class SalesChannelsService {
   // ── Canaux de vente ──────────────────────────────────────────────────────
 
   async listChannels(tenantId: string, opts?: { archivedOnly?: boolean }) {
-    await this.ensureDefaults(this.prisma, tenantId)
     const rows = await this.prisma.salesChannel.findMany({
       where: { tenantId, archivedAt: opts?.archivedOnly ? { not: null } : null },
       orderBy: [{ isDefault: 'desc' }, { createdAt: 'asc' }],
@@ -343,6 +296,9 @@ export class SalesChannelsService {
           : null,
         connectionState: this.connectionState(c),
         isDefault: c.isDefault,
+        // Canal système « Manuel » : unique par tenant, non supprimable.
+        isSystem: c.integration === 'manual',
+        hiddenFromFilters: c.hiddenFromFilters,
         active: c.active,
         archivedAt: c.archivedAt?.toISOString() ?? null,
         ordersCount: c._count.orders,
@@ -376,6 +332,11 @@ export class SalesChannelsService {
     }
     if (integration === 'custom' || integration === 'pos') {
       throw new BadRequestException('Cette intégration arrive bientôt')
+    }
+    if (integration === 'manual') {
+      throw new BadRequestException(
+        'Le canal Manuel est le canal système de ce tenant : il existe déjà et ne peut pas être dupliqué',
+      )
     }
     await this.ensureDefaults(this.prisma, tenantId)
     const boutique = await this.prisma.boutique.findFirst({
@@ -424,6 +385,7 @@ export class SalesChannelsService {
       active?: boolean
       connectionId?: string | null
       incomingStageId?: string | null
+      hiddenFromFilters?: boolean
     },
   ) {
     const channel = await this.prisma.salesChannel.findFirst({ where: { id, tenantId } })
@@ -436,6 +398,21 @@ export class SalesChannelsService {
     }
     if (body.logo !== undefined) data.logo = clean(body.logo)
     if (body.active !== undefined) data.active = Boolean(body.active)
+    if (body.hiddenFromFilters !== undefined) {
+      if (body.hiddenFromFilters) {
+        // Masquer un canal utilisé rendrait ses commandes introuvables
+        // par les filtres : réservé aux canaux sans commandes.
+        const used = await this.prisma.order.count({
+          where: { tenantId, ...this.attributedWhere(channel) },
+        })
+        if (used > 0) {
+          throw new BadRequestException(
+            'Ce canal a des commandes : il ne peut pas être masqué des filtres',
+          )
+        }
+      }
+      data.hiddenFromFilters = Boolean(body.hiddenFromFilters)
+    }
     if (body.boutiqueId !== undefined) {
       const boutique = await this.prisma.boutique.findFirst({
         where: { id: body.boutiqueId, tenantId },
@@ -620,6 +597,13 @@ export class SalesChannelsService {
       },
     })
     if (!channel) throw new NotFoundException('Canal introuvable')
+    if (channel.integration === 'manual') {
+      // Canal système : requis par les commandes créées à la main, il ne
+      // se supprime ni ne s’archive (quel que soit le mode demandé).
+      throw new BadRequestException(
+        'Le canal Manuel est requis pour les commandes créées à la main',
+      )
+    }
     if (channel.isDefault) {
       throw new BadRequestException(
         'Définissez un autre canal par défaut d’abord, puis réessayez.',
@@ -938,6 +922,8 @@ export class SalesChannelsService {
         integration: channel.integration,
         logo: channel.logo,
         isDefault: channel.isDefault,
+        isSystem: channel.integration === 'manual',
+        hiddenFromFilters: channel.hiddenFromFilters,
         active: channel.active,
         incomingStageId: channel.incomingStageId,
         boutique: channel.boutique,
@@ -992,7 +978,6 @@ export class SalesChannelsService {
   // ── Options légères (filtres commandes, formulaire manuel) ───────────────
 
   async listOptions(tenantId: string) {
-    await this.ensureDefaults(this.prisma, tenantId)
     const [boutiques, channels] = await Promise.all([
       this.prisma.boutique.findMany({
         where: { tenantId },
@@ -1002,7 +987,7 @@ export class SalesChannelsService {
       this.prisma.salesChannel.findMany({
         where: { tenantId, archivedAt: null },
         orderBy: [{ isDefault: 'desc' }, { createdAt: 'asc' }],
-        select: { id: true, name: true, integration: true, boutiqueId: true, isDefault: true, active: true },
+        select: { id: true, name: true, integration: true, boutiqueId: true, isDefault: true, active: true, hiddenFromFilters: true },
       }),
     ])
     return { boutiques, channels }

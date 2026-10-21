@@ -479,6 +479,9 @@ model SalesChannel {
   /// Canal archivé : masqué des listes/filtres par défaut, commandes
   /// conservées avec leur attribution, restaurable.
   archivedAt   DateTime?
+  /// Masqué des filtres de la liste des commandes (reste sélectionnable
+  /// dans les formulaires). Appliqué seulement si le canal est inutilisé.
+  hiddenFromFilters Boolean   @default(false)
   createdAt    DateTime       @default(now())
   updatedAt    DateTime       @updatedAt
   orders       Order[]

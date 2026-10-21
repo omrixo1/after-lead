@@ -36,6 +36,9 @@ export type SalesChannelView = {
   } | null
   connectionState: ChannelConnectionState
   isDefault: boolean
+  /** Canal système (Manuel) : unique par tenant, non supprimable. */
+  isSystem: boolean
+  hiddenFromFilters: boolean
   active: boolean
   archivedAt: string | null
   ordersCount: number
@@ -52,6 +55,7 @@ export type ChannelOptions = {
     boutiqueId: string
     isDefault: boolean
     active: boolean
+    hiddenFromFilters: boolean
   }>
 }
 
@@ -137,7 +141,7 @@ export function createChannel(
 export function updateChannel(
   token: string,
   id: string,
-  body: Partial<{ name: string; boutiqueId: string; logo: string | null; active: boolean; connectionId: string | null; incomingStageId: string | null }>,
+  body: Partial<{ name: string; boutiqueId: string; logo: string | null; active: boolean; connectionId: string | null; incomingStageId: string | null; hiddenFromFilters: boolean }>,
 ) {
   return apiFetch<{ ok: true }>(`/sales-channels/channels/${id}`, { token, method: 'PATCH', body: JSON.stringify(body) })
 }
@@ -157,6 +161,8 @@ export type ChannelOverview = {
     integration: string
     logo: string | null
     isDefault: boolean
+    isSystem: boolean
+    hiddenFromFilters: boolean
     active: boolean
     incomingStageId: string | null
     boutique: { id: string; name: string }
