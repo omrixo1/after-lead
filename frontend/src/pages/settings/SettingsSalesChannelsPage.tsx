@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Loader2, Plus } from 'lucide-react'
+import { Loader2, Plus, Trash2 } from 'lucide-react'
 
 import { canManageApps } from '@/auth/access'
 import { useAuth } from '@/auth/auth-context'
@@ -688,148 +688,183 @@ export function SettingsSalesChannelsPage() {
         }}
       >
         {deleteState ? (
-          <DialogContent>
-            <DialogHeader>
-              <DialogTitle>
-                Supprimer le canal « {deleteState.channel.name} »
-              </DialogTitle>
-              <DialogDescription>
-                {deleteState.channel.isDefault
-                  ? 'Ce canal est le canal par défaut.'
-                  : deleteState.channel.ordersCount > 0
-                    ? `${deleteState.channel.ordersCount} commande(s) sont rattachées à ce canal : l’historique doit rester attribué, la suppression définitive est impossible.`
-                    : 'Ce canal n’a aucune commande : il peut être supprimé définitivement.'}
-              </DialogDescription>
+          <DialogContent className="gap-0 p-0 sm:max-w-[520px]">
+            <DialogHeader className="border-b border-neutral-100 px-5 py-4 dark:border-white/[0.06]">
+              <div className="flex items-start gap-3">
+                <span className="mt-0.5 inline-flex size-9 shrink-0 items-center justify-center rounded-xl bg-red-50 text-red-600 dark:bg-red-500/10 dark:text-red-400">
+                  <Trash2 className="size-4" />
+                </span>
+                <div className="min-w-0 space-y-1">
+                  <DialogTitle className="text-[16px]">
+                    Supprimer le canal « {deleteState.channel.name} »
+                  </DialogTitle>
+                  <DialogDescription className="text-[12.5px] leading-relaxed">
+                    {deleteState.channel.isDefault
+                      ? 'Ce canal est le canal par défaut.'
+                      : deleteState.channel.ordersCount > 0
+                        ? `${deleteState.channel.ordersCount} commande(s) sont rattachées à ce canal : l’historique doit rester attribué, la suppression définitive est impossible.`
+                        : 'Ce canal n’a aucune commande : il peut être supprimé définitivement.'}
+                  </DialogDescription>
+                </div>
+              </div>
             </DialogHeader>
 
-            {deleteState.channel.isDefault ? (
-              <div className="grid gap-3">
-                <p className="text-[13px] text-neutral-600 dark:text-neutral-300">
-                  Définissez un autre canal par défaut d’abord, puis vous pourrez supprimer
-                  celui-ci.
-                </p>
-                <label className="grid gap-1 text-[12.5px] font-medium">
-                  Nouveau canal par défaut
-                  <select
-                    aria-label="Nouveau canal par défaut"
-                    className={selectClass}
-                    value={deleteState.newDefaultId}
-                    onChange={(e) =>
-                      setDeleteState({ ...deleteState, newDefaultId: e.target.value })
-                    }
-                  >
-                    {items
-                      .filter((x) => x.id !== deleteState.channel.id && !x.archivedAt)
-                      .map((x) => (
-                        <option key={x.id} value={x.id}>
-                          {x.name} — {x.boutique.name}
-                        </option>
-                      ))}
-                  </select>
-                </label>
-              </div>
-            ) : (
-              <div className="grid gap-3">
-                {deleteState.channel.ordersCount > 0 ? (
-                  <fieldset className="grid gap-2">
-                    <label className="flex cursor-pointer gap-2.5 rounded-lg border border-neutral-200 px-3 py-2.5 dark:border-white/10">
-                      <input
-                        type="radio"
-                        name="delete-mode"
-                        checked={deleteState.mode === 'archive'}
-                        onChange={() => setDeleteState({ ...deleteState, mode: 'archive' })}
-                        className="mt-0.5 accent-neutral-900"
-                      />
-                      <span>
-                        <span className="block text-[13px] font-medium">
-                          Archiver le canal{' '}
-                          <span className="ml-1 rounded-full bg-emerald-50 px-1.5 py-0.5 text-[10.5px] font-medium text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300">
-                            Recommandé
+            <div className="space-y-3 px-5 py-4">
+              {deleteState.channel.isDefault ? (
+                <>
+                  <p className="text-[13px] leading-relaxed text-neutral-600 dark:text-neutral-300">
+                    Définissez un autre canal par défaut d’abord, puis vous pourrez supprimer
+                    celui-ci.
+                  </p>
+                  <label className="grid gap-1.5 text-[12.5px] font-medium">
+                    Nouveau canal par défaut
+                    <select
+                      aria-label="Nouveau canal par défaut"
+                      className={selectClass}
+                      value={deleteState.newDefaultId}
+                      onChange={(e) =>
+                        setDeleteState({ ...deleteState, newDefaultId: e.target.value })
+                      }
+                    >
+                      {items
+                        .filter((x) => x.id !== deleteState.channel.id && !x.archivedAt)
+                        .map((x) => (
+                          <option key={x.id} value={x.id}>
+                            {x.name} — {x.boutique.name}
+                          </option>
+                        ))}
+                    </select>
+                  </label>
+                </>
+              ) : (
+                <>
+                  {deleteState.channel.ordersCount === 0 && !deleteState.channel.connection ? (
+                    <p className="text-[13px] leading-relaxed text-neutral-600 dark:text-neutral-300">
+                      « {deleteState.channel.name} » (
+                      {INTEGRATION_LABEL[deleteState.channel.integration] ??
+                        deleteState.channel.integration}
+                      , boutique {deleteState.channel.boutique.name}) sera retiré
+                      définitivement de vos canaux. Les demandes de connexion en attente liées
+                      à ce canal seront annulées.
+                    </p>
+                  ) : null}
+
+                  {deleteState.channel.ordersCount > 0 ? (
+                    <fieldset className="grid gap-2">
+                      <label
+                        className={cn(
+                          'flex cursor-pointer gap-2.5 rounded-xl border px-3.5 py-3 transition-colors',
+                          deleteState.mode === 'archive'
+                            ? 'border-primary bg-primary/5'
+                            : 'border-neutral-200 hover:border-neutral-300 dark:border-white/10 dark:hover:border-white/20',
+                        )}
+                      >
+                        <input
+                          type="radio"
+                          name="delete-mode"
+                          checked={deleteState.mode === 'archive'}
+                          onChange={() => setDeleteState({ ...deleteState, mode: 'archive' })}
+                          className="mt-0.5 accent-neutral-900"
+                        />
+                        <span>
+                          <span className="block text-[13px] font-medium">
+                            Archiver le canal
+                            <span className="ml-1.5 rounded-full bg-emerald-50 px-1.5 py-0.5 text-[10.5px] font-medium text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300">
+                              Recommandé
+                            </span>
+                          </span>
+                          <span className="mt-0.5 block text-[12px] leading-relaxed text-neutral-500">
+                            Masqué des listes et filtres, commandes conservées avec leur
+                            canal, connexion déconnectée. Restaurable depuis l’onglet Archivés.
                           </span>
                         </span>
-                        <span className="block text-[12px] text-neutral-500">
-                          Masqué des listes et filtres, commandes conservées avec leur canal,
-                          connexion déconnectée. Restaurable depuis l’onglet Archivés.
+                      </label>
+                      <label
+                        className={cn(
+                          'flex cursor-pointer gap-2.5 rounded-xl border px-3.5 py-3 transition-colors',
+                          deleteState.mode === 'transfer'
+                            ? 'border-primary bg-primary/5'
+                            : 'border-neutral-200 hover:border-neutral-300 dark:border-white/10 dark:hover:border-white/20',
+                        )}
+                      >
+                        <input
+                          type="radio"
+                          name="delete-mode"
+                          checked={deleteState.mode === 'transfer'}
+                          onChange={() => setDeleteState({ ...deleteState, mode: 'transfer' })}
+                          className="mt-0.5 accent-neutral-900"
+                        />
+                        <span className="min-w-0 flex-1">
+                          <span className="block text-[13px] font-medium">
+                            Transférer les commandes vers un autre canal puis supprimer
+                          </span>
+                          <span className="mt-0.5 block text-[12px] leading-relaxed text-neutral-500">
+                            Les commandes adoptent le canal (et la boutique) choisis, puis ce
+                            canal est supprimé.
+                          </span>
+                          {deleteState.mode === 'transfer' ? (
+                            <select
+                              aria-label="Canal qui recevra les commandes"
+                              className={cn(selectClass, 'mt-2.5')}
+                              value={deleteState.targetId}
+                              onChange={(e) =>
+                                setDeleteState({ ...deleteState, targetId: e.target.value })
+                              }
+                            >
+                              {items
+                                .filter((x) => x.id !== deleteState.channel.id && !x.archivedAt)
+                                .sort(
+                                  (a, b) =>
+                                    Number(b.boutique.id === deleteState.channel.boutique.id) -
+                                    Number(a.boutique.id === deleteState.channel.boutique.id),
+                                )
+                                .map((x) => (
+                                  <option key={x.id} value={x.id}>
+                                    {x.name} — {x.boutique.name}
+                                    {x.boutique.id === deleteState.channel.boutique.id
+                                      ? ' (même boutique)'
+                                      : ''}
+                                  </option>
+                                ))}
+                            </select>
+                          ) : null}
                         </span>
-                      </span>
-                    </label>
-                    <label className="flex cursor-pointer gap-2.5 rounded-lg border border-neutral-200 px-3 py-2.5 dark:border-white/10">
-                      <input
-                        type="radio"
-                        name="delete-mode"
-                        checked={deleteState.mode === 'transfer'}
-                        onChange={() => setDeleteState({ ...deleteState, mode: 'transfer' })}
-                        className="mt-0.5 accent-neutral-900"
-                      />
-                      <span className="min-w-0 flex-1">
-                        <span className="block text-[13px] font-medium">
-                          Transférer les commandes vers un autre canal puis supprimer
-                        </span>
-                        <span className="block text-[12px] text-neutral-500">
-                          Les commandes adoptent le canal (et la boutique) choisis, puis ce
-                          canal est supprimé.
-                        </span>
-                        {deleteState.mode === 'transfer' ? (
-                          <select
-                            aria-label="Canal qui recevra les commandes"
-                            className={cn(selectClass, 'mt-2')}
-                            value={deleteState.targetId}
-                            onChange={(e) =>
-                              setDeleteState({ ...deleteState, targetId: e.target.value })
-                            }
-                          >
-                            {items
-                              .filter((x) => x.id !== deleteState.channel.id && !x.archivedAt)
-                              .sort(
-                                (a, b) =>
-                                  Number(b.boutique.id === deleteState.channel.boutique.id) -
-                                  Number(a.boutique.id === deleteState.channel.boutique.id),
-                              )
-                              .map((x) => (
-                                <option key={x.id} value={x.id}>
-                                  {x.name} — {x.boutique.name}
-                                  {x.boutique.id === deleteState.channel.boutique.id
-                                    ? ' (même boutique)'
-                                    : ''}
-                                </option>
-                              ))}
-                          </select>
-                        ) : null}
-                      </span>
-                    </label>
-                  </fieldset>
-                ) : null}
+                      </label>
+                    </fieldset>
+                  ) : null}
 
-                {deleteState.channel.connection ? (
-                  <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2.5 dark:border-amber-500/20 dark:bg-amber-500/10">
-                    <p className="text-[12.5px] text-amber-900 dark:text-amber-200">
-                      La boutique{' '}
-                      <strong>{deleteState.channel.connection.externalAccountId}</strong> sera
-                      aussi déconnectée : le jeton d’accès sera révoqué et les webhooks
-                      supprimés chez {INTEGRATION_LABEL[deleteState.channel.integration]}.
-                    </p>
-                    <label className="mt-2 flex cursor-pointer items-center gap-2 text-[12.5px] font-medium text-amber-900 dark:text-amber-200">
-                      <input
-                        type="checkbox"
-                        checked={deleteState.ack}
-                        onChange={(e) =>
-                          setDeleteState({ ...deleteState, ack: e.target.checked })
-                        }
-                        className="accent-neutral-900"
-                      />
-                      Je comprends
-                    </label>
-                  </div>
-                ) : null}
-              </div>
-            )}
+                  {deleteState.channel.connection ? (
+                    <div className="rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-3 dark:border-amber-500/20 dark:bg-amber-500/10">
+                      <p className="text-[12.5px] leading-relaxed text-amber-900 dark:text-amber-200">
+                        La boutique{' '}
+                        <strong>{deleteState.channel.connection.externalAccountId}</strong>{' '}
+                        sera aussi déconnectée : le jeton d’accès sera révoqué et les webhooks
+                        supprimés chez{' '}
+                        {INTEGRATION_LABEL[deleteState.channel.integration]}.
+                      </p>
+                      <label className="mt-2 flex cursor-pointer items-center gap-2 text-[12.5px] font-medium text-amber-900 dark:text-amber-200">
+                        <input
+                          type="checkbox"
+                          checked={deleteState.ack}
+                          onChange={(e) =>
+                            setDeleteState({ ...deleteState, ack: e.target.checked })
+                          }
+                          className="accent-neutral-900"
+                        />
+                        Je comprends
+                      </label>
+                    </div>
+                  ) : null}
+                </>
+              )}
+            </div>
 
-            <DialogFooter>
+            <DialogFooter className="border-t border-neutral-100 px-5 py-3.5 dark:border-white/[0.06]">
               <button
                 type="button"
                 disabled={deleteState.busy}
                 onClick={() => setDeleteState(null)}
-                className="h-9 rounded-lg border border-neutral-200 px-3 text-[13px] font-medium dark:border-white/10"
+                className="h-9 rounded-lg border border-neutral-200 px-3.5 text-[13px] font-medium transition-colors hover:bg-neutral-50 dark:border-white/10 dark:hover:bg-white/[0.04]"
               >
                 Annuler
               </button>
@@ -838,7 +873,7 @@ export function SettingsSalesChannelsPage() {
                   type="button"
                   disabled={deleteState.busy || !deleteState.newDefaultId}
                   onClick={() => void changeDefaultThenContinue()}
-                  className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-primary px-3 text-[13px] font-medium text-white disabled:opacity-60"
+                  className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-primary px-3.5 text-[13px] font-medium text-white disabled:opacity-60"
                 >
                   {deleteState.busy ? <Loader2 className="size-4 animate-spin" /> : null}
                   Définir par défaut et continuer
@@ -854,7 +889,7 @@ export function SettingsSalesChannelsPage() {
                       !deleteState.targetId)
                   }
                   onClick={() => void confirmDelete()}
-                  className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-red-600 px-3 text-[13px] font-medium text-white disabled:opacity-60"
+                  className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-red-600 px-3.5 text-[13px] font-medium text-white transition-colors hover:bg-red-700 disabled:opacity-60"
                 >
                   {deleteState.busy ? <Loader2 className="size-4 animate-spin" /> : null}
                   {deleteState.channel.ordersCount === 0
