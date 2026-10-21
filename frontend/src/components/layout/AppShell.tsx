@@ -60,6 +60,26 @@ function readNavOpen(key: string, fallback: boolean) {
   return fallback
 }
 
+/** Ligne verticale de l’arborescence des sous-options : elle s’arrête au
+ * centre du dernier enfant, chaque enfant la rejoint par un coude arrondi. */
+function NavTreeLine() {
+  return (
+    <span
+      aria-hidden
+      className="pointer-events-none absolute bottom-[18px] start-[16px] top-0 w-px bg-white/[0.25]"
+    />
+  )
+}
+
+function NavTreeElbow() {
+  return (
+    <span
+      aria-hidden
+      className="pointer-events-none absolute -start-[14px] top-0 h-1/2 w-[14px] rounded-es-[12px] border-b border-s border-white/[0.25]"
+    />
+  )
+}
+
 /** Sous le breakpoint lg, la barre latérale passe en rail d’icônes (52px)
  * pour laisser la place au contenu — la préférence utilisateur reste
  * appliquée dès que la fenêtre repasse en lg et plus. */
@@ -235,11 +255,12 @@ export function AppShell() {
                 {!collapsed ? (
                   <CollapsibleContent
                     className={cn(
-                      'ms-3 flex flex-col gap-[2px] border-s border-white/10 ps-2',
+                      'relative flex flex-col gap-[2px] ps-[30px]',
                       !navMotionReady &&
                         'data-[state=open]:animate-none data-[state=closed]:animate-none',
                     )}
                   >
+                    <NavTreeLine />
                     {ordersChildren.map((item) => (
                       <NavLink
                         key={item.to}
@@ -247,9 +268,13 @@ export function AppShell() {
                         end={item.end}
                         title={t(item.key)}
                         className={({ isActive }) =>
-                          cn(shellNavClass({ isActive, collapsed: false }), 'h-[28px] text-[12px]')
+                          cn(
+                            shellNavClass({ isActive, collapsed: false }),
+                            'relative h-9 rounded-[10px] px-3 text-[13px]',
+                          )
                         }
                       >
+                        <NavTreeElbow />
                         <span className={sidebarFadeClass(false)}>{t(item.key)}</span>
                       </NavLink>
                     ))}
@@ -296,11 +321,12 @@ export function AppShell() {
                 {!collapsed ? (
                   <CollapsibleContent
                     className={cn(
-                      'ms-3 flex flex-col gap-[2px] border-s border-white/10 ps-2',
+                      'relative flex flex-col gap-[2px] ps-[30px]',
                       !navMotionReady &&
                         'data-[state=open]:animate-none data-[state=closed]:animate-none',
                     )}
                   >
+                    <NavTreeLine />
                     {productsChildren.map((item) => (
                       <NavLink
                         key={item.to}
@@ -310,10 +336,11 @@ export function AppShell() {
                         className={({ isActive }) =>
                           cn(
                             shellNavClass({ isActive, collapsed: false }),
-                            'h-[28px] justify-between gap-2 text-[12px]',
+                            'relative h-9 justify-between gap-2 rounded-[10px] px-3 text-[13px]',
                           )
                         }
                       >
+                        <NavTreeElbow />
                         <span className={sidebarFadeClass(false)}>{t(item.key)}</span>
                         {item.badge === 'unmapped' && unmappedCount > 0 ? (
                           <span className={cn(academyNavBadge, 'ms-auto')}>{unmappedCount}</span>
