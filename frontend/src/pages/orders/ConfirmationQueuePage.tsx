@@ -806,7 +806,8 @@ export function ConfirmationQueuePage() {
   const [helpOpen, setHelpOpen] = useState(false)
   /** Panneau décision en feuille basse (mobile / tablette). */
   const [mobileSheet, setMobileSheet] = useState(false)
-  const [historyOpen, setHistoryOpen] = useState(false)
+  /** Historique (appels + commandes passées) visible d’emblée. */
+  const [historyOpen, setHistoryOpen] = useState(true)
   const [internalNoteOpen, setInternalNoteOpen] = useState(false)
   const [deliveryNoteFocus, setDeliveryNoteFocus] = useState(false)
   /** Édition inline de l’adresse (clic sur le bloc client). */
