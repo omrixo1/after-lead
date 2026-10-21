@@ -101,6 +101,7 @@ export type InventorySettings = {
   pushStockToChannel: boolean
   defaultReorderPoint: number
   lowStockNotify: boolean
+  qcAlertHours: number
   stockRules?: {
     reserveAt: 'CONFIRMED'
     deductAt: 'SHIPPED' | 'DELIVERED'
@@ -148,6 +149,7 @@ export function patchInventorySettings(
     allowConfirmUnmapped: boolean
     defaultReorderPoint: number
     lowStockNotify: boolean
+    qcAlertHours: number
     channelInventoryLocationId: string | null
     warehouseSelectionMode: WarehouseSelectionMode
     manualOrderStageId: string | null
@@ -164,6 +166,32 @@ export function patchInventorySettings(
     token,
     body: JSON.stringify(body),
   })
+}
+
+export type QcItem = {
+  variantId: string
+  warehouseId: string
+  warehouseName: string
+  productTitle: string
+  variantTitle: string
+  sku: string | null
+  qty: number
+  enteredAt: string
+  ageHours: number
+  overdue: boolean
+  orders: Array<{ id: string; externalNumber: string | null }>
+}
+
+export type QcItemsResponse = {
+  items: QcItem[]
+  thresholdHours: number
+  totalQty: number
+  overdueCount: number
+}
+
+/** Articles bloqués en contrôle qualité (variante × entrepôt). */
+export function fetchQcItems(token: string) {
+  return apiFetch<QcItemsResponse>('/inventory/qc-items', { token })
 }
 
 export function fetchWarehouses(token: string, includeArchived = false) {

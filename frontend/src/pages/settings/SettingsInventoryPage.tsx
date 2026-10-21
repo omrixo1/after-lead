@@ -65,11 +65,13 @@ import {
   useSettingsToast,
   useUnsavedGuard,
 } from '@/pages/settings/settings-ui'
+import { useI18n } from '@/lib/i18n'
 
 type Draft = {
   allowConfirmUnmapped: boolean
   lowStockNotify: boolean
   defaultReorderPoint: number
+  qcAlertHours: number
   channelInventoryLocationId: string | null
   warehouseSelectionMode: WarehouseSelectionMode
 }
@@ -79,6 +81,7 @@ function toDraft(s: InventorySettings): Draft {
     allowConfirmUnmapped: s.allowConfirmUnmapped,
     lowStockNotify: s.lowStockNotify,
     defaultReorderPoint: s.defaultReorderPoint ?? 0,
+    qcAlertHours: s.qcAlertHours ?? 48,
     channelInventoryLocationId: s.channelInventoryLocationId,
     warehouseSelectionMode: s.warehouseSelectionMode ?? 'DEFAULT',
   }
@@ -89,6 +92,7 @@ function draftsEqual(a: Draft, b: Draft) {
     a.allowConfirmUnmapped === b.allowConfirmUnmapped &&
     a.lowStockNotify === b.lowStockNotify &&
     a.defaultReorderPoint === b.defaultReorderPoint &&
+    a.qcAlertHours === b.qcAlertHours &&
     a.channelInventoryLocationId === b.channelInventoryLocationId &&
     a.warehouseSelectionMode === b.warehouseSelectionMode
   )
@@ -96,6 +100,7 @@ function draftsEqual(a: Draft, b: Draft) {
 
 export function SettingsInventoryPage() {
   const { token, user } = useAuth()
+  const { t } = useI18n()
   const canManage = canManageApps(user)
   const dirtyCtx = useSettingsDirty()
   const { toast, showSuccess, showError, dismiss } = useSettingsToast()
@@ -284,6 +289,7 @@ export function SettingsInventoryPage() {
         allowConfirmUnmapped: draft.allowConfirmUnmapped,
         lowStockNotify: draft.lowStockNotify,
         defaultReorderPoint: Math.max(0, Math.floor(draft.defaultReorderPoint || 0)),
+        qcAlertHours: Math.min(720, Math.max(1, Math.floor(draft.qcAlertHours || 48))),
         channelInventoryLocationId: draft.channelInventoryLocationId,
         warehouseSelectionMode: draft.warehouseSelectionMode,
       })
@@ -770,6 +776,33 @@ export function SettingsInventoryPage() {
               />
               <span className="pointer-events-none absolute inset-y-0 end-3 flex items-center text-[12px] text-neutral-500">
                 unités
+              </span>
+            </span>
+          </div>
+          <div className="flex flex-wrap items-center justify-between gap-3 py-3">
+            <div className="min-w-0">
+              <p className="text-[13.5px] font-medium text-neutral-800 dark:text-neutral-100">
+                {t('settings.inventory.qcAlertHours')}
+              </p>
+              <p className="mt-0.5 text-[12.5px] text-neutral-500 dark:text-neutral-400">
+                {t('settings.inventory.qcAlertHoursHelp')}
+              </p>
+            </div>
+            <span className="relative block w-[150px] shrink-0">
+              <input
+                type="number"
+                min={1}
+                max={720}
+                aria-label={t('settings.inventory.qcAlertHours')}
+                disabled={!canManage}
+                value={draft.qcAlertHours}
+                onChange={(e) =>
+                  patchDraft({ qcAlertHours: Math.min(720, Math.max(1, Math.floor(Number(e.target.value) || 48))) })
+                }
+                className={cn(sx.control, 'pe-14')}
+              />
+              <span className="pointer-events-none absolute inset-y-0 end-3 flex items-center text-[12px] text-neutral-500">
+                {t('settings.inventory.qcAlertHoursUnit')}
               </span>
             </span>
           </div>

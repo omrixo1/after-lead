@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Loader2 } from 'lucide-react'
-import { Navigate } from 'react-router-dom'
+import { Link, Navigate } from 'react-router-dom'
 
 import { canManageApps } from '@/auth/access'
 import { useAuth } from '@/auth/auth-context'
@@ -12,6 +12,8 @@ import {
   type SupervisorBoard,
 } from '@/lib/confirmation-api'
 import { formatOrderRef } from '@/lib/format-order-ref'
+import { useI18n } from '@/lib/i18n'
+import { fetchQcItems, type QcItemsResponse } from '@/lib/inventory-api'
 import { cn } from '@/lib/utils'
 import { PriorityCriteriaDialog } from '@/pages/orders/confirmation-priority-criteria'
 import { btnSecondary } from '@/pages/products/products-ui'
@@ -41,7 +43,9 @@ function statusLabel(s: string) {
 
 export function ConfirmationSupervisorPage() {
   const { token, user } = useAuth()
+  const { t } = useI18n()
   const [board, setBoard] = useState<SupervisorBoard | null>(null)
+  const [qc, setQc] = useState<QcItemsResponse | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [orderDialogOpen, setOrderDialogOpen] = useState(false)
@@ -51,6 +55,9 @@ export function ConfirmationSupervisorPage() {
     if (!token) return
     const b = await fetchSupervisorBoard(token)
     setBoard(b)
+    void fetchQcItems(token)
+      .then(setQc)
+      .catch(() => undefined)
   }
 
   useEffect(() => {
@@ -143,6 +150,24 @@ export function ConfirmationSupervisorPage() {
             <li key={`${a.type}-${i}`}>{a.message}</li>
           ))}
         </ul>
+      ) : null}
+
+      {qc && qc.overdueCount > 0 ? (
+        <div className="flex flex-wrap items-center gap-2 rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-[12px] text-red-900 dark:border-red-900/40 dark:bg-red-950/30 dark:text-red-200">
+          <span>
+            {t('supervision.qcAlert', {
+              count: qc.items.filter((i) => i.overdue).reduce((sum, i) => sum + i.qty, 0),
+              hours: qc.thresholdHours,
+              age: fmtAge((qc.items.find((i) => i.overdue)?.ageHours ?? 0) * 3_600_000),
+            })}
+          </span>
+          <Link
+            to="/app/products/inventory?vue=qc"
+            className="font-medium underline underline-offset-2 hover:no-underline"
+          >
+            {t('supervision.qcView')}
+          </Link>
+        </div>
       ) : null}
 
       <div className="overflow-x-auto rounded-xl border border-neutral-200 dark:border-white/10">

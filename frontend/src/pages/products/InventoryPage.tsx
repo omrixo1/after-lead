@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import {
   ChevronDown,
   Download,
@@ -29,11 +29,13 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { fetchOrderSources } from '@/lib/orders-api'
+import { useI18n } from '@/lib/i18n'
 import { moveBucketStock, type StockBucket } from '@/lib/stock-rules-api'
 import { Switch } from '@/components/ui/switch'
 import {
   adjustStock,
   fetchInventorySettings,
+  fetchQcItems,
   fetchStockInventoryStats,
   fetchStockVariants,
   fetchWarehouses,
@@ -41,6 +43,8 @@ import {
   patchVariant,
   setReorderPoint,
   type InventorySettings,
+  type QcItem,
+  type QcItemsResponse,
   type StockInventoryStats,
   type StockVariantRow,
   type WarehouseRow,
@@ -58,7 +62,7 @@ import {
   searchField,
 } from '@/pages/products/products-ui'
 
-type StockFilter = 'all' | 'in' | 'low' | 'out'
+type StockFilter = 'all' | 'in' | 'low' | 'out' | 'qc'
 type SortKey = 'available' | 'name' | 'lastMovement'
 
 function formatMoney(n: number) {
@@ -80,6 +84,8 @@ function formatRelative(iso: string | null) {
 
 export function InventoryPage() {
   const { token, user } = useAuth()
+  const { t } = useI18n()
+  const [searchParams] = useSearchParams()
   const canManage = canManageApps(user)
   const [items, setItems] = useState<StockVariantRow[]>([])
   const [total, setTotal] = useState(0)
@@ -89,7 +95,9 @@ export function InventoryPage() {
   const [connections, setConnections] = useState<Array<{ id: string; name: string }>>([])
   const [q, setQ] = useState('')
   const [qDraft, setQDraft] = useState('')
-  const [stockFilter, setStockFilter] = useState<StockFilter>('all')
+  const [stockFilter, setStockFilter] = useState<StockFilter>(() =>
+    searchParams.get('vue') === 'qc' ? 'qc' : 'all',
+  )
   const [connectionId, setConnectionId] = useState('')
   const [warehouseId, setWarehouseId] = useState('')
   const [warehouses, setWarehouses] = useState<WarehouseRow[]>([])
@@ -125,6 +133,9 @@ export function InventoryPage() {
   const [bucketBusy, setBucketBusy] = useState(false)
   const [bucketError, setBucketError] = useState<string | null>(null)
   const [detailId, setDetailId] = useState<string | null>(null)
+  const [qcData, setQcData] = useState<QcItemsResponse | null>(null)
+  const [qcSelected, setQcSelected] = useState<Set<string>>(new Set())
+  const [qcBusy, setQcBusy] = useState(false)
   const canTransfer = warehouses.filter((w) => !w.archivedAt && w.active).length >= 2
 
   const channelLocked = invSettings?.stockSourceMode === 'CHANNEL'
@@ -138,7 +149,7 @@ export function InventoryPage() {
       const [list, st, settings, whs] = await Promise.all([
         fetchStockVariants(token, {
           q: q || undefined,
-          stock: stockFilter,
+          stock: stockFilter === 'qc' ? 'all' : stockFilter,
           connectionId: connectionId || undefined,
           warehouseId: warehouseId || undefined,
           sort,
@@ -165,6 +176,58 @@ export function InventoryPage() {
   useEffect(() => {
     void reload()
   }, [reload])
+
+  const loadQc = useCallback(async () => {
+    if (!token) return
+    const res = await fetchQcItems(token)
+    setQcData(res)
+  }, [token])
+
+  useEffect(() => {
+    if (stockFilter !== 'qc') return
+    setQcData(null)
+    void loadQc().catch((err) => setError(err instanceof Error ? err.message : t('common.error')))
+  }, [stockFilter, loadQc, t])
+
+  const qcKey = (item: QcItem) => `${item.variantId}|${item.warehouseId}`
+  const qcVisible = (qcData?.items ?? []).filter(
+    (item) => !warehouseId || item.warehouseId === warehouseId,
+  )
+
+  function qcAgeLabel(ageHours: number): string {
+    if (ageHours < 48) return t('inventory.qc.ageHours', { count: Math.max(1, Math.round(ageHours)) })
+    return t('inventory.qc.ageDays', { count: Math.floor(ageHours / 24) })
+  }
+
+  async function runQcBulk(to: StockBucket, actionLabel: string) {
+    if (!token || qcBusy) return
+    const chosen = qcVisible.filter((item) => qcSelected.has(qcKey(item)))
+    if (!chosen.length) return
+    setQcBusy(true)
+    setError(null)
+    let done = 0
+    try {
+      for (const item of chosen) {
+        await moveBucketStock(token, {
+          variantId: item.variantId,
+          warehouseId: item.warehouseId,
+          fromBucket: 'QC',
+          toBucket: to,
+          qty: item.qty,
+          reason: actionLabel,
+        })
+        done += 1
+      }
+      setSuccessToast(t('inventory.qc.movedToast', { count: done, action: actionLabel }))
+    } catch (err) {
+      setError(err instanceof Error ? err.message : t('common.error'))
+    } finally {
+      setQcBusy(false)
+      setQcSelected(new Set())
+      void loadQc().catch(() => undefined)
+      void reload()
+    }
+  }
 
   useEffect(() => {
     if (!token) return
@@ -541,6 +604,7 @@ export function InventoryPage() {
             ['in', 'En stock'],
             ['low', 'Stock bas'],
             ['out', 'Rupture'],
+            ['qc', t('inventory.qc.tab')],
           ] as const
         ).map(([id, label]) => (
           <button
@@ -560,6 +624,8 @@ export function InventoryPage() {
             {label}
           </button>
         ))}
+        {stockFilter !== 'qc' ? (
+        <>
         <select
           className={filterSelect}
           value={connectionId}
@@ -603,7 +669,9 @@ export function InventoryPage() {
           <option value="available">Tri : disponible</option>
           <option value="lastMovement">Tri : dernier mouvement</option>
         </select>
-        <label className="inline-flex cursor-pointer items-center gap-2 text-[12px] text-neutral-600 dark:text-neutral-300">
+        </>
+        ) : null}
+        <label className={cn('inline-flex cursor-pointer items-center gap-2 text-[12px] text-neutral-600 dark:text-neutral-300', stockFilter === 'qc' && 'hidden')}>
           <input
             type="checkbox"
             checked={includeNonPhysical}
@@ -616,7 +684,7 @@ export function InventoryPage() {
         </label>
       </div>
 
-      {selected.size > 0 && canManage && !channelLocked ? (
+      {stockFilter !== 'qc' && selected.size > 0 && canManage && !channelLocked ? (
         <div className="mb-2 flex shrink-0 items-center gap-2 rounded-lg border border-neutral-200 bg-white px-3 py-2 text-[12px] dark:border-white/10 dark:bg-[#242424]">
           <span className="font-medium">{selected.size} sélectionné(s)</span>
           <button type="button" className={btnSecondary} onClick={() => openBulk('receive')}>
@@ -638,8 +706,126 @@ export function InventoryPage() {
 
       {error ? <p className="mb-2 text-[13px] text-red-600">{error}</p> : null}
 
+      {stockFilter === 'qc' ? (
+        <div className="mb-2 flex shrink-0 flex-wrap items-center gap-2">
+          <span className={cn('text-[12px]', dt.secondary)}>
+            {qcData
+              ? t('inventory.qc.summary', { qty: qcData.totalQty, hours: qcData.thresholdHours })
+              : ''}
+          </span>
+          {qcSelected.size > 0 && canManage && !channelLocked ? (
+            <>
+              <span className="mx-1 h-4 w-px bg-neutral-200 dark:bg-neutral-700" />
+              <span className="text-[12px] font-medium">
+                {t('inventory.qc.selectedCount', { count: qcSelected.size })}
+              </span>
+              <button type="button" className={btnSecondary} disabled={qcBusy} onClick={() => void runQcBulk('DISPONIBLE', t('inventory.qc.resell'))}>
+                {t('inventory.qc.resell')}
+              </button>
+              <button type="button" className={btnSecondary} disabled={qcBusy} onClick={() => void runQcBulk('ENDOMMAGE', t('inventory.qc.damaged'))}>
+                {t('inventory.qc.damaged')}
+              </button>
+              <button type="button" className={btnSecondary} disabled={qcBusy} onClick={() => void runQcBulk('RETIRE', t('inventory.qc.scrap'))}>
+                {t('inventory.qc.scrap')}
+              </button>
+              <button type="button" className={btnGhostIcon} disabled={qcBusy} onClick={() => setQcSelected(new Set())}>
+                {t('common.cancel')}
+              </button>
+            </>
+          ) : null}
+        </div>
+      ) : null}
+
       <div className="min-h-0 flex-1 overflow-auto rounded-xl border border-neutral-200 bg-white dark:border-white/10 dark:bg-[#242424]">
-        {loading ? (
+        {stockFilter === 'qc' ? (
+          qcData == null ? (
+            <div className={cn('flex items-center justify-center gap-2 py-16 text-[13px]', dt.secondary)}>
+              <Loader2 className="size-4 animate-spin" /> {t('common.loading')}
+            </div>
+          ) : (
+            <table className="w-full text-left text-[12.5px]">
+              <thead className="sticky top-0 z-[1] bg-[#fafafa] dark:bg-[#2a2a2a]">
+                <tr className="text-[11px] uppercase tracking-[0.04em] text-neutral-500">
+                  <th className="w-10 px-3 py-2.5">
+                    <input
+                      type="checkbox"
+                      aria-label={t('settings.workflow.selectAll')}
+                      checked={qcVisible.length > 0 && qcVisible.every((item) => qcSelected.has(qcKey(item)))}
+                      onChange={(event) =>
+                        setQcSelected(
+                          event.target.checked ? new Set(qcVisible.map((item) => qcKey(item))) : new Set(),
+                        )
+                      }
+                    />
+                  </th>
+                  <th className="px-3 py-2.5 font-semibold">{t('inventory.qc.col.product')}</th>
+                  <th className="px-3 py-2.5 font-semibold">{t('inventory.qc.col.sku')}</th>
+                  <th className="px-3 py-2.5 font-semibold">{t('inventory.qc.col.warehouse')}</th>
+                  <th className="px-3 py-2.5 text-end font-semibold">{t('inventory.qc.col.qty')}</th>
+                  <th className="px-3 py-2.5 font-semibold">{t('inventory.qc.col.since')}</th>
+                  <th className="px-3 py-2.5 font-semibold">{t('inventory.qc.col.orders')}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {qcVisible.map((item) => (
+                  <tr key={qcKey(item)} className="border-t border-neutral-100 dark:border-white/[0.06]">
+                    <td className="px-3 py-2.5">
+                      <input
+                        type="checkbox"
+                        aria-label={`${item.productTitle} — ${item.warehouseName}`}
+                        checked={qcSelected.has(qcKey(item))}
+                        onChange={(event) =>
+                          setQcSelected((prev) => {
+                            const next = new Set(prev)
+                            if (event.target.checked) next.add(qcKey(item))
+                            else next.delete(qcKey(item))
+                            return next
+                          })
+                        }
+                      />
+                    </td>
+                    <td className="px-3 py-2.5">
+                      <span className={cn('block font-medium', dt.primary)}>{item.productTitle}</span>
+                      {item.variantTitle ? (
+                        <span className={cn('block text-[11px]', dt.secondary)}>{item.variantTitle}</span>
+                      ) : null}
+                    </td>
+                    <td className={cn('px-3 py-2.5', dt.secondary)}>{item.sku ?? '—'}</td>
+                    <td className={cn('px-3 py-2.5', dt.secondary)}>{item.warehouseName}</td>
+                    <td className={cn('px-3 py-2.5 text-end tabular-nums', dt.nums)}>{item.qty}</td>
+                    <td className="px-3 py-2.5">
+                      <span className="inline-flex items-center gap-1.5">
+                        <span className={item.overdue ? 'font-semibold text-red-600 dark:text-red-400' : dt.secondary}>
+                          {qcAgeLabel(item.ageHours)}
+                        </span>
+                        {item.overdue ? (
+                          <span className="rounded-full bg-red-100 px-1.5 py-0.5 text-[10px] font-medium text-red-800 dark:bg-red-500/15 dark:text-red-200">
+                            {t('inventory.qc.overdue')}
+                          </span>
+                        ) : null}
+                      </span>
+                      <span className={cn('block text-[11px]', dt.tertiary)} title={new Date(item.enteredAt).toLocaleString()}>
+                        {new Date(item.enteredAt).toLocaleDateString()}
+                      </span>
+                    </td>
+                    <td className={cn('px-3 py-2.5', dt.secondary)}>
+                      {item.orders.length
+                        ? item.orders.map((o) => o.externalNumber ?? o.id).join(', ')
+                        : '—'}
+                    </td>
+                  </tr>
+                ))}
+                {qcVisible.length === 0 ? (
+                  <tr>
+                    <td colSpan={7} className={cn('px-3 py-10 text-center text-[13px]', dt.secondary)}>
+                      {t('inventory.qc.empty')}
+                    </td>
+                  </tr>
+                ) : null}
+              </tbody>
+            </table>
+          )
+        ) : loading ? (
           <div className={cn('flex items-center justify-center gap-2 py-16 text-[13px]', dt.secondary)}>
             <Loader2 className="size-4 animate-spin" /> Chargement…
           </div>
@@ -936,6 +1122,7 @@ export function InventoryPage() {
         )}
       </div>
 
+      {stockFilter !== 'qc' ? (
       <div className="mt-2 flex shrink-0 items-center justify-between gap-2 text-[12px]">
         <span className={dt.secondary}>
           {total} variante{total !== 1 ? 's' : ''}
@@ -962,6 +1149,7 @@ export function InventoryPage() {
           </button>
         </div>
       </div>
+      ) : null}
 
       {token && canManage ? (
         <StockActionsDialogs
