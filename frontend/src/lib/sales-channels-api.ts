@@ -117,7 +117,7 @@ export function createChannel(
 export function updateChannel(
   token: string,
   id: string,
-  body: Partial<{ name: string; boutiqueId: string; logo: string | null; active: boolean; connectionId: string | null }>,
+  body: Partial<{ name: string; boutiqueId: string; logo: string | null; active: boolean; connectionId: string | null; incomingStageId: string | null }>,
 ) {
   return apiFetch<{ ok: true }>(`/sales-channels/channels/${id}`, { token, method: 'PATCH', body: JSON.stringify(body) })
 }
@@ -138,10 +138,12 @@ export type ChannelOverview = {
     logo: string | null
     isDefault: boolean
     active: boolean
+    incomingStageId: string | null
     boutique: { id: string; name: string }
     ordersCount: number
     createdAt: string
   }
+  incomingStages: Array<{ id: string; name: string; isDefault: boolean }>
   connection: {
     id: string
     provider: string

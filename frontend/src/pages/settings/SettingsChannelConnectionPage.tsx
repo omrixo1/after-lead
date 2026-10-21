@@ -51,9 +51,7 @@ import {
   updateChannel,
   type ChannelOverview,
 } from '@/lib/sales-channels-api'
-import { fetchShipperAccount } from '@/lib/shipper-api'
 import { cn } from '@/lib/utils'
-import { CarrierStageMappingSection } from '@/pages/apps/CarrierStageMappingSection'
 import { WooCommerceMerchantFlow } from '@/pages/apps/WooCommerceMerchantFlow'
 import { SettingsToast, useSettingsToast } from '@/pages/settings/settings-ui'
 
@@ -111,7 +109,6 @@ export function SettingsChannelConnectionPage() {
 
   const [overview, setOverview] = useState<ChannelOverview | null>(null)
   const [providerView, setProviderView] = useState<ConnectionRequestView | null>(null)
-  const [shipperAccountId, setShipperAccountId] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
   const [syncing, setSyncing] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -139,15 +136,6 @@ export function SettingsChannelConnectionPage() {
     void load()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [token, channelId])
-
-  useEffect(() => {
-    if (!token) return
-    fetchShipperAccount(token)
-      .then((account) => {
-        setShipperAccountId(account?.connected && account?.accountId ? account.accountId : null)
-      })
-      .catch(() => setShipperAccountId(null))
-  }, [token])
 
   if (loading) return <ConnectionSkeleton />
   if (!canManage) {
@@ -256,6 +244,8 @@ export function SettingsChannelConnectionPage() {
 
   const maxDaily = Math.max(1, ...overview.daily.map((d) => d.count))
   const health = overview.health
+  const defaultIncomingStage =
+    overview.incomingStages.find((s) => s.isDefault) ?? overview.incomingStages[0] ?? null
 
   return (
     <div className="w-full">
@@ -533,25 +523,63 @@ export function SettingsChannelConnectionPage() {
                 </Card>
               ) : null}
 
-              {token ? (
-                <Card>
-                  <h3 className="text-[15px] font-semibold text-neutral-900 dark:text-neutral-50">
-                    Correspondance des étapes
-                  </h3>
-                  <p className="mb-4 mt-1 text-[12.5px] text-neutral-500 dark:text-neutral-400">
-                    Étape que chaque statut du transporteur fait rejoindre aux commandes
-                    expédiées via le compte d’expédition du tenant.
-                  </p>
-                  <CarrierStageMappingSection
-                    token={token}
-                    accountId={shipperAccountId}
-                    accountLabel="Shipper"
-                    canManage={canManage}
-                  />
-                </Card>
-              ) : null}
             </>
           )}
+
+          {channel.integration === 'shopify' || channel.integration === 'woocommerce' ? (
+            <Card className="scroll-mt-4" >
+              <div id="commandes-entrantes">
+                <h3 className="text-[15px] font-semibold text-neutral-900 dark:text-neutral-50">
+                  Commandes entrantes
+                </h3>
+                <p className="mb-4 mt-1 text-[12.5px] leading-5 text-neutral-500 dark:text-neutral-400">
+                  Étape où arrivent les nouvelles commandes de ce canal. Par défaut, elles
+                  rejoignent l’étape par défaut du statut « En attente ». Seules les prochaines
+                  commandes sont concernées.
+                </p>
+                <label className="grid max-w-md gap-1.5 text-[12.5px] font-medium text-neutral-700 dark:text-neutral-200">
+                  Étape d’arrivée
+                  <select
+                    aria-label="Étape d’arrivée des commandes de ce canal"
+                    value={channel.incomingStageId ?? ''}
+                    disabled={busy}
+                    onChange={(e) => {
+                      const next = e.target.value
+                      if (!token) return
+                      setBusy(true)
+                      updateChannel(token, channel.id, {
+                        incomingStageId: next === '' ? null : next,
+                      })
+                        .then(() => {
+                          showSuccess('Étape d’arrivée enregistrée')
+                          return load()
+                        })
+                        .catch((err: Error) => showError(err.message))
+                        .finally(() => setBusy(false))
+                    }}
+                    className="h-9 rounded-lg border border-neutral-200 bg-white px-2.5 text-[13px] font-normal text-neutral-900 outline-none dark:border-white/10 dark:bg-[#242424] dark:text-neutral-100"
+                  >
+                    <option value="">
+                      Étape par défaut de « En attente »
+                      {defaultIncomingStage ? ` (${defaultIncomingStage.name})` : ''}
+                    </option>
+                    {overview.incomingStages.map((stage) => (
+                      <option key={stage.id} value={stage.id}>
+                        {stage.name}
+                        {stage.isDefault ? ' — par défaut' : ''}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                {overview.incomingStages.length === 0 ? (
+                  <p className="mt-2 text-[12px] text-neutral-400">
+                    Aucune étape visible pour « En attente » — créez-en depuis Workflow des
+                    commandes → Étapes.
+                  </p>
+                ) : null}
+              </div>
+            </Card>
+          ) : null}
         </div>
 
         {/* Barre latérale */}
@@ -625,7 +653,7 @@ export function SettingsChannelConnectionPage() {
               Paramètres liés
             </h3>
             <ul>
-              <RelatedLink to="/app/settings/workflow/transporteurs" label="Correspondance des étapes" />
+              <RelatedAnchor href="#commandes-entrantes" label="Commandes entrantes" />
               <RelatedLink to="/app/settings/workflow/regles-stock" label="Règles de stock" />
               <RelatedLink
                 to="/app/products/unmapped"
@@ -719,6 +747,20 @@ function Detail({ label, value }: { label: string; value: string }) {
         {value}
       </dd>
     </div>
+  )
+}
+
+function RelatedAnchor({ href, label }: { href: string; label: string }) {
+  return (
+    <li>
+      <a
+        href={href}
+        className="flex items-center justify-between gap-2 rounded-lg px-2 py-2 text-[13.5px] font-medium text-neutral-700 transition-colors hover:bg-neutral-50 dark:text-neutral-200 dark:hover:bg-white/[0.04]"
+      >
+        {label}
+        <ChevronRight className="size-4 text-neutral-300" />
+      </a>
+    </li>
   )
 }
 
