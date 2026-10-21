@@ -4,6 +4,7 @@ import { Loader2 } from 'lucide-react'
 import { canManageTeam } from '@/auth/access'
 import { useAuth } from '@/auth/auth-context'
 import { Switch } from '@/components/ui/switch'
+import { useI18n } from '@/lib/i18n'
 import { fetchPresenceSettings, savePresenceSettings } from '@/lib/team-api'
 import { useMyAccess } from '@/lib/use-my-access'
 import { cn } from '@/lib/utils'
@@ -19,6 +20,7 @@ import {
 
 export function SettingsPresencePage() {
   const { token, user } = useAuth()
+  const { t } = useI18n()
   const { can: canPerm } = useMyAccess(token)
   const manage = canManageTeam(user) || canPerm('users.manage')
   const { toast, showSuccess, showError, dismiss } = useSettingsToast()
@@ -34,7 +36,7 @@ export function SettingsPresencePage() {
         setEnabled(res.autoAbsentEnabled)
         setIdleMinutes(res.idleMinutes)
       })
-      .catch((err) => showError(err instanceof Error ? err.message : 'Erreur'))
+      .catch((err) => showError(err instanceof Error ? err.message : t('common.error')))
       .finally(() => setLoading(false))
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [token])
@@ -42,7 +44,7 @@ export function SettingsPresencePage() {
   if (!manage) {
     return (
       <div className={sx.page}>
-        <SettingsPageHeader title="Présence" description="Absence automatique en cas d’inactivité." />
+        <SettingsPageHeader title={t('settings.presence.title')} description={t('settings.presence.readonlyDesc')} />
         <SettingsReadonlyBanner />
       </div>
     )
@@ -52,28 +54,27 @@ export function SettingsPresencePage() {
   return (
     <div className={sx.page}>
       <SettingsPageHeader
-        title="Présence"
-        description="Qui est disponible pour recevoir des commandes et des tâches."
+        title={t('settings.presence.title')}
+        description={t('settings.presence.desc')}
       />
 
       <SettingsSection
-        title="Absence automatique"
-        description="Un membre inactif trop longtemps est marqué absent ; son travail part chez ses remplaçants."
+        title={t('settings.presence.autoAbsent')}
+        description={t('settings.presence.autoAbsentDesc')}
       >
         <div className="flex items-center justify-between gap-4 border-b border-neutral-200 py-3.5 dark:border-neutral-700">
           <div className="min-w-0">
-            <div className={sx.label}>Absence automatique en cas d’inactivité</div>
+            <div className={sx.label}>{t('settings.presence.autoAbsentIdle')}</div>
             <p className={sx.help}>
-              Quand c’est activé, un membre est marqué absent après le délai ci-dessous sans activité, et
-              présent à nouveau dès son retour. Les commandes et tâches des absents vont à leurs remplaçants.
+              {t('settings.presence.autoAbsentIdleHelp')}
             </p>
           </div>
-          <Switch checked={enabled} onCheckedChange={setEnabled} aria-label="Absence automatique en cas d’inactivité" />
+          <Switch checked={enabled} onCheckedChange={setEnabled} aria-label={t('settings.presence.autoAbsentIdle')} />
         </div>
 
         <div className="py-3.5">
           <label className="block">
-            <span className={sx.label}>Délai d’inactivité (minutes)</span>
+            <span className={sx.label}>{t('settings.presence.idleDelay')}</span>
             <input
               type="number"
               min={1}
@@ -83,7 +84,7 @@ export function SettingsPresencePage() {
               disabled={!enabled}
               onChange={(event) => setIdleMinutes(Number(event.target.value))}
             />
-            <span className={sx.help}>Par défaut : 15 minutes.</span>
+            <span className={sx.help}>{t('settings.presence.idleDefault')}</span>
           </label>
         </div>
 
@@ -97,16 +98,16 @@ export function SettingsPresencePage() {
               setSaving(true)
               try {
                 await savePresenceSettings(token, { autoAbsentEnabled: enabled, idleMinutes })
-                showSuccess('Réglages de présence enregistrés')
+                showSuccess(t('settings.presence.saved'))
               } catch (err) {
-                showError(err instanceof Error ? err.message : 'Erreur')
+                showError(err instanceof Error ? err.message : t('common.error'))
               } finally {
                 setSaving(false)
               }
             }}
           >
             {saving ? <Loader2 className="size-4 animate-spin" /> : null}
-            Enregistrer
+            {t('common.save')}
           </button>
         </div>
       </SettingsSection>

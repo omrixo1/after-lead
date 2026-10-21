@@ -30,6 +30,7 @@ import {
   type SettingsUserRow,
   type WorkTeamDetailed,
 } from '@/lib/team-api'
+import { useI18n } from '@/lib/i18n'
 import { useMyAccess } from '@/lib/use-my-access'
 import { cn } from '@/lib/utils'
 import {
@@ -81,16 +82,27 @@ export function Avatar({
       {isAdmin ? (
         <Crown className="absolute -end-1 -top-1 size-3 text-amber-500" fill="currentColor" />
       ) : null}
-      {presence ? (
-        <span
-          className={cn(
-            'absolute -bottom-0.5 -end-0.5 size-2.5 rounded-full border-2 border-white dark:border-neutral-900',
-            presence === 'ONLINE' ? 'bg-emerald-500' : presence === 'PAUSE' ? 'bg-amber-500' : 'bg-neutral-300',
-          )}
-          title={presence === 'ONLINE' ? 'En ligne' : presence === 'PAUSE' ? 'En pause' : 'Hors ligne'}
-        />
-      ) : null}
+      {presence ? <PresenceDot presence={presence} /> : null}
     </span>
+  )
+}
+
+function PresenceDot({ presence }: { presence: 'ONLINE' | 'PAUSE' | 'OFFLINE' }) {
+  const { t } = useI18n()
+  return (
+    <span
+      className={cn(
+        'absolute -bottom-0.5 -end-0.5 size-2.5 rounded-full border-2 border-white dark:border-neutral-900',
+        presence === 'ONLINE' ? 'bg-emerald-500' : presence === 'PAUSE' ? 'bg-amber-500' : 'bg-neutral-300',
+      )}
+      title={
+        presence === 'ONLINE'
+          ? t('settings.users.presence.online')
+          : presence === 'PAUSE'
+            ? t('settings.users.presence.pause')
+            : t('settings.users.presence.offline')
+      }
+    />
   )
 }
 
@@ -101,6 +113,7 @@ type DrawerState =
 
 export function SettingsUsersPage() {
   const { token, user } = useAuth()
+  const { t } = useI18n()
   const { can: canPerm } = useMyAccess(token)
   const manage = canManageTeam(user) || canPerm('users.manage')
   const [members, setMembers] = useState<SettingsUserRow[]>([])
@@ -135,7 +148,7 @@ export function SettingsUsersPage() {
     if (!token) return
     setLoading(true)
     reload()
-      .catch((err) => setError(err instanceof Error ? err.message : 'Erreur'))
+      .catch((err) => setError(err instanceof Error ? err.message : t('common.error')))
       .finally(() => setLoading(false))
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [token])
@@ -181,7 +194,7 @@ export function SettingsUsersPage() {
   if (!manage) {
     return (
       <div className={sx.page}>
-        <SettingsPageHeader title="Gestion des utilisateurs" description="Utilisateurs, invitations et présence." />
+        <SettingsPageHeader title={t('settings.users.title')} description={t('settings.users.readonlyDesc')} />
         <SettingsReadonlyBanner />
       </div>
     )
@@ -191,12 +204,12 @@ export function SettingsUsersPage() {
   return (
     <div className={sx.page}>
       <SettingsPageHeader
-        title="Gestion des utilisateurs"
-        description="Invitez des membres, gérez leurs équipes, leur présence et leurs remplaçants."
+        title={t('settings.users.title')}
+        description={t('settings.users.desc')}
         action={
           <button type="button" className={sx.btnPrimary} onClick={() => setDrawer({ mode: 'invite' })}>
             <Plus className="size-4" />
-            Inviter un utilisateur
+            {t('settings.users.invite')}
           </button>
         }
       />
@@ -212,12 +225,12 @@ export function SettingsUsersPage() {
             setStatusFilter(event.target.value as StatusFilter)
             setPage(1)
           }}
-          aria-label="Filtrer par statut"
+          aria-label={t('settings.users.filterStatus')}
         >
-          <option value="all">Tous</option>
-          <option value="active">Actifs</option>
-          <option value="invited">Invités</option>
-          <option value="deleted">Supprimés</option>
+          <option value="all">{t('settings.users.status.all')}</option>
+          <option value="active">{t('settings.users.status.active')}</option>
+          <option value="invited">{t('settings.users.status.invited')}</option>
+          <option value="deleted">{t('settings.users.status.deleted')}</option>
         </select>
         <div className="relative w-full max-w-sm">
           <Search className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-neutral-400" />
@@ -229,8 +242,8 @@ export function SettingsUsersPage() {
               setQuery(event.target.value)
               setPage(1)
             }}
-            placeholder="Rechercher un nom ou un email… ( / )"
-            aria-label="Rechercher un utilisateur"
+            placeholder={t('settings.users.searchPlaceholder')}
+            aria-label={t('settings.users.searchLabel')}
           />
         </div>
       </div>
@@ -239,13 +252,13 @@ export function SettingsUsersPage() {
         <table className="w-full min-w-[860px] text-[13px]">
           <thead>
             <tr className="border-b border-neutral-200 text-left text-[11px] font-medium uppercase tracking-wide text-neutral-400 dark:border-neutral-700">
-              <th className="px-3 py-2.5 font-medium">Utilisateur</th>
-              <th className="px-3 py-2.5 font-medium">Email</th>
-              <th className="px-3 py-2.5 font-medium">Téléphone</th>
-              <th className="px-3 py-2.5 font-medium">Équipes</th>
-              <th className="px-3 py-2.5 font-medium">Présence</th>
-              <th className="px-3 py-2.5 font-medium">Remplaçants</th>
-              <th className="w-12 px-2 py-2.5 text-right align-middle font-medium">Actions</th>
+              <th className="px-3 py-2.5 font-medium">{t('settings.users.col.user')}</th>
+              <th className="px-3 py-2.5 font-medium">{t('settings.users.col.email')}</th>
+              <th className="px-3 py-2.5 font-medium">{t('settings.users.col.phone')}</th>
+              <th className="px-3 py-2.5 font-medium">{t('settings.users.col.teams')}</th>
+              <th className="px-3 py-2.5 font-medium">{t('settings.users.col.presence')}</th>
+              <th className="px-3 py-2.5 font-medium">{t('settings.users.col.backups')}</th>
+              <th className="w-12 px-2 py-2.5 text-right align-middle font-medium">{t('settings.users.col.actions')}</th>
             </tr>
           </thead>
           <tbody>
@@ -259,7 +272,7 @@ export function SettingsUsersPage() {
                         <span className="flex items-center gap-2">
                           <span className="truncate font-medium">{row.invitation.email}</span>
                           <span className="shrink-0 rounded-full bg-amber-100 px-1.5 py-0.5 text-[10px] font-medium text-amber-800 dark:bg-amber-500/15 dark:text-amber-200">
-                            En attente
+                            {t('settings.users.pending')}
                           </span>
                         </span>
                       </span>
@@ -288,7 +301,7 @@ export function SettingsUsersPage() {
                       onToggle={() => setMenuFor(menuFor === `inv-${row.invitation.id}` ? null : `inv-${row.invitation.id}`)}
                       items={[
                         {
-                          label: 'Renvoyer l’invitation',
+                          label: t('settings.users.resendInvite'),
                           onClick: async () => {
                             if (!token) return
                             await resendInvitation(token, row.invitation.id)
@@ -296,7 +309,7 @@ export function SettingsUsersPage() {
                           },
                         },
                         {
-                          label: 'Copier le lien d’invitation',
+                          label: t('settings.users.copyInviteLink'),
                           onClick: async () => {
                             if (!token) return
                             const res = await resendInvitation(token, row.invitation.id)
@@ -306,7 +319,7 @@ export function SettingsUsersPage() {
                           },
                         },
                         {
-                          label: 'Annuler l’invitation',
+                          label: t('settings.users.cancelInvite'),
                           danger: true,
                           onClick: async () => {
                             if (!token) return
@@ -351,13 +364,13 @@ export function SettingsUsersPage() {
                       size="sm"
                       checked={row.member.available}
                       disabled={Boolean(row.member.disabledAt)}
-                      disabledReason="Compte désactivé : réactivez le compte pour changer la présence"
+                      disabledReason={t('settings.users.presenceDisabled')}
                       onCheckedChange={async (available) => {
                         if (!token) return
                         await setMemberAvailability(token, row.member.id, available)
                         await reload()
                       }}
-                      aria-label={`Présence de ${row.member.user.fullName ?? row.member.user.email}`}
+                      aria-label={t('settings.users.presenceOf', { name: row.member.user.fullName ?? row.member.user.email })}
                     />
                   </td>
                   <td className="px-3 py-2.5">
@@ -379,7 +392,7 @@ export function SettingsUsersPage() {
                           <button
                             type="button"
                             className="ms-1.5 flex size-6 items-center justify-center rounded-full border border-dashed border-neutral-300 text-neutral-500 hover:bg-neutral-50 dark:border-neutral-600 dark:hover:bg-neutral-800"
-                            aria-label="Choisir les remplaçants"
+                            aria-label={t('settings.users.chooseBackups')}
                           >
                             <Plus className="size-3.5" />
                           </button>
@@ -406,11 +419,11 @@ export function SettingsUsersPage() {
                       onToggle={() => setMenuFor(menuFor === row.member.id ? null : row.member.id)}
                       items={[
                         {
-                          label: 'Modifier les rôles',
+                          label: t('settings.users.editRoles'),
                           onClick: () => setDrawer({ mode: 'edit', member: row.member }),
                         },
                         {
-                          label: 'Réinitialiser le mot de passe',
+                          label: t('settings.users.resetPassword'),
                           onClick: async () => {
                             if (!token) return
                             const res = await resetMemberPassword(token, row.member.id)
@@ -418,7 +431,7 @@ export function SettingsUsersPage() {
                           },
                         },
                         {
-                          label: 'Supprimer l’utilisateur',
+                          label: t('settings.users.deleteUser'),
                           danger: true,
                           onClick: () => setConfirmDelete(row.member),
                         },
@@ -431,7 +444,7 @@ export function SettingsUsersPage() {
             {pageRows.length === 0 ? (
               <tr>
                 <td colSpan={7} className="px-3 py-8 text-center text-neutral-500">
-                  Aucun utilisateur ne correspond.
+                  {t('settings.users.empty')}
                 </td>
               </tr>
             ) : null}
@@ -440,15 +453,13 @@ export function SettingsUsersPage() {
       </div>
 
       <div className="mt-3 flex items-center justify-between text-[13px] text-neutral-500">
-        <span>
-          {rows.length} utilisateur{rows.length > 1 ? 's' : ''} · Page {page}/{pageCount}
-        </span>
+        <span>{t('settings.users.count', { count: rows.length, page, pageCount })}</span>
         <span className="flex gap-2">
           <button type="button" className={sx.btnSecondary} disabled={page <= 1} onClick={() => setPage(page - 1)}>
-            Précédent
+            {t('common.previous')}
           </button>
           <button type="button" className={sx.btnSecondary} disabled={page >= pageCount} onClick={() => setPage(page + 1)}>
-            Suivant
+            {t('common.next')}
           </button>
         </span>
       </div>
@@ -473,10 +484,9 @@ export function SettingsUsersPage() {
       {inviteLink ? (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
           <div className="w-full max-w-md rounded-2xl bg-white p-5 shadow-xl dark:bg-neutral-900">
-            <p className="text-[15px] font-semibold">Lien d’invitation</p>
+            <p className="text-[15px] font-semibold">{t('settings.users.inviteLinkTitle')}</p>
             <p className="mt-1 text-[13px] leading-5 text-neutral-500">
-              Aucun envoi d’email n’est configuré pour le moment : partagez ce lien directement à la
-              personne invitée. Il expire dans 72 h.
+              {t('settings.users.inviteLinkBody')}
             </p>
             <div className="mt-4 flex gap-2">
               <input
@@ -497,12 +507,12 @@ export function SettingsUsersPage() {
                   }
                 }}
               >
-                {copied ? 'Copié ✓' : 'Copier le lien'}
+                {copied ? t('settings.users.copied') : t('settings.users.copyLink')}
               </button>
             </div>
             <div className="mt-5 flex justify-end">
               <button type="button" className={sx.btnSecondary} onClick={() => setInviteLink(null)}>
-                Fermer
+                {t('common.close')}
               </button>
             </div>
           </div>
@@ -512,14 +522,13 @@ export function SettingsUsersPage() {
       {confirmDelete ? (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
           <div className="w-full max-w-md rounded-2xl bg-white p-5 shadow-xl dark:bg-neutral-900">
-            <p className="text-[15px] font-semibold">Supprimer l’utilisateur ?</p>
+            <p className="text-[15px] font-semibold">{t('settings.users.deleteTitle')}</p>
             <p className="mt-1 text-[13px] leading-5 text-neutral-500">
-              « {confirmDelete.user.fullName || confirmDelete.user.email} » perdra l’accès à cet espace. Ses
-              commandes assignées resteront dans l’historique.
+              {t('settings.users.deleteBody', { name: confirmDelete.user.fullName || confirmDelete.user.email })}
             </p>
             <div className="mt-5 flex justify-end gap-2">
               <button type="button" className={sx.btnSecondary} onClick={() => setConfirmDelete(null)}>
-                Annuler
+                {t('common.cancel')}
               </button>
               <button
                 type="button"
@@ -531,12 +540,12 @@ export function SettingsUsersPage() {
                     setConfirmDelete(null)
                     await reload()
                   } catch (err) {
-                    setError(err instanceof Error ? err.message : 'Erreur')
+                    setError(err instanceof Error ? err.message : t('common.error'))
                     setConfirmDelete(null)
                   }
                 }}
               >
-                Supprimer
+                {t('common.delete')}
               </button>
             </div>
           </div>
@@ -546,16 +555,16 @@ export function SettingsUsersPage() {
       {tempPassword ? (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
           <div className="w-full max-w-md rounded-2xl bg-white p-5 shadow-xl dark:bg-neutral-900">
-            <p className="text-[15px] font-semibold">Mot de passe temporaire</p>
+            <p className="text-[15px] font-semibold">{t('settings.users.tempPasswordTitle')}</p>
             <p className="mt-1 text-[13px] leading-5 text-neutral-500">
-              Transmettez-le au membre : il devra le changer à la prochaine connexion.
+              {t('settings.users.tempPasswordBody')}
             </p>
             <p className="mt-3 select-all rounded-lg bg-neutral-100 px-3 py-2 font-mono text-[14px] dark:bg-neutral-800">
               {tempPassword}
             </p>
             <div className="mt-5 flex justify-end">
               <button type="button" className={sx.btnPrimary} onClick={() => setTempPassword(null)}>
-                Terminé
+                {t('settings.users.done')}
               </button>
             </div>
           </div>
@@ -574,6 +583,7 @@ function RowMenu({
   onToggle: () => void
   items: Array<{ label: string; danger?: boolean; onClick: () => void | Promise<void> }>
 }) {
+  const { t } = useI18n()
   return (
     <DropdownMenu
       open={open}
@@ -585,7 +595,7 @@ function RowMenu({
         <button
           type="button"
           className="flex size-8 items-center justify-center rounded-lg text-neutral-500 hover:bg-neutral-100 hover:text-neutral-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50 dark:hover:bg-neutral-800"
-          aria-label="Actions"
+          aria-label={t('settings.users.actions')}
           aria-expanded={open}
         >
           <MoreHorizontal className="size-4" />
@@ -619,11 +629,12 @@ function BackupsPopover({
   onClose: () => void
   onSave: (ids: string[]) => Promise<void>
 }) {
+  const { t } = useI18n()
   const [selected, setSelected] = useState<string[]>(member.backupUserIds)
   return (
     <span className="block">
         <span className="block px-1 pb-1 text-[12px] font-medium text-neutral-500">
-          Remplaçants de {member.user.fullName || member.user.email}
+          {t('settings.users.backupsOf', { name: member.user.fullName || member.user.email })}
         </span>
         <span className="block max-h-48 overflow-y-auto">
           {candidates.map((candidate) => {
@@ -648,15 +659,15 @@ function BackupsPopover({
             )
           })}
           {candidates.length === 0 ? (
-            <span className="block px-1.5 py-2 text-[12px] text-neutral-400">Aucun autre utilisateur actif.</span>
+            <span className="block px-1.5 py-2 text-[12px] text-neutral-400">{t('settings.users.noOtherUser')}</span>
           ) : null}
         </span>
         <span className="mt-1 flex justify-end gap-2 border-t border-neutral-100 pt-2 dark:border-neutral-800">
           <button type="button" className={sx.btnSecondary} onClick={onClose}>
-            Annuler
+            {t('common.cancel')}
           </button>
           <button type="button" className={sx.btnPrimary} onClick={() => void onSave(selected)}>
-            Enregistrer
+            {t('common.save')}
           </button>
         </span>
     </span>
@@ -679,6 +690,7 @@ function UserDrawer({
   onInviteCreated?: (link: string) => void
 }) {
   const { token } = useAuth()
+  const { t } = useI18n()
   const [email, setEmail] = useState('')
   const [isAdmin, setIsAdmin] = useState(false)
   const [teamIds, setTeamIds] = useState<string[]>([])
@@ -709,14 +721,14 @@ function UserDrawer({
     if (!member) return null
     const chosen = teams.filter((team) => teamIds.includes(team.id))
     if (chosen.some((team) => !team.restrictStages)) {
-      return 'Aucune limite d’étape : une des équipes de ce membre voit toutes les étapes.'
+      return t('settings.users.stageHelpUnlimited')
     }
     const viewable = new Set<string>()
     for (const team of chosen) {
       for (const row of team.stageAccess) if (row.canView || row.canManage) viewable.add(row.stageId)
     }
-    return `Accès restreint : ${viewable.size} étape${viewable.size > 1 ? 's' : ''} visible${viewable.size > 1 ? 's' : ''} via ses équipes.`
-  }, [member, teams, teamIds])
+    return t('settings.users.stageHelpRestricted', { count: viewable.size })
+  }, [member, teams, teamIds, t])
 
   async function save() {
     if (!token || !state) return
@@ -758,7 +770,7 @@ function UserDrawer({
       }
       await onSaved()
     } catch (err) {
-      setFormError(err instanceof Error ? err.message : 'Erreur')
+      setFormError(err instanceof Error ? err.message : t('common.error'))
     } finally {
       setBusy(false)
     }
@@ -771,12 +783,12 @@ function UserDrawer({
           <>
             <SheetHeader className="shrink-0 border-b border-neutral-200 px-5 py-4 pe-12 dark:border-neutral-700">
               <SheetTitle className="text-[16px] font-semibold">
-                {state.mode === 'invite' ? 'Inviter un utilisateur' : 'Modifier les rôles'}
+                {state.mode === 'invite' ? t('settings.users.drawerInviteTitle') : t('settings.users.drawerEditTitle')}
               </SheetTitle>
               <SheetDescription className="text-[13px] text-neutral-500">
                 {state.mode === 'invite'
-                  ? 'Un email d’invitation est envoyé ; le membre apparaît « En attente » tant qu’il n’a pas accepté.'
-                  : 'Rôle administrateur et équipes du membre.'}
+                  ? t('settings.users.drawerInviteDesc')
+                  : t('settings.users.drawerEditDesc')}
               </SheetDescription>
             </SheetHeader>
 
@@ -797,14 +809,14 @@ function UserDrawer({
               ) : (
                 <label className="block">
                   <span className={sx.label}>
-                    Email <span className="text-red-600">*</span>
+                    {t('settings.users.email')} <span className="text-red-600">*</span>
                   </span>
                   <input
                     type="email"
                     className={cn(sx.control, 'mt-1.5')}
                     value={email}
                     autoFocus
-                    placeholder="membre@exemple.tn"
+                    placeholder={t('settings.users.emailPlaceholder')}
                     onChange={(event) => setEmail(event.target.value)}
                   />
                 </label>
@@ -812,18 +824,18 @@ function UserDrawer({
 
               <div className="flex items-center justify-between gap-4 rounded-xl border border-neutral-200 px-3.5 py-3 dark:border-neutral-700">
                 <div className="min-w-0">
-                  <p className="text-[13px] font-medium">Admin</p>
+                  <p className="text-[13px] font-medium">{t('settings.users.admin')}</p>
                   <p className="mt-0.5 text-[12px] leading-5 text-neutral-500">
-                    Toutes les permissions, toutes les étapes, sans les règles d’équipe.
+                    {t('settings.users.adminHelp')}
                   </p>
                 </div>
-                <Switch checked={isAdmin} onCheckedChange={setIsAdmin} aria-label="Admin" />
+                <Switch checked={isAdmin} onCheckedChange={setIsAdmin} aria-label={t('settings.users.admin')} />
               </div>
 
               <div>
                 <div className="flex items-center justify-between">
                   <span className={sx.label}>
-                    Équipes <span className="font-normal text-neutral-400">{teamIds.length}/{teams.length}</span>
+                    {t('settings.users.teams')} <span className="font-normal text-neutral-400">{teamIds.length}/{teams.length}</span>
                   </span>
                   <button
                     type="button"
@@ -831,7 +843,7 @@ function UserDrawer({
                     onClick={() => setShowNewTeam(!showNewTeam)}
                   >
                     <Plus className="size-3.5" />
-                    Créer une équipe
+                    {t('settings.users.createTeam')}
                   </button>
                 </div>
                 {showNewTeam ? (
@@ -839,7 +851,7 @@ function UserDrawer({
                     <input
                       className={cn(sx.control, 'flex-1')}
                       value={newTeamName}
-                      placeholder="Nom de l’équipe"
+                      placeholder={t('settings.users.teamNamePlaceholder')}
                       onChange={(event) => setNewTeamName(event.target.value)}
                     />
                     <button
@@ -855,7 +867,7 @@ function UserDrawer({
                         await onTeamsChanged()
                       }}
                     >
-                      Créer
+                      {t('settings.users.create')}
                     </button>
                   </div>
                 ) : null}
@@ -884,14 +896,14 @@ function UserDrawer({
                         />
                         <span className="min-w-0 flex-1 truncate text-[13px] font-medium">{team.name}</span>
                         <span className="text-[12px] text-neutral-400">
-                          {team.members.length} membre{team.members.length > 1 ? 's' : ''}
+                          {t('settings.users.memberCount', { count: team.members.length })}
                         </span>
                       </label>
                     )
                   })}
                   {teams.length === 0 ? (
                     <p className="rounded-lg bg-neutral-50 px-3 py-2 text-[12px] text-neutral-500 dark:bg-neutral-900">
-                      Aucune équipe pour le moment — créez-en une avec le bouton +.
+                      {t('settings.users.noTeamYet')}
                     </p>
                   ) : null}
                 </div>
@@ -905,7 +917,7 @@ function UserDrawer({
 
             <div className="flex shrink-0 items-center justify-end gap-2 border-t border-neutral-200 px-5 py-4 dark:border-neutral-700">
               <button type="button" className={sx.btnSecondary} onClick={onClose}>
-                Annuler
+                {t('common.cancel')}
               </button>
               <button
                 type="button"
@@ -914,7 +926,7 @@ function UserDrawer({
                 onClick={() => void save()}
               >
                 {busy ? <Loader2 className="size-4 animate-spin" /> : null}
-                Enregistrer
+                {t('common.save')}
               </button>
             </div>
           </>

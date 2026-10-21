@@ -1,26 +1,28 @@
 import { NavLink, Outlet } from 'react-router-dom'
 
+import { useI18n, type MessageKey } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 import { SettingsPageHeader, sx } from '@/pages/settings/settings-ui'
 
-const TABS = [
-  { to: '/app/settings/workflow', label: 'Étapes', end: true },
-  { to: '/app/settings/workflow/regles-stock', label: 'Règles de stock', end: false },
-  { to: '/app/settings/workflow/transporteurs', label: 'Étapes transporteurs', end: false },
-  { to: '/app/settings/workflow/creation', label: 'Création de commande', end: false },
-] as const
+const TABS: Array<{ to: string; key: MessageKey; end: boolean }> = [
+  { to: '/app/settings/workflow', key: 'settings.workflowGroup.tab.stages', end: true },
+  { to: '/app/settings/workflow/regles-stock', key: 'settings.workflowGroup.tab.stockRules', end: false },
+  { to: '/app/settings/workflow/transporteurs', key: 'settings.workflowGroup.tab.carrierStages', end: false },
+  { to: '/app/settings/workflow/creation', key: 'settings.workflowGroup.tab.orderCreation', end: false },
+]
 
 /** Groupe « Workflow des commandes » : Étapes · Règles de stock · Transporteurs · Création. */
 export function WorkflowGroupLayout() {
+  const { t } = useI18n()
   return (
     <div className={sx.page}>
       <SettingsPageHeader
-        title="Workflow des commandes"
-        description="Les étapes affichées dans Commandes, ce que chaque étape fait au stock, la correspondance avec les transporteurs et les défauts de création."
+        title={t('settings.nav.workflow')}
+        description={t('settings.workflowGroup.desc')}
       />
       <div
         role="tablist"
-        aria-label="Workflow des commandes"
+        aria-label={t('settings.nav.workflow')}
         className="mb-6 flex gap-1 overflow-x-auto border-b border-neutral-200 dark:border-neutral-700"
       >
         {TABS.map((tab) => (
@@ -38,7 +40,7 @@ export function WorkflowGroupLayout() {
               )
             }
           >
-            {tab.label}
+            {t(tab.key)}
           </NavLink>
         ))}
       </div>

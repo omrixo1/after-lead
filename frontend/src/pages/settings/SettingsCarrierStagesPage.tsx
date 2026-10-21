@@ -3,6 +3,7 @@ import { Truck } from 'lucide-react'
 
 import { canManageApps } from '@/auth/access'
 import { useAuth } from '@/auth/auth-context'
+import { useI18n } from '@/lib/i18n'
 import { fetchShipperAccount, type ShipperAccount } from '@/lib/shipper-api'
 import { CarrierStageMappingSection } from '@/pages/apps/CarrierStageMappingSection'
 import { SettingsPageSkeleton, SettingsReadonlyBanner, sx } from '@/pages/settings/settings-ui'
@@ -14,6 +15,7 @@ import { SettingsPageSkeleton, SettingsReadonlyBanner, sx } from '@/pages/settin
  */
 export function SettingsCarrierStagesPage() {
   const { token, user } = useAuth()
+  const { t } = useI18n()
   const canManage = canManageApps(user)
   const [account, setAccount] = useState<ShipperAccount | null>(null)
   const [loading, setLoading] = useState(true)
@@ -59,12 +61,10 @@ export function SettingsCarrierStagesPage() {
             </span>
             <div>
               <h2 className="text-[15px] font-semibold text-neutral-900 dark:text-neutral-50">
-                Aucun transporteur connecté
+                {t('settings.carrierStages.noCarrier')}
               </h2>
               <p className="mt-1 max-w-xl text-[13px] leading-5 text-neutral-600 dark:text-neutral-300">
-                Connectez Shipper dans Applications pour recevoir les statuts de livraison. Vous
-                pouvez déjà régler ci-dessous l’étape par défaut que chaque statut fera rejoindre
-                aux commandes.
+                {t('settings.carrierStages.noCarrierHelp')}
               </p>
             </div>
           </div>

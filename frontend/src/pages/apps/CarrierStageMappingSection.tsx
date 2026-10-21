@@ -7,20 +7,25 @@ import {
 } from '@/lib/carrier-stage-mapping-api'
 import type { OrderStatusApi } from '@/lib/orders-api'
 import { fetchWorkflow, type WorkflowStage } from '@/lib/workflow-api'
+import { useI18n, type MessageKey } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 
-/** Statuts normalisés productibles par un transporteur (libellés demandés). */
-const CARRIER_STATUS_LABELS: Array<{ status: OrderStatusApi; label: string }> = [
-  { status: 'AT_FULFILLMENT', label: 'Envoyée au fulfillment' },
-  { status: 'SHIPPED', label: 'Expédiée' },
-  { status: 'OUT_FOR_DELIVERY', label: 'En livraison' },
-  { status: 'DELIVERY_FAILED', label: 'Échec livraison' },
-  { status: 'DELIVERED', label: 'Livrée' },
-  { status: 'PAID', label: 'Payée' },
-  { status: 'RETURN_IN_TRANSIT', label: 'Retour en cours' },
-  { status: 'RETURNED', label: 'Retournée' },
-  { status: 'CANCELLED', label: 'Annulée' },
+/** Statuts normalisés productibles par un transporteur (libellés = statuts système). */
+const CARRIER_STATUSES: OrderStatusApi[] = [
+  'AT_FULFILLMENT',
+  'SHIPPED',
+  'OUT_FOR_DELIVERY',
+  'DELIVERY_FAILED',
+  'DELIVERED',
+  'PAID',
+  'RETURN_IN_TRANSIT',
+  'RETURNED',
+  'CANCELLED',
 ]
+
+function statusLabelKey(status: OrderStatusApi): MessageKey {
+  return `workflow.status.${status}` as MessageKey
+}
 
 const SELECT_CLASS =
   'h-9 w-full max-w-56 rounded-lg border border-neutral-200 bg-white px-2 text-[13px] text-neutral-800 outline-none focus:border-neutral-400 focus:ring-2 focus:ring-neutral-900/10 disabled:opacity-50 dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-100 dark:focus:ring-white/15'
@@ -40,6 +45,7 @@ type Props = {
  * par statut brut précis.
  */
 export function CarrierStageMappingSection({ token, accountId, accountLabel, canManage }: Props) {
+  const { t } = useI18n()
   const [mappings, setMappings] = useState<CarrierStageMapping[]>([])
   const [stages, setStages] = useState<WorkflowStage[]>([])
   const [error, setError] = useState<string | null>(null)
@@ -98,19 +104,19 @@ export function CarrierStageMappingSection({ token, accountId, accountLabel, can
       const next = await fetchCarrierStageMappings(token)
       setMappings(next.items)
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Erreur')
+      setError(err instanceof Error ? err.message : t('common.error'))
     }
   }
 
   function renderRows(scopeAccountId: string | null, emptyLabel: string) {
-    return CARRIER_STATUS_LABELS.map(({ status, label }) => {
+    return CARRIER_STATUSES.map((status) => {
       const options = stagesByStatus.get(status) ?? []
       return (
         <div
           key={status}
           className="flex flex-wrap items-center justify-between gap-2 border-b border-neutral-100 py-2 last:border-0 dark:border-white/[0.06]"
         >
-          <span className="text-[13px] text-neutral-700 dark:text-neutral-200">{label}</span>
+          <span className="text-[13px] text-neutral-700 dark:text-neutral-200">{t(statusLabelKey(status))}</span>
           <select
             className={SELECT_CLASS}
             disabled={!canManage}
@@ -145,37 +151,33 @@ export function CarrierStageMappingSection({ token, accountId, accountLabel, can
       <div className="overflow-hidden rounded-2xl border border-neutral-200 bg-white dark:border-neutral-800 dark:bg-[#242424]">
         <div className="border-b border-neutral-100 px-5 py-3.5 dark:border-white/[0.06]">
           <h2 className="text-[14px] font-semibold text-neutral-900 dark:text-neutral-100">
-            Étape par défaut pour toutes les sociétés de livraison
+            {t('settings.carrierStages.defaultTitle')}
           </h2>
           <p className="mt-0.5 text-[12px] text-neutral-500">
-            Appliquée à tous les transporteurs, sauf surcharge dans le compte ci-dessous. Le statut
-            du transporteur est d’abord converti en statut global (correspondance fixe du
-            fournisseur), puis la commande rejoint l’étape choisie ici.
+            {t('settings.carrierStages.defaultHelp')}
           </p>
         </div>
-        <div className="px-5 py-2">{renderRows(null, 'Étape par défaut du statut')}</div>
+        <div className="px-5 py-2">{renderRows(null, t('settings.carrierStages.defaultOption'))}</div>
       </div>
 
       {accountId ? (
       <div className="overflow-hidden rounded-2xl border border-neutral-200 bg-white dark:border-neutral-800 dark:bg-[#242424]">
         <div className="border-b border-neutral-100 px-5 py-3.5 dark:border-white/[0.06]">
           <h2 className="text-[14px] font-semibold text-neutral-900 dark:text-neutral-100">
-            Correspondance des étapes — {accountLabel}
+            {t('settings.carrierStages.mappingTitle', { account: accountLabel })}
           </h2>
           <p className="mt-0.5 text-[12px] text-neutral-500">
-            Une ligne par statut que {accountLabel} peut produire. « Hériter » laisse s’appliquer le
-            défaut ci-dessus, sinon l’étape par défaut du statut.
+            {t('settings.carrierStages.mappingHelp', { account: accountLabel })}
           </p>
         </div>
-        <div className="px-5 py-2">{renderRows(accountId, 'Hériter du défaut')}</div>
+        <div className="px-5 py-2">{renderRows(accountId, t('settings.carrierStages.inheritOption'))}</div>
 
         <div className="border-t border-neutral-100 px-5 py-4 dark:border-white/[0.06]">
           <h3 className="text-[13px] font-semibold text-neutral-900 dark:text-neutral-100">
-            Avancé : statut brut précis
+            {t('settings.carrierStages.advancedTitle')}
           </h3>
           <p className="mt-0.5 text-[12px] text-neutral-500">
-            Ex. « on_hold » (échec livraison chez Shipper) vers une étape précise du même statut
-            global. Prioritaire sur la ligne du statut ci-dessus.
+            {t('settings.carrierStages.advancedHelp')}
           </p>
           {rawMappings.length > 0 ? (
             <ul className="mt-3 space-y-1.5">
@@ -188,7 +190,7 @@ export function CarrierStageMappingSection({ token, accountId, accountLabel, can
                     <code className="rounded bg-neutral-200/70 px-1 py-0.5 text-[11.5px] dark:bg-white/10">
                       {row.rawStatus}
                     </code>{' '}
-                    → {stages.find((stage) => stage.id === row.stageId)?.name ?? 'Étape supprimée'}
+                    → {stages.find((stage) => stage.id === row.stageId)?.name ?? t('settings.carrierStages.deletedStage')}
                   </span>
                   {canManage ? (
                     <button
@@ -196,7 +198,7 @@ export function CarrierStageMappingSection({ token, accountId, accountLabel, can
                       className="text-red-600 hover:underline dark:text-red-300"
                       onClick={() => void save(accountId, row.globalStatus, row.rawStatus, null)}
                     >
-                      Supprimer
+                      {t('common.delete')}
                     </button>
                   ) : null}
                 </li>
@@ -206,7 +208,7 @@ export function CarrierStageMappingSection({ token, accountId, accountLabel, can
           {canManage ? (
             <div className="mt-3 flex flex-wrap items-end gap-2">
               <label className="block">
-                <span className="mb-1 block text-[11.5px] font-medium text-neutral-500">Statut brut</span>
+                <span className="mb-1 block text-[11.5px] font-medium text-neutral-500">{t('settings.carrierStages.rawStatus')}</span>
                 <input
                   value={rawDraft}
                   onChange={(event) => setRawDraft(event.target.value)}
@@ -215,7 +217,7 @@ export function CarrierStageMappingSection({ token, accountId, accountLabel, can
                 />
               </label>
               <label className="block">
-                <span className="mb-1 block text-[11.5px] font-medium text-neutral-500">Statut global</span>
+                <span className="mb-1 block text-[11.5px] font-medium text-neutral-500">{t('settings.carrierStages.globalStatus')}</span>
                 <select
                   className={cn(SELECT_CLASS, 'w-44')}
                   value={rawStatusChoice}
@@ -224,21 +226,21 @@ export function CarrierStageMappingSection({ token, accountId, accountLabel, can
                     setRawStageChoice('')
                   }}
                 >
-                  {CARRIER_STATUS_LABELS.map(({ status, label }) => (
+                  {CARRIER_STATUSES.map((status) => (
                     <option key={status} value={status}>
-                      {label}
+                      {t(statusLabelKey(status))}
                     </option>
                   ))}
                 </select>
               </label>
               <label className="block">
-                <span className="mb-1 block text-[11.5px] font-medium text-neutral-500">Étape</span>
+                <span className="mb-1 block text-[11.5px] font-medium text-neutral-500">{t('settings.carrierStages.stage')}</span>
                 <select
                   className={cn(SELECT_CLASS, 'w-44')}
                   value={rawStageChoice}
                   onChange={(event) => setRawStageChoice(event.target.value)}
                 >
-                  <option value="">Choisir…</option>
+                  <option value="">{t('settings.carrierStages.choose')}</option>
                   {rawStageOptions.map((stage) => (
                     <option key={stage.id} value={stage.id}>
                       {stage.name}
@@ -257,7 +259,7 @@ export function CarrierStageMappingSection({ token, accountId, accountLabel, can
                   })
                 }}
               >
-                Ajouter
+                {t('settings.carrierStages.add')}
               </button>
             </div>
           ) : null}

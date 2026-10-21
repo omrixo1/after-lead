@@ -21,6 +21,7 @@ import {
 } from 'lucide-react'
 
 import { ApiError } from '@/lib/api'
+import { useI18n, type MessageKey } from '@/lib/i18n'
 import { useAuth } from '@/auth/auth-context'
 import { Switch } from '@/components/ui/switch'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
@@ -43,6 +44,14 @@ import {
 } from '@/lib/workflow-api'
 import { cn } from '@/lib/utils'
 import { SettingsPageSkeleton, sx } from '@/pages/settings/settings-ui'
+
+function statusLabelKey(status: OrderStatusApi): MessageKey {
+  return `workflow.status.${status}` as MessageKey
+}
+
+function statusHintKey(status: OrderStatusApi): MessageKey {
+  return `workflow.statusHint.${status}` as MessageKey
+}
 
 type GlobalRow = {
   status: OrderStatusApi
@@ -76,6 +85,7 @@ const emptyDraft = (color: string, status: OrderStatusApi): Draft => ({
 
 export function WorkflowPage() {
   const { token } = useAuth()
+  const { t } = useI18n()
   const [stages, setStages] = useState<WorkflowStage[]>([])
   const [palette, setPalette] = useState<string[]>([])
   const [globals, setGlobals] = useState<GlobalRow[]>([])
@@ -104,7 +114,7 @@ export function WorkflowPage() {
     if (!token) return
     setLoading(true)
     reload()
-      .catch((err) => setError(err instanceof Error ? err.message : 'Erreur'))
+      .catch((err) => setError(err instanceof Error ? err.message : t('common.error')))
       .finally(() => setLoading(false))
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [token])
@@ -122,10 +132,9 @@ export function WorkflowPage() {
     const needle = query.trim().toLowerCase()
     if (!needle) return stages
     return stages.filter(
-      (stage) =>
-        stage.name.toLowerCase().includes(needle) || stage.globalLabel.toLowerCase().includes(needle),
+      (stage) => stage.name.toLowerCase().includes(needle) || t(statusLabelKey(stage.globalStatus)).toLowerCase().includes(needle),
     )
-  }, [stages, query])
+  }, [stages, query, t])
 
 
   function openCreate(status?: OrderStatusApi) {
@@ -181,7 +190,7 @@ export function WorkflowPage() {
         setMoveOrders({ targetId: '' })
         return
       }
-      setSaveError(err instanceof Error ? err.message : 'Erreur')
+      setSaveError(err instanceof Error ? err.message : t('common.error'))
     } finally {
       setSaving(false)
     }
@@ -193,7 +202,7 @@ export function WorkflowPage() {
       await updateStage(token, stage.id, { enabled })
       await reload()
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Erreur')
+      setError(err instanceof Error ? err.message : t('common.error'))
     }
   }
 
@@ -247,7 +256,7 @@ export function WorkflowPage() {
       setSelectedIds(new Set())
       await reload()
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Erreur')
+      setError(err instanceof Error ? err.message : t('common.error'))
       await reload()
     }
   }
@@ -260,7 +269,7 @@ export function WorkflowPage() {
     try {
       for (const stage of chosen.filter((row) => row.orderCount === 0)) await deleteStage(token, stage.id)
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Erreur')
+      setError(err instanceof Error ? err.message : t('common.error'))
       await reload()
       return
     }
@@ -286,14 +295,14 @@ export function WorkflowPage() {
             className={cn(sx.control, 'ps-9')}
             value={query}
             onChange={(event) => setQuery(event.target.value)}
-            placeholder="Rechercher une étape…"
-            aria-label="Rechercher une étape"
+            placeholder={t('settings.workflow.searchStage')}
+            aria-label={t('settings.workflow.searchStageLabel')}
           />
         </div>
         <div className="flex items-center gap-2 self-start sm:self-auto">
           <button type="button" className={sx.btnPrimary} onClick={() => openCreate()}>
             <Plus className="size-4" />
-            Nouvelle étape
+            {t('settings.workflow.newStage')}
           </button>
         </div>
       </div>
@@ -303,21 +312,19 @@ export function WorkflowPage() {
 
       {selectedIds.size > 0 ? (
         <div className="mb-3 flex flex-wrap items-center gap-2 rounded-xl border border-neutral-200 bg-white px-3 py-2 dark:border-neutral-700 dark:bg-neutral-900">
-          <span className="text-[13px] font-medium">
-            {selectedIds.size} étape{selectedIds.size > 1 ? 's' : ''} sélectionnée{selectedIds.size > 1 ? 's' : ''}
-          </span>
+          <span className="text-[13px] font-medium">{t('settings.workflow.selectedCount', { count: selectedIds.size })}</span>
           <span className="mx-1 h-4 w-px bg-neutral-200 dark:bg-neutral-700" />
           <button type="button" className="text-[13px] font-medium text-neutral-700 hover:underline dark:text-neutral-200" onClick={() => void bulkSetEnabled(true)}>
-            Afficher
+            {t('settings.workflow.show')}
           </button>
           <button type="button" className="text-[13px] font-medium text-neutral-700 hover:underline dark:text-neutral-200" onClick={() => void bulkSetEnabled(false)}>
-            Masquer
+            {t('settings.workflow.hide')}
           </button>
           <button type="button" className="text-[13px] font-medium text-red-700 hover:underline" onClick={() => void bulkDelete()}>
-            Supprimer
+            {t('settings.workflow.delete')}
           </button>
           <button type="button" className="ms-auto text-[13px] text-neutral-500 hover:underline" onClick={() => setSelectedIds(new Set())}>
-            Tout désélectionner
+            {t('settings.workflow.deselectAll')}
           </button>
         </div>
       ) : null}
@@ -332,17 +339,17 @@ export function WorkflowPage() {
                   <input
                     type="checkbox"
                     className="size-3.5 accent-neutral-900 dark:accent-neutral-100"
-                    aria-label="Tout sélectionner"
+                    aria-label={t('settings.workflow.selectAll')}
                     checked={filteredStages.length > 0 && filteredStages.every((stage) => selectedIds.has(stage.id))}
                     onChange={(event) =>
                       setSelectedIds(event.target.checked ? new Set(filteredStages.map((stage) => stage.id)) : new Set())
                     }
                   />
                 </th>
-                <th className="px-3 py-2.5 font-medium">Étape</th>
-                <th className="px-3 py-2.5 font-medium">Statut système</th>
-                <th className="w-px whitespace-nowrap px-3 py-2.5 text-right font-medium">Équipes</th>
-                <th className="w-px whitespace-nowrap px-3 py-2.5 text-right font-medium">Affichée</th>
+                <th className="px-3 py-2.5 font-medium">{t('settings.workflow.col.stage')}</th>
+                <th className="px-3 py-2.5 font-medium">{t('settings.workflow.col.systemStatus')}</th>
+                <th className="w-px whitespace-nowrap px-3 py-2.5 text-right font-medium">{t('settings.workflow.col.teams')}</th>
+                <th className="w-px whitespace-nowrap px-3 py-2.5 text-right font-medium">{t('settings.workflow.col.visible')}</th>
               </tr>
             </thead>
             <SortableContext items={filteredStages.map((stage) => stage.id)} strategy={verticalListSortingStrategy}>
@@ -371,17 +378,17 @@ export function WorkflowPage() {
           </table>
         </DndContext>
         {filteredStages.length === 0 ? (
-          <p className="px-3 py-6 text-center text-[13px] text-neutral-500">Aucune étape ne correspond à « {query} ».</p>
+          <p className="px-3 py-6 text-center text-[13px] text-neutral-500">{t('settings.workflow.noStageMatch', { query })}</p>
         ) : null}
       </div>
 
       <p className="mt-3 text-[13px] text-neutral-500 dark:text-neutral-400">
-        Où vont les commandes après un appel ?{' '}
+        {t('settings.workflow.afterCall')}{' '}
         <Link
           to="/app/settings/confirmation"
           className="font-medium text-neutral-700 underline-offset-2 hover:underline dark:text-neutral-200"
         >
-          Réglages → Confirmation
+          {t('settings.workflow.confirmationLink')}
         </Link>
       </p>
 
@@ -397,42 +404,42 @@ export function WorkflowPage() {
             >
               <SheetHeader className="shrink-0 border-b border-neutral-200 px-5 py-4 pe-12 dark:border-neutral-700">
                 <SheetTitle className="text-[16px] font-semibold">
-                  {draft.id ? 'Modifier l’étape' : 'Nouvelle étape'}
+                  {draft.id ? t('settings.workflow.editStage') : t('settings.workflow.newStage')}
                 </SheetTitle>
                 <SheetDescription className="text-[13px] text-neutral-500">
-                  Cette étape s’affiche dans Commandes. Le statut système, lui, reste géré par After Lead.
+                  {t('settings.workflow.sheetSubtitle')}
                 </SheetDescription>
               </SheetHeader>
 
               <div className="min-h-0 flex-1 space-y-6 overflow-y-auto px-5 py-5">
                 <label className="block">
                   <span className={sx.label}>
-                    Nom <span className="text-red-600">*</span>
+                    {t('settings.workflow.field.name')} <span className="text-red-600">*</span>
                   </span>
                   <input
                     className={cn(sx.control, 'mt-1.5')}
                     value={draft.name}
                     autoFocus
                     maxLength={60}
-                    placeholder="Ex. Client hésitant"
+                    placeholder={t('settings.workflow.namePlaceholder')}
                     onChange={(event) => { setDraft({ ...draft, name: event.target.value }); setDirty(true) }}
                   />
                 </label>
 
                 <label className="block">
-                  <span className={sx.label}>Description</span>
+                  <span className={sx.label}>{t('settings.workflow.field.description')}</span>
                   <textarea
                     className={cn(sx.control, 'mt-1.5 h-20 py-2')}
                     value={draft.description}
                     maxLength={160}
-                    placeholder="À quoi sert cette étape, pour l’équipe…"
+                    placeholder={t('settings.workflow.descriptionPlaceholder')}
                     onChange={(event) => { setDraft({ ...draft, description: event.target.value }); setDirty(true) }}
                   />
-                  <span className={sx.help}>Optionnel, interne à l’équipe.</span>
+                  <span className={sx.help}>{t('settings.workflow.optionalInternal')}</span>
                 </label>
 
                 <div className="block">
-                  <span className={sx.label}>Statut système</span>
+                  <span className={sx.label}>{t('settings.workflow.field.systemStatus')}</span>
                   <StatusSelect
                     value={draft.globalStatus}
                     globals={globals}
@@ -443,29 +450,29 @@ export function WorkflowPage() {
                     }}
                   />
                   <span className={sx.help}>
-                    After Lead suit la commande avec ce statut ; l’étape ne fait que l’afficher autrement.
+                    {t('settings.workflow.systemStatusHelp')}
                     {draft.id && stages.find((stage) => stage.id === draft.id)?.orderCount
-                      ? ' Si l’étape a des commandes, on vous demandera où les déplacer.'
+                      ? t('settings.workflow.systemStatusMoveHint')
                       : ''}
                   </span>
                 </div>
 
                 <ToggleCard
-                  label="Par défaut pour ce statut"
-                  help="Les nouvelles commandes de ce statut système arrivent dans cette étape."
+                  label={t('settings.workflow.defaultForStatus')}
+                  help={t('settings.workflow.defaultForStatusHelp')}
                   checked={draft.isDefault}
                   onCheckedChange={(checked) => { setDraft({ ...draft, isDefault: checked }); setDirty(true) }}
                 />
 
                 <div>
-                  <span className={sx.label}>Accès équipes</span>
+                  <span className={sx.label}>{t('settings.workflow.teamAccess')}</span>
                   <div className="mt-1.5 rounded-xl border border-neutral-200 px-3 py-2.5 dark:border-neutral-700">
                     {draft.id ? (
                       <>
                         <span className="flex flex-wrap gap-1">
                           {(stages.find((stage) => stage.id === draft.id)?.teams ?? []).length === 0 ? (
                             <span className="text-[13px] text-neutral-500">
-                              Visible par les équipes non restreintes.
+                              {t('settings.workflow.visibleByUnrestricted')}
                             </span>
                           ) : (
                             (stages.find((stage) => stage.id === draft.id)?.teams ?? []).map((team) => (
@@ -479,20 +486,19 @@ export function WorkflowPage() {
                           )}
                         </span>
                         <span className={sx.help}>
-                          Lecture seule : l’accès aux étapes se règle par équipe.
+                          {t('settings.workflow.teamAccessReadonly')}
                         </span>
                       </>
                     ) : (
                       <span className={sx.help}>
-                        Après création, l’étape est visible par les équipes non restreintes. Restreignez
-                        l’accès depuis les réglages de chaque équipe.
+                        {t('settings.workflow.teamAccessAfterCreate')}
                       </span>
                     )}
                     <a
                       href="/app/settings/teams"
                       className="mt-1.5 inline-block text-[13px] font-medium text-primary underline-offset-4 hover:underline"
                     >
-                      Gérer dans Réglages → Utilisateurs & Équipes
+                      {t('settings.workflow.manageTeams')}
                     </a>
                   </div>
                 </div>
@@ -510,16 +516,16 @@ export function WorkflowPage() {
                     {dirty ? (
                       <>
                         <span className="size-1.5 shrink-0 rounded-full bg-amber-500" />
-                        Modifications non enregistrées
+                        {t('settings.workflow.unsaved')}
                       </>
                     ) : draft.id ? (
-                      'Aucune modification'
+                      t('settings.workflow.noChanges')
                     ) : (
-                      'Prête à créer'
+                      t('settings.workflow.readyToCreate')
                     )}
                   </span>
                   <button type="button" className={sx.btnSecondary} onClick={() => setDraft(null)}>
-                    Annuler
+                    {t('common.cancel')}
                   </button>
                   <button
                     type="submit"
@@ -527,11 +533,11 @@ export function WorkflowPage() {
                     disabled={!dirty || !draft.name.trim() || saving}
                   >
                     {saving ? <Loader2 className="size-4 animate-spin" /> : null}
-                    {saving ? 'Enregistrement…' : draft.id ? 'Enregistrer' : 'Créer l’étape'}
+                    {saving ? t('common.saving') : draft.id ? t('common.save') : t('settings.workflow.createStage')}
                   </button>
                 </div>
                 {!draft.name.trim() ? (
-                  <p className="mt-2 text-end text-[12px] text-neutral-400">Donnez un nom à l’étape pour l’enregistrer.</p>
+                  <p className="mt-2 text-end text-[12px] text-neutral-400">{t('settings.workflow.nameRequired')}</p>
                 ) : null}
               </div>
             </form>
@@ -547,12 +553,13 @@ export function WorkflowPage() {
                 <AlertTriangle className="size-4" />
               </span>
               <div className="min-w-0">
-                <p className="text-[15px] font-semibold">Déplacer d’abord les commandes</p>
+                <p className="text-[15px] font-semibold">{t('settings.workflow.moveFirst.title')}</p>
                 <p className="mt-1 text-[13px] leading-5 text-neutral-500">
-                  « {stages.find((stage) => stage.id === draft.id)?.name} » contient{' '}
-                  {stages.find((stage) => stage.id === draft.id)?.orderCount ?? 0} commande(s) du statut «{' '}
-                  {stages.find((stage) => stage.id === draft.id)?.globalLabel} ». Choisissez l’étape de ce même
-                  statut qui les recevra, ensuite le changement de statut s’appliquera.
+                  {t('settings.workflow.moveFirst.body', {
+                    name: stages.find((stage) => stage.id === draft.id)?.name ?? '',
+                    count: stages.find((stage) => stage.id === draft.id)?.orderCount ?? 0,
+                    status: t(statusLabelKey(stages.find((stage) => stage.id === draft.id)?.globalStatus ?? draft.globalStatus)),
+                  })}
                 </p>
               </div>
             </div>
@@ -586,7 +593,7 @@ export function WorkflowPage() {
             </div>
             <div className="mt-5 flex justify-end gap-2">
               <button type="button" className={sx.btnSecondary} onClick={() => setMoveOrders(null)}>
-                Retour
+                {t('settings.workflow.back')}
               </button>
               <button
                 type="button"
@@ -594,7 +601,7 @@ export function WorkflowPage() {
                 disabled={!moveOrders.targetId || saving}
                 onClick={() => void persistDraft(moveOrders.targetId)}
               >
-                Déplacer et enregistrer
+                {t('settings.workflow.moveAndSave')}
               </button>
             </div>
           </div>
@@ -609,12 +616,14 @@ export function WorkflowPage() {
                 <AlertTriangle className="size-4" />
               </span>
               <div className="min-w-0">
-                <p className="text-[15px] font-semibold">Supprimer cette étape ?</p>
+                <p className="text-[15px] font-semibold">{t('settings.workflow.deleteStage.title')}</p>
                 <p className="mt-1 text-[13px] leading-5 text-neutral-500">
-                  « {stages.find((stage) => stage.id === reassign.ids[0])?.name} » contient {reassign.count}{' '}
-                  commande(s) du statut « {stages.find((stage) => stage.id === reassign.ids[0])?.globalLabel} ».
-                  Choisissez où les déplacer — l’historique est conservé.
-                  {reassign.ids.length > 1 ? ` Encore ${reassign.ids.length - 1} étape(s) ensuite.` : ''}
+                  {t('settings.workflow.deleteStage.body', {
+                    name: stages.find((stage) => stage.id === reassign.ids[0])?.name ?? '',
+                    count: reassign.count,
+                    status: t(statusLabelKey(stages.find((stage) => stage.id === reassign.ids[0])?.globalStatus ?? 'PENDING')),
+                  })}
+                  {reassign.ids.length > 1 ? t('settings.workflow.deleteStage.more', { count: reassign.ids.length - 1 }) : ''}
                 </p>
               </div>
             </div>
@@ -658,18 +667,18 @@ export function WorkflowPage() {
               >
                 <span className="size-2.5 shrink-0 rounded-full bg-neutral-400" />
                 <span className="min-w-0 flex-1">
-                  <span className="block truncate text-[13px] font-medium">Repli système</span>
-                  <span className="block text-[12px] text-neutral-500">Visible seulement dans l’onglet « Toutes ».</span>
+                  <span className="block truncate text-[13px] font-medium">{t('settings.workflow.systemFallback')}</span>
+                  <span className="block text-[12px] text-neutral-500">{t('settings.workflow.systemFallbackHint')}</span>
                 </span>
                 {reassignTo === '__system__' ? <Check className="size-4 shrink-0 text-primary" /> : null}
               </button>
             </div>
             <div className="mt-5 flex justify-end gap-2">
               <button type="button" className={sx.btnSecondary} onClick={() => { setReassign(null); setReassignTo(''); void reload() }}>
-                Annuler
+                {t('common.cancel')}
               </button>
               <button type="button" className={sx.btnPrimary} disabled={!reassignTo} onClick={() => void confirmReassign()}>
-                Déplacer et supprimer
+                {t('settings.workflow.moveAndDelete')}
               </button>
             </div>
           </div>
@@ -710,13 +719,14 @@ function StatusSelect({
   globals: GlobalRow[]
   onChange: (status: OrderStatusApi) => void
 }) {
+  const { t } = useI18n()
   const [open, setOpen] = useState(false)
   const [filter, setFilter] = useState('')
   const selected = globals.find((global) => global.status === value)
   const rows = globals.filter(
     (global) =>
-      global.label.toLowerCase().includes(filter.trim().toLowerCase()) ||
-      global.meaning.toLowerCase().includes(filter.trim().toLowerCase()),
+      t(statusLabelKey(global.status)).toLowerCase().includes(filter.trim().toLowerCase()) ||
+      t(statusHintKey(global.status)).toLowerCase().includes(filter.trim().toLowerCase()),
   )
   return (
     <Popover open={open} onOpenChange={setOpen}>
@@ -727,7 +737,7 @@ function StatusSelect({
           aria-expanded={open}
         >
           <span className="size-2.5 shrink-0 rounded-full" style={{ background: selected?.color ?? '#94a3b8' }} />
-          <span className="min-w-0 flex-1 truncate">{selected?.label ?? value}</span>
+          <span className="min-w-0 flex-1 truncate">{selected ? t(statusLabelKey(selected.status)) : value}</span>
           <ChevronDown className="size-4 shrink-0 text-neutral-400" />
         </button>
       </PopoverTrigger>
@@ -736,7 +746,7 @@ function StatusSelect({
           <Search className="pointer-events-none absolute start-3 top-1/2 size-3.5 -translate-y-1/2 text-neutral-400" />
           <input
             className="w-full bg-transparent py-2 pe-3 ps-8 text-[13px] outline-none"
-            placeholder="Rechercher un statut…"
+            placeholder={t('settings.workflow.statusSearch')}
             value={filter}
             autoFocus
             onChange={(event) => setFilter(event.target.value)}
@@ -756,14 +766,14 @@ function StatusSelect({
             >
               <span className="size-2.5 shrink-0 rounded-full" style={{ background: global.color }} />
               <span className="min-w-0 flex-1">
-                <span className="block truncate text-[13px] font-medium">{global.label}</span>
-                <span className="block truncate text-[12px] text-neutral-400">{global.meaning}</span>
+                <span className="block truncate text-[13px] font-medium">{t(statusLabelKey(global.status))}</span>
+                <span className="block truncate text-[12px] text-neutral-400">{t(statusHintKey(global.status))}</span>
               </span>
               {global.status === value ? <Check className="size-4 shrink-0 text-primary" /> : null}
             </button>
           ))}
           {rows.length === 0 ? (
-            <p className="px-3 py-3 text-[13px] text-neutral-500">Aucun statut ne correspond.</p>
+            <p className="px-3 py-3 text-[13px] text-neutral-500">{t('settings.workflow.noStatusMatch')}</p>
           ) : null}
         </div>
       </PopoverContent>
@@ -789,6 +799,7 @@ function FlatStageRow({
   onOpen: () => void
   onToggle: (enabled: boolean) => void
 }) {
+  const { t } = useI18n()
   const { attributes, listeners, setNodeRef, transform, transition } = useSortable({ id: stage.id })
   return (
     <tr
@@ -808,7 +819,7 @@ function FlatStageRow({
         <button
           type="button"
           className="cursor-grab text-neutral-300 hover:text-neutral-500 dark:text-neutral-600"
-          aria-label="Déplacer"
+          aria-label={t('settings.workflow.drag')}
           {...attributes}
           {...listeners}
         >
@@ -819,17 +830,18 @@ function FlatStageRow({
         <input
           type="checkbox"
           className="size-3.5 accent-neutral-900 dark:accent-neutral-100"
-          aria-label={`Sélectionner ${stage.name}`}
+          aria-label={t('settings.workflow.selectStage', { name: stage.name })}
           checked={checked}
           onChange={(event) => onCheck(event.target.checked)}
         />
       </td>
       <td className="px-3 py-2">
         <span className="flex items-center gap-2">
+          <span className="size-2.5 shrink-0 rounded-full" style={{ background: stage.color }} aria-hidden />
           <span className="truncate text-[13px] font-medium">{stage.name}</span>
           {stage.isDefault && showDefaultBadge ? (
             <span className="shrink-0 rounded-full bg-neutral-100 px-1.5 py-0.5 text-[10px] font-medium text-neutral-500 dark:bg-neutral-800 dark:text-neutral-400">
-              Défaut
+              {t('settings.workflow.defaultBadge')}
             </span>
           ) : null}
         </span>
@@ -838,16 +850,14 @@ function FlatStageRow({
         ) : null}
       </td>
       <td className="px-3 py-2 text-neutral-500">
-        {stage.name.trim().toLowerCase() !== stage.globalLabel.trim().toLowerCase() ? (
-          <span className="inline-flex items-center gap-1.5">
-            <span className="size-2.5 shrink-0 rounded-full" style={{ background: statusColor }} />
-            {stage.globalLabel}
-          </span>
-        ) : null}
+        <span className="inline-flex items-center gap-1.5">
+          <span className="size-2.5 shrink-0 rounded-full" style={{ background: statusColor }} />
+          {t(statusLabelKey(stage.globalStatus))}
+        </span>
       </td>
       <td className="whitespace-nowrap px-3 py-2 text-right">
         {stage.teams.length === 0 ? (
-          <span className="text-neutral-400 dark:text-neutral-500">Toutes</span>
+          <span className="text-neutral-400 dark:text-neutral-500">{t('settings.workflow.allTeams')}</span>
         ) : (
           <span className="flex flex-wrap justify-end gap-1">
             {stage.teams.map((team) => (
@@ -866,7 +876,7 @@ function FlatStageRow({
           size="sm"
           checked={stage.enabled}
           onCheckedChange={onToggle}
-          aria-label={`Afficher « ${stage.name} » comme onglet`}
+          aria-label={t('settings.workflow.showAsTab', { name: stage.name })}
         />
       </td>
     </tr>

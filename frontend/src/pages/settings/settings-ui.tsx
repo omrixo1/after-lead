@@ -19,6 +19,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 import { Switch } from '@/components/ui/switch'
+import { useI18n } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 
 export { SettingsPageSkeleton } from './settings-page-skeleton'
@@ -62,21 +63,24 @@ export const sx = {
   ),
 } as const
 
-export function SettingsSoonPill({ label = 'Bientôt' }: { label?: string }) {
+export function SettingsSoonPill({ label }: { label?: string }) {
+  const { t } = useI18n()
+  const text = label ?? t('settings.common.soon')
   return (
     <span className="inline-flex shrink-0 items-center rounded-full bg-neutral-100 px-2 py-0.5 text-[11px] font-medium text-neutral-700 dark:bg-neutral-800 dark:text-neutral-300">
-      {label}
+      {text}
     </span>
   )
 }
 
 export function SettingsReadonlyBanner() {
+  const { t } = useI18n()
   return (
     <div
       role="status"
       className="mb-5 rounded-lg border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-[13px] text-amber-950 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-100"
     >
-      Seuls les propriétaires et admins peuvent modifier ces réglages.
+      {t('settings.common.readonly')}
     </div>
   )
 }
@@ -229,6 +233,7 @@ export function SettingsDirtyBar({
   onSave: () => void
   error?: string | null
 }) {
+  const { t } = useI18n()
   const open = dirty || Boolean(error)
   const isError = Boolean(error) && !dirty
   const [mounted, setMounted] = useState(open)
@@ -297,7 +302,7 @@ export function SettingsDirtyBar({
                       : 'text-neutral-900 dark:text-neutral-100',
                   )}
                 >
-                  {dirty ? 'Modifications non enregistrées' : 'Erreur'}
+                  {dirty ? t('settings.common.unsavedChanges') : t('common.error')}
                 </p>
                 <p
                   className={cn(
@@ -309,7 +314,7 @@ export function SettingsDirtyBar({
                 >
                   {error
                     ? error
-                    : 'Enregistrez pour appliquer, ou annulez pour revenir en arrière.'}
+                    : t('settings.common.saveOrCancel')}
                 </p>
               </div>
             </div>
@@ -320,7 +325,7 @@ export function SettingsDirtyBar({
                 disabled={saving}
                 onClick={onCancel}
               >
-                Annuler
+                {t('common.cancel')}
               </button>
               <button
                 type="button"
@@ -333,7 +338,7 @@ export function SettingsDirtyBar({
                 onClick={onSave}
               >
                 {saving ? <Loader2 className="size-3.5 animate-spin" /> : null}
-                Enregistrer
+                {t('common.save')}
               </button>
             </div>
           </div>
@@ -362,13 +367,14 @@ export function useSettingsDirty() {
 
 /** Warn on in-app navigation when dirty. */
 export function useUnsavedGuard(dirty: boolean) {
+  const { t } = useI18n()
   const blocker = useBlocker(dirty)
   useEffect(() => {
     if (blocker.state !== 'blocked') return
-    const ok = window.confirm('Modifications non enregistrées. Quitter sans enregistrer ?')
+    const ok = window.confirm(t('settings.common.unsavedConfirm'))
     if (ok) blocker.proceed()
     else blocker.reset()
-  }, [blocker])
+  }, [blocker, t])
 
   useEffect(() => {
     if (!dirty) return
@@ -426,6 +432,7 @@ export function SettingsModalHeader({
   description?: string
   tone?: 'default' | 'warning' | 'danger'
 }) {
+  const { t } = useI18n()
   const iconWrap =
     tone === 'danger'
       ? 'bg-red-100 text-red-700 dark:bg-red-950/60 dark:text-red-300'
@@ -460,7 +467,7 @@ export function SettingsModalHeader({
       <DialogClose
         type="button"
         className="absolute end-3 top-3 inline-flex size-8 items-center justify-center rounded-lg text-neutral-500 transition-colors hover:bg-neutral-100 hover:text-neutral-800 dark:hover:bg-neutral-800 dark:hover:text-neutral-100"
-        aria-label="Fermer"
+        aria-label={t('common.close')}
       >
         <X className="size-4" />
       </DialogClose>

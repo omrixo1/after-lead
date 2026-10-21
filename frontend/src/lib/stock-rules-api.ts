@@ -1,4 +1,5 @@
 import { apiFetch } from '@/lib/api'
+import type { MessageKey } from '@/lib/i18n'
 import type { OrderStatusApi } from '@/lib/orders-api'
 
 export type StockBucket =
@@ -20,14 +21,8 @@ export const STOCK_BUCKETS: StockBucket[] = [
   'RETIRE',
 ]
 
-export const STOCK_BUCKET_LABEL: Record<StockBucket, string> = {
-  DISPONIBLE: 'Disponible',
-  ENGAGE: 'Engagé',
-  QC: 'Contrôle qualité',
-  ENDOMMAGE: 'Endommagé',
-  SECURITE: 'Stock de sécurité',
-  ENTRANT: 'Entrant',
-  RETIRE: 'Retiré',
+export function bucketLabelKey(bucket: StockBucket): MessageKey {
+  return `stock.bucket.${bucket}` as MessageKey
 }
 
 export type StockRuleAction =
@@ -39,19 +34,19 @@ export type StockRuleAction =
   | 'NONE'
   | 'CUSTOM'
 
-export const STOCK_RULE_ACTIONS: Array<{ id: StockRuleAction; label: string }> = [
-  { id: 'RESERVE', label: 'Réserver' },
-  { id: 'DEDUCT', label: 'Sortir du stock' },
-  { id: 'RESTOCK', label: 'Remettre en stock' },
-  { id: 'TO_QC', label: 'Envoyer en contrôle qualité' },
-  { id: 'TO_DAMAGED', label: 'Marquer endommagé' },
-  { id: 'NONE', label: 'Ne rien faire' },
-  { id: 'CUSTOM', label: 'Personnalisé' },
+export const STOCK_RULE_ACTION_IDS: StockRuleAction[] = [
+  'RESERVE',
+  'DEDUCT',
+  'RESTOCK',
+  'TO_QC',
+  'TO_DAMAGED',
+  'NONE',
+  'CUSTOM',
 ]
 
-export const STOCK_RULE_ACTION_LABEL: Record<StockRuleAction, string> = Object.fromEntries(
-  STOCK_RULE_ACTIONS.map((a) => [a.id, a.label]),
-) as Record<StockRuleAction, string>
+export function actionLabelKey(action: StockRuleAction): MessageKey {
+  return `stockRules.action.${action}` as MessageKey
+}
 
 export type StockRuleView = {
   id: string
@@ -69,7 +64,9 @@ export type StockRuleView = {
   movement: { kind: 'move' | 'undo' | 'none'; from?: StockBucket; to?: StockBucket }
 }
 
-/** Phrase en français clair, en direct dans le tiroir (miroir du backend). */
+type Translate = (key: MessageKey, vars?: Record<string, string | number>) => string
+
+/** Phrase claire recomposée via i18n (le libellé serveur reste en FR, on ne l'affiche plus). */
 export function stockRuleSentence(
   draft: {
     action: StockRuleAction
@@ -78,25 +75,33 @@ export function stockRuleSentence(
     undoPrevious: boolean
   },
   triggerLabel: string,
+  t: Translate,
 ): string {
-  const when = `Quand une commande arrive à « ${triggerLabel} »`
   switch (draft.action) {
     case 'RESERVE':
-      return `${when}, ses articles sont réservés et ne peuvent plus être vendus.`
+      return t('stockRules.sentence.reserve', { trigger: triggerLabel })
     case 'DEDUCT':
-      return `${when}, ses articles sortent définitivement du stock.`
+      return t('stockRules.sentence.deduct', { trigger: triggerLabel })
     case 'RESTOCK':
-      return `${when}, tous les mouvements de stock précédents de la commande sont annulés : les articles redeviennent disponibles.`
+      return t('stockRules.sentence.restock', { trigger: triggerLabel })
     case 'TO_QC':
-      return `${when}, ses articles rentrent en contrôle qualité et ne peuvent pas être vendus tant que le contrôle n'est pas terminé.`
+      return t('stockRules.sentence.toQc', { trigger: triggerLabel })
     case 'TO_DAMAGED':
-      return `${when}, ses articles sont marqués endommagés et ne peuvent plus être vendus.`
+      return t('stockRules.sentence.toDamaged', { trigger: triggerLabel })
     case 'NONE':
-      return `${when}, le stock ne bouge pas.`
+      return t('stockRules.sentence.none', { trigger: triggerLabel })
     case 'CUSTOM':
       return draft.undoPrevious
-        ? `${when}, les mouvements précédents sont d'abord annulés, puis les articles passent de « ${STOCK_BUCKET_LABEL[draft.fromBucket]} » à « ${STOCK_BUCKET_LABEL[draft.toBucket]} ».`
-        : `${when}, ses articles passent de « ${STOCK_BUCKET_LABEL[draft.fromBucket]} » à « ${STOCK_BUCKET_LABEL[draft.toBucket]} ».`
+        ? t('stockRules.sentence.customUndo', {
+            trigger: triggerLabel,
+            from: t(bucketLabelKey(draft.fromBucket)),
+            to: t(bucketLabelKey(draft.toBucket)),
+          })
+        : t('stockRules.sentence.custom', {
+            trigger: triggerLabel,
+            from: t(bucketLabelKey(draft.fromBucket)),
+            to: t(bucketLabelKey(draft.toBucket)),
+          })
   }
 }
 

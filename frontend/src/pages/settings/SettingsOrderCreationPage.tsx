@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 
 import { canManageApps } from '@/auth/access'
 import { useAuth } from '@/auth/auth-context'
+import { useI18n } from '@/lib/i18n'
 import { fetchInventorySettings, patchInventorySettings } from '@/lib/inventory-api'
 import { fetchWorkflow, type WorkflowStage } from '@/lib/workflow-api'
 import { cn } from '@/lib/utils'
@@ -19,6 +20,7 @@ import {
  */
 export function SettingsOrderCreationPage() {
   const { token, user } = useAuth()
+  const { t } = useI18n()
   const canManage = canManageApps(user)
   const { toast, showSuccess, showError, dismiss } = useSettingsToast()
 
@@ -71,7 +73,7 @@ export function SettingsOrderCreationPage() {
     if (!token || !canManage) return
     const feeValue = Number(String(fee).replace(',', '.'))
     if (!Number.isFinite(feeValue) || feeValue < 0) {
-      showError('Frais de livraison invalides')
+      showError(t('settings.orderCreation.feeInvalid'))
       return
     }
     setSaving(true)
@@ -86,9 +88,9 @@ export function SettingsOrderCreationPage() {
       const f = String(settings.manualOrderShippingFee ?? 0)
       setFee(f)
       setSavedFee(f)
-      showSuccess('Défauts de création enregistrés')
+      showSuccess(t('settings.orderCreation.saved'))
     } catch (err) {
-      showError(err instanceof Error ? err.message : 'Erreur')
+      showError(err instanceof Error ? err.message : t('common.error'))
     } finally {
       setSaving(false)
     }
@@ -107,23 +109,22 @@ export function SettingsOrderCreationPage() {
 
       <section className={sx.card}>
         <h2 className="text-[15px] font-semibold text-neutral-900 dark:text-neutral-50">
-          Commandes créées à la main
+          {t('settings.orderCreation.title')}
         </h2>
         <p className="mt-1 max-w-2xl text-[13px] leading-5 text-neutral-600 dark:text-neutral-300">
-          Ces défauts remplissent le formulaire « Nouvelle commande ». Ils restent modifiables
-          commande par commande et ne concernent pas les commandes importées de vos boutiques.
+          {t('settings.orderCreation.help')}
         </p>
 
         <div className="mt-5 grid gap-5 md:grid-cols-2">
           <label className="block">
-            <span className={sx.label}>Étape de départ</span>
+            <span className={sx.label}>{t('settings.orderCreation.startStage')}</span>
             <select
               className={cn(sx.control, 'mt-1.5')}
               disabled={!canManage}
               value={stageId}
               onChange={(e) => setStageId(e.target.value)}
             >
-              <option value="">Étape par défaut du statut « En attente »</option>
+              <option value="">{t('settings.orderCreation.defaultPending', { status: t('workflow.status.PENDING') })}</option>
               {pendingStages.map((stage) => (
                 <option key={stage.id} value={stage.id}>
                   {stage.name}
@@ -131,12 +132,12 @@ export function SettingsOrderCreationPage() {
               ))}
             </select>
             <span className="mt-1 block text-[12px] text-neutral-500">
-              L’étape visible dans laquelle la commande apparaît juste après sa création.
+              {t('settings.orderCreation.startStageHelp')}
             </span>
           </label>
 
           <label className="block">
-            <span className={sx.label}>Frais de livraison par défaut</span>
+            <span className={sx.label}>{t('settings.orderCreation.shippingFee')}</span>
             <span className="relative mt-1.5 block max-w-[220px]">
               <input
                 type="number"
@@ -152,7 +153,7 @@ export function SettingsOrderCreationPage() {
               </span>
             </span>
             <span className="mt-1 block text-[12px] text-neutral-500">
-              0 = pas de frais ajoutés par défaut.
+              {t('settings.orderCreation.feeHelp')}
             </span>
           </label>
         </div>
@@ -164,7 +165,7 @@ export function SettingsOrderCreationPage() {
             disabled={!canManage || !dirty || saving}
             onClick={() => void save()}
           >
-            {saving ? 'Enregistrement…' : 'Enregistrer'}
+            {saving ? t('common.saving') : t('common.save')}
           </button>
         </div>
       </section>

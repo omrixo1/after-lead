@@ -18,11 +18,12 @@ import {
   SheetTitle,
 } from '@/components/ui/sheet'
 import type { OrderStatusApi } from '@/lib/orders-api'
+import { useI18n, type MessageKey } from '@/lib/i18n'
 import {
   STOCK_BUCKETS,
-  STOCK_BUCKET_LABEL,
-  STOCK_RULE_ACTIONS,
-  STOCK_RULE_ACTION_LABEL,
+  STOCK_RULE_ACTION_IDS,
+  actionLabelKey,
+  bucketLabelKey,
   createStockRule,
   deleteStockRule,
   fetchStockRules,
@@ -64,15 +65,21 @@ const EMPTY_DRAFT: Draft = {
 }
 
 function BucketChip({ bucket }: { bucket: StockBucket }) {
+  const { t } = useI18n()
   return (
     <span className="inline-flex items-center rounded-md bg-neutral-100 px-1.5 py-0.5 text-[11.5px] font-medium text-neutral-700 dark:bg-neutral-800 dark:text-neutral-200">
-      {STOCK_BUCKET_LABEL[bucket]}
+      {t(bucketLabelKey(bucket))}
     </span>
   )
 }
 
+function statusLabelKey(status: OrderStatusApi): MessageKey {
+  return `workflow.status.${status}` as MessageKey
+}
+
 export function SettingsStockRulesPage() {
   const { token, user } = useAuth()
+  const { t } = useI18n()
   const canManage = canManageApps(user)
   const { toast, showSuccess, showError, dismiss } = useSettingsToast()
 
@@ -102,7 +109,7 @@ export function SettingsStockRulesPage() {
     if (!token) return
     setLoading(true)
     reload()
-      .catch((err) => setError(err instanceof Error ? err.message : 'Erreur'))
+      .catch((err) => setError(err instanceof Error ? err.message : t('common.error')))
       .finally(() => setLoading(false))
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [token])
@@ -118,10 +125,31 @@ export function SettingsStockRulesPage() {
 
   function triggerLabelFor(value: string): string {
     if (value.startsWith('stage:')) {
-      return stageById.get(value.slice(6))?.name ?? 'Étape'
+      return stageById.get(value.slice(6))?.name ?? t('settings.stockRules.stageFallback')
     }
     const status = value.slice(7) as OrderStatusApi
-    return globalByStatus.get(status)?.label ?? status
+    return t(statusLabelKey(status))
+  }
+
+  function triggerLabelOfRule(rule: StockRuleView): string {
+    if (rule.triggerStageId) {
+      return stageById.get(rule.triggerStageId)?.name ?? t('settings.stockRules.stageFallback')
+    }
+    if (rule.triggerStatus) return t(statusLabelKey(rule.triggerStatus))
+    return rule.triggerLabel
+  }
+
+  function sentenceOfRule(rule: StockRuleView): string {
+    return stockRuleSentence(
+      {
+        action: rule.action,
+        fromBucket: rule.fromBucket ?? 'DISPONIBLE',
+        toBucket: rule.toBucket ?? 'ENGAGE',
+        undoPrevious: rule.undoPrevious,
+      },
+      triggerLabelOfRule(rule),
+      t,
+    )
   }
 
   async function onToggle(rule: StockRuleView, enabled: boolean) {
@@ -132,7 +160,7 @@ export function SettingsStockRulesPage() {
       await updateStockRule(token, rule.id, { enabled })
       setRules((prev) => prev.map((r) => (r.id === rule.id ? { ...r, enabled } : r)))
     } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Erreur'
+      const msg = err instanceof Error ? err.message : t('common.error')
       setError(msg)
       showError(msg)
     } finally {
@@ -176,9 +204,9 @@ export function SettingsStockRulesPage() {
       else await createStockRule(token, body)
       setDraft(null)
       await reload()
-      showSuccess(draft.id ? 'Règle mise à jour' : 'Règle créée')
+      showSuccess(draft.id ? t('settings.stockRules.ruleUpdated') : t('settings.stockRules.ruleCreated'))
     } catch (err) {
-      setDraftError(err instanceof Error ? err.message : 'Erreur')
+      setDraftError(err instanceof Error ? err.message : t('common.error'))
     } finally {
       setSavingDraft(false)
     }
@@ -190,9 +218,9 @@ export function SettingsStockRulesPage() {
       await deleteStockRule(token, pendingDelete.id)
       setPendingDelete(null)
       await reload()
-      showSuccess('Règle supprimée')
+      showSuccess(t('settings.stockRules.ruleDeleted'))
     } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Erreur'
+      const msg = err instanceof Error ? err.message : t('common.error')
       setPendingDelete(null)
       setError(msg)
       showError(msg)
@@ -211,23 +239,22 @@ export function SettingsStockRulesPage() {
       ) : null}
 
       <p className="mb-5 text-[13px] text-neutral-500 dark:text-neutral-400">
-        Seuil de stock bas{' '}
+        {t('settings.stockRules.lowStock')}{' '}
         <Link
           to="/app/settings/inventaire"
           className="font-medium text-neutral-700 underline-offset-2 hover:underline dark:text-neutral-200"
         >
-          → Réglages → Inventaire
+          {t('settings.stockRules.inventoryLink')}
         </Link>{' '}
-        (ou par produit dans l’Inventaire).
+        {t('settings.stockRules.perProduct')}
       </p>
 
       {/* Tableau des règles */}
       <div className="mb-4 flex items-center justify-between gap-3">
         <div>
-          <h2 className="text-[15px] font-semibold text-neutral-900 dark:text-neutral-50">Règles</h2>
+          <h2 className="text-[15px] font-semibold text-neutral-900 dark:text-neutral-50">{t('settings.stockRules.rulesTitle')}</h2>
           <p className="mt-0.5 text-[13px] text-neutral-600 dark:text-neutral-300">
-            Ce qui arrive au stock quand une commande change d’étape. Les modifications ne
-            s’appliquent qu’aux prochaines transitions — jamais aux commandes déjà traitées.
+            {t('settings.stockRules.rulesHelp')}
           </p>
         </div>
         <button
@@ -237,7 +264,7 @@ export function SettingsStockRulesPage() {
           onClick={openCreate}
         >
           <Plus className="size-4" />
-          Nouvelle règle
+          {t('settings.stockRules.newRule')}
         </button>
       </div>
 
@@ -245,10 +272,10 @@ export function SettingsStockRulesPage() {
         <table className="w-full min-w-[720px] text-[13px]">
           <thead>
             <tr className="border-b border-neutral-200 text-left text-[11px] font-medium uppercase tracking-wide text-neutral-400 dark:border-neutral-700">
-              <th className="px-4 py-2.5 font-medium">Règle</th>
-              <th className="px-3 py-2.5 font-medium">Mouvement</th>
-              <th className="w-px whitespace-nowrap px-3 py-2.5 font-medium">Source</th>
-              <th className="w-px whitespace-nowrap px-3 py-2.5 text-right font-medium">Activée</th>
+              <th className="px-4 py-2.5 font-medium">{t('settings.stockRules.col.rule')}</th>
+              <th className="px-3 py-2.5 font-medium">{t('settings.stockRules.col.movement')}</th>
+              <th className="w-px whitespace-nowrap px-3 py-2.5 font-medium">{t('settings.stockRules.col.source')}</th>
+              <th className="w-px whitespace-nowrap px-3 py-2.5 text-right font-medium">{t('settings.stockRules.col.enabled')}</th>
               <th className="w-12 px-2 py-2.5" />
             </tr>
           </thead>
@@ -267,15 +294,15 @@ export function SettingsStockRulesPage() {
                     />
                     <div className="min-w-0">
                       <div className="font-medium text-neutral-900 dark:text-neutral-50">
-                        {rule.triggerLabel}
+                        {triggerLabelOfRule(rule)}
                         <span className="font-normal text-neutral-400"> → </span>
-                        {STOCK_RULE_ACTION_LABEL[rule.action]}
+                        {t(actionLabelKey(rule.action))}
                       </div>
                       <p
                         className="mt-0.5 max-w-[460px] truncate text-[12.5px] leading-4 text-neutral-500 dark:text-neutral-400"
-                        title={rule.sentence}
+                        title={sentenceOfRule(rule)}
                       >
-                        {rule.sentence}
+                        {sentenceOfRule(rule)}
                       </p>
                     </div>
                   </div>
@@ -289,15 +316,15 @@ export function SettingsStockRulesPage() {
                     </span>
                   ) : rule.movement.kind === 'undo' ? (
                     <span className="text-[12.5px] text-neutral-600 dark:text-neutral-300">
-                      Annule les mouvements précédents
+                      {t('settings.stockRules.undoMoves')}
                     </span>
                   ) : (
-                    <span className="text-[12.5px] text-neutral-400">Aucun</span>
+                    <span className="text-[12.5px] text-neutral-400">{t('settings.stockRules.none')}</span>
                   )}
                 </td>
                 <td className="px-3 py-3">
                   <span className="inline-flex whitespace-nowrap rounded-full bg-neutral-100 px-2 py-0.5 text-[11.5px] font-medium text-neutral-600 dark:bg-neutral-800 dark:text-neutral-300">
-                    {rule.isDefault ? 'Par défaut' : 'Personnalisée'}
+                    {rule.isDefault ? t('settings.stockRules.defaultSource') : t('settings.stockRules.customSource')}
                   </span>
                 </td>
                 <td className="px-3 py-3 text-right">
@@ -306,26 +333,26 @@ export function SettingsStockRulesPage() {
                     checked={rule.enabled}
                     disabled={!canManage || busyId === rule.id}
                     onCheckedChange={(v) => void onToggle(rule, v)}
-                    aria-label={`Activer la règle ${rule.triggerLabel}`}
+                    aria-label={t('settings.stockRules.toggleRule', { trigger: triggerLabelOfRule(rule) })}
                   />
                 </td>
                 <td className="w-12 px-2 py-3 text-right">
-                  <RowActions label={`Actions pour ${rule.triggerLabel}`}>
+                  <RowActions label={t('settings.stockRules.rowActions', { trigger: triggerLabelOfRule(rule) })}>
                     <DropdownMenuItem disabled={!canManage} onSelect={() => openEdit(rule)}>
-                      Modifier
+                      {t('common.edit')}
                     </DropdownMenuItem>
                     <DropdownMenuItem
                       disabled={!canManage}
                       onSelect={() => void onToggle(rule, !rule.enabled)}
                     >
-                      {rule.enabled ? 'Désactiver' : 'Activer'}
+                      {rule.enabled ? t('settings.stockRules.disable') : t('settings.stockRules.enable')}
                     </DropdownMenuItem>
                     <DropdownMenuItem
                       variant="destructive"
                       disabled={!canManage}
                       onSelect={() => setPendingDelete(rule)}
                     >
-                      Supprimer
+                      {t('settings.workflow.delete')}
                     </DropdownMenuItem>
                   </RowActions>
                 </td>
@@ -334,7 +361,7 @@ export function SettingsStockRulesPage() {
             {rules.length === 0 ? (
               <tr>
                 <td colSpan={5} className="px-4 py-8 text-center text-[13px] text-neutral-500">
-                  Aucune règle. Les commandes ne touchent pas au stock.
+                  {t('settings.stockRules.empty')}
                 </td>
               </tr>
             ) : null}
@@ -349,21 +376,21 @@ export function SettingsStockRulesPage() {
             <div className="flex min-h-full flex-col">
               <SheetHeader className="border-b border-neutral-200 px-5 py-4 pe-12 dark:border-neutral-700">
                 <SheetTitle className="text-[16px] font-semibold">
-                  {draft.id ? 'Modifier la règle' : 'Nouvelle règle'}
+                  {draft.id ? t('settings.stockRules.editRule') : t('settings.stockRules.newRule')}
                 </SheetTitle>
                 <SheetDescription className="text-[13px] text-neutral-500">
-                  Définissez ce qui arrive au stock quand une commande arrive à une étape.
+                  {t('settings.stockRules.sheetSubtitle')}
                 </SheetDescription>
               </SheetHeader>
               <div className="flex-1 space-y-5 px-5 py-5">
                 <label className="block">
-                  <span className={sx.label}>Quand une commande arrive à</span>
+                  <span className={sx.label}>{t('settings.stockRules.whenArrives')}</span>
                   <select
                     className={cn(sx.control, 'mt-1.5')}
                     value={draft.trigger}
                     onChange={(e) => setDraft({ ...draft, trigger: e.target.value })}
                   >
-                    <optgroup label="Étapes">
+                    <optgroup label={t('settings.stockRules.groupStages')}>
                       {stages
                         .filter((s) => s.enabled)
                         .map((stage) => (
@@ -372,10 +399,10 @@ export function SettingsStockRulesPage() {
                           </option>
                         ))}
                     </optgroup>
-                    <optgroup label="Statut (toutes ses étapes)">
+                    <optgroup label={t('settings.stockRules.groupStatus')}>
                       {globals.map((g) => (
                         <option key={g.status} value={`status:${g.status}`}>
-                          {g.label}
+                          {t(statusLabelKey(g.status))}
                         </option>
                       ))}
                     </optgroup>
@@ -383,32 +410,32 @@ export function SettingsStockRulesPage() {
                 </label>
 
                 <label className="block">
-                  <span className={sx.label}>Ce qui se passe</span>
+                  <span className={sx.label}>{t('settings.stockRules.whatHappens')}</span>
                   <select
                     className={cn(sx.control, 'mt-1.5')}
                     value={draft.action}
                     onChange={(e) => setDraft({ ...draft, action: e.target.value as StockRuleAction })}
                   >
-                    {STOCK_RULE_ACTIONS.map((a) => (
-                      <option key={a.id} value={a.id}>
-                        {a.label}
+                    {STOCK_RULE_ACTION_IDS.map((id) => (
+                      <option key={id} value={id}>
+                        {t(actionLabelKey(id))}
                       </option>
                     ))}
                   </select>
                 </label>
 
                 <p className="rounded-lg bg-neutral-50 px-3.5 py-3 text-[13px] leading-5 text-neutral-700 dark:bg-white/[0.04] dark:text-neutral-200">
-                  {stockRuleSentence(draft, triggerLabelFor(draft.trigger))}
+                  {stockRuleSentence(draft, triggerLabelFor(draft.trigger), t)}
                 </p>
 
                 {draft.action === 'CUSTOM' ? (
                   <fieldset className="space-y-4 rounded-xl border border-neutral-200 p-4 dark:border-neutral-700">
                     <legend className="px-1 text-[12px] font-semibold uppercase tracking-wide text-neutral-500">
-                      Avancé
+                      {t('settings.stockRules.advanced')}
                     </legend>
                     <div className="grid grid-cols-2 gap-3">
                       <label className="block">
-                        <span className={sx.label}>Sortir de</span>
+                        <span className={sx.label}>{t('settings.stockRules.fromBucket')}</span>
                         <select
                           className={cn(sx.control, 'mt-1.5')}
                           value={draft.fromBucket}
@@ -416,13 +443,13 @@ export function SettingsStockRulesPage() {
                         >
                           {STOCK_BUCKETS.map((b) => (
                             <option key={b} value={b}>
-                              {STOCK_BUCKET_LABEL[b]}
+                              {t(bucketLabelKey(b))}
                             </option>
                           ))}
                         </select>
                       </label>
                       <label className="block">
-                        <span className={sx.label}>Mettre dans</span>
+                        <span className={sx.label}>{t('settings.stockRules.toBucket')}</span>
                         <select
                           className={cn(sx.control, 'mt-1.5')}
                           value={draft.toBucket}
@@ -430,7 +457,7 @@ export function SettingsStockRulesPage() {
                         >
                           {STOCK_BUCKETS.map((b) => (
                             <option key={b} value={b}>
-                              {STOCK_BUCKET_LABEL[b]}
+                              {t(bucketLabelKey(b))}
                             </option>
                           ))}
                         </select>
@@ -438,9 +465,9 @@ export function SettingsStockRulesPage() {
                     </div>
                     <div className="flex items-center justify-between gap-3">
                       <div>
-                        <div className={sx.label}>Annuler d’abord les mouvements précédents</div>
+                        <div className={sx.label}>{t('settings.stockRules.undoFirst')}</div>
                         <p className="mt-0.5 text-[12px] text-neutral-500">
-                          Le stock de la commande est d’abord remis comme avant la commande.
+                          {t('settings.stockRules.undoFirstHelp')}
                         </p>
                       </div>
                       <Switch
@@ -459,7 +486,7 @@ export function SettingsStockRulesPage() {
               </div>
               <div className="flex justify-end gap-2 border-t border-neutral-200 px-5 py-4 dark:border-neutral-700">
                 <button type="button" className={sx.btnSecondary} onClick={() => setDraft(null)}>
-                  Annuler
+                  {t('common.cancel')}
                 </button>
                 <button
                   type="button"
@@ -468,7 +495,7 @@ export function SettingsStockRulesPage() {
                   onClick={() => void saveDraft()}
                 >
                   {savingDraft ? <Loader2 className="size-4 animate-spin" /> : null}
-                  {draft.id ? 'Enregistrer' : 'Créer la règle'}
+                  {draft.id ? t('common.save') : t('settings.stockRules.createRule')}
                 </button>
               </div>
             </div>
@@ -480,29 +507,31 @@ export function SettingsStockRulesPage() {
       <Dialog open={Boolean(pendingDelete)} onOpenChange={(o) => { if (!o) setPendingDelete(null) }}>
         <SettingsModalContent>
           <SettingsModalHeader
-            title="Supprimer cette règle ?"
+            title={t('settings.stockRules.deleteTitle')}
             description={
               pendingDelete
-                ? `« ${pendingDelete.triggerLabel} → ${STOCK_RULE_ACTION_LABEL[pendingDelete.action]} » ne s’appliquera plus aux prochaines transitions. Les commandes déjà traitées ne changent pas.`
+                ? t('settings.stockRules.deleteBody', {
+                    trigger: triggerLabelOfRule(pendingDelete),
+                    action: t(actionLabelKey(pendingDelete.action)),
+                  })
                 : undefined
             }
           />
           <SettingsModalBody>
             <p className="text-[13px] text-neutral-600 dark:text-neutral-300">
-              Si la suppression rend le parcours du stock incohérent (par exemple une réserve qui ne
-              serait jamais libérée), elle sera refusée avec une explication.
+              {t('settings.stockRules.deleteHint')}
             </p>
           </SettingsModalBody>
           <SettingsModalFooter>
             <button type="button" className={sx.btnSecondary} onClick={() => setPendingDelete(null)}>
-              Garder
+              {t('settings.stockRules.keep')}
             </button>
             <button
               type="button"
               className="inline-flex h-9 items-center justify-center rounded-lg bg-red-600 px-3.5 text-[13px] font-medium text-white hover:bg-red-700"
               onClick={() => void confirmDelete()}
             >
-              Supprimer
+              {t('settings.workflow.delete')}
             </button>
           </SettingsModalFooter>
         </SettingsModalContent>

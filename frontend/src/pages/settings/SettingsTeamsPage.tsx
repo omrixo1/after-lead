@@ -28,8 +28,15 @@ import {
   type SettingsUserRow,
   type WorkTeamDetailed,
 } from '@/lib/team-api'
+import { useI18n } from '@/lib/i18n'
 import { useMyAccess } from '@/lib/use-my-access'
-import { ALL_PERMISSION_KEYS, PERMISSION_MODULES } from '@/lib/team-permissions'
+import {
+  ALL_PERMISSION_KEYS,
+  PERMISSION_MODULES,
+  permissionDescKey,
+  permissionLabelKey,
+  permissionModuleLabelKey,
+} from '@/lib/team-permissions'
 import { fetchWorkflow, type WorkflowStage } from '@/lib/workflow-api'
 import { cn } from '@/lib/utils'
 import {
@@ -72,6 +79,7 @@ const emptyDraft = (): TeamDraft => ({
 
 export function SettingsTeamsPage() {
   const { token, user } = useAuth()
+  const { t } = useI18n()
   const { can: canPerm } = useMyAccess(token)
   const manage = canManageTeam(user) || canPerm('users.manage')
   const [teams, setTeams] = useState<WorkTeamDetailed[]>([])
@@ -100,7 +108,7 @@ export function SettingsTeamsPage() {
     if (!token) return
     setLoading(true)
     reload()
-      .catch((err) => setError(err instanceof Error ? err.message : 'Erreur'))
+      .catch((err) => setError(err instanceof Error ? err.message : t('common.error')))
       .finally(() => setLoading(false))
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [token])
@@ -113,7 +121,7 @@ export function SettingsTeamsPage() {
   if (!manage) {
     return (
       <div className={sx.page}>
-        <SettingsPageHeader title="Gestion des équipes" description="Équipes, membres, permissions et accès aux étapes." />
+        <SettingsPageHeader title={t('settings.teams.title')} description={t('settings.teams.readonlyDesc')} />
         <SettingsReadonlyBanner />
       </div>
     )
@@ -123,12 +131,12 @@ export function SettingsTeamsPage() {
   return (
     <div className={sx.page}>
       <SettingsPageHeader
-        title="Gestion des équipes"
-        description="Les permissions effectives d’un membre sont l’union de ses équipes."
+        title={t('settings.teams.title')}
+        description={t('settings.teams.desc')}
         action={
           <button type="button" className={sx.btnPrimary} onClick={() => setDraft(emptyDraft())}>
             <Plus className="size-4" />
-            Créer une équipe
+            {t('settings.teams.create')}
           </button>
         }
       />
@@ -142,30 +150,30 @@ export function SettingsTeamsPage() {
           className={cn(sx.control, 'ps-9')}
           value={query}
           onChange={(event) => setQuery(event.target.value)}
-          placeholder="Rechercher une équipe…"
-          aria-label="Rechercher une équipe"
+          placeholder={t('settings.teams.searchPlaceholder')}
+          aria-label={t('settings.teams.searchLabel')}
         />
       </div>
 
       {selected.size > 0 ? (
         <div className="mb-3 flex flex-wrap items-center gap-2 rounded-xl border border-neutral-200 bg-white px-3 py-2 dark:border-neutral-700 dark:bg-neutral-900">
-          <span className="text-[13px] font-medium">{selected.size} sélectionnée{selected.size > 1 ? 's' : ''}</span>
+          <span className="text-[13px] font-medium">{t('settings.teams.selectedCount', { count: selected.size })}</span>
           <span className="mx-1 h-4 w-px bg-neutral-200 dark:bg-neutral-700" />
           <button
             type="button"
             className="text-[13px] font-medium text-red-700 hover:underline"
             onClick={async () => {
               if (!token) return
-              if (!window.confirm(`Supprimer ${selected.size} équipe(s) ?`)) return
+              if (!window.confirm(t('settings.teams.deleteSelectedConfirm', { count: selected.size }))) return
               for (const id of selected) await deleteWorkTeam(token, id)
               setSelected(new Set())
               await reload()
             }}
           >
-            Supprimer
+            {t('common.delete')}
           </button>
           <button type="button" className="ms-auto text-[13px] text-neutral-500 hover:underline" onClick={() => setSelected(new Set())}>
-            Tout désélectionner
+            {t('settings.teams.deselectAll')}
           </button>
         </div>
       ) : null}
@@ -178,17 +186,17 @@ export function SettingsTeamsPage() {
                 <input
                   type="checkbox"
                   className="size-3.5 accent-neutral-900 dark:accent-neutral-100"
-                  aria-label="Tout sélectionner"
+                  aria-label={t('settings.teams.selectAll')}
                   checked={filtered.length > 0 && filtered.every((team) => selected.has(team.id))}
                   onChange={(event) =>
                     setSelected(event.target.checked ? new Set(filtered.map((team) => team.id)) : new Set())
                   }
                 />
               </th>
-              <th className="px-3 py-2.5 font-medium">Nom de l’équipe</th>
-              <th className="px-3 py-2.5 font-medium">Membres</th>
-              <th className="px-3 py-2.5 font-medium">Permissions</th>
-              <th className="w-12 px-2 py-2.5 text-right align-middle font-medium">Actions</th>
+              <th className="px-3 py-2.5 font-medium">{t('settings.teams.col.name')}</th>
+              <th className="px-3 py-2.5 font-medium">{t('settings.teams.col.members')}</th>
+              <th className="px-3 py-2.5 font-medium">{t('settings.teams.col.permissions')}</th>
+              <th className="w-12 px-2 py-2.5 text-right align-middle font-medium">{t('settings.teams.col.actions')}</th>
             </tr>
           </thead>
           <tbody>
@@ -202,7 +210,7 @@ export function SettingsTeamsPage() {
                     <input
                       type="checkbox"
                       className="size-3.5 accent-neutral-900 dark:accent-neutral-100"
-                      aria-label={`Sélectionner ${team.name}`}
+                      aria-label={t('settings.teams.selectTeam', { name: team.name })}
                       checked={selected.has(team.id)}
                       onChange={(event) =>
                         setSelected((prev) => {
@@ -232,7 +240,7 @@ export function SettingsTeamsPage() {
                     <span className="flex flex-wrap gap-1">
                       {modules.slice(0, 3).map((module) => (
                         <span key={module.id} className="rounded-full bg-neutral-100 px-2 py-0.5 text-[11px] font-medium dark:bg-neutral-800">
-                          {module.label}
+                          {t(permissionModuleLabelKey(module.id))}
                         </span>
                       ))}
                       {modules.length > 3 ? (
@@ -240,7 +248,7 @@ export function SettingsTeamsPage() {
                           +{modules.length - 3}
                         </span>
                       ) : null}
-                      {modules.length === 0 ? <span className="text-neutral-400">Aucune</span> : null}
+                      {modules.length === 0 ? <span className="text-neutral-400">{t('settings.teams.none')}</span> : null}
                     </span>
                   </td>
                   <td className="w-12 px-2 py-2.5 text-right align-middle">
@@ -252,7 +260,7 @@ export function SettingsTeamsPage() {
                         <button
                           type="button"
                           className="flex size-8 items-center justify-center rounded-lg text-neutral-500 hover:bg-neutral-100 hover:text-neutral-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50 dark:hover:bg-neutral-800"
-                          aria-label={`Actions ${team.name}`}
+                          aria-label={t('settings.teams.actionsFor', { name: team.name })}
                         >
                           <MoreHorizontal className="size-4" />
                         </button>
@@ -264,7 +272,7 @@ export function SettingsTeamsPage() {
                             setDraft(draftFromTeam(team))
                           }}
                         >
-                          Modifier
+                          {t('common.edit')}
                         </DropdownMenuItem>
                         <DropdownMenuSeparator />
                         <DropdownMenuItem
@@ -272,12 +280,12 @@ export function SettingsTeamsPage() {
                           onSelect={async () => {
                             setMenuFor(null)
                             if (!token) return
-                            if (!window.confirm(`Supprimer l’équipe « ${team.name} » ?`)) return
+                            if (!window.confirm(t('settings.teams.deleteConfirm', { name: team.name }))) return
                             await deleteWorkTeam(token, team.id)
                             await reload()
                           }}
                         >
-                          Supprimer
+                          {t('common.delete')}
                         </DropdownMenuItem>
                       </DropdownMenuContent>
                     </DropdownMenu>
@@ -288,7 +296,7 @@ export function SettingsTeamsPage() {
             {filtered.length === 0 ? (
               <tr>
                 <td colSpan={5} className="px-3 py-8 text-center text-neutral-500">
-                  Aucune équipe ne correspond.
+                  {t('settings.teams.empty')}
                 </td>
               </tr>
             ) : null}
@@ -356,6 +364,7 @@ function TeamDrawer({
   onSaved: () => Promise<void>
 }) {
   const { token } = useAuth()
+  const { t } = useI18n()
   const [openSections, setOpenSections] = useState<Record<string, boolean>>({ name: true, members: true, permissions: true, stages: true })
   const [memberQuery, setMemberQuery] = useState('')
   const [busy, setBusy] = useState(false)
@@ -422,7 +431,7 @@ function TeamDrawer({
       })
       await onSaved()
     } catch (err) {
-      setFormError(err instanceof Error ? err.message : 'Erreur')
+      setFormError(err instanceof Error ? err.message : t('common.error'))
     } finally {
       setBusy(false)
     }
@@ -433,33 +442,33 @@ function TeamDrawer({
       open={Boolean(draft)}
       onOpenChange={(open) => {
         if (open) return
-        if (dirty && !window.confirm('Modifications non enregistrées. Fermer sans enregistrer ?')) return
+        if (dirty && !window.confirm(t('settings.teams.closeConfirm'))) return
         onClose()
       }}
     >
       <SheetContent className="flex w-full flex-col gap-0 overflow-hidden p-0 max-sm:w-full! sm:max-w-[480px]">
         <SheetHeader className="shrink-0 border-b border-neutral-200 px-5 py-4 pe-12 dark:border-neutral-700">
           <SheetTitle className="text-[16px] font-semibold">
-            {draft.id ? 'Modifier l’équipe' : 'Créer une équipe'}
+            {draft.id ? t('settings.teams.editTeam') : t('settings.teams.create')}
           </SheetTitle>
           <SheetDescription className="text-[13px] text-neutral-500">
-            Membres, permissions et accès aux étapes de cette équipe.
+            {t('settings.teams.drawerSubtitle')}
           </SheetDescription>
         </SheetHeader>
 
         <div className="flex shrink-0 items-center justify-between px-5 pt-3">
-          <span className="text-[12px] text-neutral-400">{dirty ? 'Modifications non enregistrées' : ''}</span>
+          <span className="text-[12px] text-neutral-400">{dirty ? t('settings.common.unsavedChanges') : ''}</span>
           <button type="button" className="text-[12px] font-medium text-primary hover:underline" onClick={toggleAll}>
-            {allOpen ? 'Tout replier' : 'Tout déplier'}
+            {allOpen ? t('settings.teams.collapseAll') : t('settings.teams.expandAll')}
           </button>
         </div>
 
         <div className="min-h-0 flex-1 overflow-y-auto px-5 py-2">
-          <Section title="Nom de l’équipe" open={openSections.name} onToggle={() => setOpenSections({ ...openSections, name: !openSections.name })}>
+          <Section title={t('settings.teams.sectionName')} open={openSections.name} onToggle={() => setOpenSections({ ...openSections, name: !openSections.name })}>
             <input
               className={sx.control}
               value={draft.name}
-              placeholder="Ex. Confirmation"
+              placeholder={t('settings.teams.namePlaceholder')}
               onChange={(event) => {
                 onChange({ ...draft, name: event.target.value })
                 setDirty(true)
@@ -468,7 +477,7 @@ function TeamDrawer({
           </Section>
 
           <Section
-            title="Membres"
+            title={t('settings.teams.sectionMembers')}
             badge={String(draft.memberUserIds.length)}
             open={openSections.members}
             onToggle={() => setOpenSections({ ...openSections, members: !openSections.members })}
@@ -479,8 +488,8 @@ function TeamDrawer({
                 className={cn(sx.control, 'ps-9')}
                 value={memberQuery}
                 onChange={(event) => setMemberQuery(event.target.value)}
-                placeholder="Ajouter un membre…"
-                aria-label="Ajouter un membre"
+                placeholder={t('settings.teams.addMemberPlaceholder')}
+                aria-label={t('settings.teams.addMemberLabel')}
               />
             </div>
             {memberQuery.trim() ? (
@@ -526,7 +535,7 @@ function TeamDrawer({
                     <button
                       type="button"
                       className="flex size-6 items-center justify-center rounded-md text-neutral-400 hover:bg-neutral-100 hover:text-neutral-700 dark:hover:bg-neutral-800"
-                      aria-label="Retirer le membre"
+                      aria-label={t('settings.teams.removeMember')}
                       onClick={() => {
                         onChange({ ...draft, memberUserIds: draft.memberUserIds.filter((id) => id !== userId) })
                         setDirty(true)
@@ -538,13 +547,13 @@ function TeamDrawer({
                 )
               })}
               {draft.memberUserIds.length === 0 ? (
-                <p className="text-[12px] text-neutral-400">Aucun membre pour le moment.</p>
+                <p className="text-[12px] text-neutral-400">{t('settings.teams.noMemberYet')}</p>
               ) : null}
             </div>
           </Section>
 
           <Section
-            title="Permissions"
+            title={t('settings.teams.sectionPermissions')}
             badge={`${draft.permissions.length}/${ALL_PERMISSION_KEYS.length}`}
             open={openSections.permissions}
             onToggle={() => setOpenSections({ ...openSections, permissions: !openSections.permissions })}
@@ -559,7 +568,7 @@ function TeamDrawer({
                   setDirty(true)
                 }}
               />
-              Tout sélectionner
+              {t('settings.teams.selectAllPerms')}
             </label>
             <div className="space-y-3">
               {PERMISSION_MODULES.map((module) => {
@@ -584,7 +593,7 @@ function TeamDrawer({
                           setDirty(true)
                         }}
                       />
-                      <span className="flex-1 text-[13px] font-semibold">{module.label}</span>
+                      <span className="flex-1 text-[13px] font-semibold">{t(permissionModuleLabelKey(module.id))}</span>
                       <span className="text-[11px] text-neutral-400">
                         {granted}/{keys.length}
                       </span>
@@ -605,8 +614,8 @@ function TeamDrawer({
                             }}
                           />
                           <span className="min-w-0">
-                            <span className="block text-[13px]">{permission.label}</span>
-                            <span className="block text-[11px] leading-4 text-neutral-400">{permission.description}</span>
+                            <span className="block text-[13px]">{t(permissionLabelKey(permission.key))}</span>
+                            <span className="block text-[11px] leading-4 text-neutral-400">{t(permissionDescKey(permission.key))}</span>
                           </span>
                         </label>
                       ))}
@@ -618,15 +627,15 @@ function TeamDrawer({
           </Section>
 
           <Section
-            title="Étapes"
-            badge={draft.restrictStages ? `${grantedView}/${stages.length}` : 'Toutes'}
+            title={t('settings.teams.sectionStages')}
+            badge={draft.restrictStages ? `${grantedView}/${stages.length}` : t('settings.teams.allStages')}
             open={openSections.stages}
             onToggle={() => setOpenSections({ ...openSections, stages: !openSections.stages })}
           >
             <div className="flex items-center justify-between gap-4">
               <p className="flex items-center gap-1.5 text-[13px] font-medium">
-                Restreindre l’accès aux étapes
-                <span title="Par défaut, l’équipe voit toutes les étapes du workflow. Activez pour ne lui donner que certaines étapes, en lecture (Voir) ou en gestion (Gérer).">
+                {t('settings.teams.restrict')}
+                <span title={t('settings.teams.restrictTitle')}>
                   <HelpCircle className="size-3.5 text-neutral-400" />
                 </span>
               </p>
@@ -636,41 +645,40 @@ function TeamDrawer({
                   onChange({ ...draft, restrictStages: checked })
                   setDirty(true)
                 }}
-                aria-label="Restreindre l’accès aux étapes"
+                aria-label={t('settings.teams.restrict')}
               />
             </div>
             {!draft.restrictStages ? (
-              <p className="mt-2 text-[12px] leading-5 text-neutral-500">Cette équipe voit toutes les étapes.</p>
+              <p className="mt-2 text-[12px] leading-5 text-neutral-500">{t('settings.teams.seesAll')}</p>
             ) : (
               <>
                 <p className="mt-2 text-[12px] leading-5 text-neutral-500">
-                  Choisissez les étapes que cette équipe peut voir et gérer, et vers lesquelles ses membres
-                  peuvent déplacer les commandes.
+                  {t('settings.teams.chooseStages')}
                 </p>
                 <div className="mt-3 overflow-hidden rounded-xl border border-neutral-200 dark:border-neutral-700">
                   <table className="w-full text-[13px]">
                     <thead>
                       <tr className="border-b border-neutral-100 text-left text-[11px] font-medium uppercase tracking-wide text-neutral-400 dark:border-neutral-800">
-                        <th className="px-3 py-2 font-medium">Étape</th>
-                        <th className="w-16 px-2 py-2 text-center font-medium">Voir</th>
-                        <th className="w-16 px-2 py-2 text-center font-medium">Gérer</th>
+                        <th className="px-3 py-2 font-medium">{t('settings.teams.col.stage')}</th>
+                        <th className="w-16 px-2 py-2 text-center font-medium">{t('settings.teams.col.view')}</th>
+                        <th className="w-16 px-2 py-2 text-center font-medium">{t('settings.teams.col.manage')}</th>
                       </tr>
                     </thead>
                     <tbody>
                       <tr className="border-b border-neutral-100 bg-neutral-50/60 dark:border-neutral-800 dark:bg-neutral-800/40">
-                        <td className="px-3 py-2 font-medium">Toutes les étapes</td>
+                        <td className="px-3 py-2 font-medium">{t('settings.teams.allStagesRow')}</td>
                         <td className="px-2 py-2 text-center">
                           <Switch
                             checked={stages.length > 0 && stages.every((stage) => draft.stageAccess[stage.id]?.canView || draft.stageAccess[stage.id]?.canManage)}
                             onCheckedChange={(checked) => setAllStages(checked, stages.every((stage) => draft.stageAccess[stage.id]?.canManage) && checked)}
-                            aria-label="Toutes les étapes — Voir"
+                            aria-label={t('settings.teams.viewAll')}
                           />
                         </td>
                         <td className="px-2 py-2 text-center">
                           <Switch
                             checked={stages.length > 0 && stages.every((stage) => draft.stageAccess[stage.id]?.canManage)}
                             onCheckedChange={(checked) => setAllStages(checked || stages.every((stage) => draft.stageAccess[stage.id]?.canView), checked)}
-                            aria-label="Toutes les étapes — Gérer"
+                            aria-label={t('settings.teams.manageAll')}
                           />
                         </td>
                       </tr>
@@ -685,10 +693,10 @@ function TeamDrawer({
                               </span>
                             </td>
                             <td className="px-2 py-2 text-center">
-                              <Switch size="sm" checked={row.canView || row.canManage} onCheckedChange={(checked) => setStage(stage.id, { canView: checked })} aria-label={`Voir ${stage.name}`} />
+                              <Switch size="sm" checked={row.canView || row.canManage} onCheckedChange={(checked) => setStage(stage.id, { canView: checked })} aria-label={t('settings.teams.viewStage', { name: stage.name })} />
                             </td>
                             <td className="px-2 py-2 text-center">
-                              <Switch size="sm" checked={row.canManage} onCheckedChange={(checked) => setStage(stage.id, { canManage: checked })} aria-label={`Gérer ${stage.name}`} />
+                              <Switch size="sm" checked={row.canManage} onCheckedChange={(checked) => setStage(stage.id, { canManage: checked })} aria-label={t('settings.teams.manageStage', { name: stage.name })} />
                             </td>
                           </tr>
                         )
@@ -698,7 +706,7 @@ function TeamDrawer({
                 </div>
                 {grantedView === 0 ? (
                   <p className="mt-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-[12px] text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-100">
-                    Cette équipe ne voit encore aucune étape.
+                    {t('settings.teams.noStageYet')}
                   </p>
                 ) : null}
               </>
@@ -715,15 +723,15 @@ function TeamDrawer({
             type="button"
             className={sx.btnSecondary}
             onClick={() => {
-              if (dirty && !window.confirm('Modifications non enregistrées. Fermer sans enregistrer ?')) return
+              if (dirty && !window.confirm(t('settings.teams.closeConfirm'))) return
               onClose()
             }}
           >
-            Annuler
+            {t('common.cancel')}
           </button>
           <button type="button" className={sx.btnPrimary} disabled={busy || !draft.name.trim()} onClick={() => void save()}>
             {busy ? <Loader2 className="size-4 animate-spin" /> : null}
-            Enregistrer
+            {t('common.save')}
           </button>
         </div>
       </SheetContent>

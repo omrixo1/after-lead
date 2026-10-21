@@ -16,9 +16,9 @@ const SECTIONS = [
 ] as const
 
 const TEAM_SECTIONS = [
-  { path: 'users', label: 'Utilisateurs', icon: UserRound },
-  { path: 'teams', label: 'Équipes', icon: UsersRound },
-  { path: 'presence', label: 'Présence', icon: Activity },
+  { path: 'users', key: 'settings.nav.users', icon: UserRound },
+  { path: 'teams', key: 'settings.nav.teams', icon: UsersRound },
+  { path: 'presence', key: 'settings.nav.presence', icon: Activity },
 ] as const
 
 export function SettingsLayout() {
@@ -72,7 +72,7 @@ export function SettingsLayout() {
               )
             })}
             <p className="mb-2 mt-5 hidden px-2.5 text-[11px] font-medium uppercase tracking-wide text-neutral-500 md:block">
-              Utilisateurs & Équipes
+              {t('settings.nav.usersTeamsGroup')}
             </p>
             {TEAM_SECTIONS.map((section) => {
               const TeamIcon = section.icon
@@ -98,7 +98,7 @@ export function SettingsLayout() {
                       />
                     ) : null}
                     <TeamIcon className="size-4 shrink-0 opacity-90" strokeWidth={1.75} />
-                    {section.label}
+                    {t(section.key)}
                   </>
                 )}
               </NavLink>
