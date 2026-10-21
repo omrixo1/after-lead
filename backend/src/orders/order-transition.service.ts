@@ -190,6 +190,10 @@ export class OrderTransitionService implements OnModuleInit {
         inventory?.stockRuleHistory,
       )
       if (versionedRules) {
+        // Les règles déclaratives font autorité : aucune correspondance =
+        // aucun effet (le repli « ancien preset » ne vaut que pour les
+        // commandes figées sur une version antérieure au modèle par règles).
+        ruleApplied = true
         // Étape cible provisoire (recalculée après les effets comme avant).
         const targetStageRows = await tx.orderStage.findMany({
           where: { tenantId: ctx.tenantId, globalStatus: toStatus, enabled: true },
@@ -198,7 +202,6 @@ export class OrderTransitionService implements OnModuleInit {
         const targetStageId = resolveStageAssignment(targetStageRows, toStatus, ctx.targetStageId)
         const matched = resolveStockRule(versionedRules, targetStageId, toStatus)
         if (matched) {
-          ruleApplied = true
           const actorUserId = ctx.actorUserId ?? undefined
           switch (matched.action) {
             case 'RESERVE': {

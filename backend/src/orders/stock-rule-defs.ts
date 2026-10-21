@@ -158,36 +158,43 @@ export const DEFAULT_STOCK_RULE_DEFS: Array<{
 ]
 
 type Phase = 'free' | 'reserved' | 'out' | 'qc' | 'damaged'
+type PhaseKind = 'reserve' | 'deduct' | 'restock' | 'toqc' | 'todamaged' | 'neutral'
 
 /** Effet d'une règle sur la phase du stock d'une commande (validation). */
 function phaseEffect(
   rule: Pick<StockRuleRow, 'action' | 'fromBucket' | 'toBucket'>,
-): { needs: Phase[] | null; to: Phase | null; label: string } {
+): { kind: PhaseKind; needs: Phase[] | null; to: Phase | null; label: string } {
   switch (rule.action) {
     case 'RESERVE':
-      return { needs: ['free'], to: 'reserved', label: 'réserver' }
+      return { kind: 'reserve', needs: ['free'], to: 'reserved', label: 'réserver' }
     case 'DEDUCT':
-      return { needs: ['reserved'], to: 'out', label: 'sortir du stock' }
+      return { kind: 'deduct', needs: ['reserved'], to: 'out', label: 'sortir du stock' }
     case 'RESTOCK':
-      return { needs: ['reserved', 'out', 'qc', 'damaged'], to: 'free', label: 'remettre en stock' }
+      return { kind: 'restock', needs: ['reserved', 'out', 'qc', 'damaged'], to: 'free', label: 'remettre en stock' }
     case 'TO_QC':
-      return { needs: ['out', 'reserved'], to: 'qc', label: 'envoyer en contrôle qualité' }
+      return { kind: 'toqc', needs: ['out', 'reserved'], to: 'qc', label: 'envoyer en contrôle qualité' }
     case 'TO_DAMAGED':
-      return { needs: ['out', 'reserved', 'qc'], to: 'damaged', label: 'marquer endommagé' }
+      return { kind: 'todamaged', needs: ['out', 'reserved', 'qc'], to: 'damaged', label: 'marquer endommagé' }
     case 'CUSTOM': {
       if (rule.fromBucket === 'DISPONIBLE' && rule.toBucket === 'ENGAGE') {
-        return { needs: ['free'], to: 'reserved', label: 'réserver (personnalisé)' }
+        return { kind: 'reserve', needs: ['free'], to: 'reserved', label: 'réserver (personnalisé)' }
       }
       if (rule.fromBucket === 'ENGAGE' && rule.toBucket === 'RETIRE') {
-        return { needs: ['reserved'], to: 'out', label: 'sortir du stock (personnalisé)' }
+        return { kind: 'deduct', needs: ['reserved'], to: 'out', label: 'sortir du stock (personnalisé)' }
       }
       if (rule.toBucket === 'DISPONIBLE') {
-        return { needs: ['reserved', 'out', 'qc', 'damaged'], to: 'free', label: 'remettre en stock (personnalisé)' }
+        return { kind: 'restock', needs: ['reserved', 'out', 'qc', 'damaged'], to: 'free', label: 'remettre en stock (personnalisé)' }
       }
-      return { needs: null, to: null, label: 'déplacer (personnalisé)' }
+      if (rule.toBucket === 'QC') {
+        return { kind: 'toqc', needs: ['out', 'reserved', 'free'], to: 'qc', label: 'contrôle qualité (personnalisé)' }
+      }
+      if (rule.toBucket === 'ENDOMMAGE') {
+        return { kind: 'todamaged', needs: ['out', 'reserved', 'qc', 'free'], to: 'damaged', label: 'endommagé (personnalisé)' }
+      }
+      return { kind: 'neutral', needs: null, to: null, label: 'déplacer (personnalisé)' }
     }
     default:
-      return { needs: null, to: null, label: 'ne rien faire' }
+      return { kind: 'neutral', needs: null, to: null, label: 'ne rien faire' }
   }
 }
 
@@ -234,19 +241,29 @@ export function validateStockRuleSet(
       for (const rule of byStatus.get(to) ?? []) {
         const effect = phaseEffect(rule)
         if (!effect.needs || !effect.to) continue
-        if (!effect.needs.includes(phase)) {
-          if (rule.action === 'RESERVE') {
-            return 'Une réserve se superpose à un stock déjà engagé (double déduction possible).'
-          }
-          if (rule.action === 'DEDUCT' || (rule.action === 'CUSTOM' && rule.toBucket === 'RETIRE')) {
-            return 'Le stock sortirait sans réserve préalable, ou une seconde fois.'
-          }
-          if (rule.action === 'RESTOCK' || (rule.action === 'CUSTOM' && rule.toBucket === 'DISPONIBLE')) {
-            return 'Une remise en stock annule un mouvement qui n’a jamais eu lieu.'
-          }
-          return `L’action « ${effect.label} » intervient alors que le stock n’est pas dans l’état attendu.`
+        if (effect.needs.includes(phase)) {
+          phase = effect.to
+          continue
         }
-        phase = effect.to
+        // Remise en stock / contrôle qualité / endommagé : ces actions sont
+        // bornées par le registre (elles n’annulent que ce qui existe) —
+        // hors phase, ce sont des no-op sûrs, jamais des créations de stock.
+        if (
+          effect.kind === 'restock' ||
+          effect.kind === 'toqc' ||
+          effect.kind === 'todamaged'
+        ) {
+          continue
+        }
+        if (effect.kind === 'reserve') {
+          return 'Une réserve se superpose à un stock déjà engagé (double déduction possible).'
+        }
+        if (effect.kind === 'deduct') {
+          return phase === 'out'
+            ? 'Le stock sortirait une seconde fois (double déduction).'
+            : 'Le stock sortirait sans réserve préalable.'
+        }
+        return `L’action « ${effect.label} » intervient alors que le stock n’est pas dans l’état attendu.`
       }
     }
     const end = path[path.length - 1]!
@@ -255,9 +272,8 @@ export function validateStockRuleSet(
         ? 'L’annulation laisse le stock engagé : ajoutez une remise en stock.'
         : 'Le retour ne restitue pas le stock : ajoutez une remise en stock ou un contrôle qualité suivi d’une décision.'
     }
-    if (end === 'DELIVERED' && phase === 'reserved') {
-      return 'La livraison laisse le stock réservé : ajoutez une sortie de stock.'
-    }
+    // Note : un parcours « retrait magasin » peut finir livré encore réservé ;
+    // le marchand peut alors déplacer la règle de sortie à « Livrée ».
   }
 
   const hasReserve = active.some((r) => phaseEffect(r).to === 'reserved')
