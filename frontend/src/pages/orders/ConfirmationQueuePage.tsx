@@ -426,9 +426,9 @@ function OutcomeHint({ children, dark }: { children: string; dark?: boolean }) {
 
 /**
  * Panneau d’appel et de décision (colonne droite desktop, feuille basse
- * mobile). Confirmer en 1 clic ; « Rappeler » ouvre un menu déroulant des
- * échéances (R puis 1–7 au clavier) ; l’annulation garde ses motifs en
- * puces inline sous la grille.
+ * mobile). « Confirmer » est un seul bouton qui ouvre un menu déroulant
+ * des statuts (comme « Rappeler » : C/Entrée puis 1–3 au clavier) ;
+ * l’annulation garde ses motifs en puces inline sous la grille.
  */
 function DecisionPanel(props: {
   order: ConfirmationOrderCard
@@ -534,94 +534,85 @@ function DecisionPanel(props: {
           Résultat de l’appel
         </p>
 
-        <div className="flex">
-          <button
-            type="button"
-            disabled={disabled}
-            onClick={() => onOutcome('confirmed')}
-            className={cn(
-              'inline-flex h-16 min-w-0 flex-1 items-center justify-center gap-1.5 rounded-l-lg rounded-r-none px-3 text-[16px] font-semibold text-white transition-colors disabled:opacity-50',
-              willAwaitStock ? 'bg-amber-600 hover:bg-amber-700' : 'bg-emerald-600 hover:bg-emerald-700',
-            )}
-            title={willAwaitStock ? 'Stock insuffisant → Attente stock' : 'Confirmer (C ou Entrée)'}
-          >
-            <CheckCircle2 className="size-5 shrink-0" />
-            <span className="truncate">
-              Confirmer{willAwaitStock ? ' · attente stock' : ''}
-            </span>
-            <OutcomeHint dark>C</OutcomeHint>
-          </button>
-          <DropdownMenu open={props.statusMenuOpen} onOpenChange={props.onStatusMenuChange}>
-            <DropdownMenuTrigger asChild>
-              <button
-                type="button"
-                disabled={disabled}
-                aria-label="Choisir le statut après confirmation"
-                className={cn(
-                  'inline-flex h-16 w-14 shrink-0 flex-col items-center justify-center gap-1 rounded-l-none rounded-r-lg border-s border-white/30 text-white transition-colors disabled:opacity-50',
-                  willAwaitStock ? 'bg-amber-600 hover:bg-amber-700' : 'bg-emerald-600 hover:bg-emerald-700',
-                )}
-                title="Choisir le statut après confirmation"
-              >
-                <ChevronDown className="size-5" />
-                <span className="text-[10px] font-semibold uppercase leading-none tracking-[0.08em]">
-                  Statut
-                </span>
-              </button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent
-              align="end"
-              sideOffset={6}
-              className="w-72 rounded-xl p-2"
-              onCloseAutoFocus={(e) => e.preventDefault()}
+        <DropdownMenu open={props.statusMenuOpen} onOpenChange={props.onStatusMenuChange}>
+          <DropdownMenuTrigger asChild>
+            <button
+              type="button"
+              disabled={disabled}
+              aria-label="Confirmer : choisir le statut"
+              className={cn(
+                'inline-flex h-16 w-full items-center justify-center gap-1.5 rounded-lg px-3 text-[16px] font-semibold text-white transition-colors disabled:opacity-50',
+                willAwaitStock ? 'bg-amber-600 hover:bg-amber-700' : 'bg-emerald-600 hover:bg-emerald-700',
+                props.statusMenuOpen &&
+                  (willAwaitStock
+                    ? 'ring-2 ring-amber-300 ring-offset-1 dark:ring-offset-neutral-900'
+                    : 'ring-2 ring-emerald-300 ring-offset-1 dark:ring-offset-neutral-900'),
+              )}
+              title={willAwaitStock ? 'Stock insuffisant → Attente stock' : 'Confirmer (C ou Entrée)'}
             >
-              <DropdownMenuLabel className="px-2 py-1.5 text-[11px] font-semibold uppercase tracking-[0.04em] text-neutral-500">
-                Confirmer vers…
-              </DropdownMenuLabel>
-              {willAwaitStock ? (
-                <div className="mb-1 rounded-md bg-amber-50 px-2.5 py-2 text-[12px] leading-snug text-amber-800 dark:bg-amber-950/50 dark:text-amber-200">
-                  Stock insuffisant : « Confirmée » passera en Attente stock.
-                </div>
-              ) : null}
-              {CONFIRM_STATUS_OPTIONS.map((opt) => {
-                const isDefault =
-                  opt.id === (willAwaitStock ? 'AWAITING_STOCK' : 'CONFIRMED')
-                const hint =
-                  opt.id === 'CONFIRMED' && willAwaitStock
-                    ? 'Stock insuffisant → Attente stock'
-                    : opt.hint
-                return (
-                  <DropdownMenuItem
-                    key={opt.id}
-                    className="min-h-[52px] cursor-pointer gap-2.5 rounded-lg px-2 py-2 text-[13px]"
-                    onSelect={() => onOutcome('confirmed', { confirmStatus: opt.id })}
+              <CheckCircle2 className="size-5 shrink-0" />
+              <span className="truncate">
+                Confirmer{willAwaitStock ? ' · attente stock' : ''}
+              </span>
+              <ChevronDown className="size-5 shrink-0 opacity-80" />
+              <OutcomeHint dark>C</OutcomeHint>
+            </button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent
+            align="end"
+            sideOffset={6}
+            className="w-72 rounded-xl p-2"
+            onCloseAutoFocus={(e) => e.preventDefault()}
+          >
+            <DropdownMenuLabel className="px-2 py-1.5 text-[11px] font-semibold uppercase tracking-[0.04em] text-neutral-500">
+              Confirmer vers… <span className="font-normal normal-case opacity-70">(touches 1–3)</span>
+            </DropdownMenuLabel>
+            {willAwaitStock ? (
+              <div className="mb-1 rounded-md bg-amber-50 px-2.5 py-2 text-[12px] leading-snug text-amber-800 dark:bg-amber-950/50 dark:text-amber-200">
+                Stock insuffisant : « Confirmée » passera en Attente stock.
+              </div>
+            ) : null}
+            {CONFIRM_STATUS_OPTIONS.map((opt, i) => {
+              const isDefault =
+                opt.id === (willAwaitStock ? 'AWAITING_STOCK' : 'CONFIRMED')
+              const hint =
+                opt.id === 'CONFIRMED' && willAwaitStock
+                  ? 'Stock insuffisant → Attente stock'
+                  : opt.hint
+              return (
+                <DropdownMenuItem
+                  key={opt.id}
+                  className="min-h-[52px] cursor-pointer gap-2.5 rounded-lg px-2 py-2 text-[13px]"
+                  onSelect={() => onOutcome('confirmed', { confirmStatus: opt.id })}
+                >
+                  <span className="flex size-5 shrink-0 items-center justify-center rounded-full bg-emerald-600 text-[11px] font-bold text-white">
+                    {i + 1}
+                  </span>
+                  <span
+                    className={cn(
+                      'inline-flex size-9 shrink-0 items-center justify-center rounded-lg',
+                      opt.id === 'CONFIRMED' && 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300',
+                      opt.id === 'AWAITING_STOCK' && 'bg-amber-100 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300',
+                      opt.id === 'POSTPONED' && 'bg-sky-100 text-sky-700 dark:bg-sky-950/60 dark:text-sky-300',
+                    )}
                   >
-                    <span
-                      className={cn(
-                        'inline-flex size-9 shrink-0 items-center justify-center rounded-lg',
-                        opt.id === 'CONFIRMED' && 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300',
-                        opt.id === 'AWAITING_STOCK' && 'bg-amber-100 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300',
-                        opt.id === 'POSTPONED' && 'bg-sky-100 text-sky-700 dark:bg-sky-950/60 dark:text-sky-300',
-                      )}
-                    >
-                      <opt.Icon className="size-4" />
+                    <opt.Icon className="size-4" />
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block font-medium leading-5">{opt.label}</span>
+                    <span className="block text-[12px] leading-4 text-neutral-500">{hint}</span>
+                  </span>
+                  {isDefault ? (
+                    <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-neutral-100 px-1.5 py-0.5 text-[11px] font-semibold text-neutral-600 dark:bg-white/[0.08] dark:text-neutral-300">
+                      <Check className="size-3" />
+                      Défaut
                     </span>
-                    <span className="min-w-0 flex-1">
-                      <span className="block font-medium leading-5">{opt.label}</span>
-                      <span className="block text-[12px] leading-4 text-neutral-500">{hint}</span>
-                    </span>
-                    {isDefault ? (
-                      <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-neutral-100 px-1.5 py-0.5 text-[11px] font-semibold text-neutral-600 dark:bg-white/[0.08] dark:text-neutral-300">
-                        <Check className="size-3" />
-                        Défaut
-                      </span>
-                    ) : null}
-                  </DropdownMenuItem>
-                )
-              })}
-            </DropdownMenuContent>
-          </DropdownMenu>
-        </div>
+                  ) : null}
+                </DropdownMenuItem>
+              )
+            })}
+          </DropdownMenuContent>
+        </DropdownMenu>
 
         <div className="grid grid-cols-2 gap-2">
           <DropdownMenu open={props.recallMenuOpen} onOpenChange={props.onRecallMenuChange}>
@@ -1532,11 +1523,17 @@ export function ConfirmationQueuePage() {
       }
       if (inField || !order || state?.state !== 'ACTIVE' || busy) return
 
-      // Menu rappel ouvert ou motifs affichés : 1–7 choisit l’option.
-      if (/^[1-7]$/.test(e.key) && (chipPanel !== 'none' || recallMenuOpen)) {
+      // Menu ouvert (statut / rappel) ou motifs affichés : 1–7 choisit l’option.
+      if (
+        /^[1-7]$/.test(e.key) &&
+        (chipPanel !== 'none' || recallMenuOpen || statusMenuOpen)
+      ) {
         e.preventDefault()
         const n = Number(e.key)
-        if (recallMenuOpen) {
+        if (statusMenuOpen) {
+          const opt = CONFIRM_STATUS_OPTIONS[n - 1]
+          if (opt) void onOutcome('confirmed', { confirmStatus: opt.id })
+        } else if (recallMenuOpen) {
           const chip = RECALL_CHIPS[n - 1]
           if (chip) void fireRecallChip(chip)
         } else {
@@ -1546,16 +1543,24 @@ export function ConfirmationQueuePage() {
         return
       }
 
-      // Entrée = confirmer quand aucun champ n’a le focus.
+      // Entrée ouvre le menu des statuts quand aucun champ n’a le focus
+      // (menu ouvert : Entrée est laissé au menu pour valider l’item focalisé).
       if (e.key === 'Enter') {
+        if (statusMenuOpen) return
         e.preventDefault()
-        void onOutcome('confirmed')
+        setStatusMenuOpen(true)
+        setRecallMenuOpen(false)
+        setChipPanel('none')
+        setRecallCustom(false)
         return
       }
       const k = e.key.toLowerCase()
       if (k === 'c') {
         e.preventDefault()
-        void onOutcome('confirmed')
+        setStatusMenuOpen((v) => !v)
+        setRecallMenuOpen(false)
+        setChipPanel('none')
+        setRecallCustom(false)
       } else if (k === 'r') {
         e.preventDefault()
         setRecallMenuOpen((v) => !v)
@@ -2631,7 +2636,7 @@ export function ConfirmationQueuePage() {
           >
             <h2 className={cn('text-[16px] font-semibold', dt.primary)}>Raccourcis clavier</h2>
             <ul className={cn('mt-3 space-y-1.5 text-[13px]', dt.secondary)}>
-              <li><kbd className="font-mono">C</kbd> ou <kbd className="font-mono">Entrée</kbd> — Confirmer</li>
+              <li><kbd className="font-mono">C</kbd> ou <kbd className="font-mono">Entrée</kbd> — Confirmer (menu des statuts, puis 1–3)</li>
               <li><kbd className="font-mono">R</kbd> — Rappeler (puces de délai)</li>
               <li><kbd className="font-mono">H</kbd> — Hésitant</li>
               <li><kbd className="font-mono">N</kbd> — Ne répond pas</li>
@@ -2640,7 +2645,7 @@ export function ConfirmationQueuePage() {
               <li><kbd className="font-mono">A</kbd> — Annuler (puces de motif)</li>
               <li><kbd className="font-mono">P</kbd> — Passer</li>
               <li><kbd className="font-mono">M</kbd> — Modifier la commande</li>
-              <li><kbd className="font-mono">1</kbd>–<kbd className="font-mono">7</kbd> — Choisir une puce (rappel / motif)</li>
+              <li><kbd className="font-mono">1</kbd>–<kbd className="font-mono">7</kbd> — Choisir dans le menu ouvert (statut / rappel / motif)</li>
               <li><kbd className="font-mono">Échap</kbd> — Fermer les puces</li>
               <li><kbd className="font-mono">Espace</kbd> — Copier le téléphone</li>
               <li><kbd className="font-mono">?</kbd> — Cette aide</li>
