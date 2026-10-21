@@ -129,3 +129,55 @@ export function setDefaultChannel(token: string, id: string) {
 export function fetchChannelOptions(token: string) {
   return apiFetch<ChannelOptions>('/sales-channels/options', { token })
 }
+
+export type ChannelOverview = {
+  channel: {
+    id: string
+    name: string
+    integration: string
+    logo: string | null
+    isDefault: boolean
+    active: boolean
+    boutique: { id: string; name: string }
+    ordersCount: number
+    createdAt: string
+  }
+  connection: {
+    id: string
+    provider: string
+    status: string
+    externalAccountId: string
+    name: string
+    createdAt: string
+    lastSyncAt: string | null
+    lastWebhookAt: string | null
+    lastError: string | null
+    displayStatus: 'connected' | 'sync_late' | 'disconnected' | 'action_required'
+    health: string
+    healthMessage: string
+    needsReconnect: boolean
+    lastUpdatedAt: string | null
+  } | null
+  kpis: {
+    ordersToday: number
+    orders7d: number
+    ordersPrev7d: number
+    deltaPct: number | null
+    productsSynced: number
+    lastOrderAt: string | null
+    lastOrderNumber: string | null
+  }
+  daily: Array<{ date: string; count: number }>
+  activity: Array<{ kind: 'order' | 'catalog' | 'stock'; label: string; at: string; orderId: string | null }>
+  health: {
+    ordersReception: 'ok' | 'warn' | 'error'
+    catalogSync: 'ok' | 'warn' | 'error'
+    stock: { visible: boolean; state: 'ok' | 'warn' | 'error' }
+    permissions: 'ok' | 'warn' | 'error'
+  } | null
+  unmappedCount: number
+}
+
+export function fetchChannelOverview(token: string, channelId: string) {
+  return apiFetch<ChannelOverview>(`/sales-channels/channels/${channelId}/overview`, { token })
+}

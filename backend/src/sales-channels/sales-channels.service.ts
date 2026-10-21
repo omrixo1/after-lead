@@ -1,6 +1,7 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common'
-import { Prisma } from '@prisma/client'
+import { Prisma, StockSourceMode } from '@prisma/client'
 
+import { buildMerchantConnectionCard } from '../apps/core/merchant-connection.view'
 import { PrismaService } from '../prisma/prisma.service'
 
 type Db = PrismaService | Prisma.TransactionClient
@@ -431,6 +432,232 @@ export class SalesChannelsService {
       this.prisma.salesChannel.update({ where: { id }, data: { isDefault: true } }),
     ])
     return { ok: true }
+  }
+
+  // ── Vue détaillée d’une connexion de canal (page « Gérer la connexion ») ──
+
+  async channelOverview(tenantId: string, channelId: string) {
+    const channel = await this.prisma.salesChannel.findFirst({
+      where: { id: channelId, tenantId },
+      include: {
+        boutique: { select: { id: true, name: true } },
+        connection: true,
+      },
+    })
+    if (!channel) throw new NotFoundException('Canal introuvable')
+
+    const connection = channel.connection
+    // Commandes du canal : via salesChannelId, ou via la connexion pour
+    // les commandes anciennes pas encore rattachées au canal.
+    const orderWhere: Prisma.OrderWhereInput = connection
+      ? {
+          tenantId,
+          OR: [{ salesChannelId: channel.id }, { connectionId: connection.id }],
+        }
+      : { tenantId, salesChannelId: channel.id }
+
+    const now = new Date()
+    const startToday = new Date(now)
+    startToday.setHours(0, 0, 0, 0)
+    const start7 = new Date(now.getTime() - 7 * 86_400_000)
+    const start14 = new Date(now.getTime() - 14 * 86_400_000)
+
+    const [
+      ordersToday,
+      ordersTotal,
+      orders7d,
+      ordersPrev7d,
+      lastOrder,
+      productsSynced,
+      unmappedCount,
+      invSettings,
+    ] = await Promise.all([
+      this.prisma.order.count({ where: { ...orderWhere, createdAt: { gte: startToday } } }),
+      this.prisma.order.count({ where: orderWhere }),
+      this.prisma.order.count({ where: { ...orderWhere, createdAt: { gte: start7 } } }),
+      this.prisma.order.count({
+        where: { ...orderWhere, createdAt: { gte: start14, lt: start7 } },
+      }),
+      this.prisma.order.findFirst({
+        where: orderWhere,
+        orderBy: { createdAt: 'desc' },
+        select: { id: true, externalNumber: true, createdAt: true },
+      }),
+      connection
+        ? this.prisma.channelProduct.count({ where: { connectionId: connection.id } })
+        : Promise.resolve(0),
+      connection
+        ? this.prisma.productMapping.count({
+            where: { connectionId: connection.id, variantId: null, active: true },
+          })
+        : Promise.resolve(0),
+      this.prisma.tenantInventorySettings.findUnique({
+        where: { tenantId },
+        select: { stockSourceMode: true },
+      }),
+    ])
+
+    // Série 14 jours (jours vides à 0).
+    const dayStart = new Date(now)
+    dayStart.setHours(0, 0, 0, 0)
+    dayStart.setDate(dayStart.getDate() - 13)
+    const dailyRows = await this.prisma.$queryRaw<Array<{ day: Date; count: bigint }>>`
+      SELECT date_trunc('day', "createdAt") AS day, COUNT(*)::bigint AS count
+      FROM "Order"
+      WHERE "tenantId" = ${tenantId}
+        AND "createdAt" >= ${dayStart}
+        AND (
+          "salesChannelId" = ${channel.id}
+          ${connection ? Prisma.sql`OR "connectionId" = ${connection.id}` : Prisma.empty}
+        )
+      GROUP BY 1
+      ORDER BY 1
+    `
+    const byDay = new Map(
+      dailyRows.map((r) => [new Date(r.day).toDateString(), Number(r.count)]),
+    )
+    const daily = Array.from({ length: 14 }, (_, i) => {
+      const d = new Date(dayStart)
+      d.setDate(d.getDate() + i)
+      return { date: d.toISOString(), count: byDay.get(d.toDateString()) ?? 0 }
+    })
+
+    // Activité récente, en français simple.
+    type Activity = {
+      kind: 'order' | 'catalog' | 'stock'
+      label: string
+      at: Date
+      orderId?: string
+    }
+    const activity: Activity[] = []
+    const recentOrders = await this.prisma.order.findMany({
+      where: orderWhere,
+      orderBy: { createdAt: 'desc' },
+      take: 8,
+      select: { id: true, externalNumber: true, createdAt: true },
+    })
+    for (const o of recentOrders) {
+      activity.push({
+        kind: 'order',
+        label: `Commande ${o.externalNumber ? `#${o.externalNumber}` : ''} reçue`.replace('  ', ' '),
+        at: o.createdAt,
+        orderId: o.id,
+      })
+    }
+    if (connection && productsSynced > 0) {
+      const latestProduct = await this.prisma.channelProduct.findFirst({
+        where: { connectionId: connection.id },
+        orderBy: { updatedAt: 'desc' },
+        select: { updatedAt: true },
+      })
+      if (latestProduct) {
+        activity.push({
+          kind: 'catalog',
+          label: `Catalogue synchronisé — ${productsSynced} produit${productsSynced > 1 ? 's' : ''}`,
+          at: latestProduct.updatedAt,
+        })
+      }
+    }
+    const lastMovement = await this.prisma.inventoryMovement.findFirst({
+      where: { tenantId },
+      orderBy: { createdAt: 'desc' },
+      select: { createdAt: true },
+    })
+    if (lastMovement) {
+      activity.push({ kind: 'stock', label: 'Stock mis à jour', at: lastMovement.createdAt })
+    }
+    activity.sort((a, b) => b.at.getTime() - a.at.getTime())
+
+    // Carte santé marchande (mêmes règles que la page Apps).
+    const card = connection
+      ? buildMerchantConnectionCard(connection, { ordersToday, ordersTotal, productsSynced })
+      : null
+
+    const lastSyncMs = Math.max(
+      connection?.lastSyncAt?.getTime() ?? 0,
+      connection?.lastReconciledAt?.getTime() ?? 0,
+    )
+    const webhookMs = connection?.lastWebhookAt?.getTime() ?? 0
+    const stockFromChannel = invSettings?.stockSourceMode === StockSourceMode.CHANNEL
+    type HealthState = 'ok' | 'warn' | 'error'
+    const healthFor = (ok: boolean, warn: boolean): HealthState => (ok ? 'ok' : warn ? 'warn' : 'error')
+    const health = connection
+      ? {
+          ordersReception: healthFor(
+            connection.status === 'CONNECTED' &&
+              (ordersToday > 0 || webhookMs > 0 || lastSyncMs > Date.now() - 24 * 3_600_000),
+            connection.status === 'CONNECTED' || connection.status === 'PENDING',
+          ),
+          catalogSync: healthFor(
+            productsSynced > 0 && lastSyncMs > Date.now() - 24 * 3_600_000,
+            productsSynced > 0 || connection.status === 'PENDING',
+          ),
+          stock: stockFromChannel
+            ? {
+                visible: true,
+                state: healthFor(
+                  lastSyncMs > Date.now() - 24 * 3_600_000 && connection.status === 'CONNECTED',
+                  connection.status === 'CONNECTED' || connection.status === 'PENDING',
+                ),
+              }
+            : { visible: false, state: 'ok' as HealthState },
+          permissions: healthFor(
+            connection.status === 'CONNECTED' && (connection.authFailureCount ?? 0) === 0,
+            connection.status === 'PENDING',
+          ),
+        }
+      : null
+
+    return {
+      channel: {
+        id: channel.id,
+        name: channel.name,
+        integration: channel.integration,
+        logo: channel.logo,
+        isDefault: channel.isDefault,
+        active: channel.active,
+        boutique: channel.boutique,
+        ordersCount: ordersTotal,
+        createdAt: channel.createdAt.toISOString(),
+      },
+      connection: connection
+        ? {
+            id: connection.id,
+            provider: connection.provider,
+            status: connection.status,
+            externalAccountId: connection.externalAccountId,
+            name: connection.name,
+            createdAt: connection.createdAt.toISOString(),
+            lastSyncAt: connection.lastSyncAt?.toISOString() ?? null,
+            lastWebhookAt: connection.lastWebhookAt?.toISOString() ?? null,
+            lastError: connection.lastError,
+            displayStatus: card?.displayStatus ?? 'disconnected',
+            health: card?.health ?? 'disconnected',
+            healthMessage: card?.healthMessage ?? '',
+            needsReconnect: card?.needsReconnect ?? false,
+            lastUpdatedAt: card?.lastUpdatedAt ?? null,
+          }
+        : null,
+      kpis: {
+        ordersToday,
+        orders7d,
+        ordersPrev7d,
+        deltaPct:
+          ordersPrev7d > 0 ? Math.round(((orders7d - ordersPrev7d) / ordersPrev7d) * 100) : null,
+        productsSynced,
+        lastOrderAt: lastOrder?.createdAt.toISOString() ?? null,
+        lastOrderNumber: lastOrder?.externalNumber ?? null,
+      },
+      daily,
+      activity: activity.slice(0, 10).map((a) => ({
+        kind: a.kind,
+        label: a.label,
+        at: a.at.toISOString(),
+        orderId: a.orderId ?? null,
+      })),
+      health,
+      unmappedCount,
+    }
   }
 
   // ── Options légères (filtres commandes, formulaire manuel) ───────────────

@@ -166,6 +166,26 @@ describe('Sales channels & boutiques', () => {
     expect(other.items).toHaveLength(0)
   })
 
+  it('aperçu connexion : KPI, série 14 jours et activité du canal', async () => {
+    const channel = await prisma.salesChannel.findFirstOrThrow({
+      where: { tenantId, integration: 'shopify' },
+    })
+    const res = await call('GET', `/sales-channels/channels/${channel.id}/overview`)
+    expect(res.status).toBe(200)
+    const kpis = res.body.kpis as Record<string, unknown>
+    expect(kpis.ordersToday).toBe(1)
+    expect(kpis.productsSynced).toBe(0)
+    const daily = res.body.daily as Array<{ count: number }>
+    expect(daily).toHaveLength(14)
+    expect(daily.reduce((s, d) => s + d.count, 0)).toBeGreaterThanOrEqual(1)
+    const activity = res.body.activity as Array<Record<string, unknown>>
+    expect(activity.some((a) => a.kind === 'order' && String(a.label).includes('1001'))).toBe(true)
+    const connection = res.body.connection as Record<string, unknown>
+    expect(connection.status).toBe('CONNECTED')
+    const health = res.body.health as Record<string, unknown>
+    expect(health.permissions).toBe('ok')
+  })
+
   it('commande manuelle : canal par défaut, puis canal explicite (et sa boutique)', async () => {
     const boutiques = await call('GET', '/sales-channels/boutiques')
     const defaultBoutique = (boutiques.body.items as Array<Record<string, unknown>>)[0]!

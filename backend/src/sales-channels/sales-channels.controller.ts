@@ -99,6 +99,13 @@ export class SalesChannelsController {
     return this.channels.setDefaultChannel(tenantId, id)
   }
 
+  @Get('channels/:id/overview')
+  @TenantRoles(...MANAGERS)
+  async channelOverview(@Req() req: AuthedRequest, @Param('id') id: string) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    return this.channels.channelOverview(tenantId, id)
+  }
+
   // ── Options (filtres + création manuelle) ────────────────────────────────
 
   @Get('options')
