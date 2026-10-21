@@ -298,7 +298,7 @@ function StoreCard({
               {busy ? <Loader2 className="size-3.5 animate-spin" /> : <ExternalLink className="size-3.5" />}
               Reconnecter la boutique
             </Button>
-          ) : store.status !== 'DISCONNECTED' ? (
+          ) : (
             <Button
               type="button"
               variant="outline"
@@ -315,7 +315,7 @@ function StoreCard({
               <RefreshCw className={cn('size-3.5', busy && 'animate-spin')} />
               Synchroniser maintenant
             </Button>
-          ) : null}
+          )}
 
           {store.status !== 'DISCONNECTED' ? (
             <DropdownMenu>

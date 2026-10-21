@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import {
-  Check,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
@@ -206,12 +205,6 @@ const STORE_COUNT = 1
 const HIGHLIGHT_MS = 4000
 const REFRESH_MS = 45_000
 const Q_DEBOUNCE_MS = 300
-
-const STATUSES: Status[] = [
-  'pending', 'confirmed', 'fulfillment', 'stock', 'packing', 'ready', 'rescheduled', 'shipped',
-  'delivering', 'deliveryFailed', 'delivered', 'paid', 'cancelled', 'returnPending',
-  'returnReceived', 'unreachable',
-]
 
 const STEPS_BASE: Array<{ id: Stage; key: MessageKey }> = [
   { id: 'all', key: 'orders.all' },
@@ -628,7 +621,7 @@ export function OrdersRichPage() {
   const [reloading, setReloading] = useState(false)
   const [pendingDelete, setPendingDelete] = useState<string[] | null>(null)
   const [updatedAgo, setUpdatedAgo] = useState(0)
-  const [autoAdvance, setAutoAdvance] = useState(true)
+  const [autoAdvance] = useState(true)
   const [drawerNotes, setDrawerNotes] = useState('')
   const [drawerInternalNote, setDrawerInternalNote] = useState('')
   const [highlightedIds, setHighlightedIds] = useState<Set<string>>(new Set())
@@ -1781,49 +1774,6 @@ export function OrdersRichPage() {
     }
   }
 
-  async function setBulkStatus(status: Status) {
-    if (!token || selected.size === 0) return
-    const ids = [...selected]
-    if (status === 'returnReceived') {
-      const targets = orders.filter((o) => selected.has(o.internalId)).map((order) => ({ order }))
-      openReturnDialog(targets, 'bulk')
-      return
-    }
-    const prev = new Map(orders.filter((o) => selected.has(o.internalId)).map((o) => [o.internalId, o.status]))
-    setOrders((current) => current.map((item) => (selected.has(item.internalId) ? { ...item, status } : item)))
-    setSelected(new Set())
-    const apiStatus = UI_TO_API_STATUS[status] as OrderStatusApi
-    const results = await Promise.allSettled(
-      ids.map((id) => patchOrderStatus(token, id, apiStatus, undefined, { source: 'bulk' })),
-    )
-    let ok = 0
-    let awaiting = 0
-    let failed = 0
-    results.forEach((r, i) => {
-      if (r.status === 'rejected') {
-        failed++
-        const id = ids[i]!
-        const old = prev.get(id)
-        if (old) {
-          setOrders((current) =>
-            current.map((item) => (item.internalId === id ? { ...item, status: old } : item)),
-          )
-        }
-        return
-      }
-      if (r.value.appliedStatus === 'AWAITING_STOCK') awaiting++
-      else ok++
-    })
-    const denied = results.some((r) => r.status === 'rejected' && isPermissionDenied(r.reason))
-    const parts: string[] = []
-    if (denied) parts.push('Vous n’avez pas la permission pour certaines commandes')
-    if (ok) parts.push(`${ok} mise${ok > 1 ? 's' : ''} à jour`)
-    if (awaiting) parts.push(`${awaiting} en attente de stock`)
-    if (failed) parts.push(`${failed} échec${failed > 1 ? 's' : ''}`)
-    if (parts.length) setBulkNotice(parts.join(', '))
-    void loadOrders({ silent: true })
-  }
-
   async function confirmReturns() {
     if (!token || !returnDialog || returnSaving) return
     setReturnSaving(true)
@@ -2830,7 +2780,7 @@ export function OrdersRichPage() {
                     {a.name}
                     {a.isDefault ? ' (défaut)' : ''}
                     {a.warehouseName ? ` · ${a.warehouseName}` : ''}
-                    {a.fulfillmentProvider === 'shipper' ? ' · Shipper' : ''}
+                    {a.carrierKey === 'shipper' ? ' · Shipper' : ''}
                   </option>
                 ))}
               </select>

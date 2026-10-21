@@ -17,7 +17,6 @@ import {
   Loader2,
   Plus,
   Search,
-  Users,
 } from 'lucide-react'
 
 import { ApiError } from '@/lib/api'
@@ -158,7 +157,6 @@ export function WorkflowPage() {
     })
     setDirty(false)
     setSaveError(null)
-    setMenuId(null)
   }
 
   async function saveDraft() {

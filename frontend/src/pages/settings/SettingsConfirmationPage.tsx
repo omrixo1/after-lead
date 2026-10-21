@@ -144,11 +144,6 @@ export function SettingsConfirmationPage() {
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [stores, setStores] = useState<Array<{ id: string; name: string; status: string }>>([])
-  const connectedStores = useMemo(
-    () => stores.filter((s) => s.status === 'CONNECTED'),
-    [stores],
-  )
-
   const dirty = useMemo(() => {
     if (!settings || !baseline) return false
     return JSON.stringify(settings) !== JSON.stringify(baseline)

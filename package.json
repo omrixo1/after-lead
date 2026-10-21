@@ -18,6 +18,10 @@
     "dev": "concurrently -n api,tunnel,app,admin -c blue,cyan,green,magenta \"npm run dev:api\" \"npm run dev:tunnel\" \"npm run dev:app\" \"npm run dev:admin\"",
     "build:app": "npm run build -w frontend",
     "build:admin": "npm run build -w client-dashboard",
+    "build:api": "npm run build -w erp-backend",
+    "test:app": "npm run test -w frontend",
+    "test:api": "npm run test -w erp-backend",
+    "verify": "npm run build:api && npm run test:api && npm run build:app && npm run test:app && npm run build:admin",
     "lint:apps": "npm run lint -w frontend && npm run lint -w client-dashboard",
     "test:no-platform-in-merchant": "node scripts/check-no-platform-in-merchant.mjs"
   },

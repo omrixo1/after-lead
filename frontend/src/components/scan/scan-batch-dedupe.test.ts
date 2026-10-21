@@ -53,7 +53,12 @@ function applyScanResult(
 
 describe('ScanBatchModal dedupe rules', () => {
   it('scan erreur puis re-scan OK → met à jour la ligne', () => {
-    let rows = [
+    let rows: Array<{
+      id: string
+      orderId?: string
+      verification: ScanVerification
+      message: string
+    }> = [
       {
         id: '1',
         orderId: 'o1',

@@ -1,0 +1,47 @@
+name: Verify (builds + tests)
+
+# Rien ne se merge au rouge : ce workflow doit être vert sur chaque PR.
+# Il exécute exactement `npm run verify` (build backend, tests backend,
+# build frontend + vitest, build admin).
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: afterlead
+          POSTGRES_PASSWORD: afterlead
+          POSTGRES_DB: afterlead_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U afterlead -d afterlead_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgresql://afterlead:afterlead@127.0.0.1:5432/afterlead_test
+      DIRECT_URL: postgresql://afterlead:afterlead@127.0.0.1:5432/afterlead_test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - name: Install deps
+        run: npm ci
+      - name: Prepare test database (generate + migrate)
+        working-directory: backend
+        run: |
+          npx prisma generate
+          npx prisma migrate deploy
+      - name: Verify (builds + all test suites)
+        run: npm run verify

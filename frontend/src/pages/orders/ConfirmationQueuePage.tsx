@@ -811,9 +811,7 @@ export function ConfirmationQueuePage() {
       // Compteurs locaux immédiats — session complète en arrière-plan (évite d’attendre /session).
       const confirmedBump =
         outcome === 'confirmed' &&
-        (!extra?.confirmStatus ||
-          extra.confirmStatus === 'CONFIRMED' ||
-          extra.confirmStatus === 'READY_TO_SHIP')
+        (!extra?.confirmStatus || extra.confirmStatus === 'CONFIRMED')
       setState((prev) => {
         if (!prev?.session || !prev.stats) return prev
         return {
