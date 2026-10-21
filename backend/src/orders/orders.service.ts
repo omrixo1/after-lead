@@ -261,7 +261,7 @@ export class OrdersService {
         where,
         orderBy: { [sortField]: sortDir },
         take: Math.min(Math.max(1, cap), 5000),
-        select: { id: true },
+      select: { id: true },
       }),
       this.prisma.order.count({ where }),
     ])
@@ -306,15 +306,15 @@ export class OrdersService {
         callbackAt: true,
         unreachableAt: true,
         statusHistory: {
-          orderBy: { createdAt: 'desc' },
+        orderBy: { createdAt: 'desc' },
           take: 50,
-          select: {
-            id: true,
+        select: {
+          id: true,
             fromStatus: true,
             toStatus: true,
             actorUserId: true,
             reason: true,
-            createdAt: true,
+          createdAt: true,
           },
         },
         confirmationAttempts: {
@@ -344,25 +344,25 @@ export class OrdersService {
         select: {
           scannedAt: true,
           manifest: {
-            select: {
-              id: true,
+      select: {
+        id: true,
               code: true,
               status: true,
-              createdAt: true,
+        createdAt: true,
               closedAt: true,
               validatedAt: true,
               courierLabel: true,
               courierUserId: true,
-            },
+      },
           },
         },
       }),
       this.prisma.inventoryMovement.findMany({
         where: { tenantId, orderId: id },
-        orderBy: { createdAt: 'desc' },
+      orderBy: { createdAt: 'desc' },
         take: 50,
-        select: {
-          id: true,
+      select: {
+        id: true,
           type: true,
           qty: true,
           reason: true,
@@ -374,7 +374,7 @@ export class OrdersService {
       }),
       rest.customerPhone
         ? this.prisma.order.findFirst({
-            where: {
+      where: {
               tenantId,
               id: { not: id },
               customerPhone: rest.customerPhone,
@@ -421,7 +421,7 @@ export class OrdersService {
           scannedAt: manifestItem.scannedAt.toISOString(),
           courierLabel,
         }
-      : null
+        : null
 
     const detailBase = this.toDetailRow(rest)
     const statusHistoryOut = statusHistory.map((h) => ({
@@ -430,7 +430,7 @@ export class OrdersService {
       actorName: h.actorUserId ? actorName.get(h.actorUserId) ?? null : null,
       fromStatusLabel: h.fromStatus
         ? ORDER_STATUS_LABEL_FR[h.fromStatus] ?? h.fromStatus
-        : null,
+          : null,
       toStatusLabel: ORDER_STATUS_LABEL_FR[h.toStatus] ?? h.toStatus,
     }))
 
@@ -678,7 +678,7 @@ export class OrdersService {
           catalogTitle,
           catalogImageUrl: variant.imageUrl || variant.product.imageUrl || undefined,
         } as StoredOrderLine & { catalogTitle?: string; catalogImageUrl?: string })
-      } else {
+        } else {
         lines.push({
           title,
           variantTitle: l.variantTitle?.trim() || undefined,
@@ -747,7 +747,7 @@ export class OrdersService {
         select: LIST_SELECT,
       })
       await tx.orderStatusHistory.create({
-        data: {
+          data: {
           orderId: row.id,
           fromStatus: null,
           toStatus: 'PENDING',
@@ -812,9 +812,9 @@ export class OrdersService {
     if (args.actor?.userId && args.actor.role !== 'OWNER' && args.actor.role !== 'TENANT_ADMIN') {
       const teamRows = await this.prisma.workTeamMember.findMany({
         where: { userId: args.actor.userId, team: { tenantId: args.tenantId } },
-        select: {
+      select: {
           team: {
-            select: {
+      select: {
               id: true,
               permissions: true,
               restrictStages: true,
@@ -977,7 +977,7 @@ export class OrdersService {
     )
     const displayImage =
       first?.catalogImageUrl || first?.imageUrl || null
-    return {
+        return {
       id: row.id,
       externalNumber: row.externalNumber,
       source: row.source,
@@ -1001,7 +1001,7 @@ export class OrdersService {
       warehouseId: row.warehouseId ?? row.warehouse?.id ?? null,
       warehouse: row.warehouse
         ? { id: row.warehouse.id, name: row.warehouse.name, code: row.warehouse.code }
-        : null,
+              : null,
       linesSummary: {
         title: displayTitle,
         imageUrl: displayImage,
@@ -1243,7 +1243,7 @@ export class OrdersService {
     createdAtExternal: Date | null
   }) {
     const lines = Array.isArray(row.lines) ? (row.lines as StoredOrderLine[]) : []
-    return {
+      return {
       ...this.toListRow(row),
       customerEmail: row.customerEmail,
       shippingNotes: row.shippingNotes,
@@ -1269,7 +1269,7 @@ export class OrdersService {
         mappingStatus: l.mappingStatus ?? (l.variantId ? 'MAPPED' : 'UNMAPPED'),
         lineType: l.lineType ?? 'PRODUCT',
         productId: undefined as string | undefined,
-      })),
-    }
+        })),
+      }
   }
 }
