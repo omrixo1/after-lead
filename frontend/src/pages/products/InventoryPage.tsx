@@ -15,12 +15,21 @@ import { canManageApps } from '@/auth/access'
 import { useAuth } from '@/auth/auth-context'
 import { dt, dtFont } from '@/components/data-table'
 import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog'
+import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { fetchOrderSources } from '@/lib/orders-api'
+import { moveBucketStock, type StockBucket } from '@/lib/stock-rules-api'
 import { Switch } from '@/components/ui/switch'
 import {
   adjustStock,
@@ -104,6 +113,17 @@ export function InventoryPage() {
   >()
   const [includeNonPhysical, setIncludeNonPhysical] = useState(false)
   const [successToast, setSuccessToast] = useState<string | null>(null)
+  const [bucketAction, setBucketAction] = useState<{
+    row: StockVariantRow
+    from: StockBucket
+    to: StockBucket
+    label: string
+    maxQty: number
+    warehouseId?: string
+  } | null>(null)
+  const [bucketQty, setBucketQty] = useState('1')
+  const [bucketBusy, setBucketBusy] = useState(false)
+  const [bucketError, setBucketError] = useState<string | null>(null)
   const [detailId, setDetailId] = useState<string | null>(null)
   const canTransfer = warehouses.filter((w) => !w.archivedAt && w.active).length >= 2
 
@@ -169,6 +189,62 @@ export function InventoryPage() {
   }, [qDraft])
 
   const allSelected = items.length > 0 && items.every((r) => selected.has(r.variantId))
+  const showQcColumns = items.some((r) => (r.qualityControl ?? 0) > 0 || (r.damaged ?? 0) > 0)
+
+  function openBucketAction(
+    row: StockVariantRow,
+    from: StockBucket,
+    to: StockBucket,
+    label: string,
+  ) {
+    const whRow = (row.byWarehouse ?? []).find((w) =>
+      from === 'QC' ? (w.qualityControl ?? 0) > 0 : from === 'ENDOMMAGE' ? (w.damaged ?? 0) > 0 : true,
+    )
+    const maxQty =
+      from === 'QC' ? (whRow?.qualityControl ?? row.qualityControl ?? 0) : (whRow?.damaged ?? row.damaged ?? 0)
+    setBucketAction({
+      row,
+      from,
+      to,
+      label,
+      maxQty,
+      warehouseId: warehouseId || whRow?.warehouseId || invSettings?.defaultWarehouse?.id,
+    })
+    setBucketQty(String(Math.max(1, maxQty)))
+    setBucketError(null)
+  }
+
+  async function confirmBucketAction() {
+    if (!token || !bucketAction) return
+    const qty = Math.floor(Number(bucketQty) || 0)
+    if (qty <= 0 || qty > bucketAction.maxQty) {
+      setBucketError(`Quantité entre 1 et ${bucketAction.maxQty}`)
+      return
+    }
+    setBucketBusy(true)
+    setBucketError(null)
+    try {
+      const res = await moveBucketStock(token, {
+        variantId: bucketAction.row.variantId,
+        warehouseId: bucketAction.warehouseId,
+        fromBucket: bucketAction.from,
+        toBucket: bucketAction.to,
+        qty,
+        reason: bucketAction.label,
+      })
+      setBucketAction(null)
+      setSuccessToast(
+        res.moved > 0
+          ? `${res.moved} article${res.moved > 1 ? 's' : ''} — ${bucketAction.label.toLowerCase()}`
+          : 'Rien à déplacer',
+      )
+      void reload()
+    } catch (err) {
+      setBucketError(err instanceof Error ? err.message : 'Erreur')
+    } finally {
+      setBucketBusy(false)
+    }
+  }
 
   function toggleAll() {
     if (allSelected) setSelected(new Set())
@@ -582,6 +658,22 @@ export function InventoryPage() {
                 <th className="px-3 py-2.5 text-end font-semibold">Disponible</th>
                 <th className="px-3 py-2.5 text-end font-semibold">Réservé</th>
                 <th className="px-3 py-2.5 text-end font-semibold">Physique</th>
+                {showQcColumns ? (
+                  <>
+                    <th
+                      className="px-3 py-2.5 text-end font-semibold"
+                      title="Articles rentrés en attente de décision — non vendables"
+                    >
+                      Contrôle qualité
+                    </th>
+                    <th
+                      className="px-3 py-2.5 text-end font-semibold"
+                      title="Articles endommagés en attente de rebut — non vendables"
+                    >
+                      Endommagé
+                    </th>
+                  </>
+                ) : null}
                 <th
                   className="px-3 py-2.5 font-semibold"
                   title="Précommande : commandable à 0 stock. Ne permet pas de confirmer sans réserve."
@@ -698,6 +790,24 @@ export function InventoryPage() {
                   </td>
                   <td className={cn('px-3 py-2 text-end tabular-nums', dt.nums)}>{r.reserved}</td>
                   <td className={cn('px-3 py-2 text-end tabular-nums', dt.nums)}>{r.onHand}</td>
+                  {showQcColumns ? (
+                    <>
+                      <td className={cn('px-3 py-2 text-end tabular-nums', dt.nums)}>
+                        {(r.qualityControl ?? 0) > 0 ? (
+                          <span className="font-semibold text-amber-600 dark:text-amber-400">{r.qualityControl}</span>
+                        ) : (
+                          <span className={dt.secondary}>—</span>
+                        )}
+                      </td>
+                      <td className={cn('px-3 py-2 text-end tabular-nums', dt.nums)}>
+                        {(r.damaged ?? 0) > 0 ? (
+                          <span className="font-semibold text-red-600 dark:text-red-400">{r.damaged}</span>
+                        ) : (
+                          <span className={dt.secondary}>—</span>
+                        )}
+                      </td>
+                    </>
+                  ) : null}
                   <td className="px-3 py-2" onClick={(e) => e.stopPropagation()}>
                     <Switch
                       size="sm"
@@ -786,6 +896,27 @@ export function InventoryPage() {
                                 Transférer
                               </DropdownMenuItem>
                             ) : null}
+                            {(r.qualityControl ?? 0) > 0 ? (
+                              <>
+                                <DropdownMenuItem
+                                  onSelect={() => openBucketAction(r, 'QC', 'DISPONIBLE', 'Remettre en vente')}
+                                >
+                                  Contrôle qualité OK — remettre en vente
+                                </DropdownMenuItem>
+                                <DropdownMenuItem
+                                  onSelect={() => openBucketAction(r, 'QC', 'ENDOMMAGE', 'Marquer endommagé')}
+                                >
+                                  Contrôle qualité KO — endommagé
+                                </DropdownMenuItem>
+                              </>
+                            ) : null}
+                            {(r.damaged ?? 0) > 0 ? (
+                              <DropdownMenuItem
+                                onSelect={() => openBucketAction(r, 'ENDOMMAGE', 'RETIRE', 'Mettre au rebut')}
+                              >
+                                Endommagé — mettre au rebut
+                              </DropdownMenuItem>
+                            ) : null}
                           </>
                         ) : null}
                       </DropdownMenuContent>
@@ -795,7 +926,7 @@ export function InventoryPage() {
               )})}
               {!items.length ? (
                 <tr>
-                  <td colSpan={12} className={cn('px-3 py-10 text-center text-[13px]', dt.secondary)}>
+                  <td colSpan={showQcColumns ? 14 : 12} className={cn('px-3 py-10 text-center text-[13px]', dt.secondary)}>
                     Aucune variante
                   </td>
                 </tr>
@@ -859,6 +990,44 @@ export function InventoryPage() {
       {successToast ? (
         <StockSuccessToast message={successToast} onDismiss={() => setSuccessToast(null)} />
       ) : null}
+
+      <Dialog open={Boolean(bucketAction)} onOpenChange={(o) => { if (!o) setBucketAction(null) }}>
+        <DialogContent className="max-w-sm">
+          <DialogHeader>
+            <DialogTitle>{bucketAction?.label}</DialogTitle>
+            <DialogDescription>
+              {bucketAction
+                ? `${bucketAction.row.productTitle} — ${bucketAction.maxQty} article${bucketAction.maxQty > 1 ? 's' : ''} en attente. Le déplacement est écrit dans le registre des mouvements.`
+                : ''}
+            </DialogDescription>
+          </DialogHeader>
+          <label className="block">
+            <span className="text-[13px] font-medium text-neutral-800 dark:text-neutral-100">Quantité</span>
+            <input
+              type="number"
+              min={1}
+              max={bucketAction?.maxQty ?? 1}
+              value={bucketQty}
+              onChange={(e) => setBucketQty(e.target.value)}
+              className="mt-1.5 h-9 w-full rounded-lg border border-neutral-300 bg-white px-3 text-[13px] outline-none focus:border-neutral-500 dark:border-neutral-600 dark:bg-neutral-950"
+            />
+          </label>
+          {bucketError ? <p className="text-[13px] text-red-600">{bucketError}</p> : null}
+          <DialogFooter>
+            <button type="button" className={btnSecondary} onClick={() => setBucketAction(null)}>
+              Annuler
+            </button>
+            <button
+              type="button"
+              className={btnPrimary}
+              disabled={bucketBusy}
+              onClick={() => void confirmBucketAction()}
+            >
+              {bucketBusy ? 'En cours…' : 'Confirmer'}
+            </button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       <ProductDetailSheet
         productId={detailId}

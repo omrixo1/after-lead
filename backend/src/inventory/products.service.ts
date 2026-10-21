@@ -869,6 +869,8 @@ export class ProductsService {
       available: number | null
       reserved: number
       onHand: number
+      qualityControl: number
+      damaged: number
       reorderPoint: number
       awaitingOrdersCount: number
       lastMovementAt: string | null
@@ -879,6 +881,8 @@ export class ProductsService {
         warehouseName: string
         onHand: number
         reserved: number
+        qualityControl: number
+        damaged: number
         available: number
         reorderPoint: number
       }>
@@ -913,6 +917,8 @@ export class ProductsService {
         available,
         reserved,
         onHand,
+        qualityControl: summed.qualityControl,
+        damaged: summed.damaged,
         reorderPoint,
         awaitingOrdersCount: awaitingByVariant.get(v.id) ?? 0,
         lastMovementAt: lastMoveMap.get(v.id)?.toISOString() ?? null,
