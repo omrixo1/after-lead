@@ -1370,7 +1370,7 @@ export function ConfirmationQueuePage() {
                 <span className={cn('ms-auto text-[11px]', dt.secondary, dt.nums)}>
                   {new Date(order.createdAt).toLocaleString()}
                   {' · '}
-                  {order.attemptCount}/{order.maxAttempts ?? tenantSettings?.maxAttempts ?? 5}{' '}
+                  {order.attemptCount}/{order.maxAttempts ?? 5}{' '}
                   tentatives sans réponse
                   {order.callbackAt
                     ? ` · rappel ${new Date(order.callbackAt).toLocaleString()}`

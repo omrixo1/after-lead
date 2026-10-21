@@ -163,17 +163,6 @@ export function enabledMatchers(order: PriorityOrderItem[]): PriorityOrderItem[]
 }
 
 export type TenantConfirmationSettingsDto = {
-  /** Tentatives sans réponse max (Ne répond pas / Occupé / Tél. éteint). */
-  maxAttempts: number
-  maxAttemptsAction: 'cancel' | 'unreachable'
-  /** Reports max (Rappeler / Hésitant demandés par le client). */
-  maxRecalls: number
-  /** escalate = Supervision « À revoir » ; cancel = Annuler motif trop de reports. */
-  maxRecallsAction: 'escalate' | 'cancel'
-  delayNoAnswerMin: number
-  delayBusyMin: number
-  delayHesitantMin: number
-  delayPhoneOffMin: number
   workdayStart: string
   workdayEnd: string
   timezone: string
@@ -258,14 +247,6 @@ export const DEFAULT_PRIORITY_WEIGHTS: PriorityWeights = {
 }
 
 export const DEFAULT_CONFIRMATION_SETTINGS: TenantConfirmationSettingsDto = {
-  maxAttempts: 5,
-  maxAttemptsAction: 'unreachable',
-  maxRecalls: 5,
-  maxRecallsAction: 'escalate',
-  delayNoAnswerMin: 60,
-  delayBusyMin: 30,
-  delayHesitantMin: 120,
-  delayPhoneOffMin: 180,
   workdayStart: '09:00',
   workdayEnd: '18:00',
   timezone: 'Africa/Tunis',

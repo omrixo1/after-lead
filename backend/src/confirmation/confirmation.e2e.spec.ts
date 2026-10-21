@@ -276,17 +276,25 @@ describe('Confirmation queue', () => {
   })
 
   it('max attempts → unreachable list', async () => {
+    const current = await call('GET', '/confirmation/settings', undefined, ownerToken)
+    const rules = (
+      current.body.callOutcomeRules as Array<Record<string, unknown>>
+    ).map((rule) =>
+      rule.outcome === 'no_answer'
+        ? { ...rule, maxAttempts: 2, failureStatus: 'UNREACHABLE' }
+        : rule,
+    )
     const settingsRes = await call(
       'PATCH',
       '/confirmation/settings',
-      {
-        maxAttempts: 2,
-        maxAttemptsAction: 'unreachable',
-      },
+      { callOutcomeRules: rules },
       ownerToken,
     )
     expect(settingsRes.status).toBeLessThan(300)
-    expect(settingsRes.body.maxAttempts).toBe(2)
+    const saved = (settingsRes.body.callOutcomeRules as Array<Record<string, unknown>>).find(
+      (rule) => rule.outcome === 'no_answer',
+    )
+    expect(saved?.maxAttempts).toBe(2)
 
     const order = await seedOrder(tenantId, { attemptCount: 1 })
     await call('POST', '/confirmation/session/start', undefined, agentAToken)

@@ -1,13 +1,6 @@
 import { defaultCallOutcomeRules, planCallOutcome } from './call-outcome-rules'
 
-const rules = defaultCallOutcomeRules({
-  delayNoAnswerMin: 60,
-  delayBusyMin: 30,
-  delayHesitantMin: 120,
-  delayPhoneOffMin: 180,
-  maxAttempts: 3,
-  maxRecalls: 5,
-})
+const rules = defaultCallOutcomeRules()
 
 describe('call outcome rules', () => {
   it('retries no-answer with the configured delay and counts no-contact', () => {

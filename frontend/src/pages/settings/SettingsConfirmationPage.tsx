@@ -1,5 +1,24 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useState, type ComponentType } from 'react'
 import { Link } from 'react-router-dom'
+import {
+  Ban,
+  CheckCircle2,
+  Copy,
+  HelpCircle,
+  MapPinOff,
+  MoreHorizontal,
+  PackageX,
+  Phone,
+  PhoneCall,
+  PhoneMissed,
+  PhoneOff,
+  Tag,
+  XCircle,
+} from 'lucide-react'
+
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
+import { Switch } from '@/components/ui/switch'
+import type { CallOutcomeRule } from '@/lib/confirmation-api'
 
 import { useAuth } from '@/auth/auth-context'
 import {
@@ -34,6 +53,43 @@ import {
 } from '@/pages/settings/settings-ui'
 
 const MANAGERS = new Set(['OWNER', 'TENANT_ADMIN'])
+
+const OUTCOME_GROUPS: Array<{ id: string; label: string; outcomes: string[] }> = [
+  {
+    id: 'contact',
+    label: 'Contact établi',
+    outcomes: ['confirmed', 'cancelled', 'recall', 'hesitant', 'price_refuse', 'delivery_refuse'],
+  },
+  {
+    id: 'no-contact',
+    label: 'Sans contact',
+    outcomes: ['busy', 'no_answer', 'phone_off', 'rejected'],
+  },
+  {
+    id: 'closure',
+    label: 'Clôture',
+    outcomes: ['fake_number', 'duplicate', 'out_of_zone', 'do_not_call', 'product_unavailable'],
+  },
+]
+
+const OUTCOME_ICONS: Record<string, { icon: ComponentType<{ className?: string }>; className: string }> = {
+  confirmed: { icon: CheckCircle2, className: 'text-emerald-500' },
+  cancelled: { icon: XCircle, className: 'text-red-500' },
+  recall: { icon: PhoneCall, className: 'text-sky-500' },
+  hesitant: { icon: HelpCircle, className: 'text-amber-500' },
+  price_refuse: { icon: Tag, className: 'text-orange-500' },
+  delivery_refuse: { icon: XCircle, className: 'text-orange-500' },
+  busy: { icon: Phone, className: 'text-violet-500' },
+  no_answer: { icon: PhoneMissed, className: 'text-violet-500' },
+  phone_off: { icon: PhoneOff, className: 'text-violet-500' },
+  rejected: { icon: PhoneOff, className: 'text-violet-400' },
+  fake_number: { icon: Ban, className: 'text-neutral-400' },
+  duplicate: { icon: Copy, className: 'text-neutral-400' },
+  out_of_zone: { icon: MapPinOff, className: 'text-neutral-400' },
+  do_not_call: { icon: Ban, className: 'text-neutral-400' },
+  product_unavailable: { icon: PackageX, className: 'text-neutral-400' },
+}
+
 
 const CONFIRMATION_TIMEZONES = [
   { value: 'Africa/Tunis', label: 'Tunis (UTC+1)' },
@@ -128,13 +184,8 @@ export function SettingsConfirmationPage() {
         if (cancelled) return
         setStages(workflow.stages)
         setAssignmentCounts(counts)
-        const normalized: TenantConfirmationSettings = {
-          ...s,
-          maxRecalls: s.maxRecalls ?? 5,
-          maxRecallsAction: s.maxRecallsAction === 'cancel' ? 'cancel' : 'escalate',
-        }
-        setSettings(normalized)
-        setBaseline(normalized)
+        setSettings(s)
+        setBaseline(s)
         setUnreachable(u.items)
         setStores(sources.connections ?? [])
       })
@@ -211,145 +262,8 @@ export function SettingsConfirmationPage() {
       />
 
       <div className="space-y-5">
-        <SettingsSection
-          title={t('settings.confirmation.section.calls')}
-          description={t('settings.confirmation.hint.calls')}
-        >
-          <div className="space-y-5">
+        <SettingsSection title="Horaires d'appel">
             <div>
-              <p className={cn(sx.label, 'mb-1')}>Tentatives</p>
-              <div className="grid gap-3 sm:grid-cols-2">
-                <SettingsField
-                  label="Tentatives sans réponse max"
-                  help="Ne répond pas, Occupé, Tél. éteint. Les rappels demandés par le client ne comptent pas."
-                  className="py-0"
-                >
-                  <input
-                    type="number"
-                    min={1}
-                    max={20}
-                    value={settings.maxAttempts}
-                    onChange={(e) =>
-                      setSettings((s) =>
-                        s ? { ...s, maxAttempts: Number(e.target.value) || 1 } : s,
-                      )
-                    }
-                    className={sx.control}
-                  />
-                </SettingsField>
-                <SettingsField
-                  label="Action au plafond"
-                  help="Quand le plafond sans réponse est atteint."
-                  className="py-0"
-                >
-                  <select
-                    value={settings.maxAttemptsAction}
-                    onChange={(e) =>
-                      setSettings((s) =>
-                        s
-                          ? {
-                              ...s,
-                              maxAttemptsAction:
-                                e.target.value === 'cancel' ? 'cancel' : 'unreachable',
-                            }
-                          : s,
-                      )
-                    }
-                    className={sx.control}
-                  >
-                    <option value="unreachable">Liste Injoignables</option>
-                    <option value="cancel">Annuler — motif « injoignable »</option>
-                  </select>
-                </SettingsField>
-                <SettingsField
-                  label="Reports max (client demande de rappeler)"
-                  help="Rappeler / Hésitant. Au plafond : Supervision « À revoir » ou annulation."
-                  className="py-0"
-                >
-                  <input
-                    type="number"
-                    min={1}
-                    max={20}
-                    value={settings.maxRecalls ?? 5}
-                    onChange={(e) =>
-                      setSettings((s) =>
-                        s ? { ...s, maxRecalls: Number(e.target.value) || 1 } : s,
-                      )
-                    }
-                    className={sx.control}
-                  />
-                </SettingsField>
-                <SettingsField
-                  label="Action au plafond (reports)"
-                  help="Trop de reports client."
-                  className="py-0"
-                >
-                  <select
-                    value={settings.maxRecallsAction ?? 'escalate'}
-                    onChange={(e) =>
-                      setSettings((s) =>
-                        s
-                          ? {
-                              ...s,
-                              maxRecallsAction:
-                                e.target.value === 'cancel' ? 'cancel' : 'escalate',
-                            }
-                          : s,
-                      )
-                    }
-                    className={sx.control}
-                  >
-                    <option value="escalate">Remettre au responsable (À revoir)</option>
-                    <option value="cancel">Annuler — motif « trop de reports »</option>
-                  </select>
-                </SettingsField>
-              </div>
-            </div>
-
-            <div>
-              <p className={cn(sx.label, 'mb-1')}>Délais de rappel</p>
-              <div className="grid gap-3 sm:grid-cols-2">
-                {(
-                  [
-                    {
-                      key: 'delayNoAnswerMin' as const,
-                      label: 'Ne répond pas',
-                    },
-                    { key: 'delayBusyMin' as const, label: 'Occupé' },
-                    { key: 'delayHesitantMin' as const, label: 'Hésitant' },
-                    { key: 'delayPhoneOffMin' as const, label: 'Tél. éteint' },
-                  ] as const
-                ).map((f) => (
-                  <SettingsField key={f.key} label={f.label} className="py-0">
-                    <div className="relative">
-                      <input
-                        type="number"
-                        min={5}
-                        max={1440}
-                        value={settings[f.key]}
-                        onChange={(e) =>
-                          setSettings((s) =>
-                            s
-                              ? {
-                                  ...s,
-                                  [f.key]: Math.max(5, Number(e.target.value) || 5),
-                                }
-                              : s,
-                          )
-                        }
-                        className={cn(sx.control, 'pr-10')}
-                      />
-                      <span className="pointer-events-none absolute inset-y-0 end-2.5 flex items-center text-[12px] text-neutral-500">
-                        min
-                      </span>
-                    </div>
-                  </SettingsField>
-                ))}
-              </div>
-            </div>
-
-            <div>
-              <p className={cn(sx.label, 'mb-1')}>Horaires</p>
               <div className="grid gap-3 sm:grid-cols-2">
                 <SettingsField label="Mode" className="py-0 sm:col-span-2">
                   <div
@@ -463,7 +377,6 @@ export function SettingsConfirmationPage() {
                   : 'Les rappels hors plage sont reportés au début de la prochaine journée.'}
               </p>
             </div>
-          </div>
         </SettingsSection>
 
         <SettingsSection
@@ -736,8 +649,8 @@ export function SettingsConfirmationPage() {
         </SettingsSection>
 
         <SettingsSection
-          title="Résultats d'appel"
-          description="Chaque résultat choisit une étape, une relance, et s’il compte comme un appel sans réponse."
+          title="File d'appels"
+          description="Ordre d'arrivée des commandes dans la file et comportement après un appel sans réponse."
         >
           <div className="mb-4 grid gap-3 sm:grid-cols-3">
             <SettingsField label="Ordre de la file">
@@ -773,161 +686,60 @@ export function SettingsConfirmationPage() {
               onCheckedChange={() => undefined}
             />
           </div>
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-[13px]">
-              <thead className="text-[12px] text-[var(--settings-body,#525252)]">
-                <tr>
-                  <th className="py-2 pr-3">Résultat</th>
-                  <th className="py-2 pr-3">Étape cible</th>
-                  <th className="py-2 pr-3">Relance</th>
-                  <th className="py-2 pr-3">Tentatives</th>
-                  <th className="py-2 pr-3">Délai</th>
-                  <th className="py-2 pr-3">Étape si échec</th>
-                  <th className="py-2 pr-3">Sans réponse</th>
-                  <th className="py-2">Motif</th>
-                </tr>
-              </thead>
-              <tbody>
-                {(settings.callOutcomeRules ?? []).map((rule, index) => (
-                  <tr key={rule.outcome} className="border-t border-[var(--settings-border,#e5e5e5)]">
-                    <td className="py-2 pr-3">{rule.label}</td>
-                    <td className="py-2 pr-3">
-                      <select
-                        className={cn(sx.control, 'min-w-[140px]')}
-                        disabled={!canManage}
-                        value={rule.targetStageId ?? ''}
-                        onChange={(e) => {
-                          const stage = stages.find((row) => row.id === e.target.value)
-                          patchRule(index, {
-                            targetStageId: stage?.id ?? null,
-                            targetStatus: stage?.globalStatus ?? rule.targetStatus,
-                          })
-                        }}
-                      >
-                        <option value="">Étape actuelle</option>
-                        {stages
-                          .filter((stage) => !rule.targetStatus || stage.globalStatus === rule.targetStatus || stage.id === rule.targetStageId)
-                          .map((stage) => (
-                            <option key={stage.id} value={stage.id}>
-                              {stage.name}
-                            </option>
-                          ))}
-                      </select>
-                    </td>
-                    <td className="py-2 pr-3">
-                      <input
-                        type="checkbox"
-                        checked={rule.retryable}
-                        disabled={!canManage}
-                        onChange={(e) =>
-                          setSettings((s) => {
-                            if (!s?.callOutcomeRules) return s
-                            const callOutcomeRules = s.callOutcomeRules.slice()
-                            callOutcomeRules[index] = { ...rule, retryable: e.target.checked }
-                            return { ...s, callOutcomeRules }
-                          })
-                        }
+        </SettingsSection>
+
+        <SettingsSection
+          title="Résultats d'appel"
+          description="Chaque résultat choisit une étape, une relance, et s’il compte comme un appel sans réponse."
+        >
+          <div>
+            {OUTCOME_GROUPS.map((group) => {
+              const rows = (settings.callOutcomeRules ?? [])
+                .map((rule, index) => ({ rule, index }))
+                .filter(({ rule }) => group.outcomes.includes(rule.outcome))
+              if (rows.length === 0) return null
+              return (
+                <div key={group.id} className="mb-2">
+                  <p className="px-1 pb-1 pt-3 text-[11px] font-semibold uppercase tracking-wide text-neutral-400 first:pt-1">
+                    {group.label}
+                  </p>
+                  <div className="overflow-hidden rounded-lg border border-neutral-200 dark:border-neutral-700">
+                    {rows.map(({ rule, index }) => (
+                      <OutcomeRuleRow
+                        key={rule.outcome}
+                        rule={rule}
+                        stages={stages}
+                        canManage={canManage}
+                        onPatch={(patch) => patchRule(index, patch)}
                       />
-                    </td>
-                    <td className="py-2 pr-3">
-                      <input
-                        type="number"
-                        min={1}
-                        className={cn(sx.control, 'w-20')}
-                        value={rule.maxAttempts}
-                        disabled={!canManage || !rule.retryable}
-                        onChange={(e) =>
-                          setSettings((s) => {
-                            if (!s?.callOutcomeRules) return s
-                            const callOutcomeRules = s.callOutcomeRules.slice()
-                            callOutcomeRules[index] = { ...rule, maxAttempts: Number(e.target.value) || 1 }
-                            return { ...s, callOutcomeRules }
-                          })
-                        }
+                    ))}
+                  </div>
+                </div>
+              )
+            })}
+            {(settings.callOutcomeRules ?? []).some(
+              (rule) => !OUTCOME_GROUPS.some((g) => g.outcomes.includes(rule.outcome)),
+            ) ? (
+              <div className="mb-2">
+                <p className="px-1 pb-1 pt-3 text-[11px] font-semibold uppercase tracking-wide text-neutral-400">
+                  Autres
+                </p>
+                <div className="overflow-hidden rounded-lg border border-neutral-200 dark:border-neutral-700">
+                  {(settings.callOutcomeRules ?? [])
+                    .map((rule, index) => ({ rule, index }))
+                    .filter(({ rule }) => !OUTCOME_GROUPS.some((g) => g.outcomes.includes(rule.outcome)))
+                    .map(({ rule, index }) => (
+                      <OutcomeRuleRow
+                        key={rule.outcome}
+                        rule={rule}
+                        stages={stages}
+                        canManage={canManage}
+                        onPatch={(patch) => patchRule(index, patch)}
                       />
-                    </td>
-                    <td className="py-2 pr-3">
-                      <div className="flex gap-1">
-                        <input
-                          type="number"
-                          min={0}
-                          className={cn(sx.control, 'w-16')}
-                          value={Math.floor(rule.delayMinutes / 60)}
-                          disabled={!canManage || !rule.retryable}
-                          aria-label="Heures"
-                          onChange={(e) =>
-                            patchRule(index, {
-                              delayMinutes: Number(e.target.value || 0) * 60 + (rule.delayMinutes % 60),
-                            })
-                          }
-                        />
-                        <input
-                          type="number"
-                          min={0}
-                          max={59}
-                          className={cn(sx.control, 'w-16')}
-                          value={rule.delayMinutes % 60}
-                          disabled={!canManage || !rule.retryable}
-                          aria-label="Minutes"
-                          onChange={(e) =>
-                            patchRule(index, {
-                              delayMinutes:
-                                Math.floor(rule.delayMinutes / 60) * 60 + Number(e.target.value || 0),
-                            })
-                          }
-                        />
-                      </div>
-                    </td>
-                    <td className="py-2 pr-3">
-                      <select
-                        className={cn(sx.control, 'min-w-[140px]')}
-                        disabled={!canManage || !rule.retryable}
-                        value={rule.failureStageId ?? ''}
-                        onChange={(e) => {
-                          const stage = stages.find((row) => row.id === e.target.value)
-                          patchRule(index, {
-                            failureStageId: stage?.id ?? null,
-                            failureStatus: stage?.globalStatus ?? rule.failureStatus,
-                          })
-                        }}
-                      >
-                        <option value="">Statut d’échec</option>
-                        {stages
-                          .filter(
-                            (stage) =>
-                              !rule.failureStatus ||
-                              stage.globalStatus === rule.failureStatus ||
-                              stage.id === rule.failureStageId,
-                          )
-                          .map((stage) => (
-                            <option key={stage.id} value={stage.id}>
-                              {stage.name}
-                            </option>
-                          ))}
-                      </select>
-                    </td>
-                    <td className="py-2 pr-3">
-                      <input
-                        type="checkbox"
-                        checked={rule.countsAsNoContact}
-                        disabled={!canManage}
-                        aria-label="Compte comme sans réponse"
-                        onChange={(e) => patchRule(index, { countsAsNoContact: e.target.checked })}
-                      />
-                    </td>
-                    <td className="py-2">
-                      <input
-                        type="checkbox"
-                        checked={rule.requiresReason}
-                        disabled={!canManage}
-                        aria-label="Motif obligatoire"
-                        onChange={(e) => patchRule(index, { requiresReason: e.target.checked })}
-                      />
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+                    ))}
+                </div>
+              </div>
+            ) : null}
           </div>
         </SettingsSection>
 
@@ -969,6 +781,195 @@ export function SettingsConfirmationPage() {
       ) : null}
     </div>
     </>
+  )
+}
+
+/**
+ * Ligne d’un résultat d’appel : étape cible + relance toujours visibles ;
+ * tentatives / délai / étape d’échec seulement quand la relance est active.
+ * « Sans réponse » et « Motif » vivent dans le popover ⋯.
+ */
+function OutcomeRuleRow({
+  rule,
+  stages,
+  canManage,
+  onPatch,
+}: {
+  rule: CallOutcomeRule
+  stages: WorkflowStage[]
+  canManage: boolean
+  onPatch: (patch: Partial<CallOutcomeRule>) => void
+}) {
+  const meta = OUTCOME_ICONS[rule.outcome] ?? { icon: Phone, className: 'text-neutral-400' }
+  const Icon = meta.icon
+  const [unit, setUnit] = useState<'min' | 'h'>(
+    rule.delayMinutes >= 60 && rule.delayMinutes % 60 === 0 ? 'h' : 'min',
+  )
+  const delayValue = unit === 'h' ? Math.round(rule.delayMinutes / 60) : rule.delayMinutes
+
+  return (
+    <div className="border-b border-neutral-100 last:border-b-0 dark:border-white/[0.06]">
+      <div className="grid grid-cols-[210px_minmax(0,1fr)_auto_auto] items-center gap-3 px-3 py-2.5">
+        <div className="flex min-w-0 items-center gap-2">
+          <Icon className={cn('size-4 shrink-0', meta.className)} />
+          <span className="truncate whitespace-nowrap text-[13px] font-medium text-neutral-800 dark:text-neutral-100">
+            {rule.label.replace(/\s*\(.*\)$/, '')}
+          </span>
+        </div>
+        <select
+          className={cn(sx.control, 'min-w-0')}
+          disabled={!canManage}
+          value={rule.targetStageId ?? ''}
+          aria-label={`Étape cible — ${rule.label}`}
+          onChange={(e) => {
+            const stage = stages.find((row) => row.id === e.target.value)
+            onPatch({
+              targetStageId: stage?.id ?? null,
+              targetStatus: stage?.globalStatus ?? rule.targetStatus,
+            })
+          }}
+        >
+          <option value="">Étape actuelle</option>
+          {stages
+            .filter(
+              (stage) =>
+                !rule.targetStatus ||
+                stage.globalStatus === rule.targetStatus ||
+                stage.id === rule.targetStageId,
+            )
+            .map((stage) => (
+              <option key={stage.id} value={stage.id}>
+                {stage.name}
+              </option>
+            ))}
+        </select>
+        <label className="flex items-center gap-2 text-[12.5px] text-neutral-600 dark:text-neutral-300">
+          Relance
+          <Switch
+            size="sm"
+            checked={rule.retryable}
+            disabled={!canManage}
+            onCheckedChange={(v) => onPatch({ retryable: v })}
+            aria-label={`Relance — ${rule.label}`}
+          />
+        </label>
+        <Popover>
+          <PopoverTrigger asChild>
+            <button
+              type="button"
+              className="inline-flex size-8 items-center justify-center rounded-lg text-neutral-500 transition-colors hover:bg-neutral-100 hover:text-neutral-800 dark:text-neutral-400 dark:hover:bg-neutral-800 dark:hover:text-neutral-100"
+              aria-label={`Réglages avancés — ${rule.label}`}
+            >
+              <MoreHorizontal className="size-4" />
+            </button>
+          </PopoverTrigger>
+          <PopoverContent align="end" className="w-64 space-y-1 p-2">
+            <div className="flex items-center justify-between gap-3 px-1.5 py-1.5">
+              <span className="text-[12.5px] text-neutral-700 dark:text-neutral-200">
+                Compte comme sans réponse
+              </span>
+              <Switch
+                size="sm"
+                checked={rule.countsAsNoContact}
+                disabled={!canManage}
+                onCheckedChange={(v) => onPatch({ countsAsNoContact: v })}
+                aria-label={`Compte comme sans réponse — ${rule.label}`}
+              />
+            </div>
+            <div className="flex items-center justify-between gap-3 px-1.5 py-1.5">
+              <span className="text-[12.5px] text-neutral-700 dark:text-neutral-200">
+                Motif obligatoire
+              </span>
+              <Switch
+                size="sm"
+                checked={rule.requiresReason}
+                disabled={!canManage}
+                onCheckedChange={(v) => onPatch({ requiresReason: v })}
+                aria-label={`Motif obligatoire — ${rule.label}`}
+              />
+            </div>
+          </PopoverContent>
+        </Popover>
+      </div>
+
+      {rule.retryable ? (
+        <div className="grid gap-3 px-3 pb-3 ps-[38px] sm:grid-cols-3">
+          <label className="block">
+            <span className="mb-1 block text-[11.5px] font-medium text-neutral-500">Tentatives</span>
+            <input
+              type="number"
+              min={1}
+              max={20}
+              className={sx.control}
+              value={rule.maxAttempts}
+              disabled={!canManage}
+              onChange={(e) =>
+                onPatch({ maxAttempts: Math.max(1, Number(e.target.value) || 1) })
+              }
+            />
+          </label>
+          <label className="block">
+            <span className="mb-1 block text-[11.5px] font-medium text-neutral-500">Délai</span>
+            <span className="flex gap-1.5">
+              <input
+                type="number"
+                min={0}
+                className={cn(sx.control, 'min-w-0 flex-1')}
+                value={delayValue}
+                disabled={!canManage}
+                aria-label={`Délai — ${rule.label}`}
+                onChange={(e) => {
+                  const v = Math.max(0, Number(e.target.value) || 0)
+                  onPatch({ delayMinutes: unit === 'h' ? v * 60 : v })
+                }}
+              />
+              <select
+                className={cn(sx.control, 'w-[76px] shrink-0 px-2')}
+                value={unit}
+                disabled={!canManage}
+                aria-label="Unité du délai"
+                onChange={(e) => setUnit(e.target.value === 'h' ? 'h' : 'min')}
+              >
+                <option value="min">min</option>
+                <option value="h">h</option>
+              </select>
+            </span>
+          </label>
+          <label className="block">
+            <span className="mb-1 block text-[11.5px] font-medium text-neutral-500">
+              Étape si échec
+            </span>
+            <select
+              className={cn(sx.control, 'min-w-0')}
+              value={rule.failureStageId ?? ''}
+              disabled={!canManage}
+              aria-label={`Étape si échec — ${rule.label}`}
+              onChange={(e) => {
+                const stage = stages.find((row) => row.id === e.target.value)
+                onPatch({
+                  failureStageId: stage?.id ?? null,
+                  failureStatus: stage?.globalStatus ?? rule.failureStatus,
+                })
+              }}
+            >
+              <option value="">Choisir une étape</option>
+              {stages
+                .filter(
+                  (stage) =>
+                    !rule.failureStatus ||
+                    stage.globalStatus === rule.failureStatus ||
+                    stage.id === rule.failureStageId,
+                )
+                .map((stage) => (
+                  <option key={stage.id} value={stage.id}>
+                    {stage.name}
+                  </option>
+                ))}
+            </select>
+          </label>
+        </div>
+      ) : null}
+    </div>
   )
 }
 

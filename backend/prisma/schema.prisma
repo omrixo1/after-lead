@@ -1052,18 +1052,6 @@ model ConfirmationAttempt {
 model TenantConfirmationSettings {
   tenantId            String  @id
   tenant              Tenant  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  /// Tentatives sans réponse max (Ne répond pas / Occupé / Tél. éteint).
-  maxAttempts         Int     @default(5)
-  /// cancel | unreachable
-  maxAttemptsAction   String  @default("unreachable")
-  /// Reports max (client demande de rappeler / hésitant).
-  maxRecalls          Int     @default(5)
-  /// escalate | cancel
-  maxRecallsAction    String  @default("escalate")
-  delayNoAnswerMin    Int     @default(60)
-  delayBusyMin        Int     @default(30)
-  delayHesitantMin    Int     @default(120)
-  delayPhoneOffMin    Int     @default(180)
   workdayStart        String  @default("09:00")
   workdayEnd          String  @default("18:00")
   timezone            String  @default("Africa/Tunis")

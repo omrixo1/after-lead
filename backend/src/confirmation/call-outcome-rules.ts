@@ -44,15 +44,20 @@ const ROW = (
   ...patch,
 })
 
-/** Comportement actuel, exprimé en règles. Les délais viennent des réglages globaux. */
-export function defaultCallOutcomeRules(delays: {
-  delayNoAnswerMin: number
-  delayBusyMin: number
-  delayHesitantMin: number
-  delayPhoneOffMin: number
-  maxAttempts: number
-  maxRecalls: number
-}): CallOutcomeRule[] {
+/**
+ * Règles par défaut — seule source de vérité des relances (tentatives,
+ * délais, étape d’échec). Anciennes valeurs des réglages globaux supprimés,
+ * conservées comme défauts par ligne.
+ */
+export function defaultCallOutcomeRules(): CallOutcomeRule[] {
+  const delays = {
+    delayNoAnswerMin: 60,
+    delayBusyMin: 30,
+    delayHesitantMin: 120,
+    delayPhoneOffMin: 180,
+    maxAttempts: 5,
+    maxRecalls: 5,
+  }
   const retry = (outcome: string, label: string, delayMinutes: number, noContact: boolean) =>
     ROW(outcome, label, {
       targetStatus: 'POSTPONED',

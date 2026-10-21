@@ -968,7 +968,9 @@ export class ConfirmationService {
     const row = await this.prisma.tenantConfirmationSettings.findUnique({
       where: { tenantId },
     })
-    if (!row) return { ...DEFAULT_CONFIRMATION_SETTINGS }
+    if (!row) {
+      return { ...DEFAULT_CONFIRMATION_SETTINGS, callOutcomeRules: defaultCallOutcomeRules() }
+    }
     const weightsRaw = row.priorityWeights
     const weights =
       weightsRaw && typeof weightsRaw === 'object' && !Array.isArray(weightsRaw)
@@ -986,17 +988,6 @@ export class ConfirmationService {
         : {}
     const mode = row.dispatchMode === 'RULES' ? 'RULES' : 'SHARED_POOL'
     return {
-      maxAttempts: row.maxAttempts,
-      maxAttemptsAction: row.maxAttemptsAction === 'cancel' ? 'cancel' : 'unreachable',
-      maxRecalls: (row as { maxRecalls?: number }).maxRecalls ?? 5,
-      maxRecallsAction:
-        (row as { maxRecallsAction?: string }).maxRecallsAction === 'cancel'
-          ? 'cancel'
-          : 'escalate',
-      delayNoAnswerMin: row.delayNoAnswerMin,
-      delayBusyMin: row.delayBusyMin,
-      delayHesitantMin: row.delayHesitantMin,
-      delayPhoneOffMin: row.delayPhoneOffMin,
       workdayStart: row.workdayStart,
       workdayEnd: row.workdayEnd,
       timezone: row.timezone,
@@ -1017,14 +1008,7 @@ export class ConfirmationService {
           : 2,
       allowAgentFilters: row.allowAgentFilters === true,
       priorityOrder: normalizePriorityOrder(row.priorityOrder),
-      callOutcomeRules: this.readOutcomeRules(row.callOutcomeRules, {
-        delayNoAnswerMin: row.delayNoAnswerMin,
-        delayBusyMin: row.delayBusyMin,
-        delayHesitantMin: row.delayHesitantMin,
-        delayPhoneOffMin: row.delayPhoneOffMin,
-        maxAttempts: row.maxAttempts,
-        maxRecalls: (row as { maxRecalls?: number }).maxRecalls ?? 5,
-      }),
+      callOutcomeRules: this.readOutcomeRules(row.callOutcomeRules),
       queueOrder:
         row.queueOrder === 'recent' || row.queueOrder === 'oldest' ? row.queueOrder : 'priority',
       reassignAfterNoAnswer: row.reassignAfterNoAnswer === true,
@@ -1047,11 +1031,8 @@ export class ConfirmationService {
     }
   }
 
-  private readOutcomeRules(
-    raw: unknown,
-    delays: Parameters<typeof defaultCallOutcomeRules>[0],
-  ): CallOutcomeRule[] {
-    if (!Array.isArray(raw) || raw.length === 0) return defaultCallOutcomeRules(delays)
+  private readOutcomeRules(raw: unknown): CallOutcomeRule[] {
+    if (!Array.isArray(raw) || raw.length === 0) return defaultCallOutcomeRules()
     return raw as CallOutcomeRule[]
   }
 
@@ -1109,14 +1090,6 @@ export class ConfirmationService {
       where: { tenantId },
       create: {
         tenantId,
-        maxAttempts: next.maxAttempts,
-        maxAttemptsAction: next.maxAttemptsAction,
-        maxRecalls: next.maxRecalls,
-        maxRecallsAction: next.maxRecallsAction,
-        delayNoAnswerMin: next.delayNoAnswerMin,
-        delayBusyMin: next.delayBusyMin,
-        delayHesitantMin: next.delayHesitantMin,
-        delayPhoneOffMin: next.delayPhoneOffMin,
         workdayStart: next.workdayStart,
         workdayEnd: next.workdayEnd,
         timezone: next.timezone,
@@ -1148,14 +1121,6 @@ export class ConfirmationService {
         updatedAt: new Date(),
       },
       update: {
-        maxAttempts: next.maxAttempts,
-        maxAttemptsAction: next.maxAttemptsAction,
-        maxRecalls: next.maxRecalls,
-        maxRecallsAction: next.maxRecallsAction,
-        delayNoAnswerMin: next.delayNoAnswerMin,
-        delayBusyMin: next.delayBusyMin,
-        delayHesitantMin: next.delayHesitantMin,
-        delayPhoneOffMin: next.delayPhoneOffMin,
         workdayStart: next.workdayStart,
         workdayEnd: next.workdayEnd,
         timezone: next.timezone,
@@ -1274,7 +1239,7 @@ export class ConfirmationService {
     const rules =
       settings.callOutcomeRules?.length
         ? settings.callOutcomeRules
-        : defaultCallOutcomeRules(settings)
+        : defaultCallOutcomeRules()
     const rule = rules.find((row) => row.outcome === outcome)
     const contactMade = rule ? !rule.countsAsNoContact : !isNoContactOutcome(outcome)
     const noContactBump = rule ? (rule.countsAsNoContact ? 1 : 0) : isNoContactOutcome(outcome) ? 1 : 0
@@ -1305,17 +1270,17 @@ export class ConfirmationService {
         callbackAt = resolveRecallAt(args.recallPreset, args.callbackAt, now, settings)
         break
       case 'hesitant':
-        softCallback(rule?.delayMinutes ?? settings.delayHesitantMin)
+        softCallback(rule?.delayMinutes ?? 120)
         break
       case 'no_answer':
       case 'rejected':
-        softCallback(rule?.delayMinutes ?? settings.delayNoAnswerMin)
+        softCallback(rule?.delayMinutes ?? 60)
         break
       case 'busy':
-        softCallback(rule?.delayMinutes ?? settings.delayBusyMin)
+        softCallback(rule?.delayMinutes ?? 30)
         break
       case 'phone_off':
-        softCallback(rule?.delayMinutes ?? settings.delayPhoneOffMin)
+        softCallback(rule?.delayMinutes ?? 180)
         break
       case 'do_not_call':
         nextStatus = rule?.targetStatus ?? OrderStatus.CANCELLED
@@ -1363,34 +1328,39 @@ export class ConfirmationService {
     let nextAttemptCount = args.attemptCount + noContactBump
     let nextRecallCount = args.recallCount + recallBump
 
-    // Plafond sans réponse → UNREACHABLE / CANCELLED
-    if (
+    // Plafond sans réponse → étape/statut d’échec de la ligne du résultat.
+    const noContactCapped =
       noContactBump > 0 &&
+      nextAttemptCount >= Math.max(1, rule?.maxAttempts ?? 5)
+    if (
+      noContactCapped &&
       nextStatus !== OrderStatus.CANCELLED &&
-      nextStatus !== OrderStatus.CONFIRMED &&
-      nextAttemptCount >= (rule?.retryable ? rule.maxAttempts : settings.maxAttempts)
+      nextStatus !== OrderStatus.CONFIRMED
     ) {
       const fail = rule?.failureStatus
-      if (fail === OrderStatus.CANCELLED || (!fail && settings.maxAttemptsAction === 'cancel')) {
+      if (fail === OrderStatus.CANCELLED) {
         nextStatus = OrderStatus.CANCELLED
         reason = reason || 'injoignable_max_attempts'
         callbackAt = null
       } else {
         nextStatus = fail ?? OrderStatus.UNREACHABLE
-        unreachableAt = now
+        unreachableAt = nextStatus === OrderStatus.UNREACHABLE ? now : null
         callbackAt = null
         reason = reason || 'injoignable_max_attempts'
       }
     }
 
-    // Plafond reports client → escalate (À revoir) / cancel
-    if (
+    // Plafond reports client → échec de la ligne (annulation, sinon « À revoir »).
+    const recallCapped =
       recallBump > 0 &&
+      rule?.retryable === true &&
+      nextRecallCount >= Math.max(1, rule.maxAttempts)
+    if (
+      recallCapped &&
       nextStatus !== OrderStatus.CANCELLED &&
-      nextStatus !== OrderStatus.UNREACHABLE &&
-      nextRecallCount >= settings.maxRecalls
+      nextStatus !== OrderStatus.UNREACHABLE
     ) {
-      if (settings.maxRecallsAction === 'cancel') {
+      if (rule?.failureStatus === OrderStatus.CANCELLED) {
         nextStatus = OrderStatus.CANCELLED
         reason = reason || 'trop_de_reports'
         callbackAt = null
@@ -1410,9 +1380,7 @@ export class ConfirmationService {
       throw new BadRequestException(OUTCOME_FAIL_FR)
     }
 
-    const capped =
-      noContactBump > 0 &&
-      nextAttemptCount >= (rule?.retryable ? rule.maxAttempts : settings.maxAttempts)
+    const capped = noContactCapped || recallCapped
     return {
       nextStatus,
       callbackAt,
@@ -1822,8 +1790,14 @@ export class ConfirmationService {
         createdAt: order.createdAt.toISOString(),
         attemptCount: order.attemptCount,
         recallCount: order.recallCount ?? 0,
-        maxAttempts: settings.maxAttempts,
-        maxRecalls: settings.maxRecalls,
+        maxAttempts:
+          (settings.callOutcomeRules ?? defaultCallOutcomeRules()).find(
+            (r) => r.outcome === 'no_answer',
+          )?.maxAttempts ?? 5,
+        maxRecalls:
+          (settings.callOutcomeRules ?? defaultCallOutcomeRules()).find(
+            (r) => r.outcome === 'recall',
+          )?.maxAttempts ?? 5,
         needsReviewAt: order.needsReviewAt?.toISOString() ?? null,
         callbackAt: order.callbackAt?.toISOString() ?? null,
         attempts: attempts.map((a) => ({

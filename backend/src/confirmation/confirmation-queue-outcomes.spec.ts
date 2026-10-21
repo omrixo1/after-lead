@@ -1,12 +1,17 @@
 import { OrderStatus } from '@prisma/client'
 
 import { canTransition } from '../apps/core/order-status'
+import { defaultCallOutcomeRules } from './call-outcome-rules'
 import {
-  DEFAULT_CONFIRMATION_SETTINGS,
   isClientRecallOutcome,
   isNoContactOutcome,
   type CallOutcome,
 } from './confirmation.types'
+
+/** Plafonds par défaut, lus depuis les lignes de résultats (source unique). */
+const DEFAULT_RULES = defaultCallOutcomeRules()
+const NO_CONTACT_CAP = DEFAULT_RULES.find((r) => r.outcome === 'no_answer')!
+const RECALL_CAP = DEFAULT_RULES.find((r) => r.outcome === 'recall')!
 
 /** Outcomes exposés à la file (hors deprecate postpone → recall). */
 const QUEUE_OUTCOMES: CallOutcome[] = [
@@ -83,7 +88,6 @@ function plannedNextStatus(args: {
 
 describe('confirmation queue outcomes × statuses', () => {
   it('every queue outcome from PENDING/POSTPONED yields a legal transition (or same status)', () => {
-    const settings = DEFAULT_CONFIRMATION_SETTINGS
     for (const from of QUEUE_ELIGIBLE) {
       for (const outcome of QUEUE_OUTCOMES) {
         const to = plannedNextStatus({
@@ -91,10 +95,12 @@ describe('confirmation queue outcomes × statuses', () => {
           outcome,
           attemptCount: 0,
           recallCount: 0,
-          maxAttempts: settings.maxAttempts,
-          maxAttemptsAction: settings.maxAttemptsAction,
-          maxRecalls: settings.maxRecalls,
-          maxRecallsAction: settings.maxRecallsAction,
+          maxAttempts: NO_CONTACT_CAP.maxAttempts,
+          maxAttemptsAction:
+            NO_CONTACT_CAP.failureStatus === 'CANCELLED' ? 'cancel' : 'unreachable',
+          maxRecalls: RECALL_CAP.maxAttempts,
+          maxRecallsAction:
+            RECALL_CAP.failureStatus === 'CANCELLED' ? 'cancel' : 'escalate',
         })
         if (to === from) continue
         expect(canTransition(from, to)).toBe(true)

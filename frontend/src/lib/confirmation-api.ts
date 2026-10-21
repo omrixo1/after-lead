@@ -58,16 +58,6 @@ export type PriorityWeights = {
 }
 
 export type TenantConfirmationSettings = {
-  maxAttempts: number
-  maxAttemptsAction: 'cancel' | 'unreachable'
-  /** Reports max (Rappeler / Hésitant). */
-  maxRecalls: number
-  /** escalate = Supervision « À revoir » ; cancel = Annuler motif trop de reports. */
-  maxRecallsAction: 'escalate' | 'cancel'
-  delayNoAnswerMin: number
-  delayBusyMin: number
-  delayHesitantMin: number
-  delayPhoneOffMin: number
   workdayStart: string
   workdayEnd: string
   timezone: string

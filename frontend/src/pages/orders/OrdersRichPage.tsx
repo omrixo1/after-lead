@@ -777,7 +777,11 @@ export function OrdersRichPage() {
         if (cancelled) return
         setConnections(res.connections.map((c) => ({ id: c.id, name: c.name, provider: c.provider })))
         setGovernorates(res.governorates)
-        setShowUnreachableTab(settings.maxAttemptsAction === 'unreachable')
+        setShowUnreachableTab(
+          (settings.callOutcomeRules ?? []).some(
+            (r) => r.countsAsNoContact && r.failureStatus !== 'CANCELLED',
+          ),
+        )
       })
       .catch(() => {
         /* sources optionnelles */
