@@ -537,4 +537,79 @@ describe('Stock rule engine', () => {
       manualOrderShippingFee: 0,
     })
   })
+
+  it('contrôle retour puis Retournée : la décision QC fait foi, stock compté une fois', async () => {
+    const variantId = await makeVariant(10)
+    const orderId = await makeOrder(variantId, 2)
+    await shipOut(orderId)
+    await move(orderId, OrderStatus.DELIVERY_FAILED)
+    await move(orderId, OrderStatus.RETURN_IN_TRANSIT)
+    await move(orderId, OrderStatus.RETURN_QC)
+    let level = await levelOf(variantId)
+    expect(level.onHand).toBe(10)
+    expect(level.qualityControl).toBe(2)
+
+    // Décisions QC : 1 remis en vente, 1 endommagé.
+    const sell = await call('POST', '/inventory/levels/bucket-move', {
+      variantId, warehouseId, fromBucket: 'QC', toBucket: 'DISPONIBLE', qty: 1,
+    })
+    expect(sell.status).toBe(201)
+    const dmg = await call('POST', '/inventory/levels/bucket-move', {
+      variantId, warehouseId, fromBucket: 'QC', toBucket: 'ENDOMMAGE', qty: 1,
+    })
+    expect(dmg.status).toBe(201)
+    level = await levelOf(variantId)
+    expect(level.qualityControl).toBe(0)
+    expect(level.damaged).toBe(1)
+    expect(level.onHand).toBe(10)
+
+    const movesBefore = await prisma.inventoryMovement.count({ where: { orderId } })
+    const backBefore = await prisma.inventoryMovement.count({
+      where: {
+        orderId,
+        type: { in: [InventoryMovementType.RETURN_IN, InventoryMovementType.DAMAGED] },
+      },
+    })
+
+    // La commande se clôt « Retournée » : aucun second mouvement de stock,
+    // la décision QC (1 vendable, 1 endommagé) reste la vérité finale.
+    await move(orderId, OrderStatus.RETURNED)
+    level = await levelOf(variantId)
+    expect(level.onHand).toBe(10)
+    expect(level.reserved).toBe(0)
+    expect(level.qualityControl).toBe(0)
+    expect(level.damaged).toBe(1)
+    // Disponible = 10 − 0 − 0 QC − 1 endommagé = 9 (pas 10 : l’endommagé
+    // n’a pas été « remis en vente » par la clôture).
+    expect(level.onHand - level.reserved - level.qualityControl - level.damaged).toBe(9)
+    expect(await prisma.inventoryMovement.count({ where: { orderId } })).toBe(movesBefore)
+    expect(
+      await prisma.inventoryMovement.count({
+        where: {
+          orderId,
+          type: { in: [InventoryMovementType.RETURN_IN, InventoryMovementType.DAMAGED] },
+        },
+      }),
+    ).toBe(backBefore)
+  })
+
+  it('Retournée sans décision QC : le stock reste en contrôle qualité', async () => {
+    const variantId = await makeVariant(6)
+    const orderId = await makeOrder(variantId, 2)
+    await shipOut(orderId)
+    await move(orderId, OrderStatus.DELIVERY_FAILED)
+    await move(orderId, OrderStatus.RETURN_IN_TRANSIT)
+    await move(orderId, OrderStatus.RETURN_QC)
+    let level = await levelOf(variantId)
+    expect(level.qualityControl).toBe(2)
+    expect(level.onHand).toBe(6)
+
+    // Clôture sans décision : rien ne doit rentrer en Disponible tout seul.
+    await move(orderId, OrderStatus.RETURNED)
+    level = await levelOf(variantId)
+    expect(level.onHand).toBe(6)
+    expect(level.qualityControl).toBe(2)
+    expect(level.damaged).toBe(0)
+    expect(level.onHand - level.reserved - level.qualityControl - level.damaged).toBe(4)
+  })
 })
