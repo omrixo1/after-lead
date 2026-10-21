@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import { Link } from 'react-router-dom'
 import { ArrowRight, Loader2, Plus } from 'lucide-react'
 
 import { canManageApps } from '@/auth/access'
@@ -16,7 +17,6 @@ import {
   SheetHeader,
   SheetTitle,
 } from '@/components/ui/sheet'
-import { fetchInventorySettings, patchInventorySettings } from '@/lib/inventory-api'
 import type { OrderStatusApi } from '@/lib/orders-api'
 import {
   STOCK_BUCKETS,
@@ -79,8 +79,6 @@ export function SettingsStockRulesPage() {
   const [rules, setRules] = useState<StockRuleView[]>([])
   const [stages, setStages] = useState<WorkflowStage[]>([])
   const [globals, setGlobals] = useState<Array<{ status: OrderStatusApi; label: string; color: string }>>([])
-  const [reorderPoint, setReorderPoint] = useState('')
-  const [savedReorderPoint, setSavedReorderPoint] = useState('')
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [draft, setDraft] = useState<Draft | null>(null)
@@ -91,17 +89,13 @@ export function SettingsStockRulesPage() {
 
   async function reload() {
     if (!token) return
-    const [ruleData, workflow, settings] = await Promise.all([
+    const [ruleData, workflow] = await Promise.all([
       fetchStockRules(token),
       fetchWorkflow(token),
-      fetchInventorySettings(token),
     ])
     setRules(ruleData.items)
     setStages(workflow.stages)
     setGlobals(workflow.globalStatuses)
-    const rp = String(settings.defaultReorderPoint ?? 0)
-    setReorderPoint(rp)
-    setSavedReorderPoint(rp)
   }
 
   useEffect(() => {
@@ -205,19 +199,6 @@ export function SettingsStockRulesPage() {
     }
   }
 
-  async function saveReorderPoint() {
-    if (!token || !canManage) return
-    const value = Math.max(0, Math.floor(Number(reorderPoint) || 0))
-    try {
-      await patchInventorySettings(token, { defaultReorderPoint: value })
-      setReorderPoint(String(value))
-      setSavedReorderPoint(String(value))
-      showSuccess('Seuil d’alerte enregistré')
-    } catch (err) {
-      showError(err instanceof Error ? err.message : 'Erreur')
-    }
-  }
-
   if (loading) return <SettingsPageSkeleton variant="form" />
 
   return (
@@ -229,42 +210,16 @@ export function SettingsStockRulesPage() {
         </p>
       ) : null}
 
-      {/* Alerte stock bas par défaut */}
-      <section className={cn(sx.card, 'mb-5')}>
-        <h2 className="text-[15px] font-semibold text-neutral-900 dark:text-neutral-50">
-          Alerte stock bas par défaut
-        </h2>
-        <p className="mt-1 text-[13px] text-neutral-600 dark:text-neutral-300">
-          Quand le stock disponible d’un produit passe sous ce seuil, il est signalé comme bas.
-          Mettez 0 pour désactiver. Chaque produit peut avoir son propre seuil dans l’Inventaire.
-        </p>
-        <div className="mt-4 flex flex-wrap items-end gap-3">
-          <label className="block">
-            <span className={sx.label}>Seuil par défaut</span>
-            <span className="relative mt-1.5 block max-w-[200px]">
-              <input
-                type="number"
-                min={0}
-                disabled={!canManage}
-                value={reorderPoint}
-                onChange={(e) => setReorderPoint(e.target.value)}
-                className={cn(sx.control, 'pe-16')}
-              />
-              <span className="pointer-events-none absolute inset-y-0 end-3 flex items-center text-[12px] text-neutral-500">
-                unités
-              </span>
-            </span>
-          </label>
-          <button
-            type="button"
-            className={sx.btnPrimary}
-            disabled={!canManage || reorderPoint === savedReorderPoint}
-            onClick={() => void saveReorderPoint()}
-          >
-            Enregistrer
-          </button>
-        </div>
-      </section>
+      <p className="mb-5 text-[13px] text-neutral-500 dark:text-neutral-400">
+        Seuil de stock bas{' '}
+        <Link
+          to="/app/settings/inventaire"
+          className="font-medium text-neutral-700 underline-offset-2 hover:underline dark:text-neutral-200"
+        >
+          → Réglages → Inventaire
+        </Link>{' '}
+        (ou par produit dans l’Inventaire).
+      </p>
 
       {/* Tableau des règles */}
       <div className="mb-4 flex items-center justify-between gap-3">
@@ -275,7 +230,12 @@ export function SettingsStockRulesPage() {
             s’appliquent qu’aux prochaines transitions — jamais aux commandes déjà traitées.
           </p>
         </div>
-        <button type="button" className={sx.btnPrimary} disabled={!canManage} onClick={openCreate}>
+        <button
+          type="button"
+          className={cn(sx.btnPrimary, 'shrink-0 whitespace-nowrap')}
+          disabled={!canManage}
+          onClick={openCreate}
+        >
           <Plus className="size-4" />
           Nouvelle règle
         </button>
@@ -287,7 +247,7 @@ export function SettingsStockRulesPage() {
             <tr className="border-b border-neutral-200 text-left text-[11px] font-medium uppercase tracking-wide text-neutral-400 dark:border-neutral-700">
               <th className="px-4 py-2.5 font-medium">Règle</th>
               <th className="px-3 py-2.5 font-medium">Mouvement</th>
-              <th className="px-3 py-2.5 font-medium">Source</th>
+              <th className="w-px whitespace-nowrap px-3 py-2.5 font-medium">Source</th>
               <th className="w-px whitespace-nowrap px-3 py-2.5 text-right font-medium">Activée</th>
               <th className="w-12 px-2 py-2.5" />
             </tr>
@@ -311,7 +271,10 @@ export function SettingsStockRulesPage() {
                         <span className="font-normal text-neutral-400"> → </span>
                         {STOCK_RULE_ACTION_LABEL[rule.action]}
                       </div>
-                      <p className="mt-0.5 text-[12.5px] leading-4 text-neutral-500 dark:text-neutral-400">
+                      <p
+                        className="mt-0.5 max-w-[460px] truncate text-[12.5px] leading-4 text-neutral-500 dark:text-neutral-400"
+                        title={rule.sentence}
+                      >
                         {rule.sentence}
                       </p>
                     </div>
@@ -333,7 +296,7 @@ export function SettingsStockRulesPage() {
                   )}
                 </td>
                 <td className="px-3 py-3">
-                  <span className="inline-flex rounded-full bg-neutral-100 px-2 py-0.5 text-[11.5px] font-medium text-neutral-600 dark:bg-neutral-800 dark:text-neutral-300">
+                  <span className="inline-flex whitespace-nowrap rounded-full bg-neutral-100 px-2 py-0.5 text-[11.5px] font-medium text-neutral-600 dark:bg-neutral-800 dark:text-neutral-300">
                     {rule.isDefault ? 'Par défaut' : 'Personnalisée'}
                   </span>
                 </td>

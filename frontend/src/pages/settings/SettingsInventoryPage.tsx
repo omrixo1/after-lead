@@ -69,6 +69,7 @@ import {
 type Draft = {
   allowConfirmUnmapped: boolean
   lowStockNotify: boolean
+  defaultReorderPoint: number
   channelInventoryLocationId: string | null
   warehouseSelectionMode: WarehouseSelectionMode
 }
@@ -77,6 +78,7 @@ function toDraft(s: InventorySettings): Draft {
   return {
     allowConfirmUnmapped: s.allowConfirmUnmapped,
     lowStockNotify: s.lowStockNotify,
+    defaultReorderPoint: s.defaultReorderPoint ?? 0,
     channelInventoryLocationId: s.channelInventoryLocationId,
     warehouseSelectionMode: s.warehouseSelectionMode ?? 'DEFAULT',
   }
@@ -86,6 +88,7 @@ function draftsEqual(a: Draft, b: Draft) {
   return (
     a.allowConfirmUnmapped === b.allowConfirmUnmapped &&
     a.lowStockNotify === b.lowStockNotify &&
+    a.defaultReorderPoint === b.defaultReorderPoint &&
     a.channelInventoryLocationId === b.channelInventoryLocationId &&
     a.warehouseSelectionMode === b.warehouseSelectionMode
   )
@@ -280,6 +283,7 @@ export function SettingsInventoryPage() {
       const s = await patchInventorySettings(token, {
         allowConfirmUnmapped: draft.allowConfirmUnmapped,
         lowStockNotify: draft.lowStockNotify,
+        defaultReorderPoint: Math.max(0, Math.floor(draft.defaultReorderPoint || 0)),
         channelInventoryLocationId: draft.channelInventoryLocationId,
         warehouseSelectionMode: draft.warehouseSelectionMode,
       })
@@ -741,6 +745,34 @@ export function SettingsInventoryPage() {
             disabled={!canManage}
             onCheckedChange={(v) => patchDraft({ lowStockNotify: v })}
           />
+          <div className="flex flex-wrap items-center justify-between gap-3 py-3">
+            <div className="min-w-0">
+              <p className="text-[13.5px] font-medium text-neutral-800 dark:text-neutral-100">
+                Seuil de stock bas par défaut
+              </p>
+              <p className="mt-0.5 text-[12.5px] text-neutral-500 dark:text-neutral-400">
+                Quand le stock disponible passe sous ce seuil, le produit est signalé bas.
+                0 désactive le signal. Chaque produit ou variante peut avoir son propre seuil
+                dans l’Inventaire.
+              </p>
+            </div>
+            <span className="relative block w-[150px] shrink-0">
+              <input
+                type="number"
+                min={0}
+                aria-label="Seuil de stock bas par défaut"
+                disabled={!canManage}
+                value={draft.defaultReorderPoint}
+                onChange={(e) =>
+                  patchDraft({ defaultReorderPoint: Math.max(0, Math.floor(Number(e.target.value) || 0)) })
+                }
+                className={cn(sx.control, 'pe-14')}
+              />
+              <span className="pointer-events-none absolute inset-y-0 end-3 flex items-center text-[12px] text-neutral-500">
+                unités
+              </span>
+            </span>
+          </div>
 
 
         </SettingsSection>
