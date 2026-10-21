@@ -82,6 +82,24 @@ const SettingsPresencePage = lazy(() =>
 const SettingsWorkflowPage = lazy(() =>
   import('@/pages/settings/WorkflowPage').then((m) => ({ default: m.WorkflowPage })),
 )
+const WorkflowGroupLayout = lazy(() =>
+  import('@/pages/settings/WorkflowGroupLayout').then((m) => ({ default: m.WorkflowGroupLayout })),
+)
+const SettingsStockRulesPage = lazy(() =>
+  import('@/pages/settings/SettingsStockRulesPage').then((m) => ({
+    default: m.SettingsStockRulesPage,
+  })),
+)
+const SettingsCarrierStagesPage = lazy(() =>
+  import('@/pages/settings/SettingsCarrierStagesPage').then((m) => ({
+    default: m.SettingsCarrierStagesPage,
+  })),
+)
+const SettingsOrderCreationPage = lazy(() =>
+  import('@/pages/settings/SettingsOrderCreationPage').then((m) => ({
+    default: m.SettingsOrderCreationPage,
+  })),
+)
 const SettingsConfirmationPage = lazy(() =>
   import('@/pages/settings/SettingsConfirmationPage').then((m) => ({
     default: m.SettingsConfirmationPage,
@@ -394,10 +412,44 @@ const router = createBrowserRouter([
                     element: (
                       <PermissionGate anyOf={['orders.settings']}>
                         <LazySettings>
-                          <SettingsWorkflowPage />
+                          <WorkflowGroupLayout />
                         </LazySettings>
                       </PermissionGate>
                     ),
+                    children: [
+                      {
+                        index: true,
+                        element: (
+                          <LazySettings>
+                            <SettingsWorkflowPage />
+                          </LazySettings>
+                        ),
+                      },
+                      {
+                        path: 'regles-stock',
+                        element: (
+                          <LazySettings>
+                            <SettingsStockRulesPage />
+                          </LazySettings>
+                        ),
+                      },
+                      {
+                        path: 'transporteurs',
+                        element: (
+                          <LazySettings>
+                            <SettingsCarrierStagesPage />
+                          </LazySettings>
+                        ),
+                      },
+                      {
+                        path: 'creation',
+                        element: (
+                          <LazySettings>
+                            <SettingsOrderCreationPage />
+                          </LazySettings>
+                        ),
+                      },
+                    ],
                   },
                   {
                     path: 'confirmation',

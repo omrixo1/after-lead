@@ -45,7 +45,6 @@ import {
 } from '@/lib/workflow-api'
 import { cn } from '@/lib/utils'
 import {
-  SettingsPageHeader,
   SettingsPageSkeleton,
   SettingsSection,
   sx,
@@ -292,12 +291,7 @@ export function WorkflowPage() {
   if (loading) return <SettingsPageSkeleton variant="form" />
 
   return (
-    <div className={sx.page}>
-      <SettingsPageHeader
-        title="Workflow des commandes"
-        description="Personnalisez les étapes affichées dans Commandes. Le statut système reste géré par After Lead."
-      />
-
+    <div>
       <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="relative w-full max-w-sm">
           <Search className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-neutral-400" />

@@ -16,7 +16,9 @@ import {
   verticalListSortingStrategy,
 } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
-import { ArrowLeftRight, Check, GripVertical, Loader2, ShoppingBag } from 'lucide-react'
+import { ArrowLeftRight, ArrowRight, Check, GripVertical, Loader2, ShoppingBag } from 'lucide-react'
+
+import { Link } from 'react-router-dom'
 
 import { canManageApps } from '@/auth/access'
 import { useAuth } from '@/auth/auth-context'
@@ -67,22 +69,16 @@ import {
 type Draft = {
   allowConfirmUnmapped: boolean
   lowStockNotify: boolean
-  defaultReorderPoint: number
   channelInventoryLocationId: string | null
   warehouseSelectionMode: WarehouseSelectionMode
-  deductAt: 'SHIPPED' | 'DELIVERED'
-  failedDeliveryRestock: 'on_return' | 'immediate'
 }
 
 function toDraft(s: InventorySettings): Draft {
   return {
     allowConfirmUnmapped: s.allowConfirmUnmapped,
     lowStockNotify: s.lowStockNotify,
-    defaultReorderPoint: s.defaultReorderPoint > 0 ? s.defaultReorderPoint : 5,
     channelInventoryLocationId: s.channelInventoryLocationId,
     warehouseSelectionMode: s.warehouseSelectionMode ?? 'DEFAULT',
-    deductAt: s.stockRules?.deductAt === 'DELIVERED' ? 'DELIVERED' : 'SHIPPED',
-    failedDeliveryRestock: s.stockRules?.failedDeliveryRestock === 'immediate' ? 'immediate' : 'on_return',
   }
 }
 
@@ -90,11 +86,8 @@ function draftsEqual(a: Draft, b: Draft) {
   return (
     a.allowConfirmUnmapped === b.allowConfirmUnmapped &&
     a.lowStockNotify === b.lowStockNotify &&
-    a.defaultReorderPoint === b.defaultReorderPoint &&
     a.channelInventoryLocationId === b.channelInventoryLocationId &&
-    a.warehouseSelectionMode === b.warehouseSelectionMode &&
-    a.deductAt === b.deductAt &&
-    a.failedDeliveryRestock === b.failedDeliveryRestock
+    a.warehouseSelectionMode === b.warehouseSelectionMode
   )
 }
 
@@ -287,14 +280,8 @@ export function SettingsInventoryPage() {
       const s = await patchInventorySettings(token, {
         allowConfirmUnmapped: draft.allowConfirmUnmapped,
         lowStockNotify: draft.lowStockNotify,
-        defaultReorderPoint: draft.defaultReorderPoint,
         channelInventoryLocationId: draft.channelInventoryLocationId,
         warehouseSelectionMode: draft.warehouseSelectionMode,
-        stockRules: {
-          reserveAt: 'CONFIRMED',
-          deductAt: draft.deductAt,
-          failedDeliveryRestock: draft.failedDeliveryRestock,
-        },
       })
       setSettings(s)
       const next = toDraft(s)
@@ -725,34 +712,15 @@ export function SettingsInventoryPage() {
 
         <SettingsSection
           title="Règles de stock"
-          description="La réserve se fait à la confirmation. Le changement vaut pour les prochaines commandes."
+          description="Ce que chaque étape fait au stock (réserve, sortie, retour, contrôle qualité) se règle maintenant dans le workflow des commandes."
         >
-          <SettingsField label="Déduire le stock">
-            <select
-              className={sx.control}
-              disabled={!canManage}
-              value={draft.deductAt}
-              onChange={(e) => patchDraft({ deductAt: e.target.value === 'DELIVERED' ? 'DELIVERED' : 'SHIPPED' })}
-            >
-              <option value="SHIPPED">À l’expédition</option>
-              <option value="DELIVERED">À la livraison</option>
-            </select>
-          </SettingsField>
-          <SettingsField label="Échec de livraison" help="Restituer tout de suite, ou attendre le retour physique.">
-            <select
-              className={sx.control}
-              disabled={!canManage}
-              value={draft.failedDeliveryRestock}
-              onChange={(e) =>
-                patchDraft({
-                  failedDeliveryRestock: e.target.value === 'immediate' ? 'immediate' : 'on_return',
-                })
-              }
-            >
-              <option value="on_return">Au retour reçu</option>
-              <option value="immediate">Tout de suite</option>
-            </select>
-          </SettingsField>
+          <Link
+            to="/app/settings/workflow/regles-stock"
+            className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-neutral-200 bg-white px-3.5 text-[13px] font-medium text-neutral-800 hover:bg-neutral-100 dark:border-neutral-600 dark:bg-neutral-900 dark:text-neutral-100 dark:hover:bg-neutral-800"
+          >
+            Ouvrir les règles de stock
+            <ArrowRight className="size-4" />
+          </Link>
         </SettingsSection>
 
         <SettingsSection
@@ -774,28 +742,7 @@ export function SettingsInventoryPage() {
             onCheckedChange={(v) => patchDraft({ lowStockNotify: v })}
           />
 
-          <SettingsField
-            label="Seuil de stock bas par défaut"
-            help="Appliqué aux variantes sans seuil propre."
-          >
-            <div className="relative max-w-[200px]">
-              <input
-                type="number"
-                min={0}
-                disabled={!canManage}
-                value={draft.defaultReorderPoint}
-                onChange={(e) =>
-                  patchDraft({
-                    defaultReorderPoint: Math.max(0, Math.floor(Number(e.target.value) || 0)),
-                  })
-                }
-                className={cn(sx.control, 'pe-16')}
-              />
-              <span className="pointer-events-none absolute inset-y-0 end-3 flex items-center text-[12px] text-[var(--settings-body,#525252)]">
-                unités
-              </span>
-            </div>
-          </SettingsField>
+
         </SettingsSection>
       </div>
     </div>

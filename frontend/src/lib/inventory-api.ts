@@ -5,6 +5,8 @@ export type WarehouseStockBreakdown = {
   warehouseName: string
   onHand: number
   reserved: number
+  qualityControl?: number
+  damaged?: number
   available: number
   reorderPoint: number
 }
@@ -105,6 +107,8 @@ export type InventorySettings = {
     failedDeliveryRestock: 'on_return' | 'immediate'
   }
   stockRuleVersion?: number
+  manualOrderStageId?: string | null
+  manualOrderShippingFee?: number
   warehouseSelectionMode: WarehouseSelectionMode
   allowSplitShipment: boolean
   defaultWarehouse: { id: string; name: string } | null
@@ -146,6 +150,8 @@ export function patchInventorySettings(
     lowStockNotify: boolean
     channelInventoryLocationId: string | null
     warehouseSelectionMode: WarehouseSelectionMode
+    manualOrderStageId: string | null
+    manualOrderShippingFee: number
     stockRules: {
       reserveAt: 'CONFIRMED'
       deductAt: 'SHIPPED' | 'DELIVERED'
@@ -583,6 +589,10 @@ export type StockVariantRow = {
   available: number | null
   reserved: number
   onHand: number
+  /** Articles rentrés en attente de décision (non vendables). */
+  qualityControl?: number
+  /** Articles endommagés en attente de rebut (non vendables). */
+  damaged?: number
   reorderPoint: number
   /** Qty demandée par commandes confirmées en attente de stock. */
   awaitingOrdersCount: number

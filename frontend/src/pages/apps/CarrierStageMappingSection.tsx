@@ -27,8 +27,8 @@ const SELECT_CLASS =
 
 type Props = {
   token: string
-  /** Compte transporteur concerné (null = section masquée). */
-  accountId: string
+  /** Compte transporteur concerné (null = seulement le bloc « par défaut »). */
+  accountId: string | null
   accountLabel: string
   canManage: boolean
 }
@@ -156,6 +156,7 @@ export function CarrierStageMappingSection({ token, accountId, accountLabel, can
         <div className="px-5 py-2">{renderRows(null, 'Étape par défaut du statut')}</div>
       </div>
 
+      {accountId ? (
       <div className="overflow-hidden rounded-2xl border border-neutral-200 bg-white dark:border-neutral-800 dark:bg-[#242424]">
         <div className="border-b border-neutral-100 px-5 py-3.5 dark:border-white/[0.06]">
           <h2 className="text-[14px] font-semibold text-neutral-900 dark:text-neutral-100">
@@ -262,6 +263,7 @@ export function CarrierStageMappingSection({ token, accountId, accountLabel, can
           ) : null}
         </div>
       </div>
+      ) : null}
     </div>
   )
 }

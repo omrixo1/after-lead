@@ -626,7 +626,7 @@ export class InventoryController {
     return this.stock.getSettings(tenantId)
   }
 
-  @RequirePermission('products.settings')
+  @RequirePermission('products.settings', 'orders.settings')
   @Patch('settings')
   @TenantRoles(...ALL)
   async patchSettings(
@@ -638,6 +638,8 @@ export class InventoryController {
       lowStockNotify: boolean
       channelInventoryLocationId: string | null
       warehouseSelectionMode: WarehouseSelectionMode | 'DEFAULT' | 'PRIORITY' | 'PROXIMITY'
+      manualOrderStageId: string | null
+      manualOrderShippingFee: number
     }>,
   ) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)

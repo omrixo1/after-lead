@@ -29,6 +29,10 @@ export type InventorySettingsView = {
   lowStockNotify: boolean
   stockRules: StockRulePreset
   stockRuleVersion: number
+  /** Création de commande : étape initiale des manuelles (null = défaut du statut). */
+  manualOrderStageId: string | null
+  /** Création de commande : frais de livraison par défaut des manuelles. */
+  manualOrderShippingFee: number
   warehouseSelectionMode: WarehouseSelectionMode
   /** Expédition fractionnée — bientôt (toujours false). */
   allowSplitShipment: boolean
@@ -80,6 +84,8 @@ export class InventorySettingsService {
       lowStockNotify: row.lowStockNotify,
       stockRules: parseStockRules(row.stockRules),
       stockRuleVersion: row.stockRuleVersion,
+      manualOrderStageId: row.manualOrderStageId ?? null,
+      manualOrderShippingFee: Number(row.manualOrderShippingFee ?? 0),
       warehouseSelectionMode: row.warehouseSelectionMode ?? WarehouseSelectionMode.DEFAULT,
       allowSplitShipment: false, // bientôt
       defaultWarehouse: { id: wh.id, name: wh.name },
@@ -103,6 +109,8 @@ export class InventorySettingsService {
       channelInventoryLocationId: string | null
       warehouseSelectionMode: WarehouseSelectionMode | 'DEFAULT' | 'PRIORITY' | 'PROXIMITY'
       stockRules: StockRulePreset
+      manualOrderStageId: string | null
+      manualOrderShippingFee: number
     }>,
     role?: MembershipRole | null,
   ) {
@@ -135,6 +143,22 @@ export class InventorySettingsService {
       } else {
         data.stockRules = nextRules as unknown as Prisma.InputJsonValue
       }
+    }
+    if (patch.manualOrderStageId !== undefined) {
+      if (patch.manualOrderStageId) {
+        const stage = await this.prisma.orderStage.findFirst({
+          where: { id: patch.manualOrderStageId, tenantId, enabled: true },
+          select: { id: true },
+        })
+        if (!stage) throw new BadRequestException('Étape initiale introuvable ou désactivée')
+      }
+      data.manualOrderStageId = patch.manualOrderStageId
+    }
+    if (patch.manualOrderShippingFee != null) {
+      if (!Number.isFinite(patch.manualOrderShippingFee) || patch.manualOrderShippingFee < 0) {
+        throw new BadRequestException('Frais de livraison par défaut invalides')
+      }
+      data.manualOrderShippingFee = new Prisma.Decimal(patch.manualOrderShippingFee)
     }
     if (patch.warehouseSelectionMode != null) {
       const mode = patch.warehouseSelectionMode

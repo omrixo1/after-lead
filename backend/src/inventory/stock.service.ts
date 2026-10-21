@@ -53,6 +53,8 @@ export class StockService {
       lowStockNotify: boolean
       channelInventoryLocationId: string | null
       warehouseSelectionMode: 'DEFAULT' | 'PRIORITY' | 'PROXIMITY'
+      manualOrderStageId: string | null
+      manualOrderShippingFee: number
     }>,
     role?: import('@prisma/client').MembershipRole | null,
   ) {

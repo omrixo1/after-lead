@@ -682,7 +682,24 @@ export class OrdersService {
     if (!Number.isFinite(total) || total < 0) throw new BadRequestException('total invalide')
 
     const created = await this.prisma.$transaction(async (tx) => {
-      const stageId = await firstEnabledStageId(tx, tenantId, OrderStatus.PENDING)
+      // Réglages « Création de commande » : étape initiale + frais par défaut.
+      const creationSettings = await tx.tenantInventorySettings.findUnique({
+        where: { tenantId },
+        select: { manualOrderStageId: true, manualOrderShippingFee: true },
+      })
+      let stageId = await firstEnabledStageId(tx, tenantId, OrderStatus.PENDING)
+      if (creationSettings?.manualOrderStageId) {
+        const wanted = await tx.orderStage.findFirst({
+          where: {
+            id: creationSettings.manualOrderStageId,
+            tenantId,
+            enabled: true,
+            globalStatus: OrderStatus.PENDING,
+          },
+          select: { id: true },
+        })
+        if (wanted) stageId = wanted.id
+      }
       const row = await tx.order.create({
         data: {
           tenantId,
@@ -694,7 +711,9 @@ export class OrdersService {
           stageId,
           currency: body.currency?.trim() || 'TND',
           total: new Prisma.Decimal(total),
-          shippingFee: new Prisma.Decimal(body.shippingFee ?? 0),
+          shippingFee: new Prisma.Decimal(
+            body.shippingFee ?? Number(creationSettings?.manualOrderShippingFee ?? 0),
+          ),
           isCod: true,
           paymentMethod: body.paymentMethod ?? 'COD',
           customerName: name,
