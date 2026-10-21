@@ -164,13 +164,13 @@ const CONFIRM_STATUS_OPTIONS: Array<{
   {
     id: 'AWAITING_STOCK',
     label: 'En attente du stock',
-    hint: 'Réserver plus tard',
+    hint: 'Dès réception du stock',
     Icon: Package,
   },
   {
     id: 'POSTPONED',
     label: 'Reportée',
-    hint: 'Reporter la suite',
+    hint: 'Reprendre plus tard',
     Icon: CalendarClock,
   },
 ]
@@ -526,13 +526,13 @@ function DecisionPanel(props: {
           Résultat de l’appel
         </p>
 
-        <div className="flex gap-1.5">
+        <div className="flex">
           <button
             type="button"
             disabled={disabled}
             onClick={() => onOutcome('confirmed')}
             className={cn(
-              'inline-flex h-16 min-w-0 flex-1 items-center justify-center gap-1.5 rounded-lg px-3 text-[16px] font-semibold text-white transition-colors disabled:opacity-50',
+              'inline-flex h-16 min-w-0 flex-1 items-center justify-center gap-1.5 rounded-l-lg rounded-r-none px-3 text-[16px] font-semibold text-white transition-colors disabled:opacity-50',
               willAwaitStock ? 'bg-amber-600 hover:bg-amber-700' : 'bg-emerald-600 hover:bg-emerald-700',
             )}
             title={willAwaitStock ? 'Stock insuffisant → Attente stock' : 'Confirmer (C ou Entrée)'}
@@ -550,48 +550,67 @@ function DecisionPanel(props: {
                 disabled={disabled}
                 aria-label="Choisir le statut après confirmation"
                 className={cn(
-                  'inline-flex h-16 w-11 shrink-0 items-center justify-center rounded-lg text-white transition-colors disabled:opacity-50',
+                  'inline-flex h-16 w-14 shrink-0 flex-col items-center justify-center gap-1 rounded-l-none rounded-r-lg border-s border-white/30 text-white transition-colors disabled:opacity-50',
                   willAwaitStock ? 'bg-amber-600 hover:bg-amber-700' : 'bg-emerald-600 hover:bg-emerald-700',
                 )}
+                title="Choisir le statut après confirmation"
               >
-                <ChevronDown className="size-4" />
+                <ChevronDown className="size-5" />
+                <span className="text-[10px] font-semibold uppercase leading-none tracking-[0.08em]">
+                  Statut
+                </span>
               </button>
             </DropdownMenuTrigger>
             <DropdownMenuContent
               align="end"
-              className="w-64 p-1.5"
+              sideOffset={6}
+              className="w-72 rounded-xl p-2"
               onCloseAutoFocus={(e) => e.preventDefault()}
             >
               <DropdownMenuLabel className="px-2 py-1.5 text-[11px] font-semibold uppercase tracking-[0.04em] text-neutral-500">
-                Statut après confirm
+                Confirmer vers…
               </DropdownMenuLabel>
               {willAwaitStock ? (
                 <div className="mb-1 rounded-md bg-amber-50 px-2.5 py-2 text-[12px] leading-snug text-amber-800 dark:bg-amber-950/50 dark:text-amber-200">
                   Stock insuffisant : « Confirmée » passera en Attente stock.
                 </div>
               ) : null}
-              {CONFIRM_STATUS_OPTIONS.map((opt) => (
-                <DropdownMenuItem
-                  key={opt.id}
-                  className="cursor-pointer gap-2.5 rounded-md px-2 py-2 text-[13px]"
-                  onSelect={() => onOutcome('confirmed', { confirmStatus: opt.id })}
-                >
-                  <span
-                    className={cn(
-                      'inline-flex size-8 shrink-0 items-center justify-center rounded-md',
-                      opt.id === 'CONFIRMED' && 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300',
-                      opt.id === 'AWAITING_STOCK' && 'bg-amber-100 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300',
-                      opt.id === 'POSTPONED' && 'bg-sky-100 text-sky-700 dark:bg-sky-950/60 dark:text-sky-300',
-                    )}
+              {CONFIRM_STATUS_OPTIONS.map((opt) => {
+                const isDefault =
+                  opt.id === (willAwaitStock ? 'AWAITING_STOCK' : 'CONFIRMED')
+                const hint =
+                  opt.id === 'CONFIRMED' && willAwaitStock
+                    ? 'Stock insuffisant → Attente stock'
+                    : opt.hint
+                return (
+                  <DropdownMenuItem
+                    key={opt.id}
+                    className="min-h-[52px] cursor-pointer gap-2.5 rounded-lg px-2 py-2 text-[13px]"
+                    onSelect={() => onOutcome('confirmed', { confirmStatus: opt.id })}
                   >
-                    <opt.Icon className="size-4" />
-                  </span>
-                  <span className="min-w-0 flex-1">
-                    <span className="block font-medium">{opt.label}</span>
-                    <span className="block text-[12px] text-neutral-500">{opt.hint}</span>
-                  </span>
-                </DropdownMenuItem>
-              ))}
+                    <span
+                      className={cn(
+                        'inline-flex size-9 shrink-0 items-center justify-center rounded-lg',
+                        opt.id === 'CONFIRMED' && 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300',
+                        opt.id === 'AWAITING_STOCK' && 'bg-amber-100 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300',
+                        opt.id === 'POSTPONED' && 'bg-sky-100 text-sky-700 dark:bg-sky-950/60 dark:text-sky-300',
+                      )}
+                    >
+                      <opt.Icon className="size-4" />
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block font-medium leading-5">{opt.label}</span>
+                      <span className="block text-[12px] leading-4 text-neutral-500">{hint}</span>
+                    </span>
+                    {isDefault ? (
+                      <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-neutral-100 px-1.5 py-0.5 text-[11px] font-semibold text-neutral-600 dark:bg-white/[0.08] dark:text-neutral-300">
+                        <Check className="size-3" />
+                        Défaut
+                      </span>
+                    ) : null}
+                  </DropdownMenuItem>
+                )
+              })}
             </DropdownMenuContent>
           </DropdownMenu>
         </div>
