@@ -467,6 +467,10 @@ model SalesChannel {
   name         String
   /// shopify | woocommerce | manual | custom | pos
   integration  String
+  /// Étape « En attente » où arrivent les nouvelles commandes de ce canal
+  /// (null = étape par défaut du statut En attente).
+  incomingStageId String?
+  incomingStage   OrderStage? @relation("ChannelIncomingStage", fields: [incomingStageId], references: [id], onDelete: SetNull)
   connectionId String?        @unique
   connection   AppConnection? @relation(fields: [connectionId], references: [id], onDelete: SetNull)
   logo         String?
@@ -479,6 +483,7 @@ model SalesChannel {
 
   @@index([tenantId])
   @@index([boutiqueId])
+  @@index([incomingStageId])
 }
 
 model AppConnection {
@@ -800,6 +805,7 @@ model OrderStage {
   teamAccess   TeamStageAccess[]
   carrierMappings CarrierStageMapping[]
   stockRules   StockRule[]
+  incomingChannels SalesChannel[] @relation("ChannelIncomingStage")
 
   @@index([tenantId, position])
   @@index([tenantId, globalStatus])

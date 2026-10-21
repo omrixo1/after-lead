@@ -124,13 +124,24 @@ export class OrderIngestService {
         ).ok
       : true
     const ingressStatus: OrderStatus = stockOk ? OrderStatus.PENDING : OrderStatus.AWAITING_STOCK
-    const ingressStageId =
+    let ingressStageId =
       typeof db.orderStage?.count === 'function' ? await firstEnabledStageId(db, tenantId, ingressStatus) : null
 
     // Canal de vente + boutique déduits de la connexion (créés si besoin).
     const channelRef = this.salesChannels
       ? await this.salesChannels.resolveForConnection(db, tenantId, connectionId)
       : null
+
+    // Étape d’arrivée propre au canal (Réglages → Canaux → Commandes
+    // entrantes) : seulement pour les commandes qui arrivent en En attente.
+    if (ingressStatus === OrderStatus.PENDING && channelRef && this.salesChannels) {
+      const customStageId = await this.salesChannels.resolveIncomingStageId(
+        db,
+        tenantId,
+        channelRef.salesChannelId,
+      )
+      if (customStageId) ingressStageId = customStageId
+    }
 
     // Pas de findUnique (preferCreate) ou ligne absente → upsert ON CONFLICT
     // (safe en TX ; évite P2002/25P02 si orders/updated gagne la course).

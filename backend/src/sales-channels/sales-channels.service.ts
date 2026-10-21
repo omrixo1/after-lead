@@ -125,6 +125,33 @@ export class SalesChannelsService {
     return { salesChannelId: channel.id, boutiqueId: channel.boutiqueId }
   }
 
+  /**
+   * Étape d’arrivée choisie pour ce canal : étape « En attente » visible
+   * et active configurée sur le canal, sinon null (défaut du statut).
+   */
+  async resolveIncomingStageId(
+    db: Db,
+    tenantId: string,
+    salesChannelId: string,
+  ): Promise<string | null> {
+    const channel = await db.salesChannel.findFirst({
+      where: { id: salesChannelId, tenantId },
+      select: { incomingStageId: true },
+    })
+    if (!channel?.incomingStageId) return null
+    const stage = await db.orderStage.findFirst({
+      where: {
+        id: channel.incomingStageId,
+        tenantId,
+        globalStatus: 'PENDING',
+        enabled: true,
+        hidden: false,
+      },
+      select: { id: true },
+    })
+    return stage?.id ?? null
+  }
+
   /** Canal d’une commande manuelle : explicite, sinon canal par défaut. */
   async resolveForManualOrder(
     db: Db,
@@ -287,6 +314,7 @@ export class SalesChannelsService {
         integration: c.integration,
         logo: c.logo,
         boutique: c.boutique,
+        incomingStageId: c.incomingStageId,
         connection: c.connection
           ? {
               id: c.connection.id,
@@ -378,6 +406,7 @@ export class SalesChannelsService {
       logo?: string | null
       active?: boolean
       connectionId?: string | null
+      incomingStageId?: string | null
     },
   ) {
     const channel = await this.prisma.salesChannel.findFirst({ where: { id, tenantId } })
@@ -396,6 +425,28 @@ export class SalesChannelsService {
       })
       if (!boutique) throw new BadRequestException('Boutique introuvable')
       data.boutique = { connect: { id: boutique.id } }
+    }
+    if (body.incomingStageId !== undefined) {
+      if (body.incomingStageId === null || body.incomingStageId === '') {
+        data.incomingStage = { disconnect: true }
+      } else {
+        const stage = await this.prisma.orderStage.findFirst({
+          where: {
+            id: body.incomingStageId,
+            tenantId,
+            globalStatus: 'PENDING',
+            enabled: true,
+            hidden: false,
+          },
+          select: { id: true },
+        })
+        if (!stage) {
+          throw new BadRequestException(
+            'Étape d’arrivée invalide : choisissez une étape visible du statut En attente',
+          )
+        }
+        data.incomingStage = { connect: { id: stage.id } }
+      }
     }
     if (body.connectionId !== undefined) {
       if (body.connectionId === null) {
@@ -568,6 +619,13 @@ export class SalesChannelsService {
     }
     activity.sort((a, b) => b.at.getTime() - a.at.getTime())
 
+    // Étapes « En attente » visibles proposées pour les commandes entrantes.
+    const incomingStages = await this.prisma.orderStage.findMany({
+      where: { tenantId, globalStatus: 'PENDING', enabled: true, hidden: false },
+      orderBy: [{ position: 'asc' }, { name: 'asc' }],
+      select: { id: true, name: true, isDefault: true },
+    })
+
     // Carte santé marchande (mêmes règles que la page Apps).
     const card = connection
       ? buildMerchantConnectionCard(connection, { ordersToday, ordersTotal, productsSynced })
@@ -616,10 +674,16 @@ export class SalesChannelsService {
         logo: channel.logo,
         isDefault: channel.isDefault,
         active: channel.active,
+        incomingStageId: channel.incomingStageId,
         boutique: channel.boutique,
         ordersCount: ordersTotal,
         createdAt: channel.createdAt.toISOString(),
       },
+      incomingStages: incomingStages.map((s) => ({
+        id: s.id,
+        name: s.name,
+        isDefault: s.isDefault,
+      })),
       connection: connection
         ? {
             id: connection.id,

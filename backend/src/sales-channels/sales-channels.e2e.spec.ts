@@ -186,6 +186,76 @@ describe('Sales channels & boutiques', () => {
     expect(health.permissions).toBe('ok')
   })
 
+  it('commandes entrantes : l’étape choisie pour le canal est utilisée par l’ingestion', async () => {
+    const channel = await prisma.salesChannel.findFirstOrThrow({
+      where: { tenantId, integration: 'shopify' },
+    })
+    const stage = await prisma.orderStage.create({
+      data: {
+        tenantId,
+        name: 'Entrée prioritaire',
+        color: '#334155',
+        globalStatus: 'PENDING',
+        position: 99,
+        enabled: true,
+        hidden: false,
+      },
+    })
+
+    // Étape d’un autre statut → refusée.
+    const confirmedStage = await prisma.orderStage.create({
+      data: {
+        tenantId,
+        name: 'Confirmées test',
+        color: '#334155',
+        globalStatus: 'CONFIRMED',
+        position: 98,
+        enabled: true,
+        hidden: false,
+      },
+    })
+    const bad = await call('PATCH', `/sales-channels/channels/${channel.id}`, {
+      incomingStageId: confirmedStage.id,
+    })
+    expect(bad.status).toBe(400)
+
+    const ok = await call('PATCH', `/sales-channels/channels/${channel.id}`, {
+      incomingStageId: stage.id,
+    })
+    expect(ok.status).toBe(200)
+
+    const connection = await prisma.appConnection.findFirstOrThrow({
+      where: { tenantId, provider: 'shopify' },
+    })
+    const result = await ingest.upsertFromNormalized({
+      tenantId,
+      connectionId: connection.id,
+      source: 'shopify',
+      order: {
+        externalId: `ext-stage-${stamp}`,
+        externalNumber: '1002',
+        createdAt: new Date(),
+        currency: 'TND',
+        total: 30,
+        shippingFee: 0,
+        isCod: true,
+        customer: { name: 'Cliente Étape', phone: '+21622100191' },
+        shipping: { city: 'Tunis', address: 'Centre' },
+        lines: [{ title: 'Article', quantity: 1, unitPrice: 30 }],
+        cancelled: false,
+      },
+    })
+    const order = await prisma.order.findUniqueOrThrow({ where: { id: result.order.id } })
+    expect(order.stageId).toBe(stage.id)
+
+    // Vue détaillée : candidates + choix exposés.
+    const overview = await call('GET', `/sales-channels/channels/${channel.id}/overview`)
+    expect(overview.status).toBe(200)
+    const incoming = overview.body.incomingStages as Array<Record<string, unknown>>
+    expect(incoming.some((s) => s.id === stage.id)).toBe(true)
+    expect((overview.body.channel as Record<string, unknown>).incomingStageId).toBe(stage.id)
+  })
+
   it('commande manuelle : canal par défaut, puis canal explicite (et sa boutique)', async () => {
     const boutiques = await call('GET', '/sales-channels/boutiques')
     const defaultBoutique = (boutiques.body.items as Array<Record<string, unknown>>)[0]!
