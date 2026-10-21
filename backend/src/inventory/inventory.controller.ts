@@ -30,6 +30,7 @@ import { ChannelInventoryService } from './channel-inventory.service'
 import { InventorySettingsService } from './inventory-settings.service'
 import { OrderLineBackfillService } from '../orders/order-line-backfill.service'
 import { ProductsService } from './products.service'
+import { StockRuleService } from './stock-rule.service'
 import { ShopifyCatalogSyncService } from './shopify-catalog-sync.service'
 import { StockService } from './stock.service'
 import { StockSourceMode } from '@prisma/client'
@@ -57,6 +58,7 @@ export class InventoryController {
     private readonly registry: AppRegistry,
     private readonly tenantContext: TenantContextService,
     private readonly orderLineBackfill: OrderLineBackfillService,
+    private readonly stockRules: StockRuleService,
   ) {}
 
   @RequirePermission('inventory.view')
@@ -503,6 +505,87 @@ export class InventoryController {
       lines: body.lines,
       reason: body.reason,
       actorUserId: req.user.sub,
+    })
+  }
+
+  // ── Règles de stock (Réglages → Workflow des commandes) ──────────────────
+  @RequirePermission('orders.settings', 'inventory.view')
+  @Get('stock-rules')
+  @TenantRoles(...ALL)
+  async listStockRules(@Req() req: AuthedRequest) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    return this.stockRules.listViews(tenantId)
+  }
+
+  @RequirePermission('orders.settings')
+  @Post('stock-rules')
+  @TenantRoles(...MANAGE)
+  async createStockRule(
+    @Req() req: AuthedRequest,
+    @Body()
+    body: {
+      triggerStageId?: string | null
+      triggerStatus?: string | null
+      action: string
+      fromBucket?: string | null
+      toBucket?: string | null
+      undoPrevious?: boolean
+      enabled?: boolean
+    },
+  ) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    return this.stockRules.createRule(tenantId, body as never)
+  }
+
+  @RequirePermission('orders.settings')
+  @Patch('stock-rules/:id')
+  @TenantRoles(...MANAGE)
+  async updateStockRule(
+    @Req() req: AuthedRequest,
+    @Param('id') id: string,
+    @Body() body: Record<string, unknown>,
+  ) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    return this.stockRules.updateRule(tenantId, id, body as never)
+  }
+
+  @RequirePermission('orders.settings')
+  @Delete('stock-rules/:id')
+  @TenantRoles(...MANAGE)
+  async deleteStockRule(@Req() req: AuthedRequest, @Param('id') id: string) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    return this.stockRules.deleteRule(tenantId, id)
+  }
+
+  /** Déplacement libre entre compartiments (contrôle qualité, rebut…). */
+  @RequirePermission('inventory.adjust')
+  @Post('levels/bucket-move')
+  @TenantRoles(...ALL)
+  async bucketMove(
+    @Req() req: AuthedRequest,
+    @Body()
+    body: {
+      variantId: string
+      warehouseId?: string | null
+      fromBucket: string
+      toBucket: string
+      qty: number
+      reason?: string
+    },
+  ) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    if (!body?.variantId || !body?.fromBucket || !body?.toBucket) {
+      throw new BadRequestException('variantId, fromBucket et toBucket requis')
+    }
+    return this.stock.moveBucketStock({
+      tenantId,
+      variantId: body.variantId,
+      warehouseId: body.warehouseId,
+      fromBucket: body.fromBucket,
+      toBucket: body.toBucket,
+      qty: Number(body.qty),
+      actorUserId: req.user.sub,
+      reason: body.reason,
     })
   }
 

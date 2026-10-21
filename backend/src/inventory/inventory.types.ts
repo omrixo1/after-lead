@@ -90,8 +90,33 @@ export function formatStockHoldReason(shortages: StockShortage[]): string {
  * À utiliser partout (pick, UI, levelsForVariants).
  */
 export function availableOf(
-  level: Pick<{ onHand: number; reserved: number }, 'onHand' | 'reserved'>,
+  level: {
+    onHand: number
+    reserved: number
+    qualityControl?: number
+    damaged?: number
+    safetyStock?: number
+  },
   channelMode: boolean,
 ): number {
-  return channelMode ? level.onHand : level.onHand - level.reserved
+  if (channelMode) return level.onHand
+  // Disponible = Physique − Engagé − Contrôle qualité − Endommagé − Sécurité.
+  return (
+    level.onHand -
+    level.reserved -
+    (level.qualityControl ?? 0) -
+    (level.damaged ?? 0) -
+    (level.safetyStock ?? 0)
+  )
+}
+
+/** Disponible à la vente d’un niveau (compartiments déduits). */
+export function availableBucketOf(level: {
+  onHand: number
+  reserved: number
+  qualityControl?: number
+  damaged?: number
+  safetyStock?: number
+}): number {
+  return availableOf(level, false)
 }

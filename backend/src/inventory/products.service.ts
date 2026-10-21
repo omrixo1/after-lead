@@ -32,6 +32,10 @@ export class ProductsService {
     levels: Array<{
       onHand: number
       reserved: number
+      qualityControl?: number
+      damaged?: number
+      safetyStock?: number
+      incoming?: number
       reorderPoint: number
       warehouseId?: string
       warehouse?: { id: string; name: string } | null
@@ -43,8 +47,18 @@ export class ProductsService {
       warehouseName: l.warehouse?.name ?? 'Entrepôt',
       onHand: l.onHand,
       reserved: channelMode ? 0 : l.reserved,
+      qualityControl: l.qualityControl ?? 0,
+      damaged: l.damaged ?? 0,
+      safetyStock: l.safetyStock ?? 0,
+      incoming: l.incoming ?? 0,
       available: availableOf(
-        { onHand: l.onHand, reserved: l.reserved },
+        {
+          onHand: l.onHand,
+          reserved: l.reserved,
+          qualityControl: l.qualityControl ?? 0,
+          damaged: l.damaged ?? 0,
+          safetyStock: l.safetyStock ?? 0,
+        },
         channelMode,
       ),
       reorderPoint: l.reorderPoint,
@@ -52,6 +66,10 @@ export class ProductsService {
     return {
       onHand: byWarehouse.reduce((s, r) => s + r.onHand, 0),
       reserved: byWarehouse.reduce((s, r) => s + r.reserved, 0),
+      qualityControl: byWarehouse.reduce((s, r) => s + r.qualityControl, 0),
+      damaged: byWarehouse.reduce((s, r) => s + r.damaged, 0),
+      safetyStock: byWarehouse.reduce((s, r) => s + r.safetyStock, 0),
+      incoming: byWarehouse.reduce((s, r) => s + r.incoming, 0),
       available: byWarehouse.reduce((s, r) => s + r.available, 0),
       reorderPoint: byWarehouse.reduce((m, r) => Math.max(m, r.reorderPoint), 0),
       byWarehouse: byWarehouse.filter((r) => r.warehouseId),

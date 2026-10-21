@@ -10,6 +10,7 @@ import { InventoryController } from './inventory.controller'
 import { InventorySettingsService } from './inventory-settings.service'
 import { ProductsService } from './products.service'
 import { ShopifyCatalogSyncService } from './shopify-catalog-sync.service'
+import { StockRuleService } from './stock-rule.service'
 import { StockService } from './stock.service'
 import { WarehouseSelectionService } from './warehouse-selection.service'
 import { WarehouseService } from './warehouse.service'
@@ -26,6 +27,7 @@ import { WarehouseService } from './warehouse.service'
     InventorySettingsService,
     ChannelInventoryService,
     StockService,
+    StockRuleService,
     ProductsService,
     ShopifyCatalogSyncService,
     InventoryConsistencyService,
@@ -36,6 +38,7 @@ import { WarehouseService } from './warehouse.service'
     InventorySettingsService,
     ChannelInventoryService,
     StockService,
+    StockRuleService,
     WarehouseService,
     WarehouseSelectionService,
     ShopifyCatalogSyncService,

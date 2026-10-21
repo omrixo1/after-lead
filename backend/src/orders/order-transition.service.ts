@@ -17,7 +17,9 @@ import { appendOrderEvents, eventsForTransition, productIdsFromLines } from './o
 import { OrderOutboxService } from './order-outbox.service'
 import { firstEnabledStageId, resolveStageAssignment } from './order-stages'
 import { holdStockEffect, splitPartialLines } from './order-stock-effects'
+import { StockRuleService } from '../inventory/stock-rule.service'
 import { parseStockRules, resolveStockEffectForRules, rulesForVersion } from './stock-rules'
+import { resolveStockRule } from './stock-rule-defs'
 import type {
   StockEffect,
   TransitionContext,
@@ -39,6 +41,7 @@ export class OrderTransitionService implements OnModuleInit {
     private readonly stock: StockService,
     private readonly inventorySettings: InventorySettingsService,
     @Optional() private readonly outbox?: OrderOutboxService,
+    @Optional() private readonly stockRuleService?: StockRuleService,
   ) {}
 
   onModuleInit() {
@@ -161,102 +164,219 @@ export class OrderTransitionService implements OnModuleInit {
     const history = Array.isArray(inventory?.stockRuleHistory)
       ? inventory.stockRuleHistory.map((row) => parseStockRules(row))
       : []
-    const rules = rulesForVersion(history, currentRules, currentVersion, order.stockRuleVersion)
+    const legacyRules = rulesForVersion(history, currentRules, currentVersion, order.stockRuleVersion)
     let stockAlreadyOut = false
-    if (toStatus === OrderStatus.RETURNED && rules.deductAt === 'DELIVERED') {
+    if (toStatus === OrderStatus.RETURNED && legacyRules.deductAt === 'DELIVERED') {
       const seen = await tx.orderStatusHistory.findFirst({
         where: { orderId, toStatus: OrderStatus.DELIVERED },
         select: { id: true },
       })
       stockAlreadyOut = Boolean(seen) || fromStatus === OrderStatus.DELIVERED
     }
-    let stockEffect = resolveStockEffectForRules(fromStatus, appliedStatus, rules, stockAlreadyOut)
-    if (appliedStatus === OrderStatus.ON_HOLD) stockEffect = 'NONE'
-    else if (fromStatus === OrderStatus.ON_HOLD) {
-      stockEffect = holdStockEffect(order.holdKeptReservation, appliedStatus)
-    }
-    let shortages: TransitionResult['shortages']
-    const lines = (Array.isArray(order.lines) ? order.lines : []) as StoredOrderLine[]
 
-    if (stockEffect === 'RESERVE') {
-      const reserve = await this.stock.tryReserveOrder({
-        tenantId: ctx.tenantId,
-        orderId,
-        lines,
-        actorUserId: ctx.actorUserId ?? undefined,
+    const lines = (Array.isArray(order.lines) ? order.lines : []) as StoredOrderLine[]
+    let shortages: TransitionResult['shortages']
+
+    // ── Règles de stock déclaratives (déclencheur étape > statut global) ──
+    let stockEffect: StockEffect = 'NONE'
+    let ruleApplied = false
+    const involvesHold = appliedStatus === OrderStatus.ON_HOLD || fromStatus === OrderStatus.ON_HOLD
+    if (!involvesHold && !ctx.partialDelivery && this.stockRuleService) {
+      const versionedRules = await this.stockRuleService.rulesForOrderVersion(
         tx,
-        skipLocalReserve: opts.channelMode,
-        allowConfirmUnmapped: opts.allowConfirmUnmapped,
-      })
-      if (!reserve.ok) {
-        appliedStatus = OrderStatus.AWAITING_STOCK
-        stockEffect = 'NONE'
-        shortages = reserve.shortages
+        ctx.tenantId,
+        order.stockRuleVersion,
+        currentVersion,
+        inventory?.stockRuleHistory,
+      )
+      if (versionedRules) {
+        // Étape cible provisoire (recalculée après les effets comme avant).
+        const targetStageRows = await tx.orderStage.findMany({
+          where: { tenantId: ctx.tenantId, globalStatus: toStatus, enabled: true },
+          select: { id: true, globalStatus: true, enabled: true, position: true, hidden: true, isDefault: true },
+        })
+        const targetStageId = resolveStageAssignment(targetStageRows, toStatus, ctx.targetStageId)
+        const matched = resolveStockRule(versionedRules, targetStageId, toStatus)
+        if (matched) {
+          ruleApplied = true
+          const actorUserId = ctx.actorUserId ?? undefined
+          switch (matched.action) {
+            case 'RESERVE': {
+              const reserve = await this.stock.tryReserveOrder({
+                tenantId: ctx.tenantId,
+                orderId,
+                lines,
+                actorUserId,
+                tx,
+                skipLocalReserve: opts.channelMode,
+                allowConfirmUnmapped: opts.allowConfirmUnmapped,
+              })
+              if (!reserve.ok) {
+                appliedStatus = OrderStatus.AWAITING_STOCK
+                shortages = reserve.shortages
+              } else {
+                stockEffect = 'RESERVE'
+              }
+              break
+            }
+            case 'DEDUCT':
+              await this.stock.shipOrder({
+                tenantId: ctx.tenantId,
+                orderId,
+                lines,
+                actorUserId,
+                tx,
+                skipLocal: opts.channelMode,
+              })
+              stockEffect = 'SHIP'
+              break
+            case 'RESTOCK':
+              await this.stock.restockOrder({
+                tenantId: ctx.tenantId,
+                orderId,
+                lines,
+                actorUserId,
+                tx,
+                skipLocal: opts.channelMode,
+              })
+              stockEffect = 'RELEASE'
+              break
+            case 'TO_QC':
+              await this.stock.sendOrderOutToBucket({
+                tenantId: ctx.tenantId,
+                orderId,
+                lines,
+                bucket: 'QC',
+                actorUserId,
+                tx,
+                skipLocal: opts.channelMode,
+              })
+              stockEffect = 'RETURN'
+              break
+            case 'TO_DAMAGED':
+              await this.stock.sendOrderOutToBucket({
+                tenantId: ctx.tenantId,
+                orderId,
+                lines,
+                bucket: 'ENDOMMAGE',
+                actorUserId,
+                tx,
+                skipLocal: opts.channelMode,
+              })
+              stockEffect = 'RETURN'
+              break
+            case 'CUSTOM':
+              if (matched.fromBucket && matched.toBucket) {
+                await this.stock.moveOrderBuckets({
+                  tenantId: ctx.tenantId,
+                  orderId,
+                  lines,
+                  fromBucket: matched.fromBucket,
+                  toBucket: matched.toBucket,
+                  undoPrevious: matched.undoPrevious,
+                  actorUserId,
+                  tx,
+                  skipLocal: opts.channelMode,
+                })
+              }
+              break
+            case 'NONE':
+            default:
+              break
+          }
+        }
       }
-    } else if (stockEffect === 'RELEASE') {
-      await this.stock.releaseOrder({
-        tenantId: ctx.tenantId,
-        orderId,
-        lines,
-        actorUserId: ctx.actorUserId ?? undefined,
-        tx,
-        skipLocal: opts.channelMode,
-      })
-    } else if (stockEffect === 'SHIP') {
-      await this.stock.shipOrder({
-        tenantId: ctx.tenantId,
-        orderId,
-        lines,
-        actorUserId: ctx.actorUserId ?? undefined,
-        tx,
-        skipLocal: opts.channelMode,
-      })
-    } else if (stockEffect === 'PARTIAL' && ctx.partialDelivery) {
-      const split = splitPartialLines(lines, ctx.partialDelivery.accepted)
-      if (isReservedStatus(fromStatus)) {
-        if (split.acceptedLines.length) {
-          await this.stock.shipOrder({
-            tenantId: ctx.tenantId,
-            orderId,
-            lines: split.acceptedLines,
-            actorUserId: ctx.actorUserId ?? undefined,
-            tx,
-            skipLocal: opts.channelMode,
-          })
-        }
-        if (split.refusedLines.length) {
-          await this.stock.releaseOrder({
-            tenantId: ctx.tenantId,
-            orderId,
-            lines: split.refusedLines,
-            actorUserId: ctx.actorUserId ?? undefined,
-            tx,
-            skipLocal: opts.channelMode,
-          })
-        }
-      } else {
-        for (const line of split.refusedLines) {
-          if (!line.variantId || line.lineType === 'CUSTOM' || line.mappingStatus === 'CUSTOM') continue
-          await this.stock.returnLine({
-            tenantId: ctx.tenantId,
-            orderId,
-            variantId: line.variantId,
-            qty: line.quantity,
-            mode: 'RETURN_IN',
-            actorUserId: ctx.actorUserId ?? undefined,
-            tx,
-            skipPromote: true,
-          })
-        }
+    }
+
+    if (!ruleApplied) {
+      stockEffect = resolveStockEffectForRules(fromStatus, appliedStatus, legacyRules, stockAlreadyOut)
+      if (appliedStatus === OrderStatus.ON_HOLD) stockEffect = 'NONE'
+      else if (fromStatus === OrderStatus.ON_HOLD) {
+        stockEffect = holdStockEffect(order.holdKeptReservation, appliedStatus)
       }
-    } else if (stockEffect === 'RETURN') {
-      await this.applyReturns(tx, {
-        tenantId: ctx.tenantId,
-        orderId,
-        lines,
-        decisions: ctx.returnDecisions,
-        actorUserId: ctx.actorUserId,
-      })
+    }
+
+    if (!ruleApplied) {
+      if (stockEffect === 'RESERVE') {
+        const reserve = await this.stock.tryReserveOrder({
+          tenantId: ctx.tenantId,
+          orderId,
+          lines,
+          actorUserId: ctx.actorUserId ?? undefined,
+          tx,
+          skipLocalReserve: opts.channelMode,
+          allowConfirmUnmapped: opts.allowConfirmUnmapped,
+        })
+        if (!reserve.ok) {
+          appliedStatus = OrderStatus.AWAITING_STOCK
+          stockEffect = 'NONE'
+          shortages = reserve.shortages
+        }
+      } else if (stockEffect === 'RELEASE') {
+        await this.stock.releaseOrder({
+          tenantId: ctx.tenantId,
+          orderId,
+          lines,
+          actorUserId: ctx.actorUserId ?? undefined,
+          tx,
+          skipLocal: opts.channelMode,
+        })
+      } else if (stockEffect === 'SHIP') {
+        await this.stock.shipOrder({
+          tenantId: ctx.tenantId,
+          orderId,
+          lines,
+          actorUserId: ctx.actorUserId ?? undefined,
+          tx,
+          skipLocal: opts.channelMode,
+        })
+      } else if (stockEffect === 'PARTIAL' && ctx.partialDelivery) {
+        const split = splitPartialLines(lines, ctx.partialDelivery.accepted)
+        if (isReservedStatus(fromStatus)) {
+          if (split.acceptedLines.length) {
+            await this.stock.shipOrder({
+              tenantId: ctx.tenantId,
+              orderId,
+              lines: split.acceptedLines,
+              actorUserId: ctx.actorUserId ?? undefined,
+              tx,
+              skipLocal: opts.channelMode,
+            })
+          }
+          if (split.refusedLines.length) {
+            await this.stock.releaseOrder({
+              tenantId: ctx.tenantId,
+              orderId,
+              lines: split.refusedLines,
+              actorUserId: ctx.actorUserId ?? undefined,
+              tx,
+              skipLocal: opts.channelMode,
+            })
+          }
+        } else {
+          for (const line of split.refusedLines) {
+            if (!line.variantId || line.lineType === 'CUSTOM' || line.mappingStatus === 'CUSTOM') continue
+            await this.stock.returnLine({
+              tenantId: ctx.tenantId,
+              orderId,
+              variantId: line.variantId,
+              qty: line.quantity,
+              mode: 'RETURN_IN',
+              actorUserId: ctx.actorUserId ?? undefined,
+              tx,
+              skipPromote: true,
+            })
+          }
+        }
+      } else if (stockEffect === 'RETURN') {
+        await this.applyReturns(tx, {
+          tenantId: ctx.tenantId,
+          orderId,
+          lines,
+          decisions: ctx.returnDecisions,
+          actorUserId: ctx.actorUserId,
+        })
+      }
     }
 
     const patch = { ...(ctx.orderPatch ?? {}) } as Prisma.OrderUpdateInput

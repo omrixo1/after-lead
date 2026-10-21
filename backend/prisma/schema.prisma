@@ -742,6 +742,7 @@ model OrderStage {
   outcomeRoutes ConfirmationOutcomeStage[]
   teamAccess   TeamStageAccess[]
   carrierMappings CarrierStageMapping[]
+  stockRules   StockRule[]
 
   @@index([tenantId, position])
   @@index([tenantId, globalStatus])
@@ -1363,14 +1364,53 @@ model TenantCompany {
   updatedAt    DateTime @updatedAt
 }
 
+/// Règle de stock déclarative : quand une commande arrive à une étape (ou,
+/// à défaut, à un statut global), appliquer une action sur les compartiments.
+/// isDefault = règle semée (Source « Par défaut »), sinon « Personnalisée ».
+model StockRule {
+  id            String       @id @default(cuid())
+  tenantId      String
+  /// Étape marchande déclencheuse (prioritaire sur le statut global).
+  triggerStageId String?
+  triggerStage  OrderStage?  @relation(fields: [triggerStageId], references: [id], onDelete: Cascade)
+  /// Statut global déclencheur (repli si aucune règle d’étape).
+  triggerStatus OrderStatus?
+  /// RESERVE, DEDUCT, RESTOCK, TO_QC, TO_DAMAGED, NONE, CUSTOM.
+  action        String
+  /// CUSTOM : compartiment source (DISPONIBLE, ENGAGE, QC, ENDOMMAGE, SECURITE, ENTRANT, RETIRE).
+  fromBucket    String?
+  /// CUSTOM : compartiment destination.
+  toBucket      String?
+  /// CUSTOM : annuler d’abord les mouvements précédents de la commande.
+  undoPrevious  Boolean      @default(false)
+  enabled       Boolean      @default(true)
+  isDefault     Boolean      @default(false)
+  position      Int          @default(0)
+  createdAt     DateTime     @default(now())
+  updatedAt     DateTime     @updatedAt
+
+  @@index([tenantId, enabled])
+  @@index([tenantId, triggerStatus])
+}
+
 model InventoryLevel {
   id           String    @id @default(cuid())
   variantId    String
   variant      Variant   @relation(fields: [variantId], references: [id], onDelete: Cascade)
   warehouseId  String
   warehouse    Warehouse @relation(fields: [warehouseId], references: [id], onDelete: Cascade)
+  /// Physique total présent (somme des compartiments physiques).
   onHand       Int       @default(0)
+  /// Compartiment « Engagé » (réservé aux commandes).
   reserved     Int       @default(0)
+  /// Compartiment « Contrôle qualité » (physique, non vendable).
+  qualityControl Int     @default(0)
+  /// Compartiment « Endommagé » (physique, non vendable, en attente de rebut).
+  damaged      Int       @default(0)
+  /// Compartiment « Stock de sécurité » (physique, non vendable).
+  safetyStock  Int       @default(0)
+  /// Compartiment « Entrant » (attendu, pas encore physique).
+  incoming     Int       @default(0)
   reorderPoint Int       @default(0)
   updatedAt    DateTime  @updatedAt
 
@@ -1393,6 +1433,10 @@ model InventoryMovement {
   orderId      String?
   /// Cycle RESERVE/RELEASE (0,1,2…) pour re-réservation avec orderId conservé.
   reserveCycle Int                   @default(0)
+  /// Compartiment source du mouvement (DISPONIBLE, ENGAGE, QC, ENDOMMAGE, SECURITE, ENTRANT, RETIRE).
+  fromBucket   String?
+  /// Compartiment destination du mouvement.
+  toBucket     String?
   reason       String?
   actorUserId  String?
   createdAt    DateTime              @default(now())

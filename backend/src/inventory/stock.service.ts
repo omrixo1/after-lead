@@ -200,6 +200,8 @@ export class StockService {
       reserveCycle?: number
       reason?: string | null
       actorUserId?: string | null
+      fromBucket?: string | null
+      toBucket?: string | null
     },
   ) {
     try {
@@ -214,6 +216,8 @@ export class StockService {
           reserveCycle: args.reserveCycle ?? 0,
           reason: args.reason ?? null,
           actorUserId: args.actorUserId ?? null,
+          fromBucket: args.fromBucket ?? null,
+          toBucket: args.toBucket ?? null,
         },
       })
       return true
@@ -264,6 +268,8 @@ export class StockService {
       orderId: string
       actorUserId?: string | null
       reason?: string | null
+      fromBucket?: string | null
+      toBucket?: string | null
     },
   ): Promise<boolean> {
     const reserveCycle =
@@ -436,6 +442,8 @@ export class StockService {
           qty: -need.qty,
           orderId: args.orderId,
           actorUserId: args.actorUserId,
+          fromBucket: 'DISPONIBLE',
+          toBucket: 'ENGAGE',
         })
         if (!wrote) continue
         await tx.inventoryLevel.update({
@@ -476,6 +484,8 @@ export class StockService {
           qty: need.qty,
           orderId: args.orderId,
           actorUserId: args.actorUserId,
+          fromBucket: 'ENGAGE',
+          toBucket: 'DISPONIBLE',
         })
         if (!wrote) continue
         await tx.inventoryLevel.update({
@@ -515,6 +525,8 @@ export class StockService {
           qty: -need.qty,
           orderId: args.orderId,
           actorUserId: args.actorUserId,
+          fromBucket: 'ENGAGE',
+          toBucket: 'RETIRE',
         })
         if (!wrote) continue
         await tx.inventoryLevel.update({
@@ -718,7 +730,7 @@ export class StockService {
     orderId: string
     variantId: string
     qty: number
-    mode: 'RETURN_IN' | 'DAMAGED'
+    mode: 'RETURN_IN' | 'DAMAGED' | 'QC'
     actorUserId?: string
     warehouseId?: string | null
     tx?: Tx
@@ -737,15 +749,35 @@ export class StockService {
         variantId: args.variantId,
         warehouseId: wh.id,
         type,
-        qty: args.mode === 'RETURN_IN' ? args.qty : -args.qty,
+        qty: args.mode === 'DAMAGED' ? -args.qty : args.qty,
         orderId: args.orderId,
         actorUserId: args.actorUserId,
+        fromBucket: 'RETIRE',
+        toBucket: args.mode === 'DAMAGED' ? 'ENDOMMAGE' : args.mode === 'QC' ? 'QC' : 'DISPONIBLE',
       })
       if (!wrote) return
       if (args.mode === 'RETURN_IN') {
         await tx.inventoryLevel.update({
           where: { id: level.id },
           data: { onHand: level.onHand + args.qty },
+        })
+      } else if (args.mode === 'QC') {
+        // Rentre physiquement, mais pas vendable tant que le contrôle dure.
+        await tx.inventoryLevel.update({
+          where: { id: level.id },
+          data: {
+            onHand: level.onHand + args.qty,
+            qualityControl: level.qualityControl + args.qty,
+          },
+        })
+      } else {
+        // Endommagé : physiquement présent, invendable, en attente de rebut.
+        await tx.inventoryLevel.update({
+          where: { id: level.id },
+          data: {
+            onHand: level.onHand + args.qty,
+            damaged: level.damaged + args.qty,
+          },
         })
       }
     }
@@ -758,6 +790,334 @@ export class StockService {
     if (!args.skipPromote && args.mode === 'RETURN_IN') {
       await this.promoteAwaitingStockFifo(args.tenantId)
     }
+  }
+
+  /**
+   * Position stock d’une commande par variante, relue depuis le registre :
+   * engagé encore ouvert et quantité encore « dehors » (expédiée non rentrée).
+   * Base idempotente des actions RESTOCK / TO_QC / TO_DAMAGED des règles.
+   */
+  async orderStockPosition(
+    tx: Tx,
+    orderId: string,
+  ): Promise<Map<string, { engagedOpen: number; outOpen: number }>> {
+    const rows = await tx.inventoryMovement.findMany({
+      where: { orderId },
+      select: { variantId: true, type: true, qty: true, toBucket: true },
+    })
+    const sums = new Map<string, { reserve: number; release: number; ship: number; back: number }>()
+    for (const row of rows) {
+      const cur = sums.get(row.variantId) ?? { reserve: 0, release: 0, ship: 0, back: 0 }
+      if (row.type === InventoryMovementType.RESERVE) cur.reserve += row.qty
+      else if (row.type === InventoryMovementType.RELEASE) cur.release += row.qty
+      else if (row.type === InventoryMovementType.SHIP) cur.ship += row.qty
+      else if (row.type === InventoryMovementType.RETURN_IN || row.type === InventoryMovementType.DAMAGED) {
+        cur.back += Math.abs(row.qty)
+      }
+      sums.set(row.variantId, cur)
+    }
+    const out = new Map<string, { engagedOpen: number; outOpen: number }>()
+    for (const [variantId, s] of sums) {
+      out.set(variantId, {
+        engagedOpen: Math.max(0, -s.reserve - s.release + s.ship),
+        outOpen: Math.max(0, -s.ship - s.back),
+      })
+    }
+    return out
+  }
+
+  /**
+   * « Remettre en stock » : annule les mouvements précédents de la commande.
+   * Libère l’engagé encore ouvert, sinon fait rentrer ce qui est encore dehors.
+   * Idempotent : une seconde exécution ne trouve plus rien à annuler.
+   */
+  async restockOrder(args: {
+    tenantId: string
+    orderId: string
+    lines: StoredOrderLine[]
+    actorUserId?: string
+    tx?: Tx
+    skipLocal?: boolean
+  }) {
+    const skip =
+      args.skipLocal ??
+      (await this.inventorySettings.shouldSkipLocalReserveShip(args.tenantId))
+    if (skip) return
+
+    const run = async (tx: Tx) => {
+      const { warehouse: wh } = await this.orderWarehouse(args.tenantId, args.orderId, tx)
+      const demand = await this.expandDemand(args.tenantId, args.lines, tx)
+      const position = await this.orderStockPosition(tx, args.orderId)
+      for (const [variantId, need] of demand) {
+        const pos = position.get(variantId) ?? { engagedOpen: 0, outOpen: 0 }
+        const level = await this.lockLevel(tx, variantId, wh.id)
+        if (pos.engagedOpen > 0) {
+          const qty = Math.min(pos.engagedOpen, need.qty, level.reserved)
+          if (qty > 0) {
+            const wrote = await this.writeOrderStockMovement(tx, {
+              tenantId: args.tenantId,
+              variantId,
+              warehouseId: wh.id,
+              type: InventoryMovementType.RELEASE,
+              qty,
+              orderId: args.orderId,
+              actorUserId: args.actorUserId,
+              fromBucket: 'ENGAGE',
+              toBucket: 'DISPONIBLE',
+            })
+            if (wrote) {
+              await tx.inventoryLevel.update({
+                where: { id: level.id },
+                data: { reserved: Math.max(0, level.reserved - qty) },
+              })
+            }
+          }
+        } else if (pos.outOpen > 0) {
+          await this.returnLine({
+            tenantId: args.tenantId,
+            orderId: args.orderId,
+            variantId,
+            qty: Math.min(pos.outOpen, need.qty),
+            mode: 'RETURN_IN',
+            actorUserId: args.actorUserId,
+            warehouseId: wh.id,
+            tx,
+            skipPromote: true,
+          })
+        }
+      }
+    }
+
+    if (args.tx) return run(args.tx)
+    return this.prisma.$transaction((tx) => run(tx))
+  }
+
+  /** Règle « Envoyer en contrôle qualité » / « Marquer endommagé » sur le dehors restant. */
+  async sendOrderOutToBucket(args: {
+    tenantId: string
+    orderId: string
+    lines: StoredOrderLine[]
+    bucket: 'QC' | 'ENDOMMAGE'
+    actorUserId?: string
+    tx?: Tx
+    skipLocal?: boolean
+  }) {
+    const skip =
+      args.skipLocal ??
+      (await this.inventorySettings.shouldSkipLocalReserveShip(args.tenantId))
+    if (skip) return
+
+    const run = async (tx: Tx) => {
+      const { warehouse: wh } = await this.orderWarehouse(args.tenantId, args.orderId, tx)
+      const demand = await this.expandDemand(args.tenantId, args.lines, tx)
+      const position = await this.orderStockPosition(tx, args.orderId)
+      for (const [variantId, need] of demand) {
+        const pos = position.get(variantId) ?? { engagedOpen: 0, outOpen: 0 }
+        const qty = Math.min(pos.outOpen, need.qty)
+        if (qty <= 0) continue
+        await this.returnLine({
+          tenantId: args.tenantId,
+          orderId: args.orderId,
+          variantId,
+          qty,
+          mode: args.bucket === 'QC' ? 'QC' : 'DAMAGED',
+          actorUserId: args.actorUserId,
+          warehouseId: wh.id,
+          tx,
+          skipPromote: true,
+        })
+      }
+    }
+
+    if (args.tx) return run(args.tx)
+    return this.prisma.$transaction((tx) => run(tx))
+  }
+
+  /** Déplace q d’un compartiment à l’autre sur un niveau (borné par la source). */
+  private async moveLevelBucket(
+    tx: Tx,
+    args: {
+      tenantId: string
+      variantId: string
+      warehouseId: string
+      from: string
+      to: string
+      qty: number
+      orderId?: string | null
+      actorUserId?: string | null
+      reason?: string | null
+      type?: InventoryMovementType
+    },
+  ): Promise<number> {
+    if (args.from === args.to || args.qty <= 0) return 0
+    const level = await this.lockLevel(tx, args.variantId, args.warehouseId)
+    const bucketQty = (bucket: string): number => {
+      switch (bucket) {
+        case 'DISPONIBLE':
+          return Math.max(
+            0,
+            level.onHand - level.reserved - level.qualityControl - level.damaged - level.safetyStock,
+          )
+        case 'ENGAGE':
+          return level.reserved
+        case 'QC':
+          return level.qualityControl
+        case 'ENDOMMAGE':
+          return level.damaged
+        case 'SECURITE':
+          return level.safetyStock
+        case 'ENTRANT':
+          return level.incoming
+        case 'RETIRE':
+          return Number.POSITIVE_INFINITY
+        default:
+          return 0
+      }
+    }
+    const qty = Math.min(args.qty, bucketQty(args.from))
+    if (qty <= 0) return 0
+    const dec = (bucket: string, data: Record<string, number>) => {
+      if (bucket === 'ENGAGE') data.reserved = level.reserved - qty
+      else if (bucket === 'QC') data.qualityControl = level.qualityControl - qty
+      else if (bucket === 'ENDOMMAGE') data.damaged = level.damaged - qty
+      else if (bucket === 'SECURITE') data.safetyStock = level.safetyStock - qty
+      else if (bucket === 'ENTRANT') data.incoming = level.incoming - qty
+      // Sortir du « Retiré » = réintégrer physiquement le stock.
+      else if (bucket === 'RETIRE') data.onHand = level.onHand + qty
+    }
+    const inc = (bucket: string, data: Record<string, number>) => {
+      if (bucket === 'ENGAGE') data.reserved = (data.reserved ?? level.reserved) + qty
+      else if (bucket === 'QC') data.qualityControl = (data.qualityControl ?? level.qualityControl) + qty
+      else if (bucket === 'ENDOMMAGE') data.damaged = (data.damaged ?? level.damaged) + qty
+      else if (bucket === 'SECURITE') data.safetyStock = (data.safetyStock ?? level.safetyStock) + qty
+      else if (bucket === 'ENTRANT') data.incoming = (data.incoming ?? level.incoming) + qty
+      else if (bucket === 'RETIRE') data.onHand = (data.onHand ?? level.onHand) - qty
+      else if (bucket === 'DISPONIBLE' && args.from === 'RETIRE') data.onHand = (data.onHand ?? level.onHand) + qty
+      else if (bucket === 'DISPONIBLE' && args.from === 'ENTRANT') data.onHand = (data.onHand ?? level.onHand) + qty
+    }
+    const data: Record<string, number> = {}
+    // Sortie du physique si la source est un compartiment physique et la cible « Retiré ».
+    dec(args.from, data)
+    inc(args.to, data)
+    if (args.to === 'RETIRE' && args.from !== 'RETIRE' && !('onHand' in data)) {
+      data.onHand = level.onHand - qty
+    }
+    if (args.from === 'RETIRE' && args.to !== 'DISPONIBLE' && !('onHand' in data)) {
+      data.onHand = level.onHand + qty
+    }
+    if (args.from === 'ENTRANT' && args.to !== 'DISPONIBLE' && args.to !== 'ENTRANT' && !('onHand' in data)) {
+      data.onHand = level.onHand + qty
+    }
+    const wrote = await this.writeMovement(tx, {
+      tenantId: args.tenantId,
+      variantId: args.variantId,
+      warehouseId: args.warehouseId,
+      type: args.type ?? InventoryMovementType.ADJUST,
+      qty: args.to === 'RETIRE' ? -qty : qty,
+      orderId: args.orderId ?? null,
+      actorUserId: args.actorUserId,
+      reason: args.reason ?? null,
+      fromBucket: args.from,
+      toBucket: args.to,
+    })
+    if (!wrote) return 0
+    await tx.inventoryLevel.update({ where: { id: level.id }, data })
+    return qty
+  }
+
+  /**
+   * Règle personnalisée : « Sortir de [from] » → « Mettre dans [to] » pour les
+   * quantités de la commande, avec annulation préalable optionnelle.
+   */
+  async moveOrderBuckets(args: {
+    tenantId: string
+    orderId: string
+    lines: StoredOrderLine[]
+    fromBucket: string
+    toBucket: string
+    undoPrevious: boolean
+    actorUserId?: string
+    tx?: Tx
+    skipLocal?: boolean
+  }) {
+    const skip =
+      args.skipLocal ??
+      (await this.inventorySettings.shouldSkipLocalReserveShip(args.tenantId))
+    if (skip) return
+
+    const run = async (tx: Tx) => {
+      if (args.undoPrevious) {
+        await this.restockOrder({
+          tenantId: args.tenantId,
+          orderId: args.orderId,
+          lines: args.lines,
+          actorUserId: args.actorUserId,
+          tx,
+          skipLocal: false,
+        })
+      }
+      const { warehouse: wh } = await this.orderWarehouse(args.tenantId, args.orderId, tx)
+      const demand = await this.expandDemand(args.tenantId, args.lines, tx)
+      for (const [variantId, need] of demand) {
+        await this.moveLevelBucket(tx, {
+          tenantId: args.tenantId,
+          variantId,
+          warehouseId: wh.id,
+          from: args.fromBucket,
+          to: args.toBucket,
+          qty: need.qty,
+          orderId: args.orderId,
+          actorUserId: args.actorUserId,
+          reason: 'Règle de stock personnalisée',
+        })
+      }
+    }
+
+    if (args.tx) return run(args.tx)
+    return this.prisma.$transaction((tx) => run(tx))
+  }
+
+  /**
+   * Déplacement libre entre compartiments (actions Inventaire : contrôle
+   * qualité, rebut…). Écrit toujours un mouvement du registre.
+   */
+  async moveBucketStock(args: {
+    tenantId: string
+    variantId: string
+    warehouseId?: string | null
+    fromBucket: string
+    toBucket: string
+    qty: number
+    actorUserId?: string
+    reason?: string
+  }): Promise<{ moved: number; warehouseId: string }> {
+    await this.inventorySettings.assertStockMutationsAllowed(args.tenantId)
+    const qty = Math.trunc(args.qty)
+    if (!qty || qty <= 0) throw new BadRequestException('Quantité invalide')
+    const wh = await this.resolveWarehouseId(args.tenantId, args.warehouseId)
+    if (wh.stockLocked) {
+      throw new BadRequestException('Cet entrepôt est géré par Shipper — stock non modifiable')
+    }
+    const moved = await this.prisma.$transaction((tx) =>
+      this.moveLevelBucket(tx, {
+        tenantId: args.tenantId,
+        variantId: args.variantId,
+        warehouseId: wh.id,
+        from: args.fromBucket,
+        to: args.toBucket,
+        qty,
+        actorUserId: args.actorUserId,
+        reason: args.reason ?? 'Déplacement entre compartiments',
+        type:
+          args.fromBucket === 'ENDOMMAGE' && args.toBucket === 'RETIRE'
+            ? InventoryMovementType.DAMAGED
+            : InventoryMovementType.ADJUST,
+      }),
+    )
+    if (args.toBucket === 'DISPONIBLE' && moved > 0) {
+      await this.promoteAwaitingStockFifo(args.tenantId)
+    }
+    return { moved, warehouseId: wh.id }
   }
 
   /** Transfert atomique A → B (TRANSFER_OUT / TRANSFER_IN). */
