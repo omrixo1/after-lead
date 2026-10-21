@@ -323,9 +323,25 @@ export class ShipperService {
     }
     const lines = Array.isArray(order.lines) ? (order.lines as Array<Record<string, unknown>>) : []
     const items = []
+    let skippedNonPhysical = 0
     for (const line of lines) {
       if (line.lineType === 'CUSTOM') continue
+      // Non physique (carte cadeau / digital) : jamais expédié.
+      if (line.requiresShipping === false) {
+        skippedNonPhysical += 1
+        continue
+      }
       const variantId = typeof line.variantId === 'string' ? line.variantId : null
+      if (variantId) {
+        const variant = await this.prisma.variant.findFirst({
+          where: { id: variantId, tenantId: args.account.tenantId },
+          select: { requiresShipping: true },
+        })
+        if (variant && variant.requiresShipping === false) {
+          skippedNonPhysical += 1
+          continue
+        }
+      }
       if (!variantId) {
         await this.failSend(order.id, 'Produit non lié à Shipper')
         return { orderId: order.id, ok: false, error: 'Produit non lié à Shipper' }
@@ -342,6 +358,10 @@ export class ShipperService {
       items.push({ id: mapping.externalVariantId, quantity: qty, total_price: qty * unit })
     }
     if (!items.length) {
+      if (skippedNonPhysical > 0) {
+        await this.failSend(order.id, 'Aucun article physique à expédier')
+        return { orderId: order.id, ok: false, error: 'Aucun article physique à expédier' }
+      }
       await this.failSend(order.id, 'Produit non lié à Shipper')
       return { orderId: order.id, ok: false, error: 'Produit non lié à Shipper' }
     }

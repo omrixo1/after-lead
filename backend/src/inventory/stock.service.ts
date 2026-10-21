@@ -120,6 +120,8 @@ export class StockService {
     >()
     for (const line of lines) {
       if (line.lineType === 'CUSTOM' || line.mappingStatus === 'CUSTOM') continue
+      // Non physique signalé sur la ligne (carte cadeau…) : jamais de stock.
+      if (line.requiresShipping === false) continue
       if (!line.variantId || line.mappingStatus === 'UNMAPPED') continue
       const variant = await db.variant.findFirst({
         where: { id: line.variantId, tenantId },

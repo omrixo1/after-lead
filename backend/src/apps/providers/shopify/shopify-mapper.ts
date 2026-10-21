@@ -1,4 +1,5 @@
 import {
+  cleanShippingCity,
   joinCustomerName,
   normalizeTnPhone,
   type NormalizedOrder,
@@ -71,7 +72,7 @@ export function mapShopifyOrder(payload: unknown): NormalizedOrder {
       email: order.email ? String(order.email) : customer.email ? String(customer.email) : undefined,
     },
     shipping: {
-      city: String(shipping.city ?? ''),
+      city: cleanShippingCity(shipping.city != null ? String(shipping.city) : ''),
       address: [shipping.address1, shipping.address2].filter(Boolean).map(String).join(', '),
       governorate:
         resolveShippingGov(
@@ -99,6 +100,12 @@ export function mapShopifyOrder(payload: unknown): NormalizedOrder {
         quantity: Number(row.quantity ?? 1) || 1,
         unitPrice: money(row.price),
         imageUrl: image ? String(image) : undefined,
+        // Carte cadeau Shopify (gift_card) ou ligne sans expédition : non physique.
+        ...(row.gift_card === true || row.requires_shipping === false
+          ? { requiresShipping: false }
+          : row.requires_shipping === true
+            ? { requiresShipping: true }
+            : {}),
       }
     }),
     externalStatus: String(order.fulfilment_status ?? order.financial_status ?? ''),

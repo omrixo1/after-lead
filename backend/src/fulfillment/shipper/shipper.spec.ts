@@ -196,7 +196,10 @@ describe('Shipper service', () => {
         create: jest.fn(async () => ({ id: 'wh' })),
         update: jest.fn(async () => ({ id: 'wh', active: false })),
       },
-      variant: { findMany: jest.fn(async () => [{ id: 'v1', sku: 'SKU-1' }]) },
+      variant: {
+        findMany: jest.fn(async () => [{ id: 'v1', sku: 'SKU-1' }]),
+        findFirst: jest.fn(async () => ({ requiresShipping: true })),
+      },
       fulfillmentProductMapping: {
         upsert: jest.fn(async () => ({})),
         findMany: jest.fn(async () => [{ variantId: 'v1', availableQty: 3 }]),
@@ -395,5 +398,95 @@ describe('Shipper applyPayload → correspondance des étapes', () => {
       'DELIVERY_FAILED',
       expect.objectContaining({ targetStageId: 'stage-reprogrammer', source: 'shipping' }),
     )
+  })
+})
+
+describe('Shipper envoi — produits non physiques exclus', () => {
+  function sendSvc(lines: unknown[], captured: { body?: unknown }) {
+    const prisma = {
+      order: {
+        findFirst: async () => ({
+          id: 'o1',
+          tenantId: 't1',
+          fulfillmentExternalId: null,
+          shippingGov: 'Tunis',
+          shippingCity: 'La Marsa',
+          fulfillmentDivision2: null,
+          customerName: 'Ali',
+          customerPhone: '+21698123456',
+          customerPhone2: null,
+          shippingAddress: '1 rue',
+          shippingFee: 7,
+          isCod: true,
+          externalNumber: 'AL-9',
+          lines,
+        }),
+        findUnique: async () => null,
+        updateMany: async () => ({ count: 1 }),
+        update: async () => ({}),
+      },
+      variant: {
+        findFirst: async (args: { where: { id: string } }) => ({
+          requiresShipping: args.where.id !== 'v-gift',
+        }),
+      },
+      fulfillmentProductMapping: {
+        findFirst: async () => ({ externalVariantId: 'ext-phys' }),
+      },
+    }
+    const svc = new ShipperService(
+      prisma as never,
+      cryptoStub() as never,
+      { getBaseUrl: () => 'https://api.example.test' } as never,
+      { transition: jest.fn(async () => ({ appliedStatus: 'AT_FULFILLMENT' })) } as never,
+      { resolveStageId: jest.fn(async () => null) } as never,
+      { applyChannelOnHandTarget: jest.fn(async () => undefined) } as never,
+    )
+    const client = {
+      request: async (_m: string, _p: string, body?: unknown) => {
+        captured.body = body
+        return { status: 200, body: { id: 99 }, headers: {} }
+      },
+    }
+    return { svc, client }
+  }
+
+  it('n’envoie que les articles physiques à Shipper', async () => {
+    const captured: { body?: unknown } = {}
+    const { svc, client } = sendSvc(
+      [
+        { title: 'Gift Card', quantity: 1, unitPrice: 50, variantId: 'v-gift', requiresShipping: false },
+        { title: 'T-shirt', quantity: 2, unitPrice: 30, variantId: 'v-phys', requiresShipping: true },
+      ],
+      captured,
+    )
+    const res = await (svc as unknown as { sendOne: (a: unknown) => Promise<{ ok: boolean }> }).sendOne({
+      account: { id: 'acc', tenantId: 't1', warehouseId: null, orgName: 'Shop' },
+      orderId: 'o1',
+      client,
+      level1: [{ id: 1, name: 'Tunis', level: 1, parent_id: null }],
+      level2ByParent: new Map([[1, [{ id: 2, name: 'La Marsa', level: 2, parent_id: 1 }]]]),
+    })
+    expect(res.ok).toBe(true)
+    const body = captured.body as { items: unknown[] }
+    expect(body.items).toHaveLength(1)
+  })
+
+  it('commande 100 % carte cadeau : rien à expédier', async () => {
+    const captured: { body?: unknown } = {}
+    const { svc, client } = sendSvc(
+      [{ title: 'Gift Card', quantity: 1, unitPrice: 50, variantId: 'v-gift', requiresShipping: false }],
+      captured,
+    )
+    const res = await (svc as unknown as { sendOne: (a: unknown) => Promise<{ ok: boolean; error?: string }> }).sendOne({
+      account: { id: 'acc', tenantId: 't1', warehouseId: null, orgName: 'Shop' },
+      orderId: 'o1',
+      client,
+      level1: [{ id: 1, name: 'Tunis', level: 1, parent_id: null }],
+      level2ByParent: new Map([[1, [{ id: 2, name: 'La Marsa', level: 2, parent_id: 1 }]]]),
+    })
+    expect(res.ok).toBe(false)
+    expect(res.error).toBe('Aucun article physique à expédier')
+    expect(captured.body).toBeUndefined()
   })
 })

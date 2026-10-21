@@ -8,6 +8,7 @@ import { MembershipRole, OrderStatus, Prisma } from '@prisma/client'
 
 import {
   cleanCustomerName,
+  cleanShippingCity,
   formatTnPhoneDisplay,
   normalizeTnPhone,
   phoneSearchDigits,
@@ -145,10 +146,32 @@ export class OrdersService {
       this.prisma.order.count({ where }),
     ])
 
+    // Variantes non physiques de la page (badge « Non physique » même pour
+    // les lignes reçues avant le drapeau stocké sur la ligne).
+    const pageVariantIds = [
+      ...new Set(
+        rows.flatMap((r) =>
+          (Array.isArray(r.lines) ? (r.lines as StoredOrderLine[]) : [])
+            .map((l) => l.variantId)
+            .filter((v): v is string => Boolean(v)),
+        ),
+      ),
+    ]
+    const nonPhysicalVariantIds = new Set(
+      pageVariantIds.length
+        ? (
+            await this.prisma.variant.findMany({
+              where: { tenantId: args.tenantId, id: { in: pageVariantIds }, requiresShipping: false },
+              select: { id: true },
+            })
+          ).map((v) => v.id)
+        : [],
+    )
+
     const awaitingPage = rows.some((r) => r.status === OrderStatus.AWAITING_STOCK)
     const items = await Promise.all(
       rows.map(async (row) => {
-        const base = this.toListRow(row)
+        const base = this.toListRow(row, nonPhysicalVariantIds)
         if (row.status !== OrderStatus.AWAITING_STOCK) return base
         const lines = Array.isArray(row.lines) ? (row.lines as StoredOrderLine[]) : []
         const shortages = await this.stock.computeShortages({
@@ -622,6 +645,7 @@ export class OrdersService {
             sku: true,
             title: true,
             imageUrl: true,
+            requiresShipping: true,
             product: { select: { title: true, imageUrl: true } },
           },
         })
@@ -637,6 +661,7 @@ export class OrdersService {
           variantId: variant.id,
           mappingStatus: 'MAPPED',
           lineType: 'PRODUCT',
+          requiresShipping: variant.requiresShipping,
           imageUrl: variant.imageUrl || variant.product.imageUrl || l.imageUrl,
           catalogTitle,
           catalogImageUrl: variant.imageUrl || variant.product.imageUrl || undefined,
@@ -897,8 +922,13 @@ export class OrdersService {
     warehouseId?: string | null
     warehouse?: { id: string; name: string; code: string | null } | null
     [key: string]: unknown
-  }) {
+  }, nonPhysicalVariantIds?: ReadonlySet<string>) {
     const lines = Array.isArray(row.lines) ? (row.lines as StoredOrderLine[]) : []
+    // Non physique : drapeau stocké sur la ligne, ou variante catalogue
+    // (commandes reçues avant l’ajout du drapeau sur les lignes).
+    const isNonPhysical = (l: StoredOrderLine) =>
+      l.requiresShipping === false ||
+      Boolean(l.variantId && nonPhysicalVariantIds?.has(l.variantId))
     const first = lines[0]
     const qty = lines.reduce((s, l) => s + (Number(l.quantity) || 0), 0)
     const displayTitle = displayProductTitle(
@@ -916,7 +946,8 @@ export class OrdersService {
       phone: formatTnPhoneDisplay(row.customerPhone),
       phoneE164: row.customerPhone,
       governorate: row.shippingGov,
-      city: row.shippingCity,
+      // Ville « - » envoyée par certains canaux : ne pas afficher « Ariana · - ».
+      city: cleanShippingCity(row.shippingCity),
       address: row.shippingAddress,
       total: Number(row.total),
       currency: row.currency,
@@ -933,6 +964,9 @@ export class OrdersService {
         qty,
         variantId: first?.variantId ?? null,
         mappingStatus: first?.mappingStatus ?? null,
+        // Produits non physiques (carte cadeau…) présents / seuls dans la commande.
+        hasNonPhysical: lines.some(isNonPhysical),
+        nonPhysicalOnly: lines.length > 0 && lines.every(isNonPhysical),
       },
       status: row.status,
       stageId: (row.stageId as string | null | undefined) ?? null,

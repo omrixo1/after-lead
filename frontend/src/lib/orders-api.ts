@@ -50,6 +50,9 @@ export type OrderListItem = {
     imageUrl?: string | null
     variantId?: string | null
     mappingStatus?: string | null
+    /** Produits non physiques (carte cadeau…) présents / seuls. */
+    hasNonPhysical?: boolean
+    nonPhysicalOnly?: boolean
   }
   status: OrderStatusApi
   stageId?: string | null

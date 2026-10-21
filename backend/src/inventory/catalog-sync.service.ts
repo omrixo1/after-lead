@@ -84,7 +84,9 @@ export class CatalogSyncService {
     }
 
     const tracked = input.inventoryTracked !== false
-    const requiresShipping = input.requiresShipping !== false
+    // Une carte cadeau reste non physique même si le canal la déclare expédiable.
+    const giftCardTitle = /gift card|carte[- ]cadeau/i.test(input.productTitle)
+    const requiresShipping = input.requiresShipping !== false && !giftCardTitle
 
     const costPrice =
       input.costPrice != null && Number.isFinite(input.costPrice) ? input.costPrice : null
@@ -370,6 +372,10 @@ export class CatalogSyncService {
         typeof line.catalogTitle === 'string' ? line.catalogTitle : undefined
       let catalogImageUrl: string | undefined =
         typeof line.catalogImageUrl === 'string' ? line.catalogImageUrl : undefined
+      // Non physique : le drapeau du canal (carte cadeau) prime, sinon celui
+      // de la variante catalogue résolue ci-dessous.
+      let requiresShipping: boolean | undefined =
+        line.requiresShipping === false ? false : undefined
 
       if (args.connectionId && externalVariantId) {
         const mapping = await db.productMapping.findUnique({
@@ -412,10 +418,11 @@ export class CatalogSyncService {
       if (!variantId && sku) {
         const bySku = await db.variant.findFirst({
           where: { tenantId: args.tenantId, sku },
-          select: { id: true, title: true, imageUrl: true, product: { select: { title: true, imageUrl: true } } },
+          select: { id: true, title: true, imageUrl: true, requiresShipping: true, product: { select: { title: true, imageUrl: true } } },
         })
         if (bySku) {
           variantId = bySku.id
+          if (requiresShipping === undefined) requiresShipping = bySku.requiresShipping
           mappingStatus = 'MAPPED'
           lineType = 'PRODUCT'
           catalogTitle = bySku.product.title + (bySku.title ? ` — ${bySku.title}` : '')
@@ -444,11 +451,13 @@ export class CatalogSyncService {
             id: true,
             title: true,
             imageUrl: true,
+            requiresShipping: true,
             product: { select: { title: true, imageUrl: true } },
           },
         })
         if (byTitle) {
           variantId = byTitle.id
+          if (requiresShipping === undefined) requiresShipping = byTitle.requiresShipping
           mappingStatus = 'MAPPED'
           lineType = 'PRODUCT'
           catalogTitle =
@@ -462,18 +471,22 @@ export class CatalogSyncService {
         lineType = 'CUSTOM'
       }
 
-      if (variantId && mappingStatus === 'MAPPED' && !catalogTitle) {
+      if (variantId && mappingStatus === 'MAPPED' && (!catalogTitle || requiresShipping === undefined)) {
         const v = await db.variant.findUnique({
           where: { id: variantId },
           select: {
             title: true,
             imageUrl: true,
+            requiresShipping: true,
             product: { select: { title: true, imageUrl: true } },
           },
         })
         if (v) {
-          catalogTitle = v.product.title + (v.title ? ` — ${v.title}` : '')
-          catalogImageUrl = v.imageUrl || v.product.imageUrl || undefined
+          if (!catalogTitle) {
+            catalogTitle = v.product.title + (v.title ? ` — ${v.title}` : '')
+            catalogImageUrl = v.imageUrl || v.product.imageUrl || undefined
+          }
+          if (requiresShipping === undefined) requiresShipping = v.requiresShipping
         }
       }
 
@@ -482,6 +495,7 @@ export class CatalogSyncService {
         variantId,
         mappingStatus,
         lineType,
+        ...(requiresShipping !== undefined ? { requiresShipping } : {}),
         ...(catalogTitle ? { catalogTitle } : {}),
         ...(catalogImageUrl ? { catalogImageUrl } : {}),
       })

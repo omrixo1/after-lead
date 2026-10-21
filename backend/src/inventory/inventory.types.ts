@@ -13,6 +13,8 @@ export type StoredOrderLine = {
   mappingStatus?: OrderLineMappingStatus
   /** Ligne EasySell / custom sans variante canal — n’affecte pas le stock. */
   lineType?: 'PRODUCT' | 'CUSTOM'
+  /** false = non physique (carte cadeau / digital) : hors stock et hors expédition. */
+  requiresShipping?: boolean
   /** Snapshot catalogue au mapping (titre / image ERP). */
   catalogTitle?: string
   catalogImageUrl?: string

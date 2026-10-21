@@ -8,6 +8,9 @@ export type NormalizedOrderLine = {
   quantity: number
   unitPrice: number
   imageUrl?: string
+  /** false = non physique (carte cadeau, digital, requires_shipping=false) :
+   * signalé dans la liste, exclu du stock et de l’expédition. */
+  requiresShipping?: boolean
 }
 
 export type NormalizedOrder = {
@@ -78,6 +81,16 @@ export function joinCustomerName(
   ...parts: Array<string | null | undefined>
 ): string {
   return parts.map(cleanCustomerNamePart).filter(Boolean).join(' ').trim()
+}
+
+/**
+ * Certains canaux envoient une ville réduite à un tiret (« - ») : elle doit
+ * disparaître, sinon la liste affiche « Ariana · - ».
+ */
+export function cleanShippingCity(city: string | null | undefined): string {
+  const t = String(city ?? '').trim()
+  if (!t || t === '-' || t === '—' || t === '–') return ''
+  return t
 }
 
 export function cleanCustomerName(name: string | null | undefined): string {

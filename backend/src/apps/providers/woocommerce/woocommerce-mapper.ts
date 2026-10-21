@@ -1,4 +1,5 @@
 import {
+  cleanShippingCity,
   joinCustomerName,
   normalizeTnPhone,
   type NormalizedOrder,
@@ -43,7 +44,7 @@ export function mapWooOrder(payload: unknown): NormalizedOrder {
       email: billing.email ? String(billing.email) : undefined,
     },
     shipping: {
-      city: String(shipping.city ?? billing.city ?? ''),
+      city: cleanShippingCity(String(shipping.city ?? billing.city ?? '')),
       address: [shipping.address_1 ?? billing.address_1, shipping.address_2 ?? billing.address_2]
         .filter(Boolean)
         .map(String)

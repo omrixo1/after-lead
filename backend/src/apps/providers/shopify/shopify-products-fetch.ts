@@ -2,6 +2,16 @@ import type { CatalogVariantInput } from '../../../inventory/inventory.types'
 import { normalizeShopifyGidOrId } from '../../../inventory/shopify-id'
 import type { ShopifyThrottleStatus } from './shopify-orders-fetch'
 
+/**
+ * Carte cadeau : le drapeau Shopify (isGiftCard / gift_card) prime, mais le
+ * product_type est souvent vide — le titre/type contenant « gift card » ou
+ * « carte cadeau » suffit alors (produit non physique par nature).
+ */
+export function isGiftCardProduct(productType: string, title: string): boolean {
+  const text = `${productType} ${title}`.toLowerCase()
+  return text.includes('gift card') || text.includes('carte-cadeau') || text.includes('carte cadeau')
+}
+
 /** Page petite : inventoryLevels imbriqués font exploser le coût GraphQL (>1000). */
 export const SHOPIFY_PRODUCTS_PAGE_SIZE = 10
 
@@ -183,7 +193,7 @@ export function mapGraphqlProductsPage(
     const productId = normalizeShopifyGidOrId(p.legacyResourceId as string)
     const productTitle = String(p.title ?? 'Produit')
     const description = p.description != null ? String(p.description) : null
-    const isGiftCard = Boolean(p.isGiftCard)
+    const isGiftCard = Boolean(p.isGiftCard) || isGiftCardProduct('', productTitle)
     const productImageUrl =
       (p.featuredImage as { url?: string } | undefined)?.url != null
         ? String((p.featuredImage as { url?: string }).url)
@@ -267,8 +277,7 @@ export function mapShopifyProductWebhook(payload: unknown): CatalogVariantInput[
       : null
   const variants = Array.isArray(product.variants) ? product.variants : []
   const productType = String(product.product_type ?? '').toLowerCase()
-  const isGiftCard =
-    productType.includes('gift card') || productType.includes('carte-cadeau') || productType.includes('carte cadeau')
+  const isGiftCard = isGiftCardProduct(productType, productTitle)
   return variants
     .map((raw) => {
       const v = raw as Record<string, unknown>

@@ -126,6 +126,8 @@ type ProductLine = {
   price: string
   imageUrl?: string
   variantId?: string
+  /** Non physique (carte cadeau / digital) : hors stock et hors expédition. */
+  nonPhysical?: boolean
 }
 
 type Attempt = {
@@ -157,6 +159,10 @@ type OrderRow = {
   /** Source technique (manual, shopify…) pour le registre d’actions. */
   sourceRaw?: string | null
   products: ProductLine[]
+  /** Au moins un produit non physique (carte cadeau…) dans la commande. */
+  hasNonPhysical?: boolean
+  /** Tous les produits sont non physiques : rien à expédier. */
+  nonPhysicalOnly?: boolean
   attempts: Attempt[]
   /** Remarque livreur (imprimée). */
   notes: string
@@ -439,6 +445,7 @@ function mapListItem(item: OrderListItem): OrderRow {
       price: '',
       imageUrl: item.linesSummary.imageUrl ?? undefined,
       variantId: item.linesSummary.variantId ?? undefined,
+      nonPhysical: Boolean(item.linesSummary.nonPhysicalOnly),
     })
     for (let i = 1; i < item.linesSummary.count; i++) {
       products.push({ name: '…', qty: 1, price: '' })
@@ -464,6 +471,8 @@ function mapListItem(item: OrderListItem): OrderRow {
     source: item.connection?.name || item.source || '—',
     sourceRaw: item.source || null,
     products,
+    hasNonPhysical: Boolean(item.linesSummary.hasNonPhysical),
+    nonPhysicalOnly: Boolean(item.linesSummary.nonPhysicalOnly),
     attempts: [],
     notes: item.deliveryNote?.trim() || '',
     internalNote: item.internalNote?.trim() || '',
@@ -2524,10 +2533,13 @@ export function OrdersRichPage() {
                       <div className="min-w-0">
                         <div
                           className={cn('text-[13px] font-medium', dt.truncate, dt.primary)}
-                          title={[order.governorate, order.city].filter(Boolean).join(' · ')}
+                          title={[order.governorate, order.city]
+                            .filter((p) => p && p !== '—' && p !== '-' && p !== '–')
+                            .join(' · ')}
                         >
-                          {[order.governorate, order.city].filter((p) => p && p !== '—').join(' · ') ||
-                            '—'}
+                          {[order.governorate, order.city]
+                            .filter((p) => p && p !== '—' && p !== '-' && p !== '–')
+                            .join(' · ') || '—'}
                         </div>
                         <div className={cn('text-[12px]', dt.truncate, dt.secondary)} title={order.address}>{order.address}</div>
                       </div>
@@ -2550,6 +2562,18 @@ export function OrdersRichPage() {
                             {extra > 0 ? (
                               <span className={cn('inline-flex h-5 shrink-0 items-center rounded-md bg-neutral-100 px-1.5 text-[11px] font-medium text-neutral-600 dark:bg-white/10 dark:text-neutral-300', dt.nums)}>
                                 {t('orders.moreProducts', { count: extra })}
+                              </span>
+                            ) : null}
+                            {order.hasNonPhysical ? (
+                              <span
+                                className="inline-flex h-5 shrink-0 items-center rounded-md bg-violet-100 px-1.5 text-[11px] font-medium text-violet-800 dark:bg-violet-500/15 dark:text-violet-200"
+                                title={
+                                  order.nonPhysicalOnly
+                                    ? 'Que des produits non physiques : hors stock, rien à expédier'
+                                    : 'Contient un produit non physique : exclu du stock et de l’expédition'
+                                }
+                              >
+                                Non physique
                               </span>
                             ) : null}
                           </PopoverTrigger>
