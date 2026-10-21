@@ -83,6 +83,8 @@ describe('Sales channels & boutiques', () => {
   })
 
   afterAll(async () => {
+    await prisma.auditLog.deleteMany({ where: { tenantId } })
+    await prisma.connectionRequest.deleteMany({ where: { tenantId } })
     await prisma.orderStatusHistory.deleteMany({ where: { order: { tenantId } } })
     await prisma.orderEvent.deleteMany({ where: { tenantId } }).catch(() => undefined)
     await prisma.order.deleteMany({ where: { tenantId } })
@@ -336,5 +338,182 @@ describe('Sales channels & boutiques', () => {
     expect(res.status).toBe(200)
     expect((res.body.boutiques as unknown[]).length).toBeGreaterThanOrEqual(2)
     expect((res.body.channels as unknown[]).length).toBeGreaterThanOrEqual(3)
+  })
+
+  it('suppression : le canal par défaut est bloqué', async () => {
+    const currentDefault = await prisma.salesChannel.findFirstOrThrow({
+      where: { tenantId, isDefault: true },
+    })
+    const res = await call('DELETE', `/sales-channels/channels/${currentDefault.id}`, {
+      mode: 'delete',
+    })
+    expect(res.status).toBe(400)
+    expect(String(res.body.message)).toContain('canal par défaut')
+    expect(
+      await prisma.salesChannel.findUnique({ where: { id: currentDefault.id } }),
+    ).not.toBeNull()
+  })
+
+  it('suppression sans commandes : boutique déconnectée, demande annulée, audit', async () => {
+    const connection = await prisma.appConnection.create({
+      data: {
+        tenantId,
+        provider: 'shopify',
+        name: 'delete-me.myshopify.com',
+        externalAccountId: `delete-me-${stamp}.myshopify.com`,
+        credentialsEnc: 'x',
+        status: 'CONNECTED',
+      },
+    })
+    const boutique = await prisma.boutique.findFirstOrThrow({
+      where: { tenantId, isDefault: true },
+    })
+    const created = await call('POST', '/sales-channels/channels', {
+      name: 'À supprimer',
+      boutiqueId: boutique.id,
+      integration: 'shopify',
+      connectionId: connection.id,
+    })
+    expect(created.status).toBe(201)
+    const channelId = created.body.id as string
+    const request = await prisma.connectionRequest.create({
+      data: {
+        tenantId,
+        provider: 'shopify',
+        externalAccountId: connection.externalAccountId,
+        status: 'REQUESTED',
+        requestedById: userId,
+        connectionId: connection.id,
+      },
+    })
+
+    // Sans confirmation de déconnexion → refusé.
+    const refused = await call('DELETE', `/sales-channels/channels/${channelId}`, {
+      mode: 'delete',
+    })
+    expect(refused.status).toBe(400)
+    expect(String(refused.body.message)).toContain('déconnexion')
+
+    const res = await call('DELETE', `/sales-channels/channels/${channelId}`, {
+      mode: 'delete',
+      acknowledgeDisconnect: true,
+    })
+    expect(res.status).toBe(200)
+    expect(res.body.action).toBe('deleted')
+    expect(await prisma.salesChannel.findUnique({ where: { id: channelId } })).toBeNull()
+
+    // La boutique est déconnectée (jeton : credentials illisibles → wipe local).
+    const conn = await prisma.appConnection.findUniqueOrThrow({ where: { id: connection.id } })
+    expect(conn.status).toBe('DISCONNECTED')
+
+    // La demande en attente liée au canal est annulée.
+    const reqRow = await prisma.connectionRequest.findUniqueOrThrow({
+      where: { id: request.id },
+    })
+    expect(reqRow.status).toBe('CANCELLED')
+    expect(reqRow.cancelledAt).not.toBeNull()
+
+    const audit = await prisma.auditLog.findFirst({
+      where: { tenantId, action: 'sales_channel.deleted', entityId: channelId },
+    })
+    expect(audit).not.toBeNull()
+    expect(audit!.actorUserId).toBe(userId)
+  })
+
+  it('archivage avec commandes : attribution conservée, masqué, restaurable', async () => {
+    const channel = await prisma.salesChannel.findFirstOrThrow({
+      where: { tenantId, integration: 'shopify', name: 'ma-boutique.myshopify.com' },
+    })
+    const before = await prisma.order.count({ where: { tenantId, salesChannelId: channel.id } })
+    expect(before).toBeGreaterThan(0)
+
+    // Suppression dure refusée avec commandes.
+    const hard = await call('DELETE', `/sales-channels/channels/${channel.id}`, {
+      mode: 'delete',
+      acknowledgeDisconnect: true,
+    })
+    expect(hard.status).toBe(400)
+    expect(String(hard.body.message)).toContain('Archivez')
+
+    const res = await call('DELETE', `/sales-channels/channels/${channel.id}`, {
+      mode: 'archive',
+      acknowledgeDisconnect: true,
+    })
+    expect(res.status).toBe(200)
+    expect(res.body.action).toBe('archived')
+
+    const row = await prisma.salesChannel.findUniqueOrThrow({ where: { id: channel.id } })
+    expect(row.archivedAt).not.toBeNull()
+    expect(row.active).toBe(false)
+    // Les commandes gardent leur canal.
+    expect(
+      await prisma.order.count({ where: { tenantId, salesChannelId: channel.id } }),
+    ).toBe(before)
+
+    // Masqué des listes par défaut et des options, visible sous Archivés.
+    const list = await call('GET', '/sales-channels/channels')
+    expect(
+      (list.body.items as Array<Record<string, unknown>>).some((c) => c.id === channel.id),
+    ).toBe(false)
+    const archived = await call('GET', '/sales-channels/channels?archived=only')
+    expect(
+      (archived.body.items as Array<Record<string, unknown>>).some((c) => c.id === channel.id),
+    ).toBe(true)
+    const options = await call('GET', '/sales-channels/options')
+    expect(
+      (options.body.channels as Array<Record<string, unknown>>).some((c) => c.id === channel.id),
+    ).toBe(false)
+
+    // Restauration.
+    const restored = await call('POST', `/sales-channels/channels/${channel.id}/restore`)
+    expect(restored.status).toBe(201)
+    const after = await prisma.salesChannel.findUniqueOrThrow({ where: { id: channel.id } })
+    expect(after.archivedAt).toBeNull()
+
+    for (const action of ['sales_channel.archived', 'sales_channel.restored']) {
+      const audit = await prisma.auditLog.findFirst({
+        where: { tenantId, action, entityId: channel.id },
+      })
+      expect(audit).not.toBeNull()
+    }
+  })
+
+  it('transfert puis suppression : les commandes changent de canal (et de boutique)', async () => {
+    const source = await prisma.salesChannel.findFirstOrThrow({
+      where: { tenantId, name: 'Instagram' },
+    })
+    const target = await prisma.salesChannel.findFirstOrThrow({
+      where: { tenantId, name: 'Manuel' },
+    })
+    // La source est le canal par défaut depuis le test des commandes
+    // manuelles : remettre le défaut sur la cible avant de transférer.
+    const setDef = await call('POST', `/sales-channels/channels/${target.id}/default`)
+    expect(setDef.status).toBe(201)
+
+    const before = await prisma.order.count({ where: { tenantId, salesChannelId: source.id } })
+    expect(before).toBeGreaterThan(0)
+
+    const res = await call('DELETE', `/sales-channels/channels/${source.id}`, {
+      mode: 'transfer',
+      targetChannelId: target.id,
+    })
+    expect(res.status).toBe(200)
+    expect(res.body.action).toBe('transferred')
+    expect(res.body.movedCount).toBe(before)
+    expect(await prisma.salesChannel.findUnique({ where: { id: source.id } })).toBeNull()
+
+    const moved = await prisma.order.findMany({
+      where: { tenantId, salesChannelId: target.id },
+      select: { boutiqueId: true },
+    })
+    expect(moved.length).toBeGreaterThanOrEqual(before)
+    expect(moved.every((o) => o.boutiqueId === target.boutiqueId)).toBe(true)
+
+    for (const action of ['sales_channel.orders_transferred', 'sales_channel.deleted']) {
+      const audit = await prisma.auditLog.findFirst({
+        where: { tenantId, action, entityId: source.id },
+      })
+      expect(audit).not.toBeNull()
+    }
   })
 })

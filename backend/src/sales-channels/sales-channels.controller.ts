@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, Param, Patch, Post, Req, UseGuards } from '@nestjs/common'
+import { Body, Controller, Delete, Get, Param, Patch, Post, Query, Req, UseGuards } from '@nestjs/common'
 import { MembershipRole } from '@prisma/client'
 import type { Request } from 'express'
 
@@ -70,8 +70,9 @@ export class SalesChannelsController {
 
   @Get('channels')
   @TenantRoles(...MANAGERS)
-  async channelsList(@Req() req: AuthedRequest) {
-    return this.channels.listChannels(await this.tenantContext.resolveTenantId(req.user))
+  async channelsList(@Req() req: AuthedRequest, @Query('archived') archived?: string) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    return this.channels.listChannels(tenantId, { archivedOnly: archived === 'only' })
   }
 
   @Post('channels')
@@ -97,6 +98,30 @@ export class SalesChannelsController {
   async defaultChannel(@Req() req: AuthedRequest, @Param('id') id: string) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
     return this.channels.setDefaultChannel(tenantId, id)
+  }
+
+  @Delete('channels/:id')
+  @TenantRoles(...MANAGERS)
+  async deleteChannel(
+    @Req() req: AuthedRequest,
+    @Param('id') id: string,
+    @Body() body: Record<string, unknown>,
+  ) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    return this.channels.deleteChannel(tenantId, id, body as never, {
+      userId: req.user.sub,
+      email: req.user.email,
+    })
+  }
+
+  @Post('channels/:id/restore')
+  @TenantRoles(...MANAGERS)
+  async restoreChannel(@Req() req: AuthedRequest, @Param('id') id: string) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    return this.channels.restoreChannel(tenantId, id, {
+      userId: req.user.sub,
+      email: req.user.email,
+    })
   }
 
   @Get('channels/:id/overview')

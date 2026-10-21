@@ -94,7 +94,39 @@ export class WooCommerceAdapter implements AppAdapter {
     return { connection }
   }
 
-  async disconnect(_connection: AppConnection): Promise<void> {}
+  /**
+   * Déconnexion : supprime les webhooks After Lead créés sur la boutique
+   * (ceux dont l’URL contient l’id de connexion). Best-effort comme
+   * registerWebhooks ; jamais d’appel réseau en Jest / NODE_ENV=test.
+   */
+  async disconnect(connection: AppConnection): Promise<void> {
+    if (Boolean(process.env.JEST_WORKER_ID) || process.env.NODE_ENV === 'test') return
+    let creds: WooCredentials
+    try {
+      creds = this.crypto.decryptJson<WooCredentials>(connection.credentialsEnc)
+    } catch {
+      return
+    }
+    if (!creds.siteUrl || !creds.consumerKey || !creds.consumerSecret) return
+    const headers = {
+      'Content-Type': 'application/json',
+      Authorization: this.basicAuth(creds.consumerKey, creds.consumerSecret),
+    }
+    try {
+      const res = await fetch(`${creds.siteUrl}/wp-json/wc/v3/webhooks?per_page=100`, { headers })
+      if (!res.ok) return
+      const hooks = (await res.json()) as Array<{ id?: number; delivery_url?: string }>
+      for (const hook of hooks) {
+        if (!hook.id || !hook.delivery_url?.includes(`/webhooks/woocommerce/${connection.id}`)) continue
+        await fetch(`${creds.siteUrl}/wp-json/wc/v3/webhooks/${hook.id}?force=true`, {
+          method: 'DELETE',
+          headers,
+        }).catch(() => undefined)
+      }
+    } catch {
+      /* best-effort : la déconnexion locale continue */
+    }
+  }
 
   verifyWebhook(rawBody: Buffer, headers: HeadersMap, connection: AppConnection): boolean {
     return verifyWooSignature(rawBody, headers, connection, this.crypto)

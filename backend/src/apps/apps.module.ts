@@ -40,7 +40,7 @@ import { WooCommerceAdapter } from './providers/woocommerce/woocommerce.adapter'
     forwardRef(() => ConfirmationModule),
     forwardRef(() => OrdersModule),
     forwardRef(() => InventoryModule),
-    SalesChannelsModule,
+    forwardRef(() => SalesChannelsModule),
   ],
   controllers: [
     AppsController,

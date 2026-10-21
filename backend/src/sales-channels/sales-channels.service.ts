@@ -1,8 +1,18 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common'
-import { Prisma, StockSourceMode } from '@prisma/client'
+import {
+  BadRequestException,
+  forwardRef,
+  Inject,
+  Injectable,
+  NotFoundException,
+  Optional,
+} from '@nestjs/common'
+import { ConnectionRequestStatus, Prisma, StockSourceMode } from '@prisma/client'
 
+import { AppRegistry } from '../apps/core/app-registry'
 import { buildMerchantConnectionCard } from '../apps/core/merchant-connection.view'
 import { PrismaService } from '../prisma/prisma.service'
+
+export type ChannelActor = { userId: string; email?: string | null }
 
 type Db = PrismaService | Prisma.TransactionClient
 
@@ -32,7 +42,12 @@ function clean(v: unknown): string | null {
  */
 @Injectable()
 export class SalesChannelsService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    @Optional()
+    @Inject(forwardRef(() => AppRegistry))
+    private readonly registry?: AppRegistry,
+  ) {}
 
   // ── Semis paresseux ──────────────────────────────────────────────────────
 
@@ -161,9 +176,10 @@ export class SalesChannelsService {
     if (salesChannelId) {
       const channel = await db.salesChannel.findFirst({
         where: { id: salesChannelId, tenantId },
-        select: { id: true, boutiqueId: true, active: true },
+        select: { id: true, boutiqueId: true, active: true, archivedAt: true },
       })
       if (!channel) throw new BadRequestException('Canal de vente introuvable')
+      if (channel.archivedAt) throw new BadRequestException('Ce canal de vente est archivé')
       if (!channel.active) throw new BadRequestException('Ce canal de vente est désactivé')
       return { salesChannelId: channel.id, boutiqueId: channel.boutiqueId }
     }
@@ -286,10 +302,10 @@ export class SalesChannelsService {
 
   // ── Canaux de vente ──────────────────────────────────────────────────────
 
-  async listChannels(tenantId: string) {
+  async listChannels(tenantId: string, opts?: { archivedOnly?: boolean }) {
     await this.ensureDefaults(this.prisma, tenantId)
     const rows = await this.prisma.salesChannel.findMany({
-      where: { tenantId },
+      where: { tenantId, archivedAt: opts?.archivedOnly ? { not: null } : null },
       orderBy: [{ isDefault: 'desc' }, { createdAt: 'asc' }],
       include: {
         boutique: { select: { id: true, name: true } },
@@ -328,6 +344,7 @@ export class SalesChannelsService {
         connectionState: this.connectionState(c),
         isDefault: c.isDefault,
         active: c.active,
+        archivedAt: c.archivedAt?.toISOString() ?? null,
         ordersCount: c._count.orders,
         lastOrderAt: lastByChannel.get(c.id)?.toISOString() ?? null,
         createdAt: c.createdAt.toISOString(),
@@ -477,11 +494,259 @@ export class SalesChannelsService {
   async setDefaultChannel(tenantId: string, id: string) {
     const channel = await this.prisma.salesChannel.findFirst({ where: { id, tenantId } })
     if (!channel) throw new NotFoundException('Canal introuvable')
+    if (channel.archivedAt) throw new BadRequestException('Un canal archivé ne peut pas être le canal par défaut')
     if (!channel.active) throw new BadRequestException('Un canal désactivé ne peut pas être le canal par défaut')
     await this.prisma.$transaction([
       this.prisma.salesChannel.updateMany({ where: { tenantId }, data: { isDefault: false } }),
       this.prisma.salesChannel.update({ where: { id }, data: { isDefault: true } }),
     ])
+    return { ok: true }
+  }
+
+  // ── Suppression / archivage / transfert ──────────────────────────────────
+  //
+  // Règles métier :
+  // - le canal par défaut ne se supprime ni ne s’archive (changer d’abord
+  //   le défaut) ;
+  // - sans commandes : suppression définitive ; avec connexion, la boutique
+  //   est déconnectée (jeton révoqué, webhooks supprimés côté fournisseur)
+  //   après confirmation explicite ;
+  // - avec commandes : pas de suppression dure — archivage (attribution
+  //   conservée, connexion déconnectée) ou transfert des commandes vers un
+  //   autre canal puis suppression ;
+  // - les demandes de connexion en attente liées au canal sont annulées ;
+  // - chaque opération écrit une entrée d’audit.
+
+  /** Commandes attribuées au canal (rattachement direct ou via sa connexion). */
+  private attributedWhere(channel: { id: string; connectionId: string | null }): Prisma.OrderWhereInput {
+    return {
+      OR: [
+        { salesChannelId: channel.id },
+        ...(channel.connectionId ? [{ connectionId: channel.connectionId }] : []),
+      ],
+    }
+  }
+
+  private async auditChannel(
+    db: Db,
+    actor: ChannelActor | undefined,
+    tenantId: string,
+    channel: { id: string; name: string },
+    action: string,
+    description: string,
+    metadata: Prisma.InputJsonValue,
+  ) {
+    await db.auditLog.create({
+      data: {
+        tenantId,
+        userId: actor?.userId ?? null,
+        actorUserId: actor?.userId ?? null,
+        userEmail: actor?.email ?? undefined,
+        action,
+        description,
+        entityType: 'SalesChannel',
+        entityId: channel.id,
+        targetType: 'SalesChannel',
+        targetId: channel.id,
+        metadata,
+      },
+    })
+  }
+
+  /**
+   * Déconnecte la boutique du canal côté fournisseur (révocation du jeton,
+   * suppression des webhooks via l’adaptateur) puis en base. Best-effort
+   * côté fournisseur : le statut local finit toujours DISCONNECTED.
+   */
+  private async disconnectChannelConnection(connectionId: string): Promise<void> {
+    const row = await this.prisma.appConnection.findUnique({ where: { id: connectionId } })
+    if (!row || row.status === 'DISCONNECTED') return
+    try {
+      const adapter = this.registry?.tryGet(row.provider)
+      await adapter?.disconnect(row)
+    } catch {
+      /* best-effort : on force le statut local ci-dessous */
+    }
+    const after = await this.prisma.appConnection.findUnique({
+      where: { id: connectionId },
+      select: { status: true },
+    })
+    if (after && after.status !== 'DISCONNECTED') {
+      await this.prisma.appConnection.update({
+        where: { id: connectionId },
+        data: { status: 'DISCONNECTED', lastError: null },
+      })
+    }
+  }
+
+  /** Annule les demandes de connexion en attente liées au canal. */
+  private async cancelPendingRequests(
+    db: Db,
+    tenantId: string,
+    channel: { integration: string; name: string; connectionId: string | null },
+    connection: { provider: string; externalAccountId: string } | null,
+  ) {
+    const pending = [
+      ConnectionRequestStatus.REQUESTED,
+      ConnectionRequestStatus.IN_PROGRESS,
+      ConnectionRequestStatus.READY_TO_INSTALL,
+    ]
+    const match: Prisma.ConnectionRequestWhereInput[] = connection
+      ? [
+          { connectionId: channel.connectionId! },
+          { provider: connection.provider, externalAccountId: connection.externalAccountId },
+        ]
+      : [{ provider: channel.integration, externalAccountId: channel.name.trim().toLowerCase() }]
+    await db.connectionRequest.updateMany({
+      where: { tenantId, status: { in: pending }, OR: match },
+      data: { status: ConnectionRequestStatus.CANCELLED, cancelledAt: new Date() },
+    })
+  }
+
+  async deleteChannel(
+    tenantId: string,
+    id: string,
+    body: {
+      mode?: 'delete' | 'archive' | 'transfer'
+      targetChannelId?: string
+      acknowledgeDisconnect?: boolean
+    },
+    actor?: ChannelActor,
+  ) {
+    const channel = await this.prisma.salesChannel.findFirst({
+      where: { id, tenantId },
+      include: {
+        connection: { select: { id: true, provider: true, externalAccountId: true } },
+      },
+    })
+    if (!channel) throw new NotFoundException('Canal introuvable')
+    if (channel.isDefault) {
+      throw new BadRequestException(
+        'Définissez un autre canal par défaut d’abord, puis réessayez.',
+      )
+    }
+
+    const ordersCount = await this.prisma.order.count({
+      where: { tenantId, ...this.attributedWhere(channel) },
+    })
+    const mode = body.mode ?? 'delete'
+
+    if (ordersCount > 0 && mode === 'delete') {
+      throw new BadRequestException(
+        `Ce canal a ${ordersCount} commande(s) : l’historique doit rester attribué. Archivez le canal ou transférez ses commandes vers un autre canal.`,
+      )
+    }
+    if (mode === 'archive' && channel.archivedAt) {
+      return { ok: true, action: 'archived' as const }
+    }
+
+    let target: { id: string; name: string; boutiqueId: string } | null = null
+    if (mode === 'transfer') {
+      if (ordersCount === 0) {
+        throw new BadRequestException('Aucune commande à transférer : supprimez simplement le canal.')
+      }
+      if (!body.targetChannelId) {
+        throw new BadRequestException('Choisissez le canal qui recevra les commandes')
+      }
+      if (body.targetChannelId === id) {
+        throw new BadRequestException('Le canal cible doit être un autre canal')
+      }
+      target = await this.prisma.salesChannel.findFirst({
+        where: { id: body.targetChannelId, tenantId, archivedAt: null },
+        select: { id: true, name: true, boutiqueId: true },
+      })
+      if (!target) throw new BadRequestException('Canal cible introuvable ou archivé')
+    }
+
+    const hasConnection = Boolean(channel.connectionId)
+    if (hasConnection && body.acknowledgeDisconnect !== true) {
+      throw new BadRequestException(
+        'Confirmez d’abord la déconnexion de la boutique (jeton révoqué, webhooks supprimés).',
+      )
+    }
+    if (channel.connectionId) {
+      await this.disconnectChannelConnection(channel.connectionId)
+    }
+
+    const auditMeta = {
+      channelName: channel.name,
+      integration: channel.integration,
+      ordersCount,
+      disconnected: hasConnection,
+      connectionId: channel.connectionId,
+    }
+
+    if (mode === 'archive') {
+      await this.prisma.$transaction(async (tx) => {
+        await this.cancelPendingRequests(tx, tenantId, channel, channel.connection)
+        await tx.salesChannel.update({
+          where: { id },
+          data: { archivedAt: new Date(), active: false },
+        })
+        await this.auditChannel(
+          tx, actor, tenantId, channel,
+          'sales_channel.archived',
+          `Canal « ${channel.name} » archivé (${ordersCount} commande(s) conservée(s))`,
+          auditMeta,
+        )
+      })
+      return { ok: true, action: 'archived' as const }
+    }
+
+    if (mode === 'transfer' && target) {
+      const moved = await this.prisma.$transaction(async (tx) => {
+        await this.cancelPendingRequests(tx, tenantId, channel, channel.connection)
+        const res = await tx.order.updateMany({
+          where: { tenantId, ...this.attributedWhere(channel) },
+          data: { salesChannelId: target.id, boutiqueId: target.boutiqueId },
+        })
+        await tx.salesChannel.delete({ where: { id } })
+        await this.auditChannel(
+          tx, actor, tenantId, channel,
+          'sales_channel.orders_transferred',
+          `${res.count} commande(s) transférée(s) de « ${channel.name} » vers « ${target.name} »`,
+          { ...auditMeta, targetChannelId: target.id, targetChannelName: target.name, movedCount: res.count },
+        )
+        await this.auditChannel(
+          tx, actor, tenantId, channel,
+          'sales_channel.deleted',
+          `Canal « ${channel.name} » supprimé après transfert`,
+          { ...auditMeta, afterTransferTo: target.id },
+        )
+        return res.count
+      })
+      return { ok: true, action: 'transferred' as const, movedCount: moved }
+    }
+
+    await this.prisma.$transaction(async (tx) => {
+      await this.cancelPendingRequests(tx, tenantId, channel, channel.connection)
+      await tx.salesChannel.delete({ where: { id } })
+      await this.auditChannel(
+        tx, actor, tenantId, channel,
+        'sales_channel.deleted',
+        `Canal « ${channel.name} » supprimé`,
+        auditMeta,
+      )
+    })
+    return { ok: true, action: 'deleted' as const }
+  }
+
+  async restoreChannel(tenantId: string, id: string, actor?: ChannelActor) {
+    const channel = await this.prisma.salesChannel.findFirst({ where: { id, tenantId } })
+    if (!channel) throw new NotFoundException('Canal introuvable')
+    if (!channel.archivedAt) return { ok: true }
+    await this.prisma.$transaction(async (tx) => {
+      await tx.salesChannel.update({
+        where: { id },
+        data: { archivedAt: null, active: true },
+      })
+      await this.auditChannel(
+        tx, actor, tenantId, channel,
+        'sales_channel.restored',
+        `Canal « ${channel.name} » restauré`,
+        { channelName: channel.name, integration: channel.integration },
+      )
+    })
     return { ok: true }
   }
 
@@ -735,7 +1000,7 @@ export class SalesChannelsService {
         select: { id: true, name: true, isDefault: true },
       }),
       this.prisma.salesChannel.findMany({
-        where: { tenantId },
+        where: { tenantId, archivedAt: null },
         orderBy: [{ isDefault: 'desc' }, { createdAt: 'asc' }],
         select: { id: true, name: true, integration: true, boutiqueId: true, isDefault: true, active: true },
       }),
