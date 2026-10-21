@@ -55,6 +55,39 @@ describe('confirmation schedule', () => {
     expect(p.minute).toBe(15)
   })
 
+  it('resolveRecallAt tonight = 1h before end of call hours', () => {
+    const custom = { ...settings, workdayStart: '08:30', workdayEnd: '19:00' }
+    const noon = zonedDateTime('Africa/Tunis', 2026, 6, 15, 12, 0)
+    const tonight = resolveRecallAt('tonight_18', undefined, noon, custom)
+    const t = zonedParts(tonight, 'Africa/Tunis')
+    expect(t.day).toBe(15)
+    expect(t.hour).toBe(18)
+    expect(t.minute).toBe(0)
+    // Après l’heure cible, on vise le lendemain à la même heure.
+    const later = zonedDateTime('Africa/Tunis', 2026, 6, 15, 18, 30)
+    const rolled = resolveRecallAt('tonight_18', undefined, later, custom)
+    const r = zonedParts(rolled, 'Africa/Tunis')
+    expect(r.day).toBe(16)
+    expect(r.hour).toBe(18)
+    // Horaires par défaut 09:00–18:00 → ce soir à 17:00.
+    const dflt = resolveRecallAt('tonight_18', undefined, noon, settings)
+    const d = zonedParts(dflt, 'Africa/Tunis')
+    expect(d.hour).toBe(17)
+    expect(d.minute).toBe(0)
+  })
+
+  it('resolveRecallAt tomorrow morning = start of call hours (also legacy tomorrow_10)', () => {
+    const custom = { ...settings, workdayStart: '08:30', workdayEnd: '19:00' }
+    const now = zonedDateTime('Africa/Tunis', 2026, 6, 15, 14, 0)
+    for (const preset of ['tomorrow_morning', 'tomorrow_10'] as const) {
+      const next = resolveRecallAt(preset, undefined, now, custom)
+      const p = zonedParts(next, 'Africa/Tunis')
+      expect(p.day).toBe(16)
+      expect(p.hour).toBe(8)
+      expect(p.minute).toBe(30)
+    }
+  })
+
   it('resolveRecallAt tomorrow morning / afternoon', () => {
     const now = zonedDateTime('Africa/Tunis', 2026, 6, 15, 14, 0)
     const morning = resolveRecallAt('tomorrow_morning', undefined, now, settings)

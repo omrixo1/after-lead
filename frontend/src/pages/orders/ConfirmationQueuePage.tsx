@@ -106,25 +106,40 @@ import {
 import { formatOrderRef } from '@/lib/format-order-ref'
 import { cn } from '@/lib/utils'
 import { dt, dtFont, statusTone } from '@/components/data-table'
-/** Chips de rappel (un clic = planifié). `tomorrow10` part en preset custom
- * daté (demain 10:00, reclampé par le serveur aux horaires de travail). */
+/** Options de rappel (un clic = planifié). « Ce soir » = fin des horaires
+ * d’appel − 1 h ; « Demain matin » = début des horaires d’appel. */
 const RECALL_CHIPS: Array<{
   key: string
   label: string
   preset?: Exclude<RecallPreset, 'custom'>
-  kind: 'preset' | 'tomorrow10' | 'custom'
+  kind: 'preset' | 'custom'
 }> = [
   { key: '1', label: '15 min', preset: '15m', kind: 'preset' },
   { key: '2', label: '30 min', preset: '30m', kind: 'preset' },
   { key: '3', label: '1 h', preset: '1h', kind: 'preset' },
   { key: '4', label: '2 h', preset: '2h', kind: 'preset' },
   { key: '5', label: 'Ce soir', preset: 'tonight_18', kind: 'preset' },
-  { key: '6', label: 'Demain 10:00', kind: 'tomorrow10' },
+  { key: '6', label: 'Demain matin', preset: 'tomorrow_morning', kind: 'preset' },
   { key: '7', label: 'Personnalisé', kind: 'custom' },
 ]
 
-/** Heure cible affichée sur les chips (heure de Tunis, comme le serveur). */
-function recallChipHint(chip: (typeof RECALL_CHIPS)[number]): string {
+/** Heure cible affichée (heure de Tunis, comme le serveur). « Ce soir »
+ * = fin des horaires d’appel − 1 h ; « Demain matin » = début des horaires. */
+function recallChipHint(
+  chip: (typeof RECALL_CHIPS)[number],
+  workHours?: { start: string; end: string } | null,
+): string {
+  const hm = (v: string | undefined, fallback: string) => {
+    const [h, m] = (v || fallback).split(':').map((x) => Number(x))
+    const hh = Number.isFinite(h) ? h : Number(fallback.split(':')[0])
+    const mm = Number.isFinite(m) ? m : 0
+    return `${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}`
+  }
+  const minusOneHour = (v: string) => {
+    const [h, m] = v.split(':').map((x) => Number(x))
+    const total = Math.max(0, (Number.isFinite(h) ? h : 18) * 60 + (Number.isFinite(m) ? m : 0) - 60)
+    return `${String(Math.floor(total / 60)).padStart(2, '0')}:${String(total % 60).padStart(2, '0')}`
+  }
   const fmt = new Intl.DateTimeFormat('fr-TN', {
     timeZone: 'Africa/Tunis',
     hour: '2-digit',
@@ -136,18 +151,11 @@ function recallChipHint(chip: (typeof RECALL_CHIPS)[number]): string {
   if (chip.preset === '30m') return fmt.format(new Date(now.getTime() + 30 * 60_000))
   if (chip.preset === '1h') return fmt.format(new Date(now.getTime() + 60 * 60_000))
   if (chip.preset === '2h') return fmt.format(new Date(now.getTime() + 120 * 60_000))
-  if (chip.preset === 'tonight_18') return '18:00'
-  if (chip.kind === 'tomorrow10') return 'demain 10:00'
+  if (chip.preset === 'tonight_18') return minusOneHour(hm(workHours?.end, '18:00'))
+  if (chip.preset === 'tomorrow_morning') return `demain ${hm(workHours?.start, '09:00')}`
   return ''
 }
 
-/** Date ISO de « demain 10:00 » (heure locale navigateur, reclampée serveur). */
-function tomorrow10Iso(): string {
-  const d = new Date()
-  d.setDate(d.getDate() + 1)
-  d.setHours(10, 0, 0, 0)
-  return d.toISOString()
-}
 
 const CONFIRM_STATUS_OPTIONS: Array<{
   id: ConfirmStatusTarget
@@ -435,6 +443,7 @@ function DecisionPanel(props: {
   onChipPanelChange: (p: ChipPanel) => void
   recallMenuOpen: boolean
   onRecallMenuChange: (open: boolean) => void
+  workHours?: { start: string; end: string } | null
   statusMenuOpen: boolean
   onStatusMenuChange: (open: boolean) => void
   recallCustom: boolean
@@ -658,9 +667,9 @@ function DecisionPanel(props: {
                   <span className="min-w-0 flex-1 font-medium">{chip.label}</span>
                   {chip.kind === 'custom' ? (
                     <CalendarClock className="size-4 shrink-0 text-neutral-400" />
-                  ) : recallChipHint(chip) ? (
+                  ) : recallChipHint(chip, props.workHours) ? (
                     <span className="shrink-0 text-[12px] tabular-nums text-neutral-500 dark:text-neutral-400">
-                      {recallChipHint(chip)}
+                      {recallChipHint(chip, props.workHours)}
                     </span>
                   ) : null}
                 </DropdownMenuItem>
@@ -1336,10 +1345,6 @@ export function ConfirmationQueuePage() {
       setRecallMenuOpen(false)
       setChipPanel('none')
       setRecallCustom(true)
-      return
-    }
-    if (chip.kind === 'tomorrow10') {
-      void onOutcome('recall', { recallPreset: 'custom', callbackAt: tomorrow10Iso() })
       return
     }
     if (chip.preset) void onOutcome('recall', { recallPreset: chip.preset })
@@ -2061,7 +2066,7 @@ export function ConfirmationQueuePage() {
                   {order.lines.map((line, i) => {
                     const stock = stockPreview?.lines.find((l) => l.index === i)
                     return (
-                      <li key={`${line.title}-${i}`} className="flex items-center gap-3 py-2.5">
+                      <li key={`${line.title}-${i}`} className="flex flex-wrap items-center gap-3 py-2.5">
                         <div className="flex size-12 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-neutral-100 dark:bg-white/10">
                           {line.imageUrl ? (
                             <img src={line.imageUrl} alt="" className="size-full object-cover" />
@@ -2071,7 +2076,7 @@ export function ConfirmationQueuePage() {
                             </span>
                           )}
                         </div>
-                        <div className="min-w-0 flex-1">
+                        <div className="min-w-[150px] flex-1">
                           <p className={cn('truncate text-[15px] font-medium leading-snug', dt.primary)} dir="auto">
                             {displayLineTitle(line.title, line.variantTitle)}
                           </p>
@@ -2541,6 +2546,11 @@ export function ConfirmationQueuePage() {
               onChipPanelChange={setChipPanel}
               recallMenuOpen={recallMenuOpen && !mobileSheet}
               onRecallMenuChange={setRecallMenuOpen}
+              workHours={
+                tenantSettings
+                  ? { start: tenantSettings.workdayStart, end: tenantSettings.workdayEnd }
+                  : null
+              }
               statusMenuOpen={statusMenuOpen}
               onStatusMenuChange={setStatusMenuOpen}
               recallCustom={recallCustom}
@@ -2557,17 +2567,17 @@ export function ConfirmationQueuePage() {
 
           {/* Barre décision mobile / tablette : 4 issues + Plus */}
           <div className="fixed inset-x-0 bottom-0 z-40 border-t border-neutral-200 bg-white/95 px-2 pb-[max(8px,env(safe-area-inset-bottom))] pt-2 backdrop-blur dark:border-white/10 dark:bg-[#1c1c1c]/95 lg:hidden">
-            <div className="grid grid-cols-5 gap-1.5">
+            <div className="grid grid-cols-[1.3fr_1.15fr_1.2fr_1.05fr_0.72fr] gap-1.5">
               <button
                 type="button"
                 disabled={busy || !active}
                 onClick={() => void onOutcome('confirmed')}
                 className={cn(
-                  'inline-flex h-12 items-center justify-center gap-1 rounded-lg text-[14px] font-semibold text-white disabled:opacity-50',
+                  'inline-flex h-12 min-w-0 items-center justify-center gap-1 rounded-lg px-1 text-[13px] font-semibold text-white disabled:opacity-50',
                   stockPreview?.willAwaitStock ? 'bg-amber-600' : 'bg-emerald-600',
                 )}
               >
-                <CheckCircle2 className="size-4 shrink-0" />
+                <CheckCircle2 className="size-4 shrink-0 max-[479px]:hidden" />
                 Confirmer
               </button>
               <button
@@ -2579,19 +2589,19 @@ export function ConfirmationQueuePage() {
                   setRecallMenuOpen(true)
                   setMobileSheet(true)
                 }}
-                className="inline-flex h-12 items-center justify-center gap-1 rounded-lg bg-orange-500 text-[14px] font-medium text-white disabled:opacity-50"
+                className="inline-flex h-12 min-w-0 items-center justify-center gap-1 rounded-lg px-1 bg-orange-500 text-[13px] font-medium text-white disabled:opacity-50"
               >
-                <PhoneForwarded className="size-4 shrink-0" />
+                <PhoneForwarded className="size-4 shrink-0 max-[479px]:hidden" />
                 Rappeler
               </button>
               <button
                 type="button"
                 disabled={busy || !active}
                 onClick={() => void onOutcome('no_answer')}
-                className={cn(btnBase, btnSoft, 'h-12 gap-1 text-[14px]')}
+                className={cn(btnBase, btnSoft, 'h-12 min-w-0 gap-1 px-1 text-[13px]')}
               >
-                <PhoneMissed className="size-4 shrink-0" />
-                <span className="truncate">Ne répond pas</span>
+                <PhoneMissed className="size-4 shrink-0 max-[479px]:hidden" />
+                <span className="text-center leading-[1.1]">Ne répond pas</span>
               </button>
               <button
                 type="button"
@@ -2601,9 +2611,9 @@ export function ConfirmationQueuePage() {
                   setChipPanel('cancel')
                   setMobileSheet(true)
                 }}
-                className="inline-flex h-12 items-center justify-center gap-1 rounded-lg bg-red-600 text-[14px] font-medium text-white disabled:opacity-50"
+                className="inline-flex h-12 min-w-0 items-center justify-center gap-1 rounded-lg px-1 bg-red-600 text-[13px] font-medium text-white disabled:opacity-50"
               >
-                <XCircle className="size-4 shrink-0" />
+                <XCircle className="size-4 shrink-0 max-[479px]:hidden" />
                 Annuler
               </button>
               <button
@@ -2614,7 +2624,7 @@ export function ConfirmationQueuePage() {
                   setChipPanel('none')
                   setMobileSheet(true)
                 }}
-                className={cn(btnBase, btnSoft, 'h-12 gap-1 text-[14px]')}
+                className={cn(btnBase, btnSoft, 'h-12 min-w-0 gap-1 px-1 text-[13px]')}
               >
                 <Plus className="size-4 shrink-0" />
                 Plus
@@ -2650,6 +2660,11 @@ export function ConfirmationQueuePage() {
                 onChipPanelChange={setChipPanel}
                 recallMenuOpen={recallMenuOpen && mobileSheet}
                 onRecallMenuChange={setRecallMenuOpen}
+                workHours={
+                  tenantSettings
+                    ? { start: tenantSettings.workdayStart, end: tenantSettings.workdayEnd }
+                    : null
+                }
                 statusMenuOpen={statusMenuOpen}
                 onStatusMenuChange={setStatusMenuOpen}
                 recallCustom={recallCustom}
@@ -2668,7 +2683,7 @@ export function ConfirmationQueuePage() {
       )}
 
       {undo ? (
-        <div className="fixed bottom-6 left-1/2 z-50 flex -translate-x-1/2 items-center gap-3 rounded-xl border border-neutral-200 bg-neutral-900 px-4 py-3 text-[13px] text-white shadow-xl dark:border-white/10">
+        <div className="fixed bottom-24 left-1/2 z-50 flex w-[calc(100%-2rem)] max-w-md -translate-x-1/2 items-center justify-center gap-3 rounded-xl border border-neutral-200 bg-neutral-900 px-4 py-3 text-[13px] text-white shadow-xl lg:bottom-6 lg:w-auto dark:border-white/10">
           <span>
             {undo.label} enregistré
           </span>

@@ -60,10 +60,28 @@ function readNavOpen(key: string, fallback: boolean) {
   return fallback
 }
 
+/** Sous le breakpoint lg, la barre latérale passe en rail d’icônes (52px)
+ * pour laisser la place au contenu — la préférence utilisateur reste
+ * appliquée dès que la fenêtre repasse en lg et plus. */
+function useBelowLg() {
+  const [below, setBelow] = useState(
+    () => typeof window !== 'undefined' && window.matchMedia('(max-width: 1023px)').matches,
+  )
+  useEffect(() => {
+    const mq = window.matchMedia('(max-width: 1023px)')
+    const onChange = () => setBelow(mq.matches)
+    onChange()
+    mq.addEventListener('change', onChange)
+    return () => mq.removeEventListener('change', onChange)
+  }, [])
+  return below
+}
+
 export function AppShell() {
   const { t } = useI18n()
   const { user, token } = useAuth()
-  const { collapsed, toggle } = useSidebarCollapsed()
+  const { collapsed: collapsedPref, toggle } = useSidebarCollapsed()
+  const collapsed = collapsedPref || useBelowLg()
   const location = useLocation()
   const ordersActive = location.pathname.startsWith('/app/orders')
   const productsActive = location.pathname.startsWith('/app/products')

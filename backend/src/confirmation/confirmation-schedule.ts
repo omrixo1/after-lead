@@ -102,19 +102,28 @@ export function resolveRecallAt(
   if (preset === '1h') return addMinutesClampedToWorkday(now, 60, settings)
   if (preset === '2h') return addMinutesClampedToWorkday(now, 120, settings)
   if (preset === 'tonight_18') {
+    // « Ce soir » = 1 h avant la fin des horaires d’appel (Réglages → Confirmation).
+    const start = parseHm(settings.workdayStart || '09:00')
+    const end = parseHm(settings.workdayEnd || '18:00')
+    const startMins = start.h * 60 + start.m
+    const targetMins = Math.max(startMins, end.h * 60 + end.m - 60)
+    const th = Math.floor(targetMins / 60)
+    const tm = targetMins % 60
     const p = zonedParts(now, tz)
-    let target = zonedDateTime(tz, p.year, p.month, p.day, 18, 0)
+    let target = zonedDateTime(tz, p.year, p.month, p.day, th, tm)
     if (target.getTime() <= now.getTime()) {
       const next = new Date(now.getTime() + 24 * 60 * 60 * 1000)
       const n = zonedParts(next, tz)
-      target = zonedDateTime(tz, n.year, n.month, n.day, 18, 0)
+      target = zonedDateTime(tz, n.year, n.month, n.day, th, tm)
     }
     return clampToWorkingHours(target, settings)
   }
   if (preset === 'tomorrow_morning' || preset === 'tomorrow_10') {
+    // « Demain matin » = début des horaires d’appel (l’ancien preset 9:00/10:00 est aligné).
+    const start = parseHm(settings.workdayStart || '09:00')
     const next = new Date(now.getTime() + 24 * 60 * 60 * 1000)
     const n = zonedParts(next, tz)
-    return zonedDateTime(tz, n.year, n.month, n.day, 9, 0)
+    return zonedDateTime(tz, n.year, n.month, n.day, start.h, start.m)
   }
   if (preset === 'tomorrow_afternoon') {
     const next = new Date(now.getTime() + 24 * 60 * 60 * 1000)
