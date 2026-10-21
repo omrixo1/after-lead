@@ -285,39 +285,6 @@ export class OrderWorkflowService {
     }
   }
 
-  /** Après une issue d’appel : étape configurée si son statut global correspond, sinon l’étape par défaut déjà posée. */
-  async applyOutcomeStage(tenantId: string, orderId: string, outcome: string, appliedStatus: OrderStatus) {
-    const route = await this.prisma.confirmationOutcomeStage.findUnique({
-      where: { tenantId_outcome: { tenantId, outcome } },
-      include: { stage: true },
-    })
-    if (!route?.stage.enabled || route.stage.globalStatus !== appliedStatus) return
-    await this.prisma.order.update({ where: { id: orderId }, data: { stageId: route.stage.id } })
-  }
-
-  async outcomeRoutes(tenantId: string) {
-    const rows = await this.prisma.confirmationOutcomeStage.findMany({
-      where: { tenantId },
-      select: { outcome: true, stageId: true },
-    })
-    return { routes: Object.fromEntries(rows.map((row) => [row.outcome, row.stageId])) }
-  }
-
-  async setOutcomeRoute(tenantId: string, outcome: string, stageId: string | null) {
-    if (!stageId) {
-      await this.prisma.confirmationOutcomeStage.deleteMany({ where: { tenantId, outcome } })
-      return { ok: true }
-    }
-    const stage = await this.requireStage(tenantId, stageId)
-    if (!stage.enabled) throw new BadRequestException('Étape désactivée')
-    await this.prisma.confirmationOutcomeStage.upsert({
-      where: { tenantId_outcome: { tenantId, outcome } },
-      create: { tenantId, outcome, stageId },
-      update: { stageId },
-    })
-    return { ok: true }
-  }
-
   /** Accès étapes par équipe (Restreindre l’accès aux étapes) : filtre Voir. */
   private async applyStageAccess<T extends { id: string }>(
     tenantId: string,

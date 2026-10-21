@@ -117,24 +117,4 @@ export class OrderWorkflowController {
     })
   }
 
-  @TenantRoles(...ALL)
-  @RequirePermission('orders.settings', 'confirmation.settings')
-  @Get('outcomes')
-  async outcomes(@Req() req: AuthedRequest) {
-    const tenantId = await this.tenantContext.resolveTenantId(req.user)
-    return this.workflow.outcomeRoutes(tenantId)
-  }
-
-  @TenantRoles(...ALL)
-  @RequirePermission('orders.settings', 'confirmation.settings')
-  @Patch('outcomes/:outcome')
-  async setOutcome(
-    @Req() req: AuthedRequest,
-    @Param('outcome') outcome: string,
-    @Body() body: { stageId: string | null },
-  ) {
-    const tenantId = await this.tenantContext.resolveTenantId(req.user)
-    return this.workflow.setOutcomeRoute(tenantId, outcome, body.stageId)
-  }
-
 }

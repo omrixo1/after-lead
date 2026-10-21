@@ -48,7 +48,6 @@ model Tenant {
   membershipBackups   MembershipBackup[]
   presenceSetting     TenantPresenceSetting?
   orderStages         OrderStage[]
-  confirmationOutcomeStages ConfirmationOutcomeStage[]
 }
 
 model User {
@@ -805,7 +804,6 @@ model OrderStage {
   createdAt    DateTime       @default(now())
   updatedAt    DateTime       @updatedAt
   orders       Order[]
-  outcomeRoutes ConfirmationOutcomeStage[]
   teamAccess   TeamStageAccess[]
   carrierMappings CarrierStageMapping[]
   stockRules   StockRule[]
@@ -813,18 +811,6 @@ model OrderStage {
 
   @@index([tenantId, position])
   @@index([tenantId, globalStatus])
-}
-
-/// Issue d’appel → étape personnalisée (même statut global que l’issue).
-model ConfirmationOutcomeStage {
-  tenantId String
-  tenant   Tenant     @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  outcome  String
-  stageId  String
-  stage    OrderStage @relation(fields: [stageId], references: [id], onDelete: Cascade)
-
-  @@id([tenantId, outcome])
-  @@index([stageId])
 }
 
 enum WarehouseKind {

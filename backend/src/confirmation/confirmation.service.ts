@@ -28,7 +28,6 @@ import { StockService } from '../inventory/stock.service'
 import { ShipperService } from '../fulfillment/shipper/shipper.service'
 import { appendOrderEvents } from '../orders/order-domain-events'
 import { OrderTransitionService } from '../orders/order-transition.service'
-import { OrderWorkflowService } from '../orders/order-workflow.service'
 import { PrismaService } from '../prisma/prisma.service'
 import { AssignmentService } from './assignment.service'
 import { defaultCallOutcomeRules, type CallOutcomeRule } from './call-outcome-rules'
@@ -74,7 +73,6 @@ export class ConfirmationService {
     private readonly claim: ConfirmationClaimService,
     @Optional() private readonly stock?: StockService,
     @Optional() @Inject(forwardRef(() => ShipperService)) private readonly shipper?: ShipperService,
-    @Optional() private readonly workflow?: OrderWorkflowService,
     @Optional() private readonly assignments?: AssignmentService,
   ) {
     this.stock?.setQueueEvents(this.queueEvents)
@@ -661,7 +659,6 @@ export class ConfirmationService {
         })
       }
 
-      await this.workflow?.applyOutcomeStage(args.tenantId, order.id, outcome, appliedStatus)
       if (planned.stageId) {
         await this.prisma.order.update({
           where: { id: order.id },
