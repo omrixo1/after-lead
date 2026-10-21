@@ -331,7 +331,9 @@ export function SettingsSalesChannelsPage() {
                 <td className={ROW_ACTIONS_COLUMN_CLASS}>
                   <RowActions label={`Actions pour ${c.name}`} disabled={busyId === c.id}>
                     {c.integration === 'shopify' || c.integration === 'woocommerce' ? (
-                      <DropdownMenuItem onSelect={() => navigate(`/app/apps/${c.integration}`)}>
+                      <DropdownMenuItem
+                        onSelect={() => navigate(`/app/settings/canaux/canaux-vente/${c.id}`)}
+                      >
                         Gérer la connexion
                       </DropdownMenuItem>
                     ) : null}

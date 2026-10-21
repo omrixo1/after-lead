@@ -197,7 +197,7 @@ export function ShopifyMerchantFlow({
   )
 }
 
-function StoreCard({
+export function StoreCard({
   token,
   manageApps,
   store,

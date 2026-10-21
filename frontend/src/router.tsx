@@ -113,6 +113,11 @@ const SettingsSalesChannelsPage = lazy(() =>
     default: m.SettingsSalesChannelsPage,
   })),
 )
+const SettingsChannelConnectionPage = lazy(() =>
+  import('@/pages/settings/SettingsChannelConnectionPage').then((m) => ({
+    default: m.SettingsChannelConnectionPage,
+  })),
+)
 const SettingsConfirmationPage = lazy(() =>
   import('@/pages/settings/SettingsConfirmationPage').then((m) => ({
     default: m.SettingsConfirmationPage,
@@ -407,6 +412,14 @@ const router = createBrowserRouter([
                         element: (
                           <LazySettings>
                             <SettingsSalesChannelsPage />
+                          </LazySettings>
+                        ),
+                      },
+                      {
+                        path: 'canaux-vente/:channelId',
+                        element: (
+                          <LazySettings>
+                            <SettingsChannelConnectionPage />
                           </LazySettings>
                         ),
                       },
