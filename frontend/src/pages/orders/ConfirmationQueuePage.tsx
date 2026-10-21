@@ -2208,7 +2208,6 @@ export function ConfirmationQueuePage() {
                     <Truck className="size-4" />
                   </span>
                   <span className={cn('text-[13px] font-semibold', dt.primary)}>Livraison</span>
-                  <span className={cn('text-[12px]', dt.secondary)}>Ce que le livreur verra et devra encaisser</span>
                 </div>
 
                 <div className="grid gap-2.5 sm:grid-cols-[170px_minmax(0,1fr)]">
@@ -2238,11 +2237,6 @@ export function ConfirmationQueuePage() {
                         {order.currency}
                       </span>
                     </span>
-                    {order.shippingFee === 0 ? (
-                      <span className="text-[12px] font-medium text-emerald-600 dark:text-emerald-400">
-                        Livraison gratuite
-                      </span>
-                    ) : null}
                   </label>
 
                   <button
@@ -2270,11 +2264,6 @@ export function ConfirmationQueuePage() {
                       <span className={cn('block text-[13px] font-semibold leading-5', dt.primary)}>
                         Ouverture du colis
                       </span>
-                      <span className={cn('block text-[12px] leading-4', dt.secondary)}>
-                        {packageOpen
-                          ? 'Autorisée : le client vérifie avant de payer'
-                          : 'Non autorisée : colis scellé à la livraison'}
-                      </span>
                     </span>
                     <span className="pointer-events-none shrink-0">
                       <Switch checked={packageOpen} tabIndex={-1} />
@@ -2287,7 +2276,7 @@ export function ConfirmationQueuePage() {
                     Remarque pour le livreur
                     <span className="inline-flex items-center gap-1 rounded-full bg-neutral-200/70 px-1.5 py-0.5 text-[11px] font-medium text-neutral-600 dark:bg-white/[0.08] dark:text-neutral-300">
                       <Printer className="size-3" />
-                      Imprimée sur le bon
+                      Imprimée
                     </span>
                   </span>
                   <textarea
@@ -2300,28 +2289,9 @@ export function ConfirmationQueuePage() {
                       void patchCurrent({ deliveryNote: deliveryNote || null })
                     }}
                     rows={deliveryNoteFocus ? 3 : 1}
-                    placeholder="ex. appeler avant d’arriver, après 17h…"
+                    placeholder="ex. appeler avant, après 17h"
                     className="w-full resize-none rounded-lg border border-neutral-200 bg-white px-2.5 py-2 text-[13px] outline-none focus:border-neutral-400 dark:border-white/10 dark:bg-[#1c1c1c]"
                   />
-                  <span className="flex flex-wrap gap-1.5">
-                    {['Appeler avant d’arriver', 'Après 17h', 'Laisser chez le voisin', 'Paiement en espèces'].map(
-                      (preset) => (
-                        <button
-                          key={preset}
-                          type="button"
-                          onClick={() => {
-                            const base = deliveryNote.trim()
-                            const next = base ? `${base} · ${preset}` : preset
-                            setDeliveryNote(next)
-                            void patchCurrent({ deliveryNote: next })
-                          }}
-                          className="inline-flex h-7 items-center rounded-full border border-neutral-200 bg-white px-2.5 text-[12px] font-medium text-neutral-600 transition-colors hover:bg-neutral-100 dark:border-white/10 dark:bg-white/[0.04] dark:text-neutral-300 dark:hover:bg-white/[0.08]"
-                        >
-                          + {preset}
-                        </button>
-                      ),
-                    )}
-                  </span>
                 </label>
 
                 {internalNoteOpen || internalNote ? (
@@ -2329,9 +2299,6 @@ export function ConfirmationQueuePage() {
                     <span className="flex items-center gap-1.5 text-[12px] font-medium text-amber-800 dark:text-amber-200">
                       <EyeOff className="size-3.5" />
                       Note interne
-                      <span className="font-normal text-amber-600/80 dark:text-amber-200/60">
-                        visible par l’équipe uniquement, jamais imprimée
-                      </span>
                     </span>
                     <textarea
                       value={internalNote}
@@ -2341,7 +2308,7 @@ export function ConfirmationQueuePage() {
                         void patchCurrent({ internalNote: internalNote || null })
                       }}
                       rows={2}
-                      placeholder="ex. client méfiant, rappeler le matin…"
+                      placeholder="Note interne…"
                       className="w-full resize-none rounded-lg border border-amber-200/80 bg-white px-2.5 py-2 text-[13px] outline-none focus:border-amber-400 dark:border-amber-500/20 dark:bg-[#1c1c1c]"
                     />
                   </label>
@@ -2353,7 +2320,6 @@ export function ConfirmationQueuePage() {
                   >
                     <StickyNote className="size-4" />
                     Ajouter une note interne
-                    <span className="text-[12px] font-normal text-neutral-400">(jamais imprimée)</span>
                   </button>
                 )}
               </div>
