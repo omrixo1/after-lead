@@ -27,6 +27,8 @@ export type InventorySettingsView = {
   pushStockToChannel: boolean
   defaultReorderPoint: number
   lowStockNotify: boolean
+  /** Seuil d’alerte QC (heures en contrôle qualité). */
+  qcAlertHours: number
   stockRules: StockRulePreset
   stockRuleVersion: number
   /** Création de commande : étape initiale des manuelles (null = défaut du statut). */
@@ -82,6 +84,7 @@ export class InventorySettingsService {
       pushStockToChannel: false, // bientôt
       defaultReorderPoint: row.defaultReorderPoint,
       lowStockNotify: row.lowStockNotify,
+      qcAlertHours: row.qcAlertHours ?? 48,
       stockRules: parseStockRules(row.stockRules),
       stockRuleVersion: row.stockRuleVersion,
       manualOrderStageId: row.manualOrderStageId ?? null,
@@ -111,6 +114,7 @@ export class InventorySettingsService {
       stockRules: StockRulePreset
       manualOrderStageId: string | null
       manualOrderShippingFee: number
+      qcAlertHours: number
     }>,
     role?: MembershipRole | null,
   ) {
@@ -118,6 +122,13 @@ export class InventorySettingsService {
     const data: Prisma.TenantInventorySettingsUpdateInput = {}
     if (patch.allowConfirmUnmapped != null) data.allowConfirmUnmapped = patch.allowConfirmUnmapped
     if (patch.lowStockNotify != null) data.lowStockNotify = patch.lowStockNotify
+    if (patch.qcAlertHours != null) {
+      const hours = Math.floor(patch.qcAlertHours)
+      if (!Number.isFinite(hours) || hours < 1 || hours > 720) {
+        throw new BadRequestException('qcAlertHours invalide (1 à 720)')
+      }
+      data.qcAlertHours = hours
+    }
     if (patch.defaultReorderPoint != null) {
       if (patch.defaultReorderPoint < 0) throw new BadRequestException('defaultReorderPoint invalide')
       data.defaultReorderPoint = Math.floor(patch.defaultReorderPoint)

@@ -55,6 +55,7 @@ export class StockService {
       warehouseSelectionMode: 'DEFAULT' | 'PRIORITY' | 'PROXIMITY'
       manualOrderStageId: string | null
       manualOrderShippingFee: number
+      qcAlertHours: number
     }>,
     role?: import('@prisma/client').MembershipRole | null,
   ) {

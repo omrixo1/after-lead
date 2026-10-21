@@ -30,6 +30,7 @@ import { ChannelInventoryService } from './channel-inventory.service'
 import { InventorySettingsService } from './inventory-settings.service'
 import { OrderLineBackfillService } from '../orders/order-line-backfill.service'
 import { ProductsService } from './products.service'
+import { QcStockService } from './qc-stock.service'
 import { StockRuleService } from './stock-rule.service'
 import { ShopifyCatalogSyncService } from './shopify-catalog-sync.service'
 import { StockService } from './stock.service'
@@ -53,6 +54,7 @@ export class InventoryController {
     private readonly shopifyCatalog: ShopifyCatalogSyncService,
     private readonly catalogCompare: CatalogCompareService,
     private readonly inventorySettings: InventorySettingsService,
+    private readonly qcStock: QcStockService,
     private readonly channelInventory: ChannelInventoryService,
     private readonly connections: ConnectionsService,
     private readonly registry: AppRegistry,
@@ -640,10 +642,20 @@ export class InventoryController {
       warehouseSelectionMode: WarehouseSelectionMode | 'DEFAULT' | 'PRIORITY' | 'PROXIMITY'
       manualOrderStageId: string | null
       manualOrderShippingFee: number
+      qcAlertHours: number
     }>,
   ) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
     return this.stock.patchSettings(tenantId, body, req.user.membershipRole ?? undefined)
+  }
+
+  /** Articles bloqués en contrôle qualité (variante × entrepôt, âge FIFO). */
+  @RequirePermission('inventory.view')
+  @Get('qc-items')
+  @TenantRoles(...ALL)
+  async qcItems(@Req() req: AuthedRequest) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    return this.qcStock.listQcItems(tenantId)
   }
 
   @RequirePermission('products.settings')

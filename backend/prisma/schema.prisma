@@ -1510,6 +1510,8 @@ model TenantInventorySettings {
   defaultReorderPoint   Int     @default(0)
   /// Notification in-app stock bas.
   lowStockNotify        Boolean @default(true)
+  /// Alerte Supervision : articles en contrôle qualité depuis plus de N heures.
+  qcAlertHours          Int     @default(48)
   /// Preset courant : reserveAt, deductAt, failedDeliveryRestock.
   stockRules            Json    @default("{}")
   stockRuleVersion      Int     @default(1)
