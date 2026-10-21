@@ -8,26 +8,34 @@ import {
   ChevronDown,
   ClipboardCopy,
   Copy,
+  EyeOff,
   Flame,
   FlaskConical,
   HelpCircle,
+  History,
   ListOrdered,
   Loader2,
   MapPinOff,
   Minus,
   Package,
+  PackageOpen,
   PackageX,
   Pause,
   Phone,
+  PhoneCall,
   PhoneForwarded,
   PhoneMissed,
   PhoneOff,
   Play,
   Plus,
+  Printer,
+  ShoppingBag,
   SkipForward,
   Square,
+  StickyNote,
   Target,
   Trash2,
+  Truck,
   Volume2,
   VolumeX,
   XCircle,
@@ -2192,48 +2200,94 @@ export function ConfirmationQueuePage() {
                 </div>
               </div>
 
-              {/* Livraison : une rangée compacte */}
-              <div className="flex flex-wrap items-end gap-x-4 gap-y-2 rounded-lg border border-neutral-200 bg-neutral-50/80 px-3 py-2.5 dark:border-white/10 dark:bg-white/[0.03]">
-                <label className="grid gap-1">
-                  <span className="text-[12px] font-medium text-neutral-600 dark:text-neutral-300">
-                    Frais de livraison
+              {/* Livraison : carte claire, grosses cibles, remarques en 1 clic */}
+              <div className="space-y-3 rounded-xl border border-neutral-200 bg-neutral-50/70 px-3 py-3 dark:border-white/10 dark:bg-white/[0.03]">
+                <div className="flex items-center gap-2">
+                  <span className="inline-flex size-7 items-center justify-center rounded-lg bg-white text-neutral-500 dark:bg-white/[0.06] dark:text-neutral-300">
+                    <Truck className="size-4" />
                   </span>
-                  <span className="inline-flex items-center gap-1">
-                    <input
-                      type="number"
-                      min={0}
-                      step="0.5"
-                      defaultValue={order.shippingFee}
-                      key={`fee-${order.id}-${order.shippingFee}`}
-                      onBlur={(e) => {
-                        const v = Number(e.target.value)
-                        if (!Number.isNaN(v) && v !== order.shippingFee) {
-                          void patchCurrent({ shippingFee: v })
-                        }
-                      }}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter') (e.target as HTMLInputElement).blur()
-                      }}
-                      className="h-10 w-24 rounded-lg border border-neutral-200 bg-white px-2.5 text-[14px] tabular-nums outline-none focus:border-neutral-400 dark:border-white/10 dark:bg-[#1c1c1c]"
-                    />
-                    <span className={cn('text-[13px]', dt.secondary)}>{order.currency}</span>
-                  </span>
-                </label>
-                <label className="flex items-center gap-2 pb-1">
-                  <Switch
-                    checked={packageOpen}
-                    onCheckedChange={(next) => {
+                  <span className={cn('text-[13px] font-semibold', dt.primary)}>Livraison</span>
+                  <span className={cn('text-[12px]', dt.secondary)}>Ce que le livreur verra et devra encaisser</span>
+                </div>
+
+                <div className="grid gap-2.5 sm:grid-cols-[170px_minmax(0,1fr)]">
+                  <label className="grid content-start gap-1">
+                    <span className="text-[12px] font-medium text-neutral-600 dark:text-neutral-300">
+                      Frais de livraison
+                    </span>
+                    <span className="relative block">
+                      <input
+                        type="number"
+                        min={0}
+                        step="0.5"
+                        defaultValue={order.shippingFee}
+                        key={`fee-${order.id}-${order.shippingFee}`}
+                        onBlur={(e) => {
+                          const v = Number(e.target.value)
+                          if (!Number.isNaN(v) && v !== order.shippingFee) {
+                            void patchCurrent({ shippingFee: v })
+                          }
+                        }}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') (e.target as HTMLInputElement).blur()
+                        }}
+                        className="h-11 w-full rounded-lg border border-neutral-200 bg-white pe-12 ps-2.5 text-[15px] font-semibold tabular-nums outline-none focus:border-neutral-400 dark:border-white/10 dark:bg-[#1c1c1c]"
+                      />
+                      <span className="pointer-events-none absolute end-2.5 top-1/2 -translate-y-1/2 text-[12px] font-medium text-neutral-400">
+                        {order.currency}
+                      </span>
+                    </span>
+                    {order.shippingFee === 0 ? (
+                      <span className="text-[12px] font-medium text-emerald-600 dark:text-emerald-400">
+                        Livraison gratuite
+                      </span>
+                    ) : null}
+                  </label>
+
+                  <button
+                    type="button"
+                    aria-pressed={packageOpen}
+                    onClick={() => {
+                      const next = !packageOpen
                       setPackageOpen(next)
                       void patchCurrent({ packageOpen: next })
                     }}
-                  />
-                  <span className="text-[13px] text-neutral-700 dark:text-neutral-200">
-                    Ouverture du colis
-                  </span>
-                </label>
-                <label className="grid min-w-56 flex-1 gap-1">
-                  <span className="text-[12px] font-medium text-neutral-600 dark:text-neutral-300">
-                    Remarque livreur <span className="font-normal text-neutral-400">(imprimée)</span>
+                    className={cn(
+                      'flex min-h-11 items-center gap-2.5 self-end rounded-lg border px-3 py-2 text-left transition-colors',
+                      packageOpen
+                        ? 'border-emerald-300 bg-emerald-50/80 dark:border-emerald-500/30 dark:bg-emerald-500/10'
+                        : 'border-neutral-200 bg-white dark:border-white/10 dark:bg-[#1c1c1c]',
+                    )}
+                  >
+                    <PackageOpen
+                      className={cn(
+                        'size-5 shrink-0',
+                        packageOpen ? 'text-emerald-600 dark:text-emerald-400' : 'text-neutral-400',
+                      )}
+                    />
+                    <span className="min-w-0 flex-1">
+                      <span className={cn('block text-[13px] font-semibold leading-5', dt.primary)}>
+                        Ouverture du colis
+                      </span>
+                      <span className={cn('block text-[12px] leading-4', dt.secondary)}>
+                        {packageOpen
+                          ? 'Autorisée : le client vérifie avant de payer'
+                          : 'Non autorisée : colis scellé à la livraison'}
+                      </span>
+                    </span>
+                    <span className="pointer-events-none shrink-0">
+                      <Switch checked={packageOpen} tabIndex={-1} />
+                    </span>
+                  </button>
+                </div>
+
+                <label className="grid gap-1">
+                  <span className="flex flex-wrap items-center gap-1.5 text-[12px] font-medium text-neutral-600 dark:text-neutral-300">
+                    Remarque pour le livreur
+                    <span className="inline-flex items-center gap-1 rounded-full bg-neutral-200/70 px-1.5 py-0.5 text-[11px] font-medium text-neutral-600 dark:bg-white/[0.08] dark:text-neutral-300">
+                      <Printer className="size-3" />
+                      Imprimée sur le bon
+                    </span>
                   </span>
                   <textarea
                     value={deliveryNote}
@@ -2245,14 +2299,38 @@ export function ConfirmationQueuePage() {
                       void patchCurrent({ deliveryNote: deliveryNote || null })
                     }}
                     rows={deliveryNoteFocus ? 3 : 1}
-                    placeholder="ex. appeler avant, après 17h"
+                    placeholder="ex. appeler avant d’arriver, après 17h…"
                     className="w-full resize-none rounded-lg border border-neutral-200 bg-white px-2.5 py-2 text-[13px] outline-none focus:border-neutral-400 dark:border-white/10 dark:bg-[#1c1c1c]"
                   />
+                  <span className="flex flex-wrap gap-1.5">
+                    {['Appeler avant d’arriver', 'Après 17h', 'Laisser chez le voisin', 'Paiement en espèces'].map(
+                      (preset) => (
+                        <button
+                          key={preset}
+                          type="button"
+                          onClick={() => {
+                            const base = deliveryNote.trim()
+                            const next = base ? `${base} · ${preset}` : preset
+                            setDeliveryNote(next)
+                            void patchCurrent({ deliveryNote: next })
+                          }}
+                          className="inline-flex h-7 items-center rounded-full border border-neutral-200 bg-white px-2.5 text-[12px] font-medium text-neutral-600 transition-colors hover:bg-neutral-100 dark:border-white/10 dark:bg-white/[0.04] dark:text-neutral-300 dark:hover:bg-white/[0.08]"
+                        >
+                          + {preset}
+                        </button>
+                      ),
+                    )}
+                  </span>
                 </label>
+
                 {internalNoteOpen || internalNote ? (
-                  <label className="grid w-full gap-1">
-                    <span className="text-[12px] font-medium text-neutral-600 dark:text-neutral-300">
-                      Note interne <span className="font-normal text-neutral-400">(jamais imprimée)</span>
+                  <label className="grid gap-1 rounded-lg border border-amber-200/80 bg-amber-50/60 px-2.5 py-2 dark:border-amber-500/20 dark:bg-amber-500/[0.06]">
+                    <span className="flex items-center gap-1.5 text-[12px] font-medium text-amber-800 dark:text-amber-200">
+                      <EyeOff className="size-3.5" />
+                      Note interne
+                      <span className="font-normal text-amber-600/80 dark:text-amber-200/60">
+                        visible par l’équipe uniquement, jamais imprimée
+                      </span>
                     </span>
                     <textarea
                       value={internalNote}
@@ -2262,17 +2340,19 @@ export function ConfirmationQueuePage() {
                         void patchCurrent({ internalNote: internalNote || null })
                       }}
                       rows={2}
-                      placeholder="Visible uniquement en interne"
-                      className="w-full resize-none rounded-lg border border-neutral-200 bg-white px-2.5 py-2 text-[13px] outline-none focus:border-neutral-400 dark:border-white/10 dark:bg-[#1c1c1c]"
+                      placeholder="ex. client méfiant, rappeler le matin…"
+                      className="w-full resize-none rounded-lg border border-amber-200/80 bg-white px-2.5 py-2 text-[13px] outline-none focus:border-amber-400 dark:border-amber-500/20 dark:bg-[#1c1c1c]"
                     />
                   </label>
                 ) : (
                   <button
                     type="button"
                     onClick={() => setInternalNoteOpen(true)}
-                    className="pb-1 text-[13px] font-medium text-neutral-500 underline-offset-2 hover:underline"
+                    className="inline-flex h-9 w-full items-center justify-center gap-1.5 rounded-lg border border-dashed border-neutral-300 text-[13px] font-medium text-neutral-500 transition-colors hover:bg-white dark:border-white/15 dark:text-neutral-300 dark:hover:bg-white/[0.04]"
                   >
-                    + Note interne
+                    <StickyNote className="size-4" />
+                    Ajouter une note interne
+                    <span className="text-[12px] font-normal text-neutral-400">(jamais imprimée)</span>
                   </button>
                 )}
               </div>
@@ -2304,6 +2384,7 @@ export function ConfirmationQueuePage() {
                   <ChevronDown
                     className={cn('size-4 shrink-0 text-neutral-400 transition-transform', !historyOpen && '-rotate-90')}
                   />
+                  <History className="size-4 shrink-0 text-neutral-400" />
                   <span className={cn('text-[13px] font-semibold', dt.primary)}>Historique</span>
                   <span className={cn('text-[12px]', dt.secondary, dt.nums)}>
                     {order.attempts?.length ?? 0} appel{(order.attempts?.length ?? 0) > 1 ? 's' : ''} ·{' '}
@@ -2322,29 +2403,44 @@ export function ConfirmationQueuePage() {
                   ) : null}
                 </button>
                 {historyOpen ? (
-                  <div className="grid gap-3 border-t border-neutral-100 px-3 py-2.5 sm:grid-cols-2 dark:border-white/[0.06]">
+                  <div className="grid gap-4 border-t border-neutral-100 px-3 py-3 sm:grid-cols-2 dark:border-white/[0.06]">
                     <div>
-                      <h4 className={cn('mb-1 text-[12px] font-semibold', dt.primary)}>Appels</h4>
+                      <h4 className={cn('mb-2 flex items-center gap-1.5 text-[12px] font-semibold', dt.primary)}>
+                        <PhoneCall className="size-3.5 text-neutral-400" />
+                        Appels
+                        <span className={cn('rounded-full px-1.5 py-0.5 text-[11px] font-semibold tabular-nums', dt.count)}>
+                          {order.attempts?.length ?? 0}
+                        </span>
+                      </h4>
                       {(order.attempts?.length ?? 0) === 0 ? (
-                        <p className={cn('text-[13px]', dt.secondary)}>Aucune tentative.</p>
+                        <div className="flex flex-col items-center gap-1 rounded-lg border border-dashed border-neutral-200 px-3 py-4 text-center dark:border-white/10">
+                          <PhoneCall className="size-5 text-neutral-300 dark:text-neutral-500" />
+                          <p className={cn('text-[13px] font-medium', dt.primary)}>Aucun appel pour l’instant</p>
+                          <p className={cn('text-[12px]', dt.secondary)}>
+                            L’issue de cet appel s’ajoutera ici automatiquement.
+                          </p>
+                        </div>
                       ) : (
-                        <ul className="max-h-40 divide-y divide-neutral-100 overflow-auto dark:divide-white/[0.06]">
+                        <ul className="max-h-44 space-y-1 overflow-auto pe-1">
                           {order.attempts!.map((a) => {
                             const tone = callOutcomeTone(a.outcome)
                             return (
-                              <li key={a.id} className="flex items-center gap-2 py-1.5">
-                                <span
-                                  className={cn(
-                                    'inline-flex shrink-0 items-center rounded px-1.5 py-0.5 text-[11px] font-semibold',
-                                    tone,
-                                  )}
-                                >
-                                  {OUTCOME_LABELS[a.outcome] || a.outcome}
-                                </span>
-                                <span className={cn('min-w-0 flex-1 truncate text-[12px] tabular-nums', dt.secondary)}>
-                                  {formatHistoryWhen(a.createdAt)}
-                                  {a.agentName ? ` · ${a.agentName}` : ''}
-                                  {a.callbackAt ? ` · rappel ${formatHistoryWhen(a.callbackAt)}` : ''}
+                              <li key={a.id} className="flex items-start gap-2.5 py-1">
+                                <span className={cn('mt-1.5 size-2 shrink-0 rounded-full', tone)} />
+                                <span className="min-w-0 flex-1">
+                                  <span
+                                    className={cn(
+                                      'inline-flex items-center rounded px-1.5 py-0.5 text-[11px] font-semibold',
+                                      tone,
+                                    )}
+                                  >
+                                    {OUTCOME_LABELS[a.outcome] || a.outcome}
+                                  </span>
+                                  <span className={cn('mt-0.5 block truncate text-[12px] tabular-nums', dt.secondary)}>
+                                    {formatHistoryWhen(a.createdAt)}
+                                    {a.agentName ? ` · ${a.agentName}` : ''}
+                                    {a.callbackAt ? ` · rappel ${formatHistoryWhen(a.callbackAt)}` : ''}
+                                  </span>
                                 </span>
                               </li>
                             )
@@ -2353,36 +2449,52 @@ export function ConfirmationQueuePage() {
                       )}
                     </div>
                     <div>
-                      <h4 className={cn('mb-1 text-[12px] font-semibold', dt.primary)}>
+                      <h4 className={cn('mb-2 flex items-center gap-1.5 text-[12px] font-semibold', dt.primary)}>
+                        <ShoppingBag className="size-3.5 text-neutral-400" />
                         Commandes précédentes
+                        <span className={cn('rounded-full px-1.5 py-0.5 text-[11px] font-semibold tabular-nums', dt.count)}>
+                          {order.history.count}
+                        </span>
                       </h4>
                       {order.history.items.length === 0 ? (
-                        <p className={cn('text-[13px]', dt.secondary)}>Aucune autre commande.</p>
+                        <div className="flex flex-col items-center gap-1 rounded-lg border border-dashed border-neutral-200 px-3 py-4 text-center dark:border-white/10">
+                          <ShoppingBag className="size-5 text-neutral-300 dark:text-neutral-500" />
+                          <p className={cn('text-[13px] font-medium', dt.primary)}>Aucune commande précédente</p>
+                          <p className={cn('text-[12px]', dt.secondary)}>
+                            C’est la première commande de ce client.
+                          </p>
+                        </div>
                       ) : (
-                        <ul className="max-h-40 divide-y divide-neutral-100 overflow-auto dark:divide-white/[0.06]">
+                        <ul className="max-h-44 space-y-1 overflow-auto pe-1">
                           {order.history.items.map((h) => {
                             const bad = h.status === 'RETURNED' || h.status === 'CANCELLED'
                             return (
                               <li
                                 key={h.id}
                                 className={cn(
-                                  'flex items-center gap-2 py-1.5',
-                                  bad && 'bg-red-50/50 dark:bg-red-950/20',
+                                  'rounded-md px-2 py-1.5',
+                                  bad && 'bg-red-50/60 dark:bg-red-950/20',
                                 )}
                               >
-                                <span className={cn('shrink-0 font-mono text-[12px] font-semibold', dt.nums, dt.primary)}>
-                                  {formatOrderRef(h.externalNumber, h.id)}
+                                <span className="flex items-center gap-2">
+                                  <span className={cn('shrink-0 font-mono text-[12px] font-semibold', dt.nums, dt.primary)}>
+                                    {formatOrderRef(h.externalNumber, h.id)}
+                                  </span>
+                                  <span
+                                    className={cn(
+                                      'inline-flex shrink-0 items-center rounded px-1.5 py-0.5 text-[11px] font-semibold',
+                                      orderStatusTone(h.status),
+                                    )}
+                                  >
+                                    {orderStatusLabelFr(h.status)}
+                                  </span>
+                                  <span className={cn('ms-auto shrink-0 text-[12px] font-semibold tabular-nums', dt.primary, dt.nums)}>
+                                    {money(h.total, h.currency)}
+                                  </span>
                                 </span>
-                                <span
-                                  className={cn(
-                                    'inline-flex shrink-0 items-center rounded px-1.5 py-0.5 text-[11px] font-semibold',
-                                    orderStatusTone(h.status),
-                                  )}
-                                >
-                                  {orderStatusLabelFr(h.status)}
-                                </span>
-                                <span className={cn('ms-auto shrink-0 text-[12px] font-semibold tabular-nums', dt.primary, dt.nums)}>
-                                  {money(h.total, h.currency)}
+                                <span className={cn('mt-0.5 block text-[12px] tabular-nums', dt.secondary)}>
+                                  {formatHistoryWhen(h.createdAt)}
+                                  {h.actorName ? ` · ${h.actorName}` : ''}
                                 </span>
                               </li>
                             )
