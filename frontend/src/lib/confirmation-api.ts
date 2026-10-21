@@ -35,6 +35,7 @@ export type CallOutcome =
   | 'postpone'
 
 export type RecallPreset =
+  | '15m'
   | '30m'
   | '1h'
   | '2h'
@@ -197,6 +198,8 @@ export type ConfirmationOrderCard = {
   maxRecalls?: number
   needsReviewAt?: string | null
   callbackAt: string | null
+  /** Dernière modification reçue depuis la boutique connectée. */
+  externalChangedAt?: string | null
   attempts?: ConfirmationAttemptRow[]
   slaBreach: boolean
   customerName: string

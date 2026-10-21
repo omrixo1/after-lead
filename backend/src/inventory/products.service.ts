@@ -1424,6 +1424,8 @@ export class ProductsService {
         sku: v.sku,
         barcode: v.barcode,
         imageUrl: v.imageUrl ?? v.product.imageUrl,
+        /** Prix de vente catalogue (ajout de ligne au panier en confirmation). */
+        price: Number(v.price ?? 0),
         available,
         byWarehouse,
         exactMatch: exactIds.has(v.id),

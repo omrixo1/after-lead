@@ -97,6 +97,7 @@ export function resolveRecallAt(
   if (preset === 'custom' && customIso) {
     return clampToWorkingHours(new Date(customIso), settings)
   }
+  if (preset === '15m') return addMinutesClampedToWorkday(now, 15, settings)
   if (preset === '30m') return addMinutesClampedToWorkday(now, 30, settings)
   if (preset === '1h') return addMinutesClampedToWorkday(now, 60, settings)
   if (preset === '2h') return addMinutesClampedToWorkday(now, 120, settings)

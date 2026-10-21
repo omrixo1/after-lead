@@ -558,6 +558,8 @@ export type VariantSearchHit = {
   sku: string | null
   barcode?: string | null
   imageUrl?: string | null
+  /** Prix de vente catalogue. */
+  price?: number
   available: number
   byWarehouse?: Array<{
     warehouseId: string

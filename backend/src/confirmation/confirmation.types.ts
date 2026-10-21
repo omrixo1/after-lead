@@ -47,6 +47,7 @@ export type CallOutcome =
   | 'postpone'
 
 export type RecallPreset =
+  | '15m'
   | '30m'
   | '1h'
   | '2h'

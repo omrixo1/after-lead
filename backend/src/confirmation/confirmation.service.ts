@@ -1797,6 +1797,8 @@ export class ConfirmationService {
           )?.maxAttempts ?? 5,
         needsReviewAt: order.needsReviewAt?.toISOString() ?? null,
         callbackAt: order.callbackAt?.toISOString() ?? null,
+        /** Dernière modification reçue depuis la boutique connectée. */
+        externalChangedAt: order.externalChangedAt?.toISOString() ?? null,
         attempts: attempts.map((a) => ({
           id: a.id,
           outcome: a.outcome,

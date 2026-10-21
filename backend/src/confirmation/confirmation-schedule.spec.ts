@@ -47,6 +47,14 @@ describe('confirmation schedule', () => {
     expect(clamped.getTime()).toBe(late.getTime())
   })
 
+  it('resolveRecallAt 15m preset adds 15 minutes inside the workday', () => {
+    const now = zonedDateTime('Africa/Tunis', 2026, 6, 15, 12, 0)
+    const next = resolveRecallAt('15m', undefined, now, settings)
+    const p = zonedParts(next, 'Africa/Tunis')
+    expect(p.hour).toBe(12)
+    expect(p.minute).toBe(15)
+  })
+
   it('resolveRecallAt tomorrow morning / afternoon', () => {
     const now = zonedDateTime('Africa/Tunis', 2026, 6, 15, 14, 0)
     const morning = resolveRecallAt('tomorrow_morning', undefined, now, settings)
