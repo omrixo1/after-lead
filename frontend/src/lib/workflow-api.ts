@@ -104,16 +104,4 @@ export function moveOrderToStage(token: string, orderId: string, stageId: string
   })
 }
 
-export function fetchOutcomeRoutes(token: string) {
-  return apiFetch<{ routes: Record<string, string> }>('/workflow/outcomes', { token })
-}
-
-export function setOutcomeRoute(token: string, outcome: string, stageId: string | null) {
-  return apiFetch(`/workflow/outcomes/${outcome}`, {
-    method: 'PATCH',
-    token,
-    body: JSON.stringify({ stageId }),
-  })
-}
-
 

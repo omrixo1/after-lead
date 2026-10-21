@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import { Link } from 'react-router-dom'
 import {
   DndContext,
   PointerSensor,
@@ -34,29 +35,14 @@ import type { OrderStatusApi } from '@/lib/orders-api'
 import {
   createStage,
   deleteStage,
-  fetchOutcomeRoutes,
   fetchWorkflow,
   reorderStages,
-  setOutcomeRoute,
   updateStage,
   type WorkflowPhase,
   type WorkflowStage,
 } from '@/lib/workflow-api'
 import { cn } from '@/lib/utils'
-import {
-  SettingsPageSkeleton,
-  SettingsSection,
-  sx,
-} from '@/pages/settings/settings-ui'
-
-const OUTCOMES: Array<{ id: string; label: string }> = [
-  { id: 'confirmed', label: 'Confirmé' },
-  { id: 'hesitant', label: 'Hésitant' },
-  { id: 'recall', label: 'Rappeler' },
-  { id: 'no_answer', label: 'Ne répond pas' },
-  { id: 'cancelled', label: 'Annulé' },
-  { id: 'unreachable', label: 'Injoignable' },
-]
+import { SettingsPageSkeleton, sx } from '@/pages/settings/settings-ui'
 
 type GlobalRow = {
   status: OrderStatusApi
@@ -94,7 +80,6 @@ export function WorkflowPage() {
   const [palette, setPalette] = useState<string[]>([])
   const [globals, setGlobals] = useState<GlobalRow[]>([])
   const [query, setQuery] = useState('')
-  const [routes, setRoutes] = useState<Record<string, string>>({})
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [draft, setDraft] = useState<Draft | null>(null)
@@ -109,14 +94,10 @@ export function WorkflowPage() {
 
   async function reload() {
     if (!token) return
-    const [catalog, outcomeRes] = await Promise.all([
-      fetchWorkflow(token),
-      fetchOutcomeRoutes(token),
-    ])
+    const catalog = await fetchWorkflow(token)
     setStages(catalog.stages)
     setPalette(catalog.palette)
     setGlobals(catalog.globalStatuses)
-    setRoutes(outcomeRes.routes)
   }
 
   useEffect(() => {
@@ -128,6 +109,14 @@ export function WorkflowPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [token])
 
+
+  const visibleCountByStatus = useMemo(() => {
+    const counts = new Map<string, number>()
+    for (const stage of stages) {
+      counts.set(stage.globalStatus, (counts.get(stage.globalStatus) ?? 0) + 1)
+    }
+    return counts
+  }, [stages])
 
   const filteredStages = useMemo(() => {
     const needle = query.trim().toLowerCase()
@@ -371,6 +360,7 @@ export function WorkflowPage() {
                         return next
                       })
                     }
+                    showDefaultBadge={(visibleCountByStatus.get(stage.globalStatus) ?? 0) >= 2}
                     statusColor={globals.find((global) => global.status === stage.globalStatus)?.color ?? stage.color}
                     onOpen={() => openEdit(stage)}
                     onToggle={(enabled) => void onToggle(stage, enabled)}
@@ -385,46 +375,15 @@ export function WorkflowPage() {
         ) : null}
       </div>
 
-      <div className="mt-8">
-        <SettingsSection title="Issues d’appel" description="Optionnel. Sinon la commande va dans l’étape par défaut du nouveau statut.">
-          <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
-            {OUTCOMES.map((outcome) => (
-              <label key={outcome.id} className="flex flex-col gap-1 text-[13px]">
-                <span className={sx.label}>{outcome.label}</span>
-                <select
-                  className={sx.control}
-                  value={routes[outcome.id] ?? ''}
-                  onChange={(event) => {
-                    const stageId = event.target.value || null
-                    setRoutes((prev) => {
-                      const next = { ...prev }
-                      if (stageId) next[outcome.id] = stageId
-                      else delete next[outcome.id]
-                      return next
-                    })
-                    if (token) void setOutcomeRoute(token, outcome.id, stageId)
-                  }}
-                >
-                  <option value="">Étape par défaut du statut</option>
-                  {globals.map((global) => {
-                    const group = stages.filter((stage) => stage.enabled && stage.globalStatus === global.status)
-                    if (!group.length) return null
-                    return (
-                      <optgroup key={global.status} label={global.label}>
-                        {group.map((stage) => (
-                          <option key={stage.id} value={stage.id}>
-                            {stage.name}
-                          </option>
-                        ))}
-                      </optgroup>
-                    )
-                  })}
-                </select>
-              </label>
-            ))}
-          </div>
-        </SettingsSection>
-      </div>
+      <p className="mt-3 text-[13px] text-neutral-500 dark:text-neutral-400">
+        Où vont les commandes après un appel ?{' '}
+        <Link
+          to="/app/settings/confirmation"
+          className="font-medium text-neutral-700 underline-offset-2 hover:underline dark:text-neutral-200"
+        >
+          Réglages → Confirmation
+        </Link>
+      </p>
 
       <Sheet open={Boolean(draft)} onOpenChange={(open) => { if (!open) setDraft(null) }}>
         <SheetContent className="w-full gap-0 overflow-hidden p-0 max-sm:w-full! sm:max-w-[520px]">
@@ -815,6 +774,7 @@ function StatusSelect({
 function FlatStageRow({
   stage,
   statusColor,
+  showDefaultBadge,
   checked,
   onCheck,
   onOpen,
@@ -822,6 +782,8 @@ function FlatStageRow({
 }: {
   stage: WorkflowStage
   statusColor: string
+  /** Badge « Défaut » seulement si le statut a 2+ étapes visibles (sinon c’est du bruit). */
+  showDefaultBadge: boolean
   checked: boolean
   onCheck: (checked: boolean) => void
   onOpen: () => void
@@ -865,7 +827,7 @@ function FlatStageRow({
       <td className="px-3 py-2">
         <span className="flex items-center gap-2">
           <span className="truncate text-[13px] font-medium">{stage.name}</span>
-          {stage.isDefault ? (
+          {stage.isDefault && showDefaultBadge ? (
             <span className="shrink-0 rounded-full bg-neutral-100 px-1.5 py-0.5 text-[10px] font-medium text-neutral-500 dark:bg-neutral-800 dark:text-neutral-400">
               Défaut
             </span>
@@ -876,14 +838,16 @@ function FlatStageRow({
         ) : null}
       </td>
       <td className="px-3 py-2 text-neutral-500">
-        <span className="inline-flex items-center gap-1.5">
-          <span className="size-2.5 shrink-0 rounded-full" style={{ background: statusColor }} />
-          {stage.globalLabel}
-        </span>
+        {stage.name.trim().toLowerCase() !== stage.globalLabel.trim().toLowerCase() ? (
+          <span className="inline-flex items-center gap-1.5">
+            <span className="size-2.5 shrink-0 rounded-full" style={{ background: statusColor }} />
+            {stage.globalLabel}
+          </span>
+        ) : null}
       </td>
       <td className="whitespace-nowrap px-3 py-2 text-right">
         {stage.teams.length === 0 ? (
-          <span className="text-neutral-500">Équipes non restreintes</span>
+          <span className="text-neutral-400 dark:text-neutral-500">Toutes</span>
         ) : (
           <span className="flex flex-wrap justify-end gap-1">
             {stage.teams.map((team) => (
