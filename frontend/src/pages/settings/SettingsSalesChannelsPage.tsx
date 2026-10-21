@@ -4,7 +4,20 @@ import { Loader2, Plus } from 'lucide-react'
 
 import { canManageApps } from '@/auth/access'
 import { useAuth } from '@/auth/auth-context'
-import { DropdownMenuItem, RowActions, ROW_ACTIONS_COLUMN_CLASS } from '@/components/ui/dropdown-menu'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog'
+import {
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  RowActions,
+  ROW_ACTIONS_COLUMN_CLASS,
+} from '@/components/ui/dropdown-menu'
 import { Switch } from '@/components/ui/switch'
 import {
   Sheet,
@@ -19,8 +32,10 @@ import {
   CONNECTION_STATE_LABEL,
   INTEGRATION_LABEL,
   createChannel,
+  deleteChannel,
   fetchBoutiques,
   fetchChannels,
+  restoreChannel,
   setDefaultChannel,
   updateChannel,
   type BoutiqueView,
@@ -51,19 +66,31 @@ type Draft = {
   connectionId: string
 }
 
-function StatePill({ state }: { state: ChannelConnectionState }) {
+function StatePill({
+  state,
+  onClick,
+}: {
+  state: ChannelConnectionState
+  onClick?: () => void
+}) {
+  const classes = cn(
+    'rounded-full px-2 py-0.5 text-[11px] font-medium',
+    state === 'connected' && 'bg-green-50 text-green-700 dark:bg-green-500/10 dark:text-green-300',
+    state === 'action_required' && 'bg-amber-50 text-amber-800 dark:bg-amber-500/10 dark:text-amber-300',
+    state === 'pending' && 'bg-neutral-100 text-neutral-600 dark:bg-white/[0.06] dark:text-neutral-300',
+    (state === 'soon' || state === 'none') && 'bg-neutral-100 text-neutral-500 dark:bg-white/[0.06] dark:text-neutral-400',
+    onClick && 'cursor-pointer transition hover:underline',
+  )
+  if (!onClick) return <span className={classes}>{CONNECTION_STATE_LABEL[state]}</span>
   return (
-    <span
-      className={cn(
-        'rounded-full px-2 py-0.5 text-[11px] font-medium',
-        state === 'connected' && 'bg-green-50 text-green-700 dark:bg-green-500/10 dark:text-green-300',
-        state === 'action_required' && 'bg-amber-50 text-amber-800 dark:bg-amber-500/10 dark:text-amber-300',
-        state === 'pending' && 'bg-neutral-100 text-neutral-600 dark:bg-white/[0.06] dark:text-neutral-300',
-        (state === 'soon' || state === 'none') && 'bg-neutral-100 text-neutral-500 dark:bg-white/[0.06] dark:text-neutral-400',
-      )}
+    <button
+      type="button"
+      onClick={onClick}
+      title="Ouvrir la page de connexion"
+      className={classes}
     >
       {CONNECTION_STATE_LABEL[state]}
-    </span>
+    </button>
   )
 }
 
@@ -80,6 +107,16 @@ export function SettingsSalesChannelsPage() {
   const [connections, setConnections] = useState<AppConnectionRow[]>([])
   const [saving, setSaving] = useState(false)
   const [busyId, setBusyId] = useState<string | null>(null)
+  const [showArchived, setShowArchived] = useState(false)
+  const [archivedItems, setArchivedItems] = useState<SalesChannelView[]>([])
+  const [deleteState, setDeleteState] = useState<{
+    channel: SalesChannelView
+    mode: 'archive' | 'transfer'
+    targetId: string
+    ack: boolean
+    newDefaultId: string
+    busy: boolean
+  } | null>(null)
 
   const linkedConnectionIds = useMemo(
     () => new Set(items.map((c) => c.connection?.id).filter(Boolean) as string[]),
@@ -103,10 +140,25 @@ export function SettingsSalesChannelsPage() {
     }
   }
 
+  async function loadArchived() {
+    if (!token) return
+    try {
+      const res = await fetchChannels(token, true)
+      setArchivedItems(res.items)
+    } catch {
+      setArchivedItems([])
+    }
+  }
+
   useEffect(() => {
     void load()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [token])
+
+  useEffect(() => {
+    if (showArchived) void loadArchived()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [showArchived])
 
   useEffect(() => {
     if (!token || !draft || (draft.integration !== 'shopify' && draft.integration !== 'woocommerce')) {
@@ -119,6 +171,7 @@ export function SettingsSalesChannelsPage() {
   }, [token, draft?.integration])
 
   const defaultChannel = items.find((c) => c.id === defaultChannelId) ?? null
+  const visibleItems = showArchived ? archivedItems : items
 
   async function save() {
     if (!token || !draft || saving) return
@@ -183,6 +236,75 @@ export function SettingsSalesChannelsPage() {
     }
   }
 
+  async function restore(c: SalesChannelView) {
+    if (!token) return
+    setBusyId(c.id)
+    try {
+      await restoreChannel(token, c.id)
+      showSuccess('Canal restauré')
+      await Promise.all([load(), loadArchived()])
+    } catch (e) {
+      showError(e instanceof Error ? e.message : 'Action impossible')
+    } finally {
+      setBusyId(null)
+    }
+  }
+
+  function openDelete(c: SalesChannelView) {
+    const others = items.filter((x) => x.id !== c.id)
+    const sameBoutique = others.find((x) => x.boutique.id === c.boutique.id)
+    setDeleteState({
+      channel: c,
+      mode: 'archive',
+      targetId: (sameBoutique ?? others[0])?.id ?? '',
+      ack: false,
+      newDefaultId: others.find((x) => x.active)?.id ?? others[0]?.id ?? '',
+      busy: false,
+    })
+  }
+
+  async function confirmDelete() {
+    if (!token || !deleteState || deleteState.busy) return
+    const { channel, mode, targetId, ack } = deleteState
+    setDeleteState({ ...deleteState, busy: true })
+    try {
+      const res = await deleteChannel(token, channel.id, {
+        mode: channel.ordersCount > 0 ? mode : 'delete',
+        ...(mode === 'transfer' && channel.ordersCount > 0
+          ? { targetChannelId: targetId }
+          : {}),
+        acknowledgeDisconnect: ack,
+      })
+      showSuccess(
+        res.action === 'archived'
+          ? 'Canal archivé'
+          : res.action === 'transferred'
+            ? `${res.movedCount ?? 0} commande(s) transférée(s), canal supprimé`
+            : 'Canal supprimé',
+      )
+      setDeleteState(null)
+      await Promise.all([load(), loadArchived()])
+    } catch (e) {
+      showError(e instanceof Error ? e.message : 'Action impossible')
+      setDeleteState((s) => (s ? { ...s, busy: false } : s))
+    }
+  }
+
+  async function changeDefaultThenContinue() {
+    if (!token || !deleteState || !deleteState.newDefaultId) return
+    setDeleteState({ ...deleteState, busy: true })
+    try {
+      await setDefaultChannel(token, deleteState.newDefaultId)
+      await load()
+      setDeleteState((s) =>
+        s ? { ...s, channel: { ...s.channel, isDefault: false }, busy: false } : s,
+      )
+    } catch (e) {
+      showError(e instanceof Error ? e.message : 'Action impossible')
+      setDeleteState((s) => (s ? { ...s, busy: false } : s))
+    }
+  }
+
   async function toggleActive(c: SalesChannelView, active: boolean) {
     if (!token) return
     setBusyId(c.id)
@@ -244,10 +366,40 @@ export function SettingsSalesChannelsPage() {
       </div>
 
       <div className="mb-4 flex items-center justify-between gap-3">
-        <p className="text-[13px] text-neutral-500 dark:text-neutral-400">
-          Un canal = une source de commandes. Les intégrations connectées (Shopify, WooCommerce)
-          ont une connexion chacune.
-        </p>
+        <div className="flex items-center gap-3">
+          <div
+            role="tablist"
+            aria-label="Filtre des canaux"
+            className="inline-flex rounded-lg border border-neutral-200 p-0.5 dark:border-white/10"
+          >
+            {(
+              [
+                { id: false, label: 'Canaux' },
+                { id: true, label: 'Archivés' },
+              ] as const
+            ).map((tab) => (
+              <button
+                key={tab.label}
+                type="button"
+                role="tab"
+                aria-selected={showArchived === tab.id}
+                onClick={() => setShowArchived(tab.id)}
+                className={cn(
+                  'h-7 rounded-md px-2.5 text-[12.5px] font-medium transition-colors',
+                  showArchived === tab.id
+                    ? 'bg-neutral-900 text-white dark:bg-white dark:text-neutral-900'
+                    : 'text-neutral-500 hover:text-neutral-800 dark:text-neutral-400 dark:hover:text-neutral-100',
+                )}
+              >
+                {tab.label}
+                {tab.id && archivedItems.length > 0 ? ` (${archivedItems.length})` : ''}
+              </button>
+            ))}
+          </div>
+          <p className="hidden text-[13px] text-neutral-500 lg:block dark:text-neutral-400">
+            Un canal = une source de commandes.
+          </p>
+        </div>
         <button
           type="button"
           onClick={() =>
@@ -280,7 +432,7 @@ export function SettingsSalesChannelsPage() {
             </tr>
           </thead>
           <tbody>
-            {items.map((c) => (
+            {visibleItems.map((c) => (
               <tr
                 key={c.id}
                 className={cn(
@@ -299,6 +451,11 @@ export function SettingsSalesChannelsPage() {
                       <img src={appLogoSrc(c.integration, c.logo ?? undefined)} alt="" className="size-full object-contain" />
                     </span>
                     <span className="font-medium text-neutral-900 dark:text-neutral-50">{c.name}</span>
+                    {c.archivedAt ? (
+                      <span className="rounded-full bg-neutral-100 px-2 py-0.5 text-[11px] font-medium text-neutral-500 dark:bg-white/[0.06] dark:text-neutral-400">
+                        Archivé
+                      </span>
+                    ) : null}
                     {c.isDefault ? (
                       <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-medium text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300">
                         Par défaut
@@ -312,7 +469,14 @@ export function SettingsSalesChannelsPage() {
                     <span className="text-neutral-600 dark:text-neutral-300">
                       {INTEGRATION_LABEL[c.integration] ?? c.integration}
                     </span>
-                    <StatePill state={c.connectionState} />
+                    <StatePill
+                      state={c.connectionState}
+                      onClick={
+                        c.integration === 'shopify' || c.integration === 'woocommerce'
+                          ? () => navigate(`/app/settings/canaux/canaux-vente/${c.id}`)
+                          : undefined
+                      }
+                    />
                   </span>
                 </td>
                 <td className="px-3 py-3 text-neutral-600 dark:text-neutral-300">{c.ordersCount}</td>
@@ -320,13 +484,17 @@ export function SettingsSalesChannelsPage() {
                   {c.lastOrderAt ? new Date(c.lastOrderAt).toLocaleDateString('fr-FR') : '—'}
                 </td>
                 <td className="px-3 py-3">
-                  <Switch
-                    size="sm"
-                    checked={c.active}
-                    disabled={busyId === c.id}
-                    onCheckedChange={(checked) => void toggleActive(c, checked)}
-                    aria-label={`Activer ${c.name}`}
-                  />
+                  {c.archivedAt ? (
+                    <span className="text-neutral-400">—</span>
+                  ) : (
+                    <Switch
+                      size="sm"
+                      checked={c.active}
+                      disabled={busyId === c.id}
+                      onCheckedChange={(checked) => void toggleActive(c, checked)}
+                      aria-label={`Activer ${c.name}`}
+                    />
+                  )}
                 </td>
                 <td className={ROW_ACTIONS_COLUMN_CLASS}>
                   <RowActions label={`Actions pour ${c.name}`} disabled={busyId === c.id}>
@@ -350,22 +518,28 @@ export function SettingsSalesChannelsPage() {
                     >
                       Modifier
                     </DropdownMenuItem>
-                    {!c.isDefault ? (
+                    {!c.isDefault && !c.archivedAt ? (
                       <DropdownMenuItem onSelect={() => void makeDefault(c)}>
                         Définir par défaut
                       </DropdownMenuItem>
                     ) : null}
-                    <DropdownMenuItem onSelect={() => void toggleActive(c, !c.active)}>
-                      {c.active ? 'Désactiver' : 'Activer'}
+                    {c.archivedAt ? (
+                      <DropdownMenuItem onSelect={() => void restore(c)}>
+                        Restaurer
+                      </DropdownMenuItem>
+                    ) : null}
+                    <DropdownMenuSeparator />
+                    <DropdownMenuItem variant="destructive" onSelect={() => openDelete(c)}>
+                      Supprimer
                     </DropdownMenuItem>
                   </RowActions>
                 </td>
               </tr>
             ))}
-            {items.length === 0 ? (
+            {visibleItems.length === 0 ? (
               <tr>
                 <td colSpan={7} className="px-4 py-10 text-center text-neutral-400">
-                  Aucun canal pour le moment.
+                  {showArchived ? 'Aucun canal archivé.' : 'Aucun canal pour le moment.'}
                 </td>
               </tr>
             ) : null}
@@ -506,6 +680,194 @@ export function SettingsSalesChannelsPage() {
           ) : null}
         </SheetContent>
       </Sheet>
+
+      <Dialog
+        open={deleteState !== null}
+        onOpenChange={(open) => {
+          if (!open && !deleteState?.busy) setDeleteState(null)
+        }}
+      >
+        {deleteState ? (
+          <DialogContent>
+            <DialogHeader>
+              <DialogTitle>
+                Supprimer le canal « {deleteState.channel.name} »
+              </DialogTitle>
+              <DialogDescription>
+                {deleteState.channel.isDefault
+                  ? 'Ce canal est le canal par défaut.'
+                  : deleteState.channel.ordersCount > 0
+                    ? `${deleteState.channel.ordersCount} commande(s) sont rattachées à ce canal : l’historique doit rester attribué, la suppression définitive est impossible.`
+                    : 'Ce canal n’a aucune commande : il peut être supprimé définitivement.'}
+              </DialogDescription>
+            </DialogHeader>
+
+            {deleteState.channel.isDefault ? (
+              <div className="grid gap-3">
+                <p className="text-[13px] text-neutral-600 dark:text-neutral-300">
+                  Définissez un autre canal par défaut d’abord, puis vous pourrez supprimer
+                  celui-ci.
+                </p>
+                <label className="grid gap-1 text-[12.5px] font-medium">
+                  Nouveau canal par défaut
+                  <select
+                    aria-label="Nouveau canal par défaut"
+                    className={selectClass}
+                    value={deleteState.newDefaultId}
+                    onChange={(e) =>
+                      setDeleteState({ ...deleteState, newDefaultId: e.target.value })
+                    }
+                  >
+                    {items
+                      .filter((x) => x.id !== deleteState.channel.id && !x.archivedAt)
+                      .map((x) => (
+                        <option key={x.id} value={x.id}>
+                          {x.name} — {x.boutique.name}
+                        </option>
+                      ))}
+                  </select>
+                </label>
+              </div>
+            ) : (
+              <div className="grid gap-3">
+                {deleteState.channel.ordersCount > 0 ? (
+                  <fieldset className="grid gap-2">
+                    <label className="flex cursor-pointer gap-2.5 rounded-lg border border-neutral-200 px-3 py-2.5 dark:border-white/10">
+                      <input
+                        type="radio"
+                        name="delete-mode"
+                        checked={deleteState.mode === 'archive'}
+                        onChange={() => setDeleteState({ ...deleteState, mode: 'archive' })}
+                        className="mt-0.5 accent-neutral-900"
+                      />
+                      <span>
+                        <span className="block text-[13px] font-medium">
+                          Archiver le canal{' '}
+                          <span className="ml-1 rounded-full bg-emerald-50 px-1.5 py-0.5 text-[10.5px] font-medium text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300">
+                            Recommandé
+                          </span>
+                        </span>
+                        <span className="block text-[12px] text-neutral-500">
+                          Masqué des listes et filtres, commandes conservées avec leur canal,
+                          connexion déconnectée. Restaurable depuis l’onglet Archivés.
+                        </span>
+                      </span>
+                    </label>
+                    <label className="flex cursor-pointer gap-2.5 rounded-lg border border-neutral-200 px-3 py-2.5 dark:border-white/10">
+                      <input
+                        type="radio"
+                        name="delete-mode"
+                        checked={deleteState.mode === 'transfer'}
+                        onChange={() => setDeleteState({ ...deleteState, mode: 'transfer' })}
+                        className="mt-0.5 accent-neutral-900"
+                      />
+                      <span className="min-w-0 flex-1">
+                        <span className="block text-[13px] font-medium">
+                          Transférer les commandes vers un autre canal puis supprimer
+                        </span>
+                        <span className="block text-[12px] text-neutral-500">
+                          Les commandes adoptent le canal (et la boutique) choisis, puis ce
+                          canal est supprimé.
+                        </span>
+                        {deleteState.mode === 'transfer' ? (
+                          <select
+                            aria-label="Canal qui recevra les commandes"
+                            className={cn(selectClass, 'mt-2')}
+                            value={deleteState.targetId}
+                            onChange={(e) =>
+                              setDeleteState({ ...deleteState, targetId: e.target.value })
+                            }
+                          >
+                            {items
+                              .filter((x) => x.id !== deleteState.channel.id && !x.archivedAt)
+                              .sort(
+                                (a, b) =>
+                                  Number(b.boutique.id === deleteState.channel.boutique.id) -
+                                  Number(a.boutique.id === deleteState.channel.boutique.id),
+                              )
+                              .map((x) => (
+                                <option key={x.id} value={x.id}>
+                                  {x.name} — {x.boutique.name}
+                                  {x.boutique.id === deleteState.channel.boutique.id
+                                    ? ' (même boutique)'
+                                    : ''}
+                                </option>
+                              ))}
+                          </select>
+                        ) : null}
+                      </span>
+                    </label>
+                  </fieldset>
+                ) : null}
+
+                {deleteState.channel.connection ? (
+                  <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2.5 dark:border-amber-500/20 dark:bg-amber-500/10">
+                    <p className="text-[12.5px] text-amber-900 dark:text-amber-200">
+                      La boutique{' '}
+                      <strong>{deleteState.channel.connection.externalAccountId}</strong> sera
+                      aussi déconnectée : le jeton d’accès sera révoqué et les webhooks
+                      supprimés chez {INTEGRATION_LABEL[deleteState.channel.integration]}.
+                    </p>
+                    <label className="mt-2 flex cursor-pointer items-center gap-2 text-[12.5px] font-medium text-amber-900 dark:text-amber-200">
+                      <input
+                        type="checkbox"
+                        checked={deleteState.ack}
+                        onChange={(e) =>
+                          setDeleteState({ ...deleteState, ack: e.target.checked })
+                        }
+                        className="accent-neutral-900"
+                      />
+                      Je comprends
+                    </label>
+                  </div>
+                ) : null}
+              </div>
+            )}
+
+            <DialogFooter>
+              <button
+                type="button"
+                disabled={deleteState.busy}
+                onClick={() => setDeleteState(null)}
+                className="h-9 rounded-lg border border-neutral-200 px-3 text-[13px] font-medium dark:border-white/10"
+              >
+                Annuler
+              </button>
+              {deleteState.channel.isDefault ? (
+                <button
+                  type="button"
+                  disabled={deleteState.busy || !deleteState.newDefaultId}
+                  onClick={() => void changeDefaultThenContinue()}
+                  className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-primary px-3 text-[13px] font-medium text-white disabled:opacity-60"
+                >
+                  {deleteState.busy ? <Loader2 className="size-4 animate-spin" /> : null}
+                  Définir par défaut et continuer
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  disabled={
+                    deleteState.busy ||
+                    (Boolean(deleteState.channel.connection) && !deleteState.ack) ||
+                    (deleteState.channel.ordersCount > 0 &&
+                      deleteState.mode === 'transfer' &&
+                      !deleteState.targetId)
+                  }
+                  onClick={() => void confirmDelete()}
+                  className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-red-600 px-3 text-[13px] font-medium text-white disabled:opacity-60"
+                >
+                  {deleteState.busy ? <Loader2 className="size-4 animate-spin" /> : null}
+                  {deleteState.channel.ordersCount === 0
+                    ? 'Supprimer définitivement'
+                    : deleteState.mode === 'archive'
+                      ? 'Archiver le canal'
+                      : 'Transférer puis supprimer'}
+                </button>
+              )}
+            </DialogFooter>
+          </DialogContent>
+        ) : null}
+      </Dialog>
 
       {toast ? <SettingsToast message={toast.message} tone={toast.tone} onDismiss={dismiss} /> : null}
     </div>

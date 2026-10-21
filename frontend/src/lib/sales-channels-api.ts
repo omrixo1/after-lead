@@ -37,6 +37,7 @@ export type SalesChannelView = {
   connectionState: ChannelConnectionState
   isDefault: boolean
   active: boolean
+  archivedAt: string | null
   ordersCount: number
   lastOrderAt: string | null
   createdAt: string
@@ -100,11 +101,30 @@ export function deleteBoutique(token: string, id: string) {
   return apiFetch<{ ok: true }>(`/sales-channels/boutiques/${id}`, { token, method: 'DELETE' })
 }
 
-export function fetchChannels(token: string) {
+export function fetchChannels(token: string, archivedOnly = false) {
   return apiFetch<{ defaultChannelId: string | null; items: SalesChannelView[] }>(
-    '/sales-channels/channels',
+    archivedOnly ? '/sales-channels/channels?archived=only' : '/sales-channels/channels',
     { token },
   )
+}
+
+export function deleteChannel(
+  token: string,
+  id: string,
+  body: {
+    mode: 'delete' | 'archive' | 'transfer'
+    targetChannelId?: string
+    acknowledgeDisconnect?: boolean
+  },
+) {
+  return apiFetch<{ ok: true; action: 'deleted' | 'archived' | 'transferred'; movedCount?: number }>(
+    `/sales-channels/channels/${id}`,
+    { token, method: 'DELETE', body: JSON.stringify(body) },
+  )
+}
+
+export function restoreChannel(token: string, id: string) {
+  return apiFetch<{ ok: true }>(`/sales-channels/channels/${id}/restore`, { token, method: 'POST' })
 }
 
 export function createChannel(
