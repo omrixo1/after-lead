@@ -1,6 +1,6 @@
 import { apiFetch } from '@/lib/api'
 import { getApiFetchBase } from '@/lib/api-base'
-import { printLabelsPayload, printPickingPayload } from '@/print/run-print'
+import { printHtmlDocument, printLabelsPayload, printPickingPayload } from '@/print/run-print'
 
 /** Aligné backend `NO_SHIPMENT_LABEL_MESSAGE`. */
 export const NO_SHIPMENT_LABEL_MESSAGE =
@@ -23,6 +23,14 @@ export type CarrierCapabilities = {
   statusUpdates: 'webhook' | 'polling' | 'none'
   pickupRequest: boolean
   cashReport: 'api' | 'file' | 'none'
+  batchCreate?: boolean
+  labelHtml?: boolean
+  changeAddress?: boolean
+  changePhone?: boolean
+  changePrice?: boolean
+  relanceWithFee?: boolean
+  reroute?: boolean
+  exchange?: boolean
 }
 
 export type CarrierAccount = {
@@ -237,6 +245,7 @@ export async function downloadLabelsPdf(token: string, orderIds: string[]) {
 export type LabelsPrintJobResult =
   | { kind: 'labels'; data: PrintLabelsPayload; count: number }
   | { kind: 'carrier_pdf'; printedByCarrier: true; message?: string; orderIds?: string[] }
+  | { kind: 'carrier_html'; html: string; count: number }
   | { kind: 'pdf'; blob: Blob }
 
 /** Données HTML bordereaux (auth) — ou PDF carrier / téléchargement. */
@@ -259,6 +268,7 @@ export async function createLabelsPrintJob(
       kind?: string
       count?: number
       data?: PrintLabelsPayload
+      html?: string
       printedByCarrier?: boolean
       message?: string | string[]
       orderIds?: string[]
@@ -269,6 +279,9 @@ export async function createLabelsPrintJob(
     if (!res.ok) throw new Error(msg)
     if (data.kind === 'labels' && data.data) {
       return { kind: 'labels', data: data.data, count: data.count ?? data.data.labels.length }
+    }
+    if (data.kind === 'carrier_html' && data.html) {
+      return { kind: 'carrier_html', html: data.html, count: data.count ?? orderIds.length }
     }
     if (data.printedByCarrier || data.kind === 'carrier_pdf') {
       return {
@@ -333,6 +346,11 @@ export async function printLabelsFromClick(
   const result = await createLabelsPrintJob(token, orderIds)
   if (result.kind === 'labels') {
     await printLabelsPayload(result.data)
+    return { kind: 'labels', count: result.count }
+  }
+  if (result.kind === 'carrier_html') {
+    // Bordereau transporteur (HTML signé récupéré côté serveur) — même iframe.
+    await printHtmlDocument(result.html)
     return { kind: 'labels', count: result.count }
   }
   if (result.kind === 'carrier_pdf') {

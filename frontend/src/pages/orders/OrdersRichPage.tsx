@@ -198,6 +198,8 @@ type OrderRow = {
   trackingNumber?: string | null
   carrierStatusRaw?: string | null
   deliveryAttempts?: number
+  districtFallback?: string | null
+  deliveryFee?: number | null
   shipmentSyncedAt?: string | null
   shipmentLastError?: string | null
   fulfillmentProvider?: string | null
@@ -501,6 +503,8 @@ function mapListItem(item: OrderListItem): OrderRow {
     trackingNumber: item.trackingNumber ?? null,
     carrierStatusRaw: item.carrierStatusRaw ?? null,
     deliveryAttempts: item.deliveryAttempts ?? 0,
+    districtFallback: item.carrierDistrictFallback ?? null,
+    deliveryFee: item.deliveryFee ?? null,
     shipmentSyncedAt: item.shipmentSyncedAt ?? null,
     shipmentLastError: item.shipmentLastError ?? null,
     fulfillmentProvider: item.fulfillmentProvider ?? null,
@@ -2687,6 +2691,11 @@ export function OrdersRichPage() {
                                 {order.labelPrintedAt ? 'Imprimée' : 'Synchronisée'}
                               </span>
                             ) : null}
+                            {order.districtFallback ? (
+                              <span className="inline-flex shrink-0 rounded bg-amber-100 px-1 py-0.5 text-[10px] font-semibold text-amber-900 dark:bg-amber-950/40 dark:text-amber-200">
+                                {t('orders.intigo.districtFallback')}
+                              </span>
+                            ) : null}
                             {(order.status === 'packing' || order.status === 'ready') &&
                             (order.printCount ?? 0) > 1 ? (
                               <span className="inline-flex shrink-0 rounded bg-amber-100 px-1 py-0.5 text-[10px] font-semibold text-amber-900 dark:bg-amber-950/40 dark:text-amber-200">
@@ -3752,6 +3761,7 @@ export function OrdersRichPage() {
         stockLines={stockPreview?.lines}
         shipBusy={shipBusy}
         onAction={(a, id) => executeOrderAction(a, id, 'drawer')}
+        onCarrierActionDone={() => void loadOrders({ silent: true })}
       />
 
       <ScanBatchModal

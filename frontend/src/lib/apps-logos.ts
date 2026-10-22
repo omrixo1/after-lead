@@ -7,6 +7,7 @@ export const APP_LOGO_SRC: Record<string, string> = {
   'google-sheets': '/apps/google-sheets.svg',
   custom_api: '/apps/custom-api.svg',
   'custom-api': '/apps/custom-api.svg',
+  intigo: '/apps/intigo.svg',
   first_delivery: '/apps/carrier.svg',
   tunisia_express: '/apps/carrier.svg',
   aramex: '/apps/carrier.svg',

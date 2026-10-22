@@ -66,6 +66,8 @@ export type OrderListItem = {
   carrierStatusRaw?: string | null
   carrierUpdatedAt?: string | null
   deliveryAttempts?: number
+  deliveryFee?: number | null
+  carrierDistrictFallback?: string | null
   shipmentSyncedAt?: string | null
   shipmentLastError?: string | null
   fulfillmentProvider?: string | null

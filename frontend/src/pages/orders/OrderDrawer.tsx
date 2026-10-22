@@ -27,6 +27,7 @@ import {
   type OrderUiStatus,
 } from '@/pages/orders/order-actions'
 import { OrderStatusPill } from '@/pages/orders/OrderStatusPill'
+import { IntigoOrderActions } from '@/pages/orders/IntigoOrderActions'
 import { appDateLocale } from '@/lib/date-format'
 
 export type OrderDrawerRow = {
@@ -91,6 +92,8 @@ type Props = {
   stockLines?: StockLine[]
   shipBusy?: boolean
   onAction: (action: OrderAction, orderId: string) => void
+  /** Rechargement après une action transporteur externe (Intigo). */
+  onCarrierActionDone?: () => void
 }
 
 function phoneDigits(phone: string) {
@@ -156,6 +159,7 @@ export function OrderDrawer({
   stockLines,
   shipBusy,
   onAction,
+  onCarrierActionDone,
 }: Props) {
   const [tab, setTab] = useState<TabId>('summary')
 
@@ -557,6 +561,18 @@ export function OrderDrawer({
                       </dd>
                     </div>
                   </dl>
+                  {(order.carrier === 'intigo' || detail?.carrier === 'intigo') ? (
+                    <IntigoOrderActions
+                      orderId={order.internalId}
+                      trackingNumber={detail?.trackingNumber || order.trackingNumber || null}
+                      carrierStatusRaw={detail?.carrierStatusRaw ?? null}
+                      uiStatus={order.status}
+                      districtFallback={detail?.carrierDistrictFallback ?? null}
+                      deliveryFee={detail?.deliveryFee ?? null}
+                      deliveryAttempts={detail?.deliveryAttempts ?? 0}
+                      onDone={onCarrierActionDone}
+                    />
+                  ) : null}
                   {(detail?.shipmentEvents?.length ?? 0) > 0 ? (
                     <ul className="mt-3 max-h-48 space-y-1.5 overflow-auto rounded-lg border border-neutral-100 p-2 text-[12px] dark:border-white/10">
                       {detail!.shipmentEvents!.map((e, i) => (

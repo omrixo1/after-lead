@@ -39,6 +39,7 @@ import {
   type ShipperAccount,
 } from '@/lib/shipper-api'
 import { fetchCarrierAccounts, type CarrierAccount } from '@/lib/shipping-api'
+import { IntigoSettingsPanel } from '@/pages/settings/IntigoSettingsPanel'
 import { ShopifyMerchantFlow } from '@/pages/apps/ShopifyMerchantFlow'
 import { WooCommerceMerchantFlow } from '@/pages/apps/WooCommerceMerchantFlow'
 import { IntegrationLogo, IntegrationStatusPill } from '@/pages/settings/integrations-ui'
@@ -99,6 +100,7 @@ export function SettingsIntegrationDetailPage() {
   const isShopify = provider === 'shopify'
   const isWoo = provider === 'woocommerce'
   const isShipper = provider === 'shipper'
+  const isIntigo = provider === 'intigo'
   const isCarrier = entry?.category === 'carrier' || entry?.group === 'carrier'
 
   function loadAccounts() {
@@ -387,6 +389,8 @@ export function SettingsIntegrationDetailPage() {
                 onError={showError}
               />
             </section>
+          ) : isIntigo ? (
+            <IntigoSettingsPanel />
           ) : isShipper ? (
             <section className="rounded-2xl border border-neutral-200 bg-white p-5 dark:border-neutral-800 dark:bg-neutral-900">
               {shipper?.connected ? (
