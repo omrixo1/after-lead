@@ -160,7 +160,7 @@ function SettingsNavGroup({
           <NavTreeGroup
             anchorRef={anchorRef}
             svgClassName="text-neutral-300 dark:text-neutral-600"
-            className="flex flex-col gap-[2px] ps-[34px]"
+            className="flex flex-col gap-[2px] ps-[36px]"
           >
             {children.map((child) => (
               <NavTreeLink
@@ -196,7 +196,7 @@ export function SettingsLayout() {
           className={cn(
             'w-full shrink-0 border-b border-neutral-200 bg-white p-3',
             'dark:border-neutral-700 dark:bg-neutral-900',
-            'md:sticky md:top-0 md:h-full md:w-[220px] md:overflow-y-auto md:border-b-0 md:border-r md:p-4 md:py-5 md:ps-4 md:pe-3',
+            'md:sticky md:top-0 md:h-full md:w-[220px] md:overflow-y-auto md:border-b-0 md:border-r md:p-4 md:py-5 md:ps-4 md:pe-2',
           )}
         >
           <p className="mb-2 hidden px-2.5 text-[11px] font-medium uppercase tracking-wide text-neutral-500 md:block">

@@ -590,9 +590,64 @@ svg.lucide[class*='lucide-loader'] circle {
   );
 }
 
-/* Connecteurs NavTree : le tracé au survol est une transition CSS sur
-   stroke-dashoffset (paths pré-rendus, aucun re-montage) — voir
-   components/layout/nav-tree.tsx. */
+/* Connecteurs NavTree : paths pré-rendus dans un seul overlay SVG, le
+   survol ne fait que fondu d’opacité — voir components/layout/nav-tree.tsx. */
+
+/* Pastilles NavTree — valeurs exactes de la maquette (sombre / clair).
+   Repos : aucun fond, texte atténué. Survol (non actif) : fond discret,
+   texte éclairci, jamais identique à l’actif. Actif : fond plein doux. */
+.navtree-child-auto {
+  color: #52525b;
+}
+.navtree-child-auto:hover {
+  color: #27272a;
+}
+.dark .navtree-child-auto {
+  color: #a1a1aa;
+}
+.dark .navtree-child-auto:hover {
+  color: #e4e4e7;
+}
+.navtree-child-auto.navtree-active {
+  background-color: #f1f1f3;
+  color: #111111;
+  font-weight: 500;
+}
+.navtree-child-auto.navtree-active:hover {
+  color: #111111;
+}
+.dark .navtree-child-auto.navtree-active {
+  background-color: #26262b;
+  color: #fafafa;
+}
+.dark .navtree-child-auto.navtree-active:hover {
+  color: #fafafa;
+}
+/* Surface toujours sombre (sidebar principale, quel que soit le thème). */
+.navtree-child-on-dark {
+  color: #a1a1aa;
+}
+.navtree-child-on-dark:hover {
+  color: #e4e4e7;
+}
+.navtree-child-on-dark.navtree-active {
+  background-color: #26262b;
+  color: #fafafa;
+  font-weight: 500;
+}
+.navtree-child-on-dark.navtree-active:hover {
+  color: #fafafa;
+}
+/* Pastille de survol glissante (élément unique). */
+.navtree-hoverpill {
+  background-color: #f6f6f8;
+}
+.dark .navtree-hoverpill {
+  background-color: #1c1c20;
+}
+.navtree-hoverpill-on-dark {
+  background-color: #1c1c20;
+}
 
 @keyframes drive-upload-progress {
   0% {

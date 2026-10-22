@@ -22,12 +22,12 @@ import { cn } from '@/lib/utils'
  * Règles visuelles (maquette) :
  * - une ligne verticale fine démarre juste sous l’icône du parent,
  *   alignée sur son centre horizontal ;
- * - seul l’enfant ACTIF reçoit un connecteur : la ligne tourne à angle
- *   arrondi vers la droite et se termine par un petit chevron ouvert
- *   contre l’enfant, qui porte un fond « pill » ;
- * - au survol d’un autre enfant, un second connecteur + pill apparaissent
- *   en plus ; la ligne descend alors jusqu’au plus bas des deux, puis
- *   s’efface à la sortie ;
+ * - seul l’enfant ACTIF reçoit un connecteur : la ligne tourne en coude
+ *   quadratique (rayon 6) et touche presque la pastille de l’enfant
+ *   (arrêt 4 px avant, pas de chevron — illisible à 1 px) ;
+ * - au survol d’un autre enfant, son connecteur (opacité 0,6, fondu
+ *   120 ms) et la pastille de survol apparaissent en plus ; la ligne
+ *   descend alors jusqu’au plus bas des deux, puis s’efface à la sortie ;
  * - aucun connecteur ni ligne quand rien n’est actif ni survolé, et la
  *   ligne ne dépasse jamais l’enfant connecté le plus bas.
  *
@@ -36,9 +36,10 @@ import { cn } from '@/lib/utils'
  *   une seule fois par changement structurel (montage, redimension,
  *   ouverture/fermeture du groupe, changement de page) puis cachée ;
  *   le survol ne mesure RIEN et ne déclenche AUCUN re-render React ;
- * - un connecteur SVG par enfant est pré-rendu ; le survol ne fait que
- *   basculer `opacity` et `stroke-dashoffset` en transition CSS
- *   (140 ms ease-out), sans jamais remonter de nœud ;
+ * - un connecteur SVG par enfant est pré-rendu dans un overlay unique ;
+ *   le survol ne fait que basculer `opacity` en transition CSS
+ *   (120 ms), sans jamais remonter de nœud ; trait 1 px net (coordonnées
+ *   au demi-pixel, geometricPrecision) ;
  * - la pastille de survol est UN élément unique qui glisse d’enfant en
  *   enfant en `transform: translate` (160 ms, courbe standard) et
  *   s’efface en 100 ms à la sortie ; la ligne verticale s’étire en
@@ -75,20 +76,19 @@ type NavTreeContextValue = {
 
 const NavTreeContext = createContext<NavTreeContextValue | null>(null)
 
-const ELBOW_RADIUS = 8
-/** Chevron ouvert : deux traits d’environ 4–5 px depuis la pointe. */
-const CHEVRON_DX = 4
-const CHEVRON_DY = 2.8
-/** Écart entre la pointe du chevron et le bord de la pill. */
-const TIP_GAP = 6
-const CONNECTOR_MS = 140
+const ELBOW_RADIUS = 6
+/** Le coude se termine 4 px avant la pastille (pas de chevron : illisible à 1x). */
+const TIP_GAP = 4
+const CONNECTOR_MS = 120
 const PILL_MS = 160
 const FADE_MS = 100
+/** Opacité du connecteur de survol (l’actif reste à 1). */
+const HOVER_CONNECTOR_OPACITY = '0.6'
 
 /** Arrondi au demi-pixel le plus proche (trait net 1x / Retina). */
 const snapHalf = (v: number) => Math.round(v * 2) / 2
 
-/** UN seul path par connecteur : verticale → coude quadratique → horizontale → chevron. */
+/** UN seul path par connecteur : verticale → coude quadratique (r=6) → horizontale jusqu’à 4 px de la pastille. */
 function elbowPath(geo: Geometry, item: ItemGeometry): string {
   const s = geo.rtl ? -1 : 1
   const x = geo.lineX
@@ -101,9 +101,7 @@ function elbowPath(geo: Geometry, item: ItemGeometry): string {
     `M ${x} ${geo.startY} ` +
     `L ${x} ${item.y - r} ` +
     `Q ${x} ${item.y} ${x + s * r} ${item.y} ` +
-    `L ${item.tipX} ${item.y} ` +
-    `M ${item.tipX} ${item.y} L ${item.tipX - s * CHEVRON_DX} ${item.y - CHEVRON_DY} ` +
-    `M ${item.tipX} ${item.y} L ${item.tipX - s * CHEVRON_DX} ${item.y + CHEVRON_DY}`
+    `L ${item.tipX} ${item.y}`
   )
 }
 
@@ -112,6 +110,7 @@ export function NavTreeGroup({
   className,
   svgClassName,
   pillClassName,
+  tone = 'auto',
   children,
 }: {
   /** Élément parent (sa première icône sert d’ancre à la ligne). */
@@ -121,8 +120,14 @@ export function NavTreeGroup({
   svgClassName?: string
   /** Fond de la pastille de survol glissante (défaut : clair/sombre auto). */
   pillClassName?: string
+  /** `dark` : surface toujours sombre (sidebar principale) ; `auto` : suit le thème. */
+  tone?: 'auto' | 'dark'
   children: ReactNode
 }) {
+  const restStroke =
+    tone === 'dark' ? 'stroke-zinc-700' : 'stroke-zinc-300 dark:stroke-zinc-700'
+  const activeStroke =
+    tone === 'dark' ? 'stroke-zinc-600' : 'stroke-zinc-400 dark:stroke-zinc-600'
   const containerRef = useRef<HTMLDivElement | null>(null)
   const itemsRef = useRef(new Map<string, HTMLElement>())
   const pathsRef = useRef(new Map<string, SVGPathElement>())
@@ -197,7 +202,7 @@ export function NavTreeGroup({
     const iRect = icon.getBoundingClientRect()
     const rtl = getComputedStyle(container).direction === 'rtl'
     const lineX = snapHalf(iRect.left + iRect.width / 2 - cRect.left)
-    const startY = snapHalf(iRect.bottom - cRect.top + 6)
+    const startY = snapHalf(iRect.bottom - cRect.top + 4)
     const s = rtl ? -1 : 1
 
     const items: ItemGeometry[] = []
@@ -285,19 +290,11 @@ export function NavTreeGroup({
         window.clearTimeout(dashResetTimer.current)
         dashResetTimer.current = null
       }
-      if (!motionEnabled) {
-        path.style.transition = 'none'
-        path.style.strokeDashoffset = '0'
-        path.style.opacity = '1'
-        return
-      }
-      // Repartir d’un trait non dessiné, puis tracer en transition CSS.
-      path.style.transition = 'none'
-      path.style.strokeDashoffset = '1'
-      void path.getBoundingClientRect()
-      path.style.transition = `stroke-dashoffset ${CONNECTOR_MS}ms ease-out, opacity ${FADE_MS}ms ease`
-      path.style.strokeDashoffset = '0'
-      path.style.opacity = '1'
+      // Même path pré-rendu : simple fondu d’opacité (120 ms) vers 0,6.
+      path.style.transition = motionEnabled
+        ? `opacity ${CONNECTOR_MS}ms ease-out`
+        : 'none'
+      path.style.opacity = HOVER_CONNECTOR_OPACITY
     },
     [motionEnabled],
   )
@@ -312,7 +309,6 @@ export function NavTreeGroup({
       dashResetTimer.current = window.setTimeout(() => {
         dashResetTimer.current = null
         path.style.transition = 'none'
-        path.style.strokeDashoffset = '1'
       }, FADE_MS + 40)
     },
     [],
@@ -369,8 +365,7 @@ export function NavTreeGroup({
       const isActive = item.id === activeId
       const isHovered = item.id === hoverIdRef.current
       path.style.transition = 'none'
-      path.style.strokeDashoffset = isActive || isHovered ? '0' : '1'
-      path.style.opacity = isActive || isHovered ? '1' : '0'
+      path.style.opacity = isActive ? '1' : isHovered ? HOVER_CONNECTOR_OPACITY : '0'
     }
     const pill = pillRef.current
     const hoverGeo = itemGeo(hoverIdRef.current)
@@ -418,7 +413,8 @@ export function NavTreeGroup({
               ref={pillRef}
               aria-hidden
               className={cn(
-                'pointer-events-none absolute left-0 top-0 z-0 rounded-[8px] bg-neutral-100 opacity-0 will-change-transform dark:bg-neutral-800',
+                'navtree-hoverpill pointer-events-none absolute left-0 top-0 z-0 rounded-[8px] opacity-0 will-change-transform',
+                tone === 'dark' && 'navtree-hoverpill-on-dark',
                 pillClassName,
               )}
             />
@@ -433,10 +429,11 @@ export function NavTreeGroup({
               <path
                 ref={lineRef}
                 d={`M ${geometry.lineX} ${geometry.startY} L ${geometry.lineX} ${geometry.maxY}`}
-                className="stroke-neutral-300 dark:stroke-neutral-600"
-                strokeWidth={1.25}
+                className={restStroke}
+                strokeWidth={1}
                 strokeLinecap="round"
                 vectorEffect="non-scaling-stroke"
+                shapeRendering="geometricPrecision"
                 style={{
                   opacity: 0,
                   transformBox: 'view-box',
@@ -455,19 +452,13 @@ export function NavTreeGroup({
                     else pathsRef.current.delete(item.id)
                   }}
                   d={elbowPath(geometry, item)}
-                  className={
-                    item.id === activeId
-                      ? 'stroke-neutral-600 dark:stroke-neutral-300'
-                      : 'stroke-neutral-500'
-                  }
-                  strokeWidth={1.25}
+                  className={item.id === activeId ? activeStroke : restStroke}
+                  strokeWidth={1}
                   strokeLinecap="round"
                   strokeLinejoin="round"
                   vectorEffect="non-scaling-stroke"
                   shapeRendering="geometricPrecision"
-                  pathLength={1}
-                  strokeDasharray={1}
-                  style={{ opacity: 0, strokeDashoffset: 1 }}
+                  style={{ opacity: 0 }}
                 />
               ))}
             </svg>
@@ -554,7 +545,7 @@ export function NavTreeGroupHeader({
       title={title}
       onClick={onToggle}
       className={cn(
-        'h-[36px] w-full justify-start gap-2 rounded-[8px] bg-transparent px-2 text-[14px] font-semibold leading-[20px] active:scale-100',
+        'h-[36px] w-full justify-start gap-2 rounded-[8px] bg-transparent px-[8px] text-[14px] font-semibold leading-[20px] tracking-[-0.01em] active:scale-100',
         tone === 'dark'
           ? 'text-neutral-100 hover:bg-neutral-800 hover:text-neutral-100 aria-expanded:bg-transparent aria-expanded:text-neutral-100 aria-expanded:hover:bg-neutral-800 dark:hover:bg-neutral-800 dark:aria-expanded:hover:bg-neutral-800'
           : 'text-neutral-900 hover:bg-neutral-100 hover:text-neutral-900 aria-expanded:bg-transparent aria-expanded:text-neutral-900 aria-expanded:hover:bg-neutral-100 dark:text-neutral-100 dark:hover:bg-neutral-800 dark:hover:text-neutral-100 dark:aria-expanded:bg-transparent dark:aria-expanded:text-neutral-100 dark:aria-expanded:hover:bg-neutral-800',
@@ -563,7 +554,7 @@ export function NavTreeGroupHeader({
     >
       <span
         aria-hidden
-        className={cn('flex shrink-0 items-center [&_svg]:size-[18px] [&_svg]:[stroke-width:1.75]')}
+        className={cn('flex shrink-0 items-center [&_svg]:size-[18px]! [&_svg]:[stroke-width:1.75]')}
       >
         {icon}
       </span>
@@ -580,16 +571,19 @@ export function NavTreeGroupHeader({
   )
 }
 
-/** Enfant de groupe (thème auto) : 14 px, 400 — 500 + pastille si actif. */
+/**
+ * Enfant de groupe : 34 px, padding 0 10 px, 14 px / 400, tracking
+ * -0,01 em. Couleurs exactes (repos/survol/actif) portées par les
+ * classes `.navtree-child-*` de index.css (tokens de la maquette).
+ */
 export const navTreeChildClass =
-  'flex h-[34px] items-center gap-2 rounded-[8px] px-3 text-[14px] font-normal leading-[20px] text-neutral-600 transition-colors duration-100 dark:text-neutral-300'
-export const navTreeChildActiveClass =
-  'bg-neutral-100 font-medium text-neutral-900 dark:bg-neutral-800 dark:text-neutral-100'
+  'navtree-child-auto flex h-[34px] items-center gap-2 rounded-[8px] px-[10px] text-[14px] font-normal leading-[20px] tracking-[-0.01em] transition-colors duration-100'
+export const navTreeChildActiveClass = 'navtree-active'
 
 /** Enfant de groupe sur surface toujours sombre (sidebar principale). */
 export const navTreeChildDarkClass =
-  'flex h-[34px] items-center gap-2 rounded-[8px] px-3 text-[14px] font-normal leading-[20px] text-neutral-300 transition-colors duration-100'
-export const navTreeChildDarkActiveClass = 'bg-neutral-800 font-medium text-neutral-100'
+  'navtree-child-on-dark flex h-[34px] items-center gap-2 rounded-[8px] px-[10px] text-[14px] font-normal leading-[20px] tracking-[-0.01em] transition-colors duration-100'
+export const navTreeChildDarkActiveClass = 'navtree-active'
 
 export function NavTreeLink({
   to,

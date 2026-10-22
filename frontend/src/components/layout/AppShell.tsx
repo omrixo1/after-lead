@@ -161,10 +161,10 @@ export function AppShell() {
           >
             {ordersChildren.length > 0 ? (
               <NavTreeGroup
+                tone="dark"
                 anchorRef={ordersAnchorRef}
                 svgClassName="text-neutral-600"
-                pillClassName="bg-neutral-800"
-                className="flex flex-col gap-[2px]"
+                                className="flex flex-col gap-[2px]"
               >
                 <div ref={ordersAnchorRef} className="flex items-center gap-[2px]">
                   {collapsed ? (
@@ -197,7 +197,7 @@ export function AppShell() {
                 </div>
                 {!collapsed ? (
                   <NavTreeCollapse open={ordersOpen}>
-                    <div className="flex flex-col gap-[2px] ps-[34px]">
+                    <div className="flex flex-col gap-[2px] ps-[36px]">
                       {ordersChildren.map((item) => (
                         <NavTreeLink
                           key={item.to}
@@ -217,10 +217,10 @@ export function AppShell() {
 
             {productsChildren.length > 0 ? (
               <NavTreeGroup
+                tone="dark"
                 anchorRef={productsAnchorRef}
                 svgClassName="text-neutral-600"
-                pillClassName="bg-neutral-800"
-                className="flex flex-col gap-[2px]"
+                                className="flex flex-col gap-[2px]"
               >
                 <div ref={productsAnchorRef} className="flex items-center gap-[2px]">
                   {collapsed ? (
@@ -253,7 +253,7 @@ export function AppShell() {
                 </div>
                 {!collapsed ? (
                   <NavTreeCollapse open={productsOpen}>
-                    <div className="flex flex-col gap-[2px] ps-[34px]">
+                    <div className="flex flex-col gap-[2px] ps-[36px]">
                       {productsChildren.map((item) => (
                         <NavTreeLink
                           key={item.to}
