@@ -32,6 +32,7 @@ import { TenantContextModule } from './common/tenant/tenant-context.module'
 import { AppsModule } from './apps/apps.module'
 import { NotificationsModule } from './apps/core/notifications.module'
 import { ConfirmationModule } from './confirmation/confirmation.module'
+import { DashboardModule } from './dashboard/dashboard.module'
 import { InventoryModule } from './inventory/inventory.module'
 import { OrdersModule } from './orders/orders.module'
 import { FulfillmentModule } from './fulfillment/fulfillment.module'
@@ -64,6 +65,7 @@ import { TenantModule } from './tenant/tenant.module'
     PlatformAdminModule,
     AppsModule,
     OrdersModule,
+    DashboardModule,
     ConfirmationModule,
     InventoryModule,
     ShippingModule,

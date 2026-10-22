@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Package, Settings, ShoppingCart } from 'lucide-react'
+import { Home, Package, Settings, ShoppingCart } from 'lucide-react'
 import { NavLink, Outlet, useLocation } from 'react-router-dom'
 
 import { MotionPage } from '@afterlead/ui'
@@ -163,6 +163,19 @@ export function AppShell() {
             className="flex min-h-0 flex-1 flex-col gap-[2px] overflow-x-hidden overflow-y-auto"
             aria-label={t('nav.app')}
           >
+            <NavLink
+              to="/app"
+              end
+              title={t('nav.home')}
+              className={({ isActive }) => shellNavClass({ isActive, collapsed })}
+            >
+              <Home />
+              {collapsed ? (
+                <span className="sr-only">{t('nav.home')}</span>
+              ) : (
+                <span className={sidebarFadeClass(false)}>{t('nav.home')}</span>
+              )}
+            </NavLink>
             {ordersChildren.length > 0 ? (
               <NavTreeGroup
                 tone="dark"

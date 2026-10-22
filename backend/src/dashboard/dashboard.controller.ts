@@ -1,0 +1,80 @@
+import { Controller, Get, Query, Req, UseGuards } from '@nestjs/common'
+import { MembershipRole } from '@prisma/client'
+import type { Request } from 'express'
+
+import type { JwtPayloadUser } from '../auth/strategies/jwt.strategy'
+import { TOKEN_AUDIENCE_APP } from '../auth/token-audience'
+import { RequireAudience } from '../common/decorators/require-audience.decorator'
+import { RequirePermission } from '../common/decorators/require-permission.decorator'
+import { SkipTenantCheck } from '../common/decorators/skip-tenant.decorator'
+import { TenantRoles } from '../common/decorators/tenant-roles.decorator'
+import { TenantRoleGuard } from '../common/guards/tenant-role.guard'
+import { TenantContextService } from '../common/tenant/tenant-context.service'
+import {
+  DashboardService,
+  resolvePeriod,
+  type DateBase,
+  type PeriodPreset,
+} from './dashboard.service'
+
+type AuthedRequest = Request & { user: JwtPayloadUser }
+
+const ALL = [MembershipRole.OWNER, MembershipRole.TENANT_ADMIN, MembershipRole.AGENT] as const
+const PRESETS: PeriodPreset[] = ['today', '7d', '30d', 'month', 'lastMonth', 'custom']
+
+@Controller('dashboard')
+@SkipTenantCheck()
+@RequireAudience(TOKEN_AUDIENCE_APP)
+@UseGuards(TenantRoleGuard)
+export class DashboardController {
+  constructor(
+    private readonly dashboard: DashboardService,
+    private readonly tenantContext: TenantContextService,
+  ) {}
+
+  /**
+   * Vue Accueil : KPI + séries + appels + logistique + tops.
+   * Définitions : docs/METRICS.md (une seule source, côté serveur).
+   * AGENT : limité à ses propres statistiques.
+   */
+  @RequirePermission('orders.view')
+  @Get('overview')
+  @TenantRoles(...ALL)
+  async overview(
+    @Req() req: AuthedRequest,
+    @Query('preset') presetRaw?: string,
+    @Query('from') fromRaw?: string,
+    @Query('to') toRaw?: string,
+    @Query('dateBase') dateBaseRaw?: string,
+    @Query('members') membersRaw?: string,
+    @Query('connectionId') connectionId?: string,
+    @Query('provider') provider?: string,
+  ) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    const preset = PRESETS.includes(presetRaw as PeriodPreset)
+      ? (presetRaw as PeriodPreset)
+      : '30d'
+    const period = resolvePeriod(
+      preset,
+      fromRaw ? new Date(fromRaw) : null,
+      toRaw ? new Date(toRaw) : null,
+    )
+    return this.dashboard.getOverview({
+      tenantId,
+      filters: {
+        preset,
+        from: period.from,
+        to: period.to,
+        dateBase: dateBaseRaw === 'action' ? ('action' as DateBase) : 'created',
+        memberIds: (membersRaw ?? '')
+          .split(',')
+          .map((s) => s.trim())
+          .filter(Boolean),
+        connectionId: connectionId || null,
+        provider: provider || null,
+      },
+      actorUserId: req.user.sub,
+      actorRole: req.user.membershipRole ?? null,
+    })
+  }
+}

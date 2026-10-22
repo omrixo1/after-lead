@@ -1256,6 +1256,8 @@ model OrderStatusHistory {
   @@index([orderId, createdAt])
   @@index([orderId, exitedAt])
   @@index([actorUserId])
+  @@index([enteredAt])
+  @@index([toStatus, enteredAt])
 }
 
 enum OrderOutboxStatus {

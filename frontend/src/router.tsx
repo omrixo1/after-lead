@@ -25,8 +25,8 @@ const AcceptTeamInvitePage = lazy(() =>
 const UseAdminPortalPage = lazy(() =>
   import('@/pages/UseAdminPortalPage').then((m) => ({ default: m.UseAdminPortalPage })),
 )
-const WelcomePage = lazy(() =>
-  import('@/pages/WelcomePage').then((m) => ({ default: m.WelcomePage })),
+const HomePage = lazy(() =>
+  import('@/pages/home/HomePage').then((m) => ({ default: m.HomePage })),
 )
 const GoogleCallbackPage = lazy(() => import('@/pages/auth/GoogleCallbackPage'))
 const NoWorkspacePage = lazy(() => import('@/pages/auth/NoWorkspacePage'))
@@ -321,7 +321,7 @@ const router = createBrowserRouter([
                 index: true,
                 element: (
                   <LazyOutlet>
-                    <WelcomePage />
+                    <HomePage />
                   </LazyOutlet>
                 ),
               },

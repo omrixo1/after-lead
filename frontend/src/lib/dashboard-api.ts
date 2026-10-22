@@ -1,0 +1,122 @@
+import { apiFetch } from '@/lib/api'
+
+/**
+ * Vue Accueil (marchand) — définitions des métriques : docs/METRICS.md.
+ * Une seule source de calcul, côté serveur (`GET /dashboard/overview`).
+ */
+
+export type DashboardPreset = 'today' | '7d' | '30d' | 'month' | 'lastMonth' | 'custom'
+export type DashboardDateBase = 'created' | 'action'
+
+export type DashboardQuery = {
+  preset: DashboardPreset
+  from?: string
+  to?: string
+  dateBase: DashboardDateBase
+  memberIds: string[]
+  connectionId: string | null
+  provider: string | null
+}
+
+export type KpiValue = { value: number; delta: number | null }
+export type RateValue = { value: number | null; num: number; den: number }
+
+export type DashboardOverview = {
+  period: { from: string; to: string; prevFrom: string }
+  dateBase: DashboardDateBase
+  /** true quand l'acteur est un AGENT : statistiques limitées aux siennes. */
+  restricted: boolean
+  kpis: {
+    orders: KpiValue
+    ordersAmount: KpiValue
+    realOrders: KpiValue
+    duplicatesRemoved: number
+    confirmed: KpiValue
+    confirmationRate: number | null
+    shipped: KpiValue
+    delivered: KpiValue
+    deliveryRate: number | null
+    returned: KpiValue
+    returnRate: number | null
+    cancelled: KpiValue
+    pending: number
+    revenue: KpiValue
+    collected: KpiValue
+    avgBasket: KpiValue
+    deliveryCostPerSale: KpiValue
+    deliveryCost: number
+    deliveryCostKnown: number
+  }
+  rates: {
+    confirmation: RateValue
+    delivery: RateValue
+    returns: RateValue
+  }
+  series: Array<{
+    day: string
+    orders: number
+    delivered: number
+    cancelled: number
+    other: number
+    revenue: number
+  }>
+  calls: {
+    total: number
+    ordersTreated: number
+    tiles: Array<{ key: 'confirmed' | 'cancelled' | 'unreachable' | 'recall' | 'other'; count: number; pct: number }>
+  }
+  agents: Array<{
+    userId: string
+    name: string
+    calls: number
+    confirmed: number
+    cancelled: number
+    unreachable: number
+    recall: number
+    delivered: number
+    confirmedOrders: number
+    deliveryRateOfConfirmed: number | null
+    tier: 'gold' | 'silver' | 'bronze' | null
+  }>
+  logistics: Array<{
+    carrier: string
+    handed: number
+    inProgress: number
+    delivered: number
+    returned: number
+    deliveryRate: number | null
+    avgDeliveryHours: number | null
+  }>
+  topProducts: Array<{
+    title: string
+    sku: string | null
+    qty: number
+    revenue: number
+    orders: number
+    returnedOrders: number
+    returnRate: number | null
+  }>
+  topGovernorates: Array<{ name: string; count: number; pct: number }>
+  customers: { total: number; new: number; returning: number; returnRate: number | null }
+  team: Array<{ userId: string; name: string; actions: number; presence: string }>
+  filtersData: {
+    shops: Array<{ id: string; name: string; provider: string }>
+    channels: string[]
+    members: Array<{ id: string; name: string; role: string }>
+  }
+  generatedAt: string
+}
+
+export function fetchDashboardOverview(token: string, query: DashboardQuery) {
+  const params = new URLSearchParams()
+  params.set('preset', query.preset)
+  if (query.preset === 'custom') {
+    if (query.from) params.set('from', query.from)
+    if (query.to) params.set('to', query.to)
+  }
+  params.set('dateBase', query.dateBase)
+  if (query.memberIds.length) params.set('members', query.memberIds.join(','))
+  if (query.connectionId) params.set('connectionId', query.connectionId)
+  if (query.provider) params.set('provider', query.provider)
+  return apiFetch<DashboardOverview>(`/dashboard/overview?${params.toString()}`, { token })
+}

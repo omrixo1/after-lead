@@ -1,0 +1,229 @@
+import { OrderStatus } from '@prisma/client'
+
+import { DashboardService, deltaPct, rate, resolvePeriod } from './dashboard.service'
+
+describe('resolvePeriod / rate / deltaPct', () => {
+  it('7d = 7 jours, période précédente équivalente collée', () => {
+    const now = new Date('2026-10-22T15:00:00')
+    const p = resolvePeriod('7d', null, null, now)
+    expect((p.to.getTime() - p.from.getTime()) / 86_400_000).toBe(7)
+    expect(p.prevTo.getTime()).toBe(p.from.getTime())
+    expect((p.prevTo.getTime() - p.prevFrom.getTime()) / 86_400_000).toBe(7)
+  })
+
+  it('mois dernier = mois calendaire complet', () => {
+    const p = resolvePeriod('lastMonth', null, null, new Date('2026-10-22T12:00:00'))
+    expect(p.from.getMonth()).toBe(8)
+    expect(p.to.getMonth()).toBe(9)
+  })
+
+  it('taux et deltas', () => {
+    expect(rate(1, 4)).toBe(25)
+    expect(rate(1, 0)).toBeNull()
+    expect(deltaPct(150, 100)).toBe(50)
+    expect(deltaPct(0, 0)).toBeNull()
+  })
+})
+
+const D = (s: string) => new Date(`${s}T10:00:00`)
+function order(partial: Record<string, unknown>) {
+  return {
+    id: 'o?',
+    status: OrderStatus.PENDING,
+    total: 0,
+    codCollectedAmount: null,
+    deliveryFee: null,
+    customerPhone: 'P0',
+    shippingGov: null,
+    carrier: null,
+    fulfillmentAccountId: null,
+    tags: [],
+    lines: [],
+    createdAt: D('2026-10-10'),
+    confirmedAt: null,
+    ...partial,
+  }
+}
+
+const ORDERS = [
+  order({ id: 'o1', status: OrderStatus.DELIVERED, total: 100, customerPhone: 'P1', shippingGov: 'Tunis', carrier: 'intigo', deliveryFee: 7, confirmedAt: D('2026-10-03'), lines: [{ title: 'Produit A', sku: 'A', quantity: 2, unitPrice: 50 }] }),
+  order({ id: 'o2', status: OrderStatus.PAID, total: 200, codCollectedAmount: 180, customerPhone: 'P2', shippingGov: 'Ariana', confirmedAt: D('2026-10-03'), lines: [{ title: 'Produit A', sku: 'A', quantity: 1, unitPrice: 50 }] }),
+  order({ id: 'o3', status: OrderStatus.RETURNED, total: 50, customerPhone: 'P1', shippingGov: 'Tunis', confirmedAt: D('2026-10-04'), lines: [{ title: 'Produit B', sku: 'B', quantity: 1, unitPrice: 50 }] }),
+  order({ id: 'o4', status: OrderStatus.CANCELLED, total: 80, tags: ['duplicate'] }),
+  order({ id: 'o5', status: OrderStatus.CANCELLED, total: 80 }),
+  order({ id: 'o6', status: OrderStatus.PENDING, total: 30 }),
+  order({ id: 'o7', status: OrderStatus.CONFIRMED, total: 60, customerPhone: 'P3', confirmedAt: D('2026-10-05') }),
+  order({ id: 'o8', status: OrderStatus.SHIPPED, total: 40, customerPhone: 'P4', carrier: 'intigo', deliveryFee: 7, confirmedAt: D('2026-10-06') }),
+]
+
+const HISTORY = [
+  { orderId: 'o1', toStatus: OrderStatus.CONFIRMED, enteredAt: D('2026-10-03'), actorUserId: 'a1' },
+  { orderId: 'o7', toStatus: OrderStatus.CONFIRMED, enteredAt: D('2026-10-05'), actorUserId: 'a1' },
+  { orderId: 'o1', toStatus: OrderStatus.DELIVERED, enteredAt: D('2026-10-05'), actorUserId: null },
+  { orderId: 'o2', toStatus: OrderStatus.DELIVERED, enteredAt: D('2026-10-06'), actorUserId: null },
+  { orderId: 'o2', toStatus: OrderStatus.PAID, enteredAt: D('2026-10-07'), actorUserId: null },
+  { orderId: 'o8', toStatus: OrderStatus.SHIPPED, enteredAt: D('2026-10-06'), actorUserId: null },
+]
+
+const ATTEMPTS = [
+  { outcome: 'confirmed', agentUserId: 'a1', orderId: 'o7' },
+  { outcome: 'no_answer', agentUserId: 'a1', orderId: 'o6' },
+  { outcome: 'cancelled', agentUserId: 'a2', orderId: 'o4' },
+  { outcome: 'recall', agentUserId: 'a2', orderId: 'o3' },
+]
+
+function makeService() {
+  const prisma = {
+    $queryRaw: jest.fn(async (query: unknown) => {
+      const text = JSON.stringify(query)
+      if (text.includes('jsonb_array_elements')) return []
+      if (text.includes('COUNT(DISTINCT')) {
+        const byStatus = new Map<string, Set<string>>()
+        for (const h of HISTORY) {
+          if (!byStatus.has(h.toStatus)) byStatus.set(h.toStatus, new Set())
+          byStatus.get(h.toStatus)!.add(h.orderId)
+        }
+        return [...byStatus.entries()].map(([s, ids]) => ({ s, n: ids.size }))
+      }
+      if (text.includes('AS \\"kind\\"') || text.includes('"kind"')) {
+        return [
+          { id: 'o4', kind: 'duplicate' },
+          { id: 'o5', kind: 'test' },
+        ]
+      }
+      if (text.includes('ordersAmount')) {
+        const SHIPPED = ['AT_FULFILLMENT', 'SHIPPED', 'OUT_FOR_DELIVERY', 'DELIVERY_FAILED', 'DELIVERED', 'PAID', 'PARTIALLY_DELIVERED', 'RETURN_IN_TRANSIT', 'RETURNED']
+        const DELIVERED = ['DELIVERED', 'PAID', 'PARTIALLY_DELIVERED']
+        const sum = (rows: typeof ORDERS, pick: (o: (typeof ORDERS)[number]) => number) =>
+          rows.reduce((s, o) => s + pick(o), 0)
+        return [
+          {
+            orders: ORDERS.length,
+            ordersAmount: sum(ORDERS, (o) => Number(o.total)),
+            confirmed: ORDERS.filter(
+              (o) => o.confirmedAt || SHIPPED.includes(o.status) || ['CONFIRMED', 'PACKING', 'READY_TO_SHIP'].includes(o.status),
+            ).length,
+            shipped: ORDERS.filter((o) => SHIPPED.includes(o.status)).length,
+            delivered: ORDERS.filter((o) => DELIVERED.includes(o.status)).length,
+            returned: ORDERS.filter((o) => String(o.status) === 'RETURNED').length,
+            cancelled: ORDERS.filter((o) => String(o.status) === 'CANCELLED').length,
+            revenue: sum(ORDERS.filter((o) => DELIVERED.includes(o.status)), (o) => Number(o.total)),
+            collected: sum(ORDERS.filter((o) => String(o.status) === 'PAID'), (o) => Number(o.codCollectedAmount ?? o.total)),
+            deliveryCost: sum(
+              ORDERS.filter((o) => SHIPPED.includes(o.status) && o.deliveryFee != null),
+              (o) => Number(o.deliveryFee),
+            ),
+            deliveryCostKnown: ORDERS.filter((o) => SHIPPED.includes(o.status) && o.deliveryFee != null).length,
+          },
+        ]
+      }
+      if (text.includes('period_phones')) return [{ total: 4, returning: 1 }]
+      if (text.includes('OrderStatusHistory')) return HISTORY
+      return ORDERS
+    }),
+    order: {
+      findMany: jest.fn(async (args: { where: Record<string, unknown> }) => {
+        if (args.where.id) {
+          return ORDERS.filter((o) => (args.where.id as { in: string[] }).in.includes(o.id)).map(
+            (o) => ({ id: o.id, status: o.status }),
+          )
+        }
+        if (args.where.customerPhone) return [{ customerPhone: 'P1' }]
+        return ORDERS
+      }),
+      count: jest.fn(async () => 3),
+    },
+    confirmationAttempt: {
+      findMany: jest.fn(async (args: { where: Record<string, unknown> }) =>
+        args.where.outcome
+          ? [{ orderId: 'o5', outcome: 'test_order' }]
+          : ATTEMPTS,
+      ),
+    },
+    user: {
+      findMany: jest.fn(async () => [
+        { id: 'a1', fullName: 'Agent Un', email: 'a1@x.tn' },
+        { id: 'a2', fullName: 'Agent Deux', email: 'a2@x.tn' },
+      ]),
+    },
+    auditLog: { groupBy: jest.fn(async () => [{ userId: 'a1', _count: { _all: 12 } }]) },
+    agentPresence: { findMany: jest.fn(async () => [{ userId: 'a1', status: 'ONLINE' }]) },
+    appConnection: {
+      findMany: jest.fn(async () => [{ id: 'c1', name: 'Boutique', provider: 'shopify' }]),
+    },
+    membership: {
+      findMany: jest.fn(async () => [
+        { user: { id: 'a1', fullName: 'Agent Un', email: 'a1@x.tn' }, role: 'AGENT' },
+      ]),
+    },
+  }
+  return new DashboardService(prisma as never)
+}
+
+describe('DashboardService — définitions métriques (fixture)', () => {
+  it('KPI commandes / réelles / taux / argent conformes à docs/METRICS.md', async () => {
+    const service = makeService()
+    const data = (await service.getOverview({
+      tenantId: 't1',
+      filters: {
+        preset: 'custom',
+        from: D('2026-10-01'),
+        to: D('2026-11-01'),
+        dateBase: 'created',
+        memberIds: [],
+        connectionId: null,
+        provider: null,
+      },
+      actorUserId: 'owner1',
+      actorRole: 'OWNER',
+    })) as {
+      kpis: Record<string, { value: number; delta: number | null } | number>
+      rates: Record<string, { value: number | null; num: number; den: number }>
+      calls: { total: number; ordersTreated: number }
+      agents: Array<{ userId: string; deliveryRateOfConfirmed: number | null; tier: string | null }>
+      series: Array<{ orders: number }>
+    }
+
+    expect(data.kpis.orders).toMatchObject({ value: 8 })
+    expect(data.kpis.ordersAmount).toMatchObject({ value: 640 })
+    expect(data.kpis.realOrders).toMatchObject({ value: 6 })
+    expect(data.kpis.duplicatesRemoved).toBe(2)
+    expect(data.kpis.confirmed).toMatchObject({ value: 5 })
+    // Traitées = confirmées + annulées = 5 + 2 → 71,4 %
+    expect(data.rates.confirmation).toEqual({ value: 71.4, num: 5, den: 7 })
+    expect(data.kpis.shipped).toMatchObject({ value: 4 })
+    expect(data.kpis.delivered).toMatchObject({ value: 2 })
+    expect(data.rates.delivery).toEqual({ value: 50, num: 2, den: 4 })
+    expect(data.rates.returns).toEqual({ value: 25, num: 1, den: 4 })
+    expect(data.kpis.revenue).toMatchObject({ value: 300 })
+    expect(data.kpis.collected).toMatchObject({ value: 180 })
+    expect(data.kpis.avgBasket).toMatchObject({ value: 150 })
+    expect(data.kpis.deliveryCostPerSale).toMatchObject({ value: 3.5 })
+    expect(data.kpis.pending).toBe(3)
+    expect(data.calls.total).toBe(4)
+    expect(data.series.reduce((s, d) => s + d.orders, 0)).toBe(8)
+
+    const a1 = data.agents.find((a) => a.userId === 'a1')
+    expect(a1?.deliveryRateOfConfirmed).toBe(50)
+    expect(a1?.tier).toBe('silver')
+  })
+
+  it('un AGENT est restreint à ses propres statistiques', async () => {
+    const service = makeService()
+    const data = (await service.getOverview({
+      tenantId: 't1',
+      filters: {
+        preset: 'custom',
+        from: D('2026-10-01'),
+        to: D('2026-11-01'),
+        dateBase: 'created',
+        memberIds: [],
+        connectionId: null,
+        provider: null,
+      },
+      actorUserId: 'a1',
+      actorRole: 'AGENT',
+    })) as { restricted: boolean }
+    expect(data.restricted).toBe(true)
+  })
+})
