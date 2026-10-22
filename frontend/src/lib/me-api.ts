@@ -16,6 +16,8 @@ export type UserPreferences = {
   contentWidth: 'compact' | 'wide' | 'full'
   /** Apparence personnelle (objet partiel assaini, clés absentes = héritées). */
   appearance: Record<string, unknown>
+  /** Groupes de navigation ouverts/repliés (id → booléen, absent = ouvert). */
+  navState: Record<string, boolean>
 }
 
 export type SessionRow = {

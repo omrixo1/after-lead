@@ -10,8 +10,10 @@ import {
   type ReactNode,
   type RefObject,
 } from 'react'
+import { AnimatePresence, motion } from 'motion/react'
 import { NavLink, matchPath, useLocation } from 'react-router-dom'
 
+import { MOTION_INSTANT, MOTION_TRANSITION, useMotionEnabled } from '@afterlead/ui'
 import { cn } from '@/lib/utils'
 
 /**
@@ -306,6 +308,40 @@ export function NavTreeGroup({
         ) : null}
       </div>
     </NavTreeContext.Provider>
+  )
+}
+
+/**
+ * Zone dépliable des enfants d’un groupe de navigation : hauteur animée
+ * par le système de mouvement (180 ms, courbe standard), contenu coupé
+ * pendant l’animation. Le `NavTreeGroup` enfant continue de mesurer ses
+ * connecteurs pendant le mouvement (ResizeObserver). En mouvement
+ * réduit, l’ouverture est instantanée. Pas d’animation au premier rendu
+ * (`initial={false}` sur AnimatePresence et le div).
+ */
+export function NavTreeCollapse({
+  open,
+  children,
+}: {
+  open: boolean
+  children: ReactNode
+}) {
+  const enabled = useMotionEnabled()
+  return (
+    <AnimatePresence initial={false}>
+      {open ? (
+        <motion.div
+          key="nav-tree-collapse"
+          initial={{ height: 0, opacity: 0 }}
+          animate={{ height: 'auto', opacity: 1 }}
+          exit={{ height: 0, opacity: 0 }}
+          transition={enabled ? MOTION_TRANSITION.base : MOTION_INSTANT}
+          style={{ overflow: 'hidden' }}
+        >
+          {children}
+        </motion.div>
+      ) : null}
+    </AnimatePresence>
   )
 }
 
