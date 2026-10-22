@@ -6,6 +6,7 @@ import { normalizeExternalId, warehouseLocationMatches } from '../apps/core/exte
 import type { ExternalLocation } from '../apps/core/provider-catalog.types'
 import { PrismaService } from '../prisma/prisma.service'
 import { CatalogSyncService } from './catalog-sync.service'
+import { readStockSyncEnabled } from './stock-sync.service'
 
 /**
  * Miroir stock canal → After Lead (mode Boutique uniquement).
@@ -36,6 +37,14 @@ export class ChannelInventoryService {
     }
     if (settings.masterConnectionId !== args.connectionId) {
       return { updated: false, reason: 'not_master_connection' }
+    }
+    // Interrupteur par connexion (Produits → Synchronisation du stock).
+    const connection = await this.prisma.appConnection?.findFirst({
+      where: { id: args.connectionId, tenantId: args.tenantId },
+      select: { settings: true },
+    })
+    if (!readStockSyncEnabled(connection?.settings)) {
+      return { updated: false, reason: 'sync_disabled' }
     }
 
     const itemId = normalizeExternalId(args.inventoryItemId) || String(args.inventoryItemId)

@@ -84,6 +84,42 @@ export class WarehouseService {
     })
   }
 
+  /**
+   * Liste pour l’écran Emplacements : unités physiques en stock et
+   * provider de fulfillment externe rattaché, en plus des champs bruts.
+   */
+  async listForUi(tenantId: string, opts?: { includeArchived?: boolean }) {
+    const [warehouses, units, accounts] = await Promise.all([
+      this.list(tenantId, opts),
+      this.prisma.inventoryLevel.groupBy({
+        by: ['warehouseId'],
+        where: { warehouse: { tenantId } },
+        _sum: { onHand: true },
+      }),
+      this.prisma.fulfillmentAccount.findMany({
+        where: { tenantId, warehouseId: { not: null } },
+        select: { warehouseId: true, provider: true, orgName: true },
+      }),
+    ])
+    const unitsByWarehouse = new Map(
+      units.map((row) => [row.warehouseId, row._sum.onHand ?? 0]),
+    )
+    const accountByWarehouse = new Map(
+      accounts
+        .filter((a) => a.warehouseId)
+        .map((a) => [a.warehouseId as string, a]),
+    )
+    return warehouses.map((warehouse) => {
+      const account = accountByWarehouse.get(warehouse.id)
+      return {
+        ...warehouse,
+        stockUnits: unitsByWarehouse.get(warehouse.id) ?? 0,
+        fulfillmentProvider: account?.provider ?? null,
+        fulfillmentOrgName: account?.orgName ?? null,
+      }
+    })
+  }
+
   /** Entrepôts actifs (non archivés), tri priorité. */
   async listActiveOrdered(
     tenantId: string,

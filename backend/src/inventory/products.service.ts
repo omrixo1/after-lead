@@ -83,6 +83,7 @@ export class ProductsService {
     outOfStock?: boolean
     unmapped?: boolean
     connectionId?: string
+    categoryId?: string
     status?: ProductStatus
     page?: number
     pageSize?: number
@@ -99,6 +100,7 @@ export class ProductsService {
     const where: Prisma.ProductWhereInput = {
       tenantId: args.tenantId,
       ...(args.status != null ? { status: args.status } : {}),
+      ...(args.categoryId ? { categoryId: args.categoryId } : {}),
       ...(q
         ? {
             OR: [
@@ -139,6 +141,7 @@ export class ProductsService {
         skip: (page - 1) * pageSize,
         take: pageSize,
         include: {
+          category: { select: { id: true, name: true } },
           variants: {
             include: {
               levels: {
@@ -181,6 +184,8 @@ export class ProductsService {
     imageUrl: string | null
     status: ProductStatus
     sellWithoutStock: boolean
+    categoryId?: string | null
+    category?: { id: string; name: string } | null
     updatedAt: Date
     variants: Array<{
       id: string
@@ -302,6 +307,8 @@ export class ProductsService {
       imageUrl: p.imageUrl,
       status: p.status,
       sellWithoutStock: p.sellWithoutStock,
+      categoryId: p.categoryId ?? null,
+      category: p.category ?? null,
       variantsCount: p.variants.length,
       skus,
       priceMin,
@@ -394,6 +401,10 @@ export class ProductsService {
       else if (low) lowStock += 1
     }
 
+    const categoriesCount = await this.prisma.productCategory.count({
+      where: { tenantId, archivedAt: null },
+    })
+
     return {
       activeProducts: activeCount,
       stockValue: stockValueMissingCosts ? null : stockValue,
@@ -401,6 +412,7 @@ export class ProductsService {
       lowStock,
       outOfStock,
       unmapped: unmappedCount,
+      categoriesCount,
     }
   }
 
@@ -424,6 +436,7 @@ export class ProductsService {
       status?: ProductStatus
       title?: string
       description?: string | null
+      categoryId?: string | null
     },
     role?: MembershipRole,
   ) {
@@ -432,6 +445,13 @@ export class ProductsService {
     }
     const product = await this.prisma.product.findFirst({ where: { id, tenantId } })
     if (!product) throw new NotFoundException('Produit introuvable')
+    if (patch.categoryId != null) {
+      const category = await this.prisma.productCategory.findFirst({
+        where: { id: patch.categoryId, tenantId },
+      })
+      if (!category) throw new BadRequestException('Catégorie introuvable')
+      if (category.archivedAt) throw new BadRequestException('Catégorie archivée')
+    }
     const title = patch.title?.trim()
     return this.prisma.product.update({
       where: { id },
@@ -444,6 +464,7 @@ export class ProductsService {
         ...(patch.description !== undefined
           ? { description: patch.description?.trim() || null }
           : {}),
+        ...(patch.categoryId !== undefined ? { categoryId: patch.categoryId } : {}),
       },
       select: {
         id: true,
@@ -452,6 +473,7 @@ export class ProductsService {
         imageUrl: true,
         status: true,
         sellWithoutStock: true,
+        categoryId: true,
         updatedAt: true,
       },
     })
@@ -996,6 +1018,8 @@ export class ProductsService {
     let stockValueMissingCosts = false
     let lowStock = 0
     let outOfStock = 0
+    let inStock = 0
+    const trackedProductIds = new Set<string>()
     for (const v of variants) {
       const mappedToMaster =
         !channelMode ||
@@ -1007,6 +1031,7 @@ export class ProductsService {
         mappedToMaster,
       })
       if (!inventoryTracked) continue
+      trackedProductIds.add(v.productId)
       const summed = this.sumLevels(v.levels, channelMode)
       const onHand = summed.onHand
       const reserved = channelMode ? 0 : summed.reserved
@@ -1018,7 +1043,10 @@ export class ProductsService {
         else stockValueMissingCosts = true
       }
       if (available <= 0) outOfStock += 1
-      else if (available <= summed.reorderPoint) lowStock += 1
+      else {
+        inStock += 1
+        if (available <= summed.reorderPoint) lowStock += 1
+      }
     }
 
     const awaitingStockOrders = await this.prisma.order.count({
@@ -1031,6 +1059,8 @@ export class ProductsService {
       stockValueMissingCosts,
       lowStock,
       outOfStock,
+      inStock,
+      trackedProducts: trackedProductIds.size,
       awaitingStockOrders,
     }
   }
@@ -1043,6 +1073,8 @@ export class ProductsService {
     to?: string
     actorUserId?: string
     warehouseId?: string
+    categoryId?: string
+    variantId?: string
     page?: number
     pageSize?: number
   }) {
@@ -1067,6 +1099,28 @@ export class ProductsService {
         take: 500,
       })
       variantIds = matched.map((v) => v.id)
+      if (!variantIds.length) {
+        return { items: [], total: 0, page, pageSize }
+      }
+    }
+    if (args.categoryId) {
+      const inCategory = await this.prisma.variant.findMany({
+        where: { tenantId: args.tenantId, product: { categoryId: args.categoryId } },
+        select: { id: true },
+        take: 5000,
+      })
+      const categoryIds = inCategory.map((v) => v.id)
+      variantIds = variantIds
+        ? variantIds.filter((id) => categoryIds.includes(id))
+        : categoryIds
+      if (!variantIds.length) {
+        return { items: [], total: 0, page, pageSize }
+      }
+    }
+    if (args.variantId) {
+      variantIds = variantIds
+        ? variantIds.filter((id) => id === args.variantId)
+        : [args.variantId]
       if (!variantIds.length) {
         return { items: [], total: 0, page, pageSize }
       }

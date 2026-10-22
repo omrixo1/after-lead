@@ -26,14 +26,18 @@ import { AppRegistry } from '../apps/core/app-registry'
 import { ConnectionsService } from '../apps/core/connections.service'
 import { normalizeExternalId, warehouseLocationMatches } from '../apps/core/external-id'
 import { CatalogCompareService } from './catalog-compare.service'
+import { CatalogSyncOverviewService } from './catalog-sync-overview.service'
+import { CategoriesService } from './categories.service'
 import { ChannelInventoryService } from './channel-inventory.service'
 import { InventorySettingsService } from './inventory-settings.service'
 import { OrderLineBackfillService } from '../orders/order-line-backfill.service'
+import { ProductCatalogWriteService, type ImportProductRow } from './product-catalog-write.service'
 import { ProductsService } from './products.service'
 import { QcStockService } from './qc-stock.service'
 import { StockRuleService } from './stock-rule.service'
 import { ShopifyCatalogSyncService } from './shopify-catalog-sync.service'
 import { StockService } from './stock.service'
+import { StockSyncService } from './stock-sync.service'
 import { StockSourceMode } from '@prisma/client'
 import { WarehouseService } from './warehouse.service'
 
@@ -61,6 +65,10 @@ export class InventoryController {
     private readonly tenantContext: TenantContextService,
     private readonly orderLineBackfill: OrderLineBackfillService,
     private readonly stockRules: StockRuleService,
+    private readonly categories: CategoriesService,
+    private readonly catalogWrite: ProductCatalogWriteService,
+    private readonly stockSync: StockSyncService,
+    private readonly catalogOverview: CatalogSyncOverviewService,
   ) {}
 
   @RequirePermission('inventory.view')
@@ -71,7 +79,7 @@ export class InventoryController {
     @Query('includeArchived') includeArchived?: string,
   ) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
-    return this.warehouses.list(tenantId, {
+    return this.warehouses.listForUi(tenantId, {
       includeArchived: includeArchived === '1' || includeArchived === 'true',
     })
   }
@@ -204,6 +212,7 @@ export class InventoryController {
     @Query('outOfStock') outOfStock?: string,
     @Query('unmapped') unmapped?: string,
     @Query('connectionId') connectionId?: string,
+    @Query('categoryId') categoryId?: string,
     @Query('status') status?: string,
     @Query('page') page?: string,
     @Query('pageSize') pageSize?: string,
@@ -216,6 +225,7 @@ export class InventoryController {
       outOfStock: outOfStock === '1' || outOfStock === 'true',
       unmapped: unmapped === '1' || unmapped === 'true',
       connectionId,
+      categoryId: categoryId || undefined,
       status:
         status === 'ARCHIVED'
           ? ProductStatus.ARCHIVED
@@ -233,6 +243,53 @@ export class InventoryController {
   async productStats(@Req() req: AuthedRequest) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
     return this.products.stats(tenantId)
+  }
+
+  @RequirePermission('products.view')
+  @Get('products/export')
+  @TenantRoles(...ALL)
+  async exportProducts(@Req() req: AuthedRequest) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    return this.catalogWrite.exportCsv(tenantId)
+  }
+
+  /** Création manuelle d’un produit (Catalogue → Créer un produit). */
+  @RequirePermission('products.manage')
+  @Post('products')
+  @TenantRoles(...ALL)
+  async createProduct(
+    @Req() req: AuthedRequest,
+    @Body()
+    body: {
+      title: string
+      description?: string | null
+      imageUrl?: string | null
+      categoryId?: string | null
+      variants: Array<{
+        title?: string
+        sku?: string | null
+        barcode?: string | null
+        price?: number
+        costPrice?: number | null
+      }>
+      stock?: Array<{ variantIndex: number; warehouseId: string; qty: number }>
+    },
+  ) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    return this.catalogWrite.createProduct(tenantId, req.user.sub, body)
+  }
+
+  /** Import catalogue structuré (mapping fait par l’interface). */
+  @RequirePermission('products.manage')
+  @Post('products/import')
+  @TenantRoles(...ALL)
+  async importProducts(
+    @Req() req: AuthedRequest,
+    @Body() body: { rows?: ImportProductRow[] },
+  ) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    if (!Array.isArray(body?.rows)) throw new BadRequestException('rows requis')
+    return this.catalogWrite.importProducts(tenantId, req.user.sub, body.rows)
   }
 
   @RequirePermission('products.view')
@@ -263,6 +320,7 @@ export class InventoryController {
       status?: 'ACTIVE' | 'ARCHIVED'
       title?: string
       description?: string | null
+      categoryId?: string | null
     },
   ) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
@@ -270,7 +328,8 @@ export class InventoryController {
       body?.sellWithoutStock == null &&
       body?.status == null &&
       body?.title == null &&
-      body?.description === undefined
+      body?.description === undefined &&
+      body?.categoryId === undefined
     ) {
       throw new BadRequestException('Aucun champ à mettre à jour')
     }
@@ -285,6 +344,7 @@ export class InventoryController {
         ...(body.status != null ? { status: body.status } : {}),
         ...(body.title != null ? { title: body.title } : {}),
         ...(body.description !== undefined ? { description: body.description } : {}),
+        ...(body.categoryId !== undefined ? { categoryId: body.categoryId } : {}),
       },
       req.user.membershipRole ?? undefined,
     )
@@ -362,6 +422,120 @@ export class InventoryController {
       },
       req.user.membershipRole ?? undefined,
     )
+  }
+
+  // ── Catégories catalogue (Produits → Catégories) ──────────────────────
+  @RequirePermission('products.view')
+  @Get('categories')
+  @TenantRoles(...ALL)
+  async listCategories(@Req() req: AuthedRequest) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    return this.categories.list(tenantId)
+  }
+
+  @RequirePermission('products.manage')
+  @Post('categories/assign')
+  @TenantRoles(...ALL)
+  async assignCategory(
+    @Req() req: AuthedRequest,
+    @Body() body: { productIds?: string[]; categoryId?: string | null },
+  ) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    if (!Array.isArray(body?.productIds)) {
+      throw new BadRequestException('productIds requis')
+    }
+    return this.categories.assign(tenantId, body.productIds, body.categoryId ?? null)
+  }
+
+  @RequirePermission('products.manage')
+  @Post('categories/import-shopify')
+  @TenantRoles(...ALL)
+  async importCategoriesFromShopify(@Req() req: AuthedRequest) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    return this.categories.importFromShopify(tenantId)
+  }
+
+  @RequirePermission('products.manage')
+  @Post('categories')
+  @TenantRoles(...ALL)
+  async createCategory(
+    @Req() req: AuthedRequest,
+    @Body() body: { name: string; parentId?: string | null; imageUrl?: string | null },
+  ) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    return this.categories.create(tenantId, body)
+  }
+
+  @RequirePermission('products.manage')
+  @Patch('categories/:id')
+  @TenantRoles(...ALL)
+  async updateCategory(
+    @Req() req: AuthedRequest,
+    @Param('id') id: string,
+    @Body() body: { name?: string; parentId?: string | null; imageUrl?: string | null },
+  ) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    return this.categories.update(tenantId, id, body)
+  }
+
+  @RequirePermission('products.manage')
+  @Post('categories/:id/archive')
+  @TenantRoles(...ALL)
+  async archiveCategory(@Req() req: AuthedRequest, @Param('id') id: string) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    return this.categories.archive(tenantId, id)
+  }
+
+  @RequirePermission('products.manage')
+  @Post('categories/:id/restore')
+  @TenantRoles(...ALL)
+  async restoreCategory(@Req() req: AuthedRequest, @Param('id') id: string) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    return this.categories.restore(tenantId, id)
+  }
+
+  // ── Synchronisation du stock par connexion (Produits → Sync stock) ────
+  @RequirePermission('inventory.view')
+  @Get('stock-sync')
+  @TenantRoles(...ALL)
+  async listStockSync(@Req() req: AuthedRequest) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    return this.stockSync.list(tenantId)
+  }
+
+  @RequirePermission('products.manage')
+  @Patch('stock-sync/:connectionId')
+  @TenantRoles(...ALL)
+  async setStockSyncEnabled(
+    @Req() req: AuthedRequest,
+    @Param('connectionId') connectionId: string,
+    @Body() body: { enabled?: boolean },
+  ) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    if (typeof body?.enabled !== 'boolean') {
+      throw new BadRequestException('enabled (booléen) requis')
+    }
+    return this.stockSync.setEnabled(tenantId, connectionId, body.enabled)
+  }
+
+  // ── Synchronisation catalogue (remplace « Produits à lier ») ──────────
+  @RequirePermission('products.view')
+  @Get('catalog-sync/overview')
+  @TenantRoles(...ALL)
+  async catalogSyncOverview(
+    @Req() req: AuthedRequest,
+    @Query('connectionId') connectionId?: string,
+    @Query('status') status?: string,
+    @Query('q') q?: string,
+  ) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    const statusFilter =
+      status === 'linked' || status === 'unlinked' || status === 'failed' ? status : undefined
+    return this.catalogOverview.overview(tenantId, {
+      connectionId: connectionId || undefined,
+      status: statusFilter,
+      q,
+    })
   }
 
   @RequirePermission('products.view')
@@ -859,6 +1033,8 @@ export class InventoryController {
     @Query('to') to?: string,
     @Query('actorUserId') actorUserId?: string,
     @Query('warehouseId') warehouseId?: string,
+    @Query('categoryId') categoryId?: string,
+    @Query('variantId') variantId?: string,
     @Query('page') page?: string,
     @Query('pageSize') pageSize?: string,
   ) {
@@ -871,6 +1047,8 @@ export class InventoryController {
       to,
       actorUserId,
       warehouseId: warehouseId || undefined,
+      categoryId: categoryId || undefined,
+      variantId: variantId || undefined,
       page: page ? Number(page) : undefined,
       pageSize: pageSize ? Number(pageSize) : undefined,
     })

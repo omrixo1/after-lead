@@ -1,0 +1,372 @@
+import { BadRequestException, Injectable } from '@nestjs/common'
+
+import { PrismaService } from '../prisma/prisma.service'
+import { StockService } from './stock.service'
+
+export type ImportProductRow = {
+  line: number
+  title?: string
+  variantTitle?: string
+  sku?: string
+  barcode?: string
+  price?: number | string
+  costPrice?: number | string
+  category?: string
+  stock?: number | string
+}
+
+export type ImportProductsResult = {
+  total: number
+  created: number
+  updated: number
+  errors: Array<{ line: number; reason: string }>
+}
+
+/** Prix importé : accepte « 12,5 », « 12.5 », « 12 » ; null si illisible. */
+export function parseImportPrice(raw: number | string | undefined): number | null {
+  if (raw == null || raw === '') return null
+  if (typeof raw === 'number') return Number.isFinite(raw) ? raw : null
+  const normalized = raw.replace(/\s/g, '').replace(',', '.')
+  const value = Number(normalized)
+  return Number.isFinite(value) ? value : null
+}
+
+/** Quantité importée : entier positif ou null. */
+export function parseImportQty(raw: number | string | undefined): number | null {
+  const value = parseImportPrice(raw)
+  if (value == null) return null
+  const qty = Math.floor(value)
+  return qty > 0 ? qty : null
+}
+
+function csvCell(value: string | number | null | undefined): string {
+  const text = value == null ? '' : String(value)
+  return /[";\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text
+}
+
+/**
+ * Écritures du Catalogue (Produits → Catalogue) : création manuelle d’un
+ * produit (variantes + stock initial), import structuré depuis un fichier
+ * (mapping fait côté interface) et export CSV réimportable.
+ */
+@Injectable()
+export class ProductCatalogWriteService {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly stock: StockService,
+  ) {}
+
+  async createProduct(
+    tenantId: string,
+    actorUserId: string | undefined,
+    input: {
+      title: string
+      description?: string | null
+      imageUrl?: string | null
+      categoryId?: string | null
+      variants: Array<{
+        title?: string
+        sku?: string | null
+        barcode?: string | null
+        price?: number
+        costPrice?: number | null
+      }>
+      stock?: Array<{ variantIndex: number; warehouseId: string; qty: number }>
+    },
+  ): Promise<{ id: string }> {
+    const title = input.title?.trim()
+    if (!title) throw new BadRequestException('Le nom du produit est requis')
+    const variants = (input.variants ?? []).filter(
+      (v) => v && (v.sku?.trim() || v.title?.trim() || v.barcode?.trim()),
+    )
+    if (variants.length === 0) {
+      throw new BadRequestException('Ajoutez au moins une variante (SKU ou nom)')
+    }
+    const skus = variants.map((v) => v.sku?.trim() || null)
+    const seen = new Set<string>()
+    for (const sku of skus) {
+      if (!sku) continue
+      if (seen.has(sku)) throw new BadRequestException(`SKU en double dans le formulaire : ${sku}`)
+      seen.add(sku)
+    }
+    for (const variant of variants) {
+      if (variant.price != null && (!Number.isFinite(variant.price) || variant.price < 0)) {
+        throw new BadRequestException('Le prix doit être un nombre positif')
+      }
+      if (
+        variant.costPrice != null &&
+        (!Number.isFinite(variant.costPrice) || variant.costPrice < 0)
+      ) {
+        throw new BadRequestException('Le coût doit être un nombre positif')
+      }
+    }
+    if (input.categoryId) {
+      const category = await this.prisma.productCategory.findFirst({
+        where: { id: input.categoryId, tenantId },
+      })
+      if (!category) throw new BadRequestException('Catégorie introuvable')
+      if (category.archivedAt) throw new BadRequestException('Catégorie archivée')
+    }
+    const wantedSkus = skus.filter((s): s is string => Boolean(s))
+    if (wantedSkus.length > 0) {
+      const clash = await this.prisma.variant.findFirst({
+        where: { tenantId, sku: { in: wantedSkus } },
+        select: { sku: true },
+      })
+      if (clash?.sku) {
+        throw new BadRequestException(`Le SKU « ${clash.sku} » existe déjà dans le catalogue`)
+      }
+    }
+
+    const product = await this.prisma.product.create({
+      data: {
+        tenantId,
+        title,
+        description: input.description?.trim() ? input.description.trim() : null,
+        imageUrl: input.imageUrl?.trim() ? input.imageUrl.trim() : null,
+        categoryId: input.categoryId ?? null,
+        variants: {
+          create: variants.map((variant) => ({
+            tenantId,
+            title: variant.title?.trim() ?? '',
+            sku: variant.sku?.trim() ? variant.sku.trim() : null,
+            barcode: variant.barcode?.trim() ? variant.barcode.trim() : null,
+            price: variant.price ?? 0,
+            costPrice: variant.costPrice ?? null,
+          })),
+        },
+      },
+      include: { variants: { select: { id: true } } },
+    })
+
+    // Stock initial : une réception par emplacement (mouvements tracés).
+    const lines = (input.stock ?? []).filter(
+      (line) => line.qty > 0 && product.variants[line.variantIndex],
+    )
+    const byWarehouse = new Map<string, Array<{ variantId: string; qty: number }>>()
+    for (const line of lines) {
+      const variant = product.variants[line.variantIndex]!
+      const list = byWarehouse.get(line.warehouseId) ?? []
+      list.push({ variantId: variant.id, qty: Math.floor(line.qty) })
+      byWarehouse.set(line.warehouseId, list)
+    }
+    for (const [warehouseId, whLines] of byWarehouse) {
+      const warehouse = await this.prisma.warehouse.findFirst({
+        where: { id: warehouseId, tenantId },
+        select: { id: true },
+      })
+      if (!warehouse) continue
+      await this.stock.receive({
+        tenantId,
+        lines: whLines,
+        reason: 'Création produit',
+        actorUserId,
+        warehouseId,
+      })
+    }
+    return { id: product.id }
+  }
+
+  /**
+   * Import catalogue : upsert par SKU (unique par tenant). Le mapping des
+   * colonnes est fait par l’interface ; chaque ligne rapporte son erreur.
+   */
+  async importProducts(
+    tenantId: string,
+    actorUserId: string | undefined,
+    rows: ImportProductRow[],
+  ): Promise<ImportProductsResult> {
+    if (!Array.isArray(rows) || rows.length === 0) {
+      throw new BadRequestException('Aucune ligne à importer')
+    }
+    if (rows.length > 2000) {
+      throw new BadRequestException('Import limité à 2000 lignes')
+    }
+    const result: ImportProductsResult = { total: rows.length, created: 0, updated: 0, errors: [] }
+
+    // Cache catégories par nom normalisé (créées à la volée).
+    const categoryCache = new Map<string, string>()
+    const resolveCategoryId = async (raw?: string): Promise<string | null> => {
+      const name = raw?.trim()
+      if (!name) return null
+      const key = name.toLowerCase()
+      const cached = categoryCache.get(key)
+      if (cached) return cached
+      const found = await this.prisma.productCategory.findFirst({
+        where: { tenantId, name: { equals: name, mode: 'insensitive' } },
+        select: { id: true },
+      })
+      if (found) {
+        categoryCache.set(key, found.id)
+        return found.id
+      }
+      const createdCategory = await this.prisma.productCategory.create({
+        data: { tenantId, name },
+        select: { id: true },
+      })
+      categoryCache.set(key, createdCategory.id)
+      return createdCategory.id
+    }
+
+    let defaultWarehouseId: string | null = null
+    const getDefaultWarehouseId = async (): Promise<string | null> => {
+      if (defaultWarehouseId !== null) return defaultWarehouseId || null
+      const warehouse = await this.prisma.warehouse.findFirst({
+        where: { tenantId, archivedAt: null },
+        orderBy: [{ isDefault: 'desc' }, { priority: 'asc' }],
+        select: { id: true },
+      })
+      defaultWarehouseId = warehouse?.id ?? ''
+      return defaultWarehouseId || null
+    }
+
+    for (const row of rows) {
+      const line = row.line ?? 0
+      try {
+        const sku = row.sku?.trim()
+        if (!sku) {
+          result.errors.push({ line, reason: 'SKU manquant' })
+          continue
+        }
+        const price = parseImportPrice(row.price)
+        if (row.price != null && row.price !== '' && price == null) {
+          result.errors.push({ line, reason: `Prix illisible : « ${row.price} »` })
+          continue
+        }
+        if (price != null && price < 0) {
+          result.errors.push({ line, reason: 'Prix négatif' })
+          continue
+        }
+        const costPrice = parseImportPrice(row.costPrice)
+        const qty = parseImportQty(row.stock)
+        const categoryId = await resolveCategoryId(row.category)
+        const existing = await this.prisma.variant.findFirst({
+          where: { tenantId, sku },
+          select: { id: true, productId: true },
+        })
+
+        let variantId: string
+        if (existing) {
+          variantId = existing.id
+          await this.prisma.variant.update({
+            where: { id: existing.id },
+            data: {
+              ...(row.variantTitle?.trim() ? { title: row.variantTitle.trim() } : {}),
+              ...(row.barcode?.trim() ? { barcode: row.barcode.trim() } : {}),
+              ...(price != null ? { price } : {}),
+              ...(costPrice != null ? { costPrice } : {}),
+            },
+          })
+          if (categoryId) {
+            await this.prisma.product.update({
+              where: { id: existing.productId },
+              data: { categoryId },
+            })
+          }
+          result.updated += 1
+        } else {
+          const title = row.title?.trim()
+          if (!title) {
+            result.errors.push({ line, reason: 'Nom du produit manquant pour un nouveau SKU' })
+            continue
+          }
+          const product = await this.prisma.product.create({
+            data: {
+              tenantId,
+              title,
+              categoryId,
+              variants: {
+                create: [
+                  {
+                    tenantId,
+                    title: row.variantTitle?.trim() ?? '',
+                    sku,
+                    barcode: row.barcode?.trim() ? row.barcode.trim() : null,
+                    price: price ?? 0,
+                    costPrice,
+                  },
+                ],
+              },
+            },
+            include: { variants: { select: { id: true } } },
+          })
+          variantId = product.variants[0]!.id
+          result.created += 1
+        }
+
+        if (qty) {
+          const warehouseId = await getDefaultWarehouseId()
+          if (warehouseId) {
+            await this.stock.receive({
+              tenantId,
+              lines: [{ variantId, qty }],
+              reason: 'Import catalogue',
+              actorUserId,
+              warehouseId,
+            })
+          }
+        }
+      } catch (err) {
+        result.errors.push({
+          line,
+          reason: err instanceof Error ? err.message : 'Erreur inconnue',
+        })
+      }
+    }
+    return result
+  }
+
+  /** Export CSV réimportable (une ligne par variante). */
+  async exportCsv(tenantId: string): Promise<{ csv: string; count: number }> {
+    const products = await this.prisma.product.findMany({
+      where: { tenantId },
+      orderBy: { title: 'asc' },
+      include: {
+        category: { select: { name: true } },
+        variants: {
+          orderBy: { createdAt: 'asc' },
+          include: {
+            levels: {
+              where: { warehouse: { archivedAt: null } },
+              select: { onHand: true, reserved: true },
+            },
+          },
+        },
+      },
+    })
+    const header = [
+      'title',
+      'variant',
+      'sku',
+      'barcode',
+      'price',
+      'cost',
+      'category',
+      'stock_available',
+      'stock_on_hand',
+    ]
+    const lines: string[] = [header.join(';')]
+    let count = 0
+    for (const product of products) {
+      for (const variant of product.variants) {
+        const onHand = variant.levels.reduce((sum, level) => sum + level.onHand, 0)
+        const reserved = variant.levels.reduce((sum, level) => sum + level.reserved, 0)
+        lines.push(
+          [
+            csvCell(product.title),
+            csvCell(variant.title),
+            csvCell(variant.sku),
+            csvCell(variant.barcode),
+            csvCell(Number(variant.price)),
+            csvCell(variant.costPrice != null ? Number(variant.costPrice) : null),
+            csvCell(product.category?.name ?? null),
+            csvCell(Math.max(0, onHand - reserved)),
+            csvCell(onHand),
+          ].join(';'),
+        )
+        count += 1
+      }
+    }
+    return { csv: lines.join('\n'), count }
+  }
+}

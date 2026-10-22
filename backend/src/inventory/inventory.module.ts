@@ -3,16 +3,20 @@ import { Module, forwardRef } from '@nestjs/common'
 import { AppsModule } from '../apps/apps.module'
 import { OrdersModule } from '../orders/orders.module'
 import { CatalogCompareService } from './catalog-compare.service'
+import { CatalogSyncOverviewService } from './catalog-sync-overview.service'
 import { CatalogSyncService } from './catalog-sync.service'
+import { CategoriesService } from './categories.service'
 import { ChannelInventoryService } from './channel-inventory.service'
 import { InventoryConsistencyService } from './inventory-consistency.service'
 import { InventoryController } from './inventory.controller'
 import { InventorySettingsService } from './inventory-settings.service'
+import { ProductCatalogWriteService } from './product-catalog-write.service'
 import { ProductsService } from './products.service'
 import { QcStockService } from './qc-stock.service'
 import { ShopifyCatalogSyncService } from './shopify-catalog-sync.service'
 import { StockRuleService } from './stock-rule.service'
 import { StockService } from './stock.service'
+import { StockSyncService } from './stock-sync.service'
 import { WarehouseSelectionService } from './warehouse-selection.service'
 import { WarehouseService } from './warehouse.service'
 
@@ -31,6 +35,10 @@ import { WarehouseService } from './warehouse.service'
     StockRuleService,
     QcStockService,
     ProductsService,
+    CategoriesService,
+    ProductCatalogWriteService,
+    StockSyncService,
+    CatalogSyncOverviewService,
     ShopifyCatalogSyncService,
     InventoryConsistencyService,
   ],

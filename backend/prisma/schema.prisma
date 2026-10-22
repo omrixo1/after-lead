@@ -38,6 +38,7 @@ model Tenant {
   inventorySettings   TenantInventorySettings?
   inventorySnapshots  InventorySnapshot[]
   products            Product[]
+  productCategories   ProductCategory[]
   variants            Variant[]
   warehouses          Warehouse[]
   inventoryMovements  InventoryMovement[]
@@ -1330,6 +1331,25 @@ enum WarehouseSelectionMode {
 }
 
 /// Catalogue produit ERP (source de vérité stock = After Lead).
+/// Catégorie catalogue (arbre simple : parent optionnel, image, archivage).
+model ProductCategory {
+  id         String            @id @default(cuid())
+  tenantId   String
+  tenant     Tenant            @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  name       String
+  parentId   String?
+  parent     ProductCategory?  @relation("CategoryTree", fields: [parentId], references: [id], onDelete: SetNull)
+  children   ProductCategory[] @relation("CategoryTree")
+  imageUrl   String?
+  archivedAt DateTime?
+  createdAt  DateTime          @default(now())
+  updatedAt  DateTime          @updatedAt
+  products   Product[]
+
+  @@index([tenantId, archivedAt])
+  @@index([parentId])
+}
+
 model Product {
   id          String        @id @default(cuid())
   tenantId    String
@@ -1337,6 +1357,8 @@ model Product {
   title       String
   description String?
   imageUrl    String?
+  categoryId  String?
+  category    ProductCategory? @relation(fields: [categoryId], references: [id], onDelete: SetNull)
   status      ProductStatus @default(ACTIVE)
   /// Vente sans stock ON = précommande : ingest en PENDING même à 0 dispo.
   /// Ne permet PAS de confirmer / réserver sans stock physique (→ AWAITING_STOCK + confirmedAt).
