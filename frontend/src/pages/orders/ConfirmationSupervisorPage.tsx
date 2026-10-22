@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react'
-import { Loader2 } from 'lucide-react'
+import { Loader2, TrendingDown, TrendingUp } from 'lucide-react'
 import { Link, Navigate } from 'react-router-dom'
 
 import { canManageApps } from '@/auth/access'
 import { useAuth } from '@/auth/auth-context'
 import { dt, dtFont } from '@/components/data-table'
+import { AgentTierBadge } from '@/components/shared/AgentTierBadge'
 import {
   fetchSupervisorBoard,
   supervisorForcePresence,
@@ -167,11 +168,14 @@ export function ConfirmationSupervisorPage() {
           <thead className="sticky top-0 border-b border-neutral-200 bg-[#fafafa] text-[11px] font-medium uppercase tracking-wide text-neutral-500 dark:border-white/[0.08] dark:bg-white/[0.03]">
             <tr>
               <th className="px-3 py-2">Agent</th>
+              <th className="px-3 py-2">Niveau</th>
               <th className="px-3 py-2">Statut</th>
               <th className="px-3 py-2">Commande</th>
               <th className="px-3 py-2 text-end">Traitées</th>
               <th className="px-3 py-2 text-end">Confirmées</th>
               <th className="px-3 py-2 text-end">Taux</th>
+              <th className="px-3 py-2 text-end">Livraison</th>
+              <th className="px-3 py-2 text-end">Score</th>
               <th className="px-3 py-2 text-end">Handle</th>
               <th className="px-3 py-2 text-end">/h</th>
               <th className="px-3 py-2 text-end">Temps jour</th>
@@ -181,7 +185,7 @@ export function ConfirmationSupervisorPage() {
           <tbody>
             {board.agents.length === 0 ? (
               <tr>
-                <td colSpan={10} className={cn('px-3 py-8 text-center text-[13px]', dt.secondary)}>
+                <td colSpan={13} className={cn('px-3 py-8 text-center text-[13px]', dt.secondary)}>
                   Aucun agent pour l’instant
                 </td>
               </tr>
@@ -203,6 +207,14 @@ export function ConfirmationSupervisorPage() {
                       />
                       {a.name}
                     </span>
+                  </td>
+                  <td className="px-3 py-2">
+                    <AgentTierBadge
+                      tier={a.agentTier ?? 'N'}
+                      score={a.agentScore}
+                      deliveryRate={a.deliveryRate}
+                      pinned={a.tierPinned}
+                    />
                   </td>
                   <td className="px-3 py-2">
                     <StatusBadge
@@ -231,6 +243,30 @@ export function ConfirmationSupervisorPage() {
                   <td className={cn('px-3 py-2 text-end tabular-nums', dt.nums)}>{a.confirmedToday}</td>
                   <td className={cn('px-3 py-2 text-end tabular-nums', dt.nums)}>
                     {a.confirmationRate != null ? `${a.confirmationRate}%` : '—'}
+                  </td>
+                  <td className={cn('px-3 py-2 text-end tabular-nums', dt.nums)}>
+                    {a.deliveryRate != null ? `${Math.round(a.deliveryRate * 100)}%` : '—'}
+                  </td>
+                  <td className={cn('px-3 py-2 text-end tabular-nums', dt.nums)}>
+                    {a.agentScore != null ? (
+                      <span
+                        className="inline-flex items-center justify-end gap-1"
+                        title={
+                          a.scoreTrend != null
+                            ? `Tendance ${a.scoreTrend >= 0 ? '+' : ''}${Math.round(a.scoreTrend)} pts (7 j vs 30 j)`
+                            : undefined
+                        }
+                      >
+                        {Math.round(a.agentScore)}
+                        {a.scoreTrend != null && a.scoreTrend >= 2 ? (
+                          <TrendingUp className="size-3.5 text-emerald-500" aria-label="En progression" />
+                        ) : a.scoreTrend != null && a.scoreTrend <= -2 ? (
+                          <TrendingDown className="size-3.5 text-red-500" aria-label="En baisse" />
+                        ) : null}
+                      </span>
+                    ) : (
+                      '—'
+                    )}
                   </td>
                   <td className={cn('px-3 py-2 text-end tabular-nums', dt.nums)}>
                     {fmtMs(a.avgHandleTimeMs)}

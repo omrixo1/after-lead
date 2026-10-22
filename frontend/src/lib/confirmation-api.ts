@@ -48,6 +48,82 @@ export type RecallPreset =
 /** Sous-statut du menu Confirmée (réf. TikTak). */
 export type ConfirmStatusTarget = 'CONFIRMED' | 'AWAITING_STOCK' | 'POSTPONED'
 
+export type AgentTier = 'A' | 'B' | 'C' | 'N'
+
+export type AgentCriterionKey = 'delivery_rate' | 'confirmation_rate' | 'callbacks' | 'speed'
+
+export type AgentPrioritySettings = {
+  enabled: boolean
+  windowDays: 7 | 30
+  minHandled: number
+  criteria: Array<{ key: AgentCriterionKey; enabled: boolean }>
+  highValueEnabled: boolean
+  highValueMinTnd: number
+  freshEnabled: boolean
+  freshMinutes: number
+  channelsEnabled: boolean
+  channelIds: string[]
+  fallbackSeconds: number
+  fairnessMinSharePct: number
+}
+
+export const DEFAULT_AGENT_PRIORITY_SETTINGS: AgentPrioritySettings = {
+  enabled: false,
+  windowDays: 30,
+  minHandled: 30,
+  criteria: [
+    { key: 'delivery_rate', enabled: true },
+    { key: 'confirmation_rate', enabled: true },
+    { key: 'callbacks', enabled: true },
+    { key: 'speed', enabled: false },
+  ],
+  highValueEnabled: true,
+  highValueMinTnd: 500,
+  freshEnabled: false,
+  freshMinutes: 60,
+  channelsEnabled: false,
+  channelIds: [],
+  fallbackSeconds: 30,
+  fairnessMinSharePct: 20,
+}
+
+export type AgentScoreRow = {
+  userId: string
+  tier: AgentTier
+  pinnedTier: AgentTier | null
+  effectiveTier: AgentTier
+  score: number | null
+  confirmRate: number | null
+  deliveryRate: number | null
+  handled: number
+  ranked: boolean
+  trend: number | null
+  windowDays: number
+  computedAt: string
+}
+
+export function fetchAgentScores(token: string) {
+  return apiFetch<{ scores: AgentScoreRow[]; computedAt: string | null }>(
+    '/confirmation/agent-scores',
+    { token },
+  )
+}
+
+export function recomputeAgentScores(token: string) {
+  return apiFetch<{ scores: AgentScoreRow[]; computedAt: string | null }>(
+    '/confirmation/agent-scores/recompute',
+    { method: 'POST', token },
+  )
+}
+
+export function pinAgentTier(token: string, userId: string, tier: 'A' | 'B' | 'C' | null) {
+  return apiFetch<AgentScoreRow>(`/confirmation/agent-scores/${userId}/pin`, {
+    method: 'PATCH',
+    token,
+    body: JSON.stringify({ tier }),
+  })
+}
+
 export type PriorityWeights = {
   callback: number
   sla: number
@@ -89,6 +165,7 @@ export type TenantConfirmationSettings = {
   assignmentMaxOpen?: number
   assignmentShowPool?: boolean
   assignmentOfflineMin?: number
+  agentPriority?: AgentPrioritySettings
 }
 
 export function fetchAssignmentSupervision(token: string) {
@@ -355,6 +432,12 @@ export type SupervisorBoard = {
     onlineMsToday?: number
     offlineMsToday?: number
     dailyGoal: number
+    agentTier?: AgentTier
+    tierPinned?: boolean
+    agentScore?: number | null
+    deliveryRate?: number | null
+    scoreTrend?: number | null
+    scoreWindowDays?: number | null
   }>
   queue: {
     pending: number

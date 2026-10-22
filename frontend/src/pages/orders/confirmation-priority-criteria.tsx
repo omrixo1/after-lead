@@ -325,10 +325,12 @@ export function CallOrderPriorityEditor({
         />
       </div>
 
-      <div
-        className={cn(!prioritizeOn && 'pointer-events-none select-none opacity-45')}
-        aria-disabled={!prioritizeOn}
-      >
+      {!prioritizeOn ? (
+        <p className="rounded-xl border border-dashed border-neutral-200 px-3 py-2.5 text-[12px] text-neutral-500 dark:border-white/10">
+          Activez pour personnaliser l’ordre.
+        </p>
+      ) : (
+      <div>
         <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={onDragEnd}>
           <SortableContext items={visibleKeys} strategy={verticalListSortingStrategy}>
             <ul className="space-y-2">
@@ -366,6 +368,7 @@ export function CallOrderPriorityEditor({
           </SortableContext>
         </DndContext>
       </div>
+      )}
     </div>
   )
 }

@@ -31,6 +31,7 @@ import {
   type SettingsUserRow,
   type WorkTeamDetailed,
 } from '@/lib/team-api'
+import { fetchAgentScores, pinAgentTier, type AgentScoreRow } from '@/lib/confirmation-api'
 import { useI18n } from '@/lib/i18n'
 import { useMyAccess } from '@/lib/use-my-access'
 import { cn } from '@/lib/utils'
@@ -41,6 +42,7 @@ import {
   sx,
 } from '@/pages/settings/settings-ui'
 import { canManageTeam } from '@/auth/access'
+import { AgentTierBadge } from '@/components/shared/AgentTierBadge'
 
 const PAGE_SIZE = 10
 
@@ -118,6 +120,7 @@ export function SettingsUsersPage() {
   const { can: canPerm } = useMyAccess(token)
   const manage = canManageTeam(user) || canPerm('users.manage')
   const [members, setMembers] = useState<SettingsUserRow[]>([])
+  const [scores, setScores] = useState<Map<string, AgentScoreRow>>(new Map())
   const [invitations, setInvitations] = useState<SettingsInvitationRow[]>([])
   const [teamsDetailed, setTeamsDetailed] = useState<WorkTeamDetailed[]>([])
   const [loading, setLoading] = useState(true)
@@ -136,13 +139,23 @@ export function SettingsUsersPage() {
 
   async function reload() {
     if (!token) return
-    const [usersRes, teamsRes] = await Promise.all([
+    const [usersRes, teamsRes, scoresRes] = await Promise.all([
       fetchSettingsUsers(token),
       fetchWorkTeamsDetailed(token).catch(() => ({ teams: [] as WorkTeamDetailed[] })),
+      fetchAgentScores(token).catch(() => null),
     ])
     setMembers(usersRes.members)
     setInvitations(usersRes.invitations)
     setTeamsDetailed(teamsRes.teams)
+    if (scoresRes) {
+      setScores(new Map(scoresRes.scores.map((row) => [row.userId, row])))
+    }
+  }
+
+  async function pinTier(userId: string, tier: 'A' | 'B' | 'C' | null) {
+    if (!token) return
+    const row = await pinAgentTier(token, userId, tier)
+    setScores((prev) => new Map(prev).set(row.userId, row))
   }
 
   useEffect(() => {
@@ -250,12 +263,13 @@ export function SettingsUsersPage() {
       </div>
 
       <div className="overflow-x-auto rounded-xl border border-neutral-200 bg-white dark:border-neutral-700 dark:bg-neutral-900">
-        <table className="w-full min-w-[860px] text-[13px]">
+        <table className="w-full min-w-[940px] text-[13px]">
           <thead>
             <tr className="border-b border-neutral-200 text-left text-[11px] font-medium uppercase tracking-wide text-neutral-400 dark:border-neutral-700">
               <th className="px-3 py-2.5 font-medium">{t('settings.users.col.user')}</th>
               <th className="px-3 py-2.5 font-medium">{t('settings.users.col.email')}</th>
               <th className="px-3 py-2.5 font-medium">{t('settings.users.col.phone')}</th>
+              <th className="px-3 py-2.5 font-medium">{t('settings.users.col.tier')}</th>
               <th className="px-3 py-2.5 font-medium">{t('settings.users.col.teams')}</th>
               <th className="px-3 py-2.5 font-medium">{t('settings.users.col.presence')}</th>
               <th className="px-3 py-2.5 font-medium">{t('settings.users.col.backups')}</th>
@@ -280,6 +294,7 @@ export function SettingsUsersPage() {
                     </span>
                   </td>
                   <td className="px-3 py-2.5 text-neutral-500">{row.invitation.email}</td>
+                  <td className="px-3 py-2.5 text-neutral-400">—</td>
                   <td className="px-3 py-2.5 text-neutral-400">—</td>
                   <td className="px-3 py-2.5">
                     <span className="flex max-w-[220px] flex-wrap gap-1">
@@ -347,6 +362,23 @@ export function SettingsUsersPage() {
                   </td>
                   <td className="px-3 py-2.5 text-neutral-500">{row.member.user.email}</td>
                   <td className="px-3 py-2.5 text-neutral-500">{row.member.user.phone || '—'}</td>
+                  <td className="px-3 py-2.5">
+                    {(() => {
+                      const score = scores.get(row.member.user.id)
+                      if (!score) return <span className="text-neutral-400">—</span>
+                      return (
+                        <AgentTierBadge
+                          tier={score.effectiveTier}
+                          score={score.score}
+                          confirmRate={score.confirmRate}
+                          deliveryRate={score.deliveryRate}
+                          handled={score.handled}
+                          pinned={score.pinnedTier != null}
+                          showScore
+                        />
+                      )
+                    })()}
+                  </td>
                   <td className="px-3 py-2.5">
                     <span className="flex max-w-[220px] flex-wrap gap-1">
                       {row.member.teams.length ? (
@@ -425,6 +457,26 @@ export function SettingsUsersPage() {
                           onClick: () => setDrawer({ mode: 'edit', member: row.member }),
                         },
                         {
+                          label: t('settings.users.pin.a'),
+                          onClick: () => pinTier(row.member.user.id, 'A'),
+                        },
+                        {
+                          label: t('settings.users.pin.b'),
+                          onClick: () => pinTier(row.member.user.id, 'B'),
+                        },
+                        {
+                          label: t('settings.users.pin.c'),
+                          onClick: () => pinTier(row.member.user.id, 'C'),
+                        },
+                        ...(scores.get(row.member.user.id)?.pinnedTier != null
+                          ? [
+                              {
+                                label: t('settings.users.pin.auto'),
+                                onClick: () => pinTier(row.member.user.id, null),
+                              },
+                            ]
+                          : []),
+                        {
                           label: t('settings.users.resetPassword'),
                           onClick: async () => {
                             if (!token) return
@@ -445,7 +497,7 @@ export function SettingsUsersPage() {
             )}
             {pageRows.length === 0 ? (
               <tr>
-                <td colSpan={7} className="px-3 py-8 text-center text-neutral-500">
+                <td colSpan={8} className="px-3 py-8 text-center text-neutral-500">
                   {t('settings.users.empty')}
                 </td>
               </tr>

@@ -22,12 +22,16 @@ import type { CallOutcomeRule } from '@/lib/confirmation-api'
 
 import { useAuth } from '@/auth/auth-context'
 import {
+  DEFAULT_AGENT_PRIORITY_SETTINGS,
+  fetchAgentScores,
   fetchAssignmentSupervision,
   fetchConfirmationSettings,
   fetchUnreachableOrders,
   patchConfirmationSettings,
+  recomputeAgentScores,
   type TenantConfirmationSettings,
 } from '@/lib/confirmation-api'
+import { AgentPriorityEditor } from '@/pages/settings/agent-priority-editor'
 import { fetchOrderSources } from '@/lib/orders-api'
 import { fetchWorkflow, type WorkflowStage } from '@/lib/workflow-api'
 import { formatOrderRef } from '@/lib/format-order-ref'
@@ -144,6 +148,8 @@ export function SettingsConfirmationPage() {
   >([])
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
+  const [scoresComputedAt, setScoresComputedAt] = useState<string | null>(null)
+  const [recalculating, setRecalculating] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [stores, setStores] = useState<Array<{ id: string; name: string; status: string }>>([])
   const dirty = useMemo(() => {
@@ -176,8 +182,9 @@ export function SettingsConfirmationPage() {
       fetchAssignmentSupervision(token).catch(
         () => [] as Array<{ userId: string; name: string; openCount: number }>,
       ),
+      fetchAgentScores(token).catch(() => ({ scores: [], computedAt: null as string | null })),
     ])
-      .then(([s, u, sources, workflow, counts]) => {
+      .then(([s, u, sources, workflow, counts, agentScores]) => {
         if (cancelled) return
         setStages(workflow.stages)
         setAssignmentCounts(counts)
@@ -185,6 +192,7 @@ export function SettingsConfirmationPage() {
         setBaseline(s)
         setUnreachable(u.items)
         setStores(sources.connections ?? [])
+        setScoresComputedAt(agentScores.computedAt)
       })
       .catch((err: Error) => {
         if (!cancelled) setError(err.message)
@@ -204,6 +212,20 @@ export function SettingsConfirmationPage() {
       callOutcomeRules[index] = { ...callOutcomeRules[index], ...patch }
       return { ...current, callOutcomeRules }
     })
+  }
+
+  async function handleRecalculateScores() {
+    if (!token) return
+    setRecalculating(true)
+    try {
+      const res = await recomputeAgentScores(token)
+      setScoresComputedAt(res.computedAt)
+      showSuccess(t('settings.agentPriority.recalculated'))
+    } catch (err) {
+      showError(err instanceof Error ? err.message : t('common.error'))
+    } finally {
+      setRecalculating(false)
+    }
   }
 
   async function save() {
@@ -509,6 +531,23 @@ export function SettingsConfirmationPage() {
               }
             />
           </div>
+        </SettingsSection>
+
+        <SettingsSection
+          title={t('settings.agentPriority.title')}
+          description={t('settings.agentPriority.description')}
+        >
+          <AgentPriorityEditor
+            value={settings.agentPriority ?? DEFAULT_AGENT_PRIORITY_SETTINGS}
+            onChange={(agentPriority) =>
+              setSettings((s) => (s ? { ...s, agentPriority } : s))
+            }
+            stores={stores}
+            readOnly={!canManage}
+            onRecalculate={() => void handleRecalculateScores()}
+            recalculating={recalculating}
+            lastComputedAt={scoresComputedAt}
+          />
         </SettingsSection>
 
         <SettingsSection
