@@ -38,6 +38,9 @@ const ConfirmationSupervisorPage = lazy(() =>
     default: m.ConfirmationSupervisorPage,
   })),
 )
+const UiGalleryPage = lazy(() =>
+  import('@/pages/_ui/UiGalleryPage').then((m) => ({ default: m.UiGalleryPage })),
+)
 const ReturnsPage = lazy(() =>
   import('@/pages/orders/ReturnsPage').then((m) => ({ default: m.ReturnsPage })),
 )
@@ -191,6 +194,14 @@ function HomeRedirect() {
   return <Navigate to={homePathForUser(user)} replace />
 }
 
+/** Galerie du design system : dev ou propriétaire uniquement. */
+function UiGalleryGate() {
+  const { user } = useAuth()
+  const allowed = import.meta.env.DEV || user?.membershipRole === 'OWNER'
+  if (!allowed) return <Navigate to="/app/orders" replace />
+  return <UiGalleryPage />
+}
+
 /** Ancienne URL /app/apps/:provider → Réglages → Livraison / {provider}. */
 function AppsProviderRedirect() {
   const { provider = '' } = useParams()
@@ -287,6 +298,14 @@ const router = createBrowserRouter([
                 element: (
                   <LazyOutlet>
                     <WelcomePage />
+                  </LazyOutlet>
+                ),
+              },
+              {
+                path: '_ui',
+                element: (
+                  <LazyOutlet>
+                    <UiGalleryGate />
                   </LazyOutlet>
                 ),
               },

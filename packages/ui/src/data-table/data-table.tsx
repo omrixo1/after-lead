@@ -124,11 +124,15 @@ export function DataTable({
 export function DataTableRow({
   selected = false,
   onOpen,
+  onMouseEnter,
+  onMouseLeave,
   className,
   children,
 }: {
   selected?: boolean
   onOpen?: () => void
+  onMouseEnter?: (event: React.MouseEvent<HTMLTableRowElement>) => void
+  onMouseLeave?: () => void
   className?: string
   children: ReactNode
 }) {
@@ -138,6 +142,8 @@ export function DataTableRow({
     <tr
       tabIndex={0}
       data-state={selected ? 'selected' : undefined}
+      onMouseEnter={onMouseEnter}
+      onMouseLeave={onMouseLeave}
       onClick={(event) => {
         if (event.target instanceof Element && event.target.closest('button, a, input, select, textarea, label')) return
         onOpen?.()

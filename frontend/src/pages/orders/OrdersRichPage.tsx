@@ -43,6 +43,7 @@ import {
 } from '@/pages/orders/order-actions'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { IconButton } from '@/components/ui/button'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useI18n, type MessageKey } from '@/lib/i18n'
@@ -590,6 +591,24 @@ function stageToApiStatus(stage: Stage): string | undefined {
   return UI_TO_API_STATUS[stage]
 }
 
+/** Compteur d’onglet : pulse doucement quand la valeur change. */
+function PulseCount({ value, className }: { value: number; className?: string }) {
+  const enabled = useMotionEnabled()
+  return (
+    <span className={className}>
+      <motion.span
+        key={value}
+        initial={enabled ? { scale: 1.4, opacity: 0.6 } : false}
+        animate={{ scale: 1, opacity: 1 }}
+        transition={{ duration: 0.28, ease: [0.2, 0, 0, 1] }}
+        className="inline-block"
+      >
+        {value}
+      </motion.span>
+    </span>
+  )
+}
+
 export function OrdersRichPage() {
   const { t, locale } = useI18n()
   const { token, user } = useAuth()
@@ -649,6 +668,29 @@ export function OrdersRichPage() {
   const [drawerNotes, setDrawerNotes] = useState('')
   const [drawerInternalNote, setDrawerInternalNote] = useState('')
   const [highlightedIds, setHighlightedIds] = useState<Set<string>>(new Set())
+  const [hoverPreview, setHoverPreview] = useState<{
+    order: OrderRow
+    top: number
+    left: number
+  } | null>(null)
+  const hoverTimer = useRef<number | null>(null)
+
+  function armHoverPreview(order: OrderRow, event: React.MouseEvent<HTMLTableRowElement>) {
+    if (hoverTimer.current) window.clearTimeout(hoverTimer.current)
+    const rect = event.currentTarget.getBoundingClientRect()
+    hoverTimer.current = window.setTimeout(() => {
+      setHoverPreview({
+        order,
+        top: Math.max(8, Math.min(rect.bottom + 6, window.innerHeight - 250)),
+        left: Math.max(8, Math.min(rect.left + 56, window.innerWidth - 308)),
+      })
+    }, 400)
+  }
+  function clearHoverPreview() {
+    if (hoverTimer.current) window.clearTimeout(hoverTimer.current)
+    hoverTimer.current = null
+    setHoverPreview(null)
+  }
   const [createOpen, setCreateOpen] = useState(false)
   const [creating, setCreating] = useState(false)
   const [bulkNotice, setBulkNoticeState] = useState<string | null>(null)
@@ -2181,14 +2223,18 @@ export function OrdersRichPage() {
         <div className="flex items-center gap-1.5">
           <Tooltip>
             <TooltipTrigger asChild>
-              <button
-                type="button"
-                aria-label={t('orders.reload')}
+              <IconButton
+                icon={
+                  <RefreshCw
+                    className={cn('size-4', reloading && 'animate-spin motion-reduce:animate-none')}
+                  />
+                }
+                label={t('orders.reload')}
+                variant="ghost"
+                size="icon-sm"
                 onClick={reload}
-                className="inline-flex size-8 items-center justify-center rounded-lg text-neutral-500 hover:bg-neutral-200/70 dark:text-neutral-400 dark:hover:bg-neutral-800"
-              >
-                <RefreshCw className={cn('size-4', reloading && 'animate-spin motion-reduce:animate-none')} />
-              </button>
+                className="text-neutral-500 dark:text-neutral-400"
+              />
             </TooltipTrigger>
             <TooltipContent>{t('orders.updatedAgo', { count: updatedAgo })}</TooltipContent>
           </Tooltip>
@@ -2286,9 +2332,10 @@ export function OrdersRichPage() {
                     <span className="size-2 rounded-full" style={{ background: step.color }} />
                   ) : null}
                   {step.label}
-                  <span className={cn('inline-flex h-5 min-w-5 items-center justify-center rounded-full px-1.5 text-[11px] font-medium', dt.nums, dt.count)}>
-                    {count}
-                  </span>
+                  <PulseCount
+                    value={count}
+                    className={cn('inline-flex h-5 min-w-5 items-center justify-center rounded-full px-1.5 text-[11px] font-medium', dt.nums, dt.count)}
+                  />
                 </button>
               )
             })}
@@ -2580,7 +2627,12 @@ export function OrdersRichPage() {
               <DataTableRow
                 key={order.internalId}
                 selected={selected.has(order.internalId)}
-                onOpen={() => openOrderDrawer(order.internalId)}
+                onMouseEnter={(event) => armHoverPreview(order, event)}
+                onMouseLeave={clearHoverPreview}
+                onOpen={() => {
+                  clearHoverPreview()
+                  openOrderDrawer(order.internalId)
+                }}
                 className={cn(
                   highlighted && 'bg-amber-50/80 dark:bg-amber-950/30',
                   fresh && 'motion-row-enter motion-row-highlight',
@@ -2888,6 +2940,44 @@ export function OrdersRichPage() {
           })}
         </DataTable>
         </div>
+
+        {hoverPreview ? (
+          <div
+            aria-hidden
+            className="pointer-events-none fixed z-50 w-[292px] rounded-xl border border-neutral-200 bg-white p-3 shadow-xl dark:border-white/10 dark:bg-[#242424]"
+            style={{ top: hoverPreview.top, left: hoverPreview.left }}
+          >
+            <p className={cn('truncate text-[13px] font-semibold', dt.primary)}>
+              {hoverPreview.order.customer}
+            </p>
+            <p className={cn('mt-0.5 truncate text-[12px]', dt.secondary, dt.nums)}>
+              {hoverPreview.order.phone}
+              {hoverPreview.order.city ? ` · ${hoverPreview.order.city}` : ''}
+            </p>
+            {hoverPreview.order.products.length ? (
+              <ul className="mt-2 space-y-1 border-t border-neutral-100 pt-2 dark:border-white/[0.08]">
+                {hoverPreview.order.products.slice(0, 4).map((p, i) => (
+                  <li key={i} className="flex items-baseline justify-between gap-2 text-[12px]">
+                    <span className={cn('min-w-0 truncate', dt.secondary)}>
+                      {p.name}
+                      {p.qty > 1 ? ` ×${p.qty}` : ''}
+                    </span>
+                    <span className={cn('shrink-0 font-medium', dt.nums)}>{p.price}</span>
+                  </li>
+                ))}
+                {hoverPreview.order.products.length > 4 ? (
+                  <li className={cn('text-[11px]', dt.tertiary)}>
+                    +{hoverPreview.order.products.length - 4}
+                  </li>
+                ) : null}
+              </ul>
+            ) : null}
+            <p className="mt-2 flex items-baseline justify-between border-t border-neutral-100 pt-2 text-[12px] dark:border-white/[0.08]">
+              <span className={dt.secondary}>{hoverPreview.order.id}</span>
+              <span className={cn('text-[13px] font-semibold', dt.nums)}>{hoverPreview.order.total}</span>
+            </p>
+          </div>
+        ) : null}
 
         <div className={cn('flex shrink-0 flex-wrap items-center justify-between gap-3 border-t border-neutral-200 px-3 py-2 text-[13px] dark:border-white/[0.08]', dt.secondary)}>
           <label className="inline-flex items-center gap-2">

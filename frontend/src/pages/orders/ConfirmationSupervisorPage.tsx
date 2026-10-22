@@ -16,8 +16,8 @@ import { useI18n } from '@/lib/i18n'
 import { fetchQcItems, type QcItemsResponse } from '@/lib/inventory-api'
 import { cn } from '@/lib/utils'
 import { PriorityCriteriaDialog } from '@/pages/orders/confirmation-priority-criteria'
-import { btnSecondary } from '@/pages/products/products-ui'
 import { currentAppDateLocale } from '@/lib/date-format'
+import { Avatar, Button, KpiCard, PageHeader, StatusBadge } from '@afterlead/ui'
 
 function fmtMs(ms: number | null | undefined) {
   if (ms == null || !Number.isFinite(ms)) return '—'
@@ -96,18 +96,17 @@ export function ConfirmationSupervisorPage() {
 
   return (
     <section className="flex min-h-0 flex-col gap-3 overflow-auto p-4" style={dtFont}>
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className={cn('text-[13px] font-medium', dt.primary)}>File d’appels</p>
-        <button
-          type="button"
-          onClick={() => setOrderDialogOpen(true)}
-          className="h-9 rounded-lg border border-neutral-200 bg-white px-3 text-[13px] font-medium dark:border-white/10 dark:bg-[#242424]"
-        >
-          Ordre des appels
-        </button>
-      </div>
+      <PageHeader
+        title="File d’appels"
+        className="mb-0"
+        actions={
+          <Button variant="secondary" onClick={() => setOrderDialogOpen(true)}>
+            Ordre des appels
+          </Button>
+        }
+      />
 
-      <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-8">
+      <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
         {(
           [
             { label: 'En attente', value: q.pending },
@@ -123,15 +122,7 @@ export function ConfirmationSupervisorPage() {
             },
           ] as const
         ).map((k) => (
-          <div
-            key={k.label}
-            className="rounded-xl border border-neutral-200 bg-white px-3 py-2.5 dark:border-white/10 dark:bg-[#242424]"
-          >
-            <div className={cn('text-[11px] font-medium', dt.secondary)}>{k.label}</div>
-            <div className={cn('mt-0.5 text-[16px] font-semibold tabular-nums', dt.primary, dt.nums)}>
-              {k.value}
-            </div>
-          </div>
+          <KpiCard key={k.label} label={k.label} value={k.value} />
         ))}
       </div>
 
@@ -197,18 +188,34 @@ export function ConfirmationSupervisorPage() {
             ) : (
               board.agents.map((a) => (
                 <tr key={a.userId} className="border-t border-neutral-100 dark:border-white/[0.06]">
-                  <td className="px-3 py-2 font-medium">{a.name}</td>
                   <td className="px-3 py-2">
-                    <span
-                      className={cn(
-                        'rounded-md px-1.5 py-0.5 text-[11px] font-medium',
-                        a.status === 'ONLINE' && 'bg-emerald-100 text-emerald-800',
-                        a.status === 'PAUSE' && 'bg-amber-100 text-amber-900',
-                        a.status === 'OFFLINE' && 'bg-neutral-100 text-neutral-600',
-                      )}
+                    <span className="flex items-center gap-2 font-medium">
+                      <Avatar
+                        name={a.name}
+                        size="sm"
+                        presence={
+                          a.status === 'ONLINE'
+                            ? 'online'
+                            : a.status === 'PAUSE'
+                              ? 'pause'
+                              : 'offline'
+                        }
+                      />
+                      {a.name}
+                    </span>
+                  </td>
+                  <td className="px-3 py-2">
+                    <StatusBadge
+                      tone={
+                        a.status === 'ONLINE'
+                          ? 'green'
+                          : a.status === 'PAUSE'
+                            ? 'amber'
+                            : 'neutral'
+                      }
                     >
                       {statusLabel(a.status)}
-                    </span>
+                    </StatusBadge>
                   </td>
                   <td className="px-3 py-2">
                     {a.currentOrder ? (
@@ -241,9 +248,9 @@ export function ConfirmationSupervisorPage() {
                   <td className="px-3 py-2">
                     <div className="flex flex-wrap gap-1">
                       {a.currentOrder ? (
-                        <button
-                          type="button"
-                          className={btnSecondary}
+                        <Button
+                          variant="secondary"
+                          size="sm"
                           disabled={busy}
                           onClick={() => {
                             if (!token || !a.currentOrder) return
@@ -254,12 +261,12 @@ export function ConfirmationSupervisorPage() {
                           }}
                         >
                           Libérer
-                        </button>
+                        </Button>
                       ) : null}
                       {a.status === 'ONLINE' ? (
-                        <button
-                          type="button"
-                          className={btnSecondary}
+                        <Button
+                          variant="secondary"
+                          size="sm"
                           disabled={busy}
                           onClick={() => {
                             if (!token) return
@@ -270,12 +277,12 @@ export function ConfirmationSupervisorPage() {
                           }}
                         >
                           Pause
-                        </button>
+                        </Button>
                       ) : null}
                       {a.status !== 'OFFLINE' ? (
-                        <button
-                          type="button"
-                          className={btnSecondary}
+                        <Button
+                          variant="secondary"
+                          size="sm"
                           disabled={busy}
                           onClick={() => {
                             if (!token) return
@@ -286,7 +293,7 @@ export function ConfirmationSupervisorPage() {
                           }}
                         >
                           Offline
-                        </button>
+                        </Button>
                       ) : null}
                     </div>
                   </td>
