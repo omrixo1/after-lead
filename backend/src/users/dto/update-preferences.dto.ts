@@ -43,4 +43,9 @@ export class UpdatePreferencesDto {
   @IsOptional()
   @IsObject()
   appearance?: Record<string, unknown>
+
+  /** Groupes de navigation ouverts/repliés (assaini côté service). */
+  @IsOptional()
+  @IsObject()
+  navState?: Record<string, unknown>
 }

@@ -18,6 +18,7 @@ import { normalizeSessionIp } from '../common/http/session-ip.util'
 import { PrismaService } from '../prisma/prisma.service'
 
 import { sanitizeAppearance } from './appearance-sanitize'
+import { sanitizeNavState } from './nav-state-sanitize'
 
 import type { UpdateEmailDto } from './dto/update-email.dto'
 import type { UpdatePasswordDto } from './dto/update-password.dto'
@@ -52,6 +53,7 @@ export class UsersService {
       sidebarSize: pref?.sidebarSize ?? 'normal',
       contentWidth: pref?.contentWidth ?? 'wide',
       appearance: sanitizeAppearance(pref?.appearance),
+      navState: sanitizeNavState(pref?.navState),
     }
   }
 
@@ -101,6 +103,9 @@ export class UsersService {
         ...(dto.appearance !== undefined && {
           appearance: sanitizeAppearance(dto.appearance) as Prisma.InputJsonValue,
         }),
+        ...(dto.navState !== undefined && {
+          navState: sanitizeNavState(dto.navState) as Prisma.InputJsonValue,
+        }),
       },
       update: {
         ...(dto.weeklyDigest !== undefined && { weeklyDigest: dto.weeklyDigest }),
@@ -114,6 +119,9 @@ export class UsersService {
         ...(dto.appearance !== undefined && {
           appearance: sanitizeAppearance(dto.appearance) as Prisma.InputJsonValue,
         }),
+        ...(dto.navState !== undefined && {
+          navState: sanitizeNavState(dto.navState) as Prisma.InputJsonValue,
+        }),
       },
     })
     return {
@@ -126,6 +134,7 @@ export class UsersService {
       sidebarSize: row.sidebarSize,
       contentWidth: row.contentWidth,
       appearance: sanitizeAppearance(row.appearance),
+      navState: sanitizeNavState(row.navState),
     }
   }
 
