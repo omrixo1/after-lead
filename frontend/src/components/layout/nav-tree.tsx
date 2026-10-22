@@ -49,8 +49,14 @@ import { cn } from '@/lib/utils'
  *   enfant en `transform: translate` (160 ms, courbe standard) et
  *   s’efface en 100 ms à la sortie ; l’extrémité basse de la ligne
  *   verticale est reposée directement sur son `d` (aucune transform :
- *   le trait n’est jamais étiré ni flouté). Aucune transition sur
- *   width/height/top ; `will-change` limité à la pastille ;
+ *   le trait n’est jamais étiré ni flouté) ;
+ * - MOTION DE LA LIGNE : quand l’enfant connecté le plus bas change,
+ *   l’extrémité de la ligne grandit/rétrécit en rAF (190 ms, ease-out
+ *   cubique, reprise depuis la position courante si la cible change en
+ *   route), et chaque arc qui apparaît se dessine progressivement
+ *   depuis la ligne jusqu’à la pastille (`stroke-dashoffset`, 230 ms,
+ *   courbe standard) — le tout en DOM direct, sans re-render, et
+ *   instantané en mouvement réduit ;
  * - mouvement réduit : bascules instantanées.
  */
 
@@ -88,6 +94,11 @@ const TIP_GAP = 4
 const CONNECTOR_MS = 120
 const PILL_MS = 160
 const FADE_MS = 100
+/** Extension/rétraction de la ligne (rAF, ease-out cubique). */
+const LINE_MS = 190
+/** Temps que met un arc à se dessiner depuis la ligne vers la pastille. */
+const DRAW_MS = 230
+const easeOutCubic = (t: number) => 1 - Math.pow(1 - t, 3)
 /** Opacité du connecteur de survol (l’actif reste à 1). */
 const HOVER_CONNECTOR_OPACITY = '0.6'
 /** Constante de Bézier approchant un quart de cercle (courbure régulière). */
@@ -162,6 +173,10 @@ export function NavTreeGroup({
   const hoverIdRef = useRef<string | null>(null)
   const pillShownRef = useRef(false)
   const dashResetTimer = useRef<number | null>(null)
+  /** Extrémité basse actuellement affichée de la ligne (animation rAF). */
+  const lineEndRef = useRef<number | null>(null)
+  const lineRafRef = useRef<number | null>(null)
+  const prevActiveIdRef = useRef<string | null>(null)
   const [activeId, setActiveId] = useState<string | null>(null)
   const [geometry, setGeometry] = useState<Geometry | null>(null)
   const geometryRef = useRef<Geometry | null>(null)
@@ -291,34 +306,99 @@ export function NavTreeGroup({
     return geometryRef.current?.items.find((it) => it.id === id)
   }, [])
 
-  const updateLine = useCallback(() => {
+  const cancelLineAnim = useCallback(() => {
+    if (lineRafRef.current !== null) {
+      cancelAnimationFrame(lineRafRef.current)
+      lineRafRef.current = null
+    }
+  }, [])
+
+  const paintLineEnd = useCallback((endY: number) => {
     const line = lineRef.current
     const geo = geometryRef.current
     if (!line || !geo) return
-    // La ligne s’arrête exactement où commence le coude de l’enfant
-    // connecté le plus bas : la courbe prend le relais en tangente,
-    // sans crochet ni bout de ligne qui dépasse dans le coin.
-    // L’extrémité est posée directement sur le `d` (aucune transform
-    // scaleY : pas de trait étiré ni de cap déformé, rendu net).
-    const connected = [itemGeo(activeIdRef.current), itemGeo(hoverIdRef.current)]
-      .filter((it) => it !== undefined)
-      .sort((a, b) => b.y - a.y)
-    const lowest = connected[0]
-    if (!lowest) {
-      line.style.opacity = '0'
-      return
-    }
-    // Jonction nette : la ligne (extrémité plate) s’arrête exactement
-    // au départ de l’arc ; le cap arrondi de l’arc, tangent vertical,
-    // prend le relais sans cran ni bout pendant.
-    const endY = lowest.y - elbowRadius(geo, lowest)
-    if (endY <= geo.startY) {
-      line.style.opacity = '0'
-      return
-    }
     line.setAttribute('d', `M ${geo.lineX} ${geo.startY} L ${geo.lineX} ${endY}`)
-    line.style.opacity = '1'
-  }, [itemGeo])
+    lineEndRef.current = endY
+  }, [])
+
+  const updateLine = useCallback(
+    (animate = true) => {
+      const line = lineRef.current
+      const geo = geometryRef.current
+      if (!line || !geo) return
+      // La ligne s’arrête exactement où commence le coude de l’enfant
+      // connecté le plus bas : la courbe prend le relais en tangente,
+      // sans crochet ni bout de ligne qui dépasse dans le coin.
+      // L’extrémité est posée directement sur le `d` (aucune transform
+      // scaleY : pas de trait étiré ni de cap déformé, rendu net).
+      const connected = [itemGeo(activeIdRef.current), itemGeo(hoverIdRef.current)]
+        .filter((it) => it !== undefined)
+        .sort((a, b) => b.y - a.y)
+      const lowest = connected[0]
+      if (!lowest) {
+        cancelLineAnim()
+        line.style.opacity = '0'
+        return
+      }
+      // Jonction nette : la ligne (extrémité plate) s’arrête exactement
+      // au départ de l’arc ; le cap arrondi de l’arc, tangent vertical,
+      // prend le relais sans cran ni bout pendant.
+      const endY = lowest.y - elbowRadius(geo, lowest)
+      if (endY <= geo.startY) {
+        cancelLineAnim()
+        line.style.opacity = '0'
+        return
+      }
+      line.style.opacity = '1'
+      const from = lineEndRef.current
+      if (!animate || !motionEnabled || from === null || Math.abs(from - endY) < 0.6) {
+        cancelLineAnim()
+        paintLineEnd(endY)
+        return
+      }
+      // Motion : la ligne grandit/rétrécit en ease-out cubique (190 ms)
+      // vers le nouvel enfant connecté — jamais de saut d’extrémité.
+      cancelLineAnim()
+      const startedAt = performance.now()
+      const step = (nowMs: number) => {
+        const t = Math.min(1, (nowMs - startedAt) / LINE_MS)
+        paintLineEnd(from + (endY - from) * easeOutCubic(t))
+        if (t < 1) {
+          lineRafRef.current = requestAnimationFrame(step)
+        } else {
+          lineRafRef.current = null
+        }
+      }
+      lineRafRef.current = requestAnimationFrame(step)
+    },
+    [cancelLineAnim, itemGeo, motionEnabled, paintLineEnd],
+  )
+
+  /**
+   * L’arc se dessine depuis la ligne vers la pastille (dashoffset
+   * longueur → 0, 230 ms, même courbe que la ligne) pendant que son
+   * opacité monte. Mouvement réduit ou premier état : fondu simple.
+   */
+  const drawInPath = useCallback(
+    (path: SVGPathElement, opacity: string) => {
+      if (!motionEnabled) {
+        path.style.transition = 'none'
+        path.style.strokeDasharray = ''
+        path.style.strokeDashoffset = ''
+        path.style.opacity = opacity
+        return
+      }
+      const len = path.getTotalLength()
+      path.style.transition = 'none'
+      path.style.strokeDasharray = `${len}`
+      path.style.strokeDashoffset = `${len}`
+      path.style.opacity = opacity
+      void path.getBoundingClientRect()
+      path.style.transition = `stroke-dashoffset ${DRAW_MS}ms cubic-bezier(0.2, 0, 0, 1), opacity ${CONNECTOR_MS}ms ease-out`
+      path.style.strokeDashoffset = '0'
+    },
+    [motionEnabled],
+  )
 
   const showPath = useCallback(
     (id: string) => {
@@ -328,13 +408,10 @@ export function NavTreeGroup({
         window.clearTimeout(dashResetTimer.current)
         dashResetTimer.current = null
       }
-      // Même path pré-rendu : simple fondu d’opacité (120 ms) vers 0,6.
-      path.style.transition = motionEnabled
-        ? `opacity ${CONNECTOR_MS}ms ease-out`
-        : 'none'
-      path.style.opacity = HOVER_CONNECTOR_OPACITY
+      // Même path pré-rendu : l’arc se dessine vers la pastille (0,6).
+      drawInPath(path, HOVER_CONNECTOR_OPACITY)
     },
-    [motionEnabled],
+    [drawInPath],
   )
 
   const fadePath = useCallback(
@@ -347,6 +424,8 @@ export function NavTreeGroup({
       dashResetTimer.current = window.setTimeout(() => {
         dashResetTimer.current = null
         path.style.transition = 'none'
+        path.style.strokeDasharray = ''
+        path.style.strokeDashoffset = ''
       }, FADE_MS + 40)
     },
     [],
@@ -393,15 +472,23 @@ export function NavTreeGroup({
   )
 
   // Après chaque mesure structurelle : resynchroniser l’actif (rendu par
-  // React) et le survol éventuel sur la nouvelle géométrie, sans animer.
+  // React) et le survol éventuel sur la nouvelle géométrie. La ligne se
+  // replace sans animer ; seul un CHANGEMENT d’enfant actif (navigation)
+  // déclenche le dessin élégant de son arc.
   useLayoutEffect(() => {
     const geo = geometryRef.current
     if (!geo) return
+    const activeChanged = prevActiveIdRef.current !== activeId
+    prevActiveIdRef.current = activeId
     for (const item of geo.items) {
       const path = pathsRef.current.get(item.id)
       if (!path) continue
       const isActive = item.id === activeId
       const isHovered = item.id === hoverIdRef.current
+      if (isActive && activeChanged) {
+        drawInPath(path, '1')
+        continue
+      }
       path.style.transition = 'none'
       path.style.opacity = isActive ? '1' : isHovered ? HOVER_CONNECTOR_OPACITY : '0'
     }
@@ -415,14 +502,15 @@ export function NavTreeGroup({
       pill.style.opacity = '1'
       pillShownRef.current = true
     }
-    updateLine()
-  }, [geometry, activeId, itemGeo, updateLine])
+    updateLine(false)
+  }, [geometry, activeId, drawInPath, itemGeo, updateLine])
 
   useEffect(
     () => () => {
       if (dashResetTimer.current) window.clearTimeout(dashResetTimer.current)
+      cancelLineAnim()
     },
-    [],
+    [cancelLineAnim],
   )
 
   const handleMouseOver = (event: React.MouseEvent) => {
