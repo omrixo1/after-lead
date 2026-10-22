@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import { Button, IconButton } from '@/components/ui/button'
 import {
   ChevronDown,
   HelpCircle,
@@ -134,10 +135,10 @@ export function SettingsTeamsPage() {
         title={t('settings.teams.title')}
         description={t('settings.teams.desc')}
         action={
-          <button type="button" className={sx.btnPrimary} onClick={() => setDraft(emptyDraft())}>
+          <Button variant="primary" type="button" onClick={() => setDraft(emptyDraft())}>
             <Plus className="size-4" />
             {t('settings.teams.create')}
-          </button>
+          </Button>
         }
       />
       {error ? (
@@ -159,9 +160,10 @@ export function SettingsTeamsPage() {
         <div className="mb-3 flex flex-wrap items-center gap-2 rounded-xl border border-neutral-200 bg-white px-3 py-2 dark:border-neutral-700 dark:bg-neutral-900">
           <span className="text-[13px] font-medium">{t('settings.teams.selectedCount', { count: selected.size })}</span>
           <span className="mx-1 h-4 w-px bg-neutral-200 dark:bg-neutral-700" />
-          <button
-            type="button"
-            className="text-[13px] font-medium text-red-700 hover:underline"
+          <Button
+            variant="ghost"
+            size="sm"
+            className="text-red-700 hover:text-red-800 dark:text-red-300"
             onClick={async () => {
               if (!token) return
               if (!window.confirm(t('settings.teams.deleteSelectedConfirm', { count: selected.size }))) return
@@ -171,10 +173,15 @@ export function SettingsTeamsPage() {
             }}
           >
             {t('common.delete')}
-          </button>
-          <button type="button" className="ms-auto text-[13px] text-neutral-500 hover:underline" onClick={() => setSelected(new Set())}>
+          </Button>
+          <Button
+            variant="ghost"
+            size="sm"
+            className="ms-auto text-neutral-500"
+            onClick={() => setSelected(new Set())}
+          >
             {t('settings.teams.deselectAll')}
-          </button>
+          </Button>
         </div>
       ) : null}
 
@@ -257,13 +264,14 @@ export function SettingsTeamsPage() {
                       onOpenChange={(next) => setMenuFor(next ? team.id : null)}
                     >
                       <DropdownMenuTrigger asChild>
-                        <button
-                          type="button"
-                          className="flex size-8 items-center justify-center rounded-lg text-neutral-500 hover:bg-neutral-100 hover:text-neutral-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50 dark:hover:bg-neutral-800"
+                        <Button
+                          variant="ghost"
+                          size="icon-sm"
                           aria-label={t('settings.teams.actionsFor', { name: team.name })}
+                          className="text-neutral-500 hover:text-neutral-800"
                         >
                           <MoreHorizontal className="size-4" />
-                        </button>
+                        </Button>
                       </DropdownMenuTrigger>
                       <DropdownMenuContent align="end" className="w-44">
                         <DropdownMenuItem
@@ -334,7 +342,12 @@ function Section({
 }) {
   return (
     <div className="border-b border-neutral-100 last:border-b-0 dark:border-neutral-800">
-      <button type="button" className="flex w-full items-center gap-2 py-3 text-left" onClick={onToggle} aria-expanded={open}>
+      <Button
+        variant="ghost"
+        className="flex h-auto w-full items-center justify-start gap-2 px-0 py-3 text-left active:scale-100"
+        onClick={onToggle}
+        aria-expanded={open}
+      >
         <ChevronDown className={cn('size-4 text-neutral-400 transition-transform', !open && '-rotate-90')} />
         <span className="flex-1 text-[13px] font-semibold">{title}</span>
         {badge ? (
@@ -342,7 +355,7 @@ function Section({
             {badge}
           </span>
         ) : null}
-      </button>
+      </Button>
       {open ? <div className="pb-4">{children}</div> : null}
     </div>
   )
@@ -458,9 +471,9 @@ function TeamDrawer({
 
         <div className="flex shrink-0 items-center justify-between px-5 pt-3">
           <span className="text-[12px] text-neutral-400">{dirty ? t('settings.common.unsavedChanges') : ''}</span>
-          <button type="button" className="text-[12px] font-medium text-primary hover:underline" onClick={toggleAll}>
+          <Button variant="link" size="sm" onClick={toggleAll}>
             {allOpen ? t('settings.teams.collapseAll') : t('settings.teams.expandAll')}
-          </button>
+          </Button>
         </div>
 
         <div className="min-h-0 flex-1 overflow-y-auto px-5 py-2">
@@ -504,10 +517,10 @@ function TeamDrawer({
                   .filter((member) => !draft.memberUserIds.includes(member.user.id))
                   .slice(0, 6)
                   .map((member) => (
-                    <button
+                    <Button
                       key={member.id}
-                      type="button"
-                      className="flex w-full items-center gap-2 px-3 py-2 text-left hover:bg-neutral-50 dark:hover:bg-neutral-800"
+                      variant="ghost"
+                      className="flex h-auto w-full items-center justify-start gap-2 whitespace-normal px-3 py-2 text-left font-normal active:scale-100"
                       onClick={() => {
                         onChange({ ...draft, memberUserIds: [...draft.memberUserIds, member.user.id] })
                         setDirty(true)
@@ -517,7 +530,7 @@ function TeamDrawer({
                       <Avatar size="sm" name={member.user.fullName ?? member.user.email} email={member.user.email} />
                       <span className="min-w-0 flex-1 truncate text-[13px]">{member.user.fullName || member.user.email}</span>
                       <Plus className="size-3.5 text-neutral-400" />
-                    </button>
+                    </Button>
                   ))}
               </div>
             ) : null}
@@ -532,17 +545,17 @@ function TeamDrawer({
                       <span className="block truncate text-[13px] font-medium">{member.user.fullName || member.user.email}</span>
                       <span className="block truncate text-[11px] text-neutral-400">{member.user.email}</span>
                     </span>
-                    <button
-                      type="button"
-                      className="flex size-6 items-center justify-center rounded-md text-neutral-400 hover:bg-neutral-100 hover:text-neutral-700 dark:hover:bg-neutral-800"
-                      aria-label={t('settings.teams.removeMember')}
+                    <IconButton
+                      icon={<X className="size-3.5" />}
+                      label={t('settings.teams.removeMember')}
+                      variant="ghost"
+                      size="icon-sm"
+                      className="size-6 text-neutral-400 hover:text-neutral-700"
                       onClick={() => {
                         onChange({ ...draft, memberUserIds: draft.memberUserIds.filter((id) => id !== userId) })
                         setDirty(true)
                       }}
-                    >
-                      <X className="size-3.5" />
-                    </button>
+                    />
                   </div>
                 )
               })}
@@ -719,20 +732,18 @@ function TeamDrawer({
         </div>
 
         <div className="flex shrink-0 items-center justify-end gap-2 border-t border-neutral-200 px-5 py-4 dark:border-neutral-700">
-          <button
-            type="button"
-            className={sx.btnSecondary}
+          <Button variant="secondary" type="button"
             onClick={() => {
               if (dirty && !window.confirm(t('settings.teams.closeConfirm'))) return
               onClose()
             }}
           >
             {t('common.cancel')}
-          </button>
-          <button type="button" className={sx.btnPrimary} disabled={busy || !draft.name.trim()} onClick={() => void save()}>
+          </Button>
+          <Button variant="primary" type="button" disabled={busy || !draft.name.trim()} onClick={() => void save()}>
             {busy ? <Loader2 className="size-4 animate-spin" /> : null}
             {t('common.save')}
-          </button>
+          </Button>
         </div>
       </SheetContent>
     </Sheet>

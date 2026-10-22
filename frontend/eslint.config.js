@@ -16,6 +16,14 @@ const ERP_I18N_GUARD_MSG =
 const ERP_PX_GUARD_MSG =
   'Hardcoded px value in a component: read design tokens instead (spacing/radius/font vars, data-ui-density). See Réglages → Apparence token layer.'
 
+const ERP_BUTTON_GUARD_MSG =
+  'Raw <button> is forbidden: use the universal Button / IconButton from @/components/ui/button (@afterlead/ui). See docs/UI_AUDIT.md.'
+
+const BUTTON_GUARD_SELECTOR = {
+  selector: 'JSXOpeningElement[name.name="button"]',
+  message: ERP_BUTTON_GUARD_MSG,
+}
+
 // Valeurs px arbitraires Tailwind (w-[13px], p-[7px]…) dans les composants
 // partagés : avertissement (les pages ont déjà le garde hex en erreur).
 const PX_GUARD_SELECTORS = [
@@ -116,6 +124,33 @@ const I18N_LEGACY_FILES = [
   'src/pages/settings/settings-page-skeleton.tsx',
 ]
 
+/**
+ * Cliquet design system : composants pas encore migrés (boutons bruts ou
+ * hex/px arbitraires). Ils restent en `warn` (bloc général) ; tout nouveau
+ * composant est en `error`. Retirer un fichier dès sa migration — ne
+ * jamais en ajouter. Inventaire : docs/UI_AUDIT.md.
+ */
+const COMPONENT_GUARD_LEGACY_FILES = [
+  'src/components/ErrorBoundary.tsx',
+  'src/components/RouteErrorFallback.tsx',
+  'src/components/auth/legal-doc-ui.tsx',
+  'src/components/auth/login-legal-modal.tsx',
+  'src/components/layout/AppShell.tsx',
+  'src/components/layout/language-menu.tsx',
+  'src/components/layout/shell-frame.tsx',
+  'src/components/layout/shell-topbar.tsx',
+  'src/components/layout/sidebar-search.tsx',
+  'src/components/layout/theme-toggle.tsx',
+  'src/components/layout/user-menu.tsx',
+  'src/components/platform/platform-skeletons.tsx',
+  'src/components/scan/ContextScanBar.tsx',
+  'src/components/scan/GlobalScanner.tsx',
+  'src/components/scan/QrCameraPane.tsx',
+  'src/components/scan/ScanBatchModal.tsx',
+  'src/components/scan/ScanModalErrorBoundary.tsx',
+  'src/components/ui/tooltip.tsx',
+]
+
 const I18N_GUARD_SELECTORS = [
   {
     // Texte visible directement dans le JSX (ex. <p>Bonjour</p>).
@@ -143,7 +178,12 @@ export default defineConfig([
       globals: globals.browser,
     },
     rules: {
-      'no-restricted-syntax': ['warn', ...HEX_GUARD_SELECTORS, ...PX_GUARD_SELECTORS],
+      'no-restricted-syntax': [
+        'warn',
+        ...HEX_GUARD_SELECTORS,
+        ...PX_GUARD_SELECTORS,
+        BUTTON_GUARD_SELECTOR,
+      ],
     },
   },
   {
@@ -151,14 +191,38 @@ export default defineConfig([
     // tout passe par les clés i18n (fr/en/ar) de src/lib/i18n.ts.
     files: ['src/pages/**/*.{ts,tsx}'],
     rules: {
-      'no-restricted-syntax': ['error', ...HEX_GUARD_SELECTORS, ...I18N_GUARD_SELECTORS],
+      'no-restricted-syntax': [
+        'error',
+        ...HEX_GUARD_SELECTORS,
+        ...I18N_GUARD_SELECTORS,
+        BUTTON_GUARD_SELECTOR,
+      ],
     },
   },
   {
     // Fichiers legacy non migrés : warn temporaire (voir I18N_LEGACY_FILES).
     files: I18N_LEGACY_FILES,
     rules: {
-      'no-restricted-syntax': ['warn', ...HEX_GUARD_SELECTORS, ...I18N_GUARD_SELECTORS],
+      'no-restricted-syntax': [
+        'warn',
+        ...HEX_GUARD_SELECTORS,
+        ...I18N_GUARD_SELECTORS,
+        BUTTON_GUARD_SELECTOR,
+      ],
+    },
+  },
+  {
+    // Composants partagés : mêmes gardes en erreur (bouton universel inclus),
+    // sauf la dette listée ci-dessous (warn via le bloc général).
+    files: ['src/components/**/*.{ts,tsx}'],
+    ignores: COMPONENT_GUARD_LEGACY_FILES,
+    rules: {
+      'no-restricted-syntax': [
+        'error',
+        ...HEX_GUARD_SELECTORS,
+        ...PX_GUARD_SELECTORS,
+        BUTTON_GUARD_SELECTOR,
+      ],
     },
   },
   {

@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import { Bell, Search, X } from 'lucide-react'
 
 import { useAuth } from '@/auth/auth-context'
+import { Button, IconButton } from '@/components/ui/button'
 import {
   getAppsCatalog,
   peekAppsCatalog,
@@ -185,15 +186,16 @@ export function ShippingCarriersTab() {
           ) : null}
         </div>
         {soon ? (
-          <button
-            type="button"
+          <Button
+            variant="ghost"
+            size="sm"
             disabled={Boolean(notified[app.key])}
             onClick={() => notify(app.key)}
-            className="mt-4 inline-flex items-center gap-1.5 border-t border-neutral-100 pt-3 text-left text-[12px] font-medium text-neutral-500 disabled:cursor-default dark:border-neutral-800"
+            className="mt-4 h-auto w-full justify-start gap-1.5 rounded-none border-t border-neutral-100 px-0 pt-3 text-left text-[12px] font-medium text-neutral-500 active:scale-100 dark:border-neutral-800"
           >
             <Bell className="size-3.5" />
             {cta}
-          </button>
+          </Button>
         ) : (
           <div className="mt-4 border-t border-neutral-100 pt-3 text-[12px] font-medium text-neutral-500 transition group-hover:text-neutral-800 dark:border-neutral-800 dark:group-hover:text-neutral-200">
             {cta}
@@ -228,14 +230,14 @@ export function ShippingCarriersTab() {
             className="w-full bg-transparent text-[13px] leading-5 font-normal text-neutral-900 outline-none placeholder:text-neutral-400 dark:text-neutral-100"
           />
           {query ? (
-            <button
-              type="button"
-              aria-label={t('common.cancel')}
+            <IconButton
+              icon={<X className="size-3.5" />}
+              label={t('common.cancel')}
+              variant="ghost"
+              size="icon-sm"
               onClick={() => setQuery('')}
-              className="inline-flex size-5 items-center justify-center rounded text-neutral-400 hover:text-neutral-700 dark:hover:text-neutral-200"
-            >
-              <X className="size-3.5" />
-            </button>
+              className="size-5 text-neutral-400 hover:text-neutral-700 dark:hover:text-neutral-200"
+            />
           ) : null}
         </label>
         <FilterSelect ariaLabel={t('apps.filter.allStatus')} value={status} onChange={(value) => setStatus(value as StatusFilter)}>
@@ -249,13 +251,14 @@ export function ShippingCarriersTab() {
           <option value="nameDesc">{t('apps.sort.nameDesc')}</option>
         </FilterSelect>
         {hasFilters ? (
-          <button
-            type="button"
+          <Button
+            variant="ghost"
+            size="sm"
             onClick={clearFilters}
-            className="h-8 shrink-0 rounded-lg px-2 text-[12px] font-medium text-neutral-500 hover:bg-neutral-200/70 hover:text-neutral-800 dark:hover:bg-neutral-800 dark:hover:text-neutral-200"
+            className="shrink-0 text-neutral-500 hover:text-neutral-800 dark:hover:text-neutral-200"
           >
             {t('common.cancel')}
-          </button>
+          </Button>
         ) : null}
       </div>
 

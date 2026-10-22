@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { Button } from '@/components/ui/button'
 import { Loader2 } from 'lucide-react'
 
 import { canManageTeam } from '@/auth/access'
@@ -89,9 +90,7 @@ export function SettingsPresencePage() {
         </div>
 
         <div className="flex justify-end pt-1">
-          <button
-            type="button"
-            className={sx.btnPrimary}
+          <Button variant="primary" type="button"
             disabled={saving}
             onClick={async () => {
               if (!token) return
@@ -108,7 +107,7 @@ export function SettingsPresencePage() {
           >
             {saving ? <Loader2 className="size-4 animate-spin" /> : null}
             {t('common.save')}
-          </button>
+          </Button>
         </div>
       </SettingsSection>
 

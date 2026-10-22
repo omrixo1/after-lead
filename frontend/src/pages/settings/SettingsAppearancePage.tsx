@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { Button } from '@/components/ui/button'
+import { SegmentedControl } from '@afterlead/ui'
 
 import { useAuth } from '@/auth/auth-context'
 import {
@@ -44,22 +46,11 @@ function Segmented<V extends string>({
   onChange: (v: V) => void
 }) {
   return (
-    <div className="flex flex-wrap gap-1 rounded-lg bg-neutral-100 p-1 dark:bg-neutral-800">
-      {options.map((opt) => (
-        <button
-          key={opt.value}
-          type="button"
-          onClick={() => onChange(opt.value)}
-          className={cn(
-            'rounded-md px-2.5 py-1.5 text-[13px] leading-4 text-neutral-600 transition-colors dark:text-neutral-300',
-            value === opt.value &&
-              'bg-white font-medium text-neutral-900 shadow-sm dark:bg-neutral-900 dark:text-neutral-50',
-          )}
-        >
-          {opt.label}
-        </button>
-      ))}
-    </div>
+    <SegmentedControl
+      items={options.map((opt) => ({ id: opt.value, label: opt.label }))}
+      value={value}
+      onChange={(id) => onChange(id as V)}
+    />
   )
 }
 
@@ -292,29 +283,29 @@ export function SettingsAppearancePage() {
           >
             <div className="space-y-2">
               <div className="flex flex-wrap items-center gap-2">
-                <button
-                  type="button"
+                <Button
+                  variant="secondary"
+                  size="sm"
                   onClick={() => setUser('accentColor', null)}
                   className={cn(
-                    'inline-flex h-8 items-center rounded-lg border px-2.5 text-[12px]',
-                    effective.accentColor === null
-                      ? 'border-neutral-900 font-medium dark:border-neutral-100'
-                      : 'border-neutral-300 dark:border-neutral-600',
+                    effective.accentColor === null &&
+                      'border-neutral-900 font-medium dark:border-neutral-100',
                   )}
                 >
                   {t('settings.appearance.accentBrand')}
-                </button>
+                </Button>
                 {ACCENT_PRESETS.map((hex) => (
-                  <button
+                  <Button
                     key={hex}
-                    type="button"
+                    variant="ghost"
+                    size="icon-sm"
                     aria-label={hex}
                     onClick={() => {
                       setCustomHex(hex)
                       setUser('accentColor', hex)
                     }}
                     className={cn(
-                      'size-8 rounded-full border border-black/10',
+                      'rounded-full border border-black/10 active:scale-100',
                       effective.accentColor === hex &&
                         'ring-2 ring-neutral-900 ring-offset-2 dark:ring-neutral-100 dark:ring-offset-neutral-900',
                     )}
@@ -493,9 +484,9 @@ export function SettingsAppearancePage() {
           </SettingsField>
 
           <div className="flex items-center gap-3 pt-2">
-            <button type="button" className={sx.btnSecondary} onClick={reset}>
+            <Button variant="secondary" type="button" onClick={reset}>
               {t('settings.appearance.reset')}
-            </button>
+            </Button>
             <span className={sx.help}>{t('settings.appearance.resetHelp')}</span>
           </div>
         </SettingsSection>
@@ -535,12 +526,12 @@ export function SettingsAppearancePage() {
                 readOnly
               />
               <div className="flex flex-wrap gap-2">
-                <button type="button" className={sx.btnPrimary}>
+                <Button variant="primary" type="button">
                   {t('settings.appearance.previewPrimary')}
-                </button>
-                <button type="button" className={sx.btnSecondary}>
+                </Button>
+                <Button variant="secondary" type="button">
                   {t('settings.appearance.previewSecondary')}
-                </button>
+                </Button>
               </div>
             </div>
           </div>
@@ -564,26 +555,26 @@ export function SettingsAppearancePage() {
             </SettingsField>
             <SettingsField label={t('settings.appearance.accent')}>
               <div className="flex flex-wrap items-center gap-2">
-                <button
-                  type="button"
+                <Button
+                  variant="secondary"
+                  size="sm"
                   onClick={() => setWs('accentColor', null)}
                   className={cn(
-                    'inline-flex h-8 items-center rounded-lg border px-2.5 text-[12px]',
-                    !wsDraft.accentColor
-                      ? 'border-neutral-900 font-medium dark:border-neutral-100'
-                      : 'border-neutral-300 dark:border-neutral-600',
+                    !wsDraft.accentColor &&
+                      'border-neutral-900 font-medium dark:border-neutral-100',
                   )}
                 >
                   {t('settings.appearance.accentBrand')}
-                </button>
+                </Button>
                 {ACCENT_PRESETS.map((hex) => (
-                  <button
+                  <Button
                     key={hex}
-                    type="button"
+                    variant="ghost"
+                    size="icon-sm"
                     aria-label={hex}
                     onClick={() => setWs('accentColor', hex)}
                     className={cn(
-                      'size-8 rounded-full border border-black/10',
+                      'rounded-full border border-black/10 active:scale-100',
                       wsDraft.accentColor === hex &&
                         'ring-2 ring-neutral-900 ring-offset-2 dark:ring-neutral-100 dark:ring-offset-neutral-900',
                     )}
@@ -617,14 +608,12 @@ export function SettingsAppearancePage() {
               />
             </SettingsField>
             <div className="pt-2">
-              <button
-                type="button"
-                className={sx.btnPrimary}
+              <Button variant="primary" type="button"
                 disabled={!wsDirty || savingWs}
                 onClick={() => void saveWorkspace()}
               >
                 {t('settings.appearance.workspaceSave')}
-              </button>
+              </Button>
             </div>
           </SettingsSection>
         ) : null}

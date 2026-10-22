@@ -7,7 +7,7 @@ import {
   useState,
   type ReactNode,
 } from 'react'
-import { AlertTriangle, Check, Loader2, X } from 'lucide-react'
+import { AlertTriangle, Check, X } from 'lucide-react'
 import { useBlocker } from 'react-router-dom'
 
 import {
@@ -18,7 +18,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
-import { AnimatedToast } from '@afterlead/ui'
+import { AnimatedToast, Button, IconButton } from '@afterlead/ui'
 
 import { Switch } from '@/components/ui/switch'
 import { useI18n } from '@/lib/i18n'
@@ -192,6 +192,7 @@ export function SettingsToast({
   tone?: 'success' | 'error'
   onDismiss?: () => void
 }) {
+  const { t } = useI18n()
   useEffect(() => {
     if (!message || !onDismiss) return
     const t = window.setTimeout(onDismiss, 3200)
@@ -213,9 +214,14 @@ export function SettingsToast({
         {tone === 'success' ? <Check className="mt-0.5 size-4 shrink-0" /> : null}
         <span className="min-w-0 flex-1">{message}</span>
         {onDismiss ? (
-          <button type="button" className="shrink-0 opacity-60 hover:opacity-100" onClick={onDismiss}>
-            <X className="size-3.5" />
-          </button>
+          <IconButton
+            icon={<X className="size-3.5" />}
+            label={t('common.close')}
+            variant="ghost"
+            size="icon-sm"
+            className="size-6 shrink-0 opacity-60 hover:opacity-100"
+            onClick={onDismiss}
+          />
         ) : null}
       </span>
     </AnimatedToast>
@@ -323,27 +329,18 @@ export function SettingsDirtyBar({
               </div>
             </div>
             <div className="flex items-center gap-2">
-              <button
-                type="button"
-                className={cn(sx.btnSecondary, 'h-8 px-3 text-[12px]')}
-                disabled={saving}
-                onClick={onCancel}
-              >
+              <Button variant="secondary" size="sm" disabled={saving} onClick={onCancel}>
                 {t('common.cancel')}
-              </button>
-              <button
-                type="button"
-                className={cn(
-                  'inline-flex h-8 items-center justify-center gap-1.5 rounded-lg px-3.5 text-[12px] font-medium text-white',
-                  'bg-neutral-900 hover:bg-neutral-800 disabled:opacity-50',
-                  'dark:bg-neutral-100 dark:text-neutral-900 dark:hover:bg-white',
-                )}
-                disabled={saving || !dirty}
+              </Button>
+              <Button
+                variant="primary"
+                size="sm"
+                loading={saving}
+                disabled={!dirty}
                 onClick={onSave}
               >
-                {saving ? <Loader2 className="size-3.5 animate-spin" /> : null}
                 {t('common.save')}
-              </button>
+              </Button>
             </div>
           </div>
         </div>
@@ -527,11 +524,12 @@ export function SettingsChoiceCard({
   tone?: 'default' | 'danger'
 }) {
   return (
-    <button
-      type="button"
+    <Button
+      variant="ghost"
       onClick={onSelect}
+      aria-pressed={selected}
       className={cn(
-        'flex w-full items-start gap-3 rounded-xl border p-3.5 text-start transition-colors',
+        'flex h-auto w-full items-start justify-start gap-3 whitespace-normal rounded-xl border p-3.5 text-start font-normal transition-colors active:scale-100',
         tone === 'danger'
           ? selected
             ? 'border-red-500 bg-red-50 dark:border-red-500 dark:bg-red-950/40'
@@ -575,6 +573,6 @@ export function SettingsChoiceCard({
           {description}
         </span>
       </span>
-    </button>
+    </Button>
   )
 }

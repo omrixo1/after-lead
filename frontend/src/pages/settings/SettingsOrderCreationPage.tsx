@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import { Button } from '@/components/ui/button'
 
 import { canManageApps } from '@/auth/access'
 import { useAuth } from '@/auth/auth-context'
@@ -159,14 +160,12 @@ export function SettingsOrderCreationPage() {
         </div>
 
         <div className="mt-6 flex justify-end">
-          <button
-            type="button"
-            className={sx.btnPrimary}
+          <Button variant="primary" type="button"
             disabled={!canManage || !dirty || saving}
             onClick={() => void save()}
           >
             {saving ? t('common.saving') : t('common.save')}
-          </button>
+          </Button>
         </div>
       </section>
 

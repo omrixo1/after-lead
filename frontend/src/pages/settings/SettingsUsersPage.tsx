@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { Button } from '@/components/ui/button'
 import { Crown, Loader2, MoreHorizontal, Plus, Search } from 'lucide-react'
 
 import { useAuth } from '@/auth/auth-context'
@@ -207,10 +208,10 @@ export function SettingsUsersPage() {
         title={t('settings.users.title')}
         description={t('settings.users.desc')}
         action={
-          <button type="button" className={sx.btnPrimary} onClick={() => setDrawer({ mode: 'invite' })}>
+          <Button variant="primary" type="button" onClick={() => setDrawer({ mode: 'invite' })}>
             <Plus className="size-4" />
             {t('settings.users.invite')}
-          </button>
+          </Button>
         }
       />
       {error ? (
@@ -389,13 +390,14 @@ export function SettingsUsersPage() {
                         onOpenChange={(next) => setBackupsFor(next ? row.member.id : null)}
                       >
                         <PopoverTrigger asChild>
-                          <button
-                            type="button"
-                            className="ms-1.5 flex size-6 items-center justify-center rounded-full border border-dashed border-neutral-300 text-neutral-500 hover:bg-neutral-50 dark:border-neutral-600 dark:hover:bg-neutral-800"
+                          <Button
+                            variant="ghost"
+                            size="icon-sm"
+                            className="ms-1.5 size-6 rounded-full border border-dashed border-neutral-300 text-neutral-500 hover:bg-neutral-50 dark:border-neutral-600 dark:hover:bg-neutral-800"
                             aria-label={t('settings.users.chooseBackups')}
                           >
                             <Plus className="size-3.5" />
-                          </button>
+                          </Button>
                         </PopoverTrigger>
                         <PopoverContent align="end" className="w-64 p-2">
                           <BackupsPopover
@@ -455,12 +457,12 @@ export function SettingsUsersPage() {
       <div className="mt-3 flex items-center justify-between text-[13px] text-neutral-500">
         <span>{t('settings.users.count', { count: rows.length, page, pageCount })}</span>
         <span className="flex gap-2">
-          <button type="button" className={sx.btnSecondary} disabled={page <= 1} onClick={() => setPage(page - 1)}>
+          <Button variant="secondary" type="button" disabled={page <= 1} onClick={() => setPage(page - 1)}>
             {t('common.previous')}
-          </button>
-          <button type="button" className={sx.btnSecondary} disabled={page >= pageCount} onClick={() => setPage(page + 1)}>
+          </Button>
+          <Button variant="secondary" type="button" disabled={page>= pageCount} onClick={() => setPage(page + 1)}>
             {t('common.next')}
-          </button>
+          </Button>
         </span>
       </div>
 
@@ -495,9 +497,7 @@ export function SettingsUsersPage() {
                 className={cn(sx.control, 'min-w-0 flex-1')}
                 onFocus={(event) => event.target.select()}
               />
-              <button
-                type="button"
-                className={sx.btnPrimary}
+              <Button variant="primary" type="button"
                 onClick={async () => {
                   try {
                     await navigator.clipboard.writeText(inviteLink)
@@ -508,12 +508,12 @@ export function SettingsUsersPage() {
                 }}
               >
                 {copied ? t('settings.users.copied') : t('settings.users.copyLink')}
-              </button>
+              </Button>
             </div>
             <div className="mt-5 flex justify-end">
-              <button type="button" className={sx.btnSecondary} onClick={() => setInviteLink(null)}>
+              <Button variant="secondary" type="button" onClick={() => setInviteLink(null)}>
                 {t('common.close')}
-              </button>
+              </Button>
             </div>
           </div>
         </div>
@@ -527,12 +527,11 @@ export function SettingsUsersPage() {
               {t('settings.users.deleteBody', { name: confirmDelete.user.fullName || confirmDelete.user.email })}
             </p>
             <div className="mt-5 flex justify-end gap-2">
-              <button type="button" className={sx.btnSecondary} onClick={() => setConfirmDelete(null)}>
+              <Button variant="secondary" type="button" onClick={() => setConfirmDelete(null)}>
                 {t('common.cancel')}
-              </button>
-              <button
-                type="button"
-                className="inline-flex h-9 items-center rounded-lg bg-red-600 px-3.5 text-[13px] font-medium text-white hover:bg-red-500"
+              </Button>
+              <Button
+                variant="destructive"
                 onClick={async () => {
                   if (!token) return
                   try {
@@ -546,7 +545,7 @@ export function SettingsUsersPage() {
                 }}
               >
                 {t('common.delete')}
-              </button>
+              </Button>
             </div>
           </div>
         </div>
@@ -563,9 +562,9 @@ export function SettingsUsersPage() {
               {tempPassword}
             </p>
             <div className="mt-5 flex justify-end">
-              <button type="button" className={sx.btnPrimary} onClick={() => setTempPassword(null)}>
+              <Button variant="primary" type="button" onClick={() => setTempPassword(null)}>
                 {t('settings.users.done')}
-              </button>
+              </Button>
             </div>
           </div>
         </div>
@@ -592,14 +591,15 @@ function RowMenu({
       }}
     >
       <DropdownMenuTrigger asChild>
-        <button
-          type="button"
-          className="flex size-8 items-center justify-center rounded-lg text-neutral-500 hover:bg-neutral-100 hover:text-neutral-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50 dark:hover:bg-neutral-800"
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          className="text-neutral-500 hover:text-neutral-800"
           aria-label={t('settings.users.actions')}
           aria-expanded={open}
         >
           <MoreHorizontal className="size-4" />
-        </button>
+        </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-56">
         {items.map((item) => (
@@ -663,12 +663,12 @@ function BackupsPopover({
           ) : null}
         </span>
         <span className="mt-1 flex justify-end gap-2 border-t border-neutral-100 pt-2 dark:border-neutral-800">
-          <button type="button" className={sx.btnSecondary} onClick={onClose}>
+          <Button variant="secondary" type="button" onClick={onClose}>
             {t('common.cancel')}
-          </button>
-          <button type="button" className={sx.btnPrimary} onClick={() => void onSave(selected)}>
+          </Button>
+          <Button variant="primary" type="button" onClick={() => void onSave(selected)}>
             {t('common.save')}
-          </button>
+          </Button>
         </span>
     </span>
   )
@@ -837,14 +837,10 @@ function UserDrawer({
                   <span className={sx.label}>
                     {t('settings.users.teams')} <span className="font-normal text-neutral-400">{teamIds.length}/{teams.length}</span>
                   </span>
-                  <button
-                    type="button"
-                    className="flex items-center gap-1 text-[12px] font-medium text-primary hover:underline"
-                    onClick={() => setShowNewTeam(!showNewTeam)}
-                  >
+                  <Button variant="link" size="sm" onClick={() => setShowNewTeam(!showNewTeam)}>
                     <Plus className="size-3.5" />
                     {t('settings.users.createTeam')}
-                  </button>
+                  </Button>
                 </div>
                 {showNewTeam ? (
                   <div className="mt-2 flex gap-2">
@@ -854,9 +850,7 @@ function UserDrawer({
                       placeholder={t('settings.users.teamNamePlaceholder')}
                       onChange={(event) => setNewTeamName(event.target.value)}
                     />
-                    <button
-                      type="button"
-                      className={sx.btnPrimary}
+                    <Button variant="primary" type="button"
                       disabled={!newTeamName.trim() || busy}
                       onClick={async () => {
                         if (!token || !newTeamName.trim()) return
@@ -868,7 +862,7 @@ function UserDrawer({
                       }}
                     >
                       {t('settings.users.create')}
-                    </button>
+                    </Button>
                   </div>
                 ) : null}
                 <div className="mt-2 space-y-1.5">
@@ -916,18 +910,16 @@ function UserDrawer({
             </div>
 
             <div className="flex shrink-0 items-center justify-end gap-2 border-t border-neutral-200 px-5 py-4 dark:border-neutral-700">
-              <button type="button" className={sx.btnSecondary} onClick={onClose}>
+              <Button variant="secondary" type="button" onClick={onClose}>
                 {t('common.cancel')}
-              </button>
-              <button
-                type="button"
-                className={sx.btnPrimary}
+              </Button>
+              <Button variant="primary" type="button"
                 disabled={busy || (state.mode === 'invite' && !email.trim())}
                 onClick={() => void save()}
               >
                 {busy ? <Loader2 className="size-4 animate-spin" /> : null}
                 {t('common.save')}
-              </button>
+              </Button>
             </div>
           </>
         ) : null}

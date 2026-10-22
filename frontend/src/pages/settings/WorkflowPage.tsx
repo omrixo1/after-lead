@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import { Button } from '@/components/ui/button'
 import { Link } from 'react-router-dom'
 import {
   DndContext,
@@ -300,10 +301,10 @@ export function WorkflowPage() {
           />
         </div>
         <div className="flex items-center gap-2 self-start sm:self-auto">
-          <button type="button" className={sx.btnPrimary} onClick={() => openCreate()}>
+          <Button variant="primary" type="button" onClick={() => openCreate()}>
             <Plus className="size-4" />
             {t('settings.workflow.newStage')}
-          </button>
+          </Button>
         </div>
       </div>
       {error ? (
@@ -314,18 +315,28 @@ export function WorkflowPage() {
         <div className="mb-3 flex flex-wrap items-center gap-2 rounded-xl border border-neutral-200 bg-white px-3 py-2 dark:border-neutral-700 dark:bg-neutral-900">
           <span className="text-[13px] font-medium">{t('settings.workflow.selectedCount', { count: selectedIds.size })}</span>
           <span className="mx-1 h-4 w-px bg-neutral-200 dark:bg-neutral-700" />
-          <button type="button" className="text-[13px] font-medium text-neutral-700 hover:underline dark:text-neutral-200" onClick={() => void bulkSetEnabled(true)}>
+          <Button variant="ghost" size="sm" onClick={() => void bulkSetEnabled(true)}>
             {t('settings.workflow.show')}
-          </button>
-          <button type="button" className="text-[13px] font-medium text-neutral-700 hover:underline dark:text-neutral-200" onClick={() => void bulkSetEnabled(false)}>
+          </Button>
+          <Button variant="ghost" size="sm" onClick={() => void bulkSetEnabled(false)}>
             {t('settings.workflow.hide')}
-          </button>
-          <button type="button" className="text-[13px] font-medium text-red-700 hover:underline" onClick={() => void bulkDelete()}>
+          </Button>
+          <Button
+            variant="ghost"
+            size="sm"
+            className="text-red-700 hover:text-red-800 dark:text-red-300"
+            onClick={() => void bulkDelete()}
+          >
             {t('settings.workflow.delete')}
-          </button>
-          <button type="button" className="ms-auto text-[13px] text-neutral-500 hover:underline" onClick={() => setSelectedIds(new Set())}>
+          </Button>
+          <Button
+            variant="ghost"
+            size="sm"
+            className="ms-auto text-neutral-500"
+            onClick={() => setSelectedIds(new Set())}
+          >
             {t('settings.workflow.deselectAll')}
-          </button>
+          </Button>
         </div>
       ) : null}
 
@@ -524,17 +535,14 @@ export function WorkflowPage() {
                       t('settings.workflow.readyToCreate')
                     )}
                   </span>
-                  <button type="button" className={sx.btnSecondary} onClick={() => setDraft(null)}>
+                  <Button variant="secondary" type="button" onClick={() => setDraft(null)}>
                     {t('common.cancel')}
-                  </button>
-                  <button
-                    type="submit"
-                    className={sx.btnPrimary}
-                    disabled={!dirty || !draft.name.trim() || saving}
-                  >
+                  </Button>
+                  <Button variant="primary" type="submit"
+                    disabled={!dirty || !draft.name.trim() || saving}>
                     {saving ? <Loader2 className="size-4 animate-spin" /> : null}
                     {saving ? t('common.saving') : draft.id ? t('common.save') : t('settings.workflow.createStage')}
-                  </button>
+                  </Button>
                 </div>
                 {!draft.name.trim() ? (
                   <p className="mt-2 text-end text-[12px] text-neutral-400">{t('settings.workflow.nameRequired')}</p>
@@ -572,12 +580,12 @@ export function WorkflowPage() {
                 .map((stage) => {
                   const selected = moveOrders.targetId === stage.id
                   return (
-                    <button
+                    <Button
                       key={stage.id}
-                      type="button"
+                      variant="ghost"
                       aria-pressed={selected}
                       className={cn(
-                        'flex w-full items-center gap-2 rounded-xl border px-3 py-2.5 text-start transition-colors',
+                        'flex h-auto w-full items-center justify-start gap-2 whitespace-normal rounded-xl border px-3 py-2.5 text-start font-normal transition-colors active:scale-100',
                         selected
                           ? 'border-primary/40 bg-primary/5'
                           : 'border-neutral-200 hover:bg-neutral-50 dark:border-neutral-700 dark:hover:bg-neutral-800',
@@ -587,22 +595,20 @@ export function WorkflowPage() {
                       <span className="size-2.5 shrink-0 rounded-full" style={{ background: stage.color }} />
                       <span className="min-w-0 flex-1 truncate text-[13px] font-medium">{stage.name}</span>
                       {selected ? <Check className="size-4 shrink-0 text-primary" /> : null}
-                    </button>
+                    </Button>
                   )
                 })}
             </div>
             <div className="mt-5 flex justify-end gap-2">
-              <button type="button" className={sx.btnSecondary} onClick={() => setMoveOrders(null)}>
+              <Button variant="secondary" type="button" onClick={() => setMoveOrders(null)}>
                 {t('settings.workflow.back')}
-              </button>
-              <button
-                type="button"
-                className={sx.btnPrimary}
+              </Button>
+              <Button variant="primary" type="button"
                 disabled={!moveOrders.targetId || saving}
                 onClick={() => void persistDraft(moveOrders.targetId)}
               >
                 {t('settings.workflow.moveAndSave')}
-              </button>
+              </Button>
             </div>
           </div>
         </div>
@@ -636,12 +642,12 @@ export function WorkflowPage() {
                 .map((stage) => {
                   const selected = reassignTo === stage.id
                   return (
-                    <button
+                    <Button
                       key={stage.id}
-                      type="button"
+                      variant="ghost"
                       aria-pressed={selected}
                       className={cn(
-                        'flex w-full items-center gap-2 rounded-xl border px-3 py-2.5 text-start transition-colors',
+                        'flex h-auto w-full items-center justify-start gap-2 whitespace-normal rounded-xl border px-3 py-2.5 text-start font-normal transition-colors active:scale-100',
                         selected
                           ? 'border-primary/40 bg-primary/5'
                           : 'border-neutral-200 hover:bg-neutral-50 dark:border-neutral-700 dark:hover:bg-neutral-800',
@@ -651,14 +657,14 @@ export function WorkflowPage() {
                       <span className="size-2.5 shrink-0 rounded-full" style={{ background: stage.color }} />
                       <span className="min-w-0 flex-1 truncate text-[13px] font-medium">{stage.name}</span>
                       {selected ? <Check className="size-4 shrink-0 text-primary" /> : null}
-                    </button>
+                    </Button>
                   )
                 })}
-              <button
-                type="button"
+              <Button
+                variant="ghost"
                 aria-pressed={reassignTo === '__system__'}
                 className={cn(
-                  'flex w-full items-center gap-2 rounded-xl border px-3 py-2.5 text-start transition-colors',
+                  'flex h-auto w-full items-center justify-start gap-2 whitespace-normal rounded-xl border px-3 py-2.5 text-start font-normal transition-colors active:scale-100',
                   reassignTo === '__system__'
                     ? 'border-primary/40 bg-primary/5'
                     : 'border-neutral-200 hover:bg-neutral-50 dark:border-neutral-700 dark:hover:bg-neutral-800',
@@ -671,15 +677,15 @@ export function WorkflowPage() {
                   <span className="block text-[12px] text-neutral-500">{t('settings.workflow.systemFallbackHint')}</span>
                 </span>
                 {reassignTo === '__system__' ? <Check className="size-4 shrink-0 text-primary" /> : null}
-              </button>
+              </Button>
             </div>
             <div className="mt-5 flex justify-end gap-2">
-              <button type="button" className={sx.btnSecondary} onClick={() => { setReassign(null); setReassignTo(''); void reload() }}>
+              <Button variant="secondary" type="button" onClick={() => { setReassign(null); setReassignTo(''); void reload() }}>
                 {t('common.cancel')}
-              </button>
-              <button type="button" className={sx.btnPrimary} disabled={!reassignTo} onClick={() => void confirmReassign()}>
+              </Button>
+              <Button variant="primary" type="button" disabled={!reassignTo} onClick={() => void confirmReassign()}>
                 {t('settings.workflow.moveAndDelete')}
-              </button>
+              </Button>
             </div>
           </div>
         </div>
@@ -731,15 +737,15 @@ function StatusSelect({
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
-        <button
-          type="button"
-          className={cn(sx.control, 'mt-1.5 flex items-center gap-2 text-start')}
+        <Button
+          variant="secondary"
+          className="mt-1.5 w-full justify-start gap-2 text-start font-normal"
           aria-expanded={open}
         >
           <span className="size-2.5 shrink-0 rounded-full" style={{ background: selected?.color ?? '#94a3b8' }} />
           <span className="min-w-0 flex-1 truncate">{selected ? t(statusLabelKey(selected.status)) : value}</span>
           <ChevronDown className="size-4 shrink-0 text-neutral-400" />
-        </button>
+        </Button>
       </PopoverTrigger>
       <PopoverContent align="start" className="w-[var(--radix-popover-trigger-width)] overflow-hidden p-0">
         <div className="relative border-b border-neutral-100 dark:border-neutral-800">
@@ -754,10 +760,10 @@ function StatusSelect({
         </div>
         <div className="max-h-64 overflow-y-auto py-1">
           {rows.map((global) => (
-            <button
+            <Button
               key={global.status}
-              type="button"
-              className="flex w-full items-center gap-2 px-3 py-2 text-start hover:bg-neutral-50 dark:hover:bg-neutral-800"
+              variant="ghost"
+              className="flex h-auto w-full items-center justify-start gap-2 whitespace-normal rounded-none px-3 py-2 text-start font-normal active:scale-100"
               onClick={() => {
                 onChange(global.status)
                 setOpen(false)
@@ -770,7 +776,7 @@ function StatusSelect({
                 <span className="block truncate text-[12px] text-neutral-400">{t(statusHintKey(global.status))}</span>
               </span>
               {global.status === value ? <Check className="size-4 shrink-0 text-primary" /> : null}
-            </button>
+            </Button>
           ))}
           {rows.length === 0 ? (
             <p className="px-3 py-3 text-[13px] text-neutral-500">{t('settings.workflow.noStatusMatch')}</p>
@@ -816,15 +822,16 @@ function FlatStageRow({
       }}
     >
       <td className="px-2 py-2">
-        <button
-          type="button"
-          className="cursor-grab text-neutral-300 hover:text-neutral-500 dark:text-neutral-600"
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          className="cursor-grab text-neutral-300 hover:text-neutral-500 active:cursor-grabbing dark:text-neutral-600"
           aria-label={t('settings.workflow.drag')}
           {...attributes}
           {...listeners}
         >
           <GripVertical className="size-4" />
-        </button>
+        </Button>
       </td>
       <td className="px-2 py-2">
         <input

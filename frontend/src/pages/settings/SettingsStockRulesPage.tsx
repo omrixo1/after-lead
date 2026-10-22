@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import { Button } from '@/components/ui/button'
 import { Link } from 'react-router-dom'
 import { ArrowRight, Loader2, Plus } from 'lucide-react'
 
@@ -257,15 +258,15 @@ export function SettingsStockRulesPage() {
             {t('settings.stockRules.rulesHelp')}
           </p>
         </div>
-        <button
-          type="button"
-          className={cn(sx.btnPrimary, 'shrink-0 whitespace-nowrap')}
+        <Button
+          variant="primary"
+          className="shrink-0"
           disabled={!canManage}
           onClick={openCreate}
         >
           <Plus className="size-4" />
           {t('settings.stockRules.newRule')}
-        </button>
+        </Button>
       </div>
 
       <div className="overflow-x-auto rounded-xl border border-neutral-200 bg-white dark:border-neutral-700 dark:bg-neutral-900">
@@ -485,18 +486,16 @@ export function SettingsStockRulesPage() {
                 ) : null}
               </div>
               <div className="flex justify-end gap-2 border-t border-neutral-200 px-5 py-4 dark:border-neutral-700">
-                <button type="button" className={sx.btnSecondary} onClick={() => setDraft(null)}>
+                <Button variant="secondary" type="button" onClick={() => setDraft(null)}>
                   {t('common.cancel')}
-                </button>
-                <button
-                  type="button"
-                  className={sx.btnPrimary}
+                </Button>
+                <Button variant="primary" type="button"
                   disabled={savingDraft}
                   onClick={() => void saveDraft()}
                 >
                   {savingDraft ? <Loader2 className="size-4 animate-spin" /> : null}
                   {draft.id ? t('common.save') : t('settings.stockRules.createRule')}
-                </button>
+                </Button>
               </div>
             </div>
           ) : null}
@@ -523,16 +522,12 @@ export function SettingsStockRulesPage() {
             </p>
           </SettingsModalBody>
           <SettingsModalFooter>
-            <button type="button" className={sx.btnSecondary} onClick={() => setPendingDelete(null)}>
+            <Button variant="secondary" type="button" onClick={() => setPendingDelete(null)}>
               {t('settings.stockRules.keep')}
-            </button>
-            <button
-              type="button"
-              className="inline-flex h-9 items-center justify-center rounded-lg bg-red-600 px-3.5 text-[13px] font-medium text-white hover:bg-red-700"
-              onClick={() => void confirmDelete()}
-            >
+            </Button>
+            <Button variant="destructive" onClick={() => void confirmDelete()}>
               {t('settings.workflow.delete')}
-            </button>
+            </Button>
           </SettingsModalFooter>
         </SettingsModalContent>
       </Dialog>

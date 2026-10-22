@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
+import { Button } from '@/components/ui/button'
 import { Copy, Loader2, ShieldCheck, ShieldOff } from 'lucide-react'
 
 import { useAuth } from '@/auth/auth-context'
@@ -243,15 +244,15 @@ export function SettingsSecurityPage() {
             ) : null}
             <span className="flex-1" />
             {!status.enabled && !setup ? (
-              <button type="button" className={sx.btnPrimary} disabled={busy !== null} onClick={() => void startSetup()}>
+              <Button variant="primary" type="button" disabled={busy !== null} onClick={() => void startSetup()}>
                 {busy === 'begin' ? <Loader2 className="size-4 animate-spin" /> : null}
                 {t('settings.security.totpEnable')}
-              </button>
+              </Button>
             ) : null}
             {status.enabled && !disableOpen ? (
-              <button type="button" className={sx.btnSecondary} onClick={() => setDisableOpen(true)}>
+              <Button variant="secondary" type="button" onClick={() => setDisableOpen(true)}>
                 {t('settings.security.totpDisable')}
-              </button>
+              </Button>
             ) : null}
           </div>
 
@@ -278,18 +279,16 @@ export function SettingsSecurityPage() {
                 />
               </SettingsField>
               <div className="flex gap-2">
-                <button
-                  type="button"
-                  className={sx.btnPrimary}
+                <Button variant="primary" type="button"
                   disabled={busy !== null || code.trim().length < 6}
                   onClick={() => void confirmEnable()}
                 >
                   {busy === 'enable' ? <Loader2 className="size-4 animate-spin" /> : null}
                   {t('settings.security.totpConfirmEnable')}
-                </button>
-                <button type="button" className={sx.btnSecondary} onClick={() => setSetup(null)}>
+                </Button>
+                <Button variant="secondary" type="button" onClick={() => setSetup(null)}>
                   {t('common.cancel')}
-                </button>
+                </Button>
               </div>
             </div>
           ) : null}
@@ -308,14 +307,14 @@ export function SettingsSecurityPage() {
                   </code>
                 ))}
               </div>
-              <button
-                type="button"
-                className={sx.btnSecondary + ' mt-3'}
+              <Button
+                variant="secondary"
+                className="mt-3"
                 onClick={() => void navigator.clipboard?.writeText(backupCodes.join('\n'))}
               >
                 <Copy className="size-4" />
                 {t('settings.common.copy')}
-              </button>
+              </Button>
             </div>
           ) : null}
 
@@ -331,15 +330,13 @@ export function SettingsSecurityPage() {
                   placeholder={'000000'}
                 />
               </SettingsField>
-              <button
-                type="button"
-                className={sx.btnSecondary}
+              <Button variant="secondary" type="button"
                 disabled={busy !== null || regenCode.trim().length < 6}
                 onClick={() => void doRegenerate()}
               >
                 {busy === 'regen' ? <Loader2 className="size-4 animate-spin" /> : null}
                 {t('settings.security.totpRegenerate')}
-              </button>
+              </Button>
             </div>
           ) : null}
 
@@ -364,18 +361,17 @@ export function SettingsSecurityPage() {
                 />
               </SettingsField>
               <div className="flex gap-2">
-                <button
-                  type="button"
-                  className="inline-flex h-9 items-center justify-center gap-1.5 rounded-lg bg-red-600 px-3.5 text-[13px] font-medium text-white hover:bg-red-700 disabled:opacity-50"
+                <Button
+                  variant="destructive"
+                  loading={busy === 'disable'}
                   disabled={busy !== null || !disablePw || !disableCode.trim()}
                   onClick={() => void doDisable()}
                 >
-                  {busy === 'disable' ? <Loader2 className="size-4 animate-spin" /> : null}
                   {t('settings.security.totpDisable')}
-                </button>
-                <button type="button" className={sx.btnSecondary} onClick={() => setDisableOpen(false)}>
+                </Button>
+                <Button variant="secondary" type="button" onClick={() => setDisableOpen(false)}>
                   {t('common.cancel')}
-                </button>
+                </Button>
               </div>
             </div>
           ) : null}
@@ -425,30 +421,26 @@ export function SettingsSecurityPage() {
                       </p>
                     </div>
                     {!s.current ? (
-                      <button
-                        type="button"
-                        className={sx.btnSecondary}
+                      <Button variant="secondary" type="button"
                         disabled={busy !== null}
                         onClick={() => void doRevoke(s.id)}
                       >
                         {busy === `revoke-${s.id}` ? <Loader2 className="size-4 animate-spin" /> : null}
                         {t('settings.security.revoke')}
-                      </button>
+                      </Button>
                     ) : null}
                   </li>
                 ))}
               </ul>
               {sessions.some((s) => !s.current) ? (
                 <div className="pt-3">
-                  <button
-                    type="button"
-                    className={sx.btnSecondary}
+                  <Button variant="secondary" type="button"
                     disabled={busy !== null}
                     onClick={() => void doRevokeOthers()}
                   >
                     {busy === 'revoke-others' ? <Loader2 className="size-4 animate-spin" /> : null}
                     {t('settings.security.revokeOthers')}
-                  </button>
+                  </Button>
                 </div>
               ) : null}
             </>
