@@ -15,15 +15,9 @@ export function subscribeTheme(listener: () => void) {
 
 function normalizeStored(raw: string | null): ThemeMode {
   if (raw === 'light' || raw === 'dark') return raw
-  // Ancien réglage « système » : une migration vers clair ou sombre selon l’OS, puis stockage explicite.
+  // « Système » (Réglages → Apparence) : résolu via l’OS, sans écraser le choix.
   if (raw === 'system' && typeof window !== 'undefined') {
-    const next = window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'
-    try {
-      window.localStorage.setItem(STORAGE_KEY, next)
-    } catch {
-      // ignore
-    }
-    return next
+    return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'
   }
   return 'light'
 }

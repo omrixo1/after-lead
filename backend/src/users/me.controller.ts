@@ -42,6 +42,26 @@ export class MeController {
     return this.users.updatePreferences(req.user.sub, dto)
   }
 
+  /** Apparence par défaut de l’espace de travail (lecture : tout membre). */
+  @Get('me/workspace-appearance')
+  getWorkspaceAppearance(@Req() req: { user: JwtPayloadUser }) {
+    return this.users.getWorkspaceAppearance(req.user.tenantId)
+  }
+
+  /** Apparence par défaut de l’équipe (OWNER / TENANT_ADMIN). */
+  @Patch('me/workspace-appearance')
+  @HttpCode(HttpStatus.OK)
+  patchWorkspaceAppearance(
+    @Req() req: { user: JwtPayloadUser },
+    @Body() body: { appearance?: Record<string, unknown> },
+  ) {
+    return this.users.updateWorkspaceAppearance(
+      req.user.tenantId,
+      req.user.membershipRole,
+      body?.appearance,
+    )
+  }
+
   @Patch('me/password')
   @HttpCode(HttpStatus.OK)
   patchPassword(

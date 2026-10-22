@@ -2,18 +2,79 @@
 <html lang="fr" dir="ltr">
   <head>
     <script>
+      // Apparence avant premier paint : lit le cache local des préférences
+      // (fusionnées côté app) et applique thème, taille de texte, coins,
+      // accent, densité, graisses, animations et direction — aucun flash.
       (function () {
         try {
-          var k = 'erp_theme_v1'
-          var m = localStorage.getItem(k)
-          var dark = false
-          if (m === 'dark') dark = true
-          else if (m === 'system') {
-            dark = window.matchMedia('(prefers-color-scheme: dark)').matches
-            localStorage.setItem(k, dark ? 'dark' : 'light')
+          var root = document.documentElement
+          var cache = null
+          try {
+            cache = JSON.parse(localStorage.getItem('erp_appearance_v1') || 'null')
+          } catch (e) {}
+          var ws = (cache && cache.workspace) || {}
+          var us = (cache && cache.user) || {}
+          var p = {
+            theme: 'system',
+            accentColor: null,
+            fontFamily: 'inter',
+            textSize: 'normal',
+            fontWeight: 'normal',
+            density: 'comfortable',
+            sidebarWidth: 'normal',
+            radius: 'rounded',
+            motion: 'normal',
+            locale: 'fr',
+            numerals: 'latin',
           }
-          document.documentElement.classList.toggle('dark', dark)
-          document.documentElement.style.colorScheme = dark ? 'dark' : 'light'
+          for (var k in ws) p[k] = ws[k]
+          for (var k2 in us) p[k2] = us[k2]
+
+          var dark =
+            p.theme === 'dark' ||
+            (p.theme !== 'light' &&
+              window.matchMedia('(prefers-color-scheme: dark)').matches)
+          // Repli historique si aucun cache d’apparence.
+          if (!cache) {
+            var legacy = localStorage.getItem('erp_theme_v1')
+            if (legacy === 'dark') dark = true
+            else if (legacy === 'light') dark = false
+          }
+          root.classList.toggle('dark', dark)
+          root.style.colorScheme = dark ? 'dark' : 'light'
+
+          var px = { small: 13, normal: 14, large: 15, xlarge: 16 }[p.textSize] || 14
+          root.style.setProperty('--erp-font-scale', String(px / 16))
+          root.dataset.textSize = p.textSize
+          root.dataset.fontWeight = p.fontWeight
+          root.setAttribute('data-ui-density', p.density)
+          root.style.setProperty(
+            '--radius',
+            { square: '0rem', rounded: '0.5rem', large: '0.875rem' }[p.radius] || '0.5rem',
+          )
+          root.dataset.radius = p.radius
+          root.dataset.motion = p.motion
+          root.dataset.numerals = p.numerals
+          var sb = p.sidebarWidth === 'narrow' ? 200 : p.sidebarWidth === 'wide' ? 280 : 240
+          root.style.setProperty('--erp-sidebar-expanded-width', sb + 'px')
+          root.style.setProperty('--sidebar-width', sb + 'px')
+          if (typeof p.accentColor === 'string' && /^#[0-9a-fA-F]{6}$/.test(p.accentColor)) {
+            root.style.setProperty('--primary', p.accentColor)
+            root.style.setProperty('--brand-orange', p.accentColor)
+            root.dataset.accent = p.accentColor
+          }
+          var inter =
+            "'Inter Variable', 'IBM Plex Sans Arabic', 'Noto Sans Arabic', ui-sans-serif, system-ui, sans-serif"
+          var sys =
+            "ui-sans-serif, system-ui, 'IBM Plex Sans Arabic', 'Noto Sans Arabic', sans-serif"
+          var arab =
+            "'IBM Plex Sans Arabic', 'Noto Sans Arabic', 'Inter Variable', ui-sans-serif, system-ui, sans-serif"
+          root.style.setProperty(
+            '--font-sans',
+            p.locale === 'ar' ? arab : p.fontFamily === 'system' ? sys : inter,
+          )
+          root.lang = p.locale
+          root.dir = p.locale === 'ar' ? 'rtl' : 'ltr'
         } catch (e) {}
       })()
     </script>

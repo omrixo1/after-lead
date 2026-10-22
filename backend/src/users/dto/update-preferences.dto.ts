@@ -1,4 +1,4 @@
-import { IsBoolean, IsIn, IsOptional, IsString, MaxLength } from 'class-validator'
+import { IsBoolean, IsIn, IsObject, IsOptional, IsString, MaxLength } from 'class-validator'
 
 export class UpdatePreferencesDto {
   @IsOptional()
@@ -38,4 +38,9 @@ export class UpdatePreferencesDto {
   @IsString()
   @IsIn(['compact', 'wide', 'full'])
   contentWidth?: string
+
+  /** Apparence personnelle (objet partiel, assaini côté service). */
+  @IsOptional()
+  @IsObject()
+  appearance?: Record<string, unknown>
 }

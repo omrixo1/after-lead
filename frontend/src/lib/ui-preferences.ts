@@ -5,10 +5,12 @@ const STORAGE_KEY = 'erp_ui_preferences_v1'
 /** Facteur global UI (~−10 %) : combiné aux préférences utilisateur. */
 const GLOBAL_UI_SCALE = 0.9
 
-type UiPreferencesInput = Pick<
-  UserPreferences,
-  'fontScale' | 'cardDensity' | 'sidebarSize' | 'contentWidth'
->
+type UiPreferencesInput = {
+  fontScale: 'small' | 'normal' | 'large' | 'xlarge'
+  cardDensity: 'compact' | 'comfortable' | 'spacious'
+  sidebarSize: UserPreferences['sidebarSize']
+  contentWidth: UserPreferences['contentWidth']
+}
 
 const defaults: UiPreferencesInput = {
   fontScale: 'normal',
@@ -19,33 +21,26 @@ const defaults: UiPreferencesInput = {
 
 function normalize(input: Partial<UiPreferencesInput> | null | undefined): UiPreferencesInput {
   const next = { ...defaults, ...(input || {}) }
-  if (!['small', 'normal', 'large'].includes(next.fontScale)) next.fontScale = 'normal'
-  if (!['compact', 'comfortable'].includes(next.cardDensity)) next.cardDensity = 'comfortable'
+  if (!['small', 'normal', 'large', 'xlarge'].includes(next.fontScale)) next.fontScale = 'normal'
+  if (!['compact', 'comfortable', 'spacious'].includes(next.cardDensity)) next.cardDensity = 'comfortable'
   if (!['small', 'normal', 'wide'].includes(next.sidebarSize)) next.sidebarSize = 'normal'
   if (!['compact', 'wide', 'full'].includes(next.contentWidth)) next.contentWidth = 'wide'
   return next
 }
+
+/** Base rem absolue par taille de texte : 13 / 14 / 15 / 16 px. */
+const FONT_PX: Record<string, number> = { small: 13, normal: 14, large: 15, xlarge: 16 }
 
 export function applyUiPreferences(input: Partial<UiPreferencesInput> | null | undefined) {
   if (typeof document === 'undefined') return
   const p = normalize(input)
   const root = document.documentElement
 
-  const userFont = p.fontScale === 'small' ? 0.95 : p.fontScale === 'large' ? 1.08 : 1
-  const fontScale = userFont * GLOBAL_UI_SCALE
+  const fontScale = (FONT_PX[p.fontScale] ?? 14) / 16
   const sx = GLOBAL_UI_SCALE
   const sidebarExpanded =
-    p.sidebarSize === 'small'
-      ? `${Math.round(208 * sx)}px`
-      : p.sidebarSize === 'wide'
-        ? `${Math.round(260 * sx)}px`
-        : `${Math.round(240 * sx)}px`
-  const sidebarCollapsed =
-    p.sidebarSize === 'small'
-      ? `${Math.round(44 * sx)}px`
-      : p.sidebarSize === 'wide'
-        ? `${Math.round(52 * sx)}px`
-        : `${Math.round(48 * sx)}px`
+    p.sidebarSize === 'small' ? '200px' : p.sidebarSize === 'wide' ? '280px' : '240px'
+  const sidebarCollapsed = '48px'
   /** Wider defaults — main column uses full width up to these caps (Settings → largeur du contenu). */
   const contentMax =
     p.contentWidth === 'compact'

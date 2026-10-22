@@ -26,6 +26,17 @@ export function appDateLocale(
 }
 
 /** Locale de date pour la langue actuellement choisie dans l’application. */
-export function currentAppDateLocale(numbering: AppNumberingSystem = 'latn'): string {
-  return appDateLocale(readCachedLocale(), numbering)
+export function currentAppDateLocale(numbering?: AppNumberingSystem): string {
+  // Chiffres arabes uniquement si l’utilisateur les a choisis (Réglages →
+  // Apparence) et que la langue est l’arabe ; sinon chiffres latins.
+  let effective: AppNumberingSystem = numbering ?? 'latn'
+  if (!numbering && typeof document !== 'undefined') {
+    if (
+      readCachedLocale() === 'ar' &&
+      document.documentElement.dataset.numerals === 'arab'
+    ) {
+      effective = 'arab'
+    }
+  }
+  return appDateLocale(readCachedLocale(), effective)
 }

@@ -4,6 +4,7 @@
 @import 'tw-animate-css';
 @import 'shadcn/tailwind.css';
 @import './fonts-nunito.css';
+@import './fonts-appearance.css';
 @import '@afterlead/ui/tokens.css';
 
 @custom-variant dark (&:is(.dark *));
@@ -95,6 +96,92 @@
     animation: none;
     stroke-dashoffset: 0;
     opacity: 1;
+  }
+}
+
+/*
+ * Apparence (Réglages → Apparence) — jetons pilotés par attributs data-*.
+ * Graisse accentuée : corps 400→500, titres/semibold 600→700.
+ */
+[data-font-weight='strong'] body {
+  font-weight: 500;
+}
+
+[data-font-weight='strong'] .font-semibold,
+[data-font-weight='strong'] h1,
+[data-font-weight='strong'] h2,
+[data-font-weight='strong'] h3 {
+  font-weight: 700;
+}
+
+/* Densité spacieuse : hauteurs de lignes et paddings relevés (jetons). */
+:root[data-ui-density='spacious'] .academy-shell main .space-y-6 > :not([hidden]) ~ :not([hidden]) {
+  margin-top: 1.5rem;
+}
+
+:root[data-ui-density='spacious'] .academy-shell main .space-y-5 > :not([hidden]) ~ :not([hidden]) {
+  margin-top: 1.25rem;
+}
+
+:root[data-ui-density='spacious'] .academy-shell main .pb-10 {
+  padding-bottom: 2.5rem;
+}
+
+:root[data-ui-density='spacious'] .academy-shell [data-slot='card'] {
+  padding-top: 0.875rem !important;
+  padding-bottom: 0.875rem !important;
+  gap: 0.75rem !important;
+}
+
+:root[data-ui-density='spacious'] .academy-shell [data-slot='card-content'] {
+  padding-top: 0.25rem !important;
+  padding-bottom: 0.25rem !important;
+}
+
+:root[data-ui-density='spacious'] .academy-shell [data-slot='table-head'] {
+  height: 2.25rem;
+  padding-top: 0.375rem;
+  padding-bottom: 0.375rem;
+}
+
+:root[data-ui-density='spacious'] .academy-shell [data-slot='table-cell'] {
+  padding-top: 0.5rem;
+  padding-bottom: 0.5rem;
+  padding-left: 0.625rem;
+  padding-right: 0.625rem;
+}
+
+/* Hauteur des contrôles selon la densité (formulaires, barres d’outils). */
+:root {
+  --erp-control-height: 2rem;
+}
+
+:root[data-ui-density='compact'] {
+  --erp-control-height: 1.75rem;
+}
+
+:root[data-ui-density='spacious'] {
+  --erp-control-height: 2.375rem;
+}
+
+/* Animations réduites (choix utilisateur ou préférence système). */
+[data-motion='reduced'] *,
+[data-motion='reduced'] *::before,
+[data-motion='reduced'] *::after {
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
+  scroll-behavior: auto !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root:not([data-motion='normal']) *,
+  :root:not([data-motion='normal']) *::before,
+  :root:not([data-motion='normal']) *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
   }
 }
 
@@ -409,7 +496,7 @@ svg.lucide[class*='lucide-loader'] circle {
 
 .academy-shell [role='toolbar'] button,
 .academy-shell [role='toolbar'] [data-slot='button'] {
-  min-height: 1.75rem;
+  min-height: var(--erp-control-height);
   font-size: 0.75rem;
 }
 

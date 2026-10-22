@@ -6,6 +6,7 @@ import { ErrorBoundary } from '@/components/ErrorBoundary'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { clearChunkReloadFlag } from '@/lib/lazy-with-retry'
 import { queryClient } from '@/lib/query-client'
+import { applyAppearance, cachedAppearance } from '@/lib/appearance'
 import { initTheme } from '@/lib/theme'
 import { applyStoredUiPreferences } from '@/lib/ui-preferences'
 
@@ -14,6 +15,8 @@ import App from './router'
 
 initTheme()
 applyStoredUiPreferences()
+// Apparence cachée (fusionnée) : réappliquée avant le premier rendu React.
+applyAppearance(cachedAppearance())
 clearChunkReloadFlag()
 
 createRoot(document.getElementById('root')!).render(

@@ -14,6 +14,8 @@ export type UserPreferences = {
   cardDensity: 'compact' | 'comfortable'
   sidebarSize: 'small' | 'normal' | 'wide'
   contentWidth: 'compact' | 'wide' | 'full'
+  /** Apparence personnelle (objet partiel assaini, clés absentes = héritées). */
+  appearance: Record<string, unknown>
 }
 
 export type SessionRow = {
@@ -32,6 +34,23 @@ export function patchPreferences(token: string, patch: Partial<UserPreferences>)
   return apiFetch<UserPreferences>('/users/me/preferences', {
     method: 'PATCH',
     body: JSON.stringify(patch),
+    token,
+  })
+}
+
+export function getWorkspaceAppearance(token: string) {
+  return apiFetch<{ appearance: Record<string, unknown> }>('/users/me/workspace-appearance', {
+    token,
+  })
+}
+
+export function patchWorkspaceAppearance(
+  token: string,
+  appearance: Record<string, unknown>,
+) {
+  return apiFetch<{ appearance: Record<string, unknown> }>('/users/me/workspace-appearance', {
+    method: 'PATCH',
+    body: JSON.stringify({ appearance }),
     token,
   })
 }

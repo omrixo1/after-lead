@@ -13,6 +13,8 @@ model Tenant {
   id         String       @id @default(cuid())
   name       String
   slug       String       @unique
+  /// Valeurs d’apparence par défaut de l’espace de travail (JSON partiel).
+  appearanceDefaults Json?
   createdAt  DateTime     @default(now())
   updatedAt  DateTime     @updatedAt
   users           User[]
@@ -244,6 +246,9 @@ model UserPreference {
   cardDensity    String   @default("comfortable")
   sidebarSize    String   @default("normal")
   contentWidth   String   @default("wide")
+  /// Apparence personnelle (surcharge partielle, JSON) — voir Réglages → Apparence.
+  /// Clés absentes = héritées des valeurs par défaut de l’espace de travail.
+  appearance     Json?
   updatedAt      DateTime @updatedAt
   user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
 }

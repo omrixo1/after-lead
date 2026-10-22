@@ -1,15 +1,19 @@
 import {
   BadRequestException,
   ConflictException,
+  ForbiddenException,
   Injectable,
   NotFoundException,
   UnauthorizedException,
 } from '@nestjs/common'
+import { MembershipRole, Prisma } from '@prisma/client'
 import * as bcrypt from 'bcrypt'
 
 import { AuthService } from '../auth/auth.service'
 import { normalizeSessionIp } from '../common/http/session-ip.util'
 import { PrismaService } from '../prisma/prisma.service'
+
+import { sanitizeAppearance } from './appearance-sanitize'
 
 import type { UpdateEmailDto } from './dto/update-email.dto'
 import type { UpdatePasswordDto } from './dto/update-password.dto'
@@ -42,7 +46,38 @@ export class UsersService {
       cardDensity: pref?.cardDensity ?? 'comfortable',
       sidebarSize: pref?.sidebarSize ?? 'normal',
       contentWidth: pref?.contentWidth ?? 'wide',
+      appearance: sanitizeAppearance(pref?.appearance),
     }
+  }
+
+  /** Valeurs d’apparence par défaut de l’espace de travail (partielles). */
+  async getWorkspaceAppearance(tenantId: string | null | undefined) {
+    if (!tenantId) return { appearance: {} as Record<string, unknown> }
+    const tenant = await this.prisma.tenant.findUnique({
+      where: { id: tenantId },
+      select: { appearanceDefaults: true },
+    })
+    return { appearance: sanitizeAppearance(tenant?.appearanceDefaults) }
+  }
+
+  /** OWNER / TENANT_ADMIN uniquement : valeurs par défaut pour l’équipe. */
+  async updateWorkspaceAppearance(
+    tenantId: string | null | undefined,
+    role: MembershipRole | null | undefined,
+    appearance: Record<string, unknown> | undefined,
+  ) {
+    if (role !== MembershipRole.OWNER && role !== MembershipRole.TENANT_ADMIN) {
+      throw new ForbiddenException(
+        'Seuls le propriétaire et les administrateurs peuvent définir l’apparence par défaut de l’équipe',
+      )
+    }
+    if (!tenantId) throw new BadRequestException('Espace de travail introuvable')
+    const clean = sanitizeAppearance(appearance)
+    await this.prisma.tenant.update({
+      where: { id: tenantId },
+      data: { appearanceDefaults: clean as Prisma.InputJsonValue },
+    })
+    return { appearance: clean }
   }
 
   async updatePreferences(userId: string, dto: UpdatePreferencesDto) {
@@ -58,6 +93,9 @@ export class UsersService {
         cardDensity: dto.cardDensity ?? 'comfortable',
         sidebarSize: dto.sidebarSize ?? 'normal',
         contentWidth: dto.contentWidth ?? 'wide',
+        ...(dto.appearance !== undefined && {
+          appearance: sanitizeAppearance(dto.appearance) as Prisma.InputJsonValue,
+        }),
       },
       update: {
         ...(dto.weeklyDigest !== undefined && { weeklyDigest: dto.weeklyDigest }),
@@ -68,6 +106,9 @@ export class UsersService {
         ...(dto.cardDensity !== undefined && { cardDensity: dto.cardDensity }),
         ...(dto.sidebarSize !== undefined && { sidebarSize: dto.sidebarSize }),
         ...(dto.contentWidth !== undefined && { contentWidth: dto.contentWidth }),
+        ...(dto.appearance !== undefined && {
+          appearance: sanitizeAppearance(dto.appearance) as Prisma.InputJsonValue,
+        }),
       },
     })
     return {
@@ -79,6 +120,7 @@ export class UsersService {
       cardDensity: row.cardDensity,
       sidebarSize: row.sidebarSize,
       contentWidth: row.contentWidth,
+      appearance: sanitizeAppearance(row.appearance),
     }
   }
 

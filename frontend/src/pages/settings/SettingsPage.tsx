@@ -1,5 +1,5 @@
 import { useRef, type ComponentType } from 'react'
-import { Building2, ClipboardCheck, GitBranch, Package, Store, Truck, User, UsersRound } from 'lucide-react'
+import { Building2, ClipboardCheck, GitBranch, Package, Palette, Store, Truck, User, UsersRound } from 'lucide-react'
 import { NavLink, Outlet, Navigate, useLocation } from 'react-router-dom'
 
 import { NavTreeGroup, NavTreeLink } from '@/components/layout/nav-tree'
@@ -24,6 +24,7 @@ const SECTIONS_BOTTOM = [
   { path: 'confirmation', key: 'settings.nav.confirmation', icon: ClipboardCheck },
   { path: 'inventaire', key: 'settings.nav.inventory', icon: Package },
   { path: 'livraison', key: 'settings.nav.shipping', icon: Truck },
+  { path: 'apparence', key: 'settings.nav.appearance', icon: Palette },
 ] as const
 
 const TEAM_CHILDREN = [

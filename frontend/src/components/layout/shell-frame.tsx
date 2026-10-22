@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState, type ReactNode } from 'react'
 
 import { AfterLeadLogo } from '@/components/layout/after-lead-logo'
 import { academyShell } from '@/lib/academy-ui'
+import { cachedAppearance } from '@/lib/appearance'
 import { useI18n } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 
@@ -11,7 +12,11 @@ const SIDEBAR_COLLAPSED_KEY = 'erp-sidebar-collapsed'
 export function useSidebarCollapsed() {
   const [collapsed, setCollapsed] = useState(() => {
     try {
-      return localStorage.getItem(SIDEBAR_COLLAPSED_KEY) === '1'
+      const stored = localStorage.getItem(SIDEBAR_COLLAPSED_KEY)
+      if (stored != null) return stored === '1'
+      // « Repliée par défaut » (Réglages → Apparence) tant que l’utilisateur
+      // n’a pas basculé manuellement la barre latérale.
+      return cachedAppearance().sidebarCollapsedDefault
     } catch {
       return false
     }

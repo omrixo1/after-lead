@@ -13,6 +13,24 @@ const ERP_STYLING_GUARD_MSG =
 const ERP_I18N_GUARD_MSG =
   'Hardcoded user-facing string in a page: use t() from @/lib/i18n with a message key (fr/en/ar).'
 
+const ERP_PX_GUARD_MSG =
+  'Hardcoded px value in a component: read design tokens instead (spacing/radius/font vars, data-ui-density). See Réglages → Apparence token layer.'
+
+// Valeurs px arbitraires Tailwind (w-[13px], p-[7px]…) dans les composants
+// partagés : avertissement (les pages ont déjà le garde hex en erreur).
+const PX_GUARD_SELECTORS = [
+  {
+    selector:
+      'JSXAttribute[name.name="className"] > Literal[value=/\\[[\\d.]+px\\]/]',
+    message: ERP_PX_GUARD_MSG,
+  },
+  {
+    selector:
+      'JSXAttribute[name.name="className"] TemplateLiteral > TemplateElement[value.raw=/\\[[\\d.]+px\\]/]',
+    message: ERP_PX_GUARD_MSG,
+  },
+]
+
 const HEX_GUARD_SELECTORS = [
   {
       selector:
@@ -125,7 +143,7 @@ export default defineConfig([
       globals: globals.browser,
     },
     rules: {
-      'no-restricted-syntax': ['warn', ...HEX_GUARD_SELECTORS],
+      'no-restricted-syntax': ['warn', ...HEX_GUARD_SELECTORS, ...PX_GUARD_SELECTORS],
     },
   },
   {

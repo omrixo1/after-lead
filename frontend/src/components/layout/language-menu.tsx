@@ -19,6 +19,7 @@ import {
   readCachedLocale,
   type AppLocale,
 } from '@/lib/locale-preferences'
+import { ensureAppearanceLoaded } from '@/lib/appearance-sync'
 import { setAppLocale, useI18n } from '@/lib/i18n'
 import type { UserPreferences } from '@/lib/me-api'
 
@@ -35,6 +36,8 @@ export function LanguageMenu() {
       void ensureLocalePrefsLoaded(token).then((value) => {
         if (!cancelled) setLocale(value)
       })
+      // Apparence serveur (personnel + défauts espace) appliquée après login.
+      void ensureAppearanceLoaded(token)
     }
     // Après first paint — ne pas concurrencer le chunk page.
     const ric = window.requestIdleCallback?.(run, { timeout: 2_000 })
