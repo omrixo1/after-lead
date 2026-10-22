@@ -25,6 +25,57 @@ export type PlannedCall = {
   reason: string | null
 }
 
+/**
+ * Issues FINALES : le client a été joint (ou le numéro est mort) et la
+ * commande sort de la file. Jamais de relance ; l’étape cible par défaut
+ * est l’étape par défaut du statut correspondant (CONFIRMED / CANCELLED),
+ * « Étape actuelle » est interdite.
+ */
+export const FINAL_OUTCOMES: ReadonlySet<string> = new Set([
+  'confirmed',
+  'cancelled',
+  'price_refuse',
+  'delivery_refuse',
+  'fake_number',
+  'wrong_number',
+  'duplicate',
+  'out_of_zone',
+  'do_not_call',
+  'product_unavailable',
+  'test_order',
+])
+
+/** Issues de RELANCE : toujours relancées jusqu’au plafond de tentatives. */
+export const RETRY_OUTCOMES: ReadonlySet<string> = new Set([
+  'recall',
+  'postpone',
+  'hesitant',
+  'busy',
+  'no_answer',
+  'phone_off',
+  'rejected',
+])
+
+/** Relances sans contact (comptent dans le plafond de tentatives). */
+export const NO_CONTACT_RETRY_OUTCOMES: ReadonlySet<string> = new Set([
+  'busy',
+  'no_answer',
+  'phone_off',
+  'rejected',
+])
+
+export const isFinalOutcome = (outcome: string) => FINAL_OUTCOMES.has(outcome)
+export const isRetryOutcome = (outcome: string) => RETRY_OUTCOMES.has(outcome)
+
+/** Étape/statut si échec par défaut quand la relance s’épuise. */
+export function defaultFailureStatus(outcome: string): OrderStatus {
+  // Reports demandés par le client (Rappeler / Hésitant) : annulation
+  // « trop de reports ». Sans contact : Injoignable.
+  return outcome === 'recall' || outcome === 'postpone' || outcome === 'hesitant'
+    ? 'CANCELLED'
+    : 'UNREACHABLE'
+}
+
 const ROW = (
   outcome: string,
   label: string,
@@ -60,11 +111,15 @@ export function defaultCallOutcomeRules(): CallOutcomeRule[] {
   }
   const retry = (outcome: string, label: string, delayMinutes: number, noContact: boolean) =>
     ROW(outcome, label, {
-      targetStatus: 'POSTPONED',
+      // Sans contact : on reste dans l’étape actuelle (le rappel planifié
+      // fait revenir la commande). Avec contact (Rappeler / Hésitant) :
+      // étape Reportée. Échec : Injoignable (sans contact) ou Annulée
+      // « trop de reports » (reports client).
+      targetStatus: noContact ? null : 'POSTPONED',
       retryable: true,
       maxAttempts: noContact ? delays.maxAttempts : delays.maxRecalls,
       delayMinutes,
-      failureStatus: noContact ? 'UNREACHABLE' : 'POSTPONED',
+      failureStatus: noContact ? 'UNREACHABLE' : 'CANCELLED',
       countsAsNoContact: noContact,
     })
   const cancel = (outcome: string, label: string, requiresReason = false) =>
@@ -89,6 +144,112 @@ export function defaultCallOutcomeRules(): CallOutcomeRule[] {
     cancel('product_unavailable', 'Rupture de stock'),
     cancel('price_refuse', 'Refus prix'),
   ]
+}
+
+/**
+ * Normalisation des règles sauvegardées (migration douce, idempotente) :
+ * - fusionne chaque règle stockée avec son défaut par issue ;
+ * - issues finales : relance forcée à NON, étape cible vide → défaut du
+ *   statut (jamais « Étape actuelle ») ;
+ * - issues de relance : relance forcée à OUI, « étape si échec » vide →
+ *   défaut (Injoignable sans contact, Annulée sinon) ;
+ * - bornes : tentatives 1..20, délai ≥ 0.
+ * Appliquée à la lecture (les anciennes valeurs vides sont migrées dès
+ * l’affichage) et après validation à l’écriture.
+ */
+export function normalizeCallOutcomeRules(raw: unknown): CallOutcomeRule[] {
+  const provided = new Map<string, Partial<CallOutcomeRule>>()
+  if (Array.isArray(raw)) {
+    for (const row of raw) {
+      if (row && typeof row === 'object' && typeof (row as { outcome?: unknown }).outcome === 'string') {
+        provided.set((row as { outcome: string }).outcome, row as Partial<CallOutcomeRule>)
+      }
+    }
+  }
+  const defaults = defaultCallOutcomeRules()
+  const known = new Set(defaults.map((d) => d.outcome))
+  const merged: CallOutcomeRule[] = defaults.map((def) => {
+    const over = provided.get(def.outcome) ?? {}
+    return normalizeRule({ ...def, ...definedOnly(over), outcome: def.outcome, label: def.label })
+  })
+  for (const [outcome, over] of provided) {
+    if (known.has(outcome)) continue
+    merged.push(
+      normalizeRule({
+        outcome,
+        label: typeof over.label === 'string' && over.label ? over.label : outcome,
+        targetStageId: over.targetStageId ?? null,
+        targetStatus: over.targetStatus ?? null,
+        retryable: over.retryable === true,
+        maxAttempts: typeof over.maxAttempts === 'number' ? over.maxAttempts : 5,
+        delayMinutes: typeof over.delayMinutes === 'number' ? over.delayMinutes : 60,
+        failureStageId: over.failureStageId ?? null,
+        failureStatus: over.failureStatus ?? null,
+        countsAsNoContact: over.countsAsNoContact === true,
+        requiresReason: over.requiresReason === true,
+      }),
+    )
+  }
+  return merged
+}
+
+function definedOnly(over: Partial<CallOutcomeRule>): Partial<CallOutcomeRule> {
+  const out: Partial<CallOutcomeRule> = {}
+  for (const [key, value] of Object.entries(over)) {
+    if (value !== undefined) (out as Record<string, unknown>)[key] = value
+  }
+  return out
+}
+
+function normalizeRule(rule: CallOutcomeRule): CallOutcomeRule {
+  const next: CallOutcomeRule = {
+    ...rule,
+    maxAttempts: Math.min(20, Math.max(1, Math.round(Number(rule.maxAttempts) || 1))),
+    delayMinutes: Math.max(0, Math.round(Number(rule.delayMinutes) || 0)),
+  }
+  if (isFinalOutcome(next.outcome)) {
+    next.retryable = false
+    next.failureStageId = next.failureStageId ?? null
+    next.failureStatus = null
+    if (!next.targetStageId && !next.targetStatus) {
+      const def = defaultCallOutcomeRules().find((d) => d.outcome === next.outcome)
+      next.targetStatus = def?.targetStatus ?? 'CANCELLED'
+    }
+  } else if (isRetryOutcome(next.outcome)) {
+    next.retryable = true
+    if (!next.failureStageId && !next.failureStatus) {
+      next.failureStatus = defaultFailureStatus(next.outcome)
+    }
+  } else if (next.retryable && !next.failureStageId && !next.failureStatus) {
+    next.failureStatus = defaultFailureStatus(next.outcome)
+  }
+  return next
+}
+
+/**
+ * Validation dure à l’écriture : une relance sans « étape si échec » est
+ * refusée (jamais de sauvegarde avec une étape d’échec vide).
+ * Renvoie la liste des problèmes (vide = valide).
+ */
+export function validateOutcomeRules(rules: unknown): string[] {
+  if (!Array.isArray(rules)) return ['callOutcomeRules doit être un tableau']
+  const problems: string[] = []
+  for (const row of rules) {
+    if (!row || typeof row !== 'object') continue
+    const rule = row as Partial<CallOutcomeRule>
+    const outcome = typeof rule.outcome === 'string' ? rule.outcome : '?'
+    const retryable = isRetryOutcome(outcome) ? true : rule.retryable === true
+    if (retryable && !rule.failureStageId && !rule.failureStatus) {
+      problems.push(`Résultat « ${outcome} » : l’étape si échec est requise quand la relance est active.`)
+    }
+    if (rule.maxAttempts != null && (Number(rule.maxAttempts) < 1 || Number(rule.maxAttempts) > 20)) {
+      problems.push(`Résultat « ${outcome} » : tentatives max entre 1 et 20.`)
+    }
+    if (rule.delayMinutes != null && Number(rule.delayMinutes) < 0) {
+      problems.push(`Résultat « ${outcome} » : délai invalide.`)
+    }
+  }
+  return problems
 }
 
 export function planCallOutcome(args: {

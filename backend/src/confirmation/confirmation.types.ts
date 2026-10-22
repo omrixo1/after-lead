@@ -185,6 +185,8 @@ export type TenantConfirmationSettingsDto = {
   allowAgentFilters: boolean
   priorityOrder: PriorityOrderItem[]
   callOutcomeRules?: import('./call-outcome-rules').CallOutcomeRule[]
+  /** Défauts usine des résultats d’appel (badge « Personnalisé », réinitialisation). Lecture seule. */
+  callOutcomeDefaults?: import('./call-outcome-rules').CallOutcomeRule[]
   queueOrder?: 'recent' | 'oldest' | 'priority'
   reassignAfterNoAnswer?: boolean
   callRecordingEnabled?: boolean

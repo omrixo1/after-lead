@@ -31,7 +31,12 @@ import { OrderTransitionService } from '../orders/order-transition.service'
 import { PrismaService } from '../prisma/prisma.service'
 import { resolveAgentPrioritySettings } from './agent-priority'
 import { AssignmentService } from './assignment.service'
-import { defaultCallOutcomeRules, type CallOutcomeRule } from './call-outcome-rules'
+import {
+  defaultCallOutcomeRules,
+  normalizeCallOutcomeRules,
+  validateOutcomeRules,
+  type CallOutcomeRule,
+} from './call-outcome-rules'
 import { ConfirmationClaimService } from './confirmation-claim.service'
 import { ConfirmationQueueEventsService } from './confirmation-queue-events.service'
 import {
@@ -967,7 +972,11 @@ export class ConfirmationService {
       where: { tenantId },
     })
     if (!row) {
-      return { ...DEFAULT_CONFIRMATION_SETTINGS, callOutcomeRules: defaultCallOutcomeRules() }
+      return {
+        ...DEFAULT_CONFIRMATION_SETTINGS,
+        callOutcomeRules: defaultCallOutcomeRules(),
+        callOutcomeDefaults: defaultCallOutcomeRules(),
+      }
     }
     const weightsRaw = row.priorityWeights
     const weights =
@@ -1007,6 +1016,7 @@ export class ConfirmationService {
       allowAgentFilters: row.allowAgentFilters === true,
       priorityOrder: normalizePriorityOrder(row.priorityOrder),
       callOutcomeRules: this.readOutcomeRules(row.callOutcomeRules),
+      callOutcomeDefaults: defaultCallOutcomeRules(),
       queueOrder:
         row.queueOrder === 'recent' || row.queueOrder === 'oldest' ? row.queueOrder : 'priority',
       reassignAfterNoAnswer: row.reassignAfterNoAnswer === true,
@@ -1032,10 +1042,16 @@ export class ConfirmationService {
 
   private readOutcomeRules(raw: unknown): CallOutcomeRule[] {
     if (!Array.isArray(raw) || raw.length === 0) return defaultCallOutcomeRules()
-    return raw as CallOutcomeRule[]
+    // Migration douce : valeurs vides héritées remplies par les défauts.
+    return normalizeCallOutcomeRules(raw)
   }
 
   async updateSettings(tenantId: string, patch: Partial<TenantConfirmationSettingsDto>) {
+    if (patch.callOutcomeRules !== undefined) {
+      const problems = validateOutcomeRules(patch.callOutcomeRules)
+      if (problems.length > 0) throw new BadRequestException(problems.join(' '))
+      patch = { ...patch, callOutcomeRules: normalizeCallOutcomeRules(patch.callOutcomeRules) }
+    }
     const current = await this.getSettings(tenantId)
     let priorityOrder = patch.priorityOrder
       ? normalizePriorityOrder(patch.priorityOrder)

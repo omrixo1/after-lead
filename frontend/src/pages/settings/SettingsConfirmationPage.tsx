@@ -6,7 +6,6 @@ import {
   Copy,
   HelpCircle,
   MapPinOff,
-  MoreHorizontal,
   PackageX,
   Phone,
   PhoneCall,
@@ -16,9 +15,27 @@ import {
   XCircle,
 } from 'lucide-react'
 
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
+import { Button } from '@afterlead/ui'
+
+import {
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetFooter,
+  SheetHeader,
+  SheetTitle,
+} from '@/components/ui/sheet'
 import { Switch } from '@/components/ui/switch'
 import type { CallOutcomeRule } from '@/lib/confirmation-api'
+import {
+  defaultRuleFor,
+  isCustomized,
+  isFinalOutcome,
+  isRetryOutcome,
+  OUTCOME_GROUPS,
+  outcomeSentence,
+  defaultStageForStatus,
+} from '@/pages/settings/outcome-rules-logic'
 
 import { useAuth } from '@/auth/auth-context'
 import {
@@ -59,24 +76,6 @@ import {
 import { currentAppDateLocale } from '@/lib/date-format'
 
 const MANAGERS = new Set(['OWNER', 'TENANT_ADMIN'])
-
-const OUTCOME_GROUPS: Array<{ id: string; label: string; outcomes: string[] }> = [
-  {
-    id: 'contact',
-    label: 'Contact établi',
-    outcomes: ['confirmed', 'cancelled', 'recall', 'hesitant', 'price_refuse', 'delivery_refuse'],
-  },
-  {
-    id: 'no-contact',
-    label: 'Sans contact',
-    outcomes: ['busy', 'no_answer', 'phone_off', 'rejected'],
-  },
-  {
-    id: 'closure',
-    label: 'Clôture',
-    outcomes: ['fake_number', 'duplicate', 'out_of_zone', 'do_not_call', 'product_unavailable'],
-  },
-]
 
 const OUTCOME_ICONS: Record<string, { icon: ComponentType<{ className?: string }>; className: string }> = {
   confirmed: { icon: CheckCircle2, className: 'text-emerald-500' },
@@ -130,6 +129,8 @@ export function SettingsConfirmationPage() {
 
   const [settings, setSettings] = useState<TenantConfirmationSettings | null>(null)
   const [stages, setStages] = useState<WorkflowStage[]>([])
+  const [statusLabels, setStatusLabels] = useState<Record<string, string>>({})
+  const [editingRuleIndex, setEditingRuleIndex] = useState<number | null>(null)
   const [assignmentCounts, setAssignmentCounts] = useState<
     Array<{ userId: string; name: string; openCount: number }>
   >([])
@@ -187,6 +188,14 @@ export function SettingsConfirmationPage() {
       .then(([s, u, sources, workflow, counts, agentScores]) => {
         if (cancelled) return
         setStages(workflow.stages)
+        const labels: Record<string, string> = {}
+        for (const g of (workflow as { globalStatuses?: Array<{ status: string; label: string }> }).globalStatuses ?? []) {
+          labels[g.status] = g.label
+        }
+        for (const stage of workflow.stages) {
+          if (!labels[stage.globalStatus]) labels[stage.globalStatus] = stage.globalLabel
+        }
+        setStatusLabels(labels)
         setAssignmentCounts(counts)
         setSettings(s)
         setBaseline(s)
@@ -725,10 +734,30 @@ export function SettingsConfirmationPage() {
         </SettingsSection>
 
         <SettingsSection
-          title="Résultats d'appel"
-          description="Chaque résultat choisit une étape, une relance, et s’il compte comme un appel sans réponse."
+          title={t('settings.outcomes.title')}
+          description={t('settings.outcomes.description')}
         >
           <div>
+            <div className="mb-2 flex justify-end">
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                disabled={!canManage || !settings.callOutcomeDefaults?.length}
+                onClick={() =>
+                  setSettings((s) =>
+                    s?.callOutcomeDefaults
+                      ? {
+                          ...s,
+                          callOutcomeRules: s.callOutcomeDefaults.map((r) => ({ ...r })),
+                        }
+                      : s,
+                  )
+                }
+              >
+                {t('settings.outcomes.resetAll')}
+              </Button>
+            </div>
             {OUTCOME_GROUPS.map((group) => {
               const rows = (settings.callOutcomeRules ?? [])
                 .map((rule, index) => ({ rule, index }))
@@ -737,16 +766,19 @@ export function SettingsConfirmationPage() {
               return (
                 <div key={group.id} className="mb-2">
                   <p className="px-1 pb-1 pt-3 text-[11px] font-semibold uppercase tracking-wide text-neutral-400 first:pt-1">
-                    {group.label}
+                    {t(`settings.outcomes.group.${group.id}` as 'settings.outcomes.group.contact')}
                   </p>
                   <div className="overflow-hidden rounded-lg border border-neutral-200 dark:border-neutral-700">
                     {rows.map(({ rule, index }) => (
-                      <OutcomeRuleRow
+                      <OutcomeSummaryRow
                         key={rule.outcome}
                         rule={rule}
-                        stages={stages}
-                        canManage={canManage}
-                        onPatch={(patch) => patchRule(index, patch)}
+                        customized={isCustomized(rule, settings.callOutcomeDefaults)}
+                        sentence={outcomeSentence(rule, stages, statusLabels, (key, vars) =>
+                          t(key as 'settings.outcomes.title', vars),
+                        )}
+                        disabled={!canManage}
+                        onEdit={() => setEditingRuleIndex(index)}
                       />
                     ))}
                   </div>
@@ -758,19 +790,22 @@ export function SettingsConfirmationPage() {
             ) ? (
               <div className="mb-2">
                 <p className="px-1 pb-1 pt-3 text-[11px] font-semibold uppercase tracking-wide text-neutral-400">
-                  Autres
+                  {t('settings.outcomes.group.other')}
                 </p>
                 <div className="overflow-hidden rounded-lg border border-neutral-200 dark:border-neutral-700">
                   {(settings.callOutcomeRules ?? [])
                     .map((rule, index) => ({ rule, index }))
                     .filter(({ rule }) => !OUTCOME_GROUPS.some((g) => g.outcomes.includes(rule.outcome)))
                     .map(({ rule, index }) => (
-                      <OutcomeRuleRow
+                      <OutcomeSummaryRow
                         key={rule.outcome}
                         rule={rule}
-                        stages={stages}
-                        canManage={canManage}
-                        onPatch={(patch) => patchRule(index, patch)}
+                        customized={isCustomized(rule, settings.callOutcomeDefaults)}
+                        sentence={outcomeSentence(rule, stages, statusLabels, (key, vars) =>
+                          t(key as 'settings.outcomes.title', vars),
+                        )}
+                        disabled={!canManage}
+                        onEdit={() => setEditingRuleIndex(index)}
                       />
                     ))}
                 </div>
@@ -778,6 +813,21 @@ export function SettingsConfirmationPage() {
             ) : null}
           </div>
         </SettingsSection>
+
+        {editingRuleIndex != null && settings.callOutcomeRules?.[editingRuleIndex] ? (
+          <OutcomeRuleDrawer
+            rule={settings.callOutcomeRules[editingRuleIndex]}
+            stages={stages}
+            statusLabels={statusLabels}
+            defaults={settings.callOutcomeDefaults}
+            canManage={canManage}
+            onClose={() => setEditingRuleIndex(null)}
+            onApply={(next) => {
+              patchRule(editingRuleIndex, next)
+              setEditingRuleIndex(null)
+            }}
+          />
+        ) : null}
 
         <SettingsSection
           title="Injoignables"
@@ -820,191 +870,321 @@ export function SettingsConfirmationPage() {
   )
 }
 
+
 /**
- * Ligne d’un résultat d’appel : étape cible + relance toujours visibles ;
- * tentatives / délai / étape d’échec seulement quand la relance est active.
- * « Sans réponse » et « Motif » vivent dans le popover ⋯.
+ * Ligne résumé d’un résultat d’appel (56 px) : icône + nom, phrase en
+ * français clair générée depuis la règle, badge « Personnalisé » si la
+ * règle s’écarte du défaut, bouton Modifier → drawer d’édition.
  */
-function OutcomeRuleRow({
+function OutcomeSummaryRow({
+  rule,
+  customized,
+  sentence,
+  disabled,
+  onEdit,
+}: {
+  rule: CallOutcomeRule
+  customized: boolean
+  sentence: string
+  disabled: boolean
+  onEdit: () => void
+}) {
+  const { t } = useI18n()
+  const meta = OUTCOME_ICONS[rule.outcome] ?? { icon: Phone, className: 'text-neutral-400' }
+  const Icon = meta.icon
+  return (
+    <div
+      className={cn(
+        'flex h-14 items-center gap-3 border-b border-neutral-100 px-3 last:border-b-0 dark:border-white/[0.06]',
+        !disabled && 'cursor-pointer transition-colors hover:bg-neutral-50 dark:hover:bg-white/[0.03]',
+      )}
+      onClick={disabled ? undefined : onEdit}
+    >
+      <span className="flex min-w-0 items-center gap-2">
+        <Icon className={cn('size-4 shrink-0', meta.className)} />
+        <span className="truncate whitespace-nowrap text-[13px] font-medium text-neutral-800 dark:text-neutral-100">
+          {rule.label.replace(/\s*\(.*\)$/, '')}
+        </span>
+        {customized ? (
+          <span className="shrink-0 rounded-full bg-amber-100 px-1.5 py-0.5 text-[11px] font-semibold text-amber-800 dark:bg-amber-500/15 dark:text-amber-200">
+            {t('settings.outcomes.customized')}
+          </span>
+        ) : null}
+      </span>
+      <span className="min-w-0 flex-1 truncate text-[13px] text-neutral-500 dark:text-neutral-400">
+        {sentence}
+      </span>
+      <Button
+        type="button"
+        variant="secondary"
+        size="sm"
+        className="shrink-0"
+        disabled={disabled}
+        onClick={(e) => {
+          e.stopPropagation()
+          onEdit()
+        }}
+      >
+        {t('settings.outcomes.edit')}
+      </Button>
+    </div>
+  )
+}
+
+/** Options d’étapes groupées par statut système (optgroup = libellé du statut). */
+function StageOptions({ stages, includeId }: { stages: WorkflowStage[]; includeId?: string | null }) {
+  const groups = new Map<string, { label: string; stages: WorkflowStage[] }>()
+  for (const stage of stages) {
+    if (!stage.enabled && stage.id !== includeId) continue
+    const group = groups.get(stage.globalStatus) ?? { label: stage.globalLabel, stages: [] }
+    group.stages.push(stage)
+    groups.set(stage.globalStatus, group)
+  }
+  return (
+    <>
+      {[...groups.values()].map((group) => (
+        <optgroup key={group.label} label={group.label}>
+          {group.stages.map((stage) => (
+            <option key={stage.id} value={stage.id}>
+              {stage.name}
+            </option>
+          ))}
+        </optgroup>
+      ))}
+    </>
+  )
+}
+
+/**
+ * Drawer d’édition d’UN résultat d’appel : phrase d’aperçu en direct,
+ * étape cible (jamais « Étape actuelle » pour une issue finale), champs
+ * de relance pour les issues concernées, « étape si échec » obligatoire.
+ */
+function OutcomeRuleDrawer({
   rule,
   stages,
+  statusLabels,
+  defaults,
   canManage,
-  onPatch,
+  onClose,
+  onApply,
 }: {
   rule: CallOutcomeRule
   stages: WorkflowStage[]
+  statusLabels: Record<string, string>
+  defaults: CallOutcomeRule[] | undefined
   canManage: boolean
-  onPatch: (patch: Partial<CallOutcomeRule>) => void
+  onClose: () => void
+  onApply: (next: CallOutcomeRule) => void
 }) {
-  const meta = OUTCOME_ICONS[rule.outcome] ?? { icon: Phone, className: 'text-neutral-400' }
-  const Icon = meta.icon
+  const { t } = useI18n()
+  const [draft, setDraft] = useState<CallOutcomeRule>(() => {
+    const base = { ...rule }
+    // Pré-remplit une étape si échec héritée vide (le serveur normalise aussi).
+    if (isRetryOutcome(base.outcome) && !base.failureStageId && !base.failureStatus) {
+      base.failureStatus =
+        base.outcome === 'recall' || base.outcome === 'hesitant' ? 'CANCELLED' : 'UNREACHABLE'
+    }
+    return base
+  })
   const [unit, setUnit] = useState<'min' | 'h'>(
-    rule.delayMinutes >= 60 && rule.delayMinutes % 60 === 0 ? 'h' : 'min',
+    draft.delayMinutes >= 60 && draft.delayMinutes % 60 === 0 ? 'h' : 'min',
   )
-  const delayValue = unit === 'h' ? Math.round(rule.delayMinutes / 60) : rule.delayMinutes
+  const retry = isRetryOutcome(draft.outcome)
+  const failureMissing = retry && !draft.failureStageId && !draft.failureStatus
+  const sentence = outcomeSentence(draft, stages, statusLabels, (key, vars) =>
+    t(key as 'settings.outcomes.title', vars),
+  )
+  const delayValue = unit === 'h' ? Math.round(draft.delayMinutes / 60) : draft.delayMinutes
+
+  const stagePatch = (stageId: string) => {
+    const stage = stages.find((s) => s.id === stageId)
+    return stage
+      ? { targetStageId: stage.id, targetStatus: stage.globalStatus }
+      : { targetStageId: null, targetStatus: null }
+  }
+  const failurePatch = (stageId: string) => {
+    const stage = stages.find((s) => s.id === stageId)
+    return stage
+      ? { failureStageId: stage.id, failureStatus: stage.globalStatus }
+      : { failureStageId: null, failureStatus: null }
+  }
+  // Valeur affichée : l’étape choisie, sinon l’étape par défaut du statut
+  // visé (« Étape actuelle » seulement si aucun statut n’est visé).
+  const effectiveTargetId =
+    draft.targetStageId ?? defaultStageForStatus(stages, draft.targetStatus)?.id ?? ''
+  const effectiveFailureId =
+    draft.failureStageId ?? defaultStageForStatus(stages, draft.failureStatus)?.id ?? ''
 
   return (
-    <div className="border-b border-neutral-100 last:border-b-0 dark:border-white/[0.06]">
-      <div className="grid grid-cols-[210px_minmax(0,1fr)_auto_auto] items-center gap-3 px-3 py-2.5">
-        <div className="flex min-w-0 items-center gap-2">
-          <Icon className={cn('size-4 shrink-0', meta.className)} />
-          <span className="truncate whitespace-nowrap text-[13px] font-medium text-neutral-800 dark:text-neutral-100">
-            {rule.label.replace(/\s*\(.*\)$/, '')}
-          </span>
-        </div>
-        <select
-          className={cn(sx.control, 'min-w-0')}
-          disabled={!canManage}
-          value={rule.targetStageId ?? ''}
-          aria-label={`Étape cible — ${rule.label}`}
-          onChange={(e) => {
-            const stage = stages.find((row) => row.id === e.target.value)
-            onPatch({
-              targetStageId: stage?.id ?? null,
-              targetStatus: stage?.globalStatus ?? rule.targetStatus,
-            })
-          }}
-        >
-          <option value="">Étape actuelle</option>
-          {stages
-            .filter(
-              (stage) =>
-                !rule.targetStatus ||
-                stage.globalStatus === rule.targetStatus ||
-                stage.id === rule.targetStageId,
-            )
-            .map((stage) => (
-              <option key={stage.id} value={stage.id}>
-                {stage.name}
-              </option>
-            ))}
-        </select>
-        <label className="flex items-center gap-2 text-[12.5px] text-neutral-600 dark:text-neutral-300">
-          Relance
-          <Switch
-            size="sm"
-            checked={rule.retryable}
-            disabled={!canManage}
-            onCheckedChange={(v) => onPatch({ retryable: v })}
-            aria-label={`Relance — ${rule.label}`}
-          />
-        </label>
-        <Popover>
-          <PopoverTrigger asChild>
-            <button
-              type="button"
-              className="inline-flex size-8 items-center justify-center rounded-lg text-neutral-500 transition-colors hover:bg-neutral-100 hover:text-neutral-800 dark:text-neutral-400 dark:hover:bg-neutral-800 dark:hover:text-neutral-100"
-              aria-label={`Réglages avancés — ${rule.label}`}
-            >
-              <MoreHorizontal className="size-4" />
-            </button>
-          </PopoverTrigger>
-          <PopoverContent align="end" className="w-64 space-y-1 p-2">
-            <div className="flex items-center justify-between gap-3 px-1.5 py-1.5">
-              <span className="text-[12.5px] text-neutral-700 dark:text-neutral-200">
-                Compte comme sans réponse
-              </span>
-              <Switch
-                size="sm"
-                checked={rule.countsAsNoContact}
-                disabled={!canManage}
-                onCheckedChange={(v) => onPatch({ countsAsNoContact: v })}
-                aria-label={`Compte comme sans réponse — ${rule.label}`}
-              />
-            </div>
-            <div className="flex items-center justify-between gap-3 px-1.5 py-1.5">
-              <span className="text-[12.5px] text-neutral-700 dark:text-neutral-200">
-                Motif obligatoire
-              </span>
-              <Switch
-                size="sm"
-                checked={rule.requiresReason}
-                disabled={!canManage}
-                onCheckedChange={(v) => onPatch({ requiresReason: v })}
-                aria-label={`Motif obligatoire — ${rule.label}`}
-              />
-            </div>
-          </PopoverContent>
-        </Popover>
-      </div>
+    <Sheet open onOpenChange={(open) => { if (!open) onClose() }}>
+      <SheetContent side="right" className="w-full sm:max-w-md">
+        <SheetHeader>
+          <SheetTitle>{rule.label.replace(/\s*\(.*\)$/, '')}</SheetTitle>
+          <SheetDescription className="rounded-lg bg-neutral-50 px-3 py-2 text-[13px] text-neutral-700 dark:bg-neutral-800/60 dark:text-neutral-200">
+            {sentence}
+          </SheetDescription>
+        </SheetHeader>
 
-      {rule.retryable ? (
-        <div className="grid gap-3 px-3 pb-3 ps-[38px] sm:grid-cols-3">
+        <div className="flex flex-col gap-4 overflow-y-auto px-4">
           <label className="block">
-            <span className="mb-1 block text-[11.5px] font-medium text-neutral-500">Tentatives</span>
-            <input
-              type="number"
-              min={1}
-              max={20}
-              className={sx.control}
-              value={rule.maxAttempts}
-              disabled={!canManage}
-              onChange={(e) =>
-                onPatch({ maxAttempts: Math.max(1, Number(e.target.value) || 1) })
-              }
-            />
-          </label>
-          <label className="block">
-            <span className="mb-1 block text-[11.5px] font-medium text-neutral-500">Délai</span>
-            <span className="flex gap-1.5">
-              <input
-                type="number"
-                min={0}
-                className={cn(sx.control, 'min-w-0 flex-1')}
-                value={delayValue}
-                disabled={!canManage}
-                aria-label={`Délai — ${rule.label}`}
-                onChange={(e) => {
-                  const v = Math.max(0, Number(e.target.value) || 0)
-                  onPatch({ delayMinutes: unit === 'h' ? v * 60 : v })
-                }}
-              />
-              <select
-                className={cn(sx.control, 'w-[76px] shrink-0 px-2')}
-                value={unit}
-                disabled={!canManage}
-                aria-label="Unité du délai"
-                onChange={(e) => setUnit(e.target.value === 'h' ? 'h' : 'min')}
-              >
-                <option value="min">min</option>
-                <option value="h">h</option>
-              </select>
-            </span>
-          </label>
-          <label className="block">
-            <span className="mb-1 block text-[11.5px] font-medium text-neutral-500">
-              Étape si échec
+            <span className="mb-1 block text-[12px] font-medium text-neutral-500">
+              {t('settings.outcomes.drawer.targetStage')}
             </span>
             <select
-              className={cn(sx.control, 'min-w-0')}
-              value={rule.failureStageId ?? ''}
+              className={cn(sx.control, 'w-full')}
               disabled={!canManage}
-              aria-label={`Étape si échec — ${rule.label}`}
-              onChange={(e) => {
-                const stage = stages.find((row) => row.id === e.target.value)
-                onPatch({
-                  failureStageId: stage?.id ?? null,
-                  failureStatus: stage?.globalStatus ?? rule.failureStatus,
-                })
-              }}
+              value={effectiveTargetId}
+              onChange={(e) => setDraft((d) => ({ ...d, ...stagePatch(e.target.value) }))}
             >
-              <option value="">Choisir une étape</option>
-              {stages
-                .filter(
-                  (stage) =>
-                    !rule.failureStatus ||
-                    stage.globalStatus === rule.failureStatus ||
-                    stage.id === rule.failureStageId,
-                )
-                .map((stage) => (
-                  <option key={stage.id} value={stage.id}>
-                    {stage.name}
-                  </option>
-                ))}
+              {!isFinalOutcome(draft.outcome) ? (
+                <option value="">{t('settings.outcomes.drawer.currentStage')}</option>
+              ) : null}
+              <StageOptions stages={stages} includeId={draft.targetStageId} />
             </select>
           </label>
+
+          {retry ? (
+            <>
+              <div className="grid grid-cols-2 gap-3">
+                <label className="block">
+                  <span className="mb-1 block text-[12px] font-medium text-neutral-500">
+                    {t('settings.outcomes.drawer.delay')}
+                  </span>
+                  <span className="flex">
+                    <input
+                      type="number"
+                      min={0}
+                      className={cn(sx.control, 'min-w-0 flex-1 rounded-r-none')}
+                      disabled={!canManage}
+                      value={delayValue}
+                      onChange={(e) => {
+                        const v = Math.max(0, Number(e.target.value) || 0)
+                        setDraft((d) => ({ ...d, delayMinutes: unit === 'h' ? v * 60 : v }))
+                      }}
+                    />
+                    <select
+                      className={cn(sx.control, 'w-[72px] shrink-0 rounded-l-none border-l-0 px-2')}
+                      disabled={!canManage}
+                      value={unit}
+                      aria-label={t('settings.outcomes.drawer.delay')}
+                      onChange={(e) => setUnit(e.target.value === 'h' ? 'h' : 'min')}
+                    >
+                      <option value="min">{t('settings.outcomes.unit.min')}</option>
+                      <option value="h">{t('settings.outcomes.unit.hour')}</option>
+                    </select>
+                  </span>
+                </label>
+                <label className="block">
+                  <span className="mb-1 block text-[12px] font-medium text-neutral-500">
+                    {t('settings.outcomes.drawer.maxAttempts')}
+                  </span>
+                  <input
+                    type="number"
+                    min={1}
+                    max={20}
+                    className={cn(sx.control, 'w-full')}
+                    disabled={!canManage}
+                    value={draft.maxAttempts}
+                    onChange={(e) =>
+                      setDraft((d) => ({
+                        ...d,
+                        maxAttempts: Math.min(20, Math.max(1, Number(e.target.value) || 1)),
+                      }))
+                    }
+                  />
+                </label>
+              </div>
+
+              <label className="block">
+                <span className="mb-1 block text-[12px] font-medium text-neutral-500">
+                  {t('settings.outcomes.drawer.then')}
+                </span>
+                <select
+                  className={cn(sx.control, 'w-full')}
+                  disabled={!canManage}
+                  value={effectiveFailureId}
+                  aria-invalid={failureMissing}
+                  onChange={(e) => setDraft((d) => ({ ...d, ...failurePatch(e.target.value) }))}
+                >
+                  {effectiveFailureId === '' ? (
+                    <option value="">{t('settings.outcomes.drawer.failureRequired')}</option>
+                  ) : null}
+                  <StageOptions stages={stages} includeId={draft.failureStageId} />
+                </select>
+                {failureMissing ? (
+                  <span className="mt-1 block text-[12px] text-red-600 dark:text-red-400">
+                    {t('settings.outcomes.drawer.failureRequired')}
+                  </span>
+                ) : null}
+              </label>
+
+              <div className="flex items-center justify-between gap-3">
+                <span className="text-[13px] text-neutral-700 dark:text-neutral-200">
+                  {t('settings.outcomes.drawer.countsAsNoContact')}
+                </span>
+                <Switch
+                  size="sm"
+                  checked={draft.countsAsNoContact}
+                  disabled={!canManage}
+                  onCheckedChange={(v) => setDraft((d) => ({ ...d, countsAsNoContact: v }))}
+                />
+              </div>
+            </>
+          ) : null}
+
+          <div className="flex items-center justify-between gap-3">
+            <span className="text-[13px] text-neutral-700 dark:text-neutral-200">
+              {t('settings.outcomes.drawer.requiresReason')}
+            </span>
+            <Switch
+              size="sm"
+              checked={draft.requiresReason}
+              disabled={!canManage}
+              onCheckedChange={(v) => setDraft((d) => ({ ...d, requiresReason: v }))}
+            />
+          </div>
         </div>
-      ) : null}
-    </div>
+
+        <SheetFooter className="flex-row items-center gap-2">
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            className="mr-auto"
+            disabled={!canManage || !defaultRuleFor(draft.outcome, defaults)}
+            onClick={() => {
+              const def = defaultRuleFor(draft.outcome, defaults)
+              if (def) {
+                setDraft({ ...def })
+                setUnit(def.delayMinutes >= 60 && def.delayMinutes % 60 === 0 ? 'h' : 'min')
+              }
+            }}
+          >
+            {t('settings.outcomes.resetDefault')}
+          </Button>
+          <Button type="button" variant="secondary" size="sm" onClick={onClose}>
+            {t('settings.outcomes.drawer.cancel')}
+          </Button>
+          <Button
+            type="button"
+            variant="primary"
+            size="sm"
+            disabled={!canManage || failureMissing}
+            onClick={() => {
+              // Pour une finale, la cible choisie est toujours explicite
+              // (étape par défaut du statut si aucun choix ne résout).
+              const next =
+                isFinalOutcome(draft.outcome) && effectiveTargetId
+                  ? { ...draft, ...stagePatch(effectiveTargetId) }
+                  : draft
+              onApply(next)
+            }}
+          >
+            {t('settings.outcomes.drawer.save')}
+          </Button>
+        </SheetFooter>
+      </SheetContent>
+    </Sheet>
   )
 }

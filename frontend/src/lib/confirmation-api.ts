@@ -155,6 +155,8 @@ export type TenantConfirmationSettings = {
   /** Ordre classable des critères (défaut = ordre recommandé). */
   priorityOrder?: PriorityOrderItem[]
   callOutcomeRules?: CallOutcomeRule[]
+  /** Défauts usine (badge « Personnalisé », réinitialisation) — fournis par le serveur. */
+  callOutcomeDefaults?: CallOutcomeRule[]
   queueOrder?: 'recent' | 'oldest' | 'priority'
   reassignAfterNoAnswer?: boolean
   callRecordingEnabled?: boolean

@@ -36,7 +36,8 @@
     "intigo:smoke": "TS_NODE_COMPILER_OPTIONS='{\"module\":\"CommonJS\"}' ts-node scripts/intigo-smoke.ts",
     "shipper:order-test": "TS_NODE_COMPILER_OPTIONS='{\"module\":\"CommonJS\"}' ts-node scripts/shipper-order-test.ts",
     "intigo:order-test": "TS_NODE_COMPILER_OPTIONS='{\"module\":\"CommonJS\"}' ts-node scripts/intigo-order-test.ts",
-    "dashboard:perf": "TS_NODE_COMPILER_OPTIONS='{\"module\":\"CommonJS\"}' ts-node scripts/dashboard-perf.ts"
+    "dashboard:perf": "TS_NODE_COMPILER_OPTIONS='{\"module\":\"CommonJS\"}' ts-node scripts/dashboard-perf.ts",
+    "outcomes:backfill": "TS_NODE_COMPILER_OPTIONS='{\"module\":\"CommonJS\"}' ts-node scripts/backfill-outcome-rules.ts"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1041.0",

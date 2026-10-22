@@ -1,4 +1,11 @@
-import { defaultCallOutcomeRules, planCallOutcome } from './call-outcome-rules'
+import {
+  defaultCallOutcomeRules,
+  isFinalOutcome,
+  isRetryOutcome,
+  normalizeCallOutcomeRules,
+  planCallOutcome,
+  validateOutcomeRules,
+} from './call-outcome-rules'
 
 const rules = defaultCallOutcomeRules()
 
@@ -38,6 +45,63 @@ describe('call outcome rules', () => {
     expect(planned.nextStatus).toBe('CANCELLED')
     expect(planned.stageId).toBe('stage-fail')
     expect(planned.callbackAt).toBeNull()
+  })
+
+  it('final outcomes have no retry; retries always carry a failure stage', () => {
+    for (const rule of rules) {
+      if (isFinalOutcome(rule.outcome)) {
+        expect(rule.retryable).toBe(false)
+        expect(rule.targetStatus).not.toBeNull()
+      }
+      if (isRetryOutcome(rule.outcome)) {
+        expect(rule.retryable).toBe(true)
+        expect(rule.failureStatus).not.toBeNull()
+      }
+    }
+    expect(rules.find((r) => r.outcome === 'confirmed')?.targetStatus).toBe('CONFIRMED')
+    expect(rules.find((r) => r.outcome === 'price_refuse')?.targetStatus).toBe('CANCELLED')
+    // Sans contact : étape actuelle + échec Injoignable.
+    const noAnswer = rules.find((r) => r.outcome === 'no_answer')!
+    expect(noAnswer.targetStatus).toBeNull()
+    expect(noAnswer.failureStatus).toBe('UNREACHABLE')
+    // Reports client : Reportée, puis Annulée (trop de reports).
+    const recall = rules.find((r) => r.outcome === 'recall')!
+    expect(recall.targetStatus).toBe('POSTPONED')
+    expect(recall.failureStatus).toBe('CANCELLED')
+    expect(rules.find((r) => r.outcome === 'hesitant')?.failureStatus).toBe('CANCELLED')
+  })
+
+  it('normalizes legacy rules: empty failure stages are migrated to defaults', () => {
+    const legacy = [
+      { outcome: 'no_answer', retryable: true, failureStageId: null, failureStatus: null, maxAttempts: 3 },
+      { outcome: 'recall', retryable: false, failureStageId: null, failureStatus: null },
+      { outcome: 'confirmed', retryable: true, targetStageId: null, targetStatus: null },
+    ]
+    const out = normalizeCallOutcomeRules(legacy)
+    expect(out.find((r) => r.outcome === 'no_answer')?.failureStatus).toBe('UNREACHABLE')
+    const recall = out.find((r) => r.outcome === 'recall')!
+    expect(recall.retryable).toBe(true)
+    expect(recall.failureStatus).toBe('CANCELLED')
+    const confirmed = out.find((r) => r.outcome === 'confirmed')!
+    expect(confirmed.retryable).toBe(false)
+    expect(confirmed.targetStatus).toBe('CONFIRMED')
+    // Idempotent.
+    expect(normalizeCallOutcomeRules(out)).toEqual(out)
+  })
+
+  it('validation refuses a retry without failure stage', () => {
+    expect(
+      validateOutcomeRules([
+        { outcome: 'busy', retryable: true, failureStageId: null, failureStatus: null },
+      ]).length,
+    ).toBeGreaterThan(0)
+    expect(
+      validateOutcomeRules([
+        { outcome: 'busy', retryable: true, failureStageId: null, failureStatus: 'UNREACHABLE' },
+        { outcome: 'confirmed', retryable: false, failureStageId: null, failureStatus: null },
+      ]),
+    ).toEqual([])
+    expect(validateOutcomeRules(defaultCallOutcomeRules())).toEqual([])
   })
 
   it('keeps the current status when the target stage is current', () => {
