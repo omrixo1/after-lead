@@ -1,4 +1,4 @@
-import { useEffect, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useState, useSyncExternalStore } from 'react'
 
 import { getPreferences, patchPreferences } from '@/lib/me-api'
 
@@ -10,9 +10,12 @@ import { getPreferences, patchPreferences } from '@/lib/me-api'
  * - Persistance locale immédiate (`erp-nav-groups-v1`), puis profil
  *   utilisateur (`UserPreference.navState`) : le profil écrase le local
  *   au chargement, chaque bascule est repoussée en différé (400 ms).
- * - Le groupe contenant la page active reste affiché ouvert côté
- *   consommateur (`isOpen(id) || groupeActif`) — la préférence n’est
- *   pas modifiée pour autant.
+ * - Le groupe contenant la page active s’affiche ouvert à l’arrivée
+ *   dans la section, mais le clic sur l’en-tête fait toujours foi :
+ *   `useNavGroupState` mémorise un repli « pendant la visite » et le
+ *   réarme dès qu’on quitte la section. Ne jamais écrire
+ *   `isOpen(id) || groupeActif` chez le consommateur : le `|| actif`
+ *   rend le bouton inopérant précisément dans la section consultée.
  */
 
 export type NavGroupId =
@@ -128,4 +131,49 @@ export function useNavGroups(token: string | null) {
       scheduleProfileSave()
     },
   }
+}
+
+/**
+ * État d’affichage d’un groupe de navigation pour un consommateur.
+ *
+ * Sémantique (le clic fait toujours foi) :
+ * - hors de la section : la préférence persistée décide ;
+ * - à l’arrivée dans la section (groupe actif) : ouvert, pour montrer
+ *   l’enfant courant ;
+ * - pendant la visite : l’en-tête replie/déplie librement — le repli
+ *   est mémorisé en session (`closedWhileActive`), sans écraser la
+ *   préférence persistée ;
+ * - dès qu’on quitte la section, le repli de visite est réarmé : un
+ *   retour ultérieur rouvrira le groupe.
+ */
+/** Résolution pure de l’ouverture affichée (testée unitairement). */
+export function resolveNavGroupOpen(
+  storedOpen: boolean,
+  containsActive: boolean,
+  closedWhileActive: boolean,
+): boolean {
+  return containsActive ? !closedWhileActive : storedOpen
+}
+
+export function useNavGroupState(
+  token: string | null,
+  id: NavGroupId,
+  containsActive: boolean,
+) {
+  const { isOpen, toggle } = useNavGroups(token)
+  const storedOpen = isOpen(id)
+  const [closedWhileActive, setClosedWhileActive] = useState(false)
+  // Réarmement à la sortie de la section (patron React « ajuster l’état
+  // quand une prop change », pas d’effet).
+  const [prevActive, setPrevActive] = useState(containsActive)
+  if (prevActive !== containsActive) {
+    setPrevActive(containsActive)
+    if (!containsActive) setClosedWhileActive(false)
+  }
+  const open = resolveNavGroupOpen(storedOpen, containsActive, closedWhileActive)
+  const onToggle = useCallback(() => {
+    if (containsActive) setClosedWhileActive((value) => !value)
+    else toggle(id)
+  }, [containsActive, toggle, id])
+  return { open, onToggle }
 }

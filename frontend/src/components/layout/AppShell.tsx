@@ -24,7 +24,7 @@ import {
 } from '@/components/layout/nav-tree'
 import { ShellTopbar } from '@/components/layout/shell-topbar'
 import { UserMenu } from '@/components/layout/user-menu'
-import { useNavGroups } from '@/lib/nav-groups'
+import { useNavGroupState } from '@/lib/nav-groups'
 import { academyNavBadge } from '@/lib/academy-ui'
 import { fetchProductStats } from '@/lib/inventory-api'
 import { sendHeartbeat } from '@/lib/team-api'
@@ -76,10 +76,11 @@ export function AppShell() {
   const ordersActive = location.pathname.startsWith('/app/orders')
   const productsActive = location.pathname.startsWith('/app/products')
   // Groupes dépliables : défaut ouverts, préférence partagée (local +
-  // profil), groupe de la page active toujours déplié.
-  const { isOpen: navGroupOpen, toggle: toggleNavGroup } = useNavGroups(token)
-  const ordersOpen = navGroupOpen('orders') || ordersActive
-  const productsOpen = navGroupOpen('products') || productsActive
+  // profil). Le clic sur l’en-tête fait toujours foi, même dans la section
+  // consultée (le groupe actif s’ouvre à l’arrivée, puis se replie
+  // librement) — voir useNavGroupState.
+  const { open: ordersOpen, onToggle: toggleOrders } = useNavGroupState(token, 'orders', ordersActive)
+  const { open: productsOpen, onToggle: toggleProducts } = useNavGroupState(token, 'products', productsActive)
   const ordersAnchorRef = useRef<HTMLDivElement | null>(null)
   const productsAnchorRef = useRef<HTMLDivElement | null>(null)
   const [unmappedCount, setUnmappedCount] = useState(0)
@@ -188,7 +189,7 @@ export function AppShell() {
                       title={t('nav.orders')}
                       ariaLabel={t('nav.orders.toggle')}
                       open={ordersOpen}
-                      onToggle={() => toggleNavGroup('orders')}
+                      onToggle={toggleOrders}
                       icon={<ShoppingCart />}
                       label={t('nav.orders')}
                       className="min-w-0 flex-1"
@@ -244,7 +245,7 @@ export function AppShell() {
                       title={t('nav.products')}
                       ariaLabel={t('nav.products.toggle')}
                       open={productsOpen}
-                      onToggle={() => toggleNavGroup('products')}
+                      onToggle={toggleProducts}
                       icon={<Package />}
                       label={t('nav.products')}
                       className="min-w-0 flex-1"

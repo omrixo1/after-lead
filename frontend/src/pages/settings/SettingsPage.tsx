@@ -24,7 +24,7 @@ import {
   navTreeChildClass,
 } from '@/components/layout/nav-tree'
 import { useI18n, type MessageKey } from '@/lib/i18n'
-import { useNavGroups, type NavGroupId } from '@/lib/nav-groups'
+import { useNavGroupState, type NavGroupId } from '@/lib/nav-groups'
 import { cn } from '@/lib/utils'
 import { SettingsDirtyProvider } from '@/pages/settings/settings-ui'
 
@@ -109,7 +109,8 @@ function SettingsNavItem({
  * Groupe dépliable de la nav Réglages (Canaux, Workflow, Utilisateurs &
  * équipes) : le chevron — ou le libellé — replie/déplie sans naviguer ;
  * les sous-options sont de vrais liens. Défaut : ouvert. Le groupe qui
- * contient la page active reste toujours déplié. En mobile (nav
+ * contient la page active s’ouvre à l’arrivée, puis se replie librement
+ * au clic (voir useNavGroupState). En mobile (nav
  * horizontale), le groupe reste affiché à plat comme avant.
  */
 function SettingsNavGroup({
@@ -128,17 +129,17 @@ function SettingsNavGroup({
   const { t } = useI18n()
   const { token } = useAuth()
   const location = useLocation()
-  const { isOpen, toggle } = useNavGroups(token)
   const containsActive = children.some((child) =>
     location.pathname.startsWith(`/app/settings/${child.path}`),
   )
-  const open = isOpen(id) || containsActive
+  // Le clic fait toujours foi, même dans le groupe de la page active.
+  const { open, onToggle } = useNavGroupState(token, id, containsActive)
   return (
     <div className="contents md:block">
       <div ref={anchorRef}>
         <NavTreeGroupHeader
           open={open}
-          onToggle={() => toggle(id)}
+          onToggle={onToggle}
           icon={<Icon />}
           label={t(labelKey)}
           className="w-auto shrink-0 whitespace-nowrap md:w-full md:shrink md:whitespace-normal"
