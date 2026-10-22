@@ -1,6 +1,7 @@
 import {
   BadRequestException,
   Body,
+  ConflictException,
   Controller,
   Delete,
   ForbiddenException,
@@ -27,6 +28,7 @@ import { PrismaService } from '../prisma/prisma.service'
 import { AppRegistry } from './core/app-registry'
 import { ConnectionRequestsService } from './core/connection-requests.service'
 import { ConnectionsService } from './core/connections.service'
+import { IntegrationsService } from './core/integrations.service'
 import { PublicApiUrlService } from './core/public-api-url.service'
 import { ReconcileService } from './core/reconcile.service'
 import { ShopifyAdapter } from './providers/shopify/shopify.adapter'
@@ -48,6 +50,7 @@ export class AppsController {
     private readonly connectionRequests: ConnectionRequestsService,
     private readonly reconcileService: ReconcileService,
     private readonly publicApi: PublicApiUrlService,
+    private readonly integrations: IntegrationsService,
   ) {}
 
   @Get('catalog')
@@ -64,6 +67,59 @@ export class AppsController {
   async listConnections(@Req() req: AuthedRequest, @Query('provider') provider?: string) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
     return this.connections.listForTenant(tenantId, provider)
+  }
+
+  /** Catalogue Réglages → Intégrations (registre + compteurs du tenant). */
+  @Get('integrations/catalog')
+  async integrationsCatalog(@Req() req: AuthedRequest) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    return this.integrations.catalog(tenantId)
+  }
+
+  /** Tous les comptes connectés, tous providers confondus. */
+  @Get('integrations/connections')
+  async integrationsConnections(@Req() req: AuthedRequest) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    return this.integrations.connections(tenantId)
+  }
+
+  /** Usage d’une connexion (explique un éventuel blocage de suppression). */
+  @UseGuards(TenantRoleGuard)
+  @TenantRoles(...MANAGE_APPS)
+  @Get('connections/:id/usage')
+  async connectionUsage(@Req() req: AuthedRequest, @Param('id') id: string) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    const usage = await this.integrations.usage(tenantId, id)
+    return { ...usage, blockReason: await this.integrations.disconnectBlockReason(tenantId, id) }
+  }
+
+  /** Test réel : tente une synchronisation et renvoie l’état résultant. */
+  @UseGuards(TenantRoleGuard)
+  @TenantRoles(...MANAGE_APPS)
+  @Post('connections/:id/test')
+  async testConnection(@Req() req: AuthedRequest, @Param('id') id: string) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    const connection = await this.connections.getOwned(tenantId, id)
+    try {
+      const result = await this.reconcileService.reconcileConnection(connection)
+      const refreshed = await this.connections.getOwned(tenantId, id)
+      return {
+        ok: refreshed.status === 'CONNECTED',
+        status: refreshed.status,
+        synced: result.synced,
+        message:
+          refreshed.status === 'CONNECTED'
+            ? 'Connexion OK, synchronisation réussie.'
+            : (refreshed.lastError ?? 'La connexion demande une action.'),
+      }
+    } catch (err) {
+      const refreshed = await this.connections.getOwned(tenantId, id).catch(() => connection)
+      return {
+        ok: false,
+        status: refreshed.status,
+        message: err instanceof Error ? err.message : 'Test impossible',
+      }
+    }
   }
 
   @UseGuards(TenantRoleGuard)
@@ -151,9 +207,19 @@ export class AppsController {
   @UseGuards(TenantRoleGuard)
   @TenantRoles(...MANAGE_APPS)
   @Delete('connections/:id')
-  async disconnect(@Req() req: AuthedRequest, @Param('id') id: string) {
+  async disconnect(
+    @Req() req: AuthedRequest,
+    @Param('id') id: string,
+    @Query('force') force?: string,
+  ) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
     const connection = await this.connections.getOwned(tenantId, id)
+    // Garde « comme les canaux » : si la connexion est utilisée, on
+    // explique et on laisse le choix explicite (?force=true).
+    if (force !== 'true') {
+      const block = await this.integrations.disconnectBlockReason(tenantId, id)
+      if (block) throw new ConflictException(block)
+    }
     const adapter = this.registry.get(connection.provider)
     await adapter.disconnect(connection)
     return this.connections.setDisconnected(connection.id)
