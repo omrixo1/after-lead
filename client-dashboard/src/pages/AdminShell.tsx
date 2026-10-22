@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { NavLink, Navigate, Outlet, useLocation } from 'react-router-dom'
 
 import { MotionPage } from '@afterlead/ui'
+import { Button } from '@/components/ui/button'
 import {
   Activity,
   Building2,
@@ -87,13 +88,13 @@ export function AdminShell() {
             </NavLink>
           ))}
         </nav>
-        <button
-          type="button"
+        <Button
+          variant="ghost"
           onClick={() => logout()}
-          className="m-2 rounded-lg px-3 py-2 text-left text-[13px] text-teal-100/80 hover:bg-white/10 hover:text-white"
+          className="m-2 justify-start px-3 text-left text-teal-100/80 hover:bg-white/10 hover:text-white"
         >
           Déconnexion
-        </button>
+        </Button>
       </aside>
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="flex h-12 items-center justify-between border-b border-neutral-200 bg-white px-5 dark:border-neutral-800 dark:bg-neutral-900">

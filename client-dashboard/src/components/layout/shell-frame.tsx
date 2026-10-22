@@ -5,6 +5,7 @@ import { motion } from 'motion/react'
 import { useCallback, useState, type ReactNode } from 'react'
 
 import { AfterLeadLogo } from '@/components/layout/after-lead-logo'
+import { Button } from '@/components/ui/button'
 import { academyShell } from '@/lib/academy-ui'
 import { useI18n } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
@@ -62,12 +63,13 @@ export function SidebarBrand({ collapsed, onToggle }: { collapsed: boolean; onTo
   return (
     <div className={cn('mb-[8px] flex h-12 shrink-0 items-center', collapsed ? 'justify-center' : 'gap-[8px] px-[4px]')}>
       {collapsed ? (
-        <button
-          type="button"
+        <Button
+          variant="ghost"
+          size="icon-sm"
           onClick={onToggle}
           aria-label={t('nav.expand')}
           className={cn(
-            'group relative flex size-[28px] items-center justify-center rounded-[8px] text-[#e3e3e3] transition-colors hover:bg-white/10 hover:text-white motion-reduce:transition-none',
+            'group relative size-7 rounded-lg text-neutral-200 transition-colors hover:bg-white/10 hover:text-white motion-reduce:transition-none',
             sidebarEase,
           )}
         >
@@ -85,23 +87,24 @@ export function SidebarBrand({ collapsed, onToggle }: { collapsed: boolean; onTo
               sidebarEase,
             )}
           />
-        </button>
+        </Button>
       ) : (
         <>
           <div className="min-w-0 flex-1 overflow-hidden">
             <AfterLeadLogo onDark className="h-[18px] w-[151px] max-w-none" />
           </div>
-          <button
-            type="button"
+          <Button
+            variant="ghost"
+            size="icon-sm"
             onClick={onToggle}
             aria-label={t('nav.collapse')}
             className={cn(
-              'flex size-[28px] shrink-0 items-center justify-center rounded-[8px] text-[#e3e3e3] transition-colors hover:bg-white/10 hover:text-white motion-reduce:transition-none',
+              'size-7 shrink-0 rounded-lg text-neutral-200 transition-colors hover:bg-white/10 hover:text-white motion-reduce:transition-none',
               sidebarEase,
             )}
           >
             <PanelLeftClose className="size-4" />
-          </button>
+          </Button>
         </>
       )}
     </div>

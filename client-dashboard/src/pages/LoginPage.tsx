@@ -16,7 +16,7 @@ import {
 import { AfterLeadLogo } from '@/components/layout/after-lead-logo'
 import { ApiError } from '@/lib/api'
 import { getApiBase } from '@/lib/api-base'
-import { Button } from '@/components/ui/button'
+import { Button, IconButton } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/Skeleton'
 import { Input } from '@/components/ui/input'
 import { cn } from '@/lib/utils'
@@ -338,20 +338,16 @@ export function LoginPage() {
                     aria-invalid={!!error}
                     className="h-11 border-white/10 bg-white/[0.06] pr-10 text-white placeholder:text-white/35 focus-visible:ring-white/25"
                   />
-                  <button
-                    type="button"
-                    className="absolute right-1 top-1/2 inline-flex size-9 -translate-y-1/2 items-center justify-center rounded-md text-white/45 outline-none hover:text-white focus-visible:ring-2 focus-visible:ring-white/25"
+                  <IconButton
+                    icon={showPassword ? <EyeOff className="size-4" aria-hidden /> : <Eye className="size-4" aria-hidden />}
+                    label={showPassword ? 'Masquer le mot de passe' : 'Afficher le mot de passe'}
+                    variant="ghost"
+                    size="icon"
+                    className="absolute right-1 top-1/2 -translate-y-1/2 text-white/45 hover:bg-white/10 hover:text-white"
                     onClick={() => setShowPassword((v) => !v)}
-                    aria-label={showPassword ? 'Masquer le mot de passe' : 'Afficher le mot de passe'}
                     aria-pressed={showPassword}
                     disabled={submitting}
-                  >
-                    {showPassword ? (
-                      <EyeOff className="size-4" aria-hidden />
-                    ) : (
-                      <Eye className="size-4" aria-hidden />
-                    )}
-                  </button>
+                  />
                 </div>
               </div>
 
@@ -412,13 +408,14 @@ export function LoginPage() {
 
               <p className="text-center text-sm text-white/50">
                 Don&apos;t have an account?{' '}
-                <button
-                  type="button"
-                  className={authSwitchLinkClass}
+                <Button
+                  variant="link"
+                  size="sm"
+                  className={cn(authSwitchLinkClass, 'h-auto px-0 text-sm')}
                   onClick={() => switchScreen('register')}
                 >
                   Sign up
-                </button>
+                </Button>
               </p>
               </form>
             ) : (
@@ -499,20 +496,16 @@ export function LoginPage() {
                       aria-invalid={!!error}
                       className="h-10 border-white/10 bg-white/[0.06] pr-10 text-white placeholder:text-white/35 focus-visible:ring-white/25"
                     />
-                    <button
-                      type="button"
-                      className="absolute right-1 top-1/2 inline-flex size-8 -translate-y-1/2 items-center justify-center rounded-md text-white/45 outline-none hover:text-white focus-visible:ring-2 focus-visible:ring-white/25"
+                    <IconButton
+                      icon={showPassword ? <EyeOff className="size-4" aria-hidden /> : <Eye className="size-4" aria-hidden />}
+                      label={showPassword ? 'Masquer le mot de passe' : 'Afficher le mot de passe'}
+                      variant="ghost"
+                      size="icon-sm"
+                      className="absolute right-1 top-1/2 size-8 -translate-y-1/2 text-white/45 hover:bg-white/10 hover:text-white"
                       onClick={() => setShowPassword((v) => !v)}
-                      aria-label={showPassword ? 'Masquer le mot de passe' : 'Afficher le mot de passe'}
                       aria-pressed={showPassword}
                       disabled={submitting}
-                    >
-                      {showPassword ? (
-                        <EyeOff className="size-4" aria-hidden />
-                      ) : (
-                        <Eye className="size-4" aria-hidden />
-                      )}
-                    </button>
+                    />
                   </div>
                 </div>
 
@@ -582,13 +575,14 @@ export function LoginPage() {
 
               <p className="text-center text-sm text-white/50">
                 Already have account?{' '}
-                <button
-                  type="button"
-                  className={authSwitchLinkClass}
+                <Button
+                  variant="link"
+                  size="sm"
+                  className={cn(authSwitchLinkClass, 'h-auto px-0 text-sm')}
                   onClick={() => switchScreen('login')}
                 >
                   Sign in
-                </button>
+                </Button>
               </p>
               </form>
             )}
@@ -599,13 +593,14 @@ export function LoginPage() {
             {(['terms', 'privacy'] as const).map((doc, index) => (
               <span key={doc}>
                 {index > 0 ? ' and ' : null}
-                <button
-                  type="button"
-                  className={legalLinkClass}
+                <Button
+                  variant="link"
+                  size="sm"
+                  className={cn(legalLinkClass, 'h-auto px-0 text-xs')}
                   onClick={() => setLegalDoc(doc)}
                 >
                   {loginLegalDocLabel(doc)}
-                </button>
+                </Button>
               </span>
             ))}
             .

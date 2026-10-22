@@ -4,6 +4,7 @@ import { Loader2, Plus, Stethoscope } from 'lucide-react'
 
 import { useAuth } from '@/auth/auth-context'
 import { Button } from '@/components/ui/button'
+import { PageHeader } from '@afterlead/ui'
 import {
   Dialog,
   DialogContent,
@@ -72,16 +73,17 @@ export function MerchantsPage() {
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h1 className="text-lg font-semibold">Marchands</h1>
-          <p className="text-[13px] text-neutral-500">Espaces tenants de la plateforme</p>
-        </div>
-        <Button type="button" onClick={() => { setCreateOpen(true); setInviteLink(null) }}>
-          <Plus className="size-4" />
-          Créer un marchand
-        </Button>
-      </div>
+      <PageHeader
+        title="Marchands"
+        subtitle="Espaces tenants de la plateforme"
+        className="mb-0"
+        actions={
+          <Button onClick={() => { setCreateOpen(true); setInviteLink(null) }}>
+            <Plus className="size-4" />
+            Créer un marchand
+          </Button>
+        }
+      />
       {error ? <p className="text-sm text-red-600">{error}</p> : null}
       {loading ? (
         <div className="flex items-center gap-2 text-sm text-neutral-500">
@@ -285,8 +287,11 @@ export function MerchantDetailPage() {
         <Link to="/merchants" className="text-[12px] text-neutral-500 hover:underline">
           ← Marchands
         </Link>
-        <h1 className="text-lg font-semibold">{tenant?.name ?? 'Détail marchand'}</h1>
-        <p className="text-[13px] text-neutral-500">{tenant?.slug}</p>
+        <PageHeader
+          title={tenant?.name ?? 'Détail marchand'}
+          subtitle={tenant?.slug}
+          className="mb-0 mt-1"
+        />
       </div>
       <div className="flex gap-2 border-b border-neutral-200 text-[13px] dark:border-neutral-800">
         {(
@@ -297,19 +302,19 @@ export function MerchantDetailPage() {
             ['activity', 'Activité'],
           ] as const
         ).map(([id, label]) => (
-          <button
+          <Button
             key={id}
-            type="button"
+            variant="ghost"
             onClick={() => setTab(id)}
             className={cn(
-              'border-b-2 px-3 py-2',
+              'h-auto rounded-none border-b-2 px-3 py-2 active:scale-100',
               tab === id
                 ? 'border-teal-600 font-medium text-teal-800 dark:text-teal-200'
                 : 'border-transparent text-neutral-500',
             )}
           >
             {label}
-          </button>
+          </Button>
         ))}
       </div>
       {error ? <p className="text-sm text-red-600">{error}</p> : null}

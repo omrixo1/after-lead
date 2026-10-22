@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Check, Copy, Eye, EyeOff, Loader2, Plug } from 'lucide-react'
 
-import { Button } from '@/components/ui/button'
+import { Button, IconButton } from '@/components/ui/button'
+import { SegmentedControl } from '@afterlead/ui'
 import {
   connectApp,
   fetchShopifySetupMeta,
@@ -117,26 +118,15 @@ export function ShopifyConnectPanel({ token, tenantId, onConnected, onError }: P
   return (
     <div className="space-y-4">
       {modes.length > 1 ? (
-        <div className="flex rounded-lg border border-neutral-200 bg-neutral-100 p-0.5 dark:border-neutral-700 dark:bg-neutral-800">
-          {modes.map((item) => (
-            <button
-              key={item.id}
-              type="button"
-              onClick={() => {
-                setMode(item.id)
-                setInstallUrl(null)
-              }}
-              className={cn(
-                'flex-1 rounded-md px-2 py-1.5 text-[12px] font-medium leading-4 transition',
-                mode === item.id
-                  ? 'bg-white text-neutral-900 shadow-sm dark:bg-[#242424] dark:text-neutral-100'
-                  : 'text-neutral-500 hover:text-neutral-800 dark:hover:text-neutral-200',
-              )}
-            >
-              {item.label}
-            </button>
-          ))}
-        </div>
+        <SegmentedControl
+          items={modes.map((item) => ({ id: item.id, label: item.label }))}
+          value={mode}
+          onChange={(id) => {
+            setMode(id as typeof mode)
+            setInstallUrl(null)
+          }}
+          className="flex w-full [&>button]:flex-1"
+        />
       ) : null}
 
       {mode === 'oauth' && meta ? (
@@ -314,14 +304,14 @@ function SecretInput({
         autoComplete="new-password"
         placeholder={placeholder}
       />
-      <button
-        type="button"
-        aria-label={show ? hideLabel : showLabel}
+      <IconButton
+        icon={show ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
+        label={show ? hideLabel : showLabel}
+        variant="ghost"
+        size="icon-sm"
         onClick={onToggle}
         className="absolute end-2 top-1/2 -translate-y-1/2 text-neutral-400 hover:text-neutral-700 dark:hover:text-neutral-200"
-      >
-        {show ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
-      </button>
+      />
     </div>
   )
 }
@@ -348,14 +338,15 @@ function CopyRow({
         <code className="min-w-0 flex-1 truncate rounded-md border border-neutral-200 bg-white px-2 py-1.5 text-[11px] text-neutral-700 dark:border-neutral-700 dark:bg-neutral-950 dark:text-neutral-300">
           {value}
         </code>
-        <button
-          type="button"
+        <Button
+          variant="secondary"
+          size="sm"
           onClick={onCopy}
-          className="inline-flex h-8 shrink-0 items-center gap-1 rounded-md border border-neutral-200 bg-white px-2 text-[11px] font-medium text-neutral-600 hover:bg-neutral-50 dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-300"
+          className="shrink-0 text-neutral-600 dark:text-neutral-300"
         >
           {copied ? <Check className="size-3.5 text-green-600" /> : <Copy className="size-3.5" />}
           {copied ? copiedLabel : copyLabel}
-        </button>
+        </Button>
       </div>
     </div>
   )

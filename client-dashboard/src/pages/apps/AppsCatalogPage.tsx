@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { Button, IconButton } from '@/components/ui/button'
 import { Link } from 'react-router-dom'
 import { ArrowUpRight, Loader2, Search, X } from 'lucide-react'
 
@@ -94,14 +95,14 @@ export function AppsCatalogPage({ scope }: { scope: AppsScope }) {
             className="w-full bg-transparent text-[13px] leading-5 font-normal text-neutral-900 outline-none placeholder:text-neutral-400 dark:text-neutral-100"
           />
           {query ? (
-            <button
-              type="button"
-              aria-label={t('common.cancel')}
+            <IconButton
+              icon={<X className="size-3.5" />}
+              label={t('common.cancel')}
+              variant="ghost"
+              size="icon-sm"
               onClick={() => setQuery('')}
-              className="inline-flex size-5 items-center justify-center rounded text-neutral-400 hover:text-neutral-700 dark:hover:text-neutral-200"
-            >
-              <X className="size-3.5" />
-            </button>
+              className="size-5 text-neutral-400 hover:text-neutral-700 dark:hover:text-neutral-200"
+            />
           ) : null}
         </label>
         <FilterSelect ariaLabel={t('apps.filter.allCategories')} value={category} onChange={(value) => setCategory(value as 'all' | CategoryId)}>
@@ -120,13 +121,14 @@ export function AppsCatalogPage({ scope }: { scope: AppsScope }) {
           <option value="nameDesc">{t('apps.sort.nameDesc')}</option>
         </FilterSelect>
         {hasFilters ? (
-          <button
-            type="button"
+          <Button
+            variant="ghost"
+            size="sm"
             onClick={clearFilters}
-            className="h-8 shrink-0 rounded-lg px-2 text-[12px] font-medium text-neutral-500 hover:bg-neutral-200/70 hover:text-neutral-800 dark:hover:bg-neutral-800 dark:hover:text-neutral-200"
+            className="shrink-0 text-neutral-500 hover:text-neutral-800 dark:hover:text-neutral-200"
           >
             {t('common.cancel')}
-          </button>
+          </Button>
         ) : null}
       </div>
 

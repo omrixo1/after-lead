@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Loader2 } from 'lucide-react'
 
-import { TweenNumber } from '@afterlead/ui'
+import { KpiCard, ORDER_STATUS_TONE, PageHeader, StatusBadge } from '@afterlead/ui'
 
 import { useAuth } from '@/auth/auth-context'
 import { apiFetch } from '@/lib/api'
@@ -20,17 +20,6 @@ type DashboardSummary = {
     externalAccountId: string
     tenant?: { name: string } | null
   }>
-}
-
-function Stat({ label, value }: { label: string; value: string | number }) {
-  return (
-    <div className="rounded-2xl border border-neutral-200 bg-white p-4 transition-shadow duration-[120ms] hover:shadow-sm dark:border-neutral-800 dark:bg-neutral-900">
-      <p className="text-[12px] font-medium text-neutral-500">{label}</p>
-      <p className="mt-1 text-2xl font-semibold tabular-nums text-teal-800 dark:text-teal-200">
-        {typeof value === 'number' ? <TweenNumber value={value} /> : value}
-      </p>
-    </div>
-  )
 }
 
 export function DashboardPage() {
@@ -57,15 +46,12 @@ export function DashboardPage() {
   const byStatus = data.connectionsByStatus
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-lg font-semibold">Tableau de bord</h1>
-        <p className="text-[13px] text-neutral-500">Vue d’ensemble plateforme</p>
-      </div>
+      <PageHeader title="Tableau de bord" subtitle="Vue d’ensemble plateforme" className="mb-0" />
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <Stat label="Marchands (tenants)" value={data.tenantsCount} />
-        <Stat label="Commandes aujourd’hui" value={data.ordersToday} />
-        <Stat label="Webhooks DEAD" value={data.deadWebhooks} />
-        <Stat
+        <KpiCard label="Marchands (tenants)" value={data.tenantsCount} />
+        <KpiCard label="Commandes aujourd’hui" value={data.ordersToday} />
+        <KpiCard label="Webhooks DEAD" value={data.deadWebhooks} />
+        <KpiCard
           label="Connexions"
           value={`${byStatus.CONNECTED ?? 0} OK · ${byStatus.ERROR ?? 0} err · ${byStatus.PENDING ?? 0} att.`}
         />
@@ -84,7 +70,12 @@ export function DashboardPage() {
                   <span className="font-medium">
                     {row.tenant?.name ?? '—'} · {row.name}
                   </span>
-                  <span className="text-neutral-500">{row.provider} · {row.status}</span>
+                  <span className="flex items-center gap-1.5 text-neutral-500">
+                    {row.provider} ·{' '}
+                    <StatusBadge tone={ORDER_STATUS_TONE[row.status] ?? 'neutral'}>
+                      {row.status}
+                    </StatusBadge>
+                  </span>
                 </div>
                 <p className="mt-0.5 truncate text-[12px] text-red-600">{row.lastError}</p>
               </li>

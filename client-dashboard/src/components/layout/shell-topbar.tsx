@@ -12,6 +12,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 
 import { hasPlatformPermission } from '@/auth/access'
+import { Button } from '@/components/ui/button'
 import { shopifyFont } from '@/components/layout/shell-frame'
 import { useAuth } from '@/auth/auth-context'
 import { LanguageMenu } from '@/components/layout/language-menu'
@@ -124,15 +125,15 @@ export function ShellTopbar() {
           <div className="absolute inset-x-0 top-[calc(100%+6px)] z-20 overflow-hidden rounded-[8px] border border-[#e3e3e3] bg-white py-1 shadow-sm dark:border-white/10 dark:bg-[#1a1a1a]">
             {results.length > 0 ? (
               results.map((link) => (
-                <button
+                <Button
                   key={link.to}
-                  type="button"
-                  className="flex h-[32px] w-full items-center px-3 text-left text-[13px] leading-[20px] font-[450] hover:bg-[#f6f6f6] dark:hover:bg-white/10"
+                  variant="ghost"
+                  className="flex h-8 w-full items-center justify-start rounded-none px-3 text-left text-[13px] font-normal active:scale-100"
                   onMouseDown={(event) => event.preventDefault()}
                   onClick={() => go(link.to)}
                 >
                   {t(link.key)}
-                </button>
+                </Button>
               ))
             ) : (
               <p className="px-3 py-2 text-[13px] text-muted-foreground">{t('nav.searchEmpty')}</p>

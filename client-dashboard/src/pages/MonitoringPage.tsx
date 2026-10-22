@@ -6,6 +6,7 @@ import { fetchAppReceipts, retryAppReceipt, type WebhookReceiptRow } from '@/lib
 import { fetchPlatformTenantConnections, fetchPlatformTenants } from '@/lib/platform-tenants-api'
 import { apiFetch } from '@/lib/api'
 import { Button } from '@/components/ui/button'
+import { PageHeader } from '@afterlead/ui'
 import { cn } from '@/lib/utils'
 
 type AppsAlert = {
@@ -94,12 +95,11 @@ export function MonitoringPage() {
 
   return (
     <div className="space-y-4">
-      <div>
-        <h1 className="text-lg font-semibold">Monitoring webhooks</h1>
-        <p className="text-[13px] text-neutral-500">
-          Callbacks Shopify vs PUBLIC_API_URL · FAILED / DEAD en premier
-        </p>
-      </div>
+      <PageHeader
+        title="Monitoring webhooks"
+        subtitle="Callbacks Shopify vs PUBLIC_API_URL · FAILED / DEAD en premier"
+        className="mb-0"
+      />
 
       {callbacks ? (
         <section className="space-y-2 rounded-2xl border border-neutral-200 bg-white p-3 dark:border-neutral-800 dark:bg-neutral-900">
@@ -254,9 +254,9 @@ export function MonitoringPage() {
       {payload ? (
         <pre className="overflow-auto rounded-xl border border-neutral-200 bg-neutral-50 p-3 text-[11px] dark:border-neutral-700 dark:bg-neutral-950">
           {payload}
-          <button type="button" className="mt-2 block text-teal-700" onClick={() => setPayload(null)}>
+          <Button variant="link" size="sm" className="mt-2" onClick={() => setPayload(null)}>
             Fermer
-          </button>
+          </Button>
         </pre>
       ) : null}
     </div>

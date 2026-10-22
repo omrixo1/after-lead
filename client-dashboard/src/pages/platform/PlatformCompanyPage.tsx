@@ -223,8 +223,8 @@ export function PlatformCompanyPage() {
         <div className="flex items-start justify-between gap-4">
           <div className="flex min-w-0 flex-1 items-start gap-4">
             <div className="shrink-0">
-              <button
-                type="button"
+              <Button
+                variant="ghost"
                 aria-label={t('settings.company.logo')}
                 onClick={() => {
                   if (!editing) {
@@ -233,7 +233,7 @@ export function PlatformCompanyPage() {
                   }
                   fileRef.current?.click()
                 }}
-                className="relative flex size-16 cursor-pointer items-center justify-center overflow-hidden rounded-2xl border border-dashed border-[#c9c9c9] bg-[#fafafa] hover:border-[#1a1a1a] dark:border-white/20 dark:bg-white/5 dark:hover:border-white"
+                className="relative flex size-16 cursor-pointer items-center justify-center overflow-hidden rounded-2xl border border-dashed border-neutral-300 bg-neutral-50 p-0 hover:border-neutral-900 active:scale-100 dark:border-white/20 dark:bg-white/5 dark:hover:border-white"
               >
                 {shown.logo ? (
                   <img src={shown.logo} alt="" className="size-full object-cover" />
@@ -243,7 +243,7 @@ export function PlatformCompanyPage() {
                     <span className="text-[10px] font-semibold leading-3">{t('settings.company.logo')}</span>
                   </span>
                 )}
-              </button>
+              </Button>
               <input
                 ref={fileRef}
                 type="file"
@@ -259,13 +259,14 @@ export function PlatformCompanyPage() {
                 }}
               />
               {editing && draft.logo ? (
-                <button
-                  type="button"
-                  className="mt-1.5 block w-full text-center text-[12px] font-medium text-[#616161] underline-offset-2 hover:underline"
+                <Button
+                  variant="link"
+                  size="sm"
+                  className="mt-1.5 w-full text-neutral-500"
                   onClick={() => patch('logo', '')}
                 >
                   {t('settings.company.removeLogo')}
-                </button>
+                </Button>
               ) : null}
             </div>
             <div className="min-w-0 flex-1">
@@ -468,20 +469,19 @@ export function PlatformCompanyPage() {
               {editing ? (
                 <div className="flex flex-wrap items-center gap-1">
                   {CURRENCIES.map((code) => (
-                    <button
+                    <Button
                       key={code}
-                      type="button"
+                      variant={draft.currency === code ? 'primary' : 'subtle'}
+                      size="sm"
                       aria-pressed={draft.currency === code}
                       className={cn(
-                        'h-8 rounded-lg px-3 text-[13px] leading-5 font-medium transition-colors',
-                        draft.currency === code
-                          ? 'bg-[#1a1a1a] text-white dark:bg-white dark:text-[#1a1a1a]'
-                          : 'bg-[#f6f6f7] text-[#303030] hover:bg-[#ededed] dark:bg-white/10 dark:text-white dark:hover:bg-white/15',
+                        draft.currency === code &&
+                          'bg-neutral-900 text-white hover:bg-neutral-800 dark:bg-white dark:text-neutral-900 dark:hover:bg-neutral-100',
                       )}
                       onClick={() => patch('currency', code)}
                     >
                       {code}
-                    </button>
+                    </Button>
                   ))}
                 </div>
               ) : (

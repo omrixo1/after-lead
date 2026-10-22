@@ -10,6 +10,72 @@ const ERP_STYLING_GUARD_MSG =
   'Use ERP tokens: text-erp-strong, text-erp-muted, border-erp-subtle, bg-erp-surface-segmented. ' +
   'See frontend/CONTRIBUTING.md.'
 
+const ERP_BUTTON_GUARD_MSG =
+  'Raw <button> is forbidden: use the universal Button / IconButton from @/components/ui/button (@afterlead/ui). See docs/UI_AUDIT.md.'
+
+const BUTTON_GUARD_SELECTOR = {
+  selector: 'JSXOpeningElement[name.name="button"]',
+  message: ERP_BUTTON_GUARD_MSG,
+}
+
+const HEX_GUARD_SELECTORS = [
+  {
+    selector:
+      'JSXAttribute[name.name="className"] > Literal[value=/\\[#[0-9a-fA-F]{3,8}\\]/]',
+    message: ERP_STYLING_GUARD_MSG,
+  },
+  {
+    selector:
+      'JSXAttribute[name.name="className"] TemplateLiteral > TemplateElement[value.raw=/\\[#[0-9a-fA-F]{3,8}\\]/]',
+    message: ERP_STYLING_GUARD_MSG,
+  },
+  {
+    selector:
+      'CallExpression[callee.name="cn"] > Literal[value=/\\[#[0-9a-fA-F]{3,8}\\]/]',
+    message: ERP_STYLING_GUARD_MSG,
+  },
+  {
+    selector:
+      'CallExpression[callee.name="cn"] > TemplateLiteral > TemplateElement[value.raw=/\\[#[0-9a-fA-F]{3,8}\\]/]',
+    message: ERP_STYLING_GUARD_MSG,
+  },
+  {
+    selector:
+      'CallExpression[callee.name="cva"] > Literal[value=/\\[#[0-9a-fA-F]{3,8}\\]/]',
+    message: ERP_STYLING_GUARD_MSG,
+  },
+  {
+    selector:
+      'CallExpression[callee.name="cva"] > TemplateLiteral > TemplateElement[value.raw=/\\[#[0-9a-fA-F]{3,8}\\]/]',
+    message: ERP_STYLING_GUARD_MSG,
+  },
+]
+
+/**
+ * Cliquet design system : fichiers pas encore migrés (hex arbitraires).
+ * Ils restent en `warn` (bloc général) ; tout le reste est en `error`,
+ * bouton universel inclus. Retirer un fichier dès sa migration — ne
+ * jamais en ajouter. Inventaire : docs/UI_AUDIT.md.
+ */
+const GUARD_LEGACY_FILES = [
+  'src/components/ErrorBoundary.tsx',
+  'src/components/RouteErrorFallback.tsx',
+  'src/components/auth/login-legal-modal.tsx',
+  'src/components/layout/language-menu.tsx',
+  'src/components/layout/shell-frame.tsx',
+  'src/components/layout/shell-topbar.tsx',
+  'src/components/layout/theme-toggle.tsx',
+  'src/components/layout/user-menu.tsx',
+  'src/components/platform/platform-skeletons.tsx',
+  'src/pages/AdminShell.tsx',
+  'src/pages/LoginPage.tsx',
+  'src/pages/apps/AppsCatalogPage.tsx',
+  'src/pages/apps/AppsDetailPage.tsx',
+  'src/pages/auth/GoogleCallbackPage.tsx',
+  'src/pages/auth/NoWorkspacePage.tsx',
+  'src/pages/platform/PlatformCompanyPage.tsx',
+]
+
 export default defineConfig([
   globalIgnores(['dist']),
   {
@@ -24,39 +90,15 @@ export default defineConfig([
       globals: globals.browser,
     },
     rules: {
-      'no-restricted-syntax': [
-        'warn',
-        {
-          selector:
-            'JSXAttribute[name.name="className"] > Literal[value=/\\[#[0-9a-fA-F]{3,8}\\]/]',
-          message: ERP_STYLING_GUARD_MSG,
-        },
-        {
-          selector:
-            'JSXAttribute[name.name="className"] TemplateLiteral > TemplateElement[value.raw=/\\[#[0-9a-fA-F]{3,8}\\]/]',
-          message: ERP_STYLING_GUARD_MSG,
-        },
-        {
-          selector:
-            'CallExpression[callee.name="cn"] > Literal[value=/\\[#[0-9a-fA-F]{3,8}\\]/]',
-          message: ERP_STYLING_GUARD_MSG,
-        },
-        {
-          selector:
-            'CallExpression[callee.name="cn"] > TemplateLiteral > TemplateElement[value.raw=/\\[#[0-9a-fA-F]{3,8}\\]/]',
-          message: ERP_STYLING_GUARD_MSG,
-        },
-        {
-          selector:
-            'CallExpression[callee.name="cva"] > Literal[value=/\\[#[0-9a-fA-F]{3,8}\\]/]',
-          message: ERP_STYLING_GUARD_MSG,
-        },
-        {
-          selector:
-            'CallExpression[callee.name="cva"] > TemplateLiteral > TemplateElement[value.raw=/\\[#[0-9a-fA-F]{3,8}\\]/]',
-          message: ERP_STYLING_GUARD_MSG,
-        },
-      ],
+      'no-restricted-syntax': ['warn', ...HEX_GUARD_SELECTORS, BUTTON_GUARD_SELECTOR],
+    },
+  },
+  {
+    // Design system en erreur (hex + bouton universel), hors dette listée.
+    files: ['src/**/*.{ts,tsx}'],
+    ignores: [...GUARD_LEGACY_FILES, 'src/**/*.test.{ts,tsx}'],
+    rules: {
+      'no-restricted-syntax': ['error', ...HEX_GUARD_SELECTORS, BUTTON_GUARD_SELECTOR],
     },
   },
   {

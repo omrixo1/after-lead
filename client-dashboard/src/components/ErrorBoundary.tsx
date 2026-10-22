@@ -1,5 +1,7 @@
 import { Component, type ErrorInfo, type ReactNode } from 'react'
 
+import { Button } from '@/components/ui/button'
+
 type Props = { children: ReactNode }
 type State = { error: Error | null }
 
@@ -22,13 +24,9 @@ export class ErrorBoundary extends Component<Props, State> {
             Erreur d&apos;affichage
           </h1>
           <p className="text-sm text-muted-foreground">{this.state.error.message}</p>
-          <button
-            type="button"
-            className="text-sm font-medium text-[#0081FB] underline"
-            onClick={() => window.location.reload()}
-          >
+          <Button variant="link" onClick={() => window.location.reload()}>
             Recharger la page
-          </button>
+          </Button>
         </div>
       )
     }
