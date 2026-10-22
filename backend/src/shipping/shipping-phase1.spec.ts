@@ -494,8 +494,19 @@ describe('Shipping Phase 1', () => {
         company as never,
       {} as never,
       )
-      return { svc, transition, prisma }
+      return { svc, transition, prisma, accounts }
     }
+
+    it('carrierAccountId « none » explicite → After Lead, jamais le transporteur par défaut', async () => {
+      const { svc, accounts } = makePrepareSvc()
+      const res = await svc.sendToPreparation('t1', ['o1'], {
+        actorUserId: 'u1',
+        carrierAccountId: 'none',
+      })
+      expect(accounts.resolveForOrder).not.toHaveBeenCalled()
+      expect(res.ok).toHaveLength(1)
+      expect(res.ok[0]!.carrier).toBe('none')
+    })
 
     it('Envoyer en préparation → PACKING always ; échecs partiels restent hors ok', async () => {
       const { svc, transition } = makePrepareSvc({

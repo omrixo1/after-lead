@@ -289,6 +289,30 @@ export function transferStock(
   })
 }
 
+export type PreparePreviewOrderRow = {
+  orderId: string
+  externalNumber: string | null
+  assignedWarehouseId: string | null
+  assignedWarehouseName: string | null
+  effectiveWarehouseId: string | null
+  stockOk: boolean
+  reason: string | null
+  shipperRouted: boolean
+}
+
+/** Pré-contrôle « Envoyer en préparation » : stock par entrepôt effectif. */
+export function previewPrepareWarehouses(
+  token: string,
+  orderIds: string[],
+  targetWarehouseId?: string | null,
+) {
+  return apiFetch<{ orders: PreparePreviewOrderRow[] }>('/inventory/orders/prepare-preview', {
+    method: 'POST',
+    token,
+    body: JSON.stringify({ orderIds, targetWarehouseId: targetWarehouseId ?? null }),
+  })
+}
+
 export function changeOrderWarehouse(token: string, orderId: string, warehouseId: string) {
   return apiFetch<{ ok: boolean; warehouseId: string }>(
     `/inventory/orders/${orderId}/warehouse`,

@@ -1237,6 +1237,85 @@ export class StockService {
   }
 
   /**
+   * Pré-vérification « Envoyer en préparation » : pour chaque commande,
+   * entrepôt assigné (réservation), entrepôt effectif (cible forcée ou
+   * assigné), stock suffisant dans l’entrepôt effectif, et routage
+   * Shipper (exclu du dialogue classique). Lecture seule.
+   */
+  async previewOrdersWarehouse(
+    tenantId: string,
+    orderIds: string[],
+    targetWarehouseId?: string | null,
+  ) {
+    const rows = await this.prisma.order.findMany({
+      where: { tenantId, id: { in: orderIds } },
+      select: {
+        id: true,
+        externalNumber: true,
+        warehouseId: true,
+        lines: true,
+        warehouse: { select: { name: true, code: true } },
+        fulfillmentAccount: { select: { provider: true } },
+      },
+    })
+    const byId = new Map(rows.map((r) => [r.id, r]))
+    const skip = await this.inventorySettings.shouldSkipLocalReserveShip(tenantId)
+    const settings = skip ? null : await this.getSettings(tenantId)
+    const channelMode = settings?.stockSourceMode === StockSourceMode.CHANNEL
+
+    const orders = []
+    for (const orderId of orderIds) {
+      const order = byId.get(orderId)
+      if (!order) {
+        orders.push({
+          orderId,
+          externalNumber: null,
+          assignedWarehouseId: null,
+          assignedWarehouseName: null,
+          effectiveWarehouseId: targetWarehouseId ?? null,
+          stockOk: false,
+          reason: 'Commande introuvable',
+          shipperRouted: false,
+        })
+        continue
+      }
+      const shipperRouted =
+        order.fulfillmentAccount?.provider === 'shipper' ||
+        order.warehouse?.code === 'SHIPPER'
+      const effectiveWarehouseId = targetWarehouseId ?? order.warehouseId
+      let stockOk = true
+      let reason: string | null = null
+      if (!skip && !shipperRouted) {
+        const lines = (Array.isArray(order.lines) ? order.lines : []) as StoredOrderLine[]
+        const demand = await this.expandDemand(tenantId, lines)
+        const pick = await this.warehouseSelection.pickForDemand({
+          tenantId,
+          demand,
+          forceWarehouseId: effectiveWarehouseId ?? undefined,
+          channelMode,
+        })
+        stockOk = pick.ok
+        if (!pick.ok) {
+          reason =
+            this.warehouseSelection.formatAwaitingMessage(pick) ||
+            'Stock insuffisant dans l’entrepôt choisi'
+        }
+      }
+      orders.push({
+        orderId,
+        externalNumber: order.externalNumber,
+        assignedWarehouseId: order.warehouseId,
+        assignedWarehouseName: order.warehouse?.name ?? null,
+        effectiveWarehouseId,
+        stockOk,
+        reason,
+        shipperRouted,
+      })
+    }
+    return { orders }
+  }
+
+  /**
    * Change l’entrepôt d’une commande confirmée : RELEASE ancien + RESERVE nouveau (1 tx).
    */
   async changeOrderWarehouse(args: {

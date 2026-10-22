@@ -18,6 +18,8 @@ export type PrintLabelRow = {
   shippingGov: string | null
   shippingNotes: string | null
   remark: string | null
+  /** Entrepôt de la commande (affiché sur le bordereau). */
+  warehouseName: string | null
   packageOpen: boolean
   isCod: boolean
   currency: string
@@ -62,7 +64,21 @@ export type PrintPickingPayload = {
   orders: Array<{
     ref: string
     customer: string
+    /** Entrepôt de la commande. */
+    warehouseName: string | null
     lines: Array<{ title: string; qty: number }>
     qrSvg: string | null
+  }>
+  /** Une section par entrepôt impliqué (triées par entrepôt). */
+  sections: Array<{
+    warehouseName: string
+    aggregated: Array<{ title: string; sku: string | null; qty: number }>
+    orders: Array<{
+      ref: string
+      customer: string
+      warehouseName: string | null
+      lines: Array<{ title: string; qty: number }>
+      qrSvg: string | null
+    }>
   }>
 }

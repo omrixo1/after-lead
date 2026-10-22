@@ -1037,6 +1037,7 @@ export class ShipmentService {
         shippingGov: o.shippingGov,
         shippingNotes: o.shippingNotes,
         remark,
+        warehouseName: o.warehouse?.name ?? null,
         packageOpen,
         isCod: o.isCod,
         currency: o.currency || 'TND',
@@ -1098,26 +1099,53 @@ export class ShipmentService {
     const detail: Array<{
       ref: string
       customer: string
+      warehouseName: string | null
       lines: Array<{ title: string; qty: number }>
       qrSvg: string | null
     }> = []
+    // Sections par entrepôt : les commandes sont déjà triées par warehouseId.
+    const sectionsMap = new Map<
+      string,
+      {
+        warehouseName: string
+        aggregated: Map<string, { title: string; sku: string | null; qty: number }>
+        orders: typeof detail
+      }
+    >()
     for (const o of orders) {
       const lines = this.parseLines(o.lines)
       const issued = await this.scanTokens.ensureForPrint(tenantId, o.id)
       const qrSvg = await this.labels.toSvg('qrcode', issued.url, { scale: 2 })
-      detail.push({
+      const orderRow = {
         ref: o.externalNumber ?? o.id.slice(-8),
         customer: o.customerName,
+        warehouseName: o.warehouse?.name ?? null,
         lines: lines.map((l) => ({ title: l.title, qty: l.quantity })),
         qrSvg: qrSvg || null,
-      })
+      }
+      detail.push(orderRow)
+      const sectionName = o.warehouse?.name ?? 'Sans entrepôt'
+      let section = sectionsMap.get(sectionName)
+      if (!section) {
+        section = { warehouseName: sectionName, aggregated: new Map(), orders: [] }
+        sectionsMap.set(sectionName, section)
+      }
+      section.orders.push(orderRow)
       for (const l of lines) {
         const key = `${l.sku ?? ''}|${l.title}`
         const prev = agg.get(key)
         if (prev) prev.qty += l.quantity
         else agg.set(key, { title: l.title, sku: l.sku ?? null, qty: l.quantity })
+        const prevS = section.aggregated.get(key)
+        if (prevS) prevS.qty += l.quantity
+        else section.aggregated.set(key, { title: l.title, sku: l.sku ?? null, qty: l.quantity })
       }
     }
+    const sections = [...sectionsMap.values()].map((s) => ({
+      warehouseName: s.warehouseName,
+      aggregated: [...s.aggregated.values()].sort((a, b) => a.title.localeCompare(b.title)),
+      orders: s.orders,
+    }))
     const warehouseNames = [
       ...new Set(orders.map((o) => o.warehouse?.name).filter(Boolean) as string[]),
     ]
@@ -1137,6 +1165,7 @@ export class ShipmentService {
       generatedAt: new Date().toISOString(),
       aggregated: [...agg.values()].sort((a, b) => a.title.localeCompare(b.title)),
       orders: detail,
+      sections,
     }
   }
 
@@ -1383,11 +1412,16 @@ export class ShipmentService {
       gov: senderResolved.gov,
     }
 
-    const account = await this.accounts.resolveForOrder(
-      tenantId,
-      order.warehouseId,
-      ctx.carrierAccountId,
-    )
+    // Choix explicite « Sans transporteur » du dialogue : ne jamais
+    // retomber sur le transporteur par défaut du tenant.
+    const account =
+      ctx.carrierAccountId === CARRIER_NONE
+        ? null
+        : await this.accounts.resolveForOrder(
+            tenantId,
+            order.warehouseId,
+            ctx.carrierAccountId,
+          )
 
     /** Mode Sans transporteur — numéro After Lead + label HTML (pas de compte). */
     if (!account) {

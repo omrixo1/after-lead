@@ -264,6 +264,7 @@ function renderLabelCard(label: PrintLabelRow, data: PrintLabelsPayload, logoDat
       <tbody><tr>
         <td class="party-cell">
           ${bidi(escapeHtml(data.sender.name), 'div', 'party-name')}
+          ${label.warehouseName?.trim() ? bidi(`Entrepôt : ${escapeHtml(label.warehouseName.trim())}`, 'div', 'addr-sm') : ''}
           ${bidi(`Adresse : ${escapeHtml(data.sender.address)}`, 'div', 'addr-sm')}
           ${data.sender.mf?.trim() ? `<div>MF : ${escapeHtml(data.sender.mf.trim())}</div>` : ''}
           <div>Tél : ${escapeHtml(formatLabelPhone(data.sender.phone))}</div>
@@ -326,33 +327,55 @@ ${body}
 
 /** Document HTML complet — liste de préparation. */
 export function buildPickingPrintHtml(data: PrintPickingPayload): string {
-  const aggregated = data.aggregated
-    .map(
-      (a) =>
-        `<li dir="auto" style="unicode-bidi:plaintext">${escapeHtml(String(a.qty))}× ${escapeHtml(a.title)}${
-          a.sku ? ` (${escapeHtml(a.sku)})` : ''
-        }</li>`,
-    )
-    .join('')
+  const renderAggregated = (
+    rows: Array<{ title: string; sku: string | null; qty: number }>,
+  ) =>
+    rows
+      .map(
+        (a) =>
+          `<li dir="auto" style="unicode-bidi:plaintext">${escapeHtml(String(a.qty))}× ${escapeHtml(a.title)}${
+            a.sku ? ` (${escapeHtml(a.sku)})` : ''
+          }</li>`,
+      )
+      .join('')
 
-  const orders = data.orders
-    .map((o) => {
-      const lines = o.lines
-        .map(
-          (l) =>
-            `<li dir="auto" style="unicode-bidi:plaintext">${escapeHtml(String(l.qty))}× ${escapeHtml(l.title)}</li>`,
-        )
-        .join('')
-      const qr = o.qrSvg ? `<div class="qr">${o.qrSvg}</div>` : ''
-      return `<div class="order">
+  const renderOrders = (rows: PrintPickingPayload['orders']) =>
+    rows
+      .map((o) => {
+        const lines = o.lines
+          .map(
+            (l) =>
+              `<li dir="auto" style="unicode-bidi:plaintext">${escapeHtml(String(l.qty))}× ${escapeHtml(l.title)}</li>`,
+          )
+          .join('')
+        const qr = o.qrSvg ? `<div class="qr">${o.qrSvg}</div>` : ''
+        return `<div class="order">
         <div style="flex:1">
           <div class="order-ref" dir="auto" style="unicode-bidi:plaintext">${escapeHtml(o.ref)} — ${escapeHtml(o.customer)}</div>
           <ul>${lines}</ul>
         </div>
         ${qr}
       </div>`
-    })
-    .join('')
+      })
+      .join('')
+
+  // Plusieurs entrepôts : une section complète par entrepôt.
+  const sections = data.sections ?? []
+  const body =
+    sections.length > 1
+      ? sections
+          .map(
+            (s) => `<h2>Entrepôt : ${escapeHtml(s.warehouseName)}</h2>
+  <h3>Agrégé produits</h3>
+  <ul>${renderAggregated(s.aggregated)}</ul>
+  <h3>Détail par commande</h3>
+  ${renderOrders(s.orders)}`,
+          )
+          .join('\n')
+      : `<h2>Agrégé produits</h2>
+  <ul>${renderAggregated(data.aggregated)}</ul>
+  <h2>Détail par commande</h2>
+  ${renderOrders(data.orders)}`
 
   return `<!DOCTYPE html>
 <html lang="fr">
@@ -369,10 +392,7 @@ export function buildPickingPrintHtml(data: PrintPickingPayload): string {
     <div>Entrepôt: ${escapeHtml(data.warehouseName)}</div>
     <div>Généré: ${escapeHtml(new Date(data.generatedAt).toLocaleString(appDateLocale('fr')))}</div>
   </div>
-  <h2>Agrégé produits</h2>
-  <ul>${aggregated}</ul>
-  <h2>Détail par commande</h2>
-  ${orders}
+  ${body}
 </div>
 </body>
 </html>`

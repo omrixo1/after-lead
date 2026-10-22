@@ -602,6 +602,25 @@ export class InventoryController {
     return this.stock.listWarehouseOptionsForOrder(tenantId, orderId)
   }
 
+  /** Pré-vérification du dialogue « Envoyer en préparation » (stock par entrepôt). */
+  @RequirePermission('inventory.view', 'orders.manage', 'delivery.manage')
+  @Post('orders/prepare-preview')
+  @TenantRoles(...ALL)
+  async preparePreview(
+    @Req() req: AuthedRequest,
+    @Body() body: { orderIds?: string[]; targetWarehouseId?: string | null },
+  ) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    const orderIds = Array.isArray(body?.orderIds) ? body.orderIds.filter(Boolean) : []
+    if (orderIds.length === 0) throw new BadRequestException('orderIds requis')
+    if (orderIds.length > 500) throw new BadRequestException('Maximum 500 commandes')
+    return this.stock.previewOrdersWarehouse(
+      tenantId,
+      orderIds,
+      body?.targetWarehouseId ?? null,
+    )
+  }
+
   @RequirePermission('inventory.adjust', 'orders.manage')
   @Post('orders/:orderId/warehouse')
   @TenantRoles(...ALL)
