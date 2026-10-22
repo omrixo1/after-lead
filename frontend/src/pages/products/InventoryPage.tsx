@@ -3,6 +3,7 @@ import { Link, useSearchParams } from 'react-router-dom'
 import {
   ChevronDown,
   Download,
+  History,
   Loader2,
   MoreHorizontal,
   PackagePlus,
@@ -31,7 +32,6 @@ import {
 import { fetchOrderSources } from '@/lib/orders-api'
 import { useI18n } from '@/lib/i18n'
 import { moveBucketStock, type StockBucket } from '@/lib/stock-rules-api'
-import { Switch } from '@/components/ui/switch'
 import {
   adjustStock,
   fetchInventorySettings,
@@ -39,8 +39,6 @@ import {
   fetchStockInventoryStats,
   fetchStockVariants,
   fetchWarehouses,
-  patchProduct,
-  patchVariant,
   setReorderPoint,
   type InventorySettings,
   type QcItem,
@@ -65,23 +63,6 @@ import { currentAppDateLocale } from '@/lib/date-format'
 
 type StockFilter = 'all' | 'in' | 'low' | 'out' | 'qc'
 type SortKey = 'available' | 'name' | 'lastMovement'
-
-function formatMoney(n: number) {
-  return `${n.toLocaleString('fr-TN', { maximumFractionDigits: 3 })} TND`
-}
-
-function formatRelative(iso: string | null) {
-  if (!iso) return '—'
-  const ms = Date.now() - Date.parse(iso)
-  if (!Number.isFinite(ms) || ms < 0) return new Date(iso).toLocaleString(currentAppDateLocale())
-  const m = Math.floor(ms / 60_000)
-  if (m < 1) return 'à l’instant'
-  if (m < 60) return `il y a ${m} min`
-  const h = Math.floor(m / 60)
-  if (h < 48) return `il y a ${h} h`
-  const d = Math.floor(h / 24)
-  return `il y a ${d} j`
-}
 
 export function InventoryPage() {
   const { token, user } = useAuth()
@@ -253,7 +234,6 @@ export function InventoryPage() {
   }, [qDraft])
 
   const allSelected = items.length > 0 && items.every((r) => selected.has(r.variantId))
-  const showQcColumns = items.some((r) => (r.qualityControl ?? 0) > 0 || (r.damaged ?? 0) > 0)
 
   function openBucketAction(
     row: StockVariantRow,
@@ -483,6 +463,28 @@ export function InventoryPage() {
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          <label className="flex items-center gap-2">
+            <span className={cn('text-[12px] font-medium', dt.secondary)}>
+              {t('products.inventory.location')}
+            </span>
+            <select
+              className={filterSelect}
+              value={warehouseId}
+              onChange={(e) => {
+                setWarehouseId(e.target.value)
+                setPage(1)
+              }}
+              aria-label={t('products.inventory.location')}
+            >
+              <option value="">{t('products.inventory.allLocations')}</option>
+              {warehouses.map((w) => (
+                <option key={w.id} value={w.id}>
+                  {w.name}
+                  {w.isDefault ? ' (défaut)' : ''}
+                </option>
+              ))}
+            </select>
+          </label>
           {canManage && !channelLocked ? (
             <button
               type="button"
@@ -552,26 +554,13 @@ export function InventoryPage() {
         </div>
       ) : null}
 
-      <div className="mb-3 grid shrink-0 grid-cols-2 gap-2 sm:grid-cols-5">
+      <div className="mb-3 grid shrink-0 grid-cols-2 gap-2 sm:grid-cols-4">
         {(
           [
-            { label: 'Unités en stock', value: stats?.unitsOnHand ?? '—', hint: null as string | null },
-            {
-              label: 'Valeur du stock',
-              value:
-                stats == null
-                  ? '—'
-                  : stats.stockValueMissingCosts || stats.stockValue == null
-                    ? '—'
-                    : formatMoney(stats.stockValue),
-              hint:
-                stats?.stockValueMissingCosts || stats?.stockValue == null
-                  ? 'Coût d’achat manquant (≠ prix de vente)'
-                  : null,
-            },
+            { label: t('products.inventory.kpi.products'), value: stats?.trackedProducts ?? '—', hint: null as string | null },
+            { label: 'En stock', value: stats?.inStock ?? '—', hint: null },
             { label: 'Stock bas', value: stats?.lowStock ?? '—', hint: null },
             { label: 'Rupture', value: stats?.outOfStock ?? '—', hint: null },
-            { label: 'En attente de stock', value: stats?.awaitingStockOrders ?? '—', hint: null },
           ] as const
         ).map((k) => (
           <div
@@ -639,22 +628,6 @@ export function InventoryPage() {
           {connections.map((c) => (
             <option key={c.id} value={c.id}>
               {c.name}
-            </option>
-          ))}
-        </select>
-        <select
-          className={filterSelect}
-          value={warehouseId}
-          onChange={(e) => {
-            setWarehouseId(e.target.value)
-            setPage(1)
-          }}
-        >
-          <option value="">Tous les entrepôts</option>
-          {warehouses.map((w) => (
-            <option key={w.id} value={w.id}>
-              {w.name}
-              {w.isDefault ? ' (défaut)' : ''}
             </option>
           ))}
         </select>
@@ -839,42 +812,12 @@ export function InventoryPage() {
                 </th>
                 <th className="px-3 py-2.5 font-semibold">Produit</th>
                 <th className="px-3 py-2.5 font-semibold">SKU</th>
-                <th className="px-3 py-2.5 text-end font-semibold" title="Coût d’achat (≠ prix de vente)">
-                  Coût
-                </th>
+                <th className="px-3 py-2.5 text-end font-semibold">{t('products.inventory.col.unavailable')}</th>
+                <th className="px-3 py-2.5 text-end font-semibold">Engagé</th>
                 <th className="px-3 py-2.5 text-end font-semibold">Disponible</th>
-                <th className="px-3 py-2.5 text-end font-semibold">Réservé</th>
-                <th className="px-3 py-2.5 text-end font-semibold">Physique</th>
-                {showQcColumns ? (
-                  <>
-                    <th
-                      className="px-3 py-2.5 text-end font-semibold"
-                      title="Articles rentrés en attente de décision — non vendables"
-                    >
-                      Contrôle qualité
-                    </th>
-                    <th
-                      className="px-3 py-2.5 text-end font-semibold"
-                      title="Articles endommagés en attente de rebut — non vendables"
-                    >
-                      Endommagé
-                    </th>
-                  </>
-                ) : null}
-                <th
-                  className="px-3 py-2.5 font-semibold"
-                  title="Précommande : commandable à 0 stock. Ne permet pas de confirmer sans réserve."
-                >
-                  Vente sans stock
-                </th>
+                <th className="px-3 py-2.5 text-end font-semibold">En main</th>
                 <th className="px-3 py-2.5 text-end font-semibold">Seuil</th>
-                <th
-                  className="px-3 py-2.5 text-end font-semibold"
-                  title="Quantité demandée par les commandes confirmées en attente de stock"
-                >
-                  Commandes en attente
-                </th>
-                <th className="px-3 py-2.5 text-end font-semibold">Dernier mvt</th>
+                <th className="w-10 px-2 py-2.5" aria-label={t('products.inventory.history')} />
                 <th className="w-10 px-2 py-2.5" />
               </tr>
             </thead>
@@ -932,28 +875,21 @@ export function InventoryPage() {
                     {r.sku ?? '—'}
                   </td>
                   <td
-                    className="px-3 py-2 text-end"
-                    onClick={(e) => e.stopPropagation()}
+                    className={cn('px-3 py-2 text-end tabular-nums', dt.nums)}
+                    title={t('products.inventory.unavailableDetail', {
+                      qc: r.qualityControl ?? 0,
+                      damaged: r.damaged ?? 0,
+                    })}
                   >
-                    {canManage ? (
-                      <CostInlineInput
-                        value={r.costPrice}
-                        onSave={async (n) => {
-                          if (!token) return
-                          await patchVariant(token, r.variantId, { costPrice: n })
-                          setItems((rows) =>
-                            rows.map((row) =>
-                              row.variantId === r.variantId ? { ...row, costPrice: n } : row,
-                            ),
-                          )
-                        }}
-                      />
-                    ) : (
-                      <span className={cn('tabular-nums', dt.nums)}>
-                        {r.costPrice != null ? r.costPrice : '—'}
+                    {(r.qualityControl ?? 0) + (r.damaged ?? 0) > 0 ? (
+                      <span className="font-semibold text-amber-600 dark:text-amber-400">
+                        {(r.qualityControl ?? 0) + (r.damaged ?? 0)}
                       </span>
+                    ) : (
+                      <span className={dt.secondary}>—</span>
                     )}
                   </td>
+                  <td className={cn('px-3 py-2 text-end tabular-nums', dt.nums)}>{r.reserved}</td>
                   <td
                     className="px-3 py-2 text-end"
                     onClick={(e) => e.stopPropagation()}
@@ -975,57 +911,7 @@ export function InventoryPage() {
                       </span>
                     )}
                   </td>
-                  <td className={cn('px-3 py-2 text-end tabular-nums', dt.nums)}>{r.reserved}</td>
                   <td className={cn('px-3 py-2 text-end tabular-nums', dt.nums)}>{r.onHand}</td>
-                  {showQcColumns ? (
-                    <>
-                      <td className={cn('px-3 py-2 text-end tabular-nums', dt.nums)}>
-                        {(r.qualityControl ?? 0) > 0 ? (
-                          <span className="font-semibold text-amber-600 dark:text-amber-400">{r.qualityControl}</span>
-                        ) : (
-                          <span className={dt.secondary}>—</span>
-                        )}
-                      </td>
-                      <td className={cn('px-3 py-2 text-end tabular-nums', dt.nums)}>
-                        {(r.damaged ?? 0) > 0 ? (
-                          <span className="font-semibold text-red-600 dark:text-red-400">{r.damaged}</span>
-                        ) : (
-                          <span className={dt.secondary}>—</span>
-                        )}
-                      </td>
-                    </>
-                  ) : null}
-                  <td className="px-3 py-2" onClick={(e) => e.stopPropagation()}>
-                    <Switch
-                      size="sm"
-                      checked={Boolean(r.sellWithoutStock)}
-                      disabled={!canManage}
-                      disabledReason="Réservé aux rôles pouvant gérer l’inventaire"
-                      aria-label="Vente sans stock"
-                      onCheckedChange={(v) => {
-                        if (!token) return
-                        const prev = r.sellWithoutStock
-                        setItems((rows) =>
-                          rows.map((row) =>
-                            row.variantId === r.variantId
-                              ? { ...row, sellWithoutStock: v }
-                              : row,
-                          ),
-                        )
-                        void patchProduct(token, r.productId, { sellWithoutStock: v }).catch(
-                          () => {
-                            setItems((rows) =>
-                              rows.map((row) =>
-                                row.variantId === r.variantId
-                                  ? { ...row, sellWithoutStock: prev }
-                                  : row,
-                              ),
-                            )
-                          },
-                        )
-                      }}
-                    />
-                  </td>
                   <td className="px-3 py-2 text-end" onClick={(e) => e.stopPropagation()}>
                     {!channelLocked && canManage ? (
                       <input
@@ -1046,21 +932,15 @@ export function InventoryPage() {
                       <span className={cn('tabular-nums', dt.nums)}>{r.reorderPoint}</span>
                     )}
                   </td>
-                  <td className="px-3 py-2 text-end" onClick={(e) => e.stopPropagation()}>
-                    {r.awaitingOrdersCount > 0 ? (
-                      <Link
-                        to="/app/orders?status=stock&stockKind=confirmed"
-                        className="inline-flex min-w-[1.75rem] items-center justify-center rounded-md bg-violet-100 px-1.5 py-0.5 font-semibold tabular-nums text-violet-900 underline-offset-2 hover:underline dark:bg-violet-950/50 dark:text-violet-200"
-                        title="Confirmées en attente de stock"
-                      >
-                        {r.awaitingOrdersCount}
-                      </Link>
-                    ) : (
-                      <span className={dt.secondary}>0</span>
-                    )}
-                  </td>
-                  <td className={cn('px-3 py-2 text-end text-[11px]', dt.secondary)}>
-                    {formatRelative(r.lastMovementAt)}
+                  <td className="px-2 py-2 text-end" onClick={(e) => e.stopPropagation()}>
+                    <Link
+                      to={`/app/products/movements?variantId=${encodeURIComponent(r.variantId)}`}
+                      className={cn(btnGhostIcon, 'size-8')}
+                      aria-label={t('products.inventory.history')}
+                      title={t('products.inventory.history')}
+                    >
+                      <History className="size-4" />
+                    </Link>
                   </td>
                   <td className="px-2 py-2 text-end" onClick={(e) => e.stopPropagation()}>
                     <DropdownMenu>
@@ -1113,7 +993,7 @@ export function InventoryPage() {
               )})}
               {!items.length ? (
                 <tr>
-                  <td colSpan={showQcColumns ? 14 : 12} className={cn('px-3 py-10 text-center text-[13px]', dt.secondary)}>
+                  <td colSpan={10} className={cn('px-3 py-10 text-center text-[13px]', dt.secondary)}>
                     Aucune variante
                   </td>
                 </tr>
@@ -1231,37 +1111,3 @@ export function InventoryPage() {
 }
 
 /** Coût d’achat — éditable uniquement Inventaire / fiche produit (≠ prix canal). */
-function CostInlineInput({
-  value,
-  onSave,
-}: {
-  value: number | null
-  onSave: (v: number | null) => Promise<void>
-}) {
-  const [draft, setDraft] = useState(value == null ? '' : String(value))
-  useEffect(() => setDraft(value == null ? '' : String(value)), [value])
-  return (
-    <input
-      type="number"
-      step={0.001}
-      min={0}
-      className={cn(
-        'ms-auto h-7 w-14 rounded-md border border-transparent bg-transparent px-1 text-end text-[12px] outline-none hover:border-neutral-200 focus:border-neutral-300 dark:hover:border-white/10',
-        dt.nums,
-      )}
-      value={draft}
-      placeholder="—"
-      aria-label="Coût d’achat"
-      onChange={(e) => setDraft(e.target.value)}
-      onBlur={() => {
-        const next = draft.trim() === '' ? null : Number(draft)
-        if (next === value || (next == null && value == null)) return
-        if (next != null && !Number.isFinite(next)) {
-          setDraft(value == null ? '' : String(value))
-          return
-        }
-        void onSave(next).catch(() => setDraft(value == null ? '' : String(value)))
-      }}
-    />
-  )
-}

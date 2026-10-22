@@ -1,0 +1,705 @@
+import { useEffect, useMemo, useState } from 'react'
+import { Link } from 'react-router-dom'
+import {
+  ArrowDown,
+  ArrowUp,
+  Building2,
+  Loader2,
+  Pencil,
+  Plus,
+  RotateCcw,
+  Settings2,
+  Star,
+  Trash2,
+  Warehouse,
+} from 'lucide-react'
+
+import { canManageApps } from '@/auth/access'
+import { useAuth } from '@/auth/auth-context'
+import { Button } from '@/components/ui/button'
+import {
+  Dialog,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog'
+import { DropdownMenuItem, RowActions } from '@/components/ui/dropdown-menu'
+import { Switch } from '@/components/ui/switch'
+import { useI18n } from '@/lib/i18n'
+import {
+  archiveWarehouse,
+  createWarehouse,
+  fetchChannelWarehouseMappings,
+  fetchInventorySettings,
+  fetchWarehouses,
+  reorderWarehouses,
+  restoreWarehouse,
+  syncChannelWarehouseLocations,
+  updateWarehouse,
+  type ChannelWarehouseMapping,
+  type WarehouseRow,
+} from '@/lib/inventory-api'
+import { TN_GOVERNORATES } from '@/lib/tn-governorates'
+import { cn } from '@/lib/utils'
+import {
+  ProductsEmpty,
+  ProductsPageHeader,
+  ProductsToast,
+} from '@/pages/products/products-new-ui'
+import { px, useProductsToast } from '@/pages/products/products-shared'
+
+export function LocationsPage() {
+  const { t } = useI18n()
+  const { token, user } = useAuth()
+  const canManage = canManageApps(user)
+  const { toast, showSuccess, showError, dismiss } = useProductsToast()
+  const [warehouses, setWarehouses] = useState<WarehouseRow[]>([])
+  const [loading, setLoading] = useState(true)
+  const [boutiqueMode, setBoutiqueMode] = useState(false)
+  const [priorityMode, setPriorityMode] = useState(false)
+  const [mappings, setMappings] = useState<ChannelWarehouseMapping[]>([])
+  const [editor, setEditor] = useState<Partial<WarehouseRow> | null>(null)
+  const [edBusy, setEdBusy] = useState(false)
+  const [edError, setEdError] = useState<string | null>(null)
+  const [busyId, setBusyId] = useState<string | null>(null)
+  const [syncBusy, setSyncBusy] = useState(false)
+  const [defaultOpen, setDefaultOpen] = useState(false)
+  const [defaultChoice, setDefaultChoice] = useState('')
+
+  const reload = async () => {
+    if (!token) return
+    const [settings, whs] = await Promise.all([
+      fetchInventorySettings(token),
+      fetchWarehouses(token, true).catch(() => [] as WarehouseRow[]),
+    ])
+    setBoutiqueMode(settings.stockSourceMode === 'CHANNEL')
+    setPriorityMode(settings.warehouseSelectionMode === 'PRIORITY')
+    setWarehouses(whs)
+    if (settings.stockSourceMode === 'CHANNEL') {
+      setMappings(await fetchChannelWarehouseMappings(token).catch(() => [] as ChannelWarehouseMapping[]))
+    } else {
+      setMappings([])
+    }
+  }
+
+  useEffect(() => {
+    if (!token) return
+    let cancelled = false
+    Promise.all([
+      fetchInventorySettings(token),
+      fetchWarehouses(token, true).catch(() => [] as WarehouseRow[]),
+    ])
+      .then(async ([settings, whs]) => {
+        if (cancelled) return
+        setBoutiqueMode(settings.stockSourceMode === 'CHANNEL')
+        setPriorityMode(settings.warehouseSelectionMode === 'PRIORITY')
+        setWarehouses(whs)
+        if (settings.stockSourceMode === 'CHANNEL') {
+          const maps = await fetchChannelWarehouseMappings(token).catch(
+            () => [] as ChannelWarehouseMapping[],
+          )
+          if (!cancelled) setMappings(maps)
+        }
+      })
+      .catch((e: Error) => {
+        if (!cancelled) showError(e.message)
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false)
+      })
+    return () => {
+      cancelled = true
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [token])
+
+  const active = useMemo(
+    () =>
+      [...warehouses]
+        .filter((w) => !w.archivedAt)
+        .sort((a, b) => {
+          if (a.isDefault !== b.isDefault) return a.isDefault ? -1 : 1
+          return a.priority - b.priority || a.name.localeCompare(b.name, 'fr')
+        }),
+    [warehouses],
+  )
+  const archived = useMemo(() => warehouses.filter((w) => w.archivedAt), [warehouses])
+  const defaultWh = active.find((w) => w.isDefault) ?? null
+
+  function openEditor(row?: WarehouseRow) {
+    if (boutiqueMode && !row) return
+    setEdError(null)
+    if (row) {
+      setEditor({ ...row })
+    } else {
+      setEditor({ name: '', governorate: '', city: '', address: '', phone: '', active: true, isDefault: false })
+    }
+  }
+
+  async function submitEditor() {
+    if (!token || !editor) return
+    const channelLocked = Boolean(boutiqueMode && editor.externalLocationId)
+    if (!channelLocked && (!editor.name?.trim() || !editor.governorate?.trim())) return
+    setEdBusy(true)
+    setEdError(null)
+    try {
+      if (channelLocked && editor.id) {
+        await updateWarehouse(token, editor.id, {
+          active: editor.active !== false,
+          isDefault: Boolean(editor.isDefault),
+          useAsSender: Boolean(editor.useAsSender),
+        })
+      } else {
+        const payload = {
+          name: editor.name!.trim(),
+          governorate: editor.governorate!.trim(),
+          city: editor.city || null,
+          address: editor.address || null,
+          phone: editor.phone || null,
+          active: editor.active !== false,
+          isDefault: Boolean(editor.isDefault),
+          useAsSender: Boolean(editor.useAsSender),
+        }
+        if (editor.id) await updateWarehouse(token, editor.id, payload)
+        else await createWarehouse(token, payload)
+      }
+      setEditor(null)
+      await reload()
+      showSuccess(t('products.locations.saved'))
+    } catch (e) {
+      setEdError(e instanceof Error ? e.message : t('common.error'))
+    } finally {
+      setEdBusy(false)
+    }
+  }
+
+  async function archive(row: WarehouseRow) {
+    if (!token) return
+    setBusyId(row.id)
+    try {
+      await archiveWarehouse(token, row.id)
+      await reload()
+      showSuccess(t('products.locations.archivedMsg'))
+    } catch (e) {
+      showError(e instanceof Error ? e.message : t('common.error'))
+    } finally {
+      setBusyId(null)
+    }
+  }
+
+  async function restore(row: WarehouseRow) {
+    if (!token) return
+    setBusyId(row.id)
+    try {
+      await restoreWarehouse(token, row.id)
+      await reload()
+    } catch (e) {
+      showError(e instanceof Error ? e.message : t('common.error'))
+    } finally {
+      setBusyId(null)
+    }
+  }
+
+  async function setDefault(row: WarehouseRow) {
+    if (!token) return
+    setBusyId(row.id)
+    try {
+      await updateWarehouse(token, row.id, { isDefault: true })
+      await reload()
+      showSuccess(t('products.locations.defaultUpdated'))
+    } catch (e) {
+      showError(e instanceof Error ? e.message : t('common.error'))
+    } finally {
+      setBusyId(null)
+    }
+  }
+
+  async function toggleOnline(row: WarehouseRow, value: boolean) {
+    if (!token) return
+    setBusyId(row.id)
+    try {
+      await updateWarehouse(token, row.id, { active: value })
+      await reload()
+      showSuccess(t('products.locations.onlineUpdated'))
+    } catch (e) {
+      showError(e instanceof Error ? e.message : t('common.error'))
+    } finally {
+      setBusyId(null)
+    }
+  }
+
+  async function move(row: WarehouseRow, dir: -1 | 1) {
+    if (!token) return
+    const ids = active.map((w) => w.id)
+    const idx = ids.indexOf(row.id)
+    const target = idx + dir
+    if (idx < 0 || target < 0 || target >= ids.length) return
+    const next = [...ids]
+    const [moved] = next.splice(idx, 1)
+    next.splice(target, 0, moved!)
+    const defaultId = active.find((w) => w.isDefault)?.id
+    const ordered = defaultId ? [defaultId, ...next.filter((id) => id !== defaultId)] : next
+    try {
+      setWarehouses(await reorderWarehouses(token, ordered))
+    } catch (e) {
+      showError(e instanceof Error ? e.message : t('common.error'))
+    }
+  }
+
+  async function resync() {
+    if (!token || !boutiqueMode) return
+    setSyncBusy(true)
+    try {
+      const res = await syncChannelWarehouseLocations(token)
+      setMappings(res.mappings)
+      await reload()
+      showSuccess(t('products.locations.saved'))
+    } catch (e) {
+      showError(e instanceof Error ? e.message : t('common.error'))
+    } finally {
+      setSyncBusy(false)
+    }
+  }
+
+  async function submitDefault() {
+    if (!token || !defaultChoice) return
+    const row = active.find((w) => w.id === defaultChoice)
+    if (!row) return
+    await setDefault(row)
+    setDefaultOpen(false)
+  }
+
+  const channelLockedEditor = Boolean(boutiqueMode && editor?.externalLocationId)
+
+  return (
+    <div className={px.page}>
+      <ProductsPageHeader
+        title={t('products.locations.title')}
+        description={t('products.locations.subtitle')}
+        action={
+          <>
+            <Link
+              to="/app/settings/inventaire"
+              className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-neutral-300 bg-white px-3 text-[13px] font-medium text-neutral-800 hover:bg-neutral-50 dark:border-neutral-600 dark:bg-neutral-900 dark:text-neutral-100 dark:hover:bg-neutral-800"
+            >
+              <Settings2 className="size-3.5" />
+              {t('products.locations.openSettings')}
+            </Link>
+            {canManage && !boutiqueMode ? (
+              <Button type="button" size="sm" onClick={() => openEditor()}>
+                <Plus className="size-3.5" />
+                {t('products.locations.new')}
+              </Button>
+            ) : null}
+          </>
+        }
+      />
+
+      {boutiqueMode ? (
+        <div className="mb-4 flex flex-wrap items-center gap-3 rounded-lg border border-sky-200 bg-sky-50 px-3.5 py-2.5 text-[13px] text-sky-950 dark:border-sky-500/30 dark:bg-sky-500/10 dark:text-sky-100">
+          <span className="min-w-0 flex-1">{t('products.locations.boutiqueBanner')}</span>
+          {canManage ? (
+            <Button type="button" variant="secondary" size="sm" disabled={syncBusy} onClick={() => void resync()}>
+              {syncBusy ? <Loader2 className="size-3.5 animate-spin" /> : null}
+              {t('products.locations.resync')}
+            </Button>
+          ) : null}
+        </div>
+      ) : null}
+
+      {/* Carte emplacement par défaut */}
+      <div className={cn(px.card, 'mb-4 flex flex-wrap items-center gap-3 px-4 py-3.5')}>
+        <span className="flex size-9 items-center justify-center rounded-lg bg-primary/10 text-primary">
+          <Star className="size-4" />
+        </span>
+        <div className="min-w-0 flex-1">
+          <div className="text-[11px] font-semibold uppercase tracking-wide text-neutral-500 dark:text-neutral-400">
+            {t('products.locations.defaultCard')}
+          </div>
+          <div className="truncate text-[15px] font-semibold text-neutral-900 dark:text-neutral-50">
+            {defaultWh ? defaultWh.name : '—'}
+          </div>
+          {defaultWh ? (
+            <div className="truncate text-[12px] text-neutral-500 dark:text-neutral-400">
+              {[defaultWh.governorate, defaultWh.city, defaultWh.address].filter(Boolean).join(' · ')}
+            </div>
+          ) : null}
+        </div>
+        {canManage ? (
+          <Button
+            type="button"
+            variant="secondary"
+            size="sm"
+            onClick={() => {
+              setDefaultChoice(defaultWh?.id ?? '')
+              setDefaultOpen(true)
+            }}
+          >
+            {t('products.locations.change')}
+          </Button>
+        ) : null}
+      </div>
+
+      {active.length < 2 ? (
+        <p className="mb-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-[12px] text-amber-900 dark:border-amber-900/40 dark:bg-amber-950/30 dark:text-amber-100">
+          {t('products.locations.transferHint')}
+        </p>
+      ) : null}
+
+      {loading ? (
+        <ProductsEmpty message={t('common.loading')} />
+      ) : (
+        <div className={cn(px.card, 'min-h-0 flex-1 overflow-auto')}>
+          <table className="w-full border-collapse">
+            <thead className="sticky top-0 bg-white dark:bg-neutral-900">
+              <tr>
+                <th className={px.th}>{t('products.locations.col.name')}</th>
+                <th className={px.th}>{t('products.locations.col.address')}</th>
+                <th className={px.th}>{t('products.locations.col.type')}</th>
+                <th className={px.th}>{t('products.locations.col.online')}</th>
+                <th className={px.th}>{t('products.locations.col.units')}</th>
+                <th className={px.th} aria-label="" />
+              </tr>
+            </thead>
+            <tbody>
+              {active.map((w) => {
+                const external = w.kind === 'EXTERNAL_FULFILLMENT'
+                const addressBits = [w.governorate, w.city, w.address].filter(Boolean).join(' · ')
+                return (
+                  <tr key={w.id} className={cn(px.row, !w.active && 'opacity-60')}>
+                    <td className={px.td}>
+                      <span className="flex items-center gap-2.5">
+                        <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-neutral-100 text-neutral-600 dark:bg-neutral-800 dark:text-neutral-300">
+                          {external ? <Building2 className="size-4" /> : <Warehouse className="size-4" />}
+                        </span>
+                        <span className="min-w-0">
+                          <span className="flex flex-wrap items-center gap-1.5">
+                            <span className="truncate font-medium">{w.name}</span>
+                            {w.isDefault ? (
+                              <span className="rounded bg-primary/10 px-1.5 py-0.5 text-[11px] font-medium text-primary">
+                                {t('products.locations.default')}
+                              </span>
+                            ) : null}
+                            {!w.active ? (
+                              <span className="rounded bg-neutral-100 px-1.5 py-0.5 text-[11px] text-neutral-500 dark:bg-neutral-800">
+                                {t('products.locations.inactive')}
+                              </span>
+                            ) : null}
+                            {w.externalLocationMissing ? (
+                              <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[11px] font-medium text-amber-900 dark:bg-amber-950/50 dark:text-amber-200">
+                                {t('products.locations.channelDeleted')}
+                              </span>
+                            ) : null}
+                          </span>
+                        </span>
+                      </span>
+                    </td>
+                    <td className={px.td}>{addressBits || '—'}</td>
+                    <td className={px.td}>
+                      {external
+                        ? `${t('products.locations.type.external')}${w.fulfillmentOrgName || w.fulfillmentProvider ? ` · ${w.fulfillmentOrgName ?? w.fulfillmentProvider}` : ''}`
+                        : t('products.locations.type.warehouse')}
+                    </td>
+                    <td className={px.td}>
+                      <Switch
+                        checked={w.active}
+                        disabled={!canManage || busyId === w.id}
+                        onCheckedChange={(v) => void toggleOnline(w, v)}
+                        aria-label={t('products.locations.col.online')}
+                      />
+                    </td>
+                    <td className={cn(px.td, 'tabular-nums')}>{w.stockUnits ?? 0}</td>
+                    <td className={px.td}>
+                      {canManage ? (
+                        <RowActions label={w.name} disabled={busyId === w.id}>
+                          <DropdownMenuItem onSelect={() => openEditor(w)}>
+                            <Pencil className="size-3.5" />
+                            {t('products.locations.edit')}
+                          </DropdownMenuItem>
+                          {!w.isDefault ? (
+                            <DropdownMenuItem onSelect={() => void setDefault(w)}>
+                              <Star className="size-3.5" />
+                              {t('products.locations.setDefault')}
+                            </DropdownMenuItem>
+                          ) : null}
+                          {priorityMode ? (
+                            <>
+                              <DropdownMenuItem onSelect={() => void move(w, -1)}>
+                                <ArrowUp className="size-3.5" />
+                                {t('products.locations.moveUp')}
+                              </DropdownMenuItem>
+                              <DropdownMenuItem onSelect={() => void move(w, 1)}>
+                                <ArrowDown className="size-3.5" />
+                                {t('products.locations.moveDown')}
+                              </DropdownMenuItem>
+                            </>
+                          ) : null}
+                          {!boutiqueMode || !w.externalLocationId ? (
+                            <DropdownMenuItem onSelect={() => void archive(w)}>
+                              <Trash2 className="size-3.5" />
+                              {t('products.locations.archive')}
+                            </DropdownMenuItem>
+                          ) : null}
+                        </RowActions>
+                      ) : null}
+                    </td>
+                  </tr>
+                )
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      {archived.length && !boutiqueMode ? (
+        <details className="mt-3 text-[12px] text-neutral-500 dark:text-neutral-400">
+          <summary className="cursor-pointer">{t('products.locations.archivedList')}</summary>
+          <ul className="mt-2 space-y-1.5">
+            {archived.map((w) => (
+              <li key={w.id} className="flex items-center justify-between gap-2">
+                <span>{w.name}</span>
+                {canManage ? (
+                  <Button type="button" variant="ghost" size="sm" onClick={() => void restore(w)}>
+                    <RotateCcw className="size-3.5" />
+                    {t('products.locations.restore')}
+                  </Button>
+                ) : null}
+              </li>
+            ))}
+          </ul>
+        </details>
+      ) : null}
+
+      {boutiqueMode && mappings.length ? (
+        <div className={cn(px.card, 'mt-4 px-4 py-3.5')}>
+          <h2 className="mb-2 text-[13px] font-semibold text-neutral-900 dark:text-neutral-50">
+            {t('products.locations.mappingTitle')}
+          </h2>
+          <ul className="divide-y divide-neutral-100 dark:divide-neutral-800">
+            {mappings.map((m) => (
+              <li key={m.locationId} className="flex flex-wrap items-start justify-between gap-2 py-2">
+                <div className="min-w-0">
+                  <div className="text-[13px] font-medium text-neutral-900 dark:text-neutral-100">{m.locationName}</div>
+                  {m.locationAddress ? (
+                    <p className="mt-0.5 text-[12px] text-neutral-500 dark:text-neutral-400">{m.locationAddress}</p>
+                  ) : null}
+                </div>
+                <div className="text-[12px] text-neutral-600 dark:text-neutral-300">
+                  {m.warehouseName ? (
+                    <>
+                      <span className="font-medium text-neutral-800 dark:text-neutral-100">→ {m.warehouseName}</span>
+                      {m.warehouseIsDefault ? (
+                        <span className="ms-1.5 text-primary">{t('products.locations.default')}</span>
+                      ) : null}
+                      {m.warehouseActive === false ? (
+                        <span className="ms-1.5 text-neutral-400">{t('products.locations.inactive')}</span>
+                      ) : null}
+                      {m.externalLocationMissing ? (
+                        <span className="ms-1.5 font-medium text-amber-700 dark:text-amber-300">
+                          {t('products.locations.channelDeleted')}
+                        </span>
+                      ) : null}
+                    </>
+                  ) : (
+                    <span className="text-amber-600">{t('products.locations.unlinked')}</span>
+                  )}
+                </div>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
+
+      <p className="mt-4 text-[12px] text-neutral-500 dark:text-neutral-400">
+        {t('products.locations.settingsLink')}
+      </p>
+
+      {/* Choix de l’emplacement par défaut */}
+      <Dialog open={defaultOpen} onOpenChange={setDefaultOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>{t('products.locations.chooseDefault')}</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-2 py-2">
+            {active.map((w) => (
+              <label
+                key={w.id}
+                className="flex cursor-pointer items-center gap-2.5 rounded-lg border border-neutral-200 px-3 py-2.5 dark:border-neutral-700"
+              >
+                <input
+                  type="radio"
+                  name="default-location"
+                  checked={defaultChoice === w.id}
+                  onChange={() => setDefaultChoice(w.id)}
+                  className="size-4 accent-neutral-900 dark:accent-white"
+                />
+                <span className="min-w-0">
+                  <span className="block truncate text-[13px] font-medium text-neutral-900 dark:text-neutral-50">
+                    {w.name}
+                  </span>
+                  <span className="block truncate text-[12px] text-neutral-500 dark:text-neutral-400">
+                    {[w.governorate, w.city].filter(Boolean).join(' · ')}
+                  </span>
+                </span>
+              </label>
+            ))}
+          </div>
+          <DialogFooter>
+            <Button type="button" variant="secondary" onClick={() => setDefaultOpen(false)}>
+              {t('common.cancel')}
+            </Button>
+            <Button type="button" disabled={!defaultChoice} onClick={() => void submitDefault()}>
+              {t('common.save')}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Éditeur d’emplacement (même logique que l’ancien Réglages → Inventaire) */}
+      <Dialog open={editor !== null} onOpenChange={(open) => { if (!open) setEditor(null) }}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>
+              {editor?.id ? t('products.locations.edit') : t('products.locations.new')}
+            </DialogTitle>
+          </DialogHeader>
+          <div className="max-h-[60vh] space-y-4 overflow-y-auto py-2">
+            {channelLockedEditor ? (
+              <div className="rounded-lg border border-neutral-200 bg-neutral-50 px-3 py-2.5 dark:border-neutral-700 dark:bg-neutral-900/50">
+                <div className="text-[13px] font-medium text-neutral-900 dark:text-neutral-100">{editor?.name}</div>
+                <p className="mt-0.5 text-[12px] text-neutral-500 dark:text-neutral-400">
+                  {[editor?.governorate, editor?.city, editor?.address].filter(Boolean).join(' · ')}
+                </p>
+              </div>
+            ) : (
+              <>
+                <div>
+                  <label className={px.label} htmlFor="loc-name">{t('products.locations.form.name')}</label>
+                  <input
+                    id="loc-name"
+                    value={editor?.name ?? ''}
+                    onChange={(e) => setEditor((p) => (p ? { ...p, name: e.target.value } : p))}
+                    className={px.input}
+                  />
+                </div>
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <div>
+                    <label className={px.label} htmlFor="loc-gov">{t('products.locations.form.governorate')}</label>
+                    <select
+                      id="loc-gov"
+                      value={editor?.governorate ?? ''}
+                      onChange={(e) => setEditor((p) => (p ? { ...p, governorate: e.target.value } : p))}
+                      className={cn(px.select, 'w-full')}
+                    >
+                      <option value="">{t('products.locations.form.choose')}</option>
+                      {editor?.governorate &&
+                      !(TN_GOVERNORATES as readonly string[]).includes(editor.governorate) ? (
+                        <option value={editor.governorate}>{editor.governorate}</option>
+                      ) : null}
+                      {TN_GOVERNORATES.map((g) => (
+                        <option key={g} value={g}>{g}</option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label className={px.label} htmlFor="loc-city">{t('products.locations.form.city')}</label>
+                    <input
+                      id="loc-city"
+                      value={editor?.city ?? ''}
+                      onChange={(e) => setEditor((p) => (p ? { ...p, city: e.target.value } : p))}
+                      className={px.input}
+                    />
+                  </div>
+                  <div className="sm:col-span-2">
+                    <label className={px.label} htmlFor="loc-address">{t('products.locations.form.address')}</label>
+                    <input
+                      id="loc-address"
+                      value={editor?.address ?? ''}
+                      onChange={(e) => setEditor((p) => (p ? { ...p, address: e.target.value } : p))}
+                      className={px.input}
+                    />
+                  </div>
+                  <div className="sm:col-span-2">
+                    <label className={px.label} htmlFor="loc-phone">{t('products.locations.form.phone')}</label>
+                    <input
+                      id="loc-phone"
+                      value={editor?.phone ?? ''}
+                      onChange={(e) => setEditor((p) => (p ? { ...p, phone: e.target.value } : p))}
+                      className={px.input}
+                      dir="ltr"
+                    />
+                  </div>
+                </div>
+              </>
+            )}
+
+            <div className="space-y-1 border-t border-neutral-100 pt-3 dark:border-neutral-800">
+              <div className="flex items-center justify-between gap-4 py-2">
+                <div className="min-w-0">
+                  <div className="text-[13px] font-medium text-neutral-800 dark:text-neutral-100">
+                    {t('products.locations.form.useAsSender')}
+                  </div>
+                </div>
+                <Switch
+                  checked={Boolean(editor?.useAsSender)}
+                  onCheckedChange={(v) => setEditor((p) => (p ? { ...p, useAsSender: v } : p))}
+                  aria-label={t('products.locations.form.useAsSender')}
+                />
+              </div>
+              <div className="flex items-center justify-between gap-4 py-2">
+                <div className="min-w-0">
+                  <div className="text-[13px] font-medium text-neutral-800 dark:text-neutral-100">
+                    {t('products.locations.form.isDefault')}
+                  </div>
+                </div>
+                <Switch
+                  checked={Boolean(editor?.isDefault)}
+                  onCheckedChange={(v) => setEditor((p) => (p ? { ...p, isDefault: v } : p))}
+                  aria-label={t('products.locations.form.isDefault')}
+                />
+              </div>
+              <div className="flex items-center justify-between gap-4 py-2">
+                <div className="min-w-0">
+                  <div className="text-[13px] font-medium text-neutral-800 dark:text-neutral-100">
+                    {t('products.locations.form.active')}
+                  </div>
+                  <p className="mt-0.5 text-[12px] text-neutral-500 dark:text-neutral-400">
+                    {t('products.locations.onlineHelp')}
+                  </p>
+                </div>
+                <Switch
+                  checked={editor?.active !== false}
+                  onCheckedChange={(v) => setEditor((p) => (p ? { ...p, active: v } : p))}
+                  aria-label={t('products.locations.form.active')}
+                />
+              </div>
+            </div>
+
+            {edError ? <p className="text-[12px] text-red-600 dark:text-red-300">{edError}</p> : null}
+          </div>
+          <DialogFooter>
+            <Button type="button" variant="secondary" onClick={() => setEditor(null)}>
+              {t('common.cancel')}
+            </Button>
+            <Button
+              type="button"
+              disabled={
+                edBusy ||
+                (channelLockedEditor
+                  ? false
+                  : !editor?.name?.trim() || !editor?.governorate?.trim())
+              }
+              onClick={() => void submitEditor()}
+            >
+              {edBusy ? <Loader2 className="size-3.5 animate-spin" /> : null}
+              {t('common.save')}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <ProductsToast toast={toast} onDismiss={dismiss} />
+    </div>
+  )
+}

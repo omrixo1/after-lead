@@ -23,6 +23,7 @@ import {
   TooltipTrigger,
 } from '@/components/ui/tooltip'
 import {
+  fetchCategories,
   fetchInventorySettings,
   fetchMovements,
   fetchProductDetail,
@@ -31,6 +32,7 @@ import {
   searchVariants,
   setBundleComponents,
   setReorderPoint,
+  type CategoryRow,
   type InventoryMovementRow,
   type InventorySettings,
 } from '@/lib/inventory-api'
@@ -205,6 +207,7 @@ export function ProductDetailSheet({
   const [loading, setLoading] = useState(false)
   const [invSettings, setInvSettings] = useState<InventorySettings | null>(null)
   const [detailDraft, setDetailDraft] = useState({ title: '', description: '' })
+  const [categories, setCategories] = useState<CategoryRow[]>([])
 
   const channelLocked = invSettings?.stockSourceMode === 'CHANNEL'
   const channelName = invSettings?.masterConnection?.name ?? 'la boutique'
@@ -245,6 +248,9 @@ export function ProductDetailSheet({
       .finally(() => setLoading(false))
     void fetchInventorySettings(token)
       .then(setInvSettings)
+      .catch(() => undefined)
+    void fetchCategories(token)
+      .then((rows) => setCategories(rows.filter((c) => !c.archivedAt)))
       .catch(() => undefined)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, token, id])
@@ -1000,6 +1006,31 @@ export function ProductDetailSheet({
                             .catch((err: Error) => setError(err.message))
                         }}
                       />
+                    </label>
+                    <label className="block">
+                      <span className={cn('text-[12px] font-medium', dt.secondary)}>Catégorie</span>
+                      <select
+                        className="mt-1 h-9 w-full rounded-lg border border-neutral-200 px-3 text-[13px] outline-none focus:border-neutral-300 dark:border-white/10 dark:bg-white/[0.04]"
+                        value={String((data?.categoryId as string | null) ?? '')}
+                        disabled={!canManage}
+                        onChange={(e) => {
+                          if (!token || !id || !canManage) return
+                          const categoryId = e.target.value || null
+                          void patchProduct(token, id, { categoryId })
+                            .then(() => {
+                              setData((prev) => (prev ? { ...prev, categoryId } : prev))
+                              onUpdated?.()
+                            })
+                            .catch((err: Error) => setError(err.message))
+                        }}
+                      >
+                        <option value="">Sans catégorie</option>
+                        {categories.map((c) => (
+                          <option key={c.id} value={c.id}>
+                            {c.name}
+                          </option>
+                        ))}
+                      </select>
                     </label>
                     {imageUrl ? (
                       <div>

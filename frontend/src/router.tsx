@@ -56,8 +56,17 @@ const InventoryPage = lazy(() =>
 const MovementsPage = lazy(() =>
   import('@/pages/products/MovementsPage').then((m) => ({ default: m.MovementsPage })),
 )
-const UnmappedProductsPage = lazy(() =>
-  import('@/pages/products/UnmappedProductsPage').then((m) => ({ default: m.UnmappedProductsPage })),
+const StockSyncPage = lazy(() =>
+  import('@/pages/products/StockSyncPage').then((m) => ({ default: m.StockSyncPage })),
+)
+const CategoriesPage = lazy(() =>
+  import('@/pages/products/CategoriesPage').then((m) => ({ default: m.CategoriesPage })),
+)
+const LocationsPage = lazy(() =>
+  import('@/pages/products/LocationsPage').then((m) => ({ default: m.LocationsPage })),
+)
+const CatalogSyncPage = lazy(() =>
+  import('@/pages/products/CatalogSyncPage').then((m) => ({ default: m.CatalogSyncPage })),
 )
 const TenantAppDetailPage = lazy(() =>
   import('@/pages/apps/AppsDetailPage').then((m) => ({ default: m.AppsDetailPage })),
@@ -394,14 +403,49 @@ const router = createBrowserRouter([
                 ),
               },
               {
-                path: 'products/unmapped',
+                path: 'products/stock-sync',
                 element: (
-                  <PermissionGate anyOf={['products.view']}>
+                  <PermissionGate anyOf={['inventory.view']}>
                     <LazyOutlet>
-                      <UnmappedProductsPage />
+                      <StockSyncPage />
                     </LazyOutlet>
                   </PermissionGate>
                 ),
+              },
+              {
+                path: 'products/categories',
+                element: (
+                  <PermissionGate anyOf={['products.view']}>
+                    <LazyOutlet>
+                      <CategoriesPage />
+                    </LazyOutlet>
+                  </PermissionGate>
+                ),
+              },
+              {
+                path: 'products/locations',
+                element: (
+                  <PermissionGate anyOf={['inventory.view']}>
+                    <LazyOutlet>
+                      <LocationsPage />
+                    </LazyOutlet>
+                  </PermissionGate>
+                ),
+              },
+              {
+                path: 'products/catalog-sync',
+                element: (
+                  <PermissionGate anyOf={['products.view']}>
+                    <LazyOutlet>
+                      <CatalogSyncPage />
+                    </LazyOutlet>
+                  </PermissionGate>
+                ),
+              },
+              // Ancienne URL « Produits à lier » → Synchronisation catalogue.
+              {
+                path: 'products/unmapped',
+                element: <Navigate to="/app/products/catalog-sync" replace />,
               },
               {
                 path: 'products',

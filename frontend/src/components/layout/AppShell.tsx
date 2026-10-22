@@ -46,8 +46,11 @@ const ORDERS_CHILDREN: OrdersNavItem[] = [
 const PRODUCTS_CHILDREN: ProductsNavItem[] = [
   { to: '/app/products', key: 'nav.products.catalog', end: true, viewPermission: 'products.view' },
   { to: '/app/products/inventory', key: 'nav.products.inventory', viewPermission: 'inventory.view' },
+  { to: '/app/products/stock-sync', key: 'nav.products.stockSync', viewPermission: 'inventory.view' },
+  { to: '/app/products/categories', key: 'nav.products.categories', viewPermission: 'products.view' },
+  { to: '/app/products/locations', key: 'nav.products.locations', viewPermission: 'inventory.view' },
+  { to: '/app/products/catalog-sync', key: 'nav.products.catalogSync', badge: 'unmapped', viewPermission: 'products.view' },
   { to: '/app/products/movements', key: 'nav.products.movements', viewPermission: 'inventory.view' },
-  { to: '/app/products/unmapped', key: 'nav.products.unmapped', badge: 'unmapped', viewPermission: 'products.view' },
 ]
 
 /** Sous le breakpoint lg, la barre latérale passe en rail d’icônes (52px)

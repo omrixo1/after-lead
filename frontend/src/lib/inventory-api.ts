@@ -47,6 +47,8 @@ export type ProductListItem = {
   lowStock: boolean
   outOfStock: boolean
   untrackedCount?: number
+  categoryId?: string | null
+  category?: { id: string; name: string } | null
   channels: Array<{ id: string; name: string; provider: string }>
   variants: ProductVariantRow[]
   updatedAt: string
@@ -59,6 +61,7 @@ export type ProductStats = {
   lowStock: number
   outOfStock: number
   unmapped: number
+  categoriesCount?: number
 }
 
 export type StockLinePreview = {
@@ -137,6 +140,10 @@ export type WarehouseRow = {
   externalLocationMissing?: boolean
   /** Utiliser l’adresse entrepôt comme expéditeur bordereau. */
   useAsSender?: boolean
+  stockUnits?: number
+  kind?: 'WAREHOUSE' | 'EXTERNAL_FULFILLMENT'
+  fulfillmentProvider?: string | null
+  fulfillmentOrgName?: string | null
 }
 
 export function fetchInventorySettings(token: string) {
@@ -377,6 +384,7 @@ export function fetchProducts(
     unmapped?: boolean
     connectionId?: string
     status?: 'ACTIVE' | 'ARCHIVED' | 'ALL'
+    categoryId?: string
     page?: number
     pageSize?: number
   },
@@ -388,6 +396,7 @@ export function fetchProducts(
   if (params?.unmapped) q.set('unmapped', '1')
   if (params?.connectionId) q.set('connectionId', params.connectionId)
   if (params?.status) q.set('status', params.status)
+  if (params?.categoryId) q.set('categoryId', params.categoryId)
   if (params?.page) q.set('page', String(params.page))
   if (params?.pageSize) q.set('pageSize', String(params.pageSize))
   const s = q.toString()
@@ -423,6 +432,7 @@ export function patchProduct(
     status?: 'ACTIVE' | 'ARCHIVED'
     title?: string
     description?: string | null
+    categoryId?: string | null
   },
 ) {
   return apiFetch<{
@@ -663,6 +673,8 @@ export type StockInventoryStats = {
   lowStock: number
   outOfStock: number
   awaitingStockOrders: number
+  inStock?: number
+  trackedProducts?: number
 }
 
 export function fetchStockVariants(
@@ -727,6 +739,8 @@ export function fetchTenantMovements(
     to?: string
     actorUserId?: string
     warehouseId?: string
+    categoryId?: string
+    variantId?: string
     page?: number
     pageSize?: number
   },
@@ -738,6 +752,8 @@ export function fetchTenantMovements(
   if (params?.to) q.set('to', params.to)
   if (params?.actorUserId) q.set('actorUserId', params.actorUserId)
   if (params?.warehouseId) q.set('warehouseId', params.warehouseId)
+  if (params?.categoryId) q.set('categoryId', params.categoryId)
+  if (params?.variantId) q.set('variantId', params.variantId)
   if (params?.page) q.set('page', String(params.page))
   if (params?.pageSize) q.set('pageSize', String(params.pageSize))
   const qs = q.toString()
@@ -803,4 +819,196 @@ export function previewOrderStock(
     token,
     body: JSON.stringify({ lines, shippingGov: opts?.shippingGov }),
   })
+}
+
+// ─── Catégories produits (Produits → Catégories) ────────────────────────────
+
+export type CategoryRow = {
+  id: string
+  name: string
+  parentId: string | null
+  parentName: string | null
+  imageUrl: string | null
+  archivedAt: string | null
+  productsCount: number
+  createdAt: string
+  updatedAt: string
+}
+
+export function fetchCategories(token: string) {
+  return apiFetch<CategoryRow[]>('/inventory/categories', { token })
+}
+
+export function createCategory(
+  token: string,
+  body: { name: string; parentId?: string | null; imageUrl?: string | null },
+) {
+  return apiFetch<CategoryRow>('/inventory/categories', {
+    method: 'POST',
+    token,
+    body: JSON.stringify(body),
+  })
+}
+
+export function updateCategory(
+  token: string,
+  id: string,
+  body: { name?: string; parentId?: string | null; imageUrl?: string | null },
+) {
+  return apiFetch<CategoryRow>(`/inventory/categories/${id}`, {
+    method: 'PATCH',
+    token,
+    body: JSON.stringify(body),
+  })
+}
+
+export function archiveCategory(token: string, id: string) {
+  return apiFetch<CategoryRow>(`/inventory/categories/${id}/archive`, { method: 'POST', token })
+}
+
+export function restoreCategory(token: string, id: string) {
+  return apiFetch<CategoryRow>(`/inventory/categories/${id}/restore`, { method: 'POST', token })
+}
+
+export function assignCategory(token: string, productIds: string[], categoryId: string | null) {
+  return apiFetch<{ updated: number }>('/inventory/categories/assign', {
+    method: 'POST',
+    token,
+    body: JSON.stringify({ productIds, categoryId }),
+  })
+}
+
+export function importCategoriesFromShopify(token: string) {
+  return apiFetch<{
+    perConnection: Array<{ connectionId: string; name: string; created: number; existing: number }>
+    totalCreated: number
+    totalExisting: number
+  }>('/inventory/categories/import-shopify', { method: 'POST', token })
+}
+
+// ─── Création / import / export catalogue ────────────────────────────────────
+
+export type CreateProductVariantInput = {
+  title: string
+  sku: string
+  barcode?: string
+  price?: number
+  cost?: number
+  stock?: Array<{ warehouseId: string; qty: number }>
+}
+
+export type CreateProductInput = {
+  title: string
+  description?: string
+  imageUrl?: string
+  categoryId?: string | null
+  variants: CreateProductVariantInput[]
+}
+
+export function createProduct(token: string, input: CreateProductInput) {
+  return apiFetch<{ id: string }>('/inventory/products', {
+    method: 'POST',
+    token,
+    body: JSON.stringify(input),
+  })
+}
+
+export type ImportProductRow = {
+  title?: string
+  variant?: string
+  sku?: string
+  barcode?: string
+  price?: number | string
+  cost?: number | string
+  category?: string
+  stock?: number | string
+}
+
+export type ImportProductsReport = {
+  total: number
+  created: number
+  updated: number
+  errors: Array<{ line: number; reason: string }>
+}
+
+export function importProductsCatalog(token: string, rows: ImportProductRow[]) {
+  return apiFetch<ImportProductsReport>('/inventory/products/import', {
+    method: 'POST',
+    token,
+    body: JSON.stringify({ rows }),
+  })
+}
+
+export function exportProductsCatalog(token: string) {
+  return apiFetch<{ csv: string; count: number }>('/inventory/products/export', { token })
+}
+
+// ─── Synchronisation du stock (par connexion boutique) ───────────────────────
+
+export type StockSyncRow = {
+  connectionId: string
+  name: string
+  provider: string
+  account: string | null
+  connectionStatus: string
+  enabled: boolean
+  enabledAt: string | null
+  direction: 'FROM_AFTERLEAD' | 'TO_AFTERLEAD'
+  isMaster: boolean
+  health: 'ok' | 'action_required' | 'pending' | 'disconnected'
+  lastSyncAt: string | null
+  lastWebhookAt: string | null
+  lastError: string | null
+}
+
+export function fetchStockSync(token: string) {
+  return apiFetch<StockSyncRow[]>('/inventory/stock-sync', { token })
+}
+
+export function setStockSyncEnabled(token: string, connectionId: string, enabled: boolean) {
+  return apiFetch<StockSyncRow>(`/inventory/stock-sync/${connectionId}`, {
+    method: 'PATCH',
+    token,
+    body: JSON.stringify({ enabled }),
+  })
+}
+
+// ─── Synchronisation catalogue (vue d’ensemble par produit canal) ────────────
+
+export type CatalogSyncRow = {
+  key: string
+  kind: 'mapping' | 'order_line'
+  connectionId: string | null
+  connectionName: string | null
+  provider: string | null
+  externalProductId: string | null
+  externalVariantId: string | null
+  title: string
+  sku: string | null
+  imageUrl: string | null
+  status: 'linked' | 'unlinked' | 'failed'
+  reason: string | null
+  variantsCount: number
+  linkedCount: number
+  inventoryAvailable: number | null
+  ordersCount: number
+  mappingId: string | null
+  productId: string | null
+}
+
+export type CatalogSyncOverview = {
+  rows: CatalogSyncRow[]
+  kpi: { total: number; linked: number; unlinked: number; failed: number }
+}
+
+export function fetchCatalogSyncOverview(
+  token: string,
+  params?: { connectionId?: string; status?: string; q?: string },
+) {
+  const q = new URLSearchParams()
+  if (params?.connectionId) q.set('connectionId', params.connectionId)
+  if (params?.status) q.set('status', params.status)
+  if (params?.q) q.set('q', params.q)
+  const qs = q.toString()
+  return apiFetch<CatalogSyncOverview>(`/inventory/catalog-sync/overview${qs ? `?${qs}` : ''}`, { token })
 }

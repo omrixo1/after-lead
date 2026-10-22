@@ -15,8 +15,11 @@ const NAV_LINKS: { to: string; key: MessageKey; managersOnly?: boolean }[] = [
   { to: '/app/orders/manifests', key: 'nav.orders.manifests' },
   { to: '/app/products', key: 'nav.products.catalog' },
   { to: '/app/products/inventory', key: 'nav.products.inventory' },
+  { to: '/app/products/stock-sync', key: 'nav.products.stockSync' },
+  { to: '/app/products/categories', key: 'nav.products.categories' },
+  { to: '/app/products/locations', key: 'nav.products.locations' },
+  { to: '/app/products/catalog-sync', key: 'nav.products.catalogSync' },
   { to: '/app/products/movements', key: 'nav.products.movements' },
-  { to: '/app/products/unmapped', key: 'nav.products.unmapped' },
   { to: '/app/settings', key: 'nav.settings' },
 ]
 

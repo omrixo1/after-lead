@@ -5,15 +5,18 @@ import {
   CheckCircle2,
   ChevronDown,
   ChevronRight,
+  Download,
   EyeOff,
   GitCompareArrows,
   Link2,
   Loader2,
   MoreHorizontal,
   Package,
+  Plus,
   RefreshCw,
   Search,
   Store,
+  Upload,
 } from 'lucide-react'
 
 import { canManageApps } from '@/auth/access'
@@ -46,7 +49,10 @@ import { fetchOrderSources } from '@/lib/orders-api'
 import { Switch } from '@/components/ui/switch'
 import {
   archiveProduct,
+  assignCategory,
   compareCatalog,
+  exportProductsCatalog,
+  fetchCategories,
   fetchInventorySettings,
   fetchProductStats,
   fetchProducts,
@@ -54,12 +60,15 @@ import {
   setReorderPoint,
   syncCatalog,
   type CatalogCompareResult,
+  type CategoryRow,
   type InventorySettings,
   type ProductListItem,
   type ProductStats,
 } from '@/lib/inventory-api'
 import { useI18n } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
+import { CreateProductDialog } from '@/pages/products/CreateProductDialog'
+import { ImportProductsDialog } from '@/pages/products/ImportProductsDialog'
 import { ProductDetailSheet } from '@/pages/products/ProductDetailPage'
 import {
   btnGhostIcon,
@@ -75,22 +84,6 @@ type ProductStatusFilter = 'ACTIVE' | 'ARCHIVED'
 function formatPrice(n: number | null | undefined) {
   if (n == null || !Number.isFinite(n)) return '—'
   return n.toLocaleString('fr-TN', { minimumFractionDigits: 3, maximumFractionDigits: 3 })
-}
-
-function formatMoney(n: number) {
-  return `${formatPrice(n)} TND`
-}
-
-/** KPI compact : 12 450 → 12,5K · 1 200 000 → 1,2M */
-function formatMoneyCompact(n: number) {
-  if (!Number.isFinite(n)) return '—'
-  const abs = Math.abs(n)
-  const sign = n < 0 ? '-' : ''
-  const fmt = (v: number, digits: number) =>
-    v.toLocaleString('fr-TN', { minimumFractionDigits: 0, maximumFractionDigits: digits })
-  if (abs >= 1_000_000) return `${sign}${fmt(abs / 1_000_000, abs >= 10_000_000 ? 1 : 2)}M TND`
-  if (abs >= 1_000) return `${sign}${fmt(abs / 1_000, abs >= 10_000 ? 1 : 2)}K TND`
-  return `${sign}${fmt(abs, abs >= 100 ? 0 : 3)} TND`
 }
 
 function stockTone(available: number | null | undefined, lowStock: boolean): 'green' | 'orange' | 'red' {
@@ -142,7 +135,11 @@ export function ProductsPage() {
     routeProductId &&
     routeProductId !== 'unmapped' &&
     routeProductId !== 'inventory' &&
-    routeProductId !== 'movements'
+    routeProductId !== 'movements' &&
+    routeProductId !== 'stock-sync' &&
+    routeProductId !== 'categories' &&
+    routeProductId !== 'locations' &&
+    routeProductId !== 'catalog-sync'
       ? routeProductId
       : null
   const { token, user } = useAuth()
@@ -169,6 +166,11 @@ export function ProductsPage() {
   const [statusFilter, setStatusFilter] = useState<ProductStatusFilter>('ACTIVE')
   const [connectionId, setConnectionId] = useState('')
   const [unmappedOnly, setUnmappedOnly] = useState(false)
+  const [categories, setCategories] = useState<CategoryRow[]>([])
+  const [categoryFilter, setCategoryFilter] = useState('')
+  const [importOpen, setImportOpen] = useState(false)
+  const [createOpen, setCreateOpen] = useState(false)
+  const [assignCatId, setAssignCatId] = useState('')
 
   const [loading, setLoading] = useState(true)
   const [reloading, setReloading] = useState(false)
@@ -189,13 +191,12 @@ export function ProductsPage() {
   const [compareBusy, setCompareBusy] = useState(false)
   const [compare, setCompare] = useState<CatalogCompareResult | null>(null)
   const [invSettings, setInvSettings] = useState<InventorySettings | null>(null)
-  const [togglingId, setTogglingId] = useState<string | null>(null)
   const [selected, setSelected] = useState<Set<string>>(new Set())
   const [bulkBusy, setBulkBusy] = useState(false)
   const [bulkNotice, setBulkNotice] = useState<string | null>(null)
 
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null)
-  const showChannels = connections.length > 1
+  const showChannels = connections.length > 0
   const visibleIds = useMemo(() => items.map((p) => p.id), [items])
   const allVisibleSelected = visibleIds.length > 0 && visibleIds.every((id) => selected.has(id))
   const someVisibleSelected = visibleIds.some((id) => selected.has(id))
@@ -225,6 +226,7 @@ export function ProductsPage() {
           unmapped: unmappedOnly || undefined,
           connectionId: connectionId || undefined,
           status: statusFilter,
+          categoryId: categoryFilter || undefined,
           page,
           pageSize,
         }),
@@ -250,7 +252,7 @@ export function ProductsPage() {
     setSelected(new Set())
     void reload()
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [token, q, stockFilter, statusFilter, connectionId, unmappedOnly, page, pageSize])
+  }, [token, q, stockFilter, statusFilter, connectionId, unmappedOnly, categoryFilter, page, pageSize])
 
   useEffect(() => {
     if (!bulkNotice) return
@@ -271,6 +273,9 @@ export function ProductsPage() {
       .catch(() => undefined)
     void fetchInventorySettings(token)
       .then(setInvSettings)
+      .catch(() => undefined)
+    void fetchCategories(token)
+      .then((rows) => setCategories(rows.filter((c) => !c.archivedAt)))
       .catch(() => undefined)
   }, [token, syncId])
 
@@ -300,19 +305,17 @@ export function ProductsPage() {
           />
         ),
       },
-      { id: 'product', header: 'Produit', width: showChannels ? '22%' : '26%' },
-      { id: 'sku', header: 'SKU', width: '10%' },
-      { id: 'price', header: 'Prix', width: '12%', align: 'end' },
-      { id: 'available', header: 'Disponible', width: '10%', align: 'end' },
-      { id: 'reserved', header: 'Réservé', width: '7%', align: 'end' },
-      { id: 'onHand', header: 'En stock', width: '7%', align: 'end' },
+      { id: 'product', header: 'Produit', width: '30%' },
+      { id: 'category', header: t('products.catalog.col.category'), width: '14%' },
+      { id: 'inventory', header: 'Inventaire', width: '24%' },
     ]
-    if (showChannels) cols.push({ id: 'channels', header: 'Canaux', width: '8%' })
+    if (showChannels) cols.push({ id: 'channels', header: 'Canaux', width: '10%' })
     cols.push(
-      { id: 'active', header: 'Actif', width: '72px' },
+      { id: 'status', header: 'Statut', width: '96px' },
       { id: 'actions', header: '', width: '48px' },
     )
     return cols
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [showChannels, allVisibleSelected, someVisibleSelected, visibleIds])
 
   function toggleSelected(id: string) {
@@ -409,7 +412,7 @@ export function ProductsPage() {
         : 'border-neutral-200 bg-white text-neutral-600 hover:bg-neutral-50 dark:border-white/10 dark:bg-white/[0.04] dark:text-neutral-300 dark:hover:bg-white/[0.08]',
     )
 
-  const filteredEmpty = !loading && items.length === 0 && (q || stockFilter !== 'all' || unmappedOnly || connectionId)
+  const filteredEmpty = !loading && items.length === 0 && (q || stockFilter !== 'all' || unmappedOnly || connectionId || categoryFilter)
   const trulyEmpty = !loading && items.length === 0 && !filteredEmpty && !error
 
   return (
@@ -452,6 +455,39 @@ export function ProductsPage() {
         </div>
 
         <div className="flex shrink-0 items-center gap-1.5">
+          {canManage ? (
+            <>
+              <button type="button" className={btnSecondary} onClick={() => setImportOpen(true)}>
+                <Upload className="size-3.5" />
+                {t('products.catalog.import')}
+              </button>
+              <button
+                type="button"
+                className={btnSecondary}
+                onClick={() => {
+                  if (!token) return
+                  void exportProductsCatalog(token)
+                    .then(({ csv }) => {
+                      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' })
+                      const url = URL.createObjectURL(blob)
+                      const a = document.createElement('a')
+                      a.href = url
+                      a.download = 'catalogue.csv'
+                      a.click()
+                      URL.revokeObjectURL(url)
+                    })
+                    .catch((err: Error) => setError(err.message))
+                }}
+              >
+                <Download className="size-3.5" />
+                {t('products.catalog.export')}
+              </button>
+              <button type="button" className={btnPrimary} onClick={() => setCreateOpen(true)}>
+                <Plus className="size-3.5" />
+                {t('products.catalog.create')}
+              </button>
+            </>
+          ) : null}
           <Link to="/app/products/inventory" className={btnSecondary}>
             Gérer le stock →
           </Link>
@@ -485,9 +521,9 @@ export function ProductsPage() {
                   </DropdownMenuItem>
                 ) : null}
                 <DropdownMenuSeparator />
-                <DropdownMenuItem onSelect={() => navigate('/app/products/unmapped')}>
+                <DropdownMenuItem onSelect={() => navigate('/app/products/catalog-sync')}>
                   <Link2 className="size-3.5" />
-                  Produits à lier
+                  Synchronisation catalogue
                   {(stats?.unmapped ?? 0) > 0 ? (
                     <span className={cn('ms-auto rounded-full bg-amber-100 px-1.5 text-[11px] font-medium text-amber-800 dark:bg-amber-900/40 dark:text-amber-200', dt.nums)}>
                       {stats!.unmapped}
@@ -500,13 +536,13 @@ export function ProductsPage() {
         </div>
       </div>
 
-      {/* KPI catalogue */}
-      <div className="mb-3 grid shrink-0 grid-cols-2 gap-2 sm:grid-cols-3">
+      {/* KPI catalogue : Produits · Stock bas · Rupture · Catégories */}
+      <div className="mb-3 grid shrink-0 grid-cols-2 gap-2 lg:grid-cols-4">
         {(
           [
             {
               key: 'active' as const,
-              label: 'Produits actifs',
+              label: 'Produits',
               value: stats?.activeProducts ?? '—',
               onClick: () => {
                 setStatusFilter('ACTIVE')
@@ -516,27 +552,22 @@ export function ProductsPage() {
               },
             },
             {
-              key: 'unmap' as const,
-              label: 'Non liés',
-              value: stats?.unmapped ?? '—',
-              onClick: () => applyKpiFilter('unmapped'),
+              key: 'low' as const,
+              label: 'Stock bas',
+              value: stats?.lowStock ?? '—',
+              onClick: () => applyKpiFilter('low'),
             },
             {
-              key: 'value' as const,
-              label: 'Valeur catalogue (stock)',
-              value:
-                !stats || stats.stockValueMissingCosts || stats.stockValue == null
-                  ? '—'
-                  : formatMoneyCompact(stats.stockValue),
-              title:
-                !stats || stats.stockValue == null
-                  ? 'Coût d’achat manquant (≠ prix de vente)'
-                  : formatMoney(stats.stockValue),
-              hint:
-                stats?.stockValueMissingCosts || stats?.stockValue == null
-                  ? 'Coût d’achat manquant'
-                  : null,
-              onClick: () => navigate('/app/products/inventory'),
+              key: 'out' as const,
+              label: 'Rupture',
+              value: stats?.outOfStock ?? '—',
+              onClick: () => applyKpiFilter('out'),
+            },
+            {
+              key: 'categories' as const,
+              label: t('products.catalog.kpi.categories'),
+              value: stats?.categoriesCount ?? categories.length ?? '—',
+              onClick: () => navigate('/app/products/categories'),
             },
           ] as const
         ).map((k) => (
@@ -544,7 +575,6 @@ export function ProductsPage() {
             key={k.key}
             type="button"
             onClick={k.onClick}
-            title={'title' in k ? k.title : undefined}
             className={cn(
               'rounded-xl border px-3 py-2.5 text-start transition-colors',
               dt.headerLine,
@@ -554,9 +584,6 @@ export function ProductsPage() {
           >
             <div className={cn('text-[11px] font-medium', dt.secondary)}>{k.label}</div>
             <div className={cn('mt-0.5 text-[16px] font-semibold tabular-nums', dt.primary, dt.nums)}>{k.value}</div>
-            {'hint' in k && k.hint ? (
-              <div className="mt-0.5 text-[10px] text-amber-700 dark:text-amber-300">{k.hint}</div>
-            ) : null}
           </button>
         ))}
       </div>
@@ -609,6 +636,44 @@ export function ProductsPage() {
           </button>
           <button type="button" className={chip(statusFilter === 'ARCHIVED')} onClick={() => { setStatusFilter('ARCHIVED'); setPage(1) }}>
             Archivé
+          </button>
+
+          {categories.length > 0 ? (
+            <>
+              <span className={cn('ms-2 me-1 text-[11px] font-medium uppercase tracking-wide', dt.tertiary)}>
+                {t('products.catalog.filter.category')}
+              </span>
+              <select
+                aria-label={t('products.catalog.filter.category')}
+                className={cn(filterSelect, 'h-7 max-w-[170px] rounded-full py-0 text-[12px]')}
+                value={categoryFilter}
+                onChange={(e) => {
+                  setCategoryFilter(e.target.value)
+                  setPage(1)
+                }}
+              >
+                <option value="">{t('products.catalog.filter.allCategories')}</option>
+                {categories.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name}
+                  </option>
+                ))}
+              </select>
+            </>
+          ) : null}
+
+          <span className={cn('ms-2 me-1 text-[11px] font-medium uppercase tracking-wide', dt.tertiary)}>Stock</span>
+          <button type="button" className={chip(stockFilter === 'all')} onClick={() => { setStockFilter('all'); setPage(1) }}>
+            Tous
+          </button>
+          <button type="button" className={chip(stockFilter === 'in')} onClick={() => { setStockFilter('in'); setPage(1) }}>
+            En stock
+          </button>
+          <button type="button" className={chip(stockFilter === 'low')} onClick={() => { setStockFilter('low'); setPage(1) }}>
+            Bas
+          </button>
+          <button type="button" className={chip(stockFilter === 'out')} onClick={() => { setStockFilter('out'); setPage(1) }}>
+            Rupture
           </button>
 
           <button
@@ -675,6 +740,7 @@ export function ProductsPage() {
                 setStockFilter('all')
                 setUnmappedOnly(false)
                 setConnectionId('')
+                setCategoryFilter('')
                 setPage(1)
               }}
             >
@@ -689,18 +755,6 @@ export function ProductsPage() {
                 const open = expanded.has(p.id)
                 const canExpand = p.variantsCount > 1
                 const tone = stockTone(p.available, p.lowStock)
-                const priceLabel =
-                  p.priceMin == null
-                    ? '—'
-                    : p.priceMax != null && p.priceMax !== p.priceMin
-                      ? `${formatPrice(p.priceMin)} – ${formatPrice(p.priceMax)} TND`
-                      : `${formatPrice(p.priceMin)} TND`
-                const skuLabel =
-                  p.skus.length === 0
-                    ? null
-                    : p.skus.length === 1
-                      ? p.skus[0]
-                      : `${p.skus.length} SKU`
                 const subtitle =
                   p.variantsCount > 1
                     ? `${p.variantsCount} variantes`
@@ -772,31 +826,20 @@ export function ProductsPage() {
                         </div>
                       </DataTableCell>
                       <DataTableCell>
-                        {skuLabel ? (
-                          <span className={cn('font-mono text-[12px]', dt.nums, dt.primary)} title={p.skus.join(', ')}>
-                            {skuLabel}
-                          </span>
+                        {p.category ? (
+                          <span className={cn('text-[13px]', dt.primary)}>{p.category.name}</span>
                         ) : (
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation()
-                              openProduct(p.id)
-                            }}
-                            className="text-[12px] text-neutral-400 underline-offset-2 hover:text-neutral-600 hover:underline dark:hover:text-neutral-300"
-                          >
-                            Sans SKU
-                          </button>
+                          <span className={dt.tertiary}>{t('products.catalog.noCategory')}</span>
                         )}
                       </DataTableCell>
-                      <DataTableCell align="end">
-                        <span className={cn('tabular-nums text-[13px]', dt.nums, dt.primary)}>{priceLabel}</span>
-                      </DataTableCell>
-                      <DataTableCell align="end">
-                        <span className="inline-flex items-center justify-end gap-1.5">
+                      <DataTableCell>
+                        <span className="inline-flex items-center gap-1.5">
                           <StockDot tone={tone} />
-                          <span className={cn('text-[14px] font-semibold tabular-nums', dt.nums, dt.primary)}>
-                            {p.available == null ? '—' : p.available}
+                          <span className={cn('text-[13px]', dt.primary)}>
+                            {p.available == null ? '—' : p.available} en stock
+                            <span className={cn('text-neutral-500 dark:text-neutral-400', dt.nums)}>
+                              {' '}· {p.variantsCount} variante{p.variantsCount > 1 ? 's' : ''}
+                            </span>
                           </span>
                           {p.available == null ? (
                             <span className="rounded-md bg-neutral-100 px-1.5 py-0.5 text-[10px] font-medium text-neutral-600 dark:bg-white/10 dark:text-neutral-300">
@@ -809,16 +852,6 @@ export function ProductsPage() {
                           ) : null}
                         </span>
                       </DataTableCell>
-                      <DataTableCell align="end" className="hidden min-[1280px]:table-cell">
-                        <span className={cn('text-[13px] tabular-nums text-neutral-500', dt.nums)}>
-                          {p.reserved ? p.reserved : '—'}
-                        </span>
-                      </DataTableCell>
-                      <DataTableCell align="end" className="hidden min-[1280px]:table-cell">
-                        <span className={cn('text-[13px] tabular-nums text-neutral-700 dark:text-neutral-300', dt.nums)}>
-                          {p.onHand}
-                        </span>
-                      </DataTableCell>
                       {showChannels ? (
                         <DataTableCell>
                           <div className="flex items-center gap-1">
@@ -829,42 +862,16 @@ export function ProductsPage() {
                         </DataTableCell>
                       ) : null}
                       <DataTableCell>
-                        <div
-                          className="flex items-center"
-                          onClick={(e) => e.stopPropagation()}
-                          onKeyDown={(e) => e.stopPropagation()}
+                        <span
+                          className={cn(
+                            'inline-flex rounded-full px-2 py-0.5 text-[11px] font-medium',
+                            p.status === 'ACTIVE'
+                              ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300'
+                              : 'bg-neutral-100 text-neutral-600 dark:bg-white/10 dark:text-neutral-300',
+                          )}
                         >
-                          <Switch
-                            size="sm"
-                            checked={p.status === 'ACTIVE'}
-                            disabled={!canManage || togglingId === p.id}
-                            disabledReason="Réservé aux rôles pouvant gérer le catalogue"
-                            onCheckedChange={(v) => {
-                              if (!token) return
-                              const prev = p.status
-                              const next = v ? 'ACTIVE' : 'ARCHIVED'
-                              setTogglingId(p.id)
-                              setItems((rows) =>
-                                rows.map((row) => (row.id === p.id ? { ...row, status: next } : row)),
-                              )
-                              void patchProduct(token, p.id, { status: next })
-                                .then(() => {
-                                  if (statusFilter === 'ACTIVE' && next === 'ARCHIVED') {
-                                    void reload({ soft: true })
-                                  } else if (statusFilter === 'ARCHIVED' && next === 'ACTIVE') {
-                                    void reload({ soft: true })
-                                  }
-                                })
-                                .catch(() => {
-                                  setItems((rows) =>
-                                    rows.map((row) => (row.id === p.id ? { ...row, status: prev } : row)),
-                                  )
-                                })
-                                .finally(() => setTogglingId(null))
-                            }}
-                            aria-label={p.status === 'ACTIVE' ? 'Actif' : 'Archivé'}
-                          />
-                        </div>
+                          {p.status === 'ACTIVE' ? 'Actif' : 'Archivé'}
+                        </span>
                       </DataTableCell>
                       <DataTableCell className="overflow-visible">
                         <DropdownMenu>
@@ -917,17 +924,16 @@ export function ProductsPage() {
                               <DataTableCell>
                                 <div className="flex min-w-0 items-center gap-2 ps-[3.25rem]">
                                   <span className={cn('truncate text-[13px]', dt.primary)}>{v.title || 'Variante'}</span>
+                                  <span className={cn('shrink-0 font-mono text-[11px]', dt.nums, dt.secondary)}>
+                                    {v.sku || '—'}
+                                  </span>
+                                  <span className={cn('shrink-0 text-[12px] tabular-nums', dt.nums, dt.secondary)}>
+                                    {formatPrice(v.price)} TND
+                                  </span>
                                 </div>
                               </DataTableCell>
+                              <DataTableCell>{null}</DataTableCell>
                               <DataTableCell>
-                                <span className={cn('font-mono text-[12px]', dt.nums, dt.secondary)}>
-                                  {v.sku || '—'}
-                                </span>
-                              </DataTableCell>
-                              <DataTableCell align="end">
-                                <span className={cn('tabular-nums text-[12px]', dt.nums)}>{formatPrice(v.price)} TND</span>
-                              </DataTableCell>
-                              <DataTableCell align="end">
                                 {v.inventoryTracked === false ? (
                                   <span className={cn('text-[12px]', dt.tertiary)}>Non suivi</span>
                                 ) : (
@@ -936,32 +942,11 @@ export function ProductsPage() {
                                     <span className={cn('text-[13px] font-medium tabular-nums', dt.nums)}>
                                       {v.available}
                                     </span>
-                                  </span>
-                                )}
-                              </DataTableCell>
-                              <DataTableCell align="end" className="hidden min-[1280px]:table-cell">
-                                <span className={cn('text-[12px] text-neutral-500', dt.nums)}>
-                                  {v.inventoryTracked === false
-                                    ? '—'
-                                    : invSettings?.stockSourceMode === 'CHANNEL'
-                                      ? '—'
-                                      : v.reserved || '—'}
-                                </span>
-                              </DataTableCell>
-                              <DataTableCell align="end" className="min-[1280px]:table-cell">
-                                {v.inventoryTracked === false ? (
-                                  <span className={cn('text-[12px]', dt.tertiary)}>Non suivi</span>
-                                ) : (
-                                  <span className="inline-flex items-center gap-2">
-                                    <span
-                                      className={cn('text-[12px] text-neutral-700 dark:text-neutral-300', dt.nums)}
-                                      title={
-                                        invSettings?.stockSourceMode === 'CHANNEL'
-                                          ? `Stock géré par ${invSettings.masterConnection?.name ?? 'la boutique'}`
-                                          : undefined
-                                      }
-                                    >
-                                      {v.onHand}
+                                    <span className={cn('text-[12px] text-neutral-500', dt.nums)}>
+                                      · {v.onHand} en main
+                                      {invSettings?.stockSourceMode !== 'CHANNEL' && v.reserved
+                                        ? ` · ${v.reserved} rés.`
+                                        : ''}
                                     </span>
                                     {canManage && invSettings?.stockSourceMode !== 'CHANNEL' ? (
                                       <input
@@ -986,7 +971,6 @@ export function ProductsPage() {
                                 )}
                               </DataTableCell>
                               {showChannels ? <DataTableCell>{null}</DataTableCell> : null}
-                              <DataTableCell>{null}</DataTableCell>
                               <DataTableCell>{null}</DataTableCell>
                               <DataTableCell>{null}</DataTableCell>
                             </DataTableRow>
@@ -1025,6 +1009,43 @@ export function ProductsPage() {
                       }
                     >
                       Archiver
+                    </button>
+                    <span className="mx-1 hidden h-5 w-px bg-neutral-300 sm:inline-block dark:bg-white/15" aria-hidden />
+                    <span className={cn('text-[12px] font-medium', dt.secondary)}>
+                      {t('products.catalog.bulk.assignCategory')}
+                    </span>
+                    <select
+                      aria-label={t('products.catalog.bulk.assignCategory')}
+                      className={cn(filterSelect, 'h-7 max-w-[170px] rounded-full py-0 text-[12px]')}
+                      value={assignCatId}
+                      onChange={(e) => setAssignCatId(e.target.value)}
+                    >
+                      <option value="">{t('products.create.noCategory')}</option>
+                      {categories.map((c) => (
+                        <option key={c.id} value={c.id}>
+                          {c.name}
+                        </option>
+                      ))}
+                    </select>
+                    <button
+                      type="button"
+                      disabled={bulkBusy}
+                      className={btnSecondary}
+                      onClick={() => {
+                        if (!token) return
+                        const ids = [...selected]
+                        setBulkBusy(true)
+                        void assignCategory(token, ids, assignCatId || null)
+                          .then(() => {
+                            setBulkNotice(t('products.catalog.assigned', { count: ids.length }))
+                            setSelected(new Set())
+                            void reload({ soft: true })
+                          })
+                          .catch((err: Error) => setError(err.message))
+                          .finally(() => setBulkBusy(false))
+                      }}
+                    >
+                      {t('products.catalog.bulk.assign')}
                     </button>
                   </>
                 ) : null}
@@ -1434,6 +1455,24 @@ export function ProductsPage() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      <ImportProductsDialog
+        open={importOpen}
+        onOpenChange={setImportOpen}
+        token={token}
+        onDone={() => void reload({ soft: true })}
+        onError={setError}
+      />
+      <CreateProductDialog
+        open={createOpen}
+        onOpenChange={setCreateOpen}
+        token={token}
+        onCreated={() => {
+          setBulkNotice(t('products.create.created'))
+          void reload({ soft: true })
+        }}
+        onError={setError}
+      />
 
       <ProductDetailSheet
         productId={detailId}

@@ -1,22 +1,5 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
-import {
-  DndContext,
-  KeyboardSensor,
-  PointerSensor,
-  closestCenter,
-  type DragEndEvent,
-  useSensor,
-  useSensors,
-} from '@dnd-kit/core'
-import {
-  SortableContext,
-  arrayMove,
-  sortableKeyboardCoordinates,
-  useSortable,
-  verticalListSortingStrategy,
-} from '@dnd-kit/sortable'
-import { CSS } from '@dnd-kit/utilities'
-import { ArrowLeftRight, ArrowRight, Check, GripVertical, Loader2, ShoppingBag } from 'lucide-react'
+import { ArrowLeftRight, ArrowRight, Check, Loader2, ShoppingBag } from 'lucide-react'
 
 import { Link } from 'react-router-dom'
 
@@ -24,26 +7,14 @@ import { canManageApps } from '@/auth/access'
 import { useAuth } from '@/auth/auth-context'
 import { AfterLeadLogo } from '@/components/layout/after-lead-logo'
 import { Dialog } from '@/components/ui/dialog'
-import { Switch } from '@/components/ui/switch'
 import {
-  archiveWarehouse,
-  createWarehouse,
   fetchInventorySettings,
-  fetchChannelWarehouseMappings,
-  fetchWarehouses,
   patchInventorySettings,
-  reorderWarehouses,
-  restoreWarehouse,
   switchStockSource,
-  syncChannelWarehouseLocations,
-  updateWarehouse,
   type InventorySettings,
-  type ChannelWarehouseMapping,
-  type WarehouseRow,
   type WarehouseSelectionMode,
 } from '@/lib/inventory-api'
 import { fetchOrderSources } from '@/lib/orders-api'
-import { TN_GOVERNORATES } from '@/lib/tn-governorates'
 import { cn } from '@/lib/utils'
 import {
   SettingsChoiceCard,
@@ -119,31 +90,6 @@ export function SettingsInventoryPage() {
   const [pendingMode, setPendingMode] = useState<'AFTER_LEAD' | 'CHANNEL' | null>(null)
   const [masterId, setMasterId] = useState('')
   const [afterLeadSeed, setAfterLeadSeed] = useState<'copy' | 'zero'>('copy')
-  const [warehouses, setWarehouses] = useState<WarehouseRow[]>([])
-  const [whEditor, setWhEditor] = useState<Partial<WarehouseRow> | null>(null)
-  const [whBusy, setWhBusy] = useState(false)
-  const [whError, setWhError] = useState<string | null>(null)
-  const [channelMappings, setChannelMappings] = useState<ChannelWarehouseMapping[]>([])
-  const [syncBusy, setSyncBusy] = useState(false)
-
-  const priorityMode = draft?.warehouseSelectionMode === 'PRIORITY'
-  const boutiqueMode = settings?.stockSourceMode === 'CHANNEL'
-
-  const activeWarehouses = useMemo(
-    () =>
-      [...warehouses]
-        .filter((w) => !w.archivedAt)
-        .sort((a, b) => {
-          if (a.isDefault !== b.isDefault) return a.isDefault ? -1 : 1
-          return a.priority - b.priority || a.name.localeCompare(b.name, 'fr')
-        }),
-    [warehouses],
-  )
-
-  const dndSensors = useSensors(
-    useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
-    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
-  )
 
   const dirty = Boolean(draft && baseline && !draftsEqual(draft, baseline))
   useUnsavedGuard(dirty)
@@ -158,7 +104,7 @@ export function SettingsInventoryPage() {
     setLoading(true)
     setError(null)
     try {
-      const [s, sources, whs] = await Promise.all([
+      const [s, sources] = await Promise.all([
         fetchInventorySettings(token),
         fetchOrderSources(token).catch(() => ({
           connections: [] as Array<{
@@ -168,9 +114,7 @@ export function SettingsInventoryPage() {
             externalAccountId?: string
           }>,
         })),
-        fetchWarehouses(token, true).catch(() => [] as WarehouseRow[]),
       ])
-      setWarehouses(whs)
       setSettings(s)
       const d = toDraft(s)
       setDraft(d)
@@ -187,14 +131,6 @@ export function SettingsInventoryPage() {
       if (!masterId && (s.masterConnectionId || eligible[0]?.id)) {
         setMasterId(s.masterConnectionId || eligible[0]!.id)
       }
-      if (s.stockSourceMode === 'CHANNEL') {
-        const maps = await fetchChannelWarehouseMappings(token).catch(
-          () => [] as ChannelWarehouseMapping[],
-        )
-        setChannelMappings(maps)
-      } else {
-        setChannelMappings([])
-      }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Erreur')
     } finally {
@@ -206,75 +142,6 @@ export function SettingsInventoryPage() {
     void reload()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [token])
-
-  function openWarehouseEditor(row?: WarehouseRow) {
-    if (boutiqueMode && !row) return
-    setWhError(null)
-    if (row) {
-      setWhEditor({ ...row })
-    } else {
-      setWhEditor({
-        name: '',
-        governorate: '',
-        city: '',
-        address: '',
-        phone: '',
-        active: true,
-        isDefault: false,
-      })
-    }
-  }
-
-  async function resyncChannelLocations() {
-    if (!token || !canManage || !boutiqueMode) return
-    setSyncBusy(true)
-    setWhError(null)
-    try {
-      const res = await syncChannelWarehouseLocations(token)
-      setChannelMappings(res.mappings)
-      await reload()
-      showSuccess(
-        `Emplacements synchronisés (${res.created} créés, ${res.updated} mis à jour)`,
-      )
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Erreur'
-      setWhError(msg)
-      showError(msg)
-    } finally {
-      setSyncBusy(false)
-    }
-  }
-
-  async function onWarehouseDragEnd(event: DragEndEvent) {
-    if (!token || !canManage || !priorityMode) return
-    const { active, over } = event
-    if (!over || active.id === over.id) return
-    const ids = activeWarehouses.map((w) => w.id)
-    const oldIndex = ids.indexOf(String(active.id))
-    const newIndex = ids.indexOf(String(over.id))
-    if (oldIndex < 0 || newIndex < 0) return
-    const defaultId = activeWarehouses.find((w) => w.isDefault)?.id
-    let next = arrayMove(ids, oldIndex, newIndex)
-    if (defaultId) {
-      next = [defaultId, ...next.filter((id) => id !== defaultId)]
-    }
-    const prev = warehouses
-    setWarehouses((list) => {
-      const byId = new Map(list.map((w) => [w.id, w]))
-      return next.map((id, i) => {
-        const w = byId.get(id)!
-        return { ...w, priority: i }
-      }).concat(list.filter((w) => w.archivedAt))
-    })
-    try {
-      const updated = await reorderWarehouses(token, next)
-      setWarehouses(updated)
-      showSuccess('Ordre des entrepôts mis à jour')
-    } catch (err) {
-      setWarehouses(prev)
-      showError(err instanceof Error ? err.message : 'Erreur')
-    }
-  }
 
   function patchDraft(partial: Partial<Draft>) {
     if (!canManage) return
@@ -494,202 +361,29 @@ export function SettingsInventoryPage() {
             </div>
             <SettingsSoonPill />
           </div>
+
+          <div className="mt-3">
+            <Link
+              to="/app/products/stock-sync"
+              className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-neutral-200 bg-white px-3.5 text-[13px] font-medium text-neutral-800 hover:bg-neutral-100 dark:border-neutral-600 dark:bg-neutral-900 dark:text-neutral-100 dark:hover:bg-neutral-800"
+            >
+              Synchronisation par boutique (Produits → Synchronisation du stock)
+              <ArrowRight className="size-4" />
+            </Link>
+          </div>
         </SettingsSection>
 
-        {boutiqueMode ? (
-          <SettingsSection
-            title="Emplacements boutique → Entrepôts"
-            description="Un entrepôt par emplacement actif de la boutique. Mapping interne automatique."
-          >
-            <div className="space-y-2">
-              {channelMappings.length === 0 ? (
-                <p className="text-[13px] text-neutral-500">
-                  Aucun emplacement. Resynchronisez ou vérifiez la connexion boutique.
-                </p>
-              ) : (
-                <ul className="divide-y divide-neutral-100 rounded-lg border border-neutral-200 dark:divide-neutral-800 dark:border-neutral-700">
-                  {channelMappings.map((m) => (
-                    <li
-                      key={m.locationId}
-                      className="flex flex-wrap items-start justify-between gap-2 px-3 py-2.5"
-                    >
-                      <div className="min-w-0">
-                        <div className="text-[13px] font-medium text-neutral-900 dark:text-neutral-100">
-                          {m.locationName}
-                        </div>
-                        {m.locationAddress ? (
-                          <p className="mt-0.5 text-[12px] text-neutral-500">{m.locationAddress}</p>
-                        ) : null}
-                      </div>
-                      <div className="text-end text-[12px] text-neutral-600 dark:text-neutral-300">
-                        {m.warehouseName ? (
-                          <>
-                            <span className="font-medium text-neutral-800 dark:text-neutral-100">
-                              → {m.warehouseName}
-                            </span>
-                            {m.warehouseIsDefault ? (
-                              <span className="ms-1.5 text-primary">Défaut</span>
-                            ) : null}
-                            {m.warehouseActive === false ? (
-                              <span className="ms-1.5 text-neutral-400">Inactif</span>
-                            ) : null}
-                            {m.externalLocationMissing ? (
-                              <span className="ms-1.5 font-medium text-amber-700 dark:text-amber-300">
-                                Emplacement boutique supprimé
-                              </span>
-                            ) : null}
-                          </>
-                        ) : (
-                          <span className="text-amber-600">Non lié</span>
-                        )}
-                      </div>
-                    </li>
-                  ))}
-                </ul>
-              )}
-              {canManage ? (
-                <button
-                  type="button"
-                  className={cn(sx.btnSecondary, 'mt-1')}
-                  disabled={syncBusy}
-                  onClick={() => void resyncChannelLocations()}
-                >
-                  {syncBusy ? <Loader2 className="size-3.5 animate-spin" /> : null}
-                  Resynchroniser les emplacements
-                </button>
-              ) : null}
-              {whError ? <p className="text-[12px] text-red-600">{whError}</p> : null}
-            </div>
-          </SettingsSection>
-        ) : null}
-
         <SettingsSection
-          title="Entrepôts"
-          description={
-            boutiqueMode
-              ? priorityMode
-                ? 'Entrepôts miroir boutique. Glissez pour l’ordre de fulfillment (1 = premier).'
-                : 'Entrepôts miroir boutique. Défaut / actif / ordre gérés ici.'
-              : priorityMode
-                ? 'Glissez pour définir l’ordre de fulfillment (1 = premier). L’entrepôt par défaut reste en tête.'
-                : 'Liste, création, archivage. Un seul entrepôt par défaut.'
-          }
+          title="Emplacements"
+          description="Les entrepôts et emplacements de fulfillment se gèrent dans Produits → Emplacements (création, archivage, défaut, correspondance boutique)."
         >
-          {activeWarehouses.length < 2 ? (
-            <p className="mb-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-[12px] text-amber-900 dark:border-amber-900/40 dark:bg-amber-950/30 dark:text-amber-100">
-              Créez un 2ᵉ entrepôt pour transférer du stock.
-            </p>
-          ) : null}
-          <div className="space-y-2">
-            {priorityMode && canManage ? (
-              <DndContext
-                sensors={dndSensors}
-                collisionDetection={closestCenter}
-                onDragEnd={(e) => void onWarehouseDragEnd(e)}
-              >
-                <SortableContext
-                  items={activeWarehouses.map((w) => w.id)}
-                  strategy={verticalListSortingStrategy}
-                >
-                  {activeWarehouses.map((w, index) => (
-                    <SortableWarehouseRow
-                      key={w.id}
-                      warehouse={w}
-                      rank={index + 1}
-                      canManage={canManage}
-                      canArchive={!boutiqueMode || !w.externalLocationId}
-                      onEdit={() => openWarehouseEditor(w)}
-                      onArchive={() => {
-                        void (async () => {
-                          if (!token) return
-                          setWhBusy(true)
-                          setWhError(null)
-                          try {
-                            await archiveWarehouse(token, w.id)
-                            await reload()
-                            showSuccess('Entrepôt archivé')
-                          } catch (err) {
-                            setWhError(err instanceof Error ? err.message : 'Erreur')
-                          } finally {
-                            setWhBusy(false)
-                          }
-                        })()
-                      }}
-                    />
-                  ))}
-                </SortableContext>
-              </DndContext>
-            ) : (
-              activeWarehouses.map((w) => (
-                <WarehouseListRow
-                  key={w.id}
-                  warehouse={w}
-                  canManage={canManage}
-                  canArchive={!boutiqueMode || !w.externalLocationId}
-                  showRank={false}
-                  onEdit={() => openWarehouseEditor(w)}
-                  onArchive={() => {
-                    void (async () => {
-                      if (!token) return
-                      setWhBusy(true)
-                      setWhError(null)
-                      try {
-                        await archiveWarehouse(token, w.id)
-                        await reload()
-                        showSuccess('Entrepôt archivé')
-                      } catch (err) {
-                        setWhError(err instanceof Error ? err.message : 'Erreur')
-                      } finally {
-                        setWhBusy(false)
-                      }
-                    })()
-                  }}
-                />
-              ))
-            )}
-            {!boutiqueMode && warehouses.some((w) => w.archivedAt) ? (
-              <details className="text-[12px] text-neutral-500">
-                <summary className="cursor-pointer">Archivés</summary>
-                <ul className="mt-1 space-y-1">
-                  {warehouses
-                    .filter((w) => w.archivedAt)
-                    .map((w) => (
-                      <li key={w.id} className="flex justify-between gap-2">
-                        <span>{w.name}</span>
-                        {canManage ? (
-                          <button
-                            type="button"
-                            className="underline"
-                            onClick={() => {
-                              void (async () => {
-                                if (!token) return
-                                await restoreWarehouse(token, w.id)
-                                await reload()
-                              })()
-                            }}
-                          >
-                            Restaurer
-                          </button>
-                        ) : null}
-                      </li>
-                    ))}
-                </ul>
-              </details>
-            ) : null}
-            {whError && !boutiqueMode ? (
-              <p className="text-[12px] text-red-600">{whError}</p>
-            ) : null}
-            {canManage && !boutiqueMode ? (
-              <button
-                type="button"
-                className="text-[13px] font-medium text-neutral-800 underline dark:text-neutral-100"
-                disabled={whBusy}
-                onClick={() => openWarehouseEditor()}
-              >
-                + Nouvel entrepôt
-              </button>
-            ) : null}
-          </div>
+          <Link
+            to="/app/products/locations"
+            className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-neutral-200 bg-white px-3.5 text-[13px] font-medium text-neutral-800 hover:bg-neutral-100 dark:border-neutral-600 dark:bg-neutral-900 dark:text-neutral-100 dark:hover:bg-neutral-800"
+          >
+            Ouvrir les emplacements
+            <ArrowRight className="size-4" />
+          </Link>
         </SettingsSection>
 
         <SettingsSection
@@ -817,246 +511,6 @@ export function SettingsInventoryPage() {
         <SettingsToast message={toast.message} tone={toast.tone} onDismiss={dismiss} />
       ) : null}
 
-      <Dialog
-        open={Boolean(whEditor)}
-        onOpenChange={(o) => {
-          if (!o) setWhEditor(null)
-        }}
-      >
-        <SettingsModalContent size="xl">
-          <SettingsModalHeader
-            title={whEditor?.id ? 'Modifier l’entrepôt' : 'Nouvel entrepôt'}
-            description={
-              boutiqueMode && whEditor?.externalLocationId
-                ? 'Nom et adresse viennent de la boutique. Ajustez défaut et actif ici.'
-                : 'Identité et adresse. L’ordre de priorité se règle dans la liste.'
-            }
-          />
-          <SettingsModalBody className="space-y-5">
-            {whEditor ? (
-              <>
-                {boutiqueMode && whEditor.externalLocationId ? (
-                  <div className="rounded-lg border border-neutral-200 bg-neutral-50 px-3 py-2.5 dark:border-neutral-700 dark:bg-neutral-900/50">
-                    <div className="text-[13px] font-medium text-neutral-900 dark:text-neutral-100">
-                      {whEditor.name}
-                    </div>
-                    <p className="mt-0.5 text-[12px] text-neutral-500">
-                      {[whEditor.governorate, whEditor.city, whEditor.address]
-                        .filter(Boolean)
-                        .join(' · ') || 'Adresse synchronisée depuis la boutique'}
-                    </p>
-                  </div>
-                ) : (
-                  <>
-                    <section className="space-y-3">
-                      <h3 className="text-[12px] font-semibold uppercase tracking-wide text-neutral-500">
-                        Identité
-                      </h3>
-                      <label className="block">
-                        <span className={sx.label}>Nom</span>
-                        <input
-                          className={cn(sx.control, 'mt-1.5')}
-                          placeholder="Ex. Entrepôt Tunis"
-                          value={whEditor.name ?? ''}
-                          onChange={(e) =>
-                            setWhEditor((prev) =>
-                              prev ? { ...prev, name: e.target.value } : prev,
-                            )
-                          }
-                        />
-                      </label>
-                    </section>
-
-                    <section className="space-y-3 border-t border-neutral-100 pt-4 dark:border-neutral-800">
-                      <h3 className="text-[12px] font-semibold uppercase tracking-wide text-neutral-500">
-                        Adresse
-                      </h3>
-                      <div className="grid gap-3 sm:grid-cols-2">
-                        <label className="block">
-                          <span className={sx.label}>Gouvernorat</span>
-                          <select
-                            className={cn(sx.control, 'mt-1.5')}
-                            value={whEditor.governorate ?? ''}
-                            onChange={(e) =>
-                              setWhEditor((prev) =>
-                                prev ? { ...prev, governorate: e.target.value } : prev,
-                              )
-                            }
-                          >
-                            <option value="">Choisir…</option>
-                            {whEditor.governorate &&
-                            !(TN_GOVERNORATES as readonly string[]).includes(
-                              whEditor.governorate,
-                            ) ? (
-                              <option value={whEditor.governorate}>
-                                {whEditor.governorate}
-                              </option>
-                            ) : null}
-                            {TN_GOVERNORATES.map((g) => (
-                              <option key={g} value={g}>
-                                {g}
-                              </option>
-                            ))}
-                          </select>
-                        </label>
-                        <label className="block">
-                          <span className={sx.label}>Ville</span>
-                          <input
-                            className={cn(sx.control, 'mt-1.5')}
-                            value={whEditor.city ?? ''}
-                            onChange={(e) =>
-                              setWhEditor((prev) =>
-                                prev ? { ...prev, city: e.target.value } : prev,
-                              )
-                            }
-                          />
-                        </label>
-                        <label className="block sm:col-span-2">
-                          <span className={sx.label}>Adresse</span>
-                          <input
-                            className={cn(sx.control, 'mt-1.5')}
-                            value={whEditor.address ?? ''}
-                            onChange={(e) =>
-                              setWhEditor((prev) =>
-                                prev ? { ...prev, address: e.target.value } : prev,
-                              )
-                            }
-                          />
-                        </label>
-                        <label className="block sm:col-span-2">
-                          <span className={sx.label}>Téléphone</span>
-                          <input
-                            className={cn(sx.control, 'mt-1.5')}
-                            placeholder="+216 …"
-                            value={whEditor.phone ?? ''}
-                            onChange={(e) =>
-                              setWhEditor((prev) =>
-                                prev ? { ...prev, phone: e.target.value } : prev,
-                              )
-                            }
-                          />
-                        </label>
-                      </div>
-                    </section>
-                  </>
-                )}
-
-                <section className="space-y-1 border-t border-neutral-100 pt-3 dark:border-neutral-800">
-                  <div className="flex items-center justify-between gap-4 py-2.5">
-                    <div className="min-w-0">
-                      <div className={sx.label}>Utiliser l’adresse de l’entrepôt comme expéditeur</div>
-                      <p className={sx.help}>
-                        Sur les bordereaux de cet entrepôt, remplace l’adresse Entreprise.
-                      </p>
-                    </div>
-                    <Switch
-                      checked={Boolean(whEditor.useAsSender)}
-                      onCheckedChange={(v) =>
-                        setWhEditor((prev) => (prev ? { ...prev, useAsSender: v } : prev))
-                      }
-                      aria-label="Utiliser adresse entrepôt comme expéditeur"
-                    />
-                  </div>
-                  <div className="flex items-center justify-between gap-4 py-2.5">
-                    <div className="min-w-0">
-                      <div className={sx.label}>Entrepôt par défaut</div>
-                      <p className={sx.help}>Premier servi · règle « par défaut » / priorité.</p>
-                    </div>
-                    <Switch
-                      checked={Boolean(whEditor.isDefault)}
-                      onCheckedChange={(v) =>
-                        setWhEditor((prev) => (prev ? { ...prev, isDefault: v } : prev))
-                      }
-                      aria-label="Entrepôt par défaut"
-                    />
-                  </div>
-                  <div className="flex items-center justify-between gap-4 border-t border-neutral-100 py-2.5 dark:border-neutral-800">
-                    <div className="min-w-0">
-                      <div className={sx.label}>Actif</div>
-                      <p className={sx.help}>Inclus dans le choix d’entrepôt à la confirmation.</p>
-                    </div>
-                    <Switch
-                      checked={whEditor.active !== false}
-                      onCheckedChange={(v) =>
-                        setWhEditor((prev) => (prev ? { ...prev, active: v } : prev))
-                      }
-                      aria-label="Actif"
-                    />
-                  </div>
-                </section>
-
-                {whError ? <p className="text-[12px] text-red-600">{whError}</p> : null}
-              </>
-            ) : null}
-          </SettingsModalBody>
-          <SettingsModalFooter>
-            <button type="button" className={sx.btnSecondary} onClick={() => setWhEditor(null)}>
-              Annuler
-            </button>
-            <button
-              type="button"
-              className={sx.btnPrimary}
-              disabled={
-                whBusy ||
-                (boutiqueMode && whEditor?.externalLocationId
-                  ? false
-                  : !whEditor?.name?.trim() || !whEditor?.governorate?.trim())
-              }
-              onClick={() => {
-                void (async () => {
-                  if (!token || !whEditor) return
-                  const channelLockedWh = Boolean(
-                    boutiqueMode && whEditor.externalLocationId,
-                  )
-                  if (
-                    !channelLockedWh &&
-                    (!whEditor.name?.trim() || !whEditor.governorate?.trim())
-                  ) {
-                    return
-                  }
-                  setWhBusy(true)
-                  setWhError(null)
-                  try {
-                    if (channelLockedWh && whEditor.id) {
-                      await updateWarehouse(token, whEditor.id, {
-                        active: whEditor.active !== false,
-                        isDefault: Boolean(whEditor.isDefault),
-                        useAsSender: Boolean(whEditor.useAsSender),
-                      })
-                    } else {
-                      const payload = {
-                        name: whEditor.name!.trim(),
-                        governorate: whEditor.governorate!.trim(),
-                        city: whEditor.city || null,
-                        address: whEditor.address || null,
-                        phone: whEditor.phone || null,
-                        active: whEditor.active !== false,
-                        isDefault: Boolean(whEditor.isDefault),
-                        useAsSender: Boolean(whEditor.useAsSender),
-                      }
-                      if (whEditor.id) {
-                        await updateWarehouse(token, whEditor.id, payload)
-                      } else {
-                        await createWarehouse(token, payload)
-                      }
-                    }
-                    setWhEditor(null)
-                    await reload()
-                    showSuccess('Entrepôt enregistré')
-                  } catch (err) {
-                    setWhError(err instanceof Error ? err.message : 'Erreur')
-                  } finally {
-                    setWhBusy(false)
-                  }
-                })()
-              }}
-            >
-              {whBusy ? <Loader2 className="size-3.5 animate-spin" /> : null}
-              Enregistrer
-            </button>
-          </SettingsModalFooter>
-        </SettingsModalContent>
-      </Dialog>
 
       <Dialog open={switchOpen} onOpenChange={setSwitchOpen}>
         <SettingsModalContent size="md">
@@ -1135,139 +589,6 @@ export function SettingsInventoryPage() {
         </SettingsModalContent>
       </Dialog>
     </>
-  )
-}
-
-function SortableWarehouseRow({
-  warehouse,
-  rank,
-  canManage,
-  canArchive = true,
-  onEdit,
-  onArchive,
-}: {
-  warehouse: WarehouseRow
-  rank: number
-  canManage: boolean
-  canArchive?: boolean
-  onEdit: () => void
-  onArchive: () => void
-}) {
-  const { attributes, listeners, setNodeRef, transform, transition, isDragging } =
-    useSortable({ id: warehouse.id })
-  const style = {
-    transform: CSS.Transform.toString(transform),
-    transition,
-  }
-  return (
-    <div ref={setNodeRef} style={style} className={cn(isDragging && 'z-10 opacity-90')}>
-      <WarehouseListRow
-        warehouse={warehouse}
-        canManage={canManage}
-        canArchive={canArchive}
-        showRank
-        rank={rank}
-        dragHandleProps={{ attributes, listeners }}
-        onEdit={onEdit}
-        onArchive={onArchive}
-      />
-    </div>
-  )
-}
-
-function WarehouseListRow({
-  warehouse,
-  canManage,
-  canArchive = true,
-  showRank,
-  rank,
-  dragHandleProps,
-  onEdit,
-  onArchive,
-}: {
-  warehouse: WarehouseRow
-  canManage: boolean
-  canArchive?: boolean
-  showRank: boolean
-  rank?: number
-  dragHandleProps?: {
-    attributes: ReturnType<typeof useSortable>['attributes']
-    listeners: ReturnType<typeof useSortable>['listeners']
-  }
-  onEdit: () => void
-  onArchive: () => void
-}) {
-  const locationBits = [warehouse.governorate, warehouse.city].filter(Boolean).join(' · ')
-  return (
-    <div
-      className={cn(
-        'flex items-center gap-2 rounded-lg border border-neutral-200 bg-white px-2.5 py-2 dark:border-neutral-700 dark:bg-neutral-900',
-        !warehouse.active && 'opacity-60',
-      )}
-    >
-      {showRank ? (
-        <button
-          type="button"
-          className="flex shrink-0 cursor-grab touch-none items-center gap-1 rounded px-1 py-0.5 text-neutral-400 hover:bg-neutral-100 hover:text-neutral-600 active:cursor-grabbing dark:hover:bg-neutral-800"
-          aria-label="Réordonner"
-          {...(dragHandleProps?.attributes ?? {})}
-          {...(dragHandleProps?.listeners ?? {})}
-        >
-          <GripVertical className="size-4" strokeWidth={1.75} />
-          <span className="min-w-[1.25rem] text-center text-[12px] font-semibold tabular-nums text-neutral-500">
-            {rank}
-          </span>
-        </button>
-      ) : null}
-      <div className="min-w-0 flex-1">
-        <div className="flex flex-wrap items-center gap-1.5">
-          <span className="truncate text-[13px] font-medium text-neutral-900 dark:text-neutral-100">
-            {warehouse.name}
-          </span>
-          {warehouse.isDefault ? (
-            <span className="rounded bg-primary/10 px-1.5 py-0.5 text-[11px] font-medium text-primary">
-              Défaut
-            </span>
-          ) : null}
-          {warehouse.externalLocationMissing ? (
-            <span
-              className="rounded bg-amber-100 px-1.5 py-0.5 text-[11px] font-medium text-amber-900 dark:bg-amber-950/50 dark:text-amber-200"
-              title="Réassignez les commandes ouvertes avant de désactiver"
-            >
-              Emplacement boutique supprimé
-            </span>
-          ) : null}
-          {!warehouse.active ? (
-            <span className="rounded bg-neutral-100 px-1.5 py-0.5 text-[11px] text-neutral-500 dark:bg-neutral-800">
-              Inactif
-            </span>
-          ) : null}
-        </div>
-        {locationBits ? (
-          <p className="mt-0.5 truncate text-[12px] text-neutral-500">{locationBits}</p>
-        ) : null}
-      </div>
-      {canManage ? (
-        <div className="flex shrink-0 items-center gap-1">
-          <button
-            type="button"
-            className="rounded px-2 py-1 text-[12px] font-medium text-neutral-700 hover:bg-neutral-100 dark:text-neutral-200 dark:hover:bg-neutral-800"
-            onClick={onEdit}
-          >
-            Modifier
-          </button>
-          {canArchive ? (
-            <button
-              type="button"
-              className="rounded px-2 py-1 text-[12px] font-medium text-red-600 hover:bg-red-50 dark:hover:bg-red-950/40"
-              onClick={onArchive}
-            >
-              Archiver
-            </button>
-          ) : null}
-        </div>
-      ) : null}
-    </div>
   )
 }
 

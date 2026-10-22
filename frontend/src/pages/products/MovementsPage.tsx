@@ -1,13 +1,16 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Link } from 'react-router-dom'
-import { Download, Loader2, Search } from 'lucide-react'
+import { Link, useSearchParams } from 'react-router-dom'
+import { Download, Loader2, Search, X } from 'lucide-react'
 
 import { useAuth } from '@/auth/auth-context'
 import { dt, dtFont } from '@/components/data-table'
 import { formatOrderRef } from '@/lib/format-order-ref'
+import { useI18n } from '@/lib/i18n'
 import {
+  fetchCategories,
   fetchTenantMovements,
   fetchWarehouses,
+  type CategoryRow,
   type TenantMovementRow,
   type WarehouseRow,
 } from '@/lib/inventory-api'
@@ -34,6 +37,8 @@ const TYPE_FR: Record<string, string> = Object.fromEntries(
 
 export function MovementsPage() {
   const { token } = useAuth()
+  const { t } = useI18n()
+  const [searchParams] = useSearchParams()
   const [items, setItems] = useState<TenantMovementRow[]>([])
   const [total, setTotal] = useState(0)
   const [page, setPage] = useState(1)
@@ -46,6 +51,9 @@ export function MovementsPage() {
   const [to, setTo] = useState('')
   const [warehouseId, setWarehouseId] = useState('')
   const [warehouses, setWarehouses] = useState<WarehouseRow[]>([])
+  const [categories, setCategories] = useState<CategoryRow[]>([])
+  const [categoryId, setCategoryId] = useState('')
+  const [variantId, setVariantId] = useState(() => searchParams.get('variantId') ?? '')
   const pageSize = 50
 
   const reload = useCallback(async () => {
@@ -60,6 +68,8 @@ export function MovementsPage() {
           from: from || undefined,
           to: to || undefined,
           warehouseId: warehouseId || undefined,
+          categoryId: categoryId || undefined,
+          variantId: variantId || undefined,
           page,
           pageSize,
         }),
@@ -73,11 +83,34 @@ export function MovementsPage() {
     } finally {
       setLoading(false)
     }
-  }, [token, type, q, from, to, warehouseId, page])
+  }, [token, type, q, from, to, warehouseId, categoryId, variantId, page])
 
   useEffect(() => {
     void reload()
   }, [reload])
+
+  useEffect(() => {
+    if (!token) return
+    let cancelled = false
+    fetchCategories(token)
+      .then((rows) => {
+        if (!cancelled) setCategories(rows.filter((c) => !c.archivedAt))
+      })
+      .catch(() => undefined)
+    return () => {
+      cancelled = true
+    }
+  }, [token])
+
+  const variantLabel = variantId
+    ? (() => {
+        const first = items.find((r) => r.variantId === variantId)
+        if (!first) return variantId
+        return first.variantTitle && first.variantTitle !== first.productTitle
+          ? `${first.productTitle} — ${first.variantTitle}`
+          : first.productTitle
+      })()
+    : ''
 
   useEffect(() => {
     const t = window.setTimeout(() => {
@@ -176,6 +209,7 @@ export function MovementsPage() {
         <select
           className={filterSelect}
           value={warehouseId}
+          aria-label={t('products.movements.filter.location')}
           onChange={(e) => {
             setWarehouseId(e.target.value)
             setPage(1)
@@ -188,6 +222,38 @@ export function MovementsPage() {
             </option>
           ))}
         </select>
+        <select
+          className={filterSelect}
+          value={categoryId}
+          aria-label={t('products.movements.filter.category')}
+          onChange={(e) => {
+            setCategoryId(e.target.value)
+            setPage(1)
+          }}
+        >
+          <option value="">{t('products.movements.filter.allCategories')}</option>
+          {categories.map((c) => (
+            <option key={c.id} value={c.id}>
+              {c.name}
+            </option>
+          ))}
+        </select>
+        {variantId ? (
+          <span className="inline-flex h-8 items-center gap-1.5 rounded-full border border-neutral-900 bg-neutral-900 ps-3 pe-1.5 text-[12px] font-medium text-white dark:border-neutral-100 dark:bg-neutral-100 dark:text-neutral-900">
+            {t('products.movements.variantChip', { label: variantLabel })}
+            <button
+              type="button"
+              aria-label={t('common.close')}
+              className="inline-flex size-5 items-center justify-center rounded-full hover:bg-white/20 dark:hover:bg-black/10"
+              onClick={() => {
+                setVariantId('')
+                setPage(1)
+              }}
+            >
+              <X className="size-3" />
+            </button>
+          </span>
+        ) : null}
         <input
           type="date"
           className={filterSelect}
