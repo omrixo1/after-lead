@@ -25,6 +25,7 @@ import {
   KpiCard,
 } from '@afterlead/ui'
 
+import { HomePageSkeleton } from '@/components/skeletons/page-skeletons'
 import { useAuth } from '@/auth/auth-context'
 import {
   fetchDashboardOverview,
@@ -387,13 +388,7 @@ export function HomePage() {
       {error ? <p className="text-[13px] text-red-600 dark:text-red-400">{error}</p> : null}
 
       {loading && !data ? (
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5" aria-hidden>
-          {Array.from({ length: 10 }).map((_, i) => (
-            <div key={i} className={cn(CARD_CLASS, 'h-[104px] animate-pulse')} />
-          ))}
-          <div className={cn(CARD_CLASS, 'h-[260px] animate-pulse sm:col-span-2 lg:col-span-3')} />
-          <div className={cn(CARD_CLASS, 'h-[260px] animate-pulse sm:col-span-2 lg:col-span-2')} />
-        </div>
+        <HomePageSkeleton />
       ) : data && k ? (
         <>
           {/* 1. KPI */}

@@ -1,6 +1,7 @@
 import { useMemo, useState, type ReactNode } from 'react'
 import { MessageCircle, Phone, X } from 'lucide-react'
 
+import { DrawerSkeleton } from '@/components/skeletons/page-skeletons'
 import type { MembershipRole } from '@/auth/types'
 import { dt, type StatusTone } from '@/components/data-table'
 import {
@@ -270,6 +271,8 @@ export function OrderDrawer({
                 ) : null}
               </SheetDescription>
             </SheetHeader>
+
+            {detailLoading && !detail ? <DrawerSkeleton /> : null}
 
             {order.status === 'stock' && (shortages?.length || order.stockHoldReason) ? (
               <div className="border-b border-amber-200 bg-amber-50 px-4 py-2.5 text-[12px] text-amber-950 dark:border-amber-900/50 dark:bg-amber-950/30 dark:text-amber-100">

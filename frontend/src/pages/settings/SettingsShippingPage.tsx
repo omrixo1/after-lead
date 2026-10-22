@@ -1,6 +1,8 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { AlertTriangle } from 'lucide-react'
+
+import { AsyncBoundary } from '@afterlead/ui'
 
 import { useAuth } from '@/auth/auth-context'
 import { Time24Input } from '@/components/ui/time-24-input'
@@ -63,6 +65,7 @@ export function SettingsShippingPage() {
   const [baseline, setBaseline] = useState<ShippingSettings | null>(null)
   const [company, setCompany] = useState<TenantCompany | null>(null)
   const [loading, setLoading] = useState(true)
+  const [loadError, setLoadError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
 
   const dirty = useMemo(() => {
@@ -76,32 +79,33 @@ export function SettingsShippingPage() {
     return () => dirtyCtx?.setDirty(false)
   }, [dirty, canManage, dirtyCtx])
 
-  useEffect(() => {
+  const load = useCallback(async () => {
     if (!token) return
-    let cancelled = false
-    ;(async () => {
-      try {
-        setLoading(true)
-        const [s, co] = await Promise.all([
-          fetchShippingSettings(token),
-          fetchCompany(token).catch(() => null),
-        ])
-        if (cancelled) return
-        const norm = normalizeSettings(s)
-        setSettings(norm)
-        setBaseline(norm)
-        setCompany(co)
-      } catch (e) {
-        if (!cancelled) showError(e instanceof Error ? e.message : 'Erreur chargement')
-      } finally {
-        if (!cancelled) setLoading(false)
-      }
-    })()
-    return () => {
-      cancelled = true
+    setLoading(true)
+    setLoadError(null)
+    try {
+      const [s, co] = await Promise.all([
+        fetchShippingSettings(token),
+        fetchCompany(token).catch(() => null),
+      ])
+      const norm = normalizeSettings(s)
+      setSettings(norm)
+      setBaseline(norm)
+      setCompany(co)
+    } catch (e) {
+      // Échec : état d’erreur avec Réessayer — jamais un skeleton infini.
+      setLoadError(e instanceof Error ? e.message : 'Erreur chargement')
+    } finally {
+      setLoading(false)
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [token])
+
+  useEffect(() => {
+    const id = setTimeout(() => {
+      void load()
+    }, 0)
+    return () => clearTimeout(id)
+  }, [load])
 
   async function save() {
     if (!token || !settings || !canManage) return
@@ -118,7 +122,21 @@ export function SettingsShippingPage() {
     }
   }
 
-  if (loading || !settings) return <SettingsPageSkeleton />
+  if (!settings) {
+    return (
+      <AsyncBoundary
+        loading={loading}
+        error={loadError}
+        onRetry={() => void load()}
+        skeleton={<SettingsPageSkeleton />}
+        errorTitle="Impossible de charger les réglages de livraison."
+        errorMessage={loadError ?? undefined}
+        retryLabel="Réessayer"
+      >
+        <SettingsPageSkeleton />
+      </AsyncBoundary>
+    )
+  }
 
   const senderSummary = companySenderSummary(company)
   const senderReady = company?.senderReady === true

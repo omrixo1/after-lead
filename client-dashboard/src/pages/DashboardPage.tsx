@@ -1,7 +1,14 @@
-import { useEffect, useState } from 'react'
-import { Loader2 } from 'lucide-react'
+import { useCallback, useEffect, useState } from 'react'
 
-import { KpiCard, ORDER_STATUS_TONE, PageHeader, StatusBadge } from '@afterlead/ui'
+import {
+  AsyncBoundary,
+  KpiCard,
+  ORDER_STATUS_TONE,
+  PageHeader,
+  Skeleton,
+  SkeletonKpi,
+  StatusBadge,
+} from '@afterlead/ui'
 
 import { useAuth } from '@/auth/auth-context'
 import { apiFetch } from '@/lib/api'
@@ -26,20 +33,47 @@ export function DashboardPage() {
   const { token } = useAuth()
   const [data, setData] = useState<DashboardSummary | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [loading, setLoading] = useState(true)
 
-  useEffect(() => {
+  const load = useCallback(() => {
     if (!token) return
+    setLoading(true)
+    setError(null)
     apiFetch<DashboardSummary>('/platform/dashboard', { token })
       .then(setData)
       .catch((err: Error) => setError(err.message))
+      .finally(() => setLoading(false))
   }, [token])
 
-  if (error) return <p className="text-sm text-red-600">{error}</p>
+  useEffect(() => {
+    load()
+  }, [load])
+
   if (!data) {
     return (
-      <div className="flex items-center gap-2 text-sm text-neutral-500">
-        <Loader2 className="size-4 animate-spin" /> Chargement…
-      </div>
+      <AsyncBoundary
+        loading={loading}
+        error={error}
+        onRetry={load}
+        errorTitle="Impossible de charger le tableau de bord."
+        errorMessage={error ?? undefined}
+        skeleton={
+          <div aria-busy="true" className="space-y-6">
+            <div className="space-y-2">
+              <Skeleton className="h-6 w-44 rounded-md" />
+              <Skeleton variant="line" className="w-64 max-w-full" />
+            </div>
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+              {Array.from({ length: 4 }).map((_, i) => (
+                <SkeletonKpi key={i} />
+              ))}
+            </div>
+            <Skeleton className="h-56 rounded-xl" />
+          </div>
+        }
+      >
+        <div />
+      </AsyncBoundary>
     )
   }
 

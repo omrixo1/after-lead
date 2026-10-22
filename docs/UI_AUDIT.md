@@ -158,6 +158,68 @@ boutons bruts `<button`, classes hex arbitraires `-[#…]`, tailles de texte
   Playwright dans le repo) — la régression repose sur les tests DOM
   (Button), le typecheck strict et les captures avant/après de la passe.
 
+## Skeletons de chargement — primitives partagées et audit par route
+
+Primitives uniques dans `packages/ui` (`@afterlead/ui`) : `Skeleton`
+(line/block/circle/avatar), `SkeletonText`, `SkeletonCard`, `SkeletonTable`
+(largeurs de colonnes réelles), `SkeletonKpi`, `SkeletonForm`,
+`SkeletonTabs`, `SkeletonAvatar`, `SkeletonListRow`. Même tokens neutres,
+radius md et shimmer subtil (`.motion-shimmer`, coupé en reduced motion).
+Les anciens fichiers `components/ui/Skeleton.tsx` (marchand + admin)
+ré-exportent le package — aucun doublon d’implémentation.
+
+Comportement unique : `AsyncBoundary` (`packages/ui`) — skeleton seulement
+si le chargement dépasse 150 ms, conservé au moins 300 ms une fois affiché,
+fondu 180 ms vers le contenu, re-fetch = contenu conservé + spinner,
+timeout 10 s ou erreur = état « Impossible de charger… Réessayer »
+(jamais de skeleton infini), données vides = état vide métier (pas un
+skeleton). Règles testées dans
+`frontend/src/components/ui/async-boundary.test.tsx` (6 tests).
+
+Statuts : **matched** = skeleton miroir de la mise en page réelle ;
+**generic** = skeleton partagé de la famille (section réglages, tableau
+générique du shell) ; **missing** = spinner/texte seul.
+
+### Marchand — frontend/src (routes)
+
+| Route | Skeleton | Statut |
+|---|---|---|
+| `/app` (Accueil) | `HomePageSkeleton` (filtres + KPI 5 col. + graphiques), routeur + page | matched |
+| `/app/orders` | `TablePageSkeleton` (colonnes commandes) routeur ; tableau interne | matched |
+| `/app/orders/confirmation` | File : état de chargement interne + reconnexion auto | generic |
+| `/app/orders/supervision` | `TablePageSkeleton` routeur | matched |
+| `/app/orders/returns` | `TablePageSkeleton` routeur | matched |
+| `/app/orders/manifests` | `TablePageSkeleton` routeur | matched |
+| `/app/products` (+ `:id`) | `TablePageSkeleton` routeur ; `DetailPageSkeleton` dispo. | matched |
+| `/app/products/inventory` | `TablePageSkeleton` routeur + indicateur interne | matched |
+| `/app/products/movements` | `TablePageSkeleton` routeur | matched |
+| `/app/products/stock-sync` | `TablePageSkeleton` routeur | matched |
+| `/app/products/categories` | `TablePageSkeleton` routeur | matched |
+| `/app/products/locations` | `TablePageSkeleton` routeur | matched |
+| `/app/products/catalog-sync` | `TablePageSkeleton` routeur | matched |
+| `/app/settings/*` (profil, entreprise, canaux, intégrations, users, teams, presence, workflow, confirmation, inventaire, apparence, notifications, sécurité) | `SettingsPageSkeleton` (section libellé 280 px + champs) via `LazySettings` et les pages | matched |
+| `/app/settings/livraison` | `SettingsPageSkeleton` + `AsyncBoundary` (erreur + Réessayer) — corrige le skeleton infini quand `/shipping/settings` échoue | matched |
+| `/app/settings/workflow/transporteurs` | `SettingsPageSkeleton` (formulaire) | matched |
+| Hors shell (`/login`, `/verifier-email`, scan, courier, invite) | `ShellSkeleton` / fallback nul volontaire (pages légères) | generic |
+| Drawer commande (`OrderDrawer`) | `DrawerSkeleton` (en-tête + formulaire) quand le détail charge | matched |
+| Dialogues commandes (entrepôt, préparation) | États internes compacts (spinner in-dialog) | generic |
+
+### Admin — client-dashboard/src (routes)
+
+| Route | Skeleton | Statut |
+|---|---|---|
+| `/` (Tableau de bord) | `AsyncBoundary` + `SkeletonKpi` ×4 + bloc graphique | matched |
+| `/merchants`, `/merchants/:tenantId` | `SkeletonTable` aux 7 colonnes réelles | matched |
+| `/monitoring` | Cartes internes | generic |
+| `/integrations`, `/integrations/:provider` | Skeletons plateforme (`platform-skeletons`) | generic |
+| `/requests`, `/admins`, `/audit`, `/settings/company` | `AdminTableSkeleton` / `AuditTableSkeleton` (`platform-skeletons`) | matched |
+| Sessions / invitations | `SessionListSkeleton` / `InvitationTableSkeleton` | matched |
+| `/login` et hors shell | `ShellSkeleton` | generic |
+
+> `admin-dashboard/` (ancien dossier, hors workspaces et hors `verify`)
+> conserve sa copie locale historique ; l’admin livré est
+> `client-dashboard`, aligné sur `@afterlead/ui`.
+
 ## Règles à appliquer pour tout nouveau code
 
 1. Aucun `<button>` brut : `Button` / `IconButton` uniquement (lint error).

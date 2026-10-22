@@ -152,6 +152,19 @@
   animation: motion-shimmer 1.6s infinite;
 }
 
+/* Fondu d’entrée skeleton → contenu (AsyncBoundary, 180 ms). */
+@keyframes motion-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+.async-boundary-enter {
+  animation: motion-fade-in var(--motion-duration-base) var(--motion-ease-standard);
+}
+
 /* Animations réduites : réglage Apparence ou préférence système. */
 [data-motion='reduced'] .motion-row-enter,
 [data-motion='reduced'] .motion-row-highlight,
@@ -159,7 +172,8 @@
 [data-motion='reduced'] .motion-flash-warn,
 [data-motion='reduced'] .motion-flash-err,
 [data-motion='reduced'] .motion-shake,
-[data-motion='reduced'] .motion-shimmer::after {
+[data-motion='reduced'] .motion-shimmer::after,
+[data-motion='reduced'] .async-boundary-enter {
   animation: none !important;
 }
 @media (prefers-reduced-motion: reduce) {
@@ -169,7 +183,8 @@
   :root:not([data-motion='normal']) .motion-flash-warn,
   :root:not([data-motion='normal']) .motion-flash-err,
   :root:not([data-motion='normal']) .motion-shake,
-  :root:not([data-motion='normal']) .motion-shimmer::after {
+  :root:not([data-motion='normal']) .motion-shimmer::after,
+  :root:not([data-motion='normal']) .async-boundary-enter {
     animation: none !important;
   }
   :root:not([data-motion='normal']) .motion-press,

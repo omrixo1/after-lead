@@ -12,6 +12,8 @@ import {
   Upload,
 } from 'lucide-react'
 
+import { SkeletonTable } from '@afterlead/ui'
+
 import { canManageApps } from '@/auth/access'
 import { useAuth } from '@/auth/auth-context'
 import { dt, dtFont } from '@/components/data-table'
@@ -800,8 +802,13 @@ export function InventoryPage() {
             </table>
           )
         ) : loading ? (
-          <div className={cn('flex items-center justify-center gap-2 py-16 text-[13px]', dt.secondary)}>
-            <Loader2 className="size-4 animate-spin" /> Chargement…
+          <div className="p-3">
+            <SkeletonTable
+              rows={8}
+              columnWidths={['40px', '2fr', '1fr', '90px', '90px', '90px', '90px', '80px', '40px', '40px']}
+              cellKinds={['icon', 'long', 'medium', 'money', 'money', 'money', 'money', 'short', 'icon', 'icon']}
+              doubleLineColumns={[1]}
+            />
           </div>
         ) : (
           <table className="w-full text-left text-[12.5px]">

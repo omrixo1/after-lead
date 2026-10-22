@@ -4,7 +4,7 @@ import { Loader2, Plus, Stethoscope } from 'lucide-react'
 
 import { useAuth } from '@/auth/auth-context'
 import { Button } from '@/components/ui/button'
-import { PageHeader } from '@afterlead/ui'
+import { PageHeader, SkeletonTable } from '@afterlead/ui'
 import {
   Dialog,
   DialogContent,
@@ -85,10 +85,12 @@ export function MerchantsPage() {
         }
       />
       {error ? <p className="text-sm text-red-600">{error}</p> : null}
-      {loading ? (
-        <div className="flex items-center gap-2 text-sm text-neutral-500">
-          <Loader2 className="size-4 animate-spin" /> Chargement…
-        </div>
+      {loading && rows.length === 0 ? (
+        <SkeletonTable
+          rows={6}
+          columnWidths={['1.4fr', '1.4fr', '0.7fr', '0.7fr', '0.8fr', '0.8fr', '120px']}
+          cellKinds={['long', 'medium', 'short', 'short', 'short', 'badge', 'icon']}
+        />
       ) : (
         <div className="overflow-hidden rounded-2xl border border-neutral-200 bg-white dark:border-neutral-800 dark:bg-neutral-900">
           <table className="w-full text-[13px]">
