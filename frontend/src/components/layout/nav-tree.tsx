@@ -6,6 +6,7 @@ import {
   useLayoutEffect,
   useRef,
   useState,
+  useSyncExternalStore,
   type ReactNode,
   type RefObject,
 } from 'react'
@@ -17,11 +18,11 @@ import { cn } from '@/lib/utils'
  * Sous-navigation en arborescence (barre latérale principale et Réglages).
  *
  * Règles (maquette) :
- * - une ligne verticale fine (1 px) démarre juste sous l’icône du parent,
+ * - une ligne verticale fine démarre juste sous l’icône du parent,
  *   alignée sur son centre horizontal ;
  * - seul l’enfant ACTIF reçoit un connecteur : la ligne tourne à angle
- *   arrondi vers la droite et se termine par une petite flèche contre
- *   l’enfant, qui porte un fond « pill » ;
+ *   arrondi vers la droite et se termine par un petit chevron ouvert
+ *   contre l’enfant, qui porte un fond « pill » ;
  * - au survol d’un autre enfant, un second connecteur + pill apparaissent
  *   en plus ; la ligne descend alors jusqu’au plus bas des deux, puis
  *   s’efface en 120 ms à la sortie ;
@@ -29,7 +30,10 @@ import { cn } from '@/lib/utils'
  *   ligne ne dépasse jamais l’enfant connecté le plus bas.
  *
  * Rendu : un seul SVG superposé, recalculé depuis les positions réelles
- * des éléments (aucune bordure par enfant).
+ * des éléments. Chaque connecteur est UN seul path SVG (verticale →
+ * coude quadratique rayon 8 → horizontale → chevron en deux traits),
+ * stroke 1.25 px aux extrémités arrondies, coordonnées arrondies au
+ * demi-pixel pour un trait net en 1x comme en Retina.
  */
 
 type Elbow = { y: number; tipX: number; kind: 'active' | 'hover' }
@@ -50,10 +54,17 @@ type NavTreeContextValue = {
 
 const NavTreeContext = createContext<NavTreeContextValue | null>(null)
 
-const ELBOW_RADIUS = 6
-const ARROW_LEN = 6
-const ARROW_HALF = 3.2
+const ELBOW_RADIUS = 8
+/** Chevron ouvert : deux traits d’environ 4–5 px depuis la pointe. */
+const CHEVRON_DX = 4
+const CHEVRON_DY = 2.8
+/** Écart entre la pointe du chevron et le bord de la pill. */
+const TIP_GAP = 6
 const HOVER_FADE_MS = 120
+const HOVER_DRAW_MS = 180
+
+/** Arrondi au demi-pixel le plus proche (trait net 1x / Retina). */
+const snapHalf = (v: number) => Math.round(v * 2) / 2
 
 export function NavTreeGroup({
   anchorRef,
@@ -76,6 +87,15 @@ export function NavTreeGroup({
   const fadeTimer = useRef<number | null>(null)
   const [geometry, setGeometry] = useState<Geometry | null>(null)
   const geometryRef = useRef<Geometry | null>(null)
+  const reducedMotion = useSyncExternalStore(
+    (onChange) => {
+      const mq = window.matchMedia('(prefers-reduced-motion: reduce)')
+      mq.addEventListener('change', onChange)
+      return () => mq.removeEventListener('change', onChange)
+    },
+    () => window.matchMedia('(prefers-reduced-motion: reduce)').matches,
+    () => false,
+  )
 
   const publishGeometry = useCallback((next: Geometry | null) => {
     const prev = geometryRef.current
@@ -118,14 +138,20 @@ export function NavTreeGroup({
       setHoverId(id)
     } else {
       // Disparition en fondu (120 ms) avant retrait du connecteur.
+      const fadeMs = reducedMotion ? 0 : HOVER_FADE_MS
+      if (fadeMs === 0) {
+        setHoverId(null)
+        setHoverFading(false)
+        return
+      }
       setHoverFading(true)
       fadeTimer.current = window.setTimeout(() => {
         setHoverId(null)
         setHoverFading(false)
         fadeTimer.current = null
-      }, HOVER_FADE_MS)
+      }, fadeMs)
     }
-  }, [])
+  }, [reducedMotion])
 
   useEffect(
     () => () => {
@@ -149,8 +175,10 @@ export function NavTreeGroup({
     const icon = anchor.querySelector('svg') ?? anchor
     const iRect = icon.getBoundingClientRect()
     const rtl = getComputedStyle(container).direction === 'rtl'
-    const lineX = iRect.left + iRect.width / 2 - cRect.left
-    const startY = iRect.bottom - cRect.top + 6
+    // Centré exactement sous l’icône parente, arrondi au demi-pixel.
+    const lineX = snapHalf(iRect.left + iRect.width / 2 - cRect.left)
+    const startY = snapHalf(iRect.bottom - cRect.top + 6)
+    const s = rtl ? -1 : 1
 
     const elbows: Elbow[] = []
     const addElbow = (id: string | null, kind: Elbow['kind']) => {
@@ -161,8 +189,10 @@ export function NavTreeGroup({
       if (r.height === 0) return
       const edge = rtl ? r.right - cRect.left : r.left - cRect.left
       elbows.push({
-        y: r.top + r.height / 2 - cRect.top,
-        tipX: rtl ? edge + 4 : edge - 4,
+        // Centré verticalement sur le texte de l’élément, demi-pixel.
+        y: snapHalf(r.top + r.height / 2 - cRect.top),
+        // Pointe du chevron 6 px avant la pill.
+        tipX: snapHalf(edge - s * TIP_GAP),
         kind,
       })
     }
@@ -189,12 +219,19 @@ export function NavTreeGroup({
     if (!container) return
     const observer = new ResizeObserver(() => measure())
     observer.observe(container)
+    if (anchorRef.current) observer.observe(anchorRef.current)
     window.addEventListener('resize', measure)
+    // Chargement des polices : les métriques changent, on recalcule.
+    let cancelled = false
+    document.fonts?.ready.then(() => {
+      if (!cancelled) measure()
+    }).catch(() => undefined)
     return () => {
+      cancelled = true
       observer.disconnect()
       window.removeEventListener('resize', measure)
     }
-  }, [measure])
+  }, [measure, anchorRef])
 
   const ctx: NavTreeContextValue = { register, reportActive, reportHover }
 
@@ -211,36 +248,58 @@ export function NavTreeGroup({
             )}
             fill="none"
           >
-            <path
-              d={`M ${geometry.lineX} ${geometry.startY} L ${geometry.lineX} ${geometry.endY}`}
-              stroke="currentColor"
-              strokeWidth="1"
-            />
             {geometry.elbows.map((elbow) => {
               const s = geometry.rtl ? -1 : 1
-              const baseX = elbow.tipX - s * ARROW_LEN
+              const x = geometry.lineX
+              // Rayon 8 px, borné par la place disponible.
+              const r = Math.min(
+                ELBOW_RADIUS,
+                Math.abs(elbow.tipX - x),
+                Math.max(0, elbow.y - geometry.startY),
+              )
+              // UN seul path par connecteur : verticale → coude
+              // quadratique → horizontale → chevron ouvert (2 traits).
               const d =
-                `M ${geometry.lineX} ${elbow.y - ELBOW_RADIUS} ` +
-                `Q ${geometry.lineX} ${elbow.y} ${geometry.lineX + s * ELBOW_RADIUS} ${elbow.y} ` +
-                `L ${baseX} ${elbow.y}`
+                `M ${x} ${geometry.startY} ` +
+                `L ${x} ${elbow.y - r} ` +
+                `Q ${x} ${elbow.y} ${x + s * r} ${elbow.y} ` +
+                `L ${elbow.tipX} ${elbow.y} ` +
+                `M ${elbow.tipX} ${elbow.y} L ${elbow.tipX - s * CHEVRON_DX} ${elbow.y - CHEVRON_DY} ` +
+                `M ${elbow.tipX} ${elbow.y} L ${elbow.tipX - s * CHEVRON_DX} ${elbow.y + CHEVRON_DY}`
+              const isHover = elbow.kind === 'hover'
               return (
-                <g
-                  key={elbow.kind}
+                <path
+                  // Clé par item survolé : remonte le path et relance
+                  // l’animation de tracé (keyframes navtree-draw).
+                  key={isHover ? `hover-${hoverId}` : elbow.kind}
+                  d={d}
+                  className={
+                    isHover
+                      ? 'stroke-neutral-500'
+                      : 'stroke-neutral-600 dark:stroke-neutral-300'
+                  }
+                  strokeWidth={1.25}
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  vectorEffect="non-scaling-stroke"
+                  shapeRendering="geometricPrecision"
+                  pathLength={isHover ? 1 : undefined}
                   style={
-                    elbow.kind === 'hover'
+                    isHover
                       ? {
                           opacity: hoverFading ? 0 : 1,
-                          transition: `opacity ${HOVER_FADE_MS}ms ease`,
+                          strokeDasharray: 1,
+                          strokeDashoffset: 0,
+                          animation: reducedMotion
+                            ? 'none'
+                            : `navtree-draw ${HOVER_DRAW_MS}ms ease-out`,
+                          transition: reducedMotion
+                            ? 'none'
+                            : `opacity ${HOVER_FADE_MS}ms ease`,
                         }
                       : undefined
                   }
-                >
-                  <path d={d} stroke="currentColor" strokeWidth="1" />
-                  <polygon
-                    points={`${elbow.tipX},${elbow.y} ${baseX},${elbow.y - ARROW_HALF} ${baseX},${elbow.y + ARROW_HALF}`}
-                    fill="currentColor"
-                  />
-                </g>
+                />
               )
             })}
           </svg>

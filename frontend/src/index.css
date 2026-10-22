@@ -502,6 +502,27 @@ svg.lucide[class*='lucide-loader'] circle {
   );
 }
 
+/* Connecteur NavTree (survol) : tracé progressif du path (pathLength=1). */
+@keyframes navtree-draw {
+  from {
+    stroke-dashoffset: 1;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  @keyframes navtree-draw {
+    from {
+      stroke-dashoffset: 0;
+    }
+    to {
+      stroke-dashoffset: 0;
+    }
+  }
+}
+
 @keyframes drive-upload-progress {
   0% {
     transform: translateX(-100%);
