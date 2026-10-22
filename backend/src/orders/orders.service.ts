@@ -68,6 +68,8 @@ const LIST_SELECT = {
   carrierStatusRaw: true,
   carrierUpdatedAt: true,
   deliveryAttempts: true,
+  deliveryFee: true,
+  carrierDistrictFallback: true,
   shipmentSyncedAt: true,
   shipmentLastError: true,
   fulfillmentExternalId: true,
@@ -435,7 +437,7 @@ export class OrdersService {
     }))
 
     const latestCarrierEvent = await this.prisma.shipmentEvent.findFirst({
-      where: { orderId: id, source: 'shipper' },
+      where: { orderId: id, source: { in: ['shipper', 'intigo'] } },
       orderBy: { createdAt: 'desc' },
       select: { rawStatus: true, status: true },
     })
@@ -1029,6 +1031,12 @@ export class OrdersService {
           ? row.carrierUpdatedAt.toISOString()
           : (row.carrierUpdatedAt as string | null | undefined) ?? null,
       deliveryAttempts: Number(row.deliveryAttempts ?? 0),
+      deliveryFee:
+        (row as { deliveryFee?: unknown }).deliveryFee != null
+          ? Number((row as { deliveryFee?: unknown }).deliveryFee)
+          : null,
+      carrierDistrictFallback:
+        (row as { carrierDistrictFallback?: string | null }).carrierDistrictFallback ?? null,
       shipmentSyncedAt:
         row.shipmentSyncedAt instanceof Date
           ? row.shipmentSyncedAt.toISOString()
