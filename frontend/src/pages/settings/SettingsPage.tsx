@@ -1,5 +1,5 @@
 import { useRef, type ComponentType } from 'react'
-import { Building2, ClipboardCheck, GitBranch, Package, Palette, Store, Truck, User, UsersRound } from 'lucide-react'
+import { Bell, Building2, ClipboardCheck, GitBranch, Package, Palette, ShieldCheck, Store, Truck, User, UsersRound } from 'lucide-react'
 import { NavLink, Outlet, Navigate, useLocation } from 'react-router-dom'
 
 import { NavTreeGroup, NavTreeLink } from '@/components/layout/nav-tree'
@@ -7,8 +7,16 @@ import { useI18n, type MessageKey } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 import { SettingsDirtyProvider } from '@/pages/settings/settings-ui'
 
-const SECTIONS_TOP = [
+/** Groupe « Personnel » : compte et préférences de l’utilisateur connecté. */
+const SECTIONS_PERSONAL = [
   { path: 'profil', key: 'settings.nav.account', icon: User },
+  { path: 'apparence', key: 'settings.nav.appearance', icon: Palette },
+  { path: 'notifications', key: 'settings.nav.notifications', icon: Bell },
+  { path: 'securite', key: 'settings.nav.security', icon: ShieldCheck },
+] as const
+
+/** Groupe « Espace de travail » : réglages partagés du tenant. */
+const SECTIONS_WORKSPACE = [
   { path: 'entreprise', key: 'settings.nav.company', icon: Building2 },
   { path: 'canaux', key: 'settings.nav.channels', icon: Store },
 ] as const
@@ -24,7 +32,6 @@ const SECTIONS_BOTTOM = [
   { path: 'confirmation', key: 'settings.nav.confirmation', icon: ClipboardCheck },
   { path: 'inventaire', key: 'settings.nav.inventory', icon: Package },
   { path: 'livraison', key: 'settings.nav.shipping', icon: Truck },
-  { path: 'apparence', key: 'settings.nav.appearance', icon: Palette },
 ] as const
 
 const TEAM_CHILDREN = [
@@ -103,10 +110,22 @@ export function SettingsLayout() {
           )}
         >
           <p className="mb-2 hidden px-2.5 text-[11px] font-medium uppercase tracking-wide text-neutral-500 md:block">
-            {t('settings.nav.label')}
+            {t('settings.nav.groupPersonal')}
           </p>
           <nav className="flex gap-1 overflow-x-auto pb-1 md:flex-col md:gap-0.5 md:overflow-x-visible md:pb-0">
-            {SECTIONS_TOP.map((section) => (
+            {SECTIONS_PERSONAL.map((section) => (
+              <SettingsNavItem
+                key={section.path}
+                to={`/app/settings/${section.path}`}
+                labelKey={section.key}
+                icon={section.icon}
+              />
+            ))}
+
+            <p className="mb-2 mt-4 hidden px-2.5 text-[11px] font-medium uppercase tracking-wide text-neutral-500 md:block">
+              {t('settings.nav.groupWorkspace')}
+            </p>
+            {SECTIONS_WORKSPACE.map((section) => (
               <SettingsNavItem
                 key={section.path}
                 to={`/app/settings/${section.path}`}

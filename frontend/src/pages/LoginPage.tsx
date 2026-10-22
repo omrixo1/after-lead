@@ -4,6 +4,7 @@ import { Navigate, useLocation, useNavigate, useSearchParams } from 'react-route
 
 import { homePathForUser } from '@/auth/access'
 import { useAuth } from '@/auth/auth-context'
+import { TotpRequiredError } from '@/auth/totp-error'
 import {
   AuthTurnstileField,
   type AuthTurnstileFieldHandle,
@@ -110,7 +111,9 @@ function SocialAuthButtons({ action }: { action: 'Sign in' | 'Sign up' }) {
 }
 
 export function LoginPage() {
-  const { login, register, status, user } = useAuth()
+  const { login, loginTotp, register, status, user } = useAuth()
+  const [totpChallenge, setTotpChallenge] = useState<string | null>(null)
+  const [totpCode, setTotpCode] = useState('')
   const navigate = useNavigate()
   const location = useLocation()
   const [searchParams] = useSearchParams()
@@ -188,12 +191,33 @@ export function LoginPage() {
       const signedIn = await login(email.trim(), password, turnstileToken, rememberMe)
       navigate(from && from !== '/login' ? from : homePathForUser(signedIn), { replace: true })
     } catch (err) {
+      if (err instanceof TotpRequiredError) {
+        // Seconde étape : code TOTP ou code de secours.
+        setTotpChallenge(err.challengeToken)
+        setError(null)
+        return
+      }
       const feedback = authSubmitError(err, 'Connexion impossible. Réessayez.')
       setTurnstileError(feedback.turnstileError)
       setError(feedback.error)
     } finally {
       setSubmitting(false)
       resetTurnstile()
+    }
+  }
+
+  async function onTotpSubmit(e: React.FormEvent) {
+    e.preventDefault()
+    if (!totpChallenge) return
+    setError(null)
+    setSubmitting(true)
+    try {
+      const signedIn = await loginTotp(totpChallenge, totpCode.trim(), rememberMe)
+      navigate(from && from !== '/login' ? from : homePathForUser(signedIn), { replace: true })
+    } catch {
+      setError('Code invalide ou expiré. Réessayez.')
+    } finally {
+      setSubmitting(false)
     }
   }
 
@@ -303,7 +327,48 @@ export function LoginPage() {
               </p>
             ) : null}
 
-            {isLogin ? (
+            {totpChallenge ? (
+              <form onSubmit={onTotpSubmit} className="mt-0 space-y-4">
+                <div className="space-y-2">
+                  <label htmlFor="login-totp" className="text-sm font-medium text-white/80">
+                    Code de double authentification
+                  </label>
+                  <Input
+                    id="login-totp"
+                    inputMode="numeric"
+                    autoComplete="one-time-code"
+                    value={totpCode}
+                    onChange={(e) => setTotpCode(e.target.value)}
+                    required
+                    disabled={submitting}
+                    placeholder="123456 ou code de secours"
+                    className="h-11 border-white/10 bg-white/[0.06] text-white placeholder:text-white/35 focus-visible:ring-white/25"
+                  />
+                  <p className="text-sm text-white/50">
+                    Ouvrez votre application d’authentification, ou utilisez un code de secours.
+                  </p>
+                </div>
+                {error ? (
+                  <p className="rounded-md border border-red-400/20 bg-red-500/10 px-3 py-2 text-sm text-red-200" role="alert">
+                    {error}
+                  </p>
+                ) : null}
+                <Button type="submit" className={authSubmitButtonClass} disabled={submitting || !totpCode.trim()}>
+                  {submitting ? 'Vérification…' : 'Vérifier et se connecter'}
+                </Button>
+                <button
+                  type="button"
+                  className="w-full text-center text-sm text-white/60 hover:text-white/90"
+                  onClick={() => {
+                    setTotpChallenge(null)
+                    setTotpCode('')
+                    setError(null)
+                  }}
+                >
+                  Retour à la connexion
+                </button>
+              </form>
+            ) : isLogin ? (
               <form onSubmit={onLogin} className="mt-0 space-y-4">
               <SocialAuthButtons action="Sign in" />
 

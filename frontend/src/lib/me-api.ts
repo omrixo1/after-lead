@@ -82,6 +82,179 @@ export function patchPassword(token: string, currentPassword: string, newPasswor
   })
 }
 
+/* ------------------------- Mon compte ------------------------- */
+
+export type AccountView = {
+  id: string
+  email: string
+  pendingEmail: string | null
+  fullName: string
+  phone: string
+  jobTitle: string
+  avatarDataUrl: string | null
+  status: string
+  accountCreatedAt: string
+  locale: string
+  membershipRole: string | null
+  teams: Array<{ id: string; name: string }>
+  memberSince: string | null
+  tenantName: string | null
+}
+
+export function getAccount(token: string) {
+  return apiFetch<AccountView>('/users/me/account', { token })
+}
+
+export function updateAccountProfile(
+  token: string,
+  body: { fullName?: string; phone?: string; jobTitle?: string },
+) {
+  return apiFetch<AccountView>('/users/me/account/profile', {
+    method: 'PATCH',
+    body: JSON.stringify(body),
+    token,
+  })
+}
+
+export function updateAvatar(token: string, avatarDataUrl: string | null) {
+  return apiFetch<{ avatarDataUrl: string | null }>('/users/me/account/avatar', {
+    method: 'PATCH',
+    body: JSON.stringify({ avatarDataUrl }),
+    token,
+  })
+}
+
+export function requestEmailChange(token: string, newEmail: string, currentPassword: string) {
+  return apiFetch<{ pendingEmail: string; emailSent: boolean }>('/users/me/account/email/request', {
+    method: 'POST',
+    body: JSON.stringify({ newEmail, currentPassword }),
+    token,
+  })
+}
+
+export function confirmEmailChange(tokenValue: string) {
+  return apiFetch<{ email: string }>('/users/me/account/email/confirm', {
+    method: 'POST',
+    body: JSON.stringify({ token: tokenValue }),
+  })
+}
+
+export function changeAccountPassword(
+  token: string,
+  body: { currentPassword: string; newPassword: string; keepCurrentSession?: boolean },
+) {
+  return apiFetch<{ ok: true; revokedSessions: number }>('/users/me/account/password', {
+    method: 'POST',
+    body: JSON.stringify(body),
+    token,
+  })
+}
+
+/* --------------------------- Sécurité --------------------------- */
+
+export type TotpStatus = {
+  enabled: boolean
+  verifiedAt: string | null
+  backupCodesRemaining: number
+}
+
+export function getTotpStatus(token: string) {
+  return apiFetch<TotpStatus>('/users/me/security/totp', { token })
+}
+
+export function beginTotpSetup(token: string) {
+  return apiFetch<{ secret: string; otpauthUrl: string; qrSvg: string; enabled: boolean }>(
+    '/users/me/security/totp/begin',
+    { method: 'POST', body: JSON.stringify({}), token },
+  )
+}
+
+export function enableTotp(token: string, code: string) {
+  return apiFetch<{ enabled: boolean; backupCodes: string[] }>('/users/me/security/totp/enable', {
+    method: 'POST',
+    body: JSON.stringify({ code }),
+    token,
+  })
+}
+
+export function disableTotp(token: string, password: string, code: string) {
+  return apiFetch<{ enabled: boolean }>('/users/me/security/totp/disable', {
+    method: 'POST',
+    body: JSON.stringify({ password, code }),
+    token,
+  })
+}
+
+export function regenerateBackupCodes(token: string, code: string) {
+  return apiFetch<{ backupCodes: string[] }>('/users/me/security/totp/backup-codes', {
+    method: 'POST',
+    body: JSON.stringify({ code }),
+    token,
+  })
+}
+
+export type LoginHistoryRow = {
+  id: string
+  success: boolean
+  suspicious: boolean
+  ip: string | null
+  userAgent: string | null
+  createdAt: string
+}
+
+export function getLoginHistory(token: string) {
+  return apiFetch<LoginHistoryRow[]>('/users/me/security/login-history', { token })
+}
+
+export function getWorkspaceSecurity(token: string) {
+  return apiFetch<{ requireTwoFactorForAdmins: boolean }>('/users/me/security/workspace', {
+    token,
+  })
+}
+
+export function updateWorkspaceSecurity(token: string, requireTwoFactorForAdmins: boolean) {
+  return apiFetch<{ requireTwoFactorForAdmins: boolean }>('/users/me/security/workspace', {
+    method: 'PATCH',
+    body: JSON.stringify({ requireTwoFactorForAdmins }),
+    token,
+  })
+}
+
+export function leaveWorkspace(token: string) {
+  return apiFetch<{ ok: true }>('/users/me/workspace/leave', {
+    method: 'POST',
+    body: JSON.stringify({}),
+    token,
+  })
+}
+
+export function transferOwnership(token: string, targetUserId: string) {
+  return apiFetch<{ ok: true }>('/users/me/workspace/transfer-ownership', {
+    method: 'POST',
+    body: JSON.stringify({ targetUserId }),
+    token,
+  })
+}
+
+/* ------------------------- Notifications ------------------------ */
+
+export type NotificationPrefsMap = Record<string, { inApp: boolean; email: boolean }>
+
+export function getNotificationPreferences(token: string) {
+  return apiFetch<{ notifications: NotificationPrefsMap }>(
+    '/users/me/notification-preferences',
+    { token },
+  )
+}
+
+export function updateNotificationPreferences(token: string, notifications: NotificationPrefsMap) {
+  return apiFetch<{ notifications: NotificationPrefsMap }>('/users/me/notification-preferences', {
+    method: 'PATCH',
+    body: JSON.stringify({ notifications }),
+    token,
+  })
+}
+
 export function getSessions(token: string) {
   return apiFetch<SessionRow[]>('/users/me/sessions', { token })
 }

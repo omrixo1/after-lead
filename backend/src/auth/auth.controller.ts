@@ -79,6 +79,21 @@ export class AuthController {
     })
   }
 
+  /** Seconde étape du login marchand quand la 2FA est activée. */
+  @Public()
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  @Post('login/totp')
+  async loginTotp(
+    @Body() dto: { challengeToken: string; code: string },
+    @Req() req: Request,
+  ) {
+    const ip = getClientIp(req)
+    return this.auth.verifyTotpLogin(dto.challengeToken, dto.code, {
+      userAgent: req.headers['user-agent'],
+      ip,
+    })
+  }
+
   /** Login console plateforme — audience JWT `admin` uniquement. */
   @Public()
   @Throttle({ default: { limit: 20, ttl: 60_000 } })

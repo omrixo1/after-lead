@@ -14,6 +14,9 @@ import { ConfirmationPage } from '@/pages/orders/ConfirmationPage'
 const LoginPage = lazy(() =>
   import('@/pages/LoginPage').then((m) => ({ default: m.LoginPage })),
 )
+const VerifyEmailPage = lazy(() =>
+  import('@/pages/auth/VerifyEmailPage').then((m) => ({ default: m.VerifyEmailPage })),
+)
 const AcceptTeamInvitePage = lazy(() =>
   import('@/pages/invite/AcceptTeamInvitePage').then((m) => ({
     default: m.AcceptTeamInvitePage,
@@ -65,6 +68,16 @@ const SettingsProfilePage = lazy(() =>
 const SettingsAppearancePage = lazy(() =>
   import('@/pages/settings/SettingsAppearancePage').then((m) => ({
     default: m.SettingsAppearancePage,
+  })),
+)
+const SettingsSecurityPage = lazy(() =>
+  import('@/pages/settings/SettingsSecurityPage').then((m) => ({
+    default: m.SettingsSecurityPage,
+  })),
+)
+const SettingsNotificationsPage = lazy(() =>
+  import('@/pages/settings/SettingsNotificationsPage').then((m) => ({
+    default: m.SettingsNotificationsPage,
   })),
 )
 const SettingsCompanyPage = lazy(() =>
@@ -194,6 +207,14 @@ const router = createBrowserRouter([
         element: (
           <Suspense fallback={null}>
             <LoginPage />
+          </Suspense>
+        ),
+      },
+      {
+        path: '/verifier-email',
+        element: (
+          <Suspense fallback={null}>
+            <VerifyEmailPage />
           </Suspense>
         ),
       },
@@ -534,6 +555,22 @@ const router = createBrowserRouter([
                     element: (
                       <LazySettings>
                         <SettingsAppearancePage />
+                      </LazySettings>
+                    ),
+                  },
+                  {
+                    path: 'notifications',
+                    element: (
+                      <LazySettings>
+                        <SettingsNotificationsPage />
+                      </LazySettings>
+                    ),
+                  },
+                  {
+                    path: 'securite',
+                    element: (
+                      <LazySettings>
+                        <SettingsSecurityPage />
                       </LazySettings>
                     ),
                   },

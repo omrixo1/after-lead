@@ -23,6 +23,7 @@ import { TenantProvisioningService, slugifyTenantName } from '../tenant/tenant-p
 
 import type { RegisterDto } from './dto/register.dto'
 import { JwtAuthCacheService } from './jwt-auth-cache.service'
+import { TotpService } from './totp.service'
 import type { JwtPayloadUser } from './strategies/jwt.strategy'
 import type { GoogleOAuthProfile } from './strategies/google.strategy'
 import {
@@ -45,6 +46,7 @@ export class AuthService {
     private readonly tenantProvisioning: TenantProvisioningService,
     private readonly audit: PlatformAuditService,
     private readonly jwtAuthCache: JwtAuthCacheService,
+    private readonly totp: TotpService,
   ) {}
 
   /**
@@ -99,7 +101,10 @@ export class AuthService {
       },
     })
     const passwordOk = user ? await bcrypt.compare(password, user.passwordHash) : false
-    if (!user || !passwordOk) throw new UnauthorizedException('Invalid credentials')
+    if (!user || !passwordOk) {
+      await this.recordMerchantLogin(normalized, user?.id ?? null, false, meta)
+      throw new UnauthorizedException('Invalid credentials')
+    }
     this.assertCanSignIn(user)
     if (user.platformRole || user.isSuperAdmin) {
       throw new ForbiddenException(
@@ -107,6 +112,69 @@ export class AuthService {
       )
     }
     return this.completePasswordLogin(normalized, password, TOKEN_AUDIENCE_APP, meta)
+  }
+
+  /** Historique de connexion marchand + alerte e-mail si IP inconnue. */
+  private async recordMerchantLogin(
+    email: string,
+    userId: string | null,
+    success: boolean,
+    meta?: { userAgent?: string; ip?: string },
+  ) {
+    try {
+      const ip = meta?.ip ? meta.ip.slice(0, 128) : null
+      const userAgent = meta?.userAgent ? meta.userAgent.slice(0, 512) : null
+      let suspicious = false
+      if (success && userId && ip) {
+        const [sameIp, anyPrior] = await Promise.all([
+          this.prisma.loginHistory.count({
+            where: { userId, success: true, ip },
+          }),
+          this.prisma.loginHistory.count({ where: { userId, success: true } }),
+        ])
+        suspicious = sameIp === 0 && anyPrior > 0
+      }
+      await this.prisma.loginHistory.create({
+        data: { email, userId, success, suspicious, ip, userAgent },
+      })
+      if (suspicious) {
+        await this.sendSecurityEmail(
+          email,
+          'Connexion After Lead depuis un nouvel appareil',
+          `Bonjour,\n\nUne connexion réussie à votre compte After Lead vient d’avoir lieu depuis une adresse IP inconnue (${ip}). Si ce n’est pas vous, changez votre mot de passe et révoquez vos sessions depuis Réglages → Sécurité.`,
+        )
+      }
+    } catch {
+      // L’historique ne doit jamais bloquer la connexion.
+    }
+  }
+
+  private async sendSecurityEmail(to: string, subject: string, text: string) {
+    const host = process.env.SMTP_HOST?.trim()
+    if (!host) return
+    try {
+      const loadModule = new Function('name', 'return import(name)') as (name: string) => Promise<{
+        createTransport: (options: Record<string, unknown>) => {
+          sendMail: (message: Record<string, string>) => Promise<unknown>
+        }
+      }>
+      const nodemailer = await loadModule('nodemailer')
+      const port = Number(process.env.SMTP_PORT ?? 587)
+      const transport = nodemailer.createTransport({
+        host,
+        port,
+        secure: port === 465,
+        auth: { user: process.env.SMTP_USER ?? '', pass: process.env.SMTP_PASSWORD ?? '' },
+      })
+      await transport.sendMail({
+        from: process.env.SMTP_FROM?.trim() || 'After Lead <no-reply@afterlead.io>',
+        to,
+        subject,
+        text,
+      })
+    } catch {
+      // silencieux
+    }
   }
 
   /**
@@ -161,6 +229,9 @@ export class AuthService {
     }
 
     const result = await this.completePasswordLogin(normalized, password, TOKEN_AUDIENCE_ADMIN, meta)
+    if (!('user' in result)) {
+      throw new UnauthorizedException('Invalid credentials')
+    }
     await this.recordPlatformLoginAttempt(normalized, ip, true)
     await this.audit.record({
       actorUserId: result.user.id,
@@ -190,6 +261,65 @@ export class AuthService {
     if (!ok) throw new UnauthorizedException('Invalid credentials')
     this.assertCanSignIn(user)
 
+    // Porte 2FA (comptes marchands uniquement) : aucun jeton tant que le
+    // code TOTP ou un code de secours n’a pas été vérifié.
+    if (audience === TOKEN_AUDIENCE_APP && user.totpEnabled) {
+      const challengeToken = await this.jwt.signAsync(
+        { sub: user.id, purpose: 'totp-login' },
+        { expiresIn: '5m' },
+      )
+      return { requiresTotp: true as const, challengeToken }
+    }
+
+    return this.issueSession(user, audience, meta)
+  }
+
+  /** Vérifie le code 2FA du login puis ouvre la session. */
+  async verifyTotpLogin(
+    challengeToken: string,
+    code: string,
+    meta?: { userAgent?: string; ip?: string },
+  ) {
+    let payload: { sub?: string; purpose?: string }
+    try {
+      payload = await this.jwt.verifyAsync(challengeToken)
+    } catch {
+      throw new UnauthorizedException('Session de vérification expirée — reconnectez-vous')
+    }
+    if (payload.purpose !== 'totp-login' || !payload.sub) {
+      throw new UnauthorizedException('Session de vérification invalide')
+    }
+    const user = await this.prisma.user.findUnique({
+      where: { id: payload.sub },
+      select: this.authUserSelect(),
+    })
+    if (!user) throw new UnauthorizedException('Compte introuvable')
+    this.assertCanSignIn(user)
+    const ok = await this.totp.verifyMerchantLogin(user.id, code)
+    if (!ok) {
+      await this.recordMerchantLogin(user.email, user.id, false, meta)
+      throw new UnauthorizedException('Code invalide')
+    }
+    return this.issueSession(user, TOKEN_AUDIENCE_APP, meta)
+  }
+
+  private async issueSession(
+    user: {
+      id: string
+      email: string
+      isSuperAdmin: boolean
+      platformRole: PlatformRole | null
+      status?: UserStatus
+      tokenVersion: number
+      tenantId: string | null
+      fullName?: string | null
+      phone?: string | null
+      totpEnabled?: boolean
+      platformPermissions?: { permission: PlatformPermission }[]
+    },
+    audience: TokenAudience,
+    meta?: { userAgent?: string; ip?: string },
+  ) {
     const refreshToken = crypto.randomBytes(32).toString('base64url')
     const refreshTokenHash = this.hashRefreshToken(refreshToken)
 
@@ -218,6 +348,26 @@ export class AuthService {
       await this.accessPayload(user, session.id, audience, membership),
     )
 
+    if (audience === TOKEN_AUDIENCE_APP) {
+      await this.recordMerchantLogin(user.email, user.id, true, meta)
+    }
+
+    // Espace exigeant la 2FA pour les admins : signaler l’activation requise.
+    let mustEnrollTotp = false
+    if (
+      audience === TOKEN_AUDIENCE_APP &&
+      membership &&
+      !user.totpEnabled &&
+      (membership.role === MembershipRole.OWNER ||
+        membership.role === MembershipRole.TENANT_ADMIN)
+    ) {
+      const tenant = await this.prisma.tenant.findUnique({
+        where: { id: membership.tenantId },
+        select: { requireTwoFactorForAdmins: true },
+      })
+      mustEnrollTotp = tenant?.requireTwoFactorForAdmins ?? false
+    }
+
     return {
       access_token: accessToken,
       refresh_token: refreshToken,
@@ -225,6 +375,7 @@ export class AuthService {
       user: {
         ...this.sanitizeUser(user, membership),
         sessionId: session.id,
+        ...(mustEnrollTotp ? { mustEnrollTotp: true } : {}),
       },
     }
   }
@@ -340,6 +491,7 @@ export class AuthService {
       tenantId: true,
       fullName: true,
       phone: true,
+      totpEnabled: true,
       platformPermissions: { select: { permission: true } },
     } as const
   }

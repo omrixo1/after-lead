@@ -47,7 +47,7 @@ describe('UsersService.updateWorkspaceAppearance (garde de rôle)', () => {
     const prisma = {
       tenant: { update: jest.fn(async () => ({})) },
     }
-    return { svc: new UsersService(prisma as never, {} as never), prisma }
+    return { svc: new UsersService(prisma as never, {} as never, {} as never), prisma }
   }
 
   it('AGENT refusé', async () => {

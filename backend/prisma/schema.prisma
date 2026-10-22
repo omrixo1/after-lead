@@ -15,6 +15,8 @@ model Tenant {
   slug       String       @unique
   /// Valeurs d’apparence par défaut de l’espace de travail (JSON partiel).
   appearanceDefaults Json?
+  /// Exiger la 2FA pour les propriétaires et administrateurs (Sécurité).
+  requireTwoFactorForAdmins Boolean @default(false)
   createdAt  DateTime     @default(now())
   updatedAt  DateTime     @updatedAt
   users           User[]
@@ -71,6 +73,16 @@ model User {
   totpSecretEnc  String?
   totpEnabled    Boolean   @default(false)
   totpVerifiedAt DateTime?
+  /// Avatar personnel (data-URL image compressée, servie via l’API authentifiée).
+  avatarData     String?
+  /// Poste / fonction (optionnel, Mon compte).
+  jobTitle       String?
+  /// Changement d’e-mail en attente de vérification (Mon compte → Sécurité).
+  pendingEmail          String?
+  emailChangeTokenHash  String?
+  emailChangeExpiresAt  DateTime?
+  /// Codes de secours 2FA (empreintes SHA-256, usage unique).
+  totpBackupCodes Json?
   createdAt    DateTime   @default(now())
   updatedAt    DateTime   @updatedAt
   createdById  String?
@@ -101,6 +113,22 @@ enum AuthTokenAudience {
 }
 
 /// Tentatives de connexion console plateforme (rate-limit + audit).
+/// Historique de connexion marchand (Réglages → Sécurité).
+model LoginHistory {
+  id         String   @id @default(uuid())
+  userId     String?
+  email      String
+  success    Boolean  @default(false)
+  /// Connexion réussie depuis une adresse IP jamais vue pour ce compte.
+  suspicious Boolean  @default(false)
+  ip         String?
+  userAgent  String?
+  createdAt  DateTime @default(now())
+
+  @@index([userId, createdAt])
+  @@index([email, createdAt])
+}
+
 model PlatformLoginAttempt {
   id        String   @id @default(uuid())
   email     String
@@ -249,6 +277,8 @@ model UserPreference {
   /// Apparence personnelle (surcharge partielle, JSON) — voir Réglages → Apparence.
   /// Clés absentes = héritées des valeurs par défaut de l’espace de travail.
   appearance     Json?
+  /// Préférences de notifications personnelles (JSON par type) — Réglages → Notifications.
+  notifications  Json?
   updatedAt      DateTime @updatedAt
   user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
 }

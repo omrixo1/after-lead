@@ -9,6 +9,7 @@ import {
   type ReactNode,
 } from 'react'
 
+import { TotpRequiredError } from '@/auth/totp-error'
 import type { AuthUser, LoginResponse } from '@/auth/types'
 import { isNoWorkspaceUser, redirectToNoWorkspace } from '@/auth/access'
 import { ApiError } from '@/lib/api'
@@ -45,6 +46,7 @@ type AuthContextValue = {
   user: AuthUser | null
   status: AuthStatus
   login: (email: string, password: string, cfTurnstileToken: string, rememberMe?: boolean) => Promise<AuthUser>
+  loginTotp: (challengeToken: string, code: string, rememberMe?: boolean) => Promise<AuthUser>
   register: (input: RegisterInput, cfTurnstileToken: string, rememberMe?: boolean) => Promise<AuthUser>
   logout: () => void
   refreshUser: () => Promise<void>
@@ -107,9 +109,27 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const login = useCallback(
     async (email: string, password: string, cfTurnstileToken: string, rememberMe = true) => {
-      const res = await apiFetch<LoginResponse>('/auth/login', {
+      const res = await apiFetch<LoginResponse | { requiresTotp: true; challengeToken: string }>(
+        '/auth/login',
+        {
+          method: 'POST',
+          body: JSON.stringify({ email, password, cfTurnstileToken }),
+        },
+      )
+      if ('requiresTotp' in res && res.requiresTotp) {
+        throw new TotpRequiredError(res.challengeToken)
+      }
+      applySessionFromLoginResponse(res as LoginResponse, rememberMe)
+      return (res as LoginResponse).user
+    },
+    [applySessionFromLoginResponse],
+  )
+
+  const loginTotp = useCallback(
+    async (challengeToken: string, code: string, rememberMe = true) => {
+      const res = await apiFetch<LoginResponse>('/auth/login/totp', {
         method: 'POST',
-        body: JSON.stringify({ email, password, cfTurnstileToken }),
+        body: JSON.stringify({ challengeToken, code }),
       })
       applySessionFromLoginResponse(res, rememberMe)
       return res.user
@@ -170,8 +190,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [token, queryClient])
 
   const value = useMemo(
-    () => ({ token, user, status, login, register, logout, refreshUser }),
-    [token, user, status, login, register, logout, refreshUser],
+    () => ({ token, user, status, login, loginTotp, register, logout, refreshUser }),
+    [token, user, status, login, loginTotp, register, logout, refreshUser],
   )
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>
