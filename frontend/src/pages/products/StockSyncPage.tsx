@@ -4,6 +4,7 @@ import { ArrowRight, Loader2, RefreshCw, Settings2 } from 'lucide-react'
 
 import { canManageApps } from '@/auth/access'
 import { useAuth } from '@/auth/auth-context'
+import { AfterLeadLogo } from '@/components/layout/after-lead-logo'
 import { Button } from '@/components/ui/button'
 import { Switch } from '@/components/ui/switch'
 import { syncAppConnection } from '@/lib/apps-api'
@@ -35,6 +36,55 @@ const HEALTH_CLASS: Record<StockSyncRow['health'], string> = {
   action_required: 'bg-red-50 text-red-700 dark:bg-red-500/10 dark:text-red-300',
   pending: 'bg-amber-50 text-amber-700 dark:bg-amber-500/10 dark:text-amber-300',
   disconnected: 'bg-neutral-100 text-neutral-600 dark:bg-neutral-800 dark:text-neutral-300',
+}
+
+/**
+ * Direction de synchronisation en logos : pastille After Lead (wordmark
+ * sur fond noir), connecteur dégradé animé, tuile logo de la boutique.
+ * Le sens des tuiles suit le flux réel des données.
+ */
+function DirectionFlow({ row }: { row: StockSyncRow }) {
+  const { t } = useI18n()
+  const toAfterLead = row.direction === 'TO_AFTERLEAD'
+  const label = toAfterLead
+    ? t('products.stockSync.dir.toAfterLead')
+    : t('products.stockSync.dir.fromAfterLead')
+
+  const afterLead = (
+    <span className="flex h-9 shrink-0 items-center rounded-xl bg-neutral-950 px-2.5 shadow-[0_8px_20px_-8px_rgba(252,90,49,0.65)] ring-1 ring-white/15 dark:bg-black">
+      <AfterLeadLogo onDark className="h-[15px]" />
+    </span>
+  )
+  const shop = (
+    <span
+      className={cn(
+        'flex size-9 shrink-0 items-center justify-center rounded-xl p-1.5 shadow-sm ring-1 ring-neutral-900/10 dark:ring-white/15',
+        appLogoBg(row.provider),
+      )}
+    >
+      <img src={appLogoSrc(row.provider)} alt="" className="size-full object-contain" />
+    </span>
+  )
+  const connector = (
+    <span className="relative flex w-10 shrink-0 items-center" aria-hidden="true">
+      <span className="h-[3px] w-full rounded-full bg-gradient-to-r from-brand-orange via-amber-400 to-emerald-400" />
+      <span className="stock-flow-dot absolute left-0 size-[7px] rounded-full bg-brand-orange shadow-[0_0_8px_2px_rgba(252,90,49,0.55)]" />
+      <ArrowRight className="absolute -right-1 size-4 text-emerald-500" />
+    </span>
+  )
+
+  return (
+    <span
+      className="group inline-flex items-center gap-2 rounded-2xl bg-neutral-50 py-1.5 pe-2 ps-1.5 ring-1 ring-neutral-900/[0.06] transition-shadow hover:shadow-md dark:bg-white/[0.04] dark:ring-white/10"
+      role="img"
+      aria-label={label}
+      title={label}
+    >
+      {toAfterLead ? shop : afterLead}
+      {connector}
+      {toAfterLead ? afterLead : shop}
+    </span>
+  )
 }
 
 export function StockSyncPage() {
@@ -159,12 +209,7 @@ export function StockSyncPage() {
                     />
                   </td>
                   <td className={px.td}>
-                    <span className="inline-flex items-center gap-1.5">
-                      {row.direction === 'TO_AFTERLEAD'
-                        ? t('products.stockSync.dir.toAfterLead')
-                        : t('products.stockSync.dir.fromAfterLead')}
-                      <ArrowRight className="size-3.5 text-neutral-400" />
-                    </span>
+                    <DirectionFlow row={row} />
                     {row.isMaster ? (
                       <span className="ms-2 rounded-full bg-neutral-100 px-2 py-0.5 text-[11px] font-medium text-neutral-600 dark:bg-neutral-800 dark:text-neutral-300">
                         {t('products.stockSync.master')}

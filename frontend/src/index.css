@@ -559,6 +559,34 @@ svg.lucide[class*='lucide-loader'] circle {
   padding-right: 0.5rem;
 }
 
+/* Pastille qui voyage le long du connecteur de direction (sync du stock). */
+@keyframes stock-flow-dot {
+  0% {
+    transform: translateX(0);
+    opacity: 0;
+  }
+  18% {
+    opacity: 1;
+  }
+  82% {
+    opacity: 1;
+  }
+  100% {
+    transform: translateX(1.9rem);
+    opacity: 0;
+  }
+}
+
+.stock-flow-dot {
+  animation: stock-flow-dot 1.8s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .stock-flow-dot {
+    animation: none;
+  }
+}
+
 @keyframes skeleton-shimmer {
   0% {
     transform: translateX(-120%);
