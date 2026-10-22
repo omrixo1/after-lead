@@ -94,6 +94,15 @@
   animation: motion-flash-err 600ms var(--motion-ease-standard);
 }
 
+/* Coche de case à cocher : trait dessiné en 150 ms. */
+.motion-checkbox-check {
+  stroke-dashoffset: 14;
+  transition: stroke-dashoffset 150ms var(--motion-ease-standard);
+}
+[data-state='checked'] .motion-checkbox-check {
+  stroke-dashoffset: 0;
+}
+
 /* Secousse d’erreur, courte (200 ms) et discrète. */
 @keyframes motion-shake {
   0%,

@@ -1,0 +1,41 @@
+import type { ReactNode } from 'react'
+
+import { cn } from '../cn'
+import { TweenNumber } from '../motion/TweenNumber'
+
+/**
+ * Carte KPI universelle : libellé 12 px, valeur 24 px interpolée
+ * quand elle change (400 ms via le système de mouvement).
+ */
+function KpiCard({
+  label,
+  value,
+  hint,
+  format,
+  className,
+}: {
+  label: string
+  value: number | string
+  hint?: ReactNode
+  format?: (n: number) => string
+  className?: string
+}) {
+  return (
+    <div
+      className={cn(
+        'rounded-xl border border-neutral-200 bg-white p-4 transition-shadow duration-[120ms] hover:shadow-sm dark:border-neutral-700 dark:bg-neutral-900',
+        className,
+      )}
+    >
+      <p className="text-[12px] font-medium text-neutral-500 dark:text-neutral-400">{label}</p>
+      <p className="mt-1 text-[24px] font-semibold leading-8 tabular-nums text-neutral-900 dark:text-neutral-50">
+        {typeof value === 'number' ? <TweenNumber value={value} format={format} /> : value}
+      </p>
+      {hint ? (
+        <div className="mt-1 text-[12px] text-neutral-500 dark:text-neutral-400">{hint}</div>
+      ) : null}
+    </div>
+  )
+}
+
+export { KpiCard }

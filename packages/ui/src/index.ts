@@ -1,7 +1,18 @@
 export { cn } from './cn'
 export * from './motion/index'
 
-export { Button, buttonVariants } from './components/button'
+export { Button, IconButton, buttonVariants, type ButtonProps } from './components/button'
+export { Checkbox } from './components/checkbox'
+export { PageHeader } from './components/page-header'
+export { EmptyState } from './components/empty-state'
+export { Avatar, AvatarGroup, type AvatarPresence } from './components/avatar'
+export { KpiCard } from './components/kpi-card'
+export { ConfirmDialog } from './components/confirm-dialog'
+export {
+  StatusBadge,
+  ORDER_STATUS_TONE,
+  type StatusToneName,
+} from './components/status-badge'
 export { Switch, type SwitchProps } from './components/switch'
 export {
   DropdownMenu,

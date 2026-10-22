@@ -1,1 +1,1 @@
-export { Button, buttonVariants } from '@afterlead/ui'
+export { Button, IconButton, buttonVariants, type ButtonProps } from '@afterlead/ui'
