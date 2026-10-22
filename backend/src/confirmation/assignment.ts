@@ -14,6 +14,8 @@ export type MemberStat = {
   assignedCount: number
   weight: number
   confirmRate: number
+  /** Commandes traitées sur 24 h (base de la part d'équité). */
+  handledRecent?: number
 }
 
 export function eligibleMembers(members: MemberStat[], maxOpen: number): MemberStat[] {

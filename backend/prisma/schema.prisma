@@ -1197,7 +1197,40 @@ model TenantConfirmationSettings {
   assignmentShowPool  Boolean @default(false)
   /// Minutes hors ligne avant réattribution.
   assignmentOfflineMin Int    @default(15)
+  /// Priorisation des agents : { enabled, windowDays, criteria, rules, fallback, fairness }.
+  agentPriority       Json    @default("{}")
   updatedAt           DateTime @updatedAt
+}
+
+/// Score agent courant (un par agent et par tenant), recalculé chaque nuit et à la demande.
+/// Le tier effectif = pinnedTier s'il est défini, sinon tier.
+model AgentScore {
+  id                   String   @id @default(cuid())
+  tenantId             String
+  userId               String
+  /// Fenêtre (jours) utilisée pour score + tier au moment du calcul.
+  windowDays           Int      @default(30)
+  handled              Int      @default(0)
+  confirmed            Int      @default(0)
+  deliveredDenominator Int      @default(0)
+  delivered            Int      @default(0)
+  avgHandleMs          Float?
+  callbacksDue         Int      @default(0)
+  callbacksOnTime      Int      @default(0)
+  confirmRate          Float?
+  deliveryRate         Float?
+  /// Score 0..100 ; null tant qu'aucune composante n'est exploitable.
+  score                Float?
+  /// Tendance : score 7 j − score 30 j (points) ; null si non calculable.
+  trend                Float?
+  /// A | B | C calculé ; N = neutre (volume insuffisant ou pas de score).
+  tier                 String   @default("N")
+  /// Épinglage manuel du manager (A | B | C) ; prioritaire sur tier.
+  pinnedTier           String?
+  computedAt           DateTime @default(now())
+
+  @@unique([tenantId, userId])
+  @@index([tenantId, tier])
 }
 
 /// Historique des transitions de statut (agents / système).

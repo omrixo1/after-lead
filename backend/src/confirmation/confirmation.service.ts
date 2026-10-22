@@ -29,6 +29,7 @@ import { ShipperService } from '../fulfillment/shipper/shipper.service'
 import { appendOrderEvents } from '../orders/order-domain-events'
 import { OrderTransitionService } from '../orders/order-transition.service'
 import { PrismaService } from '../prisma/prisma.service'
+import { resolveAgentPrioritySettings } from './agent-priority'
 import { AssignmentService } from './assignment.service'
 import { defaultCallOutcomeRules, type CallOutcomeRule } from './call-outcome-rules'
 import { ConfirmationClaimService } from './confirmation-claim.service'
@@ -1025,6 +1026,7 @@ export class ConfirmationService {
       assignmentMaxOpen: row.assignmentMaxOpen ?? 20,
       assignmentShowPool: row.assignmentShowPool === true,
       assignmentOfflineMin: row.assignmentOfflineMin ?? 15,
+      agentPriority: resolveAgentPrioritySettings(row.agentPriority),
     }
   }
 
@@ -1077,6 +1079,10 @@ export class ConfirmationService {
         patch.prioritizeEnabled != null
           ? Boolean(patch.prioritizeEnabled)
           : current.prioritizeEnabled,
+      agentPriority:
+        patch.agentPriority != null
+          ? resolveAgentPrioritySettings({ ...current.agentPriority, ...patch.agentPriority })
+          : resolveAgentPrioritySettings(current.agentPriority),
       allowAgentFilters:
         patch.allowAgentFilters != null
           ? Boolean(patch.allowAgentFilters)
@@ -1115,6 +1121,7 @@ export class ConfirmationService {
         assignmentMaxOpen: next.assignmentMaxOpen ?? 20,
         assignmentShowPool: next.assignmentShowPool === true,
         assignmentOfflineMin: next.assignmentOfflineMin ?? 15,
+        agentPriority: (next.agentPriority ?? {}) as Prisma.InputJsonValue,
         updatedAt: new Date(),
       },
       update: {
@@ -1146,6 +1153,7 @@ export class ConfirmationService {
         assignmentMaxOpen: next.assignmentMaxOpen ?? 20,
         assignmentShowPool: next.assignmentShowPool === true,
         assignmentOfflineMin: next.assignmentOfflineMin ?? 15,
+        agentPriority: (next.agentPriority ?? {}) as Prisma.InputJsonValue,
         updatedAt: new Date(),
       },
     })

@@ -1,3 +1,5 @@
+import { DEFAULT_AGENT_PRIORITY_SETTINGS } from './agent-priority'
+
 export type ConfirmationPrefs = {
   /** @deprecated tenant setting prioritizeEnabled */
   prioritize?: boolean
@@ -193,6 +195,8 @@ export type TenantConfirmationSettingsDto = {
   assignmentMaxOpen?: number
   assignmentShowPool?: boolean
   assignmentOfflineMin?: number
+  /** Priorisation des agents (score, tiers A/B/C, règles de priorité). */
+  agentPriority?: import('./agent-priority').AgentPrioritySettings
 }
 
 /** Outcomes sans contact client — seuls à compter dans attemptCount. */
@@ -266,6 +270,11 @@ export const DEFAULT_CONFIRMATION_SETTINGS: TenantConfirmationSettingsDto = {
   callbackLatenessCapHours: 2,
   allowAgentFilters: false,
   priorityOrder: DEFAULT_PRIORITY_ORDER.map((i) => ({ ...i, params: { ...i.params } })),
+  agentPriority: {
+    ...DEFAULT_AGENT_PRIORITY_SETTINGS,
+    criteria: DEFAULT_AGENT_PRIORITY_SETTINGS.criteria.map((c) => ({ ...c })),
+    channelIds: [],
+  },
 }
 
 /** Lease CURRENT / SIBLING / PhoneLock. */

@@ -9,6 +9,7 @@ import {
 
 import { formatOrderRef } from '../common/format-order-ref'
 import { PrismaService } from '../prisma/prisma.service'
+import { AgentScoreService } from './agent-score.service'
 import { ConfirmationClaimService } from './confirmation-claim.service'
 import { ConfirmationQueueEventsService } from './confirmation-queue-events.service'
 import { ConfirmationService } from './confirmation.service'
@@ -22,6 +23,7 @@ export class ConfirmationSupervisorService {
     @Inject(forwardRef(() => ConfirmationService))
     private readonly confirmation: ConfirmationService,
     private readonly queueEvents: ConfirmationQueueEventsService,
+    private readonly agentScores: AgentScoreService,
   ) {}
 
   async board(tenantId: string) {
@@ -112,11 +114,15 @@ export class ConfirmationSupervisorService {
     )
     const hourMap = new Map(attemptsHour.map((a) => [a.agentUserId, a._count._all]))
 
+    const scoreRows = await this.agentScores.listScores(tenantId).catch(() => [])
+    const scoreByUser = new Map(scoreRows.map((s) => [s.userId, s]))
+
     const agents = members.map((m) => {
       const p = presenceByUser.get(m.userId)
       const lock = lockByAgent.get(m.userId)
       const processed = processedMap.get(m.userId) ?? 0
       const confirmed = confirmedMap.get(m.userId) ?? 0
+      const score = scoreByUser.get(m.userId)
       return {
         userId: m.userId,
         name: m.user.fullName?.trim() || m.user.email,
@@ -142,6 +148,12 @@ export class ConfirmationSupervisorService {
         onlineMsToday: onlineMsByUser.get(m.userId) ?? 0,
         offlineMsToday: offlineMsByUser.get(m.userId) ?? 0,
         dailyGoal: m.dailyConfirmationGoal,
+        agentTier: score?.effectiveTier ?? 'N',
+        tierPinned: score?.pinnedTier != null,
+        agentScore: score?.score ?? null,
+        deliveryRate: score?.deliveryRate ?? null,
+        scoreTrend: score?.trend ?? null,
+        scoreWindowDays: score?.windowDays ?? null,
       }
     })
 

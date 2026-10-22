@@ -9,6 +9,9 @@ import {
 
 import { normalizeTnPhone } from '../apps/core/normalized-order'
 import { PrismaService } from '../prisma/prisma.service'
+import { AgentScoreService } from './agent-score.service'
+import type { AgentPrioritySettings } from './agent-priority'
+import { resolveAgentPrioritySettings } from './agent-priority'
 import {
   LOCK_TTL_MS,
   MATCHER_KEYS,
@@ -34,7 +37,49 @@ type ClaimRow = {
 export class ConfirmationClaimService {
   private readonly logger = new Logger(ConfirmationClaimService.name)
 
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly agentScores: AgentScoreService,
+  ) {}
+
+  /** Expression SQL « commande prioritaire agents » (null = aucune règle active). */
+  private priorityExprSql(ap: AgentPrioritySettings): string | null {
+    const parts: string[] = []
+    if (ap.highValueEnabled) parts.push(`o.total >= ${Number(ap.highValueMinTnd) || 0}`)
+    if (ap.freshEnabled) {
+      parts.push(`o."createdAt" >= $2 - INTERVAL '${Math.round(ap.freshMinutes)} minutes'`)
+    }
+    if (ap.channelsEnabled && ap.channelIds.length > 0) {
+      const ids = ap.channelIds.map((id) => `'${id.replace(/'/g, "''")}'`).join(', ')
+      parts.push(`o."connectionId" IN (${ids})`)
+    }
+    return parts.length > 0 ? `(${parts.join(' OR ')})` : null
+  }
+
+  /**
+   * Priorisation des agents en file partagée :
+   * - tier A : les commandes prioritaires passent en tête de file ;
+   * - autres tiers : elles sont masquées pendant `fallbackSeconds`,
+   *   puis deviennent accessibles à tous (jamais d'attente bloquante).
+   */
+  private async agentGateSql(args: {
+    tenantId: string
+    agentUserId: string
+    settings: TenantConfirmationSettingsDto
+  }): Promise<{ filterSql: string; orderPrefix: string }> {
+    const ap = resolveAgentPrioritySettings(args.settings.agentPriority)
+    if (!ap.enabled) return { filterSql: '', orderPrefix: '' }
+    const expr = this.priorityExprSql(ap)
+    if (!expr) return { filterSql: '', orderPrefix: '' }
+    const tier = await this.agentScores.tierOf(args.tenantId, args.agentUserId)
+    if (tier === 'A') {
+      return { filterSql: '', orderPrefix: `(CASE WHEN ${expr} THEN 0 ELSE 1 END) ASC, ` }
+    }
+    return {
+      filterSql: `AND NOT (${expr} AND o."createdAt" > $2 - INTERVAL '${Math.round(ap.fallbackSeconds)} seconds')`,
+      orderPrefix: '',
+    }
+  }
 
   async releaseExpired() {
     const now = new Date()
@@ -334,6 +379,12 @@ export class ConfirmationClaimService {
           })
         : []
 
+    const gate = await this.agentGateSql({
+      tenantId: args.tenantId,
+      agentUserId: args.agentUserId,
+      settings: args.settings,
+    })
+
     return this.prisma.$transaction(
       async (tx) => {
         const filters = this.buildSqlFilters(
@@ -381,8 +432,9 @@ export class ConfirmationClaimService {
               )
               ${stickyOn ? this.softPreferOriginalSql(args.agentUserId) : ''}
               ${filters.sql}
+              ${gate.filterSql}
               ${skipSql}
-            ${orderBySql}
+            ${gate.orderPrefix ? orderBySql.replace(/^ORDER BY\s+/i, `ORDER BY ${gate.orderPrefix}`) : orderBySql}
             LIMIT 1
             FOR UPDATE OF o SKIP LOCKED
             `,

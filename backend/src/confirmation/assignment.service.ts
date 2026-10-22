@@ -2,12 +2,19 @@ import { BadRequestException, Injectable } from '@nestjs/common'
 import { AgentPresenceStatus, OrderStatus, Prisma } from '@prisma/client'
 
 import { PrismaService } from '../prisma/prisma.service'
+import {
+  isPriorityOrder,
+  pickWithAgentPriority,
+  resolveAgentPrioritySettings,
+  type AgentPrioritySettings,
+  type AgentTier,
+} from './agent-priority'
+import { AgentScoreService } from './agent-score.service'
 import { BackupRerouteService } from './backup-reroute.service'
 import {
   isOfflineTooLong,
   matchRoutingTeam,
-  pickMember,
-  preferredAgent,
+    preferredAgent,
   type MemberStat,
   type RoutingRule,
   type SplitMode,
@@ -20,6 +27,7 @@ type AssignmentSettings = {
   assignmentRouting?: RoutingRule[]
   assignmentMaxOpen?: number
   assignmentOfflineMin?: number
+  agentPriority?: AgentPrioritySettings
 }
 
 const OPEN_STATUSES: OrderStatus[] = [OrderStatus.PENDING, OrderStatus.POSTPONED, OrderStatus.CONFIRMED]
@@ -31,6 +39,7 @@ export class AssignmentService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly backups: BackupRerouteService,
+    private readonly agentScores: AgentScoreService,
   ) {}
 
   settingsFromRow(row: {
@@ -40,6 +49,7 @@ export class AssignmentService {
     assignmentRouting?: unknown
     assignmentMaxOpen?: number | null
     assignmentOfflineMin?: number | null
+    agentPriority?: unknown
   } | null): AssignmentSettings {
     const weights =
       row?.assignmentWeights && typeof row.assignmentWeights === 'object' && !Array.isArray(row.assignmentWeights)
@@ -58,6 +68,7 @@ export class AssignmentService {
       assignmentRouting: routing,
       assignmentMaxOpen: row?.assignmentMaxOpen ?? 20,
       assignmentOfflineMin: row?.assignmentOfflineMin ?? 15,
+      agentPriority: resolveAgentPrioritySettings(row?.agentPriority),
     }
   }
 
@@ -90,13 +101,60 @@ export class AssignmentService {
         source: true,
         connectionId: true,
         lines: true,
+        total: true,
+        createdAt: true,
       },
     })
     if (!order || order.assignedUserId || !order.stageId) return order?.assignedUserId ?? null
 
     const teamId = await this.teamForOrder(tenantId, { ...order, stageId: order.stageId }, settings)
     if (!teamId) return null
-    const members = await this.memberStats(tenantId, order.stageId, teamId, settings)
+    let members = await this.memberStats(tenantId, order.stageId, teamId, settings)
+
+    // Priorisation des agents : le score calculé (source unique) alimente le
+    // mode « par taux de confirmation » ; les tiers pilotent les commandes
+    // prioritaires et la part d'équité. Sans snapshot, repli sur le taux 24 h.
+    const ap = settings.agentPriority ?? resolveAgentPrioritySettings(null)
+    const needScores = ap.enabled || settings.assignmentSplit === 'confirm_rate'
+    const [tiers, scores] = needScores
+      ? await Promise.all([
+          this.agentScores.tierMap(tenantId),
+          this.agentScores.scoreMap(tenantId),
+        ])
+      : [new Map<string, AgentTier>(), new Map<string, number>()]
+    if (scores.size > 0) {
+      members = members.map((member) =>
+        scores.has(member.userId)
+          ? { ...member, confirmRate: (scores.get(member.userId) ?? 0) / 100 }
+          : member,
+      )
+    }
+    const orderIsPriority = ap.enabled
+      ? isPriorityOrder(
+          ap,
+          {
+            total: Number(order.total ?? 0),
+            createdAt: order.createdAt,
+            connectionId: order.connectionId,
+          },
+          new Date(),
+        )
+      : false
+    const pickOptions = {
+      split: (settings.assignmentSplit ?? 'round_robin') as SplitMode,
+      cursor: 0,
+      maxOpen: settings.assignmentMaxOpen ?? 20,
+      orderIsPriority,
+      tiers,
+      fairnessMinSharePct: ap.enabled ? ap.fairnessMinSharePct : 0,
+      shareBasis: new Map(
+        members.map((member) => [
+          member.userId,
+          (member.handledRecent ?? 0) + member.openCount,
+        ]),
+      ),
+    }
+
     const previous = await this.previousAgent(tenantId, order.customerPhone)
     const preferred = preferredAgent(
       members.map((member) => member.userId),
@@ -107,12 +165,10 @@ export class AssignmentService {
     const cursorKey = `${tenantId}:${order.stageId}`
     const pickedRow = preferred
       ? null
-      : pickMember(
-          members,
-          (settings.assignmentSplit ?? 'round_robin') as SplitMode,
-          this.cursors.get(cursorKey) ?? 0,
-          settings.assignmentMaxOpen ?? 20,
-        )
+      : pickWithAgentPriority(members, {
+          ...pickOptions,
+          cursor: this.cursors.get(cursorKey) ?? 0,
+        })
     const picked = preferred ?? pickedRow?.userId ?? null
     if (!picked) return null
     if (pickedRow) this.cursors.set(cursorKey, pickedRow.nextCursor)
@@ -123,11 +179,9 @@ export class AssignmentService {
     const resolved = await this.backups.resolveAssignee(tenantId, orderId, picked)
     let finalPicked = resolved.userId
     if (!finalPicked) {
-      const fallback = pickMember(
+      const fallback = pickWithAgentPriority(
         members.filter((member) => member.userId !== picked),
-        (settings.assignmentSplit ?? 'round_robin') as SplitMode,
-        this.cursors.get(cursorKey) ?? 0,
-        settings.assignmentMaxOpen ?? 20,
+        { ...pickOptions, cursor: this.cursors.get(cursorKey) ?? 0 },
       )
       finalPicked = fallback?.userId ?? null
     }
@@ -278,6 +332,7 @@ export class AssignmentService {
         assignedCount: assignedBy.get(member.userId) ?? 0,
         weight: Number(settings.assignmentWeights?.[member.userId] ?? 1) || 1,
         confirmRate: total > 0 ? (confirmedBy.get(member.userId) ?? 0) / total : 0,
+        handledRecent: total,
       }
     })
   }

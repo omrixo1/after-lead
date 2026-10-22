@@ -22,6 +22,7 @@ import { TenantRoles } from '../common/decorators/tenant-roles.decorator'
 import { RequirePermission } from '../common/decorators/require-permission.decorator'
 import { TenantRoleGuard } from '../common/guards/tenant-role.guard'
 import { TenantContextService } from '../common/tenant/tenant-context.service'
+import { AgentScoreService } from './agent-score.service'
 import { AssignmentService } from './assignment.service'
 import { ConfirmationQueueEventsService } from './confirmation-queue-events.service'
 import { ConfirmationService } from './confirmation.service'
@@ -53,6 +54,7 @@ export class ConfirmationController {
     private readonly queueEvents: ConfirmationQueueEventsService,
     private readonly tenantContext: TenantContextService,
     private readonly assignments: AssignmentService,
+    private readonly agentScores: AgentScoreService,
   ) {}
 
   /**
@@ -299,6 +301,41 @@ export class ConfirmationController {
     }
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
     return this.confirmation.updateSettings(tenantId, body)
+  }
+
+  /** Scores + tiers agents (Supervision, Utilisateurs). */
+  @RequirePermission('supervision.view', 'confirmation.settings')
+  @Get('agent-scores')
+  @TenantRoles(...ALL)
+  async listAgentScores(@Req() req: AuthedRequest) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    const scores = await this.agentScores.listScores(tenantId)
+    return { scores, computedAt: scores[0]?.computedAt ?? null }
+  }
+
+  /** Recalcul immédiat des scores (sinon chaque nuit vers 03:15). */
+  @RequirePermission('confirmation.settings')
+  @Post('agent-scores/recompute')
+  @TenantRoles(...MANAGERS)
+  async recomputeAgentScores(@Req() req: AuthedRequest) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    const scores = await this.agentScores.computeForTenant(tenantId)
+    return { scores, computedAt: scores[0]?.computedAt ?? null }
+  }
+
+  /** Épinglage manuel du tier d'un agent (null = revenir au calculé). */
+  @RequirePermission('confirmation.settings')
+  @Patch('agent-scores/:userId/pin')
+  @TenantRoles(...MANAGERS)
+  async pinAgentTier(
+    @Req() req: AuthedRequest,
+    @Param('userId') userId: string,
+    @Body() body: { tier?: 'A' | 'B' | 'C' | null },
+  ) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    const tier =
+      body?.tier === 'A' || body?.tier === 'B' || body?.tier === 'C' ? body.tier : null
+    return this.agentScores.setPinnedTier(tenantId, userId, tier)
   }
 
   @RequirePermission('supervision.view')
