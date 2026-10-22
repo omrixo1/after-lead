@@ -553,7 +553,10 @@ export function SettingsAppearancePage() {
                 ]}
               />
             </SettingsField>
-            <SettingsField label={t('settings.appearance.accent')}>
+            <SettingsField
+              label={t('settings.appearance.workspaceAccent')}
+              help={t('settings.appearance.workspaceAccentHelp')}
+            >
               <div className="flex flex-wrap items-center gap-2">
                 <Button
                   variant="secondary"
