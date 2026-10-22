@@ -1,5 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
+import { motion } from 'motion/react'
+
+import { AnimatedTabs, MOTION_SPRING, useFreshIds, useMotionEnabled } from '@afterlead/ui'
 import {
   ChevronDown,
   ChevronLeft,
@@ -1116,6 +1119,9 @@ export function OrdersRichPage() {
   const pageRows = useMemo(() => {
     return orders
   }, [orders])
+  // Nouvelles commandes arrivées via le flux SSE : entrée + pulsation.
+  const freshRowIds = useFreshIds(pageRows.map((o) => o.internalId))
+  const motionEnabled = useMotionEnabled()
   const page = Math.min(pageIndex, Math.max(0, pageCount - 1))
   const rangeFrom = total === 0 ? 0 : page * pageSize + 1
   const rangeTo = page * pageSize + pageRows.length
@@ -2262,12 +2268,20 @@ export function OrdersRichPage() {
                     )
                   }
                   className={cn(
-                    'inline-flex h-11 shrink-0 items-center gap-2 border-b-2 px-2.5 text-[13px] leading-5 font-medium whitespace-nowrap transition-colors',
+                    'relative inline-flex h-11 shrink-0 items-center gap-2 px-2.5 text-[13px] leading-5 font-medium whitespace-nowrap transition-colors',
                     active
-                      ? 'border-neutral-900 text-neutral-900 dark:border-neutral-100 dark:text-neutral-100'
-                      : 'border-transparent text-neutral-500 hover:text-neutral-800 dark:text-neutral-400 dark:hover:text-neutral-200',
+                      ? 'text-neutral-900 dark:text-neutral-100'
+                      : 'text-neutral-500 hover:text-neutral-800 dark:text-neutral-400 dark:hover:text-neutral-200',
                   )}
                 >
+                  {active ? (
+                    <motion.span
+                      layoutId="orders-stage-underline"
+                      aria-hidden
+                      className="absolute inset-x-2 bottom-0 h-0.5 rounded-full bg-neutral-900 dark:bg-neutral-100"
+                      transition={motionEnabled ? MOTION_SPRING.snappy : { duration: 0 }}
+                    />
+                  ) : null}
                   {step.color ? (
                     <span className="size-2 rounded-full" style={{ background: step.color }} />
                   ) : null}
@@ -2296,34 +2310,18 @@ export function OrdersRichPage() {
 
         {stage === 'stock' ? (
           <div className="flex shrink-0 flex-col gap-2 border-b border-neutral-200 px-3 py-2 dark:border-white/[0.08]">
-            <div className="flex flex-wrap items-center gap-1.5">
-              {(
-                [
-                  { id: 'all' as const, label: t('orders.stockChipAll') },
-                  { id: 'confirmed' as const, label: t('orders.stockChipConfirmed') },
-                  { id: 'uncalled' as const, label: t('orders.stockChipUncalled') },
-                ] as const
-              ).map((chip) => {
-                const active = stockKind === chip.id
-                return (
-                  <button
-                    key={chip.id}
-                    type="button"
-                    onClick={() =>
-                      patchParams({ stockKind: chip.id === 'all' ? null : chip.id }, true)
-                    }
-                    className={cn(
-                      'rounded-full px-2.5 py-1 text-[12px] font-medium transition-colors',
-                      active
-                        ? 'bg-neutral-900 text-white dark:bg-neutral-100 dark:text-neutral-900'
-                        : 'bg-neutral-100 text-neutral-600 hover:bg-neutral-200 dark:bg-white/10 dark:text-neutral-300',
-                    )}
-                  >
-                    {chip.label}
-                  </button>
-                )
-              })}
-            </div>
+            <AnimatedTabs
+              ariaLabel={t('orders.stockChipAll')}
+              items={[
+                { id: 'all', label: t('orders.stockChipAll') },
+                { id: 'confirmed', label: t('orders.stockChipConfirmed') },
+                { id: 'uncalled', label: t('orders.stockChipUncalled') },
+              ]}
+              value={stockKind}
+              onChange={(id) =>
+                patchParams({ stockKind: id === 'all' ? null : id }, true)
+              }
+            />
             {purchaseNeeds.length > 0 ? (
               <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
                 <span className={cn('font-medium', dt.secondary)}>{t('orders.purchaseNeeds')} :</span>
@@ -2577,12 +2575,16 @@ export function OrdersRichPage() {
             const money = splitMoney(order.total)
             const extra = Math.max(0, order.products.length - 1)
             const highlighted = highlightedIds.has(order.internalId)
+            const fresh = freshRowIds.has(order.internalId)
             return (
               <DataTableRow
                 key={order.internalId}
                 selected={selected.has(order.internalId)}
                 onOpen={() => openOrderDrawer(order.internalId)}
-                className={highlighted ? 'bg-amber-50/80 dark:bg-amber-950/30' : undefined}
+                className={cn(
+                  highlighted && 'bg-amber-50/80 dark:bg-amber-950/30',
+                  fresh && 'motion-row-enter motion-row-highlight',
+                )}
               >
                 <DataTableCell sticky stickyLeft={0}>
                   <input

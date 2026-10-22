@@ -18,6 +18,8 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
+import { AnimatedToast } from '@afterlead/ui'
+
 import { Switch } from '@/components/ui/switch'
 import { useI18n } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
@@ -196,10 +198,10 @@ export function SettingsToast({
     return () => window.clearTimeout(t)
   }, [message, onDismiss])
 
-  if (!message) return null
   return (
-    <div
-      role="status"
+    <AnimatedToast
+      toastKey={message || null}
+      onDismiss={() => onDismiss?.()}
       className={cn(
         'fixed top-16 right-6 z-[60] flex max-w-sm items-start gap-2 rounded-lg border px-3.5 py-2.5 text-[13px] shadow-lg',
         tone === 'success'
@@ -207,14 +209,16 @@ export function SettingsToast({
           : 'border-red-200 bg-red-50 text-red-900 dark:border-red-500/30 dark:bg-red-950/80 dark:text-red-100',
       )}
     >
-      {tone === 'success' ? <Check className="mt-0.5 size-4 shrink-0" /> : null}
-      <span className="min-w-0 flex-1">{message}</span>
-      {onDismiss ? (
-        <button type="button" className="shrink-0 opacity-60 hover:opacity-100" onClick={onDismiss}>
-          <X className="size-3.5" />
-        </button>
-      ) : null}
-    </div>
+      <span role="status" className="flex min-w-0 items-start gap-2">
+        {tone === 'success' ? <Check className="mt-0.5 size-4 shrink-0" /> : null}
+        <span className="min-w-0 flex-1">{message}</span>
+        {onDismiss ? (
+          <button type="button" className="shrink-0 opacity-60 hover:opacity-100" onClick={onDismiss}>
+            <X className="size-3.5" />
+          </button>
+        ) : null}
+      </span>
+    </AnimatedToast>
   )
 }
 

@@ -6,6 +6,7 @@
 @import './fonts-nunito.css';
 @import './fonts-appearance.css';
 @import '@afterlead/ui/tokens.css';
+@import '@afterlead/ui/motion.css';
 
 @custom-variant dark (&:is(.dark *));
 

@@ -1,5 +1,6 @@
+import { MotionPage } from '@afterlead/ui'
 import { AppWindow } from 'lucide-react'
-import { NavLink, Outlet } from 'react-router-dom'
+import { NavLink, Outlet, useLocation } from 'react-router-dom'
 
 import { ShellFrame, SidebarBrand, shellNavClass, sidebarFadeClass, useSidebarCollapsed } from '@/components/layout/shell-frame'
 import { ShellTopbar } from '@/components/layout/shell-topbar'
@@ -8,6 +9,7 @@ import { useI18n } from '@/lib/i18n'
 
 export function AppShell() {
   const { t } = useI18n()
+  const location = useLocation()
   const { collapsed, toggle } = useSidebarCollapsed()
   return (
     <ShellFrame
@@ -29,7 +31,9 @@ export function AppShell() {
     >
       <ShellTopbar />
       <main className="min-h-0 flex-1 overflow-auto">
-        <Outlet />
+        <MotionPage routeKey={location.pathname} className="h-full">
+          <Outlet />
+        </MotionPage>
       </main>
     </ShellFrame>
   )

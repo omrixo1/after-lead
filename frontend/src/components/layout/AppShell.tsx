@@ -7,6 +7,8 @@ import {
 } from 'lucide-react'
 import { NavLink, Outlet, useLocation } from 'react-router-dom'
 
+import { MotionPage } from '@afterlead/ui'
+
 import { canManageApps } from '@/auth/access'
 import { useAuth } from '@/auth/auth-context'
 import {
@@ -358,7 +360,9 @@ export function AppShell() {
     >
       <ShellTopbar />
       <main className="min-h-0 flex-1 overflow-auto">
-        <Outlet />
+        <MotionPage routeKey={location.pathname} className="h-full">
+          <Outlet />
+        </MotionPage>
       </main>
     </ShellFrame>
   )

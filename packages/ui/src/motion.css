@@ -1,0 +1,170 @@
+/**
+ * Mouvement After Lead — CSS partagé (marchand + admin).
+ * Cas triviaux en CSS, le reste via Motion (voir ./tokens.ts).
+ * Durées : fast 120 ms · base 180 ms · slow 260 ms.
+ */
+:root {
+  --motion-duration-fast: 120ms;
+  --motion-duration-base: 180ms;
+  --motion-duration-slow: 260ms;
+  --motion-ease-standard: cubic-bezier(0.2, 0, 0, 1);
+  --motion-ease-emphasized: cubic-bezier(0.3, 0, 0, 1);
+  --motion-ease-exit: cubic-bezier(0.4, 0, 1, 1);
+}
+
+/* Boutons : survol 120 ms, pression 0.97 (ressort simulé par la courbe). */
+.motion-press {
+  transition:
+    transform var(--motion-duration-fast) var(--motion-ease-standard),
+    background-color var(--motion-duration-fast) var(--motion-ease-standard),
+    color var(--motion-duration-fast) var(--motion-ease-standard),
+    box-shadow var(--motion-duration-fast) var(--motion-ease-standard);
+}
+.motion-press:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+/* Nouvelle ligne (flux temps réel) : glissement + fondu, transform/opacity. */
+@keyframes motion-row-enter {
+  from {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+.motion-row-enter {
+  animation: motion-row-enter var(--motion-duration-base) var(--motion-ease-standard);
+}
+
+.motion-row-highlight {
+  animation: motion-highlight 1.2s ease-out;
+}
+
+/* Pulsation douce d’arrière-plan (nouvelle ligne, 1,2 s). */
+@keyframes motion-highlight {
+  0% {
+    background-color: color-mix(in srgb, var(--brand-accent, #f05a28) 16%, transparent);
+  }
+  100% {
+    background-color: transparent;
+  }
+}
+
+/* Flash de zone de scan : vert (ok), orange (doublon/alerte), rouge (erreur). */
+@keyframes motion-flash-ok {
+  0% {
+    box-shadow: inset 0 0 0 3px rgb(16 185 129 / 0.9);
+    background-color: rgb(16 185 129 / 0.12);
+  }
+  100% {
+    box-shadow: inset 0 0 0 0 transparent;
+    background-color: transparent;
+  }
+}
+@keyframes motion-flash-warn {
+  0% {
+    box-shadow: inset 0 0 0 3px rgb(245 158 11 / 0.9);
+    background-color: rgb(245 158 11 / 0.12);
+  }
+  100% {
+    box-shadow: inset 0 0 0 0 transparent;
+    background-color: transparent;
+  }
+}
+@keyframes motion-flash-err {
+  0% {
+    box-shadow: inset 0 0 0 3px rgb(239 68 68 / 0.9);
+    background-color: rgb(239 68 68 / 0.12);
+  }
+  100% {
+    box-shadow: inset 0 0 0 0 transparent;
+    background-color: transparent;
+  }
+}
+.motion-flash-ok {
+  animation: motion-flash-ok 600ms var(--motion-ease-standard);
+}
+.motion-flash-warn {
+  animation: motion-flash-warn 600ms var(--motion-ease-standard);
+}
+.motion-flash-err {
+  animation: motion-flash-err 600ms var(--motion-ease-standard);
+}
+
+/* Secousse d’erreur, courte (200 ms) et discrète. */
+@keyframes motion-shake {
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+  25% {
+    transform: translateX(-4px);
+  }
+  75% {
+    transform: translateX(4px);
+  }
+}
+.motion-shake {
+  animation: motion-shake 200ms var(--motion-ease-standard);
+}
+
+/* Barre de progression : largeur via scaleX (GPU), origine à gauche. */
+.motion-progress-fill {
+  transform-origin: left;
+  transition: transform var(--motion-duration-slow) var(--motion-ease-emphasized);
+}
+[dir='rtl'] .motion-progress-fill {
+  transform-origin: right;
+}
+
+/* Shimmer squelette subtil. */
+@keyframes motion-shimmer {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(100%);
+  }
+}
+.motion-shimmer::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  transform: translateX(-100%);
+  background: linear-gradient(
+    90deg,
+    transparent,
+    rgb(255 255 255 / 0.18),
+    transparent
+  );
+  animation: motion-shimmer 1.6s infinite;
+}
+
+/* Animations réduites : réglage Apparence ou préférence système. */
+[data-motion='reduced'] .motion-row-enter,
+[data-motion='reduced'] .motion-row-highlight,
+[data-motion='reduced'] .motion-flash-ok,
+[data-motion='reduced'] .motion-flash-warn,
+[data-motion='reduced'] .motion-flash-err,
+[data-motion='reduced'] .motion-shake,
+[data-motion='reduced'] .motion-shimmer::after {
+  animation: none !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  :root:not([data-motion='normal']) .motion-row-enter,
+  :root:not([data-motion='normal']) .motion-row-highlight,
+  :root:not([data-motion='normal']) .motion-flash-ok,
+  :root:not([data-motion='normal']) .motion-flash-warn,
+  :root:not([data-motion='normal']) .motion-flash-err,
+  :root:not([data-motion='normal']) .motion-shake,
+  :root:not([data-motion='normal']) .motion-shimmer::after {
+    animation: none !important;
+  }
+  :root:not([data-motion='normal']) .motion-press,
+  :root:not([data-motion='normal']) .motion-progress-fill {
+    transition: none !important;
+  }
+}

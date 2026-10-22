@@ -40,6 +40,9 @@ import {
   XCircle,
 } from 'lucide-react'
 import { Link } from 'react-router-dom'
+import { AnimatePresence, motion } from 'motion/react'
+
+import { TweenNumber, useMotionEnabled } from '@afterlead/ui'
 
 import { useAuth } from '@/auth/auth-context'
 import { fetchShipperDivisions } from '@/lib/shipper-api'
@@ -432,6 +435,7 @@ function OutcomeHint({ children, dark }: { children: string; dark?: boolean }) {
  * l’annulation garde ses motifs en puces inline sous la grille.
  */
 function DecisionPanel(props: {
+  okFlash?: boolean
   order: ConfirmationOrderCard
   busy: boolean
   active: boolean
@@ -551,9 +555,21 @@ function DecisionPanel(props: {
               )}
               title={willAwaitStock ? 'Stock insuffisant → Attente stock' : 'Confirmer (C ou Entrée)'}
             >
-              <CheckCircle2 className="size-5 shrink-0" />
+              {props.okFlash ? (
+                <motion.span
+                  key="outcome-ok"
+                  initial={{ scale: 0.6, opacity: 0 }}
+                  animate={{ scale: 1, opacity: 1 }}
+                  transition={{ type: 'spring', stiffness: 500, damping: 22 }}
+                  className="inline-flex shrink-0"
+                >
+                  <Check className="size-5" />
+                </motion.span>
+              ) : (
+                <CheckCircle2 className="size-5 shrink-0" />
+              )}
               <span className="truncate">
-                Confirmer{willAwaitStock ? ' · attente stock' : ''}
+                {props.okFlash ? 'Enregistré' : `Confirmer${willAwaitStock ? ' · attente stock' : ''}`}
               </span>
               <ChevronDown className="size-5 shrink-0 opacity-80" />
               <OutcomeHint dark>C</OutcomeHint>
@@ -643,24 +659,31 @@ function DecisionPanel(props: {
               <DropdownMenuLabel className="px-2 py-1.5 text-[11px] font-semibold uppercase tracking-[0.04em] text-neutral-500">
                 Rappeler quand ? <span className="font-normal normal-case opacity-70">(touches 1–7)</span>
               </DropdownMenuLabel>
-              {RECALL_CHIPS.map((chip) => (
+              {RECALL_CHIPS.map((chip, chipIndex) => (
                 <DropdownMenuItem
                   key={chip.key}
                   disabled={disabled}
                   className="min-h-12 cursor-pointer gap-2.5 rounded-lg px-2 py-2 text-[13px]"
                   onSelect={() => props.onRecallChip(chip)}
                 >
-                  <span className="flex size-5 shrink-0 items-center justify-center rounded-full bg-orange-500 text-[11px] font-bold text-white">
-                    {chip.key}
-                  </span>
-                  <span className="min-w-0 flex-1 font-medium">{chip.label}</span>
-                  {chip.kind === 'custom' ? (
-                    <CalendarClock className="size-4 shrink-0 text-neutral-400" />
-                  ) : recallChipHint(chip, props.workHours) ? (
-                    <span className="shrink-0 text-[12px] tabular-nums text-neutral-500 dark:text-neutral-400">
-                      {recallChipHint(chip, props.workHours)}
+                  <motion.span
+                    className="flex min-w-0 flex-1 items-center gap-2.5"
+                    initial={{ opacity: 0, x: -4 }}
+                    animate={{ opacity: 1, x: 0 }}
+                    transition={{ duration: 0.12, delay: chipIndex * 0.02 }}
+                  >
+                    <span className="flex size-5 shrink-0 items-center justify-center rounded-full bg-orange-500 text-[11px] font-bold text-white">
+                      {chip.key}
                     </span>
-                  ) : null}
+                    <span className="min-w-0 flex-1 font-medium">{chip.label}</span>
+                    {chip.kind === 'custom' ? (
+                      <CalendarClock className="size-4 shrink-0 text-neutral-400" />
+                    ) : recallChipHint(chip, props.workHours) ? (
+                      <span className="shrink-0 text-[12px] tabular-nums text-neutral-500 dark:text-neutral-400">
+                        {recallChipHint(chip, props.workHours)}
+                      </span>
+                    ) : null}
+                  </motion.span>
                 </DropdownMenuItem>
               ))}
             </DropdownMenuContent>
@@ -872,6 +895,9 @@ export function ConfirmationQueuePage() {
     }
   })
   const [arriveFlash, setArriveFlash] = useState(false)
+  const [okFlash, setOkFlash] = useState(false)
+  const okFlashTimer = useRef<number | null>(null)
+  const motionEnabled = useMotionEnabled()
   const orderRef = useRef<ConfirmationOrderCard | null>(null)
   const stateRef = useRef<ConfirmationSessionState | null>(null)
   const baseTitleRef = useRef(typeof document !== 'undefined' ? document.title : 'After Lead')
@@ -1251,6 +1277,9 @@ export function ConfirmationQueuePage() {
         orderIds,
       })
       setOrder(res.empty ? null : res.order)
+      setOkFlash(true)
+      if (okFlashTimer.current) window.clearTimeout(okFlashTimer.current)
+      okFlashTimer.current = window.setTimeout(() => setOkFlash(false), 900)
       setIncludeRelated(false)
       setChipPanel('none')
       setRecallMenuOpen(false)
@@ -1641,17 +1670,30 @@ export function ConfirmationQueuePage() {
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px]">
           <StatChip
             icon={<Check className="size-3.5 text-emerald-600" />}
-            label={`${stats.confirmedInSession} confirmées`}
+            label={
+              <>
+                <TweenNumber value={stats.confirmedInSession} /> confirmées
+              </>
+            }
             title="Confirmées cette session"
           />
           <StatChip
             icon={<Flame className="size-3.5 text-orange-500" />}
-            label={`${stats.waiting} restantes`}
+            label={
+              <>
+                <TweenNumber value={stats.waiting} /> restantes
+              </>
+            }
           />
           <span className="inline-flex items-center gap-2">
             <StatChip
               icon={<Target className="size-3.5 text-blue-600" />}
-              label={`${stats.processedInSession} traitées / obj. ${stats.dailyGoal}`}
+              label={
+                <>
+                  <TweenNumber value={stats.processedInSession} /> traitées / obj.{' '}
+                  {stats.dailyGoal}
+                </>
+              }
               title={`Aujourd’hui : ${stats.processedToday ?? 0} traitées · ${stats.confirmedToday} confirmées`}
             />
             <span
@@ -1662,9 +1704,9 @@ export function ConfirmationQueuePage() {
               aria-valuemax={stats.dailyGoal || undefined}
             >
               <span
-                className="block h-full rounded-full bg-emerald-500 transition-all"
+                className="motion-progress-fill block h-full w-full rounded-full bg-emerald-500"
                 style={{
-                  width: `${Math.min(100, stats.dailyGoal > 0 ? (stats.processedInSession / stats.dailyGoal) * 100 : 0)}%`,
+                  transform: `scaleX(${Math.min(1, stats.dailyGoal > 0 ? stats.processedInSession / stats.dailyGoal : 0)})`,
                 }}
               />
             </span>
@@ -1840,14 +1882,28 @@ export function ConfirmationQueuePage() {
         </div>
       ) : (
         <div className="grid min-h-0 flex-1 gap-3 pb-[76px] lg:grid-cols-[11fr_9fr] lg:pb-0">
-          <section
-            className={cn(
-              'min-h-0 overflow-auto rounded-xl border transition-shadow duration-500',
-              dt.headerLine,
-              dt.surface,
-              arriveFlash && 'ring-2 ring-emerald-400/80 shadow-[0_0_0_4px_rgba(52,211,153,0.15)]',
-            )}
-          >
+          <AnimatePresence mode="popLayout" initial={false}>
+            <motion.section
+              key={order.id}
+              initial={motionEnabled ? { opacity: 0, x: 24 } : false}
+              animate={{ opacity: 1, x: 0 }}
+              exit={
+                motionEnabled
+                  ? { opacity: 0, x: -24, transition: { duration: 0.22, ease: [0.4, 0, 1, 1] } }
+                  : { opacity: 0, transition: { duration: 0 } }
+              }
+              transition={
+                motionEnabled
+                  ? { duration: 0.22, ease: [0.2, 0, 0, 1] }
+                  : { duration: 0 }
+              }
+              className={cn(
+                'min-h-0 overflow-auto rounded-xl border transition-shadow duration-500',
+                dt.headerLine,
+                dt.surface,
+                arriveFlash && 'ring-2 ring-emerald-400/80 shadow-[0_0_0_4px_rgba(52,211,153,0.15)]',
+              )}
+            >
             {/* Méta commande : réf · canal · âge · tentatives (une ligne discrète) */}
             <div className="border-b border-neutral-100 px-4 py-2.5 dark:border-white/[0.06]">
               <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[12px]">
@@ -2455,7 +2511,8 @@ export function ConfirmationQueuePage() {
                 ) : null}
               </div>
             </div>
-          </section>
+            </motion.section>
+          </AnimatePresence>
 
           {/* Panneau décision — colonne droite sticky (desktop) */}
           <aside
@@ -2466,6 +2523,7 @@ export function ConfirmationQueuePage() {
             )}
           >
             <DecisionPanel
+              okFlash={okFlash}
               order={order}
               busy={busy}
               active={active}
@@ -2580,6 +2638,7 @@ export function ConfirmationQueuePage() {
                 </SheetDescription>
               </SheetHeader>
               <DecisionPanel
+                okFlash={okFlash}
                 order={order}
                 busy={busy}
                 active={active}
@@ -2881,7 +2940,7 @@ function ShipperDelegationField({
   )
 }
 
-function StatChip({ icon, label, title }: { icon: ReactNode; label: string; title?: string }) {
+function StatChip({ icon, label, title }: { icon: ReactNode; label: ReactNode; title?: string }) {
   return (
     <span
       title={title}

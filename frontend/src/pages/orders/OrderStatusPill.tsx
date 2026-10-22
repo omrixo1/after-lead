@@ -47,7 +47,7 @@ export function OrderStatusPill({
     <span
       title={title}
       className={cn(
-        'inline-flex h-[22px] max-w-full items-center gap-1 rounded-[6px] px-2 text-[12px] leading-none font-medium',
+        'inline-flex h-[22px] max-w-full items-center gap-1 rounded-[6px] px-2 text-[12px] leading-none font-medium transition-colors duration-[180ms] ease-[cubic-bezier(0.2,0,0,1)]',
         !color && statusTone[tone],
         !readonly && 'cursor-pointer',
       )}

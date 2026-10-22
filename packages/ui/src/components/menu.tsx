@@ -42,7 +42,7 @@ function DropdownMenuContent({
         className={cn(
           'z-50 max-h-(--radix-dropdown-menu-content-available-height) min-w-[200px] origin-(--radix-dropdown-menu-content-transform-origin) overflow-x-hidden overflow-y-auto rounded-[10px] border border-neutral-200 bg-white p-1 text-[13px] text-neutral-800 shadow-lg duration-100',
           'dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-100',
-          'data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95',
+          'data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 data-open:animate-in data-open:fade-in-0 data-open:zoom-in-[0.96] data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-[0.96]',
           className,
         )}
         {...props}
@@ -193,7 +193,7 @@ function DropdownMenuSubContent({ className, ...props }: React.ComponentProps<ty
     <DropdownMenuPrimitive.SubContent
       data-slot="dropdown-menu-sub-content"
       className={cn(
-        'z-50 min-w-[200px] origin-(--radix-dropdown-menu-content-transform-origin) overflow-hidden rounded-[10px] border border-neutral-200 bg-white p-1 text-[13px] text-neutral-800 shadow-lg duration-100 dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-100 data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95',
+        'z-50 min-w-[200px] origin-(--radix-dropdown-menu-content-transform-origin) overflow-hidden rounded-[10px] border border-neutral-200 bg-white p-1 text-[13px] text-neutral-800 shadow-lg duration-[140ms] ease-[cubic-bezier(0.2,0,0,1)] dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-100 data-open:animate-in data-open:fade-in-0 data-open:zoom-in-[0.96] data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-[0.96]',
         className,
       )}
       {...props}

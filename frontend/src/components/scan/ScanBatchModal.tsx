@@ -28,6 +28,7 @@ import {
   type ScanVerifyResult,
 } from '@/lib/shipping-api'
 import { cn } from '@/lib/utils'
+import { useFreshIds } from '@afterlead/ui'
 
 export type ScanBatchRow = ScanVerifyResult & {
   id: string
@@ -85,6 +86,7 @@ export function ScanBatchModal({
   const [camera, setCamera] = useState(false)
   const [statusMsg, setStatusMsg] = useState('Scannez les colis…')
   const [flashZone, setFlashZone] = useState<'ok' | 'warn' | 'err' | null>(null)
+  const freshRowIds = useFreshIds(rows.map((r) => r.id))
   const [cancelBlock, setCancelBlock] = useState<ScanBatchRow | null>(null)
   const [confirmClose, setConfirmClose] = useState(false)
   const [actionNotice, setActionNotice] = useState<string | null>(null)
@@ -383,9 +385,9 @@ export function ScanBatchModal({
         <div
           className={cn(
             'shrink-0 border-b px-4 py-4 text-center transition-colors dark:border-white/10',
-            flashZone === 'ok' && 'bg-emerald-50 dark:bg-emerald-950/40',
-            flashZone === 'warn' && 'bg-amber-50 dark:bg-amber-950/40',
-            flashZone === 'err' && 'bg-red-50 dark:bg-red-950/40',
+            flashZone === 'ok' && 'motion-flash-ok bg-emerald-50 dark:bg-emerald-950/40',
+            flashZone === 'warn' && 'motion-flash-warn bg-amber-50 dark:bg-amber-950/40',
+            flashZone === 'err' && 'motion-flash-err motion-shake bg-red-50 dark:bg-red-950/40',
             !flashZone && 'bg-neutral-50 dark:bg-white/[0.03]',
           )}
         >
@@ -435,6 +437,7 @@ export function ScanBatchModal({
                       key={r.id}
                       className={cn(
                         'border-b border-neutral-100 dark:border-white/5',
+                        freshRowIds.has(r.id) && 'motion-row-enter',
                         r.flash && 'bg-amber-100 dark:bg-amber-950/50',
                         r.verification === 'ok' && 'bg-emerald-50/40 dark:bg-emerald-950/20',
                         (r.verification === 'cancelled' ||

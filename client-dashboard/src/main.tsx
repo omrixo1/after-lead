@@ -1,3 +1,4 @@
+import { MotionRoot } from '@afterlead/ui'
 import { QueryClientProvider } from '@tanstack/react-query'
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
@@ -10,6 +11,7 @@ import { initTheme } from '@/lib/theme'
 import { applyStoredUiPreferences } from '@/lib/ui-preferences'
 
 import '@afterlead/ui/tokens.css'
+import '@afterlead/ui/motion.css'
 import './index.css'
 import App from './router'
 
@@ -22,7 +24,9 @@ createRoot(document.getElementById('root')!).render(
     <QueryClientProvider client={queryClient}>
       <TooltipProvider delayDuration={200}>
         <ErrorBoundary>
-          <App />
+          <MotionRoot>
+            <App />
+          </MotionRoot>
         </ErrorBoundary>
       </TooltipProvider>
     </QueryClientProvider>

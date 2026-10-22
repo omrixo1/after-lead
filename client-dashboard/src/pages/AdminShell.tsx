@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react'
-import { NavLink, Navigate, Outlet } from 'react-router-dom'
+import { NavLink, Navigate, Outlet, useLocation } from 'react-router-dom'
+
+import { MotionPage } from '@afterlead/ui'
 import {
   Activity,
   Building2,
@@ -29,6 +31,7 @@ const NAV = [
 
 export function AdminShell() {
   const { user, status, logout, token } = useAuth()
+  const location = useLocation()
   const [requestCount, setRequestCount] = useState(0)
 
   useEffect(() => {
@@ -99,7 +102,9 @@ export function AdminShell() {
           </span>
         </header>
         <main className="min-h-0 flex-1 overflow-auto p-5">
-          <Outlet />
+          <MotionPage routeKey={location.pathname}>
+            <Outlet />
+          </MotionPage>
         </main>
       </div>
     </div>

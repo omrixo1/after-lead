@@ -38,7 +38,7 @@ function Switch({ className, size = 'default', disabledReason, disabled, ...prop
       <SwitchPrimitive.Thumb
         data-slot="switch-thumb"
         className={cn(
-          'pointer-events-none block rounded-full bg-white shadow-sm transition-transform duration-150',
+          'pointer-events-none block rounded-full bg-white shadow-sm transition-transform duration-200 ease-[cubic-bezier(0.34,1.3,0.64,1)]',
           size === 'sm'
             ? 'size-3 translate-x-0.5 data-[state=checked]:translate-x-[14px]'
             : 'size-4 translate-x-0.5 data-[state=checked]:translate-x-[18px]',

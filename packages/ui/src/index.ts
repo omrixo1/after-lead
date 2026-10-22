@@ -1,4 +1,5 @@
 export { cn } from './cn'
+export * from './motion/index'
 
 export { Button, buttonVariants } from './components/button'
 export { Switch, type SwitchProps } from './components/switch'

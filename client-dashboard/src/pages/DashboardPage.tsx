@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react'
 import { Loader2 } from 'lucide-react'
 
+import { TweenNumber } from '@afterlead/ui'
+
 import { useAuth } from '@/auth/auth-context'
 import { apiFetch } from '@/lib/api'
 
@@ -22,9 +24,11 @@ type DashboardSummary = {
 
 function Stat({ label, value }: { label: string; value: string | number }) {
   return (
-    <div className="rounded-2xl border border-neutral-200 bg-white p-4 dark:border-neutral-800 dark:bg-neutral-900">
+    <div className="rounded-2xl border border-neutral-200 bg-white p-4 transition-shadow duration-[120ms] hover:shadow-sm dark:border-neutral-800 dark:bg-neutral-900">
       <p className="text-[12px] font-medium text-neutral-500">{label}</p>
-      <p className="mt-1 text-2xl font-semibold tabular-nums text-teal-800 dark:text-teal-200">{value}</p>
+      <p className="mt-1 text-2xl font-semibold tabular-nums text-teal-800 dark:text-teal-200">
+        {typeof value === 'number' ? <TweenNumber value={value} /> : value}
+      </p>
     </div>
   )
 }

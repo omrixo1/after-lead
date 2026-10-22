@@ -314,10 +314,13 @@ export function GlobalScanner() {
   const [open, setOpen] = useState(false)
   const [camera, setCamera] = useState(false)
   const [value, setValue] = useState('')
-  const [flash, setFlash] = useState<'ok' | 'err' | null>(null)
+  const [flash, setFlash] = useState<'ok' | 'warn' | 'err' | null>(null)
+  const [flashSeq, setFlashSeq] = useState(0)
+  const sessionRef = useRef<SessionEntry[]>([])
   const [busy, setBusy] = useState(false)
   const [copied, setCopied] = useState(false)
   const [session, setSession] = useState<SessionEntry[]>([])
+  sessionRef.current = session
   const [current, setCurrent] = useState<OrderLookupResult | null>(null)
   const inputRef = useRef<HTMLInputElement>(null)
   const submitRef = useRef<(raw?: string) => void>(() => undefined)
@@ -331,8 +334,10 @@ export function GlobalScanner() {
       try {
         const res = await lookupOrder(token, raw)
         const ok = res.kind === 'found'
+        const duplicate = ok && sessionRef.current.some((e) => e.code === raw)
         scanBeep(ok ? 'ok' : 'err')
-        setFlash(ok ? 'ok' : 'err')
+        setFlashSeq((n) => n + 1)
+        setFlash(ok ? (duplicate ? 'warn' : 'ok') : 'err')
         setCurrent(res)
         const title =
           res.kind === 'found'
@@ -356,6 +361,7 @@ export function GlobalScanner() {
         )
       } catch (e) {
         scanBeep('err')
+        setFlashSeq((n) => n + 1)
         setFlash('err')
         const fail: OrderLookupResult = {
           kind: 'not_found',
@@ -463,7 +469,7 @@ export function GlobalScanner() {
         <div className="fixed inset-0 z-[80] flex items-end justify-center bg-black/40 p-3 sm:items-center">
           <div
             className={cn(
-              'flex max-h-[92vh] w-full max-w-xl flex-col overflow-hidden rounded-2xl border border-neutral-200 bg-white shadow-2xl dark:border-white/10 dark:bg-neutral-950',
+              'flex max-h-[92vh] w-full max-w-xl animate-in flex-col overflow-hidden rounded-2xl border border-neutral-200 bg-white shadow-2xl fade-in-0 zoom-in-[0.98] duration-[180ms] ease-[cubic-bezier(0.2,0,0,1)] dark:border-white/10 dark:bg-neutral-950',
               flash === 'ok' && 'ring-4 ring-emerald-400',
               flash === 'err' && 'ring-4 ring-red-500',
             )}
@@ -489,6 +495,15 @@ export function GlobalScanner() {
               </div>
 
               <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-4">
+                <div
+                  key={flashSeq}
+                  className={cn(
+                    'space-y-3 rounded-xl',
+                    flash === 'ok' && 'motion-flash-ok',
+                    flash === 'warn' && 'motion-flash-warn',
+                    flash === 'err' && 'motion-flash-err',
+                  )}
+                >
                 <input
                   ref={inputRef}
                   value={value}
@@ -536,9 +551,13 @@ export function GlobalScanner() {
                   }}
                   className="overflow-hidden rounded-xl bg-black"
                 />
+                </div>
 
                 {current?.kind === 'not_found' ? (
-                  <div className="rounded-xl border border-red-200 bg-red-50 px-3 py-3 dark:border-red-900/50 dark:bg-red-950/30">
+                  <div
+                    key={`err-${flashSeq}`}
+                    className="motion-shake rounded-xl border border-red-200 bg-red-50 px-3 py-3 dark:border-red-900/50 dark:bg-red-950/30"
+                  >
                     <p className="text-[14px] font-semibold text-red-800 dark:text-red-200">
                       Colis non reconnu
                     </p>

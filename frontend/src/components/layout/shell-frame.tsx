@@ -1,5 +1,7 @@
+import { MOTION_SPRING, useMotionEnabled } from '@afterlead/ui'
 import { PanelLeftClose, PanelLeftOpen } from 'lucide-react'
-import { useCallback, useEffect, useState, type ReactNode } from 'react'
+import { motion } from 'motion/react'
+import { useCallback, useState, type ReactNode } from 'react'
 
 import { AfterLeadLogo } from '@/components/layout/after-lead-logo'
 import { academyShell } from '@/lib/academy-ui'
@@ -120,25 +122,19 @@ export function ShellFrame({
   children: ReactNode
   collapsed?: boolean
 }) {
-  /** Évite l’anim width au premier paint (FOUC / jank). */
-  const [widthReady, setWidthReady] = useState(false)
-  useEffect(() => {
-    const id = window.requestAnimationFrame(() => setWidthReady(true))
-    return () => window.cancelAnimationFrame(id)
-  }, [])
+  const motionEnabled = useMotionEnabled()
 
   return (
     <div className={cn(academyShell, 'flex h-svh bg-[#0a0a0a]')}>
-      <aside
-        className={cn(
-          'flex shrink-0 flex-col overflow-x-hidden bg-[#0a0a0a] px-[8px] pb-[8px] text-[13px] leading-[20px] font-[450] tracking-normal text-white antialiased',
-          widthReady && `transition-[width] ${sidebarEase}`,
-          collapsed ? 'w-[52px]' : 'w-[240px]',
-        )}
+      <motion.aside
+        initial={false}
+        animate={{ width: collapsed ? 52 : 240 }}
+        transition={motionEnabled ? MOTION_SPRING.snappy : { duration: 0 }}
+        className="flex shrink-0 flex-col overflow-x-hidden bg-[#0a0a0a] px-[8px] pb-[8px] text-[13px] leading-[20px] font-[450] tracking-normal text-white antialiased"
         style={shopifyFont}
       >
         {sidebar}
-      </aside>
+      </motion.aside>
       <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-[12px] bg-[#f7f7f7] dark:bg-[#1a1a1a]">
         {children}
       </div>
