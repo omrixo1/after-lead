@@ -100,6 +100,9 @@ export class CarrierStageMappingService {
     const scopes: Array<{ accountId: string | null; rawStatus: string | null }> = []
     if (accountId && rawToken) scopes.push({ accountId, rawStatus: rawToken })
     if (accountId) scopes.push({ accountId, rawStatus: null })
+    // Portée « toutes sociétés » par statut brut : utilisée par les carriers
+    // sans FulfillmentAccount (ex. Intigo via CarrierAccount).
+    if (rawToken) scopes.push({ accountId: null, rawStatus: rawToken })
     scopes.push({ accountId: null, rawStatus: null })
     for (const scope of scopes) {
       const row = await this.prisma.carrierStageMapping.findFirst({

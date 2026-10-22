@@ -20,6 +20,18 @@ function soonCarrier(key: string, displayName: string, description: string): App
 export function fulfillmentCatalogEntries(): AppCatalogMeta[] {
   const internalOn = isInternalDeliveryEnabled()
   return [
+    {
+      key: 'intigo',
+      displayName: 'Intigo',
+      logo: '/apps/intigo.svg',
+      category: 'carrier',
+      section: 'fulfillment',
+      group: 'carrier',
+      authType: 'api_key',
+      description: 'Livraison de colis partout en Tunisie, paiement à la livraison et suivi en temps réel.',
+      comingSoon: false,
+      capabilities: EMPTY_CAPABILITIES,
+    },
     soonCarrier(
       'first_delivery',
       'First Delivery',

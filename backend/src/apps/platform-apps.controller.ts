@@ -4,6 +4,7 @@ import {
   Controller,
   Get,
   Param,
+  Patch,
   Post,
   Query,
   UseGuards,
@@ -46,6 +47,34 @@ export class PlatformAppsController {
   @Get('webhook-callbacks')
   webhookCallbacks() {
     return this.observability.listWebhookCallbackStatus()
+  }
+
+  /** Régions Intigo sans correspondance gouvernorat / délégation (Monitoring). */
+  @Get('intigo/regions/unmatched')
+  async intigoUnmatchedRegions() {
+    const items = await this.prisma.carrierRegion.findMany({
+      where: { carrierKey: 'intigo', matchKind: { in: ['unmatched', 'fuzzy'] } },
+      orderBy: [{ level: 'asc' }, { name: 'asc' }],
+      take: 500,
+    })
+    return { items }
+  }
+
+  /** Correction manuelle d’une correspondance de région Intigo. */
+  @Patch('intigo/regions/:id')
+  async intigoMapRegion(
+    @Param('id') id: string,
+    @Body() body: { matchedGov?: string | null; matchedDelegation?: string | null },
+  ) {
+    const row = await this.prisma.carrierRegion.update({
+      where: { id },
+      data: {
+        matchedGov: body.matchedGov?.trim() || null,
+        matchedDelegation: body.matchedDelegation?.trim() || null,
+        matchKind: 'manual',
+      },
+    })
+    return row
   }
 
   @Get('tenants')

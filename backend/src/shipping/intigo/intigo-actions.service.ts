@@ -1,0 +1,353 @@
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common'
+import type { CarrierAccount, Order } from '@prisma/client'
+
+import { PrismaService } from '../../prisma/prisma.service'
+import { IntigoClient, type IntigoFetch } from './intigo-client'
+import { IntigoService } from './intigo.service'
+import { IntigoApiError, normalizeTnPhone8 } from './intigo.types'
+
+export type IntigoActor = { userId: string; email?: string | null }
+
+@Injectable()
+export class IntigoActionsService {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly intigo: IntigoService,
+  ) {}
+
+  private async load(tenantId: string, orderId: string, fetchImpl?: IntigoFetch) {
+    const order = await this.prisma.order.findFirst({ where: { id: orderId, tenantId } })
+    if (!order) throw new NotFoundException('Commande introuvable')
+    if (!order.carrierAccountId || !order.trackingNumber) {
+      throw new BadRequestException('Cette commande n’a pas de colis Intigo')
+    }
+    const account = await this.prisma.carrierAccount.findUnique({
+      where: { id: order.carrierAccountId },
+    })
+    if (!account || account.carrierKey !== 'intigo') {
+      throw new BadRequestException('Cette commande n’a pas de colis Intigo')
+    }
+    const client = this.intigo.clientFor(account, fetchImpl)
+    return { order, account, client, nid: order.trackingNumber }
+  }
+
+  private statusCode(order: Order): number | null {
+    const n = Number(order.carrierStatusRaw)
+    return Number.isFinite(n) && order.carrierStatusRaw ? n : null
+  }
+
+  private async audit(
+    tenantId: string,
+    actor: IntigoActor,
+    action: string,
+    description: string,
+    orderId: string,
+    metadata?: Record<string, unknown>,
+  ) {
+    await this.prisma.auditLog
+      .create({
+        data: {
+          tenantId,
+          userId: actor.userId,
+          actorUserId: actor.userId,
+          userEmail: actor.email ?? undefined,
+          action,
+          description,
+          entityType: 'Order',
+          entityId: orderId,
+          metadata: (metadata ?? {}) as object,
+        },
+      })
+      .catch(() => undefined)
+  }
+
+  private async event(orderId: string, rawStatus: string, message: string) {
+    await this.prisma.shipmentEvent.create({
+      data: { orderId, rawStatus, status: null, message, source: 'intigo' },
+    })
+  }
+
+  private async afterAction(
+    tenantId: string,
+    actor: IntigoActor,
+    action: string,
+    description: string,
+    loaded: { order: Order; account: CarrierAccount; client: IntigoClient },
+  ) {
+    await this.event(loaded.order.id, action, description)
+    await this.audit(tenantId, actor, `intigo.${action}`, description, loaded.order.id, {
+      nid: loaded.order.trackingNumber,
+    })
+    await this.intigo.refreshOrder(loaded.order, loaded.client).catch(() => undefined)
+    return { ok: true as const, message: description }
+  }
+
+  async cancel(tenantId: string, orderId: string, actor: IntigoActor, fetchImpl?: IntigoFetch) {
+    const loaded = await this.load(tenantId, orderId, fetchImpl)
+    const res = await loaded.client.cancel(loaded.nid!)
+    return this.afterAction(tenantId, actor, 'cancel', res.message || 'Annulation demandée à Intigo', loaded)
+  }
+
+  async changeAddress(
+    tenantId: string,
+    orderId: string,
+    input: { address: string; city_id?: number; district_id?: number; neighborhood_id?: number },
+    actor: IntigoActor,
+    fetchImpl?: IntigoFetch,
+  ) {
+    const loaded = await this.load(tenantId, orderId, fetchImpl)
+    this.assertModifiable(loaded.order)
+    const res = await loaded.client.changeAddress(loaded.nid!, input)
+    return this.afterAction(tenantId, actor, 'change_address', res.message || 'Adresse modifiée chez Intigo', loaded)
+  }
+
+  async changePhone(
+    tenantId: string,
+    orderId: string,
+    phone: string,
+    actor: IntigoActor,
+    fetchImpl?: IntigoFetch,
+  ) {
+    const loaded = await this.load(tenantId, orderId, fetchImpl)
+    this.assertModifiable(loaded.order)
+    const normalized = normalizeTnPhone8(phone)
+    if (normalized.length !== 8) {
+      throw new BadRequestException('Numéro invalide : 8 chiffres attendus')
+    }
+    const res = await loaded.client.changePhone(loaded.nid!, normalized)
+    return this.afterAction(tenantId, actor, 'change_phone', res.message || 'Téléphone modifié chez Intigo', loaded)
+  }
+
+  async changePrice(
+    tenantId: string,
+    orderId: string,
+    price: number,
+    actor: IntigoActor,
+    fetchImpl?: IntigoFetch,
+  ) {
+    const loaded = await this.load(tenantId, orderId, fetchImpl)
+    this.assertModifiable(loaded.order)
+    if (!Number.isFinite(price) || price < 0) throw new BadRequestException('Montant COD invalide')
+    const res = await loaded.client.changePrice(loaded.nid!, Math.round(price * 1000) / 1000)
+    return this.afterAction(tenantId, actor, 'change_price', res.message || 'Montant COD modifié chez Intigo', loaded)
+  }
+
+  /** Mise à jour complète — uniquement tant que le colis est en attente d’enlèvement (1000). */
+  async patch(
+    tenantId: string,
+    orderId: string,
+    patch: Record<string, unknown>,
+    actor: IntigoActor,
+    fetchImpl?: IntigoFetch,
+  ) {
+    const loaded = await this.load(tenantId, orderId, fetchImpl)
+    if (this.statusCode(loaded.order) !== 1000) {
+      throw new BadRequestException(
+        'Mise à jour complète possible uniquement en attente d’enlèvement (statut 1000)',
+      )
+    }
+    const res = await loaded.client.patchParcel(loaded.nid!, patch)
+    return this.afterAction(
+      tenantId,
+      actor,
+      'patch',
+      `Colis mis à jour chez Intigo (${(res.updated_fields ?? []).join(', ') || 'champs transmis'})`,
+      loaded,
+    )
+  }
+
+  /**
+   * Relance livraison. Sans `acceptFee`, un 402 d’Intigo est converti en
+   * `{ needsFee: true, fee }` pour demander confirmation au marchand.
+   */
+  async relance(
+    tenantId: string,
+    orderId: string,
+    acceptFee: boolean,
+    actor: IntigoActor,
+    fetchImpl?: IntigoFetch,
+  ) {
+    const loaded = await this.load(tenantId, orderId, fetchImpl)
+    try {
+      const res = await loaded.client.relance(loaded.nid!, acceptFee)
+      return {
+        ...(await this.afterAction(tenantId, actor, 'relance', res.message || 'Relance envoyée à Intigo', loaded)),
+        needsFee: false as const,
+        fee: null as number | null,
+      }
+    } catch (err) {
+      if (err instanceof IntigoApiError && err.status === 402 && !acceptFee) {
+        return {
+          ok: false as const,
+          needsFee: true as const,
+          fee: parseRelanceFee(err.body),
+          message: 'Cette relance est payante — confirmez pour l’envoyer',
+        }
+      }
+      throw err
+    }
+  }
+
+  async reportDelay(
+    tenantId: string,
+    orderId: string,
+    reason: string | undefined,
+    actor: IntigoActor,
+    fetchImpl?: IntigoFetch,
+  ) {
+    const loaded = await this.load(tenantId, orderId, fetchImpl)
+    const res = await loaded.client.reportDelay(loaded.nid!, reason)
+    return this.afterAction(tenantId, actor, 'report_delay', res.message || 'Retard signalé à Intigo', loaded)
+  }
+
+  async reroute(
+    tenantId: string,
+    orderId: string,
+    input: { client_name: string; client_phone: string; address: string; city_id: number; district_id?: number; neighborhood_id?: number; price: number },
+    actor: IntigoActor,
+    fetchImpl?: IntigoFetch,
+  ) {
+    const loaded = await this.load(tenantId, orderId, fetchImpl)
+    const code = this.statusCode(loaded.order)
+    if (code !== 2001 && code !== 2100 && code !== 6000) {
+      throw new BadRequestException(
+        'Réacheminement possible uniquement après un échec de livraison (2001 / 2100) ou en préparation retour (6000)',
+      )
+    }
+    const phone = normalizeTnPhone8(input.client_phone)
+    if (phone.length !== 8) throw new BadRequestException('Numéro invalide : 8 chiffres attendus')
+    const res = await loaded.client.reroute(loaded.nid!, { ...input, client_phone: phone })
+    return this.afterAction(tenantId, actor, 'reroute', res.message || 'Colis réacheminé par Intigo', loaded)
+  }
+
+  /** Crée un colis d’échange à partir d’un colis livré. */
+  async exchange(
+    tenantId: string,
+    orderId: string,
+    input: { exchange_price: number; description: string; pickup_index?: number; package_size?: number },
+    actor: IntigoActor,
+    fetchImpl?: IntigoFetch,
+  ) {
+    const loaded = await this.load(tenantId, orderId, fetchImpl)
+    const settings = this.intigo.settingsOf(loaded.account)
+    const pickupIndex =
+      input.pickup_index ??
+      (loaded.order.warehouseId ? settings.pickupByWarehouse[loaded.order.warehouseId] : undefined)
+    if (pickupIndex == null) {
+      throw new BadRequestException(
+        'Aucune adresse d’enlèvement associée à l’entrepôt — réglez le pickup dans les réglages Intigo',
+      )
+    }
+    const shopUrl = settings.shopUrl ?? ''
+    const res = await loaded.client.exchange({
+      old_parcel_nid: loaded.nid!,
+      exchange_price: Math.round(input.exchange_price * 1000) / 1000,
+      description: input.description.slice(0, 500),
+      pickup_index: pickupIndex,
+      package_size: input.package_size ?? settings.packageSize,
+      source: this.intigo.sourceFor(shopUrl),
+    })
+    const newNid = res.nid ?? res.parcel?.nid ?? null
+    await this.event(loaded.order.id, 'exchange', `Colis d’échange créé chez Intigo${newNid ? ` (${newNid})` : ''}`)
+    await this.audit(tenantId, actor, 'intigo.exchange', 'Colis d’échange créé chez Intigo', loaded.order.id, {
+      nid: loaded.nid,
+      exchangeNid: newNid,
+    })
+    return { ok: true as const, exchangeNid: newNid, message: res.message || 'Colis d’échange créé chez Intigo' }
+  }
+
+  /** Modification adresse / téléphone / montant : statut Intigo < 5000. */
+  private assertModifiable(order: Order) {
+    const code = this.statusCode(order)
+    if (code != null && code >= 5000) {
+      throw new BadRequestException('Colis déjà livré ou clôturé — modification impossible chez Intigo')
+    }
+  }
+
+  // ————————————————— Finance —————————————————
+
+  async listPaymentRequests(tenantId: string, accountId: string, fetchImpl?: IntigoFetch) {
+    const account = await this.intigo.requireAccount(tenantId, accountId)
+    const client = this.intigo.clientFor(account, fetchImpl)
+    const items = await client.listPaymentRequests()
+    return { items }
+  }
+
+  async createPaymentRequest(
+    tenantId: string,
+    accountId: string,
+    input: { payment_type: number; warehouse_id?: number },
+    actor: IntigoActor,
+    fetchImpl?: IntigoFetch,
+  ) {
+    const account = await this.intigo.requireAccount(tenantId, accountId)
+    const client = this.intigo.clientFor(account, fetchImpl)
+    if (input.payment_type === 1 && !input.warehouse_id) {
+      throw new BadRequestException('Paiement espèces : la centrale de récupération est requise')
+    }
+    const created = await client.createPaymentRequest(input)
+    await this.prisma.auditLog
+      .create({
+        data: {
+          tenantId,
+          userId: actor.userId,
+          actorUserId: actor.userId,
+          userEmail: actor.email ?? undefined,
+          action: 'intigo.payment_request',
+          description: 'Demande de paiement COD créée chez Intigo',
+          entityType: 'CarrierAccount',
+          entityId: accountId,
+          metadata: { paymentType: input.payment_type } as object,
+        },
+      })
+      .catch(() => undefined)
+    return created
+  }
+
+  /** HTML des bordereaux Intigo (chunks de 50 nids), récupéré côté serveur. */
+  async bordereauHtml(tenantId: string, orderIds: string[], fetchImpl?: IntigoFetch): Promise<string> {
+    const orders = await this.prisma.order.findMany({
+      where: { tenantId, id: { in: orderIds }, trackingNumber: { not: null } },
+      select: { id: true, trackingNumber: true, carrierAccountId: true },
+    })
+    if (!orders.length) throw new BadRequestException('Aucun colis Intigo à imprimer')
+    const byAccount = new Map<string, string[]>()
+    for (const o of orders) {
+      if (!o.carrierAccountId || !o.trackingNumber) continue
+      const list = byAccount.get(o.carrierAccountId) ?? []
+      list.push(o.trackingNumber)
+      byAccount.set(o.carrierAccountId, list)
+    }
+    const parts: string[] = []
+    for (const [accountId, nids] of byAccount) {
+      const account = await this.intigo.requireAccount(tenantId, accountId)
+      const client = this.intigo.clientFor(account, fetchImpl)
+      for (let i = 0; i < nids.length; i += 50) {
+        parts.push(await client.fetchBordereauHtml(nids.slice(i, i + 50)))
+      }
+    }
+    if (!parts.length) throw new BadRequestException('Aucun colis Intigo à imprimer')
+    return parts.join('\n<div style="page-break-after: always;"></div>\n')
+  }
+}
+
+/** Extrait le montant des frais d’une réponse 402 (forme non documentée → défensif). */
+export function parseRelanceFee(body: unknown): number | null {
+  if (!body || typeof body !== 'object') return null
+  const seen = new Set<object>()
+  const queue: unknown[] = [body]
+  while (queue.length) {
+    const current = queue.shift()
+    if (!current || typeof current !== 'object' || seen.has(current as object)) continue
+    seen.add(current as object)
+    for (const [key, value] of Object.entries(current as Record<string, unknown>)) {
+      const k = key.toLowerCase()
+      if (['fee', 'amount', 'surcharge', 'cost', 'price', 'extra_fee', 'relance_fee'].includes(k)) {
+        const n = Number(value)
+        if (Number.isFinite(n) && n > 0) return n
+      }
+      if (value && typeof value === 'object') queue.push(value)
+    }
+  }
+  return null
+}

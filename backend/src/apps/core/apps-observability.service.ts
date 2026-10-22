@@ -294,6 +294,47 @@ export class AppsObservabilityService {
       /* Monitoring ne doit pas tomber si le journal Shipper est indisponible */
     }
 
+    try {
+      const unknown = await this.prisma.shipmentEvent.groupBy({
+        by: ['rawStatus'],
+        where: { source: 'intigo', message: 'Statut inconnu' },
+        _count: { _all: true },
+      })
+      if (unknown.length) {
+        const lines = unknown
+          .sort((a, b) => b._count._all - a._count._all)
+          .map((row) => `${row.rawStatus} (${row._count._all})`)
+        alerts.push({
+          severity: 'P1',
+          code: 'intigo_unknown_status',
+          title: 'Statuts Intigo inconnus',
+          detail: lines.join(', '),
+          href: '/monitoring',
+          meta: { statuses: unknown.map((row) => ({ raw: row.rawStatus, count: row._count._all })) },
+        })
+      }
+    } catch {
+      /* Monitoring ne doit pas tomber si le journal Intigo est indisponible */
+    }
+
+    try {
+      const unmatched = await this.prisma.carrierRegion.count({
+        where: { carrierKey: 'intigo', matchKind: { in: ['unmatched', 'fuzzy'] } },
+      })
+      if (unmatched > 0) {
+        alerts.push({
+          severity: 'P2',
+          code: 'intigo_region_unmatched',
+          title: 'Régions Intigo non appariées',
+          detail: `${unmatched} nom(s) de ville / délégation sans correspondance gouvernorat — à corriger dans Monitoring.`,
+          href: '/monitoring',
+          meta: { unmatched },
+        })
+      }
+    } catch {
+      /* ignore */
+    }
+
     return { alerts, generatedAt: new Date().toISOString() }
   }
 

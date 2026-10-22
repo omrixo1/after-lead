@@ -32,7 +32,8 @@
     "dev:doctor": "TS_NODE_COMPILER_OPTIONS='{\"module\":\"CommonJS\"}' ts-node scripts/dev-doctor.ts",
     "repair:orphan-fulfillment": "TS_NODE_COMPILER_OPTIONS='{\"module\":\"CommonJS\"}' ts-node scripts/repair-orphan-fulfillment.ts",
     "encrypt:scan-tokens": "TS_NODE_COMPILER_OPTIONS='{\"module\":\"CommonJS\"}' ts-node scripts/encrypt-order-scan-tokens.ts",
-    "shipper:smoke": "TS_NODE_COMPILER_OPTIONS='{\"module\":\"CommonJS\"}' ts-node scripts/shipper-smoke.ts"
+    "shipper:smoke": "TS_NODE_COMPILER_OPTIONS='{\"module\":\"CommonJS\"}' ts-node scripts/shipper-smoke.ts",
+    "intigo:smoke": "TS_NODE_COMPILER_OPTIONS='{\"module\":\"CommonJS\"}' ts-node scripts/intigo-smoke.ts"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1041.0",

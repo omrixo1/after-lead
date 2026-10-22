@@ -1,0 +1,333 @@
+import {
+  frenchIntigoError,
+  IntigoApiError,
+  type IntigoBatchResult,
+  type IntigoHistoryEntry,
+  type IntigoParcelByName,
+  type IntigoParcelDetail,
+  type IntigoParcelListItem,
+  type IntigoPaymentRequest,
+  type IntigoPickupAddress,
+  type IntigoRegionItem,
+  type IntigoSource,
+  type IntigoStatusItem,
+} from './intigo.types'
+
+export const INTIGO_BASE = process.env.INTIGO_API_BASE?.replace(/\/$/, '') || 'https://api.intigo.net'
+
+export type IntigoFetchResponse = {
+  status: number
+  body: unknown
+  text: string
+  headers: Record<string, string>
+}
+
+export type IntigoFetch = (input: {
+  method: string
+  url: string
+  headers: Record<string, string>
+  body?: string
+}) => Promise<IntigoFetchResponse>
+
+const defaultFetch: IntigoFetch = async (input) => {
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(), 20_000)
+  try {
+    const response = await fetch(input.url, {
+      method: input.method,
+      headers: input.headers,
+      body: input.body,
+      signal: controller.signal,
+    })
+    const text = await response.text()
+    let body: unknown = text
+    if (text) {
+      try {
+        body = JSON.parse(text) as unknown
+      } catch {
+        body = text
+      }
+    }
+    const headers: Record<string, string> = {}
+    response.headers.forEach((value, key) => {
+      headers[key.toLowerCase()] = value
+    })
+    return { status: response.status, body, text, headers }
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
+/**
+ * Client Intigo v3 — clé par marchand (`X-Api-Key`), timeouts, retries
+ * avec backoff sur 429/5xx/réseau. La clé n’apparaît jamais dans les
+ * erreurs ni les logs.
+ */
+export class IntigoClient {
+  constructor(
+    private readonly apiKey: string,
+    private readonly fetchImpl: IntigoFetch = defaultFetch,
+    private readonly sleep: (ms: number) => Promise<void> = (ms) =>
+      new Promise((r) => setTimeout(r, ms)),
+  ) {}
+
+  async request(method: string, path: string, body?: unknown, attempt = 0): Promise<IntigoFetchResponse> {
+    let response: IntigoFetchResponse
+    try {
+      response = await this.fetchImpl({
+        method,
+        url: `${INTIGO_BASE}${path}`,
+        headers: {
+          'X-Api-Key': this.apiKey,
+          Accept: 'application/json',
+          ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}),
+        },
+        body: body !== undefined ? JSON.stringify(body) : undefined,
+      })
+    } catch (err) {
+      if (attempt < 3) {
+        await this.sleep(300 * 2 ** attempt)
+        return this.request(method, path, body, attempt + 1)
+      }
+      const aborted = err instanceof Error && err.name === 'AbortError'
+      throw new IntigoApiError(
+        0,
+        aborted
+          ? 'Intigo ne répond pas (délai dépassé) — réessayez'
+          : 'Connexion à Intigo impossible — vérifiez le réseau puis réessayez',
+      )
+    }
+    if ((response.status === 429 || response.status >= 500) && attempt < 3) {
+      const retryAfter = Number(response.headers['retry-after'] ?? '')
+      const wait =
+        Number.isFinite(retryAfter) && retryAfter > 0 ? retryAfter * 1000 : 300 * 2 ** attempt
+      await this.sleep(wait)
+      return this.request(method, path, body, attempt + 1)
+    }
+    return response
+  }
+
+  /** Requête authentifiée qui lève `IntigoApiError` (message FR) si échec. */
+  async call<T>(method: string, path: string, body?: unknown): Promise<T> {
+    const res = await this.request(method, path, body)
+    if (res.status >= 400) {
+      throw new IntigoApiError(res.status, frenchIntigoError(res.status, res.body), res.body)
+    }
+    return res.body as T
+  }
+
+  // — Connexion / adresses d’enlèvement —
+  async listPickupAddresses(): Promise<IntigoPickupAddress[]> {
+    const body = await this.call<{ addresses?: IntigoPickupAddress[] } | IntigoPickupAddress[]>(
+      'GET',
+      '/api/v3/pickup-addresses/',
+    )
+    return Array.isArray(body) ? body : (body.addresses ?? [])
+  }
+
+  async createPickupAddress(input: {
+    street_address: string
+    city_id: number
+    district_id?: number
+    neighborhood_id?: number
+    latitude?: number
+    longitude?: number
+    is_primary?: boolean
+  }): Promise<IntigoPickupAddress> {
+    const body = await this.call<IntigoPickupAddress & { address?: IntigoPickupAddress }>(
+      'POST',
+      '/api/v3/pickup-addresses/',
+      input,
+    )
+    return body.address ?? body
+  }
+
+  // — Régions —
+  async listCities(): Promise<IntigoRegionItem[]> {
+    const body = await this.call<{ cities?: IntigoRegionItem[] }>('GET', '/api/v3/regions/cities')
+    return body.cities ?? []
+  }
+
+  async listDistricts(cityId: number): Promise<IntigoRegionItem[]> {
+    const body = await this.call<{ districts?: IntigoRegionItem[] }>(
+      'GET',
+      `/api/v3/regions/cities/${cityId}/districts`,
+    )
+    return body.districts ?? []
+  }
+
+  async listNeighborhoods(districtId: number): Promise<IntigoRegionItem[]> {
+    const body = await this.call<{ neighborhoods?: IntigoRegionItem[] }>(
+      'GET',
+      `/api/v3/regions/districts/${districtId}/neighborhoods`,
+    )
+    return body.neighborhoods ?? []
+  }
+
+  // — Colis —
+  async createBatchByName(parcels: IntigoParcelByName[], source: IntigoSource): Promise<IntigoBatchResult> {
+    const body = await this.call<Partial<IntigoBatchResult>>('POST', '/api/v3/parcels/batch-by-name', {
+      parcels,
+      source,
+    })
+    return {
+      total: body.total ?? parcels.length,
+      created: body.created ?? 0,
+      failed: body.failed ?? 0,
+      results: (body.results ?? []).map((r) => ({
+        index: Number(r.index ?? 0),
+        success: Boolean(r.success),
+        nid: r.nid ?? null,
+        error: r.error ?? null,
+        district_name: r.district_name,
+        district_fallback: r.district_fallback ?? null,
+      })),
+    }
+  }
+
+  async searchParcels(search: string): Promise<IntigoParcelListItem[]> {
+    const body = await this.call<{ parcels?: IntigoParcelListItem[] }>(
+      'GET',
+      `/api/v3/parcels/?search=${encodeURIComponent(search)}&page_size=20`,
+    )
+    return body.parcels ?? []
+  }
+
+  async getParcel(nid: string): Promise<IntigoParcelDetail> {
+    const body = await this.call<IntigoParcelDetail & { parcel?: IntigoParcelDetail }>(
+      'GET',
+      `/api/v3/parcels/${encodeURIComponent(nid)}`,
+    )
+    return body.parcel ?? body
+  }
+
+  async getHistory(nid: string): Promise<IntigoHistoryEntry[]> {
+    const body = await this.call<{ history?: IntigoHistoryEntry[] }>(
+      'GET',
+      `/api/v3/parcels/${encodeURIComponent(nid)}/history`,
+    )
+    return body.history ?? []
+  }
+
+  async bulkStatus(nids: string[]): Promise<IntigoStatusItem[]> {
+    const body = await this.call<{ parcels?: IntigoStatusItem[] }>('POST', '/api/v3/parcels/status', {
+      nids,
+    })
+    return (body.parcels ?? []).map((p) => ({
+      nid: String(p.nid),
+      found: p.found !== false,
+      status: p.status ?? null,
+      status_label: p.status_label ?? null,
+    }))
+  }
+
+  /** HTML du bordereau Intigo : URL signée récupérée côté serveur (jamais exposée au navigateur avec la clé). */
+  async fetchBordereauHtml(nids: string[]): Promise<string> {
+    const res = await this.request('POST', '/api/v3/parcels/bordereau/signed', { nids })
+    if (res.status >= 400) {
+      throw new IntigoApiError(res.status, frenchIntigoError(res.status, res.body), res.body)
+    }
+    const body = res.body
+    if (typeof body === 'string' && body.trim().startsWith('<')) return body
+    const url = extractSignedUrl(body)
+    if (url) {
+      const htmlRes = await this.fetchImpl({ method: 'GET', url, headers: { Accept: 'text/html' } })
+      if (htmlRes.status >= 400) {
+        throw new IntigoApiError(htmlRes.status, 'Bordereau Intigo illisible — réessayez')
+      }
+      return htmlRes.text
+    }
+    if (res.text.trim().startsWith('<')) return res.text
+    throw new IntigoApiError(502, 'Réponse bordereau Intigo inattendue')
+  }
+
+  // — Actions sur un colis —
+  cancel(nid: string) {
+    return this.call<{ nid: string; message: string }>('POST', `/api/v3/parcels/${enc(nid)}/cancel`, {})
+  }
+
+  changeAddress(nid: string, input: { address: string; city_id?: number; district_id?: number; neighborhood_id?: number }) {
+    return this.call<{ nid: string; message: string }>('POST', `/api/v3/parcels/${enc(nid)}/change-address`, input)
+  }
+
+  changePhone(nid: string, phone: string) {
+    return this.call<{ nid: string; message: string }>('POST', `/api/v3/parcels/${enc(nid)}/change-phone`, { phone })
+  }
+
+  changePrice(nid: string, price: number) {
+    return this.call<{ nid: string; message: string }>('POST', `/api/v3/parcels/${enc(nid)}/change-price`, { price })
+  }
+
+  patchParcel(nid: string, patch: Record<string, unknown>) {
+    return this.call<{ nid: string; updated_fields?: string[] }>('PATCH', `/api/v3/parcels/${enc(nid)}`, patch)
+  }
+
+  async relance(nid: string, acceptFee: boolean): Promise<{ nid: string; message: string }> {
+    const res = await this.request('POST', `/api/v3/parcels/${enc(nid)}/relance`, {
+      accept_fee: acceptFee,
+    })
+    if (res.status === 402) {
+      throw new IntigoApiError(402, frenchIntigoError(402, res.body), res.body)
+    }
+    if (res.status >= 400) {
+      throw new IntigoApiError(res.status, frenchIntigoError(res.status, res.body), res.body)
+    }
+    return res.body as { nid: string; message: string }
+  }
+
+  reportDelay(nid: string, reason?: string) {
+    return this.call<{ nid: string; message: string }>(
+      'POST',
+      `/api/v3/parcels/${enc(nid)}/report-delay`,
+      reason ? { reason } : {},
+    )
+  }
+
+  reroute(nid: string, input: { client_name: string; client_phone: string; address: string; city_id: number; district_id?: number; neighborhood_id?: number; price: number }) {
+    return this.call<{ nid: string; message: string }>('POST', `/api/v3/parcels/${enc(nid)}/reroute`, input)
+  }
+
+  exchange(input: {
+    old_parcel_nid: string
+    exchange_price: number
+    description: string
+    pickup_index: number
+    package_size?: number
+    note?: string
+    can_open?: boolean
+    source: IntigoSource
+  }) {
+    return this.call<{ nid?: string; parcel?: { nid?: string }; message?: string }>(
+      'POST',
+      '/api/v3/parcels/exchange',
+      input,
+    )
+  }
+
+  // — Finance —
+  async listPaymentRequests(limit = 50): Promise<IntigoPaymentRequest[]> {
+    const body = await this.call<
+      { payment_requests?: IntigoPaymentRequest[]; requests?: IntigoPaymentRequest[] } | IntigoPaymentRequest[]
+    >('GET', `/api/v3/finance/payment-requests?limit=${limit}`)
+    if (Array.isArray(body)) return body
+    return body.payment_requests ?? body.requests ?? []
+  }
+
+  createPaymentRequest(input: { payment_type: number; warehouse_id?: number }) {
+    return this.call<IntigoPaymentRequest>('POST', '/api/v3/finance/payment-request', input)
+  }
+}
+
+function enc(nid: string) {
+  return encodeURIComponent(nid)
+}
+
+function extractSignedUrl(body: unknown): string | null {
+  if (!body || typeof body !== 'object') return null
+  const obj = body as Record<string, unknown>
+  for (const key of ['url', 'signed_url', 'bordereau_url', 'href', 'link']) {
+    const value = obj[key]
+    if (typeof value === 'string' && /^https?:\/\//.test(value)) return value
+  }
+  return null
+}

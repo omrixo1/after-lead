@@ -1,21 +1,26 @@
-import { Injectable, OnModuleInit } from '@nestjs/common'
+import { Injectable, OnModuleInit, Optional } from '@nestjs/common'
 
 import { isInternalDeliveryEnabled } from '../../common/feature-flags'
 import { registerCarrierMapping } from '../../orders/carrier-status-mapping'
 import type { CarrierAdapter } from './carrier.types'
 import { InternalDeliveryAdapter } from './adapters/internal-delivery.adapter'
+import { IntigoAdapter } from '../intigo/intigo.adapter'
 
 @Injectable()
 export class CarrierRegistry implements OnModuleInit {
   private readonly adapters = new Map<string, CarrierAdapter>()
 
-  constructor(private readonly internal: InternalDeliveryAdapter) {}
+  constructor(
+    private readonly internal: InternalDeliveryAdapter,
+    @Optional() private readonly intigo?: IntigoAdapter,
+  ) {}
 
   onModuleInit() {
     // Adaptateur toujours injecté (code conservé) — enregistré seulement si flag on.
     if (isInternalDeliveryEnabled()) {
       this.register(this.internal)
     }
+    if (this.intigo) this.register(this.intigo)
   }
 
   register(adapter: CarrierAdapter) {

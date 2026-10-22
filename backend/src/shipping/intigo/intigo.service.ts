@@ -1,0 +1,677 @@
+import { BadRequestException, Injectable, Logger, NotFoundException } from '@nestjs/common'
+import { OrderStatus, type CarrierAccount, type Order } from '@prisma/client'
+
+import { CredentialsCryptoService } from '../../apps/core/credentials-crypto'
+import { CarrierStageMappingService } from '../../fulfillment/carrier-stage-mapping.service'
+import { OrderTransitionService } from '../../orders/order-transition.service'
+import { PrismaService } from '../../prisma/prisma.service'
+import { IntigoClient, type IntigoFetch } from './intigo-client'
+import { parseIntigoSettings, type IntigoSettings } from './intigo-settings'
+import { mapIntigoStatus } from './intigo-status-map'
+import { matchCityToGovernorate } from './intigo-regions'
+import {
+  IntigoApiError,
+  normalizeTnPhone8,
+  type IntigoParcelByName,
+  type IntigoSource,
+} from './intigo.types'
+
+export const INTIGO_KEY = 'intigo'
+const INTIGO_PLATFORM = 'afterlead'
+const APP_VERSION = process.env.APP_VERSION ?? '0.1.0'
+/** Plafond COD Intigo sans autorisation explicite (DT). */
+export const INTIGO_COD_SOFT_CAP = 1000
+
+export type IntigoCreateOutcome =
+  | { ok: true; trackingNumber: string; districtFallback: string | null }
+  | { ok: false; error: string }
+
+type OrderForParcel = Pick<
+  Order,
+  | 'id'
+  | 'tenantId'
+  | 'externalNumber'
+  | 'customerName'
+  | 'customerPhone'
+  | 'customerPhone2'
+  | 'customerEmail'
+  | 'shippingAddress'
+  | 'shippingCity'
+  | 'shippingGov'
+  | 'deliveryNote'
+  | 'packageOpen'
+  | 'total'
+  | 'isCod'
+  | 'lines'
+  | 'warehouseId'
+  | 'connectionId'
+  | 'exchangeOfOrderId'
+  | 'shipmentLastError'
+  | 'trackingNumber'
+>
+
+const ACTIVE_POLL_STATUSES: OrderStatus[] = [
+  OrderStatus.PACKING,
+  OrderStatus.READY_TO_SHIP,
+  OrderStatus.AT_FULFILLMENT,
+  OrderStatus.SHIPPED,
+  OrderStatus.OUT_FOR_DELIVERY,
+  OrderStatus.DELIVERY_FAILED,
+  OrderStatus.RETURN_IN_TRANSIT,
+]
+
+@Injectable()
+export class IntigoService {
+  private readonly logger = new Logger(IntigoService.name)
+
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly crypto: CredentialsCryptoService,
+    private readonly transitions: OrderTransitionService,
+    private readonly stageMappings: CarrierStageMappingService,
+  ) {}
+
+  client(apiKey: string, fetchImpl?: IntigoFetch) {
+    return new IntigoClient(apiKey, fetchImpl)
+  }
+
+  clientFor(account: Pick<CarrierAccount, 'credentialsEnc'>, fetchImpl?: IntigoFetch) {
+    return new IntigoClient(this.apiKeyOf(account), fetchImpl)
+  }
+
+  apiKeyOf(account: Pick<CarrierAccount, 'credentialsEnc'>): string {
+    if (!account.credentialsEnc) return ''
+    try {
+      const creds = this.crypto.decryptJson(account.credentialsEnc)
+      const key = (creds as { apiKey?: unknown }).apiKey
+      if (typeof key === 'string' && key) return key
+    } catch {
+      /* ancien format texte brut ci-dessous */
+    }
+    try {
+      return this.crypto.decryptUtf8(account.credentialsEnc)
+    } catch {
+      return ''
+    }
+  }
+
+  settingsOf(account: Pick<CarrierAccount, 'settingsJson'>): IntigoSettings {
+    return parseIntigoSettings(account.settingsJson)
+  }
+
+  async requireAccount(tenantId: string, accountId: string): Promise<CarrierAccount> {
+    const account = await this.prisma.carrierAccount.findFirst({
+      where: { id: accountId, tenantId, carrierKey: INTIGO_KEY },
+    })
+    if (!account) throw new NotFoundException('Compte Intigo introuvable')
+    return account
+  }
+
+  async findAccount(tenantId: string): Promise<CarrierAccount | null> {
+    return this.prisma.carrierAccount.findFirst({
+      where: { tenantId, carrierKey: INTIGO_KEY },
+      orderBy: [{ isDefault: 'desc' }, { createdAt: 'asc' }],
+    })
+  }
+
+  // ————————————————— Connexion —————————————————
+
+  /** Test de clé : GET /api/v3/pickup-addresses/ (lecture seule). */
+  async testKey(apiKey: string, fetchImpl?: IntigoFetch) {
+    const key = apiKey.trim()
+    if (key.length < 8) throw new BadRequestException('Clé API Intigo requise')
+    const pickups = await this.client(key, fetchImpl).listPickupAddresses()
+    return { ok: true as const, pickups }
+  }
+
+  /**
+   * Connecte (ou reconnecte) Intigo : la clé est testée puis stockée
+   * chiffrée dans un CarrierAccount dédié.
+   */
+  async connect(args: { tenantId: string; apiKey: string; name?: string; fetchImpl?: IntigoFetch }) {
+    const { pickups } = await this.testKey(args.apiKey, args.fetchImpl)
+    const credentialsEnc = this.crypto.encryptJson({ apiKey: args.apiKey.trim() })
+    const existing = await this.findAccount(args.tenantId)
+    let account: CarrierAccount
+    if (existing) {
+      account = await this.prisma.carrierAccount.update({
+        where: { id: existing.id },
+        data: { credentialsEnc, active: true },
+      })
+    } else {
+      const count = await this.prisma.carrierAccount.count({ where: { tenantId: args.tenantId } })
+      account = await this.prisma.carrierAccount.create({
+        data: {
+          tenantId: args.tenantId,
+          carrierKey: INTIGO_KEY,
+          name: args.name?.trim() || 'Intigo',
+          credentialsEnc,
+          isDefault: count === 0,
+          settingsJson: { ...parseIntigoSettings(null) } as object,
+        },
+      })
+    }
+    // Régions : première synchronisation (villes + délégations) en arrière-plan.
+    void this.syncRegions(account.id, { neighborhoods: false, fetchImpl: args.fetchImpl }).catch((err) =>
+      this.logger.warn(`Intigo régions (connexion): ${err instanceof Error ? err.message : err}`),
+    )
+    return { account, pickups }
+  }
+
+  async updateSettings(
+    tenantId: string,
+    accountId: string,
+    patch: Partial<IntigoSettings>,
+  ): Promise<IntigoSettings> {
+    const account = await this.requireAccount(tenantId, accountId)
+    const next: IntigoSettings = { ...this.settingsOf(account), ...patch }
+    const parsed = parseIntigoSettings(next)
+    await this.prisma.carrierAccount.update({
+      where: { id: account.id },
+      data: { settingsJson: parsed as unknown as object },
+    })
+    return parsed
+  }
+
+  // ————————————————— Régions —————————————————
+
+  /**
+   * Synchronise villes / délégations (et quartiers si demandé) dans
+   * `CarrierRegion`, avec correspondance gouvernorat (exact → normalisé → flou).
+   */
+  async syncRegions(
+    accountId: string,
+    opts: { neighborhoods: boolean; fetchImpl?: IntigoFetch },
+  ): Promise<{ cities: number; districts: number; neighborhoods: number; unmatched: number }> {
+    const account = await this.prisma.carrierAccount.findUniqueOrThrow({ where: { id: accountId } })
+    const client = this.clientFor(account, opts.fetchImpl)
+    const cities = await client.listCities()
+    let districtCount = 0
+    let neighborhoodCount = 0
+
+    for (const city of cities) {
+      const match = matchCityToGovernorate(city.name)
+      await this.upsertRegion({
+        level: 'city',
+        externalId: city.id,
+        parentExternalId: null,
+        name: city.name,
+        nameAr: city.name_ar,
+        matchedGov: match.matchedGov,
+        matchedDelegation: null,
+        matchKind: match.matchKind,
+      })
+
+      const districts = await client.listDistricts(city.id).catch(() => [])
+      for (const district of districts) {
+        districtCount += 1
+        await this.upsertRegion({
+          level: 'district',
+          externalId: district.id,
+          parentExternalId: city.id,
+          name: district.name,
+          nameAr: district.name_ar,
+          matchedGov: match.matchedGov,
+          matchedDelegation: district.name,
+          matchKind: match.matchKind,
+        })
+        if (opts.neighborhoods) {
+          const neighborhoods = await client.listNeighborhoods(district.id).catch(() => [])
+          for (const n of neighborhoods) {
+            neighborhoodCount += 1
+            await this.upsertRegion({
+              level: 'neighborhood',
+              externalId: n.id,
+              parentExternalId: district.id,
+              name: n.name,
+              nameAr: n.name_ar,
+              matchedGov: match.matchedGov,
+              matchedDelegation: district.name,
+              matchKind: match.matchKind,
+            })
+          }
+        }
+      }
+    }
+
+    const unmatched = await this.prisma.carrierRegion.count({
+      where: { carrierKey: INTIGO_KEY, matchKind: { in: ['unmatched', 'fuzzy'] } },
+    })
+    return { cities: cities.length, districts: districtCount, neighborhoods: neighborhoodCount, unmatched }
+  }
+
+  private async upsertRegion(row: {
+    level: string
+    externalId: number
+    parentExternalId: number | null
+    name: string
+    nameAr: string | null
+    matchedGov: string | null
+    matchedDelegation: string | null
+    matchKind: string
+  }) {
+    // Une correction manuelle (Monitoring) n’est jamais écrasée par une resync.
+    const existing = await this.prisma.carrierRegion.findUnique({
+      where: {
+        carrierKey_level_externalId: {
+          carrierKey: INTIGO_KEY,
+          level: row.level,
+          externalId: row.externalId,
+        },
+      },
+      select: { matchKind: true },
+    })
+    const keepManual = existing?.matchKind === 'manual'
+    await this.prisma.carrierRegion.upsert({
+      where: {
+        carrierKey_level_externalId: {
+          carrierKey: INTIGO_KEY,
+          level: row.level,
+          externalId: row.externalId,
+        },
+      },
+      create: { carrierKey: INTIGO_KEY, ...row },
+      update: {
+        parentExternalId: row.parentExternalId,
+        name: row.name,
+        nameAr: row.nameAr,
+        ...(keepManual
+          ? {}
+          : {
+              matchedGov: row.matchedGov,
+              matchedDelegation: row.matchedDelegation,
+              matchKind: row.matchKind,
+            }),
+      },
+    })
+  }
+
+  async listRegions(level: string) {
+    return this.prisma.carrierRegion.findMany({
+      where: { carrierKey: INTIGO_KEY, level },
+      orderBy: [{ name: 'asc' }],
+      take: 1000,
+    })
+  }
+
+  // ————————————————— Création de colis —————————————————
+
+  sourceFor(shopUrl: string | null | undefined): IntigoSource {
+    return {
+      platform: INTIGO_PLATFORM,
+      version: APP_VERSION,
+      shop_url: shopUrl?.trim() || '',
+    }
+  }
+
+  private async shopUrlForOrder(order: Pick<OrderForParcel, 'connectionId' | 'tenantId'>, fallback: string | null) {
+    if (order.connectionId) {
+      const conn = await this.prisma.appConnection
+        .findUnique({ where: { id: order.connectionId }, select: { externalAccountId: true } })
+        .catch(() => null)
+      if (conn?.externalAccountId) return conn.externalAccountId
+    }
+    return fallback ?? ''
+  }
+
+  /** Item batch-by-name à partir d’une commande (pur, testé unitairement). */
+  buildParcelItem(
+    order: OrderForParcel,
+    settings: IntigoSettings,
+    source: IntigoSource,
+  ): IntigoParcelByName {
+    const gov = (order.shippingGov ?? '').trim()
+    const city = (order.shippingCity ?? '').trim()
+    const lines = Array.isArray(order.lines) ? (order.lines as Array<{ title?: string; quantity?: number }>) : []
+    const description =
+      lines
+        .map((l) => `${Number(l.quantity) || 1}× ${(l.title ?? '').trim()}`)
+        .filter((s) => s.trim() !== '×')
+        .join(', ')
+        .slice(0, 500) || 'Colis'
+    const cod = order.isCod ? Number(order.total) || 0 : 0
+    const pickupIndex = order.warehouseId ? settings.pickupByWarehouse[order.warehouseId] : undefined
+    return {
+      recipient_name: order.customerName,
+      phone1: normalizeTnPhone8(order.customerPhone),
+      ...(order.customerPhone2 ? { phone2: normalizeTnPhone8(order.customerPhone2) } : {}),
+      destination_address: order.shippingAddress,
+      city_name: gov || city,
+      ...(city && city !== gov ? { district_name: city } : {}),
+      ...(order.customerEmail ? { client_email: order.customerEmail } : {}),
+      price: Math.round(cod * 1000) / 1000,
+      package_size: settings.packageSize,
+      description,
+      ...(order.deliveryNote?.trim()
+        ? { additional_info: order.deliveryNote.trim().slice(0, 500) }
+        : {}),
+      can_open: order.packageOpen ?? true,
+      is_exchange: Boolean(order.exchangeOfOrderId),
+      ...(pickupIndex != null ? { pickup_index: pickupIndex } : {}),
+      cid: order.externalNumber ?? order.id,
+      source,
+    }
+  }
+
+  /**
+   * Crée les colis d’un lot de commandes (chunks de 100). Idempotent :
+   * avant de recréer une commande déjà tentée (échec/timeout), on cherche
+   * le colis par `cid` pour adopter le nid existant au lieu de dupliquer.
+   */
+  async createParcelsForOrders(args: {
+    account: CarrierAccount
+    orders: OrderForParcel[]
+    fetchImpl?: IntigoFetch
+  }): Promise<Map<string, IntigoCreateOutcome>> {
+    const { account, orders } = args
+    const settings = this.settingsOf(account)
+    const client = this.clientFor(account, args.fetchImpl)
+    const outcomes = new Map<string, IntigoCreateOutcome>()
+    const pending: OrderForParcel[] = []
+
+    for (const order of orders) {
+      const price = order.isCod ? Number(order.total) || 0 : 0
+      if (price > INTIGO_COD_SOFT_CAP && !settings.allowHighCod) {
+        outcomes.set(order.id, {
+          ok: false,
+          error: `Montant COD ${price.toFixed(2)} DT supérieur à 1000 DT — activez « COD élevé autorisé » dans les réglages Intigo pour envoyer ce colis`,
+        })
+        continue
+      }
+      // Retry d’une commande déjà tentée : d’abord retrouver par cid.
+      if (order.shipmentLastError) {
+        const found = await this.findByCid(client, order).catch(() => null)
+        if (found) {
+          outcomes.set(order.id, { ok: true, trackingNumber: found, districtFallback: null })
+          continue
+        }
+      }
+      pending.push(order)
+    }
+
+    for (let i = 0; i < pending.length; i += 100) {
+      const chunk = pending.slice(i, i + 100)
+      const shopUrl = await this.shopUrlForOrder(chunk[0]!, settings.shopUrl ?? null)
+      const source = this.sourceFor(shopUrl)
+      const items = chunk.map((o) => this.buildParcelItem(o, settings, source))
+      let results: Awaited<ReturnType<IntigoClient['createBatchByName']>> | null = null
+      let batchError: Error | null = null
+      try {
+        results = await client.createBatchByName(items, source)
+      } catch (err) {
+        batchError = err instanceof Error ? err : new Error(String(err))
+      }
+      if (!results) {
+        // Échec global (timeout…) : vérifier par cid avant de déclarer l’échec.
+        for (const order of chunk) {
+          const found = await this.findByCid(client, order).catch(() => null)
+          if (found) {
+            outcomes.set(order.id, { ok: true, trackingNumber: found, districtFallback: null })
+          } else {
+            outcomes.set(order.id, {
+              ok: false,
+              error: batchError?.message ?? 'Création du colis impossible chez Intigo',
+            })
+          }
+        }
+        continue
+      }
+      for (const result of results.results) {
+        const order = chunk[result.index]
+        if (!order) continue
+        if (result.success && result.nid) {
+          outcomes.set(order.id, {
+            ok: true,
+            trackingNumber: result.nid,
+            districtFallback: result.district_fallback ?? null,
+          })
+        } else {
+          outcomes.set(order.id, {
+            ok: false,
+            error: translateBatchError(result.error),
+          })
+        }
+      }
+      // Items absents de la réponse → échec explicite.
+      for (const order of chunk) {
+        if (!outcomes.has(order.id)) {
+          outcomes.set(order.id, { ok: false, error: 'Réponse Intigo incomplète pour ce colis' })
+        }
+      }
+    }
+    return outcomes
+  }
+
+  /** Retrouve le nid d’un colis déjà créé via son `cid` (= référence commande). */
+  async findByCid(client: IntigoClient, order: Pick<OrderForParcel, 'externalNumber' | 'id'>): Promise<string | null> {
+    const cid = order.externalNumber ?? order.id
+    const rows = await client.searchParcels(cid)
+    const hit = rows.find((r) => (r.cid ?? '') === cid) ?? rows[0]
+    return hit?.nid ?? null
+  }
+
+  /** Applique l’issue d’une création à la commande (tracking, fallback, erreur). */
+  async persistCreateOutcome(orderId: string, accountId: string, outcome: IntigoCreateOutcome) {
+    if (outcome.ok) {
+      await this.prisma.order.update({
+        where: { id: orderId },
+        data: {
+          carrier: INTIGO_KEY,
+          carrierAccountId: accountId,
+          trackingNumber: outcome.trackingNumber,
+          carrierRef: outcome.trackingNumber,
+          carrierDistrictFallback: outcome.districtFallback,
+          carrierStatusRaw: '1000',
+          carrierUpdatedAt: new Date(),
+          shipmentSyncedAt: new Date(),
+          shipmentLastError: null,
+        },
+      })
+    } else {
+      await this.prisma.order.update({
+        where: { id: orderId },
+        data: { shipmentLastError: outcome.error.slice(0, 500) },
+      })
+    }
+  }
+
+  // ————————————————— Polling des statuts —————————————————
+
+  /** Comptes Intigo dont la cadence de polling est échue. */
+  async pollDueAccounts(fetchImpl?: IntigoFetch): Promise<number> {
+    const accounts = await this.prisma.carrierAccount.findMany({
+      where: { carrierKey: INTIGO_KEY, active: true },
+    })
+    let polled = 0
+    for (const account of accounts) {
+      const settings = this.settingsOf(account)
+      const last = settings.lastPolledAt ? new Date(settings.lastPolledAt).getTime() : 0
+      if (Date.now() - last < settings.pollingMinutes * 60_000) continue
+      try {
+        await this.pollAccount(account, fetchImpl)
+        polled += 1
+      } catch (err) {
+        this.logger.warn(
+          `Intigo polling compte ${account.id}: ${err instanceof Error ? err.message : err}`,
+        )
+      }
+    }
+    return polled
+  }
+
+  async pollAccount(account: CarrierAccount, fetchImpl?: IntigoFetch): Promise<{ checked: number; changed: number }> {
+    const client = this.clientFor(account, fetchImpl)
+    const orders = await this.prisma.order.findMany({
+      where: {
+        tenantId: account.tenantId,
+        carrierAccountId: account.id,
+        trackingNumber: { not: null },
+        status: { in: ACTIVE_POLL_STATUSES },
+      },
+      take: 1000,
+      orderBy: { carrierUpdatedAt: 'asc' },
+    })
+    let changed = 0
+    for (let i = 0; i < orders.length; i += 200) {
+      const chunk = orders.slice(i, i + 200)
+      const nids = chunk.map((o) => o.trackingNumber!).filter(Boolean)
+      if (!nids.length) continue
+      const statuses = await client.bulkStatus(nids)
+      const byNid = new Map(statuses.map((s) => [s.nid, s]))
+      for (const order of chunk) {
+        const item = byNid.get(order.trackingNumber!)
+        if (!item || !item.found || item.status == null) continue
+        const previous = order.carrierStatusRaw ? Number(order.carrierStatusRaw) : null
+        if (previous === item.status) continue
+        changed += 1
+        await this.applyPolledStatus(account, order, item.status, item.status_label, client)
+      }
+    }
+    const settings = this.settingsOf(account)
+    await this.prisma.carrierAccount.update({
+      where: { id: account.id },
+      data: {
+        settingsJson: { ...settings, lastPolledAt: new Date().toISOString() } as unknown as object,
+      },
+    })
+    return { checked: orders.length, changed }
+  }
+
+  /**
+   * Applique un statut Intigo reçu (polling) : événement, transition via la
+   * table de mapping puis étape marchande (« Étapes transporteurs »), et —
+   * sur changement — historique + tentatives/frais depuis le détail.
+   * Code inconnu : journalisé (Monitoring) sans toucher au statut.
+   */
+  async applyPolledStatus(
+    account: CarrierAccount,
+    order: Order,
+    code: number,
+    statusLabel: string | null,
+    client: IntigoClient,
+  ): Promise<void> {
+    const mapped = mapIntigoStatus(code)
+    const raw = String(code)
+    if (!mapped.known || !mapped.status) {
+      this.logger.warn(`Intigo statut inconnu code=${code} order=${order.id}`)
+      await this.recordShipmentEvent(order.id, raw, null, 'Statut inconnu')
+      await this.prisma.order.update({
+        where: { id: order.id },
+        data: { carrierUpdatedAt: new Date() },
+      })
+      return
+    }
+
+    await this.recordShipmentEvent(order.id, raw, mapped.status, statusLabel ?? mapped.label)
+
+    // Historique détaillé + métriques (tentatives, frais) sur changement.
+    const since = order.carrierUpdatedAt
+    const [history, detail] = await Promise.all([
+      client.getHistory(order.trackingNumber!).catch(() => []),
+      client.getParcel(order.trackingNumber!).catch(() => null),
+    ])
+    for (const entry of history) {
+      const ts = (entry as { timestamp?: string; date?: string }).timestamp ??
+        (entry as { date?: string }).date
+      if (since && ts && new Date(ts).getTime() <= since.getTime()) continue
+      const entryStatus = (entry.data as { status?: unknown } | undefined)?.status
+      await this.recordShipmentEvent(
+        order.id,
+        entryStatus != null ? String(entryStatus) : entry.type ?? 'history',
+        mapped.status,
+        historyMessage(entry),
+      )
+    }
+
+    await this.prisma.order.update({
+      where: { id: order.id },
+      data: {
+        carrierStatusRaw: raw,
+        carrierUpdatedAt: new Date(),
+        ...(detail
+          ? {
+              deliveryAttempts: detail.delivery_attempts ?? order.deliveryAttempts,
+              deliveryFee: Number(detail.delivery_fee) || null,
+            }
+          : {}),
+      },
+    })
+
+    if (mapped.status !== order.status) {
+      const targetStageId = await this.stageMappings.resolveStageId(
+        account.tenantId,
+        null,
+        mapped.status,
+        raw,
+      )
+      await this.transitions.transition(order.id, mapped.status, {
+        tenantId: account.tenantId,
+        source: 'shipping',
+        reason: `Intigo ${code}${statusLabel ? ` — ${statusLabel}` : ''}`,
+        targetStageId,
+      })
+    }
+  }
+
+  /** Journalise un événement d’expédition (source Intigo). */
+  async recordShipmentEvent(
+    orderId: string,
+    rawStatus: string,
+    status: OrderStatus | null,
+    message: string | null,
+  ): Promise<void> {
+    await this.prisma.shipmentEvent.create({
+      data: { orderId, rawStatus, status, message, source: INTIGO_KEY },
+    })
+  }
+
+  /** Relecture du statut d’une commande (après une action). */
+  async refreshOrder(order: Order, client: IntigoClient): Promise<void> {
+    if (!order.trackingNumber || !order.carrierAccountId) return
+    const account = await this.prisma.carrierAccount.findUnique({
+      where: { id: order.carrierAccountId },
+    })
+    if (!account) return
+    const [item] = await client.bulkStatus([order.trackingNumber])
+    if (item?.found && item.status != null) {
+      await this.applyPolledStatus(account, order, item.status, item.status_label, client)
+    }
+  }
+}
+
+/** Erreurs par item du batch : traduction FR des motifs fréquents. */
+export function translateBatchError(error: string | null | undefined): string {
+  const raw = (error ?? '').trim()
+  if (!raw) return 'Création refusée par Intigo'
+  const lower = raw.toLowerCase()
+  if (lower.includes('phone')) return 'Numéro de téléphone invalide (8 chiffres attendus)'
+  if (lower.includes('city')) return 'Ville / gouvernorat introuvable chez Intigo'
+  if (lower.includes('district')) return 'Délégation introuvable chez Intigo'
+  if (lower.includes('price') || lower.includes('cod')) return 'Montant COD refusé par Intigo'
+  if (lower.includes('pickup')) return 'Adresse d’enlèvement (pickup) invalide'
+  if (lower.includes('address')) return 'Adresse de livraison refusée par Intigo'
+  if (lower.includes('duplicate') || lower.includes('cid')) return 'Colis déjà créé chez Intigo'
+  return raw.slice(0, 300)
+}
+
+function historyMessage(entry: { type?: string; data?: Record<string, unknown> }): string {
+  const type = entry.type ?? 'history'
+  const label = (entry.data as { status_label?: unknown } | undefined)?.status_label
+  if (typeof label === 'string' && label) return label
+  switch (type) {
+    case 'status_change':
+      return 'Changement de statut'
+    case 'delivery_attempt':
+      return 'Tentative de livraison'
+    case 'scan':
+      return 'Scan transporteur'
+    case 'address_change':
+      return 'Adresse modifiée'
+    case 'phone_change':
+      return 'Téléphone modifié'
+    case 'partner_action':
+      return 'Action du transporteur'
+    default:
+      return type
+  }
+}

@@ -15,6 +15,7 @@
     "dev:tunnel:launchd": "npm run dev:tunnel:launchd -w erp-backend",
     "dev:doctor": "npm run dev:doctor -w erp-backend",
     "shipper:smoke": "npm run shipper:smoke -w erp-backend",
+    "intigo:smoke": "npm run intigo:smoke -w erp-backend",
     "dev": "concurrently -n api,tunnel,app,admin -c blue,cyan,green,magenta \"npm run dev:api\" \"npm run dev:tunnel\" \"npm run dev:app\" \"npm run dev:admin\"",
     "build:app": "npm run build -w frontend",
     "build:admin": "npm run build -w client-dashboard",

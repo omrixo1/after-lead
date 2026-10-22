@@ -1,6 +1,7 @@
 import { Module, forwardRef } from '@nestjs/common'
 
 import { AppsModule } from '../apps/apps.module'
+import { FulfillmentModule } from '../fulfillment/fulfillment.module'
 import { InventoryModule } from '../inventory/inventory.module'
 import { OrdersModule } from '../orders/orders.module'
 import { TenantModule } from '../tenant/tenant.module'
@@ -11,6 +12,11 @@ import { ScanTokenService } from '../scan/scan-token.service'
 import { InternalDeliveryAdapter } from './carrier/adapters/internal-delivery.adapter'
 import { CarrierRegistry } from './carrier/carrier-registry'
 import { CarrierAccountsService } from './carrier-accounts.service'
+import { IntigoAdapter } from './intigo/intigo.adapter'
+import { IntigoActionsService } from './intigo/intigo-actions.service'
+import { IntigoController } from './intigo/intigo.controller'
+import { IntigoPollCron } from './intigo/intigo.poll'
+import { IntigoService } from './intigo/intigo.service'
 import { LabelPdfService } from './label-pdf.service'
 import { ManifestShippingService } from './manifest-shipping.service'
 import { ShipmentService } from './shipment.service'
@@ -22,12 +28,17 @@ import { ShippingSettingsService } from './shipping-settings.service'
     forwardRef(() => AppsModule),
     forwardRef(() => OrdersModule),
     forwardRef(() => InventoryModule),
+    forwardRef(() => FulfillmentModule),
     TenantModule,
   ],
-  controllers: [ShippingController, ScanController],
+  controllers: [ShippingController, ScanController, IntigoController],
   providers: [
     LabelPdfService,
     InternalDeliveryAdapter,
+    IntigoService,
+    IntigoActionsService,
+    IntigoAdapter,
+    IntigoPollCron,
     CarrierRegistry,
     ShippingSettingsService,
     CarrierAccountsService,
@@ -43,6 +54,8 @@ import { ShippingSettingsService } from './shipping-settings.service'
     CarrierRegistry,
     ShippingSettingsService,
     CarrierAccountsService,
+    IntigoService,
+    IntigoActionsService,
     LabelPdfService,
     ScanTokenService,
     ScanResolveService,

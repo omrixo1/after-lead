@@ -295,6 +295,9 @@ export class ShippingController {
         orderIds: result.orderIds,
       })
     }
+    if (result.kind === 'carrier_html') {
+      return res.json({ kind: 'carrier_html', html: result.html, count: result.count })
+    }
     res.setHeader('Content-Type', 'application/pdf')
     res.setHeader('Content-Disposition', 'attachment; filename="bordereaux.pdf"')
     return res.send(result.pdf)

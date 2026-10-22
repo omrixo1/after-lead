@@ -700,6 +700,10 @@ model Order {
   /// Statut brut renvoyé par le carrier (avant mapping).
   carrierStatusRaw  String?
   carrierUpdatedAt  DateTime?
+  /// Frais de livraison facturés par le carrier (Intigo delivery_fee).
+  deliveryFee       Decimal?       @db.Decimal(12, 3)
+  /// Délégation déduite par le carrier (batch-by-name) : address|chef_lieu|city.
+  carrierDistrictFallback String?
   /// Nombre de tentatives de livraison (carrier ou manuel).
   deliveryAttempts  Int            @default(0)
   /// Expédition créée chez le carrier (sync).
@@ -1724,6 +1728,9 @@ model CarrierAccount {
   name            String
   /// JSON chiffré AES-GCM.
   credentialsEnc  String    @default("")
+  /// Réglages propres au transporteur (Intigo : bordereau, pickup par
+  /// entrepôt, plafond COD, cadence de polling…). Jamais de secrets ici.
+  settingsJson    Json?
   isDefault       Boolean   @default(false)
   active          Boolean   @default(true)
   /// Compte dédié à un entrepôt (optionnel).
@@ -1739,6 +1746,33 @@ model CarrierAccount {
   @@index([tenantId, carrierKey])
   @@index([tenantId, isDefault])
   @@index([warehouseId])
+}
+
+/// Régions d’un transporteur externe (Intigo) : villes / délégations /
+/// quartiers synchronisés depuis l’API du carrier, avec correspondance
+/// vers nos gouvernorats / délégations (exact → normalisé → flou,
+/// puis correction manuelle dans Monitoring).
+model CarrierRegion {
+  id                String   @id @default(cuid())
+  carrierKey        String
+  /// city | district | neighborhood
+  level             String
+  externalId        Int
+  parentExternalId  Int?
+  name              String
+  nameAr            String?
+  /// Gouvernorat After Lead apparié (libellé canonique, ex. « Tunis »).
+  matchedGov        String?
+  /// Délégation After Lead appariée (niveau district).
+  matchedDelegation String?
+  /// matched | fuzzy | unmatched | manual
+  matchKind         String   @default("unmatched")
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  @@unique([carrierKey, level, externalId])
+  @@index([carrierKey, level, matchKind])
+  @@index([carrierKey, parentExternalId])
 }
 
 /// Token QR scan commande (hash + secret pour réimpression stable).

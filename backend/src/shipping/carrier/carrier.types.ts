@@ -11,6 +11,22 @@ export type CarrierCapabilities = {
   statusUpdates: 'webhook' | 'polling' | 'none'
   pickupRequest: boolean
   cashReport: 'api' | 'file' | 'none'
+  /** Création de colis en lot (une requête pour N commandes). */
+  batchCreate?: boolean
+  /** Bordereau HTML récupérable côté serveur (impression iframe). */
+  labelHtml?: boolean
+  /** Modification d’adresse après création. */
+  changeAddress?: boolean
+  /** Modification du téléphone après création. */
+  changePhone?: boolean
+  /** Modification du montant COD après création. */
+  changePrice?: boolean
+  /** Relance de livraison, éventuellement payante (confirmation des frais). */
+  relanceWithFee?: boolean
+  /** Réacheminement vers un autre destinataire. */
+  reroute?: boolean
+  /** Création d’un colis d’échange depuis un colis livré. */
+  exchange?: boolean
 }
 
 export type ShipmentLabel = {

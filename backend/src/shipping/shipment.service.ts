@@ -3,6 +3,7 @@ import {
   Injectable,
   Logger,
   NotFoundException,
+  Optional,
 } from '@nestjs/common'
 import { formatGregorianDate } from '../common/gregorian-date'
 import { OrderStatus, Prisma, StockSourceMode } from '@prisma/client'
@@ -22,6 +23,8 @@ import { TenantCompanyService } from '../tenant/tenant-company.service'
 import type { CarrierOrderInput } from './carrier/carrier.types'
 import { CarrierRegistry } from './carrier/carrier-registry'
 import { CarrierAccountsService } from './carrier-accounts.service'
+import { IntigoActionsService } from './intigo/intigo-actions.service'
+import { IntigoService } from './intigo/intigo.service'
 import { NO_SHIPMENT_LABEL_MESSAGE } from './label-errors'
 import { LabelPdfService } from './label-pdf.service'
 import type {
@@ -139,6 +142,8 @@ export class ShipmentService {
     private readonly transitions: OrderTransitionService,
     private readonly company: TenantCompanyService,
     private readonly stock: StockService,
+    @Optional() private readonly intigo?: IntigoService,
+    @Optional() private readonly intigoActions?: IntigoActionsService,
   ) {}
 
   /**
@@ -173,6 +178,63 @@ export class ShipmentService {
   }
 
   /**
+   * Pré-création groupée Intigo (batch-by-name) pour un envoi en
+   * préparation : résout le compte comme `syncOne`, groupe par compte,
+   * crée par lots de 100 et persiste tracking / délégation déduite /
+   * erreurs par commande. Ne lève jamais : la boucle unitaire qui suit
+   * produit le rapport final.
+   */
+  private async preCreateIntigoBatch(
+    tenantId: string,
+    orderIds: string[],
+    explicitAccountId?: string,
+  ): Promise<void> {
+    if (!this.intigo || !orderIds.length) return
+    try {
+      const orders = await this.prisma.order.findMany({
+        where: { id: { in: orderIds }, tenantId },
+      })
+      const eligible = orders.filter((o) => {
+        if (o.cancelled || o.status === OrderStatus.CANCELLED) return false
+        if (o.shipmentSyncedAt && o.trackingNumber) return false
+        return (
+          o.status === OrderStatus.CONFIRMED ||
+          o.status === OrderStatus.PACKING ||
+          o.status === OrderStatus.READY_TO_SHIP
+        )
+      })
+      const byAccount = new Map<string, { accountId: string; orders: typeof eligible }>()
+      for (const order of eligible) {
+        const account =
+          explicitAccountId === CARRIER_NONE
+            ? null
+            : await this.accounts.resolveForOrder(tenantId, order.warehouseId, explicitAccountId)
+        if (!account || account.carrierKey !== 'intigo') continue
+        const group = byAccount.get(account.id) ?? { accountId: account.id, orders: [] }
+        group.orders.push(order)
+        byAccount.set(account.id, group)
+      }
+      for (const group of byAccount.values()) {
+        const account = await this.prisma.carrierAccount.findUnique({
+          where: { id: group.accountId },
+        })
+        if (!account) continue
+        const outcomes = await this.intigo.createParcelsForOrders({
+          account,
+          orders: group.orders,
+        })
+        for (const [orderId, outcome] of outcomes) {
+          await this.intigo.persistCreateOutcome(orderId, account.id, outcome)
+        }
+      }
+    } catch (err) {
+      this.logger.warn(
+        `Intigo pré-batch: ${err instanceof Error ? err.message : err} — repli unitaire`,
+      )
+    }
+  }
+
+  /**
    * Confirmées → sync carrier + impression → PACKING (En préparation).
    * Flux unique Entrepôt. Échecs carrier : reste CONFIRMED + shipmentLastError.
    * Accepte aussi PACKING / READY_TO_SHIP sans bordereau (réparation orphelin).
@@ -186,6 +248,11 @@ export class ShipmentService {
     const pickupDate = this.settings.computePickupDate(settings.dailyCutoffTime)
     const ok: SyncOk[] = []
     const failed: SyncFailure[] = []
+
+    // Intigo : création groupée batch-by-name (≤100 par appel) avant la
+    // boucle unitaire — les succès y sont déjà synchronisés, les échecs
+    // portent leur erreur et restent Confirmées / En préparation.
+    await this.preCreateIntigoBatch(tenantId, orderIds, opts.carrierAccountId)
 
     for (const orderId of orderIds) {
       let externalNumber: string | null = null
@@ -512,6 +579,8 @@ export class ShipmentService {
               { externalNumber: `#${cleaned}` },
               { id: cleaned },
               { trackingNumber: cleaned },
+              // Code de scan transporteur (ex. nid Intigo stocké en carrierRef).
+              { carrierRef: cleaned },
             ],
           },
           select: { id: true },
@@ -683,6 +752,20 @@ export class ShipmentService {
           action: args.action,
           ok: result.orderIds.map((orderId) => ({ orderId })),
           failed: [],
+          total: ids.length,
+          ignored: 0,
+        }
+      }
+      if (result.kind === 'carrier_html') {
+        // Bordereau transporteur en HTML : impression depuis la liste des
+        // commandes (flux iframe), pas depuis le scan groupé.
+        return {
+          action: args.action,
+          ok: [],
+          failed: ids.map((orderId) => ({
+            orderId,
+            reason: 'Bordereau Intigo : imprimez-le depuis la liste des commandes',
+          })),
           total: ids.length,
           ignored: 0,
         }
@@ -920,6 +1003,7 @@ export class ShipmentService {
     | { kind: 'labels'; data: PrintLabelsPayload; count: number }
     | { kind: 'carrier_pdf'; orderIds: string[] }
     | { kind: 'download_pdf'; pdf: Buffer; orderIds: string[] }
+    | { kind: 'carrier_html'; html: string; count: number }
   > {
     const ids = [...new Set(orderIds.filter(Boolean))]
     if (!ids.length) throw new BadRequestException('Aucune commande')
@@ -946,6 +1030,28 @@ export class ShipmentService {
       },
     })
     if (!orders.length) throw new BadRequestException(NO_SHIPMENT_LABEL_MESSAGE)
+
+    // Intigo (mode « Bordereau Intigo ») : HTML signé récupéré côté serveur,
+    // imprimé via le flux iframe — la clé API n’est jamais exposée.
+    if (this.intigo && this.intigoActions) {
+      const intigoOrders = orders.filter(
+        (o) =>
+          o.carrierAccount?.carrierKey === 'intigo' &&
+          this.intigo!.settingsOf(o.carrierAccount).labelMode === 'intigo',
+      )
+      if (intigoOrders.length > 0) {
+        if (intigoOrders.length !== orders.length) {
+          throw new BadRequestException(
+            'Imprimez les bordereaux Intigo séparément des autres transporteurs',
+          )
+        }
+        const html = await this.intigoActions.bordereauHtml(
+          tenantId,
+          intigoOrders.map((o) => o.id),
+        )
+        return { kind: 'carrier_html', html, count: intigoOrders.length }
+      }
+    }
 
     const anyPrintedByCarrier = orders.some((o) => {
       if (!o.carrierAccount) return false
