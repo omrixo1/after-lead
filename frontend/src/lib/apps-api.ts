@@ -145,8 +145,16 @@ export function reauthorizeShopifyConnection(token: string, id: string) {
   })
 }
 
-export function disconnectAppConnection(token: string, id: string, tenantId?: string) {
-  const q = tenantId ? `?tenantId=${encodeURIComponent(tenantId)}` : ''
+export function disconnectAppConnection(
+  token: string,
+  id: string,
+  tenantId?: string,
+  opts?: { force?: boolean },
+) {
+  const params = new URLSearchParams()
+  if (tenantId) params.set('tenantId', tenantId)
+  if (opts?.force) params.set('force', 'true')
+  const q = params.toString() ? `?${params.toString()}` : ''
   return apiFetch<AppConnectionRow>(`/apps/connections/${id}${q}`, {
     method: 'DELETE',
     token,

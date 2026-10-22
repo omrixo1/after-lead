@@ -204,13 +204,13 @@ export function SettingsSalesChannelsPage() {
         showSuccess('Canal créé')
         setDraft(null)
         await load()
-        // Shopify / WooCommerce sans connexion : ouvrir directement la
-        // page du canal, qui embarque le flux de connexion.
+        // Shopify / WooCommerce sans connexion : ouvrir la page de
+        // connexion dans Réglages → Intégrations.
         if (
           (draft.integration === 'shopify' || draft.integration === 'woocommerce') &&
           !draft.connectionId
         ) {
-          navigate(`/app/settings/canaux/canaux-vente/${created.id}`)
+          navigate(`/app/settings/integrations/p/${draft.integration}`)
           return
         }
         void created
@@ -499,7 +499,7 @@ export function SettingsSalesChannelsPage() {
                       state={c.connectionState}
                       onClick={
                         c.integration === 'shopify' || c.integration === 'woocommerce'
-                          ? () => navigate(`/app/settings/canaux/canaux-vente/${c.id}`)
+                          ? () => navigate(`/app/settings/integrations/p/${c.integration}`)
                           : undefined
                       }
                     />
@@ -525,11 +525,18 @@ export function SettingsSalesChannelsPage() {
                 <td className={ROW_ACTIONS_COLUMN_CLASS}>
                   <RowActions label={`Actions pour ${c.name}`} disabled={busyId === c.id}>
                     {c.integration === 'shopify' || c.integration === 'woocommerce' ? (
-                      <DropdownMenuItem
-                        onSelect={() => navigate(`/app/settings/canaux/canaux-vente/${c.id}`)}
-                      >
-                        Gérer la connexion
-                      </DropdownMenuItem>
+                      <>
+                        <DropdownMenuItem
+                          onSelect={() => navigate(`/app/settings/integrations/p/${c.integration}`)}
+                        >
+                          Gérer la connexion
+                        </DropdownMenuItem>
+                        <DropdownMenuItem
+                          onSelect={() => navigate(`/app/settings/canaux/canaux-vente/${c.id}`)}
+                        >
+                          Page du canal
+                        </DropdownMenuItem>
+                      </>
                     ) : null}
                     <DropdownMenuItem
                       onSelect={() =>
@@ -693,6 +700,13 @@ export function SettingsSalesChannelsPage() {
                     Un canal = une connexion. Sans connexion existante, le flux de connexion
                     s’ouvrira après la création.
                   </span>
+                  <button
+                    type="button"
+                    onClick={() => navigate('/app/settings/integrations')}
+                    className="justify-self-start text-[12px] font-medium text-primary underline-offset-2 hover:underline"
+                  >
+                    Connecter un nouveau compte depuis le catalogue des intégrations →
+                  </button>
                 </label>
               ) : null}
               <div className="mt-2 flex justify-end gap-2">

@@ -22,6 +22,7 @@ export type NavGroupId =
   | 'orders'
   | 'products'
   | 'settings.channels'
+  | 'settings.integrations'
   | 'settings.workflow'
   | 'settings.teams'
 

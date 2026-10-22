@@ -232,7 +232,8 @@ export function SettingsChannelConnectionPage() {
     if (!token || !connection) return
     setBusy(true)
     try {
-      await disconnectAppConnection(token, connection.id)
+      // Confirmation déjà donnée sur cette page : on force la garde.
+      await disconnectAppConnection(token, connection.id, undefined, { force: true })
       setConfirmDisconnect(false)
       showSuccess('Connexion déconnectée')
       await load()

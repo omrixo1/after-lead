@@ -1,6 +1,7 @@
 import { useRef, type ComponentType, type RefObject } from 'react'
 import {
   Bell,
+  Blocks,
   Building2,
   ClipboardCheck,
   GitBranch,
@@ -39,6 +40,11 @@ const SECTIONS_PERSONAL = [
 const CHANNELS_CHILDREN = [
   { path: 'canaux', key: 'settings.channelsGroup.tab.shops', end: true },
   { path: 'canaux/canaux-vente', key: 'settings.channelsGroup.tab.salesChannels', end: false },
+] as const
+
+const INTEGRATIONS_CHILDREN = [
+  { path: 'integrations', key: 'settings.integrationsGroup.tab.catalog', end: true },
+  { path: 'integrations/connexions', key: 'settings.integrationsGroup.tab.connections', end: false },
 ] as const
 
 const WORKFLOW_CHILDREN = [
@@ -185,6 +191,7 @@ export function SettingsLayout() {
   const { t } = useI18n()
   const location = useLocation()
   const channelsAnchorRef = useRef<HTMLDivElement | null>(null)
+  const integrationsAnchorRef = useRef<HTMLDivElement | null>(null)
   const workflowAnchorRef = useRef<HTMLDivElement | null>(null)
   const teamAnchorRef = useRef<HTMLDivElement | null>(null)
   if (location.pathname === '/app/settings' || location.pathname === '/app/settings/') {
@@ -229,6 +236,15 @@ export function SettingsLayout() {
               icon={Store}
               anchorRef={channelsAnchorRef}
               children={CHANNELS_CHILDREN}
+            />
+
+            {/* Intégrations : Catalogue · Connexions */}
+            <SettingsNavGroup
+              id="settings.integrations"
+              labelKey="settings.nav.integrations"
+              icon={Blocks}
+              anchorRef={integrationsAnchorRef}
+              children={INTEGRATIONS_CHILDREN}
             />
 
             {/* Workflow des commandes */}

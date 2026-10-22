@@ -136,6 +136,21 @@ const SettingsChannelConnectionPage = lazy(() =>
     default: m.SettingsChannelConnectionPage,
   })),
 )
+const SettingsIntegrationsCatalogPage = lazy(() =>
+  import('@/pages/settings/SettingsIntegrationsCatalogPage').then((m) => ({
+    default: m.SettingsIntegrationsCatalogPage,
+  })),
+)
+const SettingsIntegrationsConnectionsPage = lazy(() =>
+  import('@/pages/settings/SettingsIntegrationsConnectionsPage').then((m) => ({
+    default: m.SettingsIntegrationsConnectionsPage,
+  })),
+)
+const SettingsIntegrationDetailPage = lazy(() =>
+  import('@/pages/settings/SettingsIntegrationDetailPage').then((m) => ({
+    default: m.SettingsIntegrationDetailPage,
+  })),
+)
 const SettingsConfirmationPage = lazy(() =>
   import('@/pages/settings/SettingsConfirmationPage').then((m) => ({
     default: m.SettingsConfirmationPage,
@@ -474,6 +489,30 @@ const router = createBrowserRouter([
                         ),
                       },
                     ],
+                  },
+                  {
+                    path: 'integrations',
+                    element: (
+                      <LazySettings>
+                        <SettingsIntegrationsCatalogPage />
+                      </LazySettings>
+                    ),
+                  },
+                  {
+                    path: 'integrations/connexions',
+                    element: (
+                      <LazySettings>
+                        <SettingsIntegrationsConnectionsPage />
+                      </LazySettings>
+                    ),
+                  },
+                  {
+                    path: 'integrations/p/:provider',
+                    element: (
+                      <LazySettings>
+                        <SettingsIntegrationDetailPage />
+                      </LazySettings>
+                    ),
                   },
                   {
                     path: 'users',

@@ -204,10 +204,12 @@ export function ShippingCarriersTab() {
       </div>
     )
     if (soon) return <div key={app.key}>{body}</div>
+    // Non connecté : la connexion vit dans Réglages → Intégrations.
+    // Connecté : on reste sur la page Livraison (réglage métier).
     return (
       <Link
         key={app.key}
-        to={`${DETAIL_BASE}/${app.key}`}
+        to={connected ? `${DETAIL_BASE}/${app.key}` : `/app/settings/integrations/p/${app.key}`}
         className="block outline-none focus-visible:rounded-2xl focus-visible:ring-2 focus-visible:ring-neutral-400"
       >
         {body}
@@ -220,6 +222,17 @@ export function ShippingCarriersTab() {
       <p className="mb-4 text-[13px] text-neutral-500 dark:text-neutral-400">
         {t('settings.shipping.carriersLead')}
       </p>
+      <div className="mb-4 flex flex-wrap items-center gap-3 rounded-xl border border-neutral-200 bg-neutral-50 px-4 py-3 dark:border-neutral-800 dark:bg-neutral-900">
+        <p className="min-w-0 flex-1 text-[12.5px] leading-relaxed text-neutral-600 dark:text-neutral-300">
+          {t('settings.shipping.connectCarrierLead')}
+        </p>
+        <Link
+          to="/app/settings/integrations?cat=livraison"
+          className="inline-flex h-8 shrink-0 items-center rounded-lg bg-primary px-3 text-[12.5px] font-medium text-white transition hover:opacity-90"
+        >
+          {t('settings.shipping.connectCarrierCta')}
+        </Link>
+      </div>
       <div className="mb-3 flex flex-wrap items-center gap-2">
         <label className="flex h-8 min-w-[220px] flex-1 items-center gap-2 rounded-lg border border-neutral-200 bg-white px-2 dark:border-neutral-700 dark:bg-neutral-900">
           <Search className="size-3.5 shrink-0 text-neutral-400" />

@@ -340,7 +340,8 @@ export function AppsDetailPage() {
               variant="destructive"
               onClick={() => {
                 if (!pendingDelete || !token) return
-                disconnectAppConnection(token, pendingDelete.id)
+                // Confirmation déjà donnée dans ce dialogue : on force la garde.
+                disconnectAppConnection(token, pendingDelete.id, undefined, { force: true })
                   .then(() => {
                     setPendingDelete(null)
                     return reload()
