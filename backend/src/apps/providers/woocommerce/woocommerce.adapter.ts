@@ -22,6 +22,7 @@ import {
   wooDefaultLocation,
   wooFetchCatalog,
   wooFetchInventoryAvailable,
+  wooSetStockQuantity,
   WOO_DEFAULT_LOCATION_ID,
 } from './woocommerce-catalog'
 import { mapWooOrder } from './woocommerce-mapper'
@@ -38,7 +39,7 @@ export class WooCommerceAdapter implements AppAdapter {
   readonly capabilities = buildCapabilities({
     orders: { webhooks: true, reconcile: true, cancel: false },
     catalog: { sync: true, webhooks: true },
-    inventory: { read: true, webhooks: true, write: false },
+    inventory: { read: true, webhooks: true, write: true },
     locations: false,
     fulfillment: { push: false },
     abandonedCarts: false,
@@ -204,6 +205,25 @@ export class WooCommerceAdapter implements AppAdapter {
     const out = new Map<string, number>()
     if (qty != null) out.set(WOO_DEFAULT_LOCATION_ID, qty)
     return out
+  }
+
+  async writeInventoryLevel(
+    connection: AppConnection,
+    args: {
+      inventoryItemId: string
+      externalLocationId: string
+      quantity: number
+      externalProductId?: string | null
+      externalVariantId?: string | null
+    },
+  ): Promise<void> {
+    await wooSetStockQuantity({
+      connection,
+      crypto: this.crypto,
+      inventoryItemId: args.inventoryItemId,
+      externalProductId: args.externalProductId,
+      quantity: args.quantity,
+    })
   }
 
   async fetchOrdersSince(connection: AppConnection, since: Date): Promise<NormalizedOrder[]> {

@@ -1,6 +1,30 @@
 # Stock After Lead
 
-After Lead est la **source de vérité** du stock. Les canaux (Shopify aujourd’hui, WooCommerce plus tard) synchronisent le catalogue ; les mouvements passent par le ledger `InventoryMovement`.
+Deux sources de vérité possibles, choisies par le marchand dans
+**Réglages → Inventaire → « Source du stock »** :
+
+- **After Lead (recommandé, défaut)** : After Lead est maître — réceptions,
+  ajustements, réservations. Les quantités des boutiques sont ignorées en
+  entrée ; elles peuvent **recevoir** le stock (voir « Envoi » plus bas).
+- **Boutique** : une boutique connectée (Shopify ou WooCommerce) est maître,
+  choisie via le sélecteur obligatoire **« Boutique maître »**. After Lead
+  recopie son stock (webhooks inventaire + sync catalogue) par emplacement
+  mappé ; les réceptions / ajustements manuels sont **désactivés** avec une
+  explication (page Inventaire en lecture seule, API en 403).
+
+Le bloc « Actuellement : … depuis le … par … » rappelle le mode en cours.
+L’envoi par boutique se règle via le lien « Régler l’envoi par boutique →
+Produits → Synchronisation du stock ».
+
+**Bascule de source** : dialogue de confirmation obligatoire.
+
+- Boutique → After Lead : les quantités recopiées deviennent le stock de
+  départ (« Partir du stock actuel ») ou remise à zéro explicite.
+- After Lead → Boutique : le stock local sera écrasé par celui de la
+  boutique (import par emplacement après sync catalogue).
+- Chaque bascule écrit un **snapshot** des niveaux + une entrée d’audit
+  (`inventory.source_switch`) et signale les variantes dont le réservé
+  dépasse le stock.
 
 ## Modèle
 
@@ -22,7 +46,7 @@ Flag `Product.sellWithoutStock` (« Vente sans stock »). **Précommande** : le 
 | Confirmation, stock KO | `AWAITING_STOCK` + `confirmedAt` | idem (pas de réserve) |
 | Confirmées | toujours = stock réservé, prêt à préparer | |
 
-À la réception / ajustement / retour / miroir canal (delta &gt; 0) : `promoteAwaitingStockFifo` —
+À la réception / ajustement / retour / miroir canal (delta > 0) : `promoteAwaitingStockFifo` —
 
 1. Confirmées en attente (`confirmedAt` set), FIFO `confirmedAt` → `RESERVE` → `CONFIRMED`
 2. Puis non appelées, FIFO `createdAt` → `PENDING`
@@ -39,24 +63,50 @@ Inventaire : colonne **Commandes en attente** = qty demandée par les commandes 
 | Annulation / undo confirmée | `RELEASE` | `reserved -= qty` |
 | Expédition (`SHIPPED`) | `SHIP` | `onHand -= qty`, `reserved -= qty` |
 | Retour bon état | `RETURN_IN` | `onHand += qty` (+ promo) |
-| Réception / ajustement | `RECEIVE` / `ADJUST` | `onHand += qty` (+ promo si delta &gt; 0) |
-| Miroir canal | `ADJUST` | idem (+ promo si delta &gt; 0, hors tx ouverte) |
+| Réception / ajustement | `RECEIVE` / `ADJUST` | `onHand += qty` (+ promo si delta > 0) |
+| Miroir canal | `ADJUST` | idem (+ promo si delta > 0, hors tx ouverte) |
 
 Tous les changements se font en transaction avec `SELECT … FOR UPDATE` sur `InventoryLevel`.
 
-## Paramètres tenant
+## Page « Synchronisation du stock » (Produits)
 
-- `allowConfirmUnmapped` — confirmer sans mapping catalogue
-- `pushStockToChannel` — **Phase 4** (désactivé)
+Une ligne par boutique connectée : canal, **direction** (logos), état
+(OK / erreurs), activé le, dernière synchro, **Synchroniser maintenant**.
 
-## Phase 4 — Push Shopify (spec)
+- **Source = After Lead** : chaque boutique a un interrupteur
+  « Envoyer le stock vers la boutique » + le mapping d’emplacements
+  (emplacement boutique ↔ emplacement After Lead), **requis avant
+  l’activation**.
+- **Source = Boutique** : la ligne de la boutique maître affiche
+  « Boutique maître (reçoit → After Lead) » et n’est pas modifiable ici ;
+  les autres boutiques peuvent activer « Envoyer » pour recevoir le stock
+  recopié. **On ne pousse jamais vers la boutique maître.**
 
-Par connexion, si `settings.afterLeadManagesShopifyStock === true` (ou `pushStockToChannel` tenant) :
+## Envoi du stock vers les boutiques (`StockPushService`)
 
-1. Scope `write_inventory` + `read_inventory`
-2. Sur chaque mouvement (debounce ~2s), pousser `available` vers la location Shopify liée à `inventoryItemId` du mapping
-3. Ne jamais réécrire le stock Shopify si le flag est OFF
-4. Journaliser les échecs API sans bloquer le ledger ERP
+Config par connexion dans `AppConnection.settings.stockPush`
+(`enabled`, `locationMappings`, `lastPushed`, `variantErrors`, `lastPushAt`).
+
+1. **Shopify** : mutation GraphQL `inventorySetQuantities`
+   (`name: "available"`, quantité DISPONIBLE = onHand − reserved de
+   l’emplacement mappé). Scope **`write_inventory`** requis (ajouté aux
+   scopes par défaut) : sans lui, la page affiche
+   « Reconnecter pour autoriser » et l’activation est refusée.
+   Le client GraphQL réessaie déjà sur 429 / throttle.
+2. **WooCommerce** : même modèle via REST — `PUT /wp-json/wc/v3/products/{id}`
+   (ou `/products/{parent}/variations/{id}`) avec
+   `{ manage_stock: true, stock_quantity }`, un retry sur 429.
+3. **Déclenchement** : chaque mouvement du ledger programme un push
+   **débouncé ~5 s par variante** ; **reconcile complète chaque nuit**
+   (03:30, forcée) + bouton « Synchroniser maintenant ».
+4. **Idempotence** : la dernière quantité poussée par
+   `inventoryItemId@locationId` est mémorisée ; une quantité inchangée
+   n’est pas réécrite (sauf reconcile forcée).
+5. **Protection d’écho** : un webhook inventaire qui annonce exactement
+   la quantité que l’on vient de pousser (< 15 min) est ignoré
+   (`echo_own_push`) — nos propres écritures ne rebouclent pas.
+6. **Erreurs par variante** : journalisées dans la config et affichées
+   dans la colonne État ; elles ne bloquent jamais le ledger.
 
 ### Vente sans stock ↔ politique inventaire Shopify (spec)
 

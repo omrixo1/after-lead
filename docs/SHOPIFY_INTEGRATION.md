@@ -192,7 +192,7 @@ HMAC 401 si invalide ; 200 rapide. Redact anonymise Orders + purge payloads ; da
    - **App URL** = `{PUBLIC_API_URL}/apps/shopify/install`
    - **Redirect URL** = `{PUBLIC_API_URL}/apps/shopify/callback`
    - **Compliance webhooks** (3 URLs GDPR ci-dessus)
-   - **Scopes** = `read_orders,write_orders,read_products,read_inventory,write_merchant_managed_fulfillment_orders` (ou `SHOPIFY_SCOPES`)
+   - **Scopes** = `read_orders,write_orders,read_products,read_inventory,write_inventory,write_merchant_managed_fulfillment_orders` (ou `SHOPIFY_SCOPES`)
 4. **Distribution → Custom** → domaine `xxx.myshopify.com` du client → générer le lien. **Obligatoire** hors org After Lead.
 5. Partner Dashboard → app → **API access requests → Protected customer data** (name, email, phone, address) — pour **chaque** nouvelle app.
 6. Créer une **version** et la **release** (obligatoire après tout changement d’URL).

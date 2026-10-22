@@ -37,6 +37,7 @@ import { QcStockService } from './qc-stock.service'
 import { StockRuleService } from './stock-rule.service'
 import { ShopifyCatalogSyncService } from './shopify-catalog-sync.service'
 import { StockService } from './stock.service'
+import { StockPushService } from './stock-push.service'
 import { StockSyncService } from './stock-sync.service'
 import { StockSourceMode } from '@prisma/client'
 import { WarehouseService } from './warehouse.service'
@@ -69,6 +70,7 @@ export class InventoryController {
     private readonly catalogWrite: ProductCatalogWriteService,
     private readonly stockSync: StockSyncService,
     private readonly catalogOverview: CatalogSyncOverviewService,
+    private readonly stockPush: StockPushService,
   ) {}
 
   @RequirePermission('inventory.view')
@@ -516,6 +518,55 @@ export class InventoryController {
       throw new BadRequestException('enabled (booléen) requis')
     }
     return this.stockSync.setEnabled(tenantId, connectionId, body.enabled)
+  }
+
+  /** Active / coupe l’envoi du stock After Lead vers cette boutique. */
+  @RequirePermission('products.manage')
+  @Patch('stock-sync/:connectionId/push')
+  @TenantRoles(...ALL)
+  async setStockPushEnabled(
+    @Req() req: AuthedRequest,
+    @Param('connectionId') connectionId: string,
+    @Body() body: { enabled?: boolean },
+  ) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    if (typeof body?.enabled !== 'boolean') {
+      throw new BadRequestException('enabled (booléen) requis')
+    }
+    await this.stockPush.setPushEnabled(tenantId, connectionId, body.enabled)
+    const rows = await this.stockSync.list(tenantId)
+    return rows.find((r) => r.connectionId === connectionId)
+  }
+
+  /** Associe les emplacements boutique → emplacements After Lead. */
+  @RequirePermission('products.manage')
+  @Patch('stock-sync/:connectionId/locations')
+  @TenantRoles(...ALL)
+  async setStockPushLocations(
+    @Req() req: AuthedRequest,
+    @Param('connectionId') connectionId: string,
+    @Body() body: { mappings?: Record<string, string> },
+  ) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    if (!body?.mappings || typeof body.mappings !== 'object') {
+      throw new BadRequestException('mappings (objet) requis')
+    }
+    await this.stockPush.setLocationMappings(tenantId, connectionId, body.mappings)
+    const rows = await this.stockSync.list(tenantId)
+    return rows.find((r) => r.connectionId === connectionId)
+  }
+
+  /** Reconcile immédiate : repousse toutes les quantités de la boutique. */
+  @RequirePermission('products.manage')
+  @Post('stock-sync/:connectionId/push-now')
+  @TenantRoles(...ALL)
+  async pushStockNow(@Req() req: AuthedRequest, @Param('connectionId') connectionId: string) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    const summary = await this.stockPush.pushConnectionNow(tenantId, connectionId, {
+      force: true,
+    })
+    const rows = await this.stockSync.list(tenantId)
+    return { ...summary, row: rows.find((r) => r.connectionId === connectionId) }
   }
 
   // ── Synchronisation catalogue (remplace « Produits à lier ») ──────────

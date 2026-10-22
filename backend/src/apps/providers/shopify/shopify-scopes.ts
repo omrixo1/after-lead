@@ -1,6 +1,6 @@
 /** Scopes OAuth par défaut (alignés setup-meta / authorize URL). */
 export const DEFAULT_SHOPIFY_SCOPES =
-  'read_orders,write_orders,read_products,read_inventory,write_merchant_managed_fulfillment_orders'
+  'read_orders,write_orders,read_products,read_inventory,write_inventory,write_merchant_managed_fulfillment_orders'
 
 export function resolveShopifyScopesCsv(envValue?: string | null): string {
   return envValue?.trim() || DEFAULT_SHOPIFY_SCOPES

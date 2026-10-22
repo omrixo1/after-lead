@@ -355,19 +355,19 @@ export function SettingsInventoryPage() {
             <p className="mt-3 text-[13px] text-neutral-600 dark:text-neutral-300">{modeSummary}</p>
           ) : null}
 
-          <div className="mt-4 flex items-center justify-between gap-3 rounded-lg border border-dashed border-neutral-200 px-3 py-2.5 dark:border-neutral-600">
-            <div className="min-w-0">
-              <div className={sx.label}>Envoyer le stock After Lead vers la boutique</div>
-            </div>
-            <SettingsSoonPill />
-          </div>
+          {settings.stockMutationsLocked ? (
+            <p className="mt-2 rounded-lg bg-amber-50 px-3 py-2 text-[12.5px] text-amber-800 dark:bg-amber-500/10 dark:text-amber-200">
+              {settings.stockMutationsLockReason ??
+                'Stock géré par la boutique : les réceptions et ajustements manuels sont désactivés dans After Lead. Modifiez les quantités dans la boutique maître, elles seront recopiées ici.'}
+            </p>
+          ) : null}
 
           <div className="mt-3">
             <Link
               to="/app/products/stock-sync"
               className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-neutral-200 bg-white px-3.5 text-[13px] font-medium text-neutral-800 hover:bg-neutral-100 dark:border-neutral-600 dark:bg-neutral-900 dark:text-neutral-100 dark:hover:bg-neutral-800"
             >
-              Synchronisation par boutique (Produits → Synchronisation du stock)
+              Régler l’envoi par boutique → Produits → Synchronisation du stock
               <ArrowRight className="size-4" />
             </Link>
           </div>
@@ -579,7 +579,7 @@ export function SettingsInventoryPage() {
                   afterLeadSeed === 'zero' &&
                   'bg-red-600 hover:bg-red-600',
               )}
-              disabled={saving}
+              disabled={saving || (pendingMode === 'CHANNEL' && !masterId)}
               onClick={() => void confirmSwitch()}
             >
               {saving ? <Loader2 className="size-3.5 animate-spin" /> : null}

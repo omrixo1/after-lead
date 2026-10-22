@@ -959,6 +959,14 @@ export type StockSyncRow = {
   lastSyncAt: string | null
   lastWebhookAt: string | null
   lastError: string | null
+  sourceMode: 'AFTER_LEAD' | 'CHANNEL'
+  pushEnabled: boolean
+  pushScopeState: 'ok' | 'needs_reconnect'
+  locationMappings: Record<string, string>
+  locations: Array<{ id: string; name: string }>
+  lastPushAt: string | null
+  pushError: string | null
+  variantErrors: Array<{ variantId: string; message: string; at: string }>
 }
 
 export function fetchStockSync(token: string) {
@@ -971,6 +979,36 @@ export function setStockSyncEnabled(token: string, connectionId: string, enabled
     token,
     body: JSON.stringify({ enabled }),
   })
+}
+
+/** Active / coupe l’envoi du stock After Lead → boutique. */
+export function setStockPushEnabled(token: string, connectionId: string, enabled: boolean) {
+  return apiFetch<StockSyncRow>(`/inventory/stock-sync/${connectionId}/push`, {
+    method: 'PATCH',
+    token,
+    body: JSON.stringify({ enabled }),
+  })
+}
+
+/** Associe emplacements boutique → emplacements After Lead. */
+export function setStockPushLocations(
+  token: string,
+  connectionId: string,
+  mappings: Record<string, string>,
+) {
+  return apiFetch<StockSyncRow>(`/inventory/stock-sync/${connectionId}/locations`, {
+    method: 'PATCH',
+    token,
+    body: JSON.stringify({ mappings }),
+  })
+}
+
+/** Reconcile immédiate : repousse toutes les quantités vers la boutique. */
+export function pushStockNow(token: string, connectionId: string) {
+  return apiFetch<{ pushed: number; skipped: number; errors: number; row: StockSyncRow }>(
+    `/inventory/stock-sync/${connectionId}/push-now`,
+    { method: 'POST', token },
+  )
 }
 
 // ─── Synchronisation catalogue (vue d’ensemble par produit canal) ────────────

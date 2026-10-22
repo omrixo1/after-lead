@@ -157,6 +157,56 @@ export async function wooFetchCatalog(args: {
   return out
 }
 
+/**
+ * Écrit le stock WooCommerce (stock_quantity via REST, manage_stock activé).
+ * Produit simple : PUT /products/{id} ; variation : PUT
+ * /products/{parent}/variations/{id}. Un retry sur 429 (rate-limit).
+ */
+export async function wooSetStockQuantity(args: {
+  connection: AppConnection
+  crypto: CredentialsCryptoService
+  inventoryItemId: string
+  externalProductId?: string | null
+  quantity: number
+  fetchImpl?: typeof fetch
+  sleep?: (ms: number) => Promise<void>
+}): Promise<void> {
+  const creds = args.crypto.decryptJson<WooCredentials>(args.connection.credentialsEnc)
+  const auth = basicAuth(creds.consumerKey, creds.consumerSecret)
+  const fetchImpl = args.fetchImpl ?? fetch
+  const sleep = args.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)))
+  const isVariation =
+    args.externalProductId != null && String(args.externalProductId) !== String(args.inventoryItemId)
+  const url = isVariation
+    ? `${creds.siteUrl}/wp-json/wc/v3/products/${args.externalProductId}/variations/${args.inventoryItemId}`
+    : `${creds.siteUrl}/wp-json/wc/v3/products/${args.inventoryItemId}`
+  const body = JSON.stringify({
+    manage_stock: true,
+    stock_quantity: Math.max(0, Math.floor(args.quantity)),
+  })
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    const res = await fetchImpl(url, {
+      method: 'PUT',
+      headers: { Authorization: auth, 'Content-Type': 'application/json' },
+      body,
+    })
+    if (res.ok) return
+    if (res.status === 429 && attempt === 0) {
+      const retryAfter = Number(res.headers?.get?.('retry-after') ?? '1')
+      await sleep((Number.isFinite(retryAfter) && retryAfter > 0 ? retryAfter : 1) * 1000)
+      continue
+    }
+    let detail = ''
+    try {
+      const json = (await res.json()) as { message?: string }
+      detail = json?.message ? ` — ${json.message}` : ''
+    } catch {
+      /* corps non JSON */
+    }
+    throw new Error(`WooCommerce stock_quantity: HTTP ${res.status}${detail}`)
+  }
+}
+
 export async function wooFetchInventoryAvailable(args: {
   connection: AppConnection
   crypto: CredentialsCryptoService

@@ -4,6 +4,7 @@ import {
   Injectable,
   Logger,
   NotFoundException,
+  Optional,
   forwardRef,
 } from '@nestjs/common'
 import {
@@ -16,6 +17,7 @@ import {
 
 import { NotificationsService } from '../apps/core/notifications.service'
 import { PrismaService } from '../prisma/prisma.service'
+import { StockPushService } from './stock-push.service'
 import {
   availableOf,
   formatStockHoldReason,
@@ -39,6 +41,7 @@ export class StockService {
     private readonly notifications: NotificationsService,
     @Inject(forwardRef(() => InventorySettingsService))
     private readonly inventorySettings: InventorySettingsService,
+    @Optional() private readonly stockPush?: StockPushService,
   ) {}
 
   async getSettings(tenantId: string) {
@@ -223,6 +226,8 @@ export class StockService {
           toBucket: args.toBucket ?? null,
         },
       })
+      // Envoi débouncé vers les boutiques réceptrices (jamais bloquant).
+      this.stockPush?.scheduleVariantPush(args.tenantId, args.variantId)
       return true
     } catch (err) {
       if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') {

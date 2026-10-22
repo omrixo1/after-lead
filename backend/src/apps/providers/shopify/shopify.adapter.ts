@@ -18,6 +18,7 @@ import {
   shopifyFetchAvailableByLocation,
   shopifyFetchAvailableSum,
   shopifyFetchLocations,
+  shopifySetAvailableQuantity,
 } from './shopify-inventory'
 import { ConnectionsService } from '../../core/connections.service'
 import { CredentialsCryptoService } from '../../core/credentials-crypto'
@@ -93,7 +94,7 @@ export class ShopifyAdapter implements AppAdapter {
   readonly capabilities = buildCapabilities({
     orders: { webhooks: true, reconcile: true, cancel: false },
     catalog: { sync: true, webhooks: true },
-    inventory: { read: true, webhooks: true, write: false },
+    inventory: { read: true, webhooks: true, write: true },
     locations: true,
     fulfillment: { push: false },
     abandonedCarts: false,
@@ -1012,6 +1013,20 @@ export class ShopifyAdapter implements AppAdapter {
     return shopifyFetchLocations({
       connection,
       crypto: this.crypto,
+      apiVersion: this.apiVersion(),
+    })
+  }
+
+  async writeInventoryLevel(
+    connection: AppConnection,
+    args: { inventoryItemId: string; externalLocationId: string; quantity: number },
+  ): Promise<void> {
+    await shopifySetAvailableQuantity({
+      connection,
+      crypto: this.crypto,
+      inventoryItemId: args.inventoryItemId,
+      locationId: args.externalLocationId,
+      quantity: args.quantity,
       apiVersion: this.apiVersion(),
     })
   }

@@ -6,7 +6,7 @@ import { normalizeExternalId, warehouseLocationMatches } from '../apps/core/exte
 import type { ExternalLocation } from '../apps/core/provider-catalog.types'
 import { PrismaService } from '../prisma/prisma.service'
 import { CatalogSyncService } from './catalog-sync.service'
-import { readStockSyncEnabled } from './stock-sync.service'
+import { isPushEcho, readStockSyncEnabled } from './stock-sync.service'
 
 /**
  * Miroir stock canal → After Lead (mode Boutique uniquement).
@@ -45,6 +45,12 @@ export class ChannelInventoryService {
     })
     if (!readStockSyncEnabled(connection?.settings)) {
       return { updated: false, reason: 'sync_disabled' }
+    }
+    // Écho de notre propre envoi (After Lead → boutique) : ne pas réimporter.
+    if (
+      isPushEcho(connection?.settings, args.inventoryItemId, args.locationId, args.available)
+    ) {
+      return { updated: false, reason: 'echo_own_push' }
     }
 
     const itemId = normalizeExternalId(args.inventoryItemId) || String(args.inventoryItemId)

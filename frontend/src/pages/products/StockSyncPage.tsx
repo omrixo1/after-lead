@@ -13,8 +13,12 @@ import { currentAppDateLocale } from '@/lib/date-format'
 import { useI18n, type MessageKey } from '@/lib/i18n'
 import {
   fetchStockSync,
-  setStockSyncEnabled,
+  fetchWarehouses,
+  pushStockNow,
+  setStockPushEnabled,
+  setStockPushLocations,
   type StockSyncRow,
+  type WarehouseRow,
 } from '@/lib/inventory-api'
 import { cn } from '@/lib/utils'
 import {
@@ -93,6 +97,7 @@ export function StockSyncPage() {
   const manage = canManageApps(user)
   const { toast, showSuccess, showError, dismiss } = useProductsToast()
   const [rows, setRows] = useState<StockSyncRow[]>([])
+  const [warehouses, setWarehouses] = useState<WarehouseRow[]>([])
   const [loading, setLoading] = useState(true)
   const [busyId, setBusyId] = useState<string | null>(null)
   const locale = currentAppDateLocale()
@@ -100,9 +105,11 @@ export function StockSyncPage() {
   useEffect(() => {
     if (!token) return
     let cancelled = false
-    fetchStockSync(token)
-      .then((data) => {
-        if (!cancelled) setRows(data)
+    Promise.all([fetchStockSync(token), fetchWarehouses(token).catch(() => [] as WarehouseRow[])])
+      .then(([data, whs]) => {
+        if (cancelled) return
+        setRows(data)
+        setWarehouses(whs.filter((w) => !w.archivedAt))
       })
       .catch((e: Error) => {
         if (!cancelled) showError(e.message)
@@ -115,13 +122,36 @@ export function StockSyncPage() {
     }
   }, [token, showError])
 
-  async function toggle(row: StockSyncRow, enabled: boolean) {
+  function replaceRow(updated: StockSyncRow) {
+    setRows((prev) => prev.map((r) => (r.connectionId === updated.connectionId ? updated : r)))
+  }
+
+  async function togglePush(row: StockSyncRow, enabled: boolean) {
     if (!token) return
     setBusyId(row.connectionId)
     try {
-      const updated = await setStockSyncEnabled(token, row.connectionId, enabled)
-      setRows((prev) => prev.map((r) => (r.connectionId === updated.connectionId ? updated : r)))
-      showSuccess(enabled ? t('products.stockSync.enabledMsg') : t('products.stockSync.disabledMsg'))
+      const updated = await setStockPushEnabled(token, row.connectionId, enabled)
+      replaceRow(updated)
+      showSuccess(
+        enabled ? t('products.stockSync.pushEnabledMsg') : t('products.stockSync.pushDisabledMsg'),
+      )
+    } catch (e) {
+      showError(e instanceof Error ? e.message : t('common.error'))
+    } finally {
+      setBusyId(null)
+    }
+  }
+
+  async function saveMapping(row: StockSyncRow, locationId: string, warehouseId: string) {
+    if (!token) return
+    const mappings = { ...row.locationMappings }
+    if (warehouseId) mappings[locationId] = warehouseId
+    else delete mappings[locationId]
+    setBusyId(row.connectionId)
+    try {
+      const updated = await setStockPushLocations(token, row.connectionId, mappings)
+      replaceRow(updated)
+      showSuccess(t('products.stockSync.locationsSaved'))
     } catch (e) {
       showError(e instanceof Error ? e.message : t('common.error'))
     } finally {
@@ -133,9 +163,15 @@ export function StockSyncPage() {
     if (!token) return
     setBusyId(row.connectionId)
     try {
-      await syncAppConnection(token, row.connectionId)
-      showSuccess(t('products.stockSync.synced'))
-      setRows(await fetchStockSync(token))
+      if (!row.isMaster && row.pushEnabled) {
+        const res = await pushStockNow(token, row.connectionId)
+        if (res.row) replaceRow(res.row)
+        showSuccess(t('products.stockSync.pushedMsg'))
+      } else {
+        await syncAppConnection(token, row.connectionId)
+        showSuccess(t('products.stockSync.synced'))
+        setRows(await fetchStockSync(token))
+      }
     } catch (e) {
       showError(e instanceof Error ? e.message : t('common.error'))
     } finally {
@@ -169,7 +205,7 @@ export function StockSyncPage() {
             <thead className="sticky top-0 bg-white dark:bg-neutral-900">
               <tr>
                 <th className={px.th}>{t('products.stockSync.col.channel')}</th>
-                <th className={px.th}>{t('products.stockSync.switchLabel')}</th>
+                <th className={px.th}>{t('products.stockSync.pushSwitch')}</th>
                 <th className={px.th}>{t('products.stockSync.col.direction')}</th>
                 <th className={px.th}>{t('products.stockSync.col.state')}</th>
                 <th className={px.th}>{t('products.stockSync.col.enabledAt')}</th>
@@ -201,12 +237,77 @@ export function StockSyncPage() {
                     </span>
                   </td>
                   <td className={px.td}>
-                    <Switch
-                      checked={row.enabled}
-                      disabled={!manage || busyId === row.connectionId}
-                      onCheckedChange={(v) => void toggle(row, v)}
-                      aria-label={t('products.stockSync.switchLabel')}
-                    />
+                    {row.isMaster ? (
+                      <span className="block">
+                        <span className="inline-flex rounded-full bg-brand-orange/10 px-2 py-0.5 text-[11px] font-medium text-brand-orange">
+                          {t('products.stockSync.masterReceives')}
+                        </span>
+                        <span className="mt-1 block text-[12px] text-neutral-500 dark:text-neutral-400">
+                          {t('products.stockSync.masterLocked')}
+                        </span>
+                      </span>
+                    ) : (
+                      <span className="block min-w-52">
+                        <span className="flex items-center gap-2">
+                          <Switch
+                            checked={row.pushEnabled}
+                            disabled={
+                              !manage ||
+                              busyId === row.connectionId ||
+                              row.pushScopeState === 'needs_reconnect' ||
+                              (!row.pushEnabled &&
+                                Object.keys(row.locationMappings).length === 0)
+                            }
+                            onCheckedChange={(v) => void togglePush(row, v)}
+                            aria-label={t('products.stockSync.pushSwitch')}
+                          />
+                          {row.pushScopeState === 'needs_reconnect' ? (
+                            <Link
+                              to={`/app/settings/integrations/p/${row.provider}`}
+                              className="text-[12px] font-medium text-brand-orange hover:underline"
+                            >
+                              {t('products.stockSync.reconnectToAuthorize')}
+                            </Link>
+                          ) : null}
+                        </span>
+                        {row.locations.length ? (
+                          <span className="mt-2 block space-y-1.5">
+                            <span className="block text-[11px] font-medium uppercase tracking-wide text-neutral-400">
+                              {t('products.stockSync.mappingLabel')}
+                            </span>
+                            {row.locations.map((loc) => (
+                              <label key={loc.id} className="flex items-center gap-2 text-[12px]">
+                                <span className="w-24 shrink-0 truncate" title={loc.name}>
+                                  {loc.name}
+                                </span>
+                                <select
+                                  className="h-7 min-w-0 flex-1 rounded-md border border-neutral-300 bg-white px-1.5 text-[12px] dark:border-neutral-600 dark:bg-neutral-900"
+                                  disabled={!manage || busyId === row.connectionId}
+                                  value={row.locationMappings[loc.id] ?? ''}
+                                  onChange={(e) =>
+                                    void saveMapping(row, loc.id, e.target.value)
+                                  }
+                                  aria-label={loc.name}
+                                >
+                                  <option value="">
+                                    {t('products.stockSync.mappingPlaceholder')}
+                                  </option>
+                                  {warehouses.map((w) => (
+                                    <option key={w.id} value={w.id}>
+                                      {w.name}
+                                    </option>
+                                  ))}
+                                </select>
+                              </label>
+                            ))}
+                          </span>
+                        ) : Object.keys(row.locationMappings).length === 0 ? (
+                          <span className="mt-1.5 block text-[12px] text-amber-600 dark:text-amber-300">
+                            {t('products.stockSync.mappingRequired')}
+                          </span>
+                        ) : null}
+                      </span>
+                    )}
                   </td>
                   <td className={px.td}>
                     <DirectionFlow row={row} />
@@ -225,6 +326,19 @@ export function StockSyncPage() {
                         {row.lastError}
                       </span>
                     ) : null}
+                    {row.variantErrors.length ? (
+                      <span
+                        className="mt-1 block max-w-56 truncate text-[12px] text-red-600 dark:text-red-300"
+                        title={row.variantErrors.map((e) => e.message).join(' · ')}
+                      >
+                        {t('products.stockSync.pushErrors')} : {row.variantErrors.length} —{' '}
+                        {row.variantErrors[0]?.message}
+                      </span>
+                    ) : row.pushError ? (
+                      <span className="mt-1 block max-w-56 truncate text-[12px] text-red-600 dark:text-red-300" title={row.pushError}>
+                        {row.pushError}
+                      </span>
+                    ) : null}
                   </td>
                   <td className={cn(px.td, 'whitespace-nowrap')}>{fmtDate(row.enabledAt, locale)}</td>
                   <td className={px.td}>
@@ -232,6 +346,11 @@ export function StockSyncPage() {
                     <span className="block whitespace-nowrap text-[12px] text-neutral-500 dark:text-neutral-400">
                       {t('products.stockSync.lastWebhook')} : {fmtDate(row.lastWebhookAt, locale)}
                     </span>
+                    {!row.isMaster && row.pushEnabled ? (
+                      <span className="block whitespace-nowrap text-[12px] text-neutral-500 dark:text-neutral-400">
+                        {t('products.stockSync.lastPush')} : {fmtDate(row.lastPushAt, locale)}
+                      </span>
+                    ) : null}
                   </td>
                   <td className={px.td}>
                     <Button

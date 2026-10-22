@@ -110,9 +110,10 @@ describe('Shopify beginInstallFromShopifyQuery', () => {
     expect(url.searchParams.get('redirect_uri')).toBe(
       'https://afterlead-dev.ngrok-free.app/apps/shopify/callback',
     )
-    // Scopes alignés sur DEFAULT_SHOPIFY_SCOPES (inclut read_inventory pour sync stock).
+    // Scopes alignés sur DEFAULT_SHOPIFY_SCOPES (read_inventory = sync entrante,
+    // write_inventory = envoi du stock After Lead → boutique).
     expect(url.searchParams.get('scope')).toBe(
-      'read_orders,write_orders,read_products,read_inventory,write_merchant_managed_fulfillment_orders',
+      'read_orders,write_orders,read_products,read_inventory,write_inventory,write_merchant_managed_fulfillment_orders',
     )
     expect(url.searchParams.get('state')).toBeTruthy()
   })

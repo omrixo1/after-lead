@@ -93,6 +93,61 @@ export async function shopifyFetchLocations(args: {
     })
 }
 
+function locationGid(locationId: string): string {
+  return locationId.startsWith('gid://')
+    ? locationId
+    : `gid://shopify/Location/${locationId}`
+}
+
+/**
+ * Écrit la quantité DISPONIBLE d’un article sur un emplacement
+ * (inventorySetQuantities, scope write_inventory). Le client GraphQL
+ * gère déjà 429 / throttle avec retries.
+ */
+export async function shopifySetAvailableQuantity(args: {
+  connection: AppConnection
+  crypto: CredentialsCryptoService
+  inventoryItemId: string
+  locationId: string
+  quantity: number
+  apiVersion?: string
+}): Promise<void> {
+  const creds = args.crypto.decryptJson<ShopifyCredentials>(args.connection.credentialsEnc)
+  if (!creds.accessToken || !creds.shop) {
+    throw new Error('Connexion Shopify incomplète (jeton ou domaine manquant)')
+  }
+  const version = args.apiVersion?.trim() || DEFAULT_SHOPIFY_API_VERSION
+  await shopifyGraphqlRequest({
+    shop: creds.shop,
+    accessToken: creds.accessToken,
+    apiVersion: version,
+    operation: 'InventorySetQuantities',
+    query: `
+      mutation InventorySetQuantities($input: InventorySetQuantitiesInput!) {
+        inventorySetQuantities(input: $input) {
+          inventoryAdjustmentGroup { id }
+          userErrors { field message }
+        }
+      }
+    `,
+    variables: {
+      input: {
+        name: 'available',
+        reason: 'correction',
+        referenceDocumentUri: 'afterlead://stock-push',
+        inventories: [
+          {
+            inventoryItemId: inventoryItemGid(args.inventoryItemId),
+            locationId: locationGid(args.locationId),
+            quantity: Math.max(0, Math.floor(args.quantity)),
+          },
+        ],
+      },
+    },
+    logger,
+  })
+}
+
 export async function shopifyFetchAvailableByLocation(args: {
   connection: AppConnection
   crypto: CredentialsCryptoService

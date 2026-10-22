@@ -16,6 +16,7 @@ import { QcStockService } from './qc-stock.service'
 import { ShopifyCatalogSyncService } from './shopify-catalog-sync.service'
 import { StockRuleService } from './stock-rule.service'
 import { StockService } from './stock.service'
+import { StockPushService } from './stock-push.service'
 import { StockSyncService } from './stock-sync.service'
 import { WarehouseSelectionService } from './warehouse-selection.service'
 import { WarehouseService } from './warehouse.service'
@@ -38,6 +39,7 @@ import { WarehouseService } from './warehouse.service'
     CategoriesService,
     ProductCatalogWriteService,
     StockSyncService,
+    StockPushService,
     CatalogSyncOverviewService,
     ShopifyCatalogSyncService,
     InventoryConsistencyService,

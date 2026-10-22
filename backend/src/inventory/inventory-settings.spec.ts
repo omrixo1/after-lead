@@ -100,6 +100,51 @@ describe('Inventory source mode (After Lead / Boutique)', () => {
     )
   })
 
+  it('mode Boutique: webhook = écho de notre propre envoi → ignoré', async () => {
+    const applyChannelStockImport = jest.fn(async () => undefined)
+    const prisma = {
+      tenantInventorySettings: {
+        findUnique: jest.fn(async () => ({
+          stockSourceMode: StockSourceMode.CHANNEL,
+          masterConnectionId: 'c1',
+          channelInventoryLocationId: 'loc1',
+        })),
+      },
+      appConnection: {
+        findFirst: jest.fn(async () => ({
+          settings: {
+            stockPush: {
+              enabled: true,
+              locationMappings: { loc1: 'w1' },
+              variantErrors: {},
+              lastPushed: {
+                '123@loc1': { quantity: 7, at: new Date().toISOString() },
+              },
+            },
+          },
+        })),
+      },
+      productMapping: {
+        findFirst: jest.fn(async () => ({ variantId: 'v1', inventoryItemId: '123' })),
+      },
+      warehouse: { findMany: jest.fn(async () => []) },
+      inventoryMovement: { updateMany: jest.fn(async () => ({ count: 0 })) },
+    }
+    const channel = new ChannelInventoryService(
+      prisma as never,
+      { applyChannelStockImport } as never,
+    )
+    const res = await channel.applyInventoryLevelWebhook({
+      tenantId: 't1',
+      connectionId: 'c1',
+      inventoryItemId: '123',
+      available: 7,
+      locationId: 'loc1',
+    })
+    expect(res).toEqual({ updated: false, reason: 'echo_own_push' })
+    expect(applyChannelStockImport).not.toHaveBeenCalled()
+  })
+
   it('réception refusée en mode Boutique (403)', async () => {
     const inventorySettings = {
       getSettings: jest.fn(async () => ({

@@ -192,7 +192,14 @@ export interface AppAdapter {
   /** Push stock (capability inventory.write). */
   writeInventoryLevel?(
     connection: AppConnection,
-    args: { inventoryItemId: string; externalLocationId: string; quantity: number },
+    args: {
+      inventoryItemId: string
+      externalLocationId: string
+      quantity: number
+      /** WooCommerce : produit parent (variations) — optionnel ailleurs. */
+      externalProductId?: string | null
+      externalVariantId?: string | null
+    },
   ): Promise<void>
 }
 
