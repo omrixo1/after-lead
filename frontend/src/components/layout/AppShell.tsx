@@ -1,13 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import {
-  ChevronDown,
-  Package,
-  Settings,
-  ShoppingCart,
-} from 'lucide-react'
+import { Package, Settings, ShoppingCart } from 'lucide-react'
 import { NavLink, Outlet, useLocation } from 'react-router-dom'
 
-import { Button, MotionPage } from '@afterlead/ui'
+import { MotionPage } from '@afterlead/ui'
 
 import { canManageApps } from '@/auth/access'
 import { useAuth } from '@/auth/auth-context'
@@ -19,7 +14,14 @@ import {
   useSidebarCollapsed,
 } from '@/components/layout/shell-frame'
 import { SidebarSearch } from '@/components/layout/sidebar-search'
-import { NavTreeCollapse, NavTreeGroup, NavTreeLink } from '@/components/layout/nav-tree'
+import {
+  NavTreeCollapse,
+  NavTreeGroup,
+  NavTreeGroupHeader,
+  NavTreeLink,
+  navTreeChildDarkActiveClass,
+  navTreeChildDarkClass,
+} from '@/components/layout/nav-tree'
 import { ShellTopbar } from '@/components/layout/shell-topbar'
 import { UserMenu } from '@/components/layout/user-menu'
 import { useNavGroups } from '@/lib/nav-groups'
@@ -97,9 +99,8 @@ export function AppShell() {
     }
   }, [token, location.pathname])
 
-  const childLinkClass =
-    'flex items-center gap-2 rounded-[8px] px-3 py-[6px] text-[14px] font-normal leading-[20px] text-[#c9c9c9] transition-colors duration-100'
-  const childPillClass = 'bg-neutral-800 font-medium text-white'
+  const childLinkClass = navTreeChildDarkClass
+  const childPillClass = navTreeChildDarkActiveClass
 
   const canSupervise = canManageApps(user)
   const { access } = useMyAccess(token)
@@ -182,28 +183,16 @@ export function AppShell() {
                       <span className="sr-only">{t('nav.orders')}</span>
                     </NavLink>
                   ) : (
-                    <Button
-                      variant="ghost"
+                    <NavTreeGroupHeader
+                      tone="dark"
                       title={t('nav.orders')}
-                      aria-label={t('nav.orders.toggle')}
-                      aria-expanded={ordersOpen}
-                      onClick={() => toggleNavGroup('orders')}
-                      className={cn(
-                        shellNavClass({ isActive: ordersActive, collapsed: false }),
-                        'h-auto min-w-0 flex-1 justify-start active:scale-100',
-                      )}
-                    >
-                      <ShoppingCart />
-                      <span className={cn(sidebarFadeClass(false), 'text-start')}>
-                        {t('nav.orders')}
-                      </span>
-                      <ChevronDown
-                        className={cn(
-                          'ms-auto size-4 shrink-0 opacity-70 transition-transform duration-[180ms]',
-                          ordersOpen ? 'rotate-0' : '-rotate-90 rtl:rotate-90',
-                        )}
-                      />
-                    </Button>
+                      ariaLabel={t('nav.orders.toggle')}
+                      open={ordersOpen}
+                      onToggle={() => toggleNavGroup('orders')}
+                      icon={<ShoppingCart />}
+                      label={t('nav.orders')}
+                      className="min-w-0 flex-1"
+                    />
                   )}
                 </div>
                 {!collapsed ? (
@@ -250,28 +239,16 @@ export function AppShell() {
                       <span className="sr-only">{t('nav.products')}</span>
                     </NavLink>
                   ) : (
-                    <Button
-                      variant="ghost"
+                    <NavTreeGroupHeader
+                      tone="dark"
                       title={t('nav.products')}
-                      aria-label={t('nav.products.toggle')}
-                      aria-expanded={productsOpen}
-                      onClick={() => toggleNavGroup('products')}
-                      className={cn(
-                        shellNavClass({ isActive: productsActive, collapsed: false }),
-                        'h-auto min-w-0 flex-1 justify-start active:scale-100',
-                      )}
-                    >
-                      <Package />
-                      <span className={cn(sidebarFadeClass(false), 'text-start')}>
-                        {t('nav.products')}
-                      </span>
-                      <ChevronDown
-                        className={cn(
-                          'ms-auto size-4 shrink-0 opacity-70 transition-transform duration-[180ms]',
-                          productsOpen ? 'rotate-0' : '-rotate-90 rtl:rotate-90',
-                        )}
-                      />
-                    </Button>
+                      ariaLabel={t('nav.products.toggle')}
+                      open={productsOpen}
+                      onToggle={() => toggleNavGroup('products')}
+                      icon={<Package />}
+                      label={t('nav.products')}
+                      className="min-w-0 flex-1"
+                    />
                   )}
                 </div>
                 {!collapsed ? (

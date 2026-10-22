@@ -10,9 +10,10 @@ import {
   type RefObject,
 } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
+import { ChevronDown } from 'lucide-react'
 import { NavLink, matchPath, useLocation } from 'react-router-dom'
 
-import { MOTION_INSTANT, MOTION_TRANSITION, useMotionEnabled } from '@afterlead/ui'
+import { Button, MOTION_INSTANT, MOTION_TRANSITION, useMotionEnabled } from '@afterlead/ui'
 import { cn } from '@/lib/utils'
 
 /**
@@ -510,6 +511,85 @@ export function NavTreeCollapse({
     </AnimatePresence>
   )
 }
+
+/**
+ * En-tête de groupe dépliable — style unique sidebar principale et nav
+ * Réglages : AUCUN fond au repos (transparent, même quand un enfant est
+ * actif), survol discret seulement. Ne jamais laisser la variante `ghost`
+ * du Button décider : son `aria-expanded:bg-muted` peignait une pastille
+ * blanche à texte sombre dès l’ouverture du groupe.
+ * Libellé 14 px / 600, icône 18 px (trait 1,75) de la même couleur,
+ * chevron 14 px atténué qui pivote de 180° à l’ouverture (150 ms).
+ * Hauteur fixe 36 px ; enfants 34 px, écart 2 px.
+ * `tone="dark"` : surface toujours sombre (sidebar principale, quel que
+ * soit le thème) ; `tone="auto"` : suit le thème clair/sombre.
+ */
+export function NavTreeGroupHeader({
+  open,
+  onToggle,
+  icon,
+  label,
+  tone = 'auto',
+  className,
+  chevronClassName,
+  title,
+  ariaLabel,
+}: {
+  open: boolean
+  onToggle: () => void
+  icon: ReactNode
+  label: ReactNode
+  tone?: 'auto' | 'dark'
+  className?: string
+  chevronClassName?: string
+  title?: string
+  ariaLabel?: string
+}) {
+  return (
+    <Button
+      type="button"
+      variant="ghost"
+      aria-expanded={open}
+      aria-label={ariaLabel}
+      title={title}
+      onClick={onToggle}
+      className={cn(
+        'h-[36px] w-full justify-start gap-2 rounded-[8px] bg-transparent px-2 text-[14px] font-semibold leading-[20px] active:scale-100',
+        tone === 'dark'
+          ? 'text-neutral-100 hover:bg-neutral-800 hover:text-neutral-100 aria-expanded:bg-transparent aria-expanded:text-neutral-100 aria-expanded:hover:bg-neutral-800 dark:hover:bg-neutral-800 dark:aria-expanded:hover:bg-neutral-800'
+          : 'text-neutral-900 hover:bg-neutral-100 hover:text-neutral-900 aria-expanded:bg-transparent aria-expanded:text-neutral-900 aria-expanded:hover:bg-neutral-100 dark:text-neutral-100 dark:hover:bg-neutral-800 dark:hover:text-neutral-100 dark:aria-expanded:bg-transparent dark:aria-expanded:text-neutral-100 dark:aria-expanded:hover:bg-neutral-800',
+        className,
+      )}
+    >
+      <span
+        aria-hidden
+        className={cn('flex shrink-0 items-center [&_svg]:size-[18px] [&_svg]:[stroke-width:1.75]')}
+      >
+        {icon}
+      </span>
+      <span className="min-w-0 flex-1 truncate text-start">{label}</span>
+      <ChevronDown
+        aria-hidden
+        className={cn(
+          'ms-auto size-[14px] shrink-0 text-neutral-500 transition-transform duration-150 motion-reduce:transition-none',
+          open ? 'rotate-180' : 'rotate-0',
+          chevronClassName,
+        )}
+      />
+    </Button>
+  )
+}
+
+/** Enfant de groupe (thème auto) : 14 px, 400 — 500 + pastille si actif. */
+export const navTreeChildClass =
+  'flex h-[34px] items-center gap-2 rounded-[8px] px-3 text-[14px] font-normal leading-[20px] text-neutral-600 transition-colors duration-100 dark:text-neutral-300'
+export const navTreeChildActiveClass =
+  'bg-neutral-100 font-medium text-neutral-900 dark:bg-neutral-800 dark:text-neutral-100'
+
+/** Enfant de groupe sur surface toujours sombre (sidebar principale). */
+export const navTreeChildDarkClass =
+  'flex h-[34px] items-center gap-2 rounded-[8px] px-3 text-[14px] font-normal leading-[20px] text-neutral-300 transition-colors duration-100'
+export const navTreeChildDarkActiveClass = 'bg-neutral-800 font-medium text-neutral-100'
 
 export function NavTreeLink({
   to,
