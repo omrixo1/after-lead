@@ -24,7 +24,9 @@
     "test:api": "npm run test -w erp-backend",
     "verify": "npm run build:api && npm run test:api && npm run build:app && npm run test:app && npm run build:admin",
     "lint:apps": "npm run lint -w frontend && npm run lint -w client-dashboard",
-    "test:no-platform-in-merchant": "node scripts/check-no-platform-in-merchant.mjs"
+    "test:no-platform-in-merchant": "node scripts/check-no-platform-in-merchant.mjs",
+    "shipper:order-test": "npm run shipper:order-test -w erp-backend",
+    "intigo:order-test": "npm run intigo:order-test -w erp-backend"
   },
   "devDependencies": {
     "concurrently": "^9.2.5"

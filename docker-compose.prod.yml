@@ -7,6 +7,11 @@ services:
       context: ./backend
       dockerfile: Dockerfile
     restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"
     env_file:
       - ./backend/.env
     environment:
@@ -23,6 +28,11 @@ services:
       args:
         VITE_API_URL: https://api.afterlead.io
     restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"
     depends_on:
       - after-lead-backend
     ports:
@@ -35,6 +45,11 @@ services:
       args:
         VITE_API_URL: https://api.afterlead.io
     restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"
     depends_on:
       - after-lead-backend
     ports:
@@ -51,5 +66,10 @@ services:
       # ads.txt : définir sur l’hôte (ex. GOOGLE_ADS_PUBLISHER_ID=pub-xxxxxxxx)
       GOOGLE_ADS_PUBLISHER_ID: ${GOOGLE_ADS_PUBLISHER_ID:-}
     restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"
     ports:
       - "127.0.0.1:3004:3000"

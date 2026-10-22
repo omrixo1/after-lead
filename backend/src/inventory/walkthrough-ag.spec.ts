@@ -50,10 +50,10 @@ describe('Walkthrough a–g (After Lead · PROXIMITY)', () => {
 })
 
 describe('Walkthrough Boutique 2 locations', () => {
-  it('Disponible = onHand (miroir), pas onHand−reserved', () => {
+  it('Disponible = stock boutique (miroir) − réservations locales', () => {
     const tunis = { onHand: 10, reserved: 2 }
     const sfax = { onHand: 7, reserved: 0 }
-    expect(availableOf(tunis, true)).toBe(10)
+    expect(availableOf(tunis, true)).toBe(8)
     expect(availableOf(sfax, true)).toBe(7)
     expect(availableOf(tunis, false)).toBe(8)
   })

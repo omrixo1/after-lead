@@ -418,8 +418,10 @@ export class InventorySettingsService {
   }
 
   /**
-   * Boutique mode: pas de RESERVE/SHIP sur onHand (le canal décrémente).
-   * reserved local désactivé — available = onHand miroir boutique.
+   * Mode Boutique : onHand est le miroir de la boutique (jamais muté
+   * localement), mais les réservations des commandes confirmées non
+   * expédiées restent suivies dans `reserved` — le disponible vaut
+   * stock boutique − réservations (voir availableOf).
    */
   async shouldSkipLocalReserveShip(tenantId: string): Promise<boolean> {
     const s = await this.prisma.tenantInventorySettings.findUnique({ where: { tenantId } })

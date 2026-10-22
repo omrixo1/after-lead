@@ -86,7 +86,11 @@ export function formatStockHoldReason(shortages: StockShortage[]): string {
 }
 
 /**
- * Disponible unique — After Lead : onHand − reserved ; Boutique : onHand (miroir).
+ * Disponible unique — After Lead : onHand − reserved − compartiments ;
+ * Boutique : stock boutique (onHand miroir) − nos réservations locales pour
+ * les commandes confirmées non expédiées. Même règle que le miroir Shipper :
+ * le stock externe moins l’engagé chez nous, pour ne jamais survendre
+ * pendant que la boutique affiche encore l’ancienne quantité.
  * À utiliser partout (pick, UI, levelsForVariants).
  */
 export function availableOf(
@@ -99,7 +103,7 @@ export function availableOf(
   },
   channelMode: boolean,
 ): number {
-  if (channelMode) return level.onHand
+  if (channelMode) return level.onHand - level.reserved
   // Disponible = Physique − Engagé − Contrôle qualité − Endommagé − Sécurité.
   return (
     level.onHand -

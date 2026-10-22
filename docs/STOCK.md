@@ -11,6 +11,12 @@ Deux sources de vérité possibles, choisies par le marchand dans
   recopie son stock (webhooks inventaire + sync catalogue) par emplacement
   mappé ; les réceptions / ajustements manuels sont **désactivés** avec une
   explication (page Inventaire en lecture seule, API en 403).
+  Le **disponible** vaut alors : stock boutique recopié − nos réservations
+  pour les commandes confirmées non expédiées (même règle que le miroir
+  Shipper) — pas de survente tant que la boutique affiche encore l’ancienne
+  quantité. `onHand` n’est jamais muté localement ; l’expédition solde la
+  réservation, l’annulation la libère. On ne pousse jamais vers la boutique
+  maître.
 
 Le bloc « Actuellement : … depuis le … par … » rappelle le mode en cours.
 L’envoi par boutique se règle via le lien « Régler l’envoi par boutique →

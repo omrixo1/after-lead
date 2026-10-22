@@ -4,7 +4,6 @@ import { SegmentedControl } from '@afterlead/ui'
 
 import { useAuth } from '@/auth/auth-context'
 import {
-  ACCENT_PRESETS,
   applyAppearance,
   ensureAccentContrast,
   mergeAppearance,
@@ -22,7 +21,6 @@ import {
   patchWorkspaceAppearance,
 } from '@/lib/me-api'
 import { cn } from '@/lib/utils'
-import { Switch } from '@/components/ui/switch'
 import {
   SettingsDirtyBar,
   SettingsPageHeader,
@@ -124,7 +122,6 @@ export function SettingsAppearancePage() {
   const [savedWorkspace, setSavedWorkspace] = useState<PartialAppearance>({})
   const [userDraft, setUserDraft] = useState<PartialAppearance>({})
   const [wsDraft, setWsDraft] = useState<PartialAppearance>({})
-  const [customHex, setCustomHex] = useState('')
   const [saving, setSaving] = useState(false)
   const [savingWs, setSavingWs] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -133,9 +130,6 @@ export function SettingsAppearancePage() {
     () => mergeAppearance(wsDraft, userDraft),
     [wsDraft, userDraft],
   )
-  const accentCheck = effective.accentColor
-    ? ensureAccentContrast(effective.accentColor)
-    : null
   const dirty = !same(sanitizeAppearance(userDraft), sanitizeAppearance(savedUser))
   const wsDirty =
     isAdmin && !same(sanitizeAppearance(wsDraft), sanitizeAppearance(savedWorkspace))
@@ -173,7 +167,6 @@ export function SettingsAppearancePage() {
         setWsDraft(ws)
         setSavedUser(us)
         setUserDraft(us)
-        if (us.accentColor) setCustomHex(us.accentColor)
         persistAppearanceCache({ workspace: ws, user: us })
         applyAppearance(mergeAppearance(ws, us))
       } catch {
@@ -333,95 +326,6 @@ export function SettingsAppearancePage() {
               />
             </PrefRow>
 
-            <div className="border-b border-neutral-200 py-2.5 dark:border-neutral-700/60">
-              <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
-                <div className="min-w-[140px] flex-1">
-                  <span className={sx.label}>{t('settings.appearance.accent')}</span>
-                  {inheritedLabel('accentColor') ? (
-                    <span className="ms-2 inline-flex rounded-full bg-neutral-100 px-1.5 py-px align-middle text-[10px] font-medium text-neutral-500 dark:bg-neutral-800 dark:text-neutral-400">
-                      {inheritedLabel('accentColor')}
-                    </span>
-                  ) : null}
-                  <p className={sx.help}>
-                    {accentCheck
-                      ? accentCheck.adjusted
-                        ? t('settings.appearance.accentAdjusted', { hex: accentCheck.hex })
-                        : t('settings.appearance.accentOk', {
-                            ratio: accentCheck.ratio.toFixed(1),
-                          })
-                      : t('settings.appearance.accentHelp')}
-                  </p>
-                </div>
-                <div className="flex flex-wrap items-center gap-2">
-                  <Button
-                    variant="secondary"
-                    size="sm"
-                    onClick={() => setUser('accentColor', null)}
-                    className={cn(
-                      effective.accentColor === null &&
-                        'border-neutral-900 font-medium dark:border-neutral-100',
-                    )}
-                  >
-                    {t('settings.appearance.accentBrand')}
-                  </Button>
-                  {ACCENT_PRESETS.map((hex) => (
-                    <Button
-                      key={hex}
-                      variant="ghost"
-                      size="icon-sm"
-                      aria-label={hex}
-                      onClick={() => {
-                        setCustomHex(hex)
-                        setUser('accentColor', hex)
-                      }}
-                      className={cn(
-                        'rounded-full border border-black/10 active:scale-100',
-                        effective.accentColor === hex &&
-                          'ring-2 ring-neutral-900 ring-offset-2 dark:ring-neutral-100 dark:ring-offset-neutral-900',
-                      )}
-                      style={{ backgroundColor: hex }}
-                    />
-                  ))}
-                  <input
-                    type="color"
-                    aria-label={t('settings.appearance.accentCustom')}
-                    className="h-8 w-10 cursor-pointer rounded-lg border border-neutral-300 bg-white p-0.5 dark:border-neutral-600 dark:bg-neutral-900"
-                    value={/^#[0-9a-fA-F]{6}$/.test(customHex) ? customHex : '#fc5a31'}
-                    onChange={(e) => {
-                      setCustomHex(e.target.value)
-                      setUser('accentColor', e.target.value)
-                    }}
-                  />
-                  <input
-                    className={cn(sx.control, 'w-28')}
-                    value={customHex}
-                    placeholder={'#fc5a31'}
-                    onChange={(e) => {
-                      setCustomHex(e.target.value)
-                      if (/^#[0-9a-fA-F]{6}$/.test(e.target.value)) {
-                        setUser('accentColor', e.target.value.toLowerCase())
-                      }
-                    }}
-                  />
-                </div>
-              </div>
-            </div>
-
-            <PrefRow
-              label={t('settings.appearance.font')}
-              help={t('settings.appearance.fontHelp')}
-              inheritedLabel={inheritedLabel('fontFamily')}
-            >
-              <Segmented
-                value={effective.fontFamily}
-                onChange={(v) => setUser('fontFamily', v)}
-                options={[
-                  { value: 'inter', label: t('settings.appearance.fontInter') },
-                  { value: 'system', label: t('settings.appearance.fontSystem') },
-                ]}
-              />
-            </PrefRow>
-
             <PrefRow
               label={t('settings.appearance.textSize')}
               inheritedLabel={inheritedLabel('textSize')}
@@ -430,24 +334,8 @@ export function SettingsAppearancePage() {
                 value={effective.textSize}
                 onChange={(v) => setUser('textSize', v)}
                 options={[
-                  { value: 'small', label: t('settings.appearance.textSmall') },
                   { value: 'normal', label: t('settings.appearance.textNormal') },
                   { value: 'large', label: t('settings.appearance.textLarge') },
-                  { value: 'xlarge', label: t('settings.appearance.textXlarge') },
-                ]}
-              />
-            </PrefRow>
-
-            <PrefRow
-              label={t('settings.appearance.weight')}
-              inheritedLabel={inheritedLabel('fontWeight')}
-            >
-              <Segmented
-                value={effective.fontWeight}
-                onChange={(v) => setUser('fontWeight', v)}
-                options={[
-                  { value: 'normal', label: t('settings.appearance.weightNormal') },
-                  { value: 'strong', label: t('settings.appearance.weightStrong') },
                 ]}
               />
             </PrefRow>
@@ -464,49 +352,6 @@ export function SettingsAppearancePage() {
                 options={[
                   { value: 'compact', label: t('settings.appearance.densityCompact') },
                   { value: 'comfortable', label: t('settings.appearance.densityComfortable') },
-                  { value: 'spacious', label: t('settings.appearance.densitySpacious') },
-                ]}
-              />
-            </PrefRow>
-
-            <PrefRow
-              label={t('settings.appearance.sidebar')}
-              inheritedLabel={inheritedLabel('sidebarWidth')}
-            >
-              <Segmented
-                value={effective.sidebarWidth}
-                onChange={(v) => setUser('sidebarWidth', v)}
-                options={[
-                  { value: 'narrow', label: t('settings.appearance.sidebarNarrow') },
-                  { value: 'normal', label: t('settings.appearance.sidebarNormal') },
-                  { value: 'wide', label: t('settings.appearance.sidebarWide') },
-                ]}
-              />
-            </PrefRow>
-
-            <PrefRow
-              label={t('settings.appearance.sidebarCollapsed')}
-              help={t('settings.appearance.sidebarCollapsedHelp')}
-              inheritedLabel={inheritedLabel('sidebarCollapsedDefault')}
-            >
-              <Switch
-                checked={effective.sidebarCollapsedDefault}
-                onCheckedChange={(v) => setUser('sidebarCollapsedDefault', v)}
-                aria-label={t('settings.appearance.sidebarCollapsed')}
-              />
-            </PrefRow>
-
-            <PrefRow
-              label={t('settings.appearance.radius')}
-              inheritedLabel={inheritedLabel('radius')}
-            >
-              <Segmented
-                value={effective.radius}
-                onChange={(v) => setUser('radius', v)}
-                options={[
-                  { value: 'square', label: t('settings.appearance.radiusSquare') },
-                  { value: 'rounded', label: t('settings.appearance.radiusRounded') },
-                  { value: 'large', label: t('settings.appearance.radiusLarge') },
                 ]}
               />
             </PrefRow>
@@ -637,39 +482,6 @@ export function SettingsAppearancePage() {
                     ]}
                   />
                 </StackedField>
-                <StackedField label={t('settings.appearance.workspaceAccent')}>
-                  <div className="space-y-1.5">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <Button
-                        variant="secondary"
-                        size="sm"
-                        onClick={() => setWs('accentColor', null)}
-                        className={cn(
-                          !wsDraft.accentColor &&
-                            'border-neutral-900 font-medium dark:border-neutral-100',
-                        )}
-                      >
-                        {t('settings.appearance.accentBrand')}
-                      </Button>
-                      {ACCENT_PRESETS.map((hex) => (
-                        <Button
-                          key={hex}
-                          variant="ghost"
-                          size="icon-sm"
-                          aria-label={hex}
-                          onClick={() => setWs('accentColor', hex)}
-                          className={cn(
-                            'rounded-full border border-black/10 active:scale-100',
-                            wsDraft.accentColor === hex &&
-                              'ring-2 ring-neutral-900 ring-offset-2 dark:ring-neutral-100 dark:ring-offset-neutral-900',
-                          )}
-                          style={{ backgroundColor: hex }}
-                        />
-                      ))}
-                    </div>
-                    <p className={sx.help}>{t('settings.appearance.logoNote')}</p>
-                  </div>
-                </StackedField>
                 <StackedField label={t('settings.appearance.density')}>
                   <Segmented
                     value={(wsDraft.density ?? effective.density) as Appearance['density']}
@@ -677,7 +489,6 @@ export function SettingsAppearancePage() {
                     options={[
                       { value: 'compact', label: t('settings.appearance.densityCompact') },
                       { value: 'comfortable', label: t('settings.appearance.densityComfortable') },
-                      { value: 'spacious', label: t('settings.appearance.densitySpacious') },
                     ]}
                   />
                 </StackedField>
@@ -686,10 +497,8 @@ export function SettingsAppearancePage() {
                     value={(wsDraft.textSize ?? effective.textSize) as Appearance['textSize']}
                     onChange={(v) => setWs('textSize', v)}
                     options={[
-                      { value: 'small', label: t('settings.appearance.textSmall') },
                       { value: 'normal', label: t('settings.appearance.textNormal') },
                       { value: 'large', label: t('settings.appearance.textLarge') },
-                      { value: 'xlarge', label: t('settings.appearance.textXlarge') },
                     ]}
                   />
                 </StackedField>

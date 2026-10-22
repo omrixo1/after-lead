@@ -305,7 +305,8 @@ export class StockService {
    * Gate file / ingest : shortages si produit « Vente sans stock » OFF et dispo &lt; qty.
    * Vente sans stock ON = précommande → entre en file (PENDING) même à 0.
    * Avec `requirePhysicalStock` : ignore le flag (réserve / promo Confirmées).
-   * Mode After Lead = available (onHand − reserved) ; Boutique = onHand miroir.
+   * Disponible = onHand − reserved dans les deux modes ; en mode Boutique,
+   * onHand est le stock boutique recopié et reserved nos confirmées non expédiées.
    */
   async evaluateIngressStock(args: {
     tenantId: string
@@ -379,7 +380,7 @@ export class StockService {
     lines: StoredOrderLine[]
     actorUserId?: string
     tx?: Tx
-    /** Si true (CHANNEL), vérifie onHand sans écrire RESERVE. */
+    /** Mode Boutique (CHANNEL) : pick sur stock boutique − réservations locales. */
     skipLocalReserve?: boolean
     allowConfirmUnmapped?: boolean
     /** Force un entrepôt (changement manuel). */
@@ -438,8 +439,9 @@ export class StockService {
         data: { warehouseId: wh.id },
       })
 
-      if (settings.skipReserve) return { ok: true as const, warehouseId: wh.id }
-
+      // Mode Boutique : on écrit quand même la réservation locale (suivi de
+      // l’engagé) — seul onHand reste géré par la boutique. Le pick ci-dessus
+      // a déjà déduit ces réservations du stock boutique (availableOf).
       for (const [variantId, need] of demand) {
         const level = await this.lockLevel(tx, variantId, wh.id)
         const wrote = await this.writeOrderStockMovement(tx, {
@@ -472,13 +474,9 @@ export class StockService {
     lines: StoredOrderLine[]
     actorUserId?: string
     tx?: Tx
+    /** Conservé pour compat : la libération ne touche que `reserved` (jamais onHand). */
     skipLocal?: boolean
   }) {
-    const skip =
-      args.skipLocal ??
-      (await this.inventorySettings.shouldSkipLocalReserveShip(args.tenantId))
-    if (skip) return
-
     const run = async (tx: Tx) => {
       const { warehouse: wh } = await this.orderWarehouse(args.tenantId, args.orderId, tx)
       const demand = await this.expandDemand(args.tenantId, args.lines, tx)
@@ -518,13 +516,35 @@ export class StockService {
     const skip =
       args.skipLocal ??
       (await this.inventorySettings.shouldSkipLocalReserveShip(args.tenantId))
-    if (skip) return
 
     const run = async (tx: Tx) => {
       const { warehouse: wh } = await this.orderWarehouse(args.tenantId, args.orderId, tx)
       const demand = await this.expandDemand(args.tenantId, args.lines, tx)
       for (const [variantId, need] of demand) {
         const level = await this.lockLevel(tx, variantId, wh.id)
+        if (skip) {
+          // Mode Boutique : l’expédition clôt la réservation locale (la
+          // commande n’est plus « confirmée non expédiée ») ; onHand reste
+          // géré par la boutique. Mouvement RELEASE = engagé soldé.
+          const wrote = await this.writeOrderStockMovement(tx, {
+            tenantId: args.tenantId,
+            variantId,
+            warehouseId: wh.id,
+            type: InventoryMovementType.RELEASE,
+            qty: need.qty,
+            orderId: args.orderId,
+            actorUserId: args.actorUserId,
+            reason: 'Expédiée (mode Boutique)',
+            fromBucket: 'ENGAGE',
+            toBucket: 'RETIRE',
+          })
+          if (!wrote) continue
+          await tx.inventoryLevel.update({
+            where: { id: level.id },
+            data: { reserved: Math.max(0, level.reserved - need.qty) },
+          })
+          continue
+        }
         const wrote = await this.writeMovement(tx, {
           tenantId: args.tenantId,
           variantId,
@@ -1265,8 +1285,7 @@ export class StockService {
     })
     const byId = new Map(rows.map((r) => [r.id, r]))
     const skip = await this.inventorySettings.shouldSkipLocalReserveShip(tenantId)
-    const settings = skip ? null : await this.getSettings(tenantId)
-    const channelMode = settings?.stockSourceMode === StockSourceMode.CHANNEL
+    const channelMode = skip
 
     const orders = []
     for (const orderId of orderIds) {
@@ -1290,7 +1309,7 @@ export class StockService {
       const effectiveWarehouseId = targetWarehouseId ?? order.warehouseId
       let stockOk = true
       let reason: string | null = null
-      if (!skip && !shipperRouted) {
+      if (!shipperRouted) {
         const lines = (Array.isArray(order.lines) ? order.lines : []) as StoredOrderLine[]
         const demand = await this.expandDemand(tenantId, lines)
         const pick = await this.warehouseSelection.pickForDemand({
@@ -1348,7 +1367,7 @@ export class StockService {
       const lines = (Array.isArray(order.lines) ? order.lines : []) as StoredOrderLine[]
       const skip = await this.inventorySettings.shouldSkipLocalReserveShip(args.tenantId)
 
-      if (!skip && order.warehouseId) {
+      if (order.warehouseId) {
         await this.releaseOrder({
           tenantId: args.tenantId,
           orderId: args.orderId,
@@ -1381,7 +1400,7 @@ export class StockService {
         data: { warehouseId: newWh.id },
       })
 
-      if (!skip) {
+      {
         for (const [variantId, need] of demand) {
           const level = await this.lockLevel(tx, variantId, newWh.id)
           const wrote = await this.writeOrderStockMovement(tx, {

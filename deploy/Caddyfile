@@ -1,0 +1,33 @@
+# Reverse proxy de production (HTTPS automatique via Let's Encrypt).
+# Installation : caddy adapté — voir docs/DEPLOYMENT.md.
+# Les services Docker écoutent uniquement sur 127.0.0.1 (docker-compose.prod.yml).
+
+api.afterlead.io {
+	reverse_proxy 127.0.0.1:5002
+	encode gzip
+	log {
+		output file /var/log/caddy/api.log {
+			roll_size 50mb
+			roll_keep 10
+		}
+	}
+}
+
+app.afterlead.io {
+	reverse_proxy 127.0.0.1:3003
+	encode gzip
+}
+
+admin.afterlead.io {
+	reverse_proxy 127.0.0.1:3006
+	encode gzip
+}
+
+afterlead.io {
+	reverse_proxy 127.0.0.1:3004
+	encode gzip
+}
+
+www.afterlead.io {
+	redir https://afterlead.io{uri} permanent
+}
