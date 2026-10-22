@@ -23,7 +23,7 @@ import { cn } from '@/lib/utils'
  * - une ligne verticale fine démarre juste sous l’icône du parent,
  *   alignée sur son centre horizontal ;
  * - seul l’enfant ACTIF reçoit un connecteur : la ligne tourne en coude
- *   quadratique (rayon 6) et touche presque la pastille de l’enfant
+ *   cubique façon arc de cercle (rayon 10) et touche presque la pastille de l’enfant
  *   (arrêt 4 px avant, pas de chevron — illisible à 1 px) ;
  * - au survol d’un autre enfant, son connecteur (opacité 0,6, fondu
  *   120 ms) et la pastille de survol apparaissent en plus ; la ligne
@@ -76,7 +76,7 @@ type NavTreeContextValue = {
 
 const NavTreeContext = createContext<NavTreeContextValue | null>(null)
 
-const ELBOW_RADIUS = 6
+const ELBOW_RADIUS = 10
 /** Le coude se termine 4 px avant la pastille (pas de chevron : illisible à 1x). */
 const TIP_GAP = 4
 const CONNECTOR_MS = 120
@@ -84,23 +84,41 @@ const PILL_MS = 160
 const FADE_MS = 100
 /** Opacité du connecteur de survol (l’actif reste à 1). */
 const HOVER_CONNECTOR_OPACITY = '0.6'
+/** Constante de Bézier approchant un quart de cercle (courbure régulière). */
+const ARC_KAPPA = 0.5523
 
 /** Arrondi au demi-pixel le plus proche (trait net 1x / Retina). */
 const snapHalf = (v: number) => Math.round(v * 2) / 2
+/**
+ * Arrondi au centre de pixel (partie fractionnaire ,5) : un trait de 1 px centré sur
+ * la coordonnée tombe alors sur un seul pixel — net, sans bavure.
+ */
+const snapCenter = (v: number) => Math.round(v - 0.5) + 0.5
 
-/** UN seul path par connecteur : verticale → coude quadratique (r=6) → horizontale jusqu’à 4 px de la pastille. */
+/** Rayon effectif du coude d’un enfant (borné par la place disponible). */
+function elbowRadius(geo: Geometry, item: ItemGeometry): number {
+  return Math.min(
+    ELBOW_RADIUS,
+    Math.abs(item.tipX - geo.lineX),
+    Math.max(0, item.y - geo.startY),
+  )
+}
+
+/**
+ * UN seul path par connecteur : verticale → coude en Bézier cubique
+ * approchant un arc de cercle (rayon 10, tangentes verticale puis
+ * horizontale, courbure régulière — pas l’angle sec d’une quadratique)
+ * → horizontale jusqu’à 4 px de la pastille.
+ */
 function elbowPath(geo: Geometry, item: ItemGeometry): string {
   const s = geo.rtl ? -1 : 1
   const x = geo.lineX
-  const r = Math.min(
-    ELBOW_RADIUS,
-    Math.abs(item.tipX - x),
-    Math.max(0, item.y - geo.startY),
-  )
+  const r = elbowRadius(geo, item)
+  const k = r * ARC_KAPPA
   return (
     `M ${x} ${geo.startY} ` +
     `L ${x} ${item.y - r} ` +
-    `Q ${x} ${item.y} ${x + s * r} ${item.y} ` +
+    `C ${x} ${item.y - r + k} ${x + s * (r - k)} ${item.y} ${x + s * r} ${item.y} ` +
     `L ${item.tipX} ${item.y}`
   )
 }
@@ -201,7 +219,7 @@ export function NavTreeGroup({
     const icon = anchor.querySelector('svg') ?? anchor
     const iRect = icon.getBoundingClientRect()
     const rtl = getComputedStyle(container).direction === 'rtl'
-    const lineX = snapHalf(iRect.left + iRect.width / 2 - cRect.left)
+    const lineX = snapCenter(iRect.left + iRect.width / 2 - cRect.left)
     const startY = snapHalf(iRect.bottom - cRect.top + 4)
     const s = rtl ? -1 : 1
 
@@ -212,7 +230,7 @@ export function NavTreeGroup({
       const edge = rtl ? r.right - cRect.left : r.left - cRect.left
       items.push({
         id,
-        y: snapHalf(r.top + r.height / 2 - cRect.top),
+        y: snapCenter(r.top + r.height / 2 - cRect.top),
         tipX: snapHalf(edge - s * TIP_GAP),
         top: snapHalf(r.top - cRect.top),
         left: snapHalf(r.left - cRect.left),
@@ -269,12 +287,20 @@ export function NavTreeGroup({
     const line = lineRef.current
     const geo = geometryRef.current
     if (!line || !geo) return
-    const endY = Math.max(
-      itemGeo(activeIdRef.current)?.y ?? geo.startY,
-      itemGeo(hoverIdRef.current)?.y ?? geo.startY,
-    )
+    // La ligne s’arrête exactement où commence le coude de l’enfant
+    // connecté le plus bas : la courbe prend le relais en tangente,
+    // sans crochet ni bout de ligne qui dépasse dans le coin.
+    const connected = [itemGeo(activeIdRef.current), itemGeo(hoverIdRef.current)]
+      .filter((it) => it !== undefined)
+      .sort((a, b) => b.y - a.y)
+    const lowest = connected[0]
     const span = geo.maxY - geo.startY
-    if (endY <= geo.startY || span <= 0) {
+    if (!lowest || span <= 0) {
+      line.style.opacity = '0'
+      return
+    }
+    const endY = lowest.y - elbowRadius(geo, lowest)
+    if (endY <= geo.startY) {
       line.style.opacity = '0'
       return
     }
