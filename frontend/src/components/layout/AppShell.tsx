@@ -100,7 +100,6 @@ export function AppShell() {
   const childLinkClass =
     'flex items-center gap-2 rounded-[8px] px-3 py-[6px] text-[14px] font-normal leading-[20px] text-[#c9c9c9] transition-colors duration-100'
   const childPillClass = 'bg-neutral-800 font-medium text-white'
-  const childHoverPillClass = 'bg-neutral-800 text-white'
 
   const canSupervise = canManageApps(user)
   const { access } = useMyAccess(token)
@@ -163,6 +162,7 @@ export function AppShell() {
               <NavTreeGroup
                 anchorRef={ordersAnchorRef}
                 svgClassName="text-neutral-600"
+                pillClassName="bg-neutral-800"
                 className="flex flex-col gap-[2px]"
               >
                 <div ref={ordersAnchorRef} className="flex items-center gap-[2px]">
@@ -216,7 +216,6 @@ export function AppShell() {
                           end={item.end}
                           className={childLinkClass}
                           activeClassName={childPillClass}
-                          hoverClassName={childHoverPillClass}
                         >
                           <span className={sidebarFadeClass(false)}>{t(item.key)}</span>
                         </NavTreeLink>
@@ -231,6 +230,7 @@ export function AppShell() {
               <NavTreeGroup
                 anchorRef={productsAnchorRef}
                 svgClassName="text-neutral-600"
+                pillClassName="bg-neutral-800"
                 className="flex flex-col gap-[2px]"
               >
                 <div ref={productsAnchorRef} className="flex items-center gap-[2px]">
@@ -284,7 +284,6 @@ export function AppShell() {
                           end={item.end}
                           className={cn(childLinkClass, 'justify-between')}
                           activeClassName={childPillClass}
-                          hoverClassName={childHoverPillClass}
                         >
                           <span className={sidebarFadeClass(false)}>{t(item.key)}</span>
                         {item.badge === 'unmapped' && unmappedCount > 0 ? (

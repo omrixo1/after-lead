@@ -6,7 +6,6 @@ import {
   useLayoutEffect,
   useRef,
   useState,
-  useSyncExternalStore,
   type ReactNode,
   type RefObject,
 } from 'react'
@@ -19,7 +18,7 @@ import { cn } from '@/lib/utils'
 /**
  * Sous-navigation en arborescence (barre latérale principale et Réglages).
  *
- * Règles (maquette) :
+ * Règles visuelles (maquette) :
  * - une ligne verticale fine démarre juste sous l’icône du parent,
  *   alignée sur son centre horizontal ;
  * - seul l’enfant ACTIF reçoit un connecteur : la ligne tourne à angle
@@ -27,31 +26,50 @@ import { cn } from '@/lib/utils'
  *   contre l’enfant, qui porte un fond « pill » ;
  * - au survol d’un autre enfant, un second connecteur + pill apparaissent
  *   en plus ; la ligne descend alors jusqu’au plus bas des deux, puis
- *   s’efface en 120 ms à la sortie ;
+ *   s’efface à la sortie ;
  * - aucun connecteur ni ligne quand rien n’est actif ni survolé, et la
  *   ligne ne dépasse jamais l’enfant connecté le plus bas.
  *
- * Rendu : un seul SVG superposé, recalculé depuis les positions réelles
- * des éléments. Chaque connecteur est UN seul path SVG (verticale →
- * coude quadratique rayon 8 → horizontale → chevron en deux traits),
- * stroke 1.25 px aux extrémités arrondies, coordonnées arrondies au
- * demi-pixel pour un trait net en 1x comme en Retina.
+ * Performance du survol (60 fps, zéro jank) :
+ * - la géométrie (positions des enfants, ligne, pointes) est mesurée
+ *   une seule fois par changement structurel (montage, redimension,
+ *   ouverture/fermeture du groupe, changement de page) puis cachée ;
+ *   le survol ne mesure RIEN et ne déclenche AUCUN re-render React ;
+ * - un connecteur SVG par enfant est pré-rendu ; le survol ne fait que
+ *   basculer `opacity` et `stroke-dashoffset` en transition CSS
+ *   (140 ms ease-out), sans jamais remonter de nœud ;
+ * - la pastille de survol est UN élément unique qui glisse d’enfant en
+ *   enfant en `transform: translate` (160 ms, courbe standard) et
+ *   s’efface en 100 ms à la sortie ; la ligne verticale s’étire en
+ *   `transform: scaleY` (origine haute). Aucune transition sur
+ *   width/height/top ; `will-change` limité à ces deux éléments ;
+ * - mouvement réduit : bascules instantanées.
  */
 
-type Elbow = { y: number; tipX: number; kind: 'active' | 'hover' }
+type ItemGeometry = {
+  id: string
+  /** Centre vertical de l’enfant (connecteur). */
+  y: number
+  /** Pointe du chevron (6 px avant la pastille). */
+  tipX: number
+  top: number
+  left: number
+  width: number
+  height: number
+}
 
 type Geometry = {
   lineX: number
   startY: number
-  endY: number
-  elbows: Elbow[]
+  /** Bas de l’enfant le plus bas (longueur maximale de la ligne). */
+  maxY: number
   rtl: boolean
+  items: ItemGeometry[]
 }
 
 type NavTreeContextValue = {
   register: (id: string, el: HTMLElement | null) => void
   reportActive: (id: string, active: boolean) => void
-  reportHover: (id: string | null) => void
 }
 
 const NavTreeContext = createContext<NavTreeContextValue | null>(null)
@@ -62,16 +80,37 @@ const CHEVRON_DX = 4
 const CHEVRON_DY = 2.8
 /** Écart entre la pointe du chevron et le bord de la pill. */
 const TIP_GAP = 6
-const HOVER_FADE_MS = 120
-const HOVER_DRAW_MS = 180
+const CONNECTOR_MS = 140
+const PILL_MS = 160
+const FADE_MS = 100
 
 /** Arrondi au demi-pixel le plus proche (trait net 1x / Retina). */
 const snapHalf = (v: number) => Math.round(v * 2) / 2
+
+/** UN seul path par connecteur : verticale → coude quadratique → horizontale → chevron. */
+function elbowPath(geo: Geometry, item: ItemGeometry): string {
+  const s = geo.rtl ? -1 : 1
+  const x = geo.lineX
+  const r = Math.min(
+    ELBOW_RADIUS,
+    Math.abs(item.tipX - x),
+    Math.max(0, item.y - geo.startY),
+  )
+  return (
+    `M ${x} ${geo.startY} ` +
+    `L ${x} ${item.y - r} ` +
+    `Q ${x} ${item.y} ${x + s * r} ${item.y} ` +
+    `L ${item.tipX} ${item.y} ` +
+    `M ${item.tipX} ${item.y} L ${item.tipX - s * CHEVRON_DX} ${item.y - CHEVRON_DY} ` +
+    `M ${item.tipX} ${item.y} L ${item.tipX - s * CHEVRON_DX} ${item.y + CHEVRON_DY}`
+  )
+}
 
 export function NavTreeGroup({
   anchorRef,
   className,
   svgClassName,
+  pillClassName,
   children,
 }: {
   /** Élément parent (sa première icône sert d’ancre à la ligne). */
@@ -79,25 +118,26 @@ export function NavTreeGroup({
   className?: string
   /** Couleur de la ligne (currentColor du SVG). */
   svgClassName?: string
+  /** Fond de la pastille de survol glissante (défaut : clair/sombre auto). */
+  pillClassName?: string
   children: ReactNode
 }) {
   const containerRef = useRef<HTMLDivElement | null>(null)
   const itemsRef = useRef(new Map<string, HTMLElement>())
+  const pathsRef = useRef(new Map<string, SVGPathElement>())
+  const lineRef = useRef<SVGPathElement | null>(null)
+  const pillRef = useRef<HTMLDivElement | null>(null)
+  const hoverIdRef = useRef<string | null>(null)
+  const pillShownRef = useRef(false)
+  const dashResetTimer = useRef<number | null>(null)
   const [activeId, setActiveId] = useState<string | null>(null)
-  const [hoverId, setHoverId] = useState<string | null>(null)
-  const [hoverFading, setHoverFading] = useState(false)
-  const fadeTimer = useRef<number | null>(null)
   const [geometry, setGeometry] = useState<Geometry | null>(null)
   const geometryRef = useRef<Geometry | null>(null)
-  const reducedMotion = useSyncExternalStore(
-    (onChange) => {
-      const mq = window.matchMedia('(prefers-reduced-motion: reduce)')
-      mq.addEventListener('change', onChange)
-      return () => mq.removeEventListener('change', onChange)
-    },
-    () => window.matchMedia('(prefers-reduced-motion: reduce)').matches,
-    () => false,
-  )
+  const activeIdRef = useRef<string | null>(null)
+  useLayoutEffect(() => {
+    activeIdRef.current = activeId
+  }, [activeId])
+  const motionEnabled = useMotionEnabled()
 
   const publishGeometry = useCallback((next: Geometry | null) => {
     const prev = geometryRef.current
@@ -107,12 +147,22 @@ export function NavTreeGroup({
         next !== null &&
         prev.lineX === next.lineX &&
         prev.startY === next.startY &&
-        prev.endY === next.endY &&
+        prev.maxY === next.maxY &&
         prev.rtl === next.rtl &&
-        prev.elbows.length === next.elbows.length &&
-        prev.elbows.every(
-          (e, i) => e.y === next.elbows[i]?.y && e.tipX === next.elbows[i]?.tipX && e.kind === next.elbows[i]?.kind,
-        ))
+        prev.items.length === next.items.length &&
+        prev.items.every((it, i) => {
+          const n = next.items[i]
+          return (
+            n !== undefined &&
+            it.id === n.id &&
+            it.y === n.y &&
+            it.tipX === n.tipX &&
+            it.top === n.top &&
+            it.left === n.left &&
+            it.width === n.width &&
+            it.height === n.height
+          )
+        }))
     if (same) return
     geometryRef.current = next
     setGeometry(next)
@@ -130,38 +180,6 @@ export function NavTreeGroup({
     })
   }, [])
 
-  const reportHover = useCallback((id: string | null) => {
-    if (fadeTimer.current) {
-      window.clearTimeout(fadeTimer.current)
-      fadeTimer.current = null
-    }
-    if (id) {
-      setHoverFading(false)
-      setHoverId(id)
-    } else {
-      // Disparition en fondu (120 ms) avant retrait du connecteur.
-      const fadeMs = reducedMotion ? 0 : HOVER_FADE_MS
-      if (fadeMs === 0) {
-        setHoverId(null)
-        setHoverFading(false)
-        return
-      }
-      setHoverFading(true)
-      fadeTimer.current = window.setTimeout(() => {
-        setHoverId(null)
-        setHoverFading(false)
-        fadeTimer.current = null
-      }, fadeMs)
-    }
-  }, [reducedMotion])
-
-  useEffect(
-    () => () => {
-      if (fadeTimer.current) window.clearTimeout(fadeTimer.current)
-    },
-    [],
-  )
-
   const measure = useCallback(() => {
     const container = containerRef.current
     const anchor = anchorRef.current
@@ -177,45 +195,43 @@ export function NavTreeGroup({
     const icon = anchor.querySelector('svg') ?? anchor
     const iRect = icon.getBoundingClientRect()
     const rtl = getComputedStyle(container).direction === 'rtl'
-    // Centré exactement sous l’icône parente, arrondi au demi-pixel.
     const lineX = snapHalf(iRect.left + iRect.width / 2 - cRect.left)
     const startY = snapHalf(iRect.bottom - cRect.top + 6)
     const s = rtl ? -1 : 1
 
-    const elbows: Elbow[] = []
-    const addElbow = (id: string | null, kind: Elbow['kind']) => {
-      if (!id) return
-      const el = itemsRef.current.get(id)
-      if (!el) return
+    const items: ItemGeometry[] = []
+    for (const [id, el] of itemsRef.current) {
       const r = el.getBoundingClientRect()
-      if (r.height === 0) return
+      if (r.height === 0) continue
       const edge = rtl ? r.right - cRect.left : r.left - cRect.left
-      elbows.push({
-        // Centré verticalement sur le texte de l’élément, demi-pixel.
+      items.push({
+        id,
         y: snapHalf(r.top + r.height / 2 - cRect.top),
-        // Pointe du chevron 6 px avant la pill.
         tipX: snapHalf(edge - s * TIP_GAP),
-        kind,
+        top: snapHalf(r.top - cRect.top),
+        left: snapHalf(r.left - cRect.left),
+        width: snapHalf(r.width),
+        height: snapHalf(r.height),
       })
     }
-    addElbow(activeId, 'active')
-    if (hoverId && hoverId !== activeId) addElbow(hoverId, 'hover')
-    if (elbows.length === 0) {
+    if (items.length === 0) {
       publishGeometry(null)
       return
     }
     publishGeometry({
       lineX,
       startY,
-      endY: Math.max(...elbows.map((e) => e.y)),
-      elbows,
+      maxY: Math.max(...items.map((it) => it.y)),
       rtl,
+      items,
     })
-  }, [activeId, anchorRef, hoverId, publishGeometry])
+  }, [anchorRef, publishGeometry])
 
-  // Mesures : à chaque rendu, sur redimensionnement du conteneur
-  // (ouvertures/fermetures animées comprises) et de la fenêtre.
-  useLayoutEffect(measure)
+  // Mesures structurelles uniquement : montage, changement de page
+  // active (le contenu peut bouger), redimensionnements (dont
+  // l’ouverture/fermeture animée du groupe) et chargement des polices.
+  // Le survol ne passe jamais par ici.
+  useLayoutEffect(measure, [measure, activeId])
   useEffect(() => {
     const container = containerRef.current
     if (!container) return
@@ -223,11 +239,12 @@ export function NavTreeGroup({
     observer.observe(container)
     if (anchorRef.current) observer.observe(anchorRef.current)
     window.addEventListener('resize', measure)
-    // Chargement des polices : les métriques changent, on recalcule.
     let cancelled = false
-    document.fonts?.ready.then(() => {
-      if (!cancelled) measure()
-    }).catch(() => undefined)
+    document.fonts?.ready
+      .then(() => {
+        if (!cancelled) measure()
+      })
+      .catch(() => undefined)
     return () => {
       cancelled = true
       observer.disconnect()
@@ -235,76 +252,225 @@ export function NavTreeGroup({
     }
   }, [measure, anchorRef])
 
-  const ctx: NavTreeContextValue = { register, reportActive, reportHover }
+  /* ------- Survol : manipulations DOM directes, aucun setState ------- */
+
+  const itemGeo = useCallback((id: string | null) => {
+    if (!id) return undefined
+    return geometryRef.current?.items.find((it) => it.id === id)
+  }, [])
+
+  const updateLine = useCallback(() => {
+    const line = lineRef.current
+    const geo = geometryRef.current
+    if (!line || !geo) return
+    const endY = Math.max(
+      itemGeo(activeIdRef.current)?.y ?? geo.startY,
+      itemGeo(hoverIdRef.current)?.y ?? geo.startY,
+    )
+    const span = geo.maxY - geo.startY
+    if (endY <= geo.startY || span <= 0) {
+      line.style.opacity = '0'
+      return
+    }
+    line.style.opacity = '1'
+    line.style.transform = `scaleY(${(endY - geo.startY) / span})`
+  }, [itemGeo])
+
+  const showPath = useCallback(
+    (id: string) => {
+      const path = pathsRef.current.get(id)
+      if (!path) return
+      if (dashResetTimer.current) {
+        window.clearTimeout(dashResetTimer.current)
+        dashResetTimer.current = null
+      }
+      if (!motionEnabled) {
+        path.style.transition = 'none'
+        path.style.strokeDashoffset = '0'
+        path.style.opacity = '1'
+        return
+      }
+      // Repartir d’un trait non dessiné, puis tracer en transition CSS.
+      path.style.transition = 'none'
+      path.style.strokeDashoffset = '1'
+      void path.getBoundingClientRect()
+      path.style.transition = `stroke-dashoffset ${CONNECTOR_MS}ms ease-out, opacity ${FADE_MS}ms ease`
+      path.style.strokeDashoffset = '0'
+      path.style.opacity = '1'
+    },
+    [motionEnabled],
+  )
+
+  const fadePath = useCallback(
+    (id: string) => {
+      const path = pathsRef.current.get(id)
+      if (!path) return
+      path.style.transition = `opacity ${FADE_MS}ms ease`
+      path.style.opacity = '0'
+      if (dashResetTimer.current) window.clearTimeout(dashResetTimer.current)
+      dashResetTimer.current = window.setTimeout(() => {
+        dashResetTimer.current = null
+        path.style.transition = 'none'
+        path.style.strokeDashoffset = '1'
+      }, FADE_MS + 40)
+    },
+    [],
+  )
+
+  const setHover = useCallback(
+    (id: string | null) => {
+      const prev = hoverIdRef.current
+      if (prev === id) return
+      hoverIdRef.current = id
+      if (prev && prev !== activeIdRef.current) fadePath(prev)
+
+      const pill = pillRef.current
+      const geo = itemGeo(id)
+      if (!id || !geo || id === activeIdRef.current) {
+        if (pill) pill.style.opacity = '0'
+        pillShownRef.current = false
+        updateLine()
+        return
+      }
+      if (pill) {
+        pill.style.width = `${geo.width}px`
+        pill.style.height = `${geo.height}px`
+        const transform = `translate(${geo.left}px, ${geo.top}px)`
+        if (!pillShownRef.current) {
+          // Première apparition : placement immédiat (opacité 0), puis fondu.
+          pill.style.transition = 'none'
+          pill.style.transform = transform
+          pill.style.opacity = '1'
+          void pill.offsetWidth
+          pill.style.transition = motionEnabled
+            ? `transform ${PILL_MS}ms cubic-bezier(0.2, 0, 0, 1), opacity ${FADE_MS}ms ease`
+            : 'none'
+        } else {
+          pill.style.transform = transform
+          pill.style.opacity = '1'
+        }
+        pillShownRef.current = true
+      }
+      showPath(id)
+      updateLine()
+    },
+    [fadePath, itemGeo, motionEnabled, showPath, updateLine],
+  )
+
+  // Après chaque mesure structurelle : resynchroniser l’actif (rendu par
+  // React) et le survol éventuel sur la nouvelle géométrie, sans animer.
+  useLayoutEffect(() => {
+    const geo = geometryRef.current
+    if (!geo) return
+    for (const item of geo.items) {
+      const path = pathsRef.current.get(item.id)
+      if (!path) continue
+      const isActive = item.id === activeId
+      const isHovered = item.id === hoverIdRef.current
+      path.style.transition = 'none'
+      path.style.strokeDashoffset = isActive || isHovered ? '0' : '1'
+      path.style.opacity = isActive || isHovered ? '1' : '0'
+    }
+    const pill = pillRef.current
+    const hoverGeo = itemGeo(hoverIdRef.current)
+    if (pill && hoverGeo && hoverIdRef.current !== activeId) {
+      pill.style.transition = 'none'
+      pill.style.width = `${hoverGeo.width}px`
+      pill.style.height = `${hoverGeo.height}px`
+      pill.style.transform = `translate(${hoverGeo.left}px, ${hoverGeo.top}px)`
+      pill.style.opacity = '1'
+      pillShownRef.current = true
+    }
+    updateLine()
+  }, [geometry, activeId, itemGeo, updateLine])
+
+  useEffect(
+    () => () => {
+      if (dashResetTimer.current) window.clearTimeout(dashResetTimer.current)
+    },
+    [],
+  )
+
+  const handleMouseOver = (event: React.MouseEvent) => {
+    const target = (event.target as Element).closest?.('[data-navtree-item]')
+    if (!target || !containerRef.current?.contains(target)) {
+      setHover(null)
+      return
+    }
+    setHover(target.getAttribute('data-navtree-item'))
+  }
+
+  const ctx: NavTreeContextValue = { register, reportActive }
 
   return (
     <NavTreeContext.Provider value={ctx}>
-      <div ref={containerRef} className={cn('relative', className)}>
+      <div
+        ref={containerRef}
+        className={cn('relative', className)}
+        onMouseOver={handleMouseOver}
+        onMouseLeave={() => setHover(null)}
+      >
         {children}
         {geometry ? (
-          <svg
-            aria-hidden
-            className={cn(
-              'pointer-events-none absolute inset-0 h-full w-full overflow-visible',
-              svgClassName,
-            )}
-            fill="none"
-          >
-            {geometry.elbows.map((elbow) => {
-              const s = geometry.rtl ? -1 : 1
-              const x = geometry.lineX
-              // Rayon 8 px, borné par la place disponible.
-              const r = Math.min(
-                ELBOW_RADIUS,
-                Math.abs(elbow.tipX - x),
-                Math.max(0, elbow.y - geometry.startY),
-              )
-              // UN seul path par connecteur : verticale → coude
-              // quadratique → horizontale → chevron ouvert (2 traits).
-              const d =
-                `M ${x} ${geometry.startY} ` +
-                `L ${x} ${elbow.y - r} ` +
-                `Q ${x} ${elbow.y} ${x + s * r} ${elbow.y} ` +
-                `L ${elbow.tipX} ${elbow.y} ` +
-                `M ${elbow.tipX} ${elbow.y} L ${elbow.tipX - s * CHEVRON_DX} ${elbow.y - CHEVRON_DY} ` +
-                `M ${elbow.tipX} ${elbow.y} L ${elbow.tipX - s * CHEVRON_DX} ${elbow.y + CHEVRON_DY}`
-              const isHover = elbow.kind === 'hover'
-              return (
+          <>
+            <div
+              ref={pillRef}
+              aria-hidden
+              className={cn(
+                'pointer-events-none absolute left-0 top-0 z-0 rounded-[8px] bg-neutral-100 opacity-0 will-change-transform dark:bg-neutral-800',
+                pillClassName,
+              )}
+            />
+            <svg
+              aria-hidden
+              className={cn(
+                'pointer-events-none absolute inset-0 h-full w-full overflow-visible',
+                svgClassName,
+              )}
+              fill="none"
+            >
+              <path
+                ref={lineRef}
+                d={`M ${geometry.lineX} ${geometry.startY} L ${geometry.lineX} ${geometry.maxY}`}
+                className="stroke-neutral-300 dark:stroke-neutral-600"
+                strokeWidth={1.25}
+                strokeLinecap="round"
+                vectorEffect="non-scaling-stroke"
+                style={{
+                  opacity: 0,
+                  transformBox: 'view-box',
+                  transformOrigin: `${geometry.lineX}px ${geometry.startY}px`,
+                  transition: motionEnabled
+                    ? `transform ${CONNECTOR_MS}ms ease-out, opacity ${FADE_MS}ms ease`
+                    : 'none',
+                  willChange: 'transform',
+                }}
+              />
+              {geometry.items.map((item) => (
                 <path
-                  // Clé par item survolé : remonte le path et relance
-                  // l’animation de tracé (keyframes navtree-draw).
-                  key={isHover ? `hover-${hoverId}` : elbow.kind}
-                  d={d}
+                  key={item.id}
+                  ref={(el) => {
+                    if (el) pathsRef.current.set(item.id, el)
+                    else pathsRef.current.delete(item.id)
+                  }}
+                  d={elbowPath(geometry, item)}
                   className={
-                    isHover
-                      ? 'stroke-neutral-500'
-                      : 'stroke-neutral-600 dark:stroke-neutral-300'
+                    item.id === activeId
+                      ? 'stroke-neutral-600 dark:stroke-neutral-300'
+                      : 'stroke-neutral-500'
                   }
                   strokeWidth={1.25}
                   strokeLinecap="round"
                   strokeLinejoin="round"
                   vectorEffect="non-scaling-stroke"
                   shapeRendering="geometricPrecision"
-                  pathLength={isHover ? 1 : undefined}
-                  style={
-                    isHover
-                      ? {
-                          opacity: hoverFading ? 0 : 1,
-                          strokeDasharray: 1,
-                          strokeDashoffset: 0,
-                          animation: reducedMotion
-                            ? 'none'
-                            : `navtree-draw ${HOVER_DRAW_MS}ms ease-out`,
-                          transition: reducedMotion
-                            ? 'none'
-                            : `opacity ${HOVER_FADE_MS}ms ease`,
-                        }
-                      : undefined
-                  }
+                  pathLength={1}
+                  strokeDasharray={1}
+                  style={{ opacity: 0, strokeDashoffset: 1 }}
                 />
-              )
-            })}
-          </svg>
+              ))}
+            </svg>
+          </>
         ) : null}
       </div>
     </NavTreeContext.Provider>
@@ -350,20 +516,17 @@ export function NavTreeLink({
   end,
   className,
   activeClassName,
-  hoverClassName,
   children,
 }: {
   to: string
   end?: boolean
   className?: string
   activeClassName?: string
-  hoverClassName?: string
   children: ReactNode
 }) {
   const ctx = useContext(NavTreeContext)
   const location = useLocation()
   const isActive = Boolean(matchPath({ path: to, end: Boolean(end) }, location.pathname))
-  const [hovered, setHovered] = useState(false)
 
   useEffect(() => {
     ctx?.reportActive(to, isActive)
@@ -373,20 +536,9 @@ export function NavTreeLink({
     <NavLink
       to={to}
       end={end}
+      data-navtree-item={to}
       ref={(el) => ctx?.register(to, el)}
-      onMouseEnter={() => {
-        setHovered(true)
-        ctx?.reportHover(to)
-      }}
-      onMouseLeave={() => {
-        setHovered(false)
-        ctx?.reportHover(null)
-      }}
-      className={cn(
-        className,
-        isActive && activeClassName,
-        hovered && !isActive && hoverClassName,
-      )}
+      className={cn('relative z-[1]', className, isActive && activeClassName)}
     >
       {children}
     </NavLink>

@@ -59,8 +59,6 @@ const childLinkClass =
   'flex items-center gap-2 rounded-[8px] px-3 py-[6px] text-[14px] font-normal leading-[20px] text-neutral-600 transition-colors duration-100 dark:text-neutral-300'
 const childPillClass =
   'bg-neutral-100 font-medium text-neutral-900 dark:bg-neutral-800 dark:text-neutral-50'
-const childHoverPillClass =
-  'bg-neutral-100 text-neutral-900 dark:bg-neutral-800 dark:text-neutral-50'
 
 type SettingsIcon = ComponentType<{ className?: string; strokeWidth?: number }>
 
@@ -186,7 +184,6 @@ function SettingsNavGroup({
                 end={child.end}
                 className={childLinkClass}
                 activeClassName={childPillClass}
-                hoverClassName={childHoverPillClass}
               >
                 {t(child.key)}
               </NavTreeLink>

@@ -590,26 +590,9 @@ svg.lucide[class*='lucide-loader'] circle {
   );
 }
 
-/* Connecteur NavTree (survol) : tracé progressif du path (pathLength=1). */
-@keyframes navtree-draw {
-  from {
-    stroke-dashoffset: 1;
-  }
-  to {
-    stroke-dashoffset: 0;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  @keyframes navtree-draw {
-    from {
-      stroke-dashoffset: 0;
-    }
-    to {
-      stroke-dashoffset: 0;
-    }
-  }
-}
+/* Connecteurs NavTree : le tracé au survol est une transition CSS sur
+   stroke-dashoffset (paths pré-rendus, aucun re-montage) — voir
+   components/layout/nav-tree.tsx. */
 
 @keyframes drive-upload-progress {
   0% {
