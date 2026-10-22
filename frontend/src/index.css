@@ -666,6 +666,25 @@ svg.lucide[class*='lucide-loader'] circle {
 .navtree-child-on-dark.navtree-active:hover {
   color: #fafafa;
 }
+/* Connecteurs d’arborescence : teintes SOLIDES, jamais d’alpha sur les
+   traits (les pièces superposées créeraient une marche de couleur à la
+   jonction). Tronc + coudes héritent de LA MÊME teinte portée par le SVG :
+   « active » par défaut, « hover » (classe is-hover basculée en JS) quand
+   seul un survol est connecté. */
+.navtree-lines {
+  stroke: #c9cbd1;
+}
+.dark .navtree-lines,
+.navtree-lines.navtree-lines-on-dark {
+  stroke: #3a3d43;
+}
+.navtree-lines.is-hover {
+  stroke: #dcdee2;
+}
+.dark .navtree-lines.is-hover,
+.navtree-lines.navtree-lines-on-dark.is-hover {
+  stroke: #2e3035;
+}
 /* Pastille de survol glissante (élément unique). */
 .navtree-hoverpill {
   background-color: #f6f6f8;

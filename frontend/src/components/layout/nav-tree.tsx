@@ -23,18 +23,25 @@ import { cn } from '@/lib/utils'
  * - une ligne verticale fine démarre juste sous l’icône du parent,
  *   alignée sur son centre horizontal ;
  * - seul l’enfant ACTIF reçoit un connecteur : la ligne tourne en coude
- *   cubique façon arc de cercle (rayon 10) et touche presque la pastille de l’enfant
- *   (arrêt 4 px avant, pas de chevron — illisible à 1 px) ;
- * - au survol d’un autre enfant, son connecteur (opacité 0,6, fondu
- *   120 ms) et la pastille de survol apparaissent en plus ; la ligne
- *   descend alors jusqu’au plus bas des deux, puis s’efface à la sortie ;
+ *   cubique façon arc de cercle (rayon 6) jusqu’à 4 px de la pastille de
+ *   l’enfant, terminé par un chevron ;
+ * - au survol d’un autre enfant, son connecteur et la pastille de survol
+ *   apparaissent en plus ; la ligne descend alors jusqu’au plus bas des
+ *   deux, puis s’efface à la sortie ;
  * - aucun connecteur ni ligne quand rien n’est actif ni survolé, et la
  *   ligne ne dépasse jamais l’enfant connecté le plus bas ;
- * - UNICITÉ DU TRAIT : la verticale est dessinée une seule fois, dans
- *   une seule couleur, et chaque connecteur ne dessine QUE son arc et
- *   son segment horizontal (jamais la verticale par-dessus). Aucun
- *   segment n’est donc sur-dessiné : pas de ligne bicolore « divisée »
- *   ni de joint épais au départ de la courbe.
+ * - COULEURS SOLIDES, JAMAIS D’ALPHA SUR LES TRAITS : le tronc et les
+ *   coudes partagent à tout instant LA MÊME teinte pleine (`.navtree-lines`,
+ *   teinte « active » dès qu’un actif est connecté, sinon teinte
+ *   « hover »). Le moignon vertical du coude recouvre donc le tronc de
+ *   façon invisible : aucun segment sur-dessiné ne peut créer de marche
+ *   de couleur ni de jointure visible au coin, à aucun zoom. Seule
+ *   exception : le fondu d’apparition du coude SURVOLÉ (opacity sur ce
+ *   seul élément, qui ne recouvre que le tronc de même teinte — un
+ *   alpha de C sur C opaque reste C) ;
+ * - TRONC UNIQUE : la verticale est dessinée une seule fois, à pleine
+ *   longueur, et son extrémité basse est animée par `transform: scaleY`
+ *   (origine en haut, 150 ms ease-out) — jamais un connecteur par enfant.
  *
  * Performance du survol (60 fps, zéro jank) :
  * - la géométrie (positions des enfants, ligne, pointes) est mesurée
@@ -51,12 +58,10 @@ import { cn } from '@/lib/utils'
  *   verticale est reposée directement sur son `d` (aucune transform :
  *   le trait n’est jamais étiré ni flouté) ;
  * - MOTION DE LA LIGNE : quand l’enfant connecté le plus bas change,
- *   l’extrémité de la ligne grandit/rétrécit en rAF (190 ms, ease-out
- *   cubique, reprise depuis la position courante si la cible change en
- *   route), et chaque arc qui apparaît se dessine progressivement
- *   depuis la ligne jusqu’à la pastille (`stroke-dashoffset`, 230 ms,
- *   courbe standard) — le tout en DOM direct, sans re-render, et
- *   instantané en mouvement réduit ;
+ *   l’extrémité du tronc grandit/rétrécit en `scaleY` (transition CSS
+ *   150 ms ease-out, reprise naturelle depuis la position courante), et
+ *   le coude survolé fond en 150 ms — le tout en DOM direct, sans
+ *   re-render, et instantané en mouvement réduit ;
  * - mouvement réduit : bascules instantanées.
  */
 
@@ -88,19 +93,15 @@ type NavTreeContextValue = {
 
 const NavTreeContext = createContext<NavTreeContextValue | null>(null)
 
-const ELBOW_RADIUS = 10
-/** Le coude se termine 4 px avant la pastille (pas de chevron : illisible à 1x). */
+const ELBOW_RADIUS = 6
+/** La pointe du chevron s’arrête 4 px avant la pastille de l’enfant. */
 const TIP_GAP = 4
-const CONNECTOR_MS = 120
+/** Chevron terminal du coude (motif « M0 1 L4.5 4 L0 7 »). */
+const CHEVRON_W = 4.5
+const CHEVRON_H = 3
 const PILL_MS = 160
-const FADE_MS = 100
-/** Extension/rétraction de la ligne (rAF, ease-out cubique). */
-const LINE_MS = 190
-/** Temps que met un arc à se dessiner depuis la ligne vers la pastille. */
-const DRAW_MS = 230
-const easeOutCubic = (t: number) => 1 - Math.pow(1 - t, 3)
-/** Opacité du connecteur de survol (l’actif reste à 1). */
-const HOVER_CONNECTOR_OPACITY = '0.6'
+/** Fondu du coude survolé + extension du tronc (scaleY). */
+const LINE_MS = 150
 /** Constante de Bézier approchant un quart de cercle (courbure régulière). */
 const ARC_KAPPA = 0.5523
 
@@ -122,23 +123,24 @@ function elbowRadius(geo: Geometry, item: ItemGeometry): number {
 }
 
 /**
- * UN path par connecteur, limité à l’arc et au segment horizontal :
- * coude en Bézier cubique approchant un arc de cercle (rayon 10,
- * tangentes verticale puis horizontale, courbure régulière — pas
- * l’angle sec d’une quadratique) → horizontale jusqu’à 4 px de la
- * pastille. La verticale n’est JAMAIS redessinée ici : l’arc démarre
- * exactement sur la ligne (tangente verticale commune), le raccord
- * est invisible et la ligne garde une couleur uniforme.
+ * UN path par connecteur : moignon vertical (qui recouvre le tronc, même
+ * teinte solide → jonction invisible) → coude en Bézier cubique approchant
+ * un arc de cercle (rayon 6, tangentes verticale puis horizontale,
+ * courbure régulière — pas l’angle sec d’une quadratique) → segment
+ * horizontal → chevron terminal « M0 1 L4.5 4 L0 7 » dont la pointe
+ * s’arrête 4 px avant la pastille. Aucun coin en bordure CSS.
  */
 function elbowPath(geo: Geometry, item: ItemGeometry): string {
   const s = geo.rtl ? -1 : 1
   const x = geo.lineX
   const r = elbowRadius(geo, item)
   const k = r * ARC_KAPPA
+  const baseX = item.tipX - s * CHEVRON_W
   return (
     `M ${x} ${item.y - r} ` +
     `C ${x} ${item.y - r + k} ${x + s * (r - k)} ${item.y} ${x + s * r} ${item.y} ` +
-    `L ${item.tipX} ${item.y}`
+    `L ${baseX} ${item.y} ` +
+    `M ${baseX} ${item.y - CHEVRON_H} L ${item.tipX} ${item.y} L ${baseX} ${item.y + CHEVRON_H}`
   )
 }
 
@@ -153,7 +155,7 @@ export function NavTreeGroup({
   /** Élément parent (sa première icône sert d’ancre à la ligne). */
   anchorRef: RefObject<HTMLElement | null>
   className?: string
-  /** Couleur de la ligne (currentColor du SVG). */
+  /** Classes du SVG porteur des traits (teinte gérée par `.navtree-lines`). */
   svgClassName?: string
   /** Fond de la pastille de survol glissante (défaut : clair/sombre auto). */
   pillClassName?: string
@@ -161,22 +163,14 @@ export function NavTreeGroup({
   tone?: 'auto' | 'dark'
   children: ReactNode
 }) {
-  // Une seule couleur de trait pour la ligne ET tous les connecteurs :
-  // jamais deux teintes superposées sur la verticale.
-  const stroke =
-    tone === 'dark' ? 'stroke-zinc-600' : 'stroke-zinc-400 dark:stroke-zinc-600'
   const containerRef = useRef<HTMLDivElement | null>(null)
   const itemsRef = useRef(new Map<string, HTMLElement>())
   const pathsRef = useRef(new Map<string, SVGPathElement>())
   const lineRef = useRef<SVGPathElement | null>(null)
+  const svgRef = useRef<SVGSVGElement | null>(null)
   const pillRef = useRef<HTMLDivElement | null>(null)
   const hoverIdRef = useRef<string | null>(null)
   const pillShownRef = useRef(false)
-  const dashResetTimer = useRef<number | null>(null)
-  /** Extrémité basse actuellement affichée de la ligne (animation rAF). */
-  const lineEndRef = useRef<number | null>(null)
-  const lineRafRef = useRef<number | null>(null)
-  const prevActiveIdRef = useRef<string | null>(null)
   const [activeId, setActiveId] = useState<string | null>(null)
   const [geometry, setGeometry] = useState<Geometry | null>(null)
   const geometryRef = useRef<Geometry | null>(null)
@@ -306,129 +300,61 @@ export function NavTreeGroup({
     return geometryRef.current?.items.find((it) => it.id === id)
   }, [])
 
-  const cancelLineAnim = useCallback(() => {
-    if (lineRafRef.current !== null) {
-      cancelAnimationFrame(lineRafRef.current)
-      lineRafRef.current = null
-    }
-  }, [])
-
-  const paintLineEnd = useCallback((endY: number) => {
-    const line = lineRef.current
-    const geo = geometryRef.current
-    if (!line || !geo) return
-    line.setAttribute('d', `M ${geo.lineX} ${geo.startY} L ${geo.lineX} ${endY}`)
-    lineEndRef.current = endY
-  }, [])
-
+  /**
+   * Tronc unique, dessiné une seule fois à pleine longueur : seule son
+   * extrémité basse bouge, par `scaleY` (origine au point de départ,
+   * transition CSS 150 ms ease-out). La teinte du système est portée par
+   * le SVG (héritée par le tronc ET les coudes) : « active » dès qu’un
+   * enfant actif est connecté, sinon « hover » — tronc et coudes ont
+   * donc toujours exactement la même couleur solide.
+   */
   const updateLine = useCallback(
     (animate = true) => {
       const line = lineRef.current
       const geo = geometryRef.current
       if (!line || !geo) return
-      // La ligne s’arrête exactement où commence le coude de l’enfant
-      // connecté le plus bas : la courbe prend le relais en tangente,
-      // sans crochet ni bout de ligne qui dépasse dans le coin.
-      // L’extrémité est posée directement sur le `d` (aucune transform
-      // scaleY : pas de trait étiré ni de cap déformé, rendu net).
-      const connected = [itemGeo(activeIdRef.current), itemGeo(hoverIdRef.current)]
+      const active = itemGeo(activeIdRef.current)
+      const hover = itemGeo(hoverIdRef.current)
+      const svg = svgRef.current
+      if (svg) svg.classList.toggle('is-hover', !active && Boolean(hover))
+      const lowest = [active, hover]
         .filter((it) => it !== undefined)
-        .sort((a, b) => b.y - a.y)
-      const lowest = connected[0]
-      if (!lowest) {
-        cancelLineAnim()
-        line.style.opacity = '0'
-        return
-      }
-      // Jonction nette : la ligne (extrémité plate) s’arrête exactement
-      // au départ de l’arc ; le cap arrondi de l’arc, tangent vertical,
-      // prend le relais sans cran ni bout pendant.
-      const endY = lowest.y - elbowRadius(geo, lowest)
-      if (endY <= geo.startY) {
-        cancelLineAnim()
-        line.style.opacity = '0'
-        return
-      }
-      line.style.opacity = '1'
-      const from = lineEndRef.current
-      if (!animate || !motionEnabled || from === null || Math.abs(from - endY) < 0.6) {
-        cancelLineAnim()
-        paintLineEnd(endY)
-        return
-      }
-      // Motion : la ligne grandit/rétrécit en ease-out cubique (190 ms)
-      // vers le nouvel enfant connecté — jamais de saut d’extrémité.
-      cancelLineAnim()
-      const startedAt = performance.now()
-      const step = (nowMs: number) => {
-        const t = Math.min(1, (nowMs - startedAt) / LINE_MS)
-        paintLineEnd(from + (endY - from) * easeOutCubic(t))
-        if (t < 1) {
-          lineRafRef.current = requestAnimationFrame(step)
-        } else {
-          lineRafRef.current = null
-        }
-      }
-      lineRafRef.current = requestAnimationFrame(step)
+        .sort((a, b) => b.y - a.y)[0]
+      const full = geo.maxY - geo.startY
+      const ratio =
+        lowest && full > 0
+          ? Math.min(1, Math.max(0, (lowest.y - geo.startY) / full))
+          : 0
+      line.style.transition =
+        motionEnabled && animate
+          ? `transform ${LINE_MS}ms ease-out, opacity ${LINE_MS}ms ease`
+          : 'none'
+      line.style.transformOrigin = `${geo.lineX}px ${geo.startY}px`
+      line.style.transform = `scaleY(${ratio})`
+      line.style.opacity = lowest ? '1' : '0'
     },
-    [cancelLineAnim, itemGeo, motionEnabled, paintLineEnd],
+    [itemGeo, motionEnabled],
   )
 
-  /**
-   * L’arc se dessine depuis la ligne vers la pastille (dashoffset
-   * longueur → 0, 230 ms, même courbe que la ligne) pendant que son
-   * opacité monte. Mouvement réduit ou premier état : fondu simple.
-   */
-  const drawInPath = useCallback(
-    (path: SVGPathElement, opacity: string) => {
-      if (!motionEnabled) {
-        path.style.transition = 'none'
-        path.style.strokeDasharray = ''
-        path.style.strokeDashoffset = ''
-        path.style.opacity = opacity
-        return
-      }
-      const len = path.getTotalLength()
-      path.style.transition = 'none'
-      path.style.strokeDasharray = `${len}`
-      path.style.strokeDashoffset = `${len}`
-      path.style.opacity = opacity
-      void path.getBoundingClientRect()
-      path.style.transition = `stroke-dashoffset ${DRAW_MS}ms cubic-bezier(0.2, 0, 0, 1), opacity ${CONNECTOR_MS}ms ease-out`
-      path.style.strokeDashoffset = '0'
-    },
-    [motionEnabled],
-  )
-
+  /** Fondu du coude survolé — opacity sur ce seul élément (150 ms). */
   const showPath = useCallback(
     (id: string) => {
       const path = pathsRef.current.get(id)
       if (!path) return
-      if (dashResetTimer.current) {
-        window.clearTimeout(dashResetTimer.current)
-        dashResetTimer.current = null
-      }
-      // Même path pré-rendu : l’arc se dessine vers la pastille (0,6).
-      drawInPath(path, HOVER_CONNECTOR_OPACITY)
+      path.style.transition = motionEnabled ? `opacity ${LINE_MS}ms ease` : 'none'
+      path.style.opacity = '1'
     },
-    [drawInPath],
+    [motionEnabled],
   )
 
   const fadePath = useCallback(
     (id: string) => {
       const path = pathsRef.current.get(id)
       if (!path) return
-      path.style.transition = `opacity ${FADE_MS}ms ease`
+      path.style.transition = motionEnabled ? `opacity ${LINE_MS}ms ease` : 'none'
       path.style.opacity = '0'
-      if (dashResetTimer.current) window.clearTimeout(dashResetTimer.current)
-      dashResetTimer.current = window.setTimeout(() => {
-        dashResetTimer.current = null
-        path.style.transition = 'none'
-        path.style.strokeDasharray = ''
-        path.style.strokeDashoffset = ''
-      }, FADE_MS + 40)
     },
-    [],
+    [motionEnabled],
   )
 
   const setHover = useCallback(
@@ -457,7 +383,7 @@ export function NavTreeGroup({
           pill.style.opacity = '1'
           void pill.offsetWidth
           pill.style.transition = motionEnabled
-            ? `transform ${PILL_MS}ms cubic-bezier(0.2, 0, 0, 1), opacity ${FADE_MS}ms ease`
+            ? `transform ${PILL_MS}ms cubic-bezier(0.2, 0, 0, 1), opacity ${LINE_MS}ms ease`
             : 'none'
         } else {
           pill.style.transform = transform
@@ -472,25 +398,18 @@ export function NavTreeGroup({
   )
 
   // Après chaque mesure structurelle : resynchroniser l’actif (rendu par
-  // React) et le survol éventuel sur la nouvelle géométrie. La ligne se
-  // replace sans animer ; seul un CHANGEMENT d’enfant actif (navigation)
-  // déclenche le dessin élégant de son arc.
+  // React) et le survol éventuel sur la nouvelle géométrie. Les coudes se
+  // replacent sans animer ; le tronc est reposé par updateLine(false).
   useLayoutEffect(() => {
     const geo = geometryRef.current
     if (!geo) return
-    const activeChanged = prevActiveIdRef.current !== activeId
-    prevActiveIdRef.current = activeId
     for (const item of geo.items) {
       const path = pathsRef.current.get(item.id)
       if (!path) continue
       const isActive = item.id === activeId
       const isHovered = item.id === hoverIdRef.current
-      if (isActive && activeChanged) {
-        drawInPath(path, '1')
-        continue
-      }
       path.style.transition = 'none'
-      path.style.opacity = isActive ? '1' : isHovered ? HOVER_CONNECTOR_OPACITY : '0'
+      path.style.opacity = isActive || isHovered ? '1' : '0'
     }
     const pill = pillRef.current
     const hoverGeo = itemGeo(hoverIdRef.current)
@@ -503,15 +422,7 @@ export function NavTreeGroup({
       pillShownRef.current = true
     }
     updateLine(false)
-  }, [geometry, activeId, drawInPath, itemGeo, updateLine])
-
-  useEffect(
-    () => () => {
-      if (dashResetTimer.current) window.clearTimeout(dashResetTimer.current)
-      cancelLineAnim()
-    },
-    [cancelLineAnim],
-  )
+  }, [geometry, activeId, itemGeo, updateLine])
 
   const handleMouseOver = (event: React.MouseEvent) => {
     const target = (event.target as Element).closest?.('[data-navtree-item]')
@@ -545,9 +456,11 @@ export function NavTreeGroup({
               )}
             />
             <svg
+              ref={svgRef}
               aria-hidden
               className={cn(
-                'pointer-events-none absolute inset-0 h-full w-full overflow-visible',
+                'navtree-lines pointer-events-none absolute inset-0 h-full w-full overflow-visible',
+                tone === 'dark' && 'navtree-lines-on-dark',
                 svgClassName,
               )}
               fill="none"
@@ -555,13 +468,14 @@ export function NavTreeGroup({
               <path
                 ref={lineRef}
                 d={`M ${geometry.lineX} ${geometry.startY} L ${geometry.lineX} ${geometry.maxY}`}
-                className={stroke}
-                strokeWidth={1}
+                strokeWidth={1.5}
                 strokeLinecap="butt"
                 shapeRendering="geometricPrecision"
                 style={{
                   opacity: 0,
-                  transition: motionEnabled ? `opacity ${FADE_MS}ms ease` : 'none',
+                  transformBox: 'view-box',
+                  transformOrigin: `${geometry.lineX}px ${geometry.startY}px`,
+                  transform: 'scaleY(0)',
                 }}
               />
               {geometry.items.map((item) => (
@@ -572,8 +486,7 @@ export function NavTreeGroup({
                     else pathsRef.current.delete(item.id)
                   }}
                   d={elbowPath(geometry, item)}
-                  className={stroke}
-                  strokeWidth={1}
+                  strokeWidth={1.5}
                   strokeLinecap="round"
                   strokeLinejoin="round"
                   shapeRendering="geometricPrecision"
