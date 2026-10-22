@@ -29,7 +29,12 @@ import { cn } from '@/lib/utils'
  *   120 ms) et la pastille de survol apparaissent en plus ; la ligne
  *   descend alors jusqu’au plus bas des deux, puis s’efface à la sortie ;
  * - aucun connecteur ni ligne quand rien n’est actif ni survolé, et la
- *   ligne ne dépasse jamais l’enfant connecté le plus bas.
+ *   ligne ne dépasse jamais l’enfant connecté le plus bas ;
+ * - UNICITÉ DU TRAIT : la verticale est dessinée une seule fois, dans
+ *   une seule couleur, et chaque connecteur ne dessine QUE son arc et
+ *   son segment horizontal (jamais la verticale par-dessus). Aucun
+ *   segment n’est donc sur-dessiné : pas de ligne bicolore « divisée »
+ *   ni de joint épais au départ de la courbe.
  *
  * Performance du survol (60 fps, zéro jank) :
  * - la géométrie (positions des enfants, ligne, pointes) est mesurée
@@ -42,9 +47,10 @@ import { cn } from '@/lib/utils'
  *   au demi-pixel, geometricPrecision) ;
  * - la pastille de survol est UN élément unique qui glisse d’enfant en
  *   enfant en `transform: translate` (160 ms, courbe standard) et
- *   s’efface en 100 ms à la sortie ; la ligne verticale s’étire en
- *   `transform: scaleY` (origine haute). Aucune transition sur
- *   width/height/top ; `will-change` limité à ces deux éléments ;
+ *   s’efface en 100 ms à la sortie ; l’extrémité basse de la ligne
+ *   verticale est reposée directement sur son `d` (aucune transform :
+ *   le trait n’est jamais étiré ni flouté). Aucune transition sur
+ *   width/height/top ; `will-change` limité à la pastille ;
  * - mouvement réduit : bascules instantanées.
  */
 
@@ -105,10 +111,13 @@ function elbowRadius(geo: Geometry, item: ItemGeometry): number {
 }
 
 /**
- * UN seul path par connecteur : verticale → coude en Bézier cubique
- * approchant un arc de cercle (rayon 10, tangentes verticale puis
- * horizontale, courbure régulière — pas l’angle sec d’une quadratique)
- * → horizontale jusqu’à 4 px de la pastille.
+ * UN path par connecteur, limité à l’arc et au segment horizontal :
+ * coude en Bézier cubique approchant un arc de cercle (rayon 10,
+ * tangentes verticale puis horizontale, courbure régulière — pas
+ * l’angle sec d’une quadratique) → horizontale jusqu’à 4 px de la
+ * pastille. La verticale n’est JAMAIS redessinée ici : l’arc démarre
+ * exactement sur la ligne (tangente verticale commune), le raccord
+ * est invisible et la ligne garde une couleur uniforme.
  */
 function elbowPath(geo: Geometry, item: ItemGeometry): string {
   const s = geo.rtl ? -1 : 1
@@ -116,8 +125,7 @@ function elbowPath(geo: Geometry, item: ItemGeometry): string {
   const r = elbowRadius(geo, item)
   const k = r * ARC_KAPPA
   return (
-    `M ${x} ${geo.startY} ` +
-    `L ${x} ${item.y - r} ` +
+    `M ${x} ${item.y - r} ` +
     `C ${x} ${item.y - r + k} ${x + s * (r - k)} ${item.y} ${x + s * r} ${item.y} ` +
     `L ${item.tipX} ${item.y}`
   )
@@ -142,9 +150,9 @@ export function NavTreeGroup({
   tone?: 'auto' | 'dark'
   children: ReactNode
 }) {
-  const restStroke =
-    tone === 'dark' ? 'stroke-zinc-700' : 'stroke-zinc-300 dark:stroke-zinc-700'
-  const activeStroke =
+  // Une seule couleur de trait pour la ligne ET tous les connecteurs :
+  // jamais deux teintes superposées sur la verticale.
+  const stroke =
     tone === 'dark' ? 'stroke-zinc-600' : 'stroke-zinc-400 dark:stroke-zinc-600'
   const containerRef = useRef<HTMLDivElement | null>(null)
   const itemsRef = useRef(new Map<string, HTMLElement>())
@@ -290,22 +298,26 @@ export function NavTreeGroup({
     // La ligne s’arrête exactement où commence le coude de l’enfant
     // connecté le plus bas : la courbe prend le relais en tangente,
     // sans crochet ni bout de ligne qui dépasse dans le coin.
+    // L’extrémité est posée directement sur le `d` (aucune transform
+    // scaleY : pas de trait étiré ni de cap déformé, rendu net).
     const connected = [itemGeo(activeIdRef.current), itemGeo(hoverIdRef.current)]
       .filter((it) => it !== undefined)
       .sort((a, b) => b.y - a.y)
     const lowest = connected[0]
-    const span = geo.maxY - geo.startY
-    if (!lowest || span <= 0) {
+    if (!lowest) {
       line.style.opacity = '0'
       return
     }
+    // Jonction nette : la ligne (extrémité plate) s’arrête exactement
+    // au départ de l’arc ; le cap arrondi de l’arc, tangent vertical,
+    // prend le relais sans cran ni bout pendant.
     const endY = lowest.y - elbowRadius(geo, lowest)
     if (endY <= geo.startY) {
       line.style.opacity = '0'
       return
     }
+    line.setAttribute('d', `M ${geo.lineX} ${geo.startY} L ${geo.lineX} ${endY}`)
     line.style.opacity = '1'
-    line.style.transform = `scaleY(${(endY - geo.startY) / span})`
   }, [itemGeo])
 
   const showPath = useCallback(
@@ -455,19 +467,13 @@ export function NavTreeGroup({
               <path
                 ref={lineRef}
                 d={`M ${geometry.lineX} ${geometry.startY} L ${geometry.lineX} ${geometry.maxY}`}
-                className={restStroke}
+                className={stroke}
                 strokeWidth={1}
-                strokeLinecap="round"
-                vectorEffect="non-scaling-stroke"
+                strokeLinecap="butt"
                 shapeRendering="geometricPrecision"
                 style={{
                   opacity: 0,
-                  transformBox: 'view-box',
-                  transformOrigin: `${geometry.lineX}px ${geometry.startY}px`,
-                  transition: motionEnabled
-                    ? `transform ${CONNECTOR_MS}ms ease-out, opacity ${FADE_MS}ms ease`
-                    : 'none',
-                  willChange: 'transform',
+                  transition: motionEnabled ? `opacity ${FADE_MS}ms ease` : 'none',
                 }}
               />
               {geometry.items.map((item) => (
@@ -478,11 +484,10 @@ export function NavTreeGroup({
                     else pathsRef.current.delete(item.id)
                   }}
                   d={elbowPath(geometry, item)}
-                  className={item.id === activeId ? activeStroke : restStroke}
+                  className={stroke}
                   strokeWidth={1}
                   strokeLinecap="round"
                   strokeLinejoin="round"
-                  vectorEffect="non-scaling-stroke"
                   shapeRendering="geometricPrecision"
                   style={{ opacity: 0 }}
                 />
