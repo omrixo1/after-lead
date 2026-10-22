@@ -877,8 +877,10 @@ enum FulfillmentAccountStatus {
 model CarrierStageMapping {
   id           String      @id @default(cuid())
   tenantId     String
+  /// Compte concerné : FulfillmentAccount (Shipper…) OU CarrierAccount
+  /// (Intigo…). Pas de FK : les deux tables sont valides, l’appartenance au
+  /// tenant est vérifiée dans CarrierStageMappingService.
   accountId    String?
-  account      FulfillmentAccount? @relation(fields: [accountId], references: [id], onDelete: Cascade)
   globalStatus OrderStatus
   rawStatus    String?
   stageId      String
@@ -901,7 +903,6 @@ model FulfillmentAccount {
   webhookRemoteIds   Json?
   warehouseId        String?                   @unique
   warehouse          Warehouse?                @relation(fields: [warehouseId], references: [id], onDelete: SetNull)
-  stageMappings      CarrierStageMapping[]
   orgName            String?
   autoSend           Boolean                   @default(false)
   preferWhenStock    Boolean                   @default(false)

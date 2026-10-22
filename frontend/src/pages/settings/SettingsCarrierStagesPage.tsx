@@ -1,35 +1,62 @@
 import { useEffect, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
 import { Truck } from 'lucide-react'
+
+import { Button } from '@afterlead/ui'
 
 import { canManageApps } from '@/auth/access'
 import { useAuth } from '@/auth/auth-context'
 import { useI18n } from '@/lib/i18n'
-import { fetchShipperAccount, type ShipperAccount } from '@/lib/shipper-api'
-import { CarrierStageMappingSection } from '@/pages/apps/CarrierStageMappingSection'
+import { fetchCarrierAccounts } from '@/lib/shipping-api'
+import { fetchShipperAccount } from '@/lib/shipper-api'
+import {
+  CarrierStageMappingSection,
+  type CarrierMappingAccount,
+} from '@/pages/apps/CarrierStageMappingSection'
 import { SettingsPageSkeleton, SettingsReadonlyBanner, sx } from '@/pages/settings/settings-ui'
 
 /**
  * « Étapes transporteurs » : correspondance statut transporteur → étape
- * marchande. Le bloc « par défaut » vaut pour toutes les sociétés ; le bloc
- * Shipper s’ajoute quand le compte est connecté.
+ * marchande. Bloc « Par défaut pour tous les transporteurs », puis un bloc
+ * repliable par compte connecté (transporteur ou centre de fulfillment).
+ * Aucun compte connecté : état vide neutre, renvoi vers les intégrations.
  */
 export function SettingsCarrierStagesPage() {
   const { token, user } = useAuth()
   const { t } = useI18n()
+  const navigate = useNavigate()
   const canManage = canManageApps(user)
-  const [account, setAccount] = useState<ShipperAccount | null>(null)
+  const [accounts, setAccounts] = useState<CarrierMappingAccount[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
     if (!token) return
     let cancelled = false
-    fetchShipperAccount(token)
-      .then((data) => {
-        if (!cancelled) setAccount(data)
-      })
-      .catch((err: Error) => {
-        if (!cancelled) setError(err.message)
+    void Promise.allSettled([fetchCarrierAccounts(token), fetchShipperAccount(token)])
+      .then(([carriers, shipper]) => {
+        if (cancelled) return
+        const next: CarrierMappingAccount[] = []
+        if (carriers.status === 'fulfilled') {
+          for (const account of carriers.value.items) {
+            if (!account.active || !account.hasCredentials || account.carrierKey === 'internal') {
+              continue
+            }
+            next.push({
+              id: account.id,
+              label: account.name?.trim() || account.displayName,
+            })
+          }
+        }
+        if (shipper.status === 'fulfilled' && shipper.value.connected && shipper.value.accountId) {
+          next.push({ id: shipper.value.accountId, label: 'Shipper' })
+        }
+        setAccounts(next)
+        if (carriers.status === 'rejected' && shipper.status === 'rejected') {
+          setError(
+            carriers.reason instanceof Error ? carriers.reason.message : t('common.error'),
+          )
+        }
       })
       .finally(() => {
         if (!cancelled) setLoading(false)
@@ -37,12 +64,10 @@ export function SettingsCarrierStagesPage() {
     return () => {
       cancelled = true
     }
-  }, [token])
+  }, [token, t])
 
   if (loading) return <SettingsPageSkeleton variant="form" />
   if (!token) return null
-
-  const connected = Boolean(account?.connected && account?.accountId)
 
   return (
     <div>
@@ -53,7 +78,7 @@ export function SettingsCarrierStagesPage() {
         </p>
       ) : null}
 
-      {!connected ? (
+      {accounts.length === 0 ? (
         <div className={sx.card}>
           <div className="flex items-start gap-3">
             <span className="mt-0.5 inline-flex size-9 shrink-0 items-center justify-center rounded-lg bg-neutral-100 text-neutral-500 dark:bg-neutral-800 dark:text-neutral-300">
@@ -66,17 +91,20 @@ export function SettingsCarrierStagesPage() {
               <p className="mt-1 max-w-xl text-[13px] leading-5 text-neutral-600 dark:text-neutral-300">
                 {t('settings.carrierStages.noCarrierHelp')}
               </p>
+              <Button
+                type="button"
+                size="sm"
+                className="mt-3"
+                onClick={() => navigate('/app/settings/integrations')}
+              >
+                {t('settings.carrierStages.viewIntegrations')}
+              </Button>
             </div>
           </div>
         </div>
-      ) : null}
-
-      <CarrierStageMappingSection
-        token={token}
-        accountId={connected ? account!.accountId! : null}
-        accountLabel="Shipper"
-        canManage={canManage}
-      />
+      ) : (
+        <CarrierStageMappingSection token={token} accounts={accounts} canManage={canManage} />
+      )}
     </div>
   )
 }

@@ -600,7 +600,7 @@ export class IntigoService {
     if (mapped.status !== order.status) {
       const targetStageId = await this.stageMappings.resolveStageId(
         account.tenantId,
-        null,
+        account.id,
         mapped.status,
         raw,
       )

@@ -308,8 +308,7 @@ function ShipperConnectPanel() {
         {account?.connected && account.accountId && token ? (
           <CarrierStageMappingSection
             token={token}
-            accountId={account.accountId}
-            accountLabel="Shipper"
+            accounts={[{ id: account.accountId, label: 'Shipper' }]}
             canManage={canManage}
           />
         ) : null}

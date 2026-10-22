@@ -57,11 +57,19 @@ export class CarrierStageMappingService {
     }
     const rawStatus = input.rawStatus ? normalizeShipperToken(input.rawStatus) : null
     if (input.accountId) {
-      const account = await this.prisma.fulfillmentAccount.findFirst({
-        where: { id: input.accountId, tenantId },
-        select: { id: true },
-      })
-      if (!account) throw new BadRequestException('Compte introuvable')
+      // Le compte peut être un FulfillmentAccount (Shipper…) ou un
+      // CarrierAccount (Intigo…) du même tenant.
+      const [fulfillmentAccount, carrierAccount] = await Promise.all([
+        this.prisma.fulfillmentAccount.findFirst({
+          where: { id: input.accountId, tenantId },
+          select: { id: true },
+        }),
+        this.prisma.carrierAccount.findFirst({
+          where: { id: input.accountId, tenantId },
+          select: { id: true },
+        }),
+      ])
+      if (!fulfillmentAccount && !carrierAccount) throw new BadRequestException('Compte introuvable')
     }
     if (input.stageId) {
       const stage = await this.prisma.orderStage.findFirst({
