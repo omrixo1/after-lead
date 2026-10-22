@@ -36,6 +36,24 @@ type WebhookCallbacksResponse = {
   connections: WebhookCallbackRow[]
 }
 
+type CarrierRegionRow = {
+  id: string
+  level: string
+  externalId: number
+  name: string
+  nameAr: string | null
+  matchedGov: string | null
+  matchedDelegation: string | null
+  matchKind: string
+}
+
+const TN_GOVERNORATES = [
+  'Ariana', 'Béja', 'Ben Arous', 'Bizerte', 'Gabès', 'Gafsa', 'Jendouba',
+  'Kairouan', 'Kasserine', 'Kébili', 'Le Kef', 'Mahdia', 'Manouba',
+  'Médenine', 'Monastir', 'Nabeul', 'Sfax', 'Sidi Bouzid', 'Siliana',
+  'Sousse', 'Tataouine', 'Tozeur', 'Tunis', 'Zaghouan',
+]
+
 export function MonitoringPage() {
   const { token } = useAuth()
   const [receipts, setReceipts] = useState<
@@ -46,6 +64,8 @@ export function MonitoringPage() {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [payload, setPayload] = useState<string | null>(null)
+  const [intigoRegions, setIntigoRegions] = useState<CarrierRegionRow[]>([])
+  const [regionDraft, setRegionDraft] = useState<Record<string, { gov: string; delegation: string }>>({})
 
   useEffect(() => {
     if (!token) return
@@ -61,6 +81,12 @@ export function MonitoringPage() {
         ])
         setAlerts(alertRes.alerts ?? [])
         setCallbacks(cbRes)
+
+        const regionsRes = await apiFetch<{ items: CarrierRegionRow[] }>(
+          '/platform/apps/intigo/regions/unmatched',
+          { token },
+        ).catch(() => ({ items: [] as CarrierRegionRow[] }))
+        setIntigoRegions(regionsRes.items ?? [])
 
         const tenants = await fetchPlatformTenants(token)
         const all: Array<
@@ -173,6 +199,90 @@ export function MonitoringPage() {
           ))}
         </ul>
       ) : null}
+      {intigoRegions.length ? (
+        <section className="space-y-2 rounded-2xl border border-neutral-200 bg-white p-3 dark:border-neutral-800 dark:bg-neutral-900">
+          <p className="text-[13px] font-medium text-neutral-800 dark:text-neutral-100">
+            Régions Intigo non appariées ({intigoRegions.length})
+          </p>
+          <p className="text-[12px] text-neutral-500">
+            Noms de villes / délégations Intigo sans correspondance gouvernorat fiable — corrigez
+            l’appariement (il ne sera plus écrasé par les synchronisations).
+          </p>
+          <ul className="divide-y divide-neutral-100 dark:divide-neutral-800">
+            {intigoRegions.slice(0, 100).map((row) => {
+              const draft = regionDraft[row.id] ?? {
+                gov: row.matchedGov ?? '',
+                delegation: row.matchedDelegation ?? '',
+              }
+              return (
+                <li key={row.id} className="flex flex-wrap items-center gap-2 py-2 text-[13px]">
+                  <span className="min-w-0 flex-1">
+                    <span className="font-medium">{row.name}</span>
+                    {row.nameAr ? <span className="text-neutral-500"> · {row.nameAr}</span> : null}
+                    <span className="block text-[11px] text-neutral-400">
+                      {row.level} #{row.externalId} · {row.matchKind}
+                    </span>
+                  </span>
+                  <select
+                    className="h-8 rounded-md border border-neutral-200 bg-white px-1.5 text-[12px] dark:border-neutral-700 dark:bg-neutral-900"
+                    value={draft.gov}
+                    aria-label="Gouvernorat"
+                    onChange={(e) =>
+                      setRegionDraft((prev) => ({
+                        ...prev,
+                        [row.id]: { ...draft, gov: e.target.value },
+                      }))
+                    }
+                  >
+                    <option value="">Gouvernorat…</option>
+                    {TN_GOVERNORATES.map((gov) => (
+                      <option key={gov} value={gov}>
+                        {gov}
+                      </option>
+                    ))}
+                  </select>
+                  <input
+                    className="h-8 w-[160px] rounded-md border border-neutral-200 bg-white px-2 text-[12px] dark:border-neutral-700 dark:bg-neutral-900"
+                    value={draft.delegation}
+                    placeholder="Délégation"
+                    aria-label="Délégation"
+                    onChange={(e) =>
+                      setRegionDraft((prev) => ({
+                        ...prev,
+                        [row.id]: { ...draft, delegation: e.target.value },
+                      }))
+                    }
+                  />
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    disabled={busy || !token}
+                    onClick={() => {
+                      if (!token) return
+                      setBusy(true)
+                      apiFetch(`/platform/apps/intigo/regions/${row.id}`, {
+                        token,
+                        method: 'PATCH',
+                        body: JSON.stringify({
+                          matchedGov: draft.gov || null,
+                          matchedDelegation: draft.delegation || null,
+                        }),
+                      })
+                        .then(() => setIntigoRegions((prev) => prev.filter((r) => r.id !== row.id)))
+                        .catch((err: Error) => setError(err.message))
+                        .finally(() => setBusy(false))
+                    }}
+                  >
+                    Apparier
+                  </Button>
+                </li>
+              )
+            })}
+          </ul>
+        </section>
+      ) : null}
+
       {error ? <p className="text-sm text-red-600">{error}</p> : null}
       {!receipts.length && !error ? (
         <div className="flex items-center gap-2 text-sm text-neutral-500">
