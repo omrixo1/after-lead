@@ -4,6 +4,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useAuth } from '@/auth/auth-context'
 import { Button } from '@/components/ui/button'
 import { useI18n } from '@/lib/i18n'
+import { formatPosMoney } from '@/lib/pos-money'
 import {
   cancelPosSale,
   getPosClose,
@@ -93,7 +94,7 @@ export function PosSalesPage() {
                   {new Date(s.createdAt).toLocaleTimeString()}
                 </td>
                 <td className="px-3 py-2">{s.customerName}</td>
-                <td className="px-3 py-2 tabular-nums font-medium">{s.total.toFixed(3)}</td>
+                <td className="px-3 py-2 tabular-nums font-medium">{formatPosMoney(s.total)}</td>
                 <td className="px-3 py-2">
                   {s.paymentMethod === 'CASH' ? t('pos.pay.cash') : t('pos.pay.other')}
                 </td>
@@ -119,11 +120,11 @@ export function PosSalesPage() {
               </div>
               <div className="flex justify-between">
                 <dt>{t('pos.close.cashExpected')}</dt>
-                <dd className="tabular-nums font-medium">{summary.cashExpected.toFixed(3)}</dd>
+                <dd className="tabular-nums font-medium">{formatPosMoney(summary.cashExpected)}</dd>
               </div>
               <div className="flex justify-between">
                 <dt>{t('pos.close.otherExpected')}</dt>
-                <dd className="tabular-nums">{summary.otherExpected.toFixed(3)}</dd>
+                <dd className="tabular-nums">{formatPosMoney(summary.otherExpected)}</dd>
               </div>
             </dl>
             <label className="mt-4 block">
@@ -139,7 +140,7 @@ export function PosSalesPage() {
             <p className="mt-2 text-[13px]">
               {t('pos.close.difference')}:{' '}
               <strong className="tabular-nums">
-                {(Number(cashCounted || 0) - summary.cashExpected).toFixed(3)}
+                {formatPosMoney(Number(cashCounted || 0) - summary.cashExpected)}
               </strong>
             </p>
             <div className="mt-4 flex gap-2">
@@ -205,7 +206,7 @@ export function PosSaleDetailPage() {
         <p className="mt-1 text-[13px] text-neutral-500">
           {new Date(sale.createdAt).toLocaleString()} · {sale.customerName}
         </p>
-        <p className="mt-4 text-[28px] font-semibold tabular-nums">{sale.total.toFixed(3)} TND</p>
+        <p className="mt-4 text-[28px] font-semibold tabular-nums">{formatPosMoney(sale.total)}</p>
         <p className="text-[13px] text-neutral-500">
           {sale.paymentMethod === 'CASH' ? t('pos.pay.cash') : t('pos.pay.other')}
           {sale.sellerName ? ` · ${sale.sellerName}` : ''}

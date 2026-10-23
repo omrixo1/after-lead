@@ -81,8 +81,13 @@ export function printPosReceipt(sale: PosSale, opts?: { storeName?: string }) {
   return printHtmlDocument(buildPosReceiptHtml(sale, opts))
 }
 
+const moneyFmt = new Intl.NumberFormat('fr-TN', {
+  minimumFractionDigits: 3,
+  maximumFractionDigits: 3,
+})
+
 function fmt(n: number) {
-  return Number(n).toFixed(3)
+  return moneyFmt.format(Number(n) || 0)
 }
 
 function escapeHtml(s: string) {

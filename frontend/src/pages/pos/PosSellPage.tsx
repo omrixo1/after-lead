@@ -1,17 +1,31 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useOutletContext } from 'react-router-dom'
-import { Minus, Plus, Search, Trash2, UserRound, X } from 'lucide-react'
+import {
+  Minus,
+  Plus,
+  ScanLine,
+  Search,
+  ShoppingBag,
+  Star,
+  Trash2,
+  UserRound,
+  X,
+} from 'lucide-react'
 
 import { useAuth } from '@/auth/auth-context'
 import { Button } from '@/components/ui/button'
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { useI18n } from '@/lib/i18n'
+import { formatPosAmount, formatPosMoney } from '@/lib/pos-money'
 import {
   clearPosCart,
   getPosCatalog,
   getPosCategories,
   getPosRegister,
   loadPosCart,
+  loadPosFavorites,
   savePosCart,
+  savePosFavorites,
   searchPosCustomers,
   type PosCartLine,
   type PosCatalogItem,
@@ -21,18 +35,69 @@ import { useMyAccess } from '@/lib/use-my-access'
 import { cn } from '@/lib/utils'
 import { usePosDeviceKey } from '@/pages/pos/pos-device'
 
-function money(n: number) {
-  return n.toFixed(3)
-}
-
 function lineKey(item: { variantId?: string | null; custom?: boolean; title: string }) {
   if (item.custom || !item.variantId) return `custom:${item.title}`
   return `v:${item.variantId}`
 }
 
+function initials(name: string) {
+  const parts = name.trim().split(/\s+/).filter(Boolean)
+  if (parts.length === 0) return '?'
+  if (parts.length === 1) return parts[0]!.slice(0, 2).toUpperCase()
+  return `${parts[0]![0] ?? ''}${parts[1]![0] ?? ''}`.toUpperCase()
+}
+
+function tintFromName(name: string) {
+  let h = 0
+  for (let i = 0; i < name.length; i++) h = (h * 31 + name.charCodeAt(i)) >>> 0
+  const hue = h % 360
+  return `hsl(${hue} 42% 92%)`
+}
+
+type ProductGroup = {
+  productId: string
+  name: string
+  imageUrl: string | null
+  variants: PosCatalogItem[]
+  priceMin: number
+  priceMax: number
+  available: number
+  stockBadge: 'ok' | 'low' | 'out'
+  sellWithoutStock: boolean
+  requiresShipping: boolean
+}
+
+function groupCatalog(items: PosCatalogItem[]): ProductGroup[] {
+  const map = new Map<string, PosCatalogItem[]>()
+  for (const item of items) {
+    const list = map.get(item.productId) ?? []
+    list.push(item)
+    map.set(item.productId, list)
+  }
+  return [...map.entries()].map(([productId, variants]) => {
+    const first = variants[0]!
+    const available = variants.reduce((s, v) => s + v.available, 0)
+    const anyOk = variants.some((v) => v.stockBadge === 'ok')
+    const anyLow = variants.some((v) => v.stockBadge === 'low')
+    const prices = variants.map((v) => v.price)
+    return {
+      productId,
+      name: first.name,
+      imageUrl: variants.find((v) => v.imageUrl)?.imageUrl ?? first.imageUrl,
+      variants,
+      priceMin: Math.min(...prices),
+      priceMax: Math.max(...prices),
+      available,
+      stockBadge: anyOk ? 'ok' : anyLow ? 'low' : 'out',
+      sellWithoutStock: variants.some((v) => v.sellWithoutStock),
+      requiresShipping: variants.every((v) => v.requiresShipping !== false),
+    }
+  })
+}
+
 export function PosSellPage() {
   const { t } = useI18n()
-  const { token } = useAuth()
+  const { token, user } = useAuth()
   const { can } = useMyAccess(token)
   const navigate = useNavigate()
   const { online } = useOutletContext<{ online: boolean }>()
@@ -43,8 +108,13 @@ export function PosSellPage() {
   const [items, setItems] = useState<PosCatalogItem[]>([])
   const [categories, setCategories] = useState<Array<{ id: string; name: string }>>([])
   const [categoryId, setCategoryId] = useState<string | null>(null)
+  const [favoritesOnly, setFavoritesOnly] = useState(false)
+  const [favorites, setFavorites] = useState<string[]>(() => loadPosFavorites())
   const [q, setQ] = useState('')
   const [loading, setLoading] = useState(true)
+  const [pulseId, setPulseId] = useState<string | null>(null)
+  const [variantPicker, setVariantPicker] = useState<string | null>(null)
+  const [customerOpen, setCustomerOpen] = useState(false)
 
   const saved = loadPosCart()
   const [lines, setLines] = useState<PosCartLine[]>(saved?.lines ?? [])
@@ -62,6 +132,11 @@ export function PosSellPage() {
 
   const canPrice = can('pos.price_edit')
   const canDiscount = can('pos.discount')
+  const walkIn = register?.defaultCustomerName || t('pos.customer.walkIn')
+  const hasCustomer =
+    Boolean(customerName.trim()) &&
+    customerName.trim() !== walkIn &&
+    Boolean(customerPhone.trim())
 
   useEffect(() => {
     if (!token) return
@@ -92,7 +167,7 @@ export function PosSellPage() {
       deviceKey,
       q: q.trim() || undefined,
       categoryId: categoryId || undefined,
-      limit: 60,
+      limit: 80,
     })
     setItems(res.items)
   }, [token, deviceKey, q, categoryId])
@@ -104,6 +179,14 @@ export function PosSellPage() {
   useEffect(() => {
     savePosCart({ lines, customerName, customerPhone, discountKind, discountValue })
   }, [lines, customerName, customerPhone, discountKind, discountValue])
+
+  useEffect(() => {
+    savePosFavorites(favorites)
+  }, [favorites])
+
+  useEffect(() => {
+    searchRef.current?.focus()
+  }, [])
 
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
@@ -154,12 +237,12 @@ export function PosSellPage() {
     const allowOos = register?.allowSellWithoutStock || item.sellWithoutStock
     if (item.stockBadge === 'out' && !allowOos) return
     const key = lineKey({ variantId: item.variantId, title: item.name })
+    setPulseId(item.productId)
+    window.setTimeout(() => setPulseId((cur) => (cur === item.productId ? null : cur)), 420)
     setLines((prev) => {
       const existing = prev.find((l) => l.key === key)
       if (existing) {
-        return prev.map((l) =>
-          l.key === key ? { ...l, quantity: l.quantity + 1 } : l,
-        )
+        return prev.map((l) => (l.key === key ? { ...l, quantity: l.quantity + 1 } : l))
       }
       return [
         ...prev,
@@ -172,9 +255,11 @@ export function PosSellPage() {
           imageUrl: item.imageUrl,
           quantity: 1,
           unitPrice: item.price,
+          requiresShipping: item.requiresShipping !== false,
         },
       ]
     })
+    setVariantPicker(null)
   }
 
   function bumpQty(key: string, delta: number) {
@@ -197,6 +282,36 @@ export function PosSellPage() {
     clearPosCart()
   }
 
+  function toggleFavorite(productId: string) {
+    setFavorites((prev) =>
+      prev.includes(productId) ? prev.filter((id) => id !== productId) : [...prev, productId],
+    )
+  }
+
+  const groups = useMemo(() => {
+    const grouped = groupCatalog(items)
+    if (!favoritesOnly) return grouped
+    return grouped.filter((g) => favorites.includes(g.productId))
+  }, [items, favoritesOnly, favorites])
+
+  const qtyByVariant = useMemo(() => {
+    const map = new Map<string, number>()
+    for (const line of lines) {
+      if (line.variantId) map.set(line.variantId, (map.get(line.variantId) ?? 0) + line.quantity)
+    }
+    return map
+  }, [lines])
+
+  const qtyByProduct = useMemo(() => {
+    const map = new Map<string, number>()
+    for (const item of items) {
+      const qv = qtyByVariant.get(item.variantId) ?? 0
+      if (qv > 0) map.set(item.productId, (map.get(item.productId) ?? 0) + qv)
+    }
+    return map
+  }, [items, qtyByVariant])
+
+  const articleCount = useMemo(() => lines.reduce((s, l) => s + l.quantity, 0), [lines])
   const subtotal = useMemo(
     () => lines.reduce((s, l) => s + l.quantity * l.unitPrice, 0),
     [lines],
@@ -210,109 +325,311 @@ export function PosSellPage() {
   }, [subtotal, discountKind, discountValue])
   const total = Math.max(0, subtotal - discountAmount)
 
+  const sellerLabel = user?.fullName?.trim() || user?.email || '—'
+  const registerLabel = [
+    register?.name?.trim() || register?.boutiqueName || t('pos.nav.sell'),
+    register?.warehouseName,
+  ]
+    .filter(Boolean)
+    .join(' · ')
+
   if (loading) {
     return <div className="flex flex-1 items-center justify-center text-sm">{t('common.loading')}</div>
   }
 
   return (
     <div className="flex min-h-0 flex-1">
-      <section className="flex min-w-0 flex-1 flex-col p-3">
-        <div className="mb-3 flex gap-2">
-          <div className="relative min-w-0 flex-1">
-            <Search className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-neutral-400" />
-            <input
-              ref={searchRef}
-              className="h-11 w-full rounded-xl border border-neutral-200 bg-white pe-3 ps-10 text-[14px] outline-none focus:border-primary dark:border-neutral-700 dark:bg-neutral-900"
-              placeholder={t('pos.searchPlaceholder')}
-              value={q}
-              onChange={(e) => setQ(e.target.value)}
-              aria-label={t('pos.searchPlaceholder')}
-            />
-          </div>
-        </div>
-
-        <div className="mb-3 flex gap-1.5 overflow-x-auto pb-1">
-          <button
-            type="button"
-            onClick={() => setCategoryId(null)}
-            className={cn(
-              'h-8 shrink-0 rounded-full px-3 text-[12px] font-medium',
-              !categoryId
-                ? 'bg-primary text-primary-foreground'
-                : 'bg-white text-neutral-700 dark:bg-neutral-900 dark:text-neutral-200',
-            )}
-          >
-            {t('pos.allCategories')}
-          </button>
-          {categories.map((c) => (
+      <section className="flex min-w-0 flex-1 flex-col">
+        <header className="shrink-0 border-b border-neutral-200/90 bg-white px-3 py-2.5 dark:border-neutral-800 dark:bg-neutral-900">
+          <div className="flex items-center gap-3">
             <button
-              key={c.id}
               type="button"
-              onClick={() => setCategoryId(c.id)}
-              className={cn(
-                'h-8 shrink-0 rounded-full px-3 text-[12px] font-medium',
-                categoryId === c.id
-                  ? 'bg-primary text-primary-foreground'
-                  : 'bg-white text-neutral-700 dark:bg-neutral-900 dark:text-neutral-200',
-              )}
+              onClick={() => navigate('/app/pos/reglages')}
+              className="hidden h-11 max-w-[220px] shrink-0 items-center rounded-xl border border-neutral-200 bg-neutral-50 px-3 text-start transition hover:border-neutral-300 hover:bg-neutral-100 sm:flex dark:border-neutral-700 dark:bg-neutral-950 dark:hover:bg-neutral-800"
+              title={t('pos.register.openSettings')}
             >
-              {c.name}
+              <span className="truncate text-[13px] font-medium leading-tight text-neutral-900 dark:text-neutral-100">
+                {registerLabel}
+              </span>
             </button>
-          ))}
-        </div>
 
-        <div className="grid min-h-0 flex-1 grid-cols-2 gap-2 overflow-y-auto sm:grid-cols-3 xl:grid-cols-4">
-          {items.map((item) => {
-            const blocked = item.stockBadge === 'out' && !(register?.allowSellWithoutStock || item.sellWithoutStock)
-            return (
+            <div className="relative min-w-0 flex-1">
+              <Search className="pointer-events-none absolute start-3.5 top-1/2 size-4 -translate-y-1/2 text-neutral-400" />
+              <input
+                ref={searchRef}
+                autoFocus
+                className="h-11 w-full rounded-xl border border-neutral-200 bg-neutral-50 pe-12 ps-10 text-[15px] outline-none transition focus:border-primary focus:bg-white dark:border-neutral-700 dark:bg-neutral-950 dark:focus:bg-neutral-900"
+                placeholder={t('pos.searchPlaceholder')}
+                value={q}
+                onChange={(e) => setQ(e.target.value)}
+                aria-label={t('pos.searchPlaceholder')}
+              />
               <button
-                key={item.variantId}
                 type="button"
-                disabled={blocked}
-                onClick={() => addItem(item)}
-                className={cn(
-                  'flex flex-col overflow-hidden rounded-xl border border-neutral-200 bg-white text-start dark:border-neutral-700 dark:bg-neutral-900',
-                  blocked && 'opacity-50',
-                )}
+                className="absolute end-1.5 top-1/2 flex size-9 -translate-y-1/2 items-center justify-center rounded-lg text-neutral-500 hover:bg-neutral-200/70 hover:text-neutral-800 dark:hover:bg-neutral-800"
+                onClick={() => searchRef.current?.focus()}
+                aria-label={t('pos.search.scan')}
+                title={t('pos.search.scan')}
               >
-                <div className="relative aspect-[4/3] bg-neutral-100 dark:bg-neutral-800">
-                  {item.imageUrl ? (
-                    <img src={item.imageUrl} alt="" className="size-full object-cover" />
-                  ) : null}
-                  {item.stockBadge !== 'ok' ? (
-                    <span
-                      className={cn(
-                        'absolute end-1.5 top-1.5 rounded px-1.5 py-0.5 text-[10px] font-semibold',
-                        item.stockBadge === 'out'
-                          ? 'bg-red-600 text-white'
-                          : 'bg-amber-500 text-amber-950',
-                      )}
+                <ScanLine className="size-5" />
+              </button>
+            </div>
+
+            <div className="flex shrink-0 items-center gap-2">
+              <div className="relative">
+                <div
+                  className="flex size-11 items-center justify-center rounded-full bg-neutral-200 text-[13px] font-semibold text-neutral-700 dark:bg-neutral-700 dark:text-neutral-100"
+                  title={sellerLabel}
+                >
+                  {initials(sellerLabel)}
+                </div>
+                <span
+                  className={cn(
+                    'absolute bottom-0 end-0 size-3 rounded-full ring-2 ring-white dark:ring-neutral-900',
+                    online ? 'bg-emerald-500' : 'bg-neutral-400',
+                  )}
+                  title={online ? t('pos.online') : t('pos.offline')}
+                />
+              </div>
+            </div>
+          </div>
+
+          <div className="mt-2.5 flex gap-1.5 overflow-x-auto pb-0.5 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+            <Chip
+              active={!favoritesOnly && !categoryId}
+              onClick={() => {
+                setFavoritesOnly(false)
+                setCategoryId(null)
+              }}
+            >
+              {t('pos.allCategories')}
+            </Chip>
+            <Chip
+              active={favoritesOnly}
+              onClick={() => {
+                setFavoritesOnly(true)
+                setCategoryId(null)
+              }}
+            >
+              <Star className="size-3.5 fill-current opacity-80" />
+              {t('pos.favorites')}
+            </Chip>
+            {categories.map((c) => (
+              <Chip
+                key={c.id}
+                active={!favoritesOnly && categoryId === c.id}
+                onClick={() => {
+                  setFavoritesOnly(false)
+                  setCategoryId(c.id)
+                }}
+              >
+                {c.name}
+              </Chip>
+            ))}
+          </div>
+        </header>
+
+        <div
+          className={cn(
+            'grid min-h-0 flex-1 auto-rows-max content-start gap-3 overflow-y-auto p-3',
+            'grid-cols-3 min-[1280px]:grid-cols-4 min-[1440px]:grid-cols-5 min-[1600px]:grid-cols-6',
+          )}
+        >
+          {groups.map((group) => {
+            const allowOos = register?.allowSellWithoutStock || group.sellWithoutStock
+            const blocked = group.stockBadge === 'out' && !allowOos
+            const inCart = qtyByProduct.get(group.productId) ?? 0
+            const multi = group.variants.length > 1
+            const priceLabel =
+              group.priceMin === group.priceMax
+                ? formatPosMoney(group.priceMin)
+                : `${formatPosAmount(group.priceMin)} – ${formatPosMoney(group.priceMax)}`
+
+            const cardInner = (
+              <>
+                <div className="relative aspect-square bg-white dark:bg-neutral-950">
+                  {group.imageUrl ? (
+                    <img
+                      src={group.imageUrl}
+                      alt=""
+                      className="size-full object-contain p-2"
+                      loading="lazy"
+                    />
+                  ) : (
+                    <div
+                      className="flex size-full items-center justify-center text-[22px] font-semibold tracking-tight text-neutral-600/80 dark:text-neutral-300/80"
+                      style={{ background: tintFromName(group.name) }}
                     >
-                      {item.stockBadge === 'out' ? t('pos.stock.out') : t('pos.stock.low')}
+                      {initials(group.name)}
+                    </div>
+                  )}
+                  {group.stockBadge === 'out' ? (
+                    <span className="absolute start-2 top-2 rounded-md bg-red-600 px-1.5 py-0.5 text-[10px] font-semibold text-white">
+                      {t('pos.stock.out')}
                     </span>
                   ) : null}
+                  {inCart > 0 ? (
+                    <span className="absolute end-2 top-2 flex min-w-6 items-center justify-center rounded-full bg-primary px-1.5 py-0.5 text-[11px] font-bold text-primary-foreground shadow-sm">
+                      {inCart}
+                    </span>
+                  ) : null}
+                  {!blocked ? (
+                    <span className="pointer-events-none absolute inset-x-0 bottom-2 flex justify-center opacity-0 transition group-hover:opacity-100">
+                      <span className="flex size-10 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-lg">
+                        <Plus className="size-5" />
+                      </span>
+                    </span>
+                  ) : null}
+                  <button
+                    type="button"
+                    className={cn(
+                      'absolute end-2 bottom-2 flex size-8 items-center justify-center rounded-full bg-white/90 text-neutral-400 shadow-sm backdrop-blur transition hover:text-amber-500 dark:bg-neutral-900/90',
+                      favorites.includes(group.productId) && 'text-amber-500',
+                    )}
+                    onClick={(e) => {
+                      e.stopPropagation()
+                      toggleFavorite(group.productId)
+                    }}
+                    aria-label={t('pos.favorites')}
+                  >
+                    <Star
+                      className={cn(
+                        'size-3.5',
+                        favorites.includes(group.productId) && 'fill-current',
+                      )}
+                    />
+                  </button>
                 </div>
                 <div className="flex flex-1 flex-col gap-0.5 p-2.5">
-                  <p className="line-clamp-2 text-[13px] font-medium leading-4">{item.name}</p>
-                  {item.variantTitle ? (
-                    <p className="truncate text-[11px] text-neutral-500">{item.variantTitle}</p>
-                  ) : null}
-                  <p className="mt-auto pt-1 text-[13px] font-semibold tabular-nums">
-                    {money(item.price)}
+                  <p className="line-clamp-2 text-[14px] font-medium leading-[18px] text-neutral-900 dark:text-neutral-100">
+                    {group.name}
+                  </p>
+                  {multi ? (
+                    <p className="truncate text-[12px] text-neutral-500">
+                      {t('pos.variants.count', { count: group.variants.length })}
+                    </p>
+                  ) : group.variants[0]?.variantTitle ? (
+                    <p className="truncate text-[12px] text-neutral-500">
+                      {group.variants[0].variantTitle}
+                    </p>
+                  ) : (
+                    <p className="h-[16px]" />
+                  )}
+                  <p className="mt-1 text-[14px] font-bold tabular-nums tracking-tight text-neutral-900 dark:text-neutral-50">
+                    {priceLabel}
+                  </p>
+                  <p
+                    className={cn(
+                      'text-[11px] font-medium',
+                      group.stockBadge === 'out' && allowOos
+                        ? 'text-amber-600'
+                        : group.stockBadge === 'low'
+                          ? 'text-amber-600'
+                          : group.stockBadge === 'out'
+                            ? 'text-red-600'
+                            : 'text-neutral-500',
+                    )}
+                  >
+                    {group.stockBadge === 'out' && allowOos
+                      ? t('pos.stock.preorder')
+                      : group.stockBadge === 'out'
+                        ? t('pos.stock.out')
+                        : group.stockBadge === 'low'
+                          ? t('pos.stock.low')
+                          : t('pos.stock.count', { count: group.available })}
                   </p>
                 </div>
+              </>
+            )
+
+            if (multi) {
+              return (
+                <Popover
+                  key={group.productId}
+                  open={variantPicker === group.productId}
+                  onOpenChange={(open) => setVariantPicker(open ? group.productId : null)}
+                >
+                  <PopoverTrigger asChild>
+                    <button
+                      type="button"
+                      disabled={blocked}
+                      className={cn(
+                        'group relative flex min-w-[160px] flex-col overflow-hidden rounded-2xl border border-neutral-200/90 bg-white text-start shadow-[0_1px_2px_rgba(0,0,0,0.04)] transition duration-200 dark:border-neutral-800 dark:bg-neutral-900 dark:shadow-none',
+                        'hover:-translate-y-0.5 hover:shadow-md',
+                        blocked && 'pointer-events-none opacity-45 grayscale-[0.35]',
+                        pulseId === group.productId && 'animate-[posPulse_0.4s_ease]',
+                      )}
+                    >
+                      {cardInner}
+                    </button>
+                  </PopoverTrigger>
+                  <PopoverContent align="start" className="w-72 p-3">
+                    <p className="mb-2 text-[13px] font-semibold">{t('pos.variants.pick')}</p>
+                    <div className="flex flex-col gap-1.5">
+                      {group.variants.map((v) => {
+                        const vBlocked =
+                          v.stockBadge === 'out' &&
+                          !(register?.allowSellWithoutStock || v.sellWithoutStock)
+                        return (
+                          <button
+                            key={v.variantId}
+                            type="button"
+                            disabled={vBlocked}
+                            onClick={() => addItem(v)}
+                            className={cn(
+                              'flex min-h-11 items-center justify-between gap-2 rounded-xl border border-neutral-200 px-3 py-2 text-start transition hover:border-primary/40 hover:bg-primary/5 disabled:opacity-40 dark:border-neutral-700',
+                            )}
+                          >
+                            <span className="min-w-0">
+                              <span className="block truncate text-[13px] font-medium">
+                                {v.variantTitle || v.name}
+                              </span>
+                              <span className="text-[11px] text-neutral-500">
+                                {v.stockBadge === 'out'
+                                  ? t('pos.stock.out')
+                                  : t('pos.stock.count', { count: v.available })}
+                              </span>
+                            </span>
+                            <span className="shrink-0 text-[13px] font-semibold tabular-nums">
+                              {formatPosMoney(v.price)}
+                            </span>
+                          </button>
+                        )
+                      })}
+                    </div>
+                  </PopoverContent>
+                </Popover>
+              )
+            }
+
+            return (
+              <button
+                key={group.productId}
+                type="button"
+                disabled={blocked}
+                onClick={() => addItem(group.variants[0]!)}
+                className={cn(
+                  'group relative flex min-w-[160px] flex-col overflow-hidden rounded-2xl border border-neutral-200/90 bg-white text-start shadow-[0_1px_2px_rgba(0,0,0,0.04)] transition duration-200 dark:border-neutral-800 dark:bg-neutral-900 dark:shadow-none',
+                  'hover:-translate-y-0.5 hover:shadow-md',
+                  blocked && 'pointer-events-none opacity-45 grayscale-[0.35]',
+                  pulseId === group.productId && 'animate-[posPulse_0.4s_ease]',
+                )}
+              >
+                {cardInner}
               </button>
             )
           })}
         </div>
       </section>
 
-      <aside className="flex w-[360px] shrink-0 flex-col border-s border-neutral-200 bg-white dark:border-neutral-800 dark:bg-neutral-900">
-        <div className="flex items-center justify-between border-b border-neutral-200 px-3 py-2.5 dark:border-neutral-800">
-          <h2 className="text-[15px] font-semibold">{t('pos.cart.title')}</h2>
+      <aside className="flex w-[380px] shrink-0 flex-col border-s border-neutral-200 bg-white dark:border-neutral-800 dark:bg-neutral-900">
+        <div className="flex h-14 shrink-0 items-center justify-between border-b border-neutral-200 px-4 dark:border-neutral-800">
+          <h2 className="text-[15px] font-semibold tracking-tight">
+            {t('pos.cart.titleCount', { count: articleCount })}
+          </h2>
           <button
             type="button"
-            className="text-[12px] text-neutral-500 hover:text-red-600"
+            className="min-h-11 px-2 text-[13px] font-medium text-neutral-500 transition hover:text-red-600 disabled:opacity-40"
             onClick={clearCart}
             disabled={lines.length === 0}
           >
@@ -320,111 +637,162 @@ export function PosSellPage() {
           </button>
         </div>
 
-        <div className="border-b border-neutral-200 px-3 py-2 dark:border-neutral-800">
-          <div className="flex items-center gap-2">
-            <UserRound className="size-4 text-neutral-400" />
-            <input
-              className="h-8 min-w-0 flex-1 rounded-lg border border-neutral-200 bg-transparent px-2 text-[13px] dark:border-neutral-700"
-              value={customerName}
-              onChange={(e) => setCustomerName(e.target.value)}
-              placeholder={register?.defaultCustomerName}
-            />
-          </div>
-          <input
-            className="mt-1.5 h-8 w-full rounded-lg border border-neutral-200 bg-transparent px-2 text-[13px] dark:border-neutral-700"
-            value={customerPhone}
-            onChange={(e) => setCustomerPhone(e.target.value)}
-            placeholder={t('pos.customer.phone')}
-            inputMode="tel"
-          />
-          {customerHits.length > 0 ? (
-            <ul className="mt-1 max-h-28 overflow-y-auto rounded-lg border border-neutral-200 dark:border-neutral-700">
-              {customerHits.map((c) => (
-                <li key={c.phone}>
-                  <button
-                    type="button"
-                    className="flex w-full items-center justify-between px-2 py-1.5 text-start text-[12px] hover:bg-neutral-50 dark:hover:bg-neutral-800"
-                    onClick={() => {
-                      setCustomerName(c.name)
-                      setCustomerPhone(c.phone)
-                      setCustomerHits([])
-                    }}
-                  >
-                    <span>{c.name}</span>
-                    <span className="text-neutral-500">{c.phone}</span>
-                  </button>
-                </li>
-              ))}
-            </ul>
-          ) : null}
+        <div className="shrink-0 border-b border-neutral-200 px-4 py-3 dark:border-neutral-800">
+          {hasCustomer ? (
+            <div className="flex items-start gap-3">
+              <div className="flex size-10 shrink-0 items-center justify-center rounded-full bg-neutral-100 dark:bg-neutral-800">
+                <UserRound className="size-4 text-neutral-500" />
+              </div>
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-[14px] font-medium">{customerName}</p>
+                <p className="truncate text-[12px] text-neutral-500">{customerPhone}</p>
+              </div>
+              <button
+                type="button"
+                className="min-h-11 text-[12px] font-medium text-primary"
+                onClick={() => setCustomerOpen(true)}
+              >
+                {t('pos.customer.choose')}
+              </button>
+            </div>
+          ) : (
+            <div className="flex items-center gap-3">
+              <div className="flex size-10 shrink-0 items-center justify-center rounded-full bg-neutral-100 dark:bg-neutral-800">
+                <UserRound className="size-4 text-neutral-500" />
+              </div>
+              <div className="min-w-0 flex-1">
+                <p className="text-[14px] font-medium">{walkIn}</p>
+              </div>
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                className="min-h-11"
+                onClick={() => setCustomerOpen(true)}
+              >
+                {t('pos.customer.choose')}
+              </Button>
+            </div>
+          )}
         </div>
 
-        <ul className="min-h-0 flex-1 overflow-y-auto px-2 py-2">
+        <ul className="min-h-0 flex-1 space-y-1.5 overflow-y-auto px-3 py-3">
           {lines.length === 0 ? (
-            <li className="px-2 py-8 text-center text-[13px] text-neutral-500">{t('pos.cart.empty')}</li>
+            <li className="flex flex-col items-center justify-center gap-3 px-4 py-16 text-center">
+              <div className="flex size-14 items-center justify-center rounded-2xl bg-neutral-100 text-neutral-400 dark:bg-neutral-800">
+                <ShoppingBag className="size-7" />
+              </div>
+              <p className="max-w-[220px] text-[13px] leading-5 text-neutral-500">
+                {t('pos.cart.emptyHint')}
+              </p>
+            </li>
           ) : (
-            lines.map((line) => (
-              <li
-                key={line.key}
-                className="mb-1.5 rounded-lg border border-neutral-100 px-2 py-2 dark:border-neutral-800"
-              >
-                <div className="flex items-start justify-between gap-2">
-                  <div className="min-w-0">
-                    <p className="truncate text-[13px] font-medium">{line.title}</p>
-                    {line.variantTitle ? (
-                      <p className="truncate text-[11px] text-neutral-500">{line.variantTitle}</p>
-                    ) : null}
+            lines.map((line) => {
+              const nonPhysical = line.custom || line.requiresShipping === false
+              return (
+                <li
+                  key={line.key}
+                  className="group/line animate-[posLineIn_0.28s_ease] rounded-xl border border-transparent px-2 py-2 transition hover:border-neutral-200 hover:bg-neutral-50 dark:hover:border-neutral-700 dark:hover:bg-neutral-800/60"
+                >
+                  <div className="flex gap-2.5">
+                    <div className="relative size-10 shrink-0 overflow-hidden rounded-lg bg-neutral-100 dark:bg-neutral-800">
+                      {line.imageUrl ? (
+                        <img src={line.imageUrl} alt="" className="size-full object-contain p-0.5" />
+                      ) : (
+                        <div
+                          className="flex size-full items-center justify-center text-[11px] font-semibold text-neutral-600"
+                          style={{ background: tintFromName(line.title) }}
+                        >
+                          {initials(line.title)}
+                        </div>
+                      )}
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <p className="truncate text-[13px] font-medium leading-4">{line.title}</p>
+                          {line.variantTitle ? (
+                            <p className="truncate text-[11px] text-neutral-500">{line.variantTitle}</p>
+                          ) : null}
+                          {nonPhysical ? (
+                            <span className="mt-0.5 inline-flex rounded bg-neutral-100 px-1.5 py-0.5 text-[10px] font-medium text-neutral-600 dark:bg-neutral-800 dark:text-neutral-300">
+                              {t('pos.cart.nonPhysical')}
+                            </span>
+                          ) : null}
+                        </div>
+                        <button
+                          type="button"
+                          className="flex size-9 shrink-0 items-center justify-center rounded-lg opacity-0 transition group-hover/line:opacity-100 hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-500/10"
+                          onClick={() => removeLine(line.key)}
+                          aria-label={t('pos.cart.remove')}
+                        >
+                          <Trash2 className="size-3.5" />
+                        </button>
+                      </div>
+                      <div className="mt-2 flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-1">
+                          <button
+                            type="button"
+                            className="flex size-9 items-center justify-center rounded-lg border border-neutral-200 dark:border-neutral-700"
+                            onClick={() => bumpQty(line.key, -1)}
+                          >
+                            <Minus className="size-3.5" />
+                          </button>
+                          <span className="w-8 text-center text-[13px] font-medium tabular-nums">
+                            {line.quantity}
+                          </span>
+                          <button
+                            type="button"
+                            className="flex size-9 items-center justify-center rounded-lg border border-neutral-200 dark:border-neutral-700"
+                            onClick={() => bumpQty(line.key, 1)}
+                          >
+                            <Plus className="size-3.5" />
+                          </button>
+                        </div>
+                        <div className="flex flex-col items-end gap-0.5">
+                          {canPrice ? (
+                            <input
+                              className="h-9 w-[7.5rem] rounded-lg border border-neutral-200 bg-transparent px-2 text-end text-[13px] tabular-nums dark:border-neutral-700"
+                              type="number"
+                              step="0.001"
+                              min="0"
+                              value={line.unitPrice}
+                              onChange={(e) => {
+                                const v = Number(e.target.value)
+                                if (!Number.isFinite(v)) return
+                                setLines((prev) =>
+                                  prev.map((l) =>
+                                    l.key === line.key ? { ...l, unitPrice: v } : l,
+                                  ),
+                                )
+                              }}
+                              aria-label={formatPosMoney(line.unitPrice)}
+                            />
+                          ) : (
+                            <span className="text-[12px] tabular-nums text-neutral-500">
+                              {formatPosMoney(line.unitPrice)}
+                            </span>
+                          )}
+                          <span className="text-[13px] font-semibold tabular-nums">
+                            {formatPosMoney(line.quantity * line.unitPrice)}
+                          </span>
+                        </div>
+                      </div>
+                    </div>
                   </div>
-                  <button type="button" onClick={() => removeLine(line.key)} aria-label={t('pos.cart.remove')}>
-                    <Trash2 className="size-3.5 text-neutral-400 hover:text-red-600" />
-                  </button>
-                </div>
-                <div className="mt-1.5 flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-1">
-                    <button
-                      type="button"
-                      className="flex size-7 items-center justify-center rounded-md border border-neutral-200 dark:border-neutral-700"
-                      onClick={() => bumpQty(line.key, -1)}
-                    >
-                      <Minus className="size-3.5" />
-                    </button>
-                    <span className="w-7 text-center text-[13px] tabular-nums">{line.quantity}</span>
-                    <button
-                      type="button"
-                      className="flex size-7 items-center justify-center rounded-md border border-neutral-200 dark:border-neutral-700"
-                      onClick={() => bumpQty(line.key, 1)}
-                    >
-                      <Plus className="size-3.5" />
-                    </button>
-                  </div>
-                  <input
-                    className="h-7 w-24 rounded-md border border-neutral-200 bg-transparent px-1.5 text-end text-[13px] tabular-nums disabled:opacity-60 dark:border-neutral-700"
-                    type="number"
-                    step="0.001"
-                    min="0"
-                    disabled={!canPrice}
-                    value={line.unitPrice}
-                    onChange={(e) => {
-                      const v = Number(e.target.value)
-                      if (!Number.isFinite(v)) return
-                      setLines((prev) =>
-                        prev.map((l) => (l.key === line.key ? { ...l, unitPrice: v } : l)),
-                      )
-                    }}
-                  />
-                </div>
-              </li>
-            ))
+                </li>
+              )
+            })
           )}
         </ul>
 
-        <div className="space-y-2 border-t border-neutral-200 p-3 dark:border-neutral-800">
+        <div className="sticky bottom-0 shrink-0 space-y-2.5 border-t border-neutral-200 bg-white p-4 dark:border-neutral-800 dark:bg-neutral-900">
           <div className="flex gap-2">
             <Button
               type="button"
               variant="secondary"
               size="sm"
-              className="flex-1"
+              className="min-h-11 flex-1"
               onClick={() => setCustomOpen(true)}
             >
               {t('pos.cart.customItem')}
@@ -433,7 +801,7 @@ export function PosSellPage() {
               type="button"
               variant="secondary"
               size="sm"
-              className="flex-1"
+              className="min-h-11 flex-1"
               disabled={!canDiscount}
               onClick={() => setDiscountOpen(true)}
             >
@@ -443,41 +811,104 @@ export function PosSellPage() {
           <div className="space-y-1 text-[13px]">
             <div className="flex justify-between">
               <span className="text-neutral-500">{t('pos.cart.subtotal')}</span>
-              <span className="tabular-nums">{money(subtotal)}</span>
+              <span className="tabular-nums">{formatPosMoney(subtotal)}</span>
             </div>
             {discountAmount > 0 ? (
-              <div className="flex justify-between text-emerald-700 dark:text-emerald-400">
+              <div className="flex justify-between font-medium text-red-600 dark:text-red-400">
                 <span>{t('pos.cart.discount')}</span>
-                <span className="tabular-nums">-{money(discountAmount)}</span>
+                <span className="tabular-nums">−{formatPosMoney(discountAmount)}</span>
               </div>
             ) : null}
-            <div className="flex justify-between text-[16px] font-semibold">
+            <div className="flex items-baseline justify-between pt-1 text-[18px] font-semibold tracking-tight">
               <span>{t('pos.cart.total')}</span>
-              <span className="tabular-nums">{money(total)} TND</span>
+              <span className="tabular-nums">{formatPosMoney(total)}</span>
             </div>
           </div>
           <Button
             type="button"
             variant="primary"
-            className="h-11 w-full"
+            className="h-[52px] w-full text-[15px] font-semibold"
             disabled={lines.length === 0 || !online}
             onClick={() => navigate('/app/pos/encaisser')}
           >
-            {t('pos.cart.checkout')} (F9)
+            {t('pos.cart.checkoutWithTotal', { total: formatPosMoney(total) })}
           </Button>
         </div>
       </aside>
 
+      {customerOpen ? (
+        <Modal title={t('pos.customer.choose')} onClose={() => setCustomerOpen(false)}>
+          <input
+            className="mb-2 h-11 w-full rounded-xl border border-neutral-200 px-3 text-[14px] dark:border-neutral-700 dark:bg-neutral-950"
+            placeholder={t('pos.customer.search')}
+            value={customerPhone}
+            onChange={(e) => setCustomerPhone(e.target.value)}
+            inputMode="tel"
+            autoFocus
+          />
+          <input
+            className="mb-3 h-11 w-full rounded-xl border border-neutral-200 px-3 text-[14px] dark:border-neutral-700 dark:bg-neutral-950"
+            placeholder={t('pos.cart.customName')}
+            value={customerName === walkIn ? '' : customerName}
+            onChange={(e) => setCustomerName(e.target.value)}
+          />
+          {customerHits.length > 0 ? (
+            <ul className="mb-3 max-h-40 overflow-y-auto rounded-xl border border-neutral-200 dark:border-neutral-700">
+              {customerHits.map((c) => (
+                <li key={c.phone}>
+                  <button
+                    type="button"
+                    className="flex min-h-11 w-full items-center justify-between px-3 py-2 text-start text-[13px] hover:bg-neutral-50 dark:hover:bg-neutral-800"
+                    onClick={() => {
+                      setCustomerName(c.name)
+                      setCustomerPhone(c.phone)
+                      setCustomerHits([])
+                      setCustomerOpen(false)
+                    }}
+                  >
+                    <span className="font-medium">{c.name}</span>
+                    <span className="text-neutral-500">{c.phone}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          ) : null}
+          <div className="flex gap-2">
+            <Button
+              type="button"
+              variant="secondary"
+              className="min-h-11 flex-1"
+              onClick={() => {
+                setCustomerName(walkIn)
+                setCustomerPhone('')
+                setCustomerHits([])
+                setCustomerOpen(false)
+              }}
+            >
+              {t('pos.customer.clear')}
+            </Button>
+            <Button
+              type="button"
+              variant="primary"
+              className="min-h-11 flex-1"
+              onClick={() => setCustomerOpen(false)}
+            >
+              {t('common.save')}
+            </Button>
+          </div>
+        </Modal>
+      ) : null}
+
       {customOpen ? (
         <Modal title={t('pos.cart.customItem')} onClose={() => setCustomOpen(false)}>
           <input
-            className="mb-2 h-10 w-full rounded-lg border border-neutral-200 px-3 text-[13px] dark:border-neutral-700 dark:bg-neutral-950"
+            className="mb-2 h-11 w-full rounded-xl border border-neutral-200 px-3 text-[14px] dark:border-neutral-700 dark:bg-neutral-950"
             placeholder={t('pos.cart.customName')}
             value={customName}
             onChange={(e) => setCustomName(e.target.value)}
           />
           <input
-            className="mb-3 h-10 w-full rounded-lg border border-neutral-200 px-3 text-[13px] dark:border-neutral-700 dark:bg-neutral-950"
+            className="mb-3 h-11 w-full rounded-xl border border-neutral-200 px-3 text-[14px] dark:border-neutral-700 dark:bg-neutral-950"
             placeholder={t('pos.cart.customPrice')}
             type="number"
             step="0.001"
@@ -487,7 +918,7 @@ export function PosSellPage() {
           <Button
             type="button"
             variant="primary"
-            className="w-full"
+            className="min-h-11 w-full"
             onClick={() => {
               const price = Number(customPrice)
               const title = customName.trim()
@@ -495,7 +926,14 @@ export function PosSellPage() {
               const key = lineKey({ custom: true, title })
               setLines((prev) => [
                 ...prev,
-                { key, title, quantity: 1, unitPrice: price, custom: true },
+                {
+                  key,
+                  title,
+                  quantity: 1,
+                  unitPrice: price,
+                  custom: true,
+                  requiresShipping: false,
+                },
               ])
               setCustomName('')
               setCustomPrice('')
@@ -514,6 +952,7 @@ export function PosSellPage() {
               type="button"
               variant={discountKind === 'amount' ? 'primary' : 'secondary'}
               size="sm"
+              className="min-h-11 flex-1"
               onClick={() => setDiscountKind('amount')}
             >
               {t('pos.discount.amount')}
@@ -522,13 +961,14 @@ export function PosSellPage() {
               type="button"
               variant={discountKind === 'percent' ? 'primary' : 'secondary'}
               size="sm"
+              className="min-h-11 flex-1"
               onClick={() => setDiscountKind('percent')}
             >
               {t('pos.discount.percent')}
             </Button>
           </div>
           <input
-            className="mb-3 h-10 w-full rounded-lg border border-neutral-200 px-3 text-[13px] dark:border-neutral-700 dark:bg-neutral-950"
+            className="mb-3 h-11 w-full rounded-xl border border-neutral-200 px-3 text-[14px] dark:border-neutral-700 dark:bg-neutral-950"
             type="number"
             step="0.001"
             value={discountValue ?? ''}
@@ -538,7 +978,7 @@ export function PosSellPage() {
             <Button
               type="button"
               variant="secondary"
-              className="flex-1"
+              className="min-h-11 flex-1"
               onClick={() => {
                 setDiscountKind(null)
                 setDiscountValue(null)
@@ -547,13 +987,55 @@ export function PosSellPage() {
             >
               {t('pos.discount.clear')}
             </Button>
-            <Button type="button" variant="primary" className="flex-1" onClick={() => setDiscountOpen(false)}>
+            <Button
+              type="button"
+              variant="primary"
+              className="min-h-11 flex-1"
+              onClick={() => setDiscountOpen(false)}
+            >
               {t('common.save')}
             </Button>
           </div>
         </Modal>
       ) : null}
+
+      <style>{`
+        @keyframes posPulse {
+          0% { transform: scale(1); }
+          40% { transform: scale(0.97); box-shadow: 0 0 0 3px color-mix(in oklab, var(--primary) 35%, transparent); }
+          100% { transform: scale(1); }
+        }
+        @keyframes posLineIn {
+          from { opacity: 0; transform: translateX(10px); }
+          to { opacity: 1; transform: translateX(0); }
+        }
+      `}</style>
     </div>
+  )
+}
+
+function Chip({
+  active,
+  onClick,
+  children,
+}: {
+  active: boolean
+  onClick: () => void
+  children: React.ReactNode
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className={cn(
+        'inline-flex h-11 shrink-0 items-center gap-1.5 rounded-full px-3.5 text-[13px] font-medium transition',
+        active
+          ? 'bg-primary text-primary-foreground shadow-sm'
+          : 'bg-neutral-100 text-neutral-700 hover:bg-neutral-200 dark:bg-neutral-800 dark:text-neutral-200 dark:hover:bg-neutral-700',
+      )}
+    >
+      {children}
+    </button>
   )
 }
 
@@ -571,7 +1053,7 @@ function Modal({
       <div className="w-full max-w-sm rounded-2xl bg-white p-4 shadow-xl dark:bg-neutral-900">
         <div className="mb-3 flex items-center justify-between">
           <h3 className="text-[15px] font-semibold">{title}</h3>
-          <button type="button" onClick={onClose}>
+          <button type="button" className="flex size-11 items-center justify-center" onClick={onClose}>
             <X className="size-4" />
           </button>
         </div>

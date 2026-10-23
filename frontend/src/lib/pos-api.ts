@@ -30,6 +30,7 @@ export type PosCatalogItem = {
   imageUrl: string | null
   available: number
   sellWithoutStock: boolean
+  requiresShipping?: boolean
   stockBadge: 'ok' | 'low' | 'out'
   categoryId: string | null
 }
@@ -44,6 +45,28 @@ export type PosCartLine = {
   quantity: number
   unitPrice: number
   custom?: boolean
+  requiresShipping?: boolean
+}
+
+export const POS_FAVORITES_KEY = 'erp_pos_favorites_v1'
+
+export function loadPosFavorites(): string[] {
+  try {
+    const raw = window.localStorage.getItem(POS_FAVORITES_KEY)
+    if (!raw) return []
+    const parsed = JSON.parse(raw) as unknown
+    return Array.isArray(parsed) ? parsed.filter((x): x is string => typeof x === 'string') : []
+  } catch {
+    return []
+  }
+}
+
+export function savePosFavorites(productIds: string[]) {
+  try {
+    window.localStorage.setItem(POS_FAVORITES_KEY, JSON.stringify(productIds))
+  } catch {
+    // ignore
+  }
 }
 
 export type PosSale = {

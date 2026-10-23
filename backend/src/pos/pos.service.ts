@@ -218,6 +218,7 @@ export class PosService {
         barcode: true,
         price: true,
         imageUrl: true,
+        requiresShipping: true,
         product: {
           select: {
             id: true,
@@ -252,6 +253,7 @@ export class PosService {
           imageUrl: v.imageUrl || v.product.imageUrl || null,
           available,
           sellWithoutStock: v.product.sellWithoutStock,
+          requiresShipping: v.requiresShipping !== false,
           stockBadge: available <= 0 ? 'out' : available <= 3 ? 'low' : 'ok',
           categoryId: v.product.categoryId,
         }

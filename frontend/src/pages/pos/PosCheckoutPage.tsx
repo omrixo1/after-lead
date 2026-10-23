@@ -4,6 +4,7 @@ import { useNavigate, useOutletContext } from 'react-router-dom'
 import { useAuth } from '@/auth/auth-context'
 import { Button } from '@/components/ui/button'
 import { useI18n } from '@/lib/i18n'
+import { formatPosAmount, formatPosMoney } from '@/lib/pos-money'
 import {
   clearPosCart,
   finalizePosSale,
@@ -105,7 +106,7 @@ export function PosCheckoutPage() {
       <div className="rounded-2xl border border-neutral-200 bg-white p-5 dark:border-neutral-700 dark:bg-neutral-900">
         <p className="text-[13px] text-neutral-500">{t('pos.checkout.due')}</p>
         <p className="mt-1 text-[32px] font-semibold tabular-nums tracking-tight">
-          {total.toFixed(3)} <span className="text-[18px] font-medium">TND</span>
+          {formatPosMoney(total)}
         </p>
 
         <div className="mt-5 grid grid-cols-2 gap-2">
@@ -153,13 +154,13 @@ export function PosCheckoutPage() {
                   className="h-9 rounded-lg border border-neutral-200 px-3 text-[13px] tabular-nums dark:border-neutral-700"
                   onClick={() => setCashReceived(amt === total ? total : amt)}
                 >
-                  {amt === total ? t('pos.checkout.exact') : amt}
+                  {amt === total ? t('pos.checkout.exact') : formatPosAmount(amt)}
                 </button>
               ))}
             </div>
             <div className="flex justify-between text-[14px]">
               <span className="text-neutral-500">{t('pos.checkout.change')}</span>
-              <span className="font-semibold tabular-nums">{change.toFixed(3)} TND</span>
+              <span className="font-semibold tabular-nums">{formatPosMoney(change)}</span>
             </div>
           </div>
         )}
