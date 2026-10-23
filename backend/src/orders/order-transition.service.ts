@@ -570,6 +570,17 @@ export class OrderTransitionService implements OnModuleInit {
    */
   private assertCodCollection(to: OrderStatus, ctx: TransitionContext) {
     if (to !== OrderStatus.PAID) return
+    // POS : encaissement immédiat à la caisse (montant + n° de vente requis).
+    if (ctx.source === 'pos') {
+      const amount = ctx.codCollection?.amount
+      const reference = ctx.codCollection?.reference?.trim()
+      if (amount == null || !Number.isFinite(amount) || amount < 0 || !reference) {
+        throw new BadRequestException(
+          'Encaissement POS : montant et numéro de vente requis.',
+        )
+      }
+      return
+    }
     if (['shipping', 'scan', 'courier', 'system', 'undo'].includes(ctx.source)) return
     const isManager = ctx.actorRole === 'OWNER' || ctx.actorRole === 'TENANT_ADMIN'
     const amount = ctx.codCollection?.amount

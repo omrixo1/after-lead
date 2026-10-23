@@ -96,6 +96,27 @@ const SettingsNotificationsPage = lazy(() =>
     default: m.SettingsNotificationsPage,
   })),
 )
+const PosLayout = lazy(() =>
+  import('@/pages/pos/PosLayout').then((m) => ({ default: m.PosLayout })),
+)
+const PosSellPage = lazy(() =>
+  import('@/pages/pos/PosSellPage').then((m) => ({ default: m.PosSellPage })),
+)
+const PosCheckoutPage = lazy(() =>
+  import('@/pages/pos/PosCheckoutPage').then((m) => ({ default: m.PosCheckoutPage })),
+)
+const PosSalesPage = lazy(() =>
+  import('@/pages/pos/PosSalesPage').then((m) => ({ default: m.PosSalesPage })),
+)
+const PosSaleDetailPage = lazy(() =>
+  import('@/pages/pos/PosSalesPage').then((m) => ({ default: m.PosSaleDetailPage })),
+)
+const PosSettingsPage = lazy(() =>
+  import('@/pages/pos/PosSettingsPage').then((m) => ({ default: m.PosSettingsPage })),
+)
+const PosProductsPage = lazy(() =>
+  import('@/pages/pos/PosProductsPage').then((m) => ({ default: m.PosProductsPage })),
+)
 const SettingsCompanyPage = lazy(() =>
   import('@/pages/settings/SettingsCompanyPage').then((m) => ({
     default: m.SettingsCompanyPage,
@@ -338,6 +359,68 @@ const router = createBrowserRouter([
             ),
           },
           { path: '/', element: <HomeRedirect /> },
+          {
+            path: '/app/pos',
+            element: (
+              <PermissionGate anyOf={['pos.sell', 'pos.settings']}>
+                <Suspense fallback={<ShellSkeleton />}>
+                  <PosLayout />
+                </Suspense>
+              </PermissionGate>
+            ),
+            children: [
+              {
+                index: true,
+                element: (
+                  <Suspense fallback={null}>
+                    <PosSellPage />
+                  </Suspense>
+                ),
+              },
+              {
+                path: 'encaisser',
+                element: (
+                  <Suspense fallback={null}>
+                    <PosCheckoutPage />
+                  </Suspense>
+                ),
+              },
+              {
+                path: 'ventes',
+                element: (
+                  <Suspense fallback={null}>
+                    <PosSalesPage />
+                  </Suspense>
+                ),
+              },
+              {
+                path: 'ventes/:id',
+                element: (
+                  <Suspense fallback={null}>
+                    <PosSaleDetailPage />
+                  </Suspense>
+                ),
+              },
+              {
+                path: 'produits',
+                element: (
+                  <Suspense fallback={null}>
+                    <PosProductsPage />
+                  </Suspense>
+                ),
+              },
+              {
+                path: 'reglages',
+                element: (
+                  <PermissionGate anyOf={['pos.settings']}>
+                    <Suspense fallback={null}>
+                      <PosSettingsPage />
+                    </Suspense>
+                  </PermissionGate>
+                ),
+              },
+            ],
+          },
           {
             path: '/app',
             element: <AppShell />,

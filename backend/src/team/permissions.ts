@@ -48,6 +48,12 @@ export const PERMISSIONS: PermissionDef[] = [
   { key: 'users.manage', module: 'users', moduleLabel: 'Utilisateurs', label: 'Gérer', description: 'Inviter, modifier et supprimer les utilisateurs et équipes.' },
   // Réglages
   { key: 'settings.manage', module: 'settings', moduleLabel: 'Réglages', label: 'Gérer', description: 'Modifier les réglages de l’espace.' },
+  // Point de vente
+  { key: 'pos.sell', module: 'pos', moduleLabel: 'Point de vente', label: 'Vendre', description: 'Ouvrir la caisse, encaisser et consulter les ventes du jour.' },
+  { key: 'pos.settings', module: 'pos', moduleLabel: 'Point de vente', label: 'Réglages caisse', description: 'Configurer la caisse (boutique, emplacement, ticket).' },
+  { key: 'pos.price_edit', module: 'pos', moduleLabel: 'Point de vente', label: 'Modifier les prix', description: 'Modifier le prix unitaire d’une ligne au panier.' },
+  { key: 'pos.discount', module: 'pos', moduleLabel: 'Point de vente', label: 'Remises', description: 'Appliquer une remise (montant ou %).' },
+  { key: 'pos.cancel', module: 'pos', moduleLabel: 'Point de vente', label: 'Annuler une vente', description: 'Annuler une vente POS et restocker (OWNER/ADMIN ou permission).' },
 ]
 
 export const PERMISSION_KEYS: string[] = PERMISSIONS.map((row) => row.key)

@@ -74,7 +74,8 @@ export function AppShell() {
   const { t } = useI18n()
   const { user, token } = useAuth()
   const { collapsed: collapsedPref, toggle } = useSidebarCollapsed()
-  const collapsed = collapsedPref || useBelowLg()
+  const belowLg = useBelowLg()
+  const collapsed = collapsedPref || belowLg
   const location = useLocation()
   const ordersActive = location.pathname.startsWith('/app/orders')
   const productsActive = location.pathname.startsWith('/app/products')
@@ -167,7 +168,15 @@ export function AppShell() {
               to="/app"
               end
               title={t('nav.home')}
-              className={({ isActive }) => shellNavClass({ isActive, collapsed })}
+              className={({ isActive }) =>
+                cn(
+                  // Même style que les en-têtes de groupe (Commandes / Produits) :
+                  // icône 18 px, 14 px / 600, hauteur 36 px.
+                  'flex h-[36px] items-center rounded-[8px] text-[14px] font-semibold leading-[20px] tracking-[-0.01em] text-neutral-100 hover:bg-neutral-800 hover:text-neutral-100 [&_svg]:size-[18px] [&_svg]:shrink-0 [&_svg]:[stroke-width:1.75]',
+                  collapsed ? 'justify-center px-0' : 'gap-2 px-[8px]',
+                  isActive && 'bg-neutral-800 text-white',
+                )
+              }
             >
               <Home />
               {collapsed ? (
@@ -292,6 +301,18 @@ export function AppShell() {
             ) : null}
           </nav>
           <div className="mt-[8px] flex flex-col gap-[2px]">
+            <NavLink
+              to="/app/pos"
+              title={t('nav.pos')}
+              className={({ isActive }) => shellNavClass({ isActive, collapsed })}
+            >
+              <ShoppingCart />
+              {collapsed ? (
+                <span className="sr-only">{t('nav.pos')}</span>
+              ) : (
+                <span className={sidebarFadeClass(false)}>{t('nav.pos')}</span>
+              )}
+            </NavLink>
             <NavLink
               to="/app/settings"
               title={t('nav.settings')}

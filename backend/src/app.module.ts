@@ -40,6 +40,7 @@ import { ShippingModule } from './shipping/shipping.module'
 import { SalesChannelsModule } from './sales-channels/sales-channels.module'
 import { TeamModule } from './team/team.module'
 import { TenantModule } from './tenant/tenant.module'
+import { PosModule } from './pos/pos.module'
 
 @Module({
   imports: [
@@ -72,6 +73,7 @@ import { TenantModule } from './tenant/tenant.module'
     FulfillmentModule,
     TeamModule,
     SalesChannelsModule,
+    PosModule,
   ],
   providers: [
     {

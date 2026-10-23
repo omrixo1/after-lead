@@ -114,13 +114,17 @@ describe('Sales channels & boutiques', () => {
 
     const channels = await call('GET', '/sales-channels/channels')
     const chItems = channels.body.items as Array<Record<string, unknown>>
-    expect(chItems).toHaveLength(1)
-    expect(chItems[0]!.name).toBe('Manuel')
-    expect(chItems[0]!.integration).toBe('manual')
-    expect(chItems[0]!.isDefault).toBe(true)
-    expect(chItems[0]!.isSystem).toBe(true)
-    expect(chItems[0]!.hiddenFromFilters).toBe(false)
-    expect(channels.body.defaultChannelId).toBe(chItems[0]!.id)
+    expect(chItems).toHaveLength(2)
+    const manual = chItems.find((c) => c.integration === 'manual')
+    const pos = chItems.find((c) => c.integration === 'pos')
+    expect(manual?.name).toBe('Manuel')
+    expect(manual?.isDefault).toBe(true)
+    expect(manual?.isSystem).toBe(true)
+    expect(manual?.hiddenFromFilters).toBe(false)
+    expect(pos?.name).toBe('Point de vente')
+    expect(pos?.isSystem).toBe(true)
+    expect(pos?.isDefault).toBe(false)
+    expect(channels.body.defaultChannelId).toBe(manual!.id)
   })
 
   it('ingestion : la commande adopte le canal créé depuis sa connexion', async () => {

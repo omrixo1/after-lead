@@ -103,6 +103,16 @@ export const PERMISSION_MODULES: PermissionModule[] = [
       { key: 'settings.manage' },
     ],
   },
+  {
+    id: 'pos',
+    permissions: [
+      { key: 'pos.sell' },
+      { key: 'pos.settings' },
+      { key: 'pos.price_edit' },
+      { key: 'pos.discount' },
+      { key: 'pos.cancel' },
+    ],
+  },
 ]
 
 export const ALL_PERMISSION_KEYS: string[] = PERMISSION_MODULES.flatMap((module) =>

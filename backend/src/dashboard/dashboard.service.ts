@@ -68,8 +68,9 @@ export function rate(num: number, den: number): number | null {
   return Math.round((num / den) * 1000) / 10
 }
 
+/** Delta % ; `null` si la période précédente est vide (l’UI affiche « Nouveau » / « — »). */
 export function deltaPct(current: number, previous: number): number | null {
-  if (!previous) return current > 0 ? 100 : null
+  if (!previous) return null
   return Math.round(((current - previous) / previous) * 1000) / 10
 }
 
@@ -843,7 +844,9 @@ export class DashboardService {
     ])
     return {
       shops: connections.map((c) => ({ id: c.id, name: c.name, provider: c.provider })),
-      channels: [...new Set(connections.map((c) => c.provider))],
+      channels: [
+        ...new Set([...connections.map((c) => c.provider), 'manual', 'pos']),
+      ],
       members: memberships.map((m) => ({
         id: m.user.id,
         name: m.user.fullName ?? m.user.email,

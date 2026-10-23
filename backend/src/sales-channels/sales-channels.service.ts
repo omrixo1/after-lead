@@ -296,8 +296,8 @@ export class SalesChannelsService {
           : null,
         connectionState: this.connectionState(c),
         isDefault: c.isDefault,
-        // Canal système « Manuel » : unique par tenant, non supprimable.
-        isSystem: c.integration === 'manual',
+        // Canaux système : Manuel / Point de vente — uniques, non supprimables.
+        isSystem: c.integration === 'manual' || c.integration === 'pos',
         hiddenFromFilters: c.hiddenFromFilters,
         active: c.active,
         archivedAt: c.archivedAt?.toISOString() ?? null,
@@ -312,7 +312,7 @@ export class SalesChannelsService {
     integration: string
     connection: { status: string } | null
   }): ChannelConnectionState {
-    if (c.integration === 'manual') return 'connected'
+    if (c.integration === 'manual' || c.integration === 'pos') return 'connected'
     if (!CONNECTED_INTEGRATIONS.has(c.integration)) return 'soon'
     if (!c.connection) return 'action_required'
     if (c.connection.status === 'CONNECTED') return 'connected'
@@ -330,12 +330,17 @@ export class SalesChannelsService {
     if (!CHANNEL_INTEGRATIONS.includes(integration as ChannelIntegration)) {
       throw new BadRequestException('Intégration inconnue')
     }
-    if (integration === 'custom' || integration === 'pos') {
+    if (integration === 'custom') {
       throw new BadRequestException('Cette intégration arrive bientôt')
     }
     if (integration === 'manual') {
       throw new BadRequestException(
         'Le canal Manuel est le canal système de ce tenant : il existe déjà et ne peut pas être dupliqué',
+      )
+    }
+    if (integration === 'pos') {
+      throw new BadRequestException(
+        'Le canal Point de vente est le canal système de ce tenant : il existe déjà et ne peut pas être dupliqué',
       )
     }
     await this.ensureDefaults(this.prisma, tenantId)
@@ -602,6 +607,11 @@ export class SalesChannelsService {
       // se supprime ni ne s’archive (quel que soit le mode demandé).
       throw new BadRequestException(
         'Le canal Manuel est requis pour les commandes créées à la main',
+      )
+    }
+    if (channel.integration === 'pos') {
+      throw new BadRequestException(
+        'Le canal Point de vente est requis pour la caisse et ne peut pas être supprimé',
       )
     }
     if (channel.isDefault) {
@@ -922,7 +932,7 @@ export class SalesChannelsService {
         integration: channel.integration,
         logo: channel.logo,
         isDefault: channel.isDefault,
-        isSystem: channel.integration === 'manual',
+        isSystem: channel.integration === 'manual' || channel.integration === 'pos',
         hiddenFromFilters: channel.hiddenFromFilters,
         active: channel.active,
         incomingStageId: channel.incomingStageId,

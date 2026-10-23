@@ -20,6 +20,8 @@ export type TransitionSource =
   | 'courier'
   /** Envoyer en préparation / manifeste / réparation bordereau. */
   | 'shipping'
+  /** Point de vente (caisse) — encaissement immédiat autorisé. */
+  | 'pos'
 
 export type ReturnLineDecision = {
   /** Index dans order.lines, ou variantId si index absent. */

@@ -114,15 +114,52 @@ export async function ensureSystemManualChannel(
 }
 
 /**
- * Boutique par défaut + canal système, et garantie qu’un canal par défaut
+ * Canal système « Point de vente » : exactement un par tenant (hors archivés).
+ * Non supprimable, non créable via l’API canaux.
+ */
+export async function ensureSystemPosChannel(
+  db: Db,
+  tenantId: string,
+  boutiqueId: string,
+): Promise<SalesChannel> {
+  const existing = await db.salesChannel.findFirst({
+    where: { tenantId, integration: 'pos', archivedAt: null },
+    orderBy: { createdAt: 'asc' },
+  })
+  if (existing) return existing
+  try {
+    return await db.salesChannel.create({
+      data: {
+        tenantId,
+        boutiqueId,
+        name: 'Point de vente',
+        integration: 'pos',
+        isDefault: false,
+        active: true,
+      },
+    })
+  } catch (e) {
+    if (!isUniqueViolation(e)) throw e
+    const winner = await db.salesChannel.findFirst({
+      where: { tenantId, integration: 'pos', archivedAt: null },
+      orderBy: { createdAt: 'asc' },
+    })
+    if (winner) return winner
+    throw e
+  }
+}
+
+/**
+ * Boutique par défaut + canaux système, et garantie qu’un canal par défaut
  * existe (le « Manuel » le devient si aucun autre ne l’est).
  */
 export async function ensureCommerceDefaults(
   db: Db,
   tenantId: string,
-): Promise<{ boutique: Boutique; manualChannel: SalesChannel }> {
+): Promise<{ boutique: Boutique; manualChannel: SalesChannel; posChannel: SalesChannel }> {
   const boutique = await ensureDefaultBoutique(db, tenantId)
   let manual = await ensureSystemManualChannel(db, tenantId, boutique.id)
+  const posChannel = await ensureSystemPosChannel(db, tenantId, boutique.id)
 
   const defaultChannel = await db.salesChannel.findFirst({
     where: { tenantId, isDefault: true },
@@ -139,7 +176,7 @@ export async function ensureCommerceDefaults(
       // Un autre canal est devenu le défaut entre-temps : c’est gagné aussi.
     }
   }
-  return { boutique, manualChannel: manual }
+  return { boutique, manualChannel: manual, posChannel }
 }
 
 /** Entrepôt principal (code MAIN, unique par tenant) : upsert idempotent. */
