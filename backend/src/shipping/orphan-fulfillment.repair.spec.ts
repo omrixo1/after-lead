@@ -89,8 +89,7 @@ describe('orphan fulfillment repair + print sans bordereau', () => {
     const labels = {
       toSvg: jest.fn(async () => '<svg/>'),
     }
-    const svc = new ShipmentService(
-      prisma as never,
+    const svc = new ShipmentService(prisma as never,
       accounts as never,
       settingsSvc as never,
       { get: () => null, require: () => ({}) } as never,
@@ -99,7 +98,8 @@ describe('orphan fulfillment repair + print sans bordereau', () => {
       { transition } as never,
       company as never,
       stock as never,
-    )
+        { applyEstimateFromTariff: jest.fn(async () => undefined) } as never,
+      )
     return { svc, prisma, transition, stock, tryReserveOrder }
   }
 

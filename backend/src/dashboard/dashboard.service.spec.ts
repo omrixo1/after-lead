@@ -22,6 +22,8 @@ describe('resolvePeriod / rate / deltaPct', () => {
     expect(rate(1, 0)).toBeNull()
     expect(deltaPct(150, 100)).toBe(50)
     expect(deltaPct(0, 0)).toBeNull()
+    // Période précédente vide → null (UI : « Nouveau » / « — », jamais +100 %).
+    expect(deltaPct(10, 0)).toBeNull()
   })
 })
 
@@ -114,6 +116,9 @@ function makeService() {
               (o) => Number(o.deliveryFee),
             ),
             deliveryCostKnown: ORDERS.filter((o) => SHIPPED.includes(o.status) && o.deliveryFee != null).length,
+            deliveryCostEstimated: ORDERS.filter(
+              (o) => SHIPPED.includes(o.status) && o.deliveryFee != null,
+            ).length,
           },
         ]
       }

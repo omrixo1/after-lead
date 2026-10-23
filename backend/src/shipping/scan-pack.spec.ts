@@ -73,7 +73,8 @@ describe('ShipmentService.scanVerify / scanBatch', () => {
       scanTokens as never,
       { transition } as never,
       { resolveSender: jest.fn(), assertSenderReady: jest.fn(), get: jest.fn(async () => ({ tradeName: "Shop", vatRate: 19 })) } as never,
-    {} as never,
+      {} as never,
+      { applyEstimateFromTariff: jest.fn(async () => undefined) } as never,
     ))
     return { svc, transition, prisma }
   }
@@ -268,7 +269,8 @@ describe('ShipmentService.scanVerify / scanBatch', () => {
       { lookupToken: jest.fn() } as never,
       { transition } as never,
       { resolveSender: jest.fn(), assertSenderReady: jest.fn(), get: jest.fn(async () => ({ tradeName: "Shop", vatRate: 19 })) } as never,
-    {} as never,
+      {} as never,
+      { applyEstimateFromTariff: jest.fn(async () => undefined) } as never,
     ))
     const first = await svc.scanBatch('t1', {
       action: 'mark_ready',
@@ -311,7 +313,8 @@ describe('ShipmentService.scanVerify / scanBatch', () => {
       {} as never,
       { transition } as never,
       { resolveSender: jest.fn(), assertSenderReady: jest.fn(), get: jest.fn(async () => ({ tradeName: "Shop", vatRate: 19 })) } as never,
-    {} as never,
+      {} as never,
+      { applyEstimateFromTariff: jest.fn(async () => undefined) } as never,
     ))
     const res = await svc.scanBatch('t1', {
       action: 'mark_ready',

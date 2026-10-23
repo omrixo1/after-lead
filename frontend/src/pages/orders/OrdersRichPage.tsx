@@ -87,6 +87,7 @@ import {
   type CarrierAccount,
   type ShippingSettings,
 } from '@/lib/shipping-api'
+import { fetchCarrierEstimates } from '@/lib/shipping-tariff-api'
 import { fetchConfirmationSettings } from '@/lib/confirmation-api'
 import {
   changeOrderWarehouse,
@@ -718,6 +719,9 @@ export function OrdersRichPage() {
   const [carrierAccounts, setCarrierAccounts] = useState<CarrierAccount[]>([])
   const [prepareOpen, setPrepareOpen] = useState(false)
   const [prepareCarrierId, setPrepareCarrierId] = useState<string>('')
+  const [prepareEstimates, setPrepareEstimates] = useState<
+    Array<{ carrierAccountId: string; deliveryFee: number }>
+  >([])
   const [prepareWarehouses, setPrepareWarehouses] = useState<WarehouseRow[]>([])
   /** 'assigned' = entrepôt assigné à chaque commande, sinon id d’entrepôt. */
   const [prepareWarehouseChoice, setPrepareWarehouseChoice] = useState<string>(PREPARE_ASSIGNED)
@@ -1663,6 +1667,14 @@ export function OrdersRichPage() {
       setPreparePrintLabels(true)
       setPreparePrintPicking(true)
       setPrepareProgress(null)
+      const gov =
+        orders.find((o) => ids.includes(o.internalId))?.governorate ?? null
+      void fetchCarrierEstimates(token, {
+        governorate: gov,
+        carrierAccountIds: accounts.items.map((a) => a.id),
+      })
+        .then((res) => setPrepareEstimates(res.items))
+        .catch(() => setPrepareEstimates([]))
       setPrepareOpen(true)
     } catch (e) {
       setBulkNotice(e instanceof Error ? e.message : 'Erreur chargement transporteurs')
@@ -3113,15 +3125,27 @@ export function OrdersRichPage() {
               >
                 {carrierAccounts
                   .filter((a) => a.active !== false)
-                  .map((a) => (
-                    <option key={a.id} value={a.id}>
-                      {a.name}
-                      {a.isDefault ? ` ${t('orders.prepare.carrierDefault')}` : ''}
-                      {a.warehouseName ? ` · ${a.warehouseName}` : ''}
-                      {a.carrierKey === 'shipper' ? ' · Shipper' : ''}
-                    </option>
-                  ))}
-                <option value="none">{t('orders.prepare.noCarrier')}</option>
+                  .map((a) => {
+                    const est = prepareEstimates.find((e) => e.carrierAccountId === a.id)
+                    return (
+                      <option key={a.id} value={a.id}>
+                        {a.name}
+                        {a.isDefault ? ` ${t('orders.prepare.carrierDefault')}` : ''}
+                        {a.warehouseName ? ` · ${a.warehouseName}` : ''}
+                        {a.carrierKey === 'shipper' ? ' · Shipper' : ''}
+                        {est
+                          ? ` · ${est.deliveryFee.toFixed(3)} TND`
+                          : ''}
+                      </option>
+                    )
+                  })}
+                <option value="none">
+                  {t('orders.prepare.noCarrier')}
+                  {(() => {
+                    const est = prepareEstimates.find((e) => e.carrierAccountId === 'none')
+                    return est ? ` · ${est.deliveryFee.toFixed(3)} TND` : ''
+                  })()}
+                </option>
               </select>
             </label>
             {preparePreviewLoading ? (

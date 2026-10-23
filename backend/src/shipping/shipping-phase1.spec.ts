@@ -257,8 +257,7 @@ describe('Shipping Phase 1', () => {
         assertSenderReady: jest.fn(),
         get: jest.fn(async () => ({ tradeName: 'Shop', vatRate: 19 })),
       }
-      const svc = new ShipmentService(
-        prisma as never,
+      const svc = new ShipmentService(prisma as never,
         accounts as never,
         settingsSvc as never,
         registry,
@@ -267,6 +266,7 @@ describe('Shipping Phase 1', () => {
         transitions as never,
         company as never,
       {} as never,
+        { applyEstimateFromTariff: jest.fn(async () => undefined) } as never,
       )
       const result = await svc.syncBulk('t1', orderIds)
       expect(result.total).toBe(50)
@@ -311,7 +311,8 @@ describe('Shipping Phase 1', () => {
           assertSenderReady: jest.fn(),
           get: jest.fn(async () => ({ tradeName: 'Shop', vatRate: 19 })),
         } as never,
-      {} as never,
+        {} as never,
+        { applyEstimateFromTariff: jest.fn(async () => undefined) } as never,
       )
       await expect(svc.cancelShipment('t1', 'o1')).rejects.toThrow(/manifeste validé/)
     })
@@ -346,8 +347,9 @@ describe('Shipping Phase 1', () => {
         labels,
         { issueForOrder: jest.fn(), ensureForPrint: jest.fn(), revokeAllForOrder: jest.fn(async () => 0) } as never,
         { transition } as never,
-      { resolveSender: jest.fn(), assertSenderReady: jest.fn(), get: jest.fn(async () => ({ tradeName: "Shop", vatRate: 19 })) } as never,
-      {} as never,
+        { resolveSender: jest.fn(), assertSenderReady: jest.fn(), get: jest.fn(async () => ({ tradeName: "Shop", vatRate: 19 })) } as never,
+        {} as never,
+        { applyEstimateFromTariff: jest.fn(async () => undefined) } as never,
       ))
       await svc.cancelShipment('t1', 'o1', { actorUserId: 'u1' })
       expect(cancelShipment).toHaveBeenCalled()
@@ -483,8 +485,7 @@ describe('Shipping Phase 1', () => {
         assertSenderReady: jest.fn(),
         get: jest.fn(async () => ({ tradeName: 'Shop', vatRate: 19 })),
       }
-      const svc = new ShipmentService(
-        prisma as never,
+      const svc = new ShipmentService(prisma as never,
         accounts as never,
         settingsSvc as never,
         registry,
@@ -493,6 +494,7 @@ describe('Shipping Phase 1', () => {
         { transition } as never,
         company as never,
       {} as never,
+        { applyEstimateFromTariff: jest.fn(async () => undefined) } as never,
       )
       return { svc, transition, prisma, accounts }
     }
@@ -619,8 +621,9 @@ describe('Shipping Phase 1', () => {
         labels,
         { issueForOrder: jest.fn(), ensureForPrint: jest.fn(), revokeAllForOrder: jest.fn(async () => 0) } as never,
         { transition } as never,
-      { resolveSender: jest.fn(), assertSenderReady: jest.fn(), get: jest.fn(async () => ({ tradeName: "Shop", vatRate: 19 })) } as never,
-      {} as never,
+        { resolveSender: jest.fn(), assertSenderReady: jest.fn(), get: jest.fn(async () => ({ tradeName: "Shop", vatRate: 19 })) } as never,
+        {} as never,
+        { applyEstimateFromTariff: jest.fn(async () => undefined) } as never,
       ))
       await svc.cancelShipment('t1', 'o1', { actorUserId: 'u1' })
       expect(cancelShipment).toHaveBeenCalled()

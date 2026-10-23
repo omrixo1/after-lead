@@ -10,6 +10,8 @@ import { CredentialsCryptoService } from '../apps/core/credentials-crypto'
 import { isInternalDeliveryEnabled } from '../common/feature-flags'
 import { PrismaService } from '../prisma/prisma.service'
 import { CarrierRegistry } from './carrier/carrier-registry'
+import { DEFAULT_BASE_DELIVERY_FEE } from './shipping-cost.logic'
+import { ShippingTariffService } from './shipping-tariff.service'
 
 const MANAGERS = new Set<MembershipRole>([MembershipRole.OWNER, MembershipRole.TENANT_ADMIN])
 
@@ -33,6 +35,7 @@ export class CarrierAccountsService {
     private readonly prisma: PrismaService,
     private readonly crypto: CredentialsCryptoService,
     private readonly registry: CarrierRegistry,
+    private readonly tariffs: ShippingTariffService,
   ) {}
 
   listAdapters() {
@@ -95,9 +98,11 @@ export class CarrierAccountsService {
         credentialsEnc,
         warehouseId: body.warehouseId ?? null,
         isDefault,
+        defaultDeliveryFee: DEFAULT_BASE_DELIVERY_FEE,
       },
       include: { warehouse: { select: { id: true, name: true } } },
     })
+    await this.tariffs.ensureTariff(tenantId, { carrierAccountId: row.id })
     if (isDefault) {
       await this.prisma.tenantShippingSettings.upsert({
         where: { tenantId },
@@ -177,15 +182,19 @@ export class CarrierAccountsService {
       }
       return existing
     }
-    return this.prisma.carrierAccount.create({
+    const created = await this.prisma.carrierAccount.create({
       data: {
         tenantId,
         carrierKey: 'internal',
         name: 'Livraison interne',
         credentialsEnc: '',
         isDefault: true,
+        defaultDeliveryFee: DEFAULT_BASE_DELIVERY_FEE,
       },
     })
+    await this.tariffs.ensureTariff(tenantId, { carrierAccountId: created.id })
+    await this.tariffs.ensureTariff(tenantId, { scopeKey: 'internal' })
+    return created
   }
 
   /**

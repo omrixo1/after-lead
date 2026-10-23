@@ -20,6 +20,8 @@ export type ShippingSettingsView = {
   showHtVat: boolean
   packageOpenDefault: boolean
   labelDecimals: number
+  /** Seuil TND pour flag « Écart de coût » (|API − estimé|). */
+  costDiscrepancyThresholdTnd: number
 }
 
 const MANAGERS = new Set<MembershipRole>([MembershipRole.OWNER, MembershipRole.TENANT_ADMIN])
@@ -62,6 +64,12 @@ export class ShippingSettingsService {
     if (patch.labelDecimals != null && patch.labelDecimals !== 2 && patch.labelDecimals !== 3) {
       throw new BadRequestException('Décimales : 2 ou 3')
     }
+    if (
+      patch.costDiscrepancyThresholdTnd != null &&
+      (!Number.isFinite(patch.costDiscrepancyThresholdTnd) || patch.costDiscrepancyThresholdTnd < 0)
+    ) {
+      throw new BadRequestException('Seuil d’écart de coût invalide')
+    }
 
     const data: Prisma.TenantShippingSettingsUpdateInput = {}
     if (patch.dailyCutoffTime != null) data.dailyCutoffTime = patch.dailyCutoffTime
@@ -74,6 +82,9 @@ export class ShippingSettingsService {
     if (patch.showHtVat !== undefined) data.showHtVat = patch.showHtVat
     if (patch.packageOpenDefault !== undefined) data.packageOpenDefault = patch.packageOpenDefault
     if (patch.labelDecimals !== undefined) data.labelDecimals = patch.labelDecimals
+    if (patch.costDiscrepancyThresholdTnd !== undefined) {
+      data.costDiscrepancyThresholdTnd = patch.costDiscrepancyThresholdTnd
+    }
 
     const row = await this.prisma.tenantShippingSettings.upsert({
       where: { tenantId },
@@ -85,6 +96,7 @@ export class ShippingSettingsService {
         showHtVat: patch.showHtVat ?? true,
         packageOpenDefault: patch.packageOpenDefault ?? true,
         labelDecimals: patch.labelDecimals ?? 3,
+        costDiscrepancyThresholdTnd: patch.costDiscrepancyThresholdTnd ?? 1,
         updatedAt: new Date(),
       },
       update: { ...data, updatedAt: new Date() },
@@ -110,7 +122,12 @@ export class ShippingSettingsService {
     showHtVat: boolean
     packageOpenDefault: boolean
     labelDecimals: number
+    costDiscrepancyThresholdTnd?: { toNumber?: () => number } | number | null
   }): ShippingSettingsView {
+    const threshold =
+      row.costDiscrepancyThresholdTnd != null
+        ? Number(row.costDiscrepancyThresholdTnd)
+        : 1
     return {
       dailyCutoffTime: row.dailyCutoffTime,
       labelFormat: row.labelFormat,
@@ -118,6 +135,7 @@ export class ShippingSettingsService {
       showHtVat: row.showHtVat,
       packageOpenDefault: row.packageOpenDefault,
       labelDecimals: row.labelDecimals === 2 ? 2 : 3,
+      costDiscrepancyThresholdTnd: Number.isFinite(threshold) ? threshold : 1,
     }
   }
 }

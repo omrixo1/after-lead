@@ -5,6 +5,9 @@ import { CredentialsCryptoService } from '../../apps/core/credentials-crypto'
 import { CarrierStageMappingService } from '../../fulfillment/carrier-stage-mapping.service'
 import { OrderTransitionService } from '../../orders/order-transition.service'
 import { PrismaService } from '../../prisma/prisma.service'
+import { DEFAULT_BASE_DELIVERY_FEE } from '../shipping-cost.logic'
+import { ShippingCostService } from '../shipping-cost.service'
+import { ShippingTariffService } from '../shipping-tariff.service'
 import { IntigoClient, type IntigoFetch } from './intigo-client'
 import { parseIntigoSettings, type IntigoSettings } from './intigo-settings'
 import { mapIntigoStatus } from './intigo-status-map'
@@ -69,6 +72,8 @@ export class IntigoService {
     private readonly crypto: CredentialsCryptoService,
     private readonly transitions: OrderTransitionService,
     private readonly stageMappings: CarrierStageMappingService,
+    private readonly shippingCosts: ShippingCostService,
+    private readonly tariffs: ShippingTariffService,
   ) {}
 
   client(apiKey: string, fetchImpl?: IntigoFetch) {
@@ -138,6 +143,7 @@ export class IntigoService {
         where: { id: existing.id },
         data: { credentialsEnc, active: true },
       })
+      await this.tariffs.ensureTariff(args.tenantId, { carrierAccountId: account.id })
     } else {
       const count = await this.prisma.carrierAccount.count({ where: { tenantId: args.tenantId } })
       account = await this.prisma.carrierAccount.create({
@@ -147,9 +153,12 @@ export class IntigoService {
           name: args.name?.trim() || 'Intigo',
           credentialsEnc,
           isDefault: count === 0,
+          defaultDeliveryFee: DEFAULT_BASE_DELIVERY_FEE,
           settingsJson: { ...parseIntigoSettings(null) } as object,
         },
       })
+      // Grille initiale : base 7.000 TND, 2 relances gratuites (défaut Intigo).
+      await this.tariffs.ensureTariff(args.tenantId, { carrierAccountId: account.id })
     }
     // Régions : première synchronisation (villes + délégations) en arrière-plan.
     void this.syncRegions(account.id, { neighborhoods: false, fetchImpl: args.fetchImpl }).catch((err) =>
@@ -451,14 +460,13 @@ export class IntigoService {
   }
 
   /** Applique l’issue d’une création à la commande (tracking, fallback, erreur). */
-  async persistCreateOutcome(orderId: string, accountId: string, outcome: IntigoCreateOutcome) {
+  async persistCreateOutcome(
+    orderId: string,
+    accountId: string,
+    outcome: IntigoCreateOutcome,
+    fetchImpl?: IntigoFetch,
+  ) {
     if (outcome.ok) {
-      const account = await this.prisma.carrierAccount.findUnique({
-        where: { id: accountId },
-        select: { defaultDeliveryFee: true },
-      })
-      const defaultFee =
-        account?.defaultDeliveryFee != null ? Number(account.defaultDeliveryFee) : null
       await this.prisma.order.update({
         where: { id: orderId },
         data: {
@@ -471,11 +479,21 @@ export class IntigoService {
           carrierUpdatedAt: new Date(),
           shipmentSyncedAt: new Date(),
           shipmentLastError: null,
-          ...(defaultFee != null && Number.isFinite(defaultFee)
-            ? { deliveryFee: defaultFee }
-            : {}),
         },
       })
+      // Estimé grille, puis override API (GET /parcels/{nid}).
+      await this.shippingCosts.applyEstimateFromTariff(orderId, { carrierAccountId: accountId })
+      try {
+        const account = await this.prisma.carrierAccount.findUnique({ where: { id: accountId } })
+        if (account) {
+          const detail = await this.clientFor(account, fetchImpl).getParcel(outcome.trackingNumber)
+          await this.shippingCosts.applyApiDeliveryFee(orderId, detail.delivery_fee)
+        }
+      } catch (err) {
+        this.logger.warn(
+          `Intigo coût post-création ${orderId}: ${err instanceof Error ? err.message : err}`,
+        )
+      }
     } else {
       await this.prisma.order.update({
         where: { id: orderId },
@@ -598,17 +616,15 @@ export class IntigoService {
         carrierStatusRaw: raw,
         carrierUpdatedAt: new Date(),
         ...(detail
-          ? {
-              deliveryAttempts: detail.delivery_attempts ?? order.deliveryAttempts,
-              deliveryFee: (() => {
-                const fromCarrier = Number(detail.delivery_fee)
-                if (Number.isFinite(fromCarrier) && fromCarrier > 0) return fromCarrier
-                return order.deliveryFee != null ? Number(order.deliveryFee) : null
-              })(),
-            }
+          ? { deliveryAttempts: detail.delivery_attempts ?? order.deliveryAttempts }
           : {}),
       },
     })
+
+    // Coût API dès que delivery_fee est présent ; relecture forcée au statut final.
+    if (detail && (detail.delivery_fee != null || this.shippingCosts.isFinalStatus(mapped.status))) {
+      await this.shippingCosts.applyApiDeliveryFee(order.id, detail.delivery_fee)
+    }
 
     if (mapped.status !== order.status) {
       const targetStageId = await this.stageMappings.resolveStageId(

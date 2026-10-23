@@ -564,6 +564,70 @@ export function OrderDrawer({
                       </dd>
                     </div>
                   </dl>
+                  {(detail?.deliveryFee != null ||
+                    detail?.returnFee != null ||
+                    detail?.relanceFees != null ||
+                    detail?.otherFees != null) && (
+                    <dl className="mt-3 grid grid-cols-2 gap-x-3 gap-y-2 border-t border-neutral-100 pt-3 dark:border-white/10">
+                      {(
+                        [
+                          {
+                            label: 'Frais de livraison',
+                            fee: detail?.deliveryFee,
+                            source: detail?.deliveryFeeSource,
+                          },
+                          {
+                            label: 'Frais de retour',
+                            fee: detail?.returnFee,
+                            source: detail?.returnFeeSource,
+                          },
+                          {
+                            label: 'Frais de relance',
+                            fee: detail?.relanceFees,
+                            source: detail?.relanceFeesSource,
+                          },
+                          {
+                            label: 'Autres frais',
+                            fee: detail?.otherFees,
+                            source: detail?.otherFeesSource,
+                          },
+                        ] as const
+                      )
+                        .filter((row) => row.fee != null)
+                        .map((row) => (
+                          <div key={row.label}>
+                            <dt className="text-[10px] uppercase text-neutral-400">
+                              {row.label}
+                            </dt>
+                            <dd className="flex flex-wrap items-center gap-1.5">
+                              <span className={dt.nums}>{Number(row.fee).toFixed(3)} TND</span>
+                              {row.source ? (
+                                <span
+                                  className={cn(
+                                    'rounded px-1 py-0.5 text-[10px] font-medium',
+                                    row.source === 'API' || row.source === 'MANUAL'
+                                      ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-500/20 dark:text-emerald-200'
+                                      : 'bg-amber-100 text-amber-900 dark:bg-amber-500/20 dark:text-amber-100',
+                                  )}
+                                >
+                                  {row.source === 'API' || row.source === 'MANUAL'
+                                    ? 'Réel'
+                                    : 'Estimé'}
+                                </span>
+                              ) : null}
+                            </dd>
+                          </div>
+                        ))}
+                      {detail?.costDiscrepancy ? (
+                        <div className="col-span-2 text-[12px] text-amber-700 dark:text-amber-300">
+                          Écart de coût
+                          {detail.costDiscrepancyAmount != null
+                            ? ` · ${detail.costDiscrepancyAmount.toFixed(3)} TND`
+                            : ''}
+                        </div>
+                      ) : null}
+                    </dl>
+                  )}
                   {(order.carrier === 'intigo' || detail?.carrier === 'intigo') ? (
                     <IntigoOrderActions
                       orderId={order.internalId}

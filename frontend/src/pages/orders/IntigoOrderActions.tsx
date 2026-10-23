@@ -123,10 +123,10 @@ export function IntigoOrderActions({
     }
   }
 
-  function onRelance(acceptFee: boolean) {
+  function onRelance(acceptFee: boolean, acceptedFee?: number | null) {
     if (!token) return
     setBusy(true)
-    intigoRelance(token, orderId, acceptFee)
+    intigoRelance(token, orderId, acceptFee, acceptedFee)
       .then((res) => {
         if (res.needsFee) {
           setFeePrompt({ fee: res.fee ?? null })
@@ -298,7 +298,7 @@ export function IntigoOrderActions({
               disabled={busy}
               onClick={() => {
                 setFeePrompt(null)
-                onRelance(true)
+                onRelance(true, feePrompt?.fee)
               }}
             >
               {busy ? <Loader2 className="size-4 animate-spin" /> : null}

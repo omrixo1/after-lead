@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable, Logger } from '@nestjs/common'
+import { BadRequestException, Inject, Injectable, Logger, Optional, forwardRef } from '@nestjs/common'
 import { OrderStatus, WebhookReceiptStatus } from '@prisma/client'
 import { randomBytes } from 'crypto'
 
@@ -7,11 +7,18 @@ import { PublicApiUrlService } from '../../apps/core/public-api-url.service'
 import { StockService } from '../../inventory/stock.service'
 import { OrderTransitionService } from '../../orders/order-transition.service'
 import { PrismaService } from '../../prisma/prisma.service'
+import { ShippingCostService } from '../../shipping/shipping-cost.service'
 import { ShipperClient, type ShipperFetch } from './shipper-client'
 import { resolveShipperAddress, type ShipperDivision } from './shipper-divisions'
 import { buildShipperOrderBody, frenchShipperError, newWebhookSecret, verifyShipperSignature } from './shipper-payload'
 import { CarrierStageMappingService } from '../carrier-stage-mapping.service'
 import { mapShipperStatus } from './shipper-status'
+
+/**
+ * Shipper API / webhooks : pas de champ coût transporteur exposé
+ * (order.status, shipment.status, tracking_numbers uniquement).
+ * Les frais viennent donc de la grille tarifaire (ESTIMATE).
+ */
 
 type ProductRow = {
   uuid: string
@@ -32,6 +39,9 @@ export class ShipperService {
     private readonly transitions: OrderTransitionService,
     private readonly stageMappings: CarrierStageMappingService,
     private readonly stock: StockService,
+    @Optional()
+    @Inject(forwardRef(() => ShippingCostService))
+    private readonly shippingCosts?: ShippingCostService,
   ) {}
 
   client(apiKey: string, fetchImpl?: ShipperFetch) {
@@ -395,8 +405,18 @@ export class ShipperService {
         fulfillmentDivision1: address.division1,
         fulfillmentDivision2: address.division2,
         warehouseId: args.account.warehouseId,
+        fulfillmentAccountId: args.account.id,
+        shipmentSyncedAt: new Date(),
       },
     })
+    // Pas de coût dans l’API Shipper → grille tarifaire (ESTIMATE).
+    await this.shippingCosts
+      ?.applyEstimateFromTariff(order.id)
+      .catch((err) =>
+        this.logger.warn(
+          `Shipper tarif ${order.id}: ${err instanceof Error ? err.message : err}`,
+        ),
+      )
     await this.transitions.transition(order.id, OrderStatus.AT_FULFILLMENT, {
       tenantId: args.account.tenantId,
       actorUserId: args.actorUserId,

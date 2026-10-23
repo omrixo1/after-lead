@@ -2,6 +2,7 @@ import { BadRequestException, Injectable, NotFoundException } from '@nestjs/comm
 import type { CarrierAccount, Order } from '@prisma/client'
 
 import { PrismaService } from '../../prisma/prisma.service'
+import { ShippingCostService } from '../shipping-cost.service'
 import { IntigoClient, type IntigoFetch } from './intigo-client'
 import { IntigoService } from './intigo.service'
 import { IntigoApiError, normalizeTnPhone8 } from './intigo.types'
@@ -13,6 +14,7 @@ export class IntigoActionsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly intigo: IntigoService,
+    private readonly shippingCosts: ShippingCostService,
   ) {}
 
   private async load(tenantId: string, orderId: string, fetchImpl?: IntigoFetch) {
@@ -166,10 +168,16 @@ export class IntigoActionsService {
     acceptFee: boolean,
     actor: IntigoActor,
     fetchImpl?: IntigoFetch,
+    acceptedFee?: number | null,
   ) {
     const loaded = await this.load(tenantId, orderId, fetchImpl)
     try {
       const res = await loaded.client.relance(loaded.nid!, acceptFee)
+      if (acceptFee) {
+        await this.shippingCosts.recordRelanceFee(orderId, {
+          apiFee: acceptedFee != null && Number.isFinite(acceptedFee) ? acceptedFee : null,
+        })
+      }
       return {
         ...(await this.afterAction(tenantId, actor, 'relance', res.message || 'Relance envoyée à Intigo', loaded)),
         needsFee: false as const,

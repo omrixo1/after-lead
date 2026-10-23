@@ -402,7 +402,20 @@ export function HomePage() {
             <KpiCard label={t('home.kpi.revenue')} value={k.revenue.value} format={fmtMoney} hint={<DeltaPill delta={k.revenue.delta} />} />
             <KpiCard label={t('home.kpi.collected')} value={k.collected.value} format={fmtMoney} hint={<DeltaPill delta={k.collected.delta} />} />
             <KpiCard label={t('home.kpi.avgBasket')} value={k.avgBasket.value} format={fmtMoney} hint={<DeltaPill delta={k.avgBasket.delta} />} />
-            <KpiCard label={t('home.kpi.deliveryCostPerSale')} value={k.deliveryCostPerSale.value} format={fmtMoney} hint={<span className="inline-flex items-center gap-2">{t('home.kpi.deliveryCostKnown', { count: k.deliveryCostKnown })}<DeltaPill delta={k.deliveryCostPerSale.delta} invert /></span>} />
+            <KpiCard
+              label={t('home.kpi.deliveryCostPerSale')}
+              value={k.deliveryCostPerSale.value}
+              format={fmtMoney}
+              hint={
+                <span className="inline-flex items-center gap-2">
+                  {t('home.kpi.deliveryCostKnown', { count: k.deliveryCostKnown })}
+                  {k.deliveryCostEstimated != null && k.deliveryCostEstimated > 0
+                    ? ` · ${t('home.kpi.deliveryCostEstimated', { count: k.deliveryCostEstimated })}`
+                    : ''}
+                  <DeltaPill delta={k.deliveryCostPerSale.delta} invert />
+                </span>
+              }
+            />
           </div>
           <div className="flex flex-wrap gap-2 text-[12px] text-neutral-500 dark:text-neutral-400">
             <span className="rounded-full bg-neutral-100 px-2.5 py-1 dark:bg-neutral-800">{`${t('home.kpi.pending')} : ${numFmt.format(k.pending)} (${t('home.kpi.pendingHint')})`}</span>

@@ -49,6 +49,7 @@ model Tenant {
   courierCashEntries  CourierCashEntry[]
   company             TenantCompany?
   fulfillmentAccounts FulfillmentAccount[]
+  shippingTariffs     ShippingTariff[]
   workTeams           WorkTeam[]
   membershipBackups   MembershipBackup[]
   presenceSetting     TenantPresenceSetting?
@@ -750,8 +751,28 @@ model Order {
   /// Statut brut renvoyé par le carrier (avant mapping).
   carrierStatusRaw  String?
   carrierUpdatedAt  DateTime?
-  /// Frais de livraison facturés par le carrier (Intigo delivery_fee).
+  /// Frais de livraison (coût transporteur) — réel API si dispo, sinon estimé grille.
   deliveryFee       Decimal?       @db.Decimal(12, 3)
+  /// Frais de retour (coût).
+  returnFee         Decimal?       @db.Decimal(12, 3)
+  /// Cumul des frais de relance acceptés.
+  relanceFees       Decimal?       @db.Decimal(12, 3)
+  /// Autres frais (surcharges manuelles / API).
+  otherFees         Decimal?       @db.Decimal(12, 3)
+  /// Somme delivery+return+relance+other (dénormalisée pour analytics).
+  shippingTotalCost Decimal?       @db.Decimal(12, 3)
+  deliveryFeeSource ShippingCostSource?
+  returnFeeSource   ShippingCostSource?
+  relanceFeesSource ShippingCostSource?
+  otherFeesSource   ShippingCostSource?
+  /// Version de grille tarifaire utilisée pour l’estimé.
+  tariffVersionId   String?
+  tariffVersion     ShippingTariffVersion? @relation(fields: [tariffVersionId], references: [id], onDelete: SetNull)
+  /// Dernière lecture coût depuis l’API carrier.
+  apiFetchedAt      DateTime?
+  /// Écart |API − estimé| > seuil (TND).
+  costDiscrepancy   Boolean        @default(false)
+  costDiscrepancyAmount Decimal?   @db.Decimal(12, 3)
   /// Attribution marketing (Shopify landing_site / Woo meta).
   utmSource         String?
   utmMedium         String?
@@ -821,6 +842,8 @@ model Order {
   @@index([fulfillmentAccountId])
   @@index([fulfillmentExternalId])
   @@index([tenantId, trackingNumber])
+  @@index([tenantId, costDiscrepancy])
+  @@index([tariffVersionId])
 }
 
 /// Équipe opérationnelle (confirmation, préparation, livraison…). Distincte des équipes de dispatch d’appels.
@@ -980,6 +1003,7 @@ model FulfillmentAccount {
   products           FulfillmentProductMapping[]
   receipts           FulfillmentWebhookReceipt[]
   orders             Order[]
+  shippingTariffs    ShippingTariff[]
 
   @@unique([tenantId, provider])
   @@index([tenantId, status])
@@ -1781,6 +1805,8 @@ model TenantShippingSettings {
   packageOpenDefault       Boolean      @default(true)
   /// Décimales montants (2 ou 3).
   labelDecimals            Int          @default(3)
+  /// Seuil TND pour flag « Écart de coût » (|API − estimé|).
+  costDiscrepancyThresholdTnd Decimal @default(1) @db.Decimal(12, 3)
   updatedAt                DateTime     @updatedAt
 }
 
@@ -1799,7 +1825,7 @@ model CarrierAccount {
   settingsJson    Json?
   isDefault       Boolean   @default(false)
   active          Boolean   @default(true)
-  /// Frais de livraison par défaut si le carrier n’en renvoie pas.
+  /// Frais de livraison par défaut si le carrier n’en renvoie pas (miroir base grille).
   defaultDeliveryFee Decimal? @db.Decimal(12, 3)
   /// Compte dédié à un entrepôt (optionnel).
   warehouseId     String?
@@ -1809,6 +1835,7 @@ model CarrierAccount {
   orders          Order[]
   manifests       ShippingManifest[]
   defaultForSettings TenantShippingSettings[] @relation("DefaultCarrierAccount")
+  shippingTariffs    ShippingTariff[]
 
   @@index([tenantId])
   @@index([tenantId, carrierKey])
@@ -1954,5 +1981,71 @@ model AuditLog {
   @@index([userId, createdAt])
   @@index([actorUserId, createdAt])
   @@index([action, createdAt])
+}
+
+/// Provenance d’un montant de coût d’expédition.
+enum ShippingCostSource {
+  ESTIMATE
+  API
+  MANUAL
+}
+
+/// Grille tarifaire hybride (estimé) pour un compte transporteur / fulfillment / interne.
+model ShippingTariff {
+  id                   String              @id @default(cuid())
+  tenantId             String
+  tenant               Tenant              @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  /// Compte transporteur ; null = « Sans transporteur » (interne) ou fulfillment seul.
+  carrierAccountId     String?
+  carrierAccount       CarrierAccount?     @relation(fields: [carrierAccountId], references: [id], onDelete: Cascade)
+  /// Compte fulfillment (Shipper…) ; optionnel.
+  fulfillmentAccountId String?
+  fulfillmentAccount   FulfillmentAccount? @relation(fields: [fulfillmentAccountId], references: [id], onDelete: Cascade)
+  /// Clé de scope quand pas de compte : « internal ».
+  scopeKey             String?
+  createdAt            DateTime            @default(now())
+  updatedAt            DateTime            @updatedAt
+  versions             ShippingTariffVersion[]
+
+  @@index([tenantId])
+  @@index([tenantId, carrierAccountId])
+  @@index([tenantId, fulfillmentAccountId])
+  @@index([tenantId, scopeKey])
+}
+
+/// Version datée d’une grille (shipments utilisent la version validFrom ≤ date création).
+model ShippingTariffVersion {
+  id                      String   @id @default(cuid())
+  tariffId                String
+  tariff                  ShippingTariff @relation(fields: [tariffId], references: [id], onDelete: Cascade)
+  validFrom               DateTime @default(now())
+  /// Frais de livraison de base (TND, 3 décimales) — défaut 7.000.
+  baseDeliveryFee         Decimal  @default(7) @db.Decimal(12, 3)
+  /// true → returnFee = frais de livraison (estimé / réel selon le champ).
+  returnFeeSameAsDelivery Boolean  @default(true)
+  /// Montant fixe retour si returnFeeSameAsDelivery = false.
+  returnFee               Decimal? @db.Decimal(12, 3)
+  /// Premières N relances gratuites (Intigo : 2).
+  relanceFreeCount        Int      @default(2)
+  /// Montant fixe par relance au-delà du gratuit.
+  relanceFee              Decimal  @default(0) @db.Decimal(12, 3)
+  createdAt               DateTime @default(now())
+  zones                   ShippingTariffZone[]
+  orders                  Order[]
+
+  @@index([tariffId, validFrom])
+}
+
+/// Exception de frais par gouvernorat (et optionnellement délégation).
+model ShippingTariffZone {
+  id           String               @id @default(cuid())
+  versionId    String
+  version      ShippingTariffVersion @relation(fields: [versionId], references: [id], onDelete: Cascade)
+  governorate  String
+  delegation   String?
+  deliveryFee  Decimal              @db.Decimal(12, 3)
+
+  @@index([versionId])
+  @@index([versionId, governorate])
 }
 

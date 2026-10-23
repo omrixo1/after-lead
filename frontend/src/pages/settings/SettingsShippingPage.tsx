@@ -19,6 +19,7 @@ import {
 } from '@/lib/shipping-api'
 import { useI18n } from '@/lib/i18n'
 import { ShippingCarriersTab } from '@/pages/settings/ShippingCarriersTab'
+import { ShippingTariffPanel } from '@/pages/settings/ShippingTariffPanel'
 import { cn } from '@/lib/utils'
 import {
   SettingsDirtyBar,
@@ -49,6 +50,10 @@ function normalizeSettings(s: ShippingSettings): ShippingSettings {
     showHtVat: s.showHtVat !== false,
     packageOpenDefault: s.packageOpenDefault !== false,
     labelDecimals: s.labelDecimals === 2 ? 2 : 3,
+    costDiscrepancyThresholdTnd:
+      s.costDiscrepancyThresholdTnd != null && Number.isFinite(s.costDiscrepancyThresholdTnd)
+        ? s.costDiscrepancyThresholdTnd
+        : 1,
   }
 }
 
@@ -316,7 +321,38 @@ export function SettingsShippingPage() {
               <option value={2}>2 (ex. 79.00)</option>
             </select>
           </SettingsField>
+          <SettingsField
+            label={t('settings.shipping.tariff.discrepancyThreshold')}
+            help={t('settings.shipping.tariff.discrepancyThresholdHelp')}
+          >
+            <input
+              className={sx.control}
+              disabled={!canManage}
+              inputMode="decimal"
+              value={
+                settings.costDiscrepancyThresholdTnd != null
+                  ? String(settings.costDiscrepancyThresholdTnd)
+                  : '1'
+              }
+              onChange={(e) =>
+                setSettings((s) =>
+                  s
+                    ? {
+                        ...s,
+                        costDiscrepancyThresholdTnd: Number(e.target.value),
+                      }
+                    : s,
+                )
+              }
+            />
+          </SettingsField>
         </SettingsSection>
+
+        <ShippingTariffPanel
+          scope={{ scopeKey: 'internal' }}
+          title={t('settings.shipping.tariff.internalTitle')}
+          canManage={canManage}
+        />
       </div>
       )}
 

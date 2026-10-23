@@ -69,6 +69,18 @@ const LIST_SELECT = {
   carrierUpdatedAt: true,
   deliveryAttempts: true,
   deliveryFee: true,
+  returnFee: true,
+  relanceFees: true,
+  otherFees: true,
+  shippingTotalCost: true,
+  deliveryFeeSource: true,
+  returnFeeSource: true,
+  relanceFeesSource: true,
+  otherFeesSource: true,
+  tariffVersionId: true,
+  apiFetchedAt: true,
+  costDiscrepancy: true,
+  costDiscrepancyAmount: true,
   carrierDistrictFallback: true,
   shipmentSyncedAt: true,
   shipmentLastError: true,
@@ -1035,6 +1047,37 @@ export class OrdersService {
       deliveryFee:
         (row as { deliveryFee?: unknown }).deliveryFee != null
           ? Number((row as { deliveryFee?: unknown }).deliveryFee)
+          : null,
+      returnFee:
+        (row as { returnFee?: unknown }).returnFee != null
+          ? Number((row as { returnFee?: unknown }).returnFee)
+          : null,
+      relanceFees:
+        (row as { relanceFees?: unknown }).relanceFees != null
+          ? Number((row as { relanceFees?: unknown }).relanceFees)
+          : null,
+      otherFees:
+        (row as { otherFees?: unknown }).otherFees != null
+          ? Number((row as { otherFees?: unknown }).otherFees)
+          : null,
+      shippingTotalCost:
+        (row as { shippingTotalCost?: unknown }).shippingTotalCost != null
+          ? Number((row as { shippingTotalCost?: unknown }).shippingTotalCost)
+          : null,
+      deliveryFeeSource: (row as { deliveryFeeSource?: string | null }).deliveryFeeSource ?? null,
+      returnFeeSource: (row as { returnFeeSource?: string | null }).returnFeeSource ?? null,
+      relanceFeesSource: (row as { relanceFeesSource?: string | null }).relanceFeesSource ?? null,
+      otherFeesSource: (row as { otherFeesSource?: string | null }).otherFeesSource ?? null,
+      tariffVersionId: (row as { tariffVersionId?: string | null }).tariffVersionId ?? null,
+      apiFetchedAt: (() => {
+        const raw = (row as { apiFetchedAt?: Date | string | null }).apiFetchedAt
+        if (raw instanceof Date) return raw.toISOString()
+        return typeof raw === 'string' ? raw : null
+      })(),
+      costDiscrepancy: Boolean((row as { costDiscrepancy?: boolean }).costDiscrepancy),
+      costDiscrepancyAmount:
+        (row as { costDiscrepancyAmount?: unknown }).costDiscrepancyAmount != null
+          ? Number((row as { costDiscrepancyAmount?: unknown }).costDiscrepancyAmount)
           : null,
       carrierDistrictFallback:
         (row as { carrierDistrictFallback?: string | null }).carrierDistrictFallback ?? null,

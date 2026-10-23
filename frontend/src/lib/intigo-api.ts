@@ -176,8 +176,16 @@ export function intigoPatchParcel(token: string, orderId: string, patch: Record<
   return orderAction(token, orderId, '', patch, 'PATCH')
 }
 
-export function intigoRelance(token: string, orderId: string, acceptFee: boolean) {
-  return orderAction<IntigoRelanceResult>(token, orderId, 'relance', { accept_fee: acceptFee })
+export function intigoRelance(
+  token: string,
+  orderId: string,
+  acceptFee: boolean,
+  fee?: number | null,
+) {
+  return orderAction<IntigoRelanceResult>(token, orderId, 'relance', {
+    accept_fee: acceptFee,
+    ...(fee != null && Number.isFinite(fee) ? { fee } : {}),
+  })
 }
 
 export function intigoReportDelay(token: string, orderId: string, reason?: string) {

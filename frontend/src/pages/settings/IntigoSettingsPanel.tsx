@@ -22,6 +22,7 @@ import {
 import { fetchWarehouses, type WarehouseRow } from '@/lib/inventory-api'
 import { useI18n } from '@/lib/i18n'
 import { IntegrationStatusPill } from '@/pages/settings/integrations-ui'
+import { ShippingTariffPanel } from '@/pages/settings/ShippingTariffPanel'
 import {
   SettingsField,
   SettingsSection,
@@ -425,6 +426,11 @@ export function IntigoSettingsPanel() {
           </div>
         ) : null}
       </SettingsSection>
+
+      <ShippingTariffPanel
+        scope={{ carrierAccountId: account.accountId }}
+        canManage={isOwner || user?.membershipRole === 'TENANT_ADMIN'}
+      />
 
       {toast ? <SettingsToast message={toast.message} tone={toast.tone} onDismiss={dismiss} /> : null}
     </div>

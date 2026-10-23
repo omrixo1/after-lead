@@ -46,6 +46,7 @@ export type DashboardOverview = {
     deliveryCostPerSale: KpiValue
     deliveryCost: number
     deliveryCostKnown: number
+    deliveryCostEstimated?: number
   }
   rates: {
     confirmation: RateValue

@@ -236,10 +236,18 @@ export class IntigoController {
   async relance(
     @Req() req: AuthedRequest,
     @Param('orderId') orderId: string,
-    @Body() body: { accept_fee?: boolean },
+    @Body() body: { accept_fee?: boolean; fee?: number },
   ) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
-    return this.actions.relance(tenantId, orderId, Boolean(body?.accept_fee), this.actor(req))
+    const fee = body?.fee != null ? Number(body.fee) : null
+    return this.actions.relance(
+      tenantId,
+      orderId,
+      Boolean(body?.accept_fee),
+      this.actor(req),
+      undefined,
+      fee != null && Number.isFinite(fee) ? fee : null,
+    )
   }
 
   @RequirePermission('delivery.manage', 'orders.manage')

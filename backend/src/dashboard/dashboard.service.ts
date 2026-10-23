@@ -103,6 +103,8 @@ type OrderRow = {
   total: Prisma.Decimal | number
   codCollectedAmount: Prisma.Decimal | number | null
   deliveryFee: Prisma.Decimal | number | null
+  shippingTotalCost?: Prisma.Decimal | number | null
+  deliveryFeeSource?: string | null
   customerPhone: string
   shippingGov: string | null
   carrier: string | null
@@ -191,6 +193,7 @@ export class DashboardService {
         ),
         deliveryCost: period.counts.deliveryCost,
         deliveryCostKnown: period.counts.deliveryCostKnown,
+        deliveryCostEstimated: period.counts.deliveryCostEstimated,
       },
       rates: {
         confirmation: {
@@ -305,7 +308,7 @@ export class DashboardService {
     type Agg = {
       orders: number; ordersAmount: number; confirmed: number; shipped: number
       delivered: number; returned: number; cancelled: number; revenue: number
-      collected: number; deliveryCost: number; deliveryCostKnown: number
+      collected: number; deliveryCost: number; deliveryCostKnown: number; deliveryCostEstimated: number
     }
     const agg = (
       await this.prisma.$queryRaw<Agg[]>(Prisma.sql`
@@ -319,8 +322,9 @@ export class DashboardService {
           COUNT(*) FILTER (WHERE o."status" = 'CANCELLED')::int AS "cancelled",
           COALESCE(SUM(o."total") FILTER (WHERE o."status" IN ${deliveredIn}), 0)::float8 AS "revenue",
           COALESCE(SUM(COALESCE(o."codCollectedAmount", o."total")) FILTER (WHERE o."status" = 'PAID'), 0)::float8 AS "collected",
-          COALESCE(SUM(o."deliveryFee") FILTER (WHERE o."status" IN ${shippedIn} AND o."deliveryFee" IS NOT NULL), 0)::float8 AS "deliveryCost",
-          COUNT(*) FILTER (WHERE o."status" IN ${shippedIn} AND o."deliveryFee" IS NOT NULL)::int AS "deliveryCostKnown"
+          COALESCE(SUM(COALESCE(o."shippingTotalCost", o."deliveryFee")) FILTER (WHERE o."status" IN ${shippedIn} AND COALESCE(o."shippingTotalCost", o."deliveryFee") IS NOT NULL), 0)::float8 AS "deliveryCost",
+          COUNT(*) FILTER (WHERE o."status" IN ${shippedIn} AND COALESCE(o."shippingTotalCost", o."deliveryFee") IS NOT NULL)::int AS "deliveryCostKnown",
+          COUNT(*) FILTER (WHERE o."status" IN ${shippedIn} AND o."deliveryFee" IS NOT NULL AND (o."deliveryFeeSource" IS NULL OR o."deliveryFeeSource" = 'ESTIMATE'))::int AS "deliveryCostEstimated"
         FROM "Order" o
         WHERE o."tenantId" = ${tenantId} AND o."createdAt" >= ${from} AND o."createdAt" < ${to}
           ${this.filterSql(f)}
@@ -328,7 +332,7 @@ export class DashboardService {
     )[0]
     const { dupIds, testIds } = await this.fetchFlagIds(tenantId, f, from, to)
 
-    let { confirmed, shipped, delivered, returned, cancelled, revenue, collected, deliveryCost, deliveryCostKnown } = agg
+    let { confirmed, shipped, delivered, returned, cancelled, revenue, collected, deliveryCost, deliveryCostKnown, deliveryCostEstimated } = agg
     if (f.dateBase === 'action') {
       const grouped = await this.prisma.$queryRaw<Array<{ s: OrderStatus; n: number }>>(Prisma.sql`
         SELECT h."toStatus" AS "s", COUNT(DISTINCT h."orderId")::int AS "n"
@@ -366,11 +370,20 @@ export class DashboardService {
         this.statusIn([OrderStatus.PAID]),
       )
       deliveryCost = await sumOver(
-        `COALESCE(SUM(o."deliveryFee"), 0)::float8`,
+        `COALESCE(SUM(COALESCE(o."shippingTotalCost", o."deliveryFee")), 0)::float8`,
         handedIn,
       )
       deliveryCostKnown = Math.round(
-        await sumOver(`COUNT(*) FILTER (WHERE o."deliveryFee" IS NOT NULL)::float8`, handedIn),
+        await sumOver(
+          `COUNT(*) FILTER (WHERE COALESCE(o."shippingTotalCost", o."deliveryFee") IS NOT NULL)::float8`,
+          handedIn,
+        ),
+      )
+      deliveryCostEstimated = Math.round(
+        await sumOver(
+          `COUNT(*) FILTER (WHERE o."deliveryFee" IS NOT NULL AND (o."deliveryFeeSource" IS NULL OR o."deliveryFeeSource" = 'ESTIMATE'))::float8`,
+          handedIn,
+        ),
       )
     }
 
@@ -397,6 +410,7 @@ export class DashboardService {
       avgBasket: delivered ? revenue / delivered : 0,
       deliveryCost,
       deliveryCostKnown,
+      deliveryCostEstimated: deliveryCostEstimated ?? 0,
       deliveryCostPerSale: shipped ? deliveryCost / shipped : 0,
     }
   }
@@ -442,6 +456,8 @@ export class DashboardService {
         SELECT o."id", o."status", o."total"::float8 AS "total",
                o."codCollectedAmount"::float8 AS "codCollectedAmount",
                o."deliveryFee"::float8 AS "deliveryFee",
+               o."shippingTotalCost"::float8 AS "shippingTotalCost",
+               o."deliveryFeeSource"::text AS "deliveryFeeSource",
                o."customerPhone", o."shippingGov", o."carrier", o."fulfillmentAccountId",
                o."tags", o."createdAt", o."confirmedAt"
         FROM "Order" o
@@ -579,8 +595,13 @@ export class DashboardService {
     const testOrders = orders.filter((o) => testIds.has(o.id) && !dupIds.has(o.id)).length
     const realOrders = orders.length - duplicates - testOrders
     const revenue = deliveredOrders.reduce((s, o) => s + num(o.total), 0)
-    const deliveryCostRows = shippedOrders.filter((o) => o.deliveryFee != null)
-    const deliveryCost = deliveryCostRows.reduce((s, o) => s + num(o.deliveryFee), 0)
+    const effectiveFee = (o: OrderRow) =>
+      o.shippingTotalCost != null ? num(o.shippingTotalCost) : o.deliveryFee != null ? num(o.deliveryFee) : null
+    const deliveryCostRows = shippedOrders.filter((o) => effectiveFee(o) != null)
+    const deliveryCost = deliveryCostRows.reduce((s, o) => s + (effectiveFee(o) ?? 0), 0)
+    const deliveryCostEstimated = deliveryCostRows.filter(
+      (o) => o.deliveryFeeSource == null || o.deliveryFeeSource === 'ESTIMATE',
+    ).length
 
     const counts = {
       orders: orders.length,
@@ -600,6 +621,7 @@ export class DashboardService {
       avgBasket: delivered ? revenue / delivered : 0,
       deliveryCost,
       deliveryCostKnown: deliveryCostRows.length,
+      deliveryCostEstimated,
       deliveryCostPerSale: shipped ? deliveryCost / shipped : 0,
     }
 

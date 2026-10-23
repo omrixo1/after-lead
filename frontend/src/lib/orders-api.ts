@@ -67,6 +67,18 @@ export type OrderListItem = {
   carrierUpdatedAt?: string | null
   deliveryAttempts?: number
   deliveryFee?: number | null
+  returnFee?: number | null
+  relanceFees?: number | null
+  otherFees?: number | null
+  shippingTotalCost?: number | null
+  deliveryFeeSource?: 'ESTIMATE' | 'API' | 'MANUAL' | null
+  returnFeeSource?: 'ESTIMATE' | 'API' | 'MANUAL' | null
+  relanceFeesSource?: 'ESTIMATE' | 'API' | 'MANUAL' | null
+  otherFeesSource?: 'ESTIMATE' | 'API' | 'MANUAL' | null
+  tariffVersionId?: string | null
+  apiFetchedAt?: string | null
+  costDiscrepancy?: boolean
+  costDiscrepancyAmount?: number | null
   carrierDistrictFallback?: string | null
   shipmentSyncedAt?: string | null
   shipmentLastError?: string | null

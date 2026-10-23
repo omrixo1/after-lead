@@ -108,12 +108,34 @@ function prismaStub(orders: Array<Record<string, unknown>> = []) {
   return { prisma, events, audits, updates }
 }
 
+function costsStub() {
+  return {
+    applyEstimateFromTariff: jest.fn(async () => undefined),
+    applyApiDeliveryFee: jest.fn(async () => undefined),
+    recordRelanceFee: jest.fn(async () => undefined),
+    isFinalStatus: (s: string) =>
+      s === 'DELIVERED' || s === 'RETURNED' || s === 'CANCELLED',
+  }
+}
+
+function tariffsStub() {
+  return {
+    ensureTariff: jest.fn(async () => ({})),
+    getOrCreateView: jest.fn(async () => ({
+      current: { relanceFreeCount: 2 },
+    })),
+    publishVersion: jest.fn(async () => ({})),
+  }
+}
+
 function service(prisma: object, transitions = { transition: jest.fn(async () => ({})) }) {
   return new IntigoService(
     prisma as never,
     cryptoStub() as never,
     transitions as never,
     { resolveStageId: jest.fn(async () => null) } as never,
+    costsStub() as never,
+    tariffsStub() as never,
   )
 }
 
@@ -344,14 +366,16 @@ describe('Intigo relance — flux 402', () => {
       throw new Error(`URL inattendue ${url}`)
     })
     const svc = service(prisma)
-    const actions = new IntigoActionsService(prisma as never, svc)
+    const costs = costsStub()
+    const actions = new IntigoActionsService(prisma as never, svc, costs as never)
     const actor = { userId: 'u1', email: 'owner@erp.tn' }
 
     const first = await actions.relance('t1', 'ord-9', false, actor, impl)
     expect(first).toMatchObject({ ok: false, needsFee: true, fee: 5 })
 
-    const second = await actions.relance('t1', 'ord-9', true, actor, impl)
+    const second = await actions.relance('t1', 'ord-9', true, actor, impl, 5)
     expect(second).toMatchObject({ ok: true, needsFee: false })
+    expect(costs.recordRelanceFee).toHaveBeenCalledWith('ord-9', { apiFee: 5 })
     expect(audits.some((a) => a.action === 'intigo.relance')).toBe(true)
     expect(events.some((e) => e.message === 'Relance programmée')).toBe(true)
   })

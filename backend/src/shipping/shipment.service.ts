@@ -32,6 +32,7 @@ import type {
   PrintLabelsPayload,
   PrintPickingPayload,
 } from './print-payload.types'
+import { ShippingCostService } from './shipping-cost.service'
 import { ShippingSettingsService } from './shipping-settings.service'
 
 export type OrphanFulfillmentRepairAction = 'fixed' | 'awaiting_stock' | 'skipped' | 'failed'
@@ -142,6 +143,7 @@ export class ShipmentService {
     private readonly transitions: OrderTransitionService,
     private readonly company: TenantCompanyService,
     private readonly stock: StockService,
+    private readonly shippingCosts: ShippingCostService,
     @Optional() private readonly intigo?: IntigoService,
     @Optional() private readonly intigoActions?: IntigoActionsService,
   ) {}
@@ -1546,6 +1548,7 @@ export class ShipmentService {
           labelUrl: null,
         },
       })
+      await this.shippingCosts.applyEstimateFromTariff(order.id)
       return {
         orderId: order.id,
         trackingNumber,
@@ -1600,6 +1603,12 @@ export class ShipmentService {
         labelUrl,
       },
     })
+    // Intigo remplit déjà via persistCreateOutcome ; sinon grille ESTIMATE.
+    if (account.carrierKey !== 'intigo') {
+      await this.shippingCosts.applyEstimateFromTariff(order.id, {
+        carrierAccountId: account.id,
+      })
+    }
 
     return {
       orderId: order.id,

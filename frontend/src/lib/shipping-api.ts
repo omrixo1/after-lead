@@ -16,6 +16,7 @@ export type ShippingSettings = {
   showHtVat: boolean
   packageOpenDefault: boolean
   labelDecimals: number
+  costDiscrepancyThresholdTnd?: number
 }
 
 export type CarrierCapabilities = {

@@ -27,7 +27,9 @@ import { TenantContextService } from '../common/tenant/tenant-context.service'
 import { CarrierAccountsService } from './carrier-accounts.service'
 import { ManifestShippingService } from './manifest-shipping.service'
 import { ShipmentService } from './shipment.service'
+import { ShippingCostService } from './shipping-cost.service'
 import { ShippingSettingsService } from './shipping-settings.service'
+import { ShippingTariffService } from './shipping-tariff.service'
 
 type AuthedRequest = Request & { user: JwtPayloadUser }
 
@@ -45,6 +47,8 @@ export class ShippingController {
     private readonly accounts: CarrierAccountsService,
     private readonly shipments: ShipmentService,
     private readonly manifests: ManifestShippingService,
+    private readonly tariffs: ShippingTariffService,
+    private readonly costs: ShippingCostService,
     private readonly tenantContext: TenantContextService,
   ) {}
 
@@ -110,6 +114,128 @@ export class ShippingController {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
     const acc = await this.accounts.ensureInternalDefault(tenantId)
     return { id: acc.id, carrierKey: acc.carrierKey, name: acc.name }
+  }
+
+  /** Grille tarifaire d’un compte transporteur / fulfillment / interne. */
+  @RequirePermission('delivery.view')
+  @Get('tariffs')
+  async getTariff(
+    @Req() req: AuthedRequest,
+    @Query('carrierAccountId') carrierAccountId?: string,
+    @Query('fulfillmentAccountId') fulfillmentAccountId?: string,
+    @Query('scopeKey') scopeKey?: string,
+  ) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    const scope = carrierAccountId
+      ? { carrierAccountId }
+      : fulfillmentAccountId
+        ? { fulfillmentAccountId }
+        : { scopeKey: scopeKey?.trim() || 'internal' }
+    return this.tariffs.getOrCreateView(tenantId, scope)
+  }
+
+  @RequirePermission('delivery.manage')
+  @Post('tariffs')
+  @TenantRoles(...MANAGERS)
+  async publishTariff(
+    @Req() req: AuthedRequest,
+    @Body()
+    body: {
+      carrierAccountId?: string | null
+      fulfillmentAccountId?: string | null
+      scopeKey?: string | null
+      validFrom?: string
+      baseDeliveryFee: number
+      returnFeeSameAsDelivery: boolean
+      returnFee?: number | null
+      relanceFreeCount: number
+      relanceFee: number
+      zones?: Array<{ governorate: string; delegation?: string | null; deliveryFee: number }>
+    },
+  ) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    const scope = body.carrierAccountId
+      ? { carrierAccountId: body.carrierAccountId }
+      : body.fulfillmentAccountId
+        ? { fulfillmentAccountId: body.fulfillmentAccountId }
+        : { scopeKey: body.scopeKey?.trim() || 'internal' }
+    return this.tariffs.publishVersion(
+      tenantId,
+      scope,
+      {
+        validFrom: body.validFrom,
+        baseDeliveryFee: Number(body.baseDeliveryFee),
+        returnFeeSameAsDelivery: Boolean(body.returnFeeSameAsDelivery),
+        returnFee: body.returnFee != null ? Number(body.returnFee) : null,
+        relanceFreeCount: Number(body.relanceFreeCount ?? 2),
+        relanceFee: Number(body.relanceFee ?? 0),
+        zones: body.zones,
+      },
+      req.user.membershipRole!,
+    )
+  }
+
+  /** Estimés par transporteur pour le gouvernorat d’une commande (helper préparation). */
+  @RequirePermission('delivery.view', 'orders.view')
+  @Get('tariffs/estimates')
+  async tariffEstimates(
+    @Req() req: AuthedRequest,
+    @Query('governorate') governorate?: string,
+    @Query('delegation') delegation?: string,
+    @Query('carrierAccountIds') carrierAccountIds?: string,
+  ) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    const ids = (carrierAccountIds ?? '')
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean)
+    const accounts =
+      ids.length > 0
+        ? ids
+        : (await this.accounts.list(tenantId)).map((a) => a.id)
+    return {
+      items: await this.tariffs.estimatesForCarriers(
+        tenantId,
+        accounts,
+        governorate ?? null,
+        delegation ?? null,
+      ),
+    }
+  }
+
+  @RequirePermission('delivery.view')
+  @Get('costs/discrepancies')
+  async costDiscrepancies(@Req() req: AuthedRequest) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    const [items, suggestions] = await Promise.all([
+      this.costs.listDiscrepancies(tenantId),
+      this.costs.repeatedGapSuggestions(tenantId),
+    ])
+    return { items, suggestions }
+  }
+
+  @RequirePermission('delivery.manage')
+  @Patch('orders/:orderId/costs')
+  @TenantRoles(...MANAGERS)
+  async patchOrderCosts(
+    @Req() req: AuthedRequest,
+    @Param('orderId') orderId: string,
+    @Body()
+    body: {
+      deliveryFee?: number | null
+      returnFee?: number | null
+      relanceFees?: number | null
+      otherFees?: number | null
+    },
+  ) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    return this.costs.manualOverride(
+      tenantId,
+      orderId,
+      req.user.membershipRole!,
+      { userId: req.user.sub, email: req.user.email },
+      body,
+    )
   }
 
   @RequirePermission('delivery.manage')

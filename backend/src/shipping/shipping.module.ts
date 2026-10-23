@@ -21,7 +21,9 @@ import { LabelPdfService } from './label-pdf.service'
 import { ManifestShippingService } from './manifest-shipping.service'
 import { ShipmentService } from './shipment.service'
 import { ShippingController } from './shipping.controller'
+import { ShippingCostService } from './shipping-cost.service'
 import { ShippingSettingsService } from './shipping-settings.service'
+import { ShippingTariffService } from './shipping-tariff.service'
 
 @Module({
   imports: [
@@ -35,6 +37,8 @@ import { ShippingSettingsService } from './shipping-settings.service'
   providers: [
     LabelPdfService,
     InternalDeliveryAdapter,
+    ShippingTariffService,
+    ShippingCostService,
     IntigoService,
     IntigoActionsService,
     IntigoAdapter,
@@ -54,6 +58,8 @@ import { ShippingSettingsService } from './shipping-settings.service'
     CarrierRegistry,
     ShippingSettingsService,
     CarrierAccountsService,
+    ShippingTariffService,
+    ShippingCostService,
     IntigoService,
     IntigoActionsService,
     LabelPdfService,
