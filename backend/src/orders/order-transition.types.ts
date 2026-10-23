@@ -22,6 +22,8 @@ export type TransitionSource =
   | 'shipping'
   /** Point de vente (caisse) — encaissement immédiat autorisé. */
   | 'pos'
+  /** Rapprochement encaissements COD (module Finance). */
+  | 'reconciliation'
 
 export type ReturnLineDecision = {
   /** Index dans order.lines, ou variantId si index absent. */

@@ -581,7 +581,7 @@ export class OrderTransitionService implements OnModuleInit {
       }
       return
     }
-    if (['shipping', 'scan', 'courier', 'system', 'undo'].includes(ctx.source)) return
+    if (['shipping', 'scan', 'courier', 'system', 'undo', 'reconciliation'].includes(ctx.source)) return
     const isManager = ctx.actorRole === 'OWNER' || ctx.actorRole === 'TENANT_ADMIN'
     const amount = ctx.codCollection?.amount
     const reference = ctx.codCollection?.reference?.trim()

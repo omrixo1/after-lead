@@ -117,11 +117,11 @@ const PosSettingsPage = lazy(() =>
 const PosProductsPage = lazy(() =>
   import('@/pages/pos/PosProductsPage').then((m) => ({ default: m.PosProductsPage })),
 )
-const AnalyticsIndexPage = lazy(() =>
-  import('@/pages/analytics/AnalyticsIndexPage').then((m) => ({ default: m.AnalyticsIndexPage })),
-)
 const AnalyticsReportPage = lazy(() =>
   import('@/pages/analytics/AnalyticsReportPage').then((m) => ({ default: m.AnalyticsReportPage })),
+)
+const FinancePage = lazy(() =>
+  import('@/pages/finance/FinancePage').then((m) => ({ default: m.FinancePage })),
 )
 const SettingsCompanyPage = lazy(() =>
   import('@/pages/settings/SettingsCompanyPage').then((m) => ({
@@ -580,13 +580,7 @@ const router = createBrowserRouter([
               },
               {
                 path: 'analytics',
-                element: (
-                  <PermissionGate anyOf={['analytics.view']}>
-                    <LazyOutlet fallback={<TableRouteFallback />}>
-                      <AnalyticsIndexPage />
-                    </LazyOutlet>
-                  </PermissionGate>
-                ),
+                element: <Navigate to="/app/analytics/commandes" replace />,
               },
               {
                 path: 'analytics/:reportPath',
@@ -594,6 +588,20 @@ const router = createBrowserRouter([
                   <PermissionGate anyOf={['analytics.view']}>
                     <LazyOutlet fallback={<TableRouteFallback />}>
                       <AnalyticsReportPage />
+                    </LazyOutlet>
+                  </PermissionGate>
+                ),
+              },
+              {
+                path: 'finance',
+                element: <Navigate to="/app/finance/vue-ensemble" replace />,
+              },
+              {
+                path: 'finance/:section',
+                element: (
+                  <PermissionGate anyOf={['finance.view']}>
+                    <LazyOutlet fallback={<TableRouteFallback />}>
+                      <FinancePage />
                     </LazyOutlet>
                   </PermissionGate>
                 ),

@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
-import { BarChart3, Home, Package, Settings, ShoppingCart } from 'lucide-react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { BarChart3, Home, Package, Settings, ShoppingCart, Wallet } from 'lucide-react'
 import { NavLink, Outlet, useLocation } from 'react-router-dom'
 
 import { MotionPage } from '@afterlead/ui'
@@ -21,6 +21,7 @@ import {
   NavTreeLink,
   navTreeChildDarkActiveClass,
   navTreeChildDarkClass,
+  navTreeChildrenClass,
 } from '@/components/layout/nav-tree'
 import { ShellTopbar } from '@/components/layout/shell-topbar'
 import { UserMenu } from '@/components/layout/user-menu'
@@ -37,7 +38,6 @@ type ProductsNavItem = { to: string; key: MessageKey; end?: boolean; badge?: 'un
 type AnalyticsNavItem = { to: string; key: MessageKey; end?: boolean }
 
 const ANALYTICS_CHILDREN: AnalyticsNavItem[] = [
-  { to: '/app/analytics', key: 'nav.analytics.overview', end: true },
   { to: '/app/analytics/commandes', key: 'analytics.orders.title' },
   { to: '/app/analytics/produits', key: 'analytics.products.title' },
   { to: '/app/analytics/agents', key: 'analytics.agents.title' },
@@ -46,6 +46,21 @@ const ANALYTICS_CHILDREN: AnalyticsNavItem[] = [
   { to: '/app/analytics/presence', key: 'analytics.presence.title' },
   { to: '/app/analytics/livraison', key: 'analytics.delivery.title' },
 ]
+
+const ANALYTICS_HOME = '/app/analytics/commandes'
+
+type FinanceNavItem = { to: string; key: MessageKey; end?: boolean }
+
+const FINANCE_CHILDREN: FinanceNavItem[] = [
+  { to: '/app/finance/vue-ensemble', key: 'finance.overview.title' },
+  { to: '/app/finance/encaissements', key: 'finance.remittances.title' },
+  { to: '/app/finance/depenses', key: 'finance.expenses.title' },
+  { to: '/app/finance/salaires', key: 'finance.payroll.title' },
+  { to: '/app/finance/achats', key: 'finance.purchases.title' },
+  { to: '/app/finance/rapports', key: 'finance.reports.title' },
+]
+
+const FINANCE_HOME = '/app/finance/vue-ensemble'
 
 const ORDERS_CHILDREN: OrdersNavItem[] = [
   { to: '/app/orders', key: 'nav.orders.list', end: true, viewPermission: 'orders.view' },
@@ -92,6 +107,7 @@ export function AppShell() {
   const ordersActive = location.pathname.startsWith('/app/orders')
   const productsActive = location.pathname.startsWith('/app/products')
   const analyticsActive = location.pathname.startsWith('/app/analytics')
+  const financeActive = location.pathname.startsWith('/app/finance')
   // Groupes dépliables : défaut ouverts, préférence partagée (local +
   // profil). Le clic sur l’en-tête fait toujours foi, même dans la section
   // consultée (le groupe actif s’ouvre à l’arrivée, puis se replie
@@ -103,9 +119,15 @@ export function AppShell() {
     'analytics',
     analyticsActive,
   )
+  const { open: financeOpen, onToggle: toggleFinance } = useNavGroupState(
+    token,
+    'finance',
+    financeActive,
+  )
   const ordersAnchorRef = useRef<HTMLDivElement | null>(null)
   const productsAnchorRef = useRef<HTMLDivElement | null>(null)
   const analyticsAnchorRef = useRef<HTMLDivElement | null>(null)
+  const financeAnchorRef = useRef<HTMLDivElement | null>(null)
   const [unmappedCount, setUnmappedCount] = useState(0)
 
   useEffect(() => {
@@ -172,6 +194,43 @@ export function AppShell() {
     [access],
   )
 
+  const navScrollRef = useRef<HTMLDivElement | null>(null)
+  const [navFade, setNavFade] = useState({ top: false, bottom: false })
+
+  const updateNavFade = useCallback(() => {
+    const el = navScrollRef.current
+    if (!el) return
+    const { scrollTop, scrollHeight, clientHeight } = el
+    const canScroll = scrollHeight > clientHeight + 1
+    setNavFade({
+      top: canScroll && scrollTop > 2,
+      bottom: canScroll && scrollTop + clientHeight < scrollHeight - 2,
+    })
+  }, [])
+
+  useEffect(() => {
+    updateNavFade()
+    const el = navScrollRef.current
+    if (!el) return
+    const ro = new ResizeObserver(() => updateNavFade())
+    ro.observe(el)
+    if (el.firstElementChild) ro.observe(el.firstElementChild)
+    return () => ro.disconnect()
+  }, [updateNavFade, collapsed, ordersOpen, productsOpen, analyticsOpen, ordersChildren.length, productsChildren.length])
+
+  useEffect(() => {
+    const root = navScrollRef.current
+    if (!root) return
+    const active =
+      root.querySelector<HTMLElement>('.navtree-active') ??
+      root.querySelector<HTMLElement>('[aria-current="page"]')
+    if (!active) return
+    active.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'smooth' })
+    // Laisser le layout se stabiliser (groupe qui s’ouvre) puis recalculer les fades.
+    const id = window.setTimeout(updateNavFade, 220)
+    return () => window.clearTimeout(id)
+  }, [location.pathname, ordersOpen, productsOpen, analyticsOpen, updateNavFade])
+
   return (
     <ShellFrame
       collapsed={collapsed}
@@ -179,8 +238,14 @@ export function AppShell() {
         <>
           <SidebarBrand collapsed={collapsed} onToggle={toggle} />
           <SidebarSearch collapsed={collapsed} />
+          <div className="relative min-h-0 flex-1">
+            <div
+              ref={navScrollRef}
+              onScroll={updateNavFade}
+              className="sidebar-nav-scroll absolute inset-0 overflow-x-hidden overflow-y-auto"
+            >
           <nav
-            className="flex min-h-0 flex-1 flex-col gap-[2px] overflow-x-hidden overflow-y-auto"
+            className="flex flex-col gap-[2px] pb-1"
             aria-label={t('nav.app')}
           >
             <NavLink
@@ -204,12 +269,123 @@ export function AppShell() {
                 <span className={sidebarFadeClass(false)}>{t('nav.home')}</span>
               )}
             </NavLink>
+
+            {canSee('analytics.view') ? (
+              <NavTreeGroup
+                tone="dark"
+                anchorRef={analyticsAnchorRef}
+                svgClassName="text-neutral-600"
+                className="flex flex-col gap-[2px]"
+              >
+                <div ref={analyticsAnchorRef} className="flex items-center gap-[2px]">
+                  {collapsed ? (
+                    <NavLink
+                      to={ANALYTICS_HOME}
+                      title={t('nav.analytics')}
+                      className={({ isActive }) =>
+                        cn(
+                          shellNavClass({ isActive: isActive || analyticsActive, collapsed }),
+                          'min-w-0 flex-1',
+                        )
+                      }
+                    >
+                      <BarChart3 />
+                      <span className="sr-only">{t('nav.analytics')}</span>
+                    </NavLink>
+                  ) : (
+                    <NavTreeGroupHeader
+                      tone="dark"
+                      title={t('nav.analytics')}
+                      ariaLabel={t('nav.analytics.toggle')}
+                      open={analyticsOpen}
+                      onToggle={toggleAnalytics}
+                      icon={<BarChart3 />}
+                      label={t('nav.analytics')}
+                      className="min-w-0 flex-1"
+                    />
+                  )}
+                </div>
+                {!collapsed ? (
+                  <NavTreeCollapse open={analyticsOpen}>
+                    <div className={navTreeChildrenClass}>
+                      {ANALYTICS_CHILDREN.map((item) => (
+                        <NavTreeLink
+                          key={item.to}
+                          to={item.to}
+                          end={item.end}
+                          className={childLinkClass}
+                          activeClassName={childPillClass}
+                        >
+                          <span className={sidebarFadeClass(false)}>{t(item.key)}</span>
+                        </NavTreeLink>
+                      ))}
+                    </div>
+                  </NavTreeCollapse>
+                ) : null}
+              </NavTreeGroup>
+            ) : null}
+
+            {canSee('finance.view') ? (
+              <NavTreeGroup
+                tone="dark"
+                anchorRef={financeAnchorRef}
+                svgClassName="text-neutral-600"
+                className="flex flex-col gap-[2px]"
+              >
+                <div ref={financeAnchorRef} className="flex items-center gap-[2px]">
+                  {collapsed ? (
+                    <NavLink
+                      to={FINANCE_HOME}
+                      title={t('nav.finance')}
+                      className={({ isActive }) =>
+                        cn(
+                          shellNavClass({ isActive: isActive || financeActive, collapsed }),
+                          'min-w-0 flex-1',
+                        )
+                      }
+                    >
+                      <Wallet />
+                      <span className="sr-only">{t('nav.finance')}</span>
+                    </NavLink>
+                  ) : (
+                    <NavTreeGroupHeader
+                      tone="dark"
+                      title={t('nav.finance')}
+                      ariaLabel={t('nav.finance.toggle')}
+                      open={financeOpen}
+                      onToggle={toggleFinance}
+                      icon={<Wallet />}
+                      label={t('nav.finance')}
+                      className="min-w-0 flex-1"
+                    />
+                  )}
+                </div>
+                {!collapsed ? (
+                  <NavTreeCollapse open={financeOpen}>
+                    <div className={navTreeChildrenClass}>
+                      {FINANCE_CHILDREN.map((item) => (
+                        <NavTreeLink
+                          key={item.to}
+                          to={item.to}
+                          end={item.end}
+                          className={childLinkClass}
+                          activeClassName={childPillClass}
+                        >
+                          <span className={sidebarFadeClass(false)}>{t(item.key)}</span>
+                        </NavTreeLink>
+                      ))}
+                    </div>
+                  </NavTreeCollapse>
+                ) : null}
+              </NavTreeGroup>
+            ) : null}
+
             {ordersChildren.length > 0 ? (
               <NavTreeGroup
                 tone="dark"
                 anchorRef={ordersAnchorRef}
                 svgClassName="text-neutral-600"
-                                className="flex flex-col gap-[2px]"
+                className="flex flex-col gap-[2px]"
               >
                 <div ref={ordersAnchorRef} className="flex items-center gap-[2px]">
                   {collapsed ? (
@@ -242,7 +418,7 @@ export function AppShell() {
                 </div>
                 {!collapsed ? (
                   <NavTreeCollapse open={ordersOpen}>
-                    <div className="flex flex-col gap-[2px] ps-[36px]">
+                    <div className={navTreeChildrenClass}>
                       {ordersChildren.map((item) => (
                         <NavTreeLink
                           key={item.to}
@@ -265,7 +441,7 @@ export function AppShell() {
                 tone="dark"
                 anchorRef={productsAnchorRef}
                 svgClassName="text-neutral-600"
-                                className="flex flex-col gap-[2px]"
+                className="flex flex-col gap-[2px]"
               >
                 <div ref={productsAnchorRef} className="flex items-center gap-[2px]">
                   {collapsed ? (
@@ -298,7 +474,7 @@ export function AppShell() {
                 </div>
                 {!collapsed ? (
                   <NavTreeCollapse open={productsOpen}>
-                    <div className="flex flex-col gap-[2px] ps-[36px]">
+                    <div className={navTreeChildrenClass}>
                       {productsChildren.map((item) => (
                         <NavTreeLink
                           key={item.to}
@@ -318,64 +494,24 @@ export function AppShell() {
                 ) : null}
               </NavTreeGroup>
             ) : null}
-
-            {canSee('analytics.view') ? (
-              <NavTreeGroup
-                tone="dark"
-                anchorRef={analyticsAnchorRef}
-                svgClassName="text-neutral-600"
-                className="flex flex-col gap-[2px]"
-              >
-                <div ref={analyticsAnchorRef} className="flex items-center gap-[2px]">
-                  {collapsed ? (
-                    <NavLink
-                      to="/app/analytics"
-                      end
-                      title={t('nav.analytics')}
-                      className={({ isActive }) =>
-                        cn(
-                          shellNavClass({ isActive: isActive || analyticsActive, collapsed }),
-                          'min-w-0 flex-1',
-                        )
-                      }
-                    >
-                      <BarChart3 />
-                      <span className="sr-only">{t('nav.analytics')}</span>
-                    </NavLink>
-                  ) : (
-                    <NavTreeGroupHeader
-                      tone="dark"
-                      title={t('nav.analytics')}
-                      ariaLabel={t('nav.analytics.toggle')}
-                      open={analyticsOpen}
-                      onToggle={toggleAnalytics}
-                      icon={<BarChart3 />}
-                      label={t('nav.analytics')}
-                      className="min-w-0 flex-1"
-                    />
-                  )}
-                </div>
-                {!collapsed ? (
-                  <NavTreeCollapse open={analyticsOpen}>
-                    <div className="flex flex-col gap-[2px] ps-[36px]">
-                      {ANALYTICS_CHILDREN.map((item) => (
-                        <NavTreeLink
-                          key={item.to}
-                          to={item.to}
-                          end={item.end}
-                          className={childLinkClass}
-                          activeClassName={childPillClass}
-                        >
-                          <span className={sidebarFadeClass(false)}>{t(item.key)}</span>
-                        </NavTreeLink>
-                      ))}
-                    </div>
-                  </NavTreeCollapse>
-                ) : null}
-              </NavTreeGroup>
-            ) : null}
           </nav>
-          <div className="mt-[8px] flex flex-col gap-[2px]">
+            </div>
+            <div
+              aria-hidden
+              className={cn(
+                'pointer-events-none absolute inset-x-0 top-0 z-10 h-5 bg-gradient-to-b from-[#0a0a0a] to-transparent transition-opacity duration-150',
+                navFade.top ? 'opacity-100' : 'opacity-0',
+              )}
+            />
+            <div
+              aria-hidden
+              className={cn(
+                'pointer-events-none absolute inset-x-0 bottom-0 z-10 h-5 bg-gradient-to-t from-[#0a0a0a] to-transparent transition-opacity duration-150',
+                navFade.bottom ? 'opacity-100' : 'opacity-0',
+              )}
+            />
+          </div>
+          <div className="mt-[8px] flex shrink-0 flex-col gap-[2px]">
             <NavLink
               to="/app/pos"
               title={t('nav.pos')}

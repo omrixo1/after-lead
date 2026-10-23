@@ -50,6 +50,9 @@ export const PERMISSIONS: PermissionDef[] = [
   { key: 'settings.manage', module: 'settings', moduleLabel: 'Réglages', label: 'Gérer', description: 'Modifier les réglages de l’espace.' },
   // Analytique
   { key: 'analytics.view', module: 'analytics', moduleLabel: 'Analytique', label: 'Voir', description: 'Voir les rapports analytiques (AGENT : uniquement le sien).' },
+  // Finance (gestion — OWNER / TENANT_ADMIN par défaut via rôles)
+  { key: 'finance.view', module: 'finance', moduleLabel: 'Finance', label: 'Voir', description: 'Voir le module Finance (P&L, encaissements, dépenses, achats, rapports).' },
+  { key: 'finance.manage', module: 'finance', moduleLabel: 'Finance', label: 'Gérer', description: 'Créer et modifier les écritures Finance (dépenses, versements, achats, paie).' },
   // Point de vente
   { key: 'pos.sell', module: 'pos', moduleLabel: 'Point de vente', label: 'Vendre', description: 'Ouvrir la caisse, encaisser et consulter les ventes du jour.' },
   { key: 'pos.settings', module: 'pos', moduleLabel: 'Point de vente', label: 'Réglages caisse', description: 'Configurer la caisse (boutique, emplacement, ticket).' },

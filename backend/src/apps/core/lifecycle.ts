@@ -618,7 +618,7 @@ export function isEditableByExternal(status: OrderStatus): boolean {
 export function actorForSource(source: TransitionSource): LifecycleActor {
   if (source === 'webhook') return 'channel'
   if (source === 'courier') return 'carrier'
-  if (source === 'shipping' || source === 'scan') return 'fulfillment'
+  if (source === 'shipping' || source === 'scan' || source === 'reconciliation') return 'fulfillment'
   if (source === 'system' || source === 'undo') return 'system'
   return 'agent'
 }
@@ -650,7 +650,7 @@ export function transitionAllowed(
     if (canTransition(from, to)) return true
     return false
   }
-  if (source === 'shipping' || source === 'scan' || source === 'courier') {
+  if (source === 'shipping' || source === 'scan' || source === 'courier' || source === 'reconciliation') {
     if (canFulfillmentTransition(from, to)) return true
     if (canTransition(from, to)) return true
     return false

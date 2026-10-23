@@ -56,6 +56,18 @@ model Tenant {
   orderStages         OrderStage[]
   posRegisters        PosRegister[]
   posCashCloses       PosCashClose[]
+  financeSettings     TenantFinanceSettings?
+  financeExpenseCategories FinanceExpenseCategory[]
+  financeExpenses     FinanceExpense[]
+  financeRecurringExpenses FinanceRecurringExpense[]
+  financeRemittances  FinanceRemittance[]
+  financeEmployees    FinanceEmployee[]
+  financeCommissionRules FinanceCommissionRule[]
+  financePayrollRuns  FinancePayrollRun[]
+  financeSalaryAdvances FinanceSalaryAdvance[]
+  financeSuppliers    FinanceSupplier[]
+  financePurchases    FinancePurchase[]
+  financeAttachments  FinanceAttachment[]
 }
 
 model User {
@@ -2047,5 +2059,342 @@ model ShippingTariffZone {
 
   @@index([versionId])
   @@index([versionId, governorate])
+}
+
+// ---------------------------------------------------------------------------
+// Finance (gestion, pas comptabilité légale) — montants en millimes (Int).
+// 1 TND = 1000 millimes. currency toujours « TND ». Soft-delete : deletedAt.
+// ---------------------------------------------------------------------------
+
+model TenantFinanceSettings {
+  tenantId                 String   @id
+  tenant                   Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  /// Si true, TENANT_ADMIN voit Salaires & commissions (sinon OWNER seul).
+  payrollVisibleToAdmins   Boolean  @default(false)
+  createdAt                DateTime @default(now())
+  updatedAt                DateTime @updatedAt
+}
+
+enum FinancePaymentMethod {
+  CASH
+  BANK_TRANSFER
+  CHECK
+  CARD
+  OTHER
+}
+
+enum FinanceRecurrence {
+  WEEKLY
+  MONTHLY
+}
+
+enum FinanceRemittanceSource {
+  MANUAL
+  INTIGO
+  SHIPPER
+  CSV
+}
+
+enum FinanceMatchStatus {
+  UNMATCHED
+  PARTIAL
+  MATCHED
+}
+
+model FinanceExpenseCategory {
+  id          String    @id @default(cuid())
+  tenantId    String
+  tenant      Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  key         String
+  nameFr      String
+  nameEn      String?
+  nameAr      String?
+  sortOrder   Int       @default(0)
+  isSystem    Boolean   @default(false)
+  deletedAt   DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  expenses    FinanceExpense[]
+  recurring   FinanceRecurringExpense[]
+
+  @@unique([tenantId, key])
+  @@index([tenantId, deletedAt])
+}
+
+model FinanceExpense {
+  id              String               @id @default(cuid())
+  tenantId        String
+  tenant          Tenant               @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  date            DateTime
+  categoryId      String
+  category        FinanceExpenseCategory @relation(fields: [categoryId], references: [id])
+  /// Montant TND en millimes.
+  amountMillimes  Int
+  currency        String               @default("TND")
+  boutiqueId      String?
+  paymentMethod   FinancePaymentMethod @default(CASH)
+  supplier        String?
+  note            String?
+  attachmentId    String?
+  attachment      FinanceAttachment?   @relation(fields: [attachmentId], references: [id], onDelete: SetNull)
+  recurringId     String?
+  recurring       FinanceRecurringExpense? @relation(fields: [recurringId], references: [id], onDelete: SetNull)
+  payrollRunId    String?
+  payrollRun      FinancePayrollRun?   @relation(fields: [payrollRunId], references: [id], onDelete: SetNull)
+  deletedAt       DateTime?
+  createdAt       DateTime             @default(now())
+  updatedAt       DateTime             @updatedAt
+  createdById     String?
+
+  @@index([tenantId, date])
+  @@index([tenantId, deletedAt])
+  @@index([tenantId, categoryId])
+}
+
+model FinanceRecurringExpense {
+  id              String               @id @default(cuid())
+  tenantId        String
+  tenant          Tenant               @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  categoryId      String
+  category        FinanceExpenseCategory @relation(fields: [categoryId], references: [id])
+  amountMillimes  Int
+  currency        String               @default("TND")
+  boutiqueId      String?
+  paymentMethod   FinancePaymentMethod @default(CASH)
+  supplier        String?
+  note            String?
+  recurrence      FinanceRecurrence
+  nextRunAt       DateTime
+  active          Boolean              @default(true)
+  deletedAt       DateTime?
+  createdAt       DateTime             @default(now())
+  updatedAt       DateTime             @updatedAt
+  expenses        FinanceExpense[]
+
+  @@index([tenantId, nextRunAt, active])
+}
+
+model FinanceRemittance {
+  id                   String                 @id @default(cuid())
+  tenantId             String
+  tenant               Tenant                 @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  carrierAccountId     String?
+  fulfillmentAccountId String?
+  /// Scope « internal » si pas de compte.
+  scopeKey             String?
+  date                 DateTime
+  amountMillimes       Int
+  currency             String                 @default("TND")
+  reference            String?
+  externalId           String?
+  source               FinanceRemittanceSource @default(MANUAL)
+  feesMillimes         Int                    @default(0)
+  note                 String?
+  matchStatus          FinanceMatchStatus     @default(UNMATCHED)
+  deletedAt            DateTime?
+  createdAt            DateTime               @default(now())
+  updatedAt            DateTime               @updatedAt
+  createdById          String?
+  matches              FinanceRemittanceMatch[]
+
+  @@index([tenantId, date])
+  @@index([tenantId, carrierAccountId])
+  @@index([tenantId, fulfillmentAccountId])
+  @@index([tenantId, deletedAt])
+  @@unique([tenantId, source, externalId])
+}
+
+model FinanceRemittanceMatch {
+  id              String            @id @default(cuid())
+  remittanceId    String
+  remittance      FinanceRemittance @relation(fields: [remittanceId], references: [id], onDelete: Cascade)
+  orderId         String
+  /// Montant alloué à cette commande (millimes).
+  amountMillimes  Int
+  autoMatched     Boolean           @default(false)
+  createdAt       DateTime          @default(now())
+
+  @@unique([remittanceId, orderId])
+  @@index([orderId])
+}
+
+model FinanceEmployee {
+  id              String               @id @default(cuid())
+  tenantId        String
+  tenant          Tenant               @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  userId          String?
+  fullName        String
+  roleLabel       String?
+  /// Salaire mensuel de base (millimes).
+  monthlySalaryMillimes Int            @default(0)
+  currency        String               @default("TND")
+  startDate       DateTime
+  paymentMethod   FinancePaymentMethod @default(BANK_TRANSFER)
+  active          Boolean              @default(true)
+  deletedAt       DateTime?
+  createdAt       DateTime             @default(now())
+  updatedAt       DateTime             @updatedAt
+  advances        FinanceSalaryAdvance[]
+  payrollLines    FinancePayrollLine[]
+  commissionRules FinanceCommissionRule[]
+
+  @@index([tenantId, deletedAt])
+  @@index([tenantId, userId])
+}
+
+model FinanceCommissionRule {
+  id                    String          @id @default(cuid())
+  tenantId              String
+  tenant                Tenant          @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  employeeId            String?
+  employee              FinanceEmployee? @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  /// Si employeeId null : règle d’équipe (workTeamId) ou globale.
+  workTeamId            String?
+  name                  String
+  perConfirmedMillimes  Int             @default(0)
+  /// Recommandé : commission à la livraison (évite « tout confirmer »).
+  perDeliveredMillimes  Int             @default(0)
+  /// Paliers JSON : [{ minDelivered, bonusMillimes }]
+  bonusTiersJson        Json?
+  active                Boolean         @default(true)
+  deletedAt             DateTime?
+  createdAt             DateTime        @default(now())
+  updatedAt             DateTime        @updatedAt
+
+  @@index([tenantId, deletedAt])
+  @@index([tenantId, employeeId])
+  @@index([tenantId, workTeamId])
+}
+
+model FinancePayrollRun {
+  id              String              @id @default(cuid())
+  tenantId        String
+  tenant          Tenant              @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  /// Mois civil (1er jour).
+  periodMonth     DateTime
+  status          String              @default("DRAFT")
+  paidAt          DateTime?
+  note            String?
+  deletedAt       DateTime?
+  createdAt       DateTime            @default(now())
+  updatedAt       DateTime            @updatedAt
+  createdById     String?
+  lines           FinancePayrollLine[]
+  expenses        FinanceExpense[]
+
+  @@unique([tenantId, periodMonth])
+  @@index([tenantId, deletedAt])
+}
+
+model FinancePayrollLine {
+  id                   String           @id @default(cuid())
+  payrollRunId         String
+  payrollRun           FinancePayrollRun @relation(fields: [payrollRunId], references: [id], onDelete: Cascade)
+  employeeId           String
+  employee             FinanceEmployee  @relation(fields: [employeeId], references: [id])
+  baseMillimes         Int              @default(0)
+  commissionsMillimes  Int              @default(0)
+  bonusMillimes        Int              @default(0)
+  advancesMillimes     Int              @default(0)
+  netMillimes          Int              @default(0)
+  currency             String           @default("TND")
+  breakdownJson        Json?
+  createdAt            DateTime         @default(now())
+
+  @@unique([payrollRunId, employeeId])
+}
+
+model FinanceSalaryAdvance {
+  id              String          @id @default(cuid())
+  tenantId        String
+  tenant          Tenant          @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  employeeId      String
+  employee        FinanceEmployee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  date            DateTime
+  amountMillimes  Int
+  currency        String          @default("TND")
+  note            String?
+  /// Rattaché à une fiche de paie (déduit).
+  repaidInRunId   String?
+  deletedAt       DateTime?
+  createdAt       DateTime        @default(now())
+  updatedAt       DateTime        @updatedAt
+
+  @@index([tenantId, employeeId])
+  @@index([tenantId, deletedAt])
+}
+
+model FinanceSupplier {
+  id              String            @id @default(cuid())
+  tenantId        String
+  tenant          Tenant            @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  name            String
+  phone           String?
+  email           String?
+  note            String?
+  deletedAt       DateTime?
+  createdAt       DateTime          @default(now())
+  updatedAt       DateTime          @updatedAt
+  purchases       FinancePurchase[]
+
+  @@index([tenantId, deletedAt])
+}
+
+model FinancePurchase {
+  id                    String              @id @default(cuid())
+  tenantId              String
+  tenant                Tenant              @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  supplierId            String
+  supplier              FinanceSupplier     @relation(fields: [supplierId], references: [id])
+  date                  DateTime
+  /// Coûts annexes (transport, douane…) en millimes, répartis sur le coût unitaire.
+  extraCostMillimes     Int                 @default(0)
+  paidMillimes          Int                 @default(0)
+  currency              String              @default("TND")
+  note                  String?
+  receivedAt            DateTime?
+  attachmentId          String?
+  attachment            FinanceAttachment?  @relation(fields: [attachmentId], references: [id], onDelete: SetNull)
+  deletedAt             DateTime?
+  createdAt             DateTime            @default(now())
+  updatedAt             DateTime            @updatedAt
+  createdById           String?
+  lines                 FinancePurchaseLine[]
+
+  @@index([tenantId, date])
+  @@index([tenantId, supplierId])
+  @@index([tenantId, deletedAt])
+}
+
+model FinancePurchaseLine {
+  id                String          @id @default(cuid())
+  purchaseId        String
+  purchase          FinancePurchase @relation(fields: [purchaseId], references: [id], onDelete: Cascade)
+  variantId         String
+  qty               Int
+  unitCostMillimes  Int
+  /// Coût unitaire après répartition des frais annexes.
+  landedUnitCostMillimes Int?
+
+  @@index([purchaseId])
+  @@index([variantId])
+}
+
+model FinanceAttachment {
+  id           String    @id @default(cuid())
+  tenantId     String
+  tenant       Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  /// Clé storage privée (local ou S3).
+  storageKey   String
+  fileName     String
+  mimeType     String
+  sizeBytes    Int
+  deletedAt    DateTime?
+  createdAt    DateTime  @default(now())
+  createdById  String?
+  expenses     FinanceExpense[]
+  purchases    FinancePurchase[]
+
+  @@index([tenantId, deletedAt])
 }
 

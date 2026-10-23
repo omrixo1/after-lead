@@ -108,6 +108,10 @@ export const PERMISSION_MODULES: PermissionModule[] = [
     permissions: [{ key: 'analytics.view' }],
   },
   {
+    id: 'finance',
+    permissions: [{ key: 'finance.view' }, { key: 'finance.manage' }],
+  },
+  {
     id: 'pos',
     permissions: [
       { key: 'pos.sell' },
