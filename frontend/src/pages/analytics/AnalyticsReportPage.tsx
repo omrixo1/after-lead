@@ -1,9 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
-import { Download } from 'lucide-react'
 
 import { useAuth } from '@/auth/auth-context'
-import { Button } from '@/components/ui/button'
+import { getApiFetchBase } from '@/lib/api-base'
 import {
   ANALYTICS_REPORTS,
   analyticsExportUrl,
@@ -12,20 +11,46 @@ import {
   type AnalyticsReportId,
 } from '@/lib/analytics-api'
 import { useI18n, type MessageKey } from '@/lib/i18n'
-import { getApiFetchBase } from '@/lib/api-base'
-import { cn } from '@/lib/utils'
-import { AnalyticsFilterBar, formatDelta } from '@/pages/analytics/AnalyticsFilterBar'
+import { ORDER_STATUS_TONE } from '@afterlead/ui'
+import { AnalyticsFilterBar } from '@/pages/analytics/AnalyticsFilterBar'
+import { formatCount, formatPct } from '@/pages/analytics/analytics-format'
+import {
+  AnalyticsKpi,
+  AnalyticsReportSkeleton,
+  AnalyticsSection,
+  EmptyHint,
+  FunnelChart,
+  HorizontalBarList,
+  KPI_GRID,
+  RatioTabs,
+  SortableTable,
+} from '@/pages/analytics/analytics-ui'
 
 const PATH_TO_ID: Record<string, AnalyticsReportId> = Object.fromEntries(
   ANALYTICS_REPORTS.map((r) => [r.path, r.id]),
 ) as Record<string, AnalyticsReportId>
 
-function money(n: number | null | undefined) {
-  if (n == null || !Number.isFinite(n)) return '—'
-  return new Intl.NumberFormat('fr-TN', {
-    minimumFractionDigits: 3,
-    maximumFractionDigits: 3,
-  }).format(n)
+const STATUS_BAR_COLOR: Record<string, string> = {
+  green: '#16a34a',
+  red: '#dc2626',
+  amber: '#d97706',
+  blue: '#2563eb',
+  orange: '#ea580c',
+  violet: '#7c3aed',
+  neutral: '#a3a3a3',
+}
+
+function asRows(v: unknown): Array<Record<string, unknown>> {
+  return Array.isArray(v) ? (v as Array<Record<string, unknown>>) : []
+}
+
+function kpiVal(data: Record<string, unknown>, key: string): { value: number | null; delta: number | null } {
+  const raw = (data.kpis as Record<string, { value?: number | null; delta?: number | null }> | undefined)?.[key]
+  if (!raw) return { value: null, delta: null }
+  if (typeof raw === 'object' && 'value' in raw) {
+    return { value: raw.value ?? null, delta: raw.delta ?? null }
+  }
+  return { value: null, delta: null }
 }
 
 export function AnalyticsReportPage() {
@@ -41,35 +66,43 @@ export function AnalyticsReportPage() {
     memberIds: [],
     connectionId: null,
     provider: null,
+    agentId: null,
   })
   const [data, setData] = useState<Record<string, unknown> | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
+
+  const requestFilters = useMemo(() => {
+    if (reportId !== 'agents') return filters
+    const agentId = filters.agentId ?? filters.memberIds[0] ?? null
+    return { ...filters, agentId }
+  }, [filters, reportId])
 
   const load = useCallback(async () => {
     if (!token) return
     setLoading(true)
     setError(null)
     try {
-      const res = await fetchAnalyticsReport(token, reportId, filters)
-      setData(res)
+      setData(await fetchAnalyticsReport(token, reportId, requestFilters))
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err))
       setData(null)
     } finally {
       setLoading(false)
     }
-  }, [token, reportId, filters])
+  }, [token, reportId, requestFilters])
 
   useEffect(() => {
     void load()
   }, [load])
 
   const filtersData = data?.filtersData as
-    | { members?: Array<{ id: string; name: string }>; shops?: Array<{ id: string; name: string; provider: string }>; channels?: string[] }
+    | {
+        members?: Array<{ id: string; name: string }>
+        shops?: Array<{ id: string; name: string; provider: string }>
+        channels?: string[]
+      }
     | undefined
-  const emptyHints = (data?.emptyHints as string[]) ?? []
-  const kpis = (data?.kpis as Record<string, { value?: number | null; delta?: number | null }>) ?? {}
 
   const exportTable = useMemo(() => {
     if (reportId === 'products') return 'profitability'
@@ -81,9 +114,9 @@ export function AnalyticsReportPage() {
     return 'statusBreakdown'
   }, [reportId])
 
-  async function downloadCsv() {
+  async function downloadCsv(table = exportTable) {
     if (!token) return
-    const path = analyticsExportUrl(reportId, exportTable, filters)
+    const path = analyticsExportUrl(reportId, table, requestFilters)
     const res = await fetch(`${getApiFetchBase()}${path}`, {
       headers: { Authorization: `Bearer ${token}` },
     })
@@ -91,26 +124,29 @@ export function AnalyticsReportPage() {
     const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' })
     const a = document.createElement('a')
     a.href = URL.createObjectURL(blob)
-    a.download = `analytics-${reportId}.csv`
+    a.download = `analytics-${reportId}-${table}.csv`
     a.click()
     URL.revokeObjectURL(a.href)
   }
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div className="flex items-center justify-between gap-3 border-b border-neutral-200 px-4 py-3 dark:border-neutral-800">
-        <div>
-          <Link to="/app/analytics" className="text-[12px] text-neutral-500 hover:text-neutral-800">
-            ← {t('analytics.title')}
+      <div className="border-b border-neutral-200 px-4 py-3 dark:border-neutral-800">
+        <nav className="text-[12px] text-neutral-500">
+          <Link to="/app/analytics" className="hover:text-neutral-800 dark:hover:text-neutral-200">
+            {t('analytics.title')}
           </Link>
-          <h1 className="text-[18px] font-semibold tracking-tight">
+          <span className="mx-1.5 opacity-50">/</span>
+          <span className="text-neutral-800 dark:text-neutral-200">
             {meta ? t(meta.titleKey as MessageKey) : reportId}
-          </h1>
-        </div>
-        <Button type="button" variant="secondary" size="sm" onClick={() => void downloadCsv()}>
-          <Download className="size-3.5" />
-          CSV
-        </Button>
+          </span>
+        </nav>
+        <h1 className="mt-1 text-[20px] font-semibold tracking-tight">
+          {meta ? t(meta.titleKey as MessageKey) : reportId}
+        </h1>
+        {meta ? (
+          <p className="mt-0.5 text-[13px] text-neutral-500">{t(meta.descKey as MessageKey)}</p>
+        ) : null}
       </div>
 
       <AnalyticsFilterBar
@@ -118,180 +154,627 @@ export function AnalyticsReportPage() {
         onChange={setFilters}
         filtersData={filtersData}
         restricted={Boolean(data?.restricted)}
+        loading={loading}
+        onRefresh={() => void load()}
       />
 
       <div className="min-h-0 flex-1 overflow-auto p-4 md:p-6">
-        {loading ? (
-          <p className="text-sm text-neutral-500">{t('common.loading')}</p>
-        ) : error ? (
-          <p className="text-sm text-red-600">{error}</p>
-        ) : (
-          <>
-            {emptyHints.length ? (
-              <div className="mb-4 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-[13px] text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200">
-                {emptyHints.map((h) => (
-                  <p key={h}>{h}</p>
-                ))}
-              </div>
-            ) : null}
-
-            {Object.keys(kpis).length ? (
-              <div className="mb-6 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-                {Object.entries(kpis).map(([key, kpi]) => (
-                  <div
-                    key={key}
-                    className="rounded-2xl border border-neutral-200 bg-white p-4 dark:border-neutral-800 dark:bg-neutral-900"
-                  >
-                    <p className="text-[12px] text-neutral-500">{key}</p>
-                    <p className="mt-1 text-[20px] font-semibold tabular-nums tracking-tight">
-                      {typeof kpi?.value === 'number'
-                        ? key.toLowerCase().includes('rate') || key.toLowerCase().includes('share')
-                          ? kpi.value == null
-                            ? '—'
-                            : `${kpi.value}%`
-                          : money(kpi.value)
-                        : kpi?.value == null
-                          ? '—'
-                          : String(kpi.value)}
-                    </p>
-                    <p
-                      className={cn(
-                        'mt-1 text-[12px] font-medium',
-                        kpi?.delta == null
-                          ? 'text-neutral-400'
-                          : kpi.delta > 0
-                            ? 'text-emerald-600'
-                            : kpi.delta < 0
-                              ? 'text-red-600'
-                              : 'text-neutral-400',
-                      )}
-                    >
-                      {formatDelta(kpi?.delta, typeof kpi?.value === 'number' ? kpi.value : undefined)}
-                    </p>
-                  </div>
-                ))}
-              </div>
-            ) : null}
-
-            <ReportBody reportId={reportId} data={data ?? {}} />
-          </>
-        )}
+        <div className="mx-auto flex max-w-[1600px] flex-col gap-4">
+          {loading && !data ? <AnalyticsReportSkeleton /> : null}
+          {error ? <p className="text-sm text-red-600">{error}</p> : null}
+          {data ? (
+            <>
+              <EmptyHint messages={mapEmptyHints((data.emptyHints as string[]) ?? [], t)} />
+              <ReportBody reportId={reportId} data={data} onExport={(table) => void downloadCsv(table)} />
+            </>
+          ) : null}
+        </div>
       </div>
     </div>
   )
 }
 
-function ReportBody({ reportId, data }: { reportId: AnalyticsReportId; data: Record<string, unknown> }) {
-  if (reportId === 'orders') {
-    return (
-      <div className="space-y-6">
-        <TableCard title="Statuts" rows={(data.statusBreakdown as never) ?? []} />
-        <TableCard title="Canaux" rows={(data.byChannel as never) ?? []} />
-        <TableCard title="Gouvernorats" rows={(data.byGovernorate as never) ?? []} />
-        <TableCard title="Plus hautes" rows={(data.highestOrders as never) ?? []} />
-        <TableCard title="Plus basses" rows={(data.lowestOrders as never) ?? []} />
-        <TableCard title="Top clients" rows={(data.topCustomers as never) ?? []} />
+function ReportBody({
+  reportId,
+  data,
+  onExport,
+}: {
+  reportId: AnalyticsReportId
+  data: Record<string, unknown>
+  onExport: (table: string) => void
+}) {
+  const { t } = useI18n()
+
+  if (reportId === 'orders') return <OrdersReport data={data} onExport={onExport} t={t} />
+  if (reportId === 'products') return <ProductsReport data={data} onExport={onExport} t={t} />
+  if (reportId === 'agents') return <AgentsReport data={data} onExport={onExport} t={t} />
+  if (reportId === 'teams') return <TeamsReport data={data} onExport={onExport} t={t} />
+  if (reportId === 'confirmations') return <ConfirmationsReport data={data} onExport={onExport} t={t} />
+  if (reportId === 'presence') return <PresenceReport data={data} onExport={onExport} t={t} />
+  return <DeliveryReport data={data} onExport={onExport} t={t} />
+}
+
+type TFn = (key: MessageKey, vars?: Record<string, string | number>) => string
+
+function mapEmptyHints(raw: string[], t: TFn): string[] {
+  return raw.map((m) => {
+    const lower = m.toLowerCase()
+    if (lower.includes('prix de revient') || lower.includes('cost') || lower.includes('marge')) {
+      return t('analytics.empty.costPrice')
+    }
+    if (lower.includes('frais') || lower.includes('carrier') || lower.includes('coût')) {
+      return t('analytics.empty.carrierFees')
+    }
+    if (lower.includes('présence') || lower.includes('presence')) {
+      return t('analytics.empty.presence')
+    }
+    return m
+  })
+}
+
+function OrdersReport({
+  data,
+  onExport,
+  t,
+}: {
+  data: Record<string, unknown>
+  onExport: (t: string) => void
+  t: TFn
+}) {
+  const orders = kpiVal(data, 'orders')
+  const amount = kpiVal(data, 'ordersAmount')
+  const delivery = kpiVal(data, 'deliveryRate')
+  const returns = kpiVal(data, 'returnRate')
+  const confirmation = kpiVal(data, 'confirmationRate')
+  const statuses = asRows(data.statusBreakdown).map((r) => {
+    const status = String(r.status ?? '')
+    const tone = ORDER_STATUS_TONE[status] ?? 'neutral'
+    return {
+      ...r,
+      status,
+      label: status,
+      color: STATUS_BAR_COLOR[tone] ?? '#a3a3a3',
+    }
+  })
+  const channels = asRows(data.byChannel)
+  const govs = asRows(data.byGovernorate).map((g) => ({
+    ...g,
+    label: String(g.name ?? g.governorate ?? '—'),
+    count: Number(g.count ?? 0),
+    pct: g.pct != null ? Number(g.pct) : null,
+    color: '#fc5a31',
+  }))
+
+  return (
+    <>
+      <div className={KPI_GRID}>
+        <AnalyticsKpi label={t('analytics.kpi.orders')} value={orders.value} delta={orders.delta} kind="count" />
+        <AnalyticsKpi label={t('analytics.kpi.ordersAmount')} value={amount.value} delta={amount.delta} kind="money" />
+        <AnalyticsKpi label={t('analytics.kpi.confirmationRate')} value={confirmation.value} delta={confirmation.delta} kind="pct" />
+        <AnalyticsKpi label={t('analytics.kpi.deliveryRate')} value={delivery.value} delta={delivery.delta} kind="pct" />
+        <AnalyticsKpi label={t('analytics.kpi.returnRate')} value={returns.value} delta={returns.delta} kind="pct" invert />
       </div>
-    )
-  }
-  if (reportId === 'products') {
-    const funnel = data.funnel as Record<string, number> | undefined
-    return (
-      <div className="space-y-6">
-        {funnel ? (
-          <div className="rounded-2xl border border-neutral-200 bg-white p-4 dark:border-neutral-800 dark:bg-neutral-900">
-            <p className="mb-2 text-[13px] font-semibold">Tunnel</p>
-            <p className="text-[13px] text-neutral-600 dark:text-neutral-300">
-              {funnel.created} → {funnel.confirmed} → {funnel.shipped} → {funnel.delivered}
-            </p>
+
+      <AnalyticsSection
+        title={t('analytics.section.statuses')}
+        description={t('analytics.section.statuses.desc')}
+        onExport={() => onExport('statusBreakdown')}
+      >
+        <HorizontalBarList items={statuses} />
+      </AnalyticsSection>
+
+      <div className="grid gap-4 xl:grid-cols-2">
+        <AnalyticsSection
+          title={t('analytics.section.channels')}
+          description={t('analytics.section.channels.desc')}
+          onExport={() => onExport('byChannel')}
+        >
+          <RatioTabs
+            volume={
+              <HorizontalBarList
+                items={channels.map((c) => ({
+                  label: String(c.channel ?? '—'),
+                  count: Number(c.count ?? 0),
+                  pct: c.pct != null ? Number(c.pct) : null,
+                  color: '#2563eb',
+                }))}
+              />
+            }
+            ratio={
+              <SortableTable
+                columns={[
+                  { key: 'channel', label: t('analytics.col.channel'), format: 'text' },
+                  { key: 'deliveryRate', label: t('analytics.col.deliveryRate'), align: 'end', format: 'pct' },
+                  { key: 'returnRate', label: t('analytics.col.returnRate'), align: 'end', format: 'pct' },
+                ]}
+                rows={channels}
+              />
+            }
+          />
+        </AnalyticsSection>
+
+        <AnalyticsSection
+          title={t('analytics.section.governorates')}
+          description={t('analytics.section.governorates.desc')}
+          onExport={() => onExport('byGovernorate')}
+        >
+          <RatioTabs
+            volume={<HorizontalBarList items={govs} />}
+            ratio={
+              <SortableTable
+                columns={[
+                  { key: 'label', label: t('analytics.col.governorate'), format: 'text' },
+                  { key: 'deliveryRate', label: t('analytics.col.deliveryRate'), align: 'end', format: 'pct' },
+                  { key: 'returnRate', label: t('analytics.col.returnRate'), align: 'end', format: 'pct' },
+                ]}
+                rows={asRows(data.byGovernorate).map((g) => ({
+                  ...g,
+                  label: String(g.name ?? g.governorate ?? '—'),
+                }))}
+              />
+            }
+          />
+        </AnalyticsSection>
+      </div>
+
+      <div className="grid gap-4 xl:grid-cols-2">
+        <AnalyticsSection title={t('analytics.section.highest')} onExport={() => onExport('highestOrders')}>
+          <SortableTable
+            columns={[
+              { key: 'number', label: t('analytics.col.order'), format: 'text' },
+              { key: 'customer', label: t('analytics.col.customer'), format: 'text' },
+              { key: 'status', label: t('analytics.col.status'), format: 'text' },
+              { key: 'total', label: t('analytics.col.total'), align: 'end', format: 'money' },
+            ]}
+            rows={asRows(data.highestOrders)}
+          />
+        </AnalyticsSection>
+        <AnalyticsSection title={t('analytics.section.lowest')} onExport={() => onExport('lowestOrders')}>
+          <SortableTable
+            columns={[
+              { key: 'number', label: t('analytics.col.order'), format: 'text' },
+              { key: 'customer', label: t('analytics.col.customer'), format: 'text' },
+              { key: 'status', label: t('analytics.col.status'), format: 'text' },
+              { key: 'total', label: t('analytics.col.total'), align: 'end', format: 'money' },
+            ]}
+            rows={asRows(data.lowestOrders)}
+          />
+        </AnalyticsSection>
+      </div>
+
+      <AnalyticsSection title={t('analytics.section.topCustomers')} onExport={() => onExport('topCustomers')}>
+        <SortableTable
+          columns={[
+            { key: 'name', label: t('analytics.col.customer'), format: 'text' },
+            { key: 'phone', label: t('analytics.col.phone'), format: 'text' },
+            { key: 'orders', label: t('analytics.col.orders'), align: 'end', format: 'count' },
+            { key: 'amount', label: t('analytics.col.amount'), align: 'end', format: 'money' },
+          ]}
+          rows={asRows(data.topCustomers)}
+        />
+      </AnalyticsSection>
+    </>
+  )
+}
+
+function ProductsReport({
+  data,
+  onExport,
+  t,
+}: {
+  data: Record<string, unknown>
+  onExport: (t: string) => void
+  t: TFn
+}) {
+  const revenue = kpiVal(data, 'revenue')
+  const profit = kpiVal(data, 'profit')
+  const units = kpiVal(data, 'units')
+  const basket = kpiVal(data, 'avgBasket')
+  const funnel = data.funnel as {
+    created?: number
+    confirmed?: number
+    shipped?: number
+    delivered?: number
+    dropoffs?: { createdToConfirmed?: number | null; confirmedToShipped?: number | null; shippedToDelivered?: number | null }
+  } | undefined
+
+  return (
+    <>
+      <div className={KPI_GRID}>
+        <AnalyticsKpi label={t('analytics.kpi.revenue')} value={revenue.value} delta={revenue.delta} kind="money" />
+        <AnalyticsKpi label={t('analytics.kpi.profit')} value={profit.value} delta={profit.delta} kind="money" />
+        <AnalyticsKpi label={t('analytics.kpi.units')} value={units.value} delta={units.delta} kind="count" />
+        <AnalyticsKpi label={t('analytics.kpi.avgBasket')} value={basket.value} delta={basket.delta} kind="money" />
+      </div>
+
+      <AnalyticsSection title={t('analytics.section.funnel')} description={t('analytics.section.funnel.desc')}>
+        <FunnelChart
+          steps={[
+            { label: t('analytics.funnel.created'), value: funnel?.created ?? 0 },
+            {
+              label: t('analytics.funnel.confirmed'),
+              value: funnel?.confirmed ?? 0,
+              dropOff: funnel?.dropoffs?.createdToConfirmed,
+            },
+            {
+              label: t('analytics.funnel.shipped'),
+              value: funnel?.shipped ?? 0,
+              dropOff: funnel?.dropoffs?.confirmedToShipped,
+            },
+            {
+              label: t('analytics.funnel.delivered'),
+              value: funnel?.delivered ?? 0,
+              dropOff: funnel?.dropoffs?.shippedToDelivered,
+            },
+          ]}
+        />
+      </AnalyticsSection>
+
+      <AnalyticsSection
+        title={t('analytics.section.profitability')}
+        description={t('analytics.section.profitability.desc')}
+        onExport={() => onExport('profitability')}
+      >
+        <SortableTable
+          columns={[
+            { key: 'title', label: t('analytics.col.product'), format: 'text' },
+            { key: 'units', label: t('analytics.col.units'), align: 'end', format: 'count' },
+            { key: 'revenue', label: t('analytics.col.revenue'), align: 'end', format: 'money' },
+            { key: 'profit', label: t('analytics.col.profit'), align: 'end', format: 'money' },
+            { key: 'deliveryRate', label: t('analytics.col.deliveryRate'), align: 'end', format: 'pct' },
+            { key: 'returnRate', label: t('analytics.col.returnRate'), align: 'end', format: 'pct' },
+          ]}
+          rows={asRows(data.profitability).map((r) => ({
+            ...r,
+            profit: r.profit ?? null,
+          }))}
+        />
+      </AnalyticsSection>
+    </>
+  )
+}
+
+function AgentsReport({
+  data,
+  onExport,
+  t,
+}: {
+  data: Record<string, unknown>
+  onExport: (t: string) => void
+  t: TFn
+}) {
+  const sell = data.sell as {
+    count?: number
+    upsell?: { count?: number; pct?: number | null; amount?: number }
+    crossSell?: { count?: number; pct?: number | null; amount?: number }
+    downSell?: { count?: number; pct?: number | null; amount?: number }
+  } | null
+  const timing = data.timing as {
+    avgHoursToFirstCall?: number | null
+    avgHoursToConfirm?: number | null
+  } | null
+  const queueDepth = typeof data.queueDepth === 'number' ? data.queueDepth : null
+  const hasAgentDetail = Boolean(data.agentId)
+
+  return (
+    <>
+      <AnalyticsSection title={t('analytics.section.agents')} onExport={() => onExport('agents')}>
+        <SortableTable
+          columns={[
+            { key: 'name', label: t('analytics.col.agent'), format: 'text' },
+            { key: 'calls', label: t('analytics.col.calls'), align: 'end', format: 'count' },
+            { key: 'confirmed', label: t('analytics.col.confirmed'), align: 'end', format: 'count' },
+            { key: 'delivered', label: t('analytics.col.delivered'), align: 'end', format: 'count' },
+            { key: 'deliveryRateOfConfirmed', label: t('analytics.col.deliveryRate'), align: 'end', format: 'pct' },
+          ]}
+          rows={asRows(data.agents).map((a) => ({
+            ...a,
+            name: a.name ?? a.userId,
+          }))}
+        />
+      </AnalyticsSection>
+
+      {!hasAgentDetail ? (
+        <EmptyHint messages={[t('analytics.empty.selectAgent')]} />
+      ) : (
+        <>
+          <div className={KPI_GRID}>
+            <AnalyticsKpi
+              label={t('analytics.timing.firstCall')}
+              value={timing?.avgHoursToFirstCall ?? null}
+              kind="duration"
+            />
+            <AnalyticsKpi
+              label={t('analytics.timing.confirm')}
+              value={timing?.avgHoursToConfirm ?? null}
+              kind="duration"
+            />
+            <AnalyticsKpi label={t('analytics.kpi.queueDepthAgent')} value={queueDepth} kind="count" />
+            <AnalyticsKpi label={t('analytics.sell.orders')} value={sell?.count ?? null} kind="count" />
           </div>
-        ) : null}
-        <TableCard title="Rentabilité" rows={(data.profitability as never) ?? []} />
-      </div>
-    )
-  }
-  if (reportId === 'agents') {
-    return (
-      <div className="space-y-6">
-        <TableCard title="Agents" rows={(data.agents as never) ?? []} />
-        <TableCard title="Statuts" rows={(data.statusBreakdown as never) ?? []} />
-        {data.sell ? (
-          <pre className="overflow-auto rounded-xl bg-neutral-50 p-3 text-[12px] dark:bg-neutral-950">
-            {JSON.stringify(data.sell, null, 2)}
-          </pre>
-        ) : null}
-      </div>
-    )
-  }
-  if (reportId === 'teams') {
-    return <TableCard title="Équipe" rows={(data.members as never) ?? []} />
-  }
-  if (reportId === 'confirmations') {
-    return (
-      <div className="space-y-6">
-        <TableCard title="Vitesse vs confirmation" rows={(data.speedBuckets as never) ?? []} />
-        <TableCard title="Agents" rows={(data.agents as never) ?? []} />
-        <TableCard title="Charge" rows={(data.workload as never) ?? []} />
-        {data.queue ? (
-          <pre className="overflow-auto rounded-xl bg-neutral-50 p-3 text-[12px] dark:bg-neutral-950">
-            {JSON.stringify(data.queue, null, 2)}
-          </pre>
-        ) : null}
-      </div>
-    )
-  }
-  if (reportId === 'presence') {
-    return <TableCard title="Heatmap" rows={(data.heatmap as never) ?? []} />
-  }
-  return (
-    <div className="space-y-6">
-      <TableCard title="Transporteurs" rows={(data.carriers as never) ?? []} />
-      <TableCard title="Zones" rows={(data.zones as never) ?? []} />
-      <TableCard title="Zones à éviter" rows={(data.avoidZones as never) ?? []} />
-      <TableCard title="Colis bloqués" rows={(data.blocked as never) ?? []} />
-      <TableCard title="Raisons de blocage" rows={(data.blockReasons as never) ?? []} />
-    </div>
+
+          <AnalyticsSection title={t('analytics.section.sellDelta')}>
+            <div className={KPI_GRID}>
+              <AnalyticsKpi
+                label={t('analytics.sell.upsell')}
+                value={sell?.upsell?.amount ?? null}
+                kind="money"
+                hint={
+                  <span className="text-[11px] text-neutral-500">
+                    {formatCount(sell?.upsell?.count ?? 0)} · {formatPct(sell?.upsell?.pct ?? null)}
+                  </span>
+                }
+              />
+              <AnalyticsKpi
+                label={t('analytics.sell.crossSell')}
+                value={sell?.crossSell?.amount ?? null}
+                kind="money"
+                hint={
+                  <span className="text-[11px] text-neutral-500">
+                    {formatCount(sell?.crossSell?.count ?? 0)} · {formatPct(sell?.crossSell?.pct ?? null)}
+                  </span>
+                }
+              />
+              <AnalyticsKpi
+                label={t('analytics.sell.downSell')}
+                value={sell?.downSell?.amount ?? null}
+                kind="money"
+                invert
+                hint={
+                  <span className="text-[11px] text-neutral-500">
+                    {formatCount(sell?.downSell?.count ?? 0)} · {formatPct(sell?.downSell?.pct ?? null)}
+                  </span>
+                }
+              />
+            </div>
+          </AnalyticsSection>
+
+          <AnalyticsSection title={t('analytics.section.statuses')} onExport={() => onExport('statusBreakdown')}>
+            <HorizontalBarList
+              items={asRows(data.statusBreakdown).map((r) => {
+                const status = String(r.status ?? '')
+                const tone = ORDER_STATUS_TONE[status] ?? 'neutral'
+                return {
+                  ...r,
+                  status,
+                  label: status,
+                  color: STATUS_BAR_COLOR[tone],
+                }
+              })}
+            />
+          </AnalyticsSection>
+        </>
+      )}
+    </>
   )
 }
 
-function TableCard({ title, rows }: { title: string; rows: Array<Record<string, unknown>> }) {
-  if (!rows?.length) {
-    return (
-      <div className="rounded-2xl border border-dashed border-neutral-200 p-4 text-[13px] text-neutral-500 dark:border-neutral-700">
-        {title} — aucune donnée
-      </div>
-    )
-  }
-  const keys = Object.keys(rows[0]!).filter((k) => typeof rows[0]![k] !== 'object')
+function TeamsReport({
+  data,
+  onExport,
+  t,
+}: {
+  data: Record<string, unknown>
+  onExport: (t: string) => void
+  t: TFn
+}) {
   return (
-    <div className="overflow-hidden rounded-2xl border border-neutral-200 bg-white dark:border-neutral-800 dark:bg-neutral-900">
-      <div className="border-b border-neutral-100 px-4 py-2.5 text-[13px] font-semibold dark:border-neutral-800">
-        {title}
+    <AnalyticsSection title={t('analytics.section.teams')} onExport={() => onExport('members')}>
+      <SortableTable
+        columns={[
+          { key: 'name', label: t('analytics.col.agent'), format: 'text' },
+          { key: 'calls', label: t('analytics.col.calls'), align: 'end', format: 'count' },
+          { key: 'confirmed', label: t('analytics.col.confirmed'), align: 'end', format: 'count' },
+          { key: 'delivered', label: t('analytics.col.delivered'), align: 'end', format: 'count' },
+          { key: 'deliveryRateOfConfirmed', label: t('analytics.col.deliveryRate'), align: 'end', format: 'pct' },
+        ]}
+        rows={asRows(data.members).map((a) => ({ ...a, name: a.name ?? a.userId }))}
+      />
+    </AnalyticsSection>
+  )
+}
+
+function ConfirmationsReport({
+  data,
+  onExport,
+  t,
+}: {
+  data: Record<string, unknown>
+  onExport: (t: string) => void
+  t: TFn
+}) {
+  const buckets = asRows(data.speedBuckets)
+  const max = Math.max(1, ...buckets.map((b) => Number(b.count ?? 0)))
+  const queue = data.queue as {
+    depth?: number
+    oldestAgeHours?: number | null
+    outOfSla?: number
+    slaHours?: number
+  } | undefined
+
+  return (
+    <>
+      <div className={KPI_GRID}>
+        <AnalyticsKpi label={t('analytics.kpi.queueDepth')} value={queue?.depth ?? null} kind="count" />
+        <AnalyticsKpi label={t('analytics.kpi.oldestInQueue')} value={queue?.oldestAgeHours ?? null} kind="duration" />
+        <AnalyticsKpi label={t('analytics.kpi.outOfSla')} value={queue?.outOfSla ?? null} kind="count" invert />
       </div>
-      <div className="overflow-x-auto">
-        <table className="w-full text-left text-[12.5px]">
-          <thead className="bg-neutral-50 text-neutral-500 dark:bg-neutral-950">
-            <tr>
-              {keys.map((k) => (
-                <th key={k} className="px-3 py-2 font-medium">
-                  {k}
-                </th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {rows.slice(0, 40).map((row, i) => (
-              <tr key={i} className="border-t border-neutral-100 dark:border-neutral-800">
-                {keys.map((k) => (
-                  <td key={k} className="px-3 py-2 tabular-nums">
-                    {row[k] == null ? '—' : String(row[k])}
-                  </td>
+
+      <AnalyticsSection
+        title={t('analytics.section.speedBuckets')}
+        description={t('analytics.section.speedBuckets.desc')}
+        onExport={() => onExport('speedBuckets')}
+      >
+        <div className="flex h-48 items-end gap-2">
+          {buckets.map((b) => {
+            const count = Number(b.count ?? 0)
+            const h = Math.max(4, (count / max) * 100)
+            return (
+              <div key={String(b.bucket)} className="flex min-w-0 flex-1 flex-col items-center gap-1">
+                <span className="text-[11px] tabular-nums text-neutral-500">{formatCount(count)}</span>
+                <div className="w-full rounded-t-md bg-primary/80" style={{ height: `${h}%` }} title={String(b.bucket)} />
+                <span className="truncate text-[10px] text-neutral-500">{String(b.bucket)}</span>
+              </div>
+            )
+          })}
+        </div>
+      </AnalyticsSection>
+
+      <AnalyticsSection title={t('analytics.section.workload')} onExport={() => onExport('workload')}>
+        <SortableTable
+          columns={[
+            { key: 'name', label: t('analytics.col.agent'), format: 'text' },
+            { key: 'calls', label: t('analytics.col.calls'), align: 'end', format: 'count' },
+            { key: 'callsPerHour', label: t('analytics.col.callsPerHour'), align: 'end', format: 'count' },
+          ]}
+          rows={asRows(data.workload)}
+        />
+      </AnalyticsSection>
+    </>
+  )
+}
+
+function PresenceReport({
+  data,
+  onExport,
+  t,
+}: {
+  data: Record<string, unknown>
+  onExport: (t: string) => void
+  t: TFn
+}) {
+  const heatmap = asRows(data.heatmap)
+  const members = asRows(data.members)
+  const nameOf = (id: string) => String(members.find((m) => m.id === id)?.name ?? id)
+  const days = [...new Set(heatmap.map((h) => String(h.day)))].sort()
+  const userIds = [...new Set(heatmap.map((h) => String(h.userId)))]
+  const maxMin = Math.max(1, ...heatmap.map((h) => Number(h.minutes ?? 0)))
+
+  return (
+    <AnalyticsSection title={t('analytics.section.presenceHeatmap')} onExport={() => onExport('heatmap')}>
+      {heatmap.length === 0 ? (
+        <p className="py-8 text-center text-[13px] text-neutral-500">{t('analytics.empty.presence')}</p>
+      ) : (
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[640px] text-[11px]">
+            <thead>
+              <tr>
+                <th className="px-2 py-1 text-start font-medium text-neutral-500">{t('analytics.col.agent')}</th>
+                {days.map((d) => (
+                  <th key={d} className="px-1 py-1 font-medium text-neutral-400">
+                    {d.slice(5)}
+                  </th>
                 ))}
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {userIds.map((uid) => (
+                <tr key={uid}>
+                  <td className="truncate px-2 py-1 font-medium">{nameOf(uid)}</td>
+                  {days.map((d) => {
+                    const cell = heatmap.find((h) => h.userId === uid && h.day === d)
+                    const m = Number(cell?.minutes ?? 0)
+                    const opacity = m / maxMin
+                    return (
+                      <td key={d} className="px-0.5 py-0.5">
+                        <div
+                          className="size-5 rounded-sm"
+                          style={{ background: `color-mix(in oklab, #fc5a31 ${Math.round(opacity * 100)}%, transparent)` }}
+                          title={`${formatCount(m)} min`}
+                        />
+                      </td>
+                    )
+                  })}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </AnalyticsSection>
+  )
+}
+
+function DeliveryReport({
+  data,
+  onExport,
+  t,
+}: {
+  data: Record<string, unknown>
+  onExport: (t: string) => void
+  t: TFn
+}) {
+  const avgCost = kpiVal(data, 'avgCost')
+  const costShare = kpiVal(data, 'costShareOfRevenue')
+  const wasted = kpiVal(data, 'wastedCost')
+  const total = kpiVal(data, 'totalSpend')
+  const sameDay = kpiVal(data, 'sameDayShipRate')
+  const blocked = kpiVal(data, 'blockedCount')
+
+  return (
+    <>
+      <div className={KPI_GRID}>
+        <AnalyticsKpi label={t('analytics.kpi.avgDeliveryCost')} value={avgCost.value} delta={avgCost.delta} kind="money" />
+        <AnalyticsKpi label={t('analytics.kpi.costShare')} value={costShare.value} delta={costShare.delta} kind="pct" />
+        <AnalyticsKpi label={t('analytics.kpi.wastedCost')} value={wasted.value} delta={wasted.delta} kind="money" invert />
+        <AnalyticsKpi label={t('analytics.kpi.totalSpend')} value={total.value} delta={total.delta} kind="money" />
+        <AnalyticsKpi label={t('analytics.kpi.sameDayShip')} value={sameDay.value} delta={sameDay.delta} kind="pct" />
+        <AnalyticsKpi label={t('analytics.kpi.blocked')} value={blocked.value} delta={blocked.delta} kind="count" invert />
       </div>
-    </div>
+
+      <AnalyticsSection title={t('analytics.section.carriers')} onExport={() => onExport('carriers')}>
+        <SortableTable
+          columns={[
+            { key: 'carrier', label: t('analytics.col.carrier'), format: 'text' },
+            { key: 'shipped', label: t('analytics.col.shipped'), align: 'end', format: 'count' },
+            { key: 'delivered', label: t('analytics.col.delivered'), align: 'end', format: 'count' },
+            { key: 'returned', label: t('analytics.col.returned'), align: 'end', format: 'count' },
+            { key: 'deliveryRate', label: t('analytics.col.deliveryRate'), align: 'end', format: 'pct' },
+          ]}
+          rows={asRows(data.carriers).map((c) => ({
+            ...c,
+            carrier: c.carrier ?? c.name ?? '—',
+          }))}
+        />
+      </AnalyticsSection>
+
+      <AnalyticsSection title={t('analytics.section.zones')} onExport={() => onExport('zones')}>
+        <SortableTable
+          columns={[
+            { key: 'governorate', label: t('analytics.col.governorate'), format: 'text' },
+            { key: 'orders', label: t('analytics.col.orders'), align: 'end', format: 'count' },
+            { key: 'deliveryRate', label: t('analytics.col.deliveryRate'), align: 'end', format: 'pct' },
+            { key: 'returnRate', label: t('analytics.col.returnRate'), align: 'end', format: 'pct' },
+            { key: 'revenue', label: t('analytics.col.revenue'), align: 'end', format: 'money' },
+            { key: 'cost', label: t('analytics.col.cost'), align: 'end', format: 'money' },
+            { key: 'profit', label: t('analytics.col.profit'), align: 'end', format: 'money' },
+          ]}
+          rows={asRows(data.zones)}
+        />
+      </AnalyticsSection>
+
+      <AnalyticsSection title={t('analytics.section.avoidZones')} onExport={() => onExport('avoidZones')}>
+        <SortableTable
+          columns={[
+            { key: 'governorate', label: t('analytics.col.governorate'), format: 'text' },
+            { key: 'deliveryRate', label: t('analytics.col.deliveryRate'), align: 'end', format: 'pct' },
+            { key: 'returnRate', label: t('analytics.col.returnRate'), align: 'end', format: 'pct' },
+          ]}
+          rows={asRows(data.avoidZones)}
+        />
+      </AnalyticsSection>
+
+      <AnalyticsSection title={t('analytics.section.blocked')} onExport={() => onExport('blocked')}>
+        <SortableTable
+          columns={[
+            { key: 'number', label: t('analytics.col.order'), format: 'text' },
+            { key: 'status', label: t('analytics.col.status'), format: 'text' },
+            { key: 'carrier', label: t('analytics.col.carrier'), format: 'text' },
+            { key: 'error', label: t('analytics.col.error'), format: 'text' },
+          ]}
+          rows={asRows(data.blocked)}
+        />
+      </AnalyticsSection>
+    </>
   )
 }

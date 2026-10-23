@@ -21,6 +21,7 @@ import { getPreferences, patchPreferences } from '@/lib/me-api'
 export type NavGroupId =
   | 'orders'
   | 'products'
+  | 'analytics'
   | 'settings.channels'
   | 'settings.integrations'
   | 'settings.workflow'

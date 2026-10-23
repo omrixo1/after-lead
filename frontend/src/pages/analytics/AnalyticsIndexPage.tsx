@@ -3,7 +3,6 @@ import {
   BarChart3,
   Boxes,
   Headset,
-  MapPinned,
   Timer,
   Truck,
   Users,
@@ -28,12 +27,12 @@ export function AnalyticsIndexPage() {
   return (
     <div className="mx-auto w-full max-w-[1200px] px-4 py-6 md:px-6">
       <div className="mb-6">
-        <h1 className="text-[22px] font-semibold tracking-tight">{t('analytics.title')}</h1>
+        <h1 className="text-[22px] font-semibold tracking-tight">{t('analytics.overview.title')}</h1>
         <p className="mt-1 text-[14px] text-neutral-500">{t('analytics.subtitle')}</p>
       </div>
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
         {ANALYTICS_REPORTS.map((r) => {
-          const Icon = ICONS[r.id] ?? MapPinned
+          const Icon = ICONS[r.id]
           return (
             <Link
               key={r.id}

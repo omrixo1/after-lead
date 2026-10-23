@@ -1,4 +1,5 @@
 import {
+  BarChart3,
   CircleCheck,
   ClipboardList,
   Folder,
@@ -34,8 +35,16 @@ const PAGE_TITLES = [
   { prefix: '/app/products/catalog-sync', key: 'nav.products.catalogSync' as const, icon: Link2 },
   { prefix: '/app/products/movements', key: 'nav.products.movements' as const, icon: History },
   { prefix: '/app/products', key: 'nav.products.catalog' as const, icon: Package },
+  { prefix: '/app/analytics/commandes', key: 'analytics.orders.title' as const, icon: BarChart3 },
+  { prefix: '/app/analytics/produits', key: 'analytics.products.title' as const, icon: BarChart3 },
+  { prefix: '/app/analytics/agents', key: 'analytics.agents.title' as const, icon: BarChart3 },
+  { prefix: '/app/analytics/equipes', key: 'analytics.teams.title' as const, icon: BarChart3 },
+  { prefix: '/app/analytics/confirmations', key: 'analytics.confirmations.title' as const, icon: BarChart3 },
+  { prefix: '/app/analytics/presence', key: 'analytics.presence.title' as const, icon: BarChart3 },
+  { prefix: '/app/analytics/livraison', key: 'analytics.delivery.title' as const, icon: BarChart3 },
+  { prefix: '/app/analytics', key: 'analytics.overview.title' as const, icon: BarChart3 },
   { prefix: '/app/settings', key: 'nav.settings' as const, icon: Settings },
-  { prefix: '/app', key: 'nav.welcome' as const, icon: House },
+  { prefix: '/app', key: 'nav.home' as const, icon: House },
 ] as const
 
 export function ShellTopbar() {

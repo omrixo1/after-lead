@@ -13,26 +13,34 @@ function KpiCard({
   hint,
   format,
   className,
+  valueTitle,
 }: {
   label: string
   value: number | string
   hint?: ReactNode
   format?: (n: number) => string
   className?: string
+  /** Tooltip sur la valeur (ex. montant complet quand la carte affiche un compact). */
+  valueTitle?: string
 }) {
   return (
     <div
       className={cn(
-        'rounded-xl border border-neutral-200 bg-white p-4 transition-shadow duration-[120ms] hover:shadow-sm dark:border-neutral-700 dark:bg-neutral-900',
+        'flex h-full flex-col rounded-xl border border-neutral-200 bg-white p-4 transition-shadow duration-[120ms] hover:shadow-sm dark:border-neutral-700 dark:bg-neutral-900',
         className,
       )}
     >
       <p className="text-[12px] font-medium text-neutral-500 dark:text-neutral-400">{label}</p>
-      <p className="mt-1 text-[24px] font-semibold leading-8 tabular-nums text-neutral-900 dark:text-neutral-50">
+      <p
+        className="mt-1 text-[24px] font-semibold leading-8 tabular-nums text-neutral-900 dark:text-neutral-50"
+        title={valueTitle}
+      >
         {typeof value === 'number' ? <TweenNumber value={value} format={format} /> : value}
       </p>
       {hint ? (
-        <div className="mt-1 text-[12px] text-neutral-500 dark:text-neutral-400">{hint}</div>
+        <div className="mt-1 min-w-0 truncate text-[12px] text-neutral-500 dark:text-neutral-400">
+          {hint}
+        </div>
       ) : null}
     </div>
   )

@@ -188,7 +188,19 @@ export class AnalyticsService {
     const kpis = overview.kpis as Record<string, { value: number; delta: number | null }>
     const statusRows = await this.statusBreakdown(tenantId, filters)
     const byChannel = await this.channelBars(tenantId, filters)
-    const byGov = (overview.topGovernorates as unknown[]) ?? []
+    const zones = await this.zoneIntelligence(tenantId, filters)
+    const byGov = zones.map((z) => ({
+      name: z.governorate,
+      governorate: z.governorate,
+      count: z.orders,
+      pct: null as number | null,
+      deliveryRate: z.deliveryRate,
+      returnRate: z.returnRate,
+    }))
+    const govTotal = byGov.reduce((s, g) => s + g.count, 0)
+    for (const g of byGov) {
+      g.pct = govTotal ? Math.round((g.count / govTotal) * 1000) / 10 : null
+    }
     const extremes = await this.orderExtremes(tenantId, filters)
     const topCustomers = await this.topCustomers(tenantId, filters)
 
@@ -275,10 +287,17 @@ export class AnalyticsService {
       restricted ? 'AGENT' : 'OWNER',
     )
     const agents = (overview.agents as Array<Record<string, unknown>>) ?? []
-    const picked = agentId ? agents.find((a) => a.userId === agentId) ?? null : agents[0] ?? null
-    const sell = agentId ? await this.agentSellStats(tenantId, filters, agentId) : null
-    const timing = agentId ? await this.agentTiming(tenantId, filters, agentId) : null
-    const queueDepth = await this.queueDepth(tenantId, agentId)
+    const resolvedId =
+      agentId ??
+      filters.memberIds[0] ??
+      (agents[0] as { userId?: string } | undefined)?.userId ??
+      null
+    const picked = resolvedId
+      ? agents.find((a) => a.userId === resolvedId) ?? agents[0] ?? null
+      : agents[0] ?? null
+    const sell = resolvedId ? await this.agentSellStats(tenantId, filters, resolvedId) : null
+    const timing = resolvedId ? await this.agentTiming(tenantId, filters, resolvedId) : null
+    const queueDepth = await this.queueDepth(tenantId, resolvedId)
 
     return {
       report: 'agents',
@@ -287,12 +306,12 @@ export class AnalyticsService {
       filtersData: overview.filtersData,
       agents,
       agent: picked,
-      agentId: agentId ?? (picked as { userId?: string } | null)?.userId ?? null,
+      agentId: resolvedId,
       sell,
       timing,
       queueDepth,
-      statusBreakdown: agentId
-        ? await this.statusBreakdown(tenantId, { ...filters, memberIds: [agentId] })
+      statusBreakdown: resolvedId
+        ? await this.statusBreakdown(tenantId, { ...filters, memberIds: [resolvedId] })
         : [],
       emptyHints: [],
     }
@@ -485,21 +504,47 @@ export class AnalyticsService {
   }
 
   private async channelBars(tenantId: string, filters: DashboardFilters) {
-    const rows = await this.prisma.order.groupBy({
-      by: ['source'],
-      where: this.orderWhere(tenantId, filters),
-      _count: { _all: true },
-      _sum: { total: true },
+    const rows = await this.prisma.$queryRaw<
+      Array<{
+        channel: string
+        count: bigint
+        amount: Prisma.Decimal
+        shipped: bigint
+        delivered: bigint
+        returned: bigint
+      }>
+    >`
+      SELECT COALESCE("source", '—') AS channel,
+             COUNT(*)::bigint AS count,
+             COALESCE(SUM("total"), 0) AS amount,
+             COUNT(*) FILTER (WHERE status IN (
+               'AT_FULFILLMENT','SHIPPED','OUT_FOR_DELIVERY','DELIVERY_FAILED',
+               'DELIVERED','PAID','PARTIALLY_DELIVERED','RETURN_IN_TRANSIT','RETURNED'
+             ))::bigint AS shipped,
+             COUNT(*) FILTER (WHERE status IN ('DELIVERED','PAID','PARTIALLY_DELIVERED'))::bigint AS delivered,
+             COUNT(*) FILTER (WHERE status = 'RETURNED')::bigint AS returned
+      FROM "Order"
+      WHERE "tenantId" = ${tenantId}
+        AND "createdAt" >= ${filters.from}
+        AND "createdAt" < ${filters.to}
+      GROUP BY 1
+      ORDER BY count DESC
+    `
+    const total = rows.reduce((s, r) => s + Number(r.count), 0)
+    return rows.map((r) => {
+      const count = Number(r.count)
+      const shipped = Number(r.shipped)
+      const delivered = Number(r.delivered)
+      const returned = Number(r.returned)
+      return {
+        channel: r.channel,
+        count,
+        amount: num(r.amount),
+        pct: total ? Math.round((count / total) * 1000) / 10 : null,
+        deliveryRate: rate(delivered, shipped),
+        returnRate: rate(returned, shipped),
+      }
     })
-    const total = rows.reduce((s, r) => s + r._count._all, 0)
-    return rows
-      .map((r) => ({
-        channel: r.source,
-        count: r._count._all,
-        amount: num(r._sum.total),
-        pct: total ? Math.round((r._count._all / total) * 1000) / 10 : null,
-      }))
-      .sort((a, b) => b.count - a.count)
   }
 
   private async orderExtremes(tenantId: string, filters: DashboardFilters) {

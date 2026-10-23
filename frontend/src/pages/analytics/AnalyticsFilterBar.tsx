@@ -1,6 +1,20 @@
-import { cn } from '@/lib/utils'
-import { useI18n } from '@/lib/i18n'
+import { ChevronDown, HelpCircle, RefreshCw, Users } from 'lucide-react'
+
+import { Button, IconButton } from '@/components/ui/button'
+import {
+  DropdownMenu,
+  DropdownMenuCheckboxItem,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu'
 import type { AnalyticsDateBase, AnalyticsFilters, AnalyticsPreset } from '@/lib/analytics-api'
+import { useI18n, type MessageKey } from '@/lib/i18n'
+import { cn } from '@/lib/utils'
 
 type FiltersData = {
   members?: Array<{ id: string; name: string }>
@@ -8,134 +22,215 @@ type FiltersData = {
   channels?: string[]
 }
 
-const PRESETS: AnalyticsPreset[] = ['today', '7d', '30d', 'month', 'lastMonth', 'custom']
+const PRESETS: AnalyticsPreset[] = ['today', '7d', '30d', 'month', 'lastMonth']
+const PRESET_KEY: Record<AnalyticsPreset, MessageKey> = {
+  today: 'home.preset.today',
+  '7d': 'home.preset.7d',
+  '30d': 'home.preset.30d',
+  month: 'home.preset.month',
+  lastMonth: 'home.preset.lastMonth',
+  custom: 'home.preset.custom',
+}
+
+const SELECT_CLASS =
+  'h-8 min-w-0 max-w-[160px] rounded-lg border border-neutral-300 bg-white px-2 text-[13px] text-neutral-800 dark:border-neutral-600 dark:bg-neutral-900 dark:text-neutral-100'
 
 export function AnalyticsFilterBar({
   filters,
   onChange,
   filtersData,
   restricted,
+  loading,
+  onRefresh,
+  updatedLabel,
 }: {
   filters: AnalyticsFilters
   onChange: (next: AnalyticsFilters) => void
   filtersData?: FiltersData | null
   restricted?: boolean
+  loading?: boolean
+  onRefresh?: () => void
+  updatedLabel?: string
 }) {
   const { t } = useI18n()
   const members = filtersData?.members ?? []
   const shops = filtersData?.shops ?? []
   const channels = filtersData?.channels ?? []
+  const selectedMembers = members.filter((m) => filters.memberIds.includes(m.id))
 
   return (
-    <div className="flex flex-wrap items-center gap-2 border-b border-neutral-200 bg-white px-4 py-3 dark:border-neutral-800 dark:bg-neutral-900">
-      <label className="flex items-center gap-1.5 text-[12px] text-neutral-500">
-        <span>{t('analytics.filter.period')}</span>
-        <select
-          className="h-9 rounded-lg border border-neutral-200 bg-transparent px-2 text-[13px] dark:border-neutral-700"
-          value={filters.preset}
-          onChange={(e) => onChange({ ...filters, preset: e.target.value as AnalyticsPreset })}
+    <div className="sticky top-0 z-20 border-b border-neutral-200 bg-white/95 px-4 py-2 backdrop-blur dark:border-neutral-700 dark:bg-neutral-900/95">
+      <div className="flex min-w-0 flex-nowrap items-center gap-2 overflow-x-auto">
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button type="button" size="sm" variant="secondary" className="shrink-0 gap-1">
+              {t(PRESET_KEY[filters.preset])}
+              <ChevronDown className="size-3.5 opacity-60" aria-hidden />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="start" className="min-w-[220px]">
+            <DropdownMenuLabel>{t('home.period')}</DropdownMenuLabel>
+            <DropdownMenuRadioGroup
+              value={filters.preset}
+              onValueChange={(v) => onChange({ ...filters, preset: v as AnalyticsPreset })}
+            >
+              {PRESETS.map((p) => (
+                <DropdownMenuRadioItem key={p} value={p}>
+                  {t(PRESET_KEY[p])}
+                </DropdownMenuRadioItem>
+              ))}
+            </DropdownMenuRadioGroup>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem
+              onSelect={() => onChange({ ...filters, preset: 'custom' })}
+              className={cn(filters.preset === 'custom' && 'bg-neutral-100 dark:bg-neutral-800')}
+            >
+              {t('home.preset.custom')}
+            </DropdownMenuItem>
+            {filters.preset === 'custom' ? (
+              <div className="flex flex-col gap-1.5 px-2 py-2">
+                <label className="flex items-center gap-2 text-[12px] text-neutral-500">
+                  {t('home.customFrom')}
+                  <input
+                    type="date"
+                    className={SELECT_CLASS}
+                    value={filters.from?.slice(0, 10) ?? ''}
+                    onChange={(e) => onChange({ ...filters, from: e.target.value })}
+                  />
+                </label>
+                <label className="flex items-center gap-2 text-[12px] text-neutral-500">
+                  {t('home.customTo')}
+                  <input
+                    type="date"
+                    className={SELECT_CLASS}
+                    value={filters.to?.slice(0, 10) ?? ''}
+                    onChange={(e) => onChange({ ...filters, to: e.target.value })}
+                  />
+                </label>
+              </div>
+            ) : null}
+          </DropdownMenuContent>
+        </DropdownMenu>
+
+        <div
+          className="inline-flex shrink-0 items-center rounded-lg border border-neutral-300 p-0.5 dark:border-neutral-600"
+          role="group"
+          aria-label={t('home.dateBase')}
         >
-          {PRESETS.map((p) => (
-            <option key={p} value={p}>
-              {t(`home.preset.${p}` as never)}
-            </option>
+          {(
+            [
+              { id: 'created' as AnalyticsDateBase, label: t('home.dateBase.createdShort') },
+              { id: 'action' as AnalyticsDateBase, label: t('home.dateBase.actionShort') },
+            ] as const
+          ).map((opt) => (
+            <Button
+              key={opt.id}
+              type="button"
+              size="sm"
+              variant="ghost"
+              onClick={() => onChange({ ...filters, dateBase: opt.id })}
+              className={cn(
+                'h-7 rounded-md px-2.5 text-[12px] font-medium shadow-none',
+                filters.dateBase === opt.id
+                  ? 'bg-neutral-200 text-neutral-900 hover:bg-neutral-200 dark:bg-neutral-700 dark:text-neutral-50'
+                  : 'text-neutral-500 hover:bg-transparent',
+              )}
+            >
+              {opt.label}
+            </Button>
           ))}
-        </select>
-      </label>
-
-      {filters.preset === 'custom' ? (
-        <>
-          <input
-            type="date"
-            className="h-9 rounded-lg border border-neutral-200 px-2 text-[13px] dark:border-neutral-700 dark:bg-neutral-950"
-            value={filters.from?.slice(0, 10) ?? ''}
-            onChange={(e) => onChange({ ...filters, from: e.target.value })}
-          />
-          <input
-            type="date"
-            className="h-9 rounded-lg border border-neutral-200 px-2 text-[13px] dark:border-neutral-700 dark:bg-neutral-950"
-            value={filters.to?.slice(0, 10) ?? ''}
-            onChange={(e) => onChange({ ...filters, to: e.target.value })}
-          />
-        </>
-      ) : null}
-
-      <div
-        className="inline-flex rounded-lg border border-neutral-200 p-0.5 dark:border-neutral-700"
-        role="group"
-        aria-label={t('home.dateBase')}
-      >
-        {(['created', 'action'] as AnalyticsDateBase[]).map((id) => (
-          <button
-            key={id}
-            type="button"
-            className={cn(
-              'h-8 rounded-md px-2.5 text-[12px] font-medium',
-              filters.dateBase === id
-                ? 'bg-neutral-900 text-white dark:bg-white dark:text-neutral-900'
-                : 'text-neutral-600 dark:text-neutral-300',
-            )}
-            onClick={() => onChange({ ...filters, dateBase: id })}
+          <span
+            className="ms-0.5 inline-flex size-7 items-center justify-center text-neutral-400"
+            title={t('home.dateBase.tooltip')}
           >
-            {id === 'created' ? t('home.dateBase.createdShort') : t('home.dateBase.actionShort')}
-          </button>
-        ))}
-      </div>
+            <HelpCircle className="size-3.5" aria-hidden />
+          </span>
+        </div>
 
-      {!restricted ? (
+        {!restricted ? (
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button type="button" size="sm" variant="secondary" className="shrink-0 gap-1.5">
+                <Users className="size-3.5" aria-hidden />
+                <span className="max-w-[7rem] truncate">
+                  {filters.memberIds.length === 0
+                    ? t('home.members')
+                    : t('home.members.selected', { count: filters.memberIds.length })}
+                </span>
+                {selectedMembers.length ? (
+                  <span className="text-[11px] text-neutral-400">{selectedMembers[0]?.name}</span>
+                ) : null}
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="start" className="max-h-64 overflow-auto">
+              {members.map((m) => (
+                <DropdownMenuCheckboxItem
+                  key={m.id}
+                  checked={filters.memberIds.includes(m.id)}
+                  onCheckedChange={(checked) =>
+                    onChange({
+                      ...filters,
+                      memberIds: checked
+                        ? [...filters.memberIds, m.id]
+                        : filters.memberIds.filter((id) => id !== m.id),
+                    })
+                  }
+                  onSelect={(e) => e.preventDefault()}
+                >
+                  {m.name}
+                </DropdownMenuCheckboxItem>
+              ))}
+            </DropdownMenuContent>
+          </DropdownMenu>
+        ) : null}
+
         <select
-          className="h-9 min-w-[140px] rounded-lg border border-neutral-200 bg-transparent px-2 text-[13px] dark:border-neutral-700"
-          value={filters.memberIds[0] ?? ''}
-          onChange={(e) =>
-            onChange({
-              ...filters,
-              memberIds: e.target.value ? [e.target.value] : [],
-            })
-          }
+          className={SELECT_CLASS}
+          value={filters.connectionId ?? ''}
+          onChange={(e) => onChange({ ...filters, connectionId: e.target.value || null })}
+          aria-label={t('home.shop')}
         >
-          <option value="">{t('home.members')}</option>
-          {members.map((m) => (
-            <option key={m.id} value={m.id}>
-              {m.name}
+          <option value="">{t('home.shop.all')}</option>
+          {shops.map((s) => (
+            <option key={s.id} value={s.id}>
+              {s.name}
             </option>
           ))}
         </select>
-      ) : null}
 
-      <select
-        className="h-9 min-w-[140px] rounded-lg border border-neutral-200 bg-transparent px-2 text-[13px] dark:border-neutral-700"
-        value={filters.connectionId ?? ''}
-        onChange={(e) => onChange({ ...filters, connectionId: e.target.value || null })}
-      >
-        <option value="">{t('analytics.filter.shop')}</option>
-        {shops.map((s) => (
-          <option key={s.id} value={s.id}>
-            {s.name}
-          </option>
-        ))}
-      </select>
+        <select
+          className={SELECT_CLASS}
+          value={filters.provider ?? ''}
+          onChange={(e) => onChange({ ...filters, provider: e.target.value || null })}
+          aria-label={t('home.channel')}
+        >
+          <option value="">{t('home.channel.all')}</option>
+          {channels.map((c) => (
+            <option key={c} value={c}>
+              {c}
+            </option>
+          ))}
+        </select>
 
-      <select
-        className="h-9 min-w-[120px] rounded-lg border border-neutral-200 bg-transparent px-2 text-[13px] dark:border-neutral-700"
-        value={filters.provider ?? ''}
-        onChange={(e) => onChange({ ...filters, provider: e.target.value || null })}
-      >
-        <option value="">{t('analytics.filter.channel')}</option>
-        {channels.map((c) => (
-          <option key={c} value={c}>
-            {c}
-          </option>
-        ))}
-      </select>
+        {onRefresh ? (
+          <IconButton
+            type="button"
+            variant="secondary"
+            size="icon-sm"
+            icon={<RefreshCw className={cn('size-3.5', loading && 'animate-spin')} />}
+            label={t('home.refresh')}
+            onClick={onRefresh}
+            disabled={loading}
+            className="shrink-0"
+          />
+        ) : null}
+
+        {updatedLabel ? (
+          <p className="ms-auto shrink-0 whitespace-nowrap text-[12px] tabular-nums text-neutral-400">
+            {updatedLabel}
+          </p>
+        ) : null}
+      </div>
     </div>
   )
-}
-
-export function formatDelta(delta: number | null | undefined, current?: number): string {
-  if (delta == null) {
-    if (current != null && current > 0) return 'Nouveau'
-    return '—'
-  }
-  const sign = delta > 0 ? '+' : ''
-  return `${sign}${delta}%`
 }

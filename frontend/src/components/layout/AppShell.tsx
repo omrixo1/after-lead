@@ -34,6 +34,18 @@ import { cn } from '@/lib/utils'
 
 type OrdersNavItem = { to: string; key: MessageKey; managersOnly?: boolean; end?: boolean; viewPermission?: string }
 type ProductsNavItem = { to: string; key: MessageKey; end?: boolean; badge?: 'unmapped'; viewPermission?: string }
+type AnalyticsNavItem = { to: string; key: MessageKey; end?: boolean }
+
+const ANALYTICS_CHILDREN: AnalyticsNavItem[] = [
+  { to: '/app/analytics', key: 'nav.analytics.overview', end: true },
+  { to: '/app/analytics/commandes', key: 'analytics.orders.title' },
+  { to: '/app/analytics/produits', key: 'analytics.products.title' },
+  { to: '/app/analytics/agents', key: 'analytics.agents.title' },
+  { to: '/app/analytics/equipes', key: 'analytics.teams.title' },
+  { to: '/app/analytics/confirmations', key: 'analytics.confirmations.title' },
+  { to: '/app/analytics/presence', key: 'analytics.presence.title' },
+  { to: '/app/analytics/livraison', key: 'analytics.delivery.title' },
+]
 
 const ORDERS_CHILDREN: OrdersNavItem[] = [
   { to: '/app/orders', key: 'nav.orders.list', end: true, viewPermission: 'orders.view' },
@@ -79,14 +91,21 @@ export function AppShell() {
   const location = useLocation()
   const ordersActive = location.pathname.startsWith('/app/orders')
   const productsActive = location.pathname.startsWith('/app/products')
+  const analyticsActive = location.pathname.startsWith('/app/analytics')
   // Groupes dépliables : défaut ouverts, préférence partagée (local +
   // profil). Le clic sur l’en-tête fait toujours foi, même dans la section
   // consultée (le groupe actif s’ouvre à l’arrivée, puis se replie
   // librement) — voir useNavGroupState.
   const { open: ordersOpen, onToggle: toggleOrders } = useNavGroupState(token, 'orders', ordersActive)
   const { open: productsOpen, onToggle: toggleProducts } = useNavGroupState(token, 'products', productsActive)
+  const { open: analyticsOpen, onToggle: toggleAnalytics } = useNavGroupState(
+    token,
+    'analytics',
+    analyticsActive,
+  )
   const ordersAnchorRef = useRef<HTMLDivElement | null>(null)
   const productsAnchorRef = useRef<HTMLDivElement | null>(null)
+  const analyticsAnchorRef = useRef<HTMLDivElement | null>(null)
   const [unmappedCount, setUnmappedCount] = useState(0)
 
   useEffect(() => {
@@ -301,24 +320,59 @@ export function AppShell() {
             ) : null}
 
             {canSee('analytics.view') ? (
-              <NavLink
-                to="/app/analytics"
-                title={t('nav.analytics')}
-                className={({ isActive }) =>
-                  cn(
-                    'flex h-[36px] items-center rounded-[8px] text-[14px] font-semibold leading-[20px] tracking-[-0.01em] text-neutral-100 hover:bg-neutral-800 hover:text-neutral-100 [&_svg]:size-[18px] [&_svg]:shrink-0 [&_svg]:[stroke-width:1.75]',
-                    collapsed ? 'justify-center px-0' : 'gap-2 px-[8px]',
-                    isActive && 'bg-neutral-800 text-white',
-                  )
-                }
+              <NavTreeGroup
+                tone="dark"
+                anchorRef={analyticsAnchorRef}
+                svgClassName="text-neutral-600"
+                className="flex flex-col gap-[2px]"
               >
-                <BarChart3 />
-                {collapsed ? (
-                  <span className="sr-only">{t('nav.analytics')}</span>
-                ) : (
-                  <span className={sidebarFadeClass(false)}>{t('nav.analytics')}</span>
-                )}
-              </NavLink>
+                <div ref={analyticsAnchorRef} className="flex items-center gap-[2px]">
+                  {collapsed ? (
+                    <NavLink
+                      to="/app/analytics"
+                      end
+                      title={t('nav.analytics')}
+                      className={({ isActive }) =>
+                        cn(
+                          shellNavClass({ isActive: isActive || analyticsActive, collapsed }),
+                          'min-w-0 flex-1',
+                        )
+                      }
+                    >
+                      <BarChart3 />
+                      <span className="sr-only">{t('nav.analytics')}</span>
+                    </NavLink>
+                  ) : (
+                    <NavTreeGroupHeader
+                      tone="dark"
+                      title={t('nav.analytics')}
+                      ariaLabel={t('nav.analytics.toggle')}
+                      open={analyticsOpen}
+                      onToggle={toggleAnalytics}
+                      icon={<BarChart3 />}
+                      label={t('nav.analytics')}
+                      className="min-w-0 flex-1"
+                    />
+                  )}
+                </div>
+                {!collapsed ? (
+                  <NavTreeCollapse open={analyticsOpen}>
+                    <div className="flex flex-col gap-[2px] ps-[36px]">
+                      {ANALYTICS_CHILDREN.map((item) => (
+                        <NavTreeLink
+                          key={item.to}
+                          to={item.to}
+                          end={item.end}
+                          className={childLinkClass}
+                          activeClassName={childPillClass}
+                        >
+                          <span className={sidebarFadeClass(false)}>{t(item.key)}</span>
+                        </NavTreeLink>
+                      ))}
+                    </div>
+                  </NavTreeCollapse>
+                ) : null}
+              </NavTreeGroup>
             ) : null}
           </nav>
           <div className="mt-[8px] flex flex-col gap-[2px]">
