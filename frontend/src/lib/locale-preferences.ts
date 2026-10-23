@@ -1,3 +1,4 @@
+import { readAppearanceCache, persistAppearanceCache } from '@/lib/appearance'
 import type { UserPreferences } from '@/lib/me-api'
 import { getPreferences, patchPreferences } from '@/lib/me-api'
 import { sessionCacheGet, sessionCacheSet } from '@/lib/session-data-cache'
@@ -54,6 +55,12 @@ export async function persistUserLocale(token: string, locale: AppLocale): Promi
   sessionCacheSet(PREFS_CACHE_NS, PREFS_CACHE_KEY, next)
   applyLocaleAndTimezoneFromPrefs(next)
   notifyLocalePrefsChanged(next)
+  // Garde appearance.locale aligné (même source que prefs.locale).
+  const cache = readAppearanceCache()
+  persistAppearanceCache({
+    workspace: cache.workspace,
+    user: { ...cache.user, locale: normalizeAppLocale(next.locale) },
+  })
   return next
 }
 

@@ -1,149 +1,269 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { Check } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { Switch } from '@/components/ui/switch'
 import { SegmentedControl } from '@afterlead/ui'
 
 import { useAuth } from '@/auth/auth-context'
 import {
   applyAppearance,
-  ensureAccentContrast,
   mergeAppearance,
   persistAppearanceCache,
   sanitizeAppearance,
   type Appearance,
+  type AppearanceDensity,
+  type AppearanceTextSize,
+  type AppearanceTheme,
   type PartialAppearance,
 } from '@/lib/appearance'
 import { useI18n, setAppLocale } from '@/lib/i18n'
-import { persistUserLocale, type AppLocale } from '@/lib/locale-preferences'
+import {
+  LOCALE_PREFS_CHANGED,
+  normalizeAppLocale,
+  persistUserLocale,
+  type AppLocale,
+} from '@/lib/locale-preferences'
 import {
   getPreferences,
   getWorkspaceAppearance,
   patchPreferences,
   patchWorkspaceAppearance,
+  type UserPreferences,
 } from '@/lib/me-api'
 import { cn } from '@/lib/utils'
 import {
-  SettingsDirtyBar,
   SettingsPageHeader,
+  SettingsPageSkeleton,
+  SettingsSection,
   SettingsToast,
   sx,
   useSettingsToast,
   useUnsavedGuard,
 } from '@/pages/settings/settings-ui'
 
-type Option<V extends string> = { value: V; label: string }
-
-function Segmented<V extends string>({
-  value,
-  options,
-  onChange,
-}: {
-  value: V
-  options: Option<V>[]
-  onChange: (v: V) => void
-}) {
-  return (
-    <SegmentedControl
-      items={options.map((opt) => ({ id: opt.value, label: opt.label }))}
-      value={value}
-      onChange={(id) => onChange(id as V)}
-    />
-  )
-}
-
-/** Carte de groupe compacte : titre court, lignes denses en dessous. */
-function GroupCard({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <section className={cn(sx.card, 'p-4 sm:p-5')}>
-      <h2 className={cn(sx.sectionTitle, 'mb-1.5')}>{title}</h2>
-      <div>{children}</div>
-    </section>
-  )
-}
-
-/**
- * Ligne de préférence dense : libellé (et aide courte éventuelle) à
- * gauche, contrôle aligné à droite, séparateur fin. Toute la page tient
- * en trois cartes au lieu d’une longue colonne de champs espacés.
- */
-function PrefRow({
-  label,
-  help,
-  inheritedLabel,
-  children,
-}: {
-  label: string
-  help?: string
-  inheritedLabel?: string
-  children: ReactNode
-}) {
-  return (
-    <div className="flex flex-wrap items-center gap-x-6 gap-y-1.5 border-b border-neutral-200 py-2.5 first:pt-1 last:border-b-0 last:pb-0 dark:border-neutral-700/60">
-      <div className="min-w-[140px] flex-1">
-        <span className={sx.label}>{label}</span>
-        {inheritedLabel ? (
-          <span className="ms-2 inline-flex rounded-full bg-neutral-100 px-1.5 py-px align-middle text-[10px] font-medium text-neutral-500 dark:bg-neutral-800 dark:text-neutral-400">
-            {inheritedLabel}
-          </span>
-        ) : null}
-        {help ? <p className={sx.help}>{help}</p> : null}
-      </div>
-      <div className="flex shrink-0 items-center">{children}</div>
-    </div>
-  )
-}
-
-/** Champ empilé pour les cartes étroites (colonne latérale). */
-function StackedField({
-  label,
-  children,
-}: {
-  label: string
-  children: ReactNode
-}) {
-  return (
-    <div className="border-b border-neutral-200 py-2.5 first:pt-1 last:border-b-0 last:pb-0 dark:border-neutral-700/60">
-      <span className={sx.label}>{label}</span>
-      <div className="mt-1.5">{children}</div>
-    </div>
-  )
-}
+const LOCALE_OPTIONS: { value: AppLocale; label: string; flag: string }[] = [
+  { value: 'fr', label: 'Français', flag: '🇫🇷' },
+  { value: 'en', label: 'English', flag: '🇬🇧' },
+  { value: 'ar', label: 'العربية', flag: '🇸🇦' },
+]
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
 
+function cardSelected(selected: boolean) {
+  return cn(
+    'relative flex min-h-10 flex-col rounded-xl border-2 p-3 text-start transition-colors',
+    'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40',
+    selected
+      ? 'border-primary bg-primary/[0.06] dark:bg-primary/10'
+      : 'border-neutral-200 bg-white hover:border-neutral-300 dark:border-neutral-700 dark:bg-neutral-950 dark:hover:border-neutral-600',
+  )
+}
+
+function SelectionCheck({ selected }: { selected: boolean }) {
+  if (!selected) return null
+  return (
+    <span
+      className="absolute end-2 top-2 flex size-5 items-center justify-center rounded-full bg-primary text-primary-foreground"
+      aria-hidden
+    >
+      <Check className="size-3" strokeWidth={3} />
+    </span>
+  )
+}
+
+/** Mini aperçu thème (sidebar + header + carte). */
+function ThemePreview({ mode }: { mode: 'light' | 'dark' | 'system' }) {
+  if (mode === 'system') {
+    return (
+      <div className="flex h-[72px] overflow-hidden rounded-lg border border-neutral-200 dark:border-neutral-600">
+        <div className="flex w-1/2 flex-col bg-[#f6f6f6]">
+          <div className="flex h-full">
+            <div className="w-4 bg-[#e8e8e8]" />
+            <div className="flex flex-1 flex-col gap-1 p-1.5">
+              <div className="h-1.5 w-full rounded-sm bg-white" />
+              <div className="h-6 rounded-sm border border-neutral-200 bg-white" />
+            </div>
+          </div>
+        </div>
+        <div className="flex w-1/2 flex-col bg-[#1a1a1a]">
+          <div className="flex h-full">
+            <div className="w-4 bg-[#111]" />
+            <div className="flex flex-1 flex-col gap-1 p-1.5">
+              <div className="h-1.5 w-full rounded-sm bg-[#2a2a2a]" />
+              <div className="h-6 rounded-sm border border-neutral-700 bg-[#222]" />
+            </div>
+          </div>
+        </div>
+      </div>
+    )
+  }
+  const dark = mode === 'dark'
+  return (
+    <div
+      className={cn(
+        'flex h-[72px] overflow-hidden rounded-lg border',
+        dark ? 'border-neutral-600 bg-[#1a1a1a]' : 'border-neutral-200 bg-[#f6f6f6]',
+      )}
+    >
+      <div className={cn('w-5 shrink-0', dark ? 'bg-[#111]' : 'bg-[#e8e8e8]')}>
+        <div className={cn('mx-auto mt-2 h-1.5 w-2.5 rounded-sm', dark ? 'bg-primary/80' : 'bg-primary')} />
+        <div className={cn('mx-auto mt-1.5 h-1 w-2.5 rounded-sm', dark ? 'bg-neutral-600' : 'bg-neutral-300')} />
+        <div className={cn('mx-auto mt-1 h-1 w-2.5 rounded-sm', dark ? 'bg-neutral-600' : 'bg-neutral-300')} />
+      </div>
+      <div className="flex min-w-0 flex-1 flex-col">
+        <div
+          className={cn(
+            'flex h-4 items-center border-b px-1.5',
+            dark ? 'border-neutral-700 bg-[#222]' : 'border-neutral-200 bg-white',
+          )}
+        >
+          <div className={cn('h-1 w-8 rounded-sm', dark ? 'bg-neutral-500' : 'bg-neutral-300')} />
+        </div>
+        <div className="p-1.5">
+          <div
+            className={cn(
+              'h-9 rounded-md border p-1.5',
+              dark ? 'border-neutral-700 bg-[#222]' : 'border-neutral-200 bg-white',
+            )}
+          >
+            <div className={cn('h-1 w-10 rounded-sm', dark ? 'bg-neutral-500' : 'bg-neutral-300')} />
+            <div className={cn('mt-1 h-1 w-6 rounded-sm', dark ? 'bg-neutral-600' : 'bg-neutral-200')} />
+          </div>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+/** Mini aperçu densités (lignes de tableau). */
+function DensityPreview({ density }: { density: AppearanceDensity }) {
+  const compact = density === 'compact'
+  const rows = compact ? 4 : 3
+  const rowH = compact ? 'h-2.5' : 'h-4'
+  const gap = compact ? 'gap-0.5' : 'gap-1.5'
+  return (
+    <div className={cn('flex flex-col rounded-lg border border-neutral-200 bg-neutral-50 p-2 dark:border-neutral-700 dark:bg-neutral-900', gap)}>
+      {Array.from({ length: rows }).map((_, i) => (
+        <div
+          key={i}
+          className={cn(
+            'flex items-center gap-1.5 rounded-sm bg-white px-1.5 dark:bg-neutral-800',
+            rowH,
+          )}
+        >
+          <span className="h-1 w-1 shrink-0 rounded-full bg-primary/70" />
+          <span className="h-1 flex-1 rounded-sm bg-neutral-200 dark:bg-neutral-600" />
+          <span className="h-1 w-4 rounded-sm bg-neutral-100 dark:bg-neutral-700" />
+        </div>
+      ))}
+    </div>
+  )
+}
+
+function PrefCards({
+  children,
+  columns = 2,
+}: {
+  children: ReactNode
+  columns?: 2 | 3
+}) {
+  return (
+    <div
+      className={cn(
+        'grid gap-2.5',
+        columns === 3 ? 'grid-cols-1 sm:grid-cols-3' : 'grid-cols-1 sm:grid-cols-2',
+      )}
+    >
+      {children}
+    </div>
+  )
+}
+
+function InfoRow({ label, value, fixedLabel }: { label: string; value: string; fixedLabel: string }) {
+  return (
+    <div className="flex min-h-10 flex-wrap items-center justify-between gap-2 border-b border-neutral-200 py-2.5 last:border-b-0 dark:border-neutral-700/60">
+      <span className={sx.label}>{label}</span>
+      <div className="flex items-center gap-2">
+        <span className="text-[13px] text-neutral-700 dark:text-neutral-200">{value}</span>
+        <span className="rounded bg-neutral-100 px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wide text-neutral-500 dark:bg-neutral-800 dark:text-neutral-400">
+          {fixedLabel}
+        </span>
+      </div>
+    </div>
+  )
+}
+
+type TabId = 'personal' | 'team'
+
 export function SettingsAppearancePage() {
-  const { t } = useI18n()
+  const { t, locale: appliedLocale } = useI18n()
   const { token, user } = useAuth()
   const { toast, showSuccess, showError, dismiss } = useSettingsToast()
   const isAdmin =
     user?.membershipRole === 'OWNER' || user?.membershipRole === 'TENANT_ADMIN'
 
+  const [tab, setTab] = useState<TabId>('personal')
   const [loading, setLoading] = useState(true)
   const [savedUser, setSavedUser] = useState<PartialAppearance>({})
   const [savedWorkspace, setSavedWorkspace] = useState<PartialAppearance>({})
   const [userDraft, setUserDraft] = useState<PartialAppearance>({})
   const [wsDraft, setWsDraft] = useState<PartialAppearance>({})
-  const [saving, setSaving] = useState(false)
   const [savingWs, setSavingWs] = useState(false)
-  const [error, setError] = useState<string | null>(null)
+  const [persisting, setPersisting] = useState(false)
+
+  const persistTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const userDraftRef = useRef(userDraft)
+  const savedWorkspaceRef = useRef(savedWorkspace)
+  userDraftRef.current = userDraft
+  savedWorkspaceRef.current = savedWorkspace
 
   const effective: Appearance = useMemo(
-    () => mergeAppearance(wsDraft, userDraft),
-    [wsDraft, userDraft],
+    () => mergeAppearance(savedWorkspace, userDraft),
+    [savedWorkspace, userDraft],
   )
-  const dirty = !same(sanitizeAppearance(userDraft), sanitizeAppearance(savedUser))
+
   const wsDirty =
     isAdmin && !same(sanitizeAppearance(wsDraft), sanitizeAppearance(savedWorkspace))
+  useUnsavedGuard(tab === 'team' && wsDirty)
 
-  useUnsavedGuard(dirty || wsDirty)
+  const flushPersist = useCallback(
+    async (draft: PartialAppearance) => {
+      if (!token) return
+      setPersisting(true)
+      try {
+        const clean = sanitizeAppearance(draft)
+        clean.locale = normalizeAppLocale(appliedLocale)
+        const next = await patchPreferences(token, {
+          appearance: clean as Record<string, unknown>,
+        })
+        const saved = sanitizeAppearance(next.appearance)
+        saved.locale = normalizeAppLocale(next.locale)
+        setSavedUser(saved)
+        setUserDraft(saved)
+        persistAppearanceCache({ workspace: savedWorkspaceRef.current, user: saved })
+        applyAppearance(mergeAppearance(savedWorkspaceRef.current, saved))
+      } catch {
+        showError(t('common.error'))
+      } finally {
+        setPersisting(false)
+      }
+    },
+    [token, appliedLocale, showError, t],
+  )
 
-  // Quitter sans enregistrer rétablit l’apparence enregistrée.
-  const savedRef = useRef({ user: savedUser, workspace: savedWorkspace })
-  useEffect(() => {
-    savedRef.current = { user: savedUser, workspace: savedWorkspace }
-  }, [savedUser, savedWorkspace])
+  const schedulePersist = useCallback(
+    (draft: PartialAppearance) => {
+      if (persistTimer.current) clearTimeout(persistTimer.current)
+      persistTimer.current = setTimeout(() => {
+        void flushPersist(draft)
+      }, 280)
+    },
+    [flushPersist],
+  )
+
   useEffect(
     () => () => {
-      applyAppearance(mergeAppearance(savedRef.current.workspace, savedRef.current.user))
+      if (persistTimer.current) clearTimeout(persistTimer.current)
     },
     [],
   )
@@ -159,10 +279,11 @@ export function SettingsAppearancePage() {
         ])
         if (cancelled) return
         const ws = sanitizeAppearance(workspace.appearance)
+        delete ws.locale
         const us = sanitizeAppearance(prefs.appearance)
-        if (prefs.locale === 'fr' || prefs.locale === 'en' || prefs.locale === 'ar') {
-          us.locale = prefs.locale
-        }
+        const locale = normalizeAppLocale(prefs.locale)
+        us.locale = locale
+        setAppLocale(locale)
         setSavedWorkspace(ws)
         setWsDraft(ws)
         setSavedUser(us)
@@ -170,7 +291,7 @@ export function SettingsAppearancePage() {
         persistAppearanceCache({ workspace: ws, user: us })
         applyAppearance(mergeAppearance(ws, us))
       } catch {
-        if (!cancelled) setError(t('common.error'))
+        if (!cancelled) showError(t('common.error'))
       } finally {
         if (!cancelled) setLoading(false)
       }
@@ -181,73 +302,52 @@ export function SettingsAppearancePage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [token])
 
-  function setUser<K extends keyof PartialAppearance>(key: K, value: PartialAppearance[K]) {
+  // Menu langue (topbar) / autre onglet → garder le contrôle aligné.
+  useEffect(() => {
+    function onPrefsChanged(event: Event) {
+      const detail = (event as CustomEvent<UserPreferences>).detail
+      if (!detail?.locale) return
+      const locale = normalizeAppLocale(detail.locale)
+      setUserDraft((prev) => {
+        if (prev.locale === locale) return prev
+        return { ...prev, locale }
+      })
+      setSavedUser((prev) => ({ ...prev, locale }))
+    }
+    window.addEventListener(LOCALE_PREFS_CHANGED, onPrefsChanged)
+    return () => window.removeEventListener(LOCALE_PREFS_CHANGED, onPrefsChanged)
+  }, [])
+
+  function setUserKey<K extends keyof PartialAppearance>(key: K, value: PartialAppearance[K]) {
     const next = { ...userDraft, [key]: value }
     setUserDraft(next)
-    applyAppearance(mergeAppearance(wsDraft, next))
+    applyAppearance(mergeAppearance(savedWorkspace, next))
+    schedulePersist(next)
   }
 
-  function setWs<K extends keyof PartialAppearance>(key: K, value: PartialAppearance[K]) {
-    const next = { ...wsDraft, [key]: value }
-    setWsDraft(next)
-    applyAppearance(mergeAppearance(next, userDraft))
+  function setWsKey<K extends keyof PartialAppearance>(key: K, value: PartialAppearance[K]) {
+    setWsDraft((prev) => ({ ...prev, [key]: value }))
   }
 
   async function selectLocale(locale: AppLocale) {
-    if (!token || locale === effective.locale) return
-    setUser('locale', locale)
+    if (!token || locale === appliedLocale) return
+    const previous = appliedLocale
     setAppLocale(locale)
+    setUserDraft((prev) => ({ ...prev, locale }))
     try {
       await persistUserLocale(token, locale)
-      const next = { ...userDraft, locale }
-      setSavedUser(next)
-      setUserDraft(next)
-      persistAppearanceCache({ workspace: savedWorkspace, user: next })
-      applyAppearance(mergeAppearance(wsDraft, next))
+      const draft = { ...userDraftRef.current, locale }
+      setSavedUser(draft)
+      setUserDraft(draft)
+      persistAppearanceCache({ workspace: savedWorkspaceRef.current, user: draft })
+      applyAppearance(mergeAppearance(savedWorkspaceRef.current, draft))
+      // Persiste aussi dans appearance JSON (même SSOT).
+      void flushPersist(draft)
     } catch {
+      setAppLocale(previous)
+      setUserDraft((prev) => ({ ...prev, locale: previous }))
       showError(t('common.error'))
     }
-  }
-
-  async function save() {
-    if (!token) return
-    setSaving(true)
-    setError(null)
-    try {
-      const clean = sanitizeAppearance(userDraft)
-      // L’accent enregistré est la version garantie AA.
-      if (clean.accentColor) {
-        clean.accentColor = ensureAccentContrast(clean.accentColor).hex
-      }
-      const next = await patchPreferences(token, {
-        appearance: clean as Record<string, unknown>,
-      })
-      const saved = sanitizeAppearance(next.appearance)
-      if (next.locale === 'fr' || next.locale === 'en' || next.locale === 'ar') {
-        saved.locale = next.locale
-      }
-      setSavedUser(saved)
-      setUserDraft(saved)
-      persistAppearanceCache({ workspace: savedWorkspace, user: saved })
-      applyAppearance(mergeAppearance(savedWorkspace, saved))
-      showSuccess(t('settings.appearance.saved'))
-    } catch (e) {
-      setError(e instanceof Error ? e.message : t('common.error'))
-    } finally {
-      setSaving(false)
-    }
-  }
-
-  function cancel() {
-    setUserDraft(savedUser)
-    setError(null)
-    applyAppearance(mergeAppearance(wsDraft, savedUser))
-  }
-
-  function reset() {
-    const next: PartialAppearance = { locale: effective.locale }
-    setUserDraft(next)
-    applyAppearance(mergeAppearance(wsDraft, next))
   }
 
   async function saveWorkspace() {
@@ -255,11 +355,10 @@ export function SettingsAppearancePage() {
     setSavingWs(true)
     try {
       const clean = sanitizeAppearance(wsDraft)
-      if (clean.accentColor) {
-        clean.accentColor = ensureAccentContrast(clean.accentColor).hex
-      }
+      delete clean.locale
       const res = await patchWorkspaceAppearance(token, clean as Record<string, unknown>)
       const saved = sanitizeAppearance(res.appearance)
+      delete saved.locale
       setSavedWorkspace(saved)
       setWsDraft(saved)
       persistAppearanceCache({ workspace: saved, user: savedUser })
@@ -272,251 +371,352 @@ export function SettingsAppearancePage() {
     }
   }
 
-  const isInherited = (key: keyof PartialAppearance) =>
-    userDraft[key] === undefined && wsDraft[key] !== undefined
-  const inheritedLabel = (key: keyof PartialAppearance) =>
-    isInherited(key) ? t('settings.appearance.inherited') : undefined
-
-  if (loading) {
-    return (
-      <div className={sx.page}>
-        <SettingsPageHeader
-          title={t('settings.appearance.title')}
-          description={t('settings.appearance.desc')}
-        />
-        <p className={sx.pageDesc}>{t('common.loading')}</p>
-      </div>
-    )
+  function resetPersonal() {
+    if (!window.confirm(t('settings.appearance.resetConfirm'))) return
+    const next: PartialAppearance = { locale: appliedLocale }
+    setUserDraft(next)
+    applyAppearance(mergeAppearance(savedWorkspace, next))
+    schedulePersist(next)
+    showSuccess(t('settings.appearance.resetDone'))
   }
+
+  if (loading) return <SettingsPageSkeleton />
+
+  const displayTheme = (userDraft.theme ?? effective.theme) as AppearanceTheme
+  const displayTextSize = (userDraft.textSize ?? effective.textSize) as AppearanceTextSize
+  const displayDensity = (userDraft.density ?? effective.density) as AppearanceDensity
+  const displayMotion = (userDraft.motion ?? effective.motion) as Appearance['motion']
+  const displayNumerals = (userDraft.numerals ?? effective.numerals) as Appearance['numerals']
+
+  const wsTheme = (wsDraft.theme ?? 'system') as AppearanceTheme
+  const wsTextSize = (wsDraft.textSize ?? 'normal') as AppearanceTextSize
+  const wsDensity = (wsDraft.density ?? 'comfortable') as AppearanceDensity
+  const wsMotion = (wsDraft.motion ?? 'normal') as Appearance['motion']
 
   return (
     <div className={sx.page}>
-      <SettingsToast
-        message={toast?.message ?? ''}
-        tone={toast?.tone}
-        onDismiss={dismiss}
-      />
-      <SettingsDirtyBar
-        dirty={dirty}
-        saving={saving}
-        onCancel={cancel}
-        onSave={() => void save()}
-        error={error}
-      />
+      <SettingsToast message={toast?.message ?? ''} tone={toast?.tone} onDismiss={dismiss} />
       <SettingsPageHeader
         title={t('settings.appearance.title')}
         description={t('settings.appearance.desc')}
       />
 
-      <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_330px]">
-        <div className="min-w-0 space-y-5">
-          <GroupCard title={t('settings.appearance.groupDisplay')}>
-            <PrefRow
-              label={t('settings.appearance.theme')}
-              inheritedLabel={inheritedLabel('theme')}
+      {isAdmin ? (
+        <div
+          role="tablist"
+          aria-label={t('settings.appearance.title')}
+          className="mb-6 flex gap-1 overflow-x-auto border-b border-neutral-200 dark:border-neutral-700"
+        >
+          {(
+            [
+              { id: 'personal' as const, label: t('settings.appearance.tabPersonal') },
+              { id: 'team' as const, label: t('settings.appearance.tabTeam') },
+            ] as const
+          ).map((item) => (
+            <button
+              key={item.id}
+              type="button"
+              role="tab"
+              aria-selected={tab === item.id}
+              onClick={() => setTab(item.id)}
+              className={cn(
+                '-mb-px shrink-0 whitespace-nowrap border-b-2 px-3 py-2 text-[13.5px] font-medium transition-colors',
+                tab === item.id
+                  ? 'border-primary text-neutral-900 dark:text-neutral-50'
+                  : 'border-transparent text-neutral-500 hover:text-neutral-800 dark:text-neutral-400 dark:hover:text-neutral-100',
+              )}
             >
-              <Segmented
-                value={effective.theme}
-                onChange={(v) => setUser('theme', v)}
-                options={[
-                  { value: 'light', label: t('settings.appearance.themeLight') },
-                  { value: 'dark', label: t('settings.appearance.themeDark') },
-                  { value: 'system', label: t('settings.appearance.themeSystem') },
-                ]}
-              />
-            </PrefRow>
+              {item.label}
+            </button>
+          ))}
+        </div>
+      ) : null}
 
-            <PrefRow
-              label={t('settings.appearance.textSize')}
-              inheritedLabel={inheritedLabel('textSize')}
+      {tab === 'team' && isAdmin ? (
+        <div className="space-y-5">
+          <p className={sx.pageDesc}>{t('settings.appearance.workspaceDesc')}</p>
+
+          <SettingsSection
+            title={t('settings.appearance.theme')}
+            description={t('settings.appearance.themeHelp')}
+          >
+            <ThemeCards
+              value={wsTheme}
+              onChange={(v) => setWsKey('theme', v)}
+              t={t}
+            />
+          </SettingsSection>
+
+          <SettingsSection
+            title={t('settings.appearance.textSize')}
+            description={t('settings.appearance.textSizeHelp')}
+          >
+            <TextSizeCards
+              value={wsTextSize === 'large' || wsTextSize === 'xlarge' ? 'large' : 'normal'}
+              onChange={(v) => setWsKey('textSize', v)}
+              t={t}
+            />
+          </SettingsSection>
+
+          <SettingsSection
+            title={t('settings.appearance.density')}
+            description={t('settings.appearance.densityHelp')}
+          >
+            <DensityCards
+              value={wsDensity === 'compact' ? 'compact' : 'comfortable'}
+              onChange={(v) => setWsKey('density', v)}
+              t={t}
+            />
+          </SettingsSection>
+
+          <SettingsSection
+            title={t('settings.appearance.motion')}
+            description={t('settings.appearance.motionHelp')}
+          >
+            <div className="flex min-h-10 items-center justify-between gap-4">
+              <span className={sx.label}>{t('settings.appearance.motionReduce')}</span>
+              <Switch
+                checked={wsMotion === 'reduced'}
+                onCheckedChange={(on) => setWsKey('motion', on ? 'reduced' : 'normal')}
+              />
+            </div>
+          </SettingsSection>
+
+          <div className="flex justify-end">
+            <Button
+              variant="primary"
+              type="button"
+              disabled={!wsDirty || savingWs}
+              onClick={() => void saveWorkspace()}
             >
-              <Segmented
-                value={effective.textSize}
-                onChange={(v) => setUser('textSize', v)}
-                options={[
-                  { value: 'normal', label: t('settings.appearance.textNormal') },
-                  { value: 'large', label: t('settings.appearance.textLarge') },
-                ]}
-              />
-            </PrefRow>
-          </GroupCard>
-
-          <GroupCard title={t('settings.appearance.groupInterface')}>
-            <PrefRow
-              label={t('settings.appearance.density')}
-              inheritedLabel={inheritedLabel('density')}
-            >
-              <Segmented
-                value={effective.density}
-                onChange={(v) => setUser('density', v)}
-                options={[
-                  { value: 'compact', label: t('settings.appearance.densityCompact') },
-                  { value: 'comfortable', label: t('settings.appearance.densityComfortable') },
-                ]}
-              />
-            </PrefRow>
-
-            <PrefRow
-              label={t('settings.appearance.motion')}
-              help={t('settings.appearance.motionHelp')}
-              inheritedLabel={inheritedLabel('motion')}
-            >
-              <Segmented
-                value={effective.motion}
-                onChange={(v) => setUser('motion', v)}
-                options={[
-                  { value: 'normal', label: t('settings.appearance.motionNormal') },
-                  { value: 'reduced', label: t('settings.appearance.motionReduced') },
-                ]}
-              />
-            </PrefRow>
-          </GroupCard>
-
-          <GroupCard title={t('settings.appearance.groupLanguage')}>
-            <PrefRow label={t('settings.appearance.language')}>
-              <Segmented
-                value={effective.locale}
-                onChange={(v) => void selectLocale(v)}
-                options={[
-                  { value: 'fr', label: 'Français' },
-                  { value: 'en', label: 'English' },
-                  { value: 'ar', label: 'العربية' },
-                ]}
-              />
-            </PrefRow>
-
-            <PrefRow
-              label={t('settings.appearance.numerals')}
-              inheritedLabel={inheritedLabel('numerals')}
-            >
-              <Segmented
-                value={effective.numerals}
-                onChange={(v) => setUser('numerals', v)}
-                options={[
-                  { value: 'latin', label: t('settings.appearance.numeralsLatin') },
-                  { value: 'arab', label: t('settings.appearance.numeralsArab') },
-                ]}
-              />
-            </PrefRow>
-
-            <PrefRow
-              label={t('settings.appearance.dateFormat')}
-              help={t('settings.appearance.calendarNote')}
-            >
-              <span className="text-[13px] text-neutral-500 dark:text-neutral-400">
-                {'JJ/MM/AAAA'}
-              </span>
-            </PrefRow>
-
-            <PrefRow label={t('settings.appearance.timeFormat')}>
-              <span className="text-[13px] text-neutral-500 dark:text-neutral-400">{'24 h'}</span>
-            </PrefRow>
-          </GroupCard>
-
-          <div className="flex flex-wrap items-center gap-3 px-1">
-            <Button variant="secondary" size="sm" type="button" onClick={reset}>
-              {t('settings.appearance.reset')}
+              {savingWs ? t('common.saving') : t('settings.appearance.workspaceSave')}
             </Button>
-            <span className={sx.help}>{t('settings.appearance.resetHelp')}</span>
           </div>
         </div>
+      ) : (
+        <div className="space-y-5">
+          <SettingsSection
+            title={t('settings.appearance.theme')}
+            description={t('settings.appearance.themeHelp')}
+          >
+            <ThemeCards
+              value={displayTheme}
+              onChange={(v) => setUserKey('theme', v)}
+              t={t}
+            />
+          </SettingsSection>
 
-        <div className="min-w-0 space-y-5 xl:sticky xl:top-0">
-          <section className={cn(sx.card, 'p-4 sm:p-5')}>
-            <h2 className={cn(sx.sectionTitle, 'mb-3')}>{t('settings.appearance.preview')}</h2>
-            <div className="flex overflow-hidden rounded-xl border border-neutral-200 dark:border-neutral-700">
-              <div className="w-28 shrink-0 space-y-1 bg-neutral-100 p-2 dark:bg-neutral-800">
-                <p className="px-2 py-1 text-xs font-semibold text-neutral-500 dark:text-neutral-400">
-                  {t('settings.appearance.previewSidebar')}
-                </p>
-                <p className="rounded-md px-2 py-1.5 text-sm text-neutral-600 dark:text-neutral-300">
-                  {t('settings.appearance.previewHome')}
-                </p>
-                <p className="rounded-md bg-primary px-2 py-1.5 text-sm font-medium text-primary-foreground">
-                  {t('settings.appearance.previewOrders')}
-                </p>
-                <p className="rounded-md px-2 py-1.5 text-sm text-neutral-600 dark:text-neutral-300">
-                  {t('settings.appearance.previewProducts')}
-                </p>
-              </div>
-              <div className="min-w-0 flex-1 space-y-3 p-3">
-                <div className="flex items-center justify-between gap-2 border-b border-neutral-200 pb-2 dark:border-neutral-700">
-                  <div className="min-w-0">
-                    <p className="truncate text-sm font-medium">{t('settings.appearance.previewOrder')}</p>
-                    <p className="truncate text-xs text-neutral-500">{t('settings.appearance.previewCustomer')}</p>
-                  </div>
-                  <span className="shrink-0 rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-medium text-emerald-800 dark:bg-emerald-950 dark:text-emerald-200">
-                    {t('settings.appearance.previewConfirmed')}
-                  </span>
-                </div>
-                <input
-                  className={sx.control}
-                  placeholder={t('settings.appearance.previewField')}
-                  readOnly
-                />
-                <div className="flex flex-wrap gap-2">
-                  <Button variant="primary" type="button">
-                    {t('settings.appearance.previewPrimary')}
-                  </Button>
-                  <Button variant="secondary" type="button">
-                    {t('settings.appearance.previewSecondary')}
-                  </Button>
-                </div>
-              </div>
+          <SettingsSection
+            title={t('settings.appearance.textSize')}
+            description={t('settings.appearance.textSizeHelp')}
+          >
+            <TextSizeCards
+              value={displayTextSize === 'large' || displayTextSize === 'xlarge' ? 'large' : 'normal'}
+              onChange={(v) => setUserKey('textSize', v)}
+              t={t}
+            />
+          </SettingsSection>
+
+          <SettingsSection
+            title={t('settings.appearance.density')}
+            description={t('settings.appearance.densityHelp')}
+          >
+            <DensityCards
+              value={displayDensity === 'compact' ? 'compact' : 'comfortable'}
+              onChange={(v) => setUserKey('density', v)}
+              t={t}
+            />
+          </SettingsSection>
+
+          <SettingsSection
+            title={t('settings.appearance.motion')}
+            description={t('settings.appearance.motionHelp')}
+          >
+            <div className="flex min-h-10 items-center justify-between gap-4">
+              <span className={sx.label}>{t('settings.appearance.motionReduce')}</span>
+              <Switch
+                checked={displayMotion === 'reduced'}
+                onCheckedChange={(on) => setUserKey('motion', on ? 'reduced' : 'normal')}
+              />
             </div>
-          </section>
+          </SettingsSection>
 
-          {isAdmin ? (
-            <section className={cn(sx.card, 'p-4 sm:p-5')}>
-              <h2 className={sx.sectionTitle}>{t('settings.appearance.workspaceTitle')}</h2>
-              <p className={sx.sectionDesc}>{t('settings.appearance.workspaceDesc')}</p>
-              <div className="mt-1">
-                <StackedField label={t('settings.appearance.theme')}>
-                  <Segmented
-                    value={(wsDraft.theme ?? effective.theme) as Appearance['theme']}
-                    onChange={(v) => setWs('theme', v)}
-                    options={[
-                      { value: 'light', label: t('settings.appearance.themeLight') },
-                      { value: 'dark', label: t('settings.appearance.themeDark') },
-                      { value: 'system', label: t('settings.appearance.themeSystem') },
-                    ]}
-                  />
-                </StackedField>
-                <StackedField label={t('settings.appearance.density')}>
-                  <Segmented
-                    value={(wsDraft.density ?? effective.density) as Appearance['density']}
-                    onChange={(v) => setWs('density', v)}
-                    options={[
-                      { value: 'compact', label: t('settings.appearance.densityCompact') },
-                      { value: 'comfortable', label: t('settings.appearance.densityComfortable') },
-                    ]}
-                  />
-                </StackedField>
-                <StackedField label={t('settings.appearance.textSize')}>
-                  <Segmented
-                    value={(wsDraft.textSize ?? effective.textSize) as Appearance['textSize']}
-                    onChange={(v) => setWs('textSize', v)}
-                    options={[
-                      { value: 'normal', label: t('settings.appearance.textNormal') },
-                      { value: 'large', label: t('settings.appearance.textLarge') },
-                    ]}
-                  />
-                </StackedField>
-              </div>
-              <div className="pt-3">
-                <Button
-                  variant="primary"
-                  type="button"
-                  disabled={!wsDirty || savingWs}
-                  onClick={() => void saveWorkspace()}
+          <SettingsSection
+            title={t('settings.appearance.groupLanguage')}
+            description={t('settings.appearance.languageHelp')}
+          >
+            <div className="space-y-1">
+              <label className="block py-2.5">
+                <span className={sx.label}>{t('settings.appearance.language')}</span>
+                <select
+                  className={cn(sx.control, 'mt-1.5 min-h-10')}
+                  value={appliedLocale}
+                  onChange={(e) => void selectLocale(e.target.value as AppLocale)}
+                  disabled={persisting}
                 >
-                  {t('settings.appearance.workspaceSave')}
-                </Button>
-              </div>
-            </section>
-          ) : null}
+                  {LOCALE_OPTIONS.map((o) => (
+                    <option key={o.value} value={o.value}>
+                      {o.flag} {o.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+
+              {appliedLocale === 'ar' ? (
+                <div className="border-b border-neutral-200 py-2.5 dark:border-neutral-700/60">
+                  <span className={sx.label}>{t('settings.appearance.numerals')}</span>
+                  <div className="mt-1.5">
+                    <SegmentedControl
+                      items={[
+                        { id: 'latin', label: t('settings.appearance.numeralsLatin') },
+                        { id: 'arab', label: t('settings.appearance.numeralsArab') },
+                      ]}
+                      value={displayNumerals}
+                      onChange={(id) => setUserKey('numerals', id as Appearance['numerals'])}
+                    />
+                  </div>
+                </div>
+              ) : null}
+
+              <InfoRow
+                label={t('settings.appearance.dateFormat')}
+                value="JJ/MM/AAAA"
+                fixedLabel={t('settings.appearance.fixed')}
+              />
+              <InfoRow
+                label={t('settings.appearance.timeFormat')}
+                value="24 h"
+                fixedLabel={t('settings.appearance.fixed')}
+              />
+            </div>
+          </SettingsSection>
+
+          <div className="flex justify-end pt-2">
+            <Button variant="secondary" type="button" onClick={resetPersonal}>
+              {t('settings.appearance.reset')}
+            </Button>
+          </div>
         </div>
-      </div>
+      )}
     </div>
+  )
+}
+
+function ThemeCards({
+  value,
+  onChange,
+  t,
+}: {
+  value: AppearanceTheme
+  onChange: (v: AppearanceTheme) => void
+  t: (key: Parameters<ReturnType<typeof useI18n>['t']>[0]) => string
+}) {
+  const options: { value: AppearanceTheme; label: string; preview: 'light' | 'dark' | 'system' }[] = [
+    { value: 'light', label: t('settings.appearance.themeLight'), preview: 'light' },
+    { value: 'dark', label: t('settings.appearance.themeDark'), preview: 'dark' },
+    { value: 'system', label: t('settings.appearance.themeSystem'), preview: 'system' },
+  ]
+  return (
+    <PrefCards columns={3}>
+      {options.map((opt) => {
+        const selected = value === opt.value
+        return (
+          <button
+            key={opt.value}
+            type="button"
+            aria-pressed={selected}
+            className={cardSelected(selected)}
+            onClick={() => onChange(opt.value)}
+          >
+            <SelectionCheck selected={selected} />
+            <ThemePreview mode={opt.preview} />
+            <span className="mt-2.5 text-[13px] font-medium text-neutral-900 dark:text-neutral-50">
+              {opt.label}
+            </span>
+          </button>
+        )
+      })}
+    </PrefCards>
+  )
+}
+
+function TextSizeCards({
+  value,
+  onChange,
+  t,
+}: {
+  value: 'normal' | 'large'
+  onChange: (v: 'normal' | 'large') => void
+  t: (key: Parameters<ReturnType<typeof useI18n>['t']>[0]) => string
+}) {
+  const options: { value: 'normal' | 'large'; label: string; sizeClass: string }[] = [
+    { value: 'normal', label: t('settings.appearance.textNormal'), sizeClass: 'text-[20px]' },
+    { value: 'large', label: t('settings.appearance.textLarge'), sizeClass: 'text-[28px]' },
+  ]
+  return (
+    <PrefCards columns={2}>
+      {options.map((opt) => {
+        const selected = value === opt.value
+        return (
+          <button
+            key={opt.value}
+            type="button"
+            aria-pressed={selected}
+            className={cn(cardSelected(selected), 'min-h-[88px] items-center justify-center')}
+            onClick={() => onChange(opt.value)}
+          >
+            <SelectionCheck selected={selected} />
+            <span
+              className={cn(
+                'font-semibold leading-none text-neutral-900 dark:text-neutral-50',
+                opt.sizeClass,
+              )}
+            >
+              Aa
+            </span>
+            <span className="mt-2 text-[13px] font-medium text-neutral-700 dark:text-neutral-200">
+              {opt.label}
+            </span>
+          </button>
+        )
+      })}
+    </PrefCards>
+  )
+}
+
+function DensityCards({
+  value,
+  onChange,
+  t,
+}: {
+  value: 'compact' | 'comfortable'
+  onChange: (v: 'compact' | 'comfortable') => void
+  t: (key: Parameters<ReturnType<typeof useI18n>['t']>[0]) => string
+}) {
+  const options: { value: 'compact' | 'comfortable'; label: string }[] = [
+    { value: 'compact', label: t('settings.appearance.densityCompact') },
+    { value: 'comfortable', label: t('settings.appearance.densityComfortable') },
+  ]
+  return (
+    <PrefCards columns={2}>
+      {options.map((opt) => {
+        const selected = value === opt.value
+        return (
+          <button
+            key={opt.value}
+            type="button"
+            aria-pressed={selected}
+            className={cardSelected(selected)}
+            onClick={() => onChange(opt.value)}
+          >
+            <SelectionCheck selected={selected} />
+            <DensityPreview density={opt.value} />
+            <span className="mt-2.5 text-[13px] font-medium text-neutral-900 dark:text-neutral-50">
+              {opt.label}
+            </span>
+          </button>
+        )
+      })}
+    </PrefCards>
   )
 }
