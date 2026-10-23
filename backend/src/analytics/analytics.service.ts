@@ -1,0 +1,986 @@
+import { Injectable, Logger } from '@nestjs/common'
+import { OrderStatus, Prisma } from '@prisma/client'
+
+import {
+  DashboardService,
+  rate,
+  resolvePeriod,
+  type DashboardFilters,
+  type DateBase,
+  type PeriodPreset,
+} from '../dashboard/dashboard.service'
+import { PrismaService } from '../prisma/prisma.service'
+
+const CACHE_TTL_MS = 60_000
+
+export type AnalyticsReportId =
+  | 'orders'
+  | 'products'
+  | 'agents'
+  | 'teams'
+  | 'confirmations'
+  | 'presence'
+  | 'delivery'
+
+type CacheEntry = { at: number; data: unknown }
+
+const DELIVERED: OrderStatus[] = [
+  OrderStatus.DELIVERED,
+  OrderStatus.PAID,
+  OrderStatus.PARTIALLY_DELIVERED,
+]
+const SHIPPED: OrderStatus[] = [
+  OrderStatus.AT_FULFILLMENT,
+  OrderStatus.SHIPPED,
+  OrderStatus.OUT_FOR_DELIVERY,
+  OrderStatus.DELIVERY_FAILED,
+  ...DELIVERED,
+  OrderStatus.RETURN_IN_TRANSIT,
+  OrderStatus.RETURNED,
+]
+
+const num = (v: Prisma.Decimal | number | null | undefined) => (v == null ? 0 : Number(v))
+
+@Injectable()
+export class AnalyticsService {
+  private readonly logger = new Logger(AnalyticsService.name)
+  private readonly cache = new Map<string, CacheEntry>()
+
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly dashboard: DashboardService,
+  ) {}
+
+  private cached<T>(key: string, fn: () => Promise<T>): Promise<T> {
+    const hit = this.cache.get(key)
+    if (hit && Date.now() - hit.at < CACHE_TTL_MS) return Promise.resolve(hit.data as T)
+    return fn().then((data) => {
+      this.cache.set(key, { at: Date.now(), data })
+      return data
+    })
+  }
+
+  private resolveActorFilters(
+    filters: DashboardFilters,
+    actorUserId: string,
+    actorRole: string | null,
+  ): { filters: DashboardFilters; restricted: boolean } {
+    const restricted = actorRole === 'AGENT'
+    return {
+      restricted,
+      filters: restricted ? { ...filters, memberIds: [actorUserId] } : filters,
+    }
+  }
+
+  index() {
+    return {
+      reports: [
+        { id: 'orders', path: 'commandes', missingHints: [] },
+        {
+          id: 'products',
+          path: 'produits',
+          missingHints: ['costPrice'],
+        },
+        { id: 'agents', path: 'agents', missingHints: [] },
+        { id: 'teams', path: 'equipes', missingHints: [] },
+        { id: 'confirmations', path: 'confirmations', missingHints: [] },
+        { id: 'presence', path: 'presence', missingHints: [] },
+        {
+          id: 'delivery',
+          path: 'livraison',
+          missingHints: ['deliveryFee'],
+        },
+      ] as Array<{ id: AnalyticsReportId; path: string; missingHints: string[] }>,
+    }
+  }
+
+  async report(
+    reportId: AnalyticsReportId,
+    args: {
+      tenantId: string
+      filters: DashboardFilters
+      actorUserId: string
+      actorRole: string | null
+      agentId?: string | null
+    },
+  ) {
+    const { filters, restricted } = this.resolveActorFilters(
+      args.filters,
+      args.actorUserId,
+      args.actorRole,
+    )
+    if (restricted && reportId !== 'agents') {
+      // AGENT : uniquement son rapport agent.
+      return this.agentsReport(args.tenantId, filters, args.actorUserId, true)
+    }
+    const cacheKey = JSON.stringify([
+      reportId,
+      args.tenantId,
+      filters,
+      args.agentId ?? null,
+      restricted ? args.actorUserId : 'all',
+    ])
+    return this.cached(cacheKey, async () => {
+      switch (reportId) {
+        case 'orders':
+          return this.ordersReport(args.tenantId, filters, restricted)
+        case 'products':
+          return this.productsReport(args.tenantId, filters, restricted)
+        case 'agents':
+          return this.agentsReport(
+            args.tenantId,
+            filters,
+            args.agentId || (restricted ? args.actorUserId : null),
+            restricted,
+          )
+        case 'teams':
+          return this.teamsReport(args.tenantId, filters, restricted)
+        case 'confirmations':
+          return this.confirmationsReport(args.tenantId, filters, restricted)
+        case 'presence':
+          return this.presenceReport(args.tenantId, filters, restricted)
+        case 'delivery':
+          return this.deliveryReport(args.tenantId, filters, restricted)
+        default:
+          return { error: 'unknown_report' }
+      }
+    })
+  }
+
+  async exportCsv(
+    reportId: AnalyticsReportId,
+    table: string,
+    args: {
+      tenantId: string
+      filters: DashboardFilters
+      actorUserId: string
+      actorRole: string | null
+      agentId?: string | null
+    },
+  ): Promise<{ filename: string; csv: string }> {
+    const data = (await this.report(reportId, args)) as Record<string, unknown>
+    const rows = (data[table] ?? data.rows ?? []) as Array<Record<string, unknown>>
+    const csv = toCsv(Array.isArray(rows) ? rows : [])
+    return { filename: `analytics-${reportId}-${table}.csv`, csv }
+  }
+
+  private async overviewBase(
+    tenantId: string,
+    filters: DashboardFilters,
+    actorUserId: string,
+    actorRole: string | null,
+  ) {
+    return this.dashboard.getOverview({
+      tenantId,
+      filters,
+      actorUserId,
+      actorRole,
+    }) as Promise<Record<string, unknown>>
+  }
+
+  private async ordersReport(tenantId: string, filters: DashboardFilters, restricted: boolean) {
+    const overview = await this.overviewBase(
+      tenantId,
+      filters,
+      filters.memberIds[0] ?? 'system',
+      restricted ? 'AGENT' : 'OWNER',
+    )
+    const kpis = overview.kpis as Record<string, { value: number; delta: number | null }>
+    const statusRows = await this.statusBreakdown(tenantId, filters)
+    const byChannel = await this.channelBars(tenantId, filters)
+    const byGov = (overview.topGovernorates as unknown[]) ?? []
+    const extremes = await this.orderExtremes(tenantId, filters)
+    const topCustomers = await this.topCustomers(tenantId, filters)
+
+    return {
+      report: 'orders',
+      generatedAt: new Date().toISOString(),
+      period: overview.period,
+      restricted: overview.restricted,
+      filtersData: overview.filtersData,
+      kpis: {
+        orders: kpis.orders,
+        ordersAmount: kpis.ordersAmount,
+        deliveryRate: { value: (overview.rates as { delivery?: { value: number | null } })?.delivery?.value ?? null, delta: null },
+        returnRate: { value: (overview.rates as { returns?: { value: number | null } })?.returns?.value ?? null, delta: null },
+        confirmationRate: {
+          value: (overview.rates as { confirmation?: { value: number | null } })?.confirmation?.value ?? null,
+          delta: null,
+        },
+      },
+      statusBreakdown: statusRows,
+      byChannel,
+      byGovernorate: byGov,
+      highestOrders: extremes.highest,
+      lowestOrders: extremes.lowest,
+      callCenter: overview.calls,
+      logistics: overview.logistics,
+      topCustomers,
+      emptyHints: [],
+    }
+  }
+
+  private async productsReport(tenantId: string, filters: DashboardFilters, restricted: boolean) {
+    const overview = await this.overviewBase(
+      tenantId,
+      filters,
+      filters.memberIds[0] ?? 'system',
+      restricted ? 'AGENT' : 'OWNER',
+    )
+    const funnel = await this.productFunnel(tenantId, filters)
+    const profitability = await this.productProfitability(tenantId, filters)
+    const missingCost = profitability.filter((p) => p.costKnown === false).length
+    const revenue = profitability.reduce((s, p) => s + p.revenue, 0)
+    const profit = profitability.reduce((s, p) => s + (p.profit ?? 0), 0)
+    const units = profitability.reduce((s, p) => s + p.units, 0)
+    const delivered = Number(
+      (overview.kpis as { delivered?: { value: number } })?.delivered?.value ?? 0,
+    )
+
+    return {
+      report: 'products',
+      generatedAt: new Date().toISOString(),
+      period: overview.period,
+      filtersData: overview.filtersData,
+      kpis: {
+        revenue: { value: revenue, delta: null },
+        profit: { value: profit, delta: null },
+        units: { value: units, delta: null },
+        avgBasket: {
+          value: delivered ? Math.round((revenue / delivered) * 1000) / 1000 : null,
+          delta: null,
+        },
+      },
+      series: overview.series,
+      topProducts: overview.topProducts,
+      funnel,
+      governorates: overview.topGovernorates,
+      profitability,
+      emptyHints: missingCost
+        ? ['Ajoutez le prix de revient pour voir la marge']
+        : [],
+    }
+  }
+
+  private async agentsReport(
+    tenantId: string,
+    filters: DashboardFilters,
+    agentId: string | null,
+    restricted: boolean,
+  ) {
+    const overview = await this.overviewBase(
+      tenantId,
+      filters,
+      agentId ?? filters.memberIds[0] ?? 'system',
+      restricted ? 'AGENT' : 'OWNER',
+    )
+    const agents = (overview.agents as Array<Record<string, unknown>>) ?? []
+    const picked = agentId ? agents.find((a) => a.userId === agentId) ?? null : agents[0] ?? null
+    const sell = agentId ? await this.agentSellStats(tenantId, filters, agentId) : null
+    const timing = agentId ? await this.agentTiming(tenantId, filters, agentId) : null
+    const queueDepth = await this.queueDepth(tenantId, agentId)
+
+    return {
+      report: 'agents',
+      generatedAt: new Date().toISOString(),
+      period: overview.period,
+      filtersData: overview.filtersData,
+      agents,
+      agent: picked,
+      agentId: agentId ?? (picked as { userId?: string } | null)?.userId ?? null,
+      sell,
+      timing,
+      queueDepth,
+      statusBreakdown: agentId
+        ? await this.statusBreakdown(tenantId, { ...filters, memberIds: [agentId] })
+        : [],
+      emptyHints: [],
+    }
+  }
+
+  private async teamsReport(tenantId: string, filters: DashboardFilters, restricted: boolean) {
+    const overview = await this.overviewBase(
+      tenantId,
+      filters,
+      filters.memberIds[0] ?? 'system',
+      restricted ? 'AGENT' : 'OWNER',
+    )
+    const agents = ((overview.agents as Array<Record<string, unknown>>) ?? []).map((a) => ({
+      ...a,
+      sparkline: [] as number[],
+    }))
+    // Sparkline : confirmations / jour sur 7 jours via compteurs quotidiens
+    const days = await this.prisma.orderDailyCounter.findMany({
+      where: {
+        tenantId,
+        day: { gte: filters.from, lt: filters.to },
+        metric: { startsWith: 'confirmed' },
+      },
+      orderBy: { day: 'asc' },
+    })
+    const byDay = new Map<string, number>()
+    for (const d of days) {
+      const k = d.day.toISOString().slice(0, 10)
+      byDay.set(k, (byDay.get(k) ?? 0) + d.value)
+    }
+    const sparkline = [...byDay.values()].slice(-14)
+
+    return {
+      report: 'teams',
+      generatedAt: new Date().toISOString(),
+      period: overview.period,
+      filtersData: overview.filtersData,
+      members: agents.map((a) => ({ ...a, sparkline })),
+      emptyHints: [],
+    }
+  }
+
+  private async confirmationsReport(
+    tenantId: string,
+    filters: DashboardFilters,
+    restricted: boolean,
+  ) {
+    const overview = await this.overviewBase(
+      tenantId,
+      filters,
+      filters.memberIds[0] ?? 'system',
+      restricted ? 'AGENT' : 'OWNER',
+    )
+    const buckets = await this.confirmationSpeedBuckets(tenantId, filters)
+    const queue = await this.queueStats(tenantId)
+    const workload = await this.agentWorkload(tenantId, filters)
+
+    return {
+      report: 'confirmations',
+      generatedAt: new Date().toISOString(),
+      period: overview.period,
+      filtersData: overview.filtersData,
+      kpis: {
+        confirmationRate: (overview.rates as { confirmation?: unknown })?.confirmation,
+        deliveryOfConfirmed: (overview.rates as { delivery?: unknown })?.delivery,
+      },
+      speedBuckets: buckets,
+      agents: overview.agents,
+      queue,
+      workload,
+      emptyHints: [],
+    }
+  }
+
+  private async presenceReport(tenantId: string, filters: DashboardFilters, restricted: boolean) {
+    const members = await this.prisma.membership.findMany({
+      where: { tenantId },
+      select: { user: { select: { id: true, fullName: true, email: true } } },
+    })
+    const logs = await this.prisma.agentStatusLog.findMany({
+      where: {
+        tenantId,
+        startedAt: { gte: filters.from, lt: filters.to },
+        ...(filters.memberIds.length ? { userId: { in: filters.memberIds } } : {}),
+      },
+      orderBy: { startedAt: 'asc' },
+      take: 20_000,
+    })
+    const presence = await this.prisma.agentPresence.findMany({
+      where: { tenantId },
+    })
+    const heatmap: Array<{ userId: string; day: string; minutes: number }> = []
+    const byUserDay = new Map<string, number>()
+    for (const log of logs) {
+      const end = log.endedAt ?? new Date()
+      const minutes = Math.max(1, Math.round((end.getTime() - log.startedAt.getTime()) / 60_000))
+      const day = log.startedAt.toISOString().slice(0, 10)
+      const key = `${log.userId}|${day}`
+      byUserDay.set(key, (byUserDay.get(key) ?? 0) + minutes)
+    }
+    for (const [key, minutes] of byUserDay) {
+      const [userId, day] = key.split('|')
+      heatmap.push({ userId: userId!, day: day!, minutes })
+    }
+
+    return {
+      report: 'presence',
+      generatedAt: new Date().toISOString(),
+      period: { from: filters.from.toISOString(), to: filters.to.toISOString() },
+      restricted,
+      members: members.map((m) => ({
+        id: m.user.id,
+        name: m.user.fullName ?? m.user.email,
+      })),
+      current: presence.map((p) => ({
+        userId: p.userId,
+        status: p.status,
+        since: p.since.toISOString(),
+      })),
+      heatmap,
+      emptyHints: heatmap.length ? [] : ['Aucune donnée de présence sur la période'],
+    }
+  }
+
+  private async deliveryReport(tenantId: string, filters: DashboardFilters, restricted: boolean) {
+    const overview = await this.overviewBase(
+      tenantId,
+      filters,
+      filters.memberIds[0] ?? 'system',
+      restricted ? 'AGENT' : 'OWNER',
+    )
+    const logistics = (overview.logistics as Array<Record<string, unknown>>) ?? []
+    const feeStats = await this.deliveryCostStats(tenantId, filters)
+    const blocked = await this.blockedParcels(tenantId, 3)
+    const zones = await this.zoneIntelligence(tenantId, filters)
+    const sameDay = await this.sameDayShipRate(tenantId, filters)
+
+    return {
+      report: 'delivery',
+      generatedAt: new Date().toISOString(),
+      period: overview.period,
+      filtersData: overview.filtersData,
+      kpis: {
+        avgCost: { value: feeStats.avgCost, delta: null },
+        costShareOfRevenue: { value: feeStats.costShare, delta: null },
+        wastedCost: { value: feeStats.wasted, delta: null },
+        totalSpend: { value: feeStats.total, delta: null },
+        sameDayShipRate: { value: sameDay, delta: null },
+        blockedCount: { value: blocked.length, delta: null },
+      },
+      carriers: logistics,
+      blocked,
+      blockReasons: await this.blockReasons(tenantId, filters),
+      zones,
+      avoidZones: zones.filter((z) => (z.deliveryRate ?? 100) < 50 || (z.returnRate ?? 0) > 25),
+      emptyHints: feeStats.known === 0 ? ['Configurez les frais carrier (Intigo / défaut) pour le coût'] : [],
+    }
+  }
+
+  // ——— helpers ———
+
+  private orderWhere(tenantId: string, filters: DashboardFilters): Prisma.OrderWhereInput {
+    return {
+      tenantId,
+      createdAt: { gte: filters.from, lt: filters.to },
+      ...(filters.memberIds.length ? { assignedUserId: { in: filters.memberIds } } : {}),
+      ...(filters.connectionId ? { connectionId: filters.connectionId } : {}),
+      ...(filters.provider
+        ? filters.provider === 'manual' || filters.provider === 'pos'
+          ? { source: filters.provider }
+          : { connection: { provider: filters.provider } }
+        : {}),
+    }
+  }
+
+  private async statusBreakdown(tenantId: string, filters: DashboardFilters) {
+    const rows = await this.prisma.order.groupBy({
+      by: ['status'],
+      where: this.orderWhere(tenantId, filters),
+      _count: { _all: true },
+    })
+    const total = rows.reduce((s, r) => s + r._count._all, 0)
+    return rows
+      .map((r) => ({
+        status: r.status,
+        count: r._count._all,
+        pct: total ? Math.round((r._count._all / total) * 1000) / 10 : null,
+      }))
+      .sort((a, b) => b.count - a.count)
+  }
+
+  private async channelBars(tenantId: string, filters: DashboardFilters) {
+    const rows = await this.prisma.order.groupBy({
+      by: ['source'],
+      where: this.orderWhere(tenantId, filters),
+      _count: { _all: true },
+      _sum: { total: true },
+    })
+    const total = rows.reduce((s, r) => s + r._count._all, 0)
+    return rows
+      .map((r) => ({
+        channel: r.source,
+        count: r._count._all,
+        amount: num(r._sum.total),
+        pct: total ? Math.round((r._count._all / total) * 1000) / 10 : null,
+      }))
+      .sort((a, b) => b.count - a.count)
+  }
+
+  private async orderExtremes(tenantId: string, filters: DashboardFilters) {
+    const base = this.orderWhere(tenantId, filters)
+    const [highest, lowest] = await Promise.all([
+      this.prisma.order.findMany({
+        where: base,
+        orderBy: { total: 'desc' },
+        take: 5,
+        select: {
+          id: true,
+          externalNumber: true,
+          total: true,
+          customerName: true,
+          status: true,
+        },
+      }),
+      this.prisma.order.findMany({
+        where: base,
+        orderBy: { total: 'asc' },
+        take: 5,
+        select: {
+          id: true,
+          externalNumber: true,
+          total: true,
+          customerName: true,
+          status: true,
+        },
+      }),
+    ])
+    const map = (o: (typeof highest)[0]) => ({
+      id: o.id,
+      number: o.externalNumber,
+      total: num(o.total),
+      customer: o.customerName,
+      status: o.status,
+    })
+    return { highest: highest.map(map), lowest: lowest.map(map) }
+  }
+
+  private async topCustomers(tenantId: string, filters: DashboardFilters) {
+    const rows = await this.prisma.$queryRaw<
+      Array<{ phone: string; name: string; orders: bigint; amount: Prisma.Decimal }>
+    >`
+      SELECT "customerPhone" AS phone,
+             MAX("customerName") AS name,
+             COUNT(*)::bigint AS orders,
+             SUM("total") AS amount
+      FROM "Order"
+      WHERE "tenantId" = ${tenantId}
+        AND "createdAt" >= ${filters.from}
+        AND "createdAt" < ${filters.to}
+      GROUP BY "customerPhone"
+      ORDER BY amount DESC
+      LIMIT 10
+    `
+    return rows.map((r) => ({
+      phone: r.phone,
+      name: r.name,
+      orders: Number(r.orders),
+      amount: num(r.amount),
+    }))
+  }
+
+  private async productFunnel(tenantId: string, filters: DashboardFilters) {
+    const where = this.orderWhere(tenantId, filters)
+    const [created, confirmed, shipped, delivered] = await Promise.all([
+      this.prisma.order.count({ where }),
+      this.prisma.order.count({
+        where: { ...where, OR: [{ confirmedAt: { not: null } }, { status: { in: SHIPPED } }] },
+      }),
+      this.prisma.order.count({ where: { ...where, status: { in: SHIPPED } } }),
+      this.prisma.order.count({ where: { ...where, status: { in: DELIVERED } } }),
+    ])
+    const step = (from: number, to: number) =>
+      from ? Math.round(((from - to) / from) * 1000) / 10 : null
+    return {
+      created,
+      confirmed,
+      shipped,
+      delivered,
+      dropoffs: {
+        createdToConfirmed: step(created, confirmed),
+        confirmedToShipped: step(confirmed, shipped),
+        shippedToDelivered: step(shipped, delivered),
+      },
+    }
+  }
+
+  private async productProfitability(tenantId: string, filters: DashboardFilters) {
+    const orders = await this.prisma.order.findMany({
+      where: {
+        ...this.orderWhere(tenantId, filters),
+        status: { not: OrderStatus.CANCELLED },
+      },
+      select: { lines: true, status: true },
+      take: 20_000,
+    })
+    type Agg = {
+      title: string
+      units: number
+      revenue: number
+      cost: number
+      costKnown: boolean
+      deliveredUnits: number
+      returnedUnits: number
+    }
+    const map = new Map<string, Agg>()
+    const variantIds = new Set<string>()
+    for (const o of orders) {
+      const lines = Array.isArray(o.lines) ? (o.lines as Array<Record<string, unknown>>) : []
+      for (const l of lines) {
+        if (typeof l.variantId === 'string') variantIds.add(l.variantId)
+      }
+    }
+    const costs = new Map<string, number | null>()
+    if (variantIds.size) {
+      const variants = await this.prisma.variant.findMany({
+        where: { id: { in: [...variantIds] }, tenantId },
+        select: { id: true, costPrice: true },
+      })
+      for (const v of variants) costs.set(v.id, v.costPrice != null ? Number(v.costPrice) : null)
+    }
+    for (const o of orders) {
+      const lines = Array.isArray(o.lines) ? (o.lines as Array<Record<string, unknown>>) : []
+      for (const l of lines) {
+        const key = String(l.variantId ?? l.sku ?? l.title ?? 'unknown')
+        const qty = Number(l.quantity ?? 0)
+        const price = Number(l.unitPrice ?? 0)
+        const title = String(l.title ?? key)
+        const cur = map.get(key) ?? {
+          title,
+          units: 0,
+          revenue: 0,
+          cost: 0,
+          costKnown: true,
+          deliveredUnits: 0,
+          returnedUnits: 0,
+        }
+        cur.units += qty
+        cur.revenue += qty * price
+        const c = typeof l.variantId === 'string' ? costs.get(l.variantId) : null
+        if (c == null) cur.costKnown = false
+        else cur.cost += qty * c
+        if (DELIVERED.includes(o.status)) cur.deliveredUnits += qty
+        if (o.status === OrderStatus.RETURNED) cur.returnedUnits += qty
+        map.set(key, cur)
+      }
+    }
+    return [...map.values()]
+      .map((p) => ({
+        title: p.title,
+        units: p.units,
+        revenue: Math.round(p.revenue * 1000) / 1000,
+        profit: p.costKnown ? Math.round((p.revenue - p.cost) * 1000) / 1000 : null,
+        costKnown: p.costKnown,
+        deliveryRate: rate(p.deliveredUnits, p.units),
+        returnRate: rate(p.returnedUnits, p.units),
+      }))
+      .sort((a, b) => b.revenue - a.revenue)
+      .slice(0, 50)
+  }
+
+  private async agentSellStats(tenantId: string, filters: DashboardFilters, agentId: string) {
+    const agg = await this.prisma.order.aggregate({
+      where: {
+        tenantId,
+        sellChangeAgentId: agentId,
+        createdAt: { gte: filters.from, lt: filters.to },
+      },
+      _sum: { upsellAmount: true, crossSellAmount: true, downSellAmount: true },
+      _count: { _all: true },
+    })
+    const withUpsell = await this.prisma.order.count({
+      where: {
+        tenantId,
+        sellChangeAgentId: agentId,
+        createdAt: { gte: filters.from, lt: filters.to },
+        upsellAmount: { gt: 0 },
+      },
+    })
+    const withCross = await this.prisma.order.count({
+      where: {
+        tenantId,
+        sellChangeAgentId: agentId,
+        createdAt: { gte: filters.from, lt: filters.to },
+        crossSellAmount: { gt: 0 },
+      },
+    })
+    const withDown = await this.prisma.order.count({
+      where: {
+        tenantId,
+        sellChangeAgentId: agentId,
+        createdAt: { gte: filters.from, lt: filters.to },
+        downSellAmount: { gt: 0 },
+      },
+    })
+    const n = agg._count._all
+    return {
+      count: n,
+      upsell: { count: withUpsell, pct: rate(withUpsell, n), amount: num(agg._sum.upsellAmount) },
+      crossSell: { count: withCross, pct: rate(withCross, n), amount: num(agg._sum.crossSellAmount) },
+      downSell: { count: withDown, pct: rate(withDown, n), amount: num(agg._sum.downSellAmount) },
+    }
+  }
+
+  private async agentTiming(tenantId: string, filters: DashboardFilters, agentId: string) {
+    const rows = await this.prisma.$queryRaw<
+      Array<{ first_call_h: number | null; confirm_h: number | null }>
+    >`
+      SELECT
+        AVG(EXTRACT(EPOCH FROM (a."createdAt" - o."createdAt")) / 3600.0) AS first_call_h,
+        AVG(EXTRACT(EPOCH FROM (o."confirmedAt" - o."createdAt")) / 3600.0) AS confirm_h
+      FROM "Order" o
+      LEFT JOIN LATERAL (
+        SELECT ca."createdAt"
+        FROM "ConfirmationAttempt" ca
+        WHERE ca."orderId" = o.id AND ca."undoneAt" IS NULL
+        ORDER BY ca."createdAt" ASC
+        LIMIT 1
+      ) a ON true
+      WHERE o."tenantId" = ${tenantId}
+        AND o."assignedUserId" = ${agentId}
+        AND o."createdAt" >= ${filters.from}
+        AND o."createdAt" < ${filters.to}
+    `
+    return {
+      avgHoursToFirstCall: rows[0]?.first_call_h != null ? Math.round(rows[0].first_call_h * 10) / 10 : null,
+      avgHoursToConfirm: rows[0]?.confirm_h != null ? Math.round(rows[0].confirm_h * 10) / 10 : null,
+    }
+  }
+
+  private async queueDepth(tenantId: string, agentId: string | null) {
+    return this.prisma.order.count({
+      where: {
+        tenantId,
+        status: { in: [OrderStatus.PENDING, OrderStatus.POSTPONED] },
+        ...(agentId ? { assignedUserId: agentId } : {}),
+      },
+    })
+  }
+
+  private async confirmationSpeedBuckets(tenantId: string, filters: DashboardFilters) {
+    const rows = await this.prisma.$queryRaw<Array<{ bucket: string; n: bigint }>>`
+      SELECT bucket, COUNT(*)::bigint AS n FROM (
+        SELECT CASE
+          WHEN o."confirmedAt" IS NULL THEN 'unconfirmed'
+          WHEN EXTRACT(EPOCH FROM (o."confirmedAt" - o."createdAt")) < 3600 THEN '<1h'
+          WHEN EXTRACT(EPOCH FROM (o."confirmedAt" - o."createdAt")) < 7200 THEN '1-2h'
+          WHEN EXTRACT(EPOCH FROM (o."confirmedAt" - o."createdAt")) < 14400 THEN '2-4h'
+          WHEN EXTRACT(EPOCH FROM (o."confirmedAt" - o."createdAt")) < 28800 THEN '4-8h'
+          ELSE '8h+'
+        END AS bucket
+        FROM "Order" o
+        WHERE o."tenantId" = ${tenantId}
+          AND o."createdAt" >= ${filters.from}
+          AND o."createdAt" < ${filters.to}
+      ) t
+      GROUP BY bucket
+    `
+    const order = ['<1h', '1-2h', '2-4h', '4-8h', '8h+', 'unconfirmed']
+    return order.map((bucket) => ({
+      bucket,
+      count: Number(rows.find((r) => r.bucket === bucket)?.n ?? 0),
+    }))
+  }
+
+  private async queueStats(tenantId: string) {
+    const pending = await this.prisma.order.findMany({
+      where: {
+        tenantId,
+        status: { in: [OrderStatus.PENDING, OrderStatus.POSTPONED, OrderStatus.UNREACHABLE] },
+      },
+      select: { id: true, createdAt: true },
+      orderBy: { createdAt: 'asc' },
+      take: 5000,
+    })
+    const oldest = pending[0] ?? null
+    const slaHours = 24
+    const now = Date.now()
+    const outOfSla = pending.filter(
+      (o) => now - o.createdAt.getTime() > slaHours * 3600_000,
+    ).length
+    return {
+      depth: pending.length,
+      oldestOrderId: oldest?.id ?? null,
+      oldestAgeHours: oldest
+        ? Math.round(((now - oldest.createdAt.getTime()) / 3600_000) * 10) / 10
+        : null,
+      outOfSla,
+      slaHours,
+    }
+  }
+
+  private async agentWorkload(tenantId: string, filters: DashboardFilters) {
+    const attempts = await this.prisma.confirmationAttempt.groupBy({
+      by: ['agentUserId'],
+      where: {
+        tenantId,
+        createdAt: { gte: filters.from, lt: filters.to },
+        undoneAt: null,
+      },
+      _count: { _all: true },
+    })
+    const hours = Math.max(1, (filters.to.getTime() - filters.from.getTime()) / 3600_000)
+    const names = await this.prisma.user.findMany({
+      where: { id: { in: attempts.map((a) => a.agentUserId) } },
+      select: { id: true, fullName: true, email: true },
+    })
+    const nameMap = new Map(names.map((u) => [u.id, u.fullName ?? u.email]))
+    return attempts.map((a) => ({
+      userId: a.agentUserId,
+      name: nameMap.get(a.agentUserId) ?? a.agentUserId,
+      calls: a._count._all,
+      callsPerHour: Math.round((a._count._all / hours) * 10) / 10,
+    }))
+  }
+
+  private async deliveryCostStats(tenantId: string, filters: DashboardFilters) {
+    const orders = await this.prisma.order.findMany({
+      where: {
+        ...this.orderWhere(tenantId, filters),
+        status: { in: SHIPPED },
+      },
+      select: { deliveryFee: true, total: true, status: true },
+      take: 20_000,
+    })
+    let total = 0
+    let known = 0
+    let wasted = 0
+    let revenue = 0
+    for (const o of orders) {
+      if (o.deliveryFee != null) {
+        known += 1
+        const fee = num(o.deliveryFee)
+        total += fee
+        if (o.status === OrderStatus.RETURNED) wasted += fee
+      }
+      if (DELIVERED.includes(o.status)) revenue += num(o.total)
+    }
+    return {
+      total: Math.round(total * 1000) / 1000,
+      avgCost: known ? Math.round((total / known) * 1000) / 1000 : null,
+      costShare: revenue ? rate(total, revenue) : null,
+      wasted: Math.round(wasted * 1000) / 1000,
+      known,
+    }
+  }
+
+  private async blockedParcels(tenantId: string, days: number) {
+    const cutoff = new Date(Date.now() - days * 86_400_000)
+    const rows = await this.prisma.order.findMany({
+      where: {
+        tenantId,
+        status: {
+          in: [
+            OrderStatus.SHIPPED,
+            OrderStatus.OUT_FOR_DELIVERY,
+            OrderStatus.AT_FULFILLMENT,
+            OrderStatus.DELIVERY_FAILED,
+          ],
+        },
+        carrierUpdatedAt: { lt: cutoff },
+      },
+      select: {
+        id: true,
+        externalNumber: true,
+        status: true,
+        carrier: true,
+        carrierUpdatedAt: true,
+        shipmentLastError: true,
+      },
+      take: 100,
+    })
+    return rows.map((r) => ({
+      id: r.id,
+      number: r.externalNumber,
+      status: r.status,
+      carrier: r.carrier,
+      lastUpdate: r.carrierUpdatedAt?.toISOString() ?? null,
+      error: r.shipmentLastError,
+    }))
+  }
+
+  private async blockReasons(tenantId: string, filters: DashboardFilters) {
+    const rows = await this.prisma.order.groupBy({
+      by: ['shipmentLastError'],
+      where: {
+        ...this.orderWhere(tenantId, filters),
+        shipmentLastError: { not: null },
+      },
+      _count: { _all: true },
+    })
+    return rows
+      .map((r) => ({
+        reason: r.shipmentLastError ?? 'unknown',
+        count: r._count._all,
+      }))
+      .sort((a, b) => b.count - a.count)
+      .slice(0, 20)
+  }
+
+  private async zoneIntelligence(tenantId: string, filters: DashboardFilters) {
+    const rows = await this.prisma.$queryRaw<
+      Array<{
+        gov: string | null
+        orders: bigint
+        delivered: bigint
+        returned: bigint
+        amount: Prisma.Decimal
+        cost: Prisma.Decimal | null
+      }>
+    >`
+      SELECT COALESCE("shippingGov", '—') AS gov,
+             COUNT(*)::bigint AS orders,
+             COUNT(*) FILTER (WHERE status IN ('DELIVERED','PAID','PARTIALLY_DELIVERED'))::bigint AS delivered,
+             COUNT(*) FILTER (WHERE status = 'RETURNED')::bigint AS returned,
+             COALESCE(SUM("total"), 0) AS amount,
+             SUM("deliveryFee") AS cost
+      FROM "Order"
+      WHERE "tenantId" = ${tenantId}
+        AND "createdAt" >= ${filters.from}
+        AND "createdAt" < ${filters.to}
+      GROUP BY 1
+      ORDER BY orders DESC
+      LIMIT 40
+    `
+    return rows.map((r) => {
+      const orders = Number(r.orders)
+      const delivered = Number(r.delivered)
+      const returned = Number(r.returned)
+      const amount = num(r.amount)
+      const cost = r.cost != null ? num(r.cost) : null
+      return {
+        governorate: r.gov,
+        orders,
+        deliveryRate: rate(delivered, orders),
+        returnRate: rate(returned, orders),
+        revenue: amount,
+        cost,
+        profit: cost != null ? Math.round((amount - cost) * 1000) / 1000 : null,
+        bestCarrier: null as string | null,
+      }
+    })
+  }
+
+  private async sameDayShipRate(tenantId: string, filters: DashboardFilters) {
+    const rows = await this.prisma.$queryRaw<Array<{ rate: number | null }>>`
+      SELECT
+        CASE WHEN COUNT(*) FILTER (WHERE o."confirmedAt" IS NOT NULL) = 0 THEN NULL
+        ELSE ROUND(
+          1000.0 * COUNT(*) FILTER (
+            WHERE s."enteredAt" IS NOT NULL
+              AND date_trunc('day', s."enteredAt") = date_trunc('day', o."confirmedAt")
+          ) / NULLIF(COUNT(*) FILTER (WHERE o."confirmedAt" IS NOT NULL), 0)
+        ) / 10.0 END AS rate
+      FROM "Order" o
+      LEFT JOIN LATERAL (
+        SELECT h."enteredAt"
+        FROM "OrderStatusHistory" h
+        WHERE h."orderId" = o.id
+          AND h."toStatus" IN ('SHIPPED','AT_FULFILLMENT','OUT_FOR_DELIVERY')
+        ORDER BY h."enteredAt" ASC
+        LIMIT 1
+      ) s ON true
+      WHERE o."tenantId" = ${tenantId}
+        AND o."createdAt" >= ${filters.from}
+        AND o."createdAt" < ${filters.to}
+    `
+    return rows[0]?.rate ?? null
+  }
+}
+
+function toCsv(rows: Array<Record<string, unknown>>): string {
+  if (!rows.length) return ''
+  const keys = [...new Set(rows.flatMap((r) => Object.keys(r)))]
+  const esc = (v: unknown) => {
+    const s = v == null ? '' : String(v)
+    return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s
+  }
+  return [keys.join(','), ...rows.map((r) => keys.map((k) => esc(r[k])).join(','))].join('\n')
+}
+
+export { resolvePeriod, type PeriodPreset, type DateBase, type DashboardFilters }

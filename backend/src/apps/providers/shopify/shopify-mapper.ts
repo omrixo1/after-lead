@@ -4,6 +4,7 @@ import {
   normalizeTnPhone,
   type NormalizedOrder,
 } from '../../core/normalized-order'
+import { parseUtmFromLandingSite } from '../../../analytics/sell-delta'
 import { resolveShippingGov } from '../../../orders/tn-governorates'
 import { minimizeShopifyRaw } from './shopify-raw-minimize'
 
@@ -54,6 +55,23 @@ export function mapShopifyOrder(payload: unknown): NormalizedOrder {
         ? (order.shipping_lines as Array<{ price?: string }>).reduce((sum, line) => sum + Number(line.price ?? 0), 0)
         : 0),
   )
+
+  const landing =
+    order.landing_site != null
+      ? String(order.landing_site)
+      : order.landingSite != null
+        ? String(order.landingSite)
+        : ''
+  const journey = order.customerJourneySummary as
+    | { firstVisit?: { landingPage?: string; utmParameters?: Record<string, string> } }
+    | undefined
+  const journeyUtm = journey?.firstVisit?.utmParameters ?? {}
+  const fromLanding = parseUtmFromLandingSite(
+    landing || journey?.firstVisit?.landingPage || undefined,
+  )
+  const utmSource = journeyUtm.source || journeyUtm.utm_source || fromLanding.utmSource
+  const utmMedium = journeyUtm.medium || journeyUtm.utm_medium || fromLanding.utmMedium
+  const utmCampaign = journeyUtm.campaign || journeyUtm.utm_campaign || fromLanding.utmCampaign
 
   return {
     externalId: String(order.id ?? order.admin_graphql_api_id ?? ''),
@@ -111,5 +129,8 @@ export function mapShopifyOrder(payload: unknown): NormalizedOrder {
     externalStatus: String(order.fulfilment_status ?? order.financial_status ?? ''),
     cancelled: Boolean(order.cancelled_at),
     raw: minimizeShopifyRaw(payload),
+    utmSource,
+    utmMedium,
+    utmCampaign,
   }
 }

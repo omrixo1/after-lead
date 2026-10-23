@@ -178,10 +178,14 @@ export class OrderIngestService {
           shippingGov: order.shipping.governorate ?? null,
           shippingNotes: order.shipping.notes ?? null,
           lines,
+          originalLines: lines,
           externalStatus: order.externalStatus ?? null,
           cancelled: false,
           raw,
           createdAtExternal: order.createdAt,
+          utmSource: order.utmSource ?? null,
+          utmMedium: order.utmMedium ?? null,
+          utmCampaign: order.utmCampaign ?? null,
         },
         update: {
           externalNumber: order.externalNumber ?? undefined,
@@ -202,6 +206,9 @@ export class OrderIngestService {
           lines,
           externalStatus: order.externalStatus ?? undefined,
           raw,
+          ...(order.utmSource != null ? { utmSource: order.utmSource } : {}),
+          ...(order.utmMedium != null ? { utmMedium: order.utmMedium } : {}),
+          ...(order.utmCampaign != null ? { utmCampaign: order.utmCampaign } : {}),
           // Le canal découle de la connexion (lien unique) : on le
           // (ré)aligne à chaque mise à jour — backfill des anciennes
           // commandes incluses.

@@ -453,6 +453,12 @@ export class IntigoService {
   /** Applique l’issue d’une création à la commande (tracking, fallback, erreur). */
   async persistCreateOutcome(orderId: string, accountId: string, outcome: IntigoCreateOutcome) {
     if (outcome.ok) {
+      const account = await this.prisma.carrierAccount.findUnique({
+        where: { id: accountId },
+        select: { defaultDeliveryFee: true },
+      })
+      const defaultFee =
+        account?.defaultDeliveryFee != null ? Number(account.defaultDeliveryFee) : null
       await this.prisma.order.update({
         where: { id: orderId },
         data: {
@@ -465,6 +471,9 @@ export class IntigoService {
           carrierUpdatedAt: new Date(),
           shipmentSyncedAt: new Date(),
           shipmentLastError: null,
+          ...(defaultFee != null && Number.isFinite(defaultFee)
+            ? { deliveryFee: defaultFee }
+            : {}),
         },
       })
     } else {
@@ -591,7 +600,11 @@ export class IntigoService {
         ...(detail
           ? {
               deliveryAttempts: detail.delivery_attempts ?? order.deliveryAttempts,
-              deliveryFee: Number(detail.delivery_fee) || null,
+              deliveryFee: (() => {
+                const fromCarrier = Number(detail.delivery_fee)
+                if (Number.isFinite(fromCarrier) && fromCarrier > 0) return fromCarrier
+                return order.deliveryFee != null ? Number(order.deliveryFee) : null
+              })(),
             }
           : {}),
       },

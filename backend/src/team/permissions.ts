@@ -48,6 +48,8 @@ export const PERMISSIONS: PermissionDef[] = [
   { key: 'users.manage', module: 'users', moduleLabel: 'Utilisateurs', label: 'Gérer', description: 'Inviter, modifier et supprimer les utilisateurs et équipes.' },
   // Réglages
   { key: 'settings.manage', module: 'settings', moduleLabel: 'Réglages', label: 'Gérer', description: 'Modifier les réglages de l’espace.' },
+  // Analytique
+  { key: 'analytics.view', module: 'analytics', moduleLabel: 'Analytique', label: 'Voir', description: 'Voir les rapports analytiques (AGENT : uniquement le sien).' },
   // Point de vente
   { key: 'pos.sell', module: 'pos', moduleLabel: 'Point de vente', label: 'Vendre', description: 'Ouvrir la caisse, encaisser et consulter les ventes du jour.' },
   { key: 'pos.settings', module: 'pos', moduleLabel: 'Point de vente', label: 'Réglages caisse', description: 'Configurer la caisse (boutique, emplacement, ticket).' },

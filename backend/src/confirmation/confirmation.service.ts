@@ -22,6 +22,7 @@ import {
   phoneSearchDigits,
   type NormalizedOrderLine,
 } from '../apps/core/normalized-order'
+import { computeSellDelta } from '../analytics/sell-delta'
 import { canTransition } from '../apps/core/order-status'
 import type { StoredOrderLine } from '../inventory/inventory.types'
 import { StockService } from '../inventory/stock.service'
@@ -1504,11 +1505,25 @@ export class ConfirmationService {
       data.lines = body.lines as unknown as Prisma.InputJsonValue
       const sub = body.lines.reduce((s, l) => s + l.quantity * l.unitPrice, 0)
       const fee = body.shippingFee != null ? body.shippingFee : undefined
+      const current = await this.prisma.order.findUnique({
+        where: { id: orderId },
+        select: { shippingFee: true, originalLines: true, lines: true },
+      })
       if (fee != null) data.total = new Prisma.Decimal(sub + fee)
-      else {
-        const current = await this.prisma.order.findUnique({ where: { id: orderId } })
-        if (current) data.total = new Prisma.Decimal(sub + Number(current.shippingFee))
-      }
+      else if (current) data.total = new Prisma.Decimal(sub + Number(current.shippingFee))
+      const original = Array.isArray(current?.originalLines)
+        ? (current!.originalLines as Array<Record<string, unknown>>)
+        : Array.isArray(current?.lines)
+          ? (current!.lines as Array<Record<string, unknown>>)
+          : []
+      const delta = computeSellDelta(
+        original as never,
+        body.lines as never,
+      )
+      data.upsellAmount = new Prisma.Decimal(delta.upsellAmount)
+      data.crossSellAmount = new Prisma.Decimal(delta.crossSellAmount)
+      data.downSellAmount = new Prisma.Decimal(delta.downSellAmount)
+      data.sellChangeAgentId = agentUserId
     }
 
     if (Object.keys(data).length > 0) {

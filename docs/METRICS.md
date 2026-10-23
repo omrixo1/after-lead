@@ -13,7 +13,8 @@ ce document **et** le service.
 - **Période précédente équivalente** : même durée, immédiatement avant la
   période courante. Chaque KPI affiche un delta
   \((courant - précédent) / précédent\) en %, `null` si le précédent vaut 0
-  (100 % si le courant est > 0).
+  (l’UI affiche alors « Nouveau » si le courant > 0, sinon « — »).
+  Vert / rouge seulement pour un changement significatif ; gris pour ±0 %.
 - **Base de date** :
   - `created` (**Date de création**) : l'univers est l'ensemble des
     commandes **créées** dans la période ; les compteurs lisent leur statut
@@ -119,3 +120,15 @@ confirmées/appels) : Or ≥ 60 %, Argent ≥ 40 %, Bronze ≥ 25 %.
 Tests : `backend/src/dashboard/dashboard.service.spec.ts` (fixture à
 chiffres connus : 8 commandes, issues et historique fixés — chaque
 définition ci-dessus y est vérifiée).
+
+## Module Analytique (`/app/analytics`)
+
+Même source de définitions et mêmes filtres (période, base de date,
+membres, boutique, canal, deltas). Endpoints
+`GET /analytics/reports/:id` (cache 60 s) — reports : `orders`,
+`products`, `agents`, `teams`, `confirmations`, `presence`, `delivery`.
+Capture associée : `Order.utm*`, `originalLines` + deltas upsell/cross/down
+à la confirmation, `Variant.costPrice`, `Order.deliveryFee` /
+`CarrierAccount.defaultDeliveryFee`. Tests :
+`backend/src/analytics/sell-delta.spec.ts`,
+`backend/src/analytics/analytics.service.spec.ts`.

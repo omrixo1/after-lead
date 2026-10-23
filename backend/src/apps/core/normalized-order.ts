@@ -42,6 +42,10 @@ export type NormalizedOrder = {
   externalStatus?: string
   cancelled: boolean
   raw?: unknown
+  /** Attribution marketing (Shopify / Woo). */
+  utmSource?: string | null
+  utmMedium?: string | null
+  utmCampaign?: string | null
 }
 
 export function normalizeTnPhone(raw: string | null | undefined): string {

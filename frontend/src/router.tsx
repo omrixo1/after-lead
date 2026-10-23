@@ -117,6 +117,12 @@ const PosSettingsPage = lazy(() =>
 const PosProductsPage = lazy(() =>
   import('@/pages/pos/PosProductsPage').then((m) => ({ default: m.PosProductsPage })),
 )
+const AnalyticsIndexPage = lazy(() =>
+  import('@/pages/analytics/AnalyticsIndexPage').then((m) => ({ default: m.AnalyticsIndexPage })),
+)
+const AnalyticsReportPage = lazy(() =>
+  import('@/pages/analytics/AnalyticsReportPage').then((m) => ({ default: m.AnalyticsReportPage })),
+)
 const SettingsCompanyPage = lazy(() =>
   import('@/pages/settings/SettingsCompanyPage').then((m) => ({
     default: m.SettingsCompanyPage,
@@ -571,6 +577,26 @@ const router = createBrowserRouter([
                   </PermissionGate>
                 ),
                 children: [{ path: ':id' }],
+              },
+              {
+                path: 'analytics',
+                element: (
+                  <PermissionGate anyOf={['analytics.view']}>
+                    <LazyOutlet fallback={<TableRouteFallback />}>
+                      <AnalyticsIndexPage />
+                    </LazyOutlet>
+                  </PermissionGate>
+                ),
+              },
+              {
+                path: 'analytics/:reportPath',
+                element: (
+                  <PermissionGate anyOf={['analytics.view']}>
+                    <LazyOutlet fallback={<TableRouteFallback />}>
+                      <AnalyticsReportPage />
+                    </LazyOutlet>
+                  </PermissionGate>
+                ),
               },
               // Anciennes URL Applications : les boutiques vivent dans
               // Réglages → Canaux, les transporteurs dans Réglages → Livraison.

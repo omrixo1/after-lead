@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Home, Package, Settings, ShoppingCart } from 'lucide-react'
+import { BarChart3, Home, Package, Settings, ShoppingCart } from 'lucide-react'
 import { NavLink, Outlet, useLocation } from 'react-router-dom'
 
 import { MotionPage } from '@afterlead/ui'
@@ -298,6 +298,27 @@ export function AppShell() {
                   </NavTreeCollapse>
                 ) : null}
               </NavTreeGroup>
+            ) : null}
+
+            {canSee('analytics.view') ? (
+              <NavLink
+                to="/app/analytics"
+                title={t('nav.analytics')}
+                className={({ isActive }) =>
+                  cn(
+                    'flex h-[36px] items-center rounded-[8px] text-[14px] font-semibold leading-[20px] tracking-[-0.01em] text-neutral-100 hover:bg-neutral-800 hover:text-neutral-100 [&_svg]:size-[18px] [&_svg]:shrink-0 [&_svg]:[stroke-width:1.75]',
+                    collapsed ? 'justify-center px-0' : 'gap-2 px-[8px]',
+                    isActive && 'bg-neutral-800 text-white',
+                  )
+                }
+              >
+                <BarChart3 />
+                {collapsed ? (
+                  <span className="sr-only">{t('nav.analytics')}</span>
+                ) : (
+                  <span className={sidebarFadeClass(false)}>{t('nav.analytics')}</span>
+                )}
+              </NavLink>
             ) : null}
           </nav>
           <div className="mt-[8px] flex flex-col gap-[2px]">

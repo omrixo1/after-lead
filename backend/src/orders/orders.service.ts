@@ -745,6 +745,7 @@ export class OrdersService {
           shippingGov: body.shippingGov?.trim() || null,
           shippingNotes: body.shippingNotes?.trim() || null,
           lines: lines as unknown as Prisma.InputJsonValue,
+          originalLines: lines as unknown as Prisma.InputJsonValue,
         },
         select: LIST_SELECT,
       })

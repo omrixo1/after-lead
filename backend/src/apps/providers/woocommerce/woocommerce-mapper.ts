@@ -4,6 +4,7 @@ import {
   normalizeTnPhone,
   type NormalizedOrder,
 } from '../../core/normalized-order'
+import { parseUtmFromWooMeta } from '../../../analytics/sell-delta'
 
 function money(value: unknown): number {
   if (typeof value === 'number') return value
@@ -27,6 +28,10 @@ export function mapWooOrder(payload: unknown): NormalizedOrder {
   // COD uniquement : toute commande est traitée en contre-remboursement.
   // Un autre moyen de paiement chez Woo est signalé pour revue.
   const onlinePaymentDetected = paymentMethod !== '' && paymentMethod !== 'cod'
+  const meta = Array.isArray(order.meta_data)
+    ? (order.meta_data as Array<{ key?: string; value?: unknown }>)
+    : []
+  const utm = parseUtmFromWooMeta(meta)
 
   return {
     externalId: String(order.id ?? ''),
@@ -66,5 +71,8 @@ export function mapWooOrder(payload: unknown): NormalizedOrder {
     externalStatus: String(order.status ?? ''),
     cancelled: String(order.status ?? '').toLowerCase() === 'cancelled' || String(order.status ?? '').toLowerCase() === 'trash',
     raw: payload,
+    utmSource: utm.utmSource,
+    utmMedium: utm.utmMedium,
+    utmCampaign: utm.utmCampaign,
   }
 }

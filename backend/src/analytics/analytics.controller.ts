@@ -1,0 +1,143 @@
+import { Controller, Get, Header, Param, Query, Req, Res, UseGuards } from '@nestjs/common'
+import { MembershipRole } from '@prisma/client'
+import type { Request, Response } from 'express'
+
+import type { JwtPayloadUser } from '../auth/strategies/jwt.strategy'
+import { TOKEN_AUDIENCE_APP } from '../auth/token-audience'
+import { RequireAudience } from '../common/decorators/require-audience.decorator'
+import { RequirePermission } from '../common/decorators/require-permission.decorator'
+import { SkipTenantCheck } from '../common/decorators/skip-tenant.decorator'
+import { TenantRoles } from '../common/decorators/tenant-roles.decorator'
+import { TenantRoleGuard } from '../common/guards/tenant-role.guard'
+import { TenantContextService } from '../common/tenant/tenant-context.service'
+import { resolvePeriod, type DateBase, type PeriodPreset } from '../dashboard/dashboard.service'
+import {
+  AnalyticsService,
+  type AnalyticsReportId,
+} from './analytics.service'
+
+type AuthedRequest = Request & { user: JwtPayloadUser }
+
+const ALL = [MembershipRole.OWNER, MembershipRole.TENANT_ADMIN, MembershipRole.AGENT] as const
+const PRESETS: PeriodPreset[] = ['today', '7d', '30d', 'month', 'lastMonth', 'custom']
+const REPORTS: AnalyticsReportId[] = [
+  'orders',
+  'products',
+  'agents',
+  'teams',
+  'confirmations',
+  'presence',
+  'delivery',
+]
+
+@Controller('analytics')
+@SkipTenantCheck()
+@RequireAudience(TOKEN_AUDIENCE_APP)
+@UseGuards(TenantRoleGuard)
+export class AnalyticsController {
+  constructor(
+    private readonly analytics: AnalyticsService,
+    private readonly tenantContext: TenantContextService,
+  ) {}
+
+  @RequirePermission('analytics.view')
+  @Get('index')
+  @TenantRoles(...ALL)
+  index() {
+    return this.analytics.index()
+  }
+
+  @RequirePermission('analytics.view')
+  @Get('reports/:reportId')
+  @TenantRoles(...ALL)
+  async report(
+    @Req() req: AuthedRequest,
+    @Param('reportId') reportIdRaw: string,
+    @Query('preset') presetRaw?: string,
+    @Query('from') fromRaw?: string,
+    @Query('to') toRaw?: string,
+    @Query('dateBase') dateBaseRaw?: string,
+    @Query('members') membersRaw?: string,
+    @Query('connectionId') connectionId?: string,
+    @Query('provider') provider?: string,
+    @Query('agentId') agentId?: string,
+  ) {
+    const reportId = REPORTS.includes(reportIdRaw as AnalyticsReportId)
+      ? (reportIdRaw as AnalyticsReportId)
+      : 'orders'
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    const filters = this.parseFilters(presetRaw, fromRaw, toRaw, dateBaseRaw, membersRaw, connectionId, provider)
+    return this.analytics.report(reportId, {
+      tenantId,
+      filters,
+      actorUserId: req.user.sub,
+      actorRole: req.user.membershipRole ?? null,
+      agentId: agentId || null,
+    })
+  }
+
+  @RequirePermission('analytics.view')
+  @Get('reports/:reportId/export')
+  @TenantRoles(...ALL)
+  @Header('Content-Type', 'text/csv; charset=utf-8')
+  async export(
+    @Req() req: AuthedRequest,
+    @Res() res: Response,
+    @Param('reportId') reportIdRaw: string,
+    @Query('table') table = 'rows',
+    @Query('preset') presetRaw?: string,
+    @Query('from') fromRaw?: string,
+    @Query('to') toRaw?: string,
+    @Query('dateBase') dateBaseRaw?: string,
+    @Query('members') membersRaw?: string,
+    @Query('connectionId') connectionId?: string,
+    @Query('provider') provider?: string,
+    @Query('agentId') agentId?: string,
+  ) {
+    const reportId = REPORTS.includes(reportIdRaw as AnalyticsReportId)
+      ? (reportIdRaw as AnalyticsReportId)
+      : 'orders'
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    const filters = this.parseFilters(presetRaw, fromRaw, toRaw, dateBaseRaw, membersRaw, connectionId, provider)
+    const { filename, csv } = await this.analytics.exportCsv(reportId, table, {
+      tenantId,
+      filters,
+      actorUserId: req.user.sub,
+      actorRole: req.user.membershipRole ?? null,
+      agentId: agentId || null,
+    })
+    res.setHeader('Content-Disposition', `attachment; filename="${filename}"`)
+    res.send(csv)
+  }
+
+  private parseFilters(
+    presetRaw?: string,
+    fromRaw?: string,
+    toRaw?: string,
+    dateBaseRaw?: string,
+    membersRaw?: string,
+    connectionId?: string,
+    provider?: string,
+  ) {
+    const preset = PRESETS.includes(presetRaw as PeriodPreset)
+      ? (presetRaw as PeriodPreset)
+      : '30d'
+    const period = resolvePeriod(
+      preset,
+      fromRaw ? new Date(fromRaw) : null,
+      toRaw ? new Date(toRaw) : null,
+    )
+    return {
+      preset,
+      from: period.from,
+      to: period.to,
+      dateBase: (dateBaseRaw === 'action' ? 'action' : 'created') as DateBase,
+      memberIds: (membersRaw ?? '')
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean),
+      connectionId: connectionId || null,
+      provider: provider || null,
+    }
+  }
+}

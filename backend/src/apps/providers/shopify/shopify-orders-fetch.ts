@@ -81,6 +81,12 @@ query OrdersSince($cursor: String, $query: String!, $first: Int!) {
         displayFinancialStatus
         displayFulfillmentStatus
         cancelledAt
+        customerJourneySummary {
+          firstVisit {
+            landingPage
+            utmParameters
+          }
+        }
         totalPriceSet { shopMoney { amount currencyCode } }
         totalShippingPriceSet { shopMoney { amount currencyCode } }
         paymentGatewayNames
@@ -143,6 +149,9 @@ export function graphqlOrderToRestLike(node: Record<string, unknown>): Record<st
     cancelled_at: node.cancelledAt,
     payment_gateway_names: node.paymentGatewayNames ?? [],
     gateway: Array.isArray(node.paymentGatewayNames) ? node.paymentGatewayNames[0] : undefined,
+    customerJourneySummary: node.customerJourneySummary,
+    landing_site: (node.customerJourneySummary as { firstVisit?: { landingPage?: string } } | undefined)
+      ?.firstVisit?.landingPage,
     customer,
     shipping_address: {
       first_name: shipping.firstName,
