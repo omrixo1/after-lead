@@ -159,17 +159,29 @@ export function computePayrollNet(args: {
   )
 }
 
+export type CostAllocationMethod = 'BY_QTY' | 'BY_VALUE'
+
 /**
- * Coût unitaire landed + moyenne pondérée.
+ * Coût unitaire landed après répartition des frais annexes.
+ * BY_QTY : au prorata des quantités ; BY_VALUE : au prorata (qty × unitCost).
  * newCost = (oldQty * oldCost + recvQty * landed) / (oldQty + recvQty)
- * Si oldQty+recvQty = 0 → landed.
  */
 export function allocateExtraCosts(
   lines: Array<{ qty: number; unitCostMillimes: number }>,
   extraCostMillimes: number,
+  method: CostAllocationMethod = 'BY_QTY',
 ): number[] {
-  const totalQty = lines.reduce((s, l) => s + l.qty, 0)
-  if (totalQty <= 0) return lines.map((l) => l.unitCostMillimes)
+  if (lines.length === 0) return []
+  if (extraCostMillimes <= 0) return lines.map((l) => l.unitCostMillimes)
+
+  const weights = lines.map((l) =>
+    method === 'BY_VALUE'
+      ? Math.max(0, l.qty * l.unitCostMillimes)
+      : Math.max(0, l.qty),
+  )
+  const totalWeight = weights.reduce((s, w) => s + w, 0)
+  if (totalWeight <= 0) return lines.map((l) => l.unitCostMillimes)
+
   let allocated = 0
   const landed: number[] = []
   for (let i = 0; i < lines.length; i++) {
@@ -177,12 +189,30 @@ export function allocateExtraCosts(
     const share =
       i === lines.length - 1
         ? extraCostMillimes - allocated
-        : Math.round((extraCostMillimes * line.qty) / totalQty)
+        : Math.round((extraCostMillimes * weights[i]!) / totalWeight)
     allocated += share
-    const perUnit = Math.round(share / line.qty)
+    const perUnit = line.qty > 0 ? Math.round(share / line.qty) : 0
     landed.push(line.unitCostMillimes + perUnit)
   }
   return landed
+}
+
+/** Total reçu (lignes) + frais annexes, en millimes. */
+export function purchaseReceivedValueMillimes(args: {
+  lines: Array<{ qtyReceived: number; landedUnitCostMillimes: number | null; unitCostMillimes: number }>
+  extraCostMillimes?: number
+}): number {
+  const linesTotal = args.lines.reduce((s, l) => {
+    const unit = l.landedUnitCostMillimes ?? l.unitCostMillimes
+    return s + l.qtyReceived * unit
+  }, 0)
+  // Les frais sont déjà dans landedUnitCost — ne pas recompter extra.
+  return linesTotal
+}
+
+/** Solde dû = valeur reçue − payé (jamais négatif). */
+export function purchaseBalanceDueMillimes(receivedValue: number, paidMillimes: number): number {
+  return Math.max(0, receivedValue - paidMillimes)
 }
 
 export function weightedAverageCost(args: {

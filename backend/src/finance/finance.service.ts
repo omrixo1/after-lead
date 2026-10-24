@@ -16,19 +16,16 @@ import {
 
 import { OrderTransitionService } from '../orders/order-transition.service'
 import { PrismaService } from '../prisma/prisma.service'
-import { StockService } from '../inventory/stock.service'
 import { auditFinanceWrite } from './finance-audit'
 import {
   DEFAULT_EXPENSE_CATEGORIES,
   agingBucket,
-  allocateExtraCosts,
   autoMatchRemittance,
   computeCommission,
   computePayrollNet,
   computePl,
   DELIVERED_STATUSES,
   type BonusTier,
-  weightedAverageCost,
 } from './finance-math'
 import { FinanceStorageService } from './finance-storage.service'
 import { dinarsToMillimes, money } from './money'
@@ -43,7 +40,6 @@ export class FinanceService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly transitions: OrderTransitionService,
-    private readonly stock: StockService,
     private readonly storage: FinanceStorageService,
   ) {}
 
@@ -1014,176 +1010,6 @@ export class FinanceService {
     return lines.join('\n')
   }
 
-  // ─── Purchases ────────────────────────────────────────────────────
-
-  async listSuppliers(tenantId: string) {
-    const suppliers = await this.prisma.financeSupplier.findMany({
-      where: { tenantId, deletedAt: null },
-      include: { purchases: { where: { deletedAt: null }, include: { lines: true } } },
-      orderBy: { name: 'asc' },
-    })
-    return suppliers.map((s) => {
-      let owed = 0
-      let paid = 0
-      for (const p of s.purchases) {
-        const linesTotal = p.lines.reduce(
-          (acc, l) => acc + l.qty * (l.landedUnitCostMillimes ?? l.unitCostMillimes),
-          0,
-        )
-        const total = linesTotal // extra already in landed
-        paid += p.paidMillimes
-        owed += Math.max(0, total - p.paidMillimes)
-      }
-      return {
-        id: s.id,
-        name: s.name,
-        phone: s.phone,
-        email: s.email,
-        paid: money(paid),
-        owed: money(owed),
-      }
-    })
-  }
-
-  async createSupplier(
-    tenantId: string,
-    actor: Actor,
-    body: { name: string; phone?: string; email?: string; note?: string },
-  ) {
-    const row = await this.prisma.financeSupplier.create({
-      data: {
-        tenantId,
-        name: body.name.trim(),
-        phone: body.phone || null,
-        email: body.email || null,
-        note: body.note || null,
-      },
-    })
-    await auditFinanceWrite(this.prisma, {
-      tenantId,
-      actorUserId: actor.userId,
-      action: 'finance.supplier.create',
-      entityType: 'FinanceSupplier',
-      entityId: row.id,
-    })
-    return row
-  }
-
-  async createPurchase(
-    tenantId: string,
-    actor: Actor,
-    body: {
-      supplierId: string
-      date: string
-      extraCostMillimes?: number
-      paidMillimes?: number
-      note?: string
-      receive?: boolean
-      lines: Array<{ variantId: string; qty: number; unitCostMillimes: number }>
-    },
-  ) {
-    if (!body.lines?.length) throw new BadRequestException('Lignes requises')
-    const extra = body.extraCostMillimes ?? 0
-    const landed = allocateExtraCosts(
-      body.lines.map((l) => ({ qty: l.qty, unitCostMillimes: l.unitCostMillimes })),
-      extra,
-    )
-    const purchase = await this.prisma.financePurchase.create({
-      data: {
-        tenantId,
-        supplierId: body.supplierId,
-        date: new Date(body.date),
-        extraCostMillimes: extra,
-        paidMillimes: body.paidMillimes ?? 0,
-        note: body.note || null,
-        createdById: actor.userId,
-        lines: {
-          create: body.lines.map((l, i) => ({
-            variantId: l.variantId,
-            qty: l.qty,
-            unitCostMillimes: l.unitCostMillimes,
-            landedUnitCostMillimes: landed[i]!,
-          })),
-        },
-      },
-      include: { lines: true },
-    })
-    await auditFinanceWrite(this.prisma, {
-      tenantId,
-      actorUserId: actor.userId,
-      action: 'finance.purchase.create',
-      entityType: 'FinancePurchase',
-      entityId: purchase.id,
-    })
-    if (body.receive) {
-      await this.receivePurchase(tenantId, actor, purchase.id)
-    }
-    return this.prisma.financePurchase.findUniqueOrThrow({
-      where: { id: purchase.id },
-      include: { lines: true },
-    })
-  }
-
-  async receivePurchase(tenantId: string, actor: Actor, purchaseId: string) {
-    const purchase = await this.prisma.financePurchase.findFirst({
-      where: { id: purchaseId, tenantId, deletedAt: null },
-      include: { lines: true },
-    })
-    if (!purchase) throw new NotFoundException()
-    if (purchase.receivedAt) return purchase
-
-    const defaultWh = await this.prisma.warehouse.findFirst({
-      where: { tenantId, archivedAt: null },
-      orderBy: { createdAt: 'asc' },
-    })
-    if (!defaultWh) throw new BadRequestException('Aucun entrepôt')
-
-    for (const line of purchase.lines) {
-      const variant = await this.prisma.variant.findFirst({
-        where: { id: line.variantId, tenantId },
-      })
-      if (!variant) continue
-      const onHand = await this.prisma.inventoryLevel.findFirst({
-        where: { variantId: line.variantId, warehouseId: defaultWh.id },
-      })
-      const oldQty = onHand?.onHand ?? 0
-      const oldCost = dinarsToMillimes(variant.costPrice)
-      const landed = line.landedUnitCostMillimes ?? line.unitCostMillimes
-      const newCost = weightedAverageCost({
-        oldQty,
-        oldCostMillimes: oldCost,
-        recvQty: line.qty,
-        landedUnitCostMillimes: landed,
-      })
-      await this.stock.applyOnHandDelta({
-        tenantId,
-        variantId: line.variantId,
-        warehouseId: defaultWh.id,
-        delta: line.qty,
-        type: 'RECEIVE',
-        reason: `Achat ${purchase.id}`,
-        actorUserId: actor.userId,
-      })
-      await this.prisma.variant.update({
-        where: { id: line.variantId },
-        data: { costPrice: new Prisma.Decimal(newCost / 1000) },
-      })
-    }
-    const updated = await this.prisma.financePurchase.update({
-      where: { id: purchaseId },
-      data: { receivedAt: new Date() },
-      include: { lines: true },
-    })
-    await auditFinanceWrite(this.prisma, {
-      tenantId,
-      actorUserId: actor.userId,
-      action: 'finance.purchase.receive',
-      entityType: 'FinancePurchase',
-      entityId: purchaseId,
-    })
-    return updated
-  }
-
   // ─── Reports ──────────────────────────────────────────────────────
 
   async reports(
@@ -1199,17 +1025,16 @@ export class FinanceService {
       },
     })
     const expenses = await this.listExpenses(tenantId, filters)
-    const purchases = await this.prisma.financePurchase.findMany({
+    const supplierPayments = await this.prisma.financeSupplierPayment.findMany({
       where: {
         tenantId,
         deletedAt: null,
         date: { gte: filters.from, lte: filters.to },
       },
-      include: { lines: true },
     })
     const cashIn = remittances.reduce((s, r) => s + r.amountMillimes, 0)
     const cashOutExpenses = expenses.reduce((s, e) => s + e.amountMillimes, 0)
-    const cashOutPurchases = purchases.reduce((s, p) => s + p.paidMillimes, 0)
+    const cashOutPurchases = supplierPayments.reduce((s, p) => s + p.amountMillimes, 0)
 
     return {
       pl: overview,

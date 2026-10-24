@@ -98,12 +98,111 @@ export async function fetchFinanceSuppliers(token: string) {
   return apiFetch('/finance/suppliers', { token })
 }
 
+export async function fetchFinanceSupplier(token: string, id: string) {
+  return apiFetch(`/finance/suppliers/${id}`, { token })
+}
+
 export async function createFinanceSupplier(token: string, body: Record<string, unknown>) {
   return apiFetch('/finance/suppliers', { token, method: 'POST', body: JSON.stringify(body) })
 }
 
+export async function updateFinanceSupplier(
+  token: string,
+  id: string,
+  body: Record<string, unknown>,
+) {
+  return apiFetch(`/finance/suppliers/${id}`, {
+    token,
+    method: 'PATCH',
+    body: JSON.stringify(body),
+  })
+}
+
+export async function archiveFinanceSupplier(token: string, id: string) {
+  return apiFetch(`/finance/suppliers/${id}`, { token, method: 'DELETE' })
+}
+
 export async function createFinancePurchase(token: string, body: Record<string, unknown>) {
   return apiFetch('/finance/purchases', { token, method: 'POST', body: JSON.stringify(body) })
+}
+
+export async function fetchFinancePurchases(
+  token: string,
+  q?: { status?: string; supplierId?: string },
+) {
+  const params = new URLSearchParams()
+  if (q?.status) params.set('status', q.status)
+  if (q?.supplierId) params.set('supplierId', q.supplierId)
+  const qs = params.toString()
+  return apiFetch(`/finance/purchases${qs ? `?${qs}` : ''}`, { token })
+}
+
+export async function fetchFinancePurchase(token: string, id: string) {
+  return apiFetch(`/finance/purchases/${id}`, { token })
+}
+
+export async function updateFinancePurchase(
+  token: string,
+  id: string,
+  body: Record<string, unknown>,
+) {
+  return apiFetch(`/finance/purchases/${id}`, {
+    token,
+    method: 'PATCH',
+    body: JSON.stringify(body),
+  })
+}
+
+export async function sendFinancePurchase(token: string, id: string) {
+  return apiFetch(`/finance/purchases/${id}/send`, { token, method: 'POST', body: '{}' })
+}
+
+export async function receiveFinancePurchase(
+  token: string,
+  id: string,
+  body?: Record<string, unknown>,
+) {
+  return apiFetch(`/finance/purchases/${id}/receive`, {
+    token,
+    method: 'POST',
+    body: JSON.stringify(body ?? {}),
+  })
+}
+
+export async function cancelFinancePurchase(token: string, id: string) {
+  return apiFetch(`/finance/purchases/${id}/cancel`, { token, method: 'POST', body: '{}' })
+}
+
+export async function closeFinancePurchase(token: string, id: string) {
+  return apiFetch(`/finance/purchases/${id}/close`, { token, method: 'POST', body: '{}' })
+}
+
+export async function fetchPurchaseSuggestions(token: string) {
+  return apiFetch('/finance/purchases/suggestions', { token })
+}
+
+export async function fetchFinanceReceipts(token: string) {
+  return apiFetch('/finance/receipts', { token })
+}
+
+export async function fetchFinancePayables(token: string) {
+  return apiFetch<{
+    suppliers: Array<Record<string, unknown>>
+    aging: Record<string, { amountMillimes: number }>
+    purchases: Array<Record<string, unknown>>
+  }>('/finance/payables', { token })
+}
+
+export async function createFinanceSupplierPayment(token: string, body: Record<string, unknown>) {
+  return apiFetch('/finance/supplier-payments', {
+    token,
+    method: 'POST',
+    body: JSON.stringify(body),
+  })
+}
+
+export function financePurchasePdfUrl(id: string) {
+  return `/finance/purchases/${id}/pdf`
 }
 
 export async function fetchFinanceReports(token: string, q?: { from?: string; to?: string }) {

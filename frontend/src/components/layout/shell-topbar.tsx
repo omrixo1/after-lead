@@ -11,7 +11,10 @@ import {
   RefreshCw,
   Settings,
   ShoppingCart,
+  Store,
+  Truck,
   Undo2,
+  Wallet,
   Warehouse,
 } from 'lucide-react'
 import { useLocation } from 'react-router-dom'
@@ -20,40 +23,88 @@ import { shopifyFont } from '@/components/layout/shell-frame'
 import { LanguageMenu } from '@/components/layout/language-menu'
 import { ThemeToggle } from '@/components/layout/theme-toggle'
 import { GlobalScanner } from '@/components/scan/GlobalScanner'
-import { useI18n } from '@/lib/i18n'
+import { useI18n, type MessageKey } from '@/lib/i18n'
 
-const PAGE_TITLES = [
-  { prefix: '/app/orders/confirmation', key: 'nav.orders.confirmation' as const, icon: CircleCheck },
-  { prefix: '/app/orders/supervision', key: 'nav.orders.supervision' as const, icon: CircleCheck },
-  { prefix: '/app/orders/returns', key: 'nav.orders.returns' as const, icon: Undo2 },
-  { prefix: '/app/orders/manifests', key: 'nav.orders.manifests' as const, icon: ClipboardList },
-  { prefix: '/app/orders', key: 'nav.orders.list' as const, icon: ShoppingCart },
-  { prefix: '/app/products/inventory', key: 'nav.products.inventory' as const, icon: Warehouse },
-  { prefix: '/app/products/stock-sync', key: 'nav.products.stockSync' as const, icon: RefreshCw },
-  { prefix: '/app/products/categories', key: 'nav.products.categories' as const, icon: Folder },
-  { prefix: '/app/products/locations', key: 'nav.products.locations' as const, icon: MapPin },
-  { prefix: '/app/products/catalog-sync', key: 'nav.products.catalogSync' as const, icon: Link2 },
-  { prefix: '/app/products/movements', key: 'nav.products.movements' as const, icon: History },
-  { prefix: '/app/products', key: 'nav.products.catalog' as const, icon: Package },
-  { prefix: '/app/analytics/commandes', key: 'analytics.orders.title' as const, icon: BarChart3 },
-  { prefix: '/app/analytics/produits', key: 'analytics.products.title' as const, icon: BarChart3 },
-  { prefix: '/app/analytics/agents', key: 'analytics.agents.title' as const, icon: BarChart3 },
-  { prefix: '/app/analytics/equipes', key: 'analytics.teams.title' as const, icon: BarChart3 },
-  { prefix: '/app/analytics/confirmations', key: 'analytics.confirmations.title' as const, icon: BarChart3 },
-  { prefix: '/app/analytics/presence', key: 'analytics.presence.title' as const, icon: BarChart3 },
-  { prefix: '/app/analytics/livraison', key: 'analytics.delivery.title' as const, icon: BarChart3 },
-  { prefix: '/app/analytics', key: 'analytics.overview.title' as const, icon: BarChart3 },
-  { prefix: '/app/settings', key: 'nav.settings' as const, icon: Settings },
-  { prefix: '/app', key: 'nav.home' as const, icon: House },
-] as const
+type Crumb = {
+  prefix: string
+  moduleKey: MessageKey
+  pageKey: MessageKey
+  icon: typeof House
+}
+
+/** Plus spécifique en premier — jamais Accueil hors de `/app` exact. */
+const PAGE_CRUMBS: Crumb[] = [
+  { prefix: '/app/orders/confirmation', moduleKey: 'nav.orders', pageKey: 'nav.orders.confirmation', icon: CircleCheck },
+  { prefix: '/app/orders/supervision', moduleKey: 'nav.orders', pageKey: 'nav.orders.supervision', icon: CircleCheck },
+  { prefix: '/app/orders/returns', moduleKey: 'nav.orders', pageKey: 'nav.orders.returns', icon: Undo2 },
+  { prefix: '/app/orders/manifests', moduleKey: 'nav.orders', pageKey: 'nav.orders.manifests', icon: ClipboardList },
+  { prefix: '/app/orders', moduleKey: 'nav.orders', pageKey: 'nav.orders.list', icon: ShoppingCart },
+  {
+    prefix: '/app/products/approvisionnement/fournisseurs',
+    moduleKey: 'nav.products',
+    pageKey: 'nav.products.suppliers',
+    icon: Store,
+  },
+  {
+    prefix: '/app/products/approvisionnement/bons-de-commande',
+    moduleKey: 'nav.products',
+    pageKey: 'nav.products.purchaseOrders',
+    icon: ClipboardList,
+  },
+  {
+    prefix: '/app/products/approvisionnement/receptions',
+    moduleKey: 'nav.products',
+    pageKey: 'nav.products.receipts',
+    icon: Truck,
+  },
+  { prefix: '/app/products/inventory', moduleKey: 'nav.products', pageKey: 'nav.products.inventory', icon: Warehouse },
+  { prefix: '/app/products/stock-sync', moduleKey: 'nav.products', pageKey: 'nav.products.stockSync', icon: RefreshCw },
+  { prefix: '/app/products/categories', moduleKey: 'nav.products', pageKey: 'nav.products.categories', icon: Folder },
+  { prefix: '/app/products/locations', moduleKey: 'nav.products', pageKey: 'nav.products.locations', icon: MapPin },
+  { prefix: '/app/products/catalog-sync', moduleKey: 'nav.products', pageKey: 'nav.products.catalogSync', icon: Link2 },
+  { prefix: '/app/products/movements', moduleKey: 'nav.products', pageKey: 'nav.products.movements', icon: History },
+  { prefix: '/app/products', moduleKey: 'nav.products', pageKey: 'nav.products.catalog', icon: Package },
+  { prefix: '/app/analytics/commandes', moduleKey: 'nav.analytics', pageKey: 'analytics.orders.title', icon: BarChart3 },
+  { prefix: '/app/analytics/produits', moduleKey: 'nav.analytics', pageKey: 'analytics.products.title', icon: BarChart3 },
+  { prefix: '/app/analytics/agents', moduleKey: 'nav.analytics', pageKey: 'analytics.agents.title', icon: BarChart3 },
+  { prefix: '/app/analytics/equipes', moduleKey: 'nav.analytics', pageKey: 'analytics.teams.title', icon: BarChart3 },
+  {
+    prefix: '/app/analytics/confirmations',
+    moduleKey: 'nav.analytics',
+    pageKey: 'analytics.confirmations.title',
+    icon: BarChart3,
+  },
+  { prefix: '/app/analytics/presence', moduleKey: 'nav.analytics', pageKey: 'analytics.presence.title', icon: BarChart3 },
+  { prefix: '/app/analytics/livraison', moduleKey: 'nav.analytics', pageKey: 'analytics.delivery.title', icon: BarChart3 },
+  { prefix: '/app/analytics', moduleKey: 'nav.analytics', pageKey: 'analytics.title', icon: BarChart3 },
+  { prefix: '/app/finance/vue-ensemble', moduleKey: 'nav.finance', pageKey: 'finance.overview.title', icon: Wallet },
+  { prefix: '/app/finance/encaissements', moduleKey: 'nav.finance', pageKey: 'finance.remittances.title', icon: Wallet },
+  { prefix: '/app/finance/depenses', moduleKey: 'nav.finance', pageKey: 'finance.expenses.title', icon: Wallet },
+  { prefix: '/app/finance/salaires', moduleKey: 'nav.finance', pageKey: 'finance.payroll.title', icon: Wallet },
+  {
+    prefix: '/app/finance/fournisseurs-a-payer',
+    moduleKey: 'nav.finance',
+    pageKey: 'finance.payables.title',
+    icon: Wallet,
+  },
+  { prefix: '/app/finance/achats', moduleKey: 'nav.finance', pageKey: 'finance.payables.title', icon: Wallet },
+  { prefix: '/app/finance/rapports', moduleKey: 'nav.finance', pageKey: 'finance.reports.title', icon: Wallet },
+  { prefix: '/app/finance', moduleKey: 'nav.finance', pageKey: 'finance.overview.title', icon: Wallet },
+  { prefix: '/app/pos', moduleKey: 'nav.pos', pageKey: 'nav.pos', icon: ShoppingCart },
+  { prefix: '/app/settings', moduleKey: 'nav.settings', pageKey: 'nav.settings', icon: Settings },
+]
 
 export function ShellTopbar() {
   const { pathname } = useLocation()
   const { t } = useI18n()
-  const match = PAGE_TITLES.find(
-    (entry) => pathname === entry.prefix || pathname.startsWith(`${entry.prefix}/`),
-  )
+  const isHome = pathname === '/app' || pathname === '/app/'
+  const match = isHome
+    ? null
+    : PAGE_CRUMBS.find(
+        (entry) => pathname === entry.prefix || pathname.startsWith(`${entry.prefix}/`),
+      )
   const Icon = match?.icon ?? House
+  const sameModulePage = match && match.moduleKey === match.pageKey
 
   return (
     <header
@@ -62,7 +113,21 @@ export function ShellTopbar() {
     >
       <div className="flex min-w-0 items-center gap-2">
         <Icon className="size-4 shrink-0 text-neutral-500" />
-        <h1 className="truncate text-[14px] font-semibold">{match ? t(match.key) : 'After Lead'}</h1>
+        {isHome ? (
+          <h1 className="truncate text-[14px] font-semibold">{t('nav.home')}</h1>
+        ) : match ? (
+          <h1 className="flex min-w-0 items-center gap-1.5 truncate text-[14px] font-semibold">
+            <span className="text-neutral-500">{t(match.moduleKey)}</span>
+            {!sameModulePage ? (
+              <>
+                <span className="font-normal text-neutral-400">/</span>
+                <span>{t(match.pageKey)}</span>
+              </>
+            ) : null}
+          </h1>
+        ) : (
+          <h1 className="truncate text-[14px] font-semibold">After Lead</h1>
+        )}
       </div>
       <div className="ms-auto flex items-center gap-1">
         <GlobalScanner />

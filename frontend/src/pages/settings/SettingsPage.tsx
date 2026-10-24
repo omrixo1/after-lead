@@ -5,6 +5,7 @@ import {
   Building2,
   ClipboardCheck,
   GitBranch,
+  LayoutList,
   Package,
   Palette,
   ShieldCheck,
@@ -23,6 +24,7 @@ import {
   NavTreeLink,
   navTreeChildActiveClass,
   navTreeChildClass,
+  navTreeChildrenClass,
 } from '@/components/layout/nav-tree'
 import { useI18n, type MessageKey } from '@/lib/i18n'
 import { useNavGroupState, type NavGroupId } from '@/lib/nav-groups'
@@ -142,16 +144,6 @@ function SettingsNavGroup({
   const { open, onToggle } = useNavGroupState(token, id, containsActive)
   return (
     <div className="contents md:block">
-      <div ref={anchorRef}>
-        <NavTreeGroupHeader
-          open={open}
-          onToggle={onToggle}
-          icon={<Icon />}
-          label={t(labelKey)}
-          className="w-auto shrink-0 whitespace-nowrap md:w-full md:shrink md:whitespace-normal"
-          chevronClassName="hidden md:block"
-        />
-      </div>
       <span className="contents md:hidden">
         {children.map((child) => (
           <SettingsNavItem
@@ -163,25 +155,37 @@ function SettingsNavGroup({
         ))}
       </span>
       <div className="hidden md:block">
-        <NavTreeCollapse open={open}>
-          <NavTreeGroup
-            anchorRef={anchorRef}
-            svgClassName="text-neutral-300 dark:text-neutral-600"
-            className="flex flex-col gap-[2px] ps-[36px]"
-          >
-            {children.map((child) => (
-              <NavTreeLink
-                key={child.path}
-                to={`/app/settings/${child.path}`}
-                end={child.end}
-                className={childLinkClass}
-                activeClassName={childPillClass}
-              >
-                {t(child.key)}
-              </NavTreeLink>
-            ))}
-          </NavTreeGroup>
-        </NavTreeCollapse>
+        <NavTreeGroup
+          anchorRef={anchorRef}
+          svgClassName="text-neutral-300 dark:text-neutral-600"
+          className="flex flex-col gap-[2px]"
+        >
+          <div ref={anchorRef}>
+            <NavTreeGroupHeader
+              open={open}
+              onToggle={onToggle}
+              icon={<Icon />}
+              label={t(labelKey)}
+              className="w-auto shrink-0 whitespace-nowrap md:w-full md:shrink md:whitespace-normal"
+              chevronClassName="hidden md:block"
+            />
+          </div>
+          <NavTreeCollapse open={open}>
+            <div className={navTreeChildrenClass}>
+              {children.map((child) => (
+                <NavTreeLink
+                  key={child.path}
+                  to={`/app/settings/${child.path}`}
+                  end={child.end}
+                  className={childLinkClass}
+                  activeClassName={childPillClass}
+                >
+                  {t(child.key)}
+                </NavTreeLink>
+              ))}
+            </div>
+          </NavTreeCollapse>
+        </NavTreeGroup>
       </div>
     </div>
   )
@@ -227,6 +231,11 @@ export function SettingsLayout() {
               to="/app/settings/entreprise"
               labelKey="settings.nav.company"
               icon={Building2}
+            />
+            <SettingsNavItem
+              to="/app/settings/modules"
+              labelKey="settings.nav.modules"
+              icon={LayoutList}
             />
 
             {/* Canaux : Boutiques · Canaux de vente */}

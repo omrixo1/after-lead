@@ -92,6 +92,26 @@ export class MeController {
     )
   }
 
+  /** Modules de la sidebar principale (lecture : tout membre). */
+  @Get('me/sidebar-modules')
+  getSidebarModules(@Req() req: { user: JwtPayloadUser }) {
+    return this.users.getSidebarModules(req.user.tenantId)
+  }
+
+  /** Modules de la sidebar (OWNER / TENANT_ADMIN). */
+  @Patch('me/sidebar-modules')
+  @HttpCode(HttpStatus.OK)
+  patchSidebarModules(
+    @Req() req: { user: JwtPayloadUser },
+    @Body() body: { modules?: Record<string, unknown> },
+  ) {
+    return this.users.updateSidebarModules(
+      req.user.tenantId,
+      req.user.membershipRole,
+      body?.modules,
+    )
+  }
+
   @Patch('me/password')
   @HttpCode(HttpStatus.OK)
   patchPassword(

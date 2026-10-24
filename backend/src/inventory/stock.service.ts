@@ -1106,6 +1106,46 @@ export class StockService {
   }
 
   /**
+   * Ajuste le compartiment « Entrant » (attendu, pas encore physique).
+   * delta > 0 à l’envoi d’un BC ; delta < 0 à l’annulation / réception.
+   */
+  async adjustIncomingDelta(args: {
+    tenantId: string
+    variantId: string
+    warehouseId?: string | null
+    delta: number
+    reason: string
+    actorUserId?: string
+    tx?: Tx
+  }): Promise<{ incoming: number; warehouseId: string } | null> {
+    if (!args.delta) return null
+    const run = async (tx: Tx) => {
+      const wh = await this.resolveWarehouseId(args.tenantId, args.warehouseId, tx)
+      const level = await this.lockLevel(tx, args.variantId, wh.id)
+      const next = Math.max(0, level.incoming + args.delta)
+      const applied = next - level.incoming
+      if (!applied) return { incoming: level.incoming, warehouseId: wh.id }
+      await this.writeMovement(tx, {
+        tenantId: args.tenantId,
+        variantId: args.variantId,
+        warehouseId: wh.id,
+        type: InventoryMovementType.ADJUST,
+        qty: applied,
+        reason: args.reason,
+        actorUserId: args.actorUserId,
+        fromBucket: applied < 0 ? 'ENTRANT' : null,
+        toBucket: applied > 0 ? 'ENTRANT' : null,
+      })
+      await tx.inventoryLevel.update({
+        where: { id: level.id },
+        data: { incoming: next },
+      })
+      return { incoming: next, warehouseId: wh.id }
+    }
+    return args.tx ? run(args.tx) : this.prisma.$transaction((tx) => run(tx))
+  }
+
+  /**
    * Déplacement libre entre compartiments (actions Inventaire : contrôle
    * qualité, rebut…). Écrit toujours un mouvement du registre.
    */

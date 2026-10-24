@@ -19,6 +19,7 @@ import { PrismaService } from '../prisma/prisma.service'
 
 import { sanitizeAppearance } from './appearance-sanitize'
 import { sanitizeNavState } from './nav-state-sanitize'
+import { sanitizeSidebarModules } from './sidebar-modules'
 
 import type { UpdateEmailDto } from './dto/update-email.dto'
 import type { UpdatePasswordDto } from './dto/update-password.dto'
@@ -85,6 +86,36 @@ export class UsersService {
       data: { appearanceDefaults: clean as Prisma.InputJsonValue },
     })
     return { appearance: clean }
+  }
+
+  /** Modules de la sidebar principale (lecture : tout membre). */
+  async getSidebarModules(tenantId: string | null | undefined) {
+    if (!tenantId) return { modules: sanitizeSidebarModules(null) }
+    const tenant = await this.prisma.tenant.findUnique({
+      where: { id: tenantId },
+      select: { sidebarModules: true },
+    })
+    return { modules: sanitizeSidebarModules(tenant?.sidebarModules) }
+  }
+
+  /** OWNER / TENANT_ADMIN : activer / masquer des modules dans la sidebar. */
+  async updateSidebarModules(
+    tenantId: string | null | undefined,
+    role: MembershipRole | null | undefined,
+    modules: Record<string, unknown> | undefined,
+  ) {
+    if (role !== MembershipRole.OWNER && role !== MembershipRole.TENANT_ADMIN) {
+      throw new ForbiddenException(
+        'Seuls le propriétaire et les administrateurs peuvent configurer la navigation',
+      )
+    }
+    if (!tenantId) throw new BadRequestException('Espace de travail introuvable')
+    const clean = sanitizeSidebarModules(modules)
+    await this.prisma.tenant.update({
+      where: { id: tenantId },
+      data: { sidebarModules: clean as Prisma.InputJsonValue },
+    })
+    return { modules: clean }
   }
 
   async updatePreferences(userId: string, dto: UpdatePreferencesDto) {

@@ -86,6 +86,11 @@ const SettingsAppearancePage = lazy(() =>
     default: m.SettingsAppearancePage,
   })),
 )
+const SettingsModulesPage = lazy(() =>
+  import('@/pages/settings/SettingsModulesPage').then((m) => ({
+    default: m.SettingsModulesPage,
+  })),
+)
 const SettingsSecurityPage = lazy(() =>
   import('@/pages/settings/SettingsSecurityPage').then((m) => ({
     default: m.SettingsSecurityPage,
@@ -122,6 +127,15 @@ const AnalyticsReportPage = lazy(() =>
 )
 const FinancePage = lazy(() =>
   import('@/pages/finance/FinancePage').then((m) => ({ default: m.FinancePage })),
+)
+const SuppliersPage = lazy(() =>
+  import('@/pages/products/ProcurementPages').then((m) => ({ default: m.SuppliersPage })),
+)
+const PurchaseOrdersPage = lazy(() =>
+  import('@/pages/products/ProcurementPages').then((m) => ({ default: m.PurchaseOrdersPage })),
+)
+const ReceiptsPage = lazy(() =>
+  import('@/pages/products/ProcurementPages').then((m) => ({ default: m.ReceiptsPage })),
 )
 const SettingsCompanyPage = lazy(() =>
   import('@/pages/settings/SettingsCompanyPage').then((m) => ({
@@ -513,6 +527,36 @@ const router = createBrowserRouter([
                 ),
               },
               {
+                path: 'products/approvisionnement/fournisseurs',
+                element: (
+                  <PermissionGate anyOf={['finance.view']}>
+                    <LazyOutlet fallback={<TableRouteFallback />}>
+                      <SuppliersPage />
+                    </LazyOutlet>
+                  </PermissionGate>
+                ),
+              },
+              {
+                path: 'products/approvisionnement/bons-de-commande',
+                element: (
+                  <PermissionGate anyOf={['finance.view']}>
+                    <LazyOutlet fallback={<TableRouteFallback />}>
+                      <PurchaseOrdersPage />
+                    </LazyOutlet>
+                  </PermissionGate>
+                ),
+              },
+              {
+                path: 'products/approvisionnement/receptions',
+                element: (
+                  <PermissionGate anyOf={['finance.view']}>
+                    <LazyOutlet fallback={<TableRouteFallback />}>
+                      <ReceiptsPage />
+                    </LazyOutlet>
+                  </PermissionGate>
+                ),
+              },
+              {
                 path: 'products/movements',
                 element: (
                   <PermissionGate anyOf={['inventory.view']}>
@@ -805,6 +849,14 @@ const router = createBrowserRouter([
                     element: (
                       <LazySettings>
                         <SettingsAppearancePage />
+                      </LazySettings>
+                    ),
+                  },
+                  {
+                    path: 'modules',
+                    element: (
+                      <LazySettings>
+                        <SettingsModulesPage />
                       </LazySettings>
                     ),
                   },

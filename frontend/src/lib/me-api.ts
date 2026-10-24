@@ -57,6 +57,26 @@ export function patchWorkspaceAppearance(
   })
 }
 
+export type SidebarModules = {
+  analytics: boolean
+  finance: boolean
+  orders: boolean
+  products: boolean
+  pos: boolean
+}
+
+export function getSidebarModules(token: string) {
+  return apiFetch<{ modules: SidebarModules }>('/users/me/sidebar-modules', { token })
+}
+
+export function patchSidebarModules(token: string, modules: SidebarModules) {
+  return apiFetch<{ modules: SidebarModules }>('/users/me/sidebar-modules', {
+    method: 'PATCH',
+    body: JSON.stringify({ modules }),
+    token,
+  })
+}
+
 export function patchEmail(token: string, email: string, currentPassword: string) {
   return apiFetch<AuthUser>('/users/me/email', {
     method: 'PATCH',

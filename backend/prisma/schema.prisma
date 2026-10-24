@@ -15,6 +15,9 @@ model Tenant {
   slug       String       @unique
   /// Valeurs d’apparence par défaut de l’espace de travail (JSON partiel).
   appearanceDefaults Json?
+  /// Modules de la sidebar principale visibles (JSON partiel : analytics, finance, orders, products, pos).
+  /// Absent / null = tous activés. Accueil et Réglages restent toujours visibles.
+  sidebarModules Json?
   /// Exiger la 2FA pour les propriétaires et administrateurs (Sécurité).
   requireTwoFactorForAdmins Boolean @default(false)
   createdAt  DateTime     @default(now())
@@ -67,6 +70,7 @@ model Tenant {
   financeSalaryAdvances FinanceSalaryAdvance[]
   financeSuppliers    FinanceSupplier[]
   financePurchases    FinancePurchase[]
+  financeSupplierPayments FinanceSupplierPayment[]
   financeAttachments  FinanceAttachment[]
 }
 
@@ -1713,6 +1717,8 @@ model TenantInventorySettings {
   lowStockNotify        Boolean @default(true)
   /// Alerte Supervision : articles en contrôle qualité depuis plus de N heures.
   qcAlertHours          Int     @default(48)
+  /// Réceptions d’achat : mettre le stock en Contrôle qualité au lieu de Disponible.
+  inspectOnReceive      Boolean @default(false)
   /// Preset courant : reserveAt, deductAt, failedDeliveryRestock.
   stockRules            Json    @default("{}")
   stockRuleVersion      Int     @default(1)
@@ -2324,60 +2330,187 @@ model FinanceSalaryAdvance {
   @@index([tenantId, deletedAt])
 }
 
+enum FinancePurchaseStatus {
+  DRAFT
+  SENT
+  PARTIALLY_RECEIVED
+  RECEIVED
+  CLOSED
+  CANCELLED
+}
+
+enum FinanceCostAllocation {
+  BY_QTY
+  BY_VALUE
+}
+
 model FinanceSupplier {
   id              String            @id @default(cuid())
   tenantId        String
   tenant          Tenant            @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   name            String
+  contactName     String?
   phone           String?
   email           String?
+  address         String?
+  paymentTerms    String?
+  currency        String            @default("TND")
+  /// Délai moyen de livraison (jours), calculé ou saisi.
+  avgLeadDays     Int?
   note            String?
   deletedAt       DateTime?
   createdAt       DateTime          @default(now())
   updatedAt       DateTime          @updatedAt
   purchases       FinancePurchase[]
+  payments        FinanceSupplierPayment[]
+  variantLinks    FinanceSupplierVariant[]
 
   @@index([tenantId, deletedAt])
 }
 
+/// Fournisseur habituel + dernier coût pour suggestions de réappro.
+model FinanceSupplierVariant {
+  id                   String          @id @default(cuid())
+  tenantId             String
+  supplierId           String
+  supplier             FinanceSupplier @relation(fields: [supplierId], references: [id], onDelete: Cascade)
+  variantId            String
+  isPreferred          Boolean         @default(true)
+  lastUnitCostMillimes Int?
+  updatedAt            DateTime        @updatedAt
+  createdAt            DateTime        @default(now())
+
+  @@unique([tenantId, variantId, supplierId])
+  @@index([tenantId, variantId])
+  @@index([supplierId])
+}
+
 model FinancePurchase {
-  id                    String              @id @default(cuid())
+  id                    String                @id @default(cuid())
   tenantId              String
-  tenant                Tenant              @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  tenant                Tenant                @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  /// Numéro affiché (BC-00042).
+  number                String?
   supplierId            String
-  supplier              FinanceSupplier     @relation(fields: [supplierId], references: [id])
+  supplier              FinanceSupplier       @relation(fields: [supplierId], references: [id])
+  warehouseId           String?
+  status                FinancePurchaseStatus @default(DRAFT)
   date                  DateTime
-  /// Coûts annexes (transport, douane…) en millimes, répartis sur le coût unitaire.
-  extraCostMillimes     Int                 @default(0)
-  paidMillimes          Int                 @default(0)
-  currency              String              @default("TND")
+  expectedAt            DateTime?
+  /// Coûts annexes ventilés (millimes).
+  transportCostMillimes Int                   @default(0)
+  customsCostMillimes   Int                   @default(0)
+  otherCostMillimes     Int                   @default(0)
+  /// @deprecated — somme des frais annexes (rétrocompat).
+  extraCostMillimes     Int                   @default(0)
+  allocationMethod      FinanceCostAllocation @default(BY_VALUE)
+  /// Total payé (dénormalisé depuis les allocations de paiement).
+  paidMillimes          Int                   @default(0)
+  currency              String                @default("TND")
   note                  String?
+  sentAt                DateTime?
   receivedAt            DateTime?
+  closedAt              DateTime?
+  cancelledAt           DateTime?
   attachmentId          String?
-  attachment            FinanceAttachment?  @relation(fields: [attachmentId], references: [id], onDelete: SetNull)
+  attachment            FinanceAttachment?    @relation(fields: [attachmentId], references: [id], onDelete: SetNull)
   deletedAt             DateTime?
-  createdAt             DateTime            @default(now())
-  updatedAt             DateTime            @updatedAt
+  createdAt             DateTime              @default(now())
+  updatedAt             DateTime              @updatedAt
   createdById           String?
   lines                 FinancePurchaseLine[]
+  receipts              FinancePurchaseReceipt[]
+  paymentAllocations    FinanceSupplierPaymentAllocation[]
+
+  @@index([tenantId, date])
+  @@index([tenantId, supplierId])
+  @@index([tenantId, status])
+  @@index([tenantId, deletedAt])
+  @@unique([tenantId, number])
+}
+
+model FinancePurchaseLine {
+  id                     String          @id @default(cuid())
+  purchaseId             String
+  purchase               FinancePurchase @relation(fields: [purchaseId], references: [id], onDelete: Cascade)
+  variantId              String
+  qty                    Int
+  qtyReceived            Int             @default(0)
+  unitCostMillimes       Int
+  /// Coût unitaire après répartition des frais annexes.
+  landedUnitCostMillimes Int?
+  receiptLines           FinancePurchaseReceiptLine[]
+
+  @@index([purchaseId])
+  @@index([variantId])
+}
+
+model FinancePurchaseReceipt {
+  id          String                      @id @default(cuid())
+  tenantId    String
+  purchaseId  String
+  purchase    FinancePurchase             @relation(fields: [purchaseId], references: [id], onDelete: Cascade)
+  receivedAt  DateTime                    @default(now())
+  note        String?
+  createdById String?
+  createdAt   DateTime                    @default(now())
+  lines       FinancePurchaseReceiptLine[]
+
+  @@index([tenantId, receivedAt])
+  @@index([purchaseId])
+}
+
+model FinancePurchaseReceiptLine {
+  id             String                 @id @default(cuid())
+  receiptId      String
+  receipt        FinancePurchaseReceipt @relation(fields: [receiptId], references: [id], onDelete: Cascade)
+  purchaseLineId String
+  purchaseLine   FinancePurchaseLine    @relation(fields: [purchaseLineId], references: [id], onDelete: Cascade)
+  qtyReceived    Int                    @default(0)
+  qtyDamaged     Int                    @default(0)
+  qtyMissing     Int                    @default(0)
+  qtyExtra       Int                    @default(0)
+  note           String?
+
+  @@index([receiptId])
+  @@index([purchaseLineId])
+}
+
+model FinanceSupplierPayment {
+  id              String               @id @default(cuid())
+  tenantId        String
+  tenant          Tenant               @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  supplierId      String
+  supplier        FinanceSupplier      @relation(fields: [supplierId], references: [id])
+  date            DateTime
+  amountMillimes  Int
+  currency        String               @default("TND")
+  paymentMethod   FinancePaymentMethod @default(BANK_TRANSFER)
+  reference       String?
+  note            String?
+  attachmentId    String?
+  attachment      FinanceAttachment?   @relation("PaymentAttachment", fields: [attachmentId], references: [id], onDelete: SetNull)
+  deletedAt       DateTime?
+  createdAt       DateTime             @default(now())
+  updatedAt       DateTime             @updatedAt
+  createdById     String?
+  allocations     FinanceSupplierPaymentAllocation[]
 
   @@index([tenantId, date])
   @@index([tenantId, supplierId])
   @@index([tenantId, deletedAt])
 }
 
-model FinancePurchaseLine {
-  id                String          @id @default(cuid())
-  purchaseId        String
-  purchase          FinancePurchase @relation(fields: [purchaseId], references: [id], onDelete: Cascade)
-  variantId         String
-  qty               Int
-  unitCostMillimes  Int
-  /// Coût unitaire après répartition des frais annexes.
-  landedUnitCostMillimes Int?
+model FinanceSupplierPaymentAllocation {
+  id             String                 @id @default(cuid())
+  paymentId      String
+  payment        FinanceSupplierPayment @relation(fields: [paymentId], references: [id], onDelete: Cascade)
+  purchaseId     String
+  purchase       FinancePurchase        @relation(fields: [purchaseId], references: [id], onDelete: Cascade)
+  amountMillimes Int
 
+  @@index([paymentId])
   @@index([purchaseId])
-  @@index([variantId])
 }
 
 model FinanceAttachment {
@@ -2394,6 +2527,7 @@ model FinanceAttachment {
   createdById  String?
   expenses     FinanceExpense[]
   purchases    FinancePurchase[]
+  payments     FinanceSupplierPayment[] @relation("PaymentAttachment")
 
   @@index([tenantId, deletedAt])
 }

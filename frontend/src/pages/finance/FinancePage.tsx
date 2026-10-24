@@ -1,13 +1,22 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Link, Navigate, useParams } from 'react-router-dom'
-import { Wallet } from 'lucide-react'
+import { Navigate, useParams } from 'react-router-dom'
+import {
+  Banknote,
+  Package,
+  Plus,
+  Receipt,
+  RefreshCw,
+  Store,
+  Users,
+  Wallet,
+} from 'lucide-react'
+import { Switch } from '@afterlead/ui'
 
 import { useAuth } from '@/auth/auth-context'
 import {
   buildFinancePayroll,
   createFinanceExpense,
   createFinanceRemittance,
-  createFinanceSupplier,
   fetchFinanceCategories,
   fetchFinanceEmployees,
   fetchFinanceExpenses,
@@ -16,7 +25,6 @@ import {
   fetchFinanceRemittances,
   fetchFinanceReports,
   fetchFinanceSettings,
-  fetchFinanceSuppliers,
   markFinancePayrollPaid,
   millimesToLabel,
   patchFinanceSettings,
@@ -26,27 +34,33 @@ import {
 import { useI18n, type MessageKey } from '@/lib/i18n'
 import { useMyAccess } from '@/lib/use-my-access'
 import { cn } from '@/lib/utils'
+import {
+  Button,
+  FINANCE_KPI_GRID,
+  FinanceAgingBars,
+  FinanceEmpty,
+  FinanceField,
+  FinanceMatchBadge,
+  FinanceMoneyKpi,
+  FinanceMonthlyBars,
+  FinanceNetHero,
+  FinanceSection,
+  FinanceSkeleton,
+  FinanceTable,
+  financeInputClass,
+} from '@/pages/finance/finance-ui'
 
-const FINANCE_TABS = [
-  { path: 'vue-ensemble', key: 'finance.overview.title' },
-  { path: 'encaissements', key: 'finance.remittances.title' },
-  { path: 'depenses', key: 'finance.expenses.title' },
-  { path: 'salaires', key: 'finance.payroll.title', payroll: true },
-  { path: 'achats', key: 'finance.purchases.title' },
-  { path: 'rapports', key: 'finance.reports.title' },
+const FINANCE_SECTIONS = [
+  { path: 'vue-ensemble', key: 'finance.overview.title' as const, icon: Wallet },
+  { path: 'encaissements', key: 'finance.remittances.title' as const, icon: Banknote },
+  { path: 'depenses', key: 'finance.expenses.title' as const, icon: Receipt },
+  { path: 'salaires', key: 'finance.payroll.title' as const, icon: Users, payroll: true },
+  { path: 'fournisseurs-a-payer', key: 'finance.payables.title' as const, icon: Package },
+  { path: 'achats', key: 'finance.payables.title' as const, icon: Package },
+  { path: 'rapports', key: 'finance.reports.title' as const, icon: Store },
 ] as const
 
-function Kpi({ label, value, hint }: { label: string; value: string; hint?: string }) {
-  return (
-    <div className="rounded-[10px] border border-neutral-200 bg-white px-4 py-3 dark:border-neutral-800 dark:bg-neutral-950">
-      <div className="text-[12px] font-medium text-neutral-500">{label}</div>
-      <div className="mt-1 text-[20px] font-semibold tracking-tight text-neutral-900 dark:text-neutral-50">
-        {value}
-      </div>
-      {hint ? <div className="mt-0.5 text-[11px] text-neutral-400">{hint}</div> : null}
-    </div>
-  )
-}
+type TFn = (k: MessageKey) => string
 
 export function FinancePage() {
   const { t } = useI18n()
@@ -90,97 +104,105 @@ export function FinancePage() {
     void loadOverview()
   }, [loadOverview])
 
-  const tabs = useMemo(
-    () => FINANCE_TABS.filter((tab) => !('payroll' in tab && tab.payroll) || payrollAllowed),
+  const sections = useMemo(
+    () => FINANCE_SECTIONS.filter((tab) => !('payroll' in tab && tab.payroll) || payrollAllowed),
     [payrollAllowed],
   )
+
+  const activeTab = sections.find((x) => x.path === path) ?? sections[0]!
+  const ActiveIcon = activeTab.icon
 
   if (!can('finance.view') && user?.membershipRole !== 'OWNER' && user?.membershipRole !== 'TENANT_ADMIN') {
     return <Navigate to="/app" replace />
   }
-
-  if (!FINANCE_TABS.some((tab) => tab.path === path)) {
+  if (path === 'achats') {
+    return <Navigate to="/app/finance/fournisseurs-a-payer" replace />
+  }
+  if (!FINANCE_SECTIONS.some((tab) => tab.path === path)) {
     return <Navigate to="/app/finance/vue-ensemble" replace />
   }
-
   if (path === 'salaires' && !payrollAllowed) {
     return <Navigate to="/app/finance/vue-ensemble" replace />
   }
 
   return (
-    <div className="mx-auto flex w-full max-w-[1200px] flex-col gap-6 px-4 py-6 sm:px-6">
-      <header className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <div className="flex items-center gap-2 text-neutral-500">
-            <Wallet className="size-4" />
-            <span className="text-[12px] font-medium uppercase tracking-wide">{t('nav.finance')}</span>
+    <div className="flex min-h-0 flex-1 flex-col">
+      <div className="border-b border-neutral-200 px-4 py-4 dark:border-neutral-800 sm:px-6">
+        <div className="mx-auto flex max-w-[1400px] flex-wrap items-start justify-between gap-4">
+          <div className="min-w-0">
+            <div className="flex items-center gap-2.5">
+              <span className="flex size-9 items-center justify-center rounded-xl bg-neutral-100 text-neutral-700 dark:bg-neutral-800 dark:text-neutral-200">
+                <ActiveIcon className="size-4" aria-hidden />
+              </span>
+              <div>
+                <h1 className="text-[22px] font-semibold tracking-tight text-neutral-900 dark:text-neutral-50">
+                  {t(activeTab.key)}
+                </h1>
+                <p className="text-[13px] text-neutral-500">{t('finance.subtitle')}</p>
+              </div>
+            </div>
           </div>
-          <h1 className="mt-1 text-[24px] font-semibold tracking-tight text-neutral-900 dark:text-neutral-50">
-            {t(tabs.find((x) => x.path === path)?.key ?? 'finance.overview.title')}
-          </h1>
-          <p className="mt-1 max-w-2xl text-[14px] text-neutral-500">{t('finance.subtitle')}</p>
+          <div className="flex flex-wrap items-center gap-3">
+            {isOwner && path === 'salaires' ? (
+              <label className="flex items-center gap-2.5 rounded-xl border border-neutral-200 bg-white px-3 py-2 text-[13px] dark:border-neutral-700 dark:bg-neutral-900">
+                <Switch
+                  checked={adminsPayroll}
+                  onCheckedChange={async (next) => {
+                    if (!token) return
+                    setAdminsPayroll(next)
+                    await patchFinanceSettings(token, { payrollVisibleToAdmins: next })
+                  }}
+                />
+                <span className="max-w-[200px] leading-snug text-neutral-600 dark:text-neutral-300">
+                  {t('finance.payroll.adminsToggle')}
+                </span>
+              </label>
+            ) : null}
+            {path === 'vue-ensemble' ? (
+              <Button
+                type="button"
+                size="sm"
+                variant="secondary"
+                onClick={() => void loadOverview()}
+                disabled={loading}
+              >
+                <RefreshCw className={cn('size-3.5', loading && 'animate-spin')} />
+                {t('home.refresh')}
+              </Button>
+            ) : null}
+          </div>
         </div>
-        {isOwner && path === 'salaires' ? (
-          <label className="flex items-center gap-2 text-[13px] text-neutral-600 dark:text-neutral-300">
-            <input
-              type="checkbox"
-              checked={adminsPayroll}
-              onChange={async (e) => {
-                if (!token) return
-                const next = e.target.checked
-                setAdminsPayroll(next)
-                await patchFinanceSettings(token, { payrollVisibleToAdmins: next })
-              }}
-            />
-            {t('finance.payroll.adminsToggle')}
-          </label>
-        ) : null}
-      </header>
+      </div>
 
-      <nav className="flex flex-wrap gap-1 border-b border-neutral-200 dark:border-neutral-800">
-        {tabs.map((tab) => (
-          <Link
-            key={tab.path}
-            to={`/app/finance/${tab.path}`}
-            className={cn(
-              'rounded-t-[8px] px-3 py-2 text-[13px] font-medium',
-              path === tab.path
-                ? 'bg-neutral-100 text-neutral-900 dark:bg-neutral-900 dark:text-neutral-50'
-                : 'text-neutral-500 hover:text-neutral-800 dark:hover:text-neutral-200',
-            )}
-          >
-            {t(tab.key)}
-          </Link>
-        ))}
-      </nav>
+      <div className="min-h-0 flex-1 overflow-auto p-4 md:p-6">
+        <div className="mx-auto flex max-w-[1400px] flex-col gap-4">
+          {error ? (
+            <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-[13px] text-red-700 dark:border-red-900/50 dark:bg-red-950/40 dark:text-red-300">
+              {error}
+            </div>
+          ) : null}
 
-      {error ? (
-        <div className="rounded-[8px] border border-red-200 bg-red-50 px-3 py-2 text-[13px] text-red-700">
-          {error}
+          {path === 'vue-ensemble' ? (
+            <OverviewPanel overview={overview} loading={loading} t={t} />
+          ) : null}
+          {path === 'encaissements' && token ? (
+            <RemittancesPanel token={token} canManage={canManage} t={t} />
+          ) : null}
+          {path === 'depenses' && token ? (
+            <ExpensesPanel token={token} canManage={canManage} t={t} />
+          ) : null}
+          {path === 'salaires' && token ? (
+            <PayrollPanel token={token} canManage={canManage} t={t} />
+          ) : null}
+          {(path === 'fournisseurs-a-payer' || path === 'achats') && token ? (
+            <PayablesPanel token={token} canManage={canManage} t={t} />
+          ) : null}
+          {path === 'rapports' && token ? <ReportsPanel token={token} t={t} /> : null}
         </div>
-      ) : null}
-
-      {path === 'vue-ensemble' ? (
-        <OverviewPanel overview={overview} loading={loading} t={t} />
-      ) : null}
-      {path === 'encaissements' && token ? (
-        <RemittancesPanel token={token} canManage={canManage} t={t} />
-      ) : null}
-      {path === 'depenses' && token ? (
-        <ExpensesPanel token={token} canManage={canManage} t={t} />
-      ) : null}
-      {path === 'salaires' && token ? (
-        <PayrollPanel token={token} canManage={canManage} t={t} />
-      ) : null}
-      {path === 'achats' && token ? (
-        <PurchasesPanel token={token} canManage={canManage} t={t} />
-      ) : null}
-      {path === 'rapports' && token ? <ReportsPanel token={token} t={t} /> : null}
+      </div>
     </div>
   )
 }
-
-type TFn = (k: MessageKey) => string
 
 function OverviewPanel({
   overview,
@@ -191,51 +213,154 @@ function OverviewPanel({
   loading: boolean
   t: TFn
 }) {
-  if (loading || !overview) {
-    return <div className="text-[14px] text-neutral-500">{t('common.loading')}</div>
+  if (loading && !overview) return <FinanceSkeleton />
+  if (!overview) {
+    return (
+      <FinanceSection title={t('finance.overview.title')}>
+        <FinanceEmpty title={t('finance.empty.overview')} description={t('finance.empty.overviewDesc')} />
+      </FinanceSection>
+    )
   }
   const k = overview.kpis
+  const hasActivity =
+    k.revenueDelivered.amountMillimes !== 0 ||
+    k.expenses.amountMillimes !== 0 ||
+    overview.monthly.length > 0
+
   return (
-    <div className="flex flex-col gap-6">
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <Kpi label={t('finance.kpi.revenue')} value={millimesToLabel(k.revenueDelivered.amountMillimes)} />
-        <Kpi label={t('finance.kpi.collected')} value={millimesToLabel(k.collected.amountMillimes)} />
-        <Kpi label={t('finance.kpi.toCollect')} value={millimesToLabel(k.toCollect.amountMillimes)} />
-        <Kpi label={t('finance.kpi.cogs')} value={millimesToLabel(k.cogs.amountMillimes)} />
-        <Kpi label={t('finance.kpi.shipping')} value={millimesToLabel(k.shippingCosts.amountMillimes)} />
-        <Kpi label={t('finance.kpi.expenses')} value={millimesToLabel(k.expenses.amountMillimes)} />
-        <Kpi label={t('finance.kpi.payroll')} value={millimesToLabel(k.payroll.amountMillimes)} />
-        <Kpi
+    <div className="flex flex-col gap-4">
+      <FinanceNetHero
+        netMillimes={k.net.amountMillimes}
+        marginPct={k.marginPct}
+        revenueLabel={t('finance.overview.net')}
+        marginLabel={t('finance.kpi.margin')}
+      />
+
+      <div className={FINANCE_KPI_GRID}>
+        <FinanceMoneyKpi label={t('finance.kpi.revenue')} millimes={k.revenueDelivered.amountMillimes} tone="positive" />
+        <FinanceMoneyKpi label={t('finance.kpi.collected')} millimes={k.collected.amountMillimes} tone="accent" />
+        <FinanceMoneyKpi label={t('finance.kpi.toCollect')} millimes={k.toCollect.amountMillimes} />
+        <FinanceMoneyKpi label={t('finance.kpi.cogs')} millimes={k.cogs.amountMillimes} />
+        <FinanceMoneyKpi label={t('finance.kpi.shipping')} millimes={k.shippingCosts.amountMillimes} />
+        <FinanceMoneyKpi label={t('finance.kpi.expenses')} millimes={k.expenses.amountMillimes} />
+        <FinanceMoneyKpi label={t('finance.kpi.payroll')} millimes={k.payroll.amountMillimes} />
+        <FinanceMoneyKpi
           label={t('finance.kpi.net')}
-          value={millimesToLabel(k.net.amountMillimes)}
+          millimes={k.net.amountMillimes}
+          tone={k.net.amountMillimes >= 0 ? 'positive' : 'negative'}
           hint={k.marginPct != null ? `${t('finance.kpi.margin')} ${k.marginPct} %` : undefined}
         />
       </div>
-      <section>
-        <h2 className="mb-2 text-[14px] font-semibold">{t('finance.overview.monthly')}</h2>
-        <div className="overflow-x-auto rounded-[10px] border border-neutral-200 dark:border-neutral-800">
-          <table className="min-w-full text-left text-[13px]">
-            <thead className="bg-neutral-50 text-neutral-500 dark:bg-neutral-900">
-              <tr>
-                <th className="px-3 py-2 font-medium">{t('finance.col.month')}</th>
-                <th className="px-3 py-2 font-medium">{t('finance.kpi.revenue')}</th>
-                <th className="px-3 py-2 font-medium">{t('finance.col.costs')}</th>
-                <th className="px-3 py-2 font-medium">{t('finance.kpi.net')}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {overview.monthly.map((row) => (
-                <tr key={row.month} className="border-t border-neutral-100 dark:border-neutral-800">
-                  <td className="px-3 py-2">{row.month}</td>
-                  <td className="px-3 py-2">{millimesToLabel(row.revenue.amountMillimes)}</td>
-                  <td className="px-3 py-2">{millimesToLabel(row.costs.amountMillimes)}</td>
-                  <td className="px-3 py-2">{millimesToLabel(row.net.amountMillimes)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </section>
+
+      <div className="grid gap-4 lg:grid-cols-5">
+        <FinanceSection
+          className="lg:col-span-3"
+          title={t('finance.overview.monthly')}
+          description={t('finance.overview.monthlyDesc')}
+        >
+          {!hasActivity || overview.monthly.length === 0 ? (
+            <FinanceEmpty title={t('finance.empty.overview')} description={t('finance.empty.overviewDesc')} />
+          ) : (
+            <div className="grid gap-6 lg:grid-cols-2">
+              <FinanceMonthlyBars
+                rows={overview.monthly.map((r) => ({
+                  month: r.month,
+                  revenue: r.revenue.amountMillimes,
+                  costs: r.costs.amountMillimes,
+                  net: r.net.amountMillimes,
+                }))}
+              />
+              <FinanceTable
+                headers={[
+                  t('finance.col.month'),
+                  t('finance.kpi.revenue'),
+                  t('finance.col.costs'),
+                  t('finance.kpi.net'),
+                ]}
+              >
+                {overview.monthly.map((row) => (
+                  <tr key={row.month}>
+                    <td className="py-2.5 pe-3 font-medium tabular-nums">{row.month}</td>
+                    <td className="py-2.5 pe-3 tabular-nums">{millimesToLabel(row.revenue.amountMillimes)}</td>
+                    <td className="py-2.5 pe-3 tabular-nums text-neutral-500">
+                      {millimesToLabel(row.costs.amountMillimes)}
+                    </td>
+                    <td
+                      className={cn(
+                        'py-2.5 tabular-nums font-medium',
+                        row.net.amountMillimes >= 0
+                          ? 'text-emerald-700 dark:text-emerald-400'
+                          : 'text-red-600 dark:text-red-400',
+                      )}
+                    >
+                      {millimesToLabel(row.net.amountMillimes)}
+                    </td>
+                  </tr>
+                ))}
+              </FinanceTable>
+            </div>
+          )}
+        </FinanceSection>
+
+        <FinanceSection className="lg:col-span-2" title={t('finance.overview.breakdown')}>
+          <div className="space-y-5">
+            <BreakdownList
+              title={t('finance.overview.byBoutique')}
+              items={overview.byBoutique.map((b) => ({
+                label: b.boutiqueId === 'none' ? '—' : b.boutiqueId.slice(0, 8),
+                millimes: b.amountMillimes,
+              }))}
+            />
+            <BreakdownList
+              title={t('finance.overview.byChannel')}
+              items={overview.byChannel.map((c) => ({
+                label: c.channel,
+                millimes: c.amountMillimes,
+              }))}
+            />
+          </div>
+        </FinanceSection>
+      </div>
+    </div>
+  )
+}
+
+function BreakdownList({
+  title,
+  items,
+}: {
+  title: string
+  items: Array<{ label: string; millimes: number }>
+}) {
+  const max = Math.max(1, ...items.map((i) => i.millimes))
+  if (items.length === 0) {
+    return <p className="text-[13px] text-neutral-400">—</p>
+  }
+  return (
+    <div>
+      <p className="mb-2 text-[12px] font-semibold uppercase tracking-[0.04em] text-neutral-500">
+        {title}
+      </p>
+      <ul className="space-y-2.5">
+        {items.slice(0, 6).map((item) => (
+          <li key={item.label}>
+            <div className="mb-1 flex items-center justify-between gap-2 text-[12.5px]">
+              <span className="truncate font-medium text-neutral-800 dark:text-neutral-100">
+                {item.label}
+              </span>
+              <span className="shrink-0 tabular-nums text-neutral-500">
+                {millimesToLabel(item.millimes)}
+              </span>
+            </div>
+            <div className="h-1.5 overflow-hidden rounded-full bg-neutral-100 dark:bg-neutral-800">
+              <div
+                className="h-full rounded-full bg-neutral-900 transition-[width] duration-500 dark:bg-neutral-200"
+                style={{ width: `${Math.min(100, (item.millimes / max) * 100)}%` }}
+              />
+            </div>
+          </li>
+        ))}
+      </ul>
     </div>
   )
 }
@@ -254,6 +379,7 @@ function RemittancesPanel({
   const [amount, setAmount] = useState('')
   const [reference, setReference] = useState('')
   const [date, setDate] = useState(() => new Date().toISOString().slice(0, 10))
+  const [busy, setBusy] = useState(false)
 
   const reload = useCallback(async () => {
     const [list, recon] = await Promise.all([
@@ -271,89 +397,95 @@ function RemittancesPanel({
   const aging = (summary?.aging ?? {}) as Record<string, number>
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex flex-col gap-4">
+      <FinanceAgingBars aging={aging} label={t('finance.remittances.aging')} />
+
       {canManage ? (
-        <form
-          className="flex flex-wrap items-end gap-2 rounded-[10px] border border-neutral-200 p-3 dark:border-neutral-800"
-          onSubmit={async (e) => {
-            e.preventDefault()
-            await createFinanceRemittance(token, {
-              date,
-              amountTnd: Number(amount),
-              reference,
-              autoMatch: true,
-            })
-            setAmount('')
-            setReference('')
-            await reload()
-          }}
-        >
-          <label className="text-[12px]">
-            {t('finance.col.date')}
-            <input
-              type="date"
-              className="mt-1 block rounded border px-2 py-1"
-              value={date}
-              onChange={(e) => setDate(e.target.value)}
-            />
-          </label>
-          <label className="text-[12px]">
-            {t('finance.col.amount')}
-            <input
-              type="number"
-              step="0.001"
-              className="mt-1 block rounded border px-2 py-1"
-              value={amount}
-              onChange={(e) => setAmount(e.target.value)}
-              required
-            />
-          </label>
-          <label className="text-[12px]">
-            {t('finance.col.reference')}
-            <input
-              className="mt-1 block rounded border px-2 py-1"
-              value={reference}
-              onChange={(e) => setReference(e.target.value)}
-            />
-          </label>
-          <button type="submit" className="rounded bg-neutral-900 px-3 py-2 text-[13px] text-white">
-            {t('finance.remittances.add')}
-          </button>
-        </form>
+        <FinanceSection title={t('finance.remittances.add')}>
+          <form
+            className="flex flex-wrap items-end gap-3"
+            onSubmit={async (e) => {
+              e.preventDefault()
+              setBusy(true)
+              try {
+                await createFinanceRemittance(token, {
+                  date,
+                  amountTnd: Number(amount),
+                  reference,
+                  autoMatch: true,
+                })
+                setAmount('')
+                setReference('')
+                await reload()
+              } finally {
+                setBusy(false)
+              }
+            }}
+          >
+            <FinanceField label={t('finance.col.date')}>
+              <input type="date" className={financeInputClass} value={date} onChange={(e) => setDate(e.target.value)} />
+            </FinanceField>
+            <FinanceField label={t('finance.col.amount')}>
+              <input
+                type="number"
+                step="0.001"
+                className={financeInputClass}
+                value={amount}
+                onChange={(e) => setAmount(e.target.value)}
+                required
+              />
+            </FinanceField>
+            <FinanceField label={t('finance.col.reference')} className="min-w-[180px] flex-[1.4]">
+              <input
+                className={financeInputClass}
+                value={reference}
+                onChange={(e) => setReference(e.target.value)}
+                placeholder="NID / réf. virement"
+              />
+            </FinanceField>
+            <Button type="submit" disabled={busy}>
+              <Plus className="size-3.5" />
+              {t('finance.form.add')}
+            </Button>
+          </form>
+        </FinanceSection>
       ) : null}
 
-      <div className="grid gap-3 sm:grid-cols-4">
-        {(['0-7', '8-15', '16-30', '30+'] as const).map((bucket) => (
-          <Kpi
-            key={bucket}
-            label={`${t('finance.remittances.aging')} ${bucket}`}
-            value={String(aging[bucket] ?? 0)}
+      <FinanceSection title={t('finance.remittances.title')}>
+        {rows.length === 0 ? (
+          <FinanceEmpty
+            icon="banknote"
+            title={t('finance.empty.remittances')}
+            description={t('finance.empty.remittancesDesc')}
           />
-        ))}
-      </div>
-
-      <div className="overflow-x-auto rounded-[10px] border border-neutral-200 dark:border-neutral-800">
-        <table className="min-w-full text-left text-[13px]">
-          <thead className="bg-neutral-50 text-neutral-500 dark:bg-neutral-900">
-            <tr>
-              <th className="px-3 py-2">{t('finance.col.date')}</th>
-              <th className="px-3 py-2">{t('finance.col.amount')}</th>
-              <th className="px-3 py-2">{t('finance.col.reference')}</th>
-              <th className="px-3 py-2">{t('finance.col.status')}</th>
-            </tr>
-          </thead>
-          <tbody>
+        ) : (
+          <FinanceTable
+            headers={[
+              t('finance.col.date'),
+              t('finance.col.amount'),
+              t('finance.col.reference'),
+              t('finance.col.status'),
+            ]}
+          >
             {rows.map((r) => (
-              <tr key={String(r.id)} className="border-t border-neutral-100 dark:border-neutral-800">
-                <td className="px-3 py-2">{String(r.date).slice(0, 10)}</td>
-                <td className="px-3 py-2">{millimesToLabel(Number(r.amountMillimes) || 0)}</td>
-                <td className="px-3 py-2">{String(r.reference ?? '—')}</td>
-                <td className="px-3 py-2">{String(r.matchStatus)}</td>
+              <tr key={String(r.id)} className="hover:bg-neutral-50/80 dark:hover:bg-neutral-800/40">
+                <td className="py-3 pe-3 tabular-nums text-neutral-600 dark:text-neutral-300">
+                  {String(r.date).slice(0, 10)}
+                </td>
+                <td className="py-3 pe-3 font-medium tabular-nums">
+                  {millimesToLabel(Number(r.amountMillimes) || 0)}
+                </td>
+                <td className="py-3 pe-3 text-neutral-600 dark:text-neutral-300">
+                  {String(r.reference ?? '—')}
+                </td>
+                <td className="py-3">
+                  <FinanceMatchBadge status={String(r.matchStatus)} />
+                </td>
               </tr>
             ))}
-          </tbody>
-        </table>
-      </div>
+          </FinanceTable>
+        )}
+      </FinanceSection>
     </div>
   )
 }
@@ -373,6 +505,7 @@ function ExpensesPanel({
   const [categoryId, setCategoryId] = useState('')
   const [date, setDate] = useState(() => new Date().toISOString().slice(0, 10))
   const [note, setNote] = useState('')
+  const [busy, setBusy] = useState(false)
 
   const reload = useCallback(async () => {
     const [list, cats] = await Promise.all([
@@ -380,80 +513,118 @@ function ExpensesPanel({
       fetchFinanceCategories(token),
     ])
     setRows(list as Array<Record<string, unknown>>)
-    setCategories(cats as Array<{ id: string; nameFr: string }>)
-    if (!categoryId && Array.isArray(cats) && cats[0]) setCategoryId(cats[0].id)
+    const catList = cats as Array<{ id: string; nameFr: string }>
+    setCategories(catList)
+    if (!categoryId && catList[0]) setCategoryId(catList[0].id)
   }, [token, categoryId])
 
   useEffect(() => {
     void reload()
   }, [reload])
 
+  const total = rows.reduce((s, r) => s + (Number(r.amountMillimes) || 0), 0)
+
   return (
     <div className="flex flex-col gap-4">
-      {canManage ? (
-        <form
-          className="flex flex-wrap items-end gap-2 rounded-[10px] border border-neutral-200 p-3 dark:border-neutral-800"
-          onSubmit={async (e) => {
-            e.preventDefault()
-            await createFinanceExpense(token, {
-              date,
-              categoryId,
-              amountTnd: Number(amount),
-              note,
-            })
-            setAmount('')
-            setNote('')
-            await reload()
-          }}
-        >
-          <label className="text-[12px]">
-            {t('finance.col.date')}
-            <input type="date" className="mt-1 block rounded border px-2 py-1" value={date} onChange={(e) => setDate(e.target.value)} />
-          </label>
-          <label className="text-[12px]">
+      <div className="grid gap-3 sm:grid-cols-2">
+        <FinanceMoneyKpi label={t('finance.kpi.expenses')} millimes={total} />
+        <div className="flex h-full flex-col rounded-xl border border-neutral-200 bg-white p-4 dark:border-neutral-700 dark:bg-neutral-900">
+          <p className="text-[12px] font-medium text-neutral-500 dark:text-neutral-400">
             {t('finance.col.category')}
-            <select className="mt-1 block rounded border px-2 py-1" value={categoryId} onChange={(e) => setCategoryId(e.target.value)}>
-              {categories.map((c) => (
-                <option key={c.id} value={c.id}>{c.nameFr}</option>
-              ))}
-            </select>
-          </label>
-          <label className="text-[12px]">
-            {t('finance.col.amount')}
-            <input type="number" step="0.001" className="mt-1 block rounded border px-2 py-1" value={amount} onChange={(e) => setAmount(e.target.value)} required />
-          </label>
-          <label className="text-[12px]">
-            {t('finance.col.note')}
-            <input className="mt-1 block rounded border px-2 py-1" value={note} onChange={(e) => setNote(e.target.value)} />
-          </label>
-          <button type="submit" className="rounded bg-neutral-900 px-3 py-2 text-[13px] text-white">
-            {t('finance.expenses.add')}
-          </button>
-        </form>
+          </p>
+          <p className="mt-1 text-[24px] font-semibold leading-8 tabular-nums text-neutral-900 dark:text-neutral-50">
+            {categories.length}
+          </p>
+          <p className="mt-1 text-[12px] text-neutral-500">{rows.length} écritures</p>
+        </div>
+      </div>
+
+      {canManage ? (
+        <FinanceSection title={t('finance.expenses.add')}>
+          <form
+            className="flex flex-wrap items-end gap-3"
+            onSubmit={async (e) => {
+              e.preventDefault()
+              setBusy(true)
+              try {
+                await createFinanceExpense(token, {
+                  date,
+                  categoryId,
+                  amountTnd: Number(amount),
+                  note,
+                })
+                setAmount('')
+                setNote('')
+                await reload()
+              } finally {
+                setBusy(false)
+              }
+            }}
+          >
+            <FinanceField label={t('finance.col.date')}>
+              <input type="date" className={financeInputClass} value={date} onChange={(e) => setDate(e.target.value)} />
+            </FinanceField>
+            <FinanceField label={t('finance.col.category')} className="min-w-[180px]">
+              <select className={financeInputClass} value={categoryId} onChange={(e) => setCategoryId(e.target.value)}>
+                {categories.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.nameFr}
+                  </option>
+                ))}
+              </select>
+            </FinanceField>
+            <FinanceField label={t('finance.col.amount')}>
+              <input
+                type="number"
+                step="0.001"
+                className={financeInputClass}
+                value={amount}
+                onChange={(e) => setAmount(e.target.value)}
+                required
+              />
+            </FinanceField>
+            <FinanceField label={t('finance.col.note')} className="min-w-[200px] flex-[1.5]">
+              <input className={financeInputClass} value={note} onChange={(e) => setNote(e.target.value)} />
+            </FinanceField>
+            <Button type="submit" disabled={busy}>
+              <Plus className="size-3.5" />
+              {t('finance.form.add')}
+            </Button>
+          </form>
+        </FinanceSection>
       ) : null}
-      <div className="overflow-x-auto rounded-[10px] border border-neutral-200 dark:border-neutral-800">
-        <table className="min-w-full text-left text-[13px]">
-          <thead className="bg-neutral-50 text-neutral-500 dark:bg-neutral-900">
-            <tr>
-              <th className="px-3 py-2">{t('finance.col.date')}</th>
-              <th className="px-3 py-2">{t('finance.col.category')}</th>
-              <th className="px-3 py-2">{t('finance.col.amount')}</th>
-              <th className="px-3 py-2">{t('finance.col.note')}</th>
-            </tr>
-          </thead>
-          <tbody>
+
+      <FinanceSection title={t('finance.expenses.title')} description={t('finance.expenses.metaHook')}>
+        {rows.length === 0 ? (
+          <FinanceEmpty
+            icon="receipt"
+            title={t('finance.empty.expenses')}
+            description={t('finance.empty.expensesDesc')}
+          />
+        ) : (
+          <FinanceTable
+            headers={[
+              t('finance.col.date'),
+              t('finance.col.category'),
+              t('finance.col.amount'),
+              t('finance.col.note'),
+            ]}
+          >
             {rows.map((r) => (
-              <tr key={String(r.id)} className="border-t border-neutral-100 dark:border-neutral-800">
-                <td className="px-3 py-2">{String(r.date).slice(0, 10)}</td>
-                <td className="px-3 py-2">{String((r.category as { nameFr?: string } | undefined)?.nameFr ?? '')}</td>
-                <td className="px-3 py-2">{millimesToLabel(Number(r.amountMillimes) || 0)}</td>
-                <td className="px-3 py-2">{String(r.note ?? '')}</td>
+              <tr key={String(r.id)} className="hover:bg-neutral-50/80 dark:hover:bg-neutral-800/40">
+                <td className="py-3 pe-3 tabular-nums text-neutral-600">{String(r.date).slice(0, 10)}</td>
+                <td className="py-3 pe-3 font-medium">
+                  {String((r.category as { nameFr?: string } | undefined)?.nameFr ?? '')}
+                </td>
+                <td className="py-3 pe-3 tabular-nums font-medium">
+                  {millimesToLabel(Number(r.amountMillimes) || 0)}
+                </td>
+                <td className="py-3 text-neutral-500">{String(r.note ?? '—')}</td>
               </tr>
             ))}
-          </tbody>
-        </table>
-      </div>
-      <p className="text-[12px] text-neutral-400">{t('finance.expenses.metaHook')}</p>
+          </FinanceTable>
+        )}
+      </FinanceSection>
     </div>
   )
 }
@@ -471,6 +642,7 @@ function PayrollPanel({
   const [name, setName] = useState('')
   const [salary, setSalary] = useState('')
   const [run, setRun] = useState<Record<string, unknown> | null>(null)
+  const [busy, setBusy] = useState(false)
   const period = useMemo(() => {
     const d = new Date()
     return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}-01`
@@ -484,69 +656,172 @@ function PayrollPanel({
     void reload()
   }, [reload])
 
+  const lines = (run?.lines as Array<Record<string, unknown>> | undefined) ?? []
+
   return (
     <div className="flex flex-col gap-4">
       {canManage ? (
-        <form
-          className="flex flex-wrap items-end gap-2 rounded-[10px] border border-neutral-200 p-3 dark:border-neutral-800"
-          onSubmit={async (e) => {
-            e.preventDefault()
-            await upsertFinanceEmployee(token, {
-              fullName: name,
-              monthlySalaryMillimes: Math.round(Number(salary) * 1000),
-              startDate: period,
-            })
-            setName('')
-            setSalary('')
-            await reload()
-          }}
+        <FinanceSection
+          title={t('finance.payroll.addEmployee')}
+          actions={
+            <div className="flex flex-wrap gap-2">
+              <Button
+                type="button"
+                size="sm"
+                variant="secondary"
+                disabled={busy}
+                onClick={async () => {
+                  setBusy(true)
+                  try {
+                    setRun((await buildFinancePayroll(token, period)) as Record<string, unknown>)
+                  } finally {
+                    setBusy(false)
+                  }
+                }}
+              >
+                {t('finance.payroll.build')}
+              </Button>
+              {run?.id ? (
+                <Button
+                  type="button"
+                  size="sm"
+                  disabled={busy}
+                  onClick={async () => {
+                    setBusy(true)
+                    try {
+                      setRun((await markFinancePayrollPaid(token, String(run.id))) as Record<string, unknown>)
+                    } finally {
+                      setBusy(false)
+                    }
+                  }}
+                >
+                  {t('finance.payroll.markPaid')}
+                </Button>
+              ) : null}
+            </div>
+          }
         >
-          <label className="text-[12px]">
-            {t('finance.payroll.name')}
-            <input className="mt-1 block rounded border px-2 py-1" value={name} onChange={(e) => setName(e.target.value)} required />
-          </label>
-          <label className="text-[12px]">
-            {t('finance.payroll.salary')}
-            <input type="number" step="0.001" className="mt-1 block rounded border px-2 py-1" value={salary} onChange={(e) => setSalary(e.target.value)} required />
-          </label>
-          <button type="submit" className="rounded bg-neutral-900 px-3 py-2 text-[13px] text-white">
-            {t('finance.payroll.addEmployee')}
-          </button>
-          <button
-            type="button"
-            className="rounded border px-3 py-2 text-[13px]"
-            onClick={async () => setRun((await buildFinancePayroll(token, period)) as Record<string, unknown>)}
+          <form
+            className="flex flex-wrap items-end gap-3"
+            onSubmit={async (e) => {
+              e.preventDefault()
+              setBusy(true)
+              try {
+                await upsertFinanceEmployee(token, {
+                  fullName: name,
+                  monthlySalaryMillimes: Math.round(Number(salary) * 1000),
+                  startDate: period,
+                })
+                setName('')
+                setSalary('')
+                await reload()
+              } finally {
+                setBusy(false)
+              }
+            }}
           >
-            {t('finance.payroll.build')}
-          </button>
-          {run?.id ? (
-            <button
-              type="button"
-              className="rounded border px-3 py-2 text-[13px]"
-              onClick={async () => setRun((await markFinancePayrollPaid(token, String(run.id))) as Record<string, unknown>)}
-            >
-              {t('finance.payroll.markPaid')}
-            </button>
-          ) : null}
-        </form>
+            <FinanceField label={t('finance.payroll.name')} className="min-w-[200px]">
+              <input
+                className={financeInputClass}
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                required
+              />
+            </FinanceField>
+            <FinanceField label={t('finance.payroll.salary')}>
+              <input
+                type="number"
+                step="0.001"
+                className={financeInputClass}
+                value={salary}
+                onChange={(e) => setSalary(e.target.value)}
+                required
+              />
+            </FinanceField>
+            <Button type="submit" disabled={busy}>
+              <Plus className="size-3.5" />
+              {t('finance.form.add')}
+            </Button>
+          </form>
+        </FinanceSection>
       ) : null}
-      <ul className="space-y-1 text-[13px]">
-        {employees.map((e) => (
-          <li key={String(e.id)} className="rounded border border-neutral-200 px-3 py-2 dark:border-neutral-800">
-            {String(e.fullName)} — {millimesToLabel(Number(e.monthlySalaryMillimes) || 0)}
-          </li>
-        ))}
-      </ul>
-      {run ? (
-        <pre className="overflow-x-auto rounded-[10px] bg-neutral-50 p-3 text-[12px] dark:bg-neutral-900">
-          {JSON.stringify(run.lines ?? run, null, 2)}
-        </pre>
+
+      <FinanceSection title={t('finance.payroll.title')}>
+        {employees.length === 0 ? (
+          <FinanceEmpty
+            icon="users"
+            title={t('finance.empty.employees')}
+            description={t('finance.empty.employeesDesc')}
+          />
+        ) : (
+          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+            {employees.map((e) => (
+              <div
+                key={String(e.id)}
+                className="rounded-xl border border-neutral-200 bg-neutral-50/60 p-4 dark:border-neutral-700 dark:bg-neutral-950/40"
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <p className="text-[14px] font-semibold text-neutral-900 dark:text-neutral-50">
+                      {String(e.fullName)}
+                    </p>
+                    <p className="mt-0.5 text-[12px] text-neutral-500">
+                      {String(e.roleLabel ?? '—')}
+                    </p>
+                  </div>
+                  <span className="rounded-full bg-white px-2 py-0.5 text-[11px] font-semibold text-neutral-600 shadow-sm dark:bg-neutral-800 dark:text-neutral-300">
+                    {e.active === false ? 'Inactif' : 'Actif'}
+                  </span>
+                </div>
+                <p className="mt-3 text-[20px] font-semibold tabular-nums tracking-tight">
+                  {millimesToLabel(Number(e.monthlySalaryMillimes) || 0)}
+                </p>
+                <p className="text-[11px] text-neutral-500">{t('finance.payroll.salary')}</p>
+              </div>
+            ))}
+          </div>
+        )}
+      </FinanceSection>
+
+      {lines.length > 0 ? (
+        <FinanceSection title={t('finance.payroll.sheet')}>
+          <FinanceTable
+            headers={[
+              t('finance.payroll.name'),
+              t('finance.payroll.base'),
+              t('finance.payroll.commissions'),
+              t('finance.payroll.bonus'),
+              t('finance.payroll.advances'),
+              t('finance.payroll.net'),
+            ]}
+          >
+            {lines.map((line) => {
+              const emp = line.employee as { fullName?: string } | undefined
+              return (
+                <tr key={String(line.id)}>
+                  <td className="py-3 pe-3 font-medium">{emp?.fullName ?? '—'}</td>
+                  <td className="py-3 pe-3 tabular-nums">{millimesToLabel(Number(line.baseMillimes) || 0)}</td>
+                  <td className="py-3 pe-3 tabular-nums">
+                    {millimesToLabel(Number(line.commissionsMillimes) || 0)}
+                  </td>
+                  <td className="py-3 pe-3 tabular-nums">{millimesToLabel(Number(line.bonusMillimes) || 0)}</td>
+                  <td className="py-3 pe-3 tabular-nums text-red-600 dark:text-red-400">
+                    −{millimesToLabel(Number(line.advancesMillimes) || 0)}
+                  </td>
+                  <td className="py-3 font-semibold tabular-nums text-emerald-700 dark:text-emerald-400">
+                    {millimesToLabel(Number(line.netMillimes) || 0)}
+                  </td>
+                </tr>
+              )
+            })}
+          </FinanceTable>
+        </FinanceSection>
       ) : null}
     </div>
   )
 }
 
-function PurchasesPanel({
+function PayablesPanel({
   token,
   canManage,
   t,
@@ -555,71 +830,188 @@ function PurchasesPanel({
   canManage: boolean
   t: TFn
 }) {
-  const [suppliers, setSuppliers] = useState<Array<Record<string, unknown>>>([])
-  const [name, setName] = useState('')
+  const [payables, setPayables] = useState<{
+    suppliers: Array<Record<string, unknown>>
+    aging: Record<string, { amountMillimes: number }>
+  } | null>(null)
+  const [supplierId, setSupplierId] = useState('')
+  const [amountTnd, setAmountTnd] = useState('')
+  const [reference, setReference] = useState('')
+  const [busy, setBusy] = useState(false)
 
   const reload = useCallback(async () => {
-    setSuppliers((await fetchFinanceSuppliers(token)) as Array<Record<string, unknown>>)
+    const { fetchFinancePayables } = await import('@/lib/finance-api')
+    setPayables(await fetchFinancePayables(token))
   }, [token])
 
   useEffect(() => {
     void reload()
   }, [reload])
 
+  if (!payables) return <FinanceSkeleton />
+
+  const suppliers = payables.suppliers
+  const totalOwed = suppliers.reduce(
+    (s, row) => s + (Number((row.owed as { amountMillimes?: number })?.amountMillimes) || 0),
+    0,
+  )
+  const totalPaid = suppliers.reduce(
+    (s, row) => s + (Number((row.paid as { amountMillimes?: number })?.amountMillimes) || 0),
+    0,
+  )
+  const totalReceived = suppliers.reduce(
+    (s, row) => s + (Number((row.received as { amountMillimes?: number })?.amountMillimes) || 0),
+    0,
+  )
+
   return (
     <div className="flex flex-col gap-4">
-      {canManage ? (
-        <form
-          className="flex flex-wrap items-end gap-2"
-          onSubmit={async (e) => {
-            e.preventDefault()
-            await createFinanceSupplier(token, { name })
-            setName('')
-            await reload()
+      <div className="grid gap-3 sm:grid-cols-3">
+        <FinanceMoneyKpi label={t('finance.payables.received')} millimes={totalReceived} />
+        <FinanceMoneyKpi label={t('finance.purchases.paid')} millimes={totalPaid} tone="positive" />
+        <FinanceMoneyKpi
+          label={t('finance.purchases.owed')}
+          millimes={totalOwed}
+          tone={totalOwed > 0 ? 'negative' : 'neutral'}
+        />
+      </div>
+
+      <FinanceSection title={t('finance.payables.aging')}>
+        <FinanceAgingBars
+          label={t('finance.payables.agingDays')}
+          aging={{
+            '0-7': Math.round((payables.aging['0-7']?.amountMillimes ?? 0) / 1000),
+            '8-15': Math.round((payables.aging['8-15']?.amountMillimes ?? 0) / 1000),
+            '16-30': Math.round((payables.aging['16-30']?.amountMillimes ?? 0) / 1000),
+            '30+': Math.round((payables.aging['30+']?.amountMillimes ?? 0) / 1000),
           }}
-        >
-          <input
-            className="rounded border px-2 py-1 text-[13px]"
-            placeholder={t('finance.purchases.supplier')}
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            required
-          />
-          <button type="submit" className="rounded bg-neutral-900 px-3 py-2 text-[13px] text-white">
-            {t('finance.purchases.addSupplier')}
-          </button>
-        </form>
+        />
+      </FinanceSection>
+
+      {canManage ? (
+        <FinanceSection title={t('finance.payables.recordPayment')}>
+          <form
+            className="flex flex-wrap items-end gap-3"
+            onSubmit={async (e) => {
+              e.preventDefault()
+              if (!supplierId || !amountTnd) return
+              setBusy(true)
+              try {
+                const { createFinanceSupplierPayment } = await import('@/lib/finance-api')
+                await createFinanceSupplierPayment(token, {
+                  supplierId,
+                  date: new Date().toISOString().slice(0, 10),
+                  amountMillimes: Math.round(Number(amountTnd) * 1000),
+                  reference: reference || undefined,
+                })
+                setAmountTnd('')
+                setReference('')
+                await reload()
+              } finally {
+                setBusy(false)
+              }
+            }}
+          >
+            <FinanceField label={t('finance.purchases.supplier')} className="min-w-[200px]">
+              <select
+                className={financeInputClass}
+                value={supplierId}
+                onChange={(e) => setSupplierId(e.target.value)}
+                required
+              >
+                <option value="">—</option>
+                {suppliers.map((s) => (
+                  <option key={String(s.id)} value={String(s.id)}>
+                    {String(s.name)}
+                  </option>
+                ))}
+              </select>
+            </FinanceField>
+            <FinanceField label={t('finance.payables.amount')} className="min-w-[120px]">
+              <input
+                className={financeInputClass}
+                type="number"
+                step="0.001"
+                min="0"
+                value={amountTnd}
+                onChange={(e) => setAmountTnd(e.target.value)}
+                required
+              />
+            </FinanceField>
+            <FinanceField label={t('finance.payables.reference')} className="min-w-[140px]">
+              <input
+                className={financeInputClass}
+                value={reference}
+                onChange={(e) => setReference(e.target.value)}
+              />
+            </FinanceField>
+            <Button type="submit" disabled={busy}>
+              <Plus className="size-3.5" />
+              {t('finance.form.add')}
+            </Button>
+          </form>
+        </FinanceSection>
       ) : null}
-      <div className="overflow-x-auto rounded-[10px] border border-neutral-200 dark:border-neutral-800">
-        <table className="min-w-full text-left text-[13px]">
-          <thead className="bg-neutral-50 text-neutral-500 dark:bg-neutral-900">
-            <tr>
-              <th className="px-3 py-2">{t('finance.purchases.supplier')}</th>
-              <th className="px-3 py-2">{t('finance.purchases.paid')}</th>
-              <th className="px-3 py-2">{t('finance.purchases.owed')}</th>
-            </tr>
-          </thead>
-          <tbody>
+
+      <FinanceSection title={t('finance.payables.title')}>
+        {suppliers.length === 0 ? (
+          <FinanceEmpty
+            icon="package"
+            title={t('finance.empty.suppliers')}
+            description={t('finance.empty.suppliersDesc')}
+          />
+        ) : (
+          <FinanceTable
+            headers={[
+              t('finance.purchases.supplier'),
+              t('finance.payables.received'),
+              t('finance.purchases.paid'),
+              t('finance.purchases.owed'),
+            ]}
+          >
             {suppliers.map((s) => (
-              <tr key={String(s.id)} className="border-t border-neutral-100 dark:border-neutral-800">
-                <td className="px-3 py-2">{String(s.name)}</td>
-                <td className="px-3 py-2">{millimesToLabel(Number((s.paid as { amountMillimes?: number })?.amountMillimes) || 0)}</td>
-                <td className="px-3 py-2">{millimesToLabel(Number((s.owed as { amountMillimes?: number })?.amountMillimes) || 0)}</td>
+              <tr key={String(s.id)} className="hover:bg-neutral-50/80 dark:hover:bg-neutral-800/40">
+                <td className="py-3 pe-3 font-medium">{String(s.name)}</td>
+                <td className="py-3 pe-3 tabular-nums">
+                  {millimesToLabel(
+                    Number((s.received as { amountMillimes?: number })?.amountMillimes) || 0,
+                  )}
+                </td>
+                <td className="py-3 pe-3 tabular-nums text-emerald-700 dark:text-emerald-400">
+                  {millimesToLabel(Number((s.paid as { amountMillimes?: number })?.amountMillimes) || 0)}
+                </td>
+                <td className="py-3 tabular-nums font-medium">
+                  {millimesToLabel(Number((s.owed as { amountMillimes?: number })?.amountMillimes) || 0)}
+                </td>
               </tr>
             ))}
-          </tbody>
-        </table>
-      </div>
+          </FinanceTable>
+        )}
+      </FinanceSection>
     </div>
   )
 }
 
 function ReportsPanel({ token, t }: { token: string; t: TFn }) {
   const [data, setData] = useState<Record<string, unknown> | null>(null)
+  const [loading, setLoading] = useState(true)
+
   useEffect(() => {
-    void fetchFinanceReports(token).then((d) => setData(d as Record<string, unknown>))
+    setLoading(true)
+    void fetchFinanceReports(token)
+      .then((d) => setData(d as Record<string, unknown>))
+      .finally(() => setLoading(false))
   }, [token])
-  if (!data) return <div className="text-[14px] text-neutral-500">{t('common.loading')}</div>
+
+  if (loading) return <FinanceSkeleton />
+  if (!data) {
+    return (
+      <FinanceSection title={t('finance.reports.cashTitle')}>
+        <FinanceEmpty title={t('finance.empty.reports')} />
+      </FinanceSection>
+    )
+  }
+
   const cash = data.cashFlow as {
     in: { amountMillimes: number }
     outExpenses: { amountMillimes: number }
@@ -627,13 +1019,84 @@ function ReportsPanel({ token, t }: { token: string; t: TFn }) {
     outSalaries: { amountMillimes: number }
     net: { amountMillimes: number }
   }
+
+  const outTotal =
+    cash.outExpenses.amountMillimes +
+    cash.outPurchases.amountMillimes +
+    cash.outSalaries.amountMillimes
+
   return (
-    <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-      <Kpi label={t('finance.reports.cashIn')} value={millimesToLabel(cash.in.amountMillimes)} />
-      <Kpi label={t('finance.reports.cashOutExpenses')} value={millimesToLabel(cash.outExpenses.amountMillimes)} />
-      <Kpi label={t('finance.reports.cashOutPurchases')} value={millimesToLabel(cash.outPurchases.amountMillimes)} />
-      <Kpi label={t('finance.reports.cashOutSalaries')} value={millimesToLabel(cash.outSalaries.amountMillimes)} />
-      <Kpi label={t('finance.reports.cashNet')} value={millimesToLabel(cash.net.amountMillimes)} />
+    <div className="flex flex-col gap-4">
+      <FinanceNetHero
+        netMillimes={cash.net.amountMillimes}
+        marginPct={
+          cash.in.amountMillimes > 0
+            ? Math.round((cash.net.amountMillimes / cash.in.amountMillimes) * 1000) / 10
+            : null
+        }
+        revenueLabel={t('finance.reports.cashNet')}
+        marginLabel={t('finance.kpi.margin')}
+      />
+
+      <div className={FINANCE_KPI_GRID}>
+        <FinanceMoneyKpi label={t('finance.reports.cashIn')} millimes={cash.in.amountMillimes} tone="positive" />
+        <FinanceMoneyKpi label={t('finance.reports.cashOutExpenses')} millimes={cash.outExpenses.amountMillimes} />
+        <FinanceMoneyKpi label={t('finance.reports.cashOutPurchases')} millimes={cash.outPurchases.amountMillimes} />
+        <FinanceMoneyKpi label={t('finance.reports.cashOutSalaries')} millimes={cash.outSalaries.amountMillimes} />
+      </div>
+
+      <FinanceSection title={t('finance.reports.cashTitle')} description={t('finance.reports.cashDesc')}>
+        <div className="grid gap-6 md:grid-cols-2">
+          <div className="space-y-3">
+            <FlowBar label={t('finance.reports.cashIn')} value={cash.in.amountMillimes} max={Math.max(cash.in.amountMillimes, outTotal, 1)} color="#16a34a" />
+            <FlowBar label={t('finance.reports.cashOutExpenses')} value={cash.outExpenses.amountMillimes} max={Math.max(cash.in.amountMillimes, outTotal, 1)} color="#a3a3a3" />
+            <FlowBar label={t('finance.reports.cashOutPurchases')} value={cash.outPurchases.amountMillimes} max={Math.max(cash.in.amountMillimes, outTotal, 1)} color="#737373" />
+            <FlowBar label={t('finance.reports.cashOutSalaries')} value={cash.outSalaries.amountMillimes} max={Math.max(cash.in.amountMillimes, outTotal, 1)} color="#525252" />
+          </div>
+          <div className="flex flex-col justify-center rounded-xl border border-dashed border-neutral-200 bg-neutral-50/50 p-6 dark:border-neutral-700 dark:bg-neutral-950/30">
+            <p className="text-[12px] font-medium uppercase tracking-[0.05em] text-neutral-500">
+              {t('finance.reports.cashNet')}
+            </p>
+            <p
+              className={cn(
+                'mt-2 text-[28px] font-semibold tabular-nums tracking-tight',
+                cash.net.amountMillimes >= 0
+                  ? 'text-emerald-700 dark:text-emerald-400'
+                  : 'text-red-600 dark:text-red-400',
+              )}
+            >
+              {millimesToLabel(cash.net.amountMillimes)}
+            </p>
+          </div>
+        </div>
+      </FinanceSection>
+    </div>
+  )
+}
+
+function FlowBar({
+  label,
+  value,
+  max,
+  color,
+}: {
+  label: string
+  value: number
+  max: number
+  color: string
+}) {
+  return (
+    <div>
+      <div className="mb-1 flex justify-between gap-2 text-[12.5px]">
+        <span className="font-medium text-neutral-700 dark:text-neutral-200">{label}</span>
+        <span className="tabular-nums text-neutral-500">{millimesToLabel(value)}</span>
+      </div>
+      <div className="h-2.5 overflow-hidden rounded-full bg-neutral-100 dark:bg-neutral-800">
+        <div
+          className="h-full rounded-full transition-[width] duration-500"
+          style={{ width: `${Math.min(100, Math.max(2, (value / max) * 100))}%`, background: color }}
+        />
+      </div>
     </div>
   )
 }

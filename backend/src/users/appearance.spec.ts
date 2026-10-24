@@ -2,6 +2,7 @@ import { ForbiddenException } from '@nestjs/common'
 import { MembershipRole } from '@prisma/client'
 
 import { sanitizeAppearance } from './appearance-sanitize'
+import { sanitizeSidebarModules } from './sidebar-modules'
 import { UsersService } from './users.service'
 
 describe('sanitizeAppearance', () => {
@@ -73,5 +74,52 @@ describe('UsersService.updateWorkspaceAppearance (garde de rôle)', () => {
     await expect(
       svc.updateWorkspaceAppearance('t1', MembershipRole.TENANT_ADMIN, {}),
     ).resolves.toEqual({ appearance: {} })
+  })
+})
+
+describe('sanitizeSidebarModules', () => {
+  it('défaut = tout activé', () => {
+    expect(sanitizeSidebarModules(null)).toEqual({
+      analytics: true,
+      finance: true,
+      orders: true,
+      products: true,
+      pos: true,
+    })
+  })
+
+  it('fusionne les booléens connus et ignore le reste', () => {
+    expect(
+      sanitizeSidebarModules({ pos: false, finance: false, hacker: true, analytics: 'no' }),
+    ).toEqual({
+      analytics: true,
+      finance: false,
+      orders: true,
+      products: true,
+      pos: false,
+    })
+  })
+})
+
+describe('UsersService.updateSidebarModules (garde de rôle)', () => {
+  function makeService() {
+    const prisma = {
+      tenant: { update: jest.fn(async () => ({})) },
+    }
+    return { svc: new UsersService(prisma as never, {} as never, {} as never), prisma }
+  }
+
+  it('AGENT refusé', async () => {
+    const { svc } = makeService()
+    await expect(
+      svc.updateSidebarModules('t1', MembershipRole.AGENT, { pos: false }),
+    ).rejects.toBeInstanceOf(ForbiddenException)
+  })
+
+  it('OWNER accepté', async () => {
+    const { svc, prisma } = makeService()
+    const res = await svc.updateSidebarModules('t1', MembershipRole.OWNER, { pos: false })
+    expect(res.modules.pos).toBe(false)
+    expect(prisma.tenant.update).toHaveBeenCalled()
   })
 })
