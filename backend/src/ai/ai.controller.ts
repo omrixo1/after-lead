@@ -32,6 +32,8 @@ import { TenantRoleGuard } from '../common/guards/tenant-role.guard'
 import { TenantContextService } from '../common/tenant/tenant-context.service'
 import { PrismaService } from '../prisma/prisma.service'
 import { sanitizePermissionKeys } from '../team/permissions'
+import { AiAccessService } from './ai-access.service'
+import type { AiTenantAccessConfigJson } from './ai-access.types'
 import { AiChatService } from './ai-chat.service'
 import { AiConversationService } from './ai-conversation.service'
 import { AiPlatformConfigService } from './ai-platform-config.service'
@@ -104,15 +106,82 @@ export class AiController {
     private readonly chatService: AiChatService,
     private readonly quota: AiQuotaService,
     private readonly platformConfig: AiPlatformConfigService,
+    private readonly aiAccess: AiAccessService,
     private readonly prisma: PrismaService,
   ) {}
 
-  /** Statut IA public (features activées / bientôt disponible). */
+  /** Statut IA public (features + accès utilisateur). */
   @Get('status')
   @TenantRoles(...ALL)
   async getStatus(@Req() req: AuthedRequest) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
-    return this.platformConfig.getPublicStatus(tenantId)
+    const base = await this.platformConfig.getPublicStatus(tenantId)
+    const permissions = await this.resolvePermissions(req.user, tenantId)
+    const access = await this.aiAccess.resolve({
+      tenantId,
+      userId: req.user.sub,
+      role: req.user.membershipRole ?? null,
+      permissions,
+    })
+    return {
+      ...base,
+      accessAllowed: base.features.assistant && access.allowed,
+      scopes: access.allowed ? access.scopes : null,
+      scopeLabels: access.allowed
+        ? this.aiAccess.summarize(access.scopes, 'fr')
+        : [],
+    }
+  }
+
+  /** Config tenant Assistant IA (OWNER / ADMIN). */
+  @Get('access-config')
+  @TenantRoles(MembershipRole.OWNER, MembershipRole.TENANT_ADMIN)
+  async getAccessConfig(@Req() req: AuthedRequest) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    const config = await this.aiAccess.getConfig(tenantId)
+    const [teams, members] = await Promise.all([
+      this.prisma.workTeam.findMany({
+        where: { tenantId },
+        select: { id: true, name: true },
+        orderBy: { name: 'asc' },
+      }),
+      this.prisma.membership.findMany({
+        where: { tenantId, disabledAt: null },
+        select: {
+          userId: true,
+          role: true,
+          user: { select: { fullName: true, email: true } },
+        },
+        orderBy: { createdAt: 'asc' },
+      }),
+    ])
+    return {
+      config,
+      teams,
+      members: members.map((m) => ({
+        userId: m.userId,
+        role: m.role,
+        label: m.user.fullName || m.user.email,
+      })),
+    }
+  }
+
+  @Patch('access-config')
+  @TenantRoles(MembershipRole.OWNER, MembershipRole.TENANT_ADMIN)
+  async updateAccessConfig(
+    @Req() req: AuthedRequest,
+    @Body() body: { config: AiTenantAccessConfigJson },
+  ) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    if (!body?.config) {
+      return { config: await this.aiAccess.getConfig(tenantId) }
+    }
+    const config = await this.aiAccess.updateConfig({
+      tenantId,
+      actorUserId: req.user.sub,
+      config: body.config,
+    })
+    return { config }
   }
 
   @Get('quota')
@@ -134,6 +203,7 @@ export class AiController {
   @TenantRoles(...ALL)
   async listConversations(@Req() req: AuthedRequest) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    await this.assertUserAiAccess(req, tenantId)
     return this.conversations.list(tenantId, req.user.sub)
   }
 
@@ -141,6 +211,7 @@ export class AiController {
   @TenantRoles(...ALL)
   async createConversation(@Req() req: AuthedRequest) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    await this.assertUserAiAccess(req, tenantId)
     return this.conversations.create(tenantId, req.user.sub)
   }
 
@@ -148,7 +219,27 @@ export class AiController {
   @TenantRoles(...ALL)
   async getConversation(@Req() req: AuthedRequest, @Param('id') id: string) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
-    return this.conversations.get(tenantId, req.user.sub, id)
+    const access = await this.assertUserAiAccess(req, tenantId)
+    const convo = await this.conversations.get(tenantId, req.user.sub, id)
+    return {
+      ...convo,
+      messages: convo.messages.map((m) => {
+        const redacted = this.aiAccess.redactMessageForScopes(
+          {
+            role: m.role,
+            content: m.content,
+            entities: m.entities,
+          },
+          access.scopes,
+        )
+        return {
+          ...m,
+          content: redacted.content,
+          entities: redacted.entities,
+          redacted: redacted.redacted,
+        }
+      }),
+    }
   }
 
   @Patch('conversations/:id')
@@ -193,6 +284,7 @@ export class AiController {
     @Query('q') qRaw?: string,
   ) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    const access = await this.assertUserAiAccess(req, tenantId)
     const q = (qRaw ?? '').trim()
     if (q.length < 1) return { items: [] }
     const role = req.user.membershipRole
@@ -204,42 +296,67 @@ export class AiController {
         { customerPhone: { contains: q.replace(/\D/g, '') } },
       ],
     }
-    if (role === MembershipRole.AGENT) {
+    if (access.scopes.orders === 'mine') {
       orderWhere.assignedUserId = req.user.sub
     }
 
+    const canOrders = access.scopes.orders !== 'none'
+    const canProducts = access.scopes.productsStock
+    const canDelivery = access.scopes.delivery
+    const canAgents = access.scopes.analytics === 'all'
+
+    type OrderHit = {
+      id: string
+      externalNumber: string | null
+      customerName: string
+      customerPhone: string | null
+    }
+    type ProductHit = { id: string; title: string }
+    type CarrierHit = { id: string; name: string | null; carrierKey: string }
+    type MemberHit = {
+      userId: string
+      user: { fullName: string | null; email: string }
+    }
+
     const [orders, products, carriers, members] = await Promise.all([
-      this.prisma.order.findMany({
-        where: orderWhere,
-        take: 6,
-        orderBy: { createdAt: 'desc' },
-        select: {
-          id: true,
-          externalNumber: true,
-          customerName: true,
-          customerPhone: true,
-        },
-      }),
-      this.prisma.product.findMany({
-        where: {
-          tenantId,
-          title: { contains: q, mode: 'insensitive' },
-        },
-        take: 6,
-        select: { id: true, title: true },
-      }),
-      this.prisma.carrierAccount.findMany({
-        where: {
-          tenantId,
-          OR: [
-            { name: { contains: q, mode: 'insensitive' } },
-            { carrierKey: { contains: q, mode: 'insensitive' } },
-          ],
-        },
-        take: 4,
-        select: { id: true, name: true, carrierKey: true },
-      }),
-      role === MembershipRole.OWNER || role === MembershipRole.TENANT_ADMIN
+      canOrders
+        ? this.prisma.order.findMany({
+            where: orderWhere,
+            take: 6,
+            orderBy: { createdAt: 'desc' },
+            select: {
+              id: true,
+              externalNumber: true,
+              customerName: true,
+              customerPhone: true,
+            },
+          })
+        : Promise.resolve([] as OrderHit[]),
+      canProducts
+        ? this.prisma.product.findMany({
+            where: {
+              tenantId,
+              title: { contains: q, mode: 'insensitive' },
+            },
+            take: 6,
+            select: { id: true, title: true },
+          })
+        : Promise.resolve([] as ProductHit[]),
+      canDelivery
+        ? this.prisma.carrierAccount.findMany({
+            where: {
+              tenantId,
+              OR: [
+                { name: { contains: q, mode: 'insensitive' } },
+                { carrierKey: { contains: q, mode: 'insensitive' } },
+              ],
+            },
+            take: 4,
+            select: { id: true, name: true, carrierKey: true },
+          })
+        : Promise.resolve([] as CarrierHit[]),
+      canAgents &&
+      (role === MembershipRole.OWNER || role === MembershipRole.TENANT_ADMIN)
         ? this.prisma.membership.findMany({
             where: {
               tenantId,
@@ -257,9 +374,10 @@ export class AiController {
               user: { select: { fullName: true, email: true } },
             },
           })
-        : Promise.resolve([]),
+        : Promise.resolve([] as MemberHit[]),
     ])
 
+    const maskClients = access.scopes.clients === 'masked'
     const items = [
       ...orders.map((o) => ({
         type: 'order' as const,
@@ -275,15 +393,19 @@ export class AiController {
         label: p.title,
         subtitle: 'Produit',
       })),
-      ...orders
-        .filter((o) => o.customerPhone)
-        .slice(0, 4)
-        .map((o) => ({
-          type: 'customer' as const,
-          id: o.id,
-          label: o.customerName,
-          subtitle: `***${o.customerPhone.replace(/\D/g, '').slice(-4)}`,
-        })),
+      ...(maskClients
+        ? []
+        : orders
+            .filter((o): o is OrderHit & { customerPhone: string } =>
+              Boolean(o.customerPhone),
+            )
+            .slice(0, 4)
+            .map((o) => ({
+              type: 'customer' as const,
+              id: o.id,
+              label: o.customerName,
+              subtitle: `***${o.customerPhone.replace(/\D/g, '').slice(-4)}`,
+            }))),
       ...carriers.map((c) => ({
         type: 'carrier' as const,
         id: c.id,
@@ -309,6 +431,12 @@ export class AiController {
   ) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
     const permissions = await this.resolvePermissions(req.user, tenantId)
+    const access = await this.aiAccess.resolve({
+      tenantId,
+      userId: req.user.sub,
+      role: req.user.membershipRole ?? null,
+      permissions,
+    })
     const firstName =
       (req.user as JwtPayloadUser & { fullName?: string }).fullName
         ?.trim()
@@ -330,7 +458,9 @@ export class AiController {
     }
 
     try {
-      // Resolve fullName from DB if not on JWT
+      this.aiAccess.assertAllowed(access)
+      await this.platformConfig.assertFeatureEnabled(tenantId, 'assistant')
+
       const user = await this.prisma.user.findUnique({
         where: { id: req.user.sub },
         select: { fullName: true, email: true },
@@ -345,6 +475,7 @@ export class AiController {
         userId: req.user.sub,
         role: req.user.membershipRole ?? null,
         permissions,
+        scopes: access.scopes,
         firstName: name,
         locale: body.locale ?? 'fr',
         pagePath: body.pagePath,
@@ -355,7 +486,11 @@ export class AiController {
         onEvent: write,
       })
     } catch (err) {
-      const httpErr = err as { status?: number; response?: { code?: string; message?: string }; message?: string }
+      const httpErr = err as {
+        status?: number
+        response?: { code?: string; message?: string }
+        message?: string
+      }
       write({
         type: 'error',
         code: httpErr.response?.code,
@@ -367,6 +502,19 @@ export class AiController {
     } finally {
       if (!res.writableEnded) res.end()
     }
+  }
+
+  private async assertUserAiAccess(req: AuthedRequest, tenantId: string) {
+    await this.platformConfig.assertFeatureEnabled(tenantId, 'assistant')
+    const permissions = await this.resolvePermissions(req.user, tenantId)
+    const access = await this.aiAccess.resolve({
+      tenantId,
+      userId: req.user.sub,
+      role: req.user.membershipRole ?? null,
+      permissions,
+    })
+    this.aiAccess.assertAllowed(access)
+    return access
   }
 
   private async resolvePermissions(

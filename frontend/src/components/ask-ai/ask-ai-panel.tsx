@@ -44,6 +44,8 @@ export function AskAiPanel() {
     setExpanded,
     assistantAvailable,
     enterFullscreen,
+    scopeLabels,
+    status,
   } = useAskAiHost()
   const session = useAskAiSession()
   const { user } = useAuth()
@@ -70,8 +72,9 @@ export function AskAiPanel() {
         role: user?.membershipRole,
         path: location.pathname,
         seed: 1,
+        scopes: status?.scopes ?? null,
       }),
-    [user?.membershipRole, location.pathname],
+    [user?.membershipRole, location.pathname, status?.scopes],
   )
 
   useEffect(() => {
@@ -243,6 +246,14 @@ export function AskAiPanel() {
                 <p className="mt-1 text-[13px] text-[var(--ask-ai-muted)]">
                   {t('assistant.subtitle')}
                 </p>
+                {scopeLabels.length ? (
+                  <p className="mt-2 text-[11px] text-[var(--ask-ai-muted)]">
+                    {t('assistant.scopeLabel')}{' '}
+                    <span className="text-[var(--ask-ai-fg)]/80">
+                      {scopeLabels.join(' · ')}
+                    </span>
+                  </p>
+                ) : null}
                 <div className="mt-6 flex w-full flex-col gap-2">
                   {suggestions.map((s, i) => (
                     <motion.button
@@ -400,8 +411,14 @@ export function AskAiPanel() {
 }
 
 export function AskAiTopbarButton() {
-  const { open, togglePanel, assistantAvailable, status, enterFullscreen } =
-    useAskAiHost()
+  const {
+    open,
+    togglePanel,
+    assistantAvailable,
+    accessDenied,
+    status,
+    enterFullscreen,
+  } = useAskAiHost()
   const { t } = useI18n()
   const isMac = useMemo(
     () =>
@@ -409,6 +426,9 @@ export function AskAiTopbarButton() {
       /Mac|iPhone|iPad/.test(navigator.platform),
     [],
   )
+
+  // Accès refusé par le tenant : bouton entièrement masqué (⌘J déjà désactivé).
+  if (accessDenied) return null
 
   if (status && !assistantAvailable) {
     return (

@@ -7,6 +7,11 @@ import { MembershipRole, Prisma } from '@prisma/client'
 
 import { DashboardService, resolvePeriod } from '../dashboard/dashboard.service'
 import { PrismaService } from '../prisma/prisma.service'
+import {
+  AI_ACCESS_DENIED_MESSAGE,
+  toolAllowedByScopes,
+  type AiDataScopes,
+} from './ai-access.types'
 import { maskPhones, wrapUntrustedData } from './ai-masking'
 import { searchHelpDocs } from './help-docs'
 
@@ -15,6 +20,8 @@ export type AiToolActor = {
   userId: string
   role: MembershipRole | null
   permissions: string[]
+  /** Scopes effectifs (intersection config IA × permissions app). */
+  scopes: AiDataScopes
 }
 
 export type AiEntityChip = {
@@ -31,11 +38,6 @@ export type AiToolResult = {
   missing?: string[]
 }
 
-const FINANCE_ROLES: MembershipRole[] = [
-  MembershipRole.OWNER,
-  MembershipRole.TENANT_ADMIN,
-]
-
 @Injectable()
 export class AiToolsService {
   constructor(
@@ -44,9 +46,7 @@ export class AiToolsService {
   ) {}
 
   toolDefinitions(actor: AiToolActor) {
-    const canFinance =
-      actor.role != null && FINANCE_ROLES.includes(actor.role)
-    const tools: Array<{
+    const all: Array<{
       name: string
       description: string
       input_schema: Record<string, unknown>
@@ -131,16 +131,14 @@ export class AiToolsService {
           required: ['q'],
         },
       },
-    ]
-    if (canFinance) {
-      tools.push({
+      {
         name: 'getFinanceSnapshot',
         description:
-          'Read-only finance snapshot (expenses / remittances counts). OWNER/ADMIN only.',
+          'Read-only finance snapshot (expenses / remittances counts).',
         input_schema: { type: 'object', properties: {} },
-      })
-    }
-    return tools
+      },
+    ]
+    return all.filter((t) => toolAllowedByScopes(t.name, actor.scopes))
   }
 
   async execute(
@@ -150,71 +148,69 @@ export class AiToolsService {
     opts?: { revealPhone?: boolean },
   ): Promise<AiToolResult> {
     try {
+      if (!toolAllowedByScopes(name, actor.scopes)) {
+        return {
+          ok: false,
+          error: AI_ACCESS_DENIED_MESSAGE,
+          missing: ['scope'],
+        }
+      }
       switch (name) {
         case 'searchOrders':
-          this.requirePerm(actor, 'orders.view')
           return this.searchOrders(
             actor,
             String(input.q ?? ''),
             Number(input.limit ?? 8),
           )
         case 'getOrder':
-          this.requirePerm(actor, 'orders.view')
           return this.getOrder(
             actor,
             String(input.orderId ?? ''),
             opts?.revealPhone,
           )
         case 'getMetrics':
-          this.requirePerm(actor, 'orders.view')
           return this.getMetrics(actor, String(input.preset ?? 'today'))
         case 'getStock':
-          this.requirePerm(actor, 'inventory.view')
           return this.getStock(actor, String(input.q ?? ''))
         case 'getProduct':
-          this.requirePerm(actor, 'products.view')
           return this.getProduct(
             actor,
             input.productId ? String(input.productId) : null,
             input.q ? String(input.q) : null,
           )
         case 'getAgentStats':
-          this.requirePerm(actor, 'analytics.view')
           return this.getAgentStats(
             actor,
             input.agentUserId ? String(input.agentUserId) : null,
           )
         case 'getCarrierStatus':
-          this.requirePerm(actor, 'delivery.view')
           return this.getCarrierStatus(actor)
         case 'searchHelpDocs':
           return this.searchHelp(String(input.q ?? ''))
         case 'getFinanceSnapshot':
-          this.requireFinance(actor)
           return this.getFinanceSnapshot(actor)
         default:
           return { ok: false, error: `Unknown tool: ${name}` }
       }
     } catch (err) {
+      if (err instanceof ForbiddenException || err instanceof NotFoundException) {
+        const msg =
+          err instanceof ForbiddenException
+            ? AI_ACCESS_DENIED_MESSAGE
+            : err.message
+        return { ok: false, error: msg }
+      }
       const message = err instanceof Error ? err.message : 'Tool failed'
       return { ok: false, error: message }
     }
   }
 
-  private requirePerm(actor: AiToolActor, key: string) {
-    const isAdmin =
-      actor.role === MembershipRole.OWNER ||
-      actor.role === MembershipRole.TENANT_ADMIN
-    if (isAdmin) return
-    if (!actor.permissions.includes(key)) {
-      throw new ForbiddenException(`Permission manquante: ${key}`)
-    }
+  private ordersMineOnly(actor: AiToolActor): boolean {
+    return actor.scopes.orders === 'mine'
   }
 
-  private requireFinance(actor: AiToolActor) {
-    if (!actor.role || !FINANCE_ROLES.includes(actor.role)) {
-      throw new ForbiddenException('Finance réservée aux OWNER/ADMIN')
-    }
+  private maskClients(actor: AiToolActor): boolean {
+    return actor.scopes.clients === 'masked'
   }
 
   private async searchOrders(
@@ -234,7 +230,7 @@ export class AiToolsService {
         { trackingNumber: { contains: q, mode: 'insensitive' } },
       ],
     }
-    if (actor.role === MembershipRole.AGENT) {
+    if (this.ordersMineOnly(actor)) {
       where.assignedUserId = actor.userId
     }
     const rows = await this.prisma.order.findMany({
@@ -251,6 +247,7 @@ export class AiToolsService {
         createdAt: true,
       },
     })
+    const mask = this.maskClients(actor)
     const entities: AiEntityChip[] = rows.map((r) => ({
       type: 'order',
       id: r.id,
@@ -260,6 +257,7 @@ export class AiToolsService {
       ok: true,
       data: rows.map((r) => ({
         ...r,
+        customerName: mask ? this.maskName(r.customerName) : r.customerName,
         total: r.total != null ? Number(r.total) : null,
       })),
       entities,
@@ -279,7 +277,7 @@ export class AiToolsService {
       id: orderId,
       tenantId: actor.tenantId,
     }
-    if (actor.role === MembershipRole.AGENT) {
+    if (this.ordersMineOnly(actor)) {
       where.assignedUserId = actor.userId
     }
     const row = await this.prisma.order.findFirst({
@@ -313,14 +311,23 @@ export class AiToolsService {
         },
       },
     })
-    if (!row) throw new NotFoundException('Commande introuvable')
-    const phone = revealPhone
-      ? row.customerPhone
-      : maskPhones(row.customerPhone ?? '')
+    if (!row) {
+      return {
+        ok: false,
+        error: 'Commande introuvable',
+        missing: ['order'],
+      }
+    }
+    const mask = this.maskClients(actor)
+    const phone =
+      mask || !revealPhone
+        ? maskPhones(row.customerPhone ?? '')
+        : row.customerPhone
     return {
       ok: true,
       data: {
         ...row,
+        customerName: mask ? this.maskName(row.customerName) : row.customerName,
         customerPhone: phone,
         total: row.total != null ? Number(row.total) : null,
         deliveryNote: row.deliveryNote
@@ -343,6 +350,13 @@ export class AiToolsService {
     }
   }
 
+  private maskName(name: string | null | undefined): string {
+    if (!name?.trim()) return 'Client'
+    const parts = name.trim().split(/\s+/)
+    if (parts.length === 1) return `${parts[0].slice(0, 1)}…`
+    return `${parts[0]} ${parts[parts.length - 1].slice(0, 1)}.`
+  }
+
   private async getMetrics(
     actor: AiToolActor,
     presetRaw: string,
@@ -352,6 +366,8 @@ export class AiToolsService {
       ? (presetRaw as (typeof allowed)[number])
       : 'today'
     const period = resolvePeriod(preset, null, null)
+    const memberIds =
+      actor.scopes.analytics === 'mine' ? [actor.userId] : []
     const overview = await this.dashboard.getOverview({
       tenantId: actor.tenantId,
       filters: {
@@ -359,7 +375,7 @@ export class AiToolsService {
         from: period.from,
         to: period.to,
         dateBase: 'created',
-        memberIds: [],
+        memberIds,
         connectionId: null,
         provider: null,
       },
@@ -488,7 +504,7 @@ export class AiToolsService {
     agentUserId: string | null,
   ): Promise<AiToolResult> {
     const targetId =
-      actor.role === MembershipRole.AGENT
+      actor.scopes.analytics === 'mine' || actor.role === MembershipRole.AGENT
         ? actor.userId
         : agentUserId || actor.userId
     const period = resolvePeriod('today', null, null)

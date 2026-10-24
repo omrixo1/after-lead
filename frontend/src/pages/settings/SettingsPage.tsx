@@ -66,6 +66,7 @@ const TEAM_CHILDREN = [
   { path: 'users', key: 'settings.nav.users', end: true },
   { path: 'teams', key: 'settings.nav.teams', end: false },
   { path: 'presence', key: 'settings.nav.presence', end: false },
+  { path: 'assistant-ia', key: 'settings.nav.aiAccess', end: false },
 ] as const
 
 const childLinkClass = navTreeChildClass
@@ -156,6 +157,7 @@ function SettingsNavGroup({
       </span>
       <div className="hidden md:block">
         <NavTreeGroup
+          open={open}
           anchorRef={anchorRef}
           svgClassName="text-neutral-300 dark:text-neutral-600"
           className="flex flex-col gap-[2px]"

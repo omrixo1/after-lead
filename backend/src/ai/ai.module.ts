@@ -3,6 +3,7 @@ import { Module } from '@nestjs/common'
 import { AppsModule } from '../apps/apps.module'
 import { DashboardModule } from '../dashboard/dashboard.module'
 import { PlatformAdminModule } from '../platform-admin/platform-admin.module'
+import { AiAccessService } from './ai-access.service'
 import { AiChatService } from './ai-chat.service'
 import { AiConversationService } from './ai-conversation.service'
 import { AiController } from './ai.controller'
@@ -24,6 +25,7 @@ import { PlatformAiUsageService } from './platform-ai-usage.service'
     PlatformAiSettingsController,
   ],
   providers: [
+    AiAccessService,
     AiConversationService,
     AiToolsService,
     AiQuotaService,
@@ -34,6 +36,6 @@ import { PlatformAiUsageService } from './platform-ai-usage.service'
     PlatformAiUsageService,
     PlatformAiSettingsService,
   ],
-  exports: [AiQuotaService, AiService, AiPlatformConfigService],
+  exports: [AiQuotaService, AiService, AiPlatformConfigService, AiAccessService],
 })
 export class AiModule {}

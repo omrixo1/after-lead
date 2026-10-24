@@ -11,6 +11,14 @@ import {
 
 import type { MessageKey } from '@/lib/i18n'
 
+export type AskAiSuggestionScope =
+  | 'help'
+  | 'orders'
+  | 'productsStock'
+  | 'analytics'
+  | 'delivery'
+  | 'finance'
+
 export type AskAiSuggestion = {
   id: string
   titleKey: MessageKey
@@ -21,6 +29,8 @@ export type AskAiSuggestion = {
   roles?: Array<'OWNER' | 'TENANT_ADMIN' | 'AGENT'>
   /** Path prefixes that boost this suggestion. */
   pathHints?: string[]
+  /** Scope IA requis pour afficher la suggestion. */
+  scope?: AskAiSuggestionScope
 }
 
 export const ASK_AI_SUGGESTION_POOL: AskAiSuggestion[] = [
@@ -30,6 +40,7 @@ export const ASK_AI_SUGGESTION_POOL: AskAiSuggestion[] = [
     descKey: 'assistant.suggest.daySummaryDesc',
     prompt: 'Fais-moi un résumé de la journée : KPIs, points d’attention.',
     icon: BarChart3,
+    scope: 'analytics',
   },
   {
     id: 'lateConfirm',
@@ -38,6 +49,7 @@ export const ASK_AI_SUGGESTION_POOL: AskAiSuggestion[] = [
     prompt: 'Quelles commandes sont en retard de confirmation ?',
     icon: PhoneCall,
     pathHints: ['/app/orders/confirmation'],
+    scope: 'orders',
   },
   {
     id: 'orderStatus',
@@ -46,6 +58,7 @@ export const ASK_AI_SUGGESTION_POOL: AskAiSuggestion[] = [
     prompt: 'Où en est la commande — utilise @ pour en citer une.',
     icon: PackageSearch,
     pathHints: ['/app/orders'],
+    scope: 'orders',
   },
   {
     id: 'deliveryGov',
@@ -54,6 +67,7 @@ export const ASK_AI_SUGGESTION_POOL: AskAiSuggestion[] = [
     prompt: 'Quel est le taux de livraison par gouvernorat ?',
     icon: MapPin,
     pathHints: ['/app/analytics/livraison', '/app/orders'],
+    scope: 'analytics',
   },
   {
     id: 'connectCarrier',
@@ -62,6 +76,7 @@ export const ASK_AI_SUGGESTION_POOL: AskAiSuggestion[] = [
     prompt: 'Comment connecter un transporteur dans After Lead ?',
     icon: Truck,
     pathHints: ['/app/settings'],
+    scope: 'help',
   },
   {
     id: 'lowStock',
@@ -70,6 +85,7 @@ export const ASK_AI_SUGGESTION_POOL: AskAiSuggestion[] = [
     prompt: 'Quels produits ont un stock bas ?',
     icon: Warehouse,
     pathHints: ['/app/products'],
+    scope: 'productsStock',
   },
   {
     id: 'financeSnap',
@@ -79,6 +95,7 @@ export const ASK_AI_SUGGESTION_POOL: AskAiSuggestion[] = [
     icon: Wallet,
     roles: ['OWNER', 'TENANT_ADMIN'],
     pathHints: ['/app/finance'],
+    scope: 'finance',
   },
 ]
 
@@ -100,13 +117,46 @@ export const VIZ_TILE_PRESETS = [
   },
 ] as const
 
-/** Pick `count` suggestions, role/path-aware, excluding ids. */
+export type AskAiScopesFilter = {
+  orders?: 'none' | 'mine' | 'all'
+  productsStock?: boolean
+  analytics?: 'none' | 'mine' | 'all'
+  delivery?: boolean
+  finance?: boolean
+  help?: boolean
+}
+
+function suggestionAllowed(
+  s: AskAiSuggestion,
+  scopes: AskAiScopesFilter | null | undefined,
+): boolean {
+  if (!scopes || !s.scope) return true
+  switch (s.scope) {
+    case 'help':
+      return scopes.help !== false
+    case 'orders':
+      return scopes.orders !== 'none'
+    case 'productsStock':
+      return scopes.productsStock !== false
+    case 'analytics':
+      return scopes.analytics !== 'none'
+    case 'delivery':
+      return scopes.delivery !== false
+    case 'finance':
+      return scopes.finance === true
+    default:
+      return true
+  }
+}
+
+/** Pick `count` suggestions, role/path/scope-aware, excluding ids. */
 export function pickSuggestions(args: {
   count?: number
   role?: string | null
   path?: string
   excludeIds?: string[]
   seed?: number
+  scopes?: AskAiScopesFilter | null
 }): AskAiSuggestion[] {
   const count = args.count ?? 3
   const exclude = new Set(args.excludeIds ?? [])
@@ -116,6 +166,7 @@ export function pickSuggestions(args: {
   const scored = ASK_AI_SUGGESTION_POOL.filter((s) => {
     if (exclude.has(s.id)) return false
     if (s.roles?.length && role && !s.roles.includes(role as never)) return false
+    if (!suggestionAllowed(s, args.scopes)) return false
     return true
   }).map((s, i) => {
     let score = (args.seed ?? 0) * 17 + i * 3
@@ -166,7 +217,12 @@ export function relativeAge(iso: string, locale: string, now = Date.now()): stri
   const mins = Math.floor(diff / 60_000)
   const hours = Math.floor(diff / 3_600_000)
   const days = Math.floor(diff / 86_400_000)
-  const rtf = new Intl.RelativeTimeFormat(locale === 'ar' ? 'ar' : locale === 'en' ? 'en' : 'fr', {
+  if (locale === 'fr' || !locale || locale.startsWith('fr')) {
+    if (mins < 60) return `il y a ${Math.max(1, mins)} min`
+    if (hours < 48) return `il y a ${hours} h`
+    return `il y a ${Math.max(1, days)} j`
+  }
+  const rtf = new Intl.RelativeTimeFormat(locale === 'ar' ? 'ar' : 'en', {
     numeric: 'auto',
   })
   if (mins < 60) return rtf.format(-Math.max(1, mins), 'minute')

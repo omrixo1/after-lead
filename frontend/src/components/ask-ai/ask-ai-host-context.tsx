@@ -19,6 +19,9 @@ type AskAiHostValue = {
   /** null = loading / unknown */
   status: AiPublicStatus | null
   assistantAvailable: boolean
+  /** Platform feature on but user denied by tenant AI access. */
+  accessDenied: boolean
+  scopeLabels: string[]
   /** Path to restore when leaving fullscreen. */
   returnPath: string
   openPanel: () => void
@@ -58,7 +61,12 @@ export function AskAiHostProvider({ children }: { children: ReactNode }) {
     }
   }, [])
 
-  const assistantAvailable = Boolean(status?.features.assistant)
+  const platformAssistant = Boolean(status?.enabled && status?.features.assistant)
+  const accessDenied = Boolean(
+    status?.enabled && status?.features.assistant && status.accessAllowed === false,
+  )
+  const assistantAvailable = platformAssistant && !accessDenied
+  const scopeLabels = status?.scopeLabels ?? []
   const onFullscreenRoute = location.pathname.startsWith('/app/ai')
 
   useEffect(() => {
@@ -166,6 +174,8 @@ export function AskAiHostProvider({ children }: { children: ReactNode }) {
       expanded,
       status,
       assistantAvailable,
+      accessDenied,
+      scopeLabels,
       returnPath: returnPathRef.current,
       openPanel,
       closePanel,
@@ -179,6 +189,8 @@ export function AskAiHostProvider({ children }: { children: ReactNode }) {
       expanded,
       status,
       assistantAvailable,
+      accessDenied,
+      scopeLabels,
       openPanel,
       closePanel,
       togglePanel,

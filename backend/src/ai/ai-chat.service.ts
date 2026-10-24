@@ -8,6 +8,10 @@ import { userAsksForPhone } from './ai-masking'
 import { AiQuotaService } from './ai-quota.service'
 import { estimateCostUsd } from './ai-cost'
 import {
+  scopeSummaryLabels,
+  type AiDataScopes,
+} from './ai-access.types'
+import {
   AiToolsService,
   type AiEntityChip,
   type AiToolActor,
@@ -39,6 +43,7 @@ export class AiChatService {
     userId: string
     role: MembershipRole | null
     permissions: string[]
+    scopes: AiDataScopes
     firstName: string
     locale: 'fr' | 'en' | 'ar'
     pagePath?: string
@@ -103,8 +108,10 @@ export class AiChatService {
         userId: args.userId,
         role: args.role,
         permissions: args.permissions,
+        scopes: args.scopes,
       }
-      const revealPhone = userAsksForPhone(args.message)
+      const revealPhone =
+        args.scopes.clients === 'visible' && userAsksForPhone(args.message)
       const toolDefs = this.tools.toolDefinitions(actor)
 
       const messages: AnthropicMessage[] = recent.map((m) => ({
@@ -126,6 +133,10 @@ export class AiChatService {
           firstName: args.firstName,
           role: args.role ?? 'AGENT',
           pagePath: args.pagePath,
+          scopeSummary: scopeSummaryLabels(
+            args.scopes,
+            args.locale === 'en' ? 'en' : 'fr',
+          ).join(' · '),
           messages,
           tools: toolDefs,
           signal: args.signal,

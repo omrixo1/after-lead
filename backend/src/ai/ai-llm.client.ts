@@ -30,6 +30,7 @@ export class AiLlmClient {
     firstName: string
     role: string
     pagePath?: string
+    scopeSummary?: string
     messages: AnthropicMessage[]
     tools: LlmToolDef[]
     signal?: AbortSignal
@@ -45,7 +46,7 @@ export class AiLlmClient {
       tenantId: args.tenantId,
       feature: 'assistant',
       locale: args.locale,
-      featureInstructions: assistantFeatureInstructions(),
+      featureInstructions: assistantFeatureInstructions(args.scopeSummary),
       userContext,
       messages: args.messages,
       tools: args.tools,

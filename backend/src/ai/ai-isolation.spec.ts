@@ -1,5 +1,6 @@
 import { MembershipRole } from '@prisma/client'
 
+import { defaultScopesForRole } from './ai-access.types'
 import { AiToolsService } from './ai-tools.service'
 
 /**
@@ -18,6 +19,7 @@ describe('AiToolsService tenant isolation', () => {
         userId: 'agent-1',
         role: MembershipRole.AGENT,
         permissions: ['orders.view'],
+        scopes: defaultScopesForRole(MembershipRole.AGENT),
       },
       'searchOrders',
       { q: 'CMD' },
@@ -44,6 +46,7 @@ describe('AiToolsService tenant isolation', () => {
         userId: 'owner-1',
         role: MembershipRole.OWNER,
         permissions: [],
+        scopes: defaultScopesForRole(MembershipRole.OWNER),
       },
       'searchOrders',
       { q: 'CMD' },

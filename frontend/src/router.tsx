@@ -162,6 +162,11 @@ const SettingsTeamsPage = lazy(() =>
 const SettingsPresencePage = lazy(() =>
   import('@/pages/settings/SettingsPresencePage').then((m) => ({ default: m.SettingsPresencePage })),
 )
+const SettingsAiAccessPage = lazy(() =>
+  import('@/pages/settings/SettingsAiAccessPage').then((m) => ({
+    default: m.SettingsAiAccessPage,
+  })),
+)
 const SettingsWorkflowPage = lazy(() =>
   import('@/pages/settings/WorkflowPage').then((m) => ({ default: m.WorkflowPage })),
 )
@@ -816,6 +821,16 @@ const router = createBrowserRouter([
                       <PermissionGate anyOf={['users.manage']}>
                         <LazySettings>
                           <SettingsPresencePage />
+                        </LazySettings>
+                      </PermissionGate>
+                    ),
+                  },
+                  {
+                    path: 'assistant-ia',
+                    element: (
+                      <PermissionGate anyOf={['users.manage']}>
+                        <LazySettings>
+                          <SettingsAiAccessPage />
                         </LazySettings>
                       </PermissionGate>
                     ),

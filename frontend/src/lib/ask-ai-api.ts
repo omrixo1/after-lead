@@ -81,14 +81,64 @@ export type AiStreamEvent =
     }
   | { type: 'error'; message: string; code?: string }
 
+export type AiDataScopes = {
+  help: boolean
+  orders: 'none' | 'mine' | 'all'
+  clients: 'masked' | 'visible'
+  productsStock: boolean
+  analytics: 'none' | 'mine' | 'all'
+  delivery: boolean
+  finance: boolean
+  salaries: boolean
+  settings: boolean
+  actions: boolean
+}
+
 export type AiPublicStatus = {
   enabled: boolean
   features: { assistant: boolean; builder: boolean; insights: boolean }
+  /** Platform on + feature + accès tenant/user. */
+  accessAllowed?: boolean
+  scopes?: AiDataScopes | null
+  scopeLabels?: string[]
   comingSoonMessage: string
+}
+
+export type AiAccessSubject = {
+  access: 'allowed' | 'denied'
+  scopes: AiDataScopes
+}
+
+export type AiAccessConfig = {
+  roles: {
+    OWNER: AiAccessSubject
+    TENANT_ADMIN: AiAccessSubject
+    AGENT: AiAccessSubject
+  }
+  teams: Record<string, Partial<AiAccessSubject> & { access?: 'allowed' | 'denied' }>
+  users: Record<string, Partial<AiAccessSubject> & { access?: 'allowed' | 'denied' }>
+}
+
+export type AiAccessConfigResponse = {
+  config: AiAccessConfig
+  teams: Array<{ id: string; name: string }>
+  members: Array<{ userId: string; role: string; label: string }>
 }
 
 export async function getAiStatus(token: string) {
   return apiFetch<AiPublicStatus>('/ai/status', { token })
+}
+
+export async function getAiAccessConfig(token: string) {
+  return apiFetch<AiAccessConfigResponse>('/ai/access-config', { token })
+}
+
+export async function updateAiAccessConfig(token: string, config: AiAccessConfig) {
+  return apiFetch<{ config: AiAccessConfig }>('/ai/access-config', {
+    token,
+    method: 'PATCH',
+    body: JSON.stringify({ config }),
+  })
 }
 
 export async function getAiQuota(token: string) {

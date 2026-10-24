@@ -24,6 +24,25 @@ describe('ask-ai suggestions helpers', () => {
     )
   })
 
+  it('filters suggestions by AI scopes (no finance for agents)', () => {
+    const agent = pickSuggestions({
+      count: 10,
+      role: 'AGENT',
+      seed: 1,
+      scopes: {
+        help: true,
+        orders: 'mine',
+        productsStock: true,
+        analytics: 'mine',
+        finance: false,
+      },
+    })
+    expect(agent.every((s) => s.id !== 'financeSnap')).toBe(true)
+    expect(agent.some((s) => s.scope === 'orders' || s.scope === 'productsStock')).toBe(
+      true,
+    )
+  })
+
   it('shuffle excludes previous ids', () => {
     const first = pickSuggestions({ count: 3, seed: 1 })
     const second = pickSuggestions({
