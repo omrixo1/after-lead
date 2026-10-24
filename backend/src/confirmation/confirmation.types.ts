@@ -174,10 +174,6 @@ export type TenantConfirmationSettingsDto = {
   maxPerHour: number | null
   /** @deprecated unused by claim — kept for API compat */
   priorityWeights: PriorityWeights
-  callScript: string | null
-  callScriptsByConnection: Record<string, string>
-  upsellScriptEnabled: boolean
-  upsellScript: string | null
   storePriority: Record<string, number>
   slaHours: number
   prioritizeEnabled: boolean
@@ -262,10 +258,6 @@ export const DEFAULT_CONFIRMATION_SETTINGS: TenantConfirmationSettingsDto = {
   callbackStickiness: false,
   maxPerHour: null,
   priorityWeights: { ...DEFAULT_PRIORITY_WEIGHTS },
-  callScript: null,
-  callScriptsByConnection: {},
-  upsellScriptEnabled: false,
-  upsellScript: null,
   storePriority: {},
   slaHours: 24,
   prioritizeEnabled: true,

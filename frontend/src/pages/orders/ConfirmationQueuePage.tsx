@@ -2506,22 +2506,6 @@ export function ConfirmationQueuePage() {
                 )}
               </div>
 
-              {order.callScript ? (
-                <div className="rounded-lg border border-neutral-200 bg-neutral-50 px-3 py-2 text-[13px] dark:border-white/10 dark:bg-white/[0.03]">
-                  <span className="font-medium text-neutral-700 dark:text-neutral-200">Script · </span>
-                  <span className="whitespace-pre-wrap text-neutral-600 dark:text-neutral-300">{order.callScript}</span>
-                </div>
-              ) : null}
-
-              {order.upsellScript ? (
-                <div className="rounded-lg border border-amber-200/80 bg-amber-50/70 px-3 py-2 text-[13px] dark:border-amber-500/20 dark:bg-amber-500/10">
-                  <span className="font-medium text-amber-900 dark:text-amber-100">Upsell · </span>
-                  <span className="whitespace-pre-wrap text-amber-900/80 dark:text-amber-100/85">
-                    {order.upsellScript}
-                  </span>
-                </div>
-              ) : null}
-
               {/* Historique replié */}
               <div className="rounded-lg border border-neutral-200 dark:border-white/10">
                 <button

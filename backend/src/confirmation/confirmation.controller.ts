@@ -278,7 +278,7 @@ export class ConfirmationController {
     return this.confirmation.undo(tenantId, req.user.sub, attemptId)
   }
 
-  /** Lecture OK pour agents (scripts, allowAgentFilters, slaHours…). */
+  /** Lecture OK pour agents (allowAgentFilters, slaHours…). */
   @RequirePermission('confirmation.settings')
   @Get('settings')
   async getSettings(@Req() req: AuthedRequest) {
@@ -286,7 +286,7 @@ export class ConfirmationController {
     return this.confirmation.getSettings(tenantId)
   }
 
-  /** Patch réservé OWNER / TENANT_ADMIN (priorisation, poids, scripts…). */
+  /** Patch réservé OWNER / TENANT_ADMIN (priorisation, poids…). */
   @RequirePermission('confirmation.settings')
   @Patch('settings')
   async patchSettings(

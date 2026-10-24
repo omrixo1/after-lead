@@ -1285,14 +1285,6 @@ model TenantConfirmationSettings {
   maxPerHour          Int?
   /// Poids score: { callback, sla, amount, attempts, freshness, store }
   priorityWeights     Json    @default("{\"callback\":100,\"sla\":80,\"amount\":10,\"attempts\":20,\"freshness\":15,\"store\":5,\"manual\":200}")
-  /// Script d’appel global.
-  callScript          String?
-  /// Scripts par boutique: { [connectionId]: string }
-  callScriptsByConnection Json @default("{}")
-  /// Afficher le script upsell sur la carte agent.
-  upsellScriptEnabled Boolean @default(false)
-  /// Script upsell (proposé après confirmation).
-  upsellScript        String?
   /// Priorité boutiques: { [connectionId]: number } — tie-breaker tiers.
   storePriority       Json    @default("{}")
   /// SLA heures (défaut 24) — tier 3 + badge agent.

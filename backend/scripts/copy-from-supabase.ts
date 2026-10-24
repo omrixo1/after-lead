@@ -364,14 +364,23 @@ async function main() {
     }
 
     if (settings) {
-      const { tenantId: _t, ...rest } = settings
+      const {
+        tenantId: _t,
+        callScript: _callScript,
+        callScriptsByConnection: _callScriptsByConnection,
+        upsellScriptEnabled: _upsellScriptEnabled,
+        upsellScript: _upsellScript,
+        ...rest
+      } = settings as typeof settings & {
+        callScript?: unknown
+        callScriptsByConnection?: unknown
+        upsellScriptEnabled?: unknown
+        upsellScript?: unknown
+      }
       const settingsData = {
         ...rest,
         tenantId,
         priorityWeights: jsonInput(settings.priorityWeights as Prisma.JsonValue),
-        callScriptsByConnection: jsonInput(
-          settings.callScriptsByConnection as Prisma.JsonValue,
-        ),
         storePriority: jsonInput(settings.storePriority as Prisma.JsonValue),
         priorityOrder: jsonInput(settings.priorityOrder as Prisma.JsonValue),
       }

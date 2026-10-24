@@ -1004,11 +1004,6 @@ export class ConfirmationService {
       weightsRaw && typeof weightsRaw === 'object' && !Array.isArray(weightsRaw)
         ? { ...DEFAULT_PRIORITY_WEIGHTS, ...(weightsRaw as PriorityWeights) }
         : { ...DEFAULT_PRIORITY_WEIGHTS }
-    const scriptsRaw = row.callScriptsByConnection
-    const scripts =
-      scriptsRaw && typeof scriptsRaw === 'object' && !Array.isArray(scriptsRaw)
-        ? (scriptsRaw as Record<string, string>)
-        : {}
     const storeRaw = row.storePriority
     const store =
       storeRaw && typeof storeRaw === 'object' && !Array.isArray(storeRaw)
@@ -1023,10 +1018,6 @@ export class ConfirmationService {
       callbackStickiness: row.callbackStickiness === true,
       maxPerHour: row.maxPerHour,
       priorityWeights: weights,
-      callScript: row.callScript,
-      callScriptsByConnection: scripts,
-      upsellScriptEnabled: row.upsellScriptEnabled === true,
-      upsellScript: row.upsellScript,
       storePriority: store,
       slaHours: row.slaHours ?? 24,
       prioritizeEnabled: row.prioritizeEnabled !== false,
@@ -1104,9 +1095,6 @@ export class ConfirmationService {
       priorityWeights: patch.priorityWeights
         ? { ...current.priorityWeights, ...patch.priorityWeights }
         : current.priorityWeights,
-      callScriptsByConnection: patch.callScriptsByConnection
-        ? { ...current.callScriptsByConnection, ...patch.callScriptsByConnection }
-        : current.callScriptsByConnection,
       storePriority: patch.storePriority
         ? { ...current.storePriority, ...patch.storePriority }
         : current.storePriority,
@@ -1137,10 +1125,6 @@ export class ConfirmationService {
         callbackStickiness: next.callbackStickiness,
         maxPerHour: next.maxPerHour,
         priorityWeights: next.priorityWeights as Prisma.InputJsonValue,
-        callScript: next.callScript,
-        callScriptsByConnection: next.callScriptsByConnection as Prisma.InputJsonValue,
-        upsellScriptEnabled: next.upsellScriptEnabled,
-        upsellScript: next.upsellScript,
         storePriority: next.storePriority as Prisma.InputJsonValue,
         slaHours: next.slaHours,
         prioritizeEnabled: next.prioritizeEnabled,
@@ -1169,10 +1153,6 @@ export class ConfirmationService {
         callbackStickiness: next.callbackStickiness,
         maxPerHour: next.maxPerHour,
         priorityWeights: next.priorityWeights as Prisma.InputJsonValue,
-        callScript: next.callScript,
-        callScriptsByConnection: next.callScriptsByConnection as Prisma.InputJsonValue,
-        upsellScriptEnabled: next.upsellScriptEnabled,
-        upsellScript: next.upsellScript,
         storePriority: next.storePriority as Prisma.InputJsonValue,
         slaHours: next.slaHours,
         prioritizeEnabled: next.prioritizeEnabled,
@@ -1879,15 +1859,6 @@ export class ConfirmationService {
       ]),
     )
 
-    const callScript =
-      (order.connectionId && settings.callScriptsByConnection[order.connectionId]) ||
-      settings.callScript ||
-      null
-    const upsellScript =
-      settings.upsellScriptEnabled && settings.upsellScript?.trim()
-        ? settings.upsellScript.trim()
-        : null
-
     return {
       empty: false as const,
       order: {
@@ -1971,8 +1942,6 @@ export class ConfirmationService {
           count: phoneOrdersIn48hCount,
           others: phoneOrdersIn48hOthers,
         },
-        callScript,
-        upsellScript,
         history: {
           count: history.length,
           returnRate,

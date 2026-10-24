@@ -143,10 +143,6 @@ export type TenantConfirmationSettings = {
   maxPerHour: number | null
   /** @deprecated unused by claim */
   priorityWeights: PriorityWeights
-  callScript: string | null
-  callScriptsByConnection: Record<string, string>
-  upsellScriptEnabled: boolean
-  upsellScript: string | null
   storePriority: Record<string, number>
   slaHours: number
   prioritizeEnabled: boolean
@@ -325,8 +321,6 @@ export type ConfirmationOrderCard = {
     count: number
     others: Array<{ id: string; externalNumber: string | null }>
   }
-  callScript?: string | null
-  upsellScript?: string | null
   history: {
     count: number
     returnRate: number

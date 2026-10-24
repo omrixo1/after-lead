@@ -560,48 +560,6 @@ export function SettingsConfirmationPage() {
           />
         </SettingsSection>
 
-        <SettingsSection
-          title="Script d’appel"
-          description="Affiché sur la carte commande pour les agents."
-        >
-          <SettingsField label="Script global">
-            <textarea
-              rows={4}
-              value={settings.callScript ?? ''}
-              disabled={!canManage}
-              onChange={(e) =>
-                setSettings((s) => (s ? { ...s, callScript: e.target.value || null } : s))
-              }
-              className={cn(sx.control, 'min-h-[88px] resize-y')}
-              placeholder="Bonjour, je vous appelle pour confirmer votre commande…"
-            />
-          </SettingsField>
-
-          <SettingsToggleRow
-            label="Script upsell"
-            help="Propose un texte d’upsell sur la carte agent après le script d’appel."
-            checked={settings.upsellScriptEnabled === true}
-            disabled={!canManage}
-            onCheckedChange={(v) =>
-              setSettings((s) => (s ? { ...s, upsellScriptEnabled: v } : s))
-            }
-          />
-          {settings.upsellScriptEnabled ? (
-            <SettingsField label="Texte upsell">
-              <textarea
-                rows={3}
-                value={settings.upsellScript ?? ''}
-                disabled={!canManage}
-                onChange={(e) =>
-                  setSettings((s) => (s ? { ...s, upsellScript: e.target.value || null } : s))
-                }
-                className={cn(sx.control, 'min-h-[72px] resize-y')}
-                placeholder="Puisque vous confirmez, je peux aussi vous proposer…"
-              />
-            </SettingsField>
-          ) : null}
-        </SettingsSection>
-
         <UpsellPointsSettingsSection canManage={canManage} />
 
         <SettingsSection
