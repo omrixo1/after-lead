@@ -23,7 +23,6 @@ import {
   navTreeChildDarkClass,
   navTreeChildrenClass,
 } from '@/components/layout/nav-tree'
-import { AskAiHostProvider } from '@/components/ask-ai/ask-ai-host-context'
 import { AskAiPanel } from '@/components/ask-ai/ask-ai-panel'
 import { ShellTopbar } from '@/components/layout/shell-topbar'
 import { UserMenu } from '@/components/layout/user-menu'
@@ -263,7 +262,6 @@ export function AppShell() {
   }, [location.pathname, ordersOpen, productsOpen, analyticsOpen, updateNavFade])
 
   return (
-    <AskAiHostProvider>
     <ShellFrame
       collapsed={collapsed}
       sidebar={
@@ -580,7 +578,7 @@ export function AppShell() {
       }
     >
       <ShellTopbar />
-      <div className="flex min-h-0 flex-1 overflow-hidden">
+      <div className="relative flex min-h-0 flex-1 overflow-hidden">
         <main className="min-h-0 min-w-0 flex-1 overflow-auto">
           <MotionPage routeKey={location.pathname} className="h-full">
             <Outlet />
@@ -589,6 +587,5 @@ export function AppShell() {
         <AskAiPanel />
       </div>
     </ShellFrame>
-    </AskAiHostProvider>
   )
 }

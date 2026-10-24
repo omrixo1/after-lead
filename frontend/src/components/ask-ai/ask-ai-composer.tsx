@@ -1,20 +1,28 @@
-import { Loader2, SendHorizontal, Square } from 'lucide-react'
+import { useMotionEnabled } from '@afterlead/ui'
+import { ArrowUp, Loader2, Settings2, Square } from 'lucide-react'
+import { AnimatePresence, motion } from 'motion/react'
 import {
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
   type KeyboardEvent,
 } from 'react'
 
-import { Button } from '@/components/ui/button'
 import type { AiEntity, AiMentionItem } from '@/lib/ask-ai-api'
 import { useI18n } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 
 const SHORTCUTS = [
-  { key: 'assistant.shortcut.metrics', prompt: 'Donne-moi les métriques du jour (confirmation, livraison, CA).' },
+  {
+    key: 'assistant.shortcut.metrics',
+    prompt: 'Donne-moi les métriques du jour (confirmation, livraison, CA).',
+  },
   { key: 'assistant.shortcut.stock', prompt: 'Quels produits ont un stock bas ?' },
-  { key: 'assistant.shortcut.help', prompt: 'Comment connecter un transporteur ?' },
+  {
+    key: 'assistant.shortcut.help',
+    prompt: 'Comment connecter un transporteur ?',
+  },
 ] as const
 
 export function AskAiComposer({
@@ -24,6 +32,9 @@ export function AskAiComposer({
   onSearchMentions,
   onSend,
   onStop,
+  onDraftChange,
+  variant = 'panel',
+  className,
 }: {
   disabled?: boolean
   generating?: boolean
@@ -31,23 +42,38 @@ export function AskAiComposer({
   onSearchMentions: (q: string) => void
   onSend: (text: string, mentions: AiEntity[]) => void
   onStop: () => void
+  onDraftChange?: (draft: string) => void
+  variant?: 'panel' | 'hero'
+  className?: string
 }) {
   const { t } = useI18n()
+  const motionEnabled = useMotionEnabled()
   const [value, setValue] = useState('')
+  const [focused, setFocused] = useState(false)
   const [picker, setPicker] = useState<'@' | '?' | null>(null)
   const [mentionQ, setMentionQ] = useState('')
   const [picked, setPicked] = useState<AiEntity[]>([])
   const taRef = useRef<HTMLTextAreaElement>(null)
+  const canSend = Boolean(value.trim()) && !disabled && !generating
 
   useEffect(() => {
     if (picker === '@') onSearchMentions(mentionQ)
   }, [picker, mentionQ, onSearchMentions])
+
+  useLayoutEffect(() => {
+    const el = taRef.current
+    if (!el) return
+    el.style.height = 'auto'
+    const next = Math.min(128, Math.max(44, el.scrollHeight))
+    el.style.height = `${next}px`
+  }, [value])
 
   const send = () => {
     const text = value.trim()
     if (!text || generating || disabled) return
     onSend(text, picked)
     setValue('')
+    onDraftChange?.('')
     setPicked([])
     setPicker(null)
   }
@@ -62,14 +88,13 @@ export function AskAiComposer({
       setPicker('@')
       setMentionQ('')
     }
-    if (e.key === '?') {
-      setPicker('?')
-    }
+    if (e.key === '?') setPicker('?')
     if (e.key === 'Escape') setPicker(null)
   }
 
   const onChange = (next: string) => {
     setValue(next)
+    onDraftChange?.(next)
     const at = next.lastIndexOf('@')
     if (at >= 0 && !next.slice(at + 1).includes(' ')) {
       setPicker('@')
@@ -79,63 +104,102 @@ export function AskAiComposer({
     }
   }
 
-  return (
-    <div className="relative">
-      {picker === '@' && mentions.length > 0 ? (
-        <div className="absolute bottom-full mb-2 max-h-48 w-full overflow-auto rounded-xl border border-neutral-200 bg-white p-1 shadow-lg dark:border-white/10 dark:bg-[#1a1a1a]">
-          {mentions.map((m) => (
-            <button
-              key={`${m.type}-${m.id}`}
-              type="button"
-              className="flex w-full flex-col items-start rounded-lg px-2.5 py-2 text-start hover:bg-neutral-50 dark:hover:bg-white/5"
-              onClick={() => {
-                setPicked((prev) => [...prev, { type: m.type, id: m.id, label: m.label }])
-                setValue((v) => {
-                  const at = v.lastIndexOf('@')
-                  return at >= 0 ? `${v.slice(0, at)}@${m.label} ` : `${v}@${m.label} `
-                })
-                setPicker(null)
-                taRef.current?.focus()
-              }}
-            >
-              <span className="text-[13px] font-medium">{m.label}</span>
-              <span className="text-[11px] text-neutral-500">
-                {m.type}
-                {m.subtitle ? ` · ${m.subtitle}` : ''}
-              </span>
-            </button>
-          ))}
-        </div>
-      ) : null}
+  const hero = variant === 'hero'
 
-      {picker === '?' ? (
-        <div className="absolute bottom-full mb-2 w-full rounded-xl border border-neutral-200 bg-white p-1 shadow-lg dark:border-white/10 dark:bg-[#1a1a1a]">
-          <p className="px-2.5 py-1.5 text-[11px] font-medium uppercase tracking-wide text-neutral-400">
-            {t('assistant.shortcutsTitle')}
-          </p>
-          {SHORTCUTS.map((s) => (
-            <button
-              key={s.key}
-              type="button"
-              className="flex w-full rounded-lg px-2.5 py-2 text-start text-[13px] hover:bg-neutral-50 dark:hover:bg-white/5"
-              onClick={() => {
-                setPicker(null)
-                onSend(s.prompt, [])
-                setValue('')
-              }}
-            >
-              {t(s.key)}
-            </button>
-          ))}
-        </div>
-      ) : null}
+  return (
+    <div className={cn('relative', className)}>
+      <AnimatePresence>
+        {picker === '@' && mentions.length > 0 ? (
+          <motion.div
+            key="mentions"
+            initial={motionEnabled ? { opacity: 0, scale: 0.96, y: 6 } : false}
+            animate={{ opacity: 1, scale: 1, y: 0 }}
+            exit={
+              motionEnabled
+                ? { opacity: 0, scale: 0.96, y: 4, transition: { duration: 0.12 } }
+                : undefined
+            }
+            transition={
+              motionEnabled
+                ? { type: 'spring', stiffness: 420, damping: 32 }
+                : { duration: 0 }
+            }
+            style={{ transformOrigin: 'bottom left' }}
+            className="absolute bottom-full z-10 mb-2 max-h-48 w-full overflow-auto rounded-xl border border-[var(--ask-ai-border)] bg-[var(--ask-ai-card)] p-1 shadow-lg"
+          >
+            {mentions.map((m) => (
+              <button
+                key={`${m.type}-${m.id}`}
+                type="button"
+                className="flex w-full flex-col items-start rounded-lg px-2.5 py-2 text-start hover:bg-[var(--ask-ai-card-hover)]"
+                onClick={() => {
+                  setPicked((prev) => [
+                    ...prev,
+                    { type: m.type, id: m.id, label: m.label },
+                  ])
+                  setValue((v) => {
+                    const idx = v.lastIndexOf('@')
+                    return idx >= 0
+                      ? `${v.slice(0, idx)}@${m.label} `
+                      : `${v}@${m.label} `
+                  })
+                  setPicker(null)
+                  taRef.current?.focus()
+                }}
+              >
+                <span className="text-[13px] font-medium">{m.label}</span>
+                <span className="text-[11px] text-[var(--ask-ai-muted)]">
+                  {m.type}
+                  {m.subtitle ? ` · ${m.subtitle}` : ''}
+                </span>
+              </button>
+            ))}
+          </motion.div>
+        ) : null}
+      </AnimatePresence>
+
+      <AnimatePresence>
+        {picker === '?' ? (
+          <motion.div
+            key="shortcuts"
+            initial={motionEnabled ? { opacity: 0, scale: 0.96, y: 6 } : false}
+            animate={{ opacity: 1, scale: 1, y: 0 }}
+            exit={motionEnabled ? { opacity: 0, scale: 0.96, transition: { duration: 0.12 } } : undefined}
+            transition={
+              motionEnabled
+                ? { type: 'spring', stiffness: 420, damping: 32 }
+                : { duration: 0 }
+            }
+            className="absolute bottom-full z-10 mb-2 w-full rounded-xl border border-[var(--ask-ai-border)] bg-[var(--ask-ai-card)] p-1 shadow-lg"
+          >
+            <p className="px-2.5 py-1.5 text-[11px] font-medium uppercase tracking-wide text-[var(--ask-ai-muted)]">
+              {t('assistant.shortcutsTitle')}
+            </p>
+            {SHORTCUTS.map((s) => (
+              <button
+                key={s.key}
+                type="button"
+                className="flex w-full rounded-lg px-2.5 py-2 text-start text-[13px] hover:bg-[var(--ask-ai-card-hover)]"
+                onClick={() => {
+                  setPicker(null)
+                  onSend(s.prompt, [])
+                  setValue('')
+                  onDraftChange?.('')
+                }}
+              >
+                {t(s.key)}
+              </button>
+            ))}
+          </motion.div>
+        ) : null}
+      </AnimatePresence>
 
       {picked.length ? (
         <div className="mb-2 flex flex-wrap gap-1">
           {picked.map((p) => (
             <span
               key={`${p.type}-${p.id}`}
-              className="rounded-full bg-neutral-100 px-2 py-0.5 text-[11px] dark:bg-white/10"
+              className="rounded-full border border-[var(--ask-ai-border)] bg-[var(--ask-ai-card)] px-2 py-0.5 text-[11px]"
             >
               @{p.label}
             </span>
@@ -145,46 +209,91 @@ export function AskAiComposer({
 
       <div
         className={cn(
-          'flex items-end gap-2 rounded-2xl border border-neutral-200 bg-white p-2 dark:border-white/10 dark:bg-[#111]',
+          'border bg-[var(--ask-ai-composer)] shadow-[0_1px_2px_color-mix(in_srgb,var(--brand-black)_4%,transparent)] transition-[box-shadow,border-color] duration-150',
+          hero ? 'rounded-[20px] p-4' : 'rounded-2xl p-3',
+          focused
+            ? 'border-[color-mix(in_srgb,var(--brand-orange)_45%,var(--ask-ai-border))] shadow-[0_0_0_3px_color-mix(in_srgb,var(--brand-orange)_18%,transparent)]'
+            : 'border-[var(--ask-ai-border)]',
         )}
       >
         <textarea
           ref={taRef}
-          rows={2}
+          rows={1}
           value={value}
           disabled={disabled}
+          onFocus={() => setFocused(true)}
+          onBlur={() => setFocused(false)}
           onChange={(e) => onChange(e.target.value)}
           onKeyDown={onKeyDown}
           placeholder={t('assistant.placeholder')}
-          className="min-h-[44px] max-h-32 flex-1 resize-none bg-transparent px-2 py-1.5 text-[13px] outline-none placeholder:text-neutral-400"
+          className={cn(
+            'w-full resize-none overflow-hidden bg-transparent text-[var(--ask-ai-fg)] outline-none placeholder:text-[var(--ask-ai-muted)]',
+            hero
+              ? 'max-h-40 min-h-[56px] text-[15px] leading-6'
+              : 'max-h-32 min-h-[44px] text-[14px] leading-5',
+          )}
         />
-        {generating ? (
-          <Button
+        <div className="mt-2 flex items-center gap-2">
+          <span className="inline-flex h-7 items-center rounded-full border border-[var(--ask-ai-border)] bg-[var(--ask-ai-card-hover)] px-2.5 text-[12px] font-medium text-[var(--ask-ai-fg)]">
+            {t('assistant.modeAsk')}
+          </span>
+          <button
             type="button"
-            size="icon"
-            variant="secondary"
-            className="size-9 shrink-0 rounded-xl"
-            onClick={onStop}
-            aria-label={t('assistant.stop')}
+            className="inline-flex size-7 items-center justify-center rounded-full text-[var(--ask-ai-muted)] transition hover:bg-[var(--ask-ai-card-hover)] hover:text-[var(--ask-ai-fg)]"
+            aria-label={t('assistant.composerSettings')}
+            onClick={() => setPicker((p) => (p === '?' ? null : '?'))}
           >
-            <Square className="size-3.5 fill-current" />
-          </Button>
-        ) : (
-          <Button
+            <Settings2 className="size-3.5" />
+          </button>
+          <div className="ms-auto" />
+          <button
             type="button"
-            size="icon"
-            className="size-9 shrink-0 rounded-xl"
-            disabled={!value.trim() || disabled}
-            onClick={send}
-            aria-label={t('assistant.send')}
-          >
-            {disabled ? (
-              <Loader2 className="size-4 animate-spin" />
-            ) : (
-              <SendHorizontal className="size-4" />
+            disabled={generating ? false : !canSend}
+            onClick={generating ? onStop : send}
+            aria-label={generating ? t('assistant.stop') : t('assistant.send')}
+            className={cn(
+              'relative inline-flex size-9 items-center justify-center overflow-hidden rounded-full transition',
+              generating || canSend
+                ? 'bg-[var(--ask-ai-accent)] text-[var(--ask-ai-accent-fg)] shadow-[0_4px_12px_color-mix(in_srgb,var(--brand-orange)_35%,transparent)] hover:brightness-110'
+                : 'cursor-not-allowed bg-neutral-200 text-neutral-400 dark:bg-white/10 dark:text-neutral-600',
             )}
-          </Button>
-        )}
+          >
+            <AnimatePresence mode="wait" initial={false}>
+              {generating ? (
+                <motion.span
+                  key="stop"
+                  initial={motionEnabled ? { opacity: 0, scale: 0.7 } : false}
+                  animate={{ opacity: 1, scale: 1 }}
+                  exit={motionEnabled ? { opacity: 0, scale: 0.7 } : undefined}
+                  transition={{ duration: motionEnabled ? 0.12 : 0 }}
+                  className="absolute inset-0 flex items-center justify-center"
+                >
+                  <Square className="size-3.5 fill-current" />
+                </motion.span>
+              ) : disabled ? (
+                <motion.span
+                  key="load"
+                  initial={false}
+                  animate={{ opacity: 1 }}
+                  className="absolute inset-0 flex items-center justify-center"
+                >
+                  <Loader2 className="size-4 animate-spin" />
+                </motion.span>
+              ) : (
+                <motion.span
+                  key="send"
+                  initial={motionEnabled ? { opacity: 0, scale: 0.7 } : false}
+                  animate={{ opacity: 1, scale: 1 }}
+                  exit={motionEnabled ? { opacity: 0, scale: 0.7 } : undefined}
+                  transition={{ duration: motionEnabled ? 0.12 : 0 }}
+                  className="absolute inset-0 flex items-center justify-center"
+                >
+                  <ArrowUp className="size-4 stroke-[2.5]" />
+                </motion.span>
+              )}
+            </AnimatePresence>
+          </button>
+        </div>
       </div>
     </div>
   )

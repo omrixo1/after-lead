@@ -4,9 +4,11 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type ReactNode,
 } from 'react'
+import { useLocation, useNavigate } from 'react-router-dom'
 
 import { useAuth } from '@/auth/auth-context'
 import { getAiStatus, type AiPublicStatus } from '@/lib/ask-ai-api'
@@ -17,18 +19,25 @@ type AskAiHostValue = {
   /** null = loading / unknown */
   status: AiPublicStatus | null
   assistantAvailable: boolean
+  /** Path to restore when leaving fullscreen. */
+  returnPath: string
   openPanel: () => void
   closePanel: () => void
   togglePanel: () => void
   setExpanded: (v: boolean) => void
+  enterFullscreen: (conversationId?: string | null) => void
+  exitFullscreen: () => void
 }
 
 const AskAiHostContext = createContext<AskAiHostValue | null>(null)
 
 const STORAGE_KEY = 'afterlead.askAi.open'
+const RETURN_KEY = 'afterlead.askAi.returnPath'
 
 export function AskAiHostProvider({ children }: { children: ReactNode }) {
   const { token } = useAuth()
+  const navigate = useNavigate()
+  const location = useLocation()
   const [status, setStatus] = useState<AiPublicStatus | null>(null)
   const [open, setOpen] = useState(() => {
     try {
@@ -38,8 +47,19 @@ export function AskAiHostProvider({ children }: { children: ReactNode }) {
     }
   })
   const [expanded, setExpanded] = useState(false)
+  const returnPathRef = useRef('/app')
+
+  useEffect(() => {
+    try {
+      const stored = sessionStorage.getItem(RETURN_KEY)
+      if (stored) returnPathRef.current = stored
+    } catch {
+      /* ignore */
+    }
+  }, [])
 
   const assistantAvailable = Boolean(status?.features.assistant)
+  const onFullscreenRoute = location.pathname.startsWith('/app/ai')
 
   useEffect(() => {
     if (!token) {
@@ -85,6 +105,7 @@ export function AskAiHostProvider({ children }: { children: ReactNode }) {
     const onKey = (e: KeyboardEvent) => {
       if (!(e.metaKey || e.ctrlKey) || e.key.toLowerCase() !== 'j') return
       if (!assistantAvailable) return
+      if (onFullscreenRoute) return
       const tag = (e.target as HTMLElement | null)?.tagName
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return
       if ((e.target as HTMLElement | null)?.isContentEditable) return
@@ -93,31 +114,65 @@ export function AskAiHostProvider({ children }: { children: ReactNode }) {
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [assistantAvailable])
+  }, [assistantAvailable, onFullscreenRoute])
 
   const openPanel = useCallback(() => {
-    if (!assistantAvailable) return
+    if (!assistantAvailable || onFullscreenRoute) return
     setOpen(true)
-  }, [assistantAvailable])
+  }, [assistantAvailable, onFullscreenRoute])
+
   const closePanel = useCallback(() => {
     setOpen(false)
     setExpanded(false)
   }, [])
+
   const togglePanel = useCallback(() => {
-    if (!assistantAvailable) return
+    if (!assistantAvailable || onFullscreenRoute) return
     setOpen((v) => !v)
-  }, [assistantAvailable])
+  }, [assistantAvailable, onFullscreenRoute])
+
+  const enterFullscreen = useCallback(
+    (conversationId?: string | null) => {
+      if (!assistantAvailable) return
+      const from =
+        location.pathname.startsWith('/app/ai')
+          ? returnPathRef.current
+          : location.pathname + location.search
+      returnPathRef.current = from || '/app'
+      try {
+        sessionStorage.setItem(RETURN_KEY, returnPathRef.current)
+      } catch {
+        /* ignore */
+      }
+      setOpen(false)
+      setExpanded(false)
+      const path = conversationId
+        ? `/app/ai/${conversationId}`
+        : '/app/ai'
+      navigate(path)
+    },
+    [assistantAvailable, location.pathname, location.search, navigate],
+  )
+
+  const exitFullscreen = useCallback(() => {
+    const back = returnPathRef.current || '/app'
+    navigate(back)
+    setOpen(true)
+  }, [navigate])
 
   const value = useMemo(
     () => ({
-      open,
+      open: onFullscreenRoute ? false : open,
       expanded,
       status,
       assistantAvailable,
+      returnPath: returnPathRef.current,
       openPanel,
       closePanel,
       togglePanel,
       setExpanded,
+      enterFullscreen,
+      exitFullscreen,
     }),
     [
       open,
@@ -127,6 +182,9 @@ export function AskAiHostProvider({ children }: { children: ReactNode }) {
       openPanel,
       closePanel,
       togglePanel,
+      enterFullscreen,
+      exitFullscreen,
+      onFullscreenRoute,
     ],
   )
 

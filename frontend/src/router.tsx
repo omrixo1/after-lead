@@ -4,6 +4,7 @@ import { createBrowserRouter, Navigate, Outlet, RouterProvider, useParams } from
 import { homePathForUser, isPlatformUser } from '@/auth/access'
 import { AuthProvider, useAuth } from '@/auth/auth-context'
 import { RequireAuth } from '@/auth/RequireAuth'
+import { AskAiProviders } from '@/components/ask-ai/ask-ai-providers'
 import { RouteErrorFallback } from '@/components/RouteErrorFallback'
 import { AppShell } from '@/components/layout/AppShell'
 import { PermissionGate } from '@/components/PermissionGate'
@@ -103,6 +104,11 @@ const SettingsNotificationsPage = lazy(() =>
 )
 const PosLayout = lazy(() =>
   import('@/pages/pos/PosLayout').then((m) => ({ default: m.PosLayout })),
+)
+const AiFullscreenPage = lazy(() =>
+  import('@/pages/ai/AiFullscreenPage').then((m) => ({
+    default: m.AiFullscreenPage,
+  })),
 )
 const PosSellPage = lazy(() =>
   import('@/pages/pos/PosSellPage').then((m) => ({ default: m.PosSellPage })),
@@ -363,6 +369,9 @@ const router = createBrowserRouter([
         element: <RequireAuth />,
         children: [
           {
+            element: <AskAiProviders />,
+            children: [
+          {
             path: '/no-workspace',
             element: (
               <Lazy>
@@ -379,6 +388,22 @@ const router = createBrowserRouter([
             ),
           },
           { path: '/', element: <HomeRedirect /> },
+          {
+            path: '/app/ai',
+            element: (
+              <Suspense fallback={<ShellSkeleton />}>
+                <AiFullscreenPage />
+              </Suspense>
+            ),
+          },
+          {
+            path: '/app/ai/:conversationId',
+            element: (
+              <Suspense fallback={<ShellSkeleton />}>
+                <AiFullscreenPage />
+              </Suspense>
+            ),
+          },
           {
             path: '/app/pos',
             element: (
@@ -897,6 +922,8 @@ const router = createBrowserRouter([
             ],
           },
           { path: '*', element: <HomeRedirect /> },
+            ],
+          },
         ],
       },
     ],

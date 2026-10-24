@@ -1,0 +1,113 @@
+/* Panneau assistant — tokens marque After Lead */
+
+.ask-ai-panel {
+  --ask-ai-bg: #f6f5f4;
+  --ask-ai-fg: #171717;
+  --ask-ai-muted: #737373;
+  --ask-ai-border: color-mix(in srgb, var(--brand-black) 10%, transparent);
+  --ask-ai-card: #ffffff;
+  --ask-ai-card-hover: #fafafa;
+  --ask-ai-composer: #ffffff;
+  --ask-ai-accent: var(--brand-orange);
+  --ask-ai-accent-fg: #ffffff;
+  background-color: var(--ask-ai-bg);
+  color: var(--ask-ai-fg);
+  border-inline-start: 1px solid var(--ask-ai-border);
+}
+
+.dark .ask-ai-panel {
+  --ask-ai-bg: #121212;
+  --ask-ai-fg: #f5f5f5;
+  --ask-ai-muted: #a3a3a3;
+  --ask-ai-border: color-mix(in srgb, white 10%, transparent);
+  --ask-ai-card: #1a1a1a;
+  --ask-ai-card-hover: #222222;
+  --ask-ai-composer: #1c1c1c;
+}
+
+@keyframes ask-ai-float {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-4px);
+  }
+}
+
+@keyframes ask-ai-glow-pulse {
+  0%,
+  100% {
+    opacity: 0.55;
+    transform: scaleX(1);
+  }
+  50% {
+    opacity: 0.9;
+    transform: scaleX(1.06);
+  }
+}
+
+@keyframes ask-ai-caret-blink {
+  0%,
+  45% {
+    opacity: 1;
+  }
+  50%,
+  100% {
+    opacity: 0;
+  }
+}
+
+.ask-ai-mark-float {
+  animation: ask-ai-float 4s ease-in-out infinite;
+}
+
+.ask-ai-mark-glow {
+  animation: ask-ai-glow-pulse 4s ease-in-out infinite;
+}
+
+.ask-ai-caret {
+  width: 2px;
+  height: 0.95em;
+  margin-inline-start: 1px;
+  background: var(--brand-orange);
+  border-radius: 1px;
+  animation: ask-ai-caret-blink 1s steps(1) infinite;
+}
+
+.ask-ai-suggest {
+  transition:
+    background-color 120ms ease,
+    border-color 120ms ease;
+}
+
+.ask-ai-suggest:hover {
+  background-color: var(--ask-ai-card-hover);
+  border-color: color-mix(in srgb, var(--ask-ai-border) 70%, var(--brand-orange));
+}
+
+.ask-ai-md-enter {
+  animation: ask-ai-md-fade 160ms ease both;
+}
+
+@keyframes ask-ai-md-fade {
+  from {
+    opacity: 0.55;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ask-ai-mark-float,
+  .ask-ai-mark-glow,
+  .ask-ai-caret,
+  .ask-ai-md-enter {
+    animation: none;
+  }
+
+  .ask-ai-suggest {
+    transition: none;
+  }
+}
