@@ -10,6 +10,7 @@ export type StoredOrderLine = {
   unitPrice: number
   imageUrl?: string
   variantId?: string | null
+  productId?: string | null
   mappingStatus?: OrderLineMappingStatus
   /** Ligne EasySell / custom sans variante canal — n’affecte pas le stock. */
   lineType?: 'PRODUCT' | 'CUSTOM'

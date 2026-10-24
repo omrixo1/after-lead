@@ -447,7 +447,10 @@ function AgentsReport({
     count?: number
     upsell?: { count?: number; pct?: number | null; amount?: number }
     crossSell?: { count?: number; pct?: number | null; amount?: number }
+    upgrade?: { count?: number; pct?: number | null; amount?: number }
     downSell?: { count?: number; pct?: number | null; amount?: number }
+    addedRevenue?: number
+    upsoldReturnRate?: number | null
   } | null
   const timing = data.timing as {
     avgHoursToFirstCall?: number | null
@@ -516,6 +519,16 @@ function AgentsReport({
                 }
               />
               <AnalyticsKpi
+                label={t('analytics.sell.upgrade')}
+                value={sell?.upgrade?.amount ?? null}
+                kind="money"
+                hint={
+                  <span className="text-[11px] text-neutral-500">
+                    {formatCount(sell?.upgrade?.count ?? 0)} · {formatPct(sell?.upgrade?.pct ?? null)}
+                  </span>
+                }
+              />
+              <AnalyticsKpi
                 label={t('analytics.sell.downSell')}
                 value={sell?.downSell?.amount ?? null}
                 kind="money"
@@ -525,6 +538,17 @@ function AgentsReport({
                     {formatCount(sell?.downSell?.count ?? 0)} · {formatPct(sell?.downSell?.pct ?? null)}
                   </span>
                 }
+              />
+              <AnalyticsKpi
+                label={t('analytics.sell.addedRevenue')}
+                value={sell?.addedRevenue ?? null}
+                kind="money"
+              />
+              <AnalyticsKpi
+                label={t('analytics.sell.upsoldReturnRate')}
+                value={sell?.upsoldReturnRate ?? null}
+                kind="pct"
+                invert
               />
             </div>
           </AnalyticsSection>

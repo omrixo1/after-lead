@@ -43,6 +43,11 @@ const ConfirmationSupervisorPage = lazy(() =>
     default: m.ConfirmationSupervisorPage,
   })),
 )
+const MyUpsellPointsPage = lazy(() =>
+  import('@/pages/orders/MyUpsellPointsPage').then((m) => ({
+    default: m.MyUpsellPointsPage,
+  })),
+)
 const UiGalleryPage = lazy(() =>
   import('@/pages/_ui/UiGalleryPage').then((m) => ({ default: m.UiGalleryPage })),
 )
@@ -508,6 +513,16 @@ const router = createBrowserRouter([
                 element: (
                   <PermissionGate anyOf={['confirmation.view']}>
                     <ConfirmationPage />
+                  </PermissionGate>
+                ),
+              },
+              {
+                path: 'orders/mes-points',
+                element: (
+                  <PermissionGate anyOf={['confirmation.view']}>
+                    <LazyOutlet fallback={<TableRouteFallback />}>
+                      <MyUpsellPointsPage />
+                    </LazyOutlet>
                   </PermissionGate>
                 ),
               },

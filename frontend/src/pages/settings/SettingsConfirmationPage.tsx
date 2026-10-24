@@ -49,6 +49,7 @@ import {
   type TenantConfirmationSettings,
 } from '@/lib/confirmation-api'
 import { AgentPriorityEditor } from '@/pages/settings/agent-priority-editor'
+import { UpsellPointsSettingsSection } from '@/pages/settings/UpsellPointsSettingsSection'
 import { fetchOrderSources } from '@/lib/orders-api'
 import { fetchWorkflow, type WorkflowStage } from '@/lib/workflow-api'
 import { formatOrderRef } from '@/lib/format-order-ref'
@@ -600,6 +601,8 @@ export function SettingsConfirmationPage() {
             </SettingsField>
           ) : null}
         </SettingsSection>
+
+        <UpsellPointsSettingsSection canManage={canManage} />
 
         <SettingsSection
           title="Attribution"

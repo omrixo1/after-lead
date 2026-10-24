@@ -80,6 +80,9 @@ model Tenant {
   aiUserQuotaOverrides AiUserQuotaOverride[]
   aiDailyQuotaLedgers  AiDailyQuotaLedger[]
   aiMonthlyQuotaLedgers AiMonthlyQuotaLedger[]
+  upsellPointsRuleSets UpsellPointsRuleSet[]
+  upsellPointLedgers   UpsellPointLedger[]
+  productUpsellOffers  ProductUpsellOffer[]
 }
 
 model User {
@@ -811,6 +814,7 @@ model Order {
   /// Deltas de vente à la confirmation (montants TND).
   upsellAmount      Decimal        @default(0) @db.Decimal(12, 3)
   crossSellAmount   Decimal        @default(0) @db.Decimal(12, 3)
+  upgradeAmount     Decimal        @default(0) @db.Decimal(12, 3)
   downSellAmount    Decimal        @default(0) @db.Decimal(12, 3)
   sellChangeAgentId String?
   /// Délégation déduite par le carrier (batch-by-name) : address|chef_lieu|city.
@@ -849,6 +853,7 @@ model Order {
   scanTokens        OrderScanToken[]
   manifestItems     ShippingManifestItem[]
   courierCashEntries CourierCashEntry[]
+  upsellPointLedgers UpsellPointLedger[]
 
   @@unique([connectionId, externalId])
   @@index([tenantId, status])
@@ -2718,5 +2723,96 @@ model AiMonthlyQuotaLedger {
   updatedAt      DateTime @updatedAt
 
   @@unique([tenantId, monthKey])
+}
+
+enum UpsellPointKind {
+  QUANTITY_UPSELL
+  CROSS_SELL
+  UPGRADE
+  DOWN_SELL
+  PRODUCT_BONUS
+  MANUAL_ADJUST
+}
+
+enum UpsellPointStatus {
+  PENDING
+  VALIDATED
+  CANCELLED
+  PAID
+}
+
+enum UpsellValidateOn {
+  DELIVERED
+  COD_COLLECTED
+}
+
+/// Règles de points upsell versionnées (validFrom = début d’application).
+model UpsellPointsRuleSet {
+  id                        String           @id @default(cuid())
+  tenantId                  String
+  tenant                    Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  validFrom                 DateTime         @default(now())
+  /// Ex. 0.1 = 1 point pour 10 TND de valeur ajoutée.
+  pointsPerTndAdded         Float            @default(0.1)
+  fixedPointsQuantityUpsell Int              @default(0)
+  fixedPointsCrossSell      Int              @default(0)
+  fixedPointsUpgrade        Int              @default(0)
+  /// [{ productId?, variantId?, sku?, points }]
+  productBonuses            Json             @default("[]")
+  dailyCap                  Int?
+  monthlyCap                Int?
+  tndPerPoint               Decimal          @default(0.1) @db.Decimal(12, 4)
+  validateOn                UpsellValidateOn @default(DELIVERED)
+  createdByUserId           String?
+  createdAt                 DateTime         @default(now())
+  ledgers                   UpsellPointLedger[]
+
+  @@index([tenantId, validFrom])
+}
+
+/// Points attribués à un agent pour une commande (une ligne par type / bonus).
+model UpsellPointLedger {
+  id            String            @id @default(cuid())
+  tenantId      String
+  tenant        Tenant            @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  orderId       String
+  order         Order             @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  agentUserId   String
+  ruleSetId     String
+  ruleSet       UpsellPointsRuleSet @relation(fields: [ruleSetId], references: [id], onDelete: Restrict)
+  kind          UpsellPointKind
+  addedValueTnd Decimal           @default(0) @db.Decimal(12, 3)
+  points        Decimal           @default(0) @db.Decimal(12, 3)
+  status        UpsellPointStatus @default(PENDING)
+  statusReason  String?
+  meta          Json?
+  validatedAt   DateTime?
+  cancelledAt   DateTime?
+  paidAt        DateTime?
+  payrollRunId  String?
+  createdAt     DateTime          @default(now())
+  updatedAt     DateTime          @updatedAt
+
+  @@index([tenantId, agentUserId, status])
+  @@index([orderId])
+  @@index([tenantId, status, createdAt])
+  @@index([payrollRunId])
+}
+
+/// Offres complémentaires / packs proposés depuis la file de confirmation.
+model ProductUpsellOffer {
+  id              String   @id @default(cuid())
+  tenantId        String
+  tenant          Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  sourceProductId String
+  offerVariantId  String
+  label           String?
+  sortOrder       Int      @default(0)
+  active          Boolean  @default(true)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@unique([tenantId, sourceProductId, offerVariantId])
+  @@index([tenantId, sourceProductId])
 }
 

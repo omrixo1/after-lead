@@ -8,7 +8,12 @@ import { parseUtmFromLandingSite } from '../../../analytics/sell-delta'
 import { resolveShippingGov } from '../../../orders/tn-governorates'
 import { minimizeShopifyRaw } from './shopify-raw-minimize'
 
-type ShopifyMoney = { amount?: string; shop_money?: { amount?: string } }
+type ShopifyMoney = {
+  amount?: string
+  shop_money?: { amount?: string }
+  /** GraphQL Admin API (camelCase). */
+  shopMoney?: { amount?: string }
+}
 
 function money(value: unknown): number {
   if (typeof value === 'number') return value
@@ -17,6 +22,7 @@ function money(value: unknown): number {
     const m = value as ShopifyMoney
     if (m.amount) return Number(m.amount) || 0
     if (m.shop_money?.amount) return Number(m.shop_money.amount) || 0
+    if (m.shopMoney?.amount) return Number(m.shopMoney.amount) || 0
   }
   return 0
 }

@@ -11,6 +11,8 @@ import { ConfirmationController } from './confirmation.controller'
 import { ConfirmationQueueEventsService } from './confirmation-queue-events.service'
 import { ConfirmationService } from './confirmation.service'
 import { ConfirmationSupervisorService } from './confirmation-supervisor.service'
+import { UpsellPointsController } from './upsell-points.controller'
+import { UpsellPointsService } from './upsell-points.service'
 
 @Module({
   imports: [
@@ -18,7 +20,7 @@ import { ConfirmationSupervisorService } from './confirmation-supervisor.service
     forwardRef(() => OrdersModule),
     forwardRef(() => FulfillmentModule),
   ],
-  controllers: [ConfirmationController],
+  controllers: [ConfirmationController, UpsellPointsController],
   providers: [
     ConfirmationService,
     ConfirmationClaimService,
@@ -27,7 +29,14 @@ import { ConfirmationSupervisorService } from './confirmation-supervisor.service
     AssignmentService,
     BackupRerouteService,
     AgentScoreService,
+    UpsellPointsService,
   ],
-  exports: [ConfirmationService, ConfirmationQueueEventsService, AssignmentService, AgentScoreService],
+  exports: [
+    ConfirmationService,
+    ConfirmationQueueEventsService,
+    AssignmentService,
+    AgentScoreService,
+    UpsellPointsService,
+  ],
 })
 export class ConfirmationModule {}

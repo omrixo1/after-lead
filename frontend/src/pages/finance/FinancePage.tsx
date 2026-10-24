@@ -12,6 +12,14 @@ import {
 } from 'lucide-react'
 import { Switch } from '@afterlead/ui'
 
+import {
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetFooter,
+  SheetHeader,
+  SheetTitle,
+} from '@/components/ui/sheet'
 import { useAuth } from '@/auth/auth-context'
 import {
   buildFinancePayroll,
@@ -138,7 +146,6 @@ export function FinancePage() {
                 <h1 className="text-[22px] font-semibold tracking-tight text-neutral-900 dark:text-neutral-50">
                   {t(activeTab.key)}
                 </h1>
-                <p className="text-[13px] text-neutral-500">{t('finance.subtitle')}</p>
               </div>
             </div>
           </div>
@@ -501,6 +508,7 @@ function ExpensesPanel({
 }) {
   const [rows, setRows] = useState<Array<Record<string, unknown>>>([])
   const [categories, setCategories] = useState<Array<{ id: string; nameFr: string }>>([])
+  const [open, setOpen] = useState(false)
   const [amount, setAmount] = useState('')
   const [categoryId, setCategoryId] = useState('')
   const [date, setDate] = useState(() => new Date().toISOString().slice(0, 10))
@@ -524,6 +532,13 @@ function ExpensesPanel({
 
   const total = rows.reduce((s, r) => s + (Number(r.amountMillimes) || 0), 0)
 
+  const resetForm = () => {
+    setAmount('')
+    setNote('')
+    setDate(new Date().toISOString().slice(0, 10))
+    if (categories[0]) setCategoryId(categories[0].id)
+  }
+
   return (
     <div className="flex flex-col gap-4">
       <div className="grid gap-3 sm:grid-cols-2">
@@ -539,67 +554,31 @@ function ExpensesPanel({
         </div>
       </div>
 
-      {canManage ? (
-        <FinanceSection title={t('finance.expenses.add')}>
-          <form
-            className="flex flex-wrap items-end gap-3"
-            onSubmit={async (e) => {
-              e.preventDefault()
-              setBusy(true)
-              try {
-                await createFinanceExpense(token, {
-                  date,
-                  categoryId,
-                  amountTnd: Number(amount),
-                  note,
-                })
-                setAmount('')
-                setNote('')
-                await reload()
-              } finally {
-                setBusy(false)
-              }
-            }}
-          >
-            <FinanceField label={t('finance.col.date')}>
-              <input type="date" className={financeInputClass} value={date} onChange={(e) => setDate(e.target.value)} />
-            </FinanceField>
-            <FinanceField label={t('finance.col.category')} className="min-w-[180px]">
-              <select className={financeInputClass} value={categoryId} onChange={(e) => setCategoryId(e.target.value)}>
-                {categories.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.nameFr}
-                  </option>
-                ))}
-              </select>
-            </FinanceField>
-            <FinanceField label={t('finance.col.amount')}>
-              <input
-                type="number"
-                step="0.001"
-                className={financeInputClass}
-                value={amount}
-                onChange={(e) => setAmount(e.target.value)}
-                required
-              />
-            </FinanceField>
-            <FinanceField label={t('finance.col.note')} className="min-w-[200px] flex-[1.5]">
-              <input className={financeInputClass} value={note} onChange={(e) => setNote(e.target.value)} />
-            </FinanceField>
-            <Button type="submit" disabled={busy}>
+      <FinanceSection
+        title={t('finance.expenses.title')}
+        description={t('finance.expenses.metaHook')}
+        actions={
+          canManage ? (
+            <Button type="button" size="sm" onClick={() => setOpen(true)}>
               <Plus className="size-3.5" />
-              {t('finance.form.add')}
+              {t('finance.expenses.add')}
             </Button>
-          </form>
-        </FinanceSection>
-      ) : null}
-
-      <FinanceSection title={t('finance.expenses.title')} description={t('finance.expenses.metaHook')}>
+          ) : null
+        }
+      >
         {rows.length === 0 ? (
           <FinanceEmpty
             icon="receipt"
             title={t('finance.empty.expenses')}
             description={t('finance.empty.expensesDesc')}
+            action={
+              canManage ? (
+                <Button type="button" size="sm" onClick={() => setOpen(true)}>
+                  <Plus className="size-3.5" />
+                  {t('finance.expenses.add')}
+                </Button>
+              ) : undefined
+            }
           />
         ) : (
           <FinanceTable
@@ -625,6 +604,101 @@ function ExpensesPanel({
           </FinanceTable>
         )}
       </FinanceSection>
+
+      <Sheet
+        open={open}
+        onOpenChange={(next) => {
+          setOpen(next)
+          if (!next) resetForm()
+        }}
+      >
+        <SheetContent side="right" className="flex w-full flex-col gap-0 overflow-hidden p-0 sm:max-w-md">
+          <SheetHeader className="border-b border-neutral-200 dark:border-neutral-800">
+            <SheetTitle>{t('finance.expenses.add')}</SheetTitle>
+            <SheetDescription>{t('finance.expenses.metaHook')}</SheetDescription>
+          </SheetHeader>
+          <form
+            className="flex min-h-0 flex-1 flex-col"
+            onSubmit={async (e) => {
+              e.preventDefault()
+              setBusy(true)
+              try {
+                await createFinanceExpense(token, {
+                  date,
+                  categoryId,
+                  amountTnd: Number(amount),
+                  note,
+                })
+                resetForm()
+                setOpen(false)
+                await reload()
+              } finally {
+                setBusy(false)
+              }
+            }}
+          >
+            <div className="flex flex-1 flex-col gap-4 overflow-y-auto p-4">
+              <FinanceField label={t('finance.col.date')} className="min-w-0 flex-none">
+                <input
+                  type="date"
+                  className={financeInputClass}
+                  value={date}
+                  onChange={(e) => setDate(e.target.value)}
+                  required
+                />
+              </FinanceField>
+              <FinanceField label={t('finance.col.category')} className="min-w-0 flex-none">
+                <select
+                  className={financeInputClass}
+                  value={categoryId}
+                  onChange={(e) => setCategoryId(e.target.value)}
+                  required
+                >
+                  {categories.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.nameFr}
+                    </option>
+                  ))}
+                </select>
+              </FinanceField>
+              <FinanceField label={t('finance.col.amount')} className="min-w-0 flex-none">
+                <input
+                  type="number"
+                  step="0.001"
+                  min="0"
+                  className={financeInputClass}
+                  value={amount}
+                  onChange={(e) => setAmount(e.target.value)}
+                  required
+                />
+              </FinanceField>
+              <FinanceField label={t('finance.col.note')} className="min-w-0 flex-none">
+                <textarea
+                  className={cn(financeInputClass, 'h-24 resize-none py-2')}
+                  value={note}
+                  onChange={(e) => setNote(e.target.value)}
+                  rows={3}
+                />
+              </FinanceField>
+            </div>
+            <SheetFooter className="border-t border-neutral-200 dark:border-neutral-800 sm:flex-row">
+              <Button
+                type="button"
+                variant="secondary"
+                className="flex-1"
+                disabled={busy}
+                onClick={() => setOpen(false)}
+              >
+                {t('common.cancel')}
+              </Button>
+              <Button type="submit" className="flex-1" disabled={busy || !amount || !categoryId}>
+                <Plus className="size-3.5" />
+                {busy ? t('common.saving') : t('finance.form.add')}
+              </Button>
+            </SheetFooter>
+          </form>
+        </SheetContent>
+      </Sheet>
     </div>
   )
 }
@@ -797,6 +871,13 @@ function PayrollPanel({
           >
             {lines.map((line) => {
               const emp = line.employee as { fullName?: string } | undefined
+              const breakdown = line.breakdownJson as
+                | { upsellPoints?: number; upsellBonusMillimes?: number }
+                | null
+                | undefined
+              const hasUpsell =
+                Number(breakdown?.upsellBonusMillimes ?? 0) > 0 ||
+                Number(breakdown?.upsellPoints ?? 0) > 0
               return (
                 <tr key={String(line.id)}>
                   <td className="py-3 pe-3 font-medium">{emp?.fullName ?? '—'}</td>
@@ -804,7 +885,20 @@ function PayrollPanel({
                   <td className="py-3 pe-3 tabular-nums">
                     {millimesToLabel(Number(line.commissionsMillimes) || 0)}
                   </td>
-                  <td className="py-3 pe-3 tabular-nums">{millimesToLabel(Number(line.bonusMillimes) || 0)}</td>
+                  <td className="py-3 pe-3 tabular-nums">
+                    {millimesToLabel(Number(line.bonusMillimes) || 0)}
+                    {hasUpsell ? (
+                      <span
+                        className="mt-0.5 block text-[10px] font-normal text-neutral-500"
+                        title={t('finance.payroll.upsellBonusHint')}
+                      >
+                        {t('finance.payroll.upsellBonusHint')}
+                        {breakdown?.upsellPoints != null
+                          ? ` · ${Math.round(Number(breakdown.upsellPoints))} pts`
+                          : ''}
+                      </span>
+                    ) : null}
+                  </td>
                   <td className="py-3 pe-3 tabular-nums text-red-600 dark:text-red-400">
                     −{millimesToLabel(Number(line.advancesMillimes) || 0)}
                   </td>

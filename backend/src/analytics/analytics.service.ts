@@ -709,45 +709,70 @@ export class AnalyticsService {
   }
 
   private async agentSellStats(tenantId: string, filters: DashboardFilters, agentId: string) {
+    const base = {
+      tenantId,
+      sellChangeAgentId: agentId,
+      createdAt: { gte: filters.from, lt: filters.to },
+    }
     const agg = await this.prisma.order.aggregate({
-      where: {
-        tenantId,
-        sellChangeAgentId: agentId,
-        createdAt: { gte: filters.from, lt: filters.to },
+      where: base,
+      _sum: {
+        upsellAmount: true,
+        crossSellAmount: true,
+        upgradeAmount: true,
+        downSellAmount: true,
       },
-      _sum: { upsellAmount: true, crossSellAmount: true, downSellAmount: true },
       _count: { _all: true },
     })
-    const withUpsell = await this.prisma.order.count({
-      where: {
-        tenantId,
-        sellChangeAgentId: agentId,
-        createdAt: { gte: filters.from, lt: filters.to },
-        upsellAmount: { gt: 0 },
-      },
-    })
-    const withCross = await this.prisma.order.count({
-      where: {
-        tenantId,
-        sellChangeAgentId: agentId,
-        createdAt: { gte: filters.from, lt: filters.to },
-        crossSellAmount: { gt: 0 },
-      },
-    })
-    const withDown = await this.prisma.order.count({
-      where: {
-        tenantId,
-        sellChangeAgentId: agentId,
-        createdAt: { gte: filters.from, lt: filters.to },
-        downSellAmount: { gt: 0 },
-      },
-    })
+    const [withUpsell, withCross, withUpgrade, withDown, upsoldReturned, upsoldTotal] =
+      await Promise.all([
+        this.prisma.order.count({ where: { ...base, upsellAmount: { gt: 0 } } }),
+        this.prisma.order.count({ where: { ...base, crossSellAmount: { gt: 0 } } }),
+        this.prisma.order.count({ where: { ...base, upgradeAmount: { gt: 0 } } }),
+        this.prisma.order.count({ where: { ...base, downSellAmount: { gt: 0 } } }),
+        this.prisma.order.count({
+          where: {
+            ...base,
+            status: { in: [OrderStatus.RETURNED, OrderStatus.RETURN_REQUESTED] },
+            OR: [
+              { upsellAmount: { gt: 0 } },
+              { crossSellAmount: { gt: 0 } },
+              { upgradeAmount: { gt: 0 } },
+            ],
+          },
+        }),
+        this.prisma.order.count({
+          where: {
+            ...base,
+            OR: [
+              { upsellAmount: { gt: 0 } },
+              { crossSellAmount: { gt: 0 } },
+              { upgradeAmount: { gt: 0 } },
+            ],
+          },
+        }),
+      ])
     const n = agg._count._all
+    const addedRevenue =
+      num(agg._sum.upsellAmount) +
+      num(agg._sum.crossSellAmount) +
+      num(agg._sum.upgradeAmount)
     return {
       count: n,
       upsell: { count: withUpsell, pct: rate(withUpsell, n), amount: num(agg._sum.upsellAmount) },
-      crossSell: { count: withCross, pct: rate(withCross, n), amount: num(agg._sum.crossSellAmount) },
+      crossSell: {
+        count: withCross,
+        pct: rate(withCross, n),
+        amount: num(agg._sum.crossSellAmount),
+      },
+      upgrade: {
+        count: withUpgrade,
+        pct: rate(withUpgrade, n),
+        amount: num(agg._sum.upgradeAmount),
+      },
       downSell: { count: withDown, pct: rate(withDown, n), amount: num(agg._sum.downSellAmount) },
+      addedRevenue,
+      upsoldReturnRate: rate(upsoldReturned, upsoldTotal),
     }
   }
 

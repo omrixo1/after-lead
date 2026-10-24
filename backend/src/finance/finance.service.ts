@@ -4,6 +4,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common'
+import { ModuleRef } from '@nestjs/core'
 import {
   FinanceMatchStatus,
   FinancePaymentMethod,
@@ -14,6 +15,7 @@ import {
   Prisma,
 } from '@prisma/client'
 
+import { UpsellPointsService } from '../confirmation/upsell-points.service'
 import { OrderTransitionService } from '../orders/order-transition.service'
 import { PrismaService } from '../prisma/prisma.service'
 import { auditFinanceWrite } from './finance-audit'
@@ -41,7 +43,16 @@ export class FinanceService {
     private readonly prisma: PrismaService,
     private readonly transitions: OrderTransitionService,
     private readonly storage: FinanceStorageService,
+    private readonly moduleRef: ModuleRef,
   ) {}
+
+  private upsellPoints(): UpsellPointsService | null {
+    try {
+      return this.moduleRef.get(UpsellPointsService, { strict: false })
+    } catch {
+      return null
+    }
+  }
 
   async ensureDefaults(tenantId: string) {
     await this.prisma.tenantFinanceSettings.upsert({
@@ -882,6 +893,24 @@ export class FinanceService {
         perDeliveredMillimes: rule?.perDeliveredMillimes ?? 0,
         bonusTiers: (rule?.bonusTiersJson as BonusTier[] | null) ?? null,
       })
+      let upsellBonusMillimes = 0
+      let upsellBreakdown: Record<string, unknown> = {}
+      const upsellSvc = this.upsellPoints()
+      if (emp.userId && upsellSvc) {
+        const upsell = await upsellSvc.payrollBonusMillimes(
+          tenantId,
+          emp.userId,
+          periodMonth,
+          periodEnd,
+        )
+        upsellBonusMillimes = upsell.millimes
+        upsellBreakdown = {
+          upsellPoints: upsell.points,
+          upsellTndPerPoint: upsell.tndPerPoint,
+          upsellBonusMillimes,
+          upsellLedgerIds: upsell.ledgerIds,
+        }
+      }
       const advancesAgg = await this.prisma.financeSalaryAdvance.aggregate({
         where: {
           tenantId,
@@ -893,10 +922,11 @@ export class FinanceService {
         _sum: { amountMillimes: true },
       })
       const advancesMillimes = advancesAgg._sum.amountMillimes ?? 0
+      const bonusMillimes = commission.bonusMillimes + upsellBonusMillimes
       const net = computePayrollNet({
         baseMillimes: emp.monthlySalaryMillimes,
         commissionsMillimes: commission.commissionsMillimes,
-        bonusMillimes: commission.bonusMillimes,
+        bonusMillimes,
         advancesMillimes,
       })
       await this.prisma.financePayrollLine.create({
@@ -905,10 +935,13 @@ export class FinanceService {
           employeeId: emp.id,
           baseMillimes: emp.monthlySalaryMillimes,
           commissionsMillimes: commission.commissionsMillimes,
-          bonusMillimes: commission.bonusMillimes,
+          bonusMillimes,
           advancesMillimes,
           netMillimes: net,
-          breakdownJson: commission.breakdown,
+          breakdownJson: {
+            ...commission.breakdown,
+            ...upsellBreakdown,
+          } as Prisma.InputJsonValue,
         },
       })
     }
@@ -966,6 +999,13 @@ export class FinanceService {
         data: { repaidInRunId: runId },
       })
     })
+    const ledgerIds = run.lines.flatMap((l) => {
+      const b = l.breakdownJson as { upsellLedgerIds?: string[] } | null
+      return Array.isArray(b?.upsellLedgerIds) ? b!.upsellLedgerIds! : []
+    })
+    if (ledgerIds.length) {
+      await this.upsellPoints()?.markLedgersPaid(ledgerIds, runId)
+    }
     await auditFinanceWrite(this.prisma, {
       tenantId,
       actorUserId: actor.userId,

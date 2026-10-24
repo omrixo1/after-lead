@@ -1,7 +1,8 @@
-/** Compare lignes confirmées vs originales → upsell / cross-sell / down-sell. */
+/** Compare lignes confirmées vs originales → upsell / cross-sell / upgrade / down-sell. */
 
 export type SellLine = {
   variantId?: string | null
+  productId?: string | null
   sku?: string | null
   title?: string
   quantity?: number
@@ -11,7 +12,12 @@ export type SellLine = {
 export type SellDelta = {
   upsellAmount: number
   crossSellAmount: number
+  upgradeAmount: number
   downSellAmount: number
+  /** confirmedSubtotal − originalSubtotal (peut être négatif). */
+  valueAdded: number
+  /** max(0, valueAdded) après prise en compte des remises implicites. */
+  netValueAdded: number
 }
 
 function lineKey(l: SellLine): string {
@@ -20,8 +26,13 @@ function lineKey(l: SellLine): string {
   return `t:${String(l.title ?? '').trim().toLowerCase()}`
 }
 
-function qtyMap(lines: SellLine[]): Map<string, { qty: number; unitPrice: number }> {
-  const map = new Map<string, { qty: number; unitPrice: number }>()
+function productKey(l: SellLine): string | null {
+  if (l.productId) return `p:${l.productId}`
+  return null
+}
+
+function qtyMap(lines: SellLine[]): Map<string, { qty: number; unitPrice: number; productId: string | null }> {
+  const map = new Map<string, { qty: number; unitPrice: number; productId: string | null }>()
   for (const l of lines) {
     const key = lineKey(l)
     const qty = Number(l.quantity ?? 0)
@@ -32,49 +43,110 @@ function qtyMap(lines: SellLine[]): Map<string, { qty: number; unitPrice: number
       map.set(key, {
         qty: prev.qty + qty,
         unitPrice: unitPrice || prev.unitPrice,
+        productId: prev.productId ?? productKey(l),
       })
     } else {
-      map.set(key, { qty, unitPrice })
+      map.set(key, { qty, unitPrice, productId: productKey(l) })
     }
   }
   return map
 }
 
+function subtotal(lines: SellLine[]): number {
+  return lines.reduce((s, l) => {
+    const q = Number(l.quantity ?? 0)
+    const p = Number(l.unitPrice ?? 0)
+    if (!Number.isFinite(q) || !Number.isFinite(p) || q <= 0) return s
+    return s + q * p
+  }, 0)
+}
+
 /**
- * - Upsell : même article, quantité en hausse → Δqty × prix
- * - Cross-sell : nouvel article → qty × prix
- * - Down-sell : quantité en baisse ou article retiré → Δqty × prix (positif)
+ * - Upsell quantité : même variante, qty ↑
+ * - Montée en gamme : même produit, variante plus chère (ou remplacement)
+ * - Cross-sell : nouvel article (autre produit)
+ * - Down-sell : qty ↓ / retrait / variante moins chère
+ * - valueAdded = sous-total confirmé − sous-total original (hors livraison)
  */
 export function computeSellDelta(original: SellLine[], confirmed: SellLine[]): SellDelta {
   const before = qtyMap(original)
   const after = qtyMap(confirmed)
   let upsellAmount = 0
   let crossSellAmount = 0
+  let upgradeAmount = 0
   let downSellAmount = 0
+
+  const beforeByProduct = new Map<string, Array<{ key: string; qty: number; unitPrice: number }>>()
+  for (const [key, b] of before) {
+    if (!b.productId) continue
+    const arr = beforeByProduct.get(b.productId) ?? []
+    arr.push({ key, qty: b.qty, unitPrice: b.unitPrice })
+    beforeByProduct.set(b.productId, arr)
+  }
+
+  const matchedBefore = new Set<string>()
 
   for (const [key, a] of after) {
     const b = before.get(key)
-    if (!b) {
-      crossSellAmount += a.qty * a.unitPrice
+    if (b) {
+      matchedBefore.add(key)
+      if (a.qty > b.qty) {
+        upsellAmount += (a.qty - b.qty) * (a.unitPrice || b.unitPrice)
+      } else if (a.qty < b.qty) {
+        downSellAmount += (b.qty - a.qty) * (b.unitPrice || a.unitPrice)
+      }
+      // Même variante, prix unitaire baissé → remise (réduit valueAdded via subtotal)
       continue
     }
-    if (a.qty > b.qty) {
-      upsellAmount += (a.qty - b.qty) * (a.unitPrice || b.unitPrice)
-    } else if (a.qty < b.qty) {
-      downSellAmount += (b.qty - a.qty) * (b.unitPrice || a.unitPrice)
+
+    // Nouvelle variante : upgrade si même productId avec prix plus élevé, sinon cross-sell
+    let upgraded = false
+    if (a.productId) {
+      const siblings = beforeByProduct.get(a.productId) ?? []
+      const candidate = siblings.find((s) => !matchedBefore.has(s.key) && s.unitPrice < a.unitPrice)
+      if (candidate) {
+        matchedBefore.add(candidate.key)
+        const qty = Math.min(a.qty, candidate.qty)
+        upgradeAmount += qty * (a.unitPrice - candidate.unitPrice)
+        if (a.qty > candidate.qty) {
+          upsellAmount += (a.qty - candidate.qty) * a.unitPrice
+        } else if (a.qty < candidate.qty) {
+          downSellAmount += (candidate.qty - a.qty) * candidate.unitPrice
+        }
+        upgraded = true
+      } else {
+        const cheaper = siblings.find((s) => !matchedBefore.has(s.key) && s.unitPrice > a.unitPrice)
+        if (cheaper) {
+          matchedBefore.add(cheaper.key)
+          const qty = Math.min(a.qty, cheaper.qty)
+          downSellAmount += qty * (cheaper.unitPrice - a.unitPrice)
+          if (cheaper.qty > a.qty) {
+            downSellAmount += (cheaper.qty - a.qty) * cheaper.unitPrice
+          }
+          upgraded = true
+        }
+      }
+    }
+    if (!upgraded) {
+      crossSellAmount += a.qty * a.unitPrice
     }
   }
+
   for (const [key, b] of before) {
-    if (!after.has(key)) {
+    if (!matchedBefore.has(key) && !after.has(key)) {
       downSellAmount += b.qty * b.unitPrice
     }
   }
 
   const round = (n: number) => Math.round(n * 1000) / 1000
+  const valueAdded = round(subtotal(confirmed) - subtotal(original))
   return {
     upsellAmount: round(upsellAmount),
     crossSellAmount: round(crossSellAmount),
+    upgradeAmount: round(upgradeAmount),
     downSellAmount: round(downSellAmount),
+    valueAdded,
+    netValueAdded: round(Math.max(0, valueAdded)),
   }
 }
 

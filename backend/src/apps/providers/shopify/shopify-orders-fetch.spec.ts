@@ -38,6 +38,7 @@ describe('GraphQL pagination mapping', () => {
                 createdAt: '2026-10-13T10:00:00Z',
                 currencyCode: 'TND',
                 totalPriceSet: { shopMoney: { amount: '10.0', currencyCode: 'TND' } },
+                totalShippingPriceSet: { shopMoney: { amount: '7.000', currencyCode: 'TND' } },
                 lineItems: { edges: [] },
               },
             },
@@ -58,6 +59,9 @@ describe('GraphQL pagination mapping', () => {
     // graphqlOrderToRestLike already applied — page.orders are rest-like
     expect((page.orders[0] as { id: string }).id).toBe('1001')
     void rest
+    const normalized = mapShopifyOrder(page.orders[0])
+    expect(normalized.shippingFee).toBe(7)
+    expect(normalized.total).toBe(10)
   })
 })
 

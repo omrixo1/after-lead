@@ -304,6 +304,7 @@ export type ConfirmationOrderCard = {
     imageUrl: string | null
     lineTotal: number
     variantId?: string | null
+    productId?: string | null
     mappingStatus?: 'MAPPED' | 'UNMAPPED'
   }>
   subtotal: number
@@ -666,7 +667,7 @@ export const OUTCOME_LABELS: Record<string, string> = {
   price_refuse: 'Refus prix',
   delivery_refuse: 'Refus livraison',
   fake_number: 'Faux numéro',
-  wrong_number: 'Mauvais numéro',
+  wrong_number: 'Faux numéro',
   duplicate: 'Doublon',
   product_unavailable: 'Produit indisponible',
   out_of_zone: 'Hors zone',

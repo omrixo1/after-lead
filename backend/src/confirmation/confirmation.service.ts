@@ -44,6 +44,7 @@ import {
   addMinutesClampedToWorkday,
   resolveRecallAt,
 } from './confirmation-schedule'
+import { UpsellPointsService } from './upsell-points.service'
 import {
   DEFAULT_CONFIRMATION_SETTINGS,
   DEFAULT_PRIORITY_WEIGHTS,
@@ -81,6 +82,7 @@ export class ConfirmationService {
     @Optional() private readonly stock?: StockService,
     @Optional() @Inject(forwardRef(() => ShipperService)) private readonly shipper?: ShipperService,
     @Optional() private readonly assignments?: AssignmentService,
+    @Optional() private readonly upsellPoints?: UpsellPointsService,
   ) {
     this.stock?.setQueueEvents(this.queueEvents)
   }
@@ -641,6 +643,17 @@ export class ConfirmationService {
         appliedStatus = tr.appliedStatus
         if (appliedStatus === OrderStatus.CONFIRMED) {
           void this.shipper?.maybeAutoSend(args.tenantId, order.id).catch(() => undefined)
+          void this.upsellPoints
+            ?.onConfirmed({
+              tenantId: args.tenantId,
+              orderId: order.id,
+              agentUserId: args.agentUserId,
+            })
+            .catch((err) =>
+              this.logger.warn(
+                `upsell points: ${err instanceof Error ? err.message : String(err)}`,
+              ),
+            )
         }
         if (tr.shortages?.length) {
           stockShortages = tr.shortages
@@ -651,6 +664,13 @@ export class ConfirmationService {
               where: { id: order.id },
               data: { confirmedAt: now },
             })
+            void this.upsellPoints
+              ?.onConfirmed({
+                tenantId: args.tenantId,
+                orderId: order.id,
+                agentUserId: args.agentUserId,
+              })
+              .catch(() => undefined)
           }
         }
       } else {
@@ -1320,12 +1340,9 @@ export class ConfirmationService {
         reason = reason || 'delivery_refuse'
         break
       case 'fake_number':
+      case 'wrong_number': // alias historique → Faux numéro
         nextStatus = OrderStatus.CANCELLED
-        reason = reason || 'fake_number'
-        break
-      case 'wrong_number':
-        nextStatus = OrderStatus.CANCELLED
-        reason = reason || 'wrong_number'
+        reason = 'fake_number'
         break
       case 'duplicate':
         nextStatus = OrderStatus.CANCELLED
@@ -1522,6 +1539,7 @@ export class ConfirmationService {
       )
       data.upsellAmount = new Prisma.Decimal(delta.upsellAmount)
       data.crossSellAmount = new Prisma.Decimal(delta.crossSellAmount)
+      data.upgradeAmount = new Prisma.Decimal(delta.upgradeAmount)
       data.downSellAmount = new Prisma.Decimal(delta.downSellAmount)
       data.sellChangeAgentId = agentUserId
     }
@@ -1589,7 +1607,29 @@ export class ConfirmationService {
 
     const lines = Array.isArray(order.lines) ? (order.lines as StoredOrderLine[]) : []
     const subtotal = lines.reduce((s, l) => s + Number(l.quantity) * Number(l.unitPrice), 0)
-    const shippingFee = Number(order.shippingFee)
+    let shippingFee = Number(order.shippingFee)
+    // Canal sans frais (ex. GraphQL shopMoney mal lu) → défaut Création de commande.
+    if (!Number.isFinite(shippingFee) || shippingFee <= 0) {
+      const inv = await this.prisma.tenantInventorySettings.findUnique({
+        where: { tenantId },
+        select: { manualOrderShippingFee: true },
+      })
+      const fallback = Number(inv?.manualOrderShippingFee ?? 0)
+      if (fallback > 0) {
+        shippingFee = fallback
+        const nextTotal = Math.round((subtotal + shippingFee) * 1000) / 1000
+        await this.prisma.order.update({
+          where: { id: orderId },
+          data: {
+            shippingFee: new Prisma.Decimal(shippingFee),
+            total: new Prisma.Decimal(nextTotal),
+          },
+        })
+        ;(order as { shippingFee: Prisma.Decimal; total: Prisma.Decimal }).shippingFee =
+          new Prisma.Decimal(shippingFee)
+        ;(order as { total: Prisma.Decimal }).total = new Prisma.Decimal(nextTotal)
+      }
+    }
     const ageMs = Date.now() - order.createdAt.getTime()
 
     const variantIds = [
@@ -1623,14 +1663,16 @@ export class ConfirmationService {
                 id: true,
                 title: true,
                 imageUrl: true,
-                product: { select: { title: true, imageUrl: true } },
+                productId: true,
+                product: { select: { id: true, title: true, imageUrl: true } },
               },
             })
           : Promise.resolve([] as Array<{
               id: string
               title: string | null
               imageUrl: string | null
-              product: { title: string; imageUrl: string | null }
+              productId: string
+              product: { id: string; title: string; imageUrl: string | null }
             }>),
         this.prisma.order.findMany({
           where: {
@@ -1681,11 +1723,15 @@ export class ConfirmationService {
     const slaBreach =
       order.status === OrderStatus.PENDING && ageMs > slaMsFromHours(settings.slaHours)
 
-    const catalogByVariant = new Map<string, { title: string; imageUrl: string | null }>()
+    const catalogByVariant = new Map<
+      string,
+      { title: string; imageUrl: string | null; productId: string }
+    >()
     for (const v of variants) {
       catalogByVariant.set(v.id, {
         title: v.product.title + (v.title ? ` — ${v.title}` : ''),
         imageUrl: v.imageUrl || v.product.imageUrl || null,
+        productId: v.productId,
       })
     }
 
@@ -1875,6 +1921,7 @@ export class ConfirmationService {
             imageUrl: l.catalogImageUrl || l.imageUrl || catalog?.imageUrl || null,
             lineTotal: Number(l.quantity) * Number(l.unitPrice),
             variantId: l.variantId ?? null,
+            productId: l.productId ?? catalog?.productId ?? null,
             mappingStatus:
               l.mappingStatus ?? (l.variantId ? 'MAPPED' : 'UNMAPPED'),
             lineType: l.lineType ?? 'PRODUCT',
@@ -1882,7 +1929,7 @@ export class ConfirmationService {
         }),
         subtotal,
         shippingFee,
-        total: Number(order.total),
+        total: Math.round((subtotal + shippingFee) * 1000) / 1000,
         relatedOrders: relatedOrders.map((r) => ({
           id: r.id,
           externalNumber: r.externalNumber,

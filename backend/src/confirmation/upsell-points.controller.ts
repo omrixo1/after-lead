@@ -1,0 +1,204 @@
+import {
+  Body,
+  Controller,
+  Get,
+  Param,
+  Patch,
+  Post,
+  Query,
+  Req,
+  UseGuards,
+} from '@nestjs/common'
+import { MembershipRole, UpsellValidateOn } from '@prisma/client'
+import type { Request } from 'express'
+import {
+  IsArray,
+  IsBoolean,
+  IsEnum,
+  IsInt,
+  IsNumber,
+  IsOptional,
+  IsString,
+  MaxLength,
+  Min,
+  ValidateIf,
+} from 'class-validator'
+
+import type { JwtPayloadUser } from '../auth/strategies/jwt.strategy'
+import { TOKEN_AUDIENCE_APP } from '../auth/token-audience'
+import { RequireAudience } from '../common/decorators/require-audience.decorator'
+import { SkipTenantCheck } from '../common/decorators/skip-tenant.decorator'
+import { TenantRoles } from '../common/decorators/tenant-roles.decorator'
+import { TenantRoleGuard } from '../common/guards/tenant-role.guard'
+import { TenantContextService } from '../common/tenant/tenant-context.service'
+import { UpsellPointsService } from './upsell-points.service'
+
+type AuthedRequest = Request & { user: JwtPayloadUser }
+
+const ALL = [
+  MembershipRole.OWNER,
+  MembershipRole.TENANT_ADMIN,
+  MembershipRole.AGENT,
+] as const
+
+const MANAGERS = [MembershipRole.OWNER, MembershipRole.TENANT_ADMIN] as const
+
+class PublishRulesDto {
+  @IsOptional() @IsNumber() @Min(0) pointsPerTndAdded?: number
+  @IsOptional() @IsInt() @Min(0) fixedPointsQuantityUpsell?: number
+  @IsOptional() @IsInt() @Min(0) fixedPointsCrossSell?: number
+  @IsOptional() @IsInt() @Min(0) fixedPointsUpgrade?: number
+  @IsOptional() @IsArray() productBonuses?: Array<{
+    productId?: string
+    variantId?: string
+    sku?: string
+    points: number
+  }>
+  @IsOptional()
+  @ValidateIf((_, v) => v !== null)
+  @IsInt()
+  @Min(1)
+  dailyCap?: number | null
+  @IsOptional()
+  @ValidateIf((_, v) => v !== null)
+  @IsInt()
+  @Min(1)
+  monthlyCap?: number | null
+  @IsOptional() @IsNumber() @Min(0) tndPerPoint?: number
+  @IsOptional() @IsEnum(UpsellValidateOn) validateOn?: UpsellValidateOn
+  @IsOptional() @IsString() validFrom?: string
+}
+
+class AdjustDto {
+  @IsString() orderId!: string
+  @IsString() agentUserId!: string
+  @IsNumber() points!: number
+  @IsString() @MaxLength(500) reason!: string
+}
+
+class OfferDto {
+  @IsString() sourceProductId!: string
+  @IsString() offerVariantId!: string
+  @IsOptional() @IsString() label?: string | null
+  @IsOptional() @IsInt() sortOrder?: number
+  @IsOptional() @IsBoolean() active?: boolean
+}
+
+@Controller('confirmation/upsell-points')
+@SkipTenantCheck()
+@RequireAudience(TOKEN_AUDIENCE_APP)
+@UseGuards(TenantRoleGuard)
+export class UpsellPointsController {
+  constructor(
+    private readonly tenantContext: TenantContextService,
+    private readonly points: UpsellPointsService,
+  ) {}
+
+  @Get('me')
+  @TenantRoles(...ALL)
+  async me(@Req() req: AuthedRequest) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    return this.points.myHistory(tenantId, req.user.sub)
+  }
+
+  @Get('me/summary')
+  @TenantRoles(...ALL)
+  async summary(@Req() req: AuthedRequest) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    const [usage, rank] = await Promise.all([
+      this.points.agentUsage(tenantId, req.user.sub),
+      this.points.agentRank(tenantId, req.user.sub),
+    ])
+    return { ...usage, ...rank }
+  }
+
+  @Get('preview/:orderId')
+  @TenantRoles(...ALL)
+  async preview(@Req() req: AuthedRequest, @Param('orderId') orderId: string) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    return this.points.preview(tenantId, req.user.sub, orderId)
+  }
+
+  @Get('offers')
+  @TenantRoles(...ALL)
+  async offers(
+    @Req() req: AuthedRequest,
+    @Query('productIds') productIds?: string,
+  ) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    const ids = (productIds ?? '')
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean)
+    return this.points.listOffers(tenantId, ids)
+  }
+
+  @Get('rules')
+  @TenantRoles(...MANAGERS)
+  async rules(@Req() req: AuthedRequest) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    const [active, history] = await Promise.all([
+      this.points.getActiveRules(tenantId),
+      this.points.listRuleHistory(tenantId),
+    ])
+    return { active, history }
+  }
+
+  @Post('rules')
+  @TenantRoles(...MANAGERS)
+  async publish(@Req() req: AuthedRequest, @Body() dto: PublishRulesDto) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    return this.points.publishRules(tenantId, req.user.sub, dto)
+  }
+
+  @Get('leaderboard')
+  @TenantRoles(...MANAGERS)
+  async leaderboard(@Req() req: AuthedRequest) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    return this.points.leaderboard(tenantId)
+  }
+
+  @Post('adjust')
+  @TenantRoles(...MANAGERS)
+  async adjust(@Req() req: AuthedRequest, @Body() dto: AdjustDto) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    return this.points.adjust({
+      tenantId,
+      orderId: dto.orderId,
+      agentUserId: dto.agentUserId,
+      actorUserId: req.user.sub,
+      points: dto.points,
+      reason: dto.reason,
+    })
+  }
+
+  @Post('offers')
+  @TenantRoles(...MANAGERS)
+  async upsertOffer(@Req() req: AuthedRequest, @Body() dto: OfferDto) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    return this.points.upsertOffer(tenantId, dto)
+  }
+
+  @Patch('offers/:id')
+  @TenantRoles(...MANAGERS)
+  async patchOffer(
+    @Req() req: AuthedRequest,
+    @Param('id') id: string,
+    @Body() dto: Partial<OfferDto>,
+  ) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    // Reuse upsert via fetch
+    const existing = await this.points.listOffers(tenantId, [
+      dto.sourceProductId ?? '',
+    ])
+    void existing
+    void id
+    return this.points.upsertOffer(tenantId, {
+      sourceProductId: dto.sourceProductId!,
+      offerVariantId: dto.offerVariantId!,
+      label: dto.label,
+      sortOrder: dto.sortOrder,
+      active: dto.active,
+    })
+  }
+}

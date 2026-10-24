@@ -37,6 +37,7 @@ export const FINAL_OUTCOMES: ReadonlySet<string> = new Set([
   'price_refuse',
   'delivery_refuse',
   'fake_number',
+  /** @deprecated alias de fake_number — conservé pour lecture legacy */
   'wrong_number',
   'duplicate',
   'out_of_zone',

@@ -6,6 +6,7 @@ import {
   OnModuleInit,
   Optional,
 } from '@nestjs/common'
+import { ModuleRef } from '@nestjs/core'
 import { OrderReturnReason, OrderStatus, Prisma, StockSourceMode } from '@prisma/client'
 
 import { transitionAllowed } from '../apps/core/lifecycle'
@@ -13,6 +14,7 @@ import { isReservedStatus, type StoredOrderLine } from '../inventory/inventory.t
 import { InventorySettingsService } from '../inventory/inventory-settings.service'
 import { StockService } from '../inventory/stock.service'
 import { PrismaService } from '../prisma/prisma.service'
+import { UpsellPointsService } from '../confirmation/upsell-points.service'
 import { appendOrderEvents, eventsForTransition, productIdsFromLines } from './order-domain-events'
 import { OrderOutboxService } from './order-outbox.service'
 import { firstEnabledStageId, resolveStageAssignment } from './order-stages'
@@ -40,6 +42,7 @@ export class OrderTransitionService implements OnModuleInit {
     private readonly prisma: PrismaService,
     private readonly stock: StockService,
     private readonly inventorySettings: InventorySettingsService,
+    private readonly moduleRef: ModuleRef,
     @Optional() private readonly outbox?: OrderOutboxService,
     @Optional() private readonly stockRuleService?: StockRuleService,
   ) {}
@@ -83,6 +86,10 @@ export class OrderTransitionService implements OnModuleInit {
       }
     }
 
+    if (!ctx.tx && result.fromStatus !== result.appliedStatus) {
+      void this.notifyUpsellPoints(ctx.tenantId, orderId, result.appliedStatus, ctx)
+    }
+
     return {
       orderId: result.orderId,
       fromStatus: result.fromStatus,
@@ -91,6 +98,38 @@ export class OrderTransitionService implements OnModuleInit {
       appliedStatus: result.appliedStatus,
       shortages: result.shortages,
       lines: result.lines,
+    }
+  }
+
+  private async notifyUpsellPoints(
+    tenantId: string,
+    orderId: string,
+    toStatus: OrderStatus,
+    ctx: TransitionContext,
+  ) {
+    try {
+      const upsell = this.moduleRef.get(UpsellPointsService, { strict: false })
+      let partialRatio: number | undefined
+      if (toStatus === OrderStatus.PARTIALLY_DELIVERED && ctx.partialDelivery?.accepted?.length) {
+        const order = await this.prisma.order.findUnique({
+          where: { id: orderId },
+          select: { lines: true, total: true, shippingFee: true },
+        })
+        const lines = Array.isArray(order?.lines) ? (order!.lines as StoredOrderLine[]) : []
+        const fullQty = lines.reduce((s, l) => s + Number(l.quantity ?? 0), 0)
+        const kept = ctx.partialDelivery.accepted.reduce((s, a) => s + a.quantity, 0)
+        partialRatio = fullQty > 0 ? kept / fullQty : 0.5
+      }
+      await upsell?.onOrderStatusChange({
+        tenantId,
+        orderId,
+        toStatus,
+        partialRatio,
+      })
+    } catch (err) {
+      this.logger.warn(
+        `upsell points status: ${err instanceof Error ? err.message : String(err)}`,
+      )
     }
   }
 

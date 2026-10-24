@@ -30,6 +30,7 @@ import {
   Printer,
   ShoppingBag,
   SkipForward,
+  Sparkles,
   Square,
   StickyNote,
   Target,
@@ -105,6 +106,14 @@ import {
   type TenantConfirmationSettings,
 } from '@/lib/confirmation-api'
 import { formatOrderRef } from '@/lib/format-order-ref'
+import {
+  fetchUpsellOffers,
+  fetchUpsellPreview,
+  fetchUpsellSummary,
+  type UpsellOffer,
+  type UpsellPreview,
+  type UpsellSummary,
+} from '@/lib/upsell-points-api'
 import { cn } from '@/lib/utils'
 import { dt, dtFont, statusTone } from '@/components/data-table'
 /** Options de rappel (un clic = planifié). « Ce soir » = fin des horaires
@@ -213,7 +222,6 @@ const COMPACT_OUTCOMES: Array<{
   { outcome: 'out_of_zone', label: 'Hors zone', Icon: MapPinOff },
   { outcome: 'cancelled', reason: 'do_not_call', label: 'Ne pas appeler', Icon: BellOff },
   { outcome: 'delivery_refuse', label: 'Refus livraison', Icon: Package },
-  { outcome: 'wrong_number', label: 'Mauvais numéro', Icon: PhoneMissed },
   { outcome: 'product_unavailable', label: 'Produit indisponible', Icon: PackageX },
   { outcome: 'test_order', label: 'Commande test', Icon: FlaskConical },
 ]
@@ -881,6 +889,11 @@ export function ConfirmationQueuePage() {
   const [addOpen, setAddOpen] = useState(false)
   const [addQuery, setAddQuery] = useState('')
   const [addResults, setAddResults] = useState<VariantSearchHit[]>([])
+  const [upsellPreview, setUpsellPreview] = useState<UpsellPreview | null>(null)
+  const [upsellSummary, setUpsellSummary] = useState<UpsellSummary | null>(null)
+  const [offersOpen, setOffersOpen] = useState(false)
+  const [offers, setOffers] = useState<UpsellOffer[]>([])
+  const [offersLoading, setOffersLoading] = useState(false)
   const [endSummary, setEndSummary] = useState<SessionEndSummary | null>(null)
   const [customCallback, setCustomCallback] = useState('')
   const [undo, setUndo] = useState<UndoToast | null>(null)
@@ -1441,6 +1454,7 @@ export function ConfirmationQueuePage() {
         unitPrice: l.unitPrice,
         imageUrl: l.imageUrl ?? undefined,
         variantId: l.variantId ?? undefined,
+        productId: l.productId ?? undefined,
         mappingStatus: l.mappingStatus ?? undefined,
       })),
     })
@@ -1477,12 +1491,32 @@ export function ConfirmationQueuePage() {
         imageUrl: hit.imageUrl ?? hit.product.imageUrl ?? null,
         lineTotal: hit.price ?? 0,
         variantId: hit.id,
+        productId: hit.product.id,
         mappingStatus: 'MAPPED',
       },
     ])
     setAddOpen(false)
     setAddQuery('')
     setAddResults([])
+  }
+
+  function addOfferLine(offer: UpsellOffer) {
+    if (!order || !offer.variant) return
+    const hit: VariantSearchHit = {
+      id: offer.variant.id,
+      title: offer.variant.variantTitle || 'Default Title',
+      sku: null,
+      imageUrl: offer.variant.imageUrl,
+      price: offer.variant.unitPrice,
+      available: 1,
+      product: {
+        id: offer.variant.productId,
+        title: offer.label || offer.variant.title,
+        imageUrl: offer.variant.imageUrl,
+      },
+    }
+    addSearchedLine(hit)
+    setOffersOpen(false)
   }
 
   /** Recherche produits pour « + Ajouter un produit » (débounce léger). */
@@ -1506,6 +1540,62 @@ export function ConfirmationQueuePage() {
       window.clearTimeout(id)
     }
   }, [token, addOpen, addQuery])
+
+  useEffect(() => {
+    if (!token) return
+    let cancelled = false
+    void fetchUpsellSummary(token)
+      .then((s) => {
+        if (!cancelled) setUpsellSummary(s)
+      })
+      .catch(() => {
+        if (!cancelled) setUpsellSummary(null)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [token, state?.session?.confirmedCount])
+
+  useEffect(() => {
+    if (!token || !order?.id) {
+      setUpsellPreview(null)
+      return
+    }
+    let cancelled = false
+    const id = window.setTimeout(() => {
+      void fetchUpsellPreview(token, order.id)
+        .then((p) => {
+          if (!cancelled) setUpsellPreview(p)
+        })
+        .catch(() => {
+          if (!cancelled) setUpsellPreview(null)
+        })
+    }, 200)
+    return () => {
+      cancelled = true
+      window.clearTimeout(id)
+    }
+  }, [token, order?.id, order?.lines, order?.subtotal])
+
+  async function openOffers() {
+    if (!token || !order) return
+    setOffersOpen(true)
+    setOffersLoading(true)
+    const productIds = [
+      ...new Set(
+        order.lines
+          .map((l) => l.productId)
+          .filter((id): id is string => Boolean(id)),
+      ),
+    ]
+    try {
+      setOffers(productIds.length ? await fetchUpsellOffers(token, productIds) : [])
+    } catch {
+      setOffers([])
+    } finally {
+      setOffersLoading(false)
+    }
+  }
 
   function startAddressEdit() {
     if (!order) return
@@ -1714,6 +1804,36 @@ export function ConfirmationQueuePage() {
         </div>
 
         <div className="ms-auto flex flex-wrap items-center gap-2">
+          {upsellSummary ? (
+            <Link
+              to="/app/orders/mes-points"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-amber-200/80 bg-amber-50/80 px-2.5 py-1.5 text-[12px] font-medium text-amber-900 transition-colors hover:bg-amber-100/80 dark:border-amber-500/25 dark:bg-amber-500/10 dark:text-amber-100 dark:hover:bg-amber-500/15"
+              title="Mes points upsell"
+            >
+              <Sparkles className="size-3.5 shrink-0" />
+              <span>
+                Mes points :{' '}
+                <span className="tabular-nums">
+                  {Math.round(upsellSummary.validatedPoints)}
+                </span>{' '}
+                validés ·{' '}
+                <span className="tabular-nums">
+                  {Math.round(upsellSummary.pendingPoints)}
+                </span>{' '}
+                en attente
+                {upsellSummary.rank != null ? (
+                  <>
+                    {' '}
+                    · #{upsellSummary.rank}
+                    {upsellSummary.totalAgents
+                      ? `/${upsellSummary.totalAgents}`
+                      : ''}{' '}
+                    ce mois
+                  </>
+                ) : null}
+              </span>
+            </Link>
+          ) : null}
           <button
             type="button"
             onClick={() => {
@@ -2268,14 +2388,24 @@ export function ConfirmationQueuePage() {
                     </button>
                   </div>
                 ) : (
-                  <button
-                    type="button"
-                    onClick={() => setAddOpen(true)}
-                    className="mt-2 inline-flex h-9 items-center gap-1.5 rounded-lg border border-dashed border-neutral-300 px-3 text-[13px] font-medium text-neutral-600 transition-colors hover:bg-neutral-50 dark:border-white/15 dark:text-neutral-300 dark:hover:bg-white/[0.04]"
-                  >
-                    <Plus className="size-4" />
-                    Ajouter un produit
-                  </button>
+                  <div className="mt-2 flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setAddOpen(true)}
+                      className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-dashed border-neutral-300 px-3 text-[13px] font-medium text-neutral-600 transition-colors hover:bg-neutral-50 dark:border-white/15 dark:text-neutral-300 dark:hover:bg-white/[0.04]"
+                    >
+                      <Plus className="size-4" />
+                      Ajouter un produit
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void openOffers()}
+                      className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-amber-300/80 bg-amber-50/70 px-3 text-[13px] font-medium text-amber-900 transition-colors hover:bg-amber-100/80 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-100 dark:hover:bg-amber-500/15"
+                    >
+                      <Sparkles className="size-4" />
+                      Proposer une offre
+                    </button>
+                  </div>
                 )}
 
                 <div className="mt-2 space-y-1 border-t border-neutral-100 pt-2 text-[13px] dark:border-white/[0.06]">
@@ -2291,10 +2421,22 @@ export function ConfirmationQueuePage() {
                       {money(order.shippingFee, order.currency)}
                     </span>
                   </div>
-                  <div className="flex items-center justify-between pt-1">
-                    <span className={cn('text-[15px] font-semibold', dt.primary)}>Total à encaisser</span>
-                    <span className={cn('text-[20px] font-bold tabular-nums', dt.primary, dt.nums)}>
-                      {money(order.total, order.currency)}
+                  <div className="flex items-center justify-between gap-2 pt-1">
+                    <span className={cn('text-[15px] font-semibold', dt.primary)}>
+                      Total à encaisser
+                    </span>
+                    <span className="flex items-center gap-2">
+                      {upsellPreview && upsellPreview.totalPoints > 0 ? (
+                        <span
+                          className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] font-semibold text-emerald-800 dark:bg-emerald-500/20 dark:text-emerald-200"
+                          title="Points en attente si confirmation (hors livraison)"
+                        >
+                          +{Math.round(upsellPreview.totalPoints)} pts en attente
+                        </span>
+                      ) : null}
+                      <span className={cn('text-[20px] font-bold tabular-nums', dt.primary, dt.nums)}>
+                        {money(order.total, order.currency)}
+                      </span>
                     </span>
                   </div>
                 </div>
@@ -2684,6 +2826,70 @@ export function ConfirmationQueuePage() {
           </button>
         </div>
       ) : null}
+
+      <Dialog open={offersOpen} onOpenChange={setOffersOpen}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>Proposer une offre</DialogTitle>
+            <DialogDescription>
+              Compléments et packs configurés pour les produits du panier.
+            </DialogDescription>
+          </DialogHeader>
+          {offersLoading ? (
+            <p className="flex items-center gap-2 text-[13px] text-neutral-500">
+              <Loader2 className="size-4 animate-spin" /> Chargement…
+            </p>
+          ) : offers.length === 0 ? (
+            <p className="text-[13px] text-neutral-500">
+              Aucune offre configurée pour ce panier. Définissez-les dans Réglages → Confirmation →
+              Points & primes (produits complémentaires).
+            </p>
+          ) : (
+            <ul className="max-h-72 space-y-2 overflow-auto">
+              {offers.map((o) => (
+                <li key={o.id}>
+                  <button
+                    type="button"
+                    disabled={!o.variant || busy}
+                    onClick={() => addOfferLine(o)}
+                    className="flex w-full items-center gap-3 rounded-lg border border-neutral-200 px-3 py-2 text-start transition-colors hover:bg-neutral-50 disabled:opacity-50 dark:border-white/10 dark:hover:bg-white/[0.04]"
+                  >
+                    {o.variant?.imageUrl ? (
+                      <img
+                        src={o.variant.imageUrl}
+                        alt=""
+                        className="size-10 shrink-0 rounded-md object-cover"
+                      />
+                    ) : (
+                      <span className="inline-flex size-10 shrink-0 items-center justify-center rounded-md bg-neutral-100 dark:bg-white/10">
+                        <Package className="size-4 text-neutral-400" />
+                      </span>
+                    )}
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-[13px] font-medium">
+                        {o.label || o.variant?.title || 'Offre'}
+                      </span>
+                      {o.variant ? (
+                        <span className="text-[12px] tabular-nums text-neutral-500">
+                          {money(o.variant.unitPrice, order?.currency ?? 'TND')}
+                        </span>
+                      ) : (
+                        <span className="text-[12px] text-red-600">Variante introuvable</span>
+                      )}
+                    </span>
+                    <Plus className="size-4 shrink-0 text-emerald-600" />
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={() => setOffersOpen(false)}>
+              Fermer
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       {helpOpen ? (
         <div

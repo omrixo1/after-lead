@@ -15,6 +15,7 @@ import {
 import { formatOrderRef } from '@/lib/format-order-ref'
 import { useI18n } from '@/lib/i18n'
 import { fetchQcItems, type QcItemsResponse } from '@/lib/inventory-api'
+import { fetchUpsellLeaderboard } from '@/lib/upsell-points-api'
 import { cn } from '@/lib/utils'
 import { PriorityCriteriaDialog } from '@/pages/orders/confirmation-priority-criteria'
 import { currentAppDateLocale } from '@/lib/date-format'
@@ -48,6 +49,9 @@ export function ConfirmationSupervisorPage() {
   const { t } = useI18n()
   const [board, setBoard] = useState<SupervisorBoard | null>(null)
   const [qc, setQc] = useState<QcItemsResponse | null>(null)
+  const [leaderboard, setLeaderboard] = useState<
+    Awaited<ReturnType<typeof fetchUpsellLeaderboard>>
+  >([])
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [orderDialogOpen, setOrderDialogOpen] = useState(false)
@@ -60,6 +64,9 @@ export function ConfirmationSupervisorPage() {
     void fetchQcItems(token)
       .then(setQc)
       .catch(() => undefined)
+    void fetchUpsellLeaderboard(token)
+      .then(setLeaderboard)
+      .catch(() => setLeaderboard([]))
   }
 
   useEffect(() => {
@@ -160,6 +167,44 @@ export function ConfirmationSupervisorPage() {
           >
             {t('supervision.qcView')}
           </Link>
+        </div>
+      ) : null}
+
+      {leaderboard.length > 0 ? (
+        <div className="overflow-x-auto rounded-xl border border-neutral-200 dark:border-white/10">
+          <div className="border-b border-neutral-100 px-3 py-2 text-[13px] font-semibold dark:border-white/[0.06]">
+            Classement points (mois) — validés · acceptation offres · retour upsell
+          </div>
+          <table className="w-full text-left text-[13px]">
+            <thead className="border-b border-neutral-200 bg-[#fafafa] text-[11px] font-medium uppercase tracking-wide text-neutral-500 dark:border-white/[0.08] dark:bg-white/[0.03]">
+              <tr>
+                <th className="px-3 py-2">#</th>
+                <th className="px-3 py-2">Agent</th>
+                <th className="px-3 py-2 text-end">Points</th>
+                <th className="px-3 py-2 text-end">Valeur +</th>
+                <th className="px-3 py-2 text-end">Accept. offres</th>
+                <th className="px-3 py-2 text-end">Retour upsell</th>
+              </tr>
+            </thead>
+            <tbody>
+              {leaderboard.map((row) => (
+                <tr key={row.agentUserId} className="border-t border-neutral-100 dark:border-white/[0.06]">
+                  <td className="px-3 py-2 tabular-nums">{row.rank}</td>
+                  <td className="px-3 py-2 font-medium">{row.name}</td>
+                  <td className="px-3 py-2 text-end tabular-nums">{Math.round(row.points)}</td>
+                  <td className="px-3 py-2 text-end tabular-nums">
+                    {row.addedValueTnd.toFixed(3)} TND
+                  </td>
+                  <td className="px-3 py-2 text-end tabular-nums">
+                    {row.offerAcceptRate != null ? `${row.offerAcceptRate}%` : '—'}
+                  </td>
+                  <td className="px-3 py-2 text-end tabular-nums">
+                    {row.upsoldReturnRate != null ? `${row.upsoldReturnRate}%` : '—'}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
         </div>
       ) : null}
 
