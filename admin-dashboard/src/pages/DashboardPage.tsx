@@ -1,4 +1,4 @@
-import { Building2, Shield, Users } from 'lucide-react'
+import { Building2, Sparkles, Shield, Users } from 'lucide-react'
 import { Link } from 'react-router-dom'
 
 import { useAuth } from '@/auth/AuthProvider'
@@ -21,7 +21,7 @@ import {
   TableRow,
 } from '@/components/ui/table'
 import { academyCard } from '@/lib/academy-ui'
-import { useAdminOverview } from '@/lib/queries'
+import { useAdminOverview, usePlatformAiUsage } from '@/lib/queries'
 import { cn, formatDate } from '@/lib/utils'
 
 function MetricCard({
@@ -54,6 +54,7 @@ function MetricCard({
 export function DashboardPage() {
   const { token } = useAuth()
   const { data, isLoading, error } = useAdminOverview(token)
+  const ai = usePlatformAiUsage(token)
 
   return (
     <div className="space-y-6">
@@ -66,7 +67,7 @@ export function DashboardPage() {
         </p>
       ) : null}
 
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <MetricCard
           label="Tenants"
           value={isLoading ? '…' : String(data?.tenantCount ?? 0)}
@@ -85,7 +86,68 @@ export function DashboardPage() {
           hint="Admins console (hors liste ERP)"
           icon={Shield}
         />
+        <MetricCard
+          label="Messages IA (mois)"
+          value={ai.isLoading ? '…' : String(ai.data?.totals.messages ?? 0)}
+          hint="Assistant marchand — quota plan"
+          icon={Sparkles}
+        />
       </div>
+
+      <Card className={cn(academyCard, 'gap-0 py-0')}>
+        <CardHeader className="border-b border-border/60 pb-3 pt-4">
+          <CardTitle>Usage IA par tenant</CardTitle>
+          <CardDescription>Messages et tokens ce mois (assistant marchand)</CardDescription>
+        </CardHeader>
+        <CardContent className="px-0 pb-0 pt-0">
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Tenant</TableHead>
+                <TableHead>Plan</TableHead>
+                <TableHead>Messages</TableHead>
+                <TableHead>Tokens</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {ai.isLoading ? (
+                <TableRow>
+                  <TableCell colSpan={4} className="py-8 text-center text-muted-foreground">
+                    Chargement…
+                  </TableCell>
+                </TableRow>
+              ) : ai.data?.tenants.length ? (
+                ai.data.tenants.map((row) => (
+                  <TableRow key={row.tenantId}>
+                    <TableCell>
+                      <span className="block font-medium">{row.name}</span>
+                      {row.slug ? (
+                        <span className="text-xs text-muted-foreground">{row.slug}</span>
+                      ) : null}
+                    </TableCell>
+                    <TableCell>
+                      <Badge variant="secondary">{row.plan}</Badge>
+                    </TableCell>
+                    <TableCell className="tabular-nums">
+                      {row.messages} / {row.messagesLimit}
+                    </TableCell>
+                    <TableCell className="tabular-nums text-muted-foreground">
+                      {row.tokens.toLocaleString('fr-FR')} /{' '}
+                      {row.tokensLimit.toLocaleString('fr-FR')}
+                    </TableCell>
+                  </TableRow>
+                ))
+              ) : (
+                <TableRow>
+                  <TableCell colSpan={4} className="py-8 text-center text-muted-foreground">
+                    Aucun usage IA ce mois.
+                  </TableCell>
+                </TableRow>
+              )}
+            </TableBody>
+          </Table>
+        </CardContent>
+      </Card>
 
       <Card className={cn(academyCard, 'gap-0 py-0')}>
         <CardHeader className="border-b border-border/60 pb-3 pt-4">

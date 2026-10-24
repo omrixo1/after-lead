@@ -341,9 +341,6 @@ export function SettingsIntegrationDetailPage() {
                   </span>
                 ) : null}
               </div>
-              <p className="mt-0.5 text-[13px] text-neutral-500 dark:text-neutral-400">
-                {entry.description}
-              </p>
             </div>
           </header>
 

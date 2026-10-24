@@ -1,0 +1,263 @@
+import { Injectable } from '@nestjs/common'
+import { AiMessageRole, MembershipRole } from '@prisma/client'
+
+import { AI_MAX_HISTORY_MESSAGES, estimateTokens } from './ai.constants'
+import { AiConversationService } from './ai-conversation.service'
+import { AiLlmClient, type AnthropicMessage } from './ai-llm.client'
+import { userAsksForPhone } from './ai-masking'
+import { buildSystemPrompt } from './ai-prompt'
+import { AiQuotaService } from './ai-quota.service'
+import {
+  AiToolsService,
+  type AiEntityChip,
+  type AiToolActor,
+} from './ai-tools.service'
+
+export type ChatStreamEvent =
+  | { type: 'meta'; conversationId: string }
+  | { type: 'delta'; text: string }
+  | {
+      type: 'done'
+      messageId: string
+      content: string
+      entities: AiEntityChip[]
+      quota: Awaited<ReturnType<AiQuotaService['snapshot']>>
+    }
+  | { type: 'error'; message: string; code?: string }
+
+@Injectable()
+export class AiChatService {
+  constructor(
+    private readonly conversations: AiConversationService,
+    private readonly tools: AiToolsService,
+    private readonly llm: AiLlmClient,
+    private readonly quota: AiQuotaService,
+  ) {}
+
+  async chat(args: {
+    tenantId: string
+    userId: string
+    role: MembershipRole | null
+    permissions: string[]
+    firstName: string
+    locale: 'fr' | 'en' | 'ar'
+    pagePath?: string
+    conversationId?: string | null
+    message: string
+    mentions?: Array<{ type: string; id: string; label: string }>
+    signal?: AbortSignal
+    onEvent: (ev: ChatStreamEvent) => void
+  }) {
+    await this.quota.assertWithinQuota(args.tenantId)
+
+    let conversationId = args.conversationId ?? null
+    if (!conversationId) {
+      const created = await this.conversations.create(
+        args.tenantId,
+        args.userId,
+        this.draftTitle(args.message),
+      )
+      conversationId = created.id
+    } else {
+      await this.conversations.requireOwned(
+        args.tenantId,
+        args.userId,
+        conversationId,
+      )
+    }
+
+    args.onEvent({ type: 'meta', conversationId })
+
+    const mentionPrefix =
+      args.mentions && args.mentions.length
+        ? `Mentions: ${args.mentions
+            .map((m) => `${m.type}:${m.id} (${m.label})`)
+            .join(', ')}\n\n`
+        : ''
+    const userContent = `${mentionPrefix}${args.message.trim()}`.slice(0, 8000)
+
+    await this.conversations.appendMessage({
+      conversationId,
+      tenantId: args.tenantId,
+      userId: args.userId,
+      role: AiMessageRole.USER,
+      content: userContent,
+      entities: (args.mentions as AiEntityChip[] | undefined) ?? null,
+    })
+
+    const history = await this.conversations.get(
+      args.tenantId,
+      args.userId,
+      conversationId,
+    )
+    const recent = history.messages.slice(-AI_MAX_HISTORY_MESSAGES)
+
+    const actor: AiToolActor = {
+      tenantId: args.tenantId,
+      userId: args.userId,
+      role: args.role,
+      permissions: args.permissions,
+    }
+    const revealPhone = userAsksForPhone(args.message)
+    const system = buildSystemPrompt({
+      locale: args.locale,
+      firstName: args.firstName,
+      role: args.role ?? 'AGENT',
+      pagePath: args.pagePath,
+    })
+    const toolDefs = this.tools.toolDefinitions(actor)
+
+    const messages: AnthropicMessage[] = recent.map((m) => ({
+      role: m.role === 'user' ? 'user' : 'assistant',
+      content: m.content,
+    }))
+
+    let inputTokens = 0
+    let outputTokens = 0
+    const cited: AiEntityChip[] = []
+    let finalText = ''
+    const maxRounds = 6
+
+    for (let round = 0; round < maxRounds; round++) {
+      if (args.signal?.aborted) break
+      const response = await this.llm.complete({
+        system,
+        messages,
+        tools: toolDefs,
+        signal: args.signal,
+      })
+      inputTokens += response.usage.input_tokens
+      outputTokens += response.usage.output_tokens
+
+      const toolUses = response.content.filter(
+        (
+          c,
+        ): c is {
+          type: 'tool_use'
+          id: string
+          name: string
+          input: Record<string, unknown>
+        } => c.type === 'tool_use',
+      )
+      const texts = response.content
+        .filter((c): c is { type: 'text'; text: string } => c.type === 'text')
+        .map((c) => c.text)
+
+      if (toolUses.length === 0) {
+        finalText = texts.join('\n').trim() || '…'
+        for (const chunk of this.chunk(finalText, 48)) {
+          if (args.signal?.aborted) break
+          args.onEvent({ type: 'delta', text: chunk })
+        }
+        break
+      }
+
+      messages.push({
+        role: 'assistant',
+        content: response.content,
+      })
+
+      const toolResults: Array<{
+        type: 'tool_result'
+        tool_use_id: string
+        content: string
+      }> = []
+
+      for (const tool of toolUses) {
+        const result = await this.tools.execute(
+          actor,
+          tool.name,
+          tool.input ?? {},
+          { revealPhone },
+        )
+        if (result.entities?.length) cited.push(...result.entities)
+        toolResults.push({
+          type: 'tool_result',
+          tool_use_id: tool.id,
+          content: JSON.stringify(result).slice(0, 12_000),
+        })
+      }
+
+      messages.push({ role: 'user', content: toolResults })
+    }
+
+    if (!finalText) {
+      finalText =
+        args.locale === 'en'
+          ? 'I could not complete the answer. Please try again.'
+          : args.locale === 'ar'
+            ? 'تعذّر إكمال الإجابة. حاول مرة أخرى.'
+            : 'Je n’ai pas pu terminer la réponse. Réessayez.'
+      args.onEvent({ type: 'delta', text: finalText })
+    }
+
+    const entities = this.mergeEntities([
+      ...cited,
+      ...this.parseEntityMarkers(finalText),
+    ])
+
+    const saved = await this.conversations.appendMessage({
+      conversationId,
+      tenantId: args.tenantId,
+      userId: args.userId,
+      role: AiMessageRole.ASSISTANT,
+      content: finalText,
+      entities,
+    })
+
+    if (!inputTokens && !outputTokens) {
+      inputTokens = estimateTokens(userContent + system)
+      outputTokens = estimateTokens(finalText)
+    }
+
+    await this.quota.recordUsage({
+      tenantId: args.tenantId,
+      userId: args.userId,
+      model: this.llm.model,
+      inputTokens,
+      outputTokens,
+      messageCount: 1,
+    })
+
+    const quotaSnap = await this.quota.snapshot(args.tenantId)
+    args.onEvent({
+      type: 'done',
+      messageId: saved.id,
+      content: finalText,
+      entities,
+      quota: quotaSnap,
+    })
+  }
+
+  private draftTitle(message: string): string {
+    const t = message.trim().replace(/\s+/g, ' ')
+    return t.slice(0, 48) || 'Nouvelle conversation'
+  }
+
+  private chunk(text: string, size: number): string[] {
+    const out: string[] = []
+    for (let i = 0; i < text.length; i += size) out.push(text.slice(i, i + size))
+    return out
+  }
+
+  private parseEntityMarkers(text: string): AiEntityChip[] {
+    const re =
+      /\[\[(order|product|customer|carrier|agent|help):([^:\]]+):([^\]]+)\]\]/g
+    const out: AiEntityChip[] = []
+    let m: RegExpExecArray | null
+    while ((m = re.exec(text))) {
+      out.push({
+        type: m[1] as AiEntityChip['type'],
+        id: m[2],
+        label: m[3],
+      })
+    }
+    return out
+  }
+
+  private mergeEntities(list: AiEntityChip[]): AiEntityChip[] {
+    const map = new Map<string, AiEntityChip>()
+    for (const e of list) map.set(`${e.type}:${e.id}`, e)
+    return [...map.values()].slice(0, 20)
+  }
+}

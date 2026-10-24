@@ -133,7 +133,10 @@ export function AnalyticsReportPage() {
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="border-b border-neutral-200 px-4 py-3 dark:border-neutral-800">
         <nav className="text-[12px] text-neutral-500">
-          <Link to="/app/analytics" className="hover:text-neutral-800 dark:hover:text-neutral-200">
+          <Link
+            to="/app/analytics/commandes"
+            className="hover:text-neutral-800 dark:hover:text-neutral-200"
+          >
             {t('analytics.title')}
           </Link>
           <span className="mx-1.5 opacity-50">/</span>
@@ -144,9 +147,6 @@ export function AnalyticsReportPage() {
         <h1 className="mt-1 text-[20px] font-semibold tracking-tight">
           {meta ? t(meta.titleKey as MessageKey) : reportId}
         </h1>
-        {meta ? (
-          <p className="mt-0.5 text-[13px] text-neutral-500">{t(meta.descKey as MessageKey)}</p>
-        ) : null}
       </div>
 
       <AnalyticsFilterBar

@@ -167,7 +167,6 @@ export function SuppliersPage() {
     <div className="flex flex-col gap-4 p-4 md:p-6">
       <div>
         <h1 className="text-[22px] font-semibold tracking-tight">{t('nav.products.suppliers')}</h1>
-        <p className="text-[13px] text-neutral-500">{t('procurement.suppliers.desc')}</p>
       </div>
 
       {manage ? (
@@ -377,7 +376,6 @@ export function PurchaseOrdersPage() {
           <h1 className="text-[22px] font-semibold tracking-tight">
             {t('nav.products.purchaseOrders')}
           </h1>
-          <p className="text-[13px] text-neutral-500">{t('procurement.po.desc')}</p>
         </div>
         {manage ? (
           <Button type="button" onClick={() => setCreating((v) => !v)}>
@@ -757,7 +755,6 @@ export function ReceiptsPage() {
     <div className="flex flex-col gap-4 p-4 md:p-6">
       <div>
         <h1 className="text-[22px] font-semibold tracking-tight">{t('nav.products.receipts')}</h1>
-        <p className="text-[13px] text-neutral-500">{t('procurement.receipts.desc')}</p>
       </div>
 
       {manage ? (

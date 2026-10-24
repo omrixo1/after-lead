@@ -434,8 +434,6 @@ export function SettingsAppearancePage() {
 
       {tab === 'team' && isAdmin ? (
         <div className="space-y-5">
-          <p className={sx.pageDesc}>{t('settings.appearance.workspaceDesc')}</p>
-
           <SettingsSection
             title={t('settings.appearance.theme')}
             description={t('settings.appearance.themeHelp')}

@@ -3,16 +3,16 @@ import type { ReactNode } from 'react'
 import { cn } from '../cn'
 
 /**
- * En-tête de page universel : titre (20 px), sous-titre (13 px),
+ * En-tête de page universel : titre (20 px),
  * actions alignées à droite — l’action primaire se place en dernier.
  */
 function PageHeader({
   title,
-  subtitle,
   actions,
   className,
 }: {
   title: string
+  /** Conservé pour compat appelants — non affiché. */
   subtitle?: string
   actions?: ReactNode
   className?: string
@@ -23,11 +23,6 @@ function PageHeader({
         <h1 className="text-[20px] font-semibold leading-7 text-neutral-900 dark:text-neutral-50">
           {title}
         </h1>
-        {subtitle ? (
-          <p className="mt-1 text-[13px] leading-5 text-neutral-600 dark:text-neutral-300">
-            {subtitle}
-          </p>
-        ) : null}
       </div>
       {actions ? <div className="flex shrink-0 items-center gap-2">{actions}</div> : null}
     </div>

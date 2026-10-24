@@ -121,9 +121,6 @@ function ShipperConnectPanel() {
                 {account?.connected ? 'Connecté' : 'Non connecté'}
               </span>
             </div>
-            <p className="mt-0.5 text-[13px] text-neutral-500">
-              Shipper stocke, prépare et expédie. Ces commandes ne passent pas par le scan ni le manifeste.
-            </p>
           </div>
         </header>
 
@@ -410,7 +407,6 @@ export function FulfillmentAppPage({ meta }: { meta: AppCatalogItem }) {
         </div>
         <div>
           <h1 className="text-[18px] font-semibold text-neutral-900 dark:text-neutral-50">{meta.displayName}</h1>
-          <p className="mt-1 max-w-xl text-[13px] text-neutral-500">{meta.description}</p>
         </div>
       </div>
 

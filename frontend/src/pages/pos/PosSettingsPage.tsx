@@ -71,7 +71,6 @@ export function PosSettingsPage() {
     <div className="mx-auto w-full max-w-xl space-y-5 p-6">
       <div>
         <h1 className="text-[18px] font-semibold">{t('pos.settings.title')}</h1>
-        <p className="mt-1 text-[13px] text-neutral-500">{t('pos.settings.desc')}</p>
       </div>
 
       <Field label={t('pos.settings.channel')}>

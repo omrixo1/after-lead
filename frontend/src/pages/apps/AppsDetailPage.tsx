@@ -42,9 +42,6 @@ const CATEGORY_KEY = {
   api: 'apps.category.api',
 } as const
 
-const SHOPIFY_SUBTITLE =
-  'Vos commandes et produits Shopify arrivent automatiquement dans After Lead.'
-
 export function AppsDetailPage() {
   const { provider = '' } = useParams()
   const { t } = useI18n()
@@ -132,12 +129,6 @@ export function AppsDetailPage() {
     { id: 'actions', width: '8%', align: 'end', header: '' },
   ]
 
-  const subtitle = isShopify
-    ? SHOPIFY_SUBTITLE
-    : meta?.description
-      ? meta.description
-      : null
-
   if (meta?.section === 'fulfillment') {
     return <FulfillmentAppPage meta={meta} />
   }
@@ -175,11 +166,6 @@ export function AppsDetailPage() {
               </span>
             ) : null}
           </div>
-          {subtitle ? (
-            <p className="mt-0.5 text-[13px] text-neutral-500" title={subtitle}>
-              {subtitle}
-            </p>
-          ) : null}
         </div>
       </header>
 

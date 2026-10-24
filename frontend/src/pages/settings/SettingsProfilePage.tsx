@@ -312,7 +312,7 @@ export function SettingsProfilePage() {
 
   return (
     <div className={sx.page}>
-      <SettingsPageHeader title={t('settings.account.title')} description={t('settings.account.desc')} />
+      <SettingsPageHeader title={t('settings.account.title')} />
       <SettingsToast message={toast?.message ?? ''} tone={toast?.tone} onDismiss={dismiss} />
 
       <div className="mb-5 space-y-5">

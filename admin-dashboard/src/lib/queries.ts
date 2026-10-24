@@ -9,7 +9,7 @@ import {
   updatePlatformUser,
 } from '@/lib/admin-users-api'
 import type { AdminOverview, PlatformUser, PlatformUserWalletDetail } from '@/lib/auth'
-import { getAdminOverview } from '@/lib/admin-api'
+import { getAdminOverview, getPlatformAiUsage } from '@/lib/admin-api'
 
 export const platformUsersQueryKey = ['platform-users'] as const
 
@@ -20,6 +20,15 @@ export function useAdminOverview(token: string | null) {
     queryKey: [...adminOverviewQueryKey, token],
     enabled: Boolean(token),
     queryFn: () => getAdminOverview(token!),
+    staleTime: 30_000,
+  })
+}
+
+export function usePlatformAiUsage(token: string | null) {
+  return useQuery({
+    queryKey: ['platform-ai-usage', token],
+    enabled: Boolean(token),
+    queryFn: () => getPlatformAiUsage(token!),
     staleTime: 30_000,
   })
 }

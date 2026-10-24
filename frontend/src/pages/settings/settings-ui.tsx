@@ -89,10 +89,10 @@ export function SettingsReadonlyBanner() {
 
 export function SettingsPageHeader({
   title,
-  description,
   action,
 }: {
   title: string
+  /** Conservé pour compat appelants — non affiché. */
   description?: string
   action?: ReactNode
 }) {
@@ -100,7 +100,6 @@ export function SettingsPageHeader({
     <div className="mb-6 flex flex-wrap items-start justify-between gap-3">
       <div className="min-w-0">
         <h1 className={sx.title}>{title}</h1>
-        {description ? <p className={sx.pageDesc}>{description}</p> : null}
       </div>
       {action}
     </div>

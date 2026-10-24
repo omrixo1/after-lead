@@ -1,0 +1,179 @@
+import { apiFetch } from '@/lib/api'
+import { getApiFetchBase } from '@/lib/api-base'
+
+export type AiEntity = {
+  type: 'order' | 'product' | 'customer' | 'carrier' | 'agent' | 'help'
+  id: string
+  label: string
+}
+
+export type AiMessage = {
+  id: string
+  role: 'user' | 'assistant'
+  content: string
+  entities: AiEntity[] | null
+  feedback: number | null
+  createdAt: string
+}
+
+export type AiConversationSummary = {
+  id: string
+  title: string
+  createdAt: string
+  updatedAt: string
+}
+
+export type AiConversation = AiConversationSummary & {
+  messages: AiMessage[]
+}
+
+export type AiMentionItem = {
+  type: AiEntity['type']
+  id: string
+  label: string
+  subtitle?: string
+}
+
+export type AiQuota = {
+  plan: string
+  messagesUsed: number
+  messagesLimit: number
+  tokensUsed: number
+  tokensLimit: number
+  remainingMessages: number
+  remainingTokens: number
+  exceeded: boolean
+}
+
+export type AiStreamEvent =
+  | { type: 'meta'; conversationId: string }
+  | { type: 'delta'; text: string }
+  | {
+      type: 'done'
+      messageId: string
+      content: string
+      entities: AiEntity[]
+      quota: AiQuota
+    }
+  | { type: 'error'; message: string; code?: string }
+
+export async function listAiConversations(token: string) {
+  return apiFetch<AiConversationSummary[]>('/ai/conversations', { token })
+}
+
+export async function createAiConversation(token: string) {
+  return apiFetch<AiConversation>('/ai/conversations', {
+    token,
+    method: 'POST',
+  })
+}
+
+export async function getAiConversation(token: string, id: string) {
+  return apiFetch<AiConversation>(`/ai/conversations/${id}`, { token })
+}
+
+export async function renameAiConversation(
+  token: string,
+  id: string,
+  title: string,
+) {
+  return apiFetch<{ id: string; title: string }>(`/ai/conversations/${id}`, {
+    token,
+    method: 'PATCH',
+    body: JSON.stringify({ title }),
+  })
+}
+
+export async function deleteAiConversation(token: string, id: string) {
+  return apiFetch<{ ok: boolean }>(`/ai/conversations/${id}`, {
+    token,
+    method: 'DELETE',
+  })
+}
+
+export async function searchAiMentions(token: string, q: string) {
+  const qs = new URLSearchParams({ q })
+  return apiFetch<{ items: AiMentionItem[] }>(`/ai/mentions?${qs}`, { token })
+}
+
+export async function setAiFeedback(
+  token: string,
+  messageId: string,
+  feedback: 1 | -1 | null,
+) {
+  return apiFetch<{ id: string; feedback: number | null }>(
+    `/ai/messages/${messageId}/feedback`,
+    {
+      token,
+      method: 'PATCH',
+      body: JSON.stringify({ feedback }),
+    },
+  )
+}
+
+export async function streamAiChat(args: {
+  token: string
+  message: string
+  conversationId?: string | null
+  locale: string
+  pagePath?: string
+  mentions?: AiEntity[]
+  signal?: AbortSignal
+  onEvent: (ev: AiStreamEvent) => void
+}) {
+  const url = `${getApiFetchBase()}/ai/chat`
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/json',
+    Authorization: `Bearer ${args.token}`,
+  }
+  const apiKey = import.meta.env.VITE_API_KEY as string | undefined
+  if (apiKey?.trim()) headers['x-api-key'] = apiKey.trim()
+
+  const res = await fetch(url, {
+    method: 'POST',
+    headers,
+    signal: args.signal,
+    body: JSON.stringify({
+      message: args.message,
+      conversationId: args.conversationId || undefined,
+      locale: args.locale,
+      pagePath: args.pagePath,
+      mentions: args.mentions,
+    }),
+  })
+
+  if (!res.ok || !res.body) {
+    let message = 'Assistant error'
+    try {
+      const j = (await res.json()) as { message?: string }
+      message = j.message || message
+    } catch {
+      /* ignore */
+    }
+    args.onEvent({ type: 'error', message })
+    return
+  }
+
+  const reader = res.body.getReader()
+  const decoder = new TextDecoder()
+  let buffer = ''
+  while (true) {
+    const { done, value } = await reader.read()
+    if (done) break
+    buffer += decoder.decode(value, { stream: true })
+    const parts = buffer.split('\n\n')
+    buffer = parts.pop() ?? ''
+    for (const part of parts) {
+      const line = part
+        .split('\n')
+        .find((l) => l.startsWith('data: '))
+      if (!line) continue
+      try {
+        const ev = JSON.parse(line.slice(6)) as AiStreamEvent
+        args.onEvent(ev)
+      } catch {
+        /* ignore bad chunk */
+      }
+    }
+  }
+}

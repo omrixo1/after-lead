@@ -23,6 +23,8 @@ import {
   navTreeChildDarkClass,
   navTreeChildrenClass,
 } from '@/components/layout/nav-tree'
+import { AskAiHostProvider } from '@/components/ask-ai/ask-ai-host-context'
+import { AskAiPanel } from '@/components/ask-ai/ask-ai-panel'
 import { ShellTopbar } from '@/components/layout/shell-topbar'
 import { UserMenu } from '@/components/layout/user-menu'
 import { useNavGroupState } from '@/lib/nav-groups'
@@ -261,6 +263,7 @@ export function AppShell() {
   }, [location.pathname, ordersOpen, productsOpen, analyticsOpen, updateNavFade])
 
   return (
+    <AskAiHostProvider>
     <ShellFrame
       collapsed={collapsed}
       sidebar={
@@ -302,6 +305,7 @@ export function AppShell() {
             {moduleEnabled('orders') && ordersChildren.length > 0 ? (
               <NavTreeGroup
                 tone="dark"
+                open={!collapsed && ordersOpen}
                 anchorRef={ordersAnchorRef}
                 svgClassName="text-neutral-600"
                 className="flex flex-col gap-[2px]"
@@ -355,9 +359,10 @@ export function AppShell() {
               </NavTreeGroup>
             ) : null}
 
-products            {moduleEnabled('products') && productsChildren.length > 0 ? (
+            {moduleEnabled('products') && productsChildren.length > 0 ? (
               <NavTreeGroup
                 tone="dark"
+                open={!collapsed && productsOpen}
                 anchorRef={productsAnchorRef}
                 svgClassName="text-neutral-600"
                 className="flex flex-col gap-[2px]"
@@ -416,6 +421,7 @@ products            {moduleEnabled('products') && productsChildren.length > 0 ? 
             {moduleEnabled('analytics') && canSee('analytics.view') ? (
               <NavTreeGroup
                 tone="dark"
+                open={!collapsed && analyticsOpen}
                 anchorRef={analyticsAnchorRef}
                 svgClassName="text-neutral-600"
                 className="flex flex-col gap-[2px]"
@@ -468,9 +474,10 @@ products            {moduleEnabled('products') && productsChildren.length > 0 ? 
               </NavTreeGroup>
             ) : null}
 
-finance            {moduleEnabled('finance') && canSee('finance.view') ? (
+            {moduleEnabled('finance') && canSee('finance.view') ? (
               <NavTreeGroup
                 tone="dark"
+                open={!collapsed && financeOpen}
                 anchorRef={financeAnchorRef}
                 svgClassName="text-neutral-600"
                 className="flex flex-col gap-[2px]"
@@ -523,7 +530,7 @@ finance            {moduleEnabled('finance') && canSee('finance.view') ? (
               </NavTreeGroup>
             ) : null}
 
-orders          </nav>
+          </nav>
             </div>
             <div
               aria-hidden
@@ -573,11 +580,15 @@ orders          </nav>
       }
     >
       <ShellTopbar />
-      <main className="min-h-0 flex-1 overflow-auto">
-        <MotionPage routeKey={location.pathname} className="h-full">
-          <Outlet />
-        </MotionPage>
-      </main>
+      <div className="flex min-h-0 flex-1 overflow-hidden">
+        <main className="min-h-0 min-w-0 flex-1 overflow-auto">
+          <MotionPage routeKey={location.pathname} className="h-full">
+            <Outlet />
+          </MotionPage>
+        </main>
+        <AskAiPanel />
+      </div>
     </ShellFrame>
+    </AskAiHostProvider>
   )
 }

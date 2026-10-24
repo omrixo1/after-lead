@@ -43,6 +43,7 @@ import { TeamModule } from './team/team.module'
 import { TenantModule } from './tenant/tenant.module'
 import { PosModule } from './pos/pos.module'
 import { FinanceModule } from './finance/finance.module'
+import { AiModule } from './ai/ai.module'
 
 @Module({
   imports: [
@@ -78,6 +79,7 @@ import { FinanceModule } from './finance/finance.module'
     SalesChannelsModule,
     PosModule,
     FinanceModule,
+    AiModule,
   ],
   providers: [
     {

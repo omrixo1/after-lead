@@ -295,7 +295,6 @@ export function HomePage() {
       <div className="flex flex-wrap items-end justify-between gap-2">
         <div>
           <h1 className="text-[20px] font-semibold leading-7 text-neutral-900 dark:text-neutral-50">{t('home.title')}</h1>
-          <p className="mt-0.5 text-[13px] text-neutral-500 dark:text-neutral-400">{t('home.subtitle')}</p>
         </div>
         {data ? (
           <p className="text-[12px] tabular-nums text-neutral-400">{t('home.updatedAgo', { seconds: updatedSecs })}</p>
