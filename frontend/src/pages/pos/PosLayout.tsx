@@ -9,6 +9,7 @@ import {
 } from 'lucide-react'
 import { useEffect, useState } from 'react'
 
+import { AfterLeadLogo } from '@/components/layout/after-lead-logo'
 import { useAuth } from '@/auth/auth-context'
 import {
   Tooltip,
@@ -19,9 +20,6 @@ import {
 import { useI18n } from '@/lib/i18n'
 import { useMyAccess } from '@/lib/use-my-access'
 import { cn } from '@/lib/utils'
-
-const railBtn =
-  'group relative flex w-full flex-col items-center gap-1 rounded-xl px-1.5 py-2.5 text-[10px] font-medium transition-all duration-200'
 
 export function PosLayout() {
   const { t } = useI18n()
@@ -69,13 +67,35 @@ export function PosLayout() {
   ]
 
   return (
-    <TooltipProvider delayDuration={200}>
+    <TooltipProvider delayDuration={150}>
       <div className="flex h-dvh overflow-hidden bg-neutral-100 text-neutral-900 dark:bg-neutral-950 dark:text-neutral-50">
-        <aside className="flex w-[76px] shrink-0 flex-col border-e border-neutral-200 bg-white dark:border-neutral-800 dark:bg-neutral-900">
-          <div className="flex h-12 items-center justify-center border-b border-neutral-200 text-[11px] font-bold tracking-wide text-primary dark:border-neutral-800">
-            POS
+        <aside
+          className="relative flex w-[84px] shrink-0 flex-col bg-[#141416] text-neutral-200"
+          style={{ fontFamily: 'var(--font-sans)' }}
+        >
+          {/* Accent rail */}
+          <div
+            aria-hidden
+            className="pointer-events-none absolute inset-y-0 start-0 w-[2px] bg-gradient-to-b from-[#fc5a31] via-[#fc5a31]/40 to-transparent"
+          />
+
+          <div className="relative flex h-12 shrink-0 items-center justify-center border-b border-white/[0.06]">
+            <AfterLeadLogo markOnly className="h-6 w-auto" />
+            <span className="sr-only">{t('pos.nav')}</span>
+            <span
+              aria-hidden
+              title={online ? 'En ligne' : t('pos.offlineBanner')}
+              className={cn(
+                'absolute end-2 top-2 size-1.5 rounded-full ring-2 ring-[#141416]',
+                online ? 'bg-emerald-400' : 'bg-amber-400',
+              )}
+            />
           </div>
-          <nav className="flex flex-1 flex-col gap-1 p-1.5" aria-label={t('pos.nav')}>
+
+          <nav
+            className="flex flex-1 flex-col gap-1.5 overflow-y-auto px-2 py-3"
+            aria-label={t('pos.nav')}
+          >
             {links.map((link) => (
               <Tooltip key={link.to}>
                 <TooltipTrigger asChild>
@@ -84,37 +104,76 @@ export function PosLayout() {
                     end={link.end}
                     className={({ isActive }) =>
                       cn(
-                        railBtn,
+                        'group relative flex flex-col items-center gap-1.5 rounded-2xl px-1 py-2.5 text-center transition-[background,color,box-shadow,transform] duration-200',
+                        'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#fc5a31]/50',
                         isActive
-                          ? 'bg-primary text-primary-foreground shadow-sm'
-                          : 'text-neutral-600 hover:bg-neutral-100 dark:text-neutral-300 dark:hover:bg-neutral-800',
+                          ? 'bg-white/[0.1] text-white shadow-[inset_0_0_0_1px_rgba(255,255,255,0.08)]'
+                          : 'text-neutral-400 hover:bg-white/[0.05] hover:text-neutral-100 active:scale-[0.98]',
                       )
                     }
                   >
-                    <link.icon className="size-5" />
-                    <span className="leading-tight">{link.label}</span>
+                    {({ isActive }) => (
+                      <>
+                        {isActive ? (
+                          <span
+                            aria-hidden
+                            className="absolute start-0 top-1/2 h-7 w-[3px] -translate-y-1/2 rounded-e-full bg-[#fc5a31]"
+                          />
+                        ) : null}
+                        <span
+                          className={cn(
+                            'flex size-10 items-center justify-center rounded-xl transition-colors duration-200',
+                            isActive
+                              ? 'bg-[#fc5a31] text-white shadow-[0_6px_16px_-4px_rgba(252,90,49,0.55)]'
+                              : 'bg-white/[0.04] text-neutral-300 group-hover:bg-white/[0.08] group-hover:text-white',
+                          )}
+                        >
+                          <link.icon className="size-[18px]" strokeWidth={1.75} />
+                        </span>
+                        <span
+                          className={cn(
+                            'max-w-full px-0.5 text-[10px] font-semibold leading-[1.15] tracking-tight',
+                            isActive ? 'text-white' : 'text-neutral-500 group-hover:text-neutral-300',
+                          )}
+                        >
+                          {link.label}
+                        </span>
+                      </>
+                    )}
                   </NavLink>
                 </TooltipTrigger>
-                <TooltipContent side="right">{link.label}</TooltipContent>
+                <TooltipContent side="right" sideOffset={8}>
+                  {link.label}
+                </TooltipContent>
               </Tooltip>
             ))}
           </nav>
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <button
-                type="button"
-                className={cn(
-                  railBtn,
-                  'mb-2 text-neutral-600 hover:bg-neutral-100 dark:text-neutral-300 dark:hover:bg-neutral-800',
-                )}
-                onClick={() => navigate('/app')}
-              >
-                <LogOut className="size-5" />
-                <span className="leading-tight">{t('pos.nav.quit')}</span>
-              </button>
-            </TooltipTrigger>
-            <TooltipContent side="right">{t('pos.nav.quit')}</TooltipContent>
-          </Tooltip>
+
+          <div className="mt-auto border-t border-white/[0.06] px-2 py-3">
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <button
+                  type="button"
+                  className={cn(
+                    'group flex w-full flex-col items-center gap-1.5 rounded-2xl px-1 py-2.5 text-neutral-500 transition-[background,color] duration-200',
+                    'hover:bg-white/[0.05] hover:text-neutral-200',
+                    'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/20',
+                  )}
+                  onClick={() => navigate('/app')}
+                >
+                  <span className="flex size-10 items-center justify-center rounded-xl bg-white/[0.04] transition-colors group-hover:bg-white/[0.08]">
+                    <LogOut className="size-[18px]" strokeWidth={1.75} />
+                  </span>
+                  <span className="text-[10px] font-semibold leading-tight tracking-tight">
+                    {t('pos.nav.quit')}
+                  </span>
+                </button>
+              </TooltipTrigger>
+              <TooltipContent side="right" sideOffset={8}>
+                {t('pos.nav.quit')}
+              </TooltipContent>
+            </Tooltip>
+          </div>
         </aside>
 
         <div className="flex min-w-0 flex-1 flex-col">

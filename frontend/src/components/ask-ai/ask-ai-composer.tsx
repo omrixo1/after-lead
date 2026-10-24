@@ -34,6 +34,7 @@ export function AskAiComposer({
   onStop,
   onDraftChange,
   variant = 'panel',
+  usagePercent,
   className,
 }: {
   disabled?: boolean
@@ -44,6 +45,8 @@ export function AskAiComposer({
   onStop: () => void
   onDraftChange?: (draft: string) => void
   variant?: 'panel' | 'hero'
+  /** Affiché en bas du composer seulement si ≥ 50. */
+  usagePercent?: number
   className?: string
 }) {
   const { t } = useI18n()
@@ -55,6 +58,8 @@ export function AskAiComposer({
   const [picked, setPicked] = useState<AiEntity[]>([])
   const taRef = useRef<HTMLTextAreaElement>(null)
   const canSend = Boolean(value.trim()) && !disabled && !generating
+  const hero = variant === 'hero'
+  const showUsage = typeof usagePercent === 'number' && usagePercent >= 50
 
   useEffect(() => {
     if (picker === '@') onSearchMentions(mentionQ)
@@ -64,9 +69,10 @@ export function AskAiComposer({
     const el = taRef.current
     if (!el) return
     el.style.height = 'auto'
-    const next = Math.min(128, Math.max(44, el.scrollHeight))
+    const minH = hero ? 56 : 44
+    const next = Math.min(hero ? 160 : 128, Math.max(minH, el.scrollHeight))
     el.style.height = `${next}px`
-  }, [value])
+  }, [value, hero])
 
   const send = () => {
     const text = value.trim()
@@ -103,8 +109,6 @@ export function AskAiComposer({
       setPicker(null)
     }
   }
-
-  const hero = variant === 'hero'
 
   return (
     <div className={cn('relative', className)}>
@@ -210,9 +214,9 @@ export function AskAiComposer({
       <div
         className={cn(
           'border bg-[var(--ask-ai-composer)] shadow-[0_1px_2px_color-mix(in_srgb,var(--brand-black)_4%,transparent)] transition-[box-shadow,border-color] duration-150',
-          hero ? 'rounded-[20px] p-4' : 'rounded-2xl p-3',
+          hero ? 'min-h-[110px] rounded-[20px] p-4' : 'rounded-2xl p-3',
           focused
-            ? 'border-[color-mix(in_srgb,var(--brand-orange)_45%,var(--ask-ai-border))] shadow-[0_0_0_3px_color-mix(in_srgb,var(--brand-orange)_18%,transparent)]'
+            ? 'border-[var(--ask-ai-accent)] shadow-[0_0_0_1px_var(--ask-ai-accent),0_0_0_4px_color-mix(in_srgb,var(--ask-ai-accent)_22%,transparent)]'
             : 'border-[var(--ask-ai-border)]',
         )}
       >
@@ -245,6 +249,22 @@ export function AskAiComposer({
           >
             <Settings2 className="size-3.5" />
           </button>
+          {showUsage ? (
+            <span
+              className={cn(
+                'ms-1 text-[11px] tabular-nums text-[var(--ask-ai-muted)]',
+                usagePercent! >= 100
+                  ? 'text-red-600 dark:text-red-400'
+                  : usagePercent! >= 80
+                    ? 'text-amber-600 dark:text-amber-400'
+                    : null,
+              )}
+            >
+              {t('assistant.usageTodayShort', {
+                percent: String(Math.round(usagePercent!)),
+              })}
+            </span>
+          ) : null}
           <div className="ms-auto" />
           <button
             type="button"

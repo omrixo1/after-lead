@@ -10,6 +10,7 @@ import {
 } from 'lucide-react'
 
 import type { MessageKey } from '@/lib/i18n'
+import { formatRelativeAgoIso } from '@/lib/relative-ago'
 
 export type AskAiSuggestionScope =
   | 'help'
@@ -213,21 +214,7 @@ export function groupHistoryByPeriod<T extends { updatedAt: string }>(
 }
 
 export function relativeAge(iso: string, locale: string, now = Date.now()): string {
-  const diff = Math.max(0, now - new Date(iso).getTime())
-  const mins = Math.floor(diff / 60_000)
-  const hours = Math.floor(diff / 3_600_000)
-  const days = Math.floor(diff / 86_400_000)
-  if (locale === 'fr' || !locale || locale.startsWith('fr')) {
-    if (mins < 60) return `il y a ${Math.max(1, mins)} min`
-    if (hours < 48) return `il y a ${hours} h`
-    return `il y a ${Math.max(1, days)} j`
-  }
-  const rtf = new Intl.RelativeTimeFormat(locale === 'ar' ? 'ar' : 'en', {
-    numeric: 'auto',
-  })
-  if (mins < 60) return rtf.format(-Math.max(1, mins), 'minute')
-  if (hours < 48) return rtf.format(-hours, 'hour')
-  return rtf.format(-days, 'day')
+  return formatRelativeAgoIso(iso, locale, now)
 }
 
 export function filterHistoryByQuery<T extends { title: string }>(

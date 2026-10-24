@@ -19,6 +19,7 @@ import { AskAiDotsCanvas } from '@/components/ask-ai/ask-ai-dots-canvas'
 import { useAskAiHost } from '@/components/ask-ai/ask-ai-host-context'
 import { AskAiMark3d } from '@/components/ask-ai/ask-ai-mark-3d'
 import { AskAiMessageList } from '@/components/ask-ai/ask-ai-message-list'
+import { AskAiScopeChip } from '@/components/ask-ai/ask-ai-scope-chip'
 import { useAskAiSession } from '@/components/ask-ai/ask-ai-session-context'
 import {
   filterHistoryByQuery,
@@ -187,15 +188,10 @@ export function AiFullscreenPage() {
       animate={{ opacity: 1, scale: 1 }}
       transition={motionEnabled ? { ...FULL_SPRING, duration: 0.26 } : { duration: 0 }}
     >
-      <AskAiDotsCanvas
-        active
-        className="pointer-events-none absolute inset-0 z-0"
-      />
-
       {/* Sidebar */}
       <aside
         className={cn(
-          'relative z-10 flex h-full shrink-0 flex-col border-e border-[var(--ask-ai-border)] bg-[color-mix(in_srgb,var(--ask-ai-bg)_88%,transparent)] backdrop-blur-md transition-[width] duration-200',
+          'relative z-20 flex h-full shrink-0 flex-col border-e border-[var(--ask-ai-border)] bg-[var(--ask-ai-bg)] transition-[width] duration-200',
           sidebarCollapsed ? 'w-14' : 'w-[260px]',
         )}
       >
@@ -366,7 +362,7 @@ export function AiFullscreenPage() {
 
       {/* Main */}
       <div className="relative z-10 flex min-w-0 flex-1 flex-col">
-        <header className="flex shrink-0 items-center justify-end px-4 py-2">
+        <header className="ask-ai-panel-header flex shrink-0 items-center justify-end px-4 py-2">
           <button
             type="button"
             className="inline-flex size-8 items-center justify-center rounded-lg text-[var(--ask-ai-muted)] hover:bg-[var(--ask-ai-card-hover)] hover:text-[var(--ask-ai-fg)]"
@@ -378,13 +374,19 @@ export function AiFullscreenPage() {
           </button>
         </header>
 
+        <div className="relative flex min-h-0 flex-1 flex-col">
+          <AskAiDotsCanvas
+            active
+            idleAnchor={{ x: 0.5, y: 0.16 }}
+            className="pointer-events-none absolute inset-0 z-0"
+          />
         <div
           ref={scrollRef}
           onScroll={() => {
             const el = scrollRef.current
             if (el) stickBottom.current = nearBottom(el)
           }}
-          className="min-h-0 flex-1 overflow-y-auto"
+          className="relative z-10 min-h-0 flex-1 overflow-y-auto"
         >
           <div className="mx-auto w-full max-w-[760px] px-4 pb-10">
             {!inConversation ? (
@@ -434,7 +436,7 @@ export function AiFullscreenPage() {
         </div>
 
         {inConversation ? (
-          <div className="shrink-0 border-t border-[var(--ask-ai-border)] bg-[color-mix(in_srgb,var(--ask-ai-bg)_90%,transparent)] px-4 py-3 backdrop-blur-md">
+          <div className="relative z-10 shrink-0 border-t border-[var(--ask-ai-border)] bg-[color-mix(in_srgb,var(--ask-ai-bg)_92%,transparent)] px-4 py-3 backdrop-blur-md">
             <div className="mx-auto w-full max-w-[760px]">
               <AskAiComposer
                 variant="hero"
@@ -450,6 +452,7 @@ export function AiFullscreenPage() {
             </div>
           </div>
         ) : null}
+        </div>
       </div>
     </motion.div>
   )
@@ -500,17 +503,12 @@ function WelcomeBlock({
       <div className="mt-12">
         <AskAiMark3d />
       </div>
-      <h1 className="mt-6 whitespace-nowrap text-center text-[24px] font-semibold leading-tight tracking-tight">
-        {t('assistant.subtitle')}
-      </h1>
-      {scopeLabels.length ? (
-        <p className="mt-2 text-center text-[11px] text-[var(--ask-ai-muted)]">
-          {t('assistant.scopeLabel')}{' '}
-          <span className="text-[var(--ask-ai-fg)]/80">
-            {scopeLabels.join(' · ')}
-          </span>
-        </p>
-      ) : null}
+      <div className="ask-ai-hero-copy relative z-10 mt-6 flex flex-col items-center">
+        <h1 className="whitespace-nowrap text-center text-[24px] font-semibold leading-tight tracking-tight">
+          {t('assistant.subtitle')}
+        </h1>
+        <AskAiScopeChip scopes={scopeLabels} />
+      </div>
 
       <div className="mt-8 w-full">
         {quotaBlockMessage ? (
@@ -546,7 +544,7 @@ function WelcomeBlock({
                   key={s.id}
                   type="button"
                   onClick={() => onSuggest(s)}
-                  className="ask-ai-suggest flex h-14 min-w-0 items-center gap-2.5 rounded-2xl border border-[var(--ask-ai-border)] bg-[var(--ask-ai-card)] px-2.5 text-start"
+                  className="ask-ai-suggest flex h-14 min-w-0 items-center gap-2.5 px-2.5 text-start"
                 >
                   <span className="flex size-7 shrink-0 items-center justify-center rounded-lg border border-[var(--ask-ai-border)] bg-[var(--ask-ai-card-hover)]">
                     <s.icon className="size-3.5" />

@@ -1836,7 +1836,7 @@ export function OrdersRichPage() {
       setBulkNotice(parts.join(' — ') || 'Rien à traiter')
       if (allFailed.length === 0) {
         setPrepareOpen(false)
-        setSelected(new Set())
+      setSelected(new Set())
         setSelectAllMatching(false)
       }
       void loadOrders({ silent: true })
@@ -2237,8 +2237,8 @@ export function OrdersRichPage() {
       {/* Top actions */}
       <div className="mb-3 flex shrink-0 flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-1.5">
-          <Tooltip>
-            <TooltipTrigger asChild>
+        <Tooltip>
+          <TooltipTrigger asChild>
               <IconButton
                 icon={
                   <RefreshCw
@@ -2259,20 +2259,20 @@ export function OrdersRichPage() {
           </span>
         </div>
         <div className="flex items-center gap-2">
-          <button
-            type="button"
+            <button
+              type="button"
             className="inline-flex h-8 items-center rounded-lg border border-neutral-200 bg-white px-3 text-[13px] font-medium text-neutral-700 hover:bg-neutral-50 dark:border-white/10 dark:bg-white/[0.04] dark:text-neutral-200"
-          >
+            >
             {t('orders.export')}
-          </button>
-          <button
-            type="button"
+            </button>
+        <button
+          type="button"
             onClick={() => setCreateOpen(true)}
             className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-neutral-900 px-3 text-[13px] font-medium text-white hover:bg-neutral-800 dark:bg-neutral-100 dark:text-neutral-900 dark:hover:bg-white"
-          >
+        >
             <Plus className="size-3.5" />
-            {t('orders.create')}
-          </button>
+          {t('orders.create')}
+        </button>
         </div>
       </div>
 
@@ -2437,29 +2437,29 @@ export function OrdersRichPage() {
               </button>
             ) : null}
             <label className="flex h-9 min-w-[220px] flex-1 items-center gap-2 rounded-lg border border-neutral-200 bg-[#fafafa] px-2.5 focus-within:border-neutral-300 focus-within:bg-white dark:border-white/10 dark:bg-white/[0.04] dark:focus-within:bg-white/[0.06]">
-              <Search className="size-3.5 shrink-0 text-neutral-400" />
-              <input
+            <Search className="size-3.5 shrink-0 text-neutral-400" />
+            <input
                 ref={searchRef}
                 value={qDraft}
                 onChange={(e) => setQDraft(e.target.value)}
-                placeholder={t('orders.searchClient')}
+              placeholder={t('orders.searchClient')}
                 className="w-full bg-transparent text-[13px] outline-none placeholder:text-neutral-400"
-              />
+            />
               <kbd className="hidden rounded border border-neutral-200 bg-white px-1.5 py-0.5 font-mono text-[10px] text-neutral-400 sm:inline dark:border-white/10 dark:bg-transparent">⌘K</kbd>
-            </label>
+          </label>
             <FilterSelect ariaLabel={t('orders.searchScope')} value={scope} onChange={(v) => setScope(v as Scope)}>
               <option value="all">{t('orders.searchScopeAll')}</option>
-              <option value="phone">{t('orders.searchPhone')}</option>
-              <option value="ref">{t('orders.searchRef')}</option>
-            </FilterSelect>
+            <option value="phone">{t('orders.searchPhone')}</option>
+            <option value="ref">{t('orders.searchRef')}</option>
+          </FilterSelect>
             <FilterSelect
               ariaLabel={t('orders.filterCity')}
               value={city}
               onChange={(v) => patchParams({ governorate: v === 'all' ? null : v }, true)}
             >
-              <option value="all">{t('orders.allCities')}</option>
+            <option value="all">{t('orders.allCities')}</option>
               {governorates.map((name) => <option key={name} value={name}>{name}</option>)}
-            </FilterSelect>
+          </FilterSelect>
             <FilterSelect
               ariaLabel={t('orders.filterBoutique')}
               value={boutiqueId}
@@ -2494,9 +2494,9 @@ export function OrdersRichPage() {
               value={newestFirst ? 'new' : 'old'}
               onChange={(v) => patchParams({ sortDir: v === 'new' ? 'desc' : 'asc' })}
             >
-              <option value="new">{t('orders.sortUpdated')}</option>
-              <option value="old">{t('orders.oldest')}</option>
-            </FilterSelect>
+            <option value="new">{t('orders.sortUpdated')}</option>
+            <option value="old">{t('orders.oldest')}</option>
+          </FilterSelect>
             <div className="ms-auto flex shrink-0 items-center gap-1.5">
               <Popover>
                 <PopoverTrigger
@@ -2532,15 +2532,15 @@ export function OrdersRichPage() {
           {filterChips.length > 0 ? (
             <div className="flex flex-wrap items-center gap-1.5">
               {filterChips.map((chip) => (
-                <button
+          <button
                   key={chip.id}
-                  type="button"
+            type="button"
                   onClick={chip.clear}
                   className="inline-flex h-6 items-center gap-1 rounded-full bg-neutral-100 px-2 text-[12px] font-medium text-neutral-700 hover:bg-neutral-200 dark:bg-white/10 dark:text-neutral-200"
                 >
                   {chip.label}
                   <X className="size-3" />
-                </button>
+          </button>
               ))}
             </div>
           ) : null}
@@ -2555,14 +2555,14 @@ export function OrdersRichPage() {
                 : `${selected.size} sélectionnée${selected.size > 1 ? 's' : ''}`}
             </span>
             {!selectAllMatching && total > selected.size ? (
-              <button
-                type="button"
+                <button
+                  type="button"
                 disabled={shipBusy}
                 onClick={() => void selectAllMatchingFilters()}
                 className="text-[12px] font-medium text-sky-700 underline-offset-2 hover:underline dark:text-sky-300"
               >
                 Tout sélectionner ({total})
-              </button>
+                </button>
             ) : null}
             {bulkActions.map((a) => (
               <BulkBtn
@@ -2601,8 +2601,8 @@ export function OrdersRichPage() {
                 Imprimer liste de préparation
               </BulkBtn>
             ) : null}
-            <button
-              type="button"
+                <button
+                  type="button"
               onClick={() => {
                 setSelected(new Set())
                 setSelectAllMatching(false)
@@ -2610,8 +2610,8 @@ export function OrdersRichPage() {
               className="ms-auto text-[12px] text-neutral-500 hover:text-neutral-800 dark:hover:text-neutral-200"
             >
               Effacer
-            </button>
-          </div>
+                </button>
+              </div>
         ) : null}
 
         <div className="min-h-0 flex-1 overflow-auto">
@@ -2802,7 +2802,7 @@ export function OrdersRichPage() {
                                 <li key={`${p.name}-${i}`} className="flex items-center gap-2.5">
                                   <span className="inline-flex size-9 shrink-0 items-center justify-center rounded-md bg-neutral-100 text-[10px] font-semibold text-neutral-500 dark:bg-white/10">
                                     {p.name.slice(0, 2).toUpperCase()}
-                                  </span>
+                              </span>
                                   <span className="min-w-0 flex-1">
                                     <span className={cn('block text-[13px] font-medium', dt.truncate, dt.primary)}>{p.name}</span>
                                     <span className={cn('block text-[12px]', dt.secondary)}>
@@ -2810,8 +2810,8 @@ export function OrdersRichPage() {
                                         ? `${p.variant} · `
                                         : ''}
                                       ×{p.qty}
-                                    </span>
-                                  </span>
+                                </span>
+                              </span>
                                   <span className={cn('text-[12px] font-medium', dt.nums)}>{p.price}</span>
                                 </li>
                               ))}
@@ -2918,14 +2918,14 @@ export function OrdersRichPage() {
                   </DataTableCell>
                 ))}
                 <DataTableCell className="w-12 px-2 text-right align-middle overflow-visible">
-                  <DropdownMenu>
-                    <DropdownMenuTrigger
-                      aria-label={t('orders.actions')}
+                    <DropdownMenu>
+                      <DropdownMenuTrigger
+                        aria-label={t('orders.actions')}
                       className="inline-flex size-8 items-center justify-center rounded-lg text-neutral-500 hover:bg-neutral-100 hover:text-neutral-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50 dark:hover:bg-white/10 dark:hover:text-neutral-100"
-                    >
-                      <MoreHorizontal className="size-4" />
-                    </DropdownMenuTrigger>
-                    <DropdownMenuContent align="end">
+                      >
+                        <MoreHorizontal className="size-4" />
+                      </DropdownMenuTrigger>
+                      <DropdownMenuContent align="end">
                       {(() => {
                         const acts = getOrderActions(toActionContext(order), membershipRole)
                         const normal = acts.filter((a) => !a.destructive)
@@ -2938,7 +2938,7 @@ export function OrdersRichPage() {
                                 onSelect={() => executeOrderAction(a, order.internalId)}
                               >
                                 {a.label}
-                              </DropdownMenuItem>
+                        </DropdownMenuItem>
                             ))}
                             {destructive.length > 0 ? <DropdownMenuSeparator /> : null}
                             {destructive.map((a) => (
@@ -2948,19 +2948,19 @@ export function OrdersRichPage() {
                                 onSelect={() => executeOrderAction(a, order.internalId)}
                               >
                                 {a.label}
-                              </DropdownMenuItem>
+                        </DropdownMenuItem>
                             ))}
                           </>
                         )
                       })()}
-                    </DropdownMenuContent>
-                  </DropdownMenu>
+                      </DropdownMenuContent>
+                    </DropdownMenu>
                 </DataTableCell>
               </DataTableRow>
             )
           })}
         </DataTable>
-        </div>
+      </div>
 
         {hoverPreview ? (
           <div
@@ -3443,8 +3443,8 @@ export function OrdersRichPage() {
                 placeholder="Produit (SKU / nom catalogue)"
                 className="h-9 rounded-lg border border-neutral-200 px-3 text-[13px] outline-none dark:border-white/10 dark:bg-white/[0.04]"
               />
-              <button
-                type="button"
+            <button
+              type="button"
                 className="h-8 self-start rounded-lg border border-neutral-200 px-2.5 text-[12px] font-medium dark:border-white/10"
                 onClick={() => {
                   if (!token || !createForm.productTitle.trim()) return
@@ -3587,7 +3587,7 @@ export function OrdersRichPage() {
           <button type="button" className="opacity-60 hover:opacity-100" onClick={() => setBulkNotice(null)}>
             <X className="size-3.5" />
           </button>
-        </div>
+                </div>
       ) : null}
 
       <Dialog
@@ -3623,7 +3623,7 @@ export function OrdersRichPage() {
                         <div className="min-w-0">
                           <p className="truncate text-[13px] font-medium">{line.title}</p>
                           <p className="text-[12px] text-neutral-500">×{line.qty}</p>
-                        </div>
+                  </div>
                         <div className="flex gap-1.5">
                           <button
                             type="button"
@@ -3653,7 +3653,7 @@ export function OrdersRichPage() {
                           >
                             Endommagé
                           </button>
-                        </div>
+              </div>
                       </div>
                     )
                   })

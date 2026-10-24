@@ -1,5 +1,13 @@
 import { useMotionEnabled } from '@afterlead/ui'
-import { ChevronDown, Maximize2, Plus, Trash2, X } from 'lucide-react'
+import {
+  ChevronDown,
+  FoldHorizontal,
+  Maximize2,
+  Plus,
+  Trash2,
+  UnfoldHorizontal,
+  X,
+} from 'lucide-react'
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useLocation } from 'react-router-dom'
@@ -9,6 +17,7 @@ import { AskAiDotsCanvas } from '@/components/ask-ai/ask-ai-dots-canvas'
 import { useAskAiHost } from '@/components/ask-ai/ask-ai-host-context'
 import { AskAiMark3d, AskAiSparkleIcon } from '@/components/ask-ai/ask-ai-mark-3d'
 import { AskAiMessageList } from '@/components/ask-ai/ask-ai-message-list'
+import { AskAiScopeChip } from '@/components/ask-ai/ask-ai-scope-chip'
 import { useAskAiSession } from '@/components/ask-ai/ask-ai-session-context'
 import { pickSuggestions } from '@/components/ask-ai/ask-ai-suggestions'
 import { Button } from '@/components/ui/button'
@@ -94,19 +103,7 @@ export function AskAiPanel() {
 
   const panelInner = (
     <>
-      <AskAiDotsCanvas
-        active={open}
-        className="pointer-events-none absolute inset-0 z-0"
-      />
-      <motion.div
-        className="relative z-10 flex min-h-0 flex-1 flex-col"
-        initial={motionEnabled ? { opacity: 0, y: 6 } : false}
-        animate={{ opacity: 1, y: 0 }}
-        transition={
-          motionEnabled ? { ...PANEL_SPRING, delay: 0.06 } : { duration: 0 }
-        }
-      >
-        <header className="flex shrink-0 items-center gap-1 px-3 pb-1 pt-2">
+      <header className="ask-ai-panel-header flex shrink-0 items-center gap-1 px-3 pb-1 pt-2">
           <div className="relative min-w-0 flex-1">
             <button
               type="button"
@@ -186,9 +183,9 @@ export function AskAiPanel() {
             onClick={() => setExpanded(!expanded)}
           >
             {expanded ? (
-              <span className="text-[10px] font-semibold">420</span>
+              <FoldHorizontal className="size-4" />
             ) : (
-              <span className="text-[10px] font-semibold">720</span>
+              <UnfoldHorizontal className="size-4" />
             )}
           </Button>
           <Button
@@ -203,8 +200,22 @@ export function AskAiPanel() {
           </Button>
         </header>
 
+      <div className="relative flex min-h-0 flex-1 flex-col">
+        <AskAiDotsCanvas
+          active={open}
+          idleAnchor={{ x: 0.38, y: 0.2 }}
+          className="pointer-events-none absolute inset-0 z-0"
+        />
+        <motion.div
+          className="relative z-10 flex min-h-0 flex-1 flex-col"
+          initial={motionEnabled ? { opacity: 0, y: 6 } : false}
+          animate={{ opacity: 1, y: 0 }}
+          transition={
+            motionEnabled ? { ...PANEL_SPRING, delay: 0.06 } : { duration: 0 }
+          }
+        >
         <div className="shrink-0 px-3 pb-2">
-          <div className="flex items-center justify-between gap-3 rounded-xl border border-[var(--ask-ai-border)] bg-[var(--ask-ai-card)] px-3 py-2.5">
+          <div className="flex items-center justify-between gap-3 rounded-[14px] border border-[var(--ask-ai-border)] bg-[var(--ask-ai-card)] px-3 py-2.5">
             <p className="text-[13px] text-[var(--ask-ai-fg)]">
               {t('assistant.supportBanner')}
             </p>
@@ -240,20 +251,15 @@ export function AskAiPanel() {
                 className="mx-auto flex max-w-md flex-col items-center pt-4 text-center"
               >
                 <AskAiMark3d className="mb-5" />
-                <h2 className="text-[20px] font-semibold leading-7 tracking-tight">
-                  {t(greetingKey(), { name: session.firstName })}
-                </h2>
-                <p className="mt-1 text-[13px] text-[var(--ask-ai-muted)]">
-                  {t('assistant.subtitle')}
-                </p>
-                {scopeLabels.length ? (
-                  <p className="mt-2 text-[11px] text-[var(--ask-ai-muted)]">
-                    {t('assistant.scopeLabel')}{' '}
-                    <span className="text-[var(--ask-ai-fg)]/80">
-                      {scopeLabels.join(' · ')}
-                    </span>
+                <div className="ask-ai-hero-copy relative z-10 flex flex-col items-center">
+                  <h2 className="text-[20px] font-semibold leading-7 tracking-tight">
+                    {t(greetingKey(), { name: session.firstName })}
+                  </h2>
+                  <p className="mt-1 text-[13px] text-[var(--ask-ai-muted)]">
+                    {t('assistant.subtitle')}
                   </p>
-                ) : null}
+                  <AskAiScopeChip scopes={scopeLabels} />
+                </div>
                 <div className="mt-6 flex w-full flex-col gap-2">
                   {suggestions.map((s, i) => (
                     <motion.button
@@ -276,7 +282,7 @@ export function AskAiPanel() {
                         stickBottom.current = true
                         void session.send(s.prompt, [])
                       }}
-                      className="ask-ai-suggest flex w-full items-center gap-3 rounded-xl border border-[var(--ask-ai-border)] bg-[var(--ask-ai-card)] px-3 py-3 text-start"
+                      className="ask-ai-suggest flex w-full items-center gap-3 px-3 py-3 text-start"
                     >
                       <span className="flex size-9 shrink-0 items-center justify-center rounded-lg border border-[var(--ask-ai-border)] bg-[var(--ask-ai-card-hover)]">
                         <s.icon className="size-4" aria-hidden />
@@ -377,7 +383,8 @@ export function AskAiPanel() {
             onDraftChange={session.setDraft}
           />
         </div>
-      </motion.div>
+        </motion.div>
+      </div>
     </>
   )
 
@@ -396,9 +403,9 @@ export function AskAiPanel() {
           transition={motionEnabled ? PANEL_SPRING : { duration: 0 }}
           layout={!reduceMotion && motionEnabled}
           className={cn(
-            'ask-ai-panel flex h-full min-h-0 flex-col overflow-hidden will-change-transform',
+            'ask-ai-panel relative flex h-full min-h-0 flex-col overflow-hidden will-change-transform',
             pushLayout
-              ? 'relative shrink-0'
+              ? 'shrink-0'
               : 'absolute inset-y-0 end-0 z-40 shadow-[-12px_0_40px_rgba(0,0,0,0.18)] dark:shadow-[-12px_0_40px_rgba(0,0,0,0.45)]',
           )}
           aria-label={t('assistant.open')}
@@ -447,43 +454,39 @@ export function AskAiTopbarButton() {
     )
   }
 
+  const topbarBtnClass = cn(
+    'inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg border px-2.5 text-[12px] font-medium transition-colors',
+    'border-neutral-200 bg-white text-neutral-800 hover:bg-neutral-50',
+    'dark:border-white/10 dark:bg-white/[0.04] dark:text-neutral-100 dark:hover:bg-white/[0.08]',
+    open &&
+      'border-[color-mix(in_srgb,var(--brand-orange)_45%,#e5e5e5)] bg-[color-mix(in_srgb,var(--brand-orange)_10%,white)] text-neutral-900 dark:border-[color-mix(in_srgb,var(--brand-orange)_50%,transparent)] dark:bg-[color-mix(in_srgb,var(--brand-orange)_18%,transparent)] dark:text-white',
+  )
+
   return (
     <>
-      <Button
+      <button
         type="button"
-        variant="ghost"
-        size="icon"
-        className={cn(
-          'size-[32px] rounded-[8px] text-[#303030] hover:bg-[#f1f1f1] sm:hidden',
-          'dark:text-[#e3e3e3] dark:hover:bg-white/10',
-          open && 'bg-[#f1f1f1] dark:bg-white/10',
-        )}
+        className={cn(topbarBtnClass, 'size-8 justify-center px-0 sm:hidden')}
         onClick={togglePanel}
         onDoubleClick={() => enterFullscreen()}
         aria-pressed={open}
         aria-label={t('assistant.open')}
       >
         <AskAiSparkleIcon className="size-[18px] text-[var(--brand-orange)]" />
-      </Button>
-      <Button
+      </button>
+      <button
         type="button"
-        variant="ghost"
-        size="sm"
-        className={cn(
-          'hidden h-8 gap-1.5 rounded-[8px] px-2.5 text-[13px] font-medium text-[#303030] hover:bg-[#f1f1f1] sm:inline-flex',
-          'dark:text-[#e3e3e3] dark:hover:bg-white/10',
-          open && 'bg-[#f1f1f1] dark:bg-white/10',
-        )}
+        className={cn(topbarBtnClass, 'hidden sm:inline-flex')}
         onClick={togglePanel}
         aria-pressed={open}
         aria-label={t('assistant.open')}
       >
         <AskAiSparkleIcon className="size-3.5 text-[var(--brand-orange)]" />
         <span>{t('assistant.open')}</span>
-        <kbd className="ms-0.5 hidden rounded border border-neutral-200 px-1 text-[10px] font-normal text-neutral-400 lg:inline dark:border-white/10">
+        <kbd className="ms-0.5 hidden rounded border border-[color-mix(in_srgb,var(--brand-orange)_25%,#d4d4d4)] px-1 text-[10px] font-normal text-neutral-500 lg:inline dark:border-white/15 dark:text-neutral-400">
           {isMac ? '⌘J' : 'Ctrl+J'}
         </kbd>
-      </Button>
+      </button>
     </>
   )
 }

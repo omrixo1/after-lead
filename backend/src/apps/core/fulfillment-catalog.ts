@@ -23,7 +23,7 @@ export function fulfillmentCatalogEntries(): AppCatalogMeta[] {
     {
       key: 'intigo',
       displayName: 'Intigo',
-      logo: '/apps/intigo.svg',
+      logo: '/apps/intigo.png',
       category: 'carrier',
       section: 'fulfillment',
       group: 'carrier',

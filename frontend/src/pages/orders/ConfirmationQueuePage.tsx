@@ -107,6 +107,7 @@ import {
   type TenantConfirmationSettings,
 } from '@/lib/confirmation-api'
 import { formatOrderRef } from '@/lib/format-order-ref'
+import { formatRelativeAgoIso } from '@/lib/relative-ago'
 import {
   fetchUpsellOffers,
   fetchUpsellPreview,
@@ -304,13 +305,7 @@ function formatCallbackHint(iso: string | null | undefined): string | null {
 
 /** Âge compact d’une commande (« il y a 12 min »). */
 function timeAgo(iso: string): string {
-  const ms = Date.now() - new Date(iso).getTime()
-  const min = Math.floor(ms / 60_000)
-  if (min < 1) return 'à l’instant'
-  if (min < 60) return `il y a ${min} min`
-  const h = Math.floor(min / 60)
-  if (h < 24) return `il y a ${h} h`
-  return `il y a ${Math.floor(h / 24)} j`
+  return formatRelativeAgoIso(iso, 'fr')
 }
 
 function formatHistoryWhen(iso: string): string {

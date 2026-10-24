@@ -31,22 +31,27 @@ export function PageHeaderSkeleton({ actions = 2 }: { actions?: number }) {
   )
 }
 
-/** Accueil : barre de filtres + grille KPI (5 colonnes) + graphiques. */
+/** Accueil : barre filtres 1 ligne + grille KPI (5 col ≥1440) + graphiques. */
 export function HomePageSkeleton() {
   return (
     <div aria-busy="true" className="space-y-3">
-      <div className="flex flex-wrap items-center gap-2">
-        <Skeleton className="h-9 w-36 rounded-lg" />
-        <Skeleton className="h-9 w-32 rounded-lg" />
-        <Skeleton className="h-9 w-32 rounded-lg" />
-        <Skeleton className="ms-auto h-9 w-24 rounded-lg" />
+      <div className="flex flex-nowrap items-center gap-2 overflow-hidden">
+        <Skeleton className="h-8 w-40 shrink-0 rounded-lg" />
+        <Skeleton className="h-8 w-36 shrink-0 rounded-lg" />
+        <Skeleton className="h-8 w-28 shrink-0 rounded-lg" />
+        <Skeleton className="h-8 w-32 shrink-0 rounded-lg" />
+        <Skeleton className="h-8 w-28 shrink-0 rounded-lg" />
+        <Skeleton className="size-8 shrink-0 rounded-lg" />
+        <Skeleton className="ms-auto h-3 w-28 shrink-0" />
       </div>
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
-        {Array.from({ length: 10 }).map((_, i) => (
+      <div className="grid grid-cols-2 gap-3 md:grid-cols-2 xl:grid-cols-4 2xl:grid-cols-5">
+        {Array.from({ length: 12 }).map((_, i) => (
           <SkeletonKpi key={i} className="h-26" />
         ))}
-        <Skeleton className="h-65 rounded-xl sm:col-span-2 lg:col-span-3" />
-        <Skeleton className="h-65 rounded-xl sm:col-span-2 lg:col-span-2" />
+      </div>
+      <div className="grid gap-3 lg:grid-cols-5">
+        <Skeleton className="h-65 rounded-xl lg:col-span-3" />
+        <Skeleton className="h-65 rounded-xl lg:col-span-2" />
       </div>
     </div>
   )

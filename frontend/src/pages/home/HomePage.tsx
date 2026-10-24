@@ -35,6 +35,7 @@ import {
 } from '@/lib/dashboard-api'
 import { useI18n, type MessageKey } from '@/lib/i18n'
 import { moneyLabel } from '@/lib/orders-api'
+import { formatRelativeAgo } from '@/lib/relative-ago'
 import { cn } from '@/lib/utils'
 
 const PRESETS: DashboardPreset[] = ['today', '7d', '30d', 'month', 'lastMonth', 'custom']
@@ -69,7 +70,7 @@ const CARD_CLASS =
   'rounded-xl border border-neutral-200 bg-white p-4 dark:border-neutral-700 dark:bg-neutral-900'
 
 function DeltaPill({ delta, invert = false }: { delta: number | null; invert?: boolean }) {
-  const { t } = useI18n()
+  const { t, locale } = useI18n()
   if (delta == null) return null
   const good = invert ? delta <= 0 : delta >= 0
   const Icon = delta >= 0 ? ArrowUpRight : ArrowDownRight
@@ -257,7 +258,9 @@ export function HomePage() {
     const id = window.setInterval(() => setNowMs(Date.now()), 1000)
     return () => window.clearInterval(id)
   }, [])
-  const updatedSecs = data ? Math.max(0, Math.floor((nowMs - new Date(data.generatedAt).getTime()) / 1000)) : 0
+  const updatedLabel = data
+    ? formatRelativeAgo(new Date(data.generatedAt).getTime(), locale, nowMs)
+    : ''
 
   const sortedAgents = useMemo(() => {
     if (!data) return []
@@ -297,7 +300,9 @@ export function HomePage() {
           <h1 className="text-[20px] font-semibold leading-7 text-neutral-900 dark:text-neutral-50">{t('home.title')}</h1>
         </div>
         {data ? (
-          <p className="text-[12px] tabular-nums text-neutral-400">{t('home.updatedAgo', { seconds: updatedSecs })}</p>
+          <p className="text-[12px] tabular-nums text-neutral-400">
+            {t('home.updatedAgo', { ago: updatedLabel })}
+          </p>
         ) : null}
       </div>
 
