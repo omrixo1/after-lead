@@ -11,6 +11,7 @@ import {
   Link2,
   ScrollText,
   Shield,
+  Sparkles,
   Users,
 } from 'lucide-react'
 
@@ -27,6 +28,7 @@ const NAV = [
   { to: '/integrations', label: 'Intégrations', icon: Link2 },
   { to: '/monitoring', label: 'Monitoring', icon: Activity },
   { to: '/admins', label: 'Admins', icon: Users },
+  { to: '/ai', label: 'IA', icon: Sparkles },
   { to: '/audit', label: "Journal d'audit", icon: ScrollText },
 ] as const
 

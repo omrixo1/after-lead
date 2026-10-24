@@ -57,6 +57,16 @@ export type AiStreamEvent =
     }
   | { type: 'error'; message: string; code?: string }
 
+export type AiPublicStatus = {
+  enabled: boolean
+  features: { assistant: boolean; builder: boolean; insights: boolean }
+  comingSoonMessage: string
+}
+
+export async function getAiStatus(token: string) {
+  return apiFetch<AiPublicStatus>('/ai/status', { token })
+}
+
 export async function listAiConversations(token: string) {
   return apiFetch<AiConversationSummary[]>('/ai/conversations', { token })
 }

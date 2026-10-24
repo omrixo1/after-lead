@@ -5,8 +5,8 @@ import { AI_MAX_HISTORY_MESSAGES, estimateTokens } from './ai.constants'
 import { AiConversationService } from './ai-conversation.service'
 import { AiLlmClient, type AnthropicMessage } from './ai-llm.client'
 import { userAsksForPhone } from './ai-masking'
-import { buildSystemPrompt } from './ai-prompt'
 import { AiQuotaService } from './ai-quota.service'
+import { estimateCostUsd } from './ai-cost'
 import {
   AiToolsService,
   type AiEntityChip,
@@ -99,12 +99,6 @@ export class AiChatService {
       permissions: args.permissions,
     }
     const revealPhone = userAsksForPhone(args.message)
-    const system = buildSystemPrompt({
-      locale: args.locale,
-      firstName: args.firstName,
-      role: args.role ?? 'AGENT',
-      pagePath: args.pagePath,
-    })
     const toolDefs = this.tools.toolDefinitions(actor)
 
     const messages: AnthropicMessage[] = recent.map((m) => ({
@@ -121,7 +115,11 @@ export class AiChatService {
     for (let round = 0; round < maxRounds; round++) {
       if (args.signal?.aborted) break
       const response = await this.llm.complete({
-        system,
+        tenantId: args.tenantId,
+        locale: args.locale,
+        firstName: args.firstName,
+        role: args.role ?? 'AGENT',
+        pagePath: args.pagePath,
         messages,
         tools: toolDefs,
         signal: args.signal,
@@ -206,7 +204,7 @@ export class AiChatService {
     })
 
     if (!inputTokens && !outputTokens) {
-      inputTokens = estimateTokens(userContent + system)
+      inputTokens = estimateTokens(userContent)
       outputTokens = estimateTokens(finalText)
     }
 
@@ -217,6 +215,12 @@ export class AiChatService {
       inputTokens,
       outputTokens,
       messageCount: 1,
+      estimatedCostUsd: estimateCostUsd({
+        provider: this.llm.lastProvider,
+        model: this.llm.model,
+        inputTokens,
+        outputTokens,
+      }),
     })
 
     const quotaSnap = await this.quota.snapshot(args.tenantId)

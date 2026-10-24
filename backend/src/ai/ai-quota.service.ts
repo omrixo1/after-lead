@@ -2,7 +2,11 @@ import { HttpException, HttpStatus, Injectable } from '@nestjs/common'
 import type { AiPlan } from '@prisma/client'
 
 import { PrismaService } from '../prisma/prisma.service'
-import { AI_FEATURE_ASSISTANT, AI_PLAN_QUOTAS, monthWindow } from './ai.constants'
+import {
+  AI_FEATURE_ASSISTANT,
+  AI_PLAN_QUOTAS,
+  monthWindow,
+} from './ai.constants'
 
 export type QuotaSnapshot = {
   plan: AiPlan
@@ -13,6 +17,8 @@ export type QuotaSnapshot = {
   remainingMessages: number
   remainingTokens: number
   exceeded: boolean
+  alertLevel: 'ok' | 'warn' | 'exceeded'
+  customQuota: boolean
 }
 
 @Injectable()
@@ -20,12 +26,21 @@ export class AiQuotaService {
   constructor(private readonly prisma: PrismaService) {}
 
   async snapshot(tenantId: string): Promise<QuotaSnapshot> {
-    const tenant = await this.prisma.tenant.findUnique({
-      where: { id: tenantId },
-      select: { aiPlan: true },
-    })
+    const [tenant, override] = await Promise.all([
+      this.prisma.tenant.findUnique({
+        where: { id: tenantId },
+        select: { aiPlan: true },
+      }),
+      this.prisma.aiTenantOverride.findUnique({ where: { tenantId } }),
+    ])
     const plan = tenant?.aiPlan ?? 'FREE'
-    const limits = AI_PLAN_QUOTAS[plan]
+    const planLimits = AI_PLAN_QUOTAS[plan]
+    const messagesLimit = override?.monthlyMessageQuota ?? planLimits.messages
+    const tokensLimit = override?.monthlyTokenQuota ?? planLimits.tokens
+    const customQuota = Boolean(
+      override?.monthlyMessageQuota != null || override?.monthlyTokenQuota != null,
+    )
+
     const { from, to } = monthWindow()
     const agg = await this.prisma.aiUsageLog.aggregate({
       where: {
@@ -36,18 +51,25 @@ export class AiQuotaService {
       _sum: { messageCount: true, inputTokens: true, outputTokens: true },
     })
     const messagesUsed = agg._sum.messageCount ?? 0
-    const tokensUsed = (agg._sum.inputTokens ?? 0) + (agg._sum.outputTokens ?? 0)
+    const tokensUsed =
+      (agg._sum.inputTokens ?? 0) + (agg._sum.outputTokens ?? 0)
     const exceeded =
-      messagesUsed >= limits.messages || tokensUsed >= limits.tokens
+      messagesUsed >= messagesLimit || tokensUsed >= tokensLimit
+    const warn =
+      !exceeded &&
+      (messagesUsed >= messagesLimit * 0.8 || tokensUsed >= tokensLimit * 0.8)
+
     return {
       plan,
       messagesUsed,
-      messagesLimit: limits.messages,
+      messagesLimit,
       tokensUsed,
-      tokensLimit: limits.tokens,
-      remainingMessages: Math.max(0, limits.messages - messagesUsed),
-      remainingTokens: Math.max(0, limits.tokens - tokensUsed),
+      tokensLimit,
+      remainingMessages: Math.max(0, messagesLimit - messagesUsed),
+      remainingTokens: Math.max(0, tokensLimit - tokensUsed),
       exceeded,
+      alertLevel: exceeded ? 'exceeded' : warn ? 'warn' : 'ok',
+      customQuota,
     }
   }
 
@@ -74,16 +96,19 @@ export class AiQuotaService {
     inputTokens: number
     outputTokens: number
     messageCount?: number
+    feature?: string
+    estimatedCostUsd?: number
   }) {
     await this.prisma.aiUsageLog.create({
       data: {
         tenantId: args.tenantId,
         userId: args.userId,
-        feature: AI_FEATURE_ASSISTANT,
+        feature: args.feature ?? AI_FEATURE_ASSISTANT,
         model: args.model,
         inputTokens: args.inputTokens,
         outputTokens: args.outputTokens,
         messageCount: args.messageCount ?? 1,
+        estimatedCostUsd: args.estimatedCostUsd ?? 0,
       },
     })
   }

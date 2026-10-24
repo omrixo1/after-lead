@@ -2,6 +2,7 @@ import { Navigate, Route, Routes } from 'react-router-dom'
 
 import { useAuth } from '@/auth/AuthProvider'
 import { AppShell } from '@/components/layout/AppShell'
+import { AiPage } from '@/pages/AiPage'
 import { DashboardPage } from '@/pages/DashboardPage'
 import { LoginPage } from '@/pages/LoginPage'
 import { TenantsPage } from '@/pages/TenantsPage'
@@ -29,6 +30,7 @@ export default function App() {
         <Route index element={<DashboardPage />} />
         <Route path="tenants" element={<TenantsPage />} />
         <Route path="users" element={<UsersPage />} />
+        <Route path="ai" element={<AiPage />} />
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>

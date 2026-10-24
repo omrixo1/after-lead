@@ -40,6 +40,9 @@ const PlatformAuditPage = lazy(() =>
 const PlatformCompanyPage = lazy(() =>
   import('@/pages/platform/PlatformCompanyPage').then((m) => ({ default: m.PlatformCompanyPage })),
 )
+const AiPage = lazy(() =>
+  import('@/pages/platform/AiPage').then((m) => ({ default: m.AiPage })),
+)
 const ConnectionRequestsPage = lazy(() =>
   import('@/pages/platform/ConnectionRequestsPage').then((m) => ({
     default: m.ConnectionRequestsPage,
@@ -176,6 +179,14 @@ const router = createBrowserRouter([
                 element: (
                   <Lazy>
                     <PlatformCompanyPage />
+                  </Lazy>
+                ),
+              },
+              {
+                path: 'ai',
+                element: (
+                  <Lazy>
+                    <AiPage />
                   </Lazy>
                 ),
               },

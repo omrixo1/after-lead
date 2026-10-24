@@ -1,6 +1,7 @@
 import {
   Building2,
   LayoutDashboard,
+  Sparkles,
   Users,
   type LucideIcon,
 } from 'lucide-react'
@@ -16,6 +17,7 @@ export const ADMIN_NAV: AdminNavItem[] = [
   { to: '/', label: 'Vue d’ensemble', icon: LayoutDashboard, end: true },
   { to: '/tenants', label: 'Tenants', icon: Building2 },
   { to: '/users', label: 'Utilisateurs', icon: Users },
+  { to: '/ai', label: 'IA', icon: Sparkles },
 ]
 
 /** @deprecated Alias legacy */

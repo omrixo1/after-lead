@@ -34,6 +34,7 @@ import { PrismaService } from '../prisma/prisma.service'
 import { sanitizePermissionKeys } from '../team/permissions'
 import { AiChatService } from './ai-chat.service'
 import { AiConversationService } from './ai-conversation.service'
+import { AiPlatformConfigService } from './ai-platform-config.service'
 import { AiQuotaService } from './ai-quota.service'
 
 type AuthedRequest = Request & { user: JwtPayloadUser }
@@ -102,8 +103,17 @@ export class AiController {
     private readonly conversations: AiConversationService,
     private readonly chatService: AiChatService,
     private readonly quota: AiQuotaService,
+    private readonly platformConfig: AiPlatformConfigService,
     private readonly prisma: PrismaService,
   ) {}
+
+  /** Statut IA public (features activées / bientôt disponible). */
+  @Get('status')
+  @TenantRoles(...ALL)
+  async getStatus(@Req() req: AuthedRequest) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    return this.platformConfig.getPublicStatus(tenantId)
+  }
 
   @Get('quota')
   @TenantRoles(...ALL)

@@ -97,7 +97,12 @@ export function DashboardPage() {
       <Card className={cn(academyCard, 'gap-0 py-0')}>
         <CardHeader className="border-b border-border/60 pb-3 pt-4">
           <CardTitle>Usage IA par tenant</CardTitle>
-          <CardDescription>Messages et tokens ce mois (assistant marchand)</CardDescription>
+          <CardDescription>
+            Messages et tokens ce mois —{' '}
+            <Link to="/ai" className="text-foreground underline-offset-2 hover:underline">
+              configurer l’IA
+            </Link>
+          </CardDescription>
         </CardHeader>
         <CardContent className="px-0 pb-0 pt-0">
           <Table>

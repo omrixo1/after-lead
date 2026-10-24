@@ -1,107 +1,58 @@
-import { Injectable, ServiceUnavailableException } from '@nestjs/common'
-import { ConfigService } from '@nestjs/config'
+import { Injectable } from '@nestjs/common'
 
-import {
-  AI_DEFAULT_MODEL,
-  AI_MAX_OUTPUT_TOKENS,
-  estimateTokens,
-} from './ai.constants'
+import { assistantFeatureInstructions } from './ai-prompt'
+import { AiService } from './ai.service'
+import type {
+  ProviderMessage,
+  ProviderResponse,
+  ProviderToolDef,
+} from './providers/types'
 
-/** Messages au format API Anthropic Messages. */
-export type AnthropicMessage = {
-  role: 'user' | 'assistant'
-  content:
-    | string
-    | Array<
-        | { type: 'text'; text: string }
-        | { type: 'tool_use'; id: string; name: string; input: Record<string, unknown> }
-        | { type: 'tool_result'; tool_use_id: string; content: string }
-      >
-}
+export type AnthropicMessage = ProviderMessage
+export type LlmToolDef = ProviderToolDef
+export type LlmResponse = ProviderResponse
 
-export type LlmToolDef = {
-  name: string
-  description: string
-  input_schema: Record<string, unknown>
-}
-
-export type LlmResponse = {
-  id: string
-  model: string
-  stop_reason: string | null
-  content: Array<
-    | { type: 'text'; text: string }
-    | { type: 'tool_use'; id: string; name: string; input: Record<string, unknown> }
-  >
-  usage: { input_tokens: number; output_tokens: number }
-}
-
+/** Adaptateur chat → AiService (persona + config admin + fallback). */
 @Injectable()
 export class AiLlmClient {
-  constructor(private readonly config: ConfigService) {}
+  constructor(private readonly ai: AiService) {}
+
+  lastModel = 'unknown'
+  lastProvider: string | null = null
 
   get model(): string {
-    return this.config.get<string>('ANTHROPIC_MODEL')?.trim() || AI_DEFAULT_MODEL
-  }
-
-  private apiKey(): string {
-    const key = this.config.get<string>('ANTHROPIC_API_KEY')?.trim()
-    if (!key) {
-      throw new ServiceUnavailableException(
-        'Assistant IA indisponible (clé serveur manquante).',
-      )
-    }
-    return key
+    return this.lastModel
   }
 
   async complete(args: {
-    system: string
+    tenantId: string
+    locale: 'fr' | 'en' | 'ar'
+    firstName: string
+    role: string
+    pagePath?: string
     messages: AnthropicMessage[]
     tools: LlmToolDef[]
     signal?: AbortSignal
   }): Promise<LlmResponse> {
-    const key = this.apiKey()
-    const model = this.model
-    const res = await fetch('https://api.anthropic.com/v1/messages', {
-      method: 'POST',
+    const userContext = [
+      `User first name: ${args.firstName}. Role: ${args.role}.`,
+      args.pagePath ? `Current page path: ${args.pagePath}.` : '',
+    ]
+      .filter(Boolean)
+      .join('\n')
+
+    const response = await this.ai.complete({
+      tenantId: args.tenantId,
+      feature: 'assistant',
+      locale: args.locale,
+      featureInstructions: assistantFeatureInstructions(),
+      userContext,
+      messages: args.messages,
+      tools: args.tools,
       signal: args.signal,
-      headers: {
-        'content-type': 'application/json',
-        'x-api-key': key,
-        'anthropic-version': '2023-06-01',
-      },
-      body: JSON.stringify({
-        model,
-        max_tokens: AI_MAX_OUTPUT_TOKENS,
-        system: args.system,
-        messages: args.messages,
-        tools: args.tools.map((t) => ({
-          name: t.name,
-          description: t.description,
-          input_schema: t.input_schema,
-        })),
-      }),
     })
-    const body = (await res.json()) as LlmResponse & {
-      error?: { message?: string }
-      usage?: { input_tokens?: number; output_tokens?: number }
-    }
-    if (!res.ok) {
-      throw new ServiceUnavailableException(
-        body.error?.message || `LLM error ${res.status}`,
-      )
-    }
-    return {
-      id: body.id,
-      model: body.model || model,
-      stop_reason: body.stop_reason ?? null,
-      content: body.content ?? [],
-      usage: {
-        input_tokens:
-          body.usage?.input_tokens ??
-          estimateTokens(JSON.stringify(args.messages)),
-        output_tokens: body.usage?.output_tokens ?? 0,
-      },
-    }
+    this.lastModel = response.model
+    this.lastProvider = response.provider
+    return response
   }
 }

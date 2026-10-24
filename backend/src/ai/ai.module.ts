@@ -2,26 +2,38 @@ import { Module } from '@nestjs/common'
 
 import { AppsModule } from '../apps/apps.module'
 import { DashboardModule } from '../dashboard/dashboard.module'
+import { PlatformAdminModule } from '../platform-admin/platform-admin.module'
 import { AiChatService } from './ai-chat.service'
 import { AiConversationService } from './ai-conversation.service'
 import { AiController } from './ai.controller'
 import { AiLlmClient } from './ai-llm.client'
+import { AiPlatformConfigService } from './ai-platform-config.service'
 import { AiQuotaService } from './ai-quota.service'
+import { AiService } from './ai.service'
 import { AiToolsService } from './ai-tools.service'
+import { PlatformAiSettingsController } from './platform-ai-settings.controller'
+import { PlatformAiSettingsService } from './platform-ai-settings.service'
 import { PlatformAiUsageController } from './platform-ai-usage.controller'
 import { PlatformAiUsageService } from './platform-ai-usage.service'
 
 @Module({
-  imports: [AppsModule, DashboardModule],
-  controllers: [AiController, PlatformAiUsageController],
+  imports: [AppsModule, DashboardModule, PlatformAdminModule],
+  controllers: [
+    AiController,
+    PlatformAiUsageController,
+    PlatformAiSettingsController,
+  ],
   providers: [
     AiConversationService,
     AiToolsService,
     AiQuotaService,
+    AiPlatformConfigService,
+    AiService,
     AiLlmClient,
     AiChatService,
     PlatformAiUsageService,
+    PlatformAiSettingsService,
   ],
-  exports: [AiQuotaService],
+  exports: [AiQuotaService, AiService, AiPlatformConfigService],
 })
 export class AiModule {}

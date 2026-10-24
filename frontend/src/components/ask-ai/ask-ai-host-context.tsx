@@ -8,9 +8,15 @@ import {
   type ReactNode,
 } from 'react'
 
+import { useAuth } from '@/auth/auth-context'
+import { getAiStatus, type AiPublicStatus } from '@/lib/ask-ai-api'
+
 type AskAiHostValue = {
   open: boolean
   expanded: boolean
+  /** null = loading / unknown */
+  status: AiPublicStatus | null
+  assistantAvailable: boolean
   openPanel: () => void
   closePanel: () => void
   togglePanel: () => void
@@ -22,6 +28,8 @@ const AskAiHostContext = createContext<AskAiHostValue | null>(null)
 const STORAGE_KEY = 'afterlead.askAi.open'
 
 export function AskAiHostProvider({ children }: { children: ReactNode }) {
+  const { token } = useAuth()
+  const [status, setStatus] = useState<AiPublicStatus | null>(null)
   const [open, setOpen] = useState(() => {
     try {
       return sessionStorage.getItem(STORAGE_KEY) === '1'
@@ -30,6 +38,40 @@ export function AskAiHostProvider({ children }: { children: ReactNode }) {
     }
   })
   const [expanded, setExpanded] = useState(false)
+
+  const assistantAvailable = Boolean(status?.features.assistant)
+
+  useEffect(() => {
+    if (!token) {
+      setStatus(null)
+      return
+    }
+    let cancelled = false
+    void getAiStatus(token)
+      .then((s) => {
+        if (!cancelled) setStatus(s)
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setStatus({
+            enabled: false,
+            features: { assistant: false, builder: false, insights: false },
+            comingSoonMessage:
+              'L’assistant IA After Lead sera bientôt disponible.',
+          })
+        }
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [token])
+
+  useEffect(() => {
+    if (!assistantAvailable && open) {
+      setOpen(false)
+      setExpanded(false)
+    }
+  }, [assistantAvailable, open])
 
   useEffect(() => {
     try {
@@ -42,6 +84,7 @@ export function AskAiHostProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (!(e.metaKey || e.ctrlKey) || e.key.toLowerCase() !== 'j') return
+      if (!assistantAvailable) return
       const tag = (e.target as HTMLElement | null)?.tagName
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return
       if ((e.target as HTMLElement | null)?.isContentEditable) return
@@ -50,25 +93,41 @@ export function AskAiHostProvider({ children }: { children: ReactNode }) {
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [])
+  }, [assistantAvailable])
 
-  const openPanel = useCallback(() => setOpen(true), [])
+  const openPanel = useCallback(() => {
+    if (!assistantAvailable) return
+    setOpen(true)
+  }, [assistantAvailable])
   const closePanel = useCallback(() => {
     setOpen(false)
     setExpanded(false)
   }, [])
-  const togglePanel = useCallback(() => setOpen((v) => !v), [])
+  const togglePanel = useCallback(() => {
+    if (!assistantAvailable) return
+    setOpen((v) => !v)
+  }, [assistantAvailable])
 
   const value = useMemo(
     () => ({
       open,
       expanded,
+      status,
+      assistantAvailable,
       openPanel,
       closePanel,
       togglePanel,
       setExpanded,
     }),
-    [open, expanded, openPanel, closePanel, togglePanel],
+    [
+      open,
+      expanded,
+      status,
+      assistantAvailable,
+      openPanel,
+      closePanel,
+      togglePanel,
+    ],
   )
 
   return (
