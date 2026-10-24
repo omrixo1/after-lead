@@ -405,6 +405,15 @@ export function AiFullscreenPage() {
                 recent={recentCards}
                 locale={locale}
                 generating={session.generating}
+                quotaExceeded={Boolean(session.quota?.exceeded)}
+                quotaPercent={session.quota?.dailyPercent ?? 0}
+                quotaBlockMessage={
+                  session.quota?.exceeded
+                    ? session.quota.exceededReason === 'daily'
+                      ? t('assistant.quotaDailyExceeded')
+                      : t('assistant.quotaExceeded')
+                    : null
+                }
                 mentions={session.mentions}
                 onSearchMentions={session.onSearchMentions}
                 onSend={(text, ents) => void onSend(text, ents)}
@@ -441,10 +450,27 @@ export function AiFullscreenPage() {
 
         {inConversation ? (
           <div className="shrink-0 border-t border-[var(--ask-ai-border)] bg-[color-mix(in_srgb,var(--ask-ai-bg)_90%,transparent)] px-4 py-3 backdrop-blur-md">
-            <div className="mx-auto w-full max-w-[760px]">
+            <div className="mx-auto w-full max-w-[760px] space-y-1.5">
+              {session.quota ? (
+                <p
+                  className={cn(
+                    'text-[11px] tabular-nums',
+                    session.quota.exceeded || session.quota.dailyPercent >= 100
+                      ? 'text-red-600 dark:text-red-400'
+                      : session.quota.dailyPercent >= 80
+                        ? 'text-amber-600 dark:text-amber-400'
+                        : 'text-[var(--ask-ai-muted)]',
+                  )}
+                >
+                  {t('assistant.usageToday', {
+                    percent: String(session.quota.dailyPercent),
+                  })}
+                </p>
+              ) : null}
               <AskAiComposer
                 variant="hero"
                 generating={session.generating}
+                disabled={Boolean(session.quota?.exceeded)}
                 mentions={session.mentions}
                 onSearchMentions={session.onSearchMentions}
                 onSend={(text, ents) => void onSend(text, ents)}
@@ -465,6 +491,9 @@ function WelcomeBlock({
   recent,
   locale,
   generating,
+  quotaExceeded,
+  quotaPercent,
+  quotaBlockMessage,
   mentions,
   onSearchMentions,
   onSend,
@@ -481,6 +510,9 @@ function WelcomeBlock({
   recent: Array<{ id: string; title: string; updatedAt: string }>
   locale: string
   generating: boolean
+  quotaExceeded: boolean
+  quotaPercent: number
+  quotaBlockMessage: string | null
   mentions: AiMentionItem[]
   onSearchMentions: (q: string) => void
   onSend: (text: string, ents: AiEntity[]) => void
@@ -505,10 +537,31 @@ function WelcomeBlock({
         {t('assistant.subtitle')}
       </p>
 
-      <div className="mt-8 w-full">
+      <div className="mt-8 w-full space-y-1.5">
+        <p
+          className={cn(
+            'text-[11px] tabular-nums',
+            quotaExceeded || quotaPercent >= 100
+              ? 'text-red-600 dark:text-red-400'
+              : quotaPercent >= 80
+                ? 'text-amber-600 dark:text-amber-400'
+                : 'text-[var(--ask-ai-muted)]',
+          )}
+        >
+          {t('assistant.usageToday', { percent: String(quotaPercent) })}
+        </p>
+        {quotaBlockMessage ? (
+          <p
+            className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-[12px] text-amber-900 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-100"
+            role="status"
+          >
+            {quotaBlockMessage}
+          </p>
+        ) : null}
         <AskAiComposer
           variant="hero"
           generating={generating}
+          disabled={quotaExceeded}
           mentions={mentions}
           onSearchMentions={onSearchMentions}
           onSend={onSend}

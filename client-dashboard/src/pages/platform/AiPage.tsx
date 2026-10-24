@@ -21,12 +21,16 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table'
+import { Link } from 'react-router-dom'
+
 import {
   getAiModels,
+  getAiQuotas,
   getAiSettings,
   getAiUsage,
   listAiTenants,
   testAiConnection,
+  updateAiQuotas,
   updateAiSettings,
   updateAiTenant,
   type AiProviderId,
@@ -94,6 +98,11 @@ export function AiPage() {
     enabled: Boolean(token),
     queryFn: () => listAiTenants(token!),
   })
+  const quotasQ = useQuery({
+    queryKey: ['platform-ai-quotas', token],
+    enabled: Boolean(token),
+    queryFn: () => getAiQuotas(token!),
+  })
 
   const [draft, setDraft] = useState<AiSettingsView | null>(null)
   const [primaryKey, setPrimaryKey] = useState('')
@@ -101,6 +110,15 @@ export function AiPage() {
   const [models, setModels] = useState<string[]>([])
   const [msg, setMsg] = useState<string | null>(null)
   const [err, setErr] = useState<string | null>(null)
+  const [quotaDraft, setQuotaDraft] = useState<
+    Array<{
+      plan: string
+      dailyTokensPerUser: number
+      monthlyTokens: number
+      monthlyMessages: number
+    }>
+  >([])
+  const [globalDaily, setGlobalDaily] = useState(50_000)
 
   useEffect(() => {
     if (settingsQ.data) {
@@ -108,6 +126,20 @@ export function AiPage() {
       setModels(settingsQ.data.lastTest.models ?? [])
     }
   }, [settingsQ.data])
+
+  useEffect(() => {
+    const q = quotasQ.data ?? settingsQ.data?.quotas
+    if (!q) return
+    setGlobalDaily(q.defaultDailyTokensPerUser)
+    setQuotaDraft(
+      q.plans.map((p) => ({
+        plan: p.plan,
+        dailyTokensPerUser: p.dailyTokensPerUser,
+        monthlyTokens: p.monthlyTokens,
+        monthlyMessages: p.monthlyMessages,
+      })),
+    )
+  }, [quotasQ.data, settingsQ.data?.quotas])
 
   const providerOptions = draft?.providers ?? []
 
@@ -168,6 +200,30 @@ export function AiPage() {
       void qc.invalidateQueries({ queryKey: ['platform-ai-tenants'] })
       void qc.invalidateQueries({ queryKey: ['platform-ai-usage-full'] })
     },
+  })
+
+  const quotasMut = useMutation({
+    mutationFn: () => {
+      const planQuotaDefaults: Record<string, Record<string, number>> = {}
+      for (const row of quotaDraft) {
+        planQuotaDefaults[row.plan] = {
+          dailyTokensPerUser: row.dailyTokensPerUser,
+          monthlyTokens: row.monthlyTokens,
+          monthlyMessages: row.monthlyMessages,
+        }
+      }
+      return updateAiQuotas(token!, {
+        defaultDailyTokensPerUser: globalDaily,
+        planQuotaDefaults,
+      })
+    },
+    onSuccess: () => {
+      setMsg('Quotas enregistrés.')
+      setErr(null)
+      void qc.invalidateQueries({ queryKey: ['platform-ai-quotas'] })
+      void qc.invalidateQueries({ queryKey: ['platform-ai-settings'] })
+    },
+    onError: (e: Error) => setErr(e.message),
   })
 
   const defaultModels = useMemo(() => {
@@ -478,14 +534,103 @@ export function AiPage() {
         </CardContent>
       </Card>
 
-      <Card className={cardClass}>
+      <Card className={cardClass} id="quotas">
         <CardHeader className="border-b border-border/60 pb-3 pt-4">
-          <CardTitle>Quotas & coûts (mois)</CardTitle>
-          <CardDescription>
-            Tokens, requêtes, coût estimé — alertes à 80 % / 100 %.
-          </CardDescription>
+          <div className="flex flex-wrap items-end justify-between gap-2">
+            <div>
+              <CardTitle>Quotas</CardTitle>
+              <CardDescription>
+                Hiérarchie : user → tenant → plan → global. Journalier (user) + mensuel
+                (espace). Reset 00:00 Africa/Tunis.
+              </CardDescription>
+            </div>
+            <Button
+              type="button"
+              size="sm"
+              disabled={quotasMut.isPending || !quotaDraft.length}
+              onClick={() => quotasMut.mutate()}
+            >
+              {quotasMut.isPending ? <Loader2 className="size-4 animate-spin" /> : null}
+              Enregistrer quotas
+            </Button>
+          </div>
         </CardHeader>
         <CardContent className="space-y-4 py-4">
+          <label className="block max-w-xs space-y-1 text-sm">
+            <span className="text-muted-foreground">Défaut global tokens/jour/utilisateur</span>
+            <Input
+              type="number"
+              min={1000}
+              value={globalDaily}
+              onChange={(e) => setGlobalDaily(Number(e.target.value) || 0)}
+            />
+          </label>
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Plan</TableHead>
+                <TableHead>Tokens / jour / utilisateur</TableHead>
+                <TableHead>Tokens / mois / espace</TableHead>
+                <TableHead>Messages / mois</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {quotaDraft.map((row, i) => (
+                <TableRow key={row.plan}>
+                  <TableCell className="font-medium">{row.plan}</TableCell>
+                  <TableCell>
+                    <Input
+                      type="number"
+                      min={1000}
+                      className="h-8 max-w-[140px] tabular-nums"
+                      value={row.dailyTokensPerUser}
+                      onChange={(e) => {
+                        const next = [...quotaDraft]
+                        next[i] = {
+                          ...row,
+                          dailyTokensPerUser: Number(e.target.value) || 0,
+                        }
+                        setQuotaDraft(next)
+                      }}
+                    />
+                  </TableCell>
+                  <TableCell>
+                    <Input
+                      type="number"
+                      min={1000}
+                      className="h-8 max-w-[160px] tabular-nums"
+                      value={row.monthlyTokens}
+                      onChange={(e) => {
+                        const next = [...quotaDraft]
+                        next[i] = {
+                          ...row,
+                          monthlyTokens: Number(e.target.value) || 0,
+                        }
+                        setQuotaDraft(next)
+                      }}
+                    />
+                  </TableCell>
+                  <TableCell>
+                    <Input
+                      type="number"
+                      min={1}
+                      className="h-8 max-w-[120px] tabular-nums"
+                      value={row.monthlyMessages}
+                      onChange={(e) => {
+                        const next = [...quotaDraft]
+                        next[i] = {
+                          ...row,
+                          monthlyMessages: Number(e.target.value) || 0,
+                        }
+                        setQuotaDraft(next)
+                      }}
+                    />
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+
           {usageQ.data ? (
             <>
               <div className="grid gap-3 sm:grid-cols-4">
@@ -532,13 +677,21 @@ export function AiPage() {
                 <TableBody>
                   {usageQ.data.tenants.map((t) => (
                     <TableRow key={t.tenantId}>
-                      <TableCell className="font-medium">{t.name}</TableCell>
+                      <TableCell className="font-medium">
+                        <Link
+                          to={`/merchants/${t.tenantId}?tab=ai`}
+                          className="hover:underline"
+                        >
+                          {t.name}
+                        </Link>
+                      </TableCell>
                       <TableCell>{t.plan}</TableCell>
                       <TableCell className="tabular-nums">
                         {t.messages}/{t.messagesLimit}
                       </TableCell>
                       <TableCell className="tabular-nums">
-                        {t.tokens.toLocaleString('fr-TN')}/{t.tokensLimit.toLocaleString('fr-TN')}
+                        {t.tokens.toLocaleString('fr-TN')}/
+                        {t.tokensLimit.toLocaleString('fr-TN')}
                       </TableCell>
                       <TableCell className="tabular-nums">
                         ${t.estimatedCostUsd.toFixed(4)}
@@ -547,7 +700,11 @@ export function AiPage() {
                         {t.alertLevel === 'ok' ? (
                           <span className="text-muted-foreground">—</span>
                         ) : (
-                          <Badge variant={t.alertLevel === 'exceeded' ? 'destructive' : 'secondary'}>
+                          <Badge
+                            variant={
+                              t.alertLevel === 'exceeded' ? 'destructive' : 'secondary'
+                            }
+                          >
                             {t.alertLevel}
                           </Badge>
                         )}
@@ -566,7 +723,10 @@ export function AiPage() {
       <Card className={cardClass}>
         <CardHeader className="border-b border-border/60 pb-3 pt-4">
           <CardTitle>Overrides par tenant</CardTitle>
-          <CardDescription>Activation et quotas mensuels custom.</CardDescription>
+          <CardDescription>
+            Activation, quotas mensuels et journaliers. Détail utilisateurs → fiche marchand →
+            onglet IA.
+          </CardDescription>
         </CardHeader>
         <CardContent className="px-0 pb-0 pt-0">
           <Table>
@@ -575,14 +735,22 @@ export function AiPage() {
                 <TableHead>Tenant</TableHead>
                 <TableHead>Plan</TableHead>
                 <TableHead>IA</TableHead>
-                <TableHead>Quota msg</TableHead>
+                <TableHead>Msg / mois</TableHead>
+                <TableHead>Tokens / jour</TableHead>
                 <TableHead></TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               {(tenantsQ.data ?? []).map((t) => (
                 <TableRow key={t.tenantId}>
-                  <TableCell className="font-medium">{t.name}</TableCell>
+                  <TableCell className="font-medium">
+                    <Link
+                      to={`/merchants/${t.tenantId}?tab=ai`}
+                      className="hover:underline"
+                    >
+                      {t.name}
+                    </Link>
+                  </TableCell>
                   <TableCell>
                     <select
                       className="h-8 rounded-md border border-input bg-background px-2 text-xs"
@@ -626,10 +794,16 @@ export function AiPage() {
                       <option value="off">Désactivé</option>
                     </select>
                   </TableCell>
-                  <TableCell className="text-xs text-muted-foreground">
+                  <TableCell className="text-xs tabular-nums text-muted-foreground">
                     {t.override?.monthlyMessageQuota ?? t.planLimits.messages}
                   </TableCell>
-                  <TableCell className="text-right">
+                  <TableCell className="text-xs tabular-nums text-muted-foreground">
+                    {(
+                      t.override?.dailyTokensPerUser ??
+                      t.planLimits.dailyTokensPerUser
+                    ).toLocaleString('fr-TN')}
+                  </TableCell>
+                  <TableCell className="space-x-1 text-right">
                     <Button
                       type="button"
                       size="sm"
@@ -648,7 +822,27 @@ export function AiPage() {
                         })
                       }}
                     >
-                      Quota…
+                      Mensuel…
+                    </Button>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      onClick={() => {
+                        const raw = window.prompt(
+                          'Tokens / jour / utilisateur (vide = plan)',
+                          String(t.override?.dailyTokensPerUser ?? ''),
+                        )
+                        if (raw === null) return
+                        tenantMut.mutate({
+                          tenantId: t.tenantId,
+                          body: {
+                            dailyTokensPerUser: raw.trim() ? Number(raw) : null,
+                          },
+                        })
+                      }}
+                    >
+                      Journalier…
                     </Button>
                   </TableCell>
                 </TableRow>

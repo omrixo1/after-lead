@@ -42,7 +42,31 @@ export type AiQuota = {
   tokensLimit: number
   remainingMessages: number
   remainingTokens: number
+  dailyTokensUsed: number
+  dailyTokensLimit: number
+  dailyPercent: number
+  remainingDailyTokens: number
   exceeded: boolean
+  exceededReason?: 'daily' | 'monthly' | null
+  alertLevel?: 'ok' | 'warn' | 'exceeded'
+  resetAt?: string
+  dailySource?: string
+}
+
+export type AiTeamUsage = {
+  dayKey: string
+  resetAt: string
+  users: Array<{
+    userId: string
+    email: string
+    fullName: string | null
+    role: string
+    dailyTokensUsed: number
+    dailyTokensLimit: number
+    dailyPercent: number
+    dailySource: string
+    alertLevel: 'ok' | 'warn' | 'exceeded'
+  }>
 }
 
 export type AiStreamEvent =
@@ -65,6 +89,14 @@ export type AiPublicStatus = {
 
 export async function getAiStatus(token: string) {
   return apiFetch<AiPublicStatus>('/ai/status', { token })
+}
+
+export async function getAiQuota(token: string) {
+  return apiFetch<AiQuota>('/ai/quota', { token })
+}
+
+export async function getAiTeamUsage(token: string) {
+  return apiFetch<AiTeamUsage>('/ai/team-usage', { token })
 }
 
 export async function listAiConversations(token: string) {
@@ -154,13 +186,19 @@ export async function streamAiChat(args: {
 
   if (!res.ok || !res.body) {
     let message = 'Assistant error'
+    let code: string | undefined
     try {
-      const j = (await res.json()) as { message?: string }
+      const j = (await res.json()) as {
+        message?: string
+        code?: string
+        reason?: string
+      }
       message = j.message || message
+      code = j.code
     } catch {
       /* ignore */
     }
-    args.onEvent({ type: 'error', message })
+    args.onEvent({ type: 'error', message, code })
     return
   }
 

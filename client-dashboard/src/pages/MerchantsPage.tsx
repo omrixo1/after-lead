@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react'
-import { Link, useNavigate, useParams } from 'react-router-dom'
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { Loader2, Plus, Stethoscope } from 'lucide-react'
 
 import { useAuth } from '@/auth/auth-context'
 import { Button } from '@/components/ui/button'
 import { PageHeader, SkeletonTable } from '@afterlead/ui'
+import { MerchantAiQuotaTab } from '@/pages/platform/MerchantAiQuotaTab'
 import {
   Dialog,
   DialogContent,
@@ -211,13 +212,30 @@ export function MerchantsPage() {
   )
 }
 
-const TABS = ['infos', 'users', 'integrations', 'activity'] as const
+const TABS = ['infos', 'users', 'integrations', 'activity', 'ai'] as const
 type Tab = (typeof TABS)[number]
 
 export function MerchantDetailPage() {
   const { tenantId = '' } = useParams()
+  const [searchParams, setSearchParams] = useSearchParams()
   const { token } = useAuth()
-  const [tab, setTab] = useState<Tab>('infos')
+  const tabParam = searchParams.get('tab')
+  const initialTab: Tab =
+    tabParam && (TABS as readonly string[]).includes(tabParam)
+      ? (tabParam as Tab)
+      : 'infos'
+  const [tab, setTab] = useState<Tab>(initialTab)
+
+  useEffect(() => {
+    if (tabParam && (TABS as readonly string[]).includes(tabParam)) {
+      setTab(tabParam as Tab)
+    }
+  }, [tabParam])
+
+  function selectTab(next: Tab) {
+    setTab(next)
+    setSearchParams(next === 'infos' ? {} : { tab: next }, { replace: true })
+  }
   const [tenant, setTenant] = useState<PlatformTenantDetail | null>(null)
   const [members, setMembers] = useState<PlatformTenantMember[]>([])
   const [connections, setConnections] = useState<PlatformTenantConnection[]>([])
@@ -302,12 +320,13 @@ export function MerchantDetailPage() {
             ['users', 'Utilisateurs'],
             ['integrations', 'Intégrations'],
             ['activity', 'Activité'],
+            ['ai', 'IA'],
           ] as const
         ).map(([id, label]) => (
           <Button
             key={id}
             variant="ghost"
-            onClick={() => setTab(id)}
+            onClick={() => selectTab(id)}
             className={cn(
               'h-auto rounded-none border-b-2 px-3 py-2 active:scale-100',
               tab === id
@@ -811,6 +830,8 @@ export function MerchantDetailPage() {
           ) : null}
         </ul>
       ) : null}
+
+      {tab === 'ai' && tenantId ? <MerchantAiQuotaTab tenantId={tenantId} /> : null}
     </div>
   )
 }

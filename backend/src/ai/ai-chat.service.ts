@@ -48,26 +48,6 @@ export class AiChatService {
     signal?: AbortSignal
     onEvent: (ev: ChatStreamEvent) => void
   }) {
-    await this.quota.assertWithinQuota(args.tenantId)
-
-    let conversationId = args.conversationId ?? null
-    if (!conversationId) {
-      const created = await this.conversations.create(
-        args.tenantId,
-        args.userId,
-        this.draftTitle(args.message),
-      )
-      conversationId = created.id
-    } else {
-      await this.conversations.requireOwned(
-        args.tenantId,
-        args.userId,
-        conversationId,
-      )
-    }
-
-    args.onEvent({ type: 'meta', conversationId })
-
     const mentionPrefix =
       args.mentions && args.mentions.length
         ? `Mentions: ${args.mentions
@@ -76,161 +56,198 @@ export class AiChatService {
         : ''
     const userContent = `${mentionPrefix}${args.message.trim()}`.slice(0, 8000)
 
-    await this.conversations.appendMessage({
-      conversationId,
+    const reservation = await this.quota.reserve({
       tenantId: args.tenantId,
       userId: args.userId,
-      role: AiMessageRole.USER,
-      content: userContent,
-      entities: (args.mentions as AiEntityChip[] | undefined) ?? null,
+      estimate: this.quota.estimateReserveTokens(userContent.length),
     })
 
-    const history = await this.conversations.get(
-      args.tenantId,
-      args.userId,
-      conversationId,
-    )
-    const recent = history.messages.slice(-AI_MAX_HISTORY_MESSAGES)
-
-    const actor: AiToolActor = {
-      tenantId: args.tenantId,
-      userId: args.userId,
-      role: args.role,
-      permissions: args.permissions,
-    }
-    const revealPhone = userAsksForPhone(args.message)
-    const toolDefs = this.tools.toolDefinitions(actor)
-
-    const messages: AnthropicMessage[] = recent.map((m) => ({
-      role: m.role === 'user' ? 'user' : 'assistant',
-      content: m.content,
-    }))
-
-    let inputTokens = 0
-    let outputTokens = 0
-    const cited: AiEntityChip[] = []
-    let finalText = ''
-    const maxRounds = 6
-
-    for (let round = 0; round < maxRounds; round++) {
-      if (args.signal?.aborted) break
-      const response = await this.llm.complete({
-        tenantId: args.tenantId,
-        locale: args.locale,
-        firstName: args.firstName,
-        role: args.role ?? 'AGENT',
-        pagePath: args.pagePath,
-        messages,
-        tools: toolDefs,
-        signal: args.signal,
-      })
-      inputTokens += response.usage.input_tokens
-      outputTokens += response.usage.output_tokens
-
-      const toolUses = response.content.filter(
-        (
-          c,
-        ): c is {
-          type: 'tool_use'
-          id: string
-          name: string
-          input: Record<string, unknown>
-        } => c.type === 'tool_use',
-      )
-      const texts = response.content
-        .filter((c): c is { type: 'text'; text: string } => c.type === 'text')
-        .map((c) => c.text)
-
-      if (toolUses.length === 0) {
-        finalText = texts.join('\n').trim() || '…'
-        for (const chunk of this.chunk(finalText, 48)) {
-          if (args.signal?.aborted) break
-          args.onEvent({ type: 'delta', text: chunk })
-        }
-        break
-      }
-
-      messages.push({
-        role: 'assistant',
-        content: response.content,
-      })
-
-      const toolResults: Array<{
-        type: 'tool_result'
-        tool_use_id: string
-        content: string
-      }> = []
-
-      for (const tool of toolUses) {
-        const result = await this.tools.execute(
-          actor,
-          tool.name,
-          tool.input ?? {},
-          { revealPhone },
+    let conversationId = args.conversationId ?? null
+    let settled = false
+    try {
+      if (!conversationId) {
+        const created = await this.conversations.create(
+          args.tenantId,
+          args.userId,
+          this.draftTitle(args.message),
         )
-        if (result.entities?.length) cited.push(...result.entities)
-        toolResults.push({
-          type: 'tool_result',
-          tool_use_id: tool.id,
-          content: JSON.stringify(result).slice(0, 12_000),
-        })
+        conversationId = created.id
+      } else {
+        await this.conversations.requireOwned(
+          args.tenantId,
+          args.userId,
+          conversationId,
+        )
       }
 
-      messages.push({ role: 'user', content: toolResults })
-    }
+      args.onEvent({ type: 'meta', conversationId })
 
-    if (!finalText) {
-      finalText =
-        args.locale === 'en'
-          ? 'I could not complete the answer. Please try again.'
-          : args.locale === 'ar'
-            ? 'تعذّر إكمال الإجابة. حاول مرة أخرى.'
-            : 'Je n’ai pas pu terminer la réponse. Réessayez.'
-      args.onEvent({ type: 'delta', text: finalText })
-    }
+      await this.conversations.appendMessage({
+        conversationId,
+        tenantId: args.tenantId,
+        userId: args.userId,
+        role: AiMessageRole.USER,
+        content: userContent,
+        entities: (args.mentions as AiEntityChip[] | undefined) ?? null,
+      })
 
-    const entities = this.mergeEntities([
-      ...cited,
-      ...this.parseEntityMarkers(finalText),
-    ])
+      const history = await this.conversations.get(
+        args.tenantId,
+        args.userId,
+        conversationId,
+      )
+      const recent = history.messages.slice(-AI_MAX_HISTORY_MESSAGES)
 
-    const saved = await this.conversations.appendMessage({
-      conversationId,
-      tenantId: args.tenantId,
-      userId: args.userId,
-      role: AiMessageRole.ASSISTANT,
-      content: finalText,
-      entities,
-    })
+      const actor: AiToolActor = {
+        tenantId: args.tenantId,
+        userId: args.userId,
+        role: args.role,
+        permissions: args.permissions,
+      }
+      const revealPhone = userAsksForPhone(args.message)
+      const toolDefs = this.tools.toolDefinitions(actor)
 
-    if (!inputTokens && !outputTokens) {
-      inputTokens = estimateTokens(userContent)
-      outputTokens = estimateTokens(finalText)
-    }
+      const messages: AnthropicMessage[] = recent.map((m) => ({
+        role: m.role === 'user' ? 'user' : 'assistant',
+        content: m.content,
+      }))
 
-    await this.quota.recordUsage({
-      tenantId: args.tenantId,
-      userId: args.userId,
-      model: this.llm.model,
-      inputTokens,
-      outputTokens,
-      messageCount: 1,
-      estimatedCostUsd: estimateCostUsd({
-        provider: this.llm.lastProvider,
-        model: this.llm.model,
+      let inputTokens = 0
+      let outputTokens = 0
+      const cited: AiEntityChip[] = []
+      let finalText = ''
+      const maxRounds = 6
+
+      for (let round = 0; round < maxRounds; round++) {
+        if (args.signal?.aborted) break
+        const response = await this.llm.complete({
+          tenantId: args.tenantId,
+          locale: args.locale,
+          firstName: args.firstName,
+          role: args.role ?? 'AGENT',
+          pagePath: args.pagePath,
+          messages,
+          tools: toolDefs,
+          signal: args.signal,
+        })
+        inputTokens += response.usage.input_tokens
+        outputTokens += response.usage.output_tokens
+
+        const toolUses = response.content.filter(
+          (
+            c,
+          ): c is {
+            type: 'tool_use'
+            id: string
+            name: string
+            input: Record<string, unknown>
+          } => c.type === 'tool_use',
+        )
+        const texts = response.content
+          .filter((c): c is { type: 'text'; text: string } => c.type === 'text')
+          .map((c) => c.text)
+
+        if (toolUses.length === 0) {
+          finalText = texts.join('\n').trim() || '…'
+          for (const chunk of this.chunk(finalText, 48)) {
+            if (args.signal?.aborted) break
+            args.onEvent({ type: 'delta', text: chunk })
+          }
+          break
+        }
+
+        messages.push({
+          role: 'assistant',
+          content: response.content,
+        })
+
+        const toolResults: Array<{
+          type: 'tool_result'
+          tool_use_id: string
+          content: string
+        }> = []
+
+        for (const tool of toolUses) {
+          const result = await this.tools.execute(
+            actor,
+            tool.name,
+            tool.input ?? {},
+            { revealPhone },
+          )
+          if (result.entities?.length) cited.push(...result.entities)
+          toolResults.push({
+            type: 'tool_result',
+            tool_use_id: tool.id,
+            content: JSON.stringify(result).slice(0, 12_000),
+          })
+        }
+
+        messages.push({ role: 'user', content: toolResults })
+      }
+
+      if (!finalText) {
+        finalText =
+          args.locale === 'en'
+            ? 'I could not complete the answer. Please try again.'
+            : args.locale === 'ar'
+              ? 'تعذّر إكمال الإجابة. حاول مرة أخرى.'
+              : 'Je n’ai pas pu terminer la réponse. Réessayez.'
+        args.onEvent({ type: 'delta', text: finalText })
+      }
+
+      const entities = this.mergeEntities([
+        ...cited,
+        ...this.parseEntityMarkers(finalText),
+      ])
+
+      const saved = await this.conversations.appendMessage({
+        conversationId,
+        tenantId: args.tenantId,
+        userId: args.userId,
+        role: AiMessageRole.ASSISTANT,
+        content: finalText,
+        entities,
+      })
+
+      if (!inputTokens && !outputTokens) {
+        inputTokens = estimateTokens(userContent)
+        outputTokens = estimateTokens(finalText)
+      }
+
+      await this.quota.settle({
+        tenantId: args.tenantId,
+        userId: args.userId,
+        reservation,
         inputTokens,
         outputTokens,
-      }),
-    })
+        model: this.llm.model,
+        messageCount: 1,
+        estimatedCostUsd: estimateCostUsd({
+          provider: this.llm.lastProvider,
+          model: this.llm.model,
+          inputTokens,
+          outputTokens,
+        }),
+      })
+      settled = true
 
-    const quotaSnap = await this.quota.snapshot(args.tenantId)
-    args.onEvent({
-      type: 'done',
-      messageId: saved.id,
-      content: finalText,
-      entities,
-      quota: quotaSnap,
-    })
+      const quotaSnap = await this.quota.snapshot(args.tenantId, args.userId)
+      args.onEvent({
+        type: 'done',
+        messageId: saved.id,
+        content: finalText,
+        entities,
+        quota: quotaSnap,
+      })
+    } finally {
+      if (!settled) {
+        await this.quota.release({
+          tenantId: args.tenantId,
+          userId: args.userId,
+          reservation,
+        }).catch(() => undefined)
+      }
+    }
   }
 
   private draftTitle(message: string): string {

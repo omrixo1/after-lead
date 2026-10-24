@@ -4,6 +4,7 @@ import { Crown, Loader2, MoreHorizontal, Plus, Search } from 'lucide-react'
 
 import { useAuth } from '@/auth/auth-context'
 import type { MembershipRole } from '@/auth/types'
+import { getAiTeamUsage, type AiTeamUsage } from '@/lib/ask-ai-api'
 import { Switch } from '@/components/ui/switch'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
@@ -135,7 +136,10 @@ export function SettingsUsersPage() {
   const [confirmDelete, setConfirmDelete] = useState<SettingsUserRow | null>(null)
   const [copied, setCopied] = useState(false)
   const [tempPassword, setTempPassword] = useState<string | null>(null)
+  const [teamAiUsage, setTeamAiUsage] = useState<AiTeamUsage | null>(null)
   const searchRef = useRef<HTMLInputElement>(null)
+  const isOwner =
+    user?.membershipRole === 'OWNER' || user?.membershipRole === 'TENANT_ADMIN'
 
   async function reload() {
     if (!token) return
@@ -166,6 +170,13 @@ export function SettingsUsersPage() {
       .finally(() => setLoading(false))
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [token])
+
+  useEffect(() => {
+    if (!token || !isOwner) return
+    getAiTeamUsage(token)
+      .then(setTeamAiUsage)
+      .catch(() => setTeamAiUsage(null))
+  }, [token, isOwner])
 
   useEffect(() => {
     function onKey(event: KeyboardEvent) {
@@ -227,6 +238,38 @@ export function SettingsUsersPage() {
           </Button>
         }
       />
+
+      {isOwner && teamAiUsage ? (
+        <section className="mb-4 rounded-xl border border-neutral-200 p-4 dark:border-neutral-800">
+          <h3 className="text-sm font-semibold">{t('assistant.teamUsage')}</h3>
+          <p className="mt-0.5 text-[12px] text-neutral-500">{t('assistant.teamUsageHint')}</p>
+          <ul className="mt-3 divide-y divide-neutral-100 dark:divide-neutral-800">
+            {teamAiUsage.users.map((u) => (
+              <li
+                key={u.userId}
+                className="flex items-center justify-between gap-3 py-2 text-[13px]"
+              >
+                <span className="min-w-0 truncate">
+                  {u.fullName || u.email}
+                  <span className="ms-1 text-[11px] text-neutral-500">{u.role}</span>
+                </span>
+                <span
+                  className={cn(
+                    'shrink-0 tabular-nums',
+                    u.alertLevel === 'exceeded'
+                      ? 'text-red-600'
+                      : u.alertLevel === 'warn'
+                        ? 'text-amber-600'
+                        : 'text-neutral-600 dark:text-neutral-300',
+                  )}
+                >
+                  {u.dailyPercent} %
+                </span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
       {error ? (
         <p className="mb-4 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-[13px] text-red-800">{error}</p>
       ) : null}

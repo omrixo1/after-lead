@@ -1,7 +1,15 @@
 import { Injectable } from '@nestjs/common'
 
 import { PrismaService } from '../prisma/prisma.service'
-import { AI_FEATURE_ASSISTANT, AI_PLAN_QUOTAS, monthWindow } from './ai.constants'
+import {
+  AI_FEATURE_ASSISTANT,
+  AI_PLAN_QUOTAS,
+  AI_QUOTA_TZ,
+  mergePlanQuotas,
+  monthWindow,
+  zonedDateTime,
+  zonedParts,
+} from './ai.constants'
 import { estimateCostUsd } from './ai-cost'
 
 @Injectable()
@@ -10,38 +18,39 @@ export class PlatformAiUsageService {
 
   async summary() {
     const { from, to } = monthWindow()
-    const [byTenant, byFeature, byDay, totals, overrides] = await Promise.all([
-      this.prisma.aiUsageLog.groupBy({
-        by: ['tenantId'],
-        where: { createdAt: { gte: from, lt: to } },
-        _sum: {
-          messageCount: true,
-          inputTokens: true,
-          outputTokens: true,
-          estimatedCostUsd: true,
-        },
-        orderBy: { _sum: { messageCount: 'desc' } },
-        take: 100,
-      }),
-      this.prisma.aiUsageLog.groupBy({
-        by: ['feature'],
-        where: { createdAt: { gte: from, lt: to } },
-        _sum: {
-          messageCount: true,
-          inputTokens: true,
-          outputTokens: true,
-          estimatedCostUsd: true,
-        },
-      }),
-      this.prisma.$queryRaw<
-        Array<{
-          day: Date
-          feature: string
-          messages: bigint
-          tokens: bigint
-          cost: number
-        }>
-      >`
+    const [byTenant, byFeature, byDay, totals, overrides, platform] =
+      await Promise.all([
+        this.prisma.aiUsageLog.groupBy({
+          by: ['tenantId'],
+          where: { createdAt: { gte: from, lt: to } },
+          _sum: {
+            messageCount: true,
+            inputTokens: true,
+            outputTokens: true,
+            estimatedCostUsd: true,
+          },
+          orderBy: { _sum: { messageCount: 'desc' } },
+          take: 100,
+        }),
+        this.prisma.aiUsageLog.groupBy({
+          by: ['feature'],
+          where: { createdAt: { gte: from, lt: to } },
+          _sum: {
+            messageCount: true,
+            inputTokens: true,
+            outputTokens: true,
+            estimatedCostUsd: true,
+          },
+        }),
+        this.prisma.$queryRaw<
+          Array<{
+            day: Date
+            feature: string
+            messages: bigint
+            tokens: bigint
+            cost: number
+          }>
+        >`
         SELECT date_trunc('day', "createdAt") AS day,
                feature,
                COALESCE(SUM("messageCount"), 0) AS messages,
@@ -53,18 +62,20 @@ export class PlatformAiUsageService {
         ORDER BY 1 DESC
         LIMIT 90
       `,
-      this.prisma.aiUsageLog.aggregate({
-        where: { createdAt: { gte: from, lt: to } },
-        _sum: {
-          messageCount: true,
-          inputTokens: true,
-          outputTokens: true,
-          estimatedCostUsd: true,
-        },
-      }),
-      this.prisma.aiTenantOverride.findMany(),
-    ])
+        this.prisma.aiUsageLog.aggregate({
+          where: { createdAt: { gte: from, lt: to } },
+          _sum: {
+            messageCount: true,
+            inputTokens: true,
+            outputTokens: true,
+            estimatedCostUsd: true,
+          },
+        }),
+        this.prisma.aiTenantOverride.findMany(),
+        this.prisma.aiPlatformSettings.findUnique({ where: { id: 'default' } }),
+      ])
 
+    const planQuotas = mergePlanQuotas(platform?.planQuotaDefaults)
     const tenantIds = byTenant.map((r) => r.tenantId)
     const tenants = await this.prisma.tenant.findMany({
       where: { id: { in: tenantIds } },
@@ -77,8 +88,9 @@ export class PlatformAiUsageService {
       const t = tenantMap.get(row.tenantId)
       const plan = t?.aiPlan ?? 'FREE'
       const o = overrideMap.get(row.tenantId)
-      const messagesLimit = o?.monthlyMessageQuota ?? AI_PLAN_QUOTAS[plan].messages
-      const tokensLimit = o?.monthlyTokenQuota ?? AI_PLAN_QUOTAS[plan].tokens
+      const planLimits = planQuotas[plan] ?? AI_PLAN_QUOTAS[plan]
+      const messagesLimit = o?.monthlyMessageQuota ?? planLimits.messages
+      const tokensLimit = o?.monthlyTokenQuota ?? planLimits.tokens
       const messages = row._sum.messageCount ?? 0
       const tokens =
         (row._sum.inputTokens ?? 0) + (row._sum.outputTokens ?? 0)
@@ -134,7 +146,38 @@ export class PlatformAiUsageService {
       tenants: tenantRows,
       alerts: tenantRows.filter((t) => t.alertLevel !== 'ok'),
       assistantFeature: AI_FEATURE_ASSISTANT,
-      planQuotas: AI_PLAN_QUOTAS,
+      planQuotas,
     }
+  }
+
+  /** Historique 30 jours (tokens/jour) pour un tenant — fuseau Africa/Tunis. */
+  async tenantDailyHistory(tenantId: string, days = 30) {
+    const now = new Date()
+    const p = zonedParts(now)
+    const from = zonedDateTime(
+      AI_QUOTA_TZ,
+      p.year,
+      p.month,
+      Math.max(1, p.day - (days - 1)),
+      0,
+      0,
+    )
+    const rows = await this.prisma.$queryRaw<
+      Array<{ day: Date; tokens: bigint; messages: bigint }>
+    >`
+      SELECT date_trunc('day', ("createdAt" AT TIME ZONE 'UTC') AT TIME ZONE 'Africa/Tunis') AS day,
+             COALESCE(SUM("inputTokens" + "outputTokens"), 0) AS tokens,
+             COALESCE(SUM("messageCount"), 0) AS messages
+      FROM "AiUsageLog"
+      WHERE "tenantId" = ${tenantId}
+        AND "createdAt" >= ${from}
+      GROUP BY 1
+      ORDER BY 1 ASC
+    `
+    return rows.map((r) => ({
+      day: r.day,
+      tokens: Number(r.tokens),
+      messages: Number(r.messages),
+    }))
   }
 }

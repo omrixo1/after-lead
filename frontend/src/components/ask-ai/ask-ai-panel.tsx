@@ -316,9 +316,46 @@ export function AskAiPanel() {
           ) : null}
         </div>
 
-        <div className="shrink-0 p-3 pt-1">
+        <div className="shrink-0 space-y-1.5 p-3 pt-1">
+          {session.quota ? (
+            <p
+              className={cn(
+                'px-1 text-[11px] tabular-nums',
+                session.quota.exceeded || (session.quota.dailyPercent ?? 0) >= 100
+                  ? 'text-red-600 dark:text-red-400'
+                  : (session.quota.dailyPercent ?? 0) >= 80
+                    ? 'text-amber-600 dark:text-amber-400'
+                    : 'text-[var(--ask-ai-muted)]',
+              )}
+            >
+              {t('assistant.usageToday', {
+                percent: String(session.quota.dailyPercent ?? 0),
+              })}
+            </p>
+          ) : null}
+          {session.quota?.exceeded ? (
+            <p
+              className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-[12px] text-amber-900 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-100"
+              role="status"
+            >
+              {session.quota.exceededReason === 'daily'
+                ? t('assistant.quotaDailyExceeded')
+                : t('assistant.quotaExceeded')}
+              {session.quota.resetAt ? (
+                <span className="mt-0.5 block text-[11px] opacity-80">
+                  {t('assistant.quotaResetAt', {
+                    time: new Date(session.quota.resetAt).toLocaleTimeString(
+                      undefined,
+                      { hour: '2-digit', minute: '2-digit' },
+                    ),
+                  })}
+                </span>
+              ) : null}
+            </p>
+          ) : null}
           <AskAiComposer
             generating={session.generating}
+            disabled={Boolean(session.quota?.exceeded)}
             mentions={session.mentions}
             onSearchMentions={session.onSearchMentions}
             onSend={(text, ents) => {

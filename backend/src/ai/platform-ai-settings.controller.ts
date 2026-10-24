@@ -15,6 +15,7 @@ import {
   IsEnum,
   IsInt,
   IsNumber,
+  IsObject,
   IsOptional,
   IsString,
   Max,
@@ -94,6 +95,11 @@ class UpdateAiSettingsDto {
   @ValidateIf((_, v) => v !== null)
   @IsString()
   fallbackModel?: string | null
+
+  @IsOptional()
+  @IsInt()
+  @Min(1000)
+  defaultDailyTokensPerUser?: number
 }
 
 class TenantOverrideDto {
@@ -115,8 +121,54 @@ class TenantOverrideDto {
   monthlyTokenQuota?: number | null
 
   @IsOptional()
+  @ValidateIf((_, v) => v !== null)
+  @IsInt()
+  @Min(1000)
+  dailyTokensPerUser?: number | null
+
+  @IsOptional()
   @IsEnum(AiPlan)
   aiPlan?: AiPlan
+}
+
+class QuotaDefaultsDto {
+  @IsOptional()
+  @IsInt()
+  @Min(1000)
+  defaultDailyTokensPerUser?: number
+
+  @IsOptional()
+  @IsObject()
+  planQuotaDefaults?: Partial<
+    Record<
+      'FREE' | 'GROWTH' | 'SCALE',
+      {
+        dailyTokensPerUser?: number
+        monthlyTokens?: number
+        monthlyMessages?: number
+      }
+    >
+  >
+}
+
+class UserDailyOverrideDto {
+  @ValidateIf((_, v) => v !== null)
+  @IsInt()
+  @Min(1000)
+  dailyTokenQuota!: number | null
+}
+
+class UnblockTodayDto {
+  @IsOptional()
+  @IsInt()
+  @Min(1000)
+  extraTokens?: number
+}
+
+class BulkDailyDto {
+  @IsInt()
+  @Min(1000)
+  dailyTokensPerUser!: number
 }
 
 @Controller('platform/ai')
@@ -180,5 +232,77 @@ export class PlatformAiSettingsController {
   @PlatformRoles(PlatformRole.SUPER_ADMIN, PlatformRole.PLATFORM_ADMIN)
   usage() {
     return this.settings.usageDashboard()
+  }
+
+  @Get('quotas')
+  @PlatformRoles(PlatformRole.SUPER_ADMIN, PlatformRole.PLATFORM_ADMIN)
+  async getQuotas() {
+    const view = await this.settings.getView()
+    return view.quotas
+  }
+
+  @Patch('quotas')
+  @PlatformRoles(PlatformRole.SUPER_ADMIN)
+  patchQuotas(@Body() dto: QuotaDefaultsDto, @Req() req: AuthedRequest) {
+    return this.settings.updateQuotaDefaults(
+      req.user,
+      dto,
+      auditMetaFromRequest(req),
+    )
+  }
+
+  @Get('tenants/:tenantId/detail')
+  @PlatformRoles(PlatformRole.SUPER_ADMIN, PlatformRole.PLATFORM_ADMIN)
+  tenantDetail(@Param('tenantId') tenantId: string) {
+    return this.settings.tenantQuotaDetail(tenantId)
+  }
+
+  @Patch('tenants/:tenantId/users/:userId')
+  @PlatformRoles(PlatformRole.SUPER_ADMIN)
+  patchUserQuota(
+    @Param('tenantId') tenantId: string,
+    @Param('userId') userId: string,
+    @Body() dto: UserDailyOverrideDto,
+    @Req() req: AuthedRequest,
+  ) {
+    return this.settings.setUserDailyOverride(
+      req.user,
+      tenantId,
+      userId,
+      dto.dailyTokenQuota,
+      auditMetaFromRequest(req),
+    )
+  }
+
+  @Post('tenants/:tenantId/users/:userId/unblock-today')
+  @PlatformRoles(PlatformRole.SUPER_ADMIN)
+  unblockToday(
+    @Param('tenantId') tenantId: string,
+    @Param('userId') userId: string,
+    @Body() dto: UnblockTodayDto,
+    @Req() req: AuthedRequest,
+  ) {
+    return this.settings.unblockUserToday(
+      req.user,
+      tenantId,
+      userId,
+      dto.extraTokens ?? 50_000,
+      auditMetaFromRequest(req),
+    )
+  }
+
+  @Post('tenants/:tenantId/bulk-daily')
+  @PlatformRoles(PlatformRole.SUPER_ADMIN)
+  bulkDaily(
+    @Param('tenantId') tenantId: string,
+    @Body() dto: BulkDailyDto,
+    @Req() req: AuthedRequest,
+  ) {
+    return this.settings.bulkSetDailyLimit(
+      req.user,
+      tenantId,
+      dto.dailyTokensPerUser,
+      auditMetaFromRequest(req),
+    )
   }
 }

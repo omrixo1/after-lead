@@ -119,7 +119,15 @@ export class AiController {
   @TenantRoles(...ALL)
   async getQuota(@Req() req: AuthedRequest) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
-    return this.quota.snapshot(tenantId)
+    return this.quota.snapshot(tenantId, req.user.sub)
+  }
+
+  /** Usage quotidien de l’équipe — OWNER / TENANT_ADMIN (lecture seule). */
+  @Get('team-usage')
+  @TenantRoles(MembershipRole.OWNER, MembershipRole.TENANT_ADMIN)
+  async teamUsage(@Req() req: AuthedRequest) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    return this.quota.teamUsage(tenantId)
   }
 
   @Get('conversations')

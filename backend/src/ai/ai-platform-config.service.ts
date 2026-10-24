@@ -8,7 +8,14 @@ import { AiProvider, Prisma } from '@prisma/client'
 
 import { CredentialsCryptoService } from '../apps/core/credentials-crypto'
 import { PrismaService } from '../prisma/prisma.service'
-import { AI_DEFAULT_MODEL, AI_MAX_OUTPUT_TOKENS } from './ai.constants'
+import {
+  AI_DEFAULT_MODEL,
+  AI_GLOBAL_DEFAULT_DAILY_TOKENS,
+  AI_MAX_OUTPUT_TOKENS,
+  AI_PLAN_QUOTAS,
+  mergePlanQuotas,
+  type PlanQuotaPatch,
+} from './ai.constants'
 import { getProvider, listProviders } from './providers/registry'
 
 export type AiFeatureFlag = 'assistant' | 'builder' | 'insights'
@@ -65,6 +72,7 @@ export class AiPlatformConfigService {
 
   async getAdminView() {
     const row = await this.ensureRow()
+    const planQuotas = mergePlanQuotas(row.planQuotaDefaults)
     return {
       enabled: row.enabled,
       features: {
@@ -99,6 +107,18 @@ export class AiPlatformConfigService {
         message: row.lastTestMessage,
         models: (row.lastTestModels as string[] | null) ?? null,
       },
+      quotas: {
+        defaultDailyTokensPerUser:
+          row.defaultDailyTokensPerUser ?? AI_GLOBAL_DEFAULT_DAILY_TOKENS,
+        plans: (['FREE', 'GROWTH', 'SCALE'] as const).map((plan) => ({
+          plan,
+          label: planQuotas[plan].label,
+          dailyTokensPerUser: planQuotas[plan].dailyTokensPerUser,
+          monthlyTokens: planQuotas[plan].tokens,
+          monthlyMessages: planQuotas[plan].messages,
+          codeDefaults: AI_PLAN_QUOTAS[plan],
+        })),
+      },
       updatedAt: row.updatedAt,
       providers: listProviders(),
     }
@@ -121,6 +141,10 @@ export class AiPlatformConfigService {
       fallbackModel?: string | null
       clearPrimaryApiKey?: boolean
       clearFallbackApiKey?: boolean
+      defaultDailyTokensPerUser?: number
+      planQuotaDefaults?: Partial<
+        Record<'FREE' | 'GROWTH' | 'SCALE', PlanQuotaPatch>
+      >
     },
   ) {
     const data: Prisma.AiPlatformSettingsUpdateInput = {
@@ -136,6 +160,25 @@ export class AiPlatformConfigService {
     if (patch.maxOutputTokens !== undefined) data.maxOutputTokens = patch.maxOutputTokens
     if (patch.fallbackProvider !== undefined) data.fallbackProvider = patch.fallbackProvider
     if (patch.fallbackModel !== undefined) data.fallbackModel = patch.fallbackModel
+    if (patch.defaultDailyTokensPerUser !== undefined) {
+      data.defaultDailyTokensPerUser = Math.max(
+        1000,
+        Math.floor(patch.defaultDailyTokensPerUser),
+      )
+    }
+
+    if (patch.planQuotaDefaults) {
+      const row = await this.ensureRow()
+      const current =
+        (row.planQuotaDefaults as Record<string, PlanQuotaPatch> | null) ?? {}
+      const merged: Record<string, PlanQuotaPatch> = { ...current }
+      for (const plan of ['FREE', 'GROWTH', 'SCALE'] as const) {
+        const p = patch.planQuotaDefaults[plan]
+        if (!p) continue
+        merged[plan] = { ...(merged[plan] ?? {}), ...p }
+      }
+      data.planQuotaDefaults = merged
+    }
 
     if (patch.clearPrimaryApiKey) data.primaryApiKeyEnc = null
     else if (typeof patch.primaryApiKey === 'string' && patch.primaryApiKey.trim()) {

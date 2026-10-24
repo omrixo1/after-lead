@@ -15,6 +15,7 @@ import {
   createAiConversation,
   deleteAiConversation,
   getAiConversation,
+  getAiQuota,
   listAiConversations,
   renameAiConversation,
   searchAiMentions,
@@ -24,6 +25,7 @@ import {
   type AiEntity,
   type AiMentionItem,
   type AiMessage,
+  type AiQuota,
 } from '@/lib/ask-ai-api'
 import { getAppLocale, useI18n } from '@/lib/i18n'
 
@@ -41,6 +43,8 @@ type AskAiSessionValue = {
   setError: (v: string | null) => void
   mentions: AiMentionItem[]
   firstName: string
+  quota: AiQuota | null
+  reloadQuota: () => Promise<void>
   reloadHistory: () => Promise<void>
   loadConversation: (id: string) => Promise<void>
   startNew: () => Promise<string | null>
@@ -67,6 +71,7 @@ export function AskAiSessionProvider({ children }: { children: ReactNode }) {
   const [error, setError] = useState<string | null>(null)
   const [mentions, setMentions] = useState<AiMentionItem[]>([])
   const [draft, setDraft] = useState('')
+  const [quota, setQuota] = useState<AiQuota | null>(null)
   const abortRef = useRef<AbortController | null>(null)
 
   const firstName =
@@ -84,9 +89,21 @@ export function AskAiSessionProvider({ children }: { children: ReactNode }) {
     }
   }, [token])
 
+  const reloadQuota = useCallback(async () => {
+    if (!token) return
+    try {
+      setQuota(await getAiQuota(token))
+    } catch {
+      /* ignore */
+    }
+  }, [token])
+
   useEffect(() => {
-    if (token) void reloadHistory()
-  }, [token, reloadHistory])
+    if (token) {
+      void reloadHistory()
+      void reloadQuota()
+    }
+  }, [token, reloadHistory, reloadQuota])
 
   const loadConversation = useCallback(
     async (id: string) => {
@@ -208,21 +225,24 @@ export function AskAiSessionProvider({ children }: { children: ReactNode }) {
                   : m,
               ),
             )
+            if (ev.quota) setQuota(ev.quota)
             void reloadHistory()
+            void reloadQuota()
           } else if (ev.type === 'error') {
             const msg =
               ev.code === 'AI_QUOTA_EXCEEDED'
-                ? t('assistant.quotaExceeded')
+                ? ev.message || t('assistant.quotaDailyExceeded')
                 : ev.message || t('assistant.error')
             setError(msg)
             setMessages((prev) => prev.filter((m) => m.id !== streamId))
+            if (ev.code === 'AI_QUOTA_EXCEEDED') void reloadQuota()
           }
         },
       })
       setGenerating(false)
       abortRef.current = null
     },
-    [token, generating, conversationId, location.pathname, reloadHistory, t],
+    [token, generating, conversationId, location.pathname, reloadHistory, reloadQuota, t],
   )
 
   const rename = useCallback(
@@ -269,6 +289,8 @@ export function AskAiSessionProvider({ children }: { children: ReactNode }) {
       setError,
       mentions,
       firstName,
+      quota,
+      reloadQuota,
       reloadHistory,
       loadConversation,
       startNew,
@@ -290,6 +312,8 @@ export function AskAiSessionProvider({ children }: { children: ReactNode }) {
       error,
       mentions,
       firstName,
+      quota,
+      reloadQuota,
       reloadHistory,
       loadConversation,
       startNew,

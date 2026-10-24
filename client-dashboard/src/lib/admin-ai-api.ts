@@ -2,6 +2,19 @@ import { apiFetch } from '@/lib/api'
 
 export type AiProviderId = 'ANTHROPIC' | 'OPENAI' | 'GOOGLE' | 'MISTRAL'
 
+export type AiPlanQuotaRow = {
+  plan: string
+  label: string
+  dailyTokensPerUser: number
+  monthlyTokens: number
+  monthlyMessages: number
+}
+
+export type AiQuotasView = {
+  defaultDailyTokensPerUser: number
+  plans: AiPlanQuotaRow[]
+}
+
 export type AiSettingsView = {
   enabled: boolean
   features: { assistant: boolean; builder: boolean; insights: boolean }
@@ -26,6 +39,7 @@ export type AiSettingsView = {
     message: string | null
     models: string[] | null
   }
+  quotas?: AiQuotasView
   updatedAt: string
   providers: Array<{ id: AiProviderId; label: string; defaultModels: string[] }>
 }
@@ -57,7 +71,10 @@ export type AiUsageDashboard = {
     alertLevel: 'ok' | 'warn' | 'exceeded'
   }>
   alerts: Array<{ tenantId: string; name: string; alertLevel: string }>
-  planQuotas: Record<string, { messages: number; tokens: number; label: string }>
+  planQuotas: Record<
+    string,
+    { messages: number; tokens: number; dailyTokensPerUser: number; label: string }
+  >
 }
 
 export type AiTenantRow = {
@@ -65,12 +82,49 @@ export type AiTenantRow = {
   name: string
   slug: string | null
   plan: string
-  planLimits: { messages: number; tokens: number; label: string }
+  planLimits: {
+    messages: number
+    tokens: number
+    dailyTokensPerUser: number
+    label: string
+  }
   override: {
     enabled: boolean | null
     monthlyMessageQuota: number | null
     monthlyTokenQuota: number | null
+    dailyTokensPerUser: number | null
   } | null
+}
+
+export type AiTenantQuotaDetail = {
+  tenant: { id: string; name: string; slug: string; aiPlan: string }
+  override: {
+    enabled: boolean | null
+    monthlyMessageQuota: number | null
+    monthlyTokenQuota: number | null
+    dailyTokensPerUser: number | null
+  } | null
+  monthly: {
+    messagesUsed: number
+    messagesLimit: number
+    tokensUsed: number
+    tokensLimit: number
+  }
+  users: Array<{
+    userId: string
+    email: string
+    fullName: string | null
+    role: string
+    dailyTokensUsed: number
+    dailyTokensLimit: number
+    dailyPercent: number
+    dailySource: string
+    hasUserOverride: boolean
+    alertLevel: 'ok' | 'warn' | 'exceeded'
+  }>
+  history: Array<{ day: string; tokens: number; messages: number }>
+  resetAt: string
+  dayKey: string
 }
 
 export function getAiSettings(token: string) {
@@ -106,6 +160,18 @@ export function getAiUsage(token: string) {
   return apiFetch<AiUsageDashboard>('/platform/ai/usage', { token })
 }
 
+export function getAiQuotas(token: string) {
+  return apiFetch<AiQuotasView>('/platform/ai/quotas', { token })
+}
+
+export function updateAiQuotas(token: string, body: Record<string, unknown>) {
+  return apiFetch<AiQuotasView>('/platform/ai/quotas', {
+    token,
+    method: 'PATCH',
+    body: JSON.stringify(body),
+  })
+}
+
 export function listAiTenants(token: string) {
   return apiFetch<AiTenantRow[]>('/platform/ai/tenants', { token })
 }
@@ -120,4 +186,57 @@ export function updateAiTenant(
     method: 'PATCH',
     body: JSON.stringify(body),
   })
+}
+
+export function getAiTenantDetail(token: string, tenantId: string) {
+  return apiFetch<AiTenantQuotaDetail>(`/platform/ai/tenants/${tenantId}/detail`, {
+    token,
+  })
+}
+
+export function setAiUserDailyOverride(
+  token: string,
+  tenantId: string,
+  userId: string,
+  dailyTokenQuota: number | null,
+) {
+  return apiFetch<AiTenantQuotaDetail>(
+    `/platform/ai/tenants/${tenantId}/users/${userId}`,
+    {
+      token,
+      method: 'PATCH',
+      body: JSON.stringify({ dailyTokenQuota }),
+    },
+  )
+}
+
+export function unblockAiUserToday(
+  token: string,
+  tenantId: string,
+  userId: string,
+  extraTokens?: number,
+) {
+  return apiFetch<AiTenantQuotaDetail>(
+    `/platform/ai/tenants/${tenantId}/users/${userId}/unblock-today`,
+    {
+      token,
+      method: 'POST',
+      body: JSON.stringify({ extraTokens: extraTokens ?? 50_000 }),
+    },
+  )
+}
+
+export function bulkAiDailyLimit(
+  token: string,
+  tenantId: string,
+  dailyTokensPerUser: number,
+) {
+  return apiFetch<AiTenantQuotaDetail>(
+    `/platform/ai/tenants/${tenantId}/bulk-daily`,
+    {
+      token,
+      method: 'POST',
+      body: JSON.stringify({ dailyTokensPerUser }),
+    },
+  )
 }

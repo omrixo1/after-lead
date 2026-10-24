@@ -77,6 +77,9 @@ model Tenant {
   aiConversations     AiConversation[]
   aiUsageLogs         AiUsageLog[]
   aiOverride          AiTenantOverride?
+  aiUserQuotaOverrides AiUserQuotaOverride[]
+  aiDailyQuotaLedgers  AiDailyQuotaLedger[]
+  aiMonthlyQuotaLedgers AiMonthlyQuotaLedger[]
 }
 
 model User {
@@ -130,6 +133,8 @@ model User {
   aiConversations     AiConversation[]
   aiMessages          AiMessage[]
   aiUsageLogs         AiUsageLog[]
+  aiUserQuotaOverrides AiUserQuotaOverride[]
+  aiDailyQuotaLedgers  AiDailyQuotaLedger[]
 
   @@index([tenantId])
   @@index([platformRole])
@@ -2639,11 +2644,16 @@ model AiPlatformSettings {
   lastTestMessage    String?
   /// Liste de modèles renvoyée par le dernier test.
   lastTestModels     Json?
+  /// Fallback quotidien tokens/utilisateur si le plan n’a pas de valeur.
+  defaultDailyTokensPerUser Int @default(50000)
+  /// Overrides editables des quotas par plan :
+  /// { FREE: { dailyTokensPerUser, monthlyTokens, monthlyMessages }, … }
+  planQuotaDefaults  Json?
   updatedAt          DateTime   @updatedAt
   updatedByUserId    String?
 }
 
-/// Surcharge IA par tenant (activation + quotas mensuels custom).
+/// Surcharge IA par tenant (activation + quotas mensuels / journaliers custom).
 model AiTenantOverride {
   id                   String   @id @default(cuid())
   tenantId             String   @unique
@@ -2652,7 +2662,61 @@ model AiTenantOverride {
   enabled              Boolean?
   monthlyMessageQuota  Int?
   monthlyTokenQuota    Int?
+  /// Limite quotidienne tokens/utilisateur pour tous les users du tenant (sauf override user).
+  dailyTokensPerUser   Int?
   createdAt            DateTime @default(now())
   updatedAt            DateTime @updatedAt
+}
+
+/// Override quotidien par utilisateur (le plus spécifique gagne).
+model AiUserQuotaOverride {
+  id                String   @id @default(cuid())
+  tenantId          String
+  tenant            Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  userId            String
+  user              User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// null = hérite tenant → plan → global.
+  dailyTokenQuota   Int?
+  /// Bonus one-off pour un jour calendaire Africa/Tunis (YYYY-MM-DD).
+  oneOffExtraTokens Int      @default(0)
+  oneOffDayKey      String?
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  @@unique([tenantId, userId])
+  @@index([tenantId])
+}
+
+/// Ledger quotidien atomique (réserve + settled) — reset implicite via dayKey Tunis.
+model AiDailyQuotaLedger {
+  id              String   @id @default(cuid())
+  tenantId        String
+  tenant          Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  userId          String
+  user            User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// Jour calendaire Africa/Tunis (YYYY-MM-DD).
+  dayKey          String
+  reservedTokens  Int      @default(0)
+  settledTokens   Int      @default(0)
+  /// Nombre de refus « limite atteinte » ce jour (signal upsell).
+  hitLimitCount   Int      @default(0)
+  updatedAt       DateTime @updatedAt
+
+  @@unique([userId, dayKey])
+  @@index([tenantId, dayKey])
+}
+
+/// Ledger mensuel atomique par tenant — monthKey Africa/Tunis (YYYY-MM).
+model AiMonthlyQuotaLedger {
+  id             String   @id @default(cuid())
+  tenantId       String
+  tenant         Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  monthKey       String
+  reservedTokens Int      @default(0)
+  settledTokens  Int      @default(0)
+  hitLimitCount  Int      @default(0)
+  updatedAt      DateTime @updatedAt
+
+  @@unique([tenantId, monthKey])
 }
 
