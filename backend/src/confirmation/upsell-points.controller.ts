@@ -44,6 +44,7 @@ const ALL = [
 const MANAGERS = [MembershipRole.OWNER, MembershipRole.TENANT_ADMIN] as const
 
 class PublishRulesDto {
+  @IsOptional() @IsBoolean() enabled?: boolean
   @IsOptional() @IsNumber() @Min(0) pointsPerTndAdded?: number
   @IsOptional() @IsInt() @Min(0) fixedPointsQuantityUpsell?: number
   @IsOptional() @IsInt() @Min(0) fixedPointsCrossSell?: number
@@ -66,6 +67,8 @@ class PublishRulesDto {
   monthlyCap?: number | null
   @IsOptional() @IsNumber() @Min(0) tndPerPoint?: number
   @IsOptional() @IsEnum(UpsellValidateOn) validateOn?: UpsellValidateOn
+  @IsOptional() @IsArray() @IsString({ each: true }) earningRoles?: string[]
+  @IsOptional() @IsBoolean() allowManagerAdjust?: boolean
   @IsOptional() @IsString() validFrom?: string
 }
 
@@ -124,8 +127,21 @@ export class UpsellPointsController {
   async offers(
     @Req() req: AuthedRequest,
     @Query('productIds') productIds?: string,
+    @Query('all') all?: string,
   ) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    if (all === '1' || all === 'true') {
+      const role = req.user.membershipRole
+      if (role !== MembershipRole.OWNER && role !== MembershipRole.TENANT_ADMIN) {
+        // Agents : uniquement les offres du panier (productIds).
+        const ids = (productIds ?? '')
+          .split(',')
+          .map((s) => s.trim())
+          .filter(Boolean)
+        return this.points.listOffers(tenantId, ids)
+      }
+      return this.points.listAllOffers(tenantId)
+    }
     const ids = (productIds ?? '')
       .split(',')
       .map((s) => s.trim())
@@ -141,14 +157,23 @@ export class UpsellPointsController {
       this.points.getActiveRules(tenantId),
       this.points.listRuleHistory(tenantId),
     ])
-    return { active, history }
+    return {
+      active: this.points.serializeRules(active),
+      history: history.map((h) => this.points.serializeRules(h)),
+    }
   }
 
   @Post('rules')
   @TenantRoles(...MANAGERS)
   async publish(@Req() req: AuthedRequest, @Body() dto: PublishRulesDto) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
-    return this.points.publishRules(tenantId, req.user.sub, dto)
+    const row = await this.points.publishRules(tenantId, req.user.sub, {
+      ...dto,
+      earningRoles: dto.earningRoles as
+        | import('@prisma/client').MembershipRole[]
+        | undefined,
+    })
+    return this.points.serializeRules(row)
   }
 
   @Get('leaderboard')

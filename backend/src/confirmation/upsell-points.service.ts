@@ -5,6 +5,7 @@ import {
   NotFoundException,
 } from '@nestjs/common'
 import {
+  MembershipRole,
   OrderStatus,
   Prisma,
   UpsellPointKind,
@@ -27,6 +28,40 @@ export class UpsellPointsService {
 
   constructor(private readonly prisma: PrismaService) {}
 
+  private earningRolesOf(row: { earningRoles: Prisma.JsonValue }): MembershipRole[] {
+    const raw = Array.isArray(row.earningRoles) ? row.earningRoles : ['AGENT']
+    const allowed = new Set<string>([
+      MembershipRole.AGENT,
+      MembershipRole.OWNER,
+      MembershipRole.TENANT_ADMIN,
+    ])
+    const roles = raw
+      .map((r) => String(r))
+      .filter((r): r is MembershipRole => allowed.has(r))
+    return roles.length ? roles : [MembershipRole.AGENT]
+  }
+
+  serializeRules(row: Awaited<ReturnType<typeof this.getActiveRules>>) {
+    return {
+      id: row.id,
+      enabled: row.enabled,
+      pointsPerTndAdded: row.pointsPerTndAdded,
+      fixedPointsQuantityUpsell: row.fixedPointsQuantityUpsell,
+      fixedPointsCrossSell: row.fixedPointsCrossSell,
+      fixedPointsUpgrade: row.fixedPointsUpgrade,
+      productBonuses: Array.isArray(row.productBonuses) ? row.productBonuses : [],
+      dailyCap: row.dailyCap,
+      monthlyCap: row.monthlyCap,
+      tndPerPoint: Number(row.tndPerPoint),
+      validateOn: row.validateOn,
+      earningRoles: this.earningRolesOf(row),
+      allowManagerAdjust: row.allowManagerAdjust,
+      validFrom: row.validFrom.toISOString(),
+      createdByUserId: row.createdByUserId,
+      createdAt: row.createdAt.toISOString(),
+    }
+  }
+
   async getActiveRules(tenantId: string, at = new Date()) {
     const row = await this.prisma.upsellPointsRuleSet.findFirst({
       where: { tenantId, validFrom: { lte: at } },
@@ -37,8 +72,12 @@ export class UpsellPointsService {
       data: {
         tenantId,
         validFrom: new Date(0),
+        enabled: true,
         pointsPerTndAdded: 0.1,
         tndPerPoint: new Prisma.Decimal(0.1),
+        validateOn: UpsellValidateOn.DELIVERED,
+        earningRoles: [MembershipRole.AGENT],
+        allowManagerAdjust: true,
       },
     })
   }
@@ -55,6 +94,7 @@ export class UpsellPointsService {
     tenantId: string,
     actorUserId: string,
     body: {
+      enabled?: boolean
       pointsPerTndAdded?: number
       fixedPointsQuantityUpsell?: number
       fixedPointsCrossSell?: number
@@ -64,14 +104,31 @@ export class UpsellPointsService {
       monthlyCap?: number | null
       tndPerPoint?: number
       validateOn?: UpsellValidateOn
+      earningRoles?: MembershipRole[]
+      allowManagerAdjust?: boolean
       validFrom?: string
     },
   ) {
     const current = await this.getActiveRules(tenantId)
-    return this.prisma.upsellPointsRuleSet.create({
+    if (
+      body.validateOn != null &&
+      body.validateOn !== UpsellValidateOn.DELIVERED &&
+      body.validateOn !== UpsellValidateOn.COD_COLLECTED
+    ) {
+      throw new BadRequestException(
+        'Validation : Livrée ou Encaissement reçu uniquement (jamais à la confirmation)',
+      )
+    }
+    const earningRoles =
+      body.earningRoles !== undefined
+        ? this.earningRolesOf({ earningRoles: body.earningRoles })
+        : this.earningRolesOf(current)
+
+    const row = await this.prisma.upsellPointsRuleSet.create({
       data: {
         tenantId,
         validFrom: body.validFrom ? new Date(body.validFrom) : new Date(),
+        enabled: body.enabled ?? current.enabled,
         pointsPerTndAdded: body.pointsPerTndAdded ?? current.pointsPerTndAdded,
         fixedPointsQuantityUpsell:
           body.fixedPointsQuantityUpsell ?? current.fixedPointsQuantityUpsell,
@@ -88,9 +145,34 @@ export class UpsellPointsService {
           body.tndPerPoint ?? Number(current.tndPerPoint),
         ),
         validateOn: body.validateOn ?? current.validateOn,
+        earningRoles,
+        allowManagerAdjust:
+          body.allowManagerAdjust ?? current.allowManagerAdjust,
         createdByUserId: actorUserId,
       },
     })
+    await this.prisma.auditLog.create({
+      data: {
+        tenantId,
+        actorUserId,
+        action: 'upsell.points.rules.publish',
+        targetType: 'UpsellPointsRuleSet',
+        targetId: row.id,
+        metadata: {
+          previousId: current.id,
+          enabled: row.enabled,
+          validateOn: row.validateOn,
+          earningRoles,
+          allowManagerAdjust: row.allowManagerAdjust,
+          pointsPerTndAdded: row.pointsPerTndAdded,
+          tndPerPoint: Number(row.tndPerPoint),
+          dailyCap: row.dailyCap,
+          monthlyCap: row.monthlyCap,
+          validFrom: row.validFrom.toISOString(),
+        },
+      },
+    })
+    return row
   }
 
   private toSnapshot(row: Awaited<ReturnType<typeof this.getActiveRules>>): UpsellRuleSnapshot {
@@ -108,19 +190,58 @@ export class UpsellPointsService {
     }
   }
 
-  /** Preview live pour la file (sans persister). */
+  /** Preview live pour la file (sans persister) — points toujours « en attente ». */
   async preview(tenantId: string, agentUserId: string, orderId: string, confirmedLines?: SellLine[]) {
     const order = await this.prisma.order.findFirst({
       where: { id: orderId, tenantId },
       select: { lines: true, originalLines: true },
     })
     if (!order) throw new NotFoundException('Commande introuvable')
+    const rules = await this.getActiveRules(tenantId)
+    if (!rules.enabled) {
+      return {
+        delta: {
+          upsellAmount: 0,
+          crossSellAmount: 0,
+          upgradeAmount: 0,
+          downSellAmount: 0,
+          valueAdded: 0,
+          netValueAdded: 0,
+        },
+        lines: [],
+        totalPoints: 0,
+        capped: false,
+        ruleSetId: rules.id,
+        tndPerPoint: Number(rules.tndPerPoint),
+        pendingValueTnd: 0,
+        enabled: false,
+      }
+    }
+    const roleOk = await this.agentRoleEarns(tenantId, agentUserId, rules)
+    if (!roleOk) {
+      return {
+        delta: {
+          upsellAmount: 0,
+          crossSellAmount: 0,
+          upgradeAmount: 0,
+          downSellAmount: 0,
+          valueAdded: 0,
+          netValueAdded: 0,
+        },
+        lines: [],
+        totalPoints: 0,
+        capped: false,
+        ruleSetId: rules.id,
+        tndPerPoint: Number(rules.tndPerPoint),
+        pendingValueTnd: 0,
+        enabled: true,
+      }
+    }
     const original = (Array.isArray(order.originalLines)
       ? order.originalLines
       : order.lines) as SellLine[]
     const confirmed = (confirmedLines ??
       (Array.isArray(order.lines) ? order.lines : [])) as SellLine[]
-    const rules = await this.getActiveRules(tenantId)
     const usage = await this.agentUsage(tenantId, agentUserId)
     const scored = scoreUpsellPoints({
       original,
@@ -134,7 +255,21 @@ export class UpsellPointsService {
       ruleSetId: rules.id,
       tndPerPoint: Number(rules.tndPerPoint),
       pendingValueTnd: scored.totalPoints * Number(rules.tndPerPoint),
+      enabled: true,
     }
+  }
+
+  private async agentRoleEarns(
+    tenantId: string,
+    agentUserId: string,
+    rules: Awaited<ReturnType<typeof this.getActiveRules>>,
+  ) {
+    const membership = await this.prisma.membership.findFirst({
+      where: { tenantId, userId: agentUserId },
+      select: { role: true },
+    })
+    if (!membership) return false
+    return this.earningRolesOf(rules).includes(membership.role)
   }
 
   async agentUsage(tenantId: string, agentUserId: string) {
@@ -215,7 +350,10 @@ export class UpsellPointsService {
     }
   }
 
-  /** Appelé à la confirmation : crée les ledgers PENDING. */
+  /**
+   * À la confirmation : crée uniquement des ledgers PENDING.
+   * Aucune validation ici — il faut Livrée ou Encaissement reçu ensuite.
+   */
   async onConfirmed(args: {
     tenantId: string
     orderId: string
@@ -242,7 +380,13 @@ export class UpsellPointsService {
 
     const at = order.confirmedAt ?? new Date()
     const rules = await this.getActiveRules(args.tenantId, at)
+    if (!rules.enabled) return { created: 0, skipped: 'disabled' as const }
+
     const agentId = order.sellChangeAgentId || args.agentUserId
+    if (!(await this.agentRoleEarns(args.tenantId, agentId, rules))) {
+      return { created: 0, skipped: 'role' as const }
+    }
+
     const usage = await this.agentUsage(args.tenantId, agentId)
     const original = (Array.isArray(order.originalLines)
       ? order.originalLines
@@ -280,16 +424,6 @@ export class UpsellPointsService {
     toStatus: OrderStatus
     partialRatio?: number
   }) {
-    const rules = await this.getActiveRules(args.tenantId)
-    const validateOnDelivered =
-      rules.validateOn === UpsellValidateOn.DELIVERED &&
-      (args.toStatus === OrderStatus.DELIVERED ||
-        args.toStatus === OrderStatus.PARTIALLY_DELIVERED ||
-        args.toStatus === OrderStatus.PAID)
-    const validateOnCod =
-      rules.validateOn === UpsellValidateOn.COD_COLLECTED &&
-      args.toStatus === OrderStatus.PAID
-
     const cancelStatuses: OrderStatus[] = [
       OrderStatus.CANCELLED,
       OrderStatus.RETURNED,
@@ -313,28 +447,43 @@ export class UpsellPointsService {
       return
     }
 
-    if (validateOnDelivered || validateOnCod) {
-      const pending = await this.prisma.upsellPointLedger.findMany({
-        where: { orderId: args.orderId, status: UpsellPointStatus.PENDING },
-      })
-      const ratio =
-        args.toStatus === OrderStatus.PARTIALLY_DELIVERED
-          ? Math.min(1, Math.max(0, args.partialRatio ?? 0.5))
-          : 1
-      for (const row of pending) {
-        const pts =
-          ratio < 1 ? scalePoints(Number(row.points), ratio) : Number(row.points)
-        await this.prisma.upsellPointLedger.update({
-          where: { id: row.id },
-          data: {
-            points: new Prisma.Decimal(pts),
-            status: UpsellPointStatus.VALIDATED,
-            validatedAt: new Date(),
-            statusReason:
-              ratio < 1 ? `partial:${ratio}` : `status:${args.toStatus}`,
-          },
-        })
+    const pending = await this.prisma.upsellPointLedger.findMany({
+      where: { orderId: args.orderId, status: UpsellPointStatus.PENDING },
+      include: { ruleSet: { select: { validateOn: true } } },
+    })
+    if (!pending.length) return
+
+    // Règles figées à la confirmation (ruleSet du ledger), pas les règles actuelles.
+    const shouldValidate = (validateOn: UpsellValidateOn) => {
+      if (validateOn === UpsellValidateOn.DELIVERED) {
+        return (
+          args.toStatus === OrderStatus.DELIVERED ||
+          args.toStatus === OrderStatus.PARTIALLY_DELIVERED
+        )
       }
+      // Encaissement reçu
+      return args.toStatus === OrderStatus.PAID
+    }
+
+    const ratio =
+      args.toStatus === OrderStatus.PARTIALLY_DELIVERED
+        ? Math.min(1, Math.max(0, args.partialRatio ?? 0.5))
+        : 1
+
+    for (const row of pending) {
+      if (!shouldValidate(row.ruleSet.validateOn)) continue
+      const pts =
+        ratio < 1 ? scalePoints(Number(row.points), ratio) : Number(row.points)
+      await this.prisma.upsellPointLedger.update({
+        where: { id: row.id },
+        data: {
+          points: new Prisma.Decimal(pts),
+          status: UpsellPointStatus.VALIDATED,
+          validatedAt: new Date(),
+          statusReason:
+            ratio < 1 ? `partial:${ratio}` : `status:${args.toStatus}`,
+        },
+      })
     }
   }
 
@@ -348,6 +497,11 @@ export class UpsellPointsService {
   }) {
     if (!args.reason.trim()) throw new BadRequestException('Motif requis')
     const rules = await this.getActiveRules(args.tenantId)
+    if (!rules.allowManagerAdjust) {
+      throw new BadRequestException(
+        'Ajustements manager désactivés dans Points & primes',
+      )
+    }
     const row = await this.prisma.upsellPointLedger.create({
       data: {
         tenantId: args.tenantId,
@@ -520,6 +674,14 @@ export class UpsellPointsService {
     })
   }
 
+  async listAllOffers(tenantId: string) {
+    const offers = await this.prisma.productUpsellOffer.findMany({
+      where: { tenantId },
+      orderBy: [{ sourceProductId: 'asc' }, { sortOrder: 'asc' }],
+    })
+    return this.enrichOffers(tenantId, offers)
+  }
+
   async listOffers(tenantId: string, productIds: string[]) {
     if (!productIds.length) return []
     const offers = await this.prisma.productUpsellOffer.findMany({
@@ -530,29 +692,55 @@ export class UpsellPointsService {
       },
       orderBy: { sortOrder: 'asc' },
     })
+    return this.enrichOffers(tenantId, offers)
+  }
+
+  private async enrichOffers(
+    tenantId: string,
+    offers: Array<{
+      id: string
+      sourceProductId: string
+      offerVariantId: string
+      label: string | null
+      sortOrder: number
+      active: boolean
+    }>,
+  ) {
     const variantIds = [...new Set(offers.map((o) => o.offerVariantId))]
-    const variants = variantIds.length
-      ? await this.prisma.variant.findMany({
-          where: { id: { in: variantIds }, tenantId },
-          select: {
-            id: true,
-            title: true,
-            price: true,
-            imageUrl: true,
-            productId: true,
-            product: { select: { id: true, title: true, imageUrl: true } },
-          },
-        })
-      : []
+    const sourceIds = [...new Set(offers.map((o) => o.sourceProductId))]
+    const [variants, sources] = await Promise.all([
+      variantIds.length
+        ? this.prisma.variant.findMany({
+            where: { id: { in: variantIds }, tenantId },
+            select: {
+              id: true,
+              title: true,
+              price: true,
+              imageUrl: true,
+              productId: true,
+              product: { select: { id: true, title: true, imageUrl: true } },
+            },
+          })
+        : Promise.resolve([]),
+      sourceIds.length
+        ? this.prisma.product.findMany({
+            where: { id: { in: sourceIds }, tenantId },
+            select: { id: true, title: true },
+          })
+        : Promise.resolve([]),
+    ])
     const byId = new Map(variants.map((v) => [v.id, v]))
+    const sourceById = new Map(sources.map((p) => [p.id, p]))
     return offers.map((o) => {
       const v = byId.get(o.offerVariantId)
       return {
         id: o.id,
         sourceProductId: o.sourceProductId,
+        sourceProductTitle: sourceById.get(o.sourceProductId)?.title ?? null,
         offerVariantId: o.offerVariantId,
         label: o.label,
         sortOrder: o.sortOrder,
+        active: o.active,
         variant: v
           ? {
               id: v.id,

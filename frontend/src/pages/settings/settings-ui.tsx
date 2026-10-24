@@ -235,12 +235,15 @@ export function SettingsDirtyBar({
   onCancel,
   onSave,
   error,
+  summary,
 }: {
   dirty: boolean
   saving?: boolean
   onCancel: () => void
   onSave: () => void
   error?: string | null
+  /** Remplace le sous-texte par défaut quand dirty (ex. résumé des changements). */
+  summary?: string | null
 }) {
   const { t } = useI18n()
   const open = dirty || Boolean(error)
@@ -323,7 +326,9 @@ export function SettingsDirtyBar({
                 >
                   {error
                     ? error
-                    : t('settings.common.saveOrCancel')}
+                    : summary?.trim()
+                      ? summary
+                      : t('settings.common.saveOrCancel')}
                 </p>
               </div>
             </div>

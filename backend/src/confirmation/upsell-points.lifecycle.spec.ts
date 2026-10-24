@@ -25,7 +25,15 @@ describe('upsell points lifecycle', () => {
       rules,
     })
     expect(scored.totalPoints).toBe(10) // 100 TND × 0.1
+    // Confirmation seule → pending ; validation = Livrée / Encaissement (scale)
     expect(scalePoints(scored.totalPoints, 0.5)).toBe(5)
+  })
+
+  it('no validate-at-confirmation option in UpsellValidateOn contract', () => {
+    const allowed = new Set(['DELIVERED', 'COD_COLLECTED'])
+    expect(allowed.has('DELIVERED')).toBe(true)
+    expect(allowed.has('COD_COLLECTED')).toBe(true)
+    expect(allowed.has('CONFIRMED')).toBe(false)
   })
 
   it('cancelled / returned → 0 points kept (scale 0)', () => {

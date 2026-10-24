@@ -5,7 +5,6 @@ import {
   Building2,
   ClipboardCheck,
   GitBranch,
-  LayoutList,
   Package,
   Palette,
   ShieldCheck,
@@ -233,11 +232,6 @@ export function SettingsLayout() {
               to="/app/settings/entreprise"
               labelKey="settings.nav.company"
               icon={Building2}
-            />
-            <SettingsNavItem
-              to="/app/settings/modules"
-              labelKey="settings.nav.modules"
-              icon={LayoutList}
             />
 
             {/* Canaux : Boutiques · Canaux de vente */}

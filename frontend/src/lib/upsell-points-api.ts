@@ -1,7 +1,10 @@
 import { apiFetch } from '@/lib/api'
 
+export type UpsellEarningRole = 'AGENT' | 'OWNER' | 'TENANT_ADMIN'
+
 export type UpsellRules = {
   id: string
+  enabled: boolean
   pointsPerTndAdded: number
   fixedPointsQuantityUpsell: number
   fixedPointsCrossSell: number
@@ -15,7 +18,10 @@ export type UpsellRules = {
   dailyCap: number | null
   monthlyCap: number | null
   tndPerPoint: number
+  /** Livrée (défaut) ou Encaissement reçu — jamais à la confirmation. */
   validateOn: 'DELIVERED' | 'COD_COLLECTED'
+  earningRoles: UpsellEarningRole[]
+  allowManagerAdjust: boolean
   validFrom: string
 }
 
@@ -23,6 +29,7 @@ export type UpsellPreview = {
   totalPoints: number
   pendingValueTnd: number
   capped: boolean
+  enabled?: boolean
   lines: Array<{
     kind: string
     addedValueTnd: number
@@ -99,9 +106,11 @@ export function fetchUpsellLeaderboard(token: string) {
 export type UpsellOffer = {
   id: string
   sourceProductId: string
+  sourceProductTitle?: string | null
   offerVariantId: string
   label: string | null
   sortOrder?: number
+  active?: boolean
   variant: {
     id: string
     title: string
@@ -115,4 +124,25 @@ export type UpsellOffer = {
 export function fetchUpsellOffers(token: string, productIds: string[]) {
   const qs = new URLSearchParams({ productIds: productIds.join(',') })
   return apiFetch<UpsellOffer[]>(`/confirmation/upsell-points/offers?${qs}`, { token })
+}
+
+export function fetchAllUpsellOffers(token: string) {
+  return apiFetch<UpsellOffer[]>('/confirmation/upsell-points/offers?all=1', { token })
+}
+
+export function upsertUpsellOffer(
+  token: string,
+  body: {
+    sourceProductId: string
+    offerVariantId: string
+    label?: string | null
+    sortOrder?: number
+    active?: boolean
+  },
+) {
+  return apiFetch<UpsellOffer>('/confirmation/upsell-points/offers', {
+    token,
+    method: 'POST',
+    body: JSON.stringify(body),
+  })
 }
