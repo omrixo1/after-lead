@@ -20,6 +20,7 @@ type FiltersData = {
   members?: Array<{ id: string; name: string }>
   shops?: Array<{ id: string; name: string; provider: string }>
   channels?: string[]
+  products?: Array<{ id: string; name: string }>
 }
 
 const PRESETS: AnalyticsPreset[] = ['today', '7d', '30d', 'month', 'lastMonth']
@@ -43,6 +44,7 @@ export function AnalyticsFilterBar({
   loading,
   onRefresh,
   updatedLabel,
+  showConfirmationsExtras = false,
 }: {
   filters: AnalyticsFilters
   onChange: (next: AnalyticsFilters) => void
@@ -51,11 +53,14 @@ export function AnalyticsFilterBar({
   loading?: boolean
   onRefresh?: () => void
   updatedLabel?: string
+  /** Produit + switch doublons (rapport Confirmations). */
+  showConfirmationsExtras?: boolean
 }) {
   const { t } = useI18n()
   const members = filtersData?.members ?? []
   const shops = filtersData?.shops ?? []
   const channels = filtersData?.channels ?? []
+  const products = filtersData?.products ?? []
   const selectedMembers = members.filter((m) => filters.memberIds.includes(m.id))
 
   return (
@@ -211,6 +216,33 @@ export function AnalyticsFilterBar({
             </option>
           ))}
         </select>
+
+        {showConfirmationsExtras ? (
+          <>
+            <select
+              className={SELECT_CLASS}
+              value={filters.productId ?? ''}
+              onChange={(e) => onChange({ ...filters, productId: e.target.value || null })}
+              aria-label={t('analytics.conf.filter.product')}
+            >
+              <option value="">{t('analytics.conf.filter.productAll')}</option>
+              {products.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name}
+                </option>
+              ))}
+            </select>
+            <label className="inline-flex shrink-0 cursor-pointer items-center gap-2 rounded-lg border border-neutral-300 px-2 py-1.5 text-[12px] text-neutral-700 dark:border-neutral-600 dark:text-neutral-200">
+              <input
+                type="checkbox"
+                className="size-3.5 accent-[var(--primary,#fc5a31)]"
+                checked={Boolean(filters.excludeDupFake)}
+                onChange={(e) => onChange({ ...filters, excludeDupFake: e.target.checked })}
+              />
+              {t('analytics.conf.filter.excludeDupFake')}
+            </label>
+          </>
+        ) : null}
 
         {onRefresh ? (
           <IconButton

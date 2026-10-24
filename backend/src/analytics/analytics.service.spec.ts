@@ -17,14 +17,13 @@ describe('analytics metric definitions', () => {
     { status: OrderStatus.PENDING, total: 20, deliveryFee: null, confirmed: false },
   ]
 
-  it('confirmation rate = confirmed / treated', () => {
+  it('confirmation globale = confirmed / prospects (docs/METRICS.md)', () => {
     const confirmed = ORDERS.filter((o) => o.confirmed).length
-    const cancelled = ORDERS.filter((o) => o.status === OrderStatus.CANCELLED).length
-    const treated = confirmed + cancelled
-    expect(rate(confirmed, treated)).toBe(rate(4, 5))
+    const prospects = ORDERS.length
+    expect(rate(confirmed, prospects)).toBe(rate(4, 6))
   })
 
-  it('delivery and return rates use shipped denominator', () => {
+  it('livraison globale = delivered / confirmed ; retour = returned / shipped', () => {
     const shippedStatuses = new Set<string>([
       OrderStatus.SHIPPED,
       OrderStatus.DELIVERED,
@@ -41,10 +40,11 @@ describe('analytics metric definitions', () => {
       OrderStatus.PAID,
       OrderStatus.PARTIALLY_DELIVERED,
     ])
+    const confirmed = ORDERS.filter((o) => o.confirmed).length
     const shipped = ORDERS.filter((o) => shippedStatuses.has(o.status)).length
     const delivered = ORDERS.filter((o) => deliveredStatuses.has(o.status)).length
     const returned = ORDERS.filter((o) => o.status === OrderStatus.RETURNED).length
-    expect(rate(delivered, shipped)).toBe(50)
+    expect(rate(delivered, confirmed)).toBe(50)
     expect(rate(returned, shipped)).toBe(25)
   })
 

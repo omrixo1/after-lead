@@ -1,5 +1,17 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Link, useParams } from 'react-router-dom'
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useParams } from 'react-router-dom'
+import {
+  HelpCircle,
+  Package,
+  PhoneCall,
+  Truck,
+  CheckCircle2,
+  XCircle,
+  Clock,
+  RotateCcw,
+  ShoppingBag,
+  type LucideIcon,
+} from 'lucide-react'
 
 import { useAuth } from '@/auth/auth-context'
 import { getApiFetchBase } from '@/lib/api-base'
@@ -13,7 +25,13 @@ import {
 import { useI18n, type MessageKey } from '@/lib/i18n'
 import { ORDER_STATUS_TONE } from '@afterlead/ui'
 import { AnalyticsFilterBar } from '@/pages/analytics/AnalyticsFilterBar'
-import { formatCount, formatPct } from '@/pages/analytics/analytics-format'
+import {
+  formatCount,
+  formatDurationMs,
+  formatMoneyTn,
+  formatPct,
+  formatPct2,
+} from '@/pages/analytics/analytics-format'
 import {
   AnalyticsKpi,
   AnalyticsReportSkeleton,
@@ -67,6 +85,8 @@ export function AnalyticsReportPage() {
     connectionId: null,
     provider: null,
     agentId: null,
+    productId: null,
+    excludeDupFake: false,
   })
   const [data, setData] = useState<Record<string, unknown> | null>(null)
   const [loading, setLoading] = useState(true)
@@ -101,6 +121,7 @@ export function AnalyticsReportPage() {
         members?: Array<{ id: string; name: string }>
         shops?: Array<{ id: string; name: string; provider: string }>
         channels?: string[]
+        products?: Array<{ id: string; name: string }>
       }
     | undefined
 
@@ -109,7 +130,7 @@ export function AnalyticsReportPage() {
     if (reportId === 'teams') return 'members'
     if (reportId === 'delivery') return 'zones'
     if (reportId === 'agents') return 'agents'
-    if (reportId === 'confirmations') return 'speedBuckets'
+    if (reportId === 'confirmations') return 'ratesExport'
     if (reportId === 'presence') return 'heatmap'
     return 'statusBreakdown'
   }, [reportId])
@@ -132,19 +153,7 @@ export function AnalyticsReportPage() {
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="border-b border-neutral-200 px-4 py-3 dark:border-neutral-800">
-        <nav className="text-[12px] text-neutral-500">
-          <Link
-            to="/app/analytics/commandes"
-            className="hover:text-neutral-800 dark:hover:text-neutral-200"
-          >
-            {t('analytics.title')}
-          </Link>
-          <span className="mx-1.5 opacity-50">/</span>
-          <span className="text-neutral-800 dark:text-neutral-200">
-            {meta ? t(meta.titleKey as MessageKey) : reportId}
-          </span>
-        </nav>
-        <h1 className="mt-1 text-[20px] font-semibold tracking-tight">
+        <h1 className="text-[20px] font-semibold tracking-tight">
           {meta ? t(meta.titleKey as MessageKey) : reportId}
         </h1>
       </div>
@@ -156,6 +165,7 @@ export function AnalyticsReportPage() {
         restricted={Boolean(data?.restricted)}
         loading={loading}
         onRefresh={() => void load()}
+        showConfirmationsExtras={reportId === 'confirmations'}
       />
 
       <div className="min-h-0 flex-1 overflow-auto p-4 md:p-6">
@@ -598,6 +608,118 @@ function TeamsReport({
   )
 }
 
+function Tip({ text }: { text: string }) {
+  return (
+    <span className="inline-flex text-neutral-400" title={text}>
+      <HelpCircle className="size-3.5" aria-hidden />
+      <span className="sr-only">{text}</span>
+    </span>
+  )
+}
+
+function CountIconCard({
+  label,
+  value,
+  icon: Icon,
+}: {
+  label: string
+  value: number
+  icon: LucideIcon
+}) {
+  return (
+    <div className="flex items-center gap-3 rounded-xl border border-neutral-200 bg-white px-3 py-3 dark:border-neutral-700 dark:bg-neutral-900">
+      <span className="inline-flex size-9 shrink-0 items-center justify-center rounded-lg bg-neutral-100 text-neutral-600 dark:bg-neutral-800 dark:text-neutral-300">
+        <Icon className="size-4" aria-hidden />
+      </span>
+      <div className="min-w-0">
+        <p className="truncate text-[12px] text-neutral-500">{label}</p>
+        <p className="text-[20px] font-semibold tabular-nums tracking-tight text-neutral-900 dark:text-neutral-50">
+          {formatCount(value)}
+        </p>
+      </div>
+    </div>
+  )
+}
+
+function ConfRateRing({
+  label,
+  tip,
+  value,
+  color,
+  segments,
+}: {
+  label: string
+  tip: string
+  value: number | null
+  color: string
+  segments?: Array<{ pct: number; color: string }>
+}) {
+  const pct = value ?? 0
+  const r = 36
+  const c = 2 * Math.PI * r
+  const segs = segments?.length
+    ? segments
+    : [{ pct: Math.min(100, Math.max(0, pct)), color }]
+  let offset = 0
+  return (
+    <div className="flex flex-col items-center gap-1.5 text-center">
+      <div className="relative size-[100px]">
+        <svg viewBox="0 0 88 88" className="size-full -rotate-90">
+          <circle cx="44" cy="44" r={r} fill="none" strokeWidth="9" className="stroke-neutral-200 dark:stroke-neutral-700" />
+          {segs.map((s, i) => {
+            const len = (Math.min(100, Math.max(0, s.pct)) / 100) * c
+            const el = (
+              <circle
+                key={i}
+                cx="44"
+                cy="44"
+                r={r}
+                fill="none"
+                strokeWidth="9"
+                strokeLinecap="butt"
+                stroke={s.color}
+                strokeDasharray={`${len} ${c - len}`}
+                strokeDashoffset={-offset}
+              />
+            )
+            offset += len
+            return el
+          })}
+        </svg>
+        <span className="absolute inset-0 flex items-center justify-center text-[15px] font-semibold tabular-nums text-neutral-900 dark:text-neutral-50">
+          {formatPct2(value)}
+        </span>
+      </div>
+      <p className="flex items-center justify-center gap-1 text-[12.5px] font-medium text-neutral-800 dark:text-neutral-100">
+        {label}
+        <Tip text={tip} />
+      </p>
+    </div>
+  )
+}
+
+function UpsellKpi({
+  label,
+  tip,
+  children,
+}: {
+  label: string
+  tip: string
+  children: ReactNode
+}) {
+  return (
+    <div className="rounded-xl border border-neutral-200 bg-white px-3 py-3 dark:border-neutral-700 dark:bg-neutral-900">
+      <p className="mb-1 flex items-center gap-1 text-[12px] text-neutral-500">
+        {label}
+        <Tip text={tip} />
+      </p>
+      <div className="text-[18px] font-semibold tabular-nums tracking-tight text-neutral-900 dark:text-neutral-50">
+        {children}
+      </div>
+    </div>
+  )
+}
+
 function ConfirmationsReport({
   data,
   onExport,
@@ -607,52 +729,286 @@ function ConfirmationsReport({
   onExport: (t: string) => void
   t: TFn
 }) {
-  const buckets = asRows(data.speedBuckets)
-  const max = Math.max(1, ...buckets.map((b) => Number(b.count ?? 0)))
-  const queue = data.queue as {
-    depth?: number
-    oldestAgeHours?: number | null
-    outOfSla?: number
-    slaHours?: number
-  } | undefined
+  const [showAllReasons, setShowAllReasons] = useState(false)
+  const counts = (data.counts ?? {}) as Record<string, number>
+  const rates = (data.rates ?? {}) as Record<string, number | null>
+  const upsell = (data.upsell ?? {}) as Record<string, number | null>
+  const speed = (data.speed ?? {}) as {
+    avgBeforeFirstCallMs?: number | null
+    buckets?: Array<{ bucket: string; count: number; pct: number | null }>
+  }
+  const buckets = speed.buckets ?? asRows(data.speedBuckets)
+  const cancelReasons = asRows(data.cancelReasons)
+  const coverage = data.cancelReasonCoverage as number | null | undefined
+  const lead = (data.leadToDelivered ?? {}) as {
+    avgMs?: number | null
+    stages?: Array<{ id: string; avgMs: number | null; pct: number | null }>
+  }
+  const costs = (data.costs ?? {}) as Record<string, number | null | boolean>
+  const visibleReasons = showAllReasons ? cancelReasons : cancelReasons.slice(0, 3)
+
+  const countCards: Array<{ key: string; label: MessageKey; icon: LucideIcon }> = [
+    { key: 'prospects', label: 'analytics.conf.count.prospects', icon: ShoppingBag },
+    { key: 'inProgress', label: 'analytics.conf.count.inProgress', icon: Clock },
+    { key: 'cancelled', label: 'analytics.conf.count.cancelled', icon: XCircle },
+    { key: 'confirmed', label: 'analytics.conf.count.confirmed', icon: CheckCircle2 },
+    { key: 'shipped', label: 'analytics.conf.count.shipped', icon: Package },
+    { key: 'outForDelivery', label: 'analytics.conf.count.outForDelivery', icon: Truck },
+    { key: 'failedOrReturned', label: 'analytics.conf.count.failedOrReturned', icon: RotateCcw },
+    { key: 'delivered', label: 'analytics.conf.count.delivered', icon: PhoneCall },
+  ]
+
+  const bucketLabel = (id: string): string => {
+    const map: Record<string, MessageKey> = {
+      lt15m: 'analytics.conf.speed.lt15m',
+      lt60m: 'analytics.conf.speed.lt60m',
+      lt3h: 'analytics.conf.speed.lt3h',
+      gte3h: 'analytics.conf.speed.gte3h',
+    }
+    return map[id] ? t(map[id]) : id
+  }
+
+  const stageLabel = (id: string): string => {
+    const map: Record<string, MessageKey> = {
+      confirmation: 'analytics.conf.stage.confirmation',
+      prep: 'analytics.conf.stage.prep',
+      pickup: 'analytics.conf.stage.pickup',
+      delivery: 'analytics.conf.stage.delivery',
+    }
+    return map[id] ? t(map[id]) : id
+  }
+
+  const stageColors = ['#fc5a31', '#f59e0b', '#3b82f6', '#10b981']
+  const donutColors = ['#10b981', '#3b82f6', '#f59e0b', '#ef4444']
+  const speedTotal = buckets.reduce((s, b) => s + Number(b.count ?? 0), 0)
 
   return (
     <>
-      <div className={KPI_GRID}>
-        <AnalyticsKpi label={t('analytics.kpi.queueDepth')} value={queue?.depth ?? null} kind="count" />
-        <AnalyticsKpi label={t('analytics.kpi.oldestInQueue')} value={queue?.oldestAgeHours ?? null} kind="duration" />
-        <AnalyticsKpi label={t('analytics.kpi.outOfSla')} value={queue?.outOfSla ?? null} kind="count" invert />
-      </div>
-
-      <AnalyticsSection
-        title={t('analytics.section.speedBuckets')}
-        description={t('analytics.section.speedBuckets.desc')}
-        onExport={() => onExport('speedBuckets')}
-      >
-        <div className="flex h-48 items-end gap-2">
-          {buckets.map((b) => {
-            const count = Number(b.count ?? 0)
-            const h = Math.max(4, (count / max) * 100)
-            return (
-              <div key={String(b.bucket)} className="flex min-w-0 flex-1 flex-col items-center gap-1">
-                <span className="text-[11px] tabular-nums text-neutral-500">{formatCount(count)}</span>
-                <div className="w-full rounded-t-md bg-primary/80" style={{ height: `${h}%` }} title={String(b.bucket)} />
-                <span className="truncate text-[10px] text-neutral-500">{String(b.bucket)}</span>
-              </div>
-            )
-          })}
+      <AnalyticsSection title={t('analytics.conf.section.counts')} onExport={() => onExport('ratesExport')}>
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+          {countCards.map((c) => (
+            <CountIconCard
+              key={c.key}
+              label={t(c.label)}
+              value={Number(counts[c.key] ?? 0)}
+              icon={c.icon}
+            />
+          ))}
         </div>
       </AnalyticsSection>
 
-      <AnalyticsSection title={t('analytics.section.workload')} onExport={() => onExport('workload')}>
-        <SortableTable
-          columns={[
-            { key: 'name', label: t('analytics.col.agent'), format: 'text' },
-            { key: 'calls', label: t('analytics.col.calls'), align: 'end', format: 'count' },
-            { key: 'callsPerHour', label: t('analytics.col.callsPerHour'), align: 'end', format: 'count' },
-          ]}
-          rows={asRows(data.workload)}
-        />
+      <AnalyticsSection title={t('analytics.conf.section.upsell')} onExport={() => onExport('ratesExport')}>
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+          <UpsellKpi label={t('analytics.conf.upsell.offersProposed')} tip={t('analytics.conf.upsell.offersProposed.tip')}>
+            {formatCount(upsell.offersProposed as number)}
+          </UpsellKpi>
+          <UpsellKpi label={t('analytics.conf.upsell.done')} tip={t('analytics.conf.upsell.done.tip')}>
+            {formatCount(upsell.upsellsDone as number)}
+          </UpsellKpi>
+          <UpsellKpi label={t('analytics.conf.upsell.rate')} tip={t('analytics.conf.upsell.rate.tip')}>
+            {formatPct2(upsell.upsellRate)}
+          </UpsellKpi>
+          <UpsellKpi label={t('analytics.conf.upsell.basketLift')} tip={t('analytics.conf.upsell.basketLift.tip')}>
+            {upsell.basketLift == null ? '—' : formatMoneyTn(Number(upsell.basketLift))}
+          </UpsellKpi>
+          <UpsellKpi label={t('analytics.conf.upsell.revenue')} tip={t('analytics.conf.upsell.revenue.tip')}>
+            {formatMoneyTn(Number(upsell.upsellRevenue ?? 0))}
+          </UpsellKpi>
+          <UpsellKpi label={t('analytics.conf.upsell.caShare')} tip={t('analytics.conf.upsell.caShare.tip')}>
+            {formatPct2(upsell.contributionToCa)}
+          </UpsellKpi>
+          <UpsellKpi label={t('analytics.conf.upsell.deliveryRate')} tip={t('analytics.conf.upsell.deliveryRate.tip')}>
+            {formatPct2(upsell.upsellDeliveryRate)}
+          </UpsellKpi>
+          <UpsellKpi label={t('analytics.conf.upsell.roi')} tip={t('analytics.conf.upsell.roi.tip')}>
+            {formatPct2(upsell.upsellRoi)}
+          </UpsellKpi>
+        </div>
+      </AnalyticsSection>
+
+      <AnalyticsSection title={t('analytics.conf.section.rates')} onExport={() => onExport('ratesExport')}>
+        <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5">
+          <ConfRateRing
+            label={t('analytics.conf.rate.confirmationGlobal')}
+            tip={t('analytics.conf.rate.confirmationGlobal.tip')}
+            value={rates.confirmationGlobal}
+            color="#fc5a31"
+            segments={[
+              { pct: rates.confirmationGlobal ?? 0, color: '#10b981' },
+              { pct: Math.max(0, 100 - (rates.confirmationGlobal ?? 0)), color: '#e5e5e5' },
+            ]}
+          />
+          <ConfRateRing
+            label={t('analytics.conf.rate.confirmationAbsolute')}
+            tip={t('analytics.conf.rate.confirmationAbsolute.tip')}
+            value={rates.confirmationAbsolute}
+            color="#f97316"
+          />
+          <ConfRateRing
+            label={t('analytics.conf.rate.deliveryGlobal')}
+            tip={t('analytics.conf.rate.deliveryGlobal.tip')}
+            value={rates.deliveryGlobal}
+            color="#10b981"
+          />
+          <ConfRateRing
+            label={t('analytics.conf.rate.deliveryAbsolute')}
+            tip={t('analytics.conf.rate.deliveryAbsolute.tip')}
+            value={rates.deliveryAbsolute}
+            color="#059669"
+          />
+          <ConfRateRing
+            label={t('analytics.conf.rate.conversionGlobal')}
+            tip={t('analytics.conf.rate.conversionGlobal.tip')}
+            value={rates.conversionGlobal}
+            color="#2563eb"
+          />
+        </div>
+      </AnalyticsSection>
+
+      <AnalyticsSection title={t('analytics.conf.section.speed')} onExport={() => onExport('speedBuckets')}>
+        <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
+          <div>
+            <p className="flex items-center gap-1 text-[12px] text-neutral-500">
+              {t('analytics.conf.speed.avgFirst')}
+              <Tip text={t('analytics.conf.speed.avgFirst.tip')} />
+            </p>
+            <p className="text-[22px] font-semibold tabular-nums">
+              {formatDurationMs(speed.avgBeforeFirstCallMs ?? null)}
+            </p>
+          </div>
+          <div className="flex items-center gap-4">
+            <div className="relative size-[110px]">
+              <svg viewBox="0 0 88 88" className="size-full -rotate-90">
+                <circle cx="44" cy="44" r={36} fill="none" strokeWidth="10" className="stroke-neutral-200 dark:stroke-neutral-700" />
+                {(() => {
+                  const circ = 2 * Math.PI * 36
+                  let off = 0
+                  return buckets.map((b, i) => {
+                    const share = speedTotal ? (Number(b.count) / speedTotal) * 100 : 0
+                    const len = (share / 100) * circ
+                    const el = (
+                      <circle
+                        key={String(b.bucket)}
+                        cx="44"
+                        cy="44"
+                        r={36}
+                        fill="none"
+                        strokeWidth="10"
+                        stroke={donutColors[i % donutColors.length]}
+                        strokeDasharray={`${len} ${circ - len}`}
+                        strokeDashoffset={-off}
+                      />
+                    )
+                    off += len
+                    return el
+                  })
+                })()}
+              </svg>
+            </div>
+            <ul className="space-y-1 text-[12px]">
+              {buckets.map((b, i) => (
+                <li key={String(b.bucket)} className="flex items-center gap-2">
+                  <span
+                    className="size-2.5 rounded-full"
+                    style={{ background: donutColors[i % donutColors.length] }}
+                  />
+                  <span className="text-neutral-600 dark:text-neutral-300">{bucketLabel(String(b.bucket))}</span>
+                  <span className="tabular-nums text-neutral-500">
+                    {formatCount(Number(b.count))}
+                    {b.pct != null ? ` · ${formatPct2(Number(b.pct))}` : ''}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        </div>
+      </AnalyticsSection>
+
+      <AnalyticsSection title={t('analytics.conf.cancelReasons')} onExport={() => onExport('cancelReasons')}>
+        <p className="mb-2 text-[12px] text-neutral-500">
+          {t('analytics.conf.cancelReasons.coverage')}: {formatPct2(coverage ?? null)}
+        </p>
+        <ul className="space-y-2">
+          {visibleReasons.map((r) => (
+            <li key={String(r.reason)} className="flex items-center justify-between gap-2 text-[13px]">
+              <span className="truncate font-medium">{String(r.reason)}</span>
+              <span className="shrink-0 tabular-nums text-neutral-500">
+                {formatCount(Number(r.count))}
+                {r.pct != null ? ` · ${formatPct2(Number(r.pct))}` : ''}
+              </span>
+            </li>
+          ))}
+        </ul>
+        {cancelReasons.length > 3 ? (
+          <button
+            type="button"
+            className="mt-2 text-[12.5px] font-medium text-primary"
+            onClick={() => setShowAllReasons((v) => !v)}
+          >
+            {showAllReasons ? '—' : t('analytics.conf.cancelReasons.seeMore')}
+          </button>
+        ) : null}
+        <p className="mt-3 text-[11px] text-neutral-400">{t('analytics.conf.cancelReasons.aiLater')}</p>
+      </AnalyticsSection>
+
+      <AnalyticsSection title={t('analytics.conf.leadToDelivered')} onExport={() => onExport('ratesExport')}>
+        <p className="mb-3 text-[22px] font-semibold tabular-nums">{formatDurationMs(lead.avgMs ?? null)}</p>
+        <div className="mb-2 flex h-4 w-full overflow-hidden rounded-full bg-neutral-100 dark:bg-neutral-800">
+          {(lead.stages ?? []).map((s, i) => (
+            <div
+              key={s.id}
+              style={{
+                width: `${Math.max(0, Number(s.pct ?? 0))}%`,
+                background: stageColors[i % stageColors.length],
+              }}
+              title={`${stageLabel(s.id)}: ${formatDurationMs(s.avgMs)}`}
+            />
+          ))}
+        </div>
+        <ul className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+          {(lead.stages ?? []).map((s, i) => (
+            <li key={s.id} className="text-[12.5px]">
+              <span className="mr-1.5 inline-block size-2 rounded-full" style={{ background: stageColors[i % stageColors.length] }} />
+              <span className="font-medium">{stageLabel(s.id)}</span>
+              <span className="ms-1 tabular-nums text-neutral-500">
+                {formatDurationMs(s.avgMs)} · {formatPct2(s.pct)}
+              </span>
+            </li>
+          ))}
+        </ul>
+      </AnalyticsSection>
+
+      <AnalyticsSection title={t('analytics.conf.costs')} onExport={() => onExport('ratesExport')}>
+        <div className="mb-3 flex items-baseline gap-2">
+          <p className="text-[22px] font-semibold tabular-nums">
+            {costs.avgPerDelivered == null ? '—' : formatMoneyTn(Number(costs.avgPerDelivered))}
+          </p>
+          {costs.estimated ? (
+            <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[11px] font-medium text-amber-800 dark:bg-amber-500/15 dark:text-amber-300">
+              {t('analytics.conf.costs.estimated')}
+            </span>
+          ) : null}
+        </div>
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
+          {(
+            [
+              ['delivery', 'analytics.conf.costs.delivery'],
+              ['returns', 'analytics.conf.costs.returns'],
+              ['confirmation', 'analytics.conf.costs.confirmation'],
+              ['packing', 'analytics.conf.costs.packing'],
+              ['other', 'analytics.conf.costs.other'],
+            ] as const
+          ).map(([key, label]) => (
+            <div key={key} className="rounded-lg bg-neutral-50 px-3 py-2 dark:bg-neutral-800/50">
+              <p className="text-[11px] text-neutral-500">{t(label)}</p>
+              <p className="text-[15px] font-semibold tabular-nums">
+                {costs[key] == null || typeof costs[key] === 'boolean'
+                  ? '—'
+                  : formatMoneyTn(Number(costs[key]))}
+              </p>
+            </div>
+          ))}
+        </div>
       </AnalyticsSection>
     </>
   )

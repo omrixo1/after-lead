@@ -447,10 +447,11 @@ export function HomePage() {
               {/* 3. Taux */}
               <div className={CARD_CLASS}>
                 <SectionTitle>{t('home.rates.title')}</SectionTitle>
-                <div className="grid grid-cols-3 gap-2">
-                  <RateRing label={t('home.rate.confirmation')} value={data.rates.confirmation.value} num={data.rates.confirmation.num} den={data.rates.confirmation.den} ofLabel={t('home.rate.of', { num: data.rates.confirmation.num, den: data.rates.confirmation.den })} color="#fc5a31" />
-                  <RateRing label={t('home.rate.delivery')} value={data.rates.delivery.value} num={data.rates.delivery.num} den={data.rates.delivery.den} ofLabel={t('home.rate.of', { num: data.rates.delivery.num, den: data.rates.delivery.den })} color="#10b981" />
-                  <RateRing label={t('home.rate.returns')} value={data.rates.returns.value} num={data.rates.returns.num} den={data.rates.returns.den} ofLabel={t('home.rate.of', { num: data.rates.returns.num, den: data.rates.returns.den })} color="#ef4444" />
+                <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                  <RateRing label={t('home.rate.confirmation')} value={data.rates.confirmation.value} num={data.rates.confirmation.num} den={data.rates.confirmation.den} ofLabel={t('home.rate.of.confirmation', { num: data.rates.confirmation.num, den: data.rates.confirmation.den })} color="#fc5a31" />
+                  <RateRing label={t('home.rate.delivery')} value={data.rates.delivery.value} num={data.rates.delivery.num} den={data.rates.delivery.den} ofLabel={t('home.rate.of.delivery', { num: data.rates.delivery.num, den: data.rates.delivery.den })} color="#10b981" />
+                  <RateRing label={t('home.rate.conversion')} value={data.rates.conversion?.value ?? null} num={data.rates.conversion?.num ?? 0} den={data.rates.conversion?.den ?? 0} ofLabel={t('home.rate.of.conversion', { num: data.rates.conversion?.num ?? 0, den: data.rates.conversion?.den ?? 0 })} color="#2563eb" />
+                  <RateRing label={t('home.rate.returns')} value={data.rates.returns.value} num={data.rates.returns.num} den={data.rates.returns.den} ofLabel={t('home.rate.of.returns', { num: data.rates.returns.num, den: data.rates.returns.den })} color="#ef4444" />
                 </div>
               </div>
             </>

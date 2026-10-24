@@ -20,6 +20,8 @@ export type AnalyticsFilters = {
   connectionId: string | null
   provider: string | null
   agentId?: string | null
+  productId?: string | null
+  excludeDupFake?: boolean
 }
 
 function qs(filters: AnalyticsFilters): string {
@@ -34,6 +36,8 @@ function qs(filters: AnalyticsFilters): string {
   if (filters.connectionId) p.set('connectionId', filters.connectionId)
   if (filters.provider) p.set('provider', filters.provider)
   if (filters.agentId) p.set('agentId', filters.agentId)
+  if (filters.productId) p.set('productId', filters.productId)
+  if (filters.excludeDupFake) p.set('excludeDupFake', '1')
   return p.toString()
 }
 

@@ -194,12 +194,14 @@ describe('DashboardService — définitions métriques (fixture)', () => {
     expect(data.kpis.realOrders).toMatchObject({ value: 6 })
     expect(data.kpis.duplicatesRemoved).toBe(2)
     expect(data.kpis.confirmed).toMatchObject({ value: 5 })
-    // Traitées = confirmées + annulées = 5 + 2 → 71,4 %
-    expect(data.rates.confirmation).toEqual({ value: 71.4, num: 5, den: 7 })
+    // Confirmation globale = confirmées / prospects (8) → 62,5 %
+    expect(data.rates.confirmation).toEqual({ value: 62.5, num: 5, den: 8 })
     expect(data.kpis.shipped).toMatchObject({ value: 4 })
     expect(data.kpis.delivered).toMatchObject({ value: 2 })
-    expect(data.rates.delivery).toEqual({ value: 50, num: 2, den: 4 })
+    // Livraison globale = livrées / confirmées → 40 %
+    expect(data.rates.delivery).toEqual({ value: 40, num: 2, den: 5 })
     expect(data.rates.returns).toEqual({ value: 25, num: 1, den: 4 })
+    expect(data.rates.conversion).toEqual({ value: 25, num: 2, den: 8 })
     expect(data.kpis.revenue).toMatchObject({ value: 300 })
     expect(data.kpis.collected).toMatchObject({ value: 180 })
     expect(data.kpis.avgBasket).toMatchObject({ value: 150 })

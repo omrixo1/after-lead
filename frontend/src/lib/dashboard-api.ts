@@ -47,11 +47,13 @@ export type DashboardOverview = {
     deliveryCost: number
     deliveryCostKnown: number
     deliveryCostEstimated?: number
+    conversionRate?: number | null
   }
   rates: {
     confirmation: RateValue
     delivery: RateValue
     returns: RateValue
+    conversion?: RateValue
   }
   series: Array<{
     day: string

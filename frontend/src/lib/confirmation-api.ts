@@ -642,6 +642,14 @@ export function patchConfirmationOrder(
   })
 }
 
+/** Tracking Analytics : agent a ouvert « Proposer une offre ». */
+export function markUpsellOfferProposed(token: string, orderId: string) {
+  return apiFetch<{ ok: boolean; proposedAt: string }>(
+    `/confirmation/order/${orderId}/upsell-offer-proposed`,
+    { method: 'POST', token },
+  )
+}
+
 export function setMemberDailyGoal(token: string, membershipId: string, goal: number) {
   return apiFetch<{ id: string; dailyConfirmationGoal: number }>(
     `/confirmation/members/${membershipId}/daily-goal`,

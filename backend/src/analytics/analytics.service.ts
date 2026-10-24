@@ -10,6 +10,7 @@ import {
   type PeriodPreset,
 } from '../dashboard/dashboard.service'
 import { PrismaService } from '../prisma/prisma.service'
+import { buildConfirmationsReport } from './confirmations-report'
 
 const CACHE_TTL_MS = 60_000
 
@@ -359,31 +360,7 @@ export class AnalyticsService {
     filters: DashboardFilters,
     restricted: boolean,
   ) {
-    const overview = await this.overviewBase(
-      tenantId,
-      filters,
-      filters.memberIds[0] ?? 'system',
-      restricted ? 'AGENT' : 'OWNER',
-    )
-    const buckets = await this.confirmationSpeedBuckets(tenantId, filters)
-    const queue = await this.queueStats(tenantId)
-    const workload = await this.agentWorkload(tenantId, filters)
-
-    return {
-      report: 'confirmations',
-      generatedAt: new Date().toISOString(),
-      period: overview.period,
-      filtersData: overview.filtersData,
-      kpis: {
-        confirmationRate: (overview.rates as { confirmation?: unknown })?.confirmation,
-        deliveryOfConfirmed: (overview.rates as { delivery?: unknown })?.delivery,
-      },
-      speedBuckets: buckets,
-      agents: overview.agents,
-      queue,
-      workload,
-      emptyHints: [],
-    }
+    return buildConfirmationsReport(this.prisma, tenantId, filters, restricted)
   }
 
   private async presenceReport(tenantId: string, filters: DashboardFilters, restricted: boolean) {

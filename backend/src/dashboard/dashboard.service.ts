@@ -16,6 +16,10 @@ export type DashboardFilters = {
   memberIds: string[]
   connectionId: string | null
   provider: string | null
+  /** Filtre produit (Analytique Confirmations). */
+  productId?: string | null
+  /** Exclure leads tagués doublon / faux numéro (dénominateurs). */
+  excludeDupFake?: boolean
 }
 
 const DAY_MS = 86_400_000
@@ -175,10 +179,12 @@ export class DashboardService {
         realOrders: kpi(period.counts.realOrders, previous.counts.realOrders),
         duplicatesRemoved: period.counts.duplicates + period.counts.testOrders,
         confirmed: kpi(period.counts.confirmed, previous.counts.confirmed),
-        confirmationRate: rate(period.counts.confirmed, period.counts.treated),
+        // Aligné docs/METRICS.md § Confirmations : confirmation globale = confirmées / prospects.
+        confirmationRate: rate(period.counts.confirmed, period.counts.orders),
         shipped: kpi(period.counts.shipped, previous.counts.shipped),
         delivered: kpi(period.counts.delivered, previous.counts.delivered),
-        deliveryRate: rate(period.counts.delivered, period.counts.shipped),
+        // Livraison globale = livrées / confirmées.
+        deliveryRate: rate(period.counts.delivered, period.counts.confirmed),
         returned: kpi(period.counts.returned, previous.counts.returned),
         returnRate: rate(period.counts.returned, period.counts.shipped),
         cancelled: kpi(period.counts.cancelled, previous.counts.cancelled),
@@ -194,22 +200,28 @@ export class DashboardService {
         deliveryCost: period.counts.deliveryCost,
         deliveryCostKnown: period.counts.deliveryCostKnown,
         deliveryCostEstimated: period.counts.deliveryCostEstimated,
+        conversionRate: rate(period.counts.delivered, period.counts.orders),
       },
       rates: {
         confirmation: {
-          value: rate(period.counts.confirmed, period.counts.treated),
+          value: rate(period.counts.confirmed, period.counts.orders),
           num: period.counts.confirmed,
-          den: period.counts.treated,
+          den: period.counts.orders,
         },
         delivery: {
-          value: rate(period.counts.delivered, period.counts.shipped),
+          value: rate(period.counts.delivered, period.counts.confirmed),
           num: period.counts.delivered,
-          den: period.counts.shipped,
+          den: period.counts.confirmed,
         },
         returns: {
           value: rate(period.counts.returned, period.counts.shipped),
           num: period.counts.returned,
           den: period.counts.shipped,
+        },
+        conversion: {
+          value: rate(period.counts.delivered, period.counts.orders),
+          num: period.counts.delivered,
+          den: period.counts.orders,
         },
       },
       series: period.series,

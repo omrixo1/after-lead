@@ -392,6 +392,13 @@ export class ConfirmationController {
   }
 
   @RequirePermission('confirmation.act', 'orders.manage')
+  @Post('order/:id/upsell-offer-proposed')
+  async markUpsellOfferProposed(@Req() req: AuthedRequest, @Param('id') id: string) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    return this.confirmation.markUpsellOfferProposed(tenantId, req.user.sub, id)
+  }
+
+  @RequirePermission('confirmation.act', 'orders.manage')
   @Patch('order/:id')
   async patchOrder(
     @Req() req: AuthedRequest,

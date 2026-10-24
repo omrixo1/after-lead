@@ -1435,6 +1435,33 @@ export class ConfirmationService {
     }
   }
 
+  /** Marque « Proposer une offre » (Analytics Confirmations — offres proposées). */
+  async markUpsellOfferProposed(tenantId: string, agentUserId: string, orderId: string) {
+    const lock = await this.prisma.confirmationLock.findFirst({
+      where: {
+        orderId,
+        agentUserId,
+        tenantId,
+        expiresAt: { gt: new Date() },
+      },
+    })
+    if (!lock) throw new BadRequestException('Commande non verrouillée par vous')
+    const order = await this.prisma.order.findFirst({
+      where: { id: orderId, tenantId },
+      select: { id: true, upsellOfferProposedAt: true },
+    })
+    if (!order) throw new NotFoundException('Commande introuvable')
+    if (order.upsellOfferProposedAt) {
+      return { ok: true as const, proposedAt: order.upsellOfferProposedAt.toISOString() }
+    }
+    const updated = await this.prisma.order.update({
+      where: { id: orderId },
+      data: { upsellOfferProposedAt: new Date() },
+      select: { upsellOfferProposedAt: true },
+    })
+    return { ok: true as const, proposedAt: updated.upsellOfferProposedAt!.toISOString() }
+  }
+
   async patchOrder(
     tenantId: string,
     agentUserId: string,

@@ -61,12 +61,24 @@ export class AnalyticsController {
     @Query('connectionId') connectionId?: string,
     @Query('provider') provider?: string,
     @Query('agentId') agentId?: string,
+    @Query('productId') productId?: string,
+    @Query('excludeDupFake') excludeDupFakeRaw?: string,
   ) {
     const reportId = REPORTS.includes(reportIdRaw as AnalyticsReportId)
       ? (reportIdRaw as AnalyticsReportId)
       : 'orders'
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
-    const filters = this.parseFilters(presetRaw, fromRaw, toRaw, dateBaseRaw, membersRaw, connectionId, provider)
+    const filters = this.parseFilters(
+      presetRaw,
+      fromRaw,
+      toRaw,
+      dateBaseRaw,
+      membersRaw,
+      connectionId,
+      provider,
+      productId,
+      excludeDupFakeRaw,
+    )
     return this.analytics.report(reportId, {
       tenantId,
       filters,
@@ -93,12 +105,24 @@ export class AnalyticsController {
     @Query('connectionId') connectionId?: string,
     @Query('provider') provider?: string,
     @Query('agentId') agentId?: string,
+    @Query('productId') productId?: string,
+    @Query('excludeDupFake') excludeDupFakeRaw?: string,
   ) {
     const reportId = REPORTS.includes(reportIdRaw as AnalyticsReportId)
       ? (reportIdRaw as AnalyticsReportId)
       : 'orders'
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
-    const filters = this.parseFilters(presetRaw, fromRaw, toRaw, dateBaseRaw, membersRaw, connectionId, provider)
+    const filters = this.parseFilters(
+      presetRaw,
+      fromRaw,
+      toRaw,
+      dateBaseRaw,
+      membersRaw,
+      connectionId,
+      provider,
+      productId,
+      excludeDupFakeRaw,
+    )
     const { filename, csv } = await this.analytics.exportCsv(reportId, table, {
       tenantId,
       filters,
@@ -118,6 +142,8 @@ export class AnalyticsController {
     membersRaw?: string,
     connectionId?: string,
     provider?: string,
+    productId?: string,
+    excludeDupFakeRaw?: string,
   ) {
     const preset = PRESETS.includes(presetRaw as PeriodPreset)
       ? (presetRaw as PeriodPreset)
@@ -127,6 +153,10 @@ export class AnalyticsController {
       fromRaw ? new Date(fromRaw) : null,
       toRaw ? new Date(toRaw) : null,
     )
+    const exclude =
+      excludeDupFakeRaw === '1' ||
+      excludeDupFakeRaw === 'true' ||
+      excludeDupFakeRaw === 'yes'
     return {
       preset,
       from: period.from,
@@ -138,6 +168,8 @@ export class AnalyticsController {
         .filter(Boolean),
       connectionId: connectionId || null,
       provider: provider || null,
+      productId: productId || null,
+      excludeDupFake: exclude,
     }
   }
 }

@@ -818,6 +818,8 @@ model Order {
   upgradeAmount     Decimal        @default(0) @db.Decimal(12, 3)
   downSellAmount    Decimal        @default(0) @db.Decimal(12, 3)
   sellChangeAgentId String?
+  /// Agent a ouvert « Proposer une offre » (tracking Analytics Confirmations).
+  upsellOfferProposedAt DateTime?
   /// Délégation déduite par le carrier (batch-by-name) : address|chef_lieu|city.
   carrierDistrictFallback String?
   /// Nombre de tentatives de livraison (carrier ou manuel).

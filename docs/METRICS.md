@@ -46,9 +46,10 @@ ce document **et** le service.
 | **Retournées** | Statut RETURNED. |
 | **Annulées** | Statut CANCELLED. |
 | **En attente** | Hors période : commandes du tenant **actuellement** en PENDING, AWAITING_STOCK, POSTPONED ou UNREACHABLE (toutes périodes). |
-| **Traitées** | Confirmées + Annulées (dénominateur du taux de confirmation). |
-| **Taux de confirmation** | Confirmées / Traitées. |
-| **Taux de livraison** | Livrées / Remises au transporteur. |
+| **Traitées** | Confirmées + Annulées (centre d’appels / historique). |
+| **Taux de confirmation** (global) | Confirmées / Prospects (= Commandes de la période). Même formule que Analytique → Confirmations. |
+| **Taux de livraison** (global) | Livrées / Confirmées. Même formule que Analytique → Confirmations. |
+| **Taux de conversion** (global) | Livrées / Prospects. |
 | **Taux de retour** | Retournées / Remises au transporteur. |
 | **Chiffre d'affaires** | Somme de `total` des commandes livrées. |
 | **Encaissé** | Commandes PAID : somme de `codCollectedAmount` si renseigné, sinon `total` (COD réellement reçu). |
@@ -131,7 +132,95 @@ Capture associée : `Order.utm*`, `originalLines` + deltas upsell/cross/down
 à la confirmation, `Variant.costPrice`, `Order.deliveryFee` /
 `CarrierAccount.defaultDeliveryFee`. Tests :
 `backend/src/analytics/sell-delta.spec.ts`,
-`backend/src/analytics/analytics.service.spec.ts`.
+`backend/src/analytics/analytics.service.spec.ts`,
+`backend/src/analytics/confirmations-metrics.spec.ts`.
+
+## Analytique → Confirmations
+
+Source : `backend/src/analytics/confirmations-metrics.ts` +
+`confirmations-report.ts` (`GET /analytics/reports/confirmations`).
+Taux arrondis à **0,01 %** (`ratePct`). Fixture de référence :
+**70 prospects / 35 confirmées / 12 livrées / 21 retournées** →
+confirmation globale **50 %**, livraison globale **34,29 %**,
+livraison absolue **36,36 %**, conversion **17,14 %**.
+
+### Filtres
+
+Période, base de date, membres, boutique, canal, **produit** (select) +
+interrupteur **Exclure doublons & faux numéros** (retire des dénominateurs
+les leads tagués `duplicate` / `fake` / `fake_number` ou issus d’outcome
+`duplicate` / `fake_number` / `wrong_number` / `test_order`).
+
+### Compteurs (cartes)
+
+| Carte | Définition |
+|---|---|
+| **Prospects** | Tous les leads (commandes) de la période après filtres. |
+| **En cours** | Statuts PENDING, AWAITING_STOCK, POSTPONED, UNREACHABLE. |
+| **Annulées** | Statut CANCELLED. |
+| **Confirmées** | `confirmedAt` renseigné ou statut ≥ confirmé. |
+| **Expédiées** | Remises au transporteur (mêmes statuts Accueil). |
+| **En cours de livraison** | OUT_FOR_DELIVERY. |
+| **Livraison échouée/retournée** | DELIVERY_FAILED, RETURN_IN_TRANSIT, RETURNED. |
+| **Livrées** | DELIVERED, PAID, PARTIALLY_DELIVERED. |
+
+**Clôturés** = Prospects − En cours (= confirmées + annulées + injoignables + autres).
+
+### Taux (anneaux)
+
+| Taux | Formule |
+|---|---|
+| Confirmation **globale** | Confirmées / Prospects |
+| Confirmation **absolue** | Confirmées / Clôturés |
+| Livraison **globale** | Livrées / Confirmées |
+| Livraison **absolue** | Livrées / (Livrées + Retournées) — issues finales seulement |
+| Conversion **globale** | Livrées / Prospects |
+
+### Upsell
+
+Tracking : `Order.upsellOfferProposedAt` posé quand l’agent ouvre
+« Proposer une offre » dans la file (`POST …/upsell-offer-proposed`).
+
+| KPI | Formule |
+|---|---|
+| Offres proposées | Commandes avec `upsellOfferProposedAt` |
+| Upsells réalisés | Commandes avec `upsellAmount` (+ cross/upgrade) > 0 |
+| Taux d’upsell | Réalisés / Proposées |
+| Hausse du panier moyen | Moyenne total confirmé − moyenne total d’origine (`originalLines`) sur upsells |
+| Revenu upsell | Somme des montants upsell sur commandes **livrées** upsellées |
+| Contribution au CA | Revenu upsell / CA livré |
+| Taux de livraison des upsells | Livrées upsell / Expédiées upsell |
+| ROI upsell | Revenu upsell / points (ou commissions) payés pour ces upsells (`UpsellPointLedger` PAID) |
+
+### Vitesse
+
+- **Moyenne avant 1ʳᵉ tentative** : moyenne (création → premier
+  `ConfirmationAttempt`) en **heures ouvrées** uniquement
+  (`TenantConfirmationSettings.workdayStart` / `workdayEnd`, fuseau Tunis).
+- **Vitesse 1ʳᵉ tentative** : parts &lt; 15 min, &lt; 60 min, &lt; 3 h, ≥ 3 h
+  (mêmes heures ouvrées).
+
+### Échecs de confirmation par raison
+
+Part par `ConfirmationAttempt.reason` (raisons structurées) sur les
+issues d’annulation ; couverture = leads avec raison renseignée /
+annulations. Catégorisation IA des notes libres = hors scope (réglages AI).
+
+### Temps moyen lead → livrée
+
+Moyenne totale + barres empilées (durée et %) :
+
+1. **Confirmation** : créée → confirmée  
+2. **Préparation** : confirmée → READY_TO_SHIP / PACKING  
+3. **Ramassage** : prête → SHIPPED / AT_FULFILLMENT  
+4. **Livraison** : expédiée → livrée  
+
+### Coûts par commande livrée
+
+Moyenne sur livrées : frais de livraison (`deliveryFee`), frais de retour
+(répartis), frais de confirmation (part salaires/commissions / points
+payés si configurés), frais d’emballage (`otherFees` / catégories Finance
+emballage), autres. Badge **estimé** si `ShippingCostSource.ESTIMATE`.
 
 ## Module Finance (`/app/finance`)
 

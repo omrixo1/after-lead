@@ -92,6 +92,7 @@ import {
   OUTCOME_LABELS,
   pauseConfirmationSession,
   patchConfirmationOrder,
+  markUpsellOfferProposed,
   resumeConfirmationSession,
   skipConfirmationOrder,
   startConfirmationSession,
@@ -1589,6 +1590,7 @@ export function ConfirmationQueuePage() {
       ),
     ]
     try {
+      void markUpsellOfferProposed(token, order.id).catch(() => undefined)
       setOffers(productIds.length ? await fetchUpsellOffers(token, productIds) : [])
     } catch {
       setOffers([])
