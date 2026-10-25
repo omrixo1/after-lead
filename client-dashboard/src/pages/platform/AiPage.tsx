@@ -36,6 +36,7 @@ import {
   type AiProviderId,
   type AiSettingsView,
 } from '@/lib/admin-ai-api'
+import { AiIntentsSection } from '@/pages/platform/AiIntentsSection'
 function formatDate(value: string | Date) {
   const d = typeof value === 'string' ? new Date(value) : value
   if (Number.isNaN(d.getTime())) return '—'
@@ -851,6 +852,8 @@ export function AiPage() {
           </Table>
         </CardContent>
       </Card>
+
+      <AiIntentsSection />
     </div>
   )
 }

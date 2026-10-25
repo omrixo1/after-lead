@@ -220,6 +220,10 @@ export function AskAiSessionProvider({ children }: { children: ReactNode }) {
                       id: ev.messageId,
                       content: ev.content,
                       entities: ev.entities,
+                      links: ev.links ?? null,
+                      followups: ev.followups ?? null,
+                      intentId: ev.intentId ?? null,
+                      fastPath: ev.fastPath ?? false,
                       streaming: false,
                     }
                   : m,

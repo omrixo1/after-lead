@@ -75,7 +75,7 @@ export function AskAiMarkdown({
         }
         return (
           <p key={`p-${i}`} className="whitespace-pre-wrap">
-            {formatInline(part.text)}
+            {formatInline(part.text, (path) => navigate(path))}
           </p>
         )
       })}
@@ -97,8 +97,11 @@ export function AskAiMarkdown({
   )
 }
 
-function formatInline(text: string) {
-  const bits = text.split(/(\*\*[^*]+\*\*|`[^`]+`)/g)
+function formatInline(
+  text: string,
+  onNavigate?: (path: string) => void,
+) {
+  const bits = text.split(/(\*\*[^*]+\*\*|`[^`]+`|\[[^\]]+\]\([^)]+\))/g)
   return bits.map((b, i) => {
     if (b.startsWith('**') && b.endsWith('**')) {
       return (
@@ -115,6 +118,27 @@ function formatInline(text: string) {
         >
           {b.slice(1, -1)}
         </code>
+      )
+    }
+    const link = b.match(/^\[([^\]]+)\]\(([^)]+)\)$/)
+    if (link) {
+      const [, label, href] = link
+      if (href.startsWith('/app')) {
+        return (
+          <button
+            key={i}
+            type="button"
+            onClick={() => onNavigate?.(href)}
+            className="mx-0.5 inline-flex items-center rounded-md border border-[color-mix(in_srgb,var(--brand-orange)_35%,var(--ask-ai-border,#e4e4e7))] bg-[color-mix(in_srgb,var(--brand-orange)_8%,transparent)] px-2 py-0.5 text-[12px] font-medium text-[var(--ask-ai-fg,#171717)] hover:bg-[color-mix(in_srgb,var(--brand-orange)_14%,transparent)]"
+          >
+            {label}
+          </button>
+        )
+      }
+      return (
+        <a key={i} href={href} className="underline underline-offset-2">
+          {label}
+        </a>
       )
     }
     return <span key={i}>{b}</span>

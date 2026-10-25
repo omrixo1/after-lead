@@ -1,0 +1,3393 @@
+{
+  "version": "1.0.0",
+  "product": "After Lead",
+  "description": "Fast-path intent library for the After Lead AI assistant. 'static' intents answer instantly without calling the LLM. 'data' intents run a predefined read-only tool call and fill a template. Anything not matched (or below the confidence threshold) falls back to the LLM with the After Lead persona.",
+  "conventions": {
+    "match_threshold": 0.82,
+    "languages": [
+      "fr",
+      "en",
+      "ar",
+      "darija"
+    ],
+    "answer_languages": [
+      "fr",
+      "en",
+      "ar"
+    ],
+    "roles": [
+      "OWNER",
+      "TENANT_ADMIN",
+      "AGENT"
+    ],
+    "scopes": [
+      "aide",
+      "commandes",
+      "clients",
+      "produits_stock",
+      "analytique",
+      "livraison",
+      "finance",
+      "salaires",
+      "reglages"
+    ],
+    "placeholders": "Values in {braces} are filled from the tool result. Money is formatted fr-TN with 3 decimals (e.g. 1 250,000 TND). Rates with 1 decimal.",
+    "period_default": "today",
+    "links": "path = in-app route; label = breadcrumb shown to the user"
+  },
+  "intents": [
+    {
+      "id": "help.what_is_afterlead",
+      "category": "general",
+      "type": "static",
+      "scope": "aide",
+      "roles": [
+        "OWNER",
+        "TENANT_ADMIN",
+        "AGENT"
+      ],
+      "patterns": {
+        "fr": [
+          "c'est quoi after lead",
+          "à quoi sert after lead",
+          "présente after lead",
+          "que fait cette application"
+        ],
+        "en": [
+          "what is after lead",
+          "what does after lead do",
+          "explain after lead"
+        ],
+        "ar": [
+          "ما هو أفتر ليد",
+          "شنوة after lead"
+        ],
+        "darija": [
+          "chnowa after lead",
+          "after lead chnoua ya3mel",
+          "chnowa el application hedhi"
+        ]
+      },
+      "answer": {
+        "fr": "After Lead est l'ERP des marchands COD en Tunisie : il centralise vos commandes (Shopify, WooCommerce, manuelles), la confirmation par appels, le stock multi-emplacements, l'expédition avec vos transporteurs, les retours, les encaissements COD et l'analytique.",
+        "en": "After Lead is the ERP for COD merchants in Tunisia: orders from your channels, call confirmation, multi-location stock, shipping with your carriers, returns, COD remittances and analytics in one place.",
+        "ar": "أفتر ليد هو نظام إدارة لتجار الدفع عند الاستلام في تونس: الطلبات، التأكيد بالهاتف، المخزون، الشحن، المرتجعات، التحصيل والتحليلات في مكان واحد."
+      },
+      "followups": [
+        "setup.getting_started",
+        "channels.connect_shopify",
+        "carriers.connect_intigo"
+      ],
+      "sample_questions": {
+        "fr": "c'est quoi after lead",
+        "en": "what is after lead",
+        "ar": "ما هو أفتر ليد",
+        "darija": "chnowa after lead"
+      }
+    },
+    {
+      "id": "help.who_are_you",
+      "category": "general",
+      "type": "static",
+      "scope": "aide",
+      "roles": [
+        "OWNER",
+        "TENANT_ADMIN",
+        "AGENT"
+      ],
+      "patterns": {
+        "fr": [
+          "qui es-tu",
+          "tu es qui",
+          "es-tu humain",
+          "tu es un robot",
+          "quel modèle es-tu"
+        ],
+        "en": [
+          "who are you",
+          "are you human",
+          "are you a bot",
+          "which model are you"
+        ],
+        "ar": [
+          "من أنت",
+          "هل أنت إنسان"
+        ],
+        "darija": [
+          "inti chkoun",
+          "inti robot",
+          "inti bnadem"
+        ]
+      },
+      "answer": {
+        "fr": "Je suis l'Assistant IA After Lead, un assistant basé sur un modèle d'IA tiers et spécialisé dans After Lead et le e-commerce COD en Tunisie. Je ne suis pas un humain. Je peux répondre sur vos commandes, votre stock, vos livraisons et vous guider dans l'application.",
+        "en": "I'm the After Lead AI Assistant, built on a third-party AI model and specialized in After Lead and COD e-commerce in Tunisia. I'm not a human. I can answer about your orders, stock and deliveries and guide you through the app.",
+        "ar": "أنا مساعد After Lead الذكي، مبني على نموذج ذكاء اصطناعي من طرف ثالث ومتخصص في After Lead والتجارة بالدفع عند الاستلام في تونس. لست إنساناً."
+      },
+      "sample_questions": {
+        "fr": "qui es-tu",
+        "en": "who are you",
+        "ar": "من أنت",
+        "darija": "inti chkoun"
+      }
+    },
+    {
+      "id": "setup.getting_started",
+      "category": "setup",
+      "type": "static",
+      "scope": "aide",
+      "roles": [
+        "OWNER",
+        "TENANT_ADMIN"
+      ],
+      "patterns": {
+        "fr": [
+          "par où commencer",
+          "comment démarrer",
+          "configurer mon compte",
+          "première configuration",
+          "étapes de démarrage"
+        ],
+        "en": [
+          "how do i start",
+          "getting started",
+          "setup my account",
+          "first steps"
+        ],
+        "ar": [
+          "كيف أبدأ",
+          "إعداد الحساب"
+        ],
+        "darija": [
+          "kifeh nebda",
+          "mnin nebda",
+          "kifeh nconfiguri compte"
+        ]
+      },
+      "answer": {
+        "fr": "Ordre conseillé : 1) Réglages → Entreprise (nom, téléphone, adresse expéditeur) 2) Réglages → Canaux → Canaux de vente : connectez Shopify ou WooCommerce 3) Produits → Emplacements : vérifiez votre entrepôt 4) Réglages → Intégrations : connectez votre transporteur 5) Réglages → Utilisateurs & équipes : invitez vos agents 6) Réglages → Confirmation : horaires d'appel et résultats d'appel.",
+        "en": "Recommended order: 1) Settings → Company 2) Settings → Channels → Sales channels: connect Shopify or WooCommerce 3) Products → Locations 4) Settings → Integrations: connect your carrier 5) Settings → Users & teams: invite agents 6) Settings → Confirmation: call hours and outcomes.",
+        "ar": "الترتيب المقترح: الإعدادات ← الشركة، ثم ربط المتجر، ثم المخازن، ثم شركة التوصيل، ثم دعوة الموظفين، ثم إعدادات التأكيد."
+      },
+      "links": [
+        {
+          "label": "Réglages / Entreprise",
+          "path": "/app/settings/entreprise"
+        },
+        {
+          "label": "Réglages / Canaux de vente",
+          "path": "/app/settings/canaux/canaux-vente"
+        },
+        {
+          "label": "Réglages / Intégrations",
+          "path": "/app/settings/integrations"
+        }
+      ],
+      "sample_questions": {
+        "fr": "par où commencer",
+        "en": "how do i start",
+        "ar": "كيف أبدأ",
+        "darija": "kifeh nebda"
+      }
+    },
+    {
+      "id": "channels.connect_shopify",
+      "category": "channels",
+      "type": "static",
+      "scope": "aide",
+      "roles": [
+        "OWNER",
+        "TENANT_ADMIN"
+      ],
+      "patterns": {
+        "fr": [
+          "connecter shopify",
+          "lier ma boutique shopify",
+          "ajouter shopify",
+          "intégrer shopify"
+        ],
+        "en": [
+          "connect shopify",
+          "link my shopify store",
+          "add shopify"
+        ],
+        "ar": [
+          "ربط شوبيفاي",
+          "ربط متجر shopify"
+        ],
+        "darija": [
+          "kifeh nrabet shopify",
+          "n7eb nconnecti shopify",
+          "nzid boutique shopify"
+        ]
+      },
+      "answer": {
+        "fr": "Réglages → Canaux → Canaux de vente → Nouveau canal → Shopify. Saisissez le domaine de votre boutique (xxx.myshopify.com) : l'équipe After Lead prépare l'application, puis vous recevez un lien d'installation. Une fois installée, vos nouvelles commandes et votre catalogue arrivent automatiquement.",
+        "en": "Settings → Channels → Sales channels → New channel → Shopify. Enter your store domain (xxx.myshopify.com); the After Lead team prepares the app and you receive an install link. Once installed, new orders and your catalog sync automatically.",
+        "ar": "الإعدادات ← القنوات ← قنوات البيع ← قناة جديدة ← Shopify، ثم أدخل نطاق المتجر وستصلك رابط التثبيت."
+      },
+      "links": [
+        {
+          "label": "Réglages / Canaux de vente",
+          "path": "/app/settings/canaux/canaux-vente"
+        }
+      ],
+      "followups": [
+        "channels.shopify_orders_missing",
+        "products.unmapped"
+      ],
+      "sample_questions": {
+        "fr": "connecter shopify",
+        "en": "connect shopify",
+        "ar": "ربط شوبيفاي",
+        "darija": "kifeh nrabet shopify"
+      }
+    },
+    {
+      "id": "channels.connect_woocommerce",
+      "category": "channels",
+      "type": "static",
+      "scope": "aide",
+      "roles": [
+        "OWNER",
+        "TENANT_ADMIN"
+      ],
+      "patterns": {
+        "fr": [
+          "connecter woocommerce",
+          "lier woocommerce",
+          "clés api woocommerce"
+        ],
+        "en": [
+          "connect woocommerce",
+          "woocommerce api keys"
+        ],
+        "ar": [
+          "ربط ووكومرس"
+        ],
+        "darija": [
+          "kifeh nrabet woocommerce",
+          "nconnecti woocommerce"
+        ]
+      },
+      "answer": {
+        "fr": "Réglages → Canaux → Canaux de vente → Nouveau canal → WooCommerce. Créez des clés REST dans WordPress (WooCommerce → Réglages → Avancé → API REST, droits Lecture/Écriture), collez l'URL du site, la clé et le secret : After Lead installe ses webhooks automatiquement.",
+        "en": "Settings → Channels → Sales channels → New channel → WooCommerce. Create REST keys in WordPress (WooCommerce → Settings → Advanced → REST API, Read/Write), paste site URL, key and secret; After Lead registers its webhooks automatically.",
+        "ar": "أنشئ مفاتيح REST في ووردبريس ثم ألصقها في After Lead ← قنوات البيع ← WooCommerce."
+      },
+      "links": [
+        {
+          "label": "Réglages / Canaux de vente",
+          "path": "/app/settings/canaux/canaux-vente"
+        }
+      ],
+      "sample_questions": {
+        "fr": "connecter woocommerce",
+        "en": "connect woocommerce",
+        "ar": "ربط ووكومرس",
+        "darija": "kifeh nrabet woocommerce"
+      }
+    },
+    {
+      "id": "channels.shopify_orders_missing",
+      "category": "troubleshooting",
+      "type": "static",
+      "scope": "aide",
+      "roles": [
+        "OWNER",
+        "TENANT_ADMIN"
+      ],
+      "patterns": {
+        "fr": [
+          "mes commandes shopify n'arrivent pas",
+          "commande manquante",
+          "commande pas importée",
+          "synchronisation en retard"
+        ],
+        "en": [
+          "shopify orders not arriving",
+          "missing order",
+          "order not imported",
+          "sync delayed"
+        ],
+        "ar": [
+          "الطلبات لا تصل",
+          "طلب مفقود"
+        ],
+        "darija": [
+          "les commandes ma jewch",
+          "commande ma dkhaletch",
+          "sync m3atla"
+        ]
+      },
+      "answer": {
+        "fr": "Ouvrez Réglages → Canaux → Canaux de vente → votre boutique → Gérer la connexion. Vérifiez l'état de la connexion puis cliquez « Synchroniser maintenant » : After Lead récupère les commandes manquées. Si le statut reste « Action requise », reconnectez la boutique. Les commandes de test ou non COD peuvent être filtrées.",
+        "en": "Open Settings → Channels → Sales channels → your store → Manage connection. Check the connection health and click 'Sync now' to fetch missed orders. If it stays 'Action required', reconnect the store.",
+        "ar": "افتح إدارة الاتصال للمتجر واضغط مزامنة الآن، وإذا بقيت الحالة تتطلب إجراء أعد الربط."
+      },
+      "links": [
+        {
+          "label": "Réglages / Canaux de vente",
+          "path": "/app/settings/canaux/canaux-vente"
+        }
+      ],
+      "sample_questions": {
+        "fr": "mes commandes shopify n'arrivent pas",
+        "en": "shopify orders not arriving",
+        "ar": "الطلبات لا تصل",
+        "darija": "les commandes ma jewch"
+      }
+    },
+    {
+      "id": "channels.default_channel",
+      "category": "channels",
+      "type": "static",
+      "scope": "aide",
+      "roles": [
+        "OWNER",
+        "TENANT_ADMIN"
+      ],
+      "patterns": {
+        "fr": [
+          "canal par défaut",
+          "canal manuel",
+          "boutique par défaut",
+          "plusieurs marques"
+        ],
+        "en": [
+          "default channel",
+          "manual channel",
+          "default shop",
+          "multiple brands"
+        ],
+        "ar": [
+          "القناة الافتراضية"
+        ],
+        "darija": [
+          "canal par défaut chnowa",
+          "kifeh n3mel barcha marques"
+        ]
+      },
+      "answer": {
+        "fr": "Une Boutique = une marque (nom affiché sur le bordereau). Un Canal de vente = une source de commandes (Shopify, WooCommerce, Manuel) rattachée à une boutique. Le canal par défaut est utilisé pour les commandes créées à la main. Le canal « Manuel » est un canal système : il ne peut pas être supprimé.",
+        "en": "A Shop = a brand (name on the label). A Sales channel = an order source (Shopify, WooCommerce, Manual) attached to a shop. The default channel is used for manually created orders. 'Manual' is a system channel and can't be deleted.",
+        "ar": "البوتيك = علامة تجارية، وقناة البيع = مصدر الطلبات. القناة اليدوية لا يمكن حذفها."
+      },
+      "links": [
+        {
+          "label": "Réglages / Canaux",
+          "path": "/app/settings/canaux"
+        }
+      ],
+      "sample_questions": {
+        "fr": "canal par défaut",
+        "en": "default channel",
+        "ar": "القناة الافتراضية",
+        "darija": "canal par défaut chnowa"
+      }
+    },
+    {
+      "id": "carriers.connect_intigo",
+      "category": "carriers",
+      "type": "static",
+      "scope": "aide",
+      "roles": [
+        "OWNER",
+        "TENANT_ADMIN"
+      ],
+      "patterns": {
+        "fr": [
+          "connecter intigo",
+          "ajouter intigo",
+          "clé api intigo",
+          "intégrer intigo"
+        ],
+        "en": [
+          "connect intigo",
+          "intigo api key"
+        ],
+        "ar": [
+          "ربط intigo",
+          "ربط انتيقو"
+        ],
+        "darija": [
+          "kifeh nrabet intigo",
+          "nconnecti intigo"
+        ]
+      },
+      "answer": {
+        "fr": "Réglages → Intégrations → Catalogue → Intigo → Connecter. Collez la clé API de votre compte Intigo, testez la connexion, puis associez chaque entrepôt à une adresse d'enlèvement Intigo. Ensuite, choisissez Intigo comme transporteur dans « Envoyer en préparation ».",
+        "en": "Settings → Integrations → Catalog → Intigo → Connect. Paste your Intigo API key, test it, then map each warehouse to an Intigo pickup address. Then pick Intigo in 'Send to preparation'.",
+        "ar": "الإعدادات ← التكاملات ← Intigo ← ربط، ثم ألصق مفتاح API واربط كل مخزن بعنوان استلام."
+      },
+      "links": [
+        {
+          "label": "Réglages / Intégrations",
+          "path": "/app/settings/integrations"
+        }
+      ],
+      "followups": [
+        "carriers.statuses",
+        "shipping.send_to_preparation"
+      ],
+      "sample_questions": {
+        "fr": "connecter intigo",
+        "en": "connect intigo",
+        "ar": "ربط intigo",
+        "darija": "kifeh nrabet intigo"
+      }
+    },
+    {
+      "id": "carriers.connect_shipper",
+      "category": "carriers",
+      "type": "static",
+      "scope": "aide",
+      "roles": [
+        "OWNER",
+        "TENANT_ADMIN"
+      ],
+      "patterns": {
+        "fr": [
+          "connecter shipper",
+          "centre de fulfillment",
+          "fulfillment shipper",
+          "ajouter shipper"
+        ],
+        "en": [
+          "connect shipper",
+          "fulfillment center"
+        ],
+        "ar": [
+          "ربط shipper",
+          "مركز التخزين والشحن"
+        ],
+        "darija": [
+          "kifeh nrabet shipper",
+          "fulfillment kifeh"
+        ]
+      },
+      "answer": {
+        "fr": "Réglages → Intégrations → Catalogue → Shipper → Connecter avec votre clé API. Les commandes envoyées à Shipper passent en « Chez le fulfillment » : Shipper prépare et expédie, After Lead suit les statuts et le stock de leur entrepôt (en miroir).",
+        "en": "Settings → Integrations → Catalog → Shipper → Connect with your API key. Orders sent to Shipper move to 'At fulfillment': Shipper packs and ships, After Lead tracks statuses and mirrors their stock.",
+        "ar": "الإعدادات ← التكاملات ← Shipper ← ربط بمفتاح API. الطلبات المرسلة تصبح لدى مركز التخزين."
+      },
+      "links": [
+        {
+          "label": "Réglages / Intégrations",
+          "path": "/app/settings/integrations"
+        }
+      ],
+      "sample_questions": {
+        "fr": "connecter shipper",
+        "en": "connect shipper",
+        "ar": "ربط shipper",
+        "darija": "kifeh nrabet shipper"
+      }
+    },
+    {
+      "id": "carriers.statuses",
+      "category": "carriers",
+      "type": "static",
+      "scope": "aide",
+      "roles": [
+        "OWNER",
+        "TENANT_ADMIN",
+        "AGENT"
+      ],
+      "patterns": {
+        "fr": [
+          "comment les statuts transporteur sont mis à jour",
+          "statut livraison automatique",
+          "correspondance des étapes transporteur"
+        ],
+        "en": [
+          "how are carrier statuses updated",
+          "carrier status mapping"
+        ],
+        "ar": [
+          "كيف تتحدث حالات التوصيل"
+        ],
+        "darija": [
+          "kifeh el statut yetbadel wa7dou",
+          "statut livraison kifeh yji"
+        ]
+      },
+      "answer": {
+        "fr": "Chaque statut du transporteur est converti en statut After Lead (Expédiée, En livraison, Échec livraison, Livrée, Retour en cours…). Vous choisissez dans quelle étape la commande arrive dans Réglages → Workflow des commandes → Étapes transporteurs. Intigo est interrogé régulièrement ; Shipper envoie ses mises à jour en temps réel.",
+        "en": "Each carrier status is converted to an After Lead status (Shipped, Out for delivery, Delivery failed, Delivered, Return in transit…). You choose the landing stage in Settings → Order workflow → Carrier stages.",
+        "ar": "كل حالة من شركة التوصيل تتحول إلى حالة في After Lead، ويمكنك اختيار المرحلة من إعدادات مراحل الناقل."
+      },
+      "links": [
+        {
+          "label": "Réglages / Étapes transporteurs",
+          "path": "/app/settings/workflow/transporteurs"
+        }
+      ],
+      "sample_questions": {
+        "fr": "comment les statuts transporteur sont mis à jour",
+        "en": "how are carrier statuses updated",
+        "ar": "كيف تتحدث حالات التوصيل",
+        "darija": "kifeh el statut yetbadel wa7dou"
+      }
+    },
+    {
+      "id": "carriers.costs",
+      "category": "carriers",
+      "type": "static",
+      "scope": "livraison",
+      "roles": [
+        "OWNER",
+        "TENANT_ADMIN"
+      ],
+      "patterns": {
+        "fr": [
+          "frais de livraison",
+          "tarif transporteur",
+          "coût de livraison",
+          "7 dinars livraison",
+          "frais de retour"
+        ],
+        "en": [
+          "delivery fees",
+          "carrier tariff",
+          "shipping cost",
+          "return fee"
+        ],
+        "ar": [
+          "مصاريف التوصيل",
+          "تعريفة التوصيل"
+        ],
+        "darija": [
+          "9addech el livraison",
+          "frais livraison win nbadelhom",
+          "prix el livraison"
+        ]
+      },
+      "answer": {
+        "fr": "Réglages → Livraison → Transporteurs & fulfillment → votre transporteur → Tarifs : frais de base (7,000 TND par défaut, modifiable), exceptions par gouvernorat, frais de retour et de relance. After Lead estime le coût à l'envoi, puis le remplace par le coût réel quand le transporteur le fournit (badge « Réel »).",
+        "en": "Settings → Shipping → Carriers & fulfillment → your carrier → Tariffs: base fee (7.000 TND by default, editable), per-governorate exceptions, return and re-delivery fees. After Lead estimates the cost then replaces it with the actual cost from the carrier.",
+        "ar": "الإعدادات ← التوصيل ← التعريفة: 7 دنانير افتراضياً قابلة للتعديل، واستثناءات حسب الولاية."
+      },
+      "links": [
+        {
+          "label": "Réglages / Livraison",
+          "path": "/app/settings/livraison"
+        }
+      ],
+      "sample_questions": {
+        "fr": "frais de livraison",
+        "en": "delivery fees",
+        "ar": "مصاريف التوصيل",
+        "darija": "9addech el livraison"
+      }
+    },
+    {
+      "id": "orders.lifecycle",
+      "category": "orders",
+      "type": "static",
+      "scope": "aide",
+      "roles": [
+        "OWNER",
+        "TENANT_ADMIN",
+        "AGENT"
+      ],
+      "patterns": {
+        "fr": [
+          "cycle de vie d'une commande",
+          "les statuts des commandes",
+          "étapes d'une commande",
+          "parcours commande"
+        ],
+        "en": [
+          "order lifecycle",
+          "order statuses",
+          "order flow"
+        ],
+        "ar": [
+          "مراحل الطلب",
+          "حالات الطلب"
+        ],
+        "darija": [
+          "el commande kifeh temchi",
+          "les statuts lkol chnowa"
+        ]
+      },
+      "answer": {
+        "fr": "Parcours type : En attente → (Reportée / Injoignable) → Confirmée → (Attente stock) → En préparation → Prêt à expédier → Expédiée → En livraison → Livrée → Encaissement reçu. Sorties possibles : Annulée, Échec livraison, Retour en cours, Retournée. Les noms affichés sont vos étapes, personnalisables dans Réglages → Workflow des commandes → Étapes.",
+        "en": "Typical path: Pending → (Postponed / Unreachable) → Confirmed → (Awaiting stock) → Packing → Ready to ship → Shipped → Out for delivery → Delivered → COD collected. Exits: Cancelled, Delivery failed, Return in transit, Returned.",
+        "ar": "قيد الانتظار ← مؤكدة ← قيد التحضير ← جاهزة للشحن ← مشحونة ← قيد التوصيل ← مسلّمة ← تم التحصيل."
+      },
+      "links": [
+        {
+          "label": "Réglages / Étapes",
+          "path": "/app/settings/workflow"
+        }
+      ],
+      "sample_questions": {
+        "fr": "cycle de vie d'une commande",
+        "en": "order lifecycle",
+        "ar": "مراحل الطلب",
+        "darija": "el commande kifeh temchi"
+      }
+    },
+    {
+      "id": "orders.custom_stages",
+      "category": "orders",
+      "type": "static",
+      "scope": "aide",
+      "roles": [
+        "OWNER",
+        "TENANT_ADMIN"
+      ],
+      "patterns": {
+        "fr": [
+          "créer une étape",
+          "ajouter un onglet commandes",
+          "personnaliser les étapes",
+          "renommer une étape",
+          "masquer un onglet"
+        ],
+        "en": [
+          "create a stage",
+          "custom stages",
+          "rename a stage",
+          "hide a tab"
+        ],
+        "ar": [
+          "إضافة مرحلة",
+          "تخصيص المراحل"
+        ],
+        "darija": [
+          "kifeh nzid étape",
+          "nbadel esm étape",
+          "nkhabi onglet"
+        ]
+      },
+      "answer": {
+        "fr": "Réglages → Workflow des commandes → Étapes → Nouvelle étape : donnez un nom, une couleur et le statut système auquel elle correspond (ex. « Client hésitant » sous Reportée). L'ordre des lignes = l'ordre des onglets dans Commandes. Le switch « Affichée » masque un onglet sans toucher aux commandes (elles restent dans « Toutes »).",
+        "en": "Settings → Order workflow → Stages → New stage: name, color and the system status it belongs to. Row order = tab order in Orders. 'Shown' hides a tab without affecting orders (they stay in 'All').",
+        "ar": "الإعدادات ← سير الطلبات ← المراحل ← مرحلة جديدة، واختر الحالة النظامية المرتبطة بها."
+      },
+      "links": [
+        {
+          "label": "Réglages / Étapes",
+          "path": "/app/settings/workflow"
+        }
+      ],
+      "sample_questions": {
+        "fr": "créer une étape",
+        "en": "create a stage",
+        "ar": "إضافة مرحلة",
+        "darija": "kifeh nzid étape"
+      }
+    },
+    {
+      "id": "orders.create_manual",
+      "category": "orders",
+      "type": "static",
+      "scope": "aide",
+      "roles": [
+        "OWNER",
+        "TENANT_ADMIN",
+        "AGENT"
+      ],
+      "patterns": {
+        "fr": [
+          "créer une commande",
+          "commande manuelle",
+          "ajouter une commande à la main",
+          "commande par téléphone"
+        ],
+        "en": [
+          "create an order",
+          "manual order",
+          "add order manually"
+        ],
+        "ar": [
+          "إنشاء طلب",
+          "طلب يدوي"
+        ],
+        "darija": [
+          "kifeh na3mel commande",
+          "nzid commande b yeddi"
+        ]
+      },
+      "answer": {
+        "fr": "Commandes → Liste des commandes → « Créer une commande ». Choisissez le canal (Manuel par défaut), le client (téléphone), les produits et les frais de livraison. L'étape de départ se règle dans Réglages → Workflow des commandes → Création de commande.",
+        "en": "Orders → Order list → 'Create order'. Pick the channel (Manual by default), customer phone, products and delivery fee. The starting stage is set in Settings → Order workflow → Order creation.",
+        "ar": "الطلبات ← قائمة الطلبات ← إنشاء طلب."
+      },
+      "links": [
+        {
+          "label": "Commandes / Liste",
+          "path": "/app/orders"
+        }
+      ],
+      "sample_questions": {
+        "fr": "créer une commande",
+        "en": "create an order",
+        "ar": "إنشاء طلب",
+        "darija": "kifeh na3mel commande"
+      }
+    },
+    {
+      "id": "orders.duplicates",
+      "category": "orders",
+      "type": "static",
+      "scope": "aide",
+      "roles": [
+        "OWNER",
+        "TENANT_ADMIN",
+        "AGENT"
+      ],
+      "patterns": {
+        "fr": [
+          "commande en double",
+          "doublon",
+          "même client deux commandes",
+          "commandes réelles"
+        ],
+        "en": [
+          "duplicate order",
+          "same customer two orders",
+          "real orders"
+        ],
+        "ar": [
+          "طلب مكرر"
+        ],
+        "darija": [
+          "commande mdoubla",
+          "nafs el client zouz commandes"
+        ]
+      },
+      "answer": {
+        "fr": "Les commandes d'un même numéro sont regroupées dans la file pour le même agent. Si c'est un doublon, utilisez l'issue d'appel « Doublon » : la commande est annulée avec ce motif et exclue des « Commandes réelles » et des taux.",
+        "en": "Orders from the same phone are grouped to one agent in the queue. If it's a duplicate, use the 'Duplicate' call outcome: the order is cancelled with that reason and excluded from 'Real orders' and rates.",
+        "ar": "استعمل نتيجة المكالمة «مكرر» ليُلغى الطلب ويُستثنى من الإحصائيات."
+      },
+      "sample_questions": {
+        "fr": "commande en double",
+        "en": "duplicate order",
+        "ar": "طلب مكرر",
+        "darija": "commande mdoubla"
+      }
+    },
+    {
+      "id": "confirmation.how_queue_works",
+      "category": "confirmation",
+      "type": "static",
+      "scope": "aide",
+      "roles": [
+        "OWNER",
+        "TENANT_ADMIN",
+        "AGENT"
+      ],
+      "patterns": {
+        "fr": [
+          "comment fonctionne la file d'appels",
+          "file de confirmation",
+          "comment confirmer les commandes",
+          "ordre des appels"
+        ],
+        "en": [
+          "how does the call queue work",
+          "confirmation queue",
+          "how to confirm orders"
+        ],
+        "ar": [
+          "كيف تعمل قائمة المكالمات"
+        ],
+        "darija": [
+          "kifeh temchi el file d'appels",
+          "kifeh nconfirmi les commandes"
+        ]
+      },
+      "answer": {
+        "fr": "Commandes → Confirmation → Démarrer : la file vous donne une commande à la fois (rappels dus d'abord si la priorisation est active). Appelez, choisissez le résultat (C = Confirmer, R = Rappeler, N = Ne répond pas…), la commande suivante se charge seule. Les commandes d'un même client restent avec vous.",
+        "en": "Orders → Confirmation → Start: the queue serves one order at a time (due callbacks first if prioritization is on). Call, pick the outcome (C = Confirm, R = Call back, N = No answer…), the next order loads automatically.",
+        "ar": "الطلبات ← التأكيد ← ابدأ: طلب واحد في كل مرة، اختر النتيجة وسيظهر الطلب التالي تلقائياً."
+      },
+      "links": [
+        {
+          "label": "Commandes / Confirmation",
+          "path": "/app/orders/confirmation"
+        }
+      ],
+      "followups": [
+        "confirmation.shortcuts",
+        "confirmation.outcomes_config"
+      ],
+      "sample_questions": {
+        "fr": "comment fonctionne la file d'appels",
+        "en": "how does the call queue work",
+        "ar": "كيف تعمل قائمة المكالمات",
+        "darija": "kifeh temchi el file d'appels"
+      }
+    },
+    {
+      "id": "confirmation.shortcuts",
+      "category": "confirmation",
+      "type": "static",
+      "scope": "aide",
+      "roles": [
+        "OWNER",
+        "TENANT_ADMIN",
+        "AGENT"
+      ],
+      "patterns": {
+        "fr": [
+          "raccourcis clavier",
+          "touches rapides confirmation",
+          "raccourcis file"
+        ],
+        "en": [
+          "keyboard shortcuts",
+          "hotkeys"
+        ],
+        "ar": [
+          "اختصارات لوحة المفاتيح"
+        ],
+        "darija": [
+          "les raccourcis chnowa",
+          "touches rapides"
+        ]
+      },
+      "answer": {
+        "fr": "Dans la file : C ou Entrée = Confirmer · R = Rappeler (puis 1–7 pour le délai) · H = Hésitant · N = Ne répond pas · O = Occupé · E = Tél. éteint · A = Annuler (puis le motif) · P = Passer · M = Modifier · Échap = fermer · ? = liste complète. Annulation possible pendant 3 secondes.",
+        "en": "In the queue: C or Enter = Confirm · R = Call back (then 1–7) · H = Hesitant · N = No answer · O = Busy · E = Phone off · A = Cancel · P = Skip · M = Edit · Esc · ? = full list. Undo available for 3 seconds.",
+        "ar": "C تأكيد، R إعادة الاتصال، N لا يجيب، A إلغاء، P تخطي، ? لعرض كل الاختصارات."
+      },
+      "sample_questions": {
+        "fr": "raccourcis clavier",
+        "en": "keyboard shortcuts",
+        "ar": "اختصارات لوحة المفاتيح",
+        "darija": "les raccourcis chnowa"
+      }
+    },
+    {
+      "id": "confirmation.outcomes_config",
+      "category": "confirmation",
+      "type": "static",
+      "scope": "aide",
+      "roles": [
+        "OWNER",
+        "TENANT_ADMIN"
+      ],
+      "patterns": {
+        "fr": [
+          "configurer les résultats d'appel",
+          "nombre de tentatives",
+          "délai de rappel",
+          "après 4 appels sans réponse",
+          "étape si échec"
+        ],
+        "en": [
+          "configure call outcomes",
+          "number of attempts",
+          "callback delay",
+          "after no answer"
+        ],
+        "ar": [
+          "إعداد نتائج المكالمة",
+          "عدد المحاولات"
+        ],
+        "darija": [
+          "kifeh nbadel 3adad el tentatives",
+          "ba3d 4 appels chnowa ysir"
+        ]
+      },
+      "answer": {
+        "fr": "Réglages → Confirmation → Résultats d'appel : pour chaque résultat, choisissez l'étape cible, le délai avant le prochain appel, le nombre de tentatives et l'étape si échec (ex. après 4 « Ne répond pas » → Injoignable). Les horaires d'appel décalent les rappels hors plage au lendemain.",
+        "en": "Settings → Confirmation → Call outcomes: for each outcome set the target stage, delay before next call, max attempts and failure stage (e.g. after 4 'No answer' → Unreachable).",
+        "ar": "الإعدادات ← التأكيد ← نتائج المكالمة: حدد المرحلة، المهلة، عدد المحاولات ومرحلة الفشل."
+      },
+      "links": [
+        {
+          "label": "Réglages / Confirmation",
+          "path": "/app/settings/confirmation"
+        }
+      ],
+      "sample_questions": {
+        "fr": "configurer les résultats d'appel",
+        "en": "configure call outcomes",
+        "ar": "إعداد نتائج المكالمة",
+        "darija": "kifeh nbadel 3adad el tentatives"
+      }
+    },
+    {
+      "id": "confirmation.call_hours",
+      "category": "confirmation",
+      "type": "static",
+      "scope": "aide",
+      "roles": [
+        "OWNER",
+        "TENANT_ADMIN"
+      ],
+      "patterns": {
+        "fr": [
+          "horaires d'appel",
+          "heures de travail des agents",
+          "rappels la nuit",
+          "demain matin"
+        ],
+        "en": [
+          "call hours",
+          "working hours",
+          "callbacks at night"
+        ],
+        "ar": [
+          "أوقات الاتصال"
+        ],
+        "darija": [
+          "wa9tech n3aytou",
+          "horaires el appels"
+        ]
+      },
+      "answer": {
+        "fr": "Réglages → Confirmation → Horaires d'appel : définissez début, fin et fuseau. Un rappel qui tombe hors plage est reporté au début de la journée suivante. « Demain matin » = début des horaires, « Ce soir » = 1 h avant la fin.",
+        "en": "Settings → Confirmation → Call hours: set start, end and timezone. Callbacks outside hours move to the next day's start. 'Tomorrow morning' = start of hours, 'Tonight' = 1h before end.",
+        "ar": "حدد بداية ونهاية أوقات الاتصال؛ المكالمات خارجها تؤجل لليوم التالي."
+      },
+      "links": [
+        {
+          "label": "Réglages / Confirmation",
+          "path": "/app/settings/confirmation"
+        }
+      ],
+      "sample_questions": {
+        "fr": "horaires d'appel",
+        "en": "call hours",
+        "ar": "أوقات الاتصال",
+        "darija": "wa9tech n3aytou"
+      }
+    },
+    {
+      "id": "confirmation.assignment",
+      "category": "confirmation",
+      "type": "static",
+      "scope": "aide",
+      "roles": [
+        "OWNER",
+        "TENANT_ADMIN"
+      ],
+      "patterns": {
+        "fr": [
+          "attribution des commandes aux agents",
+          "répartition automatique",
+          "round robin",
+          "assigner par gouvernorat",
+          "priorité des agents"
+        ],
+        "en": [
+          "assign orders to agents",
+          "automatic assignment",
+          "round robin",
+          "agent priority"
+        ],
+        "ar": [
+          "توزيع الطلبات على الموظفين"
+        ],
+        "darija": [
+          "kifeh nwaza3 les commandes 3al agents",
+          "kol agent 3andou commandes"
+        ]
+      },
+      "answer": {
+        "fr": "Réglages → Confirmation → File d'appels : file partagée (chaque agent prend la suivante) ou attribution automatique (tour à tour, pondérée, par taux). Vous pouvez router par produit, boutique ou gouvernorat, et activer la priorisation des agents (les meilleurs reçoivent d'abord les commandes importantes, avec repli si personne n'est libre).",
+        "en": "Settings → Confirmation → Call queue: shared queue or automatic assignment (round-robin, weighted, by rate), routing rules by product, shop or governorate, and agent prioritization with fallback.",
+        "ar": "قائمة مشتركة أو توزيع تلقائي، مع قواعد حسب المنتج أو المتجر أو الولاية."
+      },
+      "links": [
+        {
+          "label": "Réglages / Confirmation",
+          "path": "/app/settings/confirmation"
+        }
+      ],
+      "sample_questions": {
+        "fr": "attribution des commandes aux agents",
+        "en": "assign orders to agents",
+        "ar": "توزيع الطلبات على الموظفين",
+        "darija": "kifeh nwaza3 les commandes 3al agents"
+      }
+    },
+    {
+      "id": "confirmation.points",
+      "category": "confirmation",
+      "type": "static",
+      "scope": "aide",
+      "roles": [
+        "OWNER",
+        "TENANT_ADMIN",
+        "AGENT"
+      ],
+      "patterns": {
+        "fr": [
+          "comment gagner des points",
+          "points upsell",
+          "primes agents",
+          "mes points",
+          "quand mes points sont validés"
+        ],
+        "en": [
+          "how do i earn points",
+          "upsell points",
+          "agent bonus",
+          "when are points validated"
+        ],
+        "ar": [
+          "كيف أكسب نقاط",
+          "مكافآت الموظفين"
+        ],
+        "darija": [
+          "kifeh nrba7 points",
+          "les points wa9tech ytwal7ou",
+          "prime upsell"
+        ]
+      },
+      "answer": {
+        "fr": "Vous gagnez des points quand vous ajoutez des produits ou des quantités à une commande pendant la confirmation. Ils restent « en attente » et ne sont validés que si la commande est livrée ; ils sont annulés en cas de retour. Les points validés sont convertis en prime sur la paie selon le taux fixé par votre responsable.",
+        "en": "You earn points when you add products or quantities during confirmation. They stay 'pending' and are validated only if the order is delivered; cancelled on return. Validated points are converted into a payroll bonus.",
+        "ar": "تكسب نقاطاً عند إضافة منتجات أثناء التأكيد، وتُعتمد فقط عند تسليم الطلب."
+      },
+      "links": [
+        {
+          "label": "Réglages / Points & primes",
+          "path": "/app/settings/confirmation#points"
+        }
+      ],
+      "sample_questions": {
+        "fr": "comment gagner des points",
+        "en": "how do i earn points",
+        "ar": "كيف أكسب نقاط",
+        "darija": "kifeh nrba7 points"
+      }
+    },
+    {
+      "id": "stock.how_it_works",
+      "category": "stock",
+      "type": "static",
+      "scope": "aide",
+      "roles": [
+        "OWNER",
+        "TENANT_ADMIN",
+        "AGENT"
+      ],
+      "patterns": {
+        "fr": [
+          "comment fonctionne le stock",
+          "quand le stock est réservé",
+          "quand le stock diminue",
+          "disponible engagé"
+        ],
+        "en": [
+          "how does stock work",
+          "when is stock reserved",
+          "available committed"
+        ],
+        "ar": [
+          "كيف يعمل المخزون"
+        ],
+        "darija": [
+          "kifeh yemchi el stock",
+          "wa9tech el stock yon9os"
+        ]
+      },
+      "answer": {
+        "fr": "Par défaut : à la confirmation, les articles passent de Disponible à Engagé (ils ne peuvent plus être vendus) ; à l'expédition, ils sortent du stock ; en cas d'annulation ou de retour, ils reviennent (ou passent en Contrôle qualité). Tout se règle dans Réglages → Workflow des commandes → Règles de stock.",
+        "en": "By default: on confirmation items move from Available to Committed; on shipping they leave stock; on cancel or return they come back (or go to Quality control). Configure in Settings → Order workflow → Stock rules.",
+        "ar": "عند التأكيد يُحجز المخزون، وعند الشحن يُخصم، وعند الإلغاء أو الإرجاع يعود."
+      },
+      "links": [
+        {
+          "label": "Réglages / Règles de stock",
+          "path": "/app/settings/workflow/regles-stock"
+        }
+      ],
+      "sample_questions": {
+        "fr": "comment fonctionne le stock",
+        "en": "how does stock work",
+        "ar": "كيف يعمل المخزون",
+        "darija": "kifeh yemchi el stock"
+      }
+    },
+    {
+      "id": "stock.receive",
+      "category": "stock",
+      "type": "static",
+      "scope": "aide",
+      "roles": [
+        "OWNER",
+        "TENANT_ADMIN"
+      ],
+      "patterns": {
+        "fr": [
+          "réceptionner du stock",
+          "ajouter du stock",
+          "entrée de stock",
+          "arrivage marchandise"
+        ],
+        "en": [
+          "receive stock",
+          "add stock",
+          "stock arrival"
+        ],
+        "ar": [
+          "استلام مخزون",
+          "إضافة مخزون"
+        ],
+        "darija": [
+          "kifeh nzid stock",
+          "jetni sel3a kifeh nda5alha"
+        ]
+      },
+      "answer": {
+        "fr": "Produits → Inventaire → Réception de stock : recherchez ou scannez le produit, tapez la quantité reçue, Entrée pour passer au suivant, puis « Réceptionner ». Si vous avez un bon de commande fournisseur, réceptionnez-le depuis Produits → Approvisionnement → Réceptions pour mettre à jour le prix de revient.",
+        "en": "Products → Inventory → Receive stock: search or scan the product, type the received quantity, Enter for the next, then 'Receive'. For supplier POs use Products → Procurement → Receipts.",
+        "ar": "المنتجات ← المخزون ← استلام: ابحث عن المنتج وأدخل الكمية."
+      },
+      "links": [
+        {
+          "label": "Produits / Inventaire",
+          "path": "/app/products/inventory"
+        }
+      ],
+      "sample_questions": {
+        "fr": "réceptionner du stock",
+        "en": "receive stock",
+        "ar": "استلام مخزون",
+        "darija": "kifeh nzid stock"
+      }
+    },
+    {
+      "id": "stock.source_of_truth",
+      "category": "stock",
+      "type": "static",
+      "scope": "aide",
+      "roles": [
+        "OWNER",
+        "TENANT_ADMIN"
+      ],
+      "patterns": {
+        "fr": [
+          "source du stock",
+          "stock shopify ou after lead",
+          "synchroniser le stock avec shopify",
+          "envoyer le stock à shopify"
+        ],
+        "en": [
+          "stock source of truth",
+          "sync stock with shopify",
+          "push stock to shopify"
+        ],
+        "ar": [
+          "مصدر المخزون",
+          "مزامنة المخزون مع شوبيفاي"
+        ],
+        "darija": [
+          "el stock mta3 shopify walla after lead",
+          "kifeh nsynchroni el stock"
+        ]
+      },
+      "answer": {
+        "fr": "Réglages → Inventaire → Source du stock : « After Lead » (recommandé, le stock est géré ici et peut être envoyé vers vos boutiques) ou « Boutique » (une boutique maître, After Lead copie son stock en déduisant les commandes confirmées non expédiées). L'envoi par boutique se règle dans Produits → Synchronisation du stock.",
+        "en": "Settings → Inventory → Stock source: 'After Lead' (recommended; can push to your shops) or 'Shop' (one master shop mirrored, minus confirmed unshipped orders). Per-shop push in Products → Stock sync.",
+        "ar": "اختر After Lead كمصدر للمخزون (موصى به) أو متجراً رئيسياً."
+      },
+      "links": [
+        {
+          "label": "Produits / Synchronisation du stock",
+          "path": "/app/products/stock-sync"
+        }
+      ],
+      "sample_questions": {
+        "fr": "source du stock",
+        "en": "stock source of truth",
+        "ar": "مصدر المخزون",
+        "darija": "el stock mta3 shopify walla after lead"
+      }
+    },
+    {
+      "id": "stock.preorder",
+      "category": "stock",
+      "type": "static",
+      "scope": "aide",
+      "roles": [
+        "OWNER",
+        "TENANT_ADMIN",
+        "AGENT"
+      ],
+      "patterns": {
+        "fr": [
+          "vente sans stock",
+          "précommande",
+          "attente stock",
+          "rupture mais commande confirmée"
+        ],
+        "en": [
+          "sell without stock",
+          "preorder",
+          "awaiting stock"
+        ],
+        "ar": [
+          "البيع بدون مخزون",
+          "طلب مسبق"
+        ],
+        "darija": [
+          "nbi3 bla stock",
+          "commande fi attente stock"
+        ]
+      },
+      "answer": {
+        "fr": "Activez « Vente sans stock » sur le produit : les commandes peuvent être confirmées et passent en « Attente stock ». Dès que du stock arrive, elles sont servies automatiquement dans l'ordre de confirmation.",
+        "en": "Enable 'Sell without stock' on the product: orders can be confirmed and move to 'Awaiting stock'. When stock arrives they're served automatically in confirmation order.",
+        "ar": "فعّل البيع بدون مخزون: الطلبات تنتظر وتُخدم تلقائياً عند وصول المخزون."
+      },
+      "sample_questions": {
+        "fr": "vente sans stock",
+        "en": "sell without stock",
+        "ar": "البيع بدون مخزون",
+        "darija": "nbi3 bla stock"
+      }
+    },
+    {
+      "id": "stock.locations",
+      "category": "stock",
+      "type": "static",
+      "scope": "aide",
+      "roles": [
+        "OWNER",
+        "TENANT_ADMIN"
+      ],
+      "patterns": {
+        "fr": [
+          "plusieurs entrepôts",
+          "ajouter un entrepôt",
+          "emplacements",
+          "choix de l'entrepôt"
+        ],
+        "en": [
+          "multiple warehouses",
+          "add a warehouse",
+          "locations"
+        ],
+        "ar": [
+          "عدة مخازن",
+          "إضافة مخزن"
+        ],
+        "darija": [
+          "3andi zouz dépôts",
+          "nzid entrepôt"
+        ]
+      },
+      "answer": {
+        "fr": "Produits → Emplacements : créez vos entrepôts et choisissez l'emplacement par défaut. La règle de choix (défaut, priorité ou proximité du gouvernorat) se règle dans Réglages → Inventaire. Les transferts entre entrepôts se font depuis Produits → Inventaire.",
+        "en": "Products → Locations: create warehouses and the default one. The selection rule (default, priority, proximity) is in Settings → Inventory.",
+        "ar": "المنتجات ← المواقع: أنشئ مخازنك واختر الافتراضي."
+      },
+      "links": [
+        {
+          "label": "Produits / Emplacements",
+          "path": "/app/products/locations"
+        }
+      ],
+      "sample_questions": {
+        "fr": "plusieurs entrepôts",
+        "en": "multiple warehouses",
+        "ar": "عدة مخازن",
+        "darija": "3andi zouz dépôts"
+      }
+    },
+    {
+      "id": "products.unmapped",
+      "category": "products",
+      "type": "static",
+      "scope": "aide",
+      "roles": [
+        "OWNER",
+        "TENANT_ADMIN"
+      ],
+      "patterns": {
+        "fr": [
+          "produit non lié",
+          "produits à lier",
+          "synchronisation catalogue",
+          "produit shopify pas reconnu"
+        ],
+        "en": [
+          "unmapped product",
+          "catalog sync",
+          "product not recognized"
+        ],
+        "ar": [
+          "منتج غير مربوط"
+        ],
+        "darija": [
+          "produit mech mrabet",
+          "produit ma t3arfech"
+        ]
+      },
+      "answer": {
+        "fr": "Produits → Synchronisation catalogue : les produits de vos boutiques non liés à un produit After Lead apparaissent en « Non liés ». Liez-les à un produit existant ou créez-les en un clic ; « Re-synchroniser » relance l'import.",
+        "en": "Products → Catalog sync: shop products not linked to an After Lead product show as 'Unmapped'. Link or create them in one click; 'Re-sync' reruns the import.",
+        "ar": "المنتجات ← مزامنة الكتالوج: اربط المنتج أو أنشئه بنقرة."
+      },
+      "links": [
+        {
+          "label": "Produits / Synchronisation catalogue",
+          "path": "/app/products/catalog-sync"
+        }
+      ],
+      "sample_questions": {
+        "fr": "produit non lié",
+        "en": "unmapped product",
+        "ar": "منتج غير مربوط",
+        "darija": "produit mech mrabet"
+      }
+    },
+    {
+      "id": "products.cost_price",
+      "category": "products",
+      "type": "static",
+      "scope": "aide",
+      "roles": [
+        "OWNER",
+        "TENANT_ADMIN"
+      ],
+      "patterns": {
+        "fr": [
+          "prix de revient",
+          "coût d'achat produit",
+          "marge produit",
+          "voir ma marge"
+        ],
+        "en": [
+          "cost price",
+          "product cost",
+          "product margin"
+        ],
+        "ar": [
+          "سعر التكلفة",
+          "هامش الربح"
+        ],
+        "darija": [
+          "prix d'achat win nkteb",
+          "kifeh nchouf el marge"
+        ]
+      },
+      "answer": {
+        "fr": "Ajoutez le prix de revient sur chaque variante (Produits → Catalogue → fiche produit) ou via les réceptions fournisseurs qui le calculent en moyenne pondérée. Sans prix de revient, la marge et le profit restent vides dans Analytique et Finance.",
+        "en": "Add the cost price on each variant (Products → Catalog → product) or through supplier receipts (weighted average). Without it, margin and profit stay empty.",
+        "ar": "أضف سعر التكلفة لكل منتج لتظهر الهوامش والأرباح."
+      },
+      "sample_questions": {
+        "fr": "prix de revient",
+        "en": "cost price",
+        "ar": "سعر التكلفة",
+        "darija": "prix d'achat win nkteb"
+      }
+    },
+    {
+      "id": "shipping.send_to_preparation",
+      "category": "shipping",
+      "type": "static",
+      "scope": "aide",
+      "roles": [
+        "OWNER",
+        "TENANT_ADMIN",
+        "AGENT"
+      ],
+      "patterns": {
+        "fr": [
+          "envoyer en préparation",
+          "imprimer les bordereaux",
+          "préparer les colis",
+          "liste de préparation"
+        ],
+        "en": [
+          "send to preparation",
+          "print labels",
+          "picking list"
+        ],
+        "ar": [
+          "إرسال للتحضير",
+          "طباعة البوليصات"
+        ],
+        "darija": [
+          "kifeh nab3ath lel préparation",
+          "kifeh nimprimi bordereau"
+        ]
+      },
+      "answer": {
+        "fr": "Commandes → onglet Confirmées → sélectionnez les commandes → « Envoyer en préparation » : choisissez l'entrepôt et le transporteur, After Lead crée les colis chez le transporteur, imprime les bordereaux (100×150) et la liste de préparation. Les commandes passent en « En préparation ».",
+        "en": "Orders → Confirmed tab → select orders → 'Send to preparation': pick warehouse and carrier; After Lead creates parcels with the carrier, prints labels (100×150) and the picking list.",
+        "ar": "اختر الطلبات المؤكدة ← إرسال للتحضير ← اختر المخزن وشركة التوصيل."
+      },
+      "links": [
+        {
+          "label": "Commandes / Liste",
+          "path": "/app/orders"
+        }
+      ],
+      "followups": [
+        "shipping.scan",
+        "shipping.manifest"
+      ],
+      "sample_questions": {
+        "fr": "envoyer en préparation",
+        "en": "send to preparation",
+        "ar": "إرسال للتحضير",
+        "darija": "kifeh nab3ath lel préparation"
+      }
+    },
+    {
+      "id": "shipping.scan",
+      "category": "shipping",
+      "type": "static",
+      "scope": "aide",
+      "roles": [
+        "OWNER",
+        "TENANT_ADMIN",
+        "AGENT"
+      ],
+      "patterns": {
+        "fr": [
+          "scanner les colis",
+          "douchette",
+          "prêt à expédier",
+          "scan qr bordereau"
+        ],
+        "en": [
+          "scan parcels",
+          "barcode scanner",
+          "ready to ship"
+        ],
+        "ar": [
+          "مسح الطرود",
+          "قارئ الباركود"
+        ],
+        "darija": [
+          "kifeh nscanni les colis",
+          "douchette kifeh"
+        ]
+      },
+      "answer": {
+        "fr": "Une fois le colis emballé, scannez le QR du bordereau (douchette ou caméra) depuis l'onglet « En préparation » → Scanner : les colis vérifiés passent en « Prêt à expédier ». Le bouton Scanner en haut sert uniquement à consulter une commande, sans rien modifier.",
+        "en": "Once packed, scan the label QR (scanner or camera) from 'Packing' → Scan: verified parcels move to 'Ready to ship'. The top Scanner button is read-only lookup.",
+        "ar": "امسح رمز QR للبوليصة لتصبح الطرود جاهزة للشحن."
+      },
+      "sample_questions": {
+        "fr": "scanner les colis",
+        "en": "scan parcels",
+        "ar": "مسح الطرود",
+        "darija": "kifeh nscanni les colis"
+      }
+    },
+    {
+      "id": "shipping.manifest",
+      "category": "shipping",
+      "type": "static",
+      "scope": "aide",
+      "roles": [
+        "OWNER",
+        "TENANT_ADMIN",
+        "AGENT"
+      ],
+      "patterns": {
+        "fr": [
+          "manifeste",
+          "enlèvement livreur",
+          "remise au transporteur",
+          "valider l'enlèvement"
+        ],
+        "en": [
+          "manifest",
+          "carrier pickup",
+          "handover"
+        ],
+        "ar": [
+          "بيان الشحن",
+          "استلام شركة التوصيل"
+        ],
+        "darija": [
+          "manifeste kifeh",
+          "livreur ja yhezz les colis"
+        ]
+      },
+      "answer": {
+        "fr": "Commandes → Manifestes → Nouveau manifeste (transporteur + entrepôt), scannez les colis remis au livreur, imprimez le PDF à faire signer, puis « Valider l'enlèvement » : les commandes passent en « Expédiée » et le stock sort.",
+        "en": "Orders → Manifests → New manifest (carrier + warehouse), scan handed-over parcels, print the PDF, then 'Validate pickup': orders become 'Shipped' and stock is deducted.",
+        "ar": "الطلبات ← بيانات الشحن ← جديد، امسح الطرود ثم صادق على الاستلام."
+      },
+      "links": [
+        {
+          "label": "Commandes / Manifestes",
+          "path": "/app/orders/manifests"
+        }
+      ],
+      "sample_questions": {
+        "fr": "manifeste",
+        "en": "manifest",
+        "ar": "بيان الشحن",
+        "darija": "manifeste kifeh"
+      }
+    },
+    {
+      "id": "shipping.print_problem",
+      "category": "troubleshooting",
+      "type": "static",
+      "scope": "aide",
+      "roles": [
+        "OWNER",
+        "TENANT_ADMIN",
+        "AGENT"
+      ],
+      "patterns": {
+        "fr": [
+          "impression ne marche pas",
+          "page grise impression",
+          "bordereau mal imprimé",
+          "imprimante thermique"
+        ],
+        "en": [
+          "printing not working",
+          "label prints wrong",
+          "thermal printer"
+        ],
+        "ar": [
+          "الطباعة لا تعمل"
+        ],
+        "darija": [
+          "l'impression ma temchich",
+          "bordereau ytla3 ghalet"
+        ]
+      },
+      "answer": {
+        "fr": "Dans la fenêtre d'impression, choisissez votre imprimante thermique, format 100 × 150 mm, marges « Aucune » et échelle 100 %. Autorisez les fenêtres d'impression pour After Lead dans votre navigateur. Le format se règle dans Réglages → Livraison → Options.",
+        "en": "In the print dialog pick your thermal printer, 100 × 150 mm, margins 'None', scale 100%. Allow print dialogs for After Lead in your browser.",
+        "ar": "اختر الطابعة الحرارية بمقاس 100×150 مم وبدون هوامش."
+      },
+      "sample_questions": {
+        "fr": "impression ne marche pas",
+        "en": "printing not working",
+        "ar": "الطباعة لا تعمل",
+        "darija": "l'impression ma temchich"
+      }
+    },
+    {
+      "id": "returns.process",
+      "category": "returns",
+      "type": "static",
+      "scope": "aide",
+      "roles": [
+        "OWNER",
+        "TENANT_ADMIN",
+        "AGENT"
+      ],
+      "patterns": {
+        "fr": [
+          "gérer les retours",
+          "colis retourné",
+          "réception retour",
+          "contrôle qualité retour"
+        ],
+        "en": [
+          "handle returns",
+          "returned parcel",
+          "return quality control"
+        ],
+        "ar": [
+          "إدارة المرتجعات",
+          "طرد مرتجع"
+        ],
+        "darija": [
+          "kifeh n3adi les retours",
+          "colis rja3"
+        ]
+      },
+      "answer": {
+        "fr": "Commandes → Retour : scannez les colis revenus. Ils passent en Contrôle qualité si activé ; depuis Produits → Inventaire (vue « En contrôle qualité »), choisissez « Remettre en vente », « Endommagé » ou « Mettre au rebut ». Une alerte signale les articles bloqués en contrôle trop longtemps.",
+        "en": "Orders → Returns: scan returned parcels. They go to Quality control if enabled; from Products → Inventory (QC view) choose 'Back to sale', 'Damaged' or 'Scrap'.",
+        "ar": "الطلبات ← المرتجعات: امسح الطرود، ثم قرر إعادة البيع أو تالف."
+      },
+      "links": [
+        {
+          "label": "Commandes / Retour",
+          "path": "/app/orders/returns"
+        }
+      ],
+      "sample_questions": {
+        "fr": "gérer les retours",
+        "en": "handle returns",
+        "ar": "إدارة المرتجعات",
+        "darija": "kifeh n3adi les retours"
+      }
+    },
+    {
+      "id": "finance.cod_reconciliation",
+      "category": "finance",
+      "type": "static",
+      "scope": "finance",
+      "roles": [
+        "OWNER",
+        "TENANT_ADMIN"
+      ],
+      "patterns": {
+        "fr": [
+          "encaissements cod",
+          "argent du transporteur",
+          "rapprochement cod",
+          "le livreur m'a payé",
+          "virement transporteur"
+        ],
+        "en": [
+          "cod remittances",
+          "carrier payout",
+          "cod reconciliation"
+        ],
+        "ar": [
+          "تحصيل الدفع عند الاستلام",
+          "مستحقات شركة التوصيل"
+        ],
+        "darija": [
+          "flous el livraison",
+          "el société ma khalsetnich",
+          "kifeh nverifi el flous"
+        ]
+      },
+      "answer": {
+        "fr": "Finance → Encaissements COD : saisissez ou importez les versements reçus de chaque transporteur (date, montant, référence). After Lead les rapproche des commandes livrées, passe les commandes en « Encaissement reçu » et liste les écarts et les commandes livrées non encore payées.",
+        "en": "Finance → COD remittances: enter or import carrier payouts. After Lead matches them to delivered orders, marks them 'COD collected' and lists discrepancies and unpaid delivered orders.",
+        "ar": "المالية ← التحصيل: أدخل المبالغ المستلمة وسيطابقها النظام مع الطلبات المسلمة."
+      },
+      "links": [
+        {
+          "label": "Finance / Encaissements COD",
+          "path": "/app/finance/encaissements"
+        }
+      ],
+      "sample_questions": {
+        "fr": "encaissements cod",
+        "en": "cod remittances",
+        "ar": "تحصيل الدفع عند الاستلام",
+        "darija": "flous el livraison"
+      }
+    },
+    {
+      "id": "finance.expenses",
+      "category": "finance",
+      "type": "static",
+      "scope": "finance",
+      "roles": [
+        "OWNER",
+        "TENANT_ADMIN"
+      ],
+      "patterns": {
+        "fr": [
+          "ajouter une dépense",
+          "dépenses publicité",
+          "enregistrer une facture",
+          "dépense récurrente"
+        ],
+        "en": [
+          "add an expense",
+          "ad spend",
+          "recurring expense"
+        ],
+        "ar": [
+          "إضافة مصروف"
+        ],
+        "darija": [
+          "kifeh nzid masrouf",
+          "dépense pub win nkteb"
+        ]
+      },
+      "answer": {
+        "fr": "Finance → Dépenses → Nouvelle dépense : date, catégorie (Publicité, Emballage, Loyer…), montant, boutique et justificatif. Les dépenses récurrentes (loyer, abonnements) se créent automatiquement chaque mois.",
+        "en": "Finance → Expenses → New expense: date, category, amount, shop and receipt. Recurring expenses are created automatically.",
+        "ar": "المالية ← المصاريف ← مصروف جديد."
+      },
+      "links": [
+        {
+          "label": "Finance / Dépenses",
+          "path": "/app/finance/depenses"
+        }
+      ],
+      "sample_questions": {
+        "fr": "ajouter une dépense",
+        "en": "add an expense",
+        "ar": "إضافة مصروف",
+        "darija": "kifeh nzid masrouf"
+      }
+    },
+    {
+      "id": "finance.payroll",
+      "category": "finance",
+      "type": "static",
+      "scope": "salaires",
+      "roles": [
+        "OWNER"
+      ],
+      "patterns": {
+        "fr": [
+          "salaires",
+          "fiche de paie",
+          "commissions agents",
+          "payer les agents"
+        ],
+        "en": [
+          "salaries",
+          "payroll",
+          "agent commissions"
+        ],
+        "ar": [
+          "الرواتب",
+          "عمولات الموظفين"
+        ],
+        "darija": [
+          "les salaires",
+          "kifeh nkhalles les agents"
+        ]
+      },
+      "answer": {
+        "fr": "Finance → Salaires & commissions : salaire de base par employé, règles de commission (de préférence par commande livrée), primes issues des points validés et avances. La feuille du mois calcule le net ; « Marquer payé » crée la dépense correspondante.",
+        "en": "Finance → Salaries & commissions: base salary, commission rules (preferably per delivered order), bonuses from validated points and advances. 'Mark paid' creates the expense.",
+        "ar": "المالية ← الرواتب والعمولات."
+      },
+      "links": [
+        {
+          "label": "Finance / Salaires",
+          "path": "/app/finance/salaires"
+        }
+      ],
+      "sample_questions": {
+        "fr": "salaires",
+        "en": "salaries",
+        "ar": "الرواتب",
+        "darija": "les salaires"
+      }
+    },
+    {
+      "id": "analytics.definitions",
+      "category": "analytics",
+      "type": "static",
+      "scope": "aide",
+      "roles": [
+        "OWNER",
+        "TENANT_ADMIN",
+        "AGENT"
+      ],
+      "patterns": {
+        "fr": [
+          "comment est calculé le taux de confirmation",
+          "différence taux global absolu",
+          "taux de livraison calcul",
+          "taux de conversion"
+        ],
+        "en": [
+          "how is confirmation rate calculated",
+          "global vs absolute rate",
+          "delivery rate formula"
+        ],
+        "ar": [
+          "كيف تُحسب نسبة التأكيد"
+        ],
+        "darija": [
+          "kifeh yet7seb taux de confirmation",
+          "global w absolu chnowa el far9"
+        ]
+      },
+      "answer": {
+        "fr": "Confirmation globale = confirmées / prospects. Confirmation absolue = confirmées / leads clôturés (confirmées + annulées + injoignables + autres). Livraison globale = livrées / confirmées. Livraison absolue = livrées / (livrées + retournées). Conversion globale = livrées / prospects. Option : exclure doublons et faux numéros.",
+        "en": "Global confirmation = confirmed / leads. Absolute = confirmed / closed leads. Global delivery = delivered / confirmed. Absolute delivery = delivered / (delivered + returned). Conversion = delivered / leads.",
+        "ar": "التأكيد = المؤكدة ÷ الطلبات؛ التسليم = المسلّمة ÷ المؤكدة؛ التحويل = المسلّمة ÷ الطلبات."
+      },
+      "links": [
+        {
+          "label": "Analytique / Confirmations",
+          "path": "/app/analytics/confirmations"
+        }
+      ],
+      "sample_questions": {
+        "fr": "comment est calculé le taux de confirmation",
+        "en": "how is confirmation rate calculated",
+        "ar": "كيف تُحسب نسبة التأكيد",
+        "darija": "kifeh yet7seb taux de confirmation"
+      }
+    },
+    {
+      "id": "team.invite",
+      "category": "team",
+      "type": "static",
+      "scope": "aide",
+      "roles": [
+        "OWNER",
+        "TENANT_ADMIN"
+      ],
+      "patterns": {
+        "fr": [
+          "inviter un agent",
+          "ajouter un utilisateur",
+          "ajouter un membre",
+          "créer une équipe"
+        ],
+        "en": [
+          "invite an agent",
+          "add a user",
+          "create a team"
+        ],
+        "ar": [
+          "دعوة موظف",
+          "إضافة مستخدم"
+        ],
+        "darija": [
+          "kifeh nzid agent",
+          "n3ayet l agent jdid"
+        ]
+      },
+      "answer": {
+        "fr": "Réglages → Utilisateurs & équipes → Utilisateurs → Inviter : email, rôle (Admin ou Agent) et équipes. L'invité reçoit un email et apparaît « En attente » jusqu'à acceptation. Les équipes limitent les étapes et les commandes visibles.",
+        "en": "Settings → Users & teams → Users → Invite: email, role (Admin or Agent) and teams. The invitee gets an email and shows 'Pending' until accepted.",
+        "ar": "الإعدادات ← المستخدمون والفرق ← دعوة."
+      },
+      "links": [
+        {
+          "label": "Réglages / Utilisateurs",
+          "path": "/app/settings/users"
+        }
+      ],
+      "sample_questions": {
+        "fr": "inviter un agent",
+        "en": "invite an agent",
+        "ar": "دعوة موظف",
+        "darija": "kifeh nzid agent"
+      }
+    },
+    {
+      "id": "team.roles",
+      "category": "team",
+      "type": "static",
+      "scope": "aide",
+      "roles": [
+        "OWNER",
+        "TENANT_ADMIN",
+        "AGENT"
+      ],
+      "patterns": {
+        "fr": [
+          "différence admin agent",
+          "rôles utilisateurs",
+          "permissions",
+          "qui peut voir la finance"
+        ],
+        "en": [
+          "admin vs agent",
+          "user roles",
+          "permissions"
+        ],
+        "ar": [
+          "الصلاحيات",
+          "الأدوار"
+        ],
+        "darija": [
+          "admin w agent chnowa el far9",
+          "chkoun ynajem ychouf finance"
+        ]
+      },
+      "answer": {
+        "fr": "Propriétaire : tout, y compris salaires et transfert de propriété. Admin : tout sauf salaires (par défaut). Agent : file d'appels, commandes de son périmètre et ses propres statistiques. L'accès à l'assistant IA et à ses données se règle aussi par rôle.",
+        "en": "Owner: everything incl. payroll. Admin: everything except payroll (default). Agent: call queue, orders in scope and own stats. AI assistant access is also set per role.",
+        "ar": "المالك: كل شيء؛ المدير: كل شيء عدا الرواتب؛ الموظف: قائمة المكالمات وإحصائياته."
+      },
+      "sample_questions": {
+        "fr": "différence admin agent",
+        "en": "admin vs agent",
+        "ar": "الصلاحيات",
+        "darija": "admin w agent chnowa el far9"
+      }
+    },
+    {
+      "id": "pos.how_to",
+      "category": "pos",
+      "type": "static",
+      "scope": "aide",
+      "roles": [
+        "OWNER",
+        "TENANT_ADMIN",
+        "AGENT"
+      ],
+      "patterns": {
+        "fr": [
+          "point de vente",
+          "vendre en boutique",
+          "caisse",
+          "vente comptoir"
+        ],
+        "en": [
+          "point of sale",
+          "sell in store",
+          "register"
+        ],
+        "ar": [
+          "نقطة البيع"
+        ],
+        "darija": [
+          "nbi3 fil 7anout",
+          "caisse kifeh"
+        ]
+      },
+      "answer": {
+        "fr": "Point de vente : scannez ou touchez les produits, ajoutez une remise si autorisé, « Encaisser (F9) » en espèces avec calcul du rendu. La vente sort le stock de l'emplacement de la caisse et passe directement en « Encaissement reçu ».",
+        "en": "Point of sale: scan or tap products, apply a discount if allowed, 'Charge (F9)' in cash with change due. The sale deducts stock from the register's location and is marked collected.",
+        "ar": "نقطة البيع: امسح المنتجات ثم اضغط تحصيل نقداً."
+      },
+      "links": [
+        {
+          "label": "Point de vente",
+          "path": "/app/pos"
+        }
+      ],
+      "sample_questions": {
+        "fr": "point de vente",
+        "en": "point of sale",
+        "ar": "نقطة البيع",
+        "darija": "nbi3 fil 7anout"
+      }
+    },
+    {
+      "id": "settings.language_theme",
+      "category": "settings",
+      "type": "static",
+      "scope": "aide",
+      "roles": [
+        "OWNER",
+        "TENANT_ADMIN",
+        "AGENT"
+      ],
+      "patterns": {
+        "fr": [
+          "changer la langue",
+          "mode sombre",
+          "taille du texte",
+          "arabe"
+        ],
+        "en": [
+          "change language",
+          "dark mode",
+          "text size"
+        ],
+        "ar": [
+          "تغيير اللغة",
+          "الوضع الداكن"
+        ],
+        "darija": [
+          "nbadel el lougha",
+          "dark mode win"
+        ]
+      },
+      "answer": {
+        "fr": "Réglages → Apparence : thème (clair, sombre, système), taille du texte, densité et langue (Français, English, العربية). Les changements s'appliquent immédiatement.",
+        "en": "Settings → Appearance: theme, text size, density and language. Changes apply instantly.",
+        "ar": "الإعدادات ← المظهر: السمة، حجم النص، اللغة."
+      },
+      "links": [
+        {
+          "label": "Réglages / Apparence",
+          "path": "/app/settings/apparence"
+        }
+      ],
+      "sample_questions": {
+        "fr": "changer la langue",
+        "en": "change language",
+        "ar": "تغيير اللغة",
+        "darija": "nbadel el lougha"
+      }
+    },
+    {
+      "id": "security.2fa",
+      "category": "settings",
+      "type": "static",
+      "scope": "aide",
+      "roles": [
+        "OWNER",
+        "TENANT_ADMIN",
+        "AGENT"
+      ],
+      "patterns": {
+        "fr": [
+          "double authentification",
+          "2fa",
+          "sécuriser mon compte",
+          "changer mot de passe",
+          "déconnecter les autres sessions"
+        ],
+        "en": [
+          "two factor",
+          "2fa",
+          "change password",
+          "sign out other sessions"
+        ],
+        "ar": [
+          "المصادقة الثنائية",
+          "تغيير كلمة المرور"
+        ],
+        "darija": [
+          "nbadel mot de passe",
+          "2fa kifeh"
+        ]
+      },
+      "answer": {
+        "fr": "Réglages → Sécurité : activez la double authentification (application d'authentification + codes de secours), consultez vos sessions actives et déconnectez-les. Le mot de passe se change dans Réglages → Mon compte.",
+        "en": "Settings → Security: enable two-factor (authenticator app + backup codes), review and revoke active sessions. Password in Settings → My account.",
+        "ar": "الإعدادات ← الأمان: فعّل المصادقة الثنائية وراجع الجلسات."
+      },
+      "links": [
+        {
+          "label": "Réglages / Sécurité",
+          "path": "/app/settings/securite"
+        }
+      ],
+      "sample_questions": {
+        "fr": "double authentification",
+        "en": "two factor",
+        "ar": "المصادقة الثنائية",
+        "darija": "nbadel mot de passe"
+      }
+    },
+    {
+      "id": "support.contact",
+      "category": "general",
+      "type": "static",
+      "scope": "aide",
+      "roles": [
+        "OWNER",
+        "TENANT_ADMIN",
+        "AGENT"
+      ],
+      "patterns": {
+        "fr": [
+          "contacter le support",
+          "parler à quelqu'un",
+          "aide humaine",
+          "j'ai un problème"
+        ],
+        "en": [
+          "contact support",
+          "talk to a human",
+          "i have a problem"
+        ],
+        "ar": [
+          "التواصل مع الدعم"
+        ],
+        "darija": [
+          "n7eb nahki m3a 7ad",
+          "support win"
+        ]
+      },
+      "answer": {
+        "fr": "Cliquez « Support » en haut de ce panneau pour joindre l'équipe After Lead. Décrivez le problème avec le numéro de commande concerné pour une réponse plus rapide.",
+        "en": "Click 'Support' at the top of this panel to reach the After Lead team. Include the order number for a faster answer.",
+        "ar": "اضغط «الدعم» أعلى هذه النافذة للتواصل مع فريق After Lead."
+      },
+      "sample_questions": {
+        "fr": "contacter le support",
+        "en": "contact support",
+        "ar": "التواصل مع الدعم",
+        "darija": "n7eb nahki m3a 7ad"
+      }
+    },
+    {
+      "id": "data.today_summary",
+      "category": "data",
+      "type": "data",
+      "scope": "analytique",
+      "roles": [
+        "OWNER",
+        "TENANT_ADMIN"
+      ],
+      "patterns": {
+        "fr": [
+          "résumé de la journée",
+          "comment va la journée",
+          "bilan d'aujourd'hui",
+          "chiffres du jour"
+        ],
+        "en": [
+          "today's summary",
+          "how is today going",
+          "daily recap"
+        ],
+        "ar": [
+          "ملخص اليوم"
+        ],
+        "darija": [
+          "kifeh el nhar lyoum",
+          "a3tini résumé lyoum",
+          "chiffres lyoum"
+        ]
+      },
+      "tool": {
+        "name": "getMetrics",
+        "params": {
+          "period": "today",
+          "metrics": [
+            "orders",
+            "realOrders",
+            "confirmed",
+            "confirmationRate",
+            "shipped",
+            "delivered",
+            "returned",
+            "pendingAllTime",
+            "revenueDelivered"
+          ]
+        }
+      },
+      "template": {
+        "fr": "Aujourd'hui : {orders} commandes ({realOrders} réelles), {confirmed} confirmées (taux {confirmationRate}), {shipped} expédiées, {delivered} livrées, {returned} retours. {pendingAllTime} commandes attendent encore un appel. CA livré : {revenueDelivered}.",
+        "en": "Today: {orders} orders ({realOrders} real), {confirmed} confirmed ({confirmationRate}), {shipped} shipped, {delivered} delivered, {returned} returns. {pendingAllTime} orders still waiting for a call. Delivered revenue: {revenueDelivered}.",
+        "ar": "اليوم: {orders} طلب، {confirmed} مؤكدة ({confirmationRate})، {delivered} مسلّمة، {returned} مرتجعات."
+      },
+      "links": [
+        {
+          "label": "Accueil",
+          "path": "/app"
+        }
+      ],
+      "sample_questions": {
+        "fr": "résumé de la journée",
+        "en": "today's summary",
+        "ar": "ملخص اليوم",
+        "darija": "kifeh el nhar lyoum"
+      }
+    },
+    {
+      "id": "data.my_stats_today",
+      "category": "data",
+      "type": "data",
+      "scope": "analytique",
+      "roles": [
+        "OWNER",
+        "TENANT_ADMIN",
+        "AGENT"
+      ],
+      "patterns": {
+        "fr": [
+          "mes stats",
+          "combien j'ai confirmé",
+          "ma performance aujourd'hui",
+          "mon taux de confirmation"
+        ],
+        "en": [
+          "my stats",
+          "how many did i confirm",
+          "my performance today"
+        ],
+        "ar": [
+          "إحصائياتي"
+        ],
+        "darija": [
+          "9addech confirmit lyoum",
+          "les stats mte3i",
+          "taux mte3i"
+        ]
+      },
+      "tool": {
+        "name": "getAgentStats",
+        "params": {
+          "agent": "self",
+          "period": "today"
+        }
+      },
+      "template": {
+        "fr": "Aujourd'hui vous avez traité {handled} commandes : {confirmed} confirmées ({confirmationRate}), {cancelled} annulées, {noAnswer} sans réponse, {callbacks} rappels programmés. Points : {pointsPending} en attente, {pointsValidatedMonth} validés ce mois.",
+        "en": "Today you handled {handled} orders: {confirmed} confirmed ({confirmationRate}), {cancelled} cancelled, {noAnswer} no answer, {callbacks} callbacks. Points: {pointsPending} pending, {pointsValidatedMonth} validated this month.",
+        "ar": "اليوم عالجت {handled} طلباً: {confirmed} مؤكدة ({confirmationRate})."
+      },
+      "sample_questions": {
+        "fr": "mes stats",
+        "en": "my stats",
+        "ar": "إحصائياتي",
+        "darija": "9addech confirmit lyoum"
+      }
+    },
+    {
+      "id": "data.confirmation_rate",
+      "category": "data",
+      "type": "data",
+      "scope": "analytique",
+      "roles": [
+        "OWNER",
+        "TENANT_ADMIN"
+      ],
+      "patterns": {
+        "fr": [
+          "taux de confirmation",
+          "taux de confirmation cette semaine",
+          "taux de confirmation ce mois"
+        ],
+        "en": [
+          "confirmation rate",
+          "confirmation rate this week"
+        ],
+        "ar": [
+          "نسبة التأكيد"
+        ],
+        "darija": [
+          "9addech taux de confirmation",
+          "taux confirmation hal jom3a"
+        ]
+      },
+      "tool": {
+        "name": "getMetrics",
+        "params": {
+          "period": "{period:7d}",
+          "metrics": [
+            "confirmationRateGlobal",
+            "confirmationRateAbsolute",
+            "confirmed",
+            "leads",
+            "closedLeads"
+          ]
+        }
+      },
+      "template": {
+        "fr": "Sur {periodLabel} : taux de confirmation global {confirmationRateGlobal} ({confirmed} / {leads}) et absolu {confirmationRateAbsolute} ({confirmed} / {closedLeads} leads clôturés).",
+        "en": "Over {periodLabel}: global confirmation rate {confirmationRateGlobal} ({confirmed}/{leads}), absolute {confirmationRateAbsolute} ({confirmed}/{closedLeads}).",
+        "ar": "خلال {periodLabel}: نسبة التأكيد {confirmationRateGlobal}."
+      },
+      "links": [
+        {
+          "label": "Analytique / Confirmations",
+          "path": "/app/analytics/confirmations"
+        }
+      ],
+      "sample_questions": {
+        "fr": "taux de confirmation",
+        "en": "confirmation rate",
+        "ar": "نسبة التأكيد",
+        "darija": "9addech taux de confirmation"
+      }
+    },
+    {
+      "id": "data.delivery_rate",
+      "category": "data",
+      "type": "data",
+      "scope": "analytique",
+      "roles": [
+        "OWNER",
+        "TENANT_ADMIN"
+      ],
+      "patterns": {
+        "fr": [
+          "taux de livraison",
+          "taux de retour",
+          "combien de colis livrés"
+        ],
+        "en": [
+          "delivery rate",
+          "return rate",
+          "how many delivered"
+        ],
+        "ar": [
+          "نسبة التسليم",
+          "نسبة الإرجاع"
+        ],
+        "darija": [
+          "9addech taux de livraison",
+          "9addech rja3"
+        ]
+      },
+      "tool": {
+        "name": "getMetrics",
+        "params": {
+          "period": "{period:30d}",
+          "metrics": [
+            "deliveryRateGlobal",
+            "deliveryRateAbsolute",
+            "returnRate",
+            "delivered",
+            "returned",
+            "confirmed"
+          ]
+        }
+      },
+      "template": {
+        "fr": "Sur {periodLabel} : {delivered} livrées, {returned} retournées. Taux de livraison global {deliveryRateGlobal} (livrées / confirmées), absolu {deliveryRateAbsolute} (livrées / livrées + retournées), taux de retour {returnRate}.",
+        "en": "Over {periodLabel}: {delivered} delivered, {returned} returned. Global delivery rate {deliveryRateGlobal}, absolute {deliveryRateAbsolute}, return rate {returnRate}.",
+        "ar": "خلال {periodLabel}: {delivered} مسلّمة و{returned} مرتجعة، نسبة التسليم {deliveryRateAbsolute}."
+      },
+      "links": [
+        {
+          "label": "Analytique / Livraison",
+          "path": "/app/analytics/livraison"
+        }
+      ],
+      "sample_questions": {
+        "fr": "taux de livraison",
+        "en": "delivery rate",
+        "ar": "نسبة التسليم",
+        "darija": "9addech taux de livraison"
+      }
+    },
+    {
+      "id": "data.delivery_by_governorate",
+      "category": "data",
+      "type": "data",
+      "scope": "analytique",
+      "roles": [
+        "OWNER",
+        "TENANT_ADMIN"
+      ],
+      "patterns": {
+        "fr": [
+          "taux de livraison par gouvernorat",
+          "quel gouvernorat retourne le plus",
+          "zones à éviter",
+          "meilleures régions"
+        ],
+        "en": [
+          "delivery rate by governorate",
+          "which region returns most",
+          "zones to avoid"
+        ],
+        "ar": [
+          "نسبة التسليم حسب الولاية"
+        ],
+        "darija": [
+          "ama wileya trajja3 akther",
+          "les zones li nkhaliwhom"
+        ]
+      },
+      "tool": {
+        "name": "getMetrics",
+        "params": {
+          "period": "{period:30d}",
+          "groupBy": "governorate",
+          "metrics": [
+            "orders",
+            "deliveryRateAbsolute",
+            "returnRate"
+          ],
+          "limit": 24
+        }
+      },
+      "template": {
+        "fr": "Par gouvernorat sur {periodLabel} — meilleurs : {top3}. Plus faibles : {bottom3}. {zonesToAvoidNote}",
+        "en": "By governorate over {periodLabel} — best: {top3}. Weakest: {bottom3}. {zonesToAvoidNote}",
+        "ar": "حسب الولاية خلال {periodLabel} — الأفضل: {top3}، الأضعف: {bottom3}."
+      },
+      "render": "bar_list",
+      "links": [
+        {
+          "label": "Analytique / Livraison",
+          "path": "/app/analytics/livraison"
+        }
+      ],
+      "sample_questions": {
+        "fr": "taux de livraison par gouvernorat",
+        "en": "delivery rate by governorate",
+        "ar": "نسبة التسليم حسب الولاية",
+        "darija": "ama wileya trajja3 akther"
+      }
+    },
+    {
+      "id": "data.late_confirmation",
+      "category": "data",
+      "type": "data",
+      "scope": "commandes",
+      "roles": [
+        "OWNER",
+        "TENANT_ADMIN"
+      ],
+      "patterns": {
+        "fr": [
+          "commandes en retard de confirmation",
+          "commandes pas encore appelées",
+          "commandes hors sla",
+          "plus ancienne commande en attente"
+        ],
+        "en": [
+          "orders late for confirmation",
+          "orders not called yet",
+          "sla breached"
+        ],
+        "ar": [
+          "طلبات متأخرة في التأكيد"
+        ],
+        "darija": [
+          "commandes ma t3aytelhomch",
+          "les commandes m3atlin"
+        ]
+      },
+      "tool": {
+        "name": "searchOrders",
+        "params": {
+          "status": [
+            "PENDING",
+            "POSTPONED"
+          ],
+          "slaBreached": true,
+          "sort": "createdAt:asc",
+          "limit": 10
+        }
+      },
+      "template": {
+        "fr": "{count} commandes dépassent le délai de confirmation. La plus ancienne attend depuis {oldestAge}. Voici les 10 premières :",
+        "en": "{count} orders are past the confirmation SLA. The oldest has been waiting {oldestAge}. First 10:",
+        "ar": "{count} طلب تجاوز مهلة التأكيد، أقدمها منذ {oldestAge}."
+      },
+      "render": "order_list",
+      "links": [
+        {
+          "label": "Commandes / Supervision",
+          "path": "/app/orders/supervision"
+        }
+      ],
+      "sample_questions": {
+        "fr": "commandes en retard de confirmation",
+        "en": "orders late for confirmation",
+        "ar": "طلبات متأخرة في التأكيد",
+        "darija": "commandes ma t3aytelhomch"
+      }
+    },
+    {
+      "id": "data.queue_status",
+      "category": "data",
+      "type": "data",
+      "scope": "commandes",
+      "roles": [
+        "OWNER",
+        "TENANT_ADMIN"
+      ],
+      "patterns": {
+        "fr": [
+          "état de la file",
+          "combien de commandes à appeler",
+          "qui est en ligne",
+          "agents connectés"
+        ],
+        "en": [
+          "queue status",
+          "how many orders to call",
+          "who is online"
+        ],
+        "ar": [
+          "حالة قائمة المكالمات"
+        ],
+        "darija": [
+          "9addech commandes fil file",
+          "chkoun connecté"
+        ]
+      },
+      "tool": {
+        "name": "getAgentStats",
+        "params": {
+          "agent": "all",
+          "period": "today",
+          "live": true
+        }
+      },
+      "template": {
+        "fr": "{queueDepth} commandes à appeler maintenant, {callbacksDue} rappels dus. {onlineAgents} agents en ligne ({activeSessions} en session). Plus ancienne en file : {oldestAge}.",
+        "en": "{queueDepth} orders to call now, {callbacksDue} callbacks due. {onlineAgents} agents online ({activeSessions} in session). Oldest in queue: {oldestAge}.",
+        "ar": "{queueDepth} طلب للاتصال الآن، {onlineAgents} موظف متصل."
+      },
+      "links": [
+        {
+          "label": "Commandes / Supervision",
+          "path": "/app/orders/supervision"
+        }
+      ],
+      "sample_questions": {
+        "fr": "état de la file",
+        "en": "queue status",
+        "ar": "حالة قائمة المكالمات",
+        "darija": "9addech commandes fil file"
+      }
+    },
+    {
+      "id": "data.agent_ranking",
+      "category": "data",
+      "type": "data",
+      "scope": "analytique",
+      "roles": [
+        "OWNER",
+        "TENANT_ADMIN"
+      ],
+      "patterns": {
+        "fr": [
+          "meilleur agent",
+          "classement des agents",
+          "performance des agents",
+          "quel agent confirme le mieux"
+        ],
+        "en": [
+          "best agent",
+          "agent ranking",
+          "agent performance"
+        ],
+        "ar": [
+          "أفضل موظف",
+          "ترتيب الموظفين"
+        ],
+        "darija": [
+          "chkoun a7sen agent",
+          "classement les agents"
+        ]
+      },
+      "tool": {
+        "name": "getAgentStats",
+        "params": {
+          "agent": "all",
+          "period": "{period:30d}",
+          "sort": "deliveredOfConfirmedRate:desc"
+        }
+      },
+      "template": {
+        "fr": "Classement sur {periodLabel} (taux de livraison des commandes confirmées, plus fiable que la seule confirmation) :",
+        "en": "Ranking over {periodLabel} (delivery rate of confirmed orders, more reliable than confirmation alone):",
+        "ar": "الترتيب خلال {periodLabel} حسب نسبة تسليم الطلبات المؤكدة:"
+      },
+      "render": "agent_table",
+      "links": [
+        {
+          "label": "Analytique / Agents",
+          "path": "/app/analytics/agents"
+        }
+      ],
+      "sample_questions": {
+        "fr": "meilleur agent",
+        "en": "best agent",
+        "ar": "أفضل موظف",
+        "darija": "chkoun a7sen agent"
+      }
+    },
+    {
+      "id": "data.order_lookup",
+      "category": "data",
+      "type": "data",
+      "scope": "commandes",
+      "roles": [
+        "OWNER",
+        "TENANT_ADMIN",
+        "AGENT"
+      ],
+      "patterns": {
+        "fr": [
+          "où en est la commande",
+          "statut de la commande",
+          "suivi commande",
+          "où est le colis"
+        ],
+        "en": [
+          "where is order",
+          "order status",
+          "track order",
+          "where is the parcel"
+        ],
+        "ar": [
+          "أين الطلب",
+          "حالة الطلب"
+        ],
+        "darija": [
+          "win wsel el colis",
+          "el commande win wselet",
+          "statut commande"
+        ]
+      },
+      "requires": [
+        "order_ref_or_mention"
+      ],
+      "tool": {
+        "name": "getOrder",
+        "params": {
+          "ref": "{mention}",
+          "include": [
+            "shipment",
+            "events",
+            "calls"
+          ]
+        }
+      },
+      "template": {
+        "fr": "Commande {ref} ({customerName}, {governorate}) : {stageName}. Transporteur : {carrier} — dernier statut « {carrierStatus} » le {carrierStatusAt}. Tentatives de livraison : {deliveryAttempts}. Montant à encaisser : {codAmount}.",
+        "en": "Order {ref} ({customerName}, {governorate}): {stageName}. Carrier: {carrier} — last status '{carrierStatus}' on {carrierStatusAt}. Delivery attempts: {deliveryAttempts}. COD: {codAmount}.",
+        "ar": "الطلب {ref}: {stageName}. آخر حالة لدى شركة التوصيل: {carrierStatus}."
+      },
+      "ask_if_missing": {
+        "fr": "Quelle commande ? Tapez @ suivi du numéro ou du téléphone du client.",
+        "en": "Which order? Type @ followed by the order number or the customer's phone.",
+        "ar": "أي طلب؟ اكتب @ ثم رقم الطلب أو هاتف الزبون."
+      },
+      "sample_questions": {
+        "fr": "où en est la commande",
+        "en": "where is order",
+        "ar": "أين الطلب",
+        "darija": "win wsel el colis"
+      }
+    },
+    {
+      "id": "data.customer_history",
+      "category": "data",
+      "type": "data",
+      "scope": "clients",
+      "roles": [
+        "OWNER",
+        "TENANT_ADMIN",
+        "AGENT"
+      ],
+      "patterns": {
+        "fr": [
+          "historique du client",
+          "ce client a déjà commandé",
+          "client à risque",
+          "combien de retours ce client"
+        ],
+        "en": [
+          "customer history",
+          "has this customer ordered before",
+          "risky customer"
+        ],
+        "ar": [
+          "سجل الزبون"
+        ],
+        "darija": [
+          "el client hedha 3mal commandes 9bal",
+          "client yrajja3"
+        ]
+      },
+      "requires": [
+        "phone_or_mention"
+      ],
+      "tool": {
+        "name": "searchOrders",
+        "params": {
+          "customer": "{mention}",
+          "limit": 20
+        }
+      },
+      "template": {
+        "fr": "Ce client a {totalOrders} commandes : {delivered} livrées, {returned} retournées, {cancelled} annulées. {riskNote}",
+        "en": "This customer has {totalOrders} orders: {delivered} delivered, {returned} returned, {cancelled} cancelled. {riskNote}",
+        "ar": "لهذا الزبون {totalOrders} طلبات: {delivered} مسلّمة و{returned} مرتجعة."
+      },
+      "sample_questions": {
+        "fr": "historique du client",
+        "en": "customer history",
+        "ar": "سجل الزبون",
+        "darija": "el client hedha 3mal commandes 9bal"
+      }
+    },
+    {
+      "id": "data.low_stock",
+      "category": "data",
+      "type": "data",
+      "scope": "produits_stock",
+      "roles": [
+        "OWNER",
+        "TENANT_ADMIN",
+        "AGENT"
+      ],
+      "patterns": {
+        "fr": [
+          "stock bas",
+          "produits en rupture",
+          "quoi réapprovisionner",
+          "produits à commander"
+        ],
+        "en": [
+          "low stock",
+          "out of stock products",
+          "what to reorder"
+        ],
+        "ar": [
+          "مخزون منخفض",
+          "منتجات نافدة"
+        ],
+        "darija": [
+          "chnowa 9rib youfa",
+          "les produits li kmlou"
+        ]
+      },
+      "tool": {
+        "name": "getStock",
+        "params": {
+          "filter": "low_or_out",
+          "sort": "daysOfCover:asc",
+          "limit": 15
+        }
+      },
+      "template": {
+        "fr": "{lowCount} produits en stock bas et {outCount} en rupture. Les plus urgents (jours de couverture selon les ventes des 30 derniers jours) :",
+        "en": "{lowCount} products low and {outCount} out of stock. Most urgent (days of cover from last 30 days' sales):",
+        "ar": "{lowCount} منتجات منخفضة و{outCount} نافدة."
+      },
+      "render": "product_list",
+      "links": [
+        {
+          "label": "Produits / Inventaire",
+          "path": "/app/products/inventory"
+        }
+      ],
+      "sample_questions": {
+        "fr": "stock bas",
+        "en": "low stock",
+        "ar": "مخزون منخفض",
+        "darija": "chnowa 9rib youfa"
+      }
+    },
+    {
+      "id": "data.product_stock",
+      "category": "data",
+      "type": "data",
+      "scope": "produits_stock",
+      "roles": [
+        "OWNER",
+        "TENANT_ADMIN",
+        "AGENT"
+      ],
+      "patterns": {
+        "fr": [
+          "combien il reste de",
+          "stock du produit",
+          "disponible pour",
+          "quantité en stock"
+        ],
+        "en": [
+          "how many left of",
+          "stock of product",
+          "available quantity"
+        ],
+        "ar": [
+          "كم بقي من"
+        ],
+        "darija": [
+          "9addech b9a men",
+          "stock mta3"
+        ]
+      },
+      "requires": [
+        "product_mention"
+      ],
+      "tool": {
+        "name": "getStock",
+        "params": {
+          "product": "{mention}",
+          "byLocation": true
+        }
+      },
+      "template": {
+        "fr": "{productName} : {available} disponibles, {committed} engagés (commandes confirmées non expédiées), {qc} en contrôle qualité. Par emplacement : {byLocation}.",
+        "en": "{productName}: {available} available, {committed} committed, {qc} in QC. By location: {byLocation}.",
+        "ar": "{productName}: {available} متاح، {committed} محجوز."
+      },
+      "sample_questions": {
+        "fr": "combien il reste de",
+        "en": "how many left of",
+        "ar": "كم بقي من",
+        "darija": "9addech b9a men"
+      }
+    },
+    {
+      "id": "data.top_products",
+      "category": "data",
+      "type": "data",
+      "scope": "analytique",
+      "roles": [
+        "OWNER",
+        "TENANT_ADMIN"
+      ],
+      "patterns": {
+        "fr": [
+          "meilleurs produits",
+          "top produits",
+          "produits qui se vendent le plus",
+          "produit le plus retourné"
+        ],
+        "en": [
+          "top products",
+          "best sellers",
+          "most returned product"
+        ],
+        "ar": [
+          "أفضل المنتجات مبيعاً"
+        ],
+        "darija": [
+          "a7sen produits",
+          "ama produit yetba3 akther"
+        ]
+      },
+      "tool": {
+        "name": "getMetrics",
+        "params": {
+          "period": "{period:30d}",
+          "groupBy": "product",
+          "metrics": [
+            "unitsDelivered",
+            "revenueDelivered",
+            "returnRate"
+          ],
+          "limit": 10
+        }
+      },
+      "template": {
+        "fr": "Top produits sur {periodLabel} (CA livré, unités, taux de retour) :",
+        "en": "Top products over {periodLabel} (delivered revenue, units, return rate):",
+        "ar": "أفضل المنتجات خلال {periodLabel}:"
+      },
+      "render": "table",
+      "links": [
+        {
+          "label": "Analytique / Produits",
+          "path": "/app/analytics/produits"
+        }
+      ],
+      "sample_questions": {
+        "fr": "meilleurs produits",
+        "en": "top products",
+        "ar": "أفضل المنتجات مبيعاً",
+        "darija": "a7sen produits"
+      }
+    },
+    {
+      "id": "data.stuck_parcels",
+      "category": "data",
+      "type": "data",
+      "scope": "livraison",
+      "roles": [
+        "OWNER",
+        "TENANT_ADMIN"
+      ],
+      "patterns": {
+        "fr": [
+          "colis bloqués",
+          "colis sans mouvement",
+          "livraison qui traîne",
+          "commandes expédiées depuis longtemps"
+        ],
+        "en": [
+          "stuck parcels",
+          "parcels without update",
+          "delivery taking too long"
+        ],
+        "ar": [
+          "طرود عالقة"
+        ],
+        "darija": [
+          "colis m3al9in",
+          "colis ma t7arkouch"
+        ]
+      },
+      "tool": {
+        "name": "getCarrierStatus",
+        "params": {
+          "filter": "no_update_days",
+          "days": 4,
+          "limit": 20
+        }
+      },
+      "template": {
+        "fr": "{count} colis n'ont pas bougé depuis plus de {days} jours. Vous pouvez signaler un retard ou demander une relance depuis la fiche commande.",
+        "en": "{count} parcels haven't moved for more than {days} days. You can report a delay or request a re-delivery from the order.",
+        "ar": "{count} طرداً لم يتحرك منذ أكثر من {days} أيام."
+      },
+      "render": "order_list",
+      "sample_questions": {
+        "fr": "colis bloqués",
+        "en": "stuck parcels",
+        "ar": "طرود عالقة",
+        "darija": "colis m3al9in"
+      }
+    },
+    {
+      "id": "data.delivery_failed_to_retry",
+      "category": "data",
+      "type": "data",
+      "scope": "livraison",
+      "roles": [
+        "OWNER",
+        "TENANT_ADMIN",
+        "AGENT"
+      ],
+      "patterns": {
+        "fr": [
+          "échecs de livraison à relancer",
+          "colis en échec",
+          "relance livraison",
+          "clients absents livraison"
+        ],
+        "en": [
+          "failed deliveries to retry",
+          "delivery retries"
+        ],
+        "ar": [
+          "فشل التسليم لإعادة المحاولة"
+        ],
+        "darija": [
+          "les colis li ma tsallmouch",
+          "relance livraison"
+        ]
+      },
+      "tool": {
+        "name": "searchOrders",
+        "params": {
+          "status": [
+            "DELIVERY_FAILED"
+          ],
+          "sort": "updatedAt:asc",
+          "limit": 20
+        }
+      },
+      "template": {
+        "fr": "{count} commandes en échec de livraison à relancer. Appelez le client puis utilisez « Relancer » (chez Intigo les 2 premières relances sont gratuites).",
+        "en": "{count} failed deliveries to retry. Call the customer then use 'Re-deliver' (first 2 re-deliveries are free at Intigo).",
+        "ar": "{count} طلب فشل تسليمه لإعادة المحاولة."
+      },
+      "render": "order_list",
+      "sample_questions": {
+        "fr": "échecs de livraison à relancer",
+        "en": "failed deliveries to retry",
+        "ar": "فشل التسليم لإعادة المحاولة",
+        "darija": "les colis li ma tsallmouch"
+      }
+    },
+    {
+      "id": "data.cod_pending",
+      "category": "data",
+      "type": "data",
+      "scope": "finance",
+      "roles": [
+        "OWNER",
+        "TENANT_ADMIN"
+      ],
+      "patterns": {
+        "fr": [
+          "combien me doit le transporteur",
+          "argent pas encore reçu",
+          "encaissements en attente",
+          "cod à recevoir"
+        ],
+        "en": [
+          "how much does the carrier owe me",
+          "cod pending",
+          "unpaid delivered orders"
+        ],
+        "ar": [
+          "كم تدين لي شركة التوصيل"
+        ],
+        "darija": [
+          "9addech 3and el société mte3i",
+          "flous ma wsletnich"
+        ]
+      },
+      "tool": {
+        "name": "getFinanceSnapshot",
+        "params": {
+          "view": "cod_pending",
+          "groupBy": "carrier"
+        }
+      },
+      "template": {
+        "fr": "À encaisser : {totalPending} sur {ordersCount} commandes livrées non payées. Par transporteur : {byCarrier}. Plus ancienne : {oldestAge}.",
+        "en": "To collect: {totalPending} across {ordersCount} delivered unpaid orders. By carrier: {byCarrier}. Oldest: {oldestAge}.",
+        "ar": "للتحصيل: {totalPending} على {ordersCount} طلب مسلّم."
+      },
+      "links": [
+        {
+          "label": "Finance / Encaissements COD",
+          "path": "/app/finance/encaissements"
+        }
+      ],
+      "sample_questions": {
+        "fr": "combien me doit le transporteur",
+        "en": "how much does the carrier owe me",
+        "ar": "كم تدين لي شركة التوصيل",
+        "darija": "9addech 3and el société mte3i"
+      }
+    },
+    {
+      "id": "data.profit_month",
+      "category": "data",
+      "type": "data",
+      "scope": "finance",
+      "roles": [
+        "OWNER",
+        "TENANT_ADMIN"
+      ],
+      "patterns": {
+        "fr": [
+          "mon profit ce mois",
+          "résultat net",
+          "est-ce que je gagne de l'argent",
+          "marge du mois"
+        ],
+        "en": [
+          "my profit this month",
+          "net result",
+          "am i making money"
+        ],
+        "ar": [
+          "ربحي هذا الشهر"
+        ],
+        "darija": [
+          "9addech rba7t hal chhar",
+          "rani nerba7 walla"
+        ]
+      },
+      "tool": {
+        "name": "getFinanceSnapshot",
+        "params": {
+          "view": "pnl",
+          "period": "this_month"
+        }
+      },
+      "template": {
+        "fr": "Ce mois-ci : CA livré {revenue}, coût des marchandises {cogs}, livraison & retours {shipping}, dépenses {expenses}, salaires {payroll} → résultat net {net} (marge {margin}). {missingDataNote}",
+        "en": "This month: delivered revenue {revenue}, COGS {cogs}, shipping & returns {shipping}, expenses {expenses}, payroll {payroll} → net {net} (margin {margin}). {missingDataNote}",
+        "ar": "هذا الشهر: صافي النتيجة {net} (هامش {margin})."
+      },
+      "links": [
+        {
+          "label": "Finance / Vue d'ensemble",
+          "path": "/app/finance"
+        }
+      ],
+      "sample_questions": {
+        "fr": "mon profit ce mois",
+        "en": "my profit this month",
+        "ar": "ربحي هذا الشهر",
+        "darija": "9addech rba7t hal chhar"
+      }
+    },
+    {
+      "id": "data.shipping_cost",
+      "category": "data",
+      "type": "data",
+      "scope": "livraison",
+      "roles": [
+        "OWNER",
+        "TENANT_ADMIN"
+      ],
+      "patterns": {
+        "fr": [
+          "combien je dépense en livraison",
+          "coût livraison ce mois",
+          "coût des retours",
+          "transporteur le moins cher"
+        ],
+        "en": [
+          "shipping spend",
+          "return cost",
+          "cheapest carrier"
+        ],
+        "ar": [
+          "تكلفة التوصيل هذا الشهر"
+        ],
+        "darija": [
+          "9addech nasraf 3al livraison",
+          "ama société arkhes"
+        ]
+      },
+      "tool": {
+        "name": "getMetrics",
+        "params": {
+          "period": "{period:this_month}",
+          "metrics": [
+            "shippingCostTotal",
+            "shippingCostPerDelivered",
+            "shippingCostShareOfRevenue",
+            "returnCostWasted",
+            "estimatedShare"
+          ],
+          "groupBy": "carrier"
+        }
+      },
+      "template": {
+        "fr": "Sur {periodLabel} : {shippingCostTotal} de frais de livraison ({shippingCostPerDelivered} par commande livrée, {shippingCostShareOfRevenue} du CA), dont {returnCostWasted} perdus sur les retours. {estimatedShare} des coûts sont encore estimés.",
+        "en": "Over {periodLabel}: {shippingCostTotal} shipping ({shippingCostPerDelivered} per delivered order, {shippingCostShareOfRevenue} of revenue), {returnCostWasted} wasted on returns. {estimatedShare} still estimated.",
+        "ar": "خلال {periodLabel}: {shippingCostTotal} مصاريف توصيل."
+      },
+      "sample_questions": {
+        "fr": "combien je dépense en livraison",
+        "en": "shipping spend",
+        "ar": "تكلفة التوصيل هذا الشهر",
+        "darija": "9addech nasraf 3al livraison"
+      }
+    },
+    {
+      "id": "data.upsell_performance",
+      "category": "data",
+      "type": "data",
+      "scope": "analytique",
+      "roles": [
+        "OWNER",
+        "TENANT_ADMIN"
+      ],
+      "patterns": {
+        "fr": [
+          "performance upsell",
+          "combien d'upsell",
+          "revenu upsell",
+          "cross-sell ce mois"
+        ],
+        "en": [
+          "upsell performance",
+          "upsell revenue",
+          "cross-sell this month"
+        ],
+        "ar": [
+          "أداء البيع الإضافي"
+        ],
+        "darija": [
+          "9addech upsell",
+          "flous el upsell"
+        ]
+      },
+      "tool": {
+        "name": "getMetrics",
+        "params": {
+          "period": "{period:30d}",
+          "metrics": [
+            "offersProposed",
+            "upsellsDone",
+            "upsellRate",
+            "aovLift",
+            "upsellRevenue",
+            "upsellDeliveryRate"
+          ]
+        }
+      },
+      "template": {
+        "fr": "Sur {periodLabel} : {offersProposed} offres proposées, {upsellsDone} réalisées ({upsellRate}), panier moyen +{aovLift}, revenu upsell livré {upsellRevenue}, taux de livraison des upsells {upsellDeliveryRate}.",
+        "en": "Over {periodLabel}: {offersProposed} offers, {upsellsDone} done ({upsellRate}), AOV +{aovLift}, delivered upsell revenue {upsellRevenue}, upsell delivery rate {upsellDeliveryRate}.",
+        "ar": "خلال {periodLabel}: {upsellsDone} عملية بيع إضافي ({upsellRate})."
+      },
+      "sample_questions": {
+        "fr": "performance upsell",
+        "en": "upsell performance",
+        "ar": "أداء البيع الإضافي",
+        "darija": "9addech upsell"
+      }
+    },
+    {
+      "id": "data.first_call_speed",
+      "category": "data",
+      "type": "data",
+      "scope": "analytique",
+      "roles": [
+        "OWNER",
+        "TENANT_ADMIN"
+      ],
+      "patterns": {
+        "fr": [
+          "vitesse de premier appel",
+          "délai avant premier appel",
+          "on appelle assez vite"
+        ],
+        "en": [
+          "time to first call",
+          "first call speed"
+        ],
+        "ar": [
+          "سرعة أول مكالمة"
+        ],
+        "darija": [
+          "9addech nestannew 9bal awel appel",
+          "n3aytou fissa3 walla"
+        ]
+      },
+      "tool": {
+        "name": "getMetrics",
+        "params": {
+          "period": "{period:7d}",
+          "metrics": [
+            "avgFirstAttempt",
+            "firstAttemptUnder15m",
+            "firstAttemptUnder60m",
+            "firstAttemptUnder3h"
+          ]
+        }
+      },
+      "template": {
+        "fr": "Sur {periodLabel}, premier appel en moyenne après {avgFirstAttempt} (heures ouvrées) : {firstAttemptUnder15m} en moins de 15 min, {firstAttemptUnder60m} en moins d'1 h, {firstAttemptUnder3h} en moins de 3 h. Plus l'appel est rapide, plus la confirmation est élevée.",
+        "en": "Over {periodLabel}, first call after {avgFirstAttempt} on average (working hours): {firstAttemptUnder15m} < 15 min, {firstAttemptUnder60m} < 1 h, {firstAttemptUnder3h} < 3 h.",
+        "ar": "متوسط أول مكالمة: {avgFirstAttempt}."
+      },
+      "sample_questions": {
+        "fr": "vitesse de premier appel",
+        "en": "time to first call",
+        "ar": "سرعة أول مكالمة",
+        "darija": "9addech nestannew 9bal awel appel"
+      }
+    },
+    {
+      "id": "data.cancel_reasons",
+      "category": "data",
+      "type": "data",
+      "scope": "analytique",
+      "roles": [
+        "OWNER",
+        "TENANT_ADMIN"
+      ],
+      "patterns": {
+        "fr": [
+          "pourquoi les clients annulent",
+          "motifs d'annulation",
+          "raisons des refus"
+        ],
+        "en": [
+          "why customers cancel",
+          "cancel reasons"
+        ],
+        "ar": [
+          "أسباب الإلغاء"
+        ],
+        "darija": [
+          "3lech el clients yannuliw",
+          "les raisons d'annulation"
+        ]
+      },
+      "tool": {
+        "name": "getMetrics",
+        "params": {
+          "period": "{period:30d}",
+          "groupBy": "cancelReason",
+          "metrics": [
+            "count",
+            "share"
+          ]
+        }
+      },
+      "template": {
+        "fr": "Motifs d'annulation sur {periodLabel} : {reasonsList}. Couverture : {coverage} des annulations ont un motif.",
+        "en": "Cancel reasons over {periodLabel}: {reasonsList}. Coverage: {coverage}.",
+        "ar": "أسباب الإلغاء خلال {periodLabel}: {reasonsList}."
+      },
+      "render": "bar_list",
+      "sample_questions": {
+        "fr": "pourquoi les clients annulent",
+        "en": "why customers cancel",
+        "ar": "أسباب الإلغاء",
+        "darija": "3lech el clients yannuliw"
+      }
+    },
+    {
+      "id": "data.awaiting_stock",
+      "category": "data",
+      "type": "data",
+      "scope": "commandes",
+      "roles": [
+        "OWNER",
+        "TENANT_ADMIN",
+        "AGENT"
+      ],
+      "patterns": {
+        "fr": [
+          "commandes en attente de stock",
+          "commandes bloquées par le stock",
+          "précommandes en cours"
+        ],
+        "en": [
+          "orders awaiting stock",
+          "orders blocked by stock"
+        ],
+        "ar": [
+          "طلبات بانتظار المخزون"
+        ],
+        "darija": [
+          "commandes testanna fil stock"
+        ]
+      },
+      "tool": {
+        "name": "searchOrders",
+        "params": {
+          "status": [
+            "AWAITING_STOCK"
+          ],
+          "groupBy": "product",
+          "limit": 20
+        }
+      },
+      "template": {
+        "fr": "{count} commandes attendent du stock. Produits concernés : {productsList}. Elles seront servies automatiquement à la réception.",
+        "en": "{count} orders awaiting stock. Products: {productsList}. They'll be served automatically on receipt.",
+        "ar": "{count} طلب بانتظار المخزون."
+      },
+      "sample_questions": {
+        "fr": "commandes en attente de stock",
+        "en": "orders awaiting stock",
+        "ar": "طلبات بانتظار المخزون",
+        "darija": "commandes testanna fil stock"
+      }
+    },
+    {
+      "id": "data.qc_items",
+      "category": "data",
+      "type": "data",
+      "scope": "produits_stock",
+      "roles": [
+        "OWNER",
+        "TENANT_ADMIN"
+      ],
+      "patterns": {
+        "fr": [
+          "articles en contrôle qualité",
+          "retours à contrôler",
+          "stock bloqué en qc"
+        ],
+        "en": [
+          "items in quality control",
+          "returns to inspect"
+        ],
+        "ar": [
+          "منتجات قيد مراقبة الجودة"
+        ],
+        "darija": [
+          "sel3a fil contrôle qualité"
+        ]
+      },
+      "tool": {
+        "name": "getStock",
+        "params": {
+          "bucket": "QC",
+          "sort": "age:desc"
+        }
+      },
+      "template": {
+        "fr": "{units} unités en contrôle qualité ({items} produits), la plus ancienne depuis {oldestAge}. Décidez « Remettre en vente » ou « Endommagé » dans Produits → Inventaire → En contrôle qualité.",
+        "en": "{units} units in QC ({items} products), oldest {oldestAge}. Decide in Products → Inventory → Quality control.",
+        "ar": "{units} وحدة قيد المراقبة."
+      },
+      "links": [
+        {
+          "label": "Produits / Inventaire (QC)",
+          "path": "/app/products/inventory?vue=qc"
+        }
+      ],
+      "sample_questions": {
+        "fr": "articles en contrôle qualité",
+        "en": "items in quality control",
+        "ar": "منتجات قيد مراقبة الجودة",
+        "darija": "sel3a fil contrôle qualité"
+      }
+    }
+  ],
+  "fallback": {
+    "strategy": "llm_with_persona",
+    "low_confidence_reply": {
+      "fr": "Je n'ai pas bien compris. Vous voulez parler de vos commandes, de la confirmation, du stock, de la livraison ou des finances ?",
+      "en": "I didn't quite get that. Is it about your orders, confirmation, stock, delivery or finance?",
+      "ar": "لم أفهم جيداً. هل السؤال عن الطلبات، التأكيد، المخزون، التوصيل أم المالية؟"
+    },
+    "no_permission_reply": {
+      "fr": "Je n'ai pas accès à ces informations avec vos droits actuels. Demandez à votre administrateur.",
+      "en": "I don't have access to this information with your current permissions. Ask your administrator.",
+      "ar": "ليست لدي صلاحية الوصول لهذه المعلومات. تواصل مع المسؤول."
+    },
+    "off_topic_reply": {
+      "fr": "Je suis spécialisé dans After Lead et votre activité e-commerce. Je peux vous aider sur vos commandes, la confirmation, le stock, la livraison ou les finances.",
+      "en": "I'm specialized in After Lead and your e-commerce business. I can help with orders, confirmation, stock, delivery or finance.",
+      "ar": "أنا متخصص في After Lead ونشاطك التجاري. يمكنني المساعدة في الطلبات والتأكيد والمخزون والتوصيل والمالية."
+    }
+  }
+}

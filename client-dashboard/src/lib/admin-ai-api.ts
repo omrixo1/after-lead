@@ -240,3 +240,65 @@ export function bulkAiDailyLimit(
     },
   )
 }
+
+export type AiIntentAdminRow = {
+  id: string
+  category: string
+  type: 'static' | 'data'
+  scope: string
+  roles: string[]
+  enabled: boolean
+  patterns: Record<string, string[]>
+  answer?: Record<string, string>
+  template?: Record<string, string>
+  stats: {
+    hits: number
+    denied: number
+    thumbsUp: number
+    thumbsDown: number
+  }
+}
+
+export type AiIntentsAdminView = {
+  version: string
+  matchThreshold: number
+  fallbackRate: number
+  intents: AiIntentAdminRow[]
+}
+
+export type AiUnmatchedRow = {
+  id: string
+  normalized: string
+  sampleText: string
+  hitCount: number
+  locale: string | null
+  lastSeenAt: string
+}
+
+export function listAiIntents(token: string) {
+  return apiFetch<AiIntentsAdminView>('/platform/ai/intents', { token })
+}
+
+export function listAiUnmatched(token: string, limit = 40) {
+  return apiFetch<AiUnmatchedRow[]>(
+    `/platform/ai/intents/unmatched?limit=${limit}`,
+    { token },
+  )
+}
+
+export function patchAiIntent(
+  token: string,
+  intentId: string,
+  body: {
+    enabled?: boolean
+    patterns?: Record<string, string[]>
+    answer?: Record<string, string>
+    template?: Record<string, string>
+  },
+) {
+  return apiFetch(`/platform/ai/intents/${encodeURIComponent(intentId)}`, {
+    token,
+    method: 'PATCH',
+    body: JSON.stringify(body),
+  })
+}

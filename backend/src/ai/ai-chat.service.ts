@@ -16,6 +16,8 @@ import {
   type AiEntityChip,
   type AiToolActor,
 } from './ai-tools.service'
+import { AiIntentsService } from './intents/ai-intents.service'
+import type { IntentReply } from './intents/intents.types'
 
 export type ChatStreamEvent =
   | { type: 'meta'; conversationId: string }
@@ -26,6 +28,10 @@ export type ChatStreamEvent =
       content: string
       entities: AiEntityChip[]
       quota: Awaited<ReturnType<AiQuotaService['snapshot']>>
+      intentId?: string | null
+      fastPath?: boolean
+      links?: Array<{ label: string; path: string }>
+      followups?: Array<{ id: string; label: string }>
     }
   | { type: 'error'; message: string; code?: string }
 
@@ -36,6 +42,7 @@ export class AiChatService {
     private readonly tools: AiToolsService,
     private readonly llm: AiLlmClient,
     private readonly quota: AiQuotaService,
+    private readonly intents: AiIntentsService,
   ) {}
 
   async chat(args: {
@@ -110,6 +117,33 @@ export class AiChatService {
         permissions: args.permissions,
         scopes: args.scopes,
       }
+
+      /** Fast-path intents — before any LLM call. */
+      const intentReply = await this.intents.resolve({
+        message: args.message,
+        locale: args.locale,
+        role: args.role,
+        scopes: args.scopes,
+        mentions: args.mentions,
+        actor,
+      })
+      if (intentReply) {
+        settled = await this.emitFastPath({
+          args,
+          conversationId,
+          reservation,
+          intentReply,
+        })
+        return
+      }
+
+      await this.intents.recordHit({
+        intentId: null,
+        kind: 'llm_fallback',
+        score: 0,
+        query: args.message,
+      })
+
       const revealPhone =
         args.scopes.clients === 'visible' && userAsksForPhone(args.message)
       const toolDefs = this.tools.toolDefinitions(actor)
@@ -259,6 +293,80 @@ export class AiChatService {
         }).catch(() => undefined)
       }
     }
+  }
+
+  private async emitFastPath(opts: {
+    args: Parameters<AiChatService['chat']>[0]
+    conversationId: string
+    reservation: Awaited<ReturnType<AiQuotaService['reserve']>>
+    intentReply: IntentReply
+  }): Promise<boolean> {
+    const { args, conversationId, reservation, intentReply } = opts
+    let finalText = intentReply.text
+    if (intentReply.links?.length) {
+      const linkLines = intentReply.links
+        .map((l) => `- [${l.label}](${l.path})`)
+        .join('\n')
+      finalText = `${finalText}\n\n${linkLines}`
+    }
+
+    for (const chunk of this.chunk(finalText, 48)) {
+      if (args.signal?.aborted) break
+      args.onEvent({ type: 'delta', text: chunk })
+    }
+
+    const entities = this.mergeEntities([
+      ...((intentReply.entities as AiEntityChip[] | undefined) ?? []),
+      ...this.parseEntityMarkers(finalText),
+    ])
+
+    const saved = await this.conversations.appendMessage({
+      conversationId,
+      tenantId: args.tenantId,
+      userId: args.userId,
+      role: AiMessageRole.ASSISTANT,
+      content: finalText,
+      entities,
+    })
+
+    await this.intents.recordHit({
+      messageId: saved.id,
+      intentId: intentReply.intentId,
+      kind:
+        intentReply.reason === 'no_permission'
+          ? 'denied'
+          : intentReply.reason === 'unmatched'
+            ? 'unmatched'
+            : 'hit',
+      score: intentReply.score,
+      query: args.message,
+    })
+
+    // Fast-path: settle with near-zero token usage (no LLM).
+    await this.quota.settle({
+      tenantId: args.tenantId,
+      userId: args.userId,
+      reservation,
+      inputTokens: 0,
+      outputTokens: 0,
+      model: 'intent-fast-path',
+      messageCount: 1,
+      estimatedCostUsd: 0,
+    })
+
+    const quotaSnap = await this.quota.snapshot(args.tenantId, args.userId)
+    args.onEvent({
+      type: 'done',
+      messageId: saved.id,
+      content: finalText,
+      entities,
+      quota: quotaSnap,
+      intentId: intentReply.intentId,
+      fastPath: true,
+      links: intentReply.links,
+      followups: intentReply.followups,
+    })
+    return true
   }
 
   private draftTitle(message: string): string {

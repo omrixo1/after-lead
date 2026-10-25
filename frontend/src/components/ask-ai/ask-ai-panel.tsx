@@ -318,6 +318,7 @@ export function AskAiPanel() {
                 <AskAiMessageList
                   messages={session.messages}
                   onFeedback={(id, v) => void session.feedback(id, v)}
+                  onFollowup={(label) => void session.send(label, [])}
                 />
               </motion.div>
             ) : null}

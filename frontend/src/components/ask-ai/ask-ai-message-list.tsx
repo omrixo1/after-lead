@@ -11,10 +11,12 @@ import { cn } from '@/lib/utils'
 export function AskAiMessageList({
   messages,
   onFeedback,
+  onFollowup,
   className,
 }: {
   messages: UiMessage[]
   onFeedback: (messageId: string, value: 1 | -1 | null) => void
+  onFollowup?: (label: string) => void
   className?: string
 }) {
   const { t } = useI18n()
@@ -70,6 +72,20 @@ export function AskAiMessageList({
                     ) : null}
                   </div>
                 )}
+                {!m.streaming && m.followups?.length ? (
+                  <div className="mt-2.5 flex flex-wrap gap-1.5">
+                    {m.followups.map((f) => (
+                      <button
+                        key={f.id}
+                        type="button"
+                        onClick={() => onFollowup?.(f.label)}
+                        className="inline-flex max-w-full items-center rounded-full border border-[var(--ask-ai-border)] bg-[var(--ask-ai-card-hover)] px-2.5 py-1 text-[11px] text-[var(--ask-ai-fg)] hover:border-[color-mix(in_srgb,var(--brand-orange)_40%,var(--ask-ai-border))]"
+                      >
+                        <span className="truncate">{f.label}</span>
+                      </button>
+                    ))}
+                  </div>
+                ) : null}
                 {!m.streaming && m.content ? (
                   <div className="mt-2 flex items-center gap-1 border-t border-neutral-100 pt-2 dark:border-white/5">
                     <button

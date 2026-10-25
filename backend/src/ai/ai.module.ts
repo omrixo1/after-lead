@@ -16,6 +16,8 @@ import { PlatformAiSettingsController } from './platform-ai-settings.controller'
 import { PlatformAiSettingsService } from './platform-ai-settings.service'
 import { PlatformAiUsageController } from './platform-ai-usage.controller'
 import { PlatformAiUsageService } from './platform-ai-usage.service'
+import { AiIntentsService } from './intents/ai-intents.service'
+import { PlatformAiIntentsController } from './intents/platform-ai-intents.controller'
 
 @Module({
   imports: [AppsModule, DashboardModule, PlatformAdminModule],
@@ -23,6 +25,7 @@ import { PlatformAiUsageService } from './platform-ai-usage.service'
     AiController,
     PlatformAiUsageController,
     PlatformAiSettingsController,
+    PlatformAiIntentsController,
   ],
   providers: [
     AiAccessService,
@@ -32,6 +35,7 @@ import { PlatformAiUsageService } from './platform-ai-usage.service'
     AiPlatformConfigService,
     AiService,
     AiLlmClient,
+    AiIntentsService,
     AiChatService,
     PlatformAiUsageService,
     PlatformAiSettingsService,

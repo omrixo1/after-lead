@@ -29,7 +29,6 @@ import {
   type AskAiSuggestion,
   type HistoryPeriod,
 } from '@/components/ask-ai/ask-ai-suggestions'
-import { AskAiVizTiles } from '@/components/ask-ai/ask-ai-viz-tiles'
 import { Button } from '@/components/ui/button'
 import type { AiEntity, AiMentionItem } from '@/lib/ask-ai-api'
 import { useI18n, type MessageKey } from '@/lib/i18n'
@@ -61,6 +60,7 @@ export function AiFullscreenPage() {
   const reduceMotion = useReducedMotion()
 
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false)
+  const [searchOpen, setSearchOpen] = useState(false)
   const [searchQ, setSearchQ] = useState('')
   const [suggestSeed, setSuggestSeed] = useState(0)
   const [excludeIds, setExcludeIds] = useState<string[]>([])
@@ -68,8 +68,9 @@ export function AiFullscreenPage() {
   const scrollRef = useRef<HTMLDivElement>(null)
   const stickBottom = useRef(true)
 
-  const inConversation =
-    session.messages.length > 0 || Boolean(session.draft.trim()) || Boolean(routeId)
+  /** Accueil type référence : pas encore de messages ni de brouillon. */
+  const showWelcome =
+    session.messages.length === 0 && !session.draft.trim()
 
   const suggestions = useMemo(
     () =>
@@ -107,14 +108,20 @@ export function AiFullscreenPage() {
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault()
+        exitFullscreen()
+        return
+      }
       if (!(e.metaKey || e.ctrlKey) || e.key.toLowerCase() !== 'k') return
       e.preventDefault()
       setSidebarCollapsed(false)
+      setSearchOpen(true)
       queueMicrotask(() => searchRef.current?.focus())
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [])
+  }, [exitFullscreen])
 
   useEffect(() => {
     const el = scrollRef.current
@@ -155,74 +162,79 @@ export function AiFullscreenPage() {
     await session.send(text, ents)
   }
 
-  const onOpenVizInChat = useCallback(
-    async (prompt: string, content: string) => {
-      await session.startNew()
-      // Seed conversation with the viz result as assistant context via a user ask
-      await session.send(
-        `${prompt}\n\n(Résultat déjà généré — reformule ou approfondis si besoin.)\n\n${content.slice(0, 6000)}`,
-        [],
-      )
-    },
-    [session],
-  )
+  const focusSearch = useCallback(() => {
+    setSidebarCollapsed(false)
+    setSearchOpen(true)
+    queueMicrotask(() => searchRef.current?.focus())
+  }, [])
 
   if (status && !assistantAvailable) {
     return (
-      <div className="ask-ai-panel flex h-dvh items-center justify-center p-6 text-center">
-        <p className="max-w-md text-[15px] text-[var(--ask-ai-muted)]">
-          {status.comingSoonMessage || t('assistant.comingSoonHint')}
-        </p>
+      <div className="ask-ai-fullscreen-stage fixed inset-0 z-50 flex items-center justify-center p-4">
+        <button
+          type="button"
+          className="ask-ai-fullscreen-backdrop absolute inset-0"
+          aria-label={t('assistant.collapse')}
+          onClick={exitFullscreen}
+        />
+        <div className="ask-ai-panel ask-ai-fullscreen relative z-10 flex max-h-[min(90dvh,calc(100dvh-2rem))] w-full max-w-lg items-center justify-center overflow-hidden rounded-2xl border border-[var(--ask-ai-border)] p-8 text-center shadow-2xl">
+          <p className="max-w-md text-[15px] text-[var(--ask-ai-muted)]">
+            {status.comingSoonMessage || t('assistant.comingSoonHint')}
+          </p>
+        </div>
       </div>
     )
   }
 
   return (
-    <motion.div
-      className="ask-ai-panel relative flex h-dvh min-h-0 overflow-hidden bg-[var(--ask-ai-bg)] text-[var(--ask-ai-fg)]"
-      initial={
-        motionEnabled && !reduceMotion
-          ? { opacity: 0.92, scale: 0.985 }
-          : false
-      }
-      animate={{ opacity: 1, scale: 1 }}
-      transition={motionEnabled ? { ...FULL_SPRING, duration: 0.26 } : { duration: 0 }}
-    >
-      {/* Sidebar */}
+    <div className="ask-ai-fullscreen-stage fixed inset-0 z-50">
+      <button
+        type="button"
+        className="ask-ai-fullscreen-backdrop absolute inset-0"
+        aria-label={t('assistant.collapse')}
+        onClick={exitFullscreen}
+      />
+      <motion.div
+        role="dialog"
+        aria-modal="true"
+        aria-label={t('assistant.fullscreen.brand')}
+        className="ask-ai-panel ask-ai-fullscreen absolute inset-3 z-10 flex min-h-0 overflow-hidden rounded-3xl border border-[var(--ask-ai-border)] bg-[var(--ask-ai-bg)] text-[var(--ask-ai-fg)] shadow-2xl sm:inset-4 md:inset-6 lg:inset-8"
+        initial={
+          motionEnabled && !reduceMotion
+            ? { opacity: 0.92, scale: 0.985 }
+            : false
+        }
+        animate={{ opacity: 1, scale: 1 }}
+        transition={motionEnabled ? { ...FULL_SPRING, duration: 0.26 } : { duration: 0 }}
+      >
+      {/* Sidebar — format référence « Chat » */}
       <aside
         className={cn(
           'relative z-20 flex h-full shrink-0 flex-col border-e border-[var(--ask-ai-border)] bg-[var(--ask-ai-bg)] transition-[width] duration-200',
-          sidebarCollapsed ? 'w-14' : 'w-[260px]',
+          sidebarCollapsed ? 'w-14' : 'w-[240px]',
         )}
       >
         <div
           className={cn(
-            'flex items-center gap-2 px-3 pt-3',
+            'flex items-center gap-2 px-3 pt-3.5',
             sidebarCollapsed && 'flex-col px-2',
           )}
         >
           {!sidebarCollapsed ? (
-            <div className="flex min-w-0 flex-1 items-center gap-2">
-              <AskAiMark3d className="!size-8 !h-8 !w-8 shrink-0" />
-              <div className="min-w-0">
-                <p className="truncate text-[13px] font-semibold">
-                  {t('assistant.fullscreen.brand')}
-                </p>
-                {session.firstName ? (
-                  <p className="truncate text-[11px] text-[var(--ask-ai-muted)]">
-                    {session.firstName}
-                  </p>
-                ) : null}
-              </div>
+            <div className="flex min-w-0 flex-1 items-center gap-2.5">
+              <AskAiMark3d size="sm" />
+              <p className="truncate text-[14px] font-semibold tracking-tight">
+                {t('assistant.fullscreen.brand')}
+              </p>
             </div>
           ) : (
-            <AskAiMark3d className="!size-8 !h-8 !w-8" />
+            <AskAiMark3d size="sm" />
           )}
           <Button
             type="button"
             size="icon"
             variant="ghost"
-            className="size-8 shrink-0"
+            className="size-8 shrink-0 text-[var(--ask-ai-muted)]"
             aria-label={
               sidebarCollapsed
                 ? t('assistant.fullscreen.expandSidebar')
@@ -243,58 +255,56 @@ export function AiFullscreenPage() {
           </Button>
         </div>
 
-        <div className={cn('mt-3 space-y-2 px-3', sidebarCollapsed && 'px-2')}>
-          <Button
+        <div className={cn('mt-4 space-y-0.5 px-2', sidebarCollapsed && 'px-1.5')}>
+          <button
             type="button"
-            variant="outline"
+            onClick={() => void onNew()}
             className={cn(
-              'h-9 w-full justify-start gap-2 rounded-xl border-[var(--ask-ai-border)]',
+              'flex h-9 w-full items-center gap-2.5 rounded-lg px-2.5 text-[13px] font-medium text-[var(--ask-ai-fg)] hover:bg-[var(--ask-ai-card-hover)]',
               sidebarCollapsed && 'justify-center px-0',
             )}
-            onClick={() => void onNew()}
           >
-            <Plus className="size-4" />
-            {!sidebarCollapsed ? t('assistant.newChat') : null}
-          </Button>
-          {!sidebarCollapsed ? (
-            <div className="relative">
-              <Search className="pointer-events-none absolute start-2.5 top-1/2 size-3.5 -translate-y-1/2 text-[var(--ask-ai-muted)]" />
+            <Plus className="size-4 shrink-0" />
+            {!sidebarCollapsed ? t('assistant.fullscreen.newChat') : null}
+          </button>
+          {!sidebarCollapsed && searchOpen ? (
+            <div className="relative px-0.5 pt-1">
+              <Search className="pointer-events-none absolute start-3 top-1/2 size-3.5 -translate-y-1/2 text-[var(--ask-ai-muted)]" />
               <input
                 ref={searchRef}
                 value={searchQ}
                 onChange={(e) => setSearchQ(e.target.value)}
-                placeholder={t('assistant.fullscreen.search')}
-                className="h-9 w-full rounded-xl border border-[var(--ask-ai-border)] bg-[var(--ask-ai-composer)] pe-3 ps-8 text-[13px] outline-none placeholder:text-[var(--ask-ai-muted)] focus:border-[color-mix(in_srgb,var(--brand-orange)_40%,var(--ask-ai-border))]"
+                onBlur={() => {
+                  if (!searchQ.trim()) setSearchOpen(false)
+                }}
+                placeholder={t('assistant.fullscreen.searchPlaceholder')}
+                className="h-9 w-full rounded-lg border border-[var(--ask-ai-border)] bg-[var(--ask-ai-composer)] pe-3 ps-8 text-[13px] outline-none placeholder:text-[var(--ask-ai-muted)] focus:border-[color-mix(in_srgb,var(--brand-orange)_40%,var(--ask-ai-border))]"
               />
-              <kbd className="pointer-events-none absolute end-2 top-1/2 -translate-y-1/2 rounded border border-[var(--ask-ai-border)] px-1 text-[10px] text-[var(--ask-ai-muted)]">
-                ⌘K
-              </kbd>
             </div>
           ) : (
-            <Button
+            <button
               type="button"
-              size="icon"
-              variant="ghost"
-              className="size-9 w-full"
-              onClick={() => {
-                setSidebarCollapsed(false)
-                queueMicrotask(() => searchRef.current?.focus())
-              }}
+              onClick={focusSearch}
+              className={cn(
+                'flex h-9 w-full items-center gap-2.5 rounded-lg px-2.5 text-[13px] text-[var(--ask-ai-muted)] hover:bg-[var(--ask-ai-card-hover)] hover:text-[var(--ask-ai-fg)]',
+                sidebarCollapsed && 'justify-center px-0',
+              )}
             >
-              <Search className="size-4" />
-            </Button>
+              <Search className="size-4 shrink-0" />
+              {!sidebarCollapsed ? t('assistant.fullscreen.search') : null}
+            </button>
           )}
         </div>
 
         {!sidebarCollapsed ? (
-          <div className="mt-3 min-h-0 flex-1 overflow-y-auto px-2 pb-4">
+          <div className="mt-4 min-h-0 flex-1 overflow-y-auto px-2 pb-4">
             {(['today', 'yesterday', 'week', 'older'] as HistoryPeriod[]).map(
               (period) => {
                 const rows = grouped[period]
                 if (!rows.length) return null
                 return (
                   <div key={period} className="mb-3">
-                    <p className="px-2 pb-1 text-[11px] font-semibold uppercase tracking-wide text-[var(--ask-ai-muted)]">
+                    <p className="px-2.5 pb-1.5 text-[12px] font-medium text-[var(--ask-ai-muted)]">
                       {t(PERIOD_KEYS[period])}
                     </p>
                     <ul className="space-y-0.5">
@@ -304,9 +314,9 @@ export function AiFullscreenPage() {
                             type="button"
                             onClick={() => void openConversation(h.id)}
                             className={cn(
-                              'w-full truncate rounded-lg px-2 py-2 pe-16 text-start text-[13px] hover:bg-[var(--ask-ai-card-hover)]',
+                              'w-full truncate rounded-lg px-2.5 py-2 pe-16 text-start text-[13px] text-[var(--ask-ai-muted)] hover:bg-[var(--ask-ai-card-hover)] hover:text-[var(--ask-ai-fg)]',
                               h.id === session.conversationId &&
-                                'bg-[var(--ask-ai-card-hover)] font-medium',
+                                'bg-[var(--ask-ai-card-hover)] font-medium text-[var(--ask-ai-fg)]',
                             )}
                           >
                             {h.title}
@@ -348,7 +358,7 @@ export function AiFullscreenPage() {
               },
             )}
             {!filteredHistory.length ? (
-              <p className="px-2 py-4 text-[12px] text-[var(--ask-ai-muted)]">
+              <p className="px-2.5 py-4 text-[12px] text-[var(--ask-ai-muted)]">
                 {searchQ
                   ? t('assistant.fullscreen.noSearchResults')
                   : t('assistant.fullscreen.emptyHistoryMuted')}
@@ -362,7 +372,7 @@ export function AiFullscreenPage() {
 
       {/* Main */}
       <div className="relative z-10 flex min-w-0 flex-1 flex-col">
-        <header className="ask-ai-panel-header flex shrink-0 items-center justify-end px-4 py-2">
+        <header className="relative z-20 flex shrink-0 items-center justify-end px-4 py-2">
           <button
             type="button"
             className="inline-flex size-8 items-center justify-center rounded-lg text-[var(--ask-ai-muted)] hover:bg-[var(--ask-ai-card-hover)] hover:text-[var(--ask-ai-fg)]"
@@ -377,84 +387,93 @@ export function AiFullscreenPage() {
         <div className="relative flex min-h-0 flex-1 flex-col">
           <AskAiDotsCanvas
             active
-            idleAnchor={{ x: 0.5, y: 0.16 }}
+            idleAnchor={{ x: 0.5, y: 0.28 }}
             className="pointer-events-none absolute inset-0 z-0"
           />
-        <div
-          ref={scrollRef}
-          onScroll={() => {
-            const el = scrollRef.current
-            if (el) stickBottom.current = nearBottom(el)
-          }}
-          className="relative z-10 min-h-0 flex-1 overflow-y-auto"
-        >
-          <div className="mx-auto w-full max-w-[760px] px-4 pb-10">
-            {!inConversation ? (
-              <WelcomeBlock
-                suggestions={suggestions}
-                recent={recentCards}
-                locale={locale}
-                scopeLabels={scopeLabels}
-                generating={session.generating}
-                quotaExceeded={Boolean(session.quota?.exceeded)}
-                quotaPercent={session.quota?.dailyPercent ?? 0}
-                quotaBlockMessage={
-                  session.quota?.exceeded
-                    ? session.quota.exceededReason === 'daily'
-                      ? t('assistant.quotaDailyExceeded')
-                      : t('assistant.quotaExceeded')
-                    : null
-                }
-                mentions={session.mentions}
-                onSearchMentions={session.onSearchMentions}
-                onSend={(text, ents) => void onSend(text, ents)}
-                onStop={session.stop}
-                onDraftChange={session.setDraft}
-                onSuggest={(s) => void onSend(s.prompt, [])}
-                onShuffle={shuffleSuggestions}
-                onOpenRecent={(id) => void openConversation(id)}
-                onOpenVizInChat={onOpenVizInChat}
-              />
-            ) : (
-              <>
-                <AskAiMessageList
-                  messages={session.messages}
-                  onFeedback={(id, v) => void session.feedback(id, v)}
-                  className="pb-4 pt-2"
+          <div
+            ref={scrollRef}
+            onScroll={() => {
+              const el = scrollRef.current
+              if (el) stickBottom.current = nearBottom(el)
+            }}
+            className="relative z-10 min-h-0 flex-1 overflow-y-auto"
+          >
+            <div
+              className={cn(
+                'mx-auto w-full px-4',
+                showWelcome
+                  ? 'flex min-h-full max-w-[720px] flex-col justify-center pb-16 pt-6'
+                  : 'max-w-[760px] pb-10 pt-2',
+              )}
+            >
+              {showWelcome ? (
+                <WelcomeBlock
+                  suggestions={suggestions}
+                  recent={recentCards}
+                  locale={locale}
+                  scopeLabels={scopeLabels}
+                  generating={session.generating}
+                  quotaExceeded={Boolean(session.quota?.exceeded)}
+                  quotaPercent={session.quota?.dailyPercent ?? 0}
+                  quotaBlockMessage={
+                    session.quota?.exceeded
+                      ? session.quota.exceededReason === 'daily'
+                        ? t('assistant.quotaDailyExceeded')
+                        : t('assistant.quotaExceeded')
+                      : null
+                  }
+                  mentions={session.mentions}
+                  onSearchMentions={session.onSearchMentions}
+                  onSend={(text, ents) => void onSend(text, ents)}
+                  onStop={session.stop}
+                  onDraftChange={session.setDraft}
+                  onSuggest={(s) => void onSend(s.prompt, [])}
+                  onShuffle={shuffleSuggestions}
+                  onOpenRecent={(id) => void openConversation(id)}
+                  onSearchAll={focusSearch}
                 />
-                {session.error ? (
-                  <p
-                    className="mb-3 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-[12px] text-red-700 dark:border-red-900 dark:bg-red-950/40 dark:text-red-200"
-                    role="alert"
-                  >
-                    {session.error}
-                  </p>
-                ) : null}
-              </>
-            )}
-          </div>
-        </div>
-
-        {inConversation ? (
-          <div className="relative z-10 shrink-0 border-t border-[var(--ask-ai-border)] bg-[color-mix(in_srgb,var(--ask-ai-bg)_92%,transparent)] px-4 py-3 backdrop-blur-md">
-            <div className="mx-auto w-full max-w-[760px]">
-              <AskAiComposer
-                variant="hero"
-                generating={session.generating}
-                disabled={Boolean(session.quota?.exceeded)}
-                usagePercent={session.quota?.dailyPercent}
-                mentions={session.mentions}
-                onSearchMentions={session.onSearchMentions}
-                onSend={(text, ents) => void onSend(text, ents)}
-                onStop={session.stop}
-                onDraftChange={session.setDraft}
-              />
+              ) : (
+                <>
+                  <AskAiMessageList
+                    messages={session.messages}
+                    onFeedback={(id, v) => void session.feedback(id, v)}
+                    onFollowup={(label) => void onSend(label, [])}
+                    className="pb-4 pt-2"
+                  />
+                  {session.error ? (
+                    <p
+                      className="mb-3 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-[12px] text-red-700 dark:border-red-900 dark:bg-red-950/40 dark:text-red-200"
+                      role="alert"
+                    >
+                      {session.error}
+                    </p>
+                  ) : null}
+                </>
+              )}
             </div>
           </div>
-        ) : null}
+
+          {!showWelcome ? (
+            <div className="relative z-10 shrink-0 border-t border-[var(--ask-ai-border)] bg-[color-mix(in_srgb,var(--ask-ai-bg)_92%,transparent)] px-4 py-3 backdrop-blur-md">
+              <div className="mx-auto w-full max-w-[760px]">
+                <AskAiComposer
+                  variant="hero"
+                  generating={session.generating}
+                  disabled={Boolean(session.quota?.exceeded)}
+                  usagePercent={session.quota?.dailyPercent}
+                  mentions={session.mentions}
+                  onSearchMentions={session.onSearchMentions}
+                  onSend={(text, ents) => void onSend(text, ents)}
+                  onStop={session.stop}
+                  onDraftChange={session.setDraft}
+                />
+              </div>
+            </div>
+          ) : null}
         </div>
       </div>
-    </motion.div>
+      </motion.div>
+    </div>
   )
 }
 
@@ -475,7 +494,7 @@ function WelcomeBlock({
   onSuggest,
   onShuffle,
   onOpenRecent,
-  onOpenVizInChat,
+  onSearchAll,
 }: {
   suggestions: AskAiSuggestion[]
   recent: Array<{ id: string; title: string; updatedAt: string }>
@@ -493,18 +512,16 @@ function WelcomeBlock({
   onSuggest: (s: AskAiSuggestion) => void
   onShuffle: () => void
   onOpenRecent: (id: string) => void
-  onOpenVizInChat: (prompt: string, content: string) => void
+  onSearchAll: () => void
 }) {
   const { t } = useI18n()
   const motionEnabled = useMotionEnabled()
 
   return (
-    <div className="flex flex-col items-center">
-      <div className="mt-12">
-        <AskAiMark3d />
-      </div>
-      <div className="ask-ai-hero-copy relative z-10 mt-6 flex flex-col items-center">
-        <h1 className="whitespace-nowrap text-center text-[24px] font-semibold leading-tight tracking-tight">
+    <div className="flex w-full flex-col items-center">
+      <AskAiMark3d size="md" className="mb-5" />
+      <div className="ask-ai-hero-copy relative z-10 flex flex-col items-center">
+        <h1 className="text-center text-[26px] font-semibold leading-tight tracking-tight">
           {t('assistant.subtitle')}
         </h1>
         <AskAiScopeChip scopes={scopeLabels} />
@@ -530,8 +547,10 @@ function WelcomeBlock({
           onStop={onStop}
           onDraftChange={onDraftChange}
         />
-        <div className="mt-6 flex items-center gap-2">
-          <div className="relative min-h-14 min-w-0 flex-1 overflow-hidden">
+
+        {/* Chips suggestions sous le composer */}
+        <div className="mt-5 flex items-stretch gap-2">
+          <div className="relative min-h-[52px] min-w-0 flex-1 overflow-hidden">
             <div
               key={suggestions.map((s) => s.id).join('-')}
               className={cn(
@@ -544,16 +563,16 @@ function WelcomeBlock({
                   key={s.id}
                   type="button"
                   onClick={() => onSuggest(s)}
-                  className="ask-ai-suggest flex h-14 min-w-0 items-center gap-2.5 px-2.5 text-start"
+                  className="ask-ai-suggest flex min-h-[52px] min-w-0 items-center gap-2 px-2.5 py-2 text-start"
                 >
-                  <span className="flex size-7 shrink-0 items-center justify-center rounded-lg border border-[var(--ask-ai-border)] bg-[var(--ask-ai-card-hover)]">
+                  <span className="flex size-7 shrink-0 items-center justify-center rounded-md border border-[var(--ask-ai-border)] bg-[var(--ask-ai-card-hover)]">
                     <s.icon className="size-3.5" />
                   </span>
                   <span className="min-w-0 flex-1">
-                    <span className="block truncate text-[13px] font-medium leading-4">
+                    <span className="block truncate text-[12px] font-medium leading-4">
                       {t(s.titleKey)}
                     </span>
-                    <span className="block truncate text-[12px] leading-4 text-[var(--ask-ai-muted)]">
+                    <span className="block truncate text-[11px] leading-4 text-[var(--ask-ai-muted)]">
                       {t(s.descKey)}
                     </span>
                   </span>
@@ -566,44 +585,52 @@ function WelcomeBlock({
             onClick={onShuffle}
             aria-label={t('assistant.fullscreen.shuffle')}
             title={t('assistant.fullscreen.shuffle')}
-            className="flex size-14 shrink-0 items-center justify-center rounded-2xl border border-[var(--ask-ai-border)] bg-[var(--ask-ai-card)] hover:bg-[var(--ask-ai-card-hover)]"
+            className="flex size-[52px] shrink-0 items-center justify-center rounded-xl border border-[var(--ask-ai-border)] bg-[var(--ask-ai-card)] hover:bg-[var(--ask-ai-card-hover)]"
           >
-            <Dices className="size-5" />
+            <Dices className="size-4" />
           </button>
         </div>
       </div>
 
       {recent.length ? (
-        <>
-          <p className="ask-ai-sep">•••</p>
-          <section className="w-full">
-            <h2 className="mb-3 text-[14px] font-semibold">
-              {t('assistant.fullscreen.resumeTitle')}
-            </h2>
-            <div className="grid gap-2 sm:grid-cols-2">
-              {recent.map((r) => (
-                <button
-                  key={r.id}
-                  type="button"
-                  onClick={() => onOpenRecent(r.id)}
-                  className="rounded-xl border border-[var(--ask-ai-border)] bg-[var(--ask-ai-card)] px-3 py-3 text-start hover:bg-[var(--ask-ai-card-hover)]"
-                >
-                  <p className="truncate text-[13px] font-medium">{r.title}</p>
-                  <p className="mt-0.5 text-[11px] text-[var(--ask-ai-muted)]">
-                    {relativeAge(r.updatedAt, locale)}
-                  </p>
-                </button>
-              ))}
+        <section className="mt-14 w-full">
+          <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
+            <div className="min-w-0">
+              <h2 className="text-[16px] font-semibold tracking-tight">
+                {t('assistant.fullscreen.resumeTitle')}
+              </h2>
+              <p className="mt-0.5 text-[13px] text-[var(--ask-ai-muted)]">
+                {t('assistant.fullscreen.resumeSubtitle')}
+              </p>
             </div>
-          </section>
-        </>
+            <button
+              type="button"
+              onClick={onSearchAll}
+              className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg border border-[var(--ask-ai-border)] bg-transparent px-3 text-[12px] font-medium text-[var(--ask-ai-fg)] hover:bg-[var(--ask-ai-card-hover)]"
+            >
+              <Search className="size-3.5 text-[var(--ask-ai-muted)]" />
+              {t('assistant.fullscreen.searchAll')}
+            </button>
+          </div>
+          <div className="grid gap-2 sm:grid-cols-2">
+            {recent.map((r) => (
+              <button
+                key={r.id}
+                type="button"
+                onClick={() => onOpenRecent(r.id)}
+                className="flex items-center gap-3 rounded-xl border border-[var(--ask-ai-border)] bg-[var(--ask-ai-card)] px-3.5 py-3.5 text-start transition hover:bg-[var(--ask-ai-card-hover)]"
+              >
+                <span className="min-w-0 flex-1 truncate text-[13px] font-medium">
+                  {r.title}
+                </span>
+                <span className="shrink-0 text-[12px] tabular-nums text-[var(--ask-ai-muted)]">
+                  {relativeAge(r.updatedAt, locale)}
+                </span>
+              </button>
+            ))}
+          </div>
+        </section>
       ) : null}
-
-      <p className="ask-ai-sep">•••</p>
-
-      <section className="w-full">
-        <AskAiVizTiles onOpenInConversation={onOpenVizInChat} />
-      </section>
     </div>
   )
 }

@@ -2732,6 +2732,61 @@ model AiMonthlyQuotaLedger {
   @@unique([tenantId, monthKey])
 }
 
+/// Surcharges admin sur la bibliothèque d’intents (JSON embarqué).
+model AiIntentOverride {
+  id        String   @id @default(cuid())
+  intentId  String   @unique
+  enabled   Boolean  @default(true)
+  /// Partial patterns override { fr?: string[], … }
+  patterns  Json?
+  answer    Json?
+  template  Json?
+  updatedAt DateTime @updatedAt
+  createdAt DateTime @default(now())
+}
+
+/// Stats quotidiennes par intent (Africa/Tunis dayKey).
+model AiIntentStat {
+  id         String @id @default(cuid())
+  intentId   String
+  dayKey     String
+  hits       Int    @default(0)
+  denied     Int    @default(0)
+  thumbsUp   Int    @default(0)
+  thumbsDown Int    @default(0)
+  updatedAt  DateTime @updatedAt
+
+  @@unique([intentId, dayKey])
+  @@index([dayKey])
+}
+
+/// Trace d’un match (pour lier feedback message → intent).
+model AiIntentHit {
+  id         String   @id @default(cuid())
+  messageId  String?  @unique
+  intentId   String?
+  kind       String
+  score      Float    @default(0)
+  queryNorm  String?
+  createdAt  DateTime @default(now())
+
+  @@index([intentId, createdAt])
+  @@index([kind, createdAt])
+}
+
+/// Questions sans match (candidates pour nouveaux intents).
+model AiUnmatchedQuery {
+  id          String   @id @default(cuid())
+  normalized  String   @unique
+  sampleText  String
+  hitCount    Int      @default(1)
+  locale      String?
+  lastSeenAt  DateTime @default(now())
+  createdAt   DateTime @default(now())
+
+  @@index([hitCount, lastSeenAt])
+}
+
 enum UpsellPointKind {
   QUANTITY_UPSELL
   CROSS_SELL

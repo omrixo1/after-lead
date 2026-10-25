@@ -38,6 +38,7 @@ import { AiChatService } from './ai-chat.service'
 import { AiConversationService } from './ai-conversation.service'
 import { AiPlatformConfigService } from './ai-platform-config.service'
 import { AiQuotaService } from './ai-quota.service'
+import { AiIntentsService } from './intents/ai-intents.service'
 
 type AuthedRequest = Request & { user: JwtPayloadUser }
 
@@ -108,6 +109,7 @@ export class AiController {
     private readonly platformConfig: AiPlatformConfigService,
     private readonly aiAccess: AiAccessService,
     private readonly prisma: PrismaService,
+    private readonly intents: AiIntentsService,
   ) {}
 
   /** Statut IA public (features + accès utilisateur). */
@@ -268,12 +270,16 @@ export class AiController {
     @Body() body: FeedbackDto,
   ) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
-    return this.conversations.setFeedback(
+    const result = await this.conversations.setFeedback(
       tenantId,
       req.user.sub,
       id,
       body.feedback,
     )
+    if (body.feedback === 1 || body.feedback === -1) {
+      await this.intents.applyFeedback(id, body.feedback).catch(() => undefined)
+    }
+    return result
   }
 
   /** Mentions @ : commandes, produits, clients, transporteurs, agents. */

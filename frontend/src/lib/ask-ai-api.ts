@@ -7,6 +7,9 @@ export type AiEntity = {
   label: string
 }
 
+export type AiIntentLink = { label: string; path: string }
+export type AiIntentFollowup = { id: string; label: string }
+
 export type AiMessage = {
   id: string
   role: 'user' | 'assistant'
@@ -14,6 +17,11 @@ export type AiMessage = {
   entities: AiEntity[] | null
   feedback: number | null
   createdAt: string
+  /** Fast-path intent extras (ephemeral on stream; not always persisted). */
+  links?: AiIntentLink[] | null
+  followups?: AiIntentFollowup[] | null
+  intentId?: string | null
+  fastPath?: boolean
 }
 
 export type AiConversationSummary = {
@@ -78,6 +86,10 @@ export type AiStreamEvent =
       content: string
       entities: AiEntity[]
       quota: AiQuota
+      intentId?: string | null
+      fastPath?: boolean
+      links?: AiIntentLink[]
+      followups?: AiIntentFollowup[]
     }
   | { type: 'error'; message: string; code?: string }
 
