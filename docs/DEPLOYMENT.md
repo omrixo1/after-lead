@@ -19,7 +19,9 @@ GitHub `deploy.yml` (push `main` → SSH → rebuild → health checks).
 Les images **backend**, **frontend** et **admin** se construisent avec le
 **contexte racine** du repo (`package-lock.json` workspaces + `packages/ui`
 pour les UIs). Les valeurs `VITE_*` passent uniquement en **build-args**
-(pas de `COPY .env` dans les Dockerfiles).
+(pas de `COPY .env` dans les Dockerfiles) — voir `.env.production.example`
+à la racine (`VITE_TURNSTILE_SITE_KEY` obligatoire ; secret Turnstile =
+`TURNSTILE_SECRET_KEY` dans `backend/.env`).
 
 ## Ce que vous devez fournir (bloquant)
 
@@ -36,11 +38,14 @@ pour les UIs). Les valeurs `VITE_*` passent uniquement en **build-args**
 ```bash
 scripts/prod/gen-env.sh            # crée backend/.env.production (chmod 600)
 # Sur le VPS, le compose lit backend/.env (copier / linker le fichier prod).
+
+# Vite (build frontend + admin) — fichier lu par docker compose pour ${…}
+cp .env.production.example .env   # puis renseigner VITE_TURNSTILE_SITE_KEY
+# ou : docker compose --env-file .env.production -f docker-compose.prod.yml build
 ```
 
 Génère `JWT_SECRET`, `APP_CREDENTIALS_ENCRYPTION_KEY`, `OAUTH_STATE_SECRET`.
 Le script refuse d’écraser un fichier existant.
-
 ## Migrations (manuelles en prod)
 
 Par défaut le conteneur backend **ne** lance **pas** `prisma migrate deploy`

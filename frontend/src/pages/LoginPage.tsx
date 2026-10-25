@@ -1,4 +1,4 @@
-import { Eye, EyeOff, ImageIcon, Loader2 } from 'lucide-react'
+import { Eye, EyeOff, Loader2 } from 'lucide-react'
 import { useRef, useState } from 'react'
 import { Navigate, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 
@@ -689,16 +689,14 @@ export function LoginPage() {
           }}
         />
 
-        <aside className="hidden min-h-[calc(100svh-4rem)] rounded-3xl bg-[#d9d9d9] p-8 text-[#8a8a8a] lg:flex lg:items-center lg:justify-center">
-          <div className="relative flex size-36 items-center justify-center">
-            <div className="absolute inset-0 rounded-full border border-[#dcdcdc]" />
-            <div className="absolute left-1/2 top-0 h-full w-px -translate-x-1/2 bg-[#dedede]" />
-            <div className="absolute top-1/2 h-px w-full -translate-y-1/2 bg-[#dedede]" />
-            <div className="absolute inset-4 rotate-45 border border-[#dedede]" />
-            <div className="relative flex size-14 items-center justify-center rounded-full border border-[#d4d4d4] bg-[#f5f5f5]">
-              <ImageIcon className="size-5" aria-hidden />
-            </div>
-          </div>
+        <aside className="relative hidden min-h-[calc(100svh-4rem)] overflow-hidden rounded-3xl bg-[#1a1a1a] lg:block">
+          <img
+            src="/img/login-hero.avif"
+            alt=""
+            className="absolute inset-0 size-full object-cover"
+            decoding="async"
+          />
+          <div className="absolute inset-0 bg-gradient-to-t from-black/35 via-transparent to-black/10" />
         </aside>
       </div>
     </div>

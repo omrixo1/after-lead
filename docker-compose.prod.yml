@@ -30,12 +30,16 @@ services:
 
   after-lead-frontend:
     # Contexte racine : frontend dépend de packages/ui (@afterlead/ui).
-    # VITE_* uniquement via build-args (jamais COPY .env).
+    # VITE_* via build-args depuis l’env hôte / fichier `.env` racine (voir .env.production.example).
     build:
       context: .
       dockerfile: frontend/Dockerfile
       args:
-        VITE_API_URL: https://api.afterlead.io
+        VITE_API_URL: ${VITE_API_URL:-https://api.afterlead.io}
+        VITE_TURNSTILE_SITE_KEY: ${VITE_TURNSTILE_SITE_KEY:?Set VITE_TURNSTILE_SITE_KEY in root .env — see .env.production.example}
+        VITE_LANDING_URL: ${VITE_LANDING_URL:-https://afterlead.io}
+        VITE_ADMIN_PUBLIC_URL: ${VITE_ADMIN_PUBLIC_URL:-https://admin.afterlead.io}
+        VITE_API_FETCH_PREFIX: ${VITE_API_FETCH_PREFIX:-}
     restart: unless-stopped
     logging:
       driver: json-file
@@ -59,7 +63,10 @@ services:
       context: .
       dockerfile: client-dashboard/Dockerfile
       args:
-        VITE_API_URL: https://api.afterlead.io
+        VITE_API_URL: ${VITE_API_URL:-https://api.afterlead.io}
+        VITE_TURNSTILE_SITE_KEY: ${VITE_TURNSTILE_SITE_KEY:?Set VITE_TURNSTILE_SITE_KEY in root .env — see .env.production.example}
+        VITE_LANDING_URL: ${VITE_LANDING_URL:-https://afterlead.io}
+        VITE_API_FETCH_PREFIX: ${VITE_API_FETCH_PREFIX:-}
     restart: unless-stopped
     logging:
       driver: json-file

@@ -3,7 +3,22 @@ FROM node:20-alpine AS builder
 WORKDIR /app
 
 ARG VITE_API_URL=https://api.afterlead.io
-ENV VITE_API_URL=$VITE_API_URL
+ARG VITE_TURNSTILE_SITE_KEY
+ARG VITE_LANDING_URL=https://afterlead.io
+ARG VITE_API_FETCH_PREFIX=
+ENV VITE_API_URL=$VITE_API_URL \
+    VITE_TURNSTILE_SITE_KEY=$VITE_TURNSTILE_SITE_KEY \
+    VITE_LANDING_URL=$VITE_LANDING_URL \
+    VITE_API_FETCH_PREFIX=$VITE_API_FETCH_PREFIX
+
+RUN if [ -z "$VITE_TURNSTILE_SITE_KEY" ]; then \
+      echo "ERROR: VITE_TURNSTILE_SITE_KEY is required for admin Docker build (set in root .env / compose build.args)." >&2; \
+      exit 1; \
+    fi \
+ && if [ -z "$VITE_API_URL" ]; then \
+      echo "ERROR: VITE_API_URL is required for admin Docker build." >&2; \
+      exit 1; \
+    fi
 
 COPY package.json package-lock.json ./
 COPY packages/ui/package.json ./packages/ui/

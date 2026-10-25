@@ -22,6 +22,8 @@ npm-debug.log*
 **/.env
 **/.env.*
 !**/.env.example
+!.env.production.example
+!**/.env.production.example
 
 # Hors contexte des builds monorepo (contexte = racine)
 docs
