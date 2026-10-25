@@ -2445,7 +2445,7 @@ const messages = {
       'L’assistant IA After Lead sera bientôt disponible. Revenez plus tard ou contactez le support.',
     'assistant.widen': 'Élargir le panneau',
     'assistant.collapseWidth': 'Réduire la largeur',
-    'assistant.fullscreen.brand': 'Chat',
+    'assistant.fullscreen.brand': 'After Lead AI',
     'assistant.fullscreen.back': 'Retour',
     'assistant.fullscreen.search': 'Rechercher',
     'assistant.fullscreen.searchPlaceholder': 'Rechercher une conversation…',
@@ -2502,6 +2502,18 @@ const messages = {
     'assistant.send': 'Envoyer',
     'assistant.loading': 'Réflexion…',
     'assistant.error': 'Une erreur est survenue. Réessayez.',
+    'assistant.errorRetry':
+      'Je n’ai pas pu répondre pour le moment. Réessayez dans un instant.',
+    'assistant.errorRetryAction': 'Réessayer',
+    'assistant.errorRef': 'Réf. : {id}',
+    'assistant.errorNetwork': 'Connexion indisponible. Vérifiez votre réseau.',
+    'assistant.errorNoPermission':
+      'Je n’ai pas accès à ces informations avec vos droits actuels. Demandez à votre administrateur.',
+    'assistant.errorDisabled': 'L’assistant IA est temporairement désactivé.',
+    'assistant.errorTimeout':
+      'L’assistant met trop de temps à répondre. Réessayez dans un instant.',
+    'assistant.errorUnavailable':
+      'L’assistant est indisponible pour le moment. Réessayez dans un instant.',
     'assistant.quotaExceeded': 'Quota mensuel IA atteint. Contactez le support pour augmenter le plan.',
     'assistant.quotaDailyExceeded':
       'Limite quotidienne atteinte — réinitialisation à minuit. Contactez votre administrateur.',
@@ -4969,7 +4981,7 @@ const messages = {
       'The After Lead AI assistant will be available soon. Check back later or contact support.',
     'assistant.widen': 'Widen panel',
     'assistant.collapseWidth': 'Narrow panel',
-    'assistant.fullscreen.brand': 'Chat',
+    'assistant.fullscreen.brand': 'After Lead AI',
     'assistant.fullscreen.back': 'Back',
     'assistant.fullscreen.search': 'Search',
     'assistant.fullscreen.searchPlaceholder': 'Search conversations…',
@@ -5026,6 +5038,18 @@ const messages = {
     'assistant.send': 'Send',
     'assistant.loading': 'Thinking…',
     'assistant.error': 'Something went wrong. Try again.',
+    'assistant.errorRetry':
+      'I couldn’t answer right now. Please try again in a moment.',
+    'assistant.errorRetryAction': 'Retry',
+    'assistant.errorRef': 'Ref: {id}',
+    'assistant.errorNetwork': 'Connection unavailable. Check your network.',
+    'assistant.errorNoPermission':
+      'I don’t have access with your current permissions. Ask your administrator.',
+    'assistant.errorDisabled': 'The AI assistant is temporarily disabled.',
+    'assistant.errorTimeout':
+      'The assistant took too long to respond. Please try again shortly.',
+    'assistant.errorUnavailable':
+      'The assistant is unavailable right now. Please try again shortly.',
     'assistant.quotaExceeded': 'Monthly AI quota reached. Contact support to upgrade.',
     'assistant.quotaDailyExceeded':
       'Daily limit reached — resets at midnight. Contact your administrator.',
@@ -7493,7 +7517,7 @@ const messages = {
       'مساعد After Lead الذكي سيكون متاحاً قريباً. عد لاحقاً أو اتصل بالدعم.',
     'assistant.widen': 'توسيع اللوحة',
     'assistant.collapseWidth': 'تصغير العرض',
-    'assistant.fullscreen.brand': 'دردشة',
+    'assistant.fullscreen.brand': 'After Lead AI',
     'assistant.fullscreen.back': 'رجوع',
     'assistant.fullscreen.search': 'بحث',
     'assistant.fullscreen.searchPlaceholder': 'ابحث في المحادثات…',
@@ -7550,6 +7574,15 @@ const messages = {
     'assistant.send': 'إرسال',
     'assistant.loading': 'جارٍ التفكير…',
     'assistant.error': 'حدث خطأ. حاول مرة أخرى.',
+    'assistant.errorRetry': 'تعذّر الرد الآن. حاول مرة أخرى بعد لحظات.',
+    'assistant.errorRetryAction': 'إعادة المحاولة',
+    'assistant.errorRef': 'المرجع: {id}',
+    'assistant.errorNetwork': 'الاتصال غير متاح. تحقق من الشبكة.',
+    'assistant.errorNoPermission':
+      'ليست لدي صلاحية الوصول لهذه المعلومات. تواصل مع المسؤول.',
+    'assistant.errorDisabled': 'مساعد الذكاء الاصطناعي معطّل مؤقتاً.',
+    'assistant.errorTimeout': 'استغرق المساعد وقتاً طويلاً. حاول بعد لحظات.',
+    'assistant.errorUnavailable': 'المساعد غير متاح حالياً. حاول بعد لحظات.',
     'assistant.quotaExceeded': 'تم بلوغ الحصة الشهرية للذكاء الاصطناعي. تواصل مع الدعم لترقية الخطة.',
     'assistant.quotaDailyExceeded':
       'تم بلوغ الحد اليومي — إعادة التعيين عند منتصف الليل. تواصل مع المسؤول.',

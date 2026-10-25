@@ -16,6 +16,7 @@ import { useNavigate, useParams } from 'react-router-dom'
 import { useAuth } from '@/auth/auth-context'
 import { AskAiComposer } from '@/components/ask-ai/ask-ai-composer'
 import { AskAiDotsCanvas } from '@/components/ask-ai/ask-ai-dots-canvas'
+import { AskAiErrorBubble } from '@/components/ask-ai/ask-ai-error-bubble'
 import { useAskAiHost } from '@/components/ask-ai/ask-ai-host-context'
 import { AskAiMark3d } from '@/components/ask-ai/ask-ai-mark-3d'
 import { AskAiMessageList } from '@/components/ask-ai/ask-ai-message-list'
@@ -207,10 +208,16 @@ export function AiFullscreenPage() {
         animate={{ opacity: 1, scale: 1 }}
         transition={motionEnabled ? { ...FULL_SPRING, duration: 0.26 } : { duration: 0 }}
       >
+      {/* Fond points + glow pointeur — toute la boîte flottante */}
+      <AskAiDotsCanvas
+        active
+        idleAnchor={{ x: 0.58, y: 0.32 }}
+        className="pointer-events-none absolute inset-0 z-0"
+      />
       {/* Sidebar — format référence « Chat » */}
       <aside
         className={cn(
-          'relative z-20 flex h-full shrink-0 flex-col border-e border-[var(--ask-ai-border)] bg-[var(--ask-ai-bg)] transition-[width] duration-200',
+          'relative z-20 flex h-full shrink-0 flex-col border-e border-[var(--ask-ai-border)] bg-[color-mix(in_srgb,var(--ask-ai-bg)_82%,transparent)] transition-[width] duration-200',
           sidebarCollapsed ? 'w-14' : 'w-[240px]',
         )}
       >
@@ -371,7 +378,7 @@ export function AiFullscreenPage() {
       </aside>
 
       {/* Main */}
-      <div className="relative z-10 flex min-w-0 flex-1 flex-col">
+      <div className="relative z-10 flex min-w-0 flex-1 flex-col bg-transparent">
         <header className="relative z-20 flex shrink-0 items-center justify-end px-4 py-2">
           <button
             type="button"
@@ -385,11 +392,6 @@ export function AiFullscreenPage() {
         </header>
 
         <div className="relative flex min-h-0 flex-1 flex-col">
-          <AskAiDotsCanvas
-            active
-            idleAnchor={{ x: 0.5, y: 0.28 }}
-            className="pointer-events-none absolute inset-0 z-0"
-          />
           <div
             ref={scrollRef}
             onScroll={() => {
@@ -441,12 +443,11 @@ export function AiFullscreenPage() {
                     className="pb-4 pt-2"
                   />
                   {session.error ? (
-                    <p
-                      className="mb-3 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-[12px] text-red-700 dark:border-red-900 dark:bg-red-950/40 dark:text-red-200"
-                      role="alert"
-                    >
-                      {session.error}
-                    </p>
+                    <AskAiErrorBubble
+                      className="mb-3"
+                      error={session.error}
+                      onRetry={() => void session.retryLast()}
+                    />
                   ) : null}
                 </>
               )}

@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common'
+import { Injectable, Logger, OnModuleInit } from '@nestjs/common'
 import { MembershipRole } from '@prisma/client'
 
 import { PrismaService } from '../../prisma/prisma.service'
@@ -17,6 +17,8 @@ import {
   matchIntent,
 } from './intents.matcher'
 import {
+  ensureIntentLibraryLoaded,
+  isIntentLibraryAvailable,
   periodToPreset,
   pickAnswerLang,
   resolvePeriodToken,
@@ -31,11 +33,22 @@ import type {
 } from './intents.types'
 
 @Injectable()
-export class AiIntentsService {
+export class AiIntentsService implements OnModuleInit {
+  private readonly logger = new Logger(AiIntentsService.name)
+
   constructor(
     private readonly tools: AiToolsService,
     private readonly prisma: PrismaService,
   ) {}
+
+  onModuleInit() {
+    const status = ensureIntentLibraryLoaded()
+    if (!status.ok) {
+      this.logger.warn(
+        `Fast-path intents unavailable (${status.error ?? 'unknown'}) — LLM only.`,
+      )
+    }
+  }
 
   list() {
     return listIntents()
@@ -43,6 +56,10 @@ export class AiIntentsService {
 
   library() {
     return loadIntentLibrary()
+  }
+
+  isAvailable() {
+    return isIntentLibraryAvailable()
   }
 
   async loadOverrides(): Promise<
@@ -85,6 +102,10 @@ export class AiIntentsService {
     ctx: IntentResolveContext & { actor: AiToolActor },
   ): Promise<IntentReply | null> {
     const lib = loadIntentLibrary()
+    if (!lib) {
+      // Soft-fail: never block chat — caller falls back to LLM.
+      return null
+    }
     const overrides = ctx.overrides ?? (await this.loadOverrides())
     const disabledIds = new Set(
       Object.entries(overrides)
@@ -308,9 +329,10 @@ export class AiIntentsService {
         },
       ]),
     )
+    const lib = loadIntentLibrary()
     return {
-      version: loadIntentLibrary().version,
-      matchThreshold: loadIntentLibrary().conventions.match_threshold,
+      version: lib?.version ?? '0',
+      matchThreshold: lib?.conventions.match_threshold ?? 0.82,
       fallbackRate:
         hitTotal + unmatchedTotal === 0
           ? 0
@@ -413,7 +435,7 @@ export class AiIntentsService {
     const period = resolvePeriodToken(
       periodRaw,
       ctx.message,
-      loadIntentLibrary().conventions.period_default ?? 'today',
+      loadIntentLibrary()?.conventions.period_default ?? 'today',
     )
     const preset = periodToPreset(period)
 

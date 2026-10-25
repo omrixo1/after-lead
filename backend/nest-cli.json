@@ -7,6 +7,12 @@
     "assets": [
       {
         "include": "ai/intents/**/*.json",
+        "outDir": "dist",
+        "watchAssets": true
+      },
+      {
+        "include": "**/afterlead-ai-intents.json",
+        "outDir": "dist",
         "watchAssets": true
       }
     ]

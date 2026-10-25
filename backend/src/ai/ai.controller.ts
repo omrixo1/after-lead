@@ -38,9 +38,16 @@ import { AiChatService } from './ai-chat.service'
 import { AiConversationService } from './ai-conversation.service'
 import { AiPlatformConfigService } from './ai-platform-config.service'
 import { AiQuotaService } from './ai-quota.service'
+import { AiErrorLogService } from './ai-error-log.service'
 import { AiIntentsService } from './intents/ai-intents.service'
+import { getRequestId, type RequestWithId } from '../common/request-id'
+import {
+  safeMessage,
+  type AppLocale,
+  type SafeErrorCode,
+} from '../common/safe-error-messages'
 
-type AuthedRequest = Request & { user: JwtPayloadUser }
+type AuthedRequest = Request & RequestWithId & { user: JwtPayloadUser }
 
 const ALL = [
   MembershipRole.OWNER,
@@ -110,6 +117,7 @@ export class AiController {
     private readonly aiAccess: AiAccessService,
     private readonly prisma: PrismaService,
     private readonly intents: AiIntentsService,
+    private readonly aiErrors: AiErrorLogService,
   ) {}
 
   /** Statut IA public (features + accès utilisateur). */
@@ -492,18 +500,23 @@ export class AiController {
         onEvent: write,
       })
     } catch (err) {
-      const httpErr = err as {
-        status?: number
-        response?: { code?: string; message?: string }
-        message?: string
-      }
+      const requestId = getRequestId(req)
+      const locale = (body.locale ?? 'fr') as AppLocale
+      const mapped = mapAiChatError(err, locale)
+      await this.aiErrors.record({
+        requestId,
+        tenantId,
+        userId: req.user.sub,
+        feature: 'assistant',
+        code: mapped.code,
+        message: mapped.message,
+        details: mapped.details,
+      })
       write({
         type: 'error',
-        code: httpErr.response?.code,
-        message:
-          httpErr.response?.message ||
-          httpErr.message ||
-          'Erreur assistant IA',
+        code: mapped.code,
+        message: mapped.message,
+        requestId,
       })
     } finally {
       if (!res.writableEnded) res.end()
@@ -542,5 +555,45 @@ export class AiController {
         rows.flatMap((row) => sanitizePermissionKeys(row.team.permissions)),
       ),
     ]
+  }
+}
+
+function mapAiChatError(
+  err: unknown,
+  locale: AppLocale,
+): { code: SafeErrorCode; message: string; details: string } {
+  const httpErr = err as {
+    status?: number
+    response?: { code?: string; message?: string | string[] }
+    message?: string
+    code?: string
+  }
+  const rawCode = String(
+    httpErr.response?.code || httpErr.code || '',
+  ).toUpperCase()
+  const rawMsg =
+    typeof httpErr.response?.message === 'string'
+      ? httpErr.response.message
+      : httpErr.message || ''
+
+  let code: SafeErrorCode = 'AI_UNAVAILABLE'
+  if (rawCode === 'AI_QUOTA_EXCEEDED' || /quota|limit/i.test(rawMsg)) {
+    code = 'AI_QUOTA_EXCEEDED'
+  } else if (rawCode === 'AI_ACCESS_DENIED' || httpErr.status === 403) {
+    code = 'AI_ACCESS_DENIED'
+  } else if (rawCode === 'AI_DISABLED' || /disabled|coming soon/i.test(rawMsg)) {
+    code = 'AI_DISABLED'
+  } else if (/timeout|ETIMEDOUT|AbortError/i.test(rawMsg + rawCode)) {
+    code = 'AI_PROVIDER_TIMEOUT'
+  } else if (
+    /unavailable|ECONNREFUSED|ENOTFOUND|provider/i.test(rawMsg + rawCode)
+  ) {
+    code = 'AI_PROVIDER_UNAVAILABLE'
+  }
+
+  return {
+    code,
+    message: safeMessage(code, locale),
+    details: `${rawCode || 'ERR'} ${rawMsg}`.slice(0, 2000),
   }
 }

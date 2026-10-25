@@ -36,7 +36,8 @@ describe('AI intents permissions', () => {
 
   it('returns no_permission reply text from library fallback', () => {
     const lib = loadIntentLibrary()
-    expect(lib.fallback.no_permission_reply.fr).toMatch(/droits/i)
-    expect(lib.fallback.no_permission_reply.en).toMatch(/permission/i)
+    expect(lib).not.toBeNull()
+    expect(lib!.fallback.no_permission_reply.fr).toMatch(/droits/i)
+    expect(lib!.fallback.no_permission_reply.en).toMatch(/permission/i)
   })
 })

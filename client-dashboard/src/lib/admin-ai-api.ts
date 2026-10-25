@@ -302,3 +302,28 @@ export function patchAiIntent(
     body: JSON.stringify(body),
   })
 }
+
+export type AiErrorEventRow = {
+  id: string
+  requestId: string
+  tenantId: string | null
+  userId: string | null
+  feature: string
+  code: string
+  message: string
+  details: string | null
+  createdAt: string
+}
+
+export function listAiErrors(
+  token: string,
+  opts?: { limit?: number; code?: string; tenantId?: string; sinceHours?: number },
+) {
+  const qs = new URLSearchParams()
+  if (opts?.limit) qs.set('limit', String(opts.limit))
+  if (opts?.code) qs.set('code', opts.code)
+  if (opts?.tenantId) qs.set('tenantId', opts.tenantId)
+  if (opts?.sinceHours) qs.set('sinceHours', String(opts.sinceHours))
+  const suffix = qs.toString() ? `?${qs}` : ''
+  return apiFetch<AiErrorEventRow[]>(`/platform/ai/errors${suffix}`, { token })
+}

@@ -10,13 +10,14 @@ type AskAiDotsCanvasProps = {
 }
 
 const GAP = 22
-const POINTER_GLOW_R = 140
-const IDLE_GLOW_R = 110
-const LERP = 0.12
-const FADE_MS = 400
-const POINTER_STOP_MS = 2000
-const IDLE_DRIFT_R = 20
-const IDLE_PERIOD_S = 12
+/** Glow pointeur — rayon type Cloudflare (large, soft). */
+const POINTER_GLOW_R = 175
+const IDLE_GLOW_R = 130
+const LERP = 0.16
+const FADE_MS = 320
+const POINTER_STOP_MS = 2200
+const IDLE_DRIFT_R = 18
+const IDLE_PERIOD_S = 14
 const ORANGE = { r: 252, g: 90, b: 49 }
 const TEXT_MASK_SEL = '.ask-ai-hero-copy'
 
@@ -46,7 +47,6 @@ export function AskAiDotsCanvas({
     let dark = document.documentElement.classList.contains('dark')
     let base: HTMLCanvasElement | null = null
     let baseCtx: CanvasRenderingContext2D | null = null
-    let prevDirty: { x: number; y: number; w: number; h: number } | null = null
     let t0 = performance.now()
     let raf = 0
     let lastFrame = performance.now()
@@ -71,7 +71,8 @@ export function AskAiDotsCanvas({
     }
 
     const baseChannel = () => (dark ? 255 : 0)
-    const baseAlpha = () => (dark ? 0.06 : 0.07)
+    /** Alphas un cran plus lisibles (fond modal sombre). */
+    const baseAlpha = () => (dark ? 0.09 : 0.08)
 
     const idlePos = (now: number) => {
       const ax = idleAnchor.x * w
@@ -157,37 +158,16 @@ export function AskAiDotsCanvas({
       ctx.setTransform(1, 0, 0, 1, 0, 0)
       ctx.clearRect(0, 0, canvas.width, canvas.height)
       ctx.drawImage(base, 0, 0)
-      prevDirty = null
     }
 
-    const blitBase = (rx: number, ry: number, rw: number, rh: number) => {
+    /** Redraw complet base + glow — évite les points fantômes du dirty-region. */
+    const paintFrame = (cx: number, cy: number, strength: number, rMax: number) => {
       if (!base) return
-      const x = Math.max(0, Math.floor(rx))
-      const y = Math.max(0, Math.floor(ry))
-      const ww = Math.min(w - x, Math.ceil(rw))
-      const hh = Math.min(h - y, Math.ceil(rh))
-      if (ww <= 0 || hh <= 0) return
       ctx.setTransform(1, 0, 0, 1, 0, 0)
-      ctx.drawImage(
-        base,
-        Math.floor(x * dpr),
-        Math.floor(y * dpr),
-        Math.ceil(ww * dpr),
-        Math.ceil(hh * dpr),
-        Math.floor(x * dpr),
-        Math.floor(y * dpr),
-        Math.ceil(ww * dpr),
-        Math.ceil(hh * dpr),
-      )
-    }
-
-    const glowBounds = (cx: number, cy: number, r: number) => {
-      const pad = r + 6
-      return { x: cx - pad, y: cy - pad, w: pad * 2, h: pad * 2 }
-    }
-
-    const drawGlow = (cx: number, cy: number, strength: number, rMax: number) => {
+      ctx.clearRect(0, 0, canvas.width, canvas.height)
+      ctx.drawImage(base, 0, 0)
       if (strength < 0.02) return
+
       const r2 = rMax * rMax
       const ch = baseChannel()
       const ba = baseAlpha()
@@ -195,30 +175,32 @@ export function AskAiDotsCanvas({
       const y0 = Math.floor((cy - rMax) / GAP) * GAP + GAP / 2
 
       for (let y = y0; y <= cy + rMax + GAP; y += GAP) {
-        if (y < -1 || y > h + 1) continue
+        if (y < 0 || y > h) continue
         for (let x = x0; x <= cx + rMax + GAP; x += GAP) {
-          if (x < -1 || x > w + 1) continue
+          if (x < 0 || x > w) continue
           const mf = maskFactor(x, y)
           if (mf < 0.04) continue
           const dx = x - cx
           const dy = y - cy
           const d2 = dx * dx + dy * dy
           if (d2 > r2) continue
-          const falloff = 1 - Math.sqrt(d2) / rMax
-          const glowA = 0.5 * falloff * strength
-          if (glowA < 0.01) continue
+          // Falloff doux (ease-out)
+          const t = 1 - Math.sqrt(d2) / rMax
+          const falloff = t * t * (3 - 2 * t)
           const mix = Math.min(1, falloff * strength)
-          const size = 1 + 0.6 * mix // 1 → 1.6 CSS px
+          // Seuil : évite les points « blancs » trop visibles en périphérie
+          if (mix < 0.12) continue
+          const size = 1 + 0.85 * mix
           const r = Math.round(ch + (ORANGE.r - ch) * mix)
           const g = Math.round(ch + (ORANGE.g - ch) * mix)
           const b = Math.round(ch + (ORANGE.b - ch) * mix)
-          const alpha = (ba + (glowA - ba) * mix) * mf
+          const alpha = (ba + (0.62 - ba) * mix) * mf
           fillDot(
             ctx,
             x,
             y,
             size,
-            `rgba(${r},${g},${b},${Math.min(0.55, Math.max(0, alpha)).toFixed(4)})`,
+            `rgba(${r},${g},${b},${Math.min(0.7, Math.max(0, alpha)).toFixed(4)})`,
           )
         }
       }
@@ -317,30 +299,7 @@ export function AskAiDotsCanvas({
       }
 
       const activeR = ptr.mode === 'pointer' ? POINTER_GLOW_R : IDLE_GLOW_R
-      const next = glowBounds(ptr.x, ptr.y, activeR)
-      // Clear + restaure la base (évite l’accumulation alpha source-over)
-      const union = prevDirty
-        ? {
-            x: Math.min(prevDirty.x, next.x),
-            y: Math.min(prevDirty.y, next.y),
-            w:
-              Math.max(prevDirty.x + prevDirty.w, next.x + next.w) -
-              Math.min(prevDirty.x, next.x),
-            h:
-              Math.max(prevDirty.y + prevDirty.h, next.y + next.h) -
-              Math.min(prevDirty.y, next.y),
-          }
-        : next
-      ctx.setTransform(1, 0, 0, 1, 0, 0)
-      ctx.clearRect(
-        Math.floor(union.x * dpr),
-        Math.floor(union.y * dpr),
-        Math.ceil(union.w * dpr) + 1,
-        Math.ceil(union.h * dpr) + 1,
-      )
-      blitBase(union.x, union.y, union.w, union.h)
-      drawGlow(ptr.x, ptr.y, ptr.strength, activeR)
-      prevDirty = next
+      paintFrame(ptr.x, ptr.y, ptr.strength, activeR)
 
       const settled =
         !motionEnabled &&

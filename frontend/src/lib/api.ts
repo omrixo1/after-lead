@@ -9,12 +9,21 @@ const CLIENT_FETCH_TIMEOUT_MS = 30_000
 export class ApiError extends Error {
   readonly status: number
   readonly body?: unknown
+  readonly code?: string
+  readonly requestId?: string
 
-  constructor(status: number, message: string, body?: unknown) {
+  constructor(
+    status: number,
+    message: string,
+    body?: unknown,
+    meta?: { code?: string; requestId?: string },
+  ) {
     super(message)
     this.name = 'ApiError'
     this.status = status
     this.body = body
+    this.code = meta?.code
+    this.requestId = meta?.requestId
   }
 }
 
@@ -176,6 +185,18 @@ export async function apiFetch<T>(
 
   if (!res.ok) {
     let msg = resolveErrorMessage(body, res.statusText)
+    const bodyObj =
+      body && typeof body === 'object' ? (body as Record<string, unknown>) : null
+    const code = typeof bodyObj?.code === 'string' ? bodyObj.code : undefined
+    const requestId =
+      (typeof bodyObj?.requestId === 'string' ? bodyObj.requestId : undefined) ||
+      res.headers.get('x-request-id') ||
+      undefined
+
+    // Never surface stack / paths from accidental leaky messages
+    if (/\/Users\/|node_modules|ENOENT|at\s+\S+\s+\(/.test(msg)) {
+      msg = 'Une erreur est survenue. Réessayez dans un instant.'
+    }
 
     if (res.status === 502 || res.status === 503) {
       const fromBody = messageFromBody(body)
@@ -186,13 +207,11 @@ export async function apiFetch<T>(
         fromBody === 'Service Unavailable'
 
       if (trivial502503) {
-        msg = import.meta.env.DEV
-          ? '502/503 — Proxy Vite : backend injoignable (Nest arrêté ou VITE_DEV_API_PROXY incorrect — défaut http://localhost:5001). cd backend && npm run start:dev.'
-          : 'Service temporairement indisponible. Réessayez dans un instant.'
+        msg = 'Service temporairement indisponible. Réessayez dans un instant.'
       }
     }
 
-    throw new ApiError(res.status, msg, body)
+    throw new ApiError(res.status, msg, body, { code, requestId })
   }
 
   return body as T

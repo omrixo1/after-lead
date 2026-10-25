@@ -31,6 +31,14 @@ import { getAppLocale, useI18n } from '@/lib/i18n'
 
 export type UiMessage = AiMessage & { streaming?: boolean }
 
+export type AskAiErrorState = {
+  message: string
+  code?: string
+  requestId?: string
+  /** Last user text + mentions for retry. */
+  retryPayload?: { text: string; mentions: AiEntity[] }
+}
+
 type AskAiSessionValue = {
   history: AiConversationSummary[]
   conversationId: string | null
@@ -39,8 +47,9 @@ type AskAiSessionValue = {
   draft: string
   setDraft: (v: string) => void
   generating: boolean
-  error: string | null
-  setError: (v: string | null) => void
+  error: AskAiErrorState | null
+  setError: (v: AskAiErrorState | null) => void
+  retryLast: () => Promise<void>
   mentions: AiMentionItem[]
   firstName: string
   quota: AiQuota | null
@@ -68,7 +77,7 @@ export function AskAiSessionProvider({ children }: { children: ReactNode }) {
   const [messages, setMessages] = useState<UiMessage[]>([])
   const [title, setTitle] = useState('Nouvelle conversation')
   const [generating, setGenerating] = useState(false)
-  const [error, setError] = useState<string | null>(null)
+  const [error, setError] = useState<AskAiErrorState | null>(null)
   const [mentions, setMentions] = useState<AiMentionItem[]>([])
   const [draft, setDraft] = useState('')
   const [quota, setQuota] = useState<AiQuota | null>(null)
@@ -233,11 +242,13 @@ export function AskAiSessionProvider({ children }: { children: ReactNode }) {
             void reloadHistory()
             void reloadQuota()
           } else if (ev.type === 'error') {
-            const msg =
-              ev.code === 'AI_QUOTA_EXCEEDED'
-                ? ev.message || t('assistant.quotaDailyExceeded')
-                : ev.message || t('assistant.error')
-            setError(msg)
+            const msg = friendlyAiErrorMessage(ev.code, ev.message, t)
+            setError({
+              message: msg,
+              code: ev.code,
+              requestId: ev.requestId,
+              retryPayload: { text, mentions: picked },
+            })
             setMessages((prev) => prev.filter((m) => m.id !== streamId))
             if (ev.code === 'AI_QUOTA_EXCEEDED') void reloadQuota()
           }
@@ -248,6 +259,13 @@ export function AskAiSessionProvider({ children }: { children: ReactNode }) {
     },
     [token, generating, conversationId, location.pathname, reloadHistory, reloadQuota, t],
   )
+
+  const retryLast = useCallback(async () => {
+    const payload = error?.retryPayload
+    if (!payload) return
+    setError(null)
+    await send(payload.text, payload.mentions)
+  }, [error, send])
 
   const rename = useCallback(
     async (id: string, next: string) => {
@@ -291,6 +309,7 @@ export function AskAiSessionProvider({ children }: { children: ReactNode }) {
       generating,
       error,
       setError,
+      retryLast,
       mentions,
       firstName,
       quota,
@@ -314,6 +333,7 @@ export function AskAiSessionProvider({ children }: { children: ReactNode }) {
       draft,
       generating,
       error,
+      retryLast,
       mentions,
       firstName,
       quota,
@@ -336,6 +356,39 @@ export function AskAiSessionProvider({ children }: { children: ReactNode }) {
       {children}
     </AskAiSessionContext.Provider>
   )
+}
+
+function friendlyAiErrorMessage(
+  code: string | undefined,
+  serverMessage: string | undefined,
+  t: (key: Parameters<ReturnType<typeof useI18n>['t']>[0]) => string,
+): string {
+  if (typeof navigator !== 'undefined' && !navigator.onLine) {
+    return t('assistant.errorNetwork')
+  }
+  switch (code) {
+    case 'AI_QUOTA_EXCEEDED':
+      return t('assistant.quotaDailyExceeded')
+    case 'AI_ACCESS_DENIED':
+      return t('assistant.errorNoPermission')
+    case 'AI_DISABLED':
+      return t('assistant.errorDisabled')
+    case 'AI_PROVIDER_TIMEOUT':
+      return t('assistant.errorTimeout')
+    case 'AI_PROVIDER_UNAVAILABLE':
+      return t('assistant.errorUnavailable')
+    case 'NETWORK_ERROR':
+      return t('assistant.errorNetwork')
+    default:
+      break
+  }
+  if (
+    serverMessage &&
+    !/\/Users\/|ENOENT|node_modules|at\s+\S+\s+\(/.test(serverMessage)
+  ) {
+    return serverMessage
+  }
+  return t('assistant.errorRetry')
 }
 
 export function useAskAiSession() {

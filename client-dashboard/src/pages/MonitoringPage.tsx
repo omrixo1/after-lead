@@ -4,6 +4,7 @@ import { Loader2 } from 'lucide-react'
 import { useAuth } from '@/auth/auth-context'
 import { fetchAppReceipts, retryAppReceipt, type WebhookReceiptRow } from '@/lib/apps-api'
 import { fetchPlatformTenantConnections, fetchPlatformTenants } from '@/lib/platform-tenants-api'
+import { listAiErrors, type AiErrorEventRow } from '@/lib/admin-ai-api'
 import { apiFetch } from '@/lib/api'
 import { Button } from '@/components/ui/button'
 import { PageHeader } from '@afterlead/ui'
@@ -66,21 +67,24 @@ export function MonitoringPage() {
   const [payload, setPayload] = useState<string | null>(null)
   const [intigoRegions, setIntigoRegions] = useState<CarrierRegionRow[]>([])
   const [regionDraft, setRegionDraft] = useState<Record<string, { gov: string; delegation: string }>>({})
+  const [aiErrors, setAiErrors] = useState<AiErrorEventRow[]>([])
 
   useEffect(() => {
     if (!token) return
     void (async () => {
       try {
-        const [alertRes, cbRes] = await Promise.all([
+        const [alertRes, cbRes, aiErrRes] = await Promise.all([
           apiFetch<{ alerts: AppsAlert[] }>('/platform/apps/alerts', { token }).catch(() => ({
             alerts: [] as AppsAlert[],
           })),
           apiFetch<WebhookCallbacksResponse>('/platform/apps/webhook-callbacks', { token }).catch(
             () => null,
           ),
+          listAiErrors(token, { limit: 50, sinceHours: 168 }).catch(() => [] as AiErrorEventRow[]),
         ])
         setAlerts(alertRes.alerts ?? [])
         setCallbacks(cbRes)
+        setAiErrors(aiErrRes ?? [])
 
         const regionsRes = await apiFetch<{ items: CarrierRegionRow[] }>(
           '/platform/apps/intigo/regions/unmatched',
@@ -122,10 +126,48 @@ export function MonitoringPage() {
   return (
     <div className="space-y-4">
       <PageHeader
-        title="Monitoring webhooks"
-        subtitle="Callbacks Shopify vs PUBLIC_API_URL · FAILED / DEAD en premier"
+        title="Monitoring"
+        subtitle="Webhooks · callbacks · erreurs IA"
         className="mb-0"
       />
+
+      <section className="space-y-2 rounded-2xl border border-neutral-200 bg-white p-3 dark:border-neutral-800 dark:bg-neutral-900">
+        <h2 className="text-sm font-semibold">Erreurs IA</h2>
+        <p className="text-[12px] text-neutral-500">
+          Journal des échecs assistant (7 derniers jours) — code, réf. requête, détails serveur.
+        </p>
+        <ul className="divide-y divide-neutral-100 dark:divide-neutral-800">
+          {aiErrors.map((e) => (
+            <li key={e.id} className="px-1 py-2 text-[13px]">
+              <div className="flex flex-wrap items-baseline justify-between gap-2">
+                <p className="font-medium">
+                  <span className="rounded bg-neutral-100 px-1.5 py-0.5 font-mono text-[11px] dark:bg-neutral-800">
+                    {e.code}
+                  </span>{' '}
+                  {e.message}
+                </p>
+                <span className="text-[11px] text-neutral-500">
+                  {new Date(e.createdAt).toLocaleString('fr-TN')}
+                </span>
+              </div>
+              <p className="mt-0.5 text-[11px] text-neutral-500">
+                réf. <span className="font-mono">{e.requestId}</span>
+                {e.tenantId ? ` · tenant ${e.tenantId.slice(0, 8)}…` : ''}
+                {e.userId ? ` · user ${e.userId.slice(0, 8)}…` : ''}
+                {` · ${e.feature}`}
+              </p>
+              {e.details ? (
+                <pre className="mt-1 max-h-24 overflow-auto rounded-md bg-neutral-50 p-2 text-[10px] text-neutral-600 dark:bg-neutral-950 dark:text-neutral-400">
+                  {e.details}
+                </pre>
+              ) : null}
+            </li>
+          ))}
+          {!aiErrors.length ? (
+            <li className="py-3 text-[12px] text-neutral-500">Aucune erreur IA récente</li>
+          ) : null}
+        </ul>
+      </section>
 
       {callbacks ? (
         <section className="space-y-2 rounded-2xl border border-neutral-200 bg-white p-3 dark:border-neutral-800 dark:bg-neutral-900">

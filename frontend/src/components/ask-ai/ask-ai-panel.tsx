@@ -14,6 +14,7 @@ import { useLocation } from 'react-router-dom'
 
 import { AskAiComposer } from '@/components/ask-ai/ask-ai-composer'
 import { AskAiDotsCanvas } from '@/components/ask-ai/ask-ai-dots-canvas'
+import { AskAiErrorBubble } from '@/components/ask-ai/ask-ai-error-bubble'
 import { useAskAiHost } from '@/components/ask-ai/ask-ai-host-context'
 import { AskAiMark3d, AskAiSparkleIcon } from '@/components/ask-ai/ask-ai-mark-3d'
 import { AskAiMessageList } from '@/components/ask-ai/ask-ai-message-list'
@@ -103,7 +104,12 @@ export function AskAiPanel() {
 
   const panelInner = (
     <>
-      <header className="ask-ai-panel-header flex shrink-0 items-center gap-1 px-3 pb-1 pt-2">
+      <AskAiDotsCanvas
+        active={open}
+        idleAnchor={{ x: 0.42, y: 0.22 }}
+        className="pointer-events-none absolute inset-0 z-0"
+      />
+      <header className="ask-ai-panel-header relative z-20 flex shrink-0 items-center gap-1 bg-transparent px-3 pb-1 pt-2">
           <div className="relative min-w-0 flex-1">
             <button
               type="button"
@@ -200,12 +206,7 @@ export function AskAiPanel() {
           </Button>
         </header>
 
-      <div className="relative flex min-h-0 flex-1 flex-col">
-        <AskAiDotsCanvas
-          active={open}
-          idleAnchor={{ x: 0.38, y: 0.2 }}
-          className="pointer-events-none absolute inset-0 z-0"
-        />
+      <div className="relative z-10 flex min-h-0 flex-1 flex-col">
         <motion.div
           className="relative z-10 flex min-h-0 flex-1 flex-col"
           initial={motionEnabled ? { opacity: 0, y: 6 } : false}
@@ -325,12 +326,11 @@ export function AskAiPanel() {
           </AnimatePresence>
 
           {session.error ? (
-            <p
-              className="mx-auto mt-3 max-w-xl rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-[12px] text-red-700 dark:border-red-900 dark:bg-red-950/40 dark:text-red-200"
-              role="alert"
-            >
-              {session.error}
-            </p>
+            <AskAiErrorBubble
+              className="mx-auto mt-3 max-w-xl"
+              error={session.error}
+              onRetry={() => void session.retryLast()}
+            />
           ) : null}
         </div>
 

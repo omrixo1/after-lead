@@ -1,0 +1,71 @@
+import { BadRequestException, HttpException, HttpStatus } from '@nestjs/common'
+
+import { GlobalHttpExceptionFilter } from './http-exception.filter'
+import type { RequestWithId } from '../request-id'
+
+function mockHost(req: Partial<RequestWithId> = {}) {
+  const json = jest.fn()
+  const status = jest.fn().mockReturnValue({ json })
+  const response = { status }
+  const request = {
+    method: 'GET',
+    url: '/test',
+    headers: {},
+    query: {},
+    requestId: 'abc12345',
+    ...req,
+  }
+  return {
+    host: {
+      switchToHttp: () => ({
+        getResponse: () => response,
+        getRequest: () => request,
+      }),
+    } as never,
+    json,
+    status,
+  }
+}
+
+describe('GlobalHttpExceptionFilter', () => {
+  const filter = new GlobalHttpExceptionFilter()
+
+  it('returns safe payload with requestId and no stack/paths', () => {
+    const { host, json, status } = mockHost()
+    const err = new Error(
+      'ENOENT: no such file or directory, open \'/Users/mac/Desktop/ERP/backend/src/secret.json\'\n    at Object.openSync (node:fs:1:1)',
+    )
+    filter.catch(err, host)
+    expect(status).toHaveBeenCalledWith(HttpStatus.INTERNAL_SERVER_ERROR)
+    const body = json.mock.calls[0][0] as Record<string, unknown>
+    expect(body.requestId).toBe('abc12345')
+    expect(body.code).toBe('INTERNAL_ERROR')
+    expect(String(body.message)).not.toMatch(/\/Users\//)
+    expect(String(body.message)).not.toMatch(/ENOENT/)
+    expect(JSON.stringify(body)).not.toMatch(/node:fs/)
+    expect(body).not.toHaveProperty('stack')
+  })
+
+  it('maps HttpException codes without leaking internals', () => {
+    const { host, json, status } = mockHost()
+    filter.catch(
+      new HttpException(
+        { code: 'AI_QUOTA_EXCEEDED', message: 'quota' },
+        HttpStatus.TOO_MANY_REQUESTS,
+      ),
+      host,
+    )
+    expect(status).toHaveBeenCalledWith(HttpStatus.TOO_MANY_REQUESTS)
+    const body = json.mock.calls[0][0] as Record<string, unknown>
+    expect(body.code).toBe('AI_QUOTA_EXCEEDED')
+    expect(body.requestId).toBe('abc12345')
+  })
+
+  it('keeps short validation messages', () => {
+    const { host, json } = mockHost()
+    filter.catch(new BadRequestException('email must be an email'), host)
+    const body = json.mock.calls[0][0] as Record<string, unknown>
+    expect(body.code).toBe('VALIDATION_ERROR')
+    expect(String(body.message)).toMatch(/email/i)
+  })
+})

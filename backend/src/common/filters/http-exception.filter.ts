@@ -1,0 +1,136 @@
+import {
+  ArgumentsHost,
+  Catch,
+  ExceptionFilter,
+  HttpException,
+  HttpStatus,
+  Logger,
+} from '@nestjs/common'
+import type { Response } from 'express'
+
+import {
+  getRequestId,
+  type RequestWithId,
+} from '../request-id'
+import {
+  mapStatusToCode,
+  safeMessage,
+  sanitizePublicDetail,
+  type AppLocale,
+  type SafeErrorCode,
+} from '../safe-error-messages'
+
+type ExceptionBody = {
+  statusCode: number
+  code: SafeErrorCode
+  message: string
+  requestId: string
+  /** Never include stack / paths. Optional sanitized hint only. */
+  detail?: string
+  retryAfter?: number
+}
+
+function pickLocale(req: RequestWithId): AppLocale {
+  const q = typeof req.query?.locale === 'string' ? req.query.locale : ''
+  const header = String(req.headers['accept-language'] ?? '')
+  const raw = q || header.split(',')[0] || 'fr'
+  if (raw.startsWith('en')) return 'en'
+  if (raw.startsWith('ar')) return 'ar'
+  return 'fr'
+}
+
+function extractCode(
+  exception: unknown,
+  status: number,
+): SafeErrorCode {
+  if (exception instanceof HttpException) {
+    const res = exception.getResponse()
+    if (typeof res === 'object' && res && 'code' in res) {
+      const code = String((res as { code: unknown }).code)
+      const known: SafeErrorCode[] = [
+        'INTERNAL_ERROR',
+        'VALIDATION_ERROR',
+        'UNAUTHORIZED',
+        'FORBIDDEN',
+        'NOT_FOUND',
+        'CONFLICT',
+        'RATE_LIMITED',
+        'NETWORK_ERROR',
+        'AI_DISABLED',
+        'AI_QUOTA_EXCEEDED',
+        'AI_ACCESS_DENIED',
+        'AI_PROVIDER_TIMEOUT',
+        'AI_PROVIDER_UNAVAILABLE',
+        'AI_UNAVAILABLE',
+      ]
+      if (known.includes(code as SafeErrorCode)) return code as SafeErrorCode
+    }
+  }
+  return mapStatusToCode(status)
+}
+
+@Catch()
+export class GlobalHttpExceptionFilter implements ExceptionFilter {
+  private readonly logger = new Logger('HttpException')
+
+  catch(exception: unknown, host: ArgumentsHost) {
+    const ctx = host.switchToHttp()
+    const response = ctx.getResponse<Response>()
+    const request = ctx.getRequest<RequestWithId>()
+    const requestId = getRequestId(request)
+    const locale = pickLocale(request)
+
+    let status = HttpStatus.INTERNAL_SERVER_ERROR
+    let rawMessage: unknown
+    let retryAfter: number | undefined
+
+    if (exception instanceof HttpException) {
+      status = exception.getStatus()
+      const body = exception.getResponse()
+      if (typeof body === 'string') rawMessage = body
+      else if (body && typeof body === 'object') {
+        const o = body as Record<string, unknown>
+        rawMessage = o.message ?? o.error
+        if (typeof o.retryAfter === 'number') retryAfter = o.retryAfter
+      }
+    } else if (exception instanceof Error) {
+      rawMessage = exception.message
+    }
+
+    const code = extractCode(exception, status)
+    // Prefer known safe messages for mapped codes; keep HttpException message
+    // only when it's already a short user-facing string without paths.
+    let message = safeMessage(code, locale)
+    if (
+      code !== 'INTERNAL_ERROR' &&
+      typeof rawMessage === 'string' &&
+      rawMessage.length > 0 &&
+      rawMessage.length < 220 &&
+      !/[\\/]Users[\\/]|node_modules|ENOENT|at\s+\S+\s+\(/.test(rawMessage)
+    ) {
+      message = rawMessage
+    }
+
+    const detail = sanitizePublicDetail(
+      typeof rawMessage === 'string' ? rawMessage : undefined,
+    )
+
+    // Full server-side log (stack, paths OK here)
+    const errObj = exception instanceof Error ? exception : new Error(String(exception))
+    this.logger.error(
+      `[${requestId}] ${request.method} ${request.url} → ${status} ${code}: ${errObj.message}`,
+      errObj.stack,
+    )
+
+    const payload: ExceptionBody = {
+      statusCode: status,
+      code,
+      message,
+      requestId,
+    }
+    if (detail && detail !== message) payload.detail = detail
+    if (retryAfter != null) payload.retryAfter = retryAfter
+
+    response.status(status).json(payload)
+  }
+}

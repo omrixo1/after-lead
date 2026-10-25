@@ -2787,6 +2787,25 @@ model AiUnmatchedQuery {
   @@index([hitCount, lastSeenAt])
 }
 
+/// Erreurs IA pour Monitoring admin (détails serveur, code safe côté client).
+model AiErrorEvent {
+  id         String   @id @default(cuid())
+  requestId  String
+  tenantId   String?
+  userId     String?
+  feature    String   @default("assistant")
+  code       String
+  message    String
+  /// Détails techniques (stack tronquée, provider) — admin only.
+  details    String?
+  createdAt  DateTime @default(now())
+
+  @@index([createdAt])
+  @@index([code, createdAt])
+  @@index([tenantId, createdAt])
+  @@index([requestId])
+}
+
 enum UpsellPointKind {
   QUANTITY_UPSELL
   CROSS_SELL

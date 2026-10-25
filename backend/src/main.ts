@@ -5,7 +5,9 @@ import express from 'express'
 
 import { AppModule } from './app.module'
 import type { RequestWithRawBody } from './common/raw-body'
+import { GlobalHttpExceptionFilter } from './common/filters/http-exception.filter'
 import { ThrottlerExceptionFilter } from './common/filters/throttler-exception.filter'
+import { requestIdMiddleware } from './common/request-id'
 import { isOriginAllowedForPath } from './cors-origins'
 
 async function bootstrap() {
@@ -41,8 +43,9 @@ async function bootstrap() {
       )
       res.header(
         'Access-Control-Allow-Headers',
-        'Content-Type, Authorization, x-api-key',
+        'Content-Type, Authorization, x-api-key, x-request-id',
       )
+      res.header('Access-Control-Expose-Headers', 'x-request-id')
     }
     if (req.method === 'OPTIONS') {
       res.status(204).end()
@@ -50,6 +53,7 @@ async function bootstrap() {
     }
     next()
   })
+  app.use(requestIdMiddleware)
   app.useGlobalPipes(
     new ValidationPipe({
       whitelist: true,
@@ -57,7 +61,10 @@ async function bootstrap() {
       transform: true,
     }),
   )
-  app.useGlobalFilters(new ThrottlerExceptionFilter())
+  app.useGlobalFilters(
+    new GlobalHttpExceptionFilter(),
+    new ThrottlerExceptionFilter(),
+  )
   const port = Number(process.env.PORT) || 5001
   try {
     await app.listen(port)

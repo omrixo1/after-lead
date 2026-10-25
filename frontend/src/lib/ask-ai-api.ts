@@ -91,7 +91,7 @@ export type AiStreamEvent =
       links?: AiIntentLink[]
       followups?: AiIntentFollowup[]
     }
-  | { type: 'error'; message: string; code?: string }
+  | { type: 'error'; message: string; code?: string; requestId?: string }
 
 export type AiDataScopes = {
   help: boolean
@@ -247,20 +247,35 @@ export async function streamAiChat(args: {
   })
 
   if (!res.ok || !res.body) {
-    let message = 'Assistant error'
+    let message =
+      'Je n’ai pas pu répondre pour le moment. Réessayez dans un instant.'
     let code: string | undefined
+    let requestId: string | undefined =
+      res.headers.get('x-request-id') ?? undefined
     try {
       const j = (await res.json()) as {
         message?: string
         code?: string
-        reason?: string
+        requestId?: string
       }
-      message = j.message || message
+      if (j.message && !/\/Users\/|ENOENT|node_modules/.test(j.message)) {
+        message = j.message
+      }
       code = j.code
+      requestId = j.requestId || requestId
     } catch {
       /* ignore */
     }
-    args.onEvent({ type: 'error', message, code })
+    if (!navigator.onLine) {
+      args.onEvent({
+        type: 'error',
+        code: 'NETWORK_ERROR',
+        message: 'Connexion indisponible. Vérifiez votre réseau.',
+        requestId,
+      })
+      return
+    }
+    args.onEvent({ type: 'error', message, code, requestId })
     return
   }
 

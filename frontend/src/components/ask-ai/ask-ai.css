@@ -74,7 +74,8 @@
 .ask-ai-panel-header {
   position: relative;
   z-index: 20;
-  background-color: var(--ask-ai-bg);
+  /* Transparent pour laisser voir la grille de points derrière */
+  background-color: transparent;
 }
 
 @keyframes ask-ai-float {

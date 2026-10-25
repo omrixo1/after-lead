@@ -54,8 +54,11 @@ export function matchIntent(
     overrides?: Parameters<typeof applyOverrides>[1]
   },
 ): IntentMatchResult {
-  const threshold = matchThreshold()
   const intents = listIntents()
+  if (!intents.length) {
+    return { kind: 'unmatched', bestScore: 0 }
+  }
+  const threshold = matchThreshold()
   let best: {
     intent: IntentDef
     score: number

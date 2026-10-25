@@ -15,8 +15,9 @@ describe('AI intents fast-path', () => {
 
   it('loads the library with match_threshold 0.82', () => {
     const lib = loadIntentLibrary()
-    expect(lib.conventions.match_threshold).toBe(0.82)
-    expect(lib.intents.length).toBeGreaterThan(50)
+    expect(lib).not.toBeNull()
+    expect(lib!.conventions.match_threshold).toBe(0.82)
+    expect(lib!.intents.length).toBeGreaterThan(50)
   })
 
   it('normalizes accents, Arabic and Darija latin digits', () => {

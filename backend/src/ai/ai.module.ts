@@ -16,8 +16,10 @@ import { PlatformAiSettingsController } from './platform-ai-settings.controller'
 import { PlatformAiSettingsService } from './platform-ai-settings.service'
 import { PlatformAiUsageController } from './platform-ai-usage.controller'
 import { PlatformAiUsageService } from './platform-ai-usage.service'
+import { AiErrorLogService } from './ai-error-log.service'
 import { AiIntentsService } from './intents/ai-intents.service'
 import { PlatformAiIntentsController } from './intents/platform-ai-intents.controller'
+import { PlatformAiErrorsController } from './platform-ai-errors.controller'
 
 @Module({
   imports: [AppsModule, DashboardModule, PlatformAdminModule],
@@ -26,6 +28,7 @@ import { PlatformAiIntentsController } from './intents/platform-ai-intents.contr
     PlatformAiUsageController,
     PlatformAiSettingsController,
     PlatformAiIntentsController,
+    PlatformAiErrorsController,
   ],
   providers: [
     AiAccessService,
@@ -36,10 +39,17 @@ import { PlatformAiIntentsController } from './intents/platform-ai-intents.contr
     AiService,
     AiLlmClient,
     AiIntentsService,
+    AiErrorLogService,
     AiChatService,
     PlatformAiUsageService,
     PlatformAiSettingsService,
   ],
-  exports: [AiQuotaService, AiService, AiPlatformConfigService, AiAccessService],
+  exports: [
+    AiQuotaService,
+    AiService,
+    AiPlatformConfigService,
+    AiAccessService,
+    AiErrorLogService,
+  ],
 })
 export class AiModule {}
