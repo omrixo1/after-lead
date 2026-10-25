@@ -65,6 +65,7 @@ describe('ask-ai suggestions helpers', () => {
         { updatedAt: now.toISOString() },
         { updatedAt: y.toISOString() },
       ],
+      now,
     )
     expect(grouped.today).toHaveLength(1)
     expect(grouped.yesterday).toHaveLength(1)

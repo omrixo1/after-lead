@@ -27,7 +27,7 @@ export function AskAiMarkdown({
   }
 
   return (
-    <div className={cn('space-y-2 text-[13px] leading-5 text-neutral-800 dark:text-neutral-100', className)}>
+    <div className={cn('space-y-2 text-[13px] leading-5 text-[var(--ask-ai-fg)]', className)}>
       {parts.map((part, i) => {
         if (part.kind === 'entity') {
           const ent =
@@ -42,7 +42,7 @@ export function AskAiMarkdown({
               key={`e-${i}`}
               type="button"
               onClick={() => openEntity(ent)}
-              className="mx-0.5 inline-flex items-center rounded-md border border-neutral-200 bg-neutral-50 px-1.5 py-0.5 text-[12px] font-medium text-neutral-800 hover:bg-neutral-100 dark:border-white/10 dark:bg-white/5 dark:text-neutral-100 dark:hover:bg-white/10"
+              className="mx-0.5 inline-flex items-center rounded-md border border-[var(--ask-ai-border)] bg-[var(--ask-ai-card-hover)] px-1.5 py-0.5 text-[12px] font-medium text-[var(--ask-ai-fg)] hover:border-[color-mix(in_srgb,var(--brand-orange)_35%,var(--ask-ai-border))]"
             >
               {part.label}
             </button>
@@ -50,15 +50,15 @@ export function AskAiMarkdown({
         }
         if (part.kind === 'table') {
           return (
-            <div key={`t-${i}`} className="overflow-x-auto rounded-lg border border-neutral-200 dark:border-white/10">
+            <div key={`t-${i}`} className="overflow-x-auto rounded-lg border border-[var(--ask-ai-border)]">
               <table className="w-full text-left text-[12px]">
                 <tbody>
                   {part.rows.map((row, ri) => (
                     <tr
                       key={ri}
                       className={cn(
-                        ri === 0 && 'bg-neutral-50 font-medium dark:bg-white/5',
-                        'border-b border-neutral-100 last:border-0 dark:border-white/5',
+                        ri === 0 && 'bg-[var(--ask-ai-card-hover)] font-medium',
+                        'border-b border-[var(--ask-ai-border)] last:border-0',
                       )}
                     >
                       {row.map((cell, ci) => (
@@ -86,7 +86,7 @@ export function AskAiMarkdown({
               key={`${e.type}-${e.id}`}
               type="button"
               onClick={() => openEntity(e)}
-              className="inline-flex items-center rounded-full border border-neutral-200 px-2 py-0.5 text-[11px] text-neutral-600 hover:bg-neutral-50 dark:border-white/10 dark:text-neutral-300 dark:hover:bg-white/5"
+              className="inline-flex items-center rounded-full border border-[var(--ask-ai-border)] px-2 py-0.5 text-[11px] text-[var(--ask-ai-muted)] hover:bg-[var(--ask-ai-card-hover)] hover:text-[var(--ask-ai-fg)]"
             >
               {e.label}
             </button>
@@ -114,7 +114,7 @@ function formatInline(
       return (
         <code
           key={i}
-          className="rounded bg-neutral-100 px-1 py-0.5 text-[11px] dark:bg-white/10"
+          className="rounded bg-[var(--ask-ai-card-hover)] px-1 py-0.5 text-[11px]"
         >
           {b.slice(1, -1)}
         </code>

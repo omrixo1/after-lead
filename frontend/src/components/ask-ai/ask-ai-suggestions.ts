@@ -202,6 +202,7 @@ export function historyPeriod(iso: string, now = new Date()): HistoryPeriod {
 
 export function groupHistoryByPeriod<T extends { updatedAt: string }>(
   rows: T[],
+  now = new Date(),
 ): Record<HistoryPeriod, T[]> {
   const out: Record<HistoryPeriod, T[]> = {
     today: [],
@@ -209,7 +210,7 @@ export function groupHistoryByPeriod<T extends { updatedAt: string }>(
     week: [],
     older: [],
   }
-  for (const r of rows) out[historyPeriod(r.updatedAt)].push(r)
+  for (const r of rows) out[historyPeriod(r.updatedAt, now)].push(r)
   return out
 }
 

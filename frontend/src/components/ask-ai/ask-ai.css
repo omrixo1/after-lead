@@ -11,6 +11,11 @@
   --ask-ai-accent: var(--brand-orange);
   --ask-ai-accent-fg: #ffffff;
   --ask-ai-card-radius: 14px;
+  --ask-ai-msg-user-bg: #171717;
+  --ask-ai-msg-user-fg: #ffffff;
+  --ask-ai-msg-user-border: transparent;
+  --ask-ai-msg-assistant-bg: var(--ask-ai-card);
+  --ask-ai-msg-assistant-border: var(--ask-ai-border);
   background-color: var(--ask-ai-bg);
   color: var(--ask-ai-fg);
   border-inline-start: 1px solid var(--ask-ai-border);
@@ -24,6 +29,30 @@
   --ask-ai-card: #151517;
   --ask-ai-card-hover: #1c1c1f;
   --ask-ai-composer: #151517;
+  --ask-ai-msg-user-bg: #1c1c1f;
+  --ask-ai-msg-user-fg: #f5f5f5;
+  --ask-ai-msg-user-border: #2f2f33;
+  --ask-ai-msg-assistant-bg: #141416;
+  --ask-ai-msg-assistant-border: #26262a;
+}
+
+.ask-ai-msg-user {
+  background: var(--ask-ai-msg-user-bg);
+  color: var(--ask-ai-msg-user-fg);
+  border: 1px solid var(--ask-ai-msg-user-border);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.06);
+}
+
+.ask-ai-msg-assistant {
+  background: var(--ask-ai-msg-assistant-bg);
+  color: var(--ask-ai-fg);
+  border: 1px solid var(--ask-ai-msg-assistant-border);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.04);
+}
+
+.dark .ask-ai-msg-user,
+.dark .ask-ai-msg-assistant {
+  box-shadow: 0 1px 3px rgb(0 0 0 / 0.35);
 }
 
 /* Plein écran flottant : grand modal (backdrop + shell arrondi) */

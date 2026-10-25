@@ -45,14 +45,14 @@ export function AskAiMessageList({
                 : { duration: 0 }
             }
             className={cn(
-              'rounded-2xl px-3.5 py-3 will-change-transform',
+              'ask-ai-msg rounded-2xl px-3.5 py-3 text-[13px] leading-5 will-change-transform',
               m.role === 'user'
-                ? 'ms-8 bg-neutral-900 text-[13px] text-white dark:bg-white dark:text-neutral-900'
-                : 'me-2 border border-[var(--ask-ai-border)] bg-[var(--ask-ai-card)]',
+                ? 'ask-ai-msg-user ms-8'
+                : 'ask-ai-msg-assistant me-2',
             )}
           >
             {m.role === 'user' ? (
-              <p className="whitespace-pre-wrap">{m.content}</p>
+              <p className="whitespace-pre-wrap text-[inherit]">{m.content}</p>
             ) : (
               <>
                 {m.streaming && !m.content ? (
@@ -87,10 +87,10 @@ export function AskAiMessageList({
                   </div>
                 ) : null}
                 {!m.streaming && m.content ? (
-                  <div className="mt-2 flex items-center gap-1 border-t border-neutral-100 pt-2 dark:border-white/5">
+                  <div className="mt-2 flex items-center gap-1 border-t border-[var(--ask-ai-border)] pt-2">
                     <button
                       type="button"
-                      className="inline-flex items-center gap-1 rounded-md px-1.5 py-1 text-[11px] text-neutral-500 hover:bg-neutral-50 dark:hover:bg-white/5"
+                      className="inline-flex items-center gap-1 rounded-md px-1.5 py-1 text-[11px] text-[var(--ask-ai-muted)] hover:bg-[var(--ask-ai-card-hover)] hover:text-[var(--ask-ai-fg)]"
                       onClick={async () => {
                         await navigator.clipboard.writeText(m.content)
                         setCopiedId(m.id)
@@ -109,8 +109,8 @@ export function AskAiMessageList({
                     <button
                       type="button"
                       className={cn(
-                        'rounded-md p-1 text-neutral-400 hover:bg-neutral-50 dark:hover:bg-white/5',
-                        m.feedback === 1 && 'text-emerald-600',
+                        'rounded-md p-1 text-[var(--ask-ai-muted)] hover:bg-[var(--ask-ai-card-hover)]',
+                        m.feedback === 1 && 'text-emerald-500',
                       )}
                       aria-label={t('assistant.feedbackUp')}
                       onClick={() =>
@@ -122,7 +122,7 @@ export function AskAiMessageList({
                     <button
                       type="button"
                       className={cn(
-                        'rounded-md p-1 text-neutral-400 hover:bg-neutral-50 dark:hover:bg-white/5',
+                        'rounded-md p-1 text-[var(--ask-ai-muted)] hover:bg-[var(--ask-ai-card-hover)]',
                         m.feedback === -1 && 'text-red-500',
                       )}
                       aria-label={t('assistant.feedbackDown')}
