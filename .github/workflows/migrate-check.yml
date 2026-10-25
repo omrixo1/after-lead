@@ -46,6 +46,8 @@ jobs:
       - name: Install deps
         run: npm ci
         working-directory: .
+      - name: prisma generate
+        run: npx prisma generate
       - name: migrate deploy on empty DB
         run: npx prisma migrate deploy
       - name: seed
