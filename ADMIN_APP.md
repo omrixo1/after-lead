@@ -30,7 +30,7 @@ npm run test:no-platform-in-merchant
 
 **client-dashboard**
 - `VITE_API_URL` / `VITE_DEV_API_PROXY`
-- `VITE_API_KEY`, `VITE_TURNSTILE_SITE_KEY`
+- `VITE_TURNSTILE_SITE_KEY`
 - `VITE_ADMIN_PUBLIC_URL`
 
 **frontend (merchant)**

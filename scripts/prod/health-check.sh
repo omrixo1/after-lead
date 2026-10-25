@@ -18,8 +18,8 @@ check() {
 }
 
 check "API"   "https://api.afterlead.io/health"
-check "App"   "https://app.afterlead.io"
-check "Admin" "https://admin.afterlead.io"
+check "App"   "https://app.afterlead.io/health"
+check "Admin" "https://admin.afterlead.io/health"
 check "Site"  "https://afterlead.io"
 
 exit "$FAIL"

@@ -4,8 +4,8 @@
 services:
   after-lead-backend:
     build:
-      context: ./backend
-      dockerfile: Dockerfile
+      context: .
+      dockerfile: backend/Dockerfile
     restart: unless-stopped
     logging:
       driver: json-file
@@ -17,14 +17,23 @@ services:
     environment:
       # Doit correspondre au port exposé du conteneur (mapping hôte 5002 → 5001).
       PORT: "5001"
+      # false par défaut : migrations manuelles après backup (voir docs/DEPLOYMENT.md).
+      RUN_MIGRATIONS: "${RUN_MIGRATIONS:-false}"
     ports:
       - "127.0.0.1:5002:5001"
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:5001/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
 
   after-lead-frontend:
-    # Build : `frontend/.env` pour VITE_API_KEY ; VITE_API_URL prod via build-arg ci-dessous.
+    # Contexte racine : frontend dépend de packages/ui (@afterlead/ui).
+    # VITE_* uniquement via build-args (jamais COPY .env).
     build:
-      context: ./frontend
-      dockerfile: Dockerfile
+      context: .
+      dockerfile: frontend/Dockerfile
       args:
         VITE_API_URL: https://api.afterlead.io
     restart: unless-stopped
@@ -34,14 +43,21 @@ services:
         max-size: "10m"
         max-file: "5"
     depends_on:
-      - after-lead-backend
+      after-lead-backend:
+        condition: service_healthy
     ports:
       - "127.0.0.1:3003:80"
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
 
   after-lead-admin:
     build:
-      context: ./client-dashboard
-      dockerfile: Dockerfile
+      context: .
+      dockerfile: client-dashboard/Dockerfile
       args:
         VITE_API_URL: https://api.afterlead.io
     restart: unless-stopped
@@ -51,9 +67,16 @@ services:
         max-size: "10m"
         max-file: "5"
     depends_on:
-      - after-lead-backend
+      after-lead-backend:
+        condition: service_healthy
     ports:
       - "127.0.0.1:3006:80"
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
 
   after-lead-landing:
     build:

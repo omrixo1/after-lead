@@ -70,7 +70,7 @@ const CARD_CLASS =
   'rounded-xl border border-neutral-200 bg-white p-4 dark:border-neutral-700 dark:bg-neutral-900'
 
 function DeltaPill({ delta, invert = false }: { delta: number | null; invert?: boolean }) {
-  const { t, locale } = useI18n()
+  const { t } = useI18n()
   if (delta == null) return null
   const good = invert ? delta <= 0 : delta >= 0
   const Icon = delta >= 0 ? ArrowUpRight : ArrowDownRight

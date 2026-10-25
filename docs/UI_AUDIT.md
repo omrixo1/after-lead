@@ -216,9 +216,8 @@ générique du shell) ; **missing** = spinner/texte seul.
 | Sessions / invitations | `SessionListSkeleton` / `InvitationTableSkeleton` | matched |
 | `/login` et hors shell | `ShellSkeleton` | generic |
 
-> `admin-dashboard/` (ancien dossier, hors workspaces et hors `verify`)
-> conserve sa copie locale historique ; l’admin livré est
-> `client-dashboard`, aligné sur `@afterlead/ui`.
+> L’admin livré est `client-dashboard`, aligné sur `@afterlead/ui`
+> (l’ancien dossier `admin-dashboard/` a été retiré).
 
 ## Règles à appliquer pour tout nouveau code
 

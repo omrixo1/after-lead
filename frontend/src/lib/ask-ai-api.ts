@@ -230,8 +230,6 @@ export async function streamAiChat(args: {
     'Content-Type': 'application/json',
     Authorization: `Bearer ${args.token}`,
   }
-  const apiKey = import.meta.env.VITE_API_KEY as string | undefined
-  if (apiKey?.trim()) headers['x-api-key'] = apiKey.trim()
 
   const res = await fetch(url, {
     method: 'POST',

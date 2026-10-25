@@ -1,0 +1,37 @@
+# Dépendances / sorties locales
+**/node_modules
+**/dist
+**/.next
+**/coverage
+**/.vite
+**/.turbo
+**/tmp
+**/playwright-report
+**/test-results
+
+# Git / IDE
+.git
+.gitignore
+.cursor
+.github
+*.log
+npm-debug.log*
+**/.DS_Store
+
+# Secrets — jamais dans une image (VITE_* via build-args)
+**/.env
+**/.env.*
+!**/.env.example
+
+# Hors contexte des builds monorepo (contexte = racine)
+docs
+**/screenshots
+admin-dashboard
+web-builder
+landing-page
+agent-transcripts
+
+# Sorties locales des apps
+client-dashboard/dist
+frontend/dist
+backend/dist

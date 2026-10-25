@@ -433,8 +433,6 @@ export function validateManifest(token: string, id: string) {
 export async function downloadManifestPdf(token: string, id: string) {
   const base = getApiFetchBase()
   const headers: Record<string, string> = { Authorization: `Bearer ${token}` }
-  const apiKey = import.meta.env.VITE_API_KEY as string | undefined
-  if (apiKey?.trim()) headers['x-api-key'] = apiKey.trim()
   const res = await fetch(`${base}/shipping/manifests/${id}/pdf`, { headers })
   if (!res.ok) {
     const text = await res.text().catch(() => '')

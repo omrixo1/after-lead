@@ -113,11 +113,6 @@ export async function apiFetch<T>(
   const token = options?.token
   if (token) headers.set('Authorization', `Bearer ${token}`)
 
-  const apiKey = import.meta.env.VITE_API_KEY as string | undefined
-  if (apiKey?.trim() && !headers.has('x-api-key')) {
-    headers.set('x-api-key', apiKey.trim())
-  }
-
   const { token: _omit, ...rest } = options ?? {}
 
   let res: Response
