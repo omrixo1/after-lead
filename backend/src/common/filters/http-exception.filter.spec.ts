@@ -68,4 +68,27 @@ describe('GlobalHttpExceptionFilter', () => {
     expect(body.code).toBe('VALIDATION_ERROR')
     expect(String(body.message)).toMatch(/email/i)
   })
+
+  it('never returns detail or raw internals when NODE_ENV=production', () => {
+    const prev = process.env.NODE_ENV
+    process.env.NODE_ENV = 'production'
+    try {
+      const { host, json, status } = mockHost()
+      filter.catch(new Error('passport.authenticate is not a function'), host)
+      expect(status).toHaveBeenCalledWith(HttpStatus.INTERNAL_SERVER_ERROR)
+      const body = json.mock.calls[0][0] as Record<string, unknown>
+      expect(body).toEqual({
+        statusCode: 500,
+        code: 'INTERNAL_ERROR',
+        message: expect.any(String),
+        requestId: 'abc12345',
+      })
+      expect(body).not.toHaveProperty('detail')
+      expect(body).not.toHaveProperty('stack')
+      expect(JSON.stringify(body)).not.toMatch(/passport\.authenticate/)
+      expect(String(body.message)).not.toMatch(/passport|function|ENOENT|\//)
+    } finally {
+      process.env.NODE_ENV = prev
+    }
+  })
 })

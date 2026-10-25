@@ -12,7 +12,9 @@ import { ConfigService } from '@nestjs/config'
 import { AuthGuard } from '@nestjs/passport'
 import { Throttle } from '@nestjs/throttler'
 import type { Request, Response } from 'express'
-import * as passport from 'passport'
+// Default import required: `import * as passport` + esModuleInterop drops
+// Authenticator prototype methods (authenticate → not a function in dist).
+import passport from 'passport'
 
 import { Public } from '../common/decorators/public.decorator'
 import { RequireAudience } from '../common/decorators/require-audience.decorator'

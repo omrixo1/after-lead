@@ -98,10 +98,14 @@ export class GlobalHttpExceptionFilter implements ExceptionFilter {
     }
 
     const code = extractCode(exception, status)
+    const isProd = process.env.NODE_ENV === 'production'
+
     // Prefer known safe messages for mapped codes; keep HttpException message
     // only when it's already a short user-facing string without paths.
+    // In production, INTERNAL_ERROR always uses the friendly catalog message.
     let message = safeMessage(code, locale)
     if (
+      !(isProd && code === 'INTERNAL_ERROR') &&
       code !== 'INTERNAL_ERROR' &&
       typeof rawMessage === 'string' &&
       rawMessage.length > 0 &&
@@ -111,11 +115,7 @@ export class GlobalHttpExceptionFilter implements ExceptionFilter {
       message = rawMessage
     }
 
-    const detail = sanitizePublicDetail(
-      typeof rawMessage === 'string' ? rawMessage : undefined,
-    )
-
-    // Full server-side log (stack, paths OK here)
+    // Full server-side log (stack, paths, raw messages OK here)
     const errObj = exception instanceof Error ? exception : new Error(String(exception))
     this.logger.error(
       `[${requestId}] ${request.method} ${request.url} → ${status} ${code}: ${errObj.message}`,
@@ -128,7 +128,13 @@ export class GlobalHttpExceptionFilter implements ExceptionFilter {
       message,
       requestId,
     }
-    if (detail && detail !== message) payload.detail = detail
+    // Never leak detail/stack/paths/raw internals to clients in production.
+    if (!isProd) {
+      const detail = sanitizePublicDetail(
+        typeof rawMessage === 'string' ? rawMessage : undefined,
+      )
+      if (detail && detail !== message) payload.detail = detail
+    }
     if (retryAfter != null) payload.retryAfter = retryAfter
 
     response.status(status).json(payload)
