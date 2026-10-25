@@ -1,10 +1,13 @@
 import {
   ConflictException,
   ForbiddenException,
+  HttpException,
+  HttpStatus,
   Injectable,
   Logger,
   UnauthorizedException,
 } from '@nestjs/common'
+import { ConfigService } from '@nestjs/config'
 import { JwtService } from '@nestjs/jwt'
 import {
   AuthTokenAudience,
@@ -22,7 +25,14 @@ import { PlatformAuditService } from '../platform-admin/platform-audit.service'
 import { PrismaService } from '../prisma/prisma.service'
 import { TenantProvisioningService, slugifyTenantName } from '../tenant/tenant-provisioning.service'
 
+import type { CompleteGoogleSignupDto } from './dto/complete-google-signup.dto'
 import type { RegisterDto } from './dto/register.dto'
+import {
+  parseGoogleOAuthIntent,
+  signGoogleOAuthState,
+  verifyGoogleOAuthState,
+  type GoogleOAuthIntent,
+} from './google-oauth-state'
 import { JwtAuthCacheService } from './jwt-auth-cache.service'
 import { TotpService } from './totp.service'
 import type { JwtPayloadUser } from './strategies/jwt.strategy'
@@ -38,12 +48,46 @@ const REFRESH_TOKEN_TTL_MS = 30 * 24 * 60 * 60 * 1000
 const ADMIN_LOGIN_WINDOW_MS = 15 * 60 * 1000
 /** Échecs max avant verrouillage temporaire. */
 const ADMIN_LOGIN_MAX_FAILURES = 8
+const GOOGLE_SIGNUP_TOKEN_TTL_SEC = 15 * 60
+const GOOGLE_SIGNUP_TOKEN_TYP = 'google_signup'
+const GOOGLE_SIGNUP_RATE_WINDOW_MS = 60 * 60 * 1000
+const GOOGLE_SIGNUP_MAX_PER_EMAIL = 5
+const GOOGLE_SIGNUP_MAX_PER_IP = 15
 
 export type GoogleLookupOutcome =
   | 'existing_linked'
   | 'existing_linked_google_id'
   | 'existing_upgraded_tenant'
-  | 'new_account_provisioned'
+  | 'joined_via_invite'
+  | 'complete_signup_required'
+
+export type GoogleAuthSessionResult = {
+  kind: 'session'
+  access_token: string
+  refresh_token: string
+  expiresIn: number
+  lookupOutcome: GoogleLookupOutcome
+  alreadyHadAccount?: boolean
+  joinedViaInvite?: boolean
+  user: ReturnType<AuthService['sanitizeUser']> & { sessionId: string }
+}
+
+export type GoogleAuthCompleteSignupResult = {
+  kind: 'complete_signup'
+  token: string
+  lookupOutcome: 'complete_signup_required'
+}
+
+export type GoogleAuthResult = GoogleAuthSessionResult | GoogleAuthCompleteSignupResult
+
+type GoogleSignupJwtPayload = {
+  typ: typeof GOOGLE_SIGNUP_TOKEN_TYP
+  jti: string
+  email: string
+  fullName: string
+  googleId: string
+  picture: string | null
+}
 
 @Injectable()
 export class AuthService {
@@ -52,11 +96,31 @@ export class AuthService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly jwt: JwtService,
+    private readonly config: ConfigService,
     private readonly tenantProvisioning: TenantProvisioningService,
     private readonly audit: PlatformAuditService,
     private readonly jwtAuthCache: JwtAuthCacheService,
     private readonly totp: TotpService,
   ) {}
+
+  signGoogleOAuthState(intent: GoogleOAuthIntent): string {
+    return signGoogleOAuthState(intent, this.oauthStateSecret())
+  }
+
+  verifyGoogleOAuthState(raw: string | null | undefined) {
+    return verifyGoogleOAuthState(raw, this.oauthStateSecret())
+  }
+
+  parseGoogleOAuthIntent(raw: unknown): GoogleOAuthIntent {
+    return parseGoogleOAuthIntent(raw)
+  }
+
+  private oauthStateSecret(): string {
+    return (
+      this.config.get<string>('GOOGLE_OAUTH_STATE_SECRET')?.trim() ||
+      this.config.getOrThrow<string>('JWT_SECRET')
+    )
+  }
 
   /**
    * Inscription marchand : User (sans platformRole) + Tenant + Membership(OWNER).
@@ -416,13 +480,23 @@ export class AuthService {
     })
   }
 
+  /**
+   * Callback Google marchand — l’intent (login|signup) vient du state OAuth signé.
+   * - login + inconnu → google_no_account
+   * - signup + inconnu → jeton one-shot vers /signup/complete (pas de création encore)
+   * - invitation pending → rejoint le tenant
+   * - compte existant → connexion (+ lien googleId si e-mail Google vérifié)
+   */
   async loginWithGoogle(
     googleUser: GoogleOAuthProfile,
+    intent: GoogleOAuthIntent,
     meta?: { userAgent?: string; ip?: string; requestId?: string },
-  ) {
+  ): Promise<GoogleAuthResult> {
     const email = googleUser.email.toLowerCase().trim()
     const userSelect = this.googleAuthUserSelect()
     const rid = meta?.requestId || 'n/a'
+    const ip = meta?.ip ? meta.ip.slice(0, 128) : null
+    const userAgent = meta?.userAgent ? meta.userAgent.slice(0, 512) : null
 
     let user = await this.prisma.user.findFirst({
       where: {
@@ -431,17 +505,77 @@ export class AuthService {
       select: userSelect,
     })
 
-    let lookupOutcome: GoogleLookupOutcome
+    if (user?.platformRole || user?.isSuperAdmin) {
+      this.logger.warn(
+        `[${rid}] Google blocked: platform user email=${email} role=${user.platformRole}`,
+      )
+      throw new ForbiddenException(
+        'Compte After Lead : utilisez admin.afterlead.io',
+      )
+    }
+
+    const pendingInvite = await this.findPendingTenantInvitation(email)
+
+    if (pendingInvite) {
+      this.logger.log(
+        `[${rid}] Google: pending invite tenantId=${pendingInvite.tenantId} email=${email} intent=${intent}`,
+      )
+      user = await this.acceptTenantInvitationWithGoogle(
+        pendingInvite,
+        googleUser,
+        user,
+      )
+      const session = await this.issueAppSession(user, { ip, userAgent, rid, email })
+      await this.audit.record({
+        actorUserId: user.id,
+        tenantId: pendingInvite.tenantId,
+        action: 'GOOGLE_AUTH_INVITE_ACCEPTED',
+        targetType: 'TenantInvitation',
+        targetId: pendingInvite.id,
+        metadata: { email, intent, googleId: googleUser.googleId },
+        ip,
+        userAgent,
+      })
+      return {
+        kind: 'session',
+        ...session,
+        lookupOutcome: 'joined_via_invite',
+        joinedViaInvite: true,
+      }
+    }
 
     if (!user) {
+      if (intent === 'login') {
+        this.logger.log(`[${rid}] Google login: no account email=${email}`)
+        throw new UnauthorizedException(
+          'Aucun compte After Lead n’est associé à cet e-mail Google',
+        )
+      }
+      await this.assertGoogleSignupRateLimit(email, ip)
+      const token = await this.issueGoogleSignupCompleteToken(googleUser, email)
+      await this.audit.record({
+        actorUserId: null,
+        action: 'GOOGLE_SIGNUP_TOKEN_ISSUED',
+        metadata: { email, googleId: googleUser.googleId },
+        ip,
+        userAgent,
+        description: 'Jeton inscription Google émis',
+      })
+      this.logger.log(`[${rid}] Google signup: complete token issued email=${email}`)
+      return { kind: 'complete_signup', token, lookupOutcome: 'complete_signup_required' }
+    }
+
+    let lookupOutcome: GoogleLookupOutcome = 'existing_linked'
+    const alreadyHadAccount = intent === 'signup'
+
+    if (!user.googleId) {
+      if (!googleUser.emailVerified) {
+        throw new ForbiddenException(
+          'Impossible de lier Google : e-mail non vérifié chez Google.',
+        )
+      }
       this.logger.log(
-        `[${rid}] Google lookup: no account for email=${email} → provision tenant`,
-      )
-      user = await this.createGoogleSuperAdminAccount(googleUser, email)
-      lookupOutcome = 'new_account_provisioned'
-    } else if (!user.googleId) {
-      this.logger.log(
-        `[${rid}] Google lookup: existing email=${email} userId=${user.id} → link googleId`,
+        `[${rid}] Google: existing email=${email} userId=${user.id} → link googleId`,
       )
       user = await this.prisma.user.update({
         where: { id: user.id },
@@ -449,24 +583,163 @@ export class AuthService {
         select: userSelect,
       })
       lookupOutcome = 'existing_linked_google_id'
-    } else if (!user.tenantId?.trim() && user.passwordHash === '' && !user.platformRole) {
+    } else if (
+      !user.tenantId?.trim() &&
+      user.passwordHash === '' &&
+      !user.platformRole
+    ) {
       this.logger.log(
-        `[${rid}] Google lookup: orphan google userId=${user.id} → upgrade tenant`,
+        `[${rid}] Google: orphan google userId=${user.id} → upgrade tenant`,
       )
-      user = await this.upgradeGoogleSuperAdminAccount(user.id, googleUser, email)
+      user = await this.upgradeGoogleOrphanAccount(user.id, googleUser, email)
       lookupOutcome = 'existing_upgraded_tenant'
-    } else {
-      this.logger.log(
-        `[${rid}] Google lookup: existing linked email=${email} userId=${user.id} status=${user.status} platformRole=${user.platformRole ?? 'null'}`,
-      )
-      lookupOutcome = 'existing_linked'
     }
 
     this.assertCanSignIn(user)
-    if (user.platformRole || user.isSuperAdmin) {
-      this.logger.warn(
-        `[${rid}] Google login blocked: platform user email=${email} role=${user.platformRole}`,
+    const session = await this.issueAppSession(user, { ip, userAgent, rid, email })
+    await this.audit.record({
+      actorUserId: user.id,
+      tenantId: session.user.tenantId ?? null,
+      action: intent === 'signup' ? 'GOOGLE_SIGNUP_EXISTING_LOGIN' : 'GOOGLE_LOGIN',
+      metadata: { email, intent, lookupOutcome, alreadyHadAccount },
+      ip,
+      userAgent,
+    })
+    return {
+      kind: 'session',
+      ...session,
+      lookupOutcome,
+      alreadyHadAccount: alreadyHadAccount || undefined,
+    }
+  }
+
+  /** Finalise l’inscription Google : Tenant + User (sans mot de passe) + OWNER. */
+  async completeGoogleSignup(
+    dto: CompleteGoogleSignupDto,
+    meta?: { userAgent?: string; ip?: string },
+  ) {
+    const ip = meta?.ip ? meta.ip.slice(0, 128) : null
+    const userAgent = meta?.userAgent ? meta.userAgent.slice(0, 512) : null
+    const claims = await this.consumeGoogleSignupCompleteToken(dto.token.trim())
+    const email = claims.email.toLowerCase().trim()
+
+    await this.assertGoogleSignupRateLimit(email, ip)
+
+    const existing = await this.prisma.user.findFirst({
+      where: { OR: [{ email }, { googleId: claims.googleId }] },
+      select: { id: true, platformRole: true, isSuperAdmin: true },
+    })
+    if (existing?.platformRole || existing?.isSuperAdmin) {
+      throw new ForbiddenException(
+        'Compte After Lead : utilisez admin.afterlead.io',
       )
+    }
+    if (existing) {
+      throw new ConflictException('Un compte existe déjà pour cet e-mail')
+    }
+
+    const pendingInvite = await this.findPendingTenantInvitation(email)
+    if (pendingInvite) {
+      const user = await this.acceptTenantInvitationWithGoogle(
+        pendingInvite,
+        {
+          email,
+          fullName: claims.fullName,
+          googleId: claims.googleId,
+          picture: claims.picture,
+          emailVerified: true,
+        },
+        null,
+      )
+      if (dto.phone?.trim()) {
+        await this.prisma.user.update({
+          where: { id: user.id },
+          data: { phone: dto.phone.trim().slice(0, 40) },
+        })
+      }
+      const session = await this.issueAppSession(user, {
+        ip,
+        userAgent,
+        rid: 'complete',
+        email,
+      })
+      await this.audit.record({
+        actorUserId: user.id,
+        tenantId: pendingInvite.tenantId,
+        action: 'GOOGLE_SIGNUP_COMPLETED',
+        metadata: { email, via: 'invite', googleId: claims.googleId },
+        ip,
+        userAgent,
+        description: 'Inscription Google via invitation',
+      })
+      return { kind: 'session' as const, ...session, joinedViaInvite: true }
+    }
+
+    const tenantName = dto.tenantName.trim()
+    const fullName = claims.fullName?.trim() || null
+    const phone = dto.phone?.trim()?.slice(0, 40) || null
+
+    await this.prisma.$transaction(async (tx) => {
+      const u = await tx.user.create({
+        data: {
+          email,
+          fullName,
+          phone,
+          googleId: claims.googleId,
+          passwordHash: '',
+          isSuperAdmin: false,
+          platformRole: null,
+          status: UserStatus.ACTIVE,
+        },
+      })
+      await this.tenantProvisioning.provisionTenant(tx, {
+        tenantName,
+        tenantSlug: slugifyTenantName(tenantName),
+        adminUserId: u.id,
+      })
+    })
+
+    const user = await this.prisma.user.findUniqueOrThrow({
+      where: { email },
+      select: this.googleAuthUserSelect(),
+    })
+    const session = await this.issueAppSession(user, {
+      ip,
+      userAgent,
+      rid: 'complete',
+      email,
+    })
+    await this.audit.record({
+      actorUserId: user.id,
+      tenantId: session.user.tenantId ?? null,
+      action: 'GOOGLE_SIGNUP_COMPLETED',
+      metadata: { email, via: 'new_tenant', googleId: claims.googleId },
+      ip,
+      userAgent,
+      description: 'Inscription Google finalisée',
+    })
+    return { kind: 'session' as const, ...session }
+  }
+
+  private async issueAppSession(
+    user: {
+      id: string
+      email: string
+      isSuperAdmin: boolean
+      platformRole: PlatformRole | null
+      status: UserStatus
+      tokenVersion: number
+      platformPermissions?: { permission: PlatformPermission }[]
+    },
+    meta: {
+      ip: string | null
+      userAgent: string | null
+      rid: string
+      email: string
+    },
+  ) {
+    this.assertCanSignIn(user)
+    if (user.platformRole || user.isSuperAdmin) {
       throw new ForbiddenException(
         'Compte After Lead : utilisez admin.afterlead.io',
       )
@@ -475,16 +748,13 @@ export class AuthService {
     const refreshToken = crypto.randomBytes(32).toString('base64url')
     const refreshTokenHash = this.hashRefreshToken(refreshToken)
 
-    const userAgent = meta?.userAgent ? meta.userAgent.slice(0, 512) : null
-    const ip = meta?.ip ? meta.ip.slice(0, 128) : null
-
-    await this.revokeActiveSessionsForIp(user.id, ip, TOKEN_AUDIENCE_APP)
+    await this.revokeActiveSessionsForIp(user.id, meta.ip, TOKEN_AUDIENCE_APP)
 
     const session = await this.prisma.authSession.create({
       data: {
         userId: user.id,
-        userAgent,
-        ip,
+        userAgent: meta.userAgent,
+        ip: meta.ip,
         refreshTokenHash,
         audience: AuthTokenAudience.APP,
       },
@@ -499,15 +769,12 @@ export class AuthService {
       membership = await this.requireActiveMembership(user.id)
     } catch (e) {
       this.logger.warn(
-        `[${rid}] Google membership resolution failed email=${email} userId=${user.id}: ${
+        `[${meta.rid}] Google membership failed email=${meta.email} userId=${user.id}: ${
           e instanceof Error ? e.message : String(e)
         }`,
       )
       throw e
     }
-    this.logger.log(
-      `[${rid}] Google membership ok email=${email} tenantId=${membership.tenantId} role=${membership.role}`,
-    )
 
     const { accessToken, expiresIn } = await this.issueAccessToken(
       await this.accessPayload(user, session.id, TOKEN_AUDIENCE_APP, membership),
@@ -517,11 +784,226 @@ export class AuthService {
       access_token: accessToken,
       refresh_token: refreshToken,
       expiresIn,
-      lookupOutcome,
       user: {
         ...this.sanitizeUser(user, membership),
         sessionId: session.id,
       },
+    }
+  }
+
+  private async findPendingTenantInvitation(email: string) {
+    return this.prisma.tenantInvitation.findFirst({
+      where: {
+        email,
+        revokedAt: null,
+        acceptedAt: null,
+        expiresAt: { gt: new Date() },
+      },
+      orderBy: { createdAt: 'desc' },
+    })
+  }
+
+  private async acceptTenantInvitationWithGoogle(
+    invitation: {
+      id: string
+      tenantId: string
+      role: MembershipRole
+      teamIds: string[]
+      email: string
+    },
+    googleUser: GoogleOAuthProfile,
+    existing:
+      | {
+          id: string
+          googleId: string | null
+          platformRole: PlatformRole | null
+          isSuperAdmin: boolean
+        }
+      | null,
+  ) {
+    const email = invitation.email.toLowerCase()
+    let userId = existing?.id
+
+    if (!userId) {
+      const created = await this.prisma.user.create({
+        data: {
+          email,
+          fullName: googleUser.fullName?.trim() || null,
+          googleId: googleUser.googleId,
+          passwordHash: '',
+          isSuperAdmin: false,
+          platformRole: null,
+          status: UserStatus.ACTIVE,
+        },
+        select: { id: true },
+      })
+      userId = created.id
+    } else if (!existing!.googleId && googleUser.emailVerified) {
+      await this.prisma.user.update({
+        where: { id: userId },
+        data: { googleId: googleUser.googleId },
+      })
+    }
+
+    const existingMembership = await this.prisma.membership.findUnique({
+      where: { userId_tenantId: { userId, tenantId: invitation.tenantId } },
+    })
+
+    await this.prisma.$transaction(async (tx) => {
+      if (existingMembership) {
+        await tx.membership.update({
+          where: { id: existingMembership.id },
+          data: { role: invitation.role, disabledAt: null },
+        })
+      } else {
+        await tx.membership.create({
+          data: {
+            userId: userId!,
+            tenantId: invitation.tenantId,
+            role: invitation.role,
+          },
+        })
+      }
+      await tx.tenantInvitation.update({
+        where: { id: invitation.id },
+        data: { acceptedAt: new Date() },
+      })
+      if (invitation.teamIds.length) {
+        const teams = await tx.workTeam.findMany({
+          where: { tenantId: invitation.tenantId, id: { in: invitation.teamIds } },
+          select: { id: true },
+        })
+        if (teams.length) {
+          await tx.workTeamMember.createMany({
+            data: teams.map((team) => ({ teamId: team.id, userId: userId! })),
+            skipDuplicates: true,
+          })
+        }
+      }
+      const u = await tx.user.findUnique({
+        where: { id: userId! },
+        select: { tenantId: true },
+      })
+      if (!u?.tenantId) {
+        await tx.user.update({
+          where: { id: userId! },
+          data: { tenantId: invitation.tenantId },
+        })
+      }
+    })
+
+    await this.audit.record({
+      actorUserId: userId,
+      tenantId: invitation.tenantId,
+      action: 'TEAM_INVITE_ACCEPTED',
+      targetType: 'TenantInvitation',
+      targetId: invitation.id,
+      metadata: { email, role: invitation.role, via: 'google' },
+    })
+
+    return this.prisma.user.findUniqueOrThrow({
+      where: { id: userId },
+      select: this.googleAuthUserSelect(),
+    })
+  }
+
+  private async assertGoogleSignupRateLimit(email: string, ip: string | null) {
+    const since = new Date(Date.now() - GOOGLE_SIGNUP_RATE_WINDOW_MS)
+    const [byEmail, byIp] = await Promise.all([
+      this.prisma.googleSignupToken.count({
+        where: { email, createdAt: { gte: since } },
+      }),
+      ip
+        ? this.prisma.auditLog.count({
+            where: {
+              action: {
+                in: ['GOOGLE_SIGNUP_TOKEN_ISSUED', 'GOOGLE_SIGNUP_COMPLETED'],
+              },
+              ip,
+              createdAt: { gte: since },
+            },
+          })
+        : Promise.resolve(0),
+    ])
+    if (byEmail >= GOOGLE_SIGNUP_MAX_PER_EMAIL || byIp >= GOOGLE_SIGNUP_MAX_PER_IP) {
+      throw new HttpException(
+        'Trop de tentatives d’inscription. Réessayez plus tard.',
+        HttpStatus.TOO_MANY_REQUESTS,
+      )
+    }
+  }
+
+  private async issueGoogleSignupCompleteToken(
+    googleUser: GoogleOAuthProfile,
+    email: string,
+  ): Promise<string> {
+    const jti = crypto.randomBytes(24).toString('base64url')
+    const expiresAt = new Date(Date.now() + GOOGLE_SIGNUP_TOKEN_TTL_SEC * 1000)
+    await this.prisma.googleSignupToken.create({
+      data: {
+        jti,
+        email,
+        googleId: googleUser.googleId,
+        expiresAt,
+      },
+    })
+    const payload: GoogleSignupJwtPayload = {
+      typ: GOOGLE_SIGNUP_TOKEN_TYP,
+      jti,
+      email,
+      fullName: googleUser.fullName?.trim() || email,
+      googleId: googleUser.googleId,
+      picture: googleUser.picture,
+    }
+    return this.jwt.signAsync(payload, { expiresIn: GOOGLE_SIGNUP_TOKEN_TTL_SEC })
+  }
+
+  private async consumeGoogleSignupCompleteToken(
+    token: string,
+  ): Promise<GoogleSignupJwtPayload> {
+    let payload: GoogleSignupJwtPayload
+    try {
+      payload = await this.jwt.verifyAsync<GoogleSignupJwtPayload>(token)
+    } catch {
+      throw new UnauthorizedException(
+        'Jeton d’inscription Google expiré ou invalide. Recommencez avec Google.',
+      )
+    }
+    if (
+      payload.typ !== GOOGLE_SIGNUP_TOKEN_TYP ||
+      !payload.jti ||
+      !payload.email ||
+      !payload.googleId
+    ) {
+      throw new UnauthorizedException('Jeton d’inscription Google invalide.')
+    }
+
+    const row = await this.prisma.googleSignupToken.findUnique({
+      where: { jti: payload.jti },
+    })
+    if (!row || row.usedAt || row.expiresAt.getTime() < Date.now()) {
+      throw new UnauthorizedException(
+        'Jeton d’inscription Google expiré ou déjà utilisé. Recommencez avec Google.',
+      )
+    }
+    if (row.email !== payload.email.toLowerCase().trim() || row.googleId !== payload.googleId) {
+      throw new UnauthorizedException('Jeton d’inscription Google invalide.')
+    }
+
+    const updated = await this.prisma.googleSignupToken.updateMany({
+      where: { jti: payload.jti, usedAt: null },
+      data: { usedAt: new Date() },
+    })
+    if (updated.count !== 1) {
+      throw new UnauthorizedException(
+        'Jeton d’inscription Google déjà utilisé. Recommencez avec Google.',
+      )
+    }
+
+    return {
+      ...payload,
+      email: payload.email.toLowerCase().trim(),
+      picture: payload.picture ?? null,
     }
   }
 
@@ -629,40 +1111,8 @@ export class AuthService {
     return local || 'Mon organisation'
   }
 
-  private async createGoogleSuperAdminAccount(
-    googleUser: GoogleOAuthProfile,
-    email: string,
-  ) {
-    const fullName = googleUser.fullName?.trim() || null
-    const tenantName = this.googleSignupTenantName(googleUser, email)
-
-    await this.prisma.$transaction(async (tx) => {
-      const u = await tx.user.create({
-        data: {
-          email,
-          fullName,
-          googleId: googleUser.googleId,
-          passwordHash: '',
-          isSuperAdmin: false,
-          platformRole: null,
-          status: UserStatus.ACTIVE,
-        },
-      })
-      await this.tenantProvisioning.provisionTenant(tx, {
-        tenantName,
-        tenantSlug: slugifyTenantName(tenantName),
-        adminUserId: u.id,
-      })
-    })
-
-    return this.prisma.user.findUniqueOrThrow({
-      where: { email },
-      select: this.googleAuthUserSelect(),
-    })
-  }
-
-  /** Comptes Google créés avant le provisionnement auto (super-admin + tenant). */
-  private async upgradeGoogleSuperAdminAccount(
+  /** Comptes Google orphelins (sans membership) créés avant le flux /signup/complete. */
+  private async upgradeGoogleOrphanAccount(
     userId: string,
     googleUser: GoogleOAuthProfile,
     email: string,

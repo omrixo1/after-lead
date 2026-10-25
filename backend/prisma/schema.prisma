@@ -257,6 +257,21 @@ model TenantInvitation {
   @@index([invitedById])
 }
 
+/// Jeton one-shot pour finaliser une inscription Google (15 min, usage unique).
+model GoogleSignupToken {
+  id        String    @id @default(uuid())
+  /// Identifiant opaque du JWT (claim `jti`) — consommé à la finalisation.
+  jti       String    @unique
+  email     String
+  googleId  String
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([email])
+  @@index([expiresAt])
+}
+
 /// Rôle d'un utilisateur dans un espace marchand. Distinct du rôle plateforme.
 model Membership {
   id         String         @id @default(uuid())

@@ -50,5 +50,17 @@ describe('google-oauth-errors', () => {
         ),
       ).clientCode,
     ).toBe('google_no_tenant')
+    expect(
+      mapLoginWithGoogleError(
+        new UnauthorizedException(
+          'Aucun compte After Lead n’est associé à cet e-mail Google',
+        ),
+      ).clientCode,
+    ).toBe('google_no_account')
+    expect(
+      mapLoginWithGoogleError(
+        new UnauthorizedException('Jeton d’inscription Google expiré ou invalide.'),
+      ).clientCode,
+    ).toBe('google_signup_expired')
   })
 })

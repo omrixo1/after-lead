@@ -13,6 +13,7 @@ export type GoogleClientErrorCode =
   | 'google_platform'
   | 'google_disabled'
   | 'google_no_tenant'
+  | 'google_signup_expired'
   | 'google_failed'
 
 export type GoogleFailureMapped = {
@@ -106,11 +107,21 @@ export function mapLoginWithGoogleError(err: unknown): GoogleFailureMapped {
   const status =
     err instanceof HttpException ? err.getStatus() : undefined
 
-  if (
-    err instanceof UnauthorizedException ||
-    status === 401 ||
-    /désactivé|disabled/i.test(msg)
-  ) {
+  if (/introuvable|not found|no account|aucun compte/i.test(msg)) {
+    return {
+      clientCode: 'google_no_account',
+      logReason: `login_no_account: ${msg}`,
+    }
+  }
+
+  if (/signup.*expir|jeton.*expir|token.*expir|inscription.*expir|déjà utilisé/i.test(msg)) {
+    return {
+      clientCode: 'google_signup_expired',
+      logReason: `login_signup_token: ${msg}`,
+    }
+  }
+
+  if (/désactivé|disabled/i.test(msg)) {
     return {
       clientCode: 'google_disabled',
       logReason: `login_disabled: ${msg}`,
@@ -137,10 +148,10 @@ export function mapLoginWithGoogleError(err: unknown): GoogleFailureMapped {
     }
   }
 
-  if (/introuvable|not found|no account|aucun compte/i.test(msg)) {
+  if (err instanceof UnauthorizedException || status === 401) {
     return {
-      clientCode: 'google_no_account',
-      logReason: `login_no_account: ${msg}`,
+      clientCode: 'google_disabled',
+      logReason: `login_disabled: ${msg}`,
     }
   }
 

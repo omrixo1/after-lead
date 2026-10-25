@@ -7,6 +7,8 @@ export type GoogleOAuthProfile = {
   email: string
   fullName: string
   googleId: string
+  picture: string | null
+  emailVerified: boolean
 }
 
 @Injectable()
@@ -26,7 +28,9 @@ export class GoogleStrategy extends PassportStrategy(Strategy, 'google') {
     profile: {
       id: string
       displayName?: string
-      emails?: { value: string }[]
+      emails?: { value: string; verified?: boolean }[]
+      photos?: { value: string }[]
+      _json?: { email_verified?: boolean | string; picture?: string }
     },
     done: VerifyCallback,
   ): void {
@@ -36,10 +40,22 @@ export class GoogleStrategy extends PassportStrategy(Strategy, 'google') {
       return
     }
 
+    const emailVerified =
+      profile.emails?.[0]?.verified === true ||
+      profile._json?.email_verified === true ||
+      profile._json?.email_verified === 'true'
+
+    const picture =
+      profile.photos?.[0]?.value?.trim() ||
+      profile._json?.picture?.trim() ||
+      null
+
     done(null, {
       email,
       fullName: profile.displayName?.trim() || email,
       googleId: profile.id,
+      picture,
+      emailVerified,
     } satisfies GoogleOAuthProfile)
   }
 }

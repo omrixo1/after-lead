@@ -10,7 +10,6 @@ import {
   UseGuards,
 } from '@nestjs/common'
 import { ConfigService } from '@nestjs/config'
-import { AuthGuard } from '@nestjs/passport'
 import { Throttle } from '@nestjs/throttler'
 import type { Request, Response } from 'express'
 // Default import required: `import * as passport` + esModuleInterop drops
@@ -33,6 +32,7 @@ import {
 import { TOKEN_AUDIENCE_ADMIN } from './token-audience'
 
 import { AuthService } from './auth.service'
+import { CompleteGoogleSignupDto } from './dto/complete-google-signup.dto'
 import { LoginDto } from './dto/login.dto'
 import { RefreshTokenDto } from './dto/refresh-token.dto'
 import { RegisterDto } from './dto/register.dto'
@@ -133,10 +133,19 @@ export class AuthController {
     return this.auth.refreshAccessToken(dto.refreshToken)
   }
 
+  /** Démarre OAuth Google. Query `intent=login|signup` stockée dans le state signé. */
   @Public()
+  @Throttle({ default: { limit: 30, ttl: 60_000 } })
   @Get('google')
-  @UseGuards(AuthGuard('google'))
-  googleAuth() {}
+  googleAuth(@Req() req: Request, @Res() res: Response) {
+    const intent = this.auth.parseGoogleOAuthIntent(req.query?.intent)
+    const state = this.auth.signGoogleOAuthState(intent)
+    return passport.authenticate('google', {
+      session: false,
+      scope: ['email', 'profile'],
+      state,
+    })(req, res)
+  }
 
   @Public()
   @Get('google/callback')
@@ -162,6 +171,17 @@ export class AuthController {
       return redirectGoogleError(mapped.clientCode)
     }
 
+    const stateRaw = req.query?.state
+    const stateStr = Array.isArray(stateRaw) ? stateRaw[0] : stateRaw
+    const statePayload = this.auth.verifyGoogleOAuthState(
+      typeof stateStr === 'string' ? stateStr : null,
+    )
+    if (!statePayload) {
+      this.logger.warn(`[${requestId}] Google OAuth invalid/expired signed state`)
+      return redirectGoogleError('google_state')
+    }
+    const intent = statePayload.intent
+
     return passport.authenticate(
       'google',
       { session: false },
@@ -170,7 +190,7 @@ export class AuthController {
           const mapped = err
             ? mapPassportGoogleError(err)
             : {
-                clientCode: 'google_no_account' as const,
+                clientCode: 'google_failed' as const,
                 logReason: `passport_no_user: info=${
                   info == null
                     ? 'n/a'
@@ -186,35 +206,62 @@ export class AuthController {
         }
 
         this.logger.log(
-          `[${requestId}] Google OAuth profile ok email=${user.email} googleId=${user.googleId}`,
+          `[${requestId}] Google OAuth profile ok email=${user.email} googleId=${user.googleId} intent=${intent}`,
         )
 
         void (async () => {
           try {
-            const result = await this.auth.loginWithGoogle(user, {
+            const result = await this.auth.loginWithGoogle(user, intent, {
               userAgent: req.headers['user-agent'],
               ip: getClientIp(req),
               requestId,
             })
             this.logger.log(
-              `[${requestId}] Google login success email=${user.email} outcome=${result.lookupOutcome}`,
+              `[${requestId}] Google auth success email=${user.email} outcome=${result.lookupOutcome}`,
             )
+            if (result.kind === 'complete_signup') {
+              res.redirect(
+                `${frontendUrl}/signup/complete?token=${encodeURIComponent(result.token)}`,
+              )
+              return
+            }
             const params = new URLSearchParams({
               at: result.access_token,
               rt: result.refresh_token,
               ei: String(result.expiresIn),
             })
+            if (result.alreadyHadAccount) {
+              params.set('notice', 'already_account')
+            }
+            if (result.joinedViaInvite) {
+              params.set('notice', 'invite_joined')
+            }
             res.redirect(`${frontendUrl}/auth/google/callback?${params}`)
           } catch (loginErr) {
             const mapped = mapLoginWithGoogleError(loginErr)
             this.logger.warn(
-              `[${requestId}] Google login rejected email=${user.email}: ${mapped.logReason}`,
+              `[${requestId}] Google auth rejected email=${user.email}: ${mapped.logReason}`,
             )
             redirectGoogleError(mapped.clientCode)
           }
         })()
       },
     )(req, res, () => undefined)
+  }
+
+  /** Finalise l’inscription Google (organisation + CGU + Turnstile). */
+  @Public()
+  @Throttle({ default: { limit: 8, ttl: 60_000 } })
+  @Post('google/complete-signup')
+  async completeGoogleSignup(
+    @Body() dto: CompleteGoogleSignupDto,
+    @Req() req: Request,
+  ) {
+    await this.assertTurnstileToken(dto.cfTurnstileToken, req)
+    return this.auth.completeGoogleSignup(dto, {
+      userAgent: req.headers['user-agent'],
+      ip: getClientIp(req),
+    })
   }
 
   @UseGuards(JwtAuthGuard)

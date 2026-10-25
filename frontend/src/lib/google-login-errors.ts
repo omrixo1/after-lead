@@ -6,12 +6,14 @@ const GOOGLE_LOGIN_ERRORS: Record<string, string> = {
   google_state:
     'La session de connexion a expiré ou le cookie de sécurité est invalide. Réessayez depuis le début (HTTPS / même domaine).',
   google_no_account:
-    'Aucun compte After Lead n’est associé à cet e-mail Google. Créez un compte ou utilisez l’e-mail d’invitation.',
+    'Aucun compte After Lead n’est associé à cet e-mail Google.',
   google_platform:
     'Ce compte appartient à l’équipe After Lead. Connectez-vous sur admin.afterlead.io.',
   google_disabled: 'Ce compte est désactivé. Contactez votre administrateur.',
   google_no_tenant:
     'Votre compte Google n’a pas encore accès à un espace de travail. Contactez votre administrateur.',
+  google_signup_expired:
+    'La session d’inscription Google a expiré. Recommencez avec « Sign up with Google ».',
   google_failed: 'Connexion Google échouée. Veuillez réessayer.',
 }
 

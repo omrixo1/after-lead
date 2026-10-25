@@ -8,10 +8,12 @@ const GOOGLE_LOGIN_ERRORS: Record<string, string> = {
   google_no_account:
     'Aucun compte After Lead n’est associé à cet e-mail Google.',
   google_platform:
-    'Ce compte plateforme doit se connecter ici avec e-mail / mot de passe si Google n’est pas disponible.',
-  google_disabled: 'Ce compte est désactivé. Contactez un super-admin.',
+    'Ce compte appartient à l’équipe After Lead. Connectez-vous sur admin.afterlead.io.',
+  google_disabled: 'Ce compte est désactivé. Contactez votre administrateur.',
   google_no_tenant:
-    'Votre compte n’a pas les droits plateforme requis.',
+    'Votre compte Google n’a pas encore accès à un espace de travail. Contactez votre administrateur.',
+  google_signup_expired:
+    'La session d’inscription Google a expiré. Recommencez avec Google.',
   google_failed: 'Connexion Google échouée. Veuillez réessayer.',
 }
 

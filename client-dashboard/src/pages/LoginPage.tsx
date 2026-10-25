@@ -87,7 +87,8 @@ function GoogleIcon() {
 
 function SocialAuthButtons({ action }: { action: 'Sign in' | 'Sign up' }) {
   function handleGoogle() {
-    window.location.href = `${getApiBase()}/auth/google`
+    const intent = action === 'Sign up' ? 'signup' : 'login'
+    window.location.href = `${getApiBase()}/auth/google?intent=${intent}`
   }
 
   return (

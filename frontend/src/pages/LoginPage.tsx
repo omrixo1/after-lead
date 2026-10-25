@@ -88,7 +88,8 @@ function GoogleIcon() {
 
 function SocialAuthButtons({ action }: { action: 'Sign in' | 'Sign up' }) {
   function handleGoogle() {
-    window.location.href = `${getApiBase()}/auth/google`
+    const intent = action === 'Sign up' ? 'signup' : 'login'
+    window.location.href = `${getApiBase()}/auth/google?intent=${intent}`
   }
 
   return (
@@ -314,19 +315,33 @@ export function LoginPage() {
             </header>
 
             {(() => {
-              const googleErr = googleLoginErrorMessage(searchParams.get('error'))
+              const errCode = searchParams.get('error')
+              const googleErr = googleLoginErrorMessage(errCode)
               if (!googleErr) return null
-              const soft = searchParams.get('error') === 'google_cancelled'
+              const soft = errCode === 'google_cancelled'
               return (
-                <p
+                <div
                   className={cn(
-                    'mb-4 text-center text-sm',
+                    'mb-4 space-y-2 text-center text-sm',
                     soft ? 'text-muted-foreground' : 'text-red-400',
                   )}
                   role={soft ? 'status' : 'alert'}
                 >
-                  {googleErr}
-                </p>
+                  <p>{googleErr}</p>
+                  {errCode === 'google_no_account' ? (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      className="h-9 border-white/15 bg-white/[0.04] text-sm font-medium text-white hover:bg-white/[0.08] hover:text-white"
+                      onClick={() => {
+                        window.location.href = `${getApiBase()}/auth/google?intent=signup`
+                      }}
+                    >
+                      <GoogleIcon />
+                      Créer un compte avec Google
+                    </Button>
+                  ) : null}
+                </div>
               )
             })()}
 

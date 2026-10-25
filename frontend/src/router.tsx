@@ -34,6 +34,7 @@ const HomePage = lazy(() =>
   import('@/pages/home/HomePage').then((m) => ({ default: m.HomePage })),
 )
 const GoogleCallbackPage = lazy(() => import('@/pages/auth/GoogleCallbackPage'))
+const SignupCompletePage = lazy(() => import('@/pages/auth/SignupCompletePage'))
 const NoWorkspacePage = lazy(() => import('@/pages/auth/NoWorkspacePage'))
 const OrdersPage = lazy(() =>
   import('@/pages/orders/OrdersPage').then((m) => ({ default: m.OrdersPage })),
@@ -373,6 +374,14 @@ const router = createBrowserRouter([
           <Lazy>
             <GoogleCallbackPage />
           </Lazy>
+        ),
+      },
+      {
+        path: '/signup/complete',
+        element: (
+          <Suspense fallback={null}>
+            <SignupCompletePage />
+          </Suspense>
         ),
       },
       {
