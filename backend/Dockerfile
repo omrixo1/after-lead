@@ -14,13 +14,9 @@ COPY backend ./backend
 WORKDIR /app/backend
 RUN npx prisma generate
 RUN npm run build
-# Matérialiser le client Prisma (souvent sous backend/node_modules en workspaces)
-RUN mkdir -p /opt/prisma-client \
-  && if [ -d node_modules/@prisma/client ]; then cp -a node_modules/@prisma /opt/prisma-client/; fi \
-  && if [ -d node_modules/.prisma ]; then cp -a node_modules/.prisma /opt/prisma-client/; fi \
-  && if [ -d /app/node_modules/@prisma/client ]; then cp -a /app/node_modules/@prisma /opt/prisma-client/; fi \
-  && if [ -d /app/node_modules/.prisma ]; then cp -a /app/node_modules/.prisma /opt/prisma-client/; fi \
-  && test -d /opt/prisma-client/@prisma/client
+# Retirer les devDeps ; garder prisma (déplacé en dependencies)
+WORKDIR /app
+RUN npm prune --omit=dev -w erp-backend
 
 FROM node:20-alpine AS production
 WORKDIR /app
@@ -28,13 +24,15 @@ RUN apk add --no-cache wget
 COPY --from=builder /app/backend/dist ./dist
 COPY --from=builder /app/backend/package.json ./package.json
 COPY --from=builder /app/backend/prisma ./prisma
+# Root workspaces (peu de choses) puis overlay des deps backend (Nest, Prisma, …)
 COPY --from=builder /app/node_modules ./node_modules
-COPY --from=builder /opt/prisma-client/@prisma ./node_modules/@prisma
-COPY --from=builder /opt/prisma-client/.prisma ./node_modules/.prisma
+COPY --from=builder /app/backend/node_modules ./node_modules
 COPY --from=builder /app/backend/docker-entrypoint.sh ./docker-entrypoint.sh
 RUN chmod +x ./docker-entrypoint.sh \
-  && ln -sf /app/node_modules/.bin/prisma /usr/local/bin/prisma || true \
-  && test -d ./node_modules/@prisma/client
+  && ln -sf /app/node_modules/.bin/prisma /usr/local/bin/prisma \
+  && test -d ./node_modules/@nestjs/common \
+  && test -d ./node_modules/@prisma/client \
+  && test -e ./node_modules/.bin/prisma
 ENV RUN_MIGRATIONS=false
 EXPOSE 5001
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
