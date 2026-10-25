@@ -2,6 +2,7 @@ import {
   ConflictException,
   ForbiddenException,
   Injectable,
+  Logger,
   UnauthorizedException,
 } from '@nestjs/common'
 import { JwtService } from '@nestjs/jwt'
@@ -38,8 +39,16 @@ const ADMIN_LOGIN_WINDOW_MS = 15 * 60 * 1000
 /** Échecs max avant verrouillage temporaire. */
 const ADMIN_LOGIN_MAX_FAILURES = 8
 
+export type GoogleLookupOutcome =
+  | 'existing_linked'
+  | 'existing_linked_google_id'
+  | 'existing_upgraded_tenant'
+  | 'new_account_provisioned'
+
 @Injectable()
 export class AuthService {
+  private readonly logger = new Logger(AuthService.name)
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly jwt: JwtService,
@@ -409,10 +418,11 @@ export class AuthService {
 
   async loginWithGoogle(
     googleUser: GoogleOAuthProfile,
-    meta?: { userAgent?: string; ip?: string },
+    meta?: { userAgent?: string; ip?: string; requestId?: string },
   ) {
     const email = googleUser.email.toLowerCase().trim()
     const userSelect = this.googleAuthUserSelect()
+    const rid = meta?.requestId || 'n/a'
 
     let user = await this.prisma.user.findFirst({
       where: {
@@ -421,20 +431,42 @@ export class AuthService {
       select: userSelect,
     })
 
+    let lookupOutcome: GoogleLookupOutcome
+
     if (!user) {
+      this.logger.log(
+        `[${rid}] Google lookup: no account for email=${email} → provision tenant`,
+      )
       user = await this.createGoogleSuperAdminAccount(googleUser, email)
+      lookupOutcome = 'new_account_provisioned'
     } else if (!user.googleId) {
+      this.logger.log(
+        `[${rid}] Google lookup: existing email=${email} userId=${user.id} → link googleId`,
+      )
       user = await this.prisma.user.update({
         where: { id: user.id },
         data: { googleId: googleUser.googleId },
         select: userSelect,
       })
+      lookupOutcome = 'existing_linked_google_id'
     } else if (!user.tenantId?.trim() && user.passwordHash === '' && !user.platformRole) {
+      this.logger.log(
+        `[${rid}] Google lookup: orphan google userId=${user.id} → upgrade tenant`,
+      )
       user = await this.upgradeGoogleSuperAdminAccount(user.id, googleUser, email)
+      lookupOutcome = 'existing_upgraded_tenant'
+    } else {
+      this.logger.log(
+        `[${rid}] Google lookup: existing linked email=${email} userId=${user.id} status=${user.status} platformRole=${user.platformRole ?? 'null'}`,
+      )
+      lookupOutcome = 'existing_linked'
     }
 
     this.assertCanSignIn(user)
     if (user.platformRole || user.isSuperAdmin) {
+      this.logger.warn(
+        `[${rid}] Google login blocked: platform user email=${email} role=${user.platformRole}`,
+      )
       throw new ForbiddenException(
         'Compte After Lead : utilisez admin.afterlead.io',
       )
@@ -462,7 +494,21 @@ export class AuthService {
       data: { lastLoginAt: new Date() },
     })
 
-    const membership = await this.requireActiveMembership(user.id)
+    let membership: { tenantId: string; role: MembershipRole }
+    try {
+      membership = await this.requireActiveMembership(user.id)
+    } catch (e) {
+      this.logger.warn(
+        `[${rid}] Google membership resolution failed email=${email} userId=${user.id}: ${
+          e instanceof Error ? e.message : String(e)
+        }`,
+      )
+      throw e
+    }
+    this.logger.log(
+      `[${rid}] Google membership ok email=${email} tenantId=${membership.tenantId} role=${membership.role}`,
+    )
+
     const { accessToken, expiresIn } = await this.issueAccessToken(
       await this.accessPayload(user, session.id, TOKEN_AUDIENCE_APP, membership),
     )
@@ -471,6 +517,7 @@ export class AuthService {
       access_token: accessToken,
       refresh_token: refreshToken,
       expiresIn,
+      lookupOutcome,
       user: {
         ...this.sanitizeUser(user, membership),
         sessionId: session.id,

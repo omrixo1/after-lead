@@ -17,6 +17,7 @@ import {
 import { AfterLeadLogo } from '@/components/layout/after-lead-logo'
 import { ApiError } from '@/lib/api'
 import { getApiBase } from '@/lib/api-base'
+import { googleLoginErrorMessage } from '@/lib/google-login-errors'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/Skeleton'
 import { Input } from '@/components/ui/input'
@@ -312,20 +313,22 @@ export function LoginPage() {
               </h1>
             </header>
 
-            {searchParams.get('error') === 'google_cancelled' ? (
-              <p className="mb-4 text-center text-sm text-muted-foreground" role="status">
-                Connexion annulée.
-              </p>
-            ) : searchParams.get('error') === 'google_no_tenant' ? (
-              <p className="mb-4 text-center text-sm text-red-400" role="alert">
-                Votre compte Google a été créé mais n&apos;a pas encore accès à un espace de travail.
-                Contactez votre administrateur.
-              </p>
-            ) : searchParams.get('error') === 'google_failed' ? (
-              <p className="mb-4 text-center text-sm text-red-400" role="alert">
-                Connexion Google échouée. Veuillez réessayer.
-              </p>
-            ) : null}
+            {(() => {
+              const googleErr = googleLoginErrorMessage(searchParams.get('error'))
+              if (!googleErr) return null
+              const soft = searchParams.get('error') === 'google_cancelled'
+              return (
+                <p
+                  className={cn(
+                    'mb-4 text-center text-sm',
+                    soft ? 'text-muted-foreground' : 'text-red-400',
+                  )}
+                  role={soft ? 'status' : 'alert'}
+                >
+                  {googleErr}
+                </p>
+              )
+            })()}
 
             {totpChallenge ? (
               <form onSubmit={onTotpSubmit} className="mt-0 space-y-4">

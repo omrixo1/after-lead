@@ -2,6 +2,7 @@ import {
   Body,
   Controller,
   Get,
+  Logger,
   Post,
   Req,
   Res,
@@ -19,9 +20,16 @@ import passport from 'passport'
 import { Public } from '../common/decorators/public.decorator'
 import { RequireAudience } from '../common/decorators/require-audience.decorator'
 import { getClientIp } from '../common/http/client-ip.util'
+import { getRequestId, type RequestWithId } from '../common/request-id'
 import { JwtAuthGuard } from '../common/guards/jwt-auth.guard'
 import type { JwtPayloadUser } from './strategies/jwt.strategy'
 import type { GoogleOAuthProfile } from './strategies/google.strategy'
+import {
+  mapGoogleQueryError,
+  mapLoginWithGoogleError,
+  mapPassportGoogleError,
+  type GoogleClientErrorCode,
+} from './google-oauth-errors'
 import { TOKEN_AUDIENCE_ADMIN } from './token-audience'
 
 import { AuthService } from './auth.service'
@@ -37,6 +45,8 @@ import { TotpService } from './totp.service'
 
 @Controller('auth')
 export class AuthController {
+  private readonly logger = new Logger(AuthController.name)
+
   constructor(
     private readonly auth: AuthService,
     private readonly turnstile: TurnstileService,
@@ -130,36 +140,77 @@ export class AuthController {
 
   @Public()
   @Get('google/callback')
-  googleCallback(@Req() req: Request, @Res() res: Response) {
-    const oauthError = req.query?.error
-    const errorCode = Array.isArray(oauthError) ? oauthError[0] : oauthError
-    if (errorCode) {
-      return res.redirect(`${this.frontendPublicUrl()}/login?error=google_cancelled`)
+  googleCallback(@Req() req: RequestWithId, @Res() res: Response) {
+    const requestId = getRequestId(req)
+    const frontendUrl = this.frontendPublicUrl()
+    const redirectGoogleError = (code: GoogleClientErrorCode) => {
+      res.redirect(`${frontendUrl}/login?error=${encodeURIComponent(code)}`)
     }
 
-    const frontendUrl = this.frontendPublicUrl()
+    const oauthErrorRaw = req.query?.error
+    const oauthError = Array.isArray(oauthErrorRaw) ? oauthErrorRaw[0] : oauthErrorRaw
+    if (typeof oauthError === 'string' && oauthError) {
+      const descRaw = req.query?.error_description
+      const desc = Array.isArray(descRaw) ? descRaw[0] : descRaw
+      const mapped = mapGoogleQueryError(
+        oauthError,
+        typeof desc === 'string' ? desc : null,
+      )
+      this.logger.warn(
+        `[${requestId}] Google OAuth callback aborted: ${mapped.logReason}`,
+      )
+      return redirectGoogleError(mapped.clientCode)
+    }
+
     return passport.authenticate(
       'google',
       { session: false },
-      (err: Error | null, user?: GoogleOAuthProfile) => {
+      (err: Error | null, user?: GoogleOAuthProfile, info?: unknown) => {
         if (err || !user) {
-          return res.redirect(`${frontendUrl}/login?error=google_failed`)
+          const mapped = err
+            ? mapPassportGoogleError(err)
+            : {
+                clientCode: 'google_no_account' as const,
+                logReason: `passport_no_user: info=${
+                  info == null
+                    ? 'n/a'
+                    : typeof info === 'string'
+                      ? info
+                      : JSON.stringify(info)
+                }`,
+              }
+          this.logger.warn(
+            `[${requestId}] Google OAuth token/profile failed: ${mapped.logReason}`,
+          )
+          return redirectGoogleError(mapped.clientCode)
         }
+
+        this.logger.log(
+          `[${requestId}] Google OAuth profile ok email=${user.email} googleId=${user.googleId}`,
+        )
 
         void (async () => {
           try {
             const result = await this.auth.loginWithGoogle(user, {
               userAgent: req.headers['user-agent'],
               ip: getClientIp(req),
+              requestId,
             })
+            this.logger.log(
+              `[${requestId}] Google login success email=${user.email} outcome=${result.lookupOutcome}`,
+            )
             const params = new URLSearchParams({
               at: result.access_token,
               rt: result.refresh_token,
               ei: String(result.expiresIn),
             })
             res.redirect(`${frontendUrl}/auth/google/callback?${params}`)
-          } catch {
-            res.redirect(`${frontendUrl}/login?error=google_failed`)
+          } catch (loginErr) {
+            const mapped = mapLoginWithGoogleError(loginErr)
+            this.logger.warn(
+              `[${requestId}] Google login rejected email=${user.email}: ${mapped.logReason}`,
+            )
+            redirectGoogleError(mapped.clientCode)
           }
         })()
       },

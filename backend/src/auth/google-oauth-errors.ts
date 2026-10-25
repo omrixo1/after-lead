@@ -1,0 +1,151 @@
+import {
+  ForbiddenException,
+  HttpException,
+  UnauthorizedException,
+} from '@nestjs/common'
+
+/** Codes query `?error=` renvoyés au front (jamais de détail technique). */
+export type GoogleClientErrorCode =
+  | 'google_cancelled'
+  | 'google_token'
+  | 'google_state'
+  | 'google_no_account'
+  | 'google_platform'
+  | 'google_disabled'
+  | 'google_no_tenant'
+  | 'google_failed'
+
+export type GoogleFailureMapped = {
+  clientCode: GoogleClientErrorCode
+  /** Raison détaillée — logs serveur uniquement. */
+  logReason: string
+}
+
+function asRecord(err: unknown): Record<string, unknown> {
+  if (err && typeof err === 'object') return err as Record<string, unknown>
+  return {}
+}
+
+function errMessage(err: unknown): string {
+  if (err instanceof Error) return err.message
+  if (typeof err === 'string') return err
+  try {
+    return JSON.stringify(err)
+  } catch {
+    return String(err)
+  }
+}
+
+/** Erreur renvoyée par Google dans ?error= sur le callback. */
+export function mapGoogleQueryError(
+  error: string,
+  description?: string | null,
+): GoogleFailureMapped {
+  const desc = (description || '').trim()
+  const logReason = desc
+    ? `google_query_error=${error} description=${desc}`
+    : `google_query_error=${error}`
+  if (
+    error === 'access_denied' ||
+    error === 'user_cancelled' ||
+    /cancel/i.test(error)
+  ) {
+    return { clientCode: 'google_cancelled', logReason }
+  }
+  return { clientCode: 'google_failed', logReason }
+}
+
+/**
+ * Erreurs passport / token exchange (invalid_client, redirect_uri_mismatch,
+ * invalid_grant, state cookie, etc.).
+ */
+export function mapPassportGoogleError(err: unknown): GoogleFailureMapped {
+  const o = asRecord(err)
+  const msg = errMessage(err)
+  const oauthError = String(o.oauthError ?? o.code ?? o.name ?? '')
+  const blob = `${oauthError} ${msg}`.toLowerCase()
+
+  if (
+    /unable to verify authorization request state|invalid.*state|state mismatch|csrf/i.test(
+      blob,
+    )
+  ) {
+    return {
+      clientCode: 'google_state',
+      logReason: `passport_state: ${msg || oauthError || 'state/cookie mismatch'}`,
+    }
+  }
+
+  if (
+    /invalid_client|redirect_uri_mismatch|invalid_grant|unauthorized_client|invalid_request|access_denied/.test(
+      blob,
+    )
+  ) {
+    return {
+      clientCode: 'google_token',
+      logReason: `passport_token: oauthError=${oauthError || 'n/a'} message=${msg}`,
+    }
+  }
+
+  if (/no email|email/i.test(msg) && /google/i.test(msg)) {
+    return {
+      clientCode: 'google_no_account',
+      logReason: `passport_profile: ${msg}`,
+    }
+  }
+
+  return {
+    clientCode: 'google_failed',
+    logReason: `passport_error: oauthError=${oauthError || 'n/a'} message=${msg}`,
+  }
+}
+
+/** Erreurs métier après profil Google valide (lookup / membership / statut). */
+export function mapLoginWithGoogleError(err: unknown): GoogleFailureMapped {
+  const msg = errMessage(err)
+  const status =
+    err instanceof HttpException ? err.getStatus() : undefined
+
+  if (
+    err instanceof UnauthorizedException ||
+    status === 401 ||
+    /désactivé|disabled/i.test(msg)
+  ) {
+    return {
+      clientCode: 'google_disabled',
+      logReason: `login_disabled: ${msg}`,
+    }
+  }
+
+  if (
+    /after lead|admin\.afterlead|plateforme|platform/i.test(msg)
+  ) {
+    return {
+      clientCode: 'google_platform',
+      logReason: `login_platform_user: ${msg}`,
+    }
+  }
+
+  if (
+    err instanceof ForbiddenException ||
+    status === 403 ||
+    /organisation|membership|workspace|espace/i.test(msg)
+  ) {
+    return {
+      clientCode: 'google_no_tenant',
+      logReason: `login_membership: ${msg}`,
+    }
+  }
+
+  if (/introuvable|not found|no account|aucun compte/i.test(msg)) {
+    return {
+      clientCode: 'google_no_account',
+      logReason: `login_no_account: ${msg}`,
+    }
+  }
+
+  return {
+    clientCode: 'google_failed',
+    logReason: `login_error: ${msg}`,
+  }
+}

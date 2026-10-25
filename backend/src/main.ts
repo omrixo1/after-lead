@@ -15,6 +15,17 @@ async function bootstrap() {
     bodyParser: false,
   })
 
+  // Cloudflare (+ Caddy/nginx) : X-Forwarded-* pour HTTPS, cookies secure, IP réelle.
+  // Sans cela, OAuth state / redirect_uri et cookies « Secure » cassent en prod.
+  const trustProxy = process.env.TRUST_PROXY?.trim()
+  if (trustProxy === 'false' || trustProxy === '0') {
+    app.set('trust proxy', false)
+  } else if (trustProxy && /^\d+$/.test(trustProxy)) {
+    app.set('trust proxy', Number(trustProxy))
+  } else {
+    app.set('trust proxy', true)
+  }
+
   app.use(
     express.json({
       verify: (req, _res, buf) => {
