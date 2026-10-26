@@ -11,6 +11,7 @@ export type GoogleClientErrorCode =
   | 'google_state'
   | 'google_no_account'
   | 'google_platform'
+  | 'google_platform_user'
   | 'google_disabled'
   | 'google_no_tenant'
   | 'google_signup_expired'
@@ -28,10 +29,21 @@ function asRecord(err: unknown): Record<string, unknown> {
 }
 
 function errMessage(err: unknown): string {
-  if (err instanceof Error) return err.message
-  if (typeof err === 'string') return err
+  if (err instanceof HttpException) {
+    const res = err.getResponse()
+    if (typeof res === 'string' && res.trim()) return res.trim()
+    if (res && typeof res === 'object') {
+      const m = (res as { message?: unknown }).message
+      if (typeof m === 'string' && m.trim()) return m.trim()
+      if (Array.isArray(m) && m.length) return m.map(String).join(', ')
+    }
+    if (err.message?.trim()) return err.message.trim()
+  }
+  if (err instanceof Error && err.message?.trim()) return err.message.trim()
+  if (typeof err === 'string' && err.trim()) return err.trim()
   try {
-    return JSON.stringify(err)
+    const s = JSON.stringify(err)
+    return s === '{}' || s === 'null' ? 'unknown_error' : s
   } catch {
     return String(err)
   }
@@ -132,7 +144,7 @@ export function mapLoginWithGoogleError(err: unknown): GoogleFailureMapped {
     /after lead|admin\.afterlead|plateforme|platform/i.test(msg)
   ) {
     return {
-      clientCode: 'google_platform',
+      clientCode: 'google_platform_user',
       logReason: `login_platform_user: ${msg}`,
     }
   }

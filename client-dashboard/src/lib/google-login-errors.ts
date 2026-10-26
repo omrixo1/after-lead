@@ -26,6 +26,12 @@ const GOOGLE_LOGIN_ERRORS: Record<string, GoogleLoginErrorView> = {
     href: 'https://admin.afterlead.io',
     hrefLabel: 'admin.afterlead.io',
   },
+  google_platform_user: {
+    message:
+      'Ce compte est un compte équipe After Lead — connectez-vous sur admin.afterlead.io',
+    href: 'https://admin.afterlead.io',
+    hrefLabel: 'admin.afterlead.io',
+  },
   google_disabled: {
     message: 'Ce compte est désactivé. Contactez votre administrateur.',
   },

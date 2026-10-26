@@ -42,7 +42,7 @@ describe('google-oauth-errors', () => {
       mapLoginWithGoogleError(
         new ForbiddenException('Compte After Lead : utilisez admin.afterlead.io'),
       ).clientCode,
-    ).toBe('google_platform')
+    ).toBe('google_platform_user')
     expect(
       mapLoginWithGoogleError(
         new ForbiddenException(

@@ -201,6 +201,7 @@ export class AuthController {
 
     await new Promise<void>((resolve) => {
       let finished = false
+      let passportCallbackCount = 0
       const finish = () => {
         if (finished) return
         finished = true
@@ -211,6 +212,16 @@ export class AuthController {
         'google',
         { session: false },
         (err: Error | null, user?: GoogleOAuthProfile | false, info?: unknown) => {
+          passportCallbackCount += 1
+          // Garde anti double-done Nest (validate qui appelait done + return) :
+          // un 2ᵉ callback ne doit jamais répondre à nouveau.
+          if (passportCallbackCount > 1) {
+            this.logger.warn(
+              `[${requestId}] Ignoring duplicate passport callback (#${passportCallbackCount}) settled=${settled}`,
+            )
+            return
+          }
+
           void (async () => {
             try {
               if (err || !user) {
@@ -292,7 +303,9 @@ export class AuthController {
           )
           redirectGoogleError(mapped.clientCode)
         }
-        finish()
+        // next() sans erreur : le custom callback gère finish() — ne pas
+        // résoudre trop tôt (sinon la Promise se termine avant loginWithGoogle).
+        if (passportNextErr) finish()
       })
     })
   }

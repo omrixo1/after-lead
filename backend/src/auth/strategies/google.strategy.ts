@@ -1,8 +1,14 @@
-import { Injectable } from '@nestjs/common'
+import { Injectable, UnauthorizedException } from '@nestjs/common'
 import { ConfigService } from '@nestjs/config'
 import { PassportStrategy } from '@nestjs/passport'
-import { Strategy, VerifyCallback } from 'passport-google-oauth20'
+import { Strategy } from 'passport-google-oauth20'
 
+/**
+ * Profil Google vérifié — la strategy ne décide JAMAIS login vs signup.
+ * NestJS PassportStrategy appelle `done(null, returnValue)` après validate :
+ * ne pas appeler `done` soi-même (sinon double callback → passport_no_user +
+ * ERR_HTTP_HEADERS_SENT).
+ */
 export type GoogleOAuthProfile = {
   email: string
   fullName: string
@@ -22,7 +28,11 @@ export class GoogleStrategy extends PassportStrategy(Strategy, 'google') {
     })
   }
 
-  validate(
+  /**
+   * Retourne toujours le profil Google (email, sub, name, avatar, email_verified).
+   * Intent signup/login = state signé, résolu dans AuthController / AuthService.
+   */
+  async validate(
     _accessToken: string,
     _refreshToken: string,
     profile: {
@@ -30,14 +40,17 @@ export class GoogleStrategy extends PassportStrategy(Strategy, 'google') {
       displayName?: string
       emails?: { value: string; verified?: boolean }[]
       photos?: { value: string }[]
-      _json?: { email_verified?: boolean | string; picture?: string }
+      _json?: { email_verified?: boolean | string; picture?: string; sub?: string }
     },
-    done: VerifyCallback,
-  ): void {
+  ): Promise<GoogleOAuthProfile> {
     const email = profile.emails?.[0]?.value?.trim().toLowerCase()
     if (!email) {
-      done(new Error('Google account has no email'), undefined)
-      return
+      throw new UnauthorizedException('Google account has no email')
+    }
+
+    const googleId = (profile.id || profile._json?.sub || '').toString().trim()
+    if (!googleId) {
+      throw new UnauthorizedException('Google account has no subject id')
     }
 
     const emailVerified =
@@ -50,12 +63,12 @@ export class GoogleStrategy extends PassportStrategy(Strategy, 'google') {
       profile._json?.picture?.trim() ||
       null
 
-    done(null, {
+    return {
       email,
       fullName: profile.displayName?.trim() || email,
-      googleId: profile.id,
+      googleId,
       picture,
       emailVerified,
-    } satisfies GoogleOAuthProfile)
+    }
   }
 }
