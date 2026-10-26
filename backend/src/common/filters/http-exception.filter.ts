@@ -137,6 +137,14 @@ export class GlobalHttpExceptionFilter implements ExceptionFilter {
     }
     if (retryAfter != null) payload.retryAfter = retryAfter
 
+    // Jamais écraser une réponse déjà envoyée (ex. redirect OAuth) —
+    // sinon ERR_HTTP_HEADERS_SENT peut faire planter le process.
+    if (response.headersSent) {
+      this.logger.warn(
+        `[${requestId}] skip exception body — headers already sent (${status} ${code})`,
+      )
+      return
+    }
     response.status(status).json(payload)
   }
 }

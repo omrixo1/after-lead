@@ -1,13 +1,38 @@
 import {
+  assertOrdersBulkQueryUtmSelections,
   buildOrdersSearchQuery,
   graphqlOrderToRestLike,
+  isUtmParametersGraphqlError,
   mapGraphqlOrdersPage,
+  ORDERS_BULK_QUERY,
+  ORDERS_BULK_QUERY_NO_UTM,
   reconcileSince,
   respectShopifyThrottle,
   RECONCILE_OVERLAP_MS,
 } from './shopify-orders-fetch'
 import { minimizeShopifyRaw } from './shopify-raw-minimize'
 import { mapShopifyOrder } from './shopify-mapper'
+
+describe('OrdersSince GraphQL document (schema 2026-10)', () => {
+  it('utmParameters a une sélection source/medium/campaign/content/term', () => {
+    expect(() => assertOrdersBulkQueryUtmSelections(ORDERS_BULK_QUERY)).not.toThrow()
+    expect(ORDERS_BULK_QUERY).toMatch(/utmParameters\s*\{[^}]*source[^}]*medium/i)
+  })
+
+  it('fallback NO_UTM n’inclut pas utmParameters', () => {
+    expect(ORDERS_BULK_QUERY_NO_UTM).not.toMatch(/utmParameters/)
+    expect(ORDERS_BULK_QUERY_NO_UTM).toMatch(/customerJourneySummary/)
+  })
+
+  it('détecte les erreurs GraphQL utmParameters', () => {
+    expect(
+      isUtmParametersGraphqlError([
+        "Field 'utmParameters' must have a selection of subfields",
+      ]),
+    ).toBe(true)
+    expect(isUtmParametersGraphqlError(['throttle exceeded'])).toBe(false)
+  })
+})
 
 describe('reconcileSince watermark', () => {
   const now = new Date('2026-10-13T18:00:00.000Z')

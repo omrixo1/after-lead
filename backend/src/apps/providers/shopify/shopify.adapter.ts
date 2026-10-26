@@ -29,9 +29,11 @@ import { isProviderAuthError, ProviderAuthError } from '../../core/provider-auth
 import { mapShopifyOrder } from './shopify-mapper'
 import {
   buildOrdersSearchQuery,
+  isUtmParametersGraphqlError,
   mapGraphqlOrdersPage,
   normalizeFetchedOrders,
   ORDERS_BULK_QUERY,
+  ORDERS_BULK_QUERY_NO_UTM,
   respectShopifyThrottle,
   SHOPIFY_ORDERS_PAGE_SIZE,
   sleepMs,
@@ -929,6 +931,9 @@ export class ShopifyAdapter implements AppAdapter {
     return normalizeFetchedOrders(collected)
   }
 
+  /** Une fois par process : log si on bascule OrdersSince sans UTM. */
+  private static utmFallbackLogged = false
+
   private async fetchOrdersGraphqlPage(
     connection: AppConnection,
     args: {
@@ -938,20 +943,47 @@ export class ShopifyAdapter implements AppAdapter {
       cursor: string | null
     },
   ): Promise<{ page: ReturnType<typeof mapGraphqlOrdersPage>; retryAfterSec: number | null }> {
-    const result = await this.graphqlFull<Parameters<typeof mapGraphqlOrdersPage>[0]['data']>(
-      connection,
-      {
+    const variables = {
+      cursor: args.cursor,
+      query: args.query,
+      first: SHOPIFY_ORDERS_PAGE_SIZE,
+    }
+    type OrdersPageData = Parameters<typeof mapGraphqlOrdersPage>[0]['data']
+    let result: {
+      data: OrdersPageData
+      extensions?: { cost?: { throttleStatus?: unknown } }
+      headers: Headers
+    }
+    try {
+      result = await this.graphqlFull<OrdersPageData>(connection, {
         operation: 'OrdersSince',
         query: ORDERS_BULK_QUERY,
-        variables: {
-          cursor: args.cursor,
-          query: args.query,
-          first: SHOPIFY_ORDERS_PAGE_SIZE,
-        },
+        variables,
         shop: args.shop,
         accessToken: args.accessToken,
-      },
-    )
+      })
+    } catch (err) {
+      const messages =
+        err instanceof ShopifyGraphqlError
+          ? err.messages
+          : err instanceof Error
+            ? [err.message]
+            : [String(err)]
+      if (!isUtmParametersGraphqlError(messages)) throw err
+      if (!ShopifyAdapter.utmFallbackLogged) {
+        ShopifyAdapter.utmFallbackLogged = true
+        this.logger.warn(
+          `OrdersSince: utmParameters GraphQL error — continuing without UTM (${messages.join('; ')})`,
+        )
+      }
+      result = await this.graphqlFull<OrdersPageData>(connection, {
+        operation: 'OrdersSince',
+        query: ORDERS_BULK_QUERY_NO_UTM,
+        variables,
+        shop: args.shop,
+        accessToken: args.accessToken,
+      })
+    }
     const retryAfter = result.headers.get('Retry-After')
     return {
       page: mapGraphqlOrdersPage({ data: result.data, extensions: result.extensions }),

@@ -147,13 +147,28 @@ export class AuthController {
     })(req, res)
   }
 
+  /**
+   * Callback Google OAuth — une seule réponse HTTP (302), jamais deux redirects
+   * (ERR_HTTP_HEADERS_SENT / crash process). Passport custom callback + garde.
+   */
   @Public()
   @Get('google/callback')
-  googleCallback(@Req() req: RequestWithId, @Res() res: Response) {
+  async googleCallback(@Req() req: RequestWithId, @Res() res: Response): Promise<void> {
     const requestId = getRequestId(req)
     const frontendUrl = this.frontendPublicUrl()
+    let settled = false
+    const redirectOnce = (location: string) => {
+      if (settled || res.headersSent) {
+        this.logger.warn(
+          `[${requestId}] Google OAuth skip redirect (already settled/headersSent) → ${location}`,
+        )
+        return
+      }
+      settled = true
+      res.redirect(location)
+    }
     const redirectGoogleError = (code: GoogleClientErrorCode) => {
-      res.redirect(`${frontendUrl}/login?error=${encodeURIComponent(code)}`)
+      redirectOnce(`${frontendUrl}/login?error=${encodeURIComponent(code)}`)
     }
 
     const oauthErrorRaw = req.query?.error
@@ -168,7 +183,8 @@ export class AuthController {
       this.logger.warn(
         `[${requestId}] Google OAuth callback aborted: ${mapped.logReason}`,
       )
-      return redirectGoogleError(mapped.clientCode)
+      redirectGoogleError(mapped.clientCode)
+      return
     }
 
     const stateRaw = req.query?.state
@@ -178,75 +194,107 @@ export class AuthController {
     )
     if (!statePayload) {
       this.logger.warn(`[${requestId}] Google OAuth invalid/expired signed state`)
-      return redirectGoogleError('google_state')
+      redirectGoogleError('google_state')
+      return
     }
     const intent = statePayload.intent
 
-    return passport.authenticate(
-      'google',
-      { session: false },
-      (err: Error | null, user?: GoogleOAuthProfile, info?: unknown) => {
-        if (err || !user) {
-          const mapped = err
-            ? mapPassportGoogleError(err)
-            : {
-                clientCode: 'google_failed' as const,
-                logReason: `passport_no_user: info=${
-                  info == null
-                    ? 'n/a'
-                    : typeof info === 'string'
-                      ? info
-                      : JSON.stringify(info)
-                }`,
+    await new Promise<void>((resolve) => {
+      let finished = false
+      const finish = () => {
+        if (finished) return
+        finished = true
+        resolve()
+      }
+
+      passport.authenticate(
+        'google',
+        { session: false },
+        (err: Error | null, user?: GoogleOAuthProfile | false, info?: unknown) => {
+          void (async () => {
+            try {
+              if (err || !user) {
+                const mapped = err
+                  ? mapPassportGoogleError(err)
+                  : {
+                      clientCode: 'google_failed' as const,
+                      logReason: `passport_no_user: info=${
+                        info == null
+                          ? 'n/a'
+                          : typeof info === 'string'
+                            ? info
+                            : JSON.stringify(info)
+                      }`,
+                    }
+                this.logger.warn(
+                  `[${requestId}] Google OAuth token/profile failed: ${mapped.logReason}`,
+                )
+                redirectGoogleError(mapped.clientCode)
+                return
               }
-          this.logger.warn(
-            `[${requestId}] Google OAuth token/profile failed: ${mapped.logReason}`,
-          )
-          return redirectGoogleError(mapped.clientCode)
-        }
 
-        this.logger.log(
-          `[${requestId}] Google OAuth profile ok email=${user.email} googleId=${user.googleId} intent=${intent}`,
-        )
-
-        void (async () => {
-          try {
-            const result = await this.auth.loginWithGoogle(user, intent, {
-              userAgent: req.headers['user-agent'],
-              ip: getClientIp(req),
-              requestId,
-            })
-            this.logger.log(
-              `[${requestId}] Google auth success email=${user.email} outcome=${result.lookupOutcome}`,
-            )
-            if (result.kind === 'complete_signup') {
-              res.redirect(
-                `${frontendUrl}/signup/complete?token=${encodeURIComponent(result.token)}`,
+              this.logger.log(
+                `[${requestId}] Google OAuth profile ok email=${user.email} googleId=${user.googleId} intent=${intent}`,
               )
-              return
+
+              try {
+                const result = await this.auth.loginWithGoogle(user, intent, {
+                  userAgent: req.headers['user-agent'],
+                  ip: getClientIp(req),
+                  requestId,
+                })
+                this.logger.log(
+                  `[${requestId}] Google auth success email=${user.email} outcome=${result.lookupOutcome}`,
+                )
+                if (result.kind === 'complete_signup') {
+                  redirectOnce(
+                    `${frontendUrl}/signup/complete?token=${encodeURIComponent(result.token)}`,
+                  )
+                  return
+                }
+                const params = new URLSearchParams({
+                  at: result.access_token,
+                  rt: result.refresh_token,
+                  ei: String(result.expiresIn),
+                })
+                if (result.alreadyHadAccount) {
+                  params.set('notice', 'already_account')
+                }
+                if (result.joinedViaInvite) {
+                  params.set('notice', 'invite_joined')
+                }
+                redirectOnce(`${frontendUrl}/auth/google/callback?${params}`)
+              } catch (loginErr) {
+                const mapped = mapLoginWithGoogleError(loginErr)
+                this.logger.warn(
+                  `[${requestId}] Google auth rejected email=${user.email}: ${mapped.logReason}`,
+                )
+                redirectGoogleError(mapped.clientCode)
+              }
+            } catch (unexpected) {
+              this.logger.error(
+                `[${requestId}] Google OAuth handler crash: ${
+                  unexpected instanceof Error ? unexpected.message : String(unexpected)
+                }`,
+              )
+              redirectGoogleError('google_failed')
+            } finally {
+              finish()
             }
-            const params = new URLSearchParams({
-              at: result.access_token,
-              rt: result.refresh_token,
-              ei: String(result.expiresIn),
-            })
-            if (result.alreadyHadAccount) {
-              params.set('notice', 'already_account')
-            }
-            if (result.joinedViaInvite) {
-              params.set('notice', 'invite_joined')
-            }
-            res.redirect(`${frontendUrl}/auth/google/callback?${params}`)
-          } catch (loginErr) {
-            const mapped = mapLoginWithGoogleError(loginErr)
-            this.logger.warn(
-              `[${requestId}] Google auth rejected email=${user.email}: ${mapped.logReason}`,
-            )
-            redirectGoogleError(mapped.clientCode)
-          }
-        })()
-      },
-    )(req, res, () => undefined)
+          })()
+        },
+      )(req, res, (passportNextErr?: unknown) => {
+        // Passport a appelé next() — ne jamais laisser fuiter une 2ᵉ réponse.
+        if (passportNextErr && !settled) {
+          const mapped = mapPassportGoogleError(passportNextErr)
+          this.logger.warn(
+            `[${requestId}] Google OAuth passport next(): ${mapped.logReason}`,
+          )
+          redirectGoogleError(mapped.clientCode)
+        }
+        finish()
+      })
+    })
   }
 
   /** Finalise l’inscription Google (organisation + CGU + Turnstile). */

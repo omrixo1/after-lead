@@ -17,7 +17,7 @@ import {
 import { AfterLeadLogo } from '@/components/layout/after-lead-logo'
 import { ApiError } from '@/lib/api'
 import { getApiBase } from '@/lib/api-base'
-import { googleLoginErrorMessage } from '@/lib/google-login-errors'
+import { googleLoginErrorView } from '@/lib/google-login-errors'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/Skeleton'
 import { Input } from '@/components/ui/input'
@@ -316,7 +316,7 @@ export function LoginPage() {
 
             {(() => {
               const errCode = searchParams.get('error')
-              const googleErr = googleLoginErrorMessage(errCode)
+              const googleErr = googleLoginErrorView(errCode)
               if (!googleErr) return null
               const soft = errCode === 'google_cancelled'
               return (
@@ -327,8 +327,29 @@ export function LoginPage() {
                   )}
                   role={soft ? 'status' : 'alert'}
                 >
-                  <p>{googleErr}</p>
-                  {errCode === 'google_no_account' ? (
+                  <p>
+                    {googleErr.href && googleErr.hrefLabel
+                      ? googleErr.message
+                          .split(googleErr.hrefLabel)
+                          .flatMap((part, i, arr) =>
+                            i < arr.length - 1
+                              ? [
+                                  part,
+                                  <a
+                                    key={googleErr.href}
+                                    href={googleErr.href}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="font-medium underline underline-offset-2 hover:text-red-300"
+                                  >
+                                    {googleErr.hrefLabel}
+                                  </a>,
+                                ]
+                              : [part],
+                          )
+                      : googleErr.message}
+                  </p>
+                  {googleErr.showSignupCta ? (
                     <Button
                       type="button"
                       variant="outline"

@@ -64,12 +64,10 @@ export function buildOrdersSearchQuery(since: Date): string {
   return `updated_at:>='${since.toISOString()}'`
 }
 
-export const ORDERS_BULK_QUERY = `
-query OrdersSince($cursor: String, $query: String!, $first: Int!) {
-  orders(first: $first, after: $cursor, query: $query, sortKey: UPDATED_AT) {
-    pageInfo { hasNextPage endCursor }
-    edges {
-      node {
+/** Sous-sélection UTM (API Admin 2026-10 : utmParameters est un objet, pas un scalaire). */
+export const UTM_PARAMETERS_SELECTION = `utmParameters { source medium campaign content term }`
+
+const ORDERS_BULK_CORE = `
         legacyResourceId
         name
         createdAt
@@ -81,12 +79,6 @@ query OrdersSince($cursor: String, $query: String!, $first: Int!) {
         displayFinancialStatus
         displayFulfillmentStatus
         cancelledAt
-        customerJourneySummary {
-          firstVisit {
-            landingPage
-            utmParameters
-          }
-        }
         totalPriceSet { shopMoney { amount currencyCode } }
         totalShippingPriceSet { shopMoney { amount currencyCode } }
         paymentGatewayNames
@@ -109,11 +101,73 @@ query OrdersSince($cursor: String, $query: String!, $first: Int!) {
             }
           }
         }
+`
+
+/** Requête reconcile avec UTM (customerJourneySummary). */
+export const ORDERS_BULK_QUERY = `
+query OrdersSince($cursor: String, $query: String!, $first: Int!) {
+  orders(first: $first, after: $cursor, query: $query, sortKey: UPDATED_AT) {
+    pageInfo { hasNextPage endCursor }
+    edges {
+      node {
+${ORDERS_BULK_CORE}
+        customerJourneySummary {
+          firstVisit {
+            landingPage
+            ${UTM_PARAMETERS_SELECTION}
+          }
+        }
       }
     }
   }
 }
 `
+
+/** Fallback sans UTM si le champ GraphQL échoue — l’ingest ne doit pas casser. */
+export const ORDERS_BULK_QUERY_NO_UTM = `
+query OrdersSince($cursor: String, $query: String!, $first: Int!) {
+  orders(first: $first, after: $cursor, query: $query, sortKey: UPDATED_AT) {
+    pageInfo { hasNextPage endCursor }
+    edges {
+      node {
+${ORDERS_BULK_CORE}
+        customerJourneySummary {
+          firstVisit {
+            landingPage
+          }
+        }
+      }
+    }
+  }
+}
+`
+
+/** Erreur GraphQL liée à utmParameters (sélection manquante / champ retiré). */
+export function isUtmParametersGraphqlError(messages: string[]): boolean {
+  const blob = messages.join(' | ')
+  if (/utmParameters/i.test(blob)) return true
+  return (
+    /must have (a )?selection|Field must have selections/i.test(blob) &&
+    /utm|customerJourney|firstVisit/i.test(blob)
+  )
+}
+
+/**
+ * Vérifie que la query documente bien une sélection sur utmParameters
+ * (évite la régression « Field must have selections »).
+ */
+export function assertOrdersBulkQueryUtmSelections(query: string = ORDERS_BULK_QUERY): void {
+  const match = query.match(/utmParameters\s*\{([^}]*)\}/i)
+  if (!match) {
+    throw new Error('ORDERS_BULK_QUERY: utmParameters must have a selection set')
+  }
+  const body = match[1]!.toLowerCase()
+  for (const field of ['source', 'medium', 'campaign', 'content', 'term']) {
+    if (!new RegExp(`\\b${field}\\b`).test(body)) {
+      throw new Error(`ORDERS_BULK_QUERY: utmParameters missing subfield « ${field} »`)
+    }
+  }
+}
 
 /** Convertit un nœud GraphQL Order en payload REST-like pour mapShopifyOrder. */
 export function graphqlOrderToRestLike(node: Record<string, unknown>): Record<string, unknown> {

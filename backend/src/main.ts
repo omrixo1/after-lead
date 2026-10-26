@@ -10,7 +10,25 @@ import { ThrottlerExceptionFilter } from './common/filters/throttler-exception.f
 import { requestIdMiddleware } from './common/request-id'
 import { isOriginAllowedForPath } from './cors-origins'
 
+/** Filet de sécurité : une erreur non gérée ne doit pas tuer l’API (OAuth, etc.). */
+function installProcessErrorGuards() {
+  const log = (label: string, err: unknown) => {
+    const msg = err instanceof Error ? err.message : String(err)
+    const stack = err instanceof Error ? err.stack : undefined
+    // eslint-disable-next-line no-console
+    console.error(`[process] ${label}: ${msg}`, stack ?? '')
+  }
+  process.on('unhandledRejection', (reason) => {
+    log('unhandledRejection', reason)
+  })
+  process.on('uncaughtException', (err) => {
+    log('uncaughtException', err)
+    // Ne pas process.exit — laisse Nest / le superviseur décider.
+  })
+}
+
 async function bootstrap() {
+  installProcessErrorGuards()
   const app = await NestFactory.create<NestExpressApplication>(AppModule, {
     bodyParser: false,
   })

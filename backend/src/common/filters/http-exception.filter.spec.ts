@@ -1,12 +1,17 @@
-import { BadRequestException, HttpException, HttpStatus } from '@nestjs/common'
+import {
+  BadRequestException,
+  ForbiddenException,
+  HttpException,
+  HttpStatus,
+} from '@nestjs/common'
 
 import { GlobalHttpExceptionFilter } from './http-exception.filter'
 import type { RequestWithId } from '../request-id'
 
-function mockHost(req: Partial<RequestWithId> = {}) {
+function mockHost(req: Partial<RequestWithId> = {}, opts?: { headersSent?: boolean }) {
   const json = jest.fn()
   const status = jest.fn().mockReturnValue({ json })
-  const response = { status }
+  const response = { status, headersSent: opts?.headersSent ?? false }
   const request = {
     method: 'GET',
     url: '/test',
@@ -67,6 +72,13 @@ describe('GlobalHttpExceptionFilter', () => {
     const body = json.mock.calls[0][0] as Record<string, unknown>
     expect(body.code).toBe('VALIDATION_ERROR')
     expect(String(body.message)).toMatch(/email/i)
+  })
+
+  it('ne réécrit pas si headers déjà envoyés (redirect OAuth)', () => {
+    const { host, json, status } = mockHost({}, { headersSent: true })
+    filter.catch(new ForbiddenException('Compte After Lead'), host)
+    expect(status).not.toHaveBeenCalled()
+    expect(json).not.toHaveBeenCalled()
   })
 
   it('never returns detail or raw internals when NODE_ENV=production', () => {
