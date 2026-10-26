@@ -986,7 +986,12 @@ export class ShopifyAdapter implements AppAdapter {
     }
     const retryAfter = result.headers.get('Retry-After')
     return {
-      page: mapGraphqlOrdersPage({ data: result.data, extensions: result.extensions }),
+      page: mapGraphqlOrdersPage({
+        data: result.data,
+        extensions: result.extensions as
+          | { cost?: { throttleStatus?: import('./shopify-orders-fetch').ShopifyThrottleStatus } }
+          | undefined,
+      }),
       retryAfterSec: retryAfter ? Number(retryAfter) : null,
     }
   }

@@ -84,6 +84,7 @@ model Tenant {
   upsellPointsRuleSets UpsellPointsRuleSet[]
   upsellPointLedgers   UpsellPointLedger[]
   productUpsellOffers  ProductUpsellOffer[]
+  bugReports           BugReport[]
 }
 
 model User {
@@ -139,6 +140,8 @@ model User {
   aiUsageLogs         AiUsageLog[]
   aiUserQuotaOverrides AiUserQuotaOverride[]
   aiDailyQuotaLedgers  AiDailyQuotaLedger[]
+  bugReports          BugReport[]
+  bugReportNotes      BugReportNote[]
 
   @@index([tenantId])
   @@index([platformRole])
@@ -2919,5 +2922,89 @@ model ProductUpsellOffer {
 
   @@unique([tenantId, sourceProductId, offerVariantId])
   @@index([tenantId, sourceProductId])
+}
+
+enum BugReportStatus {
+  NEW
+  IN_PROGRESS
+  RESOLVED
+  IGNORED
+}
+
+enum BugReportPriority {
+  LOW
+  NORMAL
+  HIGH
+  URGENT
+}
+
+enum BugReportAttachmentKind {
+  SCREENSHOT
+  AUDIO
+  EXTRA
+}
+
+/// Signalement bug (app marchand + console admin).
+model BugReport {
+  id              String            @id @default(cuid())
+  /// Référence publique type BUG-1234.
+  ref             String            @unique
+  tenantId        String?
+  tenant          Tenant?           @relation(fields: [tenantId], references: [id], onDelete: SetNull)
+  userId          String
+  user            User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  description     String
+  status          BugReportStatus   @default(NEW)
+  priority        BugReportPriority @default(NORMAL)
+  pageUrl         String?
+  pageTitle       String?
+  /// Contexte technique sanitizé (sans corps API / tokens / PII).
+  contextJson     Json?
+  requestIdHint   String?
+  /// Source UI : app | admin
+  sourceApp       String            @default("app")
+  merchantReply   String?
+  resolvedAt      DateTime?
+  createdAt       DateTime          @default(now())
+  updatedAt       DateTime          @updatedAt
+  attachments     BugReportAttachment[]
+  notes           BugReportNote[]
+
+  @@index([status, createdAt])
+  @@index([tenantId, createdAt])
+  @@index([userId, createdAt])
+  @@index([priority, status])
+}
+
+model BugReportAttachment {
+  id          String                   @id @default(cuid())
+  bugReportId String
+  bugReport   BugReport                @relation(fields: [bugReportId], references: [id], onDelete: Cascade)
+  kind        BugReportAttachmentKind
+  fileName    String
+  mimeType    String
+  storageKey  String
+  sizeBytes   Int
+  createdAt   DateTime                 @default(now())
+
+  @@index([bugReportId])
+}
+
+model BugReportNote {
+  id          String    @id @default(cuid())
+  bugReportId String
+  bugReport   BugReport @relation(fields: [bugReportId], references: [id], onDelete: Cascade)
+  authorUserId String
+  author      User      @relation(fields: [authorUserId], references: [id], onDelete: Cascade)
+  body        String
+  createdAt   DateTime  @default(now())
+
+  @@index([bugReportId, createdAt])
+}
+
+/// Compteur atomique pour les refs BUG-NNNN.
+model BugReportSeq {
+  id    Int @id @default(1)
+  value Int @default(0)
 }
 

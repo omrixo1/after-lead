@@ -53,6 +53,12 @@ const ConnectionRequestDetailPage = lazy(() =>
     default: m.ConnectionRequestDetailPage,
   })),
 )
+const BugReportsPage = lazy(() =>
+  import('@/pages/BugReportsPage').then((m) => ({ default: m.BugReportsPage })),
+)
+const BugReportDetailPage = lazy(() =>
+  import('@/pages/BugReportsPage').then((m) => ({ default: m.BugReportDetailPage })),
+)
 
 function Lazy({ children }: { children: ReactNode }) {
   return <Suspense fallback={<ShellSkeleton />}>{children}</Suspense>
@@ -155,6 +161,22 @@ const router = createBrowserRouter([
                 element: (
                   <Lazy>
                     <MonitoringPage />
+                  </Lazy>
+                ),
+              },
+              {
+                path: 'bug-reports',
+                element: (
+                  <Lazy>
+                    <BugReportsPage />
+                  </Lazy>
+                ),
+              },
+              {
+                path: 'bug-reports/:idOrRef',
+                element: (
+                  <Lazy>
+                    <BugReportDetailPage />
                   </Lazy>
                 ),
               },

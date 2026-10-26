@@ -1,5 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { BarChart3, Home, Package, Settings, ShoppingCart, Wallet } from 'lucide-react'
+
+import { BugReportNavButton } from '@/components/bug-report/BugReportNavButton'
+import { BugReportProvider } from '@/components/bug-report/BugReportProvider'
 import { NavLink, Outlet, useLocation } from 'react-router-dom'
 
 import { MotionPage } from '@afterlead/ui'
@@ -262,6 +265,7 @@ export function AppShell() {
   }, [location.pathname, ordersOpen, productsOpen, analyticsOpen, updateNavFade])
 
   return (
+    <BugReportProvider>
     <ShellFrame
       collapsed={collapsed}
       sidebar={
@@ -560,6 +564,7 @@ export function AppShell() {
                 )}
               </NavLink>
             ) : null}
+            <BugReportNavButton />
             <NavLink
               to="/app/settings"
               title={t('nav.settings')}
@@ -587,5 +592,6 @@ export function AppShell() {
         <AskAiPanel />
       </div>
     </ShellFrame>
+    </BugReportProvider>
   )
 }

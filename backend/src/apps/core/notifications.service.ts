@@ -118,6 +118,43 @@ export class NotificationsService {
     return { created: members.length }
   }
 
+  /** Notification in-app (+ e-mail optionnel) à un utilisateur précis. */
+  async notifyUser(
+    userId: string,
+    audience: 'admin' | 'app',
+    input: {
+      type: string
+      title: string
+      body: string
+      href?: string
+      meta?: Record<string, unknown>
+      emailSubject?: string
+    },
+  ) {
+    const user = await this.prisma.user.findFirst({
+      where: { id: userId, status: 'ACTIVE' },
+      select: { id: true, email: true },
+    })
+    if (!user) return { created: 0 }
+
+    await this.prisma.inAppNotification.create({
+      data: {
+        userId: user.id,
+        audience,
+        type: input.type,
+        title: input.title,
+        body: input.body,
+        href: input.href ?? null,
+        ...(input.meta ? { meta: input.meta as Prisma.InputJsonValue } : {}),
+      },
+    })
+
+    if (input.emailSubject && user.email) {
+      await this.trySendEmail(user.email, input.emailSubject, input.body)
+    }
+    return { created: 1 }
+  }
+
   listForUser(userId: string, audience: 'admin' | 'app', take = 30) {
     return this.prisma.inAppNotification.findMany({
       where: { userId, audience },

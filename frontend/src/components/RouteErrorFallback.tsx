@@ -1,7 +1,9 @@
 import { isRouteErrorResponse, useRouteError } from 'react-router-dom'
 
 import { Button } from '@/components/ui/button'
+import { openBugReportDialog } from '@/lib/bug-report/open'
 import { clearChunkReloadFlag } from '@/lib/lazy-with-retry'
+import { useI18n } from '@/lib/i18n'
 
 function errorMessage(error: unknown): string {
   if (isRouteErrorResponse(error)) {
@@ -12,6 +14,7 @@ function errorMessage(error: unknown): string {
 }
 
 export function RouteErrorFallback() {
+  const { t } = useI18n()
   const error = useRouteError()
   const message = errorMessage(error)
   const isChunkLoad = /Unexpected end of script|dynamically imported|module script failed/i.test(
@@ -53,6 +56,19 @@ export function RouteErrorFallback() {
         >
           Retour au tableau de bord
         </Button>
+        {!isChunkLoad ? (
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() =>
+              openBugReportDialog({
+                prefillsDescription: `Erreur page : ${message.slice(0, 400)}`,
+              })
+            }
+          >
+            {t('bugReport.fromError')}
+          </Button>
+        ) : null}
       </div>
     </div>
   )

@@ -1,4 +1,5 @@
 import { formatRequestRef } from '@/lib/user-error'
+import { openBugReportDialog } from '@/lib/bug-report/open'
 import { useI18n } from '@/lib/i18n'
 import type { AskAiErrorState } from '@/components/ask-ai/ask-ai-session-context'
 import { cn } from '@/lib/utils'
@@ -42,6 +43,20 @@ export function AskAiErrorBubble({
           <span className="text-[10px] text-red-700/70 dark:text-red-200/60">
             {t('assistant.errorRef', { id: ref })}
           </span>
+        ) : null}
+        {error.requestId ? (
+          <button
+            type="button"
+            onClick={() =>
+              openBugReportDialog({
+                requestId: error.requestId,
+                prefillsDescription: error.message,
+              })
+            }
+            className="inline-flex h-7 items-center rounded-md border border-red-300 bg-white px-2.5 text-[11px] font-medium text-red-800 hover:bg-red-100 dark:border-red-800 dark:bg-red-950 dark:text-red-100 dark:hover:bg-red-900"
+          >
+            {t('bugReport.fromError')}
+          </button>
         ) : null}
       </div>
     </div>

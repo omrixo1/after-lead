@@ -5,6 +5,7 @@ import { MotionPage } from '@afterlead/ui'
 import { Button } from '@/components/ui/button'
 import {
   Activity,
+  Bug,
   Building2,
   Inbox,
   LayoutDashboard,
@@ -17,6 +18,7 @@ import {
 
 import { isPlatformUser } from '@/auth/access'
 import { useAuth } from '@/auth/auth-context'
+import { AdminBugReportButton } from '@/components/bug-report/AdminBugReportButton'
 import { ShellSkeleton } from '@/components/platform/platform-skeletons'
 import { fetchConnectionRequestsCount } from '@/lib/connection-requests-api'
 import { cn } from '@/lib/utils'
@@ -25,6 +27,7 @@ const NAV = [
   { to: '/', label: 'Tableau de bord', icon: LayoutDashboard, end: true },
   { to: '/merchants', label: 'Marchands', icon: Building2 },
   { to: '/requests', label: 'Demandes', icon: Inbox, badge: true },
+  { to: '/bug-reports', label: 'Signalements', icon: Bug },
   { to: '/integrations', label: 'Intégrations', icon: Link2 },
   { to: '/monitoring', label: 'Monitoring', icon: Activity },
   { to: '/admins', label: 'Admins', icon: Users },
@@ -90,13 +93,16 @@ export function AdminShell() {
             </NavLink>
           ))}
         </nav>
-        <Button
-          variant="ghost"
-          onClick={() => logout()}
-          className="m-2 justify-start px-3 text-left text-teal-100/80 hover:bg-white/10 hover:text-white"
-        >
-          Déconnexion
-        </Button>
+        <div className="m-2 flex flex-col gap-0.5">
+          <AdminBugReportButton />
+          <Button
+            variant="ghost"
+            onClick={() => logout()}
+            className="justify-start px-3 text-left text-teal-100/80 hover:bg-white/10 hover:text-white"
+          >
+            Déconnexion
+          </Button>
+        </div>
       </aside>
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="flex h-12 items-center justify-between border-b border-neutral-200 bg-white px-5 dark:border-neutral-800 dark:bg-neutral-900">

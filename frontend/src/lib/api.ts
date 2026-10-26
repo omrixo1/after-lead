@@ -1,6 +1,7 @@
 import { getApiFetchBase } from '@/lib/api-base'
 import { clearSessionAndRedirectToLogin } from '@/auth/access'
 import { refreshAccessToken } from '@/lib/auth-refresh'
+import { recordBugApiCall } from '@/lib/bug-report/rings'
 
 /** Connexion / réseau impossible (pas de réponse HTTP). */
 export const NETWORK_ERROR_STATUS = 0
@@ -137,6 +138,8 @@ export async function apiFetch<T>(
       ),
     )
   }, CLIENT_FETCH_TIMEOUT_MS)
+  const startedAt = typeof performance !== 'undefined' ? performance.now() : Date.now()
+  const method = (rest.method || 'GET').toString().toUpperCase()
   try {
     res = await fetch(url, { ...rest, headers, signal: timeoutController.signal })
   } catch (e) {
@@ -154,6 +157,13 @@ export async function apiFetch<T>(
         : 'Vérifiez que le backend écoute et que CORS autorise cette page.'
       console.warn('[api]', asErr?.message || 'network', '→', hint)
     }
+    recordBugApiCall({
+      method,
+      path: urlPath,
+      status: NETWORK_ERROR_STATUS,
+      durationMs: (typeof performance !== 'undefined' ? performance.now() : Date.now()) - startedAt,
+      requestId: null,
+    })
     throw new ApiError(NETWORK_ERROR_STATUS, userMessage, undefined)
   } finally {
     if (detachUpstreamAbort) detachUpstreamAbort()
@@ -162,6 +172,19 @@ export async function apiFetch<T>(
 
   const text = await res.text()
   const body = parseBody(text)
+  {
+    const bodyObj =
+      body && typeof body === 'object' ? (body as Record<string, unknown>) : null
+    recordBugApiCall({
+      method,
+      path: urlPath,
+      status: res.status,
+      durationMs: (typeof performance !== 'undefined' ? performance.now() : Date.now()) - startedAt,
+      requestId:
+        (typeof bodyObj?.requestId === 'string' ? bodyObj.requestId : null) ||
+        res.headers.get('x-request-id'),
+    })
+  }
 
   if (
     res.status === 401 &&

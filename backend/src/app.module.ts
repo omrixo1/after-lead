@@ -44,6 +44,7 @@ import { TenantModule } from './tenant/tenant.module'
 import { PosModule } from './pos/pos.module'
 import { FinanceModule } from './finance/finance.module'
 import { AiModule } from './ai/ai.module'
+import { SupportModule } from './support/support.module'
 
 @Module({
   imports: [
@@ -80,6 +81,7 @@ import { AiModule } from './ai/ai.module'
     PosModule,
     FinanceModule,
     AiModule,
+    SupportModule,
   ],
   providers: [
     {
