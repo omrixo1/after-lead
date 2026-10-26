@@ -168,6 +168,33 @@ export function syncShipments(
   })
 }
 
+export type PreparePrerequisiteBlocker = {
+  code: 'company' | 'warehouse' | 'carrier'
+  message: string
+  missingFields?: string[]
+  href?: string
+}
+
+export type PreparePrerequisitesResult = {
+  ok: boolean
+  blockers: PreparePrerequisiteBlocker[]
+}
+
+/** Prérequis globaux avant un lot « Envoyer en préparation ». */
+export function fetchPreparePrerequisites(
+  token: string,
+  opts?: { warehouseId?: string | null; carrierAccountId?: string | null },
+) {
+  const q = new URLSearchParams()
+  if (opts?.warehouseId) q.set('warehouseId', opts.warehouseId)
+  if (opts?.carrierAccountId) q.set('carrierAccountId', opts.carrierAccountId)
+  const qs = q.toString()
+  return apiFetch<PreparePrerequisitesResult>(
+    `/shipping/prepare/prerequisites${qs ? `?${qs}` : ''}`,
+    { token },
+  )
+}
+
 /** Confirmées → sync carrier + PACKING / READY_TO_SHIP. */
 export function prepareShipments(
   token: string,

@@ -296,6 +296,14 @@ export function transferStock(
   })
 }
 
+export type PreparePreviewShortage = {
+  variantId: string
+  title: string
+  sku: string | null
+  need: number
+  available: number
+}
+
 export type PreparePreviewOrderRow = {
   orderId: string
   externalNumber: string | null
@@ -304,6 +312,7 @@ export type PreparePreviewOrderRow = {
   effectiveWarehouseId: string | null
   stockOk: boolean
   reason: string | null
+  shortages?: PreparePreviewShortage[]
   shipperRouted: boolean
 }
 
@@ -318,6 +327,21 @@ export function previewPrepareWarehouses(
     token,
     body: JSON.stringify({ orderIds, targetWarehouseId: targetWarehouseId ?? null }),
   })
+}
+
+/** ADJUST des manques (OWNER/TENANT_ADMIN) avant envoi en préparation. */
+export function forcePrepareStock(
+  token: string,
+  body: { orderIds: string[]; warehouseId: string; reason: string },
+) {
+  return apiFetch<{ adjusted: Array<{ orderId: string; variantId: string; qty: number }> }>(
+    '/inventory/orders/prepare-force-stock',
+    {
+      method: 'POST',
+      token,
+      body: JSON.stringify(body),
+    },
+  )
 }
 
 export function changeOrderWarehouse(token: string, orderId: string, warehouseId: string) {

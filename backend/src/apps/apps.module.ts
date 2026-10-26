@@ -18,6 +18,7 @@ import { CredentialsCryptoService } from './core/credentials-crypto'
 import { GdprWebhooksController } from './core/gdpr-webhooks.controller'
 import { GdprWebhooksService } from './core/gdpr-webhooks.service'
 import { IntegrationsService } from './core/integrations.service'
+import { AwaitingStockPromoteCron } from './core/awaiting-stock-promote.cron'
 import { InventoryConsistencyCron } from './core/inventory-consistency.cron'
 import { NotificationsModule } from './core/notifications.module'
 import { OrderIngestService } from './core/order-ingest.service'
@@ -64,6 +65,7 @@ import { WooCommerceAdapter } from './providers/woocommerce/woocommerce.adapter'
     AppsObservabilityService,
     WebhookDiagnoseService,
     InventoryConsistencyCron,
+    AwaitingStockPromoteCron,
     WebhookWorker,
     AppRegistry,
     ShopifyAdapter,

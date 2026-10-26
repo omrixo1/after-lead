@@ -42,11 +42,15 @@ describe('getOrderActions', () => {
     expect(ids('pending', 'AGENT', { source: 'manual' })).not.toContain('delete')
   })
 
-  it('stock: never confirm', () => {
-    const list = ids('stock', 'OWNER')
-    expect(list).toContain('view')
-    expect(list).toContain('cancel')
-    expect(list).not.toContain('confirm')
+  it('stock: send_packing + warehouse + cancel (comme Confirmée, sans retrait)', () => {
+    expect(ids('stock', 'OWNER')).toEqual([
+      'send_packing',
+      'change_warehouse',
+      'view',
+      'cancel',
+    ])
+    expect(ids('stock', 'AGENT')).toEqual(['send_packing', 'view', 'cancel'])
+    expect(ids('stock', 'OWNER')).not.toContain('confirm')
   })
 
   it('confirmed: send_packing primary; warehouse manage only', () => {

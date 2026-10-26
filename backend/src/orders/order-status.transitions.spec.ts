@@ -35,6 +35,7 @@ describe('order transitions', () => {
     expect(canTransition('PACKING', 'READY_TO_SHIP')).toBe(false)
     expect(canTransition('READY_TO_SHIP', 'SHIPPED')).toBe(false)
     expect(canFulfillmentTransition('CONFIRMED', 'PACKING')).toBe(true)
+    expect(canFulfillmentTransition('AWAITING_STOCK', 'PACKING')).toBe(true)
     expect(canFulfillmentTransition('PACKING', 'READY_TO_SHIP')).toBe(true)
     expect(canFulfillmentTransition('READY_TO_SHIP', 'SHIPPED')).toBe(true)
   })

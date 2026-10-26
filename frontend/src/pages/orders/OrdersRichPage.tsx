@@ -18,7 +18,7 @@ import {
   X,
 } from 'lucide-react'
 
-import { canManageApps } from '@/auth/access'
+import { canManageApps, canManageTeam } from '@/auth/access'
 import { useAuth } from '@/auth/auth-context'
 import { ScanBatchModal, type ScanBatchRow } from '@/components/scan/ScanBatchModal'
 import {
@@ -83,8 +83,10 @@ import {
   NO_SHIPMENT_LABEL_MESSAGE,
   printLabelsFromClick,
   printPickingFromClick,
+  fetchPreparePrerequisites,
   prepareShipments,
   type CarrierAccount,
+  type PreparePrerequisiteBlocker,
   type ShippingSettings,
 } from '@/lib/shipping-api'
 import { fetchCarrierEstimates } from '@/lib/shipping-tariff-api'
@@ -92,6 +94,7 @@ import { fetchConfirmationSettings } from '@/lib/confirmation-api'
 import {
   changeOrderWarehouse,
   fetchWarehouses,
+  forcePrepareStock,
   previewOrderStock,
   previewPrepareWarehouses,
   type PreparePreviewOrderRow,
@@ -99,11 +102,24 @@ import {
   type WarehouseRow,
 } from '@/lib/inventory-api'
 import {
+  StockActionsDialogs,
+  type StockDrawerKind,
+  type StockInitialLine,
+} from '@/pages/products/StockActionsDialogs'
+import {
   PREPARE_ASSIGNED,
+  PREPARE_NO_CARRIER,
+  PREPARE_RESUME_KEY,
+  aggregatePrepareShortages,
   assignedWarehouseChips,
   defaultCarrierId,
+  groupPrepareFailures,
   initialWarehouseChoice,
+  isCarrierPrepareFailure,
+  isCompanyPrepareFailure,
+  isWarehousePrepareFailure,
   summarizePreview,
+  type PrepareResumeState,
 } from '@/pages/orders/prepare-dialog-logic'
 import { appDateLocale } from '@/lib/date-format'
 import { cn } from '@/lib/utils'
@@ -619,6 +635,7 @@ export function OrdersRichPage() {
   const { token, user } = useAuth()
   const navigate = useNavigate()
   const manageApps = canManageApps(user)
+  const canForcePrepare = canManageTeam(user)
   const membershipRole = (user?.membershipRole ?? null) as MembershipRole | null
   const [searchParams, setSearchParams] = useSearchParams()
 
@@ -739,7 +756,15 @@ export function OrdersRichPage() {
     total: number
     ok: number
     failed: Array<{ orderId: string; reason: string; externalNumber?: string | null }>
+    phase?: 'checking' | 'sending' | 'done'
   }>(null)
+  const [prepareBlockers, setPrepareBlockers] = useState<PreparePrerequisiteBlocker[]>([])
+  const [preparePrereqLoading, setPreparePrereqLoading] = useState(false)
+  const [prepareForceOpen, setPrepareForceOpen] = useState(false)
+  const [prepareForceReason, setPrepareForceReason] = useState('')
+  const [stockReceiveOpen, setStockReceiveOpen] = useState<StockDrawerKind | null>(null)
+  const [stockReceiveLines, setStockReceiveLines] = useState<StockInitialLine[]>([])
+  const [stockReceiveWarehouseId, setStockReceiveWarehouseId] = useState<string | null>(null)
   const [returnDialog, setReturnDialog] = useState<null | {
     mode: 'single' | 'bulk'
     orders: Array<{
@@ -1078,6 +1103,29 @@ export function OrdersRichPage() {
       return next
     }, { replace: true })
   }, [searchParams, setSearchParams])
+
+  /** Retour depuis Réglages → Entreprise (ou autre prérequis) : rouvre le dialogue. */
+  useEffect(() => {
+    if (!token) return
+    if (searchParams.get('reopenPrepare') !== '1') return
+    let resume: PrepareResumeState | null = null
+    try {
+      const raw = sessionStorage.getItem(PREPARE_RESUME_KEY)
+      if (raw) resume = JSON.parse(raw) as PrepareResumeState
+    } catch {
+      resume = null
+    }
+    sessionStorage.removeItem(PREPARE_RESUME_KEY)
+    setSearchParams((prev) => {
+      const next = new URLSearchParams(prev)
+      next.delete('reopenPrepare')
+      return next
+    }, { replace: true })
+    if (resume?.ids?.length) {
+      void openPrepareDialog(resume.ids, resume)
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [token, searchParams])
 
   useEffect(() => {
     if (!token || !openId) {
@@ -1606,18 +1654,75 @@ export function OrdersRichPage() {
     return [...selected]
   }
 
-  async function openPrepareDialog(preselectedIds?: string[]) {
+  async function refreshPreparePrerequisites(opts?: {
+    warehouseChoice?: string
+    carrierId?: string
+  }) {
+    if (!token) return [] as PreparePrerequisiteBlocker[]
+    setPreparePrereqLoading(true)
+    try {
+      const whChoice = opts?.warehouseChoice ?? prepareWarehouseChoice
+      const carrierId = opts?.carrierId ?? prepareCarrierId
+      const warehouseId = whChoice !== PREPARE_ASSIGNED ? whChoice : null
+      const res = await fetchPreparePrerequisites(token, {
+        warehouseId,
+        carrierAccountId: carrierId || PREPARE_NO_CARRIER,
+      })
+      setPrepareBlockers(res.blockers)
+      return res.blockers
+    } catch {
+      setPrepareBlockers([])
+      return [] as PreparePrerequisiteBlocker[]
+    } finally {
+      setPreparePrereqLoading(false)
+    }
+  }
+
+  function savePrepareResume() {
+    const payload: PrepareResumeState = {
+      ids: prepareIds,
+      warehouseChoice: prepareWarehouseChoice,
+      carrierId: prepareCarrierId,
+      printLabels: preparePrintLabels,
+      printPicking: preparePrintPicking,
+      returnPath: `${window.location.pathname}${window.location.search}`,
+    }
+    try {
+      sessionStorage.setItem(PREPARE_RESUME_KEY, JSON.stringify(payload))
+    } catch {
+      /* ignore quota */
+    }
+  }
+
+  function goCompletePrerequisite(blocker: PreparePrerequisiteBlocker) {
+    savePrepareResume()
+    setPrepareOpen(false)
+    const href = blocker.href || '/app/settings/entreprise'
+    const sep = href.includes('?') ? '&' : '?'
+    navigate(`${href}${sep}returnPrepare=1`)
+  }
+
+  async function openPrepareDialog(
+    preselectedIds?: string[],
+    resume?: Partial<PrepareResumeState> | null,
+  ) {
     if (!token) return
     if (preselectedIds?.length) {
       setSelected(new Set(preselectedIds))
       setSelectAllMatching(false)
       setMatchingTotal(preselectedIds.length)
-    } else if (selected.size === 0) {
+    } else if (selected.size === 0 && !resume?.ids?.length) {
       return
     }
     setShipBusy(true)
+    setPrepareBlockers([])
+    setPrepareProgress(null)
     try {
-      const ids = preselectedIds?.length ? [...preselectedIds] : await resolveSelectedIds()
+      const ids = preselectedIds?.length
+        ? [...preselectedIds]
+        : resume?.ids?.length
+          ? [...resume.ids]
+          : await resolveSelectedIds()
       if (ids.length === 0) return
       const [settings, accounts, warehouses] = await Promise.all([
         shippingSettings
@@ -1634,11 +1739,16 @@ export function OrdersRichPage() {
       setPrepareWarehouses(activeWarehouses)
       setPrepareIds(ids)
       setMatchingTotal(ids.length)
-      prepareCarrierTouched.current = false
+      prepareCarrierTouched.current = Boolean(resume?.carrierId)
 
       // Pré-contrôle sur l’entrepôt assigné, puis choix initial.
       const base = await previewPrepareWarehouses(token, ids, null)
-      const choice = initialWarehouseChoice(activeWarehouses, base.orders)
+      const choice =
+        resume?.warehouseChoice &&
+        (resume.warehouseChoice === PREPARE_ASSIGNED ||
+          activeWarehouses.some((w) => w.id === resume.warehouseChoice))
+          ? resume.warehouseChoice
+          : initialWarehouseChoice(activeWarehouses, base.orders)
       setPrepareWarehouseChoice(choice)
       const preview =
         choice === PREPARE_ASSIGNED
@@ -1657,15 +1767,21 @@ export function OrdersRichPage() {
               )
               return assigned.size === 1 ? ([...assigned][0] as string) : null
             })()
-      setPrepareCarrierId(
-        defaultCarrierId({
-          accounts: accounts.items,
-          settingsDefaultId: settings.defaultCarrierAccountId,
-          warehouseId: effectiveWarehouseId,
-        }),
-      )
-      setPreparePrintLabels(true)
-      setPreparePrintPicking(true)
+      const carrierId =
+        resume?.carrierId &&
+        (resume.carrierId === PREPARE_NO_CARRIER ||
+          accounts.items.some((a) => a.id === resume.carrierId))
+          ? resume.carrierId
+          : defaultCarrierId({
+              accounts: accounts.items,
+              settingsDefaultId: settings.defaultCarrierAccountId,
+              warehouseId: effectiveWarehouseId,
+            })
+      setPrepareCarrierId(carrierId)
+      setPreparePrintLabels(resume?.printLabels ?? true)
+      setPreparePrintPicking(resume?.printPicking ?? true)
+      setPrepareForceOpen(false)
+      setPrepareForceReason('')
       setPrepareProgress(null)
       const gov =
         orders.find((o) => ids.includes(o.internalId))?.governorate ?? null
@@ -1676,6 +1792,7 @@ export function OrdersRichPage() {
         .then((res) => setPrepareEstimates(res.items))
         .catch(() => setPrepareEstimates([]))
       setPrepareOpen(true)
+      void refreshPreparePrerequisites({ warehouseChoice: choice, carrierId })
     } catch (e) {
       setBulkNotice(e instanceof Error ? e.message : 'Erreur chargement transporteurs')
     } finally {
@@ -1692,6 +1809,7 @@ export function OrdersRichPage() {
       const target = choice === PREPARE_ASSIGNED ? null : choice
       const res = await previewPrepareWarehouses(token, prepareIds, target)
       setPreparePreview(res.orders)
+      let nextCarrier = prepareCarrierId
       if (!prepareCarrierTouched.current) {
         const effectiveWarehouseId =
           choice !== PREPARE_ASSIGNED
@@ -1705,14 +1823,17 @@ export function OrdersRichPage() {
                 )
                 return assigned.size === 1 ? ([...assigned][0] as string) : null
               })()
-        setPrepareCarrierId(
-          defaultCarrierId({
-            accounts: carrierAccounts,
-            settingsDefaultId: shippingSettings?.defaultCarrierAccountId,
-            warehouseId: effectiveWarehouseId,
-          }),
-        )
+        nextCarrier = defaultCarrierId({
+          accounts: carrierAccounts,
+          settingsDefaultId: shippingSettings?.defaultCarrierAccountId,
+          warehouseId: effectiveWarehouseId,
+        })
+        setPrepareCarrierId(nextCarrier)
       }
+      void refreshPreparePrerequisites({
+        warehouseChoice: choice,
+        carrierId: nextCarrier,
+      })
     } catch {
       // Le pré-contrôle précédent reste affiché ; l’envoi revérifiera.
     } finally {
@@ -1720,7 +1841,7 @@ export function OrdersRichPage() {
     }
   }
 
-  async function runPrepareJob(overrideIds?: string[]) {
+  async function runPrepareJob(overrideIds?: string[], opts?: { force?: boolean }) {
     if (!token) return
     const ids = overrideIds?.length
       ? overrideIds
@@ -1728,19 +1849,87 @@ export function OrdersRichPage() {
         ? prepareIds
         : await resolveSelectedIds()
     if (ids.length === 0) return
+    const staysLabel =
+      stage === 'stock'
+        ? t('orders.prepare.staysAwaiting')
+        : t('orders.prepare.staysConfirmed')
     setShipBusy(true)
     const chunkSize = 15
     const allOk: string[] = []
     const allFailed: Array<{ orderId: string; reason: string; externalNumber?: string | null }> = []
 
+    setPrepareProgress({
+      done: 0,
+      total: ids.length,
+      ok: 0,
+      failed: [],
+      phase: 'checking',
+    })
+    const blockers = await refreshPreparePrerequisites()
+    if (blockers.length) {
+      setPrepareProgress(null)
+      setShipBusy(false)
+      return
+    }
+
     // Pré-contrôle : Shipper exclues (autre action), sans-stock écartées
-    // (elles restent en Confirmées avec le motif), déplacements d’entrepôt.
-    const previewById = new Map(preparePreview.map((o) => [o.orderId, o]))
+    // (sauf forçage admin), déplacements d’entrepôt.
+    let previewRows = preparePreview
     const targetWarehouse =
       prepareWarehouseChoice !== PREPARE_ASSIGNED ? prepareWarehouseChoice : null
+
+    if (opts?.force) {
+      const forceReason = prepareForceReason.trim()
+      if (!canForcePrepare || forceReason.length < 3) {
+        setPrepareProgress(null)
+        setShipBusy(false)
+        setBulkNotice(t('orders.prepare.forceReason'))
+        return
+      }
+      const forceWarehouseId =
+        targetWarehouse ||
+        previewRows.find((o) => !o.shipperRouted && o.effectiveWarehouseId)?.effectiveWarehouseId ||
+        previewRows.find((o) => !o.shipperRouted && o.assignedWarehouseId)?.assignedWarehouseId
+      if (!forceWarehouseId) {
+        setPrepareProgress(null)
+        setShipBusy(false)
+        setBulkNotice(t('orders.prepare.completeWarehouse'))
+        return
+      }
+      const blockedIds = previewRows
+        .filter((o) => !o.shipperRouted && !o.stockOk)
+        .map((o) => o.orderId)
+      if (blockedIds.length) {
+        try {
+          await forcePrepareStock(token, {
+            orderIds: blockedIds,
+            warehouseId: forceWarehouseId,
+            reason: forceReason,
+          })
+          const refreshed = await previewPrepareWarehouses(token, ids, targetWarehouse)
+          previewRows = refreshed.orders
+          setPreparePreview(previewRows)
+          setPrepareForceOpen(false)
+          setPrepareForceReason('')
+        } catch (e) {
+          setPrepareProgress(null)
+          setShipBusy(false)
+          setBulkNotice(e instanceof Error ? e.message : 'Forçage impossible')
+          return
+        }
+      }
+    }
+
+    const previewById = new Map(previewRows.map((o) => [o.orderId, o]))
     const toPrepare: string[] = []
     let processed = 0
-    setPrepareProgress({ done: 0, total: ids.length, ok: 0, failed: [] })
+    setPrepareProgress({
+      done: 0,
+      total: ids.length,
+      ok: 0,
+      failed: [],
+      phase: 'sending',
+    })
     try {
       for (const id of ids) {
         const preview = previewById.get(id)
@@ -1751,7 +1940,7 @@ export function OrdersRichPage() {
         if (preview && !preview.stockOk) {
           allFailed.push({
             orderId: id,
-            reason: `${preview.reason ?? 'Stock insuffisant'} — ${t('orders.prepare.staysConfirmed')}`,
+            reason: `${preview.reason ?? 'Stock insuffisant'} — ${staysLabel}`,
             externalNumber: preview.externalNumber,
           })
           processed += 1
@@ -1767,7 +1956,7 @@ export function OrdersRichPage() {
           } catch (e) {
             allFailed.push({
               orderId: id,
-              reason: `${e instanceof Error ? e.message : 'Déplacement impossible'} — ${t('orders.prepare.staysConfirmed')}`,
+              reason: `${e instanceof Error ? e.message : 'Déplacement impossible'} — ${staysLabel}`,
               externalNumber: preview.externalNumber,
             })
             processed += 1
@@ -1801,7 +1990,12 @@ export function OrdersRichPage() {
         total: ids.length,
         ok: allOk.length,
         failed: [...allFailed],
+        phase: 'done',
       })
+      // Si le backend a renvoyé des échecs « entreprise » en lot, remonte le blocker.
+      if (allFailed.some((f) => isCompanyPrepareFailure(f.reason))) {
+        void refreshPreparePrerequisites()
+      }
       if (allOk.length && preparePrintLabels) {
         try {
           const labelRes = await printLabelsFromClick(token, allOk)
@@ -3060,7 +3254,7 @@ export function OrdersRichPage() {
           }
         }}
       >
-        <DialogContent className="max-w-md p-5">
+        <DialogContent className="max-w-lg p-5">
           <DialogHeader>
             <DialogTitle>{t('orders.prepare.title')}</DialogTitle>
             <DialogDescription>
@@ -3068,6 +3262,44 @@ export function OrdersRichPage() {
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-3 py-2">
+            {preparePrereqLoading && !prepareBlockers.length ? (
+              <p className="text-[12px] text-neutral-500">{t('orders.prepare.checkingPrereq')}</p>
+            ) : null}
+            {prepareBlockers.length > 0 ? (
+              <div className="space-y-2">
+                {prepareBlockers.map((b) => (
+                  <div
+                    key={b.code}
+                    role="alert"
+                    className="rounded-lg border border-amber-300/80 bg-amber-50 px-3 py-2.5 dark:border-amber-500/40 dark:bg-amber-950/40"
+                  >
+                    <p className="text-[12.5px] leading-snug text-amber-950 dark:text-amber-100">
+                      {b.message}
+                    </p>
+                    {b.code === 'company' ? (
+                      <button
+                        type="button"
+                        className="mt-2 inline-flex h-8 items-center rounded-lg bg-amber-900 px-3 text-[12.5px] font-medium text-white hover:bg-amber-800 dark:bg-amber-200 dark:text-amber-950 dark:hover:bg-amber-100"
+                        onClick={() => goCompletePrerequisite(b)}
+                      >
+                        {t('orders.prepare.completeCompany')}
+                      </button>
+                    ) : b.href ? (
+                      <button
+                        type="button"
+                        className="mt-2 inline-flex h-8 items-center rounded-lg border border-amber-400/70 bg-white/70 px-3 text-[12.5px] font-medium text-amber-950 hover:bg-white dark:border-amber-500/40 dark:bg-amber-900/40 dark:text-amber-50"
+                        onClick={() => goCompletePrerequisite(b)}
+                      >
+                        {b.code === 'warehouse'
+                          ? t('orders.prepare.completeWarehouse')
+                          : t('orders.prepare.completeCarrier')}
+                      </button>
+                    ) : null}
+                  </div>
+                ))}
+              </div>
+            ) : null}
+
             {prepareWarehouses.length === 1 ? (
               <div className="block text-[13px]">
                 <span className={cn('mb-1 block font-medium', dt.primary)}>
@@ -3120,7 +3352,9 @@ export function OrdersRichPage() {
                 disabled={shipBusy}
                 onChange={(e) => {
                   prepareCarrierTouched.current = true
-                  setPrepareCarrierId(e.target.value)
+                  const next = e.target.value
+                  setPrepareCarrierId(next)
+                  void refreshPreparePrerequisites({ carrierId: next })
                 }}
               >
                 {carrierAccounts
@@ -3151,7 +3385,7 @@ export function OrdersRichPage() {
             {preparePreviewLoading ? (
               <p className="text-[12px] text-neutral-500">{t('orders.prepare.checking')}</p>
             ) : preparePreview.length > 0 ? (
-              <div className="space-y-1 text-[12px]">
+              <div className="space-y-2 text-[12px]">
                 <p>
                   {t('orders.prepare.readySummary', {
                     ready: summarizePreview(preparePreview).ready,
@@ -3165,6 +3399,79 @@ export function OrdersRichPage() {
                       })}`
                     : ''}
                 </p>
+                {summarizePreview(preparePreview).noStock > 0 ? (
+                  <div className="space-y-2 rounded-lg border border-amber-300/80 bg-amber-50 px-3 py-2.5 dark:border-amber-500/40 dark:bg-amber-950/40">
+                    <p className="font-medium text-amber-950 dark:text-amber-100">
+                      {t('orders.prepare.blockedInWarehouse', {
+                        count: summarizePreview(preparePreview).noStock,
+                        name:
+                          prepareWarehouseChoice !== PREPARE_ASSIGNED
+                            ? prepareWarehouses.find((w) => w.id === prepareWarehouseChoice)
+                                ?.name ?? '—'
+                            : preparePreview.find((o) => !o.stockOk && !o.shipperRouted)
+                                ?.assignedWarehouseName ?? '—',
+                      })}
+                    </p>
+                    <div className="flex flex-wrap gap-2">
+                      <button
+                        type="button"
+                        className="inline-flex h-8 items-center rounded-lg border border-amber-400/70 bg-white/80 px-3 text-[12.5px] font-medium text-amber-950 hover:bg-white dark:border-amber-500/40 dark:bg-amber-900/40 dark:text-amber-50"
+                        onClick={() => {
+                          const shortages = aggregatePrepareShortages(preparePreview)
+                          if (!shortages.length || !token) return
+                          setStockReceiveLines(
+                            shortages.map((s) => ({
+                              variantId: s.variantId,
+                              productTitle: s.title,
+                              variantTitle: s.sku ?? '',
+                              sku: s.sku,
+                              qty: s.qty,
+                              available: s.available,
+                            })),
+                          )
+                          setStockReceiveWarehouseId(
+                            prepareWarehouseChoice !== PREPARE_ASSIGNED
+                              ? prepareWarehouseChoice
+                              : preparePreview.find((o) => !o.stockOk)?.effectiveWarehouseId ??
+                                  preparePreview.find((o) => !o.stockOk)?.assignedWarehouseId ??
+                                  null,
+                          )
+                          setStockReceiveOpen('receive')
+                        }}
+                      >
+                        {t('orders.prepare.receiveMissing')}
+                      </button>
+                      {canForcePrepare ? (
+                        <button
+                          type="button"
+                          className="inline-flex h-8 items-center rounded-lg border border-amber-400/70 bg-white/80 px-3 text-[12.5px] font-medium text-amber-950 hover:bg-white dark:border-amber-500/40 dark:bg-amber-900/40 dark:text-amber-50"
+                          onClick={() => setPrepareForceOpen((v) => !v)}
+                        >
+                          {t('orders.prepare.force')}
+                        </button>
+                      ) : null}
+                    </div>
+                    {canForcePrepare && prepareForceOpen ? (
+                      <div className="space-y-2 border-t border-amber-300/60 pt-2 dark:border-amber-500/30">
+                        <p className="text-amber-900/90 dark:text-amber-100/90">
+                          {t('orders.prepare.forceHint')}
+                        </p>
+                        <label className="block">
+                          <span className="mb-1 block font-medium text-amber-950 dark:text-amber-100">
+                            {t('orders.prepare.forceReason')}
+                          </span>
+                          <input
+                            type="text"
+                            value={prepareForceReason}
+                            onChange={(e) => setPrepareForceReason(e.target.value)}
+                            placeholder={t('orders.prepare.forceReasonPlaceholder')}
+                            className="h-9 w-full rounded-lg border border-amber-400/60 bg-white px-2.5 text-[13px] dark:border-amber-500/40 dark:bg-[#242424]"
+                          />
+                        </label>
+                      </div>
+                    ) : null}
+                  </div>
+                ) : null}
                 {summarizePreview(preparePreview).shipperExcluded > 0 ? (
                   <p className="text-amber-700 dark:text-amber-300">
                     {t('orders.prepare.shipperExcluded', {
@@ -3195,81 +3502,184 @@ export function OrdersRichPage() {
               {t('orders.prepare.printPicking')}
             </label>
             {prepareProgress ? (
-              <div className="space-y-1.5 rounded-lg border border-neutral-200 bg-neutral-50 px-3 py-2 dark:border-white/10 dark:bg-white/[0.04]">
-                <div className="flex justify-between text-[12px]">
-                  <span>
-                    {prepareProgress.done}/{prepareProgress.total}
+              <div className="space-y-2 rounded-lg border border-neutral-200 bg-neutral-50 px-3 py-2.5 dark:border-white/10 dark:bg-white/[0.04]">
+                <div className="flex justify-between gap-2 text-[12px]">
+                  <span className="text-neutral-600 dark:text-neutral-300">
+                    {prepareProgress.phase === 'checking'
+                      ? t('orders.prepare.phaseChecking')
+                      : prepareProgress.phase === 'done'
+                        ? t('orders.prepare.phaseDone')
+                        : t('orders.prepare.phaseSending')}
                   </span>
-                  <span>
-                    {prepareProgress.ok} ok
+                  <span className="tabular-nums">
+                    {prepareProgress.done}/{prepareProgress.total}
+                    {prepareProgress.ok
+                      ? ` · ${prepareProgress.ok} ok`
+                      : ''}
                     {prepareProgress.failed.length
-                      ? ` · ${prepareProgress.failed.length} échec(s)`
+                      ? ` · ${prepareProgress.failed.length} ${t('orders.prepare.failures')}`
                       : ''}
                   </span>
                 </div>
                 <div className="h-1.5 overflow-hidden rounded-full bg-neutral-200 dark:bg-white/10">
                   <div
-                    className="h-full bg-neutral-900 transition-all dark:bg-neutral-100"
+                    className={cn(
+                      'h-full transition-all',
+                      prepareProgress.failed.length && prepareProgress.phase === 'done'
+                        ? 'bg-amber-600 dark:bg-amber-400'
+                        : 'bg-neutral-900 dark:bg-neutral-100',
+                    )}
                     style={{
-                      width: `${prepareProgress.total ? (100 * prepareProgress.done) / prepareProgress.total : 0}%`,
+                      width: `${
+                        prepareProgress.phase === 'checking'
+                          ? 12
+                          : prepareProgress.total
+                            ? (100 * prepareProgress.done) / prepareProgress.total
+                            : 0
+                      }%`,
                     }}
                   />
                 </div>
-                {prepareProgress.failed.length > 0 && prepareProgress.done >= prepareProgress.total ? (
-                  <ul className="max-h-28 space-y-1 overflow-auto text-[11px] text-red-700 dark:text-red-300">
-                    {prepareProgress.failed.map((f) => (
-                      <li key={f.orderId}>
-                        {f.externalNumber || f.orderId.slice(-8)} — {f.reason}
-                      </li>
-                    ))}
+                {prepareProgress.failed.length > 0 && prepareProgress.phase === 'done' ? (
+                  <ul className="max-h-36 space-y-2 overflow-auto">
+                    {groupPrepareFailures(prepareProgress.failed).map((g) => {
+                      const company = isCompanyPrepareFailure(g.reason)
+                      const warehouse = isWarehousePrepareFailure(g.reason)
+                      const carrier = isCarrierPrepareFailure(g.reason)
+                      return (
+                        <li
+                          key={g.reason}
+                          className="rounded-md border border-red-200/80 bg-red-50/80 px-2.5 py-2 text-[11.5px] text-red-800 dark:border-red-900/60 dark:bg-red-950/40 dark:text-red-200"
+                        >
+                          <p className="font-medium">
+                            {g.count > 1
+                              ? t('orders.prepare.failureGroup', { count: g.count })
+                              : g.samples[0]}
+                            {g.count > 1 ? ` · ${g.samples.join(', ')}${g.count > 4 ? '…' : ''}` : null}
+                          </p>
+                          <p className="mt-0.5 leading-snug opacity-90">{g.reason}</p>
+                          {company || warehouse || carrier ? (
+                            <button
+                              type="button"
+                              className="mt-1.5 inline-flex h-7 items-center rounded-md border border-red-300/70 bg-white/80 px-2 text-[11px] font-medium text-red-900 hover:bg-white dark:border-red-800 dark:bg-red-950/60 dark:text-red-100"
+                              onClick={() =>
+                                goCompletePrerequisite({
+                                  code: company ? 'company' : warehouse ? 'warehouse' : 'carrier',
+                                  message: g.reason,
+                                  href: company
+                                    ? '/app/settings/entreprise'
+                                    : warehouse
+                                      ? '/app/settings/inventaire'
+                                      : '/app/settings/livraison',
+                                })
+                              }
+                            >
+                              {company
+                                ? t('orders.prepare.completeCompany')
+                                : warehouse
+                                  ? t('orders.prepare.completeWarehouse')
+                                  : t('orders.prepare.completeCarrier')}
+                            </button>
+                          ) : null}
+                        </li>
+                      )
+                    })}
                   </ul>
                 ) : null}
               </div>
             ) : null}
           </div>
-          <DialogFooter className="gap-2">
+          <DialogFooter className="gap-2 sm:justify-between">
             <button
               type="button"
               disabled={shipBusy}
               onClick={() => {
                 setPrepareOpen(false)
                 setPrepareProgress(null)
+                setPrepareBlockers([])
               }}
               className="inline-flex h-8 items-center rounded-lg border border-neutral-200 px-3 text-[13px] dark:border-white/10"
             >
               {t('orders.prepare.close')}
             </button>
-            {prepareProgress?.failed.length && prepareProgress.done >= prepareProgress.total ? (
-              <button
-                type="button"
-                disabled={shipBusy}
-                onClick={() => {
-                  const failedIds = prepareProgress.failed.map((f) => f.orderId)
-                  setSelected(new Set(failedIds))
-                  setSelectAllMatching(false)
-                  setPrepareIds(failedIds)
-                  setPrepareProgress(null)
-                  void runPrepareJob(failedIds)
-                }}
-                className="inline-flex h-8 items-center rounded-lg border border-amber-300 bg-amber-50 px-3 text-[13px] font-medium text-amber-950 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-100"
-              >
-                {t('orders.prepare.retryFailed', { count: prepareProgress.failed.length })}
-              </button>
-            ) : (
-              <button
-                type="button"
-                disabled={shipBusy}
-                onClick={() => void runPrepareJob()}
-                className="inline-flex h-8 items-center rounded-lg bg-neutral-900 px-3 text-[13px] font-medium text-white disabled:opacity-50 dark:bg-neutral-100 dark:text-neutral-900"
-              >
-                {shipBusy
-                  ? t('orders.prepare.sending')
-                  : t('orders.prepare.send', { count: matchingTotal || selected.size })}
-              </button>
-            )}
+            <div className="flex flex-wrap gap-2">
+              {prepareProgress?.failed.length && prepareProgress.phase === 'done' ? (
+                <button
+                  type="button"
+                  disabled={shipBusy || prepareBlockers.length > 0}
+                  onClick={() => {
+                    const failedIds = prepareProgress.failed.map((f) => f.orderId)
+                    setSelected(new Set(failedIds))
+                    setSelectAllMatching(false)
+                    setPrepareIds(failedIds)
+                    setPrepareProgress(null)
+                    void runPrepareJob(failedIds)
+                  }}
+                  className="inline-flex h-8 items-center rounded-lg border border-amber-300 bg-amber-50 px-3 text-[13px] font-medium text-amber-950 disabled:opacity-50 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-100"
+                >
+                  {t('orders.prepare.retryFailed', { count: prepareProgress.failed.length })}
+                </button>
+              ) : canForcePrepare &&
+                prepareForceOpen &&
+                summarizePreview(preparePreview).noStock > 0 ? (
+                <button
+                  type="button"
+                  disabled={
+                    shipBusy ||
+                    prepareBlockers.length > 0 ||
+                    preparePrereqLoading ||
+                    prepareForceReason.trim().length < 3
+                  }
+                  onClick={() => void runPrepareJob(undefined, { force: true })}
+                  className="inline-flex h-8 items-center rounded-lg bg-amber-900 px-3 text-[13px] font-medium text-white disabled:opacity-50 dark:bg-amber-200 dark:text-amber-950"
+                >
+                  {shipBusy
+                    ? t('orders.prepare.sending')
+                    : t('orders.prepare.forceSend', {
+                        count: matchingTotal || selected.size,
+                      })}
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  disabled={shipBusy || prepareBlockers.length > 0 || preparePrereqLoading}
+                  onClick={() => void runPrepareJob()}
+                  className="inline-flex h-8 items-center rounded-lg bg-neutral-900 px-3 text-[13px] font-medium text-white disabled:opacity-50 dark:bg-neutral-100 dark:text-neutral-900"
+                >
+                  {shipBusy
+                    ? prepareProgress?.phase === 'checking'
+                      ? t('orders.prepare.phaseChecking')
+                      : t('orders.prepare.sending')
+                    : t('orders.prepare.send', {
+                        count: summarizePreview(preparePreview).ready || matchingTotal || selected.size,
+                      })}
+                </button>
+              )}
+            </div>
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      {token ? (
+        <StockActionsDialogs
+          token={token}
+          open={stockReceiveOpen}
+          initialLines={stockReceiveLines}
+          defaultWarehouseId={stockReceiveWarehouseId}
+          onClose={() => {
+            setStockReceiveOpen(null)
+            setStockReceiveLines([])
+          }}
+          onDone={() => {
+            setStockReceiveOpen(null)
+            setStockReceiveLines([])
+            if (prepareOpen && prepareIds.length) {
+              void changePrepareWarehouse(prepareWarehouseChoice)
+            }
+            void loadOrders({ silent: true })
+          }}
+        />
+      ) : null}
 
       <ChangeWarehouseDialog
         open={Boolean(whDialogOrderId)}

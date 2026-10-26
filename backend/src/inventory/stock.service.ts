@@ -1339,6 +1339,7 @@ export class StockService {
           effectiveWarehouseId: targetWarehouseId ?? null,
           stockOk: false,
           reason: 'Commande introuvable',
+          shortages: [] as StockShortage[],
           shipperRouted: false,
         })
         continue
@@ -1349,6 +1350,7 @@ export class StockService {
       const effectiveWarehouseId = targetWarehouseId ?? order.warehouseId
       let stockOk = true
       let reason: string | null = null
+      let shortages: StockShortage[] = []
       if (!shipperRouted) {
         const lines = (Array.isArray(order.lines) ? order.lines : []) as StoredOrderLine[]
         const demand = await this.expandDemand(tenantId, lines)
@@ -1360,6 +1362,7 @@ export class StockService {
         })
         stockOk = pick.ok
         if (!pick.ok) {
+          shortages = pick.shortages
           reason =
             this.warehouseSelection.formatAwaitingMessage(pick) ||
             'Stock insuffisant dans l’entrepôt choisi'
@@ -1373,6 +1376,7 @@ export class StockService {
         effectiveWarehouseId,
         stockOk,
         reason,
+        shortages,
         shipperRouted,
       })
     }
@@ -1380,7 +1384,8 @@ export class StockService {
   }
 
   /**
-   * Change l’entrepôt d’une commande confirmée : RELEASE ancien + RESERVE nouveau (1 tx).
+   * Change l’entrepôt : Confirmée / Prête → RELEASE + RESERVE ;
+   * Attente stock → réassignation seule (pas encore de réserve).
    */
   async changeOrderWarehouse(args: {
     tenantId: string
@@ -1395,15 +1400,27 @@ export class StockService {
       if (!order) throw new NotFoundException('Commande introuvable')
       if (
         order.status !== OrderStatus.CONFIRMED &&
-        order.status !== OrderStatus.READY_TO_SHIP
+        order.status !== OrderStatus.READY_TO_SHIP &&
+        order.status !== OrderStatus.AWAITING_STOCK
       ) {
         throw new BadRequestException(
-          'Changement d’entrepôt uniquement sur commande confirmée / prête à expédier',
+          'Changement d’entrepôt uniquement sur commande confirmée, en attente de stock ou prête à expédier',
         )
       }
       if (order.warehouseId === args.warehouseId) {
         return { ok: true as const, warehouseId: args.warehouseId }
       }
+      const newWh = await this.resolveWarehouseId(args.tenantId, args.warehouseId, tx)
+
+      // Attente stock : pas de réserve — on réassigne seulement l’entrepôt cible.
+      if (order.status === OrderStatus.AWAITING_STOCK) {
+        await tx.order.update({
+          where: { id: args.orderId },
+          data: { warehouseId: newWh.id },
+        })
+        return { ok: true as const, warehouseId: newWh.id }
+      }
+
       const lines = (Array.isArray(order.lines) ? order.lines : []) as StoredOrderLine[]
       const skip = await this.inventorySettings.shouldSkipLocalReserveShip(args.tenantId)
 
@@ -1418,7 +1435,6 @@ export class StockService {
         })
       }
 
-      const newWh = await this.resolveWarehouseId(args.tenantId, args.warehouseId, tx)
       const demand = await this.expandDemand(args.tenantId, lines, tx)
       const pick = await this.warehouseSelection.pickForDemand({
         tenantId: args.tenantId,
@@ -1465,6 +1481,79 @@ export class StockService {
   }
 
   /**
+   * Forcer le stock manquant (OWNER/TENANT_ADMIN) : ADJUST de la quantité
+   * manquante par variante sur l’entrepôt cible, audit, puis le caller enchaîne
+   * « Envoyer en préparation ».
+   */
+  async forceMissingStockForPrepare(args: {
+    tenantId: string
+    orderIds: string[]
+    warehouseId: string
+    reason: string
+    actorUserId: string
+  }): Promise<{ adjusted: Array<{ orderId: string; variantId: string; qty: number }> }> {
+    const reason = args.reason.trim()
+    if (reason.length < 3) {
+      throw new BadRequestException('Motif obligatoire (3 caractères minimum)')
+    }
+    const wh = await this.resolveWarehouseId(args.tenantId, args.warehouseId)
+    const preview = await this.previewOrdersWarehouse(
+      args.tenantId,
+      args.orderIds,
+      wh.id,
+    )
+    const adjusted: Array<{ orderId: string; variantId: string; qty: number }> = []
+    const skip = await this.inventorySettings.shouldSkipLocalReserveShip(args.tenantId)
+
+    for (const row of preview.orders) {
+      if (row.shipperRouted || row.stockOk || !row.shortages?.length) continue
+      for (const s of row.shortages) {
+        const missing = Math.max(0, s.need - s.available)
+        if (missing <= 0) continue
+        await this.applyOnHandDelta({
+          tenantId: args.tenantId,
+          variantId: s.variantId,
+          delta: missing,
+          reason: `force_prepare:${reason}`,
+          actorUserId: args.actorUserId,
+          type: 'ADJUST',
+          warehouseId: wh.id,
+          allowWhenChannelManaged: skip,
+          skipPromote: true,
+        })
+        adjusted.push({ orderId: row.orderId, variantId: s.variantId, qty: missing })
+      }
+    }
+
+    if (adjusted.length) {
+      await this.prisma.auditLog
+        .create({
+          data: {
+            tenantId: args.tenantId,
+            userId: args.actorUserId,
+            actorUserId: args.actorUserId,
+            action: 'inventory.force_prepare_adjust',
+            description: `Forçage stock préparation : ${adjusted.length} ajustement(s) — ${reason}`,
+            entityType: 'Order',
+            entityId: args.orderIds[0] ?? null,
+            metadata: {
+              reason,
+              warehouseId: wh.id,
+              orderIds: args.orderIds,
+              adjusted,
+            },
+          },
+        })
+        .catch((err) =>
+          this.logger.warn(
+            `audit force_prepare: ${err instanceof Error ? err.message : String(err)}`,
+          ),
+        )
+    }
+    return { adjusted }
+  }
+
+  /**
    * Promouvoir AWAITING_STOCK → PENDING via OrderTransitionService (injecté lazy
    * pour éviter les cycles Nest). La file d’appels reprend ensuite la commande.
    */
@@ -1500,83 +1589,155 @@ export class StockService {
    * Promouvoir AWAITING_STOCK quand le stock physique suffit.
    * Priorité : confirmées en attente (FIFO confirmedAt) → RESERVE → CONFIRMED ;
    * puis non appelées (FIFO createdAt) → PENDING.
+   * Parcourt par pages pour ne pas bloquer les commandes plus récentes
+   * (ex. #1047) derrière une file de 50 sans stock.
    */
-  async promoteAwaitingStockFifo(tenantId: string) {
+  async promoteAwaitingStockFifo(tenantId: string): Promise<{ promoted: number }> {
     const select = {
       id: true,
       lines: true,
       shippingGov: true,
+      warehouseId: true,
       isCod: true,
       unreachableAt: true,
       confirmedAt: true,
       externalNumber: true,
+      createdAt: true,
     } as const
-    const [confirmedWaiting, uncalledWaiting] = await Promise.all([
-      this.prisma.order.findMany({
-        where: {
-          tenantId,
-          status: OrderStatus.AWAITING_STOCK,
-          confirmedAt: { not: null },
-        },
-        orderBy: { confirmedAt: 'asc' },
-        take: 50,
-        select,
-      }),
-      this.prisma.order.findMany({
-        where: {
-          tenantId,
-          status: OrderStatus.AWAITING_STOCK,
-          confirmedAt: null,
-        },
-        orderBy: { createdAt: 'asc' },
-        take: 50,
-        select,
-      }),
-    ])
-    const waiting = [...confirmedWaiting, ...uncalledWaiting].slice(0, 50)
+    const pageSize = 50
+    const maxScan = 500
+    let promoted = 0
 
-    for (const order of waiting) {
-      const lines = (Array.isArray(order.lines) ? order.lines : []) as StoredOrderLine[]
-      // Stock physique obligatoire — Vente sans stock ne court-circuite pas la promo.
-      const gate = await this.evaluateIngressStock({
-        tenantId,
-        lines,
-        shippingGov: order.shippingGov,
-        requirePhysicalStock: true,
-      })
-      if (!gate.ok) continue
-
-      const target = order.confirmedAt ? OrderStatus.CONFIRMED : OrderStatus.PENDING
-      const targetLabel = order.confirmedAt ? 'Confirmée' : 'En attente (non appelée)'
-
-      if (!this.transition) {
-        throw new Error('OrderTransitionService requis pour promoteAwaitingStockFifo')
-      }
-      const result = await this.transition.transition(order.id, target, {
-        tenantId,
-        reason: 'auto_promote_stock',
-        source: 'system',
-      })
-      if (result.appliedStatus !== target) continue
-
-      if (!order.unreachableAt && target === OrderStatus.PENDING) {
-        this.queueEvents?.notifyOrderAvailable(tenantId, {
-          orderId: order.id,
-          reason: 'eligible',
-        })
-      }
-
-      await this.notifications
-        .notifyTenantManagers(tenantId, {
-          type: 'stock_promoted',
-          title: `Commande ${order.externalNumber ?? order.id} de nouveau en file`,
-          body: `Stock suffisant — sortie de « Attente stock » → ${targetLabel}.`,
-          href: `/app/orders?status=${target}`,
-        })
-        .catch((err) =>
-          this.logger.warn(`notify promote: ${err instanceof Error ? err.message : String(err)}`),
-        )
+    type WaitingRow = {
+      id: string
+      lines: unknown
+      shippingGov: string | null
+      warehouseId: string | null
+      isCod: boolean
+      unreachableAt: Date | null
+      confirmedAt: Date | null
+      externalNumber: string | null
+      createdAt: Date
     }
+
+    const runBucket = async (kind: 'confirmed' | 'uncalled') => {
+      let scanned = 0
+      let cursorAt: Date | null = null
+      let cursorId: string | null = null
+      while (scanned < maxScan) {
+        const cursorWhere =
+          cursorAt && cursorId
+            ? kind === 'confirmed'
+              ? {
+                  OR: [
+                    { confirmedAt: { gt: cursorAt } },
+                    { confirmedAt: cursorAt, id: { gt: cursorId } },
+                  ],
+                }
+              : {
+                  OR: [
+                    { createdAt: { gt: cursorAt } },
+                    { createdAt: cursorAt, id: { gt: cursorId } },
+                  ],
+                }
+            : {}
+        const batch: WaitingRow[] = await this.prisma.order.findMany({
+          where: {
+            tenantId,
+            status: OrderStatus.AWAITING_STOCK,
+            confirmedAt: kind === 'confirmed' ? { not: null } : null,
+            ...cursorWhere,
+          },
+          orderBy:
+            kind === 'confirmed'
+              ? [{ confirmedAt: 'asc' }, { id: 'asc' }]
+              : [{ createdAt: 'asc' }, { id: 'asc' }],
+          take: pageSize,
+          select,
+        })
+        if (!batch.length) break
+
+        for (const order of batch) {
+          scanned += 1
+          const lines = (Array.isArray(order.lines) ? order.lines : []) as StoredOrderLine[]
+          // Stock physique obligatoire — Vente sans stock ne court-circuite pas la promo.
+          const gate = await this.evaluateIngressStock({
+            tenantId,
+            lines,
+            shippingGov: order.shippingGov,
+            preferredWarehouseId: order.warehouseId,
+            requirePhysicalStock: true,
+          })
+          if (!gate.ok) continue
+
+          const target = order.confirmedAt ? OrderStatus.CONFIRMED : OrderStatus.PENDING
+          const targetLabel = order.confirmedAt ? 'Confirmée' : 'En attente (non appelée)'
+
+          if (!this.transition) {
+            throw new Error('OrderTransitionService requis pour promoteAwaitingStockFifo')
+          }
+          const result = await this.transition.transition(order.id, target, {
+            tenantId,
+            reason: 'auto_promote_stock',
+            source: 'system',
+          })
+          if (result.appliedStatus !== target) continue
+          promoted += 1
+
+          if (!order.unreachableAt && target === OrderStatus.PENDING) {
+            this.queueEvents?.notifyOrderAvailable(tenantId, {
+              orderId: order.id,
+              reason: 'eligible',
+            })
+          }
+
+          await this.notifications
+            .notifyTenantManagers(tenantId, {
+              type: 'stock_promoted',
+              title: `Commande ${order.externalNumber ?? order.id} de nouveau en file`,
+              body: `Stock suffisant — sortie de « Attente stock » → ${targetLabel}.`,
+              href: `/app/orders?status=${target}`,
+            })
+            .catch((err) =>
+              this.logger.warn(
+                `notify promote: ${err instanceof Error ? err.message : String(err)}`,
+              ),
+            )
+        }
+
+        const last = batch[batch.length - 1]!
+        cursorAt =
+          kind === 'confirmed' ? (last.confirmedAt ?? last.createdAt) : last.createdAt
+        cursorId = last.id
+        if (batch.length < pageSize) break
+      }
+    }
+
+    await runBucket('confirmed')
+    await runBucket('uncalled')
+    return { promoted }
+  }
+
+  /** Promo FIFO pour tous les tenants ayant des commandes en attente de stock. */
+  async promoteAwaitingStockFifoAllTenants(): Promise<{ tenants: number; promoted: number }> {
+    const tenants = await this.prisma.order.findMany({
+      where: { status: OrderStatus.AWAITING_STOCK },
+      distinct: ['tenantId'],
+      select: { tenantId: true },
+      take: 500,
+    })
+    let promoted = 0
+    for (const row of tenants) {
+      try {
+        const res = await this.promoteAwaitingStockFifo(row.tenantId)
+        promoted += res.promoted
+      } catch (err) {
+        this.logger.warn(
+          `promote FIFO ${row.tenantId}: ${err instanceof Error ? err.message : String(err)}`,
+        )
+      }
+    }
+    return { tenants: tenants.length, promoted }
   }
 
   async levelsForVariants(

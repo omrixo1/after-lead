@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 
 import { useAuth } from '@/auth/auth-context'
 import { Input } from '@/components/ui/input'
@@ -10,6 +11,7 @@ import {
 } from '@/lib/company-api'
 import { TN_GOVERNORATES } from '@/lib/tn-governorates'
 import { useI18n } from '@/lib/i18n'
+import { PREPARE_RESUME_KEY, type PrepareResumeState } from '@/pages/orders/prepare-dialog-logic'
 import { cn } from '@/lib/utils'
 import {
   SettingsDirtyBar,
@@ -49,6 +51,9 @@ function emptyCompany(): TenantCompany {
 
 export function SettingsCompanyPage() {
   const { t } = useI18n()
+  const navigate = useNavigate()
+  const [searchParams] = useSearchParams()
+  const returnPrepare = searchParams.get('returnPrepare') === '1'
   const { token, user } = useAuth()
   const canManage = MANAGERS.has(user?.membershipRole ?? '')
   const dirtyCtx = useSettingsDirty()
@@ -112,6 +117,22 @@ export function SettingsCompanyPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [token])
 
+  function resumePreparePath(): string {
+    try {
+      const raw = sessionStorage.getItem(PREPARE_RESUME_KEY)
+      if (!raw) return '/app/orders?status=confirmed&reopenPrepare=1'
+      const resume = JSON.parse(raw) as PrepareResumeState
+      const base = resume.returnPath?.startsWith('/app/')
+        ? resume.returnPath
+        : '/app/orders?status=confirmed'
+      const url = new URL(base, window.location.origin)
+      url.searchParams.set('reopenPrepare', '1')
+      return `${url.pathname}${url.search}`
+    } catch {
+      return '/app/orders?status=confirmed&reopenPrepare=1'
+    }
+  }
+
   async function save() {
     if (!token || !draft || !canManage) return
     setSaving(true)
@@ -134,6 +155,9 @@ export function SettingsCompanyPage() {
       setDraft(next)
       setBaseline(next)
       showSuccess('Entreprise enregistrée')
+      if (returnPrepare && next.senderReady) {
+        navigate(resumePreparePath(), { replace: true })
+      }
     } catch (e) {
       showError(e instanceof Error ? e.message : 'Erreur sauvegarde')
     } finally {
@@ -176,6 +200,16 @@ export function SettingsCompanyPage() {
         description="Identité légale utilisée sur les bordereaux, manifests et documents."
       />
       {!canManage ? <SettingsReadonlyBanner /> : null}
+
+      {returnPrepare ? (
+        <div
+          role="status"
+          className="mb-5 rounded-lg border border-sky-200 bg-sky-50 px-3.5 py-2.5 text-[13px] text-sky-950 dark:border-sky-500/30 dark:bg-sky-500/10 dark:text-sky-100"
+        >
+          Complétez les infos requises puis enregistrez — vous reviendrez au dialogue « Envoyer
+          en préparation ».
+        </div>
+      ) : null}
 
       {!draft.senderReady ? (
         <div

@@ -251,6 +251,24 @@ export class ShippingController {
     })
   }
 
+  /**
+   * Prérequis globaux (entreprise / entrepôt / transporteur) avant un lot
+   * « Envoyer en préparation » — à appeler avant de démarrer le batch.
+   */
+  @RequirePermission('delivery.manage', 'orders.manage')
+  @Get('prepare/prerequisites')
+  async preparePrerequisites(
+    @Req() req: AuthedRequest,
+    @Query('warehouseId') warehouseId?: string,
+    @Query('carrierAccountId') carrierAccountId?: string,
+  ) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    return this.shipments.checkPreparePrerequisites(tenantId, {
+      warehouseId: warehouseId?.trim() || null,
+      carrierAccountId: carrierAccountId?.trim() || null,
+    })
+  }
+
   /** Confirmées → createShipment + PACKING (En préparation). */
   @RequirePermission('delivery.manage', 'orders.manage')
   @Post('prepare')

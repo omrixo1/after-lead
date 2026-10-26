@@ -846,6 +846,36 @@ export class InventoryController {
     )
   }
 
+  /**
+   * Forcer le stock manquant avant préparation (OWNER / TENANT_ADMIN) :
+   * ADJUST des quantités manquantes + audit.
+   */
+  @RequirePermission('inventory.adjust', 'orders.manage', 'delivery.manage')
+  @Post('orders/prepare-force-stock')
+  @TenantRoles(...MANAGE)
+  async prepareForceStock(
+    @Req() req: AuthedRequest,
+    @Body()
+    body: {
+      orderIds?: string[]
+      warehouseId?: string
+      reason?: string
+    },
+  ) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    const orderIds = Array.isArray(body?.orderIds) ? body.orderIds.filter(Boolean) : []
+    if (orderIds.length === 0) throw new BadRequestException('orderIds requis')
+    if (!body?.warehouseId?.trim()) throw new BadRequestException('warehouseId requis')
+    if (!body?.reason?.trim()) throw new BadRequestException('reason requis')
+    return this.stock.forceMissingStockForPrepare({
+      tenantId,
+      orderIds,
+      warehouseId: body.warehouseId.trim(),
+      reason: body.reason.trim(),
+      actorUserId: req.user.sub,
+    })
+  }
+
   @RequirePermission('inventory.adjust', 'orders.manage')
   @Post('orders/:orderId/warehouse')
   @TenantRoles(...ALL)

@@ -264,7 +264,29 @@ export function getOrderActions(
       break
 
     case 'stock':
-      actions.push({ id: 'view', label: 'Voir', icon: 'eye' })
+      if (order.fulfillmentProvider === 'shipper') {
+        actions.push({
+          id: 'send_shipper',
+          label: 'Envoyer à Shipper',
+          icon: 'package',
+          primary: true,
+        })
+      } else {
+        actions.push({
+          id: 'send_packing',
+          label: 'Envoyer en préparation',
+          icon: 'package',
+          primary: true,
+        })
+      }
+      if (manage) {
+        actions.push({
+          id: 'change_warehouse',
+          label: 'Changer d’entrepôt',
+          icon: 'warehouse',
+          needsDialog: 'warehouse',
+        })
+      }
       actions.push({
         id: 'cancel',
         label: 'Annuler…',
@@ -273,6 +295,7 @@ export function getOrderActions(
         needsDialog: 'reason',
         toStatus: 'CANCELLED',
       })
+      actions.push({ id: 'view', label: 'Voir', icon: 'eye' })
       pushDelete(actions, order, role)
       break
 

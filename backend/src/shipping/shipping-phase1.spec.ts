@@ -483,7 +483,20 @@ describe('Shipping Phase 1', () => {
           logo: null,
         })),
         assertSenderReady: jest.fn(),
-        get: jest.fn(async () => ({ tradeName: 'Shop', vatRate: 19 })),
+        get: jest.fn(async () => ({
+          tradeName: 'Shop',
+          vatRate: 19,
+          senderReady: true,
+          missingSenderFields: [] as string[],
+        })),
+      }
+      ;(prisma as { warehouse?: unknown }).warehouse = {
+        count: jest.fn(async () => 1),
+        findFirst: jest.fn(async () => ({ id: 'wh1' })),
+      }
+      ;(prisma as { carrierAccount?: unknown }).carrierAccount = {
+        findFirst: jest.fn(async () => ({ id: 'acc', active: true, name: 'Interne' })),
+        findUnique: jest.fn(async () => null),
       }
       const svc = new ShipmentService(prisma as never,
         accounts as never,
@@ -535,6 +548,39 @@ describe('Shipping Phase 1', () => {
         expect.anything(),
         OrderStatus.READY_TO_SHIP,
         expect.anything(),
+      )
+    })
+
+    it('Attente stock → PACKING (reserve via transition)', async () => {
+      const { svc, transition, prisma } = makePrepareSvc()
+      prisma.order.findFirst = jest.fn(async ({ where }: { where: { id: string } }) => ({
+        id: where.id,
+        tenantId: 't1',
+        status: OrderStatus.AWAITING_STOCK as OrderStatus,
+        cancelled: false,
+        externalNumber: `#${where.id}`,
+        warehouseId: null,
+        shipmentSyncedAt: null,
+        trackingNumber: null,
+        customerName: 'Client',
+        customerPhone: '98 000 000',
+        shippingAddress: 'Adr',
+        shippingCity: 'Tunis',
+        shippingGov: 'Tunis',
+        shippingNotes: null,
+        total: 50,
+        currency: 'TND',
+        isCod: true,
+        shippingFee: 0,
+        lines: [{ title: 'P', quantity: 1 }],
+        warehouse: null,
+      })) as typeof prisma.order.findFirst
+      const res = await svc.sendToPreparation('t1', ['o-await'], { actorUserId: 'u1' })
+      expect(res.ok).toHaveLength(1)
+      expect(transition).toHaveBeenCalledWith(
+        'o-await',
+        OrderStatus.PACKING,
+        expect.objectContaining({ source: 'shipping' }),
       )
     })
 

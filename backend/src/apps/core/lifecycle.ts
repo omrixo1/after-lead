@@ -461,6 +461,8 @@ export const LIFECYCLE_EDGES: readonly LifecycleEdge[] = [
   { from: 'AWAITING_STOCK', to: 'CONFIRMED', actors: agent },
   { from: 'AWAITING_STOCK', to: 'POSTPONED', actors: agent },
   { from: 'AWAITING_STOCK', to: 'CANCELLED', actors: agent },
+  { from: 'AWAITING_STOCK', to: 'PACKING', actors: pipe },
+  { from: 'AWAITING_STOCK', to: 'AT_FULFILLMENT', actors: pipe },
   { from: 'AT_FULFILLMENT', to: 'CANCELLED', actors: [...agent, ...pipe] },
   { from: 'AT_FULFILLMENT', to: 'POSTPONED', actors: agent },
   { from: 'AT_FULFILLMENT', to: 'SHIPPED', actors: pipe },

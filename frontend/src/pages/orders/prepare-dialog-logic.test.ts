@@ -3,9 +3,12 @@ import { describe, expect, it } from 'vitest'
 import {
   PREPARE_ASSIGNED,
   PREPARE_NO_CARRIER,
+  aggregatePrepareShortages,
   assignedWarehouseChips,
   defaultCarrierId,
+  groupPrepareFailures,
   initialWarehouseChoice,
+  isCompanyPrepareFailure,
   summarizePreview,
   type PreparePreviewOrder,
 } from './prepare-dialog-logic'
@@ -137,5 +140,78 @@ describe('assignedWarehouseChips / summarizePreview', () => {
       shipperExcluded: 1,
       total: 6,
     })
+  })
+})
+
+describe('aggregatePrepareShortages', () => {
+  it('agrège les manques des commandes bloquées', () => {
+    const rows = aggregatePrepareShortages([
+      {
+        orderId: 'a',
+        externalNumber: '#1',
+        assignedWarehouseId: 'w1',
+        assignedWarehouseName: 'Principal',
+        effectiveWarehouseId: 'w1',
+        stockOk: false,
+        reason: 'manque',
+        shipperRouted: false,
+        shortages: [
+          { variantId: 'v1', title: 'A', sku: null, need: 3, available: 1 },
+          { variantId: 'v2', title: 'B', sku: 'B', need: 1, available: 0 },
+        ],
+      },
+      {
+        orderId: 'b',
+        externalNumber: '#2',
+        assignedWarehouseId: 'w1',
+        assignedWarehouseName: 'Principal',
+        effectiveWarehouseId: 'w1',
+        stockOk: false,
+        reason: 'manque',
+        shipperRouted: false,
+        shortages: [{ variantId: 'v1', title: 'A', sku: null, need: 2, available: 0 }],
+      },
+      {
+        orderId: 'c',
+        externalNumber: '#3',
+        assignedWarehouseId: 'w1',
+        assignedWarehouseName: 'Principal',
+        effectiveWarehouseId: 'w1',
+        stockOk: true,
+        reason: null,
+        shipperRouted: false,
+        shortages: [],
+      },
+    ])
+    expect(rows).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ variantId: 'v1', qty: 4 }),
+        expect.objectContaining({ variantId: 'v2', qty: 1 }),
+      ]),
+    )
+  })
+})
+
+describe('groupPrepareFailures', () => {
+  it('groups identical failure reasons', () => {
+    const groups = groupPrepareFailures([
+      {
+        orderId: 'a',
+        externalNumber: '#1028',
+        reason:
+          'Complétez les infos Entreprise (Nom commercial, Téléphone, Adresse) dans Réglages → Entreprise',
+      },
+      {
+        orderId: 'b',
+        externalNumber: '#1025',
+        reason:
+          'Complétez les infos Entreprise (Nom commercial, Téléphone, Adresse) dans Réglages → Entreprise',
+      },
+      { orderId: 'c', externalNumber: '#1', reason: 'Stock insuffisant' },
+    ])
+    expect(groups).toHaveLength(2)
+    expect(groups[0]?.count).toBe(2)
+    expect(groups[0]?.samples).toEqual(['#1028', '#1025'])
+    expect(isCompanyPrepareFailure(groups[0]!.reason)).toBe(true)
   })
 })

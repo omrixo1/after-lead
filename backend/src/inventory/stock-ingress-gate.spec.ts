@@ -400,6 +400,8 @@ describe('StockService evaluateIngressStock / promote', () => {
             externalNumber: '1',
             confirmedAt: new Date(),
             shippingGov: null,
+            warehouseId: null,
+            createdAt: new Date(),
           },
         ]
       }
@@ -409,5 +411,61 @@ describe('StockService evaluateIngressStock / promote', () => {
     stock.setTransitionService({ transition })
     await stock.promoteAwaitingStockFifo('t1')
     expect(transition).not.toHaveBeenCalled()
+  })
+
+  it('promote parcourt au-delà de 50 sans stock (ex. #1047 plus loin)', async () => {
+    const { stock, prisma } = makeStock({ onHand: 5, sellWithoutStock: false })
+    const blocked = Array.from({ length: 50 }, (_, i) => ({
+      id: `blocked-${i}`,
+      lines: mappedLines,
+      isCod: false,
+      unreachableAt: null,
+      externalNumber: String(1000 + i),
+      confirmedAt: new Date(Date.UTC(2026, 0, 1, 0, 0, i)),
+      shippingGov: null,
+      warehouseId: null,
+      createdAt: new Date(),
+    }))
+    const target = {
+      id: 'o-1047',
+      lines: mappedLines,
+      isCod: false,
+      unreachableAt: null,
+      externalNumber: '1047',
+      confirmedAt: new Date('2026-01-02T00:00:00Z'),
+      shippingGov: null,
+      warehouseId: null,
+      createdAt: new Date(),
+    }
+    prisma.order.findMany = jest.fn(async (q: { where?: { OR?: unknown; confirmedAt?: unknown } }) => {
+      if (!(q.where && typeof q.where.confirmedAt === 'object' && q.where.confirmedAt !== null)) {
+        return []
+      }
+      if (!q.where.OR) return blocked
+      return [target]
+    })
+    let scanned = 0
+    jest.spyOn(stock, 'evaluateIngressStock').mockImplementation(async () => {
+      scanned += 1
+      if (scanned <= 50) {
+        return {
+          ok: false as const,
+          shortages: [{ variantId: 'v1', title: 'x', sku: null, need: 1, available: 0 }],
+        }
+      }
+      return { ok: true as const, warehouseId: 'wh1' }
+    })
+    const transitioned: string[] = []
+    stock.setTransitionService({
+      transition: async (orderId, toStatus) => {
+        transitioned.push(`${orderId}:${toStatus}`)
+        return { appliedStatus: toStatus }
+      },
+    })
+
+    const res = await stock.promoteAwaitingStockFifo('t1')
+    expect(scanned).toBe(51)
+    expect(transitioned).toEqual(['o-1047:CONFIRMED'])
+    expect(res.promoted).toBe(1)
   })
 })

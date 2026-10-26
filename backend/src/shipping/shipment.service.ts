@@ -201,6 +201,7 @@ export class ShipmentService {
         if (o.shipmentSyncedAt && o.trackingNumber) return false
         return (
           o.status === OrderStatus.CONFIRMED ||
+          o.status === OrderStatus.AWAITING_STOCK ||
           o.status === OrderStatus.PACKING ||
           o.status === OrderStatus.READY_TO_SHIP
         )
@@ -237,15 +238,111 @@ export class ShipmentService {
   }
 
   /**
-   * Confirmées → sync carrier + impression → PACKING (En préparation).
-   * Flux unique Entrepôt. Échecs carrier : reste CONFIRMED + shipmentLastError.
+   * Prérequis globaux avant un lot « Envoyer en préparation ».
+   * Évite N échecs identiques (infos Entreprise, entrepôt, transporteur).
+   */
+  async checkPreparePrerequisites(
+    tenantId: string,
+    opts?: { warehouseId?: string | null; carrierAccountId?: string | null },
+  ): Promise<{
+    ok: boolean
+    blockers: Array<{
+      code: 'company' | 'warehouse' | 'carrier'
+      message: string
+      missingFields?: string[]
+      href?: string
+    }>
+  }> {
+    const blockers: Array<{
+      code: 'company' | 'warehouse' | 'carrier'
+      message: string
+      missingFields?: string[]
+      href?: string
+    }> = []
+
+    const company = await this.company.get(tenantId)
+    if (!company.senderReady) {
+      const missing = company.missingSenderFields
+      blockers.push({
+        code: 'company',
+        message: `Complétez les infos Entreprise (${missing.join(', ') || 'Nom commercial, Téléphone, Adresse'}) dans Réglages → Entreprise`,
+        missingFields: missing,
+        href: '/app/settings/entreprise',
+      })
+    }
+
+    const warehouseCount = await this.prisma.warehouse.count({
+      where: { tenantId, active: true, archivedAt: null },
+    })
+    if (warehouseCount === 0) {
+      blockers.push({
+        code: 'warehouse',
+        message:
+          'Aucun entrepôt actif. Créez un entrepôt dans Réglages → Inventaire / Entrepôts.',
+        href: '/app/settings/inventaire',
+      })
+    } else if (opts?.warehouseId) {
+      const wh = await this.prisma.warehouse.findFirst({
+        where: {
+          id: opts.warehouseId,
+          tenantId,
+          active: true,
+          archivedAt: null,
+        },
+        select: { id: true },
+      })
+      if (!wh) {
+        blockers.push({
+          code: 'warehouse',
+          message: 'Entrepôt introuvable ou inactif. Choisissez un autre entrepôt.',
+          href: '/app/settings/inventaire',
+        })
+      }
+    }
+
+    const carrierId = opts?.carrierAccountId?.trim()
+    if (carrierId && carrierId !== CARRIER_NONE && carrierId !== 'none') {
+      const account = await this.prisma.carrierAccount.findFirst({
+        where: { id: carrierId, tenantId },
+        select: { id: true, active: true, name: true },
+      })
+      if (!account) {
+        blockers.push({
+          code: 'carrier',
+          message:
+            'Transporteur introuvable. Choisissez un autre livreur ou « Sans transporteur ».',
+          href: '/app/settings/livraison',
+        })
+      } else if (account.active === false) {
+        blockers.push({
+          code: 'carrier',
+          message: `Le transporteur « ${account.name} » est désactivé. Choisissez un autre livreur.`,
+          href: '/app/settings/livraison',
+        })
+      }
+    }
+
+    return { ok: blockers.length === 0, blockers }
+  }
+
+  /**
+   * Confirmées / Attente stock → sync carrier + impression → PACKING.
+   * Flux unique Entrepôt. Échecs carrier : reste au statut source + shipmentLastError.
    * Accepte aussi PACKING / READY_TO_SHIP sans bordereau (réparation orphelin).
+   * Depuis AWAITING_STOCK : RESERVE puis PACKING via OrderTransitionService.
    */
   async sendToPreparation(
     tenantId: string,
     orderIds: string[],
     opts: { carrierAccountId?: string; actorUserId: string },
   ): Promise<PrepareResult> {
+    const pre = await this.checkPreparePrerequisites(tenantId, {
+      carrierAccountId: opts.carrierAccountId,
+    })
+    if (!pre.ok) {
+      throw new BadRequestException(pre.blockers[0]?.message ?? 'Prérequis manquants')
+    }
+
     const settings = await this.settings.getSettings(tenantId)
     const pickupDate = this.settings.computePickupDate(settings.dailyCutoffTime)
     const ok: SyncOk[] = []
@@ -283,20 +380,34 @@ export class ShipmentService {
             order.status === OrderStatus.READY_TO_SHIP) &&
           (!order.shipmentSyncedAt || !order.trackingNumber)
 
-        if (order.status === OrderStatus.CONFIRMED) {
+        if (
+          order.status === OrderStatus.CONFIRMED ||
+          order.status === OrderStatus.AWAITING_STOCK
+        ) {
           const synced = await this.syncOne(tenantId, orderId, {
             carrierAccountId: opts.carrierAccountId,
             pickupDate,
             settings,
-            allowStatuses: [OrderStatus.CONFIRMED],
+            allowStatuses: [OrderStatus.CONFIRMED, OrderStatus.AWAITING_STOCK],
           })
 
-          await this.transitions.transition(orderId, OrderStatus.PACKING, {
-            tenantId,
-            actorUserId: opts.actorUserId,
-            reason: 'Envoyer en préparation',
-            source: 'shipping',
-          })
+          const transitioned = await this.transitions.transition(
+            orderId,
+            OrderStatus.PACKING,
+            {
+              tenantId,
+              actorUserId: opts.actorUserId,
+              reason: 'Envoyer en préparation',
+              source: 'shipping',
+            },
+          )
+          if (transitioned.appliedStatus !== OrderStatus.PACKING) {
+            throw new Error(
+              transitioned.shortages?.length
+                ? `Stock insuffisant — reste en attente de stock`
+                : `Passage en préparation refusé (statut ${transitioned.appliedStatus})`,
+            )
+          }
 
           await this.prisma.order.update({
             where: { id: orderId },
@@ -327,7 +438,7 @@ export class ShipmentService {
           })
           ok.push({ ...synced, externalNumber })
         } else {
-          throw new Error(`Statut ${order.status} — attendu CONFIRMED`)
+          throw new Error(`Statut ${order.status} — attendu CONFIRMED|AWAITING_STOCK`)
         }
       } catch (err) {
         const reason = err instanceof Error ? err.message : String(err)
@@ -338,7 +449,12 @@ export class ShipmentService {
               id: orderId,
               tenantId,
               status: {
-                in: [OrderStatus.CONFIRMED, OrderStatus.PACKING, OrderStatus.READY_TO_SHIP],
+                in: [
+                  OrderStatus.CONFIRMED,
+                  OrderStatus.AWAITING_STOCK,
+                  OrderStatus.PACKING,
+                  OrderStatus.READY_TO_SHIP,
+                ],
               },
             },
             data: { shipmentLastError: reason.slice(0, 500) },

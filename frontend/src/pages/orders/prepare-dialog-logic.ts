@@ -10,6 +10,14 @@ export const PREPARE_NO_CARRIER = 'none'
 /** Valeur du select : entrepôt assigné à chaque commande. */
 export const PREPARE_ASSIGNED = 'assigned'
 
+export type PreparePreviewShortage = {
+  variantId: string
+  title: string
+  sku: string | null
+  need: number
+  available: number
+}
+
 export type PreparePreviewOrder = {
   orderId: string
   externalNumber: string | null
@@ -18,6 +26,7 @@ export type PreparePreviewOrder = {
   effectiveWarehouseId: string | null
   stockOk: boolean
   reason: string | null
+  shortages?: PreparePreviewShortage[]
   shipperRouted: boolean
 }
 
@@ -106,4 +115,64 @@ export function summarizePreview(previewOrders: PreparePreviewOrder[]) {
     shipperExcluded: previewOrders.length - local.length,
     total: previewOrders.length,
   }
+}
+
+/** Agrège les manques des commandes bloquées (qty = need − available). */
+export function aggregatePrepareShortages(
+  previewOrders: PreparePreviewOrder[],
+): Array<PreparePreviewShortage & { qty: number }> {
+  const map = new Map<string, PreparePreviewShortage & { qty: number }>()
+  for (const o of previewOrders) {
+    if (o.shipperRouted || o.stockOk || !o.shortages?.length) continue
+    for (const s of o.shortages) {
+      const missing = Math.max(0, s.need - s.available)
+      if (missing <= 0) continue
+      const prev = map.get(s.variantId)
+      if (prev) prev.qty += missing
+      else map.set(s.variantId, { ...s, qty: missing })
+    }
+  }
+  return [...map.values()].sort((a, b) => b.qty - a.qty)
+}
+
+/** Regroupe les échecs identiques (ex. N× infos Entreprise). */
+export function groupPrepareFailures(
+  failed: Array<{ orderId: string; reason: string; externalNumber?: string | null }>,
+): Array<{ reason: string; count: number; samples: string[] }> {
+  const map = new Map<string, { reason: string; count: number; samples: string[] }>()
+  for (const f of failed) {
+    const reason = f.reason.trim() || 'Erreur'
+    const label = f.externalNumber || f.orderId.slice(-8)
+    const prev = map.get(reason)
+    if (prev) {
+      prev.count += 1
+      if (prev.samples.length < 4) prev.samples.push(label)
+    } else {
+      map.set(reason, { reason, count: 1, samples: [label] })
+    }
+  }
+  return [...map.values()].sort((a, b) => b.count - a.count)
+}
+
+export function isCompanyPrepareFailure(reason: string): boolean {
+  return /infos Entreprise|Réglages\s*→\s*Entreprise|settings\/entreprise/i.test(reason)
+}
+
+export function isWarehousePrepareFailure(reason: string): boolean {
+  return /entrepôt|warehouse/i.test(reason) && !isCompanyPrepareFailure(reason)
+}
+
+export function isCarrierPrepareFailure(reason: string): boolean {
+  return /transporteur|livreur|carrier/i.test(reason) && !isCompanyPrepareFailure(reason)
+}
+
+export const PREPARE_RESUME_KEY = 'erp_prepare_resume_v1'
+
+export type PrepareResumeState = {
+  ids: string[]
+  warehouseChoice: string
+  carrierId: string
+  printLabels: boolean
+  printPicking: boolean
+  returnPath: string
 }
