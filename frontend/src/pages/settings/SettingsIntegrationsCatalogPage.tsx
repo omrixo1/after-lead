@@ -18,6 +18,7 @@ import {
   connectedEntries,
   filterCatalog,
   groupByCategory,
+  visibleCatalogEntries,
 } from '@/lib/integrations'
 import {
   fetchIntegrationsCatalog,
@@ -93,9 +94,10 @@ export function SettingsIntegrationsCatalogPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [token])
 
+  const visible = useMemo(() => visibleCatalogEntries(entries), [entries])
   const filtered = useMemo(
-    () => filterCatalog(entries, { category, query }),
-    [entries, category, query],
+    () => filterCatalog(visible, { category, query }),
+    [visible, category, query],
   )
   const connected = useMemo(() => connectedEntries(filtered), [filtered])
   const connectedKeys = useMemo(() => new Set(connected.map((e) => e.key)), [connected])
@@ -103,6 +105,16 @@ export function SettingsIntegrationsCatalogPage() {
     () => groupByCategory(filtered.filter((e) => !connectedKeys.has(e.key))),
     [filtered, connectedKeys],
   )
+  const categoryChips = useMemo(() => {
+    const present = new Set(visible.map((e) => e.uiCategory))
+    return INTEGRATION_CATEGORIES.filter((cat) => present.has(cat))
+  }, [visible])
+
+  useEffect(() => {
+    if (category !== 'all' && !categoryChips.includes(category)) {
+      setSearchParams({}, { replace: true })
+    }
+  }, [category, categoryChips, setSearchParams])
 
   function notify(key: string) {
     const next = { ...notified, [key]: true }
@@ -248,7 +260,7 @@ export function SettingsIntegrationsCatalogPage() {
         >
           {t('settings.integrations.allCategories')}
         </Button>
-        {INTEGRATION_CATEGORIES.map((cat) => (
+        {categoryChips.map((cat) => (
           <Button
             key={cat}
             type="button"

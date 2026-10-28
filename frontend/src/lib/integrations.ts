@@ -17,6 +17,22 @@ export const INTEGRATION_CATEGORIES: IntegrationUiCategory[] = [
   'outils',
 ]
 
+/**
+ * Toujours proposées même sans compte connecté (le reste n’apparaît
+ * que si `connectedCount > 0`).
+ */
+export const ALWAYS_VISIBLE_INTEGRATION_KEYS = new Set(['custom_api', 'internal'])
+
+/** Catalogue réduit : apps actives + API personnalisée + livraison interne. */
+export function visibleCatalogEntries(
+  entries: IntegrationCatalogEntry[],
+): IntegrationCatalogEntry[] {
+  return entries.filter(
+    (entry) =>
+      entry.connectedCount > 0 || ALWAYS_VISIBLE_INTEGRATION_KEYS.has(entry.key),
+  )
+}
+
 export type CatalogFilter = {
   category: IntegrationUiCategory | 'all'
   query: string
