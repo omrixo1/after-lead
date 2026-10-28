@@ -69,10 +69,15 @@ describe('getOrderActions', () => {
     expect(ids('packing', 'AGENT')).toEqual(['reprint', 'view'])
   })
 
-  it('ready: reprint + add_manifest primary', () => {
+  it('ready: store pickup + reprint + add_manifest secondary', () => {
     const list = getOrderActions({ status: 'ready' }, 'AGENT')
-    expect(list.map((a) => a.id)).toEqual(['add_manifest', 'mark_store_pickup', 'reprint', 'view'])
-    expect(list.find((a) => a.id === 'add_manifest')?.primary).toBe(true)
+    expect(list.map((a) => a.id)).toEqual([
+      'mark_store_pickup',
+      'reprint',
+      'add_manifest',
+      'view',
+    ])
+    expect(list.find((a) => a.id === 'add_manifest')?.primary).toBeFalsy()
   })
 
   it('shipped / delivering: view + identify only', () => {
@@ -148,12 +153,12 @@ describe('getOrderActions', () => {
 })
 
 describe('intersectOrderActions', () => {
-  it('multi ready → reprint + add_manifest + view', () => {
+  it('multi ready → store pickup + reprint + add_manifest + view', () => {
     const idsList = intersectOrderActions(
       [{ status: 'ready' }, { status: 'ready' }],
       'AGENT',
     ).map((a) => a.id)
-    expect(idsList).toEqual(['add_manifest', 'mark_store_pickup', 'reprint', 'view'])
+    expect(idsList).toEqual(['mark_store_pickup', 'reprint', 'add_manifest', 'view'])
   })
 
   it('mix pending + shipped → empty or view only if shared', () => {
