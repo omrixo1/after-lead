@@ -43,6 +43,7 @@ import {
   isShopifyGraphqlError,
   shopifyGraphqlRequest,
   ShopifyGraphqlError,
+  type ShopifyGraphqlResponse,
 } from './shopify-graphql'
 import {
   missingShopifyScopes,
@@ -949,11 +950,7 @@ export class ShopifyAdapter implements AppAdapter {
       first: SHOPIFY_ORDERS_PAGE_SIZE,
     }
     type OrdersPageData = Parameters<typeof mapGraphqlOrdersPage>[0]['data']
-    let result: {
-      data: OrdersPageData
-      extensions?: { cost?: { throttleStatus?: unknown } }
-      headers: Headers
-    }
+    let result: ShopifyGraphqlResponse<OrdersPageData>
     try {
       result = await this.graphqlFull<OrdersPageData>(connection, {
         operation: 'OrdersSince',
