@@ -11,3 +11,14 @@ uploads/
 stats.html
 **/dist/
 backend/prisma/_archived_migrations_*
+
+# Local scratch / dumps
+backend/Untitled
+backend/Untitled.*
+docs/screenshots/page-*.png
+
+# Local screenshot dumps (tracked files stay tracked; force-add intentional ones with -f)
+docs/screenshots/page-*.png
+docs/screenshots/_*.html
+docs/screenshots/*.png
+!docs/screenshots/lots-*.png
