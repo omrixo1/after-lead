@@ -39,6 +39,7 @@ const PAGE_CRUMBS: Crumb[] = [
   { prefix: '/app/orders/supervision', moduleKey: 'nav.orders', pageKey: 'nav.orders.supervision', icon: CircleCheck },
   { prefix: '/app/orders/returns', moduleKey: 'nav.orders', pageKey: 'nav.orders.returns', icon: Undo2 },
   { prefix: '/app/orders/manifests', moduleKey: 'nav.orders', pageKey: 'nav.orders.manifests', icon: ClipboardList },
+  { prefix: '/app/orders/lots', moduleKey: 'nav.orders', pageKey: 'nav.orders.lots', icon: ClipboardList },
   { prefix: '/app/orders', moduleKey: 'nav.orders', pageKey: 'nav.orders.list', icon: ShoppingCart },
   {
     prefix: '/app/products/approvisionnement/fournisseurs',

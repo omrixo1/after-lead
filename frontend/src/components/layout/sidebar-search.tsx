@@ -13,6 +13,7 @@ const NAV_LINKS: { to: string; key: MessageKey; managersOnly?: boolean }[] = [
   { to: '/app/orders/supervision', key: 'nav.orders.supervision', managersOnly: true },
   { to: '/app/orders/returns', key: 'nav.orders.returns' },
   { to: '/app/orders/manifests', key: 'nav.orders.manifests' },
+  { to: '/app/orders/lots', key: 'nav.orders.lots' },
   { to: '/app/products', key: 'nav.products.catalog' },
   { to: '/app/products/inventory', key: 'nav.products.inventory' },
   { to: '/app/products/stock-sync', key: 'nav.products.stockSync' },

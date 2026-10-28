@@ -78,6 +78,7 @@ const ORDERS_CHILDREN: OrdersNavItem[] = [
   { to: '/app/orders/supervision', key: 'nav.orders.supervision', managersOnly: true, viewPermission: 'supervision.view' },
   { to: '/app/orders/returns', key: 'nav.orders.returns', viewPermission: 'returns.view' },
   { to: '/app/orders/manifests', key: 'nav.orders.manifests', viewPermission: 'manifests.view' },
+  { to: '/app/orders/lots', key: 'nav.orders.lots', viewPermission: 'delivery.view' },
 ]
 
 const PRODUCTS_CHILDREN: ProductsNavItem[] = [
@@ -564,7 +565,6 @@ export function AppShell() {
                 )}
               </NavLink>
             ) : null}
-            <BugReportNavButton />
             <NavLink
               to="/app/settings"
               title={t('nav.settings')}
@@ -577,7 +577,17 @@ export function AppShell() {
                 <span className={sidebarFadeClass(false)}>{t('nav.settings')}</span>
               )}
             </NavLink>
-            <UserMenu variant="sidebar" collapsed={collapsed} />
+            <div
+              className={cn(
+                'flex shrink-0',
+                collapsed ? 'flex-col gap-[2px]' : 'items-center gap-[2px]',
+              )}
+            >
+              <div className="min-w-0 flex-1">
+                <UserMenu variant="sidebar" collapsed={collapsed} />
+              </div>
+              <BugReportNavButton />
+            </div>
           </div>
         </>
       }

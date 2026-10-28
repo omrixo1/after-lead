@@ -54,6 +54,13 @@ function normalizeSettings(s: ShippingSettings): ShippingSettings {
       s.costDiscrepancyThresholdTnd != null && Number.isFinite(s.costDiscrepancyThresholdTnd)
         ? s.costDiscrepancyThresholdTnd
         : 1,
+    lotsEnabled: s.lotsEnabled === true,
+    lotsDefaultCapacity:
+      s.lotsDefaultCapacity != null && Number.isFinite(s.lotsDefaultCapacity)
+        ? Math.max(1, Math.min(500, s.lotsDefaultCapacity))
+        : 30,
+    lotsGroupByGovernorate: s.lotsGroupByGovernorate === true,
+    lotsAutoPrintOnClose: s.lotsAutoPrintOnClose !== false,
   }
 }
 
@@ -346,6 +353,60 @@ export function SettingsShippingPage() {
               }
             />
           </SettingsField>
+        </SettingsSection>
+
+        <SettingsSection
+          title={t('lots.settingsTitle')}
+          description={t('lots.settingsHelp')}
+        >
+          <SettingsToggleRow
+            label={t('lots.settingsEnabled')}
+            help={t('lots.settingsEnabledHelp')}
+            checked={settings.lotsEnabled === true}
+            disabled={!canManage}
+            onCheckedChange={(v) =>
+              setSettings((s) => (s ? { ...s, lotsEnabled: v } : s))
+            }
+          />
+          <SettingsField label={t('lots.settingsCapacity')} help={t('lots.settingsCapacityHelp')}>
+            <input
+              className={sx.control}
+              disabled={!canManage || !settings.lotsEnabled}
+              inputMode="numeric"
+              value={String(settings.lotsDefaultCapacity ?? 30)}
+              onChange={(e) =>
+                setSettings((s) =>
+                  s
+                    ? {
+                        ...s,
+                        lotsDefaultCapacity: Math.max(
+                          1,
+                          Math.min(500, Number(e.target.value) || 30),
+                        ),
+                      }
+                    : s,
+                )
+              }
+            />
+          </SettingsField>
+          <SettingsToggleRow
+            label={t('lots.settingsGroupByGov')}
+            help={t('lots.settingsGroupByGovHelp')}
+            checked={settings.lotsGroupByGovernorate === true}
+            disabled={!canManage || !settings.lotsEnabled}
+            onCheckedChange={(v) =>
+              setSettings((s) => (s ? { ...s, lotsGroupByGovernorate: v } : s))
+            }
+          />
+          <SettingsToggleRow
+            label={t('lots.settingsAutoPrint')}
+            help={t('lots.settingsAutoPrintHelp')}
+            checked={settings.lotsAutoPrintOnClose !== false}
+            disabled={!canManage || !settings.lotsEnabled}
+            onCheckedChange={(v) =>
+              setSettings((s) => (s ? { ...s, lotsAutoPrintOnClose: v } : s))
+            }
+          />
         </SettingsSection>
 
         <ShippingTariffPanel

@@ -48,7 +48,9 @@ model Tenant {
   shippingSettings    TenantShippingSettings?
   carrierAccounts     CarrierAccount[]
   shippingManifests   ShippingManifest[]
+  shipmentLots        ShipmentLot[]
   orderScanTokens     OrderScanToken[]
+  shipmentLotScanTokens ShipmentLotScanToken[]
   courierCashEntries  CourierCashEntry[]
   company             TenantCompany?
   fulfillmentAccounts FulfillmentAccount[]
@@ -871,6 +873,11 @@ model Order {
   domainEvents      OrderEvent[]
   confirmationLock  ConfirmationLock?
   confirmationAttempts ConfirmationAttempt[]
+  /// Lot d’expédition (carton / sac) — optionnel.
+  lotId             String?
+  lot               ShipmentLot?   @relation(fields: [lotId], references: [id], onDelete: SetNull)
+  /// Index carton dans le lot (1-based) si multi-carton.
+  lotBoxIndex       Int?
   scanTokens        OrderScanToken[]
   manifestItems     ShippingManifestItem[]
   courierCashEntries CourierCashEntry[]
@@ -892,6 +899,7 @@ model Order {
   @@index([tenantId, confirmedAt])
   @@index([tenantId, needsReviewAt])
   @@index([tenantId, carrier])
+  @@index([lotId])
   @@index([tenantId, shipmentSyncedAt])
   @@index([carrierAccountId])
   @@index([fulfillmentAccountId])
@@ -1606,6 +1614,7 @@ model Warehouse {
   carrierAccounts   CarrierAccount[]
   posRegisters      PosRegister[]
   shippingManifests ShippingManifest[]
+  shipmentLots      ShipmentLot[]
 
   @@unique([tenantId, code])
   @@index([tenantId])
@@ -1856,7 +1865,23 @@ model TenantShippingSettings {
   labelDecimals            Int          @default(3)
   /// Seuil TND pour flag « Écart de coût » (|API − estimé|).
   costDiscrepancyThresholdTnd Decimal @default(1) @db.Decimal(12, 3)
+  /// Lots (regroupement colis / carton).
+  lotsEnabled              Boolean      @default(false)
+  /// Capacité max de colis par lot (défaut 30).
+  lotsDefaultCapacity      Int          @default(30)
+  /// Regrouper aussi par gouvernorat (même lot = même gov).
+  lotsGroupByGovernorate   Boolean      @default(false)
+  /// Imprimer l’étiquette lot automatiquement à la fermeture.
+  lotsAutoPrintOnClose     Boolean      @default(true)
   updatedAt                DateTime     @updatedAt
+}
+
+enum ShipmentLotStatus {
+  OPEN
+  CLOSED
+  HANDED_OVER
+  DONE
+  CANCELLED
 }
 
 /// Compte transporteur (credentials chiffrés).
@@ -1883,6 +1908,7 @@ model CarrierAccount {
   updatedAt       DateTime  @updatedAt
   orders          Order[]
   manifests       ShippingManifest[]
+  shipmentLots    ShipmentLot[]
   defaultForSettings TenantShippingSettings[] @relation("DefaultCarrierAccount")
   shippingTariffs    ShippingTariff[]
 
@@ -1982,6 +2008,64 @@ model ShippingManifestItem {
 
   @@unique([manifestId, orderId])
   @@index([orderId])
+}
+
+/// Lot d’expédition : regroupement de colis dans un carton/sac (même carrier + entrepôt).
+model ShipmentLot {
+  id               String            @id @default(cuid())
+  tenantId         String
+  tenant           Tenant            @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  /// Réf. unique par tenant : LOT-YYMMDD-NN.
+  ref              String
+  status           ShipmentLotStatus @default(OPEN)
+  /// Null = « sans transporteur ».
+  carrierAccountId String?
+  carrierAccount   CarrierAccount?   @relation(fields: [carrierAccountId], references: [id], onDelete: SetNull)
+  warehouseId      String?
+  warehouse        Warehouse?        @relation(fields: [warehouseId], references: [id], onDelete: SetNull)
+  /// Capacité max de colis (copie du réglage au moment de la création).
+  capacity         Int               @default(30)
+  /// Nombre de cartons physiques (étiquette « Carton k/N »).
+  boxCount         Int               @default(1)
+  /// Gouvernorat figé si lotsGroupByGovernorate.
+  governorate      String?
+  createdById      String?
+  closedAt         DateTime?
+  handedOverAt     DateTime?
+  cancelledAt      DateTime?
+  doneAt           DateTime?
+  /// Manifeste d’enlèvement lié (optionnel).
+  manifestId       String?
+  note             String?
+  createdAt        DateTime          @default(now())
+  updatedAt        DateTime          @updatedAt
+  orders           Order[]
+  scanTokens       ShipmentLotScanToken[]
+
+  @@unique([tenantId, ref])
+  @@index([tenantId, status])
+  @@index([tenantId, createdAt])
+  @@index([carrierAccountId])
+  @@index([warehouseId])
+  @@index([manifestId])
+}
+
+/// Token QR du lot (même pipeline que OrderScanToken).
+model ShipmentLotScanToken {
+  id           String      @id @default(cuid())
+  tenantId     String
+  tenant       Tenant      @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  lotId        String
+  lot          ShipmentLot @relation(fields: [lotId], references: [id], onDelete: Cascade)
+  tokenHash    String      @unique
+  tokenPrefix  String
+  rawToken     String?
+  revokedAt    DateTime?
+  createdAt    DateTime    @default(now())
+  replacedById String?
+
+  @@index([tenantId, lotId])
+  @@index([lotId, revokedAt])
 }
 
 /// Encaissement COD livreur (Livraison interne).

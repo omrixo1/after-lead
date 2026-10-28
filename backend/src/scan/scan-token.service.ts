@@ -290,4 +290,100 @@ export class ScanTokenService {
     const ref = order.externalNumber?.replace(/^#+/, '').trim()
     return ref || order.id.slice(0, 12).toUpperCase()
   }
+
+  // ─── Lot QR (préfixe l_) ───────────────────────────────────────────
+
+  private toIssuedLot(lotId: string, raw: string) {
+    return {
+      token: raw,
+      url: this.shortUrl(raw),
+      lotId,
+      tokenPrefix: raw.slice(0, 8),
+    }
+  }
+
+  async issueForLot(tenantId: string, lotId: string): Promise<{
+    token: string
+    url: string
+    lotId: string
+    tokenPrefix: string
+  }> {
+    const lot = await this.prisma.shipmentLot.findFirst({
+      where: { id: lotId, tenantId },
+      select: { id: true },
+    })
+    if (!lot) throw new NotFoundException('Lot introuvable')
+
+    const raw = `l_${randomBytes(22).toString('base64url')}`
+    const tokenHash = this.hashToken(raw)
+    await this.prisma.$transaction(async (tx) => {
+      await tx.shipmentLotScanToken.updateMany({
+        where: { lotId, revokedAt: null },
+        data: { revokedAt: new Date() },
+      })
+      await tx.shipmentLotScanToken.create({
+        data: {
+          tenantId,
+          lotId,
+          tokenHash,
+          tokenPrefix: raw.slice(0, 8),
+          rawToken: this.sealRaw(raw),
+        },
+      })
+    })
+    return this.toIssuedLot(lotId, raw)
+  }
+
+  async ensureLotForPrint(tenantId: string, lotId: string) {
+    const withRaw = await this.prisma.shipmentLotScanToken.findFirst({
+      where: { tenantId, lotId, revokedAt: null, rawToken: { not: null } },
+      orderBy: { createdAt: 'desc' },
+      select: { id: true, lotId: true, rawToken: true },
+    })
+    if (withRaw?.rawToken) {
+      const raw = this.revealRaw(withRaw.rawToken)
+      if (!this.crypto.isEncrypted(withRaw.rawToken)) {
+        await this.prisma.shipmentLotScanToken.update({
+          where: { id: withRaw.id },
+          data: { rawToken: this.sealRaw(raw) },
+        })
+      }
+      return this.toIssuedLot(withRaw.lotId, raw)
+    }
+    return this.issueForLot(tenantId, lotId)
+  }
+
+  async revokeAllForLot(tenantId: string, lotId: string): Promise<number> {
+    const res = await this.prisma.shipmentLotScanToken.updateMany({
+      where: { tenantId, lotId, revokedAt: null },
+      data: { revokedAt: new Date() },
+    })
+    return res.count
+  }
+
+  async lookupLotToken(raw: string): Promise<
+    | { state: 'active'; tenantId: string; lotId: string; ref: string; status: string }
+    | { state: 'revoked'; tenantId: string; lotId: string }
+    | { state: 'unknown' }
+  > {
+    const trimmed = raw.trim()
+    const tokenHash = this.hashToken(trimmed)
+    const row = await this.prisma.shipmentLotScanToken.findFirst({
+      where: { tokenHash },
+      include: {
+        lot: { select: { id: true, tenantId: true, ref: true, status: true } },
+      },
+    })
+    if (!row) return { state: 'unknown' }
+    if (row.revokedAt) {
+      return { state: 'revoked', tenantId: row.lot.tenantId, lotId: row.lot.id }
+    }
+    return {
+      state: 'active',
+      tenantId: row.lot.tenantId,
+      lotId: row.lot.id,
+      ref: row.lot.ref,
+      status: row.lot.status,
+    }
+  }
 }

@@ -17,6 +17,10 @@ export type ShippingSettings = {
   packageOpenDefault: boolean
   labelDecimals: number
   costDiscrepancyThresholdTnd?: number
+  lotsEnabled?: boolean
+  lotsDefaultCapacity?: number
+  lotsGroupByGovernorate?: boolean
+  lotsAutoPrintOnClose?: boolean
 }
 
 export type CarrierCapabilities = {

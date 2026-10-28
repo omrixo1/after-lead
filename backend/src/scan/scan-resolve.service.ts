@@ -6,9 +6,11 @@ import { parseScanRaw } from './parse-scan-raw'
 import { ScanTokenService } from './scan-token.service'
 
 export type ScanResolveResult = {
-  kind: 'order' | 'manifest' | 'not_found' | 'forbidden' | 'cancelled' | 'revoked'
+  kind: 'order' | 'manifest' | 'lot' | 'not_found' | 'forbidden' | 'cancelled' | 'revoked'
   orderId?: string
   manifestId?: string
+  lotId?: string
+  lotRef?: string
   status?: OrderStatus
   externalNumber?: string | null
   customerName?: string
@@ -19,6 +21,8 @@ export type ScanResolveResult = {
     | 'pack'
     | 'ship_print'
     | 'add_to_manifest'
+    | 'add_lot_to_manifest'
+    | 'view_lot'
     | 'return_receive'
     | 'courier_delivery'
     | 'cancelled_block'
@@ -57,6 +61,27 @@ export class ScanResolveService {
         kind: 'manifest',
         manifestId: manifest.id,
         message: `Manifeste ${manifest.code}`,
+      }
+    }
+
+    if (parsed.lotToken) {
+      const hit = await this.tokens.lookupLotToken(parsed.lotToken)
+      if (hit.state === 'unknown') {
+        return { kind: 'not_found', message: 'QR lot inconnu' }
+      }
+      if (hit.tenantId !== args.tenantId) {
+        return { kind: 'not_found', message: 'Code inconnu' }
+      }
+      if (hit.state === 'revoked') {
+        return { kind: 'revoked', lotId: hit.lotId, message: 'Lot annulé / QR révoqué' }
+      }
+      return {
+        kind: 'lot',
+        lotId: hit.lotId,
+        lotRef: hit.ref,
+        message: `Lot ${hit.ref}`,
+        suggestedAction:
+          args.context === 'manifest' ? 'add_lot_to_manifest' : 'view_lot',
       }
     }
 

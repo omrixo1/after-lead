@@ -1,5 +1,6 @@
 import {
   useCallback,
+  useEffect,
   useMemo,
   useRef,
   useState,
@@ -21,12 +22,23 @@ import { scanBeep } from '@/lib/scan-sounds'
 import { printLabelsPayload } from '@/print/run-print'
 import {
   downloadPdfBlob,
+  fetchShippingSettings,
   scanBatch,
   verifyScan,
   type ScanBatchAction,
   type ScanVerification,
   type ScanVerifyResult,
 } from '@/lib/shipping-api'
+import {
+  attachOrdersToLot,
+  closeShipmentLot,
+  createShipmentLot,
+  ensureLotForOrder,
+  fetchLotPrintData,
+  type ShipmentLotRow,
+} from '@/lib/shipping-lots-api'
+import { ApiError } from '@/lib/api'
+import { buildLotLabelHtml, printLotLabelHtml } from '@/print/build-lot-label-html'
 import { cn } from '@/lib/utils'
 import { useFreshIds } from '@afterlead/ui'
 
@@ -90,6 +102,24 @@ export function ScanBatchModal({
   const [cancelBlock, setCancelBlock] = useState<ScanBatchRow | null>(null)
   const [confirmClose, setConfirmClose] = useState(false)
   const [actionNotice, setActionNotice] = useState<string | null>(null)
+  const [lotsEnabled, setLotsEnabled] = useState(false)
+  const [currentLot, setCurrentLot] = useState<ShipmentLotRow | null>(null)
+  const [lotNotice, setLotNotice] = useState<string | null>(null)
+
+  useEffect(() => {
+    if (!open || !token || mode !== 'pack') return
+    let cancelled = false
+    void fetchShippingSettings(token)
+      .then((s) => {
+        if (!cancelled) setLotsEnabled(s.lotsEnabled === true)
+      })
+      .catch(() => {
+        if (!cancelled) setLotsEnabled(false)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [open, token, mode])
   const processRawRef = useRef<(raw: string, opts?: { force?: boolean }) => void>(
     () => undefined,
   )
@@ -158,6 +188,28 @@ export function ScanBatchModal({
       if (res.verification === 'ok') {
         scanBeep('ok')
         setFlashZone('ok')
+        if (lotsEnabled && mode === 'pack' && res.orderId && token) {
+          void ensureLotForOrder(token, {
+            orderId: res.orderId,
+            preferredLotId: currentLot?.id,
+          })
+            .then((lot) => {
+              setCurrentLot(lot)
+              setLotNotice(null)
+            })
+            .catch((e) => {
+              const msg =
+                e instanceof ApiError
+                  ? e.message
+                  : e instanceof Error
+                    ? e.message
+                    : 'Lot indisponible'
+              setLotNotice(msg)
+              if (/capacité|LOT_CAPACITY/i.test(msg)) {
+                setStatusMsg(msg)
+              }
+            })
+        }
       } else if (res.verification === 'already_ready') {
         scanBeep('warn')
         setFlashZone('warn')
@@ -194,7 +246,7 @@ export function ScanBatchModal({
       onRowsChange((prev) => [row, ...prev])
       window.setTimeout(() => setFlashZone(null), 700)
     },
-    [onRowsChange, rows],
+    [onRowsChange, rows, lotsEnabled, mode, token, currentLot?.id],
   )
 
   const processRaw = useCallback(
@@ -275,6 +327,17 @@ export function ScanBatchModal({
         .join(' · ')
       setActionNotice(note)
       if (res.ok.length) {
+        if (action === 'mark_ready' && lotsEnabled && currentLot && token) {
+          try {
+            const lot = await attachOrdersToLot(token, currentLot.id, {
+              orderIds: res.ok.map((o) => o.orderId),
+              markReady: false,
+            })
+            setCurrentLot(lot)
+          } catch (e) {
+            setLotNotice(e instanceof Error ? e.message : 'Attache lot échouée')
+          }
+        }
         const done = new Set(res.ok.map((o) => o.orderId))
         onRowsChange((prev) => prev.filter((r) => !r.orderId || !done.has(r.orderId)))
         onApplied?.({ action, okCount: res.ok.length })
@@ -362,6 +425,59 @@ export function ScanBatchModal({
               {' · '}
               {counts.ok} OK
             </p>
+            {mode === 'pack' && lotsEnabled ? (
+              <div className="mt-1.5 flex flex-wrap items-center gap-2 text-[12px]">
+                <span className="rounded-md bg-neutral-100 px-2 py-0.5 font-medium dark:bg-white/10">
+                  {currentLot
+                    ? `Lot en cours : ${currentLot.ref} (${currentLot.carrierName || 'Sans transporteur'} · ${currentLot.warehouseName || '—'}) — ${currentLot.orderCount}/${currentLot.capacity} colis`
+                    : 'Lot en cours : aucun — le 1er scan en ouvre un'}
+                </span>
+                <button
+                  type="button"
+                  disabled={busy || !token}
+                  className="rounded-md border border-neutral-200 px-2 py-0.5 dark:border-white/10"
+                  onClick={() => {
+                    if (!token) return
+                    void createShipmentLot(token, {
+                      carrierAccountId: currentLot?.carrierAccountId,
+                      warehouseId: currentLot?.warehouseId,
+                    })
+                      .then((lot) => {
+                        setCurrentLot(lot)
+                        setLotNotice(null)
+                      })
+                      .catch((e) =>
+                        setLotNotice(e instanceof Error ? e.message : 'Création lot impossible'),
+                      )
+                  }}
+                >
+                  Nouveau lot
+                </button>
+                <button
+                  type="button"
+                  disabled={busy || !token || !currentLot}
+                  className="rounded-md border border-neutral-200 px-2 py-0.5 dark:border-white/10"
+                  onClick={() => {
+                    if (!token || !currentLot) return
+                    void closeShipmentLot(token, currentLot.id)
+                      .then(async ({ lot, autoPrint }) => {
+                        setCurrentLot(null)
+                        setLotNotice(`Lot ${lot.ref} fermé`)
+                        if (autoPrint) {
+                          const data = await fetchLotPrintData(token, lot.id)
+                          printLotLabelHtml(buildLotLabelHtml(data))
+                        }
+                      })
+                      .catch((e) =>
+                        setLotNotice(e instanceof Error ? e.message : 'Fermeture impossible'),
+                      )
+                  }}
+                >
+                  Fermer le lot
+                </button>
+                {lotNotice ? <span className="text-amber-700 dark:text-amber-300">{lotNotice}</span> : null}
+              </div>
+            ) : null}
           </div>
           <button
             type="button"

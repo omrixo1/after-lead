@@ -22,6 +22,10 @@ export type ShippingSettingsView = {
   labelDecimals: number
   /** Seuil TND pour flag « Écart de coût » (|API − estimé|). */
   costDiscrepancyThresholdTnd: number
+  lotsEnabled: boolean
+  lotsDefaultCapacity: number
+  lotsGroupByGovernorate: boolean
+  lotsAutoPrintOnClose: boolean
 }
 
 const MANAGERS = new Set<MembershipRole>([MembershipRole.OWNER, MembershipRole.TENANT_ADMIN])
@@ -70,6 +74,14 @@ export class ShippingSettingsService {
     ) {
       throw new BadRequestException('Seuil d’écart de coût invalide')
     }
+    if (
+      patch.lotsDefaultCapacity != null &&
+      (!Number.isFinite(patch.lotsDefaultCapacity) ||
+        patch.lotsDefaultCapacity < 1 ||
+        patch.lotsDefaultCapacity > 500)
+    ) {
+      throw new BadRequestException('Capacité lot invalide (1–500)')
+    }
 
     const data: Prisma.TenantShippingSettingsUpdateInput = {}
     if (patch.dailyCutoffTime != null) data.dailyCutoffTime = patch.dailyCutoffTime
@@ -85,6 +97,14 @@ export class ShippingSettingsService {
     if (patch.costDiscrepancyThresholdTnd !== undefined) {
       data.costDiscrepancyThresholdTnd = patch.costDiscrepancyThresholdTnd
     }
+    if (patch.lotsEnabled !== undefined) data.lotsEnabled = patch.lotsEnabled
+    if (patch.lotsDefaultCapacity !== undefined) data.lotsDefaultCapacity = patch.lotsDefaultCapacity
+    if (patch.lotsGroupByGovernorate !== undefined) {
+      data.lotsGroupByGovernorate = patch.lotsGroupByGovernorate
+    }
+    if (patch.lotsAutoPrintOnClose !== undefined) {
+      data.lotsAutoPrintOnClose = patch.lotsAutoPrintOnClose
+    }
 
     const row = await this.prisma.tenantShippingSettings.upsert({
       where: { tenantId },
@@ -97,6 +117,10 @@ export class ShippingSettingsService {
         packageOpenDefault: patch.packageOpenDefault ?? true,
         labelDecimals: patch.labelDecimals ?? 3,
         costDiscrepancyThresholdTnd: patch.costDiscrepancyThresholdTnd ?? 1,
+        lotsEnabled: patch.lotsEnabled ?? false,
+        lotsDefaultCapacity: patch.lotsDefaultCapacity ?? 30,
+        lotsGroupByGovernorate: patch.lotsGroupByGovernorate ?? false,
+        lotsAutoPrintOnClose: patch.lotsAutoPrintOnClose ?? true,
         updatedAt: new Date(),
       },
       update: { ...data, updatedAt: new Date() },
@@ -123,6 +147,10 @@ export class ShippingSettingsService {
     packageOpenDefault: boolean
     labelDecimals: number
     costDiscrepancyThresholdTnd?: { toNumber?: () => number } | number | null
+    lotsEnabled?: boolean
+    lotsDefaultCapacity?: number
+    lotsGroupByGovernorate?: boolean
+    lotsAutoPrintOnClose?: boolean
   }): ShippingSettingsView {
     const threshold =
       row.costDiscrepancyThresholdTnd != null
@@ -136,6 +164,10 @@ export class ShippingSettingsService {
       packageOpenDefault: row.packageOpenDefault,
       labelDecimals: row.labelDecimals === 2 ? 2 : 3,
       costDiscrepancyThresholdTnd: Number.isFinite(threshold) ? threshold : 1,
+      lotsEnabled: row.lotsEnabled ?? false,
+      lotsDefaultCapacity: row.lotsDefaultCapacity ?? 30,
+      lotsGroupByGovernorate: row.lotsGroupByGovernorate ?? false,
+      lotsAutoPrintOnClose: row.lotsAutoPrintOnClose ?? true,
     }
   }
 }

@@ -1,6 +1,12 @@
 import { parseScanRaw } from './parse-scan-raw'
 
 describe('parseScanRaw', () => {
+  it('détecte un token lot l_', () => {
+    expect(parseScanRaw('/s/l_AbCdEfGhIjKlMnOpQrSt').lotToken).toBe('l_AbCdEfGhIjKlMnOpQrSt')
+    expect(parseScanRaw('l_AbCdEfGhIjKlMnOpQrStUv').lotToken).toBe('l_AbCdEfGhIjKlMnOpQrStUv')
+    expect(parseScanRaw('l_AbCdEfGhIjKlMnOpQrStUv').orderToken).toBeNull()
+  })
+
   it('extrait le token depuis http://localhost/…/s/{token}', () => {
     const p = parseScanRaw('http://localhost:3003/s/KoKdZaC5BR0jzOl5W2WNkwiHYMDNB4XF')
     expect(p.orderToken).toBe('KoKdZaC5BR0jzOl5W2WNkwiHYMDNB4XF')

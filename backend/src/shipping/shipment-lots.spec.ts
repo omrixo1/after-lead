@@ -1,0 +1,363 @@
+import { BadRequestException } from '@nestjs/common'
+import { OrderStatus, ShipmentLotStatus } from '@prisma/client'
+
+import { ShipmentLotsService } from './shipment-lots.service'
+
+describe('ShipmentLotsService', () => {
+  function makeSvc(opts?: {
+    lotsEnabled?: boolean
+    capacity?: number
+    groupByGov?: boolean
+    openLot?: {
+      id: string
+      ref: string
+      carrierAccountId: string | null
+      warehouseId: string | null
+      capacity: number
+      orderCount: number
+      governorate?: string | null
+    } | null
+    order?: {
+      id: string
+      status: OrderStatus
+      cancelled?: boolean
+      carrierAccountId: string | null
+      warehouseId: string | null
+      shippingGov?: string | null
+      lotId?: string | null
+      carrier?: string | null
+      carrierName?: string | null
+    } | null
+  }) {
+    const settings = {
+      getSettings: jest.fn(async () => ({
+        lotsEnabled: opts?.lotsEnabled ?? true,
+        lotsDefaultCapacity: opts?.capacity ?? 30,
+        lotsGroupByGovernorate: opts?.groupByGov ?? false,
+        lotsAutoPrintOnClose: true,
+      })),
+    }
+    const transition = jest.fn(async () => ({ appliedStatus: OrderStatus.READY_TO_SHIP }))
+    const scanTokens = {
+      issueForLot: jest.fn(async () => ({
+        token: 'l_x',
+        url: 'https://app.afterlead.io/s/l_x',
+        lotId: 'lot1',
+        tokenPrefix: 'l_x',
+      })),
+      ensureLotForPrint: jest.fn(async () => ({
+        token: 'l_x',
+        url: 'https://app.afterlead.io/s/l_x',
+        lotId: 'lot1',
+        tokenPrefix: 'l_x',
+      })),
+      revokeAllForLot: jest.fn(async () => 1),
+    }
+
+    const openLot = opts?.openLot
+    const order = opts?.order
+
+    const prisma = {
+      auditLog: { create: jest.fn(async () => ({})) },
+      shipmentLot: {
+        findFirst: jest.fn(async ({ where }: { where: Record<string, unknown> }) => {
+          if (where.status === ShipmentLotStatus.OPEN && openLot) {
+            return {
+              ...openLot,
+              status: ShipmentLotStatus.OPEN,
+              boxCount: 1,
+              governorate: openLot.governorate ?? null,
+              createdById: 'u1',
+              closedAt: null,
+              handedOverAt: null,
+              cancelledAt: null,
+              doneAt: null,
+              manifestId: null,
+              note: null,
+              createdAt: new Date(),
+              updatedAt: new Date(),
+              carrierAccount: openLot.carrierAccountId
+                ? { id: openLot.carrierAccountId, name: 'Intigo', carrierKey: 'intigo' }
+                : null,
+              warehouse: openLot.warehouseId
+                ? { id: openLot.warehouseId, name: 'Entrepôt principal' }
+                : null,
+              _count: { orders: openLot.orderCount },
+            }
+          }
+          if (where.OR || where.id) {
+            return openLot
+              ? {
+                  id: openLot.id,
+                  ref: openLot.ref,
+                  status: ShipmentLotStatus.OPEN,
+                  carrierAccountId: openLot.carrierAccountId,
+                  warehouseId: openLot.warehouseId,
+                  capacity: openLot.capacity,
+                  boxCount: 1,
+                  governorate: openLot.governorate ?? null,
+                  createdById: 'u1',
+                  closedAt: null,
+                  handedOverAt: null,
+                  cancelledAt: null,
+                  doneAt: null,
+                  manifestId: null,
+                  note: null,
+                  createdAt: new Date(),
+                  updatedAt: new Date(),
+                  carrierAccount: null,
+                  warehouse: null,
+                  _count: { orders: openLot.orderCount },
+                  orders: [],
+                }
+              : null
+          }
+          return null
+        }),
+        create: jest.fn(async ({ data }: { data: Record<string, unknown> }) => ({
+          id: 'lot-new',
+          ...data,
+          status: ShipmentLotStatus.OPEN,
+          boxCount: 1,
+          createdAt: new Date(),
+          updatedAt: new Date(),
+          carrierAccount: null,
+          warehouse: null,
+          _count: { orders: 0 },
+        })),
+        update: jest.fn(async ({ data }: { data: Record<string, unknown> }) => ({
+          id: openLot?.id ?? 'lot1',
+          ref: openLot?.ref ?? 'LOT-261028-01',
+          status: data.status ?? ShipmentLotStatus.CLOSED,
+          carrierAccountId: openLot?.carrierAccountId ?? null,
+          warehouseId: openLot?.warehouseId ?? null,
+          capacity: openLot?.capacity ?? 30,
+          boxCount: 1,
+          governorate: null,
+          createdById: 'u1',
+          closedAt: new Date(),
+          handedOverAt: null,
+          cancelledAt: data.status === ShipmentLotStatus.CANCELLED ? new Date() : null,
+          doneAt: null,
+          manifestId: null,
+          note: null,
+          createdAt: new Date(),
+          updatedAt: new Date(),
+          carrierAccount: null,
+          warehouse: null,
+          _count: { orders: openLot?.orderCount ?? 1 },
+        })),
+        updateMany: jest.fn(),
+        findMany: jest.fn(async () => []),
+      },
+      order: {
+        findFirst: jest.fn(async () =>
+          order
+            ? {
+                ...order,
+                cancelled: order.cancelled ?? false,
+                shippingGov: order.shippingGov ?? null,
+                lotId: order.lotId ?? null,
+                carrier: order.carrier ?? null,
+                carrierAccount: order.carrierName
+                  ? { name: order.carrierName }
+                  : null,
+              }
+            : null,
+        ),
+        findMany: jest.fn(async () =>
+          order
+            ? [
+                {
+                  ...order,
+                  cancelled: order.cancelled ?? false,
+                  shippingGov: order.shippingGov ?? null,
+                  lotId: order.lotId ?? null,
+                  carrier: order.carrier ?? null,
+                  carrierAccount: order.carrierName
+                    ? { name: order.carrierName }
+                    : null,
+                  externalNumber: '#1001',
+                  customerName: 'Client',
+                  total: 10,
+                  currency: 'TND',
+                  lotBoxIndex: null,
+                },
+              ]
+            : [],
+        ),
+        updateMany: jest.fn(async () => ({ count: 1 })),
+        aggregate: jest.fn(async () => ({ _sum: { total: 0 } })),
+      },
+      user: { findUnique: jest.fn() },
+      carrierAccount: { findFirst: jest.fn(async () => ({ id: 'c1' })) },
+      warehouse: { findFirst: jest.fn(async () => ({ id: 'w1' })) },
+      $transaction: jest.fn(async (fn: (tx: unknown) => Promise<unknown>) =>
+        fn({
+          order: { updateMany: jest.fn(async () => ({ count: 1 })) },
+          shipmentLot: {
+            update: jest.fn(async () => ({})),
+          },
+        }),
+      ),
+    }
+
+    const svc = new ShipmentLotsService(
+      prisma as never,
+      settings as never,
+      scanTokens as never,
+      { transition } as never,
+    )
+    return { svc, prisma, transition, scanTokens, settings }
+  }
+
+  it('bloque un colis d’un autre transporteur', async () => {
+    const { svc } = makeSvc({
+      openLot: {
+        id: 'lot1',
+        ref: 'LOT-261028-01',
+        carrierAccountId: 'carrier-intigo',
+        warehouseId: 'wh1',
+        capacity: 30,
+        orderCount: 2,
+      },
+      order: {
+        id: 'o1',
+        status: OrderStatus.PACKING,
+        carrierAccountId: 'carrier-shipper',
+        warehouseId: 'wh1',
+        carrierName: 'Shipper',
+      },
+    })
+    await expect(
+      svc.ensureOpenForOrder('t1', 'u1', 'o1', 'lot1'),
+    ).rejects.toThrow(/Shipper/)
+  })
+
+  it('signale la capacité atteinte', async () => {
+    const { svc } = makeSvc({
+      capacity: 30,
+      openLot: {
+        id: 'lot1',
+        ref: 'LOT-261028-01',
+        carrierAccountId: 'c1',
+        warehouseId: 'w1',
+        capacity: 30,
+        orderCount: 30,
+      },
+      order: {
+        id: 'o1',
+        status: OrderStatus.PACKING,
+        carrierAccountId: 'c1',
+        warehouseId: 'w1',
+      },
+    })
+    try {
+      await svc.ensureOpenForOrder('t1', 'u1', 'o1', 'lot1')
+      fail('expected capacity error')
+    } catch (err) {
+      expect(err).toBeInstanceOf(BadRequestException)
+      const res = (err as BadRequestException).getResponse() as { code?: string }
+      expect(res.code).toBe('LOT_CAPACITY')
+    }
+  })
+
+  it('ferme un lot et prépare l’impression', async () => {
+    const { svc, scanTokens } = makeSvc({
+      openLot: {
+        id: 'lot1',
+        ref: 'LOT-261028-01',
+        carrierAccountId: 'c1',
+        warehouseId: 'w1',
+        capacity: 30,
+        orderCount: 3,
+      },
+    })
+    const result = await svc.close('t1', 'u1', 'lot1')
+    expect(result.lot.status).toBe(ShipmentLotStatus.CLOSED)
+    expect(result.autoPrint).toBe(true)
+    expect(scanTokens.ensureLotForPrint).toHaveBeenCalled()
+  })
+
+  it('annuler un lot libère les commandes', async () => {
+    const { svc, prisma, scanTokens } = makeSvc({
+      openLot: {
+        id: 'lot1',
+        ref: 'LOT-261028-01',
+        carrierAccountId: 'c1',
+        warehouseId: 'w1',
+        capacity: 30,
+        orderCount: 2,
+      },
+    })
+    // get() after cancel
+    prisma.shipmentLot.findFirst.mockResolvedValueOnce({
+      id: 'lot1',
+      ref: 'LOT-261028-01',
+      status: ShipmentLotStatus.OPEN,
+      carrierAccountId: 'c1',
+      warehouseId: 'w1',
+      capacity: 30,
+      boxCount: 1,
+      governorate: null,
+      createdById: 'u1',
+      closedAt: null,
+      handedOverAt: null,
+      cancelledAt: null,
+      doneAt: null,
+      manifestId: null,
+      note: null,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+      carrierAccount: null,
+      warehouse: null,
+      orders: [],
+      _count: { orders: 2 },
+    } as never)
+    prisma.shipmentLot.findFirst.mockResolvedValueOnce({
+      id: 'lot1',
+      ref: 'LOT-261028-01',
+      status: ShipmentLotStatus.CANCELLED,
+      carrierAccountId: 'c1',
+      warehouseId: 'w1',
+      capacity: 30,
+      boxCount: 1,
+      governorate: null,
+      createdById: 'u1',
+      closedAt: null,
+      handedOverAt: null,
+      cancelledAt: new Date(),
+      doneAt: null,
+      manifestId: null,
+      note: null,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+      carrierAccount: null,
+      warehouse: null,
+      orders: [],
+      _count: { orders: 0 },
+    } as never)
+    await svc.cancel('t1', 'u1', 'lot1')
+    expect(prisma.$transaction).toHaveBeenCalled()
+    expect(scanTokens.revokeAllForLot).toHaveBeenCalledWith('t1', 'lot1')
+  })
+
+  it('verifyContents détecte les manquants et les extras', async () => {
+    const { svc, prisma } = makeSvc()
+    prisma.shipmentLot.findFirst.mockResolvedValueOnce({
+      id: 'lot1',
+      ref: 'LOT-261028-01',
+      orders: [
+        { id: 'o1', externalNumber: '#1', customerName: 'A' },
+        { id: 'o2', externalNumber: '#2', customerName: 'B' },
+      ],
+    } as never)
+    prisma.order.findMany.mockResolvedValueOnce([
+      { id: 'o3', externalNumber: '#3', customerName: 'C' },
+    ] as never)
+    const result = await svc.verifyContents('t1', 'lot1', ['o1', 'o3'])
+    expect(result.complete).toBe(false)
+    expect(result.missing.map((m) => m.id)).toEqual(['o2'])
+    expect(result.extra.map((e) => e.id)).toEqual(['o3'])
+  })
+})

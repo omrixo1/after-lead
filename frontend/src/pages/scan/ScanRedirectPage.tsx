@@ -39,6 +39,10 @@ export function ScanRedirectPage() {
           navigate(`/app/orders/manifests?manifest=${res.manifestId}`, { replace: true })
           return
         }
+        if (res.kind === 'lot' && res.lotId) {
+          navigate(`/app/orders/lots?lot=${res.lotId}`, { replace: true })
+          return
+        }
         if (res.kind === 'order' && res.orderId) {
           navigate(`/app/orders?order=${res.orderId}`, { replace: true })
           return

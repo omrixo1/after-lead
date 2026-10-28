@@ -1,0 +1,293 @@
+import { useCallback, useEffect, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
+import { Package, Printer, RefreshCw, X } from 'lucide-react'
+
+import { useAuth } from '@/auth/auth-context'
+import { useI18n } from '@/lib/i18n'
+import {
+  cancelShipmentLot,
+  fetchLotPrintData,
+  getShipmentLot,
+  listShipmentLots,
+  type ShipmentLotRow,
+  type ShipmentLotStatus,
+} from '@/lib/shipping-lots-api'
+import { buildLotLabelHtml, printLotLabelHtml } from '@/print/build-lot-label-html'
+import { cn } from '@/lib/utils'
+
+const STATUSES: Array<ShipmentLotStatus | ''> = [
+  '',
+  'OPEN',
+  'CLOSED',
+  'HANDED_OVER',
+  'DONE',
+  'CANCELLED',
+]
+
+function money(n: number | null | undefined, currency = 'TND') {
+  if (n == null) return '—'
+  return `${n.toFixed(3)} ${currency}`
+}
+
+export function LotsPage() {
+  const { t } = useI18n()
+  const { token } = useAuth()
+  const [searchParams] = useSearchParams()
+  const [items, setItems] = useState<ShipmentLotRow[]>([])
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
+  const [status, setStatus] = useState<ShipmentLotStatus | ''>('')
+  const [q, setQ] = useState('')
+  const [detail, setDetail] = useState<ShipmentLotRow | null>(null)
+  const [busyId, setBusyId] = useState<string | null>(null)
+
+  const load = useCallback(async () => {
+    if (!token) return
+    setLoading(true)
+    setError(null)
+    try {
+      const res = await listShipmentLots(token, {
+        status: status || undefined,
+        q: q.trim() || undefined,
+      })
+      setItems(res.items)
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Erreur')
+    } finally {
+      setLoading(false)
+    }
+  }, [token, status, q])
+
+  useEffect(() => {
+    void load()
+  }, [load])
+
+  useEffect(() => {
+    const lotId = searchParams.get('lot')
+    if (!lotId || !token) return
+    void openDetail(lotId)
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- open once from QR
+  }, [searchParams, token])
+
+  async function openDetail(id: string) {
+    if (!token) return
+    setBusyId(id)
+    try {
+      setDetail(await getShipmentLot(token, id))
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Erreur')
+    } finally {
+      setBusyId(null)
+    }
+  }
+
+  async function onPrint(lot: ShipmentLotRow) {
+    if (!token) return
+    setBusyId(lot.id)
+    try {
+      const data = await fetchLotPrintData(token, lot.id)
+      printLotLabelHtml(buildLotLabelHtml(data))
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Impression impossible')
+    } finally {
+      setBusyId(null)
+    }
+  }
+
+  async function onCancel(lot: ShipmentLotRow) {
+    if (!token) return
+    if (!window.confirm(t('lots.cancelConfirm'))) return
+    setBusyId(lot.id)
+    try {
+      await cancelShipmentLot(token, lot.id)
+      await load()
+      if (detail?.id === lot.id) setDetail(await getShipmentLot(token, lot.id))
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Annulation impossible')
+    } finally {
+      setBusyId(null)
+    }
+  }
+
+  return (
+    <div className="flex h-full min-h-0 flex-col gap-4 p-5">
+      <header className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h1 className="text-[20px] font-semibold tracking-[-0.02em] text-neutral-900 dark:text-white">
+            {t('lots.title')}
+          </h1>
+          <p className="mt-1 text-[13px] text-neutral-500">{t('lots.subtitle')}</p>
+        </div>
+        <button
+          type="button"
+          onClick={() => void load()}
+          className="inline-flex h-9 items-center gap-2 rounded-lg border border-neutral-200 px-3 text-[13px] dark:border-neutral-700"
+        >
+          <RefreshCw className="size-3.5" />
+          Actualiser
+        </button>
+      </header>
+
+      <div className="flex flex-wrap gap-2">
+        <select
+          value={status}
+          onChange={(e) => setStatus(e.target.value as ShipmentLotStatus | '')}
+          className="h-9 rounded-lg border border-neutral-200 bg-white px-2 text-[13px] dark:border-neutral-700 dark:bg-neutral-900"
+        >
+          {STATUSES.map((s) => (
+            <option key={s || 'all'} value={s}>
+              {s ? t(`lots.status.${s}` as never) : t('lots.filterAll')}
+            </option>
+          ))}
+        </select>
+        <input
+          value={q}
+          onChange={(e) => setQ(e.target.value)}
+          placeholder={t('lots.searchPlaceholder')}
+          className="h-9 min-w-[200px] rounded-lg border border-neutral-200 bg-white px-3 text-[13px] dark:border-neutral-700 dark:bg-neutral-900"
+        />
+      </div>
+
+      {error ? (
+        <p className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-[13px] text-red-700" role="alert">
+          {error}
+        </p>
+      ) : null}
+
+      <div className="min-h-0 flex-1 overflow-auto rounded-xl border border-neutral-200 dark:border-neutral-800">
+        <table className="w-full min-w-[880px] text-left text-[13px]">
+          <thead className="sticky top-0 bg-neutral-50 text-[11px] uppercase tracking-wide text-neutral-500 dark:bg-neutral-900">
+            <tr>
+              <th className="px-3 py-2 font-medium">{t('lots.col.ref')}</th>
+              <th className="px-3 py-2 font-medium">{t('lots.col.carrier')}</th>
+              <th className="px-3 py-2 font-medium">{t('lots.col.warehouse')}</th>
+              <th className="px-3 py-2 font-medium">{t('lots.col.parcels')}</th>
+              <th className="px-3 py-2 font-medium">{t('lots.col.cod')}</th>
+              <th className="px-3 py-2 font-medium">{t('lots.col.status')}</th>
+              <th className="px-3 py-2 font-medium">{t('lots.col.createdBy')}</th>
+              <th className="px-3 py-2 font-medium">{t('lots.col.date')}</th>
+              <th className="px-3 py-2 font-medium" />
+            </tr>
+          </thead>
+          <tbody>
+            {loading ? (
+              <tr>
+                <td colSpan={9} className="px-3 py-8 text-center text-neutral-500">
+                  …
+                </td>
+              </tr>
+            ) : items.length === 0 ? (
+              <tr>
+                <td colSpan={9} className="px-3 py-10 text-center text-neutral-500">
+                  <Package className="mx-auto mb-2 size-6 opacity-40" />
+                  {t('lots.empty')}
+                </td>
+              </tr>
+            ) : (
+              items.map((lot) => (
+                <tr
+                  key={lot.id}
+                  className="cursor-pointer border-t border-neutral-100 hover:bg-neutral-50 dark:border-neutral-800 dark:hover:bg-neutral-900/60"
+                  onClick={() => void openDetail(lot.id)}
+                >
+                  <td className="px-3 py-2.5 font-medium">{lot.ref}</td>
+                  <td className="px-3 py-2.5">{lot.carrierName || '—'}</td>
+                  <td className="px-3 py-2.5">{lot.warehouseName || '—'}</td>
+                  <td className="px-3 py-2.5 tabular-nums">
+                    {lot.orderCount}/{lot.capacity}
+                  </td>
+                  <td className="px-3 py-2.5 tabular-nums">{money(lot.totalCod)}</td>
+                  <td className="px-3 py-2.5">
+                    <span
+                      className={cn(
+                        'inline-flex rounded-md px-1.5 py-0.5 text-[11px] font-medium',
+                        lot.status === 'OPEN' && 'bg-emerald-100 text-emerald-800',
+                        lot.status === 'CLOSED' && 'bg-sky-100 text-sky-800',
+                        lot.status === 'HANDED_OVER' && 'bg-amber-100 text-amber-900',
+                        lot.status === 'DONE' && 'bg-neutral-200 text-neutral-700',
+                        lot.status === 'CANCELLED' && 'bg-red-100 text-red-800',
+                      )}
+                    >
+                      {t(`lots.status.${lot.status}` as never)}
+                    </span>
+                  </td>
+                  <td className="px-3 py-2.5">{lot.createdByName || '—'}</td>
+                  <td className="px-3 py-2.5 text-neutral-500">
+                    {new Date(lot.createdAt).toLocaleString()}
+                  </td>
+                  <td className="px-3 py-2.5" onClick={(e) => e.stopPropagation()}>
+                    <div className="flex justify-end gap-1">
+                      <button
+                        type="button"
+                        disabled={busyId === lot.id}
+                        className="inline-flex size-8 items-center justify-center rounded-md hover:bg-neutral-100 dark:hover:bg-neutral-800"
+                        title={t('lots.reprintLabel')}
+                        onClick={() => void onPrint(lot)}
+                      >
+                        <Printer className="size-3.5" />
+                      </button>
+                      {lot.status === 'OPEN' || lot.status === 'CLOSED' ? (
+                        <button
+                          type="button"
+                          disabled={busyId === lot.id}
+                          className="rounded-md px-2 text-[12px] text-red-600 hover:bg-red-50"
+                          onClick={() => void onCancel(lot)}
+                        >
+                          {t('lots.cancel')}
+                        </button>
+                      ) : null}
+                    </div>
+                  </td>
+                </tr>
+              ))
+            )}
+          </tbody>
+        </table>
+      </div>
+
+      {detail ? (
+        <div className="fixed inset-0 z-40 flex justify-end bg-black/30" onClick={() => setDetail(null)}>
+          <aside
+            className="flex h-full w-full max-w-md flex-col bg-white shadow-xl dark:bg-neutral-950"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between border-b border-neutral-200 px-4 py-3 dark:border-neutral-800">
+              <div>
+                <div className="text-[15px] font-semibold">{detail.ref}</div>
+                <div className="text-[12px] text-neutral-500">
+                  {t(`lots.status.${detail.status}` as never)}
+                </div>
+              </div>
+              <button type="button" className="size-8 rounded-md hover:bg-neutral-100" onClick={() => setDetail(null)}>
+                <X className="mx-auto size-4" />
+              </button>
+            </div>
+            <div className="space-y-3 overflow-auto p-4 text-[13px]">
+              <p>
+                {detail.carrierName} · {detail.warehouseName || '—'}
+              </p>
+              <p className="tabular-nums">
+                {detail.orderCount}/{detail.capacity} · {money(detail.totalCod)}
+              </p>
+              <ul className="divide-y divide-neutral-100 rounded-lg border border-neutral-200 dark:divide-neutral-800 dark:border-neutral-800">
+                {(detail.orders ?? []).map((o) => (
+                  <li key={o.id} className="flex items-center justify-between px-3 py-2">
+                    <div>
+                      <div className="font-medium">{o.ref || o.id.slice(0, 8)}</div>
+                      <div className="text-[12px] text-neutral-500">
+                        {o.customerName} · {o.shippingGov || '—'}
+                      </div>
+                    </div>
+                    <div className="text-right tabular-nums text-[12px]">
+                      {money(o.total, o.currency)}
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          </aside>
+        </div>
+      ) : null}
+    </div>
+  )
+}

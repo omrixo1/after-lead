@@ -5,7 +5,9 @@ import type { OrderStatusApi } from '@/lib/orders-api'
 export type ScanContext = 'pack' | 'manifest' | 'returns' | 'courier' | 'default'
 
 export type ScanResolveResult = {
-  kind: 'order' | 'manifest' | 'not_found' | 'forbidden' | 'cancelled' | 'revoked'
+  kind: 'order' | 'manifest' | 'lot' | 'not_found' | 'forbidden' | 'cancelled' | 'revoked'
+  lotId?: string
+  lotRef?: string
   orderId?: string
   manifestId?: string
   status?: OrderStatusApi

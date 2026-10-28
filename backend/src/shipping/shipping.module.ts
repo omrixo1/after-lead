@@ -19,6 +19,7 @@ import { IntigoPollCron } from './intigo/intigo.poll'
 import { IntigoService } from './intigo/intigo.service'
 import { LabelPdfService } from './label-pdf.service'
 import { ManifestShippingService } from './manifest-shipping.service'
+import { ShipmentLotsService } from './shipment-lots.service'
 import { ShipmentService } from './shipment.service'
 import { ShippingController } from './shipping.controller'
 import { ShippingCostService } from './shipping-cost.service'
@@ -48,6 +49,7 @@ import { ShippingTariffService } from './shipping-tariff.service'
     CarrierAccountsService,
     ShipmentService,
     ManifestShippingService,
+    ShipmentLotsService,
     ScanTokenService,
     ScanResolveService,
     CourierService,
@@ -55,6 +57,7 @@ import { ShippingTariffService } from './shipping-tariff.service'
   exports: [
     ShipmentService,
     ManifestShippingService,
+    ShipmentLotsService,
     CarrierRegistry,
     ShippingSettingsService,
     CarrierAccountsService,

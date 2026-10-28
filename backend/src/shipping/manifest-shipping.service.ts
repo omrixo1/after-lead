@@ -185,9 +185,55 @@ export class ManifestShippingService {
     })
   }
 
+  /** Scan QR lot → ajoute toutes les commandes du lot au manifeste. */
+  async addLot(args: {
+    tenantId: string
+    manifestId: string
+    lotId: string
+    scannedById?: string
+  }) {
+    const lot = await this.prisma.shipmentLot.findFirst({
+      where: { id: args.lotId, tenantId: args.tenantId },
+      include: { orders: { select: { id: true } } },
+    })
+    if (!lot) throw new NotFoundException('Lot introuvable')
+    if (lot.orders.length === 0) {
+      throw new BadRequestException('Lot vide')
+    }
+    const ok: Array<{ orderId: string }> = []
+    const failed: Array<{ orderId: string; reason: string }> = []
+    for (const order of lot.orders) {
+      try {
+        await this.addOrder({
+          tenantId: args.tenantId,
+          manifestId: args.manifestId,
+          orderId: order.id,
+          scannedById: args.scannedById,
+        })
+        ok.push({ orderId: order.id })
+      } catch (err) {
+        failed.push({
+          orderId: order.id,
+          reason: err instanceof Error ? err.message : String(err),
+        })
+      }
+    }
+    await this.prisma.shipmentLot.update({
+      where: { id: lot.id },
+      data: { manifestId: args.manifestId },
+    })
+    return {
+      lotId: lot.id,
+      ref: lot.ref,
+      ok,
+      failed,
+      total: lot.orders.length,
+    }
+  }
+
   /**
    * Valider l’enlèvement → chaque commande READY_TO_SHIP → SHIPPED (OrderTransitionService).
-   * Manifeste verrouillé (CLOSED).
+   * Manifeste verrouillé (CLOSED). Lots liés → HANDED_OVER.
    */
   async validatePickup(
     tenantId: string,
@@ -240,6 +286,25 @@ export class ManifestShippingService {
         closedAt: new Date(),
       },
     })
+
+    // Lots liés au manifeste → HANDED_OVER
+    await this.prisma.shipmentLot.updateMany({
+      where: {
+        tenantId,
+        OR: [
+          { manifestId },
+          { orders: { some: { manifestItems: { some: { manifestId } } } } },
+        ],
+        status: { in: ['OPEN', 'CLOSED'] },
+      },
+      data: {
+        status: 'HANDED_OVER',
+        handedOverAt: new Date(),
+        closedAt: new Date(),
+        manifestId,
+      },
+    })
+
     return { validated: true as const, results, manifest: updated }
   }
 

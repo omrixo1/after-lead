@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   Body,
   Controller,
   Get,
@@ -26,10 +27,12 @@ import { TenantRoleGuard } from '../common/guards/tenant-role.guard'
 import { TenantContextService } from '../common/tenant/tenant-context.service'
 import { CarrierAccountsService } from './carrier-accounts.service'
 import { ManifestShippingService } from './manifest-shipping.service'
+import { ShipmentLotsService } from './shipment-lots.service'
 import { ShipmentService } from './shipment.service'
 import { ShippingCostService } from './shipping-cost.service'
 import { ShippingSettingsService } from './shipping-settings.service'
 import { ShippingTariffService } from './shipping-tariff.service'
+import { ShipmentLotStatus } from '@prisma/client'
 
 type AuthedRequest = Request & { user: JwtPayloadUser }
 
@@ -47,6 +50,7 @@ export class ShippingController {
     private readonly accounts: CarrierAccountsService,
     private readonly shipments: ShipmentService,
     private readonly manifests: ManifestShippingService,
+    private readonly lots: ShipmentLotsService,
     private readonly tariffs: ShippingTariffService,
     private readonly costs: ShippingCostService,
     private readonly tenantContext: TenantContextService,
@@ -569,15 +573,181 @@ export class ShippingController {
   async addManifestItem(
     @Req() req: AuthedRequest,
     @Param('id') id: string,
-    @Body() body: { orderId: string },
+    @Body() body: { orderId?: string; lotId?: string },
   ) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    if (body.lotId) {
+      return this.manifests.addLot({
+        tenantId,
+        manifestId: id,
+        lotId: body.lotId,
+        scannedById: req.user.sub,
+      })
+    }
+    if (!body.orderId) {
+      throw new BadRequestException('orderId ou lotId requis')
+    }
     return this.manifests.addOrder({
       tenantId,
       manifestId: id,
       orderId: body.orderId,
       scannedById: req.user.sub,
     })
+  }
+
+  // ─── Lots ─────────────────────────────────────────────────────────
+
+  @RequirePermission('delivery.view', 'orders.view', 'manifests.view')
+  @Get('lots')
+  async listLots(
+    @Req() req: AuthedRequest,
+    @Query('status') status?: string,
+    @Query('carrierAccountId') carrierAccountId?: string,
+    @Query('warehouseId') warehouseId?: string,
+    @Query('q') q?: string,
+  ) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    return {
+      items: await this.lots.list(tenantId, {
+        status: status as ShipmentLotStatus | undefined,
+        carrierAccountId:
+          carrierAccountId === 'null' ? null : carrierAccountId || undefined,
+        warehouseId: warehouseId || undefined,
+        q,
+      }),
+    }
+  }
+
+  @RequirePermission('delivery.view', 'orders.view')
+  @Get('lots/current')
+  async currentLot(
+    @Req() req: AuthedRequest,
+    @Query('carrierAccountId') carrierAccountId?: string,
+    @Query('warehouseId') warehouseId?: string,
+  ) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    return {
+      lot: await this.lots.getOpenCurrent(tenantId, {
+        carrierAccountId:
+          carrierAccountId === 'null'
+            ? null
+            : carrierAccountId || undefined,
+        warehouseId: warehouseId || undefined,
+      }),
+    }
+  }
+
+  @RequirePermission('delivery.view', 'orders.view')
+  @Get('lots/:id')
+  async getLot(@Req() req: AuthedRequest, @Param('id') id: string) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    return this.lots.get(tenantId, id)
+  }
+
+  @RequirePermission('delivery.manage', 'orders.manage')
+  @Post('lots')
+  async createLot(
+    @Req() req: AuthedRequest,
+    @Body()
+    body: {
+      carrierAccountId?: string | null
+      warehouseId?: string | null
+      capacity?: number
+      governorate?: string | null
+      note?: string | null
+      boxCount?: number
+    },
+  ) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    return this.lots.create(tenantId, req.user.sub, body)
+  }
+
+  @RequirePermission('delivery.manage', 'orders.manage')
+  @Post('lots/ensure-for-order')
+  async ensureLotForOrder(
+    @Req() req: AuthedRequest,
+    @Body() body: { orderId: string; preferredLotId?: string | null },
+  ) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    return this.lots.ensureOpenForOrder(
+      tenantId,
+      req.user.sub,
+      body.orderId,
+      body.preferredLotId,
+    )
+  }
+
+  @RequirePermission('delivery.manage', 'orders.manage')
+  @Post('lots/:id/attach')
+  async attachToLot(
+    @Req() req: AuthedRequest,
+    @Param('id') id: string,
+    @Body() body: { orderIds: string[]; markReady?: boolean },
+  ) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    return this.lots.attachOrders(
+      tenantId,
+      req.user.sub,
+      id,
+      Array.isArray(body.orderIds) ? body.orderIds : [],
+      { markReady: body.markReady },
+    )
+  }
+
+  @RequirePermission('delivery.manage', 'orders.manage')
+  @Post('lots/:id/remove')
+  async removeFromLot(
+    @Req() req: AuthedRequest,
+    @Param('id') id: string,
+    @Body() body: { orderIds: string[] },
+  ) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    return this.lots.removeOrders(
+      tenantId,
+      req.user.sub,
+      id,
+      Array.isArray(body.orderIds) ? body.orderIds : [],
+    )
+  }
+
+  @RequirePermission('delivery.manage', 'orders.manage')
+  @Post('lots/:id/close')
+  async closeLot(
+    @Req() req: AuthedRequest,
+    @Param('id') id: string,
+    @Body() body: { boxCount?: number },
+  ) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    return this.lots.close(tenantId, req.user.sub, id, body)
+  }
+
+  @RequirePermission('delivery.manage', 'orders.manage')
+  @Post('lots/:id/cancel')
+  async cancelLot(@Req() req: AuthedRequest, @Param('id') id: string) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    return this.lots.cancel(tenantId, req.user.sub, id)
+  }
+
+  @RequirePermission('delivery.view', 'orders.view')
+  @Get('lots/:id/print-data')
+  async lotPrintData(@Req() req: AuthedRequest, @Param('id') id: string) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    return this.lots.printLabelData(tenantId, id)
+  }
+
+  @RequirePermission('manifests.manage')
+  @Post('lots/:id/verify-contents')
+  async verifyLotContents(
+    @Req() req: AuthedRequest,
+    @Param('id') id: string,
+    @Body() body: { scannedOrderIds: string[] },
+  ) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    return this.lots.verifyContents(
+      tenantId,
+      id,
+      Array.isArray(body.scannedOrderIds) ? body.scannedOrderIds : [],
+    )
   }
 
   @RequirePermission('manifests.manage')

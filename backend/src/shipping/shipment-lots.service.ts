@@ -1,0 +1,808 @@
+import {
+  BadRequestException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common'
+import {
+  OrderStatus,
+  Prisma,
+  ShipmentLotStatus,
+} from '@prisma/client'
+
+import { PrismaService } from '../prisma/prisma.service'
+import { ScanTokenService } from '../scan/scan-token.service'
+import { OrderTransitionService } from '../orders/order-transition.service'
+import { ShippingSettingsService } from './shipping-settings.service'
+
+const FINAL_ORDER_STATUSES: OrderStatus[] = [
+  OrderStatus.DELIVERED,
+  OrderStatus.RETURNED,
+  OrderStatus.CANCELLED,
+  OrderStatus.LOST,
+]
+
+export type LotListFilters = {
+  status?: ShipmentLotStatus
+  carrierAccountId?: string | null
+  warehouseId?: string | null
+  q?: string
+}
+
+@Injectable()
+export class ShipmentLotsService {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly settings: ShippingSettingsService,
+    private readonly scanTokens: ScanTokenService,
+    private readonly transitions: OrderTransitionService,
+  ) {}
+
+  private async audit(
+    tenantId: string,
+    actorUserId: string | null | undefined,
+    action: string,
+    entityId: string,
+    metadata?: Record<string, unknown>,
+  ) {
+    await this.prisma.auditLog.create({
+      data: {
+        tenantId,
+        actorUserId: actorUserId ?? null,
+        action,
+        entityType: 'ShipmentLot',
+        entityId,
+        description: action,
+        metadata: (metadata ?? {}) as Prisma.InputJsonValue,
+      },
+    })
+  }
+
+  private dayKey(d = new Date()): string {
+    const y = String(d.getFullYear()).slice(-2)
+    const m = String(d.getMonth() + 1).padStart(2, '0')
+    const day = String(d.getDate()).padStart(2, '0')
+    return `${y}${m}${day}`
+  }
+
+  async nextRef(tenantId: string, now = new Date()): Promise<string> {
+    const prefix = `LOT-${this.dayKey(now)}-`
+    const last = await this.prisma.shipmentLot.findFirst({
+      where: { tenantId, ref: { startsWith: prefix } },
+      orderBy: { ref: 'desc' },
+      select: { ref: true },
+    })
+    let n = 1
+    if (last?.ref) {
+      const tail = last.ref.slice(prefix.length)
+      const parsed = Number.parseInt(tail, 10)
+      if (Number.isFinite(parsed)) n = parsed + 1
+    }
+    return `${prefix}${String(n).padStart(2, '0')}`
+  }
+
+  private async settingsOrDefaults(tenantId: string) {
+    const s = await this.settings.getSettings(tenantId)
+    return {
+      enabled: s.lotsEnabled,
+      capacity: Math.max(1, Math.min(500, s.lotsDefaultCapacity || 30)),
+      groupByGov: s.lotsGroupByGovernorate,
+      autoPrint: s.lotsAutoPrintOnClose,
+    }
+  }
+
+  async assertLotsEnabled(tenantId: string) {
+    const s = await this.settingsOrDefaults(tenantId)
+    if (!s.enabled) {
+      throw new BadRequestException('Les lots sont désactivés (Réglages → Livraison → Lots).')
+    }
+    return s
+  }
+
+  private lotInclude = {
+    carrierAccount: { select: { id: true, name: true, carrierKey: true } },
+    warehouse: { select: { id: true, name: true } },
+    _count: { select: { orders: true } },
+  } as const
+
+  private toView(
+    lot: {
+      id: string
+      ref: string
+      status: ShipmentLotStatus
+      carrierAccountId: string | null
+      warehouseId: string | null
+      capacity: number
+      boxCount: number
+      governorate: string | null
+      createdById: string | null
+      closedAt: Date | null
+      handedOverAt: Date | null
+      cancelledAt: Date | null
+      doneAt: Date | null
+      manifestId: string | null
+      note: string | null
+      createdAt: Date
+      updatedAt: Date
+      carrierAccount?: { id: string; name: string; carrierKey: string } | null
+      warehouse?: { id: string; name: string } | null
+      _count?: { orders: number }
+      orders?: Array<{
+        id: string
+        externalNumber: string | null
+        customerName: string
+        shippingGov: string | null
+        total: Prisma.Decimal | number
+        currency: string
+        status: OrderStatus
+        lotBoxIndex: number | null
+      }>
+    },
+    extras?: { totalCod?: number; createdByName?: string | null },
+  ) {
+    const orderCount = lot._count?.orders ?? lot.orders?.length ?? 0
+    const totalCod =
+      extras?.totalCod ??
+      (lot.orders
+        ? lot.orders.reduce((s, o) => s + Number(o.total), 0)
+        : undefined)
+    return {
+      id: lot.id,
+      ref: lot.ref,
+      status: lot.status,
+      carrierAccountId: lot.carrierAccountId,
+      carrierName: lot.carrierAccount?.name ?? (lot.carrierAccountId ? null : 'Sans transporteur'),
+      carrierKey: lot.carrierAccount?.carrierKey ?? null,
+      warehouseId: lot.warehouseId,
+      warehouseName: lot.warehouse?.name ?? null,
+      capacity: lot.capacity,
+      boxCount: lot.boxCount,
+      governorate: lot.governorate,
+      orderCount,
+      totalCod: totalCod ?? null,
+      createdById: lot.createdById,
+      createdByName: extras?.createdByName ?? null,
+      closedAt: lot.closedAt?.toISOString() ?? null,
+      handedOverAt: lot.handedOverAt?.toISOString() ?? null,
+      cancelledAt: lot.cancelledAt?.toISOString() ?? null,
+      doneAt: lot.doneAt?.toISOString() ?? null,
+      manifestId: lot.manifestId,
+      note: lot.note,
+      createdAt: lot.createdAt.toISOString(),
+      updatedAt: lot.updatedAt.toISOString(),
+      orders: lot.orders?.map((o) => ({
+        id: o.id,
+        ref: o.externalNumber,
+        customerName: o.customerName,
+        shippingGov: o.shippingGov,
+        total: Number(o.total),
+        currency: o.currency,
+        status: o.status,
+        lotBoxIndex: o.lotBoxIndex,
+      })),
+    }
+  }
+
+  async list(tenantId: string, filters: LotListFilters = {}) {
+    const where: Prisma.ShipmentLotWhereInput = { tenantId }
+    if (filters.status) where.status = filters.status
+    if (filters.carrierAccountId !== undefined) {
+      where.carrierAccountId = filters.carrierAccountId
+    }
+    if (filters.warehouseId) where.warehouseId = filters.warehouseId
+    if (filters.q?.trim()) {
+      const q = filters.q.trim()
+      where.OR = [
+        { ref: { contains: q, mode: 'insensitive' } },
+        { note: { contains: q, mode: 'insensitive' } },
+      ]
+    }
+    const rows = await this.prisma.shipmentLot.findMany({
+      where,
+      include: this.lotInclude,
+      orderBy: { createdAt: 'desc' },
+      take: 200,
+    })
+    const withCod = await Promise.all(
+      rows.map(async (lot) => {
+        const agg = await this.prisma.order.aggregate({
+          where: { lotId: lot.id },
+          _sum: { total: true },
+        })
+        return this.toView(lot, { totalCod: Number(agg._sum.total ?? 0) })
+      }),
+    )
+    return withCod
+  }
+
+  async get(tenantId: string, idOrRef: string) {
+    const lot = await this.prisma.shipmentLot.findFirst({
+      where: {
+        tenantId,
+        OR: [{ id: idOrRef }, { ref: idOrRef }],
+      },
+      include: {
+        ...this.lotInclude,
+        orders: {
+          select: {
+            id: true,
+            externalNumber: true,
+            customerName: true,
+            shippingGov: true,
+            total: true,
+            currency: true,
+            status: true,
+            lotBoxIndex: true,
+          },
+          orderBy: { createdAt: 'asc' },
+        },
+      },
+    })
+    if (!lot) throw new NotFoundException('Lot introuvable')
+    let createdByName: string | null = null
+    if (lot.createdById) {
+      const u = await this.prisma.user.findUnique({
+        where: { id: lot.createdById },
+        select: { fullName: true, email: true },
+      })
+      createdByName = u?.fullName?.trim() || u?.email || null
+    }
+    return this.toView(lot, { createdByName })
+  }
+
+  async getOpenCurrent(tenantId: string, opts?: {
+    carrierAccountId?: string | null
+    warehouseId?: string | null
+  }) {
+    const where: Prisma.ShipmentLotWhereInput = {
+      tenantId,
+      status: ShipmentLotStatus.OPEN,
+    }
+    if (opts?.carrierAccountId !== undefined) {
+      where.carrierAccountId = opts.carrierAccountId
+    }
+    if (opts?.warehouseId !== undefined) {
+      where.warehouseId = opts.warehouseId
+    }
+    const lot = await this.prisma.shipmentLot.findFirst({
+      where,
+      include: this.lotInclude,
+      orderBy: { createdAt: 'desc' },
+    })
+    if (!lot) return null
+    const agg = await this.prisma.order.aggregate({
+      where: { lotId: lot.id },
+      _sum: { total: true },
+    })
+    return this.toView(lot, { totalCod: Number(agg._sum.total ?? 0) })
+  }
+
+  async create(
+    tenantId: string,
+    actorUserId: string,
+    input: {
+      carrierAccountId?: string | null
+      warehouseId?: string | null
+      capacity?: number
+      governorate?: string | null
+      note?: string | null
+      boxCount?: number
+    },
+  ) {
+    const s = await this.assertLotsEnabled(tenantId)
+    if (input.carrierAccountId) {
+      const acc = await this.prisma.carrierAccount.findFirst({
+        where: { id: input.carrierAccountId, tenantId, active: true },
+      })
+      if (!acc) throw new NotFoundException('Compte transporteur introuvable')
+    }
+    if (input.warehouseId) {
+      const wh = await this.prisma.warehouse.findFirst({
+        where: { id: input.warehouseId, tenantId, active: true },
+      })
+      if (!wh) throw new NotFoundException('Entrepôt introuvable')
+    }
+    const ref = await this.nextRef(tenantId)
+    const lot = await this.prisma.shipmentLot.create({
+      data: {
+        tenantId,
+        ref,
+        carrierAccountId: input.carrierAccountId ?? null,
+        warehouseId: input.warehouseId ?? null,
+        capacity: input.capacity ?? s.capacity,
+        boxCount: Math.max(1, input.boxCount ?? 1),
+        governorate: input.governorate ?? null,
+        note: input.note ?? null,
+        createdById: actorUserId,
+      },
+      include: this.lotInclude,
+    })
+    await this.scanTokens.issueForLot(tenantId, lot.id)
+    await this.audit(tenantId, actorUserId, 'lot.create', lot.id, { ref })
+    return this.toView(lot, { totalCod: 0 })
+  }
+
+  /**
+   * Première scan valide → ouvre un lot pour carrier+warehouse de la commande.
+   * Scan d’un autre carrier/warehouse → erreur claire.
+   */
+  async ensureOpenForOrder(
+    tenantId: string,
+    actorUserId: string,
+    orderId: string,
+    preferredLotId?: string | null,
+  ) {
+    const s = await this.assertLotsEnabled(tenantId)
+    const order = await this.prisma.order.findFirst({
+      where: { id: orderId, tenantId },
+      select: {
+        id: true,
+        status: true,
+        cancelled: true,
+        carrierAccountId: true,
+        warehouseId: true,
+        shippingGov: true,
+        lotId: true,
+        carrier: true,
+        carrierAccount: { select: { name: true } },
+      },
+    })
+    if (!order) throw new NotFoundException('Commande introuvable')
+    if (order.cancelled) throw new BadRequestException('Commande annulée')
+    if (order.status !== OrderStatus.PACKING && order.status !== OrderStatus.READY_TO_SHIP) {
+      throw new BadRequestException('La commande doit être En préparation ou Prêt à expédier')
+    }
+
+    if (preferredLotId) {
+      const preferred = await this.prisma.shipmentLot.findFirst({
+        where: { id: preferredLotId, tenantId, status: ShipmentLotStatus.OPEN },
+        include: { ...this.lotInclude, _count: { select: { orders: true } } },
+      })
+      if (!preferred) throw new NotFoundException('Lot ouvert introuvable')
+      this.assertOrderMatchesLot(order, preferred, s.groupByGov)
+      if (preferred._count.orders >= preferred.capacity) {
+        throw new BadRequestException({
+          code: 'LOT_CAPACITY',
+          message: `Capacité atteinte (${preferred.capacity}). Fermez le lot et ouvrez-en un nouveau.`,
+          lotId: preferred.id,
+          lotRef: preferred.ref,
+        })
+      }
+      return this.toView(preferred)
+    }
+
+    const open = await this.prisma.shipmentLot.findFirst({
+      where: {
+        tenantId,
+        status: ShipmentLotStatus.OPEN,
+        carrierAccountId: order.carrierAccountId,
+        warehouseId: order.warehouseId,
+        ...(s.groupByGov
+          ? { governorate: order.shippingGov ?? null }
+          : {}),
+      },
+      include: { ...this.lotInclude, _count: { select: { orders: true } } },
+      orderBy: { createdAt: 'desc' },
+    })
+
+    if (open) {
+      if (open._count.orders >= open.capacity) {
+        throw new BadRequestException({
+          code: 'LOT_CAPACITY',
+          message: `Capacité atteinte (${open.capacity}). Fermez le lot et ouvrez-en un nouveau.`,
+          lotId: open.id,
+          lotRef: open.ref,
+        })
+      }
+      return this.toView(open)
+    }
+
+    // Un autre lot OPEN existe pour un autre carrier/warehouse → message mismatch
+    // si l’UI tente d’attacher sans preferredLotId après avoir un lot « en cours » différent.
+    return this.create(tenantId, actorUserId, {
+      carrierAccountId: order.carrierAccountId,
+      warehouseId: order.warehouseId,
+      governorate: s.groupByGov ? order.shippingGov : null,
+      capacity: s.capacity,
+    })
+  }
+
+  private assertOrderMatchesLot(
+    order: {
+      carrierAccountId: string | null
+      warehouseId: string | null
+      shippingGov: string | null
+      carrier: string | null
+      carrierAccount: { name: string } | null
+    },
+    lot: {
+      carrierAccountId: string | null
+      warehouseId: string | null
+      governorate: string | null
+      carrierAccount?: { name: string } | null
+    },
+    groupByGov: boolean,
+  ) {
+    const orderCarrier = order.carrierAccountId
+    const lotCarrier = lot.carrierAccountId
+    if (orderCarrier !== lotCarrier) {
+      const name =
+        order.carrierAccount?.name ||
+        order.carrier ||
+        'Sans transporteur'
+      throw new BadRequestException(
+        `Ce colis est pour ${name} — ouvrez un autre lot`,
+      )
+    }
+    if ((order.warehouseId ?? null) !== (lot.warehouseId ?? null)) {
+      throw new BadRequestException(
+        'Ce colis est pour un autre entrepôt — ouvrez un autre lot',
+      )
+    }
+    if (groupByGov) {
+      const og = (order.shippingGov ?? '').trim().toLowerCase()
+      const lg = (lot.governorate ?? '').trim().toLowerCase()
+      if (og !== lg) {
+        throw new BadRequestException(
+          `Ce colis est pour ${order.shippingGov || 'un autre gouvernorat'} — ouvrez un autre lot`,
+        )
+      }
+    }
+  }
+
+  async attachOrders(
+    tenantId: string,
+    actorUserId: string,
+    lotId: string,
+    orderIds: string[],
+    opts?: { markReady?: boolean },
+  ) {
+    const s = await this.assertLotsEnabled(tenantId)
+    const lot = await this.prisma.shipmentLot.findFirst({
+      where: { id: lotId, tenantId },
+      include: { _count: { select: { orders: true } }, carrierAccount: true },
+    })
+    if (!lot) throw new NotFoundException('Lot introuvable')
+    if (lot.status !== ShipmentLotStatus.OPEN) {
+      throw new BadRequestException('Le lot n’est plus ouvert')
+    }
+
+    const unique = [...new Set(orderIds)]
+    if (lot._count.orders + unique.length > lot.capacity) {
+      throw new BadRequestException({
+        code: 'LOT_CAPACITY',
+        message: `Capacité dépassée (${lot._count.orders}/${lot.capacity}). Fermez le lot.`,
+        lotId: lot.id,
+        lotRef: lot.ref,
+      })
+    }
+
+    const orders = await this.prisma.order.findMany({
+      where: { tenantId, id: { in: unique } },
+      select: {
+        id: true,
+        status: true,
+        cancelled: true,
+        carrierAccountId: true,
+        warehouseId: true,
+        shippingGov: true,
+        lotId: true,
+        carrier: true,
+        carrierAccount: { select: { name: true } },
+      },
+    })
+    if (orders.length !== unique.length) {
+      throw new NotFoundException('Une ou plusieurs commandes sont introuvables')
+    }
+
+    for (const order of orders) {
+      if (order.cancelled) throw new BadRequestException(`Commande ${order.id} annulée`)
+      if (order.lotId && order.lotId !== lot.id) {
+        throw new BadRequestException('Commande déjà dans un autre lot')
+      }
+      this.assertOrderMatchesLot(order, lot, s.groupByGov)
+    }
+
+    await this.prisma.order.updateMany({
+      where: { id: { in: unique }, tenantId },
+      data: { lotId: lot.id, lotBoxIndex: 1 },
+    })
+
+    if (opts?.markReady) {
+      for (const order of orders) {
+        if (order.status === OrderStatus.PACKING) {
+          await this.transitions.transition(order.id, OrderStatus.READY_TO_SHIP, {
+            tenantId,
+            actorUserId,
+            reason: `Lot ${lot.ref}`,
+            source: 'scan',
+          })
+        }
+      }
+    }
+
+    await this.audit(tenantId, actorUserId, 'lot.attach', lot.id, {
+      orderIds: unique,
+      markReady: !!opts?.markReady,
+    })
+    return this.get(tenantId, lot.id)
+  }
+
+  async removeOrders(
+    tenantId: string,
+    actorUserId: string,
+    lotId: string,
+    orderIds: string[],
+  ) {
+    const lot = await this.prisma.shipmentLot.findFirst({
+      where: { id: lotId, tenantId },
+    })
+    if (!lot) throw new NotFoundException('Lot introuvable')
+    if (lot.status !== ShipmentLotStatus.OPEN) {
+      throw new BadRequestException('Retrait possible seulement sur un lot ouvert')
+    }
+    const unique = [...new Set(orderIds)]
+    await this.prisma.order.updateMany({
+      where: { tenantId, lotId, id: { in: unique } },
+      data: { lotId: null, lotBoxIndex: null },
+    })
+    await this.audit(tenantId, actorUserId, 'lot.remove', lot.id, { orderIds: unique })
+    return this.get(tenantId, lot.id)
+  }
+
+  async close(
+    tenantId: string,
+    actorUserId: string,
+    lotId: string,
+    opts?: { boxCount?: number },
+  ) {
+    const s = await this.settingsOrDefaults(tenantId)
+    const lot = await this.prisma.shipmentLot.findFirst({
+      where: { id: lotId, tenantId },
+      include: { _count: { select: { orders: true } } },
+    })
+    if (!lot) throw new NotFoundException('Lot introuvable')
+    if (lot.status !== ShipmentLotStatus.OPEN) {
+      throw new BadRequestException('Le lot n’est pas ouvert')
+    }
+    if (lot._count.orders < 1) {
+      throw new BadRequestException('Impossible de fermer un lot vide')
+    }
+    const updated = await this.prisma.shipmentLot.update({
+      where: { id: lot.id },
+      data: {
+        status: ShipmentLotStatus.CLOSED,
+        closedAt: new Date(),
+        boxCount: opts?.boxCount != null ? Math.max(1, opts.boxCount) : undefined,
+      },
+      include: this.lotInclude,
+    })
+    await this.scanTokens.ensureLotForPrint(tenantId, lot.id)
+    await this.audit(tenantId, actorUserId, 'lot.close', lot.id, { ref: lot.ref })
+    const view = this.toView(updated)
+    return { lot: view, autoPrint: s.autoPrint }
+  }
+
+  async cancel(tenantId: string, actorUserId: string, lotId: string) {
+    const lot = await this.prisma.shipmentLot.findFirst({
+      where: { id: lotId, tenantId },
+    })
+    if (!lot) throw new NotFoundException('Lot introuvable')
+    if (
+      lot.status === ShipmentLotStatus.HANDED_OVER ||
+      lot.status === ShipmentLotStatus.DONE
+    ) {
+      throw new BadRequestException('Lot déjà remis / terminé')
+    }
+    if (lot.status === ShipmentLotStatus.CANCELLED) {
+      return this.get(tenantId, lot.id)
+    }
+    await this.prisma.$transaction(async (tx) => {
+      await tx.order.updateMany({
+        where: { lotId: lot.id, tenantId },
+        data: { lotId: null, lotBoxIndex: null },
+      })
+      await tx.shipmentLot.update({
+        where: { id: lot.id },
+        data: {
+          status: ShipmentLotStatus.CANCELLED,
+          cancelledAt: new Date(),
+        },
+      })
+    })
+    await this.scanTokens.revokeAllForLot(tenantId, lot.id)
+    await this.audit(tenantId, actorUserId, 'lot.cancel', lot.id, { ref: lot.ref })
+    return this.get(tenantId, lot.id)
+  }
+
+  async markHandedOver(
+    tenantId: string,
+    actorUserId: string,
+    lotId: string,
+    manifestId?: string | null,
+  ) {
+    const lot = await this.prisma.shipmentLot.findFirst({
+      where: { id: lotId, tenantId },
+      include: { orders: { select: { id: true, status: true } } },
+    })
+    if (!lot) throw new NotFoundException('Lot introuvable')
+    if (lot.status !== ShipmentLotStatus.CLOSED && lot.status !== ShipmentLotStatus.OPEN) {
+      throw new BadRequestException('Statut de lot invalide pour remise')
+    }
+    await this.prisma.shipmentLot.update({
+      where: { id: lot.id },
+      data: {
+        status: ShipmentLotStatus.HANDED_OVER,
+        handedOverAt: new Date(),
+        closedAt: lot.closedAt ?? new Date(),
+        manifestId: manifestId ?? lot.manifestId,
+      },
+    })
+    for (const order of lot.orders) {
+      if (order.status === OrderStatus.READY_TO_SHIP || order.status === OrderStatus.PACKING) {
+        await this.transitions.transition(order.id, OrderStatus.SHIPPED, {
+          tenantId,
+          actorUserId,
+          reason: `Lot ${lot.ref} remis`,
+          source: 'shipping',
+        })
+      }
+    }
+    await this.audit(tenantId, actorUserId, 'lot.handed_over', lot.id, {
+      manifestId: manifestId ?? null,
+    })
+    await this.maybeMarkDone(tenantId, lot.id)
+    return this.get(tenantId, lot.id)
+  }
+
+  async maybeMarkDone(tenantId: string, lotId: string) {
+    const lot = await this.prisma.shipmentLot.findFirst({
+      where: { id: lotId, tenantId },
+      include: { orders: { select: { status: true } } },
+    })
+    if (!lot) return
+    if (lot.status !== ShipmentLotStatus.HANDED_OVER) return
+    if (lot.orders.length === 0) return
+    const allFinal = lot.orders.every((o) => FINAL_ORDER_STATUSES.includes(o.status))
+    if (!allFinal) return
+    await this.prisma.shipmentLot.update({
+      where: { id: lot.id },
+      data: { status: ShipmentLotStatus.DONE, doneAt: new Date() },
+    })
+    await this.audit(tenantId, null, 'lot.done', lot.id, {})
+  }
+
+  /** Contenu du lot pour vérification manifeste (manquants / en trop). */
+  async verifyContents(
+    tenantId: string,
+    lotId: string,
+    scannedOrderIds: string[],
+  ) {
+    const lot = await this.prisma.shipmentLot.findFirst({
+      where: { id: lotId, tenantId },
+      include: {
+        orders: {
+          select: { id: true, externalNumber: true, customerName: true },
+        },
+      },
+    })
+    if (!lot) throw new NotFoundException('Lot introuvable')
+    const expected = new Set(lot.orders.map((o) => o.id))
+    const scanned = new Set(scannedOrderIds)
+    const missing = lot.orders.filter((o) => !scanned.has(o.id))
+    const extraIds = [...scanned].filter((id) => !expected.has(id))
+    const extraOrders =
+      extraIds.length > 0
+        ? await this.prisma.order.findMany({
+            where: { tenantId, id: { in: extraIds } },
+            select: { id: true, externalNumber: true, customerName: true },
+          })
+        : []
+    return {
+      lotId: lot.id,
+      ref: lot.ref,
+      expectedCount: lot.orders.length,
+      scannedCount: scanned.size,
+      complete: missing.length === 0 && extraOrders.length === 0,
+      missing: missing.map((o) => ({
+        id: o.id,
+        ref: o.externalNumber,
+        customerName: o.customerName,
+      })),
+      extra: extraOrders.map((o) => ({
+        id: o.id,
+        ref: o.externalNumber,
+        customerName: o.customerName,
+      })),
+    }
+  }
+
+  async printLabelData(tenantId: string, lotId: string) {
+    const lot = await this.prisma.shipmentLot.findFirst({
+      where: { id: lotId, tenantId },
+      include: {
+        carrierAccount: { select: { name: true, carrierKey: true } },
+        warehouse: { select: { name: true } },
+        orders: {
+          select: {
+            id: true,
+            externalNumber: true,
+            customerName: true,
+            shippingGov: true,
+            total: true,
+            currency: true,
+            lotBoxIndex: true,
+          },
+          orderBy: { createdAt: 'asc' },
+        },
+      },
+    })
+    if (!lot) throw new NotFoundException('Lot introuvable')
+    const token = await this.scanTokens.ensureLotForPrint(tenantId, lot.id)
+    const totalCod = lot.orders.reduce((s, o) => s + Number(o.total), 0)
+    const currency = lot.orders[0]?.currency ?? 'TND'
+    const boxCount = Math.max(1, lot.boxCount)
+    const orderRows = lot.orders.map((o) => ({
+      ref: o.externalNumber || o.id.slice(0, 8),
+      customerName: o.customerName,
+      shippingGov: o.shippingGov,
+      total: Number(o.total),
+    }))
+    // Continuation labels if > 20 orders; multi-box → Carton k/N
+    const PAGE_SIZE = 20
+    const pages: Array<{
+      boxIndex: number
+      boxCount: number
+      continuation: number
+      continuationTotal: number
+      orders: typeof orderRows
+    }> = []
+    for (let box = 1; box <= boxCount; box++) {
+      const chunks: (typeof orderRows)[] = []
+      if (boxCount === 1) {
+        for (let i = 0; i < orderRows.length; i += PAGE_SIZE) {
+          chunks.push(orderRows.slice(i, i + PAGE_SIZE))
+        }
+        if (chunks.length === 0) chunks.push([])
+      } else {
+        // Répartition simple des commandes par carton
+        const perBox = Math.ceil(orderRows.length / boxCount)
+        const slice = orderRows.slice((box - 1) * perBox, box * perBox)
+        for (let i = 0; i < Math.max(1, slice.length); i += PAGE_SIZE) {
+          chunks.push(slice.slice(i, i + PAGE_SIZE))
+        }
+        if (chunks.length === 0) chunks.push([])
+      }
+      chunks.forEach((chunk, idx) => {
+        pages.push({
+          boxIndex: box,
+          boxCount,
+          continuation: idx + 1,
+          continuationTotal: chunks.length,
+          orders: chunk,
+        })
+      })
+    }
+    return {
+      type: 'lot_label' as const,
+      lotId: lot.id,
+      ref: lot.ref,
+      status: lot.status,
+      carrierName: lot.carrierAccount?.name ?? 'Sans transporteur',
+      warehouseName: lot.warehouse?.name ?? null,
+      dateLabel: new Date().toLocaleDateString('fr-TN'),
+      parcelsCount: lot.orders.length,
+      totalCod,
+      currency,
+      qrUrl: token.url,
+      pages,
+    }
+  }
+
+  async orderIdsInLot(tenantId: string, lotId: string): Promise<string[]> {
+    const rows = await this.prisma.order.findMany({
+      where: { tenantId, lotId },
+      select: { id: true },
+    })
+    return rows.map((r) => r.id)
+  }
+}
