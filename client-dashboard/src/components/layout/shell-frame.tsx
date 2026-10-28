@@ -58,10 +58,22 @@ export function sidebarFadeClass(collapsed: boolean) {
   )
 }
 
-export function SidebarBrand({ collapsed, onToggle }: { collapsed: boolean; onToggle: () => void }) {
+export function SidebarBrand({
+  collapsed,
+  onToggle,
+  label,
+}: {
+  collapsed: boolean
+  onToggle: () => void
+  /** Suffixe à droite du logo (ex. « Admin »). */
+  label?: string
+}) {
   const { t } = useI18n()
+  const logoClass = label
+    ? 'block h-[14px] w-auto max-w-[118px] shrink-0'
+    : 'h-[18px] w-[151px] max-w-none'
   return (
-    <div className={cn('mb-[8px] flex h-12 shrink-0 items-center', collapsed ? 'justify-center' : 'gap-[8px] px-[4px]')}>
+    <div className={cn('mb-[8px] flex h-12 shrink-0 items-center', collapsed ? 'justify-center' : 'gap-[8px] px-[8px]')}>
       {collapsed ? (
         <Button
           variant="ghost"
@@ -90,8 +102,13 @@ export function SidebarBrand({ collapsed, onToggle }: { collapsed: boolean; onTo
         </Button>
       ) : (
         <>
-          <div className="min-w-0 flex-1 overflow-hidden">
-            <AfterLeadLogo onDark className="h-[18px] w-[151px] max-w-none" />
+          <div className="flex min-w-0 flex-1 items-end gap-1.5 overflow-hidden">
+            <AfterLeadLogo onDark className={logoClass} />
+            {label ? (
+              <span className="shrink-0 text-[14px] font-light leading-none tracking-[-0.02em] text-white/70">
+                {label}
+              </span>
+            ) : null}
           </div>
           <Button
             variant="ghost"
@@ -132,7 +149,7 @@ export function ShellFrame({
       >
         {sidebar}
       </motion.aside>
-      <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-s-[12px] bg-[#f7f7f7] dark:bg-[#1a1a1a]">
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-[12px] bg-[#f7f7f7] dark:bg-[#1a1a1a]">
         {children}
       </div>
     </div>

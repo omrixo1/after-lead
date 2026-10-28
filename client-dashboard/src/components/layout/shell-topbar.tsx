@@ -1,11 +1,13 @@
 import {
-  AppWindow,
+  Activity,
+  Bug,
   Building2,
-  House,
+  Inbox,
   LayoutDashboard,
   Link2,
   ScrollText,
   Search,
+  Sparkles,
   Users,
 } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
@@ -20,15 +22,17 @@ import { ThemeToggle } from '@/components/layout/theme-toggle'
 import { useI18n, type MessageKey } from '@/lib/i18n'
 import type { PlatformPermission } from '@/auth/types'
 
-const PAGE_TITLES = [
-  { prefix: '/merchants', key: 'nav.merchants' as MessageKey, icon: Building2 },
+const PAGE_TITLES: { prefix: string; key: MessageKey; icon: typeof LayoutDashboard }[] = [
+  { prefix: '/merchants', key: 'nav.merchants', icon: Building2 },
+  { prefix: '/requests', key: 'nav.requests', icon: Inbox },
+  { prefix: '/bug-reports', key: 'nav.bugReports', icon: Bug },
   { prefix: '/integrations', key: 'nav.apps', icon: Link2 },
+  { prefix: '/monitoring', key: 'nav.monitoring', icon: Activity },
   { prefix: '/admins', key: 'nav.admins', icon: Users },
+  { prefix: '/ai', key: 'nav.ai', icon: Sparkles },
   { prefix: '/audit', key: 'nav.audit', icon: ScrollText },
   { prefix: '/', key: 'nav.platform', icon: LayoutDashboard },
-  { prefix: '/app/apps', key: 'nav.apps', icon: AppWindow },
-  { prefix: '/app', key: 'nav.welcome', icon: House },
-] as const
+]
 
 const SEARCH_LINKS: {
   to: string
@@ -37,8 +41,12 @@ const SEARCH_LINKS: {
 }[] = [
   { to: '/', key: 'nav.platform' },
   { to: '/merchants', key: 'nav.merchants', permission: 'TENANTS_READ' },
+  { to: '/requests', key: 'nav.requests', permission: 'TENANTS_READ' },
+  { to: '/bug-reports', key: 'nav.bugReports' },
   { to: '/integrations', key: 'nav.apps', permission: 'TENANTS_READ' },
+  { to: '/monitoring', key: 'nav.monitoring' },
   { to: '/admins', key: 'nav.admins', permission: 'USERS_READ' },
+  { to: '/ai', key: 'nav.ai' },
   { to: '/audit', key: 'nav.audit', permission: 'AUDIT_READ' },
 ]
 
@@ -51,7 +59,10 @@ export function ShellTopbar() {
   const [query, setQuery] = useState('')
   const [open, setOpen] = useState(false)
   const match = PAGE_TITLES.find(
-    (entry) => pathname === entry.prefix || pathname.startsWith(`${entry.prefix}/`),
+    (entry) =>
+      entry.prefix === '/'
+        ? pathname === '/'
+        : pathname === entry.prefix || pathname.startsWith(`${entry.prefix}/`),
   )
   const needle = query.trim().toLowerCase()
   const results = SEARCH_LINKS.filter((link) => {

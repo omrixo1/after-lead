@@ -18,7 +18,7 @@ import { AfterLeadLogo } from '@/components/layout/after-lead-logo'
 import { ApiError } from '@/lib/api'
 import { getApiBase } from '@/lib/api-base'
 import { googleLoginErrorView } from '@/lib/google-login-errors'
-import { Button } from '@/components/ui/button'
+import { Button, IconButton } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/Skeleton'
 import { Input } from '@/components/ui/input'
 import { cn } from '@/lib/utils'
@@ -86,6 +86,28 @@ function GoogleIcon() {
   )
 }
 
+const pageBg =
+  'radial-gradient(ellipse 70% 55% at 50% 42%, #1f1612 0%, #120e0c 48%, #0a0a0a 78%, #000000 100%)'
+
+const fieldLabelClass = 'text-[13px] font-medium tracking-[-0.01em] text-[#404040]'
+const fieldInputClass = cn(
+  'h-12 rounded-2xl border-[#e2e2e2] bg-[#fafafa] text-[15px] text-[#1a1a1a] placeholder:text-[#a3a3a3] shadow-none',
+  'transition-[border-color,background-color,box-shadow] duration-200',
+  'hover:border-[#d0d0d0] hover:bg-white',
+  'focus-visible:border-[var(--brand-orange)] focus-visible:bg-white focus-visible:ring-4 focus-visible:ring-[color-mix(in_srgb,var(--brand-orange)_18%,transparent)]',
+)
+
+const authSubmitButtonClass = cn(
+  'group relative h-12 w-full overflow-hidden rounded-2xl border border-transparent',
+  'bg-[#141414] text-[14px] font-semibold tracking-[-0.01em] text-white',
+  'shadow-[0_1px_0_rgba(255,255,255,0.08)_inset,0_8px_24px_rgba(0,0,0,0.22)]',
+  'transition-[background-color,transform,box-shadow] duration-200',
+  'hover:bg-[#222] hover:text-white hover:shadow-[0_1px_0_rgba(255,255,255,0.1)_inset,0_12px_28px_rgba(0,0,0,0.28)]',
+  'active:scale-[0.985]',
+  'focus-visible:ring-4 focus-visible:ring-[color-mix(in_srgb,var(--brand-orange)_28%,transparent)]',
+  'disabled:opacity-45 disabled:shadow-none',
+)
+
 function SocialAuthButtons({ action }: { action: 'Sign in' | 'Sign up' }) {
   function handleGoogle() {
     const intent = action === 'Sign up' ? 'signup' : 'login'
@@ -93,21 +115,44 @@ function SocialAuthButtons({ action }: { action: 'Sign in' | 'Sign up' }) {
   }
 
   return (
-    <div className="space-y-3">
+    <div className="space-y-4">
       <Button
         type="button"
         variant="outline"
         onClick={handleGoogle}
-        className="h-10 w-full gap-3 border-white/15 bg-white/[0.04] text-sm font-medium text-white hover:bg-white/[0.08] hover:text-white"
+        className={cn(
+          'h-12 w-full gap-3 rounded-2xl border-[#e2e2e2] bg-white text-[14px] font-semibold tracking-[-0.01em] text-[#1a1a1a]',
+          'hover:bg-[#fafafa] hover:text-[#1a1a1a]',
+        )}
       >
         <GoogleIcon />
         {action} with Google
       </Button>
-      <div className="flex items-center gap-4 text-sm font-medium text-white/45">
-        <div className="h-px flex-1 bg-white/10" />
+      <div className="flex items-center gap-3 text-[12px] font-medium tracking-[0.04em] text-[#a3a3a3]">
+        <div className="h-px flex-1 bg-[#ebebeb]" />
         <span>OR</span>
-        <div className="h-px flex-1 bg-white/10" />
+        <div className="h-px flex-1 bg-[#ebebeb]" />
       </div>
+    </div>
+  )
+}
+
+function AuthCard({ children }: { children: React.ReactNode }) {
+  return (
+    <div
+      className={cn(
+        'relative w-full max-w-[420px] overflow-hidden rounded-[28px] border border-white/70 bg-white/95 p-7 backdrop-blur-xl sm:p-8',
+        'shadow-[0_1px_0_rgba(255,255,255,0.8)_inset,0_24px_64px_-16px_rgba(0,0,0,0.55),0_8px_24px_rgba(252,90,49,0.08)]',
+        'motion-reduce:animate-none',
+        'motion-safe:animate-in motion-safe:fade-in-0 motion-safe:zoom-in-[0.985] motion-safe:slide-in-from-bottom-3',
+        'motion-safe:duration-550 motion-safe:ease-[cubic-bezier(0.16,1,0.3,1)]',
+      )}
+    >
+      <div
+        aria-hidden
+        className="absolute inset-x-8 top-0 h-px bg-gradient-to-r from-transparent via-[color-mix(in_srgb,var(--brand-orange)_55%,transparent)] to-transparent"
+      />
+      {children}
     </div>
   )
 }
@@ -155,21 +200,18 @@ export function LoginPage() {
 
   if (status === 'loading') {
     return (
-      <div className="flex min-h-svh items-center bg-[#080808] px-6 lg:pl-24">
-        <div className="w-full max-w-[420px]" aria-busy="true">
-          <Skeleton className="h-8 w-36 bg-white/15" />
-          <Skeleton className="mt-5 h-7 w-28 bg-white/10" />
+      <div
+        className="flex min-h-svh items-center justify-center px-6"
+        style={{ background: pageBg }}
+        aria-busy="true"
+      >
+        <div className="w-full max-w-[420px] rounded-3xl bg-white p-8 shadow-xl">
+          <Skeleton className="h-7 w-28 bg-neutral-200" />
+          <Skeleton className="mt-2 h-4 w-40 bg-neutral-100" />
           <div className="mt-8 space-y-4">
-            <Skeleton className="h-11 w-full rounded-lg bg-white/10" />
-            <div className="space-y-2">
-              <Skeleton className="h-3 w-12 bg-white/10" />
-              <Skeleton className="h-11 w-full rounded-lg bg-white/10" />
-            </div>
-            <div className="space-y-2">
-              <Skeleton className="h-3 w-16 bg-white/10" />
-              <Skeleton className="h-11 w-full rounded-lg bg-white/10" />
-            </div>
-            <Skeleton className="h-11 w-full rounded-lg bg-[var(--brand-orange)]/40" />
+            <Skeleton className="h-11 w-full rounded-xl bg-neutral-100" />
+            <Skeleton className="h-11 w-full rounded-xl bg-neutral-100" />
+            <Skeleton className="h-11 w-full rounded-xl bg-[var(--brand-orange)]/35" />
           </div>
         </div>
       </div>
@@ -194,7 +236,6 @@ export function LoginPage() {
       navigate(from && from !== '/login' ? from : homePathForUser(signedIn), { replace: true })
     } catch (err) {
       if (err instanceof TotpRequiredError) {
-        // Seconde étape : code TOTP ou code de secours.
         setTotpChallenge(err.challengeToken)
         setError(null)
         return
@@ -270,149 +311,153 @@ export function LoginPage() {
   }
 
   const canSubmit = Boolean(turnstileToken && TURNSTILE_SITE_KEY) && !submitting
-
   const isLogin = screen === 'login'
 
-  const authSwitchLinkClass = cn(
-    'rounded-sm font-medium text-white/90 underline decoration-white/25 decoration-2 underline-offset-[5px]',
-    'outline-none transition-[color,text-decoration-color,text-underline-offset,opacity,transform] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]',
-    'hover:text-white hover:decoration-white/55 hover:underline-offset-[7px]',
-    'active:opacity-90 active:scale-[0.99]',
-    'focus-visible:text-white focus-visible:decoration-white/70 focus-visible:ring-2 focus-visible:ring-white/25 focus-visible:ring-offset-2 focus-visible:ring-offset-[#080808]',
+  const switchLinkClass = cn(
+    'rounded-sm font-medium text-[#1a1a1a] underline decoration-[#d4d4d4] decoration-2 underline-offset-[5px]',
+    'outline-none transition-[color,text-decoration-color] duration-200',
+    'hover:decoration-[var(--brand-orange)]',
+    'focus-visible:ring-2 focus-visible:ring-[color-mix(in_srgb,var(--brand-orange)_28%,transparent)]',
   )
 
   const legalLinkClass = cn(
     'font-medium text-white/75 underline decoration-white/45 decoration-2 underline-offset-[4px]',
-    'outline-none transition-[color,text-decoration-color,text-underline-offset] duration-200',
-    'hover:text-white hover:decoration-white/80 hover:underline-offset-[6px]',
-    'focus-visible:text-white focus-visible:decoration-white/80 focus-visible:ring-2 focus-visible:ring-white/25 focus-visible:ring-offset-2 focus-visible:ring-offset-[#080808]',
+    'outline-none transition-[color,text-decoration-color] duration-200',
+    'hover:text-white hover:decoration-white/80',
+    'focus-visible:ring-2 focus-visible:ring-white/25',
   )
 
-  const authSubmitButtonClass = cn(
-    'h-11 w-full border border-transparent bg-[var(--brand-orange)] text-white transition-colors duration-200',
-    'hover:border-[var(--brand-orange-light)] hover:bg-[var(--brand-orange-light)] hover:text-white hover:[&_svg]:text-white',
-    'focus-visible:ring-[var(--brand-orange)]/40',
-  )
+  const googleErrCode = searchParams.get('error')
+  const googleErr = googleLoginErrorView(googleErrCode)
 
   return (
-    <div className="min-h-svh bg-[#080808] text-white lg:h-svh lg:overflow-hidden">
-      <div className="grid min-h-svh items-center gap-10 px-6 py-8 lg:h-svh lg:min-h-0 lg:grid-cols-[0.82fr_1.18fr] lg:items-stretch lg:pl-24 lg:pr-8">
-        <main className="mx-auto flex w-full max-w-[420px] flex-col justify-center lg:self-center">
-          <div
-            key={screen}
-            className={cn(
-              'origin-top -mt-5 will-change-transform',
-              'motion-reduce:animate-none motion-reduce:opacity-100',
-              'motion-safe:animate-in motion-safe:fade-in-0 motion-safe:zoom-in-[0.988] motion-safe:slide-in-from-bottom-2',
-              'motion-safe:duration-[560ms] motion-safe:ease-[cubic-bezier(0.16,1,0.3,1)]',
-            )}
-          >
-            <header className="mb-8">
-              <AfterLeadLogo className="h-8 w-auto [&_g]:fill-white" />
-              <h1 className="mt-5 text-[1.375rem] font-medium leading-tight tracking-[-0.02em] text-white/95 sm:text-2xl">
-                {isLogin ? 'Sign in' : 'Create an account'}
-              </h1>
-            </header>
+    <div className="relative flex min-h-svh flex-col text-[#1a1a1a]" style={{ background: pageBg }}>
+      <header className="absolute inset-x-0 top-0 z-10 flex items-center px-10 py-10">
+        <AfterLeadLogo onDark className="block h-[22px] w-auto max-w-[132px] shrink-0" />
+      </header>
 
-            {(() => {
-              const errCode = searchParams.get('error')
-              const googleErr = googleLoginErrorView(errCode)
-              if (!googleErr) return null
-              const soft = errCode === 'google_cancelled'
-              return (
-                <div
-                  className={cn(
-                    'mb-4 space-y-2 text-center text-sm',
-                    soft ? 'text-muted-foreground' : 'text-red-400',
-                  )}
-                  role={soft ? 'status' : 'alert'}
-                >
-                  <p>
-                    {googleErr.href && googleErr.hrefLabel
-                      ? googleErr.message
-                          .split(googleErr.hrefLabel)
-                          .flatMap((part, i, arr) =>
-                            i < arr.length - 1
-                              ? [
-                                  part,
-                                  <a
-                                    key={googleErr.href}
-                                    href={googleErr.href}
-                                    target="_blank"
-                                    rel="noopener noreferrer"
-                                    className="font-medium underline underline-offset-2 hover:text-red-300"
-                                  >
-                                    {googleErr.hrefLabel}
-                                  </a>,
-                                ]
-                              : [part],
-                          )
-                      : googleErr.message}
-                  </p>
-                  {googleErr.showSignupCta ? (
-                    <Button
-                      type="button"
-                      variant="outline"
-                      className="h-9 border-white/15 bg-white/[0.04] text-sm font-medium text-white hover:bg-white/[0.08] hover:text-white"
-                      onClick={() => {
-                        window.location.href = `${getApiBase()}/auth/google?intent=signup`
-                      }}
-                    >
-                      <GoogleIcon />
-                      Créer un compte avec Google
-                    </Button>
-                  ) : null}
-                </div>
-              )
-            })()}
+      <main className="relative flex flex-1 items-center justify-center px-4 py-24 sm:px-6">
+        <div
+          aria-hidden
+          className="pointer-events-none absolute left-1/2 top-1/2 h-[420px] w-[420px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-[radial-gradient(circle,color-mix(in_srgb,var(--brand-orange)_22%,transparent)_0%,transparent_68%)] blur-2xl"
+        />
 
-            {totpChallenge ? (
-              <form onSubmit={onTotpSubmit} className="mt-0 space-y-4">
-                <div className="space-y-2">
-                  <label htmlFor="login-totp" className="text-sm font-medium text-white/80">
-                    Code de double authentification
-                  </label>
-                  <Input
-                    id="login-totp"
-                    inputMode="numeric"
-                    autoComplete="one-time-code"
-                    value={totpCode}
-                    onChange={(e) => setTotpCode(e.target.value)}
-                    required
-                    disabled={submitting}
-                    placeholder="123456 ou code de secours"
-                    className="h-11 border-white/10 bg-white/[0.06] text-white placeholder:text-white/35 focus-visible:ring-white/25"
-                  />
-                  <p className="text-sm text-white/50">
-                    Ouvrez votre application d’authentification, ou utilisez un code de secours.
-                  </p>
-                </div>
-                {error ? (
-                  <p className="rounded-md border border-red-400/20 bg-red-500/10 px-3 py-2 text-sm text-red-200" role="alert">
-                    {error}
-                  </p>
-                ) : null}
-                <Button type="submit" className={authSubmitButtonClass} disabled={submitting || !totpCode.trim()}>
-                  {submitting ? 'Vérification…' : 'Vérifier et se connecter'}
-                </Button>
-                <button
+        <AuthCard>
+          <header className="mb-7">
+            <h1 className="text-[26px] font-semibold leading-[1.15] tracking-[-0.035em] text-[#111]">
+              {totpChallenge ? 'Two-factor auth' : isLogin ? 'Log in' : 'Create an account'}
+            </h1>
+            <p className="mt-2 text-[14px] leading-snug text-[#6b6b6b]">
+              {totpChallenge
+                ? 'Enter the code from your authenticator app'
+                : isLogin
+                  ? 'Continue to After Lead'
+                  : 'Set up your After Lead workspace'}
+            </p>
+          </header>
+
+          {googleErr ? (
+            <div
+              className={cn(
+                'mb-4 space-y-2 rounded-2xl border px-3.5 py-2.5 text-[13px]',
+                googleErrCode === 'google_cancelled'
+                  ? 'border-[#ebebeb] bg-[#fafafa] text-[#6b6b6b]'
+                  : 'border-red-200/80 bg-red-50 text-red-700',
+              )}
+              role={googleErrCode === 'google_cancelled' ? 'status' : 'alert'}
+            >
+              <p>
+                {googleErr.href && googleErr.hrefLabel
+                  ? googleErr.message
+                      .split(googleErr.hrefLabel)
+                      .flatMap((part, i, arr) =>
+                        i < arr.length - 1
+                          ? [
+                              part,
+                              <a
+                                key={googleErr.href}
+                                href={googleErr.href}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="font-medium underline underline-offset-2"
+                              >
+                                {googleErr.hrefLabel}
+                              </a>,
+                            ]
+                          : [part],
+                      )
+                  : googleErr.message}
+              </p>
+              {googleErr.showSignupCta ? (
+                <Button
                   type="button"
-                  className="w-full text-center text-sm text-white/60 hover:text-white/90"
+                  variant="outline"
+                  className="h-9 w-full gap-2 rounded-xl border-[#e2e2e2] text-[13px] font-medium"
                   onClick={() => {
-                    setTotpChallenge(null)
-                    setTotpCode('')
-                    setError(null)
+                    window.location.href = `${getApiBase()}/auth/google?intent=signup`
                   }}
                 >
-                  Retour à la connexion
-                </button>
-              </form>
-            ) : isLogin ? (
-              <form onSubmit={onLogin} className="mt-0 space-y-4">
+                  <GoogleIcon />
+                  Créer un compte avec Google
+                </Button>
+              ) : null}
+            </div>
+          ) : null}
+
+          {totpChallenge ? (
+            <form onSubmit={onTotpSubmit} className="space-y-[18px]">
+              <div className="space-y-2">
+                <label htmlFor="login-totp" className={fieldLabelClass}>
+                  Authentication code
+                </label>
+                <Input
+                  id="login-totp"
+                  inputMode="numeric"
+                  autoComplete="one-time-code"
+                  value={totpCode}
+                  onChange={(e) => setTotpCode(e.target.value)}
+                  required
+                  disabled={submitting}
+                  placeholder="123456 or backup code"
+                  className={fieldInputClass}
+                />
+                <p className="text-[12px] text-[#6b6b6b]">
+                  Open your authenticator app, or use a backup code.
+                </p>
+              </div>
+              {error ? (
+                <p
+                  className="rounded-2xl border border-red-200/80 bg-red-50 px-3.5 py-2.5 text-[13px] text-red-700"
+                  role="alert"
+                >
+                  {error}
+                </p>
+              ) : null}
+              <Button
+                type="submit"
+                className={authSubmitButtonClass}
+                disabled={submitting || !totpCode.trim()}
+              >
+                {submitting ? 'Verifying…' : 'Verify and continue'}
+              </Button>
+              <button
+                type="button"
+                className="w-full text-center text-[13px] text-[#6b6b6b] hover:text-[#1a1a1a]"
+                onClick={() => {
+                  setTotpChallenge(null)
+                  setTotpCode('')
+                  setError(null)
+                }}
+              >
+                Back to sign in
+              </button>
+            </form>
+          ) : isLogin ? (
+            <form onSubmit={onLogin} className="space-y-[18px]">
               <SocialAuthButtons action="Sign in" />
 
               <div className="space-y-2">
-                <label htmlFor="login-email" className="text-sm font-medium text-white/80">
+                <label htmlFor="login-email" className={fieldLabelClass}>
                   Email
                 </label>
                 <Input
@@ -425,12 +470,12 @@ export function LoginPage() {
                   disabled={submitting}
                   placeholder="Email"
                   aria-invalid={!!error}
-                  className="h-11 border-white/10 bg-white/[0.06] text-white placeholder:text-white/35 focus-visible:ring-white/25"
+                  className={fieldInputClass}
                 />
               </div>
 
               <div className="space-y-2">
-                <label htmlFor="login-password" className="text-sm font-medium text-white/80">
+                <label htmlFor="login-password" className={fieldLabelClass}>
                   Password
                 </label>
                 <div className="relative">
@@ -445,52 +490,54 @@ export function LoginPage() {
                     disabled={submitting}
                     placeholder="Password"
                     aria-invalid={!!error}
-                    className="h-11 border-white/10 bg-white/[0.06] pr-10 text-white placeholder:text-white/35 focus-visible:ring-white/25"
+                    className={cn(fieldInputClass, 'pr-11')}
                   />
-                  <button
-                    type="button"
-                    className="absolute right-1 top-1/2 inline-flex size-9 -translate-y-1/2 items-center justify-center rounded-md text-white/45 outline-none hover:text-white focus-visible:ring-2 focus-visible:ring-white/25"
+                  <IconButton
+                    icon={
+                      showPassword ? (
+                        <EyeOff className="size-4" aria-hidden />
+                      ) : (
+                        <Eye className="size-4" aria-hidden />
+                      )
+                    }
+                    label={showPassword ? 'Masquer le mot de passe' : 'Afficher le mot de passe'}
+                    variant="ghost"
+                    size="icon"
+                    className="absolute right-1.5 top-1/2 -translate-y-1/2 rounded-xl text-[#8a8a8a] hover:bg-neutral-100 hover:text-[#303030]"
                     onClick={() => setShowPassword((v) => !v)}
-                    aria-label={showPassword ? 'Masquer le mot de passe' : 'Afficher le mot de passe'}
                     aria-pressed={showPassword}
                     disabled={submitting}
-                  >
-                    {showPassword ? (
-                      <EyeOff className="size-4" aria-hidden />
-                    ) : (
-                      <Eye className="size-4" aria-hidden />
-                    )}
-                  </button>
+                  />
                 </div>
               </div>
 
-              <div className="flex items-center justify-between gap-3">
-                <div className="flex items-center gap-2">
+              <div className="flex items-center justify-between gap-3 pt-0.5">
+                <div className="flex items-center gap-2.5">
                   <input
                     id="login-remember"
                     type="checkbox"
                     checked={rememberMe}
                     onChange={(e) => setRememberMe(e.target.checked)}
                     disabled={submitting}
-                    className="size-4 rounded border-white/15 bg-white/[0.06] accent-white"
+                    className="size-4 rounded-[5px] border-[#d4d4d4] accent-[var(--brand-orange)]"
                   />
-                  <label htmlFor="login-remember" className="cursor-pointer text-sm text-white/60">
+                  <label htmlFor="login-remember" className="cursor-pointer text-[13px] text-[#6b6b6b]">
                     Remember me
                   </label>
                 </div>
                 <a
                   href="mailto:contact@afterlead.io?subject=After%20Lead%20-%20Password%20reset"
-                  className={cn(
-                    authSwitchLinkClass,
-                    'shrink-0 text-sm text-white/60 hover:text-white/90',
-                  )}
+                  className="shrink-0 text-[13px] text-[#6b6b6b] underline decoration-[#d4d4d4] underline-offset-[4px] hover:text-[#1a1a1a] hover:decoration-[#1a1a1a]"
                 >
                   Forgot password?
                 </a>
               </div>
 
               {error ? (
-                <p className="rounded-md border border-red-400/20 bg-red-500/10 px-3 py-2 text-sm text-red-200" role="alert">
+                <p
+                  className="rounded-2xl border border-red-200/80 bg-red-50 px-3.5 py-2.5 text-[13px] text-red-700"
+                  role="alert"
+                >
                   {error}
                 </p>
               ) : null}
@@ -504,39 +551,31 @@ export function LoginPage() {
                 error={turnstileError}
               />
 
-              <Button
-                type="submit"
-                className={authSubmitButtonClass}
-                disabled={!canSubmit}
-              >
+              <Button type="submit" className={authSubmitButtonClass} disabled={!canSubmit}>
                 {submitting ? (
                   <>
                     <Loader2 className="size-4 animate-spin" aria-hidden />
                     Signing in...
                   </>
                 ) : (
-                  'Sign in'
+                  'Continue with email'
                 )}
               </Button>
 
-              <p className="text-center text-sm text-white/50">
+              <p className="text-center text-[13px] text-[#6b6b6b]">
                 Don&apos;t have an account?{' '}
-                <button
-                  type="button"
-                  className={authSwitchLinkClass}
-                  onClick={() => switchScreen('register')}
-                >
+                <button type="button" className={switchLinkClass} onClick={() => switchScreen('register')}>
                   Sign up
                 </button>
               </p>
-              </form>
-            ) : (
-              <form onSubmit={onRegister} className="mt-0 space-y-3">
+            </form>
+          ) : (
+            <form onSubmit={onRegister} className="space-y-[14px]">
               <SocialAuthButtons action="Sign up" />
 
               <div className="grid gap-3 sm:grid-cols-2">
-                <div className="space-y-1.5">
-                  <label htmlFor="reg-org" className="text-sm font-medium text-white/80">
+                <div className="space-y-2">
+                  <label htmlFor="reg-org" className={fieldLabelClass}>
                     Organization
                   </label>
                   <Input
@@ -550,13 +589,12 @@ export function LoginPage() {
                     disabled={submitting}
                     placeholder="Organization"
                     aria-invalid={!!error}
-                    className="h-10 border-white/10 bg-white/[0.06] text-white placeholder:text-white/35 focus-visible:ring-white/25"
+                    className={fieldInputClass}
                   />
                 </div>
-
-                <div className="space-y-1.5">
-                  <label htmlFor="reg-name" className="text-sm font-medium text-white/80">
-                    Name
+                <div className="space-y-2">
+                  <label htmlFor="reg-name" className={fieldLabelClass}>
+                    Full name
                   </label>
                   <Input
                     id="reg-name"
@@ -565,14 +603,14 @@ export function LoginPage() {
                     value={fullName}
                     onChange={(e) => setFullName(e.target.value)}
                     disabled={submitting}
-                    placeholder="Name"
-                    className="h-10 border-white/10 bg-white/[0.06] text-white placeholder:text-white/35 focus-visible:ring-white/25"
+                    placeholder="Full name"
+                    className={fieldInputClass}
                   />
                 </div>
               </div>
 
-              <div className="space-y-1.5">
-                <label htmlFor="reg-email" className="text-sm font-medium text-white/80">
+              <div className="space-y-2">
+                <label htmlFor="reg-email" className={fieldLabelClass}>
                   Email
                 </label>
                 <Input
@@ -585,13 +623,13 @@ export function LoginPage() {
                   disabled={submitting}
                   placeholder="Email"
                   aria-invalid={!!error}
-                  className="h-10 border-white/10 bg-white/[0.06] text-white placeholder:text-white/35 focus-visible:ring-white/25"
+                  className={fieldInputClass}
                 />
               </div>
 
               <div className="grid gap-3 sm:grid-cols-2">
-                <div className="space-y-1.5">
-                  <label htmlFor="reg-password" className="text-sm font-medium text-white/80">
+                <div className="space-y-2">
+                  <label htmlFor="reg-password" className={fieldLabelClass}>
                     Password
                   </label>
                   <div className="relative">
@@ -606,27 +644,28 @@ export function LoginPage() {
                       disabled={submitting}
                       placeholder="Password"
                       aria-invalid={!!error}
-                      className="h-10 border-white/10 bg-white/[0.06] pr-10 text-white placeholder:text-white/35 focus-visible:ring-white/25"
+                      className={cn(fieldInputClass, 'pr-11')}
                     />
-                    <button
-                      type="button"
-                      className="absolute right-1 top-1/2 inline-flex size-8 -translate-y-1/2 items-center justify-center rounded-md text-white/45 outline-none hover:text-white focus-visible:ring-2 focus-visible:ring-white/25"
+                    <IconButton
+                      icon={
+                        showPassword ? (
+                          <EyeOff className="size-4" aria-hidden />
+                        ) : (
+                          <Eye className="size-4" aria-hidden />
+                        )
+                      }
+                      label={showPassword ? 'Masquer le mot de passe' : 'Afficher le mot de passe'}
+                      variant="ghost"
+                      size="icon"
+                      className="absolute right-1.5 top-1/2 -translate-y-1/2 rounded-xl text-[#8a8a8a] hover:bg-neutral-100 hover:text-[#303030]"
                       onClick={() => setShowPassword((v) => !v)}
-                      aria-label={showPassword ? 'Masquer le mot de passe' : 'Afficher le mot de passe'}
                       aria-pressed={showPassword}
                       disabled={submitting}
-                    >
-                      {showPassword ? (
-                        <EyeOff className="size-4" aria-hidden />
-                      ) : (
-                        <Eye className="size-4" aria-hidden />
-                      )}
-                    </button>
+                    />
                   </div>
                 </div>
-
-                <div className="space-y-1.5">
-                  <label htmlFor="reg-password2" className="text-sm font-medium text-white/80">
+                <div className="space-y-2">
+                  <label htmlFor="reg-password2" className={fieldLabelClass}>
                     Confirm
                   </label>
                   <Input
@@ -640,27 +679,30 @@ export function LoginPage() {
                     disabled={submitting}
                     placeholder="Confirm"
                     aria-invalid={!!error}
-                    className="h-10 border-white/10 bg-white/[0.06] text-white placeholder:text-white/35 focus-visible:ring-white/25"
+                    className={fieldInputClass}
                   />
                 </div>
               </div>
 
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-2.5 pt-0.5">
                 <input
                   id="reg-remember"
                   type="checkbox"
                   checked={rememberMe}
                   onChange={(e) => setRememberMe(e.target.checked)}
                   disabled={submitting}
-                  className="size-4 rounded border-white/15 bg-white/[0.06] accent-white"
+                  className="size-4 rounded-[5px] border-[#d4d4d4] accent-[var(--brand-orange)]"
                 />
-                <label htmlFor="reg-remember" className="cursor-pointer text-sm text-white/60">
+                <label htmlFor="reg-remember" className="cursor-pointer text-[13px] text-[#6b6b6b]">
                   Remember me on this device
                 </label>
               </div>
 
               {error ? (
-                <p className="rounded-md border border-red-400/20 bg-red-500/10 px-3 py-2 text-sm text-red-200" role="alert">
+                <p
+                  className="rounded-2xl border border-red-200/80 bg-red-50 px-3.5 py-2.5 text-[13px] text-red-700"
+                  role="alert"
+                >
                   {error}
                 </p>
               ) : null}
@@ -674,70 +716,48 @@ export function LoginPage() {
                 error={turnstileError}
               />
 
-              <Button
-                type="submit"
-                className={authSubmitButtonClass}
-                disabled={!canSubmit}
-              >
+              <Button type="submit" className={authSubmitButtonClass} disabled={!canSubmit}>
                 {submitting ? (
                   <>
                     <Loader2 className="size-4 animate-spin" aria-hidden />
                     Creating account...
                   </>
                 ) : (
-                  'Sign up'
+                  'Create account'
                 )}
               </Button>
 
-              <p className="text-center text-sm text-white/50">
-                Already have account?{' '}
-                <button
-                  type="button"
-                  className={authSwitchLinkClass}
-                  onClick={() => switchScreen('login')}
-                >
+              <p className="text-center text-[13px] text-[#6b6b6b]">
+                Already have an account?{' '}
+                <button type="button" className={switchLinkClass} onClick={() => switchScreen('login')}>
                   Sign in
                 </button>
               </p>
-              </form>
-            )}
-          </div>
+            </form>
+          )}
 
-          <p className="mt-8 text-center text-xs leading-relaxed text-white/45">
-            By continuing, I agree to After Lead&apos;s{' '}
-            {(['terms', 'privacy'] as const).map((doc, index) => (
-              <span key={doc}>
-                {index > 0 ? ' and ' : null}
-                <button
-                  type="button"
-                  className={legalLinkClass}
-                  onClick={() => setLegalDoc(doc)}
-                >
-                  {loginLegalDocLabel(doc)}
-                </button>
-              </span>
-            ))}
-            .
-          </p>
-        </main>
+        </AuthCard>
+      </main>
 
-        <LoginLegalModal
-          doc={legalDoc}
-          onOpenChange={(open) => {
-            if (!open) setLegalDoc(null)
-          }}
-        />
+      <footer className="relative z-10 px-6 pb-8 pt-2 text-center text-[11px] leading-relaxed text-white/45">
+        By continuing, I agree to After Lead&apos;s{' '}
+        {(['terms', 'privacy'] as const).map((doc, index) => (
+          <span key={doc}>
+            {index > 0 ? ' and ' : null}
+            <button type="button" className={legalLinkClass} onClick={() => setLegalDoc(doc)}>
+              {loginLegalDocLabel(doc)}
+            </button>
+          </span>
+        ))}
+        .
+      </footer>
 
-        <aside className="relative hidden min-h-[calc(100svh-4rem)] overflow-hidden rounded-3xl bg-[#1a1a1a] lg:block">
-          <img
-            src="/img/login-hero.avif"
-            alt=""
-            className="absolute inset-0 size-full object-cover"
-            decoding="async"
-          />
-          <div className="absolute inset-0 bg-gradient-to-t from-black/35 via-transparent to-black/10" />
-        </aside>
-      </div>
+      <LoginLegalModal
+        doc={legalDoc}
+        onOpenChange={(open) => {
+          if (!open) setLegalDoc(null)
+        }}
+      />
     </div>
   )
 }
