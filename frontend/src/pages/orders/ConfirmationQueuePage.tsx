@@ -28,6 +28,7 @@ import {
   Play,
   Plus,
   Printer,
+  Settings2,
   ShoppingBag,
   SkipForward,
   Sparkles,
@@ -2809,66 +2810,131 @@ export function ConfirmationQueuePage() {
       ) : null}
 
       <Dialog open={offersOpen} onOpenChange={setOffersOpen}>
-        <DialogContent className="max-w-md">
-          <DialogHeader>
-            <DialogTitle>Proposer une offre</DialogTitle>
-            <DialogDescription>
-              Compléments et packs configurés pour les produits du panier.
+        <DialogContent className="gap-0 overflow-hidden p-0 sm:max-w-[440px]">
+          <DialogHeader className="space-y-1 border-b border-neutral-100 px-5 py-4 dark:border-white/10">
+            <DialogTitle className="flex items-center gap-2 text-[16px] font-semibold tracking-[-0.02em]">
+              <span className="inline-flex size-8 items-center justify-center rounded-xl bg-[color-mix(in_srgb,var(--brand-orange)_14%,transparent)] text-[var(--brand-orange)]">
+                <Sparkles className="size-4" />
+              </span>
+              Proposer une offre
+            </DialogTitle>
+            <DialogDescription className="text-[13px] text-neutral-500">
+              Ajoutez un complément ou un pack au panier en un clic.
             </DialogDescription>
           </DialogHeader>
-          {offersLoading ? (
-            <p className="flex items-center gap-2 text-[13px] text-neutral-500">
-              <Loader2 className="size-4 animate-spin" /> Chargement…
-            </p>
-          ) : offers.length === 0 ? (
-            <p className="text-[13px] text-neutral-500">
-              Aucune offre configurée pour ce panier. Définissez-les dans Réglages → Confirmation →
-              Points & primes (produits complémentaires).
-            </p>
-          ) : (
-            <ul className="max-h-72 space-y-2 overflow-auto">
-              {offers.map((o) => (
-                <li key={o.id}>
-                  <button
-                    type="button"
-                    disabled={!o.variant || busy}
-                    onClick={() => addOfferLine(o)}
-                    className="flex w-full items-center gap-3 rounded-lg border border-neutral-200 px-3 py-2 text-start transition-colors hover:bg-neutral-50 disabled:opacity-50 dark:border-white/10 dark:hover:bg-white/[0.04]"
+
+          <div className="px-5 py-4">
+            {offersLoading ? (
+              <div className="space-y-2.5" aria-busy="true">
+                {[0, 1, 2].map((i) => (
+                  <div
+                    key={i}
+                    className="flex items-center gap-3 rounded-xl border border-neutral-100 p-3 dark:border-white/10"
                   >
-                    {o.variant?.imageUrl ? (
-                      <img
-                        src={o.variant.imageUrl}
-                        alt=""
-                        className="size-10 shrink-0 rounded-md object-cover"
-                      />
-                    ) : (
-                      <span className="inline-flex size-10 shrink-0 items-center justify-center rounded-md bg-neutral-100 dark:bg-white/10">
-                        <Package className="size-4 text-neutral-400" />
-                      </span>
-                    )}
-                    <span className="min-w-0 flex-1">
-                      <span className="block truncate text-[13px] font-medium">
-                        {o.label || o.variant?.title || 'Offre'}
-                      </span>
-                      {o.variant ? (
-                        <span className="text-[12px] tabular-nums text-neutral-500">
-                          {money(o.variant.unitPrice, order?.currency ?? 'TND')}
-                        </span>
-                      ) : (
-                        <span className="text-[12px] text-red-600">Variante introuvable</span>
+                    <div className="size-12 animate-pulse rounded-lg bg-neutral-100 dark:bg-white/10" />
+                    <div className="min-w-0 flex-1 space-y-2">
+                      <div className="h-3.5 w-2/3 animate-pulse rounded bg-neutral-100 dark:bg-white/10" />
+                      <div className="h-3 w-1/3 animate-pulse rounded bg-neutral-50 dark:bg-white/[0.06]" />
+                    </div>
+                  </div>
+                ))}
+              </div>
+            ) : offers.length === 0 ? (
+              <div className="flex flex-col items-center px-2 py-6 text-center">
+                <div className="relative mb-4">
+                  <div
+                    aria-hidden
+                    className="absolute inset-0 rounded-full bg-[color-mix(in_srgb,var(--brand-orange)_18%,transparent)] blur-xl"
+                  />
+                  <div className="relative inline-flex size-16 items-center justify-center rounded-2xl border border-neutral-200/80 bg-gradient-to-b from-white to-neutral-50 shadow-[0_1px_0_rgba(255,255,255,0.8)_inset,0_8px_24px_rgba(0,0,0,0.06)] dark:border-white/10 dark:from-neutral-900 dark:to-neutral-950">
+                    <ShoppingBag className="size-7 text-neutral-400 dark:text-neutral-500" />
+                  </div>
+                </div>
+                <p className="text-[15px] font-semibold tracking-[-0.02em] text-neutral-900 dark:text-white">
+                  Aucune offre pour ce panier
+                </p>
+                <p className="mt-1.5 max-w-[300px] text-[13px] leading-relaxed text-neutral-500">
+                  Reliez des produits complémentaires aux articles du panier pour les proposer
+                  pendant l’appel.
+                </p>
+                <div className="mt-5 flex w-full flex-col gap-2 sm:flex-row sm:justify-center">
+                  <Button type="button" asChild className="gap-2">
+                    <Link to="/app/settings/confirmation" onClick={() => setOffersOpen(false)}>
+                      <Settings2 className="size-3.5" />
+                      Configurer les offres
+                    </Link>
+                  </Button>
+                  <Button type="button" variant="outline" onClick={() => setOffersOpen(false)}>
+                    Plus tard
+                  </Button>
+                </div>
+                <p className="mt-4 text-[11px] leading-snug text-neutral-400">
+                  Réglages → Confirmation → Points &amp; primes
+                </p>
+              </div>
+            ) : (
+              <ul className="max-h-[min(52vh,360px)] space-y-2 overflow-auto pe-0.5">
+                {offers.map((o) => (
+                  <li key={o.id}>
+                    <button
+                      type="button"
+                      disabled={!o.variant || busy}
+                      onClick={() => addOfferLine(o)}
+                      className={cn(
+                        'group flex w-full items-center gap-3 rounded-xl border border-neutral-200/90 bg-white p-2.5 text-start',
+                        'shadow-[0_1px_0_rgba(0,0,0,0.02)] transition-[transform,background-color,border-color,box-shadow] duration-150',
+                        'hover:border-neutral-300 hover:bg-neutral-50/80 hover:shadow-sm active:scale-[0.99]',
+                        'disabled:opacity-50 disabled:hover:border-neutral-200/90 disabled:hover:bg-white disabled:hover:shadow-none disabled:active:scale-100',
+                        'dark:border-white/10 dark:bg-white/[0.02] dark:hover:bg-white/[0.05]',
                       )}
-                    </span>
-                    <Plus className="size-4 shrink-0 text-emerald-600" />
-                  </button>
-                </li>
-              ))}
-            </ul>
-          )}
-          <DialogFooter>
-            <Button type="button" variant="outline" onClick={() => setOffersOpen(false)}>
-              Fermer
-            </Button>
-          </DialogFooter>
+                    >
+                      {o.variant?.imageUrl ? (
+                        <img
+                          src={o.variant.imageUrl}
+                          alt=""
+                          className="size-12 shrink-0 rounded-lg object-cover ring-1 ring-black/5"
+                        />
+                      ) : (
+                        <span className="inline-flex size-12 shrink-0 items-center justify-center rounded-lg bg-neutral-100 ring-1 ring-black/5 dark:bg-white/10">
+                          <Package className="size-5 text-neutral-400" />
+                        </span>
+                      )}
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate text-[13px] font-semibold tracking-[-0.01em] text-neutral-900 dark:text-white">
+                          {o.label || o.variant?.title || 'Offre'}
+                        </span>
+                        {o.sourceProductTitle ? (
+                          <span className="mt-0.5 block truncate text-[11px] text-neutral-400">
+                            Pour {o.sourceProductTitle}
+                          </span>
+                        ) : null}
+                        {o.variant ? (
+                          <span className="mt-0.5 block text-[12px] font-medium tabular-nums text-neutral-600 dark:text-neutral-300">
+                            {money(o.variant.unitPrice, order?.currency ?? 'TND')}
+                          </span>
+                        ) : (
+                          <span className="mt-0.5 block text-[12px] text-red-600">
+                            Variante introuvable
+                          </span>
+                        )}
+                      </span>
+                      <span className="inline-flex size-8 shrink-0 items-center justify-center rounded-full bg-emerald-50 text-emerald-700 transition-colors group-hover:bg-emerald-100 dark:bg-emerald-950/50 dark:text-emerald-300 dark:group-hover:bg-emerald-900/60">
+                        <Plus className="size-4" />
+                      </span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+
+          {offers.length > 0 && !offersLoading ? (
+            <DialogFooter className="border-t border-neutral-100 px-5 py-3 dark:border-white/10">
+              <Button type="button" variant="outline" onClick={() => setOffersOpen(false)}>
+                Fermer
+              </Button>
+            </DialogFooter>
+          ) : null}
         </DialogContent>
       </Dialog>
 
