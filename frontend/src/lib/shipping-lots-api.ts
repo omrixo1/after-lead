@@ -197,6 +197,7 @@ export function verifyLotContents(
   token: string,
   lotId: string,
   scannedOrderIds: string[],
+  opts?: { detachMissing?: boolean; manifestId?: string | null },
 ) {
   return apiFetch<{
     lotId: string
@@ -206,10 +207,16 @@ export function verifyLotContents(
     complete: boolean
     missing: Array<{ id: string; ref: string | null; customerName: string }>
     extra: Array<{ id: string; ref: string | null; customerName: string }>
+    detached: Array<{ id: string; ref: string | null; customerName: string }>
+    alert: string | null
   }>(`/shipping/lots/${encodeURIComponent(lotId)}/verify-contents`, {
     token,
     method: 'POST',
-    body: JSON.stringify({ scannedOrderIds }),
+    body: JSON.stringify({
+      scannedOrderIds,
+      detachMissing: opts?.detachMissing === true,
+      manifestId: opts?.manifestId,
+    }),
   })
 }
 

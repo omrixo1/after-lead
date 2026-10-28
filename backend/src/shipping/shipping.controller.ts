@@ -740,13 +740,23 @@ export class ShippingController {
   async verifyLotContents(
     @Req() req: AuthedRequest,
     @Param('id') id: string,
-    @Body() body: { scannedOrderIds: string[] },
+    @Body()
+    body: {
+      scannedOrderIds: string[]
+      detachMissing?: boolean
+      manifestId?: string | null
+    },
   ) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
     return this.lots.verifyContents(
       tenantId,
       id,
       Array.isArray(body.scannedOrderIds) ? body.scannedOrderIds : [],
+      {
+        detachMissing: body.detachMissing === true,
+        actorUserId: req.user.sub,
+        manifestId: body.manifestId,
+      },
     )
   }
 

@@ -30,11 +30,13 @@ import {
   type ScanVerifyResult,
 } from '@/lib/shipping-api'
 import {
+  addLotToManifest,
   attachOrdersToLot,
   closeShipmentLot,
   createShipmentLot,
   ensureLotForOrder,
   fetchLotPrintData,
+  verifyLotContents,
   type ShipmentLotRow,
 } from '@/lib/shipping-lots-api'
 import { ApiError } from '@/lib/api'
@@ -66,6 +68,8 @@ function verificationLabel(v: ScanVerification, message: string) {
   switch (v) {
     case 'ok':
       return { text: '✓ OK', tone: 'ok' as const }
+    case 'lot':
+      return { text: message || 'Lot', tone: 'ok' as const }
     case 'already_ready':
       return { text: message || 'Déjà prête à expédier', tone: 'warn' as const }
     case 'revoked':
@@ -105,6 +109,13 @@ export function ScanBatchModal({
   const [lotsEnabled, setLotsEnabled] = useState(false)
   const [currentLot, setCurrentLot] = useState<ShipmentLotRow | null>(null)
   const [lotNotice, setLotNotice] = useState<string | null>(null)
+  /** Lots ajoutés au manifeste (pour « Vérifier le contenu »). */
+  const [manifestLots, setManifestLots] = useState<
+    Array<{ lotId: string; ref: string; orderIds: string[] }>
+  >([])
+  const [verifyLotId, setVerifyLotId] = useState<string | null>(null)
+  const [verifyScanned, setVerifyScanned] = useState<string[]>([])
+  const [verifyResult, setVerifyResult] = useState<string | null>(null)
 
   useEffect(() => {
     if (!open || !token || mode !== 'pack') return
@@ -253,7 +264,12 @@ export function ScanBatchModal({
     async (raw: string, opts?: { force?: boolean }) => {
       if (!token || !open) return
       const parsed = parseScanRaw(raw)
-      const dedupeKey = parsed.orderToken || parsed.manifestToken || parsed.lookup || raw.trim()
+      const dedupeKey =
+        parsed.lotToken ||
+        parsed.orderToken ||
+        parsed.manifestToken ||
+        parsed.lookup ||
+        raw.trim()
       const now = Date.now()
       if (
         !opts?.force &&
@@ -269,7 +285,74 @@ export function ScanBatchModal({
       lastDecodedRef.current = { key: dedupeKey, at: now }
       setBusy(true)
       try {
+        // Mode vérification contenu d’un lot : on accumulate les scans commande.
+        if (mode === 'manifest' && verifyLotId && !parsed.lotToken) {
+          const res = await verifyScan(token, { raw, context: mode })
+          if (res.verification === 'ok' && res.orderId) {
+            setVerifyScanned((prev) =>
+              prev.includes(res.orderId!) ? prev : [...prev, res.orderId!],
+            )
+            scanBeep('ok')
+            setFlashZone('ok')
+            setStatusMsg(`Contrôle lot · ${res.externalNumber || res.orderId}`)
+          } else {
+            addOrFlash(res)
+          }
+          return
+        }
+
         const res = await verifyScan(token, { raw, context: mode })
+
+        // Manifeste : QR lot → ajoute toutes les commandes immédiatement.
+        if (mode === 'manifest' && res.verification === 'lot' && res.lotId && manifestId) {
+          try {
+            const added = await addLotToManifest(token, manifestId, res.lotId)
+            scanBeep(added.failed.length ? 'warn' : 'ok')
+            setFlashZone(added.failed.length ? 'warn' : 'ok')
+            const note = [
+              `Lot ${added.ref} · ${added.ok.length}/${added.total} ajouté(s)`,
+              added.failed.length ? `${added.failed.length} échec(s)` : null,
+            ]
+              .filter(Boolean)
+              .join(' · ')
+            setStatusMsg(note)
+            setActionNotice(note)
+            setManifestLots((prev) =>
+              prev.some((l) => l.lotId === added.lotId)
+                ? prev
+                : [
+                    ...prev,
+                    {
+                      lotId: added.lotId,
+                      ref: added.ref,
+                      orderIds: added.ok.map((o) => o.orderId),
+                    },
+                  ],
+            )
+            // Affiche une ligne résumé lot + retire les commandes déjà listées.
+            const lotRow: ScanBatchRow = {
+              ...res,
+              id: `lot-${added.lotId}`,
+              at: Date.now(),
+              externalNumber: added.ref,
+              customerName: `${added.ok.length} colis`,
+              message: note,
+            }
+            onRowsChange((prev) => {
+              const withoutDupOrders = prev.filter(
+                (r) => !r.orderId || !added.ok.some((o) => o.orderId === r.orderId),
+              )
+              return [lotRow, ...withoutDupOrders.filter((r) => r.lotId !== added.lotId)]
+            })
+            onApplied?.({ action: 'add_to_manifest', okCount: added.ok.length })
+          } catch (e) {
+            scanBeep('err')
+            setFlashZone('err')
+            setStatusMsg(userFacingScanError(e))
+          }
+          return
+        }
+
         addOrFlash(res)
       } catch (e) {
         if (import.meta.env.DEV) console.warn('[scan verify]', e)
@@ -283,7 +366,7 @@ export function ScanBatchModal({
         setBusy(false)
       }
     },
-    [addOrFlash, mode, open, token],
+    [addOrFlash, mode, open, token, manifestId, verifyLotId, onApplied, onRowsChange],
   )
 
   processRawRef.current = processRaw
@@ -694,6 +777,66 @@ export function ScanBatchModal({
                 >
                   Ajouter au manifeste ({okIds.length})
                 </button>
+                {manifestLots.map((lot) => (
+                  <button
+                    key={lot.lotId}
+                    type="button"
+                    disabled={busy || !token}
+                    onClick={() => {
+                      setVerifyLotId(lot.lotId)
+                      setVerifyScanned([])
+                      setVerifyResult(null)
+                      setStatusMsg(`Contrôle ${lot.ref} — scannez chaque colis`)
+                    }}
+                    className="inline-flex h-9 items-center rounded-lg border border-amber-200 bg-amber-50 px-3 text-[13px] font-medium text-amber-900 disabled:opacity-40 dark:border-amber-900/40 dark:bg-amber-950/30 dark:text-amber-100"
+                  >
+                    Vérifier le contenu · {lot.ref}
+                  </button>
+                ))}
+                {verifyLotId ? (
+                  <button
+                    type="button"
+                    disabled={busy || !token}
+                    onClick={() => {
+                      if (!token) return
+                      void verifyLotContents(token, verifyLotId, verifyScanned, {
+                        detachMissing: true,
+                        manifestId,
+                      })
+                        .then((res) => {
+                          const msg = res.complete
+                            ? `${res.ref} complet`
+                            : `${res.ref} · ${res.detached.length} manquant(s) détaché(s)${res.alert ? ` — ${res.alert}` : ''}`
+                          setVerifyResult(msg)
+                          setActionNotice(msg)
+                          setStatusMsg(msg)
+                          if (!res.complete) scanBeep('warn')
+                          else scanBeep('ok')
+                          setVerifyLotId(null)
+                          setVerifyScanned([])
+                          setManifestLots((prev) =>
+                            prev.map((l) =>
+                              l.lotId === res.lotId
+                                ? {
+                                    ...l,
+                                    orderIds: l.orderIds.filter(
+                                      (id) => !res.detached.some((d) => d.id === id),
+                                    ),
+                                  }
+                                : l,
+                            ),
+                          )
+                        })
+                        .catch((e) => setActionNotice(userFacingScanError(e)))
+                    }}
+                    className="inline-flex h-9 items-center rounded-lg border border-neutral-200 px-3 text-[13px] font-medium disabled:opacity-40 dark:border-white/10"
+                  >
+                    Terminer contrôle ({verifyScanned.length})
+                  </button>
+                ) : null}
+                {verifyResult ? (
+                  <span className="text-[12px] text-amber-800 dark:text-amber-200">{verifyResult}</span>
+                ) : null}
               </>
             ) : null}
             {mode === 'returns' ? (

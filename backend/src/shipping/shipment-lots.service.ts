@@ -671,11 +671,20 @@ export class ShipmentLotsService {
     await this.audit(tenantId, null, 'lot.done', lot.id, {})
   }
 
-  /** Contenu du lot pour vérification manifeste (manquants / en trop). */
+  /**
+   * Vérifier le contenu d’un lot (scan colis).
+   * Si `detachMissing` : les manquants sont détachés du lot, restent READY_TO_SHIP,
+   * retirés du manifeste lié, avec alerte `shipmentLastError`.
+   */
   async verifyContents(
     tenantId: string,
     lotId: string,
     scannedOrderIds: string[],
+    opts?: {
+      detachMissing?: boolean
+      actorUserId?: string | null
+      manifestId?: string | null
+    },
   ) {
     const lot = await this.prisma.shipmentLot.findFirst({
       where: { id: lotId, tenantId },
@@ -697,6 +706,39 @@ export class ShipmentLotsService {
             select: { id: true, externalNumber: true, customerName: true },
           })
         : []
+
+    const alert = `Manquant au contrôle lot ${lot.ref}`
+    let detached: Array<{ id: string; ref: string | null; customerName: string }> = []
+
+    if (opts?.detachMissing && missing.length > 0) {
+      const missingIds = missing.map((o) => o.id)
+      await this.prisma.$transaction(async (tx) => {
+        await tx.order.updateMany({
+          where: { tenantId, id: { in: missingIds }, lotId: lot.id },
+          data: {
+            lotId: null,
+            lotBoxIndex: null,
+            shipmentLastError: alert,
+          },
+        })
+        const manifestId = opts.manifestId ?? lot.manifestId
+        if (manifestId) {
+          await tx.shippingManifestItem.deleteMany({
+            where: { manifestId, orderId: { in: missingIds } },
+          })
+        }
+      })
+      detached = missing.map((o) => ({
+        id: o.id,
+        ref: o.externalNumber,
+        customerName: o.customerName,
+      }))
+      await this.audit(tenantId, opts.actorUserId, 'lot.verify_detach', lot.id, {
+        missingIds,
+        alert,
+      })
+    }
+
     return {
       lotId: lot.id,
       ref: lot.ref,
@@ -713,6 +755,8 @@ export class ShipmentLotsService {
         ref: o.externalNumber,
         customerName: o.customerName,
       })),
+      detached,
+      alert: detached.length ? alert : null,
     }
   }
 

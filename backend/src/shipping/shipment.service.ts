@@ -78,6 +78,7 @@ export type PrepareResult = SyncResult & {
 
 export type ScanVerification =
   | 'ok'
+  | 'lot'
   | 'revoked'
   | 'cancelled'
   | 'already_ready'
@@ -89,6 +90,10 @@ export type ScanVerifyResult = {
   message: string
   raw: string
   orderId?: string
+  lotId?: string
+  lotRef?: string
+  orderCount?: number
+  orderIds?: string[]
   externalNumber?: string | null
   customerName?: string | null
   phone?: string | null
@@ -662,6 +667,38 @@ export class ShipmentService {
     let phase = 'parse'
 
     try {
+      if (parsed.lotToken) {
+        phase = 'lot_token'
+        const hit = await this.scanTokens.lookupLotToken(parsed.lotToken)
+        if (hit.state === 'unknown') {
+          return { verification: 'not_found', message: 'QR lot inconnu', raw: q }
+        }
+        if (hit.tenantId !== tenantId) {
+          return { verification: 'not_found', message: 'Code inconnu', raw: q }
+        }
+        if (hit.state === 'revoked') {
+          return {
+            verification: 'revoked',
+            message: 'Lot annulé / QR révoqué',
+            raw: q,
+            lotId: hit.lotId,
+          }
+        }
+        const orders = await this.prisma.order.findMany({
+          where: { tenantId, lotId: hit.lotId },
+          select: { id: true },
+        })
+        return {
+          verification: 'lot',
+          message: `Lot ${hit.ref} · ${orders.length} colis`,
+          raw: q,
+          lotId: hit.lotId,
+          lotRef: hit.ref,
+          orderCount: orders.length,
+          orderIds: orders.map((o) => o.id),
+        }
+      }
+
       if (parsed.orderToken) {
         phase = 'token_lookup'
         const hit = await this.scanTokens.lookupToken(parsed.orderToken)

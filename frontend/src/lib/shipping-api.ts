@@ -513,6 +513,7 @@ export const printPdfBlob = downloadPdfBlob
 
 export type ScanVerification =
   | 'ok'
+  | 'lot'
   | 'revoked'
   | 'cancelled'
   | 'already_ready'
@@ -524,6 +525,10 @@ export type ScanVerifyResult = {
   message: string
   raw: string
   orderId?: string
+  lotId?: string
+  lotRef?: string
+  orderCount?: number
+  orderIds?: string[]
   externalNumber?: string | null
   customerName?: string | null
   phone?: string | null

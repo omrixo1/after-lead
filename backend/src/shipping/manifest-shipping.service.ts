@@ -127,6 +127,8 @@ export class ManifestShippingService {
     manifestId: string
     orderId: string
     scannedById?: string
+    /** Appel interne depuis addLot — ne change pas le message de dédup. */
+    viaLotRef?: string | null
   }) {
     const manifest = await this.prisma.shippingManifest.findFirst({
       where: { id: args.manifestId, tenantId: args.tenantId },
@@ -146,6 +148,8 @@ export class ManifestShippingService {
         trackingNumber: true,
         warehouseId: true,
         carrierAccountId: true,
+        lotId: true,
+        lot: { select: { id: true, ref: true, manifestId: true } },
       },
     })
     if (!order) throw new NotFoundException('Commande introuvable')
@@ -174,7 +178,13 @@ export class ManifestShippingService {
         manifestId_orderId: { manifestId: args.manifestId, orderId: args.orderId },
       },
     })
-    if (dup) throw new BadRequestException('Déjà sur ce manifeste')
+    if (dup) {
+      // Déjà présent via son lot scanné sur ce manifeste.
+      if (order.lot?.manifestId === args.manifestId) {
+        throw new BadRequestException(`Déjà inclus via ${order.lot.ref}`)
+      }
+      throw new BadRequestException('Déjà sur ce manifeste')
+    }
 
     return this.prisma.shippingManifestItem.create({
       data: {
@@ -192,14 +202,47 @@ export class ManifestShippingService {
     lotId: string
     scannedById?: string
   }) {
+    const manifest = await this.prisma.shippingManifest.findFirst({
+      where: { id: args.manifestId, tenantId: args.tenantId },
+    })
+    if (!manifest) throw new NotFoundException('Manifeste introuvable')
+    if (manifest.locked || manifest.status !== ShippingManifestStatus.OPEN) {
+      throw new BadRequestException('Manifeste verrouillé')
+    }
+
     const lot = await this.prisma.shipmentLot.findFirst({
       where: { id: args.lotId, tenantId: args.tenantId },
-      include: { orders: { select: { id: true } } },
+      include: {
+        orders: { select: { id: true } },
+        carrierAccount: { select: { name: true } },
+      },
     })
     if (!lot) throw new NotFoundException('Lot introuvable')
     if (lot.orders.length === 0) {
       throw new BadRequestException('Lot vide')
     }
+    if (
+      manifest.carrierAccountId &&
+      lot.carrierAccountId &&
+      manifest.carrierAccountId !== lot.carrierAccountId
+    ) {
+      const name = lot.carrierAccount?.name || 'un autre transporteur'
+      throw new BadRequestException(`Transporteur différent du manifeste (${name})`)
+    }
+    if (
+      manifest.warehouseId &&
+      lot.warehouseId &&
+      manifest.warehouseId !== lot.warehouseId
+    ) {
+      throw new BadRequestException('Entrepôt différent du manifeste')
+    }
+
+    // Lier le lot avant les items pour que la dédup « via LOT-… » fonctionne.
+    await this.prisma.shipmentLot.update({
+      where: { id: lot.id },
+      data: { manifestId: args.manifestId },
+    })
+
     const ok: Array<{ orderId: string }> = []
     const failed: Array<{ orderId: string; reason: string }> = []
     for (const order of lot.orders) {
@@ -209,6 +252,7 @@ export class ManifestShippingService {
           manifestId: args.manifestId,
           orderId: order.id,
           scannedById: args.scannedById,
+          viaLotRef: lot.ref,
         })
         ok.push({ orderId: order.id })
       } catch (err) {
@@ -218,10 +262,6 @@ export class ManifestShippingService {
         })
       }
     }
-    await this.prisma.shipmentLot.update({
-      where: { id: lot.id },
-      data: { manifestId: args.manifestId },
-    })
     return {
       lotId: lot.id,
       ref: lot.ref,
