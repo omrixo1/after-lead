@@ -686,11 +686,20 @@ export class ShipmentService {
         }
         const orders = await this.prisma.order.findMany({
           where: { tenantId, lotId: hit.lotId },
-          select: { id: true },
+          select: { id: true, lotRemovalRequiredAt: true, externalNumber: true },
         })
+        const flagged = orders.filter((o) => o.lotRemovalRequiredAt)
+        const flaggedRefs = flagged
+          .map((o) => o.externalNumber || o.id.slice(0, 8))
+          .slice(0, 5)
+          .join(', ')
+        const base = `Lot ${hit.ref} · ${orders.length} colis`
+        const warn = flagged.length
+          ? ` — Retirer du carton : ${flaggedRefs}${flagged.length > 5 ? '…' : ''}`
+          : ''
         return {
           verification: 'lot',
-          message: `Lot ${hit.ref} · ${orders.length} colis`,
+          message: `${base}${warn}`,
           raw: q,
           lotId: hit.lotId,
           lotRef: hit.ref,

@@ -75,11 +75,22 @@ export class ScanResolveService {
       if (hit.state === 'revoked') {
         return { kind: 'revoked', lotId: hit.lotId, message: 'Lot annulé / QR révoqué' }
       }
+      const flagged = await this.prisma.order.findMany({
+        where: {
+          tenantId: args.tenantId,
+          lotId: hit.lotId,
+          lotRemovalRequiredAt: { not: null },
+        },
+        select: { externalNumber: true, id: true },
+        take: 5,
+      })
+      const refs = flagged.map((o) => o.externalNumber || o.id.slice(0, 8)).join(', ')
+      const warn = flagged.length ? ` — Retirer du carton : ${refs}` : ''
       return {
         kind: 'lot',
         lotId: hit.lotId,
         lotRef: hit.ref,
-        message: `Lot ${hit.ref}`,
+        message: `Lot ${hit.ref}${warn}`,
         suggestedAction:
           args.context === 'manifest' ? 'add_lot_to_manifest' : 'view_lot',
       }

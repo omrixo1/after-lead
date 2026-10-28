@@ -84,6 +84,7 @@ import { WooCommerceAdapter } from './providers/woocommerce/woocommerce.adapter'
     PublicApiUrlService,
     ShopifyAdapter,
     AppsObservabilityService,
+    NotificationsModule,
   ],
 })
 export class AppsModule {}

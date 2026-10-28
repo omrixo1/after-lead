@@ -11,6 +11,7 @@ import { PrismaService } from '../prisma/prisma.service'
 import { ScanTokenService } from '../scan/scan-token.service'
 import { LabelPdfService } from './label-pdf.service'
 import { ShippingSettingsService } from './shipping-settings.service'
+import { ShipmentLotsService } from './shipment-lots.service'
 
 @Injectable()
 export class ManifestShippingService {
@@ -20,6 +21,7 @@ export class ManifestShippingService {
     private readonly transitions: OrderTransitionService,
     private readonly labels: LabelPdfService,
     private readonly shippingSettings: ShippingSettingsService,
+    private readonly lots: ShipmentLotsService,
   ) {}
 
   async list(tenantId: string) {
@@ -225,6 +227,7 @@ export class ManifestShippingService {
     if (lot.orders.length === 0) {
       throw new BadRequestException('Lot vide')
     }
+    await this.lots.assertNoFlaggedOrders(args.tenantId, lot.id)
     if (
       manifest.carrierAccountId &&
       lot.carrierAccountId &&
@@ -293,20 +296,23 @@ export class ManifestShippingService {
     }
 
     const settings = await this.shippingSettings.getSettings(tenantId)
+    const orderIds = manifest.items.map((i) => i.orderId)
+    const linkedLots = await this.prisma.shipmentLot.findMany({
+      where: {
+        tenantId,
+        OR: [
+          { manifestId },
+          { orders: { some: { id: { in: orderIds } } } },
+        ],
+        status: { in: ['OPEN', 'CLOSED', 'HANDED_OVER'] },
+      },
+      select: { id: true, ref: true, contentsVerifiedAt: true },
+    })
+    for (const lot of linkedLots) {
+      await this.lots.assertNoFlaggedOrders(tenantId, lot.id)
+    }
     if (settings.lotsVerifyRequiredOnPickup) {
-      const orderIds = manifest.items.map((i) => i.orderId)
-      const lots = await this.prisma.shipmentLot.findMany({
-        where: {
-          tenantId,
-          OR: [
-            { manifestId },
-            { orders: { some: { id: { in: orderIds } } } },
-          ],
-          status: { in: ['OPEN', 'CLOSED', 'HANDED_OVER'] },
-        },
-        select: { id: true, ref: true, contentsVerifiedAt: true },
-      })
-      const unverified = lots.filter((l) => !l.contentsVerifiedAt)
+      const unverified = linkedLots.filter((l) => !l.contentsVerifiedAt)
       if (unverified.length > 0) {
         throw new BadRequestException(
           `Vérification du contenu obligatoire : ${unverified.map((l) => l.ref).join(', ')}`,

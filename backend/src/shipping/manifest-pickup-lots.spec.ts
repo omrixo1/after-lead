@@ -113,14 +113,18 @@ describe('Manifest pickup — lots + commandes', () => {
       })),
     }
     prisma.shipmentLot.findMany = jest.fn(async () => [])
+    const lotsSvc = {
+      assertNoFlaggedOrders: jest.fn(async () => undefined),
+    }
     const svc = new ManifestShippingService(
       prisma as never,
       { hashToken: jest.fn(() => 'h') } as never,
       transitions as never,
       {} as never,
       settings as never,
+      lotsSvc as never,
     )
-    return { svc, prisma, transitions, settings, manifest, lot }
+    return { svc, prisma, transitions, settings, lotsSvc, manifest, lot }
   }
 
   it('QR commande → ajoute uniquement cette commande', async () => {
@@ -133,6 +137,18 @@ describe('Manifest pickup — lots + commandes', () => {
         data: expect.objectContaining({ orderId: 'o1', manifestId: 'm1' }),
       }),
     )
+  })
+
+  it('bloque addLot si colis flaggé à retirer', async () => {
+    const { svc, lotsSvc } = makeManifestSvc({
+      lot: { id: 'lot1', ref: 'LOT-261028-01', orderIds: ['o1'] },
+    })
+    lotsSvc.assertNoFlaggedOrders.mockRejectedValueOnce(
+      new BadRequestException('Retirez d’abord du carton : #1048'),
+    )
+    await expect(
+      svc.addLot({ tenantId: 't1', manifestId: 'm1', lotId: 'lot1' }),
+    ).rejects.toThrow(/Retirez d’abord/)
   })
 
   it('QR lot → ajoute toutes ses commandes', async () => {

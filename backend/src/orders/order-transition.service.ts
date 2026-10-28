@@ -89,6 +89,12 @@ export class OrderTransitionService implements OnModuleInit {
     if (!ctx.tx && result.fromStatus !== result.appliedStatus) {
       void this.notifyUpsellPoints(ctx.tenantId, orderId, result.appliedStatus, ctx)
       void this.maybeCompleteLot(ctx.tenantId, orderId, result.appliedStatus)
+      void this.maybeFlagLotRemoval(
+        ctx.tenantId,
+        orderId,
+        result.fromStatus,
+        result.appliedStatus,
+      )
     }
 
     return {
@@ -99,6 +105,35 @@ export class OrderTransitionService implements OnModuleInit {
       appliedStatus: result.appliedStatus,
       shortages: result.shortages,
       lines: result.lines,
+    }
+  }
+
+  /** Flag « retirer du carton » si annulée / sortie de Prêt avant enlèvement. */
+  private async maybeFlagLotRemoval(
+    tenantId: string,
+    orderId: string,
+    fromStatus: OrderStatus,
+    toStatus: OrderStatus,
+  ) {
+    const leftReady =
+      fromStatus === OrderStatus.READY_TO_SHIP &&
+      toStatus !== OrderStatus.READY_TO_SHIP &&
+      toStatus !== OrderStatus.SHIPPED &&
+      toStatus !== OrderStatus.OUT_FOR_DELIVERY
+    const cancelled = toStatus === OrderStatus.CANCELLED
+    if (!leftReady && !cancelled) return
+    try {
+      const { ShipmentLotsService } = await import('../shipping/shipment-lots.service')
+      const lots = this.moduleRef.get(ShipmentLotsService, { strict: false })
+      await lots?.flagOrderForRemoval(
+        tenantId,
+        orderId,
+        cancelled ? 'CANCELLED' : 'LEFT_READY_TO_SHIP',
+      )
+    } catch (err) {
+      this.logger.warn(
+        `lot flag removal: ${err instanceof Error ? err.message : String(err)}`,
+      )
     }
   }
 

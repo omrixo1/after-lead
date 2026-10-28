@@ -43,6 +43,7 @@ import { ApiError } from '@/lib/api'
 import { buildLotLabelHtml, printLotLabelHtml } from '@/print/build-lot-label-html'
 import { cn } from '@/lib/utils'
 import { useFreshIds } from '@afterlead/ui'
+import { useI18n } from '@/lib/i18n'
 
 export type ScanBatchRow = ScanVerifyResult & {
   id: string
@@ -98,6 +99,7 @@ export function ScanBatchModal({
   onApplied,
 }: Props) {
   const { token } = useAuth()
+  const { t } = useI18n()
   const [busy, setBusy] = useState(false)
   const [camera, setCamera] = useState(false)
   const [statusMsg, setStatusMsg] = useState('Scannez les colis…')
@@ -117,6 +119,12 @@ export function ScanBatchModal({
   const [verifyLotId, setVerifyLotId] = useState<string | null>(null)
   const [verifyScanned, setVerifyScanned] = useState<string[]>([])
   const [verifyResult, setVerifyResult] = useState<string | null>(null)
+  const [capacityFull, setCapacityFull] = useState<{
+    lot: ShipmentLotRow
+    pendingOrderId: string | null
+  } | null>(null)
+  const [closeLotPrompt, setCloseLotPrompt] = useState(false)
+  const [closeLotBoxCount, setCloseLotBoxCount] = useState(1)
 
   useEffect(() => {
     if (!open || !token) return
@@ -222,8 +230,9 @@ export function ScanBatchModal({
                     ? e.message
                     : 'Lot indisponible'
               setLotNotice(msg)
-              if (/capacité|LOT_CAPACITY/i.test(msg)) {
+              if (/capacité|LOT_CAPACITY/i.test(msg) && currentLot) {
                 setStatusMsg(msg)
+                setCapacityFull({ lot: currentLot, pendingOrderId: res.orderId ?? null })
               }
             })
         }
@@ -547,19 +556,9 @@ export function ScanBatchModal({
                   disabled={busy || !token || !currentLot}
                   className="rounded-md border border-neutral-200 px-2 py-0.5 dark:border-white/10"
                   onClick={() => {
-                    if (!token || !currentLot) return
-                    void closeShipmentLot(token, currentLot.id)
-                      .then(async ({ lot, autoPrint }) => {
-                        setCurrentLot(null)
-                        setLotNotice(`Lot ${lot.ref} fermé`)
-                        if (autoPrint) {
-                          const data = await fetchLotPrintData(token, lot.id)
-                          printLotLabelHtml(buildLotLabelHtml(data))
-                        }
-                      })
-                      .catch((e) =>
-                        setLotNotice(e instanceof Error ? e.message : 'Fermeture impossible'),
-                      )
+                    if (!currentLot) return
+                    setCloseLotBoxCount(Math.max(1, currentLot.boxCount || 1))
+                    setCloseLotPrompt(true)
                   }}
                 >
                   Fermer le lot
@@ -943,6 +942,138 @@ export function ScanBatchModal({
                 className="h-9 rounded-lg bg-neutral-900 px-3 text-[13px] font-medium text-white dark:bg-white dark:text-neutral-900"
               >
                 Quitter
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
+
+      {capacityFull && currentLot ? (
+        <div className="fixed inset-0 z-[95] flex items-center justify-center bg-black/50 p-4">
+          <div className="w-full max-w-sm rounded-2xl bg-white p-5 shadow-xl dark:bg-neutral-900">
+            <p className="text-[15px] font-semibold">
+              {t('lots.capacityFullTitle', {
+                count: capacityFull.lot.orderCount,
+                capacity: capacityFull.lot.capacity,
+              })}
+            </p>
+            <p className="mt-2 text-[13px] text-neutral-600 dark:text-neutral-300">
+              {capacityFull.lot.ref} · {t('lots.capacityFullAction')}
+            </p>
+            <div className="mt-4 flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setCapacityFull(null)}
+                className="h-9 rounded-lg border border-neutral-200 px-3 text-[13px] dark:border-white/10"
+              >
+                {t('lots.cancel')}
+              </button>
+              <button
+                type="button"
+                disabled={busy || !token}
+                className="h-9 rounded-lg bg-neutral-900 px-3 text-[13px] font-medium text-white dark:bg-white dark:text-neutral-900"
+                onClick={() => {
+                  if (!token || !capacityFull) return
+                  const pending = capacityFull.pendingOrderId
+                  const full = capacityFull.lot
+                  setBusy(true)
+                  setCapacityFull(null)
+                  void (async () => {
+                    try {
+                      const { lot, autoPrint } = await closeShipmentLot(token, full.id, {
+                        boxCount: Math.max(1, full.boxCount || 1),
+                      })
+                      if (autoPrint) {
+                        const data = await fetchLotPrintData(token, lot.id)
+                        printLotLabelHtml(buildLotLabelHtml(data))
+                      }
+                      const next = await createShipmentLot(token, {
+                        carrierAccountId: full.carrierAccountId,
+                        warehouseId: full.warehouseId,
+                        capacity: full.capacity,
+                        governorate: full.governorate,
+                      })
+                      setCurrentLot(next)
+                      setLotNotice(`Lot ${lot.ref} fermé → ${next.ref}`)
+                      if (pending) {
+                        const attached = await ensureLotForOrder(token, {
+                          orderId: pending,
+                          preferredLotId: next.id,
+                        })
+                        setCurrentLot(attached)
+                      }
+                    } catch (e) {
+                      setLotNotice(
+                        e instanceof Error ? e.message : 'Rotation de lot impossible',
+                      )
+                    } finally {
+                      setBusy(false)
+                    }
+                  })()
+                }}
+              >
+                {t('lots.capacityFullAction')}
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
+
+      {closeLotPrompt && currentLot ? (
+        <div className="fixed inset-0 z-[95] flex items-center justify-center bg-black/50 p-4">
+          <div className="w-full max-w-sm rounded-2xl bg-white p-5 shadow-xl dark:bg-neutral-900">
+            <p className="text-[15px] font-semibold">{t('lots.closeDialogTitle')}</p>
+            <p className="mt-1 text-[13px] text-neutral-500">
+              {currentLot.ref} · {currentLot.orderCount}/{currentLot.capacity}
+            </p>
+            <label className="mt-3 block text-[12px] font-medium text-neutral-600 dark:text-neutral-300">
+              {t('lots.boxCountLabel')}
+              <input
+                type="number"
+                min={1}
+                max={50}
+                value={closeLotBoxCount}
+                onChange={(e) =>
+                  setCloseLotBoxCount(Math.max(1, Number(e.target.value) || 1))
+                }
+                className="mt-1 h-9 w-full rounded-lg border border-neutral-200 px-3 text-[13px] dark:border-white/10 dark:bg-neutral-950"
+              />
+            </label>
+            <div className="mt-4 flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setCloseLotPrompt(false)}
+                className="h-9 rounded-lg border border-neutral-200 px-3 text-[13px] dark:border-white/10"
+              >
+                {t('lots.cancel')}
+              </button>
+              <button
+                type="button"
+                disabled={busy || !token}
+                className="h-9 rounded-lg bg-neutral-900 px-3 text-[13px] font-medium text-white dark:bg-white dark:text-neutral-900"
+                onClick={() => {
+                  if (!token || !currentLot) return
+                  const lotId = currentLot.id
+                  setCloseLotPrompt(false)
+                  setBusy(true)
+                  void closeShipmentLot(token, lotId, {
+                    boxCount: Math.max(1, closeLotBoxCount),
+                  })
+                    .then(async ({ lot, autoPrint }) => {
+                      setCurrentLot(null)
+                      setLotNotice(`Lot ${lot.ref} fermé`)
+                      if (autoPrint) {
+                        const data = await fetchLotPrintData(token, lot.id)
+                        printLotLabelHtml(buildLotLabelHtml(data))
+                      }
+                    })
+                    .catch((e) =>
+                      setLotNotice(e instanceof Error ? e.message : 'Fermeture impossible'),
+                    )
+                    .finally(() => setBusy(false))
+                }}
+              >
+                {t('lots.closeAndPrint')}
               </button>
             </div>
           </div>

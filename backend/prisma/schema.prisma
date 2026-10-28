@@ -878,6 +878,10 @@ model Order {
   lot               ShipmentLot?   @relation(fields: [lotId], references: [id], onDelete: SetNull)
   /// Index carton dans le lot (1-based) si multi-carton.
   lotBoxIndex       Int?
+  /// Commande hors Prêt / annulée : à retirer physiquement du carton.
+  lotRemovalRequiredAt DateTime?
+  /// Motif machine : CANCELLED | LEFT_READY_TO_SHIP | …
+  lotRemovalReason  String?
   scanTokens        OrderScanToken[]
   manifestItems     ShippingManifestItem[]
   courierCashEntries CourierCashEntry[]
@@ -2038,6 +2042,8 @@ model ShipmentLot {
   doneAt           DateTime?
   /// Dernier contrôle « Vérifier le contenu » réussi / terminé.
   contentsVerifiedAt DateTime?
+  /// Contenu modifié → réimprimer l’étiquette lot.
+  labelNeedsReprintAt DateTime?
   /// Manifeste d’enlèvement lié (optionnel).
   manifestId       String?
   note             String?

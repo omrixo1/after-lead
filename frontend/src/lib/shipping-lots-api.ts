@@ -28,6 +28,8 @@ export type ShipmentLotRow = {
   cancelledAt: string | null
   doneAt: string | null
   contentsVerifiedAt?: string | null
+  labelNeedsReprintAt?: string | null
+  flaggedCount?: number
   manifestId: string | null
   note: string | null
   createdAt: string
@@ -47,6 +49,8 @@ export type ShipmentLotRow = {
     currency: string
     status: string
     lotBoxIndex: number | null
+    lotRemovalRequiredAt?: string | null
+    lotRemovalReason?: string | null
   }>
 }
 
@@ -169,6 +173,25 @@ export function removeOrdersFromLot(
     method: 'POST',
     body: JSON.stringify(body),
   })
+}
+
+export function cartonRemoveFromLot(
+  token: string,
+  lotId: string,
+  body: {
+    orderId: string
+    scannedOrderId?: string | null
+    manualConfirmReason?: string | null
+  },
+) {
+  return apiFetch<ShipmentLotRow>(
+    `/shipping/lots/${encodeURIComponent(lotId)}/carton-remove`,
+    {
+      token,
+      method: 'POST',
+      body: JSON.stringify(body),
+    },
+  )
 }
 
 export function closeShipmentLot(

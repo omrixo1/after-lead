@@ -7,6 +7,7 @@ import { useI18n } from '@/lib/i18n'
 import {
   attachOrdersToLot,
   cancelShipmentLot,
+  cartonRemoveFromLot,
   closeShipmentLot,
   fetchLotPrintData,
   getShipmentLot,
@@ -50,6 +51,16 @@ export function LotsPage() {
   const [q, setQ] = useState('')
   const [detail, setDetail] = useState<ShipmentLotRow | null>(null)
   const [busyId, setBusyId] = useState<string | null>(null)
+  const [closePrompt, setClosePrompt] = useState<ShipmentLotRow | null>(null)
+  const [closeBoxCount, setCloseBoxCount] = useState(1)
+  const [cartonRemove, setCartonRemove] = useState<{
+    lot: ShipmentLotRow
+    orderId: string
+    orderRef: string
+  } | null>(null)
+  const [cartonScan, setCartonScan] = useState('')
+  const [cartonManualReason, setCartonManualReason] = useState('')
+  const [reprintPrompt, setReprintPrompt] = useState<ShipmentLotRow | null>(null)
 
   const load = useCallback(async () => {
     if (!token) return
@@ -97,6 +108,9 @@ export function LotsPage() {
     try {
       const data = await fetchLotPrintData(token, lot.id)
       printLotLabelHtml(buildLotLabelHtml(data))
+      setReprintPrompt(null)
+      await load()
+      if (detail?.id === lot.id) setDetail(await getShipmentLot(token, lot.id))
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Impression impossible')
     } finally {
@@ -124,11 +138,20 @@ export function LotsPage() {
     }
   }
 
-  async function onClose(lot: ShipmentLotRow) {
-    if (!token) return
+  function askClose(lot: ShipmentLotRow) {
+    setCloseBoxCount(Math.max(1, lot.boxCount || 1))
+    setClosePrompt(lot)
+  }
+
+  async function confirmClose() {
+    if (!token || !closePrompt) return
+    const lot = closePrompt
     setBusyId(lot.id)
+    setClosePrompt(null)
     try {
-      const res = await closeShipmentLot(token, lot.id)
+      const res = await closeShipmentLot(token, lot.id, {
+        boxCount: Math.max(1, closeBoxCount),
+      })
       if (res.autoPrint) {
         const data = await fetchLotPrintData(token, lot.id)
         printLotLabelHtml(buildLotLabelHtml(data))
@@ -164,6 +187,33 @@ export function LotsPage() {
       const updated = await removeOrdersFromLot(token, lotId, { orderIds: [orderId] })
       setDetail(updated)
       await load()
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Retrait impossible')
+    } finally {
+      setBusyId(null)
+    }
+  }
+
+  function askCartonRemove(lot: ShipmentLotRow, orderId: string, orderRef: string) {
+    setCartonScan('')
+    setCartonManualReason('')
+    setCartonRemove({ lot, orderId, orderRef })
+  }
+
+  async function confirmCartonRemove() {
+    if (!token || !cartonRemove) return
+    const { lot, orderId } = cartonRemove
+    setBusyId(lot.id)
+    try {
+      const updated = await cartonRemoveFromLot(token, lot.id, {
+        orderId,
+        scannedOrderId: cartonScan.trim() || null,
+        manualConfirmReason: cartonManualReason.trim() || null,
+      })
+      setCartonRemove(null)
+      setDetail(updated)
+      await load()
+      setReprintPrompt(updated)
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Retrait impossible')
     } finally {
@@ -281,18 +331,30 @@ export function LotsPage() {
                   </td>
                   <td className="px-3 py-2.5 tabular-nums">{money(lot.totalCod)}</td>
                   <td className="px-3 py-2.5">
-                    <span
-                      className={cn(
-                        'inline-flex rounded-md px-1.5 py-0.5 text-[11px] font-medium',
-                        lot.status === 'OPEN' && 'bg-emerald-100 text-emerald-800',
-                        lot.status === 'CLOSED' && 'bg-sky-100 text-sky-800',
-                        lot.status === 'HANDED_OVER' && 'bg-amber-100 text-amber-900',
-                        lot.status === 'DONE' && 'bg-neutral-200 text-neutral-700',
-                        lot.status === 'CANCELLED' && 'bg-red-100 text-red-800',
-                      )}
-                    >
-                      {t(`lots.status.${lot.status}` as never)}
-                    </span>
+                    <div className="flex flex-wrap items-center gap-1">
+                      <span
+                        className={cn(
+                          'inline-flex rounded-md px-1.5 py-0.5 text-[11px] font-medium',
+                          lot.status === 'OPEN' && 'bg-emerald-100 text-emerald-800',
+                          lot.status === 'CLOSED' && 'bg-sky-100 text-sky-800',
+                          lot.status === 'HANDED_OVER' && 'bg-amber-100 text-amber-900',
+                          lot.status === 'DONE' && 'bg-neutral-200 text-neutral-700',
+                          lot.status === 'CANCELLED' && 'bg-red-100 text-red-800',
+                        )}
+                      >
+                        {t(`lots.status.${lot.status}` as never)}
+                      </span>
+                      {(lot.flaggedCount ?? 0) > 0 ? (
+                        <span className="inline-flex rounded-md bg-red-100 px-1.5 py-0.5 text-[11px] font-medium text-red-800">
+                          {t('lots.badge.removal', { n: lot.flaggedCount! })}
+                        </span>
+                      ) : null}
+                      {lot.labelNeedsReprintAt ? (
+                        <span className="inline-flex rounded-md bg-amber-100 px-1.5 py-0.5 text-[11px] font-medium text-amber-900">
+                          {t('lots.badge.reprint')}
+                        </span>
+                      ) : null}
+                    </div>
                   </td>
                   <td className="px-3 py-2.5">{lot.createdByName || '—'}</td>
                   <td className="px-3 py-2.5 text-neutral-500">
@@ -323,7 +385,7 @@ export function LotsPage() {
                           type="button"
                           disabled={busyId === lot.id}
                           className="rounded-md px-2 text-[12px] hover:bg-neutral-100 dark:hover:bg-neutral-800"
-                          onClick={() => void onClose(lot)}
+                          onClick={() => askClose(lot)}
                         >
                           {t('lots.close')}
                         </button>
@@ -366,6 +428,23 @@ export function LotsPage() {
               </button>
             </div>
             <div className="space-y-4 overflow-auto p-4 text-[13px]">
+              {(detail.flaggedCount ?? 0) > 0 ? (
+                <p className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-red-800" role="alert">
+                  {t('lots.flaggedAlert', { n: detail.flaggedCount! })}
+                </p>
+              ) : null}
+              {detail.labelNeedsReprintAt ? (
+                <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-amber-900">
+                  {t('lots.reprintNeeded')}{' '}
+                  <button
+                    type="button"
+                    className="font-medium underline"
+                    onClick={() => void onPrint(detail)}
+                  >
+                    {t('lots.reprintNow')}
+                  </button>
+                </p>
+              ) : null}
               <p>
                 {detail.carrierName} · {detail.warehouseName || '—'}
               </p>
@@ -403,7 +482,7 @@ export function LotsPage() {
                       type="button"
                       disabled={busyId === detail.id}
                       className="rounded-lg border border-neutral-200 px-2.5 py-1.5 text-[12px] dark:border-neutral-700"
-                      onClick={() => void onClose(detail)}
+                      onClick={() => askClose(detail)}
                     >
                       {t('lots.close')}
                     </button>
@@ -415,38 +494,55 @@ export function LotsPage() {
                   {t('lots.orders')}
                 </h3>
                 <ul className="divide-y divide-neutral-100 rounded-lg border border-neutral-200 dark:divide-neutral-800 dark:border-neutral-800">
-                  {(detail.orders ?? []).map((o) => (
-                    <li key={o.id} className="flex items-center justify-between gap-2 px-3 py-2">
-                      <div className="min-w-0">
-                        <Link
-                          to={`/app/orders?order=${encodeURIComponent(o.id)}`}
-                          className="font-medium text-primary hover:underline"
-                        >
-                          {o.ref || o.id.slice(0, 8)}
-                        </Link>
-                        <div className="text-[12px] text-neutral-500">
-                          {o.customerName} · {o.shippingGov || '—'} · {o.status}
-                          {o.lotBoxIndex != null && detail.boxCount > 1
-                            ? ` · ${t('lots.carton')} ${o.lotBoxIndex}/${detail.boxCount}`
-                            : ''}
-                        </div>
-                      </div>
-                      <div className="flex shrink-0 items-center gap-2">
-                        <div className="text-right tabular-nums text-[12px]">
-                          {money(o.total, o.currency)}
-                        </div>
-                        {detail.status === 'OPEN' ? (
-                          <button
-                            type="button"
-                            className="text-[11px] text-red-600 hover:underline"
-                            onClick={() => void onRemoveOrder(detail.id, o.id)}
+                  {(detail.orders ?? []).map((o) => {
+                    const flagged = Boolean(o.lotRemovalRequiredAt)
+                    const ref = o.ref || o.id.slice(0, 8)
+                    return (
+                      <li key={o.id} className="flex items-center justify-between gap-2 px-3 py-2">
+                        <div className="min-w-0">
+                          <Link
+                            to={`/app/orders?order=${encodeURIComponent(o.id)}`}
+                            className="font-medium text-primary hover:underline"
                           >
-                            {t('lots.removeOrder')}
-                          </button>
-                        ) : null}
-                      </div>
-                    </li>
-                  ))}
+                            {ref}
+                          </Link>
+                          <div className="text-[12px] text-neutral-500">
+                            {o.customerName} · {o.shippingGov || '—'} · {o.status}
+                            {o.lotBoxIndex != null && detail.boxCount > 1
+                              ? ` · ${t('lots.carton')} ${o.lotBoxIndex}/${detail.boxCount}`
+                              : ''}
+                          </div>
+                          {flagged ? (
+                            <div className="mt-1 text-[12px] font-medium text-red-700">
+                              {t('lots.removeFromCartonTitle', { ref })}
+                            </div>
+                          ) : null}
+                        </div>
+                        <div className="flex shrink-0 items-center gap-2">
+                          <div className="text-right tabular-nums text-[12px]">
+                            {money(o.total, o.currency)}
+                          </div>
+                          {flagged ? (
+                            <button
+                              type="button"
+                              className="text-[11px] font-medium text-red-700 hover:underline"
+                              onClick={() => askCartonRemove(detail, o.id, ref)}
+                            >
+                              {t('lots.removeFromCarton')}
+                            </button>
+                          ) : detail.status === 'OPEN' ? (
+                            <button
+                              type="button"
+                              className="text-[11px] text-red-600 hover:underline"
+                              onClick={() => void onRemoveOrder(detail.id, o.id)}
+                            >
+                              {t('lots.removeOrder')}
+                            </button>
+                          ) : null}
+                        </div>
+                      </li>
+                    )
+                  })}
                 </ul>
               </div>
               {(detail.timeline?.length ?? 0) > 0 ? (
@@ -467,6 +563,116 @@ export function LotsPage() {
               ) : null}
             </div>
           </aside>
+        </div>
+      ) : null}
+
+      {closePrompt ? (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
+          <div className="w-full max-w-sm rounded-xl bg-white p-4 shadow-xl dark:bg-neutral-950">
+            <h2 className="text-[15px] font-semibold">{t('lots.closeDialogTitle')}</h2>
+            <p className="mt-1 text-[13px] text-neutral-500">
+              {closePrompt.ref} · {closePrompt.orderCount}/{closePrompt.capacity}
+            </p>
+            <label className="mt-3 block text-[12px] font-medium text-neutral-600">
+              {t('lots.boxCountLabel')}
+              <input
+                type="number"
+                min={1}
+                max={50}
+                value={closeBoxCount}
+                onChange={(e) => setCloseBoxCount(Math.max(1, Number(e.target.value) || 1))}
+                className="mt-1 h-9 w-full rounded-lg border border-neutral-200 px-3 text-[13px] dark:border-neutral-700 dark:bg-neutral-900"
+              />
+            </label>
+            <div className="mt-4 flex justify-end gap-2">
+              <button
+                type="button"
+                className="rounded-lg px-3 py-1.5 text-[13px] hover:bg-neutral-100 dark:hover:bg-neutral-800"
+                onClick={() => setClosePrompt(null)}
+              >
+                {t('lots.cancel')}
+              </button>
+              <button
+                type="button"
+                className="rounded-lg bg-neutral-900 px-3 py-1.5 text-[13px] text-white dark:bg-white dark:text-neutral-900"
+                onClick={() => void confirmClose()}
+              >
+                {t('lots.closeAndPrint')}
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
+
+      {cartonRemove ? (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
+          <div className="w-full max-w-sm rounded-xl bg-white p-4 shadow-xl dark:bg-neutral-950">
+            <h2 className="text-[15px] font-semibold">
+              {t('lots.removeFromCartonTitle', { ref: cartonRemove.orderRef })}
+            </h2>
+            <p className="mt-1 text-[13px] text-neutral-500">{t('lots.removeFromCartonHelp')}</p>
+            <label className="mt-3 block text-[12px] font-medium text-neutral-600">
+              {t('lots.scanParcel')}
+              <input
+                value={cartonScan}
+                onChange={(e) => setCartonScan(e.target.value)}
+                placeholder={cartonRemove.orderRef}
+                className="mt-1 h-9 w-full rounded-lg border border-neutral-200 px-3 text-[13px] dark:border-neutral-700 dark:bg-neutral-900"
+                autoFocus
+              />
+            </label>
+            <label className="mt-3 block text-[12px] font-medium text-neutral-600">
+              {t('lots.manualReason')}
+              <input
+                value={cartonManualReason}
+                onChange={(e) => setCartonManualReason(e.target.value)}
+                placeholder={t('lots.manualReasonPlaceholder')}
+                className="mt-1 h-9 w-full rounded-lg border border-neutral-200 px-3 text-[13px] dark:border-neutral-700 dark:bg-neutral-900"
+              />
+            </label>
+            <div className="mt-4 flex justify-end gap-2">
+              <button
+                type="button"
+                className="rounded-lg px-3 py-1.5 text-[13px] hover:bg-neutral-100 dark:hover:bg-neutral-800"
+                onClick={() => setCartonRemove(null)}
+              >
+                {t('lots.cancel')}
+              </button>
+              <button
+                type="button"
+                disabled={!cartonScan.trim() && !cartonManualReason.trim()}
+                className="rounded-lg bg-red-700 px-3 py-1.5 text-[13px] text-white disabled:opacity-40"
+                onClick={() => void confirmCartonRemove()}
+              >
+                {t('lots.confirmRemove')}
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
+
+      {reprintPrompt ? (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
+          <div className="w-full max-w-sm rounded-xl bg-white p-4 shadow-xl dark:bg-neutral-950">
+            <h2 className="text-[15px] font-semibold">{t('lots.reprintNeededTitle')}</h2>
+            <p className="mt-1 text-[13px] text-neutral-500">{t('lots.reprintNeeded')}</p>
+            <div className="mt-4 flex justify-end gap-2">
+              <button
+                type="button"
+                className="rounded-lg px-3 py-1.5 text-[13px] hover:bg-neutral-100 dark:hover:bg-neutral-800"
+                onClick={() => setReprintPrompt(null)}
+              >
+                {t('lots.later')}
+              </button>
+              <button
+                type="button"
+                className="rounded-lg bg-neutral-900 px-3 py-1.5 text-[13px] text-white dark:bg-white dark:text-neutral-900"
+                onClick={() => void onPrint(reprintPrompt)}
+              >
+                {t('lots.reprintNow')}
+              </button>
+            </div>
+          </div>
         </div>
       ) : null}
     </div>

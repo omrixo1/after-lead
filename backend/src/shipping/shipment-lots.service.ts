@@ -2,6 +2,7 @@ import {
   BadRequestException,
   Injectable,
   NotFoundException,
+  Optional,
 } from '@nestjs/common'
 import {
   OrderStatus,
@@ -9,6 +10,7 @@ import {
   ShipmentLotStatus,
 } from '@prisma/client'
 
+import { NotificationsService } from '../apps/core/notifications.service'
 import { PrismaService } from '../prisma/prisma.service'
 import { ScanTokenService } from '../scan/scan-token.service'
 import { OrderTransitionService } from '../orders/order-transition.service'
@@ -35,6 +37,7 @@ export class ShipmentLotsService {
     private readonly settings: ShippingSettingsService,
     private readonly scanTokens: ScanTokenService,
     private readonly transitions: OrderTransitionService,
+    @Optional() private readonly notifications?: NotificationsService,
   ) {}
 
   private async audit(
@@ -121,6 +124,7 @@ export class ShipmentLotsService {
       cancelledAt: Date | null
       doneAt: Date | null
       contentsVerifiedAt?: Date | null
+      labelNeedsReprintAt?: Date | null
       manifestId: string | null
       note: string | null
       createdAt: Date
@@ -137,11 +141,14 @@ export class ShipmentLotsService {
         currency: string
         status: OrderStatus
         lotBoxIndex: number | null
+        lotRemovalRequiredAt?: Date | null
+        lotRemovalReason?: string | null
       }>
     },
     extras?: {
       totalCod?: number
       createdByName?: string | null
+      flaggedCount?: number
       timeline?: Array<{
         action: string
         at: string
@@ -156,6 +163,10 @@ export class ShipmentLotsService {
       (lot.orders
         ? lot.orders.reduce((s, o) => s + Number(o.total), 0)
         : undefined)
+    const flaggedCount =
+      extras?.flaggedCount ??
+      lot.orders?.filter((o) => o.lotRemovalRequiredAt).length ??
+      0
     return {
       id: lot.id,
       ref: lot.ref,
@@ -177,6 +188,8 @@ export class ShipmentLotsService {
       cancelledAt: lot.cancelledAt?.toISOString() ?? null,
       doneAt: lot.doneAt?.toISOString() ?? null,
       contentsVerifiedAt: lot.contentsVerifiedAt?.toISOString() ?? null,
+      labelNeedsReprintAt: lot.labelNeedsReprintAt?.toISOString() ?? null,
+      flaggedCount,
       manifestId: lot.manifestId,
       note: lot.note,
       createdAt: lot.createdAt.toISOString(),
@@ -191,6 +204,8 @@ export class ShipmentLotsService {
         currency: o.currency,
         status: o.status,
         lotBoxIndex: o.lotBoxIndex,
+        lotRemovalRequiredAt: o.lotRemovalRequiredAt?.toISOString() ?? null,
+        lotRemovalReason: o.lotRemovalReason ?? null,
       })),
     }
   }
@@ -217,11 +232,19 @@ export class ShipmentLotsService {
     })
     const withCod = await Promise.all(
       rows.map(async (lot) => {
-        const agg = await this.prisma.order.aggregate({
-          where: { lotId: lot.id },
-          _sum: { total: true },
+        const [agg, flaggedCount] = await Promise.all([
+          this.prisma.order.aggregate({
+            where: { lotId: lot.id },
+            _sum: { total: true },
+          }),
+          this.prisma.order.count({
+            where: { lotId: lot.id, lotRemovalRequiredAt: { not: null } },
+          }),
+        ])
+        return this.toView(lot, {
+          totalCod: Number(agg._sum.total ?? 0),
+          flaggedCount,
         })
-        return this.toView(lot, { totalCod: Number(agg._sum.total ?? 0) })
       }),
     )
     return withCod
@@ -245,6 +268,8 @@ export class ShipmentLotsService {
             currency: true,
             status: true,
             lotBoxIndex: true,
+            lotRemovalRequiredAt: true,
+            lotRemovalReason: true,
           },
           orderBy: { createdAt: 'asc' },
         },
@@ -277,6 +302,163 @@ export class ShipmentLotsService {
       metadata: (a.metadata as Record<string, unknown> | null) ?? null,
     }))
     return this.toView(lot, { createdByName, timeline })
+  }
+
+  /**
+   * Marque une commande à retirer du carton (annulée / sortie de Prêt à expédier)
+   * tant que le lot est OPEN ou CLOSED.
+   */
+  async flagOrderForRemoval(
+    tenantId: string,
+    orderId: string,
+    reason: 'CANCELLED' | 'LEFT_READY_TO_SHIP',
+  ) {
+    const order = await this.prisma.order.findFirst({
+      where: { id: orderId, tenantId },
+      select: {
+        id: true,
+        lotId: true,
+        externalNumber: true,
+        lotRemovalRequiredAt: true,
+        lot: { select: { id: true, ref: true, status: true, createdById: true } },
+      },
+    })
+    if (!order?.lotId || !order.lot) return null
+    if (
+      order.lot.status !== ShipmentLotStatus.OPEN &&
+      order.lot.status !== ShipmentLotStatus.CLOSED
+    ) {
+      return null
+    }
+    if (order.lotRemovalRequiredAt) return order.lot.id
+
+    await this.prisma.order.update({
+      where: { id: order.id },
+      data: {
+        lotRemovalRequiredAt: new Date(),
+        lotRemovalReason: reason,
+      },
+    })
+    await this.audit(tenantId, null, 'lot.flag_removal', order.lot.id, {
+      orderId: order.id,
+      ref: order.externalNumber,
+      reason,
+    })
+
+    const ref = order.externalNumber || order.id.slice(0, 8)
+    const title = `Retirer le colis ${ref} du carton`
+    const body = `Lot ${order.lot.ref} — ${
+      reason === 'CANCELLED' ? 'commande annulée' : 'sortie de Prêt à expédier'
+    }. Scannez le colis pour le détacher puis réimprimez l’étiquette.`
+    if (order.lot.createdById && this.notifications) {
+      await this.notifications
+        .notifyUser(order.lot.createdById, 'app', {
+          type: 'lot.removal_required',
+          title,
+          body,
+          href: `/app/orders/lots?lot=${encodeURIComponent(order.lot.id)}`,
+          meta: { lotId: order.lot.id, orderId: order.id, reason },
+        })
+        .catch(() => undefined)
+    }
+    return order.lot.id
+  }
+
+  /**
+   * Retrait physique du carton (OPEN ou CLOSED si flaggé).
+   * `scannedOrderId` doit correspondre, ou `manualConfirmReason` pour un forçage manuel.
+   */
+  async resolveCartonRemoval(
+    tenantId: string,
+    actorUserId: string,
+    lotId: string,
+    orderId: string,
+    opts: { scannedOrderId?: string | null; manualConfirmReason?: string | null },
+  ) {
+    const lot = await this.prisma.shipmentLot.findFirst({
+      where: { id: lotId, tenantId },
+    })
+    if (!lot) throw new NotFoundException('Lot introuvable')
+    if (
+      lot.status !== ShipmentLotStatus.OPEN &&
+      lot.status !== ShipmentLotStatus.CLOSED
+    ) {
+      throw new BadRequestException('Retrait impossible sur ce statut de lot')
+    }
+
+    const order = await this.prisma.order.findFirst({
+      where: { id: orderId, tenantId, lotId: lot.id },
+      select: {
+        id: true,
+        externalNumber: true,
+        lotRemovalRequiredAt: true,
+        status: true,
+      },
+    })
+    if (!order) throw new NotFoundException('Commande introuvable dans ce lot')
+
+    const flagged = Boolean(order.lotRemovalRequiredAt)
+    if (lot.status === ShipmentLotStatus.CLOSED && !flagged) {
+      throw new BadRequestException(
+        'Sur un lot fermé, seul un colis signalé peut être retiré (scan / confirmation)',
+      )
+    }
+    if (lot.status === ShipmentLotStatus.OPEN && !flagged) {
+      // Retrait classique OPEN sans flag → même endpoint, scan non requis
+    } else {
+      const scanned = opts.scannedOrderId?.trim()
+      const manual = opts.manualConfirmReason?.trim()
+      if (scanned) {
+        if (scanned !== order.id && scanned !== (order.externalNumber || '')) {
+          throw new BadRequestException(
+            `Scannez le colis ${order.externalNumber || order.id.slice(0, 8)}`,
+          )
+        }
+      } else if (!manual) {
+        throw new BadRequestException(
+          'Scannez le colis ou confirmez manuellement avec un motif',
+        )
+      }
+    }
+
+    await this.prisma.order.update({
+      where: { id: order.id },
+      data: {
+        lotId: null,
+        lotBoxIndex: null,
+        lotRemovalRequiredAt: null,
+        lotRemovalReason: null,
+      },
+    })
+    await this.prisma.shipmentLot.update({
+      where: { id: lot.id },
+      data: { labelNeedsReprintAt: new Date(), contentsVerifiedAt: null },
+    })
+    if (lot.manifestId) {
+      await this.prisma.shippingManifestItem.deleteMany({
+        where: { manifestId: lot.manifestId, orderId: order.id },
+      })
+    }
+    await this.audit(tenantId, actorUserId, 'lot.carton_remove', lot.id, {
+      orderId: order.id,
+      ref: order.externalNumber,
+      manual: Boolean(opts.manualConfirmReason?.trim()),
+      reason: opts.manualConfirmReason?.trim() || null,
+    })
+    return this.get(tenantId, lot.id)
+  }
+
+  async assertNoFlaggedOrders(tenantId: string, lotId: string) {
+    const flagged = await this.prisma.order.findMany({
+      where: { tenantId, lotId, lotRemovalRequiredAt: { not: null } },
+      select: { id: true, externalNumber: true },
+      take: 10,
+    })
+    if (flagged.length === 0) return
+    const refs = flagged.map((o) => o.externalNumber || o.id.slice(0, 8)).join(', ')
+    throw new BadRequestException(
+      `Retirez d’abord du carton : ${refs}`,
+    )
   }
 
   async getOpenCurrent(tenantId: string, opts?: {
@@ -572,9 +754,24 @@ export class ShipmentLotsService {
     })
     if (!lot) throw new NotFoundException('Lot introuvable')
     if (lot.status !== ShipmentLotStatus.OPEN) {
-      throw new BadRequestException('Retrait possible seulement sur un lot ouvert')
+      throw new BadRequestException(
+        'Sur un lot fermé, utilisez « Retirer du carton » (scan / confirmation)',
+      )
     }
     const unique = [...new Set(orderIds)]
+    const flagged = await this.prisma.order.count({
+      where: {
+        tenantId,
+        lotId,
+        id: { in: unique },
+        lotRemovalRequiredAt: { not: null },
+      },
+    })
+    if (flagged > 0) {
+      throw new BadRequestException(
+        'Colis signalé : utilisez « Retirer du carton » (scan ou confirmation manuelle)',
+      )
+    }
     await this.prisma.order.updateMany({
       where: { tenantId, lotId, id: { in: unique } },
       data: { lotId: null, lotBoxIndex: null },
@@ -835,6 +1032,12 @@ export class ShipmentLotsService {
       ref: lot.ref,
       parcels: lot.orders.length,
     })
+    if (lot.labelNeedsReprintAt) {
+      await this.prisma.shipmentLot.update({
+        where: { id: lot.id },
+        data: { labelNeedsReprintAt: null },
+      })
+    }
     const totalCod = lot.orders.reduce((s, o) => s + Number(o.total), 0)
     const currency = lot.orders[0]?.currency ?? 'TND'
     const boxCount = Math.max(1, lot.boxCount)

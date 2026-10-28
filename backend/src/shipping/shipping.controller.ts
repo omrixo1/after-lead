@@ -710,6 +710,27 @@ export class ShippingController {
     )
   }
 
+  /** Retrait physique d’un colis signalé (scan ou motif manuel) — OPEN/CLOSED. */
+  @RequirePermission('delivery.manage', 'orders.manage')
+  @Post('lots/:id/carton-remove')
+  async cartonRemove(
+    @Req() req: AuthedRequest,
+    @Param('id') id: string,
+    @Body()
+    body: {
+      orderId: string
+      scannedOrderId?: string | null
+      manualConfirmReason?: string | null
+    },
+  ) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    if (!body.orderId?.trim()) throw new BadRequestException('orderId requis')
+    return this.lots.resolveCartonRemoval(tenantId, req.user.sub, id, body.orderId, {
+      scannedOrderId: body.scannedOrderId,
+      manualConfirmReason: body.manualConfirmReason,
+    })
+  }
+
   @RequirePermission('delivery.manage', 'orders.manage')
   @Post('lots/:id/close')
   async closeLot(

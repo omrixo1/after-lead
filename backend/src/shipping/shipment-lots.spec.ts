@@ -60,7 +60,7 @@ describe('ShipmentLotsService', () => {
     const prisma = {
       auditLog: {
         create: jest.fn(async () => ({})),
-        findMany: jest.fn(async () => []),
+        findMany: jest.fn(async () => [] as never[]),
       },
       shipmentLot: {
         findFirst: jest.fn(async ({ where }: { where: Record<string, unknown> }) => {
@@ -154,6 +154,7 @@ describe('ShipmentLotsService', () => {
         findMany: jest.fn(async () => []),
       },
       order: {
+        count: jest.fn(async () => 0),
         findFirst: jest.fn(async () =>
           order
             ? {
@@ -189,9 +190,11 @@ describe('ShipmentLotsService', () => {
               ]
             : [],
         ),
+        update: jest.fn(async () => ({})),
         updateMany: jest.fn(async () => ({ count: 1 })),
         aggregate: jest.fn(async () => ({ _sum: { total: 0 } })),
       },
+      shippingManifestItem: { deleteMany: jest.fn(async () => ({ count: 0 })) },
       user: { findUnique: jest.fn() },
       carrierAccount: { findFirst: jest.fn(async () => ({ id: 'c1' })) },
       warehouse: { findFirst: jest.fn(async () => ({ id: 'w1' })) },
@@ -362,5 +365,119 @@ describe('ShipmentLotsService', () => {
     expect(result.complete).toBe(false)
     expect(result.missing.map((m) => m.id)).toEqual(['o2'])
     expect(result.extra.map((e) => e.id)).toEqual(['o3'])
+  })
+
+  it('flagOrderForRemoval marque la commande et notifie le packer', async () => {
+    const { svc, prisma } = makeSvc()
+    const notifications = {
+      notifyUser: jest.fn(async () => ({ created: 1 })),
+    }
+    ;(svc as unknown as { notifications: typeof notifications }).notifications =
+      notifications
+    prisma.order.findFirst.mockResolvedValueOnce({
+      id: 'o1',
+      lotId: 'lot1',
+      externalNumber: '#1048',
+      lotRemovalRequiredAt: null,
+      lot: {
+        id: 'lot1',
+        ref: 'LOT-261028-01',
+        status: ShipmentLotStatus.CLOSED,
+        createdById: 'packer1',
+      },
+    } as never)
+    prisma.order.update = jest.fn(async () => ({}))
+    const lotId = await svc.flagOrderForRemoval('t1', 'o1', 'CANCELLED')
+    expect(lotId).toBe('lot1')
+    expect(prisma.order.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ lotRemovalReason: 'CANCELLED' }),
+      }),
+    )
+    expect(notifications.notifyUser).toHaveBeenCalledWith(
+      'packer1',
+      'app',
+      expect.objectContaining({
+        title: expect.stringContaining('#1048'),
+      }),
+    )
+  })
+
+  it('resolveCartonRemoval sur lot CLOSED exige scan ou motif', async () => {
+    const { svc, prisma } = makeSvc()
+    const closedLot = {
+      id: 'lot1',
+      ref: 'LOT-261028-01',
+      status: ShipmentLotStatus.CLOSED,
+      manifestId: null,
+    }
+    const closedLotView = {
+      id: 'lot1',
+      ref: 'LOT-261028-01',
+      status: ShipmentLotStatus.CLOSED,
+      carrierAccountId: null,
+      warehouseId: null,
+      capacity: 30,
+      boxCount: 1,
+      governorate: null,
+      createdById: null,
+      closedAt: new Date(),
+      handedOverAt: null,
+      cancelledAt: null,
+      doneAt: null,
+      contentsVerifiedAt: null,
+      labelNeedsReprintAt: new Date(),
+      manifestId: null,
+      note: null,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+      carrierAccount: null,
+      warehouse: null,
+      orders: [],
+      _count: { orders: 0 },
+    }
+    prisma.shipmentLot.findFirst
+      .mockResolvedValueOnce(closedLot as never)
+      .mockResolvedValueOnce(closedLot as never)
+      .mockResolvedValueOnce(closedLotView as never)
+    const flaggedOrder = {
+      id: 'o1',
+      externalNumber: '#1048',
+      lotRemovalRequiredAt: new Date(),
+      status: OrderStatus.CANCELLED,
+    }
+    prisma.order.findFirst
+      .mockResolvedValueOnce(flaggedOrder as never)
+      .mockResolvedValueOnce(flaggedOrder as never)
+    prisma.order.update = jest.fn(async () => ({}))
+    prisma.auditLog.findMany = jest.fn(async () => [])
+
+    await expect(
+      svc.resolveCartonRemoval('t1', 'u1', 'lot1', 'o1', {}),
+    ).rejects.toThrow(/Scannez le colis/)
+
+    await svc.resolveCartonRemoval('t1', 'u1', 'lot1', 'o1', {
+      scannedOrderId: 'o1',
+    })
+    expect(prisma.order.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ lotId: null, lotRemovalRequiredAt: null }),
+      }),
+    )
+    expect(prisma.shipmentLot.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ labelNeedsReprintAt: expect.any(Date) }),
+      }),
+    )
+  })
+
+  it('assertNoFlaggedOrders bloque si colis à retirer', async () => {
+    const { svc, prisma } = makeSvc()
+    prisma.order.findMany.mockResolvedValueOnce([
+      { id: 'o1', externalNumber: '#1048' },
+    ] as never)
+    await expect(svc.assertNoFlaggedOrders('t1', 'lot1')).rejects.toThrow(
+      /Retirez d’abord du carton/,
+    )
   })
 })
