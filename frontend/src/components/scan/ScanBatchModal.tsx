@@ -109,9 +109,13 @@ export function ScanBatchModal({
   const [confirmClose, setConfirmClose] = useState(false)
   const [actionNotice, setActionNotice] = useState<string | null>(null)
   const [lotsEnabled, setLotsEnabled] = useState(false)
+  const [lotsCapacityLimited, setLotsCapacityLimited] = useState(true)
+  const [lotsDefaultCapacity, setLotsDefaultCapacity] = useState(30)
   const [verifyRequiredOnPickup, setVerifyRequiredOnPickup] = useState(false)
   const [currentLot, setCurrentLot] = useState<ShipmentLotRow | null>(null)
   const [lotNotice, setLotNotice] = useState<string | null>(null)
+  const [newLotPrompt, setNewLotPrompt] = useState(false)
+  const [newLotCapacity, setNewLotCapacity] = useState('')
   /** Lots ajoutés au manifeste (pour « Vérifier le contenu »). */
   const [manifestLots, setManifestLots] = useState<
     Array<{ lotId: string; ref: string; orderIds: string[]; verified?: boolean }>
@@ -134,11 +138,19 @@ export function ScanBatchModal({
       .then((s) => {
         if (cancelled) return
         setLotsEnabled(s.lotsEnabled === true)
+        setLotsCapacityLimited(s.lotsCapacityLimited !== false)
+        setLotsDefaultCapacity(
+          s.lotsDefaultCapacity != null && Number.isFinite(s.lotsDefaultCapacity)
+            ? Math.max(1, Math.min(500, s.lotsDefaultCapacity))
+            : 30,
+        )
         setVerifyRequiredOnPickup(s.lotsVerifyRequiredOnPickup === true)
       })
       .catch(() => {
         if (cancelled) return
         setLotsEnabled(false)
+        setLotsCapacityLimited(true)
+        setLotsDefaultCapacity(30)
         setVerifyRequiredOnPickup(false)
       })
     return () => {
@@ -527,7 +539,11 @@ export function ScanBatchModal({
               <div className="mt-1.5 flex flex-wrap items-center gap-2 text-[12px]">
                 <span className="rounded-md bg-neutral-100 px-2 py-0.5 font-medium dark:bg-white/10">
                   {currentLot
-                    ? `Lot en cours : ${currentLot.ref} (${currentLot.carrierName || 'Sans transporteur'} · ${currentLot.warehouseName || '—'}) — ${currentLot.orderCount}/${currentLot.capacity} colis`
+                    ? `Lot en cours : ${currentLot.ref} (${currentLot.carrierName || 'Sans transporteur'} · ${currentLot.warehouseName || '—'}) — ${
+                        currentLot.capacity == null || currentLot.capacity <= 0
+                          ? t('lots.parcelsCount', { count: currentLot.orderCount })
+                          : `${currentLot.orderCount}/${currentLot.capacity} colis`
+                      }`
                     : 'Lot en cours : aucun — le 1er scan en ouvre un'}
                 </span>
                 <button
@@ -535,18 +551,10 @@ export function ScanBatchModal({
                   disabled={busy || !token}
                   className="rounded-md border border-neutral-200 px-2 py-0.5 dark:border-white/10"
                   onClick={() => {
-                    if (!token) return
-                    void createShipmentLot(token, {
-                      carrierAccountId: currentLot?.carrierAccountId,
-                      warehouseId: currentLot?.warehouseId,
-                    })
-                      .then((lot) => {
-                        setCurrentLot(lot)
-                        setLotNotice(null)
-                      })
-                      .catch((e) =>
-                        setLotNotice(e instanceof Error ? e.message : 'Création lot impossible'),
-                      )
+                    setNewLotCapacity(
+                      lotsCapacityLimited ? String(lotsDefaultCapacity) : '',
+                    )
+                    setNewLotPrompt(true)
                   }}
                 >
                   Nouveau lot
@@ -948,7 +956,7 @@ export function ScanBatchModal({
         </div>
       ) : null}
 
-      {capacityFull && currentLot ? (
+      {capacityFull && currentLot && capacityFull.lot.capacity != null ? (
         <div className="fixed inset-0 z-[95] flex items-center justify-center bg-black/50 p-4">
           <div className="w-full max-w-sm rounded-2xl bg-white p-5 shadow-xl dark:bg-neutral-900">
             <p className="text-[15px] font-semibold">
@@ -1019,12 +1027,81 @@ export function ScanBatchModal({
         </div>
       ) : null}
 
+      {newLotPrompt ? (
+        <div className="fixed inset-0 z-[95] flex items-center justify-center bg-black/50 p-4">
+          <div className="w-full max-w-sm rounded-2xl bg-white p-5 shadow-xl dark:bg-neutral-900">
+            <p className="text-[15px] font-semibold">{t('lots.newLotTitle')}</p>
+            <label className="mt-3 block text-[12px] font-medium text-neutral-600 dark:text-neutral-300">
+              {t('lots.lotCapacityOverride')}
+              <input
+                type="number"
+                min={1}
+                max={500}
+                placeholder={
+                  lotsCapacityLimited
+                    ? String(lotsDefaultCapacity)
+                    : t('lots.lotCapacityUnlimited')
+                }
+                value={newLotCapacity}
+                onChange={(e) => setNewLotCapacity(e.target.value)}
+                className="mt-1 h-9 w-full rounded-lg border border-neutral-200 px-3 text-[13px] dark:border-white/10 dark:bg-neutral-950"
+              />
+            </label>
+            <p className="mt-1 text-[11px] text-neutral-500">{t('lots.lotCapacityOverrideHelp')}</p>
+            <div className="mt-4 flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setNewLotPrompt(false)}
+                className="h-9 rounded-lg border border-neutral-200 px-3 text-[13px] dark:border-white/10"
+              >
+                {t('lots.cancel')}
+              </button>
+              <button
+                type="button"
+                disabled={busy || !token}
+                className="h-9 rounded-lg bg-neutral-900 px-3 text-[13px] font-medium text-white dark:bg-white dark:text-neutral-900"
+                onClick={() => {
+                  if (!token) return
+                  const trimmed = newLotCapacity.trim()
+                  let capacity: number | null | undefined
+                  if (trimmed === '') {
+                    capacity = lotsCapacityLimited ? undefined : null
+                  } else {
+                    capacity = Math.max(1, Math.min(500, Number(trimmed) || 1))
+                  }
+                  setNewLotPrompt(false)
+                  setBusy(true)
+                  void createShipmentLot(token, {
+                    carrierAccountId: currentLot?.carrierAccountId,
+                    warehouseId: currentLot?.warehouseId,
+                    capacity,
+                  })
+                    .then((lot) => {
+                      setCurrentLot(lot)
+                      setLotNotice(null)
+                    })
+                    .catch((e) =>
+                      setLotNotice(e instanceof Error ? e.message : 'Création lot impossible'),
+                    )
+                    .finally(() => setBusy(false))
+                }}
+              >
+                {t('lots.newLotTitle')}
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
+
       {closeLotPrompt && currentLot ? (
         <div className="fixed inset-0 z-[95] flex items-center justify-center bg-black/50 p-4">
           <div className="w-full max-w-sm rounded-2xl bg-white p-5 shadow-xl dark:bg-neutral-900">
             <p className="text-[15px] font-semibold">{t('lots.closeDialogTitle')}</p>
             <p className="mt-1 text-[13px] text-neutral-500">
-              {currentLot.ref} · {currentLot.orderCount}/{currentLot.capacity}
+              {currentLot.ref} ·{' '}
+              {currentLot.capacity == null || currentLot.capacity <= 0
+                ? t('lots.parcelsCount', { count: currentLot.orderCount })
+                : `${currentLot.orderCount}/${currentLot.capacity}`}
             </p>
             <label className="mt-3 block text-[12px] font-medium text-neutral-600 dark:text-neutral-300">
               {t('lots.boxCountLabel')}

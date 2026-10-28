@@ -652,7 +652,8 @@ export class ShippingController {
     body: {
       carrierAccountId?: string | null
       warehouseId?: string | null
-      capacity?: number
+      /** Nombre 1–500, ou null pour illimité. Omit = réglage tenant. */
+      capacity?: number | null
       governorate?: string | null
       note?: string | null
       boxCount?: number

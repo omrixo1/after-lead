@@ -34,6 +34,17 @@ function money(n: number | null | undefined, currency = 'TND') {
   return `${n.toFixed(3)} ${currency}`
 }
 
+function parcelsLabel(
+  orderCount: number,
+  capacity: number | null | undefined,
+  t: (k: never, vars?: Record<string, string | number>) => string,
+) {
+  if (capacity == null || capacity <= 0) {
+    return t('lots.parcelsCount' as never, { count: orderCount })
+  }
+  return t('lots.parcelsCountOf' as never, { count: orderCount, capacity })
+}
+
 function timelineLabel(action: string, t: (k: never) => string) {
   const key = `lots.timeline.${action.replace(/\./g, '_')}` as never
   const translated = t(key)
@@ -327,7 +338,7 @@ export function LotsPage() {
                   <td className="px-3 py-2.5">{lot.carrierName || '—'}</td>
                   <td className="px-3 py-2.5">{lot.warehouseName || '—'}</td>
                   <td className="px-3 py-2.5 tabular-nums">
-                    {lot.orderCount}/{lot.capacity}
+                    {parcelsLabel(lot.orderCount, lot.capacity, t)}
                   </td>
                   <td className="px-3 py-2.5 tabular-nums">{money(lot.totalCod)}</td>
                   <td className="px-3 py-2.5">
@@ -449,7 +460,7 @@ export function LotsPage() {
                 {detail.carrierName} · {detail.warehouseName || '—'}
               </p>
               <p className="tabular-nums">
-                {detail.orderCount}/{detail.capacity} · {money(detail.totalCod)}
+                {parcelsLabel(detail.orderCount, detail.capacity, t)} · {money(detail.totalCod)}
               </p>
               <div className="flex flex-wrap gap-2">
                 <button
@@ -571,7 +582,7 @@ export function LotsPage() {
           <div className="w-full max-w-sm rounded-xl bg-white p-4 shadow-xl dark:bg-neutral-950">
             <h2 className="text-[15px] font-semibold">{t('lots.closeDialogTitle')}</h2>
             <p className="mt-1 text-[13px] text-neutral-500">
-              {closePrompt.ref} · {closePrompt.orderCount}/{closePrompt.capacity}
+              {closePrompt.ref} · {parcelsLabel(closePrompt.orderCount, closePrompt.capacity, t)}
             </p>
             <label className="mt-3 block text-[12px] font-medium text-neutral-600">
               {t('lots.boxCountLabel')}

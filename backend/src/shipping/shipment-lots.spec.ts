@@ -6,14 +6,15 @@ import { ShipmentLotsService } from './shipment-lots.service'
 describe('ShipmentLotsService', () => {
   function makeSvc(opts?: {
     lotsEnabled?: boolean
-    capacity?: number
+    capacityLimited?: boolean
+    capacity?: number | null
     groupByGov?: boolean
     openLot?: {
       id: string
       ref: string
       carrierAccountId: string | null
       warehouseId: string | null
-      capacity: number
+      capacity: number | null
       orderCount: number
       governorate?: string | null
     } | null
@@ -32,9 +33,12 @@ describe('ShipmentLotsService', () => {
     const settings = {
       getSettings: jest.fn(async () => ({
         lotsEnabled: opts?.lotsEnabled ?? true,
-        lotsDefaultCapacity: opts?.capacity ?? 30,
+        lotsCapacityLimited: opts?.capacityLimited !== false,
+        lotsDefaultCapacity:
+          opts?.capacity == null ? 30 : opts.capacity,
         lotsGroupByGovernorate: opts?.groupByGov ?? false,
         lotsAutoPrintOnClose: true,
+        lotsVerifyRequiredOnPickup: false,
       })),
     }
     const transition = jest.fn(async () => ({ appliedStatus: OrderStatus.READY_TO_SHIP }))
@@ -240,8 +244,9 @@ describe('ShipmentLotsService', () => {
     ).rejects.toThrow(/Shipper/)
   })
 
-  it('signale la capacité atteinte', async () => {
+  it('signale la capacité atteinte (limite ON)', async () => {
     const { svc } = makeSvc({
+      capacityLimited: true,
       capacity: 30,
       openLot: {
         id: 'lot1',
@@ -266,6 +271,63 @@ describe('ShipmentLotsService', () => {
       const res = (err as BadRequestException).getResponse() as { code?: string }
       expect(res.code).toBe('LOT_CAPACITY')
     }
+  })
+
+  it('n’bloque pas quand capacité null (limite OFF / lot illimité)', async () => {
+    const { svc } = makeSvc({
+      capacityLimited: false,
+      openLot: {
+        id: 'lot1',
+        ref: 'LOT-261028-01',
+        carrierAccountId: 'c1',
+        warehouseId: 'w1',
+        capacity: null,
+        orderCount: 200,
+      },
+      order: {
+        id: 'o1',
+        status: OrderStatus.PACKING,
+        carrierAccountId: 'c1',
+        warehouseId: 'w1',
+      },
+    })
+    const lot = await svc.ensureOpenForOrder('t1', 'u1', 'o1', 'lot1')
+    expect(lot.id).toBe('lot1')
+    expect(lot.capacity).toBeNull()
+    expect(lot.orderCount).toBe(200)
+  })
+
+  it('crée un lot illimité quand le réglage limite est OFF', async () => {
+    const { svc, prisma } = makeSvc({
+      capacityLimited: false,
+      order: {
+        id: 'o1',
+        status: OrderStatus.PACKING,
+        carrierAccountId: 'c1',
+        warehouseId: 'w1',
+      },
+    })
+    prisma.shipmentLot.findFirst
+      .mockResolvedValueOnce(null as never) // nextRef last
+      .mockResolvedValueOnce(null as never) // ensureOpenForOrder open lookup
+    const lot = await svc.ensureOpenForOrder('t1', 'u1', 'o1')
+    expect(prisma.shipmentLot.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ capacity: null }),
+      }),
+    )
+    expect(lot.capacity).toBeNull()
+  })
+
+  it('accepte un override de capacité à la création', async () => {
+    const { svc, prisma } = makeSvc({ capacityLimited: true, capacity: 30 })
+    prisma.shipmentLot.findFirst.mockResolvedValueOnce(null as never)
+    await svc.create('t1', 'u1', { capacity: 12, carrierAccountId: 'c1', warehouseId: 'w1' })
+    expect(prisma.shipmentLot.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ capacity: 12 }),
+      }),
+    )
   })
 
   it('ferme un lot et prépare l’impression', async () => {

@@ -16,7 +16,8 @@ export type ShipmentLotRow = {
   carrierKey: string | null
   warehouseId: string | null
   warehouseName: string | null
-  capacity: number
+  /** null = illimité */
+  capacity: number | null
   boxCount: number
   governorate: string | null
   orderCount: number
@@ -127,7 +128,8 @@ export function createShipmentLot(
   body: {
     carrierAccountId?: string | null
     warehouseId?: string | null
-    capacity?: number
+    /** Override 1–500, ou null pour illimité. Omit = réglage tenant. */
+    capacity?: number | null
     governorate?: string | null
     note?: string | null
     boxCount?: number

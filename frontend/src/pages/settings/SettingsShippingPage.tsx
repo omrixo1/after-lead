@@ -55,6 +55,7 @@ function normalizeSettings(s: ShippingSettings): ShippingSettings {
         ? s.costDiscrepancyThresholdTnd
         : 1,
     lotsEnabled: s.lotsEnabled === true,
+    lotsCapacityLimited: s.lotsCapacityLimited !== false,
     lotsDefaultCapacity:
       s.lotsDefaultCapacity != null && Number.isFinite(s.lotsDefaultCapacity)
         ? Math.max(1, Math.min(500, s.lotsDefaultCapacity))
@@ -369,27 +370,38 @@ export function SettingsShippingPage() {
               setSettings((s) => (s ? { ...s, lotsEnabled: v } : s))
             }
           />
-          <SettingsField label={t('lots.settingsCapacity')} help={t('lots.settingsCapacityHelp')}>
-            <input
-              className={sx.control}
-              disabled={!canManage || !settings.lotsEnabled}
-              inputMode="numeric"
-              value={String(settings.lotsDefaultCapacity ?? 30)}
-              onChange={(e) =>
-                setSettings((s) =>
-                  s
-                    ? {
-                        ...s,
-                        lotsDefaultCapacity: Math.max(
-                          1,
-                          Math.min(500, Number(e.target.value) || 30),
-                        ),
-                      }
-                    : s,
-                )
-              }
-            />
-          </SettingsField>
+          <SettingsToggleRow
+            label={t('lots.settingsCapacityLimited')}
+            help={t('lots.settingsCapacityLimitedHelp')}
+            checked={settings.lotsCapacityLimited !== false}
+            disabled={!canManage || !settings.lotsEnabled}
+            onCheckedChange={(v) =>
+              setSettings((s) => (s ? { ...s, lotsCapacityLimited: v } : s))
+            }
+          />
+          {settings.lotsCapacityLimited !== false ? (
+            <SettingsField label={t('lots.settingsCapacity')} help={t('lots.settingsCapacityHelp')}>
+              <input
+                className={sx.control}
+                disabled={!canManage || !settings.lotsEnabled}
+                inputMode="numeric"
+                value={String(settings.lotsDefaultCapacity ?? 30)}
+                onChange={(e) =>
+                  setSettings((s) =>
+                    s
+                      ? {
+                          ...s,
+                          lotsDefaultCapacity: Math.max(
+                            1,
+                            Math.min(500, Number(e.target.value) || 30),
+                          ),
+                        }
+                      : s,
+                  )
+                }
+              />
+            </SettingsField>
+          ) : null}
           <SettingsToggleRow
             label={t('lots.settingsGroupByGov')}
             help={t('lots.settingsGroupByGovHelp')}

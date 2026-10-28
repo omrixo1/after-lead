@@ -112,7 +112,14 @@ function LotSheet({
       </div>
       <Section title="Contenu">
         <dl className="grid grid-cols-2 gap-2">
-          <Kv label="Colis" value={`${lot.orderCount}/${lot.capacity}`} />
+          <Kv
+            label="Colis"
+            value={
+              lot.capacity == null || lot.capacity <= 0
+                ? `${lot.orderCount}`
+                : `${lot.orderCount}/${lot.capacity}`
+            }
+          />
           <Kv
             label="COD"
             value={

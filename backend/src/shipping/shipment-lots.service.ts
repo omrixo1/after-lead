@@ -85,13 +85,48 @@ export class ShipmentLotsService {
 
   private async settingsOrDefaults(tenantId: string) {
     const s = await this.settings.getSettings(tenantId)
+    const limited = s.lotsCapacityLimited !== false
     return {
       enabled: s.lotsEnabled,
-      capacity: Math.max(1, Math.min(500, s.lotsDefaultCapacity || 30)),
+      capacityLimited: limited,
+      /** null = illimité (réglage OFF). */
+      capacity: limited
+        ? Math.max(1, Math.min(500, s.lotsDefaultCapacity || 30))
+        : null,
       groupByGov: s.lotsGroupByGovernorate,
       autoPrint: s.lotsAutoPrintOnClose,
       verifyRequiredOnPickup: s.lotsVerifyRequiredOnPickup,
     }
+  }
+
+  /** Capacité nulle / ≤0 = illimité. */
+  private isAtCapacity(orderCount: number, capacity: number | null | undefined) {
+    if (capacity == null || capacity <= 0) return false
+    return orderCount >= capacity
+  }
+
+  private normalizeCapacityInput(
+    input: number | null | undefined,
+    fallback: number | null,
+  ): number | null {
+    if (input === null) return null
+    if (input === undefined) return fallback
+    if (!Number.isFinite(input) || input < 1) {
+      throw new BadRequestException('Capacité lot invalide (1–500, ou illimité)')
+    }
+    return Math.max(1, Math.min(500, Math.floor(input)))
+  }
+
+  private throwCapacityReached(
+    lot: { id: string; ref: string; capacity: number | null },
+    orderCount: number,
+  ): never {
+    throw new BadRequestException({
+      code: 'LOT_CAPACITY',
+      message: `Capacité atteinte (${orderCount}/${lot.capacity}). Fermez le lot et ouvrez-en un nouveau.`,
+      lotId: lot.id,
+      lotRef: lot.ref,
+    })
   }
 
   async assertLotsEnabled(tenantId: string) {
@@ -115,7 +150,7 @@ export class ShipmentLotsService {
       status: ShipmentLotStatus
       carrierAccountId: string | null
       warehouseId: string | null
-      capacity: number
+      capacity: number | null
       boxCount: number
       governorate: string | null
       createdById: string | null
@@ -494,7 +529,8 @@ export class ShipmentLotsService {
     input: {
       carrierAccountId?: string | null
       warehouseId?: string | null
-      capacity?: number
+      /** Override : nombre 1–500, ou null pour illimité. Omit = réglage tenant. */
+      capacity?: number | null
       governorate?: string | null
       note?: string | null
       boxCount?: number
@@ -513,6 +549,7 @@ export class ShipmentLotsService {
       })
       if (!wh) throw new NotFoundException('Entrepôt introuvable')
     }
+    const capacity = this.normalizeCapacityInput(input.capacity, s.capacity)
     const ref = await this.nextRef(tenantId)
     const lot = await this.prisma.shipmentLot.create({
       data: {
@@ -520,7 +557,7 @@ export class ShipmentLotsService {
         ref,
         carrierAccountId: input.carrierAccountId ?? null,
         warehouseId: input.warehouseId ?? null,
-        capacity: input.capacity ?? s.capacity,
+        capacity,
         boxCount: Math.max(1, input.boxCount ?? 1),
         governorate: input.governorate ?? null,
         note: input.note ?? null,
@@ -529,7 +566,7 @@ export class ShipmentLotsService {
       include: this.lotInclude,
     })
     await this.scanTokens.issueForLot(tenantId, lot.id)
-    await this.audit(tenantId, actorUserId, 'lot.create', lot.id, { ref })
+    await this.audit(tenantId, actorUserId, 'lot.create', lot.id, { ref, capacity })
     return this.toView(lot, { totalCod: 0 })
   }
 
@@ -571,13 +608,8 @@ export class ShipmentLotsService {
       })
       if (!preferred) throw new NotFoundException('Lot ouvert introuvable')
       this.assertOrderMatchesLot(order, preferred, s.groupByGov)
-      if (preferred._count.orders >= preferred.capacity) {
-        throw new BadRequestException({
-          code: 'LOT_CAPACITY',
-          message: `Capacité atteinte (${preferred.capacity}). Fermez le lot et ouvrez-en un nouveau.`,
-          lotId: preferred.id,
-          lotRef: preferred.ref,
-        })
+      if (this.isAtCapacity(preferred._count.orders, preferred.capacity)) {
+        this.throwCapacityReached(preferred, preferred._count.orders)
       }
       return this.toView(preferred)
     }
@@ -597,13 +629,8 @@ export class ShipmentLotsService {
     })
 
     if (open) {
-      if (open._count.orders >= open.capacity) {
-        throw new BadRequestException({
-          code: 'LOT_CAPACITY',
-          message: `Capacité atteinte (${open.capacity}). Fermez le lot et ouvrez-en un nouveau.`,
-          lotId: open.id,
-          lotRef: open.ref,
-        })
+      if (this.isAtCapacity(open._count.orders, open.capacity)) {
+        this.throwCapacityReached(open, open._count.orders)
       }
       return this.toView(open)
     }
@@ -679,13 +706,12 @@ export class ShipmentLotsService {
     }
 
     const unique = [...new Set(orderIds)]
-    if (lot._count.orders + unique.length > lot.capacity) {
-      throw new BadRequestException({
-        code: 'LOT_CAPACITY',
-        message: `Capacité dépassée (${lot._count.orders}/${lot.capacity}). Fermez le lot.`,
-        lotId: lot.id,
-        lotRef: lot.ref,
-      })
+    if (
+      lot.capacity != null &&
+      lot.capacity > 0 &&
+      lot._count.orders + unique.length > lot.capacity
+    ) {
+      this.throwCapacityReached(lot, lot._count.orders)
     }
 
     const orders = await this.prisma.order.findMany({

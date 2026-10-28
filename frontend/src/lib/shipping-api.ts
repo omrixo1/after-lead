@@ -18,6 +18,8 @@ export type ShippingSettings = {
   labelDecimals: number
   costDiscrepancyThresholdTnd?: number
   lotsEnabled?: boolean
+  /** false = pas de limite de colis par lot. */
+  lotsCapacityLimited?: boolean
   lotsDefaultCapacity?: number
   lotsGroupByGovernorate?: boolean
   lotsAutoPrintOnClose?: boolean

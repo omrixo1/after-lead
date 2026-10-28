@@ -23,6 +23,8 @@ export type ShippingSettingsView = {
   /** Seuil TND pour flag « Écart de coût » (|API − estimé|). */
   costDiscrepancyThresholdTnd: number
   lotsEnabled: boolean
+  /** true = appliquer lotsDefaultCapacity ; false = lots illimités. */
+  lotsCapacityLimited: boolean
   lotsDefaultCapacity: number
   lotsGroupByGovernorate: boolean
   lotsAutoPrintOnClose: boolean
@@ -99,6 +101,9 @@ export class ShippingSettingsService {
       data.costDiscrepancyThresholdTnd = patch.costDiscrepancyThresholdTnd
     }
     if (patch.lotsEnabled !== undefined) data.lotsEnabled = patch.lotsEnabled
+    if (patch.lotsCapacityLimited !== undefined) {
+      data.lotsCapacityLimited = patch.lotsCapacityLimited
+    }
     if (patch.lotsDefaultCapacity !== undefined) data.lotsDefaultCapacity = patch.lotsDefaultCapacity
     if (patch.lotsGroupByGovernorate !== undefined) {
       data.lotsGroupByGovernorate = patch.lotsGroupByGovernorate
@@ -122,6 +127,7 @@ export class ShippingSettingsService {
         labelDecimals: patch.labelDecimals ?? 3,
         costDiscrepancyThresholdTnd: patch.costDiscrepancyThresholdTnd ?? 1,
         lotsEnabled: patch.lotsEnabled ?? false,
+        lotsCapacityLimited: patch.lotsCapacityLimited ?? true,
         lotsDefaultCapacity: patch.lotsDefaultCapacity ?? 30,
         lotsGroupByGovernorate: patch.lotsGroupByGovernorate ?? false,
         lotsAutoPrintOnClose: patch.lotsAutoPrintOnClose ?? true,
@@ -153,6 +159,7 @@ export class ShippingSettingsService {
     labelDecimals: number
     costDiscrepancyThresholdTnd?: { toNumber?: () => number } | number | null
     lotsEnabled?: boolean
+    lotsCapacityLimited?: boolean
     lotsDefaultCapacity?: number
     lotsGroupByGovernorate?: boolean
     lotsAutoPrintOnClose?: boolean
@@ -171,6 +178,7 @@ export class ShippingSettingsService {
       labelDecimals: row.labelDecimals === 2 ? 2 : 3,
       costDiscrepancyThresholdTnd: Number.isFinite(threshold) ? threshold : 1,
       lotsEnabled: row.lotsEnabled ?? false,
+      lotsCapacityLimited: row.lotsCapacityLimited !== false,
       lotsDefaultCapacity: row.lotsDefaultCapacity ?? 30,
       lotsGroupByGovernorate: row.lotsGroupByGovernorate ?? false,
       lotsAutoPrintOnClose: row.lotsAutoPrintOnClose ?? true,
