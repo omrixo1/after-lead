@@ -738,12 +738,17 @@ describe('Shipping Phase 1', () => {
           count: jest.fn(async () => 0),
         },
         shippingManifestItem: {},
+        shipmentLot: {
+          findMany: jest.fn(async () => []),
+          updateMany: jest.fn(async () => ({ count: 0 })),
+        },
       }
       const svc = new ManifestShippingService(
         prisma as never,
         { hashToken: (t: string) => t } as never,
         { transition } as never,
         labels,
+        { getSettings: jest.fn(async () => ({ lotsVerifyRequiredOnPickup: false })) } as never,
       )
       const res = await svc.validatePickup('t1', 'm1', 'user1')
       expect(res.validated).toBe(true)

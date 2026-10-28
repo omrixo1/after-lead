@@ -188,6 +188,8 @@ type OrderRow = {
   agoCount: number
   sort: number
   carrier: string
+  lotId?: string | null
+  lotRef?: string | null
   brand: string
   channelName?: string | null
   boutiqueName?: string | null
@@ -331,6 +333,7 @@ type ToggleColId =
   | 'productNames'
   | 'status'
   | 'carrier'
+  | 'lot'
   | 'brand'
   | 'created'
   | 'source'
@@ -364,6 +367,7 @@ const TOGGLE_COLS: Array<{
   { id: 'productNames', key: 'orders.col.productNames', width: '140px', defaultOn: false },
   { id: 'status', key: 'orders.col.status', width: '150px', defaultOn: true },
   { id: 'carrier', key: 'orders.col.carrier', width: '110px', defaultOn: false },
+  { id: 'lot', key: 'orders.col.lot', width: '120px', defaultOn: false },
   { id: 'brand', key: 'orders.col.brand', width: '110px', defaultOn: false },
   { id: 'created', key: 'orders.col.createdAt', width: '90px', defaultOn: true },
   { id: 'source', key: 'orders.col.source', width: '100px', defaultOn: false },
@@ -500,6 +504,8 @@ function mapListItem(item: OrderListItem): OrderRow {
     ...ago,
     sort: new Date(item.createdAt).getTime(),
     carrier: item.carrier?.trim() || '—',
+    lotId: item.lotId ?? item.lot?.id ?? null,
+    lotRef: item.lot?.ref ?? null,
     brand: item.salesChannel?.name ?? item.connection?.name ?? '—',
     channelName: item.salesChannel?.name ?? null,
     boutiqueName: item.boutique?.name ?? null,
@@ -654,6 +660,7 @@ export function OrdersRichPage() {
   const boutiqueId = searchParams.get('boutiqueId') ?? 'all'
   const salesChannelId = searchParams.get('salesChannelId') ?? 'all'
   const city = searchParams.get('governorate') ?? 'all'
+  const lotRefFilter = searchParams.get('lotRef') ?? ''
   const newestFirst = (searchParams.get('sortDir') ?? 'desc') !== 'asc'
   const datePreset = parseDatePreset(searchParams.get('datePreset'))
   const [showUnreachableTab, setShowUnreachableTab] = useState(false)
@@ -944,6 +951,7 @@ export function OrdersRichPage() {
           boutiqueId: boutiqueId !== 'all' ? boutiqueId : undefined,
           salesChannelId: salesChannelId !== 'all' ? salesChannelId : undefined,
           governorate: city !== 'all' ? city : undefined,
+          lotRef: lotRefFilter.trim() || undefined,
           q: query.trim() || undefined,
           createdFrom: createdFromForPreset(datePreset),
         }
@@ -1006,7 +1014,7 @@ export function OrdersRichPage() {
         if (!opts?.silent) setReloading(false)
       }
     },
-    [token, stage, stockKind, boutiqueId, salesChannelId, city, query, datePreset, pageIndex, pageSize, newestFirst, searchParams],
+    [token, stage, stockKind, boutiqueId, salesChannelId, city, lotRefFilter, query, datePreset, pageIndex, pageSize, newestFirst, searchParams],
   )
 
   useEffect(() => {
@@ -1300,6 +1308,7 @@ export function OrdersRichPage() {
     stage !== 'all' ||
     Boolean(query.trim()) ||
     city !== 'all' ||
+    Boolean(lotRefFilter.trim()) ||
     boutiqueId !== 'all' ||
     salesChannelId !== 'all' ||
     datePreset !== 'all'
@@ -1317,6 +1326,13 @@ export function OrdersRichPage() {
 
   const filterChips: Array<{ id: string; label: string; clear: () => void }> = []
   if (city !== 'all') filterChips.push({ id: 'city', label: city, clear: () => patchParams({ governorate: null }, true) })
+  if (lotRefFilter.trim()) {
+    filterChips.push({
+      id: 'lot',
+      label: lotRefFilter.trim(),
+      clear: () => patchParams({ lotRef: null }, true),
+    })
+  }
   if (boutiqueId !== 'all' && boutiqueLabel) {
     filterChips.push({
       id: 'boutique',
@@ -1643,6 +1659,7 @@ export function OrdersRichPage() {
         boutiqueId: boutiqueId !== 'all' ? boutiqueId : undefined,
         salesChannelId: salesChannelId !== 'all' ? salesChannelId : undefined,
         governorate: city !== 'all' ? city : undefined,
+        lotRef: lotRefFilter.trim() || undefined,
         q: query.trim() || undefined,
         createdFrom: createdFromForPreset(datePreset),
         sort: 'createdAt',
@@ -2196,6 +2213,7 @@ export function OrdersRichPage() {
         boutiqueId: boutiqueId !== 'all' ? boutiqueId : undefined,
         salesChannelId: salesChannelId !== 'all' ? salesChannelId : undefined,
         governorate: city !== 'all' ? city : undefined,
+        lotRef: lotRefFilter.trim() || undefined,
         q: query.trim() || undefined,
         createdFrom: createdFromForPreset(datePreset),
       })
@@ -2654,6 +2672,15 @@ export function OrdersRichPage() {
             <option value="all">{t('orders.allCities')}</option>
               {governorates.map((name) => <option key={name} value={name}>{name}</option>)}
           </FilterSelect>
+            <input
+              value={lotRefFilter}
+              onChange={(e) =>
+                patchParams({ lotRef: e.target.value.trim() || null }, true)
+              }
+              placeholder={t('orders.filterLot')}
+              aria-label={t('orders.filterLot')}
+              className="h-8 w-[140px] rounded-lg border border-neutral-200 bg-white px-2 text-[12px] outline-none dark:border-white/10 dark:bg-transparent"
+            />
             <FilterSelect
               ariaLabel={t('orders.filterBoutique')}
               value={boutiqueId}
@@ -3077,6 +3104,18 @@ export function OrdersRichPage() {
                         </span>
                       ) : (
                         <span className={cn('text-[13px]', dt.truncate, dt.secondary)} title={order.carrier}>{order.carrier}</span>
+                      )
+                    ) : col.id === 'lot' ? (
+                      order.lotRef ? (
+                        <Link
+                          to={`/app/orders/lots?lot=${encodeURIComponent(order.lotId || '')}`}
+                          className={cn('text-[13px] font-medium text-primary hover:underline', dt.truncate)}
+                          onClick={(e) => e.stopPropagation()}
+                        >
+                          {order.lotRef}
+                        </Link>
+                      ) : (
+                        <span className={cn('text-[13px]', dt.secondary)}>—</span>
                       )
                     ) : col.id === 'brand' ? (
                       <span className={cn('text-[13px]', dt.truncate, dt.secondary)} title={order.brand}>{order.brand}</span>
@@ -4130,6 +4169,8 @@ export function OrdersRichPage() {
                 shortages: openOrder.shortages,
                 stockHoldReason: openOrder.stockHoldReason,
                 packageOpen: openOrder.packageOpen,
+                lotId: openOrder.lotId,
+                lotRef: openOrder.lotRef,
               }
             : null
         }

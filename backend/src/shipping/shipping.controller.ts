@@ -732,7 +732,7 @@ export class ShippingController {
   @Get('lots/:id/print-data')
   async lotPrintData(@Req() req: AuthedRequest, @Param('id') id: string) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
-    return this.lots.printLabelData(tenantId, id)
+    return this.lots.printLabelData(tenantId, id, req.user.sub)
   }
 
   @RequirePermission('manifests.manage')

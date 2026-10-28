@@ -1,4 +1,5 @@
 import { useMemo, useState, type ReactNode } from 'react'
+import { Link } from 'react-router-dom'
 import { MessageCircle, Phone, X } from 'lucide-react'
 
 import { DrawerSkeleton } from '@/components/skeletons/page-skeletons'
@@ -62,6 +63,8 @@ export type OrderDrawerRow = {
   }> | null
   stockHoldReason?: string | null
   packageOpen?: boolean | null
+  lotId?: string | null
+  lotRef?: string | null
 }
 
 type StockLine = {
@@ -537,6 +540,19 @@ export function OrderDrawer({
                         {detail?.trackingNumber || order.trackingNumber || '—'}
                       </dd>
                     </div>
+                    {detail?.lot?.ref || order.lotRef ? (
+                      <div>
+                        <dt className="text-[10px] uppercase text-neutral-400">Lot</dt>
+                        <dd>
+                          <Link
+                            to={`/app/orders/lots?lot=${encodeURIComponent(detail?.lot?.id || order.lotId || '')}`}
+                            className="font-medium text-primary hover:underline"
+                          >
+                            {detail?.lot?.ref || order.lotRef}
+                          </Link>
+                        </dd>
+                      </div>
+                    ) : null}
                     <div>
                       <dt className="text-[10px] uppercase text-neutral-400">Bordereau</dt>
                       <dd>

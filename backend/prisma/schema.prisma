@@ -1873,6 +1873,8 @@ model TenantShippingSettings {
   lotsGroupByGovernorate   Boolean      @default(false)
   /// Imprimer l’étiquette lot automatiquement à la fermeture.
   lotsAutoPrintOnClose     Boolean      @default(true)
+  /// Exiger « Vérifier le contenu » avant validatePickup.
+  lotsVerifyRequiredOnPickup Boolean    @default(false)
   updatedAt                DateTime     @updatedAt
 }
 
@@ -2034,6 +2036,8 @@ model ShipmentLot {
   handedOverAt     DateTime?
   cancelledAt      DateTime?
   doneAt           DateTime?
+  /// Dernier contrôle « Vérifier le contenu » réussi / terminé.
+  contentsVerifiedAt DateTime?
   /// Manifeste d’enlèvement lié (optionnel).
   manifestId       String?
   note             String?

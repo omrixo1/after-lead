@@ -106,6 +106,8 @@ export type OrderListItem = {
   deliveryNote?: string | null
   internalNote?: string | null
   packageOpen?: boolean | null
+  lotId?: string | null
+  lot?: { id: string; ref: string; status?: string } | null
 }
 
 export type OrderDetail = OrderListItem & {
@@ -235,6 +237,8 @@ export type OrdersQuery = {
   governorate?: string
   city?: string
   product?: string
+  lotId?: string
+  lotRef?: string
   createdFrom?: string
   createdTo?: string
   page?: number

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
-import { Camera, Copy, ExternalLink, ScanLine, X } from 'lucide-react'
+import { Camera, Copy, ExternalLink, Package, ScanLine, X } from 'lucide-react'
 import { useNavigate } from 'react-router-dom'
 
 import { QrCameraPane } from '@/components/scan/QrCameraPane'
@@ -12,6 +12,8 @@ import {
   type OrderLookupOrder,
   type OrderLookupResult,
 } from '@/lib/orders-api'
+import { resolveScan } from '@/lib/scan-api'
+import { getShipmentLot, type ShipmentLotRow } from '@/lib/shipping-lots-api'
 import { scanBeep } from '@/lib/scan-sounds'
 import { cn } from '@/lib/utils'
 import { appDateLocale } from '@/lib/date-format'
@@ -23,7 +25,18 @@ type SessionEntry = {
   ok: boolean
   title: string
   orderId?: string
-  result: OrderLookupResult
+  lotId?: string
+  result?: OrderLookupResult
+  lot?: ShipmentLotRow
+}
+
+function looksLikeLotScan(raw: string) {
+  const s = raw.trim()
+  return (
+    s.startsWith('l_') ||
+    /\/s\/l_/i.test(s) ||
+    /^LOT-\d{6}-\d+/i.test(s)
+  )
 }
 
 function money(total?: number, currency?: string) {
@@ -75,6 +88,62 @@ function Kv({ label, value }: { label: string; value: ReactNode }) {
     <div className="min-w-0">
       <dt className="text-[10px] uppercase tracking-wide text-neutral-400">{label}</dt>
       <dd className="truncate text-[13px] text-neutral-900 dark:text-neutral-100">{value || '—'}</dd>
+    </div>
+  )
+}
+
+function LotSheet({
+  lot,
+  onOpen,
+}: {
+  lot: ShipmentLotRow
+  onOpen: () => void
+}) {
+  return (
+    <div className="space-y-4">
+      <div className="rounded-xl border border-sky-500 bg-sky-50 px-3 py-3 text-sky-950 dark:bg-sky-950/40 dark:text-sky-100">
+        <p className="flex items-center gap-2 text-[15px] font-semibold leading-snug">
+          <Package className="size-4" />
+          Lot {lot.ref}
+        </p>
+        <p className="mt-1 text-[12px] opacity-90">
+          {lot.carrierName || '—'} · {lot.warehouseName || '—'} · {lot.status}
+        </p>
+      </div>
+      <Section title="Contenu">
+        <dl className="grid grid-cols-2 gap-2">
+          <Kv label="Colis" value={`${lot.orderCount}/${lot.capacity}`} />
+          <Kv
+            label="COD"
+            value={
+              lot.totalCod != null
+                ? `${lot.totalCod.toFixed(3)} TND`
+                : '—'
+            }
+          />
+          <Kv label="Cartons" value={String(lot.boxCount)} />
+          <Kv
+            label="Créé"
+            value={fmtDate(lot.createdAt)}
+          />
+        </dl>
+        <ul className="mt-2 max-h-48 divide-y divide-neutral-100 overflow-auto rounded-lg border border-neutral-200 dark:divide-neutral-800 dark:border-neutral-800">
+          {(lot.orders ?? []).map((o) => (
+            <li key={o.id} className="flex justify-between px-2.5 py-1.5 text-[12px]">
+              <span className="font-medium">{o.ref || o.id.slice(0, 8)}</span>
+              <span className="text-neutral-500">{o.status}</span>
+            </li>
+          ))}
+        </ul>
+      </Section>
+      <button
+        type="button"
+        onClick={onOpen}
+        className="inline-flex h-9 w-full items-center justify-center gap-1.5 rounded-lg bg-neutral-900 text-[13px] font-medium text-white dark:bg-white dark:text-neutral-900"
+      >
+        <ExternalLink className="size-3.5" />
+        Ouvrir le lot
+      </button>
     </div>
   )
 }
@@ -322,6 +391,7 @@ export function GlobalScanner() {
   const [session, setSession] = useState<SessionEntry[]>([])
   sessionRef.current = session
   const [current, setCurrent] = useState<OrderLookupResult | null>(null)
+  const [currentLot, setCurrentLot] = useState<ShipmentLotRow | null>(null)
   const inputRef = useRef<HTMLInputElement>(null)
   const submitRef = useRef<(raw?: string) => void>(() => undefined)
 
@@ -332,12 +402,40 @@ export function GlobalScanner() {
       setBusy(true)
       setValue('')
       try {
+        if (looksLikeLotScan(raw)) {
+          const resolved = await resolveScan(token, { raw, context: 'default' })
+          if (resolved.kind === 'lot' && resolved.lotId) {
+            const lot = await getShipmentLot(token, resolved.lotId)
+            scanBeep('ok')
+            setFlashSeq((n) => n + 1)
+            setFlash('ok')
+            setCurrent(null)
+            setCurrentLot(lot)
+            setSession((prev) =>
+              [
+                {
+                  id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+                  at: Date.now(),
+                  code: raw,
+                  ok: true,
+                  title: lot.ref,
+                  lotId: lot.id,
+                  lot,
+                },
+                ...prev,
+              ].slice(0, 40),
+            )
+            return
+          }
+        }
+
         const res = await lookupOrder(token, raw)
         const ok = res.kind === 'found'
         const duplicate = ok && sessionRef.current.some((e) => e.code === raw)
         scanBeep(ok ? 'ok' : 'err')
         setFlashSeq((n) => n + 1)
         setFlash(ok ? (duplicate ? 'warn' : 'ok') : 'err')
+        setCurrentLot(null)
         setCurrent(res)
         const title =
           res.kind === 'found'
@@ -368,6 +466,7 @@ export function GlobalScanner() {
           code: raw,
           message: e instanceof Error ? e.message : 'Colis non reconnu',
         }
+        setCurrentLot(null)
         setCurrent(fail)
         setSession((prev) =>
           [
@@ -440,6 +539,11 @@ export function GlobalScanner() {
     navigate(`/app/orders?order=${encodeURIComponent(orderId)}`)
   }
 
+  function openLot(lotId: string) {
+    close()
+    navigate(`/app/orders/lots?lot=${encodeURIComponent(lotId)}`)
+  }
+
   async function copyRef(order: OrderLookupOrder) {
     const ref = (order.externalNumber || order.id).replace(/^#+/, '')
     try {
@@ -451,7 +555,7 @@ export function GlobalScanner() {
     }
   }
 
-  const historyCompact = session.slice(current ? 1 : 0)
+  const historyCompact = session.slice(current || currentLot ? 1 : 0)
 
   return (
     <>
@@ -553,7 +657,7 @@ export function GlobalScanner() {
                 />
                 </div>
 
-                {current?.kind === 'not_found' ? (
+                {current?.kind === 'not_found' && !currentLot ? (
                   <div
                     key={`err-${flashSeq}`}
                     className="motion-shake rounded-xl border border-red-200 bg-red-50 px-3 py-3 dark:border-red-900/50 dark:bg-red-950/30"
@@ -565,6 +669,10 @@ export function GlobalScanner() {
                       {current.code}
                     </p>
                   </div>
+                ) : null}
+
+                {currentLot ? (
+                  <LotSheet lot={currentLot} onOpen={() => openLot(currentLot.id)} />
                 ) : null}
 
                 {current?.kind === 'found' ? (
@@ -589,7 +697,15 @@ export function GlobalScanner() {
                         <li key={l.id}>
                           <button
                             type="button"
-                            onClick={() => setCurrent(l.result)}
+                            onClick={() => {
+                              if (l.lot) {
+                                setCurrent(null)
+                                setCurrentLot(l.lot)
+                              } else if (l.result) {
+                                setCurrentLot(null)
+                                setCurrent(l.result)
+                              }
+                            }}
                             className={cn(
                               'flex w-full items-center gap-2 border-b border-neutral-50 px-3 py-1.5 text-start last:border-0 hover:bg-neutral-50 dark:border-white/5 dark:hover:bg-white/[0.04]',
                               l.ok
@@ -610,9 +726,9 @@ export function GlobalScanner() {
                   </div>
                 ) : null}
 
-                {!current && session.length === 0 ? (
+                {!current && !currentLot && session.length === 0 ? (
                   <p className="text-center text-[12px] text-neutral-400">
-                    Douchette active — scannez un colis pour l’identifier
+                    Douchette active — scannez un colis ou un lot pour l’identifier
                   </p>
                 ) : null}
               </div>

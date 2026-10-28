@@ -10,6 +10,7 @@ import { OrderTransitionService } from '../orders/order-transition.service'
 import { PrismaService } from '../prisma/prisma.service'
 import { ScanTokenService } from '../scan/scan-token.service'
 import { LabelPdfService } from './label-pdf.service'
+import { ShippingSettingsService } from './shipping-settings.service'
 
 @Injectable()
 export class ManifestShippingService {
@@ -18,6 +19,7 @@ export class ManifestShippingService {
     private readonly tokens: ScanTokenService,
     private readonly transitions: OrderTransitionService,
     private readonly labels: LabelPdfService,
+    private readonly shippingSettings: ShippingSettingsService,
   ) {}
 
   async list(tenantId: string) {
@@ -111,6 +113,8 @@ export class ManifestShippingService {
                 shippingGov: true,
                 trackingNumber: true,
                 shipmentSyncedAt: true,
+                lotId: true,
+                lot: { select: { id: true, ref: true } },
               },
             },
           },
@@ -288,6 +292,28 @@ export class ManifestShippingService {
       throw new BadRequestException('Manifeste vide')
     }
 
+    const settings = await this.shippingSettings.getSettings(tenantId)
+    if (settings.lotsVerifyRequiredOnPickup) {
+      const orderIds = manifest.items.map((i) => i.orderId)
+      const lots = await this.prisma.shipmentLot.findMany({
+        where: {
+          tenantId,
+          OR: [
+            { manifestId },
+            { orders: { some: { id: { in: orderIds } } } },
+          ],
+          status: { in: ['OPEN', 'CLOSED', 'HANDED_OVER'] },
+        },
+        select: { id: true, ref: true, contentsVerifiedAt: true },
+      })
+      const unverified = lots.filter((l) => !l.contentsVerifiedAt)
+      if (unverified.length > 0) {
+        throw new BadRequestException(
+          `Vérification du contenu obligatoire : ${unverified.map((l) => l.ref).join(', ')}`,
+        )
+      }
+    }
+
     const results: Array<{ orderId: string; ok: boolean; error?: string }> = []
     for (const item of manifest.items) {
       try {
@@ -363,12 +389,20 @@ export class ManifestShippingService {
       address: string
       cod: string
       qrUrl?: string | null
+      lotRef?: string | null
+      kind: 'lot' | 'loose'
     }> = []
+    const lotsMap = new Map<
+      string,
+      { ref: string; orderCount: number; totalCod: number }
+    >()
+    const loose: typeof rows = []
     for (const it of m.items) {
       const cod = Number(it.order.total)
       totalCod += cod
       const issued = await this.tokens.ensureForPrint(tenantId, it.orderId)
-      rows.push({
+      const lotRef = it.order.lot?.ref ?? null
+      const row = {
         ref: it.order.externalNumber ?? it.order.id.slice(-8),
         tracking: it.order.trackingNumber ?? '—',
         client: it.order.customerName,
@@ -378,7 +412,25 @@ export class ManifestShippingService {
         address: it.order.shippingAddress ?? '',
         cod: `${Number(it.order.total).toFixed(3)} ${it.order.currency}`,
         qrUrl: issued.url,
-      })
+        lotRef,
+        kind: (lotRef ? 'lot' : 'loose') as 'lot' | 'loose',
+      }
+      rows.push(row)
+      if (it.order.lotId && it.order.lot) {
+        const prev = lotsMap.get(it.order.lotId)
+        if (prev) {
+          prev.orderCount += 1
+          prev.totalCod += cod
+        } else {
+          lotsMap.set(it.order.lotId, {
+            ref: it.order.lot.ref,
+            orderCount: 1,
+            totalCod: cod,
+          })
+        }
+      } else {
+        loose.push(row)
+      }
     }
     return {
       type: 'manifest' as const,
@@ -388,6 +440,16 @@ export class ManifestShippingService {
       pickupDate: m.pickupDate?.toISOString() ?? null,
       manifestQrUrl: manifestQr.url,
       rows,
+      lots: [...lotsMap.values()].map((l) => ({
+        ref: l.ref,
+        parcels: l.orderCount,
+        totalCod: `${l.totalCod.toFixed(3)} TND`,
+      })),
+      looseParcels: loose.map((r) => ({
+        ref: r.ref,
+        client: r.client,
+        cod: r.cod,
+      })),
       totalParcels: m.items.length,
       totalCod: `${totalCod.toFixed(3)} TND`,
       generatedAt: new Date().toISOString(),

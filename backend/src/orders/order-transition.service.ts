@@ -88,6 +88,7 @@ export class OrderTransitionService implements OnModuleInit {
 
     if (!ctx.tx && result.fromStatus !== result.appliedStatus) {
       void this.notifyUpsellPoints(ctx.tenantId, orderId, result.appliedStatus, ctx)
+      void this.maybeCompleteLot(ctx.tenantId, orderId, result.appliedStatus)
     }
 
     return {
@@ -98,6 +99,52 @@ export class OrderTransitionService implements OnModuleInit {
       appliedStatus: result.appliedStatus,
       shortages: result.shortages,
       lines: result.lines,
+    }
+  }
+
+  /** Lot → DONE quand toutes ses commandes sont finales. */
+  private async maybeCompleteLot(
+    tenantId: string,
+    orderId: string,
+    toStatus: OrderStatus,
+  ) {
+    const finals: OrderStatus[] = [
+      OrderStatus.DELIVERED,
+      OrderStatus.RETURNED,
+      OrderStatus.CANCELLED,
+      OrderStatus.LOST,
+    ]
+    if (!finals.includes(toStatus)) return
+    try {
+      const order = await this.prisma.order.findFirst({
+        where: { id: orderId, tenantId },
+        select: { lotId: true },
+      })
+      if (!order?.lotId) return
+      const lot = await this.prisma.shipmentLot.findFirst({
+        where: { id: order.lotId, tenantId },
+        include: { orders: { select: { status: true } } },
+      })
+      if (!lot || lot.status !== 'HANDED_OVER' || lot.orders.length === 0) return
+      if (!lot.orders.every((o) => finals.includes(o.status))) return
+      await this.prisma.shipmentLot.update({
+        where: { id: lot.id },
+        data: { status: 'DONE', doneAt: new Date() },
+      })
+      await this.prisma.auditLog.create({
+        data: {
+          tenantId,
+          action: 'lot.done',
+          entityType: 'ShipmentLot',
+          entityId: lot.id,
+          description: 'lot.done',
+          metadata: {},
+        },
+      })
+    } catch (err) {
+      this.logger.warn(
+        `lot done: ${err instanceof Error ? err.message : String(err)}`,
+      )
     }
   }
 

@@ -26,6 +26,7 @@ export type ShippingSettingsView = {
   lotsDefaultCapacity: number
   lotsGroupByGovernorate: boolean
   lotsAutoPrintOnClose: boolean
+  lotsVerifyRequiredOnPickup: boolean
 }
 
 const MANAGERS = new Set<MembershipRole>([MembershipRole.OWNER, MembershipRole.TENANT_ADMIN])
@@ -105,6 +106,9 @@ export class ShippingSettingsService {
     if (patch.lotsAutoPrintOnClose !== undefined) {
       data.lotsAutoPrintOnClose = patch.lotsAutoPrintOnClose
     }
+    if (patch.lotsVerifyRequiredOnPickup !== undefined) {
+      data.lotsVerifyRequiredOnPickup = patch.lotsVerifyRequiredOnPickup
+    }
 
     const row = await this.prisma.tenantShippingSettings.upsert({
       where: { tenantId },
@@ -121,6 +125,7 @@ export class ShippingSettingsService {
         lotsDefaultCapacity: patch.lotsDefaultCapacity ?? 30,
         lotsGroupByGovernorate: patch.lotsGroupByGovernorate ?? false,
         lotsAutoPrintOnClose: patch.lotsAutoPrintOnClose ?? true,
+        lotsVerifyRequiredOnPickup: patch.lotsVerifyRequiredOnPickup ?? false,
         updatedAt: new Date(),
       },
       update: { ...data, updatedAt: new Date() },
@@ -151,6 +156,7 @@ export class ShippingSettingsService {
     lotsDefaultCapacity?: number
     lotsGroupByGovernorate?: boolean
     lotsAutoPrintOnClose?: boolean
+    lotsVerifyRequiredOnPickup?: boolean
   }): ShippingSettingsView {
     const threshold =
       row.costDiscrepancyThresholdTnd != null
@@ -168,6 +174,7 @@ export class ShippingSettingsService {
       lotsDefaultCapacity: row.lotsDefaultCapacity ?? 30,
       lotsGroupByGovernorate: row.lotsGroupByGovernorate ?? false,
       lotsAutoPrintOnClose: row.lotsAutoPrintOnClose ?? true,
+      lotsVerifyRequiredOnPickup: row.lotsVerifyRequiredOnPickup ?? false,
     }
   }
 }

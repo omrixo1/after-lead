@@ -98,21 +98,29 @@ describe('Manifest pickup — lots + commandes', () => {
               }
             : null,
         ),
+        findMany: jest.fn(async () => []),
         update: jest.fn(async () => ({})),
         updateMany: jest.fn(),
       },
       $transaction: jest.fn(async (fn: (tx: unknown) => Promise<unknown>) => fn({})),
-      auditLog: { create: jest.fn() },
+      auditLog: { create: jest.fn(), findMany: jest.fn(async () => []) },
     }
 
     const transitions = { transition: jest.fn() }
+    const settings = {
+      getSettings: jest.fn(async () => ({
+        lotsVerifyRequiredOnPickup: false,
+      })),
+    }
+    prisma.shipmentLot.findMany = jest.fn(async () => [])
     const svc = new ManifestShippingService(
       prisma as never,
       { hashToken: jest.fn(() => 'h') } as never,
       transitions as never,
       {} as never,
+      settings as never,
     )
-    return { svc, prisma, transitions, manifest, lot }
+    return { svc, prisma, transitions, settings, manifest, lot }
   }
 
   it('QR commande → ajoute uniquement cette commande', async () => {
@@ -254,6 +262,53 @@ describe('Manifest pickup — lots + commandes', () => {
       }),
     )
   })
+
+  it('bloque validatePickup si lot non vérifié (réglage on)', async () => {
+    const { svc, prisma, settings } = makeManifestSvc({})
+    settings.getSettings.mockResolvedValue({ lotsVerifyRequiredOnPickup: true })
+    ;(svc as unknown as { get: (t: string, id: string) => Promise<unknown> }).get = jest.fn(
+      async () => ({
+        id: 'm1',
+        code: 'M-1',
+        locked: false,
+        status: ShippingManifestStatus.OPEN,
+        items: [{ orderId: 'o1', order: { status: OrderStatus.READY_TO_SHIP } }],
+      }),
+    )
+    prisma.shipmentLot.findMany.mockResolvedValue([
+      { id: 'lot1', ref: 'LOT-261028-01', contentsVerifiedAt: null },
+    ] as never)
+
+    await expect(svc.validatePickup('t1', 'm1', 'u1')).rejects.toThrow(
+      /Vérification du contenu obligatoire/,
+    )
+  })
+
+  it('validatePickup passe si lots vérifiés (réglage on)', async () => {
+    const { svc, prisma, settings, transitions } = makeManifestSvc({})
+    settings.getSettings.mockResolvedValue({ lotsVerifyRequiredOnPickup: true })
+    ;(svc as unknown as { get: (t: string, id: string) => Promise<unknown> }).get = jest.fn(
+      async () => ({
+        id: 'm1',
+        code: 'M-1',
+        locked: false,
+        status: ShippingManifestStatus.OPEN,
+        items: [{ orderId: 'o1', order: { status: OrderStatus.READY_TO_SHIP } }],
+      }),
+    )
+    prisma.shipmentLot.findMany.mockResolvedValue([
+      { id: 'lot1', ref: 'LOT-261028-01', contentsVerifiedAt: new Date() },
+    ] as never)
+    prisma.shippingManifest.update.mockResolvedValue({
+      id: 'm1',
+      locked: true,
+      status: ShippingManifestStatus.CLOSED,
+    } as never)
+
+    const res = await svc.validatePickup('t1', 'm1', 'u1')
+    expect(res.validated).toBe(true)
+    expect(transitions.transition).toHaveBeenCalled()
+  })
 })
 
 describe('Lot verifyContents — détachement manquants', () => {
@@ -269,6 +324,7 @@ describe('Lot verifyContents — détachement manquants', () => {
             { id: 'o2', externalNumber: '#2', customerName: 'B' },
           ],
         })),
+        update: jest.fn(async () => ({})),
       },
       order: {
         findMany: jest.fn(async () => []),
@@ -297,6 +353,7 @@ describe('Lot verifyContents — détachement manquants', () => {
           lotsDefaultCapacity: 30,
           lotsGroupByGovernorate: false,
           lotsAutoPrintOnClose: true,
+          lotsVerifyRequiredOnPickup: false,
         })),
       } as never,
       {} as never,
@@ -313,5 +370,10 @@ describe('Lot verifyContents — détachement manquants', () => {
     expect(res.detached.map((d) => d.id)).toEqual(['o2'])
     expect(res.alert).toMatch(/LOT-261028-01/)
     expect(prisma.$transaction).toHaveBeenCalled()
+    expect(prisma.shipmentLot.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ contentsVerifiedAt: expect.any(Date) }),
+      }),
+    )
   })
 })

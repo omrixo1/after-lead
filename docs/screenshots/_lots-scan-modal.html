@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8" />
+  <title>Scan packing — lot header</title>
+  <style>
+    body { margin: 0; font-family: ui-sans-serif, system-ui, sans-serif; background: #0a0a0a; color: #111; }
+    .backdrop { min-height: 100vh; display: flex; align-items: center; justify-content: center; background: rgba(0,0,0,.45); padding: 24px; }
+    .modal { width: 720px; background: #fff; border-radius: 16px; box-shadow: 0 25px 50px rgba(0,0,0,.35); overflow: hidden; }
+    .head { padding: 14px 18px; border-bottom: 1px solid #eee; display: flex; justify-content: space-between; align-items: center; }
+    .lot { margin: 14px 18px; padding: 12px 14px; border-radius: 12px; background: #ecfdf5; border: 1px solid #a7f3d0; display: flex; justify-content: space-between; gap: 12px; align-items: center; }
+    .lot strong { font-size: 14px; }
+    .lot span { font-size: 12px; color: #047857; }
+    .btns button { height: 32px; border-radius: 8px; border: 1px solid #d4d4d4; background: #fff; padding: 0 10px; font-size: 12px; margin-left: 6px; }
+    .input { margin: 0 18px 14px; height: 44px; border-radius: 12px; border: 1px solid #e5e5e5; background: #fafafa; display: flex; align-items: center; padding: 0 14px; color: #737373; font-size: 15px; }
+    table { width: calc(100% - 36px); margin: 0 18px 18px; border-collapse: collapse; font-size: 13px; }
+    th { text-align: left; color: #737373; font-weight: 500; font-size: 11px; text-transform: uppercase; padding: 8px 6px; }
+    td { padding: 10px 6px; border-top: 1px solid #f5f5f5; }
+    .ok { color: #047857; font-weight: 600; }
+  </style>
+</head>
+<body>
+  <div class="backdrop">
+    <div class="modal">
+      <div class="head">
+        <div>
+          <div style="font-weight:600;font-size:14px">Scan — En préparation</div>
+          <div style="font-size:11px;color:#737373">Douchette · QR · Code128</div>
+        </div>
+        <div style="font-size:20px;color:#a3a3a3">×</div>
+      </div>
+      <div class="lot">
+        <div>
+          <strong>Lot en cours : LOT-1028-03</strong><br />
+          <span>Intigo · Entrepôt principal — 12/30 colis</span>
+        </div>
+        <div class="btns">
+          <button>Nouveau lot</button>
+          <button>Fermer le lot</button>
+        </div>
+      </div>
+      <div class="input">Scannez le prochain colis…</div>
+      <table>
+        <thead><tr><th>Réf</th><th>Client</th><th>Gouv.</th><th>Statut</th></tr></thead>
+        <tbody>
+          <tr><td>#AL-88421</td><td>Sara Ben</td><td>Tunis</td><td class="ok">OK</td></tr>
+          <tr><td>#AL-88422</td><td>Karim T.</td><td>Ariana</td><td class="ok">OK</td></tr>
+          <tr><td>#AL-88430</td><td>Nour H.</td><td>Tunis</td><td class="ok">OK</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</body>
+</html>

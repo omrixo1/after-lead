@@ -27,10 +27,17 @@ export type ShipmentLotRow = {
   handedOverAt: string | null
   cancelledAt: string | null
   doneAt: string | null
+  contentsVerifiedAt?: string | null
   manifestId: string | null
   note: string | null
   createdAt: string
   updatedAt: string
+  timeline?: Array<{
+    action: string
+    at: string
+    actorUserId: string | null
+    metadata?: Record<string, unknown> | null
+  }>
   orders?: Array<{
     id: string
     ref: string | null

@@ -1,17 +1,21 @@
 import { useCallback, useEffect, useState } from 'react'
-import { useSearchParams } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { Package, Printer, RefreshCw, X } from 'lucide-react'
 
 import { useAuth } from '@/auth/auth-context'
 import { useI18n } from '@/lib/i18n'
 import {
+  attachOrdersToLot,
   cancelShipmentLot,
+  closeShipmentLot,
   fetchLotPrintData,
   getShipmentLot,
   listShipmentLots,
+  removeOrdersFromLot,
   type ShipmentLotRow,
   type ShipmentLotStatus,
 } from '@/lib/shipping-lots-api'
+import { printLabelsFromClick } from '@/lib/shipping-api'
 import { buildLotLabelHtml, printLotLabelHtml } from '@/print/build-lot-label-html'
 import { cn } from '@/lib/utils'
 
@@ -27,6 +31,12 @@ const STATUSES: Array<ShipmentLotStatus | ''> = [
 function money(n: number | null | undefined, currency = 'TND') {
   if (n == null) return '—'
   return `${n.toFixed(3)} ${currency}`
+}
+
+function timelineLabel(action: string, t: (k: never) => string) {
+  const key = `lots.timeline.${action.replace(/\./g, '_')}` as never
+  const translated = t(key)
+  return translated === key ? action : translated
 }
 
 export function LotsPage() {
@@ -94,6 +104,44 @@ export function LotsPage() {
     }
   }
 
+  async function onReprintAllBordereaux(lot: ShipmentLotRow) {
+    if (!token) return
+    setBusyId(lot.id)
+    try {
+      const full = lot.orders?.length
+        ? lot
+        : await getShipmentLot(token, lot.id)
+      const ids = (full.orders ?? []).map((o) => o.id)
+      if (!ids.length) {
+        setError(t('lots.noOrders'))
+        return
+      }
+      await printLabelsFromClick(token, ids)
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Impression impossible')
+    } finally {
+      setBusyId(null)
+    }
+  }
+
+  async function onClose(lot: ShipmentLotRow) {
+    if (!token) return
+    setBusyId(lot.id)
+    try {
+      const res = await closeShipmentLot(token, lot.id)
+      if (res.autoPrint) {
+        const data = await fetchLotPrintData(token, lot.id)
+        printLotLabelHtml(buildLotLabelHtml(data))
+      }
+      await load()
+      if (detail?.id === lot.id) setDetail(await getShipmentLot(token, lot.id))
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Fermeture impossible')
+    } finally {
+      setBusyId(null)
+    }
+  }
+
   async function onCancel(lot: ShipmentLotRow) {
     if (!token) return
     if (!window.confirm(t('lots.cancelConfirm'))) return
@@ -104,6 +152,41 @@ export function LotsPage() {
       if (detail?.id === lot.id) setDetail(await getShipmentLot(token, lot.id))
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Annulation impossible')
+    } finally {
+      setBusyId(null)
+    }
+  }
+
+  async function onRemoveOrder(lotId: string, orderId: string) {
+    if (!token) return
+    setBusyId(lotId)
+    try {
+      const updated = await removeOrdersFromLot(token, lotId, { orderIds: [orderId] })
+      setDetail(updated)
+      await load()
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Retrait impossible')
+    } finally {
+      setBusyId(null)
+    }
+  }
+
+  async function onAddOrders(lot: ShipmentLotRow) {
+    if (!token) return
+    const raw = window.prompt(t('lots.addOrdersPrompt'))
+    if (!raw?.trim()) return
+    const orderIds = raw
+      .split(/[\s,;]+/)
+      .map((s) => s.trim())
+      .filter(Boolean)
+    if (!orderIds.length) return
+    setBusyId(lot.id)
+    try {
+      const updated = await attachOrdersToLot(token, lot.id, { orderIds })
+      setDetail(updated)
+      await load()
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Ajout impossible')
     } finally {
       setBusyId(null)
     }
@@ -216,7 +299,7 @@ export function LotsPage() {
                     {new Date(lot.createdAt).toLocaleString()}
                   </td>
                   <td className="px-3 py-2.5" onClick={(e) => e.stopPropagation()}>
-                    <div className="flex justify-end gap-1">
+                    <div className="flex flex-wrap justify-end gap-1">
                       <button
                         type="button"
                         disabled={busyId === lot.id}
@@ -226,6 +309,25 @@ export function LotsPage() {
                       >
                         <Printer className="size-3.5" />
                       </button>
+                      <button
+                        type="button"
+                        disabled={busyId === lot.id}
+                        className="rounded-md px-2 text-[12px] hover:bg-neutral-100 dark:hover:bg-neutral-800"
+                        title={t('lots.reprintAllLabels')}
+                        onClick={() => void onReprintAllBordereaux(lot)}
+                      >
+                        {t('lots.reprintAllShort')}
+                      </button>
+                      {lot.status === 'OPEN' ? (
+                        <button
+                          type="button"
+                          disabled={busyId === lot.id}
+                          className="rounded-md px-2 text-[12px] hover:bg-neutral-100 dark:hover:bg-neutral-800"
+                          onClick={() => void onClose(lot)}
+                        >
+                          {t('lots.close')}
+                        </button>
+                      ) : null}
                       {lot.status === 'OPEN' || lot.status === 'CLOSED' ? (
                         <button
                           type="button"
@@ -256,34 +358,113 @@ export function LotsPage() {
                 <div className="text-[15px] font-semibold">{detail.ref}</div>
                 <div className="text-[12px] text-neutral-500">
                   {t(`lots.status.${detail.status}` as never)}
+                  {detail.boxCount > 1 ? ` · ${t('lots.cartons')} ${detail.boxCount}` : ''}
                 </div>
               </div>
               <button type="button" className="size-8 rounded-md hover:bg-neutral-100" onClick={() => setDetail(null)}>
                 <X className="mx-auto size-4" />
               </button>
             </div>
-            <div className="space-y-3 overflow-auto p-4 text-[13px]">
+            <div className="space-y-4 overflow-auto p-4 text-[13px]">
               <p>
                 {detail.carrierName} · {detail.warehouseName || '—'}
               </p>
               <p className="tabular-nums">
                 {detail.orderCount}/{detail.capacity} · {money(detail.totalCod)}
               </p>
-              <ul className="divide-y divide-neutral-100 rounded-lg border border-neutral-200 dark:divide-neutral-800 dark:border-neutral-800">
-                {(detail.orders ?? []).map((o) => (
-                  <li key={o.id} className="flex items-center justify-between px-3 py-2">
-                    <div>
-                      <div className="font-medium">{o.ref || o.id.slice(0, 8)}</div>
-                      <div className="text-[12px] text-neutral-500">
-                        {o.customerName} · {o.shippingGov || '—'}
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  disabled={busyId === detail.id}
+                  className="rounded-lg border border-neutral-200 px-2.5 py-1.5 text-[12px] dark:border-neutral-700"
+                  onClick={() => void onPrint(detail)}
+                >
+                  {t('lots.reprintLabel')}
+                </button>
+                <button
+                  type="button"
+                  disabled={busyId === detail.id}
+                  className="rounded-lg border border-neutral-200 px-2.5 py-1.5 text-[12px] dark:border-neutral-700"
+                  onClick={() => void onReprintAllBordereaux(detail)}
+                >
+                  {t('lots.reprintAllLabels')}
+                </button>
+                {detail.status === 'OPEN' ? (
+                  <>
+                    <button
+                      type="button"
+                      disabled={busyId === detail.id}
+                      className="rounded-lg border border-neutral-200 px-2.5 py-1.5 text-[12px] dark:border-neutral-700"
+                      onClick={() => void onAddOrders(detail)}
+                    >
+                      {t('lots.addOrders')}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={busyId === detail.id}
+                      className="rounded-lg border border-neutral-200 px-2.5 py-1.5 text-[12px] dark:border-neutral-700"
+                      onClick={() => void onClose(detail)}
+                    >
+                      {t('lots.close')}
+                    </button>
+                  </>
+                ) : null}
+              </div>
+              <div>
+                <h3 className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-neutral-500">
+                  {t('lots.orders')}
+                </h3>
+                <ul className="divide-y divide-neutral-100 rounded-lg border border-neutral-200 dark:divide-neutral-800 dark:border-neutral-800">
+                  {(detail.orders ?? []).map((o) => (
+                    <li key={o.id} className="flex items-center justify-between gap-2 px-3 py-2">
+                      <div className="min-w-0">
+                        <Link
+                          to={`/app/orders?order=${encodeURIComponent(o.id)}`}
+                          className="font-medium text-primary hover:underline"
+                        >
+                          {o.ref || o.id.slice(0, 8)}
+                        </Link>
+                        <div className="text-[12px] text-neutral-500">
+                          {o.customerName} · {o.shippingGov || '—'} · {o.status}
+                          {o.lotBoxIndex != null && detail.boxCount > 1
+                            ? ` · ${t('lots.carton')} ${o.lotBoxIndex}/${detail.boxCount}`
+                            : ''}
+                        </div>
                       </div>
-                    </div>
-                    <div className="text-right tabular-nums text-[12px]">
-                      {money(o.total, o.currency)}
-                    </div>
-                  </li>
-                ))}
-              </ul>
+                      <div className="flex shrink-0 items-center gap-2">
+                        <div className="text-right tabular-nums text-[12px]">
+                          {money(o.total, o.currency)}
+                        </div>
+                        {detail.status === 'OPEN' ? (
+                          <button
+                            type="button"
+                            className="text-[11px] text-red-600 hover:underline"
+                            onClick={() => void onRemoveOrder(detail.id, o.id)}
+                          >
+                            {t('lots.removeOrder')}
+                          </button>
+                        ) : null}
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+              {(detail.timeline?.length ?? 0) > 0 ? (
+                <div>
+                  <h3 className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-neutral-500">
+                    {t('lots.timelineTitle')}
+                  </h3>
+                  <ol className="space-y-2 border-s border-neutral-200 ps-3 dark:border-neutral-800">
+                    {detail.timeline!.map((ev, i) => (
+                      <li key={`${ev.action}-${ev.at}-${i}`} className="relative text-[12px]">
+                        <span className="absolute -start-[17px] top-1.5 size-2 rounded-full bg-neutral-400" />
+                        <div className="font-medium">{timelineLabel(ev.action, t as never)}</div>
+                        <div className="text-neutral-500">{new Date(ev.at).toLocaleString()}</div>
+                      </li>
+                    ))}
+                  </ol>
+                </div>
+              ) : null}
             </div>
           </aside>
         </div>

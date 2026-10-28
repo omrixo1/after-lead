@@ -58,7 +58,10 @@ describe('ShipmentLotsService', () => {
     const order = opts?.order
 
     const prisma = {
-      auditLog: { create: jest.fn(async () => ({})) },
+      auditLog: {
+        create: jest.fn(async () => ({})),
+        findMany: jest.fn(async () => []),
+      },
       shipmentLot: {
         findFirst: jest.fn(async ({ where }: { where: Record<string, unknown> }) => {
           if (where.status === ShipmentLotStatus.OPEN && openLot) {

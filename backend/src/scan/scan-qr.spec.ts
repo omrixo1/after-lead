@@ -277,6 +277,7 @@ describe('Shipping QR / scan', () => {
         { hashToken: (t: string) => t, issueForOrder: jest.fn() } as never,
         {} as never,
         labels,
+        { getSettings: jest.fn(async () => ({ lotsVerifyRequiredOnPickup: false })) } as never,
       )
       await expect(
         svc.addOrder({ tenantId: 't1', manifestId: 'm1', orderId: 'o1' }),

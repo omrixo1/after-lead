@@ -61,6 +61,7 @@ function normalizeSettings(s: ShippingSettings): ShippingSettings {
         : 30,
     lotsGroupByGovernorate: s.lotsGroupByGovernorate === true,
     lotsAutoPrintOnClose: s.lotsAutoPrintOnClose !== false,
+    lotsVerifyRequiredOnPickup: s.lotsVerifyRequiredOnPickup === true,
   }
 }
 
@@ -405,6 +406,15 @@ export function SettingsShippingPage() {
             disabled={!canManage || !settings.lotsEnabled}
             onCheckedChange={(v) =>
               setSettings((s) => (s ? { ...s, lotsAutoPrintOnClose: v } : s))
+            }
+          />
+          <SettingsToggleRow
+            label={t('lots.settingsVerifyRequired')}
+            help={t('lots.settingsVerifyRequiredHelp')}
+            checked={settings.lotsVerifyRequiredOnPickup === true}
+            disabled={!canManage || !settings.lotsEnabled}
+            onCheckedChange={(v) =>
+              setSettings((s) => (s ? { ...s, lotsVerifyRequiredOnPickup: v } : s))
             }
           />
         </SettingsSection>

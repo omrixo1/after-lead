@@ -107,25 +107,31 @@ export function ScanBatchModal({
   const [confirmClose, setConfirmClose] = useState(false)
   const [actionNotice, setActionNotice] = useState<string | null>(null)
   const [lotsEnabled, setLotsEnabled] = useState(false)
+  const [verifyRequiredOnPickup, setVerifyRequiredOnPickup] = useState(false)
   const [currentLot, setCurrentLot] = useState<ShipmentLotRow | null>(null)
   const [lotNotice, setLotNotice] = useState<string | null>(null)
   /** Lots ajoutés au manifeste (pour « Vérifier le contenu »). */
   const [manifestLots, setManifestLots] = useState<
-    Array<{ lotId: string; ref: string; orderIds: string[] }>
+    Array<{ lotId: string; ref: string; orderIds: string[]; verified?: boolean }>
   >([])
   const [verifyLotId, setVerifyLotId] = useState<string | null>(null)
   const [verifyScanned, setVerifyScanned] = useState<string[]>([])
   const [verifyResult, setVerifyResult] = useState<string | null>(null)
 
   useEffect(() => {
-    if (!open || !token || mode !== 'pack') return
+    if (!open || !token) return
+    if (mode !== 'pack' && mode !== 'manifest') return
     let cancelled = false
     void fetchShippingSettings(token)
       .then((s) => {
-        if (!cancelled) setLotsEnabled(s.lotsEnabled === true)
+        if (cancelled) return
+        setLotsEnabled(s.lotsEnabled === true)
+        setVerifyRequiredOnPickup(s.lotsVerifyRequiredOnPickup === true)
       })
       .catch(() => {
-        if (!cancelled) setLotsEnabled(false)
+        if (cancelled) return
+        setLotsEnabled(false)
+        setVerifyRequiredOnPickup(false)
       })
     return () => {
       cancelled = true
@@ -777,6 +783,12 @@ export function ScanBatchModal({
                 >
                   Ajouter au manifeste ({okIds.length})
                 </button>
+                {verifyRequiredOnPickup && manifestLots.length > 0 ? (
+                  <span className="text-[12px] text-amber-800 dark:text-amber-200">
+                    Vérification contenu obligatoire
+                    {manifestLots.some((l) => !l.verified) ? ' — en attente' : ' — OK'}
+                  </span>
+                ) : null}
                 {manifestLots.map((lot) => (
                   <button
                     key={lot.lotId}
@@ -788,9 +800,14 @@ export function ScanBatchModal({
                       setVerifyResult(null)
                       setStatusMsg(`Contrôle ${lot.ref} — scannez chaque colis`)
                     }}
-                    className="inline-flex h-9 items-center rounded-lg border border-amber-200 bg-amber-50 px-3 text-[13px] font-medium text-amber-900 disabled:opacity-40 dark:border-amber-900/40 dark:bg-amber-950/30 dark:text-amber-100"
+                    className={cn(
+                      'inline-flex h-9 items-center rounded-lg border px-3 text-[13px] font-medium disabled:opacity-40',
+                      lot.verified
+                        ? 'border-emerald-200 bg-emerald-50 text-emerald-900 dark:border-emerald-900/40 dark:bg-emerald-950/30 dark:text-emerald-100'
+                        : 'border-amber-200 bg-amber-50 text-amber-900 dark:border-amber-900/40 dark:bg-amber-950/30 dark:text-amber-100',
+                    )}
                   >
-                    Vérifier le contenu · {lot.ref}
+                    {lot.verified ? '✓ ' : ''}Vérifier le contenu · {lot.ref}
                   </button>
                 ))}
                 {verifyLotId ? (
@@ -819,6 +836,7 @@ export function ScanBatchModal({
                               l.lotId === res.lotId
                                 ? {
                                     ...l,
+                                    verified: true,
                                     orderIds: l.orderIds.filter(
                                       (id) => !res.detached.some((d) => d.id === id),
                                     ),

@@ -21,6 +21,7 @@ export type ShippingSettings = {
   lotsDefaultCapacity?: number
   lotsGroupByGovernorate?: boolean
   lotsAutoPrintOnClose?: boolean
+  lotsVerifyRequiredOnPickup?: boolean
 }
 
 export type CarrierCapabilities = {

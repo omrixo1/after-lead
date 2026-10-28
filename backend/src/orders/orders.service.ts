@@ -114,6 +114,8 @@ const LIST_SELECT = {
   warehouse: {
     select: { id: true, name: true, code: true },
   },
+  lotId: true,
+  lot: { select: { id: true, ref: true, status: true } },
 } satisfies Prisma.OrderSelect
 
 export type OrdersListQuery = {
@@ -134,6 +136,9 @@ export type OrdersListQuery = {
   product?: string
   productId?: string
   variantId?: string
+  /** Filtre lot (id ou réf). */
+  lotId?: string
+  lotRef?: string
   createdFrom?: string
   createdTo?: string
   page?: number
@@ -877,6 +882,13 @@ export class OrdersService {
     if (args.governorate?.trim()) {
       and.push({ shippingGov: { equals: args.governorate.trim(), mode: 'insensitive' } })
     }
+    if (args.lotId?.trim()) {
+      and.push({ lotId: args.lotId.trim() })
+    } else if (args.lotRef?.trim()) {
+      and.push({
+        lot: { ref: { equals: args.lotRef.trim(), mode: 'insensitive' } },
+      })
+    }
     if (args.city?.trim()) {
       and.push({ shippingCity: { contains: args.city.trim(), mode: 'insensitive' } })
     }
@@ -1017,6 +1029,13 @@ export class OrdersService {
       warehouse: row.warehouse
         ? { id: row.warehouse.id, name: row.warehouse.name, code: row.warehouse.code }
               : null,
+      lotId: (row as { lotId?: string | null }).lotId ?? null,
+      lot: (() => {
+        const lot = (row as {
+          lot?: { id: string; ref: string; status: string } | null
+        }).lot
+        return lot ? { id: lot.id, ref: lot.ref, status: lot.status } : null
+      })(),
       linesSummary: {
         title: displayTitle,
         imageUrl: displayImage,

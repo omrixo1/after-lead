@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8" />
+  <title>Lots page</title>
+  <style>
+    body { margin: 0; font-family: ui-sans-serif, system-ui, sans-serif; background: #fafafa; color: #171717; }
+    .wrap { padding: 28px 32px; max-width: 1100px; margin: 0 auto; }
+    h1 { font-size: 20px; margin: 0; letter-spacing: -0.02em; }
+    p { margin: 6px 0 16px; color: #737373; font-size: 13px; }
+    .filters { display: flex; gap: 8px; margin-bottom: 14px; }
+    select, input { height: 36px; border-radius: 8px; border: 1px solid #e5e5e5; background: #fff; padding: 0 10px; font-size: 13px; }
+    table { width: 100%; border-collapse: collapse; background: #fff; border: 1px solid #e5e5e5; border-radius: 12px; overflow: hidden; font-size: 13px; }
+    th { text-align: left; background: #fafafa; font-size: 11px; text-transform: uppercase; color: #737373; padding: 10px 12px; font-weight: 500; }
+    td { padding: 12px; border-top: 1px solid #f5f5f5; }
+    .pill { display: inline-flex; border-radius: 6px; padding: 2px 8px; font-size: 11px; font-weight: 600; background: #d1fae5; color: #065f46; }
+    .pill.closed { background: #e0f2fe; color: #075985; }
+    .actions button { height: 28px; border: 0; background: transparent; color: #525252; font-size: 12px; margin-left: 4px; cursor: pointer; }
+    .actions .danger { color: #dc2626; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <h1>Lots</h1>
+    <p>Regroupements de colis par carton / sac</p>
+    <div class="filters">
+      <select><option>Tous les statuts</option></select>
+      <input placeholder="Rechercher une réf…" value="LOT-1028" />
+    </div>
+    <table>
+      <thead>
+        <tr>
+          <th>Réf</th><th>Transporteur</th><th>Entrepôt</th><th>Colis</th><th>COD total</th><th>Statut</th><th>Créé par</th><th>Date</th><th></th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><strong>LOT-1028-03</strong></td>
+          <td>Intigo</td>
+          <td>Entrepôt principal</td>
+          <td>12/30</td>
+          <td>1 245,500 TND</td>
+          <td><span class="pill">Ouvert</span></td>
+          <td>Amine</td>
+          <td>28/10/2026 15:42</td>
+          <td class="actions"><button>Étiquette</button><button>Bordereaux</button><button>Fermer</button><button class="danger">Annuler</button></td>
+        </tr>
+        <tr>
+          <td><strong>LOT-1028-02</strong></td>
+          <td>Shipper</td>
+          <td>Entrepôt principal</td>
+          <td>28/30</td>
+          <td>3 102,000 TND</td>
+          <td><span class="pill closed">Fermé</span></td>
+          <td>Sara</td>
+          <td>28/10/2026 14:10</td>
+          <td class="actions"><button>Étiquette</button><button>Bordereaux</button><button class="danger">Annuler</button></td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+</body>
+</html>

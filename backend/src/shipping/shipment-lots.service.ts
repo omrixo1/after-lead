@@ -87,6 +87,7 @@ export class ShipmentLotsService {
       capacity: Math.max(1, Math.min(500, s.lotsDefaultCapacity || 30)),
       groupByGov: s.lotsGroupByGovernorate,
       autoPrint: s.lotsAutoPrintOnClose,
+      verifyRequiredOnPickup: s.lotsVerifyRequiredOnPickup,
     }
   }
 
@@ -119,6 +120,7 @@ export class ShipmentLotsService {
       handedOverAt: Date | null
       cancelledAt: Date | null
       doneAt: Date | null
+      contentsVerifiedAt?: Date | null
       manifestId: string | null
       note: string | null
       createdAt: Date
@@ -137,7 +139,16 @@ export class ShipmentLotsService {
         lotBoxIndex: number | null
       }>
     },
-    extras?: { totalCod?: number; createdByName?: string | null },
+    extras?: {
+      totalCod?: number
+      createdByName?: string | null
+      timeline?: Array<{
+        action: string
+        at: string
+        actorUserId: string | null
+        metadata?: Record<string, unknown> | null
+      }>
+    },
   ) {
     const orderCount = lot._count?.orders ?? lot.orders?.length ?? 0
     const totalCod =
@@ -165,10 +176,12 @@ export class ShipmentLotsService {
       handedOverAt: lot.handedOverAt?.toISOString() ?? null,
       cancelledAt: lot.cancelledAt?.toISOString() ?? null,
       doneAt: lot.doneAt?.toISOString() ?? null,
+      contentsVerifiedAt: lot.contentsVerifiedAt?.toISOString() ?? null,
       manifestId: lot.manifestId,
       note: lot.note,
       createdAt: lot.createdAt.toISOString(),
       updatedAt: lot.updatedAt.toISOString(),
+      timeline: extras?.timeline ?? undefined,
       orders: lot.orders?.map((o) => ({
         id: o.id,
         ref: o.externalNumber,
@@ -246,7 +259,24 @@ export class ShipmentLotsService {
       })
       createdByName = u?.fullName?.trim() || u?.email || null
     }
-    return this.toView(lot, { createdByName })
+    const audits = await this.prisma.auditLog.findMany({
+      where: { tenantId, entityType: 'ShipmentLot', entityId: lot.id },
+      orderBy: { createdAt: 'asc' },
+      take: 100,
+      select: {
+        action: true,
+        createdAt: true,
+        actorUserId: true,
+        metadata: true,
+      },
+    })
+    const timeline = audits.map((a) => ({
+      action: a.action,
+      at: a.createdAt.toISOString(),
+      actorUserId: a.actorUserId ?? null,
+      metadata: (a.metadata as Record<string, unknown> | null) ?? null,
+    }))
+    return this.toView(lot, { createdByName, timeline })
   }
 
   async getOpenCurrent(tenantId: string, opts?: {
@@ -506,6 +536,10 @@ export class ShipmentLotsService {
       where: { id: { in: unique }, tenantId },
       data: { lotId: lot.id, lotBoxIndex: 1 },
     })
+    await this.prisma.shipmentLot.update({
+      where: { id: lot.id },
+      data: { contentsVerifiedAt: null },
+    })
 
     if (opts?.markReady) {
       for (const order of orders) {
@@ -544,6 +578,10 @@ export class ShipmentLotsService {
     await this.prisma.order.updateMany({
       where: { tenantId, lotId, id: { in: unique } },
       data: { lotId: null, lotBoxIndex: null },
+    })
+    await this.prisma.shipmentLot.update({
+      where: { id: lot.id },
+      data: { contentsVerifiedAt: null },
     })
     await this.audit(tenantId, actorUserId, 'lot.remove', lot.id, { orderIds: unique })
     return this.get(tenantId, lot.id)
@@ -739,6 +777,17 @@ export class ShipmentLotsService {
       })
     }
 
+    await this.prisma.shipmentLot.update({
+      where: { id: lot.id },
+      data: { contentsVerifiedAt: new Date() },
+    })
+    await this.audit(tenantId, opts?.actorUserId, 'lot.verify', lot.id, {
+      scannedCount: scanned.size,
+      missingCount: missing.length,
+      extraCount: extraOrders.length,
+      detachedCount: detached.length,
+    })
+
     return {
       lotId: lot.id,
       ref: lot.ref,
@@ -760,7 +809,7 @@ export class ShipmentLotsService {
     }
   }
 
-  async printLabelData(tenantId: string, lotId: string) {
+  async printLabelData(tenantId: string, lotId: string, actorUserId?: string | null) {
     const lot = await this.prisma.shipmentLot.findFirst({
       where: { id: lotId, tenantId },
       include: {
@@ -782,6 +831,10 @@ export class ShipmentLotsService {
     })
     if (!lot) throw new NotFoundException('Lot introuvable')
     const token = await this.scanTokens.ensureLotForPrint(tenantId, lot.id)
+    await this.audit(tenantId, actorUserId ?? null, 'lot.reprint', lot.id, {
+      ref: lot.ref,
+      parcels: lot.orders.length,
+    })
     const totalCod = lot.orders.reduce((s, o) => s + Number(o.total), 0)
     const currency = lot.orders[0]?.currency ?? 'TND'
     const boxCount = Math.max(1, lot.boxCount)
