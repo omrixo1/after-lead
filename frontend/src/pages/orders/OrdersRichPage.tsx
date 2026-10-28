@@ -9,8 +9,10 @@ import {
   ChevronRight,
   Columns3,
   MoreHorizontal,
+  Package,
   Phone,
   Plus,
+  Printer,
   RefreshCw,
   ScanLine,
   Search,
@@ -778,6 +780,9 @@ export function OrdersRichPage() {
   const [pickupSeedLotId, setPickupSeedLotId] = useState<string | null>(null)
   const [pickupBusy, setPickupBusy] = useState(false)
   const [collapsedLotKeys, setCollapsedLotKeys] = useState<Set<string>>(() => new Set())
+  /** Clés en cours de repli (garde les lignes le temps de l’exit animé). */
+  const [exitingLotKeys, setExitingLotKeys] = useState<Set<string>>(() => new Set())
+  const lotCollapseTimers = useRef<Map<string, number>>(new Map())
   const [confirmMarkPacked, setConfirmMarkPacked] = useState(false)
   const [prepareProgress, setPrepareProgress] = useState<null | {
     done: number
@@ -1296,9 +1301,10 @@ export function OrdersRichPage() {
   const pageRows = useMemo(() => {
     return orders
   }, [orders])
-  /** Toujours grouper sur Prêt à expédier (lots + Sans lot), indépendamment du réglage. */
+  /** Grouper par lot sur Prêt ; aussi En préparation dès qu’un lot est présent. */
   const readyLotGroups = useMemo(() => {
-    if (stage !== 'ready') return null
+    if (stage !== 'ready' && stage !== 'packing') return null
+    if (stage === 'packing' && !pageRows.some((o) => o.lotId)) return null
     const map = new Map<
       string,
       {
@@ -1306,6 +1312,7 @@ export function OrdersRichPage() {
         lotId: string | null
         lotRef: string
         carrier: string
+        warehouseName: string | null
         orders: OrderRow[]
         codSum: number
       }
@@ -1320,6 +1327,7 @@ export function OrdersRichPage() {
           lotId: o.lotId ?? null,
           lotRef: ref,
           carrier: o.carrier || '—',
+          warehouseName: o.warehouseName ?? null,
           orders: [],
           codSum: 0,
         }
@@ -1340,6 +1348,46 @@ export function OrdersRichPage() {
   // Nouvelles commandes arrivées via le flux SSE : entrée + pulsation.
   const freshRowIds = useFreshIds(pageRows.map((o) => o.internalId))
   const motionEnabled = useMotionEnabled()
+
+  const toggleLotGroup = useCallback(
+    (key: string) => {
+      const closing = !collapsedLotKeys.has(key)
+      if (!closing) {
+        const tmr = lotCollapseTimers.current.get(key)
+        if (tmr) window.clearTimeout(tmr)
+        lotCollapseTimers.current.delete(key)
+        setExitingLotKeys((prev) => {
+          if (!prev.has(key)) return prev
+          const next = new Set(prev)
+          next.delete(key)
+          return next
+        })
+        setCollapsedLotKeys((prev) => {
+          const next = new Set(prev)
+          next.delete(key)
+          return next
+        })
+        return
+      }
+      if (!motionEnabled) {
+        setCollapsedLotKeys((prev) => new Set(prev).add(key))
+        return
+      }
+      setExitingLotKeys((prev) => new Set(prev).add(key))
+      const tmr = window.setTimeout(() => {
+        lotCollapseTimers.current.delete(key)
+        setCollapsedLotKeys((prev) => new Set(prev).add(key))
+        setExitingLotKeys((prev) => {
+          const next = new Set(prev)
+          next.delete(key)
+          return next
+        })
+      }, 160)
+      lotCollapseTimers.current.set(key, tmr)
+    },
+    [collapsedLotKeys, motionEnabled],
+  )
+
   const page = Math.min(pageIndex, Math.max(0, pageCount - 1))
   const rangeFrom = total === 0 ? 0 : page * pageSize + 1
   const rangeTo = page * pageSize + pageRows.length
@@ -3004,72 +3052,125 @@ export function OrdersRichPage() {
             ? readyLotGroups.flatMap((g) => {
                 const items: Array<
                   | { kind: 'lot'; group: (typeof readyLotGroups)[number] }
-                  | { kind: 'order'; order: OrderRow }
+                  | { kind: 'order'; order: OrderRow; groupKey: string; index: number; exiting: boolean }
                 > = [{ kind: 'lot', group: g }]
-                if (!collapsedLotKeys.has(g.key)) {
-                  for (const o of g.orders) items.push({ kind: 'order', order: o })
+                const collapsed = collapsedLotKeys.has(g.key)
+                const exiting = exitingLotKeys.has(g.key)
+                if (!collapsed || exiting) {
+                  g.orders.forEach((o, index) =>
+                    items.push({ kind: 'order', order: o, groupKey: g.key, index, exiting }),
+                  )
                 }
                 return items
               })
-            : pageRows.map((order) => ({ kind: 'order' as const, order }))
+            : pageRows.map((order) => ({
+                kind: 'order' as const,
+                order,
+                groupKey: null as string | null,
+                index: 0,
+                exiting: false,
+              }))
           ).map((item) => {
             if (item.kind === 'lot') {
               const g = item.group
-              const collapsed = collapsedLotKeys.has(g.key)
+              const collapsed = collapsedLotKeys.has(g.key) && !exitingLotKeys.has(g.key)
+              const parcelLabel = t('lots.parcelsCount', { count: g.orders.length })
               return (
                 <DataTableRow
                   key={`lot-group-${g.key}`}
                   selected={false}
-                  onOpen={() => {
-                    setCollapsedLotKeys((prev) => {
-                      const next = new Set(prev)
-                      if (next.has(g.key)) next.delete(g.key)
-                      else next.add(g.key)
-                      return next
-                    })
-                  }}
-                  className="bg-neutral-50/90 dark:bg-white/[0.04]"
+                  onOpen={() => toggleLotGroup(g.key)}
+                  className={cn(
+                    'border-b border-neutral-200/80 dark:border-white/[0.08]',
+                    g.lotId
+                      ? 'bg-gradient-to-r from-neutral-100/90 via-neutral-50/80 to-white dark:from-white/[0.07] dark:via-white/[0.04] dark:to-transparent'
+                      : 'bg-neutral-50/80 dark:bg-white/[0.03]',
+                  )}
                 >
                   <DataTableCell sticky stickyLeft={0}>
                     <button
                       type="button"
-                      className="inline-flex size-6 items-center justify-center rounded-md hover:bg-neutral-200/80 dark:hover:bg-white/10"
-                      aria-label={collapsed ? 'Déplier' : 'Replier'}
+                      className="inline-flex size-7 items-center justify-center rounded-lg bg-white/80 shadow-sm ring-1 ring-neutral-200/80 hover:bg-white dark:bg-white/10 dark:ring-white/10"
+                      aria-expanded={!collapsed}
+                      aria-label={collapsed ? t('lots.expandGroup') : t('lots.collapseGroup')}
                       onClick={(e) => {
                         e.stopPropagation()
-                        setCollapsedLotKeys((prev) => {
-                          const next = new Set(prev)
-                          if (next.has(g.key)) next.delete(g.key)
-                          else next.add(g.key)
-                          return next
-                        })
+                        toggleLotGroup(g.key)
                       }}
                     >
-                      <ChevronDown
-                        className={cn('size-3.5 transition-transform', collapsed && '-rotate-90')}
-                      />
+                      <motion.span
+                        animate={{ rotate: collapsed ? -90 : 0 }}
+                        transition={motionEnabled ? MOTION_SPRING.snappy : { duration: 0 }}
+                        className="inline-flex"
+                      >
+                        <ChevronDown className="size-3.5 text-neutral-700 dark:text-neutral-200" />
+                      </motion.span>
                     </button>
                   </DataTableCell>
                   <DataTableCell sticky stickyLeft={40}>
-                    <div className="flex min-w-0 flex-wrap items-center gap-2 py-0.5">
-                      <span className="text-[13px] font-semibold text-neutral-900 dark:text-white">
-                        {g.lotId ? g.lotRef : t('lots.ungrouped')}
+                    <div className="flex min-w-0 flex-wrap items-center gap-2.5 py-1">
+                      <span
+                        className={cn(
+                          'inline-flex size-7 shrink-0 items-center justify-center rounded-lg',
+                          g.lotId
+                            ? 'bg-neutral-900 text-white dark:bg-white dark:text-neutral-900'
+                            : 'bg-neutral-200/80 text-neutral-600 dark:bg-white/10 dark:text-neutral-300',
+                        )}
+                      >
+                        <Package className="size-3.5" />
                       </span>
+                      <div className="min-w-0">
+                        <div className="flex min-w-0 flex-wrap items-center gap-2">
+                          {g.lotId ? (
+                            <Link
+                              to={`/app/orders/lots?lot=${encodeURIComponent(g.lotId)}`}
+                              onClick={(e) => e.stopPropagation()}
+                              className="text-[13px] font-semibold tracking-tight text-neutral-900 hover:underline dark:text-white"
+                            >
+                              {g.lotRef}
+                            </Link>
+                          ) : (
+                            <span className="text-[13px] font-semibold tracking-tight text-neutral-700 dark:text-neutral-200">
+                              {t('lots.ungrouped')}
+                            </span>
+                          )}
+                          <span className="inline-flex h-5 items-center rounded-full bg-white px-2 text-[11px] font-medium tabular-nums text-neutral-700 ring-1 ring-neutral-200/80 dark:bg-white/10 dark:text-neutral-200 dark:ring-white/10">
+                            {parcelLabel}
+                          </span>
+                          {collapsed ? (
+                            <span className="text-[11px] font-medium text-neutral-400">
+                              {t('lots.groupCollapsed')}
+                            </span>
+                          ) : null}
+                        </div>
+                        <div className={cn('mt-0.5 flex flex-wrap items-center gap-x-2 text-[12px]', dt.secondary)}>
+                          {g.lotId ? (
+                            <>
+                              <span>{g.carrier}</span>
+                              {g.warehouseName ? (
+                                <>
+                                  <span className="text-neutral-300 dark:text-neutral-600">·</span>
+                                  <span>{g.warehouseName}</span>
+                                </>
+                              ) : null}
+                              <span className="text-neutral-300 dark:text-neutral-600">·</span>
+                              <span className="font-medium tabular-nums text-neutral-800 dark:text-neutral-100">
+                                {t('lots.groupCod', { amount: g.codSum.toFixed(3) })}
+                              </span>
+                            </>
+                          ) : (
+                            <span>{t('lots.ungroupedHint')}</span>
+                          )}
+                        </div>
+                      </div>
                       {g.lotId ? (
-                        <span className={cn('text-[12px]', dt.secondary)}>
-                          {g.carrier} · {g.orders.length} colis ·{' '}
-                          {t('lots.groupCod', { amount: g.codSum.toFixed(3) })}
-                        </span>
-                      ) : (
-                        <span className={cn('text-[12px]', dt.secondary)}>
-                          {g.orders.length} colis
-                        </span>
-                      )}
-                      {g.lotId ? (
-                        <span className="ms-auto flex flex-wrap gap-1" onClick={(e) => e.stopPropagation()}>
+                        <span
+                          className="ms-auto flex flex-wrap gap-1.5"
+                          onClick={(e) => e.stopPropagation()}
+                        >
                           <button
                             type="button"
-                            className="rounded-md border border-neutral-200 px-2 py-0.5 text-[11px] hover:bg-white dark:border-white/10"
+                            className="inline-flex h-7 items-center gap-1 rounded-lg border border-neutral-200 bg-white px-2 text-[11px] font-medium text-neutral-800 hover:bg-neutral-50 dark:border-white/10 dark:bg-white/[0.06] dark:text-neutral-100 dark:hover:bg-white/10"
                             onClick={() => {
                               void printLabelsFromClick(
                                 token!,
@@ -3079,11 +3180,12 @@ export function OrdersRichPage() {
                               )
                             }}
                           >
-                            Imprimer bordereaux
+                            <Printer className="size-3" />
+                            {t('lots.printBordereaux')}
                           </button>
                           <button
                             type="button"
-                            className="rounded-md border border-neutral-200 px-2 py-0.5 text-[11px] hover:bg-white dark:border-white/10"
+                            className="inline-flex h-7 items-center gap-1 rounded-lg border border-neutral-200 bg-white px-2 text-[11px] font-medium text-neutral-800 hover:bg-neutral-50 dark:border-white/10 dark:bg-white/[0.06] dark:text-neutral-100 dark:hover:bg-white/10"
                             onClick={() => {
                               if (!token || !g.lotId) return
                               void fetchLotPrintData(token, g.lotId)
@@ -3093,7 +3195,8 @@ export function OrdersRichPage() {
                                 )
                             }}
                           >
-                            Étiquette lot
+                            <Package className="size-3" />
+                            {t('lots.printLotLabel')}
                           </button>
                         </span>
                       ) : null}
@@ -3107,6 +3210,9 @@ export function OrdersRichPage() {
             const extra = Math.max(0, order.products.length - 1)
             const highlighted = highlightedIds.has(order.internalId)
             const fresh = freshRowIds.has(order.internalId)
+            const groupKey = item.groupKey
+            const rowIndex = item.index
+            const rowExiting = item.exiting
             return (
               <DataTableRow
                 key={order.internalId}
@@ -3120,7 +3226,17 @@ export function OrdersRichPage() {
                 className={cn(
                   highlighted && 'bg-amber-50/80 dark:bg-amber-950/30',
                   fresh && 'motion-row-enter motion-row-highlight',
+                  groupKey
+                    ? 'bg-white dark:bg-[#242424] [&>td:first-child]:relative [&>td:first-child]:before:absolute [&>td:first-child]:before:inset-y-1 [&>td:first-child]:before:start-0 [&>td:first-child]:before:w-0.5 [&>td:first-child]:before:rounded-full [&>td:first-child]:before:bg-neutral-300 dark:[&>td:first-child]:before:bg-white/20'
+                    : null,
+                  groupKey && !rowExiting && motionEnabled && 'lot-row-enter',
+                  rowExiting && motionEnabled && 'lot-row-exit',
                 )}
+                style={
+                  groupKey && !rowExiting && motionEnabled
+                    ? { animationDelay: `${Math.min(rowIndex, 10) * 18}ms` }
+                    : undefined
+                }
               >
                 <DataTableCell sticky stickyLeft={0}>
                   <input

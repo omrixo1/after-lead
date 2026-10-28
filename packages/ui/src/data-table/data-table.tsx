@@ -1,4 +1,4 @@
-import { createContext, useContext, type ReactNode } from 'react'
+import { createContext, useContext, type CSSProperties, type ReactNode } from 'react'
 
 import { cn } from '../cn'
 
@@ -127,6 +127,7 @@ export function DataTableRow({
   onMouseEnter,
   onMouseLeave,
   className,
+  style,
   children,
 }: {
   selected?: boolean
@@ -134,6 +135,7 @@ export function DataTableRow({
   onMouseEnter?: (event: React.MouseEvent<HTMLTableRowElement>) => void
   onMouseLeave?: () => void
   className?: string
+  style?: CSSProperties
   children: ReactNode
 }) {
   const density = useContext(DensityCtx)
@@ -151,6 +153,7 @@ export function DataTableRow({
       onKeyDown={(event) => {
         if (event.key === 'Enter' && event.target === event.currentTarget) onOpen?.()
       }}
+      style={style}
       className={cn(
         'group cursor-pointer bg-white outline-none transition-colors [&>td]:border-b [&>td]:border-neutral-100 focus-visible:bg-neutral-50 focus-visible:ring-2 focus-visible:ring-neutral-300 focus-visible:ring-inset dark:bg-[#242424] dark:[&>td]:border-white/[0.06] dark:focus-visible:bg-white/[0.04] dark:focus-visible:ring-neutral-600',
         sizes.row,

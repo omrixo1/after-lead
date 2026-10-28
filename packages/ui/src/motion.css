@@ -39,6 +39,35 @@
   animation: motion-row-enter var(--motion-duration-base) var(--motion-ease-standard);
 }
 
+/* Dépliage / repli d’un groupe lot (table commandes). */
+@keyframes lot-row-enter {
+  from {
+    opacity: 0;
+    transform: translateY(-8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+@keyframes lot-row-exit {
+  from {
+    opacity: 1;
+    transform: translateY(0);
+  }
+  to {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+}
+.lot-row-enter {
+  animation: lot-row-enter 180ms var(--motion-ease-standard) both;
+}
+.lot-row-exit {
+  animation: lot-row-exit 150ms var(--motion-ease-exit, cubic-bezier(0.4, 0, 1, 1)) both;
+  pointer-events: none;
+}
+
 .motion-row-highlight {
   animation: motion-highlight 1.2s ease-out;
 }
@@ -167,6 +196,8 @@
 
 /* Animations réduites : réglage Apparence ou préférence système. */
 [data-motion='reduced'] .motion-row-enter,
+[data-motion='reduced'] .lot-row-enter,
+[data-motion='reduced'] .lot-row-exit,
 [data-motion='reduced'] .motion-row-highlight,
 [data-motion='reduced'] .motion-flash-ok,
 [data-motion='reduced'] .motion-flash-warn,
@@ -178,6 +209,8 @@
 }
 @media (prefers-reduced-motion: reduce) {
   :root:not([data-motion='normal']) .motion-row-enter,
+  :root:not([data-motion='normal']) .lot-row-enter,
+  :root:not([data-motion='normal']) .lot-row-exit,
   :root:not([data-motion='normal']) .motion-row-highlight,
   :root:not([data-motion='normal']) .motion-flash-ok,
   :root:not([data-motion='normal']) .motion-flash-warn,

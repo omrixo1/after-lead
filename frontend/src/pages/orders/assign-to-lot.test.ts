@@ -69,6 +69,6 @@ describe('assign-to-lot grouping', () => {
     expect(canManualLotAttach('TENANT_ADMIN', false)).toBe(true)
     expect(canManualLotAttach('AGENT', false)).toBe(false)
     expect(canManualLotAttach('AGENT', true)).toBe(true)
-    expect(canManualLotAttach('COURIER', true)).toBe(false)
+    expect(canManualLotAttach(null, true)).toBe(false)
   })
 })
