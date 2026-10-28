@@ -76,6 +76,7 @@ import {
   cancelShipment,
   createManifest,
   fetchCarrierAccounts,
+  fetchManifests,
   fetchShippingSettings,
   markOrdersPacked,
   downloadLabelsPdf,
@@ -89,6 +90,8 @@ import {
   type PreparePrerequisiteBlocker,
   type ShippingSettings,
 } from '@/lib/shipping-api'
+import { fetchLotPrintData } from '@/lib/shipping-lots-api'
+import { buildLotLabelHtml, printLotLabelHtml } from '@/print/build-lot-label-html'
 import { fetchCarrierEstimates } from '@/lib/shipping-tariff-api'
 import { fetchConfirmationSettings } from '@/lib/confirmation-api'
 import {
@@ -757,6 +760,12 @@ export function OrdersRichPage() {
   const [preparePrintPicking, setPreparePrintPicking] = useState(true)
   const [scanModalOpen, setScanModalOpen] = useState(false)
   const [scanBatchRows, setScanBatchRows] = useState<ScanBatchRow[]>([])
+  const [pickupScanOpen, setPickupScanOpen] = useState(false)
+  const [pickupScanRows, setPickupScanRows] = useState<ScanBatchRow[]>([])
+  const [pickupManifestId, setPickupManifestId] = useState<string | null>(null)
+  const [pickupSeedLotId, setPickupSeedLotId] = useState<string | null>(null)
+  const [pickupBusy, setPickupBusy] = useState(false)
+  const [collapsedLotKeys, setCollapsedLotKeys] = useState<Set<string>>(() => new Set())
   const [confirmMarkPacked, setConfirmMarkPacked] = useState(false)
   const [prepareProgress, setPrepareProgress] = useState<null | {
     done: number
@@ -903,6 +912,15 @@ export function OrdersRichPage() {
       .then(setChannelOptions)
       .catch(() => {
         /* filtres optionnels */
+      })
+  }, [token])
+
+  useEffect(() => {
+    if (!token) return
+    fetchShippingSettings(token)
+      .then(setShippingSettings)
+      .catch(() => {
+        /* lots grouping optionnel */
       })
   }, [token])
 
@@ -1112,6 +1130,47 @@ export function OrdersRichPage() {
     }, { replace: true })
   }, [searchParams, setSearchParams])
 
+  const openPickupScan = useCallback(
+    async (opts?: { lotId?: string | null }) => {
+      if (!token) return
+      setPickupBusy(true)
+      try {
+        const list = await fetchManifests(token)
+        let mid =
+          list.items.find((m) => !m.locked)?.id ??
+          null
+        if (!mid) {
+          const created = await createManifest(token, {})
+          mid = typeof created.id === 'string' ? created.id : null
+        }
+        if (!mid) throw new Error('Impossible de créer un manifeste')
+        setPickupManifestId(mid)
+        setPickupSeedLotId(opts?.lotId ?? null)
+        setPickupScanOpen(true)
+      } catch (e) {
+        window.alert(e instanceof Error ? e.message : 'Scan enlèvement impossible')
+      } finally {
+        setPickupBusy(false)
+      }
+    },
+    [token],
+  )
+
+  /** Deep-link : ?scanAction=pickup&lotId=… depuis Lots. */
+  useEffect(() => {
+    const scanAction = searchParams.get('scanAction')
+    if (scanAction !== 'pickup') return
+    const lotId = searchParams.get('lotId')
+    setSearchParams((prev) => {
+      const next = new URLSearchParams(prev)
+      next.delete('scanAction')
+      next.delete('lotId')
+      if (!next.get('status')) next.set('status', 'ready')
+      return next
+    }, { replace: true })
+    void openPickupScan({ lotId })
+  }, [searchParams, setSearchParams, openPickupScan])
+
   /** Retour depuis Réglages → Entreprise (ou autre prérequis) : rouvre le dialogue. */
   useEffect(() => {
     if (!token) return
@@ -1225,6 +1284,47 @@ export function OrdersRichPage() {
   const pageRows = useMemo(() => {
     return orders
   }, [orders])
+  const lotsEnabledUi = shippingSettings?.lotsEnabled === true
+  const readyLotGroups = useMemo(() => {
+    if (stage !== 'ready' || !lotsEnabledUi) return null
+    const map = new Map<
+      string,
+      {
+        key: string
+        lotId: string | null
+        lotRef: string
+        carrier: string
+        orders: OrderRow[]
+        codSum: number
+      }
+    >()
+    for (const o of pageRows) {
+      const key = o.lotId || '__none__'
+      const ref = o.lotRef || t('lots.ungrouped')
+      let g = map.get(key)
+      if (!g) {
+        g = {
+          key,
+          lotId: o.lotId ?? null,
+          lotRef: ref,
+          carrier: o.carrier || '—',
+          orders: [],
+          codSum: 0,
+        }
+        map.set(key, g)
+      }
+      g.orders.push(o)
+      const n = Number.parseFloat(String(o.total).replace(/[^\d.-]/g, ''))
+      if (Number.isFinite(n)) g.codSum += n
+    }
+    const groups = [...map.values()]
+    groups.sort((a, b) => {
+      if (a.key === '__none__') return 1
+      if (b.key === '__none__') return -1
+      return a.lotRef.localeCompare(b.lotRef)
+    })
+    return groups
+  }, [stage, lotsEnabledUi, pageRows, t])
   // Nouvelles commandes arrivées via le flux SSE : entrée + pulsation.
   const freshRowIds = useFreshIds(pageRows.map((o) => o.internalId))
   const motionEnabled = useMotionEnabled()
@@ -2620,7 +2720,7 @@ export function OrdersRichPage() {
         {stage === 'ready' ? (
           <div className="flex flex-wrap items-center gap-1.5 border-b border-neutral-200 px-3 py-2 dark:border-white/[0.08]">
             <p className={cn('text-[12px]', dt.secondary)}>
-              Colis emballés et étiquetés — créez un manifeste puis validez l’enlèvement.
+              {t('orders.scanPickupHelp')}
             </p>
             <Link
               to="/app/orders/manifests"
@@ -2644,6 +2744,22 @@ export function OrdersRichPage() {
                 {scanBatchRows.length > 0 ? (
                   <span className="ms-0.5 rounded-md bg-white/20 px-1.5 text-[11px] tabular-nums dark:bg-black/10">
                     {scanBatchRows.length}
+                  </span>
+                ) : null}
+              </button>
+            ) : null}
+            {stage === 'ready' ? (
+              <button
+                type="button"
+                disabled={pickupBusy || !token}
+                onClick={() => void openPickupScan()}
+                className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-neutral-900 px-3 text-[13px] font-medium text-white disabled:opacity-40 dark:bg-white dark:text-neutral-900"
+              >
+                <ScanLine className="size-3.5" />
+                {t('orders.scanPickup')}
+                {pickupScanRows.length > 0 ? (
+                  <span className="ms-0.5 rounded-md bg-white/20 px-1.5 text-[11px] tabular-nums dark:bg-black/10">
+                    {pickupScanRows.length}
                   </span>
                 ) : null}
               </button>
@@ -2855,7 +2971,127 @@ export function OrdersRichPage() {
             )
           }
         >
-          {pageRows.map((order) => {
+          {(readyLotGroups
+            ? readyLotGroups.flatMap((g) => {
+                const items: Array<
+                  | { kind: 'lot'; group: (typeof readyLotGroups)[number] }
+                  | { kind: 'order'; order: OrderRow }
+                > = [{ kind: 'lot', group: g }]
+                if (!collapsedLotKeys.has(g.key)) {
+                  for (const o of g.orders) items.push({ kind: 'order', order: o })
+                }
+                return items
+              })
+            : pageRows.map((order) => ({ kind: 'order' as const, order }))
+          ).map((item) => {
+            if (item.kind === 'lot') {
+              const g = item.group
+              const collapsed = collapsedLotKeys.has(g.key)
+              return (
+                <DataTableRow
+                  key={`lot-group-${g.key}`}
+                  selected={false}
+                  onOpen={() => {
+                    setCollapsedLotKeys((prev) => {
+                      const next = new Set(prev)
+                      if (next.has(g.key)) next.delete(g.key)
+                      else next.add(g.key)
+                      return next
+                    })
+                  }}
+                  className="bg-neutral-50/90 dark:bg-white/[0.04]"
+                >
+                  <DataTableCell sticky stickyLeft={0}>
+                    <button
+                      type="button"
+                      className="inline-flex size-6 items-center justify-center rounded-md hover:bg-neutral-200/80 dark:hover:bg-white/10"
+                      aria-label={collapsed ? 'Déplier' : 'Replier'}
+                      onClick={(e) => {
+                        e.stopPropagation()
+                        setCollapsedLotKeys((prev) => {
+                          const next = new Set(prev)
+                          if (next.has(g.key)) next.delete(g.key)
+                          else next.add(g.key)
+                          return next
+                        })
+                      }}
+                    >
+                      <ChevronDown
+                        className={cn('size-3.5 transition-transform', collapsed && '-rotate-90')}
+                      />
+                    </button>
+                  </DataTableCell>
+                  <DataTableCell sticky stickyLeft={40}>
+                    <div className="flex min-w-0 flex-wrap items-center gap-2 py-0.5">
+                      <span className="text-[13px] font-semibold text-neutral-900 dark:text-white">
+                        {g.lotId ? g.lotRef : t('lots.ungrouped')}
+                      </span>
+                      {g.lotId ? (
+                        <span className={cn('text-[12px]', dt.secondary)}>
+                          {g.carrier} · {g.orders.length} colis ·{' '}
+                          {t('lots.groupCod', { amount: g.codSum.toFixed(3) })}
+                        </span>
+                      ) : (
+                        <span className={cn('text-[12px]', dt.secondary)}>
+                          {g.orders.length} colis
+                        </span>
+                      )}
+                      {g.lotId ? (
+                        <span className="ms-auto flex flex-wrap gap-1" onClick={(e) => e.stopPropagation()}>
+                          <button
+                            type="button"
+                            className="rounded-md border border-neutral-200 px-2 py-0.5 text-[11px] hover:bg-white dark:border-white/10"
+                            onClick={() => {
+                              void printLabelsFromClick(
+                                token!,
+                                g.orders.map((o) => o.internalId),
+                              ).catch((e) =>
+                                window.alert(e instanceof Error ? e.message : 'Impression impossible'),
+                              )
+                            }}
+                          >
+                            {t('lots.reprintAllShort')}
+                          </button>
+                          <button
+                            type="button"
+                            className="rounded-md border border-neutral-200 px-2 py-0.5 text-[11px] hover:bg-white dark:border-white/10"
+                            onClick={() => {
+                              if (!token || !g.lotId) return
+                              void fetchLotPrintData(token, g.lotId)
+                                .then((data) => printLotLabelHtml(buildLotLabelHtml(data)))
+                                .catch((e) =>
+                                  window.alert(e instanceof Error ? e.message : 'Impression impossible'),
+                                )
+                            }}
+                          >
+                            {t('lots.reprintLabel')}
+                          </button>
+                          <button
+                            type="button"
+                            className="rounded-md border border-neutral-200 px-2 py-0.5 text-[11px] hover:bg-white dark:border-white/10"
+                            onClick={() => {
+                              window.location.assign(
+                                `/app/orders/lots?lot=${encodeURIComponent(g.lotId!)}`,
+                              )
+                            }}
+                          >
+                            {t('lots.openLot')}
+                          </button>
+                          <button
+                            type="button"
+                            className="rounded-md bg-neutral-900 px-2 py-0.5 text-[11px] font-medium text-white dark:bg-white dark:text-neutral-900"
+                            onClick={() => void openPickupScan({ lotId: g.lotId })}
+                          >
+                            {t('lots.scanPickup')}
+                          </button>
+                        </span>
+                      ) : null}
+                    </div>
+                  </DataTableCell>
+                </DataTableRow>
+              )
+            }
+            const order = item.order
             const money = splitMoney(order.total)
             const extra = Math.max(0, order.products.length - 1)
             const highlighted = highlightedIds.has(order.internalId)
@@ -4247,6 +4483,26 @@ export function OrdersRichPage() {
         onRowsChange={setScanBatchRows}
         onApplied={() => {
           void loadOrders({ silent: true })
+        }}
+      />
+
+      <ScanBatchModal
+        open={pickupScanOpen}
+        onOpenChange={(v) => {
+          setPickupScanOpen(v)
+          if (!v) setPickupSeedLotId(null)
+        }}
+        mode="manifest"
+        manifestId={pickupManifestId}
+        seedLotId={pickupSeedLotId}
+        rows={pickupScanRows}
+        onRowsChange={setPickupScanRows}
+        onApplied={() => {
+          void loadOrders({ silent: true })
+        }}
+        onValidatedPickup={() => {
+          void loadOrders({ silent: true })
+          setPickupScanOpen(false)
         }}
       />
     </section>

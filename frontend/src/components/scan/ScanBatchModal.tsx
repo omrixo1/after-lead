@@ -21,9 +21,12 @@ import { useScanWedge } from '@/components/scan/useScanWedge'
 import { scanBeep } from '@/lib/scan-sounds'
 import { printLabelsPayload } from '@/print/run-print'
 import {
+  downloadManifestPdf,
   downloadPdfBlob,
   fetchShippingSettings,
+  printLabelsFromClick,
   scanBatch,
+  validateManifest,
   verifyScan,
   type ScanBatchAction,
   type ScanVerification,
@@ -36,6 +39,7 @@ import {
   createShipmentLot,
   ensureLotForOrder,
   fetchLotPrintData,
+  getShipmentLot,
   verifyLotContents,
   type ShipmentLotRow,
 } from '@/lib/shipping-lots-api'
@@ -59,10 +63,15 @@ type Props = {
   mode: Mode
   /** Manifeste cible (mode manifest). */
   manifestId?: string | null
+  /** Précharge un lot (scan enlèvement depuis la page Lots / Prêt). */
+  seedLotId?: string | null
+  /** Imprimer le PDF manifeste après validation (défaut true en mode manifest). */
+  printManifestPdfOnValidate?: boolean
   /** Lignes persistées entre ouvertures (même session). */
   rows: ScanBatchRow[]
   onRowsChange: Dispatch<SetStateAction<ScanBatchRow[]>>
   onApplied?: (info: { action: ScanBatchAction; okCount: number }) => void
+  onValidatedPickup?: (info: { manifestId: string; ok: boolean }) => void
 }
 
 function verificationLabel(v: ScanVerification, message: string) {
@@ -94,9 +103,12 @@ export function ScanBatchModal({
   onOpenChange,
   mode,
   manifestId,
+  seedLotId = null,
+  printManifestPdfOnValidate = true,
   rows,
   onRowsChange,
   onApplied,
+  onValidatedPickup,
 }: Props) {
   const { token } = useAuth()
   const { t } = useI18n()
@@ -129,6 +141,12 @@ export function ScanBatchModal({
   } | null>(null)
   const [closeLotPrompt, setCloseLotPrompt] = useState(false)
   const [closeLotBoxCount, setCloseLotBoxCount] = useState(1)
+  const [printBordereauxToast, setPrintBordereauxToast] = useState<{
+    lotId: string
+    ref: string
+    orderIds: string[]
+  } | null>(null)
+  const seededLotRef = useRef<string | null>(null)
 
   useEffect(() => {
     if (!open || !token) return
@@ -157,6 +175,66 @@ export function ScanBatchModal({
       cancelled = true
     }
   }, [open, token, mode])
+
+  /** Précharge un lot dans le scan enlèvement (depuis Lots / Prêt à expédier). */
+  useEffect(() => {
+    if (!open || mode !== 'manifest' || !token || !manifestId || !seedLotId) return
+    if (seededLotRef.current === seedLotId) return
+    seededLotRef.current = seedLotId
+    let cancelled = false
+    void addLotToManifest(token, manifestId, seedLotId)
+      .then((added) => {
+        if (cancelled) return
+        scanBeep(added.failed.length ? 'warn' : 'ok')
+        const note = [
+          `Lot ${added.ref} · ${added.ok.length}/${added.total} ajouté(s)`,
+          added.failed.length ? `${added.failed.length} échec(s)` : null,
+        ]
+          .filter(Boolean)
+          .join(' · ')
+        setStatusMsg(note)
+        setActionNotice(note)
+        setManifestLots((prev) =>
+          prev.some((l) => l.lotId === added.lotId)
+            ? prev
+            : [
+                ...prev,
+                {
+                  lotId: added.lotId,
+                  ref: added.ref,
+                  orderIds: added.ok.map((o) => o.orderId),
+                },
+              ],
+        )
+        const lotRow: ScanBatchRow = {
+          verification: 'lot',
+          message: note,
+          raw: added.ref,
+          lotId: added.lotId,
+          lotRef: added.ref,
+          id: `lot-${added.lotId}`,
+          at: Date.now(),
+          externalNumber: added.ref,
+          customerName: `${added.ok.length} colis`,
+        }
+        onRowsChange((prev) => [
+          lotRow,
+          ...prev.filter((r) => r.lotId !== added.lotId),
+        ])
+        onApplied?.({ action: 'add_to_manifest', okCount: added.ok.length })
+      })
+      .catch((e) => {
+        if (cancelled) return
+        setActionNotice(userFacingScanError(e))
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [open, mode, token, manifestId, seedLotId, onRowsChange, onApplied])
+
+  useEffect(() => {
+    if (!open) seededLotRef.current = null
+  }, [open])
   const processRawRef = useRef<(raw: string, opts?: { force?: boolean }) => void>(
     () => undefined,
   )
@@ -462,6 +540,45 @@ export function ScanBatchModal({
     }
   }
 
+  async function validatePickupAndMaybePrint() {
+    if (!token || !manifestId) return
+    setBusy(true)
+    setActionNotice(null)
+    try {
+      if (verifyRequiredOnPickup && manifestLots.some((l) => !l.verified)) {
+        setActionNotice('Vérifiez le contenu de chaque lot avant validation')
+        scanBeep('warn')
+        return
+      }
+      const res = await validateManifest(token, manifestId)
+      if (res.validated) {
+        setActionNotice(t('orders.pickupValidated'))
+        scanBeep('ok')
+        if (printManifestPdfOnValidate) {
+          try {
+            const blob = await downloadManifestPdf(token, manifestId)
+            downloadPdfBlob(blob, 'manifeste.pdf')
+          } catch {
+            /* PDF optionnel — validation déjà OK */
+          }
+        }
+        onValidatedPickup?.({ manifestId, ok: true })
+        onRowsChange([])
+        setManifestLots([])
+      } else {
+        const fails = res.results.filter((r) => !r.ok)
+        setActionNotice(`Validation partielle : ${fails.length} échec(s)`)
+        scanBeep('warn')
+        onValidatedPickup?.({ manifestId, ok: false })
+      }
+    } catch (e) {
+      setActionNotice(e instanceof Error ? e.message : 'Validation impossible')
+      scanBeep('err')
+    } finally {
+      setBusy(false)
+    }
+  }
+
   /** PACKING → READY puis nouveau manifeste (même lot d’IDs). */
   async function packThenManifest() {
     const ids = [...okIds]
@@ -526,7 +643,11 @@ export function ScanBatchModal({
           <ScanLine className="size-5" />
           <div className="min-w-0 flex-1">
             <p className="text-[15px] font-semibold">
-              {mode === 'pack' ? 'Scanner — En préparation' : mode === 'manifest' ? 'Scanner — Manifeste' : 'Scanner — Retours'}
+              {mode === 'pack'
+                ? 'Scanner — En préparation'
+                : mode === 'manifest'
+                  ? t('orders.scanPickupTitle')
+                  : 'Scanner — Retours'}
             </p>
             <p className="text-[12px] tabular-nums text-neutral-500">
               {counts.scanned} scannée{counts.scanned > 1 ? 's' : ''}
@@ -536,6 +657,7 @@ export function ScanBatchModal({
               {counts.ok} OK
             </p>
             {mode === 'pack' && lotsEnabled ? (
+              /* Lot UI masquée si Lots désactivés dans les réglages */
               <div className="mt-1.5 flex flex-wrap items-center gap-2 text-[12px]">
                 <span className="rounded-md bg-neutral-100 px-2 py-0.5 font-medium dark:bg-white/10">
                   {currentLot
@@ -784,9 +906,17 @@ export function ScanBatchModal({
               <>
                 <button
                   type="button"
+                  disabled={busy || !manifestId || (okIds.length === 0 && manifestLots.length === 0)}
+                  onClick={() => void validatePickupAndMaybePrint()}
+                  className="inline-flex h-9 items-center rounded-lg bg-neutral-900 px-3 text-[13px] font-medium text-white disabled:opacity-40 dark:bg-white dark:text-neutral-900"
+                >
+                  {t('orders.validatePickup')}
+                </button>
+                <button
+                  type="button"
                   disabled={busy || okIds.length === 0 || !manifestId}
                   onClick={() => void runAction('add_to_manifest')}
-                  className="inline-flex h-9 items-center rounded-lg bg-neutral-900 px-3 text-[13px] font-medium text-white disabled:opacity-40 dark:bg-white dark:text-neutral-900"
+                  className="inline-flex h-9 items-center rounded-lg border border-neutral-200 px-3 text-[13px] font-medium disabled:opacity-40 dark:border-white/10"
                 >
                   Ajouter au manifeste ({okIds.length})
                 </button>
@@ -1003,6 +1133,19 @@ export function ScanBatchModal({
                       })
                       setCurrentLot(next)
                       setLotNotice(`Lot ${lot.ref} fermé → ${next.ref}`)
+                      try {
+                        const closedFull = await getShipmentLot(token, lot.id)
+                        const orderIds = (closedFull.orders ?? []).map((o) => o.id)
+                        if (orderIds.length) {
+                          setPrintBordereauxToast({
+                            lotId: lot.id,
+                            ref: lot.ref,
+                            orderIds,
+                          })
+                        }
+                      } catch {
+                        /* ignore */
+                      }
                       if (pending) {
                         const attached = await ensureLotForOrder(token, {
                           orderId: pending,
@@ -1093,6 +1236,42 @@ export function ScanBatchModal({
         </div>
       ) : null}
 
+      {printBordereauxToast ? (
+        <div className="fixed inset-x-0 bottom-6 z-[96] flex justify-center px-4">
+          <div className="flex max-w-lg flex-wrap items-center gap-2 rounded-xl border border-neutral-200 bg-white px-4 py-3 shadow-xl dark:border-white/10 dark:bg-neutral-900">
+            <p className="text-[13px] font-medium">
+              {t('lots.printBordereauxToast', { ref: printBordereauxToast.ref })}
+            </p>
+            <button
+              type="button"
+              disabled={busy || !token}
+              className="h-8 rounded-lg bg-neutral-900 px-3 text-[12px] font-medium text-white dark:bg-white dark:text-neutral-900"
+              onClick={() => {
+                if (!token || !printBordereauxToast) return
+                const ids = printBordereauxToast.orderIds
+                setPrintBordereauxToast(null)
+                setBusy(true)
+                void printLabelsFromClick(token, ids)
+                  .then(() => setLotNotice(t('lots.bordereauxPrinted')))
+                  .catch((e) =>
+                    setLotNotice(e instanceof Error ? e.message : 'Impression impossible'),
+                  )
+                  .finally(() => setBusy(false))
+              }}
+            >
+              {t('lots.reprintAllLabels')}
+            </button>
+            <button
+              type="button"
+              className="h-8 rounded-lg px-2 text-[12px] text-neutral-500 hover:underline"
+              onClick={() => setPrintBordereauxToast(null)}
+            >
+              {t('lots.later')}
+            </button>
+          </div>
+        </div>
+      ) : null}
+
       {closeLotPrompt && currentLot ? (
         <div className="fixed inset-0 z-[95] flex items-center justify-center bg-black/50 p-4">
           <div className="w-full max-w-sm rounded-2xl bg-white p-5 shadow-xl dark:bg-neutral-900">
@@ -1142,6 +1321,19 @@ export function ScanBatchModal({
                       if (autoPrint) {
                         const data = await fetchLotPrintData(token, lot.id)
                         printLotLabelHtml(buildLotLabelHtml(data))
+                      }
+                      try {
+                        const full = await getShipmentLot(token, lot.id)
+                        const orderIds = (full.orders ?? []).map((o) => o.id)
+                        if (orderIds.length) {
+                          setPrintBordereauxToast({
+                            lotId: lot.id,
+                            ref: lot.ref,
+                            orderIds,
+                          })
+                        }
+                      } catch {
+                        /* ignore */
                       }
                     })
                     .catch((e) =>

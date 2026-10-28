@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
-import { Package, Printer, RefreshCw, X } from 'lucide-react'
+import { Package, Printer, RefreshCw, ScanLine, X } from 'lucide-react'
 
 import { useAuth } from '@/auth/auth-context'
 import { useI18n } from '@/lib/i18n'
@@ -322,9 +322,32 @@ export function LotsPage() {
               </tr>
             ) : items.length === 0 ? (
               <tr>
-                <td colSpan={9} className="px-3 py-10 text-center text-neutral-500">
-                  <Package className="mx-auto mb-2 size-6 opacity-40" />
-                  {t('lots.empty')}
+                <td colSpan={9} className="px-3 py-12">
+                  <div className="mx-auto flex max-w-md flex-col items-center gap-3 text-center">
+                    <Package className="size-8 opacity-40" />
+                    <h2 className="text-[15px] font-semibold text-neutral-900 dark:text-white">
+                      {t('lots.emptyTitle')}
+                    </h2>
+                    <ol className="space-y-1.5 text-start text-[13px] text-neutral-600 dark:text-neutral-300">
+                      <li>{t('lots.emptyStep1')}</li>
+                      <li>{t('lots.emptyStep2')}</li>
+                      <li>{t('lots.emptyStep3')}</li>
+                    </ol>
+                    <div className="mt-2 flex flex-wrap justify-center gap-2">
+                      <Link
+                        to="/app/settings/livraison"
+                        className="inline-flex h-9 items-center rounded-lg bg-neutral-900 px-3 text-[13px] font-medium text-white dark:bg-white dark:text-neutral-900"
+                      >
+                        {t('lots.emptyCtaSettings')}
+                      </Link>
+                      <Link
+                        to="/app/orders?status=packing"
+                        className="inline-flex h-9 items-center rounded-lg border border-neutral-200 px-3 text-[13px] font-medium dark:border-neutral-700"
+                      >
+                        {t('lots.emptyCtaPacking')}
+                      </Link>
+                    </div>
+                  </div>
                 </td>
               </tr>
             ) : (
@@ -376,26 +399,37 @@ export function LotsPage() {
                       <button
                         type="button"
                         disabled={busyId === lot.id}
-                        className="inline-flex size-8 items-center justify-center rounded-md hover:bg-neutral-100 dark:hover:bg-neutral-800"
-                        title={t('lots.reprintLabel')}
-                        onClick={() => void onPrint(lot)}
-                      >
-                        <Printer className="size-3.5" />
-                      </button>
-                      <button
-                        type="button"
-                        disabled={busyId === lot.id}
-                        className="rounded-md px-2 text-[12px] hover:bg-neutral-100 dark:hover:bg-neutral-800"
+                        className="rounded-md border border-neutral-200 px-2 py-1 text-[12px] hover:bg-neutral-100 dark:border-neutral-700 dark:hover:bg-neutral-800"
                         title={t('lots.reprintAllLabels')}
                         onClick={() => void onReprintAllBordereaux(lot)}
                       >
                         {t('lots.reprintAllShort')}
                       </button>
+                      <button
+                        type="button"
+                        disabled={busyId === lot.id}
+                        className="inline-flex items-center gap-1 rounded-md border border-neutral-200 px-2 py-1 text-[12px] hover:bg-neutral-100 dark:border-neutral-700 dark:hover:bg-neutral-800"
+                        title={t('lots.reprintLabel')}
+                        onClick={() => void onPrint(lot)}
+                      >
+                        <Printer className="size-3.5" />
+                        Étiquette
+                      </button>
+                      {(lot.status === 'OPEN' || lot.status === 'CLOSED') && lot.orderCount > 0 ? (
+                        <Link
+                          to={`/app/orders?status=ready&scanAction=pickup&lotId=${encodeURIComponent(lot.id)}`}
+                          className="inline-flex items-center gap-1 rounded-md bg-neutral-900 px-2 py-1 text-[12px] font-medium text-white dark:bg-white dark:text-neutral-900"
+                          title={t('lots.scanPickup')}
+                        >
+                          <ScanLine className="size-3.5" />
+                          {t('lots.scanPickup')}
+                        </Link>
+                      ) : null}
                       {lot.status === 'OPEN' ? (
                         <button
                           type="button"
                           disabled={busyId === lot.id}
-                          className="rounded-md px-2 text-[12px] hover:bg-neutral-100 dark:hover:bg-neutral-800"
+                          className="rounded-md px-2 py-1 text-[12px] hover:bg-neutral-100 dark:hover:bg-neutral-800"
                           onClick={() => askClose(lot)}
                         >
                           {t('lots.close')}
@@ -405,7 +439,7 @@ export function LotsPage() {
                         <button
                           type="button"
                           disabled={busyId === lot.id}
-                          className="rounded-md px-2 text-[12px] text-red-600 hover:bg-red-50"
+                          className="rounded-md px-2 py-1 text-[12px] text-red-600 hover:bg-red-50"
                           onClick={() => void onCancel(lot)}
                         >
                           {t('lots.cancel')}
@@ -467,18 +501,28 @@ export function LotsPage() {
                   type="button"
                   disabled={busyId === detail.id}
                   className="rounded-lg border border-neutral-200 px-2.5 py-1.5 text-[12px] dark:border-neutral-700"
-                  onClick={() => void onPrint(detail)}
+                  onClick={() => void onReprintAllBordereaux(detail)}
                 >
-                  {t('lots.reprintLabel')}
+                  {t('lots.reprintAllLabels')}
                 </button>
                 <button
                   type="button"
                   disabled={busyId === detail.id}
                   className="rounded-lg border border-neutral-200 px-2.5 py-1.5 text-[12px] dark:border-neutral-700"
-                  onClick={() => void onReprintAllBordereaux(detail)}
+                  onClick={() => void onPrint(detail)}
                 >
-                  {t('lots.reprintAllLabels')}
+                  {t('lots.reprintLabel')}
                 </button>
+                {(detail.status === 'OPEN' || detail.status === 'CLOSED') &&
+                detail.orderCount > 0 ? (
+                  <Link
+                    to={`/app/orders?status=ready&scanAction=pickup&lotId=${encodeURIComponent(detail.id)}`}
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-neutral-900 px-2.5 py-1.5 text-[12px] font-medium text-white dark:bg-white dark:text-neutral-900"
+                  >
+                    <ScanLine className="size-3.5" />
+                    {t('lots.scanPickup')}
+                  </Link>
+                ) : null}
                 {detail.status === 'OPEN' ? (
                   <>
                     <button
