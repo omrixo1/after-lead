@@ -1284,9 +1284,9 @@ export function OrdersRichPage() {
   const pageRows = useMemo(() => {
     return orders
   }, [orders])
-  const lotsEnabledUi = shippingSettings?.lotsEnabled === true
+  /** Toujours grouper sur Prêt à expédier (lots + Sans lot), indépendamment du réglage. */
   const readyLotGroups = useMemo(() => {
-    if (stage !== 'ready' || !lotsEnabledUi) return null
+    if (stage !== 'ready') return null
     const map = new Map<
       string,
       {
@@ -1324,7 +1324,7 @@ export function OrdersRichPage() {
       return a.lotRef.localeCompare(b.lotRef)
     })
     return groups
-  }, [stage, lotsEnabledUi, pageRows, t])
+  }, [stage, pageRows, t])
   // Nouvelles commandes arrivées via le flux SSE : entrée + pulsation.
   const freshRowIds = useFreshIds(pageRows.map((o) => o.internalId))
   const motionEnabled = useMotionEnabled()
@@ -2724,7 +2724,10 @@ export function OrdersRichPage() {
             </p>
             <Link
               to="/app/orders/manifests"
-              className="ms-auto rounded-lg border border-neutral-200 px-2.5 py-1 text-[12px] font-medium dark:border-white/10"
+              className={cn(
+                'ms-auto text-[12px] font-medium underline-offset-2 hover:underline',
+                dt.secondary,
+              )}
             >
               Ouvrir les manifestes
             </Link>
@@ -2756,7 +2759,7 @@ export function OrdersRichPage() {
                 className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-neutral-900 px-3 text-[13px] font-medium text-white disabled:opacity-40 dark:bg-white dark:text-neutral-900"
               >
                 <ScanLine className="size-3.5" />
-                {t('orders.scanPickup')}
+                Scanner
                 {pickupScanRows.length > 0 ? (
                   <span className="ms-0.5 rounded-md bg-white/20 px-1.5 text-[11px] tabular-nums dark:bg-black/10">
                     {pickupScanRows.length}
@@ -3050,7 +3053,7 @@ export function OrdersRichPage() {
                               )
                             }}
                           >
-                            {t('lots.reprintAllShort')}
+                            Imprimer bordereaux
                           </button>
                           <button
                             type="button"
@@ -3064,25 +3067,7 @@ export function OrdersRichPage() {
                                 )
                             }}
                           >
-                            {t('lots.reprintLabel')}
-                          </button>
-                          <button
-                            type="button"
-                            className="rounded-md border border-neutral-200 px-2 py-0.5 text-[11px] hover:bg-white dark:border-white/10"
-                            onClick={() => {
-                              window.location.assign(
-                                `/app/orders/lots?lot=${encodeURIComponent(g.lotId!)}`,
-                              )
-                            }}
-                          >
-                            {t('lots.openLot')}
-                          </button>
-                          <button
-                            type="button"
-                            className="rounded-md bg-neutral-900 px-2 py-0.5 text-[11px] font-medium text-white dark:bg-white dark:text-neutral-900"
-                            onClick={() => void openPickupScan({ lotId: g.lotId })}
-                          >
-                            {t('lots.scanPickup')}
+                            Étiquette lot
                           </button>
                         </span>
                       ) : null}

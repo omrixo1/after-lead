@@ -387,7 +387,6 @@ export function getOrderActions(
         id: 'add_manifest',
         label: 'Ajouter à un manifeste',
         icon: 'truck',
-        primary: true,
       })
       actions.push({ id: 'view', label: 'Voir', icon: 'eye' })
       pushDelete(actions, order, role)
