@@ -33,6 +33,7 @@ import {
   type StatusTone,
 } from '@/components/data-table'
 import { AssignToLotDialog } from '@/pages/orders/AssignToLotDialog'
+import { canManualLotAttach } from '@/pages/orders/assign-to-lot'
 import { ChangeWarehouseDialog } from '@/pages/orders/ChangeWarehouseDialog'
 import { OrderDrawer } from '@/pages/orders/OrderDrawer'
 import { OrderStatusPill } from '@/pages/orders/OrderStatusPill'
@@ -747,6 +748,10 @@ export function OrdersRichPage() {
   const [matchingTotal, setMatchingTotal] = useState(0)
   const [shippingSettings, setShippingSettings] = useState<ShippingSettings | null>(null)
   const lotsEnabled = shippingSettings?.lotsEnabled === true
+  const canAssignLotManual = canManualLotAttach(
+    membershipRole,
+    shippingSettings?.lotsAllowManualAttachForAgents === true,
+  )
   const [assignLotOpen, setAssignLotOpen] = useState(false)
   const [assignLotMode, setAssignLotMode] = useState<'pack' | 'ready'>('pack')
   const [assignLotOrders, setAssignLotOrders] = useState<OrderRow[]>([])
@@ -2895,7 +2900,7 @@ export function OrdersRichPage() {
                 Tout sélectionner ({total})
                 </button>
             ) : null}
-            {lotsEnabled && stage === 'packing' ? (
+            {lotsEnabled && canAssignLotManual && stage === 'packing' ? (
               <BulkBtn
                 primary
                 disabled={shipBusy}
@@ -2908,7 +2913,7 @@ export function OrdersRichPage() {
                 {t('lots.assignBulkPack')}
               </BulkBtn>
             ) : null}
-            {lotsEnabled && stage === 'ready' ? (
+            {lotsEnabled && canAssignLotManual && stage === 'ready' ? (
               <BulkBtn
                 primary
                 disabled={

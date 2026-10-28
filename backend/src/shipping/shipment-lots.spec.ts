@@ -1,5 +1,5 @@
 import { BadRequestException } from '@nestjs/common'
-import { OrderStatus, ShipmentLotStatus } from '@prisma/client'
+import { MembershipRole, OrderStatus, ShipmentLotStatus } from '@prisma/client'
 
 import { ShipmentLotsService } from './shipment-lots.service'
 
@@ -39,6 +39,7 @@ describe('ShipmentLotsService', () => {
         lotsGroupByGovernorate: opts?.groupByGov ?? false,
         lotsAutoPrintOnClose: true,
         lotsVerifyRequiredOnPickup: false,
+        lotsAllowManualAttachForAgents: false,
       })),
     }
     const transition = jest.fn(async () => ({ appliedStatus: OrderStatus.READY_TO_SHIP }))
@@ -601,6 +602,7 @@ describe('ShipmentLotsService', () => {
     await svc.attachOrders('t1', 'u1', 'lot1', ['o1'], {
       markReady: true,
       manual: true,
+      actorRole: MembershipRole.OWNER,
     })
 
     expect(transition).toHaveBeenCalledWith(
@@ -619,5 +621,31 @@ describe('ShipmentLotsService', () => {
         }),
       }),
     )
+  })
+
+  it('attachOrders manuel refuse un agent si réglage OFF', async () => {
+    const { svc } = makeSvc({
+      openLot: {
+        id: 'lot1',
+        ref: 'LOT-261028-01',
+        carrierAccountId: 'c1',
+        warehouseId: 'w1',
+        capacity: 30,
+        orderCount: 0,
+      },
+      order: {
+        id: 'o1',
+        status: OrderStatus.PACKING,
+        carrierAccountId: 'c1',
+        warehouseId: 'w1',
+      },
+    })
+    await expect(
+      svc.attachOrders('t1', 'u1', 'lot1', ['o1'], {
+        markReady: true,
+        manual: true,
+        actorRole: MembershipRole.AGENT,
+      }),
+    ).rejects.toThrow(/administrateurs/)
   })
 })

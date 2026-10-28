@@ -1882,6 +1882,8 @@ model TenantShippingSettings {
   lotsAutoPrintOnClose     Boolean      @default(true)
   /// Exiger « Vérifier le contenu » avant validatePickup.
   lotsVerifyRequiredOnPickup Boolean    @default(false)
+  /// Autoriser les agents à « Mettre en lot » sans scan (OWNER/ADMIN toujours autorisés).
+  lotsAllowManualAttachForAgents Boolean @default(false)
   updatedAt                DateTime     @updatedAt
 }
 

@@ -241,6 +241,9 @@ const messages = {
     'lots.settingsAutoPrintHelp': 'Lance automatiquement l’impression 100×150 à la fermeture du lot.',
     'lots.settingsVerifyRequired': 'Vérification du contenu obligatoire à l’enlèvement',
     'lots.settingsVerifyRequiredHelp': 'Bloque la validation du manifeste tant que chaque lot n’a pas été contrôlé.',
+    'lots.settingsAllowManualAgents': 'Autoriser la mise en lot sans scan pour les agents',
+    'lots.settingsAllowManualAgentsHelp':
+      'Par défaut, seuls les administrateurs peuvent Mettre en lot sans scanner. Les agents doivent utiliser le scan.',
     'lots.badge.removal': '{n} à retirer',
     'lots.badge.reprint': 'À réimprimer',
     'lots.flaggedAlert': '{n} colis à retirer du carton avant l’enlèvement',
@@ -2954,6 +2957,9 @@ const messages = {
     'lots.settingsAutoPrintHelp': 'Automatically print the 100×150 lot label when closing.',
     'lots.settingsVerifyRequired': 'Require content check on pickup',
     'lots.settingsVerifyRequiredHelp': 'Blocks manifest validation until each lot has been verified.',
+    'lots.settingsAllowManualAgents': 'Allow agents to add to lot without scanning',
+    'lots.settingsAllowManualAgentsHelp':
+      'By default only admins can Add to lot without scanning. Agents must use the scanner.',
     'lots.badge.removal': '{n} to remove',
     'lots.badge.reprint': 'Reprint needed',
     'lots.flaggedAlert': '{n} parcel(s) must be removed from the box before pickup',
@@ -5666,6 +5672,9 @@ const messages = {
     'lots.settingsAutoPrintHelp': 'طباعة ملصق 100×150 تلقائياً عند إغلاق الدفعة.',
     'lots.settingsVerifyRequired': 'التحقق من المحتوى إلزامي عند الاستلام',
     'lots.settingsVerifyRequiredHelp': 'يمنع تأكيد البيان حتى يتم التحقق من كل دفعة.',
+    'lots.settingsAllowManualAgents': 'السماح للوكلاء بالوضع في دفعة بدون مسح',
+    'lots.settingsAllowManualAgentsHelp':
+      'افتراضياً المسؤولون فقط يمكنهم الوضع في دفعة بدون مسح. يجب على الوكلاء استخدام الماسح.',
     'lots.badge.removal': '{n} للإزالة',
     'lots.badge.reprint': 'إعادة طباعة',
     'lots.flaggedAlert': '{n} طرد يجب إزالته من الكرتون قبل الاستلام',

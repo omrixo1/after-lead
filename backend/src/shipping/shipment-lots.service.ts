@@ -1,10 +1,12 @@
 import {
   BadRequestException,
+  ForbiddenException,
   Injectable,
   NotFoundException,
   Optional,
 } from '@nestjs/common'
 import {
+  MembershipRole,
   OrderStatus,
   Prisma,
   ShipmentLotStatus,
@@ -96,7 +98,20 @@ export class ShipmentLotsService {
       groupByGov: s.lotsGroupByGovernorate,
       autoPrint: s.lotsAutoPrintOnClose,
       verifyRequiredOnPickup: s.lotsVerifyRequiredOnPickup,
+      allowManualAttachForAgents: s.lotsAllowManualAttachForAgents === true,
     }
+  }
+
+  /** OWNER / TENANT_ADMIN toujours ; AGENT seulement si réglage ON. */
+  private assertCanManualAttach(
+    role: MembershipRole | null | undefined,
+    allowAgents: boolean,
+  ) {
+    if (role === MembershipRole.OWNER || role === MembershipRole.TENANT_ADMIN) return
+    if (role === MembershipRole.AGENT && allowAgents) return
+    throw new ForbiddenException(
+      'Mise en lot sans scan réservée aux administrateurs (ou activez le réglage pour les agents)',
+    )
   }
 
   /** Capacité nulle / ≤0 = illimité. */
@@ -693,9 +708,19 @@ export class ShipmentLotsService {
     actorUserId: string,
     lotId: string,
     orderIds: string[],
-    opts?: { markReady?: boolean; /** Ajout hors scan physique (barre bulk / dialog). */ manual?: boolean },
+    opts?: {
+      markReady?: boolean
+      /** Ajout hors scan physique (barre bulk / dialog). */
+      manual?: boolean
+      actorRole?: MembershipRole | null
+    },
   ) {
     const s = await this.assertLotsEnabled(tenantId)
+    const manual = opts?.manual === true
+    if (manual) {
+      const full = await this.settingsOrDefaults(tenantId)
+      this.assertCanManualAttach(opts?.actorRole, full.allowManualAttachForAgents)
+    }
     const lot = await this.prisma.shipmentLot.findFirst({
       where: { id: lotId, tenantId },
       include: { _count: { select: { orders: true } }, carrierAccount: true },
@@ -757,7 +782,6 @@ export class ShipmentLotsService {
       data: { contentsVerifiedAt: null },
     })
 
-    const manual = opts?.manual === true
     if (opts?.markReady) {
       for (const order of orders) {
         if (order.status === OrderStatus.PACKING) {

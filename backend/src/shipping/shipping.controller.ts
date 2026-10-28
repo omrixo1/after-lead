@@ -691,7 +691,11 @@ export class ShippingController {
       req.user.sub,
       id,
       Array.isArray(body.orderIds) ? body.orderIds : [],
-      { markReady: body.markReady, manual: body.manual === true },
+      {
+        markReady: body.markReady,
+        manual: body.manual === true,
+        actorRole: req.user.membershipRole ?? null,
+      },
     )
   }
 

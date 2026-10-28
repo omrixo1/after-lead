@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import {
+  canManualLotAttach,
   groupOrdersForLot,
   lotGroupKey,
   wouldExceedLotCapacity,
@@ -61,5 +62,13 @@ describe('assign-to-lot grouping', () => {
     expect(wouldExceedLotCapacity(100, null, 50)).toBe(false)
     expect(wouldExceedLotCapacity(28, 30, 3)).toBe(true)
     expect(wouldExceedLotCapacity(28, 30, 2)).toBe(false)
+  })
+
+  it('manual attach: admins always, agents only if setting ON', () => {
+    expect(canManualLotAttach('OWNER', false)).toBe(true)
+    expect(canManualLotAttach('TENANT_ADMIN', false)).toBe(true)
+    expect(canManualLotAttach('AGENT', false)).toBe(false)
+    expect(canManualLotAttach('AGENT', true)).toBe(true)
+    expect(canManualLotAttach('COURIER', true)).toBe(false)
   })
 })

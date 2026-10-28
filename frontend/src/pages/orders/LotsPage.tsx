@@ -3,6 +3,7 @@ import { Link, useSearchParams } from 'react-router-dom'
 import { Package, Printer, RefreshCw, ScanLine, X } from 'lucide-react'
 
 import { useAuth } from '@/auth/auth-context'
+import type { MembershipRole } from '@/auth/types'
 import { useI18n } from '@/lib/i18n'
 import {
   attachOrdersToLot,
@@ -16,7 +17,8 @@ import {
   type ShipmentLotRow,
   type ShipmentLotStatus,
 } from '@/lib/shipping-lots-api'
-import { printLabelsFromClick } from '@/lib/shipping-api'
+import { fetchShippingSettings, printLabelsFromClick } from '@/lib/shipping-api'
+import { canManualLotAttach } from '@/pages/orders/assign-to-lot'
 import { buildLotLabelHtml, printLotLabelHtml } from '@/print/build-lot-label-html'
 import { cn } from '@/lib/utils'
 
@@ -53,7 +55,8 @@ function timelineLabel(action: string, t: (k: never) => string) {
 
 export function LotsPage() {
   const { t } = useI18n()
-  const { token } = useAuth()
+  const { token, user } = useAuth()
+  const membershipRole = (user?.membershipRole ?? null) as MembershipRole | null
   const [searchParams] = useSearchParams()
   const [items, setItems] = useState<ShipmentLotRow[]>([])
   const [loading, setLoading] = useState(true)
@@ -72,6 +75,15 @@ export function LotsPage() {
   const [cartonScan, setCartonScan] = useState('')
   const [cartonManualReason, setCartonManualReason] = useState('')
   const [reprintPrompt, setReprintPrompt] = useState<ShipmentLotRow | null>(null)
+  const [allowManualAgents, setAllowManualAgents] = useState(false)
+  const canAddOrdersManual = canManualLotAttach(membershipRole, allowManualAgents)
+
+  useEffect(() => {
+    if (!token) return
+    void fetchShippingSettings(token)
+      .then((s) => setAllowManualAgents(s.lotsAllowManualAttachForAgents === true))
+      .catch(() => setAllowManualAgents(false))
+  }, [token])
 
   const load = useCallback(async () => {
     if (!token) return
@@ -233,7 +245,7 @@ export function LotsPage() {
   }
 
   async function onAddOrders(lot: ShipmentLotRow) {
-    if (!token) return
+    if (!token || !canAddOrdersManual) return
     const raw = window.prompt(t('lots.addOrdersPrompt'))
     if (!raw?.trim()) return
     const orderIds = raw
@@ -243,7 +255,10 @@ export function LotsPage() {
     if (!orderIds.length) return
     setBusyId(lot.id)
     try {
-      const updated = await attachOrdersToLot(token, lot.id, { orderIds })
+      const updated = await attachOrdersToLot(token, lot.id, {
+        orderIds,
+        manual: true,
+      })
       setDetail(updated)
       await load()
     } catch (e) {
@@ -525,14 +540,16 @@ export function LotsPage() {
                 ) : null}
                 {detail.status === 'OPEN' ? (
                   <>
-                    <button
-                      type="button"
-                      disabled={busyId === detail.id}
-                      className="rounded-lg border border-neutral-200 px-2.5 py-1.5 text-[12px] dark:border-neutral-700"
-                      onClick={() => void onAddOrders(detail)}
-                    >
-                      {t('lots.addOrders')}
-                    </button>
+                    {canAddOrdersManual ? (
+                      <button
+                        type="button"
+                        disabled={busyId === detail.id}
+                        className="rounded-lg border border-neutral-200 px-2.5 py-1.5 text-[12px] dark:border-neutral-700"
+                        onClick={() => void onAddOrders(detail)}
+                      >
+                        {t('lots.addOrders')}
+                      </button>
+                    ) : null}
                     <button
                       type="button"
                       disabled={busyId === detail.id}

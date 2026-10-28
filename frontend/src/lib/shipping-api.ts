@@ -24,6 +24,8 @@ export type ShippingSettings = {
   lotsGroupByGovernorate?: boolean
   lotsAutoPrintOnClose?: boolean
   lotsVerifyRequiredOnPickup?: boolean
+  /** Agents : autoriser Mettre en lot sans scan (défaut false). */
+  lotsAllowManualAttachForAgents?: boolean
 }
 
 export type CarrierCapabilities = {

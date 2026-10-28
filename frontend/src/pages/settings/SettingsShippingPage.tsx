@@ -63,6 +63,7 @@ function normalizeSettings(s: ShippingSettings): ShippingSettings {
     lotsGroupByGovernorate: s.lotsGroupByGovernorate === true,
     lotsAutoPrintOnClose: s.lotsAutoPrintOnClose !== false,
     lotsVerifyRequiredOnPickup: s.lotsVerifyRequiredOnPickup === true,
+    lotsAllowManualAttachForAgents: s.lotsAllowManualAttachForAgents === true,
   }
 }
 
@@ -427,6 +428,17 @@ export function SettingsShippingPage() {
             disabled={!canManage || !settings.lotsEnabled}
             onCheckedChange={(v) =>
               setSettings((s) => (s ? { ...s, lotsVerifyRequiredOnPickup: v } : s))
+            }
+          />
+          <SettingsToggleRow
+            label={t('lots.settingsAllowManualAgents')}
+            help={t('lots.settingsAllowManualAgentsHelp')}
+            checked={settings.lotsAllowManualAttachForAgents === true}
+            disabled={!canManage || !settings.lotsEnabled}
+            onCheckedChange={(v) =>
+              setSettings((s) =>
+                s ? { ...s, lotsAllowManualAttachForAgents: v } : s,
+              )
             }
           />
         </SettingsSection>

@@ -1,4 +1,16 @@
+import type { MembershipRole } from '@/auth/types'
+
 /** Groupement transporteur / entrepôt / gouvernorat pour « Mettre en lot ». */
+
+/** OWNER / TENANT_ADMIN toujours ; AGENT si réglage ON. */
+export function canManualLotAttach(
+  role: MembershipRole | null | undefined,
+  allowAgents: boolean,
+): boolean {
+  if (role === 'OWNER' || role === 'TENANT_ADMIN') return true
+  if (role === 'AGENT' && allowAgents) return true
+  return false
+}
 
 export type LotAssignableOrder = {
   internalId: string
