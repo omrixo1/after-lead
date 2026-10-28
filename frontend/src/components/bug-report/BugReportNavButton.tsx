@@ -1,7 +1,7 @@
 import { Bug } from 'lucide-react'
 
 import { useBugReport } from '@/components/bug-report/BugReportProvider'
-import { shellNavClass, sidebarFadeClass, useSidebarCollapsed } from '@/components/layout/shell-frame'
+import { useSidebarCollapsed } from '@/components/layout/shell-frame'
 import {
   Tooltip,
   TooltipContent,
@@ -10,6 +10,7 @@ import {
 import { useI18n } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 
+/** Icône bug à côté du menu profil (sidebar). */
 export function BugReportNavButton() {
   const { t } = useI18n()
   const { openBugReport } = useBugReport()
@@ -19,24 +20,21 @@ export function BugReportNavButton() {
     <button
       type="button"
       onClick={() => openBugReport()}
-      title={t('bugReport.tooltip')}
-      className={cn(shellNavClass({ isActive: false, collapsed }), 'w-full text-left')}
+      aria-label={t('bugReport.tooltip')}
+      className={cn(
+        'inline-flex size-8 shrink-0 items-center justify-center rounded-[8px] text-[#e3e3e3] hover:bg-white/10 hover:text-white',
+        '[&_svg]:size-4 [&_svg]:shrink-0',
+        collapsed && 'w-full',
+      )}
     >
       <Bug />
-      {collapsed ? (
-        <span className="sr-only">{t('bugReport.nav')}</span>
-      ) : (
-        <span className={sidebarFadeClass(false)}>{t('bugReport.nav')}</span>
-      )}
     </button>
   )
-
-  if (!collapsed) return btn
 
   return (
     <Tooltip>
       <TooltipTrigger asChild>{btn}</TooltipTrigger>
-      <TooltipContent side="right">
+      <TooltipContent side={collapsed ? 'right' : 'top'}>
         {t('bugReport.tooltip')}
         <span className="ml-2 opacity-60">⌘⇧B</span>
       </TooltipContent>

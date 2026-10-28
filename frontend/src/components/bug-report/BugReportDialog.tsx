@@ -1,4 +1,4 @@
-import { Bug, Mic, Trash2, ImagePlus, ChevronDown, Eye } from 'lucide-react'
+import { Bug, Mic, Trash2, ImagePlus, Eye } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import html2canvas from 'html2canvas'
 
@@ -18,7 +18,6 @@ import { collectBugContext } from '@/lib/bug-report/collect-context'
 import { submitBugReport } from '@/lib/bug-report/submit'
 import { toUserFacingError } from '@/lib/user-error'
 import { useI18n } from '@/lib/i18n'
-import { cn } from '@/lib/utils'
 
 const MAX_AUDIO_MS = 120_000
 const MAX_EXTRA = 5
@@ -82,7 +81,6 @@ export function BugReportDialog({
   const [levels, setLevels] = useState<number[]>([])
   const [previewOpen, setPreviewOpen] = useState(false)
   const [annotating, setAnnotating] = useState(false)
-  const [techOpen, setTechOpen] = useState(false)
   const [sending, setSending] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const mediaRef = useRef<MediaRecorder | null>(null)
@@ -109,7 +107,6 @@ export function BugReportDialog({
     setLevels([])
     setPreviewOpen(false)
     setAnnotating(false)
-    setTechOpen(false)
     setSending(false)
     setError(null)
   }, [prefillsDescription])
@@ -428,29 +425,6 @@ export function BugReportDialog({
                       </>
                     ) : null}
                   </div>
-                </div>
-
-                <div>
-                  <button
-                    type="button"
-                    className="flex w-full items-center gap-1 text-[12px] font-medium text-neutral-600 dark:text-neutral-400"
-                    onClick={() => setTechOpen((v) => !v)}
-                  >
-                    <ChevronDown className={cn('size-3.5 transition', techOpen && 'rotate-180')} />
-                    {t('bugReport.techInfo')}
-                  </button>
-                  {techOpen ? (
-                    <pre className="mt-2 max-h-40 overflow-auto rounded-md bg-neutral-50 p-2 text-[10px] leading-relaxed text-neutral-600 dark:bg-neutral-900 dark:text-neutral-400">
-                      {JSON.stringify(
-                        {
-                          ...contextPreview,
-                          requestIdHint: requestIdHint || undefined,
-                        },
-                        null,
-                        2,
-                      )}
-                    </pre>
-                  ) : null}
                 </div>
 
                 {error ? <p className="text-[12px] text-red-600">{error}</p> : null}

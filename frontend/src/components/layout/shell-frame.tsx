@@ -65,7 +65,7 @@ export function sidebarFadeClass(collapsed: boolean) {
 export function SidebarBrand({ collapsed, onToggle }: { collapsed: boolean; onToggle: () => void }) {
   const { t } = useI18n()
   return (
-    <div className={cn('mb-[8px] flex h-12 shrink-0 items-center', collapsed ? 'justify-center' : 'gap-[8px] px-[4px]')}>
+    <div className={cn('mb-[8px] flex h-12 shrink-0 items-center', collapsed ? 'justify-center' : 'gap-[8px] px-[8px]')}>
       {collapsed ? (
         <button
           type="button"

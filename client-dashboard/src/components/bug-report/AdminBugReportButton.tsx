@@ -4,10 +4,14 @@ import html2canvas from 'html2canvas'
 
 import { Button } from '@/components/ui/button'
 import { useAuth } from '@/auth/auth-context'
+import { sidebarFadeClass } from '@/components/layout/shell-frame'
 import { submitPlatformBugReport } from '@/lib/bug-reports-api'
+import { useI18n } from '@/lib/i18n'
+import { cn } from '@/lib/utils'
 
-export function AdminBugReportButton() {
+export function AdminBugReportButton({ collapsed = false }: { collapsed?: boolean }) {
   const { token, user } = useAuth()
+  const { t } = useI18n()
   const [open, setOpen] = useState(false)
   const [description, setDescription] = useState('')
   const [sending, setSending] = useState(false)
@@ -79,12 +83,19 @@ export function AdminBugReportButton() {
     <>
       <button
         type="button"
-        title="Signaler un bug (⌘⇧B)"
+        title={`${t('nav.reportBug')} (⌘⇧B)`}
         onClick={() => setOpen(true)}
-        className="flex items-center gap-2 rounded-lg px-3 py-2 text-[13px] font-medium text-teal-100/85 hover:bg-white/10 hover:text-white"
+        className={cn(
+          'flex h-[36px] w-full items-center rounded-[8px] text-[14px] font-semibold leading-[20px] tracking-[-0.01em] text-neutral-100 hover:bg-neutral-800 hover:text-neutral-100 [&_svg]:size-[18px] [&_svg]:shrink-0 [&_svg]:[stroke-width:1.75]',
+          collapsed ? 'justify-center px-0' : 'gap-2 px-[8px]',
+        )}
       >
-        <Bug className="size-4 opacity-90" />
-        <span>Signaler un bug</span>
+        <Bug />
+        {collapsed ? (
+          <span className="sr-only">{t('nav.reportBug')}</span>
+        ) : (
+          <span className={sidebarFadeClass(false)}>{t('nav.reportBug')}</span>
+        )}
       </button>
 
       {open ? (
@@ -93,7 +104,7 @@ export function AdminBugReportButton() {
           data-bug-report-dialog
         >
           <div className="w-full max-w-md rounded-xl bg-white p-4 shadow-xl dark:bg-neutral-900">
-            <h2 className="text-[15px] font-semibold">Signaler un bug</h2>
+            <h2 className="text-[15px] font-semibold">{t('nav.reportBug')}</h2>
             <p className="mt-1 text-[12px] text-neutral-500">
               Décrivez le problème — une capture est jointe automatiquement.
             </p>
@@ -117,7 +128,7 @@ export function AdminBugReportButton() {
       ) : null}
 
       {toast ? (
-        <div className="fixed bottom-4 left-1/2 z-[80] -translate-x-1/2 rounded-lg border bg-white px-4 py-2 text-[13px] shadow-lg">
+        <div className="fixed bottom-4 left-1/2 z-[80] -translate-x-1/2 rounded-lg border bg-white px-4 py-2 text-[13px] shadow-lg dark:border-neutral-700 dark:bg-neutral-900">
           {toast}
         </div>
       ) : null}
