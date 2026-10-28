@@ -114,6 +114,8 @@ const LIST_SELECT = {
   warehouse: {
     select: { id: true, name: true, code: true },
   },
+  carrierAccountId: true,
+  carrierAccount: { select: { id: true, name: true } },
   lotId: true,
   lot: { select: { id: true, ref: true, status: true } },
 } satisfies Prisma.OrderSelect
@@ -1029,6 +1031,14 @@ export class OrdersService {
       warehouse: row.warehouse
         ? { id: row.warehouse.id, name: row.warehouse.name, code: row.warehouse.code }
               : null,
+      carrierAccountId:
+        (row as { carrierAccountId?: string | null }).carrierAccountId ?? null,
+      carrierAccount: (() => {
+        const acc = (row as {
+          carrierAccount?: { id: string; name: string } | null
+        }).carrierAccount
+        return acc ? { id: acc.id, name: acc.name } : null
+      })(),
       lotId: (row as { lotId?: string | null }).lotId ?? null,
       lot: (() => {
         const lot = (row as {

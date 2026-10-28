@@ -32,6 +32,7 @@ import {
   type DataColumn,
   type StatusTone,
 } from '@/components/data-table'
+import { AssignToLotDialog } from '@/pages/orders/AssignToLotDialog'
 import { ChangeWarehouseDialog } from '@/pages/orders/ChangeWarehouseDialog'
 import { OrderDrawer } from '@/pages/orders/OrderDrawer'
 import { OrderStatusPill } from '@/pages/orders/OrderStatusPill'
@@ -191,6 +192,7 @@ type OrderRow = {
   agoCount: number
   sort: number
   carrier: string
+  carrierAccountId?: string | null
   lotId?: string | null
   lotRef?: string | null
   brand: string
@@ -506,7 +508,8 @@ function mapListItem(item: OrderListItem): OrderRow {
     date: formatListDate(item.createdAt),
     ...ago,
     sort: new Date(item.createdAt).getTime(),
-    carrier: item.carrier?.trim() || '—',
+    carrier: item.carrierAccount?.name?.trim() || item.carrier?.trim() || '—',
+    carrierAccountId: item.carrierAccountId ?? item.carrierAccount?.id ?? null,
     lotId: item.lotId ?? item.lot?.id ?? null,
     lotRef: item.lot?.ref ?? null,
     brand: item.salesChannel?.name ?? item.connection?.name ?? '—',
@@ -743,6 +746,10 @@ export function OrdersRichPage() {
   const [selectAllMatching, setSelectAllMatching] = useState(false)
   const [matchingTotal, setMatchingTotal] = useState(0)
   const [shippingSettings, setShippingSettings] = useState<ShippingSettings | null>(null)
+  const lotsEnabled = shippingSettings?.lotsEnabled === true
+  const [assignLotOpen, setAssignLotOpen] = useState(false)
+  const [assignLotMode, setAssignLotMode] = useState<'pack' | 'ready'>('pack')
+  const [assignLotOrders, setAssignLotOrders] = useState<OrderRow[]>([])
   const [carrierAccounts, setCarrierAccounts] = useState<CarrierAccount[]>([])
   const [prepareOpen, setPrepareOpen] = useState(false)
   const [prepareCarrierId, setPrepareCarrierId] = useState<string>('')
@@ -2717,56 +2724,9 @@ export function OrdersRichPage() {
           </div>
         ) : null}
 
-        {stage === 'ready' ? (
-          <div className="flex flex-wrap items-center gap-1.5 border-b border-neutral-200 px-3 py-2 dark:border-white/[0.08]">
-            <p className={cn('text-[12px]', dt.secondary)}>
-              {t('orders.scanPickupHelp')}
-            </p>
-            <Link
-              to="/app/orders/manifests"
-              className={cn(
-                'ms-auto text-[12px] font-medium underline-offset-2 hover:underline',
-                dt.secondary,
-              )}
-            >
-              Ouvrir les manifestes
-            </Link>
-          </div>
-        ) : null}
         {/* Toolbar */}
         <div className="flex shrink-0 flex-col gap-2 border-b border-neutral-200 px-3 py-2.5 dark:border-white/[0.08]">
           <div className="flex flex-wrap items-center gap-2">
-            {stage === 'packing' ? (
-              <button
-                type="button"
-                onClick={() => setScanModalOpen(true)}
-                className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-neutral-900 px-3 text-[13px] font-medium text-white dark:bg-white dark:text-neutral-900"
-              >
-                <ScanLine className="size-3.5" />
-                Scanner
-                {scanBatchRows.length > 0 ? (
-                  <span className="ms-0.5 rounded-md bg-white/20 px-1.5 text-[11px] tabular-nums dark:bg-black/10">
-                    {scanBatchRows.length}
-                  </span>
-                ) : null}
-              </button>
-            ) : null}
-            {stage === 'ready' ? (
-              <button
-                type="button"
-                disabled={pickupBusy || !token}
-                onClick={() => void openPickupScan()}
-                className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-neutral-900 px-3 text-[13px] font-medium text-white disabled:opacity-40 dark:bg-white dark:text-neutral-900"
-              >
-                <ScanLine className="size-3.5" />
-                Scanner
-                {pickupScanRows.length > 0 ? (
-                  <span className="ms-0.5 rounded-md bg-white/20 px-1.5 text-[11px] tabular-nums dark:bg-black/10">
-                    {pickupScanRows.length}
-                  </span>
-                ) : null}
-              </button>
-            ) : null}
             <label className="flex h-9 min-w-[220px] flex-1 items-center gap-2 rounded-lg border border-neutral-200 bg-[#fafafa] px-2.5 focus-within:border-neutral-300 focus-within:bg-white dark:border-white/10 dark:bg-white/[0.04] dark:focus-within:bg-white/[0.06]">
             <Search className="size-3.5 shrink-0 text-neutral-400" />
             <input
@@ -2838,6 +2798,37 @@ export function OrdersRichPage() {
             <option value="old">{t('orders.oldest')}</option>
           </FilterSelect>
             <div className="ms-auto flex shrink-0 items-center gap-1.5">
+              {stage === 'packing' ? (
+                <button
+                  type="button"
+                  onClick={() => setScanModalOpen(true)}
+                  className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-neutral-900 px-3 text-[13px] font-medium text-white dark:bg-white dark:text-neutral-900"
+                >
+                  <ScanLine className="size-3.5" />
+                  Scanner
+                  {scanBatchRows.length > 0 ? (
+                    <span className="ms-0.5 rounded-md bg-white/20 px-1.5 text-[11px] tabular-nums dark:bg-black/10">
+                      {scanBatchRows.length}
+                    </span>
+                  ) : null}
+                </button>
+              ) : null}
+              {stage === 'ready' ? (
+                <button
+                  type="button"
+                  disabled={pickupBusy || !token}
+                  onClick={() => void openPickupScan()}
+                  className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-neutral-900 px-3 text-[13px] font-medium text-white disabled:opacity-40 dark:bg-white dark:text-neutral-900"
+                >
+                  <ScanLine className="size-3.5" />
+                  Scanner
+                  {pickupScanRows.length > 0 ? (
+                    <span className="ms-0.5 rounded-md bg-white/20 px-1.5 text-[11px] tabular-nums dark:bg-black/10">
+                      {pickupScanRows.length}
+                    </span>
+                  ) : null}
+                </button>
+              ) : null}
               <Popover>
                 <PopoverTrigger
                   aria-label={t('orders.columns')}
@@ -2903,6 +2894,36 @@ export function OrdersRichPage() {
               >
                 Tout sélectionner ({total})
                 </button>
+            ) : null}
+            {lotsEnabled && stage === 'packing' ? (
+              <BulkBtn
+                primary
+                disabled={shipBusy}
+                onClick={() => {
+                  setAssignLotMode('pack')
+                  setAssignLotOrders(selectedOrders)
+                  setAssignLotOpen(true)
+                }}
+              >
+                {t('lots.assignBulkPack')}
+              </BulkBtn>
+            ) : null}
+            {lotsEnabled && stage === 'ready' ? (
+              <BulkBtn
+                primary
+                disabled={
+                  shipBusy || selectedOrders.every((o) => Boolean(o.lotId))
+                }
+                onClick={() => {
+                  const loose = selectedOrders.filter((o) => !o.lotId)
+                  if (!loose.length) return
+                  setAssignLotMode('ready')
+                  setAssignLotOrders(loose)
+                  setAssignLotOpen(true)
+                }}
+              >
+                {t('lots.assignBulkReady')}
+              </BulkBtn>
             ) : null}
             {bulkActions.map((a) => (
               <BulkBtn
@@ -4460,6 +4481,19 @@ export function OrdersRichPage() {
         onCarrierActionDone={() => void loadOrders({ silent: true })}
       />
 
+      <AssignToLotDialog
+        open={assignLotOpen}
+        onOpenChange={setAssignLotOpen}
+        mode={assignLotMode}
+        orders={assignLotOrders}
+        settings={shippingSettings}
+        onDone={() => {
+          setSelected(new Set())
+          setSelectAllMatching(false)
+          void loadOrders({ silent: true })
+        }}
+      />
+
       <ScanBatchModal
         open={scanModalOpen}
         onOpenChange={setScanModalOpen}
@@ -4535,11 +4569,13 @@ function BulkBtn({
   children,
   onClick,
   danger,
+  primary,
   disabled,
 }: {
   children: ReactNode
   onClick?: () => void
   danger?: boolean
+  primary?: boolean
   disabled?: boolean
 }) {
   return (
@@ -4551,7 +4587,9 @@ function BulkBtn({
         'inline-flex h-8 items-center rounded-lg px-2.5 text-[12px] font-medium disabled:opacity-50',
         danger
           ? 'bg-red-50 text-red-700 hover:bg-red-100 dark:bg-red-950/40 dark:text-red-300'
-          : 'border border-neutral-200 bg-white hover:bg-neutral-50 dark:border-white/10 dark:bg-white/[0.04]',
+          : primary
+            ? 'bg-neutral-900 text-white hover:bg-neutral-800 dark:bg-white dark:text-neutral-900 dark:hover:bg-neutral-100'
+            : 'border border-neutral-200 bg-white hover:bg-neutral-50 dark:border-white/10 dark:bg-white/[0.04]',
       )}
     >
       {children}

@@ -156,7 +156,7 @@ export function ensureLotForOrder(
 export function attachOrdersToLot(
   token: string,
   lotId: string,
-  body: { orderIds: string[]; markReady?: boolean },
+  body: { orderIds: string[]; markReady?: boolean; manual?: boolean },
 ) {
   return apiFetch<ShipmentLotRow>(`/shipping/lots/${encodeURIComponent(lotId)}/attach`, {
     token,

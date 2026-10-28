@@ -542,4 +542,82 @@ describe('ShipmentLotsService', () => {
       /Retirez d’abord du carton/,
     )
   })
+
+  it('attachOrders manuel journalise sans scan et transitionne via shipping', async () => {
+    const { svc, prisma, transition } = makeSvc({
+      openLot: {
+        id: 'lot1',
+        ref: 'LOT-261028-01',
+        carrierAccountId: 'c1',
+        warehouseId: 'w1',
+        capacity: 30,
+        orderCount: 0,
+      },
+      order: {
+        id: 'o1',
+        status: OrderStatus.PACKING,
+        carrierAccountId: 'c1',
+        warehouseId: 'w1',
+      },
+    })
+    prisma.shipmentLot.findFirst
+      .mockResolvedValueOnce({
+        id: 'lot1',
+        ref: 'LOT-261028-01',
+        status: ShipmentLotStatus.OPEN,
+        carrierAccountId: 'c1',
+        warehouseId: 'w1',
+        capacity: 30,
+        governorate: null,
+        _count: { orders: 0 },
+        carrierAccount: { name: 'Intigo' },
+      } as never)
+      .mockResolvedValueOnce({
+        id: 'lot1',
+        ref: 'LOT-261028-01',
+        status: ShipmentLotStatus.OPEN,
+        carrierAccountId: 'c1',
+        warehouseId: 'w1',
+        capacity: 30,
+        boxCount: 1,
+        governorate: null,
+        createdById: 'u1',
+        closedAt: null,
+        handedOverAt: null,
+        cancelledAt: null,
+        doneAt: null,
+        contentsVerifiedAt: null,
+        labelNeedsReprintAt: null,
+        manifestId: null,
+        note: null,
+        createdAt: new Date(),
+        updatedAt: new Date(),
+        carrierAccount: { id: 'c1', name: 'Intigo', carrierKey: 'intigo' },
+        warehouse: { id: 'w1', name: 'WH' },
+        orders: [],
+        _count: { orders: 1 },
+      } as never)
+
+    await svc.attachOrders('t1', 'u1', 'lot1', ['o1'], {
+      markReady: true,
+      manual: true,
+    })
+
+    expect(transition).toHaveBeenCalledWith(
+      'o1',
+      OrderStatus.READY_TO_SHIP,
+      expect.objectContaining({
+        source: 'shipping',
+        reason: expect.stringContaining('sans scan'),
+      }),
+    )
+    expect(prisma.auditLog.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          action: 'lot.attach',
+          metadata: expect.objectContaining({ sansScan: true, manual: true }),
+        }),
+      }),
+    )
+  })
 })

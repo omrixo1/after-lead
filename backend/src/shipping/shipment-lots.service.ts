@@ -693,7 +693,7 @@ export class ShipmentLotsService {
     actorUserId: string,
     lotId: string,
     orderIds: string[],
-    opts?: { markReady?: boolean },
+    opts?: { markReady?: boolean; /** Ajout hors scan physique (barre bulk / dialog). */ manual?: boolean },
   ) {
     const s = await this.assertLotsEnabled(tenantId)
     const lot = await this.prisma.shipmentLot.findFirst({
@@ -737,6 +737,14 @@ export class ShipmentLotsService {
       if (order.lotId && order.lotId !== lot.id) {
         throw new BadRequestException('Commande déjà dans un autre lot')
       }
+      if (
+        order.status !== OrderStatus.PACKING &&
+        order.status !== OrderStatus.READY_TO_SHIP
+      ) {
+        throw new BadRequestException(
+          'La commande doit être En préparation ou Prêt à expédier',
+        )
+      }
       this.assertOrderMatchesLot(order, lot, s.groupByGov)
     }
 
@@ -749,14 +757,15 @@ export class ShipmentLotsService {
       data: { contentsVerifiedAt: null },
     })
 
+    const manual = opts?.manual === true
     if (opts?.markReady) {
       for (const order of orders) {
         if (order.status === OrderStatus.PACKING) {
           await this.transitions.transition(order.id, OrderStatus.READY_TO_SHIP, {
             tenantId,
             actorUserId,
-            reason: `Lot ${lot.ref}`,
-            source: 'scan',
+            reason: manual ? `Lot ${lot.ref} (sans scan)` : `Lot ${lot.ref}`,
+            source: manual ? 'shipping' : 'scan',
           })
         }
       }
@@ -765,6 +774,8 @@ export class ShipmentLotsService {
     await this.audit(tenantId, actorUserId, 'lot.attach', lot.id, {
       orderIds: unique,
       markReady: !!opts?.markReady,
+      sansScan: manual,
+      manual,
     })
     return this.get(tenantId, lot.id)
   }

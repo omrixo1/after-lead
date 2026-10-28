@@ -1870,7 +1870,8 @@ model TenantShippingSettings {
   /// Seuil TND pour flag « Écart de coût » (|API − estimé|).
   costDiscrepancyThresholdTnd Decimal @default(1) @db.Decimal(12, 3)
   /// Lots (regroupement colis / carton).
-  lotsEnabled              Boolean      @default(false)
+  /** Nouveaux tenants : lots activés (opt-out via Réglages → Livraison). */
+  lotsEnabled              Boolean      @default(true)
   /// Limiter le nombre de colis par lot (sinon capacité illimitée).
   lotsCapacityLimited      Boolean      @default(true)
   /// Capacité max de colis par lot quand lotsCapacityLimited (défaut 30).

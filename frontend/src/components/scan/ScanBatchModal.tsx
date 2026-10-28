@@ -7,8 +7,10 @@ import {
   type Dispatch,
   type SetStateAction,
 } from 'react'
+import { Link } from 'react-router-dom'
 import { Camera, ScanLine, Trash2, X } from 'lucide-react'
 
+import { canManageApps } from '@/auth/access'
 import { useAuth } from '@/auth/auth-context'
 import { QrCameraPane } from '@/components/scan/QrCameraPane'
 import {
@@ -110,8 +112,9 @@ export function ScanBatchModal({
   onApplied,
   onValidatedPickup,
 }: Props) {
-  const { token } = useAuth()
+  const { token, user } = useAuth()
   const { t } = useI18n()
+  const showLotsAdminHint = canManageApps(user)
   const [busy, setBusy] = useState(false)
   const [camera, setCamera] = useState(false)
   const [statusMsg, setStatusMsg] = useState('Scannez les colis…')
@@ -657,7 +660,6 @@ export function ScanBatchModal({
               {counts.ok} OK
             </p>
             {mode === 'pack' && lotsEnabled ? (
-              /* Lot UI masquée si Lots désactivés dans les réglages */
               <div className="mt-1.5 flex flex-wrap items-center gap-2 text-[12px]">
                 <span className="rounded-md bg-neutral-100 px-2 py-0.5 font-medium dark:bg-white/10">
                   {currentLot
@@ -666,7 +668,7 @@ export function ScanBatchModal({
                           ? t('lots.parcelsCount', { count: currentLot.orderCount })
                           : `${currentLot.orderCount}/${currentLot.capacity} colis`
                       }`
-                    : 'Lot en cours : aucun — le 1er scan en ouvre un'}
+                    : t('lots.headerNone')}
                 </span>
                 <button
                   type="button"
@@ -695,6 +697,16 @@ export function ScanBatchModal({
                 </button>
                 {lotNotice ? <span className="text-amber-700 dark:text-amber-300">{lotNotice}</span> : null}
               </div>
+            ) : null}
+            {mode === 'pack' && !lotsEnabled && showLotsAdminHint ? (
+              <p className="mt-1.5 text-[11px] text-neutral-500">
+                <Link
+                  to="/app/settings/shipping"
+                  className="font-medium text-sky-700 underline-offset-2 hover:underline dark:text-sky-300"
+                >
+                  {t('lots.scanLotsDisabledHint')}
+                </Link>
+              </p>
             ) : null}
           </div>
           <button

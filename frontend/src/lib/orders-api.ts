@@ -45,6 +45,8 @@ export type OrderListItem = {
   isCod: boolean
   warehouseId?: string | null
   warehouse?: { id: string; name: string; code: string | null } | null
+  carrierAccountId?: string | null
+  carrierAccount?: { id: string; name: string } | null
   linesSummary: {
     title: string
     count: number

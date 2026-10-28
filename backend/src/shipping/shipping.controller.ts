@@ -683,7 +683,7 @@ export class ShippingController {
   async attachToLot(
     @Req() req: AuthedRequest,
     @Param('id') id: string,
-    @Body() body: { orderIds: string[]; markReady?: boolean },
+    @Body() body: { orderIds: string[]; markReady?: boolean; manual?: boolean },
   ) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
     return this.lots.attachOrders(
@@ -691,7 +691,7 @@ export class ShippingController {
       req.user.sub,
       id,
       Array.isArray(body.orderIds) ? body.orderIds : [],
-      { markReady: body.markReady },
+      { markReady: body.markReady, manual: body.manual === true },
     )
   }
 

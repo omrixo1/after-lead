@@ -606,13 +606,25 @@ export function LotsPage() {
                     {t('lots.timelineTitle')}
                   </h3>
                   <ol className="space-y-2 border-s border-neutral-200 ps-3 dark:border-neutral-800">
-                    {detail.timeline!.map((ev, i) => (
+                    {detail.timeline!.map((ev, i) => {
+                      const sansScan =
+                        ev.metadata &&
+                        (ev.metadata.sansScan === true || ev.metadata.manual === true)
+                      return (
                       <li key={`${ev.action}-${ev.at}-${i}`} className="relative text-[12px]">
                         <span className="absolute -start-[17px] top-1.5 size-2 rounded-full bg-neutral-400" />
-                        <div className="font-medium">{timelineLabel(ev.action, t as never)}</div>
+                        <div className="font-medium">
+                          {timelineLabel(ev.action, t as never)}
+                          {sansScan ? (
+                            <span className="ms-1.5 rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-amber-800 dark:bg-amber-950/50 dark:text-amber-200">
+                              {t('lots.timeline.sansScan')}
+                            </span>
+                          ) : null}
+                        </div>
                         <div className="text-neutral-500">{new Date(ev.at).toLocaleString()}</div>
                       </li>
-                    ))}
+                      )
+                    })}
                   </ol>
                 </div>
               ) : null}
