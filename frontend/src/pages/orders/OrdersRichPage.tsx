@@ -7,10 +7,12 @@ import {
   ChevronDown,
   ChevronLeft,
   ChevronRight,
-  Columns3,
+  Filter,
+  LayoutGrid,
   MoreHorizontal,
   Phone,
   Plus,
+  Printer,
   RefreshCw,
   ScanLine,
   Search,
@@ -249,7 +251,8 @@ type OrderRow = {
 }
 
 const LS_PAGE = 'orders.pageSize'
-const LS_COLS = 'orders.visibleCols'
+const LS_COLS_PREFIX = 'orders.visibleCols.v2.'
+const LS_DENSITY = 'orders.tableDensity'
 const LS_GROUP_BY_LOT = 'orders.groupByLot'
 const LS_COLLAPSED_LOTS = 'orders.collapsedLotKeys'
 const LS_LOT_COLLAPSE_SEEN = 'orders.lotCollapseSeen'
@@ -397,6 +400,28 @@ const TOGGLE_COLS: Array<{
 ]
 
 const DEFAULT_VISIBLE = new Set(TOGGLE_COLS.filter((c) => c.defaultOn).map((c) => c.id))
+
+/** Colonnes par défaut par onglet (simplifiées). */
+const STAGE_DEFAULT_COLS: Partial<Record<Stage, ToggleColId[]>> = {
+  ready: ['client', 'phone', 'gov', 'total', 'lot', 'status', 'created'],
+  packing: ['client', 'phone', 'gov', 'total', 'lot', 'status', 'created'],
+  confirmed: ['client', 'phone', 'gov', 'total', 'products', 'status', 'created'],
+  stock: ['client', 'phone', 'gov', 'total', 'products', 'status', 'created'],
+  pending: ['client', 'phone', 'gov', 'total', 'products', 'status', 'created'],
+  rescheduled: ['client', 'phone', 'gov', 'total', 'status', 'created'],
+  shipped: ['client', 'phone', 'gov', 'total', 'carrier', 'status', 'created'],
+  delivering: ['client', 'phone', 'gov', 'total', 'carrier', 'status', 'created'],
+  deliveryFailed: ['client', 'phone', 'gov', 'total', 'carrier', 'status', 'created'],
+  returns: ['client', 'phone', 'gov', 'total', 'status', 'created'],
+}
+
+function defaultColsForStage(stage: Stage): Set<ToggleColId> {
+  const ids = STAGE_DEFAULT_COLS[stage]
+  if (!ids?.length) return new Set(DEFAULT_VISIBLE)
+  const next = new Set<ToggleColId>(ids)
+  next.add('client')
+  return next
+}
 
 function readLs<T>(key: string, fallback: T): T {
   try {
@@ -691,13 +716,13 @@ export function OrdersRichPage() {
   const [governorates, setGovernorates] = useState<string[]>([])
   const [scope, setScope] = useState<Scope>('all')
   const [selected, setSelected] = useState<Set<string>>(new Set())
-  const [visibleCols, setVisibleCols] = useState<Set<ToggleColId>>(() => {
-    const saved = readLs<ToggleColId[] | null>(LS_COLS, null)
-    if (!saved?.length) return new Set(DEFAULT_VISIBLE)
-    const valid = saved.filter((id) => TOGGLE_COLS.some((c) => c.id === id))
-    if (!valid.includes('client')) return new Set([...DEFAULT_VISIBLE, ...valid])
-    return valid.length > 0 ? new Set(valid) : new Set(DEFAULT_VISIBLE)
-  })
+  const [visibleCols, setVisibleCols] = useState<Set<ToggleColId>>(() => new Set(DEFAULT_VISIBLE))
+  const [tableDensity, setTableDensity] = useState<'comfortable' | 'compact'>(() =>
+    readLs<'comfortable' | 'compact'>(LS_DENSITY, 'comfortable'),
+  )
+  const [filtersOpen, setFiltersOpen] = useState(false)
+  const [tabOverflowStart, setTabOverflowStart] = useState(99)
+  const colsStageRef = useRef<string | null>(null)
   const [openId, setOpenId] = useState<string | null>(() => searchParams.get('order'))
   const [detail, setDetail] = useState<OrderDetail | null>(null)
   const [whDialogOrderId, setWhDialogOrderId] = useState<string | null>(null)
@@ -837,7 +862,6 @@ export function OrdersRichPage() {
   const [qDraft, setQDraft] = useState(query)
   const searchRef = useRef<HTMLInputElement>(null)
   const tabScroll = useRef<HTMLDivElement>(null)
-  const [tabEdges, setTabEdges] = useState({ start: false, end: true })
   const lastChecked = useRef<string | null>(null)
   const updatedAt = useRef(Date.now())
   const knownIds = useRef<Set<string>>(new Set())
@@ -889,29 +913,14 @@ export function OrdersRichPage() {
   }, [pageSize])
 
   useEffect(() => {
-    localStorage.setItem(LS_COLS, JSON.stringify([...visibleCols]))
-  }, [visibleCols])
+    localStorage.setItem(LS_DENSITY, JSON.stringify(tableDensity))
+  }, [tableDensity])
 
   useEffect(() => {
     const id = window.setInterval(() => {
       setUpdatedAgo(Math.max(0, Math.floor((Date.now() - updatedAt.current) / 1000)))
     }, 1000)
     return () => window.clearInterval(id)
-  }, [])
-
-  function measureTabs() {
-    const el = tabScroll.current
-    if (!el) return
-    setTabEdges({
-      start: el.scrollLeft > 2,
-      end: el.scrollLeft + el.clientWidth < el.scrollWidth - 2,
-    })
-  }
-
-  useEffect(() => {
-    measureTabs()
-    window.addEventListener('resize', measureTabs)
-    return () => window.removeEventListener('resize', measureTabs)
   }, [])
 
   useEffect(() => {
@@ -987,6 +996,44 @@ export function OrdersRichPage() {
           })),
       ]
     : STEPS.map((step) => ({ id: step.id, label: t(step.key), stageId: null as string | null, ui: step.id, color: '' }))
+
+  /** Colonnes mémorisées par onglet (défauts allégés). */
+  useEffect(() => {
+    const key = `${LS_COLS_PREFIX}${stage}`
+    if (colsStageRef.current === key) return
+    colsStageRef.current = key
+    const saved = readLs<ToggleColId[] | null>(key, null)
+    if (saved?.length) {
+      const valid = saved.filter((id) => TOGGLE_COLS.some((c) => c.id === id))
+      const next = new Set(valid)
+      next.add('client')
+      setVisibleCols(next)
+      return
+    }
+    setVisibleCols(defaultColsForStage(stage))
+  }, [stage])
+
+  useEffect(() => {
+    if (!colsStageRef.current) return
+    localStorage.setItem(colsStageRef.current, JSON.stringify([...visibleCols]))
+  }, [visibleCols])
+
+  useEffect(() => {
+    const el = tabScroll.current
+    if (!el) return
+    const measure = () => {
+      const avg = 118
+      const count = Math.min(
+        tabSteps.length,
+        Math.max(2, Math.floor(Math.max(0, el.clientWidth - 96) / avg)),
+      )
+      setTabOverflowStart(count)
+    }
+    measure()
+    const ro = new ResizeObserver(measure)
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [tabSteps])
 
   const loadOrders = useCallback(
     async (opts?: { silent?: boolean }) => {
@@ -1581,7 +1628,10 @@ export function OrdersRichPage() {
       width: c.width,
       align: c.align,
       sticky: c.sticky,
-      header: t(c.key),
+      header:
+        c.id === 'total' && (stage === 'ready' || stage === 'packing' || stage === 'shipped' || stage === 'delivering')
+          ? t('orders.col.cod')
+          : t(c.key),
     })),
     { id: 'actions', width: '48px', header: <span className="sr-only">{t('orders.actionsCol')}</span> },
   ]
@@ -2585,8 +2635,59 @@ export function OrdersRichPage() {
     setDrawerInternalNote(order?.internalNote ?? '')
   }
 
-  function scrollTabs(dir: number) {
-    tabScroll.current?.scrollBy({ left: dir * 160, behavior: 'smooth' })
+  function runStagePrimaryAction() {
+    if (stage === 'pending' || stage === 'rescheduled') {
+      navigate('/app/orders/confirmation')
+      return
+    }
+    if (stage === 'confirmed' || stage === 'stock') {
+      const targets = selectedOrders.length
+        ? selectedOrders
+        : pageRows.filter((o) => o.status === 'confirmed' || o.status === 'stock')
+      if (!targets.length) {
+        window.alert(t('orders.primary.needOrders'))
+        return
+      }
+      setSelected(new Set(targets.map((o) => o.internalId)))
+      void executeBulkAction({
+        id: 'send_packing',
+        label: t('orders.primary.sendPacking'),
+        icon: 'package',
+        primary: true,
+      })
+      return
+    }
+    if (stage === 'packing') {
+      setScanModalOpen(true)
+      return
+    }
+    if (stage === 'ready') {
+      void openPickupScan()
+      return
+    }
+    if (stage === 'shipped' || stage === 'delivering') {
+      navigate('/app/orders/manifests')
+      return
+    }
+    if (stage === 'deliveryFailed') {
+      navigate('/app/orders?status=deliveryFailed')
+      window.alert(t('orders.primary.relanceHint'))
+      return
+    }
+    if (stage === 'returns') {
+      navigate('/app/orders/returns')
+    }
+  }
+
+  function stagePrimaryLabel(): string | null {
+    if (stage === 'pending' || stage === 'rescheduled') return t('orders.primary.openCallQueue')
+    if (stage === 'confirmed' || stage === 'stock') return t('orders.primary.sendPacking')
+    if (stage === 'packing') return t('orders.primary.scanPack')
+    if (stage === 'ready') return t('orders.primary.scanPickup')
+    if (stage === 'shipped' || stage === 'delivering') return t('orders.primary.carrierTracking')
+    if (stage === 'deliveryFailed') return t('orders.primary.relance')
+    if (stage === 'returns') return t('orders.primary.receiveReturns')
+    return null
   }
 
   function toggleCol(id: ToggleColId) {
@@ -2659,43 +2760,43 @@ export function OrdersRichPage() {
     >
       {/* Top actions */}
       <div className="mb-3 flex shrink-0 flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-1.5">
         <Tooltip>
           <TooltipTrigger asChild>
-              <IconButton
-                icon={
-                  <RefreshCw
-                    className={cn('size-4', reloading && 'animate-spin motion-reduce:animate-none')}
-                  />
-                }
-                label={t('orders.reload')}
-                variant="ghost"
-                size="icon-sm"
-                onClick={reload}
-                className="text-neutral-500 dark:text-neutral-400"
-              />
-            </TooltipTrigger>
-            <TooltipContent>{t('orders.updatedAgo', { count: updatedAgo })}</TooltipContent>
-          </Tooltip>
-          <span className={cn('hidden text-[12px] sm:inline', dt.secondary, dt.nums)}>
-            {t('orders.updatedAgo', { count: updatedAgo })}
-          </span>
-        </div>
-        <div className="flex items-center gap-2">
-            <button
-              type="button"
-            className="inline-flex h-8 items-center rounded-lg border border-neutral-200 bg-white px-3 text-[13px] font-medium text-neutral-700 hover:bg-neutral-50 dark:border-white/10 dark:bg-white/[0.04] dark:text-neutral-200"
-            >
-            {t('orders.export')}
-            </button>
-        <button
-          type="button"
+            <IconButton
+              icon={
+                <RefreshCw
+                  className={cn('size-4', reloading && 'animate-spin motion-reduce:animate-none')}
+                />
+              }
+              label={t('orders.reload')}
+              variant="ghost"
+              size="icon-sm"
+              onClick={reload}
+              className="text-neutral-500 dark:text-neutral-400"
+            />
+          </TooltipTrigger>
+          <TooltipContent>{t('orders.updatedAgo', { count: updatedAgo })}</TooltipContent>
+        </Tooltip>
+        <div className="flex items-center gap-1.5">
+          <button
+            type="button"
             onClick={() => setCreateOpen(true)}
-            className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-neutral-900 px-3 text-[13px] font-medium text-white hover:bg-neutral-800 dark:bg-neutral-100 dark:text-neutral-900 dark:hover:bg-white"
-        >
+            className="inline-flex h-10 items-center gap-1.5 rounded-lg bg-neutral-900 px-3 text-[13px] font-medium text-white hover:bg-neutral-800 dark:bg-neutral-100 dark:text-neutral-900 dark:hover:bg-white"
+          >
             <Plus className="size-3.5" />
-          {t('orders.create')}
-        </button>
+            {t('orders.create')}
+          </button>
+          <DropdownMenu>
+            <DropdownMenuTrigger
+              className="inline-flex size-10 items-center justify-center rounded-lg border border-neutral-200 bg-white text-neutral-600 hover:bg-neutral-50 dark:border-white/10 dark:bg-white/[0.04] dark:text-neutral-300"
+              aria-label={t('orders.actionsCol')}
+            >
+              <MoreHorizontal className="size-4" />
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              <DropdownMenuItem>{t('orders.export')}</DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
         </div>
       </div>
 
@@ -2708,24 +2809,8 @@ export function OrdersRichPage() {
       >
         {/* Tabs */}
         <div className="relative shrink-0 border-b border-neutral-200 dark:border-white/[0.08]">
-          <button
-            type="button"
-            aria-label={t('common.previous')}
-            onClick={() => scrollTabs(-1)}
-            className={cn(
-              'absolute start-1 top-1/2 z-10 inline-flex size-7 -translate-y-1/2 items-center justify-center rounded-md bg-white/90 shadow-sm ring-1 ring-neutral-200 backdrop-blur dark:bg-[#242424]/90 dark:ring-white/10',
-              tabEdges.start ? 'opacity-100' : 'pointer-events-none opacity-0',
-            )}
-          >
-            <ChevronLeft className="size-4" />
-          </button>
-          <div
-            ref={tabScroll}
-            role="tablist"
-            onScroll={measureTabs}
-            className="flex gap-0.5 overflow-x-auto px-3 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
-          >
-            {tabSteps.map((step) => {
+          <div ref={tabScroll} role="tablist" className="flex items-center gap-0.5 overflow-hidden px-3">
+            {tabSteps.slice(0, tabOverflowStart).map((step) => {
               const active = step.stageId
                 ? searchParams.get('stageId') === step.stageId
                 : workflowStages.length
@@ -2736,27 +2821,31 @@ export function OrdersRichPage() {
                 : step.id === 'all'
                   ? stageCounts.all
                   : stageCounts[step.ui]
+              const zero = step.id !== 'all' && count === 0
               return (
                 <button
                   key={step.id}
                   type="button"
                   role="tab"
+                  data-tab-chip
                   aria-selected={active}
                   onClick={() =>
                     patchParams(
                       {
                         status: step.id === 'all' ? null : step.ui === 'all' ? null : step.ui,
                         stageId: step.stageId,
-                        stockKind: step.ui === 'stock' ? stockKind === 'all' ? null : stockKind : null,
+                        stockKind: step.ui === 'stock' ? (stockKind === 'all' ? null : stockKind) : null,
                       },
                       true,
                     )
                   }
                   className={cn(
-                    'relative inline-flex h-11 shrink-0 items-center gap-2 px-2.5 text-[13px] leading-5 font-medium whitespace-nowrap transition-colors',
+                    'relative inline-flex h-11 shrink-0 items-center gap-1.5 px-2.5 text-[13px] leading-5 font-medium whitespace-nowrap transition-colors',
                     active
                       ? 'text-neutral-900 dark:text-neutral-100'
-                      : 'text-neutral-500 hover:text-neutral-800 dark:text-neutral-400 dark:hover:text-neutral-200',
+                      : zero
+                        ? 'text-neutral-400/70 dark:text-neutral-600'
+                        : 'text-neutral-500 hover:text-neutral-800 dark:text-neutral-400 dark:hover:text-neutral-200',
                   )}
                 >
                   {active ? (
@@ -2768,30 +2857,56 @@ export function OrdersRichPage() {
                     />
                   ) : null}
                   {step.color ? (
-                    <span className="size-2 rounded-full" style={{ background: step.color }} />
+                    <span className="size-1.5 rounded-full" style={{ background: step.color }} />
                   ) : null}
                   {step.label}
                   <PulseCount
                     value={count}
-                    className={cn('inline-flex h-5 min-w-5 items-center justify-center rounded-full px-1.5 text-[11px] font-medium', dt.nums, dt.count)}
+                    className={cn(
+                      'text-[11px] font-medium tabular-nums',
+                      zero ? 'text-neutral-400 dark:text-neutral-600' : 'text-neutral-400 dark:text-neutral-500',
+                    )}
                   />
                 </button>
               )
             })}
+            {tabOverflowStart < tabSteps.length ? (
+              <DropdownMenu>
+                <DropdownMenuTrigger className="inline-flex h-11 shrink-0 items-center gap-1 px-2.5 text-[13px] font-medium text-neutral-500 hover:text-neutral-800 dark:text-neutral-400">
+                  {t('orders.tabsMore')}
+                  <ChevronDown className="size-3.5" />
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="start" className="max-h-80 overflow-auto">
+                  {tabSteps.slice(tabOverflowStart).map((step) => {
+                    const count = step.stageId
+                      ? (byStage[step.stageId] ?? 0)
+                      : step.id === 'all'
+                        ? stageCounts.all
+                        : stageCounts[step.ui]
+                    return (
+                      <DropdownMenuItem
+                        key={step.id}
+                        onSelect={() =>
+                          patchParams(
+                            {
+                              status: step.id === 'all' ? null : step.ui === 'all' ? null : step.ui,
+                              stageId: step.stageId,
+                              stockKind:
+                                step.ui === 'stock' ? (stockKind === 'all' ? null : stockKind) : null,
+                            },
+                            true,
+                          )
+                        }
+                      >
+                        <span className="min-w-0 flex-1 truncate">{step.label}</span>
+                        <span className="ms-3 tabular-nums text-neutral-400">{count}</span>
+                      </DropdownMenuItem>
+                    )
+                  })}
+                </DropdownMenuContent>
+              </DropdownMenu>
+            ) : null}
           </div>
-          <button
-            type="button"
-            aria-label={t('common.next')}
-            onClick={() => scrollTabs(1)}
-            className={cn(
-              'absolute end-1 top-1/2 z-10 inline-flex size-7 -translate-y-1/2 items-center justify-center rounded-md bg-white/90 shadow-sm ring-1 ring-neutral-200 backdrop-blur dark:bg-[#242424]/90 dark:ring-white/10',
-              tabEdges.end ? 'opacity-100' : 'pointer-events-none opacity-0',
-            )}
-          >
-            <ChevronRight className="size-4" />
-          </button>
-          <div className={cn('pointer-events-none absolute inset-y-0 start-0 w-8 bg-gradient-to-r from-white to-transparent dark:from-[#242424]', tabEdges.start ? 'opacity-100' : 'opacity-0')} />
-          <div className={cn('pointer-events-none absolute inset-y-0 end-0 w-8 bg-gradient-to-l from-white to-transparent dark:from-[#242424]', tabEdges.end ? 'opacity-100' : 'opacity-0')} />
         </div>
 
         {stage === 'stock' ? (
@@ -2829,270 +2944,376 @@ export function OrdersRichPage() {
         ) : null}
 
         {/* Toolbar */}
-        <div className="flex shrink-0 flex-col gap-2 border-b border-neutral-200 px-3 py-2.5 dark:border-white/[0.08]">
-          <div className="flex flex-wrap items-center gap-2">
-            <label className="flex h-9 min-w-[220px] flex-1 items-center gap-2 rounded-lg border border-neutral-200 bg-[#fafafa] px-2.5 focus-within:border-neutral-300 focus-within:bg-white dark:border-white/10 dark:bg-white/[0.04] dark:focus-within:bg-white/[0.06]">
+        <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-neutral-200 px-3 py-2.5 dark:border-white/[0.08]">
+          <label className="flex h-10 min-w-[200px] flex-1 items-center gap-2 rounded-lg border border-neutral-200 bg-[#fafafa] px-2.5 focus-within:border-neutral-300 focus-within:bg-white dark:border-white/10 dark:bg-white/[0.04] dark:focus-within:bg-white/[0.06]">
             <Search className="size-3.5 shrink-0 text-neutral-400" />
             <input
-                ref={searchRef}
-                value={qDraft}
-                onChange={(e) => setQDraft(e.target.value)}
+              ref={searchRef}
+              value={qDraft}
+              onChange={(e) => setQDraft(e.target.value)}
               placeholder={t('orders.searchClient')}
-                className="w-full bg-transparent text-[13px] outline-none placeholder:text-neutral-400"
+              className="w-full bg-transparent text-[13px] outline-none placeholder:text-neutral-400"
             />
-              <kbd className="hidden rounded border border-neutral-200 bg-white px-1.5 py-0.5 font-mono text-[10px] text-neutral-400 sm:inline dark:border-white/10 dark:bg-transparent">⌘K</kbd>
           </label>
-            <FilterSelect ariaLabel={t('orders.searchScope')} value={scope} onChange={(v) => setScope(v as Scope)}>
-              <option value="all">{t('orders.searchScopeAll')}</option>
-            <option value="phone">{t('orders.searchPhone')}</option>
-            <option value="ref">{t('orders.searchRef')}</option>
-          </FilterSelect>
-            <FilterSelect
-              ariaLabel={t('orders.filterCity')}
-              value={city}
-              onChange={(v) => patchParams({ governorate: v === 'all' ? null : v }, true)}
+          <Popover open={filtersOpen} onOpenChange={setFiltersOpen}>
+            <PopoverTrigger
+              className={cn(
+                'inline-flex h-10 items-center gap-1.5 rounded-lg border px-2.5 text-[13px] font-medium',
+                filterChips.length
+                  ? 'border-neutral-900 bg-neutral-900 text-white dark:border-white dark:bg-white dark:text-neutral-900'
+                  : 'border-neutral-200 bg-white text-neutral-700 dark:border-white/10 dark:bg-white/[0.04] dark:text-neutral-200',
+              )}
             >
-            <option value="all">{t('orders.allCities')}</option>
-              {governorates.map((name) => <option key={name} value={name}>{name}</option>)}
-          </FilterSelect>
-            <input
-              value={lotRefFilter}
-              onChange={(e) =>
-                patchParams({ lotRef: e.target.value.trim() || null }, true)
-              }
-              placeholder={t('orders.filterLot')}
-              aria-label={t('orders.filterLot')}
-              className="h-8 w-[140px] rounded-lg border border-neutral-200 bg-white px-2 text-[12px] outline-none dark:border-white/10 dark:bg-transparent"
-            />
-            <FilterSelect
-              ariaLabel={t('orders.filterBoutique')}
-              value={boutiqueId}
-              onChange={(v) => patchParams({ boutiqueId: v === 'all' ? null : v, salesChannelId: null }, true)}
-            >
-              <option value="all">{t('orders.filterBoutique')}</option>
-              {channelOptions.boutiques.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
-            </FilterSelect>
-            <FilterSelect
-              ariaLabel={t('orders.filterChannel')}
-              value={salesChannelId}
-              onChange={(v) => patchParams({ salesChannelId: v === 'all' ? null : v }, true)}
-            >
-              <option value="all">{t('orders.filterChannel')}</option>
-              {channelOptions.channels
-                .filter((c) => !c.hiddenFromFilters)
-                .filter((c) => boutiqueId === 'all' || c.boutiqueId === boutiqueId)
-                .map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-            </FilterSelect>
-            <FilterSelect
-              ariaLabel={t('orders.filterDate')}
-              value={datePreset}
-              onChange={(v) => patchParams({ datePreset: v === 'all' ? null : v }, true)}
-            >
-              <option value="all">{t('orders.filterDate')}</option>
-              <option value="today">{t('orders.dateToday')}</option>
-              <option value="7d">{t('orders.date7')}</option>
-              <option value="30d">{t('orders.date30')}</option>
-            </FilterSelect>
-            <FilterSelect
-              ariaLabel={t('orders.sortUpdated')}
-              value={newestFirst ? 'new' : 'old'}
-              onChange={(v) => patchParams({ sortDir: v === 'new' ? 'desc' : 'asc' })}
-            >
-            <option value="new">{t('orders.sortUpdated')}</option>
-            <option value="old">{t('orders.oldest')}</option>
-          </FilterSelect>
-            <div className="ms-auto flex shrink-0 items-center gap-1.5">
-              {lotsEnabled && (stage === 'packing' || stage === 'ready') ? (
-                <label className="inline-flex h-9 cursor-pointer items-center gap-2 rounded-lg border border-neutral-200 bg-white px-2.5 text-[12px] font-medium text-neutral-800 dark:border-white/10 dark:bg-white/[0.04] dark:text-neutral-100">
-                  <input
-                    type="checkbox"
-                    checked={groupByLot}
-                    onChange={(e) => setGroupByLot(e.target.checked)}
-                    className="size-3.5 accent-neutral-900 dark:accent-neutral-100"
-                  />
-                  {t('lots.groupByLot')}
-                </label>
+              <Filter className="size-3.5" />
+              {t('orders.filters')}
+              {filterChips.length ? (
+                <span className="rounded-md bg-white/20 px-1.5 text-[11px] tabular-nums dark:bg-black/10">
+                  {filterChips.length}
+                </span>
               ) : null}
-              {stage === 'packing' ? (
-                <button
-                  type="button"
-                  onClick={() => setScanModalOpen(true)}
-                  className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-neutral-900 px-3 text-[13px] font-medium text-white dark:bg-white dark:text-neutral-900"
-                >
-                  <ScanLine className="size-3.5" />
-                  Scanner
-                  {scanBatchRows.length > 0 ? (
-                    <span className="ms-0.5 rounded-md bg-white/20 px-1.5 text-[11px] tabular-nums dark:bg-black/10">
-                      {scanBatchRows.length}
-                    </span>
-                  ) : null}
-                </button>
-              ) : null}
-              {stage === 'ready' ? (
-                <button
-                  type="button"
-                  disabled={pickupBusy || !token}
-                  onClick={() => void openPickupScan()}
-                  className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-neutral-900 px-3 text-[13px] font-medium text-white disabled:opacity-40 dark:bg-white dark:text-neutral-900"
-                >
-                  <ScanLine className="size-3.5" />
-                  Scanner
-                  {pickupScanRows.length > 0 ? (
-                    <span className="ms-0.5 rounded-md bg-white/20 px-1.5 text-[11px] tabular-nums dark:bg-black/10">
-                      {pickupScanRows.length}
-                    </span>
-                  ) : null}
-                </button>
-              ) : null}
-              <Popover>
-                <PopoverTrigger
-                  aria-label={t('orders.columns')}
-                  className="inline-flex size-9 items-center justify-center rounded-lg border border-neutral-200 bg-white text-neutral-500 hover:bg-neutral-50 dark:border-white/10 dark:bg-white/[0.04] dark:text-neutral-400"
-                >
-                  <Columns3 className="size-3.5" />
-                </PopoverTrigger>
-                <PopoverContent align="end" className="w-60 gap-0 overflow-hidden p-0">
-                  <div className="border-b border-neutral-200 px-3 py-2.5 text-[13px] font-medium dark:border-white/10">
-                    {t('orders.columnsVisible')}
-                  </div>
-                  <div className="max-h-[360px] overflow-y-auto py-1">
-                    {TOGGLE_COLS.map((col) => (
-                      <label
-                        key={col.id}
-                        className="flex cursor-pointer items-center gap-2.5 px-3 py-1.5 text-[13px] leading-5 text-neutral-700 hover:bg-neutral-50 dark:text-neutral-200 dark:hover:bg-white/[0.04]"
-                      >
-                        <input
-                          type="checkbox"
-                          checked={visibleCols.has(col.id)}
-                          onChange={() => toggleCol(col.id)}
-                          className="size-3.5 accent-neutral-900 dark:accent-neutral-100"
-                        />
-                        <span className="min-w-0 truncate">{t(col.key)}</span>
-                      </label>
-                    ))}
-                  </div>
-                </PopoverContent>
-              </Popover>
-            </div>
-          </div>
-          {filterChips.length > 0 ? (
-            <div className="flex flex-wrap items-center gap-1.5">
-              {filterChips.map((chip) => (
-          <button
-                  key={chip.id}
-            type="button"
-                  onClick={chip.clear}
-                  className="inline-flex h-6 items-center gap-1 rounded-full bg-neutral-100 px-2 text-[12px] font-medium text-neutral-700 hover:bg-neutral-200 dark:bg-white/10 dark:text-neutral-200"
-                >
-                  {chip.label}
-                  <X className="size-3" />
-          </button>
-              ))}
-            </div>
+            </PopoverTrigger>
+            <PopoverContent align="start" className="w-72 gap-2 p-3">
+              <div className="text-[12px] font-semibold uppercase tracking-wide text-neutral-500">
+                {t('orders.filters')}
+              </div>
+              <FilterSelect ariaLabel={t('orders.searchScope')} value={scope} onChange={(v) => setScope(v as Scope)}>
+                <option value="all">{t('orders.searchScopeAll')}</option>
+                <option value="phone">{t('orders.searchPhone')}</option>
+                <option value="ref">{t('orders.searchRef')}</option>
+              </FilterSelect>
+              <FilterSelect
+                ariaLabel={t('orders.filterCity')}
+                value={city}
+                onChange={(v) => patchParams({ governorate: v === 'all' ? null : v }, true)}
+              >
+                <option value="all">{t('orders.allCities')}</option>
+                {governorates.map((name) => (
+                  <option key={name} value={name}>
+                    {name}
+                  </option>
+                ))}
+              </FilterSelect>
+              <input
+                value={lotRefFilter}
+                onChange={(e) => patchParams({ lotRef: e.target.value.trim() || null }, true)}
+                placeholder={t('orders.filterLot')}
+                aria-label={t('orders.filterLot')}
+                className="h-9 w-full rounded-lg border border-neutral-200 bg-white px-2 text-[12px] outline-none dark:border-white/10 dark:bg-transparent"
+              />
+              <FilterSelect
+                ariaLabel={t('orders.filterBoutique')}
+                value={boutiqueId}
+                onChange={(v) =>
+                  patchParams({ boutiqueId: v === 'all' ? null : v, salesChannelId: null }, true)
+                }
+              >
+                <option value="all">{t('orders.filterBoutique')}</option>
+                {channelOptions.boutiques.map((b) => (
+                  <option key={b.id} value={b.id}>
+                    {b.name}
+                  </option>
+                ))}
+              </FilterSelect>
+              <FilterSelect
+                ariaLabel={t('orders.filterChannel')}
+                value={salesChannelId}
+                onChange={(v) => patchParams({ salesChannelId: v === 'all' ? null : v }, true)}
+              >
+                <option value="all">{t('orders.filterChannel')}</option>
+                {channelOptions.channels
+                  .filter((c) => !c.hiddenFromFilters)
+                  .filter((c) => boutiqueId === 'all' || c.boutiqueId === boutiqueId)
+                  .map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.name}
+                    </option>
+                  ))}
+              </FilterSelect>
+              <FilterSelect
+                ariaLabel={t('orders.filterDate')}
+                value={datePreset}
+                onChange={(v) => patchParams({ datePreset: v === 'all' ? null : v }, true)}
+              >
+                <option value="all">{t('orders.filterDate')}</option>
+                <option value="today">{t('orders.dateToday')}</option>
+                <option value="7d">{t('orders.date7')}</option>
+                <option value="30d">{t('orders.date30')}</option>
+              </FilterSelect>
+              <FilterSelect
+                ariaLabel={t('orders.sortUpdated')}
+                value={newestFirst ? 'new' : 'old'}
+                onChange={(v) => patchParams({ sortDir: v === 'new' ? 'desc' : 'asc' })}
+              >
+                <option value="new">{t('orders.sortUpdated')}</option>
+                <option value="old">{t('orders.oldest')}</option>
+              </FilterSelect>
+            </PopoverContent>
+          </Popover>
+          {filterChips.map((chip) => (
+            <button
+              key={chip.id}
+              type="button"
+              onClick={chip.clear}
+              className="inline-flex h-7 max-w-[180px] items-center gap-1 truncate rounded-full bg-neutral-100 px-2 text-[12px] font-medium text-neutral-700 hover:bg-neutral-200 dark:bg-white/10 dark:text-neutral-200"
+              title={chip.label}
+            >
+              <span className="truncate">{chip.label}</span>
+              <X className="size-3 shrink-0" />
+            </button>
+          ))}
+          {filterChips.length > 1 ? (
+            <button
+              type="button"
+              className="h-7 text-[12px] font-medium text-neutral-500 hover:text-neutral-800 dark:hover:text-neutral-200"
+              onClick={() => {
+                for (const chip of filterChips) chip.clear()
+              }}
+            >
+              {t('orders.clearFilters')}
+            </button>
           ) : null}
+          <div className="ms-auto flex shrink-0 items-center gap-1.5">
+            {stagePrimaryLabel() ? (
+              <button
+                type="button"
+                disabled={
+                  (stage === 'ready' && (pickupBusy || !token)) ||
+                  (stage === 'confirmed' || stage === 'stock' ? shipBusy : false)
+                }
+                onClick={() => void runStagePrimaryAction()}
+                className="inline-flex h-10 items-center gap-1.5 rounded-lg bg-neutral-900 px-3 text-[13px] font-medium text-white disabled:opacity-40 dark:bg-white dark:text-neutral-900"
+              >
+                {(stage === 'packing' || stage === 'ready') && <ScanLine className="size-3.5" />}
+                {stagePrimaryLabel()}
+                {stage === 'packing' && scanBatchRows.length > 0 ? (
+                  <span className="rounded-md bg-white/20 px-1.5 text-[11px] tabular-nums dark:bg-black/10">
+                    {scanBatchRows.length}
+                  </span>
+                ) : null}
+                {stage === 'ready' && pickupScanRows.length > 0 ? (
+                  <span className="rounded-md bg-white/20 px-1.5 text-[11px] tabular-nums dark:bg-black/10">
+                    {pickupScanRows.length}
+                  </span>
+                ) : null}
+              </button>
+            ) : null}
+            <DropdownMenu>
+              <DropdownMenuTrigger
+                className="inline-flex size-10 items-center justify-center rounded-lg border border-neutral-200 bg-white text-neutral-500 hover:bg-neutral-50 dark:border-white/10 dark:bg-white/[0.04] dark:text-neutral-400"
+                aria-label={t('orders.viewMenu')}
+              >
+                <LayoutGrid className="size-3.5" />
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="w-56">
+                <DropdownMenuItem
+                  onSelect={(e) => {
+                    e.preventDefault()
+                  }}
+                  className="cursor-default focus:bg-transparent"
+                >
+                  <span className="text-[11px] font-semibold uppercase tracking-wide text-neutral-500">
+                    {t('orders.columnsVisible')}
+                  </span>
+                </DropdownMenuItem>
+                <div className="max-h-52 overflow-y-auto py-1">
+                  {TOGGLE_COLS.map((col) => (
+                    <label
+                      key={col.id}
+                      className="flex cursor-pointer items-center gap-2.5 px-2 py-1.5 text-[13px] text-neutral-700 hover:bg-neutral-50 dark:text-neutral-200 dark:hover:bg-white/[0.04]"
+                      onClick={(e) => e.stopPropagation()}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={visibleCols.has(col.id)}
+                        onChange={() => toggleCol(col.id)}
+                        className="size-3.5 accent-neutral-900 dark:accent-neutral-100"
+                      />
+                      <span className="min-w-0 truncate">{t(col.key)}</span>
+                    </label>
+                  ))}
+                </div>
+                <DropdownMenuSeparator />
+                {lotsEnabled && (stage === 'packing' || stage === 'ready') ? (
+                  <DropdownMenuItem
+                    onSelect={(e) => {
+                      e.preventDefault()
+                      setGroupByLot((v) => !v)
+                    }}
+                  >
+                    <span className="flex-1">{t('lots.groupByLot')}</span>
+                    <span className="text-[11px] text-neutral-400">
+                      {groupByLot ? t('orders.viewOn') : t('orders.viewOff')}
+                    </span>
+                  </DropdownMenuItem>
+                ) : null}
+                <DropdownMenuItem
+                  onSelect={(e) => {
+                    e.preventDefault()
+                    setTableDensity((d) => (d === 'comfortable' ? 'compact' : 'comfortable'))
+                  }}
+                >
+                  <span className="flex-1">{t('orders.density')}</span>
+                  <span className="text-[11px] text-neutral-400">
+                    {tableDensity === 'compact'
+                      ? t('orders.densityCompact')
+                      : t('orders.densityComfortable')}
+                  </span>
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          </div>
         </div>
 
-        {/* Bulk bar — au-dessus du tableau */}
+        {/* Bulk bar — max 3 actions + Plus */}
         {selected.size > 0 ? (
           <div className="z-20 flex shrink-0 flex-wrap items-center gap-2 border-b border-neutral-200 bg-neutral-50 px-3 py-2.5 dark:border-white/[0.08] dark:bg-white/[0.03]">
             <span className={cn('me-1 text-[13px] font-medium', dt.primary, dt.nums)}>
-              {selectAllMatching
-                ? `${matchingTotal || selected.size} sélectionnées`
-                : `${selected.size} sélectionnée${selected.size > 1 ? 's' : ''}`}
+              {t('orders.bulk.selectedCount', { count: selectAllMatching ? matchingTotal || selected.size : selected.size })}
             </span>
             {!selectAllMatching && total > selected.size ? (
-                <button
-                  type="button"
+              <button
+                type="button"
                 disabled={shipBusy}
                 onClick={() => void selectAllMatchingFilters()}
                 className="text-[12px] font-medium text-sky-700 underline-offset-2 hover:underline dark:text-sky-300"
               >
-                Tout sélectionner ({total})
-                </button>
+                {t('orders.bulk.selectAllMatching', { total })}
+              </button>
             ) : null}
-            {lotsEnabled && canAssignLotManual && stage === 'packing' ? (
-              <BulkBtn
-                primary
-                disabled={shipBusy}
-                onClick={() => {
-                  setAssignLotMode('pack')
-                  setAssignLotOrders(selectedOrders)
-                  setAssignLotOpen(true)
-                }}
-              >
-                {t('lots.assignBulkPack')}
-              </BulkBtn>
-            ) : null}
-            {lotsEnabled && canAssignLotManual && stage === 'ready' ? (
-              <BulkBtn
-                primary
-                disabled={
-                  shipBusy || selectedOrders.every((o) => Boolean(o.lotId))
-                }
-                onClick={() => {
-                  const loose = selectedOrders.filter((o) => !o.lotId)
-                  if (!loose.length) return
-                  setAssignLotMode('ready')
-                  setAssignLotOrders(loose)
-                  setAssignLotOpen(true)
-                }}
-              >
-                {t('lots.assignBulkReady')}
-              </BulkBtn>
-            ) : null}
-            {bulkActions.map((a) => (
-              <BulkBtn
-                key={a.id}
-                danger={a.destructive}
-                disabled={shipBusy}
-                onClick={() => executeBulkAction(a)}
-              >
-                {a.label}
-              </BulkBtn>
-            ))}
-            {stage === 'packing' ? (
-              <DropdownMenu>
-                <DropdownMenuTrigger className="inline-flex h-8 items-center gap-1 rounded-lg border border-neutral-200 bg-white px-2.5 text-[12px] font-medium dark:border-white/10 dark:bg-white/[0.04]">
-                  Autres
-                  <ChevronDown className="size-3.5" />
-                </DropdownMenuTrigger>
-                <DropdownMenuContent>
-                  <DropdownMenuItem
-                    onSelect={() => setConfirmMarkPacked(true)}
-                    disabled={shipBusy}
-                  >
-                    Marquer emballées (sans scan)
-                  </DropdownMenuItem>
-                  <DropdownMenuItem
-                    onSelect={() => void shipDownloadLabelsPdf()}
-                    disabled={shipBusy}
-                  >
-                    Télécharger le PDF
-                  </DropdownMenuItem>
-                </DropdownMenuContent>
-              </DropdownMenu>
-            ) : null}
-            {stage === 'confirmed' ? (
-              <BulkBtn onClick={() => void shipPrintPickingSelected()} disabled={shipBusy}>
-                Imprimer liste de préparation
-              </BulkBtn>
-            ) : null}
-                <button
-                  type="button"
+            {(() => {
+              type BulkItem = {
+                id: string
+                label: string
+                danger?: boolean
+                disabled?: boolean
+                primary?: boolean
+                run: () => void
+              }
+              const items: BulkItem[] = []
+              if (lotsEnabled && canAssignLotManual && stage === 'packing') {
+                items.push({
+                  id: 'lot-pack',
+                  label: t('lots.assignBulkPack'),
+                  primary: true,
+                  disabled: shipBusy,
+                  run: () => {
+                    setAssignLotMode('pack')
+                    setAssignLotOrders(selectedOrders)
+                    setAssignLotOpen(true)
+                  },
+                })
+              }
+              if (lotsEnabled && canAssignLotManual && stage === 'ready') {
+                items.push({
+                  id: 'lot-ready',
+                  label: t('lots.assignBulkReady'),
+                  primary: true,
+                  disabled: shipBusy || selectedOrders.every((o) => Boolean(o.lotId)),
+                  run: () => {
+                    const loose = selectedOrders.filter((o) => !o.lotId)
+                    if (!loose.length) return
+                    setAssignLotMode('ready')
+                    setAssignLotOrders(loose)
+                    setAssignLotOpen(true)
+                  },
+                })
+              }
+              if (stage === 'confirmed') {
+                items.push({
+                  id: 'picking',
+                  label: t('orders.bulk.printPickingList'),
+                  disabled: shipBusy,
+                  run: () => void shipPrintPickingSelected(),
+                })
+              }
+              for (const a of bulkActions.filter((x) => !x.destructive)) {
+                items.push({
+                  id: a.id,
+                  label: a.label,
+                  disabled: shipBusy,
+                  run: () => executeBulkAction(a),
+                })
+              }
+              if (stage === 'packing') {
+                items.push({
+                  id: 'mark-packed',
+                  label: t('orders.bulk.markPackedNoScan'),
+                  disabled: shipBusy,
+                  run: () => setConfirmMarkPacked(true),
+                })
+                items.push({
+                  id: 'pdf',
+                  label: t('orders.bulk.downloadPdf'),
+                  disabled: shipBusy,
+                  run: () => void shipDownloadLabelsPdf(),
+                })
+              }
+              const destructive = bulkActions.filter((x) => x.destructive)
+              const primary = items.slice(0, 3)
+              const overflow = items.slice(3)
+              return (
+                <>
+                  {primary.map((item) => (
+                    <BulkBtn
+                      key={item.id}
+                      primary={item.primary}
+                      danger={item.danger}
+                      disabled={item.disabled}
+                      onClick={item.run}
+                    >
+                      {item.label}
+                    </BulkBtn>
+                  ))}
+                  {overflow.length > 0 || destructive.length > 0 ? (
+                    <DropdownMenu>
+                      <DropdownMenuTrigger className="inline-flex h-8 items-center gap-1 rounded-lg border border-neutral-200 bg-white px-2.5 text-[12px] font-medium dark:border-white/10 dark:bg-white/[0.04]">
+                        {t('orders.bulk.more')}
+                        <ChevronDown className="size-3.5" />
+                      </DropdownMenuTrigger>
+                      <DropdownMenuContent align="start">
+                        {overflow.map((item) => (
+                          <DropdownMenuItem
+                            key={item.id}
+                            disabled={item.disabled}
+                            onSelect={() => item.run()}
+                          >
+                            {item.label}
+                          </DropdownMenuItem>
+                        ))}
+                        {destructive.length > 0 ? <DropdownMenuSeparator /> : null}
+                        {destructive.map((a) => (
+                          <DropdownMenuItem
+                            key={a.id}
+                            className="text-red-600 focus:text-red-600"
+                            disabled={shipBusy}
+                            onSelect={() => executeBulkAction(a)}
+                          >
+                            {a.label}
+                          </DropdownMenuItem>
+                        ))}
+                      </DropdownMenuContent>
+                    </DropdownMenu>
+                  ) : null}
+                </>
+              )
+            })()}
+            <button
+              type="button"
               onClick={() => {
                 setSelected(new Set())
                 setSelectAllMatching(false)
               }}
               className="ms-auto text-[12px] text-neutral-500 hover:text-neutral-800 dark:hover:text-neutral-200"
             >
-              Effacer
-                </button>
-              </div>
+              {t('orders.bulk.clear')}
+            </button>
+          </div>
         ) : null}
 
         <div className="min-h-0 flex-1 overflow-auto">
         <DataTable
           bare
+          density={tableDensity}
           columns={columns}
           label={t('nav.orders.list')}
           loading={reloading}
@@ -3100,13 +3321,27 @@ export function OrdersRichPage() {
           empty={
             showConnectEmpty ? (
               <span>
-                Connectez votre boutique dans{' '}
-                <Link to="/app/settings/canaux" className="font-medium text-neutral-900 underline underline-offset-2 dark:text-neutral-100">
-                  Canaux
+                {t('orders.emptyConnectChannels')}{' '}
+                <Link
+                  to="/app/settings/canaux"
+                  className="font-medium text-neutral-900 underline underline-offset-2 dark:text-neutral-100"
+                >
+                  {t('orders.emptyConnectChannelsLink')}
                 </Link>
               </span>
             ) : (
-              t('orders.emptyTab')
+              <div className="flex flex-col items-center gap-3">
+                <p className="text-[13px] text-neutral-500">{t('orders.emptyTab')}</p>
+                {stagePrimaryLabel() ? (
+                  <button
+                    type="button"
+                    onClick={() => void runStagePrimaryAction()}
+                    className="inline-flex h-9 items-center rounded-lg bg-neutral-900 px-3 text-[13px] font-medium text-white dark:bg-white dark:text-neutral-900"
+                  >
+                    {stagePrimaryLabel()}
+                  </button>
+                ) : null}
+              </div>
             )
           }
         >
@@ -3326,9 +3561,11 @@ export function OrdersRichPage() {
                                   : t('orders.stockChipUncalled')}
                               </span>
                             ) : null}
-                            {order.status === 'ready' && order.shipmentSyncedAt ? (
-                              <span className="inline-flex shrink-0 rounded bg-emerald-100 px-1 py-0.5 text-[10px] font-semibold text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-200">
-                                {order.labelPrintedAt ? 'Imprimée' : 'Synchronisée'}
+                            {(order.status === 'packing' || order.status === 'ready') &&
+                            order.shipmentSyncedAt &&
+                            !order.labelPrintedAt ? (
+                              <span className="inline-flex shrink-0 rounded bg-amber-100 px-1 py-0.5 text-[10px] font-semibold text-amber-900 dark:bg-amber-950/40 dark:text-amber-200">
+                                {t('orders.badge.notPrinted')}
                               </span>
                             ) : null}
                             {order.districtFallback ? (
@@ -3338,9 +3575,19 @@ export function OrdersRichPage() {
                             ) : null}
                             {(order.status === 'packing' || order.status === 'ready') &&
                             (order.printCount ?? 0) > 1 ? (
-                              <span className="inline-flex shrink-0 rounded bg-amber-100 px-1 py-0.5 text-[10px] font-semibold text-amber-900 dark:bg-amber-950/40 dark:text-amber-200">
-                                Réimprimé ×{order.printCount}
-                              </span>
+                              <Tooltip>
+                                <TooltipTrigger asChild>
+                                  <span className="inline-flex shrink-0 items-center gap-0.5 text-neutral-500 dark:text-neutral-400">
+                                    <Printer className="size-3.5" />
+                                    <span className="text-[10px] font-semibold tabular-nums">
+                                      ×{order.printCount}
+                                    </span>
+                                  </span>
+                                </TooltipTrigger>
+                                <TooltipContent>
+                                  {t('orders.badge.reprinted', { count: order.printCount ?? 0 })}
+                                </TooltipContent>
+                              </Tooltip>
                             ) : null}
                           </span>
                           {order.status === 'stock' && order.stockHoldReason ? (
@@ -3380,15 +3627,20 @@ export function OrdersRichPage() {
                       <div className="min-w-0">
                         <div
                           className={cn('text-[13px] font-medium', dt.truncate, dt.primary)}
-                          title={[order.governorate, order.city]
-                            .filter((p) => p && p !== '—' && p !== '-' && p !== '–')
-                            .join(' · ')}
+                          title={order.governorate || '—'}
                         >
-                          {[order.governorate, order.city]
-                            .filter((p) => p && p !== '—' && p !== '-' && p !== '–')
-                            .join(' · ') || '—'}
+                          {order.governorate && order.governorate !== '—'
+                            ? order.governorate
+                            : '—'}
                         </div>
-                        <div className={cn('text-[12px]', dt.truncate, dt.secondary)} title={order.address}>{order.address}</div>
+                        {order.city && order.city !== '—' ? (
+                          <div
+                            className={cn('text-[12px]', dt.truncate, dt.secondary)}
+                            title={order.city}
+                          >
+                            {order.city}
+                          </div>
+                        ) : null}
                       </div>
                     ) : col.id === 'total' ? (
                       <CellAmount value={money.amount} currency={money.currency} zero={money.zero} />
@@ -4698,18 +4950,23 @@ function FilterSelect({
   value,
   onChange,
   children,
+  className,
 }: {
   ariaLabel: string
   value: string
   onChange: (value: string) => void
   children: ReactNode
+  className?: string
 }) {
   return (
     <select
       aria-label={ariaLabel}
       value={value}
       onChange={(e) => onChange(e.target.value)}
-      className="h-9 max-w-[160px] shrink-0 rounded-lg border border-neutral-200 bg-white px-2.5 text-[12px] font-medium text-neutral-800 outline-none hover:bg-neutral-50 dark:border-white/10 dark:bg-white/[0.04] dark:text-neutral-100 dark:hover:bg-white/[0.08]"
+      className={cn(
+        'h-9 w-full shrink-0 rounded-lg border border-neutral-200 bg-white px-2.5 text-[12px] font-medium text-neutral-800 outline-none hover:bg-neutral-50 dark:border-white/10 dark:bg-white/[0.04] dark:text-neutral-100 dark:hover:bg-white/[0.08]',
+        className,
+      )}
     >
       {children}
     </select>

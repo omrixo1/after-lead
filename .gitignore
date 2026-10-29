@@ -22,3 +22,4 @@ docs/screenshots/page-*.png
 docs/screenshots/_*.html
 docs/screenshots/*.png
 !docs/screenshots/lots-*.png
+!docs/screenshots/orders-pipeline-*.png

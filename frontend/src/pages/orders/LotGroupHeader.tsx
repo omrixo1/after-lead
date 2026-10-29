@@ -6,6 +6,7 @@ import {
   Package,
   Printer,
   Truck,
+  Warehouse,
 } from 'lucide-react'
 
 import { MOTION_SPRING, useMotionEnabled } from '@afterlead/ui'
@@ -16,6 +17,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useI18n } from '@/lib/i18n'
 import { formatMoneyTn } from '@/pages/home/home-format'
 import { cn } from '@/lib/utils'
@@ -40,12 +42,10 @@ export type LotGroupHeaderProps = {
   currency?: string
   collapsed: boolean
   onToggle: () => void
-  /** Sélection groupe (table commandes). */
   checked?: boolean
   indeterminate?: boolean
   onCheckChange?: (checked: boolean) => void
   showCheckbox?: boolean
-  /** Actions principales. */
   onPrintBordereaux?: () => void
   onPrintLotLabel?: () => void
   onOpenLot?: () => void
@@ -56,7 +56,6 @@ export type LotGroupHeaderProps = {
   className?: string
 }
 
-/** Couleur bordure gauche stable à partir du nom transporteur. */
 export function carrierAccentColor(carrierName: string | null | undefined): string {
   const name = (carrierName ?? '').trim()
   if (!name) return '#a3a3a3'
@@ -74,13 +73,15 @@ export function formatLotCod(
 ): string {
   const loc = locale === 'ar' ? 'ar-TN' : locale === 'en' ? 'en-GB' : 'fr-TN'
   if (currency === 'TND') return formatMoneyTn(amount, loc)
-  return new Intl.NumberFormat(loc, {
-    minimumFractionDigits: 3,
-    maximumFractionDigits: 3,
-  }).format(amount) + ` ${currency}`
+  return (
+    new Intl.NumberFormat(loc, {
+      minimumFractionDigits: 3,
+      maximumFractionDigits: 3,
+    }).format(amount) + ` ${currency}`
+  )
 }
 
-/** Contenu visuel 52px — réutilisable table / drawer. */
+/** Contenu visuel compact 52px — réutilisable table / drawer. */
 export function LotGroupHeaderBar({
   lotId,
   lotRef,
@@ -116,18 +117,24 @@ export function LotGroupHeaderBar({
     rawCarrier.toLowerCase() !== 'null'
       ? rawCarrier
       : t('lots.noCarrier')
-  const accent = isLot ? carrierAccentColor(rawCarrier && carrierLabel !== t('lots.noCarrier') ? rawCarrier : null) : 'transparent'
+  const accent = isLot
+    ? carrierAccentColor(
+        rawCarrier && carrierLabel !== t('lots.noCarrier') ? rawCarrier : null,
+      )
+    : 'transparent'
   const parcelLabel = t('lots.parcelsCount', { count: orderCount })
   const codLabel =
     codSum != null && Number.isFinite(codSum)
       ? t('lots.groupCod', { amount: formatLotCod(codSum, locale, currency) })
       : null
+  const metaTooltip = [carrierLabel, warehouseName].filter(Boolean).join(' · ')
 
   return (
     <div
       role="button"
       tabIndex={0}
       aria-expanded={!collapsed}
+      title={!isLot ? t('lots.ungroupedHint') : undefined}
       onClick={onToggle}
       onKeyDown={(e) => {
         if (e.key === 'Enter' || e.key === ' ') {
@@ -136,13 +143,17 @@ export function LotGroupHeaderBar({
         }
       }}
       className={cn(
-        'flex h-[52px] w-full cursor-pointer items-center gap-2.5 px-3 select-none',
+        'flex h-[52px] w-full cursor-pointer items-center gap-2 px-3 select-none',
         'bg-neutral-50 dark:bg-neutral-900',
         'border-b border-neutral-200/80 dark:border-white/[0.08]',
         'hover:bg-neutral-100/80 dark:hover:bg-neutral-900/80',
         className,
       )}
-      style={isLot ? { borderLeft: `3px solid ${accent}` } : { borderLeft: '3px solid transparent' }}
+      style={
+        isLot
+          ? { borderLeft: `3px solid ${accent}` }
+          : { borderLeft: '3px solid transparent' }
+      }
     >
       {showCheckbox ? (
         <input
@@ -172,27 +183,16 @@ export function LotGroupHeaderBar({
         </motion.span>
       </span>
 
-      <span
-        className={cn(
-          'inline-flex size-7 shrink-0 items-center justify-center rounded-lg',
-          isLot
-            ? 'bg-neutral-900 text-white dark:bg-white dark:text-neutral-900'
-            : 'bg-neutral-200 text-neutral-600 dark:bg-white/10 dark:text-neutral-300',
-        )}
-      >
-        <Package className="size-3.5" />
-      </span>
-
-      <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-0.5">
+      <div className="flex min-w-0 flex-1 items-center gap-2">
         {isLot ? (
           <>
-            <span className="text-[13px] font-semibold tracking-tight text-neutral-900 dark:text-white">
+            <span className="truncate text-[13px] font-semibold tracking-tight text-neutral-900 dark:text-white">
               {lotRef}
             </span>
             {status ? (
               <span
                 className={cn(
-                  'inline-flex h-5 items-center rounded-full px-2 text-[10px] font-semibold uppercase tracking-wide',
+                  'inline-flex h-5 shrink-0 items-center rounded-full px-2 text-[10px] font-semibold uppercase tracking-wide',
                   status === 'OPEN'
                     ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-200'
                     : status === 'CLOSED'
@@ -203,30 +203,26 @@ export function LotGroupHeaderBar({
                 {t(`lots.status.${status}` as never)}
               </span>
             ) : null}
-            <span className="inline-flex items-center gap-1 text-[12px] text-neutral-600 dark:text-neutral-300">
-              <Truck className="size-3 opacity-70" />
-              {carrierLabel}
-            </span>
-            {warehouseName ? (
-              <>
-                <span className="text-neutral-300 dark:text-neutral-600">·</span>
-                <span className="text-[12px] text-neutral-600 dark:text-neutral-300">
-                  {warehouseName}
-                </span>
-              </>
-            ) : null}
-            <span className="text-neutral-300 dark:text-neutral-600">·</span>
-            <span className="text-[12px] font-medium tabular-nums text-neutral-800 dark:text-neutral-100">
+            <span className="shrink-0 text-[12px] font-medium tabular-nums text-neutral-700 dark:text-neutral-200">
               {parcelLabel}
             </span>
             {codLabel ? (
-              <>
-                <span className="text-neutral-300 dark:text-neutral-600">·</span>
-                <span className="text-[12px] font-medium tabular-nums text-neutral-800 dark:text-neutral-100">
-                  {codLabel}
-                </span>
-              </>
+              <span className="hidden shrink-0 text-[12px] font-medium tabular-nums text-neutral-700 sm:inline dark:text-neutral-200">
+                · {codLabel}
+              </span>
             ) : null}
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <span
+                  className="ms-1 inline-flex shrink-0 items-center gap-1 text-neutral-500 dark:text-neutral-400"
+                  onClick={(e) => e.stopPropagation()}
+                >
+                  <Truck className="size-3.5 opacity-70" />
+                  {warehouseName ? <Warehouse className="size-3.5 opacity-70" /> : null}
+                </span>
+              </TooltipTrigger>
+              <TooltipContent>{metaTooltip}</TooltipContent>
+            </Tooltip>
           </>
         ) : (
           <>
@@ -235,39 +231,37 @@ export function LotGroupHeaderBar({
             </span>
             <span className="text-neutral-300 dark:text-neutral-600">·</span>
             <span className="text-[12px] font-medium tabular-nums">{parcelLabel}</span>
-            <span className="text-neutral-300 dark:text-neutral-600">—</span>
-            <span className="text-[12px] text-neutral-500 dark:text-neutral-400">
-              {t('lots.ungroupedHintShort')}
-            </span>
           </>
         )}
       </div>
 
       <div
-        className="ms-auto flex shrink-0 items-center gap-1.5"
+        className="ms-auto flex shrink-0 items-center gap-1"
         onClick={(e) => e.stopPropagation()}
       >
         {isLot ? (
           <>
-            {onPrintBordereaux ? (
-              <button
-                type="button"
-                className="inline-flex h-8 items-center gap-1 rounded-lg border border-neutral-200 bg-white px-2.5 text-[12px] font-medium text-neutral-800 hover:bg-neutral-50 dark:border-white/10 dark:bg-white/[0.06] dark:text-neutral-100 dark:hover:bg-white/10"
-                onClick={onPrintBordereaux}
-              >
-                <Printer className="size-3.5" />
-                {t('lots.printBordereaux')}
-              </button>
-            ) : null}
-            {onPrintLotLabel ? (
-              <button
-                type="button"
-                className="inline-flex h-8 items-center gap-1 rounded-lg border border-neutral-200 bg-white px-2.5 text-[12px] font-medium text-neutral-800 hover:bg-neutral-50 dark:border-white/10 dark:bg-white/[0.06] dark:text-neutral-100 dark:hover:bg-white/10"
-                onClick={onPrintLotLabel}
-              >
-                <Package className="size-3.5" />
-                {t('lots.printLotLabel')}
-              </button>
+            {(onPrintBordereaux || onPrintLotLabel) ? (
+              <DropdownMenu>
+                <DropdownMenuTrigger
+                  className="inline-flex size-8 items-center justify-center rounded-lg border border-neutral-200 bg-white hover:bg-neutral-50 dark:border-white/10 dark:bg-white/[0.06] dark:hover:bg-white/10"
+                  aria-label={t('lots.printMenu')}
+                >
+                  <Printer className="size-3.5" />
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end">
+                  {onPrintBordereaux ? (
+                    <DropdownMenuItem onSelect={() => onPrintBordereaux()}>
+                      {t('lots.printBordereaux')}
+                    </DropdownMenuItem>
+                  ) : null}
+                  {onPrintLotLabel ? (
+                    <DropdownMenuItem onSelect={() => onPrintLotLabel()}>
+                      {t('lots.printLotLabel')}
+                    </DropdownMenuItem>
+                  ) : null}
+                </DropdownMenuContent>
+              </DropdownMenu>
             ) : null}
             {(onOpenLot || onAddOrders || onCancelLot) ? (
               <DropdownMenu>
@@ -279,9 +273,7 @@ export function LotGroupHeaderBar({
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end">
                   {onOpenLot ? (
-                    <DropdownMenuItem
-                      onSelect={() => onOpenLot()}
-                    >
+                    <DropdownMenuItem onSelect={() => onOpenLot()}>
                       {t('lots.openLot')}
                     </DropdownMenuItem>
                   ) : null}
@@ -308,7 +300,7 @@ export function LotGroupHeaderBar({
         ) : canAssignToLot && onAssignToLot ? (
           <button
             type="button"
-            className="inline-flex h-8 items-center rounded-lg bg-neutral-900 px-2.5 text-[12px] font-medium text-white hover:bg-neutral-800 dark:bg-white dark:text-neutral-900 dark:hover:bg-neutral-100"
+            className="inline-flex h-8 items-center rounded-lg border border-neutral-200 bg-transparent px-2.5 text-[12px] font-medium text-neutral-800 hover:bg-neutral-100 dark:border-white/10 dark:text-neutral-100 dark:hover:bg-white/10"
             onClick={onAssignToLot}
           >
             {t('lots.assignBulkPack')}
@@ -322,6 +314,7 @@ export function LotGroupHeaderBar({
             {lotRef}
           </Link>
         ) : null}
+        {!isLot ? <Package className="size-3.5 text-neutral-300 dark:text-neutral-600" aria-hidden /> : null}
       </div>
     </div>
   )
