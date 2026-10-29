@@ -49,8 +49,8 @@ export function CellAmount({
 }) {
   return (
     <div className={cn('text-end', dt.nums, dt.nowrap)}>
-      <div className={cn('inline-flex items-baseline gap-1 leading-5', zero ? dt.tertiary : dt.primary)}>
-        <span className={zero ? 'text-[13px] font-normal' : 'text-[13px] font-semibold'}>{value}</span>
+      <div className={cn('inline-flex items-baseline gap-0.5 leading-5', zero ? dt.tertiary : dt.primary)}>
+        <span className={zero ? 'text-[14px] font-normal' : 'text-[14px] font-semibold'}>{value}</span>
         {currency ? (
           <span className={cn('text-[11px] font-normal', zero ? dt.tertiary : dt.secondary)}>{currency}</span>
         ) : null}
@@ -103,7 +103,7 @@ export function CellStatus({
 
 export function CellDate({ label, title, urgent = false }: { label: string; title: string; urgent?: boolean }) {
   return (
-    <span title={title} className={cn('inline-flex items-center gap-1.5 text-[13px] leading-5 font-normal', dt.meta, dt.nums, dt.nowrap)}>
+    <span title={title} className={cn('inline-flex items-center gap-1.5 text-[12px] leading-4 font-normal', dt.secondary, dt.nums, dt.nowrap)}>
       {urgent ? <span className="size-1.5 shrink-0 rounded-full bg-amber-500" aria-hidden /> : null}
       {label}
     </span>

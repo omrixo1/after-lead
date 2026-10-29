@@ -8,33 +8,35 @@ export type TableDensity = 'compact' | 'comfortable'
 
 export const dtDensity = {
   compact: { row: 'h-10', cell: 'h-10', header: 'h-9' },
-  comfortable: { row: 'h-[52px]', cell: 'h-[52px]', header: 'h-10' },
+  comfortable: { row: 'h-[60px]', cell: 'h-[60px]', header: 'h-10' },
 } as const
 
 export const dt = {
   nums: 'tabular-nums [font-feature-settings:"tnum"]',
   nowrap: 'whitespace-nowrap',
   truncate: 'truncate whitespace-nowrap',
-  primary: 'text-neutral-900 dark:text-neutral-100',
+  primary: 'text-neutral-900 dark:text-neutral-50',
   secondary: 'text-neutral-500 dark:text-neutral-400',
   tertiary: 'text-neutral-400 dark:text-neutral-500',
   meta: 'text-neutral-700 dark:text-neutral-300',
   header:
-    'text-[11px] leading-4 font-medium tracking-[0.06em] text-neutral-500 uppercase dark:text-neutral-400',
+    'text-[11px] leading-4 font-medium tracking-[0.04em] text-neutral-500 uppercase dark:text-neutral-400',
   line: 'border-neutral-100 dark:border-white/[0.06]',
   headerLine: 'border-neutral-200 dark:border-white/[0.08]',
-  hover: 'hover:bg-neutral-50 dark:hover:bg-white/[0.03]',
-  selected: 'bg-blue-50 dark:bg-blue-950/40',
-  surface: 'bg-white dark:bg-[#242424]',
-  headerBg: 'bg-[#fafafa] dark:bg-[#2a2a2a]',
+  hover: 'hover:bg-neutral-50 dark:hover:bg-neutral-900/60',
+  selected: 'bg-blue-500/[0.06] dark:bg-blue-400/[0.08]',
+  surface: 'bg-white dark:bg-neutral-900',
+  headerBg:
+    'bg-white/85 backdrop-blur-md dark:bg-neutral-900/85 supports-[backdrop-filter]:bg-white/75 dark:supports-[backdrop-filter]:bg-neutral-900/75',
   count: 'bg-neutral-100 text-neutral-600 dark:bg-neutral-800 dark:text-neutral-300',
   /**
    * Fond opaque obligatoire (pas bg-inherit) : sinon le scroll horizontal
    * fait apparaître le texte des colonnes sous les sticky.
    * group-* aligne hover / sélection / focus avec la ligne.
+   * Pas de divider vertical (ombre) — la sticky reste invisible.
    */
   stickyCell:
-    'sticky z-[2] bg-white dark:bg-[#242424] group-hover:bg-neutral-50 dark:group-hover:bg-white/[0.03] group-data-[state=selected]:bg-blue-50 dark:group-data-[state=selected]:bg-blue-950/40 group-focus-visible:bg-neutral-50 dark:group-focus-visible:bg-white/[0.04] shadow-[1px_0_0_0_rgba(0,0,0,0.06)] dark:shadow-[1px_0_0_0_rgba(255,255,255,0.08)]',
+    'sticky z-[2] bg-white dark:bg-neutral-900 group-hover:bg-neutral-50 dark:group-hover:bg-neutral-900/60 group-data-[state=selected]:bg-blue-500/[0.06] dark:group-data-[state=selected]:bg-blue-400/[0.08] group-focus-visible:bg-neutral-50 dark:group-focus-visible:bg-neutral-900/60',
 } as const
 
 export const statusTone = {
