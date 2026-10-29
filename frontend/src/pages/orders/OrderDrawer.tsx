@@ -30,6 +30,7 @@ import {
 } from '@/pages/orders/order-actions'
 import { OrderStatusPill } from '@/pages/orders/OrderStatusPill'
 import { IntigoOrderActions } from '@/pages/orders/IntigoOrderActions'
+import { ActivityHistoryPanel } from '@/pages/settings/SettingsActivityPage'
 import { appDateLocale } from '@/lib/date-format'
 
 export type OrderDrawerRow = {
@@ -678,6 +679,13 @@ export function OrderDrawer({
 
               {activeTab === 'history' ? (
                 <>
+                  <Section title="Journal d’activité">
+                    {order.internalId ? (
+                      <ActivityHistoryPanel entityType="Order" entityId={order.internalId} />
+                    ) : (
+                      <p className="text-[12px] text-neutral-400">—</p>
+                    )}
+                  </Section>
                   <Section title="Statuts">
                     <ul className="max-h-48 space-y-1.5 overflow-auto rounded-lg border border-neutral-100 p-2 text-[12px] dark:border-white/10">
                       {(detail?.statusHistory ?? []).length === 0 ? (

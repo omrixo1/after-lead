@@ -105,7 +105,8 @@ describe('Canal système Manuel', () => {
   afterAll(async () => {
     await prisma.orderStatusHistory.deleteMany({ where: { order: { tenantId: { in: tenantIds } } } })
     await prisma.order.deleteMany({ where: { tenantId: { in: tenantIds } } })
-    await prisma.auditLog.deleteMany({ where: { tenantId: { in: tenantIds } } })
+    const { forceDeleteAuditLogs } = await import('../activity/audit-log-test-cleanup')
+    await forceDeleteAuditLogs(prisma, { tenantId: { in: tenantIds } })
     await prisma.salesChannel.deleteMany({ where: { tenantId: { in: tenantIds } } })
     await prisma.boutique.deleteMany({ where: { tenantId: { in: tenantIds } } })
     await prisma.warehouse.deleteMany({ where: { tenantId: { in: tenantIds } } })

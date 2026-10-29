@@ -101,6 +101,7 @@ export const PERMISSION_MODULES: PermissionModule[] = [
     id: 'settings',
     permissions: [
       { key: 'settings.manage' },
+      { key: 'activity.view' },
     ],
   },
   {

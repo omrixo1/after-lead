@@ -30,6 +30,7 @@ export class PlatformAuditService {
   constructor(private readonly prisma: PrismaService) {}
 
   async record(input: AuditWrite): Promise<void> {
+    const occurredAt = new Date()
     await this.prisma.auditLog.create({
       data: {
         actorUserId: input.actorUserId,
@@ -44,6 +45,12 @@ export class PlatformAuditService {
         metadata: input.metadata ?? {},
         ip: input.ip ?? null,
         userAgent: input.userAgent ?? null,
+        actorType: input.tenantId ? 'PLATFORM_STAFF' : 'USER',
+        occurredAt,
+        createdAt: occurredAt,
+        category: input.action.startsWith('auth') ? 'auth' : 'users',
+        result: 'SUCCESS',
+        summaryKey: `activity.action.${input.action}`,
       },
     })
   }

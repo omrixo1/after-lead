@@ -240,6 +240,11 @@ const SettingsShippingPage = lazy(() =>
     default: m.SettingsShippingPage,
   })),
 )
+const SettingsActivityPage = lazy(() =>
+  import('@/pages/settings/SettingsActivityPage').then((m) => ({
+    default: m.SettingsActivityPage,
+  })),
+)
 const ScanRedirectPage = lazy(() =>
   import('@/pages/scan/ScanRedirectPage').then((m) => ({ default: m.ScanRedirectPage })),
 )
@@ -966,6 +971,14 @@ const router = createBrowserRouter([
                     element: (
                       <LazySettings>
                         <TenantAppDetailPage />
+                      </LazySettings>
+                    ),
+                  },
+                  {
+                    path: 'activite',
+                    element: (
+                      <LazySettings>
+                        <SettingsActivityPage />
                       </LazySettings>
                     ),
                   },

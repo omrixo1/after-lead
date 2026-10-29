@@ -45,6 +45,7 @@ import { PosModule } from './pos/pos.module'
 import { FinanceModule } from './finance/finance.module'
 import { AiModule } from './ai/ai.module'
 import { SupportModule } from './support/support.module'
+import { ActivityModule } from './activity/activity.module'
 
 @Module({
   imports: [
@@ -82,6 +83,7 @@ import { SupportModule } from './support/support.module'
     FinanceModule,
     AiModule,
     SupportModule,
+    ActivityModule,
   ],
   providers: [
     {

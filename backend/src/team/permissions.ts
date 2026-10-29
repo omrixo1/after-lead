@@ -48,6 +48,7 @@ export const PERMISSIONS: PermissionDef[] = [
   { key: 'users.manage', module: 'users', moduleLabel: 'Utilisateurs', label: 'Gérer', description: 'Inviter, modifier et supprimer les utilisateurs et équipes.' },
   // Réglages
   { key: 'settings.manage', module: 'settings', moduleLabel: 'Réglages', label: 'Gérer', description: 'Modifier les réglages de l’espace.' },
+  { key: 'activity.view', module: 'settings', moduleLabel: 'Réglages', label: 'Journal d’activité', description: 'Voir le journal d’activité de l’espace (les agents ne voient que leur propre activité).' },
   // Analytique
   { key: 'analytics.view', module: 'analytics', moduleLabel: 'Analytique', label: 'Voir', description: 'Voir les rapports analytiques (AGENT : uniquement le sien).' },
   // Finance (gestion — OWNER / TENANT_ADMIN par défaut via rôles)

@@ -7,6 +7,7 @@ import {
   GitBranch,
   Package,
   Palette,
+  ScrollText,
   ShieldCheck,
   Store,
   Truck,
@@ -59,6 +60,7 @@ const SECTIONS_BOTTOM = [
   { path: 'confirmation', key: 'settings.nav.confirmation', icon: ClipboardCheck },
   { path: 'inventaire', key: 'settings.nav.inventory', icon: Package },
   { path: 'livraison', key: 'settings.nav.shipping', icon: Truck },
+  { path: 'activite', key: 'settings.nav.activity', icon: ScrollText },
 ] as const
 
 const TEAM_CHILDREN = [

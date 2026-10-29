@@ -87,7 +87,8 @@ describe('Sales channels & boutiques', () => {
   })
 
   afterAll(async () => {
-    await prisma.auditLog.deleteMany({ where: { tenantId } })
+    const { forceDeleteAuditLogs } = await import('../activity/audit-log-test-cleanup')
+    await forceDeleteAuditLogs(prisma, { tenantId })
     await prisma.connectionRequest.deleteMany({ where: { tenantId } })
     await prisma.orderStatusHistory.deleteMany({ where: { order: { tenantId } } })
     await prisma.orderEvent.deleteMany({ where: { tenantId } }).catch(() => undefined)

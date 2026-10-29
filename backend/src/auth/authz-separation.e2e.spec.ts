@@ -154,9 +154,9 @@ describe('authz separation (platform vs merchant)', () => {
     })
     await prisma.membership.deleteMany({ where: { userId: { in: userIds } } })
     await prisma.authSession.deleteMany({ where: { userId: { in: userIds } } })
-    await prisma.auditLog.deleteMany({
-      where: { OR: [{ actorUserId: { in: userIds } }, { tenantId: { in: [tenantId, otherTenantId] } }] },
-    })
+    const { forceDeleteAuditLogs } = await import('../activity/audit-log-test-cleanup')
+    await forceDeleteAuditLogs(prisma, { actorUserId: { in: userIds } })
+    await forceDeleteAuditLogs(prisma, { tenantId: { in: [tenantId, otherTenantId] } })
     await prisma.user.deleteMany({ where: { id: { in: userIds } } })
     await prisma.tenant.deleteMany({ where: { id: { in: [tenantId, otherTenantId] } } })
     await app?.close()

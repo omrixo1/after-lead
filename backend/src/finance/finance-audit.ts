@@ -14,6 +14,7 @@ export async function auditFinanceWrite(
     metadata?: Prisma.InputJsonValue
   },
 ) {
+  const occurredAt = new Date()
   await prisma.auditLog.create({
     data: {
       tenantId: args.tenantId,
@@ -21,8 +22,16 @@ export async function auditFinanceWrite(
       action: args.action,
       entityType: args.entityType,
       entityId: args.entityId,
+      targetType: args.entityType,
+      targetId: args.entityId,
       description: args.action,
       metadata: args.metadata ?? undefined,
+      category: 'finance',
+      occurredAt,
+      createdAt: occurredAt,
+      result: 'SUCCESS',
+      actorType: 'USER',
+      summaryKey: `activity.action.${args.action}`,
     },
   })
 }

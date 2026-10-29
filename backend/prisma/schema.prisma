@@ -20,12 +20,15 @@ model Tenant {
   sidebarModules Json?
   /// Exiger la 2FA pour les propriétaires et administrateurs (Sécurité).
   requireTwoFactorForAdmins Boolean @default(false)
+  /// Rétention journal d’activité (mois) — défaut 24. OWNER seul.
+  activityLogRetentionMonths Int @default(24)
   createdAt  DateTime     @default(now())
   updatedAt  DateTime     @updatedAt
   users           User[]
   memberships     Membership[]
   invitations     TenantInvitation[]
   auditLogs       AuditLog[]
+  auditChain      TenantAuditChain?
   appConnections      AppConnection[]
   connectionRequests  ConnectionRequest[]
   boutiques           Boutique[]
@@ -2109,28 +2112,88 @@ model CourierCashEntry {
   @@index([orderId])
 }
 
-/// Journal d'audit append-only.
-model AuditLog {
-  id          String   @id @default(cuid())
-  tenantId    String?
-  tenant      Tenant?  @relation(fields: [tenantId], references: [id], onDelete: SetNull)
-  userId      String?
-  userEmail   String?
-  action      String
-  description String   @default("")
-  method      String   @default("")
-  path        String   @default("")
-  entityType  String?
-  entityId    String?
-  metadata    Json?
-  actorUserId String?
-  actor       User?    @relation("AuditActor", fields: [actorUserId], references: [id], onDelete: SetNull)
-  targetType  String?
-  targetId    String?
-  ip          String?
-  userAgent   String?
-  createdAt   DateTime @default(now())
+enum AuditActorType {
+  USER
+  SYSTEM
+  INTEGRATION
+  AI
+  PLATFORM_STAFF
+}
 
+enum AuditResult {
+  SUCCESS
+  FAILURE
+}
+
+enum AuditSource {
+  WEB
+  API
+  WEBHOOK
+  SCHEDULER
+  SCAN
+  POS
+  AI
+}
+
+/// Pointeur de chaîne de hachage par tenant (anti-altération).
+model TenantAuditChain {
+  tenantId  String   @id
+  tenant    Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  lastHash  String   @default("genesis")
+  lastId    String?
+  updatedAt DateTime @updatedAt
+}
+
+/// Journal d'activité append-only (immutable via trigger DB).
+model AuditLog {
+  id            String          @id @default(cuid())
+  tenantId      String?
+  tenant        Tenant?         @relation(fields: [tenantId], references: [id], onDelete: SetNull)
+  userId        String?
+  userEmail     String?
+  action        String
+  description   String          @default("")
+  method        String          @default("")
+  path          String          @default("")
+  entityType    String?
+  entityId      String?
+  /// Référence humaine (#1048, LOT-…, SKU).
+  entityRef     String?
+  metadata      Json?
+  actorUserId   String?
+  actor         User?           @relation("AuditActor", fields: [actorUserId], references: [id], onDelete: SetNull)
+  actorType     AuditActorType  @default(USER)
+  /// Snapshot nom / rôle au moment de l’événement.
+  actorName     String?
+  actorRole     String?
+  targetType    String?
+  targetId      String?
+  /// Clé i18n + params pour résumé (FR/EN/AR côté client).
+  summaryKey    String?
+  summaryParams Json?
+  /// Diff champ → { before, after } (PII masqué à l’écriture).
+  changes       Json?
+  correlationId String?
+  requestId     String?
+  source        AuditSource?
+  result        AuditResult     @default(SUCCESS)
+  /// Catégorie UI : orders | confirmation | stock | lots | finance | users | settings | integrations | auth
+  category      String?
+  ip            String?
+  userAgent     String?
+  /// Instant UTC (ms) — alias sémantique de createdAt pour le journal.
+  occurredAt    DateTime        @default(now())
+  prevHash      String?
+  rowHash       String?
+  createdAt     DateTime        @default(now())
+
+  @@index([tenantId, occurredAt(sort: Desc)])
+  @@index([tenantId, entityType, entityId, occurredAt(sort: Desc)])
+  @@index([tenantId, actorUserId, occurredAt(sort: Desc)])
+  @@index([tenantId, action, occurredAt(sort: Desc)])
+  @@index([tenantId, category, occurredAt(sort: Desc)])
+  @@index([tenantId, correlationId])
+  @@index([requestId])
   @@index([tenantId])
   @@index([createdAt])
   @@index([userId, createdAt])

@@ -75,8 +75,13 @@ describe('platform admin', () => {
     await prisma.platformAdminPermission.deleteMany({ where: { userId: { in: userIds } } })
     await prisma.membership.deleteMany({ where: { userId: { in: userIds } } })
     await prisma.authSession.deleteMany({ where: { userId: { in: userIds } } })
-    await prisma.auditLog.deleteMany({
-      where: { OR: [{ actorUserId: { in: userIds } }, { targetId: { in: userIds } }] },
+    const { forceDeleteAuditLogs } = await import('../activity/audit-log-test-cleanup')
+    await forceDeleteAuditLogs(prisma, {
+      OR: [
+        { actorUserId: { in: userIds } },
+        { targetId: { in: userIds } },
+        ...(tenantIds.length ? [{ tenantId: { in: tenantIds } }] : []),
+      ],
     })
     await prisma.user.deleteMany({ where: { id: { in: userIds } } })
     if (tenantIds.length) await prisma.tenant.deleteMany({ where: { id: { in: tenantIds } } })
