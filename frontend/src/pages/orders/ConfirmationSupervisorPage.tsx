@@ -103,7 +103,7 @@ export function ConfirmationSupervisorPage() {
   const q = board.queue
 
   return (
-    <section className="flex min-h-0 flex-col gap-3 overflow-auto p-4" style={dtFont}>
+    <section className="flex min-h-0 flex-col gap-3 overflow-auto bg-neutral-100 p-4 dark:bg-neutral-950" style={dtFont}>
       <PageHeader
         title="File d’appels"
         className="mb-0"
@@ -171,12 +171,12 @@ export function ConfirmationSupervisorPage() {
       ) : null}
 
       {leaderboard.length > 0 ? (
-        <div className="overflow-x-auto rounded-xl border border-neutral-200 dark:border-white/10">
+        <div className="overflow-x-auto rounded-xl border border-neutral-200 bg-white shadow-[0_1px_2px_rgba(0,0,0,0.04)] dark:border-white/[0.08] dark:bg-neutral-900 dark:shadow-none">
           <div className="border-b border-neutral-100 px-3 py-2 text-[13px] font-semibold dark:border-white/[0.06]">
             Classement points (mois) — validés · acceptation offres · retour upsell
           </div>
           <table className="w-full text-left text-[13px]">
-            <thead className="border-b border-neutral-200 bg-[#fafafa] text-[11px] font-medium uppercase tracking-wide text-neutral-500 dark:border-white/[0.08] dark:bg-white/[0.03]">
+            <thead className="border-b border-neutral-200 bg-white/85 text-[11px] font-medium uppercase tracking-[0.04em] text-neutral-500 backdrop-blur-md dark:border-white/[0.08] dark:bg-neutral-900/85">
               <tr>
                 <th className="px-3 py-2">#</th>
                 <th className="px-3 py-2">Agent</th>
@@ -208,9 +208,9 @@ export function ConfirmationSupervisorPage() {
         </div>
       ) : null}
 
-      <div className="overflow-x-auto rounded-xl border border-neutral-200 dark:border-white/10">
+      <div className="overflow-x-auto rounded-xl border border-neutral-200 bg-white shadow-[0_1px_2px_rgba(0,0,0,0.04)] dark:border-white/[0.08] dark:bg-neutral-900 dark:shadow-none">
         <table className="w-full text-left text-[13px]">
-          <thead className="sticky top-0 border-b border-neutral-200 bg-[#fafafa] text-[11px] font-medium uppercase tracking-wide text-neutral-500 dark:border-white/[0.08] dark:bg-white/[0.03]">
+          <thead className="sticky top-0 border-b border-neutral-200 bg-white/85 text-[11px] font-medium uppercase tracking-[0.04em] text-neutral-500 backdrop-blur-md dark:border-white/[0.08] dark:bg-neutral-900/85">
             <tr>
               <th className="px-3 py-2">Agent</th>
               <th className="px-3 py-2">Niveau</th>

@@ -1,9 +1,11 @@
-import { Check, ChevronDown } from 'lucide-react'
-import type { ReactNode } from 'react'
+import { Copy } from 'lucide-react'
+import type { CSSProperties, ReactNode } from 'react'
 
 import { cn } from '../cn'
+import { StatusPill } from '../components/status-pill'
+import { hashAvatarHue, initialsOf, type SoftTone } from '../theme/tokens'
 
-import { dt, statusTone, type StatusTone } from './tokens'
+import { dt, type StatusTone } from './tokens'
 
 export function CellPrimarySecondary({
   primary,
@@ -22,12 +24,17 @@ export function CellPrimarySecondary({
     <div className="min-w-0">
       <div
         title={primary}
-        className={cn(dt.truncate, 'leading-5 font-medium', primarySize === 'sm' ? 'text-[13px]' : 'text-[14px]', dt.primary)}
+        className={cn(
+          dt.truncate,
+          'leading-5 font-semibold',
+          primarySize === 'sm' ? 'text-[13px]' : 'text-[14px]',
+          dt.primary,
+        )}
       >
         {primary}
       </div>
       <div className={cn('flex min-w-0 items-center gap-1 text-[12px] leading-4 font-normal', dt.secondary, dt.nums)}>
-        <span className={cn('min-w-0', dt.truncate)} title={secondaryTitle}>
+        <span className={cn('min-w-0 font-mono', dt.truncate)} title={secondaryTitle}>
           {secondary}
         </span>
         {accessory}
@@ -36,6 +43,7 @@ export function CellPrimarySecondary({
   )
 }
 
+/** Alias canonique MoneyCell. */
 export function CellAmount({
   value,
   currency,
@@ -60,6 +68,8 @@ export function CellAmount({
   )
 }
 
+export const MoneyCell = CellAmount
+
 export function CellStatus({
   label,
   tone,
@@ -76,15 +86,8 @@ export function CellStatus({
   icon?: 'check'
 }) {
   return (
-    <label
-      className={cn(
-        'group/status relative inline-flex h-[22px] max-w-full items-center gap-1 rounded-[6px] px-2 text-[12px] leading-none font-medium',
-        statusTone[tone],
-      )}
-    >
-      {icon === 'check' ? <Check className="size-3 shrink-0" strokeWidth={2.5} aria-hidden /> : null}
-      <span className={dt.truncate}>{label}</span>
-      <ChevronDown className="size-3 shrink-0 opacity-0 transition-opacity group-hover/status:opacity-70" />
+    <label className="group/status relative inline-flex max-w-full cursor-pointer">
+      <StatusPill label={label} tone={tone as SoftTone} icon={icon} interactive />
       <select
         aria-label={label}
         className="absolute inset-0 cursor-pointer opacity-0"
@@ -103,9 +106,205 @@ export function CellStatus({
 
 export function CellDate({ label, title, urgent = false }: { label: string; title: string; urgent?: boolean }) {
   return (
-    <span title={title} className={cn('inline-flex items-center gap-1.5 text-[12px] leading-4 font-normal', dt.secondary, dt.nums, dt.nowrap)}>
+    <span
+      title={title}
+      className={cn('inline-flex items-center gap-1.5 text-[12px] leading-4 font-normal', dt.secondary, dt.nums, dt.nowrap)}
+    >
       {urgent ? <span className="size-1.5 shrink-0 rounded-full bg-amber-500" aria-hidden /> : null}
       {label}
     </span>
   )
+}
+
+export const DateCell = CellDate
+
+export function EntityCell({
+  name,
+  secondary,
+  imageUrl,
+  ring,
+  ringTitle,
+  flags,
+  onClick,
+  className,
+}: {
+  name: string
+  secondary?: ReactNode
+  imageUrl?: string | null
+  ring?: boolean
+  ringTitle?: string
+  flags?: ReactNode
+  onClick?: () => void
+  className?: string
+}) {
+  const hue = hashAvatarHue(name)
+  const avatar = (
+    <span
+      title={ring ? ringTitle : name}
+      className={cn(
+        'inline-flex size-8 shrink-0 items-center justify-center overflow-hidden rounded-full text-[12px] font-semibold',
+        hue.bg,
+        hue.text,
+        ring && cn('ring-2 ring-offset-1 ring-offset-white dark:ring-offset-neutral-900', hue.ring),
+      )}
+    >
+      {imageUrl ? <img src={imageUrl} alt="" className="size-full object-cover" /> : initialsOf(name)}
+    </span>
+  )
+
+  const body = (
+    <>
+      {avatar}
+      <span className="min-w-0 flex-1">
+        <span className="flex min-w-0 items-center gap-1">
+          <span className={cn('min-w-0 text-[14px] leading-5 font-semibold', dt.truncate, dt.primary)} title={name}>
+            {name}
+          </span>
+          {flags ? <span className="inline-flex shrink-0 items-center gap-0.5">{flags}</span> : null}
+        </span>
+        {secondary ? (
+          <span className={cn('mt-0.5 flex items-center gap-1 text-[12px] leading-4', dt.secondary, dt.nums)}>
+            {secondary}
+          </span>
+        ) : null}
+      </span>
+    </>
+  )
+
+  if (onClick) {
+    return (
+      <button type="button" onClick={onClick} className={cn('flex min-w-0 max-w-full items-center gap-2.5 text-start', className)}>
+        {body}
+      </button>
+    )
+  }
+  return <div className={cn('flex min-w-0 max-w-full items-center gap-2.5', className)}>{body}</div>
+}
+
+export function formatPhoneGroups(phone: string) {
+  const d = phone.replace(/\D/g, '')
+  const local = d.startsWith('216') ? d.slice(3) : d
+  if (local.length === 8) return `${local.slice(0, 2)} ${local.slice(2, 5)} ${local.slice(5)}`
+  return phone.trim() || '—'
+}
+
+export function PhoneCell({
+  phone,
+  copyLabel = 'Copier le téléphone',
+}: {
+  phone: string
+  copyLabel?: string
+}) {
+  const label = formatPhoneGroups(phone)
+  return (
+    <div className="flex min-w-0 items-center gap-1">
+      <span className={cn('text-[13px] text-neutral-600 dark:text-neutral-400', dt.nums, dt.truncate)} title={phone}>
+        {label}
+      </span>
+      <button
+        type="button"
+        aria-label={copyLabel}
+        className="inline-flex size-6 items-center justify-center rounded-md text-neutral-400 opacity-0 transition-opacity duration-[120ms] group-hover:opacity-100 hover:bg-neutral-100 hover:text-neutral-700 dark:hover:bg-white/10 dark:hover:text-neutral-200"
+        onClick={(e) => {
+          e.stopPropagation()
+          void navigator.clipboard?.writeText(phone.replace(/\D/g, '') || phone)
+        }}
+      >
+        <Copy className="size-3.5" />
+      </button>
+    </div>
+  )
+}
+
+export function LocationCell({
+  governorate,
+  city,
+}: {
+  governorate?: string | null
+  city?: string | null
+}) {
+  const gov = governorate && governorate !== '—' ? governorate : '—'
+  const cityLabel = city && city !== '—' ? city : null
+  return (
+    <div className="min-w-0">
+      <div className={cn('text-[13px] font-medium', dt.truncate, dt.primary)} title={gov}>
+        {gov}
+      </div>
+      {cityLabel ? (
+        <div className={cn('text-[12px]', dt.truncate, dt.secondary)} title={cityLabel}>
+          {cityLabel}
+        </div>
+      ) : null}
+    </div>
+  )
+}
+
+export function ImageThumb({
+  src,
+  name,
+  size = 32,
+  className,
+  style,
+}: {
+  src?: string | null
+  name: string
+  size?: 28 | 32 | 36
+  className?: string
+  style?: CSSProperties
+}) {
+  const dim = size === 28 ? 'size-7' : size === 36 ? 'size-9' : 'size-8'
+  return (
+    <span
+      style={style}
+      className={cn(
+        'relative inline-flex shrink-0 items-center justify-center overflow-hidden rounded-[6px] border border-neutral-200 bg-neutral-100 text-[9px] font-semibold text-neutral-500 dark:border-white/10 dark:bg-white/10 dark:text-neutral-300',
+        dim,
+        className,
+      )}
+    >
+      {src ? <img src={src} alt="" className="size-full object-cover" /> : initialsOf(name).slice(0, 2)}
+    </span>
+  )
+}
+
+export function ProductStack({
+  items,
+  max = 3,
+  extraLabel,
+  trailing,
+  className,
+}: {
+  items: Array<{ name: string; imageUrl?: string | null }>
+  max?: number
+  extraLabel?: ReactNode
+  trailing?: ReactNode
+  className?: string
+}) {
+  const visible = items.slice(0, max)
+  const first = items[0]
+  if (!first) return <span className={dt.tertiary}>—</span>
+  return (
+    <div className={cn('flex max-w-full items-center gap-2', className)}>
+      <span className="inline-flex shrink-0 items-center">
+        {visible.map((p, i) => (
+          <ImageThumb
+            key={`${p.name}-${i}`}
+            src={p.imageUrl}
+            name={p.name}
+            className={cn(i > 0 && '-ms-2')}
+            style={{ zIndex: max - i }}
+          />
+        ))}
+      </span>
+      <span className={cn('min-w-0 text-[13px]', dt.truncate, dt.primary)} title={first.name}>
+        {first.name}
+      </span>
+      {extraLabel}
+      {trailing}
+    </div>
+  )
+}
+
+export function FlagIcons({ children, className }: { children: ReactNode; className?: string }) {
+  return <span className={cn('inline-flex shrink-0 items-center gap-0.5 [&_svg]:size-4', className)}>{children}</span>
 }

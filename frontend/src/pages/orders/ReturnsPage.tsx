@@ -12,7 +12,7 @@ export function ReturnsPage() {
   const [rows, setRows] = useState<ScanBatchRow[]>([])
 
   return (
-    <div className="flex h-full min-h-0 flex-col">
+    <div className="flex h-full min-h-0 flex-col bg-neutral-100 dark:bg-neutral-950">
       <div className="flex shrink-0 items-center gap-2 px-4 pt-3 md:px-6">
         <button
           type="button"

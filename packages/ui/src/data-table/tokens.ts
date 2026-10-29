@@ -7,7 +7,9 @@ export const dtFont = {
 export type TableDensity = 'compact' | 'comfortable'
 
 export const dtDensity = {
-  compact: { row: 'h-10', cell: 'h-10', header: 'h-9' },
+  /** 44px compact */
+  compact: { row: 'h-11', cell: 'h-11', header: 'h-9' },
+  /** 60px comfortable */
   comfortable: { row: 'h-[60px]', cell: 'h-[60px]', header: 'h-10' },
 } as const
 
@@ -39,21 +41,25 @@ export const dt = {
     'sticky z-[2] bg-white dark:bg-neutral-900 group-hover:bg-neutral-50 dark:group-hover:bg-neutral-900/60 group-data-[state=selected]:bg-blue-500/[0.06] dark:group-data-[state=selected]:bg-blue-400/[0.08] group-focus-visible:bg-neutral-50 dark:group-focus-visible:bg-neutral-900/60',
 } as const
 
-export const statusTone = {
-  amber: 'bg-amber-50 text-amber-800 dark:bg-amber-950/50 dark:text-amber-300',
-  blue: 'bg-blue-50 text-blue-800 dark:bg-blue-950/50 dark:text-blue-300',
-  violet: 'bg-violet-50 text-violet-800 dark:bg-violet-950/50 dark:text-violet-300',
-  indigo: 'bg-indigo-50 text-indigo-800 dark:bg-indigo-950/50 dark:text-indigo-300',
-  sky: 'bg-sky-50 text-sky-800 dark:bg-sky-950/50 dark:text-sky-300',
-  cyan: 'bg-cyan-50 text-cyan-800 dark:bg-cyan-950/50 dark:text-cyan-300',
-  green: 'bg-green-50 text-green-800 dark:bg-green-950/50 dark:text-green-300',
-  emerald: 'bg-emerald-100 text-emerald-900 dark:bg-emerald-950/60 dark:text-emerald-300',
-  red: 'bg-red-50 text-red-800 dark:bg-red-950/50 dark:text-red-300',
-  orange: 'bg-orange-50 text-orange-800 dark:bg-orange-950/50 dark:text-orange-300',
-  rose: 'bg-rose-50 text-rose-800 dark:bg-rose-950/50 dark:text-rose-300',
-  slate: 'bg-slate-100 text-slate-700 dark:bg-slate-800/80 dark:text-slate-300',
-  stone: 'bg-stone-100 text-stone-700 dark:bg-stone-800/80 dark:text-stone-300',
-  teal: 'bg-teal-50 text-teal-800 dark:bg-teal-950/50 dark:text-teal-300',
+/** Soft status map (10% bg / 25% border) — préférer StatusPill. */
+export const softStatusTone = {
+  amber: 'border-amber-500/25 bg-amber-500/10 text-amber-800 dark:text-amber-300',
+  blue: 'border-blue-500/25 bg-blue-500/10 text-blue-800 dark:text-blue-300',
+  violet: 'border-violet-500/25 bg-violet-500/10 text-violet-800 dark:text-violet-300',
+  indigo: 'border-indigo-500/25 bg-indigo-500/10 text-indigo-800 dark:text-indigo-300',
+  sky: 'border-sky-500/25 bg-sky-500/10 text-sky-800 dark:text-sky-300',
+  cyan: 'border-cyan-500/25 bg-cyan-500/10 text-cyan-800 dark:text-cyan-300',
+  green: 'border-green-500/25 bg-green-500/10 text-green-800 dark:text-green-300',
+  emerald: 'border-emerald-500/25 bg-emerald-500/10 text-emerald-900 dark:text-emerald-300',
+  red: 'border-red-500/25 bg-red-500/10 text-red-800 dark:text-red-300',
+  orange: 'border-orange-500/25 bg-orange-500/10 text-orange-800 dark:text-orange-300',
+  rose: 'border-rose-500/25 bg-rose-500/10 text-rose-800 dark:text-rose-300',
+  slate: 'border-slate-500/25 bg-slate-500/10 text-slate-700 dark:text-slate-300',
+  stone: 'border-stone-500/25 bg-stone-500/10 text-stone-700 dark:text-stone-300',
+  teal: 'border-teal-500/25 bg-teal-500/10 text-teal-800 dark:text-teal-300',
 } as const
 
-export type StatusTone = keyof typeof statusTone
+/** @deprecated Prefer softStatusTone / StatusPill — kept for callers still using solid fills. */
+export const statusTone = softStatusTone
+
+export type StatusTone = keyof typeof softStatusTone

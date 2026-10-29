@@ -1,11 +1,5 @@
 import { cn } from '../cn'
-
-function initialsOf(name: string): string {
-  const parts = name.trim().split(/\s+/).filter(Boolean)
-  if (parts.length === 0) return '?'
-  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase()
-  return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase()
-}
+import { hashAvatarHue, initialsOf } from '../theme/tokens'
 
 export type AvatarPresence = 'online' | 'pause' | 'offline' | null
 
@@ -16,33 +10,55 @@ const PRESENCE_CLASS: Record<Exclude<AvatarPresence, null>, string> = {
 }
 
 /**
- * Avatar universel : image ou initiales, point de présence optionnel.
+ * Avatar universel : image ou initiales pastel hashées, anneau / présence optionnels.
  */
 function Avatar({
   name,
   src,
   size = 'md',
   presence = null,
+  ring = false,
+  ringTitle,
   className,
 }: {
   name: string
   src?: string | null
-  size?: 'sm' | 'md' | 'lg'
+  size?: 'sm' | 'md' | 'lg' | 'table'
   presence?: AvatarPresence
+  ring?: boolean
+  ringTitle?: string
   className?: string
 }) {
+  const hue = hashAvatarHue(name)
   const sizeClass =
-    size === 'sm' ? 'size-7 text-[10px]' : size === 'lg' ? 'size-11 text-[15px]' : 'size-9 text-[12px]'
+    size === 'sm'
+      ? 'size-7 text-[10px]'
+      : size === 'lg'
+        ? 'size-11 text-[15px]'
+        : size === 'table'
+          ? 'size-8 text-[12px]'
+          : 'size-9 text-[12px]'
   return (
-    <span className={cn('relative inline-flex shrink-0', className)} title={name}>
+    <span className={cn('relative inline-flex shrink-0', className)} title={ring ? ringTitle ?? name : name}>
       {src ? (
-        <img src={src} alt="" className={cn('rounded-full object-cover', sizeClass)} />
+        <img
+          src={src}
+          alt=""
+          className={cn(
+            'rounded-full object-cover',
+            sizeClass,
+            ring && cn('ring-2 ring-offset-1 ring-offset-white dark:ring-offset-neutral-900', hue.ring),
+          )}
+        />
       ) : (
         <span
           aria-hidden
           className={cn(
-            'flex items-center justify-center rounded-full bg-primary font-semibold text-primary-foreground',
+            'flex items-center justify-center rounded-full font-semibold',
             sizeClass,
+            hue.bg,
+            hue.text,
+            ring && cn('ring-2 ring-offset-1 ring-offset-white dark:ring-offset-neutral-900', hue.ring),
           )}
         >
           {initialsOf(name)}
@@ -82,7 +98,7 @@ function AvatarGroup({
           src={p.src}
           size={size}
           presence={p.presence}
-          className={cn(i > 0 && '-ms-2', 'ring-2 ring-white dark:ring-neutral-900 rounded-full')}
+          className={cn(i > 0 && '-ms-2', 'rounded-full ring-2 ring-white dark:ring-neutral-900')}
         />
       ))}
       {extra > 0 ? (

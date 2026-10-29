@@ -2,12 +2,23 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { motion } from 'motion/react'
 
-import { AnimatedTabs, MOTION_SPRING, useFreshIds, useMotionEnabled } from '@afterlead/ui'
+import {
+  AnimatedTabs,
+  EntityCell,
+  FlagIcons,
+  LocationCell,
+  MOTION_SPRING,
+  PageShell,
+  PhoneCell,
+  ProductStack,
+  SurfaceCard,
+  useFreshIds,
+  useMotionEnabled,
+} from '@afterlead/ui'
 import {
   ChevronDown,
   ChevronLeft,
   ChevronRight,
-  Copy,
   Filter,
   LayoutGrid,
   MoreHorizontal,
@@ -438,45 +449,11 @@ function phoneDigits(phone: string) {
   return phone.replace(/\D/g, '')
 }
 
-/** Affichage téléphone TN groupé : « 92 447 177 ». */
-function formatPhoneGroups(phone: string) {
-  const d = phoneDigits(phone)
-  const local = d.startsWith('216') ? d.slice(3) : d
-  if (local.length === 8) return `${local.slice(0, 2)} ${local.slice(2, 5)} ${local.slice(5)}`
-  return phone.trim() || '—'
-}
-
 function splitMoney(value: string) {
   const parts = value.split(' ')
   const currency = parts.length > 1 ? parts.pop() : undefined
   const amount = parts.join(' ')
   return { amount, currency, zero: amount === '0' || amount.startsWith('0.000') || amount.startsWith('0,000') }
-}
-
-function initials(name: string) {
-  const parts = name.trim().split(/\s+/).filter(Boolean)
-  if (parts.length === 0) return '?'
-  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase()
-  return `${parts[0][0] ?? ''}${parts[1][0] ?? ''}`.toUpperCase()
-}
-
-/** 8 pastels accessibles — teinte dérivée du hash du nom. */
-const AVATAR_HUES = [
-  { bg: 'bg-rose-100 dark:bg-rose-950/50', text: 'text-rose-700 dark:text-rose-300', ring: 'ring-rose-400/70' },
-  { bg: 'bg-orange-100 dark:bg-orange-950/50', text: 'text-orange-700 dark:text-orange-300', ring: 'ring-orange-400/70' },
-  { bg: 'bg-amber-100 dark:bg-amber-950/50', text: 'text-amber-800 dark:text-amber-300', ring: 'ring-amber-400/70' },
-  { bg: 'bg-lime-100 dark:bg-lime-950/50', text: 'text-lime-800 dark:text-lime-300', ring: 'ring-lime-500/70' },
-  { bg: 'bg-emerald-100 dark:bg-emerald-950/50', text: 'text-emerald-800 dark:text-emerald-300', ring: 'ring-emerald-400/70' },
-  { bg: 'bg-sky-100 dark:bg-sky-950/50', text: 'text-sky-800 dark:text-sky-300', ring: 'ring-sky-400/70' },
-  { bg: 'bg-violet-100 dark:bg-violet-950/50', text: 'text-violet-800 dark:text-violet-300', ring: 'ring-violet-400/70' },
-  { bg: 'bg-fuchsia-100 dark:bg-fuchsia-950/50', text: 'text-fuchsia-800 dark:text-fuchsia-300', ring: 'ring-fuchsia-400/70' },
-] as const
-
-function avatarHue(name: string) {
-  let h = 0
-  const s = name.trim().toLowerCase() || '?'
-  for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0
-  return AVATAR_HUES[h % AVATAR_HUES.length]!
 }
 
 function resolveChannelKind(item: {
@@ -2863,13 +2840,7 @@ export function OrdersRichPage() {
   })
 
   return (
-    <section
-      className={cn(
-        'relative flex h-full min-h-0 flex-col overflow-hidden bg-neutral-100 px-4 py-3 antialiased dark:bg-neutral-950',
-        dt.primary,
-      )}
-      style={dtFont}
-    >
+    <PageShell className={dt.primary} style={dtFont}>
       {/* Top actions */}
       <div className="mb-3 flex shrink-0 flex-wrap items-center justify-between gap-2">
         <Tooltip>
@@ -2912,13 +2883,7 @@ export function OrdersRichPage() {
         </div>
       </div>
 
-      <div
-        className={cn(
-          'flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl border shadow-[0_1px_2px_rgba(0,0,0,0.04)] dark:shadow-none',
-          dt.headerLine,
-          dt.surface,
-        )}
-      >
+      <SurfaceCard className="flex min-h-0 flex-1 flex-col overflow-hidden">
         {/* Tabs */}
         <div className="relative shrink-0 border-b border-neutral-200 dark:border-white/[0.08]">
           <div ref={tabScroll} role="tablist" className="flex items-center gap-0.5 overflow-hidden px-3">
@@ -3593,9 +3558,7 @@ export function OrdersRichPage() {
             const phoneKey = phoneDigits(order.phone)
             const samePhoneCount = phoneKey ? (phoneOrderCounts.get(phoneKey) ?? 1) : 1
             const isReturning = samePhoneCount >= 2
-            const avatar = avatarHue(order.customer)
-            const phoneLabel = formatPhoneGroups(order.phone)
-            const productThumbs = order.products.filter((p) => p.name !== '…').slice(0, 3)
+            const productItems = order.products.filter((p) => p.name !== '…')
             const highlighted = highlightedIds.has(order.internalId)
             const fresh = freshRowIds.has(order.internalId)
             const groupKey = item.groupKey
@@ -3648,89 +3611,46 @@ export function OrdersRichPage() {
                     stickyLeft={col.sticky ? selectColWidthPx : undefined}
                   >
                     {col.id === 'client' ? (
-                      <button
-                        type="button"
+                      <EntityCell
+                        name={order.customer}
+                        className={cn(groupKey && 'ps-6')}
+                        ring={isReturning}
+                        ringTitle={`Client récurrent (${samePhoneCount} commandes)`}
                         onClick={() => openOrderDrawer(order.internalId)}
-                        className={cn(
-                          'flex min-w-0 max-w-full items-center gap-2.5 text-start',
-                          groupKey && 'ps-6',
-                        )}
-                      >
-                        {isReturning ? (
-                          <Tooltip>
-                            <TooltipTrigger asChild>
-                              <span
-                                className={cn(
-                                  'inline-flex size-8 shrink-0 items-center justify-center rounded-full text-[12px] font-semibold ring-2 ring-offset-1 ring-offset-white dark:ring-offset-neutral-900',
-                                  avatar.bg,
-                                  avatar.text,
-                                  avatar.ring,
-                                )}
-                              >
-                                {initials(order.customer)}
-                              </span>
-                            </TooltipTrigger>
-                            <TooltipContent>
-                              {`Client récurrent (${samePhoneCount} commandes)`}
-                            </TooltipContent>
-                          </Tooltip>
-                        ) : (
-                          <span
-                            className={cn(
-                              'inline-flex size-8 shrink-0 items-center justify-center rounded-full text-[12px] font-semibold',
-                              avatar.bg,
-                              avatar.text,
-                            )}
-                          >
-                            {initials(order.customer)}
-                          </span>
-                        )}
-                        <span className="min-w-0 flex-1">
-                          <span className="flex min-w-0 items-center gap-1">
-                            <span
-                              className={cn(
-                                'min-w-0 text-[14px] leading-5 font-semibold',
-                                dt.truncate,
-                                dt.primary,
-                              )}
-                              title={order.customer}
-                            >
-                              {order.customer}
-                            </span>
-                            <span className="inline-flex shrink-0 items-center gap-0.5">
-                              {order.notes?.trim() ? (
-                                <Tooltip>
-                                  <TooltipTrigger asChild>
-                                    <span className="inline-flex text-amber-600 dark:text-amber-400">
-                                      <StickyNote className="size-4" aria-label="Remarque livreur" />
-                                    </span>
-                                  </TooltipTrigger>
-                                  <TooltipContent>{`Remarque livreur : ${order.notes.trim()}`}</TooltipContent>
-                                </Tooltip>
-                              ) : null}
-                              {(order.printCount ?? 0) > 1 ? (
-                                <Tooltip>
-                                  <TooltipTrigger asChild>
-                                    <span className="inline-flex text-neutral-500 dark:text-neutral-400">
-                                      <Printer className="size-4" aria-label={t('orders.badge.reprinted', { count: order.printCount ?? 0 })} />
-                                    </span>
-                                  </TooltipTrigger>
-                                  <TooltipContent>
-                                    {t('orders.badge.reprinted', { count: order.printCount ?? 0 })}
-                                  </TooltipContent>
-                                </Tooltip>
-                              ) : null}
-                              {samePhoneCount >= 2 ? (
-                                <Tooltip>
-                                  <TooltipTrigger asChild>
-                                    <span className="inline-flex size-4 items-center justify-center rounded-full bg-amber-100 text-[9px] font-bold text-amber-800 dark:bg-amber-950/50 dark:text-amber-200">
-                                      ×{samePhoneCount}
-                                    </span>
-                                  </TooltipTrigger>
-                                  <TooltipContent>{`Doublon possible — ${samePhoneCount} commandes même numéro`}</TooltipContent>
-                                </Tooltip>
-                              ) : null}
-                            </span>
+                        flags={
+                          <FlagIcons>
+                            {order.notes?.trim() ? (
+                              <Tooltip>
+                                <TooltipTrigger asChild>
+                                  <span className="inline-flex text-amber-600 dark:text-amber-400">
+                                    <StickyNote aria-label="Remarque livreur" />
+                                  </span>
+                                </TooltipTrigger>
+                                <TooltipContent>{`Remarque livreur : ${order.notes.trim()}`}</TooltipContent>
+                              </Tooltip>
+                            ) : null}
+                            {(order.printCount ?? 0) > 1 ? (
+                              <Tooltip>
+                                <TooltipTrigger asChild>
+                                  <span className="inline-flex text-neutral-500 dark:text-neutral-400">
+                                    <Printer aria-label={t('orders.badge.reprinted', { count: order.printCount ?? 0 })} />
+                                  </span>
+                                </TooltipTrigger>
+                                <TooltipContent>
+                                  {t('orders.badge.reprinted', { count: order.printCount ?? 0 })}
+                                </TooltipContent>
+                              </Tooltip>
+                            ) : null}
+                            {samePhoneCount >= 2 ? (
+                              <Tooltip>
+                                <TooltipTrigger asChild>
+                                  <span className="inline-flex size-4 items-center justify-center rounded-full bg-amber-100 text-[9px] font-bold text-amber-800 dark:bg-amber-950/50 dark:text-amber-200">
+                                    ×{samePhoneCount}
+                                  </span>
+                                </TooltipTrigger>
+                                <TooltipContent>{`Doublon possible — ${samePhoneCount} commandes même numéro`}</TooltipContent>
+                              </Tooltip>
+                            ) : null}
                             {order.status === 'stock' ? (
                               <span
                                 className={cn(
@@ -3757,119 +3677,70 @@ export function OrdersRichPage() {
                                 {t('orders.intigo.districtFallback')}
                               </span>
                             ) : null}
-                          </span>
-                          {order.status === 'stock' && order.stockHoldReason ? (
-                            <span
-                              className={cn('mt-0.5 block text-[11px] leading-4', dt.secondary)}
-                              title={order.stockHoldReason}
-                            >
-                              {order.stockHoldReason}
-                            </span>
-                          ) : null}
-                          {!visibleCols.has('ref') ? (
-                            <span className={cn('mt-0.5 flex items-center gap-1 text-[12px] leading-4', dt.secondary, dt.nums)}>
-                              <ChannelMark kind={order.channelKind} />
-                              <span className="font-mono">#{order.id}</span>
-                            </span>
-                          ) : null}
-                        </span>
-                      </button>
+                          </FlagIcons>
+                        }
+                        secondary={
+                          <>
+                            {order.status === 'stock' && order.stockHoldReason ? (
+                              <span className="block max-w-full truncate" title={order.stockHoldReason}>
+                                {order.stockHoldReason}
+                              </span>
+                            ) : null}
+                            {!visibleCols.has('ref') ? (
+                              <span className="flex items-center gap-1">
+                                <ChannelMark kind={order.channelKind} />
+                                <span className="font-mono">#{order.id}</span>
+                              </span>
+                            ) : null}
+                          </>
+                        }
+                      />
                     ) : col.id === 'ref' ? (
                       <span className={cn('inline-flex items-center gap-1.5 font-mono text-[12px] font-medium', dt.nums, dt.secondary)}>
                         <ChannelMark kind={order.channelKind} />
                         <span>#{order.id}</span>
                       </span>
                     ) : col.id === 'phone' ? (
-                      <div className="flex min-w-0 items-center gap-1">
-                        <span
-                          className={cn('text-[13px] text-neutral-600 dark:text-neutral-400', dt.nums, dt.truncate)}
-                          title={order.phone}
-                        >
-                          {phoneLabel}
-                        </span>
-                        <button
-                          type="button"
-                          aria-label="Copier le téléphone"
-                          className="inline-flex size-6 items-center justify-center rounded-md text-neutral-400 opacity-0 transition-opacity duration-[120ms] group-hover:opacity-100 hover:bg-neutral-100 hover:text-neutral-700 dark:hover:bg-white/10 dark:hover:text-neutral-200"
-                          onClick={(e) => {
-                            e.stopPropagation()
-                            void navigator.clipboard?.writeText(phoneDigits(order.phone) || order.phone)
-                          }}
-                        >
-                          <Copy className="size-3.5" />
-                        </button>
-                      </div>
+                      <PhoneCell phone={order.phone} />
                     ) : col.id === 'gov' ? (
-                      <div className="min-w-0">
-                        <div
-                          className={cn('text-[13px] font-medium', dt.truncate, dt.primary)}
-                          title={order.governorate || '—'}
-                        >
-                          {order.governorate && order.governorate !== '—'
-                            ? order.governorate
-                            : '—'}
-                        </div>
-                        {order.city && order.city !== '—' ? (
-                          <div
-                            className={cn('text-[12px]', dt.truncate, dt.secondary)}
-                            title={order.city}
-                          >
-                            {order.city}
-                          </div>
-                        ) : null}
-                      </div>
+                      <LocationCell governorate={order.governorate} city={order.city} />
                     ) : col.id === 'total' ? (
                       <CellAmount value={money.amount} currency={money.currency} zero={money.zero} />
                     ) : col.id === 'products' ? (
                       order.products.length > 0 ? (
                         <Popover>
-                          <PopoverTrigger className="flex max-w-full items-center gap-2 text-start">
-                            <span className="inline-flex shrink-0 items-center">
-                              {(productThumbs.length > 0 ? productThumbs : [order.products[0]!]).map((p, i) => (
-                                <span
-                                  key={`${p.name}-${i}`}
-                                  className={cn(
-                                    'relative inline-flex size-8 items-center justify-center overflow-hidden rounded-[6px] border border-neutral-200 bg-neutral-100 text-[9px] font-semibold text-neutral-500 dark:border-white/10 dark:bg-white/10 dark:text-neutral-300',
-                                    i > 0 && '-ms-2',
-                                  )}
-                                  style={{ zIndex: 3 - i }}
-                                >
-                                  {p.imageUrl ? (
-                                    <img src={p.imageUrl} alt="" className="size-full object-cover" />
-                                  ) : (
-                                    p.name.slice(0, 2).toUpperCase()
-                                  )}
-                                </span>
-                              ))}
-                            </span>
-                            <span
-                              className={cn('min-w-0 text-[13px]', dt.truncate, dt.primary)}
-                              title={order.products[0]!.name}
-                            >
-                              {order.products[0]!.name}
-                            </span>
-                            {extra > 0 ? (
-                              <span
-                                className={cn(
-                                  'inline-flex h-5 shrink-0 items-center rounded-full bg-neutral-100 px-1.5 text-[11px] font-medium text-neutral-600 dark:bg-white/10 dark:text-neutral-300',
-                                  dt.nums,
-                                )}
-                              >
-                                {t('orders.moreProducts', { count: extra })}
-                              </span>
-                            ) : null}
-                            {order.hasNonPhysical ? (
-                              <span
-                                className="inline-flex h-5 shrink-0 items-center rounded-full bg-violet-100 px-1.5 text-[11px] font-medium text-violet-800 dark:bg-violet-500/15 dark:text-violet-200"
-                                title={
-                                  order.nonPhysicalOnly
-                                    ? 'Que des produits non physiques : hors stock, rien à expédier'
-                                    : 'Contient un produit non physique : exclu du stock et de l’expédition'
+                          <PopoverTrigger asChild>
+                            <button type="button" className="max-w-full text-start">
+                              <ProductStack
+                                items={productItems.length ? productItems : [order.products[0]!]}
+                                extraLabel={
+                                  extra > 0 ? (
+                                    <span
+                                      className={cn(
+                                        'inline-flex h-5 shrink-0 items-center rounded-full bg-neutral-100 px-1.5 text-[11px] font-medium text-neutral-600 dark:bg-white/10 dark:text-neutral-300',
+                                        dt.nums,
+                                      )}
+                                    >
+                                      {t('orders.moreProducts', { count: extra })}
+                                    </span>
+                                  ) : null
                                 }
-                              >
-                                Non physique
-                              </span>
-                            ) : null}
+                                trailing={
+                                  order.hasNonPhysical ? (
+                                    <span
+                                      className="inline-flex h-5 shrink-0 items-center rounded-full bg-violet-100 px-1.5 text-[11px] font-medium text-violet-800 dark:bg-violet-500/15 dark:text-violet-200"
+                                      title={
+                                        order.nonPhysicalOnly
+                                          ? 'Que des produits non physiques : hors stock, rien à expédier'
+                                          : 'Contient un produit non physique : exclu du stock et de l’expédition'
+                                      }
+                                    >
+                                      Non physique
+                                    </span>
+                                  ) : null
+                                }
+                              />
+                            </button>
                           </PopoverTrigger>
                           <PopoverContent align="start" className="w-72 p-2">
                             <ul className="flex flex-col gap-2">
@@ -4140,7 +4011,7 @@ export function OrdersRichPage() {
             </PagerBtn>
           </div>
         </div>
-      </div>
+      </SurfaceCard>
 
       <Dialog
         open={prepareOpen}
@@ -5140,7 +5011,7 @@ export function OrdersRichPage() {
           setPickupScanOpen(false)
         }}
       />
-    </section>
+    </PageShell>
   )
 }
 

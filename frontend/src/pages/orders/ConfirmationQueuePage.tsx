@@ -1740,7 +1740,7 @@ export function ConfirmationQueuePage() {
   const paused = state.state === 'PAUSED'
 
   return (
-    <div className="flex h-full min-h-0 flex-col gap-3 p-4 md:p-5" style={dtFont}>
+    <div className="flex h-full min-h-0 flex-col gap-3 bg-neutral-100 p-4 md:p-5 dark:bg-neutral-950" style={dtFont}>
       <header
         className={cn(
           'flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border px-4 py-2.5',
