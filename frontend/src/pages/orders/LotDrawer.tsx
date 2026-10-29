@@ -11,6 +11,7 @@ import {
   XCircle,
 } from 'lucide-react'
 
+import { Button } from '@/components/ui/button'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -221,39 +222,46 @@ export function LotDrawer({
 
           <div className="flex flex-wrap gap-2">
             {showScan ? (
-              <Link
-                to={`/app/orders?status=ready&scanAction=pickup&lotId=${encodeURIComponent(lot.id)}`}
-                className="inline-flex h-9 min-w-0 flex-1 basis-[140px] items-center justify-center gap-1.5 rounded-lg bg-neutral-900 px-3 text-[12px] font-medium text-white dark:bg-white dark:text-neutral-900"
-              >
-                <ScanLine className="size-3.5 shrink-0" />
-                <span className="truncate">{t('lots.scanPickup')}</span>
-              </Link>
+              <Button asChild size="sm" className="min-w-0 flex-1 basis-[140px]">
+                <Link to={`/app/orders?status=ready&scanAction=pickup&lotId=${encodeURIComponent(lot.id)}`}>
+                  <ScanLine className="shrink-0" />
+                  <span className="truncate">{t('lots.scanPickup')}</span>
+                </Link>
+              </Button>
             ) : null}
-            <button
+            <Button
               type="button"
+              variant="secondary"
+              size="sm"
               disabled={busy}
-              className="inline-flex h-9 min-w-0 flex-1 basis-[110px] items-center justify-center gap-1.5 rounded-lg border border-neutral-200 px-3 text-[12px] font-medium dark:border-neutral-700"
+              className="min-w-0 flex-1 basis-[110px]"
               onClick={onPrintBordereaux}
             >
-              <Printer className="size-3.5 shrink-0" />
+              <Printer className="shrink-0" />
               <span className="truncate">{t('lots.printBordereaux')}</span>
-            </button>
-            <button
+            </Button>
+            <Button
               type="button"
+              variant="secondary"
+              size="sm"
               disabled={busy}
-              className="inline-flex h-9 min-w-0 flex-1 basis-[110px] items-center justify-center gap-1.5 rounded-lg border border-neutral-200 px-3 text-[12px] font-medium dark:border-neutral-700"
+              className="min-w-0 flex-1 basis-[110px]"
               onClick={onPrintLotLabel}
             >
-              <Package className="size-3.5 shrink-0" />
+              <Package className="shrink-0" />
               <span className="truncate">{t('lots.printLotLabel')}</span>
-            </button>
+            </Button>
             <DropdownMenu>
-              <DropdownMenuTrigger
-                disabled={busy}
-                className="inline-flex size-9 shrink-0 items-center justify-center rounded-lg border border-neutral-200 dark:border-neutral-700"
-                aria-label={t('orders.actionsCol')}
-              >
-                <MoreHorizontal className="size-4" />
+              <DropdownMenuTrigger asChild>
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="icon"
+                  disabled={busy}
+                  aria-label={t('orders.actionsCol')}
+                >
+                  <MoreHorizontal />
+                </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end">
                 {lot.status === 'OPEN' && canAddOrdersManual ? (

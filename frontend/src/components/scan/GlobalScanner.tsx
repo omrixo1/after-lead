@@ -6,6 +6,7 @@ import { QrCameraPane } from '@/components/scan/QrCameraPane'
 import { ScanModalErrorBoundary } from '@/components/scan/ScanModalErrorBoundary'
 import { useScanWedge } from '@/components/scan/useScanWedge'
 import { useAuth } from '@/auth/auth-context'
+import { Button, ButtonKbd } from '@/components/ui/button'
 import {
   lookupOrder,
   type OrderLookupGuidance,
@@ -143,14 +144,10 @@ function LotSheet({
           ))}
         </ul>
       </Section>
-      <button
-        type="button"
-        onClick={onOpen}
-        className="inline-flex h-9 w-full items-center justify-center gap-1.5 rounded-lg bg-neutral-900 text-[13px] font-medium text-white dark:bg-white dark:text-neutral-900"
-      >
-        <ExternalLink className="size-3.5" />
+      <Button type="button" onClick={onOpen} className="w-full">
+        <ExternalLink />
         Ouvrir le lot
-      </button>
+      </Button>
     </div>
   )
 }
@@ -178,22 +175,14 @@ function OrderSheet({
       </div>
 
       <div className="flex flex-wrap gap-2">
-        <button
-          type="button"
-          onClick={onOpen}
-          className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-neutral-900 px-3 text-[12px] font-medium text-white dark:bg-white dark:text-neutral-900"
-        >
-          <ExternalLink className="size-3.5" />
+        <Button type="button" onClick={onOpen}>
+          <ExternalLink />
           Ouvrir la commande
-        </button>
-        <button
-          type="button"
-          onClick={onCopy}
-          className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-neutral-200 px-3 text-[12px] font-medium dark:border-white/10"
-        >
-          <Copy className="size-3.5" />
+        </Button>
+        <Button type="button" variant="secondary" onClick={onCopy}>
+          <Copy />
           Copier la réf
-        </button>
+        </Button>
       </div>
 
       <Section title="Commande">
@@ -566,15 +555,16 @@ export function GlobalScanner() {
 
   return (
     <>
-      <button
+      <Button
         type="button"
+        variant="secondary"
         onClick={() => setOpen(true)}
-        className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-neutral-200 bg-white px-2.5 text-[12px] font-medium text-neutral-700 hover:bg-neutral-50 dark:border-white/10 dark:bg-white/[0.04] dark:text-neutral-200"
         title="Identifier un colis (⌘B)"
       >
-        <ScanLine className="size-3.5" />
+        <ScanLine />
         Scanner
-      </button>
+        <ButtonKbd>⌘B</ButtonKbd>
+      </Button>
 
       {open ? (
         <div className="fixed inset-0 z-[80] flex items-end justify-center bg-black/40 p-3 sm:items-center">
@@ -633,22 +623,18 @@ export function GlobalScanner() {
                 />
 
                 <div className="flex flex-wrap items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setCamera((v) => !v)}
-                    className="inline-flex h-8 items-center gap-1 rounded-lg border border-neutral-200 px-2.5 text-[12px] dark:border-white/10"
-                  >
-                    <Camera className="size-3.5" />
+                  <Button type="button" variant="secondary" size="sm" onClick={() => setCamera((v) => !v)}>
+                    <Camera />
                     {camera ? 'Fermer caméra' : 'Caméra'}
-                  </button>
-                  <button
+                  </Button>
+                  <Button
                     type="button"
                     disabled={busy || !value.trim()}
                     onClick={() => void submit()}
-                    className="ms-auto inline-flex h-8 items-center rounded-lg bg-neutral-900 px-3 text-[12px] font-medium text-white disabled:opacity-40 dark:bg-white dark:text-neutral-900"
+                    className="ms-auto"
                   >
                     Identifier
-                  </button>
+                  </Button>
                   {copied ? (
                     <span className="text-[11px] text-emerald-600">Réf copiée</span>
                   ) : null}

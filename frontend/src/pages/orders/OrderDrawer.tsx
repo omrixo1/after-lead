@@ -5,6 +5,7 @@ import { MessageCircle, Phone, X } from 'lucide-react'
 import { DrawerSkeleton } from '@/components/skeletons/page-skeletons'
 import type { MembershipRole } from '@/auth/types'
 import { dt, type StatusTone } from '@/components/data-table'
+import { Button } from '@/components/ui/button'
 import {
   Sheet,
   SheetContent,
@@ -126,21 +127,6 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
       </h3>
       {children}
     </section>
-  )
-}
-
-function actionBtnClass(a: OrderAction, busy?: boolean) {
-  return cn(
-    'inline-flex h-10 items-center justify-center rounded-xl px-3 text-[13px] font-medium disabled:opacity-50',
-    a.primary &&
-      !a.destructive &&
-      'bg-neutral-900 text-white dark:bg-neutral-100 dark:text-neutral-900',
-    !a.primary &&
-      !a.destructive &&
-      'border border-neutral-200 dark:border-white/10',
-    a.destructive &&
-      'border border-red-200 text-red-700 dark:border-red-900 dark:text-red-300',
-    busy && 'opacity-50',
   )
 }
 
@@ -329,22 +315,25 @@ export function OrderDrawer({
                         {order.phone}
                       </div>
                       <div className="mt-2 flex gap-2">
-                        <a
-                          href={`tel:+216${phoneDigits(order.phone)}`}
-                          className="inline-flex h-9 flex-1 items-center justify-center gap-1.5 rounded-lg bg-neutral-900 text-[13px] font-medium text-white dark:bg-neutral-100 dark:text-neutral-900"
+                        <Button asChild className="flex-1">
+                          <a href={`tel:+216${phoneDigits(order.phone)}`}>
+                            <Phone />
+                            Appeler
+                          </a>
+                        </Button>
+                        <Button
+                          asChild
+                          className="flex-1 border-transparent bg-emerald-600 text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.08),0_1px_2px_rgba(0,0,0,0.12)] hover:bg-emerald-700 hover:shadow-[0_2px_6px_rgba(0,0,0,0.14)] dark:bg-emerald-600 dark:text-white dark:hover:bg-emerald-700"
                         >
-                          <Phone className="size-3.5" />
-                          Appeler
-                        </a>
-                        <a
-                          href={`https://wa.me/216${phoneDigits(order.phone)}`}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="inline-flex h-9 flex-1 items-center justify-center gap-1.5 rounded-lg bg-emerald-600 text-[13px] font-medium text-white hover:bg-emerald-700"
-                        >
-                          <MessageCircle className="size-3.5" />
-                          WhatsApp
-                        </a>
+                          <a
+                            href={`https://wa.me/216${phoneDigits(order.phone)}`}
+                            target="_blank"
+                            rel="noreferrer"
+                          >
+                            <MessageCircle />
+                            WhatsApp
+                          </a>
+                        </Button>
                       </div>
                     </div>
                   ) : order.phone ? (
@@ -770,18 +759,22 @@ export function OrderDrawer({
             {footerActions.length > 0 ? (
               <div className="flex flex-wrap gap-2 border-t border-neutral-100 p-3 dark:border-neutral-800">
                 {footerActions.map((a) => (
-                  <button
+                  <Button
                     key={a.id}
                     type="button"
                     disabled={shipBusy}
-                    onClick={() => onAction(a, order.internalId)}
+                    variant={
+                      a.destructive ? 'secondary' : a.primary ? 'primary' : 'secondary'
+                    }
                     className={cn(
-                      actionBtnClass(a, shipBusy),
-                      a.primary && 'min-w-[40%] flex-1',
+                      a.destructive &&
+                        'border-red-200 text-red-700 dark:border-red-900 dark:text-red-300',
+                      a.primary && !a.destructive && 'min-w-[40%] flex-1',
                     )}
+                    onClick={() => onAction(a, order.internalId)}
                   >
                     {a.label}
-                  </button>
+                  </Button>
                 ))}
               </div>
             ) : null}

@@ -6,6 +6,7 @@ import {
   fetchCourierManifest,
   type CourierManifestView,
 } from '@/lib/scan-api'
+import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 
 export function CourierManifestPage() {
@@ -167,22 +168,18 @@ export function CourierOrderPage() {
         <h1 className="mt-1 text-[22px] font-semibold leading-tight">{order.customerName}</h1>
         <p className="mt-1 text-[28px] font-bold tabular-nums tracking-tight">{order.phone}</p>
         <div className="mt-3 flex flex-wrap gap-2">
-          <a
-            href={`tel:${order.phone.replace(/\s/g, '')}`}
-            className="inline-flex h-10 items-center gap-1.5 rounded-xl bg-neutral-900 px-3 text-[13px] font-medium text-white dark:bg-white dark:text-neutral-900"
-          >
-            <Phone className="size-4" />
-            Appeler
-          </a>
-          <a
-            href={`https://maps.google.com/?q=${mapsQ}`}
-            target="_blank"
-            rel="noreferrer"
-            className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-neutral-200 px-3 text-[13px] font-medium dark:border-white/10"
-          >
-            <MapPin className="size-4" />
-            Maps
-          </a>
+          <Button size="lg" asChild>
+            <a href={`tel:${order.phone.replace(/\s/g, '')}`}>
+              <Phone className="size-4" />
+              Appeler
+            </a>
+          </Button>
+          <Button size="lg" variant="secondary" asChild>
+            <a href={`https://maps.google.com/?q=${mapsQ}`} target="_blank" rel="noreferrer">
+              <MapPin className="size-4" />
+              Maps
+            </a>
+          </Button>
         </div>
         <p className="mt-3 text-[14px] text-neutral-600 dark:text-neutral-300">
           {[order.address, order.city, order.gov].filter(Boolean).join(' · ')}

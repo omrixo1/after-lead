@@ -31,11 +31,11 @@ describe('Button universel', () => {
     expect(c.dataset.variant).toBe('primary')
   })
 
-  it('défaut = primary taille md (36 px)', () => {
+  it('défaut = primary taille md (32 px)', () => {
     const host = render(<Button>Enregistrer</Button>)
     const btn = host.querySelector('button')!
     expect(btn.dataset.size).toBe('md')
-    expect(btn.className).toContain('h-9')
+    expect(btn.className).toContain('h-8')
   })
 
   it('loading : spinner, aria-busy, bouton désactivé, libellé conservé', () => {

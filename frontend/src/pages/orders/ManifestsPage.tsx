@@ -4,6 +4,7 @@ import { Download, Eye, Lock, Plus, Printer, RefreshCw, ScanLine, X } from 'luci
 
 import { useAuth } from '@/auth/auth-context'
 import { ScanBatchModal, type ScanBatchRow } from '@/components/scan/ScanBatchModal'
+import { Button, IconButton } from '@/components/ui/button'
 import { useI18n } from '@/lib/i18n'
 import {
   createManifest,
@@ -150,22 +151,16 @@ export function ManifestsPage() {
         <h1 className="text-[22px] font-semibold text-neutral-900 dark:text-neutral-50">
           {t('orders.manifests') || 'Manifestes'}
         </h1>
-        <button
-          type="button"
+        <IconButton
+          icon={<RefreshCw className={cn(loading && 'animate-spin')} />}
+          label="Actualiser"
+          variant="secondary"
           onClick={() => void load()}
-          className="inline-flex size-8 items-center justify-center rounded-lg border border-neutral-200 dark:border-white/10"
-          aria-label="Actualiser"
-        >
-          <RefreshCw className={cn('size-3.5', loading && 'animate-spin')} />
-        </button>
-        <button
-          type="button"
-          onClick={() => void onCreate()}
-          className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-neutral-900 px-3 text-[12px] font-medium text-white dark:bg-white dark:text-neutral-900"
-        >
-          <Plus className="size-3.5" />
+        />
+        <Button type="button" onClick={() => void onCreate()}>
+          <Plus />
           Nouveau manifeste
-        </button>
+        </Button>
         {scanTarget ? (
           <button
             type="button"

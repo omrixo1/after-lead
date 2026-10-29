@@ -19,6 +19,7 @@ import {
   DataTableRow,
   type DataColumn,
 } from '@/components/data-table'
+import { Button } from '@/components/ui/button'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -432,18 +433,18 @@ export function LotsPage() {
             {t('lots.title')}
           </h1>
         </div>
-        <button
+        <Button
           type="button"
+          variant="secondary"
           onClick={() => {
             void load()
             void loadKpis()
           }}
-          className="inline-flex h-10 shrink-0 items-center gap-2 rounded-[10px] border border-neutral-200 bg-white px-3 text-[13px] dark:border-white/10 dark:bg-neutral-900"
           title={t('lots.subtitle')}
         >
-          <RefreshCw className="size-3.5" />
+          <RefreshCw />
           {t('lots.refresh')}
-        </button>
+        </Button>
       </header>
 
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
@@ -544,18 +545,12 @@ export function LotsPage() {
                 <li>{t('lots.emptyStep3')}</li>
               </ol>
               <div className="mt-2 flex flex-wrap justify-center gap-2">
-                <Link
-                  to="/app/settings/livraison"
-                  className="inline-flex h-9 items-center rounded-lg bg-neutral-900 px-3 text-[13px] font-medium text-white dark:bg-white dark:text-neutral-900"
-                >
-                  {t('lots.emptyCtaSettings')}
-                </Link>
-                <Link
-                  to="/app/orders?status=packing"
-                  className="inline-flex h-9 items-center rounded-lg border border-neutral-200 px-3 text-[13px] font-medium dark:border-neutral-700"
-                >
-                  {t('lots.emptyCtaPacking')}
-                </Link>
+                <Button asChild>
+                  <Link to="/app/settings/livraison">{t('lots.emptyCtaSettings')}</Link>
+                </Button>
+                <Button asChild variant="secondary">
+                  <Link to="/app/orders?status=packing">{t('lots.emptyCtaPacking')}</Link>
+                </Button>
               </div>
             </div>
           }

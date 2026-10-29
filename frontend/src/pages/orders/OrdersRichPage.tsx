@@ -59,7 +59,7 @@ import {
 } from '@/pages/orders/order-actions'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
-import { IconButton } from '@/components/ui/button'
+import { Button, IconButton } from '@/components/ui/button'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useI18n, type MessageKey } from '@/lib/i18n'
@@ -443,10 +443,6 @@ function readLs<T>(key: string, fallback: T): T {
   } catch {
     return fallback
   }
-}
-
-function phoneDigits(phone: string) {
-  return phone.replace(/\D/g, '')
 }
 
 function splitMoney(value: string) {
@@ -1437,17 +1433,6 @@ export function OrdersRichPage() {
   const pageRows = useMemo(() => {
     return orders
   }, [orders])
-
-  /** Fréquence téléphone sur la page → clients récurrents / doublons. */
-  const phoneOrderCounts = useMemo(() => {
-    const map = new Map<string, number>()
-    for (const o of pageRows) {
-      const key = phoneDigits(o.phone)
-      if (!key) continue
-      map.set(key, (map.get(key) ?? 0) + 1)
-    }
-    return map
-  }, [pageRows])
 
   /** Grouper par lot sur Prêt ; aussi En préparation dès qu’un lot est présent. */
   const readyLotGroups = useMemo(() => {
@@ -2842,39 +2827,37 @@ export function OrdersRichPage() {
   return (
     <PageShell className={dt.primary} style={dtFont}>
       {/* Top actions */}
-      <div className="mb-3 flex shrink-0 flex-wrap items-center justify-between gap-2">
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <IconButton
-              icon={
-                <RefreshCw
-                  className={cn('size-4', reloading && 'animate-spin motion-reduce:animate-none')}
-                />
-              }
-              label={t('orders.reload')}
-              variant="ghost"
-              size="icon-sm"
-              onClick={reload}
-              className="text-neutral-500 dark:text-neutral-400"
-            />
-          </TooltipTrigger>
-          <TooltipContent>{t('orders.updatedAgo', { count: updatedAgo })}</TooltipContent>
-        </Tooltip>
+      <div className="mb-3 flex shrink-0 flex-wrap items-center justify-end gap-2">
         <div className="flex items-center gap-1.5">
-          <button
-            type="button"
-            onClick={() => setCreateOpen(true)}
-            className="inline-flex h-10 items-center gap-1.5 rounded-lg bg-neutral-900 px-3 text-[13px] font-medium text-white hover:bg-neutral-800 dark:bg-neutral-100 dark:text-neutral-900 dark:hover:bg-white"
-          >
-            <Plus className="size-3.5" />
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <IconButton
+                icon={
+                  <RefreshCw
+                    className={cn('size-3.5', reloading && 'animate-spin motion-reduce:animate-none')}
+                  />
+                }
+                label={t('orders.reload')}
+                variant="ghost"
+                size="icon"
+                onClick={reload}
+                className="text-neutral-500 dark:text-neutral-400"
+              />
+            </TooltipTrigger>
+            <TooltipContent>{t('orders.updatedAgo', { count: updatedAgo })}</TooltipContent>
+          </Tooltip>
+          <Button type="button" onClick={() => setCreateOpen(true)}>
+            <Plus />
             {t('orders.create')}
-          </button>
+          </Button>
           <DropdownMenu>
-            <DropdownMenuTrigger
-              className="inline-flex size-10 items-center justify-center rounded-lg border border-neutral-200 bg-white text-neutral-600 hover:bg-neutral-50 dark:border-white/10 dark:bg-white/[0.04] dark:text-neutral-300"
-              aria-label={t('orders.actionsCol')}
-            >
-              <MoreHorizontal className="size-4" />
+            <DropdownMenuTrigger asChild>
+              <IconButton
+                icon={<MoreHorizontal />}
+                label={t('orders.actionsCol')}
+                variant="secondary"
+                size="icon"
+              />
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
               <DropdownMenuItem>{t('orders.export')}</DropdownMenuItem>
@@ -3026,7 +3009,7 @@ export function OrdersRichPage() {
 
         {/* Toolbar */}
         <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-neutral-200 px-3 py-2.5 dark:border-white/[0.08]">
-          <label className="flex h-10 min-w-[200px] flex-1 items-center gap-2 rounded-[10px] border border-neutral-200 bg-neutral-50 px-3 focus-within:border-neutral-300 focus-within:bg-white dark:border-white/10 dark:bg-white/[0.04] dark:focus-within:bg-white/[0.06]">
+          <label className="flex h-8 min-w-[200px] flex-1 items-center gap-2 rounded-lg border border-neutral-200 bg-neutral-50 px-3 focus-within:border-neutral-300 focus-within:bg-white dark:border-white/10 dark:bg-white/[0.04] dark:focus-within:bg-white/[0.06]">
             <Search className="size-3.5 shrink-0 text-neutral-400" />
             <input
               ref={searchRef}
@@ -3037,21 +3020,20 @@ export function OrdersRichPage() {
             />
           </label>
           <Popover open={filtersOpen} onOpenChange={setFiltersOpen}>
-            <PopoverTrigger
-              className={cn(
-                'inline-flex h-10 items-center gap-1.5 rounded-[10px] border px-2.5 text-[13px] font-medium',
-                filterChips.length
-                  ? 'border-neutral-900 bg-neutral-900 text-white dark:border-white dark:bg-white dark:text-neutral-900'
-                  : 'border-neutral-200 bg-white text-neutral-700 dark:border-white/10 dark:bg-white/[0.04] dark:text-neutral-200',
-              )}
-            >
-              <Filter className="size-3.5" />
-              {t('orders.filters')}
-              {filterChips.length ? (
-                <span className="inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-white/20 px-1.5 text-[11px] font-semibold tabular-nums dark:bg-black/10">
-                  {filterChips.length}
-                </span>
-              ) : null}
+            <PopoverTrigger asChild>
+              <Button
+                type="button"
+                variant={filterChips.length ? 'primary' : 'secondary'}
+                aria-expanded={filtersOpen}
+              >
+                <Filter />
+                {t('orders.filters')}
+                {filterChips.length ? (
+                  <span className="inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-white/20 px-1.5 text-[11px] font-semibold tabular-nums dark:bg-black/10">
+                    {filterChips.length}
+                  </span>
+                ) : null}
+              </Button>
             </PopoverTrigger>
             <PopoverContent align="start" className="w-72 gap-2 p-3">
               <div className="text-[12px] font-semibold uppercase tracking-wide text-neutral-500">
@@ -3155,16 +3137,15 @@ export function OrdersRichPage() {
           ) : null}
           <div className="ms-auto flex shrink-0 items-center gap-1.5">
             {stagePrimaryLabel() ? (
-              <button
+              <Button
                 type="button"
                 disabled={
                   (stage === 'ready' && (pickupBusy || !token)) ||
                   (stage === 'confirmed' || stage === 'stock' ? shipBusy : false)
                 }
                 onClick={() => void runStagePrimaryAction()}
-                className="inline-flex h-10 items-center gap-1.5 rounded-lg bg-neutral-900 px-3 text-[13px] font-medium text-white disabled:opacity-40 dark:bg-white dark:text-neutral-900"
               >
-                {(stage === 'packing' || stage === 'ready') && <ScanLine className="size-3.5" />}
+                {(stage === 'packing' || stage === 'ready') && <ScanLine />}
                 {stagePrimaryLabel()}
                 {stage === 'packing' && scanBatchRows.length > 0 ? (
                   <span className="rounded-md bg-white/20 px-1.5 text-[11px] tabular-nums dark:bg-black/10">
@@ -3176,11 +3157,11 @@ export function OrdersRichPage() {
                     {pickupScanRows.length}
                   </span>
                 ) : null}
-              </button>
+              </Button>
             ) : null}
             <DropdownMenu>
               <DropdownMenuTrigger
-                className="inline-flex size-10 items-center justify-center rounded-lg border border-neutral-200 bg-white text-neutral-500 hover:bg-neutral-50 dark:border-white/10 dark:bg-white/[0.04] dark:text-neutral-400"
+                className="inline-flex size-8 items-center justify-center rounded-lg border border-neutral-200 bg-white text-neutral-500 hover:bg-neutral-100 dark:border-white/10 dark:bg-white/[0.04] dark:text-neutral-400 dark:hover:bg-white/10"
                 aria-label={t('orders.viewMenu')}
               >
                 <LayoutGrid className="size-3.5" />
@@ -3417,13 +3398,9 @@ export function OrdersRichPage() {
                 </div>
                 <p className="text-[14px] font-medium text-neutral-700 dark:text-neutral-200">{t('orders.emptyTab')}</p>
                 {stagePrimaryLabel() ? (
-                  <button
-                    type="button"
-                    onClick={() => void runStagePrimaryAction()}
-                    className="inline-flex h-9 items-center rounded-[10px] bg-neutral-900 px-3 text-[13px] font-medium text-white dark:bg-white dark:text-neutral-900"
-                  >
+                  <Button type="button" onClick={() => void runStagePrimaryAction()}>
                     {stagePrimaryLabel()}
-                  </button>
+                  </Button>
                 ) : null}
               </div>
             )
@@ -3555,9 +3532,6 @@ export function OrdersRichPage() {
             const order = item.order
             const money = splitMoney(order.total)
             const extra = Math.max(0, order.products.length - 1)
-            const phoneKey = phoneDigits(order.phone)
-            const samePhoneCount = phoneKey ? (phoneOrderCounts.get(phoneKey) ?? 1) : 1
-            const isReturning = samePhoneCount >= 2
             const productItems = order.products.filter((p) => p.name !== '…')
             const highlighted = highlightedIds.has(order.internalId)
             const fresh = freshRowIds.has(order.internalId)
@@ -3614,8 +3588,6 @@ export function OrdersRichPage() {
                       <EntityCell
                         name={order.customer}
                         className={cn(groupKey && 'ps-6')}
-                        ring={isReturning}
-                        ringTitle={`Client récurrent (${samePhoneCount} commandes)`}
                         onClick={() => openOrderDrawer(order.internalId)}
                         flags={
                           <FlagIcons>
@@ -3639,16 +3611,6 @@ export function OrdersRichPage() {
                                 <TooltipContent>
                                   {t('orders.badge.reprinted', { count: order.printCount ?? 0 })}
                                 </TooltipContent>
-                              </Tooltip>
-                            ) : null}
-                            {samePhoneCount >= 2 ? (
-                              <Tooltip>
-                                <TooltipTrigger asChild>
-                                  <span className="inline-flex size-4 items-center justify-center rounded-full bg-amber-100 text-[9px] font-bold text-amber-800 dark:bg-amber-950/50 dark:text-amber-200">
-                                    ×{samePhoneCount}
-                                  </span>
-                                </TooltipTrigger>
-                                <TooltipContent>{`Doublon possible — ${samePhoneCount} commandes même numéro`}</TooltipContent>
                               </Tooltip>
                             ) : null}
                             {order.status === 'stock' ? (
@@ -4408,11 +4370,10 @@ export function OrdersRichPage() {
                       })}
                 </button>
               ) : (
-                <button
+                <Button
                   type="button"
                   disabled={shipBusy || prepareBlockers.length > 0 || preparePrereqLoading}
                   onClick={() => void runPrepareJob()}
-                  className="inline-flex h-8 items-center rounded-lg bg-neutral-900 px-3 text-[13px] font-medium text-white disabled:opacity-50 dark:bg-neutral-100 dark:text-neutral-900"
                 >
                   {shipBusy
                     ? prepareProgress?.phase === 'checking'
@@ -4421,7 +4382,7 @@ export function OrdersRichPage() {
                     : t('orders.prepare.send', {
                         count: summarizePreview(preparePreview).ready || matchingTotal || selected.size,
                       })}
-                </button>
+                </Button>
               )}
             </div>
           </DialogFooter>
@@ -4491,24 +4452,19 @@ export function OrdersRichPage() {
             </DialogDescription>
           </DialogHeader>
           <DialogFooter className="gap-2 sm:justify-end">
-            <button
-              type="button"
-              onClick={() => setConfirmMarkPacked(false)}
-              className="inline-flex h-8 items-center rounded-lg border border-neutral-200 px-3 text-[13px] dark:border-white/10"
-            >
+            <Button type="button" variant="secondary" onClick={() => setConfirmMarkPacked(false)}>
               Annuler
-            </button>
-            <button
+            </Button>
+            <Button
               type="button"
               disabled={shipBusy}
               onClick={() => {
                 setConfirmMarkPacked(false)
                 void shipMarkPacked()
               }}
-              className="inline-flex h-8 items-center rounded-lg bg-neutral-900 px-3 text-[13px] font-medium text-white dark:bg-white dark:text-neutral-900"
             >
               Confirmer
-            </button>
+            </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
@@ -4689,21 +4645,12 @@ export function OrdersRichPage() {
             </div>
           </div>
           <DialogFooter className="mt-4">
-            <button
-              type="button"
-              onClick={() => setCreateOpen(false)}
-              className="inline-flex h-8 items-center rounded-lg border border-neutral-200 px-3 text-[13px] font-medium dark:border-neutral-700"
-            >
+            <Button type="button" variant="secondary" onClick={() => setCreateOpen(false)}>
               {t('common.cancel')}
-            </button>
-            <button
-              type="button"
-              disabled={creating}
-              onClick={() => void submitCreate()}
-              className="inline-flex h-8 items-center rounded-lg bg-neutral-900 px-3 text-[13px] font-medium text-white hover:bg-neutral-800 disabled:opacity-50 dark:bg-neutral-100 dark:text-neutral-900"
-            >
+            </Button>
+            <Button type="button" disabled={creating} onClick={() => void submitCreate()}>
               {t('orders.create')}
-            </button>
+            </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
@@ -4840,21 +4787,12 @@ export function OrdersRichPage() {
             ))}
           </div>
           <DialogFooter>
-            <button
-              type="button"
-              className="inline-flex h-8 items-center rounded-lg border border-neutral-200 px-3 text-[13px] font-medium dark:border-neutral-700"
-              onClick={() => setReturnDialog(null)}
-            >
+            <Button type="button" variant="secondary" onClick={() => setReturnDialog(null)}>
               Annuler
-            </button>
-            <button
-              type="button"
-              disabled={returnSaving}
-              onClick={() => void confirmReturns()}
-              className="inline-flex h-8 items-center rounded-lg bg-neutral-900 px-3 text-[13px] font-medium text-white disabled:opacity-50 dark:bg-neutral-100 dark:text-neutral-900"
-            >
+            </Button>
+            <Button type="button" disabled={returnSaving} onClick={() => void confirmReturns()}>
               {returnSaving ? 'Enregistrement…' : 'Confirmer le retour'}
-            </button>
+            </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>

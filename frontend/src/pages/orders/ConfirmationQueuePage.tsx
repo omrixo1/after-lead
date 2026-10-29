@@ -2096,20 +2096,17 @@ export function ConfirmationQueuePage() {
                       placeholder="Adresse"
                       className="h-10 min-w-52 flex-1 rounded-lg border border-neutral-200 px-2.5 text-[13px] outline-none dark:border-white/10 dark:bg-white/[0.04]"
                     />
-                    <button
-                      type="button"
-                      onClick={saveAddress}
-                      className="inline-flex h-10 items-center rounded-lg bg-neutral-900 px-3 text-[13px] font-medium text-white dark:bg-neutral-100 dark:text-neutral-900"
-                    >
+                    <Button type="button" size="lg" onClick={saveAddress}>
                       Enregistrer
-                    </button>
-                    <button
+                    </Button>
+                    <Button
                       type="button"
+                      size="lg"
+                      variant="secondary"
                       onClick={() => setAddressEditing(false)}
-                      className="inline-flex h-10 items-center rounded-lg border border-neutral-200 px-3 text-[13px] dark:border-white/10"
                     >
                       Annuler
-                    </button>
+                    </Button>
                   </div>
                 ) : (
                   <button

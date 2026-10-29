@@ -47,6 +47,7 @@ import {
 } from '@/lib/shipping-lots-api'
 import { ApiError } from '@/lib/api'
 import { buildLotLabelHtml, printLotLabelHtml } from '@/print/build-lot-label-html'
+import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import { useFreshIds } from '@afterlead/ui'
 import { useI18n } from '@/lib/i18n'
@@ -709,22 +710,24 @@ export function ScanBatchModal({
               </p>
             ) : null}
           </div>
-          <button
+          <Button
             type="button"
+            size="sm"
+            variant="secondary"
             onClick={() => setCamera((v) => !v)}
-            className="inline-flex h-9 items-center gap-1 rounded-lg border border-neutral-200 px-2.5 text-[12px] dark:border-white/10"
           >
             <Camera className="size-3.5" />
             {camera ? 'Fermer' : 'Caméra'}
-          </button>
-          <button
+          </Button>
+          <Button
             type="button"
+            size="icon"
+            variant="secondary"
             onClick={requestClose}
-            className="inline-flex size-9 items-center justify-center rounded-lg border border-neutral-200 dark:border-white/10"
             aria-label="Fermer"
           >
             <X className="size-4" />
-          </button>
+          </Button>
         </div>
 
         {/* Scan zone */}
@@ -888,50 +891,48 @@ export function ScanBatchModal({
           <div className="flex flex-wrap items-center gap-2">
             {mode === 'pack' ? (
               <>
-                <button
+                <Button
                   type="button"
                   disabled={busy || okIds.length === 0}
                   onClick={() => void runAction('mark_ready')}
-                  className="inline-flex h-9 items-center rounded-lg bg-neutral-900 px-3 text-[13px] font-medium text-white disabled:opacity-40 dark:bg-white dark:text-neutral-900"
                 >
                   Envoyer en Prêt à expédier ({okIds.length})
-                </button>
-                <button
+                </Button>
+                <Button
                   type="button"
+                  variant="secondary"
                   disabled={busy || okIds.length === 0}
                   onClick={() => void runAction('reprint')}
-                  className="inline-flex h-9 items-center rounded-lg border border-neutral-200 px-3 text-[13px] font-medium disabled:opacity-40 dark:border-white/10"
                 >
                   Réimprimer les bordereaux ({okIds.length})
-                </button>
-                <button
+                </Button>
+                <Button
                   type="button"
+                  variant="secondary"
                   disabled={busy || okIds.length === 0}
                   onClick={() => void packThenManifest()}
-                  className="inline-flex h-9 items-center rounded-lg border border-neutral-200 px-3 text-[13px] font-medium disabled:opacity-40 dark:border-white/10"
                 >
                   Ajouter à un manifeste
-                </button>
+                </Button>
               </>
             ) : null}
             {mode === 'manifest' ? (
               <>
-                <button
+                <Button
                   type="button"
                   disabled={busy || !manifestId || (okIds.length === 0 && manifestLots.length === 0)}
                   onClick={() => void validatePickupAndMaybePrint()}
-                  className="inline-flex h-9 items-center rounded-lg bg-neutral-900 px-3 text-[13px] font-medium text-white disabled:opacity-40 dark:bg-white dark:text-neutral-900"
                 >
                   {t('orders.validatePickup')}
-                </button>
-                <button
+                </Button>
+                <Button
                   type="button"
+                  variant="secondary"
                   disabled={busy || okIds.length === 0 || !manifestId}
                   onClick={() => void runAction('add_to_manifest')}
-                  className="inline-flex h-9 items-center rounded-lg border border-neutral-200 px-3 text-[13px] font-medium disabled:opacity-40 dark:border-white/10"
                 >
                   Ajouter au manifeste ({okIds.length})
-                </button>
+                </Button>
                 {verifyRequiredOnPickup && manifestLots.length > 0 ? (
                   <span className="text-[12px] text-amber-800 dark:text-amber-200">
                     Vérification contenu obligatoire
@@ -960,8 +961,9 @@ export function ScanBatchModal({
                   </button>
                 ))}
                 {verifyLotId ? (
-                  <button
+                  <Button
                     type="button"
+                    variant="secondary"
                     disabled={busy || !token}
                     onClick={() => {
                       if (!token) return
@@ -996,10 +998,9 @@ export function ScanBatchModal({
                         })
                         .catch((e) => setActionNotice(userFacingScanError(e)))
                     }}
-                    className="inline-flex h-9 items-center rounded-lg border border-neutral-200 px-3 text-[13px] font-medium disabled:opacity-40 dark:border-white/10"
                   >
                     Terminer contrôle ({verifyScanned.length})
-                  </button>
+                  </Button>
                 ) : null}
                 {verifyResult ? (
                   <span className="text-[12px] text-amber-800 dark:text-amber-200">{verifyResult}</span>
@@ -1008,41 +1009,42 @@ export function ScanBatchModal({
             ) : null}
             {mode === 'returns' ? (
               <>
-                <button
+                <Button
                   type="button"
                   disabled={busy || okIds.length === 0}
                   onClick={() => void runAction('receive_return', { returnMode: 'RETURN_IN' })}
-                  className="inline-flex h-9 items-center rounded-lg bg-neutral-900 px-3 text-[13px] font-medium text-white disabled:opacity-40 dark:bg-white dark:text-neutral-900"
                 >
                   Réceptionner — remis en stock ({okIds.length})
-                </button>
-                <button
+                </Button>
+                <Button
                   type="button"
+                  variant="secondary"
                   disabled={busy || okIds.length === 0}
+                  className="border-red-200 text-red-700 dark:border-red-900/40"
                   onClick={() => void runAction('receive_return', { returnMode: 'DAMAGED' })}
-                  className="inline-flex h-9 items-center rounded-lg border border-red-200 px-3 text-[13px] font-medium text-red-700 disabled:opacity-40 dark:border-red-900/40"
                 >
                   Réceptionner — endommagé ({okIds.length})
-                </button>
+                </Button>
               </>
             ) : null}
-            <button
+            <Button
               type="button"
+              variant="secondary"
               disabled={rows.length === 0}
               onClick={exportCsv}
-              className="inline-flex h-9 items-center rounded-lg border border-neutral-200 px-3 text-[13px] font-medium disabled:opacity-40 dark:border-white/10"
             >
               Exporter la liste
-            </button>
-            <button
+            </Button>
+            <Button
               type="button"
+              variant="secondary"
               disabled={rows.length === 0}
+              className="ms-auto text-neutral-600 dark:text-neutral-300"
               onClick={() => onRowsChange([])}
-              className="ms-auto inline-flex h-9 items-center gap-1 rounded-lg border border-neutral-200 px-3 text-[13px] text-neutral-600 disabled:opacity-40 dark:border-white/10"
             >
               <Trash2 className="size-3.5" />
               Vider la liste
-            </button>
+            </Button>
           </div>
         </div>
         </ScanModalErrorBoundary>
@@ -1076,23 +1078,18 @@ export function ScanBatchModal({
               {counts.ok > 1 ? 's' : ''}. La liste sera conservée si vous rouvrez le scan.
             </p>
             <div className="mt-4 flex justify-end gap-2">
-              <button
-                type="button"
-                onClick={() => setConfirmClose(false)}
-                className="h-9 rounded-lg border border-neutral-200 px-3 text-[13px] dark:border-white/10"
-              >
+              <Button type="button" variant="secondary" onClick={() => setConfirmClose(false)}>
                 Rester
-              </button>
-              <button
+              </Button>
+              <Button
                 type="button"
                 onClick={() => {
                   setConfirmClose(false)
                   onOpenChange(false)
                 }}
-                className="h-9 rounded-lg bg-neutral-900 px-3 text-[13px] font-medium text-white dark:bg-white dark:text-neutral-900"
               >
                 Quitter
-              </button>
+              </Button>
             </div>
           </div>
         </div>
@@ -1111,17 +1108,12 @@ export function ScanBatchModal({
               {capacityFull.lot.ref} · {t('lots.capacityFullAction')}
             </p>
             <div className="mt-4 flex justify-end gap-2">
-              <button
-                type="button"
-                onClick={() => setCapacityFull(null)}
-                className="h-9 rounded-lg border border-neutral-200 px-3 text-[13px] dark:border-white/10"
-              >
+              <Button type="button" variant="secondary" onClick={() => setCapacityFull(null)}>
                 {t('lots.cancel')}
-              </button>
-              <button
+              </Button>
+              <Button
                 type="button"
                 disabled={busy || !token}
-                className="h-9 rounded-lg bg-neutral-900 px-3 text-[13px] font-medium text-white dark:bg-white dark:text-neutral-900"
                 onClick={() => {
                   if (!token || !capacityFull) return
                   const pending = capacityFull.pendingOrderId
@@ -1176,7 +1168,7 @@ export function ScanBatchModal({
                 }}
               >
                 {t('lots.capacityFullAction')}
-              </button>
+              </Button>
             </div>
           </div>
         </div>
@@ -1204,17 +1196,12 @@ export function ScanBatchModal({
             </label>
             <p className="mt-1 text-[11px] text-neutral-500">{t('lots.lotCapacityOverrideHelp')}</p>
             <div className="mt-4 flex justify-end gap-2">
-              <button
-                type="button"
-                onClick={() => setNewLotPrompt(false)}
-                className="h-9 rounded-lg border border-neutral-200 px-3 text-[13px] dark:border-white/10"
-              >
+              <Button type="button" variant="secondary" onClick={() => setNewLotPrompt(false)}>
                 {t('lots.cancel')}
-              </button>
-              <button
+              </Button>
+              <Button
                 type="button"
                 disabled={busy || !token}
-                className="h-9 rounded-lg bg-neutral-900 px-3 text-[13px] font-medium text-white dark:bg-white dark:text-neutral-900"
                 onClick={() => {
                   if (!token) return
                   const trimmed = newLotCapacity.trim()
@@ -1242,7 +1229,7 @@ export function ScanBatchModal({
                 }}
               >
                 {t('lots.newLotTitle')}
-              </button>
+              </Button>
             </div>
           </div>
         </div>
@@ -1254,10 +1241,10 @@ export function ScanBatchModal({
             <p className="text-[13px] font-medium">
               {t('lots.printBordereauxToast', { ref: printBordereauxToast.ref })}
             </p>
-            <button
+            <Button
               type="button"
+              size="sm"
               disabled={busy || !token}
-              className="h-8 rounded-lg bg-neutral-900 px-3 text-[12px] font-medium text-white dark:bg-white dark:text-neutral-900"
               onClick={() => {
                 if (!token || !printBordereauxToast) return
                 const ids = printBordereauxToast.orderIds
@@ -1272,7 +1259,7 @@ export function ScanBatchModal({
               }}
             >
               {t('lots.reprintAllLabels')}
-            </button>
+            </Button>
             <button
               type="button"
               className="h-8 rounded-lg px-2 text-[12px] text-neutral-500 hover:underline"
@@ -1308,17 +1295,12 @@ export function ScanBatchModal({
               />
             </label>
             <div className="mt-4 flex justify-end gap-2">
-              <button
-                type="button"
-                onClick={() => setCloseLotPrompt(false)}
-                className="h-9 rounded-lg border border-neutral-200 px-3 text-[13px] dark:border-white/10"
-              >
+              <Button type="button" variant="secondary" onClick={() => setCloseLotPrompt(false)}>
                 {t('lots.cancel')}
-              </button>
-              <button
+              </Button>
+              <Button
                 type="button"
                 disabled={busy || !token}
-                className="h-9 rounded-lg bg-neutral-900 px-3 text-[13px] font-medium text-white dark:bg-white dark:text-neutral-900"
                 onClick={() => {
                   if (!token || !currentLot) return
                   const lotId = currentLot.id
@@ -1355,7 +1337,7 @@ export function ScanBatchModal({
                 }}
               >
                 {t('lots.closeAndPrint')}
-              </button>
+              </Button>
             </div>
           </div>
         </div>

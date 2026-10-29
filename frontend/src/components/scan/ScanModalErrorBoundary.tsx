@@ -1,5 +1,7 @@
 import { Component, type ReactNode } from 'react'
 
+import { Button } from '@/components/ui/button'
+
 type ScanRowView = {
   id: string
   raw: string
@@ -35,16 +37,15 @@ export class ScanModalErrorBoundary extends Component<Props, State> {
           <p className="text-[15px] font-semibold text-neutral-900 dark:text-neutral-50">
             Le scanner a rencontré un problème
           </p>
-          <button
+          <Button
             type="button"
-            className="inline-flex h-9 items-center rounded-lg bg-neutral-900 px-3 text-[13px] font-medium text-white dark:bg-white dark:text-neutral-900"
             onClick={() => {
               this.props.onRetry?.()
               this.setState({ failed: false })
             }}
           >
             Réessayer
-          </button>
+          </Button>
         </div>
         <ul className="min-h-0 flex-1 overflow-auto px-4 py-2 text-[13px]">
           {rows.length === 0 ? (

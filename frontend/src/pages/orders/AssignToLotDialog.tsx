@@ -13,6 +13,7 @@ import {
 import type { ShippingSettings } from '@/lib/shipping-api'
 import { printLabelsFromClick } from '@/lib/shipping-api'
 import { buildLotLabelHtml, printLotLabelHtml } from '@/print/build-lot-label-html'
+import { Button } from '@/components/ui/button'
 import {
   Dialog,
   DialogContent,
@@ -434,51 +435,36 @@ export function AssignToLotDialog({
         <DialogFooter className="gap-2 border-t border-neutral-200 px-4 py-3 dark:border-white/10">
           {step === 'conflict' ? (
             <>
-              <button
-                type="button"
-                disabled={busy}
-                className="inline-flex h-9 items-center rounded-lg border border-neutral-200 px-3 text-[13px] dark:border-white/10"
-                onClick={() => onOpenChange(false)}
-              >
+              <Button type="button" variant="secondary" disabled={busy} onClick={() => onOpenChange(false)}>
                 {t('common.cancel')}
-              </button>
-              <button
-                type="button"
-                disabled={busy}
-                className="inline-flex h-9 items-center rounded-lg bg-neutral-900 px-3 text-[13px] font-medium text-white dark:bg-white dark:text-neutral-900"
-                onClick={() => void onConfirmSplit()}
-              >
+              </Button>
+              <Button type="button" disabled={busy} onClick={() => void onConfirmSplit()}>
                 {t('lots.assignSplitByCarrier')}
-              </button>
+              </Button>
             </>
           ) : (
             <>
               {conflict ? (
-                <button
+                <Button
                   type="button"
+                  variant="secondary"
                   disabled={busy}
-                  className="me-auto inline-flex h-9 items-center rounded-lg border border-neutral-200 px-3 text-[13px] dark:border-white/10"
+                  className="me-auto"
                   onClick={() => setStep('conflict')}
                 >
                   {t('lots.assignBack')}
-                </button>
+                </Button>
               ) : null}
-              <button
-                type="button"
-                disabled={busy}
-                className="inline-flex h-9 items-center rounded-lg border border-neutral-200 px-3 text-[13px] dark:border-white/10"
-                onClick={() => onOpenChange(false)}
-              >
+              <Button type="button" variant="secondary" disabled={busy} onClick={() => onOpenChange(false)}>
                 {t('common.cancel')}
-              </button>
-              <button
+              </Button>
+              <Button
                 type="button"
                 disabled={busy || !activeGroup || !!capacityBlock}
-                className="inline-flex h-9 items-center rounded-lg bg-neutral-900 px-3 text-[13px] font-medium text-white disabled:opacity-40 dark:bg-white dark:text-neutral-900"
                 onClick={() => void onConfirmSingle()}
               >
                 {busy ? '…' : t('lots.assignConfirm')}
-              </button>
+              </Button>
             </>
           )}
         </DialogFooter>
