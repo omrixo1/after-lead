@@ -1,10 +1,34 @@
-import { useCallback, useEffect, useState } from 'react'
-import { Link, useSearchParams } from 'react-router-dom'
-import { Package, RefreshCw, ScanLine, X } from 'lucide-react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
+import {
+  MoreHorizontal,
+  Package,
+  Printer,
+  RefreshCw,
+  ScanLine,
+  Search,
+  Truck,
+} from 'lucide-react'
 
 import { useAuth } from '@/auth/auth-context'
 import type { MembershipRole } from '@/auth/types'
-import { useI18n } from '@/lib/i18n'
+import {
+  CellDate,
+  DataTable,
+  DataTableCell,
+  DataTableRow,
+  type DataColumn,
+} from '@/components/data-table'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu'
+import { appLogoBg, appLogoSrc } from '@/lib/apps-logos'
+import { fetchWarehouses, type WarehouseRow } from '@/lib/inventory-api'
+import { useI18n, type MessageKey } from '@/lib/i18n'
 import {
   attachOrdersToLot,
   cancelShipmentLot,
@@ -17,13 +41,20 @@ import {
   type ShipmentLotRow,
   type ShipmentLotStatus,
 } from '@/lib/shipping-lots-api'
-import { fetchShippingSettings, printLabelsFromClick } from '@/lib/shipping-api'
+import {
+  fetchCarrierAccounts,
+  fetchShippingSettings,
+  printLabelsFromClick,
+  type CarrierAccount,
+} from '@/lib/shipping-api'
+import { cn } from '@/lib/utils'
 import { canManualLotAttach } from '@/pages/orders/assign-to-lot'
-import { LotGroupHeaderBar, formatLotCod } from '@/pages/orders/LotGroupHeader'
+import { LotDrawer } from '@/pages/orders/LotDrawer'
+import { formatLotCod } from '@/pages/orders/LotGroupHeader'
+import { Avatar } from '@/pages/settings/SettingsUsersPage'
 import { buildLotLabelHtml, printLotLabelHtml } from '@/print/build-lot-label-html'
 
-const STATUSES: Array<ShipmentLotStatus | ''> = [
-  '',
+const LOT_STATUSES: ShipmentLotStatus[] = [
   'OPEN',
   'CLOSED',
   'HANDED_OVER',
@@ -31,40 +62,66 @@ const STATUSES: Array<ShipmentLotStatus | ''> = [
   'CANCELLED',
 ]
 
-function money(n: number | null | undefined, locale: string, currency = 'TND') {
-  if (n == null) return '—'
-  return formatLotCod(n, locale, currency)
+type DatePreset = 'all' | 'today' | '7d' | '30d'
+
+function startOfLocalDay(d = new Date()) {
+  return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime()
 }
 
-function parcelsLabel(
+function inDatePreset(iso: string, preset: DatePreset) {
+  if (preset === 'all') return true
+  const t = new Date(iso).getTime()
+  if (!Number.isFinite(t)) return false
+  const start = startOfLocalDay()
+  if (preset === 'today') return t >= start
+  if (preset === '7d') return t >= start - 6 * 86_400_000
+  return t >= start - 29 * 86_400_000
+}
+
+function parcelsCell(
   orderCount: number,
   capacity: number | null | undefined,
-  t: (k: never, vars?: Record<string, string | number>) => string,
+  boxCount: number,
+  t: (k: MessageKey, vars?: Record<string, string | number>) => string,
 ) {
-  if (capacity == null || capacity <= 0) {
-    return t('lots.parcelsCount' as never, { count: orderCount })
+  const parcels =
+    capacity == null || capacity <= 0
+      ? t('lots.parcelsCount', { count: orderCount })
+      : t('lots.parcelsCountOf', { count: orderCount, capacity })
+  if (boxCount > 1) {
+    return `${parcels} · ${t('lots.cartonsCount', { count: boxCount })}`
   }
-  return t('lots.parcelsCountOf' as never, { count: orderCount, capacity })
+  return parcels
 }
 
-function timelineLabel(action: string, t: (k: never) => string) {
-  const key = `lots.timeline.${action.replace(/\./g, '_')}` as never
-  const translated = t(key)
-  return translated === key ? action : translated
+function formatLotDate(iso: string, locale: string) {
+  try {
+    return new Date(iso).toLocaleString(
+      locale === 'ar' ? 'ar-TN' : locale === 'en' ? 'en-GB' : 'fr-TN',
+      { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' },
+    )
+  } catch {
+    return iso
+  }
 }
 
 export function LotsPage() {
   const { t, locale } = useI18n()
+  const navigate = useNavigate()
   const { token, user } = useAuth()
   const membershipRole = (user?.membershipRole ?? null) as MembershipRole | null
-  const [searchParams] = useSearchParams()
+  const [searchParams, setSearchParams] = useSearchParams()
   const [items, setItems] = useState<ShipmentLotRow[]>([])
+  const [kpiItems, setKpiItems] = useState<ShipmentLotRow[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [status, setStatus] = useState<ShipmentLotStatus | ''>('')
+  const [carrierFilter, setCarrierFilter] = useState<string>('')
+  const [warehouseFilter, setWarehouseFilter] = useState<string>('')
+  const [datePreset, setDatePreset] = useState<DatePreset>('all')
   const [q, setQ] = useState('')
+  const [qDebounced, setQDebounced] = useState('')
   const [detail, setDetail] = useState<ShipmentLotRow | null>(null)
-  const [expandedIds, setExpandedIds] = useState<Set<string>>(() => new Set())
   const [busyId, setBusyId] = useState<string | null>(null)
   const [closePrompt, setClosePrompt] = useState<ShipmentLotRow | null>(null)
   const [closeBoxCount, setCloseBoxCount] = useState(1)
@@ -77,13 +134,36 @@ export function LotsPage() {
   const [cartonManualReason, setCartonManualReason] = useState('')
   const [reprintPrompt, setReprintPrompt] = useState<ShipmentLotRow | null>(null)
   const [allowManualAgents, setAllowManualAgents] = useState(false)
+  const [carriers, setCarriers] = useState<CarrierAccount[]>([])
+  const [warehouses, setWarehouses] = useState<WarehouseRow[]>([])
   const canAddOrdersManual = canManualLotAttach(membershipRole, allowManualAgents)
+
+  useEffect(() => {
+    const handle = window.setTimeout(() => setQDebounced(q.trim()), 250)
+    return () => window.clearTimeout(handle)
+  }, [q])
 
   useEffect(() => {
     if (!token) return
     void fetchShippingSettings(token)
       .then((s) => setAllowManualAgents(s.lotsAllowManualAttachForAgents === true))
       .catch(() => setAllowManualAgents(false))
+    void fetchCarrierAccounts(token)
+      .then((res) => setCarriers(res.items.filter((a) => a.active !== false)))
+      .catch(() => setCarriers([]))
+    void fetchWarehouses(token)
+      .then((rows) => setWarehouses(rows))
+      .catch(() => setWarehouses([]))
+  }, [token])
+
+  const loadKpis = useCallback(async () => {
+    if (!token) return
+    try {
+      const res = await listShipmentLots(token)
+      setKpiItems(res.items)
+    } catch {
+      /* KPI best-effort */
+    }
   }, [token])
 
   const load = useCallback(async () => {
@@ -93,7 +173,14 @@ export function LotsPage() {
     try {
       const res = await listShipmentLots(token, {
         status: status || undefined,
-        q: q.trim() || undefined,
+        q: qDebounced || undefined,
+        carrierAccountId:
+          carrierFilter === ''
+            ? undefined
+            : carrierFilter === 'none'
+              ? null
+              : carrierFilter,
+        warehouseId: warehouseFilter || undefined,
       })
       setItems(res.items)
     } catch (e) {
@@ -101,11 +188,15 @@ export function LotsPage() {
     } finally {
       setLoading(false)
     }
-  }, [token, status, q])
+  }, [token, status, qDebounced, carrierFilter, warehouseFilter])
 
   useEffect(() => {
     void load()
   }, [load])
+
+  useEffect(() => {
+    void loadKpis()
+  }, [loadKpis])
 
   useEffect(() => {
     const lotId = searchParams.get('lot')
@@ -114,16 +205,64 @@ export function LotsPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- open once from QR
   }, [searchParams, token])
 
+  const visibleItems = useMemo(
+    () => items.filter((lot) => inDatePreset(lot.createdAt, datePreset)),
+    [items, datePreset],
+  )
+
+  const kpis = useMemo(() => {
+    const source = kpiItems.length ? kpiItems : items
+    const todayStart = startOfLocalDay()
+    let open = 0
+    let closed = 0
+    let handedToday = 0
+    let parcels = 0
+    for (const lot of source) {
+      if (lot.status === 'OPEN') open += 1
+      if (lot.status === 'CLOSED') closed += 1
+      if (
+        lot.status === 'HANDED_OVER' &&
+        lot.handedOverAt &&
+        new Date(lot.handedOverAt).getTime() >= todayStart
+      ) {
+        handedToday += 1
+      }
+      if (lot.status !== 'CANCELLED') parcels += lot.orderCount
+    }
+    return { open, closed, handedToday, parcels }
+  }, [kpiItems, items])
+
   async function openDetail(id: string) {
     if (!token) return
     setBusyId(id)
     try {
-      setDetail(await getShipmentLot(token, id))
+      const full = await getShipmentLot(token, id)
+      setDetail(full)
+      setSearchParams(
+        (prev) => {
+          const next = new URLSearchParams(prev)
+          next.set('lot', id)
+          return next
+        },
+        { replace: true },
+      )
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Erreur')
     } finally {
       setBusyId(null)
     }
+  }
+
+  function closeDetail() {
+    setDetail(null)
+    setSearchParams(
+      (prev) => {
+        const next = new URLSearchParams(prev)
+        next.delete('lot')
+        return next
+      },
+      { replace: true },
+    )
   }
 
   async function onPrint(lot: ShipmentLotRow) {
@@ -134,6 +273,7 @@ export function LotsPage() {
       printLotLabelHtml(buildLotLabelHtml(data))
       setReprintPrompt(null)
       await load()
+      await loadKpis()
       if (detail?.id === lot.id) setDetail(await getShipmentLot(token, lot.id))
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Impression impossible')
@@ -146,9 +286,7 @@ export function LotsPage() {
     if (!token) return
     setBusyId(lot.id)
     try {
-      const full = lot.orders?.length
-        ? lot
-        : await getShipmentLot(token, lot.id)
+      const full = lot.orders?.length ? lot : await getShipmentLot(token, lot.id)
       const ids = (full.orders ?? []).map((o) => o.id)
       if (!ids.length) {
         setError(t('lots.noOrders'))
@@ -181,6 +319,7 @@ export function LotsPage() {
         printLotLabelHtml(buildLotLabelHtml(data))
       }
       await load()
+      await loadKpis()
       if (detail?.id === lot.id) setDetail(await getShipmentLot(token, lot.id))
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Fermeture impossible')
@@ -196,6 +335,7 @@ export function LotsPage() {
     try {
       await cancelShipmentLot(token, lot.id)
       await load()
+      await loadKpis()
       if (detail?.id === lot.id) setDetail(await getShipmentLot(token, lot.id))
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Annulation impossible')
@@ -211,6 +351,7 @@ export function LotsPage() {
       const updated = await removeOrdersFromLot(token, lotId, { orderIds: [orderId] })
       setDetail(updated)
       await load()
+      await loadKpis()
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Retrait impossible')
     } finally {
@@ -237,6 +378,7 @@ export function LotsPage() {
       setCartonRemove(null)
       setDetail(updated)
       await load()
+      await loadKpis()
       setReprintPrompt(updated)
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Retrait impossible')
@@ -262,6 +404,7 @@ export function LotsPage() {
       })
       setDetail(updated)
       await load()
+      await loadKpis()
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Ajout impossible')
     } finally {
@@ -269,348 +412,333 @@ export function LotsPage() {
     }
   }
 
+  const columns: DataColumn[] = [
+    { id: 'ref', width: '140px', header: t('lots.col.ref'), sticky: true },
+    { id: 'status', width: '110px', header: t('lots.col.status') },
+    { id: 'carrier', width: '160px', header: t('lots.col.carrier') },
+    { id: 'warehouse', width: '140px', header: t('lots.col.warehouse') },
+    { id: 'parcels', width: '120px', header: t('lots.col.parcels') },
+    { id: 'cod', width: '120px', align: 'end', header: t('lots.col.cod') },
+    { id: 'createdBy', width: '140px', header: t('lots.col.createdBy') },
+    { id: 'date', width: '120px', header: t('lots.col.date') },
+    { id: 'actions', width: '200px', header: <span className="sr-only">{t('orders.actionsCol')}</span> },
+  ]
+
   return (
     <div className="flex h-full min-h-0 flex-col gap-4 p-5">
       <header className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h1 className="text-[20px] font-semibold tracking-[-0.02em] text-neutral-900 dark:text-white">
+        <div className="min-w-0">
+          <h1 className="truncate text-[20px] font-semibold tracking-[-0.02em] text-neutral-900 dark:text-white">
             {t('lots.title')}
           </h1>
-          <p className="mt-1 text-[13px] text-neutral-500">{t('lots.subtitle')}</p>
+          <p className="mt-1 truncate text-[13px] text-neutral-500">{t('lots.subtitle')}</p>
         </div>
         <button
           type="button"
-          onClick={() => void load()}
-          className="inline-flex h-9 items-center gap-2 rounded-lg border border-neutral-200 px-3 text-[13px] dark:border-neutral-700"
+          onClick={() => {
+            void load()
+            void loadKpis()
+          }}
+          className="inline-flex h-9 shrink-0 items-center gap-2 rounded-lg border border-neutral-200 px-3 text-[13px] dark:border-neutral-700"
         >
           <RefreshCw className="size-3.5" />
-          Actualiser
+          {t('lots.refresh')}
         </button>
       </header>
 
-      <div className="flex flex-wrap gap-2">
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+        <KpiCard label={t('lots.kpi.open')} value={String(kpis.open)} />
+        <KpiCard label={t('lots.kpi.closed')} value={String(kpis.closed)} />
+        <KpiCard label={t('lots.kpi.handedToday')} value={String(kpis.handedToday)} />
+        <KpiCard label={t('lots.kpi.parcelsInLots')} value={String(kpis.parcels)} />
+      </div>
+
+      <div className="flex flex-wrap items-center gap-2">
+        <label className="relative min-w-[220px] flex-1">
+          <Search className="pointer-events-none absolute start-2.5 top-1/2 size-3.5 -translate-y-1/2 text-neutral-400" />
+          <input
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+            placeholder={t('lots.searchPlaceholder')}
+            className="h-9 w-full rounded-lg border border-neutral-200 bg-white pe-3 ps-8 text-[13px] dark:border-neutral-700 dark:bg-neutral-900"
+          />
+        </label>
         <select
           value={status}
           onChange={(e) => setStatus(e.target.value as ShipmentLotStatus | '')}
-          className="h-9 rounded-lg border border-neutral-200 bg-white px-2 text-[13px] dark:border-neutral-700 dark:bg-neutral-900"
+          aria-label={t('lots.col.status')}
+          className="h-9 max-w-[160px] rounded-lg border border-neutral-200 bg-white px-2 text-[13px] dark:border-neutral-700 dark:bg-neutral-900"
         >
-          {STATUSES.map((s) => (
-            <option key={s || 'all'} value={s}>
-              {s ? t(`lots.status.${s}` as never) : t('lots.filterAll')}
+          <option value="">{t('lots.filterAll')}</option>
+          {LOT_STATUSES.map((s) => (
+            <option key={s} value={s}>
+              {t(`lots.status.${s}` as MessageKey)}
             </option>
           ))}
         </select>
-        <input
-          value={q}
-          onChange={(e) => setQ(e.target.value)}
-          placeholder={t('lots.searchPlaceholder')}
-          className="h-9 min-w-[200px] rounded-lg border border-neutral-200 bg-white px-3 text-[13px] dark:border-neutral-700 dark:bg-neutral-900"
-        />
+        <select
+          value={carrierFilter}
+          onChange={(e) => setCarrierFilter(e.target.value)}
+          aria-label={t('lots.col.carrier')}
+          className="h-9 max-w-[180px] rounded-lg border border-neutral-200 bg-white px-2 text-[13px] dark:border-neutral-700 dark:bg-neutral-900"
+        >
+          <option value="">{t('lots.filterCarrierAll')}</option>
+          <option value="none">{t('lots.noCarrier')}</option>
+          {carriers.map((c) => (
+            <option key={c.id} value={c.id}>
+              {c.name}
+            </option>
+          ))}
+        </select>
+        <select
+          value={warehouseFilter}
+          onChange={(e) => setWarehouseFilter(e.target.value)}
+          aria-label={t('lots.col.warehouse')}
+          className="h-9 max-w-[180px] rounded-lg border border-neutral-200 bg-white px-2 text-[13px] dark:border-neutral-700 dark:bg-neutral-900"
+        >
+          <option value="">{t('lots.filterWarehouseAll')}</option>
+          {warehouses.map((w) => (
+            <option key={w.id} value={w.id}>
+              {w.name}
+            </option>
+          ))}
+        </select>
+        <select
+          value={datePreset}
+          onChange={(e) => setDatePreset(e.target.value as DatePreset)}
+          aria-label={t('lots.filterDate')}
+          className="h-9 max-w-[140px] rounded-lg border border-neutral-200 bg-white px-2 text-[13px] dark:border-neutral-700 dark:bg-neutral-900"
+        >
+          <option value="all">{t('lots.filterDate')}</option>
+          <option value="today">{t('orders.dateToday')}</option>
+          <option value="7d">{t('orders.date7')}</option>
+          <option value="30d">{t('orders.date30')}</option>
+        </select>
       </div>
 
       {error ? (
-        <p className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-[13px] text-red-700" role="alert">
+        <p
+          className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-[13px] text-red-700 dark:border-red-900/40 dark:bg-red-950/30 dark:text-red-200"
+          role="alert"
+        >
           {error}
         </p>
       ) : null}
 
-      <div className="min-h-0 flex-1 overflow-auto rounded-xl border border-neutral-200 dark:border-neutral-800">
-        {loading ? (
-          <p className="px-3 py-8 text-center text-[13px] text-neutral-500">…</p>
-        ) : items.length === 0 ? (
-          <div className="mx-auto flex max-w-md flex-col items-center gap-3 px-3 py-12 text-center">
-            <Package className="size-8 opacity-40" />
-            <h2 className="text-[15px] font-semibold text-neutral-900 dark:text-white">
-              {t('lots.emptyTitle')}
-            </h2>
-            <ol className="space-y-1.5 text-start text-[13px] text-neutral-600 dark:text-neutral-300">
-              <li>{t('lots.emptyStep1')}</li>
-              <li>{t('lots.emptyStep2')}</li>
-              <li>{t('lots.emptyStep3')}</li>
-            </ol>
-            <div className="mt-2 flex flex-wrap justify-center gap-2">
-              <Link
-                to="/app/settings/livraison"
-                className="inline-flex h-9 items-center rounded-lg bg-neutral-900 px-3 text-[13px] font-medium text-white dark:bg-white dark:text-neutral-900"
-              >
-                {t('lots.emptyCtaSettings')}
-              </Link>
-              <Link
-                to="/app/orders?status=packing"
-                className="inline-flex h-9 items-center rounded-lg border border-neutral-200 px-3 text-[13px] font-medium dark:border-neutral-700"
-              >
-                {t('lots.emptyCtaPacking')}
-              </Link>
+      <div className="min-h-0 flex-1 overflow-hidden rounded-xl border border-neutral-200 dark:border-neutral-800">
+        <DataTable
+          bare
+          columns={columns}
+          label={t('lots.title')}
+          loading={loading}
+          isEmpty={!loading && visibleItems.length === 0}
+          empty={
+            <div className="mx-auto flex max-w-md flex-col items-center gap-3 px-3 py-4 text-center">
+              <Package className="size-8 opacity-40" />
+              <h2 className="text-[15px] font-semibold text-neutral-900 dark:text-white">
+                {t('lots.emptyTitle')}
+              </h2>
+              <ol className="space-y-1.5 text-start text-[13px] text-neutral-600 dark:text-neutral-300">
+                <li>{t('lots.emptyStep1')}</li>
+                <li>{t('lots.emptyStep2')}</li>
+                <li>{t('lots.emptyStep3')}</li>
+              </ol>
+              <div className="mt-2 flex flex-wrap justify-center gap-2">
+                <Link
+                  to="/app/settings/livraison"
+                  className="inline-flex h-9 items-center rounded-lg bg-neutral-900 px-3 text-[13px] font-medium text-white dark:bg-white dark:text-neutral-900"
+                >
+                  {t('lots.emptyCtaSettings')}
+                </Link>
+                <Link
+                  to="/app/orders?status=packing"
+                  className="inline-flex h-9 items-center rounded-lg border border-neutral-200 px-3 text-[13px] font-medium dark:border-neutral-700"
+                >
+                  {t('lots.emptyCtaPacking')}
+                </Link>
+              </div>
             </div>
-          </div>
-        ) : (
-          <div className="divide-y divide-neutral-100 dark:divide-neutral-800">
-            {items.map((lot) => {
-              const expanded = expandedIds.has(lot.id)
-              return (
-                <div key={lot.id}>
-                  <LotGroupHeaderBar
-                    lotId={lot.id}
-                    lotRef={lot.ref}
-                    status={lot.status}
-                    carrierName={lot.carrierName}
-                    warehouseName={lot.warehouseName}
-                    orderCount={lot.orderCount}
-                    codSum={lot.totalCod}
-                    collapsed={!expanded}
-                    onToggle={() => {
-                      setExpandedIds((prev) => {
-                        const next = new Set(prev)
-                        if (next.has(lot.id)) next.delete(lot.id)
-                        else next.add(lot.id)
-                        return next
-                      })
-                      if (!expanded) void openDetail(lot.id)
-                    }}
-                    onPrintBordereaux={() => void onReprintAllBordereaux(lot)}
-                    onPrintLotLabel={() => void onPrint(lot)}
-                    onOpenLot={() => void openDetail(lot.id)}
-                    onAddOrders={
-                      lot.status === 'OPEN' && canAddOrdersManual
-                        ? () => void onAddOrders(lot)
-                        : undefined
-                    }
-                    onCancelLot={
-                      lot.status === 'OPEN' || lot.status === 'CLOSED'
-                        ? () => void onCancel(lot)
-                        : undefined
-                    }
+          }
+        >
+          {visibleItems.map((lot) => {
+            const carrierName = (lot.carrierName ?? '').trim()
+            const carrierLabel = carrierName || t('lots.noCarrier')
+            const logoKey = lot.carrierKey || 'internal'
+            return (
+              <DataTableRow key={lot.id} onOpen={() => void openDetail(lot.id)}>
+                <DataTableCell sticky stickyLeft={0}>
+                  <span
+                    className="block min-w-0 truncate font-mono text-[13px] font-semibold text-neutral-900 dark:text-white"
+                    title={lot.ref}
+                  >
+                    {lot.ref}
+                  </span>
+                </DataTableCell>
+                <DataTableCell>
+                  <span
+                    className={cn(
+                      'inline-flex max-w-full truncate rounded-full px-2 py-0.5 text-[11px] font-semibold',
+                      lot.status === 'OPEN' &&
+                        'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-200',
+                      lot.status === 'CLOSED' &&
+                        'bg-sky-100 text-sky-800 dark:bg-sky-950/50 dark:text-sky-200',
+                      lot.status === 'HANDED_OVER' &&
+                        'bg-amber-100 text-amber-900 dark:bg-amber-950/50 dark:text-amber-200',
+                      lot.status === 'DONE' &&
+                        'bg-neutral-200 text-neutral-700 dark:bg-white/10 dark:text-neutral-300',
+                      lot.status === 'CANCELLED' &&
+                        'bg-red-100 text-red-800 dark:bg-red-950/40 dark:text-red-200',
+                    )}
+                    title={t(`lots.status.${lot.status}` as MessageKey)}
+                  >
+                    {t(`lots.status.${lot.status}` as MessageKey)}
+                  </span>
+                  {(lot.flaggedCount ?? 0) > 0 ? (
+                    <span className="ms-1 inline-flex rounded-md bg-red-100 px-1.5 py-0.5 text-[10px] font-medium text-red-800">
+                      {t('lots.badge.removal', { n: lot.flaggedCount! })}
+                    </span>
+                  ) : null}
+                </DataTableCell>
+                <DataTableCell>
+                  <span className="inline-flex min-w-0 max-w-full items-center gap-1.5">
+                    {carrierName && lot.carrierKey ? (
+                      <span
+                        className={cn(
+                          'inline-flex size-5 shrink-0 items-center justify-center overflow-hidden rounded',
+                          appLogoBg(logoKey),
+                        )}
+                      >
+                        <img src={appLogoSrc(logoKey)} alt="" className="size-3.5 object-contain" />
+                      </span>
+                    ) : (
+                      <Truck className="size-3.5 shrink-0 text-neutral-400" />
+                    )}
+                    <span className="min-w-0 truncate" title={carrierLabel}>
+                      {carrierLabel}
+                    </span>
+                  </span>
+                </DataTableCell>
+                <DataTableCell>
+                  <span className="block min-w-0 truncate" title={lot.warehouseName || '—'}>
+                    {lot.warehouseName || '—'}
+                  </span>
+                </DataTableCell>
+                <DataTableCell>
+                  <span
+                    className="block min-w-0 truncate tabular-nums"
+                    title={parcelsCell(lot.orderCount, lot.capacity, lot.boxCount, t)}
+                  >
+                    {parcelsCell(lot.orderCount, lot.capacity, lot.boxCount, t)}
+                  </span>
+                </DataTableCell>
+                <DataTableCell align="end">
+                  <span className="tabular-nums">
+                    {lot.totalCod == null ? '—' : formatLotCod(lot.totalCod, locale)}
+                  </span>
+                </DataTableCell>
+                <DataTableCell>
+                  <span className="inline-flex min-w-0 max-w-full items-center gap-1.5">
+                    <Avatar name={lot.createdByName || '?'} size="sm" />
+                    <span className="min-w-0 truncate" title={lot.createdByName || '—'}>
+                      {lot.createdByName || '—'}
+                    </span>
+                  </span>
+                </DataTableCell>
+                <DataTableCell>
+                  <CellDate
+                    label={formatLotDate(lot.createdAt, locale)}
+                    title={lot.createdAt}
                   />
-                  {expanded ? (
-                    <div className="border-b border-neutral-100 bg-white ps-6 dark:border-neutral-800 dark:bg-neutral-950">
-                      <div className="flex flex-wrap items-center gap-2 px-3 py-2 text-[12px] text-neutral-500">
-                        <span>{lot.createdByName || '—'}</span>
-                        <span>·</span>
-                        <span>{new Date(lot.createdAt).toLocaleString()}</span>
-                        {(lot.status === 'OPEN' || lot.status === 'CLOSED') && lot.orderCount > 0 ? (
-                          <Link
-                            to={`/app/orders?status=ready&scanAction=pickup&lotId=${encodeURIComponent(lot.id)}`}
-                            className="ms-auto inline-flex items-center gap-1 rounded-md bg-neutral-900 px-2 py-1 text-[12px] font-medium text-white dark:bg-white dark:text-neutral-900"
+                </DataTableCell>
+                <DataTableCell>
+                  <div
+                    className="flex flex-wrap items-center justify-end gap-1"
+                    onClick={(e) => e.stopPropagation()}
+                  >
+                    <button
+                      type="button"
+                      disabled={busyId === lot.id}
+                      className="inline-flex h-7 items-center gap-1 rounded-md border border-neutral-200 px-2 text-[12px] hover:bg-neutral-50 dark:border-neutral-700 dark:hover:bg-neutral-800"
+                      title={t('lots.reprintAllLabels')}
+                      onClick={() => void onReprintAllBordereaux(lot)}
+                    >
+                      <Printer className="size-3.5" />
+                      <span className="hidden sm:inline">{t('lots.printBordereaux')}</span>
+                    </button>
+                    <button
+                      type="button"
+                      disabled={busyId === lot.id}
+                      className="inline-flex h-7 items-center gap-1 rounded-md border border-neutral-200 px-2 text-[12px] hover:bg-neutral-50 dark:border-neutral-700 dark:hover:bg-neutral-800"
+                      title={t('lots.printLotLabel')}
+                      onClick={() => void onPrint(lot)}
+                    >
+                      <Package className="size-3.5" />
+                      <span className="hidden lg:inline">{t('lots.printLotLabel')}</span>
+                    </button>
+                    <DropdownMenu>
+                      <DropdownMenuTrigger
+                        className="inline-flex size-7 items-center justify-center rounded-md border border-neutral-200 hover:bg-neutral-50 dark:border-neutral-700 dark:hover:bg-neutral-800"
+                        aria-label={t('orders.actionsCol')}
+                      >
+                        <MoreHorizontal className="size-3.5" />
+                      </DropdownMenuTrigger>
+                      <DropdownMenuContent align="end">
+                        <DropdownMenuItem onSelect={() => void openDetail(lot.id)}>
+                          {t('lots.openLot')}
+                        </DropdownMenuItem>
+                        {(lot.status === 'OPEN' || lot.status === 'CLOSED') &&
+                        lot.orderCount > 0 ? (
+                          <DropdownMenuItem
+                            onSelect={() =>
+                              navigate(
+                                `/app/orders?status=ready&scanAction=pickup&lotId=${encodeURIComponent(lot.id)}`,
+                              )
+                            }
                           >
-                            <ScanLine className="size-3.5" />
+                            <ScanLine className="me-2 size-3.5" />
                             {t('lots.scanPickup')}
-                          </Link>
+                          </DropdownMenuItem>
                         ) : null}
                         {lot.status === 'OPEN' ? (
-                          <button
-                            type="button"
-                            disabled={busyId === lot.id}
-                            className="rounded-md border border-neutral-200 px-2 py-1 text-[12px] dark:border-neutral-700"
-                            onClick={() => askClose(lot)}
-                          >
+                          <DropdownMenuItem onSelect={() => askClose(lot)}>
                             {t('lots.close')}
-                          </button>
+                          </DropdownMenuItem>
                         ) : null}
-                      </div>
-                      {detail?.id === lot.id && (detail.orders?.length ?? 0) > 0 ? (
-                        <ul className="divide-y divide-neutral-100 dark:divide-neutral-800">
-                          {detail.orders!.map((o) => (
-                            <li
-                              key={o.id}
-                              className="flex items-center justify-between gap-2 px-3 py-2 text-[13px]"
+                        {lot.status === 'OPEN' || lot.status === 'CLOSED' ? (
+                          <>
+                            <DropdownMenuSeparator />
+                            <DropdownMenuItem
+                              className="text-red-600 focus:text-red-600"
+                              onSelect={() => void onCancel(lot)}
                             >
-                              <Link
-                                to={`/app/orders?order=${encodeURIComponent(o.id)}`}
-                                className="font-medium text-primary hover:underline"
-                              >
-                                {o.ref || o.id.slice(0, 8)}
-                              </Link>
-                              <span className="text-neutral-500">{o.customerName}</span>
-                              <span className="tabular-nums">{money(o.total, locale, o.currency)}</span>
-                            </li>
-                          ))}
-                        </ul>
-                      ) : detail?.id === lot.id ? (
-                        <p className="px-3 py-3 text-[12px] text-neutral-500">{t('lots.noOrders')}</p>
-                      ) : (
-                        <p className="px-3 py-3 text-[12px] text-neutral-500">…</p>
-                      )}
-                    </div>
-                  ) : null}
-                </div>
-              )
-            })}
-          </div>
-        )}
+                              {t('lots.cancel')}
+                            </DropdownMenuItem>
+                          </>
+                        ) : null}
+                      </DropdownMenuContent>
+                    </DropdownMenu>
+                  </div>
+                </DataTableCell>
+              </DataTableRow>
+            )
+          })}
+        </DataTable>
       </div>
 
       {detail ? (
-        <div className="fixed inset-0 z-40 flex justify-end bg-black/30" onClick={() => setDetail(null)}>
-          <aside
-            className="flex h-full w-full max-w-md flex-col bg-white shadow-xl dark:bg-neutral-950"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="relative border-b border-neutral-200 dark:border-neutral-800">
-              <LotGroupHeaderBar
-                lotId={detail.id}
-                lotRef={detail.ref}
-                status={detail.status}
-                carrierName={detail.carrierName}
-                warehouseName={detail.warehouseName}
-                orderCount={detail.orderCount}
-                codSum={detail.totalCod}
-                collapsed={false}
-                onToggle={() => {}}
-                onPrintBordereaux={() => void onReprintAllBordereaux(detail)}
-                onPrintLotLabel={() => void onPrint(detail)}
-                onAddOrders={
-                  detail.status === 'OPEN' && canAddOrdersManual
-                    ? () => void onAddOrders(detail)
-                    : undefined
-                }
-                onCancelLot={
-                  detail.status === 'OPEN' || detail.status === 'CLOSED'
-                    ? () => void onCancel(detail)
-                    : undefined
-                }
-                className="pe-12"
-              />
-              <button
-                type="button"
-                className="absolute end-2 top-1/2 size-8 -translate-y-1/2 rounded-md hover:bg-neutral-100 dark:hover:bg-white/10"
-                onClick={() => setDetail(null)}
-                aria-label="Close"
-              >
-                <X className="mx-auto size-4" />
-              </button>
-            </div>
-            <div className="space-y-4 overflow-auto p-4 text-[13px]">
-              {(detail.flaggedCount ?? 0) > 0 ? (
-                <p className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-red-800" role="alert">
-                  {t('lots.flaggedAlert', { n: detail.flaggedCount! })}
-                </p>
-              ) : null}
-              {detail.labelNeedsReprintAt ? (
-                <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-amber-900">
-                  {t('lots.reprintNeeded')}{' '}
-                  <button
-                    type="button"
-                    className="font-medium underline"
-                    onClick={() => void onPrint(detail)}
-                  >
-                    {t('lots.reprintNow')}
-                  </button>
-                </p>
-              ) : null}
-              {detail.boxCount > 1 ? (
-                <p className="text-[12px] text-neutral-500">
-                  {t('lots.cartons')} {detail.boxCount}
-                </p>
-              ) : null}
-              <div className="flex flex-wrap gap-2">
-                {(detail.status === 'OPEN' || detail.status === 'CLOSED') &&
-                detail.orderCount > 0 ? (
-                  <Link
-                    to={`/app/orders?status=ready&scanAction=pickup&lotId=${encodeURIComponent(detail.id)}`}
-                    className="inline-flex items-center gap-1.5 rounded-lg bg-neutral-900 px-2.5 py-1.5 text-[12px] font-medium text-white dark:bg-white dark:text-neutral-900"
-                  >
-                    <ScanLine className="size-3.5" />
-                    {t('lots.scanPickup')}
-                  </Link>
-                ) : null}
-                {detail.status === 'OPEN' ? (
-                  <button
-                    type="button"
-                    disabled={busyId === detail.id}
-                    className="rounded-lg border border-neutral-200 px-2.5 py-1.5 text-[12px] dark:border-neutral-700"
-                    onClick={() => askClose(detail)}
-                  >
-                    {t('lots.close')}
-                  </button>
-                ) : null}
-              </div>
-              <div>
-                <h3 className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-neutral-500">
-                  {t('lots.orders')}
-                </h3>
-                <ul className="divide-y divide-neutral-100 rounded-lg border border-neutral-200 ps-0 dark:divide-neutral-800 dark:border-neutral-800">
-                  {(detail.orders ?? []).map((o) => {
-                    const flagged = Boolean(o.lotRemovalRequiredAt)
-                    const ref = o.ref || o.id.slice(0, 8)
-                    return (
-                      <li key={o.id} className="flex items-center justify-between gap-2 px-3 py-2 ps-6">
-                        <div className="min-w-0">
-                          <Link
-                            to={`/app/orders?order=${encodeURIComponent(o.id)}`}
-                            className="font-medium text-primary hover:underline"
-                          >
-                            {ref}
-                          </Link>
-                          <div className="text-[12px] text-neutral-500">
-                            {o.customerName} · {o.shippingGov || '—'} · {o.status}
-                            {o.lotBoxIndex != null && detail.boxCount > 1
-                              ? ` · ${t('lots.carton')} ${o.lotBoxIndex}/${detail.boxCount}`
-                              : ''}
-                          </div>
-                          {flagged ? (
-                            <div className="mt-1 text-[12px] font-medium text-red-700">
-                              {t('lots.removeFromCartonTitle', { ref })}
-                            </div>
-                          ) : null}
-                        </div>
-                        <div className="flex shrink-0 items-center gap-2">
-                          <div className="text-right tabular-nums text-[12px]">
-                            {money(o.total, locale, o.currency)}
-                          </div>
-                          {flagged ? (
-                            <button
-                              type="button"
-                              className="text-[11px] font-medium text-red-700 hover:underline"
-                              onClick={() => askCartonRemove(detail, o.id, ref)}
-                            >
-                              {t('lots.removeFromCarton')}
-                            </button>
-                          ) : detail.status === 'OPEN' ? (
-                            <button
-                              type="button"
-                              className="text-[11px] text-red-600 hover:underline"
-                              onClick={() => void onRemoveOrder(detail.id, o.id)}
-                            >
-                              {t('lots.removeOrder')}
-                            </button>
-                          ) : null}
-                        </div>
-                      </li>
-                    )
-                  })}
-                </ul>
-              </div>
-              {(detail.timeline?.length ?? 0) > 0 ? (
-                <div>
-                  <h3 className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-neutral-500">
-                    {t('lots.timelineTitle')}
-                  </h3>
-                  <ol className="space-y-2 border-s border-neutral-200 ps-3 dark:border-neutral-800">
-                    {detail.timeline!.map((ev, i) => {
-                      const sansScan =
-                        ev.metadata &&
-                        (ev.metadata.sansScan === true || ev.metadata.manual === true)
-                      return (
-                      <li key={`${ev.action}-${ev.at}-${i}`} className="relative text-[12px]">
-                        <span className="absolute -start-[17px] top-1.5 size-2 rounded-full bg-neutral-400" />
-                        <div className="font-medium">
-                          {timelineLabel(ev.action, t as never)}
-                          {sansScan ? (
-                            <span className="ms-1.5 rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-amber-800 dark:bg-amber-950/50 dark:text-amber-200">
-                              {t('lots.timeline.sansScan')}
-                            </span>
-                          ) : null}
-                        </div>
-                        <div className="text-neutral-500">{new Date(ev.at).toLocaleString()}</div>
-                      </li>
-                      )
-                    })}
-                  </ol>
-                </div>
-              ) : null}
-            </div>
-          </aside>
-        </div>
+        <LotDrawer
+          lot={detail}
+          busy={busyId === detail.id}
+          canAddOrdersManual={canAddOrdersManual}
+          onClose={closeDetail}
+          onPrintBordereaux={() => void onReprintAllBordereaux(detail)}
+          onPrintLotLabel={() => void onPrint(detail)}
+          onAddOrders={() => void onAddOrders(detail)}
+          onCancelLot={() => void onCancel(detail)}
+          onAskClose={() => askClose(detail)}
+          onRemoveOrder={(orderId) => void onRemoveOrder(detail.id, orderId)}
+          onAskCartonRemove={(orderId, orderRef) => askCartonRemove(detail, orderId, orderRef)}
+        />
       ) : null}
 
       {closePrompt ? (
@@ -618,7 +746,8 @@ export function LotsPage() {
           <div className="w-full max-w-sm rounded-xl bg-white p-4 shadow-xl dark:bg-neutral-950">
             <h2 className="text-[15px] font-semibold">{t('lots.closeDialogTitle')}</h2>
             <p className="mt-1 text-[13px] text-neutral-500">
-              {closePrompt.ref} · {parcelsLabel(closePrompt.orderCount, closePrompt.capacity, t)}
+              {closePrompt.ref} ·{' '}
+              {parcelsCell(closePrompt.orderCount, closePrompt.capacity, closePrompt.boxCount, t)}
             </p>
             <label className="mt-3 block text-[12px] font-medium text-neutral-600">
               {t('lots.boxCountLabel')}
@@ -637,7 +766,7 @@ export function LotsPage() {
                 className="rounded-lg px-3 py-1.5 text-[13px] hover:bg-neutral-100 dark:hover:bg-neutral-800"
                 onClick={() => setClosePrompt(null)}
               >
-                {t('lots.cancel')}
+                {t('common.cancel')}
               </button>
               <button
                 type="button"
@@ -683,7 +812,7 @@ export function LotsPage() {
                 className="rounded-lg px-3 py-1.5 text-[13px] hover:bg-neutral-100 dark:hover:bg-neutral-800"
                 onClick={() => setCartonRemove(null)}
               >
-                {t('lots.cancel')}
+                {t('common.cancel')}
               </button>
               <button
                 type="button"
@@ -722,6 +851,19 @@ export function LotsPage() {
           </div>
         </div>
       ) : null}
+    </div>
+  )
+}
+
+function KpiCard({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="min-w-0 rounded-xl border border-neutral-200 bg-white px-3 py-2.5 dark:border-neutral-800 dark:bg-neutral-950">
+      <div className="truncate text-[11px] font-medium uppercase tracking-wide text-neutral-500">
+        {label}
+      </div>
+      <div className="mt-0.5 truncate text-[18px] font-semibold tabular-nums tracking-tight text-neutral-900 dark:text-white">
+        {value}
+      </div>
     </div>
   )
 }

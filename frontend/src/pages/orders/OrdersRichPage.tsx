@@ -1570,8 +1570,10 @@ export function OrdersRichPage() {
   }
 
   const activeCols = TOGGLE_COLS.filter((c) => visibleCols.has(c.id))
+  /** Colonne select un peu plus large quand groupé, pour décaler les checkboxes enfant sans clip. */
+  const selectColWidthPx = readyLotGroups ? 52 : 40
   const columns: DataColumn[] = [
-    { id: 'select', width: '40px', sticky: true, header: (
+    { id: 'select', width: `${selectColWidthPx}px`, sticky: true, header: (
       <input type="checkbox" checked={allVisibleSelected} onChange={toggleAll} aria-label={t('orders.all')} className="size-3.5 accent-neutral-900 dark:accent-neutral-100" />
     ) },
     ...activeCols.map((c) => ({
@@ -3262,21 +3264,38 @@ export function OrdersRichPage() {
                 }
               >
                 <DataTableCell sticky stickyLeft={0}>
-                  <div className={cn('flex items-center', groupKey && 'ps-6')}>
+                  <div
+                    className={cn(
+                      'flex items-center',
+                      groupKey ? 'justify-start ps-3' : 'justify-center',
+                    )}
+                  >
                     <input
                       type="checkbox"
                       checked={selected.has(order.internalId)}
                       onClick={(e) => e.stopPropagation()}
                       onChange={(e) => toggleOne(order.internalId, e.nativeEvent instanceof MouseEvent ? e.nativeEvent.shiftKey : false)}
                       aria-label={order.id}
-                      className="size-3.5 accent-neutral-900 dark:accent-neutral-100"
+                      className="size-3.5 shrink-0 accent-neutral-900 dark:accent-neutral-100"
                     />
                   </div>
                 </DataTableCell>
                 {activeCols.map((col) => (
-                  <DataTableCell key={col.id} align={col.align} sticky={col.sticky} stickyLeft={col.sticky ? 40 : undefined}>
+                  <DataTableCell
+                    key={col.id}
+                    align={col.align}
+                    sticky={col.sticky}
+                    stickyLeft={col.sticky ? selectColWidthPx : undefined}
+                  >
                     {col.id === 'client' ? (
-                      <button type="button" onClick={() => openOrderDrawer(order.internalId)} className="flex min-w-0 max-w-full items-center gap-2.5 text-start">
+                      <button
+                        type="button"
+                        onClick={() => openOrderDrawer(order.internalId)}
+                        className={cn(
+                          'flex min-w-0 max-w-full items-center gap-2.5 text-start',
+                          groupKey && 'ps-6',
+                        )}
+                      >
                         <span className="inline-flex size-6 shrink-0 items-center justify-center rounded-full bg-neutral-100 text-[10px] font-semibold text-neutral-600 dark:bg-white/10 dark:text-neutral-300">
                           {initials(order.customer)}
                         </span>
