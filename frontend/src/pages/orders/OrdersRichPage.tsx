@@ -9,10 +9,8 @@ import {
   ChevronRight,
   Columns3,
   MoreHorizontal,
-  Package,
   Phone,
   Plus,
-  Printer,
   RefreshCw,
   ScanLine,
   Search,
@@ -36,6 +34,7 @@ import {
 } from '@/components/data-table'
 import { AssignToLotDialog } from '@/pages/orders/AssignToLotDialog'
 import { canManualLotAttach } from '@/pages/orders/assign-to-lot'
+import { LotGroupHeaderRow } from '@/pages/orders/LotGroupHeader'
 import { ChangeWarehouseDialog } from '@/pages/orders/ChangeWarehouseDialog'
 import { OrderDrawer } from '@/pages/orders/OrderDrawer'
 import { OrderStatusPill } from '@/pages/orders/OrderStatusPill'
@@ -94,7 +93,7 @@ import {
   type PreparePrerequisiteBlocker,
   type ShippingSettings,
 } from '@/lib/shipping-api'
-import { fetchLotPrintData } from '@/lib/shipping-lots-api'
+import { cancelShipmentLot, fetchLotPrintData } from '@/lib/shipping-lots-api'
 import { buildLotLabelHtml, printLotLabelHtml } from '@/print/build-lot-label-html'
 import { fetchCarrierEstimates } from '@/lib/shipping-tariff-api'
 import { fetchConfirmationSettings } from '@/lib/confirmation-api'
@@ -198,6 +197,7 @@ type OrderRow = {
   carrierAccountId?: string | null
   lotId?: string | null
   lotRef?: string | null
+  lotStatus?: 'OPEN' | 'CLOSED' | 'HANDED_OVER' | 'DONE' | 'CANCELLED' | null
   brand: string
   channelName?: string | null
   boutiqueName?: string | null
@@ -250,6 +250,9 @@ type OrderRow = {
 
 const LS_PAGE = 'orders.pageSize'
 const LS_COLS = 'orders.visibleCols'
+const LS_GROUP_BY_LOT = 'orders.groupByLot'
+const LS_COLLAPSED_LOTS = 'orders.collapsedLotKeys'
+const LS_LOT_COLLAPSE_SEEN = 'orders.lotCollapseSeen'
 const PAGE_SIZES = [25, 50, 100] as const
 const STORE_COUNT = 1
 const HIGHLIGHT_MS = 4000
@@ -515,6 +518,7 @@ function mapListItem(item: OrderListItem): OrderRow {
     carrierAccountId: item.carrierAccountId ?? item.carrierAccount?.id ?? null,
     lotId: item.lotId ?? item.lot?.id ?? null,
     lotRef: item.lot?.ref ?? null,
+    lotStatus: (item.lot?.status as OrderRow['lotStatus']) ?? null,
     brand: item.salesChannel?.name ?? item.connection?.name ?? '—',
     channelName: item.salesChannel?.name ?? null,
     boutiqueName: item.boutique?.name ?? null,
@@ -779,10 +783,18 @@ export function OrdersRichPage() {
   const [pickupManifestId, setPickupManifestId] = useState<string | null>(null)
   const [pickupSeedLotId, setPickupSeedLotId] = useState<string | null>(null)
   const [pickupBusy, setPickupBusy] = useState(false)
-  const [collapsedLotKeys, setCollapsedLotKeys] = useState<Set<string>>(() => new Set())
+  const [groupByLot, setGroupByLot] = useState(() => readLs<boolean>(LS_GROUP_BY_LOT, true))
+  const [collapsedLotKeys, setCollapsedLotKeys] = useState<Set<string>>(() => {
+    const saved = readLs<string[]>(LS_COLLAPSED_LOTS, [])
+    return new Set(Array.isArray(saved) ? saved : [])
+  })
   /** Clés en cours de repli (garde les lignes le temps de l’exit animé). */
   const [exitingLotKeys, setExitingLotKeys] = useState<Set<string>>(() => new Set())
   const lotCollapseTimers = useRef<Map<string, number>>(new Map())
+  /** Clés déjà initialisées pour le défaut « > 10 → replié » (persistant). */
+  const lotCollapseDefaultsApplied = useRef<Set<string>>(
+    new Set(readLs<string[]>(LS_LOT_COLLAPSE_SEEN, [])),
+  )
   const [confirmMarkPacked, setConfirmMarkPacked] = useState(false)
   const [prepareProgress, setPrepareProgress] = useState<null | {
     done: number
@@ -1303,6 +1315,7 @@ export function OrdersRichPage() {
   }, [orders])
   /** Grouper par lot sur Prêt ; aussi En préparation dès qu’un lot est présent. */
   const readyLotGroups = useMemo(() => {
+    if (!groupByLot) return null
     if (stage !== 'ready' && stage !== 'packing') return null
     if (stage === 'packing' && !pageRows.some((o) => o.lotId)) return null
     const map = new Map<
@@ -1311,6 +1324,7 @@ export function OrdersRichPage() {
         key: string
         lotId: string | null
         lotRef: string
+        lotStatus: OrderRow['lotStatus']
         carrier: string
         warehouseName: string | null
         orders: OrderRow[]
@@ -1326,7 +1340,8 @@ export function OrdersRichPage() {
           key,
           lotId: o.lotId ?? null,
           lotRef: ref,
-          carrier: o.carrier || '—',
+          lotStatus: o.lotStatus ?? null,
+          carrier: o.carrier || '',
           warehouseName: o.warehouseName ?? null,
           orders: [],
           codSum: 0,
@@ -1344,7 +1359,41 @@ export function OrdersRichPage() {
       return a.lotRef.localeCompare(b.lotRef)
     })
     return groups
-  }, [stage, pageRows, t])
+  }, [groupByLot, stage, pageRows, t])
+
+  useEffect(() => {
+    localStorage.setItem(LS_GROUP_BY_LOT, JSON.stringify(groupByLot))
+  }, [groupByLot])
+
+  useEffect(() => {
+    localStorage.setItem(LS_COLLAPSED_LOTS, JSON.stringify([...collapsedLotKeys]))
+  }, [collapsedLotKeys])
+
+  /** Replié par défaut si > 10 colis (une fois par clé de groupe ; préférence utilisateur conservée). */
+  useEffect(() => {
+    if (!readyLotGroups?.length) return
+    let seenChanged = false
+    setCollapsedLotKeys((prev) => {
+      let changed = false
+      const next = new Set(prev)
+      for (const g of readyLotGroups) {
+        if (lotCollapseDefaultsApplied.current.has(g.key)) continue
+        lotCollapseDefaultsApplied.current.add(g.key)
+        seenChanged = true
+        if (g.orders.length > 10 && !next.has(g.key)) {
+          next.add(g.key)
+          changed = true
+        }
+      }
+      return changed ? next : prev
+    })
+    if (seenChanged) {
+      localStorage.setItem(
+        LS_LOT_COLLAPSE_SEEN,
+        JSON.stringify([...lotCollapseDefaultsApplied.current]),
+      )
+    }
+  }, [readyLotGroups])
   // Nouvelles commandes arrivées via le flux SSE : entrée + pulsation.
   const freshRowIds = useFreshIds(pageRows.map((o) => o.internalId))
   const motionEnabled = useMotionEnabled()
@@ -2851,6 +2900,17 @@ export function OrdersRichPage() {
             <option value="old">{t('orders.oldest')}</option>
           </FilterSelect>
             <div className="ms-auto flex shrink-0 items-center gap-1.5">
+              {lotsEnabled && (stage === 'packing' || stage === 'ready') ? (
+                <label className="inline-flex h-9 cursor-pointer items-center gap-2 rounded-lg border border-neutral-200 bg-white px-2.5 text-[12px] font-medium text-neutral-800 dark:border-white/10 dark:bg-white/[0.04] dark:text-neutral-100">
+                  <input
+                    type="checkbox"
+                    checked={groupByLot}
+                    onChange={(e) => setGroupByLot(e.target.checked)}
+                    className="size-3.5 accent-neutral-900 dark:accent-neutral-100"
+                  />
+                  {t('lots.groupByLot')}
+                </label>
+              ) : null}
               {stage === 'packing' ? (
                 <button
                   type="button"
@@ -3074,135 +3134,101 @@ export function OrdersRichPage() {
             if (item.kind === 'lot') {
               const g = item.group
               const collapsed = collapsedLotKeys.has(g.key) && !exitingLotKeys.has(g.key)
-              const parcelLabel = t('lots.parcelsCount', { count: g.orders.length })
+              const groupIds = g.orders.map((o) => o.internalId)
+              const selectedInGroup = groupIds.filter((id) => selected.has(id)).length
+              const allGroupSelected =
+                groupIds.length > 0 && selectedInGroup === groupIds.length
+              const someGroupSelected =
+                selectedInGroup > 0 && selectedInGroup < groupIds.length
               return (
-                <DataTableRow
+                <LotGroupHeaderRow
                   key={`lot-group-${g.key}`}
-                  selected={false}
-                  onOpen={() => toggleLotGroup(g.key)}
-                  className={cn(
-                    'border-b border-neutral-200/80 dark:border-white/[0.08]',
+                  colSpan={columns.length}
+                  lotId={g.lotId}
+                  lotRef={g.lotRef}
+                  status={g.lotStatus ?? null}
+                  carrierName={g.carrier}
+                  warehouseName={g.warehouseName}
+                  orderCount={g.orders.length}
+                  codSum={g.codSum}
+                  collapsed={collapsed}
+                  onToggle={() => toggleLotGroup(g.key)}
+                  showCheckbox
+                  checked={allGroupSelected}
+                  indeterminate={someGroupSelected}
+                  onCheckChange={(checked) => {
+                    setSelectAllMatching(false)
+                    setSelected((prev) => {
+                      const next = new Set(prev)
+                      for (const id of groupIds) {
+                        if (checked) next.add(id)
+                        else next.delete(id)
+                      }
+                      return next
+                    })
+                  }}
+                  onPrintBordereaux={
                     g.lotId
-                      ? 'bg-gradient-to-r from-neutral-100/90 via-neutral-50/80 to-white dark:from-white/[0.07] dark:via-white/[0.04] dark:to-transparent'
-                      : 'bg-neutral-50/80 dark:bg-white/[0.03]',
-                  )}
-                >
-                  <DataTableCell sticky stickyLeft={0}>
-                    <button
-                      type="button"
-                      className="inline-flex size-7 items-center justify-center rounded-lg bg-white/80 shadow-sm ring-1 ring-neutral-200/80 hover:bg-white dark:bg-white/10 dark:ring-white/10"
-                      aria-expanded={!collapsed}
-                      aria-label={collapsed ? t('lots.expandGroup') : t('lots.collapseGroup')}
-                      onClick={(e) => {
-                        e.stopPropagation()
-                        toggleLotGroup(g.key)
-                      }}
-                    >
-                      <motion.span
-                        animate={{ rotate: collapsed ? -90 : 0 }}
-                        transition={motionEnabled ? MOTION_SPRING.snappy : { duration: 0 }}
-                        className="inline-flex"
-                      >
-                        <ChevronDown className="size-3.5 text-neutral-700 dark:text-neutral-200" />
-                      </motion.span>
-                    </button>
-                  </DataTableCell>
-                  <DataTableCell sticky stickyLeft={40}>
-                    <div className="flex min-w-0 flex-wrap items-center gap-2.5 py-1">
-                      <span
-                        className={cn(
-                          'inline-flex size-7 shrink-0 items-center justify-center rounded-lg',
-                          g.lotId
-                            ? 'bg-neutral-900 text-white dark:bg-white dark:text-neutral-900'
-                            : 'bg-neutral-200/80 text-neutral-600 dark:bg-white/10 dark:text-neutral-300',
-                        )}
-                      >
-                        <Package className="size-3.5" />
-                      </span>
-                      <div className="min-w-0">
-                        <div className="flex min-w-0 flex-wrap items-center gap-2">
-                          {g.lotId ? (
-                            <Link
-                              to={`/app/orders/lots?lot=${encodeURIComponent(g.lotId)}`}
-                              onClick={(e) => e.stopPropagation()}
-                              className="text-[13px] font-semibold tracking-tight text-neutral-900 hover:underline dark:text-white"
-                            >
-                              {g.lotRef}
-                            </Link>
-                          ) : (
-                            <span className="text-[13px] font-semibold tracking-tight text-neutral-700 dark:text-neutral-200">
-                              {t('lots.ungrouped')}
-                            </span>
-                          )}
-                          <span className="inline-flex h-5 items-center rounded-full bg-white px-2 text-[11px] font-medium tabular-nums text-neutral-700 ring-1 ring-neutral-200/80 dark:bg-white/10 dark:text-neutral-200 dark:ring-white/10">
-                            {parcelLabel}
-                          </span>
-                          {collapsed ? (
-                            <span className="text-[11px] font-medium text-neutral-400">
-                              {t('lots.groupCollapsed')}
-                            </span>
-                          ) : null}
-                        </div>
-                        <div className={cn('mt-0.5 flex flex-wrap items-center gap-x-2 text-[12px]', dt.secondary)}>
-                          {g.lotId ? (
-                            <>
-                              <span>{g.carrier}</span>
-                              {g.warehouseName ? (
-                                <>
-                                  <span className="text-neutral-300 dark:text-neutral-600">·</span>
-                                  <span>{g.warehouseName}</span>
-                                </>
-                              ) : null}
-                              <span className="text-neutral-300 dark:text-neutral-600">·</span>
-                              <span className="font-medium tabular-nums text-neutral-800 dark:text-neutral-100">
-                                {t('lots.groupCod', { amount: g.codSum.toFixed(3) })}
-                              </span>
-                            </>
-                          ) : (
-                            <span>{t('lots.ungroupedHint')}</span>
-                          )}
-                        </div>
-                      </div>
-                      {g.lotId ? (
-                        <span
-                          className="ms-auto flex flex-wrap gap-1.5"
-                          onClick={(e) => e.stopPropagation()}
-                        >
-                          <button
-                            type="button"
-                            className="inline-flex h-7 items-center gap-1 rounded-lg border border-neutral-200 bg-white px-2 text-[11px] font-medium text-neutral-800 hover:bg-neutral-50 dark:border-white/10 dark:bg-white/[0.06] dark:text-neutral-100 dark:hover:bg-white/10"
-                            onClick={() => {
-                              void printLabelsFromClick(
-                                token!,
-                                g.orders.map((o) => o.internalId),
-                              ).catch((e) =>
-                                window.alert(e instanceof Error ? e.message : 'Impression impossible'),
-                              )
-                            }}
-                          >
-                            <Printer className="size-3" />
-                            {t('lots.printBordereaux')}
-                          </button>
-                          <button
-                            type="button"
-                            className="inline-flex h-7 items-center gap-1 rounded-lg border border-neutral-200 bg-white px-2 text-[11px] font-medium text-neutral-800 hover:bg-neutral-50 dark:border-white/10 dark:bg-white/[0.06] dark:text-neutral-100 dark:hover:bg-white/10"
-                            onClick={() => {
-                              if (!token || !g.lotId) return
-                              void fetchLotPrintData(token, g.lotId)
-                                .then((data) => printLotLabelHtml(buildLotLabelHtml(data)))
-                                .catch((e) =>
-                                  window.alert(e instanceof Error ? e.message : 'Impression impossible'),
-                                )
-                            }}
-                          >
-                            <Package className="size-3" />
-                            {t('lots.printLotLabel')}
-                          </button>
-                        </span>
-                      ) : null}
-                    </div>
-                  </DataTableCell>
-                </DataTableRow>
+                      ? () => {
+                          void printLabelsFromClick(
+                            token!,
+                            g.orders.map((o) => o.internalId),
+                          ).catch((e) =>
+                            window.alert(
+                              e instanceof Error ? e.message : 'Impression impossible',
+                            ),
+                          )
+                        }
+                      : undefined
+                  }
+                  onPrintLotLabel={
+                    g.lotId
+                      ? () => {
+                          if (!token || !g.lotId) return
+                          void fetchLotPrintData(token, g.lotId)
+                            .then((data) => printLotLabelHtml(buildLotLabelHtml(data)))
+                            .catch((e) =>
+                              window.alert(
+                                e instanceof Error ? e.message : 'Impression impossible',
+                              ),
+                            )
+                        }
+                      : undefined
+                  }
+                  onOpenLot={
+                    g.lotId
+                      ? () => navigate(`/app/orders/lots?lot=${encodeURIComponent(g.lotId!)}`)
+                      : undefined
+                  }
+                  onAddOrders={
+                    g.lotId && canAssignLotManual
+                      ? () => navigate(`/app/orders/lots?lot=${encodeURIComponent(g.lotId!)}`)
+                      : undefined
+                  }
+                  onCancelLot={
+                    g.lotId
+                      ? () => {
+                          if (!token || !g.lotId) return
+                          if (!window.confirm(t('lots.cancelConfirm'))) return
+                          void cancelShipmentLot(token, g.lotId)
+                            .then(() => loadOrders({ silent: true }))
+                            .catch((e) =>
+                              window.alert(e instanceof Error ? e.message : 'Annulation impossible'),
+                            )
+                        }
+                      : undefined
+                  }
+                  canAssignToLot={!g.lotId && canAssignLotManual}
+                  onAssignToLot={
+                    !g.lotId && canAssignLotManual
+                      ? () => {
+                          setAssignLotMode(stage === 'ready' ? 'ready' : 'pack')
+                          setAssignLotOrders(g.orders)
+                          setAssignLotOpen(true)
+                        }
+                      : undefined
+                  }
+                />
               )
             }
             const order = item.order
@@ -3226,9 +3252,6 @@ export function OrdersRichPage() {
                 className={cn(
                   highlighted && 'bg-amber-50/80 dark:bg-amber-950/30',
                   fresh && 'motion-row-enter motion-row-highlight',
-                  groupKey
-                    ? 'bg-white dark:bg-[#242424] [&>td:first-child]:relative [&>td:first-child]:before:absolute [&>td:first-child]:before:inset-y-1 [&>td:first-child]:before:start-0 [&>td:first-child]:before:w-0.5 [&>td:first-child]:before:rounded-full [&>td:first-child]:before:bg-neutral-300 dark:[&>td:first-child]:before:bg-white/20'
-                    : null,
                   groupKey && !rowExiting && motionEnabled && 'lot-row-enter',
                   rowExiting && motionEnabled && 'lot-row-exit',
                 )}
@@ -3239,14 +3262,16 @@ export function OrdersRichPage() {
                 }
               >
                 <DataTableCell sticky stickyLeft={0}>
-                  <input
-                    type="checkbox"
-                    checked={selected.has(order.internalId)}
-                    onClick={(e) => e.stopPropagation()}
-                    onChange={(e) => toggleOne(order.internalId, e.nativeEvent instanceof MouseEvent ? e.nativeEvent.shiftKey : false)}
-                    aria-label={order.id}
-                    className="size-3.5 accent-neutral-900 dark:accent-neutral-100"
-                  />
+                  <div className={cn('flex items-center', groupKey && 'ps-6')}>
+                    <input
+                      type="checkbox"
+                      checked={selected.has(order.internalId)}
+                      onClick={(e) => e.stopPropagation()}
+                      onChange={(e) => toggleOne(order.internalId, e.nativeEvent instanceof MouseEvent ? e.nativeEvent.shiftKey : false)}
+                      aria-label={order.id}
+                      className="size-3.5 accent-neutral-900 dark:accent-neutral-100"
+                    />
+                  </div>
                 </DataTableCell>
                 {activeCols.map((col) => (
                   <DataTableCell key={col.id} align={col.align} sticky={col.sticky} stickyLeft={col.sticky ? 40 : undefined}>

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
-import { Package, Printer, RefreshCw, ScanLine, X } from 'lucide-react'
+import { Package, RefreshCw, ScanLine, X } from 'lucide-react'
 
 import { useAuth } from '@/auth/auth-context'
 import type { MembershipRole } from '@/auth/types'
@@ -19,8 +19,8 @@ import {
 } from '@/lib/shipping-lots-api'
 import { fetchShippingSettings, printLabelsFromClick } from '@/lib/shipping-api'
 import { canManualLotAttach } from '@/pages/orders/assign-to-lot'
+import { LotGroupHeaderBar, formatLotCod } from '@/pages/orders/LotGroupHeader'
 import { buildLotLabelHtml, printLotLabelHtml } from '@/print/build-lot-label-html'
-import { cn } from '@/lib/utils'
 
 const STATUSES: Array<ShipmentLotStatus | ''> = [
   '',
@@ -31,9 +31,9 @@ const STATUSES: Array<ShipmentLotStatus | ''> = [
   'CANCELLED',
 ]
 
-function money(n: number | null | undefined, currency = 'TND') {
+function money(n: number | null | undefined, locale: string, currency = 'TND') {
   if (n == null) return '—'
-  return `${n.toFixed(3)} ${currency}`
+  return formatLotCod(n, locale, currency)
 }
 
 function parcelsLabel(
@@ -54,7 +54,7 @@ function timelineLabel(action: string, t: (k: never) => string) {
 }
 
 export function LotsPage() {
-  const { t } = useI18n()
+  const { t, locale } = useI18n()
   const { token, user } = useAuth()
   const membershipRole = (user?.membershipRole ?? null) as MembershipRole | null
   const [searchParams] = useSearchParams()
@@ -64,6 +64,7 @@ export function LotsPage() {
   const [status, setStatus] = useState<ShipmentLotStatus | ''>('')
   const [q, setQ] = useState('')
   const [detail, setDetail] = useState<ShipmentLotRow | null>(null)
+  const [expandedIds, setExpandedIds] = useState<Set<string>>(() => new Set())
   const [busyId, setBusyId] = useState<string | null>(null)
   const [closePrompt, setClosePrompt] = useState<ShipmentLotRow | null>(null)
   const [closeBoxCount, setCloseBoxCount] = useState(1)
@@ -314,159 +315,128 @@ export function LotsPage() {
       ) : null}
 
       <div className="min-h-0 flex-1 overflow-auto rounded-xl border border-neutral-200 dark:border-neutral-800">
-        <table className="w-full min-w-[880px] text-left text-[13px]">
-          <thead className="sticky top-0 bg-neutral-50 text-[11px] uppercase tracking-wide text-neutral-500 dark:bg-neutral-900">
-            <tr>
-              <th className="px-3 py-2 font-medium">{t('lots.col.ref')}</th>
-              <th className="px-3 py-2 font-medium">{t('lots.col.carrier')}</th>
-              <th className="px-3 py-2 font-medium">{t('lots.col.warehouse')}</th>
-              <th className="px-3 py-2 font-medium">{t('lots.col.parcels')}</th>
-              <th className="px-3 py-2 font-medium">{t('lots.col.cod')}</th>
-              <th className="px-3 py-2 font-medium">{t('lots.col.status')}</th>
-              <th className="px-3 py-2 font-medium">{t('lots.col.createdBy')}</th>
-              <th className="px-3 py-2 font-medium">{t('lots.col.date')}</th>
-              <th className="px-3 py-2 font-medium" />
-            </tr>
-          </thead>
-          <tbody>
-            {loading ? (
-              <tr>
-                <td colSpan={9} className="px-3 py-8 text-center text-neutral-500">
-                  …
-                </td>
-              </tr>
-            ) : items.length === 0 ? (
-              <tr>
-                <td colSpan={9} className="px-3 py-12">
-                  <div className="mx-auto flex max-w-md flex-col items-center gap-3 text-center">
-                    <Package className="size-8 opacity-40" />
-                    <h2 className="text-[15px] font-semibold text-neutral-900 dark:text-white">
-                      {t('lots.emptyTitle')}
-                    </h2>
-                    <ol className="space-y-1.5 text-start text-[13px] text-neutral-600 dark:text-neutral-300">
-                      <li>{t('lots.emptyStep1')}</li>
-                      <li>{t('lots.emptyStep2')}</li>
-                      <li>{t('lots.emptyStep3')}</li>
-                    </ol>
-                    <div className="mt-2 flex flex-wrap justify-center gap-2">
-                      <Link
-                        to="/app/settings/livraison"
-                        className="inline-flex h-9 items-center rounded-lg bg-neutral-900 px-3 text-[13px] font-medium text-white dark:bg-white dark:text-neutral-900"
-                      >
-                        {t('lots.emptyCtaSettings')}
-                      </Link>
-                      <Link
-                        to="/app/orders?status=packing"
-                        className="inline-flex h-9 items-center rounded-lg border border-neutral-200 px-3 text-[13px] font-medium dark:border-neutral-700"
-                      >
-                        {t('lots.emptyCtaPacking')}
-                      </Link>
+        {loading ? (
+          <p className="px-3 py-8 text-center text-[13px] text-neutral-500">…</p>
+        ) : items.length === 0 ? (
+          <div className="mx-auto flex max-w-md flex-col items-center gap-3 px-3 py-12 text-center">
+            <Package className="size-8 opacity-40" />
+            <h2 className="text-[15px] font-semibold text-neutral-900 dark:text-white">
+              {t('lots.emptyTitle')}
+            </h2>
+            <ol className="space-y-1.5 text-start text-[13px] text-neutral-600 dark:text-neutral-300">
+              <li>{t('lots.emptyStep1')}</li>
+              <li>{t('lots.emptyStep2')}</li>
+              <li>{t('lots.emptyStep3')}</li>
+            </ol>
+            <div className="mt-2 flex flex-wrap justify-center gap-2">
+              <Link
+                to="/app/settings/livraison"
+                className="inline-flex h-9 items-center rounded-lg bg-neutral-900 px-3 text-[13px] font-medium text-white dark:bg-white dark:text-neutral-900"
+              >
+                {t('lots.emptyCtaSettings')}
+              </Link>
+              <Link
+                to="/app/orders?status=packing"
+                className="inline-flex h-9 items-center rounded-lg border border-neutral-200 px-3 text-[13px] font-medium dark:border-neutral-700"
+              >
+                {t('lots.emptyCtaPacking')}
+              </Link>
+            </div>
+          </div>
+        ) : (
+          <div className="divide-y divide-neutral-100 dark:divide-neutral-800">
+            {items.map((lot) => {
+              const expanded = expandedIds.has(lot.id)
+              return (
+                <div key={lot.id}>
+                  <LotGroupHeaderBar
+                    lotId={lot.id}
+                    lotRef={lot.ref}
+                    status={lot.status}
+                    carrierName={lot.carrierName}
+                    warehouseName={lot.warehouseName}
+                    orderCount={lot.orderCount}
+                    codSum={lot.totalCod}
+                    collapsed={!expanded}
+                    onToggle={() => {
+                      setExpandedIds((prev) => {
+                        const next = new Set(prev)
+                        if (next.has(lot.id)) next.delete(lot.id)
+                        else next.add(lot.id)
+                        return next
+                      })
+                      if (!expanded) void openDetail(lot.id)
+                    }}
+                    onPrintBordereaux={() => void onReprintAllBordereaux(lot)}
+                    onPrintLotLabel={() => void onPrint(lot)}
+                    onOpenLot={() => void openDetail(lot.id)}
+                    onAddOrders={
+                      lot.status === 'OPEN' && canAddOrdersManual
+                        ? () => void onAddOrders(lot)
+                        : undefined
+                    }
+                    onCancelLot={
+                      lot.status === 'OPEN' || lot.status === 'CLOSED'
+                        ? () => void onCancel(lot)
+                        : undefined
+                    }
+                  />
+                  {expanded ? (
+                    <div className="border-b border-neutral-100 bg-white ps-6 dark:border-neutral-800 dark:bg-neutral-950">
+                      <div className="flex flex-wrap items-center gap-2 px-3 py-2 text-[12px] text-neutral-500">
+                        <span>{lot.createdByName || '—'}</span>
+                        <span>·</span>
+                        <span>{new Date(lot.createdAt).toLocaleString()}</span>
+                        {(lot.status === 'OPEN' || lot.status === 'CLOSED') && lot.orderCount > 0 ? (
+                          <Link
+                            to={`/app/orders?status=ready&scanAction=pickup&lotId=${encodeURIComponent(lot.id)}`}
+                            className="ms-auto inline-flex items-center gap-1 rounded-md bg-neutral-900 px-2 py-1 text-[12px] font-medium text-white dark:bg-white dark:text-neutral-900"
+                          >
+                            <ScanLine className="size-3.5" />
+                            {t('lots.scanPickup')}
+                          </Link>
+                        ) : null}
+                        {lot.status === 'OPEN' ? (
+                          <button
+                            type="button"
+                            disabled={busyId === lot.id}
+                            className="rounded-md border border-neutral-200 px-2 py-1 text-[12px] dark:border-neutral-700"
+                            onClick={() => askClose(lot)}
+                          >
+                            {t('lots.close')}
+                          </button>
+                        ) : null}
+                      </div>
+                      {detail?.id === lot.id && (detail.orders?.length ?? 0) > 0 ? (
+                        <ul className="divide-y divide-neutral-100 dark:divide-neutral-800">
+                          {detail.orders!.map((o) => (
+                            <li
+                              key={o.id}
+                              className="flex items-center justify-between gap-2 px-3 py-2 text-[13px]"
+                            >
+                              <Link
+                                to={`/app/orders?order=${encodeURIComponent(o.id)}`}
+                                className="font-medium text-primary hover:underline"
+                              >
+                                {o.ref || o.id.slice(0, 8)}
+                              </Link>
+                              <span className="text-neutral-500">{o.customerName}</span>
+                              <span className="tabular-nums">{money(o.total, locale, o.currency)}</span>
+                            </li>
+                          ))}
+                        </ul>
+                      ) : detail?.id === lot.id ? (
+                        <p className="px-3 py-3 text-[12px] text-neutral-500">{t('lots.noOrders')}</p>
+                      ) : (
+                        <p className="px-3 py-3 text-[12px] text-neutral-500">…</p>
+                      )}
                     </div>
-                  </div>
-                </td>
-              </tr>
-            ) : (
-              items.map((lot) => (
-                <tr
-                  key={lot.id}
-                  className="cursor-pointer border-t border-neutral-100 hover:bg-neutral-50 dark:border-neutral-800 dark:hover:bg-neutral-900/60"
-                  onClick={() => void openDetail(lot.id)}
-                >
-                  <td className="px-3 py-2.5 font-medium">{lot.ref}</td>
-                  <td className="px-3 py-2.5">{lot.carrierName || '—'}</td>
-                  <td className="px-3 py-2.5">{lot.warehouseName || '—'}</td>
-                  <td className="px-3 py-2.5 tabular-nums">
-                    {parcelsLabel(lot.orderCount, lot.capacity, t)}
-                  </td>
-                  <td className="px-3 py-2.5 tabular-nums">{money(lot.totalCod)}</td>
-                  <td className="px-3 py-2.5">
-                    <div className="flex flex-wrap items-center gap-1">
-                      <span
-                        className={cn(
-                          'inline-flex rounded-md px-1.5 py-0.5 text-[11px] font-medium',
-                          lot.status === 'OPEN' && 'bg-emerald-100 text-emerald-800',
-                          lot.status === 'CLOSED' && 'bg-sky-100 text-sky-800',
-                          lot.status === 'HANDED_OVER' && 'bg-amber-100 text-amber-900',
-                          lot.status === 'DONE' && 'bg-neutral-200 text-neutral-700',
-                          lot.status === 'CANCELLED' && 'bg-red-100 text-red-800',
-                        )}
-                      >
-                        {t(`lots.status.${lot.status}` as never)}
-                      </span>
-                      {(lot.flaggedCount ?? 0) > 0 ? (
-                        <span className="inline-flex rounded-md bg-red-100 px-1.5 py-0.5 text-[11px] font-medium text-red-800">
-                          {t('lots.badge.removal', { n: lot.flaggedCount! })}
-                        </span>
-                      ) : null}
-                      {lot.labelNeedsReprintAt ? (
-                        <span className="inline-flex rounded-md bg-amber-100 px-1.5 py-0.5 text-[11px] font-medium text-amber-900">
-                          {t('lots.badge.reprint')}
-                        </span>
-                      ) : null}
-                    </div>
-                  </td>
-                  <td className="px-3 py-2.5">{lot.createdByName || '—'}</td>
-                  <td className="px-3 py-2.5 text-neutral-500">
-                    {new Date(lot.createdAt).toLocaleString()}
-                  </td>
-                  <td className="px-3 py-2.5" onClick={(e) => e.stopPropagation()}>
-                    <div className="flex flex-wrap justify-end gap-1">
-                      <button
-                        type="button"
-                        disabled={busyId === lot.id}
-                        className="rounded-md border border-neutral-200 px-2 py-1 text-[12px] hover:bg-neutral-100 dark:border-neutral-700 dark:hover:bg-neutral-800"
-                        title={t('lots.reprintAllLabels')}
-                        onClick={() => void onReprintAllBordereaux(lot)}
-                      >
-                        {t('lots.reprintAllShort')}
-                      </button>
-                      <button
-                        type="button"
-                        disabled={busyId === lot.id}
-                        className="inline-flex items-center gap-1 rounded-md border border-neutral-200 px-2 py-1 text-[12px] hover:bg-neutral-100 dark:border-neutral-700 dark:hover:bg-neutral-800"
-                        title={t('lots.reprintLabel')}
-                        onClick={() => void onPrint(lot)}
-                      >
-                        <Printer className="size-3.5" />
-                        Étiquette
-                      </button>
-                      {(lot.status === 'OPEN' || lot.status === 'CLOSED') && lot.orderCount > 0 ? (
-                        <Link
-                          to={`/app/orders?status=ready&scanAction=pickup&lotId=${encodeURIComponent(lot.id)}`}
-                          className="inline-flex items-center gap-1 rounded-md bg-neutral-900 px-2 py-1 text-[12px] font-medium text-white dark:bg-white dark:text-neutral-900"
-                          title={t('lots.scanPickup')}
-                        >
-                          <ScanLine className="size-3.5" />
-                          {t('lots.scanPickup')}
-                        </Link>
-                      ) : null}
-                      {lot.status === 'OPEN' ? (
-                        <button
-                          type="button"
-                          disabled={busyId === lot.id}
-                          className="rounded-md px-2 py-1 text-[12px] hover:bg-neutral-100 dark:hover:bg-neutral-800"
-                          onClick={() => askClose(lot)}
-                        >
-                          {t('lots.close')}
-                        </button>
-                      ) : null}
-                      {lot.status === 'OPEN' || lot.status === 'CLOSED' ? (
-                        <button
-                          type="button"
-                          disabled={busyId === lot.id}
-                          className="rounded-md px-2 py-1 text-[12px] text-red-600 hover:bg-red-50"
-                          onClick={() => void onCancel(lot)}
-                        >
-                          {t('lots.cancel')}
-                        </button>
-                      ) : null}
-                    </div>
-                  </td>
-                </tr>
-              ))
-            )}
-          </tbody>
-        </table>
+                  ) : null}
+                </div>
+              )
+            })}
+          </div>
+        )}
       </div>
 
       {detail ? (
@@ -475,15 +445,37 @@ export function LotsPage() {
             className="flex h-full w-full max-w-md flex-col bg-white shadow-xl dark:bg-neutral-950"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex items-center justify-between border-b border-neutral-200 px-4 py-3 dark:border-neutral-800">
-              <div>
-                <div className="text-[15px] font-semibold">{detail.ref}</div>
-                <div className="text-[12px] text-neutral-500">
-                  {t(`lots.status.${detail.status}` as never)}
-                  {detail.boxCount > 1 ? ` · ${t('lots.cartons')} ${detail.boxCount}` : ''}
-                </div>
-              </div>
-              <button type="button" className="size-8 rounded-md hover:bg-neutral-100" onClick={() => setDetail(null)}>
+            <div className="relative border-b border-neutral-200 dark:border-neutral-800">
+              <LotGroupHeaderBar
+                lotId={detail.id}
+                lotRef={detail.ref}
+                status={detail.status}
+                carrierName={detail.carrierName}
+                warehouseName={detail.warehouseName}
+                orderCount={detail.orderCount}
+                codSum={detail.totalCod}
+                collapsed={false}
+                onToggle={() => {}}
+                onPrintBordereaux={() => void onReprintAllBordereaux(detail)}
+                onPrintLotLabel={() => void onPrint(detail)}
+                onAddOrders={
+                  detail.status === 'OPEN' && canAddOrdersManual
+                    ? () => void onAddOrders(detail)
+                    : undefined
+                }
+                onCancelLot={
+                  detail.status === 'OPEN' || detail.status === 'CLOSED'
+                    ? () => void onCancel(detail)
+                    : undefined
+                }
+                className="pe-12"
+              />
+              <button
+                type="button"
+                className="absolute end-2 top-1/2 size-8 -translate-y-1/2 rounded-md hover:bg-neutral-100 dark:hover:bg-white/10"
+                onClick={() => setDetail(null)}
+                aria-label="Close"
+              >
                 <X className="mx-auto size-4" />
               </button>
             </div>
@@ -505,29 +497,12 @@ export function LotsPage() {
                   </button>
                 </p>
               ) : null}
-              <p>
-                {detail.carrierName} · {detail.warehouseName || '—'}
-              </p>
-              <p className="tabular-nums">
-                {parcelsLabel(detail.orderCount, detail.capacity, t)} · {money(detail.totalCod)}
-              </p>
+              {detail.boxCount > 1 ? (
+                <p className="text-[12px] text-neutral-500">
+                  {t('lots.cartons')} {detail.boxCount}
+                </p>
+              ) : null}
               <div className="flex flex-wrap gap-2">
-                <button
-                  type="button"
-                  disabled={busyId === detail.id}
-                  className="rounded-lg border border-neutral-200 px-2.5 py-1.5 text-[12px] dark:border-neutral-700"
-                  onClick={() => void onReprintAllBordereaux(detail)}
-                >
-                  {t('lots.reprintAllLabels')}
-                </button>
-                <button
-                  type="button"
-                  disabled={busyId === detail.id}
-                  className="rounded-lg border border-neutral-200 px-2.5 py-1.5 text-[12px] dark:border-neutral-700"
-                  onClick={() => void onPrint(detail)}
-                >
-                  {t('lots.reprintLabel')}
-                </button>
                 {(detail.status === 'OPEN' || detail.status === 'CLOSED') &&
                 detail.orderCount > 0 ? (
                   <Link
@@ -539,38 +514,26 @@ export function LotsPage() {
                   </Link>
                 ) : null}
                 {detail.status === 'OPEN' ? (
-                  <>
-                    {canAddOrdersManual ? (
-                      <button
-                        type="button"
-                        disabled={busyId === detail.id}
-                        className="rounded-lg border border-neutral-200 px-2.5 py-1.5 text-[12px] dark:border-neutral-700"
-                        onClick={() => void onAddOrders(detail)}
-                      >
-                        {t('lots.addOrders')}
-                      </button>
-                    ) : null}
-                    <button
-                      type="button"
-                      disabled={busyId === detail.id}
-                      className="rounded-lg border border-neutral-200 px-2.5 py-1.5 text-[12px] dark:border-neutral-700"
-                      onClick={() => askClose(detail)}
-                    >
-                      {t('lots.close')}
-                    </button>
-                  </>
+                  <button
+                    type="button"
+                    disabled={busyId === detail.id}
+                    className="rounded-lg border border-neutral-200 px-2.5 py-1.5 text-[12px] dark:border-neutral-700"
+                    onClick={() => askClose(detail)}
+                  >
+                    {t('lots.close')}
+                  </button>
                 ) : null}
               </div>
               <div>
                 <h3 className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-neutral-500">
                   {t('lots.orders')}
                 </h3>
-                <ul className="divide-y divide-neutral-100 rounded-lg border border-neutral-200 dark:divide-neutral-800 dark:border-neutral-800">
+                <ul className="divide-y divide-neutral-100 rounded-lg border border-neutral-200 ps-0 dark:divide-neutral-800 dark:border-neutral-800">
                   {(detail.orders ?? []).map((o) => {
                     const flagged = Boolean(o.lotRemovalRequiredAt)
                     const ref = o.ref || o.id.slice(0, 8)
                     return (
-                      <li key={o.id} className="flex items-center justify-between gap-2 px-3 py-2">
+                      <li key={o.id} className="flex items-center justify-between gap-2 px-3 py-2 ps-6">
                         <div className="min-w-0">
                           <Link
                             to={`/app/orders?order=${encodeURIComponent(o.id)}`}
@@ -592,7 +555,7 @@ export function LotsPage() {
                         </div>
                         <div className="flex shrink-0 items-center gap-2">
                           <div className="text-right tabular-nums text-[12px]">
-                            {money(o.total, o.currency)}
+                            {money(o.total, locale, o.currency)}
                           </div>
                           {flagged ? (
                             <button
