@@ -223,37 +223,37 @@ export function getOrderActions(
     case 'pending':
     case 'rescheduled':
       actions.push({
-        id: 'open_call_queue',
-        label: 'Ouvrir dans la file d’appels',
-        icon: 'phone',
-        primary: true,
-      })
-      actions.push({
         id: 'confirm',
         label: 'Confirmer',
         icon: 'check',
+        primary: true,
         toStatus: 'CONFIRMED',
       })
       actions.push({
         id: 'postpone',
-        label: 'Reporter…',
+        label: 'Reporter',
         icon: 'clock',
         needsDialog: 'postpone',
         toStatus: 'POSTPONED',
       })
       actions.push({
-        id: 'cancel',
-        label: 'Annuler…',
-        icon: 'x',
-        destructive: true,
-        needsDialog: 'reason',
-        toStatus: 'CANCELLED',
+        id: 'open_call_queue',
+        label: 'Ouvrir dans la file d’appels',
+        icon: 'phone',
       })
       actions.push({
         id: 'mark_unreachable',
         label: 'Marquer injoignable',
         icon: 'phone',
         toStatus: 'UNREACHABLE',
+      })
+      actions.push({
+        id: 'cancel',
+        label: 'Annuler la commande',
+        icon: 'x',
+        destructive: true,
+        needsDialog: 'reason',
+        toStatus: 'CANCELLED',
       })
       if (phone) {
         actions.push({ id: 'call', label: 'Appeler', icon: 'phone' })
@@ -289,7 +289,7 @@ export function getOrderActions(
       }
       actions.push({
         id: 'cancel',
-        label: 'Annuler…',
+        label: 'Annuler la commande',
         icon: 'x',
         destructive: true,
         needsDialog: 'reason',
@@ -331,7 +331,7 @@ export function getOrderActions(
       }
       actions.push({
         id: 'cancel',
-        label: 'Annuler…',
+        label: 'Annuler la commande',
         icon: 'x',
         destructive: true,
         needsDialog: 'reason',
@@ -402,7 +402,7 @@ export function getOrderActions(
       })
       actions.push({
         id: 'cancel',
-        label: 'Annuler…',
+        label: 'Annuler la commande',
         icon: 'x',
         destructive: true,
         needsDialog: 'reason',

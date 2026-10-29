@@ -18,6 +18,7 @@ import { CSS } from '@dnd-kit/utilities'
 import { useEffect, useMemo, useState } from 'react'
 
 import { useAuth } from '@/auth/auth-context'
+import { ActionFooter } from '@/components/ui/action-footer'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -488,34 +489,34 @@ export function PriorityCriteriaDialog({
           )}
         </div>
 
-        <DialogFooter className="flex-col gap-2 border-t border-neutral-100 px-5 py-3 sm:flex-row sm:items-center sm:justify-between dark:border-white/[0.06]">
-          {!readOnly ? (
-            <button
-              type="button"
-              onClick={resetRecommended}
-              className="text-left text-[12px] text-neutral-600 underline-offset-2 hover:underline dark:text-neutral-300"
-            >
-              Réinitialiser l’ordre recommandé
-            </button>
-          ) : (
-            <span />
-          )}
-          <div className="flex gap-2">
-            <Button type="button" variant="outline" size="sm" onClick={() => onOpenChange(false)}>
-              {readOnly ? 'Fermer' : 'Annuler'}
+        {readOnly ? (
+          <DialogFooter>
+            <Button type="button" variant="secondary" onClick={() => onOpenChange(false)}>
+              Fermer
             </Button>
-            {!readOnly ? (
-              <Button
-                type="button"
-                size="sm"
-                disabled={saving || loading || !settings}
-                onClick={() => void save()}
-              >
-                {saving ? 'Enregistrement…' : 'Enregistrer'}
-              </Button>
-            ) : null}
-          </div>
-        </DialogFooter>
+          </DialogFooter>
+        ) : (
+          <ActionFooter
+            primary={{
+              id: 'save',
+              label: saving ? 'Enregistrement…' : 'Enregistrer',
+              disabled: saving || loading || !settings,
+              onSelect: () => void save(),
+            }}
+            secondary={{
+              id: 'cancel',
+              label: 'Annuler',
+              onSelect: () => onOpenChange(false),
+            }}
+            more={[
+              {
+                id: 'reset',
+                label: 'Réinitialiser l’ordre recommandé',
+                onSelect: resetRecommended,
+              },
+            ]}
+          />
+        )}
       </DialogContent>
     </Dialog>
   )

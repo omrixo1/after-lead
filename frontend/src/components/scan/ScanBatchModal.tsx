@@ -8,7 +8,7 @@ import {
   type SetStateAction,
 } from 'react'
 import { Link } from 'react-router-dom'
-import { Camera, ScanLine, Trash2, X } from 'lucide-react'
+import { Camera, ScanLine, X } from 'lucide-react'
 
 import { canManageApps } from '@/auth/access'
 import { useAuth } from '@/auth/auth-context'
@@ -47,6 +47,7 @@ import {
 } from '@/lib/shipping-lots-api'
 import { ApiError } from '@/lib/api'
 import { buildLotLabelHtml, printLotLabelHtml } from '@/print/build-lot-label-html'
+import { ActionFooter } from '@/components/ui/action-footer'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import { useFreshIds } from '@afterlead/ui'
@@ -636,6 +637,159 @@ export function ScanBatchModal({
     window.setTimeout(() => URL.revokeObjectURL(url), 30_000)
   }
 
+  async function finishLotVerify() {
+    if (!token || !verifyLotId) return
+    setBusy(true)
+    try {
+      const res = await verifyLotContents(token, verifyLotId, verifyScanned, {
+        detachMissing: true,
+        manifestId: manifestId ?? undefined,
+      })
+      const msg = res.complete
+        ? `${res.ref} complet`
+        : `${res.ref} · ${res.detached.length} manquant(s) détaché(s)${res.alert ? ` — ${res.alert}` : ''}`
+      setVerifyResult(msg)
+      setActionNotice(msg)
+      setStatusMsg(msg)
+      if (!res.complete) scanBeep('warn')
+      else scanBeep('ok')
+      setVerifyLotId(null)
+      setVerifyScanned([])
+      setManifestLots((prev) =>
+        prev.map((l) =>
+          l.lotId === res.lotId
+            ? {
+                ...l,
+                verified: true,
+                orderIds: l.orderIds.filter(
+                  (id) => !res.detached.some((d) => d.id === id),
+                ),
+              }
+            : l,
+        ),
+      )
+    } catch (e) {
+      setActionNotice(userFacingScanError(e))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const batchFooter = useMemo(() => {
+    const exportMore = {
+      id: 'export',
+      label: 'Exporter la liste',
+      disabled: rows.length === 0,
+      onSelect: exportCsv,
+    }
+    const clearMore = {
+      id: 'clear',
+      label: 'Vider la liste',
+      disabled: rows.length === 0,
+      destructive: true,
+      needsConfirm: true,
+      confirmTitle: 'Vider la liste',
+      confirmDescription: 'Supprimer toutes les lignes scannées ?',
+      onSelect: () => onRowsChange([]),
+    }
+
+    if (mode === 'pack') {
+      return {
+        primary: {
+          id: 'mark_ready',
+          label: `Envoyer en Prêt à expédier (${okIds.length})`,
+          disabled: busy || okIds.length === 0,
+          onSelect: () => void runAction('mark_ready'),
+        },
+        secondary: {
+          id: 'reprint',
+          label: `Réimprimer les bordereaux (${okIds.length})`,
+          disabled: busy || okIds.length === 0,
+          onSelect: () => void runAction('reprint'),
+        },
+        more: [
+          {
+            id: 'manifest',
+            label: 'Ajouter à un manifeste',
+            disabled: busy || okIds.length === 0,
+            onSelect: () => void packThenManifest(),
+          },
+          exportMore,
+          clearMore,
+        ],
+      }
+    }
+
+    if (mode === 'manifest') {
+      const more = [
+        ...(verifyLotId
+          ? [
+              {
+                id: 'finish_verify',
+                label: `Terminer contrôle (${verifyScanned.length})`,
+                disabled: busy || !token,
+                onSelect: () => void finishLotVerify(),
+              },
+            ]
+          : []),
+        exportMore,
+        clearMore,
+      ]
+      return {
+        primary: {
+          id: 'validate',
+          label: t('orders.validatePickup'),
+          disabled:
+            busy || !manifestId || (okIds.length === 0 && manifestLots.length === 0),
+          onSelect: () => void validatePickupAndMaybePrint(),
+        },
+        secondary: {
+          id: 'add_manifest',
+          label: `Ajouter au manifeste (${okIds.length})`,
+          disabled: busy || okIds.length === 0 || !manifestId,
+          onSelect: () => void runAction('add_to_manifest'),
+        },
+        more,
+      }
+    }
+
+    return {
+      primary: {
+        id: 'return_in',
+        label: `Réceptionner — remis en stock (${okIds.length})`,
+        disabled: busy || okIds.length === 0,
+        onSelect: () => void runAction('receive_return', { returnMode: 'RETURN_IN' }),
+      },
+      secondary: null,
+      more: [
+        {
+          id: 'return_damaged',
+          label: `Réceptionner — endommagé (${okIds.length})`,
+          disabled: busy || okIds.length === 0,
+          destructive: true,
+          needsConfirm: true,
+          confirmTitle: 'Réception endommagée',
+          confirmDescription: 'Marquer ces colis comme endommagés ?',
+          onSelect: () => void runAction('receive_return', { returnMode: 'DAMAGED' }),
+        },
+        exportMore,
+        clearMore,
+      ],
+    }
+  }, [
+    mode,
+    busy,
+    okIds.length,
+    rows.length,
+    manifestId,
+    manifestLots.length,
+    verifyLotId,
+    verifyScanned.length,
+    token,
+    t,
+    onRowsChange,
+  ])
+
   if (!open) return null
 
   return (
@@ -878,175 +1032,68 @@ export function ScanBatchModal({
           </table>
         </div>
 
-        {/* Actions */}
-        <div className="shrink-0 space-y-2 border-t border-neutral-200 px-4 py-3 dark:border-white/10">
-          {ignored > 0 && okIds.length > 0 ? (
-            <p className="text-[11px] text-neutral-500">
-              {ignored} ligne{ignored > 1 ? 's' : ''} ignorée{ignored > 1 ? 's' : ''} (hors OK)
-            </p>
-          ) : null}
-          {actionNotice ? (
-            <p className="text-[12px] font-medium text-neutral-700 dark:text-neutral-200">{actionNotice}</p>
-          ) : null}
-          <div className="flex flex-wrap items-center gap-2">
-            {mode === 'pack' ? (
-              <>
-                <Button
-                  type="button"
-                  disabled={busy || okIds.length === 0}
-                  onClick={() => void runAction('mark_ready')}
-                >
-                  Envoyer en Prêt à expédier ({okIds.length})
-                </Button>
-                <Button
-                  type="button"
-                  variant="secondary"
-                  disabled={busy || okIds.length === 0}
-                  onClick={() => void runAction('reprint')}
-                >
-                  Réimprimer les bordereaux ({okIds.length})
-                </Button>
-                <Button
-                  type="button"
-                  variant="secondary"
-                  disabled={busy || okIds.length === 0}
-                  onClick={() => void packThenManifest()}
-                >
-                  Ajouter à un manifeste
-                </Button>
-              </>
+        {(ignored > 0 && okIds.length > 0) ||
+        actionNotice ||
+        (mode === 'manifest' &&
+          (verifyRequiredOnPickup ||
+            manifestLots.length > 0 ||
+            verifyResult)) ? (
+          <div className="shrink-0 space-y-2 border-t border-neutral-200 px-4 py-2 dark:border-white/10">
+            {ignored > 0 && okIds.length > 0 ? (
+              <p className="text-[11px] text-neutral-500">
+                {ignored} ligne{ignored > 1 ? 's' : ''} ignorée{ignored > 1 ? 's' : ''} (hors OK)
+              </p>
+            ) : null}
+            {actionNotice ? (
+              <p className="text-[12px] font-medium text-neutral-700 dark:text-neutral-200">
+                {actionNotice}
+              </p>
             ) : null}
             {mode === 'manifest' ? (
               <>
-                <Button
-                  type="button"
-                  disabled={busy || !manifestId || (okIds.length === 0 && manifestLots.length === 0)}
-                  onClick={() => void validatePickupAndMaybePrint()}
-                >
-                  {t('orders.validatePickup')}
-                </Button>
-                <Button
-                  type="button"
-                  variant="secondary"
-                  disabled={busy || okIds.length === 0 || !manifestId}
-                  onClick={() => void runAction('add_to_manifest')}
-                >
-                  Ajouter au manifeste ({okIds.length})
-                </Button>
                 {verifyRequiredOnPickup && manifestLots.length > 0 ? (
-                  <span className="text-[12px] text-amber-800 dark:text-amber-200">
+                  <p className="text-[12px] text-amber-800 dark:text-amber-200">
                     Vérification contenu obligatoire
                     {manifestLots.some((l) => !l.verified) ? ' — en attente' : ' — OK'}
-                  </span>
+                  </p>
                 ) : null}
-                {manifestLots.map((lot) => (
-                  <button
-                    key={lot.lotId}
-                    type="button"
-                    disabled={busy || !token}
-                    onClick={() => {
-                      setVerifyLotId(lot.lotId)
-                      setVerifyScanned([])
-                      setVerifyResult(null)
-                      setStatusMsg(`Contrôle ${lot.ref} — scannez chaque colis`)
-                    }}
-                    className={cn(
-                      'inline-flex h-9 items-center rounded-lg border px-3 text-[13px] font-medium disabled:opacity-40',
-                      lot.verified
-                        ? 'border-emerald-200 bg-emerald-50 text-emerald-900 dark:border-emerald-900/40 dark:bg-emerald-950/30 dark:text-emerald-100'
-                        : 'border-amber-200 bg-amber-50 text-amber-900 dark:border-amber-900/40 dark:bg-amber-950/30 dark:text-amber-100',
-                    )}
-                  >
-                    {lot.verified ? '✓ ' : ''}Vérifier le contenu · {lot.ref}
-                  </button>
-                ))}
-                {verifyLotId ? (
-                  <Button
-                    type="button"
-                    variant="secondary"
-                    disabled={busy || !token}
-                    onClick={() => {
-                      if (!token) return
-                      void verifyLotContents(token, verifyLotId, verifyScanned, {
-                        detachMissing: true,
-                        manifestId,
-                      })
-                        .then((res) => {
-                          const msg = res.complete
-                            ? `${res.ref} complet`
-                            : `${res.ref} · ${res.detached.length} manquant(s) détaché(s)${res.alert ? ` — ${res.alert}` : ''}`
-                          setVerifyResult(msg)
-                          setActionNotice(msg)
-                          setStatusMsg(msg)
-                          if (!res.complete) scanBeep('warn')
-                          else scanBeep('ok')
-                          setVerifyLotId(null)
+                {manifestLots.length > 0 ? (
+                  <div className="flex flex-wrap items-center gap-2">
+                    {manifestLots.map((lot) => (
+                      <button
+                        key={lot.lotId}
+                        type="button"
+                        disabled={busy || !token}
+                        onClick={() => {
+                          setVerifyLotId(lot.lotId)
                           setVerifyScanned([])
-                          setManifestLots((prev) =>
-                            prev.map((l) =>
-                              l.lotId === res.lotId
-                                ? {
-                                    ...l,
-                                    verified: true,
-                                    orderIds: l.orderIds.filter(
-                                      (id) => !res.detached.some((d) => d.id === id),
-                                    ),
-                                  }
-                                : l,
-                            ),
-                          )
-                        })
-                        .catch((e) => setActionNotice(userFacingScanError(e)))
-                    }}
-                  >
-                    Terminer contrôle ({verifyScanned.length})
-                  </Button>
+                          setVerifyResult(null)
+                          setStatusMsg(`Contrôle ${lot.ref} — scannez chaque colis`)
+                        }}
+                        className={cn(
+                          'inline-flex h-9 items-center rounded-lg border px-3 text-[13px] font-medium disabled:opacity-40',
+                          lot.verified
+                            ? 'border-emerald-200 bg-emerald-50 text-emerald-900 dark:border-emerald-900/40 dark:bg-emerald-950/30 dark:text-emerald-100'
+                            : 'border-amber-200 bg-amber-50 text-amber-900 dark:border-amber-900/40 dark:bg-amber-950/30 dark:text-amber-100',
+                        )}
+                      >
+                        {lot.verified ? '✓ ' : ''}Vérifier le contenu · {lot.ref}
+                      </button>
+                    ))}
+                  </div>
                 ) : null}
                 {verifyResult ? (
-                  <span className="text-[12px] text-amber-800 dark:text-amber-200">{verifyResult}</span>
+                  <p className="text-[12px] text-amber-800 dark:text-amber-200">{verifyResult}</p>
                 ) : null}
               </>
             ) : null}
-            {mode === 'returns' ? (
-              <>
-                <Button
-                  type="button"
-                  disabled={busy || okIds.length === 0}
-                  onClick={() => void runAction('receive_return', { returnMode: 'RETURN_IN' })}
-                >
-                  Réceptionner — remis en stock ({okIds.length})
-                </Button>
-                <Button
-                  type="button"
-                  variant="secondary"
-                  disabled={busy || okIds.length === 0}
-                  className="border-red-200 text-red-700 dark:border-red-900/40"
-                  onClick={() => void runAction('receive_return', { returnMode: 'DAMAGED' })}
-                >
-                  Réceptionner — endommagé ({okIds.length})
-                </Button>
-              </>
-            ) : null}
-            <Button
-              type="button"
-              variant="secondary"
-              disabled={rows.length === 0}
-              onClick={exportCsv}
-            >
-              Exporter la liste
-            </Button>
-            <Button
-              type="button"
-              variant="secondary"
-              disabled={rows.length === 0}
-              className="ms-auto text-neutral-600 dark:text-neutral-300"
-              onClick={() => onRowsChange([])}
-            >
-              <Trash2 className="size-3.5" />
-              Vider la liste
-            </Button>
           </div>
-        </div>
+        ) : null}
+        <ActionFooter
+          primary={batchFooter.primary}
+          secondary={batchFooter.secondary}
+          more={batchFooter.more}
+        />
         </ScanModalErrorBoundary>
       </div>
 

@@ -100,11 +100,17 @@ function SheetFooter({ className, ...props }: React.ComponentProps<"div">) {
   return (
     <div
       data-slot="sheet-footer"
-      className={cn("mt-auto flex flex-col gap-2 p-4", className)}
+      className={cn(
+        "mt-auto flex h-16 shrink-0 flex-nowrap items-center justify-end gap-2 overflow-hidden border-t border-neutral-200 px-4 py-3 dark:border-neutral-800",
+        className,
+      )}
       {...props}
     />
   )
 }
+
+/** Alias drawer — même primitive que SheetFooter. */
+const DrawerFooter = SheetFooter
 
 function SheetTitle({
   className,
@@ -142,6 +148,7 @@ export {
   SheetContent,
   SheetHeader,
   SheetFooter,
+  DrawerFooter,
   SheetTitle,
   SheetDescription,
 }

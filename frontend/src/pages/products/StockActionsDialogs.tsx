@@ -2,11 +2,11 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { ArrowLeftRight, Loader2, Minus, Plus, X } from 'lucide-react'
 
+import { ActionFooter } from '@/components/ui/action-footer'
 import {
   Sheet,
   SheetContent,
   SheetDescription,
-  SheetFooter,
   SheetHeader,
   SheetTitle,
 } from '@/components/ui/sheet'
@@ -803,42 +803,38 @@ export function StockActionsDialogs({
           ) : null}
 
           {error ? <p className="text-[12px] text-red-600">{error}</p> : null}
+
+          <p className="text-[12px] text-neutral-500">
+            <span className="font-semibold tabular-nums text-neutral-800 dark:text-neutral-200">
+              {totals.units}
+            </span>{' '}
+            unité{totals.units !== 1 ? 's' : ''} ·{' '}
+            <span className="font-semibold tabular-nums text-neutral-800 dark:text-neutral-200">
+              {totals.products}
+            </span>{' '}
+            produit{totals.products !== 1 ? 's' : ''}
+          </p>
         </div>
 
-        <SheetFooter className="shrink-0 border-t border-neutral-100 bg-white px-5 py-4 dark:border-white/[0.08] dark:bg-[#1a1a1a]">
-          <div className="flex w-full flex-col gap-3">
-            <p className="text-[12px] text-neutral-500">
-              <span className="font-semibold tabular-nums text-neutral-800 dark:text-neutral-200">
-                {totals.units}
-              </span>{' '}
-              unité{totals.units !== 1 ? 's' : ''} ·{' '}
-              <span className="font-semibold tabular-nums text-neutral-800 dark:text-neutral-200">
-                {totals.products}
-              </span>{' '}
-              produit{totals.products !== 1 ? 's' : ''}
-            </p>
-            <div className="flex gap-2">
-              <button type="button" className={cn(btnSecondary, 'flex-1')} onClick={onClose} disabled={busy}>
-                Annuler
-              </button>
-              <button
-                type="button"
-                className={cn(btnPrimary, 'flex-[1.4]')}
-                onClick={() => void submit()}
-                disabled={
-                  busy ||
-                  Boolean(lockedReason) ||
-                  !lines.length ||
-                  hasQtyError ||
-                  (open === 'transfer' && (!fromId || !toId || fromId === toId))
-                }
-              >
-                {busy ? <Loader2 className="size-3.5 animate-spin" /> : null}
-                {copy.primary(totals.units)}
-              </button>
-            </div>
-          </div>
-        </SheetFooter>
+        <ActionFooter
+          secondary={{
+            id: 'cancel',
+            label: 'Annuler',
+            disabled: busy,
+            onSelect: onClose,
+          }}
+          primary={{
+            id: 'submit',
+            label: copy.primary(totals.units),
+            disabled:
+              busy ||
+              Boolean(lockedReason) ||
+              !lines.length ||
+              hasQtyError ||
+              (open === 'transfer' && (!fromId || !toId || fromId === toId)),
+            onSelect: () => void submit(),
+          }}
+        />
       </SheetContent>
     </Sheet>
   )

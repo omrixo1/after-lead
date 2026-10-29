@@ -92,11 +92,17 @@ function DialogFooter({ className, ...props }: React.ComponentProps<"div">) {
   return (
     <div
       data-slot="dialog-footer"
-      className={cn("flex flex-col-reverse gap-2 sm:flex-row sm:justify-end", className)}
+      className={cn(
+        "flex h-16 shrink-0 flex-nowrap items-center justify-end gap-2 overflow-hidden border-t border-neutral-200 px-4 py-3 dark:border-neutral-800",
+        className,
+      )}
       {...props}
     />
   )
 }
+
+/** Alias demandé — même primitive que DialogFooter. */
+const ModalFooter = DialogFooter
 
 function DialogTitle({
   className,
@@ -133,6 +139,7 @@ export {
   DialogContent,
   DialogHeader,
   DialogFooter,
+  ModalFooter,
   DialogTitle,
   DialogDescription,
 }

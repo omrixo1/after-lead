@@ -79,16 +79,23 @@ export {
   DialogContent,
   DialogHeader,
   DialogFooter,
+  ModalFooter,
   DialogTitle,
   DialogDescription,
   /** Alias demandé — même primitive Dialog. */
   Dialog as Modal,
   DialogContent as ModalContent,
   DialogHeader as ModalHeader,
-  DialogFooter as ModalFooter,
   DialogTitle as ModalTitle,
   DialogDescription as ModalDescription,
 } from './components/dialog'
+export {
+  ActionFooter,
+  partitionFooterActions,
+  FOOTER_SHELL,
+  type ActionFooterItem,
+  type ActionFooterProps,
+} from './components/action-footer'
 
 export {
   DataTable,

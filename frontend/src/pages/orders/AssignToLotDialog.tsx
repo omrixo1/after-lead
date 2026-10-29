@@ -13,6 +13,7 @@ import {
 import type { ShippingSettings } from '@/lib/shipping-api'
 import { printLabelsFromClick } from '@/lib/shipping-api'
 import { buildLotLabelHtml, printLotLabelHtml } from '@/print/build-lot-label-html'
+import { ActionFooter } from '@/components/ui/action-footer'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -432,42 +433,52 @@ export function AssignToLotDialog({
 
         </div>
 
-        <DialogFooter className="gap-2 border-t border-neutral-200 px-4 py-3 dark:border-white/10">
-          {step === 'conflict' ? (
-            <>
-              <Button type="button" variant="secondary" disabled={busy} onClick={() => onOpenChange(false)}>
-                {t('common.cancel')}
-              </Button>
-              <Button type="button" disabled={busy} onClick={() => void onConfirmSplit()}>
-                {t('lots.assignSplitByCarrier')}
-              </Button>
-            </>
-          ) : (
-            <>
-              {conflict ? (
-                <Button
-                  type="button"
-                  variant="secondary"
-                  disabled={busy}
-                  className="me-auto"
-                  onClick={() => setStep('conflict')}
-                >
-                  {t('lots.assignBack')}
-                </Button>
-              ) : null}
-              <Button type="button" variant="secondary" disabled={busy} onClick={() => onOpenChange(false)}>
-                {t('common.cancel')}
-              </Button>
-              <Button
-                type="button"
-                disabled={busy || !activeGroup || !!capacityBlock}
-                onClick={() => void onConfirmSingle()}
-              >
-                {busy ? '…' : t('lots.assignConfirm')}
-              </Button>
-            </>
-          )}
-        </DialogFooter>
+        {step === 'conflict' ? (
+          <DialogFooter>
+            <Button type="button" variant="secondary" disabled={busy} onClick={() => onOpenChange(false)}>
+              {t('common.cancel')}
+            </Button>
+            <Button type="button" disabled={busy} onClick={() => void onConfirmSplit()}>
+              {t('lots.assignSplitByCarrier')}
+            </Button>
+          </DialogFooter>
+        ) : conflict ? (
+          <ActionFooter
+            primary={{
+              id: 'confirm',
+              label: busy ? '…' : t('lots.assignConfirm'),
+              disabled: busy || !activeGroup || !!capacityBlock,
+              onSelect: () => void onConfirmSingle(),
+            }}
+            secondary={{
+              id: 'cancel',
+              label: t('common.cancel'),
+              disabled: busy,
+              onSelect: () => onOpenChange(false),
+            }}
+            more={[
+              {
+                id: 'back',
+                label: t('lots.assignBack'),
+                disabled: busy,
+                onSelect: () => setStep('conflict'),
+              },
+            ]}
+          />
+        ) : (
+          <DialogFooter>
+            <Button type="button" variant="secondary" disabled={busy} onClick={() => onOpenChange(false)}>
+              {t('common.cancel')}
+            </Button>
+            <Button
+              type="button"
+              disabled={busy || !activeGroup || !!capacityBlock}
+              onClick={() => void onConfirmSingle()}
+            >
+              {busy ? '…' : t('lots.assignConfirm')}
+            </Button>
+          </DialogFooter>
+        )}
       </DialogContent>
     </Dialog>
   )

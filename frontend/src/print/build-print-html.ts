@@ -28,7 +28,14 @@ export function formatLabelPhone(raw: string | null | undefined): string {
 }
 
 function money(n: number, decimals: number): string {
-  return n.toFixed(decimals)
+  try {
+    return new Intl.NumberFormat('fr-TN', {
+      minimumFractionDigits: decimals,
+      maximumFractionDigits: decimals,
+    }).format(n)
+  } catch {
+    return n.toFixed(decimals)
+  }
 }
 
 function bidi(inner: string, tag = 'div', className?: string): string {

@@ -17,15 +17,15 @@ function ids(
 }
 
 describe('getOrderActions', () => {
-  it('pending OWNER: call queue primary + confirm + destructive cancel + delete if manual', () => {
+  it('pending OWNER: confirm primary + postpone secondary + cancel in more', () => {
     const list = getOrderActions(
       { status: 'pending', phone: '22100187', source: 'manual' },
       'OWNER',
     )
     expect(list.map((a) => a.id)).toEqual([
-      'open_call_queue',
       'confirm',
       'postpone',
+      'open_call_queue',
       'mark_unreachable',
       'call',
       'whatsapp',
@@ -33,8 +33,10 @@ describe('getOrderActions', () => {
       'cancel',
       'delete',
     ])
-    expect(list.find((a) => a.id === 'open_call_queue')?.primary).toBe(true)
+    expect(list.find((a) => a.id === 'confirm')?.primary).toBe(true)
+    expect(list.find((a) => a.id === 'open_call_queue')?.primary).toBeFalsy()
     expect(list.find((a) => a.id === 'cancel')?.destructive).toBe(true)
+    expect(list.find((a) => a.id === 'cancel')?.label).toBe('Annuler la commande')
     expect(list.find((a) => a.id === 'delete')?.label).toBe('Supprimer la commande')
   })
 

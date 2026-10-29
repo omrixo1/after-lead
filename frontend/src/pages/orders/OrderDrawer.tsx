@@ -5,7 +5,12 @@ import { MessageCircle, Phone, X } from 'lucide-react'
 import { DrawerSkeleton } from '@/components/skeletons/page-skeletons'
 import type { MembershipRole } from '@/auth/types'
 import { dt, type StatusTone } from '@/components/data-table'
+import {
+  ActionFooter,
+  partitionFooterActions,
+} from '@/components/ui/action-footer'
 import { Button } from '@/components/ui/button'
+import { Switch } from '@/components/ui/switch'
 import {
   Sheet,
   SheetContent,
@@ -16,6 +21,7 @@ import {
 import { OUTCOME_LABELS } from '@/lib/confirmation-api'
 import type { OrderDetail } from '@/lib/orders-api'
 import { moneyLabel } from '@/lib/orders-api'
+import { formatMoney } from '@/lib/money'
 import { displayProductTitle } from '@/lib/variant-display'
 import { cn } from '@/lib/utils'
 import {
@@ -180,6 +186,18 @@ export function OrderDrawer({
     [actions],
   )
 
+  const footerParts = useMemo(
+    () => partitionFooterActions(footerActions),
+    [footerActions],
+  )
+
+  const packageOpenChecked =
+    detail?.packageOpen != null
+      ? detail.packageOpen
+      : order?.packageOpen != null
+        ? order.packageOpen
+        : packageOpenDefault
+
   const showPhone = order ? showPhoneCallActions(order.status) : false
   const showLogistics = order ? showLogisticsTab(order.status) : false
   const canEditNotes = order ? notesEditable(order.status) : false
@@ -315,7 +333,7 @@ export function OrderDrawer({
                         {order.phone}
                       </div>
                       <div className="mt-2 flex gap-2">
-                        <Button asChild className="flex-1">
+                        <Button asChild size="lg" className="h-9 flex-1">
                           <a href={`tel:+216${phoneDigits(order.phone)}`}>
                             <Phone />
                             Appeler
@@ -323,7 +341,8 @@ export function OrderDrawer({
                         </Button>
                         <Button
                           asChild
-                          className="flex-1 border-transparent bg-emerald-600 text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.08),0_1px_2px_rgba(0,0,0,0.12)] hover:bg-emerald-700 hover:shadow-[0_2px_6px_rgba(0,0,0,0.14)] dark:bg-emerald-600 dark:text-white dark:hover:bg-emerald-700"
+                          size="lg"
+                          className="h-9 flex-1 border-transparent bg-emerald-600 text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.08),0_1px_2px_rgba(0,0,0,0.12)] hover:bg-emerald-700 hover:shadow-[0_2px_6px_rgba(0,0,0,0.14)] dark:bg-emerald-600 dark:text-white dark:hover:bg-emerald-700"
                         >
                           <a
                             href={`https://wa.me/216${phoneDigits(order.phone)}`}
@@ -452,21 +471,20 @@ export function OrderDrawer({
                       className="w-full resize-none rounded-lg border border-neutral-200 bg-white px-3 py-2 text-[13px] outline-none focus:border-neutral-400 disabled:opacity-50 dark:border-white/10 dark:bg-white/[0.04]"
                     />
                   </div>
-                  <label className="flex items-center gap-2 text-[13px]">
-                    <input
-                      type="checkbox"
+                  <label className="flex items-center justify-between gap-3 text-[13px]">
+                    <span className="min-w-0 font-medium text-neutral-800 dark:text-neutral-100">
+                      Autoriser l’ouverture du colis
+                    </span>
+                    <Switch
+                      checked={packageOpenChecked}
                       disabled={!canEditNotes}
-                      className="size-3.5 accent-neutral-900 disabled:opacity-50"
-                      checked={
-                        detail?.packageOpen != null
-                          ? detail.packageOpen
-                          : order.packageOpen != null
-                            ? order.packageOpen
-                            : packageOpenDefault
+                      disabledReason={
+                        !canEditNotes
+                          ? 'Notes non modifiables à ce statut'
+                          : undefined
                       }
-                      onChange={(e) => onPackageOpenChange(e.target.checked)}
+                      onCheckedChange={onPackageOpenChange}
                     />
-                    Ouverture du colis : oui
                   </label>
                 </>
               ) : null}
@@ -606,7 +624,7 @@ export function OrderDrawer({
                               {row.label}
                             </dt>
                             <dd className="flex flex-wrap items-center gap-1.5">
-                              <span className={dt.nums}>{Number(row.fee).toFixed(3)} TND</span>
+                              <span className={dt.nums}>{formatMoney(Number(row.fee))}</span>
                               {row.source ? (
                                 <span
                                   className={cn(
@@ -628,7 +646,7 @@ export function OrderDrawer({
                         <div className="col-span-2 text-[12px] text-amber-700 dark:text-amber-300">
                           Écart de coût
                           {detail.costDiscrepancyAmount != null
-                            ? ` · ${detail.costDiscrepancyAmount.toFixed(3)} TND`
+                            ? ` · ${formatMoney(detail.costDiscrepancyAmount)}`
                             : ''}
                         </div>
                       ) : null}
@@ -757,26 +775,43 @@ export function OrderDrawer({
             </div>
 
             {footerActions.length > 0 ? (
-              <div className="flex flex-wrap gap-2 border-t border-neutral-100 p-3 dark:border-neutral-800">
-                {footerActions.map((a) => (
-                  <Button
-                    key={a.id}
-                    type="button"
-                    disabled={shipBusy}
-                    variant={
-                      a.destructive ? 'secondary' : a.primary ? 'primary' : 'secondary'
-                    }
-                    className={cn(
-                      a.destructive &&
-                        'border-red-200 text-red-700 dark:border-red-900 dark:text-red-300',
-                      a.primary && !a.destructive && 'min-w-[40%] flex-1',
-                    )}
-                    onClick={() => onAction(a, order.internalId)}
-                  >
-                    {a.label}
-                  </Button>
-                ))}
-              </div>
+              <ActionFooter
+                narrow
+                primary={
+                  footerParts.primary
+                    ? {
+                        id: footerParts.primary.id,
+                        label: footerParts.primary.label,
+                        disabled: shipBusy,
+                        onSelect: () => onAction(footerParts.primary!, order.internalId),
+                      }
+                    : null
+                }
+                secondary={
+                  footerParts.secondary
+                    ? {
+                        id: footerParts.secondary.id,
+                        label: footerParts.secondary.label,
+                        disabled: shipBusy,
+                        onSelect: () => onAction(footerParts.secondary!, order.internalId),
+                      }
+                    : null
+                }
+                more={footerParts.more.map((a) => ({
+                  id: a.id,
+                  label: a.label,
+                  disabled: shipBusy,
+                  destructive: a.destructive,
+                  // Si l’action ouvre déjà un dialogue métier (motif…), pas de double confirm.
+                  needsConfirm: Boolean(a.destructive && !a.needsDialog),
+                  confirmTitle: a.destructive ? a.label : undefined,
+                  confirmDescription: a.destructive
+                    ? 'Cette action est définitive. Continuer ?'
+                    : undefined,
+                  confirmLabel: a.destructive ? a.label : undefined,
+                  onSelect: () => onAction(a, order.internalId),
+                }))}
+              />
             ) : null}
           </>
         ) : (

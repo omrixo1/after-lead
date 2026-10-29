@@ -1,5 +1,6 @@
 import { apiFetch } from '@/lib/api'
 import { getApiFetchBase } from '@/lib/api-base'
+import { formatMoney } from '@/lib/money'
 
 export type OrderStatusApi =
   | 'PENDING'
@@ -605,5 +606,5 @@ export function allowedUiTransitions(fromUi: string): string[] {
 }
 
 export function moneyLabel(amount: number, currency = 'TND') {
-  return `${amount.toFixed(3)} ${currency}`
+  return formatMoney(amount, currency)
 }

@@ -38,24 +38,24 @@ function ConfirmDialog({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-md">
-        <div className="p-6">
+        <div className="p-6 pb-4">
           <DialogHeader>
             <DialogTitle>{title}</DialogTitle>
             {description ? <DialogDescription>{description}</DialogDescription> : null}
           </DialogHeader>
-          <DialogFooter className="mt-6 flex justify-end gap-2">
-            <DialogClose asChild>
-              <Button variant="secondary">{cancelLabel}</Button>
-            </DialogClose>
-            <Button
-              variant={destructive ? 'destructive' : 'primary'}
-              loading={loading}
-              onClick={onConfirm}
-            >
-              {confirmLabel}
-            </Button>
-          </DialogFooter>
         </div>
+        <DialogFooter>
+          <DialogClose asChild>
+            <Button variant="secondary">{cancelLabel}</Button>
+          </DialogClose>
+          <Button
+            variant={destructive ? 'destructive' : 'primary'}
+            loading={loading}
+            onClick={onConfirm}
+          >
+            {confirmLabel}
+          </Button>
+        </DialogFooter>
       </DialogContent>
     </Dialog>
   )

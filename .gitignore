@@ -24,3 +24,4 @@ docs/screenshots/*.png
 !docs/screenshots/lots-*.png
 !docs/screenshots/orders-pipeline-*.png
 !docs/screenshots/ui-btn-*.png
+!docs/screenshots/ui-footer-*.png

@@ -83,6 +83,7 @@ import {
   type OrderStatusApi,
   type OrdersCountsResponse,
 } from '@/lib/orders-api'
+import { resolveCodTotal } from '@/lib/money'
 import { fetchChannelOptions, type ChannelOptions } from '@/lib/sales-channels-api'
 import { isPermissionDenied } from '@/lib/api'
 import { fetchWorkflow, moveOrderToStage, type WorkflowStage } from '@/lib/workflow-api'
@@ -606,8 +607,14 @@ function mapListItem(item: OrderListItem): OrderRow {
     governorate: item.governorate || null,
     address: item.address || '',
     status: (API_TO_UI_STATUS[item.status] as Status) || 'pending',
-    total: moneyLabel(item.total, item.currency),
-    fee: moneyLabel(item.shippingFee, item.currency),
+    total: moneyLabel(
+      resolveCodTotal({ total: item.total, shippingFee: item.shippingFee }).total,
+      item.currency,
+    ),
+    fee: moneyLabel(
+      resolveCodTotal({ total: item.total, shippingFee: item.shippingFee }).fee,
+      item.currency,
+    ),
     date: formatListDate(item.createdAt),
     ...ago,
     sort: new Date(item.createdAt).getTime(),

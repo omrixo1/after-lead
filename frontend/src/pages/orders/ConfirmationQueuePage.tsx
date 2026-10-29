@@ -107,6 +107,7 @@ import {
   type RecallPreset,
   type TenantConfirmationSettings,
 } from '@/lib/confirmation-api'
+import { formatMoney, resolveCodTotal } from '@/lib/money'
 import { formatOrderRef } from '@/lib/format-order-ref'
 import { formatRelativeAgoIso } from '@/lib/relative-ago'
 import {
@@ -235,7 +236,7 @@ const btnSoft =
   'border border-neutral-200 bg-white text-neutral-800 hover:bg-neutral-50 dark:border-white/10 dark:bg-[#2a2a2a] dark:text-neutral-100 dark:hover:bg-white/5'
 
 function money(n: number, currency = 'TND') {
-  return `${n.toFixed(3)} ${currency}`
+  return formatMoney(n, currency)
 }
 
 type UndoToast = { attemptId: string; label: string; expiresAt: number }
@@ -2413,7 +2414,13 @@ export function ConfirmationQueuePage() {
                   <div className="flex items-center justify-between">
                     <span className={dt.secondary}>Livraison</span>
                     <span className={cn('tabular-nums', dt.primary, dt.nums)}>
-                      {money(order.shippingFee, order.currency)}
+                      {money(
+                        resolveCodTotal({
+                          total: order.total,
+                          shippingFee: order.shippingFee,
+                        }).fee,
+                        order.currency,
+                      )}
                     </span>
                   </div>
                   <div className="flex items-center justify-between gap-2 pt-1">
@@ -2430,7 +2437,13 @@ export function ConfirmationQueuePage() {
                         </span>
                       ) : null}
                       <span className={cn('text-[20px] font-bold tabular-nums', dt.primary, dt.nums)}>
-                        {money(order.total, order.currency)}
+                        {money(
+                          resolveCodTotal({
+                            total: order.total,
+                            shippingFee: order.shippingFee,
+                          }).total,
+                          order.currency,
+                        )}
                       </span>
                     </span>
                   </div>
@@ -2926,8 +2939,8 @@ export function ConfirmationQueuePage() {
           </div>
 
           {offers.length > 0 && !offersLoading ? (
-            <DialogFooter className="border-t border-neutral-100 px-5 py-3 dark:border-white/10">
-              <Button type="button" variant="outline" onClick={() => setOffersOpen(false)}>
+            <DialogFooter>
+              <Button type="button" variant="secondary" onClick={() => setOffersOpen(false)}>
                 Fermer
               </Button>
             </DialogFooter>
@@ -3025,11 +3038,10 @@ export function ConfirmationQueuePage() {
               />
             </label>
           </div>
-          <SheetFooter className="flex-row gap-2 border-t border-neutral-100 dark:border-white/10">
+          <SheetFooter>
             <Button
               type="button"
-              variant="outline"
-              className="flex-1"
+              variant="secondary"
               onClick={() => {
                 setEditOpen(false)
                 setConfirmThenSave(false)
@@ -3039,7 +3051,6 @@ export function ConfirmationQueuePage() {
             </Button>
             <Button
               type="button"
-              className="flex-1"
               disabled={busy || !order}
               onClick={() => void onSaveCustomer(confirmThenSave)}
             >
@@ -3102,8 +3113,8 @@ export function ConfirmationQueuePage() {
                 </p>
               </div>
 
-              <DialogFooter className="px-6 py-4">
-                <Button type="button" className="min-w-[7rem]" onClick={() => setEndSummary(null)}>
+              <DialogFooter>
+                <Button type="button" onClick={() => setEndSummary(null)}>
                   Fermer
                 </Button>
               </DialogFooter>

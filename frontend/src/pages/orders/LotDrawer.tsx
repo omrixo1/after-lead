@@ -1,24 +1,15 @@
-import { Link } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import {
   CheckCircle2,
-  MoreHorizontal,
   Package,
   PackagePlus,
   Printer,
-  ScanLine,
   Truck,
   X,
   XCircle,
 } from 'lucide-react'
 
-import { Button } from '@/components/ui/button'
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu'
+import { ActionFooter } from '@/components/ui/action-footer'
 import { appLogoBg, appLogoSrc } from '@/lib/apps-logos'
 import { useI18n, type MessageKey } from '@/lib/i18n'
 import { formatRelativeAgoIso } from '@/lib/relative-ago'
@@ -87,6 +78,7 @@ export function LotDrawer({
   onRemoveOrder,
   onAskCartonRemove,
 }: Props) {
+  const navigate = useNavigate()
   const { t, locale } = useI18n()
   const carrierName = (lot.carrierName ?? '').trim()
   const carrierLabel = carrierName || t('lots.noCarrier')
@@ -97,6 +89,54 @@ export function LotDrawer({
   const createdExact = new Date(lot.createdAt).toLocaleString(
     locale === 'ar' ? 'ar-TN' : locale === 'en' ? 'en-GB' : 'fr-TN',
   )
+  const scanPath = `/app/orders?status=ready&scanAction=pickup&lotId=${encodeURIComponent(lot.id)}`
+  const moreActions = [
+    ...(showScan
+      ? [
+          {
+            id: 'printLotLabel',
+            label: t('lots.printLotLabel'),
+            disabled: busy,
+            onSelect: onPrintLotLabel,
+          },
+        ]
+      : []),
+    ...(lot.status === 'OPEN' && canAddOrdersManual
+      ? [
+          {
+            id: 'addOrders',
+            label: t('lots.addOrders'),
+            disabled: busy,
+            onSelect: onAddOrders,
+          },
+        ]
+      : []),
+    ...(lot.status === 'OPEN'
+      ? [
+          {
+            id: 'close',
+            label: t('lots.close'),
+            disabled: busy,
+            onSelect: onAskClose,
+          },
+        ]
+      : []),
+    ...(lot.status === 'OPEN' || lot.status === 'CLOSED'
+      ? [
+          {
+            id: 'cancel',
+            label: t('lots.cancel'),
+            disabled: busy,
+            destructive: true,
+            needsConfirm: true,
+            confirmTitle: t('lots.cancel'),
+            confirmDescription: 'Cette action est définitive. Continuer ?',
+            confirmLabel: t('lots.cancel'),
+            onSelect: onCancelLot,
+          },
+        ]
+      : []),
+  ]
 
   return (
     <div className="fixed inset-0 z-40 flex justify-end bg-black/30" onClick={onClose}>
@@ -218,71 +258,6 @@ export function LotDrawer({
                   : t('lots.verifiedNo')
               }
             />
-          </div>
-
-          <div className="flex flex-wrap gap-2">
-            {showScan ? (
-              <Button asChild size="sm" className="min-w-0 flex-1 basis-[140px]">
-                <Link to={`/app/orders?status=ready&scanAction=pickup&lotId=${encodeURIComponent(lot.id)}`}>
-                  <ScanLine className="shrink-0" />
-                  <span className="truncate">{t('lots.scanPickup')}</span>
-                </Link>
-              </Button>
-            ) : null}
-            <Button
-              type="button"
-              variant="secondary"
-              size="sm"
-              disabled={busy}
-              className="min-w-0 flex-1 basis-[110px]"
-              onClick={onPrintBordereaux}
-            >
-              <Printer className="shrink-0" />
-              <span className="truncate">{t('lots.printBordereaux')}</span>
-            </Button>
-            <Button
-              type="button"
-              variant="secondary"
-              size="sm"
-              disabled={busy}
-              className="min-w-0 flex-1 basis-[110px]"
-              onClick={onPrintLotLabel}
-            >
-              <Package className="shrink-0" />
-              <span className="truncate">{t('lots.printLotLabel')}</span>
-            </Button>
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <Button
-                  type="button"
-                  variant="secondary"
-                  size="icon"
-                  disabled={busy}
-                  aria-label={t('orders.actionsCol')}
-                >
-                  <MoreHorizontal />
-                </Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end">
-                {lot.status === 'OPEN' && canAddOrdersManual ? (
-                  <DropdownMenuItem onSelect={onAddOrders}>{t('lots.addOrders')}</DropdownMenuItem>
-                ) : null}
-                {lot.status === 'OPEN' ? (
-                  <DropdownMenuItem onSelect={onAskClose}>{t('lots.close')}</DropdownMenuItem>
-                ) : null}
-                {lot.status === 'OPEN' || lot.status === 'CLOSED' ? (
-                  <>
-                    <DropdownMenuSeparator />
-                    <DropdownMenuItem
-                      className="text-red-600 focus:text-red-600"
-                      onSelect={onCancelLot}
-                    >
-                      {t('lots.cancel')}
-                    </DropdownMenuItem>
-                  </>
-                ) : null}
-              </DropdownMenuContent>
-            </DropdownMenu>
           </div>
 
           <section>
@@ -413,6 +388,32 @@ export function LotDrawer({
             </section>
           ) : null}
         </div>
+
+        <ActionFooter
+          narrow
+          primary={
+            showScan
+              ? {
+                  id: 'scanPickup',
+                  label: t('lots.scanPickup'),
+                  disabled: busy,
+                  onSelect: () => navigate(scanPath),
+                }
+              : {
+                  id: 'printBordereaux',
+                  label: t('lots.printBordereaux'),
+                  disabled: busy,
+                  onSelect: onPrintBordereaux,
+                }
+          }
+          secondary={{
+            id: showScan ? 'printBordereaux' : 'printLotLabel',
+            label: showScan ? t('lots.printBordereaux') : t('lots.printLotLabel'),
+            disabled: busy,
+            onSelect: showScan ? onPrintBordereaux : onPrintLotLabel,
+          }}
+          more={moreActions}
+        />
       </aside>
     </div>
   )
