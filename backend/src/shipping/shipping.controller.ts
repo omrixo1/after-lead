@@ -26,6 +26,7 @@ import { RequirePermission } from '../common/decorators/require-permission.decor
 import { TenantRoleGuard } from '../common/guards/tenant-role.guard'
 import { TenantContextService } from '../common/tenant/tenant-context.service'
 import { CarrierAccountsService } from './carrier-accounts.service'
+import { HtmlPdfService } from './html-pdf.service'
 import { ManifestShippingService } from './manifest-shipping.service'
 import { ShipmentLotsService } from './shipment-lots.service'
 import { ShipmentService } from './shipment.service'
@@ -53,6 +54,7 @@ export class ShippingController {
     private readonly lots: ShipmentLotsService,
     private readonly tariffs: ShippingTariffService,
     private readonly costs: ShippingCostService,
+    private readonly htmlPdf: HtmlPdfService,
     private readonly tenantContext: TenantContextService,
   ) {}
 
@@ -501,6 +503,41 @@ export class ShippingController {
   async markPrinted(@Req() req: AuthedRequest, @Body() body: { orderIds: string[] }) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
     return this.shipments.markPrinted(tenantId, body.orderIds ?? [])
+  }
+
+  /**
+   * HTML → PDF (Playwright/Chromium) — même document que l’impression iframe.
+   * Body: { html, filename?, pageSize?, marginMm?, orderIds? }
+   * Si orderIds fourni → markPrinted après génération réussie.
+   */
+  @RequirePermission('delivery.manage', 'orders.manage')
+  @Post('print-jobs/html-pdf')
+  async htmlToPdf(
+    @Req() req: AuthedRequest,
+    @Body()
+    body: {
+      html?: string
+      filename?: string
+      pageSize?: string
+      marginMm?: number
+      orderIds?: string[]
+    },
+    @Res() res: Response,
+  ) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    const html = typeof body.html === 'string' ? body.html : ''
+    if (!html.trim()) throw new BadRequestException('html requis')
+    const pdf = await this.htmlPdf.htmlToPdf(html, {
+      pageSize: body.pageSize,
+      marginMm: body.marginMm,
+    })
+    if (Array.isArray(body.orderIds) && body.orderIds.length) {
+      await this.shipments.markPrinted(tenantId, body.orderIds)
+    }
+    const filename = (body.filename || 'document.pdf').replace(/[^\w.\-]+/g, '_')
+    res.setHeader('Content-Type', 'application/pdf')
+    res.setHeader('Content-Disposition', `attachment; filename="${filename}"`)
+    return res.send(pdf)
   }
 
   @RequirePermission('delivery.manage', 'orders.manage')

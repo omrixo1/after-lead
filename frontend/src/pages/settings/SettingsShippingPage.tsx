@@ -15,6 +15,7 @@ import {
   fetchShippingSettings,
   patchShippingSettings,
   type LabelFormat,
+  type PrintMode,
   type ShippingSettings,
 } from '@/lib/shipping-api'
 import { useI18n } from '@/lib/i18n'
@@ -47,6 +48,7 @@ const LABEL_FORMATS: Array<{ value: LabelFormat; label: string }> = [
 function normalizeSettings(s: ShippingSettings): ShippingSettings {
   return {
     ...s,
+    printMode: s.printMode === 'PDF' ? 'PDF' : 'BROWSER',
     showHtVat: s.showHtVat !== false,
     packageOpenDefault: s.packageOpenDefault !== false,
     labelDecimals: s.labelDecimals === 2 ? 2 : 3,
@@ -246,6 +248,24 @@ export function SettingsShippingPage() {
                   {f.label}
                 </option>
               ))}
+            </select>
+          </SettingsField>
+          <SettingsField
+            label="Mode d’impression"
+            help="Navigateur : dialogue d’impression (défaut). PDF : génère un fichier via le serveur (gros lots / partage)."
+          >
+            <select
+              className={sx.control}
+              disabled={!canManage}
+              value={settings.printMode === 'PDF' ? 'PDF' : 'BROWSER'}
+              onChange={(e) =>
+                setSettings((s) =>
+                  s ? { ...s, printMode: e.target.value as PrintMode } : s,
+                )
+              }
+            >
+              <option value="BROWSER">Navigateur</option>
+              <option value="PDF">PDF</option>
             </select>
           </SettingsField>
         </SettingsSection>

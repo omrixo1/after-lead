@@ -16,6 +16,7 @@ import { NotificationsService } from '../apps/core/notifications.service'
 import { PrismaService } from '../prisma/prisma.service'
 import { ScanTokenService } from '../scan/scan-token.service'
 import { OrderTransitionService } from '../orders/order-transition.service'
+import { LabelPdfService } from './label-pdf.service'
 import { ShippingSettingsService } from './shipping-settings.service'
 
 const FINAL_ORDER_STATUSES: OrderStatus[] = [
@@ -39,6 +40,7 @@ export class ShipmentLotsService {
     private readonly settings: ShippingSettingsService,
     private readonly scanTokens: ScanTokenService,
     private readonly transitions: OrderTransitionService,
+    private readonly labels: LabelPdfService,
     @Optional() private readonly notifications?: NotificationsService,
   ) {}
 
@@ -1143,6 +1145,10 @@ export class ShipmentLotsService {
         })
       })
     }
+    const qrSvg = await this.labels.toSvg('qrcode', token.url, {
+      scale: 4,
+      widthMm: 32,
+    })
     return {
       type: 'lot_label' as const,
       lotId: lot.id,
@@ -1155,6 +1161,7 @@ export class ShipmentLotsService {
       totalCod,
       currency,
       qrUrl: token.url,
+      qrSvg,
       pages,
     }
   }

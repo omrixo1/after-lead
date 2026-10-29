@@ -67,6 +67,8 @@ export type LotPrintData = {
   totalCod: number
   currency: string
   qrUrl: string
+  /** SVG QR inline — obligatoire pour impression sans réseau. */
+  qrSvg?: string
   pages: Array<{
     boxIndex: number
     boxCount: number

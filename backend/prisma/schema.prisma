@@ -1835,6 +1835,11 @@ enum LabelFormat {
   A4_4
 }
 
+enum PrintMode {
+  BROWSER
+  PDF
+}
+
 enum ShippingManifestStatus {
   OPEN
   CLOSED
@@ -1849,6 +1854,8 @@ model TenantShippingSettings {
   /// HH:mm — commandes prêtes après → pickupDate = lendemain.
   dailyCutoffTime          String       @default("16:00")
   labelFormat              LabelFormat  @default(A6_THERMAL)
+  /// Navigateur (iframe print) ou PDF serveur (Playwright).
+  printMode                PrintMode    @default(BROWSER)
   defaultCarrierAccountId  String?
   defaultCarrierAccount    CarrierAccount? @relation("DefaultCarrierAccount", fields: [defaultCarrierAccountId], references: [id], onDelete: SetNull)
   /// Expéditeur affiché sur bordereaux internes.

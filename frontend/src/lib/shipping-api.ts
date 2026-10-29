@@ -1,6 +1,13 @@
 import { apiFetch } from '@/lib/api'
 import { getApiFetchBase } from '@/lib/api-base'
-import { printHtmlDocument, printLabelsPayload, printPickingPayload } from '@/print/run-print'
+import {
+  buildLabelsPrintHtml,
+  openPrintPreview,
+  printHtmlDocument,
+  printLabelsPayload,
+  printPickingPayload,
+  showPrintToast,
+} from '@/print/run-print'
 
 /** Aligné backend `NO_SHIPMENT_LABEL_MESSAGE`. */
 export const NO_SHIPMENT_LABEL_MESSAGE =
@@ -8,10 +15,13 @@ export const NO_SHIPMENT_LABEL_MESSAGE =
 import type { PrintLabelsPayload, PrintPickingPayload } from '@/print/types'
 
 export type LabelFormat = 'A6_THERMAL' | 'A4_1' | 'A4_4'
+export type PrintMode = 'BROWSER' | 'PDF'
 
 export type ShippingSettings = {
   dailyCutoffTime: string
   labelFormat: LabelFormat
+  /** BROWSER = iframe ; PDF = téléchargement serveur Playwright. */
+  printMode?: PrintMode
   defaultCarrierAccountId: string | null
   showHtVat: boolean
   packageOpenDefault: boolean
@@ -368,27 +378,113 @@ export async function downloadPickingListPdf(
   return res.blob()
 }
 
+export async function markLabelsPrinted(token: string, orderIds: string[]) {
+  const ids = [...new Set(orderIds.filter(Boolean))]
+  if (!ids.length) return { updated: 0 }
+  return apiFetch<{ updated: number }>('/shipping/labels/mark-printed', {
+    token,
+    method: 'POST',
+    body: JSON.stringify({ orderIds: ids }),
+  })
+}
+
+/** Télécharge un PDF généré côté serveur à partir du même HTML d’impression. */
+export async function downloadHtmlPdf(
+  token: string,
+  body: {
+    html: string
+    filename?: string
+    pageSize?: string
+    marginMm?: number
+    orderIds?: string[]
+  },
+): Promise<Blob> {
+  const base = getApiFetchBase()
+  const res = await fetch(`${base}/shipping/print-jobs/html-pdf`, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${token}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify(body),
+  })
+  if (!res.ok) {
+    const ct = res.headers.get('content-type') || ''
+    if (ct.includes('application/json')) {
+      const data = (await res.json()) as { message?: string | string[] }
+      const msg = Array.isArray(data.message) ? data.message.join(' ') : data.message
+      throw new Error(msg || 'PDF serveur indisponible')
+    }
+    throw new Error(await res.text())
+  }
+  return res.blob()
+}
+
 /**
- * Impression bordereaux via iframe HTML (srcdoc) + print() — jamais de nouvel onglet.
- * PDF carrier tiers → téléchargement fichier uniquement.
+ * Impression bordereaux via iframe HTML (srcdoc) + print() — jamais window.print() app.
+ * markPrinted uniquement après afterprint (ou PDF téléchargé).
+ * Mode PDF (réglages) → génération Playwright serveur.
  */
 export async function printLabelsFromClick(
   token: string,
   orderIds: string[],
+  opts?: { printMode?: PrintMode; openPreview?: boolean },
 ): Promise<{
   kind: 'labels' | 'carrier_pdf' | 'pdf'
   count?: number
   message?: string
+  printed?: boolean
 }> {
   const result = await createLabelsPrintJob(token, orderIds)
   if (result.kind === 'labels') {
-    await printLabelsPayload(result.data)
-    return { kind: 'labels', count: result.count }
+    let mode = opts?.printMode
+    if (!mode) {
+      try {
+        const s = await fetchShippingSettings(token)
+        mode = s.printMode === 'PDF' ? 'PDF' : 'BROWSER'
+      } catch {
+        mode = 'BROWSER'
+      }
+    }
+    const html = buildLabelsPrintHtml(result.data)
+    if (opts?.openPreview) {
+      openPrintPreview(html)
+      showPrintToast('Aperçu ouvert — utilisez Imprimer')
+      return { kind: 'labels', count: result.count, printed: false }
+    }
+    if (mode === 'PDF') {
+      const blob = await downloadHtmlPdf(token, {
+        html,
+        filename: 'bordereaux.pdf',
+        pageSize: '100mm 150mm',
+        marginMm: 0,
+        orderIds: result.data.labels.map((l) => l.orderId),
+      })
+      downloadPdfBlob(blob, 'bordereaux.pdf')
+      showPrintToast(`PDF téléchargé — ${result.count} bordereaux`)
+      return { kind: 'pdf', count: result.count, printed: true, message: 'PDF téléchargé' }
+    }
+    const job = await printLabelsPayload(result.data, {
+      onAfterPrint: (ids) => {
+        void markLabelsPrinted(token, ids).catch(() => undefined)
+      },
+    })
+    return {
+      kind: 'labels',
+      count: job.count || result.count,
+      printed: job.printed,
+      message: job.error,
+    }
   }
   if (result.kind === 'carrier_html') {
-    // Bordereau transporteur (HTML signé récupéré côté serveur) — même iframe.
-    await printHtmlDocument(result.html)
-    return { kind: 'labels', count: result.count }
+    const job = await printHtmlDocument(result.html, {
+      expectedPages: result.count,
+      toastMessage: `Impression lancée — ${result.count} bordereaux`,
+      onAfterPrint: () => {
+        void markLabelsPrinted(token, orderIds).catch(() => undefined)
+      },
+    })
+    return { kind: 'labels', count: result.count, printed: job.printed }
   }
   if (result.kind === 'carrier_pdf') {
     return {
@@ -398,9 +494,11 @@ export async function printLabelsFromClick(
   }
   // PDF carrier fourni : téléchargement (pas window.open)
   downloadPdfBlob(result.blob, 'bordereaux.pdf')
+  void markLabelsPrinted(token, orderIds).catch(() => undefined)
   return {
     kind: 'pdf',
     count: orderIds.length,
+    printed: true,
     message: 'PDF carrier téléchargé — utilisez le viewer pour imprimer',
   }
 }

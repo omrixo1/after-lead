@@ -1,4 +1,5 @@
 import type { LotPrintData } from '@/lib/shipping-lots-api'
+import { printHtmlDocument, type PrintJobResult } from '@/print/run-print'
 
 function esc(s: string) {
   return s
@@ -8,22 +9,26 @@ function esc(s: string) {
     .replace(/"/g, '&quot;')
 }
 
-/** Étiquette lot 100×150 mm — même pipeline d’impression HTML. */
+/** Étiquette lot 100×150 mm — SVG QR inline (jamais d’URL externe). */
 export function buildLotLabelHtml(data: LotPrintData): string {
-  const pages = data.pages.length ? data.pages : [{
-    boxIndex: 1,
-    boxCount: 1,
-    continuation: 1,
-    continuationTotal: 1,
-    orders: [],
-  }]
+  const pages = data.pages.length
+    ? data.pages
+    : [
+        {
+          boxIndex: 1,
+          boxCount: 1,
+          continuation: 1,
+          continuationTotal: 1,
+          orders: [],
+        },
+      ]
+
+  const qrSvg = data.qrSvg?.trim() || ''
 
   const sheets = pages
     .map((page, pageIdx) => {
       const carton =
-        page.boxCount > 1
-          ? `Carton ${page.boxIndex}/${page.boxCount}`
-          : 'Colis 1/1'
+        page.boxCount > 1 ? `Carton ${page.boxIndex}/${page.boxCount}` : 'Colis 1/1'
       const cont =
         page.continuationTotal > 1
           ? ` · suite ${page.continuation}/${page.continuationTotal}`
@@ -34,12 +39,16 @@ export function buildLotLabelHtml(data: LotPrintData): string {
             `<tr><td>${esc(o.ref)}</td><td>${esc(o.shippingGov || '—')}</td><td class="num">${o.total.toFixed(3)}</td></tr>`,
         )
         .join('')
+      const showQr = pageIdx === 0 || page.continuation === 1
       const qrBlock =
-        pageIdx === 0 || page.continuation === 1
-          ? `<div class="qr"><img src="https://api.qrserver.com/v1/create-qr-code/?size=180x180&data=${encodeURIComponent(data.qrUrl)}" alt="QR" width="180" height="180" /></div>`
-          : ''
+        showQr && qrSvg
+          ? `<div class="qr"><span class="svg-wrap">${qrSvg}</span></div>`
+          : showQr
+            ? `<div class="qr qr-ph">QR</div>`
+            : ''
+      const isLast = pageIdx === pages.length - 1
       return `
-      <section class="sheet">
+      <section class="sheet${isLast ? ' sheet-last' : ''}">
         <header>
           <div class="brand">AFTER LEAD · LOT</div>
           <div class="ref">${esc(data.ref)}</div>
@@ -59,7 +68,7 @@ export function buildLotLabelHtml(data: LotPrintData): string {
     })
     .join('\n')
 
-  return `<!doctype html>
+  return `<!DOCTYPE html>
 <html lang="fr">
 <head>
 <meta charset="utf-8" />
@@ -67,35 +76,54 @@ export function buildLotLabelHtml(data: LotPrintData): string {
 <style>
   @page { size: 100mm 150mm; margin: 0; }
   * { box-sizing: border-box; }
-  body { margin: 0; font-family: system-ui, sans-serif; color: #111; }
-  .sheet {
-    width: 100mm; height: 150mm; padding: 4mm 5mm;
-    page-break-after: always; overflow: hidden;
+  html, body {
+    margin: 0; padding: 0; background: #fff; color: #111;
+    font-family: system-ui, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif;
+    -webkit-print-color-adjust: exact; print-color-adjust: exact;
   }
-  .sheet:last-child { page-break-after: auto; }
+  .sheet {
+    width: 100mm; height: 150mm; max-width: 100mm; max-height: 150mm;
+    padding: 4mm 5mm; overflow: hidden;
+    page-break-after: always; break-after: page;
+  }
+  .sheet-last, .sheet:last-child { page-break-after: auto; break-after: auto; }
   .brand { font-size: 9px; letter-spacing: 0.08em; color: #666; }
   .ref { font-size: 22px; font-weight: 700; margin-top: 2mm; }
   .meta { font-size: 11px; color: #333; margin-top: 1mm; }
   .qr { display: flex; justify-content: center; margin: 3mm 0; }
+  .qr .svg-wrap svg, .qr svg { width: 32mm !important; height: 32mm !important; display: block; }
+  .qr-ph {
+    width: 32mm; height: 32mm; border: 1pt solid #111;
+    display: flex; align-items: center; justify-content: center; font-size: 10pt;
+  }
   .info { font-size: 11px; line-height: 1.35; margin-bottom: 2mm; }
   table { width: 100%; border-collapse: collapse; font-size: 9px; }
   th, td { border-bottom: 1px solid #ddd; padding: 1.2mm 0; text-align: left; }
   th { color: #666; font-weight: 600; }
   td.num { text-align: right; font-variant-numeric: tabular-nums; }
+  .svg-wrap { display: inline-block; line-height: 0; }
 </style>
 </head>
 <body>${sheets}</body>
 </html>`
 }
 
-export function printLotLabelHtml(html: string) {
-  const w = window.open('', '_blank', 'noopener,noreferrer,width=480,height=720')
-  if (!w) throw new Error('Popup bloquée — autorisez les fenêtres pour imprimer')
-  w.document.open()
-  w.document.write(html)
-  w.document.close()
-  w.focus()
-  setTimeout(() => {
-    w.print()
-  }, 350)
+/** Impression étiquette lot via le pipeline iframe (pas window.open). */
+export async function printLotLabelHtml(
+  html: string,
+  opts?: { pageCount?: number; onAfterPrint?: () => void },
+): Promise<PrintJobResult> {
+  const pages = opts?.pageCount ?? (html.match(/class="sheet/g) || []).length
+  if (pages <= 0) {
+    return printHtmlDocument(html, {
+      expectedPages: 0,
+      toastMessage: null,
+    })
+  }
+  return printHtmlDocument(html, {
+    expectedPages: pages,
+    pageSelector: '.sheet',
+    toastMessage: `Impression lancée — ${pages} étiquette${pages > 1 ? 's' : ''} lot`,
+    onAfterPrint: opts?.onAfterPrint,
+  })
 }

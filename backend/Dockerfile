@@ -20,7 +20,12 @@ RUN npm prune --omit=dev -w erp-backend
 
 FROM node:20-alpine AS production
 WORKDIR /app
-RUN apk add --no-cache wget
+# Chromium pour HTML→PDF (printMode=PDF / print-jobs/html-pdf)
+RUN apk add --no-cache wget chromium nss freetype harfbuzz ca-certificates ttf-freefont \
+  && rm -rf /var/cache/apk/*
+# Alpine package « chromium » → /usr/bin/chromium
+ENV PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH=/usr/bin/chromium
+ENV CHROMIUM_PATH=/usr/bin/chromium
 COPY --from=builder /app/backend/dist ./dist
 COPY --from=builder /app/backend/package.json ./package.json
 COPY --from=builder /app/backend/prisma ./prisma

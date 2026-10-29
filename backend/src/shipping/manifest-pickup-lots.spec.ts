@@ -374,6 +374,7 @@ describe('Lot verifyContents — détachement manquants', () => {
       } as never,
       {} as never,
       {} as never,
+      { toSvg: jest.fn(async () => '<svg></svg>') } as never,
     )
 
     const res = await lots.verifyContents('t1', 'lot1', ['o1'], {

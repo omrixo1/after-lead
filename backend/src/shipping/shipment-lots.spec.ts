@@ -213,13 +213,17 @@ describe('ShipmentLotsService', () => {
       ),
     }
 
+    const labels = {
+      toSvg: jest.fn(async () => '<svg xmlns="http://www.w3.org/2000/svg"></svg>'),
+    }
     const svc = new ShipmentLotsService(
       prisma as never,
       settings as never,
       scanTokens as never,
       { transition } as never,
+      labels as never,
     )
-    return { svc, prisma, transition, scanTokens, settings }
+    return { svc, prisma, transition, scanTokens, settings, labels }
   }
 
   it('bloque un colis d’un autre transporteur', async () => {

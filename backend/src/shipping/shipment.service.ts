@@ -1342,7 +1342,7 @@ export class ShipmentService {
       labels,
       createdAt: new Date().toISOString(),
     }
-    await this.markPrinted(tenantId, labels.map((l) => l.orderId))
+    // markPrinted côté client après afterprint (pas au clic / génération HTML).
     return { kind: 'labels', data, count: labels.length }
   }
 

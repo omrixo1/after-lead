@@ -7,6 +7,7 @@ import {
 import {
   LabelFormat,
   MembershipRole,
+  PrintMode,
   Prisma,
 } from '@prisma/client'
 
@@ -16,6 +17,8 @@ import { PrismaService } from '../prisma/prisma.service'
 export type ShippingSettingsView = {
   dailyCutoffTime: string
   labelFormat: LabelFormat
+  /** BROWSER = iframe print ; PDF = téléchargement Playwright. */
+  printMode: PrintMode
   defaultCarrierAccountId: string | null
   showHtVat: boolean
   packageOpenDefault: boolean
@@ -91,6 +94,12 @@ export class ShippingSettingsService {
     const data: Prisma.TenantShippingSettingsUpdateInput = {}
     if (patch.dailyCutoffTime != null) data.dailyCutoffTime = patch.dailyCutoffTime
     if (patch.labelFormat != null) data.labelFormat = patch.labelFormat
+    if (patch.printMode != null) {
+      if (patch.printMode !== PrintMode.BROWSER && patch.printMode !== PrintMode.PDF) {
+        throw new BadRequestException('Mode d’impression invalide')
+      }
+      data.printMode = patch.printMode
+    }
     if (patch.defaultCarrierAccountId !== undefined) {
       data.defaultCarrierAccount = patch.defaultCarrierAccountId
         ? { connect: { id: patch.defaultCarrierAccountId } }
@@ -126,6 +135,7 @@ export class ShippingSettingsService {
         tenantId,
         dailyCutoffTime: patch.dailyCutoffTime ?? '16:00',
         labelFormat: patch.labelFormat ?? LabelFormat.A6_THERMAL,
+        printMode: patch.printMode ?? PrintMode.BROWSER,
         defaultCarrierAccountId: patch.defaultCarrierAccountId ?? null,
         showHtVat: patch.showHtVat ?? true,
         packageOpenDefault: patch.packageOpenDefault ?? true,
@@ -159,6 +169,7 @@ export class ShippingSettingsService {
   private toView(row: {
     dailyCutoffTime: string
     labelFormat: LabelFormat
+    printMode?: PrintMode | null
     defaultCarrierAccountId: string | null
     showHtVat: boolean
     packageOpenDefault: boolean
@@ -179,6 +190,7 @@ export class ShippingSettingsService {
     return {
       dailyCutoffTime: row.dailyCutoffTime,
       labelFormat: row.labelFormat,
+      printMode: row.printMode === PrintMode.PDF ? PrintMode.PDF : PrintMode.BROWSER,
       defaultCarrierAccountId: row.defaultCarrierAccountId,
       showHtVat: row.showHtVat,
       packageOpenDefault: row.packageOpenDefault,
