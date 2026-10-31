@@ -104,6 +104,7 @@ describe('StockService — mode Boutique : disponible net des réservations', ()
           reorderPoint: 0,
         })),
       } as never,
+      { createInbound: jest.fn(), consumeAtLocation: jest.fn(async () => []), splitMove: jest.fn() } as never,
       { notifyTenantManagers: jest.fn(async () => undefined) } as never,
       inventorySettings as never,
     )

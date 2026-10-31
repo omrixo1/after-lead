@@ -164,6 +164,7 @@ describe('Inventory source mode (After Lead / Boutique)', () => {
       { ensureDefaultWarehouse: jest.fn(), getDefaultWarehouse: jest.fn(async () => null) } as never,
       {} as never,
       {} as never,
+      { createInbound: jest.fn(), consumeAtLocation: jest.fn(async () => []), splitMove: jest.fn() } as never,
       { notifyTenantManagers: jest.fn() } as never,
       inventorySettings as never,
     )

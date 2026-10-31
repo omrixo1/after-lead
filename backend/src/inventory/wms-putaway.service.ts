@@ -1,0 +1,219 @@
+import {
+  BadRequestException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common'
+import { PutawayTaskStatus } from '@prisma/client'
+
+import { PrismaService } from '../prisma/prisma.service'
+import { WmsLocationService } from './wms-location.service'
+import { WmsService } from './wms.service'
+
+/**
+ * Rangement (putaway) : tâches pour déplacer le stock de Réception → Stockage.
+ */
+@Injectable()
+export class WmsPutawayService {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly locations: WmsLocationService,
+    private readonly wms: WmsService,
+  ) {}
+
+  async ensureReceivingLocation(tenantId: string, warehouseId: string) {
+    await this.locations.ensureZonesForWarehouse(tenantId, warehouseId)
+    const existing = await this.prisma.warehouseLocation.findUnique({
+      where: { warehouseId_code: { warehouseId, code: 'RECV-IN' } },
+    })
+    if (existing) return existing
+    const zone = await this.prisma.warehouseZone.findUnique({
+      where: { warehouseId_type: { warehouseId, type: 'RECEIVING' } },
+    })
+    if (!zone) throw new BadRequestException('Zone Réception manquante')
+    return this.prisma.warehouseLocation.create({
+      data: {
+        tenantId,
+        warehouseId,
+        zoneId: zone.id,
+        code: 'RECV-IN',
+        barcode: `LOC-RECV-${warehouseId.slice(-6).toUpperCase()}`,
+        pickable: false,
+        active: true,
+        sortOrder: 0,
+        isDefault: false,
+      },
+    })
+  }
+
+  /** Suggère le premier emplacement STORAGE pickable (hors STOCK-GENERAL si d’autres existent). */
+  async suggestStorageLocation(tenantId: string, warehouseId: string) {
+    await this.locations.ensureDefaultLocation(tenantId, warehouseId)
+    const preferred = await this.prisma.warehouseLocation.findFirst({
+      where: {
+        tenantId,
+        warehouseId,
+        active: true,
+        pickable: true,
+        isDefault: false,
+        zone: { type: 'STORAGE' },
+      },
+      orderBy: [{ sortOrder: 'asc' }, { code: 'asc' }],
+    })
+    if (preferred) return preferred
+    return this.prisma.warehouseLocation.findFirst({
+      where: { warehouseId, code: 'STOCK-GENERAL' },
+    })
+  }
+
+  /**
+   * Crée une tâche de rangement depuis le stock présent en RECV-IN
+   * (ou depuis des lignes explicites).
+   */
+  async createTask(
+    tenantId: string,
+    args: {
+      warehouseId: string
+      sourceType?: string
+      sourceRef?: string
+      lines?: Array<{ variantId: string; qty: number; fromLocationId?: string }>
+      assignedUserId?: string
+    },
+  ) {
+    const wh = await this.prisma.warehouse.findFirst({
+      where: { id: args.warehouseId, tenantId, kind: 'INTERNAL', archivedAt: null },
+    })
+    if (!wh) throw new NotFoundException('Entrepôt introuvable')
+    const recv = await this.ensureReceivingLocation(tenantId, wh.id)
+    const suggested = await this.suggestStorageLocation(tenantId, wh.id)
+    if (!suggested) throw new BadRequestException('Aucun emplacement stockage')
+
+    let lines = args.lines
+    if (!lines?.length) {
+      const levels = await this.prisma.inventoryLevel.findMany({
+        where: { locationId: recv.id, onHand: { gt: 0 } },
+      })
+      lines = levels.map((l) => ({
+        variantId: l.variantId,
+        qty: l.onHand,
+        fromLocationId: recv.id,
+      }))
+    }
+    if (!lines.length) throw new BadRequestException('Rien à ranger')
+
+    return this.prisma.putawayTask.create({
+      data: {
+        tenantId,
+        warehouseId: wh.id,
+        status: PutawayTaskStatus.OPEN,
+        sourceType: args.sourceType ?? 'RECEPTION',
+        sourceRef: args.sourceRef ?? null,
+        assignedUserId: args.assignedUserId ?? null,
+        lines: {
+          create: lines.map((l) => ({
+            variantId: l.variantId,
+            qtyExpected: l.qty,
+            fromLocationId: l.fromLocationId ?? recv.id,
+            suggestedLocationId: suggested.id,
+          })),
+        },
+      },
+      include: { lines: true },
+    })
+  }
+
+  async listOpen(tenantId: string, warehouseId?: string) {
+    return this.prisma.putawayTask.findMany({
+      where: {
+        tenantId,
+        status: { in: [PutawayTaskStatus.OPEN, PutawayTaskStatus.IN_PROGRESS] },
+        ...(warehouseId ? { warehouseId } : {}),
+      },
+      include: { lines: true },
+      orderBy: { createdAt: 'asc' },
+      take: 100,
+    })
+  }
+
+  async getTask(tenantId: string, taskId: string) {
+    const task = await this.prisma.putawayTask.findFirst({
+      where: { id: taskId, tenantId },
+      include: { lines: true },
+    })
+    if (!task) throw new NotFoundException('Tâche de rangement introuvable')
+    const variantIds = [...new Set(task.lines.map((l) => l.variantId))]
+    const variants = await this.prisma.variant.findMany({
+      where: { id: { in: variantIds } },
+      select: { id: true, title: true, sku: true, barcode: true },
+    })
+    const byId = new Map(variants.map((v) => [v.id, v]))
+    return {
+      ...task,
+      lines: task.lines.map((l) => ({ ...l, variant: byId.get(l.variantId) ?? null })),
+    }
+  }
+
+  /** Confirme une ligne : MOVE from → to + qtyPutaway. */
+  async confirmLine(
+    tenantId: string,
+    args: {
+      taskId: string
+      lineId: string
+      qty: number
+      toLocationId?: string
+      actorUserId?: string
+    },
+  ) {
+    const qty = Math.floor(args.qty)
+    if (qty <= 0) throw new BadRequestException('Quantité invalide')
+    const task = await this.prisma.putawayTask.findFirst({
+      where: { id: args.taskId, tenantId },
+      include: { lines: true },
+    })
+    if (!task) throw new NotFoundException('Tâche introuvable')
+    if (task.status === 'DONE' || task.status === 'CANCELLED') {
+      throw new BadRequestException('Tâche déjà clôturée')
+    }
+    const line = task.lines.find((l) => l.id === args.lineId)
+    if (!line) throw new NotFoundException('Ligne introuvable')
+    const remaining = line.qtyExpected - line.qtyPutaway
+    if (qty > remaining) throw new BadRequestException(`Reste ${remaining} à ranger`)
+    const fromId = line.fromLocationId
+    const toId = args.toLocationId ?? line.suggestedLocationId
+    if (!fromId || !toId) throw new BadRequestException('Emplacements manquants')
+
+    await this.wms.moveStock({
+      tenantId,
+      fromLocationId: fromId,
+      toLocationId: toId,
+      variantId: line.variantId,
+      qty,
+      actorUserId: args.actorUserId,
+    })
+
+    const updated = await this.prisma.putawayTaskLine.update({
+      where: { id: line.id },
+      data: {
+        qtyPutaway: line.qtyPutaway + qty,
+        toLocationId: toId,
+      },
+    })
+
+    await this.prisma.putawayTask.update({
+      where: { id: task.id },
+      data: { status: PutawayTaskStatus.IN_PROGRESS },
+    })
+
+    const fresh = await this.prisma.putawayTask.findUnique({
+      where: { id: task.id },
+      include: { lines: true },
+    })
+    if (fresh && fresh.lines.every((l) => l.qtyPutaway >= l.qtyExpected)) {
+      await this.prisma.putawayTask.update({
+        where: { id: task.id },
+        data: { status: PutawayTaskStatus.DONE, completedAt: new Date() },
+      })
+    }
+
+    return updated
+  }
+}

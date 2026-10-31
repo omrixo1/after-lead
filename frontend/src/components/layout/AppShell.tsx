@@ -90,6 +90,7 @@ const PRODUCTS_CHILDREN: ProductsNavItem[] = [
   { to: '/app/products/stock-sync', key: 'nav.products.stockSync', viewPermission: 'inventory.view' },
   { to: '/app/products/categories', key: 'nav.products.categories', viewPermission: 'products.view' },
   { to: '/app/products/locations', key: 'nav.products.locations', viewPermission: 'inventory.view' },
+  { to: '/app/wms/pick', key: 'nav.wms.pick', viewPermission: 'inventory.view' },
   { to: '/app/products/catalog-sync', key: 'nav.products.catalogSync', badge: 'unmapped', viewPermission: 'products.view' },
   { to: '/app/products/movements', key: 'nav.products.movements', viewPermission: 'inventory.view' },
 ]
@@ -209,6 +210,13 @@ export function AppShell() {
   const canSee = (permission?: string) => {
     if (!permission || !access || access.isAdmin) return true
     if (access.permissions.includes(permission)) return true
+    // Préparateur : inventaire / préparation WMS.
+    if (
+      user?.membershipRole === 'PREPARATEUR' &&
+      (permission === 'inventory.view' || permission === 'inventory.adjust')
+    ) {
+      return true
+    }
     // « Voir uniquement assignées » donne quand même accès à l’entrée.
     if (permission === 'orders.view' && access.viewAssignedOnly) return true
     if (permission === 'confirmation.view' && access.permissions.includes('confirmation.view_assigned')) return true

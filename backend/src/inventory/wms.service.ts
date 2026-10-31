@@ -6,19 +6,17 @@ import {
 import {
   InventoryMovementType,
   Prisma,
-  StockLayerSourceType,
   VariantBarcodeKind,
   WarehouseZoneType,
 } from '@prisma/client'
 
 import { PrismaService } from '../prisma/prisma.service'
+import { StockLayerService } from './stock-layer.service'
 import { StockService } from './stock.service'
 import { WmsLocationService } from './wms-location.service'
 
-type Tx = Prisma.TransactionClient
-
 /**
- * WMS Phase 1 : arbre zones/emplacements, bulk create, déplacement, barcodes.
+ * WMS : arbre zones/emplacements, bulk create, déplacement, barcodes.
  * Flux doc : Réception → Rangement → Préparation → Colisage → Lot → Expédition.
  */
 @Injectable()
@@ -27,6 +25,7 @@ export class WmsService {
     private readonly prisma: PrismaService,
     private readonly locations: WmsLocationService,
     private readonly stock: StockService,
+    private readonly stockLayers: StockLayerService,
   ) {}
 
   async getTree(tenantId: string, warehouseId: string) {
@@ -180,12 +179,12 @@ export class WmsService {
         qty,
       })
 
-      await this.consumeAndSplitLayers(tx, {
+      await this.stockLayers.splitMove(tx, {
         tenantId: args.tenantId,
         variantId: args.variantId,
         fromLocationId: from.id,
         toLocationId: to.id,
-        warehouseId: from.warehouseId,
+        toWarehouseId: from.warehouseId,
         qty,
       })
 
@@ -205,71 +204,6 @@ export class WmsService {
 
       return { ok: true as const, from: from.code, to: to.code, qty }
     })
-  }
-
-  /** Consomme couches FIFO à la source et recrée à la destination (même receivedAt). */
-  private async consumeAndSplitLayers(
-    tx: Tx,
-    args: {
-      tenantId: string
-      variantId: string
-      fromLocationId: string
-      toLocationId: string
-      warehouseId: string
-      qty: number
-    },
-  ) {
-    let remaining = args.qty
-    const layers = await tx.stockLayer.findMany({
-      where: {
-        tenantId: args.tenantId,
-        variantId: args.variantId,
-        locationId: args.fromLocationId,
-        qtyRemaining: { gt: 0 },
-      },
-      orderBy: [{ receivedAt: 'asc' }, { id: 'asc' }],
-    })
-    for (const layer of layers) {
-      if (remaining <= 0) break
-      const take = Math.min(layer.qtyRemaining, remaining)
-      await tx.stockLayer.update({
-        where: { id: layer.id },
-        data: { qtyRemaining: layer.qtyRemaining - take },
-      })
-      await tx.stockLayer.create({
-        data: {
-          tenantId: args.tenantId,
-          variantId: args.variantId,
-          warehouseId: args.warehouseId,
-          locationId: args.toLocationId,
-          receivedAt: layer.receivedAt,
-          sourceType: layer.sourceType,
-          sourceRef: layer.sourceRef,
-          qtyReceived: take,
-          qtyRemaining: take,
-          unitCost: layer.unitCost,
-          batchNumber: layer.batchNumber,
-          expiryDate: layer.expiryDate,
-        },
-      })
-      remaining -= take
-    }
-    if (remaining > 0) {
-      // Couches manquantes (données pré-FIFO) : couche MIGRATION synthétique
-      await tx.stockLayer.create({
-        data: {
-          tenantId: args.tenantId,
-          variantId: args.variantId,
-          warehouseId: args.warehouseId,
-          locationId: args.toLocationId,
-          receivedAt: new Date(),
-          sourceType: StockLayerSourceType.MIGRATION,
-          sourceRef: 'move-deficit',
-          qtyReceived: remaining,
-          qtyRemaining: remaining,
-        },
-      })
-    }
   }
 
   async upsertBarcode(

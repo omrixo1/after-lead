@@ -47,7 +47,7 @@ Dry-run prod : `cd backend && npx ts-node --compiler-options '{"module":"CommonJ
 | Phase | Statut | Contenu |
 |-------|--------|---------|
 | 1 | Livré | Zones, emplacements, barcodes, labels, move, settings, schéma P2–6 |
-| 2 | Suivant | FIFO putaway + picking + waves + PWA |
+| 2 | Livré | FIFO layers, putaway, pick/waves, PWA `/app/wms/pick`, cron invariant |
 | 3 | Suivant | Colisage vérification |
 | 4–6 | Schéma prêt | Cycle counts, FEFO batches, replenishment / KPIs |
 
@@ -55,8 +55,14 @@ Dry-run prod : `cd backend && npx ts-node --compiler-options '{"module":"CommonJ
 
 `sum(StockLayer.qtyRemaining)` par `(variantId, locationId)` == `InventoryLevel.onHand`.
 
-Job nightly + alerte (Phase 2).
+Job nightly `WmsLayerInvariantCron` (3h) + alerte managers (`WMS_LAYER_DRIFT`). Désactiver : `WMS_LAYER_INVARIANT_CRON=0`.
 
 ## Rôle Préparateur
 
-`MembershipRole.PREPARATEUR` + `WarehouseStaff` — accès limité aux écrans WMS de ses entrepôts (Phase 2 UI).
+`MembershipRole.PREPARATEUR` — accès API/UI inventaire WMS (putaway, pick) + écran PWA Préparation.
+
+## APIs Phase 2
+
+- `POST /inventory/wms/putaway` · `…/confirm`
+- `POST /inventory/wms/pick/tasks` · `POST …/waves` · `…/confirm` · `…/short`
+- Hint pick : `Prendre en priorité le stock reçu le JJ/MM`

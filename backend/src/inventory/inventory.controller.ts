@@ -41,6 +41,8 @@ import { StockPushService } from './stock-push.service'
 import { StockSyncService } from './stock-sync.service'
 import { StockSourceMode } from '@prisma/client'
 import { WarehouseService } from './warehouse.service'
+import { WmsPickService } from './wms-pick.service'
+import { WmsPutawayService } from './wms-putaway.service'
 import { WmsService } from './wms.service'
 
 type AuthedRequest = Request & { user: JwtPayloadUser }
@@ -48,6 +50,18 @@ type AuthedRequest = Request & { user: JwtPayloadUser }
 const ALL = [MembershipRole.OWNER, MembershipRole.TENANT_ADMIN, MembershipRole.AGENT] as const
 const MANAGERS = [MembershipRole.OWNER, MembershipRole.TENANT_ADMIN] as const
 const MANAGE = MANAGERS
+/** Ops entrepôt : managers + préparateurs (+ agents lecture). */
+const WMS_OPS = [
+  MembershipRole.OWNER,
+  MembershipRole.TENANT_ADMIN,
+  MembershipRole.AGENT,
+  MembershipRole.PREPARATEUR,
+] as const
+const WMS_FLOOR = [
+  MembershipRole.OWNER,
+  MembershipRole.TENANT_ADMIN,
+  MembershipRole.PREPARATEUR,
+] as const
 
 @Controller('inventory')
 @SkipTenantCheck()
@@ -74,12 +88,14 @@ export class InventoryController {
     private readonly catalogOverview: CatalogSyncOverviewService,
     private readonly stockPush: StockPushService,
     private readonly wms: WmsService,
+    private readonly wmsPutaway: WmsPutawayService,
+    private readonly wmsPick: WmsPickService,
   ) {}
 
-  // ——— WMS Phase 1 ———
+  // ——— WMS Phase 1–2 ———
   @RequirePermission('inventory.view')
   @Get('wms/warehouses/:warehouseId/tree')
-  @TenantRoles(...ALL)
+  @TenantRoles(...WMS_OPS)
   async wmsTree(@Req() req: AuthedRequest, @Param('warehouseId') warehouseId: string) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
     return this.wms.getTree(tenantId, warehouseId)
@@ -87,7 +103,7 @@ export class InventoryController {
 
   @RequirePermission('inventory.view')
   @Get('wms/locations/:locationId/stock')
-  @TenantRoles(...ALL)
+  @TenantRoles(...WMS_OPS)
   async wmsLocationStock(@Req() req: AuthedRequest, @Param('locationId') locationId: string) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
     return this.wms.listLocationStock(tenantId, locationId)
@@ -117,7 +133,7 @@ export class InventoryController {
 
   @RequirePermission('inventory.adjust')
   @Post('wms/move')
-  @TenantRoles(...MANAGERS)
+  @TenantRoles(...WMS_FLOOR)
   async wmsMove(
     @Req() req: AuthedRequest,
     @Body()
@@ -133,6 +149,152 @@ export class InventoryController {
       tenantId,
       ...body,
       actorUserId: req.user.sub,
+    })
+  }
+
+  // ——— WMS Phase 2 : Rangement ———
+  @RequirePermission('inventory.adjust')
+  @Post('wms/putaway')
+  @TenantRoles(...WMS_FLOOR)
+  async wmsCreatePutaway(
+    @Req() req: AuthedRequest,
+    @Body()
+    body: {
+      warehouseId: string
+      sourceType?: string
+      sourceRef?: string
+      lines?: Array<{ variantId: string; qty: number; fromLocationId?: string }>
+    },
+  ) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    return this.wmsPutaway.createTask(tenantId, {
+      ...body,
+      assignedUserId: req.user.sub,
+    })
+  }
+
+  @RequirePermission('inventory.view')
+  @Get('wms/putaway')
+  @TenantRoles(...WMS_OPS)
+  async wmsListPutaway(@Req() req: AuthedRequest, @Query('warehouseId') warehouseId?: string) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    return this.wmsPutaway.listOpen(tenantId, warehouseId)
+  }
+
+  @RequirePermission('inventory.view')
+  @Get('wms/putaway/:taskId')
+  @TenantRoles(...WMS_OPS)
+  async wmsGetPutaway(@Req() req: AuthedRequest, @Param('taskId') taskId: string) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    return this.wmsPutaway.getTask(tenantId, taskId)
+  }
+
+  @RequirePermission('inventory.adjust')
+  @Post('wms/putaway/:taskId/lines/:lineId/confirm')
+  @TenantRoles(...WMS_FLOOR)
+  async wmsConfirmPutaway(
+    @Req() req: AuthedRequest,
+    @Param('taskId') taskId: string,
+    @Param('lineId') lineId: string,
+    @Body() body: { qty: number; toLocationId?: string },
+  ) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    return this.wmsPutaway.confirmLine(tenantId, {
+      taskId,
+      lineId,
+      qty: body.qty,
+      toLocationId: body.toLocationId,
+      actorUserId: req.user.sub,
+    })
+  }
+
+  // ——— WMS Phase 2 : Préparation (picking) ———
+  @RequirePermission('inventory.adjust')
+  @Post('wms/pick/tasks')
+  @TenantRoles(...WMS_FLOOR)
+  async wmsCreatePickTasks(
+    @Req() req: AuthedRequest,
+    @Body() body: { warehouseId: string; orderIds: string[] },
+  ) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    return this.wmsPick.createTasksForOrders(tenantId, {
+      warehouseId: body.warehouseId,
+      orderIds: body.orderIds ?? [],
+      assignedUserId: req.user.sub,
+    })
+  }
+
+  @RequirePermission('inventory.adjust')
+  @Post('wms/pick/waves')
+  @TenantRoles(...MANAGERS)
+  async wmsCreateWave(
+    @Req() req: AuthedRequest,
+    @Body() body: { warehouseId: string; orderIds: string[]; carrierAccountId?: string },
+  ) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    return this.wmsPick.createWave(tenantId, {
+      warehouseId: body.warehouseId,
+      orderIds: body.orderIds ?? [],
+      carrierAccountId: body.carrierAccountId,
+      assignedUserId: req.user.sub,
+    })
+  }
+
+  @RequirePermission('inventory.view')
+  @Get('wms/pick/tasks')
+  @TenantRoles(...WMS_OPS)
+  async wmsListPickTasks(
+    @Req() req: AuthedRequest,
+    @Query('warehouseId') warehouseId?: string,
+    @Query('mine') mine?: string,
+  ) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    return this.wmsPick.listOpenTasks(tenantId, {
+      warehouseId,
+      assignedUserId: mine === '1' ? req.user.sub : undefined,
+    })
+  }
+
+  @RequirePermission('inventory.view')
+  @Get('wms/pick/tasks/:taskId')
+  @TenantRoles(...WMS_OPS)
+  async wmsGetPickTask(@Req() req: AuthedRequest, @Param('taskId') taskId: string) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    return this.wmsPick.getTaskForPick(tenantId, taskId)
+  }
+
+  @RequirePermission('inventory.adjust')
+  @Post('wms/pick/tasks/:taskId/lines/:lineId/confirm')
+  @TenantRoles(...WMS_FLOOR)
+  async wmsConfirmPick(
+    @Req() req: AuthedRequest,
+    @Param('taskId') taskId: string,
+    @Param('lineId') lineId: string,
+    @Body() body: { qty: number },
+  ) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    return this.wmsPick.confirmLine(tenantId, {
+      taskId,
+      lineId,
+      qty: body.qty,
+      actorUserId: req.user.sub,
+    })
+  }
+
+  @RequirePermission('inventory.adjust')
+  @Post('wms/pick/tasks/:taskId/lines/:lineId/short')
+  @TenantRoles(...WMS_FLOOR)
+  async wmsShortPick(
+    @Req() req: AuthedRequest,
+    @Param('taskId') taskId: string,
+    @Param('lineId') lineId: string,
+    @Body() body: { reason?: string },
+  ) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    return this.wmsPick.shortLine(tenantId, {
+      taskId,
+      lineId,
+      reason: body.reason,
     })
   }
 

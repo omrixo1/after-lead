@@ -132,6 +132,7 @@ describe('StockService evaluateIngressStock / promote', () => {
       warehouses as never,
       warehouseSelection as never,
       wmsLocations as never,
+      { createInbound: jest.fn(), consumeAtLocation: jest.fn(async () => []), splitMove: jest.fn() } as never,
       { notifyTenantManagers: jest.fn(async () => undefined) } as never,
       inventorySettings as never,
     )
@@ -225,6 +226,7 @@ describe('StockService evaluateIngressStock / promote', () => {
           reorderPoint: 0,
         })),
       } as never,
+      { createInbound: jest.fn(), consumeAtLocation: jest.fn(async () => []), splitMove: jest.fn() } as never,
       { notifyTenantManagers: jest.fn() } as never,
       inventorySettings as never,
     )

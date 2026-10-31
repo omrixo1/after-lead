@@ -44,6 +44,7 @@ describe('writeOrderStockMovement reserveCycle', () => {
       {} as never,
       {} as never,
       {} as never,
+      {} as never,
     )
 
     const base = {

@@ -51,6 +51,13 @@ export class TenantPermissionGuard implements CanActivate {
     if (membership.role === MembershipRole.OWNER || membership.role === MembershipRole.TENANT_ADMIN) {
       return true
     }
+    // Préparateur WMS : accès inventaire sol (view/adjust) sans équipe dédiée.
+    if (
+      membership.role === MembershipRole.PREPARATEUR &&
+      required.every((k) => k === 'inventory.view' || k === 'inventory.adjust')
+    ) {
+      return true
+    }
 
     const rows = await this.prisma.workTeamMember.findMany({
       where: { userId: user.sub, team: { tenantId: membership.tenantId } },

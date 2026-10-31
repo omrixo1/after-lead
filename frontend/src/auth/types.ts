@@ -12,7 +12,7 @@ export type AssignedShopifyStoreRef = {
 
 export type PlatformRole = 'SUPER_ADMIN' | 'PLATFORM_ADMIN' | null
 
-export type MembershipRole = 'OWNER' | 'TENANT_ADMIN' | 'AGENT'
+export type MembershipRole = 'OWNER' | 'TENANT_ADMIN' | 'AGENT' | 'COURIER' | 'PREPARATEUR'
 
 export type PlatformPermission =
   | 'TENANTS_READ'

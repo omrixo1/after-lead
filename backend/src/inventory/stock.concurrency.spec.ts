@@ -154,6 +154,7 @@ describe('StockService concurrency / bundles / idempotency', () => {
           reorderPoint: 0,
         })),
       } as never,
+      { createInbound: jest.fn(), consumeAtLocation: jest.fn(async () => []), splitMove: jest.fn() } as never,
       { notifyTenantManagers: jest.fn() } as never,
       inventorySettings as never,
     )
@@ -281,6 +282,7 @@ describe('StockService concurrency / bundles / idempotency', () => {
           reorderPoint: 0,
         })),
       } as never,
+      { createInbound: jest.fn(), consumeAtLocation: jest.fn(async () => []), splitMove: jest.fn() } as never,
       { notifyTenantManagers: jest.fn() } as never,
       inventorySettings as never,
     )

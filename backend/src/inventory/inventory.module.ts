@@ -20,8 +20,12 @@ import { StockPushService } from './stock-push.service'
 import { StockSyncService } from './stock-sync.service'
 import { WarehouseSelectionService } from './warehouse-selection.service'
 import { WarehouseService } from './warehouse.service'
+import { StockLayerService } from './stock-layer.service'
 import { WmsLocationService } from './wms-location.service'
+import { WmsPickService } from './wms-pick.service'
+import { WmsPutawayService } from './wms-putaway.service'
 import { WmsService } from './wms.service'
+import { WmsLayerInvariantCron } from './wms-layer-invariant.cron'
 
 /** ConnectionsService via AppsModule ; NotificationsService est @Global. */
 @Module({
@@ -31,7 +35,11 @@ import { WmsService } from './wms.service'
     WarehouseService,
     WarehouseSelectionService,
     WmsLocationService,
+    StockLayerService,
     WmsService,
+    WmsPutawayService,
+    WmsPickService,
+    WmsLayerInvariantCron,
     CatalogSyncService,
     CatalogCompareService,
     InventorySettingsService,
@@ -59,7 +67,10 @@ import { WmsService } from './wms.service'
     WarehouseService,
     WarehouseSelectionService,
     WmsLocationService,
+    StockLayerService,
     WmsService,
+    WmsPutawayService,
+    WmsPickService,
     ShopifyCatalogSyncService,
     ProductsService,
     InventoryConsistencyService,

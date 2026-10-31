@@ -17,10 +17,17 @@ export function PermissionGate({
   anyOf: string[]
   children: ReactNode
 }) {
-  const { token } = useAuth()
+  const { token, user } = useAuth()
   const { access, loaded, can } = useMyAccess(token)
 
   if (!loaded || !access || access.isAdmin) return <>{children}</>
+  // Préparateur WMS : inventaire sol sans équipe dédiée.
+  if (
+    user?.membershipRole === 'PREPARATEUR' &&
+    anyOf.every((k) => k === 'inventory.view' || k === 'inventory.adjust')
+  ) {
+    return <>{children}</>
+  }
   if (anyOf.some((key) => can(key))) return <>{children}</>
   // « Voir uniquement assignées » ouvre quand même la liste des commandes.
   if (anyOf.includes('orders.view') && access.viewAssignedOnly) return <>{children}</>

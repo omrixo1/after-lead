@@ -1083,3 +1083,114 @@ export function fetchCatalogSyncOverview(
   const qs = q.toString()
   return apiFetch<CatalogSyncOverview>(`/inventory/catalog-sync/overview${qs ? `?${qs}` : ''}`, { token })
 }
+
+/* ——— WMS Phase 2 ——— */
+
+export type WmsPickTaskLine = {
+  id: string
+  variantId: string
+  locationId: string
+  qtyExpected: number
+  qtyPicked: number
+  sortOrder: number
+  oldestReceivedAt: string | null
+  fifoHint: string | null
+  showFifoHint: boolean
+  shortReason: string | null
+  variant: { id: string; title: string; sku: string | null; barcode: string | null } | null
+  location: { id: string; code: string; barcode: string | null } | null
+}
+
+export type WmsPickTask = {
+  id: string
+  warehouseId: string
+  orderId: string | null
+  status: string
+  lines: WmsPickTaskLine[]
+}
+
+export function fetchWmsPickTasks(
+  token: string,
+  opts?: { warehouseId?: string; mine?: boolean },
+) {
+  const q = new URLSearchParams()
+  if (opts?.warehouseId) q.set('warehouseId', opts.warehouseId)
+  if (opts?.mine) q.set('mine', '1')
+  const qs = q.toString()
+  return apiFetch<WmsPickTask[]>(`/inventory/wms/pick/tasks${qs ? `?${qs}` : ''}`, { token })
+}
+
+export function fetchWmsPickTask(token: string, taskId: string) {
+  return apiFetch<WmsPickTask>(`/inventory/wms/pick/tasks/${taskId}`, { token })
+}
+
+export function confirmWmsPickLine(
+  token: string,
+  taskId: string,
+  lineId: string,
+  qty: number,
+) {
+  return apiFetch(`/inventory/wms/pick/tasks/${taskId}/lines/${lineId}/confirm`, {
+    method: 'POST',
+    token,
+    body: JSON.stringify({ qty }),
+  })
+}
+
+export function shortWmsPickLine(
+  token: string,
+  taskId: string,
+  lineId: string,
+  reason?: string,
+) {
+  return apiFetch(`/inventory/wms/pick/tasks/${taskId}/lines/${lineId}/short`, {
+    method: 'POST',
+    token,
+    body: JSON.stringify({ reason }),
+  })
+}
+
+export function createWmsPickTasks(
+  token: string,
+  body: { warehouseId: string; orderIds: string[] },
+) {
+  return apiFetch<WmsPickTask[]>('/inventory/wms/pick/tasks', {
+    method: 'POST',
+    token,
+    body: JSON.stringify(body),
+  })
+}
+
+export type WmsPutawayTask = {
+  id: string
+  warehouseId: string
+  status: string
+  lines: Array<{
+    id: string
+    variantId: string
+    qtyExpected: number
+    qtyPutaway: number
+    fromLocationId: string | null
+    suggestedLocationId: string | null
+    toLocationId: string | null
+  }>
+}
+
+export function fetchWmsPutawayTasks(token: string, warehouseId?: string) {
+  const q = warehouseId ? `?warehouseId=${encodeURIComponent(warehouseId)}` : ''
+  return apiFetch<WmsPutawayTask[]>(`/inventory/wms/putaway${q}`, { token })
+}
+
+export function confirmWmsPutawayLine(
+  token: string,
+  taskId: string,
+  lineId: string,
+  qty: number,
+  toLocationId?: string,
+) {
+  return apiFetch(`/inventory/wms/putaway/${taskId}/lines/${lineId}/confirm`, {
+    method: 'POST',
+    token,
+    body: JSON.stringify({ qty, toLocationId }),
+  })
+}

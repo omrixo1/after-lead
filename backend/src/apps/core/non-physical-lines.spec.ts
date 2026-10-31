@@ -72,6 +72,7 @@ describe('Produits non physiques (carte cadeau)', () => {
       {} as never,
       {} as never,
       {} as never,
+      {} as never,
     )
     const demand = await stock.expandDemand(
       't1',

@@ -70,6 +70,7 @@ describe('StockService.previewOrdersWarehouse', () => {
       {} as never,
       warehouseSelection as never,
       {} as never,
+      { createInbound: jest.fn(), consumeAtLocation: jest.fn(async () => []), splitMove: jest.fn() } as never,
       {} as never,
       inventorySettings as never,
     )

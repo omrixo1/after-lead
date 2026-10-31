@@ -1,0 +1,253 @@
+import { useCallback, useEffect, useState } from 'react'
+import { Link, useParams } from 'react-router-dom'
+import { Check, ChevronLeft, Loader2, ScanBarcode } from 'lucide-react'
+
+import { useAuth } from '@/auth/auth-context'
+import { Button } from '@/components/ui/button'
+import {
+  confirmWmsPickLine,
+  fetchWmsPickTask,
+  fetchWmsPickTasks,
+  shortWmsPickLine,
+  type WmsPickTask,
+  type WmsPickTaskLine,
+} from '@/lib/inventory-api'
+import { cn } from '@/lib/utils'
+
+/**
+ * PWA préparation (picking) — écran tactile mobile.
+ * Flux : liste tâches → lignes triées chemin → hint FIFO → scan / confirmer.
+ */
+export function WmsPickPage() {
+  const { token } = useAuth()
+  const { taskId } = useParams<{ taskId?: string }>()
+  const [tasks, setTasks] = useState<WmsPickTask[]>([])
+  const [task, setTask] = useState<WmsPickTask | null>(null)
+  const [loading, setLoading] = useState(true)
+  const [busy, setBusy] = useState<string | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [scan, setScan] = useState('')
+
+  const reloadList = useCallback(async () => {
+    if (!token) return
+    setLoading(true)
+    try {
+      setTasks(await fetchWmsPickTasks(token, { mine: true }))
+      setError(null)
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Erreur chargement')
+    } finally {
+      setLoading(false)
+    }
+  }, [token])
+
+  const reloadTask = useCallback(async () => {
+    if (!token || !taskId) return
+    setLoading(true)
+    try {
+      setTask(await fetchWmsPickTask(token, taskId))
+      setError(null)
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Erreur tâche')
+    } finally {
+      setLoading(false)
+    }
+  }, [token, taskId])
+
+  useEffect(() => {
+    if (taskId) void reloadTask()
+    else void reloadList()
+  }, [taskId, reloadTask, reloadList])
+
+  const nextLine = task?.lines.find((l) => l.qtyPicked < l.qtyExpected && !l.shortReason)
+
+  const confirm = async (line: WmsPickTaskLine, qty?: number) => {
+    if (!token || !task) return
+    const take = qty ?? line.qtyExpected - line.qtyPicked
+    setBusy(line.id)
+    try {
+      await confirmWmsPickLine(token, task.id, line.id, take)
+      await reloadTask()
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Échec confirmation')
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  const short = async (line: WmsPickTaskLine) => {
+    if (!token || !task) return
+    setBusy(line.id)
+    try {
+      await shortWmsPickLine(token, task.id, line.id, 'Rupture')
+      await reloadTask()
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Échec short')
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  const onScan = async () => {
+    if (!nextLine || !scan.trim()) return
+    const q = scan.trim().toUpperCase()
+    const locOk =
+      nextLine.location?.code?.toUpperCase() === q ||
+      nextLine.location?.barcode?.toUpperCase() === q
+    const varOk =
+      nextLine.variant?.barcode?.toUpperCase() === q ||
+      nextLine.variant?.sku?.toUpperCase() === q
+    setScan('')
+    if (locOk || varOk) await confirm(nextLine)
+    else setError('Code ne correspond pas à la ligne en cours')
+  }
+
+  return (
+    <div className="mx-auto flex min-h-[100dvh] max-w-lg flex-col bg-background px-4 pb-8 pt-4">
+      <header className="mb-4 flex items-center gap-2">
+        {taskId ? (
+          <Button variant="ghost" size="sm" asChild>
+            <Link to="/app/wms/pick">
+              <ChevronLeft className="size-5" />
+            </Link>
+          </Button>
+        ) : null}
+        <div>
+          <h1 className="text-lg font-semibold tracking-tight">Préparation</h1>
+          <p className="text-xs text-muted-foreground">FIFO · scan emplacement / article</p>
+        </div>
+      </header>
+
+      {error ? (
+        <p className="mb-3 rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive">
+          {error}
+        </p>
+      ) : null}
+
+      {loading ? (
+        <div className="flex flex-1 items-center justify-center">
+          <Loader2 className="size-6 animate-spin text-muted-foreground" />
+        </div>
+      ) : !taskId ? (
+        <ul className="flex flex-col gap-2">
+          {tasks.length === 0 ? (
+            <li className="rounded-lg border border-dashed px-4 py-8 text-center text-sm text-muted-foreground">
+              Aucune tâche ouverte. Créez-en depuis les commandes prêtes.
+            </li>
+          ) : (
+            tasks.map((t) => (
+              <li key={t.id}>
+                <Link
+                  to={`/app/wms/pick/${t.id}`}
+                  className="flex items-center justify-between rounded-lg border bg-card px-4 py-3 text-sm shadow-sm"
+                >
+                  <span>
+                    {t.orderId ? `Commande ${t.orderId.slice(-6)}` : t.id.slice(-6)}
+                    <span className="ml-2 text-muted-foreground">{t.status}</span>
+                  </span>
+                  <span className="text-muted-foreground">
+                    {t.lines?.filter((l) => l.qtyPicked >= l.qtyExpected).length ?? 0}/
+                    {t.lines?.length ?? 0}
+                  </span>
+                </Link>
+              </li>
+            ))
+          )}
+        </ul>
+      ) : task ? (
+        <div className="flex flex-1 flex-col gap-4">
+          {nextLine ? (
+            <div className="rounded-xl border bg-card p-4 shadow-sm">
+              <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                Emplacement
+              </p>
+              <p className="mt-1 font-mono text-2xl font-semibold">{nextLine.location?.code ?? '—'}</p>
+              <p className="mt-3 text-sm font-medium">{nextLine.variant?.title ?? nextLine.variantId}</p>
+              <p className="text-xs text-muted-foreground">
+                {nextLine.variant?.sku ?? nextLine.variant?.barcode ?? ''}
+              </p>
+              <p className="mt-2 text-lg">
+                × {nextLine.qtyExpected - nextLine.qtyPicked}
+                <span className="text-sm text-muted-foreground">
+                  {' '}
+                  / {nextLine.qtyExpected}
+                </span>
+              </p>
+              {nextLine.fifoHint ? (
+                <p className="mt-3 rounded-md bg-amber-500/10 px-3 py-2 text-sm text-amber-900 dark:text-amber-100">
+                  {nextLine.fifoHint}
+                </p>
+              ) : null}
+              <div className="mt-4 flex gap-2">
+                <div className="relative flex-1">
+                  <ScanBarcode className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+                  <input
+                    className="h-11 w-full rounded-md border bg-background pl-9 pr-3 text-base"
+                    placeholder="Scanner…"
+                    value={scan}
+                    onChange={(e) => setScan(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') void onScan()
+                    }}
+                    autoFocus
+                  />
+                </div>
+              </div>
+              <div className="mt-3 flex gap-2">
+                <Button
+                  className="flex-1"
+                  disabled={busy === nextLine.id}
+                  onClick={() => void confirm(nextLine)}
+                >
+                  {busy === nextLine.id ? (
+                    <Loader2 className="size-4 animate-spin" />
+                  ) : (
+                    <Check className="size-4" />
+                  )}
+                  Confirmer
+                </Button>
+                <Button
+                  variant="outline"
+                  disabled={busy === nextLine.id}
+                  onClick={() => void short(nextLine)}
+                >
+                  Short
+                </Button>
+              </div>
+            </div>
+          ) : (
+            <div className="rounded-xl border border-dashed px-4 py-10 text-center">
+              <Check className="mx-auto size-8 text-emerald-600" />
+              <p className="mt-2 font-medium">Tâche terminée</p>
+              <Button asChild className="mt-4" variant="secondary">
+                <Link to="/app/wms/pick">Retour liste</Link>
+              </Button>
+            </div>
+          )}
+
+          <ul className="space-y-1">
+            {task.lines.map((l) => {
+              const done = l.qtyPicked >= l.qtyExpected || Boolean(l.shortReason)
+              return (
+                <li
+                  key={l.id}
+                  className={cn(
+                    'flex items-center justify-between rounded-md px-3 py-2 text-sm',
+                    done ? 'text-muted-foreground line-through' : 'bg-muted/40',
+                    nextLine?.id === l.id && 'ring-1 ring-foreground/20',
+                  )}
+                >
+                  <span className="font-mono text-xs">{l.location?.code}</span>
+                  <span className="truncate px-2">{l.variant?.title ?? l.variantId}</span>
+                  <span>
+                    {l.qtyPicked}/{l.qtyExpected}
+                  </span>
+                </li>
+              )
+            })}
+          </ul>
+        </div>
+      ) : null}
+    </div>
+  )
+}

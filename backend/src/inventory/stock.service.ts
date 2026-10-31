@@ -25,6 +25,7 @@ import {
   type StoredOrderLine,
 } from './inventory.types'
 import { InventorySettingsService } from './inventory-settings.service'
+import { StockLayerService } from './stock-layer.service'
 import { WarehouseSelectionService } from './warehouse-selection.service'
 import { WarehouseService } from './warehouse.service'
 import { WmsLocationService } from './wms-location.service'
@@ -40,6 +41,7 @@ export class StockService {
     private readonly warehouses: WarehouseService,
     private readonly warehouseSelection: WarehouseSelectionService,
     private readonly wmsLocations: WmsLocationService,
+    private readonly stockLayers: StockLayerService,
     private readonly notifications: NotificationsService,
     @Inject(forwardRef(() => InventorySettingsService))
     private readonly inventorySettings: InventorySettingsService,
@@ -612,10 +614,30 @@ export class StockService {
     const skip =
       args.skipLocal ??
       (await this.inventorySettings.shouldSkipLocalReserveShip(args.tenantId))
+    const settings = await this.inventorySettings.getSettings(args.tenantId)
 
     const run = async (tx: Tx) => {
       const { warehouse: wh } = await this.orderWarehouse(args.tenantId, args.orderId, tx)
       const demand = await this.expandDemand(args.tenantId, args.lines, tx)
+      // Préparation FIFO terminée → stock déjà en STAGING-OUT : on y débite.
+      const donePick =
+        settings.wmsEnabled
+          ? await tx.pickTask.findFirst({
+              where: {
+                tenantId: args.tenantId,
+                orderId: args.orderId,
+                status: 'DONE',
+              },
+            })
+          : null
+      const stagingLoc = donePick
+        ? await tx.warehouseLocation.findUnique({
+            where: {
+              warehouseId_code: { warehouseId: wh.id, code: 'STAGING-OUT' },
+            },
+          })
+        : null
+
       for (const [variantId, need] of demand) {
         const level = await this.lockLevel(tx, variantId, wh.id)
         if (skip) {
@@ -641,6 +663,43 @@ export class StockService {
           })
           continue
         }
+
+        if (stagingLoc) {
+          const stagingLevel = await this.lockLevelAtLocation(
+            tx,
+            variantId,
+            stagingLoc.id,
+            wh.id,
+          )
+          const wrote = await this.writeMovement(tx, {
+            tenantId: args.tenantId,
+            variantId,
+            warehouseId: wh.id,
+            type: InventoryMovementType.SHIP,
+            qty: -need.qty,
+            orderId: args.orderId,
+            actorUserId: args.actorUserId,
+            fromBucket: 'ENGAGE',
+            toBucket: 'RETIRE',
+          })
+          if (!wrote) continue
+          await tx.inventoryLevel.update({
+            where: { id: stagingLevel.id },
+            data: { onHand: stagingLevel.onHand - need.qty },
+          })
+          await tx.inventoryLevel.update({
+            where: { id: level.id },
+            data: { reserved: Math.max(0, level.reserved - need.qty) },
+          })
+          await this.stockLayers.consumeAtLocation(tx, {
+            tenantId: args.tenantId,
+            variantId,
+            locationId: stagingLoc.id,
+            qty: need.qty,
+          })
+          continue
+        }
+
         const wrote = await this.writeMovement(tx, {
           tenantId: args.tenantId,
           variantId,
@@ -659,6 +718,12 @@ export class StockService {
             onHand: level.onHand - need.qty,
             reserved: Math.max(0, level.reserved - need.qty),
           },
+        })
+        await this.stockLayers.consumeAtLocation(tx, {
+          tenantId: args.tenantId,
+          variantId,
+          locationId: level.locationId,
+          qty: need.qty,
         })
       }
     }
@@ -720,6 +785,28 @@ export class StockService {
         where: { id: level.id },
         data: { onHand },
       })
+      // Couches FIFO : tout inbound/outbound hors MOVE/PICK passe ici.
+      if (args.delta > 0) {
+        await this.stockLayers.createInbound(tx, {
+          tenantId: args.tenantId,
+          variantId: args.variantId,
+          warehouseId: wh.id,
+          locationId: level.locationId,
+          qty: args.delta,
+          sourceType:
+            type === InventoryMovementType.RECEIVE
+              ? 'RECEPTION'
+              : 'ADJUST',
+          sourceRef: args.reason,
+        })
+      } else {
+        await this.stockLayers.consumeAtLocation(tx, {
+          tenantId: args.tenantId,
+          variantId: args.variantId,
+          locationId: level.locationId,
+          qty: -args.delta,
+        })
+      }
       return { onHand, warehouseId: wh.id }
     }
     const result = args.tx ? await run(args.tx) : await this.prisma.$transaction((tx) => run(tx))
@@ -896,6 +983,15 @@ export class StockService {
           },
         })
       }
+      await this.stockLayers.createInbound(tx, {
+        tenantId: args.tenantId,
+        variantId: args.variantId,
+        warehouseId: wh.id,
+        locationId: level.locationId,
+        qty: args.qty,
+        sourceType: 'RETURN_IN',
+        sourceRef: args.orderId,
+      })
     }
 
     if (args.tx) {
@@ -1333,6 +1429,14 @@ export class StockService {
         await tx.inventoryLevel.update({
           where: { id: toLevel.id },
           data: { onHand: toLevel.onHand + qty },
+        })
+        await this.stockLayers.splitMove(tx, {
+          tenantId: args.tenantId,
+          variantId: line.variantId,
+          fromLocationId: fromLevel.locationId,
+          toLocationId: toLevel.locationId,
+          toWarehouseId: to.id,
+          qty,
         })
       }
     })
