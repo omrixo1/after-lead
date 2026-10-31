@@ -1,7 +1,9 @@
 import {
   BadRequestException,
+  Inject,
   Injectable,
   NotFoundException,
+  forwardRef,
 } from '@nestjs/common'
 import {
   InventoryMovementType,
@@ -10,6 +12,7 @@ import {
   PickWaveStatus,
 } from '@prisma/client'
 
+import { OrderTransitionService } from '../orders/order-transition.service'
 import { PrismaService } from '../prisma/prisma.service'
 import { InventorySettingsService } from './inventory-settings.service'
 import { StockLayerService } from './stock-layer.service'
@@ -28,6 +31,8 @@ export class WmsPickService {
     private readonly stock: StockService,
     private readonly locations: WmsLocationService,
     private readonly inventorySettings: InventorySettingsService,
+    @Inject(forwardRef(() => OrderTransitionService))
+    private readonly transitions: OrderTransitionService,
   ) {}
 
   private async assertWms(tenantId: string) {
@@ -204,6 +209,211 @@ export class WmsPickService {
     return { wave, tasks }
   }
 
+  /**
+   * Hook « Envoyer en préparation » : no-op si wmsEnabled=false.
+   * Avec vagues : rattache à une vague OPEN existante ou en crée une.
+   */
+  async createPickTasksForOrders(
+    tenantId: string,
+    orderIds: string[],
+    opts?: { actorUserId?: string },
+  ) {
+    const settings = await this.inventorySettings.getSettings(tenantId)
+    if (!settings.wmsEnabled || orderIds.length === 0) {
+      return { skipped: true as const, tasks: [] as Awaited<ReturnType<WmsPickService['createTasksForOrders']>> }
+    }
+
+    const orders = await this.prisma.order.findMany({
+      where: { tenantId, id: { in: orderIds } },
+      select: { id: true, warehouseId: true },
+    })
+    const byWh = new Map<string, string[]>()
+    const fallbackWh = settings.defaultWarehouse?.id
+    for (const o of orders) {
+      const whId = o.warehouseId ?? fallbackWh
+      if (!whId) continue
+      const list = byWh.get(whId) ?? []
+      list.push(o.id)
+      byWh.set(whId, list)
+    }
+
+    const allTasks: Awaited<ReturnType<WmsPickService['createTasksForOrders']>> = []
+    for (const [warehouseId, ids] of byWh) {
+      if (settings.wmsWavePicking) {
+        const openWave = await this.prisma.pickWave.findFirst({
+          where: { tenantId, warehouseId, status: PickWaveStatus.OPEN },
+          orderBy: { createdAt: 'desc' },
+        })
+        if (openWave) {
+          const tasks = await this.createTasksForOrders(tenantId, {
+            warehouseId,
+            orderIds: ids,
+            waveId: openWave.id,
+            assignedUserId: opts?.actorUserId,
+          })
+          allTasks.push(...tasks)
+        } else {
+          const { tasks } = await this.createWave(tenantId, {
+            warehouseId,
+            orderIds: ids,
+            assignedUserId: opts?.actorUserId,
+          })
+          allTasks.push(...tasks)
+        }
+      } else {
+        const tasks = await this.createTasksForOrders(tenantId, {
+          warehouseId,
+          orderIds: ids,
+          assignedUserId: opts?.actorUserId,
+        })
+        allTasks.push(...tasks)
+      }
+    }
+    return { skipped: false as const, tasks: allTasks }
+  }
+
+  /** Quantités consolidées par emplacement (vague). */
+  async getWaveConsolidated(tenantId: string, waveId: string) {
+    await this.assertWms(tenantId)
+    const wave = await this.prisma.pickWave.findFirst({
+      where: { id: waveId, tenantId },
+      include: {
+        tasks: {
+          include: { lines: { orderBy: { sortOrder: 'asc' } } },
+        },
+      },
+    })
+    if (!wave) throw new NotFoundException('Vague introuvable')
+
+    type Agg = {
+      locationId: string
+      variantId: string
+      qtyExpected: number
+      qtyPicked: number
+      oldestReceivedAt: Date | null
+      orderIds: string[]
+    }
+    const map = new Map<string, Agg>()
+    for (const task of wave.tasks) {
+      for (const line of task.lines) {
+        const key = `${line.locationId}|${line.variantId}`
+        const prev = map.get(key)
+        if (prev) {
+          prev.qtyExpected += line.qtyExpected
+          prev.qtyPicked += line.qtyPicked
+          if (task.orderId && !prev.orderIds.includes(task.orderId)) {
+            prev.orderIds.push(task.orderId)
+          }
+          if (
+            line.oldestReceivedAt &&
+            (!prev.oldestReceivedAt || line.oldestReceivedAt < prev.oldestReceivedAt)
+          ) {
+            prev.oldestReceivedAt = line.oldestReceivedAt
+          }
+        } else {
+          map.set(key, {
+            locationId: line.locationId,
+            variantId: line.variantId,
+            qtyExpected: line.qtyExpected,
+            qtyPicked: line.qtyPicked,
+            oldestReceivedAt: line.oldestReceivedAt,
+            orderIds: task.orderId ? [task.orderId] : [],
+          })
+        }
+      }
+    }
+
+    const locationIds = [...new Set([...map.values()].map((a) => a.locationId))]
+    const variantIds = [...new Set([...map.values()].map((a) => a.variantId))]
+    const [locations, variants] = await Promise.all([
+      this.prisma.warehouseLocation.findMany({
+        where: { id: { in: locationIds } },
+        select: { id: true, code: true, barcode: true, sortOrder: true },
+      }),
+      this.prisma.variant.findMany({
+        where: { id: { in: variantIds } },
+        select: { id: true, title: true, sku: true, barcode: true },
+      }),
+    ])
+    const lMap = new Map(locations.map((l) => [l.id, l]))
+    const vMap = new Map(variants.map((v) => [v.id, v]))
+
+    const lines = [...map.values()]
+      .map((a) => ({
+        ...a,
+        location: lMap.get(a.locationId) ?? null,
+        variant: vMap.get(a.variantId) ?? null,
+        fifoHint: a.oldestReceivedAt
+          ? `Prendre en priorité le stock reçu le ${formatFrDate(a.oldestReceivedAt)}`
+          : null,
+      }))
+      .sort((a, b) => {
+        const sa = a.location?.sortOrder ?? 0
+        const sb = b.location?.sortOrder ?? 0
+        if (sa !== sb) return sa - sb
+        return (a.location?.code ?? '').localeCompare(b.location?.code ?? '')
+      })
+
+    return { wave: { id: wave.id, status: wave.status, warehouseId: wave.warehouseId }, lines }
+  }
+
+  /**
+   * Tri vers commande (vague) : scan produit → commandes / bacs cibles.
+   */
+  async sortToOrderHint(tenantId: string, waveId: string, barcode: string) {
+    await this.assertWms(tenantId)
+    const code = barcode.trim()
+    if (!code) throw new BadRequestException('Code requis')
+
+    const variant = await this.prisma.variant.findFirst({
+      where: {
+        product: { tenantId },
+        OR: [{ barcode: code }, { sku: code }],
+      },
+      select: { id: true, title: true, sku: true, barcode: true },
+    })
+    if (!variant) throw new NotFoundException('Produit introuvable pour ce code')
+
+    const tasks = await this.prisma.pickTask.findMany({
+      where: {
+        tenantId,
+        waveId,
+        status: { in: [PickTaskStatus.OPEN, PickTaskStatus.IN_PROGRESS, PickTaskStatus.DONE, PickTaskStatus.SHORT] },
+      },
+      include: {
+        lines: { where: { variantId: variant.id } },
+      },
+    })
+
+    const orderIds = [...new Set(tasks.map((t) => t.orderId).filter(Boolean))] as string[]
+    const orders = orderIds.length
+      ? await this.prisma.order.findMany({
+          where: { id: { in: orderIds }, tenantId },
+          select: { id: true, externalNumber: true, customerName: true },
+        })
+      : []
+    const oMap = new Map(orders.map((o) => [o.id, o]))
+
+    const targets = tasks
+      .filter((t) => t.lines.some((l) => l.qtyPicked < l.qtyExpected || l.qtyPicked > 0))
+      .map((t) => {
+        const need = t.lines.reduce((s, l) => s + Math.max(0, l.qtyExpected - l.qtyPicked), 0)
+        const picked = t.lines.reduce((s, l) => s + l.qtyPicked, 0)
+        const order = t.orderId ? oMap.get(t.orderId) : null
+        return {
+          taskId: t.id,
+          orderId: t.orderId,
+          binLabel: order?.externalNumber ?? (t.orderId ? t.orderId.slice(-6) : t.id.slice(-6)),
+          customerName: order?.customerName ?? null,
+          qtyStillNeeded: need,
+          qtyPicked: picked,
+        }
+      })
+      .filter((t) => t.qtyStillNeeded > 0 || t.qtyPicked > 0)
+
+    return { variant, targets }
+  }
+
   async listOpenTasks(tenantId: string, opts?: { warehouseId?: string; assignedUserId?: string }) {
     return this.prisma.pickTask.findMany({
       where: {
@@ -367,11 +577,24 @@ export class WmsPickService {
     })
   }
 
-  /** Short-pick : marque le reste comme manquant. */
+  /**
+   * Short-pick :
+   * - MARK_ONLY (défaut) : marque la ligne
+   * - AWAIT_STOCK : remet le pické en stock, RELEASE, commande → AWAITING_STOCK
+   * - PARTIAL_SHIP : seulement si allowSplitShipment ; laisse PACKING pour coliser le pické
+   */
   async shortLine(
     tenantId: string,
-    args: { taskId: string; lineId: string; reason?: string },
+    args: {
+      taskId: string
+      lineId: string
+      reason?: string
+      resolution?: 'MARK_ONLY' | 'AWAIT_STOCK' | 'PARTIAL_SHIP'
+      actorUserId?: string
+    },
   ) {
+    const resolution = args.resolution ?? 'MARK_ONLY'
+    const settings = await this.assertWms(tenantId)
     const task = await this.prisma.pickTask.findFirst({
       where: { id: args.taskId, tenantId },
       include: { lines: true },
@@ -379,15 +602,135 @@ export class WmsPickService {
     if (!task) throw new NotFoundException('Tâche introuvable')
     const line = task.lines.find((l) => l.id === args.lineId)
     if (!line) throw new NotFoundException('Ligne introuvable')
+
+    if (resolution === 'PARTIAL_SHIP' && !settings.allowSplitShipment) {
+      throw new BadRequestException(
+        'Expédition partielle désactivée (Réglages → Inventaire → allowSplitShipment)',
+      )
+    }
+
+    const reason = args.reason ?? 'Rupture emplacement'
     await this.prisma.pickTaskLine.update({
       where: { id: line.id },
-      data: { shortReason: args.reason ?? 'Rupture emplacement' },
+      data: { shortReason: reason },
     })
     await this.prisma.pickTask.update({
       where: { id: task.id },
       data: { status: PickTaskStatus.SHORT },
     })
-    return { ok: true as const }
+
+    if (resolution === 'MARK_ONLY' || !task.orderId) {
+      return { ok: true as const, resolution }
+    }
+
+    if (resolution === 'AWAIT_STOCK') {
+      const staging = await this.ensureStagingLocation(tenantId, task.warehouseId)
+      const fresh = await this.prisma.pickTask.findFirst({
+        where: { id: task.id },
+        include: { lines: true },
+      })
+      if (fresh) {
+        await this.prisma.$transaction(async (tx) => {
+          for (const l of fresh.lines) {
+            if (l.qtyPicked <= 0) continue
+            await this.stock.applyLocationMove(tx, {
+              variantId: l.variantId,
+              warehouseId: task.warehouseId,
+              fromLocationId: staging.id,
+              toLocationId: l.locationId,
+              qty: l.qtyPicked,
+            })
+            await this.stockLayers.splitMove(tx, {
+              tenantId,
+              variantId: l.variantId,
+              fromLocationId: staging.id,
+              toLocationId: l.locationId,
+              toWarehouseId: task.warehouseId,
+              qty: l.qtyPicked,
+            })
+            await tx.inventoryMovement.create({
+              data: {
+                tenantId,
+                variantId: l.variantId,
+                warehouseId: task.warehouseId,
+                locationFromId: staging.id,
+                locationToId: l.locationId,
+                type: InventoryMovementType.MOVE,
+                qty: l.qtyPicked,
+                orderId: task.orderId,
+                reason: 'Short pick — retour stock',
+                actorUserId: args.actorUserId ?? null,
+              },
+            })
+            await tx.pickTaskLine.update({
+              where: { id: l.id },
+              data: {
+                qtyPicked: 0,
+                shortReason: l.shortReason ?? reason,
+              },
+            })
+          }
+          await tx.pickTask.update({
+            where: { id: task.id },
+            data: { status: PickTaskStatus.CANCELLED, completedAt: new Date() },
+          })
+        })
+      }
+
+      if (task.orderId) {
+        await this.transitions.transition(task.orderId, OrderStatus.AWAITING_STOCK, {
+          tenantId,
+          actorUserId: args.actorUserId,
+          reason: `Short pick : ${reason}`,
+          source: 'table',
+        })
+      }
+      return { ok: true as const, resolution }
+    }
+
+    // PARTIAL_SHIP : laisse le stock pické en STAGING, commande en PACKING
+    return { ok: true as const, resolution }
+  }
+
+  /** Allocation emplacements + hint FIFO pour une commande (impression liste). */
+  async allocationForOrder(tenantId: string, orderId: string) {
+    const settings = await this.inventorySettings.getSettings(tenantId)
+    if (!settings.wmsEnabled) return null
+
+    const existing = await this.prisma.pickTask.findFirst({
+      where: {
+        tenantId,
+        orderId,
+        status: { in: [PickTaskStatus.OPEN, PickTaskStatus.IN_PROGRESS, PickTaskStatus.DONE, PickTaskStatus.SHORT] },
+      },
+      include: { lines: { orderBy: { sortOrder: 'asc' } } },
+      orderBy: { createdAt: 'desc' },
+    })
+    if (!existing) return null
+
+    const [variants, locations] = await Promise.all([
+      this.prisma.variant.findMany({
+        where: { id: { in: [...new Set(existing.lines.map((l) => l.variantId))] } },
+        select: { id: true, title: true, sku: true },
+      }),
+      this.prisma.warehouseLocation.findMany({
+        where: { id: { in: [...new Set(existing.lines.map((l) => l.locationId))] } },
+        select: { id: true, code: true },
+      }),
+    ])
+    const vMap = new Map(variants.map((v) => [v.id, v]))
+    const lMap = new Map(locations.map((l) => [l.id, l]))
+
+    return existing.lines.map((l) => ({
+      variantId: l.variantId,
+      title: vMap.get(l.variantId)?.title ?? l.variantId,
+      sku: vMap.get(l.variantId)?.sku ?? null,
+      qty: l.qtyExpected,
+      locationCode: lMap.get(l.locationId)?.code ?? null,
+      fifoHint: l.oldestReceivedAt
+        ? `FIFO ${formatFrDate(l.oldestReceivedAt)}`
+        : null,
+    }))
   }
 }
 

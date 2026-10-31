@@ -14,6 +14,7 @@ import { displayProductTitle } from '../confirmation/confirmation.types'
 import type { StoredOrderLine } from '../inventory/inventory.types'
 import { StockService } from '../inventory/stock.service'
 import { WmsPackService } from '../inventory/wms-pack.service'
+import { WmsPickService } from '../inventory/wms-pick.service'
 import { appendOrderEvents, productIdsFromLines } from '../orders/order-domain-events'
 import { OrderTransitionService } from '../orders/order-transition.service'
 import { PrismaService } from '../prisma/prisma.service'
@@ -153,6 +154,7 @@ export class ShipmentService {
     @Optional() private readonly intigo?: IntigoService,
     @Optional() private readonly intigoActions?: IntigoActionsService,
     @Optional() private readonly wmsPack?: WmsPackService,
+    @Optional() private readonly wmsPick?: WmsPickService,
   ) {}
 
   /**
@@ -468,6 +470,21 @@ export class ShipmentService {
           })
           .catch(() => undefined)
         failed.push({ orderId, reason, externalNumber })
+      }
+    }
+
+    // WMS : création auto des tâches pick / vague (no-op si wmsEnabled=false).
+    if (ok.length > 0 && this.wmsPick) {
+      try {
+        await this.wmsPick.createPickTasksForOrders(
+          tenantId,
+          ok.map((o) => o.orderId),
+          { actorUserId: opts.actorUserId },
+        )
+      } catch (err) {
+        this.logger.warn(
+          `prepare WMS pick tasks: ${err instanceof Error ? err.message : String(err)}`,
+        )
       }
     }
 
@@ -1564,27 +1581,65 @@ export class ShipmentService {
       orderBy: [{ warehouseId: 'asc' }, { createdAt: 'asc' }],
       take: 500,
     })
-    const agg = new Map<string, { title: string; sku: string | null; qty: number }>()
+    const agg = new Map<
+      string,
+      { title: string; sku: string | null; qty: number; locationCode?: string | null; fifoHint?: string | null }
+    >()
     const detail: Array<{
       ref: string
       customer: string
-      lines: Array<{ title: string; qty: number }>
+      lines: Array<{
+        title: string
+        qty: number
+        locationCode?: string | null
+        fifoHint?: string | null
+      }>
       qrUrl?: string | null
     }> = []
     for (const o of orders) {
       const lines = this.parseLines(o.lines)
       const issued = await this.scanTokens.ensureForPrint(tenantId, o.id)
-      detail.push({
-        ref: o.externalNumber ?? o.id.slice(-8),
-        customer: o.customerName,
-        lines: lines.map((l) => ({ title: l.title, qty: l.quantity })),
-        qrUrl: issued.url,
-      })
-      for (const l of lines) {
-        const key = `${l.sku ?? ''}|${l.title}`
-        const prev = agg.get(key)
-        if (prev) prev.qty += l.quantity
-        else agg.set(key, { title: l.title, sku: l.sku ?? null, qty: l.quantity })
+      const alloc = this.wmsPick
+        ? await this.wmsPick.allocationForOrder(tenantId, o.id)
+        : null
+      if (alloc?.length) {
+        detail.push({
+          ref: o.externalNumber ?? o.id.slice(-8),
+          customer: o.customerName,
+          lines: alloc.map((a) => ({
+            title: a.title,
+            qty: a.qty,
+            locationCode: a.locationCode,
+            fifoHint: a.fifoHint,
+          })),
+          qrUrl: issued.url,
+        })
+        for (const a of alloc) {
+          const key = `${a.locationCode ?? ''}|${a.sku ?? ''}|${a.title}`
+          const prev = agg.get(key)
+          if (prev) prev.qty += a.qty
+          else
+            agg.set(key, {
+              title: a.title,
+              sku: a.sku,
+              qty: a.qty,
+              locationCode: a.locationCode,
+              fifoHint: a.fifoHint,
+            })
+        }
+      } else {
+        detail.push({
+          ref: o.externalNumber ?? o.id.slice(-8),
+          customer: o.customerName,
+          lines: lines.map((l) => ({ title: l.title, qty: l.quantity })),
+          qrUrl: issued.url,
+        })
+        for (const l of lines) {
+          const key = `${l.sku ?? ''}|${l.title}`
+          const prev = agg.get(key)
+          if (prev) prev.qty += l.quantity
+          else agg.set(key, { title: l.title, sku: l.sku ?? null, qty: l.quantity })
+        }
       }
     }
     const warehouseNames = [

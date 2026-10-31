@@ -1104,6 +1104,7 @@ export type WmsPickTaskLine = {
 export type WmsPickTask = {
   id: string
   warehouseId: string
+  waveId?: string | null
   orderId: string | null
   status: string
   lines: WmsPickTaskLine[]
@@ -1142,12 +1143,44 @@ export function shortWmsPickLine(
   taskId: string,
   lineId: string,
   reason?: string,
+  resolution?: 'MARK_ONLY' | 'AWAIT_STOCK' | 'PARTIAL_SHIP',
 ) {
   return apiFetch(`/inventory/wms/pick/tasks/${taskId}/lines/${lineId}/short`, {
     method: 'POST',
     token,
-    body: JSON.stringify({ reason }),
+    body: JSON.stringify({ reason, resolution }),
   })
+}
+
+export function fetchWmsWaveConsolidated(token: string, waveId: string) {
+  return apiFetch<{
+    wave: { id: string; status: string; warehouseId: string }
+    lines: Array<{
+      locationId: string
+      variantId: string
+      qtyExpected: number
+      qtyPicked: number
+      fifoHint: string | null
+      location: { id: string; code: string; barcode: string | null } | null
+      variant: { id: string; title: string; sku: string | null; barcode: string | null } | null
+      orderIds: string[]
+    }>
+  }>(`/inventory/wms/pick/waves/${waveId}/consolidated`, { token })
+}
+
+export function fetchWmsWaveSort(token: string, waveId: string, barcode: string) {
+  const q = new URLSearchParams({ barcode })
+  return apiFetch<{
+    variant: { id: string; title: string; sku: string | null; barcode: string | null }
+    targets: Array<{
+      taskId: string
+      orderId: string | null
+      binLabel: string
+      customerName: string | null
+      qtyStillNeeded: number
+      qtyPicked: number
+    }>
+  }>(`/inventory/wms/pick/waves/${waveId}/sort?${q}`, { token })
 }
 
 export function createWmsPickTasks(

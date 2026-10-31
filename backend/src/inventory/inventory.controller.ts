@@ -290,14 +290,41 @@ export class InventoryController {
     @Req() req: AuthedRequest,
     @Param('taskId') taskId: string,
     @Param('lineId') lineId: string,
-    @Body() body: { reason?: string },
+    @Body()
+    body: {
+      reason?: string
+      resolution?: 'MARK_ONLY' | 'AWAIT_STOCK' | 'PARTIAL_SHIP'
+    },
   ) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
     return this.wmsPick.shortLine(tenantId, {
       taskId,
       lineId,
       reason: body.reason,
+      resolution: body.resolution,
+      actorUserId: req.user.sub,
     })
+  }
+
+  @RequirePermission('inventory.view')
+  @Get('wms/pick/waves/:waveId/consolidated')
+  @TenantRoles(...WMS_OPS)
+  async wmsWaveConsolidated(@Req() req: AuthedRequest, @Param('waveId') waveId: string) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    return this.wmsPick.getWaveConsolidated(tenantId, waveId)
+  }
+
+  @RequirePermission('inventory.view')
+  @Get('wms/pick/waves/:waveId/sort')
+  @TenantRoles(...WMS_OPS)
+  async wmsWaveSort(
+    @Req() req: AuthedRequest,
+    @Param('waveId') waveId: string,
+    @Query('barcode') barcode?: string,
+  ) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    if (!barcode?.trim()) throw new BadRequestException('barcode requis')
+    return this.wmsPick.sortToOrderHint(tenantId, waveId, barcode)
   }
 
   // ——— WMS Phase 3 : Colisage ———

@@ -17,6 +17,7 @@ import { cn } from '@/lib/utils'
 /**
  * PWA préparation (picking) — écran tactile mobile.
  * Flux : liste tâches → lignes triées chemin → hint FIFO → scan / confirmer.
+ * Short : attente stock ou expédition partielle (si réglage).
  */
 export function WmsPickPage() {
   const { token } = useAuth()
@@ -27,6 +28,8 @@ export function WmsPickPage() {
   const [busy, setBusy] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [scan, setScan] = useState('')
+  const [shortLine, setShortLine] = useState<WmsPickTaskLine | null>(null)
+  const [shortReason, setShortReason] = useState('Rupture')
 
   const reloadList = useCallback(async () => {
     if (!token) return
@@ -75,11 +78,12 @@ export function WmsPickPage() {
     }
   }
 
-  const short = async (line: WmsPickTaskLine) => {
-    if (!token || !task) return
-    setBusy(line.id)
+  const resolveShort = async (resolution: 'AWAIT_STOCK' | 'PARTIAL_SHIP') => {
+    if (!token || !task || !shortLine) return
+    setBusy(shortLine.id)
     try {
-      await shortWmsPickLine(token, task.id, line.id, 'Rupture')
+      await shortWmsPickLine(token, task.id, shortLine.id, shortReason, resolution)
+      setShortLine(null)
       await reloadTask()
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Échec short')
@@ -101,6 +105,8 @@ export function WmsPickPage() {
     if (locOk || varOk) await confirm(nextLine)
     else setError('Code ne correspond pas à la ligne en cours')
   }
+
+  const waveIds = [...new Set(tasks.map((t) => t.waveId).filter(Boolean))] as string[]
 
   return (
     <div className="mx-auto flex min-h-[100dvh] max-w-lg flex-col bg-background px-4 pb-8 pt-4">
@@ -129,34 +135,84 @@ export function WmsPickPage() {
           <Loader2 className="size-6 animate-spin text-muted-foreground" />
         </div>
       ) : !taskId ? (
-        <ul className="flex flex-col gap-2">
-          {tasks.length === 0 ? (
-            <li className="rounded-lg border border-dashed px-4 py-8 text-center text-sm text-muted-foreground">
-              Aucune tâche ouverte. Créez-en depuis les commandes prêtes.
-            </li>
-          ) : (
-            tasks.map((t) => (
-              <li key={t.id}>
-                <Link
-                  to={`/app/wms/pick/${t.id}`}
-                  className="flex items-center justify-between rounded-lg border bg-card px-4 py-3 text-sm shadow-sm"
-                >
-                  <span>
-                    {t.orderId ? `Commande ${t.orderId.slice(-6)}` : t.id.slice(-6)}
-                    <span className="ml-2 text-muted-foreground">{t.status}</span>
-                  </span>
-                  <span className="text-muted-foreground">
-                    {t.lines?.filter((l) => l.qtyPicked >= l.qtyExpected).length ?? 0}/
-                    {t.lines?.length ?? 0}
-                  </span>
-                </Link>
+        <div className="flex flex-col gap-3">
+          {waveIds.length > 0 ? (
+            <div className="rounded-lg border bg-muted/30 px-3 py-2 text-sm">
+              <p className="text-xs text-muted-foreground">Vagues ouvertes</p>
+              <ul className="mt-1 space-y-1">
+                {waveIds.map((wid) => (
+                  <li key={wid} className="flex gap-2">
+                    <Link className="underline" to={`/app/wms/pick/wave/${wid}`}>
+                      Consolider {wid.slice(-6)}
+                    </Link>
+                    <Link className="underline" to={`/app/wms/pick/wave/${wid}/sort`}>
+                      Tri → commande
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ) : null}
+          <ul className="flex flex-col gap-2">
+            {tasks.length === 0 ? (
+              <li className="rounded-lg border border-dashed px-4 py-8 text-center text-sm text-muted-foreground">
+                Aucune tâche ouverte. « Envoyer en préparation » crée les tâches automatiquement.
               </li>
-            ))
-          )}
-        </ul>
+            ) : (
+              tasks.map((t) => (
+                <li key={t.id}>
+                  <Link
+                    to={`/app/wms/pick/${t.id}`}
+                    className="flex items-center justify-between rounded-lg border bg-card px-4 py-3 text-sm shadow-sm"
+                  >
+                    <span>
+                      {t.orderId ? `Commande ${t.orderId.slice(-6)}` : t.id.slice(-6)}
+                      <span className="ml-2 text-muted-foreground">{t.status}</span>
+                    </span>
+                    <span className="text-muted-foreground">
+                      {t.lines?.filter((l) => l.qtyPicked >= l.qtyExpected).length ?? 0}/
+                      {t.lines?.length ?? 0}
+                    </span>
+                  </Link>
+                </li>
+              ))
+            )}
+          </ul>
+        </div>
       ) : task ? (
         <div className="flex flex-1 flex-col gap-4">
-          {nextLine ? (
+          {shortLine ? (
+            <div className="rounded-xl border border-amber-500/40 bg-amber-500/10 p-4 shadow-sm">
+              <p className="font-medium">Short pick — que faire ?</p>
+              <p className="mt-1 text-sm text-muted-foreground">
+                {shortLine.variant?.title ?? shortLine.variantId} @ {shortLine.location?.code}
+              </p>
+              <input
+                className="mt-3 h-10 w-full rounded-md border bg-background px-3 text-sm"
+                value={shortReason}
+                onChange={(e) => setShortReason(e.target.value)}
+                placeholder="Motif"
+              />
+              <div className="mt-3 flex flex-col gap-2">
+                <Button
+                  disabled={busy === shortLine.id}
+                  onClick={() => void resolveShort('AWAIT_STOCK')}
+                >
+                  Mettre en attente de stock
+                </Button>
+                <Button
+                  variant="secondary"
+                  disabled={busy === shortLine.id}
+                  onClick={() => void resolveShort('PARTIAL_SHIP')}
+                >
+                  Expédier partiel
+                </Button>
+                <Button variant="ghost" onClick={() => setShortLine(null)}>
+                  Annuler
+                </Button>
+              </div>
+            </div>
+          ) : nextLine ? (
             <div className="rounded-xl border bg-card p-4 shadow-sm">
               <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
                 Emplacement
@@ -209,7 +265,10 @@ export function WmsPickPage() {
                 <Button
                   variant="outline"
                   disabled={busy === nextLine.id}
-                  onClick={() => void short(nextLine)}
+                  onClick={() => {
+                    setShortReason('Rupture')
+                    setShortLine(nextLine)
+                  }}
                 >
                   Short
                 </Button>

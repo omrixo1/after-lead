@@ -248,11 +248,22 @@ export class LabelPdfService {
   async renderPickingListPdf(input: {
     warehouseName: string
     generatedAt: Date
-    aggregated: Array<{ title: string; sku: string | null; qty: number }>
+    aggregated: Array<{
+      title: string
+      sku: string | null
+      qty: number
+      locationCode?: string | null
+      fifoHint?: string | null
+    }>
     orders: Array<{
       ref: string
       customer: string
-      lines: Array<{ title: string; qty: number }>
+      lines: Array<{
+        title: string
+        qty: number
+        locationCode?: string | null
+        fifoHint?: string | null
+      }>
       qrUrl?: string | null
     }>
   }): Promise<Buffer> {
@@ -273,7 +284,9 @@ export class LabelPdfService {
     doc.font('Helvetica-Bold').fontSize(12).text('Agrégé produits')
     doc.font('Helvetica').fontSize(9)
     for (const a of input.aggregated) {
-      doc.text(`${a.qty}× ${a.title}${a.sku ? ` (${a.sku})` : ''}`)
+      const loc = a.locationCode ? ` @ ${a.locationCode}` : ''
+      const fifo = a.fifoHint ? ` — ${a.fifoHint}` : ''
+      doc.text(`${a.qty}× ${a.title}${a.sku ? ` (${a.sku})` : ''}${loc}${fifo}`)
     }
     doc.moveDown()
     doc.font('Helvetica-Bold').fontSize(12).text('Détail par commande')
@@ -283,7 +296,11 @@ export class LabelPdfService {
       const blockTop = doc.y
       doc.font('Helvetica-Bold').text(`${o.ref} — ${o.customer}`, { width: 480 })
       doc.font('Helvetica')
-      for (const l of o.lines) doc.text(`  ${l.qty}× ${l.title}`, { width: 480 })
+      for (const l of o.lines) {
+        const loc = l.locationCode ? ` @ ${l.locationCode}` : ''
+        const fifo = l.fifoHint ? ` — ${l.fifoHint}` : ''
+        doc.text(`  ${l.qty}× ${l.title}${loc}${fifo}`, { width: 480 })
+      }
       if (o.qrUrl) {
         try {
           const qr = await bwipjs.toBuffer({
