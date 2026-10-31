@@ -34,7 +34,7 @@
 | Canaux | Boutiques · Canaux de vente | Boutiques connectées et canaux de commande |
 | Intégrations | Catalogue · Connexions | **Connexion** des services tiers (clés, OAuth, webhooks) |
 | Workflow des commandes | Étapes · Règles de stock · Étapes transporteurs · Création de commande | Règles métier du cycle de commande |
-| Confirmation | — | Affectation agents, priorités, file d’appels |
+| Confirmation | Horaires d’appel · File d’appels · Résultats d’appel · Priorisation · Points & primes | Appels, répartition, outcomes, priorités commandes/agents, points |
 | Inventaire | — | Source du stock, choix d’entrepôt, seuils |
 | Livraison | — | Transporteurs, tarifs, expédition |
 | Utilisateurs & équipes | Utilisateurs · Équipes · Présence | Membres, rôles, permissions |

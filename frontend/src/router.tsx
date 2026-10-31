@@ -225,9 +225,39 @@ const SettingsIntegrationDetailPage = lazy(() =>
     default: m.SettingsIntegrationDetailPage,
   })),
 )
-const SettingsConfirmationPage = lazy(() =>
-  import('@/pages/settings/SettingsConfirmationPage').then((m) => ({
-    default: m.SettingsConfirmationPage,
+const ConfirmationGroupLayout = lazy(() =>
+  import('@/pages/settings/confirmation/ConfirmationGroupLayout').then((m) => ({
+    default: m.ConfirmationGroupLayout,
+  })),
+)
+const ConfirmationLegacyRedirect = lazy(() =>
+  import('@/pages/settings/confirmation/ConfirmationLegacyRedirect').then((m) => ({
+    default: m.ConfirmationLegacyRedirect,
+  })),
+)
+const SettingsConfirmationHorairesPage = lazy(() =>
+  import('@/pages/settings/confirmation/SettingsConfirmationHorairesPage').then((m) => ({
+    default: m.SettingsConfirmationHorairesPage,
+  })),
+)
+const SettingsConfirmationFilePage = lazy(() =>
+  import('@/pages/settings/confirmation/SettingsConfirmationFilePage').then((m) => ({
+    default: m.SettingsConfirmationFilePage,
+  })),
+)
+const SettingsConfirmationResultatsPage = lazy(() =>
+  import('@/pages/settings/confirmation/SettingsConfirmationResultatsPage').then((m) => ({
+    default: m.SettingsConfirmationResultatsPage,
+  })),
+)
+const SettingsConfirmationPriorisationPage = lazy(() =>
+  import('@/pages/settings/confirmation/SettingsConfirmationPriorisationPage').then((m) => ({
+    default: m.SettingsConfirmationPriorisationPage,
+  })),
+)
+const SettingsConfirmationPointsPage = lazy(() =>
+  import('@/pages/settings/confirmation/SettingsConfirmationPointsPage').then((m) => ({
+    default: m.SettingsConfirmationPointsPage,
   })),
 )
 const SettingsInventoryPage = lazy(() =>
@@ -914,9 +944,59 @@ const router = createBrowserRouter([
                     path: 'confirmation',
                     element: (
                       <LazySettings>
-                        <SettingsConfirmationPage />
+                        <ConfirmationGroupLayout />
                       </LazySettings>
                     ),
+                    children: [
+                      {
+                        index: true,
+                        element: (
+                          <LazySettings>
+                            <ConfirmationLegacyRedirect />
+                          </LazySettings>
+                        ),
+                      },
+                      {
+                        path: 'horaires',
+                        element: (
+                          <LazySettings>
+                            <SettingsConfirmationHorairesPage />
+                          </LazySettings>
+                        ),
+                      },
+                      {
+                        path: 'file',
+                        element: (
+                          <LazySettings>
+                            <SettingsConfirmationFilePage />
+                          </LazySettings>
+                        ),
+                      },
+                      {
+                        path: 'resultats',
+                        element: (
+                          <LazySettings>
+                            <SettingsConfirmationResultatsPage />
+                          </LazySettings>
+                        ),
+                      },
+                      {
+                        path: 'priorisation',
+                        element: (
+                          <LazySettings>
+                            <SettingsConfirmationPriorisationPage />
+                          </LazySettings>
+                        ),
+                      },
+                      {
+                        path: 'points',
+                        element: (
+                          <LazySettings>
+                            <SettingsConfirmationPointsPage />
+                          </LazySettings>
+                        ),
+                      },
+                    ],
                   },
                   {
                     path: 'inventaire',

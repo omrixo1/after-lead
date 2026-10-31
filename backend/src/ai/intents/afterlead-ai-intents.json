@@ -903,8 +903,8 @@
       },
       "links": [
         {
-          "label": "Réglages / Confirmation",
-          "path": "/app/settings/confirmation"
+          "label": "Réglages / Résultats d'appel",
+          "path": "/app/settings/confirmation/resultats"
         }
       ],
       "sample_questions": {
@@ -950,8 +950,8 @@
       },
       "links": [
         {
-          "label": "Réglages / Confirmation",
-          "path": "/app/settings/confirmation"
+          "label": "Réglages / Horaires d'appel",
+          "path": "/app/settings/confirmation/horaires"
         }
       ],
       "sample_questions": {
@@ -999,8 +999,8 @@
       },
       "links": [
         {
-          "label": "Réglages / Confirmation",
-          "path": "/app/settings/confirmation"
+          "label": "Réglages / File d'appels",
+          "path": "/app/settings/confirmation/file"
         }
       ],
       "sample_questions": {
@@ -1052,7 +1052,7 @@
       "links": [
         {
           "label": "Réglages / Points & primes",
-          "path": "/app/settings/confirmation#points"
+          "path": "/app/settings/confirmation/points"
         }
       ],
       "sample_questions": {

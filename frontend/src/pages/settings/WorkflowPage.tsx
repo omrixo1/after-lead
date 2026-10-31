@@ -396,7 +396,7 @@ export function WorkflowPage() {
       <p className="mt-3 text-[13px] text-neutral-500 dark:text-neutral-400">
         {t('settings.workflow.afterCall')}{' '}
         <Link
-          to="/app/settings/confirmation"
+          to="/app/settings/confirmation/horaires"
           className="font-medium text-neutral-700 underline-offset-2 hover:underline dark:text-neutral-200"
         >
           {t('settings.workflow.confirmationLink')}

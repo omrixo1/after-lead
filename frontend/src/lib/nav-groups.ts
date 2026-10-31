@@ -26,6 +26,7 @@ export type NavGroupId =
   | 'settings.channels'
   | 'settings.integrations'
   | 'settings.workflow'
+  | 'settings.confirmation'
   | 'settings.teams'
 
 export type NavGroupState = Partial<Record<NavGroupId, boolean>>

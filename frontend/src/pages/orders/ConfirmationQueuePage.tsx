@@ -2869,7 +2869,7 @@ export function ConfirmationQueuePage() {
                 </p>
                 <div className="mt-5 flex w-full flex-col gap-2 sm:flex-row sm:justify-center">
                   <Button type="button" asChild className="gap-2">
-                    <Link to="/app/settings/confirmation" onClick={() => setOffersOpen(false)}>
+                    <Link to="/app/settings/confirmation/points" onClick={() => setOffersOpen(false)}>
                       <Settings2 className="size-3.5" />
                       Configurer les offres
                     </Link>

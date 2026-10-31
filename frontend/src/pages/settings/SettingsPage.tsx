@@ -56,8 +56,20 @@ const WORKFLOW_CHILDREN = [
   { path: 'workflow/creation', key: 'settings.workflowGroup.tab.orderCreation', end: false },
 ] as const
 
+const CONFIRMATION_CHILDREN_BASE = [
+  { path: 'confirmation/horaires', key: 'settings.confirmationGroup.tab.horaires', end: false },
+  { path: 'confirmation/file', key: 'settings.confirmationGroup.tab.file', end: false },
+  { path: 'confirmation/resultats', key: 'settings.confirmationGroup.tab.resultats', end: false },
+  { path: 'confirmation/priorisation', key: 'settings.confirmationGroup.tab.priorisation', end: false },
+] as const
+
+const CONFIRMATION_POINTS_CHILD = {
+  path: 'confirmation/points',
+  key: 'settings.confirmationGroup.tab.points' as const,
+  end: false,
+}
+
 const SECTIONS_BOTTOM = [
-  { path: 'confirmation', key: 'settings.nav.confirmation', icon: ClipboardCheck },
   { path: 'inventaire', key: 'settings.nav.inventory', icon: Package },
   { path: 'livraison', key: 'settings.nav.shipping', icon: Truck },
   { path: 'activite', key: 'settings.nav.activity', icon: ScrollText },
@@ -194,13 +206,21 @@ function SettingsNavGroup({
   )
 }
 
+const CONFIRMATION_MANAGERS = new Set(['OWNER', 'TENANT_ADMIN'])
+
 export function SettingsLayout() {
   const { t } = useI18n()
+  const { user } = useAuth()
   const location = useLocation()
   const channelsAnchorRef = useRef<HTMLDivElement | null>(null)
   const integrationsAnchorRef = useRef<HTMLDivElement | null>(null)
   const workflowAnchorRef = useRef<HTMLDivElement | null>(null)
+  const confirmationAnchorRef = useRef<HTMLDivElement | null>(null)
   const teamAnchorRef = useRef<HTMLDivElement | null>(null)
+  const canSeePoints = CONFIRMATION_MANAGERS.has(user?.membershipRole ?? '')
+  const confirmationChildren = canSeePoints
+    ? [...CONFIRMATION_CHILDREN_BASE, CONFIRMATION_POINTS_CHILD]
+    : [...CONFIRMATION_CHILDREN_BASE]
   if (location.pathname === '/app/settings' || location.pathname === '/app/settings/') {
     return <Navigate to="/app/settings/profil" replace />
   }
@@ -261,6 +281,15 @@ export function SettingsLayout() {
               icon={GitBranch}
               anchorRef={workflowAnchorRef}
               children={WORKFLOW_CHILDREN}
+            />
+
+            {/* Confirmation : Horaires · File · Résultats · Priorisation · Points */}
+            <SettingsNavGroup
+              id="settings.confirmation"
+              labelKey="settings.nav.confirmation"
+              icon={ClipboardCheck}
+              anchorRef={confirmationAnchorRef}
+              children={confirmationChildren}
             />
 
             {SECTIONS_BOTTOM.map((section) => (
