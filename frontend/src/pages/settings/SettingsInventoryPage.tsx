@@ -46,6 +46,10 @@ type Draft = {
   qcAlertHours: number
   channelInventoryLocationId: string | null
   warehouseSelectionMode: WarehouseSelectionMode
+  wmsEnabled: boolean
+  wmsPackVerify: boolean
+  wmsWavePicking: boolean
+  wmsIssueRule: 'FIFO' | 'FEFO'
 }
 
 function toDraft(s: InventorySettings): Draft {
@@ -56,6 +60,10 @@ function toDraft(s: InventorySettings): Draft {
     qcAlertHours: s.qcAlertHours ?? 48,
     channelInventoryLocationId: s.channelInventoryLocationId,
     warehouseSelectionMode: s.warehouseSelectionMode ?? 'DEFAULT',
+    wmsEnabled: s.wmsEnabled === true,
+    wmsPackVerify: s.wmsPackVerify === true,
+    wmsWavePicking: s.wmsWavePicking === true,
+    wmsIssueRule: s.wmsIssueRule === 'FEFO' ? 'FEFO' : 'FIFO',
   }
 }
 
@@ -66,7 +74,11 @@ function draftsEqual(a: Draft, b: Draft) {
     a.defaultReorderPoint === b.defaultReorderPoint &&
     a.qcAlertHours === b.qcAlertHours &&
     a.channelInventoryLocationId === b.channelInventoryLocationId &&
-    a.warehouseSelectionMode === b.warehouseSelectionMode
+    a.warehouseSelectionMode === b.warehouseSelectionMode &&
+    a.wmsEnabled === b.wmsEnabled &&
+    a.wmsPackVerify === b.wmsPackVerify &&
+    a.wmsWavePicking === b.wmsWavePicking &&
+    a.wmsIssueRule === b.wmsIssueRule
   )
 }
 
@@ -160,6 +172,10 @@ export function SettingsInventoryPage() {
         qcAlertHours: Math.min(720, Math.max(1, Math.floor(draft.qcAlertHours || 48))),
         channelInventoryLocationId: draft.channelInventoryLocationId,
         warehouseSelectionMode: draft.warehouseSelectionMode,
+        wmsEnabled: draft.wmsEnabled,
+        wmsPackVerify: draft.wmsPackVerify,
+        wmsWavePicking: draft.wmsWavePicking,
+        wmsIssueRule: draft.wmsIssueRule,
       })
       setSettings(s)
       const next = toDraft(s)
@@ -374,14 +390,50 @@ export function SettingsInventoryPage() {
         </SettingsSection>
 
         <SettingsSection
-          title="Emplacements"
-          description="Les entrepôts et emplacements de fulfillment se gèrent dans Produits → Emplacements (création, archivage, défaut, correspondance boutique)."
+          title="Entrepôt (WMS)"
+          description="Réception → Rangement → Préparation → Colisage → Lot → Expédition. Emplacements uniquement en mode stock After Lead."
         >
+          <SettingsToggleRow
+            label="Activer les emplacements (WMS)"
+            help="Zones et casiers par entrepôt. Désactivé : tout le stock reste sur STOCK-GENERAL."
+            checked={draft.wmsEnabled}
+            disabled={!canManage || settings.stockSourceMode === 'CHANNEL'}
+            onCheckedChange={(v) => patchDraft({ wmsEnabled: v })}
+          />
+          <SettingsToggleRow
+            label="Vérifier les articles au colisage"
+            help="Phase 3 — scan de chaque produit avant validation du colis."
+            checked={draft.wmsPackVerify}
+            disabled={!canManage || !draft.wmsEnabled}
+            onCheckedChange={(v) => patchDraft({ wmsPackVerify: v })}
+          />
+          <SettingsToggleRow
+            label="Vagues de préparation"
+            help="Phase 2 — regrouper N commandes en une vague de picking."
+            checked={draft.wmsWavePicking}
+            disabled={!canManage || !draft.wmsEnabled}
+            onCheckedChange={(v) => patchDraft({ wmsWavePicking: v })}
+          />
+          <SettingsField label="Règle de sortie">
+            <select
+              className={sx.control}
+              disabled={!canManage || !draft.wmsEnabled}
+              value={draft.wmsIssueRule}
+              onChange={(e) =>
+                patchDraft({ wmsIssueRule: e.target.value === 'FEFO' ? 'FIFO' : 'FIFO' })
+              }
+            >
+              <option value="FIFO">FIFO (premier entré, premier sorti)</option>
+              <option value="FEFO" disabled>
+                FEFO (Phase 5 — bientôt)
+              </option>
+            </select>
+          </SettingsField>
           <Link
             to="/app/products/locations"
-            className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-neutral-200 bg-white px-3.5 text-[13px] font-medium text-neutral-800 hover:bg-neutral-100 dark:border-neutral-600 dark:bg-neutral-900 dark:text-neutral-100 dark:hover:bg-neutral-800"
+            className="mt-2 inline-flex h-9 items-center gap-1.5 rounded-lg border border-neutral-200 bg-white px-3.5 text-[13px] font-medium text-neutral-800 hover:bg-neutral-100 dark:border-neutral-600 dark:bg-neutral-900 dark:text-neutral-100 dark:hover:bg-neutral-800"
           >
-            Ouvrir les emplacements
+            Ouvrir entrepôts / emplacements
             <ArrowRight className="size-4" />
           </Link>
         </SettingsSection>

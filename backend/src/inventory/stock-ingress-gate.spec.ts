@@ -46,9 +46,19 @@ describe('StockService evaluateIngressStock / promote', () => {
     const prisma: any = {
       inventoryLevel: {
         findUnique: jest.fn(async () => levelRow),
+        findMany: jest.fn(async () => [levelRow]),
+        create: jest.fn(async () => levelRow),
+        update: jest.fn(async ({ data }: { data: Record<string, number> }) => {
+          Object.assign(levelRow, data)
+          return levelRow
+        }),
+      },
+      warehouse: {
+        findFirst: jest.fn(async () => ({ id: 'wh1', name: 'Main', tenantId: 't1' })),
       },
       order: {
         findMany: jest.fn(async () => []),
+        findFirst: jest.fn(async () => ({ warehouseId: 'wh1', shippingGov: null })),
         update: jest.fn(async ({ data }: { data: { status: OrderStatus } }) => ({
           status: data.status,
         })),
@@ -105,10 +115,23 @@ describe('StockService evaluateIngressStock / promote', () => {
       warehouses,
       inventorySettings,
     )
+    const wmsLocations = {
+      defaultLocationId: jest.fn(async (_t: string, warehouseId: string) => warehouseId),
+      sumLevelsForWarehouse: jest.fn(async () => ({
+        onHand: levelRow.onHand,
+        reserved: levelRow.reserved,
+        qualityControl: 0,
+        damaged: 0,
+        safetyStock: 0,
+        incoming: 0,
+        reorderPoint: 0,
+      })),
+    }
     const stock = new StockService(
       prisma as never,
       warehouses as never,
       warehouseSelection as never,
+      wmsLocations as never,
       { notifyTenantManagers: jest.fn(async () => undefined) } as never,
       inventorySettings as never,
     )
@@ -190,6 +213,18 @@ describe('StockService evaluateIngressStock / promote', () => {
       prisma as never,
       warehouses as never,
       warehouseSelection as never,
+      {
+        defaultLocationId: jest.fn(async (_t: string, warehouseId: string) => warehouseId),
+        sumLevelsForWarehouse: jest.fn(async () => ({
+          onHand: 0,
+          reserved: 0,
+          qualityControl: 0,
+          damaged: 0,
+          safetyStock: 0,
+          incoming: 0,
+          reorderPoint: 0,
+        })),
+      } as never,
       { notifyTenantManagers: jest.fn() } as never,
       inventorySettings as never,
     )

@@ -41,11 +41,13 @@ import { StockPushService } from './stock-push.service'
 import { StockSyncService } from './stock-sync.service'
 import { StockSourceMode } from '@prisma/client'
 import { WarehouseService } from './warehouse.service'
+import { WmsService } from './wms.service'
 
 type AuthedRequest = Request & { user: JwtPayloadUser }
 
 const ALL = [MembershipRole.OWNER, MembershipRole.TENANT_ADMIN, MembershipRole.AGENT] as const
-const MANAGE = [MembershipRole.OWNER, MembershipRole.TENANT_ADMIN] as const
+const MANAGERS = [MembershipRole.OWNER, MembershipRole.TENANT_ADMIN] as const
+const MANAGE = MANAGERS
 
 @Controller('inventory')
 @SkipTenantCheck()
@@ -71,7 +73,92 @@ export class InventoryController {
     private readonly stockSync: StockSyncService,
     private readonly catalogOverview: CatalogSyncOverviewService,
     private readonly stockPush: StockPushService,
+    private readonly wms: WmsService,
   ) {}
+
+  // ——— WMS Phase 1 ———
+  @RequirePermission('inventory.view')
+  @Get('wms/warehouses/:warehouseId/tree')
+  @TenantRoles(...ALL)
+  async wmsTree(@Req() req: AuthedRequest, @Param('warehouseId') warehouseId: string) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    return this.wms.getTree(tenantId, warehouseId)
+  }
+
+  @RequirePermission('inventory.view')
+  @Get('wms/locations/:locationId/stock')
+  @TenantRoles(...ALL)
+  async wmsLocationStock(@Req() req: AuthedRequest, @Param('locationId') locationId: string) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    return this.wms.listLocationStock(tenantId, locationId)
+  }
+
+  @RequirePermission('inventory.adjust')
+  @Post('wms/locations/bulk')
+  @TenantRoles(...MANAGERS)
+  async wmsBulkLocations(
+    @Req() req: AuthedRequest,
+    @Body()
+    body: {
+      warehouseId: string
+      zoneType?: 'RECEIVING' | 'STORAGE' | 'STAGING' | 'SHIPPING' | 'RETURNS_QC' | 'SCRAP'
+      aisle: string
+      rackFrom: number
+      rackTo: number
+      levelFrom: number
+      levelTo: number
+      bin?: string | null
+      pickable?: boolean
+    },
+  ) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    return this.wms.bulkCreateLocations(tenantId, body)
+  }
+
+  @RequirePermission('inventory.adjust')
+  @Post('wms/move')
+  @TenantRoles(...MANAGERS)
+  async wmsMove(
+    @Req() req: AuthedRequest,
+    @Body()
+    body: {
+      fromLocationId: string
+      toLocationId: string
+      variantId: string
+      qty: number
+    },
+  ) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    return this.wms.moveStock({
+      tenantId,
+      ...body,
+      actorUserId: req.user.sub,
+    })
+  }
+
+  @RequirePermission('inventory.adjust')
+  @Post('wms/variants/:variantId/barcode')
+  @TenantRoles(...MANAGERS)
+  async wmsBarcode(
+    @Req() req: AuthedRequest,
+    @Param('variantId') variantId: string,
+    @Body() body: { value?: string; kind?: 'EAN' | 'INTERNAL' | 'ALIAS'; ensureInternal?: boolean },
+  ) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    if (body.ensureInternal) return this.wms.ensureInternalBarcode(tenantId, variantId)
+    if (!body.value) throw new BadRequestException('value requis')
+    return this.wms.upsertBarcode(tenantId, variantId, body.value, body.kind ?? 'ALIAS')
+  }
+
+  @RequirePermission('inventory.view')
+  @Get('wms/resolve-barcode')
+  @TenantRoles(...ALL)
+  async wmsResolveBarcode(@Req() req: AuthedRequest, @Query('q') q?: string) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    if (!q?.trim()) return { variant: null }
+    const variant = await this.wms.resolveBarcode(tenantId, q)
+    return { variant }
+  }
 
   @RequirePermission('inventory.view')
   @Get('warehouses')

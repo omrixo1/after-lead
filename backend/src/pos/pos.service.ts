@@ -492,7 +492,7 @@ export class PosService {
     const baseCtx = {
       tenantId,
       actorUserId: actor.userId,
-      actorRole: (actor.role as 'OWNER' | 'TENANT_ADMIN' | 'AGENT' | 'COURIER' | null) ?? null,
+      actorRole: (actor.role as 'OWNER' | 'TENANT_ADMIN' | 'AGENT' | 'COURIER' | 'PREPARATEUR' | null) ?? null,
       source: 'pos' as const,
       silent: true,
     }
@@ -697,7 +697,7 @@ export class PosService {
     await this.transitions.transition(orderId, OrderStatus.CANCELLED, {
       tenantId,
       actorUserId: actor.userId,
-      actorRole: (actor.role as 'OWNER' | 'TENANT_ADMIN' | 'AGENT' | 'COURIER' | null) ?? null,
+      actorRole: (actor.role as 'OWNER' | 'TENANT_ADMIN' | 'AGENT' | 'COURIER' | 'PREPARATEUR' | null) ?? null,
       source: 'undo',
       reason: 'Annuler la vente POS',
     })

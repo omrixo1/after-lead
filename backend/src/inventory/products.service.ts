@@ -725,8 +725,16 @@ export class ProductsService {
         take: 100,
       }),
       wh
-        ? this.prisma.inventoryLevel.findUnique({
-            where: { variantId_warehouseId: { variantId, warehouseId: wh.id } },
+        ? this.prisma.inventoryLevel.findMany({
+            where: { variantId, warehouseId: wh.id },
+          }).then((rows) => {
+            if (rows.length === 0) return null
+            if (rows.length === 1) return rows[0]
+            return {
+              ...rows[0]!,
+              onHand: rows.reduce((s, r) => s + r.onHand, 0),
+              reserved: rows.reduce((s, r) => s + r.reserved, 0),
+            }
           })
         : Promise.resolve(null),
     ])
@@ -774,9 +782,15 @@ export class ProductsService {
     const variant = await this.prisma.variant.findFirst({ where: { id: variantId, tenantId } })
     if (!variant) throw new NotFoundException('Variante introuvable')
     const wh = await this.warehouses.ensureDefaultWarehouse(tenantId)
+    const location = await this.prisma.warehouseLocation.findUnique({
+      where: { warehouseId_code: { warehouseId: wh.id, code: 'STOCK-GENERAL' } },
+    })
+    if (!location) {
+      throw new NotFoundException('Emplacement STOCK-GENERAL manquant — appliquer la migration WMS')
+    }
     return this.prisma.inventoryLevel.upsert({
-      where: { variantId_warehouseId: { variantId, warehouseId: wh.id } },
-      create: { variantId, warehouseId: wh.id, reorderPoint },
+      where: { variantId_locationId: { variantId, locationId: location.id } },
+      create: { variantId, warehouseId: wh.id, locationId: location.id, reorderPoint },
       update: { reorderPoint },
     })
   }

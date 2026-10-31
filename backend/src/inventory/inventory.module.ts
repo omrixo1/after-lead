@@ -20,6 +20,8 @@ import { StockPushService } from './stock-push.service'
 import { StockSyncService } from './stock-sync.service'
 import { WarehouseSelectionService } from './warehouse-selection.service'
 import { WarehouseService } from './warehouse.service'
+import { WmsLocationService } from './wms-location.service'
+import { WmsService } from './wms.service'
 
 /** ConnectionsService via AppsModule ; NotificationsService est @Global. */
 @Module({
@@ -28,6 +30,8 @@ import { WarehouseService } from './warehouse.service'
   providers: [
     WarehouseService,
     WarehouseSelectionService,
+    WmsLocationService,
+    WmsService,
     CatalogSyncService,
     CatalogCompareService,
     InventorySettingsService,
@@ -54,6 +58,8 @@ import { WarehouseService } from './warehouse.service'
     QcStockService,
     WarehouseService,
     WarehouseSelectionService,
+    WmsLocationService,
+    WmsService,
     ShopifyCatalogSyncService,
     ProductsService,
     InventoryConsistencyService,

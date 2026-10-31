@@ -27,6 +27,7 @@ import {
 import { InventorySettingsService } from './inventory-settings.service'
 import { WarehouseSelectionService } from './warehouse-selection.service'
 import { WarehouseService } from './warehouse.service'
+import { WmsLocationService } from './wms-location.service'
 
 type Tx = Prisma.TransactionClient
 
@@ -38,6 +39,7 @@ export class StockService {
     private readonly prisma: PrismaService,
     private readonly warehouses: WarehouseService,
     private readonly warehouseSelection: WarehouseSelectionService,
+    private readonly wmsLocations: WmsLocationService,
     private readonly notifications: NotificationsService,
     @Inject(forwardRef(() => InventorySettingsService))
     private readonly inventorySettings: InventorySettingsService,
@@ -59,6 +61,10 @@ export class StockService {
       manualOrderStageId: string | null
       manualOrderShippingFee: number
       qcAlertHours: number
+      wmsEnabled: boolean
+      wmsPackVerify: boolean
+      wmsWavePicking: boolean
+      wmsIssueRule: 'FIFO' | 'FEFO'
     }>,
     role?: import('@prisma/client').MembershipRole | null,
   ) {
@@ -172,26 +178,116 @@ export class StockService {
     return demand
   }
 
+  /**
+   * Verrouille le niveau de l’emplacement défaut (STOCK-GENERAL) pour ce WH.
+   * Totaux entrepôt = somme des emplacements (voir sumLevelsForWarehouse).
+   */
   async lockLevel(
     tx: Tx,
     variantId: string,
     warehouseId: string,
   ): Promise<InventoryLevel> {
+    const wh = await tx.warehouse.findFirst({ where: { id: warehouseId } })
+    if (!wh) throw new NotFoundException('Entrepôt introuvable')
+    const locationId = await this.wmsLocations.defaultLocationId(wh.tenantId, warehouseId, tx)
     const rows = await tx.$queryRaw<InventoryLevel[]>`
       SELECT * FROM "InventoryLevel"
-      WHERE "variantId" = ${variantId} AND "warehouseId" = ${warehouseId}
+      WHERE "variantId" = ${variantId} AND "locationId" = ${locationId}
       FOR UPDATE
     `
     if (rows[0]) return rows[0]
     await tx.inventoryLevel.create({
-      data: { variantId, warehouseId, onHand: 0, reserved: 0 },
+      data: { variantId, warehouseId, locationId, onHand: 0, reserved: 0 },
     })
     const again = await tx.$queryRaw<InventoryLevel[]>`
       SELECT * FROM "InventoryLevel"
-      WHERE "variantId" = ${variantId} AND "warehouseId" = ${warehouseId}
+      WHERE "variantId" = ${variantId} AND "locationId" = ${locationId}
       FOR UPDATE
     `
     return again[0]!
+  }
+
+  /** Niveau agrégé (lecture) pour un entrepôt — compat APIs pré-WMS. */
+  async findLevelAtWarehouse(
+    variantId: string,
+    warehouseId: string,
+    db: Tx | PrismaService = this.prisma,
+  ): Promise<InventoryLevel | null> {
+    const levels = await db.inventoryLevel.findMany({ where: { variantId, warehouseId } })
+    if (levels.length === 0) return null
+    if (levels.length === 1) return levels[0]!
+    const sum = await this.wmsLocations.sumLevelsForWarehouse(variantId, warehouseId, db)
+    return { ...levels[0]!, ...sum }
+  }
+
+  /** Verrouille / crée le niveau pour un emplacement précis. */
+  async lockLevelAtLocation(
+    tx: Tx,
+    variantId: string,
+    locationId: string,
+    warehouseId: string,
+  ): Promise<InventoryLevel> {
+    const rows = await tx.$queryRaw<InventoryLevel[]>`
+      SELECT * FROM "InventoryLevel"
+      WHERE "variantId" = ${variantId} AND "locationId" = ${locationId}
+      FOR UPDATE
+    `
+    if (rows[0]) return rows[0]
+    await tx.inventoryLevel.create({
+      data: { variantId, warehouseId, locationId, onHand: 0, reserved: 0 },
+    })
+    const again = await tx.$queryRaw<InventoryLevel[]>`
+      SELECT * FROM "InventoryLevel"
+      WHERE "variantId" = ${variantId} AND "locationId" = ${locationId}
+      FOR UPDATE
+    `
+    return again[0]!
+  }
+
+  /**
+   * Déplacement interne entre emplacements (même WH) — seul chemin onHand hors
+   * receive/adjust/ship pour le WMS (garde-fou lint).
+   */
+  async applyLocationMove(
+    tx: Tx,
+    args: {
+      variantId: string
+      warehouseId: string
+      fromLocationId: string
+      toLocationId: string
+      qty: number
+    },
+  ): Promise<{ fromLevelId: string; toLevelId: string }> {
+    const fromLevel = await this.lockLevelAtLocation(
+      tx,
+      args.variantId,
+      args.fromLocationId,
+      args.warehouseId,
+    )
+    const available =
+      fromLevel.onHand -
+      fromLevel.reserved -
+      fromLevel.qualityControl -
+      fromLevel.damaged -
+      fromLevel.safetyStock
+    if (available < args.qty) {
+      throw new BadRequestException(`Stock insuffisant (${available} dispo)`)
+    }
+    await tx.inventoryLevel.update({
+      where: { id: fromLevel.id },
+      data: { onHand: fromLevel.onHand - args.qty },
+    })
+    const toLevel = await this.lockLevelAtLocation(
+      tx,
+      args.variantId,
+      args.toLocationId,
+      args.warehouseId,
+    )
+    await tx.inventoryLevel.update({
+      where: { id: toLevel.id },
+      data: { onHand: toLevel.onHand + args.qty },
+    })
+    return { fromLevelId: fromLevel.id, toLevelId: toLevel.id }
   }
 
   async writeMovement(
@@ -644,9 +740,7 @@ export class StockService {
     reason?: string
   }): Promise<{ onHand: number; ledgerBefore: number; adjustQty: number } | null> {
     const wh = await this.warehouses.ensureDefaultWarehouse(args.tenantId)
-    const level = await this.prisma.inventoryLevel.findUnique({
-      where: { variantId_warehouseId: { variantId: args.variantId, warehouseId: wh.id } },
-    })
+    const level = await this.findLevelAtWarehouse(args.variantId, wh.id)
     if (!level) return null
     const ledgerBefore = await this.onHandFromMovements(args.variantId)
     const adjustQty = level.onHand - ledgerBefore
@@ -700,13 +794,7 @@ export class StockService {
   }): Promise<boolean> {
     const target = Math.max(0, Math.floor(args.targetOnHand))
     const wh = await this.resolveWarehouseId(args.tenantId, args.warehouseId, args.tx)
-    const level = args.tx
-      ? await args.tx.inventoryLevel.findUnique({
-          where: { variantId_warehouseId: { variantId: args.variantId, warehouseId: wh.id } },
-        })
-      : await this.prisma.inventoryLevel.findUnique({
-          where: { variantId_warehouseId: { variantId: args.variantId, warehouseId: wh.id } },
-        })
+    const level = await this.findLevelAtWarehouse(args.variantId, wh.id, args.tx ?? this.prisma)
     const current = level?.onHand ?? 0
     const delta = target - current
     if (delta === 0) return false
@@ -1273,9 +1361,7 @@ export class StockService {
       })
       let minAvailable: number | null = null
       for (const [variantId] of demand) {
-        const level = await this.prisma.inventoryLevel.findUnique({
-          where: { variantId_warehouseId: { variantId, warehouseId: wh.id } },
-        })
+        const level = await this.findLevelAtWarehouse(variantId, wh.id)
         const avail = availableOf(
           { onHand: level?.onHand ?? 0, reserved: level?.reserved ?? 0 },
           channelMode,
@@ -1891,9 +1977,7 @@ export class StockService {
       for (const [variantId, need] of demand) {
         totalNeed += need.qty
         for (const wh of warehouses) {
-          const level = await this.prisma.inventoryLevel.findUnique({
-            where: { variantId_warehouseId: { variantId, warehouseId: wh.id } },
-          })
+          const level = await this.findLevelAtWarehouse(variantId, wh.id)
           const available = level
             ? availableOf(level, channelMode)
             : 0
@@ -1904,11 +1988,7 @@ export class StockService {
           })
         }
         const levelAtPick = pickedWhId
-          ? await this.prisma.inventoryLevel.findUnique({
-              where: {
-                variantId_warehouseId: { variantId, warehouseId: pickedWhId },
-              },
-            })
+          ? await this.findLevelAtWarehouse(variantId, pickedWhId)
           : null
         const available = levelAtPick ? availableOf(levelAtPick, channelMode) : 0
         const reorderPoint = levelAtPick?.reorderPoint ?? settings.defaultReorderPoint ?? 0

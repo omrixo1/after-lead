@@ -211,6 +211,8 @@ enum MembershipRole {
   TENANT_ADMIN
   AGENT
   COURIER
+  /// Staff entrepôt (WMS) : putaway, pick, pack, labels, counts.
+  PREPARATEUR
 }
 
 /// Droit plateforme accordé à un ADMIN. SUPER_ADMIN les possède tous sans ligne.
@@ -1477,6 +1479,41 @@ enum InventoryMovementType {
   TRANSFER
   TRANSFER_OUT
   TRANSFER_IN
+  /// Déplacement interne entre emplacements (même WH).
+  MOVE
+  /// Rangement : réception → emplacement de stockage.
+  PUTAWAY
+  /// Prélèvement pour préparation / colisage.
+  PICK
+}
+
+enum WarehouseZoneType {
+  RECEIVING
+  STORAGE
+  STAGING
+  SHIPPING
+  RETURNS_QC
+  SCRAP
+}
+
+/// Règle de sortie stock (FIFO Phase 2 ; FEFO Phase 5).
+enum WmsIssueRule {
+  FIFO
+  FEFO
+}
+
+enum StockLayerSourceType {
+  RECEPTION
+  PURCHASE_RECEIPT
+  RETURN_IN
+  ADJUST
+  MIGRATION
+}
+
+enum VariantBarcodeKind {
+  EAN
+  INTERNAL
+  ALIAS
 }
 
 enum WarehouseSelectionMode {
@@ -1564,6 +1601,8 @@ model Variant {
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
   levels      InventoryLevel[]
+  barcodes    VariantBarcode[]
+  stockLayers StockLayer[]
   mappings    ProductMapping[]
   fulfillmentMappings FulfillmentProductMapping[]
   movements   InventoryMovement[]
@@ -1573,6 +1612,7 @@ model Variant {
   @@index([tenantId])
   @@index([productId])
   @@index([tenantId, sku])
+  @@index([tenantId, barcode])
 }
 
 /// Pack / kit : réserver le bundle réserve les composants × qty.
@@ -1617,6 +1657,10 @@ model Warehouse {
   updatedAt         DateTime  @updatedAt
   levels            InventoryLevel[]
   movements         InventoryMovement[]
+  zones             WarehouseZone[]
+  locations         WarehouseLocation[]
+  stockLayers       StockLayer[]
+  staff             WarehouseStaff[]
   orders            Order[]
   carrierAccounts   CarrierAccount[]
   posRegisters      PosRegister[]
@@ -1629,6 +1673,109 @@ model Warehouse {
   @@index([tenantId, active, priority])
   @@index([tenantId, externalLocationId])
   @@index([tenantId, externalLocationMissing])
+}
+
+/// Zone d’entrepôt WMS (Réception, Stockage, Préparation…).
+model WarehouseZone {
+  id          String            @id @default(cuid())
+  tenantId    String
+  warehouseId String
+  warehouse   Warehouse         @relation(fields: [warehouseId], references: [id], onDelete: Cascade)
+  type        WarehouseZoneType
+  name        String
+  sortOrder   Int               @default(0)
+  active      Boolean           @default(true)
+  createdAt   DateTime          @default(now())
+  updatedAt   DateTime          @updatedAt
+  locations   WarehouseLocation[]
+
+  @@unique([warehouseId, type])
+  @@index([tenantId, warehouseId])
+}
+
+/// Emplacement (allée-rack-niveau-casier). Code unique par entrepôt.
+model WarehouseLocation {
+  id          String   @id @default(cuid())
+  tenantId    String
+  warehouseId String
+  warehouse   Warehouse @relation(fields: [warehouseId], references: [id], onDelete: Cascade)
+  zoneId      String
+  zone        WarehouseZone @relation(fields: [zoneId], references: [id], onDelete: Restrict)
+  /// Ex. A-03-02-B ou STOCK-GENERAL.
+  code        String
+  barcode     String?
+  capacity    Int?
+  pickable    Boolean  @default(true)
+  active      Boolean  @default(true)
+  /// Ordre du chemin de picking.
+  sortOrder   Int      @default(0)
+  /// Emplacement défaut de migration / agrégat pré-WMS.
+  isDefault   Boolean  @default(false)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  levels      InventoryLevel[]
+  stockLayers StockLayer[]
+  movementsFrom InventoryMovement[] @relation("MovementFromLocation")
+  movementsTo   InventoryMovement[] @relation("MovementToLocation")
+
+  @@unique([warehouseId, code])
+  @@index([tenantId, warehouseId, sortOrder])
+  @@index([zoneId])
+  @@index([tenantId, barcode])
+}
+
+/// Affectation préparateur ↔ entrepôt(s).
+model WarehouseStaff {
+  id          String   @id @default(cuid())
+  tenantId    String
+  warehouseId String
+  warehouse   Warehouse @relation(fields: [warehouseId], references: [id], onDelete: Cascade)
+  userId      String
+  createdAt   DateTime @default(now())
+
+  @@unique([warehouseId, userId])
+  @@index([tenantId, userId])
+}
+
+/// Alias / EAN / code interne d’une variante (unicité par tenant).
+model VariantBarcode {
+  id        String             @id @default(cuid())
+  tenantId  String
+  variantId String
+  variant   Variant            @relation(fields: [variantId], references: [id], onDelete: Cascade)
+  value     String
+  kind      VariantBarcodeKind @default(ALIAS)
+  createdAt DateTime           @default(now())
+
+  @@unique([tenantId, value])
+  @@index([variantId])
+}
+
+/// Couche FIFO (réception). qtyRemaining consommé oldest-first à la sortie.
+model StockLayer {
+  id           String               @id @default(cuid())
+  tenantId     String
+  variantId    String
+  variant      Variant              @relation(fields: [variantId], references: [id], onDelete: Cascade)
+  warehouseId  String
+  warehouse    Warehouse            @relation(fields: [warehouseId], references: [id], onDelete: Cascade)
+  locationId   String
+  location     WarehouseLocation    @relation(fields: [locationId], references: [id], onDelete: Restrict)
+  receivedAt   DateTime
+  sourceType   StockLayerSourceType
+  sourceRef    String?
+  qtyReceived  Int
+  qtyRemaining Int
+  unitCost     Decimal?             @db.Decimal(12, 3)
+  /// Phase 5 FEFO — nullable en Phase 1–2.
+  batchNumber  String?
+  expiryDate   DateTime?
+  createdAt    DateTime             @default(now())
+  updatedAt    DateTime             @updatedAt
+
+  @@index([tenantId, variantId, locationId, receivedAt])
+  @@index([tenantId, locationId, receivedAt])
+  @@index([tenantId, variantId, expiryDate])
 }
 
 /// Identité légale / contact du tenant (expéditeur bordereaux, manifests, factures).
@@ -1692,6 +1839,9 @@ model InventoryLevel {
   variant      Variant   @relation(fields: [variantId], references: [id], onDelete: Cascade)
   warehouseId  String
   warehouse    Warehouse @relation(fields: [warehouseId], references: [id], onDelete: Cascade)
+  /// Emplacement WMS (défaut STOCK-GENERAL après backfill Phase 1).
+  locationId   String
+  location     WarehouseLocation @relation(fields: [locationId], references: [id], onDelete: Restrict)
   /// Physique total présent (somme des compartiments physiques).
   onHand       Int       @default(0)
   /// Compartiment « Engagé » (réservé aux commandes).
@@ -1707,8 +1857,10 @@ model InventoryLevel {
   reorderPoint Int       @default(0)
   updatedAt    DateTime  @updatedAt
 
-  @@unique([variantId, warehouseId])
+  @@unique([variantId, locationId])
   @@index([warehouseId])
+  @@index([locationId])
+  @@index([variantId, warehouseId])
 }
 
 /// Ledger append-only. Idempotence order-driven : (orderId, type, variantId, reserveCycle).
@@ -1720,6 +1872,10 @@ model InventoryMovement {
   variant      Variant               @relation(fields: [variantId], references: [id], onDelete: Cascade)
   warehouseId  String
   warehouse    Warehouse             @relation(fields: [warehouseId], references: [id], onDelete: Cascade)
+  locationFromId String?
+  locationFrom   WarehouseLocation?  @relation("MovementFromLocation", fields: [locationFromId], references: [id], onDelete: SetNull)
+  locationToId   String?
+  locationTo     WarehouseLocation?  @relation("MovementToLocation", fields: [locationToId], references: [id], onDelete: SetNull)
   type         InventoryMovementType
   /// Quantité signée (+ réception, − sortie).
   qty          Int
@@ -1738,6 +1894,8 @@ model InventoryMovement {
   @@index([variantId, createdAt])
   @@index([orderId])
   @@index([warehouseId, createdAt])
+  @@index([locationFromId])
+  @@index([locationToId])
 }
 
 enum StockSourceMode {
@@ -1779,6 +1937,16 @@ model TenantInventorySettings {
   warehouseSelectionMode WarehouseSelectionMode @default(DEFAULT)
   /// Expédition fractionnée multi-WH (désactivé — bientôt).
   allowSplitShipment    Boolean @default(false)
+  /// WMS : activer emplacements (zones / rangement / picking).
+  wmsEnabled            Boolean @default(false)
+  /// Colisage : vérifier chaque article scanné (Phase 3).
+  wmsPackVerify         Boolean @default(false)
+  /// Vagues de préparation (Phase 2).
+  wmsWavePicking        Boolean @default(false)
+  /// Règle de sortie : FIFO (défaut Phase 2) / FEFO (Phase 5).
+  wmsIssueRule          WmsIssueRule @default(FIFO)
+  /// FEFO (Phase 5) — UI désactivée tant que false côté produit.
+  wmsFefo               Boolean @default(false)
   lastSourceSwitchAt    DateTime?
   lastSourceSwitchByUserId String?
   lastSourceSwitchFrom  String?
@@ -1786,6 +1954,230 @@ model TenantInventorySettings {
   updatedAt             DateTime @updatedAt
 
   @@index([masterConnectionId])
+}
+
+/// ——— WMS tâches opérationnelles (Phases 2–3) ———
+
+enum PutawayTaskStatus {
+  OPEN
+  IN_PROGRESS
+  DONE
+  CANCELLED
+}
+
+model PutawayTask {
+  id          String            @id @default(cuid())
+  tenantId    String
+  warehouseId String
+  status      PutawayTaskStatus @default(OPEN)
+  sourceType  String?
+  sourceRef   String?
+  assignedUserId String?
+  createdAt   DateTime          @default(now())
+  updatedAt   DateTime          @updatedAt
+  completedAt DateTime?
+  lines       PutawayTaskLine[]
+
+  @@index([tenantId, warehouseId, status])
+}
+
+model PutawayTaskLine {
+  id              String      @id @default(cuid())
+  taskId          String
+  task            PutawayTask @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  variantId       String
+  qtyExpected     Int
+  qtyPutaway      Int         @default(0)
+  fromLocationId  String?
+  suggestedLocationId String?
+  toLocationId    String?
+  createdAt       DateTime    @default(now())
+
+  @@index([taskId])
+  @@index([variantId])
+}
+
+enum PickWaveStatus {
+  OPEN
+  PICKING
+  SORTING
+  DONE
+  CANCELLED
+}
+
+model PickWave {
+  id              String         @id @default(cuid())
+  tenantId        String
+  warehouseId     String
+  status          PickWaveStatus @default(OPEN)
+  carrierAccountId String?
+  cutoffAt        DateTime?
+  createdAt       DateTime       @default(now())
+  updatedAt       DateTime       @updatedAt
+  completedAt     DateTime?
+  tasks           PickTask[]
+
+  @@index([tenantId, warehouseId, status])
+}
+
+enum PickTaskStatus {
+  OPEN
+  IN_PROGRESS
+  DONE
+  SHORT
+  CANCELLED
+}
+
+model PickTask {
+  id              String         @id @default(cuid())
+  tenantId        String
+  warehouseId     String
+  waveId          String?
+  wave            PickWave?      @relation(fields: [waveId], references: [id], onDelete: SetNull)
+  orderId         String?
+  status          PickTaskStatus @default(OPEN)
+  assignedUserId  String?
+  createdAt       DateTime       @default(now())
+  updatedAt       DateTime       @updatedAt
+  completedAt     DateTime?
+  lines           PickTaskLine[]
+
+  @@index([tenantId, warehouseId, status])
+  @@index([waveId])
+  @@index([orderId])
+}
+
+model PickTaskLine {
+  id             String   @id @default(cuid())
+  taskId         String
+  task           PickTask @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  variantId      String
+  locationId     String
+  qtyExpected    Int
+  qtyPicked      Int      @default(0)
+  sortOrder      Int      @default(0)
+  /// Short-pick
+  shortReason    String?
+  /// Hint FIFO : date du stock le plus ancien alloué.
+  oldestReceivedAt DateTime?
+  createdAt      DateTime @default(now())
+
+  @@index([taskId, sortOrder])
+  @@index([locationId])
+}
+
+enum PackVerificationStatus {
+  OPEN
+  PASSED
+  FAILED
+  CANCELLED
+}
+
+model PackVerification {
+  id          String                 @id @default(cuid())
+  tenantId    String
+  orderId     String
+  status      PackVerificationStatus @default(OPEN)
+  actorUserId String?
+  createdAt   DateTime               @default(now())
+  updatedAt   DateTime               @updatedAt
+  completedAt DateTime?
+  lines       PackVerificationLine[]
+
+  @@unique([tenantId, orderId])
+  @@index([tenantId, status])
+}
+
+model PackVerificationLine {
+  id            String           @id @default(cuid())
+  verificationId String
+  verification  PackVerification @relation(fields: [verificationId], references: [id], onDelete: Cascade)
+  variantId     String
+  qtyExpected   Int
+  qtyScanned    Int              @default(0)
+  createdAt     DateTime         @default(now())
+
+  @@unique([verificationId, variantId])
+}
+
+/// ——— Phase 4–6 : tables créées, services UI plus tard ———
+
+enum CycleCountStatus {
+  DRAFT
+  IN_PROGRESS
+  PENDING_APPROVAL
+  APPLIED
+  CANCELLED
+}
+
+model CycleCount {
+  id          String           @id @default(cuid())
+  tenantId    String
+  warehouseId String
+  status      CycleCountStatus @default(DRAFT)
+  /// Zone / location / product scope (JSON).
+  scope       Json             @default("{}")
+  blind       Boolean          @default(true)
+  scheduledAt DateTime?
+  abcClass    String?
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @updatedAt
+  lines       CycleCountLine[]
+
+  @@index([tenantId, warehouseId, status])
+}
+
+model CycleCountLine {
+  id           String     @id @default(cuid())
+  countId      String
+  count        CycleCount @relation(fields: [countId], references: [id], onDelete: Cascade)
+  locationId   String
+  variantId    String
+  qtySystem    Int
+  qtyCounted   Int?
+  variance     Int?
+  createdAt    DateTime   @default(now())
+
+  @@index([countId])
+}
+
+enum ReplenishmentTaskStatus {
+  OPEN
+  DONE
+  CANCELLED
+}
+
+model ReplenishmentTask {
+  id             String                  @id @default(cuid())
+  tenantId       String
+  warehouseId    String
+  variantId      String
+  fromLocationId String
+  toLocationId   String
+  qty            Int
+  status         ReplenishmentTaskStatus @default(OPEN)
+  createdAt      DateTime                @default(now())
+  updatedAt      DateTime                @updatedAt
+  completedAt    DateTime?
+
+  @@index([tenantId, warehouseId, status])
+}
+
+model WmsKpiDaily {
+  id            String   @id @default(cuid())
+  tenantId      String
+  warehouseId   String
+  day           DateTime @db.Date
+  pickerUserId  String?
+  linesPicked   Int      @default(0)
+  linesShort    Int      @default(0)
+  putawayMinutes Float?
+  dockToStockMinutes Float?
+  countAccuracy Float?
+  createdAt     DateTime @default(now())
+
+  @@unique([tenantId, warehouseId, day, pickerUserId])
+  @@index([tenantId, day])
 }
 
 /// Snapshot des niveaux avant bascule de source de stock (audit).

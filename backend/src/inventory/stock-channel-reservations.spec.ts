@@ -30,7 +30,7 @@ describe('StockService — mode Boutique : disponible net des réservations', ()
         update: jest.fn(async () => ({})),
         findMany: jest.fn(async () => []),
       },
-      warehouse: { findFirst: jest.fn(async () => ({ id: 'wh1', name: 'Main' })) },
+      warehouse: { findFirst: jest.fn(async () => ({ id: 'wh1', name: 'Main', tenantId: 't1' })) },
       variant: {
         findFirst: jest.fn(async () => ({
           id: 'v1',
@@ -92,6 +92,18 @@ describe('StockService — mode Boutique : disponible net des réservations', ()
       prisma as never,
       warehouses as never,
       warehouseSelection as never,
+      {
+        defaultLocationId: jest.fn(async (_t: string, warehouseId: string) => warehouseId),
+        sumLevelsForWarehouse: jest.fn(async () => ({
+          onHand: levelRow.onHand,
+          reserved: levelRow.reserved,
+          qualityControl: 0,
+          damaged: 0,
+          safetyStock: 0,
+          incoming: 0,
+          reorderPoint: 0,
+        })),
+      } as never,
       { notifyTenantManagers: jest.fn(async () => undefined) } as never,
       inventorySettings as never,
     )

@@ -17,21 +17,23 @@ describe('WarehouseSelectionService', () => {
   }) {
     const prisma = {
       inventoryLevel: {
-        findUnique: jest.fn(
+        findMany: jest.fn(
           async ({
             where,
           }: {
-            where: { variantId_warehouseId: { variantId: string; warehouseId: string } }
+            where: { variantId: string; warehouseId: string }
           }) => {
-            const { variantId, warehouseId } = where.variantId_warehouseId
+            const { variantId, warehouseId } = where
             const row = opts.levels[warehouseId]?.[variantId]
-            if (!row) return null
-            return {
-              variantId,
-              warehouseId,
-              onHand: row.onHand,
-              reserved: row.reserved ?? 0,
-            }
+            if (!row) return []
+            return [
+              {
+                variantId,
+                warehouseId,
+                onHand: row.onHand,
+                reserved: row.reserved ?? 0,
+              },
+            ]
           },
         ),
       },

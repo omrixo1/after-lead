@@ -36,7 +36,7 @@ export type TransitionContext = {
   tenantId: string
   actorUserId?: string | null
   /** Rôle tenant de l’acteur (garde Encaissement COD manuel). */
-  actorRole?: 'OWNER' | 'TENANT_ADMIN' | 'AGENT' | 'COURIER' | null
+  actorRole?: 'OWNER' | 'TENANT_ADMIN' | 'AGENT' | 'COURIER' | 'PREPARATEUR' | null
   /** Encaissement COD manuel : montant reversé + référence du versement. */
   codCollection?: { amount: number; reference: string }
   reason?: string | null

@@ -70,6 +70,7 @@ describe('StockService.previewOrdersWarehouse', () => {
       {} as never,
       warehouseSelection as never,
       {} as never,
+      {} as never,
       inventorySettings as never,
     )
     return { svc, warehouseSelection }

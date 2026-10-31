@@ -115,6 +115,11 @@ export type InventorySettings = {
   manualOrderShippingFee?: number
   warehouseSelectionMode: WarehouseSelectionMode
   allowSplitShipment: boolean
+  wmsEnabled?: boolean
+  wmsPackVerify?: boolean
+  wmsWavePicking?: boolean
+  wmsIssueRule?: 'FIFO' | 'FEFO'
+  wmsFefo?: boolean
   defaultWarehouse: { id: string; name: string } | null
   lastSourceSwitchAt: string | null
   lastSourceSwitchByUserId: string | null
@@ -161,6 +166,10 @@ export function patchInventorySettings(
     warehouseSelectionMode: WarehouseSelectionMode
     manualOrderStageId: string | null
     manualOrderShippingFee: number
+    wmsEnabled: boolean
+    wmsPackVerify: boolean
+    wmsWavePicking: boolean
+    wmsIssueRule: 'FIFO' | 'FEFO'
     stockRules: {
       reserveAt: 'CONFIRMED'
       deductAt: 'SHIPPED' | 'DELIVERED'

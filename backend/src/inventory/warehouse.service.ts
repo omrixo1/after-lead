@@ -9,6 +9,7 @@ import { mapTnGovernorate } from '../orders/tn-governorates'
 import { PrismaService } from '../prisma/prisma.service'
 import { ensureDefaultWarehouseRow } from '../tenant/tenant-seed'
 import { warehouseLocationMatches } from './shopify-id'
+import { WmsLocationService } from './wms-location.service'
 
 export type WarehouseInput = {
   name: string
@@ -45,7 +46,10 @@ export type ChannelWarehouseMapping = {
 
 @Injectable()
 export class WarehouseService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly wmsLocations: WmsLocationService,
+  ) {}
 
   private async isBoutiqueMode(tenantId: string): Promise<boolean> {
     const s = await this.prisma.tenantInventorySettings.findUnique({
@@ -64,7 +68,9 @@ export class WarehouseService {
     tenantId: string,
     db: Prisma.TransactionClient | PrismaService = this.prisma,
   ) {
-    return ensureDefaultWarehouseRow(db, tenantId)
+    const wh = await ensureDefaultWarehouseRow(db, tenantId)
+    await this.wmsLocations.ensureDefaultLocation(tenantId, wh.id, db)
+    return wh
   }
 
   /** Entrepôt par défaut existant, sans jamais en créer (lectures). */
@@ -213,7 +219,7 @@ export class WarehouseService {
         })
         priority = (maxP._max.priority ?? -1) + 1
       }
-      return tx.warehouse.create({
+      const row = await tx.warehouse.create({
         data: {
           tenantId,
           name,
@@ -227,6 +233,8 @@ export class WarehouseService {
           isDefault,
         },
       })
+      await this.wmsLocations.ensureDefaultLocation(tenantId, row.id, tx)
+      return row
     })
   }
 
@@ -298,6 +306,7 @@ export class WarehouseService {
             priority: (maxP._max.priority ?? -1) + 1,
           },
         })
+        await this.wmsLocations.ensureDefaultLocation(tenantId, row.id)
         existing.push(row)
         seenWarehouseIds.add(row.id)
         created += 1

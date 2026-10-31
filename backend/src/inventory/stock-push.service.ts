@@ -162,11 +162,13 @@ export class StockPushService {
     for (const mapping of mappings) {
       if (!mapping.inventoryItemId) continue
       for (const [externalLocationId, warehouseId] of locationEntries) {
-        const level = await this.prisma.inventoryLevel.findUnique({
-          where: { variantId_warehouseId: { variantId, warehouseId } },
+        const levels = await this.prisma.inventoryLevel.findMany({
+          where: { variantId, warehouseId },
           select: { onHand: true, reserved: true },
         })
-        const available = level ? level.onHand - level.reserved : 0
+        const onHand = levels.reduce((s, l) => s + l.onHand, 0)
+        const reserved = levels.reduce((s, l) => s + l.reserved, 0)
+        const available = onHand - reserved
         const key = pushKey(mapping.inventoryItemId, externalLocationId)
         if (!force && config.lastPushed[key]?.quantity === available) {
           counts.skipped += 1

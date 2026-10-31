@@ -13,21 +13,27 @@ describe('StockService.transfer', () => {
     const movements: Array<{ type: string; qty: number; warehouseId: string }> = []
 
     const tx = {
-      $queryRaw: jest.fn(async (strings: TemplateStringsArray, ...vals: unknown[]) => {
-        // lockLevel uses variantId then warehouseId as params
+      $queryRaw: jest.fn(async (_strings: TemplateStringsArray, ...vals: unknown[]) => {
+        // lockLevel : variantId puis locationId (= warehouseId via mock WMS)
         const variantId = String(vals[0])
-        const warehouseId = String(vals[1])
-        const key = `${variantId}:${warehouseId}`
+        const locationId = String(vals[1])
+        const key = `${variantId}:${locationId}`
         const row = levels[key] ?? { id: key, onHand: 0, reserved: 0 }
         levels[key] = row
-        return [{ ...row, variantId, warehouseId }]
+        return [{ ...row, variantId, warehouseId: locationId, locationId }]
       }),
       inventoryLevel: {
-        create: jest.fn(async ({ data }: { data: { variantId: string; warehouseId: string } }) => {
-          const key = `${data.variantId}:${data.warehouseId}`
-          levels[key] = { id: key, onHand: 0, reserved: 0 }
-          return levels[key]
-        }),
+        create: jest.fn(
+          async ({
+            data,
+          }: {
+            data: { variantId: string; warehouseId: string; locationId?: string }
+          }) => {
+            const key = `${data.variantId}:${data.locationId ?? data.warehouseId}`
+            levels[key] = { id: key, onHand: 0, reserved: 0 }
+            return levels[key]
+          },
+        ),
         update: jest.fn(
           async ({
             where,
@@ -57,6 +63,7 @@ describe('StockService.transfer', () => {
       warehouse: {
         findFirst: jest.fn(async ({ where }: { where: { id: string } }) => ({
           id: where.id,
+          tenantId: 't1',
           name: where.id === 'a' ? 'A' : 'B',
           code: where.id,
           archivedAt: null,
@@ -86,6 +93,19 @@ describe('StockService.transfer', () => {
       prisma as never,
       warehouses as never,
       new WarehouseSelectionService(prisma as never, warehouses as never, inventorySettings as never),
+      {
+        // En unit test : locationId = warehouseId pour réutiliser les clés v1:a / v1:b
+        defaultLocationId: jest.fn(async (_t: string, warehouseId: string) => warehouseId),
+        sumLevelsForWarehouse: jest.fn(async () => ({
+          onHand: 0,
+          reserved: 0,
+          qualityControl: 0,
+          damaged: 0,
+          safetyStock: 0,
+          incoming: 0,
+          reorderPoint: 0,
+        })),
+      } as never,
       { notifyTenantManagers: jest.fn() } as never,
       inventorySettings as never,
     )

@@ -130,7 +130,7 @@ describe('StockService concurrency / bundles / idempotency', () => {
         update: jest.fn(async () => ({})),
       },
       warehouse: {
-        findFirst: jest.fn(async () => ({ id: 'w1', name: 'Main' })),
+        findFirst: jest.fn(async () => ({ id: 'w1', name: 'Main', tenantId: 't1' })),
       },
     })
     const warehouseSelection = new WarehouseSelectionService(
@@ -142,6 +142,18 @@ describe('StockService concurrency / bundles / idempotency', () => {
       prisma as never,
       warehouses as never,
       warehouseSelection as never,
+      {
+        defaultLocationId: jest.fn(async (_t: string, warehouseId: string) => warehouseId),
+        sumLevelsForWarehouse: jest.fn(async () => ({
+          onHand: level.onHand,
+          reserved: level.reserved,
+          qualityControl: 0,
+          damaged: 0,
+          safetyStock: 0,
+          incoming: 0,
+          reorderPoint: 0,
+        })),
+      } as never,
       { notifyTenantManagers: jest.fn() } as never,
       inventorySettings as never,
     )
@@ -233,7 +245,7 @@ describe('StockService concurrency / bundles / idempotency', () => {
         })),
       },
       warehouse: {
-        findFirst: jest.fn(async () => ({ id: 'w1', name: 'Main' })),
+        findFirst: jest.fn(async () => ({ id: 'w1', name: 'Main', tenantId: 't1' })),
       },
     })
     const prisma = {
@@ -257,6 +269,18 @@ describe('StockService concurrency / bundles / idempotency', () => {
       prisma as never,
       warehouses as never,
       new WarehouseSelectionService(prisma, warehouses, inventorySettings) as never,
+      {
+        defaultLocationId: jest.fn(async (_t: string, warehouseId: string) => warehouseId),
+        sumLevelsForWarehouse: jest.fn(async () => ({
+          onHand: 0,
+          reserved: 0,
+          qualityControl: 0,
+          damaged: 0,
+          safetyStock: 0,
+          incoming: 0,
+          reorderPoint: 0,
+        })),
+      } as never,
       { notifyTenantManagers: jest.fn() } as never,
       inventorySettings as never,
     )

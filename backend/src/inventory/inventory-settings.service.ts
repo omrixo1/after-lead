@@ -38,6 +38,12 @@ export type InventorySettingsView = {
   warehouseSelectionMode: WarehouseSelectionMode
   /** Expédition fractionnée — bientôt (toujours false). */
   allowSplitShipment: boolean
+  /** WMS emplacements activés (After Lead only). */
+  wmsEnabled: boolean
+  wmsPackVerify: boolean
+  wmsWavePicking: boolean
+  wmsIssueRule: 'FIFO' | 'FEFO'
+  wmsFefo: boolean
   defaultWarehouse: { id: string; name: string } | null
   lastSourceSwitchAt: string | null
   lastSourceSwitchByUserId: string | null
@@ -112,6 +118,12 @@ export class InventorySettingsService {
       manualOrderShippingFee: Number(s.manualOrderShippingFee ?? 0),
       warehouseSelectionMode: s.warehouseSelectionMode ?? WarehouseSelectionMode.DEFAULT,
       allowSplitShipment: false, // bientôt
+      wmsEnabled: 'wmsEnabled' in s ? Boolean((s as { wmsEnabled?: boolean }).wmsEnabled) : false,
+      wmsPackVerify: 'wmsPackVerify' in s ? Boolean((s as { wmsPackVerify?: boolean }).wmsPackVerify) : false,
+      wmsWavePicking: 'wmsWavePicking' in s ? Boolean((s as { wmsWavePicking?: boolean }).wmsWavePicking) : false,
+      wmsIssueRule:
+        'wmsIssueRule' in s && (s as { wmsIssueRule?: string }).wmsIssueRule === 'FEFO' ? 'FEFO' : 'FIFO',
+      wmsFefo: 'wmsFefo' in s ? Boolean((s as { wmsFefo?: boolean }).wmsFefo) : false,
       defaultWarehouse: wh ? { id: wh.id, name: wh.name } : null,
       lastSourceSwitchAt: s.lastSourceSwitchAt?.toISOString() ?? null,
       lastSourceSwitchByUserId: s.lastSourceSwitchByUserId,
@@ -136,6 +148,10 @@ export class InventorySettingsService {
       manualOrderStageId: string | null
       manualOrderShippingFee: number
       qcAlertHours: number
+      wmsEnabled?: boolean
+      wmsPackVerify?: boolean
+      wmsWavePicking?: boolean
+      wmsIssueRule?: 'FIFO' | 'FEFO'
     }>,
     role?: MembershipRole | null,
   ) {
@@ -143,6 +159,26 @@ export class InventorySettingsService {
     const data: Prisma.TenantInventorySettingsUpdateInput = {}
     if (patch.allowConfirmUnmapped != null) data.allowConfirmUnmapped = patch.allowConfirmUnmapped
     if (patch.lowStockNotify != null) data.lowStockNotify = patch.lowStockNotify
+    if (patch.wmsEnabled != null) {
+      if (patch.wmsEnabled) {
+        const cur = await this.prisma.tenantInventorySettings.findUnique({ where: { tenantId } })
+        const mode = cur?.stockSourceMode ?? StockSourceMode.AFTER_LEAD
+        if (mode === StockSourceMode.CHANNEL) {
+          throw new BadRequestException(
+            'WMS disponible uniquement en mode stock After Lead (pas en mode Boutique)',
+          )
+        }
+      }
+      data.wmsEnabled = patch.wmsEnabled
+    }
+    if (patch.wmsPackVerify != null) data.wmsPackVerify = patch.wmsPackVerify
+    if (patch.wmsWavePicking != null) data.wmsWavePicking = patch.wmsWavePicking
+    if (patch.wmsIssueRule != null) {
+      if (patch.wmsIssueRule === 'FEFO') {
+        throw new BadRequestException('FEFO disponible en Phase 5 — utilisez FIFO')
+      }
+      data.wmsIssueRule = patch.wmsIssueRule
+    }
     if (patch.qcAlertHours != null) {
       const hours = Math.floor(patch.qcAlertHours)
       if (!Number.isFinite(hours) || hours < 1 || hours > 720) {
@@ -328,19 +364,16 @@ export class InventorySettingsService {
         }
       }
       for (const lvl of levels) {
-        const after = await this.prisma.inventoryLevel.findUnique({
-          where: {
-            variantId_warehouseId: {
-              variantId: lvl.variantId,
-              warehouseId: lvl.warehouseId,
-            },
-          },
+        const rows = await this.prisma.inventoryLevel.findMany({
+          where: { variantId: lvl.variantId, warehouseId: lvl.warehouseId },
         })
-        if (after && after.reserved > after.onHand) {
+        const onHand = rows.reduce((s, r) => s + r.onHand, 0)
+        const reserved = rows.reduce((s, r) => s + r.reserved, 0)
+        if (reserved > onHand) {
           reservedWarnings.push({
             variantId: lvl.variantId,
-            reserved: after.reserved,
-            onHand: after.onHand,
+            reserved,
+            onHand,
           })
         }
       }

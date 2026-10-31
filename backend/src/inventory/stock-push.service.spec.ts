@@ -79,6 +79,7 @@ function makeService(opts?: {
     },
     inventoryLevel: {
       findUnique: async () => ({ onHand: 10, reserved: 3 }),
+      findMany: async () => [{ onHand: 10, reserved: 3 }],
     },
     warehouse: {
       findFirst: async () => ({ id: 'wh1' }),

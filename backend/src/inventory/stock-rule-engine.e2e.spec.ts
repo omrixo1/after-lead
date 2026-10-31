@@ -66,8 +66,38 @@ describe('Stock rule engine', () => {
     const variant = await prisma.variant.create({
       data: { tenantId: tid, productId: product.id, title: 'Unique', sku: `SKU-${Math.random().toString(36).slice(2, 8)}` },
     })
+    let loc = await prisma.warehouseLocation.findUnique({
+      where: { warehouseId_code: { warehouseId: whId, code: 'STOCK-GENERAL' } },
+    })
+    if (!loc) {
+      const wh = await prisma.warehouse.findUniqueOrThrow({ where: { id: whId } })
+      let zone = await prisma.warehouseZone.findUnique({
+        where: { warehouseId_type: { warehouseId: whId, type: 'STORAGE' } },
+      })
+      if (!zone) {
+        zone = await prisma.warehouseZone.create({
+          data: {
+            tenantId: wh.tenantId,
+            warehouseId: whId,
+            type: 'STORAGE',
+            name: 'Stockage',
+            sortOrder: 20,
+          },
+        })
+      }
+      loc = await prisma.warehouseLocation.create({
+        data: {
+          tenantId: wh.tenantId,
+          warehouseId: whId,
+          zoneId: zone.id,
+          code: 'STOCK-GENERAL',
+          isDefault: true,
+          pickable: true,
+        },
+      })
+    }
     await prisma.inventoryLevel.create({
-      data: { variantId: variant.id, warehouseId: whId, onHand },
+      data: { variantId: variant.id, warehouseId: whId, locationId: loc.id, onHand },
     })
     return variant.id
   }

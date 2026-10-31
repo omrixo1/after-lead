@@ -135,9 +135,18 @@ export class WarehouseSelectionService {
         const level =
           args.tx && args.lockLevel
             ? await args.lockLevel(args.tx, variantId, wh.id)
-            : await this.prisma.inventoryLevel.findUnique({
-                where: { variantId_warehouseId: { variantId, warehouseId: wh.id } },
-              })
+            : await (async () => {
+                const rows = await this.prisma.inventoryLevel.findMany({
+                  where: { variantId, warehouseId: wh.id },
+                })
+                if (rows.length === 0) return null
+                if (rows.length === 1) return rows[0]
+                return {
+                  ...rows[0]!,
+                  onHand: rows.reduce((s, r) => s + r.onHand, 0),
+                  reserved: rows.reduce((s, r) => s + r.reserved, 0),
+                }
+              })()
         const available = availableOf(
           { onHand: level?.onHand ?? 0, reserved: level?.reserved ?? 0 },
           channelMode,
