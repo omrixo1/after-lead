@@ -4,6 +4,7 @@ import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 
 import { ErrorBoundary } from '@/components/ErrorBoundary'
+import { RemoteDbBanner } from '@/components/RemoteDbBanner'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { clearChunkReloadFlag } from '@/lib/lazy-with-retry'
 import { queryClient } from '@/lib/query-client'
@@ -26,6 +27,7 @@ createRoot(document.getElementById('root')!).render(
       <TooltipProvider delayDuration={200}>
         <ErrorBoundary>
           <MotionRoot>
+            <RemoteDbBanner />
             <App />
           </MotionRoot>
         </ErrorBoundary>

@@ -5,6 +5,7 @@ import { Check, ChevronLeft, Loader2, ScanBarcode } from 'lucide-react'
 import { useAuth } from '@/auth/auth-context'
 import { WmsOfflineBanner } from '@/components/wms/WmsOfflineBanner'
 import { Button } from '@/components/ui/button'
+import { useI18n } from '@/lib/i18n'
 import {
   confirmWmsPickLine,
   fetchWmsPickTask,
@@ -22,6 +23,7 @@ import { cn } from '@/lib/utils'
  */
 export function WmsPickPage() {
   const { token } = useAuth()
+  const { t } = useI18n()
   const { taskId } = useParams<{ taskId?: string }>()
   const [tasks, setTasks] = useState<WmsPickTask[]>([])
   const [task, setTask] = useState<WmsPickTask | null>(null)
@@ -120,8 +122,8 @@ export function WmsPickPage() {
           </Button>
         ) : null}
         <div>
-          <h1 className="text-lg font-semibold tracking-tight">Préparation</h1>
-          <p className="text-xs text-muted-foreground">FIFO · scan emplacement / article</p>
+          <h1 className="text-lg font-semibold tracking-tight">{t('wms.pick.title')}</h1>
+          <p className="text-xs text-muted-foreground">{t('wms.pick.subtitle')}</p>
         </div>
       </header>
 
@@ -201,14 +203,14 @@ export function WmsPickPage() {
                   disabled={busy === shortLine.id}
                   onClick={() => void resolveShort('AWAIT_STOCK')}
                 >
-                  Mettre en attente de stock
+                  {t('wms.short.awaitStock')}
                 </Button>
                 <Button
                   variant="secondary"
                   disabled={busy === shortLine.id}
                   onClick={() => void resolveShort('PARTIAL_SHIP')}
                 >
-                  Expédier partiel
+                  {t('wms.short.partialShip')}
                 </Button>
                 <Button variant="ghost" onClick={() => setShortLine(null)}>
                   Annuler

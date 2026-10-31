@@ -1,4 +1,6 @@
 import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common'
+
+import { backgroundJobsEnabled } from '../common/background-jobs'
 import { AgentPresenceStatus, OrderStatus } from '@prisma/client'
 import { EventEmitter } from 'events'
 
@@ -45,6 +47,7 @@ export class ConfirmationQueueEventsService implements OnModuleInit, OnModuleDes
   }
 
   onModuleInit() {
+    if (!backgroundJobsEnabled()) return
     this.dueTimer = setInterval(() => {
       void this.scanDueCallbacks().catch((err) =>
         this.logger.warn(`scanDueCallbacks: ${err instanceof Error ? err.message : String(err)}`),

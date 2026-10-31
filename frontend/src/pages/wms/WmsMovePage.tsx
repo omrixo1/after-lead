@@ -4,6 +4,7 @@ import { ArrowRightLeft, ChevronLeft, Loader2, ScanBarcode } from 'lucide-react'
 
 import { useAuth } from '@/auth/auth-context'
 import { Button } from '@/components/ui/button'
+import { useI18n } from '@/lib/i18n'
 import {
   fetchWmsTree,
   fetchWarehouses,
@@ -17,6 +18,7 @@ import { scanBeep } from '@/lib/scan-sounds'
  */
 export function WmsMovePage() {
   const { token } = useAuth()
+  const { t } = useI18n()
   const [step, setStep] = useState<'from' | 'product' | 'qty' | 'to'>('from')
   const [scan, setScan] = useState('')
   const [busy, setBusy] = useState(false)
@@ -133,7 +135,7 @@ export function WmsMovePage() {
           </Link>
         </Button>
         <div>
-          <h1 className="text-lg font-semibold tracking-tight">Déplacer</h1>
+          <h1 className="text-lg font-semibold tracking-tight">{t('wms.move.title')}</h1>
           <p className="text-xs text-muted-foreground">{stepLabel}</p>
         </div>
       </header>

@@ -4,6 +4,7 @@ import { NestExpressApplication } from '@nestjs/platform-express'
 import express from 'express'
 
 import { AppModule } from './app.module'
+import { isBackgroundJobsDisabled } from './common/background-jobs'
 import type { RequestWithRawBody } from './common/raw-body'
 import { GlobalHttpExceptionFilter } from './common/filters/http-exception.filter'
 import { ThrottlerExceptionFilter } from './common/filters/throttler-exception.filter'
@@ -111,6 +112,10 @@ async function bootstrap() {
   }
   // eslint-disable-next-line no-console
   console.log(`ERP API listening on http://localhost:${port}`)
+  if (isBackgroundJobsDisabled()) {
+    // eslint-disable-next-line no-console
+    console.log('Background jobs disabled')
+  }
 }
 
 bootstrap().catch(() => {

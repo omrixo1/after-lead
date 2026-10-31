@@ -2,9 +2,11 @@ import {
   BadRequestException,
   Injectable,
   NotFoundException,
+  Optional,
 } from '@nestjs/common'
-import { PutawayTaskStatus } from '@prisma/client'
+import { AuditSource, PutawayTaskStatus } from '@prisma/client'
 
+import { ActivityLogService } from '../activity/activity-log.service'
 import { PrismaService } from '../prisma/prisma.service'
 import { WmsLocationService } from './wms-location.service'
 import { WmsService } from './wms.service'
@@ -18,6 +20,7 @@ export class WmsPutawayService {
     private readonly prisma: PrismaService,
     private readonly locations: WmsLocationService,
     private readonly wms: WmsService,
+    @Optional() private readonly activity?: ActivityLogService,
   ) {}
 
   async ensureReceivingLocation(tenantId: string, warehouseId: string) {
@@ -189,6 +192,19 @@ export class WmsPutawayService {
       qty,
       actorUserId: args.actorUserId,
     })
+
+    if (this.activity) {
+      await this.activity.append(this.prisma, {
+        tenantId,
+        actorUserId: args.actorUserId,
+        action: 'wms.putaway.confirm',
+        entityType: 'PutawayTask',
+        entityId: task.id,
+        description: `Putaway ×${qty}`,
+        source: AuditSource.WEB,
+        metadata: { module: 'wms', lineId: line.id },
+      })
+    }
 
     const updated = await this.prisma.putawayTaskLine.update({
       where: { id: line.id },

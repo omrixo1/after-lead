@@ -5,6 +5,7 @@ import { Check, ChevronLeft, Loader2, ScanBarcode } from 'lucide-react'
 import { useAuth } from '@/auth/auth-context'
 import { WmsOfflineBanner } from '@/components/wms/WmsOfflineBanner'
 import { Button } from '@/components/ui/button'
+import { useI18n } from '@/lib/i18n'
 import {
   confirmWmsPutawayLine,
   fetchWmsPutawayTask,
@@ -28,6 +29,7 @@ type TaskDetail = WmsPutawayTask & {
  */
 export function WmsPutawayPage() {
   const { token } = useAuth()
+  const { t } = useI18n()
   const { taskId } = useParams<{ taskId?: string }>()
   const [tasks, setTasks] = useState<WmsPutawayTask[]>([])
   const [task, setTask] = useState<TaskDetail | null>(null)
@@ -104,8 +106,8 @@ export function WmsPutawayPage() {
           </Button>
         ) : null}
         <div>
-          <h1 className="text-lg font-semibold tracking-tight">Rangement</h1>
-          <p className="text-xs text-muted-foreground">Réception → casiers · scan emplacement puis article</p>
+          <h1 className="text-lg font-semibold tracking-tight">{t('wms.putaway.title')}</h1>
+          <p className="text-xs text-muted-foreground">{t('wms.putaway.subtitle')}</p>
         </div>
       </header>
 

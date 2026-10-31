@@ -2,10 +2,25 @@
 
 ## Règle d’or (développement)
 
-**Postgres local Docker est la seule DB de developpement.**  
+**Par défaut : Postgres local Docker.**  
 Nest refuse de démarrer si `DATABASE_URL` / `DIRECT_URL` pointe hors `localhost` / `127.0.0.1` (sauf `ALLOW_REMOTE_DB=1`).
 
-Les URLs Supabase vivent uniquement dans `backend/.env.supabase` (gitignored) — **jamais** chargées automatiquement.
+### Bascule locale ↔ Supabase (même DB que la prod, sans marchands tiers)
+
+```bash
+# 1. Remplir dans backend/.env :
+#    SUPABASE_DATABASE_URL, SUPABASE_DIRECT_URL
+#    APP_CREDENTIALS_ENCRYPTION_KEY, OAUTH_STATE_SECRET  (identiques au serveur)
+#    (fallback URLs : backend/.env.supabase)
+npm run db:use-supabase   # backup .env, ALLOW_REMOTE_DB=1, DISABLE_BACKGROUND_JOBS=true
+# Redémarrer API + Vite — bannière rouge « Connecté à la base PRODUCTION »
+
+npm run db:use-local      # retour Docker local
+```
+
+Avec `DISABLE_BACKGROUND_JOBS=true`, l’API locale ne lance **pas** les crons/workers (log : `Background jobs disabled`). Seul le serveur prod exécute les jobs.
+
+`seed` / `migrate dev` / `db:skeleton` / `seed:wms-demo` sont **refusés** si le host DB n’est pas local. Sur Supabase : `npx prisma migrate deploy` uniquement.
 
 ## Migrations (baseline)
 

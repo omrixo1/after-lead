@@ -25,3 +25,7 @@ docs/screenshots/*.png
 !docs/screenshots/orders-pipeline-*.png
 !docs/screenshots/ui-btn-*.png
 !docs/screenshots/ui-footer-*.png
+
+# Local env switch backups
+**/.env.bak.*
+frontend/.env.bak.*

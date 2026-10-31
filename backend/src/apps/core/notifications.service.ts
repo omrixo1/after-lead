@@ -2,6 +2,7 @@ import { Injectable, Logger } from '@nestjs/common'
 import { ConfigService } from '@nestjs/config'
 import { MembershipRole, PlatformRole, Prisma } from '@prisma/client'
 
+import { isBackgroundJobsDisabled } from '../../common/background-jobs'
 import { PrismaService } from '../../prisma/prisma.service'
 
 @Injectable()
@@ -180,6 +181,10 @@ export class NotificationsService {
   }
 
   private async trySendEmail(to: string, subject: string, text: string) {
+    if (isBackgroundJobsDisabled()) {
+      this.logger.debug(`Email skip (background jobs disabled): ${to} — ${subject}`)
+      return false
+    }
     const host = this.config.get<string>('SMTP_HOST')?.trim()
     if (!host) return false
     try {

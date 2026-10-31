@@ -3,15 +3,18 @@ import {
   Inject,
   Injectable,
   NotFoundException,
+  Optional,
   forwardRef,
 } from '@nestjs/common'
 import {
+  AuditSource,
   InventoryMovementType,
   OrderStatus,
   PickTaskStatus,
   PickWaveStatus,
 } from '@prisma/client'
 
+import { ActivityLogService } from '../activity/activity-log.service'
 import { OrderTransitionService } from '../orders/order-transition.service'
 import { PrismaService } from '../prisma/prisma.service'
 import { InventorySettingsService } from './inventory-settings.service'
@@ -33,6 +36,7 @@ export class WmsPickService {
     private readonly inventorySettings: InventorySettingsService,
     @Inject(forwardRef(() => OrderTransitionService))
     private readonly transitions: OrderTransitionService,
+    @Optional() private readonly activity?: ActivityLogService,
   ) {}
 
   private async assertWms(tenantId: string) {
@@ -491,7 +495,7 @@ export class WmsPickService {
     if (qty <= 0) throw new BadRequestException('Quantité invalide')
     await this.assertWms(tenantId)
 
-    return this.prisma.$transaction(async (tx) => {
+    const result = await this.prisma.$transaction(async (tx) => {
       const task = await tx.pickTask.findFirst({
         where: { id: args.taskId, tenantId },
         include: { lines: true },
@@ -575,6 +579,20 @@ export class WmsPickService {
 
       return updated
     })
+
+    if (this.activity) {
+      await this.activity.append(this.prisma, {
+        tenantId,
+        actorUserId: args.actorUserId,
+        action: 'wms.pick.confirm',
+        entityType: 'PickTask',
+        entityId: args.taskId,
+        description: `Pick ×${qty}`,
+        source: AuditSource.WEB,
+        metadata: { module: 'wms', lineId: args.lineId },
+      })
+    }
+    return result
   }
 
   /**

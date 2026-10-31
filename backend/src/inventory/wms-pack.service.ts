@@ -2,9 +2,11 @@ import {
   BadRequestException,
   Injectable,
   NotFoundException,
+  Optional,
 } from '@nestjs/common'
-import { OrderStatus, PackVerificationStatus } from '@prisma/client'
+import { AuditSource, OrderStatus, PackVerificationStatus } from '@prisma/client'
 
+import { ActivityLogService } from '../activity/activity-log.service'
 import { PrismaService } from '../prisma/prisma.service'
 import { InventorySettingsService } from './inventory-settings.service'
 import { WmsService } from './wms.service'
@@ -22,6 +24,7 @@ export class WmsPackService {
     private readonly prisma: PrismaService,
     private readonly inventorySettings: InventorySettingsService,
     private readonly wms: WmsService,
+    @Optional() private readonly activity?: ActivityLogService,
   ) {}
 
   async assertPackAllowed(tenantId: string, orderId: string) {
@@ -223,6 +226,18 @@ export class WmsPackService {
       },
       include: { lines: true },
     })
+    if (this.activity) {
+      await this.activity.append(this.prisma, {
+        tenantId,
+        actorUserId: actorUserId ?? v.actorUserId ?? undefined,
+        action: 'wms.pack.complete',
+        entityType: 'PackVerification',
+        entityId: v.id,
+        description: `Pack ${status}`,
+        source: AuditSource.WEB,
+        metadata: { module: 'wms', orderId },
+      })
+    }
     return this.enrich(updated)
   }
 

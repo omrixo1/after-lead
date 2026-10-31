@@ -4,6 +4,7 @@ import { Loader2, MapPin, Printer, Rows3 } from 'lucide-react'
 
 import { useAuth } from '@/auth/auth-context'
 import { Button } from '@/components/ui/button'
+import { useI18n } from '@/lib/i18n'
 import {
   Dialog,
   DialogContent,
@@ -26,6 +27,7 @@ import { cn } from '@/lib/utils'
 
 export function WmsLocationsPage() {
   const { token } = useAuth()
+  const { t } = useI18n()
   const [warehouses, setWarehouses] = useState<WarehouseRow[]>([])
   const [warehouseId, setWarehouseId] = useState('')
   const [zones, setZones] = useState<WmsTreeZone[]>([])
@@ -150,8 +152,8 @@ export function WmsLocationsPage() {
     <div className="mx-auto flex max-w-6xl flex-col gap-4 px-4 py-6">
       <header className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-xl font-semibold tracking-tight">Emplacements</h1>
-          <p className="text-sm text-muted-foreground">Zones → emplacements · étiquettes 50×30</p>
+          <h1 className="text-xl font-semibold tracking-tight">{t('wms.locations.title')}</h1>
+          <p className="text-sm text-muted-foreground">{t('wms.locations.subtitle')}</p>
         </div>
         <div className="flex flex-wrap gap-2">
           <Button variant="outline" asChild>

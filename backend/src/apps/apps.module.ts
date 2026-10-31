@@ -2,6 +2,7 @@ import { Module, forwardRef } from '@nestjs/common'
 import { ConfigModule } from '@nestjs/config'
 import { ScheduleModule } from '@nestjs/schedule'
 
+import { backgroundJobsEnabled } from '../common/background-jobs'
 import { ConfirmationModule } from '../confirmation/confirmation.module'
 import { InventoryModule } from '../inventory/inventory.module'
 import { OrdersModule } from '../orders/orders.module'
@@ -37,7 +38,8 @@ import { WooCommerceAdapter } from './providers/woocommerce/woocommerce.adapter'
 @Module({
   imports: [
     ConfigModule,
-    ScheduleModule.forRoot(),
+    // Sans forRoot(), @Cron / @Interval ne démarrent pas (API seule).
+    ...(backgroundJobsEnabled() ? [ScheduleModule.forRoot()] : []),
     NotificationsModule,
     forwardRef(() => ConfirmationModule),
     forwardRef(() => OrdersModule),

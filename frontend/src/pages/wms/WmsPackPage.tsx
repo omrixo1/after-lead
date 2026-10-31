@@ -5,6 +5,7 @@ import { Check, Loader2, RotateCcw, ScanBarcode } from 'lucide-react'
 import { useAuth } from '@/auth/auth-context'
 import { WmsOfflineBanner } from '@/components/wms/WmsOfflineBanner'
 import { Button } from '@/components/ui/button'
+import { useI18n } from '@/lib/i18n'
 import {
   completeWmsPack,
   markWmsPackMissing,
@@ -28,6 +29,7 @@ const MISSING_LABELS = {
  */
 export function WmsPackPage() {
   const { token } = useAuth()
+  const { t } = useI18n()
   const [params, setParams] = useSearchParams()
   const orderId = params.get('orderId')?.trim() || ''
   const [inputOrder, setInputOrder] = useState(orderId)
@@ -141,8 +143,8 @@ export function WmsPackPage() {
         <Button variant="ghost" size="sm" asChild className="-ml-2 mb-1">
           <Link to="/app/orders?stage=packing">← En préparation</Link>
         </Button>
-        <h1 className="text-lg font-semibold tracking-tight">Colisage</h1>
-        <p className="text-xs text-muted-foreground">Scan bordereau → checklist articles</p>
+        <h1 className="text-lg font-semibold tracking-tight">{t('wms.pack.title')}</h1>
+        <p className="text-xs text-muted-foreground">{t('wms.pack.subtitle')}</p>
       </header>
 
       {!orderId ? (
