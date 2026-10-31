@@ -53,6 +53,8 @@ export type ActivityDetail = ActivityListItem & {
 export type ActivityListQuery = {
   cursor?: string | null
   take?: number
+  /** Page 1-based (pagination solide). */
+  page?: number
   q?: string
   from?: string
   to?: string
@@ -67,6 +69,15 @@ export type ActivityListQuery = {
   requestId?: string
 }
 
+export type ActivityListResponse = {
+  items: ActivityListItem[]
+  nextCursor: string | null
+  take: number
+  total: number | null
+  page: number | null
+  pageCount: number | null
+}
+
 function qs(query: ActivityListQuery): string {
   const p = new URLSearchParams()
   for (const [k, v] of Object.entries(query)) {
@@ -78,10 +89,7 @@ function qs(query: ActivityListQuery): string {
 }
 
 export function fetchActivityLog(token: string, query: ActivityListQuery = {}) {
-  return apiFetch<{ items: ActivityListItem[]; nextCursor: string | null; take: number }>(
-    `/activity${qs(query)}`,
-    { token },
-  )
+  return apiFetch<ActivityListResponse>(`/activity${qs(query)}`, { token })
 }
 
 export function fetchActivityEvent(token: string, id: string) {

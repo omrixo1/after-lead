@@ -54,6 +54,8 @@ export type ActivityWriteInput = {
 export type ActivityListQuery = {
   cursor?: string | null
   take?: number
+  /** Page 1-based (prioritaire sur cursor pour la pagination solide). */
+  page?: number
   q?: string
   from?: string
   to?: string
@@ -175,6 +177,8 @@ export class ActivityLogService {
 
   async list(tenantId: string, query: ActivityListQuery) {
     const take = Math.min(Math.max(query.take ?? 50, 1), 100)
+    const page = Math.max(1, Math.floor(query.page ?? 1))
+    const useOffset = query.page != null || !query.cursor
     const occurredAt: Prisma.DateTimeFilter = {}
     if (query.from) occurredAt.gte = new Date(query.from)
     if (query.to) occurredAt.lte = new Date(query.to)
@@ -209,40 +213,62 @@ export class ActivityLogService {
     }
 
     const where: Prisma.AuditLogWhereInput = { AND: and }
+    const select = {
+      id: true,
+      occurredAt: true,
+      createdAt: true,
+      actorType: true,
+      actorUserId: true,
+      actorName: true,
+      actorRole: true,
+      action: true,
+      category: true,
+      entityType: true,
+      entityId: true,
+      entityRef: true,
+      summaryKey: true,
+      summaryParams: true,
+      description: true,
+      source: true,
+      result: true,
+      correlationId: true,
+      requestId: true,
+      changes: true,
+      actor: { select: { fullName: true, email: true } },
+    } as const
+
+    if (useOffset) {
+      const skip = (page - 1) * take
+      const [total, rows] = await Promise.all([
+        this.prisma.auditLog.count({ where }),
+        this.prisma.auditLog.findMany({
+          where,
+          orderBy: [{ occurredAt: 'desc' }, { id: 'desc' }],
+          take,
+          skip,
+          select,
+        }),
+      ])
+      const items = rows.map((r) => this.toListItem(r, query.revealPii === true))
+      const pageCount = Math.max(1, Math.ceil(total / take) || 1)
+      const hasMore = page * take < total
+      return {
+        items,
+        nextCursor: hasMore ? items[items.length - 1]?.id ?? null : null,
+        take,
+        total,
+        page,
+        pageCount,
+      }
+    }
 
     const rows = await this.prisma.auditLog.findMany({
       where,
       orderBy: [{ occurredAt: 'desc' }, { id: 'desc' }],
       take: take + 1,
-      ...(query.cursor
-        ? {
-            cursor: { id: query.cursor },
-            skip: 1,
-          }
-        : {}),
-      select: {
-        id: true,
-        occurredAt: true,
-        createdAt: true,
-        actorType: true,
-        actorUserId: true,
-        actorName: true,
-        actorRole: true,
-        action: true,
-        category: true,
-        entityType: true,
-        entityId: true,
-        entityRef: true,
-        summaryKey: true,
-        summaryParams: true,
-        description: true,
-        source: true,
-        result: true,
-        correlationId: true,
-        requestId: true,
-        changes: true,
-        actor: { select: { fullName: true, email: true } },
-      },
+      cursor: { id: query.cursor! },
+      skip: 1,
+      select,
     })
 
     const hasMore = rows.length > take
@@ -250,7 +276,7 @@ export class ActivityLogService {
       this.toListItem(r, query.revealPii === true),
     )
     const nextCursor = hasMore ? items[items.length - 1]?.id ?? null : null
-    return { items, nextCursor, take }
+    return { items, nextCursor, take, total: null as number | null, page: null as number | null, pageCount: null as number | null }
   }
 
   async get(tenantId: string, id: string, opts?: { revealPii?: boolean; hideFinance?: boolean }) {

@@ -160,6 +160,7 @@ export class ActivityController {
     @Req() req: AuthedRequest,
     @Query('cursor') cursor?: string,
     @Query('take') take?: string,
+    @Query('page') page?: string,
     @Query('q') q?: string,
     @Query('from') from?: string,
     @Query('to') to?: string,
@@ -174,8 +175,11 @@ export class ActivityController {
     @Query('requestId') requestId?: string,
   ) {
     const { tenantId, scope } = await this.scope(req)
+    const pageNum = page ? Math.max(1, Number(page) || 1) : undefined
     return this.activity.list(tenantId, {
-      cursor: cursor || null,
+      // Pagination solide (page) prioritaire ; sinon cursor « charger plus ».
+      cursor: pageNum != null ? null : cursor || null,
+      page: pageNum ?? (cursor ? undefined : 1),
       take: take ? Number(take) : 50,
       q,
       from,

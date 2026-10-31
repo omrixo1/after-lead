@@ -3,7 +3,7 @@ import type { CSSProperties, ReactNode } from 'react'
 
 import { cn } from '../cn'
 import { StatusPill } from '../components/status-pill'
-import { hashAvatarHue, initialsOf, type SoftTone } from '../theme/tokens'
+import { initialsOf, type SoftTone } from '../theme/tokens'
 
 import { dt, type StatusTone } from './tokens'
 
@@ -121,15 +121,13 @@ export const DateCell = CellDate
 export function EntityCell({
   name,
   secondary,
-  imageUrl,
-  ring,
-  ringTitle,
   flags,
   onClick,
   className,
 }: {
   name: string
   secondary?: ReactNode
+  /** @deprecated Avatars retirés — props ignorées pour compat. */
   imageUrl?: string | null
   ring?: boolean
   ringTitle?: string
@@ -137,48 +135,30 @@ export function EntityCell({
   onClick?: () => void
   className?: string
 }) {
-  const hue = hashAvatarHue(name)
-  const avatar = (
-    <span
-      title={ring ? ringTitle : name}
-      className={cn(
-        'inline-flex size-8 shrink-0 items-center justify-center overflow-hidden rounded-full text-[12px] font-semibold',
-        hue.bg,
-        hue.text,
-        ring && cn('ring-2 ring-offset-1 ring-offset-white dark:ring-offset-neutral-900', hue.ring),
-      )}
-    >
-      {imageUrl ? <img src={imageUrl} alt="" className="size-full object-cover" /> : initialsOf(name)}
-    </span>
-  )
-
   const body = (
-    <>
-      {avatar}
-      <span className="min-w-0 flex-1">
-        <span className="flex min-w-0 items-center gap-1">
-          <span className={cn('min-w-0 text-[14px] leading-5 font-semibold', dt.truncate, dt.primary)} title={name}>
-            {name}
-          </span>
-          {flags ? <span className="inline-flex shrink-0 items-center gap-0.5">{flags}</span> : null}
+    <span className="min-w-0 flex-1">
+      <span className="flex min-w-0 items-center gap-1">
+        <span className={cn('min-w-0 text-[14px] leading-5 font-semibold', dt.truncate, dt.primary)} title={name}>
+          {name}
         </span>
-        {secondary ? (
-          <span className={cn('mt-0.5 flex items-center gap-1 text-[12px] leading-4', dt.secondary, dt.nums)}>
-            {secondary}
-          </span>
-        ) : null}
+        {flags ? <span className="inline-flex shrink-0 items-center gap-0.5">{flags}</span> : null}
       </span>
-    </>
+      {secondary ? (
+        <span className={cn('mt-0.5 flex items-center gap-1 text-[12px] leading-4', dt.secondary, dt.nums)}>
+          {secondary}
+        </span>
+      ) : null}
+    </span>
   )
 
   if (onClick) {
     return (
-      <button type="button" onClick={onClick} className={cn('flex min-w-0 max-w-full items-center gap-2.5 text-start', className)}>
+      <button type="button" onClick={onClick} className={cn('flex min-w-0 max-w-full items-center text-start', className)}>
         {body}
       </button>
     )
   }
-  return <div className={cn('flex min-w-0 max-w-full items-center gap-2.5', className)}>{body}</div>
+  return <div className={cn('flex min-w-0 max-w-full items-center', className)}>{body}</div>
 }
 
 export function formatPhoneGroups(phone: string) {

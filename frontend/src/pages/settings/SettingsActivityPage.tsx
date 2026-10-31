@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   Bot,
   Building2,
@@ -45,7 +45,7 @@ import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sh
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 
 const LS_VIEWS = 'activity.savedViews.v1'
-const PAGE = 50
+const PAGE_SIZES = [25, 50, 100] as const
 
 const CATEGORIES = [
   'orders',
@@ -134,9 +134,11 @@ export function SettingsActivityPage() {
 
   const [filters, setFilters] = useState<Filters>(emptyFilters)
   const [items, setItems] = useState<ActivityListItem[]>([])
-  const [cursor, setCursor] = useState<string | null>(null)
+  const [page, setPage] = useState(1)
+  const [pageSize, setPageSize] = useState<(typeof PAGE_SIZES)[number]>(50)
+  const [total, setTotal] = useState(0)
+  const [pageCount, setPageCount] = useState(1)
   const [loading, setLoading] = useState(true)
-  const [loadingMore, setLoadingMore] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [filtersOpen, setFiltersOpen] = useState(false)
   const [detail, setDetail] = useState<ActivityDetail | null>(null)
@@ -183,39 +185,50 @@ export function SettingsActivityPage() {
     return out
   }, [filters])
 
-  const load = useCallback(
-    async (opts?: { append?: boolean; cursor?: string | null }) => {
-      if (!token) return
-      const append = opts?.append === true
-      if (append) setLoadingMore(true)
-      else {
-        setLoading(true)
-        setError(null)
-      }
-      try {
-        const res = await fetchActivityLog(token, {
-          take: PAGE,
-          cursor: opts?.cursor ?? null,
-          q: filters.q || undefined,
-          from: filters.from || undefined,
-          to: filters.to || undefined,
-          actorTypes: filters.actorTypes || undefined,
-          categories: filters.categories || undefined,
-          result: (filters.result as 'SUCCESS' | 'FAILURE') || undefined,
-          entityType: filters.entityType || undefined,
-          entityId: filters.entityId || undefined,
-        })
-        setItems((prev) => (append ? [...prev, ...res.items] : res.items))
-        setCursor(res.nextCursor)
-      } catch (e) {
-        setError(e instanceof Error ? e.message : 'Erreur')
-      } finally {
-        setLoading(false)
-        setLoadingMore(false)
-      }
-    },
-    [token, filters],
-  )
+  const filtersKey = useMemo(() => JSON.stringify(filters), [filters])
+  const filtersKeyRef = useRef(filtersKey)
+  const pageSizeRef = useRef(pageSize)
+  const lastFetchKeyRef = useRef('')
+
+  const load = useCallback(async () => {
+    if (!token) return
+    const reset = filtersKeyRef.current !== filtersKey || pageSizeRef.current !== pageSize
+    if (reset) {
+      filtersKeyRef.current = filtersKey
+      pageSizeRef.current = pageSize
+    }
+    const requestPage = reset ? 1 : page
+    if (reset && page !== 1) setPage(1)
+
+    const fetchKey = `${filtersKey}|${pageSize}|${requestPage}`
+    if (lastFetchKeyRef.current === fetchKey) return
+    lastFetchKeyRef.current = fetchKey
+
+    setLoading(true)
+    setError(null)
+    try {
+      const res = await fetchActivityLog(token, {
+        take: pageSize,
+        page: requestPage,
+        q: filters.q || undefined,
+        from: filters.from || undefined,
+        to: filters.to || undefined,
+        actorTypes: filters.actorTypes || undefined,
+        categories: filters.categories || undefined,
+        result: (filters.result as 'SUCCESS' | 'FAILURE') || undefined,
+        entityType: filters.entityType || undefined,
+        entityId: filters.entityId || undefined,
+      })
+      setItems(res.items)
+      setTotal(res.total ?? res.items.length)
+      setPageCount(res.pageCount ?? 1)
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Erreur')
+      lastFetchKeyRef.current = ''
+    } finally {
+      setLoading(false)
+    }
+  }, [token, filters, filtersKey, page, pageSize])
 
   useEffect(() => {
     void load()
@@ -551,16 +564,51 @@ export function SettingsActivityPage() {
               )}
             </tbody>
           </table>
-          {cursor ? (
-            <div className="border-t border-neutral-100 p-3 dark:border-white/10">
-              <button
-                type="button"
-                disabled={loadingMore}
-                className="text-[13px] font-medium text-neutral-800 underline dark:text-neutral-100"
-                onClick={() => void load({ append: true, cursor })}
-              >
-                {loadingMore ? t('activity.loading') : t('activity.loadMore')}
-              </button>
+          {total > 0 ? (
+            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-neutral-100 px-3 py-2 dark:border-white/10">
+              <span className="text-[12px] tabular-nums text-neutral-500 dark:text-neutral-400">
+                {t('activity.pagination.range', {
+                  from: (page - 1) * pageSize + 1,
+                  to: Math.min(page * pageSize, total),
+                  total,
+                })}
+              </span>
+              <div className="flex items-center gap-2">
+                <select
+                  aria-label={t('activity.pagination.perPageLabel')}
+                  className={cn(sx.control, 'h-8 w-auto py-0 text-[12px]')}
+                  value={pageSize}
+                  disabled={loading}
+                  onChange={(e) => {
+                    setPageSize(Number(e.target.value) as (typeof PAGE_SIZES)[number])
+                  }}
+                >
+                  {PAGE_SIZES.map((n) => (
+                    <option key={n} value={n}>
+                      {t('activity.pagination.perPage', { n })}
+                    </option>
+                  ))}
+                </select>
+                <button
+                  type="button"
+                  className="inline-flex h-8 items-center rounded-lg border border-neutral-200 bg-white px-2.5 text-[12px] font-medium disabled:opacity-40 dark:border-white/10 dark:bg-white/[0.04]"
+                  disabled={loading || page <= 1}
+                  onClick={() => setPage((p) => Math.max(1, p - 1))}
+                >
+                  {t('activity.pagination.prev')}
+                </button>
+                <span className="text-[12px] tabular-nums text-neutral-500 dark:text-neutral-400">
+                  {t('activity.pagination.pageOf', { page, pageCount })}
+                </span>
+                <button
+                  type="button"
+                  className="inline-flex h-8 items-center rounded-lg border border-neutral-200 bg-white px-2.5 text-[12px] font-medium disabled:opacity-40 dark:border-white/10 dark:bg-white/[0.04]"
+                  disabled={loading || page >= pageCount}
+                  onClick={() => setPage((p) => Math.min(pageCount, p + 1))}
+                >
+                  {t('activity.pagination.next')}
+                </button>
+              </div>
             </div>
           ) : null}
         </div>
