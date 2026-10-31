@@ -1440,3 +1440,27 @@ export function printWmsProductLabels(
 ) {
   return wmsLabelPdf(token, '/inventory/wms/labels/products', { variantIds, format })
 }
+
+export function fetchWmsStaff(token: string, userId: string) {
+  return apiFetch<{
+    items: Array<{
+      id: string
+      warehouseId: string
+      warehouse: { id: string; name: string; code: string | null }
+    }>
+  }>(`/inventory/wms/staff/${userId}`, { token })
+}
+
+export function setWmsStaff(token: string, userId: string, warehouseIds: string[]) {
+  return apiFetch<{
+    items: Array<{
+      id: string
+      warehouseId: string
+      warehouse: { id: string; name: string; code: string | null }
+    }>
+  }>(`/inventory/wms/staff/${userId}`, {
+    method: 'POST',
+    token,
+    body: JSON.stringify({ warehouseIds }),
+  })
+}

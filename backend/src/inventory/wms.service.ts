@@ -2,6 +2,7 @@ import {
   BadRequestException,
   Injectable,
   NotFoundException,
+  Optional,
 } from '@nestjs/common'
 import {
   InventoryMovementType,
@@ -10,6 +11,9 @@ import {
   WarehouseZoneType,
 } from '@prisma/client'
 
+import { AuditSource } from '@prisma/client'
+
+import { ActivityLogService } from '../activity/activity-log.service'
 import { PrismaService } from '../prisma/prisma.service'
 import { StockLayerService } from './stock-layer.service'
 import { StockService } from './stock.service'
@@ -26,6 +30,7 @@ export class WmsService {
     private readonly locations: WmsLocationService,
     private readonly stock: StockService,
     private readonly stockLayers: StockLayerService,
+    @Optional() private readonly activity?: ActivityLogService,
   ) {}
 
   async getTree(tenantId: string, warehouseId: string) {
@@ -201,6 +206,19 @@ export class WmsService {
           actorUserId: args.actorUserId ?? null,
         },
       })
+
+      if (this.activity) {
+        await this.activity.append(tx, {
+          tenantId: args.tenantId,
+          actorUserId: args.actorUserId,
+          action: 'wms.move',
+          entityType: 'InventoryLevel',
+          entityId: args.variantId,
+          description: `MOVE ${from.code} → ${to.code} ×${qty}`,
+          source: AuditSource.WEB,
+          metadata: { module: 'wms' },
+        })
+      }
 
       return { ok: true as const, from: from.code, to: to.code, qty }
     })

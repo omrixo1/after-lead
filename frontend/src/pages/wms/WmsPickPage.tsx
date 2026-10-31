@@ -3,6 +3,7 @@ import { Link, useParams } from 'react-router-dom'
 import { Check, ChevronLeft, Loader2, ScanBarcode } from 'lucide-react'
 
 import { useAuth } from '@/auth/auth-context'
+import { WmsOfflineBanner } from '@/components/wms/WmsOfflineBanner'
 import { Button } from '@/components/ui/button'
 import {
   confirmWmsPickLine,
@@ -123,6 +124,8 @@ export function WmsPickPage() {
           <p className="text-xs text-muted-foreground">FIFO · scan emplacement / article</p>
         </div>
       </header>
+
+      <WmsOfflineBanner />
 
       {error ? (
         <p className="mb-3 rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive">

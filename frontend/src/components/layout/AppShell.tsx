@@ -90,11 +90,11 @@ const PRODUCTS_CHILDREN: ProductsNavItem[] = [
   { to: '/app/products/stock-sync', key: 'nav.products.stockSync', viewPermission: 'inventory.view' },
   { to: '/app/products/categories', key: 'nav.products.categories', viewPermission: 'products.view' },
   { to: '/app/products/locations', key: 'nav.products.locations', viewPermission: 'inventory.view' },
-  { to: '/app/wms/locations', key: 'nav.wms.locations', viewPermission: 'inventory.view' },
-  { to: '/app/wms/putaway', key: 'nav.wms.putaway', viewPermission: 'inventory.view' },
-  { to: '/app/wms/pick', key: 'nav.wms.pick', viewPermission: 'inventory.view' },
-  { to: '/app/wms/pack', key: 'nav.wms.pack', viewPermission: 'inventory.view' },
-  { to: '/app/wms/move', key: 'nav.wms.move', viewPermission: 'inventory.view' },
+  { to: '/app/wms/locations', key: 'nav.wms.locations', viewPermission: 'wms.view' },
+  { to: '/app/wms/putaway', key: 'nav.wms.putaway', viewPermission: 'wms.putaway' },
+  { to: '/app/wms/pick', key: 'nav.wms.pick', viewPermission: 'wms.pick' },
+  { to: '/app/wms/pack', key: 'nav.wms.pack', viewPermission: 'wms.pack' },
+  { to: '/app/wms/move', key: 'nav.wms.move', viewPermission: 'wms.move' },
   { to: '/app/products/catalog-sync', key: 'nav.products.catalogSync', badge: 'unmapped', viewPermission: 'products.view' },
   { to: '/app/products/movements', key: 'nav.products.movements', viewPermission: 'inventory.view' },
 ]
@@ -214,10 +214,12 @@ export function AppShell() {
   const canSee = (permission?: string) => {
     if (!permission || !access || access.isAdmin) return true
     if (access.permissions.includes(permission)) return true
-    // Préparateur : inventaire / préparation WMS.
+    // Préparateur : inventaire / WMS sol.
     if (
       user?.membershipRole === 'PREPARATEUR' &&
-      (permission === 'inventory.view' || permission === 'inventory.adjust')
+      (permission === 'inventory.view' ||
+        permission === 'inventory.adjust' ||
+        permission?.startsWith('wms.'))
     ) {
       return true
     }
@@ -234,10 +236,14 @@ export function AppShell() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [canSupervise, access],
   )
+  const isPreparateur = user?.membershipRole === 'PREPARATEUR'
   const productsChildren = useMemo(
-    () => PRODUCTS_CHILDREN.filter((item) => canSee(item.viewPermission)),
+    () =>
+      PRODUCTS_CHILDREN.filter((item) => canSee(item.viewPermission)).filter((item) =>
+        isPreparateur ? item.to.startsWith('/app/wms/') : true,
+      ),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [access],
+    [access, isPreparateur],
   )
 
   const navScrollRef = useRef<HTMLDivElement | null>(null)
@@ -317,7 +323,7 @@ export function AppShell() {
               )}
             </NavLink>
 
-            {moduleEnabled('orders') && ordersChildren.length > 0 ? (
+            {moduleEnabled('orders') && !isPreparateur && ordersChildren.length > 0 ? (
               <NavTreeGroup
                 tone="dark"
                 open={!collapsed && ordersOpen}
@@ -433,7 +439,7 @@ export function AppShell() {
                 ) : null}
               </NavTreeGroup>
             ) : null}
-            {moduleEnabled('analytics') && canSee('analytics.view') ? (
+            {moduleEnabled('analytics') && !isPreparateur && canSee('analytics.view') ? (
               <NavTreeGroup
                 tone="dark"
                 open={!collapsed && analyticsOpen}
@@ -489,7 +495,7 @@ export function AppShell() {
               </NavTreeGroup>
             ) : null}
 
-            {moduleEnabled('finance') && canSee('finance.view') ? (
+            {moduleEnabled('finance') && !isPreparateur && canSee('finance.view') ? (
               <NavTreeGroup
                 tone="dark"
                 open={!collapsed && financeOpen}
@@ -563,7 +569,7 @@ export function AppShell() {
             />
           </div>
           <div className="mt-[8px] flex shrink-0 flex-col gap-[2px]">
-            {moduleEnabled('pos') ? (
+            {moduleEnabled('pos') && !isPreparateur ? (
               <NavLink
                 to="/app/pos"
                 title={t('nav.pos')}

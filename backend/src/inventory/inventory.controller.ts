@@ -42,6 +42,7 @@ import { StockPushService } from './stock-push.service'
 import { StockSyncService } from './stock-sync.service'
 import { StockSourceMode } from '@prisma/client'
 import { WarehouseService } from './warehouse.service'
+import { WarehouseStaffService } from './warehouse-staff.service'
 import { WmsLabelService } from './wms-label.service'
 import { WmsPackService } from './wms-pack.service'
 import { WmsPickService } from './wms-pick.service'
@@ -95,10 +96,11 @@ export class InventoryController {
     private readonly wmsPutaway: WmsPutawayService,
     private readonly wmsPick: WmsPickService,
     private readonly wmsPack: WmsPackService,
+    private readonly warehouseStaff: WarehouseStaffService,
   ) {}
 
   // ——— WMS Phase 1–2 ———
-  @RequirePermission('inventory.view')
+  @RequirePermission('wms.view', 'inventory.view')
   @Get('wms/warehouses/:warehouseId/tree')
   @TenantRoles(...WMS_OPS)
   async wmsTree(@Req() req: AuthedRequest, @Param('warehouseId') warehouseId: string) {
@@ -106,7 +108,7 @@ export class InventoryController {
     return this.wms.getTree(tenantId, warehouseId)
   }
 
-  @RequirePermission('inventory.view')
+  @RequirePermission('wms.view', 'inventory.view')
   @Get('wms/locations/:locationId/stock')
   @TenantRoles(...WMS_OPS)
   async wmsLocationStock(@Req() req: AuthedRequest, @Param('locationId') locationId: string) {
@@ -114,7 +116,7 @@ export class InventoryController {
     return this.wms.listLocationStock(tenantId, locationId)
   }
 
-  @RequirePermission('inventory.adjust')
+  @RequirePermission('wms.view', 'inventory.adjust')
   @Post('wms/locations/bulk')
   @TenantRoles(...MANAGERS)
   async wmsBulkLocations(
@@ -136,7 +138,7 @@ export class InventoryController {
     return this.wms.bulkCreateLocations(tenantId, body)
   }
 
-  @RequirePermission('inventory.adjust')
+  @RequirePermission('wms.move', 'inventory.adjust')
   @Post('wms/move')
   @TenantRoles(...WMS_FLOOR)
   async wmsMove(
@@ -158,7 +160,7 @@ export class InventoryController {
   }
 
   // ——— WMS Phase 2 : Rangement ———
-  @RequirePermission('inventory.adjust')
+  @RequirePermission('wms.putaway', 'inventory.adjust')
   @Post('wms/putaway')
   @TenantRoles(...WMS_FLOOR)
   async wmsCreatePutaway(
@@ -178,7 +180,7 @@ export class InventoryController {
     })
   }
 
-  @RequirePermission('inventory.view')
+  @RequirePermission('wms.view', 'inventory.view')
   @Get('wms/putaway')
   @TenantRoles(...WMS_OPS)
   async wmsListPutaway(@Req() req: AuthedRequest, @Query('warehouseId') warehouseId?: string) {
@@ -186,7 +188,7 @@ export class InventoryController {
     return this.wmsPutaway.listOpen(tenantId, warehouseId)
   }
 
-  @RequirePermission('inventory.view')
+  @RequirePermission('wms.view', 'inventory.view')
   @Get('wms/putaway/:taskId')
   @TenantRoles(...WMS_OPS)
   async wmsGetPutaway(@Req() req: AuthedRequest, @Param('taskId') taskId: string) {
@@ -194,7 +196,7 @@ export class InventoryController {
     return this.wmsPutaway.getTask(tenantId, taskId)
   }
 
-  @RequirePermission('inventory.adjust')
+  @RequirePermission('wms.putaway', 'inventory.adjust')
   @Post('wms/putaway/:taskId/lines/:lineId/confirm')
   @TenantRoles(...WMS_FLOOR)
   async wmsConfirmPutaway(
@@ -214,7 +216,7 @@ export class InventoryController {
   }
 
   // ——— WMS Phase 2 : Préparation (picking) ———
-  @RequirePermission('inventory.adjust')
+  @RequirePermission('wms.pick', 'inventory.adjust')
   @Post('wms/pick/tasks')
   @TenantRoles(...WMS_FLOOR)
   async wmsCreatePickTasks(
@@ -229,7 +231,7 @@ export class InventoryController {
     })
   }
 
-  @RequirePermission('inventory.adjust')
+  @RequirePermission('wms.pick', 'inventory.adjust')
   @Post('wms/pick/waves')
   @TenantRoles(...MANAGERS)
   async wmsCreateWave(
@@ -245,7 +247,7 @@ export class InventoryController {
     })
   }
 
-  @RequirePermission('inventory.view')
+  @RequirePermission('wms.view', 'inventory.view')
   @Get('wms/pick/tasks')
   @TenantRoles(...WMS_OPS)
   async wmsListPickTasks(
@@ -260,7 +262,7 @@ export class InventoryController {
     })
   }
 
-  @RequirePermission('inventory.view')
+  @RequirePermission('wms.view', 'inventory.view')
   @Get('wms/pick/tasks/:taskId')
   @TenantRoles(...WMS_OPS)
   async wmsGetPickTask(@Req() req: AuthedRequest, @Param('taskId') taskId: string) {
@@ -268,7 +270,7 @@ export class InventoryController {
     return this.wmsPick.getTaskForPick(tenantId, taskId)
   }
 
-  @RequirePermission('inventory.adjust')
+  @RequirePermission('wms.pick', 'inventory.adjust')
   @Post('wms/pick/tasks/:taskId/lines/:lineId/confirm')
   @TenantRoles(...WMS_FLOOR)
   async wmsConfirmPick(
@@ -286,7 +288,7 @@ export class InventoryController {
     })
   }
 
-  @RequirePermission('inventory.adjust')
+  @RequirePermission('wms.pick', 'inventory.adjust')
   @Post('wms/pick/tasks/:taskId/lines/:lineId/short')
   @TenantRoles(...WMS_FLOOR)
   async wmsShortPick(
@@ -309,7 +311,7 @@ export class InventoryController {
     })
   }
 
-  @RequirePermission('inventory.view')
+  @RequirePermission('wms.view', 'inventory.view')
   @Get('wms/pick/waves/:waveId/consolidated')
   @TenantRoles(...WMS_OPS)
   async wmsWaveConsolidated(@Req() req: AuthedRequest, @Param('waveId') waveId: string) {
@@ -317,7 +319,7 @@ export class InventoryController {
     return this.wmsPick.getWaveConsolidated(tenantId, waveId)
   }
 
-  @RequirePermission('inventory.view')
+  @RequirePermission('wms.view', 'inventory.view')
   @Get('wms/pick/waves/:waveId/sort')
   @TenantRoles(...WMS_OPS)
   async wmsWaveSort(
@@ -331,7 +333,7 @@ export class InventoryController {
   }
 
   // ——— WMS Phase 3 : Colisage ———
-  @RequirePermission('inventory.adjust')
+  @RequirePermission('wms.pack', 'inventory.adjust')
   @Post('wms/pack/:orderId/start')
   @TenantRoles(...WMS_FLOOR)
   async wmsPackStart(@Req() req: AuthedRequest, @Param('orderId') orderId: string) {
@@ -339,7 +341,7 @@ export class InventoryController {
     return this.wmsPack.startOrGet(tenantId, orderId, req.user.sub)
   }
 
-  @RequirePermission('inventory.view')
+  @RequirePermission('wms.view', 'inventory.view')
   @Get('wms/pack/:orderId')
   @TenantRoles(...WMS_OPS)
   async wmsPackGet(@Req() req: AuthedRequest, @Param('orderId') orderId: string) {
@@ -347,7 +349,7 @@ export class InventoryController {
     return this.wmsPack.get(tenantId, orderId)
   }
 
-  @RequirePermission('inventory.adjust')
+  @RequirePermission('wms.pack', 'inventory.adjust')
   @Post('wms/pack/:orderId/scan')
   @TenantRoles(...WMS_FLOOR)
   async wmsPackScan(
@@ -360,7 +362,7 @@ export class InventoryController {
     return this.wmsPack.scan(tenantId, orderId, body.code, req.user.sub)
   }
 
-  @RequirePermission('inventory.adjust')
+  @RequirePermission('wms.pack', 'inventory.adjust')
   @Post('wms/pack/:orderId/complete')
   @TenantRoles(...WMS_FLOOR)
   async wmsPackComplete(@Req() req: AuthedRequest, @Param('orderId') orderId: string) {
@@ -368,7 +370,7 @@ export class InventoryController {
     return this.wmsPack.complete(tenantId, orderId, req.user.sub)
   }
 
-  @RequirePermission('inventory.adjust')
+  @RequirePermission('wms.pack', 'inventory.adjust')
   @Post('wms/pack/:orderId/lines/:lineId/missing')
   @TenantRoles(...WMS_FLOOR)
   async wmsPackMissing(
@@ -383,7 +385,7 @@ export class InventoryController {
     return this.wmsPack.markMissing(tenantId, orderId, { lineId, reason })
   }
 
-  @RequirePermission('inventory.adjust')
+  @RequirePermission('wms.pack', 'inventory.adjust')
   @Post('wms/pack/:orderId/reset')
   @TenantRoles(...WMS_FLOOR)
   async wmsPackReset(@Req() req: AuthedRequest, @Param('orderId') orderId: string) {
@@ -413,7 +415,7 @@ export class InventoryController {
     return this.wms.listBarcodes(tenantId, variantId)
   }
 
-  @RequirePermission('inventory.view')
+  @RequirePermission('inventory.view', 'wms.view')
   @Get('wms/resolve-barcode')
   @TenantRoles(...ALL)
   async wmsResolveBarcode(@Req() req: AuthedRequest, @Query('q') q?: string) {
@@ -423,7 +425,38 @@ export class InventoryController {
     return { variant }
   }
 
-  @RequirePermission('inventory.view')
+  @RequirePermission('users.manage')
+  @Get('wms/staff/:userId')
+  @TenantRoles(...MANAGERS)
+  async wmsStaffGet(@Req() req: AuthedRequest, @Param('userId') userId: string) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    return { items: await this.warehouseStaff.listForUser(tenantId, userId) }
+  }
+
+  @RequirePermission('users.manage')
+  @Post('wms/staff/:userId')
+  @TenantRoles(...MANAGERS)
+  async wmsStaffSet(
+    @Req() req: AuthedRequest,
+    @Param('userId') userId: string,
+    @Body() body: { warehouseIds?: string[] },
+  ) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    return {
+      items: await this.warehouseStaff.setForUser(tenantId, userId, body.warehouseIds ?? []),
+    }
+  }
+
+  @RequirePermission('wms.view', 'inventory.view')
+  @Get('wms/my-warehouses')
+  @TenantRoles(...WMS_OPS)
+  async wmsMyWarehouses(@Req() req: AuthedRequest) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    const ids = await this.warehouseStaff.listWarehouseIdsForUser(tenantId, req.user.sub)
+    return { warehouseIds: ids }
+  }
+
+  @RequirePermission('wms.labels', 'inventory.view')
   @Post('wms/labels/locations')
   @TenantRoles(...WMS_OPS)
   async wmsLabelLocations(
@@ -440,7 +473,7 @@ export class InventoryController {
     return res.send(pdf)
   }
 
-  @RequirePermission('inventory.view')
+  @RequirePermission('wms.labels', 'inventory.view')
   @Post('wms/labels/products')
   @TenantRoles(...WMS_OPS)
   async wmsLabelProducts(

@@ -21,10 +21,15 @@ export function PermissionGate({
   const { access, loaded, can } = useMyAccess(token)
 
   if (!loaded || !access || access.isAdmin) return <>{children}</>
-  // Préparateur WMS : inventaire sol sans équipe dédiée.
+  // Préparateur WMS : inventaire / wms.* sans équipe dédiée.
   if (
     user?.membershipRole === 'PREPARATEUR' &&
-    anyOf.every((k) => k === 'inventory.view' || k === 'inventory.adjust')
+    anyOf.every(
+      (k) =>
+        k === 'inventory.view' ||
+        k === 'inventory.adjust' ||
+        k.startsWith('wms.'),
+    )
   ) {
     return <>{children}</>
   }

@@ -3,6 +3,7 @@ import { Link, useSearchParams } from 'react-router-dom'
 import { Check, Loader2, RotateCcw, ScanBarcode } from 'lucide-react'
 
 import { useAuth } from '@/auth/auth-context'
+import { WmsOfflineBanner } from '@/components/wms/WmsOfflineBanner'
 import { Button } from '@/components/ui/button'
 import {
   completeWmsPack,
@@ -160,6 +161,8 @@ export function WmsPackPage() {
           </Button>
         </div>
       ) : null}
+
+      <WmsOfflineBanner />
 
       {error ? (
         <p

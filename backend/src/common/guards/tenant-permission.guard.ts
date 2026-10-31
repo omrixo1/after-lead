@@ -51,10 +51,21 @@ export class TenantPermissionGuard implements CanActivate {
     if (membership.role === MembershipRole.OWNER || membership.role === MembershipRole.TENANT_ADMIN) {
       return true
     }
-    // Préparateur WMS : accès inventaire sol (view/adjust) sans équipe dédiée.
+    // Préparateur WMS : inventaire sol + permissions wms.* sans équipe dédiée.
+    const preparateurOk = new Set([
+      'inventory.view',
+      'inventory.adjust',
+      'wms.view',
+      'wms.putaway',
+      'wms.pick',
+      'wms.pack',
+      'wms.labels',
+      'wms.move',
+      'wms.counts',
+    ])
     if (
       membership.role === MembershipRole.PREPARATEUR &&
-      required.every((k) => k === 'inventory.view' || k === 'inventory.adjust')
+      required.every((k) => preparateurOk.has(k))
     ) {
       return true
     }

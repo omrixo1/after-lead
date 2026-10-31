@@ -793,6 +793,8 @@ function UserDrawer({
   const [showNewTeam, setShowNewTeam] = useState(false)
   const [busy, setBusy] = useState(false)
   const [formError, setFormError] = useState<string | null>(null)
+  const [warehouses, setWarehouses] = useState<Array<{ id: string; name: string }>>([])
+  const [staffWhIds, setStaffWhIds] = useState<string[]>([])
 
   const member = state?.mode === 'edit' ? state.member : null
 
@@ -805,12 +807,28 @@ function UserDrawer({
       setEmail('')
       setIsAdmin(false)
       setTeamIds([])
+      setStaffWhIds([])
     } else {
       setEmail(state.member.user.email)
       setIsAdmin(state.member.role === 'OWNER' || state.member.role === 'TENANT_ADMIN')
       setTeamIds(state.member.teams.map((team) => team.id))
+      if (token) {
+        void import('@/lib/inventory-api').then(({ fetchWarehouses, fetchWmsStaff }) =>
+          Promise.all([
+            fetchWarehouses(token),
+            fetchWmsStaff(token, state.member.user.id),
+          ]).then(([whs, staff]) => {
+            setWarehouses(
+              whs
+                .filter((w) => !w.archivedAt && (!w.kind || w.kind === 'WAREHOUSE'))
+                .map((w) => ({ id: w.id, name: w.name })),
+            )
+            setStaffWhIds(staff.items.map((i) => i.warehouseId))
+          }),
+        )
+      }
     }
-  }, [state])
+  }, [state, token])
 
   const stageHelp = useMemo(() => {
     if (!member) return null
@@ -845,6 +863,8 @@ function UserDrawer({
             : 'TENANT_ADMIN'
           : 'AGENT'
         if (role !== target.role) await updateTeamRole(token, target.id, role)
+        const { setWmsStaff } = await import('@/lib/inventory-api')
+        await setWmsStaff(token, target.user.id, staffWhIds)
         // Synchronise l’appartenance aux équipes.
         for (const team of teams) {
           const has = team.members.some((m) => m.id === target.user.id)
@@ -998,6 +1018,53 @@ function UserDrawer({
                 </div>
                 {stageHelp ? <p className="mt-2 text-[12px] leading-5 text-neutral-500">{stageHelp}</p> : null}
               </div>
+
+              {member ? (
+                <div>
+                  <span className={sx.label}>
+                    {t('wms.staff.warehouses')}{' '}
+                    <span className="font-normal text-neutral-400">
+                      {staffWhIds.length}/{warehouses.length}
+                    </span>
+                  </span>
+                  <p className="mt-1 text-[12px] text-neutral-500">{t('wms.staff.hint')}</p>
+                  <div className="mt-2 space-y-1.5">
+                    {warehouses.map((wh) => {
+                      const checked = staffWhIds.includes(wh.id)
+                      return (
+                        <label
+                          key={wh.id}
+                          className={cn(
+                            'flex cursor-pointer items-center gap-2.5 rounded-xl border px-3 py-2.5',
+                            checked
+                              ? 'border-primary/40 bg-primary/5'
+                              : 'border-neutral-200 dark:border-neutral-700',
+                          )}
+                        >
+                          <input
+                            type="checkbox"
+                            className="size-3.5 accent-neutral-900 dark:accent-neutral-100"
+                            checked={checked}
+                            onChange={(event) =>
+                              setStaffWhIds(
+                                event.target.checked
+                                  ? [...staffWhIds, wh.id]
+                                  : staffWhIds.filter((id) => id !== wh.id),
+                              )
+                            }
+                          />
+                          <span className="min-w-0 flex-1 truncate text-[13px] font-medium">
+                            {wh.name}
+                          </span>
+                        </label>
+                      )
+                    })}
+                    {warehouses.length === 0 ? (
+                      <p className="text-[12px] text-neutral-500">—</p>
+                    ) : null}
+                  </div>
+                </div>
+              ) : null}
 
               {formError ? (
                 <p className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-[12px] text-red-800">{formError}</p>

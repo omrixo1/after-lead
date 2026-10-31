@@ -85,6 +85,18 @@ export const PERMISSION_MODULES: PermissionModule[] = [
     ],
   },
   {
+    id: 'wms',
+    permissions: [
+      { key: 'wms.view' },
+      { key: 'wms.putaway' },
+      { key: 'wms.pick' },
+      { key: 'wms.pack' },
+      { key: 'wms.labels' },
+      { key: 'wms.move' },
+      { key: 'wms.counts' },
+    ],
+  },
+  {
     id: 'delivery',
     permissions: [
       { key: 'delivery.view' },

@@ -27,15 +27,22 @@ import { WmsPickService } from './wms-pick.service'
 import { WmsPutawayService } from './wms-putaway.service'
 import { WmsService } from './wms.service'
 import { WmsLabelService } from './wms-label.service'
+import { WarehouseStaffService } from './warehouse-staff.service'
 import { WmsLayerInvariantCron } from './wms-layer-invariant.cron'
+import { ActivityModule } from '../activity/activity.module'
 
 /** ConnectionsService via AppsModule ; NotificationsService est @Global. */
 @Module({
-  imports: [forwardRef(() => AppsModule), forwardRef(() => OrdersModule)],
+  imports: [
+    forwardRef(() => AppsModule),
+    forwardRef(() => OrdersModule),
+    ActivityModule,
+  ],
   controllers: [InventoryController],
   providers: [
     WarehouseService,
     WarehouseSelectionService,
+    WarehouseStaffService,
     WmsLocationService,
     StockLayerService,
     WmsService,
@@ -70,6 +77,7 @@ import { WmsLayerInvariantCron } from './wms-layer-invariant.cron'
     QcStockService,
     WarehouseService,
     WarehouseSelectionService,
+    WarehouseStaffService,
     WmsLocationService,
     StockLayerService,
     WmsService,

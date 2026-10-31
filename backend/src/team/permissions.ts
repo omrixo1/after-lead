@@ -41,6 +41,14 @@ export const PERMISSIONS: PermissionDef[] = [
   // Inventaire & Mouvements
   { key: 'inventory.view', module: 'inventory', moduleLabel: 'Inventaire & Mouvements', label: 'Voir', description: 'Voir le stock et les mouvements.' },
   { key: 'inventory.adjust', module: 'inventory', moduleLabel: 'Inventaire & Mouvements', label: 'Ajuster le stock', description: 'Ajuster les quantités en stock.' },
+  // WMS
+  { key: 'wms.view', module: 'wms', moduleLabel: 'WMS', label: 'Voir', description: 'Voir les écrans entrepôt (emplacements, tâches).' },
+  { key: 'wms.putaway', module: 'wms', moduleLabel: 'WMS', label: 'Rangement', description: 'Confirmer le rangement (putaway).' },
+  { key: 'wms.pick', module: 'wms', moduleLabel: 'WMS', label: 'Préparation', description: 'Préparer les commandes (picking).' },
+  { key: 'wms.pack', module: 'wms', moduleLabel: 'WMS', label: 'Colisage', description: 'Vérifier le colisage.' },
+  { key: 'wms.labels', module: 'wms', moduleLabel: 'WMS', label: 'Étiquettes', description: 'Imprimer les étiquettes emplacement / produit.' },
+  { key: 'wms.move', module: 'wms', moduleLabel: 'WMS', label: 'Déplacer', description: 'Déplacer du stock entre emplacements.' },
+  { key: 'wms.counts', module: 'wms', moduleLabel: 'WMS', label: 'Inventaires', description: 'Lancer et valider les inventaires cycliques.' },
   // Livraison
   { key: 'delivery.view', module: 'delivery', moduleLabel: 'Livraison', label: 'Voir', description: 'Voir les réglages et écrans de livraison.' },
   { key: 'delivery.manage', module: 'delivery', moduleLabel: 'Livraison', label: 'Gérer', description: 'Gérer les transporteurs et expéditions.' },
