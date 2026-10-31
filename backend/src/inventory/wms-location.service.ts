@@ -81,6 +81,45 @@ export class WmsLocationService {
     return loc.id
   }
 
+  /** Emplacement zone Réception (RECV-IN) pour rangement. */
+  async ensureReceivingLocation(
+    tenantId: string,
+    warehouseId: string,
+    db: Tx | PrismaService = this.prisma,
+  ) {
+    await this.ensureZonesForWarehouse(tenantId, warehouseId, db)
+    const existing = await db.warehouseLocation.findUnique({
+      where: { warehouseId_code: { warehouseId, code: 'RECV-IN' } },
+    })
+    if (existing) return existing
+    const zone = await db.warehouseZone.findUnique({
+      where: { warehouseId_type: { warehouseId, type: 'RECEIVING' } },
+    })
+    if (!zone) throw new Error(`Zone RECEIVING manquante pour WH ${warehouseId}`)
+    return db.warehouseLocation.create({
+      data: {
+        tenantId,
+        warehouseId,
+        zoneId: zone.id,
+        code: 'RECV-IN',
+        barcode: `LOC-RECV-${warehouseId.slice(-6).toUpperCase()}`,
+        pickable: false,
+        active: true,
+        sortOrder: 0,
+        isDefault: false,
+      },
+    })
+  }
+
+  async receivingLocationId(
+    tenantId: string,
+    warehouseId: string,
+    db: Tx | PrismaService = this.prisma,
+  ): Promise<string> {
+    const loc = await this.ensureReceivingLocation(tenantId, warehouseId, db)
+    return loc.id
+  }
+
   /** Agrégat compartiments sur tous les emplacements d’un entrepôt. */
   async sumLevelsForWarehouse(
     variantId: string,

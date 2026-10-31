@@ -21,28 +21,7 @@ export class WmsPutawayService {
   ) {}
 
   async ensureReceivingLocation(tenantId: string, warehouseId: string) {
-    await this.locations.ensureZonesForWarehouse(tenantId, warehouseId)
-    const existing = await this.prisma.warehouseLocation.findUnique({
-      where: { warehouseId_code: { warehouseId, code: 'RECV-IN' } },
-    })
-    if (existing) return existing
-    const zone = await this.prisma.warehouseZone.findUnique({
-      where: { warehouseId_type: { warehouseId, type: 'RECEIVING' } },
-    })
-    if (!zone) throw new BadRequestException('Zone Réception manquante')
-    return this.prisma.warehouseLocation.create({
-      data: {
-        tenantId,
-        warehouseId,
-        zoneId: zone.id,
-        code: 'RECV-IN',
-        barcode: `LOC-RECV-${warehouseId.slice(-6).toUpperCase()}`,
-        pickable: false,
-        active: true,
-        sortOrder: 0,
-        isDefault: false,
-      },
-    })
+    return this.locations.ensureReceivingLocation(tenantId, warehouseId)
   }
 
   /** Suggère le premier emplacement STORAGE pickable (hors STOCK-GENERAL si d’autres existent). */
@@ -141,14 +120,35 @@ export class WmsPutawayService {
     })
     if (!task) throw new NotFoundException('Tâche de rangement introuvable')
     const variantIds = [...new Set(task.lines.map((l) => l.variantId))]
-    const variants = await this.prisma.variant.findMany({
-      where: { id: { in: variantIds } },
-      select: { id: true, title: true, sku: true, barcode: true },
-    })
+    const locIds = [
+      ...new Set(
+        task.lines.flatMap((l) =>
+          [l.fromLocationId, l.suggestedLocationId, l.toLocationId].filter(Boolean) as string[],
+        ),
+      ),
+    ]
+    const [variants, locations] = await Promise.all([
+      this.prisma.variant.findMany({
+        where: { id: { in: variantIds } },
+        select: { id: true, title: true, sku: true, barcode: true },
+      }),
+      this.prisma.warehouseLocation.findMany({
+        where: { id: { in: locIds } },
+        select: { id: true, code: true, barcode: true },
+      }),
+    ])
     const byId = new Map(variants.map((v) => [v.id, v]))
+    const locMap = new Map(locations.map((l) => [l.id, l]))
     return {
       ...task,
-      lines: task.lines.map((l) => ({ ...l, variant: byId.get(l.variantId) ?? null })),
+      lines: task.lines.map((l) => ({
+        ...l,
+        variant: byId.get(l.variantId) ?? null,
+        fromLocation: l.fromLocationId ? locMap.get(l.fromLocationId) ?? null : null,
+        suggestedLocation: l.suggestedLocationId
+          ? locMap.get(l.suggestedLocationId) ?? null
+          : null,
+      })),
     }
   }
 

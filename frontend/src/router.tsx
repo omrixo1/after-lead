@@ -85,6 +85,9 @@ const WmsPickPage = lazy(() =>
 const WmsPackPage = lazy(() =>
   import('@/pages/wms/WmsPackPage').then((m) => ({ default: m.WmsPackPage })),
 )
+const WmsPutawayPage = lazy(() =>
+  import('@/pages/wms/WmsPutawayPage').then((m) => ({ default: m.WmsPutawayPage })),
+)
 const CatalogSyncPage = lazy(() =>
   import('@/pages/products/CatalogSyncPage').then((m) => ({ default: m.CatalogSyncPage })),
 )
@@ -730,6 +733,26 @@ const router = createBrowserRouter([
                   <PermissionGate anyOf={['inventory.view', 'inventory.adjust']}>
                     <LazyOutlet fallback={<TableRouteFallback />}>
                       <WmsPackPage />
+                    </LazyOutlet>
+                  </PermissionGate>
+                ),
+              },
+              {
+                path: 'wms/putaway',
+                element: (
+                  <PermissionGate anyOf={['inventory.view', 'inventory.adjust']}>
+                    <LazyOutlet fallback={<TableRouteFallback />}>
+                      <WmsPutawayPage />
+                    </LazyOutlet>
+                  </PermissionGate>
+                ),
+              },
+              {
+                path: 'wms/putaway/:taskId',
+                element: (
+                  <PermissionGate anyOf={['inventory.view', 'inventory.adjust']}>
+                    <LazyOutlet fallback={<TableRouteFallback />}>
+                      <WmsPutawayPage />
                     </LazyOutlet>
                   </PermissionGate>
                 ),

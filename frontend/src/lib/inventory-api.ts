@@ -1165,6 +1165,8 @@ export type WmsPutawayTask = {
   id: string
   warehouseId: string
   status: string
+  sourceType?: string | null
+  sourceRef?: string | null
   lines: Array<{
     id: string
     variantId: string
@@ -1173,12 +1175,19 @@ export type WmsPutawayTask = {
     fromLocationId: string | null
     suggestedLocationId: string | null
     toLocationId: string | null
+    variant?: { id: string; title: string; sku: string | null; barcode: string | null } | null
+    fromLocation?: { id: string; code: string; barcode?: string | null } | null
+    suggestedLocation?: { id: string; code: string; barcode?: string | null } | null
   }>
 }
 
 export function fetchWmsPutawayTasks(token: string, warehouseId?: string) {
   const q = warehouseId ? `?warehouseId=${encodeURIComponent(warehouseId)}` : ''
   return apiFetch<WmsPutawayTask[]>(`/inventory/wms/putaway${q}`, { token })
+}
+
+export function fetchWmsPutawayTask(token: string, taskId: string) {
+  return apiFetch<WmsPutawayTask>(`/inventory/wms/putaway/${taskId}`, { token })
 }
 
 export function confirmWmsPutawayLine(

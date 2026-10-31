@@ -747,6 +747,8 @@ export class StockService {
     allowWhenChannelManaged?: boolean
     tx?: Tx
     skipPromote?: boolean
+    /** receive() crée une seule tâche après toutes les lignes. */
+    skipPutaway?: boolean
   }): Promise<{ onHand: number; warehouseId: string } | null> {
     if (!args.delta) return null
     if (!args.allowWhenChannelManaged) {
@@ -754,12 +756,27 @@ export class StockService {
     }
     const type =
       args.type === 'RECEIVE' ? InventoryMovementType.RECEIVE : InventoryMovementType.ADJUST
+    const settings = await this.inventorySettings.getSettings(args.tenantId)
     const run = async (tx: Tx) => {
       const wh = await this.resolveWarehouseId(args.tenantId, args.warehouseId, tx)
       if (wh.stockLocked && !args.allowWhenChannelManaged) {
         throw new BadRequestException('Cet entrepôt est géré par Shipper — stock non modifiable')
       }
-      const level = await this.lockLevel(tx, args.variantId, wh.id)
+      // WMS on + réception : stock land dans RECV-IN (sinon STOCK-GENERAL).
+      const useReceiving =
+        settings.wmsEnabled &&
+        type === InventoryMovementType.RECEIVE &&
+        args.delta > 0 &&
+        wh.kind === 'INTERNAL' &&
+        !wh.stockLocked
+      const level = useReceiving
+        ? await this.lockLevelAtLocation(
+            tx,
+            args.variantId,
+            await this.wmsLocations.receivingLocationId(args.tenantId, wh.id, tx),
+            wh.id,
+          )
+        : await this.lockLevel(tx, args.variantId, wh.id)
       await this.writeMovement(tx, {
         tenantId: args.tenantId,
         variantId: args.variantId,
@@ -795,10 +812,7 @@ export class StockService {
             warehouseId: wh.id,
             locationId: level.locationId,
             qty: args.delta,
-            sourceType:
-              type === InventoryMovementType.RECEIVE
-                ? 'RECEPTION'
-                : 'ADJUST',
+            sourceType: type === InventoryMovementType.RECEIVE ? 'RECEPTION' : 'ADJUST',
             sourceRef: args.reason,
           })
         } else {
@@ -812,13 +826,46 @@ export class StockService {
       } catch (e) {
         this.logger.warn(`StockLayer sync skipped: ${String(e)}`)
       }
-      return { onHand, warehouseId: wh.id }
+      return { onHand, warehouseId: wh.id, inboundReceiving: useReceiving }
     }
     const result = args.tx ? await run(args.tx) : await this.prisma.$transaction((tx) => run(tx))
+    if (result?.inboundReceiving && !args.skipPutaway) {
+      await this.maybeCreatePutawayAfterInbound(args.tenantId, result.warehouseId, args.actorUserId)
+    }
     if (!args.skipPromote && args.delta > 0) {
       await this.promoteAwaitingStockFifo(args.tenantId)
     }
-    return result
+    return result ? { onHand: result.onHand, warehouseId: result.warehouseId } : null
+  }
+
+  /** Crée une tâche de rangement si du stock attend en RECV-IN (WMS). */
+  private async maybeCreatePutawayAfterInbound(
+    tenantId: string,
+    warehouseId: string,
+    actorUserId?: string,
+  ) {
+    try {
+      const { WmsPutawayService } = await import('./wms-putaway.service')
+      // Résolution lazy via le conteneur Nest serait idéale ; ici on réutilise
+      // le service déjà enregistré en instanciant avec les deps déjà injectées.
+      const putaway = new WmsPutawayService(this.prisma, this.wmsLocations, {
+        moveStock: async () => {
+          throw new Error('unused')
+        },
+      } as never)
+      await putaway.createTask(tenantId, {
+        warehouseId,
+        sourceType: 'RECEPTION',
+        sourceRef: 'auto',
+        assignedUserId: actorUserId,
+      })
+    } catch (e) {
+      // Rien à ranger (RECV-IN vide) ou erreur non bloquante
+      const msg = e instanceof Error ? e.message : String(e)
+      if (!/Rien à ranger/i.test(msg)) {
+        this.logger.warn(`Auto putaway skipped: ${msg}`)
+      }
+    }
   }
 
   /**
@@ -916,19 +963,28 @@ export class StockService {
     /** Bypass lock (bascule source / mirror canal). */
     allowWhenChannelManaged?: boolean
   }) {
+    const warehouseIds = new Set<string>()
+    const isReceive = args.type !== 'ADJUST'
     for (const line of args.lines) {
       if (!line.qty) continue
-      await this.applyOnHandDelta({
+      const r = await this.applyOnHandDelta({
         tenantId: args.tenantId,
         variantId: line.variantId,
         delta: line.qty,
         reason: args.reason ?? (args.type === 'ADJUST' ? 'Ajustement' : 'Réception'),
         actorUserId: args.actorUserId,
-        type: args.type === 'ADJUST' ? 'ADJUST' : 'RECEIVE',
+        type: isReceive ? 'RECEIVE' : 'ADJUST',
         warehouseId: args.warehouseId,
         allowWhenChannelManaged: args.allowWhenChannelManaged,
         skipPromote: true,
+        skipPutaway: true,
       })
+      if (r) warehouseIds.add(r.warehouseId)
+    }
+    if (isReceive) {
+      for (const whId of warehouseIds) {
+        await this.maybeCreatePutawayAfterInbound(args.tenantId, whId, args.actorUserId)
+      }
     }
     await this.promoteAwaitingStockFifo(args.tenantId)
   }
@@ -945,11 +1001,26 @@ export class StockService {
     /** Si true, n’appelle pas promote (laisser le caller). */
     skipPromote?: boolean
   }) {
+    const settings = await this.inventorySettings.getSettings(args.tenantId)
+    let putawayWh: string | null = null
     const run = async (tx: Tx) => {
       const wh = args.warehouseId
         ? await this.resolveWarehouseId(args.tenantId, args.warehouseId, tx)
         : (await this.orderWarehouse(args.tenantId, args.orderId, tx)).warehouse
-      const level = await this.lockLevel(tx, args.variantId, wh.id)
+      const useReceiving =
+        settings.wmsEnabled &&
+        args.mode === 'RETURN_IN' &&
+        wh.kind === 'INTERNAL' &&
+        !wh.stockLocked
+      const level = useReceiving
+        ? await this.lockLevelAtLocation(
+            tx,
+            args.variantId,
+            await this.wmsLocations.receivingLocationId(args.tenantId, wh.id, tx),
+            wh.id,
+          )
+        : await this.lockLevel(tx, args.variantId, wh.id)
+      if (useReceiving) putawayWh = wh.id
       const type =
         args.mode === 'DAMAGED' ? InventoryMovementType.DAMAGED : InventoryMovementType.RETURN_IN
       const wrote = await this.writeMovement(tx, {
@@ -1003,6 +1074,9 @@ export class StockService {
       await run(args.tx)
     } else {
       await this.prisma.$transaction((tx) => run(tx))
+    }
+    if (putawayWh) {
+      await this.maybeCreatePutawayAfterInbound(args.tenantId, putawayWh, args.actorUserId)
     }
     if (!args.skipPromote && args.mode === 'RETURN_IN') {
       await this.promoteAwaitingStockFifo(args.tenantId)
