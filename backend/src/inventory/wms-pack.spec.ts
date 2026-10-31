@@ -40,8 +40,8 @@ describe('WmsPackService', () => {
 
   it('complete → PASSED quand scans complets', async () => {
     const lines = [
-      { id: 'l1', variantId: 'v1', qtyExpected: 2, qtyScanned: 2 },
-      { id: 'l2', variantId: 'v2', qtyExpected: 1, qtyScanned: 1 },
+      { id: 'l1', variantId: 'v1', qtyExpected: 2, qtyScanned: 2, missingReason: null },
+      { id: 'l2', variantId: 'v2', qtyExpected: 1, qtyScanned: 1, missingReason: null },
     ]
     const prisma = {
       packVerification: {
@@ -73,6 +73,67 @@ describe('WmsPackService', () => {
           { id: 'v1', title: 'A', sku: null, barcode: 'A1' },
           { id: 'v2', title: 'B', sku: null, barcode: 'B1' },
         ]),
+      },
+    }
+    const svc = new WmsPackService(prisma as never, {} as never, {} as never)
+    const res = await svc.complete('t1', 'o1')
+    expect(res.status).toBe(PackVerificationStatus.PASSED)
+  })
+
+  it('complete bloqué si manquant sans motif', async () => {
+    const lines = [
+      { id: 'l1', variantId: 'v1', qtyExpected: 2, qtyScanned: 1, missingReason: null },
+    ]
+    const prisma = {
+      packVerification: {
+        findUnique: jest.fn(async () => ({
+          id: 'pv1',
+          tenantId: 't1',
+          orderId: 'o1',
+          status: PackVerificationStatus.OPEN,
+          actorUserId: null,
+          createdAt: new Date(),
+          updatedAt: new Date(),
+          completedAt: null,
+          lines,
+        })),
+      },
+    }
+    const svc = new WmsPackService(prisma as never, {} as never, {} as never)
+    await expect(svc.complete('t1', 'o1')).rejects.toBeInstanceOf(BadRequestException)
+  })
+
+  it('complete → PASSED si manquant déclaré', async () => {
+    const lines = [
+      { id: 'l1', variantId: 'v1', qtyExpected: 2, qtyScanned: 1, missingReason: 'RUPTURE' },
+    ]
+    const prisma = {
+      packVerification: {
+        findUnique: jest.fn(async () => ({
+          id: 'pv1',
+          tenantId: 't1',
+          orderId: 'o1',
+          status: PackVerificationStatus.OPEN,
+          actorUserId: null,
+          createdAt: new Date(),
+          updatedAt: new Date(),
+          completedAt: null,
+          lines,
+        })),
+        update: jest.fn(async ({ data }: { data: { status: PackVerificationStatus } }) => ({
+          id: 'pv1',
+          tenantId: 't1',
+          orderId: 'o1',
+          status: data.status,
+          actorUserId: null,
+          createdAt: new Date(),
+          updatedAt: new Date(),
+          completedAt: new Date(),
+          lines,
+        })),
+      },
+      variant: {
+        findMany: jest.fn(async () => [{ id: 'v1', title: 'A', sku: null, barcode: 'A1' }]),
       },
     }
     const svc = new WmsPackService(prisma as never, {} as never, {} as never)

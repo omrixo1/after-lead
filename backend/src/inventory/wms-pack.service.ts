@@ -9,6 +9,9 @@ import { PrismaService } from '../prisma/prisma.service'
 import { InventorySettingsService } from './inventory-settings.service'
 import { WmsService } from './wms.service'
 
+export const PACK_MISSING_REASONS = ['RUPTURE', 'DAMAGED', 'NOT_FOUND'] as const
+export type PackMissingReason = (typeof PACK_MISSING_REASONS)[number]
+
 /**
  * Colisage (pack verification) : scanner chaque article avant
  * PACKING → READY_TO_SHIP quand `wmsPackVerify` est actif.
@@ -97,6 +100,9 @@ export class WmsPackService {
     return this.enrich(v)
   }
 
+  /**
+   * Scan article : retour structuré (wrong item → code WRONG_ITEM pour UI rouge + son).
+   */
   async scan(
     tenantId: string,
     orderId: string,
@@ -105,25 +111,46 @@ export class WmsPackService {
   ) {
     const v = await this.startOrGet(tenantId, orderId, actorUserId)
     if (v.status === PackVerificationStatus.PASSED) {
-      throw new BadRequestException('Vérification déjà validée')
+      return { ok: false as const, code: 'ALREADY_PASSED' as const, message: 'Vérification déjà validée', pack: v }
     }
     if (v.status === PackVerificationStatus.FAILED) {
-      throw new BadRequestException('Vérification en échec — réinitialisez')
+      return {
+        ok: false as const,
+        code: 'FAILED' as const,
+        message: 'Vérification en échec — réinitialisez',
+        pack: v,
+      }
     }
     const variant = await this.wms.resolveBarcode(tenantId, raw)
-    if (!variant) throw new BadRequestException('Code-barres inconnu')
+    if (!variant) {
+      return {
+        ok: false as const,
+        code: 'UNKNOWN_BARCODE' as const,
+        message: 'Code-barres inconnu',
+        pack: v,
+      }
+    }
     const line = v.lines.find((l) => l.variantId === variant.id)
     if (!line) {
-      throw new BadRequestException(
-        `Article « ${variant.title} » n’appartient pas à cette commande`,
-      )
+      return {
+        ok: false as const,
+        code: 'WRONG_ITEM' as const,
+        message: `Article « ${variant.title} » n’appartient pas à cette commande`,
+        variant: { id: variant.id, title: variant.title, sku: variant.sku, barcode: variant.barcode },
+        pack: v,
+      }
     }
     if (line.qtyScanned >= line.qtyExpected) {
-      throw new BadRequestException('Quantité déjà complète pour cet article')
+      return {
+        ok: false as const,
+        code: 'ALREADY_COMPLETE' as const,
+        message: 'Quantité déjà complète pour cet article',
+        pack: v,
+      }
     }
     await this.prisma.packVerificationLine.update({
       where: { id: line.id },
-      data: { qtyScanned: line.qtyScanned + 1 },
+      data: { qtyScanned: line.qtyScanned + 1, missingReason: null },
     })
     if (actorUserId) {
       await this.prisma.packVerification.update({
@@ -131,12 +158,39 @@ export class WmsPackService {
         data: { actorUserId },
       })
     }
+    const pack = await this.get(tenantId, orderId)
+    return { ok: true as const, code: 'OK' as const, message: 'Scan OK', pack }
+  }
+
+  /** Déclare un manquant avec motif structuré (bloque la clôture sinon). */
+  async markMissing(
+    tenantId: string,
+    orderId: string,
+    args: { lineId: string; reason: PackMissingReason },
+  ) {
+    if (!PACK_MISSING_REASONS.includes(args.reason)) {
+      throw new BadRequestException('Motif invalide (RUPTURE | DAMAGED | NOT_FOUND)')
+    }
+    const v = await this.prisma.packVerification.findUnique({
+      where: { tenantId_orderId: { tenantId, orderId } },
+      include: { lines: true },
+    })
+    if (!v) throw new NotFoundException('Vérification introuvable')
+    const line = v.lines.find((l) => l.id === args.lineId)
+    if (!line) throw new NotFoundException('Ligne introuvable')
+    if (line.qtyScanned >= line.qtyExpected) {
+      throw new BadRequestException('Ligne déjà complète')
+    }
+    await this.prisma.packVerificationLine.update({
+      where: { id: line.id },
+      data: { missingReason: args.reason },
+    })
     return this.get(tenantId, orderId)
   }
 
   /**
-   * Clôture : PASSED si toutes les lignes matchent, sinon FAILED.
-   * Ne transitionne pas le statut commande (markPacked / UI le fait après).
+   * Clôture : PASSED si chaque ligne est complète OU a un missingReason.
+   * Sans motif sur un manquant → bloqué (BAD_REQUEST).
    */
   async complete(tenantId: string, orderId: string, actorUserId?: string) {
     const v = await this.prisma.packVerification.findUnique({
@@ -146,10 +200,19 @@ export class WmsPackService {
     if (!v) throw new NotFoundException('Vérification introuvable')
     if (v.status === PackVerificationStatus.PASSED) return this.enrich(v)
 
-    const ok = v.lines.every((l) => l.qtyScanned === l.qtyExpected)
+    const unresolved = v.lines.filter(
+      (l) => l.qtyScanned < l.qtyExpected && !l.missingReason,
+    )
+    if (unresolved.length) {
+      throw new BadRequestException({
+        message: 'Articles manquants — indiquez un motif (rupture, endommagé, introuvable)',
+        code: 'MISSING_REASON_REQUIRED',
+        lineIds: unresolved.map((l) => l.id),
+      })
+    }
+
     const over = v.lines.some((l) => l.qtyScanned > l.qtyExpected)
-    const status =
-      ok && !over ? PackVerificationStatus.PASSED : PackVerificationStatus.FAILED
+    const status = over ? PackVerificationStatus.FAILED : PackVerificationStatus.PASSED
 
     const updated = await this.prisma.packVerification.update({
       where: { id: v.id },
@@ -171,7 +234,7 @@ export class WmsPackService {
     if (!v) throw new NotFoundException('Vérification introuvable')
     await this.prisma.packVerificationLine.updateMany({
       where: { verificationId: v.id },
-      data: { qtyScanned: 0 },
+      data: { qtyScanned: 0, missingReason: null },
     })
     const updated = await this.prisma.packVerification.update({
       where: { id: v.id },
@@ -199,6 +262,7 @@ export class WmsPackService {
         variantId: string
         qtyExpected: number
         qtyScanned: number
+        missingReason?: string | null
       }>
     },
   ) {
@@ -207,7 +271,9 @@ export class WmsPackService {
       select: { id: true, title: true, sku: true, barcode: true },
     })
     const map = new Map(variants.map((x) => [x.id, x]))
-    const allDone = v.lines.every((l) => l.qtyScanned >= l.qtyExpected)
+    const allDone = v.lines.every(
+      (l) => l.qtyScanned >= l.qtyExpected || Boolean(l.missingReason),
+    )
     return {
       ...v,
       allDone,

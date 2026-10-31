@@ -6,12 +6,20 @@ import { useAuth } from '@/auth/auth-context'
 import { Button } from '@/components/ui/button'
 import {
   completeWmsPack,
+  markWmsPackMissing,
   resetWmsPack,
   scanWmsPack,
   startWmsPack,
   type WmsPackVerification,
 } from '@/lib/inventory-api'
+import { scanBeep } from '@/lib/scan-sounds'
 import { cn } from '@/lib/utils'
+
+const MISSING_LABELS = {
+  RUPTURE: 'Rupture',
+  DAMAGED: 'Endommagé',
+  NOT_FOUND: 'Introuvable',
+} as const
 
 /**
  * Station colisage : scanner chaque article de la commande
@@ -27,6 +35,7 @@ export function WmsPackPage() {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [okMsg, setOkMsg] = useState<string | null>(null)
+  const [wrongFlash, setWrongFlash] = useState(false)
 
   const load = useCallback(
     async (id: string) => {
@@ -56,13 +65,35 @@ export function WmsPackPage() {
     setBusy(true)
     setError(null)
     setOkMsg(null)
+    setWrongFlash(false)
     try {
-      const v = await scanWmsPack(token, orderId, scan.trim())
-      setPack(v)
+      const res = await scanWmsPack(token, orderId, scan.trim())
+      setPack(res.pack)
       setScan('')
-      setOkMsg('Scan OK')
+      if (res.ok) {
+        scanBeep('ok')
+        setOkMsg('Scan OK')
+      } else {
+        scanBeep('err')
+        setWrongFlash(res.code === 'WRONG_ITEM')
+        setError(res.message)
+      }
     } catch (e) {
+      scanBeep('err')
       setError(e instanceof Error ? e.message : 'Scan refusé')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const onMissing = async (lineId: string, reason: keyof typeof MISSING_LABELS) => {
+    if (!token || !orderId) return
+    setBusy(true)
+    try {
+      setPack(await markWmsPackMissing(token, orderId, lineId, reason))
+      setOkMsg(`Manquant : ${MISSING_LABELS[reason]}`)
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Erreur manquant')
     } finally {
       setBusy(false)
     }
@@ -71,11 +102,19 @@ export function WmsPackPage() {
   const onComplete = async () => {
     if (!token || !orderId) return
     setBusy(true)
+    setError(null)
     try {
       const v = await completeWmsPack(token, orderId)
       setPack(v)
-      setOkMsg(v.status === 'PASSED' ? 'Colisage validé' : 'Échec — quantités incorrectes')
+      if (v.status === 'PASSED') {
+        scanBeep('ok')
+        setOkMsg('Colisage validé')
+      } else {
+        scanBeep('err')
+        setOkMsg('Échec — quantités incorrectes')
+      }
     } catch (e) {
+      scanBeep('warn')
       setError(e instanceof Error ? e.message : 'Erreur clôture')
     } finally {
       setBusy(false)
@@ -98,135 +137,131 @@ export function WmsPackPage() {
   return (
     <div className="mx-auto flex min-h-[100dvh] max-w-lg flex-col bg-background px-4 pb-8 pt-4">
       <header className="mb-4">
+        <Button variant="ghost" size="sm" asChild className="-ml-2 mb-1">
+          <Link to="/app/orders?stage=packing">← En préparation</Link>
+        </Button>
         <h1 className="text-lg font-semibold tracking-tight">Colisage</h1>
-        <p className="text-xs text-muted-foreground">
-          Vérifiez chaque article · Réception → … → Colisage → Lot → Expédition
-        </p>
+        <p className="text-xs text-muted-foreground">Scan bordereau → checklist articles</p>
       </header>
 
-      <form
-        className="mb-4 flex gap-2"
-        onSubmit={(e) => {
-          e.preventDefault()
-          if (inputOrder.trim()) void load(inputOrder.trim())
-        }}
-      >
-        <input
-          className="h-11 flex-1 rounded-md border bg-background px-3 text-base"
-          placeholder="ID commande…"
-          value={inputOrder}
-          onChange={(e) => setInputOrder(e.target.value)}
-        />
-        <Button type="submit" disabled={busy}>
-          Ouvrir
-        </Button>
-      </form>
+      {!orderId ? (
+        <div className="flex gap-2">
+          <input
+            className="h-11 flex-1 rounded-md border bg-background px-3"
+            placeholder="ID / réf commande"
+            value={inputOrder}
+            onChange={(e) => setInputOrder(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && inputOrder.trim()) void load(inputOrder.trim())
+            }}
+          />
+          <Button disabled={busy || !inputOrder.trim()} onClick={() => void load(inputOrder.trim())}>
+            Ouvrir
+          </Button>
+        </div>
+      ) : null}
 
       {error ? (
-        <p className="mb-3 rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive">
+        <p
+          className={cn(
+            'mb-3 rounded-md border px-3 py-2 text-sm',
+            wrongFlash
+              ? 'border-red-600 bg-red-600 text-white'
+              : 'border-destructive/40 bg-destructive/10 text-destructive',
+          )}
+        >
           {error}
         </p>
       ) : null}
       {okMsg ? (
-        <p className="mb-3 rounded-md border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-sm text-emerald-800 dark:text-emerald-100">
+        <p className="mb-3 rounded-md border border-emerald-500/40 bg-emerald-500/10 px-3 py-2 text-sm text-emerald-800 dark:text-emerald-200">
           {okMsg}
         </p>
       ) : null}
 
-      {busy && !pack ? (
-        <div className="flex flex-1 items-center justify-center">
-          <Loader2 className="size-6 animate-spin text-muted-foreground" />
-        </div>
-      ) : pack ? (
+      {pack ? (
         <div className="flex flex-1 flex-col gap-4">
-          <div className="flex items-center justify-between text-sm">
-            <span className="font-mono text-muted-foreground">{pack.orderId.slice(-8)}</span>
-            <span
-              className={cn(
-                'rounded-full px-2 py-0.5 text-xs font-medium',
-                pack.status === 'PASSED' && 'bg-emerald-500/15 text-emerald-700',
-                pack.status === 'FAILED' && 'bg-destructive/15 text-destructive',
-                pack.status === 'OPEN' && 'bg-muted text-muted-foreground',
-              )}
-            >
-              {pack.status}
-            </span>
+          <div className="relative">
+            <ScanBarcode className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+            <input
+              className="h-12 w-full rounded-md border bg-background pl-9 pr-3 text-base"
+              placeholder="Scanner article…"
+              value={scan}
+              onChange={(e) => setScan(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') void onScan()
+              }}
+              autoFocus
+              disabled={pack.status === 'PASSED'}
+            />
           </div>
-
-          {pack.status === 'OPEN' ? (
-            <div className="relative">
-              <ScanBarcode className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-              <input
-                className="h-12 w-full rounded-md border bg-background pl-9 pr-3 text-base"
-                placeholder="Scanner article…"
-                value={scan}
-                onChange={(e) => setScan(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter') void onScan()
-                }}
-                autoFocus
-                disabled={busy}
-              />
-            </div>
-          ) : null}
 
           <ul className="space-y-2">
             {pack.lines.map((l) => {
-              const done = l.qtyScanned >= l.qtyExpected
+              const done = l.qtyScanned >= l.qtyExpected || Boolean(l.missingReason)
               return (
                 <li
                   key={l.id}
                   className={cn(
-                    'flex items-center justify-between rounded-lg border px-3 py-3 text-sm',
-                    done && 'border-emerald-500/40 bg-emerald-500/5',
+                    'rounded-lg border px-3 py-3 text-sm',
+                    done ? 'bg-emerald-500/10' : 'bg-card',
                   )}
                 >
-                  <div className="min-w-0">
-                    <p className="truncate font-medium">{l.variant?.title ?? l.variantId}</p>
-                    <p className="text-xs text-muted-foreground">
-                      {l.variant?.sku ?? l.variant?.barcode ?? ''}
-                    </p>
+                  <div className="flex justify-between gap-2">
+                    <span className="font-medium">{l.variant?.title ?? l.variantId}</span>
+                    <span className="font-mono">
+                      {l.qtyScanned}/{l.qtyExpected}
+                    </span>
                   </div>
-                  <span className="font-mono tabular-nums">
-                    {l.qtyScanned}/{l.qtyExpected}
-                    {done ? <Check className="ml-1 inline size-4 text-emerald-600" /> : null}
-                  </span>
+                  {l.missingReason ? (
+                    <p className="mt-1 text-xs text-amber-800 dark:text-amber-200">
+                      Manquant ·{' '}
+                      {MISSING_LABELS[l.missingReason as keyof typeof MISSING_LABELS] ??
+                        l.missingReason}
+                    </p>
+                  ) : null}
+                  {!done ? (
+                    <div className="mt-2 flex flex-wrap gap-1">
+                      {(Object.keys(MISSING_LABELS) as Array<keyof typeof MISSING_LABELS>).map(
+                        (r) => (
+                          <Button
+                            key={r}
+                            size="sm"
+                            variant="outline"
+                            disabled={busy}
+                            onClick={() => void onMissing(l.id, r)}
+                          >
+                            {MISSING_LABELS[r]}
+                          </Button>
+                        ),
+                      )}
+                    </div>
+                  ) : null}
                 </li>
               )
             })}
           </ul>
 
-          <div className="mt-auto flex flex-col gap-2">
-            {pack.status === 'OPEN' ? (
-              <Button
-                size="lg"
-                disabled={busy || !pack.allDone}
-                onClick={() => void onComplete()}
-              >
-                Valider le colisage
-              </Button>
-            ) : null}
-            {pack.status === 'PASSED' ? (
-              <p className="text-center text-sm text-emerald-700 dark:text-emerald-200">
-                Commande prête pour Lot / Expédition
-              </p>
-            ) : null}
-            {pack.status !== 'OPEN' ? (
-              <Button variant="outline" disabled={busy} onClick={() => void onReset()}>
-                <RotateCcw className="size-4" />
-                Recommencer
-              </Button>
-            ) : null}
-            <Button variant="ghost" asChild>
-              <Link to="/app/orders">Retour commandes</Link>
+          <div className="flex gap-2">
+            <Button
+              className="flex-1"
+              disabled={busy || pack.status === 'PASSED' || !pack.allDone}
+              onClick={() => void onComplete()}
+            >
+              {busy ? <Loader2 className="size-4 animate-spin" /> : <Check className="size-4" />}
+              Valider colisage
+            </Button>
+            <Button variant="outline" disabled={busy} onClick={() => void onReset()}>
+              <RotateCcw className="size-4" />
             </Button>
           </div>
+          {pack.status === 'PASSED' ? (
+            <p className="text-center text-sm font-medium text-emerald-700 dark:text-emerald-300">
+              PASSED — prêt pour le lot / Prêt à expédier
+            </p>
+          ) : null}
         </div>
-      ) : (
-        <p className="text-center text-sm text-muted-foreground">
-          Saisissez ou scannez l’ID commande pour démarrer.
-        </p>
-      )}
+      ) : null}
     </div>
   )
 }

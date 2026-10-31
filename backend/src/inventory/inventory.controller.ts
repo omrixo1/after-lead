@@ -366,6 +366,21 @@ export class InventoryController {
   }
 
   @RequirePermission('inventory.adjust')
+  @Post('wms/pack/:orderId/lines/:lineId/missing')
+  @TenantRoles(...WMS_FLOOR)
+  async wmsPackMissing(
+    @Req() req: AuthedRequest,
+    @Param('orderId') orderId: string,
+    @Param('lineId') lineId: string,
+    @Body() body: { reason?: string },
+  ) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    const reason = body.reason as 'RUPTURE' | 'DAMAGED' | 'NOT_FOUND' | undefined
+    if (!reason) throw new BadRequestException('reason requis (RUPTURE|DAMAGED|NOT_FOUND)')
+    return this.wmsPack.markMissing(tenantId, orderId, { lineId, reason })
+  }
+
+  @RequirePermission('inventory.adjust')
   @Post('wms/pack/:orderId/reset')
   @TenantRoles(...WMS_FLOOR)
   async wmsPackReset(@Req() req: AuthedRequest, @Param('orderId') orderId: string) {

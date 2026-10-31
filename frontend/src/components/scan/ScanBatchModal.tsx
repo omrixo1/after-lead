@@ -20,6 +20,14 @@ import {
 } from '@/components/scan/parse-scan-raw'
 import { ScanModalErrorBoundary } from '@/components/scan/ScanModalErrorBoundary'
 import { useScanWedge } from '@/components/scan/useScanWedge'
+import {
+  completeWmsPack,
+  fetchInventorySettings,
+  markWmsPackMissing,
+  scanWmsPack,
+  startWmsPack,
+  type WmsPackVerification,
+} from '@/lib/inventory-api'
 import { scanBeep } from '@/lib/scan-sounds'
 import { printLabelsPayload } from '@/print/run-print'
 import {
@@ -152,11 +160,29 @@ export function ScanBatchModal({
     orderIds: string[]
   } | null>(null)
   const seededLotRef = useRef<string | null>(null)
+  const [packVerifyEnabled, setPackVerifyEnabled] = useState(false)
+  const [activePack, setActivePack] = useState<WmsPackVerification | null>(null)
+  const [activePackOrder, setActivePackOrder] = useState<ScanVerifyResult | null>(null)
+  const [packWrong, setPackWrong] = useState(false)
 
   useEffect(() => {
     if (!open || !token) return
     if (mode !== 'pack' && mode !== 'manifest') return
     let cancelled = false
+    if (mode === 'pack') {
+      void fetchInventorySettings(token)
+        .then((s) => {
+          if (cancelled) return
+          setPackVerifyEnabled(Boolean(s.wmsEnabled && s.wmsPackVerify))
+        })
+        .catch(() => {
+          if (!cancelled) setPackVerifyEnabled(false)
+        })
+    } else {
+      setPackVerifyEnabled(false)
+      setActivePack(null)
+      setActivePackOrder(null)
+    }
     void fetchShippingSettings(token)
       .then((s) => {
         if (cancelled) return
@@ -395,6 +421,41 @@ export function ScanBatchModal({
       lastDecodedRef.current = { key: dedupeKey, at: now }
       setBusy(true)
       try {
+        // Colisage WMS en cours : les scans suivants sont des articles.
+        if (mode === 'pack' && packVerifyEnabled && activePack && activePackOrder?.orderId) {
+          const scanRes = await scanWmsPack(token, activePackOrder.orderId, raw)
+          setActivePack(scanRes.pack)
+          if (scanRes.ok) {
+            scanBeep('ok')
+            setFlashZone('ok')
+            setPackWrong(false)
+            setStatusMsg(scanRes.message)
+            if (scanRes.pack.allDone) {
+              try {
+                const done = await completeWmsPack(token, activePackOrder.orderId)
+                setActivePack(done)
+                if (done.status === 'PASSED') {
+                  addOrFlash(activePackOrder)
+                  setActivePack(null)
+                  setActivePackOrder(null)
+                  setStatusMsg('Colisage OK — ajouté au lot')
+                  scanBeep('ok')
+                }
+              } catch (e) {
+                setStatusMsg(e instanceof Error ? e.message : 'Clôture colisage refusée')
+                scanBeep('warn')
+                setFlashZone('warn')
+              }
+            }
+          } else {
+            scanBeep('err')
+            setFlashZone('err')
+            setPackWrong(scanRes.code === 'WRONG_ITEM')
+            setStatusMsg(scanRes.message)
+          }
+          return
+        }
+
         // Mode vérification contenu d’un lot : on accumulate les scans commande.
         if (mode === 'manifest' && verifyLotId && !parsed.lotToken) {
           const res = await verifyScan(token, { raw, context: mode })
@@ -412,6 +473,34 @@ export function ScanBatchModal({
         }
 
         const res = await verifyScan(token, { raw, context: mode })
+
+        // En préparation + pack verify : bordereau → checklist articles avant lot.
+        if (
+          mode === 'pack' &&
+          packVerifyEnabled &&
+          res.verification === 'ok' &&
+          res.orderId
+        ) {
+          try {
+            const pack = await startWmsPack(token, res.orderId)
+            if (pack.status === 'PASSED') {
+              addOrFlash(res)
+              return
+            }
+            setActivePack(pack)
+            setActivePackOrder(res)
+            setPackWrong(false)
+            scanBeep('ok')
+            setFlashZone('ok')
+            setStatusMsg(
+              `Colisage · ${res.externalNumber || res.orderId.slice(-6)} — scannez les articles`,
+            )
+            return
+          } catch (e) {
+            // WMS off / erreur → flux scan classique.
+            if (import.meta.env.DEV) console.warn('[pack start]', e)
+          }
+        }
 
         // Manifeste : QR lot → ajoute toutes les commandes immédiatement.
         if (mode === 'manifest' && res.verification === 'lot' && res.lotId && manifestId) {
@@ -476,7 +565,19 @@ export function ScanBatchModal({
         setBusy(false)
       }
     },
-    [addOrFlash, mode, open, token, manifestId, verifyLotId, onApplied, onRowsChange],
+    [
+      addOrFlash,
+      mode,
+      open,
+      token,
+      manifestId,
+      verifyLotId,
+      onApplied,
+      onRowsChange,
+      packVerifyEnabled,
+      activePack,
+      activePackOrder,
+    ],
   )
 
   processRawRef.current = processRaw
@@ -894,7 +995,16 @@ export function ScanBatchModal({
             !flashZone && 'bg-neutral-50 dark:bg-white/[0.03]',
           )}
         >
-          <p className="text-[18px] font-semibold text-neutral-900 dark:text-neutral-50">{statusMsg}</p>
+          <p
+            className={cn(
+              'text-[18px] font-semibold',
+              packWrong
+                ? 'text-red-700 dark:text-red-300'
+                : 'text-neutral-900 dark:text-neutral-50',
+            )}
+          >
+            {statusMsg}
+          </p>
           <p className="mt-1 text-[12px] text-neutral-500">
             Douchette active — pas besoin de cliquer dans un champ
           </p>
@@ -907,6 +1017,104 @@ export function ScanBatchModal({
             className="mx-auto mt-3 max-w-sm overflow-hidden rounded-xl bg-black"
           />
         </div>
+
+        {mode === 'pack' && activePack && activePackOrder ? (
+          <div className="shrink-0 border-b border-neutral-200 bg-white px-4 py-3 dark:border-white/10 dark:bg-[#141414]">
+            <div className="mb-2 flex items-center justify-between gap-2">
+              <p className="text-[13px] font-semibold">
+                Checklist colisage ·{' '}
+                {activePackOrder.externalNumber || activePackOrder.orderId?.slice(-6)}
+              </p>
+              <button
+                type="button"
+                className="text-[12px] text-neutral-500 underline"
+                onClick={() => {
+                  setActivePack(null)
+                  setActivePackOrder(null)
+                  setPackWrong(false)
+                  setStatusMsg('Scannez les colis…')
+                }}
+              >
+                Annuler
+              </button>
+            </div>
+            <ul className="max-h-40 space-y-1.5 overflow-auto">
+              {activePack.lines.map((l) => {
+                const done = l.qtyScanned >= l.qtyExpected || Boolean(l.missingReason)
+                return (
+                  <li
+                    key={l.id}
+                    className={cn(
+                      'flex flex-wrap items-center justify-between gap-2 rounded-md px-2 py-1.5 text-[12px]',
+                      done ? 'bg-emerald-50 dark:bg-emerald-950/30' : 'bg-neutral-50 dark:bg-white/5',
+                    )}
+                  >
+                    <span className="min-w-0 flex-1 truncate font-medium">
+                      {l.variant?.title ?? l.variantId}
+                    </span>
+                    <span className="font-mono tabular-nums">
+                      {l.qtyScanned}/{l.qtyExpected}
+                    </span>
+                    {!done && token ? (
+                      <span className="flex gap-1">
+                        {(
+                          [
+                            ['RUPTURE', 'Rupture'],
+                            ['DAMAGED', 'Endommagé'],
+                            ['NOT_FOUND', 'Introuvable'],
+                          ] as const
+                        ).map(([code, label]) => (
+                          <button
+                            key={code}
+                            type="button"
+                            className="rounded border border-neutral-200 px-1.5 py-0.5 text-[10px] dark:border-white/10"
+                            disabled={busy}
+                            onClick={() => {
+                              if (!activePackOrder.orderId) return
+                              void markWmsPackMissing(
+                                token,
+                                activePackOrder.orderId,
+                                l.id,
+                                code,
+                              )
+                                .then(async (pack) => {
+                                  setActivePack(pack)
+                                  if (pack.allDone) {
+                                    const donePack = await completeWmsPack(
+                                      token,
+                                      activePackOrder.orderId!,
+                                    )
+                                    setActivePack(donePack)
+                                    if (donePack.status === 'PASSED') {
+                                      addOrFlash(activePackOrder)
+                                      setActivePack(null)
+                                      setActivePackOrder(null)
+                                      setStatusMsg('Colisage OK — ajouté au lot')
+                                      scanBeep('ok')
+                                    }
+                                  }
+                                })
+                                .catch((e) => {
+                                  setStatusMsg(
+                                    e instanceof Error ? e.message : 'Motif manquant refusé',
+                                  )
+                                  scanBeep('err')
+                                })
+                            }}
+                          >
+                            {label}
+                          </button>
+                        ))}
+                      </span>
+                    ) : l.missingReason ? (
+                      <span className="text-amber-700 dark:text-amber-300">{l.missingReason}</span>
+                    ) : null}
+                  </li>
+                )
+              })}
+            </ul>
+          </div>
+        ) : null}
 
         {/* Table */}
         <div className="min-h-0 flex-1 overflow-auto">

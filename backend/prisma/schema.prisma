@@ -2095,6 +2095,8 @@ model PackVerificationLine {
   variantId     String
   qtyExpected   Int
   qtyScanned    Int              @default(0)
+  /// Manquant déclaré : RUPTURE | DAMAGED | NOT_FOUND
+  missingReason String?
   createdAt     DateTime         @default(now())
 
   @@unique([verificationId, variantId])

@@ -1244,6 +1244,7 @@ export type WmsPackLine = {
   variantId: string
   qtyExpected: number
   qtyScanned: number
+  missingReason?: string | null
   variant: { id: string; title: string; sku: string | null; barcode: string | null } | null
 }
 
@@ -1253,6 +1254,14 @@ export type WmsPackVerification = {
   status: 'OPEN' | 'PASSED' | 'FAILED' | 'CANCELLED'
   allDone: boolean
   lines: WmsPackLine[]
+}
+
+export type WmsPackScanResult = {
+  ok: boolean
+  code: string
+  message: string
+  pack: WmsPackVerification
+  variant?: { id: string; title: string; sku: string | null; barcode: string | null }
 }
 
 export function startWmsPack(token: string, orderId: string) {
@@ -1267,7 +1276,7 @@ export function fetchWmsPack(token: string, orderId: string) {
 }
 
 export function scanWmsPack(token: string, orderId: string, code: string) {
-  return apiFetch<WmsPackVerification>(`/inventory/wms/pack/${orderId}/scan`, {
+  return apiFetch<WmsPackScanResult>(`/inventory/wms/pack/${orderId}/scan`, {
     method: 'POST',
     token,
     body: JSON.stringify({ code }),
@@ -1279,6 +1288,22 @@ export function completeWmsPack(token: string, orderId: string) {
     method: 'POST',
     token,
   })
+}
+
+export function markWmsPackMissing(
+  token: string,
+  orderId: string,
+  lineId: string,
+  reason: 'RUPTURE' | 'DAMAGED' | 'NOT_FOUND',
+) {
+  return apiFetch<WmsPackVerification>(
+    `/inventory/wms/pack/${orderId}/lines/${lineId}/missing`,
+    {
+      method: 'POST',
+      token,
+      body: JSON.stringify({ reason }),
+    },
+  )
 }
 
 export function resetWmsPack(token: string, orderId: string) {
