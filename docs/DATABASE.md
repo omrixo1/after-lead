@@ -13,7 +13,7 @@ Nest refuse de démarrer si `DATABASE_URL` / `DIRECT_URL` pointe hors `localhost
 #    APP_CREDENTIALS_ENCRYPTION_KEY, OAUTH_STATE_SECRET  (identiques au serveur)
 #    (fallback URLs : backend/.env.supabase)
 npm run db:use-supabase   # backup .env, ALLOW_REMOTE_DB=1, DISABLE_BACKGROUND_JOBS=true
-# Redémarrer API + Vite — bannière rouge « Connecté à la base PRODUCTION »
+# Redémarrer l’API
 
 npm run db:use-local      # retour Docker local
 ```

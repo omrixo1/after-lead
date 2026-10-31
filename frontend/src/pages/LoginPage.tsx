@@ -1,5 +1,5 @@
 import { Eye, EyeOff, Loader2 } from 'lucide-react'
-import { useRef, useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import { Navigate, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 
 import { homePathForUser } from '@/auth/access'
@@ -90,11 +90,15 @@ const pageBg =
   'radial-gradient(ellipse 70% 55% at 50% 42%, #1f1612 0%, #120e0c 48%, #0a0a0a 78%, #000000 100%)'
 
 const fieldLabelClass = 'text-[13px] font-medium tracking-[-0.01em] text-[#404040]'
+/** Carte auth = îlot clair : neutraliser les variants `dark:` de Input (sinon champs noirs). */
 const fieldInputClass = cn(
   'h-12 rounded-2xl border-[#e2e2e2] bg-[#fafafa] text-[15px] text-[#1a1a1a] placeholder:text-[#a3a3a3] shadow-none',
   'transition-[border-color,background-color,box-shadow] duration-200',
   'hover:border-[#d0d0d0] hover:bg-white',
   'focus-visible:border-[var(--brand-orange)] focus-visible:bg-white focus-visible:ring-4 focus-visible:ring-[color-mix(in_srgb,var(--brand-orange)_18%,transparent)]',
+  'dark:border-[#e2e2e2] dark:bg-[#fafafa] dark:text-[#1a1a1a] dark:placeholder:text-[#a3a3a3]',
+  'dark:hover:border-[#d0d0d0] dark:hover:bg-white',
+  'dark:focus-visible:border-[var(--brand-orange)] dark:focus-visible:bg-white dark:focus-visible:ring-[color-mix(in_srgb,var(--brand-orange)_18%,transparent)]',
 )
 
 const authSubmitButtonClass = cn(
@@ -106,6 +110,14 @@ const authSubmitButtonClass = cn(
   'active:scale-[0.985]',
   'focus-visible:ring-4 focus-visible:ring-[color-mix(in_srgb,var(--brand-orange)_28%,transparent)]',
   'disabled:opacity-45 disabled:shadow-none',
+  // Bouton CTA volontairement sombre même sous html.dark
+  'dark:bg-[#141414] dark:text-white dark:hover:bg-[#222] dark:hover:text-white',
+)
+
+const authOutlineButtonClass = cn(
+  'h-12 w-full gap-3 rounded-2xl border-[#e2e2e2] bg-white text-[14px] font-semibold tracking-[-0.01em] text-[#1a1a1a]',
+  'hover:bg-[#fafafa] hover:text-[#1a1a1a]',
+  'dark:border-[#e2e2e2] dark:bg-white dark:text-[#1a1a1a] dark:hover:bg-[#fafafa] dark:hover:text-[#1a1a1a]',
 )
 
 function SocialAuthButtons({ action }: { action: 'Sign in' | 'Sign up' }) {
@@ -120,10 +132,7 @@ function SocialAuthButtons({ action }: { action: 'Sign in' | 'Sign up' }) {
         type="button"
         variant="outline"
         onClick={handleGoogle}
-        className={cn(
-          'h-12 w-full gap-3 rounded-2xl border-[#e2e2e2] bg-white text-[14px] font-semibold tracking-[-0.01em] text-[#1a1a1a]',
-          'hover:bg-[#fafafa] hover:text-[#1a1a1a]',
-        )}
+        className={authOutlineButtonClass}
       >
         <GoogleIcon />
         {action} with Google
@@ -185,6 +194,20 @@ export function LoginPage() {
   const [submitting, setSubmitting] = useState(false)
   const [legalDoc, setLegalDoc] = useState<LoginLegalDoc | null>(null)
   const turnstileRef = useRef<AuthTurnstileFieldHandle>(null)
+
+  // La carte login est un îlot clair sur fond sombre custom. Si html.dark est actif
+  // (thème app), les variants dark: de Input/Button noircissent champs et Google.
+  useLayoutEffect(() => {
+    const root = document.documentElement
+    const wasDark = root.classList.contains('dark')
+    const prevScheme = root.style.colorScheme
+    root.classList.remove('dark')
+    root.style.colorScheme = 'light'
+    return () => {
+      if (wasDark) root.classList.add('dark')
+      root.style.colorScheme = prevScheme
+    }
+  }, [])
 
   function resetTurnstile() {
     setTurnstileToken(null)

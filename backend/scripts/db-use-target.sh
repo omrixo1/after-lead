@@ -42,9 +42,6 @@ if [[ -z "$SUPA_DIRECT" || "$SUPA_DIRECT" == *"CHANGE_ME"* || "$SUPA_DIRECT" == 
   SUPA_DIRECT="$(read_kv "$ROOT/.env.supabase" DIRECT_URL)"
 fi
 
-FE_ENV="$ROOT/../frontend/.env"
-FE_BACKUP=""
-
 upsert_env() {
   local file="$1" key="$2" value="$3"
   local tmp
@@ -79,12 +76,6 @@ if [[ "$TARGET" == "local" ]]; then
   upsert_env "$ENV_FILE" DISABLE_BACKGROUND_JOBS "false"
   echo "→ DB locale Docker ($LOCAL_URL)"
   echo "→ DISABLE_BACKGROUND_JOBS=false · ALLOW_REMOTE_DB=0"
-  if [[ -f "$FE_ENV" ]]; then
-    FE_BACKUP="$FE_ENV.bak.$STAMP"
-    cp "$FE_ENV" "$FE_BACKUP"
-    upsert_env "$FE_ENV" VITE_REMOTE_DB "false"
-    echo "→ frontend VITE_REMOTE_DB=false (backup $FE_BACKUP)"
-  fi
 else
   if [[ -z "$SUPA_DB" || -z "$SUPA_DIRECT" ]]; then
     echo "ERREUR : URLs Supabase manquantes." >&2
@@ -107,12 +98,6 @@ else
   echo "Vérifiez aussi (mêmes valeurs que le serveur prod) :"
   echo "  APP_CREDENTIALS_ENCRYPTION_KEY"
   echo "  OAUTH_STATE_SECRET"
-  if [[ -f "$FE_ENV" ]]; then
-    FE_BACKUP="$FE_ENV.bak.$STAMP"
-    cp "$FE_ENV" "$FE_BACKUP"
-    upsert_env "$FE_ENV" VITE_REMOTE_DB "true"
-    echo "→ frontend VITE_REMOTE_DB=true (backup $FE_BACKUP)"
-  fi
 fi
 
-echo "OK. Redémarrez l’API (et Vite si VITE_* a changé)."
+echo "OK. Redémarrez l’API."
