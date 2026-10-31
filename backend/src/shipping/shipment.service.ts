@@ -13,6 +13,7 @@ import { CARRIER_NONE } from '../common/feature-flags'
 import { displayProductTitle } from '../confirmation/confirmation.types'
 import type { StoredOrderLine } from '../inventory/inventory.types'
 import { StockService } from '../inventory/stock.service'
+import { WmsPackService } from '../inventory/wms-pack.service'
 import { appendOrderEvents, productIdsFromLines } from '../orders/order-domain-events'
 import { OrderTransitionService } from '../orders/order-transition.service'
 import { PrismaService } from '../prisma/prisma.service'
@@ -151,6 +152,7 @@ export class ShipmentService {
     private readonly shippingCosts: ShippingCostService,
     @Optional() private readonly intigo?: IntigoService,
     @Optional() private readonly intigoActions?: IntigoActionsService,
+    @Optional() private readonly wmsPack?: WmsPackService,
   ) {}
 
   /**
@@ -1012,6 +1014,9 @@ export class ShipmentService {
         }
         if (order.status !== OrderStatus.PACKING) {
           throw new Error(`Statut ${order.status} — attendu PACKING`)
+        }
+        if (this.wmsPack) {
+          await this.wmsPack.assertPackAllowed(tenantId, orderId)
         }
         await this.transitions.transition(orderId, OrderStatus.READY_TO_SHIP, {
           tenantId,

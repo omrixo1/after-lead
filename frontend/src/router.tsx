@@ -82,6 +82,9 @@ const LocationsPage = lazy(() =>
 const WmsPickPage = lazy(() =>
   import('@/pages/wms/WmsPickPage').then((m) => ({ default: m.WmsPickPage })),
 )
+const WmsPackPage = lazy(() =>
+  import('@/pages/wms/WmsPackPage').then((m) => ({ default: m.WmsPackPage })),
+)
 const CatalogSyncPage = lazy(() =>
   import('@/pages/products/CatalogSyncPage').then((m) => ({ default: m.CatalogSyncPage })),
 )
@@ -717,6 +720,16 @@ const router = createBrowserRouter([
                   <PermissionGate anyOf={['inventory.view', 'inventory.adjust']}>
                     <LazyOutlet fallback={<TableRouteFallback />}>
                       <WmsPickPage />
+                    </LazyOutlet>
+                  </PermissionGate>
+                ),
+              },
+              {
+                path: 'wms/pack',
+                element: (
+                  <PermissionGate anyOf={['inventory.view', 'inventory.adjust']}>
+                    <LazyOutlet fallback={<TableRouteFallback />}>
+                      <WmsPackPage />
                     </LazyOutlet>
                   </PermissionGate>
                 ),

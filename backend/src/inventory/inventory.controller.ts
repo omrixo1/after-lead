@@ -41,6 +41,7 @@ import { StockPushService } from './stock-push.service'
 import { StockSyncService } from './stock-sync.service'
 import { StockSourceMode } from '@prisma/client'
 import { WarehouseService } from './warehouse.service'
+import { WmsPackService } from './wms-pack.service'
 import { WmsPickService } from './wms-pick.service'
 import { WmsPutawayService } from './wms-putaway.service'
 import { WmsService } from './wms.service'
@@ -90,6 +91,7 @@ export class InventoryController {
     private readonly wms: WmsService,
     private readonly wmsPutaway: WmsPutawayService,
     private readonly wmsPick: WmsPickService,
+    private readonly wmsPack: WmsPackService,
   ) {}
 
   // ——— WMS Phase 1–2 ———
@@ -296,6 +298,52 @@ export class InventoryController {
       lineId,
       reason: body.reason,
     })
+  }
+
+  // ——— WMS Phase 3 : Colisage ———
+  @RequirePermission('inventory.adjust')
+  @Post('wms/pack/:orderId/start')
+  @TenantRoles(...WMS_FLOOR)
+  async wmsPackStart(@Req() req: AuthedRequest, @Param('orderId') orderId: string) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    return this.wmsPack.startOrGet(tenantId, orderId, req.user.sub)
+  }
+
+  @RequirePermission('inventory.view')
+  @Get('wms/pack/:orderId')
+  @TenantRoles(...WMS_OPS)
+  async wmsPackGet(@Req() req: AuthedRequest, @Param('orderId') orderId: string) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    return this.wmsPack.get(tenantId, orderId)
+  }
+
+  @RequirePermission('inventory.adjust')
+  @Post('wms/pack/:orderId/scan')
+  @TenantRoles(...WMS_FLOOR)
+  async wmsPackScan(
+    @Req() req: AuthedRequest,
+    @Param('orderId') orderId: string,
+    @Body() body: { code?: string },
+  ) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    if (!body.code?.trim()) throw new BadRequestException('code requis')
+    return this.wmsPack.scan(tenantId, orderId, body.code, req.user.sub)
+  }
+
+  @RequirePermission('inventory.adjust')
+  @Post('wms/pack/:orderId/complete')
+  @TenantRoles(...WMS_FLOOR)
+  async wmsPackComplete(@Req() req: AuthedRequest, @Param('orderId') orderId: string) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    return this.wmsPack.complete(tenantId, orderId, req.user.sub)
+  }
+
+  @RequirePermission('inventory.adjust')
+  @Post('wms/pack/:orderId/reset')
+  @TenantRoles(...WMS_FLOOR)
+  async wmsPackReset(@Req() req: AuthedRequest, @Param('orderId') orderId: string) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    return this.wmsPack.reset(tenantId, orderId)
   }
 
   @RequirePermission('inventory.adjust')

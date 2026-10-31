@@ -1194,3 +1194,54 @@ export function confirmWmsPutawayLine(
     body: JSON.stringify({ qty, toLocationId }),
   })
 }
+
+/* ——— WMS Phase 3 : Colisage ——— */
+
+export type WmsPackLine = {
+  id: string
+  variantId: string
+  qtyExpected: number
+  qtyScanned: number
+  variant: { id: string; title: string; sku: string | null; barcode: string | null } | null
+}
+
+export type WmsPackVerification = {
+  id: string
+  orderId: string
+  status: 'OPEN' | 'PASSED' | 'FAILED' | 'CANCELLED'
+  allDone: boolean
+  lines: WmsPackLine[]
+}
+
+export function startWmsPack(token: string, orderId: string) {
+  return apiFetch<WmsPackVerification>(`/inventory/wms/pack/${orderId}/start`, {
+    method: 'POST',
+    token,
+  })
+}
+
+export function fetchWmsPack(token: string, orderId: string) {
+  return apiFetch<WmsPackVerification>(`/inventory/wms/pack/${orderId}`, { token })
+}
+
+export function scanWmsPack(token: string, orderId: string, code: string) {
+  return apiFetch<WmsPackVerification>(`/inventory/wms/pack/${orderId}/scan`, {
+    method: 'POST',
+    token,
+    body: JSON.stringify({ code }),
+  })
+}
+
+export function completeWmsPack(token: string, orderId: string) {
+  return apiFetch<WmsPackVerification>(`/inventory/wms/pack/${orderId}/complete`, {
+    method: 'POST',
+    token,
+  })
+}
+
+export function resetWmsPack(token: string, orderId: string) {
+  return apiFetch<WmsPackVerification>(`/inventory/wms/pack/${orderId}/reset`, {
+    method: 'POST',
+    token,
+  })
+}

@@ -22,6 +22,7 @@ import { WarehouseSelectionService } from './warehouse-selection.service'
 import { WarehouseService } from './warehouse.service'
 import { StockLayerService } from './stock-layer.service'
 import { WmsLocationService } from './wms-location.service'
+import { WmsPackService } from './wms-pack.service'
 import { WmsPickService } from './wms-pick.service'
 import { WmsPutawayService } from './wms-putaway.service'
 import { WmsService } from './wms.service'
@@ -39,6 +40,7 @@ import { WmsLayerInvariantCron } from './wms-layer-invariant.cron'
     WmsService,
     WmsPutawayService,
     WmsPickService,
+    WmsPackService,
     WmsLayerInvariantCron,
     CatalogSyncService,
     CatalogCompareService,
@@ -71,6 +73,7 @@ import { WmsLayerInvariantCron } from './wms-layer-invariant.cron'
     WmsService,
     WmsPutawayService,
     WmsPickService,
+    WmsPackService,
     ShopifyCatalogSyncService,
     ProductsService,
     InventoryConsistencyService,
