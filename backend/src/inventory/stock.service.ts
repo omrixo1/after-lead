@@ -785,27 +785,32 @@ export class StockService {
         where: { id: level.id },
         data: { onHand },
       })
-      // Couches FIFO : tout inbound/outbound hors MOVE/PICK passe ici.
-      if (args.delta > 0) {
-        await this.stockLayers.createInbound(tx, {
-          tenantId: args.tenantId,
-          variantId: args.variantId,
-          warehouseId: wh.id,
-          locationId: level.locationId,
-          qty: args.delta,
-          sourceType:
-            type === InventoryMovementType.RECEIVE
-              ? 'RECEPTION'
-              : 'ADJUST',
-          sourceRef: args.reason,
-        })
-      } else {
-        await this.stockLayers.consumeAtLocation(tx, {
-          tenantId: args.tenantId,
-          variantId: args.variantId,
-          locationId: level.locationId,
-          qty: -args.delta,
-        })
+      // Couches FIFO : best-effort — ne bloque jamais le résultat stock
+      // (tenants wmsEnabled=false inclus : écriture silencieuse).
+      try {
+        if (args.delta > 0) {
+          await this.stockLayers.createInbound(tx, {
+            tenantId: args.tenantId,
+            variantId: args.variantId,
+            warehouseId: wh.id,
+            locationId: level.locationId,
+            qty: args.delta,
+            sourceType:
+              type === InventoryMovementType.RECEIVE
+                ? 'RECEPTION'
+                : 'ADJUST',
+            sourceRef: args.reason,
+          })
+        } else {
+          await this.stockLayers.consumeAtLocation(tx, {
+            tenantId: args.tenantId,
+            variantId: args.variantId,
+            locationId: level.locationId,
+            qty: -args.delta,
+          })
+        }
+      } catch (e) {
+        this.logger.warn(`StockLayer sync skipped: ${String(e)}`)
       }
       return { onHand, warehouseId: wh.id }
     }

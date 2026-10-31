@@ -38,9 +38,11 @@ InventoryLevel (variantId + locationId) — buckets inchangés
 StockLayer — couches FIFO (receivedAt, qtyRemaining, unitCost?, batch?/expiry? Phase 5)
 ```
 
-Migration Phase 1 : stock existant → emplacement `STOCK-GENERAL` + couche `MIGRATION`.
+Migration Phase 1 (prod-safe) : voir **[WMS-MIGRATION.md](./WMS-MIGRATION.md)** —
+`20261031170000_wms_additive` → `20261031170100_wms_backfill` → enforce NOT NULL
+en `migrations_pending/` (après dry-run dump).
 
-Dry-run prod : `cd backend && npx ts-node --compiler-options '{"module":"CommonJS"}' scripts/wms-phase1-dry-run.ts`
+Dry-run : `cd backend && npx ts-node --compiler-options '{"module":"CommonJS"}' scripts/wms-phase1-dry-run.ts`
 
 ## Phases
 

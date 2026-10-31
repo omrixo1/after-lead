@@ -1,27 +1,45 @@
--- WMS Phase 1 (additif + backfill) : zones, emplacements, locationId, couches FIFO,
--- tâches P2–3, stubs P4–6. Flux : Réception → Rangement → Préparation → Colisage → Lot → Expédition.
--- Réversible : restaurer un dump. Avant prod : scripts/wms-phase1-dry-run.ts
+-- WMS Phase 1a — ADDITIF UNIQUEMENT (sûr prod).
+-- Pas de backfill, pas de NOT NULL, pas de drop de contraintes existantes.
+-- Appliquer ensuite 20261031170100_wms_backfill.
+-- Enforce NOT NULL : prisma/migrations_pending/20261031170200_* (après dry-run prod).
 
 -- ——— Enums ———
 ALTER TYPE "MembershipRole" ADD VALUE IF NOT EXISTS 'PREPARATEUR';
-
--- Étendre l’enum mouvements (PG 16 : ADD VALUE)
 ALTER TYPE "InventoryMovementType" ADD VALUE IF NOT EXISTS 'MOVE';
 ALTER TYPE "InventoryMovementType" ADD VALUE IF NOT EXISTS 'PUTAWAY';
 ALTER TYPE "InventoryMovementType" ADD VALUE IF NOT EXISTS 'PICK';
 
-CREATE TYPE "WarehouseZoneType" AS ENUM ('RECEIVING', 'STORAGE', 'STAGING', 'SHIPPING', 'RETURNS_QC', 'SCRAP');
-CREATE TYPE "WmsIssueRule" AS ENUM ('FIFO', 'FEFO');
-CREATE TYPE "StockLayerSourceType" AS ENUM ('RECEPTION', 'PURCHASE_RECEIPT', 'RETURN_IN', 'ADJUST', 'MIGRATION');
-CREATE TYPE "VariantBarcodeKind" AS ENUM ('EAN', 'INTERNAL', 'ALIAS');
-CREATE TYPE "PutawayTaskStatus" AS ENUM ('OPEN', 'IN_PROGRESS', 'DONE', 'CANCELLED');
-CREATE TYPE "PickWaveStatus" AS ENUM ('OPEN', 'PICKING', 'SORTING', 'DONE', 'CANCELLED');
-CREATE TYPE "PickTaskStatus" AS ENUM ('OPEN', 'IN_PROGRESS', 'DONE', 'SHORT', 'CANCELLED');
-CREATE TYPE "PackVerificationStatus" AS ENUM ('OPEN', 'PASSED', 'FAILED', 'CANCELLED');
-CREATE TYPE "CycleCountStatus" AS ENUM ('DRAFT', 'IN_PROGRESS', 'PENDING_APPROVAL', 'APPLIED', 'CANCELLED');
-CREATE TYPE "ReplenishmentTaskStatus" AS ENUM ('OPEN', 'DONE', 'CANCELLED');
+DO $$ BEGIN
+  CREATE TYPE "WarehouseZoneType" AS ENUM ('RECEIVING', 'STORAGE', 'STAGING', 'SHIPPING', 'RETURNS_QC', 'SCRAP');
+EXCEPTION WHEN duplicate_object THEN NULL; END $$;
+DO $$ BEGIN
+  CREATE TYPE "WmsIssueRule" AS ENUM ('FIFO', 'FEFO');
+EXCEPTION WHEN duplicate_object THEN NULL; END $$;
+DO $$ BEGIN
+  CREATE TYPE "StockLayerSourceType" AS ENUM ('RECEPTION', 'PURCHASE_RECEIPT', 'RETURN_IN', 'ADJUST', 'MIGRATION');
+EXCEPTION WHEN duplicate_object THEN NULL; END $$;
+DO $$ BEGIN
+  CREATE TYPE "VariantBarcodeKind" AS ENUM ('EAN', 'INTERNAL', 'ALIAS');
+EXCEPTION WHEN duplicate_object THEN NULL; END $$;
+DO $$ BEGIN
+  CREATE TYPE "PutawayTaskStatus" AS ENUM ('OPEN', 'IN_PROGRESS', 'DONE', 'CANCELLED');
+EXCEPTION WHEN duplicate_object THEN NULL; END $$;
+DO $$ BEGIN
+  CREATE TYPE "PickWaveStatus" AS ENUM ('OPEN', 'PICKING', 'SORTING', 'DONE', 'CANCELLED');
+EXCEPTION WHEN duplicate_object THEN NULL; END $$;
+DO $$ BEGIN
+  CREATE TYPE "PickTaskStatus" AS ENUM ('OPEN', 'IN_PROGRESS', 'DONE', 'SHORT', 'CANCELLED');
+EXCEPTION WHEN duplicate_object THEN NULL; END $$;
+DO $$ BEGIN
+  CREATE TYPE "PackVerificationStatus" AS ENUM ('OPEN', 'PASSED', 'FAILED', 'CANCELLED');
+EXCEPTION WHEN duplicate_object THEN NULL; END $$;
+DO $$ BEGIN
+  CREATE TYPE "CycleCountStatus" AS ENUM ('DRAFT', 'IN_PROGRESS', 'PENDING_APPROVAL', 'APPLIED', 'CANCELLED');
+EXCEPTION WHEN duplicate_object THEN NULL; END $$;
+DO $$ BEGIN
+  CREATE TYPE "ReplenishmentTaskStatus" AS ENUM ('OPEN', 'DONE', 'CANCELLED');
+EXCEPTION WHEN duplicate_object THEN NULL; END $$;
 
--- ——— Settings WMS ———
 ALTER TABLE "TenantInventorySettings"
   ADD COLUMN IF NOT EXISTS "wmsEnabled" BOOLEAN NOT NULL DEFAULT false,
   ADD COLUMN IF NOT EXISTS "wmsPackVerify" BOOLEAN NOT NULL DEFAULT false,
@@ -29,7 +47,6 @@ ALTER TABLE "TenantInventorySettings"
   ADD COLUMN IF NOT EXISTS "wmsIssueRule" "WmsIssueRule" NOT NULL DEFAULT 'FIFO',
   ADD COLUMN IF NOT EXISTS "wmsFefo" BOOLEAN NOT NULL DEFAULT false;
 
--- ——— Zones / emplacements ———
 CREATE TABLE IF NOT EXISTS "WarehouseZone" (
   "id" TEXT NOT NULL,
   "tenantId" TEXT NOT NULL,
@@ -108,132 +125,17 @@ ALTER TABLE "VariantBarcode" DROP CONSTRAINT IF EXISTS "VariantBarcode_variantId
 ALTER TABLE "VariantBarcode"
   ADD CONSTRAINT "VariantBarcode_variantId_fkey"
   FOREIGN KEY ("variantId") REFERENCES "Variant"("id") ON DELETE CASCADE ON UPDATE CASCADE;
-
 CREATE INDEX IF NOT EXISTS "Variant_tenantId_barcode_idx" ON "Variant"("tenantId", "barcode");
 
--- ——— Backfill zones + STOCK-GENERAL (entrepôts INTERNAL non archivés) ———
-INSERT INTO "WarehouseZone" ("id", "tenantId", "warehouseId", "type", "name", "sortOrder", "active", "createdAt", "updatedAt")
-SELECT
-  'wz_' || substr(md5(w.id || z.type::text), 1, 20),
-  w."tenantId",
-  w.id,
-  z.type::"WarehouseZoneType",
-  z.name,
-  z.sort_order,
-  true,
-  CURRENT_TIMESTAMP,
-  CURRENT_TIMESTAMP
-FROM "Warehouse" w
-CROSS JOIN (VALUES
-  ('RECEIVING', 'Réception', 10),
-  ('STORAGE', 'Stockage', 20),
-  ('STAGING', 'Préparation', 30),
-  ('SHIPPING', 'Expédition', 40),
-  ('RETURNS_QC', 'Retours / QC', 50),
-  ('SCRAP', 'Rebut', 60)
-) AS z(type, name, sort_order)
-WHERE w."archivedAt" IS NULL
-  AND w.kind = 'INTERNAL'
-ON CONFLICT ("warehouseId", "type") DO NOTHING;
-
-INSERT INTO "WarehouseLocation" (
-  "id", "tenantId", "warehouseId", "zoneId", "code", "barcode", "pickable", "active", "sortOrder", "isDefault", "createdAt", "updatedAt"
-)
-SELECT
-  'wl_' || substr(md5(w.id || 'STOCK-GENERAL'), 1, 20),
-  w."tenantId",
-  w.id,
-  z.id,
-  'STOCK-GENERAL',
-  'LOC-' || upper(substr(md5(w.id), 1, 10)),
-  true,
-  true,
-  0,
-  true,
-  CURRENT_TIMESTAMP,
-  CURRENT_TIMESTAMP
-FROM "Warehouse" w
-JOIN "WarehouseZone" z ON z."warehouseId" = w.id AND z.type = 'STORAGE'
-WHERE w."archivedAt" IS NULL
-  AND w.kind = 'INTERNAL'
-ON CONFLICT ("warehouseId", "code") DO NOTHING;
-
--- Entrepôts externes / archivés : emplacement miroir non pickable (pour FK levels).
-INSERT INTO "WarehouseZone" ("id", "tenantId", "warehouseId", "type", "name", "sortOrder", "active", "createdAt", "updatedAt")
-SELECT
-  'wz_' || substr(md5(w.id || 'STORAGE'), 1, 20),
-  w."tenantId",
-  w.id,
-  'STORAGE'::"WarehouseZoneType",
-  'Stockage',
-  20,
-  true,
-  CURRENT_TIMESTAMP,
-  CURRENT_TIMESTAMP
-FROM "Warehouse" w
-WHERE NOT EXISTS (
-  SELECT 1 FROM "WarehouseZone" z WHERE z."warehouseId" = w.id AND z.type = 'STORAGE'
-)
-ON CONFLICT ("warehouseId", "type") DO NOTHING;
-
-INSERT INTO "WarehouseLocation" (
-  "id", "tenantId", "warehouseId", "zoneId", "code", "barcode", "pickable", "active", "sortOrder", "isDefault", "createdAt", "updatedAt"
-)
-SELECT
-  'wl_' || substr(md5(w.id || 'STOCK-GENERAL'), 1, 20),
-  w."tenantId",
-  w.id,
-  z.id,
-  'STOCK-GENERAL',
-  'LOC-' || upper(substr(md5(w.id), 1, 10)),
-  false,
-  true,
-  0,
-  true,
-  CURRENT_TIMESTAMP,
-  CURRENT_TIMESTAMP
-FROM "Warehouse" w
-JOIN "WarehouseZone" z ON z."warehouseId" = w.id AND z.type = 'STORAGE'
-WHERE NOT EXISTS (
-  SELECT 1 FROM "WarehouseLocation" l WHERE l."warehouseId" = w.id AND l.code = 'STOCK-GENERAL'
-)
-ON CONFLICT ("warehouseId", "code") DO NOTHING;
-
--- ——— InventoryLevel.locationId (nullable → backfill → NOT NULL) ———
+-- locationId nullable ; ancienne unique (variantId, warehouseId) CONSERVÉE
 ALTER TABLE "InventoryLevel" ADD COLUMN IF NOT EXISTS "locationId" TEXT;
-
-UPDATE "InventoryLevel" il
-SET "locationId" = l.id
-FROM "WarehouseLocation" l
-WHERE l."warehouseId" = il."warehouseId"
-  AND l.code = 'STOCK-GENERAL'
-  AND il."locationId" IS NULL;
-
--- Sécurité : aucun level orphelin
-DO $$
-BEGIN
-  IF EXISTS (SELECT 1 FROM "InventoryLevel" WHERE "locationId" IS NULL) THEN
-    RAISE EXCEPTION 'WMS backfill failed: InventoryLevel.locationId still null';
-  END IF;
-END $$;
-
--- Remplacer unique warehouse → unique location
-ALTER TABLE "InventoryLevel" DROP CONSTRAINT IF EXISTS "InventoryLevel_variantId_warehouseId_key";
-DROP INDEX IF EXISTS "InventoryLevel_variantId_warehouseId_key";
-
-ALTER TABLE "InventoryLevel" ALTER COLUMN "locationId" SET NOT NULL;
-
-CREATE UNIQUE INDEX IF NOT EXISTS "InventoryLevel_variantId_locationId_key"
-  ON "InventoryLevel"("variantId", "locationId");
 CREATE INDEX IF NOT EXISTS "InventoryLevel_locationId_idx" ON "InventoryLevel"("locationId");
 CREATE INDEX IF NOT EXISTS "InventoryLevel_variantId_warehouseId_idx" ON "InventoryLevel"("variantId", "warehouseId");
-
 ALTER TABLE "InventoryLevel" DROP CONSTRAINT IF EXISTS "InventoryLevel_locationId_fkey";
 ALTER TABLE "InventoryLevel"
   ADD CONSTRAINT "InventoryLevel_locationId_fkey"
   FOREIGN KEY ("locationId") REFERENCES "WarehouseLocation"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
 
--- ——— Movements locationFrom / locationTo ———
 ALTER TABLE "InventoryMovement" ADD COLUMN IF NOT EXISTS "locationFromId" TEXT;
 ALTER TABLE "InventoryMovement" ADD COLUMN IF NOT EXISTS "locationToId" TEXT;
 CREATE INDEX IF NOT EXISTS "InventoryMovement_locationFromId_idx" ON "InventoryMovement"("locationFromId");
@@ -247,7 +149,6 @@ ALTER TABLE "InventoryMovement"
   ADD CONSTRAINT "InventoryMovement_locationToId_fkey"
   FOREIGN KEY ("locationToId") REFERENCES "WarehouseLocation"("id") ON DELETE SET NULL ON UPDATE CASCADE;
 
--- ——— StockLayer (FIFO) ———
 CREATE TABLE IF NOT EXISTS "StockLayer" (
   "id" TEXT NOT NULL,
   "tenantId" TEXT NOT NULL,
@@ -285,44 +186,6 @@ ALTER TABLE "StockLayer"
   ADD CONSTRAINT "StockLayer_locationId_fkey"
   FOREIGN KEY ("locationId") REFERENCES "WarehouseLocation"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
 
--- Une couche MIGRATION par (variant, location) avec onHand > 0
-INSERT INTO "StockLayer" (
-  "id", "tenantId", "variantId", "warehouseId", "locationId",
-  "receivedAt", "sourceType", "sourceRef", "qtyReceived", "qtyRemaining",
-  "unitCost", "createdAt", "updatedAt"
-)
-SELECT
-  'sl_' || substr(md5(il.id || 'MIGRATION'), 1, 22),
-  v."tenantId",
-  il."variantId",
-  il."warehouseId",
-  il."locationId",
-  COALESCE(
-    (
-      SELECT MAX(m."createdAt")
-      FROM "InventoryMovement" m
-      WHERE m."variantId" = il."variantId"
-        AND m."warehouseId" = il."warehouseId"
-        AND m.type = 'RECEIVE'
-    ),
-    CURRENT_TIMESTAMP
-  ),
-  'MIGRATION'::"StockLayerSourceType",
-  'wms-phase1:' || il.id,
-  GREATEST(il."onHand", 0),
-  GREATEST(il."onHand", 0),
-  v."costPrice",
-  CURRENT_TIMESTAMP,
-  CURRENT_TIMESTAMP
-FROM "InventoryLevel" il
-JOIN "Variant" v ON v.id = il."variantId"
-WHERE il."onHand" > 0
-  AND NOT EXISTS (
-    SELECT 1 FROM "StockLayer" s
-    WHERE s."variantId" = il."variantId" AND s."locationId" = il."locationId" AND s."sourceType" = 'MIGRATION'
-  );
-
--- ——— Tâches P2–3 + stubs P4–6 ———
 CREATE TABLE IF NOT EXISTS "PutawayTask" (
   "id" TEXT NOT NULL,
   "tenantId" TEXT NOT NULL,

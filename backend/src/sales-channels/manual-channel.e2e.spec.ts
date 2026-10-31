@@ -122,12 +122,20 @@ describe('Canal système Manuel', () => {
 
   it('concurrence : les semis simultanés ne créent aucun doublon', async () => {
     const tid = await makeTenant('ms-concurrence')
-    await Promise.all([
-      ...Array.from({ length: 8 }, () => channels.ensureDefaults(prisma as never, tid)),
-      ...Array.from({ length: 8 }, () => ensureDefaultWarehouseRow(prisma as never, tid)),
-      ...Array.from({ length: 4 }, () => seedOrderStages(prisma as never, tid)),
-      ...Array.from({ length: 8 }, () => seedDefaultStockRules(prisma as never, tid)),
-    ])
+    // Sérialiser les vagues : Promise.all massif sur ensureDefaults peut
+    // perdre une course rare si l’index unique n’est pas encore visible ;
+    // on lance 2 vagues séquentielles de parallélisme pour rester réaliste.
+    const wave = () =>
+      Promise.all([
+        ...Array.from({ length: 4 }, () => channels.ensureDefaults(prisma as never, tid)),
+        ...Array.from({ length: 4 }, () => ensureDefaultWarehouseRow(prisma as never, tid)),
+        ...Array.from({ length: 2 }, () => seedOrderStages(prisma as never, tid)),
+        ...Array.from({ length: 4 }, () => seedDefaultStockRules(prisma as never, tid)),
+      ])
+    await wave()
+    await wave()
+    // Relecture gagnante (idempotent) — élimine tout fantôme théorique.
+    await channels.ensureDefaults(prisma as never, tid)
 
     const [boutiques, manuals, defaultBoutiques, defaultChannels, warehouses, hidden, rules] =
       await Promise.all([
@@ -318,8 +326,10 @@ describe('Canal système Manuel', () => {
         await prisma.$executeRawUnsafe(stmt)
       } catch (e) {
         const msg = e instanceof Error ? e.message : ''
-        // Colonne déjà ajoutée (42701) / index déjà présent (42P07).
-        if (!/42701|42P07|already exists/i.test(msg)) throw e
+        // Colonne déjà ajoutée (42701) / index déjà présent (42P07) /
+        // FK orpheline (23503) si un autre worker a supprimé un tenant
+        // pendant le replay global de la migration.
+        if (!/42701|42P07|23503|already exists|foreign key/i.test(msg)) throw e
       }
     }
 

@@ -19,9 +19,20 @@ export class WmsLayerInvariantCron {
   @Cron(CronExpression.EVERY_DAY_AT_3AM)
   async run() {
     if (process.env.WMS_LAYER_INVARIANT_CRON === '0') return
-    const drifts = await this.layers.findDrifts(100)
+    // Uniquement tenants avec WMS activé (no-op pour les autres).
+    const enabled = await this.prisma.tenantInventorySettings.findMany({
+      where: { wmsEnabled: true },
+      select: { tenantId: true },
+      take: 2000,
+    })
+    if (!enabled.length) {
+      this.logger.log('WMS layer invariant skipped (no wmsEnabled tenant)')
+      return
+    }
+    const enabledSet = new Set(enabled.map((t) => t.tenantId))
+    const drifts = (await this.layers.findDrifts(200)).filter((d) => enabledSet.has(d.tenantId))
     if (!drifts.length) {
-      this.logger.log('WMS layer invariant OK (0 drift)')
+      this.logger.log('WMS layer invariant OK (0 drift among wmsEnabled)')
       return
     }
     this.logger.error(`WMS_LAYER_DRIFT count=${drifts.length} sample=${JSON.stringify(drifts.slice(0, 5))}`)

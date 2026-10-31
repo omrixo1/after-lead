@@ -17,11 +17,28 @@ async function main() {
     where: { kind: 'INTERNAL', archivedAt: null },
   })
   const levels = await prisma.inventoryLevel.count()
-  const onHandSum = await prisma.inventoryLevel.aggregate({ _sum: { onHand: true } })
+  const buckets = await prisma.inventoryLevel.aggregate({
+    _sum: {
+      onHand: true,
+      reserved: true,
+      qualityControl: true,
+      damaged: true,
+      safetyStock: true,
+      incoming: true,
+    },
+  })
   const byVariant = await prisma.inventoryLevel.groupBy({
     by: ['variantId'],
-    _sum: { onHand: true },
+    _sum: {
+      onHand: true,
+      reserved: true,
+      qualityControl: true,
+      damaged: true,
+      safetyStock: true,
+      incoming: true,
+    },
   })
+  const onHandSum = { _sum: { onHand: buckets._sum.onHand } }
 
   const withLocation = await prisma.$queryRaw<Array<{ c: bigint }>>`
     SELECT COUNT(*)::bigint AS c FROM "InventoryLevel" WHERE "locationId" IS NOT NULL
@@ -45,8 +62,22 @@ async function main() {
   console.log('Warehouses (all / internal active):', warehouses, '/', internalWh)
   console.log('InventoryLevel rows:', levels)
   console.log('InventoryLevel with locationId:', Number(withLocation[0]?.c ?? 0))
-  console.log('Sum onHand (all levels):', onHandSum._sum.onHand ?? 0)
+  console.log('Sum onHand (all levels):', buckets._sum.onHand ?? 0)
+  console.log('Sum reserved:', buckets._sum.reserved ?? 0)
+  console.log('Sum qualityControl:', buckets._sum.qualityControl ?? 0)
+  console.log('Sum damaged:', buckets._sum.damaged ?? 0)
+  console.log('Sum safetyStock:', buckets._sum.safetyStock ?? 0)
+  console.log('Sum incoming:', buckets._sum.incoming ?? 0)
   console.log('Distinct variants with levels:', byVariant.length)
+  // Empreinte stable pour compare before/after (hash simple)
+  const fingerprint = byVariant
+    .map(
+      (r) =>
+        `${r.variantId}:${r._sum.onHand ?? 0},${r._sum.reserved ?? 0},${r._sum.qualityControl ?? 0},${r._sum.damaged ?? 0},${r._sum.safetyStock ?? 0},${r._sum.incoming ?? 0}`,
+    )
+    .sort()
+    .join('|')
+  console.log('Variant bucket fingerprint (sha-ish len):', fingerprint.length)
   console.log('Levels with onHand > 0 (→ MIGRATION layers):', positiveLevels)
   console.log('WarehouseZone rows (0 = not migrated):', Number(zones[0]?.c ?? 0))
   console.log('WarehouseLocation rows:', Number(locations[0]?.c ?? 0))
