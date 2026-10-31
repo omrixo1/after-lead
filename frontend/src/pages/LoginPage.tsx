@@ -1,5 +1,5 @@
 import { Eye, EyeOff, Loader2 } from 'lucide-react'
-import { useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Navigate, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 
 import { homePathForUser } from '@/auth/access'
@@ -147,14 +147,30 @@ function SocialAuthButtons({ action }: { action: 'Sign in' | 'Sign up' }) {
 }
 
 function AuthCard({ children }: { children: React.ReactNode }) {
+  // Animation d’entrée une seule fois : si les classes restent, un re-render
+  // (ex. toggle œil) peut relancer zoom/fade et donner l’impression de lag.
+  const [entranceDone, setEntranceDone] = useState(false)
+  useEffect(() => {
+    const reduce =
+      typeof window !== 'undefined' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    if (reduce) {
+      setEntranceDone(true)
+      return
+    }
+    const t = window.setTimeout(() => setEntranceDone(true), 560)
+    return () => window.clearTimeout(t)
+  }, [])
+
   return (
     <div
       className={cn(
-        'relative w-full max-w-[420px] overflow-hidden rounded-[28px] border border-white/70 bg-white/95 p-7 backdrop-blur-xl sm:p-8',
+        'relative w-full max-w-[420px] overflow-hidden rounded-[28px] border border-white/70 bg-white/95 p-7 sm:p-8',
+        // blur permanent = peints coûteux à chaque update enfant ; léger blur suffit
+        'backdrop-blur-sm',
         'shadow-[0_1px_0_rgba(255,255,255,0.8)_inset,0_24px_64px_-16px_rgba(0,0,0,0.55),0_8px_24px_rgba(252,90,49,0.08)]',
-        'motion-reduce:animate-none',
-        'motion-safe:animate-in motion-safe:fade-in-0 motion-safe:zoom-in-[0.985] motion-safe:slide-in-from-bottom-3',
-        'motion-safe:duration-550 motion-safe:ease-[cubic-bezier(0.16,1,0.3,1)]',
+        !entranceDone &&
+          'motion-reduce:animate-none motion-safe:animate-in motion-safe:fade-in-0 motion-safe:zoom-in-[0.985] motion-safe:slide-in-from-bottom-3 motion-safe:duration-550 motion-safe:ease-[cubic-bezier(0.16,1,0.3,1)]',
       )}
     >
       <div
@@ -162,6 +178,131 @@ function AuthCard({ children }: { children: React.ReactNode }) {
         className="absolute inset-x-8 top-0 h-px bg-gradient-to-r from-transparent via-[color-mix(in_srgb,var(--brand-orange)_55%,transparent)] to-transparent"
       />
       {children}
+    </div>
+  )
+}
+
+type AuthPasswordFieldProps = {
+  id: string
+  label: string
+  value: string
+  onChange: (value: string) => void
+  autoComplete: string
+  placeholder: string
+  disabled?: boolean
+  invalid?: boolean
+  /** Visibilité partagée (inscription : mot de passe + confirmation). */
+  revealed?: boolean
+  onRevealedChange?: (revealed: boolean) => void
+}
+
+/** État « afficher » local → le toggle œil ne re-rend pas Turnstile / toute la carte. */
+function AuthPasswordField({
+  id,
+  label,
+  value,
+  onChange,
+  autoComplete,
+  placeholder,
+  disabled,
+  invalid,
+  revealed: revealedProp,
+  onRevealedChange,
+}: AuthPasswordFieldProps) {
+  const [revealedLocal, setRevealedLocal] = useState(false)
+  const revealed = revealedProp ?? revealedLocal
+  const setRevealed = onRevealedChange ?? setRevealedLocal
+
+  return (
+    <div className="space-y-2">
+      <label htmlFor={id} className={fieldLabelClass}>
+        {label}
+      </label>
+      <div className="relative">
+        <Input
+          id={id}
+          type={revealed ? 'text' : 'password'}
+          autoComplete={autoComplete}
+          value={value}
+          onChange={(e) => onChange(e.target.value)}
+          required
+          minLength={8}
+          disabled={disabled}
+          placeholder={placeholder}
+          aria-invalid={invalid}
+          className={cn(fieldInputClass, 'pr-11')}
+        />
+        <IconButton
+          type="button"
+          icon={
+            revealed ? (
+              <EyeOff className="size-4" aria-hidden />
+            ) : (
+              <Eye className="size-4" aria-hidden />
+            )
+          }
+          label={revealed ? 'Masquer le mot de passe' : 'Afficher le mot de passe'}
+          variant="ghost"
+          size="icon"
+          className="absolute right-1.5 top-1/2 -translate-y-1/2 rounded-xl text-[#8a8a8a] hover:bg-neutral-100 hover:text-[#303030]"
+          onClick={() => setRevealed(!revealed)}
+          aria-pressed={revealed}
+          disabled={disabled}
+        />
+      </div>
+    </div>
+  )
+}
+
+function RegisterPasswordFields({
+  password,
+  passwordConfirm,
+  onPasswordChange,
+  onPasswordConfirmChange,
+  disabled,
+  invalid,
+}: {
+  password: string
+  passwordConfirm: string
+  onPasswordChange: (value: string) => void
+  onPasswordConfirmChange: (value: string) => void
+  disabled?: boolean
+  invalid?: boolean
+}) {
+  const [revealed, setRevealed] = useState(false)
+
+  return (
+    <div className="grid gap-3 sm:grid-cols-2">
+      <AuthPasswordField
+        id="reg-password"
+        label="Password"
+        autoComplete="new-password"
+        value={password}
+        onChange={onPasswordChange}
+        disabled={disabled}
+        placeholder="Password"
+        invalid={invalid}
+        revealed={revealed}
+        onRevealedChange={setRevealed}
+      />
+      <div className="space-y-2">
+        <label htmlFor="reg-password2" className={fieldLabelClass}>
+          Confirm
+        </label>
+        <Input
+          id="reg-password2"
+          type={revealed ? 'text' : 'password'}
+          autoComplete="new-password"
+          value={passwordConfirm}
+          onChange={(e) => onPasswordConfirmChange(e.target.value)}
+          required
+          minLength={8}
+          disabled={disabled}
+          placeholder="Confirm"
+          aria-invalid={invalid}
+          className={fieldInputClass}
+        />
+      </div>
     </div>
   )
 }
@@ -187,7 +328,6 @@ export function LoginPage() {
   const [tenantName, setTenantName] = useState('')
   const [fullName, setFullName] = useState('')
   const [rememberMe, setRememberMe] = useState(true)
-  const [showPassword, setShowPassword] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [turnstileToken, setTurnstileToken] = useState<string | null>(null)
   const [turnstileError, setTurnstileError] = useState<string | null>(null)
@@ -497,42 +637,16 @@ export function LoginPage() {
                 />
               </div>
 
-              <div className="space-y-2">
-                <label htmlFor="login-password" className={fieldLabelClass}>
-                  Password
-                </label>
-                <div className="relative">
-                  <Input
-                    id="login-password"
-                    type={showPassword ? 'text' : 'password'}
-                    autoComplete="current-password"
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    required
-                    minLength={8}
-                    disabled={submitting}
-                    placeholder="Password"
-                    aria-invalid={!!error}
-                    className={cn(fieldInputClass, 'pr-11')}
-                  />
-                  <IconButton
-                    icon={
-                      showPassword ? (
-                        <EyeOff className="size-4" aria-hidden />
-                      ) : (
-                        <Eye className="size-4" aria-hidden />
-                      )
-                    }
-                    label={showPassword ? 'Masquer le mot de passe' : 'Afficher le mot de passe'}
-                    variant="ghost"
-                    size="icon"
-                    className="absolute right-1.5 top-1/2 -translate-y-1/2 rounded-xl text-[#8a8a8a] hover:bg-neutral-100 hover:text-[#303030]"
-                    onClick={() => setShowPassword((v) => !v)}
-                    aria-pressed={showPassword}
-                    disabled={submitting}
-                  />
-                </div>
-              </div>
+              <AuthPasswordField
+                id="login-password"
+                label="Password"
+                autoComplete="current-password"
+                value={password}
+                onChange={setPassword}
+                disabled={submitting}
+                placeholder="Password"
+                invalid={!!error}
+              />
 
               <div className="flex items-center justify-between gap-3 pt-0.5">
                 <div className="flex items-center gap-2.5">
@@ -650,62 +764,14 @@ export function LoginPage() {
                 />
               </div>
 
-              <div className="grid gap-3 sm:grid-cols-2">
-                <div className="space-y-2">
-                  <label htmlFor="reg-password" className={fieldLabelClass}>
-                    Password
-                  </label>
-                  <div className="relative">
-                    <Input
-                      id="reg-password"
-                      type={showPassword ? 'text' : 'password'}
-                      autoComplete="new-password"
-                      value={password}
-                      onChange={(e) => setPassword(e.target.value)}
-                      required
-                      minLength={8}
-                      disabled={submitting}
-                      placeholder="Password"
-                      aria-invalid={!!error}
-                      className={cn(fieldInputClass, 'pr-11')}
-                    />
-                    <IconButton
-                      icon={
-                        showPassword ? (
-                          <EyeOff className="size-4" aria-hidden />
-                        ) : (
-                          <Eye className="size-4" aria-hidden />
-                        )
-                      }
-                      label={showPassword ? 'Masquer le mot de passe' : 'Afficher le mot de passe'}
-                      variant="ghost"
-                      size="icon"
-                      className="absolute right-1.5 top-1/2 -translate-y-1/2 rounded-xl text-[#8a8a8a] hover:bg-neutral-100 hover:text-[#303030]"
-                      onClick={() => setShowPassword((v) => !v)}
-                      aria-pressed={showPassword}
-                      disabled={submitting}
-                    />
-                  </div>
-                </div>
-                <div className="space-y-2">
-                  <label htmlFor="reg-password2" className={fieldLabelClass}>
-                    Confirm
-                  </label>
-                  <Input
-                    id="reg-password2"
-                    type={showPassword ? 'text' : 'password'}
-                    autoComplete="new-password"
-                    value={passwordConfirm}
-                    onChange={(e) => setPasswordConfirm(e.target.value)}
-                    required
-                    minLength={8}
-                    disabled={submitting}
-                    placeholder="Confirm"
-                    aria-invalid={!!error}
-                    className={fieldInputClass}
-                  />
-                </div>
-              </div>
+              <RegisterPasswordFields
+                password={password}
+                passwordConfirm={passwordConfirm}
+                onPasswordChange={setPassword}
+                onPasswordConfirmChange={setPasswordConfirm}
+                disabled={submitting}
+                invalid={!!error}
+              />
 
               <div className="flex items-center gap-2.5 pt-0.5">
                 <input

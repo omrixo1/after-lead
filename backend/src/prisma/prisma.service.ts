@@ -3,6 +3,7 @@ import { PrismaClient } from '@prisma/client'
 
 import {
   assertDevDatabaseAllowed,
+  assertTestDatabaseName,
   describeDatabaseMode,
   resolveRuntimeDatabaseUrl,
 } from './db-url'
@@ -19,6 +20,10 @@ export class PrismaService extends PrismaClient implements OnModuleInit, OnModul
   constructor() {
     const url = resolveRuntimeDatabaseUrl()
     assertDevDatabaseAllowed(url)
+    // Sous Jest : même si .env pointe vers Supabase, refus si pas *_test local.
+    if (process.env.JEST_WORKER_ID || process.env.NODE_ENV === 'test') {
+      assertTestDatabaseName(url)
+    }
     super(url ? { datasources: { db: { url } } } : undefined)
   }
 

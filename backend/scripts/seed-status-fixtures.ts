@@ -9,6 +9,8 @@ import { OrderStatus, PrismaClient } from '@prisma/client'
 
 import { assertTestDatabase } from './lib/assert-test-db'
 
+assertTestDatabase(process.env.DATABASE_URL, { label: 'seed-status-fixtures' })
+
 const prisma = new PrismaClient()
 const TAG = 'AUDIT-STATUS'
 
@@ -24,7 +26,6 @@ const STATUSES: OrderStatus[] = [
 ]
 
 async function main() {
-  assertTestDatabase(process.env.DATABASE_URL)
 
   const tenant =
     (await prisma.tenant.findFirst({ orderBy: { createdAt: 'asc' } })) ??

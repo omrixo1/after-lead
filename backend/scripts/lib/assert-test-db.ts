@@ -1,22 +1,38 @@
 /**
- * Garde-fou : fixtures AUDIT / seeds de test uniquement sur une DB de test
- * (nom contenant « test ») ou Jest, ou ALLOW_AUDIT_FIXTURES=1 (dev explicite).
+ * Garde-fou TS : fixtures / seeds de test uniquement sur DB locale *_test.
  */
-export function assertTestDatabase(databaseUrl = process.env.DATABASE_URL ?? ''): void {
-  if (process.env.JEST_WORKER_ID || process.env.NODE_ENV === 'test') return
-  if (process.env.ALLOW_AUDIT_FIXTURES === '1') return
+const LOCAL = new Set(['localhost', '127.0.0.1', '::1', 'postgres'])
 
-  let dbName = ''
+export function parseDb(url: string | undefined): { host: string; database: string } {
+  if (!url) return { host: '(unset)', database: '(unset)' }
   try {
-    dbName = (new URL(databaseUrl).pathname || '').replace(/^\//, '').split('?')[0] || ''
+    const u = new URL(url)
+    return {
+      host: (u.hostname || '').trim().toLowerCase(),
+      database: decodeURIComponent((u.pathname || '/').replace(/^\//, '') || ''),
+    }
   } catch {
-    dbName = databaseUrl
+    return { host: '(invalid)', database: '(invalid)' }
   }
+}
 
-  if (/test/i.test(dbName)) return
+export function isLocalHost(host: string): boolean {
+  return LOCAL.has(host) || host.endsWith('.local')
+}
+
+export function assertTestDatabase(
+  databaseUrl = process.env.DIRECT_URL ?? process.env.DATABASE_URL ?? '',
+  opts?: { label?: string },
+): { host: string; database: string } {
+  const label = opts?.label || 'écriture test'
+  const info = parseDb(databaseUrl)
+  const okHost = isLocalHost(info.host)
+  const okName = info.database.endsWith('_test')
+  if (okHost && okName) return info
 
   throw new Error(
-    `Refus : fixtures de test interdites sur la base « ${dbName || '?'} ». ` +
-      `Utilisez une DB dont le nom contient « test », ou ALLOW_AUDIT_FIXTURES=1.`,
+    `REFUS (${label}) : host=${info.host} database=${info.database}. ` +
+      `Attendu localhost/127.0.0.1 et un nom de base se terminant par _test ` +
+      `(ex. afterlead_test). Jamais Supabase / afterlead prod.`,
   )
 }

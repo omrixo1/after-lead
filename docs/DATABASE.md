@@ -50,7 +50,29 @@ Compte seed : `owner@local.test` / `LocalDev!2026Aa`.
 
 ```bash
 npm run db:test-setup   # crée afterlead_test + migrate
-npm test                # refuse toute autre DB
+npm test                # charge backend/.env.test (jamais .env) + refuse host non local / nom ≠ *_test
+npm run verify          # idem via test:api
+```
+
+Jest (`jest.setup-env.js` + `PrismaService`) et les scripts d’écriture test
+(`db:seed-10k`, `db:seed-status-fixtures`, `dashboard:perf`) exigent **localhost**
+et un nom de base se terminant par **`_test`**.
+
+Pollution e2e sur une DB distante (inventaire dry-run, puis suppression manuelle) :
+
+```bash
+# lit DIRECT_URL de backend/.env (ex. Supabase) — dry-run par défaut
+npm run db:cleanup-test-pollution
+CONFIRM_CLEANUP_TEST_POLLUTION=YES npm run db:cleanup-test-pollution -- --execute
+```
+
+Comptes protégés (jamais touchés) : `omrixo@erp.com`, `omri@erp.com`,
+`omrixo.dali97@gmail.com`, `walid@erp.com`, `test@afterlead.io`, `test@gmail.com`.
+
+Reset mot de passe (bcrypt 12 + tokenVersion + audit) :
+
+```bash
+npm run user:set-password -- --email omrixo@erp.com
 ```
 
 ### Copier un tenant depuis Supabase (manuel)

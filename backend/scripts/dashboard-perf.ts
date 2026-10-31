@@ -1,17 +1,17 @@
 /**
  * Perf Accueil : seed 50 000 commandes (tenant jetable) + mesure de
  * GET /dashboard/overview (service appelé directement, 5 runs, p95).
- * Usage : npm run dashboard:perf
+ * Usage : npm run dashboard:perf  (doit pointer vers *_test local)
  * Le tenant jetable est supprimé à la fin (commandes en cascade).
  */
-import { config as loadDotenv } from 'dotenv'
-import { resolve } from 'path'
-
-loadDotenv({ path: resolve(__dirname, '../.env'), override: true })
-
 import { OrderStatus, PrismaClient } from '@prisma/client'
 
 import { DashboardService } from '../src/dashboard/dashboard.service'
+import { assertTestDatabase } from './lib/assert-test-db'
+
+assertTestDatabase(process.env.DATABASE_URL ?? process.env.DIRECT_URL, {
+  label: 'dashboard-perf',
+})
 
 const prisma = new PrismaClient()
 const COUNT = Number(process.env.PERF_ORDERS ?? 50_000)

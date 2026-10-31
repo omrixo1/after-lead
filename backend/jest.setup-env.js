@@ -3,9 +3,12 @@
  * Chargé avant les specs via setupFiles — JS pur (pas d’import TS).
  *
  * ConfigModule ignore le fichier .env en test : les secrets requis au boot Nest
- * (JWT, chiffrement apps, OAuth) doivent être posés ici, sinon les e2e CI
- * plantent avec « Configuration key JWT_SECRET does not exist ».
+ * sont posés ici. DATABASE_URL est TOUJOURS écrasé — backend/.env est ignoré.
  */
+'use strict'
+
+const { assertTestDatabase } = require('./scripts/lib/assert-test-db.cjs')
+
 const LOCAL_TEST = 'postgresql://afterlead:afterlead@127.0.0.1:5432/afterlead_test'
 
 process.env.NODE_ENV = 'test'
@@ -25,29 +28,11 @@ process.env.TURNSTILE_SECRET_KEY =
   process.env.TURNSTILE_SECRET_KEY || '1x0000000000000000000000000000000AA'
 process.env.DISABLE_BACKGROUND_JOBS = process.env.DISABLE_BACKGROUND_JOBS || 'true'
 
-function parseDb(url) {
-  try {
-    const u = new URL(url)
-    return {
-      host: u.hostname,
-      database: decodeURIComponent((u.pathname || '/').replace(/^\//, '') || ''),
-    }
-  } catch {
-    return { host: '(invalid)', database: '(invalid)' }
-  }
-}
-
-const info = parseDb(process.env.DATABASE_URL)
-const local =
-  info.host === 'localhost' ||
-  info.host === '127.0.0.1' ||
-  info.host === '::1' ||
-  info.host === 'postgres'
-
-if (!local || info.database !== 'afterlead_test') {
+try {
+  assertTestDatabase(process.env.DATABASE_URL, { label: 'jest.setup-env' })
+  assertTestDatabase(process.env.DIRECT_URL, { label: 'jest.setup-env DIRECT' })
+} catch (e) {
   // eslint-disable-next-line no-console
-  console.error(
-    `Tests refusés : host=${info.host} database=${info.database} (attendu 127.0.0.1 / afterlead_test).`,
-  )
+  console.error(e instanceof Error ? e.message : e)
   process.exit(1)
 }

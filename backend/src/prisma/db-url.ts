@@ -73,18 +73,18 @@ export function assertDevDatabaseAllowed(url: string | undefined): void {
   }
 }
 
-/** Jest : doit pointer vers afterlead_test, jamais afterlead (données marchand). */
+/** Jest / écritures test : host local ET nom de base se terminant par `_test`. */
 export function assertTestDatabaseName(url: string | undefined): void {
   const info = describeDatabaseMode(url)
   if (!isLocalDbHost(info.host)) {
     throw new Error(
-      `Tests refusés : host DB "${info.host}" non local. Utilisez afterlead_test sur 127.0.0.1.`,
+      `Tests refusés : host DB "${info.host}" non local. Utilisez une base *_test sur 127.0.0.1.`,
     )
   }
-  if (info.database !== 'afterlead_test') {
+  if (!info.database.endsWith('_test')) {
     throw new Error(
-      `Tests refusés : database="${info.database}" (attendu afterlead_test). ` +
-        `Ne jamais lancer Jest contre afterlead.`,
+      `Tests refusés : database="${info.database}" (attendu nom se terminant par _test). ` +
+        `Ne jamais lancer Jest contre afterlead / postgres prod.`,
     )
   }
 }

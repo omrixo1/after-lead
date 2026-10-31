@@ -57,13 +57,18 @@ describe('db-url guards', () => {
     ).not.toThrow()
   })
 
-  it('assertTestDatabaseName exige afterlead_test', () => {
+  it('assertTestDatabaseName exige un nom se terminant par _test', () => {
     expect(() =>
       assertTestDatabaseName('postgresql://afterlead:afterlead@127.0.0.1:5432/afterlead'),
-    ).toThrow(/afterlead_test/)
+    ).toThrow(/_test/)
     expect(() =>
       assertTestDatabaseName('postgresql://afterlead:afterlead@127.0.0.1:5432/afterlead_test'),
     ).not.toThrow()
+    expect(() =>
+      assertTestDatabaseName(
+        'postgresql://u:p@aws-0-eu-west-1.pooler.supabase.com:5432/postgres',
+      ),
+    ).toThrow(/non local/)
   })
 
   it('isLocalDbHost', () => {

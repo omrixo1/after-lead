@@ -1,8 +1,12 @@
 /**
  * Seed ~10k COD orders for the first (or SEED_TENANT_ID) tenant — perf p95.
- * Usage: DATABASE_URL=… npx ts-node --compiler-options '{"module":"CommonJS"}' scripts/seed-orders-10k.ts
+ * Usage: npm run db:seed-10k  (force afterlead_test via .env.test)
  */
 import { OrderStatus, PrismaClient } from '@prisma/client'
+
+import { assertTestDatabase } from './lib/assert-test-db'
+
+assertTestDatabase(process.env.DATABASE_URL, { label: 'seed-orders-10k' })
 
 const prisma = new PrismaClient()
 const TARGET = Number(process.env.SEED_ORDERS_COUNT || 10_000)
