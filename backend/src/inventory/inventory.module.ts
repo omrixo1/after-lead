@@ -26,6 +26,7 @@ import { WmsPackService } from './wms-pack.service'
 import { WmsPickService } from './wms-pick.service'
 import { WmsPutawayService } from './wms-putaway.service'
 import { WmsService } from './wms.service'
+import { WmsLabelService } from './wms-label.service'
 import { WmsLayerInvariantCron } from './wms-layer-invariant.cron'
 
 /** ConnectionsService via AppsModule ; NotificationsService est @Global. */
@@ -38,6 +39,7 @@ import { WmsLayerInvariantCron } from './wms-layer-invariant.cron'
     WmsLocationService,
     StockLayerService,
     WmsService,
+    WmsLabelService,
     WmsPutawayService,
     WmsPickService,
     WmsPackService,
@@ -71,6 +73,7 @@ import { WmsLayerInvariantCron } from './wms-layer-invariant.cron'
     WmsLocationService,
     StockLayerService,
     WmsService,
+    WmsLabelService,
     WmsPutawayService,
     WmsPickService,
     WmsPackService,

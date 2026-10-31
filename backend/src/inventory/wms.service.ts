@@ -254,6 +254,19 @@ export class WmsService {
     return { barcode: code, created: true }
   }
 
+  async listBarcodes(tenantId: string, variantId: string) {
+    const variant = await this.prisma.variant.findFirst({
+      where: { id: variantId, tenantId },
+      select: { id: true, barcode: true, sku: true, title: true },
+    })
+    if (!variant) throw new NotFoundException('Variante introuvable')
+    const aliases = await this.prisma.variantBarcode.findMany({
+      where: { tenantId, variantId },
+      orderBy: { createdAt: 'asc' },
+    })
+    return { variant, aliases }
+  }
+
   async resolveBarcode(tenantId: string, raw: string) {
     const value = raw.trim()
     if (!value) return null

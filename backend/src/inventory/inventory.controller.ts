@@ -9,10 +9,11 @@ import {
   Post,
   Query,
   Req,
+  Res,
   UseGuards,
 } from '@nestjs/common'
 import { MembershipRole, ProductStatus, WarehouseSelectionMode } from '@prisma/client'
-import type { Request } from 'express'
+import type { Request, Response } from 'express'
 
 import type { JwtPayloadUser } from '../auth/strategies/jwt.strategy'
 import { TOKEN_AUDIENCE_APP } from '../auth/token-audience'
@@ -41,6 +42,7 @@ import { StockPushService } from './stock-push.service'
 import { StockSyncService } from './stock-sync.service'
 import { StockSourceMode } from '@prisma/client'
 import { WarehouseService } from './warehouse.service'
+import { WmsLabelService } from './wms-label.service'
 import { WmsPackService } from './wms-pack.service'
 import { WmsPickService } from './wms-pick.service'
 import { WmsPutawayService } from './wms-putaway.service'
@@ -89,6 +91,7 @@ export class InventoryController {
     private readonly catalogOverview: CatalogSyncOverviewService,
     private readonly stockPush: StockPushService,
     private readonly wms: WmsService,
+    private readonly wmsLabels: WmsLabelService,
     private readonly wmsPutaway: WmsPutawayService,
     private readonly wmsPick: WmsPickService,
     private readonly wmsPack: WmsPackService,
@@ -403,6 +406,14 @@ export class InventoryController {
   }
 
   @RequirePermission('inventory.view')
+  @Get('wms/variants/:variantId/barcodes')
+  @TenantRoles(...WMS_OPS)
+  async wmsListBarcodes(@Req() req: AuthedRequest, @Param('variantId') variantId: string) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    return this.wms.listBarcodes(tenantId, variantId)
+  }
+
+  @RequirePermission('inventory.view')
   @Get('wms/resolve-barcode')
   @TenantRoles(...ALL)
   async wmsResolveBarcode(@Req() req: AuthedRequest, @Query('q') q?: string) {
@@ -410,6 +421,40 @@ export class InventoryController {
     if (!q?.trim()) return { variant: null }
     const variant = await this.wms.resolveBarcode(tenantId, q)
     return { variant }
+  }
+
+  @RequirePermission('inventory.view')
+  @Post('wms/labels/locations')
+  @TenantRoles(...WMS_OPS)
+  async wmsLabelLocations(
+    @Req() req: AuthedRequest,
+    @Body() body: { locationIds?: string[] },
+    @Res() res: Response,
+  ) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    const ids = body.locationIds ?? []
+    if (!ids.length) throw new BadRequestException('locationIds requis')
+    const pdf = await this.wmsLabels.locationLabelsPdf(tenantId, ids)
+    res.setHeader('Content-Type', 'application/pdf')
+    res.setHeader('Content-Disposition', 'inline; filename="etiquettes-emplacements.pdf"')
+    return res.send(pdf)
+  }
+
+  @RequirePermission('inventory.view')
+  @Post('wms/labels/products')
+  @TenantRoles(...WMS_OPS)
+  async wmsLabelProducts(
+    @Req() req: AuthedRequest,
+    @Body() body: { variantIds?: string[]; format?: '50x30' | '100x150' },
+    @Res() res: Response,
+  ) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    const ids = body.variantIds ?? []
+    if (!ids.length) throw new BadRequestException('variantIds requis')
+    const pdf = await this.wmsLabels.productLabelsPdf(tenantId, ids, body.format ?? '50x30')
+    res.setHeader('Content-Type', 'application/pdf')
+    res.setHeader('Content-Disposition', 'inline; filename="etiquettes-produits.pdf"')
+    return res.send(pdf)
   }
 
   @RequirePermission('inventory.view')

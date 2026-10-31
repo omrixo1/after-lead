@@ -27,11 +27,13 @@ import {
   fetchInventorySettings,
   fetchMovements,
   fetchProductDetail,
+  fetchWmsVariantBarcodes,
   patchProduct,
   patchVariant,
   searchVariants,
   setBundleComponents,
   setReorderPoint,
+  upsertWmsBarcode,
   type CategoryRow,
   type InventoryMovementRow,
   type InventorySettings,
@@ -45,6 +47,7 @@ type VariantRow = {
   id: string
   title: string
   sku: string | null
+  barcode?: string | null
   price: unknown
   costPrice: unknown
   isBundle: boolean
@@ -208,6 +211,8 @@ export function ProductDetailSheet({
   const [invSettings, setInvSettings] = useState<InventorySettings | null>(null)
   const [detailDraft, setDetailDraft] = useState({ title: '', description: '' })
   const [categories, setCategories] = useState<CategoryRow[]>([])
+  const [aliases, setAliases] = useState<Array<{ id: string; value: string; kind: string }>>([])
+  const [aliasDraft, setAliasDraft] = useState('')
 
   const channelLocked = invSettings?.stockSourceMode === 'CHANNEL'
   const channelName = invSettings?.masterConnection?.name ?? 'la boutique'
@@ -261,6 +266,13 @@ export function ProductDetailSheet({
       .then(setMovements)
       .catch(() => setMovements([]))
   }, [open, token, selectedVariantId, moveFilter, tab])
+
+  useEffect(() => {
+    if (!open || !token || !selectedVariantId || tab !== 'stock') return
+    void fetchWmsVariantBarcodes(token, selectedVariantId)
+      .then((r) => setAliases(r.aliases))
+      .catch(() => setAliases([]))
+  }, [open, token, selectedVariantId, tab])
 
   const variants = (data?.variants as VariantRow[]) ?? []
   const channelLinks = (data?.channelLinks as ChannelLink[]) ?? []
@@ -672,6 +684,7 @@ export function ProductDetailSheet({
                         <tr>
                           <th className="px-3.5 py-3">Variante</th>
                           <th className="px-3.5 py-3">SKU</th>
+                          <th className="px-3.5 py-3">Code-barres</th>
                           <th className="px-3.5 py-3">Prix</th>
                           <th className="px-3.5 py-3" title="Coût d’achat — éditable ici ou dans Inventaire">
                             Coût
@@ -725,6 +738,33 @@ export function ProductDetailSheet({
                                         ...prev,
                                         variants: ((prev.variants as VariantRow[]) ?? []).map((x) =>
                                           x.id === v.id ? { ...x, sku: sku || null } : x,
+                                        ),
+                                      }
+                                    })
+                                    onUpdated?.()
+                                  }}
+                                />
+                              </td>
+                              <td className="px-3 py-2.5" onClick={(e) => e.stopPropagation()}>
+                                <InlineText
+                                  value={v.barcode ?? ''}
+                                  placeholder="EAN / code"
+                                  disabled={!canManage}
+                                  mono
+                                  onSave={async (barcode) => {
+                                    if (!token) return
+                                    if (barcode.trim()) {
+                                      await upsertWmsBarcode(token, v.id, {
+                                        value: barcode.trim(),
+                                        kind: 'EAN',
+                                      })
+                                    }
+                                    setData((prev) => {
+                                      if (!prev) return prev
+                                      return {
+                                        ...prev,
+                                        variants: ((prev.variants as VariantRow[]) ?? []).map((x) =>
+                                          x.id === v.id ? { ...x, barcode: barcode || null } : x,
                                         ),
                                       }
                                     })
@@ -801,6 +841,54 @@ export function ProductDetailSheet({
                       </tbody>
                     </table>
                   </div>
+                  {selectedVariantId && canManage ? (
+                    <div className="mt-4 rounded-xl border border-neutral-200 p-3 dark:border-white/10">
+                      <p className="text-[12px] font-semibold text-neutral-700 dark:text-neutral-200">
+                        Alias code-barres
+                      </p>
+                      <ul className="mt-2 space-y-1 text-[12px] font-mono text-neutral-600 dark:text-neutral-300">
+                        {aliases.map((a) => (
+                          <li key={a.id}>
+                            {a.value}{' '}
+                            <span className="text-neutral-400">({a.kind})</span>
+                          </li>
+                        ))}
+                        {aliases.length === 0 ? (
+                          <li className="font-sans text-neutral-400">Aucun alias</li>
+                        ) : null}
+                      </ul>
+                      <div className="mt-2 flex gap-2">
+                        <input
+                          className="h-8 flex-1 rounded-md border px-2 font-mono text-[12px]"
+                          placeholder="Nouvel alias"
+                          value={aliasDraft}
+                          onChange={(e) => setAliasDraft(e.target.value)}
+                        />
+                        <button
+                          type="button"
+                          className="rounded-md border px-2 text-[12px]"
+                          disabled={!aliasDraft.trim() || !token}
+                          onClick={() => {
+                            if (!token || !selectedVariantId || !aliasDraft.trim()) return
+                            void upsertWmsBarcode(token, selectedVariantId, {
+                              value: aliasDraft.trim(),
+                              kind: 'ALIAS',
+                            })
+                              .then(() => fetchWmsVariantBarcodes(token, selectedVariantId))
+                              .then((r) => {
+                                setAliases(r.aliases)
+                                setAliasDraft('')
+                              })
+                              .catch((e) =>
+                                setError(e instanceof Error ? e.message : 'Alias refusé'),
+                              )
+                          }}
+                        >
+                          Ajouter
+                        </button>
+                      </div>
+                    </div>
+                  ) : null}
                   </div>
                 </TabsContent>
 

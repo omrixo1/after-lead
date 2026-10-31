@@ -1312,3 +1312,131 @@ export function resetWmsPack(token: string, orderId: string) {
     token,
   })
 }
+
+/* ——— WMS emplacements / barcodes / labels ——— */
+
+export type WmsTreeLocation = {
+  id: string
+  code: string
+  barcode: string | null
+  pickable: boolean
+  isDefault: boolean
+  sortOrder: number
+}
+
+export type WmsTreeZone = {
+  id: string
+  type: string
+  name: string
+  locations: WmsTreeLocation[]
+}
+
+export function fetchWmsTree(token: string, warehouseId: string) {
+  return apiFetch<{
+    warehouse: { id: string; name: string }
+    zones: WmsTreeZone[]
+  }>(`/inventory/wms/warehouses/${warehouseId}/tree`, { token })
+}
+
+export function fetchWmsLocationStock(token: string, locationId: string) {
+  return apiFetch<{
+    location: { id: string; code: string }
+    levels: Array<{
+      id: string
+      onHand: number
+      reserved: number
+      variant: { id: string; title: string; sku: string | null; barcode: string | null }
+    }>
+  }>(`/inventory/wms/locations/${locationId}/stock`, { token })
+}
+
+export function bulkCreateWmsLocations(
+  token: string,
+  body: {
+    warehouseId: string
+    zoneType?: string
+    aisle: string
+    rackFrom: number
+    rackTo: number
+    levelFrom: number
+    levelTo: number
+    bin?: string | null
+    pickable?: boolean
+  },
+) {
+  return apiFetch<{ created: number; codes: string[] }>('/inventory/wms/locations/bulk', {
+    method: 'POST',
+    token,
+    body: JSON.stringify(body),
+  })
+}
+
+export function wmsMoveStock(
+  token: string,
+  body: { fromLocationId: string; toLocationId: string; variantId: string; qty: number },
+) {
+  return apiFetch<{ ok: true; from: string; to: string; qty: number }>('/inventory/wms/move', {
+    method: 'POST',
+    token,
+    body: JSON.stringify(body),
+  })
+}
+
+export function resolveWmsBarcode(token: string, q: string) {
+  return apiFetch<{
+    variant: { id: string; title: string; sku: string | null; barcode: string | null; productId: string } | null
+  }>(`/inventory/wms/resolve-barcode?q=${encodeURIComponent(q)}`, { token })
+}
+
+export function fetchWmsVariantBarcodes(token: string, variantId: string) {
+  return apiFetch<{
+    variant: { id: string; barcode: string | null; sku: string | null; title: string }
+    aliases: Array<{ id: string; value: string; kind: string }>
+  }>(`/inventory/wms/variants/${variantId}/barcodes`, { token })
+}
+
+export function upsertWmsBarcode(
+  token: string,
+  variantId: string,
+  body: { value?: string; kind?: 'EAN' | 'INTERNAL' | 'ALIAS'; ensureInternal?: boolean },
+) {
+  return apiFetch(`/inventory/wms/variants/${variantId}/barcode`, {
+    method: 'POST',
+    token,
+    body: JSON.stringify(body),
+  })
+}
+
+async function wmsLabelPdf(
+  token: string,
+  path: string,
+  body: Record<string, unknown>,
+): Promise<Blob> {
+  const { getApiFetchBase } = await import('@/lib/api-base')
+  const base = getApiFetchBase()
+  const res = await fetch(`${base}${path}`, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${token}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify(body),
+  })
+  if (!res.ok) {
+    const text = await res.text()
+    throw new Error(text || `HTTP ${res.status}`)
+  }
+  return res.blob()
+}
+
+export function printWmsLocationLabels(token: string, locationIds: string[]) {
+  return wmsLabelPdf(token, '/inventory/wms/labels/locations', { locationIds })
+}
+
+export function printWmsProductLabels(
+  token: string,
+  variantIds: string[],
+  format: '50x30' | '100x150' = '50x30',
+) {
+  return wmsLabelPdf(token, '/inventory/wms/labels/products', { variantIds, format })
+}

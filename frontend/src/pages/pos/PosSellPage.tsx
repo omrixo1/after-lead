@@ -17,6 +17,7 @@ import { Button } from '@/components/ui/button'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { useI18n } from '@/lib/i18n'
 import { formatPosAmount, formatPosMoney } from '@/lib/pos-money'
+import { resolveWmsBarcode } from '@/lib/inventory-api'
 import {
   clearPosCart,
   getPosCatalog,
@@ -198,9 +199,30 @@ export function PosSellPage() {
         e.preventDefault()
         if (lines.length > 0) navigate('/app/pos/encaisser')
       }
-      if (e.key === 'Enter' && document.activeElement === searchRef.current && items[0]) {
+      if (e.key === 'Enter' && document.activeElement === searchRef.current) {
         e.preventDefault()
-        addItem(items[0]!)
+        const raw = q.trim()
+        void (async () => {
+          if (token && raw) {
+            try {
+              const { variant } = await resolveWmsBarcode(token, raw)
+              if (variant) {
+                const hit =
+                  items.find((i) => i.variantId === variant.id) ??
+                  (await getPosCatalog(token, { deviceKey, q: variant.sku || variant.barcode || variant.id, limit: 20 }))
+                    .items.find((i) => i.variantId === variant.id)
+                if (hit) {
+                  addItem(hit)
+                  setQ('')
+                  return
+                }
+              }
+            } catch {
+              /* fallback catalogue */
+            }
+          }
+          if (items[0]) addItem(items[0])
+        })()
       }
       if (e.key === '+' || e.key === '=') {
         const last = lines[lines.length - 1]
@@ -220,7 +242,7 @@ export function PosSellPage() {
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [items, lines, navigate])
+  }, [items, lines, navigate, q, token, deviceKey])
 
   useEffect(() => {
     if (!token || customerPhone.replace(/\D/g, '').length < 4) {
