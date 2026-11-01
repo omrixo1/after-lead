@@ -2,8 +2,20 @@ node_modules/
 **/dist/
 **/build/
 **/.vite/
+.next/
+.turbo/
 coverage/
 *.dump
 *.log
 **/*.png
 **/*.jpg
+
+# Secrets & sensitive / heavy local data
+.env
+.env.*
+**/.env*
+!.env.example
+!**/.env.example
+*.pem
+*.key
+backups/
