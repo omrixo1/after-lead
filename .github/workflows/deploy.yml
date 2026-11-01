@@ -83,6 +83,25 @@ jobs:
               echo "Backup failed but no new migrations — continuing"
             fi
 
+            echo "=== Prisma migrate deploy (before any restart) ==="
+            # Mount backend/ — Prisma lit .env (pas docker --env-file → P1013).
+            # No-op si rien de pending (ex. 20261101140000 déjà appliquée).
+            # En cas d’échec : abort ICI — services courants restent up.
+            if ! scripts/prod/migrate-db.sh; then
+              echo "ERREUR : migrate deploy a échoué — abort, aucun restart" >&2
+              {
+                echo "## AfterLead deploy (FAILED → migrate)"
+                echo "- Commit: \`$SHORT_SHA\`"
+                echo "- Backup: $([ "$backup_ok" -eq 1 ] && echo OK || echo failed)"
+                echo "- Migrations: FAILED (services not restarted)"
+              } | tee /tmp/afterlead-deploy-summary.md
+              echo "GITHUB_SUMMARY_BEGIN"
+              cat /tmp/afterlead-deploy-summary.md
+              echo "GITHUB_SUMMARY_END"
+              exit 1
+            fi
+            migrate_ok=1
+
             declare -A OLD_IMG
             for svc in "${SERVICES[@]}"; do
               OLD_IMG[$svc]="$(image_of_running "$svc")"
@@ -213,7 +232,8 @@ jobs:
               echo "- **Commit:** \`$SHORT_SHA\` (\`$SHA\`)"
               echo "- **Previous:** \`${PREV_SHA:0:7}\`"
               echo "- **Backup:** $([ "$backup_ok" -eq 1 ] && echo OK || echo failed-but-allowed)"
-              echo "- **New migrations:** $([ "$has_new_migrations" -eq 1 ] && echo yes || echo no)"
+              echo "- **Migrate deploy:** $([ "${migrate_ok:-0}" -eq 1 ] && echo OK || echo n/a)"
+              echo "- **New migrations in commit:** $([ "$has_new_migrations" -eq 1 ] && echo yes || echo no)"
               echo "- **Services restarted:** ${RESTARTED[*]:-none}"
               echo "- **Health:**"
               printf '%s\n' "${HEALTH_LINES[@]}"

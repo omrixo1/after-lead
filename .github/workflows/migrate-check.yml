@@ -5,16 +5,27 @@ on:
     paths:
       - 'backend/prisma/**'
       - 'backend/package.json'
+      - 'scripts/check-destructive-migrations.mjs'
       - '.github/workflows/migrate-check.yml'
   push:
     branches: [main]
     paths:
       - 'backend/prisma/**'
       - 'backend/package.json'
+      - 'scripts/check-destructive-migrations.mjs'
       - '.github/workflows/migrate-check.yml'
 
 jobs:
+  destructive-guard:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Reject unapproved destructive SQL
+        run: node scripts/check-destructive-migrations.mjs
+
   migrate-deploy-fresh:
+    needs: destructive-guard
     runs-on: ubuntu-latest
     timeout-minutes: 15
     services:

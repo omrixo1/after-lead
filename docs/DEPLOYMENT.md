@@ -46,27 +46,46 @@ cp .env.production.example .env   # puis renseigner VITE_TURNSTILE_SITE_KEY
 
 Génère `JWT_SECRET`, `APP_CREDENTIALS_ENCRYPTION_KEY`, `OAUTH_STATE_SECRET`.
 Le script refuse d’écraser un fichier existant.
-## Migrations (manuelles en prod)
+## Migrations (automatiques dans le deploy)
 
-Par défaut le conteneur backend **ne** lance **pas** `prisma migrate deploy`
-(`RUN_MIGRATIONS=false`). Après un backup :
+Le workflow `.github/workflows/deploy.yml` applique les migrations **après
+le backup et avant tout restart** :
+
+1. `scripts/prod/backup-db.sh` (obligatoire si le commit touche
+   `backend/prisma/migrations/`).
+2. `scripts/prod/migrate-db.sh` → one-shot `node:20-alpine` +
+   `prisma@6.19.3`, **`migrate deploy` uniquement**.
+3. Build images → recreate sélective → health (rollback si fail).
+
+**Pas de `docker --env-file`** : Docker garde les guillemets du `.env` et
+casse `DATABASE_URL` (Prisma P1013). Le script **monte `backend/`** et
+laisse Prisma charger `.env` via dotenv (même idée que
+`backup-db.sh`, qui extrait l’URL en retirant les guillemets — il n’utilise
+pas non plus `--env-file`).
+
+Si `migrate deploy` échoue : le job s’arrête, **aucun service n’est
+redémarré**, les conteneurs courants restent en ligne. Si rien n’est
+pending (ex. `20261101140000_mobile_staff_foundation` déjà à 106/106),
+l’étape est un **no-op** réussi.
+
+Interdit en prod : `migrate dev`, `migrate reset`, `db push`, et tout
+contenu de `migrations_pending/`.
+
+CI : `scripts/check-destructive-migrations.mjs` (via
+`migrate-check.yml`) refuse `DROP TABLE` / `DROP COLUMN` /
+`ALTER COLUMN … TYPE` / `RENAME` sauf si le dossier de migration contient
+un fichier `DESTRUCTIVE_APPROVED`.
+
+Manuel (urgence) :
 
 ```bash
 cd /var/www/after-lead
-# Option A — hors Docker (recommandé)
-set -a && source backend/.env && set +a
-cd backend && npx prisma migrate deploy && cd ..
-
-# Option B — one-shot dans l’image déjà buildée
-docker compose -f docker-compose.prod.yml run --rm --entrypoint sh \
-  after-lead-backend -c 'npx prisma migrate deploy'
+scripts/prod/backup-db.sh
+scripts/prod/migrate-db.sh
 ```
 
-Pour forcer les migrations au démarrage du service (déconseillé sans
-backup) : `RUN_MIGRATIONS=true` dans `backend/.env` ou l’environnement
-hôte avant `up`.
-
-Ne jamais lancer `prisma migrate dev` en production.
+`RUN_MIGRATIONS=true` au démarrage du conteneur reste déconseillé (pas de
+backup gate).
 
 ## Sauvegardes + test de restauration
 
@@ -101,9 +120,8 @@ git pull origin main
 # 1) Backup DB
 scripts/prod/backup-db.sh
 
-# 2) Migrations manuelles (après backup)
-set -a && source backend/.env && set +a
-( cd backend && npx prisma migrate deploy )
+# 2) Migrations (mount backend/ — Prisma lit .env ; pas --env-file)
+scripts/prod/migrate-db.sh
 
 # 3) Build toutes les images prod
 docker compose -f docker-compose.prod.yml build
@@ -111,7 +129,7 @@ docker compose -f docker-compose.prod.yml build
 # 4) Recreate (downtime minimal)
 docker compose -f docker-compose.prod.yml up -d --remove-orphans
 
-# 5) Santé
+# 5) Santé (API : requête réelle AuthSession)
 sleep 10
 curl -fsS http://127.0.0.1:5002/health
 curl -fsS http://127.0.0.1:3003/health
