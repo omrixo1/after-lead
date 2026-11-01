@@ -1,6 +1,9 @@
+import { useState } from 'react'
 import { Link } from 'react-router-dom'
 
+import { Button } from '@/components/ui/button'
 import { Time24Input } from '@/components/ui/time-24-input'
+import type { ExceptionOpening, WeekdayKey } from '@/lib/confirmation-api'
 import { cn } from '@/lib/utils'
 import {
   ALL_DAY_END,
@@ -21,7 +24,7 @@ import {
   sx,
 } from '@/pages/settings/settings-ui'
 
-const WEEKDAYS = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'] as const
+const WEEKDAYS: WeekdayKey[] = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun']
 
 export function SettingsConfirmationHorairesPage() {
   const {
@@ -39,11 +42,72 @@ export function SettingsConfirmationHorairesPage() {
     cancel,
   } = useConfirmationSettings()
 
+  const [closedDraft, setClosedDraft] = useState('')
+  const [excDraft, setExcDraft] = useState({ date: '', start: '', end: '' })
+
   if (!canManage) {
     return <SettingsReadonlyBanner />
   }
   if (loading || !settings) {
     return <SettingsPageSkeleton variant="form" />
+  }
+
+  const workDays = settings.workDays?.length ? settings.workDays : WEEKDAYS
+  const closedDates = settings.closedDates ?? []
+  const exceptionOpenings = settings.exceptionOpenings ?? []
+
+  function toggleDay(day: WeekdayKey) {
+    setSettings((s) => {
+      if (!s) return s
+      const cur = new Set(s.workDays?.length ? s.workDays : WEEKDAYS)
+      if (cur.has(day)) cur.delete(day)
+      else cur.add(day)
+      const next = WEEKDAYS.filter((d) => cur.has(d))
+      return { ...s, workDays: next.length ? next : [day] }
+    })
+  }
+
+  function addClosed() {
+    const d = closedDraft.trim()
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) return
+    setSettings((s) => {
+      if (!s) return s
+      const set = new Set(s.closedDates ?? [])
+      set.add(d)
+      return { ...s, closedDates: [...set].sort() }
+    })
+    setClosedDraft('')
+  }
+
+  function removeClosed(date: string) {
+    setSettings((s) =>
+      s ? { ...s, closedDates: (s.closedDates ?? []).filter((x) => x !== date) } : s,
+    )
+  }
+
+  function addException() {
+    const date = excDraft.date.trim()
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return
+    const row: ExceptionOpening = { date }
+    if (/^\d{2}:\d{2}$/.test(excDraft.start)) row.start = excDraft.start
+    if (/^\d{2}:\d{2}$/.test(excDraft.end)) row.end = excDraft.end
+    setSettings((s) => {
+      if (!s) return s
+      const rest = (s.exceptionOpenings ?? []).filter((e) => e.date !== date)
+      return {
+        ...s,
+        exceptionOpenings: [...rest, row].sort((a, b) => a.date.localeCompare(b.date)),
+      }
+    })
+    setExcDraft({ date: '', start: '', end: '' })
+  }
+
+  function removeException(date: string) {
+    setSettings((s) =>
+      s
+        ? { ...s, exceptionOpenings: (s.exceptionOpenings ?? []).filter((e) => e.date !== date) }
+        : s,
+    )
   }
 
   return (
@@ -179,22 +243,130 @@ export function SettingsConfirmationHorairesPage() {
 
         <SettingsSection
           title={t('settings.confirmation.horaires.daysTitle')}
-          description={t('settings.confirmation.horaires.daysSoon')}
+          description={t('settings.confirmation.horaires.daysDesc')}
         >
           <div className="flex flex-wrap gap-2">
-            {WEEKDAYS.map((day) => (
-              <button
-                key={day}
-                type="button"
-                disabled
-                className="rounded-md border border-neutral-200 px-2.5 py-1.5 text-[12px] font-medium text-neutral-400 opacity-70 dark:border-neutral-700"
-              >
-                {t(`settings.confirmation.horaires.day.${day}`)}
-              </button>
-            ))}
+            {WEEKDAYS.map((day) => {
+              const on = workDays.includes(day)
+              return (
+                <button
+                  key={day}
+                  type="button"
+                  disabled={!canManage}
+                  onClick={() => toggleDay(day)}
+                  className={cn(
+                    'rounded-md border px-2.5 py-1.5 text-[12px] font-medium transition-colors',
+                    on
+                      ? 'border-neutral-900 bg-neutral-900 text-white dark:border-neutral-100 dark:bg-neutral-100 dark:text-neutral-900'
+                      : 'border-neutral-200 text-neutral-500 dark:border-neutral-700 dark:text-neutral-400',
+                  )}
+                >
+                  {t(`settings.confirmation.horaires.day.${day}`)}
+                </button>
+              )
+            })}
           </div>
-          <p className={cn(sx.help, 'mt-3')}>{t('settings.confirmation.horaires.closedSoon')}</p>
-          <p className={cn(sx.help, 'mt-1')}>{t('settings.confirmation.horaires.exceptionSoon')}</p>
+        </SettingsSection>
+
+        <SettingsSection
+          title={t('settings.confirmation.horaires.closedTitle')}
+          description={t('settings.confirmation.horaires.closedDesc')}
+        >
+          <div className="flex flex-wrap items-end gap-2">
+            <SettingsField label={t('settings.confirmation.horaires.closedDate')} className="py-0">
+              <input
+                type="date"
+                value={closedDraft}
+                disabled={!canManage}
+                onChange={(e) => setClosedDraft(e.target.value)}
+                className={sx.control}
+              />
+            </SettingsField>
+            <Button type="button" size="sm" disabled={!canManage || !closedDraft} onClick={addClosed}>
+              {t('settings.confirmation.horaires.addClosed')}
+            </Button>
+          </div>
+          {closedDates.length ? (
+            <ul className="mt-3 space-y-1">
+              {closedDates.map((d) => (
+                <li
+                  key={d}
+                  className="flex items-center justify-between rounded-md border border-neutral-200 px-2.5 py-1.5 text-[13px] dark:border-neutral-700"
+                >
+                  <span className="tabular-nums">{d}</span>
+                  <button
+                    type="button"
+                    className="text-[12px] text-red-600 underline"
+                    onClick={() => removeClosed(d)}
+                  >
+                    {t('common.remove')}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className={cn(sx.help, 'mt-2')}>{t('settings.confirmation.horaires.closedEmpty')}</p>
+          )}
+        </SettingsSection>
+
+        <SettingsSection
+          title={t('settings.confirmation.horaires.exceptionTitle')}
+          description={t('settings.confirmation.horaires.exceptionDesc')}
+        >
+          <div className="grid gap-2 sm:grid-cols-4 sm:items-end">
+            <SettingsField label={t('settings.confirmation.horaires.closedDate')} className="py-0">
+              <input
+                type="date"
+                value={excDraft.date}
+                disabled={!canManage}
+                onChange={(e) => setExcDraft((x) => ({ ...x, date: e.target.value }))}
+                className={sx.control}
+              />
+            </SettingsField>
+            <SettingsField label={t('settings.confirmation.horaires.start')} className="py-0">
+              <Time24Input
+                value={excDraft.start || DEFAULT_RANGE_START}
+                disabled={!canManage}
+                onChange={(v) => setExcDraft((x) => ({ ...x, start: v }))}
+              />
+            </SettingsField>
+            <SettingsField label={t('settings.confirmation.horaires.end')} className="py-0">
+              <Time24Input
+                value={excDraft.end || DEFAULT_RANGE_END}
+                disabled={!canManage}
+                onChange={(v) => setExcDraft((x) => ({ ...x, end: v }))}
+              />
+            </SettingsField>
+            <Button type="button" size="sm" disabled={!canManage || !excDraft.date} onClick={addException}>
+              {t('settings.confirmation.horaires.addException')}
+            </Button>
+          </div>
+          {exceptionOpenings.length ? (
+            <ul className="mt-3 space-y-1">
+              {exceptionOpenings.map((e) => (
+                <li
+                  key={e.date}
+                  className="flex items-center justify-between rounded-md border border-neutral-200 px-2.5 py-1.5 text-[13px] dark:border-neutral-700"
+                >
+                  <span className="tabular-nums">
+                    {e.date}
+                    {e.start || e.end
+                      ? ` · ${e.start ?? settings.workdayStart}–${e.end ?? settings.workdayEnd}`
+                      : ''}
+                  </span>
+                  <button
+                    type="button"
+                    className="text-[12px] text-red-600 underline"
+                    onClick={() => removeException(e.date)}
+                  >
+                    {t('common.remove')}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className={cn(sx.help, 'mt-2')}>{t('settings.confirmation.horaires.exceptionEmpty')}</p>
+          )}
         </SettingsSection>
       </div>
       {toast ? (

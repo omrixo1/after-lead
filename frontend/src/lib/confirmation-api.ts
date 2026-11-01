@@ -134,10 +134,21 @@ export type PriorityWeights = {
   manual: number
 }
 
+export type WeekdayKey = 'mon' | 'tue' | 'wed' | 'thu' | 'fri' | 'sat' | 'sun'
+
+export type ExceptionOpening = {
+  date: string
+  start?: string
+  end?: string
+}
+
 export type TenantConfirmationSettings = {
   workdayStart: string
   workdayEnd: string
   timezone: string
+  workDays?: WeekdayKey[]
+  closedDates?: string[]
+  exceptionOpenings?: ExceptionOpening[]
   dispatchMode: 'SHARED_POOL' | 'RULES'
   callbackStickiness: boolean
   maxPerHour: number | null
@@ -211,6 +222,8 @@ export type ConfirmationSessionState = {
     processedCount: number
     confirmedCount: number
   } | null
+  /** false = hors horaires d’appel (pas de démarrage / pas de next). */
+  callHoursOpen?: boolean
   agent: { id: string; name: string; dailyGoal: number }
   prefs: ConfirmationPrefs
   stats: {

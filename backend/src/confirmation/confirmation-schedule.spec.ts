@@ -1,6 +1,7 @@
 import {
   addMinutesClampedToWorkday,
   clampToWorkingHours,
+  isWithinCallHours,
   resolveRecallAt,
   zonedDateTime,
   zonedParts,
@@ -98,5 +99,46 @@ describe('confirmation schedule', () => {
     expect(m.hour).toBe(9)
     expect(a.day).toBe(16)
     expect(a.hour).toBe(14)
+  })
+
+  describe('isWithinCallHours', () => {
+    it('true inside weekday window', () => {
+      // 2026-06-15 = Monday
+      const noon = zonedDateTime('Africa/Tunis', 2026, 6, 15, 12, 0)
+      expect(isWithinCallHours(noon, settings)).toBe(true)
+    })
+
+    it('false before start / after end', () => {
+      const early = zonedDateTime('Africa/Tunis', 2026, 6, 15, 8, 0)
+      const late = zonedDateTime('Africa/Tunis', 2026, 6, 15, 18, 0)
+      expect(isWithinCallHours(early, settings)).toBe(false)
+      expect(isWithinCallHours(late, settings)).toBe(false)
+    })
+
+    it('false on non-work day', () => {
+      const monOnly = { ...settings, workDays: ['mon' as const] }
+      // 2026-06-16 = Tuesday
+      const tue = zonedDateTime('Africa/Tunis', 2026, 6, 16, 12, 0)
+      expect(isWithinCallHours(tue, monOnly)).toBe(false)
+    })
+
+    it('false on closed date', () => {
+      const closed = { ...settings, closedDates: ['2026-06-15'] }
+      const noon = zonedDateTime('Africa/Tunis', 2026, 6, 15, 12, 0)
+      expect(isWithinCallHours(noon, closed)).toBe(false)
+    })
+
+    it('exception opening overrides closed / off day', () => {
+      const base = {
+        ...settings,
+        workDays: ['mon' as const],
+        closedDates: ['2026-06-16'],
+        exceptionOpenings: [{ date: '2026-06-16', start: '10:00', end: '12:00' }],
+      }
+      const open = zonedDateTime('Africa/Tunis', 2026, 6, 16, 11, 0)
+      const after = zonedDateTime('Africa/Tunis', 2026, 6, 16, 13, 0)
+      expect(isWithinCallHours(open, base)).toBe(true)
+      expect(isWithinCallHours(after, base)).toBe(false)
+    })
   })
 })

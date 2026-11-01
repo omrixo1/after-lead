@@ -46,10 +46,21 @@ async function promptYes(question: string): Promise<boolean> {
 
 async function main() {
   const execute = argFlag('--execute')
-  const url = process.env.DIRECT_URL || process.env.DATABASE_URL
+  // Session pooler (5432) peut saturer (EMAXCONNSESSION) → forcer l’URL transactionnelle.
+  if (process.env.CLEANUP_USE_TX_POOLER === '1') {
+    delete process.env.DIRECT_URL
+  }
+  const url =
+    process.env.CLEANUP_USE_TX_POOLER === '1'
+      ? process.env.DATABASE_URL
+      : process.env.DIRECT_URL || process.env.DATABASE_URL
   if (!url) throw new Error('DATABASE_URL / DIRECT_URL requis')
-  // Prefer direct for deletes (no pgbouncer transaction mode)
-  if (process.env.DIRECT_URL) process.env.DATABASE_URL = process.env.DIRECT_URL
+  // Prefer direct for deletes (no pgbouncer transaction mode), sauf forçage pooler TX.
+  if (process.env.CLEANUP_USE_TX_POOLER !== '1' && process.env.DIRECT_URL) {
+    process.env.DATABASE_URL = process.env.DIRECT_URL
+  } else {
+    process.env.DATABASE_URL = url
+  }
 
   const info = describeDatabaseMode(url)
   const parsed = parseDatabaseUrl(url)

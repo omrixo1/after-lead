@@ -165,10 +165,36 @@ export function enabledMatchers(order: PriorityOrderItem[]): PriorityOrderItem[]
   return order.filter((i) => i.enabled && MATCHER_KEYS.includes(i.key))
 }
 
+export type WeekdayKey = 'mon' | 'tue' | 'wed' | 'thu' | 'fri' | 'sat' | 'sun'
+
+export const ALL_WEEKDAY_KEYS: WeekdayKey[] = [
+  'mon',
+  'tue',
+  'wed',
+  'thu',
+  'fri',
+  'sat',
+  'sun',
+]
+
+/** Ouverture exceptionnelle (OWNER/ADMIN) — date locale tenant YYYY-MM-DD. */
+export type ExceptionOpening = {
+  date: string
+  /** HH:mm optionnel — sinon workdayStart/End. */
+  start?: string
+  end?: string
+}
+
 export type TenantConfirmationSettingsDto = {
   workdayStart: string
   workdayEnd: string
   timezone: string
+  /** Jours d’appel (défaut : toute la semaine). */
+  workDays: WeekdayKey[]
+  /** Dates fermées YYYY-MM-DD (fuseau tenant). */
+  closedDates: string[]
+  /** Ouvertures exceptionnelles (prioritaires sur fermeture / jour off). */
+  exceptionOpenings: ExceptionOpening[]
   dispatchMode: DispatchMode
   callbackStickiness: boolean
   maxPerHour: number | null
@@ -253,6 +279,9 @@ export const DEFAULT_CONFIRMATION_SETTINGS: TenantConfirmationSettingsDto = {
   workdayStart: '09:00',
   workdayEnd: '18:00',
   timezone: 'Africa/Tunis',
+  workDays: [...ALL_WEEKDAY_KEYS],
+  closedDates: [],
+  exceptionOpenings: [],
   dispatchMode: 'SHARED_POOL',
   /** Soft prefer original agent when ONLINE+free; default OFF = pool libre. */
   callbackStickiness: false,

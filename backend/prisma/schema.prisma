@@ -1312,6 +1312,12 @@ model TenantConfirmationSettings {
   workdayStart        String  @default("09:00")
   workdayEnd          String  @default("18:00")
   timezone            String  @default("Africa/Tunis")
+  /// Jours d’appel : ["mon","tue",…]
+  workDays            Json    @default("[\"mon\",\"tue\",\"wed\",\"thu\",\"fri\",\"sat\",\"sun\"]")
+  /// Dates fermées YYYY-MM-DD.
+  closedDates         Json    @default("[]")
+  /// Ouvertures exceptionnelles : [{ date, start?, end? }]
+  exceptionOpenings   Json    @default("[]")
   /// SHARED_POOL | RULES
   dispatchMode        String  @default("SHARED_POOL")
   /// Soft: préférer l’agent d’origine s’il est ONLINE et libre (sinon pool).

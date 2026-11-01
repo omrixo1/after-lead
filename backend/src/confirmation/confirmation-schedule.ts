@@ -1,8 +1,130 @@
-import type { RecallPreset, TenantConfirmationSettingsDto } from './confirmation.types'
+import {
+  ALL_WEEKDAY_KEYS,
+  type ExceptionOpening,
+  type RecallPreset,
+  type TenantConfirmationSettingsDto,
+  type WeekdayKey,
+} from './confirmation.types'
 
 function parseHm(hm: string): { h: number; m: number } {
   const [h, m] = hm.split(':').map((x) => Number(x))
   return { h: Number.isFinite(h) ? h : 9, m: Number.isFinite(m) ? m : 0 }
+}
+
+const WEEKDAY_FROM_SHORT: Record<string, WeekdayKey> = {
+  Mon: 'mon',
+  Tue: 'tue',
+  Wed: 'wed',
+  Thu: 'thu',
+  Fri: 'fri',
+  Sat: 'sat',
+  Sun: 'sun',
+}
+
+export function weekdayKey(date: Date, timeZone: string): WeekdayKey {
+  const short = new Intl.DateTimeFormat('en-US', { timeZone, weekday: 'short' }).format(date)
+  return WEEKDAY_FROM_SHORT[short] ?? 'mon'
+}
+
+export function calendarDateKey(date: Date, timeZone: string): string {
+  const p = zonedParts(date, timeZone)
+  return `${p.year}-${String(p.month).padStart(2, '0')}-${String(p.day).padStart(2, '0')}`
+}
+
+function normalizeWorkDays(raw: unknown): WeekdayKey[] {
+  if (!Array.isArray(raw) || raw.length === 0) return [...ALL_WEEKDAY_KEYS]
+  const allowed = new Set(ALL_WEEKDAY_KEYS)
+  const out = raw.filter((d): d is WeekdayKey => typeof d === 'string' && allowed.has(d as WeekdayKey))
+  return out.length ? [...new Set(out)] : [...ALL_WEEKDAY_KEYS]
+}
+
+function normalizeClosedDates(raw: unknown): string[] {
+  if (!Array.isArray(raw)) return []
+  return [
+    ...new Set(
+      raw.filter(
+        (d): d is string => typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d),
+      ),
+    ),
+  ].sort()
+}
+
+function normalizeExceptionOpenings(raw: unknown): ExceptionOpening[] {
+  if (!Array.isArray(raw)) return []
+  const out: ExceptionOpening[] = []
+  for (const row of raw) {
+    if (!row || typeof row !== 'object') continue
+    const date = (row as { date?: unknown }).date
+    if (typeof date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(date)) continue
+    const start = (row as { start?: unknown }).start
+    const end = (row as { end?: unknown }).end
+    out.push({
+      date,
+      ...(typeof start === 'string' && /^\d{2}:\d{2}$/.test(start) ? { start } : {}),
+      ...(typeof end === 'string' && /^\d{2}:\d{2}$/.test(end) ? { end } : {}),
+    })
+  }
+  return out
+}
+
+export function normalizeCallHoursFields(input: {
+  workDays?: unknown
+  closedDates?: unknown
+  exceptionOpenings?: unknown
+}): Pick<TenantConfirmationSettingsDto, 'workDays' | 'closedDates' | 'exceptionOpenings'> {
+  return {
+    workDays: normalizeWorkDays(input.workDays),
+    closedDates: normalizeClosedDates(input.closedDates),
+    exceptionOpenings: normalizeExceptionOpenings(input.exceptionOpenings),
+  }
+}
+
+function minsInWindow(mins: number, start: { h: number; m: number }, end: { h: number; m: number }) {
+  const startMins = start.h * 60 + start.m
+  let endMins = end.h * 60 + end.m
+  if (endMins >= 23 * 60 + 59) endMins = 24 * 60
+  if (startMins === 0 && endMins >= 24 * 60 - 1) return true
+  return mins >= startMins && mins < endMins
+}
+
+/**
+ * Hard gate : session / prochaine commande seulement dans la fenêtre d’appel.
+ * Priorité : ouverture exceptionnelle > fermeture > jour ouvré > plage horaire.
+ */
+export function isWithinCallHours(
+  now: Date,
+  settings: Pick<
+    TenantConfirmationSettingsDto,
+    | 'workdayStart'
+    | 'workdayEnd'
+    | 'timezone'
+    | 'workDays'
+    | 'closedDates'
+    | 'exceptionOpenings'
+  >,
+): boolean {
+  const tz = settings.timezone || 'Africa/Tunis'
+  const dateKey = calendarDateKey(now, tz)
+  const p = zonedParts(now, tz)
+  const mins = p.hour * 60 + p.minute
+
+  const exception = (settings.exceptionOpenings ?? []).find((e) => e.date === dateKey)
+  if (exception) {
+    const start = parseHm(exception.start || settings.workdayStart || '09:00')
+    const end = parseHm(exception.end || settings.workdayEnd || '18:00')
+    return minsInWindow(mins, start, end)
+  }
+
+  if ((settings.closedDates ?? []).includes(dateKey)) return false
+
+  const days = normalizeWorkDays(settings.workDays)
+  if (!days.includes(weekdayKey(now, tz))) return false
+
+  if (isWorkdayAllDay(settings)) return true
+
+  const start = parseHm(settings.workdayStart || '09:00')
+  const end = parseHm(settings.workdayEnd || '18:00')
+  return minsInWindow(mins, start, end)
 }
 
 /** Toute la journée : 00:00 → 24:00 (ou 23:59). */

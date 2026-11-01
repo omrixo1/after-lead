@@ -1867,7 +1867,17 @@ export function ConfirmationQueuePage() {
             <HelpCircle className="size-4" />
           </button>
           {state.state === 'NO_SESSION' || state.state === 'ENDED' ? (
-            <Button type="button" disabled={busy} onClick={() => void onStart()} className="h-9">
+            <Button
+              type="button"
+              disabled={busy || state.callHoursOpen === false}
+              title={
+                state.callHoursOpen === false
+                  ? 'Hors horaires d’appel'
+                  : undefined
+              }
+              onClick={() => void onStart()}
+              className="h-9"
+            >
               <Play className="size-3.5" />
               Démarrer la session
             </Button>
@@ -1877,7 +1887,12 @@ export function ConfirmationQueuePage() {
                 <Button
                   type="button"
                   variant="outline"
-                  disabled={busy}
+                  disabled={busy || state.callHoursOpen === false}
+                  title={
+                    state.callHoursOpen === false
+                      ? 'Hors horaires d’appel'
+                      : undefined
+                  }
                   onClick={() =>
                     void run(async () => {
                       setState(await resumeConfirmationSession(token!))

@@ -1,6 +1,7 @@
 import {
   BadRequestException,
   ConflictException,
+  ForbiddenException,
   Inject,
   Injectable,
   Logger,
@@ -42,6 +43,8 @@ import { ConfirmationClaimService } from './confirmation-claim.service'
 import { ConfirmationQueueEventsService } from './confirmation-queue-events.service'
 import {
   addMinutesClampedToWorkday,
+  isWithinCallHours,
+  normalizeCallHoursFields,
   resolveRecallAt,
 } from './confirmation-schedule'
 import { UpsellPointsService } from './upsell-points.service'
@@ -125,6 +128,7 @@ export class ConfirmationService {
       currentLock = null
     }
 
+    const settings = await this.getSettings(tenantId)
     return {
       state,
       session: session
@@ -145,10 +149,17 @@ export class ConfirmationService {
       prefs,
       stats,
       currentOrderId: currentLock?.orderId ?? null,
+      callHoursOpen: isWithinCallHours(new Date(), settings),
     }
   }
 
   async startSession(tenantId: string, agentUserId: string) {
+    const settings = await this.getSettings(tenantId)
+    if (!isWithinCallHours(new Date(), settings)) {
+      throw new ForbiddenException(
+        'Hors horaires d’appel — impossible de démarrer une session.',
+      )
+    }
     const existing = await this.activeSession(tenantId, agentUserId)
     if (existing) {
       if (existing.pausedAt) return this.resumeSession(tenantId, agentUserId)
@@ -189,6 +200,12 @@ export class ConfirmationService {
   }
 
   async resumeSession(tenantId: string, agentUserId: string) {
+    const settings = await this.getSettings(tenantId)
+    if (!isWithinCallHours(new Date(), settings)) {
+      throw new ForbiddenException(
+        'Hors horaires d’appel — impossible de reprendre une session.',
+      )
+    }
     const session = await this.requireActiveSession(tenantId, agentUserId)
     if (!session.pausedAt) return this.sessionState(tenantId, agentUserId)
     const add = Date.now() - session.pausedAt.getTime()
@@ -459,6 +476,12 @@ export class ConfirmationService {
       // dropped
     } else if (existingCurrent) {
       return this.orderCard(tenantId, existingCurrent.orderId, agentUserId, settings)
+    }
+
+    // Hors horaires : pas de nouvelle commande — fin de session après la commande en cours.
+    if (!isWithinCallHours(new Date(), settings)) {
+      await this.endSession(tenantId, agentUserId)
+      return { order: null, empty: true as const, reason: 'outside_hours' as const }
     }
 
     const prefs = await this.getPrefs(tenantId, agentUserId)
@@ -1010,10 +1033,16 @@ export class ConfirmationService {
         ? (storeRaw as Record<string, number>)
         : {}
     const mode = row.dispatchMode === 'RULES' ? 'RULES' : 'SHARED_POOL'
+    const callHours = normalizeCallHoursFields({
+      workDays: row.workDays,
+      closedDates: row.closedDates,
+      exceptionOpenings: row.exceptionOpenings,
+    })
     return {
       workdayStart: row.workdayStart,
       workdayEnd: row.workdayEnd,
       timezone: row.timezone,
+      ...callHours,
       dispatchMode: mode as DispatchMode,
       callbackStickiness: row.callbackStickiness === true,
       maxPerHour: row.maxPerHour,
@@ -1089,9 +1118,15 @@ export class ConfirmationService {
       }
       return item
     })
+    const callHours = normalizeCallHoursFields({
+      workDays: patch.workDays ?? current.workDays,
+      closedDates: patch.closedDates ?? current.closedDates,
+      exceptionOpenings: patch.exceptionOpenings ?? current.exceptionOpenings,
+    })
     const next = {
       ...current,
       ...patch,
+      ...callHours,
       priorityWeights: patch.priorityWeights
         ? { ...current.priorityWeights, ...patch.priorityWeights }
         : current.priorityWeights,
@@ -1121,6 +1156,9 @@ export class ConfirmationService {
         workdayStart: next.workdayStart,
         workdayEnd: next.workdayEnd,
         timezone: next.timezone,
+        workDays: next.workDays as Prisma.InputJsonValue,
+        closedDates: next.closedDates as Prisma.InputJsonValue,
+        exceptionOpenings: next.exceptionOpenings as Prisma.InputJsonValue,
         dispatchMode: next.dispatchMode,
         callbackStickiness: next.callbackStickiness,
         maxPerHour: next.maxPerHour,
@@ -1149,6 +1187,9 @@ export class ConfirmationService {
         workdayStart: next.workdayStart,
         workdayEnd: next.workdayEnd,
         timezone: next.timezone,
+        workDays: next.workDays as Prisma.InputJsonValue,
+        closedDates: next.closedDates as Prisma.InputJsonValue,
+        exceptionOpenings: next.exceptionOpenings as Prisma.InputJsonValue,
         dispatchMode: next.dispatchMode,
         callbackStickiness: next.callbackStickiness,
         maxPerHour: next.maxPerHour,
