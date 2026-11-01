@@ -220,6 +220,11 @@ jobs:
               echo "- **Result:** success"
             } | tee /tmp/afterlead-deploy-summary.md
 
+            # Marqueurs pour le Job summary GitHub (extrait du log SSH).
+            echo "GITHUB_SUMMARY_BEGIN"
+            cat /tmp/afterlead-deploy-summary.md
+            echo "GITHUB_SUMMARY_END"
+
             echo "=== Deploy Complete ==="
 
       - name: Job summary
@@ -233,5 +238,5 @@ jobs:
             echo "- **Actor:** ${{ github.actor }}"
             echo "- **Job result:** \`${{ job.status }}\`"
             echo ""
-            echo "Détail (services, health, rollback) : logs SSH — fichier serveur \`/tmp/afterlead-deploy-summary.md\`."
+            echo "Le détail (services redémarrés, health, backup, rollback) est dans les logs de l’étape SSH entre \`GITHUB_SUMMARY_BEGIN\` / \`GITHUB_SUMMARY_END\` et sur le serveur \`/tmp/afterlead-deploy-summary.md\`."
           } >> "$GITHUB_STEP_SUMMARY"
