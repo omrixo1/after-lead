@@ -1,11 +1,9 @@
 node_modules/
-.next/
-dist/
-build/
+**/dist/
+**/build/
+**/.vite/
 coverage/
-.turbo/
-.git/
+*.dump
 *.log
-**/package-lock.json
-**/pnpm-lock.yaml
-**/yarn.lock
+**/*.png
+**/*.jpg
