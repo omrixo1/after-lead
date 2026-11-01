@@ -268,20 +268,28 @@ export class UsersService {
       take: 100,
     })
 
-    const byIp = new Map<string, (typeof rows)[number]>()
+    // Web : une entrée par IP. Mobile : une entrée par device (toutes visibles pour révocation).
+    const byKey = new Map<string, (typeof rows)[number]>()
     for (const row of rows) {
-      const key = this.sessionIpKey(row.ip)
-      if (!byIp.has(key)) {
-        byIp.set(key, row)
+      const key =
+        row.clientKind === 'mobile' && row.deviceId
+          ? `mobile:${row.deviceId}`
+          : `web:${this.sessionIpKey(row.ip)}`
+      if (!byKey.has(key)) {
+        byKey.set(key, row)
       }
     }
 
     const currentRow = rows.find((r) => r.id === currentSessionId)
     if (currentRow) {
-      byIp.set(this.sessionIpKey(currentRow.ip), currentRow)
+      const key =
+        currentRow.clientKind === 'mobile' && currentRow.deviceId
+          ? `mobile:${currentRow.deviceId}`
+          : `web:${this.sessionIpKey(currentRow.ip)}`
+      byKey.set(key, currentRow)
     }
 
-    const picked = [...byIp.values()].sort((a, b) => {
+    const picked = [...byKey.values()].sort((a, b) => {
       if (a.id === currentSessionId) return -1
       if (b.id === currentSessionId) return 1
       return b.createdAt.getTime() - a.createdAt.getTime()
@@ -293,6 +301,11 @@ export class UsersService {
       userAgent: s.userAgent,
       ip: s.ip,
       current: s.id === currentSessionId,
+      clientKind: s.clientKind ?? 'web',
+      deviceId: s.deviceId,
+      deviceModel: s.deviceModel,
+      appVersion: s.appVersion,
+      lastSeenAt: s.lastSeenAt?.toISOString() ?? null,
     }))
   }
 

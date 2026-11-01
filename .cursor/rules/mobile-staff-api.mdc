@@ -1,0 +1,19 @@
+---
+description: API-first rules for After Lead staff mobile (Android) and shared package
+alwaysApply: true
+---
+
+# Staff mobile & shared API
+
+We will ship an Android staff app (React Native + Expo). The web stays for managers. For **every** new feature that staff might use:
+
+1. **API-first** — expose it under stable `/v1/...` with the same permission keys as the web. Do not add mobile-only dead ends in the web UI without the API.
+2. **Shared package** — types, enums, status registry, Zod schemas, money/date formatters, and FR/EN/AR staff strings live in `packages/shared` (`@afterlead/shared`). Web and future app import from it; do not duplicate.
+3. **Idempotency** — scan / confirm / outcome / offline mutation endpoints accept `Idempotency-Key` (and persist via `ApiIdempotencyRecord`).
+4. **Offline contract** — mutations carry `clientId` + `clientTimestamp`; conflicts return typed reasons (`ORDER_ALREADY_SHIPPED`, `LOCATION_EMPTY`, …). Task lists support cursor deltas (`/v1/sync/tasks`).
+5. **Devices** — mobile auth uses device sessions (`AuthSession.clientKind=mobile`), short-lived access + refresh rotation, optional PIN, revocation from Sécurité and by managers. Role/password changes bump `tokenVersion`.
+6. **Scan** — prefer `/v1/scan/resolve` for any code (order, lot, location, barcode, bordereau); keep it fast (indexed lookups).
+7. **App config** — feature flags and `minAppVersion` via `/v1/app/config` (force update).
+8. **Docs** — update `docs/MOBILE_APP.md` when adding staff surfaces or breaking the `/v1` contract.
+
+No mobile app code in-repo until explicitly requested; prepare backend + shared only.

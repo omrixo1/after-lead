@@ -46,6 +46,7 @@ import { FinanceModule } from './finance/finance.module'
 import { AiModule } from './ai/ai.module'
 import { SupportModule } from './support/support.module'
 import { ActivityModule } from './activity/activity.module'
+import { MobileModule } from './mobile/mobile.module'
 
 @Module({
   imports: [
@@ -84,6 +85,7 @@ import { ActivityModule } from './activity/activity.module'
     AiModule,
     SupportModule,
     ActivityModule,
+    MobileModule,
   ],
   providers: [
     {

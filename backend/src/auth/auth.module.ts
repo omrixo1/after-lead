@@ -43,6 +43,6 @@ import { JwtStrategy } from './strategies/jwt.strategy'
     JwtStrategy,
     GoogleStrategy,
   ],
-  exports: [AuthService, JwtModule, TotpService, JwtAuthCacheService],
+  exports: [AuthService, JwtModule, TotpService, JwtAuthCacheService, TurnstileService],
 })
 export class AuthModule {}

@@ -147,6 +147,12 @@ model User {
   aiDailyQuotaLedgers  AiDailyQuotaLedger[]
   bugReports          BugReport[]
   bugReportNotes      BugReportNote[]
+  /// PIN optionnel app staff (bcrypt) — null = pas de PIN.
+  mobilePinHash       String?
+  pushTokens          DevicePushToken[]
+  offlineMutationReceipts OfflineMutationReceipt[]
+  confirmationCallMetas ConfirmationCallMeta[]
+  apiIdempotencyRecords ApiIdempotencyRecord[]
 
   @@index([tenantId])
   @@index([platformRole])
@@ -359,10 +365,93 @@ model AuthSession {
   revokedAt        DateTime?
   /// Portée du refresh / access token (marchand vs admin).
   audience         AuthTokenAudience @default(APP)
+  /// web (défaut) | mobile — sessions staff app.
+  clientKind       String            @default("web")
+  /// Identifiant stable appareil (app staff).
+  deviceId         String?
+  deviceModel      String?
+  appVersion       String?
+  lastSeenAt       DateTime?
+  pushTokens       DevicePushToken[]
 
   @@index([userId])
   @@index([refreshTokenHash])
   @@index([audience])
+  @@index([userId, deviceId])
+  @@index([clientKind, revokedAt])
+}
+
+/// Jetons FCM / APNs pour push staff.
+model DevicePushToken {
+  id            String       @id @default(cuid())
+  userId        String
+  user          User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  sessionId     String?
+  session       AuthSession? @relation(fields: [sessionId], references: [id], onDelete: SetNull)
+  token         String
+  platform      String       @default("android")
+  createdAt     DateTime     @default(now())
+  updatedAt     DateTime     @updatedAt
+
+  @@unique([userId, token])
+  @@index([userId])
+}
+
+/// Idempotency-Key pour mutations scan / confirm / outcome (mobile + web).
+model ApiIdempotencyRecord {
+  id           String   @id @default(cuid())
+  tenantId     String
+  userId       String
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  key          String
+  method       String
+  path         String
+  requestHash  String?
+  statusCode   Int
+  responseJson Json
+  createdAt    DateTime @default(now())
+  expiresAt    DateTime
+
+  @@unique([tenantId, userId, key])
+  @@index([expiresAt])
+}
+
+/// Reçus de mutations offline (clientId) — conflits / applied.
+model OfflineMutationReceipt {
+  id              String   @id @default(cuid())
+  tenantId        String
+  userId          String
+  user            User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  clientId        String
+  clientTimestamp DateTime
+  endpoint        String
+  status          String
+  conflictReason  String?
+  responseJson    Json?
+  createdAt       DateTime @default(now())
+
+  @@unique([tenantId, userId, clientId])
+  @@index([tenantId, userId, createdAt])
+}
+
+/// Métadonnées d’appel depuis l’app staff (durée réelle).
+model ConfirmationCallMeta {
+  id               String   @id @default(cuid())
+  tenantId         String
+  orderId          String
+  userId           String
+  user             User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  attemptId        String?
+  startedAt        DateTime?
+  endedAt          DateTime?
+  durationMs       Int?
+  dialedNumberHash String?
+  outcome          String?
+  createdAt        DateTime @default(now())
+
+  @@index([tenantId, orderId])
+  @@index([tenantId, userId, createdAt])
+  @@index([attemptId])
 }
 
 /// Fiche légale unique de la société plateforme.

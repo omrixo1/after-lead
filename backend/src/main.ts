@@ -73,7 +73,7 @@ async function bootstrap() {
       )
       res.header(
         'Access-Control-Allow-Headers',
-        'Content-Type, Authorization, x-api-key, x-request-id',
+        'Content-Type, Authorization, x-api-key, x-request-id, Idempotency-Key, X-Device-Id, X-Client-Id, X-App-Version',
       )
       res.header('Access-Control-Expose-Headers', 'x-request-id')
     }
