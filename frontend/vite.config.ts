@@ -72,6 +72,11 @@ export default defineConfig(({ mode }) => {
     alias: [
       { find: '@', replacement: path.resolve(__dirname, './src') },
       { find: '@afterlead/ui', replacement: path.resolve(__dirname, '../packages/ui/src') },
+      // Source TS en dev/build Vite — évite le dist CJS (named exports cassés).
+      {
+        find: '@afterlead/shared',
+        replacement: path.resolve(__dirname, '../packages/shared/src/index.ts'),
+      },
       { find: 'react', replacement: path.resolve(__dirname, '../node_modules/react') },
       { find: 'react-dom', replacement: path.resolve(__dirname, '../node_modules/react-dom') },
       ...(mode === 'production'

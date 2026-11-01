@@ -1,4 +1,4 @@
-import type { AppLocale } from './date'
+import type { AppLocale } from './date.js'
 
 /** Clés i18n staff (mobile + réutilisation web). */
 export const MOBILE_MESSAGES = {

@@ -24,6 +24,10 @@ export default defineConfig(({ mode }) => {
         { find: '@', replacement: path.resolve(__dirname, './src') },
         { find: '@afterlead/ui', replacement: path.resolve(__dirname, '../packages/ui/src') },
         {
+          find: '@afterlead/shared',
+          replacement: path.resolve(__dirname, '../packages/shared/src/index.ts'),
+        },
+        {
           find: 'react',
           replacement: path.resolve(
             __dirname,

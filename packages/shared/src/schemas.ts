@@ -1,6 +1,6 @@
 import { z } from 'zod'
 
-import { SCAN_ACTIONS, SCAN_ENTITY_TYPES } from './scan'
+import { SCAN_ACTIONS, SCAN_ENTITY_TYPES } from './scan.js'
 
 export const idempotencyKeySchema = z
   .string()

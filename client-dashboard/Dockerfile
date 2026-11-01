@@ -22,6 +22,7 @@ RUN if [ -z "$VITE_TURNSTILE_SITE_KEY" ]; then \
 
 COPY package.json package-lock.json ./
 COPY packages/ui/package.json ./packages/ui/
+COPY packages/shared/package.json ./packages/shared/
 COPY frontend/package.json ./frontend/
 COPY client-dashboard/package.json ./client-dashboard/
 COPY backend/package.json ./backend/
@@ -29,6 +30,9 @@ COPY backend/package.json ./backend/
 RUN npm ci
 
 COPY packages/ui ./packages/ui
+COPY packages/shared ./packages/shared
+RUN npm run build -w @afterlead/shared
+
 COPY client-dashboard ./client-dashboard
 
 WORKDIR /app/client-dashboard

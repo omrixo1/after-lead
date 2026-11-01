@@ -3,7 +3,8 @@
     "ignoreDeprecations": "6.0",
     "baseUrl": ".",
     "paths": {
-      "@/*": ["./src/*"]
+      "@/*": ["./src/*"],
+      "@afterlead/shared": ["../packages/shared/src/index.ts"]
     }
   },
   "files": [],

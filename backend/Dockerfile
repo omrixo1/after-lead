@@ -4,11 +4,15 @@ WORKDIR /app
 
 COPY package.json package-lock.json ./
 COPY packages/ui/package.json ./packages/ui/
+COPY packages/shared/package.json ./packages/shared/
 COPY frontend/package.json ./frontend/
 COPY client-dashboard/package.json ./client-dashboard/
 COPY backend/package.json ./backend/
 
 RUN npm ci -w erp-backend --include-workspace-root
+
+COPY packages/shared ./packages/shared
+RUN npm run build -w @afterlead/shared
 
 COPY backend ./backend
 WORKDIR /app/backend
@@ -29,6 +33,7 @@ ENV CHROMIUM_PATH=/usr/bin/chromium
 COPY --from=builder /app/backend/dist ./dist
 COPY --from=builder /app/backend/package.json ./package.json
 COPY --from=builder /app/backend/prisma ./prisma
+COPY --from=builder /app/packages/shared ./packages/shared
 # Root workspaces (peu de choses) puis overlay des deps backend (Nest, Prisma, …)
 COPY --from=builder /app/node_modules ./node_modules
 COPY --from=builder /app/backend/node_modules ./node_modules
