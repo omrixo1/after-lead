@@ -46,7 +46,10 @@ export class MobileConfigService {
         wmsEnabled,
         lotsEnabled,
         confirmationEnabled: true,
-        pushEnabled: Boolean(this.config.get('FCM_SERVER_KEY')),
+        pushEnabled: Boolean(
+          this.config.get('FCM_PROJECT_ID') &&
+            this.config.get('FCM_SERVICE_ACCOUNT_JSON'),
+        ),
         offlineQueueEnabled: true,
       },
       accessTokenTtlSec: 15 * 60,

@@ -1,6 +1,11 @@
-import { Injectable } from '@nestjs/common'
+import { Injectable, Logger } from '@nestjs/common'
 
 import { PrismaService } from '../prisma/prisma.service'
+import {
+  isFcmConfigured,
+  logFcmNoopOnce,
+  sendFcmHttpV1,
+} from './fcm-http-v1'
 
 export type PushEventType =
   | 'order_assigned'
@@ -10,6 +15,8 @@ export type PushEventType =
 
 @Injectable()
 export class MobilePushService {
+  private readonly logger = new Logger(MobilePushService.name)
+
   constructor(private readonly prisma: PrismaService) {}
 
   async register(args: {
@@ -51,7 +58,7 @@ export class MobilePushService {
   }
 
   /**
-   * Enqueue logique (FCM réel branché plus tard).
+   * Envoi FCM HTTP v1 (service account). No-op loggé une fois si non configuré.
    * Respecte UserPreference.notifications JSON si présent.
    */
   async notifyUser(args: {
@@ -70,10 +77,31 @@ export class MobilePushService {
       return { queued: 0, skipped: true }
     }
     const tokens = await this.listTokens(args.userId)
-    // Placeholder : log only until FCM credentials are configured.
-    if (tokens.length && process.env.FCM_SERVER_KEY) {
-      // Future: admin.messaging().sendEachForMulticast(...)
+    if (!tokens.length) {
+      return { queued: 0, skipped: false }
     }
-    return { queued: tokens.length, skipped: false }
+
+    if (!isFcmConfigured()) {
+      logFcmNoopOnce((msg) => this.logger.warn(msg))
+      return { queued: 0, skipped: false }
+    }
+
+    let sent = 0
+    for (const row of tokens) {
+      try {
+        await sendFcmHttpV1({
+          token: row.token,
+          title: args.title,
+          body: args.body,
+          data: { event: args.event, ...(args.data ?? {}) },
+        })
+        sent += 1
+      } catch (err) {
+        this.logger.warn(
+          `FCM send failed for token ${row.id}: ${err instanceof Error ? err.message : String(err)}`,
+        )
+      }
+    }
+    return { queued: sent, skipped: false }
   }
 }

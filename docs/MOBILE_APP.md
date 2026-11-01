@@ -73,7 +73,9 @@ Cible perf : **p95 &lt; 100 ms** (lookups indexés).
 
 Événements prévus : `order_assigned`, `callback_due`, `pick_wave_assigned`, `putaway_tasks`.  
 Préférences : `UserPreference.notifications` JSON (clé événement → `{ push: false }` pour opt-out).  
-Envoi FCM : branché quand `FCM_SERVER_KEY` est configuré.
+Envoi FCM HTTP v1 : branché quand `FCM_PROJECT_ID` + `FCM_SERVICE_ACCOUNT_JSON`
+(JSON du service account Firebase encodé en base64) sont configurés.
+Sans ces variables, le push est un no-op (un seul log d’avertissement).
 
 ## Scanners hardware
 
