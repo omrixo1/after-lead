@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { BarChart3, Home, Package, Settings, ShoppingCart, Wallet } from 'lucide-react'
+import { BarChart3, Home, Package, Settings, ShoppingCart, Truck, Wallet, Warehouse } from 'lucide-react'
 
 import { BugReportNavButton } from '@/components/bug-report/BugReportNavButton'
 import { BugReportProvider } from '@/components/bug-report/BugReportProvider'
@@ -31,7 +31,14 @@ import { ShellTopbar } from '@/components/layout/shell-topbar'
 import { UserMenu } from '@/components/layout/user-menu'
 import { useNavGroupState } from '@/lib/nav-groups'
 import { academyNavBadge } from '@/lib/academy-ui'
-import { fetchProductStats } from '@/lib/inventory-api'
+import { fetchInventorySettings, fetchProductStats } from '@/lib/inventory-api'
+import {
+  filterNavByWms,
+  PRODUCTS_NAV,
+  PROCUREMENT_NAV,
+  WAREHOUSE_NAV,
+  type MerchantNavItem,
+} from '@/lib/merchant-nav'
 import {
   ensureSidebarModulesLoaded,
   readCachedSidebarModules,
@@ -44,7 +51,6 @@ import { useI18n, type MessageKey } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 
 type OrdersNavItem = { to: string; key: MessageKey; managersOnly?: boolean; end?: boolean; viewPermission?: string }
-type ProductsNavItem = { to: string; key: MessageKey; end?: boolean; badge?: 'unmapped'; viewPermission?: string }
 type AnalyticsNavItem = { to: string; key: MessageKey; end?: boolean }
 
 const ANALYTICS_CHILDREN: AnalyticsNavItem[] = [
@@ -81,24 +87,6 @@ const ORDERS_CHILDREN: OrdersNavItem[] = [
   { to: '/app/orders/lots', key: 'nav.orders.lots', viewPermission: 'delivery.view' },
 ]
 
-const PRODUCTS_CHILDREN: ProductsNavItem[] = [
-  { to: '/app/products', key: 'nav.products.catalog', end: true, viewPermission: 'products.view' },
-  { to: '/app/products/inventory', key: 'nav.products.inventory', viewPermission: 'inventory.view' },
-  { to: '/app/products/approvisionnement/fournisseurs', key: 'nav.products.suppliers', viewPermission: 'finance.view' },
-  { to: '/app/products/approvisionnement/bons-de-commande', key: 'nav.products.purchaseOrders', viewPermission: 'finance.view' },
-  { to: '/app/products/approvisionnement/receptions', key: 'nav.products.receipts', viewPermission: 'finance.view' },
-  { to: '/app/products/stock-sync', key: 'nav.products.stockSync', viewPermission: 'inventory.view' },
-  { to: '/app/products/categories', key: 'nav.products.categories', viewPermission: 'products.view' },
-  { to: '/app/products/locations', key: 'nav.products.locations', viewPermission: 'inventory.view' },
-  { to: '/app/wms/locations', key: 'nav.wms.locations', viewPermission: 'wms.view' },
-  { to: '/app/wms/putaway', key: 'nav.wms.putaway', viewPermission: 'wms.putaway' },
-  { to: '/app/wms/pick', key: 'nav.wms.pick', viewPermission: 'wms.pick' },
-  { to: '/app/wms/pack', key: 'nav.wms.pack', viewPermission: 'wms.pack' },
-  { to: '/app/wms/move', key: 'nav.wms.move', viewPermission: 'wms.move' },
-  { to: '/app/products/catalog-sync', key: 'nav.products.catalogSync', badge: 'unmapped', viewPermission: 'products.view' },
-  { to: '/app/products/movements', key: 'nav.products.movements', viewPermission: 'inventory.view' },
-]
-
 /** Sous le breakpoint lg, la barre latérale passe en rail d’icônes (52px)
  * pour laisser la place au contenu — la préférence utilisateur reste
  * appliquée dès que la fenêtre repasse en lg et plus. */
@@ -123,8 +111,16 @@ export function AppShell() {
   const belowLg = useBelowLg()
   const collapsed = collapsedPref || belowLg
   const location = useLocation()
+  const [wmsEnabled, setWmsEnabled] = useState(false)
   const ordersActive = location.pathname.startsWith('/app/orders')
-  const productsActive = location.pathname.startsWith('/app/products')
+  const procurementActive = location.pathname.startsWith('/app/products/approvisionnement')
+  const warehouseActive =
+    location.pathname.startsWith('/app/wms') ||
+    (wmsEnabled && location.pathname.startsWith('/app/products/locations'))
+  const productsActive =
+    location.pathname.startsWith('/app/products') &&
+    !procurementActive &&
+    !(wmsEnabled && location.pathname.startsWith('/app/products/locations'))
   const analyticsActive = location.pathname.startsWith('/app/analytics')
   const financeActive = location.pathname.startsWith('/app/finance')
   // Groupes dépliables : défaut ouverts, préférence partagée (local +
@@ -133,6 +129,16 @@ export function AppShell() {
   // librement) — voir useNavGroupState.
   const { open: ordersOpen, onToggle: toggleOrders } = useNavGroupState(token, 'orders', ordersActive)
   const { open: productsOpen, onToggle: toggleProducts } = useNavGroupState(token, 'products', productsActive)
+  const { open: procurementOpen, onToggle: toggleProcurement } = useNavGroupState(
+    token,
+    'procurement',
+    procurementActive,
+  )
+  const { open: warehouseOpen, onToggle: toggleWarehouse } = useNavGroupState(
+    token,
+    'warehouse',
+    warehouseActive,
+  )
   const { open: analyticsOpen, onToggle: toggleAnalytics } = useNavGroupState(
     token,
     'analytics',
@@ -145,9 +151,26 @@ export function AppShell() {
   )
   const ordersAnchorRef = useRef<HTMLDivElement | null>(null)
   const productsAnchorRef = useRef<HTMLDivElement | null>(null)
+  const procurementAnchorRef = useRef<HTMLDivElement | null>(null)
+  const warehouseAnchorRef = useRef<HTMLDivElement | null>(null)
   const analyticsAnchorRef = useRef<HTMLDivElement | null>(null)
   const financeAnchorRef = useRef<HTMLDivElement | null>(null)
   const [unmappedCount, setUnmappedCount] = useState(0)
+
+  useEffect(() => {
+    if (!token) return
+    let cancelled = false
+    void fetchInventorySettings(token)
+      .then((s) => {
+        if (!cancelled) setWmsEnabled(Boolean(s.wmsEnabled))
+      })
+      .catch(() => {
+        if (!cancelled) setWmsEnabled(false)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [token, location.pathname])
 
   useEffect(() => {
     if (!token) return
@@ -237,13 +260,26 @@ export function AppShell() {
     [canSupervise, access],
   )
   const isPreparateur = user?.membershipRole === 'PREPARATEUR'
-  const productsChildren = useMemo(
-    () =>
-      PRODUCTS_CHILDREN.filter((item) => canSee(item.viewPermission)).filter((item) =>
-        isPreparateur ? item.to.startsWith('/app/wms/') : true,
-      ),
+  const effectiveWms = isPreparateur || wmsEnabled
+
+  const filterMerchant = useCallback(
+    (items: MerchantNavItem[]) =>
+      filterNavByWms(items, effectiveWms).filter((item) => canSee(item.viewPermission)),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [access, isPreparateur],
+    [access, effectiveWms, user?.membershipRole],
+  )
+
+  const productsChildren = useMemo(
+    () => (isPreparateur ? [] : filterMerchant(PRODUCTS_NAV)),
+    [filterMerchant, isPreparateur],
+  )
+  const procurementChildren = useMemo(
+    () => (isPreparateur ? [] : filterMerchant(PROCUREMENT_NAV)),
+    [filterMerchant, isPreparateur],
+  )
+  const warehouseChildren = useMemo(
+    () => filterMerchant(WAREHOUSE_NAV),
+    [filterMerchant],
   )
 
   const navScrollRef = useRef<HTMLDivElement | null>(null)
@@ -268,7 +304,19 @@ export function AppShell() {
     ro.observe(el)
     if (el.firstElementChild) ro.observe(el.firstElementChild)
     return () => ro.disconnect()
-  }, [updateNavFade, collapsed, ordersOpen, productsOpen, analyticsOpen, ordersChildren.length, productsChildren.length])
+  }, [
+    updateNavFade,
+    collapsed,
+    ordersOpen,
+    productsOpen,
+    procurementOpen,
+    warehouseOpen,
+    analyticsOpen,
+    ordersChildren.length,
+    productsChildren.length,
+    procurementChildren.length,
+    warehouseChildren.length,
+  ])
 
   useEffect(() => {
     const root = navScrollRef.current
@@ -281,7 +329,15 @@ export function AppShell() {
     // Laisser le layout se stabiliser (groupe qui s’ouvre) puis recalculer les fades.
     const id = window.setTimeout(updateNavFade, 220)
     return () => window.clearTimeout(id)
-  }, [location.pathname, ordersOpen, productsOpen, analyticsOpen, updateNavFade])
+  }, [
+    location.pathname,
+    ordersOpen,
+    productsOpen,
+    procurementOpen,
+    warehouseOpen,
+    analyticsOpen,
+    updateNavFade,
+  ])
 
   return (
     <BugReportProvider>
@@ -380,7 +436,7 @@ export function AppShell() {
               </NavTreeGroup>
             ) : null}
 
-            {moduleEnabled('products') && productsChildren.length > 0 ? (
+            {moduleEnabled('products') && !isPreparateur && productsChildren.length > 0 ? (
               <NavTreeGroup
                 tone="dark"
                 open={!collapsed && productsOpen}
@@ -422,16 +478,18 @@ export function AppShell() {
                     <div className={navTreeChildrenClass}>
                       {productsChildren.map((item) => (
                         <NavTreeLink
-                          key={item.to}
+                          key={item.id}
                           to={item.to}
                           end={item.end}
                           className={cn(childLinkClass, 'justify-between')}
                           activeClassName={childPillClass}
                         >
-                          <span className={sidebarFadeClass(false)}>{t(item.key)}</span>
-                        {item.badge === 'unmapped' && unmappedCount > 0 ? (
-                          <span className={cn(academyNavBadge, 'ms-auto')}>{unmappedCount}</span>
-                        ) : null}
+                          <span className={sidebarFadeClass(false)}>
+                            {t(item.labelKey as MessageKey)}
+                          </span>
+                          {item.badge === 'unmapped' && unmappedCount > 0 ? (
+                            <span className={cn(academyNavBadge, 'ms-auto')}>{unmappedCount}</span>
+                          ) : null}
                         </NavTreeLink>
                       ))}
                     </div>
@@ -439,6 +497,123 @@ export function AppShell() {
                 ) : null}
               </NavTreeGroup>
             ) : null}
+
+            {moduleEnabled('products') && !isPreparateur && procurementChildren.length > 0 ? (
+              <NavTreeGroup
+                tone="dark"
+                open={!collapsed && procurementOpen}
+                anchorRef={procurementAnchorRef}
+                svgClassName="text-neutral-600"
+                className="flex flex-col gap-[2px]"
+              >
+                <div ref={procurementAnchorRef} className="flex items-center gap-[2px]">
+                  {collapsed ? (
+                    <NavLink
+                      to="/app/products/approvisionnement/fournisseurs"
+                      title={t('nav.procurement')}
+                      className={({ isActive }) =>
+                        cn(
+                          shellNavClass({ isActive: isActive || procurementActive, collapsed }),
+                          'min-w-0 flex-1',
+                        )
+                      }
+                    >
+                      <Truck />
+                      <span className="sr-only">{t('nav.procurement')}</span>
+                    </NavLink>
+                  ) : (
+                    <NavTreeGroupHeader
+                      tone="dark"
+                      title={t('nav.procurement')}
+                      ariaLabel={t('nav.procurement.toggle')}
+                      open={procurementOpen}
+                      onToggle={toggleProcurement}
+                      icon={<Truck />}
+                      label={t('nav.procurement')}
+                      className="min-w-0 flex-1"
+                    />
+                  )}
+                </div>
+                {!collapsed ? (
+                  <NavTreeCollapse open={procurementOpen}>
+                    <div className={navTreeChildrenClass}>
+                      {procurementChildren.map((item) => (
+                        <NavTreeLink
+                          key={item.id}
+                          to={item.to}
+                          end={item.end}
+                          className={childLinkClass}
+                          activeClassName={childPillClass}
+                        >
+                          <span className={sidebarFadeClass(false)}>
+                            {t(item.labelKey as MessageKey)}
+                          </span>
+                        </NavTreeLink>
+                      ))}
+                    </div>
+                  </NavTreeCollapse>
+                ) : null}
+              </NavTreeGroup>
+            ) : null}
+
+            {warehouseChildren.length > 0 ? (
+              <NavTreeGroup
+                tone="dark"
+                open={!collapsed && warehouseOpen}
+                anchorRef={warehouseAnchorRef}
+                svgClassName="text-neutral-600"
+                className="flex flex-col gap-[2px]"
+              >
+                <div ref={warehouseAnchorRef} className="flex items-center gap-[2px]">
+                  {collapsed ? (
+                    <NavLink
+                      to="/app/products/locations"
+                      title={t('nav.warehouse')}
+                      className={({ isActive }) =>
+                        cn(
+                          shellNavClass({ isActive: isActive || warehouseActive, collapsed }),
+                          'min-w-0 flex-1',
+                        )
+                      }
+                    >
+                      <Warehouse />
+                      <span className="sr-only">{t('nav.warehouse')}</span>
+                    </NavLink>
+                  ) : (
+                    <NavTreeGroupHeader
+                      tone="dark"
+                      title={t('nav.warehouse')}
+                      ariaLabel={t('nav.warehouse.toggle')}
+                      open={warehouseOpen}
+                      onToggle={toggleWarehouse}
+                      icon={<Warehouse />}
+                      label={t('nav.warehouse')}
+                      className="min-w-0 flex-1"
+                    />
+                  )}
+                </div>
+                {!collapsed ? (
+                  <NavTreeCollapse open={warehouseOpen}>
+                    <div className={navTreeChildrenClass}>
+                      {warehouseChildren.map((item) => (
+                        <NavTreeLink
+                          key={item.id}
+                          to={item.to}
+                          end={item.end}
+                          className={childLinkClass}
+                          activeClassName={childPillClass}
+                        >
+                          <span className={sidebarFadeClass(false)}>
+                            {t(item.labelKey as MessageKey)}
+                          </span>
+                        </NavTreeLink>
+                      ))}
+                    </div>
+                  </NavTreeCollapse>
+                ) : null}
+              </NavTreeGroup>
+            ) : null}
+
             {moduleEnabled('analytics') && !isPreparateur && canSee('analytics.view') ? (
               <NavTreeGroup
                 tone="dark"

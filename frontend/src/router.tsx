@@ -94,6 +94,9 @@ const WmsPutawayPage = lazy(() =>
 const WmsLocationsPage = lazy(() =>
   import('@/pages/wms/WmsLocationsPage').then((m) => ({ default: m.WmsLocationsPage })),
 )
+const WmsLabelsPage = lazy(() =>
+  import('@/pages/wms/WmsLabelsPage').then((m) => ({ default: m.WmsLabelsPage })),
+)
 const WmsMovePage = lazy(() =>
   import('@/pages/wms/WmsMovePage').then((m) => ({ default: m.WmsMovePage })),
 )
@@ -778,10 +781,14 @@ const router = createBrowserRouter([
               },
               {
                 path: 'wms/locations',
+                element: <WmsLocationsPage />,
+              },
+              {
+                path: 'wms/labels',
                 element: (
                   <PermissionGate anyOf={['inventory.view', 'inventory.adjust']}>
                     <LazyOutlet fallback={<TableRouteFallback />}>
-                      <WmsLocationsPage />
+                      <WmsLabelsPage />
                     </LazyOutlet>
                   </PermissionGate>
                 ),

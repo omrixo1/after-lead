@@ -20,11 +20,31 @@
 |------|-------|---------|
 | Catalogue | `/app/products` | Produits, variantes, mappings canal |
 | Inventaire | `/app/products/inventory` | Niveaux, réceptions, ajustements, transferts |
-| Synchronisation du stock | `/app/products/stock-sync` | Envoi par boutique, mapping d’emplacements, état |
-| Catégories | `/app/products/categories` | Arborescence catalogue |
-| Emplacements | `/app/products/locations` | Entrepôts et correspondance boutique |
-| Synchronisation catalogue | `/app/products/catalog-sync` | Liaison produits canal ↔ ERP |
 | Mouvements | `/app/products/movements` | Ledger de stock |
+| Catégories | `/app/products/categories` | Arborescence catalogue |
+| Synchronisation du stock | `/app/products/stock-sync` | Envoi par boutique, mapping d’emplacements, état |
+| Synchronisation catalogue | `/app/products/catalog-sync` | Liaison produits canal ↔ ERP |
+| Entrepôts | `/app/products/locations` | Liste simple d’entrepôts — **uniquement si `wmsEnabled=false`** |
+
+Config canonique : `frontend/src/lib/merchant-nav.ts` (`PRODUCTS_NAV`). Un test d’unicité des ids / routes / libellés FR·EN·AR échoue en cas de doublon.
+
+### Approvisionnement
+| Page | Route | Contenu |
+|------|-------|---------|
+| Fournisseurs | `/app/products/approvisionnement/fournisseurs` | Fournisseurs |
+| Bons de commande | `/app/products/approvisionnement/bons-de-commande` | Achats |
+| Réceptions | `/app/products/approvisionnement/receptions` | Réceptions fournisseur |
+
+### Entrepôt (visible seulement si `wmsEnabled` ; shell entier pour le rôle PREPARATEUR)
+| Page | Route | Contenu |
+|------|-------|---------|
+| Entrepôts & emplacements | `/app/products/locations` | Gauche : liste entrepôts (défaut / type) · droite : zones → emplacements (miroir seul pour fulfillment externe) |
+| Rangement | `/app/wms/putaway` | Putaway réception → casiers |
+| Préparation | `/app/wms/pick` | Picking / vagues |
+| Colisage | `/app/wms/pack` | Pack verify |
+| Étiquettes | `/app/wms/labels` | Étiquettes emplacements / produits |
+
+Redirections : `/app/wms/locations` → `/app/products/locations`.
 
 ### Réglages (`/app/settings`)
 | Groupe | Pages | Contenu |
@@ -62,7 +82,7 @@
 |---|---------|-----------|-------|
 | 1 | Réglages → Livraison/:provider (`pages/apps/AppsDetailPage.tsx`, `FulfillmentAppPage`) | Connexion et configuration transporteur hors Intégrations (Intigo y est déjà ; Shipper y renvoie) | Réglages → Intégrations, détail par provider |
 | 2 | `pages/apps/ShopifyMerchantFlow.tsx`, `WooCommerceMerchantFlow.tsx` | Composants de connexion réutilisés par Canaux/Intégrations mais hébergés dans l’ancien dossier « apps » | `pages/settings/` (dossier des réglages) |
-| 3 | Produits → Emplacements (correspondance boutique) | Frontière : mapping canal proche d’un réglage d’intégration, conservé près des entrepôts par choix d’exploitation | Toléré — documenté ici ; tout nouveau mapping canal reste dans Intégrations |
+| 3 | Entrepôts & emplacements (correspondance boutique) | Frontière : mapping canal proche d’un réglage d’intégration, conservé près des entrepôts par choix d’exploitation | Toléré — documenté ici ; tout nouveau mapping canal reste dans Intégrations |
 | 4 | Anciennes routes `/app/apps/*` | Redirections héritées encore actives | Supprimer après une release sans lien entrant |
 
 ## Checklist pour toute nouvelle page

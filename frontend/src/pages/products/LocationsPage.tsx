@@ -48,6 +48,7 @@ import {
   ProductsToast,
 } from '@/pages/products/products-new-ui'
 import { px, useProductsToast } from '@/pages/products/products-shared'
+import { WmsLocationsPanel } from '@/pages/wms/WmsLocationsPanel'
 
 export function LocationsPage() {
   const { t } = useI18n()
@@ -58,6 +59,8 @@ export function LocationsPage() {
   const [loading, setLoading] = useState(true)
   const [boutiqueMode, setBoutiqueMode] = useState(false)
   const [priorityMode, setPriorityMode] = useState(false)
+  const [wmsEnabled, setWmsEnabled] = useState(false)
+  const [selectedId, setSelectedId] = useState<string | null>(null)
   const [mappings, setMappings] = useState<ChannelWarehouseMapping[]>([])
   const [editor, setEditor] = useState<Partial<WarehouseRow> | null>(null)
   const [edBusy, setEdBusy] = useState(false)
@@ -75,7 +78,13 @@ export function LocationsPage() {
     ])
     setBoutiqueMode(settings.stockSourceMode === 'CHANNEL')
     setPriorityMode(settings.warehouseSelectionMode === 'PRIORITY')
+    setWmsEnabled(Boolean(settings.wmsEnabled))
     setWarehouses(whs)
+    setSelectedId((prev) => {
+      if (prev && whs.some((w) => w.id === prev && !w.archivedAt)) return prev
+      const def = whs.find((w) => w.isDefault && !w.archivedAt)
+      return def?.id ?? whs.find((w) => !w.archivedAt)?.id ?? null
+    })
     if (settings.stockSourceMode === 'CHANNEL') {
       setMappings(await fetchChannelWarehouseMappings(token).catch(() => [] as ChannelWarehouseMapping[]))
     } else {
@@ -94,7 +103,10 @@ export function LocationsPage() {
         if (cancelled) return
         setBoutiqueMode(settings.stockSourceMode === 'CHANNEL')
         setPriorityMode(settings.warehouseSelectionMode === 'PRIORITY')
+        setWmsEnabled(Boolean(settings.wmsEnabled))
         setWarehouses(whs)
+        const def = whs.find((w) => w.isDefault && !w.archivedAt)
+        setSelectedId(def?.id ?? whs.find((w) => !w.archivedAt)?.id ?? null)
         if (settings.stockSourceMode === 'CHANNEL') {
           const maps = await fetchChannelWarehouseMappings(token).catch(
             () => [] as ChannelWarehouseMapping[],
@@ -272,11 +284,15 @@ export function LocationsPage() {
 
   const channelLockedEditor = Boolean(boutiqueMode && editor?.externalLocationId)
 
+  const selectedWh = active.find((w) => w.id === selectedId) ?? null
+
   return (
     <div className={px.page}>
       <ProductsPageHeader
-        title={t('products.locations.title')}
-        description={t('products.locations.subtitle')}
+        title={wmsEnabled ? t('wms.locations.title') : t('nav.products.warehouses')}
+        description={
+          wmsEnabled ? t('wms.locations.subtitle') : t('products.locations.subtitle')
+        }
         action={
           <>
             <Link
@@ -349,6 +365,88 @@ export function LocationsPage() {
 
       {loading ? (
         <ProductsEmpty message={t('common.loading')} />
+      ) : wmsEnabled ? (
+        <div className="grid min-h-0 flex-1 gap-4 lg:grid-cols-[minmax(260px,340px)_1fr]">
+          <div className={cn(px.card, 'min-h-0 overflow-auto')}>
+            <ul className="divide-y divide-neutral-100 dark:divide-neutral-800">
+              {active.map((w) => {
+                const external = w.kind === 'EXTERNAL_FULFILLMENT'
+                return (
+                  <li key={w.id}>
+                    <button
+                      type="button"
+                      onClick={() => setSelectedId(w.id)}
+                      className={cn(
+                        'flex w-full items-start gap-2.5 px-3 py-3 text-left transition-colors',
+                        selectedId === w.id
+                          ? 'bg-primary/5 dark:bg-primary/10'
+                          : 'hover:bg-neutral-50 dark:hover:bg-neutral-800/60',
+                        !w.active && 'opacity-60',
+                      )}
+                    >
+                      <span className="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-lg bg-neutral-100 text-neutral-600 dark:bg-neutral-800 dark:text-neutral-300">
+                        {external ? <Building2 className="size-4" /> : <Warehouse className="size-4" />}
+                      </span>
+                      <span className="min-w-0 flex-1">
+                        <span className="flex flex-wrap items-center gap-1.5">
+                          <span className="truncate text-[13px] font-medium text-neutral-900 dark:text-neutral-50">
+                            {w.name}
+                          </span>
+                          {w.isDefault ? (
+                            <span className="rounded bg-primary/10 px-1.5 py-0.5 text-[10px] font-medium text-primary">
+                              {t('products.locations.default')}
+                            </span>
+                          ) : null}
+                          {external ? (
+                            <span className="rounded bg-sky-100 px-1.5 py-0.5 text-[10px] font-medium text-sky-900 dark:bg-sky-950/40 dark:text-sky-200">
+                              {t('products.locations.type.external')}
+                            </span>
+                          ) : (
+                            <span className="rounded bg-neutral-100 px-1.5 py-0.5 text-[10px] text-neutral-600 dark:bg-neutral-800 dark:text-neutral-300">
+                              {t('products.locations.type.warehouse')}
+                            </span>
+                          )}
+                        </span>
+                        <span className="mt-0.5 block truncate text-[11px] text-neutral-500">
+                          {[w.governorate, w.city].filter(Boolean).join(' · ') || '—'}
+                        </span>
+                      </span>
+                      {canManage ? (
+                        <span
+                          className="shrink-0"
+                          onClick={(e) => e.stopPropagation()}
+                          onKeyDown={(e) => e.stopPropagation()}
+                        >
+                          <RowActions label={w.name} disabled={busyId === w.id}>
+                            <DropdownMenuItem onSelect={() => openEditor(w)}>
+                              <Pencil className="size-3.5" />
+                              {t('products.locations.edit')}
+                            </DropdownMenuItem>
+                            {!w.isDefault ? (
+                              <DropdownMenuItem onSelect={() => void setDefault(w)}>
+                                <Star className="size-3.5" />
+                                {t('products.locations.setDefault')}
+                              </DropdownMenuItem>
+                            ) : null}
+                            {!boutiqueMode || !w.externalLocationId ? (
+                              <DropdownMenuItem onSelect={() => void archive(w)}>
+                                <Trash2 className="size-3.5" />
+                                {t('products.locations.archive')}
+                              </DropdownMenuItem>
+                            ) : null}
+                          </RowActions>
+                        </span>
+                      ) : null}
+                    </button>
+                  </li>
+                )
+              })}
+            </ul>
+          </div>
+          <div className="min-h-0 min-w-0">
+            <WmsLocationsPanel warehouse={selectedWh} />
+          </div>
+        </div>
       ) : (
         <div className={cn(px.card, 'min-h-0 flex-1 overflow-auto')}>
           <table className="w-full border-collapse">

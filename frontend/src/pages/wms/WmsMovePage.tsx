@@ -130,7 +130,7 @@ export function WmsMovePage() {
     <div className="mx-auto flex min-h-[100dvh] max-w-lg flex-col bg-background px-4 pb-8 pt-4">
       <header className="mb-4 flex items-center gap-2">
         <Button variant="ghost" size="sm" asChild>
-          <Link to="/app/wms/locations">
+          <Link to="/app/products/locations">
             <ChevronLeft className="size-5" />
           </Link>
         </Button>
