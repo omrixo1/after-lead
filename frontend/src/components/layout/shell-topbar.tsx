@@ -33,83 +33,203 @@ type Crumb = {
   icon: typeof House
 }
 
-/** Plus spécifique en premier — jamais Accueil hors de `/app` exact. */
-const PAGE_CRUMBS: Crumb[] = [
-  { prefix: '/app/orders/confirmation', moduleKey: 'nav.orders', pageKey: 'nav.orders.confirmation', icon: CircleCheck },
-  { prefix: '/app/orders/supervision', moduleKey: 'nav.orders', pageKey: 'nav.orders.supervision', icon: CircleCheck },
-  { prefix: '/app/orders/returns', moduleKey: 'nav.orders', pageKey: 'nav.orders.returns', icon: Undo2 },
-  { prefix: '/app/orders/manifests', moduleKey: 'nav.orders', pageKey: 'nav.orders.manifests', icon: ClipboardList },
-  { prefix: '/app/orders/lots', moduleKey: 'nav.orders', pageKey: 'nav.orders.lots', icon: ClipboardList },
-  { prefix: '/app/orders', moduleKey: 'nav.orders', pageKey: 'nav.orders.list', icon: ShoppingCart },
-  {
-    prefix: '/app/products/approvisionnement/fournisseurs',
-    moduleKey: 'nav.procurement',
-    pageKey: 'nav.procurement.suppliers',
-    icon: Store,
-  },
-  {
-    prefix: '/app/products/approvisionnement/bons-de-commande',
-    moduleKey: 'nav.procurement',
-    pageKey: 'nav.procurement.purchaseOrders',
-    icon: ClipboardList,
-  },
-  {
-    prefix: '/app/products/approvisionnement/receptions',
-    moduleKey: 'nav.procurement',
-    pageKey: 'nav.procurement.receipts',
-    icon: Truck,
-  },
-  { prefix: '/app/products/inventory', moduleKey: 'nav.products', pageKey: 'nav.products.inventory', icon: Warehouse },
-  { prefix: '/app/products/stock-sync', moduleKey: 'nav.products', pageKey: 'nav.products.stockSync', icon: RefreshCw },
-  { prefix: '/app/products/categories', moduleKey: 'nav.products', pageKey: 'nav.products.categories', icon: Folder },
-  { prefix: '/app/products/locations', moduleKey: 'nav.warehouse', pageKey: 'nav.warehouse.locations', icon: MapPin },
-  { prefix: '/app/products/catalog-sync', moduleKey: 'nav.products', pageKey: 'nav.products.catalogSync', icon: Link2 },
-  { prefix: '/app/products/movements', moduleKey: 'nav.products', pageKey: 'nav.products.movements', icon: History },
-  { prefix: '/app/wms/putaway', moduleKey: 'nav.warehouse', pageKey: 'nav.wms.putaway', icon: Warehouse },
-  { prefix: '/app/wms/pick', moduleKey: 'nav.warehouse', pageKey: 'nav.wms.pick', icon: Warehouse },
-  { prefix: '/app/wms/pack', moduleKey: 'nav.warehouse', pageKey: 'nav.wms.pack', icon: Warehouse },
-  { prefix: '/app/wms/labels', moduleKey: 'nav.warehouse', pageKey: 'nav.wms.labels', icon: MapPin },
-  { prefix: '/app/wms/move', moduleKey: 'nav.warehouse', pageKey: 'nav.wms.move', icon: Warehouse },
-  { prefix: '/app/products', moduleKey: 'nav.products', pageKey: 'nav.products.catalog', icon: Package },
-  { prefix: '/app/analytics/commandes', moduleKey: 'nav.analytics', pageKey: 'analytics.orders.title', icon: BarChart3 },
-  { prefix: '/app/analytics/produits', moduleKey: 'nav.analytics', pageKey: 'analytics.products.title', icon: BarChart3 },
-  { prefix: '/app/analytics/agents', moduleKey: 'nav.analytics', pageKey: 'analytics.agents.title', icon: BarChart3 },
-  { prefix: '/app/analytics/equipes', moduleKey: 'nav.analytics', pageKey: 'analytics.teams.title', icon: BarChart3 },
-  {
-    prefix: '/app/analytics/confirmations',
-    moduleKey: 'nav.analytics',
-    pageKey: 'analytics.confirmations.title',
-    icon: BarChart3,
-  },
-  { prefix: '/app/analytics/presence', moduleKey: 'nav.analytics', pageKey: 'analytics.presence.title', icon: BarChart3 },
-  { prefix: '/app/analytics/livraison', moduleKey: 'nav.analytics', pageKey: 'analytics.delivery.title', icon: BarChart3 },
-  { prefix: '/app/analytics', moduleKey: 'nav.analytics', pageKey: 'analytics.title', icon: BarChart3 },
-  { prefix: '/app/finance/vue-ensemble', moduleKey: 'nav.finance', pageKey: 'finance.overview.title', icon: Wallet },
-  { prefix: '/app/finance/encaissements', moduleKey: 'nav.finance', pageKey: 'finance.remittances.title', icon: Wallet },
-  { prefix: '/app/finance/depenses', moduleKey: 'nav.finance', pageKey: 'finance.expenses.title', icon: Wallet },
-  { prefix: '/app/finance/salaires', moduleKey: 'nav.finance', pageKey: 'finance.payroll.title', icon: Wallet },
-  {
-    prefix: '/app/finance/fournisseurs-a-payer',
-    moduleKey: 'nav.finance',
-    pageKey: 'finance.payables.title',
-    icon: Wallet,
-  },
-  { prefix: '/app/finance/achats', moduleKey: 'nav.finance', pageKey: 'finance.payables.title', icon: Wallet },
-  { prefix: '/app/finance/rapports', moduleKey: 'nav.finance', pageKey: 'finance.reports.title', icon: Wallet },
-  { prefix: '/app/finance', moduleKey: 'nav.finance', pageKey: 'finance.overview.title', icon: Wallet },
-  { prefix: '/app/pos', moduleKey: 'nav.pos', pageKey: 'nav.pos', icon: ShoppingCart },
-  { prefix: '/app/settings', moduleKey: 'nav.settings', pageKey: 'nav.settings', icon: Settings },
-]
+type Props = {
+  wmsEnabled?: boolean
+}
 
-export function ShellTopbar() {
+/** Plus spécifique en premier — jamais Accueil hors de `/app` exact. */
+function buildCrumbs(wmsEnabled: boolean): Crumb[] {
+  return [
+    {
+      prefix: '/app/orders/confirmation',
+      moduleKey: 'nav.orders',
+      pageKey: 'nav.orders.confirmation',
+      icon: CircleCheck,
+    },
+    {
+      prefix: '/app/orders/supervision',
+      moduleKey: 'nav.orders',
+      pageKey: 'nav.orders.supervision',
+      icon: CircleCheck,
+    },
+    {
+      prefix: '/app/orders/returns',
+      moduleKey: 'nav.shipping',
+      pageKey: 'nav.orders.returns',
+      icon: Undo2,
+    },
+    {
+      prefix: '/app/orders/manifests',
+      moduleKey: 'nav.shipping',
+      pageKey: 'nav.orders.manifests',
+      icon: ClipboardList,
+    },
+    {
+      prefix: '/app/orders/lots',
+      moduleKey: 'nav.shipping',
+      pageKey: 'nav.orders.lots',
+      icon: ClipboardList,
+    },
+    { prefix: '/app/orders', moduleKey: 'nav.orders', pageKey: 'nav.orders.list', icon: ShoppingCart },
+    {
+      prefix: '/app/products/approvisionnement/fournisseurs',
+      moduleKey: 'nav.procurement',
+      pageKey: 'nav.procurement.suppliers',
+      icon: Store,
+    },
+    {
+      prefix: '/app/products/approvisionnement/bons-de-commande',
+      moduleKey: 'nav.procurement',
+      pageKey: 'nav.procurement.purchaseOrders',
+      icon: ClipboardList,
+    },
+    {
+      prefix: '/app/products/approvisionnement/receptions',
+      moduleKey: 'nav.procurement',
+      pageKey: 'nav.procurement.receipts',
+      icon: Truck,
+    },
+    {
+      prefix: '/app/products/inventory',
+      moduleKey: 'nav.products',
+      pageKey: 'nav.products.inventory',
+      icon: Warehouse,
+    },
+    {
+      prefix: '/app/products/stock-sync',
+      moduleKey: 'nav.products',
+      pageKey: 'nav.products.stockSync',
+      icon: RefreshCw,
+    },
+    {
+      prefix: '/app/products/categories',
+      moduleKey: 'nav.products',
+      pageKey: 'nav.products.categories',
+      icon: Folder,
+    },
+    {
+      prefix: '/app/products/locations',
+      moduleKey: wmsEnabled ? 'nav.warehouse' : 'nav.products',
+      pageKey: wmsEnabled ? 'nav.warehouse.locations' : 'nav.products.warehouses',
+      icon: MapPin,
+    },
+    {
+      prefix: '/app/products/catalog-sync',
+      moduleKey: 'nav.products',
+      pageKey: 'nav.products.catalogSync',
+      icon: Link2,
+    },
+    {
+      prefix: '/app/products/movements',
+      moduleKey: 'nav.products',
+      pageKey: 'nav.products.movements',
+      icon: History,
+    },
+    { prefix: '/app/wms/putaway', moduleKey: 'nav.warehouse', pageKey: 'nav.wms.putaway', icon: Warehouse },
+    { prefix: '/app/wms/pick', moduleKey: 'nav.warehouse', pageKey: 'nav.wms.pick', icon: Warehouse },
+    { prefix: '/app/wms/pack', moduleKey: 'nav.warehouse', pageKey: 'nav.wms.pack', icon: Warehouse },
+    { prefix: '/app/wms/labels', moduleKey: 'nav.warehouse', pageKey: 'nav.wms.labels', icon: MapPin },
+    { prefix: '/app/wms/move', moduleKey: 'nav.warehouse', pageKey: 'nav.wms.move', icon: Warehouse },
+    { prefix: '/app/products', moduleKey: 'nav.products', pageKey: 'nav.products.catalog', icon: Package },
+    {
+      prefix: '/app/analytics/commandes',
+      moduleKey: 'nav.analytics',
+      pageKey: 'nav.analytics.orders',
+      icon: BarChart3,
+    },
+    {
+      prefix: '/app/analytics/produits',
+      moduleKey: 'nav.analytics',
+      pageKey: 'nav.analytics.products',
+      icon: BarChart3,
+    },
+    {
+      prefix: '/app/analytics/agents',
+      moduleKey: 'nav.analytics',
+      pageKey: 'nav.analytics.agents',
+      icon: BarChart3,
+    },
+    {
+      prefix: '/app/analytics/equipes',
+      moduleKey: 'nav.analytics',
+      pageKey: 'nav.analytics.teams',
+      icon: BarChart3,
+    },
+    {
+      prefix: '/app/analytics/confirmations',
+      moduleKey: 'nav.analytics',
+      pageKey: 'nav.analytics.confirmations',
+      icon: BarChart3,
+    },
+    {
+      prefix: '/app/analytics/presence',
+      moduleKey: 'nav.analytics',
+      pageKey: 'nav.analytics.presence',
+      icon: BarChart3,
+    },
+    {
+      prefix: '/app/analytics/livraison',
+      moduleKey: 'nav.analytics',
+      pageKey: 'nav.analytics.delivery',
+      icon: BarChart3,
+    },
+    { prefix: '/app/analytics', moduleKey: 'nav.analytics', pageKey: 'nav.analytics', icon: BarChart3 },
+    {
+      prefix: '/app/finance/vue-ensemble',
+      moduleKey: 'nav.finance',
+      pageKey: 'nav.finance.overview',
+      icon: Wallet,
+    },
+    {
+      prefix: '/app/finance/encaissements',
+      moduleKey: 'nav.finance',
+      pageKey: 'nav.finance.remittances',
+      icon: Wallet,
+    },
+    {
+      prefix: '/app/finance/depenses',
+      moduleKey: 'nav.finance',
+      pageKey: 'nav.finance.expenses',
+      icon: Wallet,
+    },
+    {
+      prefix: '/app/finance/salaires',
+      moduleKey: 'nav.finance',
+      pageKey: 'nav.finance.payroll',
+      icon: Wallet,
+    },
+    {
+      prefix: '/app/finance/fournisseurs-a-payer',
+      moduleKey: 'nav.finance',
+      pageKey: 'nav.finance.payables',
+      icon: Wallet,
+    },
+    {
+      prefix: '/app/finance/achats',
+      moduleKey: 'nav.finance',
+      pageKey: 'nav.finance.payables',
+      icon: Wallet,
+    },
+    {
+      prefix: '/app/finance/rapports',
+      moduleKey: 'nav.finance',
+      pageKey: 'nav.finance.reports',
+      icon: Wallet,
+    },
+    { prefix: '/app/finance', moduleKey: 'nav.finance', pageKey: 'nav.finance.overview', icon: Wallet },
+    { prefix: '/app/pos', moduleKey: 'nav.pos', pageKey: 'nav.pos', icon: Store },
+    { prefix: '/app/settings', moduleKey: 'nav.settings', pageKey: 'nav.settings', icon: Settings },
+  ]
+}
+
+export function ShellTopbar({ wmsEnabled = false }: Props) {
   const { pathname } = useLocation()
   const { t } = useI18n()
   const isHome = pathname === '/app' || pathname === '/app/'
+  const crumbs = buildCrumbs(wmsEnabled)
   const match = isHome
     ? null
-    : PAGE_CRUMBS.find(
-        (entry) => pathname === entry.prefix || pathname.startsWith(`${entry.prefix}/`),
-      )
+    : crumbs.find((entry) => pathname === entry.prefix || pathname.startsWith(`${entry.prefix}/`))
   const Icon = match?.icon ?? House
   const sameModulePage = match && match.moduleKey === match.pageKey
 

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import {
   BarChart3,
+  ClipboardList,
   Package,
   ShoppingCart,
   Store,
@@ -57,6 +58,11 @@ const MODULE_META: Record<
     labelKey: 'settings.modules.products',
     helpKey: 'settings.modules.productsHelp',
     icon: Package,
+  },
+  procurement: {
+    labelKey: 'settings.modules.procurement',
+    helpKey: 'settings.modules.procurementHelp',
+    icon: ClipboardList,
   },
   pos: {
     labelKey: 'settings.modules.pos',

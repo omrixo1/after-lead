@@ -652,7 +652,7 @@ const router = createBrowserRouter([
               {
                 path: 'products/approvisionnement/fournisseurs',
                 element: (
-                  <PermissionGate anyOf={['finance.view']}>
+                  <PermissionGate anyOf={['procurement.view']}>
                     <LazyOutlet fallback={<TableRouteFallback />}>
                       <SuppliersPage />
                     </LazyOutlet>
@@ -662,7 +662,7 @@ const router = createBrowserRouter([
               {
                 path: 'products/approvisionnement/bons-de-commande',
                 element: (
-                  <PermissionGate anyOf={['finance.view']}>
+                  <PermissionGate anyOf={['procurement.view']}>
                     <LazyOutlet fallback={<TableRouteFallback />}>
                       <PurchaseOrdersPage />
                     </LazyOutlet>
@@ -672,7 +672,7 @@ const router = createBrowserRouter([
               {
                 path: 'products/approvisionnement/receptions',
                 element: (
-                  <PermissionGate anyOf={['finance.view']}>
+                  <PermissionGate anyOf={['procurement.view']}>
                     <LazyOutlet fallback={<TableRouteFallback />}>
                       <ReceiptsPage />
                     </LazyOutlet>

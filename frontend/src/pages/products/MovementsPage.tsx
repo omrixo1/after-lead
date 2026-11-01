@@ -171,7 +171,9 @@ export function MovementsPage() {
     >
       <div className="mb-3 flex shrink-0 flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className={cn('text-[15px] font-semibold', dt.primary)}>Mouvements</h1>
+          <h1 className={cn('text-[15px] font-semibold', dt.primary)}>
+            {t('nav.products.movements')}
+          </h1>
         </div>
         <button type="button" className={btnSecondary} onClick={() => exportCsv()} disabled={!items.length}>
           <Download className="size-3.5" />

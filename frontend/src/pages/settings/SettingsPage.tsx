@@ -5,6 +5,7 @@ import {
   Building2,
   ClipboardCheck,
   GitBranch,
+  LayoutGrid,
   Package,
   Palette,
   ScrollText,
@@ -16,6 +17,7 @@ import {
 } from 'lucide-react'
 import { NavLink, Outlet, Navigate, useLocation } from 'react-router-dom'
 
+import { canManageApps } from '@/auth/access'
 import { useAuth } from '@/auth/auth-context'
 import {
   NavTreeCollapse,
@@ -28,40 +30,56 @@ import {
 } from '@/components/layout/nav-tree'
 import { useI18n, type MessageKey } from '@/lib/i18n'
 import { useNavGroupState, type NavGroupId } from '@/lib/nav-groups'
+import { useMyAccess } from '@/lib/use-my-access'
 import { cn } from '@/lib/utils'
 import { SettingsDirtyProvider } from '@/pages/settings/settings-ui'
 
-/** Groupe « Personnel » : compte et préférences de l’utilisateur connecté. */
 const SECTIONS_PERSONAL = [
-  { path: 'profil', key: 'settings.nav.account', icon: User },
-  { path: 'apparence', key: 'settings.nav.appearance', icon: Palette },
-  { path: 'notifications', key: 'settings.nav.notifications', icon: Bell },
-  { path: 'securite', key: 'settings.nav.security', icon: ShieldCheck },
-] as const
+  { path: 'profil', key: 'settings.nav.account' as const, icon: User },
+  { path: 'apparence', key: 'settings.nav.appearance' as const, icon: Palette },
+  { path: 'notifications', key: 'settings.nav.notifications' as const, icon: Bell },
+  { path: 'securite', key: 'settings.nav.security' as const, icon: ShieldCheck },
+]
 
 const CHANNELS_CHILDREN = [
-  { path: 'canaux', key: 'settings.channelsGroup.tab.shops', end: true },
-  { path: 'canaux/canaux-vente', key: 'settings.channelsGroup.tab.salesChannels', end: false },
-] as const
+  { path: 'canaux', key: 'settings.channelsGroup.tab.shops' as const, end: true },
+  { path: 'canaux/canaux-vente', key: 'settings.channelsGroup.tab.salesChannels' as const, end: false },
+]
 
 const INTEGRATIONS_CHILDREN = [
-  { path: 'integrations', key: 'settings.integrationsGroup.tab.catalog', end: true },
-  { path: 'integrations/connexions', key: 'settings.integrationsGroup.tab.connections', end: false },
-] as const
+  { path: 'integrations', key: 'settings.integrationsGroup.tab.catalog' as const, end: true },
+  {
+    path: 'integrations/connexions',
+    key: 'settings.integrationsGroup.tab.connections' as const,
+    end: false,
+  },
+]
 
 const WORKFLOW_CHILDREN = [
-  { path: 'workflow', key: 'settings.workflowGroup.tab.stages', end: true },
-  { path: 'workflow/regles-stock', key: 'settings.workflowGroup.tab.stockRules', end: false },
-  { path: 'workflow/transporteurs', key: 'settings.workflowGroup.tab.carrierStages', end: false },
-  { path: 'workflow/creation', key: 'settings.workflowGroup.tab.orderCreation', end: false },
-] as const
+  { path: 'workflow', key: 'settings.workflowGroup.tab.stages' as const, end: true },
+  { path: 'workflow/regles-stock', key: 'settings.workflowGroup.tab.stockRules' as const, end: false },
+  {
+    path: 'workflow/transporteurs',
+    key: 'settings.workflowGroup.tab.carrierStages' as const,
+    end: false,
+  },
+  { path: 'workflow/creation', key: 'settings.workflowGroup.tab.orderCreation' as const, end: false },
+]
 
 const CONFIRMATION_CHILDREN_BASE = [
-  { path: 'confirmation/horaires', key: 'settings.confirmationGroup.tab.horaires', end: false },
-  { path: 'confirmation/file', key: 'settings.confirmationGroup.tab.file', end: false },
-  { path: 'confirmation/resultats', key: 'settings.confirmationGroup.tab.resultats', end: false },
-  { path: 'confirmation/priorisation', key: 'settings.confirmationGroup.tab.priorisation', end: false },
-] as const
+  { path: 'confirmation/horaires', key: 'settings.confirmationGroup.tab.horaires' as const, end: false },
+  { path: 'confirmation/file', key: 'settings.confirmationGroup.tab.file' as const, end: false },
+  {
+    path: 'confirmation/resultats',
+    key: 'settings.confirmationGroup.tab.resultats' as const,
+    end: false,
+  },
+  {
+    path: 'confirmation/priorisation',
+    key: 'settings.confirmationGroup.tab.priorisation' as const,
+    end: false,
+  },
+]
 
 const CONFIRMATION_POINTS_CHILD = {
   path: 'confirmation/points',
@@ -69,34 +87,39 @@ const CONFIRMATION_POINTS_CHILD = {
   end: false,
 }
 
-const SECTIONS_BOTTOM = [
-  { path: 'inventaire', key: 'settings.nav.inventory', icon: Package },
-  { path: 'livraison', key: 'settings.nav.shipping', icon: Truck },
-  { path: 'activite', key: 'settings.nav.activity', icon: ScrollText },
-] as const
-
 const TEAM_CHILDREN = [
-  { path: 'users', key: 'settings.nav.users', end: true },
-  { path: 'teams', key: 'settings.nav.teams', end: false },
-  { path: 'presence', key: 'settings.nav.presence', end: false },
-  { path: 'assistant-ia', key: 'settings.nav.aiAccess', end: false },
-] as const
+  { path: 'users', key: 'settings.nav.users' as const, end: true },
+  { path: 'teams', key: 'settings.nav.teams' as const, end: false },
+  { path: 'presence', key: 'settings.nav.presence' as const, end: false },
+  { path: 'assistant-ia', key: 'settings.nav.aiAccess' as const, end: false },
+]
 
 const childLinkClass = navTreeChildClass
 const childPillClass = navTreeChildActiveClass
 
 type SettingsIcon = ComponentType<{ className?: string; strokeWidth?: number }>
 
+function ReadOnlyBadge() {
+  const { t } = useI18n()
+  return (
+    <span className="ms-auto rounded bg-neutral-100 px-1.5 py-0.5 text-[10px] font-medium text-neutral-500 dark:bg-neutral-800 dark:text-neutral-400">
+      {t('settings.nav.readOnly')}
+    </span>
+  )
+}
+
 function SettingsNavItem({
   to,
   labelKey,
   icon: Icon,
   forceActive = false,
+  readOnly = false,
 }: {
   to: string
   labelKey: MessageKey
   icon: SettingsIcon
   forceActive?: boolean
+  readOnly?: boolean
 }) {
   const { t } = useI18n()
   return (
@@ -120,33 +143,28 @@ function SettingsNavItem({
             />
           ) : null}
           <Icon className="size-4 shrink-0 opacity-90" strokeWidth={1.75} />
-          {t(labelKey)}
+          <span className="min-w-0 flex-1 truncate">{t(labelKey)}</span>
+          {readOnly ? <ReadOnlyBadge /> : null}
         </>
       )}
     </NavLink>
   )
 }
 
-/**
- * Groupe dépliable de la nav Réglages (Canaux, Workflow, Utilisateurs &
- * équipes) : le chevron — ou le libellé — replie/déplie sans naviguer ;
- * les sous-options sont de vrais liens. Défaut : ouvert. Le groupe qui
- * contient la page active s’ouvre à l’arrivée, puis se replie librement
- * au clic (voir useNavGroupState). En mobile (nav
- * horizontale), le groupe reste affiché à plat comme avant.
- */
 function SettingsNavGroup({
   id,
   labelKey,
   icon: Icon,
   anchorRef,
   children,
+  readOnly = false,
 }: {
   id: NavGroupId
   labelKey: MessageKey
   icon: SettingsIcon
   anchorRef: RefObject<HTMLDivElement | null>
   children: ReadonlyArray<{ path: string; key: MessageKey; end: boolean }>
+  readOnly?: boolean
 }) {
   const { t } = useI18n()
   const { token } = useAuth()
@@ -154,7 +172,6 @@ function SettingsNavGroup({
   const containsActive = children.some((child) =>
     location.pathname.startsWith(`/app/settings/${child.path}`),
   )
-  // Le clic fait toujours foi, même dans le groupe de la page active.
   const { open, onToggle } = useNavGroupState(token, id, containsActive)
   return (
     <div className="contents md:block">
@@ -165,6 +182,7 @@ function SettingsNavGroup({
             to={`/app/settings/${child.path}`}
             labelKey={child.key}
             icon={Icon}
+            readOnly={readOnly}
           />
         ))}
       </span>
@@ -192,10 +210,11 @@ function SettingsNavGroup({
                   key={child.path}
                   to={`/app/settings/${child.path}`}
                   end={child.end}
-                  className={childLinkClass}
+                  className={cn(childLinkClass, 'justify-between')}
                   activeClassName={childPillClass}
                 >
-                  {t(child.key)}
+                  <span>{t(child.key)}</span>
+                  {readOnly ? <ReadOnlyBadge /> : null}
                 </NavTreeLink>
               ))}
             </div>
@@ -210,20 +229,37 @@ const CONFIRMATION_MANAGERS = new Set(['OWNER', 'TENANT_ADMIN'])
 
 export function SettingsLayout() {
   const { t } = useI18n()
-  const { user } = useAuth()
+  const { user, token } = useAuth()
   const location = useLocation()
+  const { access, can } = useMyAccess(token)
+  const isAdmin = Boolean(access?.isAdmin) || canManageApps(user)
   const channelsAnchorRef = useRef<HTMLDivElement | null>(null)
   const integrationsAnchorRef = useRef<HTMLDivElement | null>(null)
   const workflowAnchorRef = useRef<HTMLDivElement | null>(null)
   const confirmationAnchorRef = useRef<HTMLDivElement | null>(null)
   const teamAnchorRef = useRef<HTMLDivElement | null>(null)
+
+  const canWorkspace = isAdmin || can('settings.manage')
+  const canWorkflow = isAdmin || can('orders.settings')
+  const canConfirmation = isAdmin || can('confirmation.settings')
   const canSeePoints = CONFIRMATION_MANAGERS.has(user?.membershipRole ?? '')
-  const confirmationChildren = canSeePoints
-    ? [...CONFIRMATION_CHILDREN_BASE, CONFIRMATION_POINTS_CHILD]
-    : [...CONFIRMATION_CHILDREN_BASE]
+  const canInventory = isAdmin || can('inventory.view') || can('products.settings')
+  const canInventoryEdit = isAdmin || can('products.settings') || can('orders.settings')
+  const canDelivery = isAdmin || can('delivery.view')
+  const canDeliveryEdit = isAdmin || can('delivery.manage')
+  const canActivity = isAdmin || can('activity.view') || Boolean(user)
+  const canActivityEdit = isAdmin
+  const canUsers = isAdmin || can('users.manage')
+
+  const confirmationChildren = [
+    ...CONFIRMATION_CHILDREN_BASE,
+    ...(canSeePoints ? [CONFIRMATION_POINTS_CHILD] : []),
+  ]
+
   if (location.pathname === '/app/settings' || location.pathname === '/app/settings/') {
     return <Navigate to="/app/settings/profil" replace />
   }
+
   return (
     <SettingsDirtyProvider>
       <div className="flex h-full min-h-0 flex-col md:flex-row">
@@ -247,70 +283,100 @@ export function SettingsLayout() {
               />
             ))}
 
-            <p className="mb-2 mt-4 hidden px-2.5 text-[11px] font-medium uppercase tracking-wide text-neutral-500 md:block">
-              {t('settings.nav.groupWorkspace')}
-            </p>
-            <SettingsNavItem
-              to="/app/settings/entreprise"
-              labelKey="settings.nav.company"
-              icon={Building2}
-            />
+            {canWorkspace || canWorkflow || canConfirmation || canInventory || canDelivery ? (
+              <p className="mb-2 mt-4 hidden px-2.5 text-[11px] font-medium uppercase tracking-wide text-neutral-500 md:block">
+                {t('settings.nav.groupWorkspace')}
+              </p>
+            ) : null}
 
-            {/* Canaux : Boutiques · Canaux de vente */}
-            <SettingsNavGroup
-              id="settings.channels"
-              labelKey="settings.nav.channels"
-              icon={Store}
-              anchorRef={channelsAnchorRef}
-              children={CHANNELS_CHILDREN}
-            />
+            {canWorkspace ? (
+              <>
+                <SettingsNavItem
+                  to="/app/settings/entreprise"
+                  labelKey="settings.nav.company"
+                  icon={Building2}
+                />
+                <SettingsNavItem
+                  to="/app/settings/modules"
+                  labelKey="settings.nav.modules"
+                  icon={LayoutGrid}
+                />
+                <SettingsNavGroup
+                  id="settings.channels"
+                  labelKey="settings.nav.channels"
+                  icon={Store}
+                  anchorRef={channelsAnchorRef}
+                  children={CHANNELS_CHILDREN}
+                />
+                <SettingsNavGroup
+                  id="settings.integrations"
+                  labelKey="settings.nav.integrations"
+                  icon={Blocks}
+                  anchorRef={integrationsAnchorRef}
+                  children={INTEGRATIONS_CHILDREN}
+                />
+              </>
+            ) : null}
 
-            {/* Intégrations : Catalogue · Connexions */}
-            <SettingsNavGroup
-              id="settings.integrations"
-              labelKey="settings.nav.integrations"
-              icon={Blocks}
-              anchorRef={integrationsAnchorRef}
-              children={INTEGRATIONS_CHILDREN}
-            />
-
-            {/* Workflow des commandes */}
-            <SettingsNavGroup
-              id="settings.workflow"
-              labelKey="settings.nav.workflow"
-              icon={GitBranch}
-              anchorRef={workflowAnchorRef}
-              children={WORKFLOW_CHILDREN}
-            />
-
-            {/* Confirmation : Horaires · File · Résultats · Priorisation · Points */}
-            <SettingsNavGroup
-              id="settings.confirmation"
-              labelKey="settings.nav.confirmation"
-              icon={ClipboardCheck}
-              anchorRef={confirmationAnchorRef}
-              children={confirmationChildren}
-            />
-
-            {SECTIONS_BOTTOM.map((section) => (
-              <SettingsNavItem
-                key={section.path}
-                to={`/app/settings/${section.path}`}
-                labelKey={section.key}
-                icon={section.icon}
-              />
-            ))}
-
-            {/* Utilisateurs & équipes */}
-            <div className="contents md:block md:mt-4">
+            {canWorkflow ? (
               <SettingsNavGroup
-                id="settings.teams"
-                labelKey="settings.nav.usersTeamsGroup"
-                icon={UsersRound}
-                anchorRef={teamAnchorRef}
-                children={TEAM_CHILDREN}
+                id="settings.workflow"
+                labelKey="settings.nav.workflow"
+                icon={GitBranch}
+                anchorRef={workflowAnchorRef}
+                children={WORKFLOW_CHILDREN}
               />
-            </div>
+            ) : null}
+
+            {canConfirmation ? (
+              <SettingsNavGroup
+                id="settings.confirmation"
+                labelKey="settings.nav.confirmation"
+                icon={ClipboardCheck}
+                anchorRef={confirmationAnchorRef}
+                children={confirmationChildren}
+                readOnly={!canSeePoints && !isAdmin}
+              />
+            ) : null}
+
+            {canInventory ? (
+              <SettingsNavItem
+                to="/app/settings/inventaire"
+                labelKey="settings.nav.inventory"
+                icon={Package}
+                readOnly={!canInventoryEdit}
+              />
+            ) : null}
+
+            {canDelivery ? (
+              <SettingsNavItem
+                to="/app/settings/livraison"
+                labelKey="settings.nav.shipping"
+                icon={Truck}
+                readOnly={!canDeliveryEdit}
+              />
+            ) : null}
+
+            {canActivity ? (
+              <SettingsNavItem
+                to="/app/settings/activite"
+                labelKey="settings.nav.activity"
+                icon={ScrollText}
+                readOnly={!canActivityEdit}
+              />
+            ) : null}
+
+            {canUsers ? (
+              <div className="contents md:block md:mt-4">
+                <SettingsNavGroup
+                  id="settings.teams"
+                  labelKey="settings.nav.usersTeamsGroup"
+                  icon={UsersRound}
+                  anchorRef={teamAnchorRef}
+                  children={TEAM_CHILDREN}
+                />
+              </div>
+            ) : null}
           </nav>
         </aside>
         <div className="min-h-0 min-w-0 flex-1 overflow-auto">

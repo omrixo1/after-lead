@@ -31,6 +31,7 @@ const PAGE_TITLES: { prefix: string; key: MessageKey; icon: typeof LayoutDashboa
   { prefix: '/admins', key: 'nav.admins', icon: Users },
   { prefix: '/ai', key: 'nav.ai', icon: Sparkles },
   { prefix: '/audit', key: 'nav.audit', icon: ScrollText },
+  { prefix: '/settings/company', key: 'nav.company', icon: Building2 },
   { prefix: '/', key: 'nav.platform', icon: LayoutDashboard },
 ]
 
@@ -48,6 +49,7 @@ const SEARCH_LINKS: {
   { to: '/admins', key: 'nav.admins', permission: 'USERS_READ' },
   { to: '/ai', key: 'nav.ai' },
   { to: '/audit', key: 'nav.audit', permission: 'AUDIT_READ' },
+  { to: '/settings/company', key: 'nav.company' },
 ]
 
 export function ShellTopbar() {

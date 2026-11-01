@@ -20,6 +20,7 @@ import { getPreferences, patchPreferences } from '@/lib/me-api'
 
 export type NavGroupId =
   | 'orders'
+  | 'shipping'
   | 'products'
   | 'procurement'
   | 'warehouse'

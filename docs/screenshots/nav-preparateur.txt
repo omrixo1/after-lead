@@ -1,0 +1,13 @@
+Sidebar PREPARATEUR (wms forcé)
+
+Accueil
+Entrepôt
+  · Entrepôts & emplacements
+  · Rangement
+  · Préparation
+  · Colisage
+  · Déplacer
+  · Étiquettes
+Réglages
+  · Personnel
+  · (workspace masqué sans settings.manage)

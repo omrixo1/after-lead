@@ -48,15 +48,15 @@ const STATUS_KEYS: Record<string, string> = {
   CANCELLED: 'procurement.status.cancelled',
 }
 
-function useFinanceGate(token: string | null) {
+function useProcurementGate(token: string | null) {
   const { can } = useMyAccess(token)
   const { user } = useAuth()
   const ok =
-    can('finance.view') ||
+    can('procurement.view') ||
     user?.membershipRole === 'OWNER' ||
     user?.membershipRole === 'TENANT_ADMIN'
   const manage =
-    can('finance.manage') ||
+    can('procurement.manage') ||
     user?.membershipRole === 'OWNER' ||
     user?.membershipRole === 'TENANT_ADMIN'
   return { ok, manage }
@@ -129,7 +129,7 @@ function VariantCombobox({
 export function SuppliersPage() {
   const { t } = useI18n()
   const { token } = useAuth()
-  const { ok, manage } = useFinanceGate(token)
+  const { ok, manage } = useProcurementGate(token)
   const [rows, setRows] = useState<Array<Record<string, unknown>>>([])
   const [loading, setLoading] = useState(true)
   const [drawerId, setDrawerId] = useState<string | null>(null)
@@ -316,7 +316,7 @@ type PoLine = {
 export function PurchaseOrdersPage() {
   const { t } = useI18n()
   const { token } = useAuth()
-  const { ok, manage } = useFinanceGate(token)
+  const { ok, manage } = useProcurementGate(token)
   const [rows, setRows] = useState<Array<Record<string, unknown>>>([])
   const [suppliers, setSuppliers] = useState<Array<Record<string, unknown>>>([])
   const [warehouses, setWarehouses] = useState<Array<{ id: string; name: string }>>([])
@@ -700,7 +700,7 @@ function financePurchasePdfHref(id: string) {
 export function ReceiptsPage() {
   const { t } = useI18n()
   const { token } = useAuth()
-  const { ok, manage } = useFinanceGate(token)
+  const { ok, manage } = useProcurementGate(token)
   const [receipts, setReceipts] = useState<Array<Record<string, unknown>>>([])
   const [openPos, setOpenPos] = useState<Array<Record<string, unknown>>>([])
   const [selectedPo, setSelectedPo] = useState('')

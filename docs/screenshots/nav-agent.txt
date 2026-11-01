@@ -1,0 +1,17 @@
+Sidebar AGENT (exemple : confirmation.view + orders.view, sans finance/wms)
+
+Accueil
+Commandes
+  · Liste des commandes
+  · Confirmation
+Expédition
+  · Manifestes          (si manifests.view)
+  · Retours             (si returns.view)
+  · Lots                (si delivery.view + lotsEnabled)
+Produits / Appro / Entrepôt / Analytique / Finance / POS
+  → uniquement si permissions + modules correspondants
+Réglages
+  · Personnel (toujours)
+  · workspace / workflow / etc. filtrés (souvent Lecture seule ou masqués)
+
+Mes points : chip Confirmation → /app/orders/mes-points (pas de lien sidebar)

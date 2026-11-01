@@ -1,0 +1,15 @@
+Console admin (client-dashboard)
+
+Tableau de bord
+Opérations
+  · Marchands
+  · Demandes
+  · Signalements
+Plateforme
+  · Apps
+  · IA
+  · Monitoring
+Administration
+  · Équipe
+  · Journal
+  · Entreprise

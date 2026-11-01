@@ -55,6 +55,7 @@ import {
 } from '@/lib/shipping-lots-api'
 import { ApiError } from '@/lib/api'
 import { buildLotLabelHtml, printLotLabelHtml } from '@/print/build-lot-label-html'
+import { WmsPackPanel } from '@/components/wms/WmsPackPanel'
 import { ActionFooter } from '@/components/ui/action-footer'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
@@ -1038,81 +1039,39 @@ export function ScanBatchModal({
                 Annuler
               </button>
             </div>
-            <ul className="max-h-40 space-y-1.5 overflow-auto">
-              {activePack.lines.map((l) => {
-                const done = l.qtyScanned >= l.qtyExpected || Boolean(l.missingReason)
-                return (
-                  <li
-                    key={l.id}
-                    className={cn(
-                      'flex flex-wrap items-center justify-between gap-2 rounded-md px-2 py-1.5 text-[12px]',
-                      done ? 'bg-emerald-50 dark:bg-emerald-950/30' : 'bg-neutral-50 dark:bg-white/5',
-                    )}
-                  >
-                    <span className="min-w-0 flex-1 truncate font-medium">
-                      {l.variant?.title ?? l.variantId}
-                    </span>
-                    <span className="font-mono tabular-nums">
-                      {l.qtyScanned}/{l.qtyExpected}
-                    </span>
-                    {!done && token ? (
-                      <span className="flex gap-1">
-                        {(
-                          [
-                            ['RUPTURE', 'Rupture'],
-                            ['DAMAGED', 'Endommagé'],
-                            ['NOT_FOUND', 'Introuvable'],
-                          ] as const
-                        ).map(([code, label]) => (
-                          <button
-                            key={code}
-                            type="button"
-                            className="rounded border border-neutral-200 px-1.5 py-0.5 text-[10px] dark:border-white/10"
-                            disabled={busy}
-                            onClick={() => {
-                              if (!activePackOrder.orderId) return
-                              void markWmsPackMissing(
-                                token,
-                                activePackOrder.orderId,
-                                l.id,
-                                code,
-                              )
-                                .then(async (pack) => {
-                                  setActivePack(pack)
-                                  if (pack.allDone) {
-                                    const donePack = await completeWmsPack(
-                                      token,
-                                      activePackOrder.orderId!,
-                                    )
-                                    setActivePack(donePack)
-                                    if (donePack.status === 'PASSED') {
-                                      addOrFlash(activePackOrder)
-                                      setActivePack(null)
-                                      setActivePackOrder(null)
-                                      setStatusMsg('Colisage OK — ajouté au lot')
-                                      scanBeep('ok')
-                                    }
-                                  }
-                                })
-                                .catch((e) => {
-                                  setStatusMsg(
-                                    e instanceof Error ? e.message : 'Motif manquant refusé',
-                                  )
-                                  scanBeep('err')
-                                })
-                            }}
-                          >
-                            {label}
-                          </button>
-                        ))}
-                      </span>
-                    ) : l.missingReason ? (
-                      <span className="text-amber-700 dark:text-amber-300">{l.missingReason}</span>
-                    ) : null}
-                  </li>
-                )
-              })}
-            </ul>
+            <WmsPackPanel
+              variant="embedded"
+              pack={activePack}
+              busy={busy}
+              scan=""
+              onScanChange={() => undefined}
+              onScanSubmit={() => undefined}
+              hideComplete
+              hideScanInput
+              onMarkMissing={(lineId, reason) => {
+                if (!token || !activePackOrder.orderId) return
+                void markWmsPackMissing(token, activePackOrder.orderId, lineId, reason)
+                  .then(async (pack) => {
+                    setActivePack(pack)
+                    if (pack.allDone) {
+                      const donePack = await completeWmsPack(token, activePackOrder.orderId!)
+                      setActivePack(donePack)
+                      if (donePack.status === 'PASSED') {
+                        addOrFlash(activePackOrder)
+                        setActivePack(null)
+                        setActivePackOrder(null)
+                        setStatusMsg('Colisage OK — ajouté au lot')
+                        scanBeep('ok')
+                      }
+                    }
+                  })
+                  .catch((e) => {
+                    setStatusMsg(e instanceof Error ? e.message : 'Motif manquant refusé')
+                    scanBeep('err')
+                  })
+              }}
+              onComplete={() => undefined}
+            />
           </div>
         ) : null}
 

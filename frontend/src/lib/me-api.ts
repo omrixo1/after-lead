@@ -62,6 +62,7 @@ export type SidebarModules = {
   finance: boolean
   orders: boolean
   products: boolean
+  procurement: boolean
   pos: boolean
 }
 

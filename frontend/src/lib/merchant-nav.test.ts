@@ -3,18 +3,181 @@ import { describe, expect, it } from 'vitest'
 import { translate, type MessageKey } from '@/lib/i18n'
 import {
   ALL_MERCHANT_NAV_GROUPS,
+  allMerchantNavRoutes,
   assertMerchantNavUnique,
-  filterNavByWms,
+  filterNavByFlags,
+  MERCHANT_TOP_NAV,
 } from '@/lib/merchant-nav'
 
+/** Routes app déclarées dans router.tsx (chemins sous /app). */
+const KNOWN_APP_ROUTES = [
+  '/app',
+  '/app/ai',
+  '/app/ai/:conversationId',
+  '/app/pos',
+  '/app/pos/encaisser',
+  '/app/pos/ventes',
+  '/app/pos/ventes/:id',
+  '/app/pos/produits',
+  '/app/pos/reglages',
+  '/app/_ui',
+  '/app/orders',
+  '/app/orders/confirmation',
+  '/app/orders/mes-points',
+  '/app/orders/supervision',
+  '/app/orders/returns',
+  '/app/orders/manifests',
+  '/app/orders/lots',
+  '/app/products',
+  '/app/products/:id',
+  '/app/products/inventory',
+  '/app/products/approvisionnement/fournisseurs',
+  '/app/products/approvisionnement/bons-de-commande',
+  '/app/products/approvisionnement/receptions',
+  '/app/products/movements',
+  '/app/products/stock-sync',
+  '/app/products/categories',
+  '/app/products/locations',
+  '/app/products/catalog-sync',
+  '/app/products/unmapped',
+  '/app/wms/pick',
+  '/app/wms/pick/:taskId',
+  '/app/wms/pick/wave/:waveId',
+  '/app/wms/pick/wave/:waveId/sort',
+  '/app/wms/pack',
+  '/app/wms/putaway',
+  '/app/wms/putaway/:taskId',
+  '/app/wms/locations',
+  '/app/wms/labels',
+  '/app/wms/move',
+  '/app/analytics',
+  '/app/analytics/:reportPath',
+  '/app/finance',
+  '/app/finance/:section',
+  '/app/settings',
+  '/app/settings/profil',
+  '/app/settings/entreprise',
+  '/app/settings/canaux',
+  '/app/settings/canaux/canaux-vente',
+  '/app/settings/canaux/canaux-vente/:channelId',
+  '/app/settings/integrations',
+  '/app/settings/integrations/connexions',
+  '/app/settings/integrations/p/:provider',
+  '/app/settings/users',
+  '/app/settings/teams',
+  '/app/settings/presence',
+  '/app/settings/assistant-ia',
+  '/app/settings/equipe',
+  '/app/settings/workflow',
+  '/app/settings/workflow/regles-stock',
+  '/app/settings/workflow/transporteurs',
+  '/app/settings/workflow/creation',
+  '/app/settings/confirmation',
+  '/app/settings/confirmation/horaires',
+  '/app/settings/confirmation/file',
+  '/app/settings/confirmation/resultats',
+  '/app/settings/confirmation/priorisation',
+  '/app/settings/confirmation/points',
+  '/app/settings/inventaire',
+  '/app/settings/apparence',
+  '/app/settings/modules',
+  '/app/settings/notifications',
+  '/app/settings/securite',
+  '/app/settings/livraison',
+  '/app/settings/livraison/:provider',
+  '/app/settings/activite',
+  '/app/apps',
+  '/app/apps/shopify',
+  '/app/apps/woocommerce',
+  '/app/apps/:provider',
+] as const
+
+/** Pages atteignables hors sidebar (deep-link / redirect / détail). */
+const DEEP_LINK_WHITELIST = new Set<string>([
+  '/app/ai',
+  '/app/ai/:conversationId',
+  '/app/pos/encaisser',
+  '/app/pos/ventes',
+  '/app/pos/ventes/:id',
+  '/app/pos/produits',
+  '/app/pos/reglages',
+  '/app/_ui',
+  '/app/orders/mes-points',
+  '/app/products/:id',
+  '/app/products/unmapped',
+  '/app/wms/pick/:taskId',
+  '/app/wms/pick/wave/:waveId',
+  '/app/wms/pick/wave/:waveId/sort',
+  '/app/wms/putaway/:taskId',
+  '/app/wms/locations',
+  '/app/analytics',
+  '/app/analytics/:reportPath',
+  '/app/finance',
+  '/app/finance/:section',
+  '/app/settings',
+  '/app/settings/profil',
+  '/app/settings/entreprise',
+  '/app/settings/canaux',
+  '/app/settings/canaux/canaux-vente',
+  '/app/settings/canaux/canaux-vente/:channelId',
+  '/app/settings/integrations',
+  '/app/settings/integrations/connexions',
+  '/app/settings/integrations/p/:provider',
+  '/app/settings/users',
+  '/app/settings/teams',
+  '/app/settings/presence',
+  '/app/settings/assistant-ia',
+  '/app/settings/equipe',
+  '/app/settings/workflow',
+  '/app/settings/workflow/regles-stock',
+  '/app/settings/workflow/transporteurs',
+  '/app/settings/workflow/creation',
+  '/app/settings/confirmation',
+  '/app/settings/confirmation/horaires',
+  '/app/settings/confirmation/file',
+  '/app/settings/confirmation/resultats',
+  '/app/settings/confirmation/priorisation',
+  '/app/settings/confirmation/points',
+  '/app/settings/inventaire',
+  '/app/settings/apparence',
+  '/app/settings/modules',
+  '/app/settings/notifications',
+  '/app/settings/securite',
+  '/app/settings/livraison',
+  '/app/settings/livraison/:provider',
+  '/app/settings/activite',
+  '/app/apps',
+  '/app/apps/shopify',
+  '/app/apps/woocommerce',
+  '/app/apps/:provider',
+])
+
+function routeExists(to: string): boolean {
+  if (KNOWN_APP_ROUTES.includes(to as (typeof KNOWN_APP_ROUTES)[number])) return true
+  // Paramétriques : /app/finance/vue-ensemble couvert par /app/finance/:section
+  const staticOrParam = KNOWN_APP_ROUTES.some((known) => {
+    if (!known.includes(':')) return known === to
+    const knownParts = known.split('/')
+    const toParts = to.split('/')
+    if (knownParts.length !== toParts.length) return false
+    return knownParts.every((p, i) => p.startsWith(':') || p === toParts[i])
+  })
+  return staticOrParam
+}
+
 describe('merchant-nav', () => {
-  it('rejette les ids, labelKeys (par groupe) et routes+wms en doublon', () => {
+  it('rejette les ids, labelKeys (par groupe) et routes+flags en doublon', () => {
     expect(() => assertMerchantNavUnique()).not.toThrow()
   })
 
-  it.each([false, true] as const)(
-    'pas de route ni libellé FR/EN/AR en doublon parmi les entrées visibles (wms=%s)',
-    (wmsEnabled) => {
+  it.each([
+    { wmsEnabled: false, lotsEnabled: false },
+    { wmsEnabled: false, lotsEnabled: true },
+    { wmsEnabled: true, lotsEnabled: false },
+    { wmsEnabled: true, lotsEnabled: true },
+  ] as const)(
+    'pas de route ni libellé FR/EN/AR en doublon (wms=$wmsEnabled lots=$lotsEnabled)',
+    (flags) => {
       const routes = new Set<string>()
       const labelsByLocale: Record<'fr' | 'en' | 'ar', Set<string>> = {
         fr: new Set(),
@@ -23,7 +186,7 @@ describe('merchant-nav', () => {
       }
 
       for (const group of ALL_MERCHANT_NAV_GROUPS) {
-        for (const item of filterNavByWms([...group.items], wmsEnabled)) {
+        for (const item of filterNavByFlags([...group.items], flags)) {
           expect(routes.has(item.to), `route en double: ${item.to}`).toBe(false)
           routes.add(item.to)
 
@@ -39,4 +202,42 @@ describe('merchant-nav', () => {
       }
     },
   )
+
+  it('chaque route de la nav existe dans le router', () => {
+    for (const to of allMerchantNavRoutes()) {
+      expect(routeExists(to), `nav route manquante dans router: ${to}`).toBe(true)
+    }
+    for (const item of MERCHANT_TOP_NAV) {
+      expect(routeExists(item.to), `top nav manquante: ${item.to}`).toBe(true)
+    }
+  })
+
+  it('chaque page app est en nav ou whitelist deep-link', () => {
+    const navRoutes = new Set(allMerchantNavRoutes())
+    // Couvrir aussi les sections finance/analytics concrètes présentes en nav
+    for (const group of ALL_MERCHANT_NAV_GROUPS) {
+      for (const item of group.items) navRoutes.add(item.to)
+    }
+
+    for (const route of KNOWN_APP_ROUTES) {
+      if (route.includes(':')) {
+        expect(
+          DEEP_LINK_WHITELIST.has(route) || navRoutes.has(route),
+          `route paramétrée non whitelistée: ${route}`,
+        ).toBe(true)
+        continue
+      }
+      const inNav = navRoutes.has(route)
+      const whitelisted = DEEP_LINK_WHITELIST.has(route)
+      // Prefixe couvert par nav (ex. /app/finance/vue-ensemble)
+      const coveredByNavSection =
+        [...navRoutes].some((n) => n === route) ||
+        (route.startsWith('/app/analytics/') && navRoutes.has(route)) ||
+        (route.startsWith('/app/finance/') && navRoutes.has(route))
+      expect(
+        inNav || whitelisted || coveredByNavSection,
+        `page orpheline (ni nav ni whitelist): ${route}`,
+      ).toBe(true)
+    }
+  })
 })

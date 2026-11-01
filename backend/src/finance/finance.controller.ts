@@ -316,32 +316,28 @@ export class FinanceController {
   }
 
   // ─── Approvisionnement / payables ─────────────────────────────────
-  @RequirePermission('finance.view')
-  @TenantRoles(...MANAGERS)
+  @RequirePermission('procurement.view')
   @Get('suppliers')
   async suppliers(@Req() req: AuthedRequest) {
     const { tenantId } = await this.ctx(req)
     return this.procurement.listSuppliers(tenantId)
   }
 
-  @RequirePermission('finance.view')
-  @TenantRoles(...MANAGERS)
+  @RequirePermission('procurement.view')
   @Get('suppliers/:id')
   async supplier(@Req() req: AuthedRequest, @Param('id') id: string) {
     const { tenantId } = await this.ctx(req)
     return this.procurement.getSupplier(tenantId, id)
   }
 
-  @RequirePermission('finance.manage')
-  @TenantRoles(...MANAGERS)
+  @RequirePermission('procurement.manage')
   @Post('suppliers')
   async createSupplier(@Req() req: AuthedRequest, @Body() body: Record<string, unknown>) {
     const { tenantId, actor } = await this.ctx(req)
     return this.procurement.createSupplier(tenantId, actor, body as never)
   }
 
-  @RequirePermission('finance.manage')
-  @TenantRoles(...MANAGERS)
+  @RequirePermission('procurement.manage')
   @Patch('suppliers/:id')
   async updateSupplier(
     @Req() req: AuthedRequest,
@@ -352,16 +348,14 @@ export class FinanceController {
     return this.procurement.updateSupplier(tenantId, actor, id, body as never)
   }
 
-  @RequirePermission('finance.manage')
-  @TenantRoles(...MANAGERS)
+  @RequirePermission('procurement.manage')
   @Delete('suppliers/:id')
   async archiveSupplier(@Req() req: AuthedRequest, @Param('id') id: string) {
     const { tenantId, actor } = await this.ctx(req)
     return this.procurement.archiveSupplier(tenantId, actor, id)
   }
 
-  @RequirePermission('finance.view')
-  @TenantRoles(...MANAGERS)
+  @RequirePermission('procurement.view')
   @Get('purchases')
   async purchases(
     @Req() req: AuthedRequest,
@@ -375,32 +369,28 @@ export class FinanceController {
     })
   }
 
-  @RequirePermission('finance.view')
-  @TenantRoles(...MANAGERS)
+  @RequirePermission('procurement.view')
   @Get('purchases/suggestions')
   async purchaseSuggestions(@Req() req: AuthedRequest) {
     const { tenantId } = await this.ctx(req)
     return this.procurement.reorderSuggestions(tenantId)
   }
 
-  @RequirePermission('finance.view')
-  @TenantRoles(...MANAGERS)
+  @RequirePermission('procurement.view')
   @Get('purchases/:id')
   async purchase(@Req() req: AuthedRequest, @Param('id') id: string) {
     const { tenantId } = await this.ctx(req)
     return this.procurement.getPurchase(tenantId, id)
   }
 
-  @RequirePermission('finance.manage')
-  @TenantRoles(...MANAGERS)
+  @RequirePermission('procurement.manage')
   @Post('purchases')
   async createPurchase(@Req() req: AuthedRequest, @Body() body: Record<string, unknown>) {
     const { tenantId, actor } = await this.ctx(req)
     return this.procurement.createPurchase(tenantId, actor, body as never)
   }
 
-  @RequirePermission('finance.manage')
-  @TenantRoles(...MANAGERS)
+  @RequirePermission('procurement.manage')
   @Patch('purchases/:id')
   async updatePurchase(
     @Req() req: AuthedRequest,
@@ -411,32 +401,28 @@ export class FinanceController {
     return this.procurement.updatePurchase(tenantId, actor, id, body as never)
   }
 
-  @RequirePermission('finance.manage')
-  @TenantRoles(...MANAGERS)
+  @RequirePermission('procurement.manage')
   @Post('purchases/:id/send')
   async sendPurchase(@Req() req: AuthedRequest, @Param('id') id: string) {
     const { tenantId, actor } = await this.ctx(req)
     return this.procurement.sendPurchase(tenantId, actor, id)
   }
 
-  @RequirePermission('finance.manage')
-  @TenantRoles(...MANAGERS)
+  @RequirePermission('procurement.manage')
   @Post('purchases/:id/cancel')
   async cancelPurchase(@Req() req: AuthedRequest, @Param('id') id: string) {
     const { tenantId, actor } = await this.ctx(req)
     return this.procurement.cancelPurchase(tenantId, actor, id)
   }
 
-  @RequirePermission('finance.manage')
-  @TenantRoles(...MANAGERS)
+  @RequirePermission('procurement.manage')
   @Post('purchases/:id/close')
   async closePurchase(@Req() req: AuthedRequest, @Param('id') id: string) {
     const { tenantId, actor } = await this.ctx(req)
     return this.procurement.closePurchase(tenantId, actor, id)
   }
 
-  @RequirePermission('finance.manage')
-  @TenantRoles(...MANAGERS)
+  @RequirePermission('procurement.manage')
   @Post('purchases/:id/receive')
   async receivePurchase(
     @Req() req: AuthedRequest,
@@ -450,8 +436,7 @@ export class FinanceController {
     return this.procurement.receivePurchaseFull(tenantId, actor, id)
   }
 
-  @RequirePermission('finance.view')
-  @TenantRoles(...MANAGERS)
+  @RequirePermission('procurement.view')
   @Get('purchases/:id/pdf')
   async purchasePdf(
     @Req() req: AuthedRequest,
@@ -472,16 +457,14 @@ export class FinanceController {
     res.send(pdf)
   }
 
-  @RequirePermission('finance.view')
-  @TenantRoles(...MANAGERS)
+  @RequirePermission('procurement.view')
   @Get('receipts')
   async receipts(@Req() req: AuthedRequest) {
     const { tenantId } = await this.ctx(req)
     return this.procurement.listReceipts(tenantId)
   }
 
-  @RequirePermission('finance.view')
-  @TenantRoles(...MANAGERS)
+  @RequirePermission('procurement.view')
   @Get('payables')
   async payables(@Req() req: AuthedRequest) {
     const { tenantId } = await this.ctx(req)

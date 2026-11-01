@@ -1,0 +1,33 @@
+Sidebar OWNER (modules ON, wmsEnabled=true, lotsEnabled=true)
+
+Accueil
+Commandes
+  · Liste des commandes
+  · Confirmation
+  · Supervision
+Expédition
+  · Lots
+  · Manifestes
+  · Retours
+Entrepôt
+  · Entrepôts & emplacements
+  · Rangement
+  · Préparation
+  · Colisage
+  · Déplacer
+  · Étiquettes
+Produits
+  · Catalogue
+  · Catégories
+  · Inventaire
+  · Mouvements
+  · Synchronisation du stock
+  · Synchronisation catalogue
+Approvisionnement
+  · Fournisseurs
+  · Bons de commande
+  · Réceptions
+Analytique (7)
+Finance (6)
+Point de vente
+Réglages

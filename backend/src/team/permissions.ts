@@ -59,9 +59,12 @@ export const PERMISSIONS: PermissionDef[] = [
   { key: 'activity.view', module: 'settings', moduleLabel: 'Réglages', label: 'Journal d’activité', description: 'Voir le journal d’activité de l’espace (les agents ne voient que leur propre activité).' },
   // Analytique
   { key: 'analytics.view', module: 'analytics', moduleLabel: 'Analytique', label: 'Voir', description: 'Voir les rapports analytiques (AGENT : uniquement le sien).' },
+  // Approvisionnement
+  { key: 'procurement.view', module: 'procurement', moduleLabel: 'Approvisionnement', label: 'Voir', description: 'Voir fournisseurs, bons de commande et réceptions.' },
+  { key: 'procurement.manage', module: 'procurement', moduleLabel: 'Approvisionnement', label: 'Gérer', description: 'Créer et modifier fournisseurs, bons de commande et réceptions.' },
   // Finance (gestion — OWNER / TENANT_ADMIN par défaut via rôles)
-  { key: 'finance.view', module: 'finance', moduleLabel: 'Finance', label: 'Voir', description: 'Voir Finance et Approvisionnement (P&L, encaissements, dépenses, BC, payables, rapports).' },
-  { key: 'finance.manage', module: 'finance', moduleLabel: 'Finance', label: 'Gérer', description: 'Créer et modifier Finance / Approvisionnement (dépenses, BC, réceptions, paiements fournisseurs, paie).' },
+  { key: 'finance.view', module: 'finance', moduleLabel: 'Finance', label: 'Voir', description: 'Voir Finance (P&L, encaissements, dépenses, payables, rapports).' },
+  { key: 'finance.manage', module: 'finance', moduleLabel: 'Finance', label: 'Gérer', description: 'Créer et modifier Finance (dépenses, paiements fournisseurs, paie).' },
   // Point de vente
   { key: 'pos.sell', module: 'pos', moduleLabel: 'Point de vente', label: 'Vendre', description: 'Ouvrir la caisse, encaisser et consulter les ventes du jour.' },
   { key: 'pos.settings', module: 'pos', moduleLabel: 'Point de vente', label: 'Réglages caisse', description: 'Configurer la caisse (boutique, emplacement, ticket).' },
@@ -76,7 +79,15 @@ const KEY_SET = new Set(PERMISSION_KEYS)
 
 export function sanitizePermissionKeys(input: unknown): string[] {
   if (!Array.isArray(input)) return []
-  return [...new Set(input.filter((key): key is string => typeof key === 'string' && KEY_SET.has(key)))]
+  const keys = [...new Set(input.filter((key): key is string => typeof key === 'string' && KEY_SET.has(key)))]
+  // Legacy : finance.* incluait Approvisionnement — propager vers procurement.*.
+  if (keys.includes('finance.view') && !keys.includes('procurement.view') && KEY_SET.has('procurement.view')) {
+    keys.push('procurement.view')
+  }
+  if (keys.includes('finance.manage') && !keys.includes('procurement.manage') && KEY_SET.has('procurement.manage')) {
+    keys.push('procurement.manage')
+  }
+  return keys
 }
 
 export type TeamAccessInput = {

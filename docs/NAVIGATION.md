@@ -4,90 +4,116 @@
 > dans cette structure. Si un besoin ne rentre nulle part, on amende ce
 > document d’abord (décision explicite), on ne crée pas un nouvel endroit.
 
+Config canonique marchande : `frontend/src/lib/merchant-nav.ts`.
+Tests : unicité des ids / routes / libellés + chaque route nav existe +
+chaque page app est en nav ou whitelist deep-link.
+
 ## Barre latérale principale (espace marchand)
 
-### Commandes
-| Page | Route | Contenu |
-|------|-------|---------|
-| Liste des commandes | `/app/orders` | Toutes les commandes, drawer, actions |
-| Confirmation | `/app/orders/confirmation` | File d’appels des agents |
-| Supervision | `/app/orders/supervision` | Contrôle qualité des appels |
-| Retours | `/app/orders/returns` | Réception et traitement des retours |
-| Manifestes | `/app/orders/manifests` | Bordereaux / manifestes d’expédition |
+Ordre figé :
 
-### Produits
-| Page | Route | Contenu |
-|------|-------|---------|
-| Catalogue | `/app/products` | Produits, variantes, mappings canal |
-| Inventaire | `/app/products/inventory` | Niveaux, réceptions, ajustements, transferts |
-| Mouvements | `/app/products/movements` | Ledger de stock |
-| Catégories | `/app/products/categories` | Arborescence catalogue |
-| Synchronisation du stock | `/app/products/stock-sync` | Envoi par boutique, mapping d’emplacements, état |
-| Synchronisation catalogue | `/app/products/catalog-sync` | Liaison produits canal ↔ ERP |
-| Entrepôts | `/app/products/locations` | Liste simple d’entrepôts — **uniquement si `wmsEnabled=false`** |
+**Accueil** → **Commandes** → **Expédition** → **Entrepôt** → **Produits** →
+**Approvisionnement** → **Analytique** → **Finance** → **Point de vente** →
+**Réglages**.
 
-Config canonique : `frontend/src/lib/merchant-nav.ts` (`PRODUCTS_NAV`). Un test d’unicité des ids / routes / libellés FR·EN·AR échoue en cas de doublon.
+### Accueil
+| Page | Route |
+|------|-------|
+| Accueil | `/app` |
 
-### Approvisionnement
-| Page | Route | Contenu |
-|------|-------|---------|
-| Fournisseurs | `/app/products/approvisionnement/fournisseurs` | Fournisseurs |
-| Bons de commande | `/app/products/approvisionnement/bons-de-commande` | Achats |
-| Réceptions | `/app/products/approvisionnement/receptions` | Réceptions fournisseur |
+### Commandes (module `orders`)
+| Page | Route | Permission |
+|------|-------|------------|
+| Liste des commandes | `/app/orders` | `orders.view` |
+| Confirmation | `/app/orders/confirmation` | `confirmation.view` |
+| Supervision | `/app/orders/supervision` | `supervision.view` + OWNER/TENANT_ADMIN |
 
-### Entrepôt (visible seulement si `wmsEnabled` ; shell entier pour le rôle PREPARATEUR)
-| Page | Route | Contenu |
-|------|-------|---------|
-| Entrepôts & emplacements | `/app/products/locations` | Gauche : liste entrepôts (défaut / type) · droite : zones → emplacements (miroir seul pour fulfillment externe) |
-| Rangement | `/app/wms/putaway` | Putaway réception → casiers |
-| Préparation | `/app/wms/pick` | Picking / vagues |
-| Colisage | `/app/wms/pack` | Pack verify |
-| Étiquettes | `/app/wms/labels` | Étiquettes emplacements / produits |
+« Mes points » : chip dans l’en-tête Confirmation → `/app/orders/mes-points` (pas d’entrée sidebar).
 
-Redirections : `/app/wms/locations` → `/app/products/locations`.
+### Expédition (module `orders`)
+| Page | Route | Permission / flag |
+|------|-------|-------------------|
+| Lots | `/app/orders/lots` | `delivery.view` + **`lotsEnabled`** |
+| Manifestes | `/app/orders/manifests` | `manifests.view` |
+| Retours | `/app/orders/returns` | `returns.view` |
+
+### Entrepôt (si `wmsEnabled` ou rôle PREPARATEUR — shell entier pour PREPARATEUR)
+| Page | Route | Permission |
+|------|-------|------------|
+| Entrepôts & emplacements | `/app/products/locations` | `inventory.view` |
+| Rangement | `/app/wms/putaway` | `wms.putaway` |
+| Préparation | `/app/wms/pick` | `wms.pick` |
+| Colisage | `/app/wms/pack` | `wms.pack` |
+| Déplacer | `/app/wms/move` | `wms.move` |
+| Étiquettes | `/app/wms/labels` | `wms.view` |
+
+**Colisage unique** : le scan « En préparation » (Orders) et `/app/wms/pack`
+partagent `WmsPackPanel` (bordereau → checklist articles → lot si `lotsEnabled`).
+
+### Produits (module `products`)
+| Page | Route | Permission |
+|------|-------|------------|
+| Catalogue | `/app/products` | `products.view` |
+| Catégories | `/app/products/categories` | `products.view` |
+| Inventaire | `/app/products/inventory` | `inventory.view` |
+| Mouvements | `/app/products/movements` | `inventory.view` |
+| Synchronisation du stock | `/app/products/stock-sync` | `inventory.view` |
+| Synchronisation catalogue | `/app/products/catalog-sync` | `products.view` |
+| Entrepôts | `/app/products/locations` | `inventory.view` + **`!wmsEnabled`** |
+
+### Approvisionnement (module `procurement`)
+| Page | Route | Permission |
+|------|-------|------------|
+| Fournisseurs | `/app/products/approvisionnement/fournisseurs` | `procurement.view` |
+| Bons de commande | `/app/products/approvisionnement/bons-de-commande` | `procurement.view` |
+| Réceptions | `/app/products/approvisionnement/receptions` | `procurement.view` |
+
+Payables restent sous **Finance**.
+
+### Analytique · Finance · Point de vente
+Voir `ANALYTICS_NAV` / `FINANCE_NAV` dans `merchant-nav.ts` ; POS `/app/pos` (icône Store).
 
 ### Réglages (`/app/settings`)
-| Groupe | Pages | Contenu |
-|--------|-------|---------|
-| Personnel | Mon compte · Apparence · Notifications · Sécurité | Préférences de l’utilisateur connecté |
-| Espace de travail | Entreprise | Identité légale, logo, paramètres du tenant |
-| Canaux | Boutiques · Canaux de vente | Boutiques connectées et canaux de commande |
-| Intégrations | Catalogue · Connexions | **Connexion** des services tiers (clés, OAuth, webhooks) |
-| Workflow des commandes | Étapes · Règles de stock · Étapes transporteurs · Création de commande | Règles métier du cycle de commande |
-| Confirmation | Horaires d’appel · File d’appels · Résultats d’appel · Priorisation · Points & primes | Appels, répartition, outcomes, priorités commandes/agents, points |
-| Inventaire | — | Source du stock, choix d’entrepôt, seuils |
-| Livraison | — | Transporteurs, tarifs, expédition |
-| Utilisateurs & équipes | Utilisateurs · Équipes · Présence | Membres, rôles, permissions |
+Sidebar filtrée par permissions (comme la nav principale). Badge « Lecture seule »
+si l’utilisateur peut ouvrir sans éditer.
+
+| Groupe | Pages | Gate |
+|--------|-------|------|
+| Personnel | Mon compte · Apparence · Notifications · Sécurité | toujours |
+| Espace de travail | Entreprise · **Modules** · Canaux · Intégrations | `settings.manage` / OWNER·ADMIN |
+| Workflow | Étapes · Règles stock · Transporteurs · Création | `orders.settings` |
+| Confirmation | Horaires · File · Résultats · Priorisation · Points | `confirmation.settings` (Points : managers) |
+| Inventaire | page unique | `inventory.view` \| `products.settings` |
+| Livraison | page unique | `delivery.view` |
+| Journal d’activité | page unique | `activity.view` |
+| Utilisateurs & équipes | Utilisateurs · Équipes · Présence · Assistant IA | `users.manage` |
+
+## Console admin (`client-dashboard`)
+
+- **Tableau de bord** `/`
+- **Opérations** : Marchands · Demandes · Signalements
+- **Plateforme** : Apps · IA · Monitoring
+- **Administration** : Équipe · Journal · Entreprise (`/settings/company`)
 
 ## Où vit chaque type de réglage
 
-1. **Connecter un service** (clé API, OAuth, secret webhook, test de
-   connexion, reconnexion) → **Réglages → Intégrations**. Jamais dans une
-   page métier.
-2. **Règle métier** (qui fait quoi, seuils, priorités, modes) → la page
-   Réglages du domaine : stock → Inventaire ; transporteurs → Livraison ;
-   étapes et effets de stock → Workflow ; appels → Confirmation.
-3. **Donnée d’exploitation quotidienne** (niveaux, envois par boutique,
-   mappings d’emplacements, réception de retours) → pages Commandes /
-   Produits, pas les Réglages.
-4. **Préférence personnelle** (thème, langue, notifications) → Personnel.
-   L’apparence se limite à : thème, taille du texte, densité, animations
-   réduites (le système de tokens en dessous reste libre d’évoluer).
-5. **Identité et accès** (entreprise, utilisateurs, rôles) → Espace de
-   travail / Utilisateurs & équipes.
+1. **Connecter un service** → Réglages → Intégrations.
+2. **Règle métier** → Réglages du domaine.
+3. **Donnée d’exploitation** → Commandes / Expédition / Produits / Entrepôt.
+4. **Préférence personnelle** → Personnel.
+5. **Identité et accès** → Entreprise / Utilisateurs & équipes.
 
-## Pages actuellement en violation (à migrer, pas à étendre)
+## Pages en violation (à migrer, pas à étendre)
 
 | # | Endroit | Violation | Cible |
 |---|---------|-----------|-------|
-| 1 | Réglages → Livraison/:provider (`pages/apps/AppsDetailPage.tsx`, `FulfillmentAppPage`) | Connexion et configuration transporteur hors Intégrations (Intigo y est déjà ; Shipper y renvoie) | Réglages → Intégrations, détail par provider |
-| 2 | `pages/apps/ShopifyMerchantFlow.tsx`, `WooCommerceMerchantFlow.tsx` | Composants de connexion réutilisés par Canaux/Intégrations mais hébergés dans l’ancien dossier « apps » | `pages/settings/` (dossier des réglages) |
-| 3 | Entrepôts & emplacements (correspondance boutique) | Frontière : mapping canal proche d’un réglage d’intégration, conservé près des entrepôts par choix d’exploitation | Toléré — documenté ici ; tout nouveau mapping canal reste dans Intégrations |
-| 4 | Anciennes routes `/app/apps/*` | Redirections héritées encore actives | Supprimer après une release sans lien entrant |
+| 1 | Réglages → Livraison/:provider | Connexion transporteur hors Intégrations | Intégrations |
+| 2 | Composants `pages/apps/*` Shopify/Woo | Hébergés hors settings | `pages/settings/` |
+| 3 | Anciennes routes `/app/apps/*` | Redirects hérités | Supprimer après une release |
 
-## Checklist pour toute nouvelle page
+## Checklist nouvelle page
 
-- [ ] Elle entre dans un groupe existant ci-dessus (sinon, amender ce doc).
-- [ ] Connexion tierce → Intégrations ; règle métier → Réglages du domaine.
-- [ ] Aucun réglage global dans une page d’exploitation (drawer, file).
-- [ ] Libellés i18n FR/EN/AR, composants `Button`/`Switch` du design system.
+- [ ] Groupe existant (sinon amender ce doc).
+- [ ] Entrée dans `merchant-nav.ts` (ou whitelist deep-link + test).
+- [ ] Libellés i18n FR/EN/AR = titre page = breadcrumb.
+- [ ] Permissions / flags (`wmsEnabled`, `lotsEnabled`, modules).

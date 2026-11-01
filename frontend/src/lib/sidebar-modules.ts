@@ -7,6 +7,7 @@ export const SIDEBAR_MODULE_KEYS = [
   'finance',
   'orders',
   'products',
+  'procurement',
   'pos',
 ] as const
 
@@ -17,6 +18,7 @@ export const DEFAULT_SIDEBAR_MODULES: SidebarModules = {
   finance: true,
   orders: true,
   products: true,
+  procurement: true,
   pos: true,
 }
 

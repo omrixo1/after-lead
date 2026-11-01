@@ -6,6 +6,10 @@ const messages = {
   fr: {
     'lang.label': 'Langue : {code}',
     'nav.platform': 'Tableau de bord',
+    'nav.group.operations': 'Opérations',
+    'nav.group.platform': 'Plateforme',
+    'nav.group.administration': 'Administration',
+    'nav.company': 'Entreprise',
     'nav.merchants': 'Marchands',
     'nav.requests': 'Demandes',
     'nav.bugReports': 'Signalements',
@@ -596,6 +600,10 @@ const messages = {
   en: {
     'lang.label': 'Language: {code}',
     'nav.platform': 'Dashboard',
+    'nav.group.operations': 'Operations',
+    'nav.group.platform': 'Platform',
+    'nav.group.administration': 'Administration',
+    'nav.company': 'Company',
     'nav.merchants': 'Merchants',
     'nav.requests': 'Requests',
     'nav.bugReports': 'Bug reports',
@@ -1186,6 +1194,10 @@ const messages = {
   ar: {
     'lang.label': 'اللغة: {code}',
     'nav.platform': 'لوحة التحكم',
+    'nav.group.operations': 'العمليات',
+    'nav.group.platform': 'المنصة',
+    'nav.group.administration': 'الإدارة',
+    'nav.company': 'الشركة',
     'nav.merchants': 'التجار',
     'nav.requests': 'الطلبات',
     'nav.bugReports': 'البلاغات',

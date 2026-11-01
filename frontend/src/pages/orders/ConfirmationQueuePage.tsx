@@ -118,6 +118,7 @@ import {
   type UpsellPreview,
   type UpsellSummary,
 } from '@/lib/upsell-points-api'
+import { useI18n } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 import { dt, dtFont, statusTone } from '@/components/data-table'
 /** Options de rappel (un clic = planifié). « Ce soir » = fin des horaires
@@ -859,6 +860,7 @@ function DecisionPanel(props: {
 
 export function ConfirmationQueuePage() {
   const { token, user } = useAuth()
+  const { t } = useI18n()
   const [state, setState] = useState<ConfirmationSessionState | null>(null)
   const [order, setOrder] = useState<ConfirmationOrderCard | null>(null)
   const [loading, setLoading] = useState(true)
@@ -1807,19 +1809,19 @@ export function ConfirmationQueuePage() {
             <Link
               to="/app/orders/mes-points"
               className="inline-flex items-center gap-1.5 rounded-lg border border-amber-200/80 bg-amber-50/80 px-2.5 py-1.5 text-[12px] font-medium text-amber-900 transition-colors hover:bg-amber-100/80 dark:border-amber-500/25 dark:bg-amber-500/10 dark:text-amber-100 dark:hover:bg-amber-500/15"
-              title="Mes points upsell"
+              title={t('upsell.points.myPoints')}
             >
               <Sparkles className="size-3.5 shrink-0" />
               <span>
-                Mes points :{' '}
+                {t('upsell.points.myPoints')} :{' '}
                 <span className="tabular-nums">
                   {Math.round(upsellSummary.validatedPoints)}
                 </span>{' '}
-                validés ·{' '}
+                {t('upsell.points.validatedShort')} ·{' '}
                 <span className="tabular-nums">
                   {Math.round(upsellSummary.pendingPoints)}
                 </span>{' '}
-                en attente
+                {t('upsell.points.pendingShort')}
                 {upsellSummary.rank != null ? (
                   <>
                     {' '}
@@ -1827,7 +1829,7 @@ export function ConfirmationQueuePage() {
                     {upsellSummary.totalAgents
                       ? `/${upsellSummary.totalAgents}`
                       : ''}{' '}
-                    ce mois
+                    {t('upsell.points.thisMonth')}
                   </>
                 ) : null}
               </span>

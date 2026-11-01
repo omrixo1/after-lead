@@ -56,7 +56,7 @@ function DirectionFlow({ row }: { row: StockSyncRow }) {
 
   const afterLead = (
     <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-neutral-950 p-1.5 shadow-[0_8px_20px_-8px_rgba(252,90,49,0.65)] ring-1 ring-white/15 dark:bg-black">
-      <AfterLeadLogo markOnly className="h-5 w-auto" />
+      <AfterLeadLogo markOnly className="h-3.5 w-auto" />
     </span>
   )
   const shop = (

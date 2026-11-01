@@ -289,7 +289,7 @@ export function LocationsPage() {
   return (
     <div className={px.page}>
       <ProductsPageHeader
-        title={wmsEnabled ? t('wms.locations.title') : t('nav.products.warehouses')}
+        title={wmsEnabled ? t('nav.warehouse.locations') : t('nav.products.warehouses')}
         description={
           wmsEnabled ? t('wms.locations.subtitle') : t('products.locations.subtitle')
         }

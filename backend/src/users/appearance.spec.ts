@@ -84,6 +84,7 @@ describe('sanitizeSidebarModules', () => {
       finance: true,
       orders: true,
       products: true,
+      procurement: true,
       pos: true,
     })
   })
@@ -96,6 +97,7 @@ describe('sanitizeSidebarModules', () => {
       finance: false,
       orders: true,
       products: true,
+      procurement: true,
       pos: false,
     })
   })
