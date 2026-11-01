@@ -50,8 +50,11 @@ echo "→ prisma migrate deploy (image=${NODE_IMAGE}, prisma@${PRISMA_VERSION})"
 echo "  mount: $BACKEND_DIR → /backend (Prisma lit ${ENV_IN_MOUNT} lui-même)"
 
 # network host : accès pooler Supabase depuis le VPS (souvent nécessaire).
+# Volume anonyme sur /backend/node_modules : masque le node_modules hôte
+# (sinon c12/jiti cassés dans le conteneur alpine).
 docker run --rm --network host \
   -v "$BACKEND_DIR:/backend" \
+  -v /backend/node_modules \
   -w /backend \
   "$NODE_IMAGE" \
   sh -c "
@@ -59,9 +62,9 @@ docker run --rm --network host \
     if [ \"$ENV_IN_MOUNT\" != \".env\" ]; then
       cp \"$ENV_IN_MOUNT\" .env
     fi
-    # Ne jamais toucher migrations_pending/
-    npm install --no-save --no-package-lock prisma@${PRISMA_VERSION} >/dev/null
-    npx prisma migrate deploy
+    # npx prisma@X hors du package.json workspace (évite 404 @afterlead/shared).
+    # Ne jamais toucher migrations_pending/ — migrate deploy ne les lit pas.
+    npx --yes prisma@${PRISMA_VERSION} migrate deploy
   "
 
 echo "OK : migrate deploy terminé (no-op si rien de pending)"
