@@ -17,7 +17,11 @@ RUN npm run build -w @afterlead/shared
 COPY backend ./backend
 WORKDIR /app/backend
 RUN npx prisma generate
-RUN npm run build
+# nest build → dist/** including dist/ops (not imported by main.ts; assert-ops-dist enforces)
+RUN npm run build \
+  && test -f dist/ops/shopify-webhooks-audit.js \
+  && test -f dist/ops/shopify-webhooks-repair.js \
+  && ls -la dist/ops
 # Retirer les devDeps ; garder prisma (déplacé en dependencies)
 WORKDIR /app
 RUN npm prune --omit=dev -w erp-backend
@@ -30,6 +34,7 @@ RUN apk add --no-cache wget chromium nss freetype harfbuzz ca-certificates ttf-f
 # Alpine package « chromium » → /usr/bin/chromium
 ENV PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH=/usr/bin/chromium
 ENV CHROMIUM_PATH=/usr/bin/chromium
+# Unchanged copy of builder dist/ (must include ops/)
 COPY --from=builder /app/backend/dist ./dist
 COPY --from=builder /app/backend/package.json ./package.json
 COPY --from=builder /app/backend/prisma ./prisma
@@ -42,7 +47,9 @@ RUN chmod +x ./docker-entrypoint.sh \
   && ln -sf /app/node_modules/.bin/prisma /usr/local/bin/prisma \
   && test -d ./node_modules/@nestjs/common \
   && test -d ./node_modules/@prisma/client \
-  && test -e ./node_modules/.bin/prisma
+  && test -e ./node_modules/.bin/prisma \
+  && test -f ./dist/ops/shopify-webhooks-audit.js \
+  && test -f ./dist/ops/shopify-webhooks-repair.js
 ENV RUN_MIGRATIONS=false
 EXPOSE 5001
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \

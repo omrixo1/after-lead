@@ -3,7 +3,10 @@
   "collection": "@nestjs/schematics",
   "sourceRoot": "src",
   "compilerOptions": {
+    "tsConfigPath": "tsconfig.build.json",
     "deleteOutDir": true,
+    "webpack": false,
+    "builder": "tsc",
     "assets": [
       {
         "include": "ai/intents/**/*.json",
