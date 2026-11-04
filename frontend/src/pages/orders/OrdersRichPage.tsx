@@ -272,7 +272,8 @@ const LS_COLLAPSED_LOTS = 'orders.collapsedLotKeys'
 const LS_LOT_COLLAPSE_SEEN = 'orders.lotCollapseSeen'
 const PAGE_SIZES = [25, 50, 100] as const
 const HIGHLIGHT_MS = 4000
-const REFRESH_MS = 45_000
+/** Poll only when SSE is down — keep ≥ 60s to limit idle DB egress. */
+const REFRESH_MS = 90_000
 const Q_DEBOUNCE_MS = 300
 
 const STEPS_BASE: Array<{ id: Stage; key: MessageKey }> = [
@@ -1230,6 +1231,7 @@ export function OrdersRichPage() {
         token,
         {
           onChange: () => {
+            stopPoll()
             void loadOrders({ silent: true })
           },
           onError: () => {
@@ -1240,6 +1242,7 @@ export function OrdersRichPage() {
         ac.signal,
       )
         .then(() => {
+          // Stream ended — poll until reconnect succeeds.
           if (!stopped) {
             startPoll()
             reconnectTimer = window.setTimeout(connectSse, 2_000)
@@ -1252,8 +1255,7 @@ export function OrdersRichPage() {
     }
 
     connectSse()
-    // Fallback léger même si SSE OK (filet de sécurité)
-    startPoll()
+    // No always-on poll while SSE is healthy (was burning egress every 45s).
 
     const onVis = () => {
       if (document.visibilityState === 'visible') tick()

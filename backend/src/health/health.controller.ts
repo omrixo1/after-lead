@@ -21,7 +21,7 @@ export class HealthController {
     const remoteDb = !isLocalDbHost(info.host)
 
     try {
-      // Table cœur : un schéma décalé (colonne/table absente) fait échouer le health → rollback deploy.
+      // Tiny schema probe (LIMIT 1). Docker/compose healthcheck interval must stay ≥ 30s.
       await this.prisma.$queryRaw`SELECT 1 FROM "AuthSession" LIMIT 1`
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err)

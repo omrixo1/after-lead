@@ -1104,7 +1104,7 @@ export function ConfirmationQueuePage() {
         })
         .catch(() => undefined)
     }
-    const id = window.setInterval(tick, 3_000)
+    const id = window.setInterval(tick, 30_000)
     return () => {
       cancelled = true
       clearInterval(id)
@@ -1154,7 +1154,7 @@ export function ConfirmationQueuePage() {
           return
         }
         void onQueueSignal()
-      }, 5_000)
+      }, 30_000)
     }
     const stopPoll = () => {
       if (pollId != null) {
@@ -1169,6 +1169,7 @@ export function ConfirmationQueuePage() {
         token,
         {
           onAvailable: () => {
+            stopPoll()
             void onQueueSignal()
           },
           onError: () => {
@@ -1181,6 +1182,7 @@ export function ConfirmationQueuePage() {
         ac.signal,
       )
         .then(() => {
+          // Stream ended — poll until reconnect.
           if (!stopped) {
             startPoll()
             reconnectTimer = window.setTimeout(connectSse, 2_000)
@@ -1195,8 +1197,7 @@ export function ConfirmationQueuePage() {
     }
 
     connectSse()
-    // File vide : poll de secours même si SSE OK
-    if (!orderRef.current) startPoll()
+    // No always-on empty-queue poll while SSE is healthy.
 
     const onVis = () => {
       if (document.visibilityState === 'visible' && !orderRef.current) {

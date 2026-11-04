@@ -77,7 +77,7 @@ export function ConfirmationSupervisorPage() {
     })
     const id = window.setInterval(() => {
       void reload().catch(() => undefined)
-    }, 8_000)
+    }, 30_000)
     return () => {
       cancelled = true
       clearInterval(id)

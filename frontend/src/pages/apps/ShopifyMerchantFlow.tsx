@@ -54,6 +54,17 @@ export function ShopifyMerchantFlow({
   const showStepper = !isConnectedLike(view.state)
   const stores = view.stores ?? []
   const showStoreList = stores.length > 1
+  const onChangedRef = useRef(onChanged)
+  onChangedRef.current = onChanged
+
+  // Poll only while OAuth / connection request is in flight — stop once connected.
+  const oauthInProgress =
+    view.state === 'REQUESTED' || view.state === 'IN_PROGRESS' || view.state === 'READY_TO_INSTALL'
+  useEffect(() => {
+    if (!oauthInProgress) return
+    const id = window.setInterval(() => onChangedRef.current(), 15_000)
+    return () => window.clearInterval(id)
+  }, [oauthInProgress])
 
   async function submitRequest() {
     setBusy(true)
@@ -214,14 +225,6 @@ export function StoreCard({
   onDisconnect: (row: MerchantConnectionCard) => void
 }) {
   const [busy, setBusy] = useState(false)
-  const onChangedRef = useRef(onChanged)
-  onChangedRef.current = onChanged
-
-  useEffect(() => {
-    if (store.health !== 'sync_slow') return
-    const id = window.setInterval(() => onChangedRef.current(), 15_000)
-    return () => window.clearInterval(id)
-  }, [store.health])
 
   const pill = displayPill(store.displayStatus)
 
