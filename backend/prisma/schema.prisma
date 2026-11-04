@@ -3302,7 +3302,8 @@ enum AiProvider {
 /// Config plateforme IA (singleton id = "default"). Clés chiffrées AES-GCM.
 model AiPlatformSettings {
   id                 String     @id @default("default")
-  enabled            Boolean    @default(false)
+  /// Global platform switch — on by default so intents work without a provider key.
+  enabled            Boolean    @default(true)
   featureAssistant   Boolean    @default(true)
   featureBuilder     Boolean    @default(false)
   featureInsights    Boolean    @default(false)

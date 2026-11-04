@@ -7,6 +7,7 @@ import { StockService } from './stock.service'
 
 describe('Inventory source mode (After Lead / Boutique)', () => {
   function makeSettingsService(prisma: unknown, stock?: unknown) {
+    const cache = new Map<string, unknown>()
     return new InventorySettingsService(
       prisma as never,
       {
@@ -17,6 +18,19 @@ describe('Inventory source mode (After Lead / Boutique)', () => {
         applyChannelOnHandTarget: jest.fn(async () => true),
         applyOnHandDelta: jest.fn(async () => null),
       }) as never,
+      {
+        get: (k: string) => cache.get(k) ?? null,
+        set: (k: string, v: unknown) => cache.set(k, v),
+        getOrSet: async (k: string, fn: () => Promise<unknown>) => {
+          if (cache.has(k)) return cache.get(k)
+          const v = await fn()
+          cache.set(k, v)
+          return v
+        },
+        invalidatePrefix: (p: string) => {
+          for (const key of [...cache.keys()]) if (key.startsWith(p)) cache.delete(key)
+        },
+      } as never,
     )
   }
 

@@ -94,9 +94,23 @@ function resolveErrorMessage(body: unknown, statusText: string): string {
   )
 }
 
+type ApiFetchOptions = RequestInit & {
+  token?: string | null
+  /** Internal: already retried once for transient 502/503/network. */
+  _transientRetried?: boolean
+}
+
+function isIdempotentMethod(method: string): boolean {
+  return method === 'GET' || method === 'HEAD' || method === 'OPTIONS'
+}
+
+function sleep(ms: number) {
+  return new Promise((r) => setTimeout(r, ms))
+}
+
 export async function apiFetch<T>(
   path: string,
-  options?: RequestInit & { token?: string | null },
+  options?: ApiFetchOptions,
 ): Promise<T> {
   const base = getApiFetchBase()
   const urlPath = path.startsWith('/') ? path : `/${path}`
@@ -114,7 +128,7 @@ export async function apiFetch<T>(
   const token = options?.token
   if (token) headers.set('Authorization', `Bearer ${token}`)
 
-  const { token: _omit, ...rest } = options ?? {}
+  const { token: _omit, _transientRetried, ...rest } = options ?? {}
 
   let res: Response
   const timeoutController = new AbortController()
@@ -164,6 +178,12 @@ export async function apiFetch<T>(
       durationMs: (typeof performance !== 'undefined' ? performance.now() : Date.now()) - startedAt,
       requestId: null,
     })
+    // Silent one-shot retry for background/refetch during Nest restart / pool blip.
+    // ~1.2s gives watch-mode Nest time to finish boot before the second attempt.
+    if (!_transientRetried && isIdempotentMethod(method) && !upstreamSignal?.aborted) {
+      await sleep(1200)
+      return apiFetch<T>(path, { ...options, _transientRetried: true })
+    }
     throw new ApiError(NETWORK_ERROR_STATUS, userMessage, undefined)
   } finally {
     if (detachUpstreamAbort) detachUpstreamAbort()
@@ -195,7 +215,7 @@ export async function apiFetch<T>(
   ) {
     const newToken = await refreshAccessToken()
     if (newToken) {
-      return apiFetch<T>(path, { ...options, token: newToken })
+      return apiFetch<T>(path, { ...options, token: newToken, _transientRetried })
     }
     clearSessionAndRedirectToLogin('session_expired')
     throw new ApiError(401, 'Session expirée', body)
@@ -226,6 +246,12 @@ export async function apiFetch<T>(
 
       if (trivial502503) {
         msg = 'Service temporairement indisponible. Réessayez dans un instant.'
+      }
+
+      // Silent retry once — covers Nest watch restarts + pool warm-up (no toast on refetch).
+      if (!_transientRetried && isIdempotentMethod(method) && !upstreamSignal?.aborted) {
+        await sleep(1200)
+        return apiFetch<T>(path, { ...options, _transientRetried: true })
       }
     }
 

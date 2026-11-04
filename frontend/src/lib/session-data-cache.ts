@@ -64,3 +64,8 @@ export function sessionCacheInvalidatePrefix(namespace: string, prefix: string):
 export function sessionCacheClearNamespace(namespace: string): void {
   namespaces.delete(namespace)
 }
+
+/** Full wipe of all in-tab session namespaces (logout / tenant switch). */
+export function sessionCacheClearAll(): void {
+  namespaces.clear()
+}

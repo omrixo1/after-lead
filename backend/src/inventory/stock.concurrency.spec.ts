@@ -75,9 +75,22 @@ describe('StockService concurrency / bundles / idempotency', () => {
           id: where.id,
           title: 'V',
           sku: 'S',
+          requiresShipping: true,
           isBundle: false,
           bundleComponents: [],
+          product: { sellWithoutStock: false },
         })),
+        findMany: jest.fn(async ({ where }: { where: { id?: { in: string[] } } }) =>
+          (where.id?.in ?? ['v1']).map((id) => ({
+            id,
+            title: 'V',
+            sku: 'S',
+            requiresShipping: true,
+            isBundle: false,
+            bundleComponents: [],
+            product: { sellWithoutStock: false },
+          })),
+        ),
         findUnique: jest.fn(),
       },
       tenantInventorySettings: {
@@ -232,10 +245,22 @@ describe('StockService concurrency / bundles / idempotency', () => {
           id: 'v1',
           title: 'V',
           sku: 'S',
+          requiresShipping: true,
           isBundle: false,
           bundleComponents: [],
           product: { sellWithoutStock: false },
         })),
+        findMany: jest.fn(async () => [
+          {
+            id: 'v1',
+            title: 'V',
+            sku: 'S',
+            requiresShipping: true,
+            isBundle: false,
+            bundleComponents: [],
+            product: { sellWithoutStock: false },
+          },
+        ]),
       },
     }
     Object.assign(tx, {

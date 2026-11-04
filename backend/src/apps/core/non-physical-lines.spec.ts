@@ -58,15 +58,18 @@ describe('Produits non physiques (carte cadeau)', () => {
   })
 
   it('expandDemand exclut les lignes non physiques du stock', async () => {
-    const variantFindFirst = jest.fn(async () => ({
+    const phys = {
       id: 'v-phys',
       requiresShipping: true,
       isBundle: false,
       bundleComponents: [],
       product: { sellWithoutStock: false },
-    }))
+    }
+    const variantFindMany = jest.fn(async ({ where }: { where: { id: { in: string[] } } }) =>
+      where.id.in.includes('v-phys') ? [phys] : [],
+    )
     const stock = new StockService(
-      { variant: { findFirst: variantFindFirst } } as never,
+      { variant: { findMany: variantFindMany } } as never,
       {} as never,
       {} as never,
       {} as never,
@@ -80,7 +83,7 @@ describe('Produits non physiques (carte cadeau)', () => {
         { title: 'Gift Card', quantity: 2, unitPrice: 50, variantId: 'v-gift', mappingStatus: 'MAPPED', requiresShipping: false },
         { title: 'T-shirt', quantity: 1, unitPrice: 30, variantId: 'v-phys', mappingStatus: 'MAPPED', requiresShipping: true },
       ],
-      { variant: { findFirst: variantFindFirst } } as never,
+      { variant: { findMany: variantFindMany } } as never,
     )
     expect([...demand.keys()]).toEqual(['v-phys'])
     expect(demand.get('v-phys')?.qty).toBe(1)

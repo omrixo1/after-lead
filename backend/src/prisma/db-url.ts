@@ -1,7 +1,15 @@
 export type DbMode = 'local' | 'supabase_session' | 'supabase_transaction' | 'other'
 
+export type SupabaseActiveTarget = 'local' | 'prod' | 'dev' | 'unknown'
+
 const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '::1', 'postgres'])
 
+/**
+ * Nest runtime URL.
+ * - Local / prod session preference: PRISMA_USE_DIRECT_URL≠0 → DIRECT_URL
+ * - Local Supabase switch sets PRISMA_USE_DIRECT_URL=0 so Nest uses DATABASE_URL
+ *   (transaction pooler :6543 + pgbouncer). DIRECT_URL stays for migrate only.
+ */
 export function resolveRuntimeDatabaseUrl(): string | undefined {
   const preferDirect = process.env.PRISMA_USE_DIRECT_URL !== '0'
   const direct = process.env.DIRECT_URL?.trim()
@@ -15,9 +23,16 @@ export function parseDatabaseUrl(url: string | undefined): {
   port: string
   database: string
   pgbouncer: boolean
+  username: string
 } {
   if (!url) {
-    return { host: '(unset)', port: '?', database: '(unset)', pgbouncer: false }
+    return {
+      host: '(unset)',
+      port: '?',
+      database: '(unset)',
+      pgbouncer: false,
+      username: '',
+    }
   }
   try {
     const u = new URL(url)
@@ -26,10 +41,41 @@ export function parseDatabaseUrl(url: string | undefined): {
       port: u.port || '5432',
       database: decodeURIComponent((u.pathname || '/').replace(/^\//, '') || '(unset)'),
       pgbouncer: /(?:^|[?&])pgbouncer=true(?:&|$)/i.test(url),
+      username: decodeURIComponent(u.username || ''),
     }
   } catch {
-    return { host: '(invalid)', port: '?', database: '(invalid)', pgbouncer: false }
+    return {
+      host: '(invalid)',
+      port: '?',
+      database: '(invalid)',
+      pgbouncer: false,
+      username: '',
+    }
   }
+}
+
+/** Supabase project ref from pooler user `postgres.<ref>` or `db.<ref>.supabase.co`. */
+export function extractSupabaseProjectRef(url: string | undefined): string | null {
+  if (!url) return null
+  try {
+    const u = new URL(url)
+    const user = decodeURIComponent(u.username || '')
+    if (user.startsWith('postgres.') && user.length > 'postgres.'.length) {
+      return user.slice('postgres.'.length)
+    }
+    const host = u.hostname
+    const m = /^db\.([a-z0-9]+)\.supabase\.(co|com)$/i.exec(host)
+    if (m) return m[1]
+    return null
+  } catch {
+    return null
+  }
+}
+
+export function resolveSupabaseActiveTarget(): SupabaseActiveTarget {
+  const raw = (process.env.SUPABASE_ACTIVE_TARGET ?? '').trim().toLowerCase()
+  if (raw === 'local' || raw === 'prod' || raw === 'dev') return raw
+  return 'unknown'
 }
 
 export function isLocalDbHost(host: string): boolean {

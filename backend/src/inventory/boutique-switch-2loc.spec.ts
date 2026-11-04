@@ -71,10 +71,24 @@ describe('Bascule Boutique 2 locations', () => {
       getDefaultWarehouse: jest.fn(async () => ({ id: 'wh-tunis' })),
     }
     const stock = { applyChannelOnHandTarget, applyOnHandDelta: jest.fn() }
+    const cache = new Map<string, unknown>()
     const svc = new InventorySettingsService(
       prisma as never,
       warehouses as never,
       stock as never,
+      {
+        get: (k: string) => cache.get(k) ?? null,
+        set: (k: string, v: unknown) => cache.set(k, v),
+        getOrSet: async (k: string, fn: () => Promise<unknown>) => {
+          if (cache.has(k)) return cache.get(k)
+          const v = await fn()
+          cache.set(k, v)
+          return v
+        },
+        invalidatePrefix: (p: string) => {
+          for (const key of [...cache.keys()]) if (key.startsWith(p)) cache.delete(key)
+        },
+      } as never,
     )
     await svc.switchSource({
       tenantId: 't1',

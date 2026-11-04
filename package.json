@@ -31,6 +31,7 @@
     "seed:wms-demo": "npm run seed:wms-demo -w erp-backend",
     "db:use-local": "npm run db:use-local -w erp-backend",
     "db:use-supabase": "npm run db:use-supabase -w erp-backend",
+    "db:use-supabase-dev": "npm run db:use-supabase-dev -w erp-backend",
     "db:cleanup-test-pollution": "npm run db:cleanup-test-pollution -w erp-backend",
     "user:set-password": "npm run user:set-password -w erp-backend",
     "lint:apps": "npm run lint -w frontend && npm run lint -w client-dashboard",

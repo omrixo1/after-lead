@@ -129,24 +129,41 @@ export class WarehouseSelectionService {
 
     for (const wh of candidates) {
       const shortages: StockShortage[] = []
-      for (const [variantId, need] of args.demand) {
-        // Ingest only: Vente sans stock = précommande (file d’appels), pas une réserve.
-        if (!args.requirePhysicalStock && need.sellWithoutStock) continue
+      const demandEntries = [...args.demand.entries()].filter(
+        ([, need]) => args.requirePhysicalStock || !need.sellWithoutStock,
+      )
+      // One levels query per warehouse (remote RTT) unless locking inside a tx.
+      const levelsByVariant = new Map<
+        string,
+        { onHand: number; reserved: number } | null
+      >()
+      if (!(args.tx && args.lockLevel) && demandEntries.length) {
+        const rows = await this.prisma.inventoryLevel.findMany({
+          where: {
+            warehouseId: wh.id,
+            variantId: { in: demandEntries.map(([id]) => id) },
+          },
+        })
+        for (const row of rows) {
+          const prev = levelsByVariant.get(row.variantId)
+          if (!prev) {
+            levelsByVariant.set(row.variantId, {
+              onHand: row.onHand,
+              reserved: row.reserved,
+            })
+          } else {
+            levelsByVariant.set(row.variantId, {
+              onHand: prev.onHand + row.onHand,
+              reserved: prev.reserved + row.reserved,
+            })
+          }
+        }
+      }
+      for (const [variantId, need] of demandEntries) {
         const level =
           args.tx && args.lockLevel
             ? await args.lockLevel(args.tx, variantId, wh.id)
-            : await (async () => {
-                const rows = await this.prisma.inventoryLevel.findMany({
-                  where: { variantId, warehouseId: wh.id },
-                })
-                if (rows.length === 0) return null
-                if (rows.length === 1) return rows[0]
-                return {
-                  ...rows[0]!,
-                  onHand: rows.reduce((s, r) => s + r.onHand, 0),
-                  reserved: rows.reduce((s, r) => s + r.reserved, 0),
-                }
-              })()
+            : levelsByVariant.get(variantId) ?? null
         const available = availableOf(
           { onHand: level?.onHand ?? 0, reserved: level?.reserved ?? 0 },
           channelMode,

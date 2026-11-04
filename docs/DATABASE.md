@@ -5,22 +5,27 @@
 **Par défaut : Postgres local via Postgres.app** (`127.0.0.1:5432`, user/db `afterlead`).  
 Docker `postgres` profile remains optional. Nest refuses a remote `DATABASE_URL` / `DIRECT_URL` outside `localhost` / `127.0.0.1` (unless `ALLOW_REMOTE_DB=1`).
 
-**Never point local API at Supabase for day-to-day work** — that burns egress quota. Keep Supabase for production only.
+**Prefer Postgres.app for day-to-day work** when possible (egress). When you need live merchant data, switch to Supabase with guards below.
 
-### Bascule locale ↔ Supabase (même DB que la prod, sans marchands tiers)
+### Bascule locale ↔ Supabase
 
 ```bash
-# 1. Remplir dans backend/.env :
-#    SUPABASE_DATABASE_URL, SUPABASE_DIRECT_URL
-#    APP_CREDENTIALS_ENCRYPTION_KEY, OAUTH_STATE_SECRET  (identiques au serveur)
-#    (fallback URLs : backend/.env.supabase)
-npm run db:use-supabase   # backup .env, ALLOW_REMOTE_DB=1, DISABLE_BACKGROUND_JOBS=true
-# Redémarrer l’API
+# Prod Supabase (fallback URLs: backend/.env.supabase)
+# Runtime DATABASE_URL = transaction pooler :6543 ?pgbouncer=true&connection_limit=8&pool_timeout=20
+# DIRECT_URL           = session pooler :5432 (migrations only)
+# Sets ALLOW_REMOTE_DB=1, DISABLE_BACKGROUND_JOBS=true, PRISMA_USE_DIRECT_URL=0
+npm run db:use-supabase
+
+# Future separate dev project (URLs in backend/.env.local — gitignored):
+#   SUPABASE_DEV_DATABASE_URL / SUPABASE_DEV_DIRECT_URL
+npm run db:use-supabase-dev
 
 npm run db:use-local      # Postgres.app local (no Docker)
 ```
 
-Avec `DISABLE_BACKGROUND_JOBS=true`, l’API locale ne lance **pas** les crons/workers (log : `Background jobs disabled`). Seul le serveur prod exécute les jobs. Every `@Cron` / `@Interval` also goes through `runScheduledJob()` as a second guard.
+With `DISABLE_BACKGROUND_JOBS=true`, the local API does **not** run crons/workers. External Shopify / carrier / Woo webhook registration is blocked locally (`external-webhook-guard`). Every `@Cron` / `@Interval` also goes through `runScheduledJob()`.
+
+Startup logs: `DB host=… mode=supabase_transaction` and `Supabase project=<ref> target=prod|dev`.
 
 `seed` / `migrate dev` / `db:skeleton` / `seed:wms-demo` sont **refusés** si le host DB n’est pas local. Sur Supabase : `npx prisma migrate deploy` uniquement.
 
@@ -95,12 +100,13 @@ Sur le VPS / CI de prod, les secrets injectent `DATABASE_URL` / `DIRECT_URL` (so
 
 | Mode | URL | Quand |
 |---|---|---|
-| **Session pooler** | `…pooler.supabase.com:5432` sans `pgbouncer=true` | Nest long-lived |
-| **Direct** | `db.…supabase.com:5432` | IPv6 / IP autorisée |
-| **Transaction pooler** | `:6543` + `pgbouncer=true` | À éviter pour Nest |
+| **Session pooler** | `…pooler.supabase.com:5432` sans `pgbouncer=true` | `DIRECT_URL` / migrations |
+| **Direct** | `db.…supabase.com:5432` | IPv6 / IP allow-list |
+| **Transaction pooler** | `:6543` + `pgbouncer=true&connection_limit=8&pool_timeout=20` | Local Nest runtime (`db:use-supabase`) |
 
-Au démarrage : `DB host=… port=… database=… mode=…`.
+Au démarrage : `DB host=… port=… database=… mode=…` (+ project ref when Supabase).
 
-- `DATABASE_URL` — URL Prisma  
-- `DIRECT_URL` — préférée au runtime si `PRISMA_USE_DIRECT_URL` ≠ `0`  
-- `ALLOW_REMOTE_DB=1` — override du garde-fou localhost (dev uniquement, déconseillé)
+- `DATABASE_URL` — Nest runtime when `PRISMA_USE_DIRECT_URL=0`  
+- `DIRECT_URL` — Prisma `directUrl` (migrate); also Nest runtime if `PRISMA_USE_DIRECT_URL` ≠ `0`  
+- `ALLOW_REMOTE_DB=1` — required for local Nest against Supabase  
+- `SUPABASE_ACTIVE_TARGET` — `local` \| `prod` \| `dev` (set by switch scripts)

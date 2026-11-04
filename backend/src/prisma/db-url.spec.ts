@@ -2,6 +2,7 @@ import {
   assertDevDatabaseAllowed,
   assertTestDatabaseName,
   describeDatabaseMode,
+  extractSupabaseProjectRef,
   isLocalDbHost,
 } from './db-url'
 
@@ -75,5 +76,17 @@ describe('db-url guards', () => {
     expect(isLocalDbHost('127.0.0.1')).toBe(true)
     expect(isLocalDbHost('localhost')).toBe(true)
     expect(isLocalDbHost('pooler.supabase.com')).toBe(false)
+  })
+
+  it('extractSupabaseProjectRef from pooler user / db host', () => {
+    expect(
+      extractSupabaseProjectRef(
+        'postgresql://postgres.abc123:secret@aws-0-eu-west-1.pooler.supabase.com:6543/postgres?pgbouncer=true',
+      ),
+    ).toBe('abc123')
+    expect(
+      extractSupabaseProjectRef('postgresql://postgres:secret@db.xyz789.supabase.co:5432/postgres'),
+    ).toBe('xyz789')
+    expect(extractSupabaseProjectRef('postgresql://afterlead:x@127.0.0.1:5432/afterlead')).toBeNull()
   })
 })

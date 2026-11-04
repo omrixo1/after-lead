@@ -1,0 +1,73 @@
+import { getAppVersion } from '@/lib/app-version'
+
+/** Scope every server-state key by user + tenant + app version. */
+export type QueryScope = {
+  userId: string
+  tenantId: string
+}
+
+export function scopePrefix(scope: QueryScope) {
+  return [scope.tenantId, scope.userId, getAppVersion()] as const
+}
+
+/**
+ * Canonical TanStack Query keys.
+ * Lists/PII domains are memory-only; config domains may be persisted (phase 3).
+ */
+export const queryKeys = {
+  auth: {
+    me: (token: string | null) => ['auth', 'me', token] as const,
+  },
+  /** Config / static — safe to persist (no PII). */
+  config: {
+    all: (scope: QueryScope) => ['config', ...scopePrefix(scope)] as const,
+    settings: (scope: QueryScope, area: string) =>
+      ['config', ...scopePrefix(scope), 'settings', area] as const,
+    stages: (scope: QueryScope) => ['config', ...scopePrefix(scope), 'stages'] as const,
+    carriers: (scope: QueryScope) => ['config', ...scopePrefix(scope), 'carriers'] as const,
+    warehouses: (scope: QueryScope) => ['config', ...scopePrefix(scope), 'warehouses'] as const,
+    users: (scope: QueryScope) => ['config', ...scopePrefix(scope), 'users'] as const,
+    permissions: (scope: QueryScope) =>
+      ['config', ...scopePrefix(scope), 'permissions'] as const,
+    catalogList: (scope: QueryScope) =>
+      ['config', ...scopePrefix(scope), 'catalogList'] as const,
+    channels: (scope: QueryScope) => ['config', ...scopePrefix(scope), 'channels'] as const,
+    boutiques: (scope: QueryScope) => ['config', ...scopePrefix(scope), 'boutiques'] as const,
+    aiStatus: (scope: QueryScope) => ['config', ...scopePrefix(scope), 'aiStatus'] as const,
+  },
+  /** Lists with PII — memory only, never disk. */
+  orders: {
+    all: (scope: QueryScope) => ['orders', ...scopePrefix(scope)] as const,
+    list: (scope: QueryScope, filters: Record<string, unknown>) =>
+      ['orders', ...scopePrefix(scope), 'list', filters] as const,
+    counts: (scope: QueryScope, filters: Record<string, unknown>) =>
+      ['orders', ...scopePrefix(scope), 'counts', filters] as const,
+    detail: (scope: QueryScope, id: string) =>
+      ['orders', ...scopePrefix(scope), 'detail', id] as const,
+  },
+  confirmation: {
+    all: (scope: QueryScope) => ['confirmation', ...scopePrefix(scope)] as const,
+    session: (scope: QueryScope) =>
+      ['confirmation', ...scopePrefix(scope), 'session'] as const,
+    next: (scope: QueryScope) => ['confirmation', ...scopePrefix(scope), 'next'] as const,
+  },
+  dashboard: {
+    overview: (scope: QueryScope, filters: Record<string, unknown>) =>
+      ['dashboard', ...scopePrefix(scope), 'overview', filters] as const,
+  },
+  stock: {
+    list: (scope: QueryScope, filters: Record<string, unknown>) =>
+      ['stock', ...scopePrefix(scope), 'list', filters] as const,
+  },
+  manifests: {
+    list: (scope: QueryScope, filters: Record<string, unknown>) =>
+      ['manifests', ...scopePrefix(scope), 'list', filters] as const,
+  },
+} as const
+
+/** Domains allowed in persistQueryClient (no PII). */
+export const PERSISTABLE_QUERY_ROOTS = new Set(['config'])
+
+export function isPersistableQueryKey(queryKey: readonly unknown[]): boolean {
+  return typeof queryKey[0] === 'string' && PERSISTABLE_QUERY_ROOTS.has(queryKey[0])
+}

@@ -30,6 +30,7 @@ import {
   setStoredToken,
 } from '@/auth/token-storage'
 import { apiFetch } from '@/lib/api'
+import { ensureCacheScope, onLogoutWipe } from '@/lib/cache-lifecycle'
 
 type AuthStatus = 'loading' | 'authenticated' | 'unauthenticated'
 
@@ -76,11 +77,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (meQ.data) {
       setUser(meQ.data)
       setStoredAuthUserForCurrentSession(meQ.data)
+      if (meQ.data.id && meQ.data.tenantId) {
+        ensureCacheScope(queryClient, {
+          userId: meQ.data.id,
+          tenantId: meQ.data.tenantId,
+        })
+      }
       if (isNoWorkspaceUser(meQ.data)) {
         redirectToNoWorkspace()
       }
     }
-  }, [token, meQ.data])
+  }, [token, meQ.data, queryClient])
 
   useEffect(() => {
     if (!meQ.error) return
@@ -165,8 +172,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (t) {
       void apiFetch('/auth/logout', { method: 'POST', token: t }).catch(() => undefined)
     }
-    queryClient.removeQueries({ queryKey: ['auth', 'me'] })
-    queryClient.clear()
+    onLogoutWipe(queryClient)
     clearStoredToken()
     clearStoredAuthUser()
     setToken(null)

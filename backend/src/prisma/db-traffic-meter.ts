@@ -3,7 +3,7 @@ import { AsyncLocalStorage } from 'async_hooks'
 import { Logger } from '@nestjs/common'
 
 type Bucket = { queries: number; bytes: number }
-type Store = { route?: string; job?: string }
+type Store = { route?: string; job?: string; requestQueries?: number }
 
 /**
  * Lightweight query counter (per route + per job).
@@ -23,6 +23,14 @@ class DbTrafficMeter {
   enabled(): boolean {
     const v = (process.env.DB_TRAFFIC_METER ?? '').trim().toLowerCase()
     return v === '1' || v === 'true' || v === 'yes'
+  }
+
+  /** Per-request query log. On in non-production unless DB_QUERY_LOG=0. */
+  perRequestLogEnabled(): boolean {
+    const v = (process.env.DB_QUERY_LOG ?? '').trim().toLowerCase()
+    if (v === '1' || v === 'true' || v === 'yes') return true
+    if (v === '0' || v === 'false' || v === 'no') return false
+    return (process.env.NODE_ENV || 'development') !== 'production'
   }
 
   start(): void {
@@ -48,7 +56,17 @@ class DbTrafficMeter {
 
   /** Bind route for the rest of the async request (Express middleware). */
   enterRoute(label: string): void {
-    this.als.enterWith({ ...this.als.getStore(), route: label })
+    this.als.enterWith({ ...this.als.getStore(), route: label, requestQueries: 0 })
+  }
+
+  requestQueryCount(): number {
+    return this.als.getStore()?.requestQueries ?? 0
+  }
+
+  logRequestSummary(label: string, durationMs: number): void {
+    if (!this.perRequestLogEnabled()) return
+    const n = this.requestQueryCount()
+    this.logger.log(`${label} → ${n} queries in ${Math.round(durationMs)}ms`)
   }
 
   async runWithJob<T>(label: string, fn: () => Promise<T>): Promise<T> {
@@ -56,11 +74,15 @@ class DbTrafficMeter {
   }
 
   recordQuery(result?: unknown): void {
+    // Always count when ALS has a route and per-request log is on (even if aggregate meter off).
+    const store = this.als.getStore()
+    if (store) {
+      store.requestQueries = (store.requestQueries ?? 0) + 1
+    }
     if (!this.enabled()) return
     const bytes = estimateBytes(result)
     this.totalQueries += 1
     this.totalBytes += bytes
-    const store = this.als.getStore()
     if (store?.job) {
       bump(this.byJob, store.job, bytes)
     } else if (store?.route) {

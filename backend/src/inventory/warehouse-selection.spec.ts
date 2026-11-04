@@ -21,19 +21,34 @@ describe('WarehouseSelectionService', () => {
           async ({
             where,
           }: {
-            where: { variantId: string; warehouseId: string }
+            where: {
+              variantId?: string | { in: string[] }
+              warehouseId: string
+            }
           }) => {
-            const { variantId, warehouseId } = where
-            const row = opts.levels[warehouseId]?.[variantId]
-            if (!row) return []
-            return [
-              {
+            const { warehouseId } = where
+            const ids = Array.isArray((where.variantId as { in?: string[] } | undefined)?.in)
+              ? (where.variantId as { in: string[] }).in
+              : where.variantId
+                ? [where.variantId as string]
+                : Object.keys(opts.levels[warehouseId] ?? {})
+            const out: Array<{
+              variantId: string
+              warehouseId: string
+              onHand: number
+              reserved: number
+            }> = []
+            for (const variantId of ids) {
+              const row = opts.levels[warehouseId]?.[variantId]
+              if (!row) continue
+              out.push({
                 variantId,
                 warehouseId,
                 onHand: row.onHand,
                 reserved: row.reserved ?? 0,
-              },
-            ]
+              })
+            }
+            return out
           },
         ),
       },

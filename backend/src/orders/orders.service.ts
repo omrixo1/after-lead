@@ -16,9 +16,10 @@ import {
 } from '../apps/core/normalized-order'
 import { allowedNextStatusesForOrder } from '../apps/core/lifecycle'
 import { ORDER_STATUS_LABEL_FR } from '../apps/core/order-status'
+import { TenantMetaCacheService } from '../common/tenant/tenant-meta-cache.service'
 import { computeEffectiveAccess, sanitizePermissionKeys } from '../team/permissions'
 import { displayProductTitle } from '../confirmation/confirmation.types'
-import { formatStockHoldReason, type StoredOrderLine } from '../inventory/inventory.types'
+import type { StoredOrderLine } from '../inventory/inventory.types'
 import { StockService } from '../inventory/stock.service'
 import { PrismaService } from '../prisma/prisma.service'
 import { SalesChannelsService } from '../sales-channels/sales-channels.service'
@@ -148,9 +149,14 @@ export class OrdersService {
     private readonly prisma: PrismaService,
     private readonly transitions: OrderTransitionService,
     private readonly stock: StockService,
+    private readonly metaCache: TenantMetaCacheService,
     @Optional() private readonly salesChannels?: SalesChannelsService,
   ) {}
 
+  /**
+   * List budget: ≤3 Prisma round-trips (findMany + count + optional non-physical variants).
+   * Live shortage / purchaseNeeds deferred — too many RTTs on remote pooler.
+   */
   async list(args: OrdersListQuery) {
     const pageSize = PAGE_SIZES.has(args.pageSize ?? 0) ? (args.pageSize as number) : 25
     const page = Math.max(args.page ?? 1, 1)
@@ -192,28 +198,7 @@ export class OrdersService {
         : [],
     )
 
-    const awaitingPage = rows.some((r) => r.status === OrderStatus.AWAITING_STOCK)
-    const items = await Promise.all(
-      rows.map(async (row) => {
-        const base = this.toListRow(row, nonPhysicalVariantIds)
-        if (row.status !== OrderStatus.AWAITING_STOCK) return base
-        const lines = Array.isArray(row.lines) ? (row.lines as StoredOrderLine[]) : []
-        const shortages = await this.stock.computeShortages({
-          tenantId: args.tenantId,
-          lines,
-          shippingGov: row.shippingGov,
-        })
-        return {
-          ...base,
-          shortages,
-          stockHoldReason: formatStockHoldReason(shortages),
-        }
-      }),
-    )
-
-    const purchaseNeeds = awaitingPage
-      ? await this.purchaseNeedsForAwaiting(args)
-      : undefined
+    const items = rows.map((row) => this.toListRow(row, nonPhysicalVariantIds))
 
     return {
       items,
@@ -221,47 +206,7 @@ export class OrdersService {
       page,
       pageSize,
       pageCount: Math.max(1, Math.ceil(total / pageSize)),
-      ...(purchaseNeeds ? { purchaseNeeds } : {}),
     }
-  }
-
-  /** Agrégat qty manquante par variante (achats) pour le filtre Attente stock courant. */
-  private async purchaseNeedsForAwaiting(args: OrdersListQuery) {
-    const where = await this.buildWhere({
-      ...args,
-      status: OrderStatus.AWAITING_STOCK,
-      page: undefined,
-      pageSize: undefined,
-    })
-    const orders = await this.prisma.order.findMany({
-      where,
-      select: { lines: true, shippingGov: true },
-      take: 500,
-    })
-    const byVariant = new Map<
-      string,
-      { title: string; sku: string | null; need: number; available: number }
-    >()
-    for (const order of orders) {
-      const lines = Array.isArray(order.lines) ? (order.lines as StoredOrderLine[]) : []
-      const shortages = await this.stock.computeShortages({
-        tenantId: args.tenantId,
-        lines,
-        shippingGov: order.shippingGov,
-      })
-      for (const s of shortages) {
-        const prev = byVariant.get(s.variantId)
-        byVariant.set(s.variantId, {
-          title: s.title,
-          sku: s.sku,
-          need: (prev?.need ?? 0) + s.need,
-          available: Math.min(prev?.available ?? s.available, s.available),
-        })
-      }
-    }
-    return [...byVariant.entries()]
-      .map(([variantId, v]) => ({ variantId, ...v }))
-      .sort((a, b) => b.need - a.need)
   }
 
   /** IDs matching filters (select-all cross-page), capped. */
@@ -281,33 +226,125 @@ export class OrdersService {
     return { ids: rows.map((r) => r.id), total, capped: total > rows.length }
   }
 
+  /** Exactly 1 SQL: status FILTER aggregates + stage map (team access from 60s cache). */
   async counts(args: Omit<OrdersListQuery, 'status' | 'page' | 'pageSize' | 'sort' | 'sortDir'>) {
-    const base = await this.buildWhere({ ...args, status: undefined })
-    const grouped = await this.prisma.order.groupBy({
-      by: ['status'],
-      where: base,
-      _count: { _all: true },
-    })
+    const andSql: Prisma.Sql[] = [Prisma.sql`o."tenantId" = ${args.tenantId}`]
+    if (args.connectionId) andSql.push(Prisma.sql`o."connectionId" = ${args.connectionId}`)
+    if (args.boutiqueId) andSql.push(Prisma.sql`o."boutiqueId" = ${args.boutiqueId}`)
+    if (args.salesChannelId) andSql.push(Prisma.sql`o."salesChannelId" = ${args.salesChannelId}`)
+    if (args.source) andSql.push(Prisma.sql`o."source" = ${args.source}`)
+    if (args.stageId) andSql.push(Prisma.sql`o."stageId" = ${args.stageId}`)
+    if (args.lotId?.trim()) andSql.push(Prisma.sql`o."lotId" = ${args.lotId.trim()}`)
+    if (args.governorate?.trim()) {
+      andSql.push(Prisma.sql`LOWER(o."shippingGov") = ${args.governorate.trim().toLowerCase()}`)
+    }
+    if (args.city?.trim()) {
+      andSql.push(Prisma.sql`o."shippingCity" ILIKE ${'%' + args.city.trim() + '%'}`)
+    }
+    const from = args.createdFrom ? new Date(args.createdFrom) : null
+    const to = args.createdTo ? new Date(args.createdTo) : null
+    if (from && !Number.isNaN(from.getTime())) andSql.push(Prisma.sql`o."createdAt" >= ${from}`)
+    if (to && !Number.isNaN(to.getTime())) andSql.push(Prisma.sql`o."createdAt" <= ${to}`)
+
+    const access = await this.cachedTeamAccess(args)
+    if (access?.stageIds) {
+      if (access.stageIds.length === 0) {
+        const byStatus = Object.fromEntries(
+          (Object.values(OrderStatus) as OrderStatus[]).map((s) => [s, 0]),
+        ) as Record<OrderStatus, number>
+        return { all: 0, returns: 0, byStatus, byStage: {} }
+      }
+      andSql.push(Prisma.sql`o."stageId" IN (${Prisma.join(access.stageIds)})`)
+    }
+    if (access?.assignedUserId) {
+      andSql.push(Prisma.sql`o."assignedUserId" = ${access.assignedUserId}`)
+    }
+
+    const whereSql = Prisma.join(andSql, ' AND ')
+    const agg = (
+      await this.prisma.$queryRaw<
+        Array<{
+          all: number
+          returns: number
+          by_status: Record<string, number> | null
+          by_stage: Record<string, number> | null
+        }>
+      >`
+        WITH filtered AS (
+          SELECT o.status, o."stageId"
+          FROM "Order" o
+          WHERE ${whereSql}
+        )
+        SELECT
+          (SELECT COUNT(*)::int FROM filtered) AS "all",
+          (SELECT COUNT(*)::int FROM filtered WHERE status IN ('RETURN_IN_TRANSIT', 'RETURNED')) AS "returns",
+          (SELECT COALESCE(jsonb_object_agg(status, c), '{}'::jsonb)
+             FROM (SELECT status, COUNT(*)::int AS c FROM filtered GROUP BY status) x) AS by_status,
+          (SELECT COALESCE(jsonb_object_agg("stageId", c), '{}'::jsonb)
+             FROM (
+               SELECT "stageId", COUNT(*)::int AS c
+               FROM filtered
+               WHERE "stageId" IS NOT NULL
+               GROUP BY "stageId"
+             ) y
+          ) AS by_stage
+      `
+    )[0]
+
     const byStatus = Object.fromEntries(
       (Object.values(OrderStatus) as OrderStatus[]).map((s) => [s, 0]),
     ) as Record<OrderStatus, number>
-    let all = 0
-    let returns = 0
-    for (const g of grouped) {
-      byStatus[g.status] = g._count._all
-      all += g._count._all
-      if (g.status === 'RETURN_IN_TRANSIT' || g.status === 'RETURNED') returns += g._count._all
+    for (const [k, v] of Object.entries((agg?.by_status ?? {}) as Record<string, number>)) {
+      if (k in byStatus) byStatus[k as OrderStatus] = Number(v) || 0
     }
-    const byStageRows = await this.prisma.order.groupBy({
-      by: ['stageId'],
-      where: base,
-      _count: { _all: true },
-    })
     const byStage: Record<string, number> = {}
-    for (const row of byStageRows) {
-      if (row.stageId) byStage[row.stageId] = row._count._all
+    for (const [k, v] of Object.entries((agg?.by_stage ?? {}) as Record<string, number>)) {
+      byStage[k] = Number(v) || 0
     }
-    return { all, returns, byStatus, byStage }
+    return {
+      all: Number(agg?.all ?? 0),
+      returns: Number(agg?.returns ?? 0),
+      byStatus,
+      byStage,
+    }
+  }
+
+  /** Team stage/assigned restrictions — 60s cache per tenant+user. */
+  private async cachedTeamAccess(
+    args: Pick<OrdersListQuery, 'tenantId' | 'actor'>,
+  ): Promise<{ stageIds: string[] | null; assignedUserId: string | null } | null> {
+    if (!args.actor?.userId || args.actor.role === 'OWNER' || args.actor.role === 'TENANT_ADMIN') {
+      return null
+    }
+    const key = TenantMetaCacheService.permissionsKey(args.tenantId, args.actor.userId)
+    return this.metaCache.getOrSet(key, async () => {
+      const teamRows = await this.prisma.workTeamMember.findMany({
+        where: { userId: args.actor!.userId, team: { tenantId: args.tenantId } },
+        select: {
+          team: {
+            select: {
+              id: true,
+              permissions: true,
+              restrictStages: true,
+              stageAccess: { select: { stageId: true, canView: true, canManage: true } },
+            },
+          },
+        },
+      })
+      const access = computeEffectiveAccess(
+        false,
+        teamRows.map((row) => ({
+          id: row.team.id,
+          permissions: sanitizePermissionKeys(row.team.permissions),
+          restrictStages: row.team.restrictStages,
+          stageAccess: row.team.stageAccess,
+        })),
+      )
+      return {
+        stageIds: !access.stagesUnrestricted && access.stageView ? access.stageView : null,
+        assignedUserId: access.viewAssignedOnly ? args.actor!.userId : null,
+      }
+    })
   }
 
   async getById(tenantId: string, id: string) {
@@ -831,36 +868,13 @@ export class OrdersService {
   private async buildWhere(args: OrdersListQuery): Promise<Prisma.OrderWhereInput> {
     const and: Prisma.OrderWhereInput[] = [{ tenantId: args.tenantId }]
 
-    // Enforcement accès équipes : étapes visibles + « uniquement assignées ».
-    if (args.actor?.userId && args.actor.role !== 'OWNER' && args.actor.role !== 'TENANT_ADMIN') {
-      const teamRows = await this.prisma.workTeamMember.findMany({
-        where: { userId: args.actor.userId, team: { tenantId: args.tenantId } },
-      select: {
-          team: {
-      select: {
-              id: true,
-              permissions: true,
-              restrictStages: true,
-              stageAccess: { select: { stageId: true, canView: true, canManage: true } },
-            },
-          },
-        },
-      })
-      const access = computeEffectiveAccess(
-        false,
-        teamRows.map((row) => ({
-          id: row.team.id,
-          permissions: sanitizePermissionKeys(row.team.permissions),
-          restrictStages: row.team.restrictStages,
-          stageAccess: row.team.stageAccess,
-        })),
-      )
-      if (!access.stagesUnrestricted && access.stageView) {
-        and.push({ stageId: { in: access.stageView } })
-      }
-      if (access.viewAssignedOnly) {
-        and.push({ assignedUserId: args.actor.userId })
-      }
+    // Enforcement accès équipes : étapes visibles + « uniquement assignées » (60s cache).
+    const access = await this.cachedTeamAccess(args)
+    if (access?.stageIds) {
+      and.push({ stageId: { in: access.stageIds } })
+    }
+    if (access?.assignedUserId) {
+      and.push({ assignedUserId: access.assignedUserId })
     }
 
     if (args.status === 'returns') {

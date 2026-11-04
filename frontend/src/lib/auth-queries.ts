@@ -6,12 +6,13 @@ import {
   clearStoredToken,
 } from '@/auth/token-storage'
 import { ApiError, apiFetch } from '@/lib/api'
+import { queryKeys } from '@/lib/query-keys'
 
 export const AUTH_ME_STALE_MS = 5 * 60 * 1000
 export const AUTH_ME_GC_MS = 10 * 60 * 1000
 
 export function authMeQueryKey(token: string | null) {
-  return ['auth', 'me', token] as const
+  return queryKeys.auth.me(token)
 }
 
 export function fetchAuthMe(token: string) {

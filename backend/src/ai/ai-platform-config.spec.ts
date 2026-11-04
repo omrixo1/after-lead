@@ -57,6 +57,15 @@ describe('AiPlatformConfigService', () => {
       aiTenantOverride: {
         findUnique: jest.fn().mockResolvedValue(null),
       },
+      $queryRaw: jest.fn().mockImplementation(async () => [
+        {
+          enabled: row.enabled,
+          featureAssistant: row.featureAssistant,
+          featureBuilder: row.featureBuilder,
+          featureInsights: row.featureInsights,
+          tenantOverride: null,
+        },
+      ]),
     }
     const crypto = {
       encryptUtf8: (s: string) => `enc:gcm1:iv:tag:${Buffer.from(s).toString('base64')}`,
@@ -68,10 +77,25 @@ describe('AiPlatformConfigService', () => {
     const config = {
       get: (k: string) => (k === 'ANTHROPIC_API_KEY' ? opts?.envKey : undefined),
     }
+    const cache = new Map<string, unknown>()
+    const metaCache = {
+      get: (k: string) => cache.get(k) ?? null,
+      set: (k: string, v: unknown) => cache.set(k, v),
+      getOrSet: async (k: string, fn: () => Promise<unknown>) => {
+        if (cache.has(k)) return cache.get(k)
+        const v = await fn()
+        cache.set(k, v)
+        return v
+      },
+      invalidatePrefix: (p: string) => {
+        for (const k of [...cache.keys()]) if (k.startsWith(p)) cache.delete(k)
+      },
+    }
     const svc = new AiPlatformConfigService(
       prisma as never,
       crypto as never,
       config as never,
+      metaCache as never,
     )
     return { svc, prisma, row }
   }

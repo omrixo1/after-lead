@@ -47,6 +47,17 @@ describe('StockService.previewOrdersWarehouse', () => {
           bundleComponents: [],
           product: { sellWithoutStock: false },
         })),
+        findMany: jest.fn(async () => [
+          {
+            id: 'v1',
+            title: 'Produit',
+            sku: 'P1',
+            requiresShipping: true,
+            isBundle: false,
+            bundleComponents: [],
+            product: { sellWithoutStock: false },
+          },
+        ]),
       },
     }
     const warehouseSelection = {

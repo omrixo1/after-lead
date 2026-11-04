@@ -18,6 +18,7 @@
     "db:local": "bash scripts/db-local.sh",
     "db:use-local": "bash scripts/db-use-target.sh local",
     "db:use-supabase": "bash scripts/db-use-target.sh supabase",
+    "db:use-supabase-dev": "bash scripts/db-use-target.sh supabase-dev",
     "db:test-setup": "bash scripts/db-test-setup.sh",
     "db:seed-10k": "node -r ./scripts/load-env-test.cjs ./node_modules/ts-node/dist/bin.js --compiler-options {\"module\":\"CommonJS\"} scripts/seed-orders-10k.ts",
     "db:seed-status-fixtures": "node -r ./scripts/load-env-test.cjs ./node_modules/ts-node/dist/bin.js --compiler-options {\"module\":\"CommonJS\"} scripts/seed-status-fixtures.ts",

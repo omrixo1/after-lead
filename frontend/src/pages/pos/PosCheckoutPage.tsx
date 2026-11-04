@@ -17,11 +17,13 @@ import { usePosDeviceKey } from '@/pages/pos/pos-device'
 
 export function PosCheckoutPage() {
   const { t } = useI18n()
-  const { token } = useAuth()
+  const { token, user } = useAuth()
   const navigate = useNavigate()
   const { online } = useOutletContext<{ online: boolean }>()
   const deviceKey = usePosDeviceKey()
-  const cart = loadPosCart()
+  const cartScope =
+    user?.id && user?.tenantId ? { userId: user.id, tenantId: user.tenantId } : null
+  const cart = loadPosCart(cartScope)
 
   const [method, setMethod] = useState<'CASH' | 'OTHER'>('CASH')
   const [otherNote, setOtherNote] = useState('')
@@ -80,7 +82,7 @@ export function PosCheckoutPage() {
         otherNote: method === 'OTHER' ? otherNote : null,
         cashReceived: method === 'CASH' ? received : null,
       })
-      clearPosCart()
+      clearPosCart(cartScope)
       const reg = await getPosRegister(token, deviceKey).catch(() => null)
       if (reg?.printReceipt) {
         void printPosReceipt(sale, { storeName: reg.boutiqueName })

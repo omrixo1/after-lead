@@ -67,6 +67,8 @@ export type IntentLibrary = {
     strategy: string
     low_confidence_reply: Record<AnswerLang, string>
     no_permission_reply: Record<AnswerLang, string>
+    /** When no LLM provider/API key is configured. */
+    no_provider_reply?: Partial<Record<AnswerLang | 'darija', string>>
     off_topic_reply: Record<AnswerLang, string>
   }
 }

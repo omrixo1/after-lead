@@ -1,7 +1,16 @@
 import { apiFetch } from '@/lib/api'
 
 export const POS_DEVICE_KEY = 'erp_pos_device_v1'
+/** @deprecated Use scoped sessionStorage via pos-cart-storage (tenantId+userId). */
 export const POS_CART_KEY = 'erp_pos_cart_v1'
+
+export type { PosCartScope, PosCartState } from '@/lib/pos-cart-storage'
+export {
+  loadPosCart,
+  savePosCart,
+  clearPosCart,
+  clearAllPosCarts,
+} from '@/lib/pos-cart-storage'
 
 export type PosRegister = {
   id: string
@@ -103,50 +112,6 @@ export function getOrCreatePosDeviceKey(): string {
     return key
   } catch {
     return `pos-session-${Date.now()}`
-  }
-}
-
-export function loadPosCart(): {
-  lines: PosCartLine[]
-  customerName: string
-  customerPhone: string
-  discountKind: 'amount' | 'percent' | null
-  discountValue: number | null
-} | null {
-  try {
-    const raw = window.localStorage.getItem(POS_CART_KEY)
-    if (!raw) return null
-    return JSON.parse(raw) as {
-      lines: PosCartLine[]
-      customerName: string
-      customerPhone: string
-      discountKind: 'amount' | 'percent' | null
-      discountValue: number | null
-    }
-  } catch {
-    return null
-  }
-}
-
-export function savePosCart(cart: {
-  lines: PosCartLine[]
-  customerName: string
-  customerPhone: string
-  discountKind: 'amount' | 'percent' | null
-  discountValue: number | null
-}) {
-  try {
-    window.localStorage.setItem(POS_CART_KEY, JSON.stringify(cart))
-  } catch {
-    // ignore
-  }
-}
-
-export function clearPosCart() {
-  try {
-    window.localStorage.removeItem(POS_CART_KEY)
-  } catch {
-    // ignore
   }
 }
 

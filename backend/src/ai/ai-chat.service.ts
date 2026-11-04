@@ -16,7 +16,9 @@ import {
   type AiEntityChip,
   type AiToolActor,
 } from './ai-tools.service'
+import { AiPlatformConfigService } from './ai-platform-config.service'
 import { AiIntentsService } from './intents/ai-intents.service'
+import { loadIntentLibrary } from './intents/intents.library'
 import type { IntentReply } from './intents/intents.types'
 
 export type ChatStreamEvent =
@@ -43,6 +45,7 @@ export class AiChatService {
     private readonly llm: AiLlmClient,
     private readonly quota: AiQuotaService,
     private readonly intents: AiIntentsService,
+    private readonly platform: AiPlatformConfigService,
   ) {}
 
   async chat(args: {
@@ -133,6 +136,38 @@ export class AiChatService {
           conversationId,
           reservation,
           intentReply,
+        })
+        return
+      }
+
+      // No LLM key yet — friendly message, never a disabled screen or raw error.
+      const runtime = await this.platform.resolveRuntimeConfig({
+        requireEnabled: true,
+      })
+      if (!runtime.primary) {
+        const lib = loadIntentLibrary()
+        const lang = args.locale === 'en' ? 'en' : args.locale === 'ar' ? 'ar' : 'fr'
+        const text =
+          lib?.fallback?.no_provider_reply?.[lang] ||
+          lib?.fallback?.no_provider_reply?.en ||
+          (lang === 'en'
+            ? 'Advanced answers will be available soon.'
+            : lang === 'ar'
+              ? 'الإجابات المتقدمة ستتوفر قريباً.'
+              : 'Les réponses avancées seront bientôt disponibles.')
+        settled = await this.emitFastPath({
+          args,
+          conversationId,
+          reservation,
+          intentReply: {
+            intentId: null,
+            score: 0,
+            fastPath: true,
+            text,
+            links: [],
+            followups: [],
+            reason: 'unmatched',
+          },
         })
         return
       }

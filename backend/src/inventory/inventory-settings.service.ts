@@ -13,6 +13,7 @@ import {
   WarehouseSelectionMode,
 } from '@prisma/client'
 
+import { TenantMetaCacheService } from '../common/tenant/tenant-meta-cache.service'
 import { parseStockRules, validateStockRules, type StockRulePreset } from '../orders/stock-rules'
 import { PrismaService } from '../prisma/prisma.service'
 import { StockService } from './stock.service'
@@ -63,14 +64,22 @@ export class InventorySettingsService {
     private readonly warehouses: WarehouseService,
     @Inject(forwardRef(() => StockService))
     private readonly stock: StockService,
+    private readonly metaCache: TenantMetaCacheService,
   ) {}
 
   /**
    * Lecture pure : aucun upsert ni semis d’entrepôt sur un GET. Quand le
    * tenant n’a pas encore de ligne de réglages, les défauts du schéma sont
    * renvoyés en mémoire (la première écriture les persistera).
+   * Cached 60s per tenant — invalidate on patch/source switch.
    */
   async getSettings(tenantId: string): Promise<InventorySettingsView> {
+    return this.metaCache.getOrSet(TenantMetaCacheService.settingsKey(tenantId), () =>
+      this.loadSettingsUncached(tenantId),
+    )
+  }
+
+  private async loadSettingsUncached(tenantId: string): Promise<InventorySettingsView> {
     const row = await this.prisma.tenantInventorySettings.findUnique({
       where: { tenantId },
     })
@@ -251,6 +260,7 @@ export class InventorySettingsService {
       },
       update: data,
     })
+    this.metaCache.invalidatePrefix(TenantMetaCacheService.settingsKey(tenantId))
     return this.getSettings(tenantId)
   }
 
@@ -428,6 +438,7 @@ export class InventorySettingsService {
       },
     })
 
+    this.metaCache.invalidatePrefix(TenantMetaCacheService.settingsKey(args.tenantId))
     const settings = await this.getSettings(args.tenantId)
     return { settings, reservedWarnings }
   }

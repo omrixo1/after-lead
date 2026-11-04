@@ -36,10 +36,22 @@ describe('StockService — mode Boutique : disponible net des réservations', ()
           id: 'v1',
           title: 'Produit test',
           sku: 'SKU-1',
+          requiresShipping: true,
           isBundle: false,
           bundleComponents: [],
           product: { sellWithoutStock: false },
         })),
+        findMany: jest.fn(async () => [
+          {
+            id: 'v1',
+            title: 'Produit test',
+            sku: 'SKU-1',
+            requiresShipping: true,
+            isBundle: false,
+            bundleComponents: [],
+            product: { sellWithoutStock: false },
+          },
+        ]),
       },
       inventoryMovement: {
         create: jest.fn(

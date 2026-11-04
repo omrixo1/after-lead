@@ -132,28 +132,60 @@ export class StockService {
       string,
       { qty: number; title: string; sku: string | null; sellWithoutStock: boolean }
     >()
+    // Batch variant loads — remote pooler RTT makes per-line findFirst ruin list latency.
+    const lineVariantIds = [
+      ...new Set(
+        lines
+          .filter(
+            (line) =>
+              line.lineType !== 'CUSTOM' &&
+              line.mappingStatus !== 'CUSTOM' &&
+              line.requiresShipping !== false &&
+              Boolean(line.variantId) &&
+              line.mappingStatus !== 'UNMAPPED',
+          )
+          .map((line) => line.variantId as string),
+      ),
+    ]
+    if (!lineVariantIds.length) return demand
+
+    const variants = await db.variant.findMany({
+      where: { tenantId, id: { in: lineVariantIds } },
+      include: {
+        bundleComponents: true,
+        product: { select: { sellWithoutStock: true } },
+      },
+    })
+    const variantById = new Map(variants.map((v) => [v.id, v]))
+    const componentIds = [
+      ...new Set(
+        variants.flatMap((v) =>
+          v.isBundle ? v.bundleComponents.map((c) => c.componentVariantId) : [],
+        ),
+      ),
+    ]
+    const components =
+      componentIds.length === 0
+        ? []
+        : await db.variant.findMany({
+            where: { id: { in: componentIds } },
+            include: { product: { select: { sellWithoutStock: true } } },
+          })
+    const componentById = new Map(components.map((c) => [c.id, c]))
+
     for (const line of lines) {
       if (line.lineType === 'CUSTOM' || line.mappingStatus === 'CUSTOM') continue
       // Non physique signalé sur la ligne (carte cadeau…) : jamais de stock.
       if (line.requiresShipping === false) continue
       if (!line.variantId || line.mappingStatus === 'UNMAPPED') continue
-      const variant = await db.variant.findFirst({
-        where: { id: line.variantId, tenantId },
-        include: {
-          bundleComponents: true,
-          product: { select: { sellWithoutStock: true } },
-        },
-      })
+      const variant = variantById.get(line.variantId)
       if (!variant) continue
       // Digital / gift card / requires_shipping=false : hors contrôles stock.
       if (variant.requiresShipping === false) continue
       if (variant.isBundle && variant.bundleComponents.length) {
         for (const c of variant.bundleComponents) {
           const need = c.qty * line.quantity
-          const comp = await db.variant.findUnique({
-            where: { id: c.componentVariantId },
-            include: { product: { select: { sellWithoutStock: true } } },
-          })
+          const comp = componentById.get(c.componentVariantId)
           const prev = demand.get(c.componentVariantId)
           // Bundle : Oui si produit composant OU produit parent est ON.
           const sellWithoutStock =

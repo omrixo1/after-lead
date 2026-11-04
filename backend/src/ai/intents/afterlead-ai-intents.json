@@ -3388,6 +3388,12 @@
       "fr": "Je suis spécialisé dans After Lead et votre activité e-commerce. Je peux vous aider sur vos commandes, la confirmation, le stock, la livraison ou les finances.",
       "en": "I'm specialized in After Lead and your e-commerce business. I can help with orders, confirmation, stock, delivery or finance.",
       "ar": "أنا متخصص في After Lead ونشاطك التجاري. يمكنني المساعدة في الطلبات والتأكيد والمخزون والتوصيل والمالية."
+    },
+    "no_provider_reply": {
+      "fr": "Les réponses avancées seront bientôt disponibles. En attendant, posez-moi une question sur vos commandes, la confirmation, le stock ou la livraison.",
+      "en": "Advanced answers will be available soon. Meanwhile, ask me about your orders, confirmation, stock or delivery.",
+      "ar": "الإجابات المتقدمة ستتوفر قريباً. في الأثناء، اسألني عن الطلبات أو التأكيد أو المخزون أو التوصيل.",
+      "darija": "Les réponses avancées seront bientôt disponibles. Pose-moi une question sur les commandes, la confirmation, le stock ou la livraison."
     }
   }
 }

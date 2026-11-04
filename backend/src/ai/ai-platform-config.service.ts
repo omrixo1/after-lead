@@ -7,6 +7,7 @@ import { ConfigService } from '@nestjs/config'
 import { AiProvider, Prisma } from '@prisma/client'
 
 import { CredentialsCryptoService } from '../apps/core/credentials-crypto'
+import { TenantMetaCacheService } from '../common/tenant/tenant-meta-cache.service'
 import { PrismaService } from '../prisma/prisma.service'
 import {
   AI_DEFAULT_MODEL,
@@ -56,6 +57,7 @@ export class AiPlatformConfigService {
     private readonly prisma: PrismaService,
     private readonly crypto: CredentialsCryptoService,
     private readonly config: ConfigService,
+    private readonly metaCache: TenantMetaCacheService,
   ) {}
 
   providersCatalog() {
@@ -65,7 +67,11 @@ export class AiPlatformConfigService {
   async ensureRow() {
     return this.prisma.aiPlatformSettings.upsert({
       where: { id: SINGLETON_ID },
-      create: { id: SINGLETON_ID, enabled: false },
+      create: {
+        id: SINGLETON_ID,
+        enabled: true,
+        featureAssistant: true,
+      },
       update: {},
     })
   }
@@ -195,6 +201,7 @@ export class AiPlatformConfigService {
       where: { id: SINGLETON_ID },
       data,
     })
+    this.metaCache.invalidatePrefix('aiStatus:')
     return this.getAdminView()
   }
 
@@ -234,20 +241,54 @@ export class AiPlatformConfigService {
     }
   }
 
-  /** Statut public marchand (sans secrets). */
+  /** Statut public marchand (sans secrets). Cached 60s; 1 SQL on miss. */
   async getPublicStatus(tenantId?: string | null): Promise<AiPublicStatus> {
-    const row = await this.ensureRow()
-    let enabled = row.enabled
-    if (tenantId) {
-      const override = await this.prisma.aiTenantOverride.findUnique({
-        where: { tenantId },
-      })
-      if (override?.enabled === false) enabled = false
-      if (override?.enabled === true && row.enabled) enabled = true
-    }
+    const cacheKey = TenantMetaCacheService.aiStatusKey(tenantId)
+    const hit = this.metaCache.get<AiPublicStatus>(cacheKey)
+    if (hit) return hit
+
     const comingSoonMessage =
       'L’assistant IA After Lead sera bientôt disponible. Revenez plus tard ou contactez le support.'
-    return {
+
+    type Row = {
+      enabled: boolean
+      featureAssistant: boolean
+      featureBuilder: boolean
+      featureInsights: boolean
+      tenantOverride: boolean | null
+    }
+    const rows = tenantId
+      ? await this.prisma.$queryRaw<Row[]>`
+          SELECT s.enabled, s."featureAssistant", s."featureBuilder", s."featureInsights",
+                 o.enabled AS "tenantOverride"
+          FROM "AiPlatformSettings" s
+          LEFT JOIN "AiTenantOverride" o ON o."tenantId" = ${tenantId}
+          WHERE s.id = ${SINGLETON_ID}
+          LIMIT 1`
+      : await this.prisma.$queryRaw<Row[]>`
+          SELECT s.enabled, s."featureAssistant", s."featureBuilder", s."featureInsights",
+                 NULL::boolean AS "tenantOverride"
+          FROM "AiPlatformSettings" s
+          WHERE s.id = ${SINGLETON_ID}
+          LIMIT 1`
+
+    let row = rows[0]
+    if (!row) {
+      const created = await this.ensureRow()
+      row = {
+        enabled: created.enabled,
+        featureAssistant: created.featureAssistant,
+        featureBuilder: created.featureBuilder,
+        featureInsights: created.featureInsights,
+        tenantOverride: null,
+      }
+    }
+
+    let enabled = row.enabled
+    if (row.tenantOverride === false) enabled = false
+    if (row.tenantOverride === true && row.enabled) enabled = true
+
+    const status: AiPublicStatus = {
       enabled,
       features: {
         assistant: enabled && row.featureAssistant,
@@ -256,6 +297,8 @@ export class AiPlatformConfigService {
       },
       comingSoonMessage,
     }
+    this.metaCache.set(cacheKey, status)
+    return status
   }
 
   async assertFeatureEnabled(tenantId: string, feature: AiFeatureFlag) {

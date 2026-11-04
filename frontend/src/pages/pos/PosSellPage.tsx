@@ -117,7 +117,9 @@ export function PosSellPage() {
   const [variantPicker, setVariantPicker] = useState<string | null>(null)
   const [customerOpen, setCustomerOpen] = useState(false)
 
-  const saved = loadPosCart()
+  const cartScope =
+    user?.id && user?.tenantId ? { userId: user.id, tenantId: user.tenantId } : null
+  const saved = loadPosCart(cartScope)
   const [lines, setLines] = useState<PosCartLine[]>(saved?.lines ?? [])
   const [customerName, setCustomerName] = useState(saved?.customerName ?? '')
   const [customerPhone, setCustomerPhone] = useState(saved?.customerPhone ?? '')
@@ -178,8 +180,8 @@ export function PosSellPage() {
   }, [refreshCatalog])
 
   useEffect(() => {
-    savePosCart({ lines, customerName, customerPhone, discountKind, discountValue })
-  }, [lines, customerName, customerPhone, discountKind, discountValue])
+    savePosCart(cartScope, { lines, customerName, customerPhone, discountKind, discountValue })
+  }, [cartScope, lines, customerName, customerPhone, discountKind, discountValue])
 
   useEffect(() => {
     savePosFavorites(favorites)
@@ -301,7 +303,7 @@ export function PosSellPage() {
     setLines([])
     setDiscountKind(null)
     setDiscountValue(null)
-    clearPosCart()
+    clearPosCart(cartScope)
   }
 
   function toggleFavorite(productId: string) {

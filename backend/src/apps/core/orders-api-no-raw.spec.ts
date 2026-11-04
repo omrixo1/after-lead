@@ -7,9 +7,11 @@ describe('OrdersService PII', () => {
     const svc = new OrdersService(
       {
         order: { findMany, count },
+        variant: { findMany: jest.fn().mockResolvedValue([]) },
       } as never,
       { transition: jest.fn() } as never,
       { computeShortages: jest.fn().mockResolvedValue([]) } as never,
+      { get: () => null, getOrSet: async (_k: string, fn: () => Promise<unknown>) => fn(), set: jest.fn() } as never,
     )
     await svc.list({ tenantId: 't1' })
     const select = findMany.mock.calls[0][0].select
