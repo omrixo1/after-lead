@@ -78,10 +78,33 @@ export async function buildConfirmationsReport(
   const workdayEnd = settings?.workdayEnd ?? '18:00'
   const timezone = 'Africa/Tunis'
 
+  // Date-range + tenant indexes (Order @@index([tenantId, createdAt])). Cap rows; callers cache 60s.
+  let productOrderIds: string[] | undefined
+  if (filters.productId) {
+    const pid = filters.productId
+    const idRows = await prisma.$queryRaw<Array<{ id: string }>>`
+      SELECT o."id"
+      FROM "Order" o
+      WHERE o."tenantId" = ${tenantId}
+        AND o."createdAt" >= ${filters.from}
+        AND o."createdAt" < ${filters.to}
+        AND EXISTS (
+          SELECT 1
+          FROM jsonb_array_elements(
+            CASE WHEN jsonb_typeof(o."lines") = 'array' THEN o."lines" ELSE '[]'::jsonb END
+          ) elem
+          WHERE elem->>'productId' = ${pid}
+        )
+      LIMIT 20000
+    `
+    productOrderIds = idRows.map((r) => r.id)
+  }
+
   const orders = await prisma.order.findMany({
     where: {
       tenantId,
       createdAt: { gte: filters.from, lt: filters.to },
+      ...(productOrderIds ? { id: { in: productOrderIds } } : {}),
       ...(filters.memberIds.length ? { assignedUserId: { in: filters.memberIds } } : {}),
       ...(filters.connectionId ? { connectionId: filters.connectionId } : {}),
       ...(filters.provider
@@ -97,7 +120,6 @@ export async function buildConfirmationsReport(
       total: true,
       createdAt: true,
       confirmedAt: true,
-      lines: true,
       originalLines: true,
       upsellAmount: true,
       crossSellAmount: true,
@@ -115,13 +137,7 @@ export async function buildConfirmationsReport(
   })
 
   let scoped = orders
-  if (filters.productId) {
-    const pid = filters.productId
-    scoped = orders.filter((o) => {
-      const lines = Array.isArray(o.lines) ? (o.lines as LineSnap[]) : []
-      return lines.some((l) => l.productId === pid)
-    })
-  }
+  if (productOrderIds && productOrderIds.length === 0) scoped = []
 
   const orderIds = scoped.map((o) => o.id)
   type AttemptRow = {

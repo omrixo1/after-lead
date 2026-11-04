@@ -612,77 +612,59 @@ export class AnalyticsService {
   }
 
   private async productProfitability(tenantId: string, filters: DashboardFilters) {
-    const orders = await this.prisma.order.findMany({
-      where: {
-        ...this.orderWhere(tenantId, filters),
-        status: { not: OrderStatus.CANCELLED },
-      },
-      select: { lines: true, status: true },
-      take: 20_000,
+    const deliveredIn = DELIVERED.map((s) => `'${s}'`).join(', ')
+    const rows = await this.prisma.$queryRaw<
+      Array<{
+        variant_id: string | null
+        title: string | null
+        units: number
+        revenue: number
+        delivered_units: number
+        returned_units: number
+        cost: number | null
+        cost_known: boolean
+      }>
+    >`
+      SELECT
+        elem->>'variantId' AS variant_id,
+        MAX(elem->>'title') AS title,
+        COALESCE(SUM((elem->>'quantity')::numeric), 0)::float8 AS units,
+        COALESCE(SUM((elem->>'quantity')::numeric * COALESCE((elem->>'unitPrice')::numeric, 0)), 0)::float8 AS revenue,
+        COALESCE(SUM((elem->>'quantity')::numeric) FILTER (WHERE o."status" IN (${Prisma.raw(deliveredIn)})), 0)::float8 AS delivered_units,
+        COALESCE(SUM((elem->>'quantity')::numeric) FILTER (WHERE o."status" = 'RETURNED'), 0)::float8 AS returned_units,
+        SUM((elem->>'quantity')::numeric * v."costPrice")::float8 AS cost,
+        BOOL_AND(v."costPrice" IS NOT NULL) AS cost_known
+      FROM "Order" o
+      CROSS JOIN LATERAL jsonb_array_elements(
+        CASE WHEN jsonb_typeof(o."lines") = 'array' THEN o."lines" ELSE '[]'::jsonb END
+      ) AS elem
+      LEFT JOIN "Variant" v
+        ON v.id = NULLIF(elem->>'variantId', '') AND v."tenantId" = ${tenantId}
+      WHERE o."tenantId" = ${tenantId}
+        AND o."createdAt" >= ${filters.from}
+        AND o."createdAt" < ${filters.to}
+        AND o."status" <> 'CANCELLED'
+        ${filters.connectionId ? Prisma.sql`AND o."connectionId" = ${filters.connectionId}` : Prisma.empty}
+        ${filters.memberIds.length ? Prisma.sql`AND o."assignedUserId" IN (${Prisma.join(filters.memberIds)})` : Prisma.empty}
+      GROUP BY elem->>'variantId'
+      ORDER BY revenue DESC
+      LIMIT 50
+    `
+    return rows.map((p) => {
+      const units = Number(p.units)
+      const revenue = Math.round(Number(p.revenue) * 1000) / 1000
+      const costKnown = Boolean(p.cost_known)
+      const cost = p.cost != null ? Number(p.cost) : 0
+      return {
+        title: p.title ?? p.variant_id ?? 'unknown',
+        units,
+        revenue,
+        profit: costKnown ? Math.round((revenue - cost) * 1000) / 1000 : null,
+        costKnown,
+        deliveryRate: rate(Number(p.delivered_units), units),
+        returnRate: rate(Number(p.returned_units), units),
+      }
     })
-    type Agg = {
-      title: string
-      units: number
-      revenue: number
-      cost: number
-      costKnown: boolean
-      deliveredUnits: number
-      returnedUnits: number
-    }
-    const map = new Map<string, Agg>()
-    const variantIds = new Set<string>()
-    for (const o of orders) {
-      const lines = Array.isArray(o.lines) ? (o.lines as Array<Record<string, unknown>>) : []
-      for (const l of lines) {
-        if (typeof l.variantId === 'string') variantIds.add(l.variantId)
-      }
-    }
-    const costs = new Map<string, number | null>()
-    if (variantIds.size) {
-      const variants = await this.prisma.variant.findMany({
-        where: { id: { in: [...variantIds] }, tenantId },
-        select: { id: true, costPrice: true },
-      })
-      for (const v of variants) costs.set(v.id, v.costPrice != null ? Number(v.costPrice) : null)
-    }
-    for (const o of orders) {
-      const lines = Array.isArray(o.lines) ? (o.lines as Array<Record<string, unknown>>) : []
-      for (const l of lines) {
-        const key = String(l.variantId ?? l.sku ?? l.title ?? 'unknown')
-        const qty = Number(l.quantity ?? 0)
-        const price = Number(l.unitPrice ?? 0)
-        const title = String(l.title ?? key)
-        const cur = map.get(key) ?? {
-          title,
-          units: 0,
-          revenue: 0,
-          cost: 0,
-          costKnown: true,
-          deliveredUnits: 0,
-          returnedUnits: 0,
-        }
-        cur.units += qty
-        cur.revenue += qty * price
-        const c = typeof l.variantId === 'string' ? costs.get(l.variantId) : null
-        if (c == null) cur.costKnown = false
-        else cur.cost += qty * c
-        if (DELIVERED.includes(o.status)) cur.deliveredUnits += qty
-        if (o.status === OrderStatus.RETURNED) cur.returnedUnits += qty
-        map.set(key, cur)
-      }
-    }
-    return [...map.values()]
-      .map((p) => ({
-        title: p.title,
-        units: p.units,
-        revenue: Math.round(p.revenue * 1000) / 1000,
-        profit: p.costKnown ? Math.round((p.revenue - p.cost) * 1000) / 1000 : null,
-        costKnown: p.costKnown,
-        deliveryRate: rate(p.deliveredUnits, p.units),
-        returnRate: rate(p.returnedUnits, p.units),
-      }))
-      .sort((a, b) => b.revenue - a.revenue)
-      .slice(0, 50)
   }
 
   private async agentSellStats(tenantId: string, filters: DashboardFilters, agentId: string) {
@@ -815,28 +797,34 @@ export class AnalyticsService {
   }
 
   private async queueStats(tenantId: string) {
-    const pending = await this.prisma.order.findMany({
-      where: {
-        tenantId,
-        status: { in: [OrderStatus.PENDING, OrderStatus.POSTPONED, OrderStatus.UNREACHABLE] },
-      },
-      select: { id: true, createdAt: true },
-      orderBy: { createdAt: 'asc' },
-      take: 5000,
-    })
-    const oldest = pending[0] ?? null
     const slaHours = 24
-    const now = Date.now()
-    const outOfSla = pending.filter(
-      (o) => now - o.createdAt.getTime() > slaHours * 3600_000,
-    ).length
+    const cutoff = new Date(Date.now() - slaHours * 3600_000)
+    const rows = await this.prisma.$queryRaw<
+      Array<{
+        depth: number
+        oldest_id: string | null
+        oldest_at: Date | null
+        out_of_sla: number
+      }>
+    >`
+      SELECT
+        COUNT(*)::int AS depth,
+        (ARRAY_AGG(o."id" ORDER BY o."createdAt" ASC))[1] AS oldest_id,
+        MIN(o."createdAt") AS oldest_at,
+        COUNT(*) FILTER (WHERE o."createdAt" < ${cutoff})::int AS out_of_sla
+      FROM "Order" o
+      WHERE o."tenantId" = ${tenantId}
+        AND o."status" IN ('PENDING', 'POSTPONED', 'UNREACHABLE')
+    `
+    const r = rows[0]
+    const oldestAt = r?.oldest_at ? new Date(r.oldest_at) : null
     return {
-      depth: pending.length,
-      oldestOrderId: oldest?.id ?? null,
-      oldestAgeHours: oldest
-        ? Math.round(((now - oldest.createdAt.getTime()) / 3600_000) * 10) / 10
+      depth: r?.depth ?? 0,
+      oldestOrderId: r?.oldest_id ?? null,
+      oldestAgeHours: oldestAt
+        ? Math.round(((Date.now() - oldestAt.getTime()) / 3600_000) * 10) / 10
         : null,
-      outOfSla,
+      outOfSla: r?.out_of_sla ?? 0,
       slaHours,
     }
   }
@@ -866,27 +854,28 @@ export class AnalyticsService {
   }
 
   private async deliveryCostStats(tenantId: string, filters: DashboardFilters) {
-    const orders = await this.prisma.order.findMany({
-      where: {
-        ...this.orderWhere(tenantId, filters),
-        status: { in: SHIPPED },
-      },
-      select: { deliveryFee: true, total: true, status: true },
-      take: 20_000,
-    })
-    let total = 0
-    let known = 0
-    let wasted = 0
-    let revenue = 0
-    for (const o of orders) {
-      if (o.deliveryFee != null) {
-        known += 1
-        const fee = num(o.deliveryFee)
-        total += fee
-        if (o.status === OrderStatus.RETURNED) wasted += fee
-      }
-      if (DELIVERED.includes(o.status)) revenue += num(o.total)
-    }
+    const shippedIn = SHIPPED.map((s) => `'${s}'`).join(', ')
+    const deliveredIn = DELIVERED.map((s) => `'${s}'`).join(', ')
+    const rows = await this.prisma.$queryRaw<
+      Array<{ total: number; known: number; wasted: number; revenue: number }>
+    >`
+      SELECT
+        COALESCE(SUM(o."deliveryFee") FILTER (WHERE o."deliveryFee" IS NOT NULL), 0)::float8 AS total,
+        COUNT(*) FILTER (WHERE o."deliveryFee" IS NOT NULL)::int AS known,
+        COALESCE(SUM(o."deliveryFee") FILTER (WHERE o."deliveryFee" IS NOT NULL AND o."status" = 'RETURNED'), 0)::float8 AS wasted,
+        COALESCE(SUM(o."total") FILTER (WHERE o."status" IN (${Prisma.raw(deliveredIn)})), 0)::float8 AS revenue
+      FROM "Order" o
+      WHERE o."tenantId" = ${tenantId}
+        AND o."createdAt" >= ${filters.from}
+        AND o."createdAt" < ${filters.to}
+        AND o."status" IN (${Prisma.raw(shippedIn)})
+        ${filters.connectionId ? Prisma.sql`AND o."connectionId" = ${filters.connectionId}` : Prisma.empty}
+        ${filters.memberIds.length ? Prisma.sql`AND o."assignedUserId" IN (${Prisma.join(filters.memberIds)})` : Prisma.empty}
+    `
+    const total = Number(rows[0]?.total ?? 0)
+    const known = Number(rows[0]?.known ?? 0)
+    const wasted = Number(rows[0]?.wasted ?? 0)
+    const revenue = Number(rows[0]?.revenue ?? 0)
     return {
       total: Math.round(total * 1000) / 1000,
       avgCost: known ? Math.round((total / known) * 1000) / 1000 : null,
