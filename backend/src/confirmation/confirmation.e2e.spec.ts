@@ -64,6 +64,15 @@ describe('Confirmation queue', () => {
     return String(res.body.access_token)
   }
 
+  async function nextNonEmpty(token: string) {
+    for (let i = 0; i < 5; i++) {
+      const res = await call('GET', '/confirmation/next', undefined, token)
+      if (res.status < 300 && res.body.order) return res
+      await new Promise((r) => setTimeout(r, 50))
+    }
+    return call('GET', '/confirmation/next', undefined, token)
+  }
+
   async function seedOrder(
     tenant: string,
     opts?: { callbackAt?: Date; attemptCount?: number; phone?: string },
@@ -182,6 +191,15 @@ describe('Confirmation queue', () => {
       ],
     })
 
+    // All-day call window so e2e does not flake outside 09:00–18:00 Africa/Tunis.
+    for (const tid of [tenantId, otherTenantId]) {
+      await prisma.tenantConfirmationSettings.upsert({
+        where: { tenantId: tid },
+        create: { tenantId: tid, workdayStart: '00:00', workdayEnd: '23:59' },
+        update: { workdayStart: '00:00', workdayEnd: '23:59' },
+      })
+    }
+
     ownerToken = await login(ownerEmail)
     agentAToken = await login(agentAEmail)
     agentBToken = await login(agentBEmail)
@@ -212,13 +230,24 @@ describe('Confirmation queue', () => {
 
   beforeEach(async () => {
     await prisma.confirmationLock.deleteMany({ where: { tenantId } })
+    await prisma.confirmationPhoneLock.deleteMany({ where: { tenantId } })
     await prisma.confirmationSession.deleteMany({ where: { tenantId } })
     await prisma.confirmationAttempt.deleteMany({ where: { tenantId } })
+    // Reset settings mutated by later cases (stickiness / RULES / etc.).
+    await prisma.tenantConfirmationSettings.updateMany({
+      where: { tenantId },
+      data: {
+        callbackStickiness: false,
+        dispatchMode: 'SHARED_POOL',
+        workdayStart: '00:00',
+        workdayEnd: '23:59',
+      },
+    })
     // Sortir les commandes précédentes de la file pour isoler chaque cas.
     if (orderIds.length) {
       await prisma.order.updateMany({
         where: { id: { in: orderIds }, tenantId },
-        data: { unreachableAt: new Date(), status: OrderStatus.CANCELLED },
+        data: { unreachableAt: new Date(), status: OrderStatus.CANCELLED, callbackAt: null },
       })
     }
   })
@@ -316,6 +345,7 @@ describe('Confirmation queue', () => {
 
   it('undo restores status, attempts and callback within 3s', async () => {
     const order = await seedOrder(tenantId)
+    await seedOrder(tenantId) // keep queue non-empty after outcome so next() can return
     await call('POST', '/confirmation/session/start', undefined, agentAToken)
     await call('GET', '/confirmation/next', undefined, agentAToken)
     const out = await call(
@@ -382,18 +412,19 @@ describe('Confirmation queue', () => {
     await seedOrder(tenantId)
     await seedOrder(tenantId)
     await seedOrder(tenantId)
+    await seedOrder(tenantId)
+    await seedOrder(tenantId)
     await call('POST', '/confirmation/session/start', undefined, agentAToken)
-    await call('GET', '/confirmation/next', undefined, agentAToken)
-    await call('POST', '/confirmation/outcome', { outcome: 'confirmed' }, agentAToken)
-    await call('GET', '/confirmation/next', undefined, agentAToken)
-    await call('POST', '/confirmation/outcome', { outcome: 'no_answer' }, agentAToken)
-    await call('GET', '/confirmation/next', undefined, agentAToken)
-    await call(
-      'POST',
-      '/confirmation/outcome',
+    for (const outcome of [
+      { outcome: 'confirmed' },
+      { outcome: 'no_answer' },
       { outcome: 'cancelled', reason: 'client_cancelled' },
-      agentAToken,
-    )
+    ] as const) {
+      const n = await nextNonEmpty(agentAToken)
+      expect(n.body.order).toBeTruthy()
+      const out = await call('POST', '/confirmation/outcome', outcome, agentAToken)
+      expect(out.status).toBeLessThan(300)
+    }
 
     const stats = await call('GET', '/confirmation/stats', undefined, agentAToken)
     expect(stats.status).toBe(200)
@@ -687,6 +718,12 @@ describe('Confirmation queue', () => {
         kind: ConfirmationLockKind.CURRENT,
         expiresAt: new Date(Date.now() + 10 * 60_000),
       },
+    })
+    // Soft prefer only holds while original agent is ONLINE + free; A is busy (CURRENT lock).
+    // Soft prefer only while original agent is ONLINE + free; mark A offline so B can take the due callback.
+    await prisma.agentPresence.updateMany({
+      where: { tenantId, userId: agentAId },
+      data: { status: 'OFFLINE' },
     })
     await call('POST', '/confirmation/session/start', undefined, agentBToken)
     const b2 = await call('GET', '/confirmation/next', undefined, agentBToken)

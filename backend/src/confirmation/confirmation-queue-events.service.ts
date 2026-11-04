@@ -1,6 +1,7 @@
 import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common'
 
 import { backgroundJobsEnabled } from '../common/background-jobs'
+import { runScheduledJob } from '../common/run-job'
 import { AgentPresenceStatus, OrderStatus } from '@prisma/client'
 import { EventEmitter } from 'events'
 
@@ -48,11 +49,14 @@ export class ConfirmationQueueEventsService implements OnModuleInit, OnModuleDes
 
   onModuleInit() {
     if (!backgroundJobsEnabled()) return
+    // 30s — was 15s; setInterval (not Nest Schedule) so must self-guard via runScheduledJob.
     this.dueTimer = setInterval(() => {
-      void this.scanDueCallbacks().catch((err) =>
-        this.logger.warn(`scanDueCallbacks: ${err instanceof Error ? err.message : String(err)}`),
-      )
-    }, 15_000)
+      void runScheduledJob('confirmation.scanDue', async () => {
+        await this.scanDueCallbacks().catch((err) =>
+          this.logger.warn(`scanDueCallbacks: ${err instanceof Error ? err.message : String(err)}`),
+        )
+      })
+    }, 30_000)
   }
 
   onModuleDestroy() {

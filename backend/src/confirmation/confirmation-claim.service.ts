@@ -37,6 +37,14 @@ type ClaimRow = {
 export class ConfirmationClaimService {
   private readonly logger = new Logger(ConfirmationClaimService.name)
 
+  /**
+   * Prisma `DateTime` → Postgres `timestamp without time zone` (UTC wall clock).
+   * Bound `$2` is a JS Date (sent as timestamptz). Comparing timestamptz to
+   * `timestamp` uses the session TimeZone (e.g. Africa/Tunis) and shifts by +1h,
+   * which wrongly treats a “+60 min” callback as already due. Always compare in UTC.
+   */
+  private readonly sqlNow = `(($2)::timestamptz AT TIME ZONE 'UTC')`
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly agentScores: AgentScoreService,
@@ -47,7 +55,9 @@ export class ConfirmationClaimService {
     const parts: string[] = []
     if (ap.highValueEnabled) parts.push(`o.total >= ${Number(ap.highValueMinTnd) || 0}`)
     if (ap.freshEnabled) {
-      parts.push(`o."createdAt" >= $2 - INTERVAL '${Math.round(ap.freshMinutes)} minutes'`)
+      parts.push(
+        `o."createdAt" >= ${this.sqlNow} - INTERVAL '${Math.round(ap.freshMinutes)} minutes'`,
+      )
     }
     if (ap.channelsEnabled && ap.channelIds.length > 0) {
       const ids = ap.channelIds.map((id) => `'${id.replace(/'/g, "''")}'`).join(', ')
@@ -76,7 +86,7 @@ export class ConfirmationClaimService {
       return { filterSql: '', orderPrefix: `(CASE WHEN ${expr} THEN 0 ELSE 1 END) ASC, ` }
     }
     return {
-      filterSql: `AND NOT (${expr} AND o."createdAt" > $2 - INTERVAL '${Math.round(ap.fallbackSeconds)} seconds')`,
+      filterSql: `AND NOT (${expr} AND o."createdAt" > ${this.sqlNow} - INTERVAL '${Math.round(ap.fallbackSeconds)} seconds')`,
       orderPrefix: '',
     }
   }
@@ -188,7 +198,8 @@ export class ConfirmationClaimService {
             })
           }
         })
-        void this.tryPrefetch({
+        // Await prefetch so a fast follow-up /next|outcome does not race an empty pool.
+        await this.tryPrefetch({
           ...args,
           excludeOrderId: prefExisting.orderId,
           excludePhone: phone,
@@ -213,7 +224,7 @@ export class ConfirmationClaimService {
       return { currentOrderId: null, prefetchedOrderId: null }
     }
 
-    void this.tryPrefetch({
+    await this.tryPrefetch({
       ...args,
       excludeOrderId: claimed.id,
       excludePhone: normalizeTnPhone(claimed.customer_phone),
@@ -249,9 +260,19 @@ export class ConfirmationClaimService {
         createdAt: true,
         callbackAt: true,
         attemptCount: true,
+        needsReviewAt: true,
+        unreachableAt: true,
       },
     })
-    if (!prefOrder) return false
+    if (!prefOrder || prefOrder.unreachableAt || prefOrder.needsReviewAt) return false
+    const now = new Date()
+    if (prefOrder.status === OrderStatus.PENDING) {
+      if (prefOrder.callbackAt && prefOrder.callbackAt > now) return false
+    } else if (prefOrder.status === OrderStatus.POSTPONED) {
+      if (!prefOrder.callbackAt || prefOrder.callbackAt > now) return false
+    } else {
+      return false
+    }
 
     const prefTier = computeClaimTier(prefOrder, args.settings)
     const poolTop = await this.peekBestTier({
@@ -294,18 +315,18 @@ export class ConfirmationClaimService {
         AND o."needsReviewAt" IS NULL
         AND o.status <> 'UNREACHABLE'::"OrderStatus"
         AND (
-          (o.status = 'PENDING' AND (o."callbackAt" IS NULL OR o."callbackAt" <= $2))
-          OR (o.status = 'POSTPONED' AND o."callbackAt" IS NOT NULL AND o."callbackAt" <= $2)
+          (o.status = 'PENDING' AND (o."callbackAt" IS NULL OR o."callbackAt" <= ${this.sqlNow}))
+          OR (o.status = 'POSTPONED' AND o."callbackAt" IS NOT NULL AND o."callbackAt" <= ${this.sqlNow})
         )
         AND NOT EXISTS (
           SELECT 1 FROM "ConfirmationLock" cl
-          WHERE cl."orderId" = o.id AND cl."expiresAt" > $2
+          WHERE cl."orderId" = o.id AND cl."expiresAt" > ${this.sqlNow}
         )
         AND NOT EXISTS (
           SELECT 1 FROM "ConfirmationPhoneLock" pl
           WHERE pl."tenantId" = o."tenantId"
             AND pl."phoneNormalized" = regexp_replace(o."customerPhone", '[^0-9+]', '', 'g')
-            AND pl."expiresAt" > $2
+            AND pl."expiresAt" > ${this.sqlNow}
             AND pl."agentUserId" <> $3
         )
         ${stickyOn ? this.softPreferOriginalSql(args.agentUserId) : ''}
@@ -416,18 +437,18 @@ export class ConfirmationClaimService {
               AND o."needsReviewAt" IS NULL
               AND o.status <> 'UNREACHABLE'::"OrderStatus"
               AND (
-                (o.status = 'PENDING' AND (o."callbackAt" IS NULL OR o."callbackAt" <= $2))
-                OR (o.status = 'POSTPONED' AND o."callbackAt" IS NOT NULL AND o."callbackAt" <= $2)
+                (o.status = 'PENDING' AND (o."callbackAt" IS NULL OR o."callbackAt" <= ${this.sqlNow}))
+                OR (o.status = 'POSTPONED' AND o."callbackAt" IS NOT NULL AND o."callbackAt" <= ${this.sqlNow})
               )
               AND NOT EXISTS (
                 SELECT 1 FROM "ConfirmationLock" cl
-                WHERE cl."orderId" = o.id AND cl."expiresAt" > $2
+                WHERE cl."orderId" = o.id AND cl."expiresAt" > ${this.sqlNow}
               )
               AND NOT EXISTS (
                 SELECT 1 FROM "ConfirmationPhoneLock" pl
                 WHERE pl."tenantId" = o."tenantId"
                   AND pl."phoneNormalized" = regexp_replace(o."customerPhone", '[^0-9+]', '', 'g')
-                  AND pl."expiresAt" > $2
+                  AND pl."expiresAt" > ${this.sqlNow}
                   AND pl."agentUserId" <> $3
               )
               ${stickyOn ? this.softPreferOriginalSql(args.agentUserId) : ''}
@@ -455,17 +476,39 @@ export class ConfirmationClaimService {
           const phone = normalizeTnPhone(row.customer_phone) || row.customer_phone
           const expiresAt = new Date(Date.now() + args.ttlMs)
 
-          await tx.confirmationLock.create({
-            data: {
-              orderId: row.id,
-              tenantId: args.tenantId,
-              agentUserId: args.agentUserId,
-              sessionId: args.session.id,
-              kind: args.kind,
-              phoneNormalized: phone,
-              expiresAt,
-            },
+          // Avoid P2002 inside the TX (Postgres aborts the whole transaction on unique violations).
+          const existingLock = await tx.confirmationLock.findUnique({
+            where: { orderId: row.id },
           })
+          if (existingLock && existingLock.expiresAt > now && existingLock.agentUserId !== args.agentUserId) {
+            skipped.add(row.id)
+            continue
+          }
+          if (existingLock) {
+            await tx.confirmationLock.update({
+              where: { orderId: row.id },
+              data: {
+                tenantId: args.tenantId,
+                agentUserId: args.agentUserId,
+                sessionId: args.session.id,
+                kind: args.kind,
+                phoneNormalized: phone,
+                expiresAt,
+              },
+            })
+          } else {
+            await tx.confirmationLock.create({
+              data: {
+                orderId: row.id,
+                tenantId: args.tenantId,
+                agentUserId: args.agentUserId,
+                sessionId: args.session.id,
+                kind: args.kind,
+                phoneNormalized: phone,
+                expiresAt,
+              },
+            })
+          }
 
           if (args.kind === ConfirmationLockKind.CURRENT && !args.skipSiblings) {
             await this.lockPhoneAndSiblings(tx, {
@@ -486,24 +529,25 @@ export class ConfirmationClaimService {
   }
 
   private matcherWhenSql(key: PriorityCriterionKey, slaHours: number, latenessCap: number): string {
+    const n = this.sqlNow
     switch (key) {
       case 'callbacks':
         return `o."callbackAt" IS NOT NULL
-             AND o."callbackAt" <= $2
-             AND o."callbackAt" >= $2 - INTERVAL '${latenessCap} hours'`
+             AND o."callbackAt" <= ${n}
+             AND o."callbackAt" >= ${n} - INTERVAL '${latenessCap} hours'`
       case 'new_orders':
         return `COALESCE(o."attemptCount", 0) = 0
              AND o."callbackAt" IS NULL
              AND o.status = 'PENDING'`
       case 'sla_waiting':
-        return `(o.status = 'PENDING' AND o."createdAt" < $2 - INTERVAL '${slaHours} hours')
-          OR (o."callbackAt" IS NOT NULL AND o."callbackAt" < $2 - INTERVAL '${latenessCap} hours')`
+        return `(o.status = 'PENDING' AND o."createdAt" < ${n} - INTERVAL '${slaHours} hours')
+          OR (o."callbackAt" IS NOT NULL AND o."callbackAt" < ${n} - INTERVAL '${latenessCap} hours')`
       case 'retries':
         return `COALESCE(o."attemptCount", 0) > 0
              AND NOT (
                o."callbackAt" IS NOT NULL
-               AND o."callbackAt" <= $2
-               AND o."callbackAt" >= $2 - INTERVAL '${latenessCap} hours'
+               AND o."callbackAt" <= ${n}
+               AND o."callbackAt" >= ${n} - INTERVAL '${latenessCap} hours'
              )`
       default:
         return 'FALSE'
@@ -664,10 +708,12 @@ export class ConfirmationClaimService {
    */
   private softPreferOriginalSql(agentUserId: string): string {
     const aid = agentUserId.replace(/'/g, "''")
+    // Hold the due callback for the original agent only while they are ONLINE and free
+    // (no CURRENT/PREFETCH lock). Busy/offline → any agent may claim.
     return `
       AND NOT (
         o."callbackAt" IS NOT NULL
-        AND o."callbackAt" <= $2
+        AND o."callbackAt" <= ${this.sqlNow}
         AND EXISTS (
           SELECT 1
           FROM "ConfirmationAttempt" ca
@@ -685,8 +731,9 @@ export class ConfirmationClaimService {
             AND NOT EXISTS (
               SELECT 1 FROM "ConfirmationLock" clx
               WHERE clx."agentUserId" = ca."agentUserId"
-                AND clx.kind = 'CURRENT'
-                AND clx."expiresAt" > $2
+                AND clx."tenantId" = o."tenantId"
+                AND clx.kind IN ('CURRENT'::"ConfirmationLockKind", 'PREFETCH'::"ConfirmationLockKind")
+                AND clx."expiresAt" > ${this.sqlNow}
             )
         )
       )
@@ -807,10 +854,12 @@ export class ConfirmationClaimService {
 
     // Focus priorité (vue file, pas cherry-pick montant).
     if (prefs.priority === 'callbacks') {
-      parts.push(`AND o."callbackAt" IS NOT NULL AND o."callbackAt" <= $2`)
+      parts.push(`AND o."callbackAt" IS NOT NULL AND o."callbackAt" <= ${this.sqlNow}`)
     } else if (prefs.priority === 'sla') {
       const slaHours = Math.max(1, Math.round(settings.slaHours || 24))
-      parts.push(`AND o.status = 'PENDING' AND o."createdAt" <= $2 - INTERVAL '${slaHours} hours'`)
+      parts.push(
+        `AND o.status = 'PENDING' AND o."createdAt" <= ${this.sqlNow} - INTERVAL '${slaHours} hours'`,
+      )
     } else if (prefs.priority === 'new') {
       parts.push(`AND o.status = 'PENDING' AND COALESCE(o."attemptCount", 0) = 0 AND o."callbackAt" IS NULL`)
     }

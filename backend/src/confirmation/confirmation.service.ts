@@ -464,38 +464,55 @@ export class ConfirmationService {
       }
     }
 
-    const existingCurrent = await this.prisma.confirmationLock.findFirst({
-      where: {
-        agentUserId,
-        sessionId: session.id,
-        kind: ConfirmationLockKind.CURRENT,
-        expiresAt: { gt: new Date() },
-      },
-    })
-    if (existingCurrent && (await this.dropLockIfOrderNotEligible(existingCurrent))) {
-      // dropped
-    } else if (existingCurrent) {
-      return this.orderCard(tenantId, existingCurrent.orderId, agentUserId, settings)
-    }
-
-    // Hors horaires : pas de nouvelle commande — fin de session après la commande en cours.
-    if (!isWithinCallHours(new Date(), settings)) {
-      await this.endSession(tenantId, agentUserId)
-      return { order: null, empty: true as const, reason: 'outside_hours' as const }
-    }
-
     const prefs = await this.getPrefs(tenantId, agentUserId)
-    const claimed = await this.claim.claimNext({
-      tenantId,
-      agentUserId,
-      session,
-      prefs,
-      settings,
-    })
-    if (!claimed.currentOrderId) {
-      return { order: null, empty: true as const }
+
+    // Retry claim/card: a just-postponed or stale lock must not 400 the agent — drop & reclaim.
+    for (let attempt = 0; attempt < 5; attempt++) {
+      const existingCurrent = await this.prisma.confirmationLock.findFirst({
+        where: {
+          agentUserId,
+          sessionId: session.id,
+          kind: ConfirmationLockKind.CURRENT,
+          expiresAt: { gt: new Date() },
+        },
+      })
+      if (existingCurrent && (await this.dropLockIfOrderNotEligible(existingCurrent))) {
+        continue
+      }
+      if (existingCurrent) {
+        try {
+          return await this.orderCard(tenantId, existingCurrent.orderId, agentUserId, settings)
+        } catch (err) {
+          if (!(err instanceof BadRequestException)) throw err
+          await this.prisma.confirmationLock.deleteMany({ where: { orderId: existingCurrent.orderId } })
+          continue
+        }
+      }
+
+      // Hors horaires : pas de nouvelle commande — fin de session après la commande en cours.
+      if (!isWithinCallHours(new Date(), settings)) {
+        await this.endSession(tenantId, agentUserId)
+        return { order: null, empty: true as const, reason: 'outside_hours' as const }
+      }
+
+      const claimed = await this.claim.claimNext({
+        tenantId,
+        agentUserId,
+        session,
+        prefs,
+        settings,
+      })
+      if (!claimed.currentOrderId) {
+        return { order: null, empty: true as const }
+      }
+      try {
+        return await this.orderCard(tenantId, claimed.currentOrderId, agentUserId, settings)
+      } catch (err) {
+        if (!(err instanceof BadRequestException)) throw err
+        await this.prisma.confirmationLock.deleteMany({ where: { orderId: claimed.currentOrderId } })
+      }
     }
-    return this.orderCard(tenantId, claimed.currentOrderId, agentUserId, settings)
+    return { order: null, empty: true as const }
   }
 
   async heartbeat(tenantId: string, agentUserId: string) {
@@ -796,10 +813,20 @@ export class ConfirmationService {
       }
     }
 
-    const next = await this.next(args.tenantId, args.agentUserId, {
-      settings,
-      skipPresenceCheck: true,
-    })
+    // Outcome already committed — never fail the HTTP response because the follow-up
+    // claim/card build hit an ineligible row (e.g. just-postponed order still visible).
+    let next: Awaited<ReturnType<ConfirmationService['next']>>
+    try {
+      next = await this.next(args.tenantId, args.agentUserId, {
+        settings,
+        skipPresenceCheck: true,
+      })
+    } catch (err) {
+      this.logger.warn(
+        `next after outcome: ${err instanceof Error ? err.message : String(err)}`,
+      )
+      next = { order: null, empty: true as const }
+    }
     const undoExpiresAt = new Date(Date.now() + UNDO_WINDOW_MS)
     if (primaryAttemptId) {
       void this.prisma.confirmationAttempt
