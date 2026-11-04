@@ -1,5 +1,5 @@
 import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common'
-import { PrismaClient } from '@prisma/client'
+import { Prisma, PrismaClient } from '@prisma/client'
 
 import {
   assertDevDatabaseAllowed,
@@ -7,11 +7,14 @@ import {
   describeDatabaseMode,
   resolveRuntimeDatabaseUrl,
 } from './db-url'
+import { dbTrafficMeter } from './db-traffic-meter'
 
 /**
  * Nest = process long-lived.
- * Dev : Postgres local Docker uniquement (voir assertDevDatabaseAllowed).
+ * Dev : Postgres local (Postgres.app / Docker) — voir assertDevDatabaseAllowed.
  * Prod : DIRECT_URL / DATABASE_URL (souvent Supabase) via .env de déploiement.
+ *
+ * Query metering uses Prisma log events (`query`) — `$use` middleware was removed in Prisma 5+.
  */
 @Injectable()
 export class PrismaService extends PrismaClient implements OnModuleInit, OnModuleDestroy {
@@ -24,7 +27,22 @@ export class PrismaService extends PrismaClient implements OnModuleInit, OnModul
     if (process.env.JEST_WORKER_ID || process.env.NODE_ENV === 'test') {
       assertTestDatabaseName(url)
     }
-    super(url ? { datasources: { db: { url } } } : undefined)
+    const meterOn = dbTrafficMeter.enabled()
+    super({
+      ...(url ? { datasources: { db: { url } } } : {}),
+      ...(meterOn
+        ? {
+            log: [{ emit: 'event', level: 'query' } as const],
+          }
+        : {}),
+    })
+
+    if (meterOn) {
+      // Response payload size is not in the event; estimate from SQL text + fixed overhead.
+      this.$on('query' as never, (e: Prisma.QueryEvent) => {
+        dbTrafficMeter.recordQuery(e.query)
+      })
+    }
   }
 
   onModuleInit() {
@@ -38,9 +56,11 @@ export class PrismaService extends PrismaClient implements OnModuleInit, OnModul
         'DB distante en non-production (ALLOW_REMOTE_DB=1). Risque de divergence local/cloud.',
       )
     }
+    dbTrafficMeter.start()
   }
 
   async onModuleDestroy() {
+    dbTrafficMeter.stop()
     await this.$disconnect()
   }
 }

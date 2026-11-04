@@ -1,10 +1,12 @@
 import { existsSync } from 'fs'
 import { join } from 'path'
 
-import { Module } from '@nestjs/common'
+import { MiddlewareConsumer, Module, NestModule } from '@nestjs/common'
 import { APP_GUARD } from '@nestjs/core'
 import { ConfigModule } from '@nestjs/config'
 import { ThrottlerModule } from '@nestjs/throttler'
+
+import { DbTrafficMiddleware } from './common/db-traffic.middleware'
 
 /** Charger `backend/.env` même si `process.cwd()` est la racine monorepo (ex. `nest start` depuis `ERP/`). */
 function resolveBackendEnvFile(): string {
@@ -114,4 +116,8 @@ import { MobileModule } from './mobile/mobile.module'
     },
   ],
 })
-export class AppModule {}
+export class AppModule implements NestModule {
+  configure(consumer: MiddlewareConsumer) {
+    consumer.apply(DbTrafficMiddleware).forRoutes('*')
+  }
+}
