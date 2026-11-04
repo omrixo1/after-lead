@@ -2,7 +2,7 @@
 
 API Nest — dev **5001**, UI dev **3003** ; prod Docker mappe hôte **5002→5001** (API) et **3003→80** (UI).
 
-**Dev = Postgres local Docker uniquement** (voir `docs/DATABASE.md`). Nest refuse une DB distante hors `production` sauf `ALLOW_REMOTE_DB=1`.
+**Dev = Postgres local (Postgres.app, optionally Docker)** (voir `docs/DATABASE.md`). Nest refuse une DB distante hors `production` sauf `ALLOW_REMOTE_DB=1`. Prefer `npm run db:use-local` so day-to-day work never burns Supabase egress.
 
 ## Sécurité
 

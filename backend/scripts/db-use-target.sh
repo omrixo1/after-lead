@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# Bascule DATABASE_URL / DIRECT_URL entre Postgres Docker local et Supabase.
+# Bascule DATABASE_URL / DIRECT_URL entre Postgres local (Postgres.app) et Supabase.
 # Usage : db-use-target.sh local | supabase
+# Local = Postgres.app on 127.0.0.1:5432 (no Docker required). Docker postgres profile remains optional.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 ENV_FILE="$ROOT/.env"
@@ -10,6 +11,17 @@ if [[ "$TARGET" != "local" && "$TARGET" != "supabase" ]]; then
   echo "Usage: $0 local|supabase" >&2
   exit 1
 fi
+
+ensure_postgres_app() {
+  export PATH="/Applications/Postgres.app/Contents/Versions/latest/bin:${PATH:-}"
+  if ! command -v psql >/dev/null 2>&1; then
+    echo "WARN: psql not on PATH — install Postgres.app (brew install --cask postgres-app)" >&2
+    return 0
+  fi
+  if ! psql -h 127.0.0.1 -d postgres -c 'SELECT 1' >/dev/null 2>&1; then
+    echo "WARN: Postgres not listening on 127.0.0.1:5432 — open Postgres.app or: pg_ctl -D \"\$HOME/Library/Application Support/Postgres/var-18\" start" >&2
+  fi
+}
 
 if [[ ! -f "$ENV_FILE" ]]; then
   echo "ERREUR : $ENV_FILE introuvable" >&2
@@ -69,13 +81,17 @@ comment_active_db_block_note() {
 }
 
 if [[ "$TARGET" == "local" ]]; then
+  ensure_postgres_app
   upsert_env "$ENV_FILE" DATABASE_URL "$LOCAL_URL"
   upsert_env "$ENV_FILE" DIRECT_URL "$LOCAL_DIRECT"
+  upsert_env "$ENV_FILE" LOCAL_DATABASE_URL "$LOCAL_URL"
+  upsert_env "$ENV_FILE" LOCAL_DIRECT_URL "$LOCAL_DIRECT"
   upsert_env "$ENV_FILE" PRISMA_USE_DIRECT_URL "1"
   upsert_env "$ENV_FILE" ALLOW_REMOTE_DB "0"
   upsert_env "$ENV_FILE" DISABLE_BACKGROUND_JOBS "false"
-  echo "→ DB locale Docker ($LOCAL_URL)"
+  echo "→ DB locale Postgres.app ($LOCAL_URL)"
   echo "→ DISABLE_BACKGROUND_JOBS=false · ALLOW_REMOTE_DB=0"
+  echo "→ Supabase quota: untouched (prod only)"
 else
   if [[ -z "$SUPA_DB" || -z "$SUPA_DIRECT" ]]; then
     echo "ERREUR : URLs Supabase manquantes." >&2

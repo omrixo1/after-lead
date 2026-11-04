@@ -2,8 +2,10 @@
 
 ## Règle d’or (développement)
 
-**Par défaut : Postgres local Docker.**  
-Nest refuse de démarrer si `DATABASE_URL` / `DIRECT_URL` pointe hors `localhost` / `127.0.0.1` (sauf `ALLOW_REMOTE_DB=1`).
+**Par défaut : Postgres local via Postgres.app** (`127.0.0.1:5432`, user/db `afterlead`).  
+Docker `postgres` profile remains optional. Nest refuses a remote `DATABASE_URL` / `DIRECT_URL` outside `localhost` / `127.0.0.1` (unless `ALLOW_REMOTE_DB=1`).
+
+**Never point local API at Supabase for day-to-day work** — that burns egress quota. Keep Supabase for production only.
 
 ### Bascule locale ↔ Supabase (même DB que la prod, sans marchands tiers)
 
@@ -15,10 +17,10 @@ Nest refuse de démarrer si `DATABASE_URL` / `DIRECT_URL` pointe hors `localhost
 npm run db:use-supabase   # backup .env, ALLOW_REMOTE_DB=1, DISABLE_BACKGROUND_JOBS=true
 # Redémarrer l’API
 
-npm run db:use-local      # retour Docker local
+npm run db:use-local      # Postgres.app local (no Docker)
 ```
 
-Avec `DISABLE_BACKGROUND_JOBS=true`, l’API locale ne lance **pas** les crons/workers (log : `Background jobs disabled`). Seul le serveur prod exécute les jobs.
+Avec `DISABLE_BACKGROUND_JOBS=true`, l’API locale ne lance **pas** les crons/workers (log : `Background jobs disabled`). Seul le serveur prod exécute les jobs. Every `@Cron` / `@Interval` also goes through `runScheduledJob()` as a second guard.
 
 `seed` / `migrate dev` / `db:skeleton` / `seed:wms-demo` sont **refusés** si le host DB n’est pas local. Sur Supabase : `npx prisma migrate deploy` uniquement.
 
@@ -37,7 +39,8 @@ CI : `.github/workflows/migrate-check.yml` (Postgres frais → `migrate deploy` 
 ## Développement
 
 ```bash
-docker compose --profile dev up -d postgres
+# Postgres.app on :5432 (DB afterlead). Optional: docker compose --profile dev up -d postgres
+npm run db:use-local
 cd backend
 cp .env.local.example .env   # si besoin
 npm run db:local             # migrate + seed sur afterlead
