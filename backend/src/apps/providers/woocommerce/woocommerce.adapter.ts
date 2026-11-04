@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable } from '@nestjs/common'
+import { BadRequestException, Injectable, Logger } from '@nestjs/common'
 import { ConfigService } from '@nestjs/config'
 import type { AppConnection } from '@prisma/client'
 import { randomBytes } from 'crypto'
@@ -18,6 +18,7 @@ import type { NormalizedOrder } from '../../core/normalized-order'
 import type { ExternalLocation, NormalizedCatalogProduct } from '../../core/provider-catalog.types'
 import { ProviderAuthError } from '../../core/provider-auth-error'
 import { assertSafePublicHttpsUrl } from '../../core/site-url'
+import { getExternalWebhookMutationBlockReason } from '../../../common/external-webhook-guard'
 import {
   wooDefaultLocation,
   wooFetchCatalog,
@@ -30,6 +31,7 @@ import { type WooCredentials, verifyWooSignature } from './woocommerce-verify'
 
 @Injectable()
 export class WooCommerceAdapter implements AppAdapter {
+  private readonly logger = new Logger(WooCommerceAdapter.name)
   readonly key = 'woocommerce'
   readonly displayName = 'WooCommerce'
   readonly logo = '/apps/woocommerce.svg'
@@ -153,6 +155,11 @@ export class WooCommerceAdapter implements AppAdapter {
   }
 
   async registerWebhooks(connection: AppConnection): Promise<void> {
+    const guard = getExternalWebhookMutationBlockReason(this.publicApiUrl())
+    if (guard) {
+      this.logger.log(guard)
+      return
+    }
     const creds = this.crypto.decryptJson<WooCredentials>(connection.credentialsEnc)
     const deliveryUrl = `${this.publicApiUrl()}/webhooks/woocommerce/${connection.id}`
     const topics = [

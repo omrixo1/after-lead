@@ -4,6 +4,7 @@ import { randomBytes } from 'crypto'
 
 import { CredentialsCryptoService } from '../../apps/core/credentials-crypto'
 import { PublicApiUrlService } from '../../apps/core/public-api-url.service'
+import { getExternalWebhookMutationBlockReason } from '../../common/external-webhook-guard'
 import { StockService } from '../../inventory/stock.service'
 import { OrderTransitionService } from '../../orders/order-transition.service'
 import { PrismaService } from '../../prisma/prisma.service'
@@ -613,6 +614,11 @@ export class ShipperService {
   }
 
   async ensureWebhooksActive(accountId: string, fetchImpl?: ShipperFetch) {
+    const guard = getExternalWebhookMutationBlockReason(this.publicApi.getBaseUrl())
+    if (guard) {
+      this.logger.log(guard)
+      return
+    }
     const account = await this.prisma.fulfillmentAccount.findUniqueOrThrow({ where: { id: accountId } })
     if (account.status !== 'CONNECTED') return
     const key = this.crypto.decryptUtf8(account.credentialsEnc)
@@ -656,6 +662,11 @@ export class ShipperService {
   }
 
   private async registerWebhooks(accountId: string, secret: string, fetchImpl?: ShipperFetch) {
+    const guard = getExternalWebhookMutationBlockReason(this.publicApi.getBaseUrl())
+    if (guard) {
+      this.logger.log(guard)
+      return
+    }
     const account = await this.prisma.fulfillmentAccount.findUniqueOrThrow({ where: { id: accountId } })
     const key = this.crypto.decryptUtf8(account.credentialsEnc)
     const url = `${this.publicApi.getBaseUrl()}/webhooks/fulfillment/shipper/${accountId}`

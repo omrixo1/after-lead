@@ -40,6 +40,8 @@
     "encrypt:scan-tokens": "TS_NODE_COMPILER_OPTIONS='{\"module\":\"CommonJS\"}' ts-node scripts/encrypt-order-scan-tokens.ts",
     "shipper:smoke": "TS_NODE_COMPILER_OPTIONS='{\"module\":\"CommonJS\"}' ts-node scripts/shipper-smoke.ts",
     "intigo:smoke": "TS_NODE_COMPILER_OPTIONS='{\"module\":\"CommonJS\"}' ts-node scripts/intigo-smoke.ts",
+    "shopify:webhooks:audit": "node dist/ops/shopify-webhooks-audit.js",
+    "shopify:webhooks:repair": "node dist/ops/shopify-webhooks-repair.js",
     "shipper:order-test": "TS_NODE_COMPILER_OPTIONS='{\"module\":\"CommonJS\"}' ts-node scripts/shipper-order-test.ts",
     "intigo:order-test": "TS_NODE_COMPILER_OPTIONS='{\"module\":\"CommonJS\"}' ts-node scripts/intigo-order-test.ts",
     "dashboard:perf": "node -r ./scripts/load-env-test.cjs ./node_modules/ts-node/dist/bin.js --compiler-options {\"module\":\"CommonJS\"} scripts/dashboard-perf.ts",

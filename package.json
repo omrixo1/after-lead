@@ -16,6 +16,8 @@
     "dev:doctor": "npm run dev:doctor -w erp-backend",
     "shipper:smoke": "npm run shipper:smoke -w erp-backend",
     "intigo:smoke": "npm run intigo:smoke -w erp-backend",
+    "shopify:webhooks:audit": "npm run shopify:webhooks:audit -w erp-backend",
+    "shopify:webhooks:repair": "npm run shopify:webhooks:repair -w erp-backend",
     "dev": "concurrently -n api,tunnel,app,admin -c blue,cyan,green,magenta \"npm run dev:api\" \"npm run dev:tunnel\" \"npm run dev:app\" \"npm run dev:admin\"",
     "build:app": "npm run build -w frontend",
     "build:admin": "npm run build -w client-dashboard",

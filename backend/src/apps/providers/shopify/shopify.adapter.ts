@@ -50,6 +50,7 @@ import {
   parseShopifyScopes,
   resolveShopifyScopesCsv,
 } from './shopify-scopes'
+import { getExternalWebhookMutationBlockReason } from '../../../common/external-webhook-guard'
 import {
   isBenignWebhookAlreadyTaken,
   planShopifyWebhookSync,
@@ -687,11 +688,25 @@ export class ShopifyAdapter implements AppAdapter {
   /**
    * Aligne les webhooks Shopify sur PUBLIC_API_URL :
    * keep / update / create / delete (pas de doublons).
+   * Gated: production + https://api.afterlead.io only (see external-webhook-guard).
    */
   async registerWebhooksDetailed(connection: AppConnection): Promise<{
     callbackUrl: string
     results: ShopifyWebhookRegistrationResult[]
   }> {
+    const guard = getExternalWebhookMutationBlockReason(this.publicApi?.getBaseUrl?.() ?? null)
+    if (guard) {
+      this.logger.log(guard)
+      return {
+        callbackUrl: this.webhookCallbackUrl(),
+        results: SHOPIFY_WEBHOOK_TOPICS.map((topic) => ({
+          topic,
+          ok: false,
+          errors: [guard],
+        })),
+      }
+    }
+
     this.publicApi?.assertUsableForWebhookRegistration()
     const creds = this.crypto.decryptJson<ShopifyCredentials>(connection.credentialsEnc)
     const callbackUrl = this.webhookCallbackUrl()

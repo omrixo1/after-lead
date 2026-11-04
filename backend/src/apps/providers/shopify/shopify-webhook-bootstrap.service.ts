@@ -1,5 +1,6 @@
 import { Injectable, Logger, OnModuleInit } from '@nestjs/common'
 
+import { getExternalWebhookMutationBlockReason } from '../../../common/external-webhook-guard'
 import { AppsObservabilityService } from '../../core/apps-observability.service'
 import { ConnectionsService } from '../../core/connections.service'
 import { NotificationsService } from '../../core/notifications.service'
@@ -9,7 +10,7 @@ import { ShopifyAdapter } from './shopify.adapter'
 /**
  * Au boot : si PUBLIC_API_URL a changé depuis lastRegisteredCallbackUrl,
  * ré-aligne les webhooks Shopify des connexions CONNECTED —
- * uniquement si l’URL publique répond /health (évite les tunnels morts).
+ * uniquement en production sur https://api.afterlead.io (jamais local / remote DB).
  */
 @Injectable()
 export class ShopifyWebhookBootstrapService implements OnModuleInit {
@@ -28,6 +29,11 @@ export class ShopifyWebhookBootstrapService implements OnModuleInit {
       this.logger.debug('Shopify webhook boot resync skipped (E2E_SKIP_WEBHOOK_BOOT)')
       return
     }
+    const guard = getExternalWebhookMutationBlockReason(this.publicApi.getBaseUrl())
+    if (guard) {
+      this.logger.log(guard)
+      return
+    }
     // Ne bloque pas le boot Nest : resync en arrière-plan (après listen + health public).
     void this.resyncStaleCallbacks().catch((err) => {
       this.logger.warn(
@@ -43,6 +49,18 @@ export class ShopifyWebhookBootstrapService implements OnModuleInit {
     skipped: number
     failed: number
   }> {
+    const guard = getExternalWebhookMutationBlockReason(this.publicApi.getBaseUrl())
+    if (guard) {
+      this.logger.log(guard)
+      return {
+        currentCallbackUrl: this.publicApi.webhookCallbackUrl(),
+        checked: 0,
+        synced: 0,
+        skipped: 0,
+        failed: 0,
+      }
+    }
+
     const blocked = this.publicApi.getBlockedReason()
     if (blocked) {
       this.logger.error(`CRITICAL: Shopify webhook boot resync ABORTED — ${blocked}`)
