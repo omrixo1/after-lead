@@ -3,6 +3,7 @@ import { Cron } from '@nestjs/schedule'
 import { Prisma } from '@prisma/client'
 import { randomUUID } from 'crypto'
 
+import { runScheduledJob } from '../common/run-job'
 import { PrismaService } from '../prisma/prisma.service'
 import { metricKeysForEvent, payloadRecord } from './order-domain-events'
 import { OrdersEventsService } from './orders-events.service'
@@ -37,10 +38,12 @@ export class OrderOutboxService {
     private readonly ordersEvents: OrdersEventsService,
   ) {}
 
-  @Cron('*/15 * * * * *')
+  @Cron('*/30 * * * * *')
   async dispatchTick() {
-    await this.dispatchBatch(25).catch((err) => {
-      this.logger.warn(`outbox: ${err instanceof Error ? err.message : String(err)}`)
+    await runScheduledJob('order.outbox', async () => {
+      await this.dispatchBatch(25).catch((err) => {
+        this.logger.warn(`outbox: ${err instanceof Error ? err.message : String(err)}`)
+      })
     })
   }
 

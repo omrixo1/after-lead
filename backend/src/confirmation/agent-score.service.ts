@@ -2,6 +2,7 @@ import { BadRequestException, Injectable, Logger } from '@nestjs/common'
 import { Cron } from '@nestjs/schedule'
 import { MembershipRole, OrderStatus, type PrismaClient } from '@prisma/client'
 
+import { runScheduledJob } from '../common/run-job'
 import { PrismaService } from '../prisma/prisma.service'
 import {
   assignAgentTiers,
@@ -144,20 +145,22 @@ export class AgentScoreService {
   /** Recalcul nocturne (03:15) pour tous les tenants. */
   @Cron('15 3 * * *')
   async nightlyRecompute(): Promise<void> {
-    try {
-      const tenants = await this.prisma.tenant.findMany({ select: { id: true } })
-      for (const tenant of tenants) {
-        try {
-          await this.computeForTenant(tenant.id)
-        } catch (err) {
-          this.logger.warn(
-            `score agents tenant ${tenant.id}: ${err instanceof Error ? err.message : String(err)}`,
-          )
+    await runScheduledJob('agent.scoreNightly', async () => {
+      try {
+        const tenants = await this.prisma.tenant.findMany({ select: { id: true } })
+        for (const tenant of tenants) {
+          try {
+            await this.computeForTenant(tenant.id)
+          } catch (err) {
+            this.logger.warn(
+              `score agents tenant ${tenant.id}: ${err instanceof Error ? err.message : String(err)}`,
+            )
+          }
         }
+      } catch (err) {
+        this.logger.warn(`score agents (cron): ${err instanceof Error ? err.message : String(err)}`)
       }
-    } catch (err) {
-      this.logger.warn(`score agents (cron): ${err instanceof Error ? err.message : String(err)}`)
-    }
+    })
   }
 
   /**

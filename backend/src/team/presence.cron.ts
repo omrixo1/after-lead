@@ -1,6 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common'
 import { Interval } from '@nestjs/schedule'
 
+import { runScheduledJob } from '../common/run-job'
 import { PrismaService } from '../prisma/prisma.service'
 
 /**
@@ -17,12 +18,14 @@ export class PresenceCron {
 
   @Interval(60_000)
   async tick(): Promise<void> {
-    try {
-      const marked = await this.markIdleMembersAbsent(new Date())
-      if (marked > 0) this.logger.log(`Absence automatique : ${marked} membre(s) marqué(s) absent(s)`)
-    } catch (err) {
-      this.logger.warn(`Absence automatique en échec : ${err instanceof Error ? err.message : err}`)
-    }
+    await runScheduledJob('presence.autoAbsent', async () => {
+      try {
+        const marked = await this.markIdleMembersAbsent(new Date())
+        if (marked > 0) this.logger.log(`Absence automatique : ${marked} membre(s) marqué(s) absent(s)`)
+      } catch (err) {
+        this.logger.warn(`Absence automatique en échec : ${err instanceof Error ? err.message : err}`)
+      }
+    })
   }
 
   /** Marque absents les membres inactifs au-delà du délai. Retourne le nombre. */

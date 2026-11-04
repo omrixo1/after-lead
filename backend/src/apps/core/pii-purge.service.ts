@@ -1,6 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common'
 import { Cron, CronExpression } from '@nestjs/schedule'
 
+import { runScheduledJob } from '../../common/run-job'
 import { PrismaService } from '../../prisma/prisma.service'
 
 export const DONE_PAYLOAD_RETENTION_MS = 7 * 24 * 60 * 60 * 1000
@@ -14,13 +15,15 @@ export class PiiPurgeService {
 
   @Cron(CronExpression.EVERY_HOUR)
   async cronPurge() {
-    if (process.env.PII_PURGE_DISABLED === '1' || process.env.PII_PURGE_DISABLED === 'true') return
-    const result = await this.purgeWebhookPayloads()
-    if (result.done + result.failedDead > 0) {
-      this.logger.log(
-        `PII purge webhook payloads: done=${result.done} failed/dead=${result.failedDead}`,
-      )
-    }
+    await runScheduledJob('pii.purge', async () => {
+      if (process.env.PII_PURGE_DISABLED === '1' || process.env.PII_PURGE_DISABLED === 'true') return
+      const result = await this.purgeWebhookPayloads()
+      if (result.done + result.failedDead > 0) {
+        this.logger.log(
+          `PII purge webhook payloads: done=${result.done} failed/dead=${result.failedDead}`,
+        )
+      }
+    })
   }
 
   async purgeWebhookPayloads(now = new Date()) {

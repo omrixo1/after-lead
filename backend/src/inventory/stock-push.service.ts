@@ -4,6 +4,7 @@ import { StockSourceMode, type AppConnection, type Prisma } from '@prisma/client
 
 import { AppRegistry } from '../apps/core/app-registry'
 import { ConnectionsService } from '../apps/core/connections.service'
+import { runScheduledJob } from '../common/run-job'
 import { PrismaService } from '../prisma/prisma.service'
 import {
   pushKey,
@@ -281,24 +282,26 @@ export class StockPushService {
 
   @Cron('30 3 * * *')
   async nightlyReconcile(): Promise<void> {
-    const tenants = await this.prisma.appConnection.findMany({
-      where: { status: 'CONNECTED' },
-      distinct: ['tenantId'],
-      select: { tenantId: true },
-    })
-    for (const { tenantId } of tenants) {
-      const connections = await this.prisma.appConnection.findMany({
-        where: { tenantId, status: 'CONNECTED' },
-        select: { id: true, settings: true },
+    await runScheduledJob('stock.pushNightly', async () => {
+      const tenants = await this.prisma.appConnection.findMany({
+        where: { status: 'CONNECTED' },
+        distinct: ['tenantId'],
+        select: { tenantId: true },
       })
-      for (const connection of connections) {
-        if (!readStockPushConfig(connection.settings).enabled) continue
-        await this.pushConnectionNow(tenantId, connection.id, { force: true }).catch((err) => {
-          this.logger.warn(
-            `reconcile nuit ${connection.id}: ${err instanceof Error ? err.message : String(err)}`,
-          )
+      for (const { tenantId } of tenants) {
+        const connections = await this.prisma.appConnection.findMany({
+          where: { tenantId, status: 'CONNECTED' },
+          select: { id: true, settings: true },
         })
+        for (const connection of connections) {
+          if (!readStockPushConfig(connection.settings).enabled) continue
+          await this.pushConnectionNow(tenantId, connection.id, { force: true }).catch((err) => {
+            this.logger.warn(
+              `reconcile nuit ${connection.id}: ${err instanceof Error ? err.message : String(err)}`,
+            )
+          })
+        }
       }
-    }
+    })
   }
 }

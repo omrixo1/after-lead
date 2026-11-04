@@ -1,6 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common'
 import { Interval } from '@nestjs/schedule'
 
+import { runScheduledJob } from '../../common/run-job'
 import { PrismaService } from '../../prisma/prisma.service'
 import { ShipperService } from './shipper.service'
 
@@ -15,22 +16,30 @@ export class ShipperCron {
 
   @Interval(10 * 60_000)
   async stock() {
-    await this.each(async (id) => this.shipper.syncStock(id))
+    await runScheduledJob('shipper.stock', async () => {
+      await this.each(async (id) => this.shipper.syncStock(id))
+    })
   }
 
   @Interval(15 * 60_000)
   async reconcile() {
-    await this.each(async (id) => this.shipper.reconcileOpen(id))
+    await runScheduledJob('shipper.reconcile', async () => {
+      await this.each(async (id) => this.shipper.reconcileOpen(id))
+    })
   }
 
   @Interval(60 * 60_000)
   async webhooks() {
-    await this.each(async (id) => this.shipper.ensureWebhooksActive(id))
+    await runScheduledJob('shipper.webhooks', async () => {
+      await this.each(async (id) => this.shipper.ensureWebhooksActive(id))
+    })
   }
 
   @Interval(7 * 24 * 60 * 60_000)
   async divisions() {
-    await this.each(async (id) => this.shipper.refreshDivisions(id))
+    await runScheduledJob('shipper.divisions', async () => {
+      await this.each(async (id) => this.shipper.refreshDivisions(id))
+    })
   }
 
   private async each(fn: (accountId: string, tenantId: string) => Promise<unknown>) {

@@ -3,6 +3,7 @@ import { Cron } from '@nestjs/schedule'
 import { OrderStatus } from '@prisma/client'
 
 import { lifecycleStatus } from '../apps/core/lifecycle'
+import { runScheduledJob } from '../common/run-job'
 import { PrismaService } from '../prisma/prisma.service'
 import { appendOrderEvents, productIdsFromLines } from './order-domain-events'
 import type { StoredOrderLine } from '../inventory/inventory.types'
@@ -15,8 +16,10 @@ export class OrderSlaScheduler {
 
   @Cron('0 * * * * *')
   async tick() {
-    await this.emitBreaches().catch((err) => {
-      this.logger.warn(`sla: ${err instanceof Error ? err.message : String(err)}`)
+    await runScheduledJob('order.sla', async () => {
+      await this.emitBreaches().catch((err) => {
+        this.logger.warn(`sla: ${err instanceof Error ? err.message : String(err)}`)
+      })
     })
   }
 
@@ -42,20 +45,36 @@ export class OrderSlaScheduler {
     })
     let emitted = 0
     const now = Date.now()
-    for (const row of open) {
-      if (row.order.status !== row.toStatus) continue
+    const candidates = open.filter((row) => {
+      if (row.order.status !== row.toStatus) return false
+      const slaHours = lifecycleStatus(row.toStatus)?.slaHours
+      if (slaHours == null) return false
+      return now - row.enteredAt.getTime() >= slaHours * 3_600_000
+    })
+    if (!candidates.length) return 0
+
+    // One query instead of N+1 findFirst per open history row.
+    const priors = await this.prisma.orderEvent.findMany({
+      where: {
+        type: 'order.sla_breached',
+        orderId: { in: [...new Set(candidates.map((c) => c.orderId))] },
+      },
+      select: { orderId: true, payload: true },
+      take: 5_000,
+    })
+    const priorHistoryIds = new Set<string>()
+    for (const p of priors) {
+      const historyId =
+        p.payload && typeof p.payload === 'object' && !Array.isArray(p.payload)
+          ? (p.payload as { historyId?: unknown }).historyId
+          : undefined
+      if (typeof historyId === 'string') priorHistoryIds.add(historyId)
+    }
+
+    for (const row of candidates) {
+      if (priorHistoryIds.has(row.id)) continue
       const slaHours = lifecycleStatus(row.toStatus)?.slaHours
       if (slaHours == null) continue
-      if (now - row.enteredAt.getTime() < slaHours * 3_600_000) continue
-      const prior = await this.prisma.orderEvent.findFirst({
-        where: {
-          orderId: row.orderId,
-          type: 'order.sla_breached',
-          payload: { path: ['historyId'], equals: row.id },
-        },
-        select: { id: true },
-      })
-      if (prior) continue
       const lines = (Array.isArray(row.order.lines) ? row.order.lines : []) as StoredOrderLine[]
       await appendOrderEvents(this.prisma, [
         {

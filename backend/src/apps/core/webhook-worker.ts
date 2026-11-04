@@ -12,6 +12,7 @@ import { ConnectionsService } from './connections.service'
 import { OrderIngestService, type OrderUpsertResult } from './order-ingest.service'
 import { isProviderAuthError } from './provider-auth-error'
 import { ReconcileService } from './reconcile.service'
+import { runScheduledJob } from '../../common/run-job'
 import { markWebhookDone, markWebhookEmitted } from './webhook-timeline'
 
 export const WEBHOOK_MAX_ATTEMPTS = 5
@@ -210,44 +211,48 @@ export class WebhookWorker {
   }
 
   /**
-   * Toutes les 10 s — claim PENDING + reclaim PROCESSING stuck (> 2 min),
+   * Toutes les 30 s — claim PENDING + reclaim PROCESSING stuck (> 2 min),
    * FOR UPDATE SKIP LOCKED (fallback crashes / kicks ratés).
    */
-  @Cron(CronExpression.EVERY_10_SECONDS)
+  @Cron(CronExpression.EVERY_30_SECONDS)
   async drain() {
-    // Contexte NestFactory.createApplicationContext (scripts E2E) : pas de drain
-    // pour éviter la course avec le Nest HTTP qui reçoit les webhooks.
-    if (process.env.E2E_SKIP_WEBHOOK_BOOT === '1') return
-    if (this.busy) return
-    this.busy = true
-    try {
-      for (let i = 0; i < 20; i += 1) {
-        const claimed = await this.claimOne()
-        if (!claimed) break
-        await this.processClaimed(claimed)
+    await runScheduledJob('webhook.drain', async () => {
+      // Contexte NestFactory.createApplicationContext (scripts E2E) : pas de drain
+      // pour éviter la course avec le Nest HTTP qui reçoit les webhooks.
+      if (process.env.E2E_SKIP_WEBHOOK_BOOT === '1') return
+      if (this.busy) return
+      this.busy = true
+      try {
+        for (let i = 0; i < 20; i += 1) {
+          const claimed = await this.claimOne()
+          if (!claimed) break
+          await this.processClaimed(claimed)
+        }
+      } finally {
+        this.busy = false
       }
-    } finally {
-      this.busy = false
-    }
+    })
   }
 
   /** Réconciliation 5 min — watermark par connexion (voir ReconcileService). */
   @Cron(CronExpression.EVERY_5_MINUTES)
   async reconcile() {
-    if (process.env.RECONCILE_DISABLED === 'true' || process.env.RECONCILE_DISABLED === '1') {
-      this.logger.debug('Reconcile skipped (RECONCILE_DISABLED)')
-      return
-    }
-    const connections = await this.prisma.appConnection.findMany({
-      where: { status: 'CONNECTED' },
-    })
-    for (const connection of connections) {
-      try {
-        await this.reconcileService.reconcileConnection(connection)
-      } catch {
-        // erreurs déjà journalisées / lastReconcileError
+    await runScheduledJob('webhook.reconcile', async () => {
+      if (process.env.RECONCILE_DISABLED === 'true' || process.env.RECONCILE_DISABLED === '1') {
+        this.logger.debug('Reconcile skipped (RECONCILE_DISABLED)')
+        return
       }
-    }
+      const connections = await this.prisma.appConnection.findMany({
+        where: { status: 'CONNECTED' },
+      })
+      for (const connection of connections) {
+        try {
+          await this.reconcileService.reconcileConnection(connection)
+        } catch {
+          // erreurs déjà journalisées / lastReconcileError
+        }
+      }
+    })
   }
 
   /**

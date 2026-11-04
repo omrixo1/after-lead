@@ -1,6 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common'
 import { Cron } from '@nestjs/schedule'
 
+import { runScheduledJob } from '../../common/run-job'
 import { StockService } from '../../inventory/stock.service'
 
 /**
@@ -16,17 +17,19 @@ export class AwaitingStockPromoteCron {
 
   @Cron('*/5 * * * *')
   async tick() {
-    try {
-      const res = await this.stock.promoteAwaitingStockFifoAllTenants()
-      if (res.promoted > 0) {
-        this.logger.log(
-          `Promo FIFO attente stock : ${res.promoted} commande(s) sur ${res.tenants} tenant(s)`,
+    await runScheduledJob('stock.promoteAwaiting', async () => {
+      try {
+        const res = await this.stock.promoteAwaitingStockFifoAllTenants()
+        if (res.promoted > 0) {
+          this.logger.log(
+            `Promo FIFO attente stock : ${res.promoted} commande(s) sur ${res.tenants} tenant(s)`,
+          )
+        }
+      } catch (err) {
+        this.logger.warn(
+          `Promo FIFO attente stock en échec : ${err instanceof Error ? err.message : err}`,
         )
       }
-    } catch (err) {
-      this.logger.warn(
-        `Promo FIFO attente stock en échec : ${err instanceof Error ? err.message : err}`,
-      )
-    }
+    })
   }
 }
