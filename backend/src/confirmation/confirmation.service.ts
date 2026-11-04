@@ -632,6 +632,15 @@ export class ConfirmationService {
         continue
       }
 
+      if (outcome === 'confirmed') {
+        const lines = Array.isArray(order.lines) ? order.lines : []
+        if (lines.length === 0) {
+          throw new BadRequestException(
+            'Panier vide : ajoutez au moins un produit avant de confirmer',
+          )
+        }
+      }
+
       const planned = this.planOutcome({
         outcome,
         reason: args.reason,

@@ -26,19 +26,23 @@ export const dt = {
   line: 'border-neutral-100 dark:border-white/[0.06]',
   headerLine: 'border-neutral-200 dark:border-white/[0.08]',
   hover: 'hover:bg-neutral-50 dark:hover:bg-neutral-900/60',
-  selected: 'bg-blue-500/[0.06] dark:bg-blue-400/[0.08]',
+  /** Teinte opaque (color-mix) — évite le trou blanc / le bleed sous sticky. */
+  selected:
+    'bg-[color-mix(in_srgb,#3b82f6_6%,white)] dark:bg-[color-mix(in_srgb,#60a5fa_8%,#171717)]',
+  selectedHover:
+    'hover:bg-[color-mix(in_srgb,#3b82f6_9%,white)] dark:hover:bg-[color-mix(in_srgb,#60a5fa_12%,#171717)]',
   surface: 'bg-white dark:bg-neutral-900',
   headerBg:
     'bg-white/85 backdrop-blur-md dark:bg-neutral-900/85 supports-[backdrop-filter]:bg-white/75 dark:supports-[backdrop-filter]:bg-neutral-900/75',
   count: 'bg-neutral-100 text-neutral-600 dark:bg-neutral-800 dark:text-neutral-300',
   /**
-   * Fond opaque obligatoire (pas bg-inherit) : sinon le scroll horizontal
-   * fait apparaître le texte des colonnes sous les sticky.
+   * Fond opaque obligatoire (pas bg-inherit / pas d’alpha seul) : sinon le
+   * scroll horizontal fait apparaître le texte des colonnes sous les sticky.
    * group-* aligne hover / sélection / focus avec la ligne.
-   * Pas de divider vertical (ombre) — la sticky reste invisible.
+   * selected doit gagner sur hover (sinon case sticky grise ≠ reste de ligne bleue).
    */
   stickyCell:
-    'sticky z-[2] bg-white dark:bg-neutral-900 group-hover:bg-neutral-50 dark:group-hover:bg-neutral-900/60 group-data-[state=selected]:bg-blue-500/[0.06] dark:group-data-[state=selected]:bg-blue-400/[0.08] group-focus-visible:bg-neutral-50 dark:group-focus-visible:bg-neutral-900/60',
+    'sticky z-[2] bg-white dark:bg-neutral-900 group-hover:bg-neutral-50 dark:group-hover:bg-neutral-900/60 group-focus-visible:bg-neutral-50 dark:group-focus-visible:bg-neutral-900/60 group-data-[state=selected]:bg-[color-mix(in_srgb,#3b82f6_6%,white)] dark:group-data-[state=selected]:bg-[color-mix(in_srgb,#60a5fa_8%,#171717)] group-data-[state=selected]:group-hover:bg-[color-mix(in_srgb,#3b82f6_9%,white)] dark:group-data-[state=selected]:group-hover:bg-[color-mix(in_srgb,#60a5fa_12%,#171717)] group-data-[state=selected]:group-focus-visible:bg-[color-mix(in_srgb,#3b82f6_6%,white)] dark:group-data-[state=selected]:group-focus-visible:bg-[color-mix(in_srgb,#60a5fa_8%,#171717)]',
 } as const
 
 /** Soft status map (10% bg / 25% border) — préférer StatusPill. */

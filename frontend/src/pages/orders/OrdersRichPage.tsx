@@ -1120,7 +1120,10 @@ export function OrdersRichPage() {
       if (!token) return
       if (!opts?.silent) setReloading(true)
       try {
-        const statusParam = stageToApiStatus(stage)
+        // Workflow custom : l’étape (stageId) est la source de vérité.
+        // Ne pas AND avec status (sinon compteur byStage ≠ liste, ex. 3 vs 25 « En attente »).
+        const workflowStageId = searchParams.get('stageId') || undefined
+        const statusParam = workflowStageId ? undefined : stageToApiStatus(stage)
         const filterParams = {
           boutiqueId: boutiqueId !== 'all' ? boutiqueId : undefined,
           salesChannelId: salesChannelId !== 'all' ? salesChannelId : undefined,
@@ -1133,7 +1136,7 @@ export function OrdersRichPage() {
           fetchOrders(token, {
             ...filterParams,
             status: statusParam,
-            stageId: searchParams.get('stageId') || undefined,
+            stageId: workflowStageId,
             stockKind: stage === 'stock' && stockKind !== 'all' ? stockKind : undefined,
             page: pageIndex + 1,
             pageSize,
@@ -1995,9 +1998,11 @@ export function OrdersRichPage() {
   async function resolveSelectedIds(): Promise<string[]> {
     if (!token) return []
     if (selectAllMatching && (stage === 'confirmed' || stage === 'packing' || stage === 'ready')) {
-      const statusParam = stageToApiStatus(stage)
+      const workflowStageId = searchParams.get('stageId') || undefined
+      const statusParam = workflowStageId ? undefined : stageToApiStatus(stage)
       const res = await fetchOrderIds(token, {
         status: statusParam,
+        stageId: workflowStageId,
         boutiqueId: boutiqueId !== 'all' ? boutiqueId : undefined,
         salesChannelId: salesChannelId !== 'all' ? salesChannelId : undefined,
         governorate: city !== 'all' ? city : undefined,
@@ -2549,9 +2554,11 @@ export function OrdersRichPage() {
     if (!token) return
     setShipBusy(true)
     try {
-      const statusParam = stageToApiStatus(stage)
+      const workflowStageId = searchParams.get('stageId') || undefined
+      const statusParam = workflowStageId ? undefined : stageToApiStatus(stage)
       const res = await fetchOrderIds(token, {
         status: statusParam,
+        stageId: workflowStageId,
         boutiqueId: boutiqueId !== 'all' ? boutiqueId : undefined,
         salesChannelId: salesChannelId !== 'all' ? salesChannelId : undefined,
         governorate: city !== 'all' ? city : undefined,
@@ -3747,8 +3754,12 @@ export function OrdersRichPage() {
                     ) : col.id === 'status' ? (
                       <div className="flex flex-wrap items-center gap-1">
                         <OrderStatusPill
-                          label={order.stageName || t(STATUS_KEY[order.status])}
-                          title={t(STATUS_KEY[order.status])}
+                          label={t(STATUS_KEY[order.status])}
+                          title={
+                            order.stageName && order.stageName !== t(STATUS_KEY[order.status])
+                              ? `${t(STATUS_KEY[order.status])} · ${order.stageName}`
+                              : t(STATUS_KEY[order.status])
+                          }
                           color={order.stageColor}
                           tone={STATUS_TONE[order.status]}
                           icon={order.status === 'paid' ? 'check' : undefined}

@@ -55,9 +55,6 @@ const UiGalleryPage = lazy(() =>
 const ReturnsPage = lazy(() =>
   import('@/pages/orders/ReturnsPage').then((m) => ({ default: m.ReturnsPage })),
 )
-const ManifestsPage = lazy(() =>
-  import('@/pages/orders/ManifestsPage').then((m) => ({ default: m.ManifestsPage })),
-)
 const LotsPage = lazy(() =>
   import('@/pages/orders/LotsPage').then((m) => ({ default: m.LotsPage })),
 )
@@ -622,9 +619,10 @@ const router = createBrowserRouter([
               {
                 path: 'orders/manifests',
                 element: (
-                  <PermissionGate anyOf={['manifests.view']}>
+                  <PermissionGate anyOf={['manifests.view', 'delivery.view', 'orders.view']}>
                     <LazyOutlet fallback={<TableRouteFallback />}>
-                      <ManifestsPage />
+                      {/* Un seul concept : l’ex-LotsPage devient la page Manifestes. */}
+                      <LotsPage />
                     </LazyOutlet>
                   </PermissionGate>
                 ),

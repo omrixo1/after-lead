@@ -448,6 +448,8 @@ function DecisionPanel(props: {
   active: boolean
   copied: boolean
   willAwaitStock: boolean
+  /** Panier sans lignes : Confirmer désactivé. */
+  basketEmpty?: boolean
   chipPanel: ChipPanel
   onChipPanelChange: (p: ChipPanel) => void
   recallMenuOpen: boolean
@@ -479,11 +481,13 @@ function DecisionPanel(props: {
     active,
     copied,
     willAwaitStock,
+    basketEmpty = false,
     chipPanel,
     onChipPanelChange,
     onOutcome,
   } = props
   const disabled = busy || !active
+  const confirmDisabled = disabled || basketEmpty
   const outcomeBtn =
     'inline-flex h-14 items-center justify-center gap-1.5 rounded-lg px-2 text-[14px] font-medium transition-colors disabled:opacity-50'
 
@@ -546,11 +550,17 @@ function DecisionPanel(props: {
           Résultat de l’appel
         </p>
 
-        <DropdownMenu open={props.statusMenuOpen} onOpenChange={props.onStatusMenuChange}>
+        <DropdownMenu
+          open={props.statusMenuOpen}
+          onOpenChange={(open) => {
+            if (open && basketEmpty) return
+            props.onStatusMenuChange(open)
+          }}
+        >
           <DropdownMenuTrigger asChild>
             <button
               type="button"
-              disabled={disabled}
+              disabled={confirmDisabled}
               aria-label="Confirmer : choisir le statut"
               className={cn(
                 'inline-flex h-16 w-full items-center justify-center gap-1.5 rounded-lg px-3 text-[16px] font-semibold text-white transition-colors disabled:opacity-50',
@@ -560,7 +570,13 @@ function DecisionPanel(props: {
                     ? 'ring-2 ring-amber-300 ring-offset-1 dark:ring-offset-neutral-900'
                     : 'ring-2 ring-emerald-300 ring-offset-1 dark:ring-offset-neutral-900'),
               )}
-              title={willAwaitStock ? 'Stock insuffisant → Attente stock' : 'Confirmer (C ou Entrée)'}
+              title={
+                basketEmpty
+                  ? 'Panier vide — ajoutez un produit pour confirmer'
+                  : willAwaitStock
+                    ? 'Stock insuffisant → Attente stock'
+                    : 'Confirmer (C ou Entrée)'
+              }
             >
               {props.okFlash ? (
                 <motion.span
@@ -1277,6 +1293,9 @@ export function ConfirmationQueuePage() {
     },
   ) {
     await run(async () => {
+      if (outcome === 'confirmed' && (!order || order.lines.length === 0)) {
+        throw new Error('Panier vide : ajoutez au moins un produit avant de confirmer')
+      }
       const orderIds =
         includeRelated && order
           ? [order.id, ...(order.relatedOrders ?? []).map((r) => r.id)]
@@ -1643,6 +1662,7 @@ export function ConfirmationQueuePage() {
         return
       }
       if (inField || !order || state?.state !== 'ACTIVE' || busy) return
+      const basketEmpty = order.lines.length === 0
 
       // Menu ouvert (statut / rappel) ou motifs affichés : 1–7 choisit l’option.
       if (
@@ -1652,6 +1672,7 @@ export function ConfirmationQueuePage() {
         e.preventDefault()
         const n = Number(e.key)
         if (statusMenuOpen) {
+          if (basketEmpty) return
           const opt = CONFIRM_STATUS_OPTIONS[n - 1]
           if (opt) void onOutcome('confirmed', { confirmStatus: opt.id })
         } else if (recallMenuOpen) {
@@ -1668,6 +1689,7 @@ export function ConfirmationQueuePage() {
       // (menu ouvert : Entrée est laissé au menu pour valider l’item focalisé).
       if (e.key === 'Enter') {
         if (statusMenuOpen) return
+        if (basketEmpty) return
         e.preventDefault()
         setStatusMenuOpen(true)
         setRecallMenuOpen(false)
@@ -1677,6 +1699,7 @@ export function ConfirmationQueuePage() {
       }
       const k = e.key.toLowerCase()
       if (k === 'c') {
+        if (basketEmpty) return
         e.preventDefault()
         setStatusMenuOpen((v) => !v)
         setRecallMenuOpen(false)
@@ -2241,6 +2264,16 @@ export function ConfirmationQueuePage() {
                 <h3 className={cn('mb-1 text-[11px] font-medium uppercase tracking-[0.06em]', dt.secondary)}>
                   Produits
                 </h3>
+                {order.lines.length === 0 ? (
+                  <div className="mb-2 rounded-lg border border-dashed border-amber-300/80 bg-amber-50/80 px-3 py-3 dark:border-amber-500/30 dark:bg-amber-950/30">
+                    <p className="text-[13px] font-medium text-amber-950 dark:text-amber-100">
+                      Panier vide
+                    </p>
+                    <p className="mt-0.5 text-[12px] leading-snug text-amber-900/80 dark:text-amber-200/80">
+                      Ajoutez au moins un produit pour pouvoir confirmer la commande.
+                    </p>
+                  </div>
+                ) : null}
                 <ul className="divide-y divide-neutral-100 dark:divide-white/[0.06]">
                   {order.lines.map((line, i) => {
                     const stock = stockPreview?.lines.find((l) => l.index === i)
@@ -2680,6 +2713,7 @@ export function ConfirmationQueuePage() {
               active={active}
               copied={copied}
               willAwaitStock={Boolean(stockPreview?.willAwaitStock)}
+              basketEmpty={order.lines.length === 0}
               chipPanel={chipPanel}
               onChipPanelChange={setChipPanel}
               recallMenuOpen={recallMenuOpen && !mobileSheet}
@@ -2708,7 +2742,12 @@ export function ConfirmationQueuePage() {
             <div className="grid grid-cols-[1.3fr_1.15fr_1.2fr_1.05fr_0.72fr] gap-1.5">
               <button
                 type="button"
-                disabled={busy || !active}
+                disabled={busy || !active || order.lines.length === 0}
+                title={
+                  order.lines.length === 0
+                    ? 'Panier vide — ajoutez un produit pour confirmer'
+                    : undefined
+                }
                 onClick={() => void onOutcome('confirmed')}
                 className={cn(
                   'inline-flex h-12 min-w-0 items-center justify-center gap-1 rounded-lg px-1 text-[13px] font-semibold text-white disabled:opacity-50',
@@ -2795,6 +2834,7 @@ export function ConfirmationQueuePage() {
                 active={active}
                 copied={copied}
                 willAwaitStock={Boolean(stockPreview?.willAwaitStock)}
+                basketEmpty={order.lines.length === 0}
                 chipPanel={chipPanel}
                 onChipPanelChange={setChipPanel}
                 recallMenuOpen={recallMenuOpen && mobileSheet}

@@ -53,20 +53,15 @@ export const ORDERS_NAV: MerchantNavItem[] = [
   },
 ]
 
-/** Expédition — lots / manifestes / retours. */
+/** Expédition — manifeste unique (ex-lots) + retours. */
 export const SHIPPING_NAV: MerchantNavItem[] = [
-  {
-    id: 'shipping.lots',
-    to: '/app/orders/lots',
-    labelKey: 'nav.orders.lots',
-    viewPermission: 'delivery.view',
-    requireLots: true,
-  },
   {
     id: 'shipping.manifests',
     to: '/app/orders/manifests',
     labelKey: 'nav.orders.manifests',
     viewPermission: 'manifests.view',
+    // Visible dès que les regroupements colis sont activés (réglage ex-lots).
+    requireLots: true,
   },
   {
     id: 'shipping.returns',

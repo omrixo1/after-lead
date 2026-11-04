@@ -170,8 +170,9 @@ export function DataTableRow({
       className={cn(
         'group relative cursor-pointer bg-white outline-none transition-colors duration-[120ms] ease-out [&>td]:border-b [&>td]:border-neutral-100 focus-visible:bg-neutral-50 focus-visible:ring-2 focus-visible:ring-neutral-300 focus-visible:ring-inset dark:bg-neutral-900 dark:[&>td]:border-white/[0.06] dark:focus-visible:bg-neutral-900/60 dark:focus-visible:ring-neutral-600',
         sizes.row,
-        dt.hover,
+        !selected && dt.hover,
         selected && dt.selected,
+        selected && dt.selectedHover,
         selected &&
           'before:pointer-events-none before:absolute before:inset-y-0 before:start-0 before:z-[3] before:w-0.5 before:bg-blue-600 dark:before:bg-blue-400',
         className,
