@@ -86,21 +86,48 @@ jobs:
             echo "=== Prisma migrate deploy (before any restart) ==="
             # Mount backend/ — Prisma lit .env (pas docker --env-file → P1013).
             # No-op si rien de pending (ex. 20261101140000 déjà appliquée).
-            # En cas d’échec : abort ICI — services courants restent up.
-            if ! scripts/prod/migrate-db.sh; then
+            # EMAXCONNSESSION (session pooler full) → retry up to 3 times, 20s apart.
+            # Autre échec / retries épuisés : abort ICI — services courants restent up.
+            migrate_ok=0
+            migrate_max_attempts=4
+            migrate_attempt=1
+            while [ "$migrate_attempt" -le "$migrate_max_attempts" ]; do
+              echo "=== migrate deploy attempt ${migrate_attempt}/${migrate_max_attempts} ==="
+              migrate_log="$(mktemp)"
+              set +e
+              scripts/prod/migrate-db.sh >"$migrate_log" 2>&1
+              migrate_rc=$?
+              set -e
+              cat "$migrate_log"
+              if [ "$migrate_rc" -eq 0 ]; then
+                migrate_ok=1
+                rm -f "$migrate_log"
+                break
+              fi
+              if grep -q 'EMAXCONNSESSION' "$migrate_log" && [ "$migrate_attempt" -lt "$migrate_max_attempts" ]; then
+                echo "EMAXCONNSESSION — waiting 20s before retry (${migrate_attempt}/${migrate_max_attempts})" >&2
+                rm -f "$migrate_log"
+                sleep 20
+                migrate_attempt=$((migrate_attempt + 1))
+                continue
+              fi
+              rm -f "$migrate_log"
               echo "ERREUR : migrate deploy a échoué — abort, aucun restart" >&2
               {
                 echo "## AfterLead deploy (FAILED → migrate)"
                 echo "- Commit: \`$SHORT_SHA\`"
                 echo "- Backup: $([ "$backup_ok" -eq 1 ] && echo OK || echo failed)"
-                echo "- Migrations: FAILED (services not restarted)"
+                echo "- Migrations: FAILED (attempt ${migrate_attempt}/${migrate_max_attempts}; services not restarted)"
               } | tee /tmp/afterlead-deploy-summary.md
               echo "GITHUB_SUMMARY_BEGIN"
               cat /tmp/afterlead-deploy-summary.md
               echo "GITHUB_SUMMARY_END"
               exit 1
+            done
+            if [ "$migrate_ok" -ne 1 ]; then
+              echo "ERREUR : migrate deploy a échoué après retries — abort" >&2
+              exit 1
             fi
-            migrate_ok=1
 
             declare -A OLD_IMG
             for svc in "${SERVICES[@]}"; do

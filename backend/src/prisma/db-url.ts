@@ -100,6 +100,15 @@ export function describeDatabaseMode(url: string | undefined): {
   return { mode, ...parsed }
 }
 
+/** Prod Nest should use transaction pooler :6543 — :5432 is migrate/backup only. */
+export function shouldWarnProdRuntimeOnSessionPort(
+  nodeEnv: string | undefined,
+  runtimeUrl: string | undefined,
+): boolean {
+  if ((nodeEnv || 'development').toLowerCase() !== 'production') return false
+  return parseDatabaseUrl(runtimeUrl).port === '5432'
+}
+
 /**
  * Dev/test : refuse une DB distante sauf ALLOW_REMOTE_DB=1.
  * Production : autorise (Supabase VPS).

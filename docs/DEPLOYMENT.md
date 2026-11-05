@@ -46,6 +46,41 @@ cp .env.production.example .env   # puis renseigner VITE_TURNSTILE_SITE_KEY
 
 Génère `JWT_SECRET`, `APP_CREDENTIALS_ENCRYPTION_KEY`, `OAUTH_STATE_SECRET`.
 Le script refuse d’écraser un fichier existant.
+## Postgres / Supabase poolers (prod)
+
+Sur le VPS, `backend/.env` doit séparer **runtime Nest** et **migrate/backup** :
+
+| Variable | Port / mode | Usage |
+|----------|-------------|--------|
+| `DATABASE_URL` | Transaction pooler `:6543` + `pgbouncer=true&connection_limit=10` | Nest runtime (long-lived) |
+| `DIRECT_URL` | Session pooler `:5432` | Migrations + backup/restore only |
+| `PRISMA_USE_DIRECT_URL` | `0` | Nest must **not** prefer `DIRECT_URL` at runtime |
+
+Exemple (mots de passe / project ref à substituer) :
+
+```bash
+# Runtime — transaction pooler (pgbouncer)
+DATABASE_URL="postgresql://postgres.<ref>:<pwd>@aws-0-<region>.pooler.supabase.com:6543/postgres?pgbouncer=true&connection_limit=10"
+# Migrations / backup — session pooler
+DIRECT_URL="postgresql://postgres.<ref>:<pwd>@aws-0-<region>.pooler.supabase.com:5432/postgres"
+PRISMA_USE_DIRECT_URL=0
+```
+
+**Pourquoi :** le session pooler (`:5432`) plafonne ~15 clients (`EMAXCONNSESSION`).
+Si Nest tourne dessus, `migrate deploy` (et le backup) n’obtiennent plus de
+slot. Le transaction pooler `:6543` est fait pour beaucoup de connexions
+courtes ; Prisma migrate / `pg_dump` restent sur `DIRECT_URL` (session).
+
+Au démarrage, si `NODE_ENV=production` et que l’URL runtime utilise le port
+`5432`, l’API log un **warning** (mauvaise config).
+
+Les **transactions interactives** Prisma (ex. publish layout WMS) ne marchent
+pas sur le transaction pooler : Nest les exécute via `DIRECT_URL` (session)
+tout en gardant le reste du trafic sur `:6543`.
+
+`scripts/prod/migrate-db.sh` et `backup-db.sh` lisent `backend/.env` (Prisma
+`directUrl` / extraction URL) — pas `docker --env-file`.
+
 ## Migrations (automatiques dans le deploy)
 
 Le workflow `.github/workflows/deploy.yml` applique les migrations **après
@@ -55,6 +90,8 @@ le backup et avant tout restart** :
    `backend/prisma/migrations/`).
 2. `scripts/prod/migrate-db.sh` → one-shot `node:20-alpine` +
    `prisma@6.19.3`, **`migrate deploy` uniquement**.
+   En cas d’`EMAXCONNSESSION`, le workflow **retente 3 fois** avec 20 s
+   d’attente avant d’abandonner.
 3. Build images → recreate sélective → health (rollback si fail).
 
 **Pas de `docker --env-file`** : Docker garde les guillemets du `.env` et
@@ -63,10 +100,10 @@ laisse Prisma charger `.env` via dotenv (même idée que
 `backup-db.sh`, qui extrait l’URL en retirant les guillemets — il n’utilise
 pas non plus `--env-file`).
 
-Si `migrate deploy` échoue : le job s’arrête, **aucun service n’est
-redémarré**, les conteneurs courants restent en ligne. Si rien n’est
-pending (ex. `20261101140000_mobile_staff_foundation` déjà à 106/106),
-l’étape est un **no-op** réussi.
+Si `migrate deploy` échoue (hors retries `EMAXCONNSESSION` épuisés) : le job
+s’arrête, **aucun service n’est redémarré**, les conteneurs courants restent
+en ligne. Si rien n’est pending (ex. migration déjà appliquée), l’étape est
+un **no-op** réussi.
 
 Interdit en prod : `migrate dev`, `migrate reset`, `db push`, et tout
 contenu de `migrations_pending/`.

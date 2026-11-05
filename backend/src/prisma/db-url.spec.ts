@@ -4,6 +4,7 @@ import {
   describeDatabaseMode,
   extractSupabaseProjectRef,
   isLocalDbHost,
+  shouldWarnProdRuntimeOnSessionPort,
 } from './db-url'
 
 describe('db-url guards', () => {
@@ -76,6 +77,16 @@ describe('db-url guards', () => {
     expect(isLocalDbHost('127.0.0.1')).toBe(true)
     expect(isLocalDbHost('localhost')).toBe(true)
     expect(isLocalDbHost('pooler.supabase.com')).toBe(false)
+  })
+
+  it('shouldWarnProdRuntimeOnSessionPort only in production on :5432', () => {
+    const session =
+      'postgresql://u:p@aws-0-eu-west-1.pooler.supabase.com:5432/postgres'
+    const txn =
+      'postgresql://u:p@aws-0-eu-west-1.pooler.supabase.com:6543/postgres?pgbouncer=true'
+    expect(shouldWarnProdRuntimeOnSessionPort('production', session)).toBe(true)
+    expect(shouldWarnProdRuntimeOnSessionPort('production', txn)).toBe(false)
+    expect(shouldWarnProdRuntimeOnSessionPort('development', session)).toBe(false)
   })
 
   it('extractSupabaseProjectRef from pooler user / db host', () => {
