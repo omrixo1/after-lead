@@ -28,14 +28,15 @@ import {
 import { HomePageSkeleton } from '@/components/skeletons/page-skeletons'
 import { useAuth } from '@/auth/auth-context'
 import {
-  fetchDashboardOverview,
   type DashboardDateBase,
   type DashboardOverview,
   type DashboardPreset,
 } from '@/lib/dashboard-api'
+import { useDashboardOverviewQuery } from '@/lib/dashboard-queries'
 import { useI18n, type MessageKey } from '@/lib/i18n'
 import { moneyLabel } from '@/lib/orders-api'
 import { formatRelativeAgo } from '@/lib/relative-ago'
+import { useQueryScope } from '@/lib/use-query-scope'
 import { cn } from '@/lib/utils'
 
 const PRESETS: DashboardPreset[] = ['today', '7d', '30d', 'month', 'lastMonth', 'custom']
@@ -206,6 +207,7 @@ type AgentSortKey = 'name' | 'calls' | 'confirmed' | 'cancelled' | 'unreachable'
 export function HomePage() {
   const { token } = useAuth()
   const { t, locale } = useI18n()
+  const queryScope = useQueryScope()
   const [preset, setPreset] = useState<DashboardPreset>('30d')
   const [dateBase, setDateBase] = useState<DashboardDateBase>('created')
   const [customFrom, setCustomFrom] = useState('')
@@ -213,44 +215,35 @@ export function HomePage() {
   const [memberIds, setMemberIds] = useState<string[]>([])
   const [shopId, setShopId] = useState<string | null>(null)
   const [channel, setChannel] = useState<string | null>(null)
-  const [data, setData] = useState<DashboardOverview | null>(null)
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState<string | null>(null)
   const [sortKey, setSortKey] = useState<AgentSortKey>('calls')
   const [sortDir, setSortDir] = useState<1 | -1>(-1)
+
+  const dashFilters = useMemo(
+    () => ({
+      preset,
+      from: customFrom || undefined,
+      to: customTo || undefined,
+      dateBase,
+      memberIds,
+      connectionId: shopId,
+      provider: channel,
+    }),
+    [preset, customFrom, customTo, dateBase, memberIds, shopId, channel],
+  )
+  const dashQ = useDashboardOverviewQuery(token, queryScope, dashFilters)
+  const data: DashboardOverview | null = dashQ.data ?? null
+  const loading = dashQ.isPending && !dashQ.data
+  const error = dashQ.isError ? t('home.error') : null
 
   const numFmt = useMemo(() => new Intl.NumberFormat(locale), [locale])
   const fmtMoney = useMemo(() => (n: number) => moneyLabel(n), [])
 
   const reload = useMemo(
     () => async () => {
-      if (!token) return
-      setLoading(true)
-      try {
-        const out = await fetchDashboardOverview(token, {
-          preset,
-          from: customFrom || undefined,
-          to: customTo || undefined,
-          dateBase,
-          memberIds,
-          connectionId: shopId,
-          provider: channel,
-        })
-        setData(out)
-        setError(null)
-      } catch {
-        setError(t('home.error'))
-      } finally {
-        setLoading(false)
-      }
+      await dashQ.refetch()
     },
-    [token, preset, customFrom, customTo, dateBase, memberIds, shopId, channel, t],
+    [dashQ],
   )
-
-  useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- chargement initial + à chaque changement de filtres
-    void reload()
-  }, [reload])
 
   // « Mis à jour il y a Xs » : horloge re-rendue chaque seconde.
   const [nowMs, setNowMs] = useState(() => Date.now())
