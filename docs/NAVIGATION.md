@@ -38,14 +38,23 @@ Ordre figé :
 | Retours | `/app/orders/returns` | `returns.view` |
 
 ### Entrepôt (si `wmsEnabled` ou rôle PREPARATEUR — shell entier pour PREPARATEUR)
+
+Section principale **Entrepôt** (`WAREHOUSE_NAV`). Avec plusieurs entrepôts, un
+sélecteur en haut de section mémorise le dernier choisi (`erp_wms_last_warehouse_id`).
+
 | Page | Route | Permission |
 |------|-------|------------|
-| Entrepôts & emplacements | `/app/products/locations` | `inventory.view` |
+| Carte (live map, défaut) | `/app/wms/map` → `/app/wms/warehouses/:id/layout?mode=live` | `wms.view` |
+| Plan (designer) | `/app/wms/layout` → `…/layout?mode=design` | `wms.layout` (managers) |
+| Emplacements | `/app/wms/locations` | `inventory.view` |
 | Rangement | `/app/wms/putaway` | `wms.putaway` |
-| Préparation | `/app/wms/pick` | `wms.pick` |
+| Préparation & vagues | `/app/wms/pick` | `wms.pick` |
 | Colisage | `/app/wms/pack` | `wms.pack` |
-| Déplacer | `/app/wms/move` | `wms.move` |
+| Comptages & ajustements | `/app/wms/move` | `wms.move` |
 | Étiquettes | `/app/wms/labels` | `wms.view` |
+
+**Redirects** : `/app/products/locations` → `/app/wms/locations` lorsque
+`wmsEnabled` ; sinon reste sous Produits.
 
 **Colisage unique** : le scan « En préparation » (Orders) et `/app/wms/pack`
 partagent `WmsPackPanel` (bordereau → checklist articles → lot si `lotsEnabled`).

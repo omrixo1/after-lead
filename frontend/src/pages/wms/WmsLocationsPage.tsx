@@ -1,6 +1,6 @@
-import { Navigate } from 'react-router-dom'
+import { LocationsPage } from '@/pages/products/LocationsPage'
 
-/** Ancienne route WMS — fusionnée dans Produits → Entrepôts & emplacements. */
+/** Canonical WMS locations route (was redirected to Products). */
 export function WmsLocationsPage() {
-  return <Navigate to="/app/products/locations" replace />
+  return <LocationsPage />
 }

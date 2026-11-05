@@ -76,9 +76,6 @@ const StockSyncPage = lazy(() =>
 const CategoriesPage = lazy(() =>
   import('@/pages/products/CategoriesPage').then((m) => ({ default: m.CategoriesPage })),
 )
-const LocationsPage = lazy(() =>
-  import('@/pages/products/LocationsPage').then((m) => ({ default: m.LocationsPage })),
-)
 const WmsPickPage = lazy(() =>
   import('@/pages/wms/WmsPickPage').then((m) => ({ default: m.WmsPickPage })),
 )
@@ -93,6 +90,12 @@ const WmsPutawayPage = lazy(() =>
 )
 const WmsLocationsPage = lazy(() =>
   import('@/pages/wms/WmsLocationsPage').then((m) => ({ default: m.WmsLocationsPage })),
+)
+const LocationsRoute = lazy(() =>
+  import('@/pages/products/LocationsRoute').then((m) => ({ default: m.LocationsRoute })),
+)
+const WmsWarehouseRedirect = lazy(() =>
+  import('@/pages/wms/WmsWarehouseRedirect').then((m) => ({ default: m.WmsWarehouseRedirect })),
 )
 const WarehouseLayoutPage = lazy(() =>
   import('@/pages/wms/layout/WarehouseLayoutPage').then((m) => ({
@@ -719,7 +722,27 @@ const router = createBrowserRouter([
                 element: (
                   <PermissionGate anyOf={['inventory.view']}>
                     <LazyOutlet fallback={<TableRouteFallback />}>
-                      <LocationsPage />
+                      <LocationsRoute />
+                    </LazyOutlet>
+                  </PermissionGate>
+                ),
+              },
+              {
+                path: 'wms/map',
+                element: (
+                  <PermissionGate anyOf={['inventory.view', 'wms.view', 'wms.layout']}>
+                    <LazyOutlet fallback={<TableRouteFallback />}>
+                      <WmsWarehouseRedirect mode="live" />
+                    </LazyOutlet>
+                  </PermissionGate>
+                ),
+              },
+              {
+                path: 'wms/layout',
+                element: (
+                  <PermissionGate anyOf={['wms.layout', 'inventory.adjust']}>
+                    <LazyOutlet fallback={<TableRouteFallback />}>
+                      <WmsWarehouseRedirect mode="design" />
                     </LazyOutlet>
                   </PermissionGate>
                 ),
@@ -786,7 +809,13 @@ const router = createBrowserRouter([
               },
               {
                 path: 'wms/locations',
-                element: <WmsLocationsPage />,
+                element: (
+                  <PermissionGate anyOf={['inventory.view']}>
+                    <LazyOutlet fallback={<TableRouteFallback />}>
+                      <WmsLocationsPage />
+                    </LazyOutlet>
+                  </PermissionGate>
+                ),
               },
               {
                 path: 'wms/warehouses/:warehouseId/layout',

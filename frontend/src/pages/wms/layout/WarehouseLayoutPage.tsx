@@ -1,25 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { Link, useParams } from 'react-router-dom'
-import { Layer, Line, Rect, Stage, Text, Transformer } from 'react-konva'
+import { Link, useParams, useSearchParams } from 'react-router-dom'
+import { Group, Layer, Line, Rect, Stage, Text, Transformer } from 'react-konva'
 import type Konva from 'konva'
-import {
-  ArrowLeft,
-  Copy,
-  Grid3x3,
-  Redo2,
-  Save,
-  Sparkles,
-  Undo2,
-  ZoomIn,
-  ZoomOut,
-} from 'lucide-react'
 
 import {
   DEFAULT_LAYOUT_NAMING_RULE,
   LAYOUT_STORAGE_KINDS,
-  LAYOUT_STRUCTURE_KINDS,
   type LayoutElementDto,
-  type LayoutElementKind,
 } from '@afterlead/shared'
 import { Button } from '@afterlead/ui'
 
@@ -44,6 +31,7 @@ import {
 } from '@/lib/warehouse-layout-api'
 import { cn } from '@/lib/utils'
 import { useI18n } from '@/lib/i18n'
+import { writeLastWarehouseId } from '@/lib/wms-warehouse'
 import { fillFor } from '@/pages/wms/layout/layout-colors'
 import {
   LAYOUT_TEMPLATES,
@@ -55,28 +43,29 @@ import {
   elementFill,
   occupancyByLocation,
 } from '@/pages/wms/layout/live-occupancy'
+import {
+  ZONE_TYPES,
+  buildPaletteItems,
+  type PaletteItem,
+} from '@/pages/wms/layout/layout-palette-items'
+import {
+  DeleteElementButton,
+  DesignerPalette,
+  DesignerToolbar,
+  DesignerWizard,
+  EmptyCanvasCard,
+  InspectorSection,
+  LayoutRetryCard,
+  LayoutUnavailableCard,
+  LiveLegend,
+  LiveSearchBar,
+  StepperField,
+  WarehouseSettingsPanel,
+} from '@/pages/wms/layout/designer-chrome'
 
 const PX_PER_M = 40
 const SNAP = 0.25
-
-const ZONE_TYPES = [
-  'RECEIVING',
-  'QUALITY_CHECK',
-  'STORAGE',
-  'PICKING',
-  'PACKING',
-  'SHIPPING',
-  'RETURNS_QC',
-  'QUARANTINE',
-] as const
-
-type PaletteItem = {
-  kind: LayoutElementKind
-  zoneType?: string
-  label: string
-  defaultW: number
-  defaultH: number
-}
+const RULER = 28
 
 function newKey() {
   return `el-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`
@@ -86,29 +75,48 @@ function snap(v: number) {
   return Math.round(v / SNAP) * SNAP
 }
 
+function isMissingTablesError(msg: string) {
+  const m = msg.toLowerCase()
+  return (
+    m.includes('does not exist') ||
+    m.includes('warehouselayout') ||
+    m.includes('p2021') ||
+    m.includes('layout tables') ||
+    (m.includes('relation') && m.includes('exist'))
+  )
+}
+
 export function WarehouseLayoutPage() {
   const { warehouseId = '' } = useParams()
+  const [searchParams, setSearchParams] = useSearchParams()
   const { token } = useAuth()
   const { can } = useMyAccess(token)
   const { t } = useI18n()
   const canEdit = can('wms.layout') || can('inventory.adjust')
 
+  const modeParam = searchParams.get('mode')
+  const [viewMode, setViewMode] = useState<'design' | 'live'>(
+    modeParam === 'design' ? 'design' : 'live',
+  )
+
   const [whName, setWhName] = useState('')
   const [loading, setLoading] = useState(true)
+  const [loadKey, setLoadKey] = useState(0)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [layoutUnavailable, setLayoutUnavailable] = useState(false)
   const [namingRule, setNamingRule] = useState<string>(DEFAULT_LAYOUT_NAMING_RULE)
   const [widthM, setWidthM] = useState(20)
   const [heightM, setHeightM] = useState(15)
+  const [defaultBinCapacity, setDefaultBinCapacity] = useState(10)
   const [scale, setScale] = useState(1)
-  const [stagePos, setStagePos] = useState({ x: 40, y: 40 })
+  const [stagePos, setStagePos] = useState({ x: RULER + 16, y: RULER + 16 })
   const [selectedIds, setSelectedIds] = useState<string[]>([])
   const [previewCodes, setPreviewCodes] = useState<string[]>([])
   const [diffSummary, setDiffSummary] = useState<string | null>(null)
   const [publishing, setPublishing] = useState(false)
   const [showWizard, setShowWizard] = useState(false)
   const [wizardStep, setWizardStep] = useState(0)
-  const [viewMode, setViewMode] = useState<'design' | 'live'>('design')
   const [occupancyBins, setOccupancyBins] = useState<OccupancyBin[]>([])
   const [zoneFilter, setZoneFilter] = useState<string>('ALL')
   const [liveSearch, setLiveSearch] = useState('')
@@ -121,7 +129,19 @@ export function WarehouseLayoutPage() {
     ReturnType<typeof fetchLayoutBinDetail>
   > | null>(null)
   const [publishedElements, setPublishedElements] = useState<LayoutElementDto[]>([])
+  const [draftBadge, setDraftBadge] = useState('Draft')
+  const [leftOpen, setLeftOpen] = useState(true)
+  const [rightOpen, setRightOpen] = useState(true)
+  const [showGrid, setShowGrid] = useState(true)
+  const [paletteQuery, setPaletteQuery] = useState('')
+  const [shortcutsOpen, setShortcutsOpen] = useState(false)
+  const [tool, setTool] = useState<'select' | 'pan'>('select')
+  const [hoverTip, setHoverTip] = useState<{ x: number; y: number; text: string } | null>(null)
+  const [dragGuide, setDragGuide] = useState<{ x?: number; y?: number } | null>(null)
+  const [pulseTick, setPulseTick] = useState(0)
   const clipboard = useRef<LayoutElementDto[]>([])
+  const canvasHostRef = useRef<HTMLDivElement>(null)
+  const [stageSize, setStageSize] = useState({ w: 900, h: 640 })
 
   const history = useLayoutHistory([])
   const { elements, setElements, replaceWithoutHistory, undo, redo } = history
@@ -130,6 +150,7 @@ export function WarehouseLayoutPage() {
   const liveElements = viewMode === 'live' ? publishedElements : elements
   const occByLoc = useMemo(() => occupancyByLocation(occupancyBins), [occupancyBins])
   const liveEdit = viewMode === 'design' && canEdit
+  const paletteItems = useMemo(() => buildPaletteItems(), [])
 
   const selected = useMemo(
     () => elements.filter((e) => selectedIds.includes(e.clientKey)),
@@ -137,12 +158,58 @@ export function WarehouseLayoutPage() {
   )
   const primary = selected[0] ?? null
 
+  const setMode = useCallback(
+    (mode: 'design' | 'live') => {
+      setViewMode(mode)
+      setSearchParams(
+        (prev) => {
+          const next = new URLSearchParams(prev)
+          next.set('mode', mode)
+          return next
+        },
+        { replace: true },
+      )
+    },
+    [setSearchParams],
+  )
+
+  useEffect(() => {
+    if (modeParam === 'design' || modeParam === 'live') {
+      setViewMode(modeParam)
+    } else if (!modeParam) {
+      setSearchParams(
+        (prev) => {
+          const next = new URLSearchParams(prev)
+          next.set('mode', 'live')
+          return next
+        },
+        { replace: true },
+      )
+    }
+  }, [modeParam, setSearchParams])
+
+  useEffect(() => {
+    if (warehouseId) writeLastWarehouseId(warehouseId)
+  }, [warehouseId])
+
+  useEffect(() => {
+    const el = canvasHostRef.current
+    if (!el) return
+    const ro = new ResizeObserver(() => {
+      setStageSize({ w: el.clientWidth, h: el.clientHeight })
+    })
+    ro.observe(el)
+    setStageSize({ w: el.clientWidth, h: el.clientHeight })
+    return () => ro.disconnect()
+  }, [leftOpen, rightOpen, loading])
+
   useEffect(() => {
     if (!token || !warehouseId) return
     let cancelled = false
     ;(async () => {
       setLoading(true)
       setError(null)
+      setLayoutUnavailable(false)
       try {
         const whs = await fetchWarehouses(token)
         if (cancelled) return
@@ -156,18 +223,28 @@ export function WarehouseLayoutPage() {
           setHeightM(bundle.layout.heightM)
           const els = bundle.draft?.snapshot?.elements ?? []
           replaceWithoutHistory(els)
-          if (els.length === 0) setShowWizard(true)
-        } catch (layoutErr) {
-          // Schema may not be deployed yet — still open the editor locally.
-          if (!cancelled) {
-            setError(
-              layoutErr instanceof Error
-                ? `${layoutErr.message} (editor open in local draft mode)`
-                : 'Layout API unavailable — local draft mode',
+          if (bundle.published) {
+            setDraftBadge(
+              bundle.draft && bundle.draft.version !== bundle.published.version
+                ? `Draft v${bundle.draft.version} · Published v${bundle.published.version}`
+                : `Published v${bundle.published.version}`,
             )
-            replaceWithoutHistory([])
-            setShowWizard(true)
+          } else if (bundle.draft) {
+            setDraftBadge(`Draft v${bundle.draft.version}`)
+          } else {
+            setDraftBadge('Draft')
           }
+          if (els.length === 0 && canEdit) setShowWizard(true)
+        } catch (layoutErr) {
+          if (cancelled) return
+          const msg =
+            layoutErr instanceof Error ? layoutErr.message : 'Layout API unavailable'
+          if (isMissingTablesError(msg)) {
+            setLayoutUnavailable(true)
+          } else {
+            setError(msg)
+          }
+          replaceWithoutHistory([])
         }
       } catch (e) {
         if (!cancelled) setError(e instanceof Error ? e.message : 'Load failed')
@@ -178,7 +255,7 @@ export function WarehouseLayoutPage() {
     return () => {
       cancelled = true
     }
-  }, [token, warehouseId, replaceWithoutHistory])
+  }, [token, warehouseId, replaceWithoutHistory, loadKey, canEdit])
 
   useEffect(() => {
     const tr = trRef.current
@@ -210,11 +287,14 @@ export function WarehouseLayoutPage() {
         setPickLocationIds(picks.locationIds)
         setPutawayHints(put.suggestedEmptyBins.map((b) => b.locationId))
       } catch (e) {
-        if (!cancelled) setError(e instanceof Error ? e.message : 'Live map failed')
+        if (!cancelled) {
+          const msg = e instanceof Error ? e.message : 'Live map failed'
+          if (isMissingTablesError(msg)) setLayoutUnavailable(true)
+          else setError(msg)
+        }
       }
     }
     void refresh()
-    // Bearer SSE via fetch (EventSource cannot set Authorization).
     const ac = new AbortController()
     void (async () => {
       try {
@@ -238,7 +318,7 @@ export function WarehouseLayoutPage() {
           if (buf.length > 8000) buf = buf.slice(-2000)
         }
       } catch {
-        /* poll fallback below */
+        /* poll fallback */
       }
     })()
     const poll = setInterval(() => {
@@ -258,13 +338,30 @@ export function WarehouseLayoutPage() {
       setHighlightIds([])
       return
     }
-    const t = setTimeout(() => {
+    const timer = setTimeout(() => {
       void searchLayoutOccupancy(token, warehouseId, liveSearch.trim()).then((res) => {
         setHighlightIds(res.locationIds)
       })
     }, 250)
-    return () => clearTimeout(t)
+    return () => clearTimeout(timer)
   }, [liveSearch, viewMode, token, warehouseId])
+
+  useEffect(() => {
+    if (viewMode !== 'live' || !highlightIds.length) return
+    const id = setInterval(() => setPulseTick((n) => n + 1), 600)
+    return () => clearInterval(id)
+  }, [viewMode, highlightIds.length])
+
+  const fitToScreen = useCallback(() => {
+    const pad = 48 + RULER
+    const availW = Math.max(200, stageSize.w - pad)
+    const availH = Math.max(200, stageSize.h - pad)
+    const sx = availW / (widthM * PX_PER_M)
+    const sy = availH / (heightM * PX_PER_M)
+    const next = Math.min(2.5, Math.max(0.25, Math.min(sx, sy)))
+    setScale(next)
+    setStagePos({ x: RULER + 16, y: RULER + 16 })
+  }, [stageSize, widthM, heightM])
 
   const applyTemplate = (id: LayoutTemplateId) => {
     const tpl = LAYOUT_TEMPLATES.find((t) => t.id === id)
@@ -288,6 +385,7 @@ export function WarehouseLayoutPage() {
         widthM,
         heightM,
       })
+      setDiffSummary('Draft saved')
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Save failed')
     } finally {
@@ -350,6 +448,7 @@ export function WarehouseLayoutPage() {
           ? `Published v${res.version}: +${res.diff.added.length} −${res.diff.removed.length} ~${res.diff.renamed.length}`
           : `Published v${res.version}`,
       )
+      setDraftBadge(`Published v${res.version}`)
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Publish failed')
     } finally {
@@ -378,9 +477,62 @@ export function WarehouseLayoutPage() {
     [selectedIds, setElements],
   )
 
+  const addFromPalette = useCallback(
+    (item: PaletteItem, at?: { x: number; y: number }) => {
+      const x = at?.x ?? snap(Math.max(0, widthM / 2 - item.defaultW / 2))
+      const y = at?.y ?? snap(Math.max(0, heightM / 2 - item.defaultH / 2))
+      const el: LayoutElementDto = {
+        clientKey: newKey(),
+        kind: item.kind,
+        zoneType: item.zoneType ?? (item.kind === 'ZONE' ? 'STORAGE' : null),
+        name: item.label,
+        x,
+        y,
+        width: item.defaultW,
+        height: item.defaultH,
+        rotationDeg: 0,
+        zIndex: item.kind === 'ZONE' ? 0 : 2,
+        config: LAYOUT_STORAGE_KINDS.includes(item.kind as (typeof LAYOUT_STORAGE_KINDS)[number])
+          ? {
+              aisle: 'A',
+              bayCount: item.kind === 'FLOOR_BULK' ? 1 : 4,
+              levelCount: item.kind === 'FLOOR_BULK' ? 1 : 3,
+              positionsPerLevel: 1,
+              pickable: true,
+              capacity: defaultBinCapacity,
+            }
+          : {},
+      }
+      setElements((prev) => [...prev, el])
+      setSelectedIds([el.clientKey])
+      setShowWizard(false)
+    },
+    [widthM, heightM, defaultBinCapacity, setElements],
+  )
+
   useEffect(() => {
     const onKey = (ev: KeyboardEvent) => {
+      const tag = (ev.target as HTMLElement)?.tagName
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return
       const meta = ev.metaKey || ev.ctrlKey
+      if (ev.key.toLowerCase() === 'v' && !meta) {
+        setTool('select')
+        return
+      }
+      if (ev.key.toLowerCase() === 'h' && !meta) {
+        setTool('pan')
+        return
+      }
+      if (ev.key.toLowerCase() === 'r' && !meta && liveEdit) {
+        const rack = paletteItems.find((p) => p.kind === 'RACK')
+        if (rack) addFromPalette(rack)
+        return
+      }
+      if (ev.key.toLowerCase() === 'z' && !meta && liveEdit) {
+        const zone = paletteItems.find((p) => p.kind === 'ZONE' && p.zoneType === 'STORAGE')
+        if (zone) addFromPalette(zone)
+        return
+      }
       if (meta && ev.key.toLowerCase() === 'z') {
         ev.preventDefault()
         if (ev.shiftKey) redo()
@@ -410,8 +562,7 @@ export function WarehouseLayoutPage() {
         return
       }
       if (ev.key === 'Delete' || ev.key === 'Backspace') {
-        if ((ev.target as HTMLElement)?.tagName === 'INPUT') return
-        if (!selectedIds.length) return
+        if (!selectedIds.length || !liveEdit) return
         ev.preventDefault()
         setElements((prev) => prev.filter((e) => !selectedIds.includes(e.clientKey)))
         setSelectedIds([])
@@ -447,115 +598,37 @@ export function WarehouseLayoutPage() {
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- save intentionally stable enough
-  }, [selected, selectedIds, nudge, undo, redo, setElements])
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- save intentionally omitted
+  }, [selected, selectedIds, nudge, undo, redo, setElements, liveEdit, paletteItems, addFromPalette])
 
-  const align = (mode: 'left' | 'right' | 'top' | 'bottom' | 'hcenter' | 'vcenter') => {
-    if (selected.length < 2) return
-    const xs = selected.map((e) => e.x)
-    const ys = selected.map((e) => e.y)
-    const rights = selected.map((e) => e.x + e.width)
-    const bottoms = selected.map((e) => e.y + e.height)
-    setElements((prev) =>
-      prev.map((e) => {
-        if (!selectedIds.includes(e.clientKey)) return e
-        if (mode === 'left') return { ...e, x: Math.min(...xs) }
-        if (mode === 'right') return { ...e, x: Math.max(...rights) - e.width }
-        if (mode === 'top') return { ...e, y: Math.min(...ys) }
-        if (mode === 'bottom') return { ...e, y: Math.max(...bottoms) - e.height }
-        if (mode === 'hcenter') {
-          const mid = (Math.min(...xs) + Math.max(...rights)) / 2
-          return { ...e, x: mid - e.width / 2 }
-        }
-        const midY = (Math.min(...ys) + Math.max(...bottoms)) / 2
-        return { ...e, y: midY - e.height / 2 }
-      }),
+  const deleteBlockedReason = useMemo(() => {
+    if (!primary?.locationMap) return null
+    const ids = Object.values(primary.locationMap)
+    if (!ids.length) return null
+    const stocked = occupancyBins.some(
+      (b) => ids.includes(b.locationId) && b.fill !== 'empty' && (b.onHand ?? 0) > 0,
     )
-  }
+    if (stocked) return 'Cannot delete: stock present on mapped locations'
+    return null
+  }, [primary, occupancyBins])
 
-  const distribute = (axis: 'x' | 'y') => {
-    if (selected.length < 3) return
-    const sorted = [...selected].sort((a, b) => (axis === 'x' ? a.x - b.x : a.y - b.y))
-    const first = sorted[0]!
-    const last = sorted[sorted.length - 1]!
-    const span =
-      axis === 'x'
-        ? last.x + last.width - first.x
-        : last.y + last.height - first.y
-    const totalSize = sorted.reduce((s, e) => s + (axis === 'x' ? e.width : e.height), 0)
-    const gap = (span - totalSize) / (sorted.length - 1)
-    let cursor = axis === 'x' ? first.x : first.y
-    const positions = new Map<string, number>()
-    for (const el of sorted) {
-      positions.set(el.clientKey, cursor)
-      cursor += (axis === 'x' ? el.width : el.height) + gap
+  const occCounts = useMemo(() => {
+    const c = { empty: 0, partial: 0, full: 0, over: 0 }
+    for (const b of occupancyBins) {
+      if (b.fill in c) c[b.fill as keyof typeof c]++
     }
-    setElements((prev) =>
-      prev.map((e) => {
-        const p = positions.get(e.clientKey)
-        if (p == null) return e
-        return axis === 'x' ? { ...e, x: snap(p) } : { ...e, y: snap(p) }
-      }),
-    )
-  }
-
-  const addFromPalette = (item: PaletteItem) => {
-    const el: LayoutElementDto = {
-      clientKey: newKey(),
-      kind: item.kind,
-      zoneType: item.zoneType ?? (item.kind === 'ZONE' ? 'STORAGE' : null),
-      name: item.label,
-      x: snap(1),
-      y: snap(1),
-      width: item.defaultW,
-      height: item.defaultH,
-      rotationDeg: 0,
-      zIndex: item.kind === 'ZONE' ? 0 : 2,
-      config:
-        LAYOUT_STORAGE_KINDS.includes(item.kind as (typeof LAYOUT_STORAGE_KINDS)[number])
-          ? {
-              aisle: 'A',
-              bayCount: item.kind === 'FLOOR_BULK' ? 1 : 4,
-              levelCount: item.kind === 'FLOOR_BULK' ? 1 : 3,
-              positionsPerLevel: 1,
-              pickable: true,
-            }
-          : {},
-    }
-    setElements((prev) => [...prev, el])
-    setSelectedIds([el.clientKey])
-  }
-
-  const palette: PaletteItem[] = [
-    ...LAYOUT_STRUCTURE_KINDS.map((kind) => ({
-      kind,
-      label: kind.replace('_', ' '),
-      defaultW: kind === 'WALL' ? 4 : 0.8,
-      defaultH: kind === 'WALL' ? 0.3 : 0.8,
-    })),
-    ...ZONE_TYPES.map((zoneType) => ({
-      kind: 'ZONE' as const,
-      zoneType,
-      label: zoneType.replace('_', ' '),
-      defaultW: 4,
-      defaultH: 3,
-    })),
-    ...LAYOUT_STORAGE_KINDS.map((kind) => ({
-      kind,
-      label: kind.replace('_', ' '),
-      defaultW: kind === 'FLOOR_BULK' ? 3 : 5,
-      defaultH: kind === 'FLOOR_BULK' ? 3 : 0.9,
-    })),
-  ]
+    return c
+  }, [occupancyBins])
 
   const gridLines = useMemo(() => {
+    if (!showGrid) return null
     const lines: ReactNode[] = []
     for (let x = 0; x <= widthM; x += 1) {
       lines.push(
         <Line
           key={`vx-${x}`}
           points={[x * PX_PER_M, 0, x * PX_PER_M, heightM * PX_PER_M]}
-          stroke={x % 5 === 0 ? 'rgba(115,115,115,0.35)' : 'rgba(163,163,163,0.2)'}
+          stroke={x % 5 === 0 ? 'rgba(115,115,115,0.28)' : 'rgba(163,163,163,0.12)'}
           strokeWidth={x % 5 === 0 ? 1 : 0.5}
           listening={false}
         />,
@@ -566,111 +639,114 @@ export function WarehouseLayoutPage() {
         <Line
           key={`hy-${y}`}
           points={[0, y * PX_PER_M, widthM * PX_PER_M, y * PX_PER_M]}
-          stroke={y % 5 === 0 ? 'rgba(115,115,115,0.35)' : 'rgba(163,163,163,0.2)'}
+          stroke={y % 5 === 0 ? 'rgba(115,115,115,0.28)' : 'rgba(163,163,163,0.12)'}
           strokeWidth={y % 5 === 0 ? 1 : 0.5}
           listening={false}
         />,
       )
     }
     return lines
-  }, [widthM, heightM])
+  }, [widthM, heightM, showGrid])
+
+  const primaryCodes = useMemo(() => {
+    if (!primary) return []
+    if (primary.locationMap) {
+      return Object.keys(primary.locationMap).slice(0, 12)
+    }
+    return previewCodes.filter((c) => c.includes(String(primary.config?.aisle ?? ''))).slice(0, 12)
+  }, [primary, previewCodes])
 
   if (loading) {
-    return <p className="p-6 text-sm text-neutral-500">{t('common.loading')}</p>
+    return <p className="p-6 text-sm text-[var(--settings-body)]">{t('common.loading')}</p>
   }
 
+  if (layoutUnavailable) {
+    return (
+      <div className="min-h-[60vh] bg-[var(--settings-surface)] p-6">
+        <LayoutUnavailableCard />
+      </div>
+    )
+  }
+
+  if (error && !elements.length && viewMode === 'design' && !whName) {
+    return (
+      <div className="min-h-[60vh] bg-[var(--settings-surface)] p-6">
+        <LayoutRetryCard message={error} onRetry={() => setLoadKey((k) => k + 1)} />
+      </div>
+    )
+  }
+
+  const showEmpty =
+    viewMode === 'design' && canEdit && elements.length === 0 && !showWizard
+
   return (
-    <div className="flex h-[calc(100vh-3.5rem)] flex-col bg-neutral-50 dark:bg-neutral-950">
-      <header className="flex flex-wrap items-center gap-2 border-b border-neutral-200 bg-white px-3 py-2 dark:border-neutral-800 dark:bg-neutral-900">
-        <Link
-          to="/app/products/locations"
-          className="inline-flex items-center gap-1 text-[13px] text-neutral-600 hover:text-neutral-900 dark:text-neutral-300"
-        >
-          <ArrowLeft className="size-3.5" />
-          {whName || 'Warehouse'}
-        </Link>
-        <span className="text-[13px] font-semibold text-neutral-900 dark:text-neutral-50">
-          Layout
-        </span>
-        <div className="ms-auto flex flex-wrap items-center gap-1.5">
-          <div className="me-1 flex rounded-md border border-neutral-300 p-0.5 dark:border-neutral-600">
-            <button
-              type="button"
-              className={cn(
-                'rounded px-2 py-1 text-[11px]',
-                viewMode === 'design' ? 'bg-neutral-900 text-white dark:bg-neutral-100 dark:text-neutral-900' : 'text-neutral-600',
-              )}
-              onClick={() => setViewMode('design')}
-            >
-              Design
-            </button>
-            <button
-              type="button"
-              className={cn(
-                'rounded px-2 py-1 text-[11px]',
-                viewMode === 'live' ? 'bg-neutral-900 text-white dark:bg-neutral-100 dark:text-neutral-900' : 'text-neutral-600',
-              )}
-              onClick={() => setViewMode('live')}
-            >
-              Live map
-            </button>
-          </div>
-          {viewMode === 'design' ? (
-            <>
-              <Button type="button" variant="ghost" size="sm" onClick={() => undo()} title="Undo">
-                <Undo2 className="size-3.5" />
-              </Button>
-              <Button type="button" variant="ghost" size="sm" onClick={() => redo()} title="Redo">
-                <Redo2 className="size-3.5" />
-              </Button>
-            </>
-          ) : null}
-          <Button type="button" variant="ghost" size="sm" onClick={() => setScale((s) => Math.min(2.5, s + 0.15))}>
-            <ZoomIn className="size-3.5" />
-          </Button>
-          <Button type="button" variant="ghost" size="sm" onClick={() => setScale((s) => Math.max(0.35, s - 0.15))}>
-            <ZoomOut className="size-3.5" />
-          </Button>
-          {viewMode === 'design' ? (
-            <>
-              <Button type="button" variant="outline" size="sm" onClick={() => setShowWizard(true)}>
-                <Sparkles className="size-3.5" />
-                Templates
-              </Button>
-              <Button type="button" variant="outline" size="sm" onClick={() => void runPreview()}>
-                <Grid3x3 className="size-3.5" />
-                Preview codes
-              </Button>
-              {liveEdit ? (
-                <>
-                  <Button type="button" size="sm" disabled={saving} onClick={() => void save()}>
-                    <Save className="size-3.5" />
-                    {saving ? 'Saving…' : 'Save draft'}
-                  </Button>
-                  <Button type="button" variant="outline" size="sm" onClick={() => void runDiff()}>
-                    Diff
-                  </Button>
-                  <Button
-                    type="button"
-                    size="sm"
-                    disabled={publishing}
-                    onClick={() => void runPublish()}
-                  >
-                    {publishing ? 'Publishing…' : 'Publish'}
-                  </Button>
-                </>
-              ) : null}
-            </>
-          ) : (
-            <div className="flex flex-wrap items-center gap-1.5">
-              <input
-                className="w-36 rounded-md border border-neutral-300 bg-white px-2 py-1 text-[12px] dark:border-neutral-600 dark:bg-neutral-950"
-                placeholder="SKU / barcode / bin"
-                value={liveSearch}
-                onChange={(e) => setLiveSearch(e.target.value)}
-              />
+    <div className="flex h-[calc(100vh-3.5rem)] flex-col bg-[var(--settings-surface)] text-[var(--settings-label)]">
+      <DesignerToolbar
+        warehouseName={whName}
+        draftBadge={draftBadge}
+        viewMode={viewMode}
+        onViewMode={setMode}
+        canEdit={canEdit}
+        zoomPct={Math.round(scale * 100)}
+        onZoomIn={() => setScale((s) => Math.min(2.5, s + 0.1))}
+        onZoomOut={() => setScale((s) => Math.max(0.25, s - 0.1))}
+        onFit={fitToScreen}
+        showGrid={showGrid}
+        onToggleGrid={() => setShowGrid((g) => !g)}
+        onUndo={() => undo()}
+        onRedo={() => redo()}
+        onTemplates={() => {
+          setWizardStep(1)
+          setShowWizard(true)
+        }}
+        onPreview={() => void runPreview()}
+        onDiff={() => void runDiff()}
+        onSave={() => void save()}
+        onPublish={() => void runPublish()}
+        saving={saving}
+        publishing={publishing}
+        leftOpen={leftOpen}
+        rightOpen={rightOpen}
+        onToggleLeft={() => setLeftOpen((v) => !v)}
+        onToggleRight={() => setRightOpen((v) => !v)}
+        shortcutsOpen={shortcutsOpen}
+        onToggleShortcuts={() => setShortcutsOpen((v) => !v)}
+      />
+
+      {error ? (
+        <LayoutRetryCard message={error} onRetry={() => setLoadKey((k) => k + 1)} />
+      ) : null}
+      {diffSummary ? (
+        <p className="border-b border-[var(--settings-border)] bg-[var(--settings-primary-soft)] px-3 py-1.5 text-[12px] text-[var(--settings-title)]">
+          {diffSummary}
+          <button
+            type="button"
+            className="ms-2 text-[var(--settings-body)] underline"
+            onClick={() => setDiffSummary(null)}
+          >
+            Dismiss
+          </button>
+        </p>
+      ) : null}
+
+      <div className="flex min-h-0 flex-1">
+        {leftOpen && viewMode === 'design' ? (
+          <DesignerPalette
+            items={paletteItems}
+            query={paletteQuery}
+            onQuery={setPaletteQuery}
+            disabled={!liveEdit}
+            onPlace={addFromPalette}
+          />
+        ) : null}
+
+        {leftOpen && viewMode === 'live' ? (
+          <aside className="w-[240px] shrink-0 overflow-y-auto border-e border-[var(--settings-border)] bg-[var(--card-bg)] p-3">
+            <p className="mb-2 text-[12px] font-semibold text-[var(--settings-title)]">Live filters</p>
+            <label className="block text-[12px] text-[var(--settings-body)]">
+              Zone
               <select
-                className="rounded-md border border-neutral-300 bg-white px-2 py-1 text-[12px] dark:border-neutral-600 dark:bg-neutral-950"
+                className="mt-1 h-8 w-full rounded-md border border-[var(--settings-border)] bg-[var(--settings-surface)] px-2 text-[12px]"
                 value={zoneFilter}
                 onChange={(e) => setZoneFilter(e.target.value)}
               >
@@ -681,98 +757,117 @@ export function WarehouseLayoutPage() {
                   </option>
                 ))}
               </select>
-              <input
-                className="w-28 rounded-md border border-neutral-300 bg-white px-2 py-1 text-[12px] dark:border-neutral-600 dark:bg-neutral-950"
-                placeholder="Wave id"
-                value={waveIdInput}
-                onChange={(e) => setWaveIdInput(e.target.value)}
-              />
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={() => {
-                  if (!token || !waveIdInput.trim()) return
-                  void fetchWavePickPath(token, warehouseId, waveIdInput.trim()).then((res) => {
-                    setPickPath(res.stops.map((s) => ({ x: s.x, y: s.y, code: s.code })))
-                  })
-                }}
-              >
-                Pick path
-              </Button>
-            </div>
-          )}
-        </div>
-      </header>
-
-      {error ? (
-        <p className="bg-red-50 px-3 py-2 text-[13px] text-red-700 dark:bg-red-950/40 dark:text-red-300">
-          {error}
-        </p>
-      ) : null}
-      {diffSummary ? (
-        <p className="bg-emerald-50 px-3 py-2 text-[13px] text-emerald-800 dark:bg-emerald-950/30 dark:text-emerald-200">
-          {diffSummary}
-        </p>
-      ) : null}
-
-      <div className="flex min-h-0 flex-1">
-        {/* Palette / live legend */}
-        <aside className="w-52 shrink-0 overflow-y-auto border-e border-neutral-200 bg-white p-2 dark:border-neutral-800 dark:bg-neutral-900">
-          {viewMode === 'design' ? (
-            <>
-              <p className="mb-2 px-1 text-[11px] font-semibold uppercase tracking-wide text-neutral-500">
-                Palette
-              </p>
-              <div className="flex flex-col gap-1">
-                {palette.map((item) => (
-                  <button
-                    key={`${item.kind}-${item.zoneType ?? ''}`}
-                    type="button"
-                    disabled={!liveEdit}
-                    onClick={() => addFromPalette(item)}
-                    className="rounded-md border border-neutral-200 px-2 py-1.5 text-start text-[12px] hover:border-brand-orange/50 hover:bg-neutral-50 disabled:opacity-40 dark:border-neutral-700 dark:hover:bg-neutral-800"
-                  >
-                    {item.label}
-                  </button>
-                ))}
+            </label>
+            <label className="mt-3 block text-[12px] text-[var(--settings-body)]">
+              Wave path
+              <div className="mt-1 flex gap-1">
+                <input
+                  className="h-8 min-w-0 flex-1 rounded-md border border-[var(--settings-border)] px-2 text-[12px]"
+                  placeholder="Wave id"
+                  value={waveIdInput}
+                  onChange={(e) => setWaveIdInput(e.target.value)}
+                />
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={() => {
+                    if (!token || !waveIdInput.trim()) return
+                    void fetchWavePickPath(token, warehouseId, waveIdInput.trim()).then((res) => {
+                      setPickPath(res.stops.map((s) => ({ x: s.x, y: s.y, code: s.code })))
+                    })
+                  }}
+                >
+                  Go
+                </Button>
               </div>
-            </>
-          ) : (
-            <>
-              <p className="mb-2 px-1 text-[11px] font-semibold uppercase tracking-wide text-neutral-500">
-                Occupancy
-              </p>
-              <ul className="space-y-1 text-[12px] text-neutral-600 dark:text-neutral-300">
-                {(['empty', 'partial', 'full', 'over'] as const).map((f) => (
-                  <li key={f} className="flex items-center gap-2">
-                    <span
-                      className="inline-block size-3 rounded-sm"
-                      style={{ background: OCCUPANCY_FILL_COLOR[f] }}
-                    />
-                    {f} ({occupancyBins.filter((b) => b.fill === f).length})
-                  </li>
-                ))}
-              </ul>
-              <p className="mt-3 text-[11px] text-neutral-500">
-                Open picks: {pickLocationIds.length} bins · Putaway hints:{' '}
-                {putawayHints.length}
-              </p>
-            </>
-          )}
-        </aside>
+            </label>
+            <p className="mt-3 text-[11px] text-[var(--settings-body)]">
+              Open picks: {pickLocationIds.length} · Putaway hints: {putawayHints.length}
+            </p>
+          </aside>
+        ) : null}
 
-        {/* Canvas */}
-        <div className="relative min-w-0 flex-1 overflow-hidden bg-[radial-gradient(circle_at_1px_1px,rgba(0,0,0,0.06)_1px,transparent_0)] bg-[length:16px_16px] dark:bg-[radial-gradient(circle_at_1px_1px,rgba(255,255,255,0.06)_1px,transparent_0)]">
+        <div
+          ref={canvasHostRef}
+          className={cn(
+            'relative min-w-0 flex-1 overflow-hidden',
+            'bg-[radial-gradient(circle_at_1px_1px,rgba(0,0,0,0.07)_1px,transparent_0)] bg-[length:14px_14px]',
+            'dark:bg-[radial-gradient(circle_at_1px_1px,rgba(255,255,255,0.07)_1px,transparent_0)]',
+          )}
+          onDragOver={(e) => {
+            if (e.dataTransfer.types.includes('application/x-layout-palette')) e.preventDefault()
+          }}
+          onDrop={(e) => {
+            e.preventDefault()
+            if (!liveEdit) return
+            const raw = e.dataTransfer.getData('application/x-layout-palette')
+            if (!raw) return
+            try {
+              const item = JSON.parse(raw) as PaletteItem
+              const stage = stageRef.current
+              if (!stage) {
+                addFromPalette(item)
+                return
+              }
+              const rect = canvasHostRef.current!.getBoundingClientRect()
+              const sx = (e.clientX - rect.left - stagePos.x) / scale / PX_PER_M
+              const sy = (e.clientY - rect.top - stagePos.y) / scale / PX_PER_M
+              addFromPalette(item, {
+                x: snap(sx - item.defaultW / 2),
+                y: snap(sy - item.defaultH / 2),
+              })
+            } catch {
+              /* ignore */
+            }
+          }}
+        >
+          {/* Meter rulers */}
+          <div
+            className="pointer-events-none absolute start-0 top-0 z-[5] h-[28px] bg-[var(--card-bg)]/90 border-b border-[var(--settings-border)]"
+            style={{ insetInlineEnd: 0, paddingInlineStart: RULER }}
+          >
+            <div className="relative h-full" style={{ width: widthM * PX_PER_M * scale, marginInlineStart: stagePos.x - RULER }}>
+              {Array.from({ length: Math.floor(widthM) + 1 }, (_, i) => (
+                <span
+                  key={i}
+                  className="absolute top-1 text-[9px] tabular-nums text-[var(--settings-body)]"
+                  style={{ left: i * PX_PER_M * scale }}
+                >
+                  {i}m
+                </span>
+              ))}
+            </div>
+          </div>
+          <div
+            className="pointer-events-none absolute start-0 top-0 z-[5] w-[28px] bg-[var(--card-bg)]/90 border-e border-[var(--settings-border)]"
+            style={{ insetBlockEnd: 0, paddingBlockStart: RULER }}
+          >
+            <div className="relative w-full" style={{ height: heightM * PX_PER_M * scale, marginTop: stagePos.y - RULER }}>
+              {Array.from({ length: Math.floor(heightM) + 1 }, (_, i) => (
+                <span
+                  key={i}
+                  className="absolute start-0.5 text-[9px] tabular-nums text-[var(--settings-body)]"
+                  style={{ top: i * PX_PER_M * scale }}
+                >
+                  {i}
+                </span>
+              ))}
+            </div>
+          </div>
+
+          {viewMode === 'live' ? <LiveSearchBar value={liveSearch} onChange={setLiveSearch} /> : null}
+          {viewMode === 'live' ? <LiveLegend counts={occCounts} /> : null}
+
           <Stage
             ref={stageRef}
-            width={typeof window !== 'undefined' ? window.innerWidth - 520 : 900}
-            height={typeof window !== 'undefined' ? window.innerHeight - 120 : 640}
+            width={stageSize.w}
+            height={stageSize.h}
             scaleX={scale}
             scaleY={scale}
             x={stagePos.x}
             y={stagePos.y}
-            draggable
+            draggable={tool === 'pan' || viewMode === 'live'}
             onDragEnd={(e) => {
               if (e.target === stageRef.current) {
                 setStagePos({ x: e.target.x(), y: e.target.y() })
@@ -784,7 +879,7 @@ export function WarehouseLayoutPage() {
             onWheel={(e) => {
               e.evt.preventDefault()
               const dir = e.evt.deltaY > 0 ? -0.08 : 0.08
-              setScale((s) => Math.min(2.5, Math.max(0.35, s + dir)))
+              setScale((s) => Math.min(2.5, Math.max(0.25, s + dir)))
             }}
           >
             <Layer>
@@ -794,8 +889,17 @@ export function WarehouseLayoutPage() {
                 width={widthM * PX_PER_M}
                 height={heightM * PX_PER_M}
                 fill="rgba(255,255,255,0.55)"
-                stroke="rgba(82,82,91,0.4)"
+                stroke="rgba(82,82,91,0.45)"
                 strokeWidth={2}
+                cornerRadius={4}
+                listening={false}
+              />
+              <Text
+                x={4}
+                y={-18}
+                text={`${widthM} m × ${heightM} m`}
+                fontSize={11}
+                fill="#737373"
                 listening={false}
               />
               {gridLines}
@@ -818,101 +922,194 @@ export function WarehouseLayoutPage() {
                         pickLocationIds.includes(id) ||
                         putawayHints.includes(id),
                     )
+                  const pulse = highlighted && pulseTick % 2 === 0
+                  const isStorage = LAYOUT_STORAGE_KINDS.includes(
+                    el.kind as (typeof LAYOUT_STORAGE_KINDS)[number],
+                  )
+                  const bayCount = Number(el.config?.bayCount ?? 0)
+                  const levelCount = Number(el.config?.levelCount ?? 0)
+                  const tipCodes = el.locationMap
+                    ? Object.keys(el.locationMap)
+                    : []
+                  const tipText =
+                    tipCodes.length > 0
+                      ? tipCodes.length === 1
+                        ? tipCodes[0]!
+                        : `${tipCodes[0]} … ${tipCodes[tipCodes.length - 1]} (${tipCodes.length})`
+                      : el.name || el.kind
+
                   return (
-                    <Rect
-                      key={el.clientKey}
-                      id={el.clientKey}
-                      x={el.x * PX_PER_M}
-                      y={el.y * PX_PER_M}
-                      width={el.width * PX_PER_M}
-                      height={el.height * PX_PER_M}
-                      rotation={el.rotationDeg ?? 0}
-                      fill={
-                        fillBand
-                          ? OCCUPANCY_FILL_COLOR[fillBand]
-                          : fillFor(el)
-                      }
-                      stroke={
-                        highlighted
-                          ? '#fbbf24'
-                          : selectedIds.includes(el.clientKey)
-                            ? '#fc5a31'
-                            : 'rgba(0,0,0,0.35)'
-                      }
-                      strokeWidth={highlighted || selectedIds.includes(el.clientKey) ? 2.5 : 1}
-                      draggable={liveEdit}
-                      onClick={(e) => {
-                        if (viewMode === 'live') {
-                          const first = locIds[0]
-                          if (first && token) {
-                            void fetchLayoutBinDetail(token, warehouseId, first).then(setBinDetail)
-                          }
-                          return
+                    <Group key={el.clientKey}>
+                      <Rect
+                        id={el.clientKey}
+                        x={el.x * PX_PER_M}
+                        y={el.y * PX_PER_M}
+                        width={el.width * PX_PER_M}
+                        height={el.height * PX_PER_M}
+                        rotation={el.rotationDeg ?? 0}
+                        cornerRadius={el.kind === 'ZONE' ? 10 : 3}
+                        fill={fillBand ? OCCUPANCY_FILL_COLOR[fillBand] : fillFor(el)}
+                        stroke={
+                          pulse
+                            ? '#fbbf24'
+                            : selectedIds.includes(el.clientKey)
+                              ? 'var(--brand-accent, #f05a28)'
+                              : 'rgba(0,0,0,0.28)'
                         }
-                        const multi = e.evt.shiftKey || e.evt.metaKey
-                        setSelectedIds((prev) =>
-                          multi
-                            ? prev.includes(el.clientKey)
-                              ? prev.filter((id) => id !== el.clientKey)
-                              : [...prev, el.clientKey]
-                            : [el.clientKey],
-                        )
-                      }}
-                      onDragEnd={(e) => {
-                        if (!liveEdit) return
-                        const node = e.target
-                        setElements((prev) =>
-                          prev.map((row) =>
-                            row.clientKey === el.clientKey
-                              ? {
-                                  ...row,
-                                  x: snap(node.x() / PX_PER_M),
-                                  y: snap(node.y() / PX_PER_M),
-                                }
-                              : row,
-                          ),
-                        )
-                      }}
-                      onTransformEnd={(e) => {
-                        if (!liveEdit) return
-                        const node = e.target
-                        const scaleX = node.scaleX()
-                        const scaleY = node.scaleY()
-                        node.scaleX(1)
-                        node.scaleY(1)
-                        setElements((prev) =>
-                          prev.map((row) =>
-                            row.clientKey === el.clientKey
-                              ? {
-                                  ...row,
-                                  x: snap(node.x() / PX_PER_M),
-                                  y: snap(node.y() / PX_PER_M),
-                                  width: snap(Math.max(SNAP, (node.width() * scaleX) / PX_PER_M)),
-                                  height: snap(Math.max(SNAP, (node.height() * scaleY) / PX_PER_M)),
-                                  rotationDeg: node.rotation(),
-                                }
-                              : row,
-                          ),
-                        )
-                      }}
-                    />
+                        strokeWidth={
+                          pulse || selectedIds.includes(el.clientKey) ? 2.5 : 1
+                        }
+                        shadowEnabled={el.kind === 'ZONE'}
+                        shadowBlur={el.kind === 'ZONE' ? 8 : 0}
+                        shadowOpacity={0.08}
+                        draggable={liveEdit && tool === 'select'}
+                        onMouseEnter={(e) => {
+                          const stage = e.target.getStage()
+                          const pos = stage?.getPointerPosition()
+                          if (pos) setHoverTip({ x: pos.x, y: pos.y, text: tipText })
+                        }}
+                        onMouseLeave={() => setHoverTip(null)}
+                        onClick={(e) => {
+                          if (viewMode === 'live') {
+                            const first = locIds[0]
+                            if (first && token) {
+                              void fetchLayoutBinDetail(token, warehouseId, first).then(
+                                setBinDetail,
+                              )
+                              if (!rightOpen) setRightOpen(true)
+                            }
+                            return
+                          }
+                          const multi = e.evt.shiftKey || e.evt.metaKey
+                          setSelectedIds((prev) =>
+                            multi
+                              ? prev.includes(el.clientKey)
+                                ? prev.filter((id) => id !== el.clientKey)
+                                : [...prev, el.clientKey]
+                              : [el.clientKey],
+                          )
+                        }}
+                        onDragMove={(e) => {
+                          if (!liveEdit) return
+                          const node = e.target
+                          const sx = snap(node.x() / PX_PER_M)
+                          const sy = snap(node.y() / PX_PER_M)
+                          node.x(sx * PX_PER_M)
+                          node.y(sy * PX_PER_M)
+                          setDragGuide({ x: sx, y: sy })
+                        }}
+                        onDragEnd={(e) => {
+                          if (!liveEdit) return
+                          setDragGuide(null)
+                          const node = e.target
+                          setElements((prev) =>
+                            prev.map((row) =>
+                              row.clientKey === el.clientKey
+                                ? {
+                                    ...row,
+                                    x: snap(node.x() / PX_PER_M),
+                                    y: snap(node.y() / PX_PER_M),
+                                  }
+                                : row,
+                            ),
+                          )
+                        }}
+                        onTransformEnd={(e) => {
+                          if (!liveEdit) return
+                          const node = e.target
+                          const scaleX = node.scaleX()
+                          const scaleY = node.scaleY()
+                          node.scaleX(1)
+                          node.scaleY(1)
+                          setElements((prev) =>
+                            prev.map((row) =>
+                              row.clientKey === el.clientKey
+                                ? {
+                                    ...row,
+                                    x: snap(node.x() / PX_PER_M),
+                                    y: snap(node.y() / PX_PER_M),
+                                    width: snap(
+                                      Math.max(SNAP, (node.width() * scaleX) / PX_PER_M),
+                                    ),
+                                    height: snap(
+                                      Math.max(SNAP, (node.height() * scaleY) / PX_PER_M),
+                                    ),
+                                    rotationDeg: node.rotation(),
+                                  }
+                                : row,
+                            ),
+                          )
+                        }}
+                      />
+                      {isStorage && bayCount > 1
+                        ? Array.from({ length: bayCount - 1 }, (_, i) => (
+                            <Line
+                              key={`bay-${el.clientKey}-${i}`}
+                              points={[
+                                (el.x + ((i + 1) / bayCount) * el.width) * PX_PER_M,
+                                el.y * PX_PER_M,
+                                (el.x + ((i + 1) / bayCount) * el.width) * PX_PER_M,
+                                (el.y + el.height) * PX_PER_M,
+                              ]}
+                              stroke="rgba(255,255,255,0.45)"
+                              strokeWidth={1}
+                              listening={false}
+                            />
+                          ))
+                        : null}
+                      {isStorage && levelCount > 0 ? (
+                        <Text
+                          x={el.x * PX_PER_M + el.width * PX_PER_M - 28}
+                          y={el.y * PX_PER_M + 2}
+                          text={`${levelCount}L`}
+                          fontSize={10}
+                          fontStyle="bold"
+                          fill="#fff"
+                          listening={false}
+                        />
+                      ) : null}
+                      <Text
+                        x={el.x * PX_PER_M + 6}
+                        y={el.y * PX_PER_M + 6}
+                        text={el.name || el.kind}
+                        fontSize={el.kind === 'ZONE' ? 12 : 11}
+                        fontStyle={el.kind === 'ZONE' ? 'bold' : 'normal'}
+                        fill="#171717"
+                        listening={false}
+                      />
+                    </Group>
                   )
                 })}
-              {liveElements.map((el) => (
-                <Text
-                  key={`lbl-${el.clientKey}`}
-                  x={el.x * PX_PER_M + 4}
-                  y={el.y * PX_PER_M + 4}
-                  text={el.name || el.kind}
-                  fontSize={11}
-                  fill="#171717"
+              {dragGuide?.x != null ? (
+                <Line
+                  points={[
+                    dragGuide.x * PX_PER_M,
+                    0,
+                    dragGuide.x * PX_PER_M,
+                    heightM * PX_PER_M,
+                  ]}
+                  stroke="rgba(240,90,40,0.55)"
+                  dash={[4, 4]}
                   listening={false}
                 />
-              ))}
+              ) : null}
+              {dragGuide?.y != null ? (
+                <Line
+                  points={[
+                    0,
+                    dragGuide.y * PX_PER_M,
+                    widthM * PX_PER_M,
+                    dragGuide.y * PX_PER_M,
+                  ]}
+                  stroke="rgba(240,90,40,0.55)"
+                  dash={[4, 4]}
+                  listening={false}
+                />
+              ) : null}
               {viewMode === 'live' && pickPath.length > 1 ? (
                 <Line
                   points={pickPath.flatMap((p) => [p.x * PX_PER_M, p.y * PX_PER_M])}
-                  stroke="#fc5a31"
+                  stroke="#f05a28"
                   strokeWidth={3}
                   dash={[8, 6]}
                   lineCap="round"
@@ -934,10 +1131,34 @@ export function WarehouseLayoutPage() {
             </Layer>
           </Stage>
 
-          {/* Minimap */}
-          <div className="absolute bottom-3 end-3 rounded-md border border-neutral-300 bg-white/90 p-1 shadow-sm dark:border-neutral-600 dark:bg-neutral-900/90">
+          {hoverTip ? (
+            <div
+              className="pointer-events-none absolute z-20 rounded-md border border-[var(--settings-border)] bg-[var(--card-bg)] px-2 py-1 text-[11px] text-[var(--settings-label)] shadow-md"
+              style={{ left: hoverTip.x + 12, top: hoverTip.y + 12 }}
+            >
+              {hoverTip.text}
+            </div>
+          ) : null}
+
+          {showEmpty ? (
+            <EmptyCanvasCard
+              onTemplate={applyTemplate}
+              onScratch={() => {
+                setShowWizard(false)
+                setElements((prev) => prev)
+              }}
+            />
+          ) : null}
+
+          <div className="absolute bottom-3 end-3 rounded-lg border border-[var(--settings-border)] bg-[var(--card-bg)]/95 p-1 shadow-sm">
             <svg width={120} height={80} viewBox={`0 0 ${widthM} ${heightM}`}>
-              <rect width={widthM} height={heightM} fill="#f5f5f5" stroke="#a3a3a3" strokeWidth={0.1} />
+              <rect
+                width={widthM}
+                height={heightM}
+                fill="var(--settings-hover)"
+                stroke="var(--settings-border)"
+                strokeWidth={0.1}
+              />
               {liveElements.map((el) => (
                 <rect
                   key={el.clientKey}
@@ -945,263 +1166,247 @@ export function WarehouseLayoutPage() {
                   y={el.y}
                   width={el.width}
                   height={el.height}
-                  fill={selectedIds.includes(el.clientKey) ? '#fc5a31' : '#737373'}
+                  fill={selectedIds.includes(el.clientKey) ? '#f05a28' : '#737373'}
                   opacity={0.7}
+                  rx={0.15}
                 />
               ))}
             </svg>
           </div>
         </div>
 
-        {/* Inspector / bin drawer */}
-        <aside className="w-72 shrink-0 overflow-y-auto border-s border-neutral-200 bg-white p-3 dark:border-neutral-800 dark:bg-neutral-900">
-          {viewMode === 'live' && binDetail ? (
-            <div className="space-y-3">
-              <div className="flex items-start justify-between gap-2">
-                <div>
-                  <p className="text-[11px] font-semibold uppercase tracking-wide text-neutral-500">
-                    Bin
-                  </p>
-                  <p className="text-[15px] font-semibold text-neutral-900 dark:text-neutral-50">
-                    {binDetail.location.code}
-                  </p>
-                  <p className="text-[12px] text-neutral-500">
-                    {binDetail.location.zoneName} · {binDetail.fill} · {binDetail.onHand}
-                    {binDetail.location.capacity != null
-                      ? ` / ${binDetail.location.capacity}`
-                      : ''}
-                  </p>
+        {rightOpen ? (
+          <aside className="flex w-[300px] shrink-0 flex-col overflow-y-auto border-s border-[var(--settings-border)] bg-[var(--card-bg)] p-3">
+            {viewMode === 'live' && binDetail ? (
+              <div className="space-y-3">
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <p className="text-[11px] font-medium text-[var(--settings-nav-group)]">Bin</p>
+                    <p className="text-[15px] font-semibold text-[var(--settings-title)]">
+                      {binDetail.location.code}
+                    </p>
+                    <p className="text-[12px] text-[var(--settings-body)]">
+                      {binDetail.location.zoneName} · {binDetail.fill} · {binDetail.onHand}
+                      {binDetail.location.capacity != null
+                        ? ` / ${binDetail.location.capacity}`
+                        : ''}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    className="text-[12px] text-[var(--settings-body)]"
+                    onClick={() => setBinDetail(null)}
+                  >
+                    Close
+                  </button>
                 </div>
-                <button
-                  type="button"
-                  className="text-[12px] text-neutral-500 hover:text-neutral-800"
-                  onClick={() => setBinDetail(null)}
-                >
-                  Close
-                </button>
-              </div>
-              <div>
-                <p className="mb-1 text-[11px] font-semibold uppercase text-neutral-500">Contents</p>
                 <ul className="max-h-40 space-y-1 overflow-y-auto text-[12px]">
                   {binDetail.contents.map((c) => (
-                    <li key={c.variantId} className="rounded border border-neutral-200 px-2 py-1 dark:border-neutral-700">
+                    <li
+                      key={c.variantId}
+                      className="rounded-md border border-[var(--settings-border)] px-2 py-1"
+                    >
                       <span className="font-medium">{c.title}</span>
-                      <span className="text-neutral-500"> · {c.sku} ×{c.onHand}</span>
+                      <span className="text-[var(--settings-body)]">
+                        {' '}
+                        · {c.sku} ×{c.onHand}
+                      </span>
                     </li>
                   ))}
                   {!binDetail.contents.length ? (
-                    <li className="text-neutral-500">Empty</li>
+                    <li className="text-[var(--settings-body)]">Empty</li>
                   ) : null}
                 </ul>
-              </div>
-              <div>
-                <p className="mb-1 text-[11px] font-semibold uppercase text-neutral-500">
-                  FIFO layers
-                </p>
-                <ul className="max-h-28 space-y-1 overflow-y-auto text-[11px] text-neutral-600">
-                  {binDetail.fifoLayers.map((l) => (
-                    <li key={l.id}>
-                      ×{l.qtyRemaining} · {new Date(l.receivedAt).toLocaleDateString()}
-                      {l.expiryDate ? ` · exp ${new Date(l.expiryDate).toLocaleDateString()}` : ''}
-                    </li>
-                  ))}
-                  {!binDetail.fifoLayers.length ? <li>None</li> : null}
-                </ul>
-              </div>
-              <div>
-                <p className="mb-1 text-[11px] font-semibold uppercase text-neutral-500">
-                  Last movements
-                </p>
-                <ul className="max-h-28 space-y-1 overflow-y-auto text-[11px] text-neutral-600">
-                  {binDetail.recentMovements.map((m) => (
-                    <li key={m.id}>
-                      {m.type} {m.qty} · {new Date(m.createdAt).toLocaleString()}
-                    </li>
-                  ))}
-                </ul>
-              </div>
-              <div className="flex flex-col gap-1">
-                <Link
-                  className="rounded-md border border-neutral-300 px-2 py-1.5 text-center text-[12px] dark:border-neutral-600"
-                  to={`/app/wms/move?to=${binDetail.location.id}`}
-                >
-                  Move stock
-                </Link>
-                <Link
-                  className="rounded-md border border-neutral-300 px-2 py-1.5 text-center text-[12px] dark:border-neutral-600"
-                  to="/app/wms/labels"
-                >
-                  Print label
-                </Link>
-                <Link
-                  className="rounded-md border border-neutral-300 px-2 py-1.5 text-center text-[12px] dark:border-neutral-600"
-                  to="/app/wms/cycle-counts"
-                >
-                  Count
-                </Link>
-              </div>
-            </div>
-          ) : null}
-          {viewMode === 'live' && !binDetail ? (
-            <p className="text-[12px] text-neutral-500">Select a rack/bin to open the drawer.</p>
-          ) : null}
-          {viewMode === 'design' ? (
-            <>
-          <p className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-neutral-500">
-            Inspector
-          </p>
-          <label className="mb-2 block text-[12px] text-neutral-600">
-            Naming rule
-            <input
-              className="mt-1 w-full rounded-md border border-neutral-300 bg-white px-2 py-1.5 text-[12px] dark:border-neutral-600 dark:bg-neutral-950"
-              value={namingRule}
-              disabled={!canEdit}
-              onChange={(e) => setNamingRule(e.target.value)}
-            />
-          </label>
-          <div className="mb-3 grid grid-cols-2 gap-2">
-            <label className="text-[12px] text-neutral-600">
-              Width (m)
-              <input
-                type="number"
-                min={5}
-                className="mt-1 w-full rounded-md border border-neutral-300 px-2 py-1.5 text-[12px] dark:border-neutral-600 dark:bg-neutral-950"
-                value={widthM}
-                disabled={!canEdit}
-                onChange={(e) => setWidthM(Math.max(5, Number(e.target.value) || 5))}
-              />
-            </label>
-            <label className="text-[12px] text-neutral-600">
-              Height (m)
-              <input
-                type="number"
-                min={5}
-                className="mt-1 w-full rounded-md border border-neutral-300 px-2 py-1.5 text-[12px] dark:border-neutral-600 dark:bg-neutral-950"
-                value={heightM}
-                disabled={!canEdit}
-                onChange={(e) => setHeightM(Math.max(5, Number(e.target.value) || 5))}
-              />
-            </label>
-          </div>
-
-          {selected.length > 1 ? (
-            <div className="mb-3 space-y-1">
-              <p className="text-[12px] font-medium">{selected.length} selected</p>
-              <div className="flex flex-wrap gap-1">
-                {(['left', 'hcenter', 'right', 'top', 'vcenter', 'bottom'] as const).map((m) => (
-                  <Button key={m} type="button" size="sm" variant="outline" onClick={() => align(m)}>
-                    {m}
-                  </Button>
-                ))}
-                <Button type="button" size="sm" variant="outline" onClick={() => distribute('x')}>
-                  Dist. X
-                </Button>
-                <Button type="button" size="sm" variant="outline" onClick={() => distribute('y')}>
-                  Dist. Y
-                </Button>
-              </div>
-            </div>
-          ) : null}
-
-          {!primary ? (
-            <p className="text-[12px] text-neutral-500">Select an element to edit.</p>
-          ) : (
-            <div className="space-y-2">
-              <Field
-                label="Name"
-                value={primary.name ?? ''}
-                disabled={!canEdit}
-                onChange={(v) => updatePrimary({ name: v })}
-              />
-              {primary.kind === 'ZONE' || LAYOUT_STORAGE_KINDS.includes(primary.kind as never) ? (
-                <label className="block text-[12px] text-neutral-600">
-                  Zone
-                  <select
-                    className="mt-1 w-full rounded-md border border-neutral-300 px-2 py-1.5 text-[12px] dark:border-neutral-600 dark:bg-neutral-950"
-                    value={primary.zoneType ?? 'STORAGE'}
-                    disabled={!canEdit}
-                    onChange={(e) => updatePrimary({ zoneType: e.target.value })}
+                <div className="flex flex-col gap-1">
+                  <Link
+                    className="rounded-md border border-[var(--settings-border)] px-2 py-1.5 text-center text-[12px]"
+                    to={`/app/wms/move?to=${binDetail.location.id}`}
                   >
-                    {ZONE_TYPES.map((z) => (
-                      <option key={z} value={z}>
-                        {z}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-              ) : null}
-              <div className="grid grid-cols-2 gap-2">
-                <Field
-                  label="X (m)"
-                  type="number"
-                  value={String(primary.x)}
-                  disabled={!canEdit}
-                  onChange={(v) => updatePrimary({ x: snap(Number(v) || 0) })}
-                />
-                <Field
-                  label="Y (m)"
-                  type="number"
-                  value={String(primary.y)}
-                  disabled={!canEdit}
-                  onChange={(v) => updatePrimary({ y: snap(Number(v) || 0) })}
-                />
-                <Field
-                  label="W (m)"
-                  type="number"
-                  value={String(primary.width)}
-                  disabled={!canEdit}
-                  onChange={(v) => updatePrimary({ width: snap(Math.max(SNAP, Number(v) || SNAP)) })}
-                />
-                <Field
-                  label="H (m)"
-                  type="number"
-                  value={String(primary.height)}
-                  disabled={!canEdit}
-                  onChange={(v) => updatePrimary({ height: snap(Math.max(SNAP, Number(v) || SNAP)) })}
-                />
+                    Move stock
+                  </Link>
+                  <Link
+                    className="rounded-md border border-[var(--settings-border)] px-2 py-1.5 text-center text-[12px]"
+                    to="/app/wms/labels"
+                  >
+                    Print label
+                  </Link>
+                </div>
               </div>
-              {LAYOUT_STORAGE_KINDS.includes(primary.kind as never) ? (
-                <RackFields
-                  el={primary}
-                  disabled={!canEdit}
-                  onChange={(config) => updatePrimary({ config })}
-                />
-              ) : null}
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                className="w-full"
-                onClick={() => {
-                  if (!primary) return
-                  clipboard.current = [structuredClone(primary)]
-                }}
-              >
-                <Copy className="size-3.5" />
-                Copy
-              </Button>
-            </div>
-          )}
-
-          {previewCodes.length ? (
-            <div className="mt-4 rounded-md border border-neutral-200 p-2 dark:border-neutral-700">
-              <p className="mb-1 text-[11px] font-semibold uppercase text-neutral-500">
-                Code preview
+            ) : null}
+            {viewMode === 'live' && !binDetail ? (
+              <p className="text-[12px] text-[var(--settings-body)]">
+                Select a rack or bin to open details.
               </p>
-              <ul className="max-h-40 space-y-0.5 overflow-y-auto font-mono text-[11px] text-neutral-700 dark:text-neutral-300">
-                {previewCodes.map((c) => (
-                  <li key={c}>{c}</li>
-                ))}
-              </ul>
-            </div>
-          ) : null}
-            </>
-          ) : null}
-        </aside>
+            ) : null}
+
+            {viewMode === 'design' ? (
+              <>
+                {!primary ? (
+                  <WarehouseSettingsPanel
+                    widthM={widthM}
+                    heightM={heightM}
+                    namingRule={namingRule}
+                    defaultBinCapacity={defaultBinCapacity}
+                    canEdit={canEdit}
+                    onWidth={setWidthM}
+                    onHeight={setHeightM}
+                    onNaming={setNamingRule}
+                    onCapacity={setDefaultBinCapacity}
+                  />
+                ) : (
+                  <div>
+                    <InspectorSection title="General">
+                      <label className="block text-[12px] text-[var(--settings-body)]">
+                        Name
+                        <input
+                          className="mt-1 h-8 w-full rounded-md border border-[var(--settings-border)] px-2 text-[12px]"
+                          value={primary.name ?? ''}
+                          disabled={!canEdit}
+                          onChange={(e) => updatePrimary({ name: e.target.value })}
+                        />
+                      </label>
+                      {primary.kind === 'ZONE' ||
+                      LAYOUT_STORAGE_KINDS.includes(primary.kind as never) ? (
+                        <label className="block text-[12px] text-[var(--settings-body)]">
+                          Zone type
+                          <select
+                            className="mt-1 h-8 w-full rounded-md border border-[var(--settings-border)] px-2 text-[12px]"
+                            value={primary.zoneType ?? 'STORAGE'}
+                            disabled={!canEdit}
+                            onChange={(e) => updatePrimary({ zoneType: e.target.value })}
+                          >
+                            {ZONE_TYPES.map((z) => (
+                              <option key={z} value={z}>
+                                {z}
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+                      ) : null}
+                    </InspectorSection>
+                    <InspectorSection title="Dimensions">
+                      <div className="grid grid-cols-2 gap-2">
+                        {(
+                          [
+                            ['X', 'x'],
+                            ['Y', 'y'],
+                            ['W', 'width'],
+                            ['H', 'height'],
+                          ] as const
+                        ).map(([label, key]) => (
+                          <label key={key} className="text-[12px] text-[var(--settings-body)]">
+                            {label} (m)
+                            <input
+                              type="number"
+                              step={0.25}
+                              className="mt-1 h-8 w-full rounded-md border border-[var(--settings-border)] px-2 text-[12px]"
+                              value={primary[key]}
+                              disabled={!canEdit}
+                              onChange={(e) =>
+                                updatePrimary({
+                                  [key]: snap(Math.max(key === 'x' || key === 'y' ? 0 : SNAP, Number(e.target.value) || 0)),
+                                })
+                              }
+                            />
+                          </label>
+                        ))}
+                      </div>
+                    </InspectorSection>
+                    {LAYOUT_STORAGE_KINDS.includes(primary.kind as never) ? (
+                      <InspectorSection title="Storage">
+                        <label className="block text-[12px] text-[var(--settings-body)]">
+                          Aisle
+                          <input
+                            className="mt-1 h-8 w-full rounded-md border border-[var(--settings-border)] px-2 text-[12px]"
+                            value={String(primary.config?.aisle ?? '')}
+                            disabled={!canEdit}
+                            onChange={(e) =>
+                              updatePrimary({
+                                config: { ...(primary.config ?? {}), aisle: e.target.value },
+                              })
+                            }
+                          />
+                        </label>
+                        <div className="grid grid-cols-3 gap-2">
+                          <StepperField
+                            label="Bays"
+                            value={Number(primary.config?.bayCount ?? 1)}
+                            disabled={!canEdit}
+                            onChange={(n) =>
+                              updatePrimary({
+                                config: { ...(primary.config ?? {}), bayCount: n },
+                              })
+                            }
+                          />
+                          <StepperField
+                            label="Levels"
+                            value={Number(primary.config?.levelCount ?? 1)}
+                            disabled={!canEdit}
+                            onChange={(n) =>
+                              updatePrimary({
+                                config: { ...(primary.config ?? {}), levelCount: n },
+                              })
+                            }
+                          />
+                          <StepperField
+                            label="Pos"
+                            value={Number(primary.config?.positionsPerLevel ?? 1)}
+                            disabled={!canEdit}
+                            onChange={(n) =>
+                              updatePrimary({
+                                config: { ...(primary.config ?? {}), positionsPerLevel: n },
+                              })
+                            }
+                          />
+                        </div>
+                      </InspectorSection>
+                    ) : null}
+                    <InspectorSection title="Codes" defaultOpen={Boolean(primaryCodes.length)}>
+                      {primaryCodes.length ? (
+                        <ul className="max-h-32 space-y-0.5 overflow-y-auto font-mono text-[11px] text-[var(--settings-label)]">
+                          {primaryCodes.map((c) => (
+                            <li key={c}>{c}</li>
+                          ))}
+                        </ul>
+                      ) : (
+                        <p className="text-[11px] text-[var(--settings-body)]">
+                          Run Preview codes to generate a sample list.
+                        </p>
+                      )}
+                    </InspectorSection>
+                    <DeleteElementButton
+                      disabled={!canEdit}
+                      reason={deleteBlockedReason}
+                      onClick={() => {
+                        if (!primary) return
+                        setElements((prev) =>
+                          prev.filter((e) => e.clientKey !== primary.clientKey),
+                        )
+                        setSelectedIds([])
+                      }}
+                    />
+                  </div>
+                )}
+                {previewCodes.length && !primary ? (
+                  <div className="mt-4 rounded-lg border border-[var(--settings-border)] p-2">
+                    <p className="mb-1 text-[11px] font-medium text-[var(--settings-nav-group)]">
+                      Code preview
+                    </p>
+                    <ul className="max-h-36 space-y-0.5 overflow-y-auto font-mono text-[11px]">
+                      {previewCodes.map((c) => (
+                        <li key={c}>{c}</li>
+                      ))}
+                    </ul>
+                  </div>
+                ) : null}
+              </>
+            ) : null}
+          </aside>
+        ) : null}
       </div>
 
       {showWizard ? (
-        <WizardModal
+        <DesignerWizard
           step={wizardStep}
           setStep={setWizardStep}
           widthM={widthM}
@@ -1212,200 +1417,6 @@ export function WarehouseLayoutPage() {
           onClose={() => setShowWizard(false)}
         />
       ) : null}
-    </div>
-  )
-}
-
-function Field({
-  label,
-  value,
-  onChange,
-  disabled,
-  type = 'text',
-}: {
-  label: string
-  value: string
-  onChange: (v: string) => void
-  disabled?: boolean
-  type?: string
-}) {
-  return (
-    <label className="block text-[12px] text-neutral-600">
-      {label}
-      <input
-        type={type}
-        className="mt-1 w-full rounded-md border border-neutral-300 px-2 py-1.5 text-[12px] dark:border-neutral-600 dark:bg-neutral-950"
-        value={value}
-        disabled={disabled}
-        onChange={(e) => onChange(e.target.value)}
-      />
-    </label>
-  )
-}
-
-function RackFields({
-  el,
-  disabled,
-  onChange,
-}: {
-  el: LayoutElementDto
-  disabled?: boolean
-  onChange: (config: Record<string, unknown>) => void
-}) {
-  const cfg = (el.config ?? {}) as Record<string, unknown>
-  const set = (key: string, value: unknown) => onChange({ ...cfg, [key]: value })
-  return (
-    <div className="space-y-2 rounded-md border border-neutral-200 p-2 dark:border-neutral-700">
-      <p className="text-[11px] font-semibold uppercase text-neutral-500">Rack</p>
-      <Field label="Aisle" value={String(cfg.aisle ?? '')} disabled={disabled} onChange={(v) => set('aisle', v)} />
-      <div className="grid grid-cols-3 gap-1">
-        <Field
-          label="Bays"
-          type="number"
-          value={String(cfg.bayCount ?? 1)}
-          disabled={disabled}
-          onChange={(v) => set('bayCount', Math.max(1, Number(v) || 1))}
-        />
-        <Field
-          label="Levels"
-          type="number"
-          value={String(cfg.levelCount ?? 1)}
-          disabled={disabled}
-          onChange={(v) => set('levelCount', Math.max(1, Number(v) || 1))}
-        />
-        <Field
-          label="Pos/lvl"
-          type="number"
-          value={String(cfg.positionsPerLevel ?? 1)}
-          disabled={disabled}
-          onChange={(v) => set('positionsPerLevel', Math.max(1, Number(v) || 1))}
-        />
-      </div>
-      <Field
-        label="Max weight kg"
-        type="number"
-        value={cfg.maxWeightKg == null ? '' : String(cfg.maxWeightKg)}
-        disabled={disabled}
-        onChange={(v) => set('maxWeightKg', v === '' ? null : Number(v))}
-      />
-      <label className="flex items-center gap-2 text-[12px]">
-        <input
-          type="checkbox"
-          checked={cfg.pickable !== false}
-          disabled={disabled}
-          onChange={(e) => set('pickable', e.target.checked)}
-        />
-        Pickable
-      </label>
-      <label className="flex items-center gap-2 text-[12px]">
-        <input
-          type="checkbox"
-          checked={cfg.isReserve === true}
-          disabled={disabled}
-          onChange={(e) => set('isReserve', e.target.checked)}
-        />
-        Reserve
-      </label>
-    </div>
-  )
-}
-
-function WizardModal({
-  step,
-  setStep,
-  widthM,
-  heightM,
-  setWidthM,
-  setHeightM,
-  onPickTemplate,
-  onClose,
-}: {
-  step: number
-  setStep: (n: number) => void
-  widthM: number
-  heightM: number
-  setWidthM: (n: number) => void
-  setHeightM: (n: number) => void
-  onPickTemplate: (id: LayoutTemplateId) => void
-  onClose: () => void
-}) {
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
-      <div className="w-full max-w-lg rounded-xl border border-neutral-200 bg-white p-5 shadow-xl dark:border-neutral-700 dark:bg-neutral-900">
-        <p className="text-[13px] font-semibold text-neutral-900 dark:text-neutral-50">
-          Layout setup — step {step + 1} / 4
-        </p>
-        {step === 0 ? (
-          <div className="mt-3 space-y-2">
-            <p className="text-[13px] text-neutral-600">Room size (meters)</p>
-            <div className="grid grid-cols-2 gap-2">
-              <Field label="Width" type="number" value={String(widthM)} onChange={(v) => setWidthM(Number(v) || 20)} />
-              <Field label="Height" type="number" value={String(heightM)} onChange={(v) => setHeightM(Number(v) || 15)} />
-            </div>
-          </div>
-        ) : null}
-        {step === 1 ? (
-          <div className="mt-3 space-y-2">
-            <p className="text-[13px] text-neutral-600">Start from a template or blank canvas</p>
-            <div className="grid gap-2">
-              {(
-                [
-                  ['blank', 'Start from scratch'],
-                  ['stockroom', 'Small stockroom'],
-                  ['ecommerce_300', '300 m² e-commerce'],
-                  ['fulfillment_900', '900 m² fulfillment center'],
-                ] as const
-              ).map(([id, label]) => (
-                <button
-                  key={id}
-                  type="button"
-                  className={cn(
-                    'rounded-lg border px-3 py-2 text-start text-[13px]',
-                    'border-neutral-200 hover:border-brand-orange/50 dark:border-neutral-700',
-                  )}
-                  onClick={() => {
-                    onPickTemplate(id)
-                    setStep(3)
-                  }}
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
-          </div>
-        ) : null}
-        {step === 2 ? (
-          <p className="mt-3 text-[13px] text-neutral-600">
-            Drag zones and racks from the left palette. Place Receiving, Packing and Shipping first.
-          </p>
-        ) : null}
-        {step === 3 ? (
-          <p className="mt-3 text-[13px] text-neutral-600">
-            Review the plan, use Preview codes, then Save draft. Publish comes in the next phase.
-          </p>
-        ) : null}
-        <div className="mt-4 flex justify-between">
-          <Button type="button" variant="ghost" onClick={onClose}>
-            Close
-          </Button>
-          <div className="flex gap-2">
-            {step > 0 ? (
-              <Button type="button" variant="outline" onClick={() => setStep(step - 1)}>
-                Back
-              </Button>
-            ) : null}
-            {step < 3 ? (
-              <Button type="button" onClick={() => setStep(step + 1)}>
-                Next
-              </Button>
-            ) : (
-              <Button type="button" onClick={onClose}>
-                Open editor
-              </Button>
-            )}
-          </div>
-        </div>
-      </div>
     </div>
   )
 }

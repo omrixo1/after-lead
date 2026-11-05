@@ -150,8 +150,23 @@ export const PROCUREMENT_NAV: MerchantNavItem[] = [
 /** Entrepôt — wmsEnabled ou shell PREPARATEUR. */
 export const WAREHOUSE_NAV: MerchantNavItem[] = [
   {
+    id: 'warehouse.map',
+    to: '/app/wms/map',
+    labelKey: 'nav.warehouse.map',
+    viewPermission: 'wms.view',
+    requireWms: true,
+  },
+  {
+    id: 'warehouse.layout',
+    to: '/app/wms/layout',
+    labelKey: 'nav.warehouse.layout',
+    viewPermission: 'wms.layout',
+    managersOnly: true,
+    requireWms: true,
+  },
+  {
     id: 'warehouse.locations',
-    to: '/app/products/locations',
+    to: '/app/wms/locations',
     labelKey: 'nav.warehouse.locations',
     viewPermission: 'inventory.view',
     requireWms: true,
@@ -178,9 +193,9 @@ export const WAREHOUSE_NAV: MerchantNavItem[] = [
     requireWms: true,
   },
   {
-    id: 'warehouse.move',
+    id: 'warehouse.counts',
     to: '/app/wms/move',
-    labelKey: 'nav.wms.move',
+    labelKey: 'nav.warehouse.counts',
     viewPermission: 'wms.move',
     requireWms: true,
   },
