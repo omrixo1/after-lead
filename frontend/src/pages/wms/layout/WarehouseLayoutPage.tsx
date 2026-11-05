@@ -1,20 +1,15 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { Link, useParams, useSearchParams } from 'react-router-dom'
-import { Circle, Group, Image as KonvaImage, Layer, Line, Rect, Stage, Text, Transformer } from 'react-konva'
-import type Konva from 'konva'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useParams, useSearchParams } from 'react-router-dom'
 
 import {
   DEFAULT_LAYOUT_NAMING_RULE,
-  LAYOUT_ENTRANCE_ROLE,
   LAYOUT_STORAGE_KINDS,
-  isLayoutEntranceMarker,
   pointsBounds,
   polygonAreaM2,
   type LayoutElementDto,
   type LayoutFloorPlanMeta,
   type LayoutPoint,
   type LayoutSnapshotMeta,
-  ROOM_STARTERS,
 } from '@afterlead/shared'
 import { Button } from '@afterlead/ui'
 
@@ -22,6 +17,7 @@ import { useAuth } from '@/auth/auth-context'
 import { fetchWarehouses } from '@/lib/inventory-api'
 import { useMyAccess } from '@/lib/use-my-access'
 import {
+  checkLayoutRemoval,
   diffWarehouseLayout,
   fetchLayoutBinDetail,
   fetchLayoutLive,
@@ -37,30 +33,8 @@ import {
   searchLayoutOccupancy,
   type OccupancyBin,
 } from '@/lib/warehouse-layout-api'
-import { cn } from '@/lib/utils'
-import { useI18n } from '@/lib/i18n'
 import { writeLastWarehouseId } from '@/lib/wms-warehouse'
-import { fillFor } from '@/pages/wms/layout/layout-colors'
 import {
-  LAYOUT_TEMPLATES,
-  type LayoutTemplateId,
-} from '@/pages/wms/layout/layout-templates'
-import { useLayoutHistory } from '@/pages/wms/layout/use-layout-history'
-import {
-  OCCUPANCY_FILL_COLOR,
-  elementFill,
-  occupancyByLocation,
-} from '@/pages/wms/layout/live-occupancy'
-import {
-  DESIGNER_ZONE_TYPE,
-  buildPaletteItems,
-  isEntranceMarker,
-  normalizeLayoutElementsForDesigner,
-  type PaletteItem,
-} from '@/pages/wms/layout/layout-palette-items'
-import {
-  DeleteElementButton,
-  DesignerPalette,
   DesignerToolbar,
   DesignerWizard,
   EmptyCanvasCard,
@@ -71,37 +45,47 @@ import {
   LiveSearchBar,
   StepperField,
   WarehouseSettingsPanel,
+  DeleteElementButton,
 } from '@/pages/wms/layout/designer-chrome'
+import { ArrayDialog, nextAisleLetter } from '@/pages/wms/layout/designer/ArrayDialog'
+import { ContextToolbar } from '@/pages/wms/layout/designer/ContextToolbar'
+import { ElementGraphics } from '@/pages/wms/layout/designer/ElementGraphics'
+import { HistoryPanel } from '@/pages/wms/layout/designer/HistoryPanel'
+import { LayersPanel } from '@/pages/wms/layout/designer/LayersPanel'
+import { LayoutStage, PX_PER_M, RULER } from '@/pages/wms/layout/designer/LayoutStage'
+import { LeftToolbar } from '@/pages/wms/layout/designer/LeftToolbar'
+import { StatusBar } from '@/pages/wms/layout/designer/StatusBar'
+import { DesignerTour, markTourDone, shouldShowTour } from '@/pages/wms/layout/designer/Tour'
+import { newClientKey } from '@/pages/wms/layout/designer/factory'
 import {
-  defaultRoomPoints,
-  dragVertex,
+  emptyDocument,
+  useLabeledHistory,
+  type LayoutDocument,
+} from '@/pages/wms/layout/designer/useLabeledHistory'
+import { isPlacementTool, toolByShortcut, type DesignerTool } from '@/pages/wms/layout/designer/tools'
+import {
   ensureZonePoints,
   flatPoints,
-  insertVertexOnEdge,
-  midEdgeLabel,
   roomFromMeta,
-  setEdgeLength,
-  snapRotation,
-  syncElementBounds,
   withRoomMeta,
 } from '@/pages/wms/layout/layout-geo'
-import { calibrateMetersPerPx, fileToFloorPlan } from '@/pages/wms/layout/floor-plan'
+import { Stage as KonvaStage, Layer as KonvaLayer, Line as KonvaLine } from 'react-konva'
+import { normalizeLayoutElementsForDesigner } from '@/pages/wms/layout/layout-palette-items'
+import { LAYOUT_TEMPLATES, type LayoutTemplateId } from '@/pages/wms/layout/layout-templates'
+import {
+  OCCUPANCY_FILL_COLOR,
+  elementFill,
+  occupancyByLocation,
+} from '@/pages/wms/layout/live-occupancy'
 import {
   ValidationIssuesPanel,
   type LayoutUiIssue,
 } from '@/pages/wms/layout/ValidationIssuesPanel'
+import { cn } from '@/lib/utils'
 
-const PX_PER_M = 40
-const SNAP = 0.25
-const RULER = 28
-
-function newKey() {
-  return `el-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`
-}
-
-function snap(v: number) {
-  return Math.round(v / SNAP) * SNAP
-}
+const GRID_M = 0.5
+const MIN_AISLE = 1.2
+const NUDGE = 0.1
 
 function isMissingTablesError(msg: string) {
   const m = msg.toLowerCase()
@@ -119,7 +103,6 @@ export function WarehouseLayoutPage() {
   const [searchParams, setSearchParams] = useSearchParams()
   const { token } = useAuth()
   const { can } = useMyAccess(token)
-  const { t } = useI18n()
   const canEdit = can('wms.layout') || can('inventory.adjust')
 
   const modeParam = searchParams.get('mode')
@@ -131,22 +114,57 @@ export function WarehouseLayoutPage() {
   const [loading, setLoading] = useState(true)
   const [loadKey, setLoadKey] = useState(0)
   const [saving, setSaving] = useState(false)
+  const [saveState, setSaveState] = useState<'idle' | 'saving' | 'saved' | 'conflict' | 'error'>('idle')
   const [error, setError] = useState<string | null>(null)
+  const [conflict, setConflict] = useState(false)
   const [layoutUnavailable, setLayoutUnavailable] = useState(false)
   const [namingRule, setNamingRule] = useState<string>(DEFAULT_LAYOUT_NAMING_RULE)
   const [widthM, setWidthM] = useState(20)
   const [heightM, setHeightM] = useState(15)
   const [defaultBinCapacity, setDefaultBinCapacity] = useState(10)
+  const [layoutUpdatedAt, setLayoutUpdatedAt] = useState<string | null>(null)
+  const [draftBadge, setDraftBadge] = useState('Draft')
+
+  const history = useLabeledHistory(emptyDocument())
+  const { doc, commit, replaceWithoutHistory, undo, redo, historyLabels } = history
+  const { elements, roomPoints, layoutMeta, floorPlan, roomLocked, lockedKeys, hiddenKeys } = doc
+
   const [scale, setScale] = useState(1)
   const [stagePos, setStagePos] = useState({ x: RULER + 16, y: RULER + 16 })
   const [selectedIds, setSelectedIds] = useState<string[]>([])
+  const [tool, setTool] = useState<DesignerTool>('select')
+  const [stickyTool, setStickyTool] = useState(false)
+  const [snapOn, setSnapOn] = useState(true)
+  const [showGrid, setShowGrid] = useState(true)
+  const [vertexModeKey, setVertexModeKey] = useState<string | null>(null)
+  const [drawPoints, setDrawPoints] = useState<LayoutPoint[]>([])
+  const [measurePts, setMeasurePts] = useState<LayoutPoint[]>([])
+  const [transformLabel, setTransformLabel] = useState<{
+    text: string
+    x: number
+    y: number
+  } | null>(null)
+  const [cursorM, setCursorM] = useState<{ x: number; y: number } | null>(null)
+  const [rightTab, setRightTab] = useState<'inspector' | 'layers' | 'history'>('inspector')
+  const [leftOpen, setLeftOpen] = useState(true)
+  const [rightOpen, setRightOpen] = useState(true)
+  const [showWizard, setShowWizard] = useState(false)
+  const [wizardStep, setWizardStep] = useState(0)
+  const [showTour, setShowTour] = useState(false)
+  const [showArray, setShowArray] = useState(false)
+  const [shortcutsOpen, setShortcutsOpen] = useState(false)
   const [previewCodes, setPreviewCodes] = useState<string[]>([])
   const [diffSummary, setDiffSummary] = useState<string | null>(null)
   const [publishing, setPublishing] = useState(false)
-  const [showWizard, setShowWizard] = useState(false)
-  const [wizardStep, setWizardStep] = useState(0)
+  const [validationIssues, setValidationIssues] = useState<LayoutUiIssue[]>([])
+  const [removalBlock, setRemovalBlock] = useState<{
+    codes: string[]
+    locationIds: string[]
+  } | null>(null)
+
+  // live
   const [occupancyBins, setOccupancyBins] = useState<OccupancyBin[]>([])
-  const [zoneFilter, setZoneFilter] = useState<string>('ALL')
+  const [zoneFilter, setZoneFilter] = useState('ALL')
   const [liveSearch, setLiveSearch] = useState('')
   const [highlightIds, setHighlightIds] = useState<string[]>([])
   const [pickLocationIds, setPickLocationIds] = useState<string[]>([])
@@ -157,52 +175,34 @@ export function WarehouseLayoutPage() {
     ReturnType<typeof fetchLayoutBinDetail>
   > | null>(null)
   const [publishedElements, setPublishedElements] = useState<LayoutElementDto[]>([])
-  const [draftBadge, setDraftBadge] = useState('Draft')
-  const [leftOpen, setLeftOpen] = useState(true)
-  const [rightOpen, setRightOpen] = useState(true)
-  const [showGrid, setShowGrid] = useState(true)
-  const [paletteQuery, setPaletteQuery] = useState('')
-  const [shortcutsOpen, setShortcutsOpen] = useState(false)
-  const [tool, setTool] = useState<'select' | 'pan'>('select')
-  const [hoverTip, setHoverTip] = useState<{ x: number; y: number; text: string } | null>(null)
-  const [dragGuide, setDragGuide] = useState<{ x?: number; y?: number } | null>(null)
-  const [pulseTick, setPulseTick] = useState(0)
-  const [layoutMeta, setLayoutMeta] = useState<LayoutSnapshotMeta>({})
-  const [roomPoints, setRoomPoints] = useState<LayoutPoint[]>(() => defaultRoomPoints(20, 15))
-  const [selectedRoomVertex, setSelectedRoomVertex] = useState<number | null>(null)
-  const [selectedZoneVertex, setSelectedZoneVertex] = useState<number | null>(null)
-  const [edgeEdit, setEdgeEdit] = useState<{
-    target: 'room' | 'zone'
-    edgeIndex: number
-    value: string
-  } | null>(null)
-  const [drawMode, setDrawMode] = useState<'off' | 'room' | 'zone'>('off')
-  const [drawPoints, setDrawPoints] = useState<LayoutPoint[]>([])
-  const [validationIssues, setValidationIssues] = useState<LayoutUiIssue[]>([])
-  const [floorPlan, setFloorPlan] = useState<LayoutFloorPlanMeta | null>(null)
+
   const [floorImg, setFloorImg] = useState<HTMLImageElement | null>(null)
-  const [calibratePts, setCalibratePts] = useState<Array<{ xPx: number; yPx: number }> | null>(
-    null,
-  )
-  const clipboard = useRef<LayoutElementDto[]>([])
   const canvasHostRef = useRef<HTMLDivElement>(null)
   const [stageSize, setStageSize] = useState({ w: 900, h: 640 })
-  const roomArea = useMemo(() => polygonAreaM2(roomPoints), [roomPoints])
+  const lastClickRef = useRef<{ x: number; y: number; key: string; t: number } | null>(null)
+  const dupOffsetRef = useRef({ dx: 1.2, dy: 0 })
+  const dirtyRef = useRef(false)
+  const clipboard = useRef<LayoutElementDto[]>([])
 
-  const history = useLayoutHistory([])
-  const { elements, setElements, replaceWithoutHistory, undo, redo } = history
-  const trRef = useRef<Konva.Transformer>(null)
-  const stageRef = useRef<Konva.Stage>(null)
-  const liveElements = viewMode === 'live' ? publishedElements : elements
-  const occByLoc = useMemo(() => occupancyByLocation(occupancyBins), [occupancyBins])
   const liveEdit = viewMode === 'design' && canEdit
-  const paletteItems = useMemo(() => buildPaletteItems(), [])
-
   const selected = useMemo(
     () => elements.filter((e) => selectedIds.includes(e.clientKey)),
     [elements, selectedIds],
   )
   const primary = selected[0] ?? null
+  const lockedSet = useMemo(() => new Set(lockedKeys), [lockedKeys])
+  const hiddenSet = useMemo(() => new Set(hiddenKeys), [hiddenKeys])
+  const roomArea = useMemo(() => polygonAreaM2(roomPoints), [roomPoints])
+  const selectionArea = useMemo(
+    () => selected.reduce((s, e) => s + e.width * e.height, 0),
+    [selected],
+  )
+  const occByLoc = useMemo(() => occupancyByLocation(occupancyBins), [occupancyBins])
+  const occCounts = useMemo(() => {
+    const c = { empty: 0, partial: 0, full: 0, over: 0 }
+    for (const b of occupancyBins) c[b.fill]++
+    return c
+  }, [occupancyBins])
 
   const setMode = useCallback(
     (mode: 'design' | 'live') => {
@@ -220,9 +220,8 @@ export function WarehouseLayoutPage() {
   )
 
   useEffect(() => {
-    if (modeParam === 'design' || modeParam === 'live') {
-      setViewMode(modeParam)
-    } else if (!modeParam) {
+    if (modeParam === 'design' || modeParam === 'live') setViewMode(modeParam)
+    else if (!modeParam) {
       setSearchParams(
         (prev) => {
           const next = new URLSearchParams(prev)
@@ -241,14 +240,42 @@ export function WarehouseLayoutPage() {
   useEffect(() => {
     const el = canvasHostRef.current
     if (!el) return
-    const ro = new ResizeObserver(() => {
-      setStageSize({ w: el.clientWidth, h: el.clientHeight })
-    })
+    const ro = new ResizeObserver(() => setStageSize({ w: el.clientWidth, h: el.clientHeight }))
     ro.observe(el)
     setStageSize({ w: el.clientWidth, h: el.clientHeight })
     return () => ro.disconnect()
-  }, [leftOpen, rightOpen, loading])
+  }, [leftOpen, rightOpen, loading, viewMode])
 
+  const patchDoc = useCallback(
+    (label: string, patch: Partial<LayoutDocument> | ((prev: LayoutDocument) => LayoutDocument)) => {
+      dirtyRef.current = true
+      commit(label, typeof patch === 'function' ? patch : (prev) => ({ ...prev, ...patch }))
+    },
+    [commit],
+  )
+
+  const commitElements = useCallback(
+    (label: string, next: LayoutElementDto[]) => {
+      patchDoc(label, { elements: next })
+    },
+    [patchDoc],
+  )
+
+  const commitRoom = useCallback(
+    (label: string, pts: LayoutPoint[]) => {
+      const b = pointsBounds(pts)
+      setWidthM(Math.max(5, Math.ceil(b.x + b.width)))
+      setHeightM(Math.max(5, Math.ceil(b.y + b.height)))
+      patchDoc(label, (prev) => ({
+        ...prev,
+        roomPoints: pts,
+        layoutMeta: withRoomMeta(prev.layoutMeta, pts),
+      }))
+    },
+    [patchDoc],
+  )
+
+  // load
   useEffect(() => {
     if (!token || !warehouseId) return
     let cancelled = false
@@ -256,6 +283,7 @@ export function WarehouseLayoutPage() {
       setLoading(true)
       setError(null)
       setLayoutUnavailable(false)
+      setConflict(false)
       try {
         const whs = await fetchWarehouses(token)
         if (cancelled) return
@@ -267,16 +295,23 @@ export function WarehouseLayoutPage() {
           setNamingRule(bundle.layout.namingRule || DEFAULT_LAYOUT_NAMING_RULE)
           setWidthM(bundle.layout.widthM)
           setHeightM(bundle.layout.heightM)
+          setLayoutUpdatedAt(bundle.layout.updatedAt ?? null)
           const snap = bundle.draft?.snapshot
           const meta = (snap?.meta ?? {}) as LayoutSnapshotMeta
-          setLayoutMeta(meta)
           const room = roomFromMeta(meta, bundle.layout.widthM, bundle.layout.heightM)
-          setRoomPoints(room)
-          setFloorPlan((meta.floorPlan as LayoutFloorPlanMeta | null | undefined) ?? null)
           const els = normalizeLayoutElementsForDesigner(snap?.elements ?? []).map((e) =>
             e.kind === 'ZONE' ? ensureZonePoints(e) : e,
           )
-          replaceWithoutHistory(els)
+          replaceWithoutHistory({
+            elements: els,
+            roomPoints: room,
+            layoutMeta: meta,
+            floorPlan: (meta.floorPlan as LayoutFloorPlanMeta | null | undefined) ?? null,
+            roomLocked: true,
+            lockedKeys: [],
+            hiddenKeys: [],
+          })
+          dirtyRef.current = false
           if (bundle.published) {
             setDraftBadge(
               bundle.draft && bundle.draft.version !== bundle.published.version
@@ -285,20 +320,19 @@ export function WarehouseLayoutPage() {
             )
           } else if (bundle.draft) {
             setDraftBadge(`Draft v${bundle.draft.version}`)
-          } else {
-            setDraftBadge('Draft')
           }
-          if (els.length === 0 && canEdit) setShowWizard(true)
+          if (els.length === 0 && canEdit) {
+            setShowWizard(true)
+            if (shouldShowTour()) setShowTour(true)
+          } else if (canEdit && shouldShowTour() && viewMode === 'design') {
+            setShowTour(true)
+          }
         } catch (layoutErr) {
           if (cancelled) return
-          const msg =
-            layoutErr instanceof Error ? layoutErr.message : 'Layout API unavailable'
-          if (isMissingTablesError(msg)) {
-            setLayoutUnavailable(true)
-          } else {
-            setError(msg)
-          }
-          replaceWithoutHistory([])
+          const msg = layoutErr instanceof Error ? layoutErr.message : 'Layout API unavailable'
+          if (isMissingTablesError(msg)) setLayoutUnavailable(true)
+          else setError(msg)
+          replaceWithoutHistory(emptyDocument())
         }
       } catch (e) {
         if (!cancelled) setError(e instanceof Error ? e.message : 'Load failed')
@@ -312,16 +346,17 @@ export function WarehouseLayoutPage() {
   }, [token, warehouseId, replaceWithoutHistory, loadKey, canEdit])
 
   useEffect(() => {
-    const tr = trRef.current
-    const stage = stageRef.current
-    if (!tr || !stage) return
-    const nodes = selectedIds
-      .map((id) => stage.findOne(`#${CSS.escape(id)}`))
-      .filter(Boolean) as Konva.Node[]
-    tr.nodes(nodes)
-    tr.getLayer()?.batchDraw()
-  }, [selectedIds, elements])
+    if (!floorPlan?.src) {
+      setFloorImg(null)
+      return
+    }
+    const img = new window.Image()
+    img.onload = () => setFloorImg(img)
+    img.onerror = () => setFloorImg(null)
+    img.src = floorPlan.src
+  }, [floorPlan?.src])
 
+  // live map
   useEffect(() => {
     if (viewMode !== 'live' || !token || !warehouseId) return
     let cancelled = false
@@ -330,11 +365,7 @@ export function WarehouseLayoutPage() {
         const live = await fetchLayoutLive(token, warehouseId)
         if (cancelled) return
         setPublishedElements(live.published?.snapshot?.elements ?? [])
-        const liveMeta = (live.published?.snapshot?.meta ?? {}) as LayoutSnapshotMeta
-        if (liveMeta.room?.points?.length) setRoomPoints(liveMeta.room.points)
         setOccupancyBins(live.occupancy.bins)
-        setWidthM(live.layout.widthM)
-        setHeightM(live.layout.heightM)
         const [picks, put] = await Promise.all([
           fetchLayoutPicks(token, warehouseId),
           fetchLayoutPutawaySuggestions(token, warehouseId),
@@ -371,20 +402,13 @@ export function WarehouseLayoutPage() {
             const o = await fetchLayoutOccupancy(token, warehouseId)
             if (!cancelled) setOccupancyBins(o.bins)
           }
-          if (buf.length > 8000) buf = buf.slice(-2000)
         }
       } catch {
-        /* poll fallback */
+        /* ignore */
       }
     })()
-    const poll = setInterval(() => {
-      void fetchLayoutOccupancy(token, warehouseId).then((o) => {
-        if (!cancelled) setOccupancyBins(o.bins)
-      })
-    }, 30_000)
     return () => {
       cancelled = true
-      clearInterval(poll)
       ac.abort()
     }
   }, [viewMode, token, warehouseId])
@@ -394,30 +418,13 @@ export function WarehouseLayoutPage() {
       setHighlightIds([])
       return
     }
-    const timer = setTimeout(() => {
+    const t = window.setTimeout(() => {
       void searchLayoutOccupancy(token, warehouseId, liveSearch.trim()).then((res) => {
         setHighlightIds(res.locationIds)
       })
-    }, 250)
-    return () => clearTimeout(timer)
+    }, 200)
+    return () => window.clearTimeout(t)
   }, [liveSearch, viewMode, token, warehouseId])
-
-  useEffect(() => {
-    if (viewMode !== 'live' || !highlightIds.length) return
-    const id = setInterval(() => setPulseTick((n) => n + 1), 600)
-    return () => clearInterval(id)
-  }, [viewMode, highlightIds.length])
-
-  const fitToScreen = useCallback(() => {
-    const pad = 48 + RULER
-    const availW = Math.max(200, stageSize.w - pad)
-    const availH = Math.max(200, stageSize.h - pad)
-    const sx = availW / (widthM * PX_PER_M)
-    const sy = availH / (heightM * PX_PER_M)
-    const next = Math.min(2.5, Math.max(0.25, Math.min(sx, sy)))
-    setScale(next)
-    setStagePos({ x: RULER + 16, y: RULER + 16 })
-  }, [stageSize, widthM, heightM])
 
   const buildSnapshot = useCallback(() => {
     const bounds = pointsBounds(roomPoints)
@@ -430,29 +437,81 @@ export function WarehouseLayoutPage() {
       namingRule,
       widthM: Math.max(widthM, Math.ceil(bounds.x + bounds.width) || widthM),
       heightM: Math.max(heightM, Math.ceil(bounds.y + bounds.height) || heightM),
+      expectedUpdatedAt: layoutUpdatedAt ?? undefined,
     }
-  }, [elements, layoutMeta, roomPoints, floorPlan, namingRule, widthM, heightM])
+  }, [elements, layoutMeta, roomPoints, floorPlan, namingRule, widthM, heightM, layoutUpdatedAt])
 
+  const save = useCallback(async () => {
+    if (!token || !canEdit) return
+    setSaving(true)
+    setSaveState('saving')
+    setError(null)
+    try {
+      const bundle = await saveWarehouseLayoutDraft(token, warehouseId, buildSnapshot())
+      setLayoutUpdatedAt(bundle.layout.updatedAt ?? null)
+      dirtyRef.current = false
+      setSaveState('saved')
+      setConflict(false)
+      setDiffSummary('Draft saved')
+      setValidationIssues([])
+      window.setTimeout(() => setSaveState((s) => (s === 'saved' ? 'idle' : s)), 2000)
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : 'Save failed'
+      const code =
+        e && typeof e === 'object' && 'body' in e
+          ? (e as { body?: { code?: string; message?: string } }).body?.code
+          : undefined
+      if (code === 'LAYOUT_DRAFT_CONFLICT' || /another session/i.test(msg)) {
+        setConflict(true)
+        setSaveState('conflict')
+      } else {
+        setError(msg)
+        setSaveState('error')
+      }
+    } finally {
+      setSaving(false)
+    }
+  }, [token, canEdit, warehouseId, buildSnapshot])
+
+  // autosave every 10s + blur
   useEffect(() => {
-    if (!floorPlan?.src) {
-      setFloorImg(null)
-      return
+    if (!liveEdit) return
+    const id = window.setInterval(() => {
+      if (dirtyRef.current && !saving) void save()
+    }, 10_000)
+    const onBlur = () => {
+      if (dirtyRef.current && !saving) void save()
     }
-    const img = new window.Image()
-    img.onload = () => setFloorImg(img)
-    img.onerror = () => setFloorImg(null)
-    img.src = floorPlan.src
-  }, [floorPlan?.src])
+    window.addEventListener('blur', onBlur)
+    return () => {
+      window.clearInterval(id)
+      window.removeEventListener('blur', onBlur)
+    }
+  }, [liveEdit, save, saving])
 
-  const applyRoomStarter = (id: keyof typeof ROOM_STARTERS) => {
-    const pts = ROOM_STARTERS[id].map((p) => ({ ...p }))
-    setRoomPoints(pts)
-    const b = pointsBounds(pts)
-    setWidthM(Math.max(5, Math.ceil(b.x + b.width)))
-    setHeightM(Math.max(5, Math.ceil(b.y + b.height)))
-    setLayoutMeta((m) => withRoomMeta(m, pts))
-    setSelectedRoomVertex(null)
-  }
+  const fitToScreen = useCallback(() => {
+    const pad = 48 + RULER
+    const sx = Math.max(200, stageSize.w - pad) / (widthM * PX_PER_M)
+    const sy = Math.max(200, stageSize.h - pad) / (heightM * PX_PER_M)
+    setScale(Math.min(2.5, Math.max(0.25, Math.min(sx, sy))))
+    setStagePos({ x: RULER + 16, y: RULER + 16 })
+  }, [stageSize, widthM, heightM])
+
+  const zoomToElement = useCallback(
+    (key: string) => {
+      const el = elements.find((e) => e.clientKey === key)
+      if (!el) return
+      const targetScale = Math.min(1.6, Math.max(0.6, 400 / (Math.max(el.width, el.height) * PX_PER_M)))
+      setScale(targetScale)
+      setStagePos({
+        x: stageSize.w / 2 - (el.x + el.width / 2) * PX_PER_M * targetScale,
+        y: stageSize.h / 2 - (el.y + el.height / 2) * PX_PER_M * targetScale,
+      })
+      setSelectedIds([key])
+      setMode('design')
+    },
+    [elements, stageSize, setMode],
+  )
 
   const applyTemplate = (id: LayoutTemplateId) => {
     const tpl = LAYOUT_TEMPLATES.find((t) => t.id === id)
@@ -462,31 +521,20 @@ export function WarehouseLayoutPage() {
     setNamingRule(tpl.namingRule)
     const meta = (tpl.snapshot.meta ?? { template: id }) as LayoutSnapshotMeta
     const room = roomFromMeta(meta, tpl.widthM, tpl.heightM)
-    setLayoutMeta(meta)
-    setRoomPoints(room)
-    setFloorPlan((meta.floorPlan as LayoutFloorPlanMeta | null | undefined) ?? null)
-    replaceWithoutHistory(
-      structuredClone(tpl.snapshot.elements).map((e) =>
+    replaceWithoutHistory({
+      elements: structuredClone(tpl.snapshot.elements).map((e) =>
         e.kind === 'ZONE' ? ensureZonePoints(e) : e,
       ),
-    )
+      roomPoints: room,
+      layoutMeta: meta,
+      floorPlan: (meta.floorPlan as LayoutFloorPlanMeta | null | undefined) ?? null,
+      roomLocked: true,
+      lockedKeys: [],
+      hiddenKeys: [],
+    })
+    dirtyRef.current = true
     setSelectedIds([])
     setShowWizard(false)
-  }
-
-  const save = async () => {
-    if (!token || !canEdit) return
-    setSaving(true)
-    setError(null)
-    try {
-      await saveWarehouseLayoutDraft(token, warehouseId, buildSnapshot())
-      setDiffSummary('Draft saved')
-      setValidationIssues([])
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'Save failed')
-    } finally {
-      setSaving(false)
-    }
   }
 
   const runPreview = async () => {
@@ -498,9 +546,7 @@ export function WarehouseLayoutPage() {
         namingRule: body.namingRule,
       })
       setPreviewCodes(res.codes.slice(0, 40).map((c) => c.code))
-      if (res.validationIssues?.length) {
-        setValidationIssues(res.validationIssues)
-      }
+      if (res.validationIssues?.length) setValidationIssues(res.validationIssues)
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Preview failed')
     }
@@ -508,21 +554,17 @@ export function WarehouseLayoutPage() {
 
   const runDiff = async () => {
     if (!token || !canEdit) return
-    setError(null)
     try {
-      await saveWarehouseLayoutDraft(token, warehouseId, buildSnapshot())
+      await save()
       const res = await diffWarehouseLayout(token, warehouseId)
       if (!res.ok || !res.diff) {
-        const issues = res.validation?.issues ?? []
-        setValidationIssues(issues)
-        setDiffSummary(
-          `Validation failed: ${issues.map((i) => i.message).join('; ') || 'see issues'}`,
-        )
+        setValidationIssues(res.validation?.issues ?? [])
+        setDiffSummary('Validation failed')
         return
       }
       setValidationIssues([])
       setDiffSummary(
-        `+${res.diff.added.length} locations, −${res.diff.removed.length}, renamed ${res.diff.renamed.length}, unchanged ${res.diff.unchanged}`,
+        `+${res.diff.added.length} −${res.diff.removed.length} ~${res.diff.renamed.length} unchanged ${res.diff.unchanged}`,
       )
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Diff failed')
@@ -532,17 +574,17 @@ export function WarehouseLayoutPage() {
   const runPublish = async () => {
     if (!token || !canEdit) return
     setPublishing(true)
-    setError(null)
     try {
-      await saveWarehouseLayoutDraft(token, warehouseId, buildSnapshot())
+      await save()
       const res = await publishWarehouseLayout(token, warehouseId, {})
       setValidationIssues([])
       setDiffSummary(
         res.diff
-          ? `Published v${res.version}: +${res.diff.added.length} −${res.diff.removed.length} ~${res.diff.renamed.length}`
+          ? `Published v${res.version}: +${res.diff.added.length} −${res.diff.removed.length}`
           : `Published v${res.version}`,
       )
       setDraftBadge(`Published v${res.version}`)
+      dirtyRef.current = false
     } catch (e) {
       const msg = e instanceof Error ? e.message : 'Publish failed'
       const body =
@@ -554,102 +596,151 @@ export function WarehouseLayoutPage() {
         setDiffSummary('Publish blocked — fix validation issues')
       } else {
         setError(msg)
-        setDiffSummary(msg)
       }
     } finally {
       setPublishing(false)
     }
   }
 
-  const updatePrimary = (patch: Partial<LayoutElementDto>) => {
-    if (!primary) return
-    setElements((prev) =>
-      prev.map((e) => (e.clientKey === primary.clientKey ? { ...e, ...patch } : e)),
+  const tryDeleteSelected = async () => {
+    if (!primary || !canEdit) return
+    const locIds = selected.flatMap((e) => (e.locationMap ? Object.values(e.locationMap) : []))
+    if (locIds.length && token) {
+      try {
+        const res = await checkLayoutRemoval(token, warehouseId, locIds)
+        if (res.conflicts?.length) {
+          setRemovalBlock({
+            codes: res.conflicts.map((c) => c.code),
+            locationIds: res.conflicts.map((c) => c.locationId),
+          })
+          return
+        }
+      } catch (e) {
+        const msg = e instanceof Error ? e.message : ''
+        if (/stock|LAYOUT_REMOVAL/i.test(msg)) {
+          setRemovalBlock({ codes: [msg], locationIds: locIds })
+          return
+        }
+      }
+    }
+    const keys = new Set(selectedIds)
+    commitElements(
+      `Delete ${selected.map((e) => e.name || e.kind).join(', ')}`,
+      elements.filter((e) => !keys.has(e.clientKey)),
+    )
+    setSelectedIds([])
+    setVertexModeKey(null)
+  }
+
+  const duplicateSelected = (offset?: { dx: number; dy: number }) => {
+    const o = offset ?? dupOffsetRef.current
+    const copies = selected.map((src) => ({
+      ...structuredClone(src),
+      clientKey: newClientKey(),
+      x: src.x + o.dx,
+      y: src.y + o.dy,
+      locationMap: null,
+    }))
+    commitElements('Duplicate', [...elements, ...copies])
+    setSelectedIds(copies.map((c) => c.clientKey))
+  }
+
+  const rotate90 = () => {
+    commitElements(
+      'Rotate 90°',
+      elements.map((e) =>
+        selectedIds.includes(e.clientKey)
+          ? { ...e, rotationDeg: ((e.rotationDeg ?? 0) + 90) % 360 }
+          : e,
+      ),
     )
   }
 
-  const nudge = useCallback(
-    (dx: number, dy: number) => {
-      if (!selectedIds.length) return
-      setElements((prev) =>
-        prev.map((e) =>
-          selectedIds.includes(e.clientKey)
-            ? { ...e, x: snap(e.x + dx), y: snap(e.y + dy) }
-            : e,
-        ),
-      )
-    },
-    [selectedIds, setElements],
-  )
+  const alignSelected = () => {
+    if (selected.length < 2) return
+    const minY = Math.min(...selected.map((e) => e.y))
+    commitElements(
+      'Align tops',
+      elements.map((e) => (selectedIds.includes(e.clientKey) ? { ...e, y: minY } : e)),
+    )
+  }
 
-  const addFromPalette = useCallback(
-    (item: PaletteItem, at?: { x: number; y: number }) => {
-      const x = at?.x ?? snap(Math.max(0, widthM / 2 - item.defaultW / 2))
-      const y = at?.y ?? snap(Math.max(0, heightM / 2 - item.defaultH / 2))
-      const isStorage = LAYOUT_STORAGE_KINDS.includes(
-        item.kind as (typeof LAYOUT_STORAGE_KINDS)[number],
-      )
-      let el: LayoutElementDto = {
-        clientKey: newKey(),
-        kind: item.kind,
-        zoneType: item.zoneType ?? (item.kind === 'ZONE' ? DESIGNER_ZONE_TYPE : null),
-        name: item.label,
-        x,
-        y,
-        width: item.defaultW,
-        height: item.defaultH,
-        rotationDeg: 0,
-        zIndex: item.kind === 'ZONE' ? 0 : item.entrance ? 3 : 2,
-        config: isStorage
-          ? {
-              aisle: 'A',
-              bayCount: item.kind === 'FLOOR_BULK' ? 1 : 4,
-              levelCount: item.kind === 'FLOOR_BULK' ? 1 : 3,
-              positionsPerLevel: 1,
-              pickable: true,
-              capacity: defaultBinCapacity,
-            }
-          : item.entrance
-            ? { role: LAYOUT_ENTRANCE_ROLE }
-            : item.kind === 'ZONE'
-              ? { color: item.defaultColor ?? 'rgba(16, 185, 129, 0.2)' }
-              : {},
-      }
-      if (item.kind === 'ZONE') el = ensureZonePoints(el)
-      setElements((prev) => [...prev, el])
-      setSelectedIds([el.clientKey])
-      setShowWizard(false)
-    },
-    [widthM, heightM, defaultBinCapacity, setElements],
-  )
+  const runArray = (opts: { count: number; spacingM: number }) => {
+    if (!primary || !LAYOUT_STORAGE_KINDS.includes(primary.kind as never)) return
+    const copies: LayoutElementDto[] = []
+    const aisle0 = String((primary.config as Record<string, unknown>)?.aisle ?? 'A')
+    for (let i = 1; i <= opts.count; i++) {
+      copies.push({
+        ...structuredClone(primary),
+        clientKey: newClientKey('rack'),
+        name: `${primary.name || 'Rack'} ${nextAisleLetter(aisle0, i)}`,
+        y: primary.y + i * (primary.height + opts.spacingM),
+        locationMap: null,
+        config: {
+          ...(primary.config as Record<string, unknown>),
+          aisle: nextAisleLetter(aisle0, i),
+        },
+      })
+    }
+    commitElements(`Array ×${opts.count}`, [...elements, ...copies])
+    setShowArray(false)
+  }
 
+  const updatePrimary = (patch: Partial<LayoutElementDto>) => {
+    if (!primary) return
+    commitElements(`Edit ${primary.name || primary.kind}`, elements.map((e) =>
+      e.clientKey === primary.clientKey ? { ...e, ...patch } : e,
+    ))
+  }
+
+  // keyboard
   useEffect(() => {
     const onKey = (ev: KeyboardEvent) => {
       const tag = (ev.target as HTMLElement)?.tagName
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return
+      if (!liveEdit && viewMode === 'design') return
       const meta = ev.metaKey || ev.ctrlKey
-      if (ev.key.toLowerCase() === 'v' && !meta) {
+
+      if (ev.key === 'Escape') {
+        setDrawPoints([])
+        setMeasurePts([])
+        setVertexModeKey(null)
+        setSelectedIds([])
         setTool('select')
+        setStickyTool(false)
         return
       }
-      if (ev.key.toLowerCase() === 'h' && !meta) {
-        setTool('pan')
+      if (ev.key === 'Shift') setStickyTool(true)
+      if (ev.key === 'Enter' && primary?.kind === 'ZONE') {
+        setVertexModeKey(primary.clientKey)
         return
       }
-      if (ev.key.toLowerCase() === 'r' && !meta && liveEdit) {
-        const rack = paletteItems.find((p) => p.kind === 'RACK')
-        if (rack) addFromPalette(rack)
+      if (ev.key === 'Enter' && (tool === 'room' || tool === 'area_poly') && drawPoints.length >= 3) {
+        // finish via LayoutStage dblclick path — synthesize
         return
       }
-      if (ev.key.toLowerCase() === 'z' && !meta && liveEdit) {
-        const zone = paletteItems.find((p) => p.kind === 'ZONE' && p.zoneType === 'STORAGE')
-        if (zone) addFromPalette(zone)
-        return
+
+      if (!meta) {
+        const tdef = toolByShortcut(ev.key)
+        if (tdef && liveEdit) {
+          setTool(tdef.id)
+          return
+        }
       }
-      if (meta && ev.key.toLowerCase() === 'z') {
+
+      if (meta && ev.key.toLowerCase() === 'a') {
         ev.preventDefault()
-        if (ev.shiftKey) redo()
-        else undo()
+        setSelectedIds(elements.filter((e) => !lockedSet.has(e.clientKey)).map((e) => e.clientKey))
+        return
+      }
+      if (meta && ev.key.toLowerCase() === 'z' && !ev.shiftKey) {
+        ev.preventDefault()
+        undo()
+        return
+      }
+      if (meta && (ev.key.toLowerCase() === 'z' && ev.shiftKey || ev.key.toLowerCase() === 'y')) {
+        ev.preventDefault()
+        redo()
         return
       }
       if (meta && ev.key.toLowerCase() === 's') {
@@ -657,159 +748,100 @@ export function WarehouseLayoutPage() {
         void save()
         return
       }
-      if (meta && ev.key.toLowerCase() === 'c' && selected.length) {
+      if (meta && ev.key.toLowerCase() === 'd') {
+        ev.preventDefault()
+        duplicateSelected()
+        return
+      }
+      if (meta && ev.key.toLowerCase() === 'c') {
         clipboard.current = structuredClone(selected)
         return
       }
       if (meta && ev.key.toLowerCase() === 'v' && clipboard.current.length) {
-        ev.preventDefault()
-        const copies = clipboard.current.map((e) => ({
-          ...structuredClone(e),
-          clientKey: newKey(),
-          x: e.x + 0.5,
-          y: e.y + 0.5,
-          name: e.name ? `${e.name} copy` : e.name,
+        const copies = clipboard.current.map((src) => ({
+          ...structuredClone(src),
+          clientKey: newClientKey(),
+          x: src.x + dupOffsetRef.current.dx,
+          y: src.y + dupOffsetRef.current.dy,
+          locationMap: null,
         }))
-        setElements((prev) => [...prev, ...copies])
+        commitElements('Paste', [...elements, ...copies])
         setSelectedIds(copies.map((c) => c.clientKey))
         return
       }
+
       if (ev.key === 'Delete' || ev.key === 'Backspace') {
-        if (!liveEdit) return
-        if (selectedRoomVertex != null && roomPoints.length > 3) {
-          ev.preventDefault()
-          setRoomPoints((pts) => pts.filter((_, i) => i !== selectedRoomVertex))
-          setSelectedRoomVertex(null)
-          return
-        }
-        if (selectedZoneVertex != null && primary?.kind === 'ZONE' && primary.points) {
-          if (primary.points.length > 3) {
-            ev.preventDefault()
-            const pts = primary.points.filter((_, i) => i !== selectedZoneVertex)
-            const next = syncElementBounds({ ...primary, points: pts })
-            setElements((prev) =>
-              prev.map((e) => (e.clientKey === primary.clientKey ? next : e)),
+        if (vertexModeKey) {
+          const el = elements.find((e) => e.clientKey === vertexModeKey)
+          if (el?.points && el.points.length > 3) {
+            // remove last selected conceptually — drop last vertex
+            const pts = el.points.slice(0, -1)
+            commitElements(
+              'Delete vertex',
+              elements.map((row) =>
+                row.clientKey === el.clientKey ? ensureZonePoints({ ...row, points: pts }) : row,
+              ),
             )
-            setSelectedZoneVertex(null)
           }
           return
         }
-        if (!selectedIds.length) return
-        ev.preventDefault()
-        setElements((prev) => prev.filter((e) => !selectedIds.includes(e.clientKey)))
-        setSelectedIds([])
+        void tryDeleteSelected()
         return
       }
-      if (ev.key === 'ArrowLeft') {
+
+      if (ev.key.startsWith('Arrow')) {
         ev.preventDefault()
-        nudge(ev.shiftKey ? -1 : -SNAP, 0)
+        const step = ev.shiftKey ? 1 : NUDGE
+        const dx = ev.key === 'ArrowLeft' ? -step : ev.key === 'ArrowRight' ? step : 0
+        const dy = ev.key === 'ArrowUp' ? -step : ev.key === 'ArrowDown' ? step : 0
+        commitElements(
+          'Nudge',
+          elements.map((e) =>
+            selectedIds.includes(e.clientKey) && !lockedSet.has(e.clientKey)
+              ? { ...e, x: e.x + dx, y: e.y + dy }
+              : e,
+          ),
+        )
       }
-      if (ev.key === 'ArrowRight') {
-        ev.preventDefault()
-        nudge(ev.shiftKey ? 1 : SNAP, 0)
-      }
-      if (ev.key === 'ArrowUp') {
-        ev.preventDefault()
-        nudge(0, ev.shiftKey ? -1 : -SNAP)
-      }
-      if (ev.key === 'ArrowDown') {
-        ev.preventDefault()
-        nudge(0, ev.shiftKey ? 1 : SNAP)
-      }
-      if (meta && ev.key.toLowerCase() === 'd' && selected.length) {
-        ev.preventDefault()
-        const copies = selected.map((e) => ({
-          ...structuredClone(e),
-          clientKey: newKey(),
-          x: e.x + 0.5,
-          y: e.y + 0.5,
-        }))
-        setElements((prev) => [...prev, ...copies])
-        setSelectedIds(copies.map((c) => c.clientKey))
-      }
+    }
+    const onUp = (ev: KeyboardEvent) => {
+      if (ev.key === 'Shift') setStickyTool(false)
     }
     window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- save intentionally omitted
-  }, [selected, selectedIds, nudge, undo, redo, setElements, liveEdit, paletteItems, addFromPalette])
-
-  const deleteBlockedReason = useMemo(() => {
-    if (!primary?.locationMap) return null
-    const ids = Object.values(primary.locationMap)
-    if (!ids.length) return null
-    const stocked = occupancyBins.some(
-      (b) => ids.includes(b.locationId) && b.fill !== 'empty' && (b.onHand ?? 0) > 0,
-    )
-    if (stocked) return 'Cannot delete: stock present on mapped locations'
-    return null
-  }, [primary, occupancyBins])
-
-  const occCounts = useMemo(() => {
-    const c = { empty: 0, partial: 0, full: 0, over: 0 }
-    for (const b of occupancyBins) {
-      if (b.fill in c) c[b.fill as keyof typeof c]++
+    window.addEventListener('keyup', onUp)
+    return () => {
+      window.removeEventListener('keydown', onKey)
+      window.removeEventListener('keyup', onUp)
     }
-    return c
-  }, [occupancyBins])
+  })
 
-  const gridLines = useMemo(() => {
-    if (!showGrid) return null
-    const lines: ReactNode[] = []
-    for (let x = 0; x <= widthM; x += 1) {
-      lines.push(
-        <Line
-          key={`vx-${x}`}
-          points={[x * PX_PER_M, 0, x * PX_PER_M, heightM * PX_PER_M]}
-          stroke={x % 5 === 0 ? 'rgba(115,115,115,0.28)' : 'rgba(163,163,163,0.12)'}
-          strokeWidth={x % 5 === 0 ? 1 : 0.5}
-          listening={false}
-        />,
-      )
+  const contextPos = useMemo(() => {
+    if (!selected.length || viewMode !== 'design') return null
+    const minX = Math.min(...selected.map((e) => e.x))
+    const minY = Math.min(...selected.map((e) => e.y))
+    const maxX = Math.max(...selected.map((e) => e.x + e.width))
+    return {
+      x: stagePos.x + ((minX + maxX) / 2) * PX_PER_M * scale,
+      y: stagePos.y + minY * PX_PER_M * scale,
     }
-    for (let y = 0; y <= heightM; y += 1) {
-      lines.push(
-        <Line
-          key={`hy-${y}`}
-          points={[0, y * PX_PER_M, widthM * PX_PER_M, y * PX_PER_M]}
-          stroke={y % 5 === 0 ? 'rgba(115,115,115,0.28)' : 'rgba(163,163,163,0.12)'}
-          strokeWidth={y % 5 === 0 ? 1 : 0.5}
-          listening={false}
-        />,
-      )
-    }
-    return lines
-  }, [widthM, heightM, showGrid])
-
-  const primaryCodes = useMemo(() => {
-    if (!primary) return []
-    if (primary.locationMap) {
-      return Object.keys(primary.locationMap).slice(0, 12)
-    }
-    return previewCodes.filter((c) => c.includes(String(primary.config?.aisle ?? ''))).slice(0, 12)
-  }, [primary, previewCodes])
+  }, [selected, stagePos, scale, viewMode])
 
   if (loading) {
-    return <p className="p-6 text-sm text-[var(--settings-body)]">{t('common.loading')}</p>
+    return (
+      <div className="flex min-h-[50vh] items-center justify-center text-[13px] text-[var(--settings-body)]">
+        Loading layout…
+      </div>
+    )
   }
-
   if (layoutUnavailable) {
     return (
-      <div className="min-h-[60vh] bg-[var(--settings-surface)] p-6">
+      <div className="p-6">
         <LayoutUnavailableCard />
       </div>
     )
   }
 
-  if (error && !elements.length && viewMode === 'design' && !whName) {
-    return (
-      <div className="min-h-[60vh] bg-[var(--settings-surface)] p-6">
-        <LayoutRetryCard message={error} onRetry={() => setLoadKey((k) => k + 1)} />
-      </div>
-    )
-  }
-
-  const showEmpty =
-    viewMode === 'design' && canEdit && elements.length === 0 && !showWizard
+  const showEmpty = viewMode === 'design' && canEdit && elements.length === 0 && !showWizard
 
   return (
     <div className="flex h-[calc(100vh-3.5rem)] flex-col bg-[var(--settings-surface)] text-[var(--settings-label)]">
@@ -845,58 +877,45 @@ export function WarehouseLayoutPage() {
         onToggleShortcuts={() => setShortcutsOpen((v) => !v)}
       />
 
-      {error ? (
-        <LayoutRetryCard message={error} onRetry={() => setLoadKey((k) => k + 1)} />
-      ) : null}
-      <ValidationIssuesPanel
-        issues={validationIssues}
-        onSelect={(key) => {
-          if (!key) return
-          setSelectedIds([key])
-          setMode('design')
-        }}
-      />
-      {edgeEdit ? (
-        <div className="flex items-center gap-2 border-b border-[var(--settings-border)] bg-[var(--card-bg)] px-3 py-2">
-          <span className="text-[12px] text-[var(--settings-body)]">Wall length (m)</span>
-          <input
-            className="h-8 w-24 rounded-md border border-[var(--settings-border)] px-2 text-[12px]"
-            value={edgeEdit.value}
-            autoFocus
-            onChange={(e) => setEdgeEdit({ ...edgeEdit, value: e.target.value })}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter') {
-                const len = Number(edgeEdit.value)
-                if (len > 0 && edgeEdit.target === 'room') {
-                  setRoomPoints((pts) => setEdgeLength(pts, edgeEdit.edgeIndex, len))
-                }
-                setEdgeEdit(null)
-              }
-              if (e.key === 'Escape') setEdgeEdit(null)
-            }}
-          />
-          <Button type="button" size="sm" onClick={() => {
-            const len = Number(edgeEdit.value)
-            if (len > 0 && edgeEdit.target === 'room') {
-              setRoomPoints((pts) => setEdgeLength(pts, edgeEdit.edgeIndex, len))
-            }
-            setEdgeEdit(null)
-          }}>
-            Apply
-          </Button>
-          <Button type="button" size="sm" variant="ghost" onClick={() => setEdgeEdit(null)}>
-            Cancel
+      {conflict ? (
+        <div className="flex items-center gap-2 border-b border-amber-300 bg-amber-50 px-3 py-2 text-[12px] text-amber-950 dark:bg-amber-950/40 dark:text-amber-100">
+          Another session updated this draft.
+          <Button type="button" size="sm" onClick={() => setLoadKey((k) => k + 1)}>
+            Reload
           </Button>
         </div>
       ) : null}
-      {diffSummary ? (
-        <p className="border-b border-[var(--settings-border)] bg-[var(--settings-primary-soft)] px-3 py-1.5 text-[12px] text-[var(--settings-title)]">
-          {diffSummary}
-          <button
+      {error ? <LayoutRetryCard message={error} onRetry={() => setLoadKey((k) => k + 1)} /> : null}
+      <ValidationIssuesPanel
+        issues={validationIssues}
+        onSelect={(key) => {
+          if (key) zoomToElement(key)
+        }}
+      />
+      {removalBlock ? (
+        <div className="flex flex-wrap items-center gap-2 border-b border-red-200 bg-red-50 px-3 py-2 text-[12px] text-red-900 dark:bg-red-950/30 dark:text-red-100">
+          Cannot delete — stocked bins: {removalBlock.codes.slice(0, 8).join(', ')}
+          <Button
             type="button"
-            className="ms-2 text-[var(--settings-body)] underline"
-            onClick={() => setDiffSummary(null)}
+            size="sm"
+            variant="outline"
+            onClick={() => {
+              setHighlightIds(removalBlock.locationIds)
+              setMode('live')
+              setRemovalBlock(null)
+            }}
           >
+            Show on map
+          </Button>
+          <button type="button" className="underline" onClick={() => setRemovalBlock(null)}>
+            Dismiss
+          </button>
+        </div>
+      ) : null}
+      {diffSummary ? (
+        <p className="border-b border-[var(--settings-border)] bg-[var(--settings-primary-soft)] px-3 py-1.5 text-[12px]">
+          {diffSummary}
+          <button type="button" className="ms-2 underline" onClick={() => setDiffSummary(null)}>
             Dismiss
           </button>
         </p>
@@ -904,1045 +923,411 @@ export function WarehouseLayoutPage() {
 
       <div className="flex min-h-0 flex-1">
         {leftOpen && viewMode === 'design' ? (
-          <DesignerPalette
-            items={paletteItems}
-            query={paletteQuery}
-            onQuery={setPaletteQuery}
+          <LeftToolbar
+            tool={tool}
             disabled={!liveEdit}
-            onPlace={addFromPalette}
+            onTool={(t) => {
+              setTool(t)
+              setDrawPoints([])
+              setMeasurePts([])
+              if (t !== 'select') setVertexModeKey(null)
+            }}
           />
         ) : null}
 
         {leftOpen && viewMode === 'live' ? (
-          <aside className="w-[240px] shrink-0 overflow-y-auto border-e border-[var(--settings-border)] bg-[var(--card-bg)] p-3">
-            <p className="mb-2 text-[12px] font-semibold text-[var(--settings-title)]">Live filters</p>
-            <label className="block text-[12px] text-[var(--settings-body)]">
-              Zone
-              <select
-                className="mt-1 h-8 w-full rounded-md border border-[var(--settings-border)] bg-[var(--settings-surface)] px-2 text-[12px]"
-                value={zoneFilter}
-                onChange={(e) => setZoneFilter(e.target.value)}
-              >
-                <option value="ALL">All areas</option>
-                <option value="STORAGE">Storage area</option>
-              </select>
-            </label>
-            <label className="mt-3 block text-[12px] text-[var(--settings-body)]">
+          <aside className="w-[220px] shrink-0 overflow-y-auto border-e border-[var(--settings-border)] bg-[var(--card-bg)] p-3">
+            <p className="mb-2 text-[12px] font-semibold">Live filters</p>
+            <select
+              className="h-8 w-full rounded-md border border-[var(--settings-border)] px-2 text-[12px]"
+              value={zoneFilter}
+              onChange={(e) => setZoneFilter(e.target.value)}
+            >
+              <option value="ALL">All areas</option>
+              <option value="STORAGE">Storage area</option>
+            </select>
+            <label className="mt-3 block text-[12px]">
               Wave path
               <div className="mt-1 flex gap-1">
                 <input
                   className="h-8 min-w-0 flex-1 rounded-md border border-[var(--settings-border)] px-2 text-[12px]"
-                  placeholder="Wave id"
                   value={waveIdInput}
                   onChange={(e) => setWaveIdInput(e.target.value)}
+                  placeholder="Wave id"
                 />
                 <Button
                   type="button"
                   size="sm"
-                  variant="outline"
                   onClick={() => {
-                    if (!token || !waveIdInput.trim()) return
-                    void fetchWavePickPath(token, warehouseId, waveIdInput.trim()).then((res) => {
-                      setPickPath(res.stops.map((s) => ({ x: s.x, y: s.y, code: s.code })))
-                    })
+                    if (!token || !waveIdInput) return
+                    void fetchWavePickPath(token, warehouseId, waveIdInput).then((r) =>
+                      setPickPath(r.stops.map((s) => ({ x: s.x, y: s.y, code: s.code }))),
+                    )
                   }}
                 >
                   Go
                 </Button>
               </div>
             </label>
-            <p className="mt-3 text-[11px] text-[var(--settings-body)]">
-              Open picks: {pickLocationIds.length} · Putaway hints: {putawayHints.length}
-            </p>
           </aside>
         ) : null}
 
-        <div
-          ref={canvasHostRef}
-          className={cn(
-            'relative min-w-0 flex-1 overflow-hidden',
-            'bg-[radial-gradient(circle_at_1px_1px,rgba(0,0,0,0.07)_1px,transparent_0)] bg-[length:14px_14px]',
-            'dark:bg-[radial-gradient(circle_at_1px_1px,rgba(255,255,255,0.07)_1px,transparent_0)]',
+        <div ref={canvasHostRef} className="relative min-w-0 flex-1">
+          {viewMode === 'design' ? (
+            <LayoutStage
+              width={stageSize.w}
+              height={stageSize.h}
+              widthM={widthM}
+              heightM={heightM}
+              scale={scale}
+              stagePos={stagePos}
+              onScalePos={(s, p) => {
+                setScale(s)
+                setStagePos(p)
+              }}
+              elements={elements}
+              roomPoints={roomPoints}
+              selectedIds={selectedIds}
+              onSelectIds={setSelectedIds}
+              tool={tool}
+              onTool={setTool}
+              stickyTool={stickyTool}
+              liveEdit={liveEdit}
+              showGrid={showGrid}
+              snapOn={snapOn}
+              gridM={GRID_M}
+              minAisleM={MIN_AISLE}
+              roomLocked={roomLocked}
+              lockedKeys={lockedSet}
+              hiddenKeys={hiddenSet}
+              vertexModeKey={vertexModeKey}
+              onVertexMode={setVertexModeKey}
+              onCommitElements={commitElements}
+              onCommitRoom={commitRoom}
+              onCursorM={setCursorM}
+              floorImg={floorImg}
+              floorPlan={floorPlan}
+              drawPoints={drawPoints}
+              onDrawPoints={setDrawPoints}
+              measurePts={measurePts}
+              onMeasurePts={setMeasurePts}
+              transformLabel={transformLabel}
+              onTransformLabel={setTransformLabel}
+              lastClickRef={lastClickRef}
+              dupOffsetRef={dupOffsetRef}
+              defaultBinCapacity={defaultBinCapacity}
+            />
+          ) : (
+            <LiveCanvasFallback
+              width={stageSize.w}
+              height={stageSize.h}
+              widthM={widthM}
+              heightM={heightM}
+              scale={scale}
+              stagePos={stagePos}
+              elements={publishedElements.filter(
+                (el) => zoneFilter === 'ALL' || el.zoneType === zoneFilter || el.kind !== 'ZONE',
+              )}
+              roomPoints={roomPoints}
+              occByLoc={occByLoc}
+              highlightIds={highlightIds}
+              pickLocationIds={pickLocationIds}
+              putawayHints={putawayHints}
+              pickPath={pickPath}
+              onBinClick={(locId) => {
+                if (!token) return
+                void fetchLayoutBinDetail(token, warehouseId, locId).then(setBinDetail)
+                setRightOpen(true)
+              }}
+            />
           )}
-          onDragOver={(e) => {
-            if (e.dataTransfer.types.includes('application/x-layout-palette')) e.preventDefault()
-          }}
-          onDrop={(e) => {
-            e.preventDefault()
-            if (!liveEdit) return
-            const raw = e.dataTransfer.getData('application/x-layout-palette')
-            if (!raw) return
-            try {
-              const item = JSON.parse(raw) as PaletteItem
-              const stage = stageRef.current
-              if (!stage) {
-                addFromPalette(item)
-                return
-              }
-              const rect = canvasHostRef.current!.getBoundingClientRect()
-              const sx = (e.clientX - rect.left - stagePos.x) / scale / PX_PER_M
-              const sy = (e.clientY - rect.top - stagePos.y) / scale / PX_PER_M
-              addFromPalette(item, {
-                x: snap(sx - item.defaultW / 2),
-                y: snap(sy - item.defaultH / 2),
-              })
-            } catch {
-              /* ignore */
-            }
-          }}
-        >
-          {/* Meter rulers */}
-          <div
-            className="pointer-events-none absolute start-0 top-0 z-[5] h-[28px] bg-[var(--card-bg)]/90 border-b border-[var(--settings-border)]"
-            style={{ insetInlineEnd: 0, paddingInlineStart: RULER }}
-          >
-            <div className="relative h-full" style={{ width: widthM * PX_PER_M * scale, marginInlineStart: stagePos.x - RULER }}>
-              {Array.from({ length: Math.floor(widthM) + 1 }, (_, i) => (
-                <span
-                  key={i}
-                  className="absolute top-1 text-[9px] tabular-nums text-[var(--settings-body)]"
-                  style={{ left: i * PX_PER_M * scale }}
-                >
-                  {i}m
-                </span>
-              ))}
-            </div>
-          </div>
-          <div
-            className="pointer-events-none absolute start-0 top-0 z-[5] w-[28px] bg-[var(--card-bg)]/90 border-e border-[var(--settings-border)]"
-            style={{ insetBlockEnd: 0, paddingBlockStart: RULER }}
-          >
-            <div className="relative w-full" style={{ height: heightM * PX_PER_M * scale, marginTop: stagePos.y - RULER }}>
-              {Array.from({ length: Math.floor(heightM) + 1 }, (_, i) => (
-                <span
-                  key={i}
-                  className="absolute start-0.5 text-[9px] tabular-nums text-[var(--settings-body)]"
-                  style={{ top: i * PX_PER_M * scale }}
-                >
-                  {i}
-                </span>
-              ))}
-            </div>
-          </div>
 
           {viewMode === 'live' ? <LiveSearchBar value={liveSearch} onChange={setLiveSearch} /> : null}
           {viewMode === 'live' ? <LiveLegend counts={occCounts} /> : null}
 
-          <Stage
-            ref={stageRef}
-            width={stageSize.w}
-            height={stageSize.h}
-            scaleX={scale}
-            scaleY={scale}
-            x={stagePos.x}
-            y={stagePos.y}
-            draggable={tool === 'pan' || viewMode === 'live'}
-            onDragEnd={(e) => {
-              if (e.target === stageRef.current) {
-                setStagePos({ x: e.target.x(), y: e.target.y() })
-              }
-            }}
-            onMouseDown={(e) => {
-              if (e.target === e.target.getStage()) {
-                setSelectedIds([])
-                setSelectedRoomVertex(null)
-                setSelectedZoneVertex(null)
-              }
-            }}
-            onClick={(e) => {
-              if (!liveEdit || drawMode === 'off') return
-              if (e.target !== e.target.getStage() && e.target.getClassName() !== 'Line') return
-              const stage = stageRef.current
-              const pos = stage?.getPointerPosition()
-              if (!pos) return
-              const pt = {
-                x: snap((pos.x - stagePos.x) / scale / PX_PER_M),
-                y: snap((pos.y - stagePos.y) / scale / PX_PER_M),
-              }
-              setDrawPoints((prev) => [...prev, pt])
-            }}
-            onDblClick={() => {
-              if (!liveEdit || drawMode === 'off' || drawPoints.length < 3) return
-              if (drawMode === 'room') {
-                setRoomPoints(drawPoints)
-                const b = pointsBounds(drawPoints)
-                setWidthM(Math.max(5, Math.ceil(b.x + b.width)))
-                setHeightM(Math.max(5, Math.ceil(b.y + b.height)))
-              } else if (drawMode === 'zone') {
-                const b = pointsBounds(drawPoints)
-                const el = syncElementBounds({
-                  clientKey: newKey(),
-                  kind: 'ZONE',
-                  zoneType: 'STORAGE',
-                  name: 'Zone',
-                  x: b.x,
-                  y: b.y,
-                  width: b.width,
-                  height: b.height,
-                  points: drawPoints,
-                  zIndex: 0,
-                })
-                setElements((prev) => [...prev, el])
-                setSelectedIds([el.clientKey])
-              }
-              setDrawPoints([])
-              setDrawMode('off')
-            }}
-            onWheel={(e) => {
-              e.evt.preventDefault()
-              const dir = e.evt.deltaY > 0 ? -0.08 : 0.08
-              setScale((s) => Math.min(2.5, Math.max(0.25, s + dir)))
-            }}
-          >
-            <Layer>
-              {floorImg && floorPlan ? (
-                <KonvaImage
-                  image={floorImg}
-                  x={floorPlan.x * PX_PER_M}
-                  y={floorPlan.y * PX_PER_M}
-                  width={floorPlan.naturalWidthPx * floorPlan.metersPerPx * PX_PER_M}
-                  height={floorPlan.naturalHeightPx * floorPlan.metersPerPx * PX_PER_M}
-                  opacity={floorPlan.opacity}
-                  listening={!floorPlan.locked && liveEdit}
-                  onClick={() => {
-                    if (!calibratePts) return
-                    const stage = stageRef.current
-                    const pos = stage?.getPointerPosition()
-                    if (!pos || !floorPlan) return
-                    const next = [...calibratePts, { xPx: pos.x, yPx: pos.y }]
-                    if (next.length >= 2) {
-                      const real = window.prompt('Real distance between the two points (meters)?', '5')
-                      const meters = Number(real)
-                      if (meters > 0) {
-                        const mpp =
-                          calibrateMetersPerPx(
-                            {
-                              xPx: next[0]!.xPx / scale,
-                              yPx: next[0]!.yPx / scale,
-                            },
-                            {
-                              xPx: next[1]!.xPx / scale,
-                              yPx: next[1]!.yPx / scale,
-                            },
-                            meters,
-                          ) / PX_PER_M
-                        setFloorPlan({ ...floorPlan, metersPerPx: mpp })
-                      }
-                      setCalibratePts(null)
-                    } else {
-                      setCalibratePts(next)
-                    }
-                  }}
-                />
-              ) : null}
-              <Line
-                points={flatPoints(roomPoints, PX_PER_M)}
-                closed
-                fill="rgba(255,255,255,0.55)"
-                stroke="rgba(82,82,91,0.65)"
-                strokeWidth={2}
-                listening={false}
-              />
-              <Text
-                x={4}
-                y={-18}
-                text={`${roomArea.toFixed(1)} m² · ${roomPoints.length} sides`}
-                fontSize={11}
-                fill="#737373"
-                listening={false}
-              />
-              {roomPoints.map((p, i) => {
-                const q = roomPoints[(i + 1) % roomPoints.length]!
-                const mid = midEdgeLabel(p, q)
-                return (
-                  <Text
-                    key={`elen-${i}`}
-                    x={mid.x * PX_PER_M}
-                    y={mid.y * PX_PER_M - 10}
-                    text={`${mid.len.toFixed(2)} m`}
-                    fontSize={10}
-                    fill="#525252"
-                    listening={false}
-                  />
-                )
-              })}
-              {liveEdit
-                ? roomPoints.map((p, i) => (
-                    <Circle
-                      key={`rv-${i}`}
-                      x={p.x * PX_PER_M}
-                      y={p.y * PX_PER_M}
-                      radius={selectedRoomVertex === i ? 7 : 5}
-                      fill={selectedRoomVertex === i ? '#f05a28' : '#fff'}
-                      stroke="#404040"
-                      strokeWidth={1.5}
-                      draggable
-                      onClick={(e) => {
-                        e.cancelBubble = true
-                        setSelectedRoomVertex(i)
-                        setSelectedIds([])
-                      }}
-                      onDblClick={(e) => {
-                        e.cancelBubble = true
-                      }}
-                      onDragMove={(e) => {
-                        const nx = snap(e.target.x() / PX_PER_M)
-                        const ny = snap(e.target.y() / PX_PER_M)
-                        const free = e.evt.shiftKey
-                        setRoomPoints((pts) =>
-                          dragVertex(pts, i, { x: nx, y: ny }, { freeAngle: free }),
-                        )
-                      }}
-                    />
-                  ))
-                : null}
-              {liveEdit
-                ? roomPoints.map((p, i) => {
-                    const q = roomPoints[(i + 1) % roomPoints.length]!
-                    return (
-                      <Line
-                        key={`redge-${i}`}
-                        points={[p.x * PX_PER_M, p.y * PX_PER_M, q.x * PX_PER_M, q.y * PX_PER_M]}
-                        stroke="transparent"
-                        strokeWidth={12}
-                        onDblClick={(e) => {
-                          e.cancelBubble = true
-                          setRoomPoints((pts) => insertVertexOnEdge(pts, i))
-                        }}
-                        onClick={(e) => {
-                          e.cancelBubble = true
-                          setEdgeEdit({
-                            target: 'room',
-                            edgeIndex: i,
-                            value: midEdgeLabel(p, q).len.toFixed(2),
-                          })
-                        }}
-                      />
-                    )
-                  })
-                : null}
-              {drawPoints.length ? (
-                <Line
-                  points={flatPoints(drawPoints, PX_PER_M)}
-                  stroke="#f05a28"
-                  strokeWidth={2}
-                  dash={[6, 4]}
-                  listening={false}
-                />
-              ) : null}
-              {gridLines}
-              {[...liveElements]
-                .filter((el) =>
-                  viewMode !== 'live' || zoneFilter === 'ALL'
-                    ? true
-                    : el.zoneType === zoneFilter || el.kind !== 'ZONE',
-                )
-                .sort((a, b) => (a.zIndex ?? 0) - (b.zIndex ?? 0))
-                .map((el) => {
-                  const fillBand =
-                    viewMode === 'live' ? elementFill(el.locationMap, occByLoc) : null
-                  const locIds = el.locationMap ? Object.values(el.locationMap) : []
-                  const highlighted =
-                    viewMode === 'live' &&
-                    locIds.some(
-                      (id) =>
-                        highlightIds.includes(id) ||
-                        pickLocationIds.includes(id) ||
-                        putawayHints.includes(id),
-                    )
-                  const pulse = highlighted && pulseTick % 2 === 0
-                  const isStorage = LAYOUT_STORAGE_KINDS.includes(
-                    el.kind as (typeof LAYOUT_STORAGE_KINDS)[number],
-                  )
-                  const bayCount = Number(el.config?.bayCount ?? 0)
-                  const levelCount = Number(el.config?.levelCount ?? 0)
-                  const tipCodes = el.locationMap
-                    ? Object.keys(el.locationMap)
-                    : []
-                  const tipText =
-                    tipCodes.length > 0
-                      ? tipCodes.length === 1
-                        ? tipCodes[0]!
-                        : `${tipCodes[0]} … ${tipCodes[tipCodes.length - 1]} (${tipCodes.length})`
-                      : el.name || el.kind
-
-                  const zonePts = el.kind === 'ZONE' && el.points && el.points.length >= 3 ? el.points : null
-                  const fill = fillBand ? OCCUPANCY_FILL_COLOR[fillBand] : fillFor(el)
-                  const stroke = pulse
-                    ? '#fbbf24'
-                    : selectedIds.includes(el.clientKey)
-                      ? '#f05a28'
-                      : 'rgba(0,0,0,0.28)'
-                  const strokeW = pulse || selectedIds.includes(el.clientKey) ? 2.5 : 1
-
-                  const onSelectEl = (e: Konva.KonvaEventObject<MouseEvent>) => {
-                    if (viewMode === 'live') {
-                      const first = locIds[0]
-                      if (first && token) {
-                        void fetchLayoutBinDetail(token, warehouseId, first).then(setBinDetail)
-                        if (!rightOpen) setRightOpen(true)
-                      }
-                      return
-                    }
-                    const multi = e.evt.shiftKey || e.evt.metaKey
-                    setSelectedIds((prev) =>
-                      multi
-                        ? prev.includes(el.clientKey)
-                          ? prev.filter((id) => id !== el.clientKey)
-                          : [...prev, el.clientKey]
-                        : [el.clientKey],
-                    )
-                    setSelectedRoomVertex(null)
-                  }
-
-                  return (
-                    <Group key={el.clientKey}>
-                      {zonePts ? (
-                        <Line
-                          id={el.clientKey}
-                          points={flatPoints(zonePts, PX_PER_M)}
-                          closed
-                          fill={fill}
-                          stroke={stroke}
-                          strokeWidth={strokeW}
-                          onClick={onSelectEl}
-                          onMouseEnter={(e) => {
-                            const pos = e.target.getStage()?.getPointerPosition()
-                            if (pos) setHoverTip({ x: pos.x, y: pos.y, text: tipText })
-                          }}
-                          onMouseLeave={() => setHoverTip(null)}
-                        />
-                      ) : (
-                      <Rect
-                        id={el.clientKey}
-                        width={el.width * PX_PER_M}
-                        height={el.height * PX_PER_M}
-                        offsetX={(el.width * PX_PER_M) / 2}
-                        offsetY={(el.height * PX_PER_M) / 2}
-                        x={el.x * PX_PER_M + (el.width * PX_PER_M) / 2}
-                        y={el.y * PX_PER_M + (el.height * PX_PER_M) / 2}
-                        rotation={el.rotationDeg ?? 0}
-                        cornerRadius={3}
-                        fill={fill}
-                        stroke={stroke}
-                        strokeWidth={strokeW}
-                        draggable={liveEdit && tool === 'select'}
-                        onMouseEnter={(e) => {
-                          const stage = e.target.getStage()
-                          const pos = stage?.getPointerPosition()
-                          if (pos) setHoverTip({ x: pos.x, y: pos.y, text: tipText })
-                        }}
-                        onMouseLeave={() => setHoverTip(null)}
-                        onClick={onSelectEl}
-                        onDragMove={(e) => {
-                          if (!liveEdit) return
-                          const node = e.target
-                          const sx = snap((node.x() - (el.width * PX_PER_M) / 2) / PX_PER_M)
-                          const sy = snap((node.y() - (el.height * PX_PER_M) / 2) / PX_PER_M)
-                          setDragGuide({ x: sx, y: sy })
-                        }}
-                        onDragEnd={(e) => {
-                          if (!liveEdit) return
-                          setDragGuide(null)
-                          const node = e.target
-                          const nx = snap((node.x() - (el.width * PX_PER_M) / 2) / PX_PER_M)
-                          const ny = snap((node.y() - (el.height * PX_PER_M) / 2) / PX_PER_M)
-                          setElements((prev) =>
-                            prev.map((row) =>
-                              row.clientKey === el.clientKey ? { ...row, x: nx, y: ny } : row,
-                            ),
-                          )
-                        }}
-                        onTransformEnd={(e) => {
-                          if (!liveEdit) return
-                          const node = e.target
-                          const scaleX = node.scaleX()
-                          const scaleY = node.scaleY()
-                          node.scaleX(1)
-                          node.scaleY(1)
-                          const free = Boolean((e.evt as MouseEvent).shiftKey)
-                          const rot = snapRotation(node.rotation(), 15, free)
-                          node.rotation(rot)
-                          const newW = snap(Math.max(SNAP, (node.width() * scaleX) / PX_PER_M))
-                          const newH = snap(Math.max(SNAP, (node.height() * scaleY) / PX_PER_M))
-                          const nx = snap(node.x() / PX_PER_M - newW / 2)
-                          const ny = snap(node.y() / PX_PER_M - newH / 2)
-                          setElements((prev) =>
-                            prev.map((row) =>
-                              row.clientKey === el.clientKey
-                                ? {
-                                    ...row,
-                                    x: nx,
-                                    y: ny,
-                                    width: newW,
-                                    height: newH,
-                                    rotationDeg: rot,
-                                  }
-                                : row,
-                            ),
-                          )
-                        }}
-                      />
-                      )}
-                      {liveEdit &&
-                      selectedIds.includes(el.clientKey) &&
-                      zonePts
-                        ? zonePts.map((p, vi) => (
-                            <Circle
-                              key={`zv-${el.clientKey}-${vi}`}
-                              x={p.x * PX_PER_M}
-                              y={p.y * PX_PER_M}
-                              radius={selectedZoneVertex === vi ? 6 : 4}
-                              fill={selectedZoneVertex === vi ? '#f05a28' : '#fff'}
-                              stroke="#404040"
-                              strokeWidth={1}
-                              draggable
-                              onClick={(e) => {
-                                e.cancelBubble = true
-                                setSelectedZoneVertex(vi)
-                              }}
-                              onDragMove={(e) => {
-                                const nx = snap(e.target.x() / PX_PER_M)
-                                const ny = snap(e.target.y() / PX_PER_M)
-                                const free = e.evt.shiftKey
-                                const pts = dragVertex(zonePts, vi, { x: nx, y: ny }, { freeAngle: free })
-                                const sp = pts[vi]!
-                                e.target.position({ x: sp.x * PX_PER_M, y: sp.y * PX_PER_M })
-                                setElements((rows) =>
-                                  rows.map((row) =>
-                                    row.clientKey === el.clientKey
-                                      ? syncElementBounds({ ...row, points: pts })
-                                      : row,
-                                  ),
-                                )
-                              }}
-                            />
-                          ))
-                        : null}
-                      {isStorage && bayCount > 1
-                        ? Array.from({ length: bayCount - 1 }, (_, i) => (
-                            <Line
-                              key={`bay-${el.clientKey}-${i}`}
-                              points={[
-                                (el.x + ((i + 1) / bayCount) * el.width) * PX_PER_M,
-                                el.y * PX_PER_M,
-                                (el.x + ((i + 1) / bayCount) * el.width) * PX_PER_M,
-                                (el.y + el.height) * PX_PER_M,
-                              ]}
-                              stroke="rgba(255,255,255,0.45)"
-                              strokeWidth={1}
-                              listening={false}
-                            />
-                          ))
-                        : null}
-                      {isStorage && levelCount > 0 ? (
-                        <Text
-                          x={el.x * PX_PER_M + el.width * PX_PER_M - 28}
-                          y={el.y * PX_PER_M + 2}
-                          text={`${levelCount}L`}
-                          fontSize={10}
-                          fontStyle="bold"
-                          fill="#fff"
-                          listening={false}
-                        />
-                      ) : null}
-                      <Text
-                        x={el.x * PX_PER_M + 6}
-                        y={el.y * PX_PER_M + 6}
-                        text={el.name || el.kind}
-                        fontSize={el.kind === 'ZONE' ? 12 : 11}
-                        fontStyle={el.kind === 'ZONE' ? 'bold' : 'normal'}
-                        fill="#171717"
-                        listening={false}
-                      />
-                    </Group>
-                  )
-                })}
-              {dragGuide?.x != null ? (
-                <Line
-                  points={[
-                    dragGuide.x * PX_PER_M,
-                    0,
-                    dragGuide.x * PX_PER_M,
-                    heightM * PX_PER_M,
-                  ]}
-                  stroke="rgba(240,90,40,0.55)"
-                  dash={[4, 4]}
-                  listening={false}
-                />
-              ) : null}
-              {dragGuide?.y != null ? (
-                <Line
-                  points={[
-                    0,
-                    dragGuide.y * PX_PER_M,
-                    widthM * PX_PER_M,
-                    dragGuide.y * PX_PER_M,
-                  ]}
-                  stroke="rgba(240,90,40,0.55)"
-                  dash={[4, 4]}
-                  listening={false}
-                />
-              ) : null}
-              {viewMode === 'live' && pickPath.length > 1 ? (
-                <Line
-                  points={pickPath.flatMap((p) => [p.x * PX_PER_M, p.y * PX_PER_M])}
-                  stroke="#f05a28"
-                  strokeWidth={3}
-                  dash={[8, 6]}
-                  lineCap="round"
-                  lineJoin="round"
-                  listening={false}
-                />
-              ) : null}
-              {viewMode === 'design' ? (
-                <Transformer
-                  ref={trRef}
-                  rotateEnabled={liveEdit}
-                  enabledAnchors={
-                    liveEdit
-                      ? ['top-left', 'top-right', 'bottom-left', 'bottom-right']
-                      : []
-                  }
-                />
-              ) : null}
-            </Layer>
-          </Stage>
-
-          {hoverTip ? (
-            <div
-              className="pointer-events-none absolute z-20 rounded-md border border-[var(--settings-border)] bg-[var(--card-bg)] px-2 py-1 text-[11px] text-[var(--settings-label)] shadow-md"
-              style={{ left: hoverTip.x + 12, top: hoverTip.y + 12 }}
-            >
-              {hoverTip.text}
-            </div>
+          {showEmpty ? (
+            <EmptyCanvasCard onTemplate={applyTemplate} onScratch={() => setShowWizard(false)} />
           ) : null}
 
-          {showEmpty ? (
-            <EmptyCanvasCard
-              onTemplate={applyTemplate}
-              onScratch={() => {
-                setShowWizard(false)
-                setElements((prev) => prev)
+          {viewMode === 'design' && elements.length === 0 && !showWizard ? (
+            <p className="pointer-events-none absolute bottom-10 start-1/2 z-10 -translate-x-1/2 rounded-full border border-[var(--settings-border)] bg-[var(--card-bg)]/95 px-4 py-2 text-[12px] shadow">
+              Press <kbd className="font-mono">R</kbd> to add a rack · <kbd className="font-mono">A</kbd> for a
+              storage area · <kbd className="font-mono">E</kbd> for entrance
+            </p>
+          ) : null}
+
+          {contextPos && liveEdit && selected.length ? (
+            <ContextToolbar
+              x={contextPos.x}
+              y={contextPos.y}
+              locked={selected.every((e) => lockedSet.has(e.clientKey))}
+              onRotate90={rotate90}
+              onDuplicate={() => duplicateSelected()}
+              onArray={() => setShowArray(true)}
+              onAlign={alignSelected}
+              onLock={() => {
+                const allLocked = selected.every((e) => lockedSet.has(e.clientKey))
+                patchDoc(allLocked ? 'Unlock' : 'Lock', {
+                  lockedKeys: allLocked
+                    ? lockedKeys.filter((k) => !selectedIds.includes(k))
+                    : [...new Set([...lockedKeys, ...selectedIds])],
+                })
               }}
+              onDelete={() => void tryDeleteSelected()}
             />
           ) : null}
-
-          <div className="absolute bottom-3 end-3 rounded-lg border border-[var(--settings-border)] bg-[var(--card-bg)]/95 p-1 shadow-sm">
-            <svg width={120} height={80} viewBox={`0 0 ${widthM} ${heightM}`}>
-              <rect
-                width={widthM}
-                height={heightM}
-                fill="var(--settings-hover)"
-                stroke="var(--settings-border)"
-                strokeWidth={0.1}
-              />
-              {liveElements.map((el) => (
-                <rect
-                  key={el.clientKey}
-                  x={el.x}
-                  y={el.y}
-                  width={el.width}
-                  height={el.height}
-                  fill={selectedIds.includes(el.clientKey) ? '#f05a28' : '#737373'}
-                  opacity={0.7}
-                  rx={0.15}
-                />
-              ))}
-            </svg>
-          </div>
         </div>
 
         {rightOpen ? (
-          <aside className="flex w-[300px] shrink-0 flex-col overflow-y-auto border-s border-[var(--settings-border)] bg-[var(--card-bg)] p-3">
-            {viewMode === 'live' && binDetail ? (
-              <div className="space-y-3">
-                <div className="flex items-start justify-between gap-2">
-                  <div>
-                    <p className="text-[11px] font-medium text-[var(--settings-nav-group)]">Bin</p>
-                    <p className="text-[15px] font-semibold text-[var(--settings-title)]">
-                      {binDetail.location.code}
-                    </p>
-                    <p className="text-[12px] text-[var(--settings-body)]">
-                      {binDetail.location.zoneName} · {binDetail.fill} · {binDetail.onHand}
-                      {binDetail.location.capacity != null
-                        ? ` / ${binDetail.location.capacity}`
-                        : ''}
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    className="text-[12px] text-[var(--settings-body)]"
-                    onClick={() => setBinDetail(null)}
-                  >
-                    Close
-                  </button>
-                </div>
-                <ul className="max-h-40 space-y-1 overflow-y-auto text-[12px]">
-                  {binDetail.contents.map((c) => (
-                    <li
-                      key={c.variantId}
-                      className="rounded-md border border-[var(--settings-border)] px-2 py-1"
-                    >
-                      <span className="font-medium">{c.title}</span>
-                      <span className="text-[var(--settings-body)]">
-                        {' '}
-                        · {c.sku} ×{c.onHand}
-                      </span>
-                    </li>
-                  ))}
-                  {!binDetail.contents.length ? (
-                    <li className="text-[var(--settings-body)]">Empty</li>
-                  ) : null}
-                </ul>
-                <div className="flex flex-col gap-1">
-                  <Link
-                    className="rounded-md border border-[var(--settings-border)] px-2 py-1.5 text-center text-[12px]"
-                    to={`/app/wms/move?to=${binDetail.location.id}`}
-                  >
-                    Move stock
-                  </Link>
-                  <Link
-                    className="rounded-md border border-[var(--settings-border)] px-2 py-1.5 text-center text-[12px]"
-                    to="/app/wms/labels"
-                  >
-                    Print label
-                  </Link>
-                </div>
-              </div>
-            ) : null}
-            {viewMode === 'live' && !binDetail ? (
-              <p className="text-[12px] text-[var(--settings-body)]">
-                Select a rack or bin to open details.
-              </p>
-            ) : null}
-
+          <aside className="flex w-[280px] shrink-0 flex-col border-s border-[var(--settings-border)] bg-[var(--card-bg)]">
             {viewMode === 'design' ? (
               <>
-                {!primary ? (
-                  <div className="space-y-4">
-                  <WarehouseSettingsPanel
-                    widthM={widthM}
-                    heightM={heightM}
-                    namingRule={namingRule}
-                    defaultBinCapacity={defaultBinCapacity}
-                    canEdit={canEdit}
-                    onWidth={setWidthM}
-                    onHeight={setHeightM}
-                    onNaming={setNamingRule}
-                    onCapacity={setDefaultBinCapacity}
-                  />
-                  <div>
-                    <p className="mb-1.5 text-[12px] font-semibold text-[var(--settings-title)]">
-                      Room shape · {roomArea.toFixed(1)} m²
-                    </p>
-                    <div className="flex flex-wrap gap-1">
-                      {(
-                        [
-                          ['rectangle', 'Rectangle'],
-                          ['l_shape', 'L'],
-                          ['u_shape', 'U'],
-                          ['trapezoid', 'Trapezoid'],
-                          ['triangle', 'Triangle'],
-                        ] as const
-                      ).map(([id, label]) => (
-                        <Button
-                          key={id}
-                          type="button"
-                          size="sm"
-                          variant="outline"
-                          disabled={!canEdit}
-                          onClick={() => applyRoomStarter(id)}
-                        >
-                          {label}
-                        </Button>
-                      ))}
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant={drawMode === 'room' ? undefined : 'outline'}
-                        disabled={!canEdit}
-                        onClick={() => {
-                          setDrawMode((m) => (m === 'room' ? 'off' : 'room'))
-                          setDrawPoints([])
-                        }}
-                      >
-                        {drawMode === 'room' ? 'Drawing…' : 'Draw polygon'}
-                      </Button>
-                    </div>
-                    <p className="mt-1 text-[11px] text-[var(--settings-body)]">
-                      Drag vertices · double-click edge to add · Delete removes vertex · Shift =
-                      free angle
-                    </p>
-                  </div>
-                  <div>
-                    <p className="mb-1.5 text-[12px] font-semibold text-[var(--settings-title)]">
-                      Floor plan background
-                    </p>
-                    <input
-                      type="file"
-                      accept="image/png,image/jpeg,application/pdf"
-                      disabled={!canEdit}
-                      className="block w-full text-[11px]"
-                      onChange={(e) => {
-                        const f = e.target.files?.[0]
-                        if (!f) return
-                        void fileToFloorPlan(f)
-                          .then((fp) => setFloorPlan(fp))
-                          .catch((err) =>
-                            setError(err instanceof Error ? err.message : 'Upload failed'),
-                          )
+                <div className="flex border-b border-[var(--settings-border)] text-[12px]">
+                  {(['inspector', 'layers', 'history'] as const).map((tab) => (
+                    <button
+                      key={tab}
+                      type="button"
+                      className={cn(
+                        'flex-1 px-2 py-2 capitalize',
+                        rightTab === tab
+                          ? 'border-b-2 border-[var(--brand-accent,#f05a28)] font-medium'
+                          : 'text-[var(--settings-body)]',
+                      )}
+                      onClick={() => setRightTab(tab)}
+                    >
+                      {tab}
+                    </button>
+                  ))}
+                </div>
+                <div className="min-h-0 flex-1 overflow-y-auto p-2">
+                  {rightTab === 'layers' ? (
+                    <LayersPanel
+                      elements={elements}
+                      roomLocked={roomLocked}
+                      lockedKeys={lockedKeys}
+                      hiddenKeys={hiddenKeys}
+                      selectedIds={selectedIds}
+                      onSelect={(k) => setSelectedIds([k])}
+                      onToggleLock={(k) =>
+                        patchDoc('Toggle lock', {
+                          lockedKeys: lockedKeys.includes(k)
+                            ? lockedKeys.filter((x) => x !== k)
+                            : [...lockedKeys, k],
+                        })
+                      }
+                      onToggleHide={(k) =>
+                        patchDoc('Toggle visibility', {
+                          hiddenKeys: hiddenKeys.includes(k)
+                            ? hiddenKeys.filter((x) => x !== k)
+                            : [...hiddenKeys, k],
+                        })
+                      }
+                      onToggleRoomLock={() =>
+                        patchDoc(roomLocked ? 'Unlock room' : 'Lock room', {
+                          roomLocked: !roomLocked,
+                        })
+                      }
+                      onRename={(k, name) =>
+                        commitElements(
+                          'Rename',
+                          elements.map((e) => (e.clientKey === k ? { ...e, name } : e)),
+                        )
+                      }
+                      onReorder={(from, to) => {
+                        const next = [...elements]
+                        const [row] = next.splice(from, 1)
+                        if (!row) return
+                        next.splice(to, 0, row)
+                        commitElements(
+                          'Reorder layers',
+                          next.map((e, i) => ({ ...e, zIndex: i })),
+                        )
                       }}
                     />
-                    {floorPlan ? (
-                      <div className="mt-2 space-y-2">
-                        <label className="block text-[12px] text-[var(--settings-body)]">
-                          Opacity
-                          <input
-                            type="range"
-                            min={0.1}
-                            max={1}
-                            step={0.05}
-                            value={floorPlan.opacity}
-                            onChange={(e) =>
-                              setFloorPlan({ ...floorPlan, opacity: Number(e.target.value) })
-                            }
-                            className="mt-1 w-full"
-                          />
-                        </label>
-                        <label className="flex items-center gap-2 text-[12px]">
-                          <input
-                            type="checkbox"
-                            checked={floorPlan.locked}
-                            onChange={(e) =>
-                              setFloorPlan({ ...floorPlan, locked: e.target.checked })
-                            }
-                          />
-                          Lock background
-                        </label>
-                        <Button
-                          type="button"
-                          size="sm"
-                          variant="outline"
-                          onClick={() => setCalibratePts([])}
-                        >
-                          {calibratePts ? 'Click 2 points on plan…' : 'Set scale (2 points)'}
-                        </Button>
-                        <Button
-                          type="button"
-                          size="sm"
-                          variant="ghost"
-                          onClick={() => setFloorPlan(null)}
-                        >
-                          Remove
-                        </Button>
-                      </div>
-                    ) : null}
-                  </div>
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="outline"
-                    disabled={!canEdit}
-                    onClick={() => {
-                      setDrawMode((m) => (m === 'zone' ? 'off' : 'zone'))
-                      setDrawPoints([])
-                    }}
-                  >
-                    {drawMode === 'zone' ? 'Drawing zone…' : 'Draw zone polygon'}
-                  </Button>
-                  </div>
-                ) : (
-                  <div>
-                    <InspectorSection title="General">
-                      <label className="block text-[12px] text-[var(--settings-body)]">
-                        Name
-                        <input
-                          className="mt-1 h-8 w-full rounded-md border border-[var(--settings-border)] px-2 text-[12px]"
-                          value={primary.name ?? ''}
-                          disabled={!canEdit}
-                          onChange={(e) => updatePrimary({ name: e.target.value })}
-                        />
-                      </label>
-                      {primary.kind === 'ZONE' ? (
-                        <label className="block text-[12px] text-[var(--settings-body)]">
-                          Color
-                          <input
-                            type="color"
-                            className="mt-1 h-8 w-full cursor-pointer rounded-md border border-[var(--settings-border)] bg-[var(--settings-surface)] px-1"
+                  ) : null}
+                  {rightTab === 'history' ? <HistoryPanel labels={historyLabels} /> : null}
+                  {rightTab === 'inspector' ? (
+                    <div className="space-y-2 p-1">
+                      <WarehouseSettingsPanel
+                        namingRule={namingRule}
+                        onNaming={setNamingRule}
+                        widthM={widthM}
+                        heightM={heightM}
+                        onWidth={setWidthM}
+                        onHeight={setHeightM}
+                        defaultBinCapacity={defaultBinCapacity}
+                        onCapacity={setDefaultBinCapacity}
+                        canEdit={canEdit}
+                      />
+                      {primary ? (
+                        <>
+                          <InspectorSection title="General">
+                            <label className="block text-[12px]">
+                              Name
+                              <input
+                                className="mt-1 h-8 w-full rounded-md border border-[var(--settings-border)] px-2 text-[12px]"
+                                value={primary.name ?? ''}
+                                disabled={!canEdit}
+                                onChange={(e) => updatePrimary({ name: e.target.value })}
+                              />
+                            </label>
+                          </InspectorSection>
+                          <InspectorSection title="Transform">
+                            <div className="grid grid-cols-2 gap-2">
+                              {(
+                                [
+                                  ['X', 'x'],
+                                  ['Y', 'y'],
+                                  ['W', 'width'],
+                                  ['H', 'height'],
+                                ] as const
+                              ).map(([label, key]) => (
+                                <label key={key} className="text-[12px]">
+                                  {label} (m)
+                                  <input
+                                    type="number"
+                                    step={0.1}
+                                    className="mt-1 h-8 w-full rounded-md border border-[var(--settings-border)] px-2 text-[12px]"
+                                    value={primary[key]}
+                                    disabled={!canEdit}
+                                    onChange={(e) =>
+                                      updatePrimary({
+                                        [key]: Math.max(
+                                          key === 'x' || key === 'y' ? 0 : GRID_M,
+                                          Number(e.target.value) || 0,
+                                        ),
+                                      })
+                                    }
+                                  />
+                                </label>
+                              ))}
+                              <label className="col-span-2 text-[12px]">
+                                Angle (°)
+                                <input
+                                  type="number"
+                                  step={15}
+                                  className="mt-1 h-8 w-full rounded-md border border-[var(--settings-border)] px-2 text-[12px]"
+                                  value={primary.rotationDeg ?? 0}
+                                  disabled={!canEdit}
+                                  onChange={(e) =>
+                                    updatePrimary({ rotationDeg: Number(e.target.value) || 0 })
+                                  }
+                                />
+                              </label>
+                            </div>
+                          </InspectorSection>
+                          {LAYOUT_STORAGE_KINDS.includes(primary.kind as never) ? (
+                            <InspectorSection title="Rack">
+                              <label className="block text-[12px]">
+                                Aisle
+                                <input
+                                  className="mt-1 h-8 w-full rounded-md border border-[var(--settings-border)] px-2 text-[12px]"
+                                  value={String((primary.config as Record<string, unknown>)?.aisle ?? '')}
+                                  disabled={!canEdit}
+                                  onChange={(e) =>
+                                    updatePrimary({
+                                      config: { ...(primary.config as object), aisle: e.target.value },
+                                    })
+                                  }
+                                />
+                              </label>
+                              <div className="mt-2 grid grid-cols-3 gap-2">
+                                <StepperField
+                                  label="Bays"
+                                  value={Number((primary.config as Record<string, unknown>)?.bayCount ?? 1)}
+                                  disabled={!canEdit}
+                                  onChange={(n) =>
+                                    updatePrimary({
+                                      config: { ...(primary.config as object), bayCount: n },
+                                    })
+                                  }
+                                />
+                                <StepperField
+                                  label="Levels"
+                                  value={Number((primary.config as Record<string, unknown>)?.levelCount ?? 1)}
+                                  disabled={!canEdit}
+                                  onChange={(n) =>
+                                    updatePrimary({
+                                      config: { ...(primary.config as object), levelCount: n },
+                                    })
+                                  }
+                                />
+                                <StepperField
+                                  label="Pos"
+                                  value={Number(
+                                    (primary.config as Record<string, unknown>)?.positionsPerLevel ?? 1,
+                                  )}
+                                  disabled={!canEdit}
+                                  onChange={(n) =>
+                                    updatePrimary({
+                                      config: { ...(primary.config as object), positionsPerLevel: n },
+                                    })
+                                  }
+                                />
+                              </div>
+                            </InspectorSection>
+                          ) : null}
+                          <DeleteElementButton
                             disabled={!canEdit}
-                            value={(() => {
-                              const raw = String(
-                                (primary.config as Record<string, unknown> | undefined)?.color ??
-                                  '#10b981',
-                              )
-                              const m = raw.match(/rgba?\((\d+),\s*(\d+),\s*(\d+)/)
-                              if (!m) return '#10b981'
-                              return `#${[m[1], m[2], m[3]]
-                                .map((n) => Number(n).toString(16).padStart(2, '0'))
-                                .join('')}`
-                            })()}
-                            onChange={(e) => {
-                              const hex = e.target.value
-                              const r = parseInt(hex.slice(1, 3), 16)
-                              const g = parseInt(hex.slice(3, 5), 16)
-                              const b = parseInt(hex.slice(5, 7), 16)
-                              updatePrimary({
-                                zoneType: DESIGNER_ZONE_TYPE,
-                                config: {
-                                  ...(primary.config as Record<string, unknown>),
-                                  color: `rgba(${r}, ${g}, ${b}, 0.2)`,
-                                },
-                              })
-                            }}
+                            onClick={() => void tryDeleteSelected()}
                           />
-                        </label>
-                      ) : null}
-                      {isEntranceMarker(primary) || isLayoutEntranceMarker(primary) ? (
-                        <p className="text-[11px] text-[var(--settings-body)]">
-                          Entrance / dock — origin for putaway suggestions and pick paths.
-                        </p>
-                      ) : null}
-                    </InspectorSection>
-                    <InspectorSection title="Dimensions">
-                      <div className="grid grid-cols-2 gap-2">
-                        {(
-                          [
-                            ['X', 'x'],
-                            ['Y', 'y'],
-                            ['W', 'width'],
-                            ['H', 'height'],
-                          ] as const
-                        ).map(([label, key]) => (
-                          <label key={key} className="text-[12px] text-[var(--settings-body)]">
-                            {label} (m)
-                            <input
-                              type="number"
-                              step={0.25}
-                              className="mt-1 h-8 w-full rounded-md border border-[var(--settings-border)] px-2 text-[12px]"
-                              value={primary[key]}
-                              disabled={!canEdit}
-                              onChange={(e) =>
-                                updatePrimary({
-                                  [key]: snap(Math.max(key === 'x' || key === 'y' ? 0 : SNAP, Number(e.target.value) || 0)),
-                                })
-                              }
-                            />
-                          </label>
-                        ))}
-                      </div>
-                    </InspectorSection>
-                    {LAYOUT_STORAGE_KINDS.includes(primary.kind as never) ? (
-                      <InspectorSection title="Storage">
-                        <label className="block text-[12px] text-[var(--settings-body)]">
-                          Rotation (°)
-                          <input
-                            type="number"
-                            step={15}
-                            className="mt-1 h-8 w-full rounded-md border border-[var(--settings-border)] px-2 text-[12px]"
-                            value={primary.rotationDeg ?? 0}
-                            disabled={!canEdit}
-                            onChange={(e) =>
-                              updatePrimary({
-                                rotationDeg: snapRotation(Number(e.target.value) || 0, 15, false),
-                              })
-                            }
-                            onBlur={(e) => {
-                              if (e.target.value.includes('.')) return
-                            }}
-                            title="Hold Shift on the rotate handle for free angles"
-                          />
-                        </label>
-                        <label className="block text-[12px] text-[var(--settings-body)]">
-                          Aisle
-                          <input
-                            className="mt-1 h-8 w-full rounded-md border border-[var(--settings-border)] px-2 text-[12px]"
-                            value={String(primary.config?.aisle ?? '')}
-                            disabled={!canEdit}
-                            onChange={(e) =>
-                              updatePrimary({
-                                config: { ...(primary.config ?? {}), aisle: e.target.value },
-                              })
-                            }
-                          />
-                        </label>
-                        <div className="grid grid-cols-3 gap-2">
-                          <StepperField
-                            label="Bays"
-                            value={Number(primary.config?.bayCount ?? 1)}
-                            disabled={!canEdit}
-                            onChange={(n) =>
-                              updatePrimary({
-                                config: { ...(primary.config ?? {}), bayCount: n },
-                              })
-                            }
-                          />
-                          <StepperField
-                            label="Levels"
-                            value={Number(primary.config?.levelCount ?? 1)}
-                            disabled={!canEdit}
-                            onChange={(n) =>
-                              updatePrimary({
-                                config: { ...(primary.config ?? {}), levelCount: n },
-                              })
-                            }
-                          />
-                          <StepperField
-                            label="Pos"
-                            value={Number(primary.config?.positionsPerLevel ?? 1)}
-                            disabled={!canEdit}
-                            onChange={(n) =>
-                              updatePrimary({
-                                config: { ...(primary.config ?? {}), positionsPerLevel: n },
-                              })
-                            }
-                          />
-                        </div>
-                      </InspectorSection>
-                    ) : null}
-                    <InspectorSection title="Codes" defaultOpen={Boolean(primaryCodes.length)}>
-                      {primaryCodes.length ? (
-                        <ul className="max-h-32 space-y-0.5 overflow-y-auto font-mono text-[11px] text-[var(--settings-label)]">
-                          {primaryCodes.map((c) => (
-                            <li key={c}>{c}</li>
-                          ))}
-                        </ul>
+                        </>
                       ) : (
-                        <p className="text-[11px] text-[var(--settings-body)]">
-                          Run Preview codes to generate a sample list.
+                        <p className="p-2 text-[12px] text-[var(--settings-body)]">
+                          Select an element — or press {isPlacementTool(tool) ? 'click canvas' : 'R / A / E'} to
+                          place.
                         </p>
                       )}
-                    </InspectorSection>
-                    <DeleteElementButton
-                      disabled={!canEdit}
-                      reason={deleteBlockedReason}
-                      onClick={() => {
-                        if (!primary) return
-                        setElements((prev) =>
-                          prev.filter((e) => e.clientKey !== primary.clientKey),
-                        )
-                        setSelectedIds([])
-                      }}
-                    />
-                  </div>
-                )}
-                {previewCodes.length && !primary ? (
-                  <div className="mt-4 rounded-lg border border-[var(--settings-border)] p-2">
-                    <p className="mb-1 text-[11px] font-medium text-[var(--settings-nav-group)]">
-                      Code preview
+                      {previewCodes.length ? (
+                        <div className="rounded-lg border border-[var(--settings-border)] p-2">
+                          <p className="mb-1 text-[11px] font-medium">Code preview</p>
+                          <ul className="max-h-28 space-y-0.5 overflow-y-auto font-mono text-[11px]">
+                            {previewCodes.map((c) => (
+                              <li key={c}>{c}</li>
+                            ))}
+                          </ul>
+                        </div>
+                      ) : null}
+                    </div>
+                  ) : null}
+                </div>
+              </>
+            ) : (
+              <div className="overflow-y-auto p-3 text-[12px]">
+                {binDetail ? (
+                  <div>
+                    <p className="font-semibold">{binDetail.location.code}</p>
+                    <p className="text-[var(--settings-body)]">
+                      On hand {binDetail.onHand} · cap {binDetail.location.capacity ?? '—'}
                     </p>
-                    <ul className="max-h-36 space-y-0.5 overflow-y-auto font-mono text-[11px]">
-                      {previewCodes.map((c) => (
-                        <li key={c}>{c}</li>
+                    <ul className="mt-2 space-y-1">
+                      {binDetail.contents?.map((c) => (
+                        <li key={c.variantId}>
+                          {c.sku} · {c.onHand}
+                        </li>
                       ))}
                     </ul>
                   </div>
-                ) : null}
-              </>
-            ) : null}
+                ) : (
+                  <p className="text-[var(--settings-body)]">Click a bin on the live map</p>
+                )}
+              </div>
+            )}
           </aside>
         ) : null}
       </div>
+
+      {viewMode === 'design' ? (
+        <StatusBar
+          cursorM={cursorM}
+          zoomPct={Math.round(scale * 100)}
+          selectionCount={selectedIds.length}
+          totalAreaM2={selectionArea || roomArea}
+          snapOn={snapOn}
+          onToggleSnap={() => setSnapOn((s) => !s)}
+          saveState={saveState}
+        />
+      ) : null}
 
       {showWizard ? (
         <DesignerWizard
@@ -1953,9 +1338,128 @@ export function WarehouseLayoutPage() {
           setWidthM={setWidthM}
           setHeightM={setHeightM}
           onPickTemplate={applyTemplate}
-          onClose={() => setShowWizard(false)}
+          onClose={() => {
+            setShowWizard(false)
+            if (shouldShowTour()) setShowTour(true)
+          }}
         />
       ) : null}
+      {showTour ? (
+        <DesignerTour
+          onClose={() => {
+            markTourDone()
+            setShowTour(false)
+          }}
+        />
+      ) : null}
+      {showArray ? (
+        <ArrayDialog
+          defaultSpacing={MIN_AISLE}
+          onClose={() => setShowArray(false)}
+          onConfirm={runArray}
+        />
+      ) : null}
+      {shortcutsOpen ? (
+        <div className="fixed bottom-12 end-4 z-40 w-64 rounded-xl border border-[var(--settings-border)] bg-[var(--card-bg)] p-3 text-[12px] shadow-xl">
+          <p className="font-semibold">Shortcuts</p>
+          <ul className="mt-2 space-y-1 text-[var(--settings-body)]">
+            <li>V Select · H Pan · Space temp pan</li>
+            <li>R Rack · A Area · E Entrance · M Measure</li>
+            <li>Esc cancel · Enter vertex mode</li>
+            <li>⌘D duplicate · ⌘A select all</li>
+            <li>Arrows nudge · Shift 1 m</li>
+          </ul>
+        </div>
+      ) : null}
     </div>
+  )
+}
+
+/** Minimal live map renderer (occupancy fills). */
+function LiveCanvasFallback({
+  width,
+  height,
+  widthM,
+  heightM,
+  scale,
+  stagePos,
+  elements,
+  roomPoints,
+  occByLoc,
+  highlightIds,
+  pickLocationIds,
+  putawayHints,
+  pickPath,
+  onBinClick,
+}: {
+  width: number
+  height: number
+  widthM: number
+  heightM: number
+  scale: number
+  stagePos: { x: number; y: number }
+  elements: LayoutElementDto[]
+  roomPoints: LayoutPoint[]
+  occByLoc: Map<string, OccupancyBin>
+  highlightIds: string[]
+  pickLocationIds: string[]
+  putawayHints: string[]
+  pickPath: Array<{ x: number; y: number; code: string }>
+  onBinClick: (locationId: string) => void
+}) {
+  void widthM
+  void heightM
+  return (
+    <KonvaStage
+      width={width}
+      height={height}
+      scaleX={scale}
+      scaleY={scale}
+      x={stagePos.x}
+      y={stagePos.y}
+      draggable
+    >
+      <KonvaLayer>
+        <KonvaLine
+          points={flatPoints(roomPoints, PX_PER_M)}
+          closed
+          fill="rgba(248,250,252,0.95)"
+          stroke="#334155"
+          strokeWidth={2}
+          listening={false}
+        />
+        {elements.map((el) => {
+          const fillBand = elementFill(el.locationMap, occByLoc)
+          const locIds = el.locationMap ? Object.values(el.locationMap) : []
+          const hi = locIds.some(
+            (id) =>
+              highlightIds.includes(id) || pickLocationIds.includes(id) || putawayHints.includes(id),
+          )
+          return (
+            <ElementGraphics
+              key={el.clientKey}
+              el={el}
+              selected={hi}
+              hovered={false}
+              scale={scale}
+              occupancyFill={fillBand ? OCCUPANCY_FILL_COLOR[fillBand] : null}
+              onClick={() => {
+                const first = locIds[0]
+                if (first) onBinClick(first)
+              }}
+            />
+          )
+        })}
+        {pickPath.length > 1 ? (
+          <KonvaLine
+            points={pickPath.flatMap((p) => [p.x * PX_PER_M, p.y * PX_PER_M])}
+            stroke="#f05a28"
+            strokeWidth={3}
+            dash={[8, 6]}
+            listening={false}
+          />
+        ) : null}
+      </KonvaLayer>
+    </KonvaStage>
   )
 }

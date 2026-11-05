@@ -110,11 +110,29 @@ export class WarehouseLayoutService {
       widthM?: number
       heightM?: number
       actorUserId?: string
+      /** ISO WarehouseLayout.updatedAt the client last loaded — mismatch ⇒ concurrent edit. */
+      expectedUpdatedAt?: string
     },
   ) {
     const layout = await this.ensureLayout(tenantId, warehouseId, args.actorUserId)
     if (!layout.draftVersionId) {
       throw new BadRequestException('No draft version')
+    }
+    if (args.expectedUpdatedAt) {
+      const fresh = await this.prisma.warehouseLayout.findUnique({
+        where: { id: layout.id },
+        select: { updatedAt: true },
+      })
+      if (
+        fresh &&
+        new Date(args.expectedUpdatedAt).getTime() !== fresh.updatedAt.getTime()
+      ) {
+        throw new BadRequestException({
+          message: 'Another session updated this draft',
+          code: 'LAYOUT_DRAFT_CONFLICT',
+          currentUpdatedAt: fresh.updatedAt.toISOString(),
+        })
+      }
     }
     const namingRule = (args.namingRule?.trim() || layout.namingRule || DEFAULT_LAYOUT_NAMING_RULE)
     const widthM = args.widthM != null && args.widthM > 1 ? args.widthM : layout.widthM

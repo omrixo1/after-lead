@@ -10,6 +10,7 @@ export type WarehouseLayoutBundle = {
     heightM: number
     draftVersionId: string | null
     publishedVersionId: string | null
+    updatedAt?: string
   }
   draft: {
     id: string
@@ -48,12 +49,25 @@ export function saveWarehouseLayoutDraft(
     namingRule?: string
     widthM?: number
     heightM?: number
+    expectedUpdatedAt?: string
   },
 ) {
   return apiFetch<WarehouseLayoutBundle>(`/inventory/wms/warehouses/${warehouseId}/layout/draft`, {
     method: 'PUT',
     token,
     body: JSON.stringify(body),
+  })
+}
+
+export function checkLayoutRemoval(token: string, warehouseId: string, locationIds: string[]) {
+  return apiFetch<{
+    ok: boolean
+    conflicts?: Array<{ locationId: string; code: string; reasons: string[] }>
+    message?: string
+  }>(`/inventory/wms/warehouses/${warehouseId}/layout/check-removal`, {
+    method: 'POST',
+    token,
+    body: JSON.stringify({ locationIds }),
   })
 }
 

@@ -143,6 +143,7 @@ export class InventoryController {
       namingRule?: string
       widthM?: number
       heightM?: number
+      expectedUpdatedAt?: string
     },
   ) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
@@ -154,6 +155,7 @@ export class InventoryController {
       namingRule: body.namingRule,
       widthM: body.widthM,
       heightM: body.heightM,
+      expectedUpdatedAt: body.expectedUpdatedAt,
       actorUserId: req.user.sub,
     })
   }
