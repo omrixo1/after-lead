@@ -14,6 +14,7 @@ import {
 import { Button } from '@afterlead/ui'
 
 import { useAuth } from '@/auth/auth-context'
+import { useI18n } from '@/lib/i18n'
 import { fetchWarehouses } from '@/lib/inventory-api'
 import { useMyAccess } from '@/lib/use-my-access'
 import {
@@ -120,6 +121,7 @@ export function WarehouseLayoutPage() {
   const { warehouseId = '' } = useParams()
   const [searchParams, setSearchParams] = useSearchParams()
   const { token } = useAuth()
+  const { t } = useI18n()
   const { can } = useMyAccess(token)
   const canEdit = can('wms.layout') || can('inventory.adjust')
 
@@ -407,13 +409,13 @@ export function WarehouseLayoutPage() {
           }
         } catch (layoutErr) {
           if (cancelled) return
-          const msg = layoutErr instanceof Error ? layoutErr.message : 'Layout API unavailable'
+          const msg = layoutErr instanceof Error ? layoutErr.message : t('wms.layout.apiUnavailable')
           if (isMissingTablesError(msg)) setLayoutUnavailable(true)
           else setError(msg)
           replaceWithoutHistory(emptyDocument())
         }
       } catch (e) {
-        if (!cancelled) setError(e instanceof Error ? e.message : 'Load failed')
+        if (!cancelled) setError(e instanceof Error ? e.message : t('wms.layout.loadFailed'))
       } finally {
         if (!cancelled) setLoading(false)
       }
@@ -453,7 +455,7 @@ export function WarehouseLayoutPage() {
         setPutawayHints(put.suggestedEmptyBins.map((b) => b.locationId))
       } catch (e) {
         if (!cancelled) {
-          const msg = e instanceof Error ? e.message : 'Live map failed'
+          const msg = e instanceof Error ? e.message : t('wms.layout.liveMapFailed')
           if (isMissingTablesError(msg)) setLayoutUnavailable(true)
           else setError(msg)
         }
@@ -530,11 +532,11 @@ export function WarehouseLayoutPage() {
       dirtyRef.current = false
       setSaveState('saved')
       setConflict(false)
-      setDiffSummary('Draft saved')
+      setDiffSummary(t('wms.layout.draftSaved'))
       setValidationIssues([])
       window.setTimeout(() => setSaveState((s) => (s === 'saved' ? 'idle' : s)), 2000)
     } catch (e) {
-      const msg = e instanceof Error ? e.message : 'Save failed'
+      const msg = e instanceof Error ? e.message : t('wms.layout.saveFailed')
       const code =
         e && typeof e === 'object' && 'body' in e
           ? (e as { body?: { code?: string; message?: string } }).body?.code
@@ -626,7 +628,7 @@ export function WarehouseLayoutPage() {
       setPreviewCodes(res.codes.slice(0, 40).map((c) => c.code))
       if (res.validationIssues?.length) setValidationIssues(res.validationIssues)
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Preview failed')
+      setError(e instanceof Error ? e.message : t('wms.layout.previewFailed'))
     }
   }
 
@@ -637,7 +639,7 @@ export function WarehouseLayoutPage() {
       const res = await diffWarehouseLayout(token, warehouseId)
       if (!res.ok || !res.diff) {
         setValidationIssues(res.validation?.issues ?? [])
-        setDiffSummary('Validation failed')
+        setDiffSummary(t('wms.layout.validationFailed'))
         return
       }
       setValidationIssues([])
@@ -645,7 +647,7 @@ export function WarehouseLayoutPage() {
         `+${res.diff.added.length} −${res.diff.removed.length} ~${res.diff.renamed.length} unchanged ${res.diff.unchanged}`,
       )
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Diff failed')
+      setError(e instanceof Error ? e.message : t('wms.layout.diffFailed'))
     }
   }
 
@@ -671,7 +673,7 @@ export function WarehouseLayoutPage() {
           : undefined
       if (body?.issues?.length) {
         setValidationIssues(body.issues)
-        setDiffSummary('Publish blocked — fix validation issues')
+        setDiffSummary(t('wms.layout.publishBlocked'))
       } else {
         setError(msg)
       }
@@ -935,7 +937,7 @@ export function WarehouseLayoutPage() {
   if (loading) {
     return (
       <div className="flex min-h-[50vh] items-center justify-center text-[13px] text-[var(--settings-body)]">
-        Loading layout…
+        {t('wms.layout.loading')}
       </div>
     )
   }
@@ -985,9 +987,9 @@ export function WarehouseLayoutPage() {
 
       {conflict ? (
         <div className="flex items-center gap-2 border-b border-amber-300 bg-amber-50 px-3 py-2 text-[12px] text-amber-950 dark:bg-amber-950/40 dark:text-amber-100">
-          Another session updated this draft.
+          {t('wms.layout.conflict')}
           <Button type="button" size="sm" onClick={() => setLoadKey((k) => k + 1)}>
-            Reload
+            {t('wms.layout.reload')}
           </Button>
         </div>
       ) : null}
@@ -1000,7 +1002,9 @@ export function WarehouseLayoutPage() {
       />
       {removalBlock ? (
         <div className="flex flex-wrap items-center gap-2 border-b border-red-200 bg-red-50 px-3 py-2 text-[12px] text-red-900 dark:bg-red-950/30 dark:text-red-100">
-          Cannot delete — stocked bins: {removalBlock.codes.slice(0, 8).join(', ')}
+          {t('wms.layout.removalBlocked', {
+            codes: removalBlock.codes.slice(0, 8).join(', '),
+          })}
           <Button
             type="button"
             size="sm"
@@ -1011,10 +1015,10 @@ export function WarehouseLayoutPage() {
               setRemovalBlock(null)
             }}
           >
-            Show on map
+            {t('wms.layout.showOnMap')}
           </Button>
           <button type="button" className="underline" onClick={() => setRemovalBlock(null)}>
-            Dismiss
+            {t('wms.layout.dismiss')}
           </button>
         </div>
       ) : null}
@@ -1022,7 +1026,7 @@ export function WarehouseLayoutPage() {
         <p className="border-b border-[var(--settings-border)] bg-[var(--settings-primary-soft)] px-3 py-1.5 text-[12px]">
           {diffSummary}
           <button type="button" className="ms-2 underline" onClick={() => setDiffSummary(null)}>
-            Dismiss
+            {t('wms.layout.dismiss')}
           </button>
         </p>
       ) : null}
@@ -1054,23 +1058,24 @@ export function WarehouseLayoutPage() {
 
         {leftOpen && viewMode === 'live' ? (
           <aside className="w-[220px] shrink-0 overflow-y-auto border-e border-[var(--settings-border)] bg-[var(--card-bg)] p-3">
-            <p className="mb-2 text-[12px] font-semibold">Live filters</p>
+            <p className="mb-2 text-[12px] font-semibold">{t('wms.layout.liveFilters')}</p>
             <select
               className="h-8 w-full rounded-md border border-[var(--settings-border)] px-2 text-[12px]"
               value={zoneFilter}
               onChange={(e) => setZoneFilter(e.target.value)}
             >
-              <option value="ALL">All areas</option>
-              <option value="STORAGE">Storage area</option>
+              <option value="ALL">{t('wms.layout.allAreas')}</option>
+              <option value="STORAGE">{t('wms.layout.storageArea')}</option>
             </select>
             <label className="mt-3 block text-[12px]">
-              Wave path
+              {t('wms.layout.wavePath')}
               <div className="mt-1 flex gap-1">
                 <input
                   className="h-8 min-w-0 flex-1 rounded-md border border-[var(--settings-border)] px-2 text-[12px]"
                   value={waveIdInput}
                   onChange={(e) => setWaveIdInput(e.target.value)}
-                  placeholder="Wave id"
+                  placeholder={t('wms.layout.waveId')}
+                  dir="ltr"
                 />
                 <Button
                   type="button"
@@ -1082,14 +1087,14 @@ export function WarehouseLayoutPage() {
                     )
                   }}
                 >
-                  Go
+                  {t('wms.layout.go')}
                 </Button>
               </div>
             </label>
           </aside>
         ) : null}
 
-        <div ref={canvasHostRef} className="relative min-w-0 flex-1">
+        <div ref={canvasHostRef} className="relative min-w-0 flex-1" dir="ltr">
           {viewMode === 'design' ? (
             <LayoutStage
               width={stageSize.w}
@@ -1182,8 +1187,7 @@ export function WarehouseLayoutPage() {
 
           {viewMode === 'design' && elements.length === 0 && !showWizard ? (
             <p className="pointer-events-none absolute bottom-10 start-1/2 z-10 -translate-x-1/2 rounded-full border border-[var(--settings-border)] bg-[var(--card-bg)]/95 px-4 py-2 text-[12px] shadow">
-              Press <kbd className="font-mono">R</kbd> to add a rack · <kbd className="font-mono">A</kbd> for a
-              storage area · <kbd className="font-mono">E</kbd> for entrance
+              {t('wms.layout.pressAdd', { keys: 'R · A · E' })}
             </p>
           ) : null}
 
@@ -1239,19 +1243,25 @@ export function WarehouseLayoutPage() {
             {viewMode === 'design' ? (
               <>
                 <div className="flex border-b border-[var(--settings-border)] text-[12px]">
-                  {(['inspector', 'layers', 'history'] as const).map((tab) => (
+                  {(
+                    [
+                      ['inspector', 'wms.layout.inspector'],
+                      ['layers', 'wms.layout.layers'],
+                      ['history', 'wms.layout.history'],
+                    ] as const
+                  ).map(([tab, key]) => (
                     <button
                       key={tab}
                       type="button"
                       className={cn(
-                        'flex-1 px-2 py-2 capitalize',
+                        'flex-1 px-2 py-2',
                         rightTab === tab
                           ? 'border-b-2 border-[var(--brand-accent,#f05a28)] font-medium'
                           : 'text-[var(--settings-body)]',
                       )}
                       onClick={() => setRightTab(tab)}
                     >
-                      {tab}
+                      {t(key)}
                     </button>
                   ))}
                 </div>
@@ -1316,16 +1326,16 @@ export function WarehouseLayoutPage() {
                         canEdit={canEdit}
                       />
                       <label className="mb-2 block text-[12px] text-[var(--settings-body)]">
-                        Drawing units
+                        {t('wms.layout.units')}
                         <select
                           disabled={!canEdit}
                           value={cadUnit}
                           onChange={(e) => setCadUnit(e.target.value as LengthUnit)}
                           className="mt-1 h-8 w-full rounded-md border border-[var(--settings-border)] px-2 text-[12px]"
                         >
-                          <option value="m">Meters (m)</option>
-                          <option value="cm">Centimeters (cm)</option>
-                          <option value="mm">Millimeters (mm)</option>
+                          <option value="m">{t('wms.layout.unit.m')}</option>
+                          <option value="cm">{t('wms.layout.unit.cm')}</option>
+                          <option value="mm">{t('wms.layout.unit.mm')}</option>
                         </select>
                       </label>
                       {roomPoints.length >= 3 ? (
@@ -1348,9 +1358,9 @@ export function WarehouseLayoutPage() {
                       ) : null}
                       {primary ? (
                         <>
-                          <InspectorSection title="General">
+                          <InspectorSection title={t('wms.layout.general')}>
                             <label className="block text-[12px]">
-                              Name
+                              {t('wms.layout.name')}
                               <input
                                 className="mt-1 h-8 w-full rounded-md border border-[var(--settings-border)] px-2 text-[12px]"
                                 value={primary.name ?? ''}
@@ -1359,7 +1369,7 @@ export function WarehouseLayoutPage() {
                               />
                             </label>
                           </InspectorSection>
-                          <InspectorSection title="Transform">
+                          <InspectorSection title={t('wms.layout.transform')}>
                             <div className="grid grid-cols-2 gap-2">
                               {(
                                 [
@@ -1370,13 +1380,14 @@ export function WarehouseLayoutPage() {
                                 ] as const
                               ).map(([label, key]) => (
                                 <label key={key} className="text-[12px]">
-                                  {label} (m)
+                                  {label} {t('wms.layout.metersShort')}
                                   <input
                                     type="number"
                                     step={0.1}
                                     className="mt-1 h-8 w-full rounded-md border border-[var(--settings-border)] px-2 text-[12px]"
                                     value={primary[key]}
                                     disabled={!canEdit}
+                                    dir="ltr"
                                     onChange={(e) =>
                                       updatePrimary({
                                         [key]: Math.max(
@@ -1389,13 +1400,14 @@ export function WarehouseLayoutPage() {
                                 </label>
                               ))}
                               <label className="col-span-2 text-[12px]">
-                                Angle (°)
+                                {t('wms.layout.angle')} {t('wms.layout.degreesShort')}
                                 <input
                                   type="number"
                                   step={15}
                                   className="mt-1 h-8 w-full rounded-md border border-[var(--settings-border)] px-2 text-[12px]"
                                   value={primary.rotationDeg ?? 0}
                                   disabled={!canEdit}
+                                  dir="ltr"
                                   onChange={(e) =>
                                     updatePrimary({ rotationDeg: Number(e.target.value) || 0 })
                                   }
@@ -1404,13 +1416,14 @@ export function WarehouseLayoutPage() {
                             </div>
                           </InspectorSection>
                           {LAYOUT_STORAGE_KINDS.includes(primary.kind as never) ? (
-                            <InspectorSection title="Rack">
+                            <InspectorSection title={t('wms.layout.rack')}>
                               <label className="block text-[12px]">
-                                Aisle
+                                {t('wms.layout.aisle')}
                                 <input
                                   className="mt-1 h-8 w-full rounded-md border border-[var(--settings-border)] px-2 text-[12px]"
                                   value={String((primary.config as Record<string, unknown>)?.aisle ?? '')}
                                   disabled={!canEdit}
+                                  dir="ltr"
                                   onChange={(e) =>
                                     updatePrimary({
                                       config: { ...(primary.config as object), aisle: e.target.value },
@@ -1420,7 +1433,7 @@ export function WarehouseLayoutPage() {
                               </label>
                               <div className="mt-2 grid grid-cols-3 gap-2">
                                 <StepperField
-                                  label="Bays"
+                                  label={t('wms.layout.bays')}
                                   value={Number((primary.config as Record<string, unknown>)?.bayCount ?? 1)}
                                   disabled={!canEdit}
                                   onChange={(n) =>
@@ -1430,7 +1443,7 @@ export function WarehouseLayoutPage() {
                                   }
                                 />
                                 <StepperField
-                                  label="Levels"
+                                  label={t('wms.layout.levelsCount')}
                                   value={Number((primary.config as Record<string, unknown>)?.levelCount ?? 1)}
                                   disabled={!canEdit}
                                   onChange={(n) =>
@@ -1440,7 +1453,7 @@ export function WarehouseLayoutPage() {
                                   }
                                 />
                                 <StepperField
-                                  label="Pos"
+                                  label={t('wms.layout.pos')}
                                   value={Number(
                                     (primary.config as Record<string, unknown>)?.positionsPerLevel ?? 1,
                                   )}
@@ -1461,14 +1474,17 @@ export function WarehouseLayoutPage() {
                         </>
                       ) : (
                         <p className="p-2 text-[12px] text-[var(--settings-body)]">
-                          Select an element — or press {isPlacementTool(tool) ? 'click canvas' : 'R / A / E'} to
-                          place.
+                          {t('wms.layout.selectHint', {
+                            hint: isPlacementTool(tool)
+                              ? t('wms.layout.selectHintPlace')
+                              : t('wms.layout.selectHintKeys'),
+                          })}
                         </p>
                       )}
                       {previewCodes.length ? (
                         <div className="rounded-lg border border-[var(--settings-border)] p-2">
-                          <p className="mb-1 text-[11px] font-medium">Code preview</p>
-                          <ul className="max-h-28 space-y-0.5 overflow-y-auto font-mono text-[11px]">
+                          <p className="mb-1 text-[11px] font-medium">{t('wms.layout.codePreview')}</p>
+                          <ul className="max-h-28 space-y-0.5 overflow-y-auto font-mono text-[11px]" dir="ltr">
                             {previewCodes.map((c) => (
                               <li key={c}>{c}</li>
                             ))}
@@ -1496,7 +1512,7 @@ export function WarehouseLayoutPage() {
                     </ul>
                   </div>
                 ) : (
-                  <p className="text-[var(--settings-body)]">Click a bin on the live map</p>
+                  <p className="text-[var(--settings-body)]">{t('wms.layout.clickBin')}</p>
                 )}
               </div>
             )}
@@ -1561,14 +1577,14 @@ export function WarehouseLayoutPage() {
       ) : null}
       {shortcutsOpen ? (
         <div className="fixed bottom-12 end-4 z-40 w-64 rounded-xl border border-[var(--settings-border)] bg-[var(--card-bg)] p-3 text-[12px] shadow-xl">
-          <p className="font-semibold">Shortcuts</p>
-          <ul className="mt-2 space-y-1 text-[var(--settings-body)]">
-            <li>V Select · H Pan · Space temp pan</li>
-            <li>R Rack · A Area · E Entrance · M Measure</li>
-            <li>Esc cancel · Enter close room / vertex mode</li>
-            <li>F8 ortho · Room tool → Shapes for L / U / T</li>
-            <li>⌘D duplicate · ⌘A select all</li>
-            <li>Arrows nudge · Shift 1 m</li>
+          <p className="font-semibold">{t('wms.layout.shortcuts')}</p>
+          <ul className="mt-2 space-y-1 text-[var(--settings-body)]" dir="ltr">
+            <li>V · H · Space</li>
+            <li>R · A · E · M · O</li>
+            <li>Esc · Enter</li>
+            <li>{t('wms.layout.shortcut.ortho')}</li>
+            <li>{t('wms.layout.shortcut.roomShapes')}</li>
+            <li>⌘D · ⌘A · ⌘Z</li>
           </ul>
         </div>
       ) : null}

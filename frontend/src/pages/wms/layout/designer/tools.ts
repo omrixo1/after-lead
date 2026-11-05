@@ -1,4 +1,5 @@
 import type { LayoutElementKind } from '@afterlead/shared'
+import type { MessageKey } from '@/lib/i18n'
 
 export type DesignerTool =
   | 'select'
@@ -18,7 +19,7 @@ export type DesignerTool =
 
 export type ToolDef = {
   id: DesignerTool
-  label: string
+  labelKey: MessageKey
   shortcut: string
   group: 'nav' | 'draw' | 'storage' | 'structure' | 'measure'
   kind?: LayoutElementKind
@@ -30,13 +31,21 @@ export type ToolDef = {
 }
 
 export const DESIGNER_TOOLS: ToolDef[] = [
-  { id: 'select', label: 'Select', shortcut: 'V', group: 'nav' },
-  { id: 'pan', label: 'Pan', shortcut: 'H', group: 'nav' },
-  { id: 'room', label: 'Room outline', shortcut: 'O', group: 'draw' },
-  { id: 'wall', label: 'Wall', shortcut: 'W', group: 'structure', kind: 'WALL', defaultW: 4, defaultH: 0.2 },
+  { id: 'select', labelKey: 'wms.layout.tool.select', shortcut: 'V', group: 'nav' },
+  { id: 'pan', labelKey: 'wms.layout.tool.pan', shortcut: 'H', group: 'nav' },
+  { id: 'room', labelKey: 'wms.layout.tool.room', shortcut: 'O', group: 'draw' },
+  {
+    id: 'wall',
+    labelKey: 'wms.layout.tool.wall',
+    shortcut: 'W',
+    group: 'structure',
+    kind: 'WALL',
+    defaultW: 4,
+    defaultH: 0.2,
+  },
   {
     id: 'area_rect',
-    label: 'Storage area',
+    labelKey: 'wms.layout.tool.areaRect',
     shortcut: 'A',
     group: 'draw',
     kind: 'ZONE',
@@ -46,16 +55,24 @@ export const DESIGNER_TOOLS: ToolDef[] = [
   },
   {
     id: 'area_poly',
-    label: 'Storage polygon',
+    labelKey: 'wms.layout.tool.areaPoly',
     shortcut: 'P',
     group: 'draw',
     kind: 'ZONE',
     zonePoly: true,
   },
-  { id: 'rack', label: 'Rack', shortcut: 'R', group: 'storage', kind: 'RACK', defaultW: 5, defaultH: 0.9 },
+  {
+    id: 'rack',
+    labelKey: 'wms.layout.tool.rack',
+    shortcut: 'R',
+    group: 'storage',
+    kind: 'RACK',
+    defaultW: 5,
+    defaultH: 0.9,
+  },
   {
     id: 'pallet_rack',
-    label: 'Pallet rack',
+    labelKey: 'wms.layout.tool.pallet',
     shortcut: '',
     group: 'storage',
     kind: 'PALLET_RACK',
@@ -64,7 +81,7 @@ export const DESIGNER_TOOLS: ToolDef[] = [
   },
   {
     id: 'bulk',
-    label: 'Bulk',
+    labelKey: 'wms.layout.tool.bulk',
     shortcut: '',
     group: 'storage',
     kind: 'FLOOR_BULK',
@@ -73,17 +90,25 @@ export const DESIGNER_TOOLS: ToolDef[] = [
   },
   {
     id: 'bin_wall',
-    label: 'Bin wall',
+    labelKey: 'wms.layout.tool.binWall',
     shortcut: '',
     group: 'storage',
     kind: 'BIN_WALL',
     defaultW: 3,
     defaultH: 0.6,
   },
-  { id: 'door', label: 'Door', shortcut: 'D', group: 'structure', kind: 'DOOR', defaultW: 1.2, defaultH: 0.4 },
+  {
+    id: 'door',
+    labelKey: 'wms.layout.tool.door',
+    shortcut: 'D',
+    group: 'structure',
+    kind: 'DOOR',
+    defaultW: 1.2,
+    defaultH: 0.4,
+  },
   {
     id: 'column',
-    label: 'Column',
+    labelKey: 'wms.layout.tool.column',
     shortcut: 'C',
     group: 'structure',
     kind: 'COLUMN',
@@ -92,7 +117,7 @@ export const DESIGNER_TOOLS: ToolDef[] = [
   },
   {
     id: 'entrance',
-    label: 'Entrance / dock',
+    labelKey: 'wms.layout.tool.entrance',
     shortcut: 'E',
     group: 'structure',
     kind: 'DOOR',
@@ -100,7 +125,7 @@ export const DESIGNER_TOOLS: ToolDef[] = [
     defaultW: 0.8,
     defaultH: 0.8,
   },
-  { id: 'measure', label: 'Measure', shortcut: 'M', group: 'measure' },
+  { id: 'measure', labelKey: 'wms.layout.tool.measure', shortcut: 'M', group: 'measure' },
 ]
 
 export function toolByShortcut(key: string): ToolDef | undefined {
@@ -114,11 +139,5 @@ export function toolById(id: DesignerTool): ToolDef {
 
 /** Placement tools that create one element then (usually) return to Select. */
 export function isPlacementTool(tool: DesignerTool): boolean {
-  return ![
-    'select',
-    'pan',
-    'room',
-    'area_poly',
-    'measure',
-  ].includes(tool)
+  return !['select', 'pan', 'room', 'area_poly', 'measure'].includes(tool)
 }

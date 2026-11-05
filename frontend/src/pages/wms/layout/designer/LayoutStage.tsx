@@ -263,7 +263,7 @@ export function LayoutStage(props: Props) {
       clientKey: `z-${Date.now().toString(36)}`,
       kind: 'ZONE',
       zoneType: 'STORAGE',
-      name: 'Storage area',
+      name: 'Storage area', // localized at create via factory elsewhere; kind ZONE
       x: Math.min(...xs),
       y: Math.min(...ys),
       width: Math.max(...xs) - Math.min(...xs),
@@ -272,7 +272,7 @@ export function LayoutStage(props: Props) {
       config: { color: 'rgba(16, 185, 129, 0.2)' },
       zIndex: 0,
     })
-    onCommitElements('Add Storage area', [...elements, el])
+    onCommitElements('Add zone', [...elements, el])
     onSelectIds([el.clientKey])
     onDrawPoints([])
     if (!stickyTool) onTool('select')

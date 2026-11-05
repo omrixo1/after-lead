@@ -2,6 +2,7 @@ import { Eye, EyeOff, Lock, Unlock } from 'lucide-react'
 
 import { LAYOUT_STORAGE_KINDS, type LayoutElementDto } from '@afterlead/shared'
 
+import { useI18n } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 
 export function LayersPanel({
@@ -29,6 +30,7 @@ export function LayersPanel({
   onRename: (key: string, name: string) => void
   onReorder: (from: number, to: number) => void
 }) {
+  const { t } = useI18n()
   const areas = elements.filter((e) => e.kind === 'ZONE')
   const racks = elements.filter((e) =>
     LAYOUT_STORAGE_KINDS.includes(e.kind as (typeof LAYOUT_STORAGE_KINDS)[number]),
@@ -60,7 +62,11 @@ export function LayersPanel({
           selected ? 'bg-[var(--settings-primary-soft)]' : 'hover:bg-[var(--settings-hover)]',
         )}
       >
-        <button type="button" className="min-w-0 flex-1 truncate text-start" onClick={() => onSelect(el.clientKey)}>
+        <button
+          type="button"
+          className="min-w-0 flex-1 truncate text-start"
+          onClick={() => onSelect(el.clientKey)}
+        >
           <input
             className="w-full bg-transparent text-[12px] outline-none"
             value={el.name ?? el.kind}
@@ -68,11 +74,27 @@ export function LayersPanel({
             onClick={(e) => e.stopPropagation()}
           />
         </button>
-        <button type="button" title={hidden ? 'Show' : 'Hide'} onClick={() => onToggleHide(el.clientKey)}>
-          {hidden ? <EyeOff className="size-3.5 opacity-60" /> : <Eye className="size-3.5 opacity-40 group-hover:opacity-70" />}
+        <button
+          type="button"
+          title={hidden ? t('wms.layout.show') : t('wms.layout.hide')}
+          onClick={() => onToggleHide(el.clientKey)}
+        >
+          {hidden ? (
+            <EyeOff className="size-3.5 opacity-60" />
+          ) : (
+            <Eye className="size-3.5 opacity-40 group-hover:opacity-70" />
+          )}
         </button>
-        <button type="button" title={locked ? 'Unlock' : 'Lock'} onClick={() => onToggleLock(el.clientKey)}>
-          {locked ? <Lock className="size-3.5 text-[var(--brand-accent,#f05a28)]" /> : <Unlock className="size-3.5 opacity-40 group-hover:opacity-70" />}
+        <button
+          type="button"
+          title={locked ? t('wms.layout.unlock') : t('wms.layout.lock')}
+          onClick={() => onToggleLock(el.clientKey)}
+        >
+          {locked ? (
+            <Lock className="size-3.5 text-[var(--brand-accent,#f05a28)]" />
+          ) : (
+            <Unlock className="size-3.5 opacity-40 group-hover:opacity-70" />
+          )}
         </button>
       </div>
     )
@@ -81,29 +103,45 @@ export function LayersPanel({
   return (
     <div className="space-y-3 p-2 text-[var(--settings-label)]">
       <div>
-        <p className="mb-1 px-1 text-[11px] font-medium text-[var(--settings-nav-group)]">Room</p>
+        <p className="mb-1 px-1 text-[11px] font-medium text-[var(--settings-nav-group)]">
+          {t('wms.layout.room')}
+        </p>
         <div className="flex items-center gap-1 rounded-md px-1.5 py-1 text-[12px] hover:bg-[var(--settings-hover)]">
-          <span className="flex-1">Room outline</span>
-          <button type="button" title={roomLocked ? 'Unlock room' : 'Lock room'} onClick={onToggleRoomLock}>
-            {roomLocked ? <Lock className="size-3.5 text-[var(--brand-accent,#f05a28)]" /> : <Unlock className="size-3.5 opacity-60" />}
+          <span className="flex-1">{t('wms.layout.roomOutline')}</span>
+          <button
+            type="button"
+            title={roomLocked ? t('wms.layout.unlockRoom') : t('wms.layout.lockRoom')}
+            onClick={onToggleRoomLock}
+          >
+            {roomLocked ? (
+              <Lock className="size-3.5 text-[var(--brand-accent,#f05a28)]" />
+            ) : (
+              <Unlock className="size-3.5 opacity-60" />
+            )}
           </button>
         </div>
       </div>
       {areas.length ? (
         <div>
-          <p className="mb-1 px-1 text-[11px] font-medium text-[var(--settings-nav-group)]">Areas</p>
+          <p className="mb-1 px-1 text-[11px] font-medium text-[var(--settings-nav-group)]">
+            {t('wms.layout.areas')}
+          </p>
           {areas.map((el) => row(el))}
         </div>
       ) : null}
       {racks.length ? (
         <div>
-          <p className="mb-1 px-1 text-[11px] font-medium text-[var(--settings-nav-group)]">Racks</p>
+          <p className="mb-1 px-1 text-[11px] font-medium text-[var(--settings-nav-group)]">
+            {t('wms.layout.racks')}
+          </p>
           {racks.map((el) => row(el, true))}
         </div>
       ) : null}
       {other.length ? (
         <div>
-          <p className="mb-1 px-1 text-[11px] font-medium text-[var(--settings-nav-group)]">Structure</p>
+          <p className="mb-1 px-1 text-[11px] font-medium text-[var(--settings-nav-group)]">
+            {t('wms.layout.structure')}
+          </p>
           {other.map((el) => row(el))}
         </div>
       ) : null}

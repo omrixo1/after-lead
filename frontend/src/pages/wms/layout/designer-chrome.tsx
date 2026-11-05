@@ -27,34 +27,38 @@ import {
 
 import { Button } from '@afterlead/ui'
 
+import { useI18n } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 import { ZONE_FILL } from '@/pages/wms/layout/layout-colors'
 import type { LayoutTemplateId } from '@/pages/wms/layout/layout-templates'
 import type { PaletteItem } from '@/pages/wms/layout/layout-palette-items'
 import { namingExample } from '@/pages/wms/layout/layout-palette-items'
 
+export type DesignerViewMode = 'design' | 'live' | '3d'
+
 export function DesignerSegmented({
   value,
   onChange,
 }: {
-  value: 'design' | 'live'
-  onChange: (v: 'design' | 'live') => void
+  value: DesignerViewMode
+  onChange: (v: DesignerViewMode) => void
 }) {
+  const { t } = useI18n()
+  const modes: Array<{ id: DesignerViewMode; label: string }> = [
+    { id: 'design', label: t('wms.layout.mode.design') },
+    { id: 'live', label: t('wms.layout.mode.live') },
+    { id: '3d', label: t('wms.layout.mode.3d') },
+  ]
   return (
-    <div className="inline-flex h-8 rounded-lg border border-[var(--settings-border)] bg-[var(--settings-hover)] p-0.5">
-      {(['design', 'live'] as const).map((m) => (
+    <div className="wms-segment">
+      {modes.map((m) => (
         <button
-          key={m}
+          key={m.id}
           type="button"
-          onClick={() => onChange(m)}
-          className={cn(
-            'rounded-md px-3 text-[12px] font-medium transition-colors',
-            value === m
-              ? 'bg-[var(--card-bg)] text-[var(--settings-title)] shadow-sm'
-              : 'text-[var(--settings-body)] hover:text-[var(--settings-label)]',
-          )}
+          onClick={() => onChange(m.id)}
+          className={cn('wms-segment__btn', value === m.id && 'is-active')}
         >
-          {m === 'design' ? 'Design' : 'Live map'}
+          {m.label}
         </button>
       ))}
     </div>
@@ -64,6 +68,7 @@ export function DesignerSegmented({
 export function DesignerToolbar({
   warehouseName,
   draftBadge,
+  saveState = 'idle',
   viewMode,
   onViewMode,
   canEdit,
@@ -91,8 +96,9 @@ export function DesignerToolbar({
 }: {
   warehouseName: string
   draftBadge: string
-  viewMode: 'design' | 'live'
-  onViewMode: (v: 'design' | 'live') => void
+  saveState?: 'idle' | 'saving' | 'saved' | 'conflict' | 'error'
+  viewMode: DesignerViewMode
+  onViewMode: (v: DesignerViewMode) => void
   canEdit: boolean
   zoomPct: number
   onZoomIn: () => void
@@ -116,82 +122,91 @@ export function DesignerToolbar({
   shortcutsOpen: boolean
   onToggleShortcuts: () => void
 }) {
+  const { t } = useI18n()
   return (
-    <header className="relative z-20 flex h-12 shrink-0 items-center gap-2 border-b border-[var(--settings-border)] bg-[var(--card-bg)] px-3">
+    <header className="wms-floating wms-floating--top">
       <button
         type="button"
-        className="rounded-md p-1.5 text-[var(--settings-body)] hover:bg-[var(--settings-hover)]"
+        className="wms-icon-btn"
         onClick={onToggleLeft}
-        title={leftOpen ? 'Hide palette' : 'Show palette'}
+        title={leftOpen ? t('wms.layout.hidePalette') : t('wms.layout.showPalette')}
       >
         {leftOpen ? <PanelLeftClose className="size-4" /> : <PanelLeftOpen className="size-4" />}
       </button>
 
-      <div className="min-w-0">
+      <div className="min-w-0 max-w-[200px]">
         <p className="truncate text-[13px] font-semibold text-[var(--settings-title)]">
-          {warehouseName || 'Warehouse'}
+          {warehouseName || t('wms.layout.warehouse')}
         </p>
-        <p className="text-[11px] text-[var(--settings-body)]">{draftBadge}</p>
+        <p className="flex items-center gap-1.5 text-[11px] text-[var(--settings-body)]">
+          <span>{draftBadge}</span>
+          <span
+            className={cn('wms-saved-fade', saveState === 'saved' && 'is-visible')}
+            aria-live="polite"
+          >
+            {t('wms.layout.savedCheck')}
+          </span>
+        </p>
       </div>
 
-      <div className="ms-2">
-        <DesignerSegmented value={viewMode} onChange={onViewMode} />
-      </div>
+      <DesignerSegmented value={viewMode} onChange={onViewMode} />
 
       <div className="ms-auto flex flex-wrap items-center gap-1">
         {viewMode === 'design' && canEdit ? (
           <>
-            <IconBtn title="Undo" onClick={onUndo}>
+            <button type="button" className="wms-icon-btn" title={t('wms.layout.undo')} onClick={onUndo}>
               <Undo2 className="size-3.5" />
-            </IconBtn>
-            <IconBtn title="Redo" onClick={onRedo}>
+            </button>
+            <button type="button" className="wms-icon-btn" title={t('wms.layout.redo')} onClick={onRedo}>
               <Redo2 className="size-3.5" />
-            </IconBtn>
-            <Sep />
+            </button>
           </>
         ) : null}
 
-        <IconBtn title="Zoom out" onClick={onZoomOut}>
-          <Minus className="size-3.5" />
-        </IconBtn>
-        <span className="min-w-[3rem] text-center text-[12px] tabular-nums text-[var(--settings-label)]">
-          {zoomPct}%
-        </span>
-        <IconBtn title="Zoom in" onClick={onZoomIn}>
-          <Plus className="size-3.5" />
-        </IconBtn>
-        <IconBtn title="Fit to screen" onClick={onFit}>
-          <Maximize2 className="size-3.5" />
-        </IconBtn>
-        <IconBtn
-          title="Toggle grid"
+        <div className="wms-zoom-pill">
+          <button type="button" className="wms-icon-btn" title={t('wms.layout.zoomOut')} onClick={onZoomOut}>
+            <Minus className="size-3.5" />
+          </button>
+          <span className="min-w-[2.75rem] text-center text-[12px] tabular-nums text-[var(--settings-label)]">
+            {zoomPct}%
+          </span>
+          <button type="button" className="wms-icon-btn" title={t('wms.layout.zoomIn')} onClick={onZoomIn}>
+            <Plus className="size-3.5" />
+          </button>
+          <button type="button" className="wms-icon-btn" title={t('wms.layout.fit')} onClick={onFit}>
+            <Maximize2 className="size-3.5" />
+          </button>
+        </div>
+
+        <button
+          type="button"
+          className={cn('wms-icon-btn', showGrid && 'is-active')}
+          title={t('wms.layout.grid')}
           onClick={onToggleGrid}
-          active={showGrid}
         >
           <Grid3x3 className="size-3.5" />
-        </IconBtn>
+        </button>
 
         {viewMode === 'design' ? (
           <>
-            <Sep />
             <Button type="button" variant="ghost" size="sm" onClick={onTemplates}>
               <Sparkles className="size-3.5" />
-              Templates
+              {t('wms.layout.templates')}
             </Button>
             <Button type="button" variant="ghost" size="sm" onClick={onPreview}>
-              Preview codes
+              {t('wms.layout.previewCodes')}
             </Button>
             {canEdit ? (
               <>
-                <Button type="button" variant="outline" size="sm" onClick={onDiff}>
-                  Diff
+                <Button type="button" variant="ghost" size="sm" onClick={onDiff}>
+                  {t('wms.layout.diff')}
                 </Button>
-                <Button type="button" variant="outline" size="sm" disabled={saving} onClick={onSave}>
+                <Button type="button" variant="ghost" size="sm" disabled={saving} onClick={onSave}>
                   <Save className="size-3.5" />
-                  {saving ? 'Saving…' : 'Save draft'}
+                  {saving ? t('wms.layout.saving') : t('wms.layout.saveDraft')}
                 </Button>
                 <Button type="button" size="sm" disabled={publishing} onClick={onPublish}>
-                  {publishing ? 'Publishing…' : 'Publish'}
+                  {publishing ? t('wms.layout.publishing') : t('wms.layout.publish')}
                 </Button>
               </>
             ) : null}
@@ -199,64 +214,45 @@ export function DesignerToolbar({
         ) : null}
 
         <div className="relative">
-          <IconBtn title="Shortcuts" onClick={onToggleShortcuts} active={shortcutsOpen}>
+          <button
+            type="button"
+            className={cn('wms-icon-btn', shortcutsOpen && 'is-active')}
+            title={t('wms.layout.shortcuts')}
+            onClick={onToggleShortcuts}
+          >
             <HelpCircle className="size-3.5" />
-          </IconBtn>
+          </button>
           {shortcutsOpen ? <ShortcutsPopover /> : null}
         </div>
 
-        <IconBtn title={rightOpen ? 'Hide inspector' : 'Show inspector'} onClick={onToggleRight}>
+        <button
+          type="button"
+          className="wms-icon-btn"
+          title={rightOpen ? t('wms.layout.hideInspector') : t('wms.layout.showInspector')}
+          onClick={onToggleRight}
+        >
           {rightOpen ? <PanelRightClose className="size-4" /> : <PanelRightOpen className="size-4" />}
-        </IconBtn>
+        </button>
       </div>
     </header>
   )
 }
 
-function IconBtn({
-  children,
-  onClick,
-  title,
-  active,
-}: {
-  children: ReactNode
-  onClick: () => void
-  title: string
-  active?: boolean
-}) {
-  return (
-    <button
-      type="button"
-      title={title}
-      onClick={onClick}
-      className={cn(
-        'inline-flex size-8 items-center justify-center rounded-md text-[var(--settings-body)] hover:bg-[var(--settings-hover)] hover:text-[var(--settings-label)]',
-        active && 'bg-[var(--settings-primary-soft)] text-[var(--settings-title)]',
-      )}
-    >
-      {children}
-    </button>
-  )
-}
-
-function Sep() {
-  return <span className="mx-1 h-5 w-px bg-[var(--settings-border)]" />
-}
-
 function ShortcutsPopover() {
+  const { t } = useI18n()
   const rows = [
-    ['V', 'Select'],
-    ['H', 'Pan'],
-    ['R', 'Place rack'],
-    ['Z', 'Place zone'],
-    ['Del', 'Delete'],
-    ['⌘/Ctrl+D', 'Duplicate'],
-    ['⌘/Ctrl+Z', 'Undo'],
-    ['⌘/Ctrl+S', 'Save draft'],
+    ['V', t('wms.layout.shortcut.select')],
+    ['H', t('wms.layout.shortcut.pan')],
+    ['R', t('wms.layout.shortcut.rack')],
+    ['Z', t('wms.layout.shortcut.zone')],
+    ['Del', t('wms.layout.shortcut.delete')],
+    ['⌘/Ctrl+D', t('wms.layout.shortcut.duplicate')],
+    ['⌘/Ctrl+Z', t('wms.layout.shortcut.undo')],
+    ['⌘/Ctrl+S', t('wms.layout.shortcut.save')],
   ]
   return (
     <div className="absolute end-0 top-full z-50 mt-2 w-56 rounded-xl border border-[var(--settings-border)] bg-[var(--card-bg)] p-3 shadow-lg">
-      <p className="mb-2 text-[12px] font-semibold text-[var(--settings-title)]">Shortcuts</p>
+      <p className="mb-2 text-[12px] font-semibold text-[var(--settings-title)]">{t('wms.layout.shortcuts')}</p>
       <ul className="space-y-1.5">
         {rows.map(([k, v]) => (
           <li key={k} className="flex items-center justify-between gap-2 text-[12px]">
@@ -305,11 +301,12 @@ export function DesignerPalette({
       )
     : items
 
+  const { t } = useI18n()
   const groups: Array<{ id: PaletteItem['group']; title: string }> = [
-    { id: 'structure', title: 'Structure' },
-    { id: 'zones', title: 'Areas' },
-    { id: 'storage', title: 'Storage' },
-    { id: 'flow', title: 'Flow' },
+    { id: 'structure', title: t('wms.layout.group.structure') },
+    { id: 'zones', title: t('wms.layout.group.areas') },
+    { id: 'storage', title: t('wms.layout.group.storage') },
+    { id: 'flow', title: t('wms.layout.group.flow') },
   ]
 
   return (
@@ -320,7 +317,7 @@ export function DesignerPalette({
           <input
             value={query}
             onChange={(e) => onQuery(e.target.value)}
-            placeholder="Search tools…"
+            placeholder={t('wms.layout.searchTools')}
             className="h-8 w-full rounded-md border border-[var(--settings-border)] bg-[var(--settings-surface)] pe-2 ps-7 text-[12px] text-[var(--settings-label)] outline-none focus:border-[var(--brand-accent,#f05a28)]"
           />
         </label>
@@ -388,17 +385,18 @@ export function EmptyCanvasCard({
   onTemplate: (id: LayoutTemplateId) => void
   onScratch: () => void
 }) {
+  const { t } = useI18n()
   const cards: Array<{ id: LayoutTemplateId; title: string; blurb: string }> = [
-    { id: 'stockroom', title: 'Small stockroom', blurb: '~12×8 m storage + entrance' },
-    { id: 'l_shape', title: 'L-shaped warehouse', blurb: 'Polygon room + storage areas' },
-    { id: 'ecommerce_300', title: 'E-commerce 300 m²', blurb: 'Dense rack storage' },
+    { id: 'stockroom', title: t('wms.layout.tpl.stockroom'), blurb: t('wms.layout.tpl.stockroom.blurb') },
+    { id: 'l_shape', title: t('wms.layout.tpl.lShape'), blurb: t('wms.layout.tpl.lShape.blurb') },
+    { id: 'ecommerce_300', title: t('wms.layout.tpl.ecom'), blurb: t('wms.layout.tpl.ecom.blurb') },
   ]
   return (
     <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center p-6">
       <div className="pointer-events-auto w-full max-w-xl rounded-2xl border border-[var(--settings-border)] bg-[var(--card-bg)] p-6 shadow-xl">
-        <p className="text-[15px] font-semibold text-[var(--settings-title)]">Start from a template</p>
+        <p className="text-[15px] font-semibold text-[var(--settings-title)]">{t('wms.layout.empty.title')}</p>
         <p className="mt-1 text-[13px] text-[var(--settings-body)]">
-          Pick a starting plan, or draw the room from scratch.
+          {t('wms.layout.empty.body')}
         </p>
         <div className="mt-4 grid gap-2 sm:grid-cols-3">
           {cards.map((c) => (
@@ -418,7 +416,7 @@ export function EmptyCanvasCard({
           onClick={onScratch}
           className="mt-4 w-full rounded-xl border border-dashed border-[var(--settings-border)] px-3 py-2.5 text-[13px] font-medium text-[var(--settings-label)] hover:bg-[var(--settings-hover)]"
         >
-          Draw from scratch
+          {t('wms.layout.empty.scratch')}
         </button>
       </div>
     </div>
@@ -432,14 +430,15 @@ export function LayoutRetryCard({
   message: string
   onRetry: () => void
 }) {
+  const { t } = useI18n()
   return (
     <div className="mx-auto mt-4 flex max-w-md items-start gap-3 rounded-xl border border-[var(--settings-border)] bg-[var(--card-bg)] p-4 shadow-sm">
       <ShieldAlert className="mt-0.5 size-4 shrink-0 text-amber-600" />
       <div className="min-w-0 flex-1">
-        <p className="text-[13px] font-medium text-[var(--settings-title)]">Couldn’t load layout</p>
+        <p className="text-[13px] font-medium text-[var(--settings-title)]">{t('wms.layout.retry.title')}</p>
         <p className="mt-1 text-[12px] text-[var(--settings-body)]">{message}</p>
         <Button type="button" size="sm" className="mt-3" onClick={onRetry}>
-          Retry
+          {t('wms.layout.retry')}
         </Button>
       </div>
     </div>
@@ -447,12 +446,12 @@ export function LayoutRetryCard({
 }
 
 export function LayoutUnavailableCard() {
+  const { t } = useI18n()
   return (
     <div className="mx-auto mt-16 max-w-md rounded-2xl border border-[var(--settings-border)] bg-[var(--card-bg)] p-8 text-center">
-      <p className="text-[15px] font-semibold text-[var(--settings-title)]">Layout not available yet</p>
+      <p className="text-[15px] font-semibold text-[var(--settings-title)]">{t('wms.layout.unavailable.title')}</p>
       <p className="mt-2 text-[13px] text-[var(--settings-body)]">
-        Warehouse layout tables are not deployed for this environment. The designer stays closed until
-        migration is applied.
+        {t('wms.layout.unavailable.body')}
       </p>
     </div>
   )
@@ -463,15 +462,16 @@ export function LiveLegend({
 }: {
   counts: { empty: number; partial: number; full: number; over: number }
 }) {
+  const { t } = useI18n()
   const rows: Array<{ key: keyof typeof counts; label: string; color: string }> = [
-    { key: 'empty', label: 'Empty', color: 'rgba(148,163,184,0.45)' },
-    { key: 'partial', label: 'Partial', color: 'rgba(56,189,248,0.55)' },
-    { key: 'full', label: 'Full', color: 'rgba(34,197,94,0.55)' },
-    { key: 'over', label: 'Over', color: 'rgba(239,68,68,0.55)' },
+    { key: 'empty', label: t('wms.layout.occ.empty'), color: 'rgba(148,163,184,0.45)' },
+    { key: 'partial', label: t('wms.layout.occ.partial'), color: 'rgba(56,189,248,0.55)' },
+    { key: 'full', label: t('wms.layout.occ.full'), color: 'rgba(34,197,94,0.55)' },
+    { key: 'over', label: t('wms.layout.occ.over'), color: 'rgba(239,68,68,0.55)' },
   ]
   return (
     <div className="absolute bottom-3 start-3 z-10 rounded-xl border border-[var(--settings-border)] bg-[var(--card-bg)]/95 px-3 py-2 shadow-md backdrop-blur">
-      <p className="mb-1 text-[11px] font-medium text-[var(--settings-nav-group)]">Occupancy</p>
+      <p className="mb-1 text-[11px] font-medium text-[var(--settings-nav-group)]">{t('wms.layout.occupancy')}</p>
       <ul className="space-y-1">
         {rows.map((r) => (
           <li key={r.key} className="flex items-center gap-2 text-[12px] text-[var(--settings-label)]">
@@ -482,11 +482,11 @@ export function LiveLegend({
         ))}
         <li className="flex items-center gap-2 border-t border-[var(--settings-border)] pt-1 text-[12px] text-[var(--settings-label)]">
           <span className="size-2.5 rounded-full bg-[rgba(249,115,22,0.85)]" />
-          Entrance / dock
+          {t('wms.layout.entrance')}
         </li>
         <li className="flex items-center gap-2 text-[12px] text-[var(--settings-label)]">
           <span className="size-2.5 rounded-sm bg-[rgba(16,185,129,0.45)]" />
-          Storage area
+          {t('wms.layout.storageArea')}
         </li>
       </ul>
     </div>
@@ -500,6 +500,7 @@ export function LiveSearchBar({
   value: string
   onChange: (v: string) => void
 }) {
+  const { t } = useI18n()
   return (
     <div className="pointer-events-none absolute start-1/2 top-3 z-10 -translate-x-1/2">
       <label className="pointer-events-auto relative block w-[min(420px,70vw)]">
@@ -507,7 +508,7 @@ export function LiveSearchBar({
         <input
           value={value}
           onChange={(e) => onChange(e.target.value)}
-          placeholder="Search SKU, barcode, or bin…"
+          placeholder={t('wms.layout.searchLive')}
           className="h-10 w-full rounded-full border border-[var(--settings-border)] bg-[var(--card-bg)]/95 pe-4 ps-10 text-[13px] text-[var(--settings-label)] shadow-md outline-none backdrop-blur focus:border-[var(--brand-accent,#f05a28)]"
         />
       </label>
@@ -599,12 +600,15 @@ export function WarehouseSettingsPanel({
   onNaming: (s: string) => void
   onCapacity: (n: number) => void
 }) {
+  const { t } = useI18n()
   return (
     <div className="space-y-3">
-      <p className="text-[12px] font-semibold text-[var(--settings-title)]">Warehouse settings</p>
+      <p className="text-[12px] font-semibold text-[var(--settings-title)]">
+        {t('wms.layout.warehouseSettings')}
+      </p>
       <div className="grid grid-cols-2 gap-2">
         <label className="text-[12px] text-[var(--settings-body)]">
-          Width (m)
+          {t('wms.layout.width')} {t('wms.layout.metersShort')}
           <input
             type="number"
             min={5}
@@ -612,10 +616,11 @@ export function WarehouseSettingsPanel({
             value={widthM}
             onChange={(e) => onWidth(Math.max(5, Number(e.target.value) || 5))}
             className="mt-1 h-8 w-full rounded-md border border-[var(--settings-border)] bg-[var(--settings-surface)] px-2 text-[12px] text-[var(--settings-label)]"
+            dir="ltr"
           />
         </label>
         <label className="text-[12px] text-[var(--settings-body)]">
-          Depth (m)
+          {t('wms.layout.depth')} {t('wms.layout.metersShort')}
           <input
             type="number"
             min={5}
@@ -623,23 +628,28 @@ export function WarehouseSettingsPanel({
             value={heightM}
             onChange={(e) => onHeight(Math.max(5, Number(e.target.value) || 5))}
             className="mt-1 h-8 w-full rounded-md border border-[var(--settings-border)] bg-[var(--settings-surface)] px-2 text-[12px] text-[var(--settings-label)]"
+            dir="ltr"
           />
         </label>
       </div>
       <label className="block text-[12px] text-[var(--settings-body)]">
-        Naming rule
+        {t('wms.layout.namingRule')}
         <input
           disabled={!canEdit}
           value={namingRule}
           onChange={(e) => onNaming(e.target.value)}
           className="mt-1 h-8 w-full rounded-md border border-[var(--settings-border)] bg-[var(--settings-surface)] px-2 font-mono text-[12px] text-[var(--settings-label)]"
+          dir="ltr"
         />
         <span className="mt-1 block text-[11px] text-[var(--settings-body)]">
-          Example: <span className="font-mono text-[var(--settings-label)]">{namingExample(namingRule)}</span>
+          {t('wms.layout.example')}:{' '}
+          <span className="font-mono text-[var(--settings-label)]" dir="ltr">
+            {namingExample(namingRule)}
+          </span>
         </span>
       </label>
       <label className="block text-[12px] text-[var(--settings-body)]">
-        Default bin capacity
+        {t('wms.layout.defaultBinCapacity')}
         <input
           type="number"
           min={1}
@@ -647,6 +657,7 @@ export function WarehouseSettingsPanel({
           value={defaultBinCapacity}
           onChange={(e) => onCapacity(Math.max(1, Number(e.target.value) || 1))}
           className="mt-1 h-8 w-full rounded-md border border-[var(--settings-border)] bg-[var(--settings-surface)] px-2 text-[12px] text-[var(--settings-label)]"
+          dir="ltr"
         />
       </label>
     </div>
@@ -662,6 +673,7 @@ export function DeleteElementButton({
   reason?: string | null
   onClick: () => void
 }) {
+  const { t } = useI18n()
   return (
     <div className="mt-4 border-t border-[var(--settings-border)] pt-3">
       <Button
@@ -673,7 +685,7 @@ export function DeleteElementButton({
         onClick={onClick}
       >
         <Trash2 className="size-3.5" />
-        Delete
+        {t('wms.layout.delete')}
       </Button>
       {reason ? (
         <p className="mt-1.5 text-[11px] text-amber-700 dark:text-amber-300">{reason}</p>
@@ -701,6 +713,7 @@ export function DesignerWizard({
   onPickTemplate: (id: LayoutTemplateId) => void
   onClose: () => void
 }) {
+  const { t } = useI18n()
   const total = 4
   const pct = ((step + 1) / total) * 100
   return (
@@ -711,13 +724,13 @@ export function DesignerWizard({
         </div>
         <div className="p-6">
           <p className="text-[11px] font-medium text-[var(--settings-nav-group)]">
-            Step {step + 1} of {total}
+            {t('wms.layout.wizard.stepOf', { n: step + 1, total })}
           </p>
           <p className="mt-1 text-[17px] font-semibold text-[var(--settings-title)]">
-            {step === 0 && 'Room size'}
-            {step === 1 && 'Choose a starting point'}
-            {step === 2 && 'Place storage & entrance'}
-            {step === 3 && 'Review & publish later'}
+            {step === 0 && t('wms.layout.wizard.roomSize')}
+            {step === 1 && t('wms.layout.wizard.chooseStart')}
+            {step === 2 && t('wms.layout.wizard.placeStorage')}
+            {step === 3 && t('wms.layout.wizard.reviewLater')}
           </p>
 
           {step === 0 ? (
@@ -730,21 +743,23 @@ export function DesignerWizard({
               </div>
               <div className="grid grid-cols-2 gap-2">
                 <label className="text-[12px] text-[var(--settings-body)]">
-                  Width (m)
+                  {t('wms.layout.width')} {t('wms.layout.metersShort')}
                   <input
                     type="number"
                     value={widthM}
                     onChange={(e) => setWidthM(Number(e.target.value) || 20)}
                     className="mt-1 h-9 w-full rounded-md border border-[var(--settings-border)] px-2 text-[13px]"
+                    dir="ltr"
                   />
                 </label>
                 <label className="text-[12px] text-[var(--settings-body)]">
-                  Depth (m)
+                  {t('wms.layout.depth')} {t('wms.layout.metersShort')}
                   <input
                     type="number"
                     value={heightM}
                     onChange={(e) => setHeightM(Number(e.target.value) || 15)}
                     className="mt-1 h-9 w-full rounded-md border border-[var(--settings-border)] px-2 text-[13px]"
+                    dir="ltr"
                   />
                 </label>
               </div>
@@ -755,12 +770,12 @@ export function DesignerWizard({
             <div className="mt-4 grid gap-2">
               {(
                 [
-                  ['blank', 'Draw from scratch', 'Empty room outline'],
-                  ['stockroom', 'Small stockroom', 'Compact 2-rack storage'],
-                  ['l_shape', 'L-shaped warehouse', 'Polygon room + storage areas'],
-                  ['ecommerce_300', 'E-commerce 300 m²', 'Dense rack storage'],
+                  ['blank', 'wms.layout.wizard.blank', 'wms.layout.wizard.blank.blurb'],
+                  ['stockroom', 'wms.layout.tpl.stockroom', 'wms.layout.wizard.stockroom.blurb'],
+                  ['l_shape', 'wms.layout.tpl.lShape', 'wms.layout.tpl.lShape.blurb'],
+                  ['ecommerce_300', 'wms.layout.tpl.ecom', 'wms.layout.tpl.ecom.blurb'],
                 ] as const
-              ).map(([id, title, blurb]) => (
+              ).map(([id, titleKey, blurbKey]) => (
                 <button
                   key={id}
                   type="button"
@@ -770,8 +785,8 @@ export function DesignerWizard({
                     setStep(3)
                   }}
                 >
-                  <p className="text-[13px] font-medium text-[var(--settings-title)]">{title}</p>
-                  <p className="text-[12px] text-[var(--settings-body)]">{blurb}</p>
+                  <p className="text-[13px] font-medium text-[var(--settings-title)]">{t(titleKey)}</p>
+                  <p className="text-[12px] text-[var(--settings-body)]">{t(blurbKey)}</p>
                 </button>
               ))}
             </div>
@@ -780,19 +795,15 @@ export function DesignerWizard({
           {step === 2 ? (
             <div className="mt-4 space-y-2 text-[13px] text-[var(--settings-body)]">
               <div className="flex h-24 items-center justify-center rounded-xl bg-[var(--settings-hover)] text-[12px]">
-                Palette → canvas · drag or click to place
+                {t('wms.layout.wizard.paletteHint')}
               </div>
-              <p>
-                Draw a Storage area, place racks inside it (or directly in the room), and add an
-                Entrance / dock as the origin for putaway and pick paths.
-              </p>
+              <p>{t('wms.layout.wizard.placeBody')}</p>
             </div>
           ) : null}
 
           {step === 3 ? (
             <p className="mt-4 text-[13px] text-[var(--settings-body)]">
-              Use Preview codes to verify naming, Save draft often, then Publish when ready. Stocked
-              bins block removals.
+              {t('wms.layout.wizard.reviewBody')}
             </p>
           ) : null}
 
@@ -802,21 +813,21 @@ export function DesignerWizard({
               className="text-[12px] text-[var(--settings-body)] hover:text-[var(--settings-label)]"
               onClick={onClose}
             >
-              Skip
+              {t('wms.layout.tour.skip')}
             </button>
             <div className="flex gap-2">
               {step > 0 ? (
                 <Button type="button" variant="outline" onClick={() => setStep(step - 1)}>
-                  Back
+                  {t('wms.layout.tour.back')}
                 </Button>
               ) : null}
               {step < 3 ? (
                 <Button type="button" onClick={() => setStep(step + 1)}>
-                  Continue
+                  {t('wms.layout.wizard.continue')}
                 </Button>
               ) : (
                 <Button type="button" onClick={onClose}>
-                  Open designer
+                  {t('wms.layout.wizard.open')}
                 </Button>
               )}
             </div>

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 
 import { Button } from '@afterlead/ui'
 
+import { useI18n } from '@/lib/i18n'
 import {
   formatAngle,
   formatLength,
@@ -43,6 +44,7 @@ export function RoomDrawHud({
   onOpenShapes: () => void
   onCancel: () => void
 }) {
+  const { t } = useI18n()
   const [lenStr, setLenStr] = useState('')
   const [angStr, setAngStr] = useState('')
   const [focus, setFocus] = useState<'len' | 'ang'>('len')
@@ -57,11 +59,11 @@ export function RoomDrawHud({
 
   useEffect(() => {
     if (!visible) return
-    const t = window.setTimeout(() => {
+    const timer = window.setTimeout(() => {
       ;(focus === 'len' ? lenRef : angRef).current?.focus()
       ;(focus === 'len' ? lenRef : angRef).current?.select()
     }, 0)
-    return () => window.clearTimeout(t)
+    return () => window.clearTimeout(timer)
   }, [visible, focus, pointCount])
 
   if (!visible || !screenPos) return null
@@ -82,16 +84,17 @@ export function RoomDrawHud({
         left: Math.min(screenPos.x + 16, window.innerWidth - 260),
         top: Math.min(screenPos.y + 16, window.innerHeight - 160),
       }}
+      dir="ltr"
       onMouseDown={(e) => e.stopPropagation()}
       onKeyDown={(e) => e.stopPropagation()}
     >
       <div className="mb-1.5 flex items-center justify-between gap-2 text-[10px] uppercase tracking-wide text-[var(--settings-body)]">
-        <span>Wall {pointCount || 1}</span>
+        <span>{t('wms.layout.wallN', { n: pointCount || 1 })}</span>
         <span>Σ {formatLength(runningPerimeterM, unit)}</span>
       </div>
       <div className="flex items-center gap-1.5">
         <label className="flex flex-1 flex-col gap-0.5 text-[10px] text-[var(--settings-body)]">
-          Length
+          {t('wms.layout.length')}
           <input
             ref={lenRef}
             value={lenStr}
@@ -112,7 +115,7 @@ export function RoomDrawHud({
           />
         </label>
         <label className="flex w-[72px] flex-col gap-0.5 text-[10px] text-[var(--settings-body)]">
-          Angle
+          {t('wms.layout.angle')}
           <input
             ref={angRef}
             value={angStr}
@@ -135,8 +138,10 @@ export function RoomDrawHud({
         </label>
       </div>
       <p className="mt-1 text-[10px] text-[var(--settings-body)]">
-        Live {formatLength(lengthM, unit)} · {formatAngle(angleDeg)} · Tab switches · Enter places
-        wall
+        {t('wms.layout.hudHint', {
+          len: formatLength(lengthM, unit),
+          ang: formatAngle(angleDeg),
+        })}
       </p>
       <div className="mt-2 flex flex-wrap gap-1">
         <Button
@@ -146,16 +151,16 @@ export function RoomDrawHud({
           onClick={() => onOrtho(!ortho)}
           title="F8"
         >
-          Ortho {ortho ? 'ON' : 'OFF'}
+          {ortho ? t('wms.layout.orthoOn') : t('wms.layout.orthoOff')}
         </Button>
         <Button type="button" size="sm" variant="outline" onClick={onOpenShapes}>
-          Shapes
+          {t('wms.layout.shapes')}
         </Button>
         <Button type="button" size="sm" disabled={!canClose} onClick={onCloseShape}>
-          Close shape
+          {t('wms.layout.closeShape')}
         </Button>
         <Button type="button" size="sm" variant="ghost" onClick={onCancel}>
-          Esc
+          {t('wms.layout.esc')}
         </Button>
       </div>
     </div>

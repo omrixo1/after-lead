@@ -14,6 +14,7 @@ import {
   BrickWall,
 } from 'lucide-react'
 
+import { useI18n } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 import { DESIGNER_TOOLS, type DesignerTool } from '@/pages/wms/layout/designer/tools'
 
@@ -43,30 +44,36 @@ export function LeftToolbar({
   onTool: (t: DesignerTool) => void
   disabled?: boolean
 }) {
+  const { t } = useI18n()
   const groups = ['nav', 'draw', 'storage', 'structure', 'measure'] as const
   return (
-    <aside className="flex w-11 shrink-0 flex-col items-center gap-1 border-e border-[var(--settings-border)] bg-[var(--card-bg)] py-2">
+    <aside className="wms-floating wms-floating--tools" aria-label={t('wms.layout.shortcuts')}>
       {groups.map((g, gi) => {
-        const items = DESIGNER_TOOLS.filter((t) => t.group === g)
+        const items = DESIGNER_TOOLS.filter((x) => x.group === g)
         if (!items.length) return null
         return (
-          <div key={g} className={cn('flex flex-col items-center gap-0.5', gi > 0 && 'mt-1 border-t border-[var(--settings-border)] pt-1')}>
-            {items.map((t) => (
-              <button
-                key={t.id}
-                type="button"
-                disabled={disabled}
-                title={`${t.label}${t.shortcut ? ` (${t.shortcut})` : ''}`}
-                onClick={() => onTool(t.id)}
-                className={cn(
-                  'flex size-8 items-center justify-center rounded-md text-[var(--settings-body)] transition hover:bg-[var(--settings-hover)] hover:text-[var(--settings-title)] disabled:opacity-40',
-                  tool === t.id &&
-                    'bg-[var(--settings-primary-soft)] text-[var(--settings-title)] ring-1 ring-[var(--brand-accent,#f05a28)]/40',
-                )}
-              >
-                {ICONS[t.id]}
-              </button>
-            ))}
+          <div
+            key={g}
+            className={cn(
+              'flex flex-col items-center gap-0.5',
+              gi > 0 && 'mt-1 border-t border-[var(--wms-panel-border)] pt-1',
+            )}
+          >
+            {items.map((tdef) => {
+              const label = t(tdef.labelKey)
+              return (
+                <button
+                  key={tdef.id}
+                  type="button"
+                  disabled={disabled}
+                  title={`${label}${tdef.shortcut ? ` (${tdef.shortcut})` : ''}`}
+                  onClick={() => onTool(tdef.id)}
+                  className={cn('wms-tool-btn disabled:opacity-40', tool === tdef.id && 'is-active')}
+                >
+                  {ICONS[tdef.id]}
+                </button>
+              )
+            })}
           </div>
         )
       })}

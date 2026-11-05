@@ -1,4 +1,6 @@
+import { useI18n } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
+import { formatAreaLocale, formatNumberLocale } from '@/pages/wms/layout/locale-format'
 
 export function StatusBar({
   cursorM,
@@ -17,31 +19,38 @@ export function StatusBar({
   onToggleSnap: () => void
   saveState: 'idle' | 'saving' | 'saved' | 'conflict' | 'error'
 }) {
+  const { t, locale } = useI18n()
   return (
     <div className="flex h-7 shrink-0 items-center gap-3 border-t border-[var(--settings-border)] bg-[var(--card-bg)] px-3 text-[11px] text-[var(--settings-body)]">
-      <span className="tabular-nums">
-        {cursorM ? `${cursorM.x.toFixed(2)} , ${cursorM.y.toFixed(2)} m` : '—'}
+      <span className="tabular-nums" dir="ltr">
+        {cursorM
+          ? `${formatNumberLocale(cursorM.x, locale)} , ${formatNumberLocale(cursorM.y, locale)} m`
+          : '—'}
       </span>
-      <span className="tabular-nums">{zoomPct}%</span>
+      <span className="tabular-nums" dir="ltr">
+        {zoomPct}%
+      </span>
       <span>
-        {selectionCount} selected
-        {totalAreaM2 > 0 ? ` · ${totalAreaM2.toFixed(1)} m²` : ''}
+        {t('wms.layout.selected', { count: selectionCount })}
+        {totalAreaM2 > 0 ? ` · ${formatAreaLocale(totalAreaM2, locale)}` : ''}
       </span>
       <button
         type="button"
         onClick={onToggleSnap}
         className={cn(
           'rounded px-1.5 py-0.5',
-          snapOn ? 'bg-[var(--settings-primary-soft)] text-[var(--settings-title)]' : 'hover:bg-[var(--settings-hover)]',
+          snapOn
+            ? 'bg-[var(--settings-primary-soft)] text-[var(--settings-title)]'
+            : 'hover:bg-[var(--settings-hover)]',
         )}
       >
-        Snap {snapOn ? 'on' : 'off'}
+        {snapOn ? t('wms.layout.snapOn') : t('wms.layout.snapOff')}
       </button>
       <span className="ms-auto tabular-nums">
-        {saveState === 'saving' && 'Saving…'}
-        {saveState === 'saved' && 'Saved'}
-        {saveState === 'conflict' && 'Conflict — reload'}
-        {saveState === 'error' && 'Save failed'}
+        {saveState === 'saving' && t('wms.layout.savingShort')}
+        {saveState === 'saved' && t('wms.layout.saved')}
+        {saveState === 'conflict' && t('wms.layout.conflict')}
+        {saveState === 'error' && t('wms.layout.saveFailed')}
         {saveState === 'idle' && ''}
       </span>
     </div>

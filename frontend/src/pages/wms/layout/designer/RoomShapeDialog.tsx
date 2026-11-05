@@ -2,6 +2,7 @@ import { useState } from 'react'
 
 import { Button } from '@afterlead/ui'
 
+import { useI18n } from '@/lib/i18n'
 import {
   DEFAULT_SHAPE_DIMS,
   buildReadyShape,
@@ -14,13 +15,13 @@ import {
   type LengthUnit,
 } from '@/pages/wms/layout/designer/units'
 
-const SHAPES: { id: ReadyShapeId; label: string }[] = [
-  { id: 'rectangle', label: 'Rectangle' },
-  { id: 'l_shape', label: 'L-shape' },
-  { id: 'u_shape', label: 'U-shape' },
-  { id: 't_shape', label: 'T-shape' },
-  { id: 'trapezoid', label: 'Trapezoid' },
-  { id: 'triangle', label: 'Triangle' },
+const SHAPE_KEYS: { id: ReadyShapeId; key: 'wms.layout.shape.rectangle' | 'wms.layout.shape.l' | 'wms.layout.shape.u' | 'wms.layout.shape.t' | 'wms.layout.shape.trapezoid' | 'wms.layout.shape.triangle' }[] = [
+  { id: 'rectangle', key: 'wms.layout.shape.rectangle' },
+  { id: 'l_shape', key: 'wms.layout.shape.l' },
+  { id: 'u_shape', key: 'wms.layout.shape.u' },
+  { id: 't_shape', key: 'wms.layout.shape.t' },
+  { id: 'trapezoid', key: 'wms.layout.shape.trapezoid' },
+  { id: 'triangle', key: 'wms.layout.shape.triangle' },
 ]
 
 export function RoomShapeDialog({
@@ -32,6 +33,7 @@ export function RoomShapeDialog({
   onApply: (points: { x: number; y: number }[]) => void
   onClose: () => void
 }) {
+  const { t } = useI18n()
   const [id, setId] = useState<ReadyShapeId>('l_shape')
   const [dims, setDims] = useState<ShapeDims>(DEFAULT_SHAPE_DIMS.l_shape)
   const [draft, setDraft] = useState<Record<string, string>>({})
@@ -49,6 +51,7 @@ export function RoomShapeDialog({
         value={draft[key] ?? formatLength(dims[key] ?? 0, unit).replace(` ${unit}`, '')}
         onChange={(e) => setField(key, e.target.value)}
         className="mt-1 h-9 w-full rounded-md border border-[var(--settings-border)] px-2 text-[13px]"
+        dir="ltr"
         placeholder={`e.g. 20 or 2000cm`}
       />
     </label>
@@ -57,12 +60,14 @@ export function RoomShapeDialog({
   return (
     <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/40 p-4">
       <div className="w-full max-w-md rounded-2xl border border-[var(--settings-border)] bg-[var(--card-bg)] p-5 shadow-xl">
-        <p className="text-[15px] font-semibold text-[var(--settings-title)]">Ready room shapes</p>
+        <p className="text-[15px] font-semibold text-[var(--settings-title)]">
+          {t('wms.layout.shapeTitle')}
+        </p>
         <p className="mt-1 text-[12px] text-[var(--settings-body)]">
-          One-click footprint with editable dimensions ({unit}).
+          {t('wms.layout.shapeBody', { unit })}
         </p>
         <div className="mt-3 flex flex-wrap gap-1.5">
-          {SHAPES.map((s) => (
+          {SHAPE_KEYS.map((s) => (
             <button
               key={s.id}
               type="button"
@@ -77,24 +82,24 @@ export function RoomShapeDialog({
                   : 'bg-[var(--settings-hover)] text-[var(--settings-body)]'
               }`}
             >
-              {s.label}
+              {t(s.key)}
             </button>
           ))}
         </div>
         <div className="mt-4 grid grid-cols-2 gap-3">
-          {field('w', 'Width')}
-          {field('d', 'Depth')}
+          {field('w', t('wms.layout.width'))}
+          {field('d', t('wms.layout.depth'))}
           {id === 'l_shape' || id === 'u_shape' || id === 't_shape' ? (
             <>
-              {field('cutW', 'Cut-out width')}
-              {field('cutD', 'Cut-out depth')}
+              {field('cutW', t('wms.layout.cutW'))}
+              {field('cutD', t('wms.layout.cutD'))}
             </>
           ) : null}
-          {id === 'trapezoid' ? field('topW', 'Top width') : null}
+          {id === 'trapezoid' ? field('topW', t('wms.layout.topW')) : null}
         </div>
         <div className="mt-5 flex justify-end gap-2">
           <Button type="button" variant="outline" onClick={onClose}>
-            Cancel
+            {t('wms.layout.cancel')}
           </Button>
           <Button
             type="button"
@@ -103,7 +108,7 @@ export function RoomShapeDialog({
               onClose()
             }}
           >
-            Apply shape
+            {t('wms.layout.applyShape')}
           </Button>
         </div>
       </div>

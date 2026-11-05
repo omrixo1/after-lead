@@ -2,6 +2,8 @@ import { useState } from 'react'
 
 import { Button } from '@afterlead/ui'
 
+import { useI18n } from '@/lib/i18n'
+
 export function ArrayDialog({
   onConfirm,
   onClose,
@@ -11,17 +13,18 @@ export function ArrayDialog({
   onClose: () => void
   defaultSpacing?: number
 }) {
+  const { t } = useI18n()
   const [count, setCount] = useState(3)
   const [spacing, setSpacing] = useState(defaultSpacing)
   return (
     <div className="fixed inset-0 z-[55] flex items-center justify-center bg-black/40 p-4">
       <div className="w-full max-w-sm rounded-2xl border border-[var(--settings-border)] bg-[var(--card-bg)] p-5 shadow-xl">
-        <p className="text-[15px] font-semibold text-[var(--settings-title)]">Array racks</p>
-        <p className="mt-1 text-[12px] text-[var(--settings-body)]">
-          Creates copies with aisle spacing and auto-increments the aisle letter.
+        <p className="text-[15px] font-semibold text-[var(--settings-title)]">
+          {t('wms.layout.arrayTitle')}
         </p>
+        <p className="mt-1 text-[12px] text-[var(--settings-body)]">{t('wms.layout.arrayBody')}</p>
         <label className="mt-4 block text-[12px] text-[var(--settings-body)]">
-          Copies (N)
+          {t('wms.layout.copies')}
           <input
             type="number"
             min={1}
@@ -32,7 +35,7 @@ export function ArrayDialog({
           />
         </label>
         <label className="mt-3 block text-[12px] text-[var(--settings-body)]">
-          Spacing (m)
+          {t('wms.layout.spacingM')}
           <input
             type="number"
             min={0.5}
@@ -44,10 +47,10 @@ export function ArrayDialog({
         </label>
         <div className="mt-5 flex justify-end gap-2">
           <Button type="button" variant="outline" onClick={onClose}>
-            Cancel
+            {t('wms.layout.cancel')}
           </Button>
           <Button type="button" onClick={() => onConfirm({ count, spacingM: spacing })}>
-            Create
+            {t('wms.layout.create')}
           </Button>
         </div>
       </div>

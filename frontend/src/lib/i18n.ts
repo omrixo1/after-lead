@@ -2,6 +2,7 @@ import { useCallback, useSyncExternalStore } from 'react'
 
 import { LOCALE_PREFS_CHANGED, normalizeAppLocale, readCachedLocale, type AppLocale } from '@/lib/locale-preferences'
 import { appDateLocale } from '@/lib/date-format'
+import { WMS_LAYOUT_I18N } from '@/lib/wms-layout-messages'
 
 const messages = {
   fr: {
@@ -728,6 +729,8 @@ const messages = {
     'wms.labels.subtitle': 'Imprimer des étiquettes emplacements ou produits',
     'wms.labels.printLocations': 'Imprimer emplacements',
     'wms.labels.printProducts': 'Imprimer produits',
+    ...WMS_LAYOUT_I18N.fr,
+
     'finance.payables.title': 'Fournisseurs à payer',
     'finance.payables.received': 'Reçu',
     'finance.payables.aging': 'Ancienneté des dettes',
@@ -3788,6 +3791,8 @@ const messages = {
     'wms.labels.subtitle': 'Print location or product labels',
     'wms.labels.printLocations': 'Print locations',
     'wms.labels.printProducts': 'Print products',
+    ...WMS_LAYOUT_I18N.en,
+
     'finance.payables.title': 'Payables',
     'finance.payables.received': 'Received',
     'finance.payables.aging': 'Payables aging',
@@ -6845,6 +6850,8 @@ const messages = {
     'wms.labels.subtitle': 'طباعة ملصقات المواقع أو المنتجات',
     'wms.labels.printLocations': 'طباعة المواقع',
     'wms.labels.printProducts': 'طباعة المنتجات',
+    ...WMS_LAYOUT_I18N.ar,
+
     'finance.payables.title': 'الموردون المستحقون',
     'finance.payables.received': 'المستلم',
     'finance.payables.aging': 'أعمار الديون',

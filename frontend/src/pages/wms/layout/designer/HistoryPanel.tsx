@@ -1,3 +1,5 @@
+import { useI18n } from '@/lib/i18n'
+
 export function HistoryPanel({
   labels,
   onUndoTo,
@@ -5,8 +7,11 @@ export function HistoryPanel({
   labels: string[]
   onUndoTo?: (index: number) => void
 }) {
+  const { t } = useI18n()
   if (!labels.length) {
-    return <p className="p-3 text-[12px] text-[var(--settings-body)]">No history yet</p>
+    return (
+      <p className="p-3 text-[12px] text-[var(--settings-body)]">{t('wms.layout.historyEmpty')}</p>
+    )
   }
   return (
     <ul className="max-h-64 space-y-0.5 overflow-y-auto p-2">
