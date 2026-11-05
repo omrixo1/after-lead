@@ -27,8 +27,10 @@ import { useAuth } from '@/auth/auth-context'
 import { fetchWarehouses } from '@/lib/inventory-api'
 import { useMyAccess } from '@/lib/use-my-access'
 import {
+  diffWarehouseLayout,
   fetchWarehouseLayout,
   previewWarehouseLayout,
+  publishWarehouseLayout,
   saveWarehouseLayoutDraft,
 } from '@/lib/warehouse-layout-api'
 import { cn } from '@/lib/utils'
@@ -88,6 +90,8 @@ export function WarehouseLayoutPage() {
   const [stagePos, setStagePos] = useState({ x: 40, y: 40 })
   const [selectedIds, setSelectedIds] = useState<string[]>([])
   const [previewCodes, setPreviewCodes] = useState<string[]>([])
+  const [diffSummary, setDiffSummary] = useState<string | null>(null)
+  const [publishing, setPublishing] = useState(false)
   const [showWizard, setShowWizard] = useState(false)
   const [wizardStep, setWizardStep] = useState(0)
   const clipboard = useRef<LayoutElementDto[]>([])
@@ -110,19 +114,31 @@ export function WarehouseLayoutPage() {
       setLoading(true)
       setError(null)
       try {
-        const [bundle, whs] = await Promise.all([
-          fetchWarehouseLayout(token, warehouseId),
-          fetchWarehouses(token),
-        ])
+        const whs = await fetchWarehouses(token)
         if (cancelled) return
         const wh = whs.find((w) => w.id === warehouseId)
         setWhName(wh?.name ?? warehouseId)
-        setNamingRule(bundle.layout.namingRule || DEFAULT_LAYOUT_NAMING_RULE)
-        setWidthM(bundle.layout.widthM)
-        setHeightM(bundle.layout.heightM)
-        const els = bundle.draft?.snapshot?.elements ?? []
-        replaceWithoutHistory(els)
-        if (els.length === 0) setShowWizard(true)
+        try {
+          const bundle = await fetchWarehouseLayout(token, warehouseId)
+          if (cancelled) return
+          setNamingRule(bundle.layout.namingRule || DEFAULT_LAYOUT_NAMING_RULE)
+          setWidthM(bundle.layout.widthM)
+          setHeightM(bundle.layout.heightM)
+          const els = bundle.draft?.snapshot?.elements ?? []
+          replaceWithoutHistory(els)
+          if (els.length === 0) setShowWizard(true)
+        } catch (layoutErr) {
+          // Schema may not be deployed yet — still open the editor locally.
+          if (!cancelled) {
+            setError(
+              layoutErr instanceof Error
+                ? `${layoutErr.message} (editor open in local draft mode)`
+                : 'Layout API unavailable — local draft mode',
+            )
+            replaceWithoutHistory([])
+            setShowWizard(true)
+          }
+        }
       } catch (e) {
         if (!cancelled) setError(e instanceof Error ? e.message : 'Load failed')
       } finally {
@@ -184,6 +200,55 @@ export function WarehouseLayoutPage() {
       setPreviewCodes(res.codes.slice(0, 40).map((c) => c.code))
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Preview failed')
+    }
+  }
+
+  const runDiff = async () => {
+    if (!token || !canEdit) return
+    setError(null)
+    try {
+      await saveWarehouseLayoutDraft(token, warehouseId, {
+        snapshot: { elements },
+        namingRule,
+        widthM,
+        heightM,
+      })
+      const res = await diffWarehouseLayout(token, warehouseId)
+      if (!res.ok || !res.diff) {
+        setDiffSummary(
+          `Validation failed: ${(res.validation?.issues ?? []).map((i) => i.message).join('; ')}`,
+        )
+        return
+      }
+      setDiffSummary(
+        `+${res.diff.added.length} locations, −${res.diff.removed.length}, renamed ${res.diff.renamed.length}, unchanged ${res.diff.unchanged}`,
+      )
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Diff failed')
+    }
+  }
+
+  const runPublish = async () => {
+    if (!token || !canEdit) return
+    setPublishing(true)
+    setError(null)
+    try {
+      await saveWarehouseLayoutDraft(token, warehouseId, {
+        snapshot: { elements },
+        namingRule,
+        widthM,
+        heightM,
+      })
+      const res = await publishWarehouseLayout(token, warehouseId, {})
+      setDiffSummary(
+        res.diff
+          ? `Published v${res.version}: +${res.diff.added.length} −${res.diff.removed.length} ~${res.diff.renamed.length}`
+          : `Published v${res.version}`,
+      )
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Publish failed')
+    } finally {
+      setPublishing(false)
     }
   }
 
@@ -444,10 +509,23 @@ export function WarehouseLayoutPage() {
             Preview codes
           </Button>
           {canEdit ? (
-            <Button type="button" size="sm" disabled={saving} onClick={() => void save()}>
-              <Save className="size-3.5" />
-              {saving ? 'Saving…' : 'Save draft'}
-            </Button>
+            <>
+              <Button type="button" size="sm" disabled={saving} onClick={() => void save()}>
+                <Save className="size-3.5" />
+                {saving ? 'Saving…' : 'Save draft'}
+              </Button>
+              <Button type="button" variant="outline" size="sm" onClick={() => void runDiff()}>
+                Diff
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                disabled={publishing}
+                onClick={() => void runPublish()}
+              >
+                {publishing ? 'Publishing…' : 'Publish'}
+              </Button>
+            </>
           ) : null}
         </div>
       </header>
@@ -455,6 +533,11 @@ export function WarehouseLayoutPage() {
       {error ? (
         <p className="bg-red-50 px-3 py-2 text-[13px] text-red-700 dark:bg-red-950/40 dark:text-red-300">
           {error}
+        </p>
+      ) : null}
+      {diffSummary ? (
+        <p className="bg-emerald-50 px-3 py-2 text-[13px] text-emerald-800 dark:bg-emerald-950/30 dark:text-emerald-200">
+          {diffSummary}
         </p>
       ) : null}
 

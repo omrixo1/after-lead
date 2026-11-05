@@ -91,4 +91,53 @@ export function validateWarehouseLayout(
   })
 }
 
+export function diffWarehouseLayout(token: string, warehouseId: string) {
+  return apiFetch<{
+    ok: boolean
+    validation: { ok: boolean; issues: Array<{ code: string; message: string }> }
+    diff: {
+      added: Array<{ code: string }>
+      removed: Array<{ code: string; locationId: string }>
+      renamed: Array<{ fromCode: string; toCode: string }>
+      unchanged: number
+    } | null
+  }>(`/inventory/wms/warehouses/${warehouseId}/layout/diff`, {
+    method: 'POST',
+    token,
+  })
+}
+
+export function publishWarehouseLayout(
+  token: string,
+  warehouseId: string,
+  body?: { note?: string; dryRun?: boolean },
+) {
+  return apiFetch<{
+    ok: boolean
+    dryRun?: boolean
+    diff?: {
+      added: unknown[]
+      removed: unknown[]
+      renamed: unknown[]
+      unchanged: number
+    }
+    version?: number
+  }>(`/inventory/wms/warehouses/${warehouseId}/layout/publish`, {
+    method: 'POST',
+    token,
+    body: JSON.stringify(body ?? {}),
+  })
+}
+
+export function rollbackWarehouseLayout(
+  token: string,
+  warehouseId: string,
+  versionId: string,
+) {
+  return apiFetch<WarehouseLayoutBundle>(
+    `/inventory/wms/warehouses/${warehouseId}/layout/rollback/${versionId}`,
+    { method: 'POST', token },
+  )
+}
+
 export type { LayoutElementDto, LayoutSnapshotDto }

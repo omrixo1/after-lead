@@ -221,6 +221,53 @@ describe('warehouse-layout validate', () => {
   })
 })
 
+describe('warehouse-layout diff', () => {
+  it('detects added renamed and removed', async () => {
+    const { diffLayoutLocations } = await import('./warehouse-layout-diff')
+    const previous = new Map([
+      ['id-1', 'A-A-01-A-1'],
+      ['id-2', 'A-A-02-A-1'],
+    ])
+    const diff = diffLayoutLocations(
+      [
+        {
+          cellKey: '1-1-1',
+          code: 'A-A-01-B-1',
+          barcode: 'LOC-AA01B1',
+          elementClientKey: 'r1',
+          zoneType: 'STORAGE',
+          aisle: 'A',
+          bay: 1,
+          level: 2,
+          position: 1,
+          pickable: true,
+          isReserve: false,
+          existingLocationId: 'id-1',
+        },
+        {
+          cellKey: '3-1-1',
+          code: 'A-A-03-A-1',
+          barcode: 'LOC-AA03A1',
+          elementClientKey: 'r1',
+          zoneType: 'STORAGE',
+          aisle: 'A',
+          bay: 3,
+          level: 1,
+          position: 1,
+          pickable: true,
+          isReserve: false,
+        },
+      ],
+      previous,
+    )
+    expect(diff.renamed).toEqual([
+      { locationId: 'id-1', fromCode: 'A-A-01-A-1', toCode: 'A-A-01-B-1' },
+    ])
+    expect(diff.added.map((a) => a.code)).toEqual(['A-A-03-A-1'])
+    expect(diff.removed).toEqual([{ locationId: 'id-2', code: 'A-A-02-A-1' }])
+  })
+})
+
 describe('warehouse-layout removal conflicts', () => {
   it('lists stock / reserved / open tasks', () => {
     const conflicts = conflictsForRemoval([

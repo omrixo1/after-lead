@@ -2,10 +2,13 @@ import {
   BadRequestException,
   Injectable,
   NotFoundException,
+  Optional,
 } from '@nestjs/common'
-import { Prisma } from '@prisma/client'
+import { AuditSource, Prisma, type WarehouseZoneType } from '@prisma/client'
 
+import { ActivityLogService } from '../activity/activity-log.service'
 import { PrismaService } from '../prisma/prisma.service'
+import { diffLayoutLocations } from './warehouse-layout-diff'
 import { generateLocationsFromSnapshot } from './warehouse-layout-generate'
 import {
   conflictsForRemoval,
@@ -14,6 +17,7 @@ import {
 } from './warehouse-layout-removal'
 import {
   DEFAULT_LAYOUT_NAMING_RULE,
+  type LayoutElementDto,
   type LayoutSnapshot,
 } from './warehouse-layout.types'
 import { validateLayoutSnapshot } from './warehouse-layout-validate'
@@ -24,6 +28,7 @@ export class WarehouseLayoutService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly locations: WmsLocationService,
+    @Optional() private readonly activity?: ActivityLogService,
   ) {}
 
   async ensureLayout(tenantId: string, warehouseId: string, actorUserId?: string) {
@@ -292,5 +297,290 @@ export class WarehouseLayoutService {
   /** Ensure new zone types exist when layouts use them. */
   async ensureExtendedZones(tenantId: string, warehouseId: string) {
     await this.locations.ensureZonesForWarehouse(tenantId, warehouseId)
+  }
+
+  async previewPublishDiff(tenantId: string, warehouseId: string) {
+    const bundle = await this.getLayoutBundle(tenantId, warehouseId)
+    const snapshot = (bundle.draft?.snapshot ?? { elements: [] }) as LayoutSnapshot
+    const validation = validateLayoutSnapshot(snapshot, bundle.layout.namingRule)
+    if (!validation.ok) {
+      return { ok: false as const, validation, diff: null }
+    }
+    const previousById = await this.previousLocationCodeMap(tenantId, warehouseId, bundle)
+    const diff = diffLayoutLocations(validation.generated, previousById)
+    return { ok: true as const, validation, diff }
+  }
+
+  async publish(
+    tenantId: string,
+    warehouseId: string,
+    args: { actorUserId?: string; note?: string; dryRun?: boolean } = {},
+  ) {
+    const bundle = await this.getLayoutBundle(tenantId, warehouseId)
+    if (!bundle.draft) throw new BadRequestException('No draft to publish')
+    const snapshot = bundle.draft.snapshot as LayoutSnapshot
+    const namingRule = bundle.layout.namingRule
+    const validation = validateLayoutSnapshot(snapshot, namingRule)
+    if (!validation.ok) {
+      throw new BadRequestException({
+        message: 'Layout validation failed',
+        code: 'LAYOUT_INVALID',
+        issues: validation.issues,
+      })
+    }
+
+    const previousById = await this.previousLocationCodeMap(tenantId, warehouseId, bundle)
+    const diff = diffLayoutLocations(validation.generated, previousById)
+    if (diff.removed.length) {
+      await this.assertLocationsRemovable(
+        tenantId,
+        diff.removed.map((r) => r.locationId),
+      )
+    }
+    if (args.dryRun) {
+      return { ok: true as const, dryRun: true as const, diff, validation }
+    }
+
+    await this.ensureExtendedZones(tenantId, warehouseId)
+
+    const result = await this.prisma.$transaction(async (tx) => {
+      const zoneCache = new Map<WarehouseZoneType, string>()
+      const ensureZone = async (type: WarehouseZoneType) => {
+        const hit = zoneCache.get(type)
+        if (hit) return hit
+        const z = await tx.warehouseZone.findUnique({
+          where: { warehouseId_type: { warehouseId, type } },
+        })
+        if (!z) throw new BadRequestException(`Zone ${type} missing`)
+        zoneCache.set(type, z.id)
+        return z.id
+      }
+
+      // Apply removals (deactivate layout-owned bins — keep system STOCK-GENERAL / RECV-IN)
+      for (const rem of diff.removed) {
+        const loc = await tx.warehouseLocation.findFirst({
+          where: { id: rem.locationId, tenantId, warehouseId },
+        })
+        if (!loc || loc.isDefault || loc.code === 'STOCK-GENERAL' || loc.code === 'RECV-IN') continue
+        await tx.warehouseLocation.update({
+          where: { id: loc.id },
+          data: { active: false },
+        })
+      }
+
+      const locationMapsByElement = new Map<string, Record<string, string>>()
+
+      let sortOrder = 2000
+      for (const g of validation.generated) {
+        const zoneId = await ensureZone(g.zoneType)
+        let locationId = g.existingLocationId
+        if (locationId && previousById.has(locationId)) {
+          await tx.warehouseLocation.update({
+            where: { id: locationId },
+            data: {
+              code: g.code,
+              barcode: g.barcode,
+              zoneId,
+              pickable: g.pickable,
+              active: true,
+              capacity: g.maxVolumeL != null ? Math.round(g.maxVolumeL) : undefined,
+            },
+          })
+        } else {
+          const created = await tx.warehouseLocation.upsert({
+            where: { warehouseId_code: { warehouseId, code: g.code } },
+            create: {
+              tenantId,
+              warehouseId,
+              zoneId,
+              code: g.code,
+              barcode: g.barcode,
+              pickable: g.pickable,
+              active: true,
+              sortOrder: sortOrder++,
+              isDefault: false,
+              capacity: g.maxVolumeL != null ? Math.round(g.maxVolumeL) : null,
+            },
+            update: {
+              zoneId,
+              barcode: g.barcode,
+              pickable: g.pickable,
+              active: true,
+              capacity: g.maxVolumeL != null ? Math.round(g.maxVolumeL) : undefined,
+            },
+          })
+          locationId = created.id
+        }
+        const map = locationMapsByElement.get(g.elementClientKey) ?? {}
+        map[g.cellKey] = locationId!
+        locationMapsByElement.set(g.elementClientKey, map)
+      }
+
+      const publishedElements: LayoutElementDto[] = (snapshot.elements ?? []).map((el) => ({
+        ...el,
+        locationMap: locationMapsByElement.get(el.clientKey) ?? el.locationMap ?? null,
+      }))
+      const publishedSnapshot: LayoutSnapshot = {
+        ...snapshot,
+        elements: publishedElements,
+        meta: { ...(snapshot.meta ?? {}), publishedAt: new Date().toISOString() },
+      }
+
+      if (bundle.layout.publishedVersionId) {
+        await tx.warehouseLayoutVersion.update({
+          where: { id: bundle.layout.publishedVersionId },
+          data: { status: 'ARCHIVED' },
+        })
+      }
+
+      await tx.warehouseLayoutVersion.update({
+        where: { id: bundle.draft!.id },
+        data: {
+          status: 'PUBLISHED',
+          snapshot: publishedSnapshot as unknown as Prisma.InputJsonValue,
+          publishedAt: new Date(),
+          publishedByUserId: args.actorUserId ?? null,
+          note: args.note ?? null,
+        },
+      })
+
+      await tx.warehouseLayoutElement.deleteMany({ where: { versionId: bundle.draft!.id } })
+      if (publishedElements.length) {
+        await tx.warehouseLayoutElement.createMany({
+          data: publishedElements.map((el, idx) => ({
+            versionId: bundle.draft!.id,
+            clientKey: el.clientKey || `el-${idx}`,
+            kind: el.kind,
+            zoneType: el.zoneType ?? null,
+            name: el.name ?? null,
+            x: el.x,
+            y: el.y,
+            width: el.width,
+            height: el.height,
+            rotationDeg: el.rotationDeg ?? 0,
+            zIndex: el.zIndex ?? 0,
+            config: (el.config ?? {}) as Prisma.InputJsonValue,
+            locationMap: (el.locationMap ?? undefined) as Prisma.InputJsonValue | undefined,
+          })),
+        })
+      }
+
+      const nextVersionNum = bundle.draft!.version + 1
+      const newDraft = await tx.warehouseLayoutVersion.create({
+        data: {
+          layoutId: bundle.layout.id,
+          version: nextVersionNum,
+          status: 'DRAFT',
+          snapshot: publishedSnapshot as unknown as Prisma.InputJsonValue,
+          createdByUserId: args.actorUserId ?? null,
+        },
+      })
+      if (publishedElements.length) {
+        await tx.warehouseLayoutElement.createMany({
+          data: publishedElements.map((el, idx) => ({
+            versionId: newDraft.id,
+            clientKey: el.clientKey || `el-${idx}`,
+            kind: el.kind,
+            zoneType: el.zoneType ?? null,
+            name: el.name ?? null,
+            x: el.x,
+            y: el.y,
+            width: el.width,
+            height: el.height,
+            rotationDeg: el.rotationDeg ?? 0,
+            zIndex: el.zIndex ?? 0,
+            config: (el.config ?? {}) as Prisma.InputJsonValue,
+            locationMap: (el.locationMap ?? undefined) as Prisma.InputJsonValue | undefined,
+          })),
+        })
+      }
+
+      await tx.warehouseLayout.update({
+        where: { id: bundle.layout.id },
+        data: {
+          publishedVersionId: bundle.draft!.id,
+          draftVersionId: newDraft.id,
+        },
+      })
+
+      if (this.activity) {
+        await this.activity.append(tx, {
+          tenantId,
+          actorUserId: args.actorUserId ?? null,
+          action: 'wms.layout.published',
+          entityType: 'Warehouse',
+          entityId: warehouseId,
+          description: `Published warehouse layout v${bundle.draft!.version} (+${diff.added.length} −${diff.removed.length} ~${diff.renamed.length})`,
+          source: AuditSource.WEB,
+          metadata: {
+            module: 'wms',
+            version: bundle.draft!.version,
+            diff,
+          },
+        })
+      }
+
+      return { diff, version: bundle.draft!.version }
+    })
+
+    const next = await this.getLayoutBundle(tenantId, warehouseId)
+    return { ok: true as const, ...result, bundle: next }
+  }
+
+  async rollback(
+    tenantId: string,
+    warehouseId: string,
+    versionId: string,
+    actorUserId?: string,
+  ) {
+    const layout = await this.ensureLayout(tenantId, warehouseId, actorUserId)
+    const target = await this.prisma.warehouseLayoutVersion.findFirst({
+      where: { id: versionId, layoutId: layout.id, status: { in: ['PUBLISHED', 'ARCHIVED'] } },
+    })
+    if (!target) throw new NotFoundException('Version not found')
+    const snapshot = target.snapshot as LayoutSnapshot
+    // Load as draft then publish path via saveDraft + publish would double-bump;
+    // instead replace current draft snapshot and require explicit publish.
+    await this.saveDraft(tenantId, warehouseId, {
+      snapshot,
+      actorUserId,
+    })
+    if (this.activity) {
+      await this.activity.append(this.prisma, {
+        tenantId,
+        actorUserId: actorUserId ?? null,
+        action: 'wms.layout.rollback_loaded',
+        entityType: 'Warehouse',
+        entityId: warehouseId,
+        description: `Loaded layout version ${target.version} into draft (publish to apply)`,
+        source: AuditSource.WEB,
+        metadata: { module: 'wms', versionId, version: target.version },
+      })
+    }
+    return this.getLayoutBundle(tenantId, warehouseId)
+  }
+
+  private async previousLocationCodeMap(
+    tenantId: string,
+    warehouseId: string,
+    bundle: Awaited<ReturnType<WarehouseLayoutService['getLayoutBundle']>>,
+  ) {
+    const elements =
+      ((bundle.published?.snapshot as LayoutSnapshot | undefined)?.elements ??
+        []) as LayoutElementDto[]
+    const ids = new Set<string>()
+    for (const el of elements) {
+      const map = el.locationMap
+      if (!map) continue
+      for (const id of Object.values(map)) {
+        if (typeof id === 'string' && id) ids.add(id)
+      }
+    }
+    if (!ids.size) return new Map<string, string>()
+    const rows = await this.prisma.warehouseLocation.findMany({
+      where: { tenantId, warehouseId, id: { in: [...ids] } },
+      select: { id: true, code: true },
+    })
+    return new Map(rows.map((r) => [r.id, r.code]))
   }
 }

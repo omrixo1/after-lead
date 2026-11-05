@@ -157,6 +157,42 @@ export class InventoryController {
   }
 
   @RequirePermission('wms.layout')
+  @Post('wms/warehouses/:warehouseId/layout/diff')
+  @TenantRoles(...MANAGERS)
+  async wmsLayoutDiff(@Req() req: AuthedRequest, @Param('warehouseId') warehouseId: string) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    return this.warehouseLayout.previewPublishDiff(tenantId, warehouseId)
+  }
+
+  @RequirePermission('wms.layout')
+  @Post('wms/warehouses/:warehouseId/layout/publish')
+  @TenantRoles(...MANAGERS)
+  async wmsLayoutPublish(
+    @Req() req: AuthedRequest,
+    @Param('warehouseId') warehouseId: string,
+    @Body() body: { note?: string; dryRun?: boolean },
+  ) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    return this.warehouseLayout.publish(tenantId, warehouseId, {
+      actorUserId: req.user.sub,
+      note: body?.note,
+      dryRun: body?.dryRun === true,
+    })
+  }
+
+  @RequirePermission('wms.layout')
+  @Post('wms/warehouses/:warehouseId/layout/rollback/:versionId')
+  @TenantRoles(...MANAGERS)
+  async wmsLayoutRollback(
+    @Req() req: AuthedRequest,
+    @Param('warehouseId') warehouseId: string,
+    @Param('versionId') versionId: string,
+  ) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    return this.warehouseLayout.rollback(tenantId, warehouseId, versionId, req.user.sub)
+  }
+
+  @RequirePermission('wms.layout')
   @Post('wms/warehouses/:warehouseId/layout/preview')
   @TenantRoles(...MANAGERS)
   async wmsLayoutPreview(
