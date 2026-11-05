@@ -137,6 +137,17 @@ function makeService() {
         return ORDERS
       }),
       count: jest.fn(async () => 3),
+      aggregate: jest.fn(async (args: { where: { status?: OrderStatus } }) => {
+        const status = args.where?.status
+        const rows = status ? ORDERS.filter((o) => o.status === status) : ORDERS
+        return {
+          _count: { _all: rows.length },
+          _min: { createdAt: rows[0]?.createdAt ?? null, callbackAt: null },
+        }
+      }),
+    },
+    orderStatusHistory: {
+      findMany: jest.fn(async () => []),
     },
     confirmationAttempt: {
       findMany: jest.fn(async (args: { where: Record<string, unknown> }) =>
@@ -204,7 +215,8 @@ describe('DashboardService — définitions métriques (fixture)', () => {
     expect(data.rates.conversion).toEqual({ value: 25, num: 2, den: 8 })
     expect(data.kpis.revenue).toMatchObject({ value: 300 })
     expect(data.kpis.collected).toMatchObject({ value: 180 })
-    expect(data.kpis.avgBasket).toMatchObject({ value: 150 })
+    // Panier moyen = montant commandes / commandes réelles (640 / 6)
+    expect(data.kpis.avgBasket).toMatchObject({ value: Math.round((640 / 6) * 100) / 100 })
     expect(data.kpis.deliveryCostPerSale).toMatchObject({ value: 3.5 })
     expect(data.kpis.pending).toBe(3)
     expect(data.calls.total).toBe(4)

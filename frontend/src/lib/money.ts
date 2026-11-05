@@ -6,6 +6,7 @@ export {
   DEFAULT_DELIVERY_FEE_TND,
   formatMoney,
   formatMoneyAmount,
+  formatMoneyCompact,
   resolveCodTotal,
   resolveDeliveryFee,
 } from '@afterlead/shared'

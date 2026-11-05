@@ -21,11 +21,36 @@ export type DashboardQuery = {
 export type KpiValue = { value: number; delta: number | null }
 export type RateValue = { value: number | null; num: number; den: number }
 
+export type AttentionTile = { count: number; oldestAgeHours: number | null }
+
+export type DashboardAttention = {
+  toConfirm: AttentionTile
+  rescheduledDueToday: AttentionTile
+  awaitingStock: AttentionTile
+  readyToShip: AttentionTile
+  late: AttentionTile
+  failedDelivery: AttentionTile
+}
+
+export type DashboardSeriesPoint = {
+  day: string
+  orders: number
+  confirmed: number
+  pending: number
+  cancelled: number
+  delivered: number
+  other: number
+  revenue: number
+  expectedCod: number
+  collected: number
+}
+
 export type DashboardOverview = {
   period: { from: string; to: string; prevFrom: string }
   dateBase: DashboardDateBase
   /** true quand l'acteur est un AGENT : statistiques limitées aux siennes. */
   restricted: boolean
+  attention: DashboardAttention
   kpis: {
     orders: KpiValue
     ordersAmount: KpiValue
@@ -55,14 +80,7 @@ export type DashboardOverview = {
     returns: RateValue
     conversion?: RateValue
   }
-  series: Array<{
-    day: string
-    orders: number
-    delivered: number
-    cancelled: number
-    other: number
-    revenue: number
-  }>
+  series: DashboardSeriesPoint[]
   calls: {
     total: number
     ordersTreated: number

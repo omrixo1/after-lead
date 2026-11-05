@@ -1,7 +1,43 @@
 import { Injectable, Logger } from '@nestjs/common'
 import { OrderStatus, Prisma } from '@prisma/client'
 
+import { LIFECYCLE_STATUSES, type LifecycleCode } from '../apps/core/lifecycle'
 import { PrismaService } from '../prisma/prisma.service'
+
+export type AttentionTile = { count: number; oldestAgeHours: number | null }
+
+export type DashboardAttention = {
+  toConfirm: AttentionTile
+  rescheduledDueToday: AttentionTile
+  awaitingStock: AttentionTile
+  readyToShip: AttentionTile
+  late: AttentionTile
+  failedDelivery: AttentionTile
+}
+
+export type DashboardSeriesPoint = {
+  day: string
+  orders: number
+  confirmed: number
+  pending: number
+  cancelled: number
+  delivered: number
+  /** @deprecated alias of pending+non-terminal leftovers for older clients */
+  other: number
+  revenue: number
+  expectedCod: number
+  collected: number
+}
+
+/** Statuses with an SLA — used for “late” attention. */
+const SLA_BY_STATUS: Array<{ status: OrderStatus; hours: number }> = (
+  Object.keys(LIFECYCLE_STATUSES) as LifecycleCode[]
+)
+  .map((code) => {
+    const hours = LIFECYCLE_STATUSES[code].slaHours
+    return hours != null ? { status: code as OrderStatus, hours } : null
+  })
+  .filter((x): x is { status: OrderStatus; hours: number } => x != null)
 
 const TIMING = process.env.DASHBOARD_TIMING === '1'
 
@@ -154,10 +190,11 @@ export class DashboardService {
     const { from, to } = filters
     const duration = to.getTime() - from.getTime()
     const prevFrom = new Date(from.getTime() - duration)
-    // Période courante (complète) et précédente (compteurs seuls, pour les deltas) en parallèle.
-    const [period, previous] = await Promise.all([
+    // Période courante (complète), précédente (compteurs seuls) et file « Needs attention » en parallèle.
+    const [period, previous, attention] = await Promise.all([
       this.computePeriod(args.tenantId, filters, from, to),
       this.computePeriod(args.tenantId, filters, prevFrom, from, true),
+      this.computeAttention(args.tenantId, filters),
     ])
 
     const kpi = (
@@ -225,6 +262,7 @@ export class DashboardService {
         },
       },
       series: period.series,
+      attention,
       calls: period.calls,
       agents: period.agents,
       logistics: period.logistics,
@@ -419,11 +457,114 @@ export class DashboardService {
       pending,
       revenue,
       collected,
-      avgBasket: delivered ? revenue / delivered : 0,
+      avgBasket: (() => {
+        const real = agg.orders - duplicates - testOrders
+        return real > 0 ? agg.ordersAmount / real : 0
+      })(),
       deliveryCost,
       deliveryCostKnown,
       deliveryCostEstimated: deliveryCostEstimated ?? 0,
       deliveryCostPerSale: shipped ? deliveryCost / shipped : 0,
+    }
+  }
+
+  /** File opérationnelle « Needs attention » (état actuel, hors période). */
+  private async computeAttention(
+    tenantId: string,
+    f: DashboardFilters,
+  ): Promise<DashboardAttention> {
+    const now = new Date()
+    const endOfToday = new Date(now)
+    endOfToday.setHours(23, 59, 59, 999)
+    const ageHours = (oldest: Date | null | undefined) =>
+      oldest ? Math.max(0, Math.round((now.getTime() - oldest.getTime()) / 3_600_000)) : null
+
+    const base = this.baseOrderWhere(tenantId, f)
+
+    const [toConfirm, rescheduled, awaitingStock, readyToShip, failedDelivery] = await Promise.all([
+      this.prisma.order.aggregate({
+        where: { ...base, status: OrderStatus.PENDING },
+        _count: { _all: true },
+        _min: { createdAt: true },
+      }),
+      this.prisma.order.aggregate({
+        where: {
+          ...base,
+          status: OrderStatus.POSTPONED,
+          callbackAt: { lte: endOfToday },
+        },
+        _count: { _all: true },
+        _min: { callbackAt: true },
+      }),
+      this.prisma.order.aggregate({
+        where: { ...base, status: OrderStatus.AWAITING_STOCK },
+        _count: { _all: true },
+        _min: { createdAt: true },
+      }),
+      this.prisma.order.aggregate({
+        where: { ...base, status: OrderStatus.READY_TO_SHIP },
+        _count: { _all: true },
+        _min: { createdAt: true },
+      }),
+      this.prisma.order.aggregate({
+        where: { ...base, status: OrderStatus.DELIVERY_FAILED },
+        _count: { _all: true },
+        _min: { createdAt: true },
+      }),
+    ])
+
+    // Late = open status history past lifecycle SLA for that status (same rule as SLA scheduler).
+    const slaHours = new Map(SLA_BY_STATUS.map((s) => [s.status, s.hours]))
+    const openHistories = await this.prisma.orderStatusHistory.findMany({
+      where: {
+        exitedAt: null,
+        order: { ...base },
+      },
+      select: {
+        enteredAt: true,
+        toStatus: true,
+        order: { select: { status: true } },
+      },
+      take: 5_000,
+      orderBy: { enteredAt: 'asc' },
+    })
+    let lateCount = 0
+    let lateOldest: Date | null = null
+    const nowMs = now.getTime()
+    for (const row of openHistories) {
+      if (row.order.status !== row.toStatus) continue
+      const hours = slaHours.get(row.toStatus)
+      if (hours == null) continue
+      if (nowMs - row.enteredAt.getTime() < hours * 3_600_000) continue
+      lateCount += 1
+      if (!lateOldest || row.enteredAt < lateOldest) lateOldest = row.enteredAt
+    }
+
+    return {
+      toConfirm: {
+        count: toConfirm._count._all,
+        oldestAgeHours: ageHours(toConfirm._min.createdAt),
+      },
+      rescheduledDueToday: {
+        count: rescheduled._count._all,
+        oldestAgeHours: ageHours(rescheduled._min.callbackAt),
+      },
+      awaitingStock: {
+        count: awaitingStock._count._all,
+        oldestAgeHours: ageHours(awaitingStock._min.createdAt),
+      },
+      readyToShip: {
+        count: readyToShip._count._all,
+        oldestAgeHours: ageHours(readyToShip._min.createdAt),
+      },
+      late: {
+        count: lateCount,
+        oldestAgeHours: ageHours(lateOldest),
+      },
+      failedDelivery: {
+        count: failedDelivery._count._all,
+        oldestAgeHours: ageHours(failedDelivery._min.createdAt),
+      },
     }
   }
 
@@ -630,33 +771,76 @@ export class DashboardService {
       pending,
       revenue,
       collected,
-      avgBasket: delivered ? revenue / delivered : 0,
+      avgBasket: realOrders > 0 ? orders.reduce((s, o) => s + num(o.total), 0) / realOrders : 0,
       deliveryCost,
       deliveryCostKnown: deliveryCostRows.length,
       deliveryCostEstimated,
       deliveryCostPerSale: shipped ? deliveryCost / shipped : 0,
     }
 
-    // Séries quotidiennes.
-    const days = new Map<string, { day: string; orders: number; delivered: number; cancelled: number; other: number; revenue: number }>()
+    // Séries quotidiennes (stacked orders + expected COD vs collected).
+    const isConfirmedStatus = (o: OrderRow) =>
+      o.confirmedAt != null ||
+      SHIPPED_STATUSES.includes(o.status) ||
+      o.status === OrderStatus.CONFIRMED ||
+      o.status === OrderStatus.PACKING ||
+      o.status === OrderStatus.READY_TO_SHIP
+    const days = new Map<string, DashboardSeriesPoint>()
     for (let t = from.getTime(); t < to.getTime(); t += DAY_MS) {
       const key = dayKey(new Date(t))
-      days.set(key, { day: key, orders: 0, delivered: 0, cancelled: 0, other: 0, revenue: 0 })
+      days.set(key, {
+        day: key,
+        orders: 0,
+        confirmed: 0,
+        pending: 0,
+        cancelled: 0,
+        delivered: 0,
+        other: 0,
+        revenue: 0,
+        expectedCod: 0,
+        collected: 0,
+      })
     }
     for (const o of orders) {
       const row = days.get(dayKey(o.createdAt))
       if (!row) continue
       row.orders += 1
+      row.expectedCod += num(o.total)
       if (DELIVERED_STATUSES.includes(o.status)) row.delivered += 1
       else if (o.status === OrderStatus.CANCELLED) row.cancelled += 1
-      else row.other += 1
+      else if (isConfirmedStatus(o)) row.confirmed += 1
+      else {
+        row.pending += 1
+        row.other += 1
+      }
     }
     const deliveredTotalById = new Map(deliveredOrders.map((o) => [o.id, num(o.total)]))
+    const paidAmountById = new Map<string, number>()
+    for (const o of byId.values()) {
+      if (o.status === OrderStatus.PAID) {
+        paidAmountById.set(o.id, num(o.codCollectedAmount) || num(o.total))
+      }
+    }
     for (const h of history) {
-      if (!DELIVERED_STATUSES.includes(h.toStatus)) continue
-      const row = days.get(dayKey(h.enteredAt))
-      const total = deliveredTotalById.get(h.orderId)
-      if (row && total != null) row.revenue += total
+      if (DELIVERED_STATUSES.includes(h.toStatus)) {
+        const row = days.get(dayKey(h.enteredAt))
+        const total = deliveredTotalById.get(h.orderId)
+        if (row && total != null) row.revenue += total
+      }
+      if (h.toStatus === OrderStatus.PAID) {
+        const row = days.get(dayKey(h.enteredAt))
+        const amount = paidAmountById.get(h.orderId)
+        if (row && amount != null) row.collected += amount
+      }
+    }
+    // Fallback: if history did not attribute any PAID, bucket PAID by created day.
+    const collectedViaHistory = [...days.values()].reduce((s, d) => s + d.collected, 0)
+    if (collectedViaHistory === 0) {
+      for (const o of orders) {
+        if (o.status !== OrderStatus.PAID) continue
+        const row = days.get(dayKey(o.createdAt))
+        if (row) row.collected += num(o.codCollectedAmount) || num(o.total)
+      }
     }
     const series = [...days.values()]
 
