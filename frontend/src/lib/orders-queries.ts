@@ -1,0 +1,236 @@
+import {
+  keepPreviousData,
+  useQuery,
+  useQueryClient,
+  type QueryClient,
+} from '@tanstack/react-query'
+import { useEffect, useRef } from 'react'
+
+import {
+  fetchOrderCounts,
+  fetchOrderDetail,
+  fetchOrders,
+  openOrdersStream,
+  type OrderListItem,
+  type OrdersCountsResponse,
+  type OrdersListResponse,
+  type OrdersQuery,
+} from '@/lib/orders-api'
+import { queryKeys, type QueryScope } from '@/lib/query-keys'
+
+export const ORDERS_LIST_STALE_MS = 30_000
+export const ORDERS_COUNTS_STALE_MS = 30_000
+
+export function useOrdersListQuery(
+  token: string | null,
+  scope: QueryScope | null,
+  filters: OrdersQuery,
+) {
+  return useQuery({
+    queryKey: scope
+      ? queryKeys.orders.list(scope, filters as Record<string, unknown>)
+      : ['orders', 'list', 'disabled'],
+    queryFn: () => fetchOrders(token!, filters),
+    enabled: Boolean(token && scope),
+    staleTime: ORDERS_LIST_STALE_MS,
+    gcTime: 30 * 60_000,
+    placeholderData: keepPreviousData,
+    refetchOnMount: true,
+    refetchOnWindowFocus: false,
+  })
+}
+
+export function useOrderCountsQuery(
+  token: string | null,
+  scope: QueryScope | null,
+  filters: Omit<OrdersQuery, 'status' | 'page' | 'pageSize' | 'sort' | 'sortDir' | 'stockKind'>,
+) {
+  return useQuery({
+    queryKey: scope
+      ? queryKeys.orders.counts(scope, filters as Record<string, unknown>)
+      : ['orders', 'counts', 'disabled'],
+    queryFn: () => fetchOrderCounts(token!, filters),
+    enabled: Boolean(token && scope),
+    staleTime: ORDERS_COUNTS_STALE_MS,
+    gcTime: 30 * 60_000,
+    placeholderData: keepPreviousData,
+    refetchOnMount: true,
+    refetchOnWindowFocus: false,
+  })
+}
+
+/** Prefetch next page while idle (SWR). */
+export function usePrefetchOrdersNextPage(
+  token: string | null,
+  scope: QueryScope | null,
+  filters: OrdersQuery,
+  pageCount: number,
+) {
+  const queryClient = useQueryClient()
+  const page = filters.page ?? 1
+  useEffect(() => {
+    if (!token || !scope) return
+    if (page >= pageCount) return
+    const nextFilters = { ...filters, page: page + 1 }
+    void queryClient.prefetchQuery({
+      queryKey: queryKeys.orders.list(scope, nextFilters as Record<string, unknown>),
+      queryFn: () => fetchOrders(token, nextFilters),
+      staleTime: ORDERS_LIST_STALE_MS,
+    })
+  }, [token, scope, page, pageCount, filters, queryClient])
+}
+
+function upsertListItem(
+  prev: OrdersListResponse | undefined,
+  item: OrderListItem,
+): OrdersListResponse | undefined {
+  if (!prev) return prev
+  const idx = prev.items.findIndex((r) => r.id === item.id)
+  if (idx >= 0) {
+    const items = prev.items.slice()
+    items[idx] = { ...items[idx], ...item }
+    return { ...prev, items }
+  }
+  // New order on page 1 / newest-first — prepend if it fits the current page window.
+  if ((prev.page ?? 1) === 1) {
+    const items = [item, ...prev.items]
+    if (items.length > prev.pageSize) items.pop()
+    return {
+      ...prev,
+      items,
+      total: prev.total + 1,
+      pageCount: Math.max(1, Math.ceil((prev.total + 1) / prev.pageSize)),
+    }
+  }
+  return { ...prev, total: prev.total + 1 }
+}
+
+/** Patch all cached order list pages for this tenant with a fresh row (SSE). */
+export async function patchOrderInListCaches(
+  queryClient: QueryClient,
+  scope: QueryScope,
+  token: string,
+  orderId: string,
+  eventType: 'orders.created' | 'orders.updated',
+) {
+  let item: OrderListItem
+  try {
+    item = await fetchOrderDetail(token, orderId)
+  } catch {
+    // Fall back to soft invalidate of lists + counts.
+    await queryClient.invalidateQueries({ queryKey: queryKeys.orders.all(scope) })
+    return
+  }
+
+  queryClient.setQueriesData<OrdersListResponse>(
+    { queryKey: queryKeys.orders.all(scope) },
+    (prev) => {
+      if (!prev || !('items' in prev)) return prev
+      if (eventType === 'orders.created') return upsertListItem(prev, item)
+      const idx = prev.items.findIndex((r) => r.id === orderId)
+      if (idx < 0) return prev
+      const items = prev.items.slice()
+      items[idx] = { ...items[idx], ...item }
+      return { ...prev, items }
+    },
+  )
+
+  // Counts may shift on status changes — refresh in background (no toast).
+  void queryClient.invalidateQueries({
+    queryKey: [...queryKeys.orders.all(scope), 'counts'],
+    refetchType: 'active',
+  })
+}
+
+/**
+ * Live SSE for orders: patch rows in place; poll only while disconnected.
+ */
+export function useOrdersSse(
+  token: string | null,
+  scope: QueryScope | null,
+  opts?: { pollMs?: number },
+) {
+  const queryClient = useQueryClient()
+  const pollMs = opts?.pollMs ?? 90_000
+  const scopeRef = useRef(scope)
+  scopeRef.current = scope
+
+  useEffect(() => {
+    if (!token || !scope) return
+    const ac = new AbortController()
+    let pollId: number | null = null
+    let reconnectTimer: number | null = null
+    let stopped = false
+
+    const softRefresh = () => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return
+      const s = scopeRef.current
+      if (!s) return
+      void queryClient.invalidateQueries({
+        queryKey: queryKeys.orders.all(s),
+        refetchType: 'active',
+      })
+    }
+
+    const startPoll = () => {
+      if (pollId != null) return
+      pollId = window.setInterval(softRefresh, pollMs)
+    }
+    const stopPoll = () => {
+      if (pollId != null) {
+        window.clearInterval(pollId)
+        pollId = null
+      }
+    }
+
+    const connect = () => {
+      if (stopped || ac.signal.aborted) return
+      void openOrdersStream(
+        token,
+        {
+          onChange: ({ type, orderId }) => {
+            stopPoll()
+            const s = scopeRef.current
+            if (!s || !orderId) {
+              softRefresh()
+              return
+            }
+            const eventType =
+              type === 'orders.created' ? 'orders.created' : 'orders.updated'
+            void patchOrderInListCaches(queryClient, s, token, orderId, eventType)
+          },
+          onError: () => {
+            startPoll()
+            if (!stopped) reconnectTimer = window.setTimeout(connect, 4_000)
+          },
+        },
+        ac.signal,
+      )
+        .then(() => {
+          if (!stopped) {
+            startPoll()
+            reconnectTimer = window.setTimeout(connect, 2_000)
+          }
+        })
+        .catch(() => {
+          startPoll()
+          if (!stopped) reconnectTimer = window.setTimeout(connect, 4_000)
+        })
+    }
+
+    connect()
+    const onVis = () => {
+      if (document.visibilityState === 'visible') softRefresh()
+    }
+    document.addEventListener('visibilitychange', onVis)
+    return () => {
+      stopped = true
+      ac.abort()
+      stopPoll()
+      if (reconnectTimer != null) window.clearTimeout(reconnectTimer)
+      document.removeEventListener('visibilitychange', onVis)
+    }
+  }, [token, scope, queryClient, pollMs])
+}
+
+export type { OrdersCountsResponse, OrdersListResponse }

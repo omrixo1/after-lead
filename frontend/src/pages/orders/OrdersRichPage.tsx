@@ -69,13 +69,10 @@ import {
   UI_TO_API_STATUS,
   createManualOrder,
   deleteOrder,
-  fetchOrderCounts,
   fetchOrderDetail,
   fetchOrderIds,
   fetchOrderSources,
-  fetchOrders,
   moneyLabel,
-  openOrdersStream,
   patchOrderLabel,
   patchOrderStatus,
   type OrderDetail,
@@ -83,6 +80,15 @@ import {
   type OrderStatusApi,
   type OrdersCountsResponse,
 } from '@/lib/orders-api'
+import {
+  useOrderCountsQuery,
+  useOrdersListQuery,
+  useOrdersSse,
+  usePrefetchOrdersNextPage,
+} from '@/lib/orders-queries'
+import { queryKeys } from '@/lib/query-keys'
+import { useQueryScope } from '@/lib/use-query-scope'
+import { useQueryClient } from '@tanstack/react-query'
 import { resolveCodTotal } from '@/lib/money'
 import { fetchChannelOptions, type ChannelOptions } from '@/lib/sales-channels-api'
 import { isPermissionDenied } from '@/lib/api'
@@ -1078,6 +1084,40 @@ export function OrdersRichPage() {
       ]
     : STEPS.map((step) => ({ id: step.id, label: t(step.key), stageId: null as string | null, ui: step.id, color: '' }))
 
+  const queryClient = useQueryClient()
+  const queryScope = useQueryScope()
+  const countFilters = useMemo(
+    () => ({
+      boutiqueId: boutiqueId !== 'all' ? boutiqueId : undefined,
+      salesChannelId: salesChannelId !== 'all' ? salesChannelId : undefined,
+      governorate: city !== 'all' ? city : undefined,
+      lotRef: lotRefFilter.trim() || undefined,
+      q: query.trim() || undefined,
+      createdFrom: createdFromForPreset(datePreset),
+    }),
+    [boutiqueId, salesChannelId, city, lotRefFilter, query, datePreset],
+  )
+  const listFilters = useMemo(
+    () => ({
+      ...countFilters,
+      status: stageToApiStatus(stage),
+      stageId: searchParams.get('stageId') || undefined,
+      stockKind:
+        stage === 'stock' && stockKind !== 'all'
+          ? (stockKind as 'confirmed' | 'uncalled')
+          : undefined,
+      page: pageIndex + 1,
+      pageSize,
+      sort: 'createdAt' as const,
+      sortDir: (newestFirst ? 'desc' : 'asc') as 'asc' | 'desc',
+    }),
+    [countFilters, stage, stockKind, pageIndex, pageSize, newestFirst, searchParams],
+  )
+  const listQ = useOrdersListQuery(token, queryScope, listFilters)
+  const countsQ = useOrderCountsQuery(token, queryScope, countFilters)
+  useOrdersSse(token, queryScope, { pollMs: REFRESH_MS })
+  usePrefetchOrdersNextPage(token, queryScope, listFilters, listQ.data?.pageCount ?? 1)
+
   /** Colonnes mémorisées par onglet (défauts allégés). */
   useEffect(() => {
     const key = `${LS_COLS_PREFIX}${stage}`
@@ -1116,159 +1156,86 @@ export function OrdersRichPage() {
     return () => ro.disconnect()
   }, [tabSteps])
 
-  const loadOrders = useCallback(
-    async (opts?: { silent?: boolean }) => {
-      if (!token) return
-      if (!opts?.silent) setReloading(true)
-      try {
-        const statusParam = stageToApiStatus(stage)
-        const filterParams = {
-          boutiqueId: boutiqueId !== 'all' ? boutiqueId : undefined,
-          salesChannelId: salesChannelId !== 'all' ? salesChannelId : undefined,
-          governorate: city !== 'all' ? city : undefined,
-          lotRef: lotRefFilter.trim() || undefined,
-          q: query.trim() || undefined,
-          createdFrom: createdFromForPreset(datePreset),
-        }
-        const [listRes, countsRes] = await Promise.all([
-          fetchOrders(token, {
-            ...filterParams,
-            status: statusParam,
-            stageId: searchParams.get('stageId') || undefined,
-            stockKind: stage === 'stock' && stockKind !== 'all' ? stockKind : undefined,
-            page: pageIndex + 1,
-            pageSize,
-            sort: 'createdAt',
-            sortDir: newestFirst ? 'desc' : 'asc',
-          }),
-          fetchOrderCounts(token, filterParams),
-        ])
-        const mapped = listRes.items.map(mapListItem)
-        const nextIds = new Set(mapped.map((o) => o.internalId))
-        if (knownIds.current.size > 0) {
-          const fresh: string[] = []
-          for (const id of nextIds) {
-            if (!knownIds.current.has(id)) fresh.push(id)
-          }
-          if (fresh.length > 0) {
+  // Sync TanStack list → local rows (keeps highlight / optimistic helpers working).
+  useEffect(() => {
+    const listRes = listQ.data
+    if (!listRes) return
+    const mapped = listRes.items.map(mapListItem)
+    const nextIds = new Set(mapped.map((o) => o.internalId))
+    if (knownIds.current.size > 0) {
+      const fresh: string[] = []
+      for (const id of nextIds) {
+        if (!knownIds.current.has(id)) fresh.push(id)
+      }
+      if (fresh.length > 0) {
+        setHighlightedIds((prev) => {
+          const n = new Set(prev)
+          for (const id of fresh) n.add(id)
+          return n
+        })
+        for (const id of fresh) {
+          const prevTimer = highlightTimers.current.get(id)
+          if (prevTimer) window.clearTimeout(prevTimer)
+          const timer = window.setTimeout(() => {
             setHighlightedIds((prev) => {
               const n = new Set(prev)
-              for (const id of fresh) n.add(id)
+              n.delete(id)
               return n
             })
-            for (const id of fresh) {
-              const prevTimer = highlightTimers.current.get(id)
-              if (prevTimer) window.clearTimeout(prevTimer)
-              const timer = window.setTimeout(() => {
-                setHighlightedIds((prev) => {
-                  const n = new Set(prev)
-                  n.delete(id)
-                  return n
-                })
-                highlightTimers.current.delete(id)
-              }, HIGHLIGHT_MS)
-              highlightTimers.current.set(id, timer)
-            }
-          }
+            highlightTimers.current.delete(id)
+          }, HIGHLIGHT_MS)
+          highlightTimers.current.set(id, timer)
         }
-        knownIds.current = nextIds
-        setOrders(mapped)
-        setTotal(listRes.total)
-        setPageCount(listRes.pageCount)
-        setPurchaseNeeds(stage === 'stock' ? listRes.purchaseNeeds ?? [] : [])
-        setStageCounts(mapCounts(countsRes))
-        setByStage(countsRes.byStage ?? {})
-        updatedAt.current = Date.now()
-        setUpdatedAgo(0)
-        if (listRes.pageCount > 0 && pageIndex >= listRes.pageCount) {
-          patchParams({ page: String(listRes.pageCount) })
-        }
-      } catch {
-        /* keep previous rows */
-      } finally {
-        if (!opts?.silent) setReloading(false)
       }
-    },
-    [token, stage, stockKind, boutiqueId, salesChannelId, city, lotRefFilter, query, datePreset, pageIndex, pageSize, newestFirst, searchParams],
-  )
+    }
+    knownIds.current = nextIds
+    setOrders(mapped)
+    setTotal(listRes.total)
+    setPageCount(listRes.pageCount)
+    setPurchaseNeeds(stage === 'stock' ? listRes.purchaseNeeds ?? [] : [])
+    updatedAt.current = Date.now()
+    setUpdatedAgo(0)
+    if (listRes.pageCount > 0 && pageIndex >= listRes.pageCount) {
+      patchParams({ page: String(listRes.pageCount) })
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [listQ.data, stage, pageIndex])
 
   useEffect(() => {
-    void loadOrders()
-  }, [loadOrders])
+    const countsRes = countsQ.data
+    if (!countsRes) return
+    setStageCounts(mapCounts(countsRes))
+    setByStage(countsRes.byStage ?? {})
+  }, [countsQ.data])
+
+  const loadOrders = useCallback(
+    async (opts?: { silent?: boolean }) => {
+      if (!token || !queryScope) return
+      // Explicit refresh: spin only when caller is not silent / no cache yet.
+      const showSpin = !opts?.silent && !listQ.data
+      if (showSpin) setReloading(true)
+      try {
+        await queryClient.refetchQueries({
+          queryKey: queryKeys.orders.all(queryScope),
+          type: 'active',
+        })
+      } catch {
+        /* keep previous rows — background refetch never toasts */
+      } finally {
+        if (showSpin) setReloading(false)
+      }
+    },
+    [token, queryScope, queryClient, listQ.data],
+  )
+
+  // Full-page skeleton only when there is no cached list yet.
+  const listBusy = reloading || (listQ.isPending && !listQ.data)
 
   useEffect(() => {
     setSelected(new Set())
     setSelectAllMatching(false)
     setMatchingTotal(0)
   }, [stage])
-
-  // SSE live + poll 45s en secours uniquement
-  useEffect(() => {
-    if (!token) return
-    const ac = new AbortController()
-    let pollId: number | null = null
-    let reconnectTimer: number | null = null
-    let stopped = false
-
-    const tick = () => {
-      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return
-      void loadOrders({ silent: true })
-    }
-    const startPoll = () => {
-      if (pollId != null) return
-      pollId = window.setInterval(tick, REFRESH_MS)
-    }
-    const stopPoll = () => {
-      if (pollId != null) {
-        window.clearInterval(pollId)
-        pollId = null
-      }
-    }
-
-    const connectSse = () => {
-      if (stopped || ac.signal.aborted) return
-      void openOrdersStream(
-        token,
-        {
-          onChange: () => {
-            stopPoll()
-            void loadOrders({ silent: true })
-          },
-          onError: () => {
-            startPoll()
-            if (!stopped) reconnectTimer = window.setTimeout(connectSse, 4_000)
-          },
-        },
-        ac.signal,
-      )
-        .then(() => {
-          // Stream ended — poll until reconnect succeeds.
-          if (!stopped) {
-            startPoll()
-            reconnectTimer = window.setTimeout(connectSse, 2_000)
-          }
-        })
-        .catch(() => {
-          startPoll()
-          if (!stopped) reconnectTimer = window.setTimeout(connectSse, 4_000)
-        })
-    }
-
-    connectSse()
-    // No always-on poll while SSE is healthy (was burning egress every 45s).
-
-    const onVis = () => {
-      if (document.visibilityState === 'visible') tick()
-    }
-    document.addEventListener('visibilitychange', onVis)
-    return () => {
-      stopped = true
-      ac.abort()
-      stopPoll()
-      if (reconnectTimer != null) window.clearTimeout(reconnectTimer)
-      document.removeEventListener('visibilitychange', onVis)
-    }
-  }, [token, loadOrders])
 
   useEffect(() => {
     const fromUrl = searchParams.get('order')
@@ -1652,7 +1619,7 @@ export function OrdersRichPage() {
     salesChannelId !== 'all' ||
     datePreset !== 'all'
 
-  const showConnectEmpty = !reloading && total === 0 && !hasActiveFilters
+  const showConnectEmpty = !listBusy && total === 0 && !hasActiveFilters
 
   const boutiqueLabel =
     boutiqueId === 'all'
@@ -2609,7 +2576,7 @@ export function OrdersRichPage() {
   }
 
   function reload() {
-    if (reloading) return
+    if (listBusy) return
     void loadOrders()
   }
 
@@ -2843,7 +2810,7 @@ export function OrdersRichPage() {
               <IconButton
                 icon={
                   <RefreshCw
-                    className={cn('size-3.5', reloading && 'animate-spin motion-reduce:animate-none')}
+                    className={cn('size-3.5', listBusy && 'animate-spin motion-reduce:animate-none')}
                   />
                 }
                 label={t('orders.reload')}
@@ -3387,8 +3354,8 @@ export function OrdersRichPage() {
           density={tableDensity}
           columns={columns}
           label={t('nav.orders.list')}
-          loading={reloading}
-          isEmpty={!reloading && pageRows.length === 0}
+          loading={listBusy}
+          isEmpty={!listBusy && pageRows.length === 0}
           empty={
             showConnectEmpty ? (
               <span>

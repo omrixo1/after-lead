@@ -89,7 +89,6 @@ import {
   fetchConfirmationNext,
   fetchConfirmationSession,
   fetchConfirmationSettings,
-  openConfirmationStream,
   OUTCOME_LABELS,
   pauseConfirmationSession,
   patchConfirmationOrder,
@@ -107,6 +106,12 @@ import {
   type RecallPreset,
   type TenantConfirmationSettings,
 } from '@/lib/confirmation-api'
+import {
+  useConfirmationSessionQuery,
+  useConfirmationSse,
+  useSetConfirmationSession,
+} from '@/lib/confirmation-queries'
+import { useQueryScope } from '@/lib/use-query-scope'
 import { formatMoney, resolveCodTotal } from '@/lib/money'
 import { formatOrderRef } from '@/lib/format-order-ref'
 import { formatRelativeAgoIso } from '@/lib/relative-ago'
@@ -861,6 +866,9 @@ function DecisionPanel(props: {
 export function ConfirmationQueuePage() {
   const { token, user } = useAuth()
   const { t } = useI18n()
+  const queryScope = useQueryScope()
+  const sessionQ = useConfirmationSessionQuery(token, queryScope)
+  const setSessionCache = useSetConfirmationSession()
   const [state, setState] = useState<ConfirmationSessionState | null>(null)
   const [order, setOrder] = useState<ConfirmationOrderCard | null>(null)
   const [loading, setLoading] = useState(true)
@@ -979,12 +987,27 @@ export function ConfirmationQueuePage() {
     stateRef.current = state
   }, [state])
 
+  const applySession = useCallback(
+    (s: ConfirmationSessionState) => {
+      setState(s)
+      if (queryScope) setSessionCache(queryScope, s)
+    },
+    [queryScope, setSessionCache],
+  )
+
   const refreshSession = useCallback(async () => {
     if (!token) return null
     const s = await fetchConfirmationSession(token)
-    setState(s)
+    applySession(s)
     return s
-  }, [token])
+  }, [token, applySession])
+
+  // SWR: hydrate from TanStack cache / refetch without blanking the page.
+  useEffect(() => {
+    if (!sessionQ.data) return
+    setState(sessionQ.data)
+    if (loading) setLoading(false)
+  }, [sessionQ.data, loading])
 
   const announceArrival = useCallback(
     (card: ConfirmationOrderCard) => {
@@ -1093,7 +1116,7 @@ export function ConfirmationQueuePage() {
       ])
         .then(async ([s, sources, settings]) => {
           if (cancelled) return
-          setState(s)
+          applySession(s)
           setGovernorates(sources.governorates ?? [])
           setTenantSettings(settings)
           setError(null)
@@ -1109,7 +1132,7 @@ export function ConfirmationQueuePage() {
       cancelled = true
       clearInterval(id)
     }
-  }, [token, error])
+  }, [token, error, applySession])
 
   useEffect(() => {
     if (!token || state?.state !== 'ACTIVE' || !order) return
@@ -1137,84 +1160,19 @@ export function ConfirmationQueuePage() {
     }
   }, [token, state?.state])
 
-  // SSE + fallback poll (file vide) / compteur live (en appel)
+  useConfirmationSse(token, queryScope, {
+    enabled: state?.state === 'ACTIVE',
+    onAvailable: () => {
+      void onQueueSignal()
+    },
+    pollMs: 30_000,
+  })
+
   useEffect(() => {
-    if (!token || state?.state !== 'ACTIVE') return
-    const ac = new AbortController()
-    let pollId: number | null = null
-    let reconnectTimer: number | null = null
-    let stopped = false
-
-    const startPoll = () => {
-      if (pollId != null) return
-      pollId = window.setInterval(() => {
-        if (document.visibilityState === 'hidden') return
-        if (orderRef.current) {
-          void refreshSession()
-          return
-        }
-        void onQueueSignal()
-      }, 30_000)
-    }
-    const stopPoll = () => {
-      if (pollId != null) {
-        window.clearInterval(pollId)
-        pollId = null
-      }
-    }
-
-    const connectSse = () => {
-      if (stopped || ac.signal.aborted) return
-      void openConfirmationStream(
-        token,
-        {
-          onAvailable: () => {
-            stopPoll()
-            void onQueueSignal()
-          },
-          onError: () => {
-            startPoll()
-            if (!stopped) {
-              reconnectTimer = window.setTimeout(connectSse, 4_000)
-            }
-          },
-        },
-        ac.signal,
-      )
-        .then(() => {
-          // Stream ended — poll until reconnect.
-          if (!stopped) {
-            startPoll()
-            reconnectTimer = window.setTimeout(connectSse, 2_000)
-          }
-        })
-        .catch(() => {
-          startPoll()
-          if (!stopped) {
-            reconnectTimer = window.setTimeout(connectSse, 4_000)
-          }
-        })
-    }
-
-    connectSse()
-    // No always-on empty-queue poll while SSE is healthy.
-
-    const onVis = () => {
-      if (document.visibilityState === 'visible' && !orderRef.current) {
-        void onQueueSignal()
-      }
-    }
-    document.addEventListener('visibilitychange', onVis)
-
     return () => {
-      stopped = true
-      ac.abort()
-      stopPoll()
-      if (reconnectTimer != null) window.clearTimeout(reconnectTimer)
-      document.removeEventListener('visibilitychange', onVis)
       document.title = baseTitleRef.current
     }
-  }, [token, state?.state, onQueueSignal, refreshSession])
+  }, [])
 
   useEffect(() => {
     return () => {
@@ -1263,7 +1221,7 @@ export function ConfirmationQueuePage() {
   async function onStart() {
     await run(async () => {
       const s = await startConfirmationSession(token!)
-      setState(s)
+      applySession(s)
       await loadNext()
     })
   }
@@ -1896,7 +1854,7 @@ export function ConfirmationQueuePage() {
                   }
                   onClick={() =>
                     void run(async () => {
-                      setState(await resumeConfirmationSession(token!))
+                      applySession(await resumeConfirmationSession(token!))
                       await loadNext()
                     })
                   }
@@ -1925,7 +1883,7 @@ export function ConfirmationQueuePage() {
                         key={id}
                         onSelect={() =>
                           void run(async () => {
-                            setState(await pauseConfirmationSession(token!, id))
+                            applySession(await pauseConfirmationSession(token!, id))
                             setOrder(null)
                           })
                         }
@@ -1952,7 +1910,7 @@ export function ConfirmationQueuePage() {
                         }
                       : null
                     const ended = await endConfirmationSession(token!)
-                    setState(ended)
+                    applySession(ended)
                     setOrder(null)
                     if (snap) {
                       setEndSummary({
