@@ -83,6 +83,7 @@ function looksLikeUiCopy(s) {
   if (t.includes(' || ') || t.includes(' && ') || t.includes('===') || t.includes('fontStyle=')) return false
   if (t.includes('}-{') || t.includes('? "') || t.includes('? \'') || t.includes('}-{item')) return false
   if (t.startsWith('}-') || t.includes('.entrance')) return false
+  if (t.includes('modeParam') || t.includes('? mode')) return false
   if (!/[A-Za-z]/.test(t)) return false
   if (/\s/.test(t)) return /[A-Za-z]{3,}/.test(t)
   return /^[A-Z][a-z]{3,}/.test(t)

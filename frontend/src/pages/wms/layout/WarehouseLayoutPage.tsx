@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useParams, useSearchParams } from 'react-router-dom'
 
 import {
@@ -47,7 +47,10 @@ import {
   StepperField,
   WarehouseSettingsPanel,
   DeleteElementButton,
+  type DesignerViewMode,
 } from '@/pages/wms/layout/designer-chrome'
+
+const Layout3DView = lazy(() => import('@/pages/wms/layout/designer/Layout3DView'))
 import { ArrayDialog } from '@/pages/wms/layout/designer/ArrayDialog'
 import { ContextToolbar } from '@/pages/wms/layout/designer/ContextToolbar'
 import { ElementGraphics } from '@/pages/wms/layout/designer/ElementGraphics'
@@ -127,8 +130,8 @@ export function WarehouseLayoutPage() {
   const canEdit = can('wms.layout') || can('inventory.adjust')
 
   const modeParam = searchParams.get('mode')
-  const [viewMode, setViewMode] = useState<'design' | 'live'>(
-    modeParam === 'design' ? 'design' : 'live',
+  const [viewMode, setViewMode] = useState<DesignerViewMode>(
+    modeParam === 'design' || modeParam === '3d' ? modeParam : 'live',
   )
 
   const [whName, setWhName] = useState('')
@@ -236,8 +239,7 @@ export function WarehouseLayoutPage() {
   }, [occupancyBins])
 
   const setMode = useCallback(
-    (mode: 'design' | 'live' | '3d') => {
-      if (mode === '3d') return
+    (mode: DesignerViewMode) => {
       setViewMode(mode)
       setSearchParams(
         (prev) => {
@@ -260,7 +262,7 @@ export function WarehouseLayoutPage() {
   }, [])
 
   useEffect(() => {
-    if (modeParam === 'design' || modeParam === 'live') setViewMode(modeParam)
+    if (modeParam === 'design' || modeParam === 'live' || modeParam === '3d') setViewMode(modeParam)
     else if (!modeParam) {
       setSearchParams(
         (prev) => {
@@ -437,9 +439,9 @@ export function WarehouseLayoutPage() {
     img.src = floorPlan.src
   }, [floorPlan?.src])
 
-  // live map
+  // live map + 3D occupancy
   useEffect(() => {
-    if (viewMode !== 'live' || !token || !warehouseId) return
+    if ((viewMode !== 'live' && viewMode !== '3d') || !token || !warehouseId) return
     let cancelled = false
     const refresh = async () => {
       try {
@@ -495,16 +497,16 @@ export function WarehouseLayoutPage() {
   }, [viewMode, token, warehouseId])
 
   useEffect(() => {
-    if (viewMode !== 'live' || !token || !warehouseId || !liveSearch.trim()) {
+    if ((viewMode !== 'live' && viewMode !== '3d') || !token || !warehouseId || !liveSearch.trim()) {
       setHighlightIds([])
       return
     }
-    const t = window.setTimeout(() => {
+    const timer = window.setTimeout(() => {
       void searchLayoutOccupancy(token, warehouseId, liveSearch.trim()).then((res) => {
         setHighlightIds(res.locationIds)
       })
     }, 200)
-    return () => window.clearTimeout(t)
+    return () => window.clearTimeout(timer)
   }, [liveSearch, viewMode, token, warehouseId])
 
   const buildSnapshot = useCallback(() => {
@@ -1155,6 +1157,31 @@ export function WarehouseLayoutPage() {
               dupOffsetRef={dupOffsetRef}
               defaultBinCapacity={defaultBinCapacity}
             />
+          ) : viewMode === '3d' ? (
+            <Suspense
+              fallback={
+                <div className="grid h-full place-items-center text-[13px] text-[var(--settings-body)]">
+                  {t('wms.layout.loading3d')}
+                </div>
+              }
+            >
+              <Layout3DView
+                width={stageSize.w}
+                height={stageSize.h}
+                widthM={widthM}
+                heightM={heightM}
+                roomPoints={roomPoints}
+                elements={(publishedElements.length ? publishedElements : elements).filter(
+                  (el) => zoneFilter === 'ALL' || el.zoneType === zoneFilter || el.kind !== 'ZONE',
+                )}
+                occByLoc={occByLoc}
+                highlightIds={highlightIds}
+                onSelect={(key) => {
+                  setSelectedIds([key])
+                  setRightOpen(true)
+                }}
+              />
+            </Suspense>
           ) : (
             <LiveCanvasFallback
               width={stageSize.w}
@@ -1180,7 +1207,9 @@ export function WarehouseLayoutPage() {
             />
           )}
 
-          {viewMode === 'live' ? <LiveSearchBar value={liveSearch} onChange={setLiveSearch} /> : null}
+          {viewMode === 'live' || viewMode === '3d' ? (
+            <LiveSearchBar value={liveSearch} onChange={setLiveSearch} />
+          ) : null}
           {viewMode === 'live' ? <LiveLegend counts={occCounts} /> : null}
 
           {showEmpty ? (

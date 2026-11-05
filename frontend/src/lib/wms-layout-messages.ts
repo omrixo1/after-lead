@@ -248,6 +248,10 @@ export const WMS_LAYOUT_I18N = {
       'Utilisez Aperçu des codes pour vérifier le nommage, enregistrez souvent, puis publiez. Les casiers en stock bloquent les suppressions.',
     'wms.layout.wizard.continue': 'Continuer',
     'wms.layout.wizard.open': 'Ouvrir le designer',
+    'wms.layout.cam.iso': 'Iso',
+    'wms.layout.cam.top': 'Dessus',
+    'wms.layout.cam.front': 'Face',
+    'wms.layout.loading3d': 'Chargement 3D…',
   },
   en: {
     'wms.layout.mode.design': 'Design',
@@ -494,6 +498,10 @@ export const WMS_LAYOUT_I18N = {
       'Use Preview codes to verify naming, Save draft often, then Publish when ready. Stocked bins block removals.',
     'wms.layout.wizard.continue': 'Continue',
     'wms.layout.wizard.open': 'Open designer',
+    'wms.layout.cam.iso': 'Iso',
+    'wms.layout.cam.top': 'Top',
+    'wms.layout.cam.front': 'Front',
+    'wms.layout.loading3d': 'Loading 3D…',
   },
   ar: {
     'wms.layout.mode.design': 'تصميم',
@@ -740,6 +748,10 @@ export const WMS_LAYOUT_I18N = {
       'استخدم معاينة الرموز للتحقق من التسمية، واحفظ كثيراً، ثم انشر عند الجاهزية. الخانات المخزّنة تمنع الحذف.',
     'wms.layout.wizard.continue': 'متابعة',
     'wms.layout.wizard.open': 'فتح المصمم',
+    'wms.layout.cam.iso': 'مائل',
+    'wms.layout.cam.top': 'علوي',
+    'wms.layout.cam.front': 'أمامي',
+    'wms.layout.loading3d': 'جارٍ تحميل ثلاثي الأبعاد…',
   },
 } as const
 
