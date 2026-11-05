@@ -101,6 +101,7 @@ import {
   type LayoutUiIssue,
 } from '@/pages/wms/layout/ValidationIssuesPanel'
 import { cn } from '@/lib/utils'
+import '@/pages/wms/layout/designer.css'
 
 const GRID_M = 0.5
 const MIN_AISLE = 1.2
@@ -952,39 +953,7 @@ export function WarehouseLayoutPage() {
   const showEmpty = viewMode === 'design' && canEdit && elements.length === 0 && !showWizard
 
   return (
-    <div className="flex h-[calc(100vh-3.5rem)] flex-col bg-[var(--settings-surface)] text-[var(--settings-label)]">
-      <DesignerToolbar
-        warehouseName={whName}
-        draftBadge={draftBadge}
-        viewMode={viewMode}
-        onViewMode={setMode}
-        canEdit={canEdit}
-        zoomPct={Math.round(scale * 100)}
-        onZoomIn={() => setScale((s) => Math.min(2.5, s + 0.1))}
-        onZoomOut={() => setScale((s) => Math.max(0.25, s - 0.1))}
-        onFit={fitToScreen}
-        showGrid={showGrid}
-        onToggleGrid={() => setShowGrid((g) => !g)}
-        onUndo={() => undo()}
-        onRedo={() => redo()}
-        onTemplates={() => {
-          setWizardStep(1)
-          setShowWizard(true)
-        }}
-        onPreview={() => void runPreview()}
-        onDiff={() => void runDiff()}
-        onSave={() => void save()}
-        onPublish={() => void runPublish()}
-        saving={saving}
-        publishing={publishing}
-        leftOpen={leftOpen}
-        rightOpen={rightOpen}
-        onToggleLeft={() => setLeftOpen((v) => !v)}
-        onToggleRight={() => setRightOpen((v) => !v)}
-        shortcutsOpen={shortcutsOpen}
-        onToggleShortcuts={() => setShortcutsOpen((v) => !v)}
-      />
-
+    <div className="wms-designer flex h-[calc(100vh-3.5rem)] flex-col text-[var(--settings-label)]">
       {conflict ? (
         <div className="flex items-center gap-2 border-b border-amber-300 bg-amber-50 px-3 py-2 text-[12px] text-amber-950 dark:bg-amber-950/40 dark:text-amber-100">
           {t('wms.layout.conflict')}
@@ -1031,18 +1000,51 @@ export function WarehouseLayoutPage() {
         </p>
       ) : null}
 
-      <div className="flex min-h-0 flex-1">
+      <div className="relative min-h-0 flex-1">
+        <DesignerToolbar
+          warehouseName={whName}
+          draftBadge={draftBadge}
+          saveState={saveState}
+          viewMode={viewMode}
+          onViewMode={setMode}
+          canEdit={canEdit}
+          zoomPct={Math.round(scale * 100)}
+          onZoomIn={() => setScale((s) => Math.min(2.5, s + 0.1))}
+          onZoomOut={() => setScale((s) => Math.max(0.25, s - 0.1))}
+          onFit={fitToScreen}
+          showGrid={showGrid}
+          onToggleGrid={() => setShowGrid((g) => !g)}
+          onUndo={() => undo()}
+          onRedo={() => redo()}
+          onTemplates={() => {
+            setWizardStep(1)
+            setShowWizard(true)
+          }}
+          onPreview={() => void runPreview()}
+          onDiff={() => void runDiff()}
+          onSave={() => void save()}
+          onPublish={() => void runPublish()}
+          saving={saving}
+          publishing={publishing}
+          leftOpen={leftOpen}
+          rightOpen={rightOpen}
+          onToggleLeft={() => setLeftOpen((v) => !v)}
+          onToggleRight={() => setRightOpen((v) => !v)}
+          shortcutsOpen={shortcutsOpen}
+          onToggleShortcuts={() => setShortcutsOpen((v) => !v)}
+        />
+
         {leftOpen && viewMode === 'design' ? (
           <LeftToolbar
             tool={tool}
             disabled={!liveEdit}
-            onTool={(t) => {
-              setTool(t)
+            onTool={(toolId) => {
+              setTool(toolId)
               setDrawPoints([])
               clearDrawPreview()
               setMeasurePts([])
               setSelectedWallEdge(null)
-              if (t === 'room') {
+              if (toolId === 'room') {
                 setShowShapes(true)
                 const host = canvasHostRef.current?.getBoundingClientRect()
                 setHudScreen(
@@ -1051,13 +1053,13 @@ export function WarehouseLayoutPage() {
                     : { x: 320, y: 160 },
                 )
               }
-              if (t !== 'select') setVertexModeKey(null)
+              if (toolId !== 'select') setVertexModeKey(null)
             }}
           />
         ) : null}
 
         {leftOpen && viewMode === 'live' ? (
-          <aside className="w-[220px] shrink-0 overflow-y-auto border-e border-[var(--settings-border)] bg-[var(--card-bg)] p-3">
+          <aside className="wms-floating absolute start-3 top-[72px] z-28 w-[220px] overflow-y-auto p-3">
             <p className="mb-2 text-[12px] font-semibold">{t('wms.layout.liveFilters')}</p>
             <select
               className="h-8 w-full rounded-md border border-[var(--settings-border)] px-2 text-[12px]"
@@ -1094,7 +1096,7 @@ export function WarehouseLayoutPage() {
           </aside>
         ) : null}
 
-        <div ref={canvasHostRef} className="relative min-w-0 flex-1" dir="ltr">
+        <div ref={canvasHostRef} className="absolute inset-0" dir="ltr">
           {viewMode === 'design' ? (
             <LayoutStage
               width={stageSize.w}
@@ -1239,7 +1241,7 @@ export function WarehouseLayoutPage() {
         </div>
 
         {rightOpen ? (
-          <aside className="flex w-[280px] shrink-0 flex-col border-s border-[var(--settings-border)] bg-[var(--card-bg)]">
+          <aside className="wms-floating wms-floating--right">
             {viewMode === 'design' ? (
               <>
                 <div className="flex border-b border-[var(--settings-border)] text-[12px]">
@@ -1518,19 +1520,18 @@ export function WarehouseLayoutPage() {
             )}
           </aside>
         ) : null}
+        {viewMode === 'design' ? (
+          <StatusBar
+            cursorM={cursorM}
+            zoomPct={Math.round(scale * 100)}
+            selectionCount={selectedIds.length}
+            totalAreaM2={selectionArea || roomArea}
+            snapOn={snapOn}
+            onToggleSnap={() => setSnapOn((s) => !s)}
+            saveState={saveState}
+          />
+        ) : null}
       </div>
-
-      {viewMode === 'design' ? (
-        <StatusBar
-          cursorM={cursorM}
-          zoomPct={Math.round(scale * 100)}
-          selectionCount={selectedIds.length}
-          totalAreaM2={selectionArea || roomArea}
-          snapOn={snapOn}
-          onToggleSnap={() => setSnapOn((s) => !s)}
-          saveState={saveState}
-        />
-      ) : null}
 
       {showWizard ? (
         <DesignerWizard

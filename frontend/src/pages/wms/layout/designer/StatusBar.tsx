@@ -21,7 +21,7 @@ export function StatusBar({
 }) {
   const { t, locale } = useI18n()
   return (
-    <div className="flex h-7 shrink-0 items-center gap-3 border-t border-[var(--settings-border)] bg-[var(--card-bg)] px-3 text-[11px] text-[var(--settings-body)]">
+    <div className="wms-floating wms-floating--status text-[var(--settings-body)]">
       <span className="tabular-nums" dir="ltr">
         {cursorM
           ? `${formatNumberLocale(cursorM.x, locale)} , ${formatNumberLocale(cursorM.y, locale)} m`

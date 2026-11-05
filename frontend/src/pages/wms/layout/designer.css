@@ -1,0 +1,265 @@
+/* Warehouse designer — floating chrome + canvas tokens (design-system aligned). */
+
+.wms-designer {
+  --wms-accent: var(--brand-accent, #f05a28);
+  --wms-panel-bg: color-mix(in srgb, var(--card-bg, #fff) 88%, transparent);
+  --wms-panel-border: color-mix(in srgb, var(--settings-border, #e5e7eb) 90%, transparent);
+  --wms-panel-shadow: 0 8px 28px rgba(15, 23, 42, 0.08), 0 1px 2px rgba(15, 23, 42, 0.04);
+  --wms-radius: 12px;
+  --wms-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --wms-dur: 180ms;
+
+  /* Pastel element palette */
+  --wms-fill-storage: rgba(16, 185, 129, 0.14);
+  --wms-fill-rack: #5b8def;
+  --wms-fill-rack-bot: #3b6fd4;
+  --wms-fill-pallet: #4f6fd8;
+  --wms-fill-bulk: #2aa89a;
+  --wms-fill-bin: #0e9bb5;
+  --wms-fill-structure: #64748b;
+  --wms-floor: #f3f1ee;
+  --wms-wall: #2f3540;
+  --wms-grid-dot: rgba(100, 116, 139, 0.28);
+  --wms-grid-major: rgba(100, 116, 139, 0.16);
+
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  background: var(--settings-surface, #f8fafc);
+  color: var(--settings-label);
+}
+
+.dark .wms-designer {
+  --wms-panel-bg: color-mix(in srgb, var(--card-bg, #171717) 86%, transparent);
+  --wms-panel-shadow: 0 10px 32px rgba(0, 0, 0, 0.45), 0 1px 2px rgba(0, 0, 0, 0.3);
+  --wms-fill-storage: rgba(52, 211, 153, 0.14);
+  --wms-fill-rack: #4b7ad8;
+  --wms-fill-rack-bot: #355fad;
+  --wms-floor: #1a1f2a;
+  --wms-wall: #c8d0dc;
+  --wms-grid-dot: rgba(148, 163, 184, 0.22);
+  --wms-grid-major: rgba(148, 163, 184, 0.12);
+}
+
+.wms-designer__canvas-host {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+}
+
+.wms-floating {
+  border-radius: var(--wms-radius);
+  border: 1px solid var(--wms-panel-border);
+  background: var(--wms-panel-bg);
+  box-shadow: var(--wms-panel-shadow);
+  backdrop-filter: blur(14px) saturate(1.15);
+  -webkit-backdrop-filter: blur(14px) saturate(1.15);
+  transition:
+    opacity var(--wms-dur) var(--wms-ease),
+    transform var(--wms-dur) var(--wms-ease),
+    box-shadow var(--wms-dur) var(--wms-ease);
+}
+
+.wms-floating--top {
+  position: absolute;
+  z-index: 30;
+  inset-inline: 12px;
+  top: 12px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 10px;
+  min-height: 48px;
+  padding: 6px 10px;
+}
+
+.wms-floating--tools {
+  position: absolute;
+  z-index: 28;
+  top: 72px;
+  inset-inline-start: 12px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 8px 6px;
+  border-radius: 999px;
+}
+
+.wms-floating--right {
+  position: absolute;
+  z-index: 28;
+  top: 72px;
+  bottom: 40px;
+  inset-inline-end: 12px;
+  width: min(300px, calc(100% - 24px));
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.wms-floating--status {
+  position: absolute;
+  z-index: 26;
+  inset-inline: 12px;
+  bottom: 12px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 32px;
+  padding: 4px 12px;
+  border-radius: 999px;
+  font-size: 11px;
+}
+
+.wms-segment {
+  display: inline-flex;
+  flex-shrink: 0;
+  height: 32px;
+  padding: 2px;
+  border-radius: 999px;
+  border: 1px solid var(--wms-panel-border);
+  background: color-mix(in srgb, var(--settings-hover, #f1f5f9) 80%, transparent);
+}
+
+.wms-segment__btn {
+  border-radius: 999px;
+  padding: 0 12px;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 28px;
+  white-space: nowrap;
+  flex-shrink: 0;
+  color: var(--settings-body);
+  transition:
+    background var(--wms-dur) var(--wms-ease),
+    color var(--wms-dur) var(--wms-ease),
+    box-shadow var(--wms-dur) var(--wms-ease);
+}
+
+.wms-segment__btn.is-active {
+  background: var(--card-bg);
+  color: var(--settings-title);
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.08);
+}
+
+.wms-zoom-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  height: 32px;
+  padding: 2px;
+  border-radius: 999px;
+  border: 1px solid var(--wms-panel-border);
+  background: color-mix(in srgb, var(--settings-hover, #f1f5f9) 70%, transparent);
+}
+
+.wms-icon-btn {
+  display: inline-flex;
+  flex-shrink: 0;
+  width: 32px;
+  height: 32px;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999px;
+  color: var(--settings-body);
+  transition:
+    background var(--wms-dur) var(--wms-ease),
+    color var(--wms-dur) var(--wms-ease);
+}
+
+.wms-icon-btn:hover {
+  background: var(--settings-hover);
+  color: var(--settings-title);
+}
+
+.wms-icon-btn.is-active {
+  background: color-mix(in srgb, var(--wms-accent) 14%, transparent);
+  color: var(--settings-title);
+}
+
+.wms-saved-fade {
+  font-size: 11px;
+  font-weight: 500;
+  color: #16a34a;
+  opacity: 0;
+  transition: opacity 400ms var(--wms-ease);
+}
+
+.wms-saved-fade.is-visible {
+  opacity: 1;
+}
+
+.wms-tool-btn {
+  display: flex;
+  width: 36px;
+  height: 36px;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999px;
+  color: var(--settings-body);
+  transition:
+    background var(--wms-dur) var(--wms-ease),
+    color var(--wms-dur) var(--wms-ease),
+    transform var(--wms-dur) var(--wms-ease);
+}
+
+.wms-tool-btn:hover {
+  background: var(--settings-hover);
+  color: var(--settings-title);
+}
+
+.wms-tool-btn.is-active {
+  background: color-mix(in srgb, var(--wms-accent) 16%, transparent);
+  color: var(--settings-title);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--wms-accent) 35%, transparent);
+}
+
+.wms-empty-card {
+  pointer-events: auto;
+  width: min(560px, 92vw);
+  border-radius: 16px;
+  border: 1px solid var(--wms-panel-border);
+  background: var(--wms-panel-bg);
+  box-shadow: var(--wms-panel-shadow);
+  backdrop-filter: blur(16px);
+  padding: 28px;
+}
+
+.wms-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  font-size: 11px;
+  color: var(--settings-body);
+}
+
+.wms-legend__swatch {
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+}
+
+.wms-inspector-section {
+  border-bottom: 1px solid var(--wms-panel-border);
+  padding: 10px 4px;
+}
+
+.wms-iso-thumb {
+  height: 88px;
+  border-radius: 10px;
+  border: 1px solid var(--wms-panel-border);
+  background:
+    linear-gradient(135deg, color-mix(in srgb, var(--wms-fill-rack) 35%, transparent), transparent),
+    var(--settings-surface);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .wms-floating,
+  .wms-segment__btn,
+  .wms-icon-btn,
+  .wms-tool-btn,
+  .wms-saved-fade {
+    transition: none !important;
+  }
+}
