@@ -746,8 +746,8 @@ export function DesignerWizard({
                 [
                   ['blank', 'Draw from scratch', 'Empty room outline'],
                   ['stockroom', 'Small stockroom', 'Compact 2-rack plan'],
+                  ['l_shape', 'L-shaped warehouse', 'Polygon room + rotated racks'],
                   ['ecommerce_300', 'E-commerce 300 m²', 'Flow-ready zones'],
-                  ['fulfillment_900', 'Fulfillment 900 m²', 'Dense aisles'],
                 ] as const
               ).map(([id, title, blurb]) => (
                 <button
