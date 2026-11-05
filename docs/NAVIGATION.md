@@ -56,6 +56,11 @@ sélecteur en haut de section mémorise le dernier choisi (`erp_wms_last_warehou
 **Redirects** : `/app/products/locations` → `/app/wms/locations` lorsque
 `wmsEnabled` ; sinon reste sous Produits.
 
+**Activer WMS (`wmsEnabled`)** : Réglages → Inventaire (`/app/settings/inventaire`)
+→ section **Entrepôt (WMS)** → toggle « Activer les emplacements (WMS) » (ou CTA
+**Enable WMS**). Champ DB : `TenantInventorySettings.wmsEnabled`. Indisponible si
+`stockSourceMode === CHANNEL` (passer d’abord en stock After Lead).
+
 **Colisage unique** : le scan « En préparation » (Orders) et `/app/wms/pack`
 partagent `WmsPackPanel` (bordereau → checklist articles → lot si `lotsEnabled`).
 

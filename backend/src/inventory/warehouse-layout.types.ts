@@ -52,6 +52,8 @@ export type LayoutRackConfig = {
   hazardFlags?: string[]
 }
 
+export type LayoutPoint = { x: number; y: number }
+
 export type LayoutElementDto = {
   clientKey: string
   kind: WarehouseLayoutElementKind
@@ -63,6 +65,8 @@ export type LayoutElementDto = {
   height: number
   rotationDeg?: number
   zIndex?: number
+  /** Closed polygon in meters (zones / freeform). AABB mirrors bounds. */
+  points?: LayoutPoint[] | null
   config?: LayoutRackConfig | Record<string, unknown>
   /** Existing location links after a previous publish (preserved on rename). */
   locationMap?: Record<string, string> | null
@@ -70,7 +74,12 @@ export type LayoutElementDto = {
 
 export type LayoutSnapshot = {
   elements: LayoutElementDto[]
-  meta?: Record<string, unknown>
+  meta?: {
+    room?: { points: LayoutPoint[] }
+    floorPlan?: Record<string, unknown> | null
+    template?: string
+    [key: string]: unknown
+  }
 }
 
 export type GeneratedLocationSpec = {
@@ -101,6 +110,10 @@ export type LayoutValidationIssue = {
     | 'INVALID_GEOMETRY'
     | 'INVALID_RACK_CONFIG'
     | 'EMPTY_AISLE'
+    | 'OUTSIDE_ROOM'
+    | 'ZONE_OUTSIDE_ROOM'
+    | 'DOOR_NOT_ON_WALL'
+    | 'OVERLAP_STRUCTURE'
   message: string
   elementClientKey?: string
   details?: Record<string, unknown>

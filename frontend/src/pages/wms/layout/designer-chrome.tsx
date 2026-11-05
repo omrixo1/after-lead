@@ -387,8 +387,8 @@ export function EmptyCanvasCard({
 }) {
   const cards: Array<{ id: LayoutTemplateId; title: string; blurb: string }> = [
     { id: 'stockroom', title: 'Small stockroom', blurb: '~12×8 m with 2 racks' },
+    { id: 'l_shape', title: 'L-shaped warehouse', blurb: 'Polygon room + rotated racks' },
     { id: 'ecommerce_300', title: 'E-commerce 300 m²', blurb: 'Receiving → pack → ship' },
-    { id: 'fulfillment_900', title: 'Fulfillment 900 m²', blurb: 'High-density aisles' },
   ]
   return (
     <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center p-6">

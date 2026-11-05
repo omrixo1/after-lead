@@ -150,6 +150,111 @@ describe('warehouse-layout validate', () => {
     expect(result.generated).toHaveLength(1)
   })
 
+  it('accepts L-room + triangle zone + rotated rack', () => {
+    const snap: LayoutSnapshot = {
+      meta: {
+        room: {
+          points: [
+            { x: 0, y: 0 },
+            { x: 20, y: 0 },
+            { x: 20, y: 8 },
+            { x: 10, y: 8 },
+            { x: 10, y: 15 },
+            { x: 0, y: 15 },
+          ],
+        },
+      },
+      elements: [
+        {
+          clientKey: 'z-recv',
+          kind: 'ZONE',
+          zoneType: 'RECEIVING',
+          name: 'Recv',
+          x: 0.5,
+          y: 0.5,
+          width: 4,
+          height: 3,
+        },
+        {
+          clientKey: 'z-pack',
+          kind: 'ZONE',
+          zoneType: 'PACKING',
+          name: 'Pack',
+          x: 11,
+          y: 0.5,
+          width: 8,
+          height: 6,
+          points: [
+            { x: 15, y: 0.5 },
+            { x: 19, y: 6.5 },
+            { x: 11, y: 6.5 },
+          ],
+        },
+        {
+          clientKey: 'z-ship',
+          kind: 'ZONE',
+          zoneType: 'SHIPPING',
+          name: 'Ship',
+          x: 0.5,
+          y: 9,
+          width: 4,
+          height: 4,
+        },
+        {
+          clientKey: 'z-store',
+          kind: 'ZONE',
+          zoneType: 'STORAGE',
+          name: 'Store',
+          x: 0.5,
+          y: 4,
+          width: 8,
+          height: 3,
+        },
+        {
+          clientKey: 'rack-rot',
+          kind: 'RACK',
+          zoneType: 'STORAGE',
+          name: 'R1',
+          x: 1,
+          y: 4.5,
+          width: 3,
+          height: 0.9,
+          rotationDeg: 20,
+          config: { aisle: 'A', bayCount: 1, levelCount: 1, positionsPerLevel: 1 },
+        },
+      ],
+    }
+    const result = validateLayoutSnapshot(snap)
+    expect(result.ok).toBe(true)
+  })
+
+  it('flags element outside room polygon', () => {
+    const snap = baseValid()
+    snap.meta = {
+      room: {
+        points: [
+          { x: 0, y: 0 },
+          { x: 10, y: 0 },
+          { x: 10, y: 10 },
+          { x: 0, y: 10 },
+        ],
+      },
+    }
+    snap.elements.push({
+      clientKey: 'rack-far',
+      kind: 'RACK',
+      zoneType: 'STORAGE',
+      name: 'Far',
+      x: 50,
+      y: 50,
+      width: 2,
+      height: 1,
+      config: { aisle: 'Z', bayCount: 1, levelCount: 1, positionsPerLevel: 1 },
+    })
+    const result = validateLayoutSnapshot(snap)
+    expect(result.issues.some((i) => i.code === 'OUTSIDE_ROOM')).toBe(true)
+  })
+
   it('flags overlapping racks', () => {
     const snap = baseValid()
     snap.elements.push({

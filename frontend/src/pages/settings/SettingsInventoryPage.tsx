@@ -393,9 +393,34 @@ export function SettingsInventoryPage() {
           title="Entrepôt (WMS)"
           description="Réception → Rangement → Préparation → Colisage → Lot → Expédition. Emplacements uniquement en mode stock After Lead."
         >
+          {!draft.wmsEnabled ? (
+            <div className="mb-3 rounded-xl border border-amber-200 bg-amber-50 p-4 dark:border-amber-900/50 dark:bg-amber-950/30">
+              <p className="text-[14px] font-semibold text-amber-950 dark:text-amber-50">
+                Enable WMS
+              </p>
+              <p className="mt-1 text-[13px] text-amber-900/80 dark:text-amber-100/80">
+                Turn on warehouse locations to unlock the Warehouse sidebar (live map, layout
+                designer, putaway, picking, packing). Requires After Lead stock mode — not available
+                while stock is driven by a sales channel.
+              </p>
+              <button
+                type="button"
+                disabled={!canManage || settings.stockSourceMode === 'CHANNEL' || saving}
+                className="mt-3 inline-flex h-9 items-center rounded-lg bg-[var(--brand-accent,#f05a28)] px-3.5 text-[13px] font-semibold text-white disabled:opacity-50"
+                onClick={() => patchDraft({ wmsEnabled: true })}
+              >
+                Enable WMS
+              </button>
+              {settings.stockSourceMode === 'CHANNEL' ? (
+                <p className="mt-2 text-[12px] text-amber-800 dark:text-amber-200">
+                  Switch stock source to After Lead first (section above), then enable WMS.
+                </p>
+              ) : null}
+            </div>
+          ) : null}
           <SettingsToggleRow
             label="Activer les emplacements (WMS)"
-            help="Zones et casiers par entrepôt. Désactivé : tout le stock reste sur STOCK-GENERAL."
+            help="Zones et casiers par entrepôt. Désactivé : tout le stock reste sur STOCK-GENERAL. Path: Settings → Inventory → Entrepôt (WMS)."
             checked={draft.wmsEnabled}
             disabled={!canManage || settings.stockSourceMode === 'CHANNEL'}
             onCheckedChange={(v) => patchDraft({ wmsEnabled: v })}
@@ -430,10 +455,10 @@ export function SettingsInventoryPage() {
             </select>
           </SettingsField>
           <Link
-            to="/app/products/locations"
+            to={draft.wmsEnabled ? '/app/wms/map' : '/app/products/locations'}
             className="mt-2 inline-flex h-9 items-center gap-1.5 rounded-lg border border-neutral-200 bg-white px-3.5 text-[13px] font-medium text-neutral-800 hover:bg-neutral-100 dark:border-neutral-600 dark:bg-neutral-900 dark:text-neutral-100 dark:hover:bg-neutral-800"
           >
-            Ouvrir entrepôts / emplacements
+            {draft.wmsEnabled ? 'Open Warehouse map' : 'Ouvrir entrepôts / emplacements'}
             <ArrowRight className="size-4" />
           </Link>
         </SettingsSection>

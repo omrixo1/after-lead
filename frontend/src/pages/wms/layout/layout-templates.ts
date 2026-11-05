@@ -5,7 +5,12 @@ function key(prefix: string) {
   return `${prefix}-${Math.random().toString(36).slice(2, 9)}`
 }
 
-export type LayoutTemplateId = 'blank' | 'stockroom' | 'ecommerce_300' | 'fulfillment_900'
+export type LayoutTemplateId =
+  | 'blank'
+  | 'stockroom'
+  | 'l_shape'
+  | 'ecommerce_300'
+  | 'fulfillment_900'
 
 export type LayoutTemplate = {
   id: LayoutTemplateId
@@ -76,7 +81,95 @@ export const TEMPLATE_STOCKROOM: LayoutTemplate = {
         config: { aisle: 'B', bayCount: 5, levelCount: 3, positionsPerLevel: 1, pickable: true },
       }),
     ],
-    meta: { template: 'stockroom' },
+    meta: {
+      template: 'stockroom',
+      room: {
+        points: [
+          { x: 0, y: 0 },
+          { x: 12, y: 0 },
+          { x: 12, y: 8 },
+          { x: 0, y: 8 },
+        ],
+      },
+    },
+  },
+}
+
+/** L-shaped warehouse demo */
+export const TEMPLATE_L_SHAPE: LayoutTemplate = {
+  id: 'l_shape',
+  widthM: 20,
+  heightM: 15,
+  namingRule: DEFAULT_LAYOUT_NAMING_RULE,
+  snapshot: {
+    elements: [
+      {
+        ...zone({
+          zoneType: 'RECEIVING',
+          name: 'Receiving',
+          x: 0.3,
+          y: 0.3,
+          width: 6,
+          height: 4,
+        }),
+        points: [
+          { x: 0.3, y: 0.3 },
+          { x: 6.3, y: 0.3 },
+          { x: 6.3, y: 4.3 },
+          { x: 0.3, y: 4.3 },
+        ],
+      },
+      {
+        clientKey: 'z-tri',
+        kind: 'ZONE',
+        zoneType: 'PACKING',
+        name: 'Pack triangle',
+        x: 11,
+        y: 0.5,
+        width: 8,
+        height: 6,
+        points: [
+          { x: 15, y: 0.5 },
+          { x: 19, y: 6.5 },
+          { x: 11, y: 6.5 },
+        ],
+      },
+      zone({ zoneType: 'SHIPPING', name: 'Shipping', x: 0.3, y: 9, width: 5, height: 5 }),
+      zone({ zoneType: 'STORAGE', name: 'Storage', x: 0.5, y: 5, width: 9, height: 2.5 }),
+      rack({
+        zoneType: 'STORAGE',
+        name: 'Rack A',
+        x: 1,
+        y: 5.5,
+        width: 4,
+        height: 0.9,
+        rotationDeg: 15,
+        config: { aisle: 'A', bayCount: 4, levelCount: 3, positionsPerLevel: 1, pickable: true },
+      }),
+      rack({
+        zoneType: 'STORAGE',
+        name: 'Rack B',
+        x: 5.5,
+        y: 5.4,
+        width: 3.5,
+        height: 0.9,
+        rotationDeg: -20,
+        config: { aisle: 'B', bayCount: 3, levelCount: 3, positionsPerLevel: 1, pickable: true },
+      }),
+    ],
+    meta: {
+      template: 'l_shape',
+      room: {
+        points: [
+          { x: 0, y: 0 },
+          { x: 20, y: 0 },
+          { x: 20, y: 8 },
+          { x: 10, y: 8 },
+          { x: 10, y: 15 },
+          { x: 0, y: 15 },
+        ],
+      },
+    },
   },
 }
 
@@ -168,6 +261,7 @@ export const TEMPLATE_BLANK: LayoutTemplate = {
 export const LAYOUT_TEMPLATES: LayoutTemplate[] = [
   TEMPLATE_BLANK,
   TEMPLATE_STOCKROOM,
+  TEMPLATE_L_SHAPE,
   TEMPLATE_ECOM_300,
   TEMPLATE_FC_900,
 ]
