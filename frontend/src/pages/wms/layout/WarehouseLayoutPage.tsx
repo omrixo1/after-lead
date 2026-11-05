@@ -28,10 +28,19 @@ import { fetchWarehouses } from '@/lib/inventory-api'
 import { useMyAccess } from '@/lib/use-my-access'
 import {
   diffWarehouseLayout,
+  fetchLayoutBinDetail,
+  fetchLayoutLive,
+  fetchLayoutOccupancy,
+  fetchLayoutPicks,
+  fetchLayoutPutawaySuggestions,
+  fetchWavePickPath,
   fetchWarehouseLayout,
+  layoutOccupancyStreamUrl,
   previewWarehouseLayout,
   publishWarehouseLayout,
   saveWarehouseLayoutDraft,
+  searchLayoutOccupancy,
+  type OccupancyBin,
 } from '@/lib/warehouse-layout-api'
 import { cn } from '@/lib/utils'
 import { useI18n } from '@/lib/i18n'
@@ -41,6 +50,11 @@ import {
   type LayoutTemplateId,
 } from '@/pages/wms/layout/layout-templates'
 import { useLayoutHistory } from '@/pages/wms/layout/use-layout-history'
+import {
+  OCCUPANCY_FILL_COLOR,
+  elementFill,
+  occupancyByLocation,
+} from '@/pages/wms/layout/live-occupancy'
 
 const PX_PER_M = 40
 const SNAP = 0.25
@@ -94,12 +108,28 @@ export function WarehouseLayoutPage() {
   const [publishing, setPublishing] = useState(false)
   const [showWizard, setShowWizard] = useState(false)
   const [wizardStep, setWizardStep] = useState(0)
+  const [viewMode, setViewMode] = useState<'design' | 'live'>('design')
+  const [occupancyBins, setOccupancyBins] = useState<OccupancyBin[]>([])
+  const [zoneFilter, setZoneFilter] = useState<string>('ALL')
+  const [liveSearch, setLiveSearch] = useState('')
+  const [highlightIds, setHighlightIds] = useState<string[]>([])
+  const [pickLocationIds, setPickLocationIds] = useState<string[]>([])
+  const [putawayHints, setPutawayHints] = useState<string[]>([])
+  const [pickPath, setPickPath] = useState<Array<{ x: number; y: number; code: string }>>([])
+  const [waveIdInput, setWaveIdInput] = useState('')
+  const [binDetail, setBinDetail] = useState<Awaited<
+    ReturnType<typeof fetchLayoutBinDetail>
+  > | null>(null)
+  const [publishedElements, setPublishedElements] = useState<LayoutElementDto[]>([])
   const clipboard = useRef<LayoutElementDto[]>([])
 
   const history = useLayoutHistory([])
   const { elements, setElements, replaceWithoutHistory, undo, redo } = history
   const trRef = useRef<Konva.Transformer>(null)
   const stageRef = useRef<Konva.Stage>(null)
+  const liveElements = viewMode === 'live' ? publishedElements : elements
+  const occByLoc = useMemo(() => occupancyByLocation(occupancyBins), [occupancyBins])
+  const liveEdit = viewMode === 'design' && canEdit
 
   const selected = useMemo(
     () => elements.filter((e) => selectedIds.includes(e.clientKey)),
@@ -160,6 +190,81 @@ export function WarehouseLayoutPage() {
     tr.nodes(nodes)
     tr.getLayer()?.batchDraw()
   }, [selectedIds, elements])
+
+  useEffect(() => {
+    if (viewMode !== 'live' || !token || !warehouseId) return
+    let cancelled = false
+    const refresh = async () => {
+      try {
+        const live = await fetchLayoutLive(token, warehouseId)
+        if (cancelled) return
+        setPublishedElements(live.published?.snapshot?.elements ?? [])
+        setOccupancyBins(live.occupancy.bins)
+        setWidthM(live.layout.widthM)
+        setHeightM(live.layout.heightM)
+        const [picks, put] = await Promise.all([
+          fetchLayoutPicks(token, warehouseId),
+          fetchLayoutPutawaySuggestions(token, warehouseId),
+        ])
+        if (cancelled) return
+        setPickLocationIds(picks.locationIds)
+        setPutawayHints(put.suggestedEmptyBins.map((b) => b.locationId))
+      } catch (e) {
+        if (!cancelled) setError(e instanceof Error ? e.message : 'Live map failed')
+      }
+    }
+    void refresh()
+    // Bearer SSE via fetch (EventSource cannot set Authorization).
+    const ac = new AbortController()
+    void (async () => {
+      try {
+        const res = await fetch(layoutOccupancyStreamUrl(warehouseId), {
+          headers: { Authorization: `Bearer ${token}`, Accept: 'text/event-stream' },
+          signal: ac.signal,
+        })
+        if (!res.ok || !res.body) return
+        const reader = res.body.getReader()
+        const dec = new TextDecoder()
+        let buf = ''
+        while (!cancelled) {
+          const { done, value } = await reader.read()
+          if (done) break
+          buf += dec.decode(value, { stream: true })
+          if (buf.includes('stock.changed')) {
+            buf = ''
+            const o = await fetchLayoutOccupancy(token, warehouseId)
+            if (!cancelled) setOccupancyBins(o.bins)
+          }
+          if (buf.length > 8000) buf = buf.slice(-2000)
+        }
+      } catch {
+        /* poll fallback below */
+      }
+    })()
+    const poll = setInterval(() => {
+      void fetchLayoutOccupancy(token, warehouseId).then((o) => {
+        if (!cancelled) setOccupancyBins(o.bins)
+      })
+    }, 30_000)
+    return () => {
+      cancelled = true
+      clearInterval(poll)
+      ac.abort()
+    }
+  }, [viewMode, token, warehouseId])
+
+  useEffect(() => {
+    if (viewMode !== 'live' || !token || !warehouseId || !liveSearch.trim()) {
+      setHighlightIds([])
+      return
+    }
+    const t = setTimeout(() => {
+      void searchLayoutOccupancy(token, warehouseId, liveSearch.trim()).then((res) => {
+        setHighlightIds(res.locationIds)
+      })
+    }, 250)
+    return () => clearTimeout(t)
+  }, [liveSearch, viewMode, token, warehouseId])
 
   const applyTemplate = (id: LayoutTemplateId) => {
     const tpl = LAYOUT_TEMPLATES.find((t) => t.id === id)
@@ -488,45 +593,115 @@ export function WarehouseLayoutPage() {
           Layout
         </span>
         <div className="ms-auto flex flex-wrap items-center gap-1.5">
-          <Button type="button" variant="ghost" size="sm" onClick={() => undo()} title="Undo">
-            <Undo2 className="size-3.5" />
-          </Button>
-          <Button type="button" variant="ghost" size="sm" onClick={() => redo()} title="Redo">
-            <Redo2 className="size-3.5" />
-          </Button>
+          <div className="me-1 flex rounded-md border border-neutral-300 p-0.5 dark:border-neutral-600">
+            <button
+              type="button"
+              className={cn(
+                'rounded px-2 py-1 text-[11px]',
+                viewMode === 'design' ? 'bg-neutral-900 text-white dark:bg-neutral-100 dark:text-neutral-900' : 'text-neutral-600',
+              )}
+              onClick={() => setViewMode('design')}
+            >
+              Design
+            </button>
+            <button
+              type="button"
+              className={cn(
+                'rounded px-2 py-1 text-[11px]',
+                viewMode === 'live' ? 'bg-neutral-900 text-white dark:bg-neutral-100 dark:text-neutral-900' : 'text-neutral-600',
+              )}
+              onClick={() => setViewMode('live')}
+            >
+              Live map
+            </button>
+          </div>
+          {viewMode === 'design' ? (
+            <>
+              <Button type="button" variant="ghost" size="sm" onClick={() => undo()} title="Undo">
+                <Undo2 className="size-3.5" />
+              </Button>
+              <Button type="button" variant="ghost" size="sm" onClick={() => redo()} title="Redo">
+                <Redo2 className="size-3.5" />
+              </Button>
+            </>
+          ) : null}
           <Button type="button" variant="ghost" size="sm" onClick={() => setScale((s) => Math.min(2.5, s + 0.15))}>
             <ZoomIn className="size-3.5" />
           </Button>
           <Button type="button" variant="ghost" size="sm" onClick={() => setScale((s) => Math.max(0.35, s - 0.15))}>
             <ZoomOut className="size-3.5" />
           </Button>
-          <Button type="button" variant="outline" size="sm" onClick={() => setShowWizard(true)}>
-            <Sparkles className="size-3.5" />
-            Templates
-          </Button>
-          <Button type="button" variant="outline" size="sm" onClick={() => void runPreview()}>
-            <Grid3x3 className="size-3.5" />
-            Preview codes
-          </Button>
-          {canEdit ? (
+          {viewMode === 'design' ? (
             <>
-              <Button type="button" size="sm" disabled={saving} onClick={() => void save()}>
-                <Save className="size-3.5" />
-                {saving ? 'Saving…' : 'Save draft'}
+              <Button type="button" variant="outline" size="sm" onClick={() => setShowWizard(true)}>
+                <Sparkles className="size-3.5" />
+                Templates
               </Button>
-              <Button type="button" variant="outline" size="sm" onClick={() => void runDiff()}>
-                Diff
+              <Button type="button" variant="outline" size="sm" onClick={() => void runPreview()}>
+                <Grid3x3 className="size-3.5" />
+                Preview codes
               </Button>
+              {liveEdit ? (
+                <>
+                  <Button type="button" size="sm" disabled={saving} onClick={() => void save()}>
+                    <Save className="size-3.5" />
+                    {saving ? 'Saving…' : 'Save draft'}
+                  </Button>
+                  <Button type="button" variant="outline" size="sm" onClick={() => void runDiff()}>
+                    Diff
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    disabled={publishing}
+                    onClick={() => void runPublish()}
+                  >
+                    {publishing ? 'Publishing…' : 'Publish'}
+                  </Button>
+                </>
+              ) : null}
+            </>
+          ) : (
+            <div className="flex flex-wrap items-center gap-1.5">
+              <input
+                className="w-36 rounded-md border border-neutral-300 bg-white px-2 py-1 text-[12px] dark:border-neutral-600 dark:bg-neutral-950"
+                placeholder="SKU / barcode / bin"
+                value={liveSearch}
+                onChange={(e) => setLiveSearch(e.target.value)}
+              />
+              <select
+                className="rounded-md border border-neutral-300 bg-white px-2 py-1 text-[12px] dark:border-neutral-600 dark:bg-neutral-950"
+                value={zoneFilter}
+                onChange={(e) => setZoneFilter(e.target.value)}
+              >
+                <option value="ALL">All zones</option>
+                {ZONE_TYPES.map((z) => (
+                  <option key={z} value={z}>
+                    {z}
+                  </option>
+                ))}
+              </select>
+              <input
+                className="w-28 rounded-md border border-neutral-300 bg-white px-2 py-1 text-[12px] dark:border-neutral-600 dark:bg-neutral-950"
+                placeholder="Wave id"
+                value={waveIdInput}
+                onChange={(e) => setWaveIdInput(e.target.value)}
+              />
               <Button
                 type="button"
+                variant="outline"
                 size="sm"
-                disabled={publishing}
-                onClick={() => void runPublish()}
+                onClick={() => {
+                  if (!token || !waveIdInput.trim()) return
+                  void fetchWavePickPath(token, warehouseId, waveIdInput.trim()).then((res) => {
+                    setPickPath(res.stops.map((s) => ({ x: s.x, y: s.y, code: s.code })))
+                  })
+                }}
               >
-                {publishing ? 'Publishing…' : 'Publish'}
+                Pick path
               </Button>
-            </>
-          ) : null}
+            </div>
+          )}
         </div>
       </header>
 
@@ -542,24 +717,49 @@ export function WarehouseLayoutPage() {
       ) : null}
 
       <div className="flex min-h-0 flex-1">
-        {/* Palette */}
+        {/* Palette / live legend */}
         <aside className="w-52 shrink-0 overflow-y-auto border-e border-neutral-200 bg-white p-2 dark:border-neutral-800 dark:bg-neutral-900">
-          <p className="mb-2 px-1 text-[11px] font-semibold uppercase tracking-wide text-neutral-500">
-            Palette
-          </p>
-          <div className="flex flex-col gap-1">
-            {palette.map((item) => (
-              <button
-                key={`${item.kind}-${item.zoneType ?? ''}`}
-                type="button"
-                disabled={!canEdit}
-                onClick={() => addFromPalette(item)}
-                className="rounded-md border border-neutral-200 px-2 py-1.5 text-start text-[12px] hover:border-brand-orange/50 hover:bg-neutral-50 disabled:opacity-40 dark:border-neutral-700 dark:hover:bg-neutral-800"
-              >
-                {item.label}
-              </button>
-            ))}
-          </div>
+          {viewMode === 'design' ? (
+            <>
+              <p className="mb-2 px-1 text-[11px] font-semibold uppercase tracking-wide text-neutral-500">
+                Palette
+              </p>
+              <div className="flex flex-col gap-1">
+                {palette.map((item) => (
+                  <button
+                    key={`${item.kind}-${item.zoneType ?? ''}`}
+                    type="button"
+                    disabled={!liveEdit}
+                    onClick={() => addFromPalette(item)}
+                    className="rounded-md border border-neutral-200 px-2 py-1.5 text-start text-[12px] hover:border-brand-orange/50 hover:bg-neutral-50 disabled:opacity-40 dark:border-neutral-700 dark:hover:bg-neutral-800"
+                  >
+                    {item.label}
+                  </button>
+                ))}
+              </div>
+            </>
+          ) : (
+            <>
+              <p className="mb-2 px-1 text-[11px] font-semibold uppercase tracking-wide text-neutral-500">
+                Occupancy
+              </p>
+              <ul className="space-y-1 text-[12px] text-neutral-600 dark:text-neutral-300">
+                {(['empty', 'partial', 'full', 'over'] as const).map((f) => (
+                  <li key={f} className="flex items-center gap-2">
+                    <span
+                      className="inline-block size-3 rounded-sm"
+                      style={{ background: OCCUPANCY_FILL_COLOR[f] }}
+                    />
+                    {f} ({occupancyBins.filter((b) => b.fill === f).length})
+                  </li>
+                ))}
+              </ul>
+              <p className="mt-3 text-[11px] text-neutral-500">
+                Open picks: {pickLocationIds.length} bins · Putaway hints:{' '}
+                {putawayHints.length}
+              </p>
+            </>
+          )}
         </aside>
 
         {/* Canvas */}
@@ -599,69 +799,106 @@ export function WarehouseLayoutPage() {
                 listening={false}
               />
               {gridLines}
-              {[...elements]
+              {[...liveElements]
+                .filter((el) =>
+                  viewMode !== 'live' || zoneFilter === 'ALL'
+                    ? true
+                    : el.zoneType === zoneFilter || el.kind !== 'ZONE',
+                )
                 .sort((a, b) => (a.zIndex ?? 0) - (b.zIndex ?? 0))
-                .map((el) => (
-                  <Rect
-                    key={el.clientKey}
-                    id={el.clientKey}
-                    x={el.x * PX_PER_M}
-                    y={el.y * PX_PER_M}
-                    width={el.width * PX_PER_M}
-                    height={el.height * PX_PER_M}
-                    rotation={el.rotationDeg ?? 0}
-                    fill={fillFor(el)}
-                    stroke={selectedIds.includes(el.clientKey) ? '#fc5a31' : 'rgba(0,0,0,0.35)'}
-                    strokeWidth={selectedIds.includes(el.clientKey) ? 2 : 1}
-                    draggable={canEdit}
-                    onClick={(e) => {
-                      const multi = e.evt.shiftKey || e.evt.metaKey
-                      setSelectedIds((prev) =>
-                        multi
-                          ? prev.includes(el.clientKey)
-                            ? prev.filter((id) => id !== el.clientKey)
-                            : [...prev, el.clientKey]
-                          : [el.clientKey],
-                      )
-                    }}
-                    onDragEnd={(e) => {
-                      const node = e.target
-                      setElements((prev) =>
-                        prev.map((row) =>
-                          row.clientKey === el.clientKey
-                            ? {
-                                ...row,
-                                x: snap(node.x() / PX_PER_M),
-                                y: snap(node.y() / PX_PER_M),
-                              }
-                            : row,
-                        ),
-                      )
-                    }}
-                    onTransformEnd={(e) => {
-                      const node = e.target
-                      const scaleX = node.scaleX()
-                      const scaleY = node.scaleY()
-                      node.scaleX(1)
-                      node.scaleY(1)
-                      setElements((prev) =>
-                        prev.map((row) =>
-                          row.clientKey === el.clientKey
-                            ? {
-                                ...row,
-                                x: snap(node.x() / PX_PER_M),
-                                y: snap(node.y() / PX_PER_M),
-                                width: snap(Math.max(SNAP, (node.width() * scaleX) / PX_PER_M)),
-                                height: snap(Math.max(SNAP, (node.height() * scaleY) / PX_PER_M)),
-                                rotationDeg: node.rotation(),
-                              }
-                            : row,
-                        ),
-                      )
-                    }}
-                  />
-                ))}
-              {elements.map((el) => (
+                .map((el) => {
+                  const fillBand =
+                    viewMode === 'live' ? elementFill(el.locationMap, occByLoc) : null
+                  const locIds = el.locationMap ? Object.values(el.locationMap) : []
+                  const highlighted =
+                    viewMode === 'live' &&
+                    locIds.some(
+                      (id) =>
+                        highlightIds.includes(id) ||
+                        pickLocationIds.includes(id) ||
+                        putawayHints.includes(id),
+                    )
+                  return (
+                    <Rect
+                      key={el.clientKey}
+                      id={el.clientKey}
+                      x={el.x * PX_PER_M}
+                      y={el.y * PX_PER_M}
+                      width={el.width * PX_PER_M}
+                      height={el.height * PX_PER_M}
+                      rotation={el.rotationDeg ?? 0}
+                      fill={
+                        fillBand
+                          ? OCCUPANCY_FILL_COLOR[fillBand]
+                          : fillFor(el)
+                      }
+                      stroke={
+                        highlighted
+                          ? '#fbbf24'
+                          : selectedIds.includes(el.clientKey)
+                            ? '#fc5a31'
+                            : 'rgba(0,0,0,0.35)'
+                      }
+                      strokeWidth={highlighted || selectedIds.includes(el.clientKey) ? 2.5 : 1}
+                      draggable={liveEdit}
+                      onClick={(e) => {
+                        if (viewMode === 'live') {
+                          const first = locIds[0]
+                          if (first && token) {
+                            void fetchLayoutBinDetail(token, warehouseId, first).then(setBinDetail)
+                          }
+                          return
+                        }
+                        const multi = e.evt.shiftKey || e.evt.metaKey
+                        setSelectedIds((prev) =>
+                          multi
+                            ? prev.includes(el.clientKey)
+                              ? prev.filter((id) => id !== el.clientKey)
+                              : [...prev, el.clientKey]
+                            : [el.clientKey],
+                        )
+                      }}
+                      onDragEnd={(e) => {
+                        if (!liveEdit) return
+                        const node = e.target
+                        setElements((prev) =>
+                          prev.map((row) =>
+                            row.clientKey === el.clientKey
+                              ? {
+                                  ...row,
+                                  x: snap(node.x() / PX_PER_M),
+                                  y: snap(node.y() / PX_PER_M),
+                                }
+                              : row,
+                          ),
+                        )
+                      }}
+                      onTransformEnd={(e) => {
+                        if (!liveEdit) return
+                        const node = e.target
+                        const scaleX = node.scaleX()
+                        const scaleY = node.scaleY()
+                        node.scaleX(1)
+                        node.scaleY(1)
+                        setElements((prev) =>
+                          prev.map((row) =>
+                            row.clientKey === el.clientKey
+                              ? {
+                                  ...row,
+                                  x: snap(node.x() / PX_PER_M),
+                                  y: snap(node.y() / PX_PER_M),
+                                  width: snap(Math.max(SNAP, (node.width() * scaleX) / PX_PER_M)),
+                                  height: snap(Math.max(SNAP, (node.height() * scaleY) / PX_PER_M)),
+                                  rotationDeg: node.rotation(),
+                                }
+                              : row,
+                          ),
+                        )
+                      }}
+                    />
+                  )
+                })}
+              {liveElements.map((el) => (
                 <Text
                   key={`lbl-${el.clientKey}`}
                   x={el.x * PX_PER_M + 4}
@@ -672,15 +909,28 @@ export function WarehouseLayoutPage() {
                   listening={false}
                 />
               ))}
-              <Transformer
-                ref={trRef}
-                rotateEnabled={canEdit}
-                enabledAnchors={
-                  canEdit
-                    ? ['top-left', 'top-right', 'bottom-left', 'bottom-right']
-                    : []
-                }
-              />
+              {viewMode === 'live' && pickPath.length > 1 ? (
+                <Line
+                  points={pickPath.flatMap((p) => [p.x * PX_PER_M, p.y * PX_PER_M])}
+                  stroke="#fc5a31"
+                  strokeWidth={3}
+                  dash={[8, 6]}
+                  lineCap="round"
+                  lineJoin="round"
+                  listening={false}
+                />
+              ) : null}
+              {viewMode === 'design' ? (
+                <Transformer
+                  ref={trRef}
+                  rotateEnabled={liveEdit}
+                  enabledAnchors={
+                    liveEdit
+                      ? ['top-left', 'top-right', 'bottom-left', 'bottom-right']
+                      : []
+                  }
+                />
+              ) : null}
             </Layer>
           </Stage>
 
@@ -688,7 +938,7 @@ export function WarehouseLayoutPage() {
           <div className="absolute bottom-3 end-3 rounded-md border border-neutral-300 bg-white/90 p-1 shadow-sm dark:border-neutral-600 dark:bg-neutral-900/90">
             <svg width={120} height={80} viewBox={`0 0 ${widthM} ${heightM}`}>
               <rect width={widthM} height={heightM} fill="#f5f5f5" stroke="#a3a3a3" strokeWidth={0.1} />
-              {elements.map((el) => (
+              {liveElements.map((el) => (
                 <rect
                   key={el.clientKey}
                   x={el.x}
@@ -703,8 +953,100 @@ export function WarehouseLayoutPage() {
           </div>
         </div>
 
-        {/* Inspector */}
+        {/* Inspector / bin drawer */}
         <aside className="w-72 shrink-0 overflow-y-auto border-s border-neutral-200 bg-white p-3 dark:border-neutral-800 dark:bg-neutral-900">
+          {viewMode === 'live' && binDetail ? (
+            <div className="space-y-3">
+              <div className="flex items-start justify-between gap-2">
+                <div>
+                  <p className="text-[11px] font-semibold uppercase tracking-wide text-neutral-500">
+                    Bin
+                  </p>
+                  <p className="text-[15px] font-semibold text-neutral-900 dark:text-neutral-50">
+                    {binDetail.location.code}
+                  </p>
+                  <p className="text-[12px] text-neutral-500">
+                    {binDetail.location.zoneName} · {binDetail.fill} · {binDetail.onHand}
+                    {binDetail.location.capacity != null
+                      ? ` / ${binDetail.location.capacity}`
+                      : ''}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  className="text-[12px] text-neutral-500 hover:text-neutral-800"
+                  onClick={() => setBinDetail(null)}
+                >
+                  Close
+                </button>
+              </div>
+              <div>
+                <p className="mb-1 text-[11px] font-semibold uppercase text-neutral-500">Contents</p>
+                <ul className="max-h-40 space-y-1 overflow-y-auto text-[12px]">
+                  {binDetail.contents.map((c) => (
+                    <li key={c.variantId} className="rounded border border-neutral-200 px-2 py-1 dark:border-neutral-700">
+                      <span className="font-medium">{c.title}</span>
+                      <span className="text-neutral-500"> · {c.sku} ×{c.onHand}</span>
+                    </li>
+                  ))}
+                  {!binDetail.contents.length ? (
+                    <li className="text-neutral-500">Empty</li>
+                  ) : null}
+                </ul>
+              </div>
+              <div>
+                <p className="mb-1 text-[11px] font-semibold uppercase text-neutral-500">
+                  FIFO layers
+                </p>
+                <ul className="max-h-28 space-y-1 overflow-y-auto text-[11px] text-neutral-600">
+                  {binDetail.fifoLayers.map((l) => (
+                    <li key={l.id}>
+                      ×{l.qtyRemaining} · {new Date(l.receivedAt).toLocaleDateString()}
+                      {l.expiryDate ? ` · exp ${new Date(l.expiryDate).toLocaleDateString()}` : ''}
+                    </li>
+                  ))}
+                  {!binDetail.fifoLayers.length ? <li>None</li> : null}
+                </ul>
+              </div>
+              <div>
+                <p className="mb-1 text-[11px] font-semibold uppercase text-neutral-500">
+                  Last movements
+                </p>
+                <ul className="max-h-28 space-y-1 overflow-y-auto text-[11px] text-neutral-600">
+                  {binDetail.recentMovements.map((m) => (
+                    <li key={m.id}>
+                      {m.type} {m.qty} · {new Date(m.createdAt).toLocaleString()}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+              <div className="flex flex-col gap-1">
+                <Link
+                  className="rounded-md border border-neutral-300 px-2 py-1.5 text-center text-[12px] dark:border-neutral-600"
+                  to={`/app/wms/move?to=${binDetail.location.id}`}
+                >
+                  Move stock
+                </Link>
+                <Link
+                  className="rounded-md border border-neutral-300 px-2 py-1.5 text-center text-[12px] dark:border-neutral-600"
+                  to="/app/wms/labels"
+                >
+                  Print label
+                </Link>
+                <Link
+                  className="rounded-md border border-neutral-300 px-2 py-1.5 text-center text-[12px] dark:border-neutral-600"
+                  to="/app/wms/cycle-counts"
+                >
+                  Count
+                </Link>
+              </div>
+            </div>
+          ) : null}
+          {viewMode === 'live' && !binDetail ? (
+            <p className="text-[12px] text-neutral-500">Select a rack/bin to open the drawer.</p>
+          ) : null}
+          {viewMode === 'design' ? (
+            <>
           <p className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-neutral-500">
             Inspector
           </p>
@@ -852,6 +1194,8 @@ export function WarehouseLayoutPage() {
                 ))}
               </ul>
             </div>
+          ) : null}
+            </>
           ) : null}
         </aside>
       </div>

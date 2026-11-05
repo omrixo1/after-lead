@@ -51,6 +51,7 @@ import { WmsPutawayService } from './wms-putaway.service'
 import { WmsService } from './wms.service'
 import { WarehouseLayoutService } from './warehouse-layout.service'
 import type { LayoutSnapshot } from './warehouse-layout.types'
+import { StockEventsService } from './stock-events.service'
 
 type AuthedRequest = Request & { user: JwtPayloadUser }
 
@@ -101,6 +102,7 @@ export class InventoryController {
     private readonly wmsPack: WmsPackService,
     private readonly warehouseStaff: WarehouseStaffService,
     private readonly warehouseLayout: WarehouseLayoutService,
+    private readonly stockEvents: StockEventsService,
   ) {}
 
   // ——— WMS Phase 1–2 ———
@@ -233,6 +235,111 @@ export class InventoryController {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
     const ids = Array.isArray(body.locationIds) ? body.locationIds.filter(Boolean) : []
     return this.warehouseLayout.assertLocationsRemovable(tenantId, ids)
+  }
+
+  // ——— WMS layout live map (Phase 4) ———
+  @RequirePermission('wms.view', 'wms.layout', 'inventory.view')
+  @Get('wms/warehouses/:warehouseId/layout/live')
+  @TenantRoles(...WMS_OPS)
+  async wmsLayoutLive(@Req() req: AuthedRequest, @Param('warehouseId') warehouseId: string) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    return this.warehouseLayout.getLiveMap(tenantId, warehouseId)
+  }
+
+  @RequirePermission('wms.view', 'wms.layout', 'inventory.view')
+  @Get('wms/warehouses/:warehouseId/layout/occupancy')
+  @TenantRoles(...WMS_OPS)
+  async wmsLayoutOccupancy(@Req() req: AuthedRequest, @Param('warehouseId') warehouseId: string) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    return this.warehouseLayout.getOccupancyMap(tenantId, warehouseId)
+  }
+
+  @RequirePermission('wms.view', 'wms.layout', 'inventory.view')
+  @Get('wms/warehouses/:warehouseId/layout/search')
+  @TenantRoles(...WMS_OPS)
+  async wmsLayoutSearch(
+    @Req() req: AuthedRequest,
+    @Param('warehouseId') warehouseId: string,
+    @Query('q') q?: string,
+  ) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    return this.warehouseLayout.searchOccupancy(tenantId, warehouseId, q ?? '')
+  }
+
+  @RequirePermission('wms.view', 'wms.layout', 'inventory.view')
+  @Get('wms/warehouses/:warehouseId/layout/bins/:locationId')
+  @TenantRoles(...WMS_OPS)
+  async wmsLayoutBinDetail(
+    @Req() req: AuthedRequest,
+    @Param('warehouseId') warehouseId: string,
+    @Param('locationId') locationId: string,
+  ) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    return this.warehouseLayout.getBinDetail(tenantId, warehouseId, locationId)
+  }
+
+  @RequirePermission('wms.view', 'wms.layout', 'inventory.view')
+  @Get('wms/warehouses/:warehouseId/layout/picks')
+  @TenantRoles(...WMS_OPS)
+  async wmsLayoutPicks(@Req() req: AuthedRequest, @Param('warehouseId') warehouseId: string) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    return this.warehouseLayout.getOpenPickOverlay(tenantId, warehouseId)
+  }
+
+  @RequirePermission('wms.view', 'wms.layout', 'inventory.view')
+  @Get('wms/warehouses/:warehouseId/layout/putaway-suggestions')
+  @TenantRoles(...WMS_OPS)
+  async wmsLayoutPutawaySuggestions(
+    @Req() req: AuthedRequest,
+    @Param('warehouseId') warehouseId: string,
+  ) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    return this.warehouseLayout.getPutawaySuggestions(tenantId, warehouseId)
+  }
+
+  @RequirePermission('wms.view', 'wms.layout', 'inventory.view')
+  @Get('wms/warehouses/:warehouseId/layout/waves/:waveId/path')
+  @TenantRoles(...WMS_OPS)
+  async wmsLayoutWavePath(
+    @Req() req: AuthedRequest,
+    @Param('warehouseId') warehouseId: string,
+    @Param('waveId') waveId: string,
+  ) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    return this.warehouseLayout.getWavePickPath(tenantId, warehouseId, waveId)
+  }
+
+  @RequirePermission('wms.view', 'wms.layout', 'inventory.view')
+  @Get('wms/warehouses/:warehouseId/layout/stream')
+  @TenantRoles(...WMS_OPS)
+  async wmsLayoutStream(
+    @Req() req: AuthedRequest,
+    @Res() res: Response,
+    @Param('warehouseId') warehouseId: string,
+  ) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    res.status(200)
+    res.setHeader('Content-Type', 'text/event-stream; charset=utf-8')
+    res.setHeader('Cache-Control', 'no-cache, no-transform')
+    res.setHeader('Connection', 'keep-alive')
+    res.setHeader('X-Accel-Buffering', 'no')
+    if (typeof (res as Response & { flushHeaders?: () => void }).flushHeaders === 'function') {
+      ;(res as Response & { flushHeaders: () => void }).flushHeaders()
+    }
+    res.write(
+      `event: connected\ndata: ${JSON.stringify({ tenantId, warehouseId, at: new Date().toISOString() })}\n\n`,
+    )
+    const unsub = this.stockEvents.subscribe(tenantId, warehouseId, (payload) => {
+      this.warehouseLayout.invalidateOccupancyCache(warehouseId)
+      res.write(`event: ${payload.type}\ndata: ${JSON.stringify(payload)}\n\n`)
+    })
+    const ping = setInterval(() => {
+      res.write(`event: ping\ndata: ${JSON.stringify({ at: new Date().toISOString() })}\n\n`)
+    }, 25_000)
+    req.on('close', () => {
+      clearInterval(ping)
+      unsub()
+    })
   }
 
   /** Resolve naming rule: body override → saved layout → default. */
@@ -591,13 +698,14 @@ export class InventoryController {
   @TenantRoles(...WMS_OPS)
   async wmsLabelLocations(
     @Req() req: AuthedRequest,
-    @Body() body: { locationIds?: string[] },
+    @Body() body: { locationIds?: string[]; format?: '50x30' | '50x25' | '100x50' | 'A4' },
     @Res() res: Response,
   ) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
     const ids = body.locationIds ?? []
     if (!ids.length) throw new BadRequestException('locationIds requis')
-    const pdf = await this.wmsLabels.locationLabelsPdf(tenantId, ids)
+    const format = body.format ?? '50x30'
+    const pdf = await this.wmsLabels.locationLabelsPdf(tenantId, ids, format)
     res.setHeader('Content-Type', 'application/pdf')
     res.setHeader('Content-Disposition', 'inline; filename="etiquettes-emplacements.pdf"')
     return res.send(pdf)

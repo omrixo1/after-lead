@@ -44,6 +44,7 @@ import { MobileConfigService } from './mobile-config.service'
 import { MobilePushService } from './mobile-push.service'
 import { MobileScanService } from './mobile-scan.service'
 import { MobileSyncService } from './mobile-sync.service'
+import { WarehouseLayoutService } from '../inventory/warehouse-layout.service'
 
 type AuthedRequest = Request & { user: JwtPayloadUser }
 
@@ -66,6 +67,7 @@ export class MobileController {
     private readonly idempotency: IdempotencyService,
     private readonly tenantContext: TenantContextService,
     private readonly turnstile: TurnstileService,
+    private readonly warehouseLayout: WarehouseLayoutService,
   ) {}
 
   /* --------------------------- App config --------------------------- */
@@ -261,6 +263,60 @@ export class MobileController {
       cursor,
       limit: limit ? Number(limit) : undefined,
     })
+  }
+
+  /* --------------------- WMS live layout (staff) --------------------- */
+
+  @Get('wms/warehouses/:warehouseId/layout/live')
+  @SkipTenantCheck()
+  @RequireAudience(TOKEN_AUDIENCE_APP)
+  @UseGuards(TenantRoleGuard)
+  @TenantRoles(...STAFF)
+  @RequirePermission('wms.view', 'inventory.view')
+  async layoutLive(@Req() req: AuthedRequest, @Param('warehouseId') warehouseId: string) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    return this.warehouseLayout.getLiveMap(tenantId, warehouseId)
+  }
+
+  @Get('wms/warehouses/:warehouseId/layout/occupancy')
+  @SkipTenantCheck()
+  @RequireAudience(TOKEN_AUDIENCE_APP)
+  @UseGuards(TenantRoleGuard)
+  @TenantRoles(...STAFF)
+  @RequirePermission('wms.view', 'inventory.view')
+  async layoutOccupancy(@Req() req: AuthedRequest, @Param('warehouseId') warehouseId: string) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    return this.warehouseLayout.getOccupancyMap(tenantId, warehouseId)
+  }
+
+  @Get('wms/warehouses/:warehouseId/layout/search')
+  @SkipTenantCheck()
+  @RequireAudience(TOKEN_AUDIENCE_APP)
+  @UseGuards(TenantRoleGuard)
+  @TenantRoles(...STAFF)
+  @RequirePermission('wms.view', 'inventory.view')
+  async layoutSearch(
+    @Req() req: AuthedRequest,
+    @Param('warehouseId') warehouseId: string,
+    @Query('q') q?: string,
+  ) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    return this.warehouseLayout.searchOccupancy(tenantId, warehouseId, q ?? '')
+  }
+
+  @Get('wms/warehouses/:warehouseId/layout/bins/:locationId')
+  @SkipTenantCheck()
+  @RequireAudience(TOKEN_AUDIENCE_APP)
+  @UseGuards(TenantRoleGuard)
+  @TenantRoles(...STAFF)
+  @RequirePermission('wms.view', 'inventory.view')
+  async layoutBin(
+    @Req() req: AuthedRequest,
+    @Param('warehouseId') warehouseId: string,
+    @Param('locationId') locationId: string,
+  ) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    return this.warehouseLayout.getBinDetail(tenantId, warehouseId, locationId)
   }
 
   /* ------------------------------ Push ------------------------------ */

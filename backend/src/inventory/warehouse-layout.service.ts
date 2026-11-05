@@ -343,7 +343,8 @@ export class WarehouseLayoutService {
 
     await this.ensureExtendedZones(tenantId, warehouseId)
 
-    const result = await this.prisma.$transaction(async (tx) => {
+    // Interactive tx — must use session/direct URL under PgBouncer transaction pooler.
+    const result = await this.prisma.$interactiveTransaction(async (tx) => {
       const zoneCache = new Map<WarehouseZoneType, string>()
       const ensureZone = async (type: WarehouseZoneType) => {
         const hit = zoneCache.get(type)
@@ -583,4 +584,388 @@ export class WarehouseLayoutService {
     })
     return new Map(rows.map((r) => [r.id, r.code]))
   }
+
+  // ——— Live map (Phase 4) ———
+
+  private readonly occupancyCache = new Map<
+    string,
+    { at: number; payload: WarehouseOccupancyPayload }
+  >()
+
+  invalidateOccupancyCache(warehouseId: string) {
+    for (const key of this.occupancyCache.keys()) {
+      if (key.endsWith(`:${warehouseId}`)) this.occupancyCache.delete(key)
+    }
+  }
+
+  /**
+   * One aggregate occupancy snapshot per warehouse (cached 30s).
+   * Fill bands: empty | partial | full | over.
+   */
+  async getOccupancyMap(tenantId: string, warehouseId: string): Promise<WarehouseOccupancyPayload> {
+    const cacheKey = `${tenantId}:${warehouseId}`
+    const hit = this.occupancyCache.get(cacheKey)
+    if (hit && Date.now() - hit.at < 30_000) return hit.payload
+
+    const locs = await this.prisma.warehouseLocation.findMany({
+      where: { tenantId, warehouseId, active: true },
+      select: {
+        id: true,
+        code: true,
+        barcode: true,
+        capacity: true,
+        zoneId: true,
+        zone: { select: { type: true, name: true } },
+      },
+    })
+    const locationIds = locs.map((l) => l.id)
+    const levels =
+      locationIds.length === 0
+        ? []
+        : await this.prisma.inventoryLevel.groupBy({
+            by: ['locationId'],
+            where: { locationId: { in: locationIds } },
+            _sum: { onHand: true, reserved: true },
+          })
+    const levelMap = new Map(
+      levels.map((l) => [
+        l.locationId,
+        { onHand: l._sum.onHand ?? 0, reserved: l._sum.reserved ?? 0 },
+      ]),
+    )
+
+    const bins: OccupancyBinDto[] = locs.map((loc) => {
+      const stock = levelMap.get(loc.id) ?? { onHand: 0, reserved: 0 }
+      const capacity = loc.capacity
+      const fill = occupancyFill(stock.onHand, capacity)
+      return {
+        locationId: loc.id,
+        code: loc.code,
+        barcode: loc.barcode,
+        zoneType: loc.zone.type,
+        zoneName: loc.zone.name,
+        onHand: stock.onHand,
+        reserved: stock.reserved,
+        capacity,
+        fill,
+      }
+    })
+
+    const payload: WarehouseOccupancyPayload = {
+      warehouseId,
+      cachedAt: new Date().toISOString(),
+      ttlSeconds: 30,
+      bins,
+      summary: {
+        empty: bins.filter((b) => b.fill === 'empty').length,
+        partial: bins.filter((b) => b.fill === 'partial').length,
+        full: bins.filter((b) => b.fill === 'full').length,
+        over: bins.filter((b) => b.fill === 'over').length,
+      },
+    }
+    this.occupancyCache.set(cacheKey, { at: Date.now(), payload })
+    return payload
+  }
+
+  async getLiveMap(tenantId: string, warehouseId: string) {
+    const bundle = await this.getLayoutBundle(tenantId, warehouseId)
+    const occupancy = await this.getOccupancyMap(tenantId, warehouseId)
+    return {
+      layout: bundle.layout,
+      published: bundle.published,
+      occupancy,
+    }
+  }
+
+  async searchOccupancy(
+    tenantId: string,
+    warehouseId: string,
+    q: string,
+  ): Promise<{ locationIds: string[]; matches: Array<{ locationId: string; code: string; qty: number; sku?: string; title?: string }> }> {
+    const query = q.trim()
+    if (!query) return { locationIds: [], matches: [] }
+    const occupancy = await this.getOccupancyMap(tenantId, warehouseId)
+    const byCode = occupancy.bins.filter(
+      (b) =>
+        b.code.toLowerCase().includes(query.toLowerCase()) ||
+        (b.barcode && b.barcode.toLowerCase().includes(query.toLowerCase())),
+    )
+    const variants = await this.prisma.variant.findMany({
+      where: {
+        tenantId,
+        OR: [
+          { sku: { contains: query, mode: 'insensitive' } },
+          { barcode: { contains: query, mode: 'insensitive' } },
+          { title: { contains: query, mode: 'insensitive' } },
+          { product: { title: { contains: query, mode: 'insensitive' } } },
+        ],
+      },
+      take: 40,
+      select: {
+        id: true,
+        sku: true,
+        title: true,
+        barcode: true,
+        product: { select: { title: true } },
+        levels: {
+          where: { warehouseId, onHand: { gt: 0 } },
+          select: { locationId: true, onHand: true },
+        },
+      },
+    })
+    const matches: Array<{ locationId: string; code: string; qty: number; sku?: string; title?: string }> = []
+    const codeById = new Map(occupancy.bins.map((b) => [b.locationId, b.code]))
+    for (const b of byCode) {
+      matches.push({ locationId: b.locationId, code: b.code, qty: b.onHand })
+    }
+    for (const v of variants) {
+      for (const lvl of v.levels) {
+        matches.push({
+          locationId: lvl.locationId,
+          code: codeById.get(lvl.locationId) ?? lvl.locationId,
+          qty: lvl.onHand,
+          sku: v.sku ?? undefined,
+          title: v.title || v.product.title,
+        })
+      }
+    }
+    const locationIds = [...new Set(matches.map((m) => m.locationId))]
+    return { locationIds, matches: matches.slice(0, 100) }
+  }
+
+  async getBinDetail(tenantId: string, warehouseId: string, locationId: string) {
+    const loc = await this.prisma.warehouseLocation.findFirst({
+      where: { id: locationId, tenantId, warehouseId },
+      include: { zone: { select: { type: true, name: true } } },
+    })
+    if (!loc) throw new NotFoundException('Location not found')
+    const [levels, layers, movements] = await Promise.all([
+      this.prisma.inventoryLevel.findMany({
+        where: { locationId, onHand: { gt: 0 } },
+        include: {
+          variant: {
+            select: {
+              id: true,
+              sku: true,
+              title: true,
+              barcode: true,
+              product: { select: { title: true } },
+            },
+          },
+        },
+        take: 100,
+      }),
+      this.prisma.stockLayer.findMany({
+        where: { locationId, qtyRemaining: { gt: 0 } },
+        orderBy: [{ receivedAt: 'asc' }, { createdAt: 'asc' }],
+        take: 50,
+        select: {
+          id: true,
+          variantId: true,
+          qtyRemaining: true,
+          receivedAt: true,
+          expiryDate: true,
+          sourceType: true,
+        },
+      }),
+      this.prisma.inventoryMovement.findMany({
+        where: {
+          OR: [{ locationFromId: locationId }, { locationToId: locationId }],
+        },
+        orderBy: { createdAt: 'desc' },
+        take: 20,
+        select: {
+          id: true,
+          type: true,
+          qty: true,
+          createdAt: true,
+          variantId: true,
+          locationFromId: true,
+          locationToId: true,
+          reason: true,
+        },
+      }),
+    ])
+    const capacity = loc.capacity
+    const onHand = levels.reduce((s, l) => s + l.onHand, 0)
+    return {
+      location: {
+        id: loc.id,
+        code: loc.code,
+        barcode: loc.barcode,
+        capacity,
+        pickable: loc.pickable,
+        zoneType: loc.zone.type,
+        zoneName: loc.zone.name,
+      },
+      fill: occupancyFill(onHand, capacity),
+      onHand,
+      contents: levels.map((l) => ({
+        variantId: l.variantId,
+        sku: l.variant.sku,
+        title: l.variant.title || l.variant.product.title,
+        barcode: l.variant.barcode,
+        onHand: l.onHand,
+        reserved: l.reserved,
+      })),
+      fifoLayers: layers,
+      recentMovements: movements,
+    }
+  }
+
+  async getOpenPickOverlay(tenantId: string, warehouseId: string) {
+    const tasks = await this.prisma.pickTask.findMany({
+      where: {
+        tenantId,
+        warehouseId,
+        status: { in: ['OPEN', 'IN_PROGRESS', 'SHORT'] },
+      },
+      take: 40,
+      orderBy: { createdAt: 'desc' },
+      select: {
+        id: true,
+        status: true,
+        waveId: true,
+        orderId: true,
+        lines: {
+          select: {
+            locationId: true,
+            qtyExpected: true,
+            qtyPicked: true,
+            variantId: true,
+          },
+        },
+      },
+    })
+    const normalized = tasks.map((t) => ({
+      ...t,
+      lines: t.lines.filter((l) => l.qtyPicked < l.qtyExpected),
+    }))
+    const locationIds = [
+      ...new Set(normalized.flatMap((t) => t.lines.map((l) => l.locationId).filter(Boolean))),
+    ] as string[]
+    return { tasks: normalized, locationIds }
+  }
+
+  async getPutawaySuggestions(tenantId: string, warehouseId: string) {
+    const occupancy = await this.getOccupancyMap(tenantId, warehouseId)
+    const open = await this.prisma.putawayTask.findMany({
+      where: { tenantId, warehouseId, status: { in: ['OPEN', 'IN_PROGRESS'] } },
+      take: 20,
+      include: {
+        lines: {
+          select: {
+            id: true,
+            variantId: true,
+            qtyExpected: true,
+            qtyPutaway: true,
+            suggestedLocationId: true,
+            fromLocationId: true,
+          },
+        },
+      },
+    })
+    const openTasks = open.map((t) => ({
+      ...t,
+      lines: t.lines.filter((l) => l.qtyPutaway < l.qtyExpected),
+    }))
+    const preferred = occupancy.bins
+      .filter((b) => b.fill === 'empty' || b.fill === 'partial')
+      .filter((b) => b.zoneType === 'STORAGE' || b.zoneType === 'PICKING')
+      .slice(0, 30)
+    return {
+      openTasks,
+      suggestedEmptyBins: preferred,
+    }
+  }
+
+  /** Suggested pick path: aisle/bay sort of open lines for a wave. */
+  async getWavePickPath(tenantId: string, warehouseId: string, waveId: string) {
+    const wave = await this.prisma.pickWave.findFirst({
+      where: { id: waveId, tenantId, warehouseId },
+      select: { id: true, status: true },
+    })
+    if (!wave) throw new NotFoundException('Wave not found')
+    const lines = await this.prisma.pickTaskLine.findMany({
+      where: {
+        task: { tenantId, warehouseId, waveId, status: { in: ['OPEN', 'IN_PROGRESS', 'SHORT'] } },
+      },
+      select: {
+        locationId: true,
+        qtyExpected: true,
+        qtyPicked: true,
+      },
+    })
+    const remaining = lines.filter((l) => l.qtyPicked < l.qtyExpected)
+    const locIds = [...new Set(remaining.map((l) => l.locationId))]
+    const locRows = locIds.length
+      ? await this.prisma.warehouseLocation.findMany({
+          where: { id: { in: locIds }, tenantId, warehouseId },
+          select: { id: true, code: true },
+        })
+      : []
+    const codeById = new Map(locRows.map((l) => [l.id, l.code]))
+    const bundle = await this.getLayoutBundle(tenantId, warehouseId)
+    const elements =
+      ((bundle.published?.snapshot as LayoutSnapshot | undefined)?.elements ??
+        []) as LayoutElementDto[]
+    const locPoint = new Map<string, { x: number; y: number }>()
+    for (const el of elements) {
+      if (!el.locationMap) continue
+      const keys = Object.keys(el.locationMap)
+      const n = Math.max(1, keys.length)
+      let i = 0
+      for (const locId of Object.values(el.locationMap)) {
+        const t = (i + 0.5) / n
+        locPoint.set(locId, {
+          x: el.x + el.width * t,
+          y: el.y + el.height / 2,
+        })
+        i++
+      }
+    }
+    const stops = remaining
+      .map((l) => {
+        const pt = locPoint.get(l.locationId)
+        return {
+          locationId: l.locationId,
+          code: codeById.get(l.locationId) ?? l.locationId,
+          qty: l.qtyExpected - l.qtyPicked,
+          x: pt?.x ?? 0,
+          y: pt?.y ?? 0,
+        }
+      })
+      .sort((a, b) => a.code.localeCompare(b.code) || a.y - b.y || a.x - b.x)
+    return { waveId, stops }
+  }
+}
+
+export type OccupancyFill = 'empty' | 'partial' | 'full' | 'over'
+
+export type OccupancyBinDto = {
+  locationId: string
+  code: string
+  barcode: string | null
+  zoneType: string
+  zoneName: string
+  onHand: number
+  reserved: number
+  capacity: number | null
+  fill: OccupancyFill
+}
+
+export type WarehouseOccupancyPayload = {
+  warehouseId: string
+  cachedAt: string
+  ttlSeconds: number
+  bins: OccupancyBinDto[]
+  summary: Record<OccupancyFill, number>
+}
+
+export function occupancyFill(onHand: number, capacity: number | null | undefined): OccupancyFill {
+  if (onHand <= 0) return 'empty'
+  if (capacity == null || capacity <= 0) return 'partial'
+  if (onHand > capacity) return 'over'
+  if (onHand >= capacity) return 'full'
+  return 'partial'
 }

@@ -140,4 +140,114 @@ export function rollbackWarehouseLayout(
   )
 }
 
+export type OccupancyBin = {
+  locationId: string
+  code: string
+  barcode?: string | null
+  zoneType: string
+  zoneName?: string
+  onHand: number
+  reserved: number
+  capacity: number | null
+  fill: 'empty' | 'partial' | 'full' | 'over'
+}
+
+export type WarehouseOccupancy = {
+  warehouseId: string
+  cachedAt: string
+  ttlSeconds: number
+  bins: OccupancyBin[]
+  summary: Record<'empty' | 'partial' | 'full' | 'over', number>
+}
+
+export function fetchLayoutLive(token: string, warehouseId: string) {
+  return apiFetch<{
+    layout: WarehouseLayoutBundle['layout']
+    published: WarehouseLayoutBundle['published']
+    occupancy: WarehouseOccupancy
+  }>(`/inventory/wms/warehouses/${warehouseId}/layout/live`, { token })
+}
+
+export function fetchLayoutOccupancy(token: string, warehouseId: string) {
+  return apiFetch<WarehouseOccupancy>(
+    `/inventory/wms/warehouses/${warehouseId}/layout/occupancy`,
+    { token },
+  )
+}
+
+export function searchLayoutOccupancy(token: string, warehouseId: string, q: string) {
+  return apiFetch<{
+    locationIds: string[]
+    matches: Array<{ locationId: string; code: string; qty: number; sku?: string; title?: string }>
+  }>(
+    `/inventory/wms/warehouses/${warehouseId}/layout/search?q=${encodeURIComponent(q)}`,
+    { token },
+  )
+}
+
+export function fetchLayoutBinDetail(token: string, warehouseId: string, locationId: string) {
+  return apiFetch<{
+    location: {
+      id: string
+      code: string
+      barcode: string | null
+      capacity: number | null
+      pickable: boolean
+      zoneType: string
+      zoneName: string
+    }
+    fill: OccupancyBin['fill']
+    onHand: number
+    contents: Array<{
+      variantId: string
+      sku: string | null
+      title: string
+      barcode: string | null
+      onHand: number
+      reserved: number
+    }>
+    fifoLayers: Array<{
+      id: string
+      variantId: string
+      qtyRemaining: number
+      receivedAt: string
+      expiryDate: string | null
+      sourceType: string
+    }>
+    recentMovements: Array<{
+      id: string
+      type: string
+      qty: number
+      createdAt: string
+      variantId: string
+      reason: string | null
+    }>
+  }>(`/inventory/wms/warehouses/${warehouseId}/layout/bins/${locationId}`, { token })
+}
+
+export function fetchLayoutPicks(token: string, warehouseId: string) {
+  return apiFetch<{ tasks: unknown[]; locationIds: string[] }>(
+    `/inventory/wms/warehouses/${warehouseId}/layout/picks`,
+    { token },
+  )
+}
+
+export function fetchLayoutPutawaySuggestions(token: string, warehouseId: string) {
+  return apiFetch<{
+    openTasks: unknown[]
+    suggestedEmptyBins: OccupancyBin[]
+  }>(`/inventory/wms/warehouses/${warehouseId}/layout/putaway-suggestions`, { token })
+}
+
+export function fetchWavePickPath(token: string, warehouseId: string, waveId: string) {
+  return apiFetch<{
+    waveId: string
+    stops: Array<{ locationId: string; code: string; qty: number; x: number; y: number }>
+  }>(`/inventory/wms/warehouses/${warehouseId}/layout/waves/${waveId}/path`, { token })
+}
+
+export function layoutOccupancyStreamUrl(warehouseId: string) {
+  return `/api/inventory/wms/warehouses/${warehouseId}/layout/stream`
+}
+
 export type { LayoutElementDto, LayoutSnapshotDto }

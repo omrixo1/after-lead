@@ -54,7 +54,35 @@ export type LayoutSnapshotDto = {
   meta?: Record<string, unknown>
 }
 
+export type OccupancyFill = 'empty' | 'partial' | 'full' | 'over'
+
+export type OccupancyBinDto = {
+  locationId: string
+  code: string
+  barcode?: string | null
+  zoneType: string
+  zoneName?: string
+  onHand: number
+  reserved: number
+  capacity: number | null
+  fill: OccupancyFill
+}
+
+export type WarehouseOccupancyDto = {
+  warehouseId: string
+  cachedAt: string
+  ttlSeconds: number
+  bins: OccupancyBinDto[]
+  summary: Record<OccupancyFill, number>
+}
+
+export type LocationLabelFormat = '50x30' | '50x25' | '100x50' | 'A4'
+
 /** Runtime markers so type-only imports pass check-shared-exports. */
 export const LayoutElementKind = null as unknown as LayoutElementKind
 export const LayoutElementDto = null as unknown as LayoutElementDto
 export const LayoutSnapshotDto = null as unknown as LayoutSnapshotDto
+export const OccupancyFill = null as unknown as OccupancyFill
+export const OccupancyBinDto = null as unknown as OccupancyBinDto
+export const WarehouseOccupancyDto = null as unknown as WarehouseOccupancyDto
+export const LocationLabelFormat = null as unknown as LocationLabelFormat

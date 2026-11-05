@@ -26,6 +26,7 @@ export function WmsLabelsPage() {
   const [selected, setSelected] = useState<Set<string>>(new Set())
   const [variantIdsRaw, setVariantIdsRaw] = useState('')
   const [format, setFormat] = useState<'50x30' | '100x150'>('50x30')
+  const [locFormat, setLocFormat] = useState<'50x30' | '50x25' | '100x50' | 'A4'>('50x30')
   const [loading, setLoading] = useState(true)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -81,7 +82,7 @@ export function WmsLabelsPage() {
     if (!token || selected.size === 0) return
     setBusy(true)
     try {
-      const blob = await printWmsLocationLabels(token, [...selected])
+      const blob = await printWmsLocationLabels(token, [...selected], locFormat)
       downloadPdfBlob(blob, 'etiquettes-emplacements.pdf')
     } catch (e) {
       setError(e instanceof Error ? e.message : t('common.error'))
@@ -163,19 +164,33 @@ export function WmsLabelsPage() {
                 <li className="px-2 py-6 text-center text-neutral-500">{t('wms.locations.empty')}</li>
               ) : null}
             </ul>
-            <div className="mt-3 flex items-center justify-between gap-2">
+            <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
               <span className="text-[12px] text-neutral-500">
                 {selected.size} / {locRows.length}
               </span>
-              <Button
-                type="button"
-                size="sm"
-                disabled={busy || selected.size === 0}
-                onClick={() => void printLocations()}
-              >
-                <Printer className="size-3.5" />
-                {t('wms.labels.printLocations')}
-              </Button>
+              <div className="flex items-center gap-2">
+                <select
+                  className="h-9 rounded-md border border-neutral-200 bg-transparent px-2 text-sm dark:border-neutral-700"
+                  value={locFormat}
+                  onChange={(e) =>
+                    setLocFormat(e.target.value as '50x30' | '50x25' | '100x50' | 'A4')
+                  }
+                >
+                  <option value="50x30">50×30</option>
+                  <option value="50x25">50×25</option>
+                  <option value="100x50">100×50</option>
+                  <option value="A4">A4 grid</option>
+                </select>
+                <Button
+                  type="button"
+                  size="sm"
+                  disabled={busy || selected.size === 0}
+                  onClick={() => void printLocations()}
+                >
+                  <Printer className="size-3.5" />
+                  {t('wms.labels.printLocations')}
+                </Button>
+              </div>
             </div>
           </section>
 

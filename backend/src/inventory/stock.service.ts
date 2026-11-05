@@ -46,6 +46,7 @@ export class StockService {
     @Inject(forwardRef(() => InventorySettingsService))
     private readonly inventorySettings: InventorySettingsService,
     @Optional() private readonly stockPush?: StockPushService,
+    @Optional() private readonly stockEvents?: import('./stock-events.service').StockEventsService,
   ) {}
 
   async getSettings(tenantId: string) {
@@ -1017,6 +1018,9 @@ export class StockService {
       for (const whId of warehouseIds) {
         await this.maybeCreatePutawayAfterInbound(args.tenantId, whId, args.actorUserId)
       }
+    }
+    for (const whId of warehouseIds) {
+      this.stockEvents?.notifyChanged(args.tenantId, whId)
     }
     await this.promoteAwaitingStockFifo(args.tenantId)
   }

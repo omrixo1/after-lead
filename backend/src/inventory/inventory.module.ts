@@ -29,6 +29,7 @@ import { WmsService } from './wms.service'
 import { WmsLabelService } from './wms-label.service'
 import { WarehouseStaffService } from './warehouse-staff.service'
 import { WarehouseLayoutService } from './warehouse-layout.service'
+import { StockEventsService } from './stock-events.service'
 import { WmsLayerInvariantCron } from './wms-layer-invariant.cron'
 import { ActivityModule } from '../activity/activity.module'
 
@@ -46,6 +47,7 @@ import { ActivityModule } from '../activity/activity.module'
     WarehouseStaffService,
     WmsLocationService,
     WarehouseLayoutService,
+    StockEventsService,
     StockLayerService,
     WmsService,
     WmsLabelService,
@@ -82,6 +84,7 @@ import { ActivityModule } from '../activity/activity.module'
     WarehouseStaffService,
     WmsLocationService,
     WarehouseLayoutService,
+    StockEventsService,
     StockLayerService,
     WmsService,
     WmsLabelService,

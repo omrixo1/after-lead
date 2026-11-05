@@ -1429,8 +1429,12 @@ async function wmsLabelPdf(
   return res.blob()
 }
 
-export function printWmsLocationLabels(token: string, locationIds: string[]) {
-  return wmsLabelPdf(token, '/inventory/wms/labels/locations', { locationIds })
+export function printWmsLocationLabels(
+  token: string,
+  locationIds: string[],
+  format: '50x30' | '50x25' | '100x50' | 'A4' = '50x30',
+) {
+  return wmsLabelPdf(token, '/inventory/wms/labels/locations', { locationIds, format })
 }
 
 export function printWmsProductLabels(

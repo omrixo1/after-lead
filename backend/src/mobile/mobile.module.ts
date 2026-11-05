@@ -2,6 +2,7 @@ import { Module, forwardRef } from '@nestjs/common'
 
 import { AuthModule } from '../auth/auth.module'
 import { TenantContextModule } from '../common/tenant/tenant-context.module'
+import { InventoryModule } from '../inventory/inventory.module'
 import { ShippingModule } from '../shipping/shipping.module'
 
 import { IdempotencyService } from './idempotency.service'
@@ -14,7 +15,12 @@ import { MobileScanService } from './mobile-scan.service'
 import { MobileSyncService } from './mobile-sync.service'
 
 @Module({
-  imports: [AuthModule, forwardRef(() => ShippingModule), TenantContextModule],
+  imports: [
+    AuthModule,
+    forwardRef(() => ShippingModule),
+    forwardRef(() => InventoryModule),
+    TenantContextModule,
+  ],
   controllers: [MobileController],
   providers: [
     MobileAuthService,

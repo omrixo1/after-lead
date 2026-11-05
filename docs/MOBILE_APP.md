@@ -64,8 +64,12 @@ Headers utiles : `Authorization`, `Idempotency-Key`, `X-Device-Id`, `X-Client-Id
 
 ## Warehouse layout (WMS floor plan)
 
-Web managers edit/publish the 2D plan (`wms.layout`). Staff mobile is **view + search + bin drawer** only (phase later).  
-Shared DTOs: `@afterlead/shared` → `warehouse-layout`. Web API today: `GET/POST inventory/wms/warehouses/:id/layout*`. Stable `/v1/wms/layout/...` read endpoints will mirror occupancy + bin detail when the live map ships.
+Web managers edit/publish the 2D plan (`wms.layout`) and use the **Live map** (occupancy heatmap, search, bin drawer, pick/putaway overlays, wave pick path). Staff mobile is **view + search + bin drawer**.  
+Shared DTOs: `@afterlead/shared` → `warehouse-layout` (+ occupancy types).  
+
+Web: `GET/POST inventory/wms/warehouses/:id/layout*` including `…/live`, `…/occupancy` (30s cache), `…/search`, `…/bins/:locationId`, `…/stream` (`stock.changed` SSE), `…/picks`, `…/putaway-suggestions`, `…/waves/:waveId/path`.  
+
+Staff: `GET /v1/wms/warehouses/:id/layout/{live,occupancy,search,bins/:locationId}`.
 
 ## Scan
 

@@ -31,6 +31,7 @@ export class WmsService {
     private readonly stock: StockService,
     private readonly stockLayers: StockLayerService,
     @Optional() private readonly activity?: ActivityLogService,
+    @Optional() private readonly stockEvents?: import('./stock-events.service').StockEventsService,
   ) {}
 
   async getTree(tenantId: string, warehouseId: string) {
@@ -220,7 +221,13 @@ export class WmsService {
         })
       }
 
-      return { ok: true as const, from: from.code, to: to.code, qty }
+      return { ok: true as const, from: from.code, to: to.code, qty, warehouseId: from.warehouseId }
+    }).then((result) => {
+      this.stockEvents?.notifyChanged(args.tenantId, result.warehouseId, [
+        args.fromLocationId,
+        args.toLocationId,
+      ])
+      return { ok: result.ok, from: result.from, to: result.to, qty: result.qty }
     })
   }
 
