@@ -5,6 +5,12 @@ import type Konva from 'konva'
 import { LAYOUT_STORAGE_KINDS, type LayoutElementDto, type LayoutPoint } from '@afterlead/shared'
 
 import { ElementGraphics } from '@/pages/wms/layout/designer/ElementGraphics'
+import {
+  RoomCadDraftOverlay,
+  RoomDimensionOverlay,
+} from '@/pages/wms/layout/designer/RoomCadLayer'
+import { snapDrawCursor } from '@/pages/wms/layout/designer/roomCad'
+import type { LengthUnit } from '@/pages/wms/layout/designer/units'
 import { aisleGaps, formatMeters, snapPoint, type SnapGuide } from '@/pages/wms/layout/designer/snap'
 import {
   cycleHit,
@@ -59,6 +65,20 @@ type Props = {
   floorPlan?: { opacity?: number; xM?: number; yM?: number; widthM?: number; heightM?: number; locked?: boolean } | null
   drawPoints: LayoutPoint[]
   onDrawPoints: (pts: LayoutPoint[]) => void
+  drawPreview: LayoutPoint | null
+  drawClosing: boolean
+  onDrawPreview: (state: {
+    point: LayoutPoint | null
+    closing: boolean
+    lengthM: number
+    angleDeg: number
+    screen: { x: number; y: number } | null
+  }) => void
+  ortho: boolean
+  freeAngle: boolean
+  cadUnit: LengthUnit
+  selectedWallEdge: number | null
+  onSelectWallEdge: (i: number | null) => void
   measurePts: LayoutPoint[]
   onMeasurePts: (pts: LayoutPoint[]) => void
   transformLabel: { text: string; x: number; y: number } | null
@@ -101,6 +121,14 @@ export function LayoutStage(props: Props) {
     floorPlan,
     drawPoints,
     onDrawPoints,
+    drawPreview,
+    drawClosing,
+    onDrawPreview,
+    ortho,
+    freeAngle,
+    cadUnit,
+    selectedWallEdge,
+    onSelectWallEdge,
     measurePts,
     onMeasurePts,
     transformLabel,
@@ -166,7 +194,27 @@ export function LayoutStage(props: Props) {
 
   const placeAt = (mx: number, my: number, shiftKey: boolean) => {
     if (!liveEdit) return
-    if (tool === 'area_poly' || tool === 'room') {
+    if (tool === 'room') {
+      const last = drawPoints[drawPoints.length - 1] ?? null
+      const first = drawPoints[0] ?? null
+      const snapped = snapDrawCursor(last, { x: mx, y: my }, {
+        ortho,
+        freeAngle: freeAngle || shiftKey,
+        first,
+        closeTolM: 0.35,
+        gridM,
+        snapGrid: snapOn && !last,
+      })
+      if (snapped.closing && drawPoints.length >= 3) {
+        finishPolygon()
+        onDrawPreview({ point: null, closing: false, lengthM: 0, angleDeg: 0, screen: null })
+        return
+      }
+      onDrawPoints([...drawPoints, snapped.point])
+      onDrawPreview({ point: null, closing: false, lengthM: 0, angleDeg: 0, screen: null })
+      return
+    }
+    if (tool === 'area_poly') {
       const snapped = snapPoint(mx, my, {
         gridM,
         disabled: !snapOn,
@@ -302,6 +350,37 @@ export function LayoutStage(props: Props) {
           const mx = (ptr.x - stagePos.x) / scale / PX_PER_M
           const my = (ptr.y - stagePos.y) / scale / PX_PER_M
           onCursorM({ x: mx, y: my })
+          if (tool === 'room' && liveEdit) {
+            const rect = stage.container().getBoundingClientRect()
+            const screen = { x: rect.left + ptr.x, y: rect.top + ptr.y }
+            const last = drawPoints[drawPoints.length - 1] ?? null
+            const first = drawPoints[0] ?? null
+            if (last) {
+              const snapped = snapDrawCursor(last, { x: mx, y: my }, {
+                ortho,
+                freeAngle: freeAngle || e.evt.shiftKey,
+                first,
+                closeTolM: 0.35,
+                gridM,
+                snapGrid: false,
+              })
+              onDrawPreview({
+                point: snapped.point,
+                closing: snapped.closing,
+                lengthM: snapped.lengthM,
+                angleDeg: snapped.angleDeg,
+                screen,
+              })
+            } else {
+              onDrawPreview({
+                point: null,
+                closing: false,
+                lengthM: 0,
+                angleDeg: 0,
+                screen,
+              })
+            }
+          }
           if (marqueeStart.current) {
             const s = marqueeStart.current
             setMarquee({ x: s.x, y: s.y, w: mx - s.x, h: my - s.y })
@@ -319,6 +398,10 @@ export function LayoutStage(props: Props) {
           if (tool !== 'select') {
             placeAt(mx, my, e.evt.shiftKey)
             return
+          }
+
+          if (!roomLocked && roomPoints.length >= 3) {
+            onSelectWallEdge(null)
           }
 
           marqueeStart.current = { x: mx, y: my, alt: e.evt.altKey }
@@ -369,9 +452,31 @@ export function LayoutStage(props: Props) {
             strokeWidth={3}
             listening={!roomLocked && liveEdit}
             onClick={() => {
-              if (!roomLocked) onSelectIds([])
+              if (!roomLocked) {
+                onSelectIds([])
+                onSelectWallEdge(null)
+              }
             }}
           />
+          {liveEdit && !roomLocked && roomPoints.length >= 3 && tool === 'select' ? (
+            <RoomDimensionOverlay
+              room={roomPoints}
+              unit={cadUnit}
+              selectedEdge={selectedWallEdge}
+              editing
+              onSelectEdge={(i) => {
+                onSelectIds([])
+                onSelectWallEdge(i)
+              }}
+            />
+          ) : roomPoints.length >= 3 ? (
+            <RoomDimensionOverlay
+              room={roomPoints}
+              unit={cadUnit}
+              selectedEdge={null}
+              editing={false}
+            />
+          ) : null}
           {gridLines}
           {[...elements]
             .filter((el) => visible.has(el.clientKey))
@@ -585,14 +690,24 @@ export function LayoutStage(props: Props) {
             />
           ) : null}
 
-          {drawPoints.length ? (
-            <Line
-              points={flatPoints(drawPoints, PX_PER_M)}
-              stroke="#f05a28"
-              strokeWidth={2}
-              dash={[6, 4]}
-              listening={false}
-            />
+          {tool === 'room' || (tool === 'area_poly' && drawPoints.length) ? (
+            tool === 'room' ? (
+              <RoomCadDraftOverlay
+                points={drawPoints}
+                preview={drawPreview}
+                closing={drawClosing}
+                unit={cadUnit}
+                showDims
+              />
+            ) : (
+              <Line
+                points={flatPoints(drawPoints, PX_PER_M)}
+                stroke="#f05a28"
+                strokeWidth={2}
+                dash={[6, 4]}
+                listening={false}
+              />
+            )
           ) : null}
 
           {measurePts.length >= 1 ? (

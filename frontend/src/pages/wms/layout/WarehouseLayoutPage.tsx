@@ -47,16 +47,34 @@ import {
   WarehouseSettingsPanel,
   DeleteElementButton,
 } from '@/pages/wms/layout/designer-chrome'
-import { ArrayDialog, nextAisleLetter } from '@/pages/wms/layout/designer/ArrayDialog'
+import { ArrayDialog } from '@/pages/wms/layout/designer/ArrayDialog'
 import { ContextToolbar } from '@/pages/wms/layout/designer/ContextToolbar'
 import { ElementGraphics } from '@/pages/wms/layout/designer/ElementGraphics'
 import { HistoryPanel } from '@/pages/wms/layout/designer/HistoryPanel'
 import { LayersPanel } from '@/pages/wms/layout/designer/LayersPanel'
 import { LayoutStage, PX_PER_M, RULER } from '@/pages/wms/layout/designer/LayoutStage'
 import { LeftToolbar } from '@/pages/wms/layout/designer/LeftToolbar'
+import { RoomDrawHud } from '@/pages/wms/layout/designer/RoomDrawHud'
+import { RoomShapeDialog } from '@/pages/wms/layout/designer/RoomShapeDialog'
+import {
+  RoomSummaryCard,
+  RoomWallInspector,
+} from '@/pages/wms/layout/designer/RoomWallInspector'
 import { StatusBar } from '@/pages/wms/layout/designer/StatusBar'
 import { DesignerTour, markTourDone, shouldShowTour } from '@/pages/wms/layout/designer/Tour'
 import { newClientKey } from '@/pages/wms/layout/designer/factory'
+import {
+  perimeterM,
+  pointFromPolar,
+} from '@/pages/wms/layout/designer/roomCad'
+import {
+  nextFreeAisleSequence,
+  rackDisplayName,
+} from '@/pages/wms/layout/designer/rackNaming'
+import {
+  DEFAULT_CAD,
+  type LengthUnit,
+} from '@/pages/wms/layout/designer/units'
 import {
   emptyDocument,
   useLabeledHistory,
@@ -138,6 +156,16 @@ export function WarehouseLayoutPage() {
   const [showGrid, setShowGrid] = useState(true)
   const [vertexModeKey, setVertexModeKey] = useState<string | null>(null)
   const [drawPoints, setDrawPoints] = useState<LayoutPoint[]>([])
+  const [drawPreview, setDrawPreview] = useState<LayoutPoint | null>(null)
+  const [drawClosing, setDrawClosing] = useState(false)
+  const [drawLenM, setDrawLenM] = useState(0)
+  const [drawAngDeg, setDrawAngDeg] = useState(0)
+  const [hudScreen, setHudScreen] = useState<{ x: number; y: number } | null>(null)
+  const [ortho, setOrtho] = useState(true)
+  const [freeAngle, setFreeAngle] = useState(false)
+  const [cadUnit, setCadUnit] = useState<LengthUnit>(DEFAULT_CAD.units)
+  const [showShapes, setShowShapes] = useState(false)
+  const [selectedWallEdge, setSelectedWallEdge] = useState<number | null>(null)
   const [measurePts, setMeasurePts] = useState<LayoutPoint[]>([])
   const [transformLabel, setTransformLabel] = useState<{
     text: string
@@ -205,7 +233,8 @@ export function WarehouseLayoutPage() {
   }, [occupancyBins])
 
   const setMode = useCallback(
-    (mode: 'design' | 'live') => {
+    (mode: 'design' | 'live' | '3d') => {
+      if (mode === '3d') return
       setViewMode(mode)
       setSearchParams(
         (prev) => {
@@ -218,6 +247,14 @@ export function WarehouseLayoutPage() {
     },
     [setSearchParams],
   )
+
+  const clearDrawPreview = useCallback(() => {
+    setDrawPreview(null)
+    setDrawClosing(false)
+    setDrawLenM(0)
+    setDrawAngDeg(0)
+    setHudScreen(null)
+  }, [])
 
   useEffect(() => {
     if (modeParam === 'design' || modeParam === 'live') setViewMode(modeParam)
@@ -273,6 +310,47 @@ export function WarehouseLayoutPage() {
       }))
     },
     [patchDoc],
+  )
+
+  const finishRoomPolygon = useCallback(() => {
+    if (drawPoints.length < 3) {
+      setDrawPoints([])
+      clearDrawPreview()
+      return
+    }
+    commitRoom('Edit room outline', drawPoints)
+    setDrawPoints([])
+    clearDrawPreview()
+    if (!stickyTool) setTool('select')
+  }, [drawPoints, commitRoom, clearDrawPreview, stickyTool])
+
+  const commitTypedWall = useCallback(
+    (meters: number, angleDeg?: number) => {
+      const ang = angleDeg ?? drawAngDeg
+      if (!drawPoints.length) {
+        const origin = cursorM ?? { x: 1, y: 1 }
+        const next = pointFromPolar(origin, meters, ang)
+        setDrawPoints([origin, next])
+        clearDrawPreview()
+        return
+      }
+      const last = drawPoints[drawPoints.length - 1]!
+      const next = pointFromPolar(last, meters, ang)
+      const first = drawPoints[0]!
+      const closing =
+        drawPoints.length >= 3 &&
+        Math.hypot(next.x - first.x, next.y - first.y) < 0.35
+      if (closing) {
+        commitRoom('Edit room outline', drawPoints)
+        setDrawPoints([])
+        clearDrawPreview()
+        if (!stickyTool) setTool('select')
+        return
+      }
+      setDrawPoints([...drawPoints, next])
+      clearDrawPreview()
+    },
+    [drawPoints, drawAngDeg, cursorM, clearDrawPreview, commitRoom, stickyTool],
   )
 
   // load
@@ -634,13 +712,25 @@ export function WarehouseLayoutPage() {
 
   const duplicateSelected = (offset?: { dx: number; dy: number }) => {
     const o = offset ?? dupOffsetRef.current
-    const copies = selected.map((src) => ({
-      ...structuredClone(src),
-      clientKey: newClientKey(),
-      x: src.x + o.dx,
-      y: src.y + o.dy,
-      locationMap: null,
-    }))
+    let working = [...elements]
+    const copies: LayoutElementDto[] = []
+    for (const src of selected) {
+      const copy = {
+        ...structuredClone(src),
+        clientKey: newClientKey(),
+        x: src.x + o.dx,
+        y: src.y + o.dy,
+        locationMap: null,
+      }
+      if (LAYOUT_STORAGE_KINDS.includes(src.kind as never)) {
+        const letters = nextFreeAisleSequence(working, 'A', 1)
+        const letter = letters[0] ?? 'A'
+        copy.name = rackDisplayName(letter)
+        copy.config = { ...(copy.config as Record<string, unknown>), aisle: letter }
+      }
+      copies.push(copy)
+      working = [...working, copy]
+    }
     commitElements('Duplicate', [...elements, ...copies])
     setSelectedIds(copies.map((c) => c.clientKey))
   }
@@ -667,21 +757,19 @@ export function WarehouseLayoutPage() {
 
   const runArray = (opts: { count: number; spacingM: number }) => {
     if (!primary || !LAYOUT_STORAGE_KINDS.includes(primary.kind as never)) return
-    const copies: LayoutElementDto[] = []
     const aisle0 = String((primary.config as Record<string, unknown>)?.aisle ?? 'A')
-    for (let i = 1; i <= opts.count; i++) {
-      copies.push({
-        ...structuredClone(primary),
-        clientKey: newClientKey('rack'),
-        name: `${primary.name || 'Rack'} ${nextAisleLetter(aisle0, i)}`,
-        y: primary.y + i * (primary.height + opts.spacingM),
-        locationMap: null,
-        config: {
-          ...(primary.config as Record<string, unknown>),
-          aisle: nextAisleLetter(aisle0, i),
-        },
-      })
-    }
+    const letters = nextFreeAisleSequence(elements, aisle0, opts.count)
+    const copies: LayoutElementDto[] = letters.map((letter, i) => ({
+      ...structuredClone(primary),
+      clientKey: newClientKey('rack'),
+      name: rackDisplayName(letter),
+      y: primary.y + (i + 1) * (primary.height + opts.spacingM),
+      locationMap: null,
+      config: {
+        ...(primary.config as Record<string, unknown>),
+        aisle: letter,
+      },
+    }))
     commitElements(`Array ×${opts.count}`, [...elements, ...copies])
     setShowArray(false)
   }
@@ -703,20 +791,35 @@ export function WarehouseLayoutPage() {
 
       if (ev.key === 'Escape') {
         setDrawPoints([])
+        clearDrawPreview()
         setMeasurePts([])
         setVertexModeKey(null)
         setSelectedIds([])
+        setSelectedWallEdge(null)
+        setShowShapes(false)
         setTool('select')
         setStickyTool(false)
         return
       }
-      if (ev.key === 'Shift') setStickyTool(true)
+      if (ev.key === 'F8') {
+        ev.preventDefault()
+        setOrtho((o) => !o)
+        return
+      }
+      if (ev.key === 'Shift') {
+        setStickyTool(true)
+        setFreeAngle(true)
+      }
       if (ev.key === 'Enter' && primary?.kind === 'ZONE') {
         setVertexModeKey(primary.clientKey)
         return
       }
-      if (ev.key === 'Enter' && (tool === 'room' || tool === 'area_poly') && drawPoints.length >= 3) {
-        // finish via LayoutStage dblclick path — synthesize
+      if (ev.key === 'Enter' && tool === 'room' && drawPoints.length >= 3) {
+        ev.preventDefault()
+        finishRoomPolygon()
+        return
+      }
+      if (ev.key === 'Enter' && tool === 'area_poly' && drawPoints.length >= 3) {
         return
       }
 
@@ -805,7 +908,10 @@ export function WarehouseLayoutPage() {
       }
     }
     const onUp = (ev: KeyboardEvent) => {
-      if (ev.key === 'Shift') setStickyTool(false)
+      if (ev.key === 'Shift') {
+        setStickyTool(false)
+        setFreeAngle(false)
+      }
     }
     window.addEventListener('keydown', onKey)
     window.addEventListener('keyup', onUp)
@@ -929,7 +1035,18 @@ export function WarehouseLayoutPage() {
             onTool={(t) => {
               setTool(t)
               setDrawPoints([])
+              clearDrawPreview()
               setMeasurePts([])
+              setSelectedWallEdge(null)
+              if (t === 'room') {
+                setShowShapes(true)
+                const host = canvasHostRef.current?.getBoundingClientRect()
+                setHudScreen(
+                  host
+                    ? { x: host.left + host.width / 2, y: host.top + 80 }
+                    : { x: 320, y: 160 },
+                )
+              }
               if (t !== 'select') setVertexModeKey(null)
             }}
           />
@@ -1009,6 +1126,20 @@ export function WarehouseLayoutPage() {
               floorPlan={floorPlan}
               drawPoints={drawPoints}
               onDrawPoints={setDrawPoints}
+              drawPreview={drawPreview}
+              drawClosing={drawClosing}
+              onDrawPreview={(s) => {
+                setDrawPreview(s.point)
+                setDrawClosing(s.closing)
+                setDrawLenM(s.lengthM)
+                setDrawAngDeg(s.angleDeg)
+                setHudScreen(s.screen)
+              }}
+              ortho={ortho}
+              freeAngle={freeAngle}
+              cadUnit={cadUnit}
+              selectedWallEdge={selectedWallEdge}
+              onSelectWallEdge={setSelectedWallEdge}
               measurePts={measurePts}
               onMeasurePts={setMeasurePts}
               transformLabel={transformLabel}
@@ -1076,6 +1207,31 @@ export function WarehouseLayoutPage() {
               onDelete={() => void tryDeleteSelected()}
             />
           ) : null}
+
+          <RoomDrawHud
+            visible={viewMode === 'design' && tool === 'room' && liveEdit}
+            screenPos={hudScreen}
+            lengthM={drawLenM}
+            angleDeg={drawAngDeg}
+            unit={cadUnit}
+            ortho={ortho}
+            canClose={drawPoints.length >= 3}
+            runningPerimeterM={perimeterM(drawPoints) + (drawPreview && drawPoints.length ? drawLenM : 0)}
+            pointCount={drawPoints.length}
+            onOrtho={setOrtho}
+            onLengthCommit={(m) => commitTypedWall(m)}
+            onAngleCommit={(deg) => {
+              setDrawAngDeg(deg)
+              if (drawLenM > 0.001) commitTypedWall(drawLenM, deg)
+            }}
+            onCloseShape={finishRoomPolygon}
+            onOpenShapes={() => setShowShapes(true)}
+            onCancel={() => {
+              setDrawPoints([])
+              clearDrawPreview()
+              setTool('select')
+            }}
+          />
         </div>
 
         {rightOpen ? (
@@ -1159,6 +1315,37 @@ export function WarehouseLayoutPage() {
                         onCapacity={setDefaultBinCapacity}
                         canEdit={canEdit}
                       />
+                      <label className="mb-2 block text-[12px] text-[var(--settings-body)]">
+                        Drawing units
+                        <select
+                          disabled={!canEdit}
+                          value={cadUnit}
+                          onChange={(e) => setCadUnit(e.target.value as LengthUnit)}
+                          className="mt-1 h-8 w-full rounded-md border border-[var(--settings-border)] px-2 text-[12px]"
+                        >
+                          <option value="m">Meters (m)</option>
+                          <option value="cm">Centimeters (cm)</option>
+                          <option value="mm">Millimeters (mm)</option>
+                        </select>
+                      </label>
+                      {roomPoints.length >= 3 ? (
+                        <RoomSummaryCard room={roomPoints} unit={cadUnit} />
+                      ) : null}
+                      {selectedWallEdge != null && roomPoints.length >= 3 ? (
+                        <RoomWallInspector
+                          room={roomPoints}
+                          edgeIndex={selectedWallEdge}
+                          unit={cadUnit}
+                          canEdit={liveEdit}
+                          onCommitRoom={commitRoom}
+                          onAddDoor={(el) => {
+                            commitElements('Add door on wall', [...elements, el])
+                            setSelectedIds([el.clientKey])
+                            setSelectedWallEdge(null)
+                          }}
+                          onClear={() => setSelectedWallEdge(null)}
+                        />
+                      ) : null}
                       {primary ? (
                         <>
                           <InspectorSection title="General">
@@ -1359,13 +1546,27 @@ export function WarehouseLayoutPage() {
           onConfirm={runArray}
         />
       ) : null}
+      {showShapes ? (
+        <RoomShapeDialog
+          unit={cadUnit}
+          onClose={() => setShowShapes(false)}
+          onApply={(pts) => {
+            commitRoom('Ready room shape', pts)
+            setDrawPoints([])
+            clearDrawPreview()
+            setTool('select')
+            setSelectedWallEdge(null)
+          }}
+        />
+      ) : null}
       {shortcutsOpen ? (
         <div className="fixed bottom-12 end-4 z-40 w-64 rounded-xl border border-[var(--settings-border)] bg-[var(--card-bg)] p-3 text-[12px] shadow-xl">
           <p className="font-semibold">Shortcuts</p>
           <ul className="mt-2 space-y-1 text-[var(--settings-body)]">
             <li>V Select · H Pan · Space temp pan</li>
             <li>R Rack · A Area · E Entrance · M Measure</li>
-            <li>Esc cancel · Enter vertex mode</li>
+            <li>Esc cancel · Enter close room / vertex mode</li>
+            <li>F8 ortho · Room tool → Shapes for L / U / T</li>
             <li>⌘D duplicate · ⌘A select all</li>
             <li>Arrows nudge · Shift 1 m</li>
           </ul>
