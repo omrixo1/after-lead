@@ -95,6 +95,63 @@ export class WarehouseLayoutService {
     return { layout, draft, published, history }
   }
 
+  async saveDraft(
+    tenantId: string,
+    warehouseId: string,
+    args: {
+      snapshot: LayoutSnapshot
+      namingRule?: string
+      widthM?: number
+      heightM?: number
+      actorUserId?: string
+    },
+  ) {
+    const layout = await this.ensureLayout(tenantId, warehouseId, args.actorUserId)
+    if (!layout.draftVersionId) {
+      throw new BadRequestException('No draft version')
+    }
+    const namingRule = (args.namingRule?.trim() || layout.namingRule || DEFAULT_LAYOUT_NAMING_RULE)
+    const widthM = args.widthM != null && args.widthM > 1 ? args.widthM : layout.widthM
+    const heightM = args.heightM != null && args.heightM > 1 ? args.heightM : layout.heightM
+    const snapshot = args.snapshot ?? { elements: [] }
+
+    await this.prisma.$transaction(async (tx) => {
+      await tx.warehouseLayout.update({
+        where: { id: layout.id },
+        data: { namingRule, widthM, heightM },
+      })
+      await tx.warehouseLayoutVersion.update({
+        where: { id: layout.draftVersionId! },
+        data: {
+          snapshot: snapshot as unknown as Prisma.InputJsonValue,
+          status: 'DRAFT',
+        },
+      })
+      // Replace denormalized elements for the draft version
+      await tx.warehouseLayoutElement.deleteMany({ where: { versionId: layout.draftVersionId! } })
+      const rows = (snapshot.elements ?? []).map((el, idx) => ({
+        versionId: layout.draftVersionId!,
+        clientKey: el.clientKey || `el-${idx}`,
+        kind: el.kind,
+        zoneType: el.zoneType ?? null,
+        name: el.name ?? null,
+        x: el.x,
+        y: el.y,
+        width: el.width,
+        height: el.height,
+        rotationDeg: el.rotationDeg ?? 0,
+        zIndex: el.zIndex ?? 0,
+        config: (el.config ?? {}) as Prisma.InputJsonValue,
+        locationMap: (el.locationMap ?? undefined) as Prisma.InputJsonValue | undefined,
+      }))
+      if (rows.length) {
+        await tx.warehouseLayoutElement.createMany({ data: rows })
+      }
+    })
+
+    return this.getLayoutBundle(tenantId, warehouseId)
+  }
+
   /** Preview codes that would be created/updated from a snapshot (no write). */
   previewGeneration(
     snapshot: LayoutSnapshot,

@@ -4,6 +4,7 @@ import {
   ArrowDown,
   ArrowUp,
   Building2,
+  LayoutGrid,
   Loader2,
   Pencil,
   Plus,
@@ -444,6 +445,20 @@ export function LocationsPage() {
             </ul>
           </div>
           <div className="min-h-0 min-w-0">
+            {selectedWh && selectedWh.kind !== 'EXTERNAL_FULFILLMENT' ? (
+              <div className="mb-2 flex justify-end">
+                <Link
+                  to={`/app/wms/warehouses/${selectedWh.id}/layout`}
+                  className={cn(
+                    'inline-flex h-8 items-center gap-1.5 rounded-md border border-neutral-300 px-2.5 text-[12px] font-medium',
+                    'text-neutral-800 hover:bg-neutral-50 dark:border-neutral-600 dark:text-neutral-100 dark:hover:bg-neutral-800',
+                  )}
+                >
+                  <LayoutGrid className="size-3.5" />
+                  {t('wms.layout.open')}
+                </Link>
+              </div>
+            ) : null}
             <WmsLocationsPanel warehouse={selectedWh} />
           </div>
         </div>

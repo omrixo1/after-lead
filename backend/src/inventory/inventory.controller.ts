@@ -7,6 +7,7 @@ import {
   Param,
   Patch,
   Post,
+  Put,
   Query,
   Req,
   Res,
@@ -126,6 +127,33 @@ export class InventoryController {
   async wmsLayoutGet(@Req() req: AuthedRequest, @Param('warehouseId') warehouseId: string) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
     return this.warehouseLayout.getLayoutBundle(tenantId, warehouseId)
+  }
+
+  @RequirePermission('wms.layout')
+  @Put('wms/warehouses/:warehouseId/layout/draft')
+  @TenantRoles(...MANAGERS)
+  async wmsLayoutSaveDraft(
+    @Req() req: AuthedRequest,
+    @Param('warehouseId') warehouseId: string,
+    @Body()
+    body: {
+      snapshot: LayoutSnapshot
+      namingRule?: string
+      widthM?: number
+      heightM?: number
+    },
+  ) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    if (!body?.snapshot || !Array.isArray(body.snapshot.elements)) {
+      throw new BadRequestException('snapshot.elements required')
+    }
+    return this.warehouseLayout.saveDraft(tenantId, warehouseId, {
+      snapshot: body.snapshot,
+      namingRule: body.namingRule,
+      widthM: body.widthM,
+      heightM: body.heightM,
+      actorUserId: req.user.sub,
+    })
   }
 
   @RequirePermission('wms.layout')

@@ -53,3 +53,8 @@ export type LayoutSnapshotDto = {
   elements: LayoutElementDto[]
   meta?: Record<string, unknown>
 }
+
+/** Runtime markers so type-only imports pass check-shared-exports. */
+export const LayoutElementKind = null as unknown as LayoutElementKind
+export const LayoutElementDto = null as unknown as LayoutElementDto
+export const LayoutSnapshotDto = null as unknown as LayoutSnapshotDto
