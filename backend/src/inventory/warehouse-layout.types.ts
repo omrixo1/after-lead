@@ -16,12 +16,22 @@ export function isStorageElementKind(kind: string): kind is StorageElementKind {
   return (STORAGE_ELEMENT_KINDS as readonly string[]).includes(kind)
 }
 
-/** Zones required before publish (receiving / packing / shipping). */
-export const REQUIRED_LAYOUT_ZONE_TYPES: WarehouseZoneType[] = [
-  'RECEIVING',
-  'PACKING',
-  'SHIPPING',
-]
+/**
+ * Storage-only designer: no operational zones required to publish.
+ * WarehouseZoneType enum values stay in the DB for existing location rows.
+ */
+export const REQUIRED_LAYOUT_ZONE_TYPES: WarehouseZoneType[] = []
+
+/** DOOR + config.role — origin for putaway suggestions and pick paths. */
+export const LAYOUT_ENTRANCE_ROLE = 'ENTRANCE' as const
+
+export function isLayoutEntranceMarker(el: {
+  kind: string
+  config?: Record<string, unknown> | null
+}): boolean {
+  const cfg = (el.config ?? {}) as Record<string, unknown>
+  return el.kind === 'DOOR' && cfg.role === LAYOUT_ENTRANCE_ROLE
+}
 
 /** Letter used in {zone} token when generating codes. */
 export const ZONE_CODE_LETTER: Partial<Record<WarehouseZoneType, string>> = {
@@ -107,6 +117,7 @@ export type LayoutValidationIssue = {
     | 'STORAGE_OUTSIDE_ZONE'
     | 'DUPLICATE_CODE'
     | 'MISSING_ZONE'
+    | 'MISSING_ENTRANCE'
     | 'INVALID_GEOMETRY'
     | 'INVALID_RACK_CONFIG'
     | 'EMPTY_AISLE'

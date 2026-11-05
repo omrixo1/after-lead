@@ -43,7 +43,22 @@ export const LAYOUT_STRUCTURE_KINDS = ['WALL', 'DOOR', 'COLUMN', 'NO_GO'] as con
 
 export const LAYOUT_ZONE_KINDS = ['ZONE'] as const
 
-export const REQUIRED_LAYOUT_ZONE_TYPES = ['RECEIVING', 'PACKING', 'SHIPPING'] as const
+/**
+ * Operational zones are no longer required to publish (storage-only designer).
+ * Enum values remain in the DB; the UI converts legacy zones to STORAGE on load.
+ */
+export const REQUIRED_LAYOUT_ZONE_TYPES = [] as const
+
+/** config.role on a DOOR element — putaway / pick-path origin. */
+export const LAYOUT_ENTRANCE_ROLE = 'ENTRANCE' as const
+
+export function isLayoutEntranceMarker(el: {
+  kind: string
+  config?: Record<string, unknown> | null
+}): boolean {
+  const cfg = (el.config ?? {}) as Record<string, unknown>
+  return el.kind === 'DOOR' && cfg.role === LAYOUT_ENTRANCE_ROLE
+}
 
 export type LayoutElementKind =
   | (typeof LAYOUT_STRUCTURE_KINDS)[number]

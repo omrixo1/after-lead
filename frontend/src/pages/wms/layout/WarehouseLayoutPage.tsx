@@ -5,7 +5,9 @@ import type Konva from 'konva'
 
 import {
   DEFAULT_LAYOUT_NAMING_RULE,
+  LAYOUT_ENTRANCE_ROLE,
   LAYOUT_STORAGE_KINDS,
+  isLayoutEntranceMarker,
   pointsBounds,
   polygonAreaM2,
   type LayoutElementDto,
@@ -50,8 +52,10 @@ import {
   occupancyByLocation,
 } from '@/pages/wms/layout/live-occupancy'
 import {
-  ZONE_TYPES,
+  DESIGNER_ZONE_TYPE,
   buildPaletteItems,
+  isEntranceMarker,
+  normalizeLayoutElementsForDesigner,
   type PaletteItem,
 } from '@/pages/wms/layout/layout-palette-items'
 import {
@@ -269,7 +273,7 @@ export function WarehouseLayoutPage() {
           const room = roomFromMeta(meta, bundle.layout.widthM, bundle.layout.heightM)
           setRoomPoints(room)
           setFloorPlan((meta.floorPlan as LayoutFloorPlanMeta | null | undefined) ?? null)
-          const els = (snap?.elements ?? []).map((e) =>
+          const els = normalizeLayoutElementsForDesigner(snap?.elements ?? []).map((e) =>
             e.kind === 'ZONE' ? ensureZonePoints(e) : e,
           )
           replaceWithoutHistory(els)
@@ -422,7 +426,7 @@ export function WarehouseLayoutPage() {
       floorPlan: floorPlan ?? null,
     }
     return {
-      snapshot: { elements, meta },
+      snapshot: { elements: normalizeLayoutElementsForDesigner(elements), meta },
       namingRule,
       widthM: Math.max(widthM, Math.ceil(bounds.x + bounds.width) || widthM),
       heightM: Math.max(heightM, Math.ceil(bounds.y + bounds.height) || heightM),
@@ -582,18 +586,21 @@ export function WarehouseLayoutPage() {
     (item: PaletteItem, at?: { x: number; y: number }) => {
       const x = at?.x ?? snap(Math.max(0, widthM / 2 - item.defaultW / 2))
       const y = at?.y ?? snap(Math.max(0, heightM / 2 - item.defaultH / 2))
+      const isStorage = LAYOUT_STORAGE_KINDS.includes(
+        item.kind as (typeof LAYOUT_STORAGE_KINDS)[number],
+      )
       let el: LayoutElementDto = {
         clientKey: newKey(),
         kind: item.kind,
-        zoneType: item.zoneType ?? (item.kind === 'ZONE' ? 'STORAGE' : null),
+        zoneType: item.zoneType ?? (item.kind === 'ZONE' ? DESIGNER_ZONE_TYPE : null),
         name: item.label,
         x,
         y,
         width: item.defaultW,
         height: item.defaultH,
         rotationDeg: 0,
-        zIndex: item.kind === 'ZONE' ? 0 : 2,
-        config: LAYOUT_STORAGE_KINDS.includes(item.kind as (typeof LAYOUT_STORAGE_KINDS)[number])
+        zIndex: item.kind === 'ZONE' ? 0 : item.entrance ? 3 : 2,
+        config: isStorage
           ? {
               aisle: 'A',
               bayCount: item.kind === 'FLOOR_BULK' ? 1 : 4,
@@ -602,7 +609,11 @@ export function WarehouseLayoutPage() {
               pickable: true,
               capacity: defaultBinCapacity,
             }
-          : {},
+          : item.entrance
+            ? { role: LAYOUT_ENTRANCE_ROLE }
+            : item.kind === 'ZONE'
+              ? { color: item.defaultColor ?? 'rgba(16, 185, 129, 0.2)' }
+              : {},
       }
       if (item.kind === 'ZONE') el = ensureZonePoints(el)
       setElements((prev) => [...prev, el])
@@ -912,12 +923,8 @@ export function WarehouseLayoutPage() {
                 value={zoneFilter}
                 onChange={(e) => setZoneFilter(e.target.value)}
               >
-                <option value="ALL">All zones</option>
-                {ZONE_TYPES.map((z) => (
-                  <option key={z} value={z}>
-                    {z}
-                  </option>
-                ))}
+                <option value="ALL">All areas</option>
+                <option value="STORAGE">Storage area</option>
               </select>
             </label>
             <label className="mt-3 block text-[12px] text-[var(--settings-body)]">
@@ -1757,23 +1764,44 @@ export function WarehouseLayoutPage() {
                           onChange={(e) => updatePrimary({ name: e.target.value })}
                         />
                       </label>
-                      {primary.kind === 'ZONE' ||
-                      LAYOUT_STORAGE_KINDS.includes(primary.kind as never) ? (
+                      {primary.kind === 'ZONE' ? (
                         <label className="block text-[12px] text-[var(--settings-body)]">
-                          Zone type
-                          <select
-                            className="mt-1 h-8 w-full rounded-md border border-[var(--settings-border)] px-2 text-[12px]"
-                            value={primary.zoneType ?? 'STORAGE'}
+                          Color
+                          <input
+                            type="color"
+                            className="mt-1 h-8 w-full cursor-pointer rounded-md border border-[var(--settings-border)] bg-[var(--settings-surface)] px-1"
                             disabled={!canEdit}
-                            onChange={(e) => updatePrimary({ zoneType: e.target.value })}
-                          >
-                            {ZONE_TYPES.map((z) => (
-                              <option key={z} value={z}>
-                                {z}
-                              </option>
-                            ))}
-                          </select>
+                            value={(() => {
+                              const raw = String(
+                                (primary.config as Record<string, unknown> | undefined)?.color ??
+                                  '#10b981',
+                              )
+                              const m = raw.match(/rgba?\((\d+),\s*(\d+),\s*(\d+)/)
+                              if (!m) return '#10b981'
+                              return `#${[m[1], m[2], m[3]]
+                                .map((n) => Number(n).toString(16).padStart(2, '0'))
+                                .join('')}`
+                            })()}
+                            onChange={(e) => {
+                              const hex = e.target.value
+                              const r = parseInt(hex.slice(1, 3), 16)
+                              const g = parseInt(hex.slice(3, 5), 16)
+                              const b = parseInt(hex.slice(5, 7), 16)
+                              updatePrimary({
+                                zoneType: DESIGNER_ZONE_TYPE,
+                                config: {
+                                  ...(primary.config as Record<string, unknown>),
+                                  color: `rgba(${r}, ${g}, ${b}, 0.2)`,
+                                },
+                              })
+                            }}
+                          />
                         </label>
+                      ) : null}
+                      {isEntranceMarker(primary) || isLayoutEntranceMarker(primary) ? (
+                        <p className="text-[11px] text-[var(--settings-body)]">
+                          Entrance / dock — origin for putaway suggestions and pick paths.
+                        </p>
                       ) : null}
                     </InspectorSection>
                     <InspectorSection title="Dimensions">

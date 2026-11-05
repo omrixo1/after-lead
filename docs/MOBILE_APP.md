@@ -64,8 +64,10 @@ Headers utiles : `Authorization`, `Idempotency-Key`, `X-Device-Id`, `X-Client-Id
 
 ## Warehouse layout (WMS floor plan)
 
-Web managers edit/publish the 2D plan (`wms.layout`) and use the **Live map** (occupancy heatmap, search, bin drawer, pick/putaway overlays, wave pick path). Staff mobile is **view + search + bin drawer**.  
+Web managers edit/publish the **storage-only** 2D plan (`wms.layout`) — room outline, Storage areas, racks/bins, structure, and an **Entrance / dock** marker (putaway + pick-path origin). Operational zones (Receiving/QC/Picking/Packing/Shipping/…) stay in the DB enum for existing location rows but are hidden in the designer (converted to Storage area on load). Use the **Live map** for occupancy heatmap, search, bin drawer, pick/putaway overlays, wave pick path. Staff mobile is **view + search + bin drawer**.  
 Shared DTOs: `@afterlead/shared` → `warehouse-layout` (+ occupancy types).  
+
+Publish requires ≥1 Entrance/dock. Do **not** publish test layouts on real tenants — use a demo tenant for screenshots.
 
 Web: `GET/POST inventory/wms/warehouses/:id/layout*` including `…/live`, `…/occupancy` (30s cache), `…/search`, `…/bins/:locationId`, `…/stream` (`stock.changed` SSE), `…/picks`, `…/putaway-suggestions`, `…/waves/:waveId/path`.  
 

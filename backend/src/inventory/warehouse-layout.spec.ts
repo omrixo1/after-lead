@@ -86,49 +86,33 @@ describe('warehouse-layout generate', () => {
 })
 
 describe('warehouse-layout validate', () => {
+  function entrance(x = 0.2, y = 0.2) {
+    return {
+      clientKey: 'ent-1',
+      kind: 'DOOR' as const,
+      name: 'Entrance / dock',
+      x,
+      y,
+      width: 0.8,
+      height: 0.8,
+      config: { role: 'ENTRANCE' },
+    }
+  }
+
   function baseValid(): LayoutSnapshot {
     return {
       elements: [
-        {
-          clientKey: 'z-recv',
-          kind: 'ZONE',
-          zoneType: 'RECEIVING',
-          name: 'Recv',
-          x: 0,
-          y: 0,
-          width: 5,
-          height: 5,
-        },
-        {
-          clientKey: 'z-pack',
-          kind: 'ZONE',
-          zoneType: 'PACKING',
-          name: 'Pack',
-          x: 5,
-          y: 0,
-          width: 5,
-          height: 5,
-        },
-        {
-          clientKey: 'z-ship',
-          kind: 'ZONE',
-          zoneType: 'SHIPPING',
-          name: 'Ship',
-          x: 10,
-          y: 0,
-          width: 5,
-          height: 5,
-        },
         {
           clientKey: 'z-store',
           kind: 'ZONE',
           zoneType: 'STORAGE',
           name: 'Store',
           x: 0,
-          y: 5,
+          y: 0,
           width: 15,
-          height: 10,
+          height: 15,
         },
+        entrance(0.1, 7),
         {
           clientKey: 'rack-1',
           kind: 'RACK',
@@ -150,6 +134,27 @@ describe('warehouse-layout validate', () => {
     expect(result.generated).toHaveLength(1)
   })
 
+  it('accepts storage directly in the room without a Storage area', () => {
+    const snap: LayoutSnapshot = {
+      elements: [
+        entrance(),
+        {
+          clientKey: 'rack-1',
+          kind: 'RACK',
+          zoneType: 'STORAGE',
+          name: 'R1',
+          x: 1,
+          y: 1,
+          width: 3,
+          height: 1,
+          config: { aisle: 'A', bayCount: 1, levelCount: 1, positionsPerLevel: 1 },
+        },
+      ],
+    }
+    const result = validateLayoutSnapshot(snap)
+    expect(result.ok).toBe(true)
+  })
+
   it('accepts L-room + triangle zone + rotated rack', () => {
     const snap: LayoutSnapshot = {
       meta: {
@@ -166,20 +171,20 @@ describe('warehouse-layout validate', () => {
       },
       elements: [
         {
-          clientKey: 'z-recv',
+          clientKey: 'z-store',
           kind: 'ZONE',
-          zoneType: 'RECEIVING',
-          name: 'Recv',
+          zoneType: 'STORAGE',
+          name: 'Store',
           x: 0.5,
-          y: 0.5,
-          width: 4,
+          y: 4,
+          width: 8,
           height: 3,
         },
         {
-          clientKey: 'z-pack',
+          clientKey: 'z-tri',
           kind: 'ZONE',
-          zoneType: 'PACKING',
-          name: 'Pack',
+          zoneType: 'STORAGE',
+          name: 'Triangle',
           x: 11,
           y: 0.5,
           width: 8,
@@ -190,26 +195,7 @@ describe('warehouse-layout validate', () => {
             { x: 11, y: 6.5 },
           ],
         },
-        {
-          clientKey: 'z-ship',
-          kind: 'ZONE',
-          zoneType: 'SHIPPING',
-          name: 'Ship',
-          x: 0.5,
-          y: 9,
-          width: 4,
-          height: 4,
-        },
-        {
-          clientKey: 'z-store',
-          kind: 'ZONE',
-          zoneType: 'STORAGE',
-          name: 'Store',
-          x: 0.5,
-          y: 4,
-          width: 8,
-          height: 3,
-        },
+        entrance(0.2, 7.2),
         {
           clientKey: 'rack-rot',
           kind: 'RACK',
@@ -273,24 +259,7 @@ describe('warehouse-layout validate', () => {
     expect(result.issues.some((i) => i.code === 'OVERLAP')).toBe(true)
   })
 
-  it('flags storage outside zone', () => {
-    const snap = baseValid()
-    snap.elements.push({
-      clientKey: 'rack-out',
-      kind: 'RACK',
-      zoneType: 'STORAGE',
-      name: 'Out',
-      x: 100,
-      y: 100,
-      width: 2,
-      height: 1,
-      config: { aisle: 'Z', bayCount: 1, levelCount: 1, positionsPerLevel: 1 },
-    })
-    const result = validateLayoutSnapshot(snap)
-    expect(result.issues.some((i) => i.code === 'STORAGE_OUTSIDE_ZONE')).toBe(true)
-  })
-
-  it('flags missing required zones', () => {
+  it('flags missing entrance on publish', () => {
     const snap: LayoutSnapshot = {
       elements: [
         {
@@ -302,10 +271,26 @@ describe('warehouse-layout validate', () => {
           width: 10,
           height: 10,
         },
+        {
+          clientKey: 'rack-1',
+          kind: 'RACK',
+          zoneType: 'STORAGE',
+          x: 1,
+          y: 1,
+          width: 2,
+          height: 1,
+          config: { aisle: 'A', bayCount: 1, levelCount: 1, positionsPerLevel: 1 },
+        },
       ],
     }
     const result = validateLayoutSnapshot(snap)
-    expect(result.issues.filter((i) => i.code === 'MISSING_ZONE').length).toBe(3)
+    expect(result.issues.some((i) => i.code === 'MISSING_ENTRANCE')).toBe(true)
+  })
+
+  it('does not require operational zones', () => {
+    const snap = baseValid()
+    const result = validateLayoutSnapshot(snap)
+    expect(result.issues.filter((i) => i.code === 'MISSING_ZONE').length).toBe(0)
   })
 
   it('flags duplicate codes across racks sharing aisle/config', () => {

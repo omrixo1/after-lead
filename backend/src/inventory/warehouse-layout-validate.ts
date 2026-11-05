@@ -3,6 +3,7 @@ import type { WarehouseZoneType } from '@prisma/client'
 import { generateLocationsFromSnapshot } from './warehouse-layout-generate'
 import {
   DEFAULT_LAYOUT_NAMING_RULE,
+  isLayoutEntranceMarker,
   isStorageElementKind,
   REQUIRED_LAYOUT_ZONE_TYPES,
   type LayoutElementDto,
@@ -128,16 +129,10 @@ function doorOnWall(door: LayoutElementDto, room: LayoutPoint[], maxDistM = 0.35
 function storageInsideZone(storage: LayoutElementDto, zones: LayoutElementDto[]): boolean {
   const poly = elementPoly(storage)
   const c = centroid(poly)
-  const want = storage.zoneType ?? null
   for (const z of zones) {
-    if (want && z.zoneType && z.zoneType !== want) continue
     const zp = elementPoly(z)
     if (pointInPolygon(c.x, c.y, zp) && polygonFullyInside(poly, zp)) return true
-    // Center-in is enough for publish (rotated racks near edges)
     if (pointInPolygon(c.x, c.y, zp)) return true
-  }
-  if (!want) {
-    return zones.some((z) => pointInPolygon(c.x, c.y, elementPoly(z)))
   }
   return false
 }
@@ -164,15 +159,19 @@ function defaultRoom(snapshot: LayoutSnapshot): LayoutPoint[] {
 /**
  * Validate a draft snapshot for publish readiness + unique generated codes.
  * Pure (no DB). Supports polygonal rooms/zones and rotated storage.
+ * Storage-only designer: operational zones are not required; ≥1 Entrance/dock is.
  */
 export function validateLayoutSnapshot(
   snapshot: LayoutSnapshot,
   namingRule: string = DEFAULT_LAYOUT_NAMING_RULE,
-  opts?: { requireOperationalZones?: boolean },
+  opts?: { requireOperationalZones?: boolean; requireEntrance?: boolean },
 ): LayoutValidationResult {
   const issues: LayoutValidationIssue[] = []
   const elements = snapshot.elements ?? []
-  const requireZones = opts?.requireOperationalZones !== false
+  // Storage-only: operational zones never required by default.
+  // Entrance/dock is required for publish (default true); preview passes false.
+  const entranceRequired = opts?.requireEntrance ?? true
+  const zonesRequired = opts?.requireOperationalZones ?? false
   const room = defaultRoom(snapshot)
 
   for (const el of elements) {
@@ -186,11 +185,14 @@ export function validateLayoutSnapshot(
   }
 
   const zones = elements.filter((e) => e.kind === 'ZONE' && validRect(e))
+  const storageZones = zones.filter((z) => !z.zoneType || z.zoneType === 'STORAGE')
   const storage = elements.filter((e) => isStorageElementKind(e.kind) && validRect(e))
   const blockers = elements.filter(
     (e) => (e.kind === 'COLUMN' || e.kind === 'NO_GO') && validRect(e),
   )
   const doors = elements.filter((e) => e.kind === 'DOOR' && validRect(e))
+  const entrances = elements.filter((e) => isLayoutEntranceMarker(e) && validRect(e))
+  const wallDoors = doors.filter((d) => !isLayoutEntranceMarker(d))
 
   for (const z of zones) {
     const poly = elementPoly(z)
@@ -241,17 +243,22 @@ export function validateLayoutSnapshot(
     }
   }
 
+  // Storage must sit inside a Storage area OR directly inside the room.
   for (const s of storage) {
-    if (zones.length === 0 || !storageInsideZone(s, zones)) {
+    const poly = elementPoly(s)
+    const c = centroid(poly)
+    const inRoom = pointInPolygon(c.x, c.y, room)
+    const inStorageArea = storageZones.length > 0 && storageInsideZone(s, storageZones)
+    if (!inRoom && !inStorageArea) {
       issues.push({
         code: 'STORAGE_OUTSIDE_ZONE',
-        message: `Storage « ${s.name ?? s.clientKey} » must sit inside a zone`,
+        message: `Storage « ${s.name ?? s.clientKey} » must sit inside a Storage area or the room`,
         elementClientKey: s.clientKey,
       })
     }
   }
 
-  for (const d of doors) {
+  for (const d of wallDoors) {
     if (!doorOnWall(d, room)) {
       issues.push({
         code: 'DOOR_NOT_ON_WALL',
@@ -261,7 +268,7 @@ export function validateLayoutSnapshot(
     }
   }
 
-  if (requireZones) {
+  if (zonesRequired) {
     const present = new Set(
       zones.map((z) => z.zoneType).filter((t): t is WarehouseZoneType => Boolean(t)),
     )
@@ -274,6 +281,13 @@ export function validateLayoutSnapshot(
         })
       }
     }
+  }
+
+  if (entranceRequired && entrances.length === 0) {
+    issues.push({
+      code: 'MISSING_ENTRANCE',
+      message: 'At least one Entrance / dock is required to publish',
+    })
   }
 
   const { generated, errors } = generateLocationsFromSnapshot(snapshot, namingRule)

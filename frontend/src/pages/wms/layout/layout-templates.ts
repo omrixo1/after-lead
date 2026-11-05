@@ -1,5 +1,5 @@
 import type { LayoutElementDto, LayoutSnapshotDto } from '@afterlead/shared'
-import { DEFAULT_LAYOUT_NAMING_RULE } from '@afterlead/shared'
+import { DEFAULT_LAYOUT_NAMING_RULE, LAYOUT_ENTRANCE_ROLE } from '@afterlead/shared'
 
 function key(prefix: string) {
   return `${prefix}-${Math.random().toString(36).slice(2, 9)}`
@@ -23,7 +23,30 @@ export type LayoutTemplate = {
 function zone(
   partial: Omit<LayoutElementDto, 'kind' | 'clientKey'> & { clientKey?: string },
 ): LayoutElementDto {
-  return { kind: 'ZONE', clientKey: partial.clientKey ?? key('z'), ...partial }
+  return {
+    kind: 'ZONE',
+    clientKey: partial.clientKey ?? key('z'),
+    zoneType: 'STORAGE',
+    ...partial,
+    config: {
+      color: 'rgba(16, 185, 129, 0.2)',
+      ...(partial.config ?? {}),
+    },
+  }
+}
+
+function entrance(x: number, y: number, name = 'Entrance / dock'): LayoutElementDto {
+  return {
+    kind: 'DOOR',
+    clientKey: key('ent'),
+    name,
+    x,
+    y,
+    width: 0.8,
+    height: 0.8,
+    zIndex: 3,
+    config: { role: LAYOUT_ENTRANCE_ROLE },
+  }
 }
 
 function rack(
@@ -41,7 +64,7 @@ function rack(
     y: partial.y,
     width: partial.width,
     height: partial.height,
-    zoneType: partial.zoneType,
+    zoneType: partial.zoneType ?? 'STORAGE',
     name: partial.name,
     config: partial.config,
     rotationDeg: partial.rotationDeg,
@@ -58,24 +81,20 @@ export const TEMPLATE_STOCKROOM: LayoutTemplate = {
   namingRule: DEFAULT_LAYOUT_NAMING_RULE,
   snapshot: {
     elements: [
-      zone({ zoneType: 'RECEIVING', name: 'Receiving', x: 0.2, y: 0.2, width: 3.5, height: 2.5 }),
-      zone({ zoneType: 'PACKING', name: 'Packing', x: 4, y: 0.2, width: 3.5, height: 2.5 }),
-      zone({ zoneType: 'SHIPPING', name: 'Shipping', x: 8, y: 0.2, width: 3.6, height: 2.5 }),
-      zone({ zoneType: 'STORAGE', name: 'Storage', x: 0.2, y: 3, width: 11.4, height: 4.6 }),
+      zone({ name: 'Storage', x: 0.2, y: 0.2, width: 11.6, height: 7.6 }),
+      entrance(0.2, 3.6),
       rack({
-        zoneType: 'STORAGE',
         name: 'Rack A',
         x: 0.5,
-        y: 3.5,
+        y: 1.5,
         width: 5,
         height: 0.9,
         config: { aisle: 'A', bayCount: 5, levelCount: 3, positionsPerLevel: 1, pickable: true },
       }),
       rack({
-        zoneType: 'STORAGE',
         name: 'Rack B',
         x: 6,
-        y: 3.5,
+        y: 1.5,
         width: 5,
         height: 0.9,
         config: { aisle: 'B', bayCount: 5, levelCount: 3, positionsPerLevel: 1, pickable: true },
@@ -105,25 +124,24 @@ export const TEMPLATE_L_SHAPE: LayoutTemplate = {
     elements: [
       {
         ...zone({
-          zoneType: 'RECEIVING',
-          name: 'Receiving',
-          x: 0.3,
-          y: 0.3,
-          width: 6,
-          height: 4,
+          name: 'Storage A',
+          x: 0.5,
+          y: 0.5,
+          width: 9,
+          height: 7,
         }),
         points: [
-          { x: 0.3, y: 0.3 },
-          { x: 6.3, y: 0.3 },
-          { x: 6.3, y: 4.3 },
-          { x: 0.3, y: 4.3 },
+          { x: 0.5, y: 0.5 },
+          { x: 9.5, y: 0.5 },
+          { x: 9.5, y: 7.5 },
+          { x: 0.5, y: 7.5 },
         ],
       },
       {
         clientKey: 'z-tri',
         kind: 'ZONE',
-        zoneType: 'PACKING',
-        name: 'Pack triangle',
+        zoneType: 'STORAGE',
+        name: 'Storage B',
         x: 11,
         y: 0.5,
         width: 8,
@@ -133,24 +151,23 @@ export const TEMPLATE_L_SHAPE: LayoutTemplate = {
           { x: 19, y: 6.5 },
           { x: 11, y: 6.5 },
         ],
+        config: { color: 'rgba(14, 165, 233, 0.18)' },
       },
-      zone({ zoneType: 'SHIPPING', name: 'Shipping', x: 0.3, y: 9, width: 5, height: 5 }),
-      zone({ zoneType: 'STORAGE', name: 'Storage', x: 0.5, y: 5, width: 9, height: 2.5 }),
+      zone({ name: 'Storage C', x: 0.5, y: 8.5, width: 9, height: 5.5 }),
+      entrance(0.2, 7.2),
       rack({
-        zoneType: 'STORAGE',
         name: 'Rack A',
         x: 1,
-        y: 5.5,
+        y: 2,
         width: 4,
         height: 0.9,
         rotationDeg: 15,
         config: { aisle: 'A', bayCount: 4, levelCount: 3, positionsPerLevel: 1, pickable: true },
       }),
       rack({
-        zoneType: 'STORAGE',
         name: 'Rack B',
         x: 5.5,
-        y: 5.4,
+        y: 3,
         width: 3.5,
         height: 0.9,
         rotationDeg: -20,
@@ -181,18 +198,14 @@ export const TEMPLATE_ECOM_300: LayoutTemplate = {
   namingRule: DEFAULT_LAYOUT_NAMING_RULE,
   snapshot: {
     elements: [
-      zone({ zoneType: 'RECEIVING', name: 'Receiving', x: 0.3, y: 0.3, width: 5, height: 4 }),
-      zone({ zoneType: 'QUALITY_CHECK', name: 'QC', x: 5.5, y: 0.3, width: 3, height: 4 }),
-      zone({ zoneType: 'PACKING', name: 'Packing', x: 9, y: 0.3, width: 5, height: 4 }),
-      zone({ zoneType: 'SHIPPING', name: 'Dispatch', x: 14.5, y: 0.3, width: 5.2, height: 4 }),
-      zone({ zoneType: 'STORAGE', name: 'Storage', x: 0.3, y: 4.8, width: 19.4, height: 9.8 }),
+      zone({ name: 'Main storage', x: 0.3, y: 0.3, width: 19.4, height: 14.4 }),
+      entrance(0.2, 7.1),
       ...[0, 1, 2, 3].flatMap((row) =>
         [0, 1, 2].map((col) =>
           rack({
-            zoneType: 'STORAGE',
             name: `R${row + 1}${col + 1}`,
             x: 0.8 + col * 6.2,
-            y: 5.4 + row * 2.2,
+            y: 1.2 + row * 3.2,
             width: 5.5,
             height: 0.85,
             config: {
@@ -206,7 +219,17 @@ export const TEMPLATE_ECOM_300: LayoutTemplate = {
         ),
       ),
     ],
-    meta: { template: 'ecommerce_300' },
+    meta: {
+      template: 'ecommerce_300',
+      room: {
+        points: [
+          { x: 0, y: 0 },
+          { x: 20, y: 0 },
+          { x: 20, y: 15 },
+          { x: 0, y: 15 },
+        ],
+      },
+    },
   },
 }
 
@@ -218,18 +241,21 @@ export const TEMPLATE_FC_900: LayoutTemplate = {
   namingRule: DEFAULT_LAYOUT_NAMING_RULE,
   snapshot: {
     elements: [
-      zone({ zoneType: 'RECEIVING', name: 'Receiving', x: 0.5, y: 0.5, width: 8, height: 5 }),
-      zone({ zoneType: 'QUALITY_CHECK', name: 'QC', x: 9, y: 0.5, width: 4, height: 5 }),
-      zone({ zoneType: 'PACKING', name: 'Packing', x: 14, y: 0.5, width: 10, height: 5 }),
-      zone({ zoneType: 'SHIPPING', name: 'Shipping dock', x: 25, y: 0.5, width: 10.5, height: 5 }),
-      zone({ zoneType: 'RETURNS_QC', name: 'Returns', x: 0.5, y: 6, width: 5, height: 4 }),
-      zone({ zoneType: 'QUARANTINE', name: 'Quarantine', x: 6, y: 6, width: 4, height: 4 }),
-      zone({ zoneType: 'STORAGE', name: 'Storage', x: 0.5, y: 10.5, width: 35, height: 14 }),
+      zone({ name: 'Storage north', x: 0.5, y: 0.5, width: 35, height: 9 }),
+      zone({
+        name: 'Storage south',
+        x: 0.5,
+        y: 10.5,
+        width: 35,
+        height: 14,
+        config: { color: 'rgba(45, 212, 191, 0.16)' },
+      }),
+      entrance(0.3, 9.6),
+      entrance(35, 9.6, 'Dock B'),
       ...Array.from({ length: 5 }, (_, row) =>
         Array.from({ length: 5 }, (_, col) =>
           rack({
             kind: col % 2 === 0 ? 'PALLET_RACK' : 'RACK',
-            zoneType: 'STORAGE',
             name: `Aisle ${String.fromCharCode(65 + row)}${col + 1}`,
             x: 1 + col * 7,
             y: 11.2 + row * 2.5,
@@ -246,7 +272,17 @@ export const TEMPLATE_FC_900: LayoutTemplate = {
         ),
       ).flat(),
     ],
-    meta: { template: 'fulfillment_900' },
+    meta: {
+      template: 'fulfillment_900',
+      room: {
+        points: [
+          { x: 0, y: 0 },
+          { x: 36, y: 0 },
+          { x: 36, y: 25 },
+          { x: 0, y: 25 },
+        ],
+      },
+    },
   },
 }
 

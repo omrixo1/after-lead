@@ -45,7 +45,7 @@ sélecteur en haut de section mémorise le dernier choisi (`erp_wms_last_warehou
 | Page | Route | Permission |
 |------|-------|------------|
 | Carte (live map, défaut) | `/app/wms/map` → `/app/wms/warehouses/:id/layout?mode=live` | `wms.view` |
-| Plan (designer) | `/app/wms/layout` → `…/layout?mode=design` | `wms.layout` (managers) |
+| Plan (designer, storage-only) | `/app/wms/layout` → `…/layout?mode=design` | `wms.layout` (managers) |
 | Emplacements | `/app/wms/locations` | `inventory.view` |
 | Rangement | `/app/wms/putaway` | `wms.putaway` |
 | Préparation & vagues | `/app/wms/pick` | `wms.pick` |

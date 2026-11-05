@@ -24,7 +24,19 @@ export const KIND_FILL: Partial<Record<LayoutElementKind, string>> = {
   BIN_WALL: 'rgba(8, 145, 178, 0.5)',
 }
 
-export function fillFor(el: { kind: string; zoneType?: string | null }) {
-  if (el.kind === 'ZONE') return ZONE_FILL[el.zoneType ?? ''] ?? 'rgba(148, 163, 184, 0.2)'
+export function fillFor(el: {
+  kind: string
+  zoneType?: string | null
+  config?: Record<string, unknown> | null
+}) {
+  if (el.kind === 'ZONE') {
+    const custom = el.config?.color
+    if (typeof custom === 'string' && custom) return custom
+    return ZONE_FILL[el.zoneType ?? 'STORAGE'] ?? 'rgba(16, 185, 129, 0.16)'
+  }
+  const cfg = el.config ?? {}
+  if (el.kind === 'DOOR' && cfg.role === 'ENTRANCE') {
+    return 'rgba(249, 115, 22, 0.85)'
+  }
   return KIND_FILL[el.kind as LayoutElementKind] ?? 'rgba(100, 116, 139, 0.4)'
 }

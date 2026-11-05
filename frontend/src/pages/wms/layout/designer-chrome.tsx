@@ -22,6 +22,7 @@ import {
   Trash2,
   Undo2,
   BrickWall,
+  MapPin,
 } from 'lucide-react'
 
 import { Button } from '@afterlead/ui'
@@ -271,6 +272,7 @@ function ShortcutsPopover() {
 }
 
 function paletteIcon(item: PaletteItem) {
+  if (item.entrance) return <MapPin className="size-4" />
   if (item.kind === 'WALL') return <BrickWall className="size-4" />
   if (item.kind === 'DOOR') return <DoorOpen className="size-4" />
   if (item.kind === 'COLUMN') return <Square className="size-4" />
@@ -305,8 +307,9 @@ export function DesignerPalette({
 
   const groups: Array<{ id: PaletteItem['group']; title: string }> = [
     { id: 'structure', title: 'Structure' },
-    { id: 'zones', title: 'Zones' },
+    { id: 'zones', title: 'Areas' },
     { id: 'storage', title: 'Storage' },
+    { id: 'flow', title: 'Flow' },
   ]
 
   return (
@@ -334,7 +337,7 @@ export function DesignerPalette({
               <div className="grid grid-cols-2 gap-1.5">
                 {rows.map((item) => (
                   <button
-                    key={`${item.kind}-${item.zoneType ?? ''}`}
+                    key={`${item.kind}-${item.zoneType ?? ''}-${item.entrance ? 'ent' : ''}`}
                     type="button"
                     disabled={disabled}
                     title={item.description}
@@ -386,9 +389,9 @@ export function EmptyCanvasCard({
   onScratch: () => void
 }) {
   const cards: Array<{ id: LayoutTemplateId; title: string; blurb: string }> = [
-    { id: 'stockroom', title: 'Small stockroom', blurb: '~12×8 m with 2 racks' },
-    { id: 'l_shape', title: 'L-shaped warehouse', blurb: 'Polygon room + rotated racks' },
-    { id: 'ecommerce_300', title: 'E-commerce 300 m²', blurb: 'Receiving → pack → ship' },
+    { id: 'stockroom', title: 'Small stockroom', blurb: '~12×8 m storage + entrance' },
+    { id: 'l_shape', title: 'L-shaped warehouse', blurb: 'Polygon room + storage areas' },
+    { id: 'ecommerce_300', title: 'E-commerce 300 m²', blurb: 'Dense rack storage' },
   ]
   return (
     <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center p-6">
@@ -477,6 +480,14 @@ export function LiveLegend({
             <span className="ms-auto tabular-nums text-[var(--settings-body)]">{counts[r.key]}</span>
           </li>
         ))}
+        <li className="flex items-center gap-2 border-t border-[var(--settings-border)] pt-1 text-[12px] text-[var(--settings-label)]">
+          <span className="size-2.5 rounded-full bg-[rgba(249,115,22,0.85)]" />
+          Entrance / dock
+        </li>
+        <li className="flex items-center gap-2 text-[12px] text-[var(--settings-label)]">
+          <span className="size-2.5 rounded-sm bg-[rgba(16,185,129,0.45)]" />
+          Storage area
+        </li>
       </ul>
     </div>
   )
@@ -705,7 +716,7 @@ export function DesignerWizard({
           <p className="mt-1 text-[17px] font-semibold text-[var(--settings-title)]">
             {step === 0 && 'Room size'}
             {step === 1 && 'Choose a starting point'}
-            {step === 2 && 'Place zones & racks'}
+            {step === 2 && 'Place storage & entrance'}
             {step === 3 && 'Review & publish later'}
           </p>
 
@@ -745,9 +756,9 @@ export function DesignerWizard({
               {(
                 [
                   ['blank', 'Draw from scratch', 'Empty room outline'],
-                  ['stockroom', 'Small stockroom', 'Compact 2-rack plan'],
-                  ['l_shape', 'L-shaped warehouse', 'Polygon room + rotated racks'],
-                  ['ecommerce_300', 'E-commerce 300 m²', 'Flow-ready zones'],
+                  ['stockroom', 'Small stockroom', 'Compact 2-rack storage'],
+                  ['l_shape', 'L-shaped warehouse', 'Polygon room + storage areas'],
+                  ['ecommerce_300', 'E-commerce 300 m²', 'Dense rack storage'],
                 ] as const
               ).map(([id, title, blurb]) => (
                 <button
@@ -771,7 +782,10 @@ export function DesignerWizard({
               <div className="flex h-24 items-center justify-center rounded-xl bg-[var(--settings-hover)] text-[12px]">
                 Palette → canvas · drag or click to place
               </div>
-              <p>Start with Receiving, Packing and Shipping, then drop racks in Storage.</p>
+              <p>
+                Draw a Storage area, place racks inside it (or directly in the room), and add an
+                Entrance / dock as the origin for putaway and pick paths.
+              </p>
             </div>
           ) : null}
 

@@ -1,15 +1,25 @@
-import type { LayoutElementKind } from '@afterlead/shared'
-import { LAYOUT_STORAGE_KINDS, LAYOUT_STRUCTURE_KINDS } from '@afterlead/shared'
+import type { LayoutElementDto, LayoutElementKind } from '@afterlead/shared'
+import {
+  LAYOUT_ENTRANCE_ROLE,
+  LAYOUT_STORAGE_KINDS,
+  LAYOUT_STRUCTURE_KINDS,
+  isLayoutEntranceMarker,
+} from '@afterlead/shared'
 
-export const ZONE_TYPES = [
+/** Only STORAGE is offered in the designer; other WarehouseZoneType values stay in the DB enum. */
+export const DESIGNER_ZONE_TYPE = 'STORAGE' as const
+
+/** Operational zone types hidden from the palette (converted to STORAGE on load). */
+export const LEGACY_OPERATIONAL_ZONE_TYPES = [
   'RECEIVING',
   'QUALITY_CHECK',
-  'STORAGE',
   'PICKING',
   'PACKING',
   'SHIPPING',
   'RETURNS_QC',
   'QUARANTINE',
+  'STAGING',
+  'SCRAP',
 ] as const
 
 export type PaletteItem = {
@@ -17,35 +27,36 @@ export type PaletteItem = {
   zoneType?: string
   label: string
   description: string
-  group: 'structure' | 'zones' | 'storage'
+  group: 'structure' | 'zones' | 'storage' | 'flow'
   defaultW: number
   defaultH: number
+  /** Entrance / dock point marker (stored as DOOR + config.role). */
+  entrance?: boolean
+  defaultColor?: string
 }
 
 const STRUCTURE_META: Record<string, { label: string; description: string; w: number; h: number }> = {
   WALL: { label: 'Wall', description: 'Outer or partition wall segment', w: 4, h: 0.3 },
-  DOOR: { label: 'Door', description: 'Passage / dock door', w: 1.2, h: 0.4 },
+  DOOR: { label: 'Door', description: 'Passage opening on a wall', w: 1.2, h: 0.4 },
   COLUMN: { label: 'Column', description: 'Structural column', w: 0.6, h: 0.6 },
   NO_GO: { label: 'No-go', description: 'Blocked / keep-out area', w: 2, h: 2 },
 }
 
-const ZONE_META: Record<string, { label: string; description: string }> = {
-  RECEIVING: { label: 'Receiving', description: 'Inbound dock & staging' },
-  QUALITY_CHECK: { label: 'QC', description: 'Quality inspection' },
-  STORAGE: { label: 'Storage', description: 'General storage zone' },
-  PICKING: { label: 'Picking', description: 'Forward pick area' },
-  PACKING: { label: 'Packing', description: 'Pack stations' },
-  SHIPPING: { label: 'Shipping', description: 'Outbound staging' },
-  RETURNS_QC: { label: 'Returns', description: 'Returns QC' },
-  QUARANTINE: { label: 'Quarantine', description: 'Hold / blocked stock' },
-}
-
 const STORAGE_META: Record<string, { label: string; description: string; w: number; h: number }> = {
   RACK: { label: 'Rack', description: 'Selective rack with bays & levels', w: 5, h: 0.9 },
-  PALLET_RACK: { label: 'Pallet', description: 'Pallet racking', w: 5.5, h: 1.1 },
+  PALLET_RACK: { label: 'Pallet rack', description: 'Pallet racking', w: 5.5, h: 1.1 },
   FLOOR_BULK: { label: 'Bulk', description: 'Floor bulk / block stack', w: 3, h: 3 },
   BIN_WALL: { label: 'Bin wall', description: 'Small-parts bin wall', w: 3, h: 0.6 },
 }
+
+export function isEntranceMarker(el: {
+  kind: string
+  config?: Record<string, unknown> | null
+}): boolean {
+  return isLayoutEntranceMarker(el)
+}
+
+export { LAYOUT_ENTRANCE_ROLE }
 
 export function buildPaletteItems(): PaletteItem[] {
   return [
@@ -60,18 +71,16 @@ export function buildPaletteItems(): PaletteItem[] {
         defaultH: m.h,
       }
     }),
-    ...ZONE_TYPES.map((zoneType) => {
-      const m = ZONE_META[zoneType]!
-      return {
-        kind: 'ZONE' as const,
-        zoneType,
-        label: m.label,
-        description: m.description,
-        group: 'zones' as const,
-        defaultW: 4,
-        defaultH: 3,
-      }
-    }),
+    {
+      kind: 'ZONE' as const,
+      zoneType: DESIGNER_ZONE_TYPE,
+      label: 'Storage area',
+      description: 'Named storage region (free color)',
+      group: 'zones' as const,
+      defaultW: 6,
+      defaultH: 4,
+      defaultColor: 'rgba(16, 185, 129, 0.2)',
+    },
     ...LAYOUT_STORAGE_KINDS.map((kind) => {
       const m = STORAGE_META[kind]!
       return {
@@ -83,7 +92,39 @@ export function buildPaletteItems(): PaletteItem[] {
         defaultH: m.h,
       }
     }),
+    {
+      kind: 'DOOR' as const,
+      label: 'Entrance / dock',
+      description: 'Origin for putaway suggestions and pick paths',
+      group: 'flow' as const,
+      defaultW: 0.8,
+      defaultH: 0.8,
+      entrance: true,
+    },
   ]
+}
+
+/** Convert legacy operational zones → Storage area; keep names; never touch locations. */
+export function normalizeLayoutElementsForDesigner(elements: LayoutElementDto[]): LayoutElementDto[] {
+  return elements.map((el) => {
+    if (el.kind !== 'ZONE') return el
+    const zt = el.zoneType ?? ''
+    if (
+      zt &&
+      zt !== DESIGNER_ZONE_TYPE &&
+      (LEGACY_OPERATIONAL_ZONE_TYPES as readonly string[]).includes(zt)
+    ) {
+      const cfg = { ...(el.config ?? {}) } as Record<string, unknown>
+      if (!cfg.color) cfg.color = 'rgba(16, 185, 129, 0.2)'
+      if (!cfg.legacyZoneType) cfg.legacyZoneType = zt
+      return {
+        ...el,
+        zoneType: DESIGNER_ZONE_TYPE,
+        config: cfg,
+      }
+    }
+    return el
+  })
 }
 
 export function namingExample(rule: string): string {

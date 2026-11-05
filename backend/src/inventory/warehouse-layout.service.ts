@@ -17,6 +17,7 @@ import {
 } from './warehouse-layout-removal'
 import {
   DEFAULT_LAYOUT_NAMING_RULE,
+  isLayoutEntranceMarker,
   type LayoutElementDto,
   type LayoutSnapshot,
 } from './warehouse-layout.types'
@@ -163,6 +164,7 @@ export class WarehouseLayoutService {
     namingRule: string = DEFAULT_LAYOUT_NAMING_RULE,
   ) {
     const validation = validateLayoutSnapshot(snapshot, namingRule, {
+      requireEntrance: false,
       requireOperationalZones: false,
     })
     const { generated, errors } = generateLocationsFromSnapshot(snapshot, namingRule)
@@ -178,7 +180,9 @@ export class WarehouseLayoutService {
         existingLocationId: g.existingLocationId ?? null,
       })),
       configErrors: errors,
-      validationIssues: validation.issues.filter((i) => i.code !== 'MISSING_ZONE'),
+      validationIssues: validation.issues.filter(
+        (i) => i.code !== 'MISSING_ZONE' && i.code !== 'MISSING_ENTRANCE',
+      ),
     }
   }
 
@@ -187,7 +191,8 @@ export class WarehouseLayoutService {
     namingRule: string = DEFAULT_LAYOUT_NAMING_RULE,
   ) {
     return validateLayoutSnapshot(snapshot, namingRule, {
-      requireOperationalZones: true,
+      requireEntrance: true,
+      requireOperationalZones: false,
     })
   }
 
@@ -869,13 +874,44 @@ export class WarehouseLayoutService {
       ...t,
       lines: t.lines.filter((l) => l.qtyPutaway < l.qtyExpected),
     }))
+    const bundle = await this.getLayoutBundle(tenantId, warehouseId)
+    const elements =
+      ((bundle.published?.snapshot as LayoutSnapshot | undefined)?.elements ??
+        []) as LayoutElementDto[]
+    const entrance = elements.find((el) => isLayoutEntranceMarker(el))
+    const origin = entrance
+      ? { x: entrance.x + entrance.width / 2, y: entrance.y + entrance.height / 2 }
+      : { x: 0, y: 0 }
+    const locPoint = new Map<string, { x: number; y: number }>()
+    for (const el of elements) {
+      if (!el.locationMap) continue
+      const keys = Object.keys(el.locationMap)
+      const n = Math.max(1, keys.length)
+      let i = 0
+      for (const locId of Object.values(el.locationMap)) {
+        const t = (i + 0.5) / n
+        locPoint.set(locId, {
+          x: el.x + el.width * t,
+          y: el.y + el.height / 2,
+        })
+        i++
+      }
+    }
     const preferred = occupancy.bins
       .filter((b) => b.fill === 'empty' || b.fill === 'partial')
-      .filter((b) => b.zoneType === 'STORAGE' || b.zoneType === 'PICKING')
+      .filter((b) => b.zoneType === 'STORAGE')
+      .map((b) => {
+        const pt = locPoint.get(b.locationId) ?? origin
+        const dist = Math.hypot(pt.x - origin.x, pt.y - origin.y)
+        return { bin: b, dist }
+      })
+      .sort((a, b) => a.dist - b.dist)
       .slice(0, 30)
+      .map((r) => r.bin)
     return {
       openTasks,
       suggestedEmptyBins: preferred,
+      origin,
     }
   }
 
@@ -909,6 +945,10 @@ export class WarehouseLayoutService {
     const elements =
       ((bundle.published?.snapshot as LayoutSnapshot | undefined)?.elements ??
         []) as LayoutElementDto[]
+    const entrance = elements.find((el) => isLayoutEntranceMarker(el))
+    const origin = entrance
+      ? { x: entrance.x + entrance.width / 2, y: entrance.y + entrance.height / 2 }
+      : { x: 0, y: 0 }
     const locPoint = new Map<string, { x: number; y: number }>()
     for (const el of elements) {
       if (!el.locationMap) continue
@@ -935,8 +975,12 @@ export class WarehouseLayoutService {
           y: pt?.y ?? 0,
         }
       })
-      .sort((a, b) => a.code.localeCompare(b.code) || a.y - b.y || a.x - b.x)
-    return { waveId, stops }
+      .sort((a, b) => {
+        const da = Math.hypot(a.x - origin.x, a.y - origin.y)
+        const db = Math.hypot(b.x - origin.x, b.y - origin.y)
+        return da - db || a.code.localeCompare(b.code)
+      })
+    return { waveId, origin, stops }
   }
 }
 

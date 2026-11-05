@@ -30,10 +30,20 @@ Réglages → Inventaire → **Entrepôt (WMS)** :
 
 Entrepôts `EXTERNAL_FULFILLMENT` / mode Boutique : miroir only, pas d’emplacements WMS.
 
+## Plan d’entrepôt (designer)
+
+Le designer 2D (`/app/wms/layout?mode=design`) dessine **uniquement le stockage** :
+structure (mur / porte / colonne / no-go), zones **Storage area** (nom + couleur libres),
+unités de stockage (rack / pallet / bulk / bin wall), et un marqueur **Entrance / dock**
+(origine putaway / chemins de pick). Les types opérationnels du enum `WarehouseZoneType`
+(Receiving, QC, Packing, …) restent en base pour les emplacements existants mais sont
+masqués dans l’UI (convertis en Storage area au chargement). Publier exige ≥1 Entrance/dock.
+Ne jamais publier de layouts de test sur un tenant réel — utiliser un tenant démo.
+
 ## Modèle
 
 ```
-Warehouse → WarehouseZone (6 types) → WarehouseLocation (code, pickable, sortOrder)
+Warehouse → WarehouseZone (enum conservé) → WarehouseLocation (code, pickable, sortOrder)
 InventoryLevel (variantId + locationId) — buckets inchangés
 StockLayer — couches FIFO (receivedAt, qtyRemaining, unitCost?, batch?/expiry? Phase 5)
 ```
