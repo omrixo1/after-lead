@@ -48,6 +48,8 @@ const messages = {
     'home.attention.awaitingStock': 'Attente stock',
     'home.attention.readyToShip': 'Prêtes à expédier',
     'home.attention.late': 'En retard (SLA)',
+    'home.attention.lateHelp':
+      'Une commande est en retard si le temps passé dans son statut actuel dépasse le seuil (heures) de ce statut. Seuils réglables dans Paramètres → Confirmation → File.',
     'home.attention.failedDelivery': 'Échecs de livraison',
     'home.attention.ageHours': 'Plus ancienne : {hours} h',
     'home.attention.ageDays': 'Plus ancienne : {days} j',
@@ -2209,7 +2211,13 @@ const messages = {
     'settings.confirmation.file.maxOpen': 'Limite par personne (par étape)',
     'settings.confirmation.file.offlineMin': 'Hors ligne depuis (minutes)',
     'settings.confirmation.file.capacity': 'Max par heure (vide = illimité)',
-    'settings.confirmation.file.sla': 'SLA (heures)',
+    'settings.confirmation.file.sla': 'SLA file confirmation (heures)',
+    'settings.confirmation.file.slaHelp':
+      'Seuil pour prioriser les PENDING trop longues dans la file d’appels (pas le Late du tableau de bord).',
+    'settings.confirmation.file.statusSlaTitle': 'Seuils Late (SLA) par statut',
+    'settings.confirmation.file.statusSlaHelp':
+      'Heures max dans chaque statut avant qu’une commande apparaisse en « En retard (SLA) » sur l’accueil (et déclenche order.sla_breached). Défauts = registre lifecycle.',
+    'settings.confirmation.file.statusSlaUnit': 'h',
     'settings.confirmation.file.showPool': 'Ensuite, montrer la file partagée',
     'settings.confirmation.file.showPoolHelp':
       'Après ses commandes attribuées, l’agent voit aussi le pool non attribué.',
@@ -3096,6 +3104,8 @@ const messages = {
     'home.attention.awaitingStock': 'Awaiting stock',
     'home.attention.readyToShip': 'Ready to ship',
     'home.attention.late': 'Late (SLA)',
+    'home.attention.lateHelp':
+      'An order is late when time in its current status exceeds that status’s hour threshold. Configure thresholds in Settings → Confirmation → Queue.',
     'home.attention.failedDelivery': 'Failed delivery',
     'home.attention.ageHours': 'Oldest: {hours} h',
     'home.attention.ageDays': 'Oldest: {days} d',
@@ -5255,7 +5265,13 @@ const messages = {
     'settings.confirmation.file.maxOpen': 'Limit per person (per stage)',
     'settings.confirmation.file.offlineMin': 'Offline for (minutes)',
     'settings.confirmation.file.capacity': 'Max per hour (empty = unlimited)',
-    'settings.confirmation.file.sla': 'SLA (hours)',
+    'settings.confirmation.file.sla': 'Confirmation queue SLA (hours)',
+    'settings.confirmation.file.slaHelp':
+      'Threshold used to prioritize overdue PENDING orders in the call queue (not the Home Late tile).',
+    'settings.confirmation.file.statusSlaTitle': 'Late (SLA) thresholds by status',
+    'settings.confirmation.file.statusSlaHelp':
+      'Max hours in each status before an order counts as Late on Home (and emits order.sla_breached). Defaults come from the lifecycle registry.',
+    'settings.confirmation.file.statusSlaUnit': 'h',
     'settings.confirmation.file.showPool': 'Then show the shared pool',
     'settings.confirmation.file.showPoolHelp':
       'After assigned orders, the agent also sees the unassigned pool.',
@@ -6141,6 +6157,8 @@ const messages = {
     'home.attention.awaitingStock': 'انتظار المخزون',
     'home.attention.readyToShip': 'جاهزة للشحن',
     'home.attention.late': 'متأخرة (SLA)',
+    'home.attention.lateHelp':
+      'الطلب متأخر إذا تجاوز الوقت في حالته الحالية عتبة الساعات لهذه الحالة. اضبط العتبات في الإعدادات ← التأكيد ← القائمة.',
     'home.attention.failedDelivery': 'فشل التوصيل',
     'home.attention.ageHours': 'الأقدم: {hours} س',
     'home.attention.ageDays': 'الأقدم: {days} ي',
@@ -8298,7 +8316,13 @@ const messages = {
     'settings.confirmation.file.maxOpen': 'الحد لكل شخص (لكل مرحلة)',
     'settings.confirmation.file.offlineMin': 'غير متصل منذ (دقائق)',
     'settings.confirmation.file.capacity': 'الحد في الساعة (فارغ = بلا حد)',
-    'settings.confirmation.file.sla': 'اتفاقية الخدمة (ساعات)',
+    'settings.confirmation.file.sla': 'SLA طابور التأكيد (ساعات)',
+    'settings.confirmation.file.slaHelp':
+      'عتبة لإعطاء أولوية لطلبات PENDING المتأخرة في طابور المكالمات (وليست بلاطة Late في الصفحة الرئيسية).',
+    'settings.confirmation.file.statusSlaTitle': 'عتبات Late (SLA) حسب الحالة',
+    'settings.confirmation.file.statusSlaHelp':
+      'أقصى ساعات في كل حالة قبل اعتبار الطلب متأخرًا في الصفحة الرئيسية (وإطلاق order.sla_breached). الافتراضيات من سجل دورة الحياة.',
+    'settings.confirmation.file.statusSlaUnit': 'س',
     'settings.confirmation.file.showPool': 'ثم إظهار القائمة المشتركة',
     'settings.confirmation.file.showPoolHelp':
       'بعد الطلبات المسنَدة، يرى الوكيل أيضاً القائمة غير المسنَدة.',

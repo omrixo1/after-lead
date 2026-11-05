@@ -202,6 +202,11 @@ export type TenantConfirmationSettingsDto = {
   priorityWeights: PriorityWeights
   storePriority: Record<string, number>
   slaHours: number
+  /**
+   * Effective Late SLA hours per status (lifecycle defaults + tenant overrides).
+   * Used by Home “Late (SLA)” and order.sla_breached.
+   */
+  statusSlaHours: Record<string, number>
   prioritizeEnabled: boolean
   callbackLatenessCapHours: number
   allowAgentFilters: boolean
@@ -289,6 +294,7 @@ export const DEFAULT_CONFIRMATION_SETTINGS: TenantConfirmationSettingsDto = {
   priorityWeights: { ...DEFAULT_PRIORITY_WEIGHTS },
   storePriority: {},
   slaHours: 24,
+  statusSlaHours: {},
   prioritizeEnabled: true,
   callbackLatenessCapHours: 2,
   allowAgentFilters: false,

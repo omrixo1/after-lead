@@ -1,7 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common'
 import { OrderStatus, Prisma } from '@prisma/client'
 
-import { LIFECYCLE_STATUSES, type LifecycleCode } from '../apps/core/lifecycle'
+import { parseStatusSlaHours, statusSlaHoursMap } from '../confirmation/status-sla'
 import { PrismaService } from '../prisma/prisma.service'
 
 export type AttentionTile = { count: number; oldestAgeHours: number | null }
@@ -28,16 +28,6 @@ export type DashboardSeriesPoint = {
   expectedCod: number
   collected: number
 }
-
-/** Statuses with an SLA — used for “late” attention. */
-const SLA_BY_STATUS: Array<{ status: OrderStatus; hours: number }> = (
-  Object.keys(LIFECYCLE_STATUSES) as LifecycleCode[]
-)
-  .map((code) => {
-    const hours = LIFECYCLE_STATUSES[code].slaHours
-    return hours != null ? { status: code as OrderStatus, hours } : null
-  })
-  .filter((x): x is { status: OrderStatus; hours: number } => x != null)
 
 const TIMING = process.env.DASHBOARD_TIMING === '1'
 
@@ -513,8 +503,12 @@ export class DashboardService {
       }),
     ])
 
-    // Late = open status history past lifecycle SLA for that status (same rule as SLA scheduler).
-    const slaHours = new Map(SLA_BY_STATUS.map((s) => [s.status, s.hours]))
+    // Late = open status history past per-status SLA (tenant overrides → lifecycle defaults).
+    const confSettings = await this.prisma.tenantConfirmationSettings.findUnique({
+      where: { tenantId },
+      select: { statusSlaHours: true },
+    })
+    const slaHours = statusSlaHoursMap(parseStatusSlaHours(confSettings?.statusSlaHours))
     const openHistories = await this.prisma.orderStatusHistory.findMany({
       where: {
         exitedAt: null,

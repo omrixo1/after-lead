@@ -47,6 +47,10 @@ import {
   normalizeCallHoursFields,
   resolveRecallAt,
 } from './confirmation-schedule'
+import {
+  effectiveStatusSlaHours,
+  parseStatusSlaHours,
+} from './status-sla'
 import { UpsellPointsService } from './upsell-points.service'
 import {
   DEFAULT_CONFIRMATION_SETTINGS,
@@ -1045,6 +1049,7 @@ export class ConfirmationService {
     if (!row) {
       return {
         ...DEFAULT_CONFIRMATION_SETTINGS,
+        statusSlaHours: effectiveStatusSlaHours({}),
         callOutcomeRules: defaultCallOutcomeRules(),
         callOutcomeDefaults: defaultCallOutcomeRules(),
       }
@@ -1076,6 +1081,7 @@ export class ConfirmationService {
       priorityWeights: weights,
       storePriority: store,
       slaHours: row.slaHours ?? 24,
+      statusSlaHours: effectiveStatusSlaHours(parseStatusSlaHours(row.statusSlaHours)),
       prioritizeEnabled: row.prioritizeEnabled !== false,
       callbackLatenessCapHours:
         row.callbackLatenessCapHours != null
@@ -1150,6 +1156,11 @@ export class ConfirmationService {
       closedDates: patch.closedDates ?? current.closedDates,
       exceptionOpenings: patch.exceptionOpenings ?? current.exceptionOpenings,
     })
+    const statusSlaHours = effectiveStatusSlaHours(
+      parseStatusSlaHours(
+        patch.statusSlaHours !== undefined ? patch.statusSlaHours : current.statusSlaHours,
+      ),
+    )
     const next = {
       ...current,
       ...patch,
@@ -1161,6 +1172,7 @@ export class ConfirmationService {
         ? { ...current.storePriority, ...patch.storePriority }
         : current.storePriority,
       slaHours,
+      statusSlaHours,
       callbackLatenessCapHours,
       prioritizeEnabled:
         patch.prioritizeEnabled != null
@@ -1192,6 +1204,7 @@ export class ConfirmationService {
         priorityWeights: next.priorityWeights as Prisma.InputJsonValue,
         storePriority: next.storePriority as Prisma.InputJsonValue,
         slaHours: next.slaHours,
+        statusSlaHours: next.statusSlaHours as Prisma.InputJsonValue,
         prioritizeEnabled: next.prioritizeEnabled,
         callbackLatenessCapHours: next.callbackLatenessCapHours,
         allowAgentFilters: next.allowAgentFilters,
@@ -1223,6 +1236,7 @@ export class ConfirmationService {
         priorityWeights: next.priorityWeights as Prisma.InputJsonValue,
         storePriority: next.storePriority as Prisma.InputJsonValue,
         slaHours: next.slaHours,
+        statusSlaHours: next.statusSlaHours as Prisma.InputJsonValue,
         prioritizeEnabled: next.prioritizeEnabled,
         callbackLatenessCapHours: next.callbackLatenessCapHours,
         allowAgentFilters: next.allowAgentFilters,

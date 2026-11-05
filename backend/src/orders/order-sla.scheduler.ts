@@ -2,7 +2,7 @@ import { Injectable, Logger } from '@nestjs/common'
 import { Cron } from '@nestjs/schedule'
 import { OrderStatus } from '@prisma/client'
 
-import { lifecycleStatus } from '../apps/core/lifecycle'
+import { parseStatusSlaHours, statusSlaHoursMap } from '../confirmation/status-sla'
 import { runScheduledJob } from '../common/run-job'
 import { PrismaService } from '../prisma/prisma.service'
 import { appendOrderEvents, productIdsFromLines } from './order-domain-events'
@@ -43,13 +43,27 @@ export class OrderSlaScheduler {
         },
       },
     })
+    if (!open.length) return 0
+
+    const tenantIds = [...new Set(open.map((r) => r.order.tenantId))]
+    const settingsRows = await this.prisma.tenantConfirmationSettings.findMany({
+      where: { tenantId: { in: tenantIds } },
+      select: { tenantId: true, statusSlaHours: true },
+    })
+    const slaByTenant = new Map(
+      tenantIds.map((id) => {
+        const row = settingsRows.find((s) => s.tenantId === id)
+        return [id, statusSlaHoursMap(parseStatusSlaHours(row?.statusSlaHours))] as const
+      }),
+    )
+
     let emitted = 0
     const now = Date.now()
     const candidates = open.filter((row) => {
       if (row.order.status !== row.toStatus) return false
-      const slaHours = lifecycleStatus(row.toStatus)?.slaHours
-      if (slaHours == null) return false
-      return now - row.enteredAt.getTime() >= slaHours * 3_600_000
+      const hours = slaByTenant.get(row.order.tenantId)?.get(row.toStatus)
+      if (hours == null) return false
+      return now - row.enteredAt.getTime() >= hours * 3_600_000
     })
     if (!candidates.length) return 0
 
@@ -73,7 +87,7 @@ export class OrderSlaScheduler {
 
     for (const row of candidates) {
       if (priorHistoryIds.has(row.id)) continue
-      const slaHours = lifecycleStatus(row.toStatus)?.slaHours
+      const slaHours = slaByTenant.get(row.order.tenantId)?.get(row.toStatus)
       if (slaHours == null) continue
       const lines = (Array.isArray(row.order.lines) ? row.order.lines : []) as StoredOrderLine[]
       await appendOrderEvents(this.prisma, [

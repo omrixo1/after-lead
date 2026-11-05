@@ -1417,8 +1417,10 @@ model TenantConfirmationSettings {
   priorityWeights     Json    @default("{\"callback\":100,\"sla\":80,\"amount\":10,\"attempts\":20,\"freshness\":15,\"store\":5,\"manual\":200}")
   /// Priorité boutiques: { [connectionId]: number } — tie-breaker tiers.
   storePriority       Json    @default("{}")
-  /// SLA heures (défaut 24) — tier 3 + badge agent.
+  /// SLA heures (défaut 24) — file confirmation (PENDING trop longue).
   slaHours            Int     @default(24)
+  /// Seuils Late par statut (heures). {} = défauts lifecycle. Ex: { "PENDING": 24, "SHIPPED": 72 }.
+  statusSlaHours      Json    @default("{}")
   /// Priorisation ON = critères classés ; OFF = ordre d'arrivée.
   prioritizeEnabled   Boolean @default(true)
   /// Cap lateness (h) pour rappels ; au-delà → après les nouvelles (défaut).

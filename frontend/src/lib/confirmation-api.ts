@@ -156,6 +156,8 @@ export type TenantConfirmationSettings = {
   priorityWeights: PriorityWeights
   storePriority: Record<string, number>
   slaHours: number
+  /** Effective Late SLA hours per order status (lifecycle defaults + overrides). */
+  statusSlaHours?: Record<string, number>
   prioritizeEnabled: boolean
   callbackLatenessCapHours: number
   allowAgentFilters: boolean

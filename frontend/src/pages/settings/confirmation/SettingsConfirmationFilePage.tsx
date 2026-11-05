@@ -158,7 +158,10 @@ export function SettingsConfirmationFilePage() {
                 className={sx.control}
               />
             </SettingsField>
-            <SettingsField label={t('settings.confirmation.file.sla')}>
+            <SettingsField
+              label={t('settings.confirmation.file.sla')}
+              help={t('settings.confirmation.file.slaHelp')}
+            >
               <input
                 type="number"
                 min={1}
@@ -173,6 +176,52 @@ export function SettingsConfirmationFilePage() {
                 className={sx.control}
               />
             </SettingsField>
+          </div>
+
+          <div className="mt-5 space-y-2">
+            <div>
+              <p className="text-[13px] font-medium text-neutral-800 dark:text-neutral-100">
+                {t('settings.confirmation.file.statusSlaTitle')}
+              </p>
+              <p className={cn(sx.help, 'mt-0.5')}>
+                {t('settings.confirmation.file.statusSlaHelp')}
+              </p>
+            </div>
+            <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+              {Object.entries(settings.statusSlaHours ?? {})
+                .sort(([a], [b]) => a.localeCompare(b))
+                .map(([status, hours]) => {
+                  const labelKey = `workflow.status.${status}` as Parameters<typeof t>[0]
+                  return (
+                    <SettingsField key={status} label={t(labelKey)}>
+                      <div className="flex items-center gap-2">
+                        <input
+                          type="number"
+                          min={1}
+                          max={720}
+                          value={hours}
+                          disabled={!canManage}
+                          onChange={(e) => {
+                            const next = Math.max(1, Math.min(720, Number(e.target.value) || 1))
+                            setSettings((s) =>
+                              s
+                                ? {
+                                    ...s,
+                                    statusSlaHours: { ...(s.statusSlaHours ?? {}), [status]: next },
+                                  }
+                                : s,
+                            )
+                          }}
+                          className={sx.control}
+                        />
+                        <span className="shrink-0 text-[12px] text-neutral-500">
+                          {t('settings.confirmation.file.statusSlaUnit')}
+                        </span>
+                      </div>
+                    </SettingsField>
+                  )
+                })}
+            </div>
           </div>
 
           <div className="mt-4 space-y-3">

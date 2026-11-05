@@ -4,6 +4,7 @@ import {
   ArrowDownRight,
   ArrowUp,
   ArrowUpRight,
+  CircleHelp,
   Clock,
   Filter,
   Package,
@@ -15,8 +16,6 @@ import {
 } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import {
-  Area,
-  AreaChart,
   Bar,
   BarChart,
   CartesianGrid,
@@ -296,7 +295,8 @@ function OrdersStackedChart({
   )
 }
 
-function RevenueAreaChart({
+/** Grouped bars — no spline/interpolation between zero days. */
+function CodBarsChart({
   data,
   labels,
 }: {
@@ -316,7 +316,7 @@ function RevenueAreaChart({
   return (
     <div className="h-[240px] w-full">
       <ResponsiveContainer width="100%" height="100%">
-        <AreaChart data={data} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
+        <BarChart data={data} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
           <CartesianGrid strokeDasharray="3 3" className="stroke-neutral-200 dark:stroke-neutral-700" />
           <XAxis dataKey="day" tickFormatter={(v: string) => v.slice(5)} tick={{ fontSize: 11 }} />
           <YAxis tick={{ fontSize: 11 }} width={48} />
@@ -325,25 +325,9 @@ function RevenueAreaChart({
             contentStyle={{ borderRadius: 8, fontSize: 12 }}
           />
           <Legend wrapperStyle={{ fontSize: 12 }} />
-          <Area
-            type="monotone"
-            dataKey="expectedCod"
-            name={labels.expected}
-            stroke="#fc5a31"
-            fill="#fc5a31"
-            fillOpacity={0.15}
-            strokeWidth={2}
-          />
-          <Area
-            type="monotone"
-            dataKey="collected"
-            name={labels.collected}
-            stroke="#10b981"
-            fill="#10b981"
-            fillOpacity={0.2}
-            strokeWidth={2}
-          />
-        </AreaChart>
+          <Bar dataKey="expectedCod" name={labels.expected} fill="#fc5a31" radius={[2, 2, 0, 0]} />
+          <Bar dataKey="collected" name={labels.collected} fill="#10b981" radius={[2, 2, 0, 0]} />
+        </BarChart>
       </ResponsiveContainer>
     </div>
   )
@@ -699,8 +683,25 @@ export function HomePage() {
                       muted && 'opacity-45',
                     )}
                   >
-                    <p className="text-[12px] font-medium text-neutral-500 dark:text-neutral-400">
-                      {t(tile.labelKey)}
+                    <p className="flex items-center gap-1 text-[12px] font-medium text-neutral-500 dark:text-neutral-400">
+                      <span>{t(tile.labelKey)}</span>
+                      {tile.key === 'late' ? (
+                        <Tooltip>
+                          <TooltipTrigger asChild>
+                            <span
+                              role="img"
+                              aria-label={t('home.attention.lateHelp')}
+                              className="inline-flex text-neutral-400 hover:text-neutral-600 dark:hover:text-neutral-200"
+                              onClick={(e) => e.preventDefault()}
+                            >
+                              <CircleHelp className="size-3.5" aria-hidden />
+                            </span>
+                          </TooltipTrigger>
+                          <TooltipContent className="max-w-xs text-[12px] leading-snug">
+                            {t('home.attention.lateHelp')}
+                          </TooltipContent>
+                        </Tooltip>
+                      ) : null}
                     </p>
                     <p className="mt-1 text-[22px] font-semibold tabular-nums text-neutral-900 dark:text-neutral-50">
                       {numFmt.format(row.count)}
@@ -835,7 +836,7 @@ export function HomePage() {
                 </div>
                 <div className={CARD}>
                   <SectionTitle>{t('home.chart.revenueCodTitle')}</SectionTitle>
-                  <RevenueAreaChart
+                  <CodBarsChart
                     data={series}
                     labels={{
                       expected: t('home.chart.expectedCod'),
