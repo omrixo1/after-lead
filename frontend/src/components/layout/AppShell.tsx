@@ -41,7 +41,9 @@ import { ShellTopbar } from '@/components/layout/shell-topbar'
 import { UserMenu } from '@/components/layout/user-menu'
 import { useNavGroupState } from '@/lib/nav-groups'
 import { academyNavBadge } from '@/lib/academy-ui'
-import { fetchInventorySettings, fetchProductStats } from '@/lib/inventory-api'
+import { fetchProductStats } from '@/lib/inventory-api'
+import { useInventorySettingsQuery, useShippingSettingsQuery } from '@/lib/config-queries'
+import { useQueryScope } from '@/lib/use-query-scope'
 import {
   ANALYTICS_NAV,
   filterNavByFlags,
@@ -59,7 +61,6 @@ import {
   SIDEBAR_MODULES_CHANGED,
   type SidebarModules,
 } from '@/lib/sidebar-modules'
-import { fetchShippingSettings } from '@/lib/shipping-api'
 import { sendHeartbeat } from '@/lib/team-api'
 import { useMyAccess } from '@/lib/use-my-access'
 import { useI18n, type MessageKey } from '@/lib/i18n'
@@ -154,8 +155,11 @@ export function AppShell() {
   const belowLg = useBelowLg()
   const collapsed = collapsedPref || belowLg
   const location = useLocation()
-  const [wmsEnabled, setWmsEnabled] = useState(false)
-  const [lotsEnabled, setLotsEnabled] = useState(false)
+  const queryScope = useQueryScope()
+  const invSettingsQ = useInventorySettingsQuery(token, queryScope)
+  const shipSettingsQ = useShippingSettingsQuery(token, queryScope)
+  const wmsEnabled = Boolean(invSettingsQ.data?.wmsEnabled)
+  const lotsEnabled = shipSettingsQ.data?.lotsEnabled === true
 
   const shippingPaths = ['/app/orders/lots', '/app/orders/manifests', '/app/orders/returns']
   const shippingActive = shippingPaths.some(
@@ -218,22 +222,6 @@ export function AppShell() {
   const analyticsAnchorRef = useRef<HTMLDivElement | null>(null)
   const financeAnchorRef = useRef<HTMLDivElement | null>(null)
   const [unmappedCount, setUnmappedCount] = useState(0)
-
-  useEffect(() => {
-    if (!token) return
-    let cancelled = false
-    void Promise.all([
-      fetchInventorySettings(token).catch(() => null),
-      fetchShippingSettings(token).catch(() => null),
-    ]).then(([inv, ship]) => {
-      if (cancelled) return
-      setWmsEnabled(Boolean(inv?.wmsEnabled))
-      setLotsEnabled(ship?.lotsEnabled === true)
-    })
-    return () => {
-      cancelled = true
-    }
-  }, [token, location.pathname])
 
   useEffect(() => {
     if (!token) return

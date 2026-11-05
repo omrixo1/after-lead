@@ -71,7 +71,6 @@ import {
   deleteOrder,
   fetchOrderDetail,
   fetchOrderIds,
-  fetchOrderSources,
   moneyLabel,
   patchOrderLabel,
   patchOrderStatus,
@@ -80,6 +79,13 @@ import {
   type OrderStatusApi,
   type OrdersCountsResponse,
 } from '@/lib/orders-api'
+import {
+  useChannelOptionsQuery,
+  useConfirmationSettingsQuery,
+  useOrderSourcesQuery,
+  useShippingSettingsQuery,
+  useWorkflowQuery,
+} from '@/lib/config-queries'
 import {
   useOrderCountsQuery,
   useOrdersListQuery,
@@ -90,9 +96,9 @@ import { queryKeys } from '@/lib/query-keys'
 import { useQueryScope } from '@/lib/use-query-scope'
 import { useQueryClient } from '@tanstack/react-query'
 import { resolveCodTotal } from '@/lib/money'
-import { fetchChannelOptions, type ChannelOptions } from '@/lib/sales-channels-api'
+import { type ChannelOptions } from '@/lib/sales-channels-api'
 import { isPermissionDenied } from '@/lib/api'
-import { fetchWorkflow, moveOrderToStage, type WorkflowStage } from '@/lib/workflow-api'
+import { moveOrderToStage, type WorkflowStage } from '@/lib/workflow-api'
 import { cancelShipperOrder, sendOrdersToShipper } from '@/lib/shipper-api'
 import { displayProductTitle } from '@/lib/variant-display'
 import {
@@ -116,7 +122,6 @@ import {
 import { cancelShipmentLot, fetchLotPrintData } from '@/lib/shipping-lots-api'
 import { buildLotLabelHtml, printLotLabelHtml } from '@/print/build-lot-label-html'
 import { fetchCarrierEstimates } from '@/lib/shipping-tariff-api'
-import { fetchConfirmationSettings } from '@/lib/confirmation-api'
 import {
   changeOrderWarehouse,
   fetchWarehouses,
@@ -788,7 +793,19 @@ export function OrdersRichPage() {
   const lotRefFilter = searchParams.get('lotRef') ?? ''
   const newestFirst = (searchParams.get('sortDir') ?? 'desc') !== 'asc'
   const datePreset = parseDatePreset(searchParams.get('datePreset'))
-  const [showUnreachableTab, setShowUnreachableTab] = useState(false)
+  const queryScope = useQueryScope()
+  const sourcesQ = useOrderSourcesQuery(token, queryScope)
+  const confSettingsQ = useConfirmationSettingsQuery(token, queryScope)
+  const channelsQ = useChannelOptionsQuery(token, queryScope)
+  const shippingQ = useShippingSettingsQuery(token, queryScope)
+  const workflowQ = useWorkflowQuery(token, queryScope)
+
+  const showUnreachableTab = (confSettingsQ.data?.callOutcomeRules ?? []).some(
+    (r) => r.countsAsNoContact && r.failureStatus !== 'CANCELLED',
+  )
+  const governorates = sourcesQ.data?.governorates ?? []
+  const channelOptions: ChannelOptions = channelsQ.data ?? { boutiques: [], channels: [] }
+  const workflowStages: WorkflowStage[] = workflowQ.data?.stages ?? []
 
   const [orders, setOrders] = useState<OrderRow[]>([])
   const [total, setTotal] = useState(0)
@@ -798,9 +815,6 @@ export function OrdersRichPage() {
   >([])
   const [stageCounts, setStageCounts] = useState<Record<Stage, number>>(emptyCounts)
   const [byStage, setByStage] = useState<Record<string, number>>({})
-  const [workflowStages, setWorkflowStages] = useState<WorkflowStage[]>([])
-  const [channelOptions, setChannelOptions] = useState<ChannelOptions>({ boutiques: [], channels: [] })
-  const [governorates, setGovernorates] = useState<string[]>([])
   const [scope, setScope] = useState<Scope>('all')
   const [selected, setSelected] = useState<Set<string>>(new Set())
   const [visibleCols, setVisibleCols] = useState<Set<ToggleColId>>(() => new Set(DEFAULT_VISIBLE))
@@ -864,7 +878,8 @@ export function OrdersRichPage() {
   const [shipBusy, setShipBusy] = useState(false)
   const [selectAllMatching, setSelectAllMatching] = useState(false)
   const [matchingTotal, setMatchingTotal] = useState(0)
-  const [shippingSettings, setShippingSettings] = useState<ShippingSettings | null>(null)
+  const [shippingSettingsOverride, setShippingSettings] = useState<ShippingSettings | null>(null)
+  const shippingSettings = shippingSettingsOverride ?? shippingQ.data ?? null
   const lotsEnabled = shippingSettings?.lotsEnabled === true
   const canAssignLotManual = canManualLotAttach(
     membershipRole,
@@ -1010,52 +1025,6 @@ export function OrdersRichPage() {
     return () => window.clearInterval(id)
   }, [])
 
-  useEffect(() => {
-    if (!token) return
-    let cancelled = false
-    Promise.all([fetchOrderSources(token), fetchConfirmationSettings(token)])
-      .then(([res, settings]) => {
-        if (cancelled) return
-        setGovernorates(res.governorates)
-        setShowUnreachableTab(
-          (settings.callOutcomeRules ?? []).some(
-            (r) => r.countsAsNoContact && r.failureStatus !== 'CANCELLED',
-          ),
-        )
-      })
-      .catch(() => {
-        /* sources optionnelles */
-      })
-    return () => {
-      cancelled = true
-    }
-  }, [token])
-
-  useEffect(() => {
-    if (!token) return
-    fetchChannelOptions(token)
-      .then(setChannelOptions)
-      .catch(() => {
-        /* filtres optionnels */
-      })
-  }, [token])
-
-  useEffect(() => {
-    if (!token) return
-    fetchShippingSettings(token)
-      .then(setShippingSettings)
-      .catch(() => {
-        /* lots grouping optionnel */
-      })
-  }, [token])
-
-  useEffect(() => {
-    if (!token) return
-    fetchWorkflow(token)
-      .then((catalog) => setWorkflowStages(catalog.stages))
-      .catch(() => setWorkflowStages([]))
-  }, [token])
-
   const STEPS = useMemo(() => {
     const steps = [...STEPS_BASE]
     if (showUnreachableTab) {
@@ -1085,7 +1054,6 @@ export function OrdersRichPage() {
     : STEPS.map((step) => ({ id: step.id, label: t(step.key), stageId: null as string | null, ui: step.id, color: '' }))
 
   const queryClient = useQueryClient()
-  const queryScope = useQueryScope()
   const countFilters = useMemo(
     () => ({
       boutiqueId: boutiqueId !== 'all' ? boutiqueId : undefined,

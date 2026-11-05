@@ -60,10 +60,7 @@ export function useConfirmationSse(
 
     const softRefresh = () => {
       if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return
-      void queryClient.invalidateQueries({
-        queryKey: queryKeys.confirmation.all(scope),
-        refetchType: 'active',
-      })
+      // Single path: page handler refreshes session / claims next (avoid double /session).
       onAvailableRef.current()
     }
 

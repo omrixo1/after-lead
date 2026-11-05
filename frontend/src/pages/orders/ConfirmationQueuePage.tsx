@@ -72,7 +72,7 @@ import {
   DropdownMenuLabel,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
-import { fetchOrderSources } from '@/lib/orders-api'
+import { useConfirmationSettingsQuery, useOrderSourcesQuery } from '@/lib/config-queries'
 import {
   previewOrderStock,
   searchVariants,
@@ -88,7 +88,6 @@ import {
   endConfirmationSession,
   fetchConfirmationNext,
   fetchConfirmationSession,
-  fetchConfirmationSettings,
   OUTCOME_LABELS,
   pauseConfirmationSession,
   patchConfirmationOrder,
@@ -869,6 +868,8 @@ export function ConfirmationQueuePage() {
   const queryScope = useQueryScope()
   const sessionQ = useConfirmationSessionQuery(token, queryScope)
   const setSessionCache = useSetConfirmationSession()
+  const sourcesQ = useOrderSourcesQuery(token, queryScope)
+  const confSettingsQ = useConfirmationSettingsQuery(token, queryScope)
   const [state, setState] = useState<ConfirmationSessionState | null>(null)
   const [order, setOrder] = useState<ConfirmationOrderCard | null>(null)
   const [loading, setLoading] = useState(true)
@@ -906,8 +907,8 @@ export function ConfirmationQueuePage() {
   const [customCallback, setCustomCallback] = useState('')
   const [undo, setUndo] = useState<UndoToast | null>(null)
   const undoTimer = useRef<number | null>(null)
-  const [tenantSettings, setTenantSettings] = useState<TenantConfirmationSettings | null>(null)
-  const [governorates, setGovernorates] = useState<string[]>([])
+  const tenantSettings: TenantConfirmationSettings | null = confSettingsQ.data ?? null
+  const governorates = sourcesQ.data?.governorates ?? []
   const [soundOn, setSoundOn] = useState(() => {
     try {
       return localStorage.getItem(SOUND_KEY) !== '0'
@@ -1089,13 +1090,6 @@ export function ConfirmationQueuePage() {
           setLoading(false)
         }
       })
-    void Promise.all([fetchOrderSources(token), fetchConfirmationSettings(token)])
-      .then(([sources, settings]) => {
-        if (cancelled) return
-        setGovernorates(sources.governorates ?? [])
-        setTenantSettings(settings)
-      })
-      .catch(() => undefined)
     return () => {
       cancelled = true
     }
@@ -1111,14 +1105,12 @@ export function ConfirmationQueuePage() {
     const tick = () => {
       void Promise.all([
         fetchConfirmationSession(token),
-        fetchOrderSources(token),
-        fetchConfirmationSettings(token),
+        sourcesQ.refetch(),
+        confSettingsQ.refetch(),
       ])
-        .then(async ([s, sources, settings]) => {
+        .then(async ([s]) => {
           if (cancelled) return
           applySession(s)
-          setGovernorates(sources.governorates ?? [])
-          setTenantSettings(settings)
           setError(null)
           if (s.state === 'ACTIVE' && !orderRef.current) {
             const res = await fetchConfirmationNext(token)
@@ -1132,7 +1124,7 @@ export function ConfirmationQueuePage() {
       cancelled = true
       clearInterval(id)
     }
-  }, [token, error, applySession])
+  }, [token, error, applySession, sourcesQ, confSettingsQ])
 
   useEffect(() => {
     if (!token || state?.state !== 'ACTIVE' || !order) return

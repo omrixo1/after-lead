@@ -11,7 +11,9 @@ import {
 import { useLocation, useNavigate } from 'react-router-dom'
 
 import { useAuth } from '@/auth/auth-context'
-import { getAiStatus, type AiPublicStatus } from '@/lib/ask-ai-api'
+import { type AiPublicStatus } from '@/lib/ask-ai-api'
+import { useAiStatusQuery } from '@/lib/config-queries'
+import { useQueryScope } from '@/lib/use-query-scope'
 
 type AskAiHostValue = {
   open: boolean
@@ -41,7 +43,18 @@ export function AskAiHostProvider({ children }: { children: ReactNode }) {
   const { token } = useAuth()
   const navigate = useNavigate()
   const location = useLocation()
-  const [status, setStatus] = useState<AiPublicStatus | null>(null)
+  const queryScope = useQueryScope()
+  const aiStatusQ = useAiStatusQuery(token, queryScope)
+  const status: AiPublicStatus | null = token
+    ? (aiStatusQ.data ??
+      (aiStatusQ.isError
+        ? {
+            enabled: false,
+            features: { assistant: false, builder: false, insights: false },
+            comingSoonMessage: 'L’assistant IA After Lead sera bientôt disponible.',
+          }
+        : null))
+    : null
   const [open, setOpen] = useState(() => {
     try {
       return sessionStorage.getItem(STORAGE_KEY) === '1'
@@ -68,31 +81,6 @@ export function AskAiHostProvider({ children }: { children: ReactNode }) {
   const assistantAvailable = platformAssistant && !accessDenied
   const scopeLabels = status?.scopeLabels ?? []
   const onFullscreenRoute = location.pathname.startsWith('/app/ai')
-
-  useEffect(() => {
-    if (!token) {
-      setStatus(null)
-      return
-    }
-    let cancelled = false
-    void getAiStatus(token)
-      .then((s) => {
-        if (!cancelled) setStatus(s)
-      })
-      .catch(() => {
-        if (!cancelled) {
-          setStatus({
-            enabled: false,
-            features: { assistant: false, builder: false, insights: false },
-            comingSoonMessage:
-              'L’assistant IA After Lead sera bientôt disponible.',
-          })
-        }
-      })
-    return () => {
-      cancelled = true
-    }
-  }, [token])
 
   useEffect(() => {
     if (!assistantAvailable && open) {

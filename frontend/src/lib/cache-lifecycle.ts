@@ -2,6 +2,7 @@ import type { QueryClient } from '@tanstack/react-query'
 
 import { getAppVersion } from '@/lib/app-version'
 import { clearAllPosCarts, clearLegacyPosCart } from '@/lib/pos-cart-storage'
+import { clearPersistedQueryClient } from '@/lib/query-persist'
 import { sessionCacheClearAll } from '@/lib/session-data-cache'
 
 const VERSION_KEY = 'erp_cache_app_version'
@@ -12,6 +13,7 @@ export type CacheScope = { userId: string; tenantId: string }
 /** Clear TanStack + session memory + POS carts (all scopes). */
 export function wipeClientCaches(queryClient: QueryClient) {
   queryClient.clear()
+  clearPersistedQueryClient()
   sessionCacheClearAll()
   clearAllPosCarts()
   clearLegacyPosCart()

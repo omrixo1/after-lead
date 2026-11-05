@@ -1,5 +1,5 @@
 import { MotionRoot } from '@afterlead/ui'
-import { QueryClientProvider } from '@tanstack/react-query'
+import { PersistQueryClientProvider } from '@tanstack/react-query-persist-client'
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 
@@ -7,6 +7,7 @@ import { ErrorBoundary } from '@/components/ErrorBoundary'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { clearChunkReloadFlag } from '@/lib/lazy-with-retry'
 import { queryClient } from '@/lib/query-client'
+import { createAppQueryPersister, persistOptions } from '@/lib/query-persist'
 import { applyAppearance, cachedAppearance } from '@/lib/appearance'
 import { initTheme } from '@/lib/theme'
 import { applyStoredUiPreferences } from '@/lib/ui-preferences'
@@ -20,9 +21,29 @@ applyStoredUiPreferences()
 applyAppearance(cachedAppearance())
 clearChunkReloadFlag()
 
+const persister = createAppQueryPersister()
+
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <QueryClientProvider client={queryClient}>
+    <PersistQueryClientProvider
+      client={queryClient}
+      persistOptions={
+        persister
+          ? {
+              persister,
+              ...persistOptions,
+            }
+          : {
+              // SSR / storage blocked — still satisfy the provider; no-op persister.
+              persister: {
+                persistClient: async () => undefined,
+                restoreClient: async () => undefined,
+                removeClient: async () => undefined,
+              },
+              maxAge: 0,
+            }
+      }
+    >
       <TooltipProvider delayDuration={200}>
         <ErrorBoundary>
           <MotionRoot>
@@ -30,6 +51,6 @@ createRoot(document.getElementById('root')!).render(
           </MotionRoot>
         </ErrorBoundary>
       </TooltipProvider>
-    </QueryClientProvider>
+    </PersistQueryClientProvider>
   </StrictMode>,
 )

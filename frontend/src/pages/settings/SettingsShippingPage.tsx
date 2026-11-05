@@ -11,8 +11,9 @@ import {
   fetchCompany,
   type TenantCompany,
 } from '@/lib/company-api'
+import { useInvalidateConfig, useShippingSettingsQuery } from '@/lib/config-queries'
+import { useQueryScope } from '@/lib/use-query-scope'
 import {
-  fetchShippingSettings,
   patchShippingSettings,
   type LabelFormat,
   type PrintMode,
@@ -72,6 +73,9 @@ function normalizeSettings(s: ShippingSettings): ShippingSettings {
 export function SettingsShippingPage() {
   const { t } = useI18n()
   const { token, user } = useAuth()
+  const queryScope = useQueryScope()
+  const shippingQ = useShippingSettingsQuery(token, queryScope)
+  const invalidateConfig = useInvalidateConfig()
   const canManage = MANAGERS.has(user?.membershipRole ?? '')
   const dirtyCtx = useSettingsDirty()
   const { toast, showSuccess, showError, dismiss } = useSettingsToast()
@@ -81,9 +85,9 @@ export function SettingsShippingPage() {
   const [settings, setSettings] = useState<ShippingSettings | null>(null)
   const [baseline, setBaseline] = useState<ShippingSettings | null>(null)
   const [company, setCompany] = useState<TenantCompany | null>(null)
-  const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
+  const loading = shippingQ.isPending && !shippingQ.data && !settings
 
   const dirty = useMemo(() => {
     if (!settings || !baseline) return false
@@ -96,33 +100,49 @@ export function SettingsShippingPage() {
     return () => dirtyCtx?.setDirty(false)
   }, [dirty, canManage, dirtyCtx])
 
-  const load = useCallback(async () => {
-    if (!token) return
-    setLoading(true)
+  useEffect(() => {
+    if (!shippingQ.data) return
+    const norm = normalizeSettings(shippingQ.data)
+    setSettings((prev) => prev ?? norm)
+    setBaseline((prev) => prev ?? norm)
     setLoadError(null)
-    try {
-      const [s, co] = await Promise.all([
-        fetchShippingSettings(token),
-        fetchCompany(token).catch(() => null),
-      ])
-      const norm = normalizeSettings(s)
-      setSettings(norm)
-      setBaseline(norm)
-      setCompany(co)
-    } catch (e) {
-      // Échec : état d’erreur avec Réessayer — jamais un skeleton infini.
-      setLoadError(e instanceof Error ? e.message : 'Erreur chargement')
-    } finally {
-      setLoading(false)
-    }
-  }, [token])
+  }, [shippingQ.data])
 
   useEffect(() => {
-    const id = setTimeout(() => {
-      void load()
-    }, 0)
-    return () => clearTimeout(id)
-  }, [load])
+    if (shippingQ.isError) {
+      setLoadError(
+        shippingQ.error instanceof Error ? shippingQ.error.message : 'Erreur chargement',
+      )
+    }
+  }, [shippingQ.isError, shippingQ.error])
+
+  const load = useCallback(async () => {
+    if (!token) return
+    setLoadError(null)
+    setSettings(null)
+    setBaseline(null)
+    try {
+      const [res, co] = await Promise.all([
+        shippingQ.refetch(),
+        fetchCompany(token).catch(() => null),
+      ])
+      setCompany(co)
+      if (res.data) {
+        const norm = normalizeSettings(res.data)
+        setSettings(norm)
+        setBaseline(norm)
+      }
+    } catch (e) {
+      setLoadError(e instanceof Error ? e.message : 'Erreur chargement')
+    }
+  }, [token, shippingQ])
+
+  useEffect(() => {
+    if (!token) return
+    void fetchCompany(token)
+      .then(setCompany)
+      .catch(() => setCompany(null))
+  }, [token])
 
   async function save() {
     if (!token || !settings || !canManage) return
@@ -131,6 +151,7 @@ export function SettingsShippingPage() {
       const next = normalizeSettings(await patchShippingSettings(token, settings))
       setSettings(next)
       setBaseline(next)
+      if (queryScope) invalidateConfig(queryScope)
       showSuccess('Réglages livraison enregistrés')
     } catch (e) {
       showError(e instanceof Error ? e.message : 'Erreur sauvegarde')
