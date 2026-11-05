@@ -28,6 +28,7 @@ import { WmsPutawayService } from './wms-putaway.service'
 import { WmsService } from './wms.service'
 import { WmsLabelService } from './wms-label.service'
 import { WarehouseStaffService } from './warehouse-staff.service'
+import { WarehouseLayoutService } from './warehouse-layout.service'
 import { WmsLayerInvariantCron } from './wms-layer-invariant.cron'
 import { ActivityModule } from '../activity/activity.module'
 
@@ -44,6 +45,7 @@ import { ActivityModule } from '../activity/activity.module'
     WarehouseSelectionService,
     WarehouseStaffService,
     WmsLocationService,
+    WarehouseLayoutService,
     StockLayerService,
     WmsService,
     WmsLabelService,
@@ -79,6 +81,7 @@ import { ActivityModule } from '../activity/activity.module'
     WarehouseSelectionService,
     WarehouseStaffService,
     WmsLocationService,
+    WarehouseLayoutService,
     StockLayerService,
     WmsService,
     WmsLabelService,

@@ -19,7 +19,7 @@ export function categoryForAction(action: string): ActivityCategory {
   const a = action.toLowerCase()
   if (a.startsWith('order.') || a.startsWith('orders.')) return 'orders'
   if (a.startsWith('confirmation.') || a.includes('call_queue')) return 'confirmation'
-  if (a.startsWith('stock.') || a.startsWith('inventory.')) return 'stock'
+  if (a.startsWith('stock.') || a.startsWith('inventory.') || a.startsWith('wms.')) return 'stock'
   if (a.startsWith('lot.') || a.startsWith('shipment.') || a.startsWith('manifest.')) return 'lots'
   if (a.startsWith('finance.') || a.startsWith('payroll.') || a.startsWith('pos.')) return 'finance'
   if (a.startsWith('user.') || a.startsWith('team.') || a.startsWith('workspace.') || a.startsWith('account.'))

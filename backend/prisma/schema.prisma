@@ -1591,6 +1591,34 @@ enum WarehouseZoneType {
   SHIPPING
   RETURNS_QC
   SCRAP
+  /// Contrôle qualité (entrée / QC).
+  QUALITY_CHECK
+  /// Zone de picking (chemin / forward pick).
+  PICKING
+  /// Stations de colisage.
+  PACKING
+  /// Quarantaine / blocage.
+  QUARANTINE
+}
+
+/// Statut d’une version de plan d’entrepôt (draft → publish).
+enum WarehouseLayoutVersionStatus {
+  DRAFT
+  PUBLISHED
+  ARCHIVED
+}
+
+/// Élément géométrique du plan 2D.
+enum WarehouseLayoutElementKind {
+  WALL
+  DOOR
+  COLUMN
+  NO_GO
+  ZONE
+  RACK
+  PALLET_RACK
+  FLOOR_BULK
+  BIN_WALL
 }
 
 /// Règle de sortie stock (FIFO Phase 2 ; FEFO Phase 5).
@@ -1763,6 +1791,7 @@ model Warehouse {
   posRegisters      PosRegister[]
   shippingManifests ShippingManifest[]
   shipmentLots      ShipmentLot[]
+  layout            WarehouseLayout?
 
   @@unique([tenantId, code])
   @@index([tenantId])
@@ -1770,6 +1799,72 @@ model Warehouse {
   @@index([tenantId, active, priority])
   @@index([tenantId, externalLocationId])
   @@index([tenantId, externalLocationMissing])
+}
+
+/// Plan 2D d’un entrepôt (un par WH). Les emplacements réels restent WarehouseLocation.
+model WarehouseLayout {
+  id                 String   @id @default(cuid())
+  tenantId           String
+  warehouseId        String   @unique
+  warehouse          Warehouse @relation(fields: [warehouseId], references: [id], onDelete: Cascade)
+  /// Tokens: {zone} {aisle} {bay} {level} {position} — ex. A-01-03-B-2
+  namingRule         String   @default("{zone}-{aisle}-{bay}-{level}-{position}")
+  /// Dimensions de la pièce (mètres).
+  widthM             Float    @default(20)
+  heightM            Float    @default(15)
+  draftVersionId     String?
+  publishedVersionId String?
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+  versions           WarehouseLayoutVersion[]
+
+  @@index([tenantId])
+}
+
+model WarehouseLayoutVersion {
+  id                String                       @id @default(cuid())
+  layoutId          String
+  layout            WarehouseLayout              @relation(fields: [layoutId], references: [id], onDelete: Cascade)
+  version           Int
+  status            WarehouseLayoutVersionStatus @default(DRAFT)
+  /// Snapshot JSON complet pour chargement rapide : { elements, meta? }.
+  snapshot          Json
+  note              String?
+  createdAt         DateTime                     @default(now())
+  createdByUserId   String?
+  publishedAt       DateTime?
+  publishedByUserId String?
+  elements          WarehouseLayoutElement[]
+
+  @@unique([layoutId, version])
+  @@index([layoutId, status])
+}
+
+model WarehouseLayoutElement {
+  id          String                     @id @default(cuid())
+  versionId   String
+  version     WarehouseLayoutVersion     @relation(fields: [versionId], references: [id], onDelete: Cascade)
+  /// Id stable côté éditeur (undo / diff).
+  clientKey   String
+  kind        WarehouseLayoutElementKind
+  zoneType    WarehouseZoneType?
+  name        String?
+  /// Géométrie en mètres (origine coin haut-gauche du plan).
+  x           Float
+  y           Float
+  width       Float
+  height      Float
+  rotationDeg Float                      @default(0)
+  zIndex      Int                        @default(0)
+  /// Config rack / flags (aisle, bayCount, levels, capacity, pickable…).
+  config      Json                       @default("{}")
+  /// Après publish : { "bay-level-pos": WarehouseLocation.id }
+  locationMap Json?
+  createdAt   DateTime                   @default(now())
+  updatedAt   DateTime                   @updatedAt
+
+  @@unique([versionId, clientKey])
+  @@index([versionId])
 }
 
 /// Zone d’entrepôt WMS (Réception, Stockage, Préparation…).

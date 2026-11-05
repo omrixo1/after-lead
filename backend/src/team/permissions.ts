@@ -49,6 +49,13 @@ export const PERMISSIONS: PermissionDef[] = [
   { key: 'wms.labels', module: 'wms', moduleLabel: 'WMS', label: 'Étiquettes', description: 'Imprimer les étiquettes emplacement / produit.' },
   { key: 'wms.move', module: 'wms', moduleLabel: 'WMS', label: 'Déplacer', description: 'Déplacer du stock entre emplacements.' },
   { key: 'wms.counts', module: 'wms', moduleLabel: 'WMS', label: 'Inventaires', description: 'Lancer et valider les inventaires cycliques.' },
+  {
+    key: 'wms.layout',
+    module: 'wms',
+    moduleLabel: 'WMS',
+    label: 'Plan d’entrepôt',
+    description: 'Éditer et publier le plan 2D (générateur d’emplacements).',
+  },
   // Livraison
   { key: 'delivery.view', module: 'delivery', moduleLabel: 'Livraison', label: 'Voir', description: 'Voir les réglages et écrans de livraison.' },
   { key: 'delivery.manage', module: 'delivery', moduleLabel: 'Livraison', label: 'Gérer', description: 'Gérer les transporteurs et expéditions.' },

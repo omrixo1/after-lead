@@ -48,6 +48,8 @@ import { WmsPackService } from './wms-pack.service'
 import { WmsPickService } from './wms-pick.service'
 import { WmsPutawayService } from './wms-putaway.service'
 import { WmsService } from './wms.service'
+import { WarehouseLayoutService } from './warehouse-layout.service'
+import type { LayoutSnapshot } from './warehouse-layout.types'
 
 type AuthedRequest = Request & { user: JwtPayloadUser }
 
@@ -97,6 +99,7 @@ export class InventoryController {
     private readonly wmsPick: WmsPickService,
     private readonly wmsPack: WmsPackService,
     private readonly warehouseStaff: WarehouseStaffService,
+    private readonly warehouseLayout: WarehouseLayoutService,
   ) {}
 
   // ——— WMS Phase 1–2 ———
@@ -114,6 +117,69 @@ export class InventoryController {
   async wmsLocationStock(@Req() req: AuthedRequest, @Param('locationId') locationId: string) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
     return this.wms.listLocationStock(tenantId, locationId)
+  }
+
+  // ——— Warehouse layout (visual designer) ———
+  @RequirePermission('wms.view', 'inventory.view')
+  @Get('wms/warehouses/:warehouseId/layout')
+  @TenantRoles(...WMS_OPS)
+  async wmsLayoutGet(@Req() req: AuthedRequest, @Param('warehouseId') warehouseId: string) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    return this.warehouseLayout.getLayoutBundle(tenantId, warehouseId)
+  }
+
+  @RequirePermission('wms.layout')
+  @Post('wms/warehouses/:warehouseId/layout/preview')
+  @TenantRoles(...MANAGERS)
+  async wmsLayoutPreview(
+    @Req() req: AuthedRequest,
+    @Param('warehouseId') warehouseId: string,
+    @Body()
+    body: { snapshot: LayoutSnapshot; namingRule?: string },
+  ) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    await this.warehouseLayout.ensureLayout(tenantId, warehouseId, req.user.sub)
+    const layout = await this.prismaLayoutNaming(tenantId, warehouseId, body.namingRule)
+    return this.warehouseLayout.previewGeneration(body.snapshot, layout)
+  }
+
+  @RequirePermission('wms.layout')
+  @Post('wms/warehouses/:warehouseId/layout/validate')
+  @TenantRoles(...MANAGERS)
+  async wmsLayoutValidate(
+    @Req() req: AuthedRequest,
+    @Param('warehouseId') warehouseId: string,
+    @Body()
+    body: { snapshot: LayoutSnapshot; namingRule?: string },
+  ) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    await this.warehouseLayout.ensureLayout(tenantId, warehouseId, req.user.sub)
+    const rule = await this.prismaLayoutNaming(tenantId, warehouseId, body.namingRule)
+    return this.warehouseLayout.validateDraft(body.snapshot, rule)
+  }
+
+  @RequirePermission('wms.layout')
+  @Post('wms/warehouses/:warehouseId/layout/check-removal')
+  @TenantRoles(...MANAGERS)
+  async wmsLayoutCheckRemoval(
+    @Req() req: AuthedRequest,
+    @Param('warehouseId') _warehouseId: string,
+    @Body() body: { locationIds: string[] },
+  ) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    const ids = Array.isArray(body.locationIds) ? body.locationIds.filter(Boolean) : []
+    return this.warehouseLayout.assertLocationsRemovable(tenantId, ids)
+  }
+
+  /** Resolve naming rule: body override → saved layout → default. */
+  private async prismaLayoutNaming(
+    tenantId: string,
+    warehouseId: string,
+    override?: string,
+  ): Promise<string> {
+    if (override?.trim()) return override.trim()
+    const layout = await this.warehouseLayout.ensureLayout(tenantId, warehouseId)
+    return layout.namingRule
   }
 
   @RequirePermission('wms.view', 'inventory.adjust')

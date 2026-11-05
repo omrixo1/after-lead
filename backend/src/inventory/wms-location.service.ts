@@ -7,10 +7,14 @@ type Tx = Prisma.TransactionClient
 
 const ZONE_DEFAULTS: Array<{ type: WarehouseZoneType; name: string; sortOrder: number }> = [
   { type: 'RECEIVING', name: 'Réception', sortOrder: 10 },
+  { type: 'QUALITY_CHECK', name: 'Contrôle qualité', sortOrder: 15 },
   { type: 'STORAGE', name: 'Stockage', sortOrder: 20 },
+  { type: 'PICKING', name: 'Picking', sortOrder: 25 },
   { type: 'STAGING', name: 'Préparation', sortOrder: 30 },
+  { type: 'PACKING', name: 'Colisage', sortOrder: 35 },
   { type: 'SHIPPING', name: 'Expédition', sortOrder: 40 },
   { type: 'RETURNS_QC', name: 'Retours / QC', sortOrder: 50 },
+  { type: 'QUARANTINE', name: 'Quarantaine', sortOrder: 55 },
   { type: 'SCRAP', name: 'Rebut', sortOrder: 60 },
 ]
 

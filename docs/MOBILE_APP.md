@@ -62,6 +62,11 @@ Headers utiles : `Authorization`, `Idempotency-Key`, `X-Device-Id`, `X-Client-Id
 - Révocation : Réglages → Sécurité (sessions) + managers via `/v1/staff/.../devices/...`.
 - Turnstile optionnel sur login mobile (si token fourni).
 
+## Warehouse layout (WMS floor plan)
+
+Web managers edit/publish the 2D plan (`wms.layout`). Staff mobile is **view + search + bin drawer** only (phase later).  
+Shared DTOs: `@afterlead/shared` → `warehouse-layout`. Web API today: `GET/POST inventory/wms/warehouses/:id/layout*`. Stable `/v1/wms/layout/...` read endpoints will mirror occupancy + bin detail when the live map ships.
+
 ## Scan
 
 `POST /v1/scan/resolve` accepte QR commande / lot / manifeste, code emplacement, barcode / SKU / alias variante, tracking bordereau (via resolve existant).  
