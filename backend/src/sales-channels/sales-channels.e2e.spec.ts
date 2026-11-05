@@ -481,11 +481,15 @@ describe('Sales channels & boutiques', () => {
     const after = await prisma.salesChannel.findUniqueOrThrow({ where: { id: channel.id } })
     expect(after.archivedAt).toBeNull()
 
-    for (const action of ['sales_channel.archived', 'sales_channel.restored']) {
-      const audit = await prisma.auditLog.findFirst({
-        where: { tenantId, action, entityId: channel.id },
+    for (const auditAction of ['sales_channel.archived', 'sales_channel.restored']) {
+      const rows = await prisma.auditLog.findMany({
+        where: {
+          tenantId,
+          action: auditAction,
+          OR: [{ entityId: channel.id }, { targetId: channel.id }],
+        },
       })
-      expect(audit).not.toBeNull()
+      expect(rows.length).toBeGreaterThan(0)
     }
   })
 
@@ -520,11 +524,15 @@ describe('Sales channels & boutiques', () => {
     expect(moved.length).toBeGreaterThanOrEqual(before)
     expect(moved.every((o) => o.boutiqueId === target.boutiqueId)).toBe(true)
 
-    for (const action of ['sales_channel.orders_transferred', 'sales_channel.deleted']) {
-      const audit = await prisma.auditLog.findFirst({
-        where: { tenantId, action, entityId: source.id },
+    for (const auditAction of ['sales_channel.orders_transferred', 'sales_channel.deleted']) {
+      const rows = await prisma.auditLog.findMany({
+        where: {
+          tenantId,
+          action: auditAction,
+          OR: [{ entityId: source.id }, { targetId: source.id }],
+        },
       })
-      expect(audit).not.toBeNull()
+      expect(rows.length).toBeGreaterThan(0)
     }
   })
 })

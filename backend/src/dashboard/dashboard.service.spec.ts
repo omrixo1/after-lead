@@ -149,6 +149,9 @@ function makeService() {
     orderStatusHistory: {
       findMany: jest.fn(async () => []),
     },
+    tenantConfirmationSettings: {
+      findUnique: jest.fn(async () => ({ statusSlaHours: {} })),
+    },
     confirmationAttempt: {
       findMany: jest.fn(async (args: { where: Record<string, unknown> }) =>
         args.where.outcome
