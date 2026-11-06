@@ -1,5 +1,6 @@
 export { cn } from './cn'
 export * from './motion/index'
+export * from './feedback/index'
 export {
   typo,
   surface,

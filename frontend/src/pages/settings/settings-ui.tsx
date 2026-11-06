@@ -18,7 +18,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
-import { AnimatedToast, Button, IconButton } from '@afterlead/ui'
+import { Button, toast as toastApi } from '@afterlead/ui'
 
 import { Switch } from '@/components/ui/switch'
 import { useI18n } from '@/lib/i18n'
@@ -182,49 +182,17 @@ export function SettingsToggleRow({
   )
 }
 
-export function SettingsToast({
-  message,
-  tone = 'success',
-  onDismiss,
-}: {
+/**
+ * @deprecated Prefer `toast.success/error` from `@afterlead/ui` (ToastHost in MotionRoot).
+ * Kept as a no-op bridge so call sites that still render `<SettingsToast />` do not double-fire.
+ * Messages are pushed via `useSettingsToast` → global host.
+ */
+export function SettingsToast(_props: {
   message: string
   tone?: 'success' | 'error'
   onDismiss?: () => void
 }) {
-  const { t } = useI18n()
-  useEffect(() => {
-    if (!message || !onDismiss) return
-    const t = window.setTimeout(onDismiss, 3200)
-    return () => window.clearTimeout(t)
-  }, [message, onDismiss])
-
-  return (
-    <AnimatedToast
-      toastKey={message || null}
-      onDismiss={() => onDismiss?.()}
-      className={cn(
-        'fixed top-16 right-6 z-[60] flex max-w-sm items-start gap-2 rounded-lg border px-3.5 py-2.5 text-[13px] shadow-lg',
-        tone === 'success'
-          ? 'border-emerald-200 bg-emerald-50 text-emerald-900 dark:border-emerald-500/30 dark:bg-emerald-950/80 dark:text-emerald-100'
-          : 'border-red-200 bg-red-50 text-red-900 dark:border-red-500/30 dark:bg-red-950/80 dark:text-red-100',
-      )}
-    >
-      <span role="status" className="flex min-w-0 items-start gap-2">
-        {tone === 'success' ? <Check className="mt-0.5 size-4 shrink-0" /> : null}
-        <span className="min-w-0 flex-1">{message}</span>
-        {onDismiss ? (
-          <IconButton
-            icon={<X className="size-3.5" />}
-            label={t('common.close')}
-            variant="ghost"
-            size="icon-sm"
-            className="size-6 shrink-0 opacity-60 hover:opacity-100"
-            onClick={onDismiss}
-          />
-        ) : null}
-      </span>
-    </AnimatedToast>
-  )
+  return null
 }
 
 const DIRTY_BAR_MS = 320
@@ -393,11 +361,17 @@ export function useUnsavedGuard(dirty: boolean) {
 }
 
 export function useSettingsToast() {
-  const [toast, setToast] = useState<{ message: string; tone: 'success' | 'error' } | null>(null)
-  const showSuccess = useCallback((message: string) => setToast({ message, tone: 'success' }), [])
-  const showError = useCallback((message: string) => setToast({ message, tone: 'error' }), [])
-  const dismiss = useCallback(() => setToast(null), [])
-  return { toast, showSuccess, showError, dismiss }
+  const showSuccess = useCallback((message: string) => {
+    toastApi.success(message)
+  }, [])
+  const showError = useCallback((message: string) => {
+    toastApi.error(message)
+  }, [])
+  const dismiss = useCallback(() => {
+    toastApi.clear()
+  }, [])
+  // Legacy shape: pages still destructure `toast` for conditional render — always null now.
+  return { toast: null as { message: string; tone: 'success' | 'error' } | null, showSuccess, showError, dismiss }
 }
 
 /** Polished settings modal shell (header / body / footer). */

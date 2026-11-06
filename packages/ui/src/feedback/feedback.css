@@ -1,0 +1,116 @@
+/* Shared feedback motion — transform/opacity only. */
+
+@keyframes al-toast-progress {
+  from {
+    transform: scaleX(1);
+  }
+  to {
+    transform: scaleX(0);
+  }
+}
+
+@keyframes al-check-draw {
+  from {
+    stroke-dashoffset: 24;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes al-shake {
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+  20% {
+    transform: translateX(-4px);
+  }
+  40% {
+    transform: translateX(4px);
+  }
+  60% {
+    transform: translateX(-3px);
+  }
+  80% {
+    transform: translateX(2px);
+  }
+}
+
+@keyframes al-pulse-once {
+  0% {
+    transform: scale(1);
+  }
+  40% {
+    transform: scale(1.04);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+@keyframes al-field-error-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.al-toast-progress {
+  transform-origin: left center;
+  animation-name: al-toast-progress;
+  animation-timing-function: linear;
+  animation-fill-mode: forwards;
+}
+
+[dir='rtl'] .al-toast-progress {
+  transform-origin: right center;
+}
+
+.al-toast-progress.is-paused {
+  animation-play-state: paused;
+}
+
+.al-icon-check-draw {
+  stroke-dasharray: 24;
+  stroke-dashoffset: 24;
+  animation: al-check-draw 320ms var(--motion-ease-standard, cubic-bezier(0.2, 0, 0, 1)) forwards;
+}
+
+.al-shake {
+  animation: al-shake 280ms var(--motion-ease-emphasized, cubic-bezier(0.3, 0, 0, 1));
+}
+
+.al-pulse-once {
+  animation: al-pulse-once 400ms var(--motion-ease-standard, cubic-bezier(0.2, 0, 0, 1));
+}
+
+.al-field-error {
+  animation: al-field-error-in var(--motion-duration-base, 180ms)
+    var(--motion-ease-standard, cubic-bezier(0.2, 0, 0, 1));
+}
+
+.al-status-crossfade {
+  transition:
+    color var(--motion-duration-base, 180ms) var(--motion-ease-standard, cubic-bezier(0.2, 0, 0, 1)),
+    background-color var(--motion-duration-base, 180ms)
+      var(--motion-ease-standard, cubic-bezier(0.2, 0, 0, 1)),
+    border-color var(--motion-duration-base, 180ms) var(--motion-ease-standard, cubic-bezier(0.2, 0, 0, 1));
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .al-toast-progress,
+  .al-icon-check-draw,
+  .al-shake,
+  .al-pulse-once,
+  .al-field-error {
+    animation: none !important;
+  }
+  .al-icon-check-draw {
+    stroke-dashoffset: 0;
+  }
+}

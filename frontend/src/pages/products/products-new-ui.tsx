@@ -1,8 +1,7 @@
-import { useEffect, type ReactNode } from 'react'
-import { AlertTriangle, Check } from 'lucide-react'
-import { AnimatedToast, Button } from '@afterlead/ui'
+import type { ReactNode } from 'react'
 
-import { useI18n } from '@/lib/i18n'
+import { Button } from '@afterlead/ui'
+
 import { cn } from '@/lib/utils'
 import { px } from '@/pages/products/products-shared'
 
@@ -11,7 +10,7 @@ export function ProductsPageHeader({
   action,
 }: {
   title: string
-  /** Conservé pour compat appelants — non affiché. */
+  /** Kept for call-site compat — not shown. */
   description?: string
   action?: ReactNode
 }) {
@@ -77,53 +76,15 @@ export function ProductsKpis({
   )
 }
 
-export function ProductsToast({
-  toast,
-  onDismiss,
-}: {
+/**
+ * @deprecated Prefer global `toast` from `@afterlead/ui`.
+ * Local render is a no-op — messages are pushed by `useProductsToast`.
+ */
+export function ProductsToast(_props: {
   toast: { message: string; tone: 'success' | 'error' } | null
   onDismiss: () => void
 }) {
-  const { t } = useI18n()
-  const message = toast?.message ?? ''
-  const tone = toast?.tone ?? 'success'
-  useEffect(() => {
-    if (!message) return
-    const id = window.setTimeout(onDismiss, 3400)
-    return () => window.clearTimeout(id)
-  }, [message, onDismiss])
-
-  return (
-    <AnimatedToast
-      toastKey={message || null}
-      onDismiss={onDismiss}
-      className={cn(
-        'fixed top-16 right-6 z-[70] flex max-w-sm items-start gap-2 rounded-lg border px-3.5 py-2.5 text-[13px] shadow-lg',
-        tone === 'success'
-          ? 'border-emerald-200 bg-emerald-50 text-emerald-900 dark:border-emerald-500/30 dark:bg-emerald-950/90 dark:text-emerald-100'
-          : 'border-red-200 bg-red-50 text-red-900 dark:border-red-500/30 dark:bg-red-950/90 dark:text-red-100',
-      )}
-    >
-      <span role="status" className="flex min-w-0 items-start gap-2">
-        {tone === 'success' ? (
-          <Check className="mt-0.5 size-4 shrink-0" />
-        ) : (
-          <AlertTriangle className="mt-0.5 size-4 shrink-0" />
-        )}
-        <span className="min-w-0">{message}</span>
-      </span>
-      <Button
-        type="button"
-        variant="ghost"
-        size="sm"
-        onClick={onDismiss}
-        aria-label={t('common.close')}
-        className="h-6 px-1.5"
-      >
-        ×
-      </Button>
-    </AnimatedToast>
-  )
+  return null
 }
 
 export function ProductsEmpty({ message }: { message: string }) {

@@ -1,20 +1,22 @@
 import { useState, type ReactNode } from 'react'
-import { Bell, Check, Copy, Inbox, Plus, Save, Trash2 } from 'lucide-react'
+import { Bell, Copy, Inbox, Plus, Save, Trash2 } from 'lucide-react'
 
 import {
   AnimatedTabs,
-  AnimatedToast,
+  AsyncButton,
   Avatar,
   AvatarGroup,
   Button,
   ConfirmDialog,
   EmptyState,
+  FieldError,
   IconButton,
   KpiCard,
   ORDER_STATUS_TONE,
   PageHeader,
   SegmentedControl,
   StatusBadge,
+  toast,
   type StatusToneName,
 } from '@afterlead/ui'
 import { Checkbox } from '@/components/ui/checkbox'
@@ -88,7 +90,8 @@ export function UiGalleryPage() {
   const [checked, setChecked] = useState(true)
   const [orders, setOrders] = useState(128)
   const [confirmOpen, setConfirmOpen] = useState(false)
-  const [toastKey, setToastKey] = useState(0)
+  const [fieldErr, setFieldErr] = useState<string | null>(null)
+  const [badgeTone, setBadgeTone] = useState<StatusToneName>('green')
 
   return (
     <div className="mx-auto w-full max-w-5xl p-4 sm:p-6">
@@ -246,11 +249,62 @@ export function UiGalleryPage() {
               <Trash2 />
               {TXT.openConfirm}
             </Button>
-            <Button variant="secondary" onClick={() => setToastKey((n) => n + 1)}>
+            <Button
+              variant="secondary"
+              onClick={() => {
+                toast.success(TXT.toast)
+                toast.info('Info stacked')
+                toast.warning('Warning stacked')
+              }}
+            >
               <Bell />
               {TXT.notify}
             </Button>
+            <AsyncButton
+              variant="primary"
+              onAction={async () => {
+                const id = toast.loading('Publishing…')
+                await new Promise((r) => setTimeout(r, 900))
+                toast.update(id, { tone: 'success', message: 'Published ✓' })
+              }}
+            >
+              <Save />
+              Publish demo
+            </AsyncButton>
           </Row>
+          <div className="mt-4 max-w-sm">
+            <FieldError error={fieldErr}>
+              <input
+                className="h-9 w-full rounded-lg border border-neutral-300 px-3 text-[13px]"
+                placeholder="Email"
+                aria-invalid={Boolean(fieldErr)}
+                onChange={() => setFieldErr(null)}
+              />
+            </FieldError>
+            <Button
+              type="button"
+              size="sm"
+              className="mt-2"
+              variant="secondary"
+              onClick={() => setFieldErr('Invalid email address')}
+            >
+              Trigger field error
+            </Button>
+          </div>
+          <div className="mt-4">
+            <StatusBadge tone={badgeTone}>CONFIRMED</StatusBadge>
+            <Button
+              type="button"
+              size="sm"
+              className="ms-2"
+              variant="ghost"
+              onClick={() =>
+                setBadgeTone((t) => (t === 'green' ? 'amber' : t === 'amber' ? 'red' : 'green'))
+              }
+            >
+              Cycle status
+            </Button>
+          </div>
           <ConfirmDialog
             open={confirmOpen}
             onOpenChange={setConfirmOpen}
@@ -262,19 +316,6 @@ export function UiGalleryPage() {
             onConfirm={() => setConfirmOpen(false)}
           />
         </Section>
-
-        {toastKey > 0 ? (
-          <AnimatedToast
-            toastKey={String(toastKey)}
-            onDismiss={() => setToastKey(0)}
-            className="fixed bottom-6 end-6 z-[60] flex items-center gap-2 rounded-lg border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-[13px] text-emerald-900 shadow-lg dark:border-emerald-500/30 dark:bg-emerald-950/80 dark:text-emerald-100"
-          >
-            <span className="flex items-center gap-2">
-              <Check className="size-4" />
-              {TXT.toast}
-            </span>
-          </AnimatedToast>
-        ) : null}
       </div>
     </div>
   )

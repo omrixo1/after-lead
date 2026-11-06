@@ -1,4 +1,5 @@
-import { useCallback, useState } from 'react'
+import { useCallback } from 'react'
+import { toast as toastApi } from '@afterlead/ui'
 
 import { cn } from '@/lib/utils'
 
@@ -22,11 +23,21 @@ export const px = {
 } as const
 
 export function useProductsToast() {
-  const [toast, setToast] = useState<{ message: string; tone: 'success' | 'error' } | null>(null)
-  const showSuccess = useCallback((message: string) => setToast({ message, tone: 'success' }), [])
-  const showError = useCallback((message: string) => setToast({ message, tone: 'error' }), [])
-  const dismiss = useCallback(() => setToast(null), [])
-  return { toast, showSuccess, showError, dismiss }
+  const showSuccess = useCallback((message: string) => {
+    toastApi.success(message)
+  }, [])
+  const showError = useCallback((message: string) => {
+    toastApi.error(message)
+  }, [])
+  const dismiss = useCallback(() => {
+    toastApi.clear()
+  }, [])
+  return {
+    toast: null as { message: string; tone: 'success' | 'error' } | null,
+    showSuccess,
+    showError,
+    dismiss,
+  }
 }
 
 export function fmtDate(iso: string | null | undefined, locale: string): string {

@@ -26,7 +26,7 @@ function EmptyState({
         className,
       )}
     >
-      <span className="mb-4 flex size-14 items-center justify-center rounded-full bg-neutral-100 text-neutral-400 dark:bg-white/[0.06] dark:text-neutral-500">
+      <span className="mb-4 flex size-14 items-center justify-center rounded-full bg-neutral-100 text-neutral-400 motion-safe:animate-[al-pulse-once_400ms_ease-out] dark:bg-white/[0.06] dark:text-neutral-500">
         <Icon className="size-7" strokeWidth={1.5} />
       </span>
       <p className="text-[15px] font-semibold text-neutral-900 dark:text-neutral-50">{title}</p>
@@ -35,7 +35,7 @@ function EmptyState({
           {description}
         </p>
       ) : null}
-      {action ? <div className="mt-5">{action}</div> : null}
+      {action ? <div className="mt-5 al-pulse-once">{action}</div> : null}
     </div>
   )
 }

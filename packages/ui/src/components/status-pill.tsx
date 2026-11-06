@@ -31,7 +31,7 @@ export function StatusPill({
     <span
       title={title}
       className={cn(
-        'group/pill inline-flex h-6 max-w-full items-center gap-1.5 rounded-full border px-2.5 text-[12px] leading-none font-medium transition-colors duration-[180ms] ease-[cubic-bezier(0.2,0,0,1)]',
+        'al-status-crossfade group/pill inline-flex h-6 max-w-full items-center gap-1.5 rounded-full border px-2.5 text-[12px] leading-none font-medium',
         !color && soft.wrap,
         interactive && 'cursor-pointer',
         className,

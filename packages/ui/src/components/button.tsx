@@ -1,6 +1,6 @@
 import * as React from "react"
 import { cva, type VariantProps } from "class-variance-authority"
-import { Loader2 } from "lucide-react"
+import { Check, Loader2 } from "lucide-react"
 import { Slot } from "radix-ui"
 
 import { cn } from "../cn"
@@ -72,6 +72,8 @@ export type ButtonProps = React.ComponentProps<"button"> &
     asChild?: boolean
     /** Chargement : le spinner remplace l’icône, le libellé reste, largeur figée. */
     loading?: boolean
+    /** Feedback court après action (check 1 s ou shake erreur). */
+    feedback?: "success" | "error" | null
     /** Raison affichée en infobulle quand le bouton est désactivé. */
     disabledReason?: string
   }
@@ -82,6 +84,7 @@ function Button({
   size = "md",
   asChild = false,
   loading = false,
+  feedback = null,
   disabled,
   disabledReason,
   children,
@@ -90,16 +93,17 @@ function Button({
 }: ButtonProps) {
   const ref = React.useRef<HTMLButtonElement | null>(null)
   const [frozenWidth, setFrozenWidth] = React.useState<number | null>(null)
+  const busy = loading || feedback === "success"
 
   // Largeur figée pendant le chargement : aucun saut de mise en page.
   React.useLayoutEffect(() => {
-    if (loading && ref.current && frozenWidth == null) {
+    if ((loading || feedback) && ref.current && frozenWidth == null) {
       setFrozenWidth(ref.current.offsetWidth)
-    } else if (!loading && frozenWidth != null) {
+    } else if (!loading && !feedback && frozenWidth != null) {
       setFrozenWidth(null)
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [loading])
+  }, [loading, feedback])
 
   type CanonicalVariant = NonNullable<VariantProps<typeof buttonVariants>["variant"]>
   type CanonicalSize = NonNullable<VariantProps<typeof buttonVariants>["size"]>
@@ -113,10 +117,11 @@ function Button({
   ) as CanonicalSize | null | undefined
 
   const Comp = asChild ? Slot.Root : "button"
-  const isDisabled = disabled || loading
+  const isDisabled = disabled || busy
   const sharedClassName = cn(
     buttonVariants({ variant: resolvedVariant, size: resolvedSize, className }),
-    loading && !asChild && "[&>svg:first-of-type]:opacity-0",
+    (loading || feedback === "success") && !asChild && "[&>svg:first-of-type]:opacity-0",
+    feedback === "error" && "al-shake",
   )
   const sharedStyle =
     frozenWidth != null
@@ -142,7 +147,8 @@ function Button({
       data-variant={resolvedVariant}
       data-size={resolvedSize}
       data-loading={loading || undefined}
-      aria-busy={loading || undefined}
+      data-feedback={feedback || undefined}
+      aria-busy={busy || undefined}
       disabled={isDisabled}
       className={sharedClassName}
       style={sharedStyle}
@@ -152,6 +158,12 @@ function Button({
         <Loader2
           aria-hidden
           className="absolute start-3 size-3.5 shrink-0 animate-spin"
+        />
+      ) : null}
+      {feedback === "success" ? (
+        <Check
+          aria-hidden
+          className="absolute start-3 size-3.5 shrink-0"
         />
       ) : null}
       {children}

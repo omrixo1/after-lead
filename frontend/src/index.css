@@ -7,6 +7,7 @@
 @import './fonts-appearance.css';
 @import '@afterlead/ui/tokens.css';
 @import '@afterlead/ui/motion.css';
+@import '../../packages/ui/src/feedback/feedback.css';
 
 @custom-variant dark (&:is(.dark *));
 

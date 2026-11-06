@@ -12,6 +12,7 @@ import { applyStoredUiPreferences } from '@/lib/ui-preferences'
 
 import '@afterlead/ui/tokens.css'
 import '@afterlead/ui/motion.css'
+import '../../packages/ui/src/feedback/feedback.css'
 import './index.css'
 import App from './router'
 
