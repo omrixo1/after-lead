@@ -36,8 +36,3 @@ After Lead is a multi-tenant ERP for cash-on-delivery (COD) e-commerce merchants
 - Don't silently reduce scope (e.g. replacing a requested feature with a simpler one). If something is too big, say so and propose phases.
 - Ask me before: destructive DB changes, deleting features/pages, changing auth/permissions logic, adding paid services, or large dependency additions.
 - Never run Homebrew installs (macOS 14, unsupported). Docker is not needed locally.
-
-# Supabase writes (merged from the local-migrate rule)
-- Also never run `prisma migrate resolve`, or any command that mutates `_prisma_migrations`.
-- Do not apply a migration from this machine with `DATABASE_URL` / `DIRECT_URL` (DDL to “unblock local”), and do not insert a row into `_prisma_migrations` to mark one applied.
-- Local traffic to Supabase is allowed only through the running Nest app (normal product usage). One-off `psql` / script writes are not.
