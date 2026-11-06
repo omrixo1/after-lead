@@ -58,11 +58,18 @@ export function useLabeledHistory(initial: LayoutDocument) {
   const past = useRef<HistoryEntry[]>([])
   const future = useRef<HistoryEntry[]>([])
   const [, bump] = useState(0)
+  const lastGesture = useRef<{ label: string; at: number } | null>(null)
 
   const commit = useCallback((label: string, next: LayoutDocument | ((prev: LayoutDocument) => LayoutDocument)) => {
     setDocState((prev) => {
       const resolved = typeof next === 'function' ? next(prev) : next
-      past.current = [...past.current.slice(-(MAX - 1)), { label, doc: cloneDoc(prev) }]
+      const now = Date.now()
+      const gesture = lastGesture.current
+      const continuing = gesture != null && gesture.label === label && now - gesture.at < 500
+      lastGesture.current = { label, at: now }
+      if (!continuing) {
+        past.current = [...past.current.slice(-(MAX - 1)), { label, doc: cloneDoc(prev) }]
+      }
       future.current = []
       return resolved
     })

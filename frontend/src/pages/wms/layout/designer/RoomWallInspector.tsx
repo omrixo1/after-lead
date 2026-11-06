@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 
 import { edgeLength, type LayoutElementDto, type LayoutPoint } from '@afterlead/shared'
 import { Button } from '@afterlead/ui'
@@ -60,6 +60,7 @@ export function RoomWallInspector({
   onCommitRoom,
   onAddDoor,
   onClear,
+  focusToken,
 }: {
   room: LayoutPoint[]
   edgeIndex: number
@@ -68,12 +69,14 @@ export function RoomWallInspector({
   onCommitRoom: (label: string, pts: LayoutPoint[]) => void
   onAddDoor: (el: LayoutElementDto) => void
   onClear: () => void
+  focusToken?: number
 }) {
   const { t } = useI18n()
   const a = room[edgeIndex]
   const b = room[(edgeIndex + 1) % room.length]
   const len = a && b ? edgeLength(a, b) : 0
   const ang = a && b ? segmentAngleDeg(a, b) : 0
+  const lenRef = useRef<HTMLInputElement>(null)
   const [lenStr, setLenStr] = useState('')
   const [angStr, setAngStr] = useState('')
   const [which, setWhich] = useState<WallMoveEnd>('end')
@@ -84,6 +87,12 @@ export function RoomWallInspector({
     setLenStr(unit === 'cm' ? String(Number((len * 100).toFixed(1))) : String(Number(len.toFixed(3))))
     setAngStr(String(Math.round(ang)))
   }, [len, ang, edgeIndex, unit])
+
+  useEffect(() => {
+    if (!focusToken) return
+    lenRef.current?.focus()
+    lenRef.current?.select()
+  }, [focusToken])
 
   if (!a || !b) return null
 
@@ -142,8 +151,9 @@ export function RoomWallInspector({
         </select>
       </label>
       <label className="block text-[12px]">
-        {t('wms.layout.length')} ({unit})
+        {t('wms.layout.lengthAny')}
         <input
+          ref={lenRef}
           className="mt-1 h-8 w-full rounded-md border border-[var(--settings-border)] px-2 text-[12px]"
           value={lenStr}
           disabled={!canEdit}

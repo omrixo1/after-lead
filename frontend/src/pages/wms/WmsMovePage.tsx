@@ -1,5 +1,5 @@
-import { useState } from 'react'
-import { Link } from 'react-router-dom'
+import { useEffect, useState } from 'react'
+import { Link, useSearchParams } from 'react-router-dom'
 import { ArrowRightLeft, ChevronLeft, Loader2, ScanBarcode } from 'lucide-react'
 
 import { useAuth } from '@/auth/auth-context'
@@ -32,6 +32,38 @@ export function WmsMovePage() {
     sku: string | null
   } | null>(null)
   const [qty, setQty] = useState(1)
+  const [params] = useSearchParams()
+
+  useEffect(() => {
+    if (!token) return
+    const from = params.get('from')
+    const sku = params.get('sku')
+    const q = Number(params.get('qty') || '')
+    if (Number.isFinite(q) && q > 0) setQty(q)
+    if (!from && !sku) return
+    let cancelled = false
+    void (async () => {
+      if (from) {
+        const loc = await resolveLocation(from)
+        if (!cancelled && loc) {
+          setFromLoc(loc)
+          setStep('product')
+        }
+      }
+      if (sku) {
+        const { variant: v } = await resolveWmsBarcode(token, sku)
+        if (!cancelled && v) {
+          setVariant({ id: v.id, title: v.title, sku: v.sku })
+          setStep('to')
+        }
+      }
+    })()
+    return () => {
+      cancelled = true
+    }
+    // Prefill once from the removal dialog.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [token])
 
   const resolveLocation = async (code: string) => {
     if (!token) return null

@@ -69,9 +69,12 @@ import { StatusBar } from '@/pages/wms/layout/designer/StatusBar'
 import { DesignerTour, markTourDone, shouldShowTour } from '@/pages/wms/layout/designer/Tour'
 import { newClientKey } from '@/pages/wms/layout/designer/factory'
 import {
+  deleteRoomVertex,
   perimeterM,
   pointFromPolar,
+  resizeWall,
 } from '@/pages/wms/layout/designer/roomCad'
+import { parseLengthInput } from '@/pages/wms/layout/designer/units'
 import {
   nextFreeAisleSequence,
   rackDisplayName,
@@ -173,6 +176,17 @@ export function WarehouseLayoutPage() {
   const [cadUnit, setCadUnit] = useState<LengthUnit>(DEFAULT_CAD.units)
   const [showShapes, setShowShapes] = useState(false)
   const [selectedWallEdge, setSelectedWallEdge] = useState<number | null>(null)
+  const [roomSelected, setRoomSelected] = useState(false)
+  const [selectedCorner, setSelectedCorner] = useState<number | null>(null)
+  const [cornerMenu, setCornerMenu] = useState<{
+    x: number
+    y: number
+    index: number
+    target: 'room' | 'zone'
+  } | null>(null)
+  const [outlineHint, setOutlineHint] = useState<string | null>(null)
+  const [inlineLen, setInlineLen] = useState<{ edge: number; value: string } | null>(null)
+  const [wallFocus, setWallFocus] = useState(0)
   const [measurePts, setMeasurePts] = useState<LayoutPoint[]>([])
   const [transformLabel, setTransformLabel] = useState<{
     text: string
@@ -193,8 +207,7 @@ export function WarehouseLayoutPage() {
   const [publishing, setPublishing] = useState(false)
   const [validationIssues, setValidationIssues] = useState<LayoutUiIssue[]>([])
   const [removalBlock, setRemovalBlock] = useState<{
-    codes: string[]
-    locationIds: string[]
+    lines: Array<{ locationId: string; code: string; qty: number; product: string; sku: string }>
   } | null>(null)
 
   // live
@@ -712,19 +725,58 @@ export function WarehouseLayoutPage() {
     if (!primary || !canEdit) return
     const locIds = selected.flatMap((e) => (e.locationMap ? Object.values(e.locationMap) : []))
     if (locIds.length && token) {
+      const describe = async (
+        conflicts: Array<{ locationId: string; code: string; onHand?: number }>,
+      ) =>
+        Promise.all(
+          conflicts.map(async (c) => {
+            try {
+              const detail = await fetchLayoutBinDetail(token, warehouseId, c.locationId)
+              const top = detail.contents?.[0]
+              return {
+                locationId: c.locationId,
+                code: c.code || detail.location.code,
+                qty: top?.onHand ?? detail.onHand ?? c.onHand ?? 0,
+                product: top?.title ?? '',
+                sku: top?.sku ?? '',
+              }
+            } catch {
+              return {
+                locationId: c.locationId,
+                code: c.code,
+                qty: c.onHand ?? 0,
+                product: '',
+                sku: '',
+              }
+            }
+          }),
+        )
       try {
         const res = await checkLayoutRemoval(token, warehouseId, locIds)
         if (res.conflicts?.length) {
-          setRemovalBlock({
-            codes: res.conflicts.map((c) => c.code),
-            locationIds: res.conflicts.map((c) => c.locationId),
-          })
+          setRemovalBlock({ lines: await describe(res.conflicts) })
           return
         }
       } catch (e) {
+        const body =
+          e && typeof e === 'object' && 'body' in e
+            ? (e as { body?: { conflicts?: Array<{ locationId: string; code: string; onHand?: number }> } }).body
+            : undefined
+        if (body?.conflicts?.length) {
+          setRemovalBlock({ lines: await describe(body.conflicts) })
+          return
+        }
         const msg = e instanceof Error ? e.message : ''
         if (/stock|LAYOUT_REMOVAL/i.test(msg)) {
-          setRemovalBlock({ codes: [msg], locationIds: locIds })
+          setRemovalBlock({
+            lines: locIds.map((id) => ({
+              locationId: id,
+              code: msg,
+              qty: 0,
+              product: '',
+              sku: '',
+            })),
+          })
           return
         }
       }
@@ -902,6 +954,30 @@ export function WarehouseLayoutPage() {
       }
 
       if (ev.key === 'Delete' || ev.key === 'Backspace') {
+        if (selectedCorner != null) {
+          ev.preventDefault()
+          if (roomSelected && roomPoints.length > 3) {
+            commitRoom('Delete corner', deleteRoomVertex(roomPoints, selectedCorner))
+            setSelectedCorner(null)
+            setSelectedWallEdge(null)
+            return
+          }
+          const zone = elements.find(
+            (e) => selectedIds.includes(e.clientKey) && e.kind === 'ZONE' && e.points && e.points.length > 3,
+          )
+          if (zone?.points) {
+            commitElements(
+              'Delete corner',
+              elements.map((row) =>
+                row.clientKey === zone.clientKey
+                  ? ensureZonePoints({ ...row, points: deleteRoomVertex(zone.points!, selectedCorner) })
+                  : row,
+              ),
+            )
+            setSelectedCorner(null)
+            return
+          }
+        }
         if (vertexModeKey) {
           const el = elements.find((e) => e.clientKey === vertexModeKey)
           if (el?.points && el.points.length > 3) {
@@ -999,25 +1075,64 @@ export function WarehouseLayoutPage() {
         }}
       />
       {removalBlock ? (
-        <div className="flex flex-wrap items-center gap-2 border-b border-red-200 bg-red-50 px-3 py-2 text-[12px] text-red-900 dark:bg-red-950/30 dark:text-red-100">
-          {t('wms.layout.removalBlocked', {
-            codes: removalBlock.codes.slice(0, 8).join(', '),
-          })}
-          <Button
-            type="button"
-            size="sm"
-            variant="outline"
-            onClick={() => {
-              setHighlightIds(removalBlock.locationIds)
-              setMode('live')
-              setRemovalBlock(null)
-            }}
+        <div className="fixed inset-0 z-50 grid place-items-center bg-black/40 p-4">
+          <div
+            role="dialog"
+            aria-modal="true"
+            className="w-full max-w-md rounded-xl border border-[var(--settings-border)] bg-[var(--card-bg)] p-4 text-[var(--settings-label)] shadow-xl"
           >
-            {t('wms.layout.showOnMap')}
-          </Button>
-          <button type="button" className="underline" onClick={() => setRemovalBlock(null)}>
-            {t('wms.layout.dismiss')}
-          </button>
+            <p className="text-[14px] font-semibold">{t('wms.layout.removalTitle')}</p>
+            <p className="mt-1 text-[12px] text-[var(--settings-body)]">{t('wms.layout.removalBody')}</p>
+            <ul className="mt-3 max-h-56 space-y-2 overflow-y-auto">
+              {removalBlock.lines.map((line) => (
+                <li
+                  key={line.locationId}
+                  className="flex items-center justify-between gap-2 rounded-lg border border-[var(--settings-border)] px-2 py-1.5 text-[12px]"
+                >
+                  <span>
+                    <span className="font-mono" dir="ltr">
+                      {line.code}
+                    </span>
+                    <span className="mt-0.5 block text-[var(--settings-body)]">
+                      {line.qty} · {line.product || line.sku}
+                    </span>
+                  </span>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={() => {
+                      const q = new URLSearchParams({
+                        from: line.code,
+                        sku: line.sku,
+                        qty: String(line.qty || 1),
+                      })
+                      window.location.assign(`/app/wms/move?${q.toString()}`)
+                    }}
+                  >
+                    {t('wms.layout.moveStock')}
+                  </Button>
+                </li>
+              ))}
+            </ul>
+            <div className="mt-3 flex justify-end gap-2">
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={() => {
+                  setHighlightIds(removalBlock.lines.map((l) => l.locationId))
+                  setMode('live')
+                  setRemovalBlock(null)
+                }}
+              >
+                {t('wms.layout.showOnMap')}
+              </Button>
+              <Button type="button" size="sm" onClick={() => setRemovalBlock(null)}>
+                {t('wms.layout.dismiss')}
+              </Button>
+            </div>
+          </div>
         </div>
       ) : null}
       {diffSummary ? (
@@ -1127,6 +1242,7 @@ export function WarehouseLayoutPage() {
 
         <div ref={canvasHostRef} className="absolute inset-0" dir="ltr">
           {viewMode === 'design' ? (
+            <>
             <LayoutStage
               width={stageSize.w}
               height={stageSize.h}
@@ -1176,6 +1292,32 @@ export function WarehouseLayoutPage() {
               cadUnit={cadUnit}
               selectedWallEdge={selectedWallEdge}
               onSelectWallEdge={setSelectedWallEdge}
+              roomSelected={roomSelected}
+              onSelectRoom={() => {
+                setRoomSelected(true)
+                setSelectedIds([])
+                setVertexModeKey(null)
+              }}
+              onClearOutline={() => {
+                setRoomSelected(false)
+                setSelectedCorner(null)
+                setSelectedWallEdge(null)
+                setCornerMenu(null)
+              }}
+              selectedCorner={selectedCorner}
+              onSelectCorner={setSelectedCorner}
+              onCornerMenu={setCornerMenu}
+              onOutlineHover={setOutlineHint}
+              onEditWallLength={(edge) => {
+                const pts =
+                  elements.find((e) => selectedIds.includes(e.clientKey) && e.kind === 'ZONE')?.points ??
+                  roomPoints
+                const a = pts[edge]
+                const b = pts[(edge + 1) % pts.length]
+                const meters = a && b ? Math.hypot(b.x - a.x, b.y - a.y) : 0
+                setInlineLen({ edge, value: String(Number(meters.toFixed(3))) })
+                setWallFocus((n) => n + 1)
+              }}
               measurePts={measurePts}
               onMeasurePts={setMeasurePts}
               transformLabel={transformLabel}
@@ -1184,6 +1326,76 @@ export function WarehouseLayoutPage() {
               dupOffsetRef={dupOffsetRef}
               defaultBinCapacity={defaultBinCapacity}
             />
+            {inlineLen ? (
+              <form
+                className="absolute start-1/2 top-24 z-40 flex -translate-x-1/2 items-center gap-1 rounded-full border border-[var(--wms-panel-border)] bg-[var(--wms-panel-bg)] px-2 py-1 shadow-[var(--wms-panel-shadow)]"
+                onSubmit={(ev) => {
+                  ev.preventDefault()
+                  const meters = parseLengthInput(inlineLen.value, cadUnit)
+                  if (meters == null || meters <= 0) return
+                  const zone = elements.find((e) => selectedIds.includes(e.clientKey) && e.kind === 'ZONE')
+                  const pts = zone?.points ?? roomPoints
+                  const next = resizeWall(pts, inlineLen.edge, meters, 'end')
+                  if (zone) {
+                    commitElements(
+                      'Resize wall',
+                      elements.map((row) =>
+                        row.clientKey === zone.clientKey ? ensureZonePoints({ ...row, points: next }) : row,
+                      ),
+                    )
+                  } else {
+                    commitRoom('Resize wall', next)
+                  }
+                  setInlineLen(null)
+                }}
+              >
+                <input
+                  autoFocus
+                  dir="ltr"
+                  value={inlineLen.value}
+                  onChange={(e) => setInlineLen({ ...inlineLen, value: e.target.value })}
+                  className="h-7 w-36 rounded-md border border-[var(--settings-border)] bg-transparent px-2 text-[12px]"
+                  aria-label={t('wms.layout.lengthAny')}
+                />
+                <Button type="submit" size="sm">
+                  {t('wms.layout.applyLength')}
+                </Button>
+              </form>
+            ) : null}
+            {cornerMenu ? (
+              <div
+                className="absolute z-40 min-w-36 rounded-md border border-[var(--wms-panel-border)] bg-[var(--wms-panel-bg)] p-1 shadow-[var(--wms-panel-shadow)]"
+                style={{ left: cornerMenu.x, top: cornerMenu.y }}
+              >
+                <button
+                  type="button"
+                  className="w-full rounded px-2 py-1 text-start text-[12px] hover:bg-[var(--settings-hover)]"
+                  onClick={() => {
+                    const index = cornerMenu.index
+                    if (cornerMenu.target === 'room' && roomPoints.length > 3) {
+                      commitRoom('Delete corner', deleteRoomVertex(roomPoints, index))
+                    } else if (cornerMenu.target === 'zone') {
+                      const zone = elements.find((e) => selectedIds.includes(e.clientKey) && e.kind === 'ZONE')
+                      if (zone?.points && zone.points.length > 3) {
+                        commitElements(
+                          'Delete corner',
+                          elements.map((row) =>
+                            row.clientKey === zone.clientKey
+                              ? ensureZonePoints({ ...row, points: deleteRoomVertex(zone.points!, index) })
+                              : row,
+                          ),
+                        )
+                      }
+                    }
+                    setSelectedCorner(null)
+                    setCornerMenu(null)
+                  }}
+                >
+                  {t('wms.layout.deleteCorner')}
+                </button>
+              </div>
+            ) : null}
+            </>
           ) : viewMode === '3d' ? (
             <Suspense
               fallback={
@@ -1372,6 +1584,7 @@ export function WarehouseLayoutPage() {
                   {rightTab === 'history' ? <HistoryPanel labels={historyLabels} /> : null}
                   {rightTab === 'inspector' ? (
                     <div className="space-y-2 p-1">
+                      {!primary && !roomSelected ? (
                       <WarehouseSettingsPanel
                         namingRule={namingRule}
                         onNaming={setNamingRule}
@@ -1383,6 +1596,8 @@ export function WarehouseLayoutPage() {
                         onCapacity={setDefaultBinCapacity}
                         canEdit={canEdit}
                       />
+                      ) : null}
+                      {!primary ? (
                       <label className="mb-2 block text-[12px] text-[var(--settings-body)]">
                         {t('wms.layout.units')}
                         <select
@@ -1396,22 +1611,56 @@ export function WarehouseLayoutPage() {
                           <option value="mm">{t('wms.layout.unit.mm')}</option>
                         </select>
                       </label>
-                      {roomPoints.length >= 3 ? (
-                        <RoomSummaryCard room={roomPoints} unit={cadUnit} />
                       ) : null}
-                      {selectedWallEdge != null && roomPoints.length >= 3 ? (
+                      {roomSelected && !primary && roomPoints.length >= 3 ? (
+                        <>
+                          <RoomSummaryCard room={roomPoints} unit={cadUnit} />
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            disabled={!canEdit}
+                            onClick={() => {
+                              if (!window.confirm(t('wms.layout.redrawConfirm'))) return
+                              setDrawPoints([])
+                              setTool('room')
+                              setSelectedWallEdge(null)
+                              setSelectedCorner(null)
+                            }}
+                          >
+                            {t('wms.layout.redrawBuilding')}
+                          </Button>
+                        </>
+                      ) : null}
+                      {selectedWallEdge != null &&
+                      (roomSelected || primary?.kind === 'ZONE') &&
+                      (primary?.kind === 'ZONE' ? (primary.points?.length ?? 0) : roomPoints.length) >= 3 ? (
                         <RoomWallInspector
-                          room={roomPoints}
+                          room={primary?.kind === 'ZONE' && primary.points ? primary.points : roomPoints}
                           edgeIndex={selectedWallEdge}
                           unit={cadUnit}
                           canEdit={liveEdit}
-                          onCommitRoom={commitRoom}
+                          onCommitRoom={(label, pts) => {
+                            if (primary?.kind === 'ZONE') {
+                              commitElements(
+                                label,
+                                elements.map((row) =>
+                                  row.clientKey === primary.clientKey
+                                    ? ensureZonePoints({ ...row, points: pts })
+                                    : row,
+                                ),
+                              )
+                            } else {
+                              commitRoom(label, pts)
+                            }
+                          }}
                           onAddDoor={(el) => {
                             commitElements('Add door on wall', [...elements, el])
                             setSelectedIds([el.clientKey])
                             setSelectedWallEdge(null)
                           }}
                           onClear={() => setSelectedWallEdge(null)}
+                          focusToken={wallFocus}
                         />
                       ) : null}
                       {primary ? (
@@ -1530,6 +1779,8 @@ export function WarehouseLayoutPage() {
                             onClick={() => void tryDeleteSelected()}
                           />
                         </>
+                      ) : roomSelected ? (
+                        <p className="p-2 text-[12px] text-[var(--settings-body)]">{t('wms.layout.outlineHint')}</p>
                       ) : (
                         <p className="p-2 text-[12px] text-[var(--settings-body)]">
                           {t('wms.layout.selectHint', {
@@ -1586,6 +1837,12 @@ export function WarehouseLayoutPage() {
             onToggleSnap={() => setSnapOn((s) => !s)}
             saveState={saveState}
             inspectorOpen={rightOpen}
+            hint={
+              outlineHint ??
+              (roomSelected || primary?.kind === 'ZONE'
+                ? t('wms.layout.outlineHint')
+                : t('wms.layout.outlineHintIdle'))
+            }
           />
         ) : null}
       </div>

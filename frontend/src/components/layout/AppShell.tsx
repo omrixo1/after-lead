@@ -28,6 +28,7 @@ import {
   useSidebarCollapsed,
 } from '@/components/layout/shell-frame'
 import { SidebarSearch } from '@/components/layout/sidebar-search'
+import { WmsDisabledPage } from '@/pages/wms/WmsDisabledPage'
 import {
   NavTreeCollapse,
   NavTreeGroup,
@@ -304,7 +305,7 @@ export function AppShell() {
   }
 
   const isPreparateur = user?.membershipRole === 'PREPARATEUR'
-  const effectiveWms = isPreparateur || wmsEnabled
+  const effectiveWms = wmsEnabled
 
   const filterMerchant = useCallback(
     (items: readonly MerchantNavItem[]) =>
@@ -624,7 +625,11 @@ export function AppShell() {
         <div className="relative flex min-h-0 flex-1 overflow-hidden">
           <main className="min-h-0 min-w-0 flex-1 overflow-auto">
             <MotionPage routeKey={location.pathname} className="h-full">
-              <Outlet />
+              {location.pathname.startsWith('/app/wms') && invSettingsQ.isSuccess && !wmsEnabled ? (
+                <WmsDisabledPage />
+              ) : (
+                <Outlet />
+              )}
             </MotionPage>
           </main>
           <AskAiPanel />

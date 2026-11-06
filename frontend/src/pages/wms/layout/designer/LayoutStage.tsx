@@ -5,6 +5,7 @@ import type Konva from 'konva'
 import { LAYOUT_STORAGE_KINDS, type LayoutElementDto, type LayoutPoint } from '@afterlead/shared'
 
 import { ElementGraphics } from '@/pages/wms/layout/designer/ElementGraphics'
+import { OutlineHandles } from '@/pages/wms/layout/designer/OutlineHandles'
 import {
   RoomCadDraftOverlay,
   RoomDimensionOverlay,
@@ -22,10 +23,7 @@ import {
 import { isPlacementTool, type DesignerTool } from '@/pages/wms/layout/designer/tools'
 import { createElementFromTool } from '@/pages/wms/layout/designer/factory'
 import {
-  dragVertex,
   flatPoints,
-  insertVertexOnEdge,
-  midEdgeLabel,
   snapRotation,
   syncElementBounds,
 } from '@/pages/wms/layout/layout-geo'
@@ -79,6 +77,14 @@ type Props = {
   cadUnit: LengthUnit
   selectedWallEdge: number | null
   onSelectWallEdge: (i: number | null) => void
+  roomSelected: boolean
+  onSelectRoom: () => void
+  onClearOutline: () => void
+  selectedCorner: number | null
+  onSelectCorner: (index: number | null) => void
+  onCornerMenu: (at: { x: number; y: number; index: number; target: 'room' | 'zone' }) => void
+  onOutlineHover: (text: string | null) => void
+  onEditWallLength: (edge: number) => void
   measurePts: LayoutPoint[]
   onMeasurePts: (pts: LayoutPoint[]) => void
   transformLabel: { text: string; x: number; y: number } | null
@@ -129,6 +135,14 @@ export function LayoutStage(props: Props) {
     cadUnit,
     selectedWallEdge,
     onSelectWallEdge,
+    roomSelected,
+    onSelectRoom,
+    onClearOutline,
+    selectedCorner,
+    onSelectCorner,
+    onCornerMenu,
+    onOutlineHover,
+    onEditWallLength,
     measurePts,
     onMeasurePts,
     transformLabel,
@@ -424,6 +438,7 @@ export function LayoutStage(props: Props) {
           } else if (tool === 'select') {
             onSelectIds([])
             onVertexMode(null)
+            onClearOutline()
           }
           marqueeStart.current = null
           setMarquee(null)
@@ -451,11 +466,15 @@ export function LayoutStage(props: Props) {
             stroke="#334155"
             strokeWidth={3}
             listening={!roomLocked && liveEdit}
-            onClick={() => {
+            onClick={(ev) => {
+              ev.cancelBubble = true
               if (!roomLocked) {
                 onSelectIds([])
-                onSelectWallEdge(null)
+                onSelectRoom()
               }
+            }}
+            onDblClick={(ev) => {
+              ev.cancelBubble = true
             }}
           />
           {liveEdit && !roomLocked && roomPoints.length >= 3 && tool === 'select' ? (
@@ -466,7 +485,13 @@ export function LayoutStage(props: Props) {
               editing
               onSelectEdge={(i) => {
                 onSelectIds([])
+                onSelectRoom()
                 onSelectWallEdge(i)
+              }}
+              onEditLength={(i) => {
+                onSelectRoom()
+                onSelectWallEdge(i)
+                onEditWallLength(i)
               }}
             />
           ) : roomPoints.length >= 3 ? (
@@ -780,135 +805,45 @@ export function LayoutStage(props: Props) {
             </Group>
           ) : null}
 
-          {/* room vertices when unlocked */}
-          {liveEdit && !roomLocked
-            ? roomPoints.map((p, i) => (
-                <Circle
-                  key={`rv-${i}`}
-                  x={p.x * PX_PER_M}
-                  y={p.y * PX_PER_M}
-                  radius={5}
-                  fill="#fff"
-                  stroke="#334155"
-                  strokeWidth={1.5}
-                  draggable
-                  onDragMove={(ev) => {
-                    const free = ev.evt.shiftKey
-                    const nx = ev.target.x() / PX_PER_M
-                    const ny = ev.target.y() / PX_PER_M
-                    const pts = dragVertex(roomPoints, i, { x: nx, y: ny }, { freeAngle: free })
-                    const sp = pts[i]!
-                    ev.target.position({ x: sp.x * PX_PER_M, y: sp.y * PX_PER_M })
-                    onCommitRoom('Move room vertex', pts)
-                    const prev = pts[(i - 1 + pts.length) % pts.length]!
-                    const next = pts[(i + 1) % pts.length]!
-                    onTransformLabel({
-                      text: `${midEdgeLabel(prev, sp).len.toFixed(2)} / ${midEdgeLabel(sp, next).len.toFixed(2)} m`,
-                      x: sp.x * PX_PER_M,
-                      y: sp.y * PX_PER_M - 16,
-                    })
-                  }}
-                  onDragEnd={() => onTransformLabel(null)}
-                />
-              ))
-            : null}
-          {liveEdit && !roomLocked
-            ? roomPoints.map((p, i) => {
-                const q = roomPoints[(i + 1) % roomPoints.length]!
-                return (
-                  <Line
-                    key={`re-${i}`}
-                    points={[p.x * PX_PER_M, p.y * PX_PER_M, q.x * PX_PER_M, q.y * PX_PER_M]}
-                    stroke="transparent"
-                    strokeWidth={14}
-                    onDblClick={(ev) => {
-                      ev.cancelBubble = true
-                      onCommitRoom('Add room vertex', insertVertexOnEdge(roomPoints, i))
-                    }}
-                  />
-                )
-              })
-            : null}
+          {liveEdit && !roomLocked && roomSelected && tool === 'select' ? (
+            <OutlineHandles
+              points={roomPoints}
+              unit={cadUnit}
+              selectedEdge={selectedWallEdge}
+              selectedCorner={selectedCorner}
+              onChange={(label, pts) => onCommitRoom(label, pts)}
+              onSelectEdge={onSelectWallEdge}
+              onSelectCorner={onSelectCorner}
+              onCornerMenu={(at) => onCornerMenu({ ...at, target: 'room' })}
+              onHover={onOutlineHover}
+            />
+          ) : null}
 
-          {/* zone vertex mode */}
-          {vertexModeKey
+          {liveEdit && tool === 'select' && !roomSelected
             ? (() => {
-                const el = elements.find((e) => e.clientKey === vertexModeKey)
-                const pts = el?.points
-                if (!el || !pts || pts.length < 3) return null
+                const el = elements.find(
+                  (e) => selectedIds.includes(e.clientKey) && e.kind === 'ZONE' && e.points && e.points.length >= 3,
+                )
+                if (!el?.points) return null
                 return (
-                  <Group>
-                    {pts.map((p, i) => {
-                      const q = pts[(i + 1) % pts.length]!
-                      const mid = { x: (p.x + q.x) / 2, y: (p.y + q.y) / 2 }
-                      return (
-                        <Group key={`vm-${i}`}>
-                          <Circle
-                            x={p.x * PX_PER_M}
-                            y={p.y * PX_PER_M}
-                            radius={6}
-                            fill="#fff"
-                            stroke="#f05a28"
-                            strokeWidth={2}
-                            draggable
-                            onDragMove={(ev) => {
-                              const free = ev.evt.shiftKey
-                              const nx = ev.target.x() / PX_PER_M
-                              const ny = ev.target.y() / PX_PER_M
-                              const next = dragVertex(pts, i, { x: nx, y: ny }, { freeAngle: free })
-                              const sp = next[i]!
-                              ev.target.position({ x: sp.x * PX_PER_M, y: sp.y * PX_PER_M })
-                              onCommitElements(
-                                'Move vertex',
-                                elements.map((row) =>
-                                  row.clientKey === el.clientKey
-                                    ? syncElementBounds({ ...row, points: next })
-                                    : row,
-                                ),
-                              )
-                              const prev = next[(i - 1 + next.length) % next.length]!
-                              const nxt = next[(i + 1) % next.length]!
-                              onTransformLabel({
-                                text: `${midEdgeLabel(prev, sp).len.toFixed(2)} · ${midEdgeLabel(sp, nxt).len.toFixed(2)} m`,
-                                x: sp.x * PX_PER_M,
-                                y: sp.y * PX_PER_M - 18,
-                              })
-                            }}
-                            onDragEnd={() => onTransformLabel(null)}
-                          />
-                          <Circle
-                            x={mid.x * PX_PER_M}
-                            y={mid.y * PX_PER_M}
-                            radius={5}
-                            fill="#f05a28"
-                            opacity={0.85}
-                            onClick={(ev) => {
-                              ev.cancelBubble = true
-                              onCommitElements(
-                                'Add vertex',
-                                elements.map((row) =>
-                                  row.clientKey === el.clientKey
-                                    ? syncElementBounds({
-                                        ...row,
-                                        points: insertVertexOnEdge(pts, i),
-                                      })
-                                    : row,
-                                ),
-                              )
-                            }}
-                          />
-                          <Text
-                            x={mid.x * PX_PER_M - 4}
-                            y={mid.y * PX_PER_M - 5}
-                            text="+"
-                            fontSize={10}
-                            fill="#fff"
-                            listening={false}
-                          />
-                        </Group>
+                  <OutlineHandles
+                    points={el.points}
+                    unit={cadUnit}
+                    selectedEdge={selectedWallEdge}
+                    selectedCorner={selectedCorner}
+                    onChange={(label, pts) =>
+                      onCommitElements(
+                        label,
+                        elements.map((row) =>
+                          row.clientKey === el.clientKey ? syncElementBounds({ ...row, points: pts }) : row,
+                        ),
                       )
-                    })}
-                  </Group>
+                    }
+                    onSelectEdge={onSelectWallEdge}
+                    onSelectCorner={onSelectCorner}
+                    onCornerMenu={(at) => onCornerMenu({ ...at, target: 'zone' })}
+                    onHover={onOutlineHover}
+                  />
                 )
               })()
             : null}

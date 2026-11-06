@@ -24,6 +24,7 @@ function DimAnnotation({
   strokeWidth = 1,
   fill,
   bold,
+  onDblClick,
 }: {
   a: LayoutPoint
   b: LayoutPoint
@@ -34,6 +35,7 @@ function DimAnnotation({
   strokeWidth?: number
   fill: string
   bold?: boolean
+  onDblClick?: () => void
 }) {
   const d = dimensionOffset(a, b, centroid, offsetM)
   const ax = d.ax * PX
@@ -59,7 +61,7 @@ function DimAnnotation({
   const ny = ux
   const tick = 5
   return (
-    <Group listening={false}>
+    <Group listening={Boolean(onDblClick)}>
       <Line points={[ax, ay, g1x, g1y]} stroke={stroke} strokeWidth={strokeWidth} />
       <Line points={[g2x, g2y, bx, by]} stroke={stroke} strokeWidth={strokeWidth} />
       <Line
@@ -79,6 +81,11 @@ function DimAnnotation({
         height={labelH}
         fill="rgba(248,250,252,0.94)"
         cornerRadius={3}
+        listening={Boolean(onDblClick)}
+        onDblClick={(ev) => {
+          ev.cancelBubble = true
+          onDblClick?.()
+        }}
       />
       <Text
         x={mx - labelW / 2}
@@ -201,12 +208,14 @@ export function RoomDimensionOverlay({
   selectedEdge,
   onSelectEdge,
   editing,
+  onEditLength,
 }: {
   room: LayoutPoint[]
   unit: LengthUnit
   selectedEdge: number | null
   onSelectEdge?: (i: number) => void
   editing?: boolean
+  onEditLength?: (edge: number) => void
 }) {
   if (room.length < 3) return null
   const centroid = polygonCentroid(room)
@@ -229,6 +238,14 @@ export function RoomDimensionOverlay({
               strokeWidth={selected ? 1.5 : 1}
               fill={selected ? '#c2410c' : '#475569'}
               bold={selected}
+              onDblClick={
+                onEditLength
+                  ? () => {
+                      onSelectEdge?.(i)
+                      onEditLength(i)
+                    }
+                  : undefined
+              }
             />
             {editing ? (
               <Line

@@ -11,6 +11,7 @@ export function StatusBar({
   onToggleSnap,
   saveState,
   inspectorOpen,
+  hint,
 }: {
   cursorM: { x: number; y: number } | null
   zoomPct: number
@@ -20,6 +21,7 @@ export function StatusBar({
   onToggleSnap: () => void
   saveState: 'idle' | 'saving' | 'saved' | 'conflict' | 'error'
   inspectorOpen?: boolean
+  hint?: string | null
 }) {
   const { t, locale } = useI18n()
   return (
@@ -48,6 +50,7 @@ export function StatusBar({
       >
         {snapOn ? t('wms.layout.snapOn') : t('wms.layout.snapOff')}
       </button>
+      {hint ? <span className="min-w-0 flex-1 truncate">{hint}</span> : null}
       <span className="ms-auto tabular-nums">
         {saveState === 'saving' && t('wms.layout.savingShort')}
         {saveState === 'saved' && t('wms.layout.saved')}

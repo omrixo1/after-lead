@@ -206,6 +206,54 @@ export function setWallAngle(
   return out
 }
 
+/**
+ * Push a wall along its normal. Adjacent walls stretch.
+ * `keepOrthogonal` snaps the wall to the nearest axis so corners stay at 90°.
+ */
+export function pushWall(
+  points: LayoutPoint[],
+  edgeIndex: number,
+  delta: { dx: number; dy: number },
+  keepOrthogonal = false,
+): LayoutPoint[] {
+  if (points.length < 2) return points
+  let out = points.map((p) => ({ ...p }))
+  const aIdx = edgeIndex
+  const bIdx = (edgeIndex + 1) % out.length
+  if (keepOrthogonal) {
+    const a0 = out[aIdx]!
+    const b0 = out[bIdx]!
+    const horiz = Math.abs(b0.x - a0.x) >= Math.abs(b0.y - a0.y)
+    if (horiz) {
+      const y = quantizeM((a0.y + b0.y) / 2)
+      out[aIdx] = { ...a0, y }
+      out[bIdx] = { ...b0, y }
+    } else {
+      const x = quantizeM((a0.x + b0.x) / 2)
+      out[aIdx] = { ...a0, x }
+      out[bIdx] = { ...b0, x }
+    }
+  }
+  const a = out[aIdx]!
+  const b = out[bIdx]!
+  const dx = b.x - a.x
+  const dy = b.y - a.y
+  const len = Math.hypot(dx, dy) || 1
+  let nx = -dy / len
+  let ny = dx / len
+  if (keepOrthogonal) {
+    if (Math.abs(dx) >= Math.abs(dy)) {
+      nx = 0
+      ny = ny >= 0 ? 1 : -1
+    } else {
+      ny = 0
+      nx = nx >= 0 ? 1 : -1
+    }
+  }
+  const dist = delta.dx * nx + delta.dy * ny
+  return moveWallParallel(out, edgeIndex, { dx: nx * dist, dy: ny * dist })
+}
+
 /** Translate a wall parallel to itself (keeps angle). */
 export function moveWallParallel(
   points: LayoutPoint[],

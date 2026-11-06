@@ -19,6 +19,9 @@ import { ConfirmationPage } from '@/pages/orders/ConfirmationPage'
 const LoginPage = lazy(() =>
   import('@/pages/LoginPage').then((m) => ({ default: m.LoginPage })),
 )
+const OutlineHarnessPage = lazy(() =>
+  import('@/pages/e2e/OutlineHarnessPage').then((m) => ({ default: m.OutlineHarnessPage })),
+)
 const VerifyEmailPage = lazy(() =>
   import('@/pages/auth/VerifyEmailPage').then((m) => ({ default: m.VerifyEmailPage })),
 )
@@ -387,6 +390,18 @@ const router = createBrowserRouter([
     element: <AuthProviderLayout />,
     errorElement: <RouteErrorFallback />,
     children: [
+      ...(import.meta.env.DEV
+        ? [
+            {
+              path: '/e2e/outline',
+              element: (
+                <Suspense fallback={null}>
+                  <OutlineHarnessPage />
+                </Suspense>
+              ),
+            },
+          ]
+        : []),
       {
         path: '/login',
         element: (
