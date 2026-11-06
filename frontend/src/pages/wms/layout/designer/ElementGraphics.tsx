@@ -1,12 +1,14 @@
-import { Group, Line, Rect, Text, Arc, Circle } from 'react-konva'
+import { Group, Line, Rect, Text, Arc, Circle, Path } from 'react-konva'
 
 import { LAYOUT_STORAGE_KINDS, polygonAreaM2, type LayoutElementDto } from '@afterlead/shared'
 import { isLayoutEntranceMarker } from '@afterlead/shared'
 
 import { fillFor } from '@/pages/wms/layout/layout-colors'
 import { flatPoints } from '@/pages/wms/layout/layout-geo'
+import type { LabelPlacement } from '@/pages/wms/layout/designer/labelLayout'
 
 const PX = 40
+const WALL_THICK_M = 0.2
 
 type Props = {
   el: LayoutElementDto
@@ -14,6 +16,9 @@ type Props = {
   hovered: boolean
   scale: number
   muted?: boolean
+  invalid?: boolean
+  warningReason?: string | null
+  labelPlacement?: LabelPlacement | null
   occupancyFill?: string | null
   listening?: boolean
   onClick?: (e: import('konva').default.KonvaEventObject<MouseEvent>) => void
@@ -34,12 +39,30 @@ function hatchLines(w: number, h: number, step = 8): number[][] {
   return lines
 }
 
+function WarningBadge({ x, y, scale }: { x: number; y: number; scale: number }) {
+  const s = 1 / Math.max(scale, 0.35)
+  return (
+    <Group x={x} y={y} listening={false} scaleX={s} scaleY={s}>
+      <Path
+        data="M0,-8 L7,6 L-7,6 Z"
+        fill="#ef4444"
+        stroke="#7f1d1d"
+        strokeWidth={1}
+      />
+      <Text x={-2.5} y={-5} text="!" fontSize={10} fontStyle="bold" fill="#fff" />
+    </Group>
+  )
+}
+
 export function ElementGraphics({
   el,
   selected,
   hovered,
   scale,
   muted,
+  invalid,
+  warningReason,
+  labelPlacement,
   occupancyFill,
   listening = true,
   onClick,
@@ -53,28 +76,33 @@ export function ElementGraphics({
 }: Props) {
   const lodDetail = scale >= 0.55
   const showLabel = scale >= 0.35 && (el.width * PX * scale > 36 || el.kind === 'ZONE')
-  const stroke = selected
-    ? '#f05a28'
-    : hovered
-      ? 'rgba(240,90,40,0.85)'
-      : 'rgba(0,0,0,0.3)'
-  const strokeW = selected || hovered ? 2.5 : 1
+  const crisp = 1 / Math.max(scale, 0.25)
+  const stroke = invalid
+    ? '#ef4444'
+    : selected
+      ? '#f05a28'
+      : hovered
+        ? 'rgba(240,90,40,0.85)'
+        : 'rgba(15,23,42,0.45)'
+  const strokeW = invalid || selected || hovered ? 2 * crisp : crisp
   const opacity = muted ? 0.35 : 1
   const isStorage = LAYOUT_STORAGE_KINDS.includes(
     el.kind as (typeof LAYOUT_STORAGE_KINDS)[number],
   )
   const bayCount = Math.max(1, Number((el.config as Record<string, unknown> | undefined)?.bayCount ?? 1))
   const levelCount = Math.max(1, Number((el.config as Record<string, unknown> | undefined)?.levelCount ?? 1))
-  const aisle = String((el.config as Record<string, unknown> | undefined)?.aisle ?? '')
   const entrance = isLayoutEntranceMarker(el)
   const zonePts = el.kind === 'ZONE' && el.points && el.points.length >= 3 ? el.points : null
-  const fill = occupancyFill ?? fillFor(el)
+  const fill = invalid
+    ? 'rgba(239,68,68,0.35)'
+    : (occupancyFill ?? fillFor(el))
   const cx = el.x * PX + (el.width * PX) / 2
   const cy = el.y * PX + (el.height * PX) / 2
   const area =
     zonePts && zonePts.length >= 3
       ? polygonAreaM2(zonePts)
       : el.width * el.height
+  const rot = el.rotationDeg ?? 0
 
   const common = {
     listening,
@@ -85,42 +113,51 @@ export function ElementGraphics({
   }
 
   if (zonePts) {
+    const softFill =
+      typeof fill === 'string' && fill.startsWith('rgba')
+        ? fill.replace(/[\d.]+\)$/, (m) => {
+            const n = Number.parseFloat(m)
+            return `${Number.isFinite(n) ? Math.min(n, 0.12) : 0.1})`
+          })
+        : 'rgba(16,185,129,0.1)'
+    const anchor = labelPlacement?.areaAnchor
+    const labelX = (anchor?.x ?? cx / PX) * PX
+    const labelY = (anchor?.y ?? cy / PX) * PX
     return (
       <Group opacity={opacity} {...common}>
         <Line
           id={el.clientKey}
           points={flatPoints(zonePts, PX)}
           closed
-          fill={fill}
+          fill={invalid ? 'rgba(239,68,68,0.18)' : softFill}
           stroke={stroke}
           strokeWidth={strokeW}
           dash={hovered && !selected ? [6, 4] : undefined}
         />
-        {/* subtle pattern */}
         {lodDetail
           ? hatchLines(
               Math.max(...zonePts.map((p) => p.x)) * PX - Math.min(...zonePts.map((p) => p.x)) * PX,
               Math.max(...zonePts.map((p) => p.y)) * PX - Math.min(...zonePts.map((p) => p.y)) * PX,
-              18,
+              22,
             )
-              .slice(0, 24)
+              .slice(0, 18)
               .map((pts, i) => (
                 <Line
                   key={`pat-${i}`}
                   x={Math.min(...zonePts.map((p) => p.x)) * PX}
                   y={Math.min(...zonePts.map((p) => p.y)) * PX}
                   points={pts}
-                  stroke="rgba(16,185,129,0.12)"
-                  strokeWidth={1}
+                  stroke="rgba(16,185,129,0.08)"
+                  strokeWidth={crisp}
                   listening={false}
                 />
               ))
           : null}
         {showLabel ? (
           <Text
-            x={el.x * PX}
-            y={cy - 10}
-            width={el.width * PX}
+            x={labelX - 48}
+            y={labelY - 12}
+            width={96}
             align="center"
             text={`${el.name || 'Storage'}\n${area.toFixed(1)} m²`}
             fontSize={11}
@@ -129,19 +166,21 @@ export function ElementGraphics({
             listening={false}
           />
         ) : null}
+        {invalid ? <WarningBadge x={labelX + 40} y={labelY - 16} scale={scale} /> : null}
       </Group>
     )
   }
 
   if (el.kind === 'WALL') {
+    const thick = Math.max(el.height, WALL_THICK_M) * PX
     return (
       <Group
         id={el.clientKey}
         x={cx}
         y={cy}
         offsetX={(el.width * PX) / 2}
-        offsetY={(el.height * PX) / 2}
-        rotation={el.rotationDeg ?? 0}
+        offsetY={thick / 2}
+        rotation={rot}
         draggable={draggable}
         onDragMove={onDragMove}
         onDragEnd={onDragEnd}
@@ -151,12 +190,13 @@ export function ElementGraphics({
       >
         <Rect
           width={el.width * PX}
-          height={Math.max(el.height, 0.2) * PX}
-          fill="#3f3f46"
+          height={thick}
+          fill={invalid ? '#ef4444' : '#27272a'}
           stroke={stroke}
           strokeWidth={strokeW}
-          cornerRadius={1}
+          lineJoin="miter"
         />
+        {invalid ? <WarningBadge x={el.width * PX - 4} y={-6} scale={scale} /> : null}
       </Group>
     )
   }
@@ -170,7 +210,7 @@ export function ElementGraphics({
         y={cy}
         offsetX={(el.width * PX) / 2}
         offsetY={(el.height * PX) / 2}
-        rotation={el.rotationDeg ?? 0}
+        rotation={rot}
         draggable={draggable}
         onDragMove={onDragMove}
         onDragEnd={onDragEnd}
@@ -178,7 +218,13 @@ export function ElementGraphics({
         opacity={opacity}
         {...common}
       >
-        <Rect width={el.width * PX} height={el.height * PX} fill="#a8a29e" stroke={stroke} strokeWidth={strokeW} />
+        <Rect
+          width={el.width * PX}
+          height={el.height * PX}
+          fill="#a8a29e"
+          stroke={stroke}
+          strokeWidth={strokeW}
+        />
         <Arc
           x={0}
           y={el.height * PX}
@@ -187,9 +233,10 @@ export function ElementGraphics({
           angle={90}
           fill="rgba(148,163,184,0.18)"
           stroke="rgba(100,116,139,0.55)"
-          strokeWidth={1}
+          strokeWidth={crisp}
           listening={false}
         />
+        {invalid ? <WarningBadge x={el.width * PX - 4} y={-6} scale={scale} /> : null}
       </Group>
     )
   }
@@ -202,7 +249,7 @@ export function ElementGraphics({
         y={cy}
         offsetX={(el.width * PX) / 2}
         offsetY={(el.height * PX) / 2}
-        rotation={el.rotationDeg ?? 0}
+        rotation={rot}
         draggable={draggable}
         onDragMove={onDragMove}
         onDragEnd={onDragEnd}
@@ -243,7 +290,7 @@ export function ElementGraphics({
         y={cy}
         offsetX={w / 2}
         offsetY={h / 2}
-        rotation={el.rotationDeg ?? 0}
+        rotation={rot}
         draggable={draggable}
         onDragMove={onDragMove}
         onDragEnd={onDragEnd}
@@ -253,8 +300,9 @@ export function ElementGraphics({
       >
         <Rect width={w} height={h} fill="#52525b" stroke={stroke} strokeWidth={strokeW} />
         {hatchLines(w, h, 6).map((pts, i) => (
-          <Line key={i} points={pts} stroke="rgba(255,255,255,0.25)" strokeWidth={1} listening={false} />
+          <Line key={i} points={pts} stroke="rgba(255,255,255,0.25)" strokeWidth={crisp} listening={false} />
         ))}
+        {invalid ? <WarningBadge x={w - 4} y={-6} scale={scale} /> : null}
       </Group>
     )
   }
@@ -269,7 +317,7 @@ export function ElementGraphics({
         y={cy}
         offsetX={w / 2}
         offsetY={h / 2}
-        rotation={el.rotationDeg ?? 0}
+        rotation={rot}
         draggable={draggable}
         onDragMove={onDragMove}
         onDragEnd={onDragEnd}
@@ -279,7 +327,7 @@ export function ElementGraphics({
       >
         <Rect width={w} height={h} fill="rgba(244,63,94,0.2)" stroke={stroke} strokeWidth={strokeW} />
         {hatchLines(w, h, 10).map((pts, i) => (
-          <Line key={i} points={pts} stroke="rgba(244,63,94,0.45)" strokeWidth={1.5} listening={false} />
+          <Line key={i} points={pts} stroke="rgba(244,63,94,0.45)" strokeWidth={1.5 * crisp} listening={false} />
         ))}
       </Group>
     )
@@ -288,6 +336,8 @@ export function ElementGraphics({
   // Storage units
   const w = el.width * PX
   const h = el.height * PX
+  const hideName = labelPlacement?.hideName
+  const nameOffY = (labelPlacement?.nameOffsetY ?? 0) * PX
   return (
     <Group
       id={el.clientKey}
@@ -295,7 +345,7 @@ export function ElementGraphics({
       y={cy}
       offsetX={w / 2}
       offsetY={h / 2}
-      rotation={el.rotationDeg ?? 0}
+      rotation={rot}
       draggable={draggable}
       onDragMove={onDragMove}
       onDragEnd={onDragEnd}
@@ -303,6 +353,16 @@ export function ElementGraphics({
       opacity={opacity}
       {...common}
     >
+      {/* soft shadow */}
+      <Rect
+        x={2}
+        y={3}
+        width={w}
+        height={h}
+        fill="rgba(15,23,42,0.18)"
+        cornerRadius={2}
+        listening={false}
+      />
       <Rect
         width={w}
         height={h}
@@ -312,13 +372,24 @@ export function ElementGraphics({
         cornerRadius={2}
         dash={el.kind === 'FLOOR_BULK' ? [4, 3] : undefined}
       />
+      {/* pick-face darker edge (bottom local = pick side) */}
+      {isStorage ? (
+        <Rect
+          x={0}
+          y={h - 3}
+          width={w}
+          height={3}
+          fill="rgba(15,23,42,0.35)"
+          listening={false}
+        />
+      ) : null}
       {isStorage && lodDetail && bayCount > 1
         ? Array.from({ length: bayCount - 1 }, (_, i) => (
             <Line
               key={`bay-${i}`}
-              points={[((i + 1) / bayCount) * w, 0, ((i + 1) / bayCount) * w, h]}
-              stroke="rgba(255,255,255,0.5)"
-              strokeWidth={1}
+              points={[((i + 1) / bayCount) * w, 2, ((i + 1) / bayCount) * w, h - 3]}
+              stroke="rgba(255,255,255,0.55)"
+              strokeWidth={crisp}
               listening={false}
             />
           ))
@@ -330,9 +401,9 @@ export function ElementGraphics({
               x={(i / bayCount) * w + 3}
               y={3}
               width={w / bayCount - 6}
-              height={h - 6}
+              height={h - 8}
               stroke="rgba(255,255,255,0.35)"
-              strokeWidth={1}
+              strokeWidth={crisp}
               listening={false}
             />
           ))
@@ -350,13 +421,12 @@ export function ElementGraphics({
                 width={w / cols - 4}
                 height={h / 3 - 4}
                 stroke="rgba(255,255,255,0.4)"
-                strokeWidth={0.8}
+                strokeWidth={crisp}
                 listening={false}
               />
             )
           })
         : null}
-      {/* pick face arrow */}
       {isStorage && lodDetail ? (
         <Line
           points={[w / 2 - 6, h + 2, w / 2, h + 10, w / 2 + 6, h + 2]}
@@ -365,37 +435,40 @@ export function ElementGraphics({
           listening={false}
         />
       ) : null}
-      {showLabel && aisle ? (
-        <Text
-          x={-14}
-          y={h / 2 - 6}
-          text={aisle}
-          fontSize={11}
-          fontStyle="bold"
-          fill="#fff"
-          listening={false}
-        />
+      {/* Name once (no duplicate aisle letter). Badge sits above the rack so it never covers the name. */}
+      {showLabel && !hideName ? (
+        <Group x={4} y={4 + nameOffY} rotation={-rot} listening={false}>
+          <Rect
+            x={-2}
+            y={-1}
+            width={Math.min(w - 6, Math.max(36, (el.name || el.kind).length * 6.2 + 8))}
+            height={14}
+            fill="rgba(255,255,255,0.88)"
+            cornerRadius={2}
+          />
+          <Text text={el.name || el.kind} fontSize={10} fill="#0f172a" />
+        </Group>
       ) : null}
       {showLabel && levelCount > 0 ? (
-        <Text
-          x={w - 22}
-          y={2}
-          text={`${levelCount}L`}
-          fontSize={10}
-          fontStyle="bold"
-          fill="#fff"
-          listening={false}
-        />
+        <Group x={w - 2} y={-12} rotation={-rot} listening={false}>
+          <Rect x={-22} y={0} width={24} height={14} fill="rgba(15,23,42,0.72)" cornerRadius={3} />
+          <Text
+            x={-22}
+            y={1}
+            width={24}
+            align="center"
+            text={`${levelCount}L`}
+            fontSize={10}
+            fontStyle="bold"
+            fill="#fff"
+          />
+        </Group>
       ) : null}
-      {showLabel ? (
-        <Text
-          x={4}
-          y={4}
-          text={el.name || el.kind}
-          fontSize={10}
-          fill="#0f172a"
-          listening={false}
-        />
+      {invalid ? (
+        <Group listening={false}>
+          <WarningBadge x={w - 6} y={-8} scale={scale} />
+          {warningReason ? null : null}
+        </Group>
       ) : null}
     </Group>
   )

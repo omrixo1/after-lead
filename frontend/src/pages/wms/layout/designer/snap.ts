@@ -102,6 +102,8 @@ export type AisleGap = {
   gapM: number
   midX: number
   midY: number
+  /** 'y' = gap between rows (vertical separation); 'x' = side-by-side. */
+  axis: 'x' | 'y'
   warn: boolean
 }
 
@@ -130,12 +132,15 @@ export function aisleGaps(
       let gap = 0
       let midY = 0
       let midX = (Math.max(a.x, b.x) + Math.min(a.x + a.width, b.x + b.width)) / 2
+      let axis: 'x' | 'y' = 'y'
       if (bTop >= aBottom - 0.05) {
         gap = bTop - aBottom
         midY = (aBottom + bTop) / 2
+        axis = 'y'
       } else if (aTop >= bBottom - 0.05) {
         gap = aTop - bBottom
         midY = (bBottom + aTop) / 2
+        axis = 'y'
       } else {
         // Horizontal aisle
         const aRight = a.x + a.width
@@ -144,10 +149,12 @@ export function aisleGaps(
           gap = bLeft - aRight
           midX = (aRight + bLeft) / 2
           midY = (Math.max(a.y, b.y) + Math.min(a.y + a.height, b.y + b.height)) / 2
+          axis = 'x'
         } else if (a.x >= b.x + b.width - 0.05) {
           gap = a.x - (b.x + b.width)
           midX = (b.x + b.width + a.x) / 2
           midY = (Math.max(a.y, b.y) + Math.min(a.y + a.height, b.y + b.height)) / 2
+          axis = 'x'
         } else {
           continue
         }
@@ -165,6 +172,7 @@ export function aisleGaps(
         gapM: gap,
         midX,
         midY,
+        axis,
         warn: gap < minAisleM,
       })
     }

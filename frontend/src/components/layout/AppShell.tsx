@@ -415,14 +415,16 @@ export function AppShell() {
         sidebar={
           <>
             <SidebarBrand collapsed={collapsed} onToggle={toggle} />
-            <SidebarSearch collapsed={collapsed} />
+            <div className="sticky top-0 z-20 shrink-0 bg-[#0a0a0a] pb-1">
+              <SidebarSearch collapsed={collapsed} />
+            </div>
             <div className="relative min-h-0 flex-1">
               <div
                 ref={navScrollRef}
                 onScroll={updateNavFade}
                 className="sidebar-nav-scroll absolute inset-0 overflow-x-hidden overflow-y-auto"
               >
-                <nav className="flex flex-col gap-[2px] pb-1" aria-label={t('nav.app')}>
+                <nav className="flex flex-col gap-[2px] pb-1 pt-1" aria-label={t('nav.app')}>
                   <NavLink
                     to="/app"
                     end

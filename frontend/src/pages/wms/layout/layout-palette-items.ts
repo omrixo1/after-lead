@@ -129,9 +129,10 @@ export function normalizeLayoutElementsForDesigner(elements: LayoutElementDto[])
 
 export function namingExample(rule: string): string {
   return rule
+    .replace(/\{zone\}/gi, 'ST')
     .replace(/\{aisle\}/gi, 'A')
     .replace(/\{bay\}/gi, '01')
     .replace(/\{level\}/gi, '1')
-    .replace(/\{pos\}/gi, '1')
-    .replace(/\{zone\}/gi, 'ST')
+    .replace(/\{position\}/gi, '01')
+    .replace(/\{pos\}/gi, '01')
 }

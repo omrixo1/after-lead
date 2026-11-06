@@ -90,7 +90,8 @@
   position: absolute;
   z-index: 28;
   top: 72px;
-  bottom: 40px;
+  /* Stop above the status bar so the two never overlap. */
+  bottom: 56px;
   inset-inline-end: 12px;
   width: min(300px, calc(100% - 24px));
   display: flex;
@@ -101,7 +102,8 @@
 .wms-floating--status {
   position: absolute;
   z-index: 26;
-  inset-inline: 12px;
+  inset-inline-start: 12px;
+  inset-inline-end: 12px;
   bottom: 12px;
   display: flex;
   align-items: center;
@@ -110,6 +112,12 @@
   padding: 4px 12px;
   border-radius: 999px;
   font-size: 11px;
+}
+
+/* Status bar ends where the Inspector starts. */
+.wms-floating--status-beside-inspector,
+.wms-designer[data-inspector-open='true'] .wms-floating--status {
+  inset-inline-end: calc(12px + min(300px, calc(100% - 24px)) + 12px);
 }
 
 .wms-segment {

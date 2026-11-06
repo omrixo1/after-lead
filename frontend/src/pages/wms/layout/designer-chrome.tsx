@@ -634,16 +634,18 @@ export function WarehouseSettingsPanel({
       </div>
       <label className="block text-[12px] text-[var(--settings-body)]">
         {t('wms.layout.namingRule')}
-        <input
+        <textarea
           disabled={!canEdit}
           value={namingRule}
+          title={namingRule}
+          rows={2}
           onChange={(e) => onNaming(e.target.value)}
-          className="mt-1 h-8 w-full rounded-md border border-[var(--settings-border)] bg-[var(--settings-surface)] px-2 font-mono text-[12px] text-[var(--settings-label)]"
+          className="mt-1 min-h-[2.5rem] w-full resize-y rounded-md border border-[var(--settings-border)] bg-[var(--settings-surface)] px-2 py-1.5 font-mono text-[12px] leading-snug text-[var(--settings-label)]"
           dir="ltr"
         />
         <span className="mt-1 block text-[11px] text-[var(--settings-body)]">
           {t('wms.layout.example')}:{' '}
-          <span className="font-mono text-[var(--settings-label)]" dir="ltr">
+          <span className="font-mono text-[var(--settings-label)]" dir="ltr" title={namingExample(namingRule)}>
             {namingExample(namingRule)}
           </span>
         </span>

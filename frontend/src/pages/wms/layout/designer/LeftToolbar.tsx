@@ -2,15 +2,17 @@ import type { ReactNode } from 'react'
 import {
   Box,
   Columns2,
+  Cylinder,
   DoorOpen,
+  Grid3x3,
   Hand,
   Hexagon,
+  Layers,
   MapPin,
   MousePointer2,
   Package,
   Pentagon,
   Ruler,
-  Square,
   BrickWall,
 } from 'lucide-react'
 
@@ -26,11 +28,11 @@ const ICONS: Record<DesignerTool, ReactNode> = {
   area_rect: <Box className="size-4" />,
   area_poly: <Hexagon className="size-4" />,
   rack: <Columns2 className="size-4" />,
-  pallet_rack: <Columns2 className="size-4" />,
+  pallet_rack: <Layers className="size-4" />,
   bulk: <Package className="size-4" />,
-  bin_wall: <Square className="size-4" />,
+  bin_wall: <Grid3x3 className="size-4" />,
   door: <DoorOpen className="size-4" />,
-  column: <Square className="size-4" />,
+  column: <Cylinder className="size-4" />,
   entrance: <MapPin className="size-4" />,
   measure: <Ruler className="size-4" />,
 }
@@ -61,12 +63,14 @@ export function LeftToolbar({
           >
             {items.map((tdef) => {
               const label = t(tdef.labelKey)
+              const tip = tdef.shortcut ? `${label} (${tdef.shortcut})` : label
               return (
                 <button
                   key={tdef.id}
                   type="button"
                   disabled={disabled}
-                  title={`${label}${tdef.shortcut ? ` (${tdef.shortcut})` : ''}`}
+                  title={tip}
+                  aria-label={tip}
                   onClick={() => onTool(tdef.id)}
                   className={cn('wms-tool-btn disabled:opacity-40', tool === tdef.id && 'is-active')}
                 >

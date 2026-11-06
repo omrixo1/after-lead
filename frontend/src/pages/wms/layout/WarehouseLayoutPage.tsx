@@ -56,6 +56,7 @@ import { ContextToolbar } from '@/pages/wms/layout/designer/ContextToolbar'
 import { ElementGraphics } from '@/pages/wms/layout/designer/ElementGraphics'
 import { HistoryPanel } from '@/pages/wms/layout/designer/HistoryPanel'
 import { LayersPanel } from '@/pages/wms/layout/designer/LayersPanel'
+import { CHROME, usableCanvasRect } from '@/pages/wms/layout/designer/chromeInsets'
 import { LayoutStage, PX_PER_M, RULER } from '@/pages/wms/layout/designer/LayoutStage'
 import { LeftToolbar } from '@/pages/wms/layout/designer/LeftToolbar'
 import { RoomDrawHud } from '@/pages/wms/layout/designer/RoomDrawHud'
@@ -216,6 +217,7 @@ export function WarehouseLayoutPage() {
   const lastClickRef = useRef<{ x: number; y: number; key: string; t: number } | null>(null)
   const dupOffsetRef = useRef({ dx: 1.2, dy: 0 })
   const dirtyRef = useRef(false)
+  const pendingFitRef = useRef(true)
   const clipboard = useRef<LayoutElementDto[]>([])
 
   const liveEdit = viewMode === 'design' && canEdit
@@ -364,6 +366,7 @@ export function WarehouseLayoutPage() {
     let cancelled = false
     ;(async () => {
       setLoading(true)
+      pendingFitRef.current = true
       setError(null)
       setLayoutUnavailable(false)
       setConflict(false)
@@ -573,12 +576,31 @@ export function WarehouseLayoutPage() {
   }, [liveEdit, save, saving])
 
   const fitToScreen = useCallback(() => {
-    const pad = 48 + RULER
-    const sx = Math.max(200, stageSize.w - pad) / (widthM * PX_PER_M)
-    const sy = Math.max(200, stageSize.h - pad) / (heightM * PX_PER_M)
-    setScale(Math.min(2.5, Math.max(0.25, Math.min(sx, sy))))
-    setStagePos({ x: RULER + 16, y: RULER + 16 })
-  }, [stageSize, widthM, heightM])
+    const usable = usableCanvasRect(stageSize.w, stageSize.h, {
+      leftTools: leftOpen && viewMode === 'design',
+      rightInspector: rightOpen,
+      statusBar: viewMode === 'design',
+    })
+    const contentW = Math.max(1, widthM * PX_PER_M)
+    const contentH = Math.max(1, heightM * PX_PER_M)
+    const sx = usable.width / contentW
+    const sy = usable.height / contentH
+    const nextScale = Math.min(2.5, Math.max(0.25, Math.min(sx, sy) * CHROME.fitSlack))
+    const scaledW = contentW * nextScale
+    const scaledH = contentH * nextScale
+    setScale(nextScale)
+    setStagePos({
+      x: usable.left + (usable.width - scaledW) / 2,
+      y: usable.top + (usable.height - scaledH) / 2,
+    })
+  }, [stageSize, widthM, heightM, leftOpen, rightOpen, viewMode])
+
+  useEffect(() => {
+    if (loading || stageSize.w < 80 || stageSize.h < 80) return
+    if (!pendingFitRef.current) return
+    pendingFitRef.current = false
+    fitToScreen()
+  }, [loading, stageSize.w, stageSize.h, widthM, heightM, fitToScreen])
 
   const zoomToElement = useCallback(
     (key: string) => {
@@ -618,6 +640,7 @@ export function WarehouseLayoutPage() {
     dirtyRef.current = true
     setSelectedIds([])
     setShowWizard(false)
+    pendingFitRef.current = true
   }
 
   const runPreview = async () => {
@@ -955,7 +978,11 @@ export function WarehouseLayoutPage() {
   const showEmpty = viewMode === 'design' && canEdit && elements.length === 0 && !showWizard
 
   return (
-    <div className="wms-designer flex h-[calc(100vh-3.5rem)] flex-col text-[var(--settings-label)]">
+    <div
+      className="wms-designer flex h-[calc(100vh-3.5rem)] flex-col text-[var(--settings-label)]"
+      data-inspector-open={rightOpen ? 'true' : 'false'}
+      data-tools-open={leftOpen && viewMode === 'design' ? 'true' : 'false'}
+    >
       {conflict ? (
         <div className="flex items-center gap-2 border-b border-amber-300 bg-amber-50 px-3 py-2 text-[12px] text-amber-950 dark:bg-amber-950/40 dark:text-amber-100">
           {t('wms.layout.conflict')}
@@ -1558,6 +1585,7 @@ export function WarehouseLayoutPage() {
             snapOn={snapOn}
             onToggleSnap={() => setSnapOn((s) => !s)}
             saveState={saveState}
+            inspectorOpen={rightOpen}
           />
         ) : null}
       </div>

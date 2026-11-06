@@ -631,28 +631,63 @@ export function LayoutStage(props: Props) {
               />
             ))}
 
-          {/* aisle guides */}
-          {gaps.map((g) => (
-            <Group key={`${g.aKey}-${g.bKey}`} listening={false}>
-              <Text
-                x={g.midX * PX_PER_M - 24}
-                y={g.midY * PX_PER_M - 8}
-                text={formatMeters(g.gapM)}
-                fontSize={11}
-                fill={g.warn ? '#ef4444' : '#d946ef'}
-                fontStyle="bold"
-              />
-              {g.warn ? (
-                <Text
-                  x={g.midX * PX_PER_M - 36}
-                  y={g.midY * PX_PER_M + 6}
-                  text={`min ${minAisleM} m`}
-                  fontSize={9}
-                  fill="#ef4444"
+          {/* aisle clearance — pill centered in gap; leader above if gap too narrow */}
+          {gaps.map((g) => {
+            const label = g.warn
+              ? `${formatMeters(g.gapM)} / min ${minAisleM} m`
+              : formatMeters(g.gapM)
+            const pillW = Math.max(72, label.length * 6.4 + 16)
+            const pillH = 18
+            const gapPx = g.gapM * PX_PER_M
+            const narrow = gapPx < pillH + 10
+            const mx = g.midX * PX_PER_M
+            const my = g.midY * PX_PER_M
+            // Offset above the gap when narrow so we never cover rack name/badge (badge sits above racks).
+            const labelX = mx - pillW / 2
+            const labelY = narrow
+              ? g.axis === 'y'
+                ? my - gapPx / 2 - pillH - 14
+                : my - pillH - 16
+              : my - pillH / 2
+            const fill = g.warn ? 'rgba(254,226,226,0.96)' : 'rgba(250,232,255,0.96)'
+            const stroke = g.warn ? '#ef4444' : '#d946ef'
+            const textFill = g.warn ? '#b91c1c' : '#a21caf'
+            return (
+              <Group key={`${g.aKey}-${g.bKey}`} listening={false}>
+                {narrow ? (
+                  <Line
+                    points={[mx, my, mx, labelY + pillH]}
+                    stroke={stroke}
+                    strokeWidth={1}
+                    dash={[3, 3]}
+                  />
+                ) : null}
+                <Rect
+                  x={labelX}
+                  y={labelY}
+                  width={pillW}
+                  height={pillH}
+                  fill={fill}
+                  stroke={stroke}
+                  strokeWidth={1}
+                  cornerRadius={999}
+                  shadowColor="rgba(15,23,42,0.18)"
+                  shadowBlur={4}
+                  shadowOffsetY={1}
                 />
-              ) : null}
-            </Group>
-          ))}
+                <Text
+                  x={labelX}
+                  y={labelY + 3}
+                  width={pillW}
+                  align="center"
+                  text={label}
+                  fontSize={10}
+                  fontStyle="bold"
+                  fill={textFill}
+                />
+              </Group>
+            )
+          })}
 
           {guides.map((g, i) =>
             g.kind === 'v' ? (

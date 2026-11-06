@@ -73,7 +73,7 @@ function rack(
   }
 }
 
-/** Small stockroom ~12×8 m */
+/** Small stockroom ~12×8 m — clean racks, 1.2 m aisles, no overlaps */
 export const TEMPLATE_STOCKROOM: LayoutTemplate = {
   id: 'stockroom',
   widthM: 12,
@@ -81,23 +81,31 @@ export const TEMPLATE_STOCKROOM: LayoutTemplate = {
   namingRule: DEFAULT_LAYOUT_NAMING_RULE,
   snapshot: {
     elements: [
-      zone({ name: 'Storage', x: 0.2, y: 0.2, width: 11.6, height: 7.6 }),
+      zone({ name: 'Storage', x: 0.3, y: 0.3, width: 11.4, height: 7.4 }),
       entrance(0.2, 3.6),
       rack({
         name: 'Rack A',
-        x: 0.5,
-        y: 1.5,
-        width: 5,
+        x: 1,
+        y: 1.0,
+        width: 10,
         height: 0.9,
         config: { aisle: 'A', bayCount: 5, levelCount: 3, positionsPerLevel: 1, pickable: true },
       }),
       rack({
         name: 'Rack B',
-        x: 6,
-        y: 1.5,
-        width: 5,
+        x: 1,
+        y: 3.1, // 1.0 + 0.9 + 1.2 aisle
+        width: 10,
         height: 0.9,
         config: { aisle: 'B', bayCount: 5, levelCount: 3, positionsPerLevel: 1, pickable: true },
+      }),
+      rack({
+        name: 'Rack C',
+        x: 1,
+        y: 5.2, // 3.1 + 0.9 + 1.2 aisle
+        width: 10,
+        height: 0.9,
+        config: { aisle: 'C', bayCount: 5, levelCount: 3, positionsPerLevel: 1, pickable: true },
       }),
     ],
     meta: {

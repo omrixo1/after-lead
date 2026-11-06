@@ -621,10 +621,16 @@ svg.lucide[class*='lucide-loader'] circle {
 /* Connecteurs NavTree : tronc scaleY + coudes stroke-dashoffset —
    voir components/layout/nav-tree.tsx. */
 
-/* Zone scrollable de la nav principale : barre fine au survol. */
+/* Zone scrollable de la nav principale : barre fine au survol.
+   scroll-padding keeps section headers (e.g. Products) clear of the sticky search / top fade. */
 .sidebar-nav-scroll {
   scrollbar-width: thin;
   scrollbar-color: transparent transparent;
+  scroll-padding-top: 12px;
+}
+.sidebar-nav-scroll .navtree-group,
+.sidebar-nav-scroll [data-nav-group] {
+  scroll-margin-top: 8px;
 }
 .sidebar-nav-scroll:hover {
   scrollbar-color: rgba(255, 255, 255, 0.22) transparent;

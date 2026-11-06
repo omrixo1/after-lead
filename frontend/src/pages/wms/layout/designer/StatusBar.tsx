@@ -10,6 +10,7 @@ export function StatusBar({
   snapOn,
   onToggleSnap,
   saveState,
+  inspectorOpen,
 }: {
   cursorM: { x: number; y: number } | null
   zoomPct: number
@@ -18,10 +19,11 @@ export function StatusBar({
   snapOn: boolean
   onToggleSnap: () => void
   saveState: 'idle' | 'saving' | 'saved' | 'conflict' | 'error'
+  inspectorOpen?: boolean
 }) {
   const { t, locale } = useI18n()
   return (
-    <div className="wms-floating wms-floating--status text-[var(--settings-body)]">
+    <div className={cn('wms-floating wms-floating--status text-[var(--settings-body)]', inspectorOpen && 'wms-floating--status-beside-inspector')}>
       <span className="tabular-nums" dir="ltr">
         {cursorM
           ? `${formatNumberLocale(cursorM.x, locale)} , ${formatNumberLocale(cursorM.y, locale)} m`
