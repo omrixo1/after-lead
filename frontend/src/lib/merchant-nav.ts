@@ -53,15 +53,8 @@ export const ORDERS_NAV: MerchantNavItem[] = [
   },
 ]
 
-/** Expédition — lots / manifestes / retours. */
+/** Expédition — manifestes / retours (Lots hidden from main; replaced by Manifests). */
 export const SHIPPING_NAV: MerchantNavItem[] = [
-  {
-    id: 'shipping.lots',
-    to: '/app/orders/lots',
-    labelKey: 'nav.orders.lots',
-    viewPermission: 'delivery.view',
-    requireLots: true,
-  },
   {
     id: 'shipping.manifests',
     to: '/app/orders/manifests',

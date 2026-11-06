@@ -33,9 +33,10 @@ Ordre figé :
 ### Expédition (module `orders`)
 | Page | Route | Permission / flag |
 |------|-------|-------------------|
-| Lots | `/app/orders/lots` | `delivery.view` + **`lotsEnabled`** |
 | Manifestes | `/app/orders/manifests` | `manifests.view` |
 | Retours | `/app/orders/returns` | `returns.view` |
+
+Lots (`/app/orders/lots`) remain reachable as a deep link when `lotsEnabled`, but are **hidden from the main sidebar** (replaced by Manifests).
 
 ### Entrepôt (si `wmsEnabled` ou rôle PREPARATEUR — shell entier pour PREPARATEUR)
 

@@ -106,6 +106,7 @@ const DEEP_LINK_WHITELIST = new Set<string>([
   '/app/pos/reglages',
   '/app/_ui',
   '/app/orders/mes-points',
+  '/app/orders/lots',
   '/app/products/:id',
   '/app/products/unmapped',
   '/app/wms/pick/:taskId',
