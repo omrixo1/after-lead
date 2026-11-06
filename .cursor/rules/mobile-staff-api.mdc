@@ -1,6 +1,7 @@
 ---
 description: API-first rules for After Lead staff mobile (Android) and shared package
-alwaysApply: true
+globs: backend/src/**/*.ts,packages/shared/**/*,docs/MOBILE_APP.md
+alwaysApply: false
 ---
 
 # Staff mobile & shared API

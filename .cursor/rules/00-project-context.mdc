@@ -1,0 +1,43 @@
+---
+description: After Lead project context and working rules (always read)
+alwaysApply: true
+---
+
+# Communication
+- Always reply to me in English, whatever language the code, docs or my messages use. The product UI language is separate (FR/EN/AR i18n).
+- Be concise. End every task with a short report: what changed, commits, verify result, anything I must do manually.
+
+# Product
+After Lead is a multi-tenant ERP for cash-on-delivery (COD) e-commerce merchants in Tunisia. There are no online/card payments. The flow: orders come from Shopify/WooCommerce/manual/POS -> confirmation call centre (agents call customers) -> stock & WMS (reception, putaway, FIFO, picking, packing) -> manifests handed to local carriers (Intigo, Shipper, in-house delivery) -> delivery / returns -> COD collection & finance. A large client is a 900 m² fulfillment center. Default currency TND (3 decimals), default delivery fee 7 TND (editable).
+
+# Stack and repo
+- npm workspaces monorepo: backend (NestJS + Prisma 6.19, Postgres), frontend (merchant app, Vite/React, port 3003), client-dashboard (admin console, local port 3004 / prod 3006), landing-page, packages/ui (design system), packages/shared (shared types/utils, ESM+CJS).
+- Data layer on the frontend: TanStack Query with the queryKeys factory scoped [domain, tenantId, userId, appVersion]. SSE for realtime invalidation; no new polling.
+- i18n: every user-visible string goes through the i18n system with FR, EN and AR (RTL). The CI check fails on hardcoded strings.
+- Use design-system components/tokens and the shared motion/toast system only. No one-off styles.
+
+# Environments and data (CRITICAL)
+- Prod: Contabo server, Docker Compose project "after-lead" (containers after-lead-*), host Nginx, Cloudflare. The same server hosts another product (Brand Aura): NEVER touch its containers, configs, Nginx blocks or ports. No server-wide docker prune.
+- The DB is Supabase Postgres (prod). Runtime = transaction pooler :6543 (pgbouncer=true, connection_limit); DIRECT_URL = session pooler :5432 for migrations/backups only.
+- Local dev API points at the PROD Supabase DB (by my choice), with DISABLE_BACKGROUND_JOBS=true and the external-webhook guard on. So:
+  - Never run prisma migrate deploy/dev/reset, db push, seeds, cleanup scripts or raw SQL writes against Supabase from local.
+  - Migrations: create them, show me the SQL, commit; the GitHub deploy applies them (backup + migrate deploy). Additive only unless I explicitly approve (DESTRUCTIVE_APPROVED).
+  - Never apply anything from backend/prisma/migrations_pending/.
+  - Tests (jest/e2e/npm run verify) run ONLY on the local Postgres.app (127.0.0.1/*_test).
+  - Manual UI tests and screenshots: ONLY on the wms-demo/demo tenant. Never create, edit or publish test data on real tenants (e.g. Vea / Entrepôt principal).
+  - Any change to existing prod data: read-only report first, then wait for my explicit OK.
+- Never print secrets (.env values, tokens, keys). Show hosts only.
+- Deploy: every push to main auto-deploys via GitHub Actions. main must always be deployable. Unfinished/risky work goes to a feature branch (e.g. feat/manifests).
+
+# Working rules
+- One task at a time. If I send a new message while you're working, finish or safely checkpoint the current task (verify + commit) before starting the new one, and say so.
+- Before saying "done": run the FULL npm run verify (not only tsc). Commit in logical commits, push, report. "Done" means verified + committed + pushed.
+- Don't weaken tests to make them pass. If you change a test, explain why in the report.
+- Don't silently reduce scope (e.g. replacing a requested feature with a simpler one). If something is too big, say so and propose phases.
+- Ask me before: destructive DB changes, deleting features/pages, changing auth/permissions logic, adding paid services, or large dependency additions.
+- Never run Homebrew installs (macOS 14, unsupported). Docker is not needed locally.
+
+# Supabase writes (merged from the local-migrate rule)
+- Also never run `prisma migrate resolve`, or any command that mutates `_prisma_migrations`.
+- Do not apply a migration from this machine with `DATABASE_URL` / `DIRECT_URL` (DDL to “unblock local”), and do not insert a row into `_prisma_migrations` to mark one applied.
+- Local traffic to Supabase is allowed only through the running Nest app (normal product usage). One-off `psql` / script writes are not.
