@@ -36,3 +36,4 @@ After Lead is a multi-tenant ERP for cash-on-delivery (COD) e-commerce merchants
 - Don't silently reduce scope (e.g. replacing a requested feature with a simpler one). If something is too big, say so and propose phases.
 - Ask me before: destructive DB changes, deleting features/pages, changing auth/permissions logic, adding paid services, or large dependency additions.
 - Never run Homebrew installs (macOS 14, unsupported). Docker is not needed locally.
+- UI changes: update i18n (FR/EN/AR) and the matching page loading skeleton in the same change (see `ui-i18n-skeletons.mdc`).

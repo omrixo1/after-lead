@@ -1,0 +1,15 @@
+---
+description: UI changes must update i18n (FR/EN/AR) and the matching page loading skeleton
+alwaysApply: true
+---
+
+# UI → i18n + loading skeleton
+
+When you change merchant-app UI (layout, chrome, tabs, KPIs, tables, cards, scan stations, settings forms):
+
+1. **i18n** — every new or changed user-visible string goes through the i18n system with FR, EN and AR. No hardcoded UI copy in pages under `frontend/src/pages/wms/layout` (CI `check:wms-i18n`); prefer i18n everywhere else too.
+2. **Skeleton** — update the matching loading skeleton in the **same change**:
+   - Router `LazyOutlet` / `LazySettings` Suspense fallback for that route
+   - In-page full-page loading state (not DataTable row spinners)
+3. Prefer shared family skeletons in `frontend/src/components/skeletons/page-skeletons.tsx`, `settings-page-skeleton.tsx`, `FinanceSkeleton`, `AnalyticsReportSkeleton`. Do not invent one-off pulse CSS.
+4. New routes must get a **page-shaped** fallback — never a generic table skeleton for non-table pages (WMS stations, CAD, confirmation, KPI boards, cards, finance, analytics).
