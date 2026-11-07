@@ -124,6 +124,7 @@ import {
 } from '@/lib/upsell-points-api'
 import { useI18n } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
+import { ConfirmationQueueSkeleton } from '@/components/skeletons/page-skeletons'
 import { dt, dtFont, statusTone } from '@/components/data-table'
 /** Options de rappel (un clic = planifié). « Ce soir » = fin des horaires
  * d’appel − 1 h ; « Demain matin » = début des horaires d’appel. */
@@ -1682,9 +1683,8 @@ export function ConfirmationQueuePage() {
       )
     }
     return (
-      <div className="flex h-full items-center justify-center gap-2 text-neutral-500" style={dtFont}>
-        <Loader2 className="size-4 animate-spin" />
-        Chargement de la file…
+      <div className="h-full p-4 md:p-5" style={dtFont}>
+        <ConfirmationQueueSkeleton />
       </div>
     )
   }

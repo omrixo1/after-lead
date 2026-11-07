@@ -18,6 +18,7 @@ import {
 } from '@/lib/shipping-api'
 import { buildManifestPrintHtml, printManifestPayload } from '@/print/run-print'
 import { cn } from '@/lib/utils'
+import { SkeletonTable } from '@afterlead/ui'
 
 export function ManifestsPage() {
   const { t } = useI18n()
@@ -192,7 +193,11 @@ export function ManifestsPage() {
       ) : null}
 
       {loading && items.length === 0 ? (
-        <p className="text-[13px] text-neutral-500">Chargement…</p>
+        <SkeletonTable
+          rows={6}
+          columnWidths={['1.2fr', '1fr', '100px', '120px', '100px']}
+          cellKinds={['long', 'medium', 'badge', 'medium', 'badge']}
+        />
       ) : items.length === 0 ? (
         <p className="text-[13px] text-neutral-500">Aucun manifeste.</p>
       ) : (

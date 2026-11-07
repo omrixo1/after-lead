@@ -3,6 +3,7 @@ import { Link, useParams } from 'react-router-dom'
 import { Check, ChevronLeft, Loader2, ScanBarcode } from 'lucide-react'
 
 import { useAuth } from '@/auth/auth-context'
+import { WmsStationSkeleton } from '@/components/skeletons/page-skeletons'
 import { WmsOfflineBanner } from '@/components/wms/WmsOfflineBanner'
 import { Button } from '@/components/ui/button'
 import { useI18n } from '@/lib/i18n'
@@ -136,9 +137,7 @@ export function WmsPickPage() {
       ) : null}
 
       {loading ? (
-        <div className="flex flex-1 items-center justify-center">
-          <Loader2 className="size-6 animate-spin text-muted-foreground" />
-        </div>
+        <WmsStationSkeleton />
       ) : !taskId ? (
         <div className="flex flex-col gap-3">
           {waveIds.length > 0 ? (

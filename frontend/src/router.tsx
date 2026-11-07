@@ -8,11 +8,24 @@ import { AskAiProviders } from '@/components/ask-ai/ask-ai-providers'
 import { RouteErrorFallback } from '@/components/RouteErrorFallback'
 import { AppShell } from '@/components/layout/AppShell'
 import { PermissionGate } from '@/components/PermissionGate'
-import { OutletSkeleton, ShellSkeleton } from '@/components/platform/platform-skeletons'
+import { ShellSkeleton } from '@/components/platform/platform-skeletons'
 import {
+  AiChatSkeleton,
+  AnalyticsPageSkeleton,
+  CardsPageSkeleton,
   HomePageSkeleton,
+  KpiBoardSkeleton,
+  OrdersPageSkeleton,
+  PosSellSkeleton,
+  ProcurementPageSkeleton,
+  SettingsShellSkeleton,
   TablePageSkeleton,
+  TwoPanelFormSkeleton,
+  WarehouseLayoutSkeleton,
+  WmsStationSkeleton,
+  withPagePad,
 } from '@/components/skeletons/page-skeletons'
+import { FinanceSkeleton } from '@/pages/finance/finance-ui'
 import { SettingsPageSkeleton } from '@/pages/settings/settings-page-skeleton'
 import { ConfirmationPage } from '@/pages/orders/ConfirmationPage'
 
@@ -335,25 +348,109 @@ function LazyOutlet({
   fallback?: ReactNode
 }) {
   return (
-    <Suspense fallback={fallback ?? <OutletSkeleton />}>{children}</Suspense>
+    <Suspense fallback={fallback ?? settingsShellFallback}>{children}</Suspense>
   )
 }
 
-/** Fallback Suspense miroir d’une page liste (grille/tableau de la route). */
-function TableRouteFallback() {
+const ordersFallback = withPagePad(<OrdersPageSkeleton />)
+const mesPointsFallback = withPagePad(
+  <KpiBoardSkeleton
+    kpis={3}
+    columns={5}
+    maxWidthClass="mx-auto max-w-3xl"
+    columnWidths={['1fr', '1fr', '80px', '100px', '120px']}
+    cellKinds={['medium', 'medium', 'badge', 'money', 'medium']}
+  />,
+)
+const supervisionFallback = withPagePad(
+  <KpiBoardSkeleton
+    kpis={8}
+    columns={4}
+    columnWidths={['1.2fr', '1fr', '100px', '100px']}
+    cellKinds={['long', 'medium', 'badge', 'money']}
+  />,
+)
+const returnsFallback = withPagePad(
+  <TablePageSkeleton
+    columnWidths={['1.2fr', '1fr', '1fr', '100px', '100px', '120px', '100px']}
+    cellKinds={['long', 'medium', 'medium', 'badge', 'badge', 'money', 'medium']}
+    doubleLineColumns={[0]}
+  />,
+)
+const manifestsFallback = withPagePad(
+  <TablePageSkeleton
+    columnWidths={['1.2fr', '1fr', '100px', '120px', '100px']}
+    cellKinds={['long', 'medium', 'badge', 'medium', 'badge']}
+  />,
+)
+const lotsFallback = withPagePad(
+  <KpiBoardSkeleton
+    kpis={4}
+    columns={9}
+    columnWidths={['1fr', '1fr', '1fr', '80px', '80px', '80px', '100px', '100px', '100px']}
+    cellKinds={['long', 'medium', 'medium', 'badge', 'badge', 'badge', 'medium', 'medium', 'badge']}
+  />,
+)
+const productsFallback = withPagePad(
+  <TablePageSkeleton
+    columnWidths={['48px', '2fr', '1fr', '100px', '100px', '120px']}
+    cellKinds={['icon', 'long', 'medium', 'badge', 'badge', 'money']}
+    doubleLineColumns={[1]}
+  />,
+)
+const inventoryFallback = withPagePad(
+  <TablePageSkeleton
+    columnWidths={['48px', '1.5fr', '1fr', '80px', '80px', '80px', '80px', '80px', '100px', '100px']}
+    cellKinds={['icon', 'long', 'medium', 'medium', 'medium', 'medium', 'medium', 'medium', 'badge', 'badge']}
+    doubleLineColumns={[1]}
+  />,
+)
+const movementsFallback = withPagePad(
+  <TablePageSkeleton
+    columnWidths={['120px', '1fr', '1fr', '1fr', '80px', '100px', '100px', '100px', '120px']}
+    cellKinds={['medium', 'long', 'medium', 'medium', 'badge', 'medium', 'medium', 'medium', 'medium']}
+  />,
+)
+const categoriesFallback = withPagePad(<CardsPageSkeleton cards={6} />)
+const locationsFallback = withPagePad(
+  <TablePageSkeleton
+    columnWidths={['1.2fr', '1fr', '1fr', '100px', '100px']}
+    cellKinds={['long', 'medium', 'medium', 'badge', 'badge']}
+  />,
+)
+const procurementFallback = withPagePad(<ProcurementPageSkeleton />)
+const catalogSyncFallback = withPagePad(
+  <TablePageSkeleton
+    columnWidths={['1.5fr', '1.2fr', '1fr', '100px', '120px']}
+    cellKinds={['long', 'long', 'medium', 'badge', 'badge']}
+    doubleLineColumns={[0]}
+  />,
+)
+const stockSyncFallback = withPagePad(
+  <TablePageSkeleton
+    columnWidths={['1.5fr', '1fr', '100px', '120px']}
+    cellKinds={['long', 'medium', 'badge', 'medium']}
+  />,
+)
+const wmsStationFallback = withPagePad(<WmsStationSkeleton />)
+const wmsLabelsFallback = withPagePad(<TwoPanelFormSkeleton />)
+const warehouseLayoutFallback = withPagePad(<WarehouseLayoutSkeleton />)
+const analyticsFallback = withPagePad(<AnalyticsPageSkeleton />)
+const financeFallback = withPagePad(<FinanceSkeleton />)
+const settingsShellFallback = withPagePad(<SettingsShellSkeleton />)
+const aiChatFallback = <AiChatSkeleton />
+const posSellFallback = withPagePad(<PosSellSkeleton />)
+
+function LazySettings({
+  children,
+  variant = 'form',
+}: {
+  children: ReactNode
+  variant?: 'inventory' | 'form' | 'team'
+}) {
   return (
-    <div className="p-4 md:p-5">
-      <TablePageSkeleton
-        columnWidths={['48px', '2fr', '1.2fr', '1fr', '120px', '140px']}
-        cellKinds={['icon', 'long', 'medium', 'medium', 'badge', 'money']}
-        doubleLineColumns={[1]}
-      />
-    </div>
+    <Suspense fallback={<SettingsPageSkeleton variant={variant} />}>{children}</Suspense>
   )
-}
-
-function LazySettings({ children }: { children: ReactNode }) {
-  return <Suspense fallback={<SettingsPageSkeleton />}>{children}</Suspense>
 }
 
 function AuthProviderLayout() {
@@ -492,7 +589,7 @@ const router = createBrowserRouter([
           {
             path: '/app/ai',
             element: (
-              <Suspense fallback={<ShellSkeleton />}>
+              <Suspense fallback={aiChatFallback}>
                 <AiFullscreenPage />
               </Suspense>
             ),
@@ -500,7 +597,7 @@ const router = createBrowserRouter([
           {
             path: '/app/ai/:conversationId',
             element: (
-              <Suspense fallback={<ShellSkeleton />}>
+              <Suspense fallback={aiChatFallback}>
                 <AiFullscreenPage />
               </Suspense>
             ),
@@ -518,7 +615,7 @@ const router = createBrowserRouter([
               {
                 index: true,
                 element: (
-                  <Suspense fallback={null}>
+                  <Suspense fallback={posSellFallback}>
                     <PosSellPage />
                   </Suspense>
                 ),
@@ -526,7 +623,7 @@ const router = createBrowserRouter([
               {
                 path: 'encaisser',
                 element: (
-                  <Suspense fallback={null}>
+                  <Suspense fallback={posSellFallback}>
                     <PosCheckoutPage />
                   </Suspense>
                 ),
@@ -534,7 +631,7 @@ const router = createBrowserRouter([
               {
                 path: 'ventes',
                 element: (
-                  <Suspense fallback={null}>
+                  <Suspense fallback={posSellFallback}>
                     <PosSalesPage />
                   </Suspense>
                 ),
@@ -542,7 +639,7 @@ const router = createBrowserRouter([
               {
                 path: 'ventes/:id',
                 element: (
-                  <Suspense fallback={null}>
+                  <Suspense fallback={posSellFallback}>
                     <PosSaleDetailPage />
                   </Suspense>
                 ),
@@ -550,7 +647,7 @@ const router = createBrowserRouter([
               {
                 path: 'produits',
                 element: (
-                  <Suspense fallback={null}>
+                  <Suspense fallback={posSellFallback}>
                     <PosProductsPage />
                   </Suspense>
                 ),
@@ -559,7 +656,7 @@ const router = createBrowserRouter([
                 path: 'reglages',
                 element: (
                   <PermissionGate anyOf={['pos.settings']}>
-                    <Suspense fallback={null}>
+                    <Suspense fallback={posSellFallback}>
                       <PosSettingsPage />
                     </Suspense>
                   </PermissionGate>
@@ -597,7 +694,7 @@ const router = createBrowserRouter([
                 path: 'orders',
                 element: (
                   <PermissionGate anyOf={['orders.view']}>
-                    <LazyOutlet fallback={<TableRouteFallback />}>
+                    <LazyOutlet fallback={ordersFallback}>
                       <OrdersPage />
                     </LazyOutlet>
                   </PermissionGate>
@@ -616,7 +713,7 @@ const router = createBrowserRouter([
                 path: 'orders/mes-points',
                 element: (
                   <PermissionGate anyOf={['confirmation.view']}>
-                    <LazyOutlet fallback={<TableRouteFallback />}>
+                    <LazyOutlet fallback={mesPointsFallback}>
                       <MyUpsellPointsPage />
                     </LazyOutlet>
                   </PermissionGate>
@@ -626,7 +723,7 @@ const router = createBrowserRouter([
                 path: 'orders/supervision',
                 element: (
                   <PermissionGate anyOf={['supervision.view']}>
-                    <LazyOutlet fallback={<TableRouteFallback />}>
+                    <LazyOutlet fallback={supervisionFallback}>
                       <ConfirmationSupervisorPage />
                     </LazyOutlet>
                   </PermissionGate>
@@ -636,7 +733,7 @@ const router = createBrowserRouter([
                 path: 'orders/returns',
                 element: (
                   <PermissionGate anyOf={['returns.view']}>
-                    <LazyOutlet fallback={<TableRouteFallback />}>
+                    <LazyOutlet fallback={returnsFallback}>
                       <ReturnsPage />
                     </LazyOutlet>
                   </PermissionGate>
@@ -646,7 +743,7 @@ const router = createBrowserRouter([
                 path: 'orders/manifests',
                 element: (
                   <PermissionGate anyOf={['manifests.view']}>
-                    <LazyOutlet fallback={<TableRouteFallback />}>
+                    <LazyOutlet fallback={manifestsFallback}>
                       <ManifestsPage />
                     </LazyOutlet>
                   </PermissionGate>
@@ -656,7 +753,7 @@ const router = createBrowserRouter([
                 path: 'orders/lots',
                 element: (
                   <PermissionGate anyOf={['delivery.view', 'orders.view', 'manifests.view']}>
-                    <LazyOutlet fallback={<TableRouteFallback />}>
+                    <LazyOutlet fallback={lotsFallback}>
                       <LotsPage />
                     </LazyOutlet>
                   </PermissionGate>
@@ -666,7 +763,7 @@ const router = createBrowserRouter([
                 path: 'products/inventory',
                 element: (
                   <PermissionGate anyOf={['inventory.view']}>
-                    <LazyOutlet fallback={<TableRouteFallback />}>
+                    <LazyOutlet fallback={inventoryFallback}>
                       <InventoryPage />
                     </LazyOutlet>
                   </PermissionGate>
@@ -676,7 +773,7 @@ const router = createBrowserRouter([
                 path: 'products/approvisionnement/fournisseurs',
                 element: (
                   <PermissionGate anyOf={['procurement.view']}>
-                    <LazyOutlet fallback={<TableRouteFallback />}>
+                    <LazyOutlet fallback={procurementFallback}>
                       <SuppliersPage />
                     </LazyOutlet>
                   </PermissionGate>
@@ -686,7 +783,7 @@ const router = createBrowserRouter([
                 path: 'products/approvisionnement/bons-de-commande',
                 element: (
                   <PermissionGate anyOf={['procurement.view']}>
-                    <LazyOutlet fallback={<TableRouteFallback />}>
+                    <LazyOutlet fallback={procurementFallback}>
                       <PurchaseOrdersPage />
                     </LazyOutlet>
                   </PermissionGate>
@@ -696,7 +793,7 @@ const router = createBrowserRouter([
                 path: 'products/approvisionnement/receptions',
                 element: (
                   <PermissionGate anyOf={['procurement.view']}>
-                    <LazyOutlet fallback={<TableRouteFallback />}>
+                    <LazyOutlet fallback={procurementFallback}>
                       <ReceiptsPage />
                     </LazyOutlet>
                   </PermissionGate>
@@ -706,7 +803,7 @@ const router = createBrowserRouter([
                 path: 'products/movements',
                 element: (
                   <PermissionGate anyOf={['inventory.view']}>
-                    <LazyOutlet fallback={<TableRouteFallback />}>
+                    <LazyOutlet fallback={movementsFallback}>
                       <MovementsPage />
                     </LazyOutlet>
                   </PermissionGate>
@@ -716,7 +813,7 @@ const router = createBrowserRouter([
                 path: 'products/stock-sync',
                 element: (
                   <PermissionGate anyOf={['inventory.view']}>
-                    <LazyOutlet fallback={<TableRouteFallback />}>
+                    <LazyOutlet fallback={stockSyncFallback}>
                       <StockSyncPage />
                     </LazyOutlet>
                   </PermissionGate>
@@ -726,7 +823,7 @@ const router = createBrowserRouter([
                 path: 'products/categories',
                 element: (
                   <PermissionGate anyOf={['products.view']}>
-                    <LazyOutlet fallback={<TableRouteFallback />}>
+                    <LazyOutlet fallback={categoriesFallback}>
                       <CategoriesPage />
                     </LazyOutlet>
                   </PermissionGate>
@@ -736,7 +833,7 @@ const router = createBrowserRouter([
                 path: 'products/locations',
                 element: (
                   <PermissionGate anyOf={['inventory.view']}>
-                    <LazyOutlet fallback={<TableRouteFallback />}>
+                    <LazyOutlet fallback={locationsFallback}>
                       <LocationsRoute />
                     </LazyOutlet>
                   </PermissionGate>
@@ -746,7 +843,7 @@ const router = createBrowserRouter([
                 path: 'wms/map',
                 element: (
                   <PermissionGate anyOf={['inventory.view', 'wms.view', 'wms.layout']}>
-                    <LazyOutlet fallback={<TableRouteFallback />}>
+                    <LazyOutlet fallback={warehouseLayoutFallback}>
                       <WmsWarehouseRedirect mode="live" />
                     </LazyOutlet>
                   </PermissionGate>
@@ -756,7 +853,7 @@ const router = createBrowserRouter([
                 path: 'wms/layout',
                 element: (
                   <PermissionGate anyOf={['wms.layout', 'inventory.adjust']}>
-                    <LazyOutlet fallback={<TableRouteFallback />}>
+                    <LazyOutlet fallback={warehouseLayoutFallback}>
                       <WmsWarehouseRedirect mode="design" />
                     </LazyOutlet>
                   </PermissionGate>
@@ -766,7 +863,7 @@ const router = createBrowserRouter([
                 path: 'wms/pick',
                 element: (
                   <PermissionGate anyOf={['inventory.view', 'inventory.adjust']}>
-                    <LazyOutlet fallback={<TableRouteFallback />}>
+                    <LazyOutlet fallback={wmsStationFallback}>
                       <WmsPickPage />
                     </LazyOutlet>
                   </PermissionGate>
@@ -776,7 +873,7 @@ const router = createBrowserRouter([
                 path: 'wms/pick/wave/:waveId/sort',
                 element: (
                   <PermissionGate anyOf={['inventory.view', 'inventory.adjust']}>
-                    <LazyOutlet fallback={<TableRouteFallback />}>
+                    <LazyOutlet fallback={wmsStationFallback}>
                       <WmsWavePage mode="sort" />
                     </LazyOutlet>
                   </PermissionGate>
@@ -786,7 +883,7 @@ const router = createBrowserRouter([
                 path: 'wms/pick/wave/:waveId',
                 element: (
                   <PermissionGate anyOf={['inventory.view', 'inventory.adjust']}>
-                    <LazyOutlet fallback={<TableRouteFallback />}>
+                    <LazyOutlet fallback={wmsStationFallback}>
                       <WmsWavePage />
                     </LazyOutlet>
                   </PermissionGate>
@@ -796,7 +893,7 @@ const router = createBrowserRouter([
                 path: 'wms/pick/:taskId',
                 element: (
                   <PermissionGate anyOf={['inventory.view', 'inventory.adjust']}>
-                    <LazyOutlet fallback={<TableRouteFallback />}>
+                    <LazyOutlet fallback={wmsStationFallback}>
                       <WmsPickPage />
                     </LazyOutlet>
                   </PermissionGate>
@@ -806,7 +903,7 @@ const router = createBrowserRouter([
                 path: 'wms/pack',
                 element: (
                   <PermissionGate anyOf={['inventory.view', 'inventory.adjust']}>
-                    <LazyOutlet fallback={<TableRouteFallback />}>
+                    <LazyOutlet fallback={wmsStationFallback}>
                       <WmsPackPage />
                     </LazyOutlet>
                   </PermissionGate>
@@ -816,7 +913,7 @@ const router = createBrowserRouter([
                 path: 'wms/putaway',
                 element: (
                   <PermissionGate anyOf={['inventory.view', 'inventory.adjust']}>
-                    <LazyOutlet fallback={<TableRouteFallback />}>
+                    <LazyOutlet fallback={wmsStationFallback}>
                       <WmsPutawayPage />
                     </LazyOutlet>
                   </PermissionGate>
@@ -826,7 +923,7 @@ const router = createBrowserRouter([
                 path: 'wms/locations',
                 element: (
                   <PermissionGate anyOf={['inventory.view']}>
-                    <LazyOutlet fallback={<TableRouteFallback />}>
+                    <LazyOutlet fallback={locationsFallback}>
                       <WmsLocationsPage />
                     </LazyOutlet>
                   </PermissionGate>
@@ -836,7 +933,7 @@ const router = createBrowserRouter([
                 path: 'wms/warehouses/:warehouseId/layout',
                 element: (
                   <PermissionGate anyOf={['inventory.view', 'wms.view', 'wms.layout']}>
-                    <LazyOutlet fallback={<TableRouteFallback />}>
+                    <LazyOutlet fallback={warehouseLayoutFallback}>
                       <WarehouseLayoutPage />
                     </LazyOutlet>
                   </PermissionGate>
@@ -846,7 +943,7 @@ const router = createBrowserRouter([
                 path: 'wms/labels',
                 element: (
                   <PermissionGate anyOf={['inventory.view', 'inventory.adjust']}>
-                    <LazyOutlet fallback={<TableRouteFallback />}>
+                    <LazyOutlet fallback={wmsLabelsFallback}>
                       <WmsLabelsPage />
                     </LazyOutlet>
                   </PermissionGate>
@@ -856,7 +953,7 @@ const router = createBrowserRouter([
                 path: 'wms/move',
                 element: (
                   <PermissionGate anyOf={['inventory.view', 'inventory.adjust']}>
-                    <LazyOutlet fallback={<TableRouteFallback />}>
+                    <LazyOutlet fallback={wmsStationFallback}>
                       <WmsMovePage />
                     </LazyOutlet>
                   </PermissionGate>
@@ -866,7 +963,7 @@ const router = createBrowserRouter([
                 path: 'wms/putaway/:taskId',
                 element: (
                   <PermissionGate anyOf={['inventory.view', 'inventory.adjust']}>
-                    <LazyOutlet fallback={<TableRouteFallback />}>
+                    <LazyOutlet fallback={wmsStationFallback}>
                       <WmsPutawayPage />
                     </LazyOutlet>
                   </PermissionGate>
@@ -876,7 +973,7 @@ const router = createBrowserRouter([
                 path: 'products/catalog-sync',
                 element: (
                   <PermissionGate anyOf={['products.view']}>
-                    <LazyOutlet fallback={<TableRouteFallback />}>
+                    <LazyOutlet fallback={catalogSyncFallback}>
                       <CatalogSyncPage />
                     </LazyOutlet>
                   </PermissionGate>
@@ -891,7 +988,7 @@ const router = createBrowserRouter([
                 path: 'products',
                 element: (
                   <PermissionGate anyOf={['products.view']}>
-                    <LazyOutlet fallback={<TableRouteFallback />}>
+                    <LazyOutlet fallback={productsFallback}>
                       <ProductsPage />
                     </LazyOutlet>
                   </PermissionGate>
@@ -906,7 +1003,7 @@ const router = createBrowserRouter([
                 path: 'analytics/:reportPath',
                 element: (
                   <PermissionGate anyOf={['analytics.view']}>
-                    <LazyOutlet fallback={<TableRouteFallback />}>
+                    <LazyOutlet fallback={analyticsFallback}>
                       <AnalyticsReportPage />
                     </LazyOutlet>
                   </PermissionGate>
@@ -920,7 +1017,7 @@ const router = createBrowserRouter([
                 path: 'finance/:section',
                 element: (
                   <PermissionGate anyOf={['finance.view']}>
-                    <LazyOutlet fallback={<TableRouteFallback />}>
+                    <LazyOutlet fallback={financeFallback}>
                       <FinancePage />
                     </LazyOutlet>
                   </PermissionGate>
@@ -947,7 +1044,7 @@ const router = createBrowserRouter([
               {
                 path: 'settings',
                 element: (
-                  <LazyOutlet>
+                  <LazyOutlet fallback={settingsShellFallback}>
                     <SettingsLayout />
                   </LazyOutlet>
                 ),
@@ -1030,7 +1127,7 @@ const router = createBrowserRouter([
                     path: 'users',
                     element: (
                       <PermissionGate anyOf={['users.manage']}>
-                        <LazySettings>
+                        <LazySettings variant="team">
                           <SettingsUsersPage />
                         </LazySettings>
                       </PermissionGate>
@@ -1040,7 +1137,7 @@ const router = createBrowserRouter([
                     path: 'teams',
                     element: (
                       <PermissionGate anyOf={['users.manage']}>
-                        <LazySettings>
+                        <LazySettings variant="team">
                           <SettingsTeamsPage />
                         </LazySettings>
                       </PermissionGate>
@@ -1175,7 +1272,7 @@ const router = createBrowserRouter([
                   {
                     path: 'inventaire',
                     element: (
-                      <LazySettings>
+                      <LazySettings variant="inventory">
                         <SettingsInventoryPage />
                       </LazySettings>
                     ),

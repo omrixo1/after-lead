@@ -3,6 +3,7 @@ import { Link, useParams } from 'react-router-dom'
 import { ChevronLeft, Loader2, ScanBarcode } from 'lucide-react'
 
 import { useAuth } from '@/auth/auth-context'
+import { WmsStationSkeleton } from '@/components/skeletons/page-skeletons'
 import { Button } from '@/components/ui/button'
 import { fetchWmsWaveConsolidated, fetchWmsWaveSort } from '@/lib/inventory-api'
 
@@ -131,9 +132,7 @@ export function WmsWavePage({ mode }: { mode?: 'sort' }) {
           ) : null}
         </div>
       ) : loading ? (
-        <div className="flex flex-1 items-center justify-center">
-          <Loader2 className="size-6 animate-spin text-muted-foreground" />
-        </div>
+        <WmsStationSkeleton />
       ) : (
         <ul className="space-y-2">
           {lines.map((l) => (

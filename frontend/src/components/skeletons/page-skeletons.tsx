@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import {
   Skeleton,
   SkeletonAvatar,
@@ -14,6 +15,10 @@ import {
  * réelle de sa route (même grille, mêmes positions) pour un décalage nul
  * à l’arrivée des données.
  */
+
+export function withPagePad(node: ReactNode) {
+  return <div className="p-4 md:p-5">{node}</div>
+}
 
 export function PageHeaderSkeleton({ actions = 2 }: { actions?: number }) {
   return (
@@ -62,35 +67,350 @@ export function HomePageSkeleton() {
   )
 }
 
-/** Pages listes : en-tête, onglets, barre d’outils, tableau aux vraies colonnes. */
+/** Pages listes : en-tête, onglets optionnels, barre d’outils, tableau. */
 export function TablePageSkeleton({
   columnWidths,
   cellKinds,
   doubleLineColumns,
   rows = 8,
-  tabs = 3,
+  tabs = false,
+  kpis,
+  toolbar = true,
+  actions = 2,
 }: {
   columnWidths?: string[]
   cellKinds?: SkeletonCellKind[]
   doubleLineColumns?: number[]
   rows?: number
-  tabs?: number
+  tabs?: number | false
+  kpis?: number
+  toolbar?: boolean
+  actions?: number
 }) {
   return (
     <div aria-busy="true">
-      <PageHeaderSkeleton />
-      <SkeletonTabs count={tabs} className="mb-4" />
-      <div className="mb-3 flex flex-wrap items-center gap-2">
-        <Skeleton className="h-9 w-64 max-w-full rounded-lg" />
-        <Skeleton className="h-9 w-36 rounded-lg" />
-        <Skeleton className="ms-auto h-9 w-28 rounded-lg" />
-      </div>
+      <PageHeaderSkeleton actions={actions} />
+      {typeof tabs === 'number' && tabs > 0 ? (
+        <SkeletonTabs count={tabs} className="mb-4" />
+      ) : null}
+      {kpis && kpis > 0 ? (
+        <div className="mb-4 grid grid-cols-2 gap-3 xl:grid-cols-4">
+          {Array.from({ length: kpis }).map((_, i) => (
+            <SkeletonKpi key={i} />
+          ))}
+        </div>
+      ) : null}
+      {toolbar ? (
+        <div className="mb-3 flex flex-wrap items-center gap-2">
+          <Skeleton className="h-9 w-64 max-w-full rounded-lg" />
+          <Skeleton className="h-9 w-36 rounded-lg" />
+          <Skeleton className="ms-auto h-9 w-28 rounded-lg" />
+        </div>
+      ) : null}
       <SkeletonTable
         rows={rows}
         columnWidths={columnWidths}
         cellKinds={cellKinds}
         doubleLineColumns={doubleLineColumns}
       />
+    </div>
+  )
+}
+
+/** Commandes : bandeau d’actions + nombreux onglets d’étape + filtres + tableau. */
+export function OrdersPageSkeleton() {
+  return (
+    <div aria-busy="true" className="space-y-3">
+      <div className="flex flex-wrap items-center gap-2">
+        <Skeleton className="h-9 w-28 rounded-lg" />
+        <Skeleton className="h-9 w-28 rounded-lg" />
+        <Skeleton className="ms-auto size-9 rounded-lg" />
+      </div>
+      <div className="flex flex-wrap gap-1.5">
+        {Array.from({ length: 10 }).map((_, i) => (
+          <Skeleton key={i} className="h-8 w-20 rounded-full" />
+        ))}
+      </div>
+      <div className="flex flex-wrap items-center gap-2">
+        <Skeleton className="h-9 w-56 max-w-full rounded-lg" />
+        <Skeleton className="h-9 w-24 rounded-lg" />
+        <Skeleton className="h-9 w-24 rounded-lg" />
+        <Skeleton className="ms-auto h-9 w-28 rounded-lg" />
+      </div>
+      <SkeletonTable
+        rows={10}
+        columnWidths={['40px', '1.4fr', '1.2fr', '1fr', '100px', '110px', '120px']}
+        cellKinds={['icon', 'long', 'medium', 'medium', 'badge', 'badge', 'money']}
+        doubleLineColumns={[1]}
+      />
+    </div>
+  )
+}
+
+/** Supervision / mes-points / lots : KPIs + tableau optionnel. */
+export function KpiBoardSkeleton({
+  kpis = 4,
+  columns = 5,
+  columnWidths,
+  cellKinds,
+  className,
+  maxWidthClass,
+}: {
+  kpis?: number
+  columns?: number
+  columnWidths?: string[]
+  cellKinds?: SkeletonCellKind[]
+  className?: string
+  maxWidthClass?: string
+}) {
+  return (
+    <div
+      aria-busy="true"
+      className={['space-y-4', maxWidthClass, className].filter(Boolean).join(' ')}
+    >
+      <PageHeaderSkeleton actions={1} />
+      <div
+        className={
+          kpis >= 8
+            ? 'grid grid-cols-2 gap-3 md:grid-cols-4 xl:grid-cols-4'
+            : 'grid grid-cols-2 gap-3 xl:grid-cols-3'
+        }
+      >
+        {Array.from({ length: kpis }).map((_, i) => (
+          <SkeletonKpi key={i} />
+        ))}
+      </div>
+      <div className="mb-1 flex flex-wrap items-center gap-2">
+        <Skeleton className="h-9 w-56 max-w-full rounded-lg" />
+        <Skeleton className="h-9 w-28 rounded-lg" />
+      </div>
+      <SkeletonTable
+        rows={8}
+        columns={columns}
+        columnWidths={columnWidths}
+        cellKinds={cellKinds}
+      />
+    </div>
+  )
+}
+
+/** File de confirmation : chips d’en-tête + liste | détail. */
+export function ConfirmationQueueSkeleton() {
+  return (
+    <div aria-busy="true" className="flex h-full min-h-[70vh] flex-col gap-3">
+      <div className="flex flex-wrap items-center gap-2 rounded-xl border border-neutral-200 bg-white px-4 py-3 dark:border-neutral-700 dark:bg-neutral-900">
+        <Skeleton className="h-5 w-36" />
+        <Skeleton className="h-7 w-16 rounded-full" />
+        <Skeleton className="h-7 w-16 rounded-full" />
+        <Skeleton className="h-7 w-20 rounded-full" />
+        <Skeleton className="ms-auto size-8 rounded-lg" />
+        <Skeleton className="h-9 w-28 rounded-lg" />
+      </div>
+      <div className="grid min-h-0 flex-1 gap-3 lg:grid-cols-[minmax(280px,360px)_minmax(0,1fr)]">
+        <div className="space-y-2 rounded-xl border border-neutral-200 bg-white p-3 dark:border-neutral-700 dark:bg-neutral-900">
+          <Skeleton className="h-9 w-full rounded-lg" />
+          {Array.from({ length: 6 }).map((_, i) => (
+            <div key={i} className="space-y-2 rounded-lg border border-neutral-100 p-3 dark:border-neutral-800">
+              <Skeleton className="h-4 w-32" />
+              <Skeleton variant="line" className="w-full" />
+              <Skeleton variant="line" className="w-3/4" />
+            </div>
+          ))}
+        </div>
+        <div className="space-y-3 rounded-xl border border-neutral-200 bg-white p-4 dark:border-neutral-700 dark:bg-neutral-900">
+          <div className="flex items-start gap-3">
+            <SkeletonAvatar size={48} />
+            <div className="flex-1 space-y-2">
+              <Skeleton className="h-5 w-48" />
+              <Skeleton variant="line" className="w-40" />
+            </div>
+          </div>
+          <SkeletonForm fields={5} />
+          <div className="flex flex-wrap gap-2 pt-2">
+            <Skeleton className="h-10 w-28 rounded-lg" />
+            <Skeleton className="h-10 w-28 rounded-lg" />
+            <Skeleton className="h-10 w-24 rounded-lg" />
+          </div>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+/** Stations WMS (pick / pack / putaway / move) : scan + cartes. */
+export function WmsStationSkeleton() {
+  return (
+    <div aria-busy="true" className="mx-auto w-full max-w-lg space-y-4 py-2">
+      <div className="flex items-center gap-2">
+        <Skeleton className="size-9 rounded-lg" />
+        <Skeleton className="h-6 w-40" />
+      </div>
+      <Skeleton className="h-12 w-full rounded-xl" />
+      <Skeleton className="h-10 w-full rounded-lg" />
+      {Array.from({ length: 4 }).map((_, i) => (
+        <div
+          key={i}
+          className="space-y-2 rounded-xl border border-neutral-200 bg-white p-4 dark:border-neutral-700 dark:bg-neutral-900"
+        >
+          <Skeleton className="h-4 w-36" />
+          <SkeletonText lines={2} />
+        </div>
+      ))}
+    </div>
+  )
+}
+
+/** Plan d’entrepôt CAD : rail d’outils + canvas + inspecteur. */
+export function WarehouseLayoutSkeleton() {
+  return (
+    <div
+      aria-busy="true"
+      className="relative h-[calc(100vh-7rem)] min-h-[480px] overflow-hidden rounded-xl border border-neutral-200 bg-neutral-50 dark:border-neutral-700 dark:bg-neutral-950"
+    >
+      <div className="absolute inset-x-4 top-4 z-10 flex items-center gap-2">
+        <Skeleton className="h-9 w-40 rounded-lg" />
+        <Skeleton className="h-9 w-24 rounded-lg" />
+        <Skeleton className="ms-auto h-9 w-28 rounded-lg" />
+        <Skeleton className="h-9 w-28 rounded-lg" />
+      </div>
+      <div className="absolute start-4 top-20 z-10 flex w-14 flex-col gap-2">
+        {Array.from({ length: 7 }).map((_, i) => (
+          <Skeleton key={i} className="size-10 rounded-lg" />
+        ))}
+      </div>
+      <Skeleton className="absolute inset-0 m-0 h-full w-full rounded-none opacity-40" />
+      <div className="absolute end-4 top-20 z-10 w-[280px] space-y-3 rounded-xl border border-neutral-200 bg-white/90 p-4 dark:border-neutral-700 dark:bg-neutral-900/90">
+        <Skeleton className="h-5 w-32" />
+        <SkeletonForm fields={4} />
+      </div>
+    </div>
+  )
+}
+
+/** Étiquettes / formulaires 2 colonnes. */
+export function TwoPanelFormSkeleton() {
+  return (
+    <div aria-busy="true">
+      <PageHeaderSkeleton actions={1} />
+      <div className="grid gap-4 lg:grid-cols-2">
+        {Array.from({ length: 2 }).map((_, i) => (
+          <div
+            key={i}
+            className="space-y-3 rounded-xl border border-neutral-200 bg-white p-4 dark:border-neutral-700 dark:bg-neutral-900"
+          >
+            <Skeleton className="h-5 w-40" />
+            <SkeletonForm fields={4} />
+            <Skeleton className="h-9 w-32 rounded-lg" />
+          </div>
+        ))}
+      </div>
+    </div>
+  )
+}
+
+/** Approvisionnement : en-tête + section formulaire + tableau. */
+export function ProcurementPageSkeleton() {
+  return (
+    <div aria-busy="true" className="space-y-4">
+      <PageHeaderSkeleton />
+      <div className="rounded-xl border border-neutral-200 bg-white p-4 dark:border-neutral-700 dark:bg-neutral-900">
+        <SkeletonForm fields={3} />
+      </div>
+      <SkeletonTable
+        rows={6}
+        columnWidths={['1.2fr', '1fr', '100px', '120px', '100px']}
+        cellKinds={['long', 'medium', 'badge', 'money', 'badge']}
+      />
+    </div>
+  )
+}
+
+/** Analytics : barre de filtres + KPIs + graphiques. */
+export function AnalyticsPageSkeleton() {
+  return (
+    <div aria-busy="true" className="space-y-4">
+      <PageHeaderSkeleton actions={0} />
+      <div className="flex flex-wrap items-center gap-2">
+        <Skeleton className="h-9 w-40 rounded-lg" />
+        <Skeleton className="h-9 w-28 rounded-lg" />
+        <Skeleton className="h-9 w-28 rounded-lg" />
+        <Skeleton className="h-9 w-24 rounded-lg" />
+      </div>
+      <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+        {Array.from({ length: 4 }).map((_, i) => (
+          <SkeletonKpi key={i} />
+        ))}
+      </div>
+      <Skeleton className="h-64 w-full rounded-xl" />
+      <Skeleton className="h-48 w-full rounded-xl" />
+    </div>
+  )
+}
+
+/** Shell Réglages : nav latérale + formulaire. */
+export function SettingsShellSkeleton() {
+  return (
+    <div aria-busy="true" className="flex min-h-[60vh] gap-6">
+      <div className="hidden w-52 shrink-0 space-y-2 md:block">
+        {Array.from({ length: 8 }).map((_, i) => (
+          <Skeleton key={i} className="h-8 w-full rounded-lg" />
+        ))}
+      </div>
+      <div className="min-w-0 flex-1 space-y-4">
+        <div className="space-y-2">
+          <Skeleton className="h-7 w-40" />
+          <Skeleton variant="line" className="w-72 max-w-full" />
+        </div>
+        <div className="rounded-xl border border-neutral-200 bg-white p-5 dark:border-neutral-700 dark:bg-neutral-900">
+          <SkeletonForm fields={5} />
+        </div>
+      </div>
+    </div>
+  )
+}
+
+/** POS vente : grille produits + panier. */
+export function PosSellSkeleton() {
+  return (
+    <div aria-busy="true" className="grid h-full min-h-[70vh] gap-3 lg:grid-cols-[minmax(0,1.4fr)_minmax(280px,360px)]">
+      <div className="space-y-3">
+        <Skeleton className="h-11 w-full rounded-xl" />
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-4">
+          {Array.from({ length: 8 }).map((_, i) => (
+            <Skeleton key={i} className="h-28 rounded-xl" />
+          ))}
+        </div>
+      </div>
+      <div className="space-y-3 rounded-xl border border-neutral-200 bg-white p-4 dark:border-neutral-700 dark:bg-neutral-900">
+        <Skeleton className="h-5 w-28" />
+        {Array.from({ length: 4 }).map((_, i) => (
+          <div key={i} className="flex items-center gap-2">
+            <Skeleton className="h-10 w-10 rounded-lg" />
+            <div className="min-w-0 flex-1 space-y-1">
+              <Skeleton className="h-3 w-24" />
+              <Skeleton className="h-3 w-16" />
+            </div>
+            <Skeleton className="h-4 w-12" />
+          </div>
+        ))}
+        <Skeleton className="mt-4 h-11 w-full rounded-lg" />
+      </div>
+    </div>
+  )
+}
+
+/** Assistant IA plein écran : fil de messages + composer. */
+export function AiChatSkeleton() {
+  return (
+    <div aria-busy="true" className="mx-auto flex h-[calc(100vh-4rem)] w-full max-w-3xl flex-col gap-4 p-4">
+      <div className="flex-1 space-y-4 overflow-hidden">
+        {Array.from({ length: 4 }).map((_, i) => (
+          <div key={i} className={`flex ${i % 2 === 0 ? 'justify-start' : 'justify-end'}`}>
+            <Skeleton className={`h-16 rounded-2xl ${i % 2 === 0 ? 'w-2/3' : 'w-1/2'}`} />
+          </div>
+        ))}
+      </div>
+      <Skeleton className="h-12 w-full rounded-xl" />
     </div>
   )
 }

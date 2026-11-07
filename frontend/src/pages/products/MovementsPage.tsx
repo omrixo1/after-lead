@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
-import { Download, Loader2, Search, X } from 'lucide-react'
+import { Download, Search, X } from 'lucide-react'
 
 import { useAuth } from '@/auth/auth-context'
 import { dt, dtFont } from '@/components/data-table'
+import { SkeletonTable } from '@afterlead/ui'
 import { formatOrderRef } from '@/lib/format-order-ref'
 import { useI18n } from '@/lib/i18n'
 import {
@@ -277,8 +278,12 @@ export function MovementsPage() {
 
       <div className="min-h-0 flex-1 overflow-auto rounded-xl border border-neutral-200 bg-white dark:border-white/10 dark:bg-[#242424]">
         {loading ? (
-          <div className={cn('flex items-center justify-center gap-2 py-16 text-[13px]', dt.secondary)}>
-            <Loader2 className="size-4 animate-spin" /> Chargement…
+          <div className="p-3">
+            <SkeletonTable
+              rows={8}
+              columnWidths={['120px', '1fr', '1fr', '1fr', '80px', '100px', '100px', '100px', '120px']}
+              cellKinds={['medium', 'long', 'medium', 'medium', 'badge', 'medium', 'medium', 'medium', 'medium']}
+            />
           </div>
         ) : (
           <table className="w-full text-left text-[12.5px]">

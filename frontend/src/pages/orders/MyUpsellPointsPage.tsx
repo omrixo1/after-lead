@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Loader2 } from 'lucide-react'
 
 import { useAuth } from '@/auth/auth-context'
+import { KpiBoardSkeleton } from '@/components/skeletons/page-skeletons'
 import { fetchMyUpsellHistory } from '@/lib/upsell-points-api'
 import { PageHeader } from '@afterlead/ui'
 
@@ -36,6 +36,19 @@ export function MyUpsellPointsPage() {
       .catch((e: Error) => setError(e.message))
   }, [token])
 
+  if (!data && !error) {
+    return (
+      <div className="mx-auto max-w-3xl p-4 pb-10">
+        <KpiBoardSkeleton
+          kpis={3}
+          columns={5}
+          columnWidths={['1fr', '1fr', '80px', '100px', '120px']}
+          cellKinds={['medium', 'medium', 'badge', 'money', 'medium']}
+        />
+      </div>
+    )
+  }
+
   return (
     <div className="mx-auto max-w-3xl space-y-4 p-4 pb-10">
       <PageHeader
@@ -43,11 +56,7 @@ export function MyUpsellPointsPage() {
         subtitle="Historique upsell / cross-sell — conversion en prime à la paie"
       />
       {error ? <p className="text-sm text-red-600">{error}</p> : null}
-      {!data ? (
-        <p className="flex items-center gap-2 text-sm text-neutral-500">
-          <Loader2 className="size-4 animate-spin" /> Chargement…
-        </p>
-      ) : (
+      {data ? (
         <>
           <div className="grid gap-3 sm:grid-cols-3">
             <Kpi label="Validés" value={String(Math.round(data.usage.validatedPoints))} />
@@ -106,7 +115,7 @@ export function MyUpsellPointsPage() {
             </table>
           </div>
         </>
-      )}
+      ) : null}
     </div>
   )
 }

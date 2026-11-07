@@ -14,6 +14,7 @@ import {
 import { Button } from '@afterlead/ui'
 
 import { useAuth } from '@/auth/auth-context'
+import { WarehouseLayoutSkeleton } from '@/components/skeletons/page-skeletons'
 import { useI18n } from '@/lib/i18n'
 import { fetchWarehouses } from '@/lib/inventory-api'
 import { useMyAccess } from '@/lib/use-my-access'
@@ -1038,8 +1039,8 @@ export function WarehouseLayoutPage() {
 
   if (loading) {
     return (
-      <div className="flex min-h-[50vh] items-center justify-center text-[13px] text-[var(--settings-body)]">
-        {t('wms.layout.loading')}
+      <div className="p-4 md:p-5">
+        <WarehouseLayoutSkeleton />
       </div>
     )
   }

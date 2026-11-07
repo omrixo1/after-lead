@@ -12,6 +12,7 @@ import {
 } from '@/lib/ask-ai-api'
 import { useI18n } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
+import { SettingsPageSkeleton } from '@/pages/settings/settings-page-skeleton'
 import {
   SettingsField,
   SettingsSection,
@@ -207,12 +208,7 @@ export function SettingsAiAccessPage() {
   }
 
   if (!config) {
-    return (
-      <div className="flex items-center gap-2 py-10 text-sm text-neutral-500">
-        <Loader2 className="size-4 animate-spin" />
-        Chargement…
-      </div>
-    )
+    return <SettingsPageSkeleton variant="form" withHeader />
   }
 
   const subject = config.roles[roleTab]

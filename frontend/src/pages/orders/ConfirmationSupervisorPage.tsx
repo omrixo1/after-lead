@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
-import { Loader2, TrendingDown, TrendingUp } from 'lucide-react'
+import { TrendingDown, TrendingUp } from 'lucide-react'
+import { KpiBoardSkeleton } from '@/components/skeletons/page-skeletons'
 import { Link, Navigate } from 'react-router-dom'
 
 import { canManageApps } from '@/auth/access'
@@ -94,8 +95,13 @@ export function ConfirmationSupervisorPage() {
   }
   if (!board) {
     return (
-      <div className={cn('flex h-40 items-center justify-center gap-2 text-[13px]', dt.secondary)}>
-        <Loader2 className="size-4 animate-spin" /> Chargement supervision…
+      <div className="p-4">
+        <KpiBoardSkeleton
+          kpis={8}
+          columns={4}
+          columnWidths={['1.2fr', '1fr', '100px', '100px']}
+          cellKinds={['long', 'medium', 'badge', 'money']}
+        />
       </div>
     )
   }
