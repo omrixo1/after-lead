@@ -71,7 +71,7 @@ produits / statut ; filtres zone, allée, vide / partiel / plein ; recherche pro
   impaires A, C…, décroissants dans les paires B, D… ; puis niveau, casier ; emplacements sans
   position ensuite), affiché en liste numérotée dans `/app/wms/pick` ; égalité → FIFO (`receivedAt`).
 - **Comptage par casier** : pas encore d’API (l’ajustement reste par entrepôt) ; le bouton
-  « Compter » ouvre l’écran Comptages & ajustements.
+  « Compter » ouvre l’écran Comptages & ajustements. Prochaine phase WMS (4a, voir Phases).
 
 Modèle (additif, migration `20261109210000_wms_structure`) : `WarehouseArea` (zones libres),
 `WarehouseLocationSlot` (1:1 avec `WarehouseLocation` : allée, rack, niveau, casier, type),
@@ -125,7 +125,9 @@ Dry-run : `cd backend && npx ts-node --compiler-options '{"module":"CommonJS"}' 
 | 1 | Livré | Zones, emplacements, barcodes, labels, move, settings, schéma P2–6 |
 | 2 | Livré | FIFO layers, putaway, pick/waves, PWA `/app/wms/pick`, cron invariant |
 | 3 | Livré | Colisage `/app/wms/pack` + gate `markPacked` si `wmsPackVerify` |
-| 4–6 | Schéma prêt | Cycle counts, FEFO batches, replenishment / KPIs |
+| Structure | Livré | Structure par formulaires, Emplacements, chemin serpentin, suggestion de rangement ; designer graphique derrière `WMS_VISUAL_DESIGNER` |
+| **4a** | **Prochaine** | **Comptage par casier** : API + écran (web et `/v1` Android) « scanner le casier → scanner / saisir les articles → écart », ajustement de l’`InventoryLevel` du casier et des `StockLayer` FIFO (invariant respecté), mouvement `ADJUST` tracé avec le casier, droits managers / préparateurs ; le bouton « Compter » du tiroir Emplacement ouvre ce comptage au lieu de Comptages & ajustements par entrepôt |
+| 4–6 | Schéma prêt | Cycle counts planifiés, FEFO batches, replenishment / KPIs |
 
 ## Invariant FIFO
 
