@@ -576,10 +576,16 @@ function WizardBody({
                       },
                       {
                         k: t('wms.shelves.wiz.review.aisle'),
-                        v: `${input.aisle} · ${t('wms.shelves.wiz.review.numbers', {
-                          from: pad2(startRack),
-                          to: pad2(startRack + units - 1),
-                        })}`,
+                        v: (
+                          <>
+                            <bdi className="font-mono">{input.aisle}</bdi>
+                            {' · '}
+                            {t('wms.shelves.wiz.review.numbers', {
+                              from: pad2(startRack),
+                              to: pad2(startRack + units - 1),
+                            })}
+                          </>
+                        ),
                       },
                       { k: t('wms.shelves.wiz.review.zone'), v: zoneName ?? t('wms.shelves.wiz.review.noZone') },
                       { k: t(UNITS_LABEL[type]), v: units },
@@ -736,9 +742,9 @@ function WizardBody({
           </div>
           {step === 'size' || step === 'review' ? (
             <p className="mt-2 text-center text-[14px] font-medium tabular-nums text-neutral-600 dark:text-neutral-300">
-              {t('wms.structure.tree.aisle', { aisle: input.aisle || '?' })}
+              <bdi>{t('wms.structure.tree.aisle', { aisle: input.aisle || '?' })}</bdi>
               <span className="mx-2 text-neutral-400 dark:text-neutral-500">·</span>
-              {t('wms.shelves.wiz.total', { n: total })}
+              <bdi>{t('wms.shelves.wiz.total', { n: total })}</bdi>
             </p>
           ) : null}
         </div>
