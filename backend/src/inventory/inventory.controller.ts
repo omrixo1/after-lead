@@ -22,6 +22,7 @@ import { RequireAudience } from '../common/decorators/require-audience.decorator
 import { SkipTenantCheck } from '../common/decorators/skip-tenant.decorator'
 import { TenantRoles } from '../common/decorators/tenant-roles.decorator'
 import { RequirePermission } from '../common/decorators/require-permission.decorator'
+import { assertWmsVisualDesignerOn } from '../common/feature-flags'
 import { TenantRoleGuard } from '../common/guards/tenant-role.guard'
 import { TenantContextService } from '../common/tenant/tenant-context.service'
 import { AppRegistry } from '../apps/core/app-registry'
@@ -146,6 +147,7 @@ export class InventoryController {
       expectedUpdatedAt?: string
     },
   ) {
+    assertWmsVisualDesignerOn()
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
     if (!body?.snapshot || !Array.isArray(body.snapshot.elements)) {
       throw new BadRequestException('snapshot.elements required')
@@ -164,6 +166,7 @@ export class InventoryController {
   @Post('wms/warehouses/:warehouseId/layout/diff')
   @TenantRoles(...MANAGERS)
   async wmsLayoutDiff(@Req() req: AuthedRequest, @Param('warehouseId') warehouseId: string) {
+    assertWmsVisualDesignerOn()
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
     return this.warehouseLayout.previewPublishDiff(tenantId, warehouseId)
   }
@@ -176,6 +179,7 @@ export class InventoryController {
     @Param('warehouseId') warehouseId: string,
     @Body() body: { note?: string; dryRun?: boolean },
   ) {
+    assertWmsVisualDesignerOn()
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
     return this.warehouseLayout.publish(tenantId, warehouseId, {
       actorUserId: req.user.sub,
@@ -192,6 +196,7 @@ export class InventoryController {
     @Param('warehouseId') warehouseId: string,
     @Param('versionId') versionId: string,
   ) {
+    assertWmsVisualDesignerOn()
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
     return this.warehouseLayout.rollback(tenantId, warehouseId, versionId, req.user.sub)
   }
@@ -205,6 +210,7 @@ export class InventoryController {
     @Body()
     body: { snapshot: LayoutSnapshot; namingRule?: string },
   ) {
+    assertWmsVisualDesignerOn()
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
     await this.warehouseLayout.ensureLayout(tenantId, warehouseId, req.user.sub)
     const layout = await this.prismaLayoutNaming(tenantId, warehouseId, body.namingRule)
@@ -220,6 +226,7 @@ export class InventoryController {
     @Body()
     body: { snapshot: LayoutSnapshot; namingRule?: string },
   ) {
+    assertWmsVisualDesignerOn()
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
     await this.warehouseLayout.ensureLayout(tenantId, warehouseId, req.user.sub)
     const rule = await this.prismaLayoutNaming(tenantId, warehouseId, body.namingRule)
@@ -234,6 +241,7 @@ export class InventoryController {
     @Param('warehouseId') _warehouseId: string,
     @Body() body: { locationIds: string[] },
   ) {
+    assertWmsVisualDesignerOn()
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
     const ids = Array.isArray(body.locationIds) ? body.locationIds.filter(Boolean) : []
     return this.warehouseLayout.assertLocationsRemovable(tenantId, ids)

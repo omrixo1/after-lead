@@ -9,6 +9,7 @@ import { AuditSource, PutawayTaskStatus } from '@prisma/client'
 import { ActivityLogService } from '../activity/activity-log.service'
 import { PrismaService } from '../prisma/prisma.service'
 import { WmsLocationService } from './wms-location.service'
+import { WmsStructureService } from './wms-structure.service'
 import { WmsService } from './wms.service'
 
 /**
@@ -21,13 +22,14 @@ export class WmsPutawayService {
     private readonly locations: WmsLocationService,
     private readonly wms: WmsService,
     @Optional() private readonly activity?: ActivityLogService,
+    @Optional() private readonly structure?: WmsStructureService,
   ) {}
 
   async ensureReceivingLocation(tenantId: string, warehouseId: string) {
     return this.locations.ensureReceivingLocation(tenantId, warehouseId)
   }
 
-  /** Suggère le premier emplacement STORAGE pickable (hors STOCK-GENERAL si d’autres existent). */
+  /** Repli : premier emplacement STORAGE pickable (hors STOCK-GENERAL si d’autres existent). */
   async suggestStorageLocation(tenantId: string, warehouseId: string) {
     await this.locations.ensureDefaultLocation(tenantId, warehouseId)
     const preferred = await this.prisma.warehouseLocation.findFirst({
@@ -82,6 +84,14 @@ export class WmsPutawayService {
     }
     if (!lines.length) throw new BadRequestException('Rien à ranger')
 
+    const perLine = this.structure
+      ? await this.structure.suggestPutawayForLines(
+          tenantId,
+          wh.id,
+          lines.map((l) => ({ variantId: l.variantId, qty: l.qty })),
+        )
+      : []
+
     return this.prisma.putawayTask.create({
       data: {
         tenantId,
@@ -91,11 +101,11 @@ export class WmsPutawayService {
         sourceRef: args.sourceRef ?? null,
         assignedUserId: args.assignedUserId ?? null,
         lines: {
-          create: lines.map((l) => ({
+          create: lines.map((l, i) => ({
             variantId: l.variantId,
             qtyExpected: l.qty,
             fromLocationId: l.fromLocationId ?? recv.id,
-            suggestedLocationId: suggested.id,
+            suggestedLocationId: perLine[i]?.locationId ?? suggested.id,
           })),
         },
       },

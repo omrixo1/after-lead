@@ -29,6 +29,7 @@ import { StockLayerService } from './stock-layer.service'
 import { WarehouseSelectionService } from './warehouse-selection.service'
 import { WarehouseService } from './warehouse.service'
 import { WmsLocationService } from './wms-location.service'
+import { WmsStructureService } from './wms-structure.service'
 
 type Tx = Prisma.TransactionClient
 
@@ -47,6 +48,7 @@ export class StockService {
     private readonly inventorySettings: InventorySettingsService,
     @Optional() private readonly stockPush?: StockPushService,
     @Optional() private readonly stockEvents?: import('./stock-events.service').StockEventsService,
+    @Optional() private readonly wmsStructure?: WmsStructureService,
   ) {}
 
   async getSettings(tenantId: string) {
@@ -885,7 +887,7 @@ export class StockService {
         moveStock: async () => {
           throw new Error('unused')
         },
-      } as never)
+      } as never, undefined, this.wmsStructure)
       await putaway.createTask(tenantId, {
         warehouseId,
         sourceType: 'RECEPTION',
