@@ -623,7 +623,7 @@ svg.lucide[class*='lucide-loader'] circle {
    voir components/layout/nav-tree.tsx. */
 
 /* Zone scrollable de la nav principale : barre fine au survol.
-   scroll-padding keeps section headers (e.g. Products) clear of the sticky search / top fade. */
+   scroll-padding keeps section headers (e.g. Products) clear of the sticky search. */
 .sidebar-nav-scroll {
   scrollbar-width: thin;
   scrollbar-color: transparent transparent;
@@ -714,9 +714,11 @@ svg.lucide[class*='lucide-loader'] circle {
 .navtree-lines {
   stroke: #c7cad1;
 }
-.dark .navtree-lines,
-.navtree-lines.navtree-lines-on-dark {
+.dark .navtree-lines {
   stroke: #3f4249;
+}
+.navtree-lines.navtree-lines-on-dark {
+  stroke: #26282d;
 }
 /* Pastille de survol (non actif) — distincte de l’actif. */
 .navtree-hoverpill {
@@ -726,7 +728,13 @@ svg.lucide[class*='lucide-loader'] circle {
   background-color: #1d1f23;
 }
 .navtree-hoverpill-on-dark {
-  background-color: #1d1f23;
+  background-color: rgb(255 255 255 / 0.04);
+}
+/* Sidebar principale : une seule ligne surlignée (page courante), même teinte que l’enfant actif. */
+.sidebar-row-active,
+.sidebar-row-active:hover {
+  background-color: #26282d;
+  color: #fafafa;
 }
 
 @keyframes drive-upload-progress {

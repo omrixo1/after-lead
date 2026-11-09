@@ -565,6 +565,7 @@ export function NavTreeGroupHeader({
   icon,
   label,
   tone = 'auto',
+  active = false,
   className,
   chevronClassName,
   title,
@@ -575,6 +576,8 @@ export function NavTreeGroupHeader({
   icon: ReactNode
   label: ReactNode
   tone?: 'auto' | 'dark'
+  /** Le groupe contient la page courante : texte plus contrasté, jamais de fond. */
+  active?: boolean
   className?: string
   chevronClassName?: string
   title?: string
@@ -590,8 +593,15 @@ export function NavTreeGroupHeader({
       onClick={onToggle}
       className={cn(
         'h-[36px] w-full justify-start gap-2 rounded-[8px] bg-transparent px-[8px] text-[14px] font-semibold leading-[20px] tracking-[-0.01em] active:scale-100',
+        // Le ghost du Button peint `dark:aria-expanded:bg-white/10` : à neutraliser
+        // explicitement avec le même préfixe, sinon fond permanent en thème sombre.
         tone === 'dark'
-          ? 'text-neutral-100 hover:bg-neutral-800 hover:text-neutral-100 aria-expanded:bg-transparent aria-expanded:text-neutral-100 aria-expanded:hover:bg-neutral-800 dark:hover:bg-neutral-800 dark:aria-expanded:hover:bg-neutral-800'
+          ? cn(
+              'hover:bg-white/[0.04] aria-expanded:bg-transparent aria-expanded:hover:bg-white/[0.04] dark:aria-expanded:bg-transparent dark:hover:bg-white/[0.04] dark:aria-expanded:hover:bg-white/[0.04]',
+              active
+                ? 'text-white hover:text-white aria-expanded:text-white aria-expanded:hover:text-white dark:hover:text-white dark:aria-expanded:text-white'
+                : 'text-neutral-300 hover:text-neutral-100 aria-expanded:text-neutral-300 aria-expanded:hover:text-neutral-100 dark:hover:text-neutral-100 dark:aria-expanded:text-neutral-300 dark:aria-expanded:hover:text-neutral-100',
+            )
           : 'text-neutral-900 hover:bg-neutral-100 hover:text-neutral-900 aria-expanded:bg-transparent aria-expanded:text-neutral-900 aria-expanded:hover:bg-neutral-100 dark:text-neutral-100 dark:hover:bg-neutral-800 dark:hover:text-neutral-100 dark:aria-expanded:bg-transparent dark:aria-expanded:text-neutral-100 dark:aria-expanded:hover:bg-neutral-800',
         className,
       )}

@@ -132,6 +132,7 @@ function SidebarNavGroup({
         ) : (
           <NavTreeGroupHeader
             tone="dark"
+            active={active}
             title={title}
             ariaLabel={toggleLabel}
             open={open}
@@ -362,41 +363,6 @@ export function AppShell() {
     ))
 
   const navScrollRef = useRef<HTMLDivElement | null>(null)
-  const [navFade, setNavFade] = useState({ top: false, bottom: false })
-
-  const updateNavFade = useCallback(() => {
-    const el = navScrollRef.current
-    if (!el) return
-    const { scrollTop, scrollHeight, clientHeight } = el
-    const canScroll = scrollHeight > clientHeight + 1
-    setNavFade({
-      top: canScroll && scrollTop > 2,
-      bottom: canScroll && scrollTop + clientHeight < scrollHeight - 2,
-    })
-  }, [])
-
-  useEffect(() => {
-    updateNavFade()
-    const el = navScrollRef.current
-    if (!el) return
-    const ro = new ResizeObserver(() => updateNavFade())
-    ro.observe(el)
-    if (el.firstElementChild) ro.observe(el.firstElementChild)
-    return () => ro.disconnect()
-  }, [
-    updateNavFade,
-    collapsed,
-    ordersOpen,
-    shippingOpen,
-    productsOpen,
-    procurementOpen,
-    warehouseOpen,
-    analyticsOpen,
-    financeOpen,
-    ordersChildren.length,
-    shippingChildren.length,
-    productsChildren.length,
-  ])
 
   useEffect(() => {
     const root = navScrollRef.current
@@ -406,9 +372,7 @@ export function AppShell() {
       root.querySelector<HTMLElement>('[aria-current="page"]')
     if (!activeEl) return
     activeEl.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'smooth' })
-    const id = window.setTimeout(updateNavFade, 220)
-    return () => window.clearTimeout(id)
-  }, [location.pathname, ordersOpen, shippingOpen, productsOpen, warehouseOpen, updateNavFade])
+  }, [location.pathname, ordersOpen, shippingOpen, productsOpen, warehouseOpen])
 
   return (
     <BugReportProvider>
@@ -423,7 +387,6 @@ export function AppShell() {
             <div className="relative min-h-0 flex-1">
               <div
                 ref={navScrollRef}
-                onScroll={updateNavFade}
                 className="sidebar-nav-scroll absolute inset-0 overflow-x-hidden overflow-y-auto"
               >
                 <nav className="flex flex-col gap-[2px] pb-1 pt-1" aria-label={t('nav.app')}>
@@ -433,9 +396,9 @@ export function AppShell() {
                     title={t('nav.home')}
                     className={({ isActive }) =>
                       cn(
-                        'flex h-[36px] items-center rounded-[8px] text-[14px] font-semibold leading-[20px] tracking-[-0.01em] text-neutral-100 hover:bg-neutral-800 hover:text-neutral-100 [&_svg]:size-[18px] [&_svg]:shrink-0 [&_svg]:[stroke-width:1.75]',
+                        'flex h-[36px] items-center rounded-[8px] text-[14px] font-semibold leading-[20px] tracking-[-0.01em] text-neutral-300 hover:bg-white/[0.04] hover:text-neutral-100 [&_svg]:size-[18px] [&_svg]:shrink-0 [&_svg]:[stroke-width:1.75]',
                         collapsed ? 'justify-center px-0' : 'gap-2 px-[8px]',
-                        isActive && 'bg-neutral-800 text-white',
+                        isActive && 'sidebar-row-active',
                       )
                     }
                   >
@@ -565,20 +528,6 @@ export function AppShell() {
                   ) : null}
                 </nav>
               </div>
-              <div
-                aria-hidden
-                className={cn(
-                  'pointer-events-none absolute inset-x-0 top-0 z-10 h-5 bg-gradient-to-b from-[#0a0a0a] to-transparent transition-opacity duration-150',
-                  navFade.top ? 'opacity-100' : 'opacity-0',
-                )}
-              />
-              <div
-                aria-hidden
-                className={cn(
-                  'pointer-events-none absolute inset-x-0 bottom-0 z-10 h-5 bg-gradient-to-t from-[#0a0a0a] to-transparent transition-opacity duration-150',
-                  navFade.bottom ? 'opacity-100' : 'opacity-0',
-                )}
-              />
             </div>
             <div className="mt-[8px] flex shrink-0 flex-col gap-[2px]">
               {moduleEnabled('pos') && !isPreparateur ? (
