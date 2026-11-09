@@ -1,5 +1,6 @@
 import { OrderStatus } from '@prisma/client'
 
+import { computePl } from '../finance/finance-math'
 import { DashboardService, deltaPct, rate, resolvePeriod } from './dashboard.service'
 
 describe('resolvePeriod / rate / deltaPct', () => {
@@ -111,6 +112,10 @@ function makeService() {
             cancelled: ORDERS.filter((o) => String(o.status) === 'CANCELLED').length,
             revenue: sum(ORDERS.filter((o) => DELIVERED.includes(o.status)), (o) => Number(o.total)),
             collected: sum(ORDERS.filter((o) => String(o.status) === 'PAID'), (o) => Number(o.codCollectedAmount ?? o.total)),
+            toCollect: sum(
+              ORDERS.filter((o) => ['DELIVERED', 'PARTIALLY_DELIVERED'].includes(o.status)),
+              (o) => Number(o.total),
+            ),
             deliveryCost: sum(
               ORDERS.filter((o) => SHIPPED.includes(o.status) && o.deliveryFee != null),
               (o) => Number(o.deliveryFee),
@@ -200,7 +205,7 @@ describe('DashboardService — définitions métriques (fixture)', () => {
       rates: Record<string, { value: number | null; num: number; den: number }>
       calls: { total: number; ordersTreated: number }
       agents: Array<{ userId: string; deliveryRateOfConfirmed: number | null; tier: string | null }>
-      series: Array<{ orders: number }>
+      series: Array<{ orders: number; toCollect: number }>
     }
 
     expect(data.kpis.orders).toMatchObject({ value: 8 })
@@ -218,6 +223,12 @@ describe('DashboardService — définitions métriques (fixture)', () => {
     expect(data.rates.conversion).toEqual({ value: 25, num: 2, den: 8 })
     expect(data.kpis.revenue).toMatchObject({ value: 300 })
     expect(data.kpis.collected).toMatchObject({ value: 180 })
+    // À encaisser = même définition que Finance (computePl) : livrées non PAID.
+    const financeToCollect =
+      computePl({ orders: ORDERS, expensesMillimes: 0, payrollMillimes: 0 }).toCollectMillimes / 1000
+    expect(financeToCollect).toBe(100)
+    expect(data.kpis.toCollect).toMatchObject({ value: financeToCollect })
+    expect(data.series.reduce((s, d) => s + d.toCollect, 0)).toBe(financeToCollect)
     // Panier moyen = montant commandes / commandes réelles (640 / 6)
     expect(data.kpis.avgBasket).toMatchObject({ value: Math.round((640 / 6) * 100) / 100 })
     expect(data.kpis.deliveryCostPerSale).toMatchObject({ value: 3.5 })

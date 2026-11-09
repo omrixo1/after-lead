@@ -12,6 +12,7 @@ import {
 import { EmptyState, KpiCard, Skeleton, SkeletonKpi } from '@afterlead/ui'
 
 import { Button } from '@/components/ui/button'
+import { millimesToLabel } from '@/lib/finance-api'
 import { cn } from '@/lib/utils'
 
 export const FINANCE_KPI_GRID = 'grid grid-cols-2 gap-3 xl:grid-cols-4'
@@ -64,12 +65,7 @@ export function FinanceMoneyKpi({
   tone?: 'neutral' | 'positive' | 'negative' | 'accent'
 }) {
   const dinars = millimes / 1000
-  const formatted = new Intl.NumberFormat('fr-TN', {
-    style: 'currency',
-    currency: 'TND',
-    minimumFractionDigits: 3,
-    maximumFractionDigits: 3,
-  }).format(dinars)
+  const formatted = millimesToLabel(millimes)
   return (
     <KpiCard
       className={cn(
@@ -121,12 +117,7 @@ export function FinanceNetHero({
                 : 'text-red-800 dark:text-red-300',
             )}
           >
-            {new Intl.NumberFormat('fr-TN', {
-              style: 'currency',
-              currency: 'TND',
-              minimumFractionDigits: 3,
-              maximumFractionDigits: 3,
-            }).format(netMillimes / 1000)}
+            {millimesToLabel(netMillimes)}
           </p>
           {marginPct != null ? (
             <p className="mt-2 inline-flex items-center gap-1.5 text-[13px] font-medium text-neutral-600 dark:text-neutral-300">

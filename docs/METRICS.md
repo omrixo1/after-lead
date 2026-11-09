@@ -231,7 +231,7 @@ Gestion financière (pas de comptabilité légale). Montants stockés en
 |---|---|
 | **Chiffre d’affaires livré** | `SUM(total)` des commandes `DELIVERED` \| `PAID` \| `PARTIALLY_DELIVERED`. |
 | **Encaissé** | Statut `PAID` : `codCollectedAmount` si présent, sinon `total`. |
-| **À encaisser** | Livrées non encore `PAID` : somme de `total`. |
+| **À encaisser** | `DELIVERED` \| `PARTIALLY_DELIVERED` (livrées, pas encore `PAID`) : somme de `total`. Source unique `orderToCollectMillimes` / `TO_COLLECT_STATUSES` (`finance-math.ts`), utilisée aussi par la carte « À encaisser » de l’Accueil. |
 | **COGS** | `Variant.costPrice` × qty des lignes (commandes livrées). |
 | **Frais livraison & retours** | `shippingTotalCost` ou somme `deliveryFee`+`returnFee`+`relanceFees`+`otherFees`. |
 | **Dépenses** | Écritures `FinanceExpense` (hors soft-delete) sur la période. |

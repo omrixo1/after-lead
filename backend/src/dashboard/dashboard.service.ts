@@ -3,6 +3,7 @@ import { OrderStatus, Prisma } from '@prisma/client'
 
 import { parseStatusSlaHours, statusSlaHoursMap } from '../confirmation/status-sla'
 import { PrismaService } from '../prisma/prisma.service'
+import { orderToCollectMillimes, TO_COLLECT_STATUSES } from '../finance/finance-math'
 
 export type AttentionTile = { count: number; oldestAgeHours: number | null }
 
@@ -25,7 +26,7 @@ export type DashboardSeriesPoint = {
   /** @deprecated alias of pending+non-terminal leftovers for older clients */
   other: number
   revenue: number
-  expectedCod: number
+  toCollect: number
   collected: number
 }
 
@@ -218,6 +219,7 @@ export class DashboardService {
         pending: period.counts.pending,
         revenue: kpi(period.counts.revenue, previous.counts.revenue, true),
         collected: kpi(period.counts.collected, previous.counts.collected, true),
+        toCollect: kpi(period.counts.toCollect, previous.counts.toCollect, true),
         avgBasket: kpi(period.counts.avgBasket, previous.counts.avgBasket, true),
         deliveryCostPerSale: kpi(
           period.counts.deliveryCostPerSale,
@@ -345,10 +347,11 @@ export class DashboardService {
   ) {
     const shippedIn = this.statusIn(SHIPPED_STATUSES)
     const deliveredIn = this.statusIn(DELIVERED_STATUSES)
+    const toCollectIn = this.statusIn([...TO_COLLECT_STATUSES] as OrderStatus[])
     type Agg = {
       orders: number; ordersAmount: number; confirmed: number; shipped: number
       delivered: number; returned: number; cancelled: number; revenue: number
-      collected: number; deliveryCost: number; deliveryCostKnown: number; deliveryCostEstimated: number
+      collected: number; toCollect: number; deliveryCost: number; deliveryCostKnown: number; deliveryCostEstimated: number
     }
     const agg = (
       await this.prisma.$queryRaw<Agg[]>(Prisma.sql`
@@ -362,6 +365,7 @@ export class DashboardService {
           COUNT(*) FILTER (WHERE o."status" = 'CANCELLED')::int AS "cancelled",
           COALESCE(SUM(o."total") FILTER (WHERE o."status" IN ${deliveredIn}), 0)::float8 AS "revenue",
           COALESCE(SUM(COALESCE(o."codCollectedAmount", o."total")) FILTER (WHERE o."status" = 'PAID'), 0)::float8 AS "collected",
+          COALESCE(SUM(o."total") FILTER (WHERE o."status" IN ${toCollectIn}), 0)::float8 AS "toCollect",
           COALESCE(SUM(COALESCE(o."shippingTotalCost", o."deliveryFee")) FILTER (WHERE o."status" IN ${shippedIn} AND COALESCE(o."shippingTotalCost", o."deliveryFee") IS NOT NULL), 0)::float8 AS "deliveryCost",
           COUNT(*) FILTER (WHERE o."status" IN ${shippedIn} AND COALESCE(o."shippingTotalCost", o."deliveryFee") IS NOT NULL)::int AS "deliveryCostKnown",
           COUNT(*) FILTER (WHERE o."status" IN ${shippedIn} AND o."deliveryFee" IS NOT NULL AND (o."deliveryFeeSource" IS NULL OR o."deliveryFeeSource" = 'ESTIMATE'))::int AS "deliveryCostEstimated"
@@ -372,7 +376,7 @@ export class DashboardService {
     )[0]
     const { dupIds, testIds } = await this.fetchFlagIds(tenantId, f, from, to)
 
-    let { confirmed, shipped, delivered, returned, cancelled, revenue, collected, deliveryCost, deliveryCostKnown, deliveryCostEstimated } = agg
+    let { confirmed, shipped, delivered, returned, cancelled, revenue, collected, toCollect, deliveryCost, deliveryCostKnown, deliveryCostEstimated } = agg
     if (f.dateBase === 'action') {
       const grouped = await this.prisma.$queryRaw<Array<{ s: OrderStatus; n: number }>>(Prisma.sql`
         SELECT h."toStatus" AS "s", COUNT(DISTINCT h."orderId")::int AS "n"
@@ -408,6 +412,10 @@ export class DashboardService {
       collected = await sumOver(
         `COALESCE(SUM(COALESCE(o."codCollectedAmount", o."total")), 0)::float8`,
         this.statusIn([OrderStatus.PAID]),
+      )
+      toCollect = await sumOver(
+        `COALESCE(SUM(o."total") FILTER (WHERE o."status" IN (${TO_COLLECT_STATUSES.map((st) => `'${st}'`).join(', ')})), 0)::float8`,
+        deliveredIn,
       )
       deliveryCost = await sumOver(
         `COALESCE(SUM(COALESCE(o."shippingTotalCost", o."deliveryFee")), 0)::float8`,
@@ -447,6 +455,7 @@ export class DashboardService {
       pending,
       revenue,
       collected,
+      toCollect,
       avgBasket: (() => {
         const real = agg.orders - duplicates - testOrders
         return real > 0 ? agg.ordersAmount / real : 0
@@ -742,6 +751,7 @@ export class DashboardService {
     const testOrders = orders.filter((o) => testIds.has(o.id) && !dupIds.has(o.id)).length
     const realOrders = orders.length - duplicates - testOrders
     const revenue = deliveredOrders.reduce((s, o) => s + num(o.total), 0)
+    const toCollect = deliveredOrders.reduce((s, o) => s + orderToCollectMillimes(o) / 1000, 0)
     const effectiveFee = (o: OrderRow) =>
       o.shippingTotalCost != null ? num(o.shippingTotalCost) : o.deliveryFee != null ? num(o.deliveryFee) : null
     const deliveryCostRows = shippedOrders.filter((o) => effectiveFee(o) != null)
@@ -765,6 +775,7 @@ export class DashboardService {
       pending,
       revenue,
       collected,
+      toCollect,
       avgBasket: realOrders > 0 ? orders.reduce((s, o) => s + num(o.total), 0) / realOrders : 0,
       deliveryCost,
       deliveryCostKnown: deliveryCostRows.length,
@@ -772,7 +783,7 @@ export class DashboardService {
       deliveryCostPerSale: shipped ? deliveryCost / shipped : 0,
     }
 
-    // Séries quotidiennes (stacked orders + expected COD vs collected).
+    // Séries quotidiennes (stacked orders + à encaisser vs encaissé).
     const isConfirmedStatus = (o: OrderRow) =>
       o.confirmedAt != null ||
       SHIPPED_STATUSES.includes(o.status) ||
@@ -791,7 +802,7 @@ export class DashboardService {
         delivered: 0,
         other: 0,
         revenue: 0,
-        expectedCod: 0,
+        toCollect: 0,
         collected: 0,
       })
     }
@@ -799,7 +810,7 @@ export class DashboardService {
       const row = days.get(dayKey(o.createdAt))
       if (!row) continue
       row.orders += 1
-      row.expectedCod += num(o.total)
+      row.toCollect += orderToCollectMillimes(o) / 1000
       if (DELIVERED_STATUSES.includes(o.status)) row.delivered += 1
       else if (o.status === OrderStatus.CANCELLED) row.cancelled += 1
       else if (isConfirmedStatus(o)) row.confirmed += 1

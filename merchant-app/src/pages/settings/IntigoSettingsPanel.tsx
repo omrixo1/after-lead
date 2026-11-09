@@ -21,6 +21,7 @@ import {
 } from '@/lib/intigo-api'
 import { fetchWarehouses, type WarehouseRow } from '@/lib/inventory-api'
 import { useI18n } from '@/lib/i18n'
+import { formatMoney } from '@/lib/money'
 import { IntegrationStatusPill } from '@/pages/settings/integrations-ui'
 import { ShippingTariffPanel } from '@/pages/settings/ShippingTariffPanel'
 import {
@@ -399,7 +400,7 @@ export function IntigoSettingsPanel() {
                 </span>
                 <span className="text-neutral-500">{String(row.status ?? '')}</span>
                 <span className="text-neutral-500">
-                  {row.amount != null ? `${String(row.amount)} DT` : ''}
+                  {row.amount != null ? formatMoney(Number(row.amount)) : ''}
                 </span>
                 <span className="text-neutral-400">
                   {row.created_at ? new Date(String(row.created_at)).toLocaleDateString() : ''}

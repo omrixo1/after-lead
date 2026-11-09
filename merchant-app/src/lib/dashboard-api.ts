@@ -41,7 +41,7 @@ export type DashboardSeriesPoint = {
   delivered: number
   other: number
   revenue: number
-  expectedCod: number
+  toCollect: number
   collected: number
 }
 
@@ -67,6 +67,8 @@ export type DashboardOverview = {
     pending: number
     revenue: KpiValue
     collected: KpiValue
+    /** Livrées non reversées — même définition que Finance « À encaisser ». */
+    toCollect: KpiValue
     avgBasket: KpiValue
     deliveryCostPerSale: KpiValue
     deliveryCost: number

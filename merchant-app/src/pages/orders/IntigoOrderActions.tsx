@@ -25,6 +25,7 @@ import {
   type IntigoRegion,
 } from '@/lib/intigo-api'
 import { useI18n, type MessageKey } from '@/lib/i18n'
+import { formatMoney } from '@/lib/money'
 import { cn } from '@/lib/utils'
 
 type ActionId =
@@ -232,7 +233,7 @@ export function IntigoOrderActions({
         </span>
         {deliveryFee != null ? (
           <span>
-            {t('orders.intigo.deliveryFee')} : {deliveryFee} DT
+            {t('orders.intigo.deliveryFee')} : {formatMoney(Number(deliveryFee))}
           </span>
         ) : null}
       </dl>
@@ -287,7 +288,7 @@ export function IntigoOrderActions({
             <DialogTitle>{t('orders.intigo.relanceFeeTitle')}</DialogTitle>
             <DialogDescription>
               {t('orders.intigo.relanceFeeBody', {
-                fee: feePrompt?.fee != null ? `${feePrompt.fee} DT` : t('orders.intigo.relanceFeeUnknown'),
+                fee: feePrompt?.fee != null ? formatMoney(Number(feePrompt.fee)) : t('orders.intigo.relanceFeeUnknown'),
               })}
             </DialogDescription>
           </DialogHeader>

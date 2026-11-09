@@ -1,4 +1,5 @@
 import { apiFetch } from '@/lib/api'
+import { formatMoney } from '@/lib/money'
 
 export type MoneyTnd = { amountMillimes: number; currency: 'TND' }
 
@@ -22,12 +23,7 @@ export type FinanceOverview = {
 }
 
 export function millimesToLabel(m: number): string {
-  return new Intl.NumberFormat('fr-TN', {
-    style: 'currency',
-    currency: 'TND',
-    minimumFractionDigits: 3,
-    maximumFractionDigits: 3,
-  }).format(m / 1000)
+  return formatMoney(m / 1000)
 }
 
 export async function fetchFinanceOverview(

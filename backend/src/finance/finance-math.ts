@@ -7,6 +7,8 @@ import { dinarsToMillimes, sumMillimes } from './money'
 
 export const DELIVERED_STATUSES = new Set(['DELIVERED', 'PAID', 'PARTIALLY_DELIVERED'])
 export const PAID_STATUS = 'PAID'
+/** « À encaisser » (Finance + Accueil) : livrées, COD pas encore reversé. */
+export const TO_COLLECT_STATUSES = ['DELIVERED', 'PARTIALLY_DELIVERED'] as const
 
 export type PlOrderInput = {
   status: string
@@ -62,6 +64,13 @@ export function orderCollectedMillimes(o: PlOrderInput): number {
   return dinarsToMillimes(o.total)
 }
 
+/** À encaisser : total des livrées non PAID. Source unique Finance + Accueil. */
+export function orderToCollectMillimes(o: Pick<PlOrderInput, 'status' | 'total'>): number {
+  return (TO_COLLECT_STATUSES as readonly string[]).includes(o.status)
+    ? dinarsToMillimes(o.total)
+    : 0
+}
+
 /**
  * P&L période.
  * - CA livré = SUM(total) des livrées
@@ -89,9 +98,7 @@ export function computePl(args: {
     shipping += orderShippingCostMillimes(o)
     const coll = orderCollectedMillimes(o)
     collected += coll
-    if (o.status !== PAID_STATUS) {
-      toCollect += totalM
-    }
+    toCollect += orderToCollectMillimes(o)
   }
 
   const net =

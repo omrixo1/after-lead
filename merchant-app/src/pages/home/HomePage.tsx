@@ -301,10 +301,10 @@ function CodBarsChart({
   labels,
 }: {
   data: DashboardSeriesPoint[]
-  labels: { expected: string; collected: string }
+  labels: { toCollect: string; collected: string }
 }) {
   const { t } = useI18n()
-  if (!chartHasData(data, ['expectedCod', 'collected'])) {
+  if (!chartHasData(data, ['toCollect', 'collected'])) {
     return (
       <EmptyState
         icon={Package}
@@ -325,7 +325,7 @@ function CodBarsChart({
             contentStyle={{ borderRadius: 8, fontSize: 12 }}
           />
           <Legend wrapperStyle={{ fontSize: 12 }} />
-          <Bar dataKey="expectedCod" name={labels.expected} fill="#fc5a31" radius={[2, 2, 0, 0]} />
+          <Bar dataKey="toCollect" name={labels.toCollect} fill="#fc5a31" radius={[2, 2, 0, 0]} />
           <Bar dataKey="collected" name={labels.collected} fill="#10b981" radius={[2, 2, 0, 0]} />
         </BarChart>
       </ResponsiveContainer>
@@ -471,7 +471,7 @@ export function HomePage() {
   const sparkOrders = series.map((d) => d.orders)
   const sparkConfirm = series.map((d) => (d.orders ? (d.confirmed / d.orders) * 100 : 0))
   const sparkDelivery = series.map((d) => (d.confirmed ? (d.delivered / Math.max(1, d.confirmed)) * 100 : 0))
-  const sparkExpected = series.map((d) => d.expectedCod)
+  const sparkToCollect = series.map((d) => d.toCollect)
   const sparkCollected = series.map((d) => d.collected)
 
   const agentCols: Array<{ key: AgentSortKey; label: string }> = [
@@ -741,16 +741,16 @@ export function HomePage() {
               spark={sparkDelivery}
             />
             <KpiPrimary
-              label={t('home.kpi.expectedCod')}
+              label={t('home.kpi.toCollect')}
               value={
                 <MoneyValue
-                  value={k.ordersAmount.value}
-                  empty={noOrders}
-                  emptyHint={t('home.money.noOrders')}
+                  value={k.toCollect.value}
+                  empty={noDelivered && k.toCollect.value === 0}
+                  emptyHint={t('home.money.noDelivered')}
                 />
               }
-              delta={k.ordersAmount.delta}
-              spark={sparkExpected}
+              delta={k.toCollect.delta}
+              spark={sparkToCollect}
             />
             <KpiPrimary
               label={t('home.kpi.collected')}
@@ -839,7 +839,7 @@ export function HomePage() {
                   <CodBarsChart
                     data={series}
                     labels={{
-                      expected: t('home.chart.expectedCod'),
+                      toCollect: t('home.chart.toCollect'),
                       collected: t('home.chart.collected'),
                     }}
                   />
