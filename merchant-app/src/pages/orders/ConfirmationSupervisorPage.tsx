@@ -14,7 +14,7 @@ import {
   type SupervisorBoard,
 } from '@/lib/confirmation-api'
 import { formatOrderRef } from '@/lib/format-order-ref'
-import { useI18n } from '@/lib/i18n'
+import { useI18n, type MessageKey } from '@/lib/i18n'
 import { fetchQcItems, type QcItemsResponse } from '@/lib/inventory-api'
 import { fetchUpsellLeaderboard } from '@/lib/upsell-points-api'
 import { cn } from '@/lib/utils'
@@ -31,18 +31,20 @@ function fmtMs(ms: number | null | undefined) {
   return `${m}:${String(r).padStart(2, '0')}`
 }
 
-function fmtAge(ms: number | null | undefined) {
+type T = (key: MessageKey, vars?: Record<string, string | number>) => string
+
+function fmtAge(t: T, ms: number | null | undefined) {
   if (ms == null) return '—'
   const h = Math.floor(ms / 3_600_000)
   const m = Math.floor((ms % 3_600_000) / 60_000)
-  if (h > 0) return `${h}h ${m}m`
-  return `${m} min`
+  if (h > 0) return t('supervision.age.hm', { h, m })
+  return t('supervision.age.m', { m })
 }
 
-function statusLabel(s: string) {
-  if (s === 'ONLINE') return 'En ligne'
-  if (s === 'PAUSE') return 'En pause'
-  return 'Hors ligne'
+function statusLabel(t: T, s: string) {
+  if (s === 'ONLINE') return t('supervision.presence.ONLINE')
+  if (s === 'PAUSE') return t('supervision.presence.PAUSE')
+  return t('supervision.presence.OFFLINE')
 }
 
 export function ConfirmationSupervisorPage() {
@@ -91,7 +93,7 @@ export function ConfirmationSupervisorPage() {
   }
 
   if (error) {
-    return <p className="p-4 text-[13px] text-red-600">{error}</p>
+    return <p className="p-4 text-[13px] text-destructive">{error}</p>
   }
   if (!board) {
     return (
@@ -111,11 +113,11 @@ export function ConfirmationSupervisorPage() {
   return (
     <section className="flex min-h-0 flex-col gap-3 overflow-auto bg-neutral-100 p-4 dark:bg-neutral-950" style={dtFont}>
       <PageHeader
-        title="File d’appels"
+        title={t('supervision.title')}
         className="mb-0"
         actions={
           <Button variant="secondary" onClick={() => setOrderDialogOpen(true)}>
-            Ordre des appels
+            {t('supervision.callOrder')}
           </Button>
         }
       />
@@ -123,16 +125,16 @@ export function ConfirmationSupervisorPage() {
       <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
         {(
           [
-            { label: 'En attente', value: q.pending },
-            { label: 'En attente de stock', value: q.awaitingStock ?? 0 },
-            { label: 'Rappels en retard', value: q.callbacksDueNow },
-            { label: 'Rappels dus dans l’heure', value: q.callbacksNextHour },
-            { label: 'À revoir', value: q.needsReview ?? 0 },
-            { label: 'Hors SLA', value: q.slaBreaches },
-            { label: 'Plus ancienne', value: fmtAge(q.oldestPendingAgeMs) },
+            { label: t('supervision.kpi.pending'), value: q.pending },
+            { label: t('supervision.kpi.awaitingStock'), value: q.awaitingStock ?? 0 },
+            { label: t('supervision.kpi.callbacksOverdue'), value: q.callbacksDueNow },
+            { label: t('supervision.kpi.callbacksNextHour'), value: q.callbacksNextHour },
+            { label: t('supervision.kpi.needsReview'), value: q.needsReview ?? 0 },
+            { label: t('supervision.kpi.slaBreaches'), value: q.slaBreaches },
+            { label: t('supervision.kpi.oldest'), value: fmtAge(t, q.oldestPendingAgeMs) },
             {
-              label: 'ETA file',
-              value: q.etaMinutes != null ? `~${q.etaMinutes} min` : '—',
+              label: t('supervision.kpi.eta'),
+              value: q.etaMinutes != null ? t('supervision.minutesApprox', { n: q.etaMinutes }) : '—',
             },
           ] as const
         ).map((k) => (
@@ -164,7 +166,7 @@ export function ConfirmationSupervisorPage() {
             {t('supervision.qcAlert', {
               count: qc.items.filter((i) => i.overdue).reduce((sum, i) => sum + i.qty, 0),
               hours: qc.thresholdHours,
-              age: fmtAge((qc.items.find((i) => i.overdue)?.ageHours ?? 0) * 3_600_000),
+              age: fmtAge(t, (qc.items.find((i) => i.overdue)?.ageHours ?? 0) * 3_600_000),
             })}
           </span>
           <Link
@@ -179,17 +181,17 @@ export function ConfirmationSupervisorPage() {
       {leaderboard.length > 0 ? (
         <div className="overflow-x-auto rounded-xl border border-neutral-200 bg-white shadow-[0_1px_2px_rgba(0,0,0,0.04)] dark:border-white/[0.08] dark:bg-neutral-900 dark:shadow-none">
           <div className="border-b border-neutral-100 px-3 py-2 text-[13px] font-semibold dark:border-white/[0.06]">
-            Classement points (mois) — validés · acceptation offres · retour upsell
+            {t('supervision.leaderboard.title')}
           </div>
-          <table className="w-full text-left text-[13px]">
+          <table className="w-full text-start text-[13px]">
             <thead className="border-b border-neutral-200 bg-white/85 text-[11px] font-medium uppercase tracking-[0.04em] text-neutral-500 backdrop-blur-md dark:border-white/[0.08] dark:bg-neutral-900/85">
               <tr>
                 <th className="px-3 py-2">#</th>
-                <th className="px-3 py-2">Agent</th>
-                <th className="px-3 py-2 text-end">Points</th>
-                <th className="px-3 py-2 text-end">Valeur +</th>
-                <th className="px-3 py-2 text-end">Accept. offres</th>
-                <th className="px-3 py-2 text-end">Retour upsell</th>
+                <th className="px-3 py-2">{t('supervision.col.agent')}</th>
+                <th className="px-3 py-2 text-end">{t('supervision.col.points')}</th>
+                <th className="px-3 py-2 text-end">{t('supervision.col.addedValue')}</th>
+                <th className="px-3 py-2 text-end">{t('supervision.col.offerAccept')}</th>
+                <th className="px-3 py-2 text-end">{t('supervision.col.upsellReturn')}</th>
               </tr>
             </thead>
             <tbody>
@@ -215,29 +217,29 @@ export function ConfirmationSupervisorPage() {
       ) : null}
 
       <div className="overflow-x-auto rounded-xl border border-neutral-200 bg-white shadow-[0_1px_2px_rgba(0,0,0,0.04)] dark:border-white/[0.08] dark:bg-neutral-900 dark:shadow-none">
-        <table className="w-full text-left text-[13px]">
+        <table className="w-full text-start text-[13px]">
           <thead className="sticky top-0 border-b border-neutral-200 bg-white/85 text-[11px] font-medium uppercase tracking-[0.04em] text-neutral-500 backdrop-blur-md dark:border-white/[0.08] dark:bg-neutral-900/85">
             <tr>
-              <th className="px-3 py-2">Agent</th>
-              <th className="px-3 py-2">Niveau</th>
-              <th className="px-3 py-2">Statut</th>
-              <th className="px-3 py-2">Commande</th>
-              <th className="px-3 py-2 text-end">Traitées</th>
-              <th className="px-3 py-2 text-end">Confirmées</th>
-              <th className="px-3 py-2 text-end">Taux</th>
-              <th className="px-3 py-2 text-end">Livraison</th>
-              <th className="px-3 py-2 text-end">Score</th>
-              <th className="px-3 py-2 text-end">Handle</th>
-              <th className="px-3 py-2 text-end">/h</th>
-              <th className="px-3 py-2 text-end">Temps jour</th>
-              <th className="px-3 py-2">Actions</th>
+              <th className="px-3 py-2">{t('supervision.col.agent')}</th>
+              <th className="px-3 py-2">{t('supervision.col.level')}</th>
+              <th className="px-3 py-2">{t('supervision.col.status')}</th>
+              <th className="px-3 py-2">{t('supervision.col.order')}</th>
+              <th className="px-3 py-2 text-end">{t('supervision.col.processed')}</th>
+              <th className="px-3 py-2 text-end">{t('supervision.col.confirmed')}</th>
+              <th className="px-3 py-2 text-end">{t('supervision.col.rate')}</th>
+              <th className="px-3 py-2 text-end">{t('supervision.col.delivery')}</th>
+              <th className="px-3 py-2 text-end">{t('supervision.col.score')}</th>
+              <th className="px-3 py-2 text-end">{t('supervision.col.handle')}</th>
+              <th className="px-3 py-2 text-end">{t('supervision.col.perHour')}</th>
+              <th className="px-3 py-2 text-end">{t('supervision.col.timeToday')}</th>
+              <th className="px-3 py-2">{t('supervision.col.actions')}</th>
             </tr>
           </thead>
           <tbody>
             {board.agents.length === 0 ? (
               <tr>
                 <td colSpan={13} className={cn('px-3 py-8 text-center text-[13px]', dt.secondary)}>
-                  Aucun agent pour l’instant
+                  {t('supervision.noAgents')}
                 </td>
               </tr>
             ) : (
@@ -277,7 +279,7 @@ export function ConfirmationSupervisorPage() {
                             : 'neutral'
                       }
                     >
-                      {statusLabel(a.status)}
+                      {statusLabel(t, a.status)}
                     </StatusBadge>
                   </td>
                   <td className="px-3 py-2">
@@ -304,15 +306,17 @@ export function ConfirmationSupervisorPage() {
                         className="inline-flex items-center justify-end gap-1"
                         title={
                           a.scoreTrend != null
-                            ? `Tendance ${a.scoreTrend >= 0 ? '+' : ''}${Math.round(a.scoreTrend)} pts (7 j vs 30 j)`
+                            ? t('supervision.scoreTrend', {
+                                delta: `${a.scoreTrend >= 0 ? '+' : ''}${Math.round(a.scoreTrend)}`,
+                              })
                             : undefined
                         }
                       >
                         {Math.round(a.agentScore)}
                         {a.scoreTrend != null && a.scoreTrend >= 2 ? (
-                          <TrendingUp className="size-3.5 text-emerald-500" aria-label="En progression" />
+                          <TrendingUp className="size-3.5 text-emerald-500" aria-label={t('supervision.trendUp')} />
                         ) : a.scoreTrend != null && a.scoreTrend <= -2 ? (
-                          <TrendingDown className="size-3.5 text-red-500" aria-label="En baisse" />
+                          <TrendingDown className="size-3.5 text-red-500" aria-label={t('supervision.trendDown')} />
                         ) : null}
                       </span>
                     ) : (
@@ -326,7 +330,7 @@ export function ConfirmationSupervisorPage() {
                   <td
                     className={cn('px-3 py-2 text-end text-[11px] tabular-nums', dt.nums, dt.secondary)}
                   >
-                    <span title="En ligne / Pause / Hors ligne">
+                    <span title={t('supervision.timeSplit')}>
                       {fmtMs((a as { onlineMsToday?: number }).onlineMsToday)} /{' '}
                       {fmtMs(a.pauseMsToday)} /{' '}
                       {fmtMs((a as { offlineMsToday?: number }).offlineMsToday)}
@@ -347,7 +351,7 @@ export function ConfirmationSupervisorPage() {
                               .finally(() => setBusy(false))
                           }}
                         >
-                          Libérer
+                          {t('supervision.release')}
                         </Button>
                       ) : null}
                       {a.status === 'ONLINE' ? (
@@ -363,7 +367,7 @@ export function ConfirmationSupervisorPage() {
                               .finally(() => setBusy(false))
                           }}
                         >
-                          Pause
+                          {t('supervision.forcePause')}
                         </Button>
                       ) : null}
                       {a.status !== 'OFFLINE' ? (
@@ -379,7 +383,7 @@ export function ConfirmationSupervisorPage() {
                               .finally(() => setBusy(false))
                           }}
                         >
-                          Offline
+                          {t('supervision.forceOffline')}
                         </Button>
                       ) : null}
                     </div>
@@ -391,7 +395,10 @@ export function ConfirmationSupervisorPage() {
         </table>
       </div>
       <p className={cn('text-[11px]', dt.tertiary)}>
-        MAJ {new Date(board.at).toLocaleTimeString(currentAppDateLocale())} · {q.onlineAgents} en ligne
+        {t('supervision.footer', {
+          time: new Date(board.at).toLocaleTimeString(currentAppDateLocale()),
+          n: q.onlineAgents,
+        })}
       </p>
     </section>
   )
