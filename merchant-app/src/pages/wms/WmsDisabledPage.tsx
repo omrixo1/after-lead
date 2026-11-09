@@ -51,7 +51,7 @@ export function WmsDisabledPage() {
             {t('settings.nav.inventory')}
           </Link>
         </div>
-        {error ? <p className="mt-2 text-[12px] text-red-600">{error}</p> : null}
+        {error ? <p className="mt-2 text-[12px] text-destructive">{error}</p> : null}
       </div>
     </div>
   )
