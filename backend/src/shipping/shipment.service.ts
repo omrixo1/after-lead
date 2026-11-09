@@ -287,8 +287,8 @@ export class ShipmentService {
       blockers.push({
         code: 'warehouse',
         message:
-          'Aucun entrepôt actif. Créez un entrepôt dans Réglages → Inventaire / Entrepôts.',
-        href: '/app/settings/inventaire',
+          'Aucun entrepôt actif. Créez un entrepôt dans Produits → Entrepôts.',
+        href: '/app/products/locations',
       })
     } else if (opts?.warehouseId) {
       const wh = await this.prisma.warehouse.findFirst({
@@ -304,7 +304,7 @@ export class ShipmentService {
         blockers.push({
           code: 'warehouse',
           message: 'Entrepôt introuvable ou inactif. Choisissez un autre entrepôt.',
-          href: '/app/settings/inventaire',
+          href: '/app/products/locations',
         })
       }
     }

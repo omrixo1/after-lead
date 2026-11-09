@@ -1093,14 +1093,14 @@
         ]
       },
       "answer": {
-        "fr": "Par défaut : à la confirmation, les articles passent de Disponible à Engagé (ils ne peuvent plus être vendus) ; à l'expédition, ils sortent du stock ; en cas d'annulation ou de retour, ils reviennent (ou passent en Contrôle qualité). Tout se règle dans Réglages → Workflow des commandes → Règles de stock.",
-        "en": "By default: on confirmation items move from Available to Committed; on shipping they leave stock; on cancel or return they come back (or go to Quality control). Configure in Settings → Order workflow → Stock rules.",
+        "fr": "Par défaut : à la confirmation, les articles passent de Disponible à Engagé (ils ne peuvent plus être vendus) ; à l'expédition, ils sortent du stock ; en cas d'annulation ou de retour, ils reviennent (ou passent en Contrôle qualité). Tout se règle dans Réglages → Inventaire & WMS → Règles de stock.",
+        "en": "By default: on confirmation items move from Available to Committed; on shipping they leave stock; on cancel or return they come back (or go to Quality control). Configure in Settings → Inventory & WMS → Stock rules.",
         "ar": "عند التأكيد يُحجز المخزون، وعند الشحن يُخصم، وعند الإلغاء أو الإرجاع يعود."
       },
       "links": [
         {
           "label": "Réglages / Règles de stock",
-          "path": "/app/settings/workflow/regles-stock"
+          "path": "/app/settings/inventaire/regles-stock"
         }
       ],
       "sample_questions": {
@@ -1189,8 +1189,8 @@
         ]
       },
       "answer": {
-        "fr": "Réglages → Inventaire → Source du stock : « After Lead » (recommandé, le stock est géré ici et peut être envoyé vers vos boutiques) ou « Boutique » (une boutique maître, After Lead copie son stock en déduisant les commandes confirmées non expédiées). L'envoi par boutique se règle dans Produits → Synchronisation du stock.",
-        "en": "Settings → Inventory → Stock source: 'After Lead' (recommended; can push to your shops) or 'Shop' (one master shop mirrored, minus confirmed unshipped orders). Per-shop push in Products → Stock sync.",
+        "fr": "Réglages → Inventaire & WMS → Source du stock : « After Lead » (recommandé, le stock est géré ici et peut être envoyé vers vos boutiques) ou « Boutique » (une boutique maître, After Lead copie son stock en déduisant les commandes confirmées non expédiées). L'envoi par boutique se règle dans Produits → Synchronisation du stock.",
+        "en": "Settings → Inventory & WMS → Stock source: 'After Lead' (recommended; can push to your shops) or 'Shop' (one master shop mirrored, minus confirmed unshipped orders). Per-shop push in Products → Stock sync.",
         "ar": "اختر After Lead كمصدر للمخزون (موصى به) أو متجراً رئيسياً."
       },
       "links": [
@@ -1280,8 +1280,8 @@
         ]
       },
       "answer": {
-        "fr": "Produits → Emplacements : créez vos entrepôts et choisissez l'emplacement par défaut. La règle de choix (défaut, priorité ou proximité du gouvernorat) se règle dans Réglages → Inventaire. Les transferts entre entrepôts se font depuis Produits → Inventaire.",
-        "en": "Products → Locations: create warehouses and the default one. The selection rule (default, priority, proximity) is in Settings → Inventory.",
+        "fr": "Produits → Emplacements : créez vos entrepôts et choisissez l'emplacement par défaut. La règle de choix (défaut, priorité ou proximité du gouvernorat) se règle dans Réglages → Inventaire & WMS → Source du stock. Les transferts entre entrepôts se font depuis Produits → Inventaire.",
+        "en": "Products → Locations: create warehouses and the default one. The selection rule (default, priority, proximity) is in Settings → Inventory & WMS → Stock source.",
         "ar": "المنتجات ← المواقع: أنشئ مخازنك واختر الافتراضي."
       },
       "links": [

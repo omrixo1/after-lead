@@ -8,6 +8,7 @@ export const NAV_GROUP_IDS = [
   'products',
   'settings.channels',
   'settings.workflow',
+  'settings.inventory',
   'settings.teams',
 ] as const
 

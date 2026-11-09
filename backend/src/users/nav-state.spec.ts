@@ -3,8 +3,8 @@ import { sanitizeNavState } from './nav-state-sanitize'
 describe('sanitizeNavState', () => {
   it('conserve les ids connus à valeur booléenne', () => {
     expect(
-      sanitizeNavState({ orders: false, 'settings.workflow': true }),
-    ).toEqual({ orders: false, 'settings.workflow': true })
+      sanitizeNavState({ orders: false, 'settings.workflow': true, 'settings.inventory': false }),
+    ).toEqual({ orders: false, 'settings.workflow': true, 'settings.inventory': false })
   })
 
   it('ignore les ids inconnus et les valeurs non booléennes', () => {

@@ -258,7 +258,7 @@ export class AppsObservabilityService {
           code: 'shopify_location_missing',
           title: `Emplacement Shopify supprimé — ${w.name}`,
           detail: `${w.tenant.name}: réassignez les commandes ouvertes puis désactivez l’entrepôt.`,
-          href: '/app/settings/inventory',
+          href: '/app/products/locations',
           meta: {
             tenantId: w.tenantId,
             warehouseId: w.id,
