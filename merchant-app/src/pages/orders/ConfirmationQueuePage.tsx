@@ -907,6 +907,9 @@ export function ConfirmationQueuePage() {
   const [state, setState] = useState<ConfirmationSessionState | null>(null)
   const [order, setOrder] = useState<ConfirmationOrderCard | null>(null)
   const [idle, setIdle] = useState<QueueIdle | null>(null)
+  /** Re-arms the idle retry after every attempt (a failed /next must not stop the loop). */
+  const [retryTick, setRetryTick] = useState(0)
+  const [retryFailed, setRetryFailed] = useState(false)
   const [loading, setLoading] = useState(true)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -1102,7 +1105,12 @@ export function ConfirmationQueuePage() {
       await refreshSession()
       return
     }
-    await loadNext({ announce: true })
+    try {
+      await loadNext({ announce: true })
+      setRetryFailed(false)
+    } catch {
+      setRetryFailed(true)
+    }
   }, [token, refreshSession, loadNext])
 
   useEffect(() => {
@@ -1126,6 +1134,7 @@ export function ConfirmationQueuePage() {
       .catch((err: Error) => {
         if (!cancelled) {
           setError(err.message)
+          setRetryFailed(true)
           setLoading(false)
         }
       })
@@ -1210,15 +1219,18 @@ export function ConfirmationQueuePage() {
     let delay: number | null = null
     if (idle?.reason === 'max_per_hour') {
       if (idle.retryAt) delay = Math.max(5_000, new Date(idle.retryAt).getTime() - Date.now() + 1_000)
-    } else if (idle?.reason === 'held' || idleWaiting > 0) {
+    } else if (idle?.reason === 'held' || idleWaiting > 0 || retryFailed) {
       delay = IDLE_RETRY_MS
     }
     if (delay == null) return
     const id = window.setTimeout(() => {
-      void loadNext({ announce: true }).catch(() => undefined)
+      void loadNext({ announce: true })
+        .then(() => setRetryFailed(false))
+        .catch(() => setRetryFailed(true))
+        .finally(() => setRetryTick((n) => n + 1))
     }, delay)
     return () => window.clearTimeout(id)
-  }, [token, state?.state, state?.session?.pausedAt, order, idle, idleWaiting, loadNext])
+  }, [token, state?.state, state?.session?.pausedAt, order, idle, idleWaiting, retryFailed, retryTick, loadNext])
 
   useEffect(() => {
     return () => {
@@ -2008,7 +2020,13 @@ export function ConfirmationQueuePage() {
           hasConnectedStore={stats.hasConnectedStore}
           closedLabel={closedLabel}
           busy={busy}
-          onRetry={() => void run(() => loadNext({ announce: true }))}
+          retryFailed={retryFailed}
+          onRetry={() =>
+            void run(async () => {
+              await loadNext({ announce: true })
+              setRetryFailed(false)
+            })
+          }
         />
       ) : (
         <div className="grid min-h-0 flex-1 gap-3 pb-[76px] lg:grid-cols-[11fr_9fr] lg:pb-0">
@@ -3181,6 +3199,7 @@ function QueueIdlePanel({
   hasConnectedStore,
   closedLabel,
   busy,
+  retryFailed,
   onRetry,
 }: {
   idle: QueueIdle | null
@@ -3189,12 +3208,34 @@ function QueueIdlePanel({
   hasConnectedStore: boolean | undefined
   closedLabel: string
   busy: boolean
+  retryFailed: boolean
   onRetry: () => void
 }) {
   const { t } = useI18n()
-  const reason = idle?.reason === 'empty' && waiting > 0 ? 'held' : (idle?.reason ?? (waiting > 0 ? 'held' : 'empty'))
   const shell = cn('flex flex-1 flex-col items-center justify-center rounded-xl border px-6', dt.headerLine, dt.surface)
   const desc = cn('mt-1 max-w-md text-center text-[13px]', dt.secondary)
+  const retryButton = (
+    <Button type="button" variant="outline" className="mt-4" disabled={busy} onClick={onRetry}>
+      <RefreshCw className="size-3.5" />
+      {t('confirmationQueue.retry')}
+    </Button>
+  )
+  // Pas encore de réponse /next (ou dernier appel en échec) : ne jamais afficher « tenu par l’équipe ».
+  if (!idle) {
+    return (
+      <div className={shell}>
+        <Loader2 className="mb-3 size-8 animate-spin text-neutral-400" />
+        <p className={cn('text-[16px] font-semibold', dt.primary)}>{t('confirmationQueue.searching.title')}</p>
+        {retryFailed ? (
+          <>
+            <p className={desc}>{t('confirmationQueue.retryFailed')}</p>
+            {retryButton}
+          </>
+        ) : null}
+      </div>
+    )
+  }
+  const reason = idle.reason
 
   if (reason === 'outside_hours') {
     return (
@@ -3220,10 +3261,8 @@ function QueueIdlePanel({
         <Loader2 className="mb-3 size-8 animate-spin text-neutral-400" />
         <p className={cn('text-[16px] font-semibold', dt.primary)}>{t('confirmationQueue.held.title')}</p>
         <p className={cn(desc, dt.nums)}>{t('confirmationQueue.held.desc', { count: waiting })}</p>
-        <Button type="button" variant="outline" className="mt-4" disabled={busy} onClick={onRetry}>
-          <RefreshCw className="size-3.5" />
-          {t('confirmationQueue.retry')}
-        </Button>
+        {retryFailed ? <p className={desc}>{t('confirmationQueue.retryFailed')}</p> : null}
+        {retryButton}
       </div>
     )
   }

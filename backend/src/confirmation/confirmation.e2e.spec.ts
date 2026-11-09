@@ -294,16 +294,24 @@ describe('Confirmation queue', () => {
     expect((b.body.order as { id: string } | null)?.id).toBe(order.id)
   })
 
-  it('/next vide explique pourquoi : empty, held (verrou téléphone collègue), outside_hours', async () => {
+  it('/next vide explique pourquoi : empty, held (règle de répartition), outside_hours', async () => {
     await call('POST', '/confirmation/session/start', undefined, agentBToken)
     const empty = await call('GET', '/confirmation/next', undefined, agentBToken)
     expect(empty.body).toMatchObject({ order: null, empty: true, reason: 'empty', waiting: 0 })
 
+    // « À revoir » : hors file pour le claim → jamais compté en attente.
+    const review = await seedOrder(tenantId)
+    await prisma.order.update({ where: { id: review.id }, data: { needsReviewAt: new Date() } })
+    const reviewOnly = await call('GET', '/confirmation/next', undefined, agentBToken)
+    expect(reviewOnly.body).toMatchObject({ order: null, empty: true, reason: 'empty', waiting: 0 })
+    await prisma.order.update({ where: { id: review.id }, data: { status: 'CANCELLED' } })
+
+    // Numéro en cours d’appel chez un collègue : rien à servir à B → file vide, pas « en attente ».
     const order = await seedOrder(tenantId)
     const sessionA = await prisma.confirmationSession.create({
       data: { tenantId, agentUserId: agentAId },
     })
-    await prisma.confirmationPhoneLock.create({
+    const phoneLock = await prisma.confirmationPhoneLock.create({
       data: {
         tenantId,
         phoneNormalized: normalizeTnPhone(order.customerPhone),
@@ -312,8 +320,35 @@ describe('Confirmation queue', () => {
         expiresAt: new Date(Date.now() + 60_000),
       },
     })
-    const held = await call('GET', '/confirmation/next', undefined, agentBToken)
-    expect(held.body).toMatchObject({ order: null, empty: true, reason: 'held', waiting: 1 })
+    const busyPhone = await call('GET', '/confirmation/next', undefined, agentBToken)
+    expect(busyPhone.body).toMatchObject({ order: null, empty: true, reason: 'empty', waiting: 0 })
+    await prisma.confirmationPhoneLock.delete({ where: { id: phoneLock.id } })
+
+    // Commande réservée à A par une règle : en file mais pas pour B → held.
+    await prisma.order.update({ where: { id: order.id }, data: { shippingGov: 'Tunis' } })
+    await prisma.tenantConfirmationSettings.update({
+      where: { tenantId },
+      data: { dispatchMode: 'RULES' },
+    })
+    const rule = await prisma.dispatchRule.create({
+      data: {
+        tenantId,
+        name: 'A only Tunis',
+        conditions: { governorate: 'Tunis' },
+        targetType: 'AGENT',
+        targetId: agentAId,
+      },
+    })
+    try {
+      const held = await call('GET', '/confirmation/next', undefined, agentBToken)
+      expect(held.body).toMatchObject({ order: null, empty: true, reason: 'held', waiting: 1 })
+    } finally {
+      await prisma.dispatchRule.delete({ where: { id: rule.id } })
+      await prisma.tenantConfirmationSettings.update({
+        where: { tenantId },
+        data: { dispatchMode: 'SHARED_POOL' },
+      })
+    }
 
     const todayTunis = new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Tunis' }).format(new Date())
     await prisma.tenantConfirmationSettings.update({

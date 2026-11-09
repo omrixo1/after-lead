@@ -544,6 +544,9 @@ export class ConfirmationService {
    */
   private async emptyQueueResult(tenantId: string, agentUserId: string, prefs: ConfirmationPrefs) {
     const waiting = await this.countEligible(tenantId, agentUserId, prefs)
+    if (waiting > 0) {
+      this.logger.warn(`next: ${waiting} eligible but none claimable (tenant=${tenantId} agent=${agentUserId})`)
+    }
     return {
       order: null,
       empty: true as const,
@@ -2199,6 +2202,7 @@ export class ConfirmationService {
       { tenantId },
       { isCod: true },
       { unreachableAt: null },
+      { needsReviewAt: null },
       {
         OR: [
           {
@@ -2259,25 +2263,44 @@ export class ConfirmationService {
     return { AND: and }
   }
 
+  /**
+   * Commandes que le claim peut servir à cet agent : mêmes exclusions que claimOneAtomic
+   * (à revoir, verrou commande, numéro en cours chez un collègue) — sinon « en attente »
+   * annonce des commandes qu’aucun /next ne servira.
+   */
   private async countEligible(
     tenantId: string,
-    _agentUserId: string,
+    agentUserId: string,
     prefs: ConfirmationPrefs,
   ) {
     await this.releaseExpiredLocks()
     const settings = await this.getSettings(tenantId)
-    const locked = await this.prisma.confirmationLock.findMany({
-      where: { expiresAt: { gt: new Date() } },
-      select: { orderId: true },
-    })
-    return this.prisma.order.count({
-      where: this.eligibleWhere(
-        tenantId,
-        prefs,
-        locked.map((l) => l.orderId),
-        settings,
-      ),
-    })
+    const now = new Date()
+    const [locked, phoneLocks] = await Promise.all([
+      this.prisma.confirmationLock.findMany({
+        where: { expiresAt: { gt: now } },
+        select: { orderId: true },
+      }),
+      this.prisma.confirmationPhoneLock.findMany({
+        where: { tenantId, expiresAt: { gt: now }, agentUserId: { not: agentUserId } },
+        select: { phoneNormalized: true },
+      }),
+    ])
+    const where = this.eligibleWhere(
+      tenantId,
+      prefs,
+      locked.map((l) => l.orderId),
+      settings,
+    )
+    const busyPhones = phoneLocks
+      .map((p) => p.phoneNormalized.replace(/\D/g, '').slice(-8))
+      .filter((p) => p.length === 8)
+    if (busyPhones.length) {
+      ;(where.AND as Prisma.OrderWhereInput[]).push({
+        NOT: { OR: busyPhones.map((p) => ({ customerPhone: { endsWith: p } })) },
+      })
+    }
+    return this.prisma.order.count({ where })
   }
 
   private async getPrefs(tenantId: string, agentUserId: string): Promise<ConfirmationPrefs> {
