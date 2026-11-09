@@ -74,7 +74,7 @@
   "pages/products/AvailableInlineEdit.tsx": 5,
   "pages/products/CreateProductDialog.tsx": 1,
   "pages/products/ImportProductsDialog.tsx": 3,
-  "pages/products/InventoryPage.tsx": 55,
+  "pages/products/InventoryPage.tsx": 54,
   "pages/products/ProcurementPages.tsx": 1,
   "pages/products/ProductDetailPage.tsx": 89,
   "pages/products/ProductsPage.tsx": 84,

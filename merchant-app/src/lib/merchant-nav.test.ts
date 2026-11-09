@@ -53,6 +53,7 @@ const KNOWN_APP_ROUTES = [
   '/app/wms/locations',
   '/app/wms/warehouses/:warehouseId/layout',
   '/app/wms/labels',
+  '/app/wms/counts',
   '/app/wms/move',
   '/app/analytics',
   '/app/analytics/:reportPath',
@@ -120,6 +121,8 @@ const DEEP_LINK_WHITELIST = new Set<string>([
   '/app/wms/pick/wave/:waveId/sort',
   '/app/wms/putaway/:taskId',
   '/app/wms/locations',
+  // Ouvert depuis le tiroir Emplacement (« Déplacer »).
+  '/app/wms/move',
   // Designer routes: redirect to Structure unless VITE_WMS_VISUAL_DESIGNER=true.
   '/app/wms/map',
   '/app/wms/layout',

@@ -66,7 +66,8 @@ import { currentAppDateLocale } from '@/lib/date-format'
 type StockFilter = 'all' | 'in' | 'low' | 'out' | 'qc'
 type SortKey = 'available' | 'name' | 'lastMovement'
 
-export function InventoryPage() {
+/** `counts` : même liste, entrée « Comptages & ajustements » (Entrepôt) — action principale = ajuster. */
+export function InventoryPage({ mode = 'inventory' }: { mode?: 'inventory' | 'counts' } = {}) {
   const { token, user } = useAuth()
   const { t } = useI18n()
   const [searchParams] = useSearchParams()
@@ -456,7 +457,9 @@ export function InventoryPage() {
     >
       <div className="mb-3 flex shrink-0 flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className={cn('text-[15px] font-semibold leading-5', dt.primary)}>Inventaire</h1>
+          <h1 className={cn('text-[15px] font-semibold leading-5', dt.primary)}>
+            {mode === 'counts' ? t('nav.warehouse.counts') : 'Inventaire'}
+          </h1>
           <p className={cn('mt-0.5 text-[12px]', dt.secondary)}>
             Source du stock :{' '}
             <span className="rounded-md bg-neutral-200/80 px-1.5 py-0.5 text-[11px] font-semibold text-neutral-800 dark:bg-white/10 dark:text-neutral-200">
@@ -487,7 +490,20 @@ export function InventoryPage() {
               ))}
             </select>
           </label>
-          {canManage && !channelLocked ? (
+          {canManage && !channelLocked && mode === 'counts' ? (
+            <button
+              type="button"
+              className={btnPrimary}
+              onClick={() => {
+                setBulkLines(undefined)
+                setStockOpen('adjust')
+              }}
+            >
+              <SlidersHorizontal className="size-3.5" />
+              {t('products.inventory.countAdjust')}
+            </button>
+          ) : null}
+          {canManage && !channelLocked && mode === 'inventory' ? (
             <button
               type="button"
               className={btnPrimary}

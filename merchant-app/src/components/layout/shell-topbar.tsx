@@ -130,6 +130,7 @@ function buildCrumbs(wmsEnabled: boolean): Crumb[] {
     { prefix: '/app/wms/pack', moduleKey: 'nav.warehouse', pageKey: 'nav.wms.pack', icon: Warehouse },
     { prefix: '/app/wms/labels', moduleKey: 'nav.warehouse', pageKey: 'nav.wms.labels', icon: MapPin },
     { prefix: '/app/wms/move', moduleKey: 'nav.warehouse', pageKey: 'nav.wms.move', icon: Warehouse },
+    { prefix: '/app/wms/counts', moduleKey: 'nav.warehouse', pageKey: 'nav.warehouse.counts', icon: Warehouse },
     { prefix: '/app/products', moduleKey: 'nav.products', pageKey: 'nav.products.catalog', icon: Package },
     {
       prefix: '/app/analytics/commandes',

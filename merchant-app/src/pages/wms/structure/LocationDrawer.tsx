@@ -118,7 +118,7 @@ export function LocationDrawer({
                   </Link>
                 </Button>
                 <Button asChild size="sm" variant="secondary">
-                  <Link to={`/app/wms/move?${new URLSearchParams({ from: loc!.code, mode: 'count' })}`}>
+                  <Link to="/app/wms/counts">
                     <ClipboardCheck className="size-3.5" />
                     {t('wms.structure.drawer.count')}
                   </Link>

@@ -200,9 +200,9 @@ export const WAREHOUSE_NAV: MerchantNavItem[] = [
   },
   {
     id: 'warehouse.counts',
-    to: '/app/wms/move',
+    to: '/app/wms/counts',
     labelKey: 'nav.warehouse.counts',
-    viewPermission: 'wms.move',
+    viewPermission: 'wms.counts',
     requireWms: true,
   },
   {

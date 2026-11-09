@@ -1017,6 +1017,16 @@ const router = createBrowserRouter([
                 ),
               },
               {
+                path: 'wms/counts',
+                element: (
+                  <PermissionGate anyOf={['wms.counts', 'inventory.adjust']}>
+                    <LazyOutlet fallback={inventoryFallback}>
+                      <InventoryPage mode="counts" />
+                    </LazyOutlet>
+                  </PermissionGate>
+                ),
+              },
+              {
                 path: 'wms/move',
                 element: (
                   <PermissionGate anyOf={['inventory.view', 'inventory.adjust']}>
