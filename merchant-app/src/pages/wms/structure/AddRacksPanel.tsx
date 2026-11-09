@@ -29,7 +29,8 @@ import { createRacks, previewRacks, type RacksInput, type WarehouseStructure } f
 
 import { RACK_TYPE_META, structureErrorMessage, useDebounced } from './structure-utils'
 
-export type RackPrefill = { areaId: string | null; aisle: string; nonce: number }
+/** `aisle` set = "add racks to this aisle" (starts at 1 rack); omitted = only pick the zone. */
+export type RackPrefill = { areaId: string | null; aisle?: string; nonce: number }
 
 const NO_ZONE = '__none__'
 const LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'
@@ -72,6 +73,7 @@ export const AddRacksPanel = forwardRef<HTMLDivElement, Props>(function AddRacks
   useEffect(() => {
     if (!prefill) return
     setAreaId(prefill.areaId ?? NO_ZONE)
+    if (prefill.aisle === undefined) return
     setAisle(prefill.aisle)
     setRackCount('1')
   }, [prefill])
@@ -233,7 +235,7 @@ export const AddRacksPanel = forwardRef<HTMLDivElement, Props>(function AddRacks
             </div>
           </div>
 
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
+          <div className="grid grid-cols-2 items-end gap-3 sm:grid-cols-5">
             <div className="space-y-1.5">
               <Label htmlFor="rack-aisle" className="text-[12px] text-neutral-600 dark:text-neutral-300">
                 {t('wms.structure.form.aisle')}

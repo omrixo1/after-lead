@@ -105,7 +105,9 @@ export function WmsStructurePage() {
       case 'zoneCreate': {
         const z = await createStructureZone(token, warehouseId, value)
         toast.success(t('wms.structure.zone.created', { name: z.name }))
-        break
+        if (scope) await qc.invalidateQueries({ queryKey: queryKeys.wms.all(scope) })
+        setPrefill({ areaId: z.id, nonce: Date.now() })
+        return
       }
       case 'zoneRename':
         await renameStructureZone(token, warehouseId, prompt.areaId, value)

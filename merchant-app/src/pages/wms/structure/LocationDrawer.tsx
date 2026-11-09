@@ -100,10 +100,10 @@ export function LocationDrawer({
           <>
             <SheetHeader className="border-b border-neutral-200 p-5 dark:border-white/[0.08]">
               <SheetTitle className="font-mono text-[18px]">{loc!.code}</SheetTitle>
-              <SheetDescription className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                {loc!.areaName ? <span>{loc!.areaName}</span> : null}
-                {loc!.rackType ? <span>· {t(RACK_TYPE_META[loc!.rackType].label)}</span> : null}
-                {position ? <span>· {position}</span> : null}
+              <SheetDescription>
+                {[loc!.areaName, loc!.rackType ? t(RACK_TYPE_META[loc!.rackType].label) : null, position]
+                  .filter(Boolean)
+                  .join(' · ')}
               </SheetDescription>
             </SheetHeader>
 

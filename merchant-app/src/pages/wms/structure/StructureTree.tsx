@@ -50,7 +50,7 @@ function Row({
   return (
     <div
       className={cn(
-        'group grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-3 border-b border-neutral-100 py-2 pe-2 transition-colors last:border-b-0 hover:bg-neutral-50 dark:border-white/[0.06] dark:hover:bg-white/[0.03] sm:grid-cols-[minmax(0,1fr)_140px_150px_36px]',
+        'group grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-3 border-b border-neutral-100 py-2 pe-2 transition-colors last:border-b-0 hover:bg-neutral-50 dark:border-white/[0.06] dark:hover:bg-white/[0.03] sm:grid-cols-[minmax(0,1fr)_220px_150px_36px]',
       )}
       style={{ paddingInlineStart: 12 + depth * 20 }}
     >
@@ -59,7 +59,7 @@ function Row({
         variant="ghost"
         size="sm"
         onClick={onToggle}
-        className="h-auto min-w-0 justify-start gap-2 px-0 text-start hover:bg-transparent dark:hover:bg-transparent"
+        className="h-auto min-w-0 justify-start gap-2 px-0 text-start hover:bg-transparent aria-expanded:bg-transparent dark:hover:bg-transparent dark:aria-expanded:bg-transparent"
         aria-expanded={onToggle ? open : undefined}
       >
         {onToggle ? (

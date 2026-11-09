@@ -203,7 +203,7 @@ export function WmsStructureLocationsPage() {
           searchPlaceholder={t('wms.structure.locations.search')}
           filterCount={filterCount}
           trailing={
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="flex shrink-0 flex-wrap items-center gap-2">
               <Select
                 value={areaId}
                 onValueChange={(v) => {
@@ -211,7 +211,7 @@ export function WmsStructureLocationsPage() {
                   setFilterParam('zone', v)
                 }}
               >
-                <SelectTrigger size="sm" className="h-10 min-w-36" aria-label={t('wms.structure.col.zone')}>
+                <SelectTrigger size="sm" className="h-10 w-40" aria-label={t('wms.structure.col.zone')}>
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -231,7 +231,7 @@ export function WmsStructureLocationsPage() {
                   setFilterParam('aisle', v)
                 }}
               >
-                <SelectTrigger size="sm" className="h-10 min-w-28" aria-label={t('wms.structure.form.aisle')}>
+                <SelectTrigger size="sm" className="h-10 w-36" aria-label={t('wms.structure.form.aisle')}>
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>

@@ -28,7 +28,7 @@ export const WMS_STRUCTURE_I18N = {
     'wms.structure.form.capacityNone': 'Sans limite',
     'wms.structure.form.help':
       'Niveau 1 = le plus bas. Capacité en unités ; laissez vide pour ne pas limiter.',
-    'wms.structure.form.created': '{n} emplacements créés ({first} … {last})',
+    'wms.structure.form.created': '{n} emplacements créés (\u2066{first} … {last}\u2069)',
 
     'wms.structure.rackType.SHELVING': 'Étagère',
     'wms.structure.rackType.SHELVING.hint': 'Petits articles, cartons',
@@ -40,7 +40,7 @@ export const WMS_STRUCTURE_I18N = {
     'wms.structure.rackType.BIN_WALL.hint': 'Beaucoup de petits bacs',
 
     'wms.structure.preview.title': 'Aperçu',
-    'wms.structure.preview.summary': '{n} emplacements : {first} … {last}',
+    'wms.structure.preview.summary': '{n} emplacements : \u2066{first} … {last}\u2069',
     'wms.structure.preview.racks': 'Allée {aisle}, racks {from} à {to}',
     'wms.structure.preview.more': '+ {n} autres',
     'wms.structure.preview.conflicts': 'Ces codes existent déjà : {codes}. Changez l’allée ou la règle de nommage.',
@@ -228,7 +228,7 @@ export const WMS_STRUCTURE_I18N = {
     'wms.structure.form.capacity': 'Capacity / bin',
     'wms.structure.form.capacityNone': 'No limit',
     'wms.structure.form.help': 'Level 1 = the lowest. Capacity in units; leave empty for no limit.',
-    'wms.structure.form.created': '{n} locations created ({first} … {last})',
+    'wms.structure.form.created': '{n} locations created (\u2066{first} … {last}\u2069)',
 
     'wms.structure.rackType.SHELVING': 'Shelving',
     'wms.structure.rackType.SHELVING.hint': 'Small items, cartons',
@@ -240,7 +240,7 @@ export const WMS_STRUCTURE_I18N = {
     'wms.structure.rackType.BIN_WALL.hint': 'Many small bins',
 
     'wms.structure.preview.title': 'Preview',
-    'wms.structure.preview.summary': '{n} locations: {first} … {last}',
+    'wms.structure.preview.summary': '{n} locations: \u2066{first} … {last}\u2069',
     'wms.structure.preview.racks': 'Aisle {aisle}, racks {from} to {to}',
     'wms.structure.preview.more': '+ {n} more',
     'wms.structure.preview.conflicts': 'These codes already exist: {codes}. Change the aisle or the naming rule.',
@@ -425,7 +425,7 @@ export const WMS_STRUCTURE_I18N = {
     'wms.structure.form.capacity': 'السعة / خانة',
     'wms.structure.form.capacityNone': 'بلا حد',
     'wms.structure.form.help': 'المستوى 1 = الأسفل. السعة بالوحدات؛ اتركها فارغة لعدم التحديد.',
-    'wms.structure.form.created': 'تم إنشاء {n} موقعًا ({first} … {last})',
+    'wms.structure.form.created': 'تم إنشاء {n} موقعًا (\u2066{first} … {last}\u2069)',
 
     'wms.structure.rackType.SHELVING': 'رفوف',
     'wms.structure.rackType.SHELVING.hint': 'منتجات صغيرة، كراتين',
@@ -437,7 +437,7 @@ export const WMS_STRUCTURE_I18N = {
     'wms.structure.rackType.BIN_WALL.hint': 'صناديق صغيرة كثيرة',
 
     'wms.structure.preview.title': 'معاينة',
-    'wms.structure.preview.summary': '{n} موقعًا: {first} … {last}',
+    'wms.structure.preview.summary': '{n} موقعًا: \u2066{first} … {last}\u2069',
     'wms.structure.preview.racks': 'الممر {aisle}، الرفوف من {from} إلى {to}',
     'wms.structure.preview.more': '+ {n} أخرى',
     'wms.structure.preview.conflicts': 'هذه الرموز موجودة مسبقًا: {codes}. غيّر الممر أو قاعدة التسمية.',
