@@ -160,6 +160,36 @@ describe('WmsStructureService (DB)', () => {
     await expect(service.renameArea(tenantId, warehouseId, other.id, 'STOCKAGE')).rejects.toThrow(/ZONE_EXISTS/)
   })
 
+  it('creates new storage types and sets area flags without clearing them', async () => {
+    const zone = await service.createArea(tenantId, warehouseId, 'Froid')
+    await service.createRacks(tenantId, warehouseId, {
+      areaId: zone.id,
+      rackType: 'COLD_STORAGE',
+      aisle: 'F',
+      rackCount: 1,
+      levels: 2,
+      binsPerLevel: 2,
+      areaFlags: { temperatureControlled: true },
+    })
+    await service.createRacks(tenantId, warehouseId, {
+      areaId: zone.id,
+      rackType: 'CLOTHING_RAIL',
+      aisle: 'F',
+      rackCount: 1,
+      levels: 1,
+      binsPerLevel: 3,
+      areaFlags: { temperatureControlled: false, secure: true },
+    })
+    const tree = await service.getStructure(tenantId, warehouseId)
+    expect(tree.areas.find((a) => a.id === zone.id)).toMatchObject({
+      temperatureControlled: true,
+      secure: true,
+      returnsArea: false,
+    })
+    const racks = tree.zones.find((z) => z.areaId === zone.id)!.aisles[0]!.racks
+    expect(racks.map((r) => r.rackType)).toEqual(['COLD_STORAGE', 'CLOTHING_RAIL'])
+  })
+
   describe('places created outside the structure', () => {
     const legacy = ['A-A-01-A-1', 'A-A-01-A-2', 'OLD-SPOT']
     const ids = new Map<string, string>()

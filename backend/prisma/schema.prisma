@@ -1924,6 +1924,12 @@ enum WarehouseRackType {
   PALLET_RACK
   FLOOR_AREA
   BIN_WALL
+  CLOTHING_RAIL
+  DRAWER_CABINET
+  COLD_STORAGE
+  SECURE_CAGE
+  RETURNS_AREA
+  CUSTOM
 }
 
 /// Zone libre de la page Structure (ex. Stockage, Réserve, Retours). Distincte de WarehouseZone (types opérationnels).
@@ -1935,6 +1941,10 @@ model WarehouseArea {
   name        String
   sortOrder   Int       @default(0)
   active      Boolean   @default(true)
+  /// Indicateurs optionnels posés par l’assistant « Ajouter des étagères ».
+  temperatureControlled Boolean @default(false)
+  secure                Boolean @default(false)
+  returnsArea           Boolean @default(false)
   createdAt   DateTime  @default(now())
   updatedAt   DateTime  @updatedAt
   slots       WarehouseLocationSlot[]

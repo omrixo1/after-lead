@@ -1,5 +1,5 @@
 import { useEffect, useState, useSyncExternalStore, type ComponentType } from 'react'
-import { Boxes, Grid3x3, Layers, Square } from 'lucide-react'
+import { Archive, Boxes, Grid3x3, Layers, Lock, Shapes, Shirt, Snowflake, Square, Undo2 } from 'lucide-react'
 import type { StructureBinFill, StructureRowFill, WarehouseRackType } from '@afterlead/shared'
 import { toast } from '@afterlead/ui'
 
@@ -45,6 +45,32 @@ export const RACK_TYPE_META: Record<
     hint: 'wms.structure.rackType.FLOOR_AREA.hint',
   },
   BIN_WALL: { icon: Grid3x3, label: 'wms.structure.rackType.BIN_WALL', hint: 'wms.structure.rackType.BIN_WALL.hint' },
+  CLOTHING_RAIL: {
+    icon: Shirt,
+    label: 'wms.structure.rackType.CLOTHING_RAIL',
+    hint: 'wms.structure.rackType.CLOTHING_RAIL.hint',
+  },
+  DRAWER_CABINET: {
+    icon: Archive,
+    label: 'wms.structure.rackType.DRAWER_CABINET',
+    hint: 'wms.structure.rackType.DRAWER_CABINET.hint',
+  },
+  COLD_STORAGE: {
+    icon: Snowflake,
+    label: 'wms.structure.rackType.COLD_STORAGE',
+    hint: 'wms.structure.rackType.COLD_STORAGE.hint',
+  },
+  SECURE_CAGE: {
+    icon: Lock,
+    label: 'wms.structure.rackType.SECURE_CAGE',
+    hint: 'wms.structure.rackType.SECURE_CAGE.hint',
+  },
+  RETURNS_AREA: {
+    icon: Undo2,
+    label: 'wms.structure.rackType.RETURNS_AREA',
+    hint: 'wms.structure.rackType.RETURNS_AREA.hint',
+  },
+  CUSTOM: { icon: Shapes, label: 'wms.structure.rackType.CUSTOM', hint: 'wms.structure.rackType.CUSTOM.hint' },
 }
 
 export const FILL_BAR: Record<StructureRowFill | 'over', string> = {

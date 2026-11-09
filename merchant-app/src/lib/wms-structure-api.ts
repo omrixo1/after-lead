@@ -42,7 +42,8 @@ export type StructureZone = {
   stats: StructureRowStats
   aisles: StructureAisle[]
 }
-export type StructureArea = { id: string; name: string; sortOrder: number; existing?: boolean }
+export type AreaFlags = { temperatureControlled?: boolean; secure?: boolean; returnsArea?: boolean }
+export type StructureArea = AreaFlags & { id: string; name: string; sortOrder: number; existing?: boolean }
 
 export type WarehouseStructure = {
   warehouse: { id: string; name: string }
@@ -110,6 +111,7 @@ export type RacksInput = {
   levels: number
   binsPerLevel: number
   capacity?: number | null
+  areaFlags?: AreaFlags
 }
 
 export type RacksPreview = {

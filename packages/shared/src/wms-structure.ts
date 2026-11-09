@@ -3,13 +3,29 @@
  * Pure helpers shared by the API, the web app and the staff app.
  */
 
-export type WarehouseRackType = 'SHELVING' | 'PALLET_RACK' | 'FLOOR_AREA' | 'BIN_WALL'
+export type WarehouseRackType =
+  | 'SHELVING'
+  | 'PALLET_RACK'
+  | 'FLOOR_AREA'
+  | 'BIN_WALL'
+  | 'CLOTHING_RAIL'
+  | 'DRAWER_CABINET'
+  | 'COLD_STORAGE'
+  | 'SECURE_CAGE'
+  | 'RETURNS_AREA'
+  | 'CUSTOM'
 
 export const WAREHOUSE_RACK_TYPES: readonly WarehouseRackType[] = [
   'SHELVING',
   'PALLET_RACK',
   'FLOOR_AREA',
   'BIN_WALL',
+  'CLOTHING_RAIL',
+  'DRAWER_CABINET',
+  'COLD_STORAGE',
+  'SECURE_CAGE',
+  'RETURNS_AREA',
+  'CUSTOM',
 ]
 
 export const DEFAULT_STRUCTURE_NAMING_RULE = '{aisle}-{rack}-{level}-{bin}'

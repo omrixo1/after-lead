@@ -10,7 +10,12 @@ import { SkipTenantCheck } from '../common/decorators/skip-tenant.decorator'
 import { TenantRoles } from '../common/decorators/tenant-roles.decorator'
 import { TenantRoleGuard } from '../common/guards/tenant-role.guard'
 import { TenantContextService } from '../common/tenant/tenant-context.service'
-import { WmsStructureService, type DeactivateScope, type OrganizeInput } from './wms-structure.service'
+import {
+  WmsStructureService,
+  type AreaFlags,
+  type DeactivateScope,
+  type OrganizeInput,
+} from './wms-structure.service'
 
 type AuthedRequest = Request & { user: JwtPayloadUser }
 
@@ -30,6 +35,7 @@ type RacksBody = {
   levels: number
   binsPerLevel: number
   capacity?: number | null
+  areaFlags?: AreaFlags
 }
 
 /** Structure WMS (formulaires) : zones, racks, niveaux, casiers + table des emplacements. */

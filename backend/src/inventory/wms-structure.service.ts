@@ -66,6 +66,9 @@ export type OrganizeProblem =
   | 'DUPLICATE'
   | 'CODE_TAKEN'
 
+export type AreaFlags = { temperatureControlled?: boolean; secure?: boolean; returnsArea?: boolean }
+const AREA_FLAG_KEYS = ['temperatureControlled', 'secure', 'returnsArea'] as const
+
 export type RowStatsDto = StructureRowStats & { fill: StructureRowFill; percent: number }
 
 export type StructureBinDto = {
@@ -234,7 +237,7 @@ export class WmsStructureService {
       this.prisma.warehouseArea.findMany({
         where: { tenantId, warehouseId, active: true },
         orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }],
-        select: { id: true, name: true, sortOrder: true },
+        select: { id: true, name: true, sortOrder: true, temperatureControlled: true, secure: true, returnsArea: true },
       }),
       this.loadSlots(tenantId, warehouseId, true),
       this.prisma.warehouseLocation.findMany({
@@ -558,6 +561,7 @@ export class WmsStructureService {
       levels: number
       binsPerLevel: number
       capacity?: number | null
+      areaFlags?: AreaFlags
     },
     actorUserId?: string,
   ) {
@@ -567,6 +571,10 @@ export class WmsStructureService {
       rackType: plan.rackType,
       capacity: input.capacity ?? null,
     })
+    const flags = Object.fromEntries(AREA_FLAG_KEYS.filter((k) => input.areaFlags?.[k] === true).map((k) => [k, true]))
+    if (plan.areaId && Object.keys(flags).length) {
+      await this.prisma.warehouseArea.updateMany({ where: { id: plan.areaId, tenantId, warehouseId }, data: flags })
+    }
     await this.log(
       tenantId,
       actorUserId,

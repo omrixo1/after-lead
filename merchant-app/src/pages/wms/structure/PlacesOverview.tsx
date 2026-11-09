@@ -1,13 +1,36 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Archive, ChevronDown, Inbox, Package, Shuffle } from 'lucide-react'
+import { Archive, ChevronDown, Inbox, Lock, Package, Shuffle, Thermometer, Undo2 } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
 import { useI18n } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
-import type { UnorganizedPlace, WarehouseStructure } from '@/lib/wms-structure-api'
+import type { StructureArea, UnorganizedPlace, WarehouseStructure } from '@/lib/wms-structure-api'
 
 const PREVIEW_ROWS = 6
+
+const FLAG_ICONS = [
+  { key: 'temperatureControlled', icon: Thermometer, tone: 'text-cyan-600 dark:text-cyan-400' },
+  { key: 'secure', icon: Lock, tone: 'text-slate-600 dark:text-slate-300' },
+  { key: 'returnsArea', icon: Undo2, tone: 'text-rose-600 dark:text-rose-400' },
+] as const
+
+/** Small icons for the optional zone flags set by the "Add shelves" assistant. */
+export function AreaFlagIcons({ area }: { area: StructureArea }) {
+  const { t } = useI18n()
+  const on = FLAG_ICONS.filter((f) => area[f.key])
+  if (!on.length) return null
+  return (
+    <span className="inline-flex items-center gap-1">
+      {on.map(({ key, icon: Icon, tone }) => (
+        <span key={key} title={t(`wms.shelves.wiz.flag.${key}`)} className="inline-flex">
+          <Icon className={cn('size-3.5', tone)} aria-hidden />
+          <span className="sr-only">{t(`wms.shelves.wiz.flag.${key}`)}</span>
+        </span>
+      ))}
+    </span>
+  )
+}
 
 const CARD = 'flex flex-col gap-4 rounded-2xl border border-neutral-200 bg-white p-5 dark:border-white/[0.08] dark:bg-neutral-900'
 

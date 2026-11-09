@@ -54,7 +54,7 @@ import { DeactivateFlow, type DeactivateRequest } from './DeactivateFlow'
 import { LocationDrawer } from './LocationDrawer'
 import { NamingRuleDialog } from './NamingRuleEditor'
 import { OrganizeSheet } from './OrganizeSheet'
-import { GeneralStockCard, UnorganizedCard } from './PlacesOverview'
+import { AreaFlagIcons, GeneralStockCard, UnorganizedCard } from './PlacesOverview'
 import { PrintLabelsDialog, type PrintRequest } from './PrintLabelsDialog'
 import { FillLegend, ShelfIllustration } from './shelf-visual'
 import { PromptDialog } from './structure-ui'
@@ -433,11 +433,15 @@ export function WmsStructurePage() {
 
           {structure.zones.map((zone) => {
             const zoneName = zone.name ?? t('wms.structure.zone.none')
+            const area = zone.areaId ? structure.areas.find((a) => a.id === zone.areaId) : undefined
             return (
               <section key={zone.areaId ?? 'none'} className="space-y-3">
                 {showZones ? (
                   <div className="flex items-center justify-between gap-3">
-                    <h2 className="text-[15px] font-semibold">{zoneName}</h2>
+                    <h2 className="flex items-center gap-2 text-[15px] font-semibold">
+                      {zoneName}
+                      {area ? <AreaFlagIcons area={area} /> : null}
+                    </h2>
                     <RowActions label={zoneName}>
                       {canEdit ? (
                         <DropdownMenuItem onSelect={() => openWizard(undefined, zone.name ?? undefined)}>
