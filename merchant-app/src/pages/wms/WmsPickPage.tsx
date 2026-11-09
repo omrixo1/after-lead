@@ -16,6 +16,7 @@ import {
   type WmsPickTaskLine,
 } from '@/lib/inventory-api'
 import { cn } from '@/lib/utils'
+import { wmsTaskStatusLabel } from '@/lib/wms-task-status'
 
 /**
  * PWA préparation (picking) — écran tactile mobile.
@@ -33,7 +34,7 @@ export function WmsPickPage() {
   const [error, setError] = useState<string | null>(null)
   const [scan, setScan] = useState('')
   const [shortLine, setShortLine] = useState<WmsPickTaskLine | null>(null)
-  const [shortReason, setShortReason] = useState('Rupture')
+  const [shortReason, setShortReason] = useState(() => t('wms.pack.missing.rupture'))
 
   const reloadList = useCallback(async () => {
     if (!token) return
@@ -42,11 +43,11 @@ export function WmsPickPage() {
       setTasks(await fetchWmsPickTasks(token, { mine: true }))
       setError(null)
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Erreur chargement')
+      setError(e instanceof Error ? e.message : t('wms.st.err.load'))
     } finally {
       setLoading(false)
     }
-  }, [token])
+  }, [token, t])
 
   const reloadTask = useCallback(async () => {
     if (!token || !taskId) return
@@ -55,11 +56,11 @@ export function WmsPickPage() {
       setTask(await fetchWmsPickTask(token, taskId))
       setError(null)
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Erreur tâche')
+      setError(e instanceof Error ? e.message : t('wms.st.err.load'))
     } finally {
       setLoading(false)
     }
-  }, [token, taskId])
+  }, [token, taskId, t])
 
   useEffect(() => {
     if (taskId) void reloadTask()
@@ -76,7 +77,7 @@ export function WmsPickPage() {
       await confirmWmsPickLine(token, task.id, line.id, take)
       await reloadTask()
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Échec confirmation')
+      setError(e instanceof Error ? e.message : t('wms.st.err.confirm'))
     } finally {
       setBusy(null)
     }
@@ -90,7 +91,7 @@ export function WmsPickPage() {
       setShortLine(null)
       await reloadTask()
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Échec short')
+      setError(e instanceof Error ? e.message : t('wms.st.pick.shortFailed'))
     } finally {
       setBusy(null)
     }
@@ -107,7 +108,7 @@ export function WmsPickPage() {
       nextLine.variant?.sku?.toUpperCase() === q
     setScan('')
     if (locOk || varOk) await confirm(nextLine)
-    else setError('Code ne correspond pas à la ligne en cours')
+    else setError(t('wms.st.pick.codeMismatch'))
   }
 
   const waveIds = [...new Set(tasks.map((t) => t.waveId).filter(Boolean))] as string[]
@@ -142,15 +143,15 @@ export function WmsPickPage() {
         <div className="flex flex-col gap-3">
           {waveIds.length > 0 ? (
             <div className="rounded-lg border bg-muted/30 px-3 py-2 text-sm">
-              <p className="text-xs text-muted-foreground">Vagues ouvertes</p>
+              <p className="text-xs text-muted-foreground">{t('wms.st.pick.openWaves')}</p>
               <ul className="mt-1 space-y-1">
                 {waveIds.map((wid) => (
                   <li key={wid} className="flex gap-2">
                     <Link className="underline" to={`/app/wms/pick/wave/${wid}`}>
-                      Consolider {wid.slice(-6)}
+                      {t('wms.st.pick.consolidate', { id: wid.slice(-6) })}
                     </Link>
                     <Link className="underline" to={`/app/wms/pick/wave/${wid}/sort`}>
-                      Tri → commande
+                      {t('wms.st.wave.sort')}
                     </Link>
                   </li>
                 ))}
@@ -160,22 +161,22 @@ export function WmsPickPage() {
           <ul className="flex flex-col gap-2">
             {tasks.length === 0 ? (
               <li className="rounded-lg border border-dashed px-4 py-8 text-center text-sm text-muted-foreground">
-                Aucune tâche ouverte. « Envoyer en préparation » crée les tâches automatiquement.
+                {t('wms.st.pick.empty')}
               </li>
             ) : (
-              tasks.map((t) => (
-                <li key={t.id}>
+              tasks.map((row) => (
+                <li key={row.id}>
                   <Link
-                    to={`/app/wms/pick/${t.id}`}
+                    to={`/app/wms/pick/${row.id}`}
                     className="flex items-center justify-between rounded-lg border bg-card px-4 py-3 text-sm shadow-sm"
                   >
                     <span>
-                      {t.orderId ? `Commande ${t.orderId.slice(-6)}` : t.id.slice(-6)}
-                      <span className="ml-2 text-muted-foreground">{t.status}</span>
+                      {row.orderId ? t('wms.st.order', { ref: row.orderId.slice(-6) }) : row.id.slice(-6)}
+                      <span className="ms-2 text-muted-foreground">{wmsTaskStatusLabel(t, row.status)}</span>
                     </span>
                     <span className="text-muted-foreground">
-                      {t.lines?.filter((l) => l.qtyPicked >= l.qtyExpected).length ?? 0}/
-                      {t.lines?.length ?? 0}
+                      {row.lines?.filter((l) => l.qtyPicked >= l.qtyExpected).length ?? 0}/
+                      {row.lines?.length ?? 0}
                     </span>
                   </Link>
                 </li>
@@ -187,7 +188,7 @@ export function WmsPickPage() {
         <div className="flex flex-1 flex-col gap-4">
           {shortLine ? (
             <div className="rounded-xl border border-amber-500/40 bg-amber-500/10 p-4 shadow-sm">
-              <p className="font-medium">Short pick — que faire ?</p>
+              <p className="font-medium">{t('wms.st.pick.shortTitle')}</p>
               <p className="mt-1 text-sm text-muted-foreground">
                 {shortLine.variant?.title ?? shortLine.variantId} @ {shortLine.location?.code}
               </p>
@@ -195,7 +196,7 @@ export function WmsPickPage() {
                 className="mt-3 h-10 w-full rounded-md border bg-background px-3 text-sm"
                 value={shortReason}
                 onChange={(e) => setShortReason(e.target.value)}
-                placeholder="Motif"
+                placeholder={t('wms.st.pick.shortReason')}
               />
               <div className="mt-3 flex flex-col gap-2">
                 <Button
@@ -212,7 +213,7 @@ export function WmsPickPage() {
                   {t('wms.short.partialShip')}
                 </Button>
                 <Button variant="ghost" onClick={() => setShortLine(null)}>
-                  Annuler
+                  {t('common.cancel')}
                 </Button>
               </div>
             </div>
@@ -246,7 +247,7 @@ export function WmsPickPage() {
                   <ScanBarcode className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
                   <input
                     className="h-11 w-full rounded-md border bg-background pl-9 pr-3 text-base"
-                    placeholder="Scanner…"
+                    placeholder={t('wms.st.scan')}
                     value={scan}
                     onChange={(e) => setScan(e.target.value)}
                     onKeyDown={(e) => {
@@ -267,26 +268,26 @@ export function WmsPickPage() {
                   ) : (
                     <Check className="size-4" />
                   )}
-                  Confirmer
+                  {t('wms.st.confirm')}
                 </Button>
                 <Button
                   variant="outline"
                   disabled={busy === nextLine.id}
                   onClick={() => {
-                    setShortReason('Rupture')
+                    setShortReason(t('wms.pack.missing.rupture'))
                     setShortLine(nextLine)
                   }}
                 >
-                  Short
+                  {t('wms.st.pick.short')}
                 </Button>
               </div>
             </div>
           ) : (
             <div className="rounded-xl border border-dashed px-4 py-10 text-center">
               <Check className="mx-auto size-8 text-emerald-600" />
-              <p className="mt-2 font-medium">Tâche terminée</p>
+              <p className="mt-2 font-medium">{t('wms.st.pick.done')}</p>
               <Button asChild className="mt-4" variant="secondary">
-                <Link to="/app/wms/pick">Retour liste</Link>
+                <Link to="/app/wms/pick">{t('wms.st.backToList')}</Link>
               </Button>
             </div>
           )}

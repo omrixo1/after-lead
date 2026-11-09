@@ -14,6 +14,7 @@ import {
   type WmsPutawayTask,
 } from '@/lib/inventory-api'
 import { cn } from '@/lib/utils'
+import { putawaySourceLabel, wmsTaskStatusLabel } from '@/lib/wms-task-status'
 
 type TaskDetail = WmsPutawayTask & {
   lines: Array<
@@ -49,28 +50,28 @@ export function WmsPutawayPage() {
       setTasks(await fetchWmsPutawayTasks(token))
       setError(null)
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Erreur')
+      setError(e instanceof Error ? e.message : t('wms.st.err.load'))
     } finally {
       setLoading(false)
     }
-  }, [token])
+  }, [token, t])
 
   const reloadTask = useCallback(async () => {
     if (!token || !taskId) return
     setLoading(true)
     try {
-      const t = (await fetchWmsPutawayTask(token, taskId)) as TaskDetail
-      setTask(t)
+      const detail = (await fetchWmsPutawayTask(token, taskId)) as TaskDetail
+      setTask(detail)
       setLocOk(false)
       setLocScan('')
       setProdScan('')
       setError(null)
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Erreur')
+      setError(e instanceof Error ? e.message : t('wms.st.err.load'))
     } finally {
       setLoading(false)
     }
-  }, [token, taskId])
+  }, [token, taskId, t])
 
   useEffect(() => {
     if (taskId) void reloadTask()
@@ -90,7 +91,7 @@ export function WmsPutawayPage() {
       setProdScan('')
       setQty(1)
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Échec')
+      setError(e instanceof Error ? e.message : t('wms.st.err.confirm'))
     } finally {
       setBusy(false)
     }
@@ -126,21 +127,21 @@ export function WmsPutawayPage() {
         <ul className="flex flex-col gap-2">
           {tasks.length === 0 ? (
             <li className="rounded-lg border border-dashed px-4 py-8 text-center text-sm text-muted-foreground">
-              Aucune tâche de rangement ouverte.
+              {t('wms.st.putaway.empty')}
             </li>
           ) : (
-            tasks.map((t) => (
-              <li key={t.id}>
+            tasks.map((row) => (
+              <li key={row.id}>
                 <Link
-                  to={`/app/wms/putaway/${t.id}`}
+                  to={`/app/wms/putaway/${row.id}`}
                   className="flex items-center justify-between rounded-lg border bg-card px-4 py-3 text-sm shadow-sm"
                 >
                   <span>
-                    {t.sourceType ?? 'Rangement'}
-                    <span className="ml-2 text-muted-foreground">{t.status}</span>
+                    {putawaySourceLabel(t, row.sourceType)}
+                    <span className="ms-2 text-muted-foreground">{wmsTaskStatusLabel(t, row.status)}</span>
                   </span>
                   <span className="text-muted-foreground">
-                    {t.lines.filter((l) => l.qtyPutaway >= l.qtyExpected).length}/{t.lines.length}
+                    {row.lines.filter((l) => l.qtyPutaway >= l.qtyExpected).length}/{row.lines.length}
                   </span>
                 </Link>
               </li>
@@ -151,13 +152,15 @@ export function WmsPutawayPage() {
         <div className="flex flex-1 flex-col gap-4">
           <div className="rounded-xl border bg-card p-4 shadow-sm">
             <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
-              Suggestion
+              {t('wms.st.putaway.suggestion')}
             </p>
             <p className="mt-1 font-mono text-2xl font-semibold">{suggestedCode ?? '—'}</p>
             <p className="mt-3 text-sm font-medium">{nextLine.variant?.title ?? nextLine.variantId}</p>
             <p className="text-xs text-muted-foreground">
-              Depuis {nextLine.fromLocation?.code ?? 'RECV-IN'} · reste{' '}
-              {nextLine.qtyExpected - nextLine.qtyPutaway}
+              {t('wms.st.putaway.fromRemaining', {
+                from: nextLine.fromLocation?.code ?? 'RECV-IN',
+                n: nextLine.qtyExpected - nextLine.qtyPutaway,
+              })}
             </p>
 
             {!locOk ? (
@@ -165,7 +168,7 @@ export function WmsPutawayPage() {
                 <ScanBarcode className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
                 <input
                   className="h-11 w-full rounded-md border bg-background pl-9 pr-3 text-base"
-                  placeholder="Scanner emplacement…"
+                  placeholder={t('wms.st.scanLocation')}
                   value={locScan}
                   autoFocus
                   onChange={(e) => setLocScan(e.target.value)}
@@ -175,7 +178,7 @@ export function WmsPutawayPage() {
                     if (suggestedCode && q === suggestedCode.toUpperCase()) {
                       setLocOk(true)
                       setError(null)
-                    } else setError('Emplacement incorrect — scannez la suggestion')
+                    } else setError(t('wms.st.putaway.wrongLocation'))
                   }}
                 />
               </div>
@@ -185,7 +188,7 @@ export function WmsPutawayPage() {
                   <ScanBarcode className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
                   <input
                     className="h-11 w-full rounded-md border bg-background pl-9 pr-3 text-base"
-                    placeholder="Scanner produit…"
+                    placeholder={t('wms.st.scanProduct')}
                     value={prodScan}
                     autoFocus
                     onChange={(e) => setProdScan(e.target.value)}
@@ -197,7 +200,7 @@ export function WmsPutawayPage() {
                         nextLine.variant?.sku?.toUpperCase() === q ||
                         nextLine.variantId.toUpperCase() === q
                       if (!ok) {
-                        setError('Produit incorrect')
+                        setError(t('wms.pack.wrongItem'))
                         return
                       }
                       setError(null)
@@ -206,7 +209,7 @@ export function WmsPutawayPage() {
                   />
                 </div>
                 <label className="mt-3 flex items-center gap-2 text-sm">
-                  Qté
+                  {t('wms.st.qty')}
                   <input
                     type="number"
                     min={1}
@@ -218,7 +221,7 @@ export function WmsPutawayPage() {
                 </label>
                 <Button className="mt-3 w-full" disabled={busy} onClick={() => void confirm()}>
                   {busy ? <Loader2 className="size-4 animate-spin" /> : <Check className="size-4" />}
-                  Confirmer le rangement
+                  {t('wms.st.putaway.confirm')}
                 </Button>
               </>
             )}
@@ -247,9 +250,9 @@ export function WmsPutawayPage() {
       ) : task ? (
         <div className="rounded-xl border border-dashed px-4 py-10 text-center">
           <Check className="mx-auto size-8 text-emerald-600" />
-          <p className="mt-2 font-medium">Rangement terminé</p>
+          <p className="mt-2 font-medium">{t('wms.st.putaway.done')}</p>
           <Button asChild className="mt-4" variant="secondary">
-            <Link to="/app/wms/putaway">Retour liste</Link>
+            <Link to="/app/wms/putaway">{t('wms.st.backToList')}</Link>
           </Button>
         </div>
       ) : null}

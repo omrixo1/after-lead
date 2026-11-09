@@ -94,7 +94,7 @@ export function WmsMovePage() {
         const loc = await resolveLocation(raw)
         if (!loc) {
           scanBeep('err')
-          setError('Emplacement inconnu')
+          setError(t('wms.st.move.unknownLocation'))
           return
         }
         scanBeep('ok')
@@ -109,7 +109,7 @@ export function WmsMovePage() {
         const { variant: v } = await resolveWmsBarcode(token, raw)
         if (!v) {
           scanBeep('err')
-          setError('Produit inconnu')
+          setError(t('wms.st.move.unknownProduct'))
           return
         }
         scanBeep('ok')
@@ -118,7 +118,7 @@ export function WmsMovePage() {
       }
     } catch (e) {
       scanBeep('err')
-      setError(e instanceof Error ? e.message : 'Erreur')
+      setError(e instanceof Error ? e.message : t('wms.st.err.scan'))
     } finally {
       setBusy(false)
     }
@@ -135,7 +135,7 @@ export function WmsMovePage() {
         qty,
       })
       scanBeep('ok')
-      setOkMsg(`${res.qty}× déplacé ${res.from} → ${res.to}`)
+      setOkMsg(t('wms.st.move.done', { qty: res.qty, from: res.from, to: res.to }))
       setFromLoc(null)
       setToLoc(null)
       setVariant(null)
@@ -143,7 +143,7 @@ export function WmsMovePage() {
       setStep('from')
     } catch (e) {
       scanBeep('err')
-      setError(e instanceof Error ? e.message : 'Échec déplacement')
+      setError(e instanceof Error ? e.message : t('wms.st.move.failed'))
     } finally {
       setBusy(false)
     }
@@ -151,12 +151,12 @@ export function WmsMovePage() {
 
   const stepLabel =
     step === 'from'
-      ? 'Scanner emplacement source'
+      ? t('wms.st.move.step.from')
       : step === 'product'
-        ? 'Scanner produit'
+        ? t('wms.st.move.step.product')
         : step === 'to'
-          ? 'Scanner emplacement cible'
-          : 'Confirmer quantité'
+          ? t('wms.st.move.step.to')
+          : t('wms.st.move.step.qty')
 
   return (
     <div className="mx-auto flex min-h-[100dvh] max-w-lg flex-col bg-background px-4 pb-8 pt-4">
@@ -186,19 +186,19 @@ export function WmsMovePage() {
       <div className="rounded-xl border bg-card p-4 shadow-sm">
         <ul className="mb-4 space-y-1 text-sm">
           <li>
-            De : <span className="font-mono font-semibold">{fromLoc?.code ?? '—'}</span>
+            {t('wms.st.move.from')} <span className="font-mono font-semibold">{fromLoc?.code ?? '—'}</span>
           </li>
           <li>
-            Produit : <span className="font-medium">{variant?.title ?? '—'}</span>
+            {t('wms.st.move.product')} <span className="font-medium">{variant?.title ?? '—'}</span>
           </li>
           <li>
-            Vers : <span className="font-mono font-semibold">{toLoc?.code ?? '—'}</span>
+            {t('wms.st.move.to')} <span className="font-mono font-semibold">{toLoc?.code ?? '—'}</span>
           </li>
         </ul>
 
         {step === 'qty' || (fromLoc && variant && toLoc) ? (
           <div className="mb-3 flex items-center gap-2">
-            <label className="text-sm">Qté</label>
+            <label className="text-sm">{t('wms.st.qty')}</label>
             <input
               type="number"
               min={1}
@@ -208,7 +208,7 @@ export function WmsMovePage() {
             />
             <Button disabled={busy || !toLoc} onClick={() => void confirmMove()}>
               <ArrowRightLeft className="size-4" />
-              Confirmer
+              {t('wms.st.confirm')}
             </Button>
           </div>
         ) : null}
@@ -217,7 +217,7 @@ export function WmsMovePage() {
           <ScanBarcode className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
           <input
             className="h-12 w-full rounded-md border bg-background pl-9 pr-3 text-base"
-            placeholder="Scanner…"
+            placeholder={t('wms.st.scan')}
             value={scan}
             onChange={(e) => setScan(e.target.value)}
             onKeyDown={(e) => {

@@ -2,15 +2,15 @@ import type { ReactNode } from 'react'
 import { Check, Loader2, RotateCcw, ScanBarcode } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
-import { useI18n } from '@/lib/i18n'
+import { useI18n, type MessageKey } from '@/lib/i18n'
 import type { WmsPackVerification } from '@/lib/inventory-api'
 import { cn } from '@/lib/utils'
 import type { WmsPackMissingReason } from '@/components/wms/useWmsPackSession'
 
-const MISSING_LABELS: Record<WmsPackMissingReason, string> = {
-  RUPTURE: 'Rupture',
-  DAMAGED: 'Endommagé',
-  NOT_FOUND: 'Introuvable',
+const MISSING_LABEL_KEYS: Record<WmsPackMissingReason, MessageKey> = {
+  RUPTURE: 'wms.pack.missing.rupture',
+  DAMAGED: 'wms.pack.missing.damaged',
+  NOT_FOUND: 'wms.pack.missing.notFound',
 }
 
 type Props = {
@@ -59,7 +59,7 @@ export function WmsPackPanel({
               'w-full rounded-md border bg-background pl-9 pr-3',
               compact ? 'h-10 text-sm' : 'h-12 text-base',
             )}
-            placeholder="Scanner article…"
+            placeholder={t('wms.st.pack.scanItem')}
             value={scan}
             onChange={(e) => onScanChange(e.target.value)}
             onKeyDown={(e) => {
@@ -91,13 +91,17 @@ export function WmsPackPanel({
               </div>
               {l.missingReason ? (
                 <p className="mt-1 text-xs text-amber-800 dark:text-amber-200">
-                  Manquant ·{' '}
-                  {MISSING_LABELS[l.missingReason as WmsPackMissingReason] ?? l.missingReason}
+                  {t('wms.st.pack.missing', {
+                    reason:
+                      l.missingReason in MISSING_LABEL_KEYS
+                        ? t(MISSING_LABEL_KEYS[l.missingReason as WmsPackMissingReason])
+                        : l.missingReason,
+                  })}
                 </p>
               ) : null}
               {!done ? (
                 <div className="mt-2 flex flex-wrap gap-1">
-                  {(Object.keys(MISSING_LABELS) as WmsPackMissingReason[]).map((r) => (
+                  {(Object.keys(MISSING_LABEL_KEYS) as WmsPackMissingReason[]).map((r) => (
                     <Button
                       key={r}
                       size="sm"
@@ -105,11 +109,7 @@ export function WmsPackPanel({
                       disabled={busy}
                       onClick={() => onMarkMissing(l.id, r)}
                     >
-                      {r === 'RUPTURE'
-                        ? t('wms.pack.missing.rupture')
-                        : r === 'DAMAGED'
-                          ? t('wms.pack.missing.damaged')
-                          : t('wms.pack.missing.notFound')}
+                      {t(MISSING_LABEL_KEYS[r])}
                     </Button>
                   ))}
                 </div>
@@ -128,7 +128,7 @@ export function WmsPackPanel({
               onClick={onComplete}
             >
               {busy ? <Loader2 className="size-4 animate-spin" /> : <Check className="size-4" />}
-              Valider colisage
+              {t('wms.st.pack.validate')}
             </Button>
           ) : null}
           {onReset ? (
@@ -141,7 +141,7 @@ export function WmsPackPanel({
 
       {pack.status === 'PASSED' ? (
         <p className="text-center text-sm font-medium text-emerald-700 dark:text-emerald-300">
-          PASSED — prêt pour le lot / Prêt à expédier
+          {t('wms.st.pack.passed')}
         </p>
       ) : null}
     </div>

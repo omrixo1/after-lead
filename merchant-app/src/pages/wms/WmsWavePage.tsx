@@ -5,11 +5,13 @@ import { ChevronLeft, Loader2, ScanBarcode } from 'lucide-react'
 import { useAuth } from '@/auth/auth-context'
 import { WmsStationSkeleton } from '@/components/skeletons/page-skeletons'
 import { Button } from '@/components/ui/button'
+import { useI18n } from '@/lib/i18n'
 import { fetchWmsWaveConsolidated, fetchWmsWaveSort } from '@/lib/inventory-api'
 
 /** Vague : quantités consolidées par emplacement + écran tri → commande. */
 export function WmsWavePage({ mode }: { mode?: 'sort' }) {
   const { token } = useAuth()
+  const { t } = useI18n()
   const { waveId } = useParams<{ waveId: string }>()
   const isSort = mode === 'sort'
   const [loading, setLoading] = useState(true)
@@ -30,11 +32,11 @@ export function WmsWavePage({ mode }: { mode?: 'sort' }) {
       setLines(res.lines)
       setError(null)
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Erreur')
+      setError(e instanceof Error ? e.message : t('wms.st.err.load'))
     } finally {
       setLoading(false)
     }
-  }, [token, waveId, isSort])
+  }, [token, waveId, isSort, t])
 
   useEffect(() => {
     if (isSort) {
@@ -52,7 +54,7 @@ export function WmsWavePage({ mode }: { mode?: 'sort' }) {
       setScan('')
       setError(null)
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Scan échoué')
+      setError(e instanceof Error ? e.message : t('wms.st.err.scan'))
       setSortResult(null)
     } finally {
       setLoading(false)
@@ -69,10 +71,10 @@ export function WmsWavePage({ mode }: { mode?: 'sort' }) {
         </Button>
         <div>
           <h1 className="text-lg font-semibold tracking-tight">
-            {isSort ? 'Tri → commande' : 'Vague consolidée'}
+            {isSort ? t('wms.st.wave.sort') : t('wms.st.wave.consolidated')}
           </h1>
           <p className="text-xs text-muted-foreground">
-            {waveId ? `Vague ${waveId.slice(-8)}` : ''}
+            {waveId ? t('wms.st.wave.ref', { id: waveId.slice(-8) }) : ''}
           </p>
         </div>
       </header>
@@ -89,7 +91,7 @@ export function WmsWavePage({ mode }: { mode?: 'sort' }) {
             <ScanBarcode className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
             <input
               className="h-12 w-full rounded-md border bg-background pl-9 pr-3 text-base"
-              placeholder="Scanner le produit…"
+              placeholder={t('wms.st.scanProduct')}
               value={scan}
               onChange={(e) => setScan(e.target.value)}
               onKeyDown={(e) => {
@@ -99,7 +101,7 @@ export function WmsWavePage({ mode }: { mode?: 'sort' }) {
             />
           </div>
           <Button onClick={() => void onSortScan()} disabled={loading || !scan.trim()}>
-            {loading ? <Loader2 className="size-4 animate-spin" /> : 'Résoudre'}
+            {loading ? <Loader2 className="size-4 animate-spin" /> : t('wms.st.wave.resolve')}
           </Button>
           {sortResult ? (
             <div className="rounded-xl border bg-card p-4">
@@ -109,20 +111,23 @@ export function WmsWavePage({ mode }: { mode?: 'sort' }) {
               </p>
               <ul className="mt-3 space-y-2">
                 {sortResult.targets.length === 0 ? (
-                  <li className="text-sm text-muted-foreground">Aucune commande pour cet article</li>
+                  <li className="text-sm text-muted-foreground">{t('wms.st.wave.noOrder')}</li>
                 ) : (
-                  sortResult.targets.map((t) => (
+                  sortResult.targets.map((target) => (
                     <li
-                      key={t.taskId}
+                      key={target.taskId}
                       className="flex items-center justify-between rounded-md bg-muted/40 px-3 py-3"
                     >
                       <div>
-                        <p className="font-mono text-lg font-semibold">{t.binLabel}</p>
-                        <p className="text-xs text-muted-foreground">{t.customerName}</p>
+                        <p className="font-mono text-lg font-semibold">{target.binLabel}</p>
+                        <p className="text-xs text-muted-foreground">{target.customerName}</p>
                       </div>
                       <p className="text-sm">
-                        encore {t.qtyStillNeeded}
-                        <span className="text-muted-foreground"> · pické {t.qtyPicked}</span>
+                        {t('wms.st.wave.stillNeeded', { n: target.qtyStillNeeded })}
+                        <span className="text-muted-foreground">
+                          {' · '}
+                          {t('wms.st.wave.picked', { n: target.qtyPicked })}
+                        </span>
                       </p>
                     </li>
                   ))
@@ -151,12 +156,14 @@ export function WmsWavePage({ mode }: { mode?: 'sort' }) {
                 <p className="mt-1 text-xs text-amber-800 dark:text-amber-200">{l.fifoHint}</p>
               ) : null}
               <p className="mt-1 text-xs text-muted-foreground">
-                {l.orderIds.length} commande{l.orderIds.length > 1 ? 's' : ''}
+                {t(l.orderIds.length > 1 ? 'wms.st.wave.ordersMany' : 'wms.st.wave.ordersOne', {
+                  n: l.orderIds.length,
+                })}
               </p>
             </li>
           ))}
           {lines.length === 0 ? (
-            <li className="text-center text-sm text-muted-foreground">Aucune ligne</li>
+            <li className="text-center text-sm text-muted-foreground">{t('wms.st.wave.noLines')}</li>
           ) : null}
         </ul>
       )}

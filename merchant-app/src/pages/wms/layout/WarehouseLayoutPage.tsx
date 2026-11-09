@@ -152,7 +152,18 @@ export function WarehouseLayoutPage() {
   const [heightM, setHeightM] = useState(15)
   const [defaultBinCapacity, setDefaultBinCapacity] = useState(10)
   const [layoutUpdatedAt, setLayoutUpdatedAt] = useState<string | null>(null)
-  const [draftBadge, setDraftBadge] = useState('Draft')
+  const [versions, setVersions] = useState<{ draft: number | null; published: number | null }>({
+    draft: null,
+    published: null,
+  })
+  const draftBadge =
+    versions.published != null
+      ? versions.draft != null && versions.draft !== versions.published
+        ? `${t('wms.layout.draftVn', { n: versions.draft })} · ${t('wms.layout.publishedVn', { n: versions.published })}`
+        : t('wms.layout.publishedVn', { n: versions.published })
+      : versions.draft != null
+        ? t('wms.layout.draftVn', { n: versions.draft })
+        : t('wms.layout.draft')
 
   const history = useLabeledHistory(emptyDocument())
   const { doc, commit, replaceWithoutHistory, undo, redo, historyLabels } = history
@@ -412,15 +423,10 @@ export function WarehouseLayoutPage() {
             hiddenKeys: [],
           })
           dirtyRef.current = false
-          if (bundle.published) {
-            setDraftBadge(
-              bundle.draft && bundle.draft.version !== bundle.published.version
-                ? `Draft v${bundle.draft.version} · Published v${bundle.published.version}`
-                : `Published v${bundle.published.version}`,
-            )
-          } else if (bundle.draft) {
-            setDraftBadge(`Draft v${bundle.draft.version}`)
-          }
+          setVersions({
+            draft: bundle.draft?.version ?? null,
+            published: bundle.published?.version ?? null,
+          })
           if (els.length === 0 && canEdit) {
             setShowWizard(true)
             if (shouldShowTour()) setShowTour(true)
@@ -700,13 +706,13 @@ export function WarehouseLayoutPage() {
       setValidationIssues([])
       setDiffSummary(
         res.diff
-          ? `Published v${res.version}: +${res.diff.added.length} −${res.diff.removed.length}`
-          : `Published v${res.version}`,
+          ? `${t('wms.layout.publishedVn', { n: res.version ?? '—' })}: +${res.diff.added.length} −${res.diff.removed.length}`
+          : t('wms.layout.publishedVn', { n: res.version ?? '—' }),
       )
-      setDraftBadge(`Published v${res.version}`)
+      setVersions({ draft: null, published: res.version ?? null })
       dirtyRef.current = false
     } catch (e) {
-      const msg = e instanceof Error ? e.message : 'Publish failed'
+      const msg = e instanceof Error ? e.message : t('wms.layout.publishFailed')
       const body =
         e && typeof e === 'object' && 'body' in e
           ? (e as { body?: { issues?: LayoutUiIssue[] } }).body
@@ -1811,7 +1817,7 @@ export function WarehouseLayoutPage() {
                   <div>
                     <p className="font-semibold">{binDetail.location.code}</p>
                     <p className="text-[var(--settings-body)]">
-                      On hand {binDetail.onHand} · cap {binDetail.location.capacity ?? '—'}
+                      {t('wms.layout.onHandCap', { n: binDetail.onHand, cap: binDetail.location.capacity ?? '—' })}
                     </p>
                     <ul className="mt-2 space-y-1">
                       {binDetail.contents?.map((c) => (

@@ -179,7 +179,7 @@ export function WmsLabelsPage() {
                   <option value="50x30">50×30</option>
                   <option value="50x25">50×25</option>
                   <option value="100x50">100×50</option>
-                  <option value="A4">A4 grid</option>
+                  <option value="A4">{t('wms.st.labels.a4')}</option>
                 </select>
                 <Button
                   type="button"
@@ -197,7 +197,7 @@ export function WmsLabelsPage() {
           <section className="rounded-xl border border-neutral-200 bg-white p-4 dark:border-neutral-700 dark:bg-neutral-900">
             <h2 className="text-[15px] font-semibold">{t('wms.labels.product')}</h2>
             <label className="mt-3 block text-[12px] text-neutral-500">
-              Variant IDs
+              {t('wms.st.labels.variantIds')}
               <textarea
                 className={cn(
                   'mt-1 min-h-[120px] w-full rounded-md border border-neutral-200 bg-transparent px-2 py-2 font-mono text-[12px]',

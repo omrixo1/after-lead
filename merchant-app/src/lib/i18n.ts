@@ -4,6 +4,7 @@ import { LOCALE_PREFS_CHANGED, normalizeAppLocale, readCachedLocale, type AppLoc
 import { appDateLocale } from '@/lib/date-format'
 import { WMS_LAYOUT_I18N } from '@/lib/wms-layout-messages'
 import { WMS_STRUCTURE_I18N } from '@/lib/wms-structure-messages'
+import { WMS_STATION_I18N } from '@/lib/wms-station-messages'
 import { STOCK_MOVEMENT_I18N } from '@/lib/stock-movement-messages'
 import { CONFIRMATION_TEAM_I18N } from '@/lib/confirmation-team-messages'
 
@@ -734,6 +735,7 @@ const messages = {
     'wms.labels.printProducts': 'Imprimer produits',
     ...WMS_LAYOUT_I18N.fr,
     ...WMS_STRUCTURE_I18N.fr,
+    ...WMS_STATION_I18N.fr,
     ...STOCK_MOVEMENT_I18N.fr,
     ...CONFIRMATION_TEAM_I18N.fr,
 
@@ -3799,6 +3801,7 @@ const messages = {
     'wms.labels.printProducts': 'Print products',
     ...WMS_LAYOUT_I18N.en,
     ...WMS_STRUCTURE_I18N.en,
+    ...WMS_STATION_I18N.en,
     ...STOCK_MOVEMENT_I18N.en,
     ...CONFIRMATION_TEAM_I18N.en,
 
@@ -6861,6 +6864,7 @@ const messages = {
     'wms.labels.printProducts': 'طباعة المنتجات',
     ...WMS_LAYOUT_I18N.ar,
     ...WMS_STRUCTURE_I18N.ar,
+    ...WMS_STATION_I18N.ar,
     ...STOCK_MOVEMENT_I18N.ar,
     ...CONFIRMATION_TEAM_I18N.ar,
 

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Navigate, useSearchParams } from 'react-router-dom'
 
 import { useAuth } from '@/auth/auth-context'
+import { useI18n } from '@/lib/i18n'
 import { fetchWarehouses } from '@/lib/inventory-api'
 import {
   pickDefaultWarehouseId,
@@ -13,6 +14,7 @@ import {
 /** Resolves `/app/wms/map` or `/app/wms/layout` to a concrete warehouse layout URL. */
 export function WmsWarehouseRedirect({ mode }: { mode: 'live' | 'design' }) {
   const { token } = useAuth()
+  const { t } = useI18n()
   const [params] = useSearchParams()
   const [to, setTo] = useState<string | null>(null)
   const [missing, setMissing] = useState(false)
@@ -45,12 +47,12 @@ export function WmsWarehouseRedirect({ mode }: { mode: 'live' | 'design' }) {
   if (missing) {
     return (
       <div className="mx-auto max-w-md p-8 text-center text-sm text-neutral-600">
-        No warehouse available. Create one under inventory settings first.
+        {t('wms.st.noWarehouse')}
       </div>
     )
   }
   if (!to) {
-    return <p className="p-6 text-sm text-neutral-500">Loading warehouse…</p>
+    return <p className="p-6 text-sm text-neutral-500">{t('common.loading')}</p>
   }
   return <Navigate to={to} replace />
 }

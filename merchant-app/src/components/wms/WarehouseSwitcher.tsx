@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 
 import { useAuth } from '@/auth/auth-context'
+import { useI18n } from '@/lib/i18n'
 import { fetchWarehouses, type WarehouseRow } from '@/lib/inventory-api'
 import { isWmsWarehouse, pickDefaultWarehouseId, writeLastWarehouseId } from '@/lib/wms-warehouse'
 import { cn } from '@/lib/utils'
@@ -14,6 +15,7 @@ type Props = {
 
 export function WarehouseSwitcher({ className, onNavigate }: Props) {
   const { token } = useAuth()
+  const { t } = useI18n()
   const navigate = useNavigate()
   const [rows, setRows] = useState<WarehouseRow[]>([])
   const [value, setValue] = useState('')
@@ -43,7 +45,7 @@ export function WarehouseSwitcher({ className, onNavigate }: Props) {
 
   return (
     <label className={cn('block px-1 pb-1', className)}>
-      <span className="sr-only">Warehouse</span>
+      <span className="sr-only">{t('wms.st.warehouse')}</span>
       <select
         className="h-8 w-full rounded-md border border-[var(--card-border)] bg-[var(--card-bg)] px-2 text-[12px] text-[var(--settings-label)]"
         value={value}

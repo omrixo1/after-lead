@@ -269,10 +269,10 @@ export function WmsLocationsPanel({ warehouse }: Props) {
               <thead className="sticky top-0 border-b bg-neutral-50 text-[11px] uppercase text-neutral-500 dark:bg-neutral-900 dark:text-neutral-400">
                 <tr>
                   <th className="w-8 px-3 py-2" />
-                  <th className="px-3 py-2">Code</th>
-                  <th className="px-3 py-2">Zone</th>
-                  <th className="px-3 py-2">Barcode</th>
-                  <th className="px-3 py-2">Pickable</th>
+                  <th className="px-3 py-2">{t('wms.structure.col.code')}</th>
+                  <th className="px-3 py-2">{t('wms.structure.col.zone')}</th>
+                  <th className="px-3 py-2">{t('wms.st.locations.barcode')}</th>
+                  <th className="px-3 py-2">{t('wms.st.locations.pickable')}</th>
                   <th className="px-3 py-2" />
                 </tr>
               </thead>
@@ -291,11 +291,11 @@ export function WmsLocationsPanel({ warehouse }: Props) {
                     <td className="px-3 py-2 font-mono text-xs text-neutral-500">
                       {l.barcode ?? '—'}
                     </td>
-                    <td className="px-3 py-2">{l.pickable ? 'Oui' : 'Non'}</td>
+                    <td className="px-3 py-2">{l.pickable ? t('wms.st.locations.yes') : t('wms.st.locations.no')}</td>
                     <td className="px-3 py-2">
                       <Button size="sm" variant="ghost" onClick={() => void openStock(l.id)}>
                         <MapPin className="size-3.5" />
-                        Stock
+                        {t('wms.st.locations.stock')}
                       </Button>
                     </td>
                   </tr>
@@ -316,7 +316,7 @@ export function WmsLocationsPanel({ warehouse }: Props) {
       <Dialog open={Boolean(stockLocId)} onOpenChange={(o) => !o && setStockLocId(null)}>
         <DialogContent className="max-w-md">
           <DialogHeader>
-            <DialogTitle>Stock · {stock?.location.code ?? '…'}</DialogTitle>
+            <DialogTitle>{t('wms.st.locations.stockOf', { code: stock?.location.code ?? '…' })}</DialogTitle>
           </DialogHeader>
           <ul className="max-h-80 space-y-2 overflow-auto text-sm">
             {(stock?.levels ?? []).map((lv) => (
@@ -332,7 +332,7 @@ export function WmsLocationsPanel({ warehouse }: Props) {
               </li>
             ))}
             {stock && stock.levels.length === 0 ? (
-              <li className="text-muted-foreground">Vide</li>
+              <li className="text-muted-foreground">{t('wms.st.locations.empty')}</li>
             ) : null}
           </ul>
         </DialogContent>
@@ -345,7 +345,7 @@ export function WmsLocationsPanel({ warehouse }: Props) {
           </DialogHeader>
           <div className="grid grid-cols-2 gap-3 text-sm">
             <label className="col-span-2">
-              Allée
+              {t('wms.st.locations.aisle')}
               <input
                 className="mt-1 h-9 w-full rounded-md border px-2"
                 value={bulk.aisle}
@@ -353,7 +353,7 @@ export function WmsLocationsPanel({ warehouse }: Props) {
               />
             </label>
             <label>
-              Rack de
+              {t('wms.st.locations.rackFrom')}
               <input
                 type="number"
                 className="mt-1 h-9 w-full rounded-md border px-2"
@@ -362,7 +362,7 @@ export function WmsLocationsPanel({ warehouse }: Props) {
               />
             </label>
             <label>
-              Rack à
+              {t('wms.st.locations.rackTo')}
               <input
                 type="number"
                 className="mt-1 h-9 w-full rounded-md border px-2"
@@ -371,7 +371,7 @@ export function WmsLocationsPanel({ warehouse }: Props) {
               />
             </label>
             <label>
-              Niveau de
+              {t('wms.st.locations.levelFrom')}
               <input
                 type="number"
                 className="mt-1 h-9 w-full rounded-md border px-2"
@@ -380,7 +380,7 @@ export function WmsLocationsPanel({ warehouse }: Props) {
               />
             </label>
             <label>
-              Niveau à
+              {t('wms.st.locations.levelTo')}
               <input
                 type="number"
                 className="mt-1 h-9 w-full rounded-md border px-2"
