@@ -1,21 +1,23 @@
-import type { StructureCodeParts } from '@afterlead/shared'
+import type { StructureCodeParts, WarehouseRackType } from '@afterlead/shared'
 import { formatStructureCode } from '@afterlead/shared'
 
 import { useI18n } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 
-import { PART_COLOR, PART_LABEL } from './code-explain'
+import { PART_COLOR, partLabel } from './code-explain'
 import { codeSegments, type CodePart } from './code-parts'
 
 /** Code with coloured parts + the decoded meaning underneath. */
 export function DecodedCode({
   rule,
   parts,
+  rackType,
   size = 'lg',
   className,
 }: {
   rule: string
   parts: StructureCodeParts
+  rackType?: WarehouseRackType
   size?: 'md' | 'lg'
   className?: string
 }) {
@@ -50,7 +52,7 @@ export function DecodedCode({
           {decoded.map((s, i) => (
             <span key={s.part} className="inline-flex items-center gap-1.5">
               {i > 0 ? <span className="text-neutral-300 dark:text-neutral-600">·</span> : null}
-              <span className={PART_COLOR[s.part!]}>{t(PART_LABEL[s.part!], { v: values[s.part!] })}</span>
+              <span className={PART_COLOR[s.part!]}>{t(partLabel(s.part!, rackType), { v: values[s.part!] })}</span>
             </span>
           ))}
         </span>

@@ -148,7 +148,7 @@ function UnitDetail({
                     type="button"
                     variant="ghost"
                     onClick={() => onAction({ type: 'openBin', locationId: bin.locationId })}
-                    title={`${bin.code} — ${explain({ aisle, rackNo: rack.rackNo, levelNo: level.levelNo, binNo: bin.binNo })}`}
+                    title={`${bin.code} — ${explain({ aisle, rackNo: rack.rackNo, levelNo: level.levelNo, binNo: bin.binNo }, rack.rackType)}`}
                     className={cn(
                       'h-11 min-w-10 flex-1 basis-10 flex-col gap-0 rounded-md px-0 text-[11px] leading-3 hover:-translate-y-0.5 hover:shadow-md',
                       FILL_BOX[bin.fill],

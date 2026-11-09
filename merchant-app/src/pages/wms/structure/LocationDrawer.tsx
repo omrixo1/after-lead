@@ -16,7 +16,7 @@ import { useQueryScope } from '@/lib/use-query-scope'
 import { cn } from '@/lib/utils'
 import { fetchStructure, fetchStructureLocation, renameStructureLocation } from '@/lib/wms-structure-api'
 
-import { PART_COLOR, useExplainCode } from './code-explain'
+import { PART_COLOR, partLabel, useExplainCode } from './code-explain'
 import { rackToView } from './shelf-model'
 import { ShelfFront } from './shelf-visual'
 import { FillDot, PromptDialog } from './structure-ui'
@@ -70,7 +70,6 @@ export function LocationDrawer({
   const d = detail.data
   const loc = d?.location
   const fill = d ? structureBinFill(d.onHand, loc?.capacity ?? null) : 'empty'
-  const position = loc ? explain(loc) || null : null
   const rack =
     loc?.aisle && loc.rackNo != null
       ? structureQ.data?.zones
@@ -78,12 +77,13 @@ export function LocationDrawer({
           .find((a) => a.aisle === loc.aisle)
           ?.racks.find((r) => r.rackNo === loc.rackNo)
       : undefined
+  const position = loc ? explain(loc, rack?.rackType) || null : null
   const positionParts = loc?.aisle && loc.rackNo != null
     ? ([
-        ['aisle', 'wms.shelves.part.aisle', loc.aisle],
-        ['rack', 'wms.shelves.part.rack', loc.rackNo],
-        ['level', 'wms.shelves.part.level', loc.levelNo],
-        ['bin', 'wms.shelves.part.bin', loc.binNo],
+        ['aisle', partLabel('aisle'), loc.aisle],
+        ['rack', partLabel('rack', rack?.rackType), loc.rackNo],
+        ['level', partLabel('level', rack?.rackType), loc.levelNo],
+        ['bin', partLabel('bin', rack?.rackType), loc.binNo],
       ] as const).filter(([, , v]) => v != null)
     : []
 

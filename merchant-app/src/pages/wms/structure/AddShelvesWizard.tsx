@@ -630,6 +630,7 @@ function WizardBody({
                     <DecodedCode
                       rule={structure.namingRule}
                       parts={{ aisle: input.aisle, rack: startRack, level: exampleLevel, bin: exampleBin, zone: zoneName }}
+                      rackType={input.rackType}
                     />
                   </div>
                   {warnings.length ? (
