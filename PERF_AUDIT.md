@@ -1,9 +1,9 @@
-# Audit performance — Frontend ERP (`frontend/`)
+# Audit performance — Frontend ERP (`merchant-app/`)
 
 **Date audit initial :** 2026-06-11  
 **Dernière mise à jour :** 2026-05-18  
 **Stack :** Vite 8, React 19, Rolldown bundler, Tailwind v4, React Router 7, TanStack Query 5  
-**Périmètre :** `frontend/src/` — 258+ fichiers `.tsx`  
+**Périmètre :** `merchant-app/src/` — 258+ fichiers `.tsx`  
 **Méthode :** `npm run build` production, analyse `dist/assets/`, `rollup-plugin-visualizer` → [`stats.html`](stats.html).
 
 ---
@@ -364,7 +364,7 @@ Légende : **DONE** / **BACKLOG** / **PARTIAL** · gain : **Élevé / Moyen / Fa
 ### Commandes de reproduction
 
 ```bash
-cd frontend
+cd merchant-app
 npm run build
 # Analyse visuelle (génère ../stats.html)
 node --input-type=module -e "
@@ -385,7 +385,7 @@ await build({
 
 ### Fichiers générés (non versionnés)
 
-- `frontend/dist/` — build production
+- `merchant-app/dist/` — build production
 - `stats.html` — treemap bundle (racine repo)
 
 ---

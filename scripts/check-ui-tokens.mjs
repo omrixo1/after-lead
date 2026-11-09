@@ -9,8 +9,8 @@ import path from 'node:path'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const globs = [
-  'frontend/src/**/*.{ts,tsx}',
-  'client-dashboard/src/**/*.{ts,tsx}',
+  'merchant-app/src/**/*.{ts,tsx}',
+  'admin-dashboard/src/**/*.{ts,tsx}',
 ]
 
 let out = ''

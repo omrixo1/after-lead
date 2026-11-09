@@ -5,7 +5,7 @@ import { listIntents, loadIntentLibrary } from './intents.matcher'
 import { resetIntentLibraryCache } from './intents.library'
 
 /**
- * Known in-app route bases (from frontend/src/router.tsx + settings/finance/analytics).
+ * Known in-app route bases (from merchant-app/src/router.tsx + settings/finance/analytics).
  * Paths in the intents JSON must resolve to one of these (ignore ?query #hash).
  */
 const KNOWN_APP_ROUTES = new Set([
@@ -98,7 +98,7 @@ describe('AI intent link paths vs router', () => {
   it('every intent link path exists in the real app router', () => {
     const routerPath = join(
       __dirname,
-      '../../../../frontend/src/router.tsx',
+      '../../../../merchant-app/src/router.tsx',
     )
     let routerPaths = new Set<string>()
     try {

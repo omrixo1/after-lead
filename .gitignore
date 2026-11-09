@@ -27,9 +27,9 @@ docs/screenshots/*.png
 !docs/screenshots/ui-footer-*.png
 
 # Playwright output
-frontend/e2e/frames/
-frontend/test-results/
+merchant-app/e2e/frames/
+merchant-app/test-results/
 
 # Local env switch backups
 **/.env.bak.*
-frontend/.env.bak.*
+merchant-app/.env.bak.*

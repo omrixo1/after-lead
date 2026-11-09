@@ -3,7 +3,11 @@
 @source '../../packages/ui/src';
 @import 'tw-animate-css';
 @import 'shadcn/tailwind.css';
-@import '@fontsource-variable/nunito';
+@import './fonts-nunito.css';
+@import './fonts-appearance.css';
+@import '@afterlead/ui/tokens.css';
+@import '@afterlead/ui/motion.css';
+@import '../../packages/ui/src/feedback/feedback.css';
 
 @custom-variant dark (&:is(.dark *));
 
@@ -97,6 +101,92 @@
   }
 }
 
+/*
+ * Apparence (Réglages → Apparence) — jetons pilotés par attributs data-*.
+ * Graisse accentuée : corps 400→500, titres/semibold 600→700.
+ */
+[data-font-weight='strong'] body {
+  font-weight: 500;
+}
+
+[data-font-weight='strong'] .font-semibold,
+[data-font-weight='strong'] h1,
+[data-font-weight='strong'] h2,
+[data-font-weight='strong'] h3 {
+  font-weight: 700;
+}
+
+/* Densité spacieuse : hauteurs de lignes et paddings relevés (jetons). */
+:root[data-ui-density='spacious'] .academy-shell main .space-y-6 > :not([hidden]) ~ :not([hidden]) {
+  margin-top: 1.5rem;
+}
+
+:root[data-ui-density='spacious'] .academy-shell main .space-y-5 > :not([hidden]) ~ :not([hidden]) {
+  margin-top: 1.25rem;
+}
+
+:root[data-ui-density='spacious'] .academy-shell main .pb-10 {
+  padding-bottom: 2.5rem;
+}
+
+:root[data-ui-density='spacious'] .academy-shell [data-slot='card'] {
+  padding-top: 0.875rem !important;
+  padding-bottom: 0.875rem !important;
+  gap: 0.75rem !important;
+}
+
+:root[data-ui-density='spacious'] .academy-shell [data-slot='card-content'] {
+  padding-top: 0.25rem !important;
+  padding-bottom: 0.25rem !important;
+}
+
+:root[data-ui-density='spacious'] .academy-shell [data-slot='table-head'] {
+  height: 2.25rem;
+  padding-top: 0.375rem;
+  padding-bottom: 0.375rem;
+}
+
+:root[data-ui-density='spacious'] .academy-shell [data-slot='table-cell'] {
+  padding-top: 0.5rem;
+  padding-bottom: 0.5rem;
+  padding-left: 0.625rem;
+  padding-right: 0.625rem;
+}
+
+/* Hauteur des contrôles selon la densité (formulaires, barres d’outils). */
+:root {
+  --erp-control-height: 2rem;
+}
+
+:root[data-ui-density='compact'] {
+  --erp-control-height: 1.75rem;
+}
+
+:root[data-ui-density='spacious'] {
+  --erp-control-height: 2.375rem;
+}
+
+/* Animations réduites (choix utilisateur ou préférence système). */
+[data-motion='reduced'] *,
+[data-motion='reduced'] *::before,
+[data-motion='reduced'] *::after {
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
+  scroll-behavior: auto !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root:not([data-motion='normal']) *,
+  :root:not([data-motion='normal']) *::before,
+  :root:not([data-motion='normal']) *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
 @theme inline {
   --font-heading: var(--font-sans);
   --font-sans: 'Nunito Variable', ui-sans-serif, system-ui, sans-serif;
@@ -142,7 +232,7 @@
   --color-brand-red: var(--brand-red);
   --color-success: var(--success);
   --color-success-foreground: var(--success-foreground);
-  /* ERP semantic tokens (Phase 0) — see frontend/CONTRIBUTING.md */
+  /* ERP semantic tokens (Phase 0) — see merchant-app/CONTRIBUTING.md */
   --color-erp-strong: var(--erp-text-strong);
   --color-erp-muted: var(--erp-text-muted);
   --color-erp-subtle: var(--erp-border-subtle);
@@ -408,7 +498,7 @@ svg.lucide[class*='lucide-loader'] circle {
 
 .academy-shell [role='toolbar'] button,
 .academy-shell [role='toolbar'] [data-slot='button'] {
-  min-height: 1.75rem;
+  min-height: var(--erp-control-height);
   font-size: 0.75rem;
 }
 
@@ -470,6 +560,34 @@ svg.lucide[class*='lucide-loader'] circle {
   padding-right: 0.5rem;
 }
 
+/* Pastille qui voyage le long du connecteur de direction (sync du stock). */
+@keyframes stock-flow-dot {
+  0% {
+    transform: translateX(0);
+    opacity: 0;
+  }
+  18% {
+    opacity: 1;
+  }
+  82% {
+    opacity: 1;
+  }
+  100% {
+    transform: translateX(1.9rem);
+    opacity: 0;
+  }
+}
+
+.stock-flow-dot {
+  animation: stock-flow-dot 1.8s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .stock-flow-dot {
+    animation: none;
+  }
+}
+
 @keyframes skeleton-shimmer {
   0% {
     transform: translateX(-120%);
@@ -499,6 +617,116 @@ svg.lucide[class*='lucide-loader'] circle {
     rgba(255, 255, 255, 0.12) 50%,
     transparent 100%
   );
+}
+
+/* Connecteurs NavTree : tronc scaleY + coudes stroke-dashoffset —
+   voir components/layout/nav-tree.tsx. */
+
+/* Zone scrollable de la nav principale : barre fine au survol.
+   scroll-padding keeps section headers (e.g. Products) clear of the sticky search / top fade. */
+.sidebar-nav-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: transparent transparent;
+  scroll-padding-top: 12px;
+}
+.sidebar-nav-scroll .navtree-group,
+.sidebar-nav-scroll [data-nav-group] {
+  scroll-margin-top: 8px;
+}
+.sidebar-nav-scroll:hover {
+  scrollbar-color: rgba(255, 255, 255, 0.22) transparent;
+}
+.sidebar-nav-scroll::-webkit-scrollbar {
+  width: 6px;
+}
+.sidebar-nav-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+.sidebar-nav-scroll::-webkit-scrollbar-thumb {
+  background: transparent;
+  border-radius: 999px;
+}
+.sidebar-nav-scroll:hover::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.22);
+}
+.sidebar-nav-scroll::-webkit-scrollbar-thumb:hover {
+  background: rgba(255, 255, 255, 0.35);
+}
+
+/* Pastilles NavTree — valeurs exactes de la maquette (sombre / clair).
+   Repos : aucun fond, texte atténué. Survol (non actif) : fond discret,
+   texte éclairci, jamais identique à l’actif. Actif : fond plein doux. */
+/* Géométrie arbre : défauts avant mesure (icône ~22, pastille ~44). */
+.navtree-group {
+  --trunk-x: 22px;
+  --pill-x: 44px;
+  --radius: 8px;
+}
+.navtree-children {
+  padding-inline-start: var(--pill-x);
+}
+
+.navtree-child-auto {
+  color: #52525b;
+  font-weight: 400;
+}
+.navtree-child-auto:hover {
+  color: #27272a;
+}
+.dark .navtree-child-auto {
+  color: #a1a1aa;
+}
+.dark .navtree-child-auto:hover {
+  color: #e4e4e7;
+}
+.navtree-child-auto.navtree-active {
+  background-color: #ecedf0;
+  color: #111111;
+  font-weight: 500;
+}
+.navtree-child-auto.navtree-active:hover {
+  color: #111111;
+}
+.dark .navtree-child-auto.navtree-active {
+  background-color: #26282d;
+  color: #fafafa;
+}
+.dark .navtree-child-auto.navtree-active:hover {
+  color: #fafafa;
+}
+/* Surface toujours sombre (sidebar principale, quel que soit le thème). */
+.navtree-child-on-dark {
+  color: #a1a1aa;
+  font-weight: 400;
+}
+.navtree-child-on-dark:hover {
+  color: #e4e4e7;
+}
+.navtree-child-on-dark.navtree-active {
+  background-color: #26282d;
+  color: #fafafa;
+  font-weight: 500;
+}
+.navtree-child-on-dark.navtree-active:hover {
+  color: #fafafa;
+}
+/* Connecteurs : teintes SOLIDES identiques actif/survol (pas d’alpha). */
+.navtree-lines {
+  stroke: #c7cad1;
+}
+.dark .navtree-lines,
+.navtree-lines.navtree-lines-on-dark {
+  stroke: #3f4249;
+}
+/* Pastille de survol (non actif) — distincte de l’actif. */
+.navtree-hoverpill {
+  background-color: #f5f6f8;
+}
+.dark .navtree-hoverpill {
+  background-color: #1d1f23;
+}
+.navtree-hoverpill-on-dark {
+  background-color: #1d1f23;
 }
 
 @keyframes drive-upload-progress {

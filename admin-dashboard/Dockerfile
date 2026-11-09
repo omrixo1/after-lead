@@ -23,8 +23,8 @@ RUN if [ -z "$VITE_TURNSTILE_SITE_KEY" ]; then \
 COPY package.json package-lock.json ./
 COPY packages/ui/package.json ./packages/ui/
 COPY packages/shared/package.json ./packages/shared/
-COPY frontend/package.json ./frontend/
-COPY client-dashboard/package.json ./client-dashboard/
+COPY merchant-app/package.json ./merchant-app/
+COPY admin-dashboard/package.json ./admin-dashboard/
 COPY backend/package.json ./backend/
 
 RUN npm ci
@@ -33,14 +33,14 @@ COPY packages/ui ./packages/ui
 COPY packages/shared ./packages/shared
 RUN npm run build -w @afterlead/shared
 
-COPY client-dashboard ./client-dashboard
+COPY admin-dashboard ./admin-dashboard
 
-WORKDIR /app/client-dashboard
+WORKDIR /app/admin-dashboard
 RUN npm run build
 
 FROM nginx:alpine AS production
-COPY --from=builder /app/client-dashboard/dist /usr/share/nginx/html
-COPY client-dashboard/nginx.conf /etc/nginx/conf.d/default.conf
+COPY --from=builder /app/admin-dashboard/dist /usr/share/nginx/html
+COPY admin-dashboard/nginx.conf /etc/nginx/conf.d/default.conf
 EXPOSE 80
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
   CMD wget -qO- http://127.0.0.1/health >/dev/null || exit 1

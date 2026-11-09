@@ -28,12 +28,11 @@ npm-debug.log*
 # Hors contexte des builds monorepo (contexte = racine)
 docs
 **/screenshots
-admin-dashboard
 web-builder
 landing-page
 agent-transcripts
 
 # Sorties locales des apps
-client-dashboard/dist
-frontend/dist
+admin-dashboard/dist
+merchant-app/dist
 backend/dist

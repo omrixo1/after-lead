@@ -33,7 +33,7 @@ services:
     # VITE_* via build-args depuis l’env hôte / fichier `.env` racine (voir .env.production.example).
     build:
       context: .
-      dockerfile: frontend/Dockerfile
+      dockerfile: merchant-app/Dockerfile
       args:
         VITE_API_URL: ${VITE_API_URL:-https://api.afterlead.io}
         VITE_TURNSTILE_SITE_KEY: ${VITE_TURNSTILE_SITE_KEY:?Set VITE_TURNSTILE_SITE_KEY in root .env — see .env.production.example}
@@ -61,7 +61,7 @@ services:
   after-lead-admin:
     build:
       context: .
-      dockerfile: client-dashboard/Dockerfile
+      dockerfile: admin-dashboard/Dockerfile
       args:
         VITE_API_URL: ${VITE_API_URL:-https://api.afterlead.io}
         VITE_TURNSTILE_SITE_KEY: ${VITE_TURNSTILE_SITE_KEY:?Set VITE_TURNSTILE_SITE_KEY in root .env — see .env.production.example}

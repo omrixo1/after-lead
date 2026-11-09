@@ -1,6 +1,6 @@
 /**
  * Catalogue unique des permissions d’équipe (côté serveur).
- * Le frontend miroite cette liste dans frontend/src/lib/team-permissions.ts.
+ * Le frontend miroite cette liste dans merchant-app/src/lib/team-permissions.ts.
  * Pour ajouter une permission : une ligne ici + une ligne dans le miroir.
  */
 export type PermissionDef = {

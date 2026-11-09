@@ -1,4 +1,4 @@
-# Contributing — Frontend (`frontend/`)
+# Contributing — Frontend (`merchant-app/`)
 
 ## Styling (ERP design system)
 
@@ -48,7 +48,7 @@ Also avoid:
 ### Linting
 
 ```bash
-cd frontend && npm run lint
+cd merchant-app && npm run lint
 ```
 
 Warnings for `text-[#`, `bg-[#`, `border-[#` in `className`, `cn()`, or `cva()` strings indicate a guardrail hit — switch to ERP or theme tokens.

@@ -1,8 +1,8 @@
-# Audit CSS / styling — Frontend React (`frontend/`)
+# Audit CSS / styling — Frontend React (`merchant-app/`)
 
 **Date audit initial :** 18 mai 2026  
 **Dernière mise à jour :** 11 juin 2026  
-**Périmètre :** `frontend/src` (~255+ fichiers `.tsx`, Vite + React 19)  
+**Périmètre :** `merchant-app/src` (~255+ fichiers `.tsx`, Vite + React 19)  
 **Méthode :** analyse statique initiale (`rg`, lecture de fichiers clés) + suivi d’implémentation par phases.
 
 ---
@@ -388,8 +388,8 @@ Ajouter dossier `components/erp/` (composés métier) :
 ### Phase 0 — Garde-fous — **DONE** (`b14a8b2`, extensions `a674349`)
 
 - [x] Tokens `--erp-*` dans `index.css` (aliases light + dark).
-- [x] ESLint `no-restricted-syntax` warn sur `text-[#` / `bg-[#` / `border-[#` (`frontend/eslint.config.js`).
-- [x] `frontend/CONTRIBUTING.md` — section styling.
+- [x] ESLint `no-restricted-syntax` warn sur `text-[#` / `bg-[#` / `border-[#` (`merchant-app/eslint.config.js`).
+- [x] `merchant-app/CONTRIBUTING.md` — section styling.
 
 **Risque visuel :** aucun (respecté).
 
@@ -457,7 +457,7 @@ Ajouter dossier `components/erp/` (composés métier) :
 
 **Split COD (structure, pas styling global) — DONE** `bf037bc`…`225422f` :
 
-- Module `frontend/src/pages/cod-confirmations/` (hooks, colonnes, table, dialogs).
+- Module `merchant-app/src/pages/cod-confirmations/` (hooks, colonnes, table, dialogs).
 - `CodConfirmationsPage.tsx` : **1 353 lignes** (était ~5 635).
 - Voir [COD_SPLIT_PLAN.md](COD_SPLIT_PLAN.md) §8 Phase 2 follow-ups.
 
@@ -525,7 +525,7 @@ Skeleton.tsx, store-connection-callout.tsx
 
 ### Livraison — source de vérité resolver
 
-- [ ] **`order-delivery-status.util.ts`** est la source de vérité unique pour l’affichage livraison (label, code, source) sur **All Orders**, **COD** et **Delivery** ; miroir frontend `frontend/src/lib/order-delivery-status.ts` + tests miroir à garder alignés. Matrice `LIVRAISON_INTERNE` documentée en tête du fichier backend.
+- [ ] **`order-delivery-status.util.ts`** est la source de vérité unique pour l’affichage livraison (label, code, source) sur **All Orders**, **COD** et **Delivery** ; miroir frontend `merchant-app/src/lib/order-delivery-status.ts` + tests miroir à garder alignés. Matrice `LIVRAISON_INTERNE` documentée en tête du fichier backend.
 
 ### FC fulfillment cycle (next, post-deploy)
 

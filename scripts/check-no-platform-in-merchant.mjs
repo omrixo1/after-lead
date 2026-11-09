@@ -3,7 +3,7 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const repoRoot = join(dirname(fileURLToPath(import.meta.url)), '..')
-const root = join(repoRoot, 'frontend', 'src')
+const root = join(repoRoot, 'merchant-app', 'src')
 const forbidden = [
   [/path:\s*['"]\/platform['"]/, 'route /platform'],
   [/PlatformShell/, 'PlatformShell'],
@@ -31,4 +31,4 @@ if (hits.length) {
   console.error('Merchant frontend still contains platform code:\n' + hits.join('\n'))
   process.exit(1)
 }
-console.log('OK — no platform routes/code in merchant frontend/src')
+console.log('OK — no platform routes/code in merchant merchant-app/src')

@@ -5,8 +5,8 @@ WORKDIR /app
 COPY package.json package-lock.json ./
 COPY packages/ui/package.json ./packages/ui/
 COPY packages/shared/package.json ./packages/shared/
-COPY frontend/package.json ./frontend/
-COPY client-dashboard/package.json ./client-dashboard/
+COPY merchant-app/package.json ./merchant-app/
+COPY admin-dashboard/package.json ./admin-dashboard/
 COPY backend/package.json ./backend/
 
 RUN npm ci -w erp-backend --include-workspace-root

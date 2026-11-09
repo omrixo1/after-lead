@@ -2,7 +2,7 @@ name: Verify (builds + tests)
 
 # Rien ne se merge au rouge : ce workflow doit être vert sur chaque PR.
 # Il exécute exactement `npm run verify` (build backend, tests backend,
-# build frontend + vitest, build admin).
+# build merchant-app + vitest, build admin-dashboard).
 
 on:
   pull_request:

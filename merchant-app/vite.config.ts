@@ -47,7 +47,7 @@ function brotliStaticAssetsPlugin(): Plugin {
   }
 }
 
-// Un seul `frontend/.env` pour dev et build prod (pas de .env.production).
+// Un seul `merchant-app/.env` pour dev et build prod (pas de .env.production).
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), 'VITE_')
   const apiUrl = env.VITE_API_URL?.trim()
@@ -68,7 +68,7 @@ export default defineConfig(({ mode }) => {
     'process.env.NODE_ENV': JSON.stringify(mode === 'production' ? 'production' : 'development'),
   },
   resolve: {
-    // npm workspaces hoist deps to repo root — do not point at frontend/node_modules.
+    // npm workspaces hoist deps to repo root — do not point at merchant-app/node_modules.
     alias: [
       { find: '@', replacement: path.resolve(__dirname, './src') },
       { find: '@afterlead/ui', replacement: path.resolve(__dirname, '../packages/ui/src') },

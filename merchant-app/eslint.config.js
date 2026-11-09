@@ -8,7 +8,7 @@ import { defineConfig, globalIgnores } from 'eslint/config'
 const ERP_STYLING_GUARD_MSG =
   'Avoid arbitrary hex in Tailwind classes (text-[#…], bg-[#…], border-[#…]). ' +
   'Use ERP tokens: text-erp-strong, text-erp-muted, border-erp-subtle, bg-erp-surface-segmented. ' +
-  'See frontend/CONTRIBUTING.md.'
+  'See merchant-app/CONTRIBUTING.md.'
 
 const ERP_I18N_GUARD_MSG =
   'Hardcoded user-facing string in a page: use t() from @/lib/i18n with a message key (fr/en/ar).'

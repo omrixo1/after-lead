@@ -1,7 +1,7 @@
 # COD_SPLIT_PLAN — `CodConfirmationsPage.tsx`
 
-**Source:** `frontend/src/pages/CodConfirmationsPage.tsx` (5 635 lignes, fichier unique)  
-**Objectif:** découpage sûr en `frontend/src/pages/cod-confirmations/` sans changer le comportement agent.  
+**Source:** `merchant-app/src/pages/CodConfirmationsPage.tsx` (5 635 lignes, fichier unique)  
+**Objectif:** découpage sûr en `merchant-app/src/pages/cod-confirmations/` sans changer le comportement agent.  
 **Date:** 2026-05-18
 
 ---
@@ -221,7 +221,7 @@
 Structure cible:
 
 ```
-frontend/src/pages/cod-confirmations/
+merchant-app/src/pages/cod-confirmations/
   CodConfirmationsPage.tsx          # orchestrateur mince
   lib/
     cod-export.ts                   # L189–238

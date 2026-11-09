@@ -1,6 +1,6 @@
 import { cn } from '@/lib/utils'
 
-/** Source asset: frontend/public/logo/logo after lead.svg */
+/** Source asset: merchant-app/public/logo/logo after lead.svg */
 export const AFTER_LEAD_LOGO_SRC = '/logo/logo%20after%20lead.svg'
 
 type AfterLeadLogoProps = {

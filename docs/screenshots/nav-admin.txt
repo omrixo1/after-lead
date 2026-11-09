@@ -1,4 +1,4 @@
-Console admin (client-dashboard)
+Console admin (admin-dashboard)
 
 Tableau de bord
 Opérations

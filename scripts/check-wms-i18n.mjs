@@ -10,9 +10,9 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
-const messagesPath = path.join(root, 'frontend/src/lib/wms-layout-messages.ts')
-const layoutRoot = path.join(root, 'frontend/src/pages/wms/layout')
-const pagesRoot = path.join(root, 'frontend/src/pages')
+const messagesPath = path.join(root, 'merchant-app/src/lib/wms-layout-messages.ts')
+const layoutRoot = path.join(root, 'merchant-app/src/pages/wms/layout')
+const pagesRoot = path.join(root, 'merchant-app/src/pages')
 const audit = process.argv.includes('--audit')
 
 function extractLocaleKeys(src, locale) {

@@ -1,6 +1,6 @@
 # AfterLead — Landing page
 
-Site marketing Next.js (séparé du dashboard ERP `frontend/`).
+Site marketing Next.js (séparé du dashboard ERP `merchant-app/`).
 
 ## Commandes
 

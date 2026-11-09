@@ -4,16 +4,16 @@
 
 | Path | Rôle |
 |------|------|
-| `client-dashboard/` | SPA Super Admin (Vite :3004, prod `admin.afterlead.io`) |
-| `frontend/` | App marchand uniquement (`afterlead.io` / `app.afterlead.io`) |
+| `admin-dashboard/` | SPA Super Admin (Vite :3004, prod `admin.afterlead.io`) |
+| `merchant-app/` | App marchand uniquement (`afterlead.io` / `app.afterlead.io`) |
 | `packages/ui/` | `@afterlead/ui` — Button, Input, Badge, Dialog/Modal, DataTable, tokens |
 | `backend/` | Nest — JWT `aud`, `/auth/platform/login`, `/platform/*` |
 
 ## Scripts (racine)
 
 ```bash
-npm run dev:app      # frontend :3003
-npm run dev:admin    # client-dashboard :3004
+npm run dev:app      # merchant-app :3003
+npm run dev:admin    # admin-dashboard :3004
 npm run dev:api      # Nest
 npm run dev          # les trois (concurrently)
 npm run build:admin
@@ -28,12 +28,12 @@ npm run test:no-platform-in-merchant
 - `ADMIN_CORS_ORIGINS` — origines admin additionnelles
 - `CORS_ORIGINS` — origines marchand additionnelles
 
-**client-dashboard**
+**admin-dashboard**
 - `VITE_API_URL` / `VITE_DEV_API_PROXY`
 - `VITE_TURNSTILE_SITE_KEY`
 - `VITE_ADMIN_PUBLIC_URL`
 
-**frontend (merchant)**
+**merchant-app**
 - `VITE_ADMIN_PUBLIC_URL` — lien « Utilisez admin.afterlead.io »
 
 ## Auth

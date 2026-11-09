@@ -8,7 +8,7 @@ import { defineConfig, globalIgnores } from 'eslint/config'
 const ERP_STYLING_GUARD_MSG =
   'Avoid arbitrary hex in Tailwind classes (text-[#…], bg-[#…], border-[#…]). ' +
   'Use ERP tokens: text-erp-strong, text-erp-muted, border-erp-subtle, bg-erp-surface-segmented. ' +
-  'See frontend/CONTRIBUTING.md.'
+  'See merchant-app/CONTRIBUTING.md.'
 
 const ERP_BUTTON_GUARD_MSG =
   'Raw <button> is forbidden: use the universal Button / IconButton from @/components/ui/button (@afterlead/ui). See docs/UI_AUDIT.md.'

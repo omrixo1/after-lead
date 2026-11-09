@@ -11,7 +11,7 @@ type AfterLeadLogoProps = {
   wordmarkClassName?: string
 }
 
-/** Logo aligné sur frontend/src/components/layout/after-lead-logo.tsx */
+/** Logo aligné sur merchant-app/src/components/layout/after-lead-logo.tsx */
 export function AfterLeadLogo({
   markOnly = false,
   className,

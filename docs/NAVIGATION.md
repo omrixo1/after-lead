@@ -4,7 +4,7 @@
 > dans cette structure. Si un besoin ne rentre nulle part, on amende ce
 > document d’abord (décision explicite), on ne crée pas un nouvel endroit.
 
-Config canonique marchande : `frontend/src/lib/merchant-nav.ts`.
+Config canonique marchande : `merchant-app/src/lib/merchant-nav.ts`.
 Tests : unicité des ids / routes / libellés + chaque route nav existe +
 chaque page app est en nav ou whitelist deep-link.
 
@@ -103,7 +103,7 @@ si l’utilisateur peut ouvrir sans éditer.
 | Journal d’activité | page unique | `activity.view` |
 | Utilisateurs & équipes | Utilisateurs · Équipes · Présence · Assistant IA | `users.manage` |
 
-## Console admin (`client-dashboard`)
+## Console admin (`admin-dashboard`)
 
 - **Tableau de bord** `/`
 - **Opérations** : Marchands · Demandes · Signalements

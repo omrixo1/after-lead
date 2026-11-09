@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * Vérifie que chaque symbole importé depuis `@afterlead/shared` par les apps
- * web (frontend, client-dashboard) existe dans le build ESM.
+ * web (merchant-app, admin-dashboard) existe dans le build ESM.
  */
 import fs from 'node:fs'
 import path from 'node:path'
@@ -9,7 +9,7 @@ import { createRequire } from 'node:module'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
-const apps = ['frontend/src', 'client-dashboard/src']
+const apps = ['merchant-app/src', 'admin-dashboard/src']
 const importRe =
   /(?:import|export)\s*(?:type\s+)?(?:\{([^}]+)\}|(\*\s+as\s+\w+)|(\w+))\s*from\s*['"]@afterlead\/shared['"]/gs
 

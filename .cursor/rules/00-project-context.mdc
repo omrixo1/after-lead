@@ -11,8 +11,8 @@ alwaysApply: true
 After Lead is a multi-tenant ERP for cash-on-delivery (COD) e-commerce merchants in Tunisia. There are no online/card payments. The flow: orders come from Shopify/WooCommerce/manual/POS -> confirmation call centre (agents call customers) -> stock & WMS (reception, putaway, FIFO, picking, packing) -> manifests handed to local carriers (Intigo, Shipper, in-house delivery) -> delivery / returns -> COD collection & finance. A large client is a 900 m² fulfillment center. Default currency TND (3 decimals), default delivery fee 7 TND (editable).
 
 # Stack and repo
-- npm workspaces monorepo: backend (NestJS + Prisma 6.19, Postgres), frontend (merchant app, Vite/React, port 3003), client-dashboard (admin console, local port 3004 / prod 3006), landing-page, packages/ui (design system), packages/shared (shared types/utils, ESM+CJS).
-- Data layer on the frontend: TanStack Query with the queryKeys factory scoped [domain, tenantId, userId, appVersion]. SSE for realtime invalidation; no new polling.
+- npm workspaces monorepo: backend (NestJS + Prisma 6.19, Postgres), merchant-app (merchants' app, app.afterlead.io, Vite/React, port 3003), admin-dashboard (After Lead owner console, admin.afterlead.io, local port 3004 / prod 3006), landing-page, packages/ui (design system), packages/shared (shared types/utils, ESM+CJS).
+- Data layer in merchant-app: TanStack Query with the queryKeys factory scoped [domain, tenantId, userId, appVersion]. SSE for realtime invalidation; no new polling.
 - i18n: every user-visible string goes through the i18n system with FR, EN and AR (RTL). The CI check fails on hardcoded strings.
 - Use design-system components/tokens and the shared motion/toast system only. No one-off styles.
 
