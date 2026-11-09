@@ -265,6 +265,27 @@ export function WmsStructureSkeleton() {
   return (
     <div aria-busy="true" className="space-y-5">
       <PageHeaderSkeleton actions={2} />
+      <div className="grid gap-3 md:grid-cols-2">
+        {Array.from({ length: 2 }).map((_, i) => (
+          <div
+            key={i}
+            className="flex flex-col gap-4 rounded-2xl border border-neutral-200 bg-white p-5 dark:border-neutral-700 dark:bg-neutral-900"
+          >
+            <div className="flex items-start gap-3">
+              <Skeleton className="size-10 shrink-0 rounded-xl" />
+              <div className="flex flex-1 flex-col gap-1.5">
+                <Skeleton className="h-4 w-36" />
+                <Skeleton className="h-3 w-56 max-w-full" />
+              </div>
+            </div>
+            <Skeleton className="h-9 w-28" />
+            <div className="flex gap-2">
+              <Skeleton className="h-8 w-28 rounded-lg" />
+              <Skeleton className="h-8 w-24 rounded-lg" />
+            </div>
+          </div>
+        ))}
+      </div>
       <div className="grid grid-cols-3 gap-3">
         {Array.from({ length: 3 }).map((_, i) => (
           <Skeleton key={i} className="h-22 rounded-2xl" />
@@ -301,7 +322,7 @@ export const WMS_LOCATIONS_SKELETON = {
 }
 
 export function WmsLocationsSkeleton() {
-  return <TablePageSkeleton actions={3} {...WMS_LOCATIONS_SKELETON} />
+  return <TablePageSkeleton actions={2} {...WMS_LOCATIONS_SKELETON} />
 }
 
 /** Plan d’entrepôt CAD : rail d’outils + canvas + inspecteur. */

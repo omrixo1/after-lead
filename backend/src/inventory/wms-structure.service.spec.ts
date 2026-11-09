@@ -151,4 +151,93 @@ describe('WmsStructureService (DB)', () => {
     // B is the 2nd aisle (descending racks), C the 3rd (ascending).
     expect(sorted.map((id) => byId.get(id))).toEqual(['B-03-1-01', 'B-01-1-01', 'C-01-1-01', 'C-02-1-01'])
   })
+
+  it('reuses a zone whose name only differs by case or spacing', async () => {
+    const first = await service.createArea(tenantId, warehouseId, 'Stockage')
+    const again = await service.createArea(tenantId, warehouseId, '  stockage ')
+    expect(again).toMatchObject({ id: first.id, name: 'Stockage', existing: true })
+    const other = await service.createArea(tenantId, warehouseId, 'Réserve')
+    await expect(service.renameArea(tenantId, warehouseId, other.id, 'STOCKAGE')).rejects.toThrow(/ZONE_EXISTS/)
+  })
+
+  describe('places created outside the structure', () => {
+    const legacy = ['A-A-01-A-1', 'A-A-01-A-2', 'OLD-SPOT']
+    const ids = new Map<string, string>()
+
+    beforeAll(async () => {
+      const zone = await prisma.warehouseZone.findFirstOrThrow({ where: { warehouseId, type: 'STORAGE' } })
+      for (const code of legacy) {
+        const loc = await prisma.warehouseLocation.create({
+          data: { tenantId, warehouseId, zoneId: zone.id, code, sortOrder: 100 },
+        })
+        ids.set(code, loc.id)
+      }
+      const stocked = ids.get('A-A-01-A-2')!
+      await prisma.$transaction([
+        prisma.inventoryLevel.create({ data: { variantId, warehouseId, locationId: stocked, onHand: 3 } }),
+        prisma.stockLayer.create({
+          data: {
+            tenantId,
+            variantId,
+            warehouseId,
+            locationId: stocked,
+            receivedAt: new Date(),
+            sourceType: 'MIGRATION',
+            qtyReceived: 3,
+            qtyRemaining: 3,
+          },
+        }),
+      ])
+    })
+
+    it('reports general stock, unorganized places and aisles they use', async () => {
+      const tree = await service.getStructure(tenantId, warehouseId)
+      expect(tree.hasLocations).toBe(true)
+      expect(tree.generalStock?.code).toBe('STOCK-GENERAL')
+      expect(tree.unorganized.count).toBe(3)
+      expect(tree.unorganized.onHand).toBe(3)
+      const byCode = new Map(tree.unorganized.items.map((i) => [i.code, i]))
+      expect(byCode.get('A-A-01-A-2')?.detected).toMatchObject({ aisle: 'A', rackNo: 1, levelNo: 1, binNo: 2 })
+      expect(byCode.get('OLD-SPOT')?.detected).toBeNull()
+      expect(tree.aisleUsage.find((a) => a.aisle === 'A')).toEqual({ aisle: 'A', places: 0, unorganized: 2 })
+    })
+
+    it('previews conflicts, then attaches and renames detected places', async () => {
+      const items = [
+        { locationId: ids.get('A-A-01-A-1')!, aisle: 'A', rackNo: 1, levelNo: 1, binNo: 1 },
+        { locationId: ids.get('A-A-01-A-2')!, aisle: 'A', rackNo: 1, levelNo: 1, binNo: 2 },
+      ]
+      const taken = await service.previewOrganize(tenantId, warehouseId, {
+        items: [{ locationId: ids.get('OLD-SPOT')!, aisle: 'B', rackNo: 1, levelNo: 1, binNo: 1 }],
+      })
+      expect(taken.ok).toBe(false)
+      expect(taken.rows[0]!.problem).toBe('SLOT_TAKEN')
+
+      const preview = await service.previewOrganize(tenantId, warehouseId, { items, renameCodes: true })
+      expect(preview.ok).toBe(true)
+      expect(preview.rows.map((r) => r.newCode)).toEqual(['A-01-1-01', 'A-01-1-02'])
+
+      const res = await service.organize(tenantId, warehouseId, { items, renameCodes: true, zoneName: 'stockage' })
+      expect(res).toEqual({ organized: 2, renamed: 2 })
+      const moved = await prisma.warehouseLocation.findUniqueOrThrow({
+        where: { id: ids.get('A-A-01-A-2')! },
+        include: { slot: { include: { area: true } } },
+      })
+      expect(moved.code).toBe('A-01-1-02')
+      expect(moved.slot?.area?.name).toBe('Stockage')
+      const level = await prisma.inventoryLevel.findFirst({ where: { locationId: moved.id } })
+      expect(level?.onHand).toBe(3)
+    })
+
+    it('archives only empty unorganized places', async () => {
+      const dry = await service.archiveEmptyUnorganized(tenantId, warehouseId, { dryRun: true })
+      expect(dry.archivable.map((a) => a.code)).toEqual(['OLD-SPOT'])
+      expect(dry.archived).toBe(0)
+      const done = await service.archiveEmptyUnorganized(tenantId, warehouseId, {})
+      expect(done.archived).toBe(1)
+      const tree = await service.getStructure(tenantId, warehouseId)
+      expect(tree.unorganized.count).toBe(0)
+      expect(tree.generalStock).not.toBeNull()
+    })
+  })
 })

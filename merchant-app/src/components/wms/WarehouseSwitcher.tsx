@@ -1,74 +1,98 @@
-import { useEffect, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
+import { Check, ChevronDown, CircleSlash, Warehouse } from 'lucide-react'
 
-import { useAuth } from '@/auth/auth-context'
+import { Button } from '@/components/ui/button'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu'
 import { useI18n } from '@/lib/i18n'
-import { fetchWarehouses, type WarehouseRow } from '@/lib/inventory-api'
-import { isWmsWarehouse, pickDefaultWarehouseId, writeLastWarehouseId } from '@/lib/wms-warehouse'
+import { useWmsWarehouse } from '@/lib/use-wms-warehouse'
 import { cn } from '@/lib/utils'
 
-type Props = {
-  className?: string
-  /** When path includes a warehouse id, keep switcher in sync and navigate on change. */
-  onNavigate?: (warehouseId: string) => void
+function InactiveBadge() {
+  const { t } = useI18n()
+  return (
+    <span className="rounded-full bg-amber-500/15 px-1.5 py-px text-xs font-semibold uppercase tracking-wide text-amber-700 dark:text-amber-300">
+      {t('wms.wh.inactive')}
+    </span>
+  )
 }
 
-export function WarehouseSwitcher({ className, onNavigate }: Props) {
-  const { token } = useAuth()
+/** Top bar warehouse picker for WMS pages; the choice is remembered per user. */
+export function WarehouseSwitcher({ className }: { className?: string }) {
   const { t } = useI18n()
   const navigate = useNavigate()
-  const [rows, setRows] = useState<WarehouseRow[]>([])
-  const [value, setValue] = useState('')
+  const { warehouseId, warehouse, warehouses, select } = useWmsWarehouse()
+  if (!warehouse) return null
 
-  useEffect(() => {
-    if (!token) return
-    let cancelled = false
-    void fetchWarehouses(token).then((list) => {
-      if (cancelled) return
-      const internal = list.filter(isWmsWarehouse)
-      setRows(internal)
-      const id = pickDefaultWarehouseId(internal)
-      if (id) setValue(id)
-    })
-    return () => {
-      cancelled = true
-    }
-  }, [token])
+  const label = (
+    <>
+      <Warehouse className="size-3.5 shrink-0 text-neutral-500" />
+      <span className="truncate">{warehouse.name}</span>
+      {warehouse.active === false ? <InactiveBadge /> : null}
+    </>
+  )
 
-  if (rows.length <= 1) {
-    return rows[0] ? (
-      <p className={cn('truncate px-2 py-1 text-[11px] text-neutral-500', className)}>
-        {rows[0].name}
-      </p>
-    ) : null
+  if (warehouses.length <= 1) {
+    return (
+      <span className={cn('flex min-w-0 items-center gap-1.5 text-sm font-medium', className)}>{label}</span>
+    )
+  }
+
+  const pick = (id: string) => {
+    select(id)
+    const m = window.location.pathname.match(/\/app\/wms\/warehouses\/([^/]+)/)
+    if (m) navigate(window.location.pathname.replace(m[1]!, id) + window.location.search)
   }
 
   return (
-    <label className={cn('block px-1 pb-1', className)}>
-      <span className="sr-only">{t('wms.st.warehouse')}</span>
-      <select
-        className="h-8 w-full rounded-md border border-[var(--card-border)] bg-[var(--card-bg)] px-2 text-[12px] text-[var(--settings-label)]"
-        value={value}
-        onChange={(e) => {
-          const id = e.target.value
-          setValue(id)
-          writeLastWarehouseId(id)
-          if (onNavigate) onNavigate(id)
-          else {
-            const path = window.location.pathname
-            const m = path.match(/\/app\/wms\/warehouses\/([^/]+)/)
-            if (m) {
-              navigate(path.replace(m[1]!, id) + window.location.search)
-            }
-          }
-        }}
-      >
-        {rows.map((w) => (
-          <option key={w.id} value={w.id}>
-            {w.name}
-          </option>
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button
+          variant="secondary"
+          size="sm"
+          aria-label={t('wms.wh.switch', { name: warehouse.name })}
+          className={cn('h-8 max-w-64 gap-1.5 rounded-lg px-2.5 text-sm', className)}
+        >
+          {label}
+          <ChevronDown className="size-3.5 shrink-0 text-neutral-400" />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="start" className="w-64">
+        <DropdownMenuLabel className="text-xs font-normal text-neutral-500">{t('wms.wh.label')}</DropdownMenuLabel>
+        {warehouses.map((w) => (
+          <DropdownMenuItem key={w.id} onSelect={() => pick(w.id)} className="gap-2">
+            {w.id === warehouseId ? <Check className="size-3.5" /> : <span className="size-3.5" aria-hidden />}
+            <span className="min-w-0 flex-1 truncate">{w.name}</span>
+            {w.active === false ? <InactiveBadge /> : null}
+          </DropdownMenuItem>
         ))}
-      </select>
-    </label>
+        <DropdownMenuSeparator />
+        <DropdownMenuItem asChild>
+          <Link to="/app/products/locations">{t('wms.wh.manage')}</Link>
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  )
+}
+
+/** Explains why an inactive warehouse is still shown in the WMS. */
+export function WmsInactiveWarehouseBanner() {
+  const { t } = useI18n()
+  const { warehouse } = useWmsWarehouse()
+  if (!warehouse || warehouse.active !== false) return null
+  return (
+    <div className="flex items-start gap-2.5 border-b border-amber-500/20 bg-amber-500/[0.08] px-4 py-2 text-sm text-amber-900 dark:text-amber-100">
+      <CircleSlash className="mt-0.5 size-4 shrink-0" />
+      <p className="min-w-0 flex-1">{t('wms.wh.inactiveBody', { name: warehouse.name })}</p>
+      <Link to="/app/products/locations" className="shrink-0 font-medium underline-offset-2 hover:underline">
+        {t('wms.wh.manage')}
+      </Link>
+    </div>
   )
 }

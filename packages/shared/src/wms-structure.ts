@@ -239,6 +239,118 @@ export function compareStructurePath(a: PathSlot, b: PathSlot): number {
   return a.binNo - b.binNo
 }
 
+export type DetectedSlotSource = 'rule' | 'legacy'
+export type DetectedSlot = PathSlot & { source: DetectedSlotSource }
+
+/** Highest rack / bin numbers accepted when attaching an existing code to the structure. */
+export const ORGANIZE_LIMITS = { rack: 99, bin: 99 } as const
+
+const SEGMENT_SPLIT_RE = /[-_./]+/
+
+/** "3" → 3, "C" → 3, "AA" → 27 (old designer used letters for levels). */
+function parseLevelToken(token: string): number | null {
+  if (/^\d{1,2}$/.test(token)) return Number.parseInt(token, 10)
+  if (/^[A-Z]{1,2}$/.test(token)) {
+    let n = 0
+    for (const ch of token) n = n * 26 + (ch.charCodeAt(0) - 64)
+    return n
+  }
+  return null
+}
+
+export function structureSlotInRange(slot: PathSlot): boolean {
+  return (
+    slot.aisle.length > 0 &&
+    slot.rackNo >= 1 &&
+    slot.rackNo <= ORGANIZE_LIMITS.rack &&
+    slot.levelNo >= 1 &&
+    slot.levelNo <= STRUCTURE_LIMITS.levels &&
+    slot.binNo >= 1 &&
+    slot.binNo <= ORGANIZE_LIMITS.bin
+  )
+}
+
+function ruleRegex(rule: string): { re: RegExp; order: string[] } {
+  const order: string[] = []
+  let source = ''
+  let last = 0
+  const value = rule.trim() || DEFAULT_STRUCTURE_NAMING_RULE
+  for (const m of value.matchAll(TOKEN_RE)) {
+    source += value.slice(last, m.index).replace(/[.*+?^${}()|[\]\\/-]/g, '\\$&')
+    const token = m[1]!.toLowerCase()
+    order.push(token)
+    switch (token) {
+      case 'aisle':
+        source += '([A-Z0-9]{1,3}?)'
+        break
+      case 'zone':
+        source += '([A-Z0-9]{0,3}?)'
+        break
+      default:
+        source += '(\\d{1,3})'
+    }
+    last = (m.index ?? 0) + m[0].length
+  }
+  source += value.slice(last).replace(/[.*+?^${}()|[\]\\/-]/g, '\\$&')
+  return { re: new RegExp(`^${source}$`), order }
+}
+
+/**
+ * Best-effort position for an existing code: the tenant rule first (A-01-2-03), then the
+ * old layout designer (zone-aisle-bay-LEVEL-position, e.g. A-A-01-B-1) and short
+ * aisle-rack-level(-bin) codes. Returns null when nothing fits.
+ */
+export function detectStructureSlot(
+  code: string,
+  rule: string = DEFAULT_STRUCTURE_NAMING_RULE,
+): DetectedSlot | null {
+  const value = code.trim().toUpperCase()
+  if (!value) return null
+  const { re, order } = ruleRegex(rule)
+  const m = re.exec(value)
+  if (m) {
+    const get = (token: string) => m[order.indexOf(token) + 1] ?? ''
+    const slot = {
+      aisle: normalizeAisle(get('aisle')),
+      rackNo: Number.parseInt(get('rack'), 10),
+      levelNo: Number.parseInt(get('level'), 10),
+      binNo: Number.parseInt(get('bin'), 10),
+    }
+    if (structureSlotInRange(slot)) return { ...slot, source: 'rule' }
+  }
+
+  const parts = value.split(SEGMENT_SPLIT_RE).filter(Boolean)
+  let slot: PathSlot | null = null
+  const isAisle = (s: string) => /^[A-Z0-9]{1,3}$/.test(s) && /[A-Z]/.test(s)
+  const isNum = (s: string) => /^\d{1,3}$/.test(s)
+  if (parts.length === 5 && /^[A-Z0-9]{1,3}$/.test(parts[0]!) && isAisle(parts[1]!) && isNum(parts[2]!) && isNum(parts[4]!)) {
+    const level = parseLevelToken(parts[3]!)
+    if (level != null) {
+      slot = { aisle: parts[1]!, rackNo: Number(parts[2]), levelNo: level, binNo: Number(parts[4]) }
+    }
+  } else if (parts.length === 4 && isAisle(parts[0]!) && isNum(parts[1]!) && isNum(parts[3]!)) {
+    const level = parseLevelToken(parts[2]!)
+    if (level != null) {
+      slot = { aisle: parts[0]!, rackNo: Number(parts[1]), levelNo: level, binNo: Number(parts[3]) }
+    }
+  } else if (parts.length === 3 && isAisle(parts[0]!) && isNum(parts[1]!)) {
+    const level = parseLevelToken(parts[2]!)
+    if (level != null) slot = { aisle: parts[0]!, rackNo: Number(parts[1]), levelNo: level, binNo: 1 }
+  }
+  if (slot && structureSlotInRange(slot)) return { ...slot, source: 'legacy' }
+  return null
+}
+
+/** Zone names compare without case, accents or extra spaces ("  stockage " = "Stockage"). */
+export function structureZoneKey(name: string): string {
+  return name
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .trim()
+    .replace(/\s+/g, ' ')
+    .toLowerCase()
+}
+
 export type PathLocation = {
   code: string
   sortOrder?: number | null
@@ -368,6 +480,8 @@ export const RackPlanInput = null as unknown as RackPlanInput
 export const PlannedSlot = null as unknown as PlannedSlot
 export const RackPlanError = null as unknown as RackPlanError
 export const PathSlot = null as unknown as PathSlot
+export const DetectedSlot = null as unknown as DetectedSlot
+export const DetectedSlotSource = null as unknown as DetectedSlotSource
 export const PathLocation = null as unknown as PathLocation
 export const StructureBinFill = null as unknown as StructureBinFill
 export const StructureRowFill = null as unknown as StructureRowFill

@@ -75,6 +75,10 @@ export const queryKeys = {
       ['wms', ...scopePrefix(scope), 'location', warehouseId, locationId] as const,
     deactivateCheck: (scope: QueryScope, warehouseId: string, target: Record<string, unknown>) =>
       ['wms', ...scopePrefix(scope), 'deactivateCheck', warehouseId, target] as const,
+    organizePreview: (scope: QueryScope, warehouseId: string, input: string) =>
+      ['wms', ...scopePrefix(scope), 'organizePreview', warehouseId, input] as const,
+    archivePreview: (scope: QueryScope, warehouseId: string) =>
+      ['wms', ...scopePrefix(scope), 'archivePreview', warehouseId] as const,
   },
 } as const
 

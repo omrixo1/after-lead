@@ -2,11 +2,13 @@ import {
   choosePutawayLocation,
   comparePickPath,
   DEFAULT_STRUCTURE_NAMING_RULE,
+  detectStructureSlot,
   formatStructureCode,
   planRackSlots,
   structureBinFill,
   structureLocationBarcode,
   structureRowFill,
+  structureZoneKey,
   validateRackPlan,
   validateStructureNamingRule,
   type PathLocation,
@@ -34,6 +36,28 @@ describe('WMS structure — codes', () => {
     expect(validateStructureNamingRule('{aisle}-{rack}-{level}')).toBe('MISSING_TOKEN')
     expect(validateStructureNamingRule('{aisle}-{rack}-{level}-{bin}-{foo}')).toBe('UNKNOWN_TOKEN')
     expect(validateStructureNamingRule('{aisle} {rack}-{level}-{bin}')).toBe('INVALID_CHARS')
+  })
+
+  it('detects positions from rule codes and old designer codes', () => {
+    expect(detectStructureSlot('A-01-2-03')).toEqual({ aisle: 'A', rackNo: 1, levelNo: 2, binNo: 3, source: 'rule' })
+    expect(detectStructureSlot('a-a-01-b-1')).toEqual({ aisle: 'A', rackNo: 1, levelNo: 2, binNo: 1, source: 'legacy' })
+    expect(detectStructureSlot('B-04-C-12')).toEqual({ aisle: 'B', rackNo: 4, levelNo: 3, binNo: 12, source: 'legacy' })
+    expect(detectStructureSlot('C-02-1')).toEqual({ aisle: 'C', rackNo: 2, levelNo: 1, binNo: 1, source: 'legacy' })
+    expect(detectStructureSlot('RES-B04.1.12', '{zone}-{aisle}{rack}.{level}.{bin}')).toMatchObject({
+      aisle: 'B',
+      rackNo: 4,
+      levelNo: 1,
+      binNo: 12,
+      source: 'rule',
+    })
+    expect(detectStructureSlot('RECV-IN')).toBeNull()
+    expect(detectStructureSlot('PICK-01')).toBeNull()
+    expect(detectStructureSlot('A-00-1-01')).toBeNull()
+  })
+
+  it('compares zone names without case, accents or spacing', () => {
+    expect(structureZoneKey('  Stockage ')).toBe(structureZoneKey('stockage'))
+    expect(structureZoneKey('Réserve  B')).toBe('reserve b')
   })
 
   it('builds barcodes from codes', () => {

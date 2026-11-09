@@ -40,7 +40,7 @@ import {
 } from '@/components/layout/nav-tree'
 import { ShellTopbar } from '@/components/layout/shell-topbar'
 import { UserMenu } from '@/components/layout/user-menu'
-import { WarehouseSwitcher } from '@/components/wms/WarehouseSwitcher'
+import { WmsInactiveWarehouseBanner } from '@/components/wms/WarehouseSwitcher'
 import { WMS_HOME_PATH } from '@/lib/wms-features'
 import { useNavGroupState } from '@/lib/nav-groups'
 import { academyNavBadge } from '@/lib/academy-ui'
@@ -454,9 +454,6 @@ export function AppShell() {
                       icon={<Warehouse />}
                       homeTo={WMS_HOME_PATH}
                     >
-                      {warehouseOpen && !collapsed ? (
-                        <WarehouseSwitcher className="mb-1" />
-                      ) : null}
                       {renderItems(warehouseChildren)}
                     </SidebarNavGroup>
                   ) : null}
@@ -572,6 +569,7 @@ export function AppShell() {
         }
       >
         <ShellTopbar wmsEnabled={wmsEnabled} />
+        {wmsEnabled && location.pathname.startsWith('/app/wms') ? <WmsInactiveWarehouseBanner /> : null}
         <div className="relative flex min-h-0 flex-1 overflow-hidden">
           <main className="min-h-0 min-w-0 flex-1 overflow-auto">
             <MotionPage routeKey={location.pathname} className="h-full">

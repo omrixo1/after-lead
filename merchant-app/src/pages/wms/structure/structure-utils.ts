@@ -1,17 +1,14 @@
-import { useEffect, useMemo, useState, type ComponentType } from 'react'
+import { useEffect, useState, useSyncExternalStore, type ComponentType } from 'react'
 import { Boxes, Grid3x3, Layers, Square } from 'lucide-react'
 import type { StructureBinFill, StructureRowFill, WarehouseRackType } from '@afterlead/shared'
 import { toast } from '@afterlead/ui'
 
 import { useAuth } from '@/auth/auth-context'
 import { ApiError } from '@/lib/api'
-import { useWarehousesQuery } from '@/lib/config-queries'
 import { useI18n, type MessageKey } from '@/lib/i18n'
 import { printWmsLocationLabels } from '@/lib/inventory-api'
 import { downloadPdfBlob } from '@/lib/shipping-api'
 import { useMyAccess } from '@/lib/use-my-access'
-import { useQueryScope } from '@/lib/use-query-scope'
-import { isWmsWarehouse, pickDefaultWarehouseId, WMS_WAREHOUSE_EVENT } from '@/lib/wms-warehouse'
 
 /** Managers (owner / admin) with the structure or adjust permission. */
 export function useCanEditStructure() {
@@ -21,33 +18,7 @@ export function useCanEditStructure() {
   return Boolean(manager && (!access || access.isAdmin || can('wms.layout') || can('inventory.adjust')))
 }
 
-/** Selected WMS warehouse (sidebar switcher), kept in sync across pages. */
-export function useWmsWarehouse() {
-  const { token } = useAuth()
-  const scope = useQueryScope()
-  const query = useWarehousesQuery(token, scope)
-  const warehouses = useMemo(() => (query.data ?? []).filter(isWmsWarehouse), [query.data])
-  const [picked, setPicked] = useState<string | null>(null)
-
-  useEffect(() => {
-    const onChange = (e: Event) => {
-      const id = (e as CustomEvent<string>).detail
-      if (id) setPicked(id)
-    }
-    window.addEventListener(WMS_WAREHOUSE_EVENT, onChange)
-    return () => window.removeEventListener(WMS_WAREHOUSE_EVENT, onChange)
-  }, [])
-
-  const warehouseId =
-    picked && warehouses.some((w) => w.id === picked) ? picked : pickDefaultWarehouseId(warehouses)
-
-  return {
-    warehouseId,
-    warehouse: warehouses.find((w) => w.id === warehouseId) ?? null,
-    warehouses,
-    loading: query.isLoading,
-  }
-}
+export { useWmsWarehouse } from '@/lib/use-wms-warehouse'
 
 export function useDebounced<T>(value: T, ms = 250): T {
   const [debounced, setDebounced] = useState(value)
@@ -106,6 +77,7 @@ const KNOWN_ERRORS = new Set([
   'TOO_MANY',
   'CAPACITY_RANGE',
   'CODE_CONFLICT',
+  'ORGANIZE_CONFLICT',
   'CODE_INVALID',
   'SYSTEM_LOCATION',
   'STRUCTURE_REMOVAL_BLOCKED',
@@ -126,22 +98,36 @@ export const LABEL_FORMATS = ['50x30', '50x25', '100x50', 'A4'] as const
 export type LabelFormat = (typeof LABEL_FORMATS)[number]
 const LABEL_FORMAT_KEY = 'erp_wms_label_format'
 
+const LABEL_FORMAT_EVENT = 'erp:wms-label-format'
+
+function readLabelFormat(): LabelFormat {
+  try {
+    const v = localStorage.getItem(LABEL_FORMAT_KEY)
+    return v && (LABEL_FORMATS as readonly string[]).includes(v) ? (v as LabelFormat) : '50x30'
+  } catch {
+    return '50x30'
+  }
+}
+
+function subscribeLabelFormat(cb: () => void) {
+  window.addEventListener(LABEL_FORMAT_EVENT, cb)
+  window.addEventListener('storage', cb)
+  return () => {
+    window.removeEventListener(LABEL_FORMAT_EVENT, cb)
+    window.removeEventListener('storage', cb)
+  }
+}
+
+/** Default location label size, shared by the print dialog and the page menu. */
 export function useLabelFormat() {
-  const [format, setFormat] = useState<LabelFormat>(() => {
-    try {
-      const v = localStorage.getItem(LABEL_FORMAT_KEY) as LabelFormat | null
-      return v && (LABEL_FORMATS as readonly string[]).includes(v) ? v : '50x30'
-    } catch {
-      return '50x30'
-    }
-  })
+  const format = useSyncExternalStore(subscribeLabelFormat, readLabelFormat, (): LabelFormat => '50x30')
   const update = (next: LabelFormat) => {
-    setFormat(next)
     try {
       localStorage.setItem(LABEL_FORMAT_KEY, next)
     } catch {
       /* private mode */
     }
+    window.dispatchEvent(new Event(LABEL_FORMAT_EVENT))
   }
   return [format, update] as const
 }

@@ -4,14 +4,9 @@ import { Loader2, Printer } from 'lucide-react'
 import { useAuth } from '@/auth/auth-context'
 import { Button } from '@/components/ui/button'
 import { useI18n } from '@/lib/i18n'
-import {
-  fetchWarehouses,
-  fetchWmsTree,
-  printWmsLocationLabels,
-  printWmsProductLabels,
-  type WarehouseRow,
-} from '@/lib/inventory-api'
+import { fetchWmsTree, printWmsLocationLabels, printWmsProductLabels } from '@/lib/inventory-api'
 import { downloadPdfBlob } from '@/lib/shipping-api'
+import { useWmsWarehouse } from '@/lib/use-wms-warehouse'
 import { cn } from '@/lib/utils'
 
 /**
@@ -20,30 +15,14 @@ import { cn } from '@/lib/utils'
 export function WmsLabelsPage() {
   const { token } = useAuth()
   const { t } = useI18n()
-  const [warehouses, setWarehouses] = useState<WarehouseRow[]>([])
-  const [warehouseId, setWarehouseId] = useState('')
+  const { warehouseId, loading } = useWmsWarehouse()
   const [locRows, setLocRows] = useState<Array<{ id: string; code: string; zone: string }>>([])
   const [selected, setSelected] = useState<Set<string>>(new Set())
   const [variantIdsRaw, setVariantIdsRaw] = useState('')
   const [format, setFormat] = useState<'50x30' | '100x150'>('50x30')
   const [locFormat, setLocFormat] = useState<'50x30' | '50x25' | '100x50' | 'A4'>('50x30')
-  const [loading, setLoading] = useState(true)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
-
-  useEffect(() => {
-    if (!token) return
-    void fetchWarehouses(token)
-      .then((whs) => {
-        const internal = whs.filter(
-          (w) => w.kind !== 'EXTERNAL_FULFILLMENT' && !w.archivedAt,
-        )
-        setWarehouses(internal)
-        setWarehouseId((prev) => prev || internal.find((w) => w.isDefault)?.id || internal[0]?.id || '')
-      })
-      .catch((e) => setError(e instanceof Error ? e.message : t('common.error')))
-      .finally(() => setLoading(false))
-  }, [token, t])
 
   const loadTree = useCallback(async () => {
     if (!token || !warehouseId) {
@@ -132,20 +111,6 @@ export function WmsLabelsPage() {
         <div className="grid gap-6 lg:grid-cols-2">
           <section className="rounded-xl border border-neutral-200 bg-white p-4 dark:border-neutral-700 dark:bg-neutral-900">
             <h2 className="text-[15px] font-semibold">{t('wms.labels.location')}</h2>
-            <label className="mt-3 block text-[12px] text-neutral-500">
-              {t('nav.warehouse.locations')}
-              <select
-                className="mt-1 h-9 w-full rounded-md border border-neutral-200 bg-transparent px-2 text-sm dark:border-neutral-700"
-                value={warehouseId}
-                onChange={(e) => setWarehouseId(e.target.value)}
-              >
-                {warehouses.map((w) => (
-                  <option key={w.id} value={w.id}>
-                    {w.name}
-                  </option>
-                ))}
-              </select>
-            </label>
             <ul className="mt-3 max-h-64 space-y-1 overflow-auto text-sm">
               {locRows.map((l) => (
                 <li key={l.id}>

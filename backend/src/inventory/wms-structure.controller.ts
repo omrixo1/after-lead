@@ -10,7 +10,7 @@ import { SkipTenantCheck } from '../common/decorators/skip-tenant.decorator'
 import { TenantRoles } from '../common/decorators/tenant-roles.decorator'
 import { TenantRoleGuard } from '../common/guards/tenant-role.guard'
 import { TenantContextService } from '../common/tenant/tenant-context.service'
-import { WmsStructureService, type DeactivateScope } from './wms-structure.service'
+import { WmsStructureService, type DeactivateScope, type OrganizeInput } from './wms-structure.service'
 
 type AuthedRequest = Request & { user: JwtPayloadUser }
 
@@ -184,6 +184,44 @@ export class WmsStructureController {
     @Body() body: DeactivateScope,
   ) {
     return this.structure.deactivate(await this.tenant(req), warehouseId, body ?? {}, req.user.sub)
+  }
+
+  @RequirePermission('wms.layout', 'inventory.adjust')
+  @Post('wms/warehouses/:warehouseId/structure/organize/preview')
+  @TenantRoles(...MANAGERS)
+  async previewOrganize(
+    @Req() req: AuthedRequest,
+    @Param('warehouseId') warehouseId: string,
+    @Body() body: OrganizeInput,
+  ) {
+    return this.structure.previewOrganize(await this.tenant(req), warehouseId, body ?? { items: [] })
+  }
+
+  @RequirePermission('wms.layout', 'inventory.adjust')
+  @Post('wms/warehouses/:warehouseId/structure/organize')
+  @TenantRoles(...MANAGERS)
+  async organize(
+    @Req() req: AuthedRequest,
+    @Param('warehouseId') warehouseId: string,
+    @Body() body: OrganizeInput,
+  ) {
+    return this.structure.organize(await this.tenant(req), warehouseId, body ?? { items: [] }, req.user.sub)
+  }
+
+  @RequirePermission('wms.layout', 'inventory.adjust')
+  @Post('wms/warehouses/:warehouseId/structure/unorganized/archive-empty')
+  @TenantRoles(...MANAGERS)
+  async archiveEmptyUnorganized(
+    @Req() req: AuthedRequest,
+    @Param('warehouseId') warehouseId: string,
+    @Body() body: { dryRun?: boolean },
+  ) {
+    return this.structure.archiveEmptyUnorganized(
+      await this.tenant(req),
+      warehouseId,
+      { dryRun: body?.dryRun === true },
+      req.user.sub,
+    )
   }
 
   @RequirePermission('wms.view', 'inventory.view')

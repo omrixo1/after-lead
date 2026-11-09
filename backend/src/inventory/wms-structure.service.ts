@@ -13,12 +13,15 @@ import {
   aisleOrdinal,
   choosePutawayLocation,
   comparePickPath,
+  detectStructureSlot,
   formatStructureCode,
   normalizeAisle,
   planRackSlots,
   structureBinFill,
   structureLocationBarcode,
   structureRowFill,
+  structureSlotInRange,
+  structureZoneKey,
   validateRackPlan,
   validateStructureNamingRule,
   type PathSlot,
@@ -43,6 +46,25 @@ const RACK_TYPES = new Set<string>(Object.values(WarehouseRackType))
 const LOCATION_CODE_RE = /^[A-Z0-9._/-]{1,40}$/
 const AREA_NAME_MAX = 40
 const LOCATIONS_LIST_MAX = 1500
+const UNORGANIZED_LIST_MAX = 500
+export const GENERAL_STOCK_CODE = 'STOCK-GENERAL'
+
+export type OrganizeInput = {
+  items: Array<{ locationId: string; aisle: string; rackNo: number; levelNo: number; binNo: number }>
+  renameCodes?: boolean
+  areaId?: string | null
+  zoneName?: string | null
+  rackType?: string
+}
+
+export type OrganizeProblem =
+  | 'NOT_FOUND'
+  | 'SYSTEM'
+  | 'ALREADY_ORGANIZED'
+  | 'RANGE'
+  | 'SLOT_TAKEN'
+  | 'DUPLICATE'
+  | 'CODE_TAKEN'
 
 export type RowStatsDto = StructureRowStats & { fill: StructureRowFill; percent: number }
 
@@ -163,13 +185,14 @@ export class WmsStructureService {
     })
   }
 
+  /** Returns the existing zone when the name only differs by case / accents / spacing. */
   async createArea(tenantId: string, warehouseId: string, rawName: string, actorUserId?: string) {
     await this.assertWarehouse(tenantId, warehouseId)
     const name = this.cleanAreaName(rawName)
-    const existing = await this.prisma.warehouseArea.findUnique({
-      where: { warehouseId_name: { warehouseId, name } },
-    })
-    if (existing?.active) throw new BadRequestException('ZONE_EXISTS')
+    const existing = await this.findAreaByName(warehouseId, name)
+    if (existing?.active) {
+      return { id: existing.id, name: existing.name, sortOrder: existing.sortOrder, existing: true }
+    }
     const max = await this.prisma.warehouseArea.aggregate({
       where: { warehouseId },
       _max: { sortOrder: true },
@@ -183,8 +206,8 @@ export class WmsStructureService {
       : await this.prisma.warehouseArea.create({
           data: { tenantId, warehouseId, name, sortOrder },
         })
-    await this.log(tenantId, actorUserId, 'wms.structure.zone_created', area.id, `Zone ${name}`)
-    return { id: area.id, name: area.name, sortOrder: area.sortOrder }
+    await this.log(tenantId, actorUserId, 'wms.structure.zone_created', area.id, `Zone ${area.name}`)
+    return { id: area.id, name: area.name, sortOrder: area.sortOrder, existing: false }
   }
 
   async renameArea(tenantId: string, warehouseId: string, areaId: string, rawName: string, actorUserId?: string) {
@@ -194,10 +217,8 @@ export class WmsStructureService {
     if (!area) throw new NotFoundException('ZONE_NOT_FOUND')
     const name = this.cleanAreaName(rawName)
     if (name === area.name) return { id: area.id, name }
-    const clash = await this.prisma.warehouseArea.findUnique({
-      where: { warehouseId_name: { warehouseId, name } },
-    })
-    if (clash) throw new BadRequestException('ZONE_EXISTS')
+    const clash = await this.findAreaByName(warehouseId, name, area.id)
+    if (clash) throw new BadRequestException(`ZONE_EXISTS ${clash.name}`)
     await this.prisma.warehouseArea.update({ where: { id: area.id }, data: { name } })
     await this.log(tenantId, actorUserId, 'wms.structure.zone_renamed', area.id, `${area.name} → ${name}`)
     return { id: area.id, name }
@@ -311,6 +332,36 @@ export class WmsStructureService {
     zones.sort((a, b) => (a.areaId === null ? 1 : 0) - (b.areaId === null ? 1 : 0))
 
     const otherStock = others.reduce((sum, o) => sum + (stock.get(o.id)?.onHand ?? 0), 0)
+    const general =
+      others.find((o) => o.code === GENERAL_STOCK_CODE) ?? others.find((o) => o.isDefault) ?? null
+    const generalStock = general
+      ? {
+          locationId: general.id,
+          code: general.code,
+          onHand: stock.get(general.id)?.onHand ?? 0,
+          reserved: stock.get(general.id)?.reserved ?? 0,
+        }
+      : null
+    const unorganized = others
+      .filter((o) => !this.isSystem(o))
+      .map((o) => ({
+        locationId: o.id,
+        code: o.code,
+        onHand: stock.get(o.id)?.onHand ?? 0,
+        reserved: stock.get(o.id)?.reserved ?? 0,
+        detected: detectStructureSlot(o.code, namingRule),
+      }))
+      .sort((a, b) => a.code.localeCompare(b.code, 'en', { numeric: true }))
+
+    const usage = new Map<string, { aisle: string; places: number; unorganized: number }>()
+    const bump = (aisle: string, key: 'places' | 'unorganized') => {
+      const row = usage.get(aisle) ?? { aisle, places: 0, unorganized: 0 }
+      row[key] += 1
+      usage.set(aisle, row)
+    }
+    for (const s of slots) bump(s.aisle, 'places')
+    for (const u of unorganized) if (u.detected) bump(u.detected.aisle, 'unorganized')
+
     const totals = emptyStats()
     for (const z of zones) {
       totals.bins += z.stats.bins
@@ -334,7 +385,136 @@ export class WmsStructureService {
         systemLocations: others.filter((o) => this.isSystem(o)).length,
         onHand: otherStock,
       },
+      generalStock,
+      unorganized: {
+        count: unorganized.length,
+        onHand: unorganized.reduce((sum, u) => sum + u.onHand, 0),
+        items: unorganized.slice(0, UNORGANIZED_LIST_MAX),
+      },
+      aisleUsage: [...usage.values()].sort(
+        (a, b) => aisleOrdinal(a.aisle) - aisleOrdinal(b.aisle) || a.aisle.localeCompare(b.aisle),
+      ),
       hasStructure: slots.length > 0,
+      hasLocations: slots.length + unorganized.length > 0,
+    }
+  }
+
+  // ——— Unorganized places (codes created outside the structure) ———
+
+  async previewOrganize(tenantId: string, warehouseId: string, input: OrganizeInput) {
+    const plan = await this.planOrganize(tenantId, warehouseId, input)
+    return {
+      rows: plan.rows.map(({ locationId, code, newCode, slot, problem }) => ({
+        locationId,
+        code,
+        newCode,
+        slot,
+        problem,
+      })),
+      ok: plan.rows.every((r) => !r.problem),
+    }
+  }
+
+  async organize(tenantId: string, warehouseId: string, input: OrganizeInput, actorUserId?: string) {
+    const plan = await this.planOrganize(tenantId, warehouseId, input)
+    const bad = plan.rows.filter((r) => r.problem)
+    if (bad.length) {
+      throw new BadRequestException(
+        `ORGANIZE_CONFLICT ${bad
+          .slice(0, 5)
+          .map((r) => r.code)
+          .join(', ')}`,
+      )
+    }
+    if (!plan.rows.length) return { organized: 0, renamed: 0 }
+    const areaId = await this.resolveAreaId(tenantId, warehouseId, input)
+    const rackType = (input.rackType ?? 'SHELVING') as WarehouseRackType
+    if (!RACK_TYPES.has(rackType)) throw new BadRequestException('RACK_TYPE_INVALID')
+    const renames = plan.rows.filter((r) => r.newCode !== r.code)
+    try {
+      await this.prisma.$transaction(
+        async (tx) => {
+          for (const r of renames) {
+            await tx.warehouseLocation.update({ where: { id: r.locationId }, data: { code: `~${r.locationId}` } })
+          }
+          for (const r of renames) {
+            await tx.warehouseLocation.update({
+              where: { id: r.locationId },
+              data: { code: r.newCode, barcode: structureLocationBarcode(r.newCode) },
+            })
+          }
+          await tx.warehouseLocationSlot.createMany({
+            data: plan.rows.map((r) => ({
+              locationId: r.locationId,
+              tenantId,
+              warehouseId,
+              areaId,
+              rackType,
+              aisle: r.slot.aisle,
+              rackNo: r.slot.rackNo,
+              levelNo: r.slot.levelNo,
+              binNo: r.slot.binNo,
+            })),
+          })
+        },
+        { timeout: 60_000 },
+      )
+    } catch (e) {
+      if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002') {
+        throw new BadRequestException('ORGANIZE_CONFLICT')
+      }
+      throw e
+    }
+    this.layout.invalidateOccupancyCache(warehouseId)
+    await this.log(
+      tenantId,
+      actorUserId,
+      'wms.structure.organized',
+      warehouseId,
+      `${plan.rows.length} places attached, ${renames.length} renamed`,
+    )
+    return { organized: plan.rows.length, renamed: renames.length }
+  }
+
+  /** Empty = no stock, no reservation and no open putaway / pick / count line. */
+  async archiveEmptyUnorganized(
+    tenantId: string,
+    warehouseId: string,
+    opts: { dryRun?: boolean },
+    actorUserId?: string,
+  ) {
+    await this.assertWarehouse(tenantId, warehouseId)
+    const others = await this.prisma.warehouseLocation.findMany({
+      where: { tenantId, warehouseId, active: true, slot: { is: null } },
+      select: { id: true, code: true, isDefault: true },
+    })
+    const candidates = others.filter((o) => !this.isSystem(o))
+    const conflicts = await this.removalConflicts(
+      tenantId,
+      candidates.map((c) => c.id),
+    )
+    const blocked = new Set(conflicts.map((c) => c.locationId))
+    const archivable = candidates
+      .filter((c) => !blocked.has(c.id))
+      .sort((a, b) => a.code.localeCompare(b.code, 'en', { numeric: true }))
+    if (!opts.dryRun && archivable.length) {
+      await this.prisma.warehouseLocation.updateMany({
+        where: { tenantId, warehouseId, id: { in: archivable.map((a) => a.id) } },
+        data: { active: false },
+      })
+      this.layout.invalidateOccupancyCache(warehouseId)
+      await this.log(
+        tenantId,
+        actorUserId,
+        'wms.structure.unorganized_archived',
+        warehouseId,
+        `${archivable.length} empty places archived`,
+      )
+    }
+    return {
+      archivable: archivable.map((a) => ({ locationId: a.id, code: a.code })),
+      blocked: conflicts.map((c) => ({ locationId: c.locationId, code: c.code, reasons: c.reasons })),
+      archived: opts.dryRun ? 0 : archivable.length,
     }
   }
 
@@ -544,7 +724,7 @@ export class WmsStructureService {
     }))
     const ids = new Set(next.map((n) => n.locationId))
     const clash = await this.prisma.warehouseLocation.findMany({
-      where: { warehouseId, code: { in: next.map((n) => n.code) }, id: { notIn: [...ids] } },
+      where: { warehouseId, code: { in: next.map((n) => n.code), mode: 'insensitive' }, id: { notIn: [...ids] } },
       select: { code: true },
       take: 20,
     })
@@ -591,8 +771,9 @@ export class WmsStructureService {
     const code = (rawCode ?? '').trim().toUpperCase()
     if (!LOCATION_CODE_RE.test(code)) throw new BadRequestException('CODE_INVALID')
     if (code === loc.code) return { id: loc.id, code }
-    const clash = await this.prisma.warehouseLocation.findUnique({
-      where: { warehouseId_code: { warehouseId, code } },
+    const clash = await this.prisma.warehouseLocation.findFirst({
+      where: { warehouseId, code: { equals: code, mode: 'insensitive' }, id: { not: loc.id } },
+      select: { id: true },
     })
     if (clash) throw new BadRequestException(`CODE_CONFLICT ${code}`)
     await this.prisma.warehouseLocation.update({
@@ -961,6 +1142,110 @@ export class WmsStructureService {
     return Boolean(loc.isDefault) || SYSTEM_LOCATION_CODES.has(loc.code)
   }
 
+  private async planOrganize(tenantId: string, warehouseId: string, input: OrganizeInput) {
+    await this.assertWarehouse(tenantId, warehouseId)
+    const items = Array.isArray(input.items) ? input.items : []
+    if (items.length > STRUCTURE_LIMITS.total) throw new BadRequestException('TOTAL_RANGE')
+    let areaName: string | null = null
+    if (input.areaId) {
+      const area = await this.prisma.warehouseArea.findFirst({
+        where: { id: input.areaId, tenantId, warehouseId, active: true },
+      })
+      if (!area) throw new NotFoundException('ZONE_NOT_FOUND')
+      areaName = area.name
+    } else if (input.zoneName?.trim()) {
+      areaName = this.cleanAreaName(input.zoneName)
+    }
+    const ids = [...new Set(items.map((i) => String(i.locationId)))]
+    const [rule, locs] = await Promise.all([
+      this.getNamingRule(tenantId),
+      this.prisma.warehouseLocation.findMany({
+        where: { tenantId, warehouseId, id: { in: ids } },
+        select: { id: true, code: true, isDefault: true, active: true, slot: { select: { locationId: true } } },
+      }),
+    ])
+    const locById = new Map(locs.map((l) => [l.id, l]))
+
+    const rows = items.map((item) => {
+      const loc = locById.get(String(item.locationId))
+      const slot = {
+        aisle: normalizeAisle(String(item.aisle ?? '')),
+        rackNo: Number(item.rackNo),
+        levelNo: Number(item.levelNo),
+        binNo: Number(item.binNo),
+      }
+      const code = loc?.code ?? String(item.locationId)
+      const newCode = input.renameCodes
+        ? formatStructureCode(rule, {
+            aisle: slot.aisle,
+            rack: slot.rackNo,
+            level: slot.levelNo,
+            bin: slot.binNo,
+            zone: areaName,
+          })
+        : code
+      let problem: OrganizeProblem | null = null
+      if (!loc || !loc.active) problem = 'NOT_FOUND'
+      else if (this.isSystem(loc)) problem = 'SYSTEM'
+      else if (loc.slot) problem = 'ALREADY_ORGANIZED'
+      else if (!structureSlotInRange(slot)) problem = 'RANGE'
+      return { locationId: String(item.locationId), code, newCode, slot, problem: problem as OrganizeProblem | null }
+    })
+
+    const aisles = [...new Set(rows.map((r) => r.slot.aisle).filter(Boolean))]
+    const taken = aisles.length
+      ? await this.prisma.warehouseLocationSlot.findMany({
+          where: { warehouseId, aisle: { in: aisles } },
+          select: { aisle: true, rackNo: true, levelNo: true, binNo: true },
+        })
+      : []
+    const slotKey = (s: { aisle: string; rackNo: number; levelNo: number; binNo: number }) =>
+      `${s.aisle}|${s.rackNo}|${s.levelNo}|${s.binNo}`
+    const takenKeys = new Set(taken.map(slotKey))
+    const seenSlots = new Map<string, number>()
+    const seenCodes = new Map<string, number>()
+    for (const r of rows) {
+      seenSlots.set(slotKey(r.slot), (seenSlots.get(slotKey(r.slot)) ?? 0) + 1)
+      seenCodes.set(r.newCode.toUpperCase(), (seenCodes.get(r.newCode.toUpperCase()) ?? 0) + 1)
+    }
+    const batchIds = rows.map((r) => r.locationId)
+    const codeClash = rows.length
+      ? await this.prisma.warehouseLocation.findMany({
+          where: {
+            warehouseId,
+            id: { notIn: batchIds },
+            code: { in: [...seenCodes.keys()], mode: 'insensitive' },
+          },
+          select: { code: true },
+        })
+      : []
+    const clashCodes = new Set(codeClash.map((c) => c.code.toUpperCase()))
+    for (const r of rows) {
+      if (r.problem) continue
+      if (takenKeys.has(slotKey(r.slot))) r.problem = 'SLOT_TAKEN'
+      else if ((seenSlots.get(slotKey(r.slot)) ?? 0) > 1) r.problem = 'DUPLICATE'
+      else if (clashCodes.has(r.newCode.toUpperCase()) || (seenCodes.get(r.newCode.toUpperCase()) ?? 0) > 1) {
+        r.problem = 'CODE_TAKEN'
+      }
+    }
+    return { rows }
+  }
+
+  private async resolveAreaId(tenantId: string, warehouseId: string, input: { areaId?: string | null; zoneName?: string | null }) {
+    if (input.areaId) return input.areaId
+    if (input.zoneName?.trim()) return (await this.createArea(tenantId, warehouseId, input.zoneName)).id
+    return null
+  }
+
+  private async findAreaByName(warehouseId: string, name: string, excludeId?: string) {
+    const key = structureZoneKey(name)
+    const areas = await this.prisma.warehouseArea.findMany({
+      where: { warehouseId, ...(excludeId ? { id: { not: excludeId } } : {}) },
+      orderBy: [{ active: 'desc' }, { sortOrder: 'asc' }],
+    })
+    return areas.find((a) => structureZoneKey(a.name) === key) ?? null
+  }
+
   private cleanAreaName(raw: string) {
     const name = (raw ?? '').trim().replace(/\s+/g, ' ')
     if (!name || name.length > AREA_NAME_MAX) throw new BadRequestException('ZONE_NAME_INVALID')
@@ -1061,7 +1346,7 @@ export class WmsStructureService {
   private async existingCodes(warehouseId: string, codes: string[]) {
     if (!codes.length) return []
     const rows = await this.prisma.warehouseLocation.findMany({
-      where: { warehouseId, code: { in: codes } },
+      where: { warehouseId, code: { in: codes, mode: 'insensitive' } },
       select: { code: true },
       take: 50,
     })

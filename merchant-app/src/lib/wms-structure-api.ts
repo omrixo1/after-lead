@@ -1,4 +1,10 @@
-import type { PutawayChoice, StructureBinFill, StructureRowFill, WarehouseRackType } from '@afterlead/shared'
+import type {
+  DetectedSlot,
+  PutawayChoice,
+  StructureBinFill,
+  StructureRowFill,
+  WarehouseRackType,
+} from '@afterlead/shared'
 
 import { apiFetch } from '@/lib/api'
 
@@ -36,7 +42,7 @@ export type StructureZone = {
   stats: StructureRowStats
   aisles: StructureAisle[]
 }
-export type StructureArea = { id: string; name: string; sortOrder: number }
+export type StructureArea = { id: string; name: string; sortOrder: number; existing?: boolean }
 
 export type WarehouseStructure = {
   warehouse: { id: string; name: string }
@@ -46,7 +52,54 @@ export type WarehouseStructure = {
   totals: StructureRowStats
   aisles: string[]
   other: { locations: number; systemLocations: number; onHand: number }
+  generalStock: { locationId: string; code: string; onHand: number; reserved: number } | null
+  unorganized: { count: number; onHand: number; items: UnorganizedPlace[] }
+  aisleUsage: AisleUsage[]
   hasStructure: boolean
+  hasLocations: boolean
+}
+
+export type UnorganizedPlace = {
+  locationId: string
+  code: string
+  onHand: number
+  reserved: number
+  detected: DetectedSlot | null
+}
+
+/** places = on shelves; unorganized = old codes that point to this aisle. */
+export type AisleUsage = { aisle: string; places: number; unorganized: number }
+
+export type OrganizeItem = { locationId: string; aisle: string; rackNo: number; levelNo: number; binNo: number }
+export type OrganizeProblem =
+  | 'NOT_FOUND'
+  | 'SYSTEM'
+  | 'ALREADY_ORGANIZED'
+  | 'RANGE'
+  | 'SLOT_TAKEN'
+  | 'DUPLICATE'
+  | 'CODE_TAKEN'
+export type OrganizeInput = {
+  items: OrganizeItem[]
+  renameCodes: boolean
+  areaId?: string | null
+  zoneName?: string | null
+  rackType?: WarehouseRackType
+}
+export type OrganizePreview = {
+  ok: boolean
+  rows: Array<{
+    locationId: string
+    code: string
+    newCode: string
+    slot: Omit<OrganizeItem, 'locationId'>
+    problem: OrganizeProblem | null
+  }>
+}
+export type ArchiveEmptyResult = {
+  archivable: Array<{ locationId: string; code: string }>
+  blocked: Array<{ locationId: string; code: string; reasons: string[] }>
+  archived: number
 }
 
 export type RacksInput = {
@@ -258,6 +311,23 @@ export function checkStructureDeactivate(token: string, warehouseId: string, sco
 
 export function deactivateStructure(token: string, warehouseId: string, scope: DeactivateScope) {
   return post<{ deactivated: number }>(token, `${base(warehouseId)}/structure/deactivate`, scope)
+}
+
+export function previewOrganize(token: string, warehouseId: string, input: OrganizeInput, signal?: AbortSignal) {
+  return apiFetch<OrganizePreview>(`${base(warehouseId)}/structure/organize/preview`, {
+    method: 'POST',
+    token,
+    body: JSON.stringify(input),
+    signal,
+  })
+}
+
+export function organizePlaces(token: string, warehouseId: string, input: OrganizeInput) {
+  return post<{ organized: number; renamed: number }>(token, `${base(warehouseId)}/structure/organize`, input)
+}
+
+export function archiveEmptyUnorganized(token: string, warehouseId: string, dryRun: boolean) {
+  return post<ArchiveEmptyResult>(token, `${base(warehouseId)}/structure/unorganized/archive-empty`, { dryRun })
 }
 
 export function fetchStructureLocations(

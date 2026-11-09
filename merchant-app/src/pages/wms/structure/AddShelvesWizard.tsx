@@ -30,9 +30,10 @@ import {
 } from '@/lib/wms-structure-api'
 
 import { DecodedCode } from './code-label'
-import { nextFreeAisle } from './shelf-model'
+import { aisleExtendDefaults, matchZone, nextFreeAisle, usedAisleMap } from './shelf-model'
 import { ShelfIllustration, type IllustrationFocus } from './shelf-visual'
 import { RACK_TYPE_META, structureErrorMessage, useDebounced } from './structure-utils'
+import { ZoneCombobox } from './ZoneCombobox'
 
 export type WizardPrefill = { aisle?: string; zone?: string; nonce: number }
 export type WizardResult = { aisle: string; startRack: number; rackCount: number; created: number }
@@ -152,31 +153,23 @@ function WizardBody({
   const scope = useQueryScope()
   const { t } = useI18n()
 
-  const aisleZone = useMemo(() => {
-    const map = new Map<string, { areaId: string | null; name: string | null; racks: number }>()
-    for (const z of structure.zones) {
-      for (const a of z.aisles) {
-        const maxRack = a.racks.reduce((m, r) => Math.max(m, r.rackNo), 0)
-        map.set(a.aisle, { areaId: z.areaId, name: z.name, racks: maxRack })
-      }
-    }
-    return map
-  }, [structure.zones])
-  const prefilled = prefill?.aisle ? aisleZone.get(prefill.aisle) : undefined
+  const used = useMemo(() => usedAisleMap(structure), [structure])
+  const prefilled = prefill?.aisle ? aisleExtendDefaults(structure, prefill.aisle) : null
 
   const [step, setStep] = useState<Step>('type')
-  const [type, setType] = useState<WarehouseRackType>('SHELVING')
-  const [aisle, setAisle] = useState(() => prefill?.aisle ?? nextFreeAisle(structure.aisles))
-  const [zone, setZone] = useState(() => prefilled?.name ?? prefill?.zone ?? '')
+  const [type, setType] = useState<WarehouseRackType>(prefilled?.rackType ?? 'SHELVING')
+  const [aisle, setAisle] = useState(() => prefill?.aisle ?? nextFreeAisle([...used.keys()]))
+  const [zone, setZone] = useState(() => prefilled?.zoneName ?? prefill?.zone ?? '')
   const [units, setUnits] = useState(prefilled ? 1 : 4)
-  const [levels, setLevels] = useState(3)
-  const [places, setPlaces] = useState(4)
+  const [levels, setLevels] = useState(prefilled?.levels ?? 3)
+  const [places, setPlaces] = useState(prefilled?.places ?? 4)
   const [capacity, setCapacity] = useState('')
   const [moreOpen, setMoreOpen] = useState(false)
   const [codesOpen, setCodesOpen] = useState(false)
   const lettersRef = useRef<HTMLDivElement>(null)
 
-  const existingAisle = aisleZone.get(aisle)
+  const existingAisle = useMemo(() => aisleExtendDefaults(structure, aisle), [structure, aisle])
+  const legacyOnAisle = used.get(aisle)?.unorganized ?? 0
   const steps: Step[] =
     type === 'FLOOR_AREA'
       ? ['type', 'aisle', 'units', 'places', 'ready']
@@ -185,7 +178,7 @@ function WizardBody({
   const effectiveLevels = type === 'FLOOR_AREA' ? 1 : levels
   const matchedArea = existingAisle
     ? structure.areas.find((a) => a.id === existingAisle.areaId) ?? null
-    : structure.areas.find((a) => a.name.trim().toLowerCase() === zone.trim().toLowerCase()) ?? null
+    : matchZone(structure.areas, zone)
   const capacityValue = capacity.trim() ? Number.parseInt(capacity, 10) : null
 
   const input: RacksInput = useMemo(
@@ -216,7 +209,7 @@ function WizardBody({
   const stale = debouncedKey !== JSON.stringify(input)
   const data = !localError ? preview.data : undefined
   const conflicts = data?.conflicts ?? []
-  const startRack = existingAisle ? existingAisle.racks + 1 : 1
+  const startRack = existingAisle ? existingAisle.lastRack + 1 : 1
   const total = units * effectiveLevels * places
 
   const pickType = (next: WarehouseRackType) => {
@@ -230,10 +223,13 @@ function WizardBody({
 
   const pickAisle = (letter: string) => {
     setAisle(letter)
-    const existing = aisleZone.get(letter)
+    const existing = aisleExtendDefaults(structure, letter)
     if (existing) {
-      setZone(existing.name ?? '')
-      setUnits((u) => Math.min(u, Math.max(1, 99 - existing.racks)))
+      setZone(existing.zoneName ?? '')
+      setType(existing.rackType)
+      setLevels(existing.levels)
+      setPlaces(existing.places)
+      setUnits((u) => Math.min(u, Math.max(1, 99 - existing.lastRack)))
     }
   }
 
@@ -315,7 +311,9 @@ function WizardBody({
   return (
     <form onSubmit={onFormSubmit} className="flex h-full min-h-0 flex-col">
       <SheetHeader className="gap-3 border-b border-neutral-200 px-6 py-4 dark:border-white/[0.08]">
-        <SheetTitle className="text-[17px] font-semibold">{t('wms.shelves.add')}</SheetTitle>
+        <SheetTitle className="text-[17px] font-semibold">
+          {existingAisle ? t('wms.shelves.wiz.extendTitle', { aisle: existingAisle.aisle }) : t('wms.shelves.add')}
+        </SheetTitle>
         <SheetDescription className="sr-only">{question[step]}</SheetDescription>
         <div className="flex items-center gap-3 pe-8">
           <div className="flex flex-1 gap-1.5" aria-hidden>
@@ -406,7 +404,8 @@ function WizardBody({
                   >
                     {LETTERS.map((l) => {
                       const active = l === aisle
-                      const used = aisleZone.has(l)
+                      const usage = used.get(l)
+                      const count = usage ? usage.places + usage.unorganized : 0
                       return (
                         <Button
                           key={l}
@@ -417,20 +416,27 @@ function WizardBody({
                           aria-checked={active}
                           tabIndex={active ? 0 : -1}
                           autoFocus={active}
-                          title={used ? t('wms.shelves.wiz.aisle.used') : undefined}
+                          title={usage ? t('wms.shelves.wiz.aisle.usedCount', { n: count }) : undefined}
                           onClick={() => pickAisle(l)}
                           className={cn(
-                            'h-auto aspect-square rounded-xl border-2 p-0 text-[20px] font-bold transition-all duration-150',
+                            'relative h-auto aspect-square rounded-xl border-2 p-0 text-[20px] font-bold transition-all duration-150',
                             active
                               ? 'border-primary scale-105 bg-primary text-white shadow-md hover:bg-primary hover:text-white dark:hover:bg-primary'
-                              : used
+                              : usage
                                 ? 'border-neutral-200 bg-neutral-100 text-neutral-500 dark:border-white/10 dark:bg-white/[0.06]'
                                 : 'border-neutral-200 hover:border-primary/50 dark:border-white/10',
                           )}
                         >
                           {l}
-                          {used ? (
-                            <span className={cn('absolute bottom-1 size-1.5 rounded-full', active ? 'bg-white' : 'bg-emerald-500')} />
+                          {usage ? (
+                            <span
+                              className={cn(
+                                'absolute -end-1 -top-1 min-w-5 rounded-full px-1 text-[10px] font-semibold leading-4 tabular-nums',
+                                active ? 'bg-white text-primary' : 'bg-emerald-500 text-white',
+                              )}
+                            >
+                              {count}
+                            </span>
                           ) : null}
                         </Button>
                       )
@@ -440,9 +446,14 @@ function WizardBody({
                     <p className="rounded-xl bg-sky-500/10 px-3.5 py-2.5 text-[13px] text-sky-800 dark:text-sky-200">
                       {t('wms.shelves.wiz.aisle.append', {
                         aisle,
-                        n: existingAisle.racks,
-                        next: pad2(existingAisle.racks + 1),
+                        n: existingAisle.units,
+                        next: pad2(existingAisle.lastRack + 1),
                       })}
+                    </p>
+                  ) : legacyOnAisle ? (
+                    <p className="flex items-start gap-2 rounded-xl bg-amber-500/10 px-3.5 py-2.5 text-[13px] text-amber-900 dark:text-amber-100">
+                      <AlertTriangle className="mt-0.5 size-4 shrink-0" />
+                      {t('wms.shelves.wiz.aisle.legacy', { aisle, n: legacyOnAisle })}
                     </p>
                   ) : null}
                   <div className="space-y-1.5">
@@ -452,41 +463,18 @@ function WizardBody({
                     </Label>
                     {existingAisle ? (
                       <p className="text-[13px] text-neutral-500">
-                        {existingAisle.name
-                          ? t('wms.shelves.wiz.zone.locked', { zone: existingAisle.name })
+                        {existingAisle.zoneName
+                          ? t('wms.shelves.wiz.zone.locked', { zone: existingAisle.zoneName })
                           : t('wms.structure.zone.none')}
                       </p>
                     ) : (
-                      <>
-                        <Input
-                          id="wiz-zone"
-                          value={zone}
-                          maxLength={40}
-                          placeholder={t('wms.shelves.wiz.zone.placeholder')}
-                          onChange={(e) => setZone(e.target.value)}
-                        />
-                        {structure.areas.length ? (
-                          <div className="flex flex-wrap gap-1.5">
-                            {structure.areas.map((a) => (
-                              <Button
-                                key={a.id}
-                                type="button"
-                                variant="ghost"
-                                size="sm"
-                                onClick={() => setZone(matchedArea?.id === a.id ? '' : a.name)}
-                                className={cn(
-                                  'rounded-full border font-normal',
-                                  matchedArea?.id === a.id
-                                    ? 'border-primary bg-primary/10 text-primary hover:bg-primary/10 hover:text-primary'
-                                    : 'border-neutral-200 text-neutral-600 hover:bg-neutral-50 dark:border-white/10 dark:text-neutral-300 dark:hover:bg-white/[0.04]',
-                                )}
-                              >
-                                {a.name}
-                              </Button>
-                            ))}
-                          </div>
-                        ) : null}
-                      </>
+                      <ZoneCombobox
+                        id="wiz-zone"
+                        areas={structure.areas}
+                        value={zone}
+                        onChange={setZone}
+                        placeholder={t('wms.shelves.wiz.zone.placeholder')}
+                      />
                     )}
                   </div>
                 </div>

@@ -49,9 +49,13 @@ import {
 
 import { AddShelvesWizard, type WizardPrefill, type WizardResult } from './AddShelvesWizard'
 import { AisleCard, type AisleAction } from './AisleCard'
+import { ArchiveEmptyDialog } from './ArchiveEmptyDialog'
 import { DeactivateFlow, type DeactivateRequest } from './DeactivateFlow'
 import { LocationDrawer } from './LocationDrawer'
 import { NamingRuleDialog } from './NamingRuleEditor'
+import { OrganizeSheet } from './OrganizeSheet'
+import { GeneralStockCard, UnorganizedCard } from './PlacesOverview'
+import { PrintLabelsDialog, type PrintRequest } from './PrintLabelsDialog'
 import { FillLegend, ShelfIllustration } from './shelf-visual'
 import { PromptDialog } from './structure-ui'
 import {
@@ -105,6 +109,9 @@ export function WmsStructurePage() {
   const [expanded, setExpanded] = useState<string | null>(null)
   const [highlight, setHighlight] = useState<string | null>(null)
   const [tip, setTip] = useState<Tip | null>(null)
+  const [organizeOpen, setOrganizeOpen] = useState(false)
+  const [archiveOpen, setArchiveOpen] = useState(false)
+  const [printReq, setPrintReq] = useState<PrintRequest>(null)
 
   const structureKey = scope && warehouseId ? queryKeys.wms.structure(scope, warehouseId) : null
   const structureQ = useQuery({
@@ -167,7 +174,7 @@ export function WmsStructurePage() {
         setDeactivate({ scope: a.scope, label: a.label })
         break
       case 'print':
-        void print(a.ids, labelFormat, a.name)
+        setPrintReq({ ids: a.ids, name: a.name })
         break
       case 'openBin':
         setBinId(a.locationId)
@@ -221,7 +228,7 @@ export function WmsStructurePage() {
       title={t('wms.shelves.title')}
       actions={
         <>
-          {canEdit && structure?.hasStructure ? (
+          {canEdit && structure?.hasLocations ? (
             <Button onClick={() => openWizard()}>
               <Plus className="size-4" />
               {t('wms.shelves.add')}
@@ -241,7 +248,7 @@ export function WmsStructurePage() {
               <DropdownMenuSub>
                 <DropdownMenuSubTrigger>
                   <Printer className="size-3.5" />
-                  {t('wms.structure.labels.size')}
+                  {t('wms.structure.labels.defaultSize')}
                 </DropdownMenuSubTrigger>
                 <DropdownMenuSubContent>
                   <DropdownMenuRadioGroup value={labelFormat} onValueChange={(v) => setLabelFormat(v as LabelFormat)}>
@@ -330,7 +337,7 @@ export function WmsStructurePage() {
     <div className="flex flex-col gap-5 p-4 md:p-5">
       {header}
 
-      {!structure.hasStructure ? (
+      {!structure.hasLocations ? (
         <div className="flex flex-col items-center gap-6 rounded-3xl border border-neutral-200 bg-gradient-to-b from-primary/[0.04] to-transparent px-6 py-14 text-center dark:border-white/[0.08]">
           <div className="w-full max-w-[380px]">
             <ShelfIllustration type="SHELVING" units={3} levels={3} places={3} height={170} labels={false} demo />
@@ -350,6 +357,41 @@ export function WmsStructurePage() {
         </div>
       ) : (
         <>
+          {structure.generalStock || structure.unorganized.count ? (
+            <div className="grid items-stretch gap-3 md:grid-cols-2">
+              {structure.generalStock ? <GeneralStockCard general={structure.generalStock} onOpen={setBinId} /> : null}
+              {structure.unorganized.count ? (
+                <UnorganizedCard
+                  unorganized={structure.unorganized}
+                  canEdit={canEdit}
+                  onOrganize={() => setOrganizeOpen(true)}
+                  onArchive={() => setArchiveOpen(true)}
+                  onOpen={setBinId}
+                />
+              ) : null}
+            </div>
+          ) : null}
+
+          {!structure.hasStructure ? (
+            <div className="flex flex-col items-center gap-4 rounded-2xl border border-dashed border-neutral-300 px-6 py-8 text-center dark:border-white/15">
+              <div className="w-full max-w-[260px]">
+                <ShelfIllustration type="SHELVING" units={3} levels={3} places={3} height={110} labels={false} demo />
+              </div>
+              <div className="space-y-1">
+                <h2 className="text-[17px] font-semibold">{t('wms.shelves.first.title')}</h2>
+                <p className="text-[13px] text-neutral-500">{t('wms.shelves.first.body')}</p>
+              </div>
+              {canEdit ? (
+                <Button onClick={() => openWizard()}>
+                  <Plus className="size-4" />
+                  {t('wms.shelves.add')}
+                </Button>
+              ) : null}
+            </div>
+          ) : null}
+
+          {structure.hasStructure ? (
+          <>
           <div className="grid grid-cols-3 gap-3">
             {strip.map((s) => (
               <div
@@ -372,7 +414,7 @@ export function WmsStructurePage() {
               <Button
                 disabled={!tipIds.length || printing}
                 onClick={() => {
-                  void print(tipIds, labelFormat, `aisle-${activeTip.aisle}`)
+                  setPrintReq({ ids: tipIds, name: `aisle-${activeTip.aisle}` })
                   setTip(null)
                 }}
               >
@@ -413,7 +455,7 @@ export function WmsStructurePage() {
                       ) : null}
                       <DropdownMenuItem
                         onSelect={() =>
-                          void print(structureScopeLocationIds(structure, { areaId: zone.areaId }), labelFormat, zoneName)
+                          setPrintReq({ ids: structureScopeLocationIds(structure, { areaId: zone.areaId }), name: zoneName })
                         }
                       >
                         <Printer className="size-3.5" />
@@ -456,12 +498,7 @@ export function WmsStructurePage() {
             )
           })}
 
-          {structure.other.locations > 0 ? (
-            <p className="text-[12px] text-neutral-500">
-              <Link to="/app/wms/locations" className="hover:underline">
-                {t('wms.structure.tree.other', { n: structure.other.locations, units: structure.other.onHand })}
-              </Link>
-            </p>
+          </>
           ) : null}
         </>
       )}
@@ -537,6 +574,19 @@ export function WmsStructurePage() {
         onDone={() => void refresh()}
       />
       <NamingRuleDialog open={ruleOpen} onOpenChange={setRuleOpen} canEdit={canEdit} />
+      {canEdit ? (
+        <>
+          <OrganizeSheet
+            open={organizeOpen}
+            onOpenChange={setOrganizeOpen}
+            warehouseId={warehouseId}
+            structure={structure}
+            onDone={refresh}
+          />
+          <ArchiveEmptyDialog open={archiveOpen} onOpenChange={setArchiveOpen} warehouseId={warehouseId} onDone={refresh} />
+        </>
+      ) : null}
+      <PrintLabelsDialog request={printReq} onClose={() => setPrintReq(null)} />
       <LocationDrawer
         warehouseId={warehouseId}
         locationId={binId}

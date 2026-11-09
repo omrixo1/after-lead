@@ -24,6 +24,7 @@ import { shopifyFont } from '@/components/layout/shell-frame'
 import { LanguageMenu } from '@/components/layout/language-menu'
 import { ThemeToggle } from '@/components/layout/theme-toggle'
 import { GlobalScanner } from '@/components/scan/GlobalScanner'
+import { WarehouseSwitcher } from '@/components/wms/WarehouseSwitcher'
 import { useI18n, type MessageKey } from '@/lib/i18n'
 
 type Crumb = {
@@ -125,6 +126,8 @@ function buildCrumbs(wmsEnabled: boolean): Crumb[] {
       pageKey: 'nav.products.movements',
       icon: History,
     },
+    { prefix: '/app/wms/structure', moduleKey: 'nav.warehouse', pageKey: 'nav.warehouse.structure', icon: Warehouse },
+    { prefix: '/app/wms/locations', moduleKey: 'nav.warehouse', pageKey: 'nav.warehouse.locations', icon: MapPin },
     { prefix: '/app/wms/putaway', moduleKey: 'nav.warehouse', pageKey: 'nav.wms.putaway', icon: Warehouse },
     { prefix: '/app/wms/pick', moduleKey: 'nav.warehouse', pageKey: 'nav.wms.pick', icon: Warehouse },
     { prefix: '/app/wms/pack', moduleKey: 'nav.warehouse', pageKey: 'nav.wms.pack', icon: Warehouse },
@@ -233,6 +236,7 @@ export function ShellTopbar({ wmsEnabled = false }: Props) {
     : crumbs.find((entry) => pathname === entry.prefix || pathname.startsWith(`${entry.prefix}/`))
   const Icon = match?.icon ?? House
   const sameModulePage = match && match.moduleKey === match.pageKey
+  const onWms = wmsEnabled && pathname.startsWith('/app/wms')
 
   return (
     <header
@@ -256,6 +260,12 @@ export function ShellTopbar({ wmsEnabled = false }: Props) {
         ) : (
           <h1 className="truncate text-[14px] font-semibold">After Lead</h1>
         )}
+        {onWms ? (
+          <>
+            <span className="h-4 w-px shrink-0 bg-neutral-200 dark:bg-white/10" aria-hidden />
+            <WarehouseSwitcher />
+          </>
+        ) : null}
       </div>
       <div className="ms-auto flex items-center gap-1">
         <AskAiTopbarButton />

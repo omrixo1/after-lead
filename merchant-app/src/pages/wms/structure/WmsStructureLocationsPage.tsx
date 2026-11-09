@@ -1,7 +1,8 @@
 import { useCallback, useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ChevronRight, MapPin, Printer, Rows3, Search, Warehouse as WarehouseIcon } from 'lucide-react'
+import { ChevronRight, Inbox, MapPin, Printer, Rows3, Search, Settings2, Shuffle, Warehouse as WarehouseIcon } from 'lucide-react'
+import { aisleOrdinal } from '@afterlead/shared'
 import { AnimatedTabs, Checkbox, EmptyState, ListToolbar, PageHeader, typo } from '@afterlead/ui'
 
 import { useAuth } from '@/auth/auth-context'
@@ -21,15 +22,18 @@ import {
 } from '@/lib/wms-structure-api'
 
 import { DeactivateFlow, type DeactivateRequest } from './DeactivateFlow'
-import { LabelFormatSelect } from './LabelFormatSelect'
 import { LocationDrawer } from './LocationDrawer'
 import { aisleToViews, type ShelfUnitView } from './shelf-model'
 import { ShelfFront } from './shelf-visual'
 import { FillDot } from './structure-ui'
-import { FILL_LABEL, RACK_TYPE_META, useCanEditStructure, useDebounced, useLabelFormat, usePrintLabels, useWmsWarehouse } from './structure-utils'
+import { PrintLabelsDialog, type PrintRequest } from './PrintLabelsDialog'
+import { FILL_LABEL, RACK_TYPE_META, useCanEditStructure, useDebounced, useLabelFormat, useWmsWarehouse } from './structure-utils'
 
 const ALL = '__all__'
 const NO_ZONE = 'none'
+const GROUP_GENERAL = '__general__'
+const GROUP_UNORGANIZED = '__unorganized__'
+const GROUP_SYSTEM = '__system__'
 
 const LOCATIONS_TABLE_COLUMNS = WMS_LOCATIONS_SKELETON.columnWidths
 
@@ -50,8 +54,8 @@ export function WmsStructureLocationsPage() {
   const [selected, setSelected] = useState<Set<string>>(new Set())
   const [openId, setOpenId] = useState<string | null>(params.get('open'))
   const [deactivate, setDeactivate] = useState<DeactivateRequest>(null)
-  const [labelFormat, setLabelFormat] = useLabelFormat()
-  const { print, busy: printing } = usePrintLabels()
+  const [labelFormat] = useLabelFormat()
+  const [printReq, setPrintReq] = useState<PrintRequest>(null)
   const q = useDebounced(search.trim(), 300)
 
   const filters: StructureLocationFilters = useMemo(
@@ -116,16 +120,27 @@ export function WmsStructureLocationsPage() {
   }, [rows])
 
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set())
+  const generalId = structureQ.data?.generalStock?.locationId ?? null
+  /** General stock pinned first, then aisles in walking order, then unorganized, then system places. */
   const groups = useMemo(() => {
-    const byAisle = new Map<string, StructureLocationRow[]>()
+    const byKey = new Map<string, StructureLocationRow[]>()
     for (const r of rows) {
-      const key = r.aisle ?? ''
-      byAisle.set(key, [...(byAisle.get(key) ?? []), r])
+      const key = r.aisle
+        ? r.aisle
+        : r.id === generalId
+          ? GROUP_GENERAL
+          : r.isSystem
+            ? GROUP_SYSTEM
+            : GROUP_UNORGANIZED
+      byKey.set(key, [...(byKey.get(key) ?? []), r])
     }
-    return [...byAisle.entries()].sort(([a], [b]) =>
-      a === '' ? -1 : b === '' ? 1 : a.localeCompare(b, 'en', { numeric: true }),
+    const rank = (k: string) =>
+      k === GROUP_GENERAL ? 0 : k === GROUP_UNORGANIZED ? 2 : k === GROUP_SYSTEM ? 3 : 1
+    return [...byKey.entries()].sort(
+      ([a], [b]) =>
+        rank(a) - rank(b) || aisleOrdinal(a) - aisleOrdinal(b) || a.localeCompare(b, 'en', { numeric: true }),
     )
-  }, [rows])
+  }, [rows, generalId])
   const aisleViews = useMemo(() => {
     const map = new Map<string, ShelfUnitView[]>()
     for (const z of structureQ.data?.zones ?? []) for (const a of z.aisles) map.set(a.aisle, aisleToViews(a))
@@ -176,11 +191,10 @@ export function WmsStructureLocationsPage() {
       title={t('nav.warehouse.locations')}
       actions={
         <>
-          <LabelFormatSelect value={labelFormat} onChange={setLabelFormat} />
           <Button
             variant="secondary"
-            disabled={!selected.size || printing}
-            onClick={() => void print([...selected], labelFormat, 'selection')}
+            disabled={!selected.size}
+            onClick={() => setPrintReq({ ids: [...selected], name: 'selection' })}
           >
             <Printer className="size-3.5" />
             {t('wms.structure.action.printLabels', { n: selected.size })}
@@ -345,8 +359,17 @@ export function WmsStructureLocationsPage() {
         >
           {groups.flatMap(([groupAisle, groupRows]) => {
             const isCollapsed = collapsed.has(groupAisle)
-            const views = groupAisle ? aisleViews.get(groupAisle) : undefined
+            const isAisle = ![GROUP_GENERAL, GROUP_UNORGANIZED, GROUP_SYSTEM].includes(groupAisle)
+            const views = isAisle ? aisleViews.get(groupAisle) : undefined
             const used = groupRows.filter((r) => r.onHand > 0).length
+            const GroupIcon = groupAisle === GROUP_GENERAL ? Inbox : groupAisle === GROUP_UNORGANIZED ? Shuffle : Settings2
+            const groupTitle = isAisle
+              ? t('wms.structure.tree.aisle', { aisle: groupAisle })
+              : groupAisle === GROUP_GENERAL
+                ? t('wms.shelves.general.title')
+                : groupAisle === GROUP_UNORGANIZED
+                  ? t('wms.shelves.unorg.title')
+                  : t('wms.shelves.loc.system')
             const head = (
               <tr
                 key={`group-${groupAisle}`}
@@ -366,14 +389,23 @@ export function WmsStructureLocationsPage() {
                         isCollapsed ? 'rtl:-scale-x-100' : 'rotate-90',
                       )}
                     />
-                    {groupAisle ? (
+                    {isAisle ? (
                       <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-[16px] font-bold text-primary">
                         {groupAisle}
                       </span>
-                    ) : null}
-                    <span className="text-[13px] font-semibold">
-                      {groupAisle ? t('wms.structure.tree.aisle', { aisle: groupAisle }) : t('wms.shelves.loc.other')}
-                    </span>
+                    ) : (
+                      <span
+                        className={cn(
+                          'flex size-8 shrink-0 items-center justify-center rounded-lg',
+                          groupAisle === GROUP_UNORGANIZED
+                            ? 'bg-amber-500/15 text-amber-700 dark:text-amber-300'
+                            : 'bg-neutral-100 text-neutral-600 dark:bg-white/10 dark:text-neutral-300',
+                        )}
+                      >
+                        <GroupIcon className="size-4" />
+                      </span>
+                    )}
+                    <span className="text-[13px] font-semibold">{groupTitle}</span>
                     {views ? <ShelfFront units={views} size="xs" maxUnits={10} className="w-40" /> : null}
                     <span className="ms-auto text-[12px] tabular-nums text-neutral-500">
                       {t('wms.shelves.loc.groupCount', { n: groupRows.length, used })}
@@ -450,6 +482,7 @@ export function WmsStructureLocationsPage() {
         }}
       />
       <DeactivateFlow warehouseId={warehouseId} request={deactivate} onClose={closeDeactivate} onDone={refresh} />
+      <PrintLabelsDialog request={printReq} onClose={() => setPrintReq(null)} />
     </div>
   )
 }
