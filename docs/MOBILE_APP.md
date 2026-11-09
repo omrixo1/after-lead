@@ -62,7 +62,20 @@ Headers utiles : `Authorization`, `Idempotency-Key`, `X-Device-Id`, `X-Client-Id
 - Révocation : Réglages → Sécurité (sessions) + managers via `/v1/staff/.../devices/...`.
 - Turnstile optionnel sur login mobile (si token fourni).
 
-## Warehouse layout (WMS floor plan)
+## Warehouse structure (WMS, default)
+
+The web replaced the graphical plan with the form-based **Structure** (Zone › Aisle › Rack › Level › Bin, automatic codes such as `A-01-2-03`). Same permissions as the web (`wms.view` / `inventory.view`, staff roles). Shared logic: `@afterlead/shared` → `wms-structure` (naming rule, pick path, putaway choice).
+
+| Endpoint | Use |
+|----------|-----|
+| `GET /v1/wms/warehouses/:id/structure` | Tree with counts and fill (zones, aisles, racks, levels, bins) |
+| `GET /v1/wms/warehouses/:id/locations?areaId&aisle&fill=empty\|partial\|full&q` | Location list; `q` searches code, product, SKU, barcode |
+| `GET /v1/wms/warehouses/:id/locations/:locationId` | Bin detail: contents, FIFO layers, recent movements |
+| `GET /v1/wms/warehouses/:id/putaway-suggestion?variantId&qty` | Suggested bin (same product → nearest empty in zone) |
+
+Structure edits stay web-only (managers). The legacy layout endpoints below keep working.
+
+## Warehouse layout (WMS floor plan — legacy, behind `WMS_VISUAL_DESIGNER`)
 
 Web managers edit/publish the **storage-only** 2D plan (`wms.layout`) — room outline, Storage areas, racks/bins, structure, and an **Entrance / dock** marker (putaway + pick-path origin). Operational zones (Receiving/QC/Picking/Packing/Shipping/…) stay in the DB enum for existing location rows but are hidden in the designer (converted to Storage area on load). Use the **Live map** for occupancy heatmap, search, bin drawer, pick/putaway overlays, wave pick path. Staff mobile is **view + search + bin drawer**.  
 Shared DTOs: `@afterlead/shared` → `warehouse-layout` (+ occupancy types).  

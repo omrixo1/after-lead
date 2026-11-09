@@ -820,7 +820,7 @@ function UserDrawer({
           ]).then(([whs, staff]) => {
             setWarehouses(
               whs
-                .filter((w) => !w.archivedAt && (!w.kind || w.kind === 'WAREHOUSE'))
+                .filter((w) => !w.archivedAt && w.kind !== 'EXTERNAL_FULFILLMENT')
                 .map((w) => ({ id: w.id, name: w.name })),
             )
             setStaffWhIds(staff.items.map((i) => i.warehouseId))

@@ -25,6 +25,8 @@ import { WmsLocationService } from './wms-location.service'
 import { WmsPackService } from './wms-pack.service'
 import { WmsPickService } from './wms-pick.service'
 import { WmsPutawayService } from './wms-putaway.service'
+import { WmsStructureController } from './wms-structure.controller'
+import { WmsStructureService } from './wms-structure.service'
 import { WmsService } from './wms.service'
 import { WmsLabelService } from './wms-label.service'
 import { WarehouseStaffService } from './warehouse-staff.service'
@@ -40,7 +42,7 @@ import { ActivityModule } from '../activity/activity.module'
     forwardRef(() => OrdersModule),
     ActivityModule,
   ],
-  controllers: [InventoryController],
+  controllers: [InventoryController, WmsStructureController],
   providers: [
     WarehouseService,
     WarehouseSelectionService,
@@ -52,6 +54,7 @@ import { ActivityModule } from '../activity/activity.module'
     WmsService,
     WmsLabelService,
     WmsPutawayService,
+    WmsStructureService,
     WmsPickService,
     WmsPackService,
     WmsLayerInvariantCron,
@@ -89,6 +92,7 @@ import { ActivityModule } from '../activity/activity.module'
     WmsService,
     WmsLabelService,
     WmsPutawayService,
+    WmsStructureService,
     WmsPickService,
     WmsPackService,
     ShopifyCatalogSyncService,

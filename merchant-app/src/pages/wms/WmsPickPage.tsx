@@ -219,7 +219,10 @@ export function WmsPickPage() {
           ) : nextLine ? (
             <div className="rounded-xl border bg-card p-4 shadow-sm">
               <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
-                Emplacement
+                {t('wms.structure.pick.stop', {
+                  n: task.lines.findIndex((l) => l.id === nextLine.id) + 1,
+                  total: task.lines.length,
+                })}
               </p>
               <p className="mt-1 font-mono text-2xl font-semibold">{nextLine.location?.code ?? '—'}</p>
               <p className="mt-3 text-sm font-medium">{nextLine.variant?.title ?? nextLine.variantId}</p>
@@ -288,27 +291,42 @@ export function WmsPickPage() {
             </div>
           )}
 
-          <ul className="space-y-1">
-            {task.lines.map((l) => {
-              const done = l.qtyPicked >= l.qtyExpected || Boolean(l.shortReason)
-              return (
-                <li
-                  key={l.id}
-                  className={cn(
-                    'flex items-center justify-between rounded-md px-3 py-2 text-sm',
-                    done ? 'text-muted-foreground line-through' : 'bg-muted/40',
-                    nextLine?.id === l.id && 'ring-1 ring-foreground/20',
-                  )}
-                >
-                  <span className="font-mono text-xs">{l.location?.code}</span>
-                  <span className="truncate px-2">{l.variant?.title ?? l.variantId}</span>
-                  <span>
-                    {l.qtyPicked}/{l.qtyExpected}
-                  </span>
-                </li>
-              )
-            })}
-          </ul>
+          <div className="space-y-1.5">
+            <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+              {t('wms.structure.pick.path')}
+            </p>
+            <ol className="space-y-1">
+              {task.lines.map((l, i) => {
+                const done = l.qtyPicked >= l.qtyExpected || Boolean(l.shortReason)
+                return (
+                  <li
+                    key={l.id}
+                    className={cn(
+                      'flex items-center gap-2 rounded-md px-3 py-2 text-sm',
+                      done ? 'text-muted-foreground line-through' : 'bg-muted/40',
+                      nextLine?.id === l.id && 'ring-1 ring-foreground/20',
+                    )}
+                  >
+                    <span
+                      className={cn(
+                        'flex size-6 shrink-0 items-center justify-center rounded-full text-[11px] font-semibold tabular-nums',
+                        nextLine?.id === l.id
+                          ? 'bg-foreground text-background'
+                          : 'bg-neutral-200 text-neutral-700 dark:bg-white/10 dark:text-neutral-200',
+                      )}
+                    >
+                      {i + 1}
+                    </span>
+                    <span className="font-mono text-xs">{l.location?.code}</span>
+                    <span className="min-w-0 flex-1 truncate px-2">{l.variant?.title ?? l.variantId}</span>
+                    <span className="tabular-nums">
+                      {l.qtyPicked}/{l.qtyExpected}
+                    </span>
+                  </li>
+                )
+              })}
+            </ol>
+          </div>
         </div>
       ) : null}
     </div>

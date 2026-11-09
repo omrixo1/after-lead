@@ -13,6 +13,7 @@ import {
   PickTaskStatus,
   PickWaveStatus,
 } from '@prisma/client'
+import { comparePickPath } from '@afterlead/shared'
 
 import { ActivityLogService } from '../activity/activity-log.service'
 import { OrderTransitionService } from '../orders/order-transition.service'
@@ -21,6 +22,7 @@ import { InventorySettingsService } from './inventory-settings.service'
 import { StockLayerService } from './stock-layer.service'
 import { StockService } from './stock.service'
 import { WmsLocationService } from './wms-location.service'
+import { WmsStructureService } from './wms-structure.service'
 
 /**
  * Préparation (picking) FIFO : alloue les emplacements aux couches les plus
@@ -37,6 +39,7 @@ export class WmsPickService {
     @Inject(forwardRef(() => OrderTransitionService))
     private readonly transitions: OrderTransitionService,
     @Optional() private readonly activity?: ActivityLogService,
+    @Optional() private readonly structure?: WmsStructureService,
   ) {}
 
   private async assertWms(tenantId: string) {
@@ -156,6 +159,21 @@ export class WmsPickService {
           })
         }
         sortBase += 1000
+      }
+      if (this.structure && pickLines.length > 1) {
+        const order = await this.structure.sortByPickPath(
+          tenantId,
+          pickLines.map((l) => l.locationId),
+        )
+        const rank = new Map(order.map((id, i) => [id, i]))
+        pickLines.sort(
+          (a, b) =>
+            (rank.get(a.locationId) ?? 0) - (rank.get(b.locationId) ?? 0) ||
+            a.oldestReceivedAt.getTime() - b.oldestReceivedAt.getTime(),
+        )
+        pickLines.forEach((l, i) => {
+          l.sortOrder = (i + 1) * 10
+        })
       }
 
       const task = await this.prisma.pickTask.create({
@@ -332,7 +350,13 @@ export class WmsPickService {
     const [locations, variants] = await Promise.all([
       this.prisma.warehouseLocation.findMany({
         where: { id: { in: locationIds } },
-        select: { id: true, code: true, barcode: true, sortOrder: true },
+        select: {
+          id: true,
+          code: true,
+          barcode: true,
+          sortOrder: true,
+          slot: { select: { aisle: true, rackNo: true, levelNo: true, binNo: true } },
+        },
       }),
       this.prisma.variant.findMany({
         where: { id: { in: variantIds } },
@@ -351,12 +375,12 @@ export class WmsPickService {
           ? `Prendre en priorité le stock reçu le ${formatFrDate(a.oldestReceivedAt)}`
           : null,
       }))
-      .sort((a, b) => {
-        const sa = a.location?.sortOrder ?? 0
-        const sb = b.location?.sortOrder ?? 0
-        if (sa !== sb) return sa - sb
-        return (a.location?.code ?? '').localeCompare(b.location?.code ?? '')
-      })
+      .sort((a, b) =>
+        comparePickPath(
+          { code: a.location?.code ?? '', sortOrder: a.location?.sortOrder, slot: a.location?.slot },
+          { code: b.location?.code ?? '', sortOrder: b.location?.sortOrder, slot: b.location?.slot },
+        ),
+      )
 
     return { wave: { id: wave.id, status: wave.status, warehouseId: wave.warehouseId }, lines }
   }

@@ -7,6 +7,7 @@ export * from './offline.js'
 export * from './i18n.js'
 export * from './app-config.js'
 export * from './warehouse-layout.js'
+export * from './wms-structure.js'
 
 /** Version du contrat API staff (mobile). */
 export const STAFF_API_VERSION = 'v1' as const

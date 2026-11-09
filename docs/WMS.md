@@ -30,7 +30,71 @@ Réglages → Inventaire → **Entrepôt (WMS)** :
 
 Entrepôts `EXTERNAL_FULFILLMENT` / mode Boutique : miroir only, pas d’emplacements WMS.
 
-## Plan d’entrepôt (designer)
+## Structure d’entrepôt (formulaires — défaut)
+
+Page **Structure** (`/app/wms/structure`) : aucun dessin, uniquement des formulaires.
+
+```
+Entrepôt → Zone (nom libre, optionnelle) → Allée (A, B…) → Rack → Niveau → Casier
+```
+
+- **Types de rack** (`WarehouseRackType`) : Étagère (`SHELVING`), Rack palette (`PALLET_RACK`),
+  Zone au sol (`FLOOR_AREA`), Mur de casiers (`BIN_WALL`).
+- **Codes automatiques** via la règle de nommage (défaut `{aisle}-{rack}-{level}-{bin}` → `A-01-2-03`).
+  Jetons : `{aisle} {rack} {level} {bin} {zone}`. Modifiable dans Réglages → Inventaire
+  ou depuis la page Structure (exemple en direct). Ne renomme pas les codes existants.
+- **Ajouter des racks** : zone, type, allée, nb racks / niveaux / casiers, capacité →
+  aperçu live (« 48 emplacements : A-01-1-01 … A-04-3-04 », conflits) → Créer.
+  Les racks suivants d’une allée existante continuent la numérotation (A-05…).
+- **Arbre** Zone › Allée › Rack › Niveau › Casiers, avec compteurs et barres de remplissage.
+  Actions : ajouter un niveau / des casiers, renommer (zone, allée, emplacement),
+  désactiver, imprimer les étiquettes (allée, rack, niveau, sélection — formats 50×30, 50×25, 100×50, A4).
+- **Désactivation bloquée** si un casier contient du stock, du réservé ou une tâche ouverte :
+  la modale liste les casiers avec un raccourci « Déplacer le stock » (`/app/wms/move?from=&sku=&qty=`).
+  Rien n’est supprimé : `WarehouseLocation.active = false`.
+- **Guide en 3 étapes** quand l’entrepôt n’a pas encore de structure.
+- Les emplacements créés avant la Structure (sans position) restent valides et utilisables ;
+  ils sont comptés à part (« autres emplacements ») et listés dans **Emplacements**.
+
+Page **Emplacements** (`/app/wms/locations`) : tableau code / zone / type / capacité / quantité /
+produits / statut ; filtres zone, allée, vide / partiel / plein ; recherche produit, SKU ou code-barres
+(bandeau « où est ce produit ») ; tiroir avec contenu, couches FIFO, derniers mouvements et actions
+(déplacer, compter, étiquette, renommer, désactiver).
+
+**Logique**
+
+- **Rangement** (`choosePutawayLocation`, `@afterlead/shared`) : 1) le casier qui contient déjà
+  le produit (capacité respectée), 2) le casier vide le plus proche dans la même zone
+  (distance physique allée › rack › niveau › casier), 3) le premier casier vide dans l’ordre du
+  chemin, 4) sinon l’ancienne suggestion (emplacement par défaut).
+- **Préparation** : chemin en serpentin (allées dans l’ordre ; racks croissants dans les allées
+  impaires A, C…, décroissants dans les paires B, D… ; puis niveau, casier ; emplacements sans
+  position ensuite), affiché en liste numérotée dans `/app/wms/pick` ; égalité → FIFO (`receivedAt`).
+- **Comptage par casier** : pas encore d’API (l’ajustement reste par entrepôt) ; le bouton
+  « Compter » ouvre l’écran Comptages & ajustements.
+
+Modèle (additif, migration `20261109210000_wms_structure`) : `WarehouseArea` (zones libres),
+`WarehouseLocationSlot` (1:1 avec `WarehouseLocation` : allée, rack, niveau, casier, type),
+`WmsStructureSettings` (règle de nommage par tenant).
+
+APIs web (`inventory/…`, lecture `wms.view` / `inventory.view` ; écriture managers + `wms.layout` ou `inventory.adjust`) :
+
+- `GET|PUT wms/structure/settings`
+- `GET wms/warehouses/:id/structure`
+- `POST …/structure/zones` · `PATCH …/structure/zones/:areaId`
+- `POST …/structure/racks/preview` · `POST …/structure/racks`
+- `POST …/structure/levels` · `POST …/structure/bins` · `POST …/structure/aisles/rename`
+- `POST …/structure/deactivate/check` · `POST …/structure/deactivate`
+- `GET …/locations?areaId&aisle&fill&q` · `GET|PATCH …/locations/:locationId`
+- `GET …/putaway-suggestion?variantId&qty`
+
+## Plan d’entrepôt graphique (désactivé)
+
+Le designer 2D, la carte live et la vue 3D sont masqués derrière le flag **`WMS_VISUAL_DESIGNER`**
+(défaut `false`) : backend `WMS_VISUAL_DESIGNER=true` (écritures du designer, sinon 404) et build web
+`VITE_WMS_VISUAL_DESIGNER=true` (routes + menu ; sinon `/app/wms/map`, `/app/wms/layout` et
+`/app/wms/warehouses/:id/layout` redirigent vers la Structure et les chunks konva / three.js ne sont
+pas générés). Tables et données du plan conservées. Les lectures `/v1 …/layout/*` restent servies.
 
 Le designer 2D (`/app/wms/layout?mode=design`) dessine **uniquement le stockage** :
 structure (mur / porte / colonne / no-go), zones **Storage area** (nom + couleur libres),

@@ -1,3 +1,5 @@
+import { WMS_VISUAL_DESIGNER } from '@/lib/wms-features'
+
 /**
  * Config canonique de la sidebar marchande (docs/NAVIGATION.md).
  * Toute entrée visible doit passer ici — tests d’unicité + couverture routes.
@@ -114,7 +116,7 @@ export const PRODUCTS_NAV: MerchantNavItem[] = [
     to: '/app/products/locations',
     labelKey: 'nav.products.warehouses',
     viewPermission: 'inventory.view',
-    requireWms: false,
+    ...(WMS_VISUAL_DESIGNER ? { requireWms: false } : {}),
   },
 ]
 
@@ -142,19 +144,30 @@ export const PROCUREMENT_NAV: MerchantNavItem[] = [
 
 /** Entrepôt — wmsEnabled ou shell PREPARATEUR. */
 export const WAREHOUSE_NAV: MerchantNavItem[] = [
+  ...(WMS_VISUAL_DESIGNER
+    ? ([
+        {
+          id: 'warehouse.map',
+          to: '/app/wms/map',
+          labelKey: 'nav.warehouse.map',
+          viewPermission: 'wms.view',
+          requireWms: true,
+        },
+        {
+          id: 'warehouse.layout',
+          to: '/app/wms/layout',
+          labelKey: 'nav.warehouse.layout',
+          viewPermission: 'wms.layout',
+          managersOnly: true,
+          requireWms: true,
+        },
+      ] satisfies MerchantNavItem[])
+    : []),
   {
-    id: 'warehouse.map',
-    to: '/app/wms/map',
-    labelKey: 'nav.warehouse.map',
+    id: 'warehouse.structure',
+    to: '/app/wms/structure',
+    labelKey: 'nav.warehouse.structure',
     viewPermission: 'wms.view',
-    requireWms: true,
-  },
-  {
-    id: 'warehouse.layout',
-    to: '/app/wms/layout',
-    labelKey: 'nav.warehouse.layout',
-    viewPermission: 'wms.layout',
-    managersOnly: true,
     requireWms: true,
   },
   {

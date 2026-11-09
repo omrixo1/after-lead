@@ -53,8 +53,8 @@ export const PERMISSIONS: PermissionDef[] = [
     key: 'wms.layout',
     module: 'wms',
     moduleLabel: 'WMS',
-    label: 'Plan d’entrepôt',
-    description: 'Éditer et publier le plan 2D (générateur d’emplacements).',
+    label: 'Structure d’entrepôt',
+    description: 'Créer et modifier la structure (zones, racks, niveaux, casiers).',
   },
   // Livraison
   { key: 'delivery.view', module: 'delivery', moduleLabel: 'Livraison', label: 'Voir', description: 'Voir les réglages et écrans de livraison.' },

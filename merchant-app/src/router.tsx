@@ -22,7 +22,9 @@ import {
   TablePageSkeleton,
   TwoPanelFormSkeleton,
   WarehouseLayoutSkeleton,
+  WmsLocationsSkeleton,
   WmsStationSkeleton,
+  WmsStructureSkeleton,
   withPagePad,
 } from '@/components/skeletons/page-skeletons'
 import { FinanceSkeleton } from '@/pages/finance/finance-ui'
@@ -32,9 +34,13 @@ import { ConfirmationPage } from '@/pages/orders/ConfirmationPage'
 const LoginPage = lazy(() =>
   import('@/pages/LoginPage').then((m) => ({ default: m.LoginPage })),
 )
-const OutlineHarnessPage = lazy(() =>
-  import('@/pages/e2e/OutlineHarnessPage').then((m) => ({ default: m.OutlineHarnessPage })),
-)
+/** Inline compile-time check so Rollup drops konva / three.js chunks when the designer is off. */
+const VISUAL_DESIGNER = import.meta.env.VITE_WMS_VISUAL_DESIGNER === 'true'
+const OutlineHarnessPage = VISUAL_DESIGNER
+  ? lazy(() =>
+      import('@/pages/e2e/OutlineHarnessPage').then((m) => ({ default: m.OutlineHarnessPage })),
+    )
+  : null
 const VerifyEmailPage = lazy(() =>
   import('@/pages/auth/VerifyEmailPage').then((m) => ({ default: m.VerifyEmailPage })),
 )
@@ -113,9 +119,19 @@ const LocationsRoute = lazy(() =>
 const WmsWarehouseRedirect = lazy(() =>
   import('@/pages/wms/WmsWarehouseRedirect').then((m) => ({ default: m.WmsWarehouseRedirect })),
 )
-const WarehouseLayoutPage = lazy(() =>
-  import('@/pages/wms/layout/WarehouseLayoutPage').then((m) => ({
-    default: m.WarehouseLayoutPage,
+const WarehouseLayoutPage = VISUAL_DESIGNER
+  ? lazy(() =>
+      import('@/pages/wms/layout/WarehouseLayoutPage').then((m) => ({
+        default: m.WarehouseLayoutPage,
+      })),
+    )
+  : null
+const WmsStructurePage = lazy(() =>
+  import('@/pages/wms/structure/WmsStructurePage').then((m) => ({ default: m.WmsStructurePage })),
+)
+const WmsStructureLocationsPage = lazy(() =>
+  import('@/pages/wms/structure/WmsStructureLocationsPage').then((m) => ({
+    default: m.WmsStructureLocationsPage,
   })),
 )
 const WmsLabelsPage = lazy(() =>
@@ -435,6 +451,8 @@ const stockSyncFallback = withPagePad(
 const wmsStationFallback = withPagePad(<WmsStationSkeleton />)
 const wmsLabelsFallback = withPagePad(<TwoPanelFormSkeleton />)
 const warehouseLayoutFallback = withPagePad(<WarehouseLayoutSkeleton />)
+const wmsStructureFallback = withPagePad(<WmsStructureSkeleton />)
+const wmsLocationsFallback = withPagePad(<WmsLocationsSkeleton />)
 const analyticsFallback = withPagePad(<AnalyticsPageSkeleton />)
 const financeFallback = withPagePad(<FinanceSkeleton />)
 const settingsShellFallback = withPagePad(<SettingsShellSkeleton />)
@@ -487,7 +505,7 @@ const router = createBrowserRouter([
     element: <AuthProviderLayout />,
     errorElement: <RouteErrorFallback />,
     children: [
-      ...(import.meta.env.DEV
+      ...(import.meta.env.DEV && OutlineHarnessPage
         ? [
             {
               path: '/e2e/outline',
@@ -840,23 +858,37 @@ const router = createBrowserRouter([
                 ),
               },
               {
-                path: 'wms/map',
+                path: 'wms/structure',
                 element: (
                   <PermissionGate anyOf={['inventory.view', 'wms.view', 'wms.layout']}>
-                    <LazyOutlet fallback={warehouseLayoutFallback}>
-                      <WmsWarehouseRedirect mode="live" />
+                    <LazyOutlet fallback={wmsStructureFallback}>
+                      <WmsStructurePage />
                     </LazyOutlet>
                   </PermissionGate>
                 ),
               },
               {
+                path: 'wms/map',
+                element: VISUAL_DESIGNER ? (
+                  <PermissionGate anyOf={['inventory.view', 'wms.view', 'wms.layout']}>
+                    <LazyOutlet fallback={warehouseLayoutFallback}>
+                      <WmsWarehouseRedirect mode="live" />
+                    </LazyOutlet>
+                  </PermissionGate>
+                ) : (
+                  <Navigate to="/app/wms/structure" replace />
+                ),
+              },
+              {
                 path: 'wms/layout',
-                element: (
+                element: VISUAL_DESIGNER ? (
                   <PermissionGate anyOf={['wms.layout', 'inventory.adjust']}>
                     <LazyOutlet fallback={warehouseLayoutFallback}>
                       <WmsWarehouseRedirect mode="design" />
                     </LazyOutlet>
                   </PermissionGate>
+                ) : (
+                  <Navigate to="/app/wms/structure" replace />
                 ),
               },
               {
@@ -922,21 +954,29 @@ const router = createBrowserRouter([
               {
                 path: 'wms/locations',
                 element: (
-                  <PermissionGate anyOf={['inventory.view']}>
-                    <LazyOutlet fallback={locationsFallback}>
-                      <WmsLocationsPage />
-                    </LazyOutlet>
+                  <PermissionGate anyOf={['inventory.view', 'wms.view']}>
+                    {VISUAL_DESIGNER ? (
+                      <LazyOutlet fallback={locationsFallback}>
+                        <WmsLocationsPage />
+                      </LazyOutlet>
+                    ) : (
+                      <LazyOutlet fallback={wmsLocationsFallback}>
+                        <WmsStructureLocationsPage />
+                      </LazyOutlet>
+                    )}
                   </PermissionGate>
                 ),
               },
               {
                 path: 'wms/warehouses/:warehouseId/layout',
-                element: (
+                element: WarehouseLayoutPage ? (
                   <PermissionGate anyOf={['inventory.view', 'wms.view', 'wms.layout']}>
                     <LazyOutlet fallback={warehouseLayoutFallback}>
                       <WarehouseLayoutPage />
                     </LazyOutlet>
                   </PermissionGate>
+                ) : (
+                  <Navigate to="/app/wms/structure" replace />
                 ),
               },
               {

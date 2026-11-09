@@ -17,5 +17,22 @@ export function assertInternalDeliveryOn(): void {
   }
 }
 
+/**
+ * WMS_VISUAL_DESIGNER — ancien plan graphique (designer, carte live, 3D).
+ * Défaut : désactivé ; la page Structure (formulaires) le remplace.
+ * Les lectures live (/v1 layout, occupancy) restent servies pour l’app staff.
+ */
+export function isWmsVisualDesignerEnabled(): boolean {
+  const v = (process.env.WMS_VISUAL_DESIGNER ?? 'false').trim().toLowerCase()
+  return v === '1' || v === 'true' || v === 'yes' || v === 'on'
+}
+
+/** 404 pour les écritures du designer graphique — flag off. */
+export function assertWmsVisualDesignerOn(): void {
+  if (!isWmsVisualDesignerEnabled()) {
+    throw new NotFoundException()
+  }
+}
+
 /** Clé carrier pour le mode built-in sans compte transporteur. */
 export const CARRIER_NONE = 'none' as const

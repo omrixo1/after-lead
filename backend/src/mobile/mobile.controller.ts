@@ -45,6 +45,7 @@ import { MobilePushService } from './mobile-push.service'
 import { MobileScanService } from './mobile-scan.service'
 import { MobileSyncService } from './mobile-sync.service'
 import { WarehouseLayoutService } from '../inventory/warehouse-layout.service'
+import { WmsStructureService } from '../inventory/wms-structure.service'
 
 type AuthedRequest = Request & { user: JwtPayloadUser }
 
@@ -68,6 +69,7 @@ export class MobileController {
     private readonly tenantContext: TenantContextService,
     private readonly turnstile: TurnstileService,
     private readonly warehouseLayout: WarehouseLayoutService,
+    private readonly structure: WmsStructureService,
   ) {}
 
   /* --------------------------- App config --------------------------- */
@@ -317,6 +319,68 @@ export class MobileController {
   ) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
     return this.warehouseLayout.getBinDetail(tenantId, warehouseId, locationId)
+  }
+
+  /* ------------- WMS structure (staff) — replaces the layout map ------------- */
+
+  @Get('wms/warehouses/:warehouseId/structure')
+  @SkipTenantCheck()
+  @RequireAudience(TOKEN_AUDIENCE_APP)
+  @UseGuards(TenantRoleGuard)
+  @TenantRoles(...STAFF)
+  @RequirePermission('wms.view', 'inventory.view')
+  async structureTree(@Req() req: AuthedRequest, @Param('warehouseId') warehouseId: string) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    return this.structure.getStructure(tenantId, warehouseId)
+  }
+
+  @Get('wms/warehouses/:warehouseId/locations')
+  @SkipTenantCheck()
+  @RequireAudience(TOKEN_AUDIENCE_APP)
+  @UseGuards(TenantRoleGuard)
+  @TenantRoles(...STAFF)
+  @RequirePermission('wms.view', 'inventory.view')
+  async structureLocations(
+    @Req() req: AuthedRequest,
+    @Param('warehouseId') warehouseId: string,
+    @Query('areaId') areaId?: string,
+    @Query('aisle') aisle?: string,
+    @Query('fill') fill?: string,
+    @Query('q') q?: string,
+  ) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    return this.structure.listLocations(tenantId, warehouseId, { areaId, aisle, fill, q })
+  }
+
+  @Get('wms/warehouses/:warehouseId/locations/:locationId')
+  @SkipTenantCheck()
+  @RequireAudience(TOKEN_AUDIENCE_APP)
+  @UseGuards(TenantRoleGuard)
+  @TenantRoles(...STAFF)
+  @RequirePermission('wms.view', 'inventory.view')
+  async structureLocation(
+    @Req() req: AuthedRequest,
+    @Param('warehouseId') warehouseId: string,
+    @Param('locationId') locationId: string,
+  ) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    return this.structure.getLocationDetail(tenantId, warehouseId, locationId)
+  }
+
+  @Get('wms/warehouses/:warehouseId/putaway-suggestion')
+  @SkipTenantCheck()
+  @RequireAudience(TOKEN_AUDIENCE_APP)
+  @UseGuards(TenantRoleGuard)
+  @TenantRoles(...STAFF)
+  @RequirePermission('wms.view', 'inventory.view')
+  async putawaySuggestion(
+    @Req() req: AuthedRequest,
+    @Param('warehouseId') warehouseId: string,
+    @Query('variantId') variantId: string,
+    @Query('qty') qty?: string,
+  ) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    return this.structure.suggestPutaway(tenantId, warehouseId, variantId, Number(qty ?? 1))
   }
 
   /* ------------------------------ Push ------------------------------ */

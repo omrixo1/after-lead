@@ -1,6 +1,7 @@
 /** Persist last selected WMS warehouse per browser user. */
 
 const STORAGE_KEY = 'erp_wms_last_warehouse_id'
+export const WMS_WAREHOUSE_EVENT = 'erp:wms-warehouse'
 
 export function readLastWarehouseId(): string | null {
   try {
@@ -17,6 +18,13 @@ export function writeLastWarehouseId(id: string) {
   } catch {
     /* ignore quota / private mode */
   }
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent(WMS_WAREHOUSE_EVENT, { detail: id }))
+  }
+}
+
+export function isWmsWarehouse(w: { kind?: string | null; archivedAt?: string | null }) {
+  return w.kind !== 'EXTERNAL_FULFILLMENT' && !w.archivedAt
 }
 
 export function pickDefaultWarehouseId(

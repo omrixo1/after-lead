@@ -45,9 +45,17 @@ sélecteur en haut de section mémorise le dernier choisi (`erp_wms_last_warehou
 
 | Page | Route | Permission |
 |------|-------|------------|
-| Carte (live map, défaut) | `/app/wms/map` → `/app/wms/warehouses/:id/layout?mode=live` | `wms.view` |
+| Structure (défaut) | `/app/wms/structure` | `wms.view` (édition : managers + `wms.layout`) |
+| Emplacements | `/app/wms/locations` | `inventory.view` ou `wms.view` |
+
+Plan graphique (Carte `/app/wms/map`, Plan `/app/wms/layout`, `…/warehouses/:id/layout`) :
+uniquement si `VITE_WMS_VISUAL_DESIGNER=true` ; sinon ces URL redirigent vers `/app/wms/structure`
+et ne sont pas dans le menu.
+
+| Page (flag designer) | Route | Permission |
+|------|-------|------------|
+| Carte (live map) | `/app/wms/map` → `/app/wms/warehouses/:id/layout?mode=live` | `wms.view` |
 | Plan (designer, storage-only) | `/app/wms/layout` → `…/layout?mode=design` | `wms.layout` (managers) |
-| Emplacements | `/app/wms/locations` | `inventory.view` |
 | Rangement | `/app/wms/putaway` | `wms.putaway` |
 | Préparation & vagues | `/app/wms/pick` | `wms.pick` |
 | Colisage | `/app/wms/pack` | `wms.pack` |
@@ -55,7 +63,8 @@ sélecteur en haut de section mémorise le dernier choisi (`erp_wms_last_warehou
 | Étiquettes | `/app/wms/labels` | `wms.view` |
 
 **Redirects** : `/app/products/locations` → `/app/wms/locations` lorsque
-`wmsEnabled` ; sinon reste sous Produits.
+`wmsEnabled` **et** le designer graphique est actif ; sinon la page reste la liste
+des entrepôts (avec un lien vers la Structure si `wmsEnabled`).
 
 **Activer WMS (`wmsEnabled`)** : Réglages → Inventaire (`/app/settings/inventaire`)
 → section **Entrepôt (WMS)** → toggle « Activer les emplacements (WMS) » (ou CTA
@@ -74,7 +83,7 @@ partagent `WmsPackPanel` (bordereau → checklist articles → lot si `lotsEnabl
 | Mouvements | `/app/products/movements` | `inventory.view` |
 | Synchronisation du stock | `/app/products/stock-sync` | `inventory.view` |
 | Synchronisation catalogue | `/app/products/catalog-sync` | `products.view` |
-| Entrepôts | `/app/products/locations` | `inventory.view` + **`!wmsEnabled`** |
+| Entrepôts | `/app/products/locations` | `inventory.view` (+ **`!wmsEnabled`** seulement si designer graphique actif) |
 
 ### Approvisionnement (module `procurement`)
 | Page | Route | Permission |

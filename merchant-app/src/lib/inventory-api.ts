@@ -146,7 +146,7 @@ export type WarehouseRow = {
   /** Utiliser l’adresse entrepôt comme expéditeur bordereau. */
   useAsSender?: boolean
   stockUnits?: number
-  kind?: 'WAREHOUSE' | 'EXTERNAL_FULFILLMENT'
+  kind?: 'INTERNAL' | 'WAREHOUSE' | 'EXTERNAL_FULFILLMENT'
   fulfillmentProvider?: string | null
   fulfillmentOrgName?: string | null
 }

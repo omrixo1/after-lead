@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom'
 
 import { useAuth } from '@/auth/auth-context'
 import { fetchWarehouses, type WarehouseRow } from '@/lib/inventory-api'
-import { pickDefaultWarehouseId, writeLastWarehouseId } from '@/lib/wms-warehouse'
+import { isWmsWarehouse, pickDefaultWarehouseId, writeLastWarehouseId } from '@/lib/wms-warehouse'
 import { cn } from '@/lib/utils'
 
 type Props = {
@@ -23,15 +23,10 @@ export function WarehouseSwitcher({ className, onNavigate }: Props) {
     let cancelled = false
     void fetchWarehouses(token).then((list) => {
       if (cancelled) return
-      const internal = list.filter(
-        (w) => (!w.kind || w.kind === 'WAREHOUSE') && !w.archivedAt,
-      )
+      const internal = list.filter(isWmsWarehouse)
       setRows(internal)
       const id = pickDefaultWarehouseId(internal)
-      if (id) {
-        setValue(id)
-        writeLastWarehouseId(id)
-      }
+      if (id) setValue(id)
     })
     return () => {
       cancelled = true

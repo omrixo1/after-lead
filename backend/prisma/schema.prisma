@@ -1783,6 +1783,7 @@ model Warehouse {
   levels            InventoryLevel[]
   movements         InventoryMovement[]
   zones             WarehouseZone[]
+  areas             WarehouseArea[]
   locations         WarehouseLocation[]
   stockLayers       StockLayer[]
   staff             WarehouseStaff[]
@@ -1909,11 +1910,66 @@ model WarehouseLocation {
   stockLayers StockLayer[]
   movementsFrom InventoryMovement[] @relation("MovementFromLocation")
   movementsTo   InventoryMovement[] @relation("MovementToLocation")
+  slot          WarehouseLocationSlot?
 
   @@unique([warehouseId, code])
   @@index([tenantId, warehouseId, sortOrder])
   @@index([zoneId])
   @@index([tenantId, barcode])
+}
+
+/// Type de rayonnage (page Structure, formulaire simple).
+enum WarehouseRackType {
+  SHELVING
+  PALLET_RACK
+  FLOOR_AREA
+  BIN_WALL
+}
+
+/// Zone libre de la page Structure (ex. Stockage, Réserve, Retours). Distincte de WarehouseZone (types opérationnels).
+model WarehouseArea {
+  id          String    @id @default(cuid())
+  tenantId    String
+  warehouseId String
+  warehouse   Warehouse @relation(fields: [warehouseId], references: [id], onDelete: Cascade)
+  name        String
+  sortOrder   Int       @default(0)
+  active      Boolean   @default(true)
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  slots       WarehouseLocationSlot[]
+
+  @@unique([warehouseId, name])
+  @@index([tenantId, warehouseId])
+}
+
+/// Position structurée d’un emplacement : allée > rack > niveau > casier (1:1 avec WarehouseLocation).
+model WarehouseLocationSlot {
+  locationId  String            @id
+  location    WarehouseLocation @relation(fields: [locationId], references: [id], onDelete: Cascade)
+  tenantId    String
+  warehouseId String
+  areaId      String?
+  area        WarehouseArea?    @relation(fields: [areaId], references: [id], onDelete: SetNull)
+  rackType    WarehouseRackType @default(SHELVING)
+  aisle       String
+  rackNo      Int
+  levelNo     Int
+  binNo       Int
+  createdAt   DateTime          @default(now())
+  updatedAt   DateTime          @updatedAt
+
+  @@unique([warehouseId, aisle, rackNo, levelNo, binNo])
+  @@index([tenantId, warehouseId])
+  @@index([areaId])
+}
+
+/// Réglages Structure WMS par tenant (format des codes emplacement).
+model WmsStructureSettings {
+  tenantId   String   @id
+  /// Jetons : {aisle} {rack} {level} {bin} {zone} — ex. A-01-2-03
+  namingRule String   @default("{aisle}-{rack}-{level}-{bin}")
+  updatedAt  DateTime @updatedAt
 }
 
 /// Affectation préparateur ↔ entrepôt(s).

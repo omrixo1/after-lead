@@ -66,6 +66,10 @@ export default defineConfig(({ mode }) => {
   plugins: [react(), tailwindcss(), ...productionCompression],
   define: {
     'process.env.NODE_ENV': JSON.stringify(mode === 'production' ? 'production' : 'development'),
+    // Compile-time constant: when off, the 2D/3D designer (konva / three.js) is tree-shaken out.
+    'import.meta.env.VITE_WMS_VISUAL_DESIGNER': JSON.stringify(
+      env.VITE_WMS_VISUAL_DESIGNER === 'true' ? 'true' : 'false',
+    ),
   },
   resolve: {
     // npm workspaces hoist deps to repo root — do not point at merchant-app/node_modules.
