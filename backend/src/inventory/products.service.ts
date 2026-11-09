@@ -16,6 +16,7 @@ import {
   isInventoryDisplayTracked,
   type StoredOrderLine,
 } from './inventory.types'
+import { isPhysicalVariant, physicalVariantWhere } from './gift-card'
 import { WarehouseService } from './warehouse.service'
 
 @Injectable()
@@ -196,6 +197,7 @@ export class ProductsService {
       costPrice: { toString(): string } | number | null
       imageUrl: string | null
       inventoryTracked?: boolean
+      requiresShipping?: boolean
       levels: Array<{
         onHand: number
         reserved: number
@@ -231,11 +233,14 @@ export class ProductsService {
         !channelMode ||
         !masterId ||
         v.mappings.some((m) => (m.connection?.id ?? m.connectionId) === masterId)
-      const inventoryTracked = isInventoryDisplayTracked({
-        inventoryTracked: v.inventoryTracked,
-        hasLocalLevel: v.levels.length > 0,
-        mappedToMaster,
-      })
+      // Carte cadeau / numérique : jamais de quantité ni de « Rupture ».
+      const inventoryTracked =
+        isPhysicalVariant({ requiresShipping: v.requiresShipping, title: v.title, productTitle: p.title }) &&
+        isInventoryDisplayTracked({
+          inventoryTracked: v.inventoryTracked,
+          hasLocalLevel: v.levels.length > 0,
+          mappedToMaster,
+        })
       // Boutique: available = onHand (pas de reserved local) ; Non suivi → pas de qty
       const vAvailable = !inventoryTracked
         ? null
@@ -367,7 +372,7 @@ export class ProductsService {
       let low = false
       let trackedAny = false
       for (const v of p.variants) {
-        if (v.requiresShipping === false) continue
+        if (!isPhysicalVariant({ requiresShipping: v.requiresShipping, title: v.title, productTitle: p.title })) continue
         const mappedToMaster =
           !channelMode ||
           !masterConnectionId ||
@@ -821,7 +826,7 @@ export class ProductsService {
       where: {
         tenantId: args.tenantId,
         product: { status: ProductStatus.ACTIVE },
-        ...(args.includeNonPhysical ? {} : { requiresShipping: true }),
+        ...(args.includeNonPhysical ? {} : physicalVariantWhere()),
         ...(args.connectionId
           ? { mappings: { some: { active: true, connectionId: args.connectionId } } }
           : {}),
@@ -1013,7 +1018,7 @@ export class ProductsService {
       where: {
         tenantId,
         product: { status: ProductStatus.ACTIVE },
-        ...(opts?.includeNonPhysical ? {} : { requiresShipping: true }),
+        ...(opts?.includeNonPhysical ? {} : physicalVariantWhere()),
       },
       include: {
         levels: {
