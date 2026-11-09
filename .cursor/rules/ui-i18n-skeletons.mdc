@@ -7,7 +7,7 @@ alwaysApply: true
 
 When you change merchant-app UI (layout, chrome, tabs, KPIs, tables, cards, scan stations, settings forms):
 
-1. **i18n** — every new or changed user-visible string goes through the i18n system with FR, EN and AR. No hardcoded UI copy in pages under `merchant-app/src/pages/wms/layout` (CI `check:wms-i18n`); prefer i18n everywhere else too.
+1. **i18n** — every new or changed user-visible string goes through the i18n system with FR, EN and AR. CI `check:i18n` (in `npm run verify`) checks FR/EN/AR key parity and scans every `.tsx`: `pages/wms/` and `components/wms/` must have zero hardcoded strings; other files are ratcheted against `scripts/i18n-baseline.json` (never add new literals; after translating legacy copy run `npm run i18n:baseline`). New module dictionaries go in `lib/*-messages.ts` (`X_I18N = { fr, en, ar } as const`) spread into `lib/i18n.ts`.
 2. **Skeleton** — update the matching loading skeleton in the **same change**:
    - Router `LazyOutlet` / `LazySettings` Suspense fallback for that route
    - In-page full-page loading state (not DataTable row spinners)
