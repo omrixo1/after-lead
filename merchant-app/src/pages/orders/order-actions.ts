@@ -583,23 +583,6 @@ export function buildDrawerActions(args: {
   )
 }
 
-export const MOVEMENT_TYPE_FR: Record<string, string> = {
-  RECEIVE: 'Réception',
-  ADJUST: 'Ajustement',
-  RESERVE: 'Réservation',
-  RELEASE: 'Libération',
-  SHIP: 'Expédition',
-  RETURN_IN: 'Retour stock',
-  DAMAGED: 'Endommagé',
-  TRANSFER: 'Transfert',
-  TRANSFER_OUT: 'Transfert sortant',
-  TRANSFER_IN: 'Transfert entrant',
-  IMPORT: 'Import',
-  SYNC_ADJUSTMENT: 'Ajustement sync',
-  PO_RESERVED: 'Réservé achat',
-  PO_RECEIVED: 'Réception achat',
-}
-
 export const MANIFEST_STATUS_FR: Record<string, string> = {
   OPEN: 'Ouvert',
   CLOSED: 'Fermé',

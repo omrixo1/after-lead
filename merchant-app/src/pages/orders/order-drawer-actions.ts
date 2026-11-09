@@ -10,7 +10,6 @@ export {
   showStockIndicators,
   statusPillReadonly,
   MANIFEST_STATUS_FR,
-  MOVEMENT_TYPE_FR,
   type DrawerAction,
   type DrawerActionId,
   type DrawerUiStatus,

@@ -27,7 +27,6 @@ import { cn } from '@/lib/utils'
 import {
   getOrderActions,
   MANIFEST_STATUS_FR,
-  MOVEMENT_TYPE_FR,
   notesEditable,
   showLogisticsTab,
   showPhoneCallActions,
@@ -39,6 +38,8 @@ import { OrderStatusPill } from '@/pages/orders/OrderStatusPill'
 import { IntigoOrderActions } from '@/pages/orders/IntigoOrderActions'
 import { ActivityHistoryPanel } from '@/pages/settings/SettingsActivityPage'
 import { appDateLocale } from '@/lib/date-format'
+import { useI18n } from '@/lib/i18n'
+import { movementTypeLabel } from '@/lib/stock-movement-types'
 
 export type OrderDrawerRow = {
   internalId: string
@@ -158,6 +159,7 @@ export function OrderDrawer({
   onAction,
   onCarrierActionDone,
 }: Props) {
+  const { t } = useI18n()
   const [tab, setTab] = useState<TabId>('summary')
 
   const actions = useMemo(() => {
@@ -744,7 +746,7 @@ export function OrderDrawer({
                   <Section title="Mouvements de stock">
                     <ul className="max-h-40 space-y-1.5 overflow-auto rounded-lg border border-neutral-100 p-2 text-[12px] dark:border-white/10">
                       {(detail?.stockMovements ?? []).length === 0 ? (
-                        <li className="text-neutral-400">Aucun mouvement</li>
+                        <li className="text-neutral-400">{t('products.movements.empty')}</li>
                       ) : (
                         detail!.stockMovements!.map((m) => (
                           <li key={m.id}>
@@ -753,7 +755,7 @@ export function OrderDrawer({
                             </span>
                             {' · '}
                             <span className="font-medium">
-                              {MOVEMENT_TYPE_FR[m.type] ?? m.type}
+                              {movementTypeLabel(t, m.type)}
                             </span>
                             <span>
                               {' '}

@@ -15,26 +15,25 @@ import {
   type TenantMovementRow,
   type WarehouseRow,
 } from '@/lib/inventory-api'
+import { movementTypeLabel } from '@/lib/stock-movement-types'
 import { cn } from '@/lib/utils'
 import { btnSecondary, filterSelect, searchField } from '@/pages/products/products-ui'
 import { currentAppDateLocale } from '@/lib/date-format'
 
-const MOVE_TYPES: Array<{ id: string; label: string }> = [
-  { id: '', label: 'Tous les types' },
-  { id: 'RECEIVE', label: 'Réception' },
-  { id: 'ADJUST', label: 'Ajustement' },
-  { id: 'TRANSFER_OUT', label: 'Transfert sortant' },
-  { id: 'TRANSFER_IN', label: 'Transfert entrant' },
-  { id: 'RESERVE', label: 'Réservation' },
-  { id: 'RELEASE', label: 'Libération' },
-  { id: 'SHIP', label: 'Expédition' },
-  { id: 'RETURN_IN', label: 'Retour' },
-  { id: 'DAMAGED', label: 'Endommagé' },
-]
-
-const TYPE_FR: Record<string, string> = Object.fromEntries(
-  MOVE_TYPES.filter((t) => t.id).map((t) => [t.id, t.label]),
-)
+const MOVE_FILTER_TYPES = [
+  'RECEIVE',
+  'ADJUST',
+  'TRANSFER_OUT',
+  'TRANSFER_IN',
+  'RESERVE',
+  'RELEASE',
+  'SHIP',
+  'RETURN_IN',
+  'DAMAGED',
+  'MOVE',
+  'PUTAWAY',
+  'PICK',
+] as const
 
 export function MovementsPage() {
   const { token } = useAuth()
@@ -80,11 +79,11 @@ export function MovementsPage() {
       setTotal(res.total)
       setWarehouses(whs.filter((w) => !w.archivedAt))
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Erreur')
+      setError(err instanceof Error ? err.message : t('common.error'))
     } finally {
       setLoading(false)
     }
-  }, [token, type, q, from, to, warehouseId, categoryId, variantId, page])
+  }, [token, type, q, from, to, warehouseId, categoryId, variantId, page, t])
 
   useEffect(() => {
     void reload()
@@ -142,7 +141,7 @@ export function MovementsPage() {
           JSON.stringify(r.productTitle),
           JSON.stringify(r.variantTitle),
           JSON.stringify(r.sku ?? ''),
-          TYPE_FR[r.type] ?? r.type,
+          movementTypeLabel(t, r.type),
           r.qty,
           r.stockAfter ?? '',
           JSON.stringify(r.reason ?? ''),
@@ -155,7 +154,7 @@ export function MovementsPage() {
     const url = URL.createObjectURL(blob)
     const a = document.createElement('a')
     a.href = url
-    a.download = `mouvements-${new Date().toISOString().slice(0, 10)}.csv`
+    a.download = `${t('products.movements.csvFile')}-${new Date().toISOString().slice(0, 10)}.csv`
     a.click()
     URL.revokeObjectURL(url)
   }
@@ -178,7 +177,7 @@ export function MovementsPage() {
         </div>
         <button type="button" className={btnSecondary} onClick={() => exportCsv()} disabled={!items.length}>
           <Download className="size-3.5" />
-          Export CSV
+          {t('products.movements.exportCsv')}
         </button>
       </div>
 
@@ -187,7 +186,7 @@ export function MovementsPage() {
           <Search className="pointer-events-none absolute start-2.5 top-1/2 size-3.5 -translate-y-1/2 text-neutral-400" />
           <input
             className={cn(searchField, 'ps-8')}
-            placeholder="Produit, variante, SKU…"
+            placeholder={t('products.movements.searchPlaceholder')}
             value={qDraft}
             onChange={(e) => setQDraft(e.target.value)}
           />
@@ -200,9 +199,10 @@ export function MovementsPage() {
             setPage(1)
           }}
         >
-          {MOVE_TYPES.map((t) => (
-            <option key={t.id || 'all'} value={t.id}>
-              {t.label}
+          <option value="">{t('stock.movementType.all')}</option>
+          {MOVE_FILTER_TYPES.map((id) => (
+            <option key={id} value={id}>
+              {movementTypeLabel(t, id)}
             </option>
           ))}
         </select>
@@ -215,7 +215,7 @@ export function MovementsPage() {
             setPage(1)
           }}
         >
-          <option value="">Tous les entrepôts</option>
+          <option value="">{t('products.movements.allWarehouses')}</option>
           {warehouses.map((w) => (
             <option key={w.id} value={w.id}>
               {w.name}
@@ -286,18 +286,18 @@ export function MovementsPage() {
             />
           </div>
         ) : (
-          <table className="w-full text-left text-[12.5px]">
+          <table className="w-full text-start text-[12.5px]">
             <thead className="sticky top-0 z-[1] bg-[#fafafa] dark:bg-[#2a2a2a]">
               <tr className="text-[11px] uppercase tracking-[0.04em] text-neutral-500">
-                <th className="px-3.5 py-2.5 font-semibold">Date</th>
-                <th className="px-3 py-2.5 font-semibold">Produit</th>
-                <th className="px-3 py-2.5 font-semibold">Entrepôt</th>
-                <th className="px-3 py-2.5 font-semibold">Type</th>
-                <th className="px-3 py-2.5 text-end font-semibold">Qté</th>
-                <th className="px-3 py-2.5 text-end font-semibold">Stock après</th>
-                <th className="px-3 py-2.5 font-semibold">Motif</th>
-                <th className="px-3 py-2.5 font-semibold">Utilisateur</th>
-                <th className="px-3.5 py-2.5 font-semibold">Commande</th>
+                <th className="px-3.5 py-2.5 font-semibold">{t('products.movements.col.date')}</th>
+                <th className="px-3 py-2.5 font-semibold">{t('products.movements.col.product')}</th>
+                <th className="px-3 py-2.5 font-semibold">{t('products.movements.col.warehouse')}</th>
+                <th className="px-3 py-2.5 font-semibold">{t('products.movements.col.type')}</th>
+                <th className="px-3 py-2.5 text-end font-semibold">{t('products.movements.col.qty')}</th>
+                <th className="px-3 py-2.5 text-end font-semibold">{t('products.movements.col.stockAfter')}</th>
+                <th className="px-3 py-2.5 font-semibold">{t('products.movements.col.reason')}</th>
+                <th className="px-3 py-2.5 font-semibold">{t('products.movements.col.user')}</th>
+                <th className="px-3.5 py-2.5 font-semibold">{t('products.movements.col.order')}</th>
               </tr>
             </thead>
             <tbody>
@@ -332,7 +332,7 @@ export function MovementsPage() {
                   </td>
                   <td className="px-3 py-2.5">
                     <span className="rounded-md bg-neutral-100 px-1.5 py-0.5 text-[11px] font-medium dark:bg-white/10">
-                      {TYPE_FR[r.type] ?? r.type}
+                      {movementTypeLabel(t, r.type)}
                     </span>
                   </td>
                   <td
@@ -372,7 +372,7 @@ export function MovementsPage() {
               {!items.length ? (
                 <tr>
                   <td colSpan={8} className={cn('px-3 py-10 text-center text-[13px]', dt.secondary)}>
-                    Aucun mouvement
+                    {t('products.movements.empty')}
                   </td>
                 </tr>
               ) : null}
@@ -382,7 +382,7 @@ export function MovementsPage() {
       </div>
 
       <div className="mt-2 flex shrink-0 items-center justify-between gap-2 text-[12px]">
-        <span className={dt.secondary}>Page {page} / {pageCount}</span>
+        <span className={dt.secondary}>{t('products.movements.page', { page, count: pageCount })}</span>
         <div className="flex gap-2">
           <button
             type="button"
@@ -390,7 +390,7 @@ export function MovementsPage() {
             disabled={page <= 1}
             onClick={() => setPage((p) => Math.max(1, p - 1))}
           >
-            Précédent
+            {t('common.previous')}
           </button>
           <button
             type="button"
@@ -398,7 +398,7 @@ export function MovementsPage() {
             disabled={page >= pageCount}
             onClick={() => setPage((p) => p + 1)}
           >
-            Suivant
+            {t('common.next')}
           </button>
         </div>
       </div>

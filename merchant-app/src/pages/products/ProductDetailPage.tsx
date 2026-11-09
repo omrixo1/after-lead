@@ -6,6 +6,8 @@ import type { WarehouseStockBreakdown } from '@/lib/inventory-api'
 
 import { canManageApps } from '@/auth/access'
 import { useAuth } from '@/auth/auth-context'
+import { useI18n } from '@/lib/i18n'
+import { movementTypeLabel } from '@/lib/stock-movement-types'
 import { dt, dtFont } from '@/components/data-table'
 import {
   Sheet,
@@ -113,16 +115,7 @@ type OrdersSection = {
   reservedMismatch: Array<{ variantId: string; levelReserved: number; sumOpen: number }>
 }
 
-const MOVE_TYPES: Array<{ id: string; label: string }> = [
-  { id: '', label: 'Tous' },
-  { id: 'RECEIVE', label: 'Réception' },
-  { id: 'ADJUST', label: 'Ajustement' },
-  { id: 'RESERVE', label: 'Réservation' },
-  { id: 'RELEASE', label: 'Libération' },
-  { id: 'SHIP', label: 'Expédition' },
-  { id: 'RETURN_IN', label: 'Retour' },
-  { id: 'DAMAGED', label: 'Endommagé' },
-]
+const MOVE_FILTER_TYPES = ['RECEIVE', 'ADJUST', 'RESERVE', 'RELEASE', 'SHIP', 'RETURN_IN', 'DAMAGED'] as const
 
 const ORDER_STATUS_FR: Record<string, { label: string; tone: string }> = {
   PENDING: { label: 'En attente', tone: 'bg-amber-100 text-amber-900 dark:bg-amber-950/50 dark:text-amber-200' },
@@ -140,10 +133,6 @@ const ORDER_STATUS_FR: Record<string, { label: string; tone: string }> = {
   RETURN_IN_TRANSIT: { label: 'Retour en cours', tone: 'bg-rose-100 text-rose-900 dark:bg-rose-950/50 dark:text-rose-200' },
   RETURNED: { label: 'Retournée', tone: 'bg-stone-100 text-stone-800 dark:bg-stone-900/50 dark:text-stone-200' },
   UNREACHABLE: { label: 'Injoignable', tone: 'bg-stone-100 text-stone-800 dark:bg-stone-900/50 dark:text-stone-200' },
-}
-
-function moveTypeLabel(type: string) {
-  return MOVE_TYPES.find((t) => t.id === type)?.label ?? type
 }
 
 function StatusPill({ status }: { status: string }) {
@@ -194,6 +183,7 @@ export function ProductDetailSheet({
   onUpdated?: () => void
 }) {
   const { token, user } = useAuth()
+  const { t } = useI18n()
   const canManage = canManageApps(user)
   const id = productId
   const [tab, setTab] = useState('stock')
@@ -980,9 +970,10 @@ export function ProductDetailSheet({
                       value={moveFilter}
                       onChange={(e) => setMoveFilter(e.target.value)}
                     >
-                      {MOVE_TYPES.map((t) => (
-                        <option key={t.id || 'all'} value={t.id}>
-                          {t.label}
+                      <option value="">{t('stock.movementType.all')}</option>
+                      {MOVE_FILTER_TYPES.map((type) => (
+                        <option key={type} value={type}>
+                          {movementTypeLabel(t, type)}
                         </option>
                       ))}
                     </select>
@@ -1009,7 +1000,7 @@ export function ProductDetailSheet({
                         <div className="w-[4px] shrink-0 rounded-full bg-neutral-200 dark:bg-white/15" />
                         <div className="min-w-0 flex-1">
                           <div className="flex flex-wrap items-center gap-2">
-                            <span className="text-[13px] font-medium">{moveTypeLabel(m.type)}</span>
+                            <span className="text-[13px] font-medium">{movementTypeLabel(t, m.type)}</span>
                             <span
                               className={cn(
                                 'tabular-nums text-[13px] font-semibold',

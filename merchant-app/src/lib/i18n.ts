@@ -4,6 +4,7 @@ import { LOCALE_PREFS_CHANGED, normalizeAppLocale, readCachedLocale, type AppLoc
 import { appDateLocale } from '@/lib/date-format'
 import { WMS_LAYOUT_I18N } from '@/lib/wms-layout-messages'
 import { WMS_STRUCTURE_I18N } from '@/lib/wms-structure-messages'
+import { STOCK_MOVEMENT_I18N } from '@/lib/stock-movement-messages'
 
 const messages = {
   fr: {
@@ -732,6 +733,7 @@ const messages = {
     'wms.labels.printProducts': 'Imprimer produits',
     ...WMS_LAYOUT_I18N.fr,
     ...WMS_STRUCTURE_I18N.fr,
+    ...STOCK_MOVEMENT_I18N.fr,
 
     'finance.payables.title': 'Fournisseurs à payer',
     'finance.payables.received': 'Reçu',
@@ -3795,6 +3797,7 @@ const messages = {
     'wms.labels.printProducts': 'Print products',
     ...WMS_LAYOUT_I18N.en,
     ...WMS_STRUCTURE_I18N.en,
+    ...STOCK_MOVEMENT_I18N.en,
 
     'finance.payables.title': 'Payables',
     'finance.payables.received': 'Received',
@@ -6855,6 +6858,7 @@ const messages = {
     'wms.labels.printProducts': 'طباعة المنتجات',
     ...WMS_LAYOUT_I18N.ar,
     ...WMS_STRUCTURE_I18N.ar,
+    ...STOCK_MOVEMENT_I18N.ar,
 
     'finance.payables.title': 'الموردون المستحقون',
     'finance.payables.received': 'المستلم',

@@ -9,7 +9,8 @@ import { useAuth } from '@/auth/auth-context'
 import { DrawerSkeleton } from '@/components/skeletons/page-skeletons'
 import { Button } from '@/components/ui/button'
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet'
-import { useI18n, type MessageKey } from '@/lib/i18n'
+import { useI18n } from '@/lib/i18n'
+import { movementTypeLabel } from '@/lib/stock-movement-types'
 import { queryKeys } from '@/lib/query-keys'
 import { useQueryScope } from '@/lib/use-query-scope'
 import { cn } from '@/lib/utils'
@@ -17,22 +18,6 @@ import { fetchStructureLocation, renameStructureLocation } from '@/lib/wms-struc
 
 import { FillDot, PromptDialog } from './structure-ui'
 import { FILL_LABEL, RACK_TYPE_META, type LabelFormat, usePrintLabels } from './structure-utils'
-
-const MOVEMENT_TYPES = new Set([
-  'RECEIVE',
-  'ADJUST',
-  'RESERVE',
-  'RELEASE',
-  'SHIP',
-  'RETURN_IN',
-  'DAMAGED',
-  'TRANSFER',
-  'TRANSFER_OUT',
-  'TRANSFER_IN',
-  'MOVE',
-  'PUTAWAY',
-  'PICK',
-])
 
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
@@ -225,7 +210,7 @@ export function LocationDrawer({
                           <div className="min-w-0 flex-1">
                             <p className="truncate font-medium">{m.sku ?? m.title}</p>
                             <p className="truncate text-neutral-500">
-                              {[MOVEMENT_TYPES.has(m.type) ? t(`wms.structure.mv.${m.type}` as MessageKey) : m.type, m.fromCode && m.toCode ? `${m.fromCode} → ${m.toCode}` : null, m.actorName]
+                              {[movementTypeLabel(t, m.type), m.fromCode && m.toCode ? `${m.fromCode} → ${m.toCode}` : null, m.actorName]
                                 .filter(Boolean)
                                 .join(' · ')}
                             </p>
