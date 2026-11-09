@@ -1753,7 +1753,7 @@ export function ConfirmationQueuePage() {
   const stats = state.stats
   const nextOpenTime = formatOpeningTime(idle?.nextOpenAt ?? state.callHoursNextOpenAt)
   const closedLabel = nextOpenTime
-    ? `${t('confirmationQueue.closed.title')} — ${t('confirmationQueue.closed.backAt', { time: nextOpenTime })}`
+    ? t('confirmationQueue.closed.backAt', { time: nextOpenTime })
     : t('confirmationQueue.closed.title')
   const active = state.state === 'ACTIVE'
   const paused = state.state === 'PAUSED'
