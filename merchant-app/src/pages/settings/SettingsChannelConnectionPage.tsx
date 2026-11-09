@@ -656,7 +656,7 @@ export function SettingsChannelConnectionPage() {
             </h3>
             <ul>
               <RelatedAnchor href="#commandes-entrantes" label="Commandes entrantes" />
-              <RelatedLink to="/app/settings/workflow/regles-stock" label="Règles de stock" />
+              <RelatedLink to="/app/settings/inventaire/regles-stock" label="Règles de stock" />
               <RelatedLink
                 to="/app/products/catalog-sync"
                 label={`Synchronisation catalogue${overview.unmappedCount > 0 ? ` (${overview.unmappedCount})` : ''}`}

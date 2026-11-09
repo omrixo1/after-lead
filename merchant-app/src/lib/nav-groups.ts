@@ -30,6 +30,7 @@ export type NavGroupId =
   | 'settings.integrations'
   | 'settings.workflow'
   | 'settings.confirmation'
+  | 'settings.inventory'
   | 'settings.teams'
 
 export type NavGroupState = Partial<Record<NavGroupId, boolean>>

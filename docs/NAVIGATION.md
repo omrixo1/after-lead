@@ -66,7 +66,7 @@ et ne sont pas dans le menu.
 `wmsEnabled` **et** le designer graphique est actif ; sinon la page reste la liste
 des entrepôts (avec un lien vers la Structure si `wmsEnabled`).
 
-**Activer WMS (`wmsEnabled`)** : Réglages → Inventaire (`/app/settings/inventaire`)
+**Activer WMS (`wmsEnabled`)** : Réglages → Inventaire & WMS → Entrepôt (WMS) (`/app/settings/inventaire/entrepot`)
 → section **Entrepôt (WMS)** → toggle « Activer les emplacements (WMS) » (ou CTA
 **Enable WMS**). Champ DB : `TenantInventorySettings.wmsEnabled`. Indisponible si
 `stockSourceMode === CHANNEL` (passer d’abord en stock After Lead).
@@ -105,12 +105,15 @@ si l’utilisateur peut ouvrir sans éditer.
 |--------|-------|------|
 | Personnel | Mon compte · Apparence · Notifications · Sécurité | toujours |
 | Espace de travail | Entreprise · **Modules** · Canaux · Intégrations | `settings.manage` / OWNER·ADMIN |
-| Workflow | Étapes · Règles stock · Transporteurs · Création | `orders.settings` |
+| Workflow | Étapes · Transporteurs · Création | `orders.settings` |
 | Confirmation | Horaires · File · Résultats · Priorisation · Points | `confirmation.settings` (Points : managers) |
-| Inventaire | page unique | `inventory.view` \| `products.settings` |
+| Inventaire & WMS | Source du stock · Règles de stock · Alertes stock · Entrepôt (WMS) · Codes d’emplacement | `inventory.view` \| `products.settings` (Règles de stock : `orders.settings`) |
 | Livraison | page unique | `delivery.view` |
 | Journal d’activité | page unique | `activity.view` |
 | Utilisateurs & équipes | Utilisateurs · Équipes · Présence · Assistant IA | `users.manage` |
+
+Inventaire & WMS : `/app/settings/inventaire/{source,regles-stock,alertes,entrepot,codes-emplacements}`.
+Anciennes URL redirigées : `/app/settings/inventaire` → `source`, `/app/settings/workflow/regles-stock` → `inventaire/regles-stock`.
 
 ## Console admin (`admin-dashboard`)
 

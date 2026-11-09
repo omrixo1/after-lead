@@ -45,10 +45,10 @@ export function WmsDisabledPage() {
             </Button>
           ) : null}
           <Link
-            to="/app/settings/inventaire"
+            to="/app/settings/inventaire/entrepot"
             className="inline-flex h-8 items-center rounded-md border border-[var(--settings-border)] px-3 text-[12px]"
           >
-            {t('settings.nav.inventory')}
+            {t('settings.inv.tab.wms')}
           </Link>
         </div>
         {error ? <p className="mt-2 text-[12px] text-destructive">{error}</p> : null}

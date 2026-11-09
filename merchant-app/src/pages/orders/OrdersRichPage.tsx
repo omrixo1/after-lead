@@ -4243,7 +4243,7 @@ export function OrdersRichPage() {
                                   href: company
                                     ? '/app/settings/entreprise'
                                     : warehouse
-                                      ? '/app/settings/inventaire'
+                                      ? '/app/products/locations'
                                       : '/app/settings/livraison',
                                 })
                               }

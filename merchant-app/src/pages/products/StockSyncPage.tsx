@@ -186,7 +186,7 @@ export function StockSyncPage() {
         description={t('products.stockSync.subtitle')}
         action={
           <Link
-            to="/app/settings/inventaire"
+            to="/app/settings/inventaire/source"
             className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-neutral-300 bg-white px-3 text-[13px] font-medium text-neutral-800 hover:bg-neutral-50 dark:border-neutral-600 dark:bg-neutral-900 dark:text-neutral-100 dark:hover:bg-neutral-800"
           >
             <Settings2 className="size-3.5" />

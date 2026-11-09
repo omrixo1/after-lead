@@ -1,0 +1,108 @@
+import { Link } from 'react-router-dom'
+import { ArrowRight } from 'lucide-react'
+
+import { useI18n } from '@/lib/i18n'
+import { cn } from '@/lib/utils'
+import { InventorySettingsShell } from '@/pages/settings/inventory/InventorySettingsShell'
+import { useInventorySettingsForm } from '@/pages/settings/inventory/use-inventory-settings-form'
+import { SettingsSection, SettingsToggleRow, sx } from '@/pages/settings/settings-ui'
+
+const linkButtonClass =
+  'inline-flex h-9 items-center gap-1.5 rounded-lg border border-neutral-200 bg-white px-3.5 text-[13px] font-medium text-neutral-800 hover:bg-neutral-100 dark:border-neutral-600 dark:bg-neutral-900 dark:text-neutral-100 dark:hover:bg-neutral-800'
+
+/** Inventory & WMS → Stock alerts: low-stock signal + default threshold, QC dwell alert. */
+export function SettingsStockAlertsPage() {
+  const { t } = useI18n()
+  const form = useInventorySettingsForm()
+  const { canManage, patchDraft } = form
+
+  return (
+    <InventorySettingsShell form={form} sections={2}>
+      {({ draft }) => (
+        <>
+          <SettingsSection title={t('settings.inv.alerts.lowTitle')} description={t('settings.inv.alerts.lowDesc')}>
+            <SettingsToggleRow
+              label={t('settings.inv.alerts.notify')}
+              help={t('settings.inv.alerts.notifyHelp')}
+              checked={draft.lowStockNotify}
+              disabled={!canManage}
+              onCheckedChange={(v) => patchDraft({ lowStockNotify: v })}
+            />
+            <NumberRow
+              label={t('settings.inv.alerts.threshold')}
+              help={t('settings.inv.alerts.thresholdHelp')}
+              unit={t('settings.inv.alerts.units')}
+              min={0}
+              value={draft.defaultReorderPoint}
+              disabled={!canManage}
+              onChange={(n) => patchDraft({ defaultReorderPoint: Math.max(0, Math.floor(n || 0)) })}
+            />
+            <div className="pt-1">
+              <Link to="/app/settings/notifications" className={linkButtonClass}>
+                {t('settings.inv.alerts.notificationsLink')}
+                <ArrowRight className="size-4 rtl:-scale-x-100" />
+              </Link>
+            </div>
+          </SettingsSection>
+
+          <SettingsSection title={t('settings.inv.alerts.qcTitle')} description={t('settings.inv.alerts.qcDesc')}>
+            <NumberRow
+              label={t('settings.inventory.qcAlertHours')}
+              help={t('settings.inventory.qcAlertHoursHelp')}
+              unit={t('settings.inventory.qcAlertHoursUnit')}
+              min={1}
+              max={720}
+              value={draft.qcAlertHours}
+              disabled={!canManage}
+              onChange={(n) => patchDraft({ qcAlertHours: Math.min(720, Math.max(1, Math.floor(n || 48))) })}
+            />
+          </SettingsSection>
+        </>
+      )}
+    </InventorySettingsShell>
+  )
+}
+
+function NumberRow({
+  label,
+  help,
+  unit,
+  min,
+  max,
+  value,
+  disabled,
+  onChange,
+}: {
+  label: string
+  help: string
+  unit: string
+  min: number
+  max?: number
+  value: number
+  disabled: boolean
+  onChange: (n: number) => void
+}) {
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-3 py-3">
+      <div className="min-w-0 flex-1">
+        <p className={sx.label}>{label}</p>
+        <p className={sx.help}>{help}</p>
+      </div>
+      <span className="relative block w-[150px] shrink-0">
+        <input
+          type="number"
+          min={min}
+          max={max}
+          aria-label={label}
+          disabled={disabled}
+          value={value}
+          onChange={(e) => onChange(Number(e.target.value))}
+          className={cn(sx.control, 'pe-14')}
+        />
+        <span className="pointer-events-none absolute inset-y-0 end-3 flex items-center text-[12px] text-neutral-500">
+          {unit}
+        </span>
+      </span>
+    </div>
+  )
+}

@@ -57,7 +57,6 @@ const INTEGRATIONS_CHILDREN = [
 
 const WORKFLOW_CHILDREN = [
   { path: 'workflow', key: 'settings.workflowGroup.tab.stages' as const, end: true },
-  { path: 'workflow/regles-stock', key: 'settings.workflowGroup.tab.stockRules' as const, end: false },
   {
     path: 'workflow/transporteurs',
     key: 'settings.workflowGroup.tab.carrierStages' as const,
@@ -163,7 +162,7 @@ function SettingsNavGroup({
   labelKey: MessageKey
   icon: SettingsIcon
   anchorRef: RefObject<HTMLDivElement | null>
-  children: ReadonlyArray<{ path: string; key: MessageKey; end: boolean }>
+  children: ReadonlyArray<{ path: string; key: MessageKey; end: boolean; readOnly?: boolean }>
   readOnly?: boolean
 }) {
   const { t } = useI18n()
@@ -182,7 +181,7 @@ function SettingsNavGroup({
             to={`/app/settings/${child.path}`}
             labelKey={child.key}
             icon={Icon}
-            readOnly={readOnly}
+            readOnly={child.readOnly ?? readOnly}
           />
         ))}
       </span>
@@ -214,7 +213,7 @@ function SettingsNavGroup({
                   activeClassName={childPillClass}
                 >
                   <span>{t(child.key)}</span>
-                  {readOnly ? <ReadOnlyBadge /> : null}
+                  {(child.readOnly ?? readOnly) ? <ReadOnlyBadge /> : null}
                 </NavTreeLink>
               ))}
             </div>
@@ -237,6 +236,7 @@ export function SettingsLayout() {
   const integrationsAnchorRef = useRef<HTMLDivElement | null>(null)
   const workflowAnchorRef = useRef<HTMLDivElement | null>(null)
   const confirmationAnchorRef = useRef<HTMLDivElement | null>(null)
+  const inventoryAnchorRef = useRef<HTMLDivElement | null>(null)
   const teamAnchorRef = useRef<HTMLDivElement | null>(null)
 
   const canWorkspace = isAdmin || can('settings.manage')
@@ -254,6 +254,28 @@ export function SettingsLayout() {
   const confirmationChildren = [
     ...CONFIRMATION_CHILDREN_BASE,
     ...(canSeePoints ? [CONFIRMATION_POINTS_CHILD] : []),
+  ]
+
+  const inventoryReadOnly = !canInventoryEdit
+  const inventoryChildren = [
+    ...(canInventory
+      ? [{ path: 'inventaire/source', key: 'settings.inv.tab.source' as const, end: false, readOnly: inventoryReadOnly }]
+      : []),
+    ...(canWorkflow
+      ? [{ path: 'inventaire/regles-stock', key: 'settings.workflowGroup.tab.stockRules' as const, end: false }]
+      : []),
+    ...(canInventory
+      ? [
+          { path: 'inventaire/alertes', key: 'settings.inv.tab.alerts' as const, end: false, readOnly: inventoryReadOnly },
+          { path: 'inventaire/entrepot', key: 'settings.inv.tab.wms' as const, end: false, readOnly: inventoryReadOnly },
+          {
+            path: 'inventaire/codes-emplacements',
+            key: 'wms.structure.rule.title' as const,
+            end: false,
+            readOnly: inventoryReadOnly,
+          },
+        ]
+      : []),
   ]
 
   if (location.pathname === '/app/settings' || location.pathname === '/app/settings/') {
@@ -339,12 +361,13 @@ export function SettingsLayout() {
               />
             ) : null}
 
-            {canInventory ? (
-              <SettingsNavItem
-                to="/app/settings/inventaire"
+            {inventoryChildren.length ? (
+              <SettingsNavGroup
+                id="settings.inventory"
                 labelKey="settings.nav.inventory"
                 icon={Package}
-                readOnly={!canInventoryEdit}
+                anchorRef={inventoryAnchorRef}
+                children={inventoryChildren}
               />
             ) : null}
 

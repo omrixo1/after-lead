@@ -3,7 +3,7 @@ import { Outlet } from 'react-router-dom'
 import { useI18n } from '@/lib/i18n'
 import { SettingsPageHeader, sx } from '@/pages/settings/settings-ui'
 
-/** Groupe « Workflow des commandes » : Étapes · Règles de stock · Transporteurs · Création. */
+/** Groupe « Workflow des commandes » : Étapes · Transporteurs · Création. */
 export function WorkflowGroupLayout() {
   const { t } = useI18n()
   return (

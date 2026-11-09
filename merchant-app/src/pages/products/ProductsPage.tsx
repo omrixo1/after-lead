@@ -443,7 +443,7 @@ export function ProductsPage() {
           </span>
           {invSettings ? (
             <Link
-              to="/app/settings/inventaire"
+              to="/app/settings/inventaire/source"
               className="min-w-0 truncate text-[11px] font-medium leading-none text-neutral-500 underline-offset-2 hover:text-neutral-800 hover:underline dark:text-neutral-400 dark:hover:text-neutral-200"
             >
               Source :{' '}

@@ -242,7 +242,7 @@ export function SettingsStockRulesPage() {
       <p className="mb-5 text-[13px] text-neutral-500 dark:text-neutral-400">
         {t('settings.stockRules.lowStock')}{' '}
         <Link
-          to="/app/settings/inventaire"
+          to="/app/settings/inventaire/alertes"
           className="font-medium text-neutral-700 underline-offset-2 hover:underline dark:text-neutral-200"
         >
           {t('settings.stockRules.inventoryLink')}

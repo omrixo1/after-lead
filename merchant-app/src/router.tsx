@@ -321,9 +321,29 @@ const SettingsConfirmationPointsPage = lazy(() =>
     default: m.SettingsConfirmationPointsPage,
   })),
 )
-const SettingsInventoryPage = lazy(() =>
-  import('@/pages/settings/SettingsInventoryPage').then((m) => ({
-    default: m.SettingsInventoryPage,
+const InventoryGroupLayout = lazy(() =>
+  import('@/pages/settings/inventory/InventoryGroupLayout').then((m) => ({
+    default: m.InventoryGroupLayout,
+  })),
+)
+const SettingsStockSourcePage = lazy(() =>
+  import('@/pages/settings/inventory/SettingsStockSourcePage').then((m) => ({
+    default: m.SettingsStockSourcePage,
+  })),
+)
+const SettingsStockAlertsPage = lazy(() =>
+  import('@/pages/settings/inventory/SettingsStockAlertsPage').then((m) => ({
+    default: m.SettingsStockAlertsPage,
+  })),
+)
+const SettingsWmsPage = lazy(() =>
+  import('@/pages/settings/inventory/SettingsWmsPage').then((m) => ({
+    default: m.SettingsWmsPage,
+  })),
+)
+const SettingsLocationCodesPage = lazy(() =>
+  import('@/pages/settings/inventory/SettingsLocationCodesPage').then((m) => ({
+    default: m.SettingsLocationCodesPage,
   })),
 )
 const SettingsShippingPage = lazy(() =>
@@ -462,12 +482,19 @@ const posSellFallback = withPagePad(<PosSellSkeleton />)
 function LazySettings({
   children,
   variant = 'form',
+  withHeader = true,
+  sections = 1,
 }: {
   children: ReactNode
   variant?: 'inventory' | 'form' | 'team'
+  /** false for sub-pages rendered under a group layout that already shows the header. */
+  withHeader?: boolean
+  sections?: number
 }) {
   return (
-    <Suspense fallback={<SettingsPageSkeleton variant={variant} />}>{children}</Suspense>
+    <Suspense fallback={<SettingsPageSkeleton variant={variant} withHeader={withHeader} sections={sections} />}>
+      {children}
+    </Suspense>
   )
 }
 
@@ -1227,11 +1254,7 @@ const router = createBrowserRouter([
                       },
                       {
                         path: 'regles-stock',
-                        element: (
-                          <LazySettings>
-                            <SettingsStockRulesPage />
-                          </LazySettings>
-                        ),
+                        element: <Navigate to="/app/settings/inventaire/regles-stock" replace />,
                       },
                       {
                         path: 'transporteurs',
@@ -1313,9 +1336,57 @@ const router = createBrowserRouter([
                     path: 'inventaire',
                     element: (
                       <LazySettings variant="inventory">
-                        <SettingsInventoryPage />
+                        <InventoryGroupLayout />
                       </LazySettings>
                     ),
+                    children: [
+                      {
+                        index: true,
+                        element: <Navigate to="/app/settings/inventaire/source" replace />,
+                      },
+                      {
+                        path: 'source',
+                        element: (
+                          <LazySettings variant="inventory" withHeader={false} sections={3}>
+                            <SettingsStockSourcePage />
+                          </LazySettings>
+                        ),
+                      },
+                      {
+                        path: 'regles-stock',
+                        element: (
+                          <PermissionGate anyOf={['orders.settings']}>
+                            <LazySettings withHeader={false}>
+                              <SettingsStockRulesPage />
+                            </LazySettings>
+                          </PermissionGate>
+                        ),
+                      },
+                      {
+                        path: 'alertes',
+                        element: (
+                          <LazySettings withHeader={false} sections={2}>
+                            <SettingsStockAlertsPage />
+                          </LazySettings>
+                        ),
+                      },
+                      {
+                        path: 'entrepot',
+                        element: (
+                          <LazySettings withHeader={false} sections={2}>
+                            <SettingsWmsPage />
+                          </LazySettings>
+                        ),
+                      },
+                      {
+                        path: 'codes-emplacements',
+                        element: (
+                          <LazySettings withHeader={false}>
+                            <SettingsLocationCodesPage />
+                          </LazySettings>
+                        ),
+                      },
+                    ],
                   },
                   {
                     path: 'apparence',

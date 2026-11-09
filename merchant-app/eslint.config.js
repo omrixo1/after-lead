@@ -117,7 +117,6 @@ const I18N_LEGACY_FILES = [
   'src/pages/settings/SettingsChannelConnectionPage.tsx',
   'src/pages/settings/SettingsCompanyPage.tsx',
   'src/pages/settings/SettingsConfirmationPage.tsx',
-  'src/pages/settings/SettingsInventoryPage.tsx',
   'src/pages/settings/SettingsProfilePage.tsx',
   'src/pages/settings/SettingsSalesChannelsPage.tsx',
   'src/pages/settings/SettingsShippingPage.tsx',

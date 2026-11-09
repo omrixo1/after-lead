@@ -20,7 +20,7 @@ Réception → Rangement → Préparation (picking) → Colisage (vérification)
 
 ## Activation
 
-Réglages → Inventaire → **Entrepôt (WMS)** :
+Réglages → Inventaire & WMS → **Entrepôt (WMS)** (`/app/settings/inventaire/entrepot`) :
 
 - `wmsEnabled` — emplacements (uniquement mode stock **After Lead**)
 - `wmsPackVerify` — vérification articles au colisage (Phase 3)
@@ -41,7 +41,7 @@ Entrepôt → Zone (nom libre, optionnelle) → Allée (A, B…) → Rack → Ni
 - **Types de rack** (`WarehouseRackType`) : Étagère (`SHELVING`), Rack palette (`PALLET_RACK`),
   Zone au sol (`FLOOR_AREA`), Mur de casiers (`BIN_WALL`).
 - **Codes automatiques** via la règle de nommage (défaut `{aisle}-{rack}-{level}-{bin}` → `A-01-2-03`).
-  Jetons : `{aisle} {rack} {level} {bin} {zone}`. Modifiable dans Réglages → Inventaire
+  Jetons : `{aisle} {rack} {level} {bin} {zone}`. Modifiable dans Réglages → Inventaire & WMS → Codes d’emplacement
   ou depuis la page Structure (exemple en direct). Ne renomme pas les codes existants.
 - **Ajouter des racks** : zone, type, allée, nb racks / niveaux / casiers, capacité →
   aperçu live (« 48 emplacements : A-01-1-01 … A-04-3-04 », conflits) → Créer.
