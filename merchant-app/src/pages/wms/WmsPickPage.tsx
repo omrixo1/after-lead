@@ -4,9 +4,11 @@ import { Check, ChevronLeft, Loader2, ScanBarcode } from 'lucide-react'
 
 import { useAuth } from '@/auth/auth-context'
 import { WmsStationSkeleton } from '@/components/skeletons/page-skeletons'
+import { WmsOtherWarehouseNotice } from '@/components/wms/WarehouseSwitcher'
 import { WmsOfflineBanner } from '@/components/wms/WmsOfflineBanner'
 import { Button } from '@/components/ui/button'
 import { useI18n } from '@/lib/i18n'
+import { useWmsWarehouse } from '@/lib/use-wms-warehouse'
 import {
   confirmWmsPickLine,
   fetchWmsPickTask,
@@ -27,6 +29,7 @@ export function WmsPickPage() {
   const { token } = useAuth()
   const { t } = useI18n()
   const { taskId } = useParams<{ taskId?: string }>()
+  const { warehouseId, loading: whLoading } = useWmsWarehouse()
   const [tasks, setTasks] = useState<WmsPickTask[]>([])
   const [task, setTask] = useState<WmsPickTask | null>(null)
   const [loading, setLoading] = useState(true)
@@ -37,17 +40,22 @@ export function WmsPickPage() {
   const [shortReason, setShortReason] = useState(() => t('wms.pack.missing.rupture'))
 
   const reloadList = useCallback(async () => {
-    if (!token) return
+    if (!token || whLoading) return
+    if (!warehouseId) {
+      setTasks([])
+      setLoading(false)
+      return
+    }
     setLoading(true)
     try {
-      setTasks(await fetchWmsPickTasks(token, { mine: true }))
+      setTasks(await fetchWmsPickTasks(token, { warehouseId, mine: true }))
       setError(null)
     } catch (e) {
       setError(e instanceof Error ? e.message : t('wms.st.err.load'))
     } finally {
       setLoading(false)
     }
-  }, [token, t])
+  }, [token, t, warehouseId, whLoading])
 
   const reloadTask = useCallback(async () => {
     if (!token || !taskId) return
@@ -137,7 +145,7 @@ export function WmsPickPage() {
         </p>
       ) : null}
 
-      {loading ? (
+      {loading || whLoading ? (
         <WmsStationSkeleton />
       ) : !taskId ? (
         <div className="flex flex-col gap-3">
@@ -184,6 +192,8 @@ export function WmsPickPage() {
             )}
           </ul>
         </div>
+      ) : task && task.warehouseId !== warehouseId ? (
+        <WmsOtherWarehouseNotice warehouseId={task.warehouseId} backTo="/app/wms/pick" />
       ) : task ? (
         <div className="flex flex-1 flex-col gap-4">
           {shortLine ? (

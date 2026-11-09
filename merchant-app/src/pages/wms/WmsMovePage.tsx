@@ -3,20 +3,30 @@ import { Link, useSearchParams } from 'react-router-dom'
 import { ArrowRightLeft, ChevronLeft, Loader2, ScanBarcode } from 'lucide-react'
 
 import { useAuth } from '@/auth/auth-context'
+import { WmsStationSkeleton } from '@/components/skeletons/page-skeletons'
 import { Button } from '@/components/ui/button'
 import { useI18n } from '@/lib/i18n'
-import {
-  fetchWmsTree,
-  fetchWarehouses,
-  resolveWmsBarcode,
-  wmsMoveStock,
-} from '@/lib/inventory-api'
+import { fetchWmsTree, resolveWmsBarcode, wmsMoveStock } from '@/lib/inventory-api'
 import { scanBeep } from '@/lib/scan-sounds'
+import { useWmsWarehouse } from '@/lib/use-wms-warehouse'
 
 /**
  * Déplacer : scan emplacement source → produit → qty → emplacement cible.
+ * Codes are only unique per warehouse, so scans resolve in the selected warehouse only.
  */
 export function WmsMovePage() {
+  const { warehouseId, loading } = useWmsWarehouse()
+  if (loading) {
+    return (
+      <div className="mx-auto flex min-h-[100dvh] max-w-lg flex-col bg-background px-4 pb-8 pt-4">
+        <WmsStationSkeleton />
+      </div>
+    )
+  }
+  return <MoveStation key={warehouseId ?? 'none'} warehouseId={warehouseId} />
+}
+
+function MoveStation({ warehouseId }: { warehouseId: string | null }) {
   const { token } = useAuth()
   const { t } = useI18n()
   const [step, setStep] = useState<'from' | 'product' | 'qty' | 'to'>('from')
@@ -66,18 +76,15 @@ export function WmsMovePage() {
   }, [token])
 
   const resolveLocation = async (code: string) => {
-    if (!token) return null
-    const whs = await fetchWarehouses(token)
-    for (const wh of whs.filter((w) => w.kind !== 'EXTERNAL_FULFILLMENT')) {
-      const tree = await fetchWmsTree(token, wh.id)
-      for (const z of tree.zones) {
-        const hit = z.locations.find(
-          (l) =>
-            l.code.toUpperCase() === code.toUpperCase() ||
-            l.barcode?.toUpperCase() === code.toUpperCase(),
-        )
-        if (hit) return { id: hit.id, code: hit.code }
-      }
+    if (!token || !warehouseId) return null
+    const tree = await fetchWmsTree(token, warehouseId)
+    for (const z of tree.zones) {
+      const hit = z.locations.find(
+        (l) =>
+          l.code.toUpperCase() === code.toUpperCase() ||
+          l.barcode?.toUpperCase() === code.toUpperCase(),
+      )
+      if (hit) return { id: hit.id, code: hit.code }
     }
     return null
   }

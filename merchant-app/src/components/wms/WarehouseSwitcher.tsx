@@ -81,6 +81,34 @@ export function WarehouseSwitcher({ className }: { className?: string }) {
   )
 }
 
+/** Shown instead of a task/wave that lives in another warehouse than the selected one. */
+export function WmsOtherWarehouseNotice({ warehouseId, backTo }: { warehouseId: string; backTo: string }) {
+  const { t } = useI18n()
+  const { warehouse: current, warehouses, select } = useWmsWarehouse()
+  const other = warehouses.find((w) => w.id === warehouseId) ?? null
+  return (
+    <div className="rounded-xl border border-amber-500/30 bg-amber-500/[0.08] p-4 text-sm">
+      <p className="flex items-center gap-2 font-medium text-amber-900 dark:text-amber-100">
+        <Warehouse className="size-4 shrink-0" />
+        {t('wms.wh.otherTitle')}
+      </p>
+      <p className="mt-1 text-amber-900/80 dark:text-amber-100/80">
+        {t('wms.wh.otherBody', { other: other?.name ?? t('wms.wh.otherUnknown'), current: current?.name ?? '—' })}
+      </p>
+      <div className="mt-3 flex flex-wrap gap-2">
+        {other ? (
+          <Button size="sm" onClick={() => select(other.id)}>
+            {t('wms.wh.otherSwitch', { name: other.name })}
+          </Button>
+        ) : null}
+        <Button size="sm" variant="secondary" asChild>
+          <Link to={backTo}>{t('wms.st.backToList')}</Link>
+        </Button>
+      </div>
+    </div>
+  )
+}
+
 /** Explains why an inactive warehouse is still shown in the WMS. */
 export function WmsInactiveWarehouseBanner() {
   const { t } = useI18n()

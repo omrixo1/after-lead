@@ -4,9 +4,11 @@ import { Check, ChevronLeft, Loader2, ScanBarcode } from 'lucide-react'
 
 import { useAuth } from '@/auth/auth-context'
 import { WmsStationSkeleton } from '@/components/skeletons/page-skeletons'
+import { WmsOtherWarehouseNotice } from '@/components/wms/WarehouseSwitcher'
 import { WmsOfflineBanner } from '@/components/wms/WmsOfflineBanner'
 import { Button } from '@/components/ui/button'
 import { useI18n } from '@/lib/i18n'
+import { useWmsWarehouse } from '@/lib/use-wms-warehouse'
 import {
   confirmWmsPutawayLine,
   fetchWmsPutawayTask,
@@ -33,6 +35,7 @@ export function WmsPutawayPage() {
   const { token } = useAuth()
   const { t } = useI18n()
   const { taskId } = useParams<{ taskId?: string }>()
+  const { warehouseId, loading: whLoading } = useWmsWarehouse()
   const [tasks, setTasks] = useState<WmsPutawayTask[]>([])
   const [task, setTask] = useState<TaskDetail | null>(null)
   const [loading, setLoading] = useState(true)
@@ -44,17 +47,22 @@ export function WmsPutawayPage() {
   const [qty, setQty] = useState(1)
 
   const reloadList = useCallback(async () => {
-    if (!token) return
+    if (!token || whLoading) return
+    if (!warehouseId) {
+      setTasks([])
+      setLoading(false)
+      return
+    }
     setLoading(true)
     try {
-      setTasks(await fetchWmsPutawayTasks(token))
+      setTasks(await fetchWmsPutawayTasks(token, warehouseId))
       setError(null)
     } catch (e) {
       setError(e instanceof Error ? e.message : t('wms.st.err.load'))
     } finally {
       setLoading(false)
     }
-  }, [token, t])
+  }, [token, t, warehouseId, whLoading])
 
   const reloadTask = useCallback(async () => {
     if (!token || !taskId) return
@@ -121,8 +129,10 @@ export function WmsPutawayPage() {
         </p>
       ) : null}
 
-      {loading ? (
+      {loading || whLoading ? (
         <WmsStationSkeleton />
+      ) : task && taskId && task.warehouseId !== warehouseId ? (
+        <WmsOtherWarehouseNotice warehouseId={task.warehouseId} backTo="/app/wms/putaway" />
       ) : !taskId ? (
         <ul className="flex flex-col gap-2">
           {tasks.length === 0 ? (

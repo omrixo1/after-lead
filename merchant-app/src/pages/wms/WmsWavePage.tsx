@@ -5,8 +5,10 @@ import { ChevronLeft, Loader2, ScanBarcode } from 'lucide-react'
 import { useAuth } from '@/auth/auth-context'
 import { WmsStationSkeleton } from '@/components/skeletons/page-skeletons'
 import { Button } from '@/components/ui/button'
+import { WmsOtherWarehouseNotice } from '@/components/wms/WarehouseSwitcher'
 import { useI18n } from '@/lib/i18n'
 import { fetchWmsWaveConsolidated, fetchWmsWaveSort } from '@/lib/inventory-api'
+import { useWmsWarehouse } from '@/lib/use-wms-warehouse'
 
 /** Vague : quantités consolidées par emplacement + écran tri → commande. */
 export function WmsWavePage({ mode }: { mode?: 'sort' }) {
@@ -19,32 +21,31 @@ export function WmsWavePage({ mode }: { mode?: 'sort' }) {
   const [lines, setLines] = useState<
     Awaited<ReturnType<typeof fetchWmsWaveConsolidated>>['lines']
   >([])
+  const { warehouseId, loading: whLoading } = useWmsWarehouse()
+  const [waveWarehouseId, setWaveWarehouseId] = useState<string | null>(null)
   const [scan, setScan] = useState('')
   const [sortResult, setSortResult] = useState<Awaited<
     ReturnType<typeof fetchWmsWaveSort>
   > | null>(null)
 
   const reload = useCallback(async () => {
-    if (!token || !waveId || isSort) return
+    if (!token || !waveId) return
     setLoading(true)
     try {
       const res = await fetchWmsWaveConsolidated(token, waveId)
       setLines(res.lines)
+      setWaveWarehouseId(res.wave.warehouseId)
       setError(null)
     } catch (e) {
       setError(e instanceof Error ? e.message : t('wms.st.err.load'))
     } finally {
       setLoading(false)
     }
-  }, [token, waveId, isSort, t])
+  }, [token, waveId, t])
 
   useEffect(() => {
-    if (isSort) {
-      setLoading(false)
-      return
-    }
     void reload()
-  }, [isSort, reload])
+  }, [reload])
 
   const onSortScan = async () => {
     if (!token || !waveId || !scan.trim()) return
@@ -85,7 +86,11 @@ export function WmsWavePage({ mode }: { mode?: 'sort' }) {
         </p>
       ) : null}
 
-      {isSort ? (
+      {whLoading || (loading && !waveWarehouseId) ? (
+        <WmsStationSkeleton />
+      ) : waveWarehouseId && waveWarehouseId !== warehouseId ? (
+        <WmsOtherWarehouseNotice warehouseId={waveWarehouseId} backTo="/app/wms/pick" />
+      ) : isSort ? (
         <div className="flex flex-col gap-4">
           <div className="relative">
             <ScanBarcode className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />

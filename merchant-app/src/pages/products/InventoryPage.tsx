@@ -34,6 +34,7 @@ import {
 import { fetchOrderSources } from '@/lib/orders-api'
 import { useI18n } from '@/lib/i18n'
 import { moveBucketStock, type StockBucket } from '@/lib/stock-rules-api'
+import { useWmsWarehouse } from '@/lib/use-wms-warehouse'
 import {
   adjustStock,
   fetchInventorySettings,
@@ -84,7 +85,9 @@ export function InventoryPage({ mode = 'inventory' }: { mode?: 'inventory' | 'co
     searchParams.get('vue') === 'qc' ? 'qc' : 'all',
   )
   const [connectionId, setConnectionId] = useState('')
-  const [warehouseId, setWarehouseId] = useState('')
+  const [pickedWarehouseId, setWarehouseId] = useState('')
+  const wms = useWmsWarehouse()
+  const warehouseId = mode === 'counts' ? (wms.warehouseId ?? '') : pickedWarehouseId
   const [warehouses, setWarehouses] = useState<WarehouseRow[]>([])
   const [sort, setSort] = useState<SortKey>('name')
   const [loading, setLoading] = useState(true)
@@ -126,8 +129,15 @@ export function InventoryPage({ mode = 'inventory' }: { mode?: 'inventory' | 'co
   const channelLocked = invSettings?.stockSourceMode === 'CHANNEL'
   const pageSize = 50
 
+  const waitingWarehouse = mode === 'counts' && wms.loading
+  const [pageWarehouseId, setPageWarehouseId] = useState(warehouseId)
+  if (pageWarehouseId !== warehouseId) {
+    setPageWarehouseId(warehouseId)
+    setPage(1)
+  }
+
   const reload = useCallback(async () => {
-    if (!token) return
+    if (!token || waitingWarehouse) return
     setLoading(true)
     setError(null)
     try {
@@ -156,7 +166,7 @@ export function InventoryPage({ mode = 'inventory' }: { mode?: 'inventory' | 'co
     } finally {
       setLoading(false)
     }
-  }, [token, q, stockFilter, connectionId, warehouseId, sort, page, includeNonPhysical])
+  }, [token, waitingWarehouse, q, stockFilter, connectionId, warehouseId, sort, page, includeNonPhysical])
 
   useEffect(() => {
     void reload()
@@ -468,28 +478,36 @@ export function InventoryPage({ mode = 'inventory' }: { mode?: 'inventory' | 'co
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <label className="flex items-center gap-2">
-            <span className={cn('text-[12px] font-medium', dt.secondary)}>
-              {t('products.inventory.location')}
-            </span>
-            <select
-              className={filterSelect}
-              value={warehouseId}
-              onChange={(e) => {
-                setWarehouseId(e.target.value)
-                setPage(1)
-              }}
-              aria-label={t('products.inventory.location')}
-            >
-              <option value="">{t('products.inventory.allLocations')}</option>
-              {warehouses.map((w) => (
-                <option key={w.id} value={w.id}>
-                  {w.name}
-                  {w.isDefault ? ' (défaut)' : ''}
-                </option>
-              ))}
-            </select>
-          </label>
+          {mode === 'counts' ? (
+            wms.warehouse ? (
+              <span className={cn('text-[12px] font-medium', dt.secondary)}>
+                {t('wms.wh.scope', { name: wms.warehouse.name })}
+              </span>
+            ) : null
+          ) : (
+            <label className="flex items-center gap-2">
+              <span className={cn('text-[12px] font-medium', dt.secondary)}>
+                {t('products.inventory.location')}
+              </span>
+              <select
+                className={filterSelect}
+                value={warehouseId}
+                onChange={(e) => {
+                  setWarehouseId(e.target.value)
+                  setPage(1)
+                }}
+                aria-label={t('products.inventory.location')}
+              >
+                <option value="">{t('products.inventory.allLocations')}</option>
+                {warehouses.map((w) => (
+                  <option key={w.id} value={w.id}>
+                    {w.name}
+                    {w.isDefault ? ' (défaut)' : ''}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
           {canManage && !channelLocked && mode === 'counts' ? (
             <button
               type="button"
