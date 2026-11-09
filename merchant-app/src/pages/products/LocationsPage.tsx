@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
+import { useQueryClient } from '@tanstack/react-query'
 import {
   ArrowDown,
   ArrowUp,
@@ -29,6 +30,8 @@ import {
 import { DropdownMenuItem, RowActions } from '@/components/ui/dropdown-menu'
 import { Switch } from '@/components/ui/switch'
 import { useI18n } from '@/lib/i18n'
+import { queryKeys } from '@/lib/query-keys'
+import { useQueryScope } from '@/lib/use-query-scope'
 import {
   archiveWarehouse,
   createWarehouse,
@@ -57,6 +60,8 @@ export function LocationsPage() {
   const { t } = useI18n()
   const { token, user } = useAuth()
   const canManage = canManageApps(user)
+  const qc = useQueryClient()
+  const scope = useQueryScope()
   const { toast, showSuccess, showError, dismiss } = useProductsToast()
   const [warehouses, setWarehouses] = useState<WarehouseRow[]>([])
   const [loading, setLoading] = useState(true)
@@ -83,6 +88,7 @@ export function LocationsPage() {
     setPriorityMode(settings.warehouseSelectionMode === 'PRIORITY')
     setWmsEnabled(Boolean(settings.wmsEnabled))
     setWarehouses(whs)
+    if (scope) void qc.invalidateQueries({ queryKey: queryKeys.config.warehouses(scope) })
     setSelectedId((prev) => {
       if (prev && whs.some((w) => w.id === prev && !w.archivedAt)) return prev
       const def = whs.find((w) => w.isDefault && !w.archivedAt)
