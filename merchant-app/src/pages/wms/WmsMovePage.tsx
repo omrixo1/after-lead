@@ -68,7 +68,7 @@ export function WmsMovePage() {
   const resolveLocation = async (code: string) => {
     if (!token) return null
     const whs = await fetchWarehouses(token)
-    for (const wh of whs.filter((w) => !w.kind || w.kind === 'WAREHOUSE')) {
+    for (const wh of whs.filter((w) => w.kind !== 'EXTERNAL_FULFILLMENT')) {
       const tree = await fetchWmsTree(token, wh.id)
       for (const z of tree.zones) {
         const hit = z.locations.find(

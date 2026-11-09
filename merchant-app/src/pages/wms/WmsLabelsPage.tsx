@@ -36,7 +36,7 @@ export function WmsLabelsPage() {
     void fetchWarehouses(token)
       .then((whs) => {
         const internal = whs.filter(
-          (w) => (!w.kind || w.kind === 'WAREHOUSE') && !w.archivedAt,
+          (w) => w.kind !== 'EXTERNAL_FULFILLMENT' && !w.archivedAt,
         )
         setWarehouses(internal)
         setWarehouseId((prev) => prev || internal.find((w) => w.isDefault)?.id || internal[0]?.id || '')
