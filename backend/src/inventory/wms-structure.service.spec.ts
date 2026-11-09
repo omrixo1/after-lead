@@ -33,7 +33,10 @@ describe('WmsStructureService (DB)', () => {
 
   afterAll(async () => {
     if (tenantId) {
-      await prisma.inventoryLevel.deleteMany({ where: { warehouseId } })
+      await prisma.$transaction([
+        prisma.stockLayer.deleteMany({ where: { warehouseId } }),
+        prisma.inventoryLevel.deleteMany({ where: { warehouseId } }),
+      ])
       await prisma.warehouseLocationSlot.deleteMany({ where: { tenantId } })
       await prisma.warehouseLocation.deleteMany({ where: { tenantId } })
       await prisma.warehouseZone.deleteMany({ where: { tenantId } })
@@ -77,9 +80,24 @@ describe('WmsStructureService (DB)', () => {
     const bin = await prisma.warehouseLocation.findFirstOrThrow({
       where: { warehouseId, code: 'A-02-1-02' },
     })
-    await prisma.inventoryLevel.create({
-      data: { variantId, warehouseId, locationId: bin.id, onHand: 4 },
-    })
+    // Level + FIFO layer together: wms-phase1.spec checks the layer invariant concurrently.
+    await prisma.$transaction([
+      prisma.inventoryLevel.create({
+        data: { variantId, warehouseId, locationId: bin.id, onHand: 4 },
+      }),
+      prisma.stockLayer.create({
+        data: {
+          tenantId,
+          variantId,
+          warehouseId,
+          locationId: bin.id,
+          receivedAt: new Date(),
+          sourceType: 'MIGRATION',
+          qtyReceived: 4,
+          qtyRemaining: 4,
+        },
+      }),
+    ])
     const first = await service.suggestPutaway(tenantId, warehouseId, variantId, 5)
     expect(first.suggestion).toMatchObject({ code: 'A-02-1-02', reason: 'SAME_PRODUCT' })
 
