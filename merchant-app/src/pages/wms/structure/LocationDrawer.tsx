@@ -14,8 +14,11 @@ import { movementTypeLabel } from '@/lib/stock-movement-types'
 import { queryKeys } from '@/lib/query-keys'
 import { useQueryScope } from '@/lib/use-query-scope'
 import { cn } from '@/lib/utils'
-import { fetchStructureLocation, renameStructureLocation } from '@/lib/wms-structure-api'
+import { fetchStructure, fetchStructureLocation, renameStructureLocation } from '@/lib/wms-structure-api'
 
+import { PART_COLOR, useExplainCode } from './code-explain'
+import { rackToView } from './shelf-model'
+import { ShelfFront } from './shelf-visual'
 import { FillDot, PromptDialog } from './structure-ui'
 import { FILL_LABEL, RACK_TYPE_META, type LabelFormat, usePrintLabels } from './structure-utils'
 
@@ -58,18 +61,31 @@ export function LocationDrawer({
     queryFn: () => fetchStructureLocation(token!, warehouseId, locationId!),
     enabled: Boolean(token && scope && locationId),
   })
+  const structureQ = useQuery({
+    queryKey: scope ? queryKeys.wms.structure(scope, warehouseId) : ['wms', 'structure', 'disabled'],
+    queryFn: () => fetchStructure(token!, warehouseId),
+    enabled: Boolean(token && scope && locationId),
+  })
+  const explain = useExplainCode()
   const d = detail.data
   const loc = d?.location
   const fill = d ? structureBinFill(d.onHand, loc?.capacity ?? null) : 'empty'
-  const position =
+  const position = loc ? explain(loc) || null : null
+  const rack =
     loc?.aisle && loc.rackNo != null
-      ? t('wms.structure.drawer.position', {
-          aisle: loc.aisle,
-          rack: String(loc.rackNo).padStart(2, '0'),
-          level: loc.levelNo ?? '',
-          bin: String(loc.binNo ?? '').padStart(2, '0'),
-        })
-      : null
+      ? structureQ.data?.zones
+          .flatMap((z) => z.aisles)
+          .find((a) => a.aisle === loc.aisle)
+          ?.racks.find((r) => r.rackNo === loc.rackNo)
+      : undefined
+  const positionParts = loc?.aisle && loc.rackNo != null
+    ? ([
+        ['aisle', 'wms.shelves.part.aisle', loc.aisle],
+        ['rack', 'wms.shelves.part.rack', loc.rackNo],
+        ['level', 'wms.shelves.part.level', loc.levelNo],
+        ['bin', 'wms.shelves.part.bin', loc.binNo],
+      ] as const).filter(([, , v]) => v != null)
+    : []
 
   return (
     <Sheet open={Boolean(locationId)} onOpenChange={(o) => !o && onClose()}>
@@ -84,15 +100,31 @@ export function LocationDrawer({
         ) : (
           <>
             <SheetHeader className="border-b border-neutral-200 p-5 dark:border-white/[0.08]">
-              <SheetTitle className="font-mono text-[18px]">{loc!.code}</SheetTitle>
+              <SheetTitle className="font-mono text-[18px]" title={position ?? undefined}>
+                {loc!.code}
+              </SheetTitle>
               <SheetDescription>
-                {[loc!.areaName, loc!.rackType ? t(RACK_TYPE_META[loc!.rackType].label) : null, position]
+                {[loc!.areaName, loc!.rackType ? t(RACK_TYPE_META[loc!.rackType].label) : null]
                   .filter(Boolean)
                   .join(' · ')}
               </SheetDescription>
             </SheetHeader>
 
             <div className="space-y-6 p-5">
+              {rack ? (
+                <Section title={t('wms.shelves.drawer.where')}>
+                  <div className="flex items-end gap-4 rounded-xl bg-neutral-50 p-4 dark:bg-white/[0.03]">
+                    <ShelfFront units={[rackToView(rack)]} size="md" highlightId={loc!.id} className="w-28 shrink-0" />
+                    <p className="flex flex-wrap gap-x-2 gap-y-1 text-[13px] font-medium">
+                      {positionParts.map(([part, key, v]) => (
+                        <span key={part} className={PART_COLOR[part]}>
+                          {t(key, { v: v! })}
+                        </span>
+                      ))}
+                    </p>
+                  </div>
+                </Section>
+              ) : null}
               <div className="grid grid-cols-3 gap-2">
                 {[
                   { label: t('wms.structure.col.qty'), value: d.onHand },
