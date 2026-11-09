@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 /**
  * CI: WMS i18n hygiene
- * 1) FR / EN / AR key parity in wms-layout-messages.ts
- * 2) Fail on likely user-visible string literals in layout designer .tsx
+ * 1) FR / EN / AR key parity in the WMS message files (layout designer + structure)
+ * 2) Fail on likely user-visible string literals in the WMS layout + structure .tsx
  * 3) --audit: report other frontend modules (non-failing)
  */
 import fs from 'node:fs'
@@ -10,8 +10,14 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
-const messagesPath = path.join(root, 'merchant-app/src/lib/wms-layout-messages.ts')
-const layoutRoot = path.join(root, 'merchant-app/src/pages/wms/layout')
+const messageFiles = [
+  path.join(root, 'merchant-app/src/lib/wms-layout-messages.ts'),
+  path.join(root, 'merchant-app/src/lib/wms-structure-messages.ts'),
+]
+const scannedRoots = [
+  path.join(root, 'merchant-app/src/pages/wms/layout'),
+  path.join(root, 'merchant-app/src/pages/wms/structure'),
+]
 const pagesRoot = path.join(root, 'merchant-app/src/pages')
 const audit = process.argv.includes('--audit')
 
@@ -113,16 +119,28 @@ function scanFile(file) {
   return findings
 }
 
-const src = fs.readFileSync(messagesPath, 'utf8')
-const fr = extractLocaleKeys(src, 'fr')
-const en = extractLocaleKeys(src, 'en')
-const ar = extractLocaleKeys(src, 'ar')
-if (!fr || !en || !ar) {
-  console.error('check-wms-i18n: failed to parse WMS_LAYOUT_I18N locales')
-  process.exit(1)
+let failed = false
+let keyCount = 0
+for (const file of messageFiles) {
+  const src = fs.readFileSync(file, 'utf8')
+  const fr = extractLocaleKeys(src, 'fr')
+  const en = extractLocaleKeys(src, 'en')
+  const ar = extractLocaleKeys(src, 'ar')
+  if (!fr || !en || !ar) {
+    console.error(`check-wms-i18n: failed to parse locales in ${path.relative(root, file)}`)
+    process.exit(1)
+  }
+  keyCount += fr.size
+  checkParity(fr, en, ar, path.basename(file))
 }
 
-let failed = false
+function checkParity(fr, en, ar, file) {
+  diffKeys(fr, en, `EN (${file})`)
+  diffKeys(fr, ar, `AR (${file})`)
+  diffKeys(en, fr, `FR vs EN (${file})`)
+  diffKeys(ar, fr, `FR vs AR (${file})`)
+}
+
 function diffKeys(a, b, label) {
   const missing = [...a].filter((k) => !b.has(k)).sort()
   if (missing.length) {
@@ -132,12 +150,7 @@ function diffKeys(a, b, label) {
     if (missing.length > 40) console.error(`  … +${missing.length - 40} more`)
   }
 }
-diffKeys(fr, en, 'EN')
-diffKeys(fr, ar, 'AR')
-diffKeys(en, fr, 'FR (vs EN)')
-diffKeys(ar, fr, 'FR (vs AR)')
-
-const layoutFiles = walk(layoutRoot)
+const layoutFiles = scannedRoots.flatMap((dir) => walk(dir))
 const hits = []
 for (const f of layoutFiles) {
   for (const h of scanFile(f)) {
@@ -147,7 +160,7 @@ for (const f of layoutFiles) {
 
 if (hits.length) {
   failed = true
-  console.error(`\nHardcoded layout UI strings (${hits.length}):`)
+  console.error(`\nHardcoded WMS UI strings (${hits.length}):`)
   for (const h of hits.slice(0, 80)) {
     console.error(`  ${h.file}:${h.line}  "${h.text}"`)
   }
@@ -174,5 +187,5 @@ if (failed) {
   process.exit(1)
 }
 console.log(
-  `check-wms-i18n: OK (${fr.size} keys × FR/EN/AR, ${layoutFiles.length} layout tsx scanned)`,
+  `check-wms-i18n: OK (${keyCount} keys × FR/EN/AR, ${layoutFiles.length} WMS tsx scanned)`,
 )

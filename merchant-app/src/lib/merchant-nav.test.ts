@@ -40,6 +40,7 @@ const KNOWN_APP_ROUTES = [
   '/app/products/locations',
   '/app/products/catalog-sync',
   '/app/products/unmapped',
+  '/app/wms/structure',
   '/app/wms/map',
   '/app/wms/layout',
   '/app/wms/pick',
@@ -114,6 +115,9 @@ const DEEP_LINK_WHITELIST = new Set<string>([
   '/app/wms/pick/wave/:waveId/sort',
   '/app/wms/putaway/:taskId',
   '/app/wms/locations',
+  // Designer routes: redirect to Structure unless VITE_WMS_VISUAL_DESIGNER=true.
+  '/app/wms/map',
+  '/app/wms/layout',
   '/app/wms/warehouses/:warehouseId/layout',
   '/app/analytics',
   '/app/analytics/:reportPath',
@@ -207,6 +211,16 @@ describe('merchant-nav', () => {
       }
     },
   )
+
+  it('designer off (default): Structure replaces map / layout in the warehouse nav', () => {
+    const routes = filterNavByFlags(
+      ALL_MERCHANT_NAV_GROUPS.find((g) => g.id === 'warehouse')!.items,
+      { wmsEnabled: true, lotsEnabled: true },
+    ).map((i) => i.to)
+    expect(routes).toContain('/app/wms/structure')
+    expect(routes).not.toContain('/app/wms/map')
+    expect(routes).not.toContain('/app/wms/layout')
+  })
 
   it('chaque route de la nav existe dans le router', () => {
     for (const to of allMerchantNavRoutes()) {

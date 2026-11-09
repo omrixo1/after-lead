@@ -41,6 +41,7 @@ import {
 import { ShellTopbar } from '@/components/layout/shell-topbar'
 import { UserMenu } from '@/components/layout/user-menu'
 import { WarehouseSwitcher } from '@/components/wms/WarehouseSwitcher'
+import { WMS_HOME_PATH } from '@/lib/wms-features'
 import { useNavGroupState } from '@/lib/nav-groups'
 import { academyNavBadge } from '@/lib/academy-ui'
 import { fetchProductStats } from '@/lib/inventory-api'
@@ -488,7 +489,7 @@ export function AppShell() {
                       title={t('nav.warehouse')}
                       toggleLabel={t('nav.warehouse.toggle')}
                       icon={<Warehouse />}
-                      homeTo="/app/wms/map"
+                      homeTo={WMS_HOME_PATH}
                     >
                       {warehouseOpen && !collapsed ? (
                         <WarehouseSwitcher className="mb-1" />

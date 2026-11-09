@@ -260,6 +260,75 @@ export function WmsStationSkeleton() {
   )
 }
 
+/** Structure WMS : en-tête + KPI + formulaire « Ajouter des racks » / aperçu + arbre. */
+export function WmsStructureSkeleton() {
+  return (
+    <div aria-busy="true" className="space-y-4">
+      <PageHeaderSkeleton actions={4} />
+      <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+        {Array.from({ length: 4 }).map((_, i) => (
+          <Skeleton key={i} className="h-[74px] rounded-xl" />
+        ))}
+      </div>
+      <div className="grid gap-4 xl:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]">
+        <div className="space-y-4 rounded-xl border border-neutral-200 bg-white p-5 dark:border-neutral-700 dark:bg-neutral-900">
+          <Skeleton className="h-5 w-40" />
+          <Skeleton className="h-10 w-full rounded-[10px]" />
+          <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
+            {Array.from({ length: 4 }).map((_, i) => (
+              <Skeleton key={i} className="h-20 rounded-[10px]" />
+            ))}
+          </div>
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
+            {Array.from({ length: 5 }).map((_, i) => (
+              <Skeleton key={i} className="h-10 rounded-[10px]" />
+            ))}
+          </div>
+        </div>
+        <div className="space-y-3 rounded-xl border border-neutral-200 bg-white p-5 dark:border-neutral-700 dark:bg-neutral-900">
+          <Skeleton className="h-5 w-32" />
+          <Skeleton className="h-8 w-16" />
+          <Skeleton variant="line" className="w-64 max-w-full" />
+          <div className="flex flex-wrap gap-1.5">
+            {Array.from({ length: 16 }).map((_, i) => (
+              <Skeleton key={i} className="h-5 w-20 rounded-md" />
+            ))}
+          </div>
+          <Skeleton className="h-10 w-full rounded-lg" />
+        </div>
+      </div>
+      <div className="overflow-hidden rounded-xl border border-neutral-200 bg-white dark:border-neutral-700 dark:bg-neutral-900">
+        <div className="border-b border-neutral-200 px-4 py-3 dark:border-neutral-700">
+          <Skeleton className="h-5 w-28" />
+        </div>
+        {Array.from({ length: 6 }).map((_, i) => (
+          <div
+            key={i}
+            className="flex items-center gap-3 border-b border-neutral-100 py-3 pe-4 last:border-b-0 dark:border-neutral-800"
+            style={{ paddingInlineStart: 16 + (i === 0 ? 0 : i < 3 ? 20 : 40) }}
+          >
+            <Skeleton className="size-4 rounded" />
+            <Skeleton className="h-4 w-36" />
+            <Skeleton className="ms-auto hidden h-3 w-28 sm:block" />
+            <Skeleton className="h-1.5 w-24 rounded-full" />
+            <Skeleton className="size-7 rounded-lg" />
+          </div>
+        ))}
+      </div>
+    </div>
+  )
+}
+
+/** Emplacements WMS (structure) : tableau code / zone / type / capacité / qté / produits / état. */
+export const WMS_LOCATIONS_SKELETON = {
+  columnWidths: ['44px', '1.3fr', '1fr', '1fr', '96px', '96px', '1.2fr', '120px'],
+  cellKinds: ['icon', 'medium', 'medium', 'medium', 'short', 'short', 'long', 'badge'] as SkeletonCellKind[],
+}
+
+export function WmsLocationsSkeleton() {
+  return <TablePageSkeleton actions={3} {...WMS_LOCATIONS_SKELETON} />
+}
+
 /** Plan d’entrepôt CAD : rail d’outils + canvas + inspecteur. */
 export function WarehouseLayoutSkeleton() {
   return (

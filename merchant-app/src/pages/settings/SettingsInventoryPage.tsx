@@ -37,6 +37,8 @@ import {
   useUnsavedGuard,
 } from '@/pages/settings/settings-ui'
 import { useI18n } from '@/lib/i18n'
+import { WMS_HOME_PATH } from '@/lib/wms-features'
+import { NamingRuleInline } from '@/pages/wms/structure/NamingRuleEditor'
 import { appDateLocale } from '@/lib/date-format'
 
 type Draft = {
@@ -455,13 +457,22 @@ export function SettingsInventoryPage() {
             </select>
           </SettingsField>
           <Link
-            to={draft.wmsEnabled ? '/app/wms/map' : '/app/products/locations'}
+            to={draft.wmsEnabled ? WMS_HOME_PATH : '/app/products/locations'}
             className="mt-2 inline-flex h-9 items-center gap-1.5 rounded-lg border border-neutral-200 bg-white px-3.5 text-[13px] font-medium text-neutral-800 hover:bg-neutral-100 dark:border-neutral-600 dark:bg-neutral-900 dark:text-neutral-100 dark:hover:bg-neutral-800"
           >
-            {draft.wmsEnabled ? 'Open Warehouse map' : 'Ouvrir entrepôts / emplacements'}
-            <ArrowRight className="size-4" />
+            {draft.wmsEnabled ? t('wms.structure.settings.open') : t('wms.structure.settings.openWarehouses')}
+            <ArrowRight className="size-4 rtl:-scale-x-100" />
           </Link>
         </SettingsSection>
+
+        {baseline?.wmsEnabled ? (
+          <SettingsSection
+            title={t('wms.structure.rule.title')}
+            description={t('wms.structure.settings.ruleDescription')}
+          >
+            <NamingRuleInline canEdit={canManage} />
+          </SettingsSection>
+        ) : null}
 
         <SettingsSection
           title="Choix de l’entrepôt"

@@ -63,6 +63,19 @@ export const queryKeys = {
     list: (scope: QueryScope, filters: Record<string, unknown>) =>
       ['manifests', ...scopePrefix(scope), 'list', filters] as const,
   },
+  wms: {
+    all: (scope: QueryScope) => ['wms', ...scopePrefix(scope)] as const,
+    structure: (scope: QueryScope, warehouseId: string) =>
+      ['wms', ...scopePrefix(scope), 'structure', warehouseId] as const,
+    structureSettings: (scope: QueryScope) =>
+      ['wms', ...scopePrefix(scope), 'structureSettings'] as const,
+    locations: (scope: QueryScope, warehouseId: string, filters: Record<string, unknown>) =>
+      ['wms', ...scopePrefix(scope), 'locations', warehouseId, filters] as const,
+    location: (scope: QueryScope, warehouseId: string, locationId: string) =>
+      ['wms', ...scopePrefix(scope), 'location', warehouseId, locationId] as const,
+    deactivateCheck: (scope: QueryScope, warehouseId: string, target: Record<string, unknown>) =>
+      ['wms', ...scopePrefix(scope), 'deactivateCheck', warehouseId, target] as const,
+  },
 } as const
 
 /** Domains allowed in persistQueryClient (no PII). */
