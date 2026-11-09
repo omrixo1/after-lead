@@ -10,6 +10,7 @@ import {
 import * as bcrypt from 'bcrypt'
 
 import { AppModule } from '../app.module'
+import { normalizeTnPhone } from '../apps/core/normalized-order'
 import { TurnstileService } from '../auth/turnstile.service'
 import { LOCK_TTL_MS, UNDO_WINDOW_MS } from './confirmation.types'
 
@@ -291,6 +292,44 @@ describe('Confirmation queue', () => {
     await call('POST', '/confirmation/session/start', undefined, agentBToken)
     const b = await call('GET', '/confirmation/next', undefined, agentBToken)
     expect((b.body.order as { id: string } | null)?.id).toBe(order.id)
+  })
+
+  it('/next vide explique pourquoi : empty, held (verrou téléphone collègue), outside_hours', async () => {
+    await call('POST', '/confirmation/session/start', undefined, agentBToken)
+    const empty = await call('GET', '/confirmation/next', undefined, agentBToken)
+    expect(empty.body).toMatchObject({ order: null, empty: true, reason: 'empty', waiting: 0 })
+
+    const order = await seedOrder(tenantId)
+    const sessionA = await prisma.confirmationSession.create({
+      data: { tenantId, agentUserId: agentAId },
+    })
+    await prisma.confirmationPhoneLock.create({
+      data: {
+        tenantId,
+        phoneNormalized: normalizeTnPhone(order.customerPhone),
+        agentUserId: agentAId,
+        sessionId: sessionA.id,
+        expiresAt: new Date(Date.now() + 60_000),
+      },
+    })
+    const held = await call('GET', '/confirmation/next', undefined, agentBToken)
+    expect(held.body).toMatchObject({ order: null, empty: true, reason: 'held', waiting: 1 })
+
+    const todayTunis = new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Tunis' }).format(new Date())
+    await prisma.tenantConfirmationSettings.update({
+      where: { tenantId },
+      data: { closedDates: [todayTunis] },
+    })
+    try {
+      const closed = await call('GET', '/confirmation/next', undefined, agentBToken)
+      expect(closed.body).toMatchObject({ order: null, empty: true, reason: 'outside_hours' })
+      expect(new Date(String(closed.body.nextOpenAt)).getTime()).toBeGreaterThan(Date.now())
+    } finally {
+      await prisma.tenantConfirmationSettings.update({
+        where: { tenantId },
+        data: { closedDates: [] },
+      })
+    }
   })
 
   it('orders due callbacks before new PENDING', async () => {

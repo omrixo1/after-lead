@@ -226,6 +226,8 @@ export type ConfirmationSessionState = {
   } | null
   /** false = hors horaires d’appel (pas de démarrage / pas de next). */
   callHoursOpen?: boolean
+  /** Prochaine ouverture quand callHoursOpen === false (null = aucune sous 14 j). */
+  callHoursNextOpenAt?: string | null
   agent: { id: string; name: string; dailyGoal: number }
   prefs: ConfirmationPrefs
   stats: {
@@ -352,9 +354,22 @@ export type ConfirmationOrderCard = {
   }
 }
 
-export type OutcomeResponse = {
+/** Pourquoi /next n’a rien attribué — « empty » seulement si la file est réellement vide. */
+export type ConfirmationEmptyReason = 'empty' | 'held' | 'outside_hours' | 'max_per_hour'
+
+export type ConfirmationNextResponse = {
   empty: boolean
   order: ConfirmationOrderCard | null
+  reason?: ConfirmationEmptyReason
+  /** outside_hours : prochaine ouverture. */
+  nextOpenAt?: string | null
+  /** max_per_hour : quand une place se libère. */
+  retryAt?: string
+  /** held / empty : commandes éligibles restantes. */
+  waiting?: number
+}
+
+export type OutcomeResponse = ConfirmationNextResponse & {
   undo?: { attemptId: string; expiresAt: string }
 }
 
@@ -495,7 +510,7 @@ export function endConfirmationSession(token: string) {
 }
 
 export function fetchConfirmationNext(token: string) {
-  return apiFetch<{ empty: boolean; order: ConfirmationOrderCard | null }>('/confirmation/next', { token })
+  return apiFetch<ConfirmationNextResponse>('/confirmation/next', { token })
 }
 
 /** SSE file d’appels — Auth Bearer. Relance automatiquement via le caller. */
@@ -582,7 +597,7 @@ export function submitConfirmationOutcome(
 }
 
 export function skipConfirmationOrder(token: string) {
-  return apiFetch<{ empty: boolean; order: ConfirmationOrderCard | null }>('/confirmation/skip', {
+  return apiFetch<ConfirmationNextResponse>('/confirmation/skip', {
     method: 'POST',
     token,
   })

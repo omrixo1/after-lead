@@ -6,6 +6,7 @@ import {
   Check,
   CheckCircle2,
   ChevronDown,
+  Clock,
   ClipboardCopy,
   Copy,
   EyeOff,
@@ -28,6 +29,7 @@ import {
   Play,
   Plus,
   Printer,
+  RefreshCw,
   Settings2,
   ShoppingBag,
   SkipForward,
@@ -101,6 +103,7 @@ import {
   type CallOutcome,
   type ConfirmStatusTarget,
   type ConfirmationOrderCard,
+  type ConfirmationNextResponse,
   type ConfirmationSessionState,
   type RecallPreset,
   type TenantConfirmationSettings,
@@ -310,6 +313,36 @@ function formatCallbackHint(iso: string | null | undefined): string | null {
     return null
   }
 }
+
+/** Heure de reprise : « 09:00 » aujourd’hui, sinon « lun. 09:00 » (fuseau Tunis). */
+function formatOpeningTime(iso: string | null | undefined): string | null {
+  if (!iso) return null
+  try {
+    const at = new Date(iso)
+    const tz = 'Africa/Tunis'
+    const dayKey = (d: Date) => new Intl.DateTimeFormat('en-CA', { timeZone: tz }).format(d)
+    const sameDay = dayKey(at) === dayKey(new Date())
+    return new Intl.DateTimeFormat(currentAppDateLocale(), {
+      timeZone: tz,
+      ...(sameDay ? {} : { weekday: 'short' as const }),
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: false,
+    }).format(at)
+  } catch {
+    return null
+  }
+}
+
+type QueueIdle = Pick<ConfirmationNextResponse, 'reason' | 'nextOpenAt' | 'retryAt'>
+
+function idleFrom(res: ConfirmationNextResponse): QueueIdle | null {
+  if (!res.empty && res.order) return null
+  return { reason: res.reason ?? 'empty', nextOpenAt: res.nextOpenAt ?? null, retryAt: res.retryAt }
+}
+
+/** Relance ciblée de /next quand des commandes attendent mais qu’aucun événement SSE n’arrive. */
+const IDLE_RETRY_MS = 20_000
 
 /** Âge compact d’une commande (« il y a 12 min »). */
 function timeAgo(iso: string): string {
@@ -873,6 +906,7 @@ export function ConfirmationQueuePage() {
   const confSettingsQ = useConfirmationSettingsQuery(token, queryScope)
   const [state, setState] = useState<ConfirmationSessionState | null>(null)
   const [order, setOrder] = useState<ConfirmationOrderCard | null>(null)
+  const [idle, setIdle] = useState<QueueIdle | null>(null)
   const [loading, setLoading] = useState(true)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -1030,6 +1064,7 @@ export function ConfirmationQueuePage() {
       if (!token) return
       try {
         const res = await fetchConfirmationNext(token)
+        setIdle(idleFrom(res))
         if (!res.empty && res.order) {
           // Défense UI : jamais afficher une commande hors PENDING/POSTPONED
           const st = res.order.status
@@ -1082,7 +1117,10 @@ export function ConfirmationQueuePage() {
         setLoading(false)
         if (s?.state === 'ACTIVE') {
           const res = await fetchConfirmationNext(token)
-          if (!cancelled) setOrder(res.empty ? null : res.order)
+          if (!cancelled) {
+            setOrder(res.empty ? null : res.order)
+            setIdle(idleFrom(res))
+          }
         }
       })
       .catch((err: Error) => {
@@ -1115,7 +1153,10 @@ export function ConfirmationQueuePage() {
           setError(null)
           if (s.state === 'ACTIVE' && !orderRef.current) {
             const res = await fetchConfirmationNext(token)
-            if (!cancelled) setOrder(res.empty ? null : res.order)
+            if (!cancelled) {
+              setOrder(res.empty ? null : res.order)
+              setIdle(idleFrom(res))
+            }
           }
         })
         .catch(() => undefined)
@@ -1160,6 +1201,24 @@ export function ConfirmationQueuePage() {
     },
     pollMs: 30_000,
   })
+
+  // Filet de sécurité : un verrou expiré ou une règle de dispatch ne déclenche pas toujours de
+  // signal SSE — tant que des commandes attendent, on redemande /next (limite horaire : à l’heure dite).
+  const idleWaiting = state?.stats?.waiting ?? 0
+  useEffect(() => {
+    if (!token || state?.state !== 'ACTIVE' || state.session?.pausedAt || order) return
+    let delay: number | null = null
+    if (idle?.reason === 'max_per_hour') {
+      if (idle.retryAt) delay = Math.max(5_000, new Date(idle.retryAt).getTime() - Date.now() + 1_000)
+    } else if (idle?.reason === 'held' || idleWaiting > 0) {
+      delay = IDLE_RETRY_MS
+    }
+    if (delay == null) return
+    const id = window.setTimeout(() => {
+      void loadNext({ announce: true }).catch(() => undefined)
+    }, delay)
+    return () => window.clearTimeout(id)
+  }, [token, state?.state, state?.session?.pausedAt, order, idle, idleWaiting, loadNext])
 
   useEffect(() => {
     return () => {
@@ -1242,6 +1301,7 @@ export function ConfirmationQueuePage() {
         orderIds,
       })
       setOrder(res.empty ? null : res.order)
+      setIdle(idleFrom(res))
       setOkFlash(true)
       if (okFlashTimer.current) window.clearTimeout(okFlashTimer.current)
       okFlashTimer.current = window.setTimeout(() => setOkFlash(false), 900)
@@ -1294,6 +1354,7 @@ export function ConfirmationQueuePage() {
     await run(async () => {
       const res = await skipConfirmationOrder(token!)
       setOrder(res.empty ? null : res.order)
+      setIdle(idleFrom(res))
       void refreshSession()
     })
   }
@@ -1690,6 +1751,10 @@ export function ConfirmationQueuePage() {
   }
 
   const stats = state.stats
+  const nextOpenTime = formatOpeningTime(idle?.nextOpenAt ?? state.callHoursNextOpenAt)
+  const closedLabel = nextOpenTime
+    ? `${t('confirmationQueue.closed.title')} — ${t('confirmationQueue.closed.backAt', { time: nextOpenTime })}`
+    : t('confirmationQueue.closed.title')
   const active = state.state === 'ACTIVE'
   const paused = state.state === 'PAUSED'
 
@@ -1821,16 +1886,12 @@ export function ConfirmationQueuePage() {
             <Button
               type="button"
               disabled={busy || state.callHoursOpen === false}
-              title={
-                state.callHoursOpen === false
-                  ? 'Hors horaires d’appel'
-                  : undefined
-              }
+              title={state.callHoursOpen === false ? closedLabel : undefined}
               onClick={() => void onStart()}
               className="h-9"
             >
               <Play className="size-3.5" />
-              Démarrer la session
+              {t('confirmationQueue.session.start')}
             </Button>
           ) : (
             <>
@@ -1839,11 +1900,7 @@ export function ConfirmationQueuePage() {
                   type="button"
                   variant="outline"
                   disabled={busy || state.callHoursOpen === false}
-                  title={
-                    state.callHoursOpen === false
-                      ? 'Hors horaires d’appel'
-                      : undefined
-                  }
+                  title={state.callHoursOpen === false ? closedLabel : undefined}
                   onClick={() =>
                     void run(async () => {
                       applySession(await resumeConfirmationSession(token!))
@@ -1931,7 +1988,12 @@ export function ConfirmationQueuePage() {
       ) : null}
 
       {state.state === 'NO_SESSION' || state.state === 'ENDED' ? (
-        <EmptySession waiting={stats.waiting} onStart={() => void onStart()} busy={busy} />
+        <EmptySession
+          waiting={stats.waiting}
+          onStart={() => void onStart()}
+          busy={busy}
+          closedLabel={state.callHoursOpen === false ? closedLabel : null}
+        />
       ) : paused ? (
         <div className={cn('flex flex-1 flex-col items-center justify-center rounded-xl border', dt.headerLine, dt.surface)}>
           <Pause className="mb-3 size-8 text-neutral-400" />
@@ -1939,34 +2001,15 @@ export function ConfirmationQueuePage() {
           <p className={cn('mt-1 text-[13px]', dt.secondary)}>{stats.waiting} commandes en attente</p>
         </div>
       ) : !order ? (
-        <div className={cn('flex flex-1 flex-col items-center justify-center rounded-xl border', dt.headerLine, dt.surface)}>
-          <Check className="mb-3 size-8 text-emerald-500" />
-          <p className={cn('text-[16px] font-semibold', dt.primary)}>File vide</p>
-          <p className={cn('mt-1 max-w-md text-center text-[13px]', dt.secondary)}>
-            {stats.hasConnectedStore === false ? (
-              <>
-                Aucune boutique connectée.{' '}
-                <Link to="/app/settings/canaux" className="underline">
-                  Connecter une boutique
-                </Link>
-              </>
-            ) : (
-              <>
-                File vide — les nouvelles commandes apparaîtront automatiquement.
-                {formatCallbackHint(stats.nextCallbackAt) ? (
-                  <>
-                    <br />
-                    Prochain rappel à{' '}
-                    <span className={cn('font-medium', dt.primary, dt.nums)}>
-                      {formatCallbackHint(stats.nextCallbackAt)}
-                    </span>
-                    .
-                  </>
-                ) : null}
-              </>
-            )}
-          </p>
-        </div>
+        <QueueIdlePanel
+          idle={idle}
+          waiting={stats.waiting}
+          nextCallbackAt={stats.nextCallbackAt}
+          hasConnectedStore={stats.hasConnectedStore}
+          closedLabel={closedLabel}
+          busy={busy}
+          onRetry={() => void run(() => loadNext({ announce: true }))}
+        />
       ) : (
         <div className="grid min-h-0 flex-1 gap-3 pb-[76px] lg:grid-cols-[11fr_9fr] lg:pb-0">
           <AnimatePresence mode="popLayout" initial={false}>
@@ -3098,22 +3141,111 @@ function EmptySession({
   waiting,
   onStart,
   busy,
+  closedLabel,
 }: {
   waiting: number
   onStart: () => void
   busy: boolean
+  /** Non null = hors horaires d’appel (« … — reprise à 09:00 »). */
+  closedLabel: string | null
 }) {
+  const { t } = useI18n()
   return (
     <div className={cn('flex flex-1 flex-col items-center justify-center rounded-xl border px-6 py-16', dt.headerLine, dt.surface)}>
-      <Phone className="mb-4 size-10 text-neutral-300 dark:text-neutral-600" />
-      <p className={cn('text-[18px] font-semibold', dt.primary)}>Aucune session active</p>
-      <p className={cn('mt-1 text-[14px]', dt.secondary, dt.nums)}>
-        {waiting} commande{waiting === 1 ? '' : 's'} en attente
+      {closedLabel ? (
+        <Clock className="mb-4 size-10 text-neutral-300 dark:text-neutral-600" />
+      ) : (
+        <Phone className="mb-4 size-10 text-neutral-300 dark:text-neutral-600" />
+      )}
+      <p className={cn('text-[18px] font-semibold', dt.primary)}>
+        {closedLabel ?? t('confirmationQueue.session.none')}
       </p>
-      <Button type="button" className="mt-6 h-11 px-8 text-[15px]" disabled={busy} onClick={onStart}>
-        {busy ? <Loader2 className="size-4 animate-spin" /> : <Play className="size-4" />}
-        Démarrer la session
-      </Button>
+      <p className={cn('mt-1 text-[14px]', dt.secondary, dt.nums)}>
+        {t('confirmationQueue.session.waiting', { count: waiting })}
+      </p>
+      {closedLabel ? null : (
+        <Button type="button" className="mt-6 h-11 px-8 text-[15px]" disabled={busy} onClick={onStart}>
+          {busy ? <Loader2 className="size-4 animate-spin" /> : <Play className="size-4" />}
+          {t('confirmationQueue.session.start')}
+        </Button>
+      )}
+    </div>
+  )
+}
+
+/** Session active sans commande : la raison exacte, jamais « file vide » si des commandes attendent. */
+function QueueIdlePanel({
+  idle,
+  waiting,
+  nextCallbackAt,
+  hasConnectedStore,
+  closedLabel,
+  busy,
+  onRetry,
+}: {
+  idle: QueueIdle | null
+  waiting: number
+  nextCallbackAt: string | null | undefined
+  hasConnectedStore: boolean | undefined
+  closedLabel: string
+  busy: boolean
+  onRetry: () => void
+}) {
+  const { t } = useI18n()
+  const reason = idle?.reason === 'empty' && waiting > 0 ? 'held' : (idle?.reason ?? (waiting > 0 ? 'held' : 'empty'))
+  const shell = cn('flex flex-1 flex-col items-center justify-center rounded-xl border px-6', dt.headerLine, dt.surface)
+  const desc = cn('mt-1 max-w-md text-center text-[13px]', dt.secondary)
+
+  if (reason === 'outside_hours') {
+    return (
+      <div className={shell}>
+        <Clock className="mb-3 size-8 text-neutral-400" />
+        <p className={cn('text-[16px] font-semibold', dt.primary)}>{closedLabel}</p>
+      </div>
+    )
+  }
+  if (reason === 'max_per_hour') {
+    const at = formatOpeningTime(idle?.retryAt)
+    return (
+      <div className={shell}>
+        <Clock className="mb-3 size-8 text-amber-500" />
+        <p className={cn('text-[16px] font-semibold', dt.primary)}>{t('confirmationQueue.maxPerHour.title')}</p>
+        {at ? <p className={cn(desc, dt.nums)}>{t('confirmationQueue.maxPerHour.desc', { time: at })}</p> : null}
+      </div>
+    )
+  }
+  if (reason === 'held') {
+    return (
+      <div className={shell}>
+        <Loader2 className="mb-3 size-8 animate-spin text-neutral-400" />
+        <p className={cn('text-[16px] font-semibold', dt.primary)}>{t('confirmationQueue.held.title')}</p>
+        <p className={cn(desc, dt.nums)}>{t('confirmationQueue.held.desc', { count: waiting })}</p>
+        <Button type="button" variant="outline" className="mt-4" disabled={busy} onClick={onRetry}>
+          <RefreshCw className="size-3.5" />
+          {t('confirmationQueue.retry')}
+        </Button>
+      </div>
+    )
+  }
+  const callbackAt = formatCallbackHint(nextCallbackAt)
+  return (
+    <div className={shell}>
+      <Check className="mb-3 size-8 text-emerald-500" />
+      <p className={cn('text-[16px] font-semibold', dt.primary)}>{t('confirmationQueue.empty.title')}</p>
+      {hasConnectedStore === false ? (
+        <p className={desc}>
+          {t('confirmationQueue.noStore.desc')}{' '}
+          <Link to="/app/settings/canaux" className="underline">
+            {t('confirmationQueue.noStore.action')}
+          </Link>
+        </p>
+      ) : (
+        <p className={cn(desc, dt.nums)}>
+          {callbackAt
+            ? t('confirmationQueue.empty.nextCallback', { time: callbackAt })
+            : t('confirmationQueue.empty.desc')}
+        </p>
+      )}
     </div>
   )
 }

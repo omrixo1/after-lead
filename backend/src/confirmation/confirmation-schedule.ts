@@ -127,6 +127,45 @@ export function isWithinCallHours(
   return minsInWindow(mins, start, end)
 }
 
+/**
+ * Prochaine ouverture de la fenêtre d’appel (strictement après `now`), mêmes
+ * priorités que isWithinCallHours. null si aucune ouverture sous 14 jours.
+ */
+export function nextCallWindowOpenAt(
+  now: Date,
+  settings: Pick<
+    TenantConfirmationSettingsDto,
+    | 'workdayStart'
+    | 'workdayEnd'
+    | 'timezone'
+    | 'workDays'
+    | 'closedDates'
+    | 'exceptionOpenings'
+  >,
+): Date | null {
+  const tz = settings.timezone || 'Africa/Tunis'
+  const days = normalizeWorkDays(settings.workDays)
+  const closed = new Set(settings.closedDates ?? [])
+  const today = zonedParts(now, tz)
+  for (let offset = 0; offset <= 14; offset++) {
+    const noon = zonedDateTime(tz, today.year, today.month, today.day + offset, 12, 0)
+    const p = zonedParts(noon, tz)
+    const dateKey = calendarDateKey(noon, tz)
+    const exception = (settings.exceptionOpenings ?? []).find((e) => e.date === dateKey)
+    let start: { h: number; m: number }
+    if (exception) {
+      start = parseHm(exception.start || settings.workdayStart || '09:00')
+    } else {
+      if (closed.has(dateKey)) continue
+      if (!days.includes(weekdayKey(noon, tz))) continue
+      start = isWorkdayAllDay(settings) ? { h: 0, m: 0 } : parseHm(settings.workdayStart || '09:00')
+    }
+    const openAt = zonedDateTime(tz, p.year, p.month, p.day, start.h, start.m)
+    if (openAt.getTime() > now.getTime()) return openAt
+  }
+  return null
+}
+
 /** Toute la journée : 00:00 → 24:00 (ou 23:59). */
 export function isWorkdayAllDay(settings: Pick<TenantConfirmationSettingsDto, 'workdayStart' | 'workdayEnd'>) {
   const start = parseHm(settings.workdayStart || '09:00')

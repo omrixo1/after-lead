@@ -60,7 +60,7 @@
   "pages/LoginPage.tsx": 70,
   "pages/orders/ChangeWarehouseDialog.tsx": 12,
   "pages/orders/confirmation-priority-criteria.tsx": 30,
-  "pages/orders/ConfirmationQueuePage.tsx": 195,
+  "pages/orders/ConfirmationQueuePage.tsx": 186,
   "pages/orders/LotDrawer.tsx": 1,
   "pages/orders/LotGroupHeader.tsx": 1,
   "pages/orders/LotsPage.tsx": 9,

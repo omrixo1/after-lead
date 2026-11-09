@@ -44,6 +44,7 @@ import { ConfirmationQueueEventsService } from './confirmation-queue-events.serv
 import {
   addMinutesClampedToWorkday,
   isWithinCallHours,
+  nextCallWindowOpenAt,
   normalizeCallHoursFields,
   resolveRecallAt,
 } from './confirmation-schedule'
@@ -133,6 +134,7 @@ export class ConfirmationService {
     }
 
     const settings = await this.getSettings(tenantId)
+    const callHoursOpen = isWithinCallHours(new Date(), settings)
     return {
       state,
       session: session
@@ -153,7 +155,10 @@ export class ConfirmationService {
       prefs,
       stats,
       currentOrderId: currentLock?.orderId ?? null,
-      callHoursOpen: isWithinCallHours(new Date(), settings),
+      callHoursOpen,
+      callHoursNextOpenAt: callHoursOpen
+        ? null
+        : (nextCallWindowOpenAt(new Date(), settings)?.toISOString() ?? null),
     }
   }
 
@@ -455,16 +460,25 @@ export class ConfirmationService {
     const settings = opts?.settings ?? (await this.getSettings(tenantId))
     if (settings.maxPerHour != null && settings.maxPerHour > 0) {
       const hourAgo = new Date(Date.now() - 60 * 60 * 1000)
-      const recent = await this.prisma.confirmationAttempt.count({
+      const recent = await this.prisma.confirmationAttempt.findMany({
         where: {
           tenantId,
           agentUserId,
           undoneAt: null,
           createdAt: { gte: hourAgo },
         },
+        select: { createdAt: true },
+        orderBy: { createdAt: 'asc' },
       })
-      if (recent >= settings.maxPerHour) {
-        return { order: null, empty: true as const, reason: 'max_per_hour' as const }
+      if (recent.length >= settings.maxPerHour) {
+        // Une place se libère quand la tentative la plus ancienne sort de la fenêtre glissante.
+        const freesAt = recent[recent.length - settings.maxPerHour]!.createdAt
+        return {
+          order: null,
+          empty: true as const,
+          reason: 'max_per_hour' as const,
+          retryAt: new Date(freesAt.getTime() + 60 * 60 * 1000).toISOString(),
+        }
       }
     }
 
@@ -496,7 +510,12 @@ export class ConfirmationService {
       // Hors horaires : pas de nouvelle commande — fin de session après la commande en cours.
       if (!isWithinCallHours(new Date(), settings)) {
         await this.endSession(tenantId, agentUserId)
-        return { order: null, empty: true as const, reason: 'outside_hours' as const }
+        return {
+          order: null,
+          empty: true as const,
+          reason: 'outside_hours' as const,
+          nextOpenAt: nextCallWindowOpenAt(new Date(), settings)?.toISOString() ?? null,
+        }
       }
 
       const claimed = await this.claim.claimNext({
@@ -507,7 +526,7 @@ export class ConfirmationService {
         settings,
       })
       if (!claimed.currentOrderId) {
-        return { order: null, empty: true as const }
+        return this.emptyQueueResult(tenantId, agentUserId, prefs)
       }
       try {
         return await this.orderCard(tenantId, claimed.currentOrderId, agentUserId, settings)
@@ -516,7 +535,21 @@ export class ConfirmationService {
         await this.prisma.confirmationLock.deleteMany({ where: { orderId: claimed.currentOrderId } })
       }
     }
-    return { order: null, empty: true as const }
+    return this.emptyQueueResult(tenantId, agentUserId, prefs)
+  }
+
+  /**
+   * Rien à attribuer : « held » si des commandes restent éligibles mais pas pour cet agent
+   * maintenant (verrou téléphone d’un collègue, règles de dispatch, priorité) — jamais « file vide ».
+   */
+  private async emptyQueueResult(tenantId: string, agentUserId: string, prefs: ConfirmationPrefs) {
+    const waiting = await this.countEligible(tenantId, agentUserId, prefs)
+    return {
+      order: null,
+      empty: true as const,
+      reason: waiting > 0 ? ('held' as const) : ('empty' as const),
+      waiting,
+    }
   }
 
   async heartbeat(tenantId: string, agentUserId: string) {
@@ -829,7 +862,7 @@ export class ConfirmationService {
       this.logger.warn(
         `next after outcome: ${err instanceof Error ? err.message : String(err)}`,
       )
-      next = { order: null, empty: true as const }
+      next = { order: null, empty: true as const, reason: 'empty' as const, waiting: 0 }
     }
     const undoExpiresAt = new Date(Date.now() + UNDO_WINDOW_MS)
     if (primaryAttemptId) {
@@ -2270,16 +2303,7 @@ export class ConfirmationService {
   }
 
   private async releaseExpiredLocks() {
-    const before = await this.prisma.confirmationLock.findMany({
-      where: { expiresAt: { lte: new Date() } },
-      select: { tenantId: true },
-    })
-    const { locks, phones } = await this.claim.releaseExpired()
-    if (!locks && !phones && !before.length) return
-    const tenants = new Set(before.map((e) => e.tenantId))
-    for (const tenantId of tenants) {
-      this.queueEvents.notifyOrderAvailable(tenantId, { reason: 'lock_released' })
-    }
+    await this.claim.releaseExpired()
   }
 
   /** Même règle que eligibleWhere : PENDING sans rappel futur, ou rappel dû. */

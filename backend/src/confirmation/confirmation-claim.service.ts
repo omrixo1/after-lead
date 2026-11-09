@@ -10,6 +10,7 @@ import {
 import { normalizeTnPhone } from '../apps/core/normalized-order'
 import { PrismaService } from '../prisma/prisma.service'
 import { AgentScoreService } from './agent-score.service'
+import { ConfirmationQueueEventsService } from './confirmation-queue-events.service'
 import type { AgentPrioritySettings } from './agent-priority'
 import { resolveAgentPrioritySettings } from './agent-priority'
 import {
@@ -48,6 +49,7 @@ export class ConfirmationClaimService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly agentScores: AgentScoreService,
+    private readonly queueEvents: ConfirmationQueueEventsService,
   ) {}
 
   /** Expression SQL « commande prioritaire agents » (null = aucune règle active). */
@@ -91,8 +93,14 @@ export class ConfirmationClaimService {
     }
   }
 
+  /** Libère les verrous expirés et réveille les agents inactifs des tenants concernés. */
   async releaseExpired() {
     const now = new Date()
+    const expired = await this.prisma.confirmationLock.findMany({
+      where: { expiresAt: { lte: now } },
+      select: { tenantId: true },
+      distinct: ['tenantId'],
+    })
     // Sérialisé pour limiter les connexions pool (Supabase session mode).
     const locks = await this.prisma.confirmationLock.deleteMany({
       where: { expiresAt: { lte: now } },
@@ -100,6 +108,11 @@ export class ConfirmationClaimService {
     const phones = await this.prisma.confirmationPhoneLock.deleteMany({
       where: { expiresAt: { lte: now } },
     })
+    if (locks.count > 0) {
+      for (const { tenantId } of expired) {
+        this.queueEvents.notifyOrderAvailable(tenantId, { reason: 'lock_released' })
+      }
+    }
     return { locks: locks.count, phones: phones.count }
   }
 

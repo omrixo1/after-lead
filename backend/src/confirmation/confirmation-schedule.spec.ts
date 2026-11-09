@@ -2,6 +2,7 @@ import {
   addMinutesClampedToWorkday,
   clampToWorkingHours,
   isWithinCallHours,
+  nextCallWindowOpenAt,
   resolveRecallAt,
   zonedDateTime,
   zonedParts,
@@ -139,6 +140,50 @@ describe('confirmation schedule', () => {
       const after = zonedDateTime('Africa/Tunis', 2026, 6, 16, 13, 0)
       expect(isWithinCallHours(open, base)).toBe(true)
       expect(isWithinCallHours(after, base)).toBe(false)
+    })
+  })
+
+  describe('nextCallWindowOpenAt', () => {
+    const tz = 'Africa/Tunis'
+    const at = (d: Date | null) => {
+      const p = zonedParts(d!, tz)
+      return `${p.year}-${p.month}-${p.day} ${p.hour}:${String(p.minute).padStart(2, '0')}`
+    }
+
+    it('avant l’ouverture → ce matin', () => {
+      expect(at(nextCallWindowOpenAt(zonedDateTime(tz, 2026, 6, 15, 7, 0), settings))).toBe('2026-6-15 9:00')
+    })
+
+    it('après la fermeture → lendemain (y compris changement de mois)', () => {
+      expect(at(nextCallWindowOpenAt(zonedDateTime(tz, 2026, 6, 15, 19, 0), settings))).toBe('2026-6-16 9:00')
+      expect(at(nextCallWindowOpenAt(zonedDateTime(tz, 2026, 6, 30, 19, 0), settings))).toBe('2026-7-1 9:00')
+    })
+
+    it('saute week-end et jours fermés, respecte les ouvertures exceptionnelles', () => {
+      const weekdays = { ...settings, workDays: ['mon', 'tue', 'wed', 'thu', 'fri'] as typeof settings.workDays }
+      // Samedi 20/06 soir → lundi 22/06
+      expect(at(nextCallWindowOpenAt(zonedDateTime(tz, 2026, 6, 20, 19, 0), weekdays))).toBe('2026-6-22 9:00')
+      // Lundi fermé → mardi
+      expect(
+        at(nextCallWindowOpenAt(zonedDateTime(tz, 2026, 6, 20, 19, 0), { ...weekdays, closedDates: ['2026-06-22'] })),
+      ).toBe('2026-6-23 9:00')
+      // Dimanche ouvert exceptionnellement à 10:30
+      expect(
+        at(
+          nextCallWindowOpenAt(zonedDateTime(tz, 2026, 6, 20, 19, 0), {
+            ...weekdays,
+            exceptionOpenings: [{ date: '2026-06-21', start: '10:30' }],
+          }),
+        ),
+      ).toBe('2026-6-21 10:30')
+    })
+
+    it('null si aucune ouverture sous 14 jours', () => {
+      const closedAll = Array.from({ length: 16 }, (_, i) => {
+        const d = new Date(Date.UTC(2026, 5, 15 + i))
+        return d.toISOString().slice(0, 10)
+      })
+      expect(nextCallWindowOpenAt(zonedDateTime(tz, 2026, 6, 15, 19, 0), { ...settings, closedDates: closedAll })).toBeNull()
     })
   })
 })
