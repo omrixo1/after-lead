@@ -237,7 +237,7 @@ describe('Intigo batch — échecs partiels', () => {
 })
 
 describe('Intigo plafond COD', () => {
-  it('COD > 1000 DT bloqué sans appel réseau, sauf réglage autorisé', async () => {
+  it('COD > 1000 TND bloqué sans appel réseau, sauf réglage autorisé', async () => {
     const expensive = orderRow({ total: 1500 })
     const { impl, calls } = fetchReturning(() =>
       jsonResponse(201, {

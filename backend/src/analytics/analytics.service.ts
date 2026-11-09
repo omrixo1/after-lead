@@ -214,6 +214,8 @@ export class AnalyticsService {
       kpis: {
         orders: kpis.orders,
         ordersAmount: kpis.ordersAmount,
+        /** Même définition que Accueil / Finance (livrées non payées). */
+        toCollect: kpis.toCollect,
         deliveryRate: { value: (overview.rates as { delivery?: { value: number | null } })?.delivery?.value ?? null, delta: null },
         returnRate: { value: (overview.rates as { returns?: { value: number | null } })?.returns?.value ?? null, delta: null },
         confirmationRate: {

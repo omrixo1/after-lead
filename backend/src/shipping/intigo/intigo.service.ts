@@ -383,7 +383,7 @@ export class IntigoService {
       if (price > INTIGO_COD_SOFT_CAP && !settings.allowHighCod) {
         outcomes.set(order.id, {
           ok: false,
-          error: `Montant COD ${price.toFixed(2)} DT supérieur à 1000 DT — activez « COD élevé autorisé » dans les réglages Intigo pour envoyer ce colis`,
+          error: `Montant COD ${price.toFixed(3)} TND supérieur à 1000 TND — activez « COD élevé autorisé » dans les réglages Intigo pour envoyer ce colis`,
         })
         continue
       }

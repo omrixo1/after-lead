@@ -233,6 +233,7 @@ function OrdersReport({
 }) {
   const orders = kpiVal(data, 'orders')
   const amount = kpiVal(data, 'ordersAmount')
+  const toCollect = kpiVal(data, 'toCollect')
   const delivery = kpiVal(data, 'deliveryRate')
   const returns = kpiVal(data, 'returnRate')
   const confirmation = kpiVal(data, 'confirmationRate')
@@ -260,6 +261,7 @@ function OrdersReport({
       <div className={KPI_GRID}>
         <AnalyticsKpi label={t('analytics.kpi.orders')} value={orders.value} delta={orders.delta} kind="count" />
         <AnalyticsKpi label={t('analytics.kpi.ordersAmount')} value={amount.value} delta={amount.delta} kind="money" />
+        <AnalyticsKpi label={t('home.kpi.toCollect')} value={toCollect.value} delta={toCollect.delta} kind="money" />
         <AnalyticsKpi label={t('analytics.kpi.confirmationRate')} value={confirmation.value} delta={confirmation.delta} kind="pct" />
         <AnalyticsKpi label={t('analytics.kpi.deliveryRate')} value={delivery.value} delta={delivery.delta} kind="pct" />
         <AnalyticsKpi label={t('analytics.kpi.returnRate')} value={returns.value} delta={returns.delta} kind="pct" invert />

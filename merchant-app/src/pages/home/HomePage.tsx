@@ -179,7 +179,7 @@ function MoneyValue({
     return (
       <Tooltip>
         <TooltipTrigger asChild>
-          <span className="cursor-help tabular-nums">—</span>
+          <span className="cursor-help tabular-nums">{formatMoney(value)}</span>
         </TooltipTrigger>
         <TooltipContent>{emptyHint}</TooltipContent>
       </Tooltip>

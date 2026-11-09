@@ -31,11 +31,11 @@ export function sumMillimes(values: number[]): number {
   return values.reduce((acc, v) => acc + (Number.isFinite(v) ? Math.trunc(v) : 0), 0)
 }
 
+/** « 28 090,750 TND » — jamais le symbole Intl (« DT »). */
 export function formatMillimesFr(millimes: number): string {
-  return new Intl.NumberFormat('fr-TN', {
-    style: 'currency',
-    currency: 'TND',
+  const n = new Intl.NumberFormat('fr-TN', {
     minimumFractionDigits: 3,
     maximumFractionDigits: 3,
   }).format(millimesToDinars(millimes))
+  return `${n} ${TND}`
 }

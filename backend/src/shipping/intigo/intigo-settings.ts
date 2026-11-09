@@ -7,7 +7,7 @@ export type IntigoSettings = {
   labelMode: 'intigo' | 'afterlead'
   /** Taille de colis par défaut (1 = Small, 4 = Large, 5 = XL). */
   packageSize: number
-  /** Autoriser les COD > 1000 DT à la création. */
+  /** Autoriser les COD > 1000 TND à la création. */
   allowHighCod: boolean
   /** Entrepôt (id) → pickup_index Intigo. */
   pickupByWarehouse: Record<string, number>
