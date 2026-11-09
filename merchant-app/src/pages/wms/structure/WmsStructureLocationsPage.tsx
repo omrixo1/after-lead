@@ -408,7 +408,9 @@ export function WmsStructureLocationsPage() {
                     <span className="text-[13px] font-semibold">{groupTitle}</span>
                     {views ? <ShelfFront units={views} size="xs" maxUnits={10} className="w-40" /> : null}
                     <span className="ms-auto text-[12px] tabular-nums text-neutral-500">
-                      {t('wms.shelves.loc.groupCount', { n: groupRows.length, used })}
+                      {t(groupRows.length === 1 ? 'wms.shelves.loc.groupCountOne' : 'wms.shelves.loc.groupCount', { n: groupRows.length })}
+                      {' · '}
+                      {t(used <= 1 ? 'wms.shelves.loc.groupUsedOne' : 'wms.shelves.loc.groupUsed', { n: used })}
                     </span>
                   </Button>
                 </td>
