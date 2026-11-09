@@ -1,16 +1,9 @@
 import type { CatalogVariantInput } from '../../../inventory/inventory.types'
 import { normalizeShopifyGidOrId } from '../../../inventory/shopify-id'
+import { isGiftCardProduct } from '../../../inventory/gift-card'
 import type { ShopifyThrottleStatus } from './shopify-orders-fetch'
 
-/**
- * Carte cadeau : le drapeau Shopify (isGiftCard / gift_card) prime, mais le
- * product_type est souvent vide — le titre/type contenant « gift card » ou
- * « carte cadeau » suffit alors (produit non physique par nature).
- */
-export function isGiftCardProduct(productType: string, title: string): boolean {
-  const text = `${productType} ${title}`.toLowerCase()
-  return text.includes('gift card') || text.includes('carte-cadeau') || text.includes('carte cadeau')
-}
+export { isGiftCardProduct }
 
 /** Page petite : inventoryLevels imbriqués font exploser le coût GraphQL (>1000). */
 export const SHOPIFY_PRODUCTS_PAGE_SIZE = 10

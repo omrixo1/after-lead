@@ -13,6 +13,7 @@ import {
 
 import { PrismaService } from '../prisma/prisma.service'
 import { StockService } from '../inventory/stock.service'
+import { isGiftCardProduct } from '../inventory/gift-card'
 import { auditFinanceWrite } from './finance-audit'
 import {
   allocateExtraCosts,
@@ -891,7 +892,9 @@ export class ProcurementService {
     })
     const defaultReorder = settings?.defaultReorderPoint ?? 0
     const levels = await this.prisma.inventoryLevel.findMany({
-      where: { variant: { tenantId, inventoryTracked: true } },
+      where: {
+        variant: { tenantId, inventoryTracked: true, requiresShipping: true, isBundle: false },
+      },
       include: {
         variant: {
           include: { product: { select: { title: true, status: true } } },
@@ -946,6 +949,8 @@ export class ProcurementService {
     for (const [variantId, lvls] of byVariant) {
       const v = lvls[0]!.variant
       if (v.product.status === 'ARCHIVED') continue
+      // Legacy imports may still flag gift cards as shippable.
+      if (isGiftCardProduct('', `${v.product.title} ${v.title}`)) continue
       const available = lvls.reduce(
         (s, l) =>
           s +
